@@ -397,6 +397,8 @@ interface Side {
   name: Map<string, string>;
   /** True for a derived wall or a derived opening with no typed id. */
   derived: Set<string>;
+  /** Roofs and roof windows marked `status demolish`: gone for the diff, still in the source. */
+  demolished: Set<string>;
   /** The statement each element came from, span-blind. */
   stmt: Map<string, string>;
   lets: Map<string, LetFact>;
@@ -590,6 +592,7 @@ function readSide(source: string, opts: ImpactOptions): Side {
     kind: new Map(),
     name: new Map(),
     derived: new Set(),
+    demolished: new Set(),
     stmt: new Map(),
     lets: bound.lets,
     places: bound.places,
@@ -617,9 +620,8 @@ function readSide(source: string, opts: ImpactOptions): Side {
   side.contactsTruncated = deps?.contacts_truncated === true;
   for (const e of ir.elements as ResolvedElement[]) {
     if (e.kind === "walls" || e.kind === "wall" || side.kind.has(e.id)) continue;
-    // Gone after the demolition, as a demolished wall is from `ir.walls`.
-    if (demolishedRoof(e)) continue;
     side.kind.set(e.id, e.kind);
+    if (demolishedRoof(e)) side.demolished.add(e.id);
     if (e.kind === "room") side.rooms.set(e.id, e as RRoom);
     if (e.kind === "furniture") side.bodies.set(e.id, e as RFurniture);
     const n = nameOf(e);
@@ -949,7 +951,8 @@ const isRoofKind = (kind: string | undefined): boolean => kind === "roof" || kin
 /**
  * Key the before side's roofs and roof windows by the after-side id the diff paired them with
  * (RM9.308), a removed one by a private key, so `changed` and `held` follow the roof and not its
- * number. Returns the lowest storey's diff rows by that key. Nothing is re-keyed when the
+ * number. One marked `status demolish` on both sides pairs by id: the diff does not read it, but an
+ * edit of it is still a change of the source. Returns the lowest storey's diff rows by that key. Nothing is re-keyed when the
  * lowest storeys were not compared with each other, or when a new number is another kind's old id:
  * those pair by id, as every other kind does. Linear in the elements.
  */
@@ -968,9 +971,11 @@ function alignRoofs(
   const moves = new Map<string, string>();
   for (const e of A.ir.elements as ResolvedElement[]) {
     if (!isRoofKind(e.kind) || !isRoofKind(A.kind.get(e.id))) continue;
+    if (A.demolished.has(e.id) && B.demolished.has(e.id)) continue;
     const to = pairs.get(e.id);
     if (to === undefined) {
       moves.set(e.id, removedKey(e.id));
+      if (A.demolished.delete(e.id)) A.demolished.add(removedKey(e.id));
       displayIds.set(removedKey(e.id), e.id);
       continue;
     }
@@ -1058,6 +1063,8 @@ function buildChanges(
       set(roof.change, d, roof.change === "moved" ? d : roof.change);
       continue;
     }
+    // Marked for demolition where it stands alone: absent from the diff's side, as such a wall is.
+    if (!(inA && inB) && (inA ? A : B).demolished.has(id)) continue;
     if (!inA || !inB) {
       set(inB ? "added" : "removed", inB ? "added" : "removed");
       continue;

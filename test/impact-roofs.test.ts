@@ -69,6 +69,15 @@ describe("impact and roofs", () => {
       ["roof_window_1", "roof_window", "removed", "edited"],
     ]);
     expect(impact(flat(gone), flat()).changed).toEqual([]);
+    expect(impact(flat(), flat(gone)).changed).toEqual([]);
+    expect(rows(impact(flat(gone), flat(main(0))))).toEqual([["roof_1", "roof", "added", "edited"]]);
+  });
+
+  it("an edit of a roof that is marked for demolition on both sides still shows", () => {
+    const gone = (north: number) => `${main(north)} status demolish`;
+    expect(rows(impact(flat(gone(0)), flat(gone(-500))))).toEqual([["roof_1", "roof", "changed", "edited"]]);
+    const inserted = impact(flat(gone(0), porch), flat(shed, gone(0), porch));
+    expect(rows(inserted)).toEqual([["roof_1", "roof", "added", "edited"]]);
   });
 
   it("status new, which the comparison does not read, still shows as `changed`", () => {
