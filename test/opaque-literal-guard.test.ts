@@ -66,6 +66,7 @@ const opaqueLiteralsIn = (path: string): string[] => [...read(path).matchAll(OPA
 /** The files with a rule below. Kept beside the rules so the cross-check has something to
  *  compare against; the rules themselves are the individual `it`s. */
 const HAVE_RULES = [
+  "packages/archlang-3d/test/pins.ts",
   "test/byte-identity-baseline.ts",
   "test/double-door-byte-identity.test.ts",
   "test/height-byte-identity.test.ts",
@@ -132,6 +133,21 @@ describe("every gitleaks-excluded file is guarded for what it may CONTAIN", () =
     expect(opaque.filter((s) => /^[0-9a-f]{64}$/.test(s)).length).toBeGreaterThan(0);
     const unexplained = opaque.filter((s) => !/^[0-9a-f]{64}$/.test(s) && !Object.hasOwn(ERROR_CATALOG, s));
     expect(unexplained, "an opaque string that is neither a digest nor a catalogued code").toEqual([]);
+  });
+
+  it("packages/archlang-3d/test/pins.ts holds only digests and the names of its stress plans", () => {
+    // Pinned SHA-256 values of GLBs, keyed by plan: a shipped example with its `.arch` (a `.`, so no
+    // candidate) or a stress plan by its fixture's name.
+    const opaque = opaqueLiteralsIn("packages/archlang-3d/test/pins.ts");
+    expect(opaque.filter((s) => /^[0-9a-f]{64}$/.test(s)).length).toBeGreaterThan(0);
+    const unexplained = opaque.filter(
+      (s) =>
+        !/^[0-9a-f]{64}$/.test(s) &&
+        !(
+          /^[a-z0-9-]+$/.test(s) && existsSync(resolve(ROOT, "packages/archlang-3d/test/fixtures/stress", `${s}.arch`))
+        ),
+    );
+    expect(unexplained, "an opaque string that is neither a digest nor a stress plan's name").toEqual([]);
   });
 
   it.each(["test/datum-ground-byte-identity.test.ts", "test/site-street-optional-byte-identity.test.ts"])(
