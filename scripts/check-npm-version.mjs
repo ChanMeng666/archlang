@@ -8,17 +8,28 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
-export async function published({ name, version }, request = fetch) {
-  if (!name || !version) throw new Error("expected a package name and version");
-  const response = await request(`https://registry.npmjs.org/${name}/${version}`, {
-    redirect: "error",
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (response.status === 404) return false;
+async function registryDocument(path, request, signal) {
+  const response = await request(`https://registry.npmjs.org/${path}`, { redirect: "error", signal });
+  if (response.status === 404) return undefined;
   if (response.status !== 200) throw new Error(`registry returned HTTP ${response.status}`);
-  const data = await response.json();
+  return response.json();
+}
+
+export async function published({ name, version }, request = fetch, waitForCore = false) {
+  if (!name || !version) throw new Error("expected a package name and version");
+  const signal = AbortSignal.timeout(10_000);
+  const data = await registryDocument(`${name}/${version}`, request, signal);
+  if (data === undefined) return false;
   if (data?.name !== name || data.version !== version) throw new Error("unexpected registry metadata");
-  return true;
+  if (!waitForCore) return true;
+
+  // npm install resolves the core from the package document, which can lag the version URL.
+  // Both reads share the same attempt's timeout.
+  const doc = await registryDocument(name.replace("/", "%2f"), request, signal);
+  if (doc === undefined) return false;
+  if (doc?.name !== name || !doc.versions || typeof doc.versions !== "object" || Array.isArray(doc.versions))
+    throw new Error("unexpected registry package document");
+  return Object.hasOwn(doc.versions, version) && doc.versions[version]?.version === version;
 }
 
 /** Keep the existing ten-minute polling window for every package, including the faster core poll. */
@@ -27,12 +38,19 @@ export async function waitForVersions(packages, request = fetch, pause = sleep, 
   const interval = 600_000 / attempts;
   const results = await Promise.allSettled(
     packages.map(async (pkg) => {
+      let lastError;
       for (let i = 1; i <= attempts; i++) {
         const start = performance.now();
-        if (await published(pkg, request)) return;
+        try {
+          if (await published(pkg, request, waitForCore)) return;
+        } catch (e) {
+          // A failed read cannot authorize publication. During a wait it costs one attempt.
+          lastError = e.message;
+        }
         if (i < attempts) await pause(Math.max(0, interval - (performance.now() - start)));
       }
-      throw new Error(`still absent after ${attempts} checks`);
+      const detail = lastError ? ` (last registry error: ${lastError})` : "";
+      throw new Error(`not visible after ${attempts} checks${detail}`);
     }),
   );
   const errors = results.flatMap((r, i) =>

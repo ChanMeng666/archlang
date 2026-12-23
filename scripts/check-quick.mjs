@@ -107,7 +107,9 @@ if (inMerge.status === 0) {
 if (existsSync(resolve(ROOT, git("rev-parse", "--git-path", "SQUASH_MSG")))) {
   console.error(
     "check:quick: unfinished squash merge (SQUASH_MSG). Its files would displace this branch's tests. " +
-      "For a sync, save your work, undo the squash and run `npm run sync:main` from a clean branch.",
+      "For a wanted squash, stage any resolutions and run `git commit`. For a sync, save your work, undo " +
+      "the squash and run `npm run sync:main` from a clean branch. If the tree is clean and only a stale " +
+      "message remains, remove the file printed by `git rev-parse --git-path SQUASH_MSG`.",
   );
   process.exit(2);
 }

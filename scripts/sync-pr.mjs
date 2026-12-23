@@ -324,7 +324,11 @@ function check() {
     mainSha: env("GITHUB_SHA", SHA),
     expectHead: process.env.HEAD_SHA ? env("HEAD_SHA", SHA) : null,
   });
-  if (why.length > 0) throw new Error(`refusing to sync #${n}:\n${why.map((w) => `  ${w}`).join("\n")}`);
+  if (why.length > 0) {
+    console.error(`sync-pr: refusing to sync #${n}:`);
+    for (const reason of why) console.error(`  ${logText(reason)}`);
+    process.exit(1);
+  }
   const exempt = (pr.labels ?? []).some((l) => l.name === "changelog-exempt");
   console.log(`#${n}: ${pr.head.ref} at ${pr.head.sha} may be synced`);
   output({ branch: pr.head.ref, head: pr.head.sha, exempt });

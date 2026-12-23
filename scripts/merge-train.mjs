@@ -445,12 +445,14 @@ export function dropRemedy(withList, number) {
   const parts = [];
   if (members.length > 0) parts.push(`land after ${members.map((k) => `#${k}`).join(", ")}, then`);
   parts.push(
-    `run \`gh workflow run sync.yml --ref main -f pr=${number}\` or \`npm run sync:main -- --push\`, then follow its \`law 3:\` line`,
+    `run \`gh api -X POST repos/ChanMeng666/archlang/actions/workflows/sync.yml/dispatches -f ref=main -f 'inputs[pr]=${number}'\` or \`npm run sync:main -- --push\`, then follow its \`law 3:\` line`,
   );
   return parts.join(" ");
 }
 
 const escapeChars = (s, table) => Array.from(String(s), (c) => table[c] ?? c).join("");
+/** Keep a PR title or path on one line without applying Actions log escapes to Markdown. */
+const bodyLine = (s) => escapeChars(s, { "\r": "\\r", "\n": "\\n" });
 /** Prose that cannot open an HTML comment (a record marker) in the body. */
 export const htmlText = (s) => escapeChars(s, { "<": "&lt;", ">": "&gt;", "&": "&amp;" });
 /** JSON whose strings cannot hold a record marker. */
@@ -532,7 +534,7 @@ export function renderBody({ rec, law, focusText, cap = FOCUS_CAP }) {
   if (rec.dropped.length > 0) {
     lines.push("", "Dropped:");
     for (const d of rec.dropped) {
-      const files = d.files.length > 0 ? `: ${d.files.map((f) => `\`${htmlText(logText(f))}\``).join(", ")}` : "";
+      const files = d.files.length > 0 ? `: ${d.files.map((f) => `\`${htmlText(bodyLine(f))}\``).join(", ")}` : "";
       const withText = d.with
         ? ` (conflicts with ${d.with.map((w) => (w === "main" ? "main" : `#${w}`)).join(", ")})`
         : "";
@@ -1136,15 +1138,11 @@ export function main(argv, opts = {}) {
           changedExportBodies: ex.bodies,
         };
       }
-      const focusText = members
-        .flatMap((m) => [
-          `#${m.number} ${m.title}`,
-          ...reportLines({ head, scripted: m.scripted, focus: focus[m.number], other: OTHER_SIDE }).map(
-            (l) => `  ${l}`,
-          ),
-        ])
-        .map(logText)
-        .join("\n");
+      const focusLines = members.flatMap((m) => [
+        `#${m.number} ${m.title}`,
+        ...reportLines({ head, scripted: m.scripted, focus: focus[m.number], other: OTHER_SIDE }).map((l) => `  ${l}`),
+      ]);
+      const focusText = focusLines.map(bodyLine).join("\n");
 
       const rec = {
         v: 1,
@@ -1170,7 +1168,7 @@ export function main(argv, opts = {}) {
       if (args.dryRun) {
         log("--dry-run: nothing pushed, no PR opened; removing the worktree");
         removeTrainWorktree(branch, { ours: true });
-        print(report, body, focusText);
+        print(report, body, focusLines);
         return 0;
       }
       log(`pushing ${branch}`);
@@ -1205,7 +1203,7 @@ export function main(argv, opts = {}) {
       }
       report.trainPr = Number(num);
       report.url = created.stdout.trim();
-      print(report, body, focusText);
+      print(report, body, focusLines);
       return 0;
     } catch (e) {
       if (!pushed) {
@@ -1257,7 +1255,7 @@ export function main(argv, opts = {}) {
     }
   }
 
-  function print(report, body, focusText) {
+  function print(report, body, focusLines) {
     const { rec } = report;
     if (args.json) {
       out(
@@ -1290,7 +1288,7 @@ export function main(argv, opts = {}) {
       `law 3: ${report.law.required ? `post \`reviewed ${rec.head}\` after the red team reads the head` : "no new review needed"} (${report.law.why})`,
     );
     out("re-review focus:");
-    for (const l of focusText.split("\n")) write(`  ${l}`);
+    for (const l of focusLines) out(`  ${l}`);
     if (report.dryRun) {
       out("body:");
       for (const l of body.split("\n")) out(`  ${l}`);

@@ -170,38 +170,75 @@ export function diff3EditsBase(text) {
 }
 
 /**
- * Keep whole insertions from diff3. A second merge with --union can coalesce matching tails
- * of different entries. A side starting mid-entry may be extending the preceding bullet, so
- * never put the other side's new bullet between them. Leave malformed markers for a human.
+ * Combine two insertions in encounter order. Bullets before the first new heading still belong
+ * to the preceding section. Only identical whole entries in the same section can be shared.
  */
+function mergeInsertions(ours, theirs) {
+  const sections = new Map();
+  function section(heading) {
+    if (!sections.has(heading)) sections.set(heading, { header: [], entries: new Map(), tail: [] });
+    return sections.get(heading);
+  }
+  for (const lines of [ours, theirs]) {
+    let group = section("");
+    let i = 0;
+    while (i < lines.length) {
+      const start = i;
+      if (lines[i].startsWith("### ")) group = section(lines[i++]);
+      while (i < lines.length && !lines[i].trim()) i++;
+      if (group.header.length === 0) group.header = lines.slice(start, i);
+
+      while (i < lines.length && !lines[i].startsWith("### ")) {
+        // A continuation without its bullet or a release boundary needs a hand merge.
+        if (!lines[i].startsWith("- ")) return null;
+        const first = i++;
+        while (i < lines.length && !/^(?:- |#{2,3} )/.test(lines[i])) i++;
+        let end = i;
+        while (!lines[end - 1].trim()) end--;
+        const entry = lines.slice(first, end).join("\n");
+        const gap = lines.slice(end, i);
+        const last = !lines[i]?.startsWith("- ");
+        if (last && gap.length > group.tail.length) group.tail = gap;
+        if (!group.entries.has(entry)) group.entries.set(entry, last ? [] : gap);
+      }
+    }
+  }
+  return Array.from(sections.values()).flatMap(({ header, entries, tail }) => [
+    ...header,
+    ...Array.from(entries).flatMap(([entry, gap]) => [entry, ...gap]),
+    ...tail,
+  ]);
+}
+
+/** Keep diff3's complete entries. A second merge with --union can coalesce matching tails.
+ * Leave edits to the base and malformed markers for a human. */
 function changelogUnion(text) {
   if (diff3EditsBase(text)) return null;
   const out = [];
   let section = null;
-  let first = false;
+  let ours;
+  let theirs;
   for (const line of text.split("\n")) {
     if (line.startsWith("<<<<<<<")) {
       if (section !== null) return null;
       section = "ours";
-      first = true;
+      ours = [];
+      theirs = [];
     } else if (line.startsWith("|||||||")) {
       if (section !== "ours") return null;
       section = "base";
     } else if (line.startsWith("=======")) {
       if (section !== "base") return null;
       section = "theirs";
-      first = true;
     } else if (line.startsWith(">>>>>>>")) {
       if (section !== "theirs") return null;
+      const merged = mergeInsertions(ours, theirs);
+      if (!merged) return null;
+      for (const entry of merged) out.push(entry);
       section = null;
-      first = false;
-    } else {
-      if (first && line.trim()) {
-        if (!/^(?:- |#{2,3} )/.test(line)) return null;
-        first = false;
-      }
-      out.push(line);
-    }
+    } else if (section === "ours") ours.push(line);
+    else if (section === "theirs") theirs.push(line);
+    else out.push(line);
   }
   return section === null ? out.join("\n") : null;
 }
@@ -698,8 +735,12 @@ export function main(argv, opts = {}) {
     if (!args.resume) {
       if (merging)
         throw new Stop(1, ["refusing: a merge is in progress; finish it with --continue, or `git merge --abort`"]);
-      const dirty = git("status", "--porcelain", "--untracked-files=no");
-      if (dirty !== "") throw new Stop(1, ["refusing: the working tree has changes to tracked files:", dirty]);
+      // Porcelain quotes newlines inside names. Each physical line is a separate status record.
+      const dirty = gitRaw(["status", "--porcelain", "--untracked-files=no"])
+        .stdout.toString()
+        .split("\n")
+        .filter(Boolean);
+      if (dirty.length) throw new Stop(1, ["refusing: the working tree has changes to tracked files:", ...dirty]);
       log(`fetching ${REMOTE} ${MAIN}`);
       git("fetch", "-q", REMOTE, MAIN);
       const oldHead = git("rev-parse", "HEAD");

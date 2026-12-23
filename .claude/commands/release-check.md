@@ -198,8 +198,8 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
   failure means redo the npmjs trusted-publisher registration (human with 2FA).
 - **A failed publish leaves the live embed broken until the rerun publishes** (the site already
   pins the new version), so fix it at once. `gh run rerun <id> --failed` refuses while any job of the
-  run is still going, and the "Verify the packages are on npm" job can run well past its ~10
-  minutes: cancel the run (`gh run cancel <id>`), then rerun its failed jobs.
+  run is still going. `verify` has a 12-minute timeout and checks all packages together.
+  To rerun sooner, cancel the run (`gh run cancel <id>`), then rerun its failed jobs.
 - **Transient publish failures: rerun, never edit.** `gh run rerun <id> --failed` (idempotent) is
   the remedy for: the MCP registry step's 404 on a version npm has published but not yet made
   visible (never delete its retry loop, `docs/backlog.md` 4.7); a Sigstore 409 (`npm error code
