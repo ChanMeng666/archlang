@@ -35,6 +35,8 @@
  *      that pin their output over the examples corpus (`corpusPins`; within `--pins` recorded seconds).
  *      All of it is in `scripts/gate-select.mjs`.
  *
+ * It refuses to run while a merge is uncommitted (`MERGE_HEAD`, exit 2): commit the merge, then run it.
+ *
  * Flags: `--base <ref>` (default origin/main), `--max <n>` (default 20), `--pins <secs>` (default 30),
  * `--fix` (let Biome write its fixes), `--no-drift`, `--no-tests`, `--digests` (last, also run the optional
  * `npm run digest:preview`: the 64-hex digest pins of the tests under `test/`, without vitest; snapshot laws
@@ -88,6 +90,17 @@ const lines = (s) =>
     .filter(Boolean);
 
 // ---- 1. what changed -------------------------------------------------------------------------
+// Until a merge is committed, HEAD's merge base is still the old one, so every file the merge brings in counts
+// as this branch's change and takes the slots of its own tests: a green run that never ran them. Stop instead.
+const inMerge = spawnSync("git", ["rev-parse", "-q", "--verify", "MERGE_HEAD"], { cwd: ROOT, encoding: "utf8" });
+if (inMerge.status === 0) {
+  console.error(
+    "check:quick: a merge is in progress (MERGE_HEAD), so the merged-in files would count as this branch's " +
+      "changes and push its own tests out of the plan. Finish the merge and commit it (or `git merge --abort`), " +
+      "then run check:quick again before you push.",
+  );
+  process.exit(2);
+}
 let mergeBase;
 try {
   mergeBase = git("merge-base", "HEAD", BASE);

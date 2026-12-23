@@ -146,6 +146,79 @@ describe("missingBuild", () => {
   });
 });
 
+/** Copies the gate and every script it loads into `dir`, so it runs over that repository. */
+function copyGate(dir: string): void {
+  for (const f of [
+    "scripts/check-quick.mjs",
+    "scripts/biome-steps.mjs",
+    "scripts/gate-select.mjs",
+    "scripts/nearest-tests.mjs",
+    "scripts/workspaces.mjs",
+    ".claude/hooks/local-gate.mjs",
+  ]) {
+    mkdirSync(dirname(join(dir, f)), { recursive: true });
+    copyFileSync(join(ROOT, f), join(dir, f));
+  }
+}
+const gitIn =
+  (dir: string) =>
+  (...args: string[]) =>
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
+      cwd: dir,
+      stdio: "pipe",
+    });
+
+describe("check-quick.mjs refuses to run inside an uncommitted merge", () => {
+  it("counts main's files as the branch's own there, so it stops; once committed, the branch's test is picked", () => {
+    const dir = mkdtempSync(join(tmpdir(), "check-quick-merge-"));
+    try {
+      copyGate(dir);
+      const git = gitIn(dir);
+      const write = (f: string) => {
+        mkdirSync(dirname(join(dir, f)), { recursive: true });
+        writeFileSync(join(dir, f), `it("x", () => 1);\n`);
+      };
+      const list = () =>
+        spawnSync(
+          process.execPath,
+          [join(dir, "scripts", "check-quick.mjs"), "--base", "main", "--max", "3", "--list"],
+          {
+            cwd: dir,
+            encoding: "utf8",
+          },
+        );
+      writeFileSync(join(dir, "package.json"), `{ "workspaces": [] }\n`);
+      git("init", "-q", "-b", "main");
+      git("add", "-A");
+      git("commit", "-q", "-m", "base");
+      git("switch", "-q", "-c", "mine");
+      write("test/z-mine.test.ts");
+      git("add", "-A");
+      git("commit", "-q", "-m", "mine");
+      expect(list().stdout).toContain("test/z-mine.test.ts");
+      git("switch", "-q", "main");
+      for (let i = 0; i < 5; i++) write(`test/a-main-${i}.test.ts`);
+      git("add", "-A");
+      git("commit", "-q", "-m", "main moves on");
+      git("switch", "-q", "mine");
+      git("merge", "-q", "--no-ff", "--no-commit", "main");
+
+      const during = list();
+      expect(during.status, during.stdout).toBe(2);
+      expect(during.stderr).toMatch(/a merge is in progress.*commit it.*git merge --abort/s);
+      expect(during.stdout).toBe("check:quick EXIT=2\n");
+
+      git("commit", "-q", "-m", "merge main");
+      const after = list();
+      expect(after.status, after.stderr).toBe(0);
+      expect(after.stdout).toContain("test/z-mine.test.ts");
+      expect(after.stdout).not.toContain("a-main-");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+});
+
 describe("check-quick.mjs ends every run with `check:quick EXIT=<code>`", () => {
   const run = (args: string[]) => {
     try {
@@ -171,22 +244,8 @@ describe("check-quick.mjs ends every run with `check:quick EXIT=<code>`", () => 
   it("after a thrown error's trace (a copy in a repository with no package.json)", () => {
     const dir = mkdtempSync(join(tmpdir(), "check-quick-crash-"));
     try {
-      for (const f of [
-        "scripts/check-quick.mjs",
-        "scripts/biome-steps.mjs",
-        "scripts/gate-select.mjs",
-        "scripts/nearest-tests.mjs",
-        "scripts/workspaces.mjs",
-        ".claude/hooks/local-gate.mjs",
-      ]) {
-        mkdirSync(dirname(join(dir, f)), { recursive: true });
-        copyFileSync(join(ROOT, f), join(dir, f));
-      }
-      const git = (...args: string[]) =>
-        execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args], {
-          cwd: dir,
-          stdio: "pipe",
-        });
+      copyGate(dir);
+      const git = gitIn(dir);
       git("init", "-q");
       git("commit", "-q", "--allow-empty", "-m", "x");
       // Both streams into one file, so the order of the trace and the EXIT line is the order they were written.
