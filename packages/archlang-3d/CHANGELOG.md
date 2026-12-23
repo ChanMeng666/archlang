@@ -12,6 +12,9 @@
   (`roof-opened-for-chimney`). The ledger gives the height and where it comes from when it is not the tallest
   wall's (`roof-flat-height`). Scene3D v1 names a flat roof's own wall in `Roof.wall`. A plan without a taller
   wall builds the same Mesh3D and GLB as before.
+- A wall or a post only partly under the storey above reaches the roof where it is clear of it (#2063). The
+  whole wall used to keep its storey's height, which left a gap at the eaves and an open gable beside a loft.
+  The part under the storey above is unchanged.
 - A roof plan can now draw the gable over 20 low cellar walls from #1734 within the existing work limit.
   It skips visibility comparisons for wall tops proved hidden under one slope. A refusal, whether in the
   geometry or while placing labels, names lower storeys and walls with an explicit `height` when either
