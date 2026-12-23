@@ -46,7 +46,11 @@ describe("a flight along a wall with an opening", () => {
     expect(beside(plain)).toEqual([]);
     // The middle of the flight, half of its treads up: over the sill, so the ledger says how it was read.
     expect(beside(m)).toMatchObject([
-      { id: "steps", field: "beside(w1)", value: { sill: 900, head: 2200, tread: 1400, read_as: "wall" } },
+      {
+        id: "steps",
+        field: "beside(w1, flight 1, left)",
+        value: { sill: 900, head: 2200, tread: 1405, read_as: "wall" },
+      },
     ]);
   });
 
@@ -80,8 +84,34 @@ describe("a flight along a wall with an opening", () => {
     }
   });
 
+  it("an opening in a wall the tread has climbed past is open: nothing stands there", () => {
+    // A low wall on the open side of the flight, whose tread is 1405 mm up beside the opening's middle.
+    const low = (height: number, what: string, heads = "") =>
+      sides(
+        built(
+          plan(`wall id=low partition thickness 100 height ${height} { (1110,900) (1110,4600) }
+    ${what} at (1110,${MIDDLE}) wall low width 1200 ${heads}`),
+        ),
+      )["side(flight 1, right)"];
+    expect(low(1200, "opening id=gap")).toBe("open");
+    expect(low(1200, "window id=gap", "sill 300 head 1000")).toBe("open");
+    // The same wall over the tread is the wall over the opening's head.
+    expect(low(1600, "opening id=gap", "head 1300")).toBe("wall");
+  });
+
+  it("one window beside a flight and its landing has a row for each", () => {
+    const stair = `stair id=steps dir up width 900 {
+      flight at (150,1050) size 900x2100
+      landing at (150,150) size 900x900
+      flight at (1050,150) size 2100x900
+    }`;
+    const wide = "window id=w at (0,1500) wall shell width 2400 sill 900 head 2200";
+    const m = built(plan(wide, stair).replace("shell at 2500", "shell at 8500"));
+    expect(beside(m).map((a) => a.field)).toEqual(["beside(w, flight 1, left)", "beside(w, landing 1, left)"]);
+  });
+
   it("a window wholly over the handrail needs no word", () => {
-    // The tread there is 1400 mm up, its rail 900 mm more.
+    // The tread there is 1405 mm up, its rail 900 mm more.
     const m = built(plan(at(MIDDLE, "window id=w1 at @ width 1200 sill 2320 head 2390")));
     expect(sides(m)[LEFT]).toBe("wall");
     expect(beside(m)).toEqual([]);
@@ -127,6 +157,10 @@ describe("a flight along a wall with an opening", () => {
     for (const side of [LEFT, "side(flight 2, top)", "side(landing 1, left)"]) expect(sides(blank)[side]).toBe("wall");
     expect(sides(m)).toEqual(sides(blank));
     expect(rails(m)).toEqual(rails(blank));
-    expect(beside(m).map((a) => a.field)).toEqual(["beside(a)", "beside(c)", "beside(b)"]);
+    expect(beside(m).map((a) => a.field)).toEqual([
+      "beside(a, flight 1, left)",
+      "beside(c, flight 2, top)",
+      "beside(b, landing 1, left)",
+    ]);
   });
 });
