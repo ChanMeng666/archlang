@@ -196,6 +196,16 @@ describe("winders are goings to the steepness check", () => {
     expect(steep(winderPlan("2", "  height 2750\n", flights(1100, 990)))).toHaveLength(1);
   });
 
+  it("counts the goings of winders between two flights in the risers the flights make", () => {
+    // 990 mm holds 4 goings of 220 mm. 4 + 4 on the flights and 3 on the winders is 11 goings, so 12
+    // risers, one fewer than the 13 needed: 2700 / 12 = 225 mm, never 2700 / 10 = 270 mm.
+    const w = steep(winderPlan("4", "  height 2700\n", flights(990, 990)));
+    expect(w).toHaveLength(1);
+    expect(w[0]!.message).toContain(
+      "the flights hold only 4 + 4 whole goings, which makes 12 risers of 225 mm (1 going short)",
+    );
+  });
+
   it("the message counts the winders when the flights are still short", () => {
     const short: BlockStair = {
       ...L_STAIR,

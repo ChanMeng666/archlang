@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { completion, definition, hover, rename, signatureHelp } from "../src/index.js";
+import { compile, completion, definition, hover, rename, signatureHelp } from "../src/index.js";
 import { FIXTURE_CATEGORIES } from "../src/elements/fixtures-glyphs.js";
 import { defaultFootprint } from "../src/fixtures-catalog.js";
 
@@ -339,6 +339,23 @@ describe("T5.3 — rename", () => {
     // Renaming from the assignment target itself reaches the same sites.
     const fromTarget = rename(SRC3, SRC3.indexOf("  x = x") + 2, "y");
     expect(fromTarget!.map((e) => e.span.start).sort()).toEqual(edits!.map((e) => e.span.start).sort());
+  });
+});
+
+describe("rename reaches a block stair's winders (RM9.458)", () => {
+  // Already true since RM9.338 listed the field; before it only the `let` was renamed, and the
+  // plan no longer compiled.
+  it.each(["winders n flight at (100,100) size 1400x1000", "winders n turn left"])("%s", (rest) => {
+    const src = `plan "A" {
+  units mm
+  let n = 4
+  stair id=s dir up width 1000 { flight at (1500,1100) size 1000x1000 landing at (1500,100) size 1000x1000 ${rest} }
+}`;
+    const edits = rename(src, src.indexOf("let n") + 4, "m")!;
+    expect(edits.map((e) => e.span.start)).toEqual([src.indexOf("n = 4"), src.indexOf("winders n") + 8]);
+    let out = src;
+    for (const e of [...edits].reverse()) out = out.slice(0, e.span.start) + e.newText + out.slice(e.span.end);
+    expect(compile(out).errors).toEqual([]);
   });
 });
 
