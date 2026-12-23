@@ -186,8 +186,9 @@ export const wallsFromRooms: ElementDef = {
     const roomIds = new Set(rooms.map((r) => r.id));
     // A room that read the error value (AF3) is dropped: like a refused ring below, it is out
     // of the set quietly, named by an `except` or a clause without a word, and leaves no gap
-    // that is reported. Empty on a plan that holds no such room.
-    const gone = own.flatMap((e) => (e.kind === "room" && e._errorValue ? [e.id] : []));
+    // that is reported. So is a room whose plugin result was refused (`E_PLUGIN_SHAPE`), which only
+    // the group's rooms list holds. Empty on a plan that holds no such room.
+    const gone = ctx.rooms.flatMap((r) => (r._errorValue && r._instance === undefined ? [r.id] : []));
     for (const x of n.except) {
       if (roomIds.has(x.id) || gone.includes(x.id)) continue;
       ctx.diag({

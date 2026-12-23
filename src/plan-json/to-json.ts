@@ -73,6 +73,7 @@ import type {
 import { num, q } from "./source-tokens.js";
 import { buildInputGraph } from "./input-graph.js";
 import { siteBlock } from "../site-block.js";
+import { hasColumnBox } from "../plugin-shape.js";
 
 /** The pair clauses of a `walls from rooms` statement, as Plan JSON (absent when none). */
 function pairsJson(stmt: RWallsFromRooms): Pick<WallsFromRoomsJson, "open" | "between"> {
@@ -141,7 +142,7 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
   const openingEls = ir.elements.filter((e): e is ROpening => e.kind === "opening");
   const furnEls = ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
   const dimEls = ir.elements.filter((e): e is RDim => e.kind === "dim");
-  const columnEls = ir.elements.filter((e): e is RColumn => e.kind === "column");
+  const columnEls = ir.elements.filter((e): e is RColumn => e.kind === "column" && hasColumnBox(e));
 
   const rooms = roomEls.map((r): RoomJson & { id: string } => {
     const uses = [...roomUses(r)];
@@ -587,6 +588,9 @@ function droppedFromStorey(
     const ids = elements.filter((e) => e.kind === def.kind).map((e) => def.nameOf?.(e) ?? e.id);
     add("extension", ids.length, ids, def.keyword);
   }
+  // A column a plugin resolved to a shape of its own (a round one) has no rectangle to write (RM9.311).
+  const boxless = elements.filter((e) => e.kind === "column" && !hasColumnBox(e)).map((e) => e.id);
+  add("extension", boxless.length, boxless, registry.byKind.get("column")?.keyword);
   // A `place` the document does not carry as `components`/`instances` (PS3.9) is exported
   // flattened, its rows under dotted ids that no source can declare, so the composition does not
   // come back (RM3.1: dropped until `place` round-trips).

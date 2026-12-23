@@ -540,9 +540,15 @@ function includesSorted(list: readonly number[], v: number): boolean {
 }
 
 /** E_FURN_ROOM: a fixture's `in <roomId>` must name a real room (fail fast on an
- *  explicit ref — ADR 0005: the core never guesses which room was meant). */
-export function checkFurnitureRooms(elements: ResolvedElement[], diagnostics: Diagnostic[]): void {
+ *  explicit ref — ADR 0005: the core never guesses which room was meant). `refused`: the rooms
+ *  whose plugin result was refused, which have their own report. */
+export function checkFurnitureRooms(
+  elements: ResolvedElement[],
+  diagnostics: Diagnostic[],
+  refused: ReadonlySet<string>,
+): void {
   const roomIds = new Set(elements.filter((e): e is RRoom => e.kind === "room").map((r) => r.id));
+  for (const id of refused) roomIds.add(id);
   for (const el of elements) {
     if (el.kind === "furniture" && el.room !== undefined && !roomIds.has(el.room)) {
       diagnostics.push({

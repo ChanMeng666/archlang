@@ -14,14 +14,20 @@
  * from the types with the TypeScript checker and holds this table to it, so it is never retyped
  * out of step. Optional fields are not checked: the core guards them already.
  *
- * Only the fifteen kinds card RM9.287 measured and ruling RM-D331 names are checked. `column`,
- * `dim`, `route` and `roof_window` are not: a plugin round column (`at` and `r`, no `size`, its own
- * `bounds`) and a column resolved to its centre (`test/plugins.test.ts`,
- * `test/transform-seam.test.ts`) are existing, tested uses that a required `size` would refuse.
- * A shapeless `column` or `dim` that keeps the built-in `bounds` still throws there; that is left
- * on the card. A built-in `resolve` never meets this check: it runs on plugin results only, so the
- * default output cannot move.
+ * The fifteen kinds of {@link PLUGIN_SHAPES} (ruling RM-D331) are always checked. `column`, `dim`,
+ * `route` and `roof_window` ({@link MEASURED_SHAPES}, RM9.311) are checked whole when the def that
+ * measures the kind keeps the built-in `bounds`. A def with its own `bounds` may resolve a `column`
+ * to another shape (a round one: `at` and `r`, no `size`; one resolved to its centre) and leave out a
+ * route's kind: both are tested uses (`test/plugins.test.ts`, `test/transform-seam.test.ts`,
+ * `test/lock-relabel.test.ts`) that stay accepted ({@link ALWAYS_READ}).
+ *
+ * An array field and a hosted opening's `host` are read to their entries' own fields (RM9.311): a
+ * wall's `openings`, the walls, rows and openings a `walls` derived, a host's `a` and `b`. A
+ * built-in `resolve` never meets this check: it runs on plugin results only, so the default output
+ * cannot move.
  */
+
+import { ROUTE_KINDS } from "./ast.js";
 
 /** What one field must hold. */
 export type ShapeTest =
@@ -32,7 +38,11 @@ export type ShapeTest =
   | "points"
   | "size"
   | "strings"
-  | "array"
+  | "holes"
+  | "walls"
+  | "rows"
+  | "openings"
+  | "route-kind"
   | "host"
   | "point-or-null";
 
@@ -48,16 +58,16 @@ export const PLUGIN_SHAPES: Readonly<Record<string, Readonly<Record<string, Shap
     points: "points",
     closed: "boolean",
     height: "number",
-    openings: "array",
+    openings: "holes",
   },
   walls: {
     id: "string",
     exterior: "number",
     partition: "number",
     except: "strings",
-    _derivedWalls: "array",
-    _derivedRows: "array",
-    _derivedOpenings: "array",
+    _derivedWalls: "walls",
+    _derivedRows: "rows",
+    _derivedOpenings: "openings",
   },
   room: { id: "string", at: "point", size: "size" },
   door: { id: "string", at: "point", width: "number", hinge: "string", swing: "string", host: "host", head: "number" },
@@ -74,6 +84,58 @@ export const PLUGIN_SHAPES: Readonly<Record<string, Readonly<Record<string, Shap
   escalator: { id: "string", at: "point", size: "size", dir: "string" },
 };
 
+/**
+ * The same for the four kinds RM9.311 added, asked in full where the built-in `bounds` measures them:
+ * see the head of this file.
+ */
+export const MEASURED_SHAPES: Readonly<Record<string, Readonly<Record<string, ShapeTest>>>> = {
+  column: { id: "string", at: "point", size: "size" },
+  dim: { id: "string", from: "point", to: "point", offset: "number" },
+  route: { id: "string", routeKind: "route-kind", points: "points" },
+  roof_window: {
+    id: "string",
+    at: "point",
+    width: "number",
+    length: "number",
+    roof: "string",
+    footprint: "points",
+    sill: "number",
+    head: "number",
+  },
+};
+
+/**
+ * Of {@link MEASURED_SHAPES}, what is checked although the def brings its own `bounds`: a `dim` and a
+ * `roof_window` whole, and a route's `points`, which the facts, the lint rules and the page fit read
+ * off every one. No reader needs a route's kind until the built-in draws it, and a `column` without a
+ * rectangle is passed over by the few that measure one ({@link hasColumnBox}).
+ */
+const ALWAYS_READ: Readonly<Record<string, Readonly<Record<string, ShapeTest>>>> = {
+  dim: MEASURED_SHAPES.dim!,
+  roof_window: MEASURED_SHAPES.roof_window!,
+  route: { id: "string", points: "points" },
+};
+
+/** Has this resolved column the built-in's rectangle? Not when a plugin that measures and draws its
+ *  own (a round one) resolved it to another shape: that column has no box any fact can read. */
+export const hasColumnBox = (c: { at?: unknown; size?: unknown }): boolean => isPoint(c.at) && isSize(c.size);
+
+/** What each entry of an array field, and a `host`, must hold in turn. */
+const HOST: Readonly<Record<string, ShapeTest>> = {
+  a: "point",
+  b: "point",
+  thickness: "number",
+  category: "string",
+  wallId: "string",
+  index: "number",
+};
+const ENTRY: Readonly<Partial<Record<ShapeTest, Readonly<Record<string, ShapeTest>>>>> = {
+  holes: { at: "point", width: "number" },
+  walls: PLUGIN_SHAPES.wall!,
+  rows: { from: "string", name: "string" },
+  openings: PLUGIN_SHAPES.opening!,
+};
+
 /** The words a field's test is named by in the message. */
 const WANTS: Readonly<Record<ShapeTest, string>> = {
   number: "a number",
@@ -83,18 +145,58 @@ const WANTS: Readonly<Record<ShapeTest, string>> = {
   points: "an array of points `{ x, y }`",
   size: "a size `{ w, h }` of numbers",
   strings: "an array of strings",
-  array: "an array",
+  holes: "an array of openings `{ at, width }`",
+  walls: "an array of resolved walls",
+  rows: "an array of rows `{ from, name }`",
+  openings: "an array of resolved openings",
+  "route-kind": ROUTE_KINDS.map((k) => `"${k}"`).join(", "),
   host: "a wall segment or `null`",
   "point-or-null": "a point `{ x, y }` or `null`",
 };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 const isPoint = (v: unknown): boolean => isObject(v) && typeof v.x === "number" && typeof v.y === "number";
+const isSize = (v: unknown): boolean => isObject(v) && typeof v.w === "number" && typeof v.h === "number";
 
 /**
- * Does `v` pass `test`? `charge` pays for an array's entries before they are read (the step meter:
- * a plugin may hand back any length).
+ * Where `v`, the value of `field`, first fails `test` (`host.a`, `_derivedWalls[2].points`), or
+ * `null` when it passes. A value that is no array, or no object, fails at `field` itself. `charge`
+ * pays for an array's entries, and for each entry's own fields, before they are read (the step
+ * meter: a plugin may hand back any length). The nesting is fixed: a derived wall's `openings` and
+ * a derived opening's `host` are the deepest.
  */
+function firstGap(v: unknown, field: string, test: ShapeTest, charge: (n: number) => void): ShapeGap | null {
+  const entry = test === "host" ? undefined : ENTRY[test];
+  if (entry !== undefined) {
+    if (!Array.isArray(v)) return { field, wants: WANTS[test] };
+    for (let i = 0; i < v.length; i++) {
+      const at = `${field}[${i}]`;
+      const gap = isObject(v[i]) ? fieldGap(v[i], at, entry, charge) : { field: at, wants: "an object" };
+      if (gap !== null) return gap;
+    }
+    return null;
+  }
+  if (!passes(v, test, charge)) return { field, wants: WANTS[test] };
+  return test === "host" && v !== null ? fieldGap(v as Record<string, unknown>, field, HOST, charge) : null;
+}
+
+/** The first field of `o` (named under `path`) that `shape` finds wrong, or `null`. */
+function fieldGap(
+  o: Record<string, unknown>,
+  path: string,
+  shape: Readonly<Record<string, ShapeTest>>,
+  charge: (n: number) => void,
+): ShapeGap | null {
+  const fields = Object.keys(shape);
+  charge(fields.length);
+  for (const f of fields) {
+    const gap = firstGap(o[f], `${path}.${f}`, shape[f]!, charge);
+    if (gap !== null) return gap;
+  }
+  return null;
+}
+
+/** Does `v` pass `test`, one level deep? The array tests of {@link ENTRY} are {@link firstGap}'s. */
 function passes(v: unknown, test: ShapeTest, charge: (n: number) => void): boolean {
   switch (test) {
     case "number":
@@ -108,11 +210,11 @@ function passes(v: unknown, test: ShapeTest, charge: (n: number) => void): boole
     case "point-or-null":
       return v === null || isPoint(v);
     case "size":
-      return isObject(v) && typeof v.w === "number" && typeof v.h === "number";
+      return isSize(v);
     case "host":
       return v === null || isObject(v);
-    case "array":
-      return Array.isArray(v);
+    case "route-kind":
+      return (ROUTE_KINDS as readonly unknown[]).includes(v);
     case "points":
       if (!Array.isArray(v)) return false;
       charge(v.length);
@@ -121,10 +223,13 @@ function passes(v: unknown, test: ShapeTest, charge: (n: number) => void): boole
       if (!Array.isArray(v)) return false;
       charge(v.length);
       return v.every((s) => typeof s === "string");
+    default:
+      return false;
   }
 }
 
-/** One field a plugin result lacks, or holds the wrong kind of value in. */
+/** One field a plugin result lacks, or holds the wrong kind of value in (a path into it, where the
+ *  fault is in an array's entry or a host). */
 export interface ShapeGap {
   field: string;
   wants: string;
@@ -133,18 +238,30 @@ export interface ShapeGap {
 /**
  * The fields a plugin's resolved element lacks for the built-in kind it names, in the table's
  * order, or `null` when it is whole, or names no checked kind. `kind` is the statement's kind,
- * read when the result is not an object at all (then it names no kind of its own).
+ * read when the result is not an object at all (then it names no kind of its own). `builtinBounds`
+ * says whether the built-in `bounds` measures a kind: {@link MEASURED_SHAPES} is read only then.
  */
-export function pluginShapeGaps(r: unknown, kind: string, charge: (n: number) => void): ShapeGap[] | null {
+export function pluginShapeGaps(
+  r: unknown,
+  kind: string,
+  charge: (n: number) => void,
+  builtinBounds: (kind: string) => boolean = () => false,
+): ShapeGap[] | null {
   const named = isObject(r) && typeof r.kind === "string" ? r.kind : kind;
-  const shape = Object.hasOwn(PLUGIN_SHAPES, named) ? PLUGIN_SHAPES[named] : undefined;
+  const shape = Object.hasOwn(PLUGIN_SHAPES, named)
+    ? PLUGIN_SHAPES[named]
+    : Object.hasOwn(MEASURED_SHAPES, named) && builtinBounds(named)
+      ? MEASURED_SHAPES[named]
+      : Object.hasOwn(ALWAYS_READ, named)
+        ? ALWAYS_READ[named]
+        : undefined;
   if (shape === undefined) return null;
   const fields = Object.keys(shape);
   charge(fields.length);
   const gaps: ShapeGap[] = [];
   for (const field of fields) {
-    const test = shape[field]!;
-    if (!isObject(r) || !passes(r[field], test, charge)) gaps.push({ field, wants: WANTS[test] });
+    const gap = firstGap(isObject(r) ? r[field] : undefined, field, shape[field]!, charge);
+    if (gap !== null) gaps.push(gap);
   }
   return gaps.length === 0 ? null : gaps;
 }

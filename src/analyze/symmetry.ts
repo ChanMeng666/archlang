@@ -94,6 +94,7 @@ import { stepsBox } from "../elements/outdoor-steps.js";
 import type { RenderSizes } from "../scene.js";
 import { DEFAULT_THEME } from "../theme.js";
 import { flightsOf, isBlockStair, type RVertical, tailEdge, travelVector, verticalsOf } from "../vertical.js";
+import { hasColumnBox } from "../plugin-shape.js";
 
 // ---------------------------------------------------------------------------
 // Output shapes
@@ -674,7 +675,7 @@ function drawnRecs(ir: ResolvedPlan): Rec<Point>[] {
   for (const e of ir.elements) {
     switch (e.kind) {
       case "column":
-        out.push({ form: "ring", label: "column", pts: boxRing(e.at, e.size) });
+        if (hasColumnBox(e)) out.push({ form: "ring", label: "column", pts: boxRing(e.at, e.size) });
         break;
       case "void":
         out.push({ form: "ring", label: "void", pts: e.poly ?? boxRing(e.at, e.size) });

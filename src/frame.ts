@@ -49,6 +49,7 @@ import type { RailSide } from "./ast.js";
 import type { ResolvedElement } from "./ir.js";
 import type { ElementDef, TransformCtx } from "./registry.js";
 import { BUILTIN_REGISTRY } from "./registry.js";
+import { thawed } from "./ir/side-tables.js";
 import {
   D4_IDENTITY,
   backVectorOfDeg,
@@ -367,6 +368,8 @@ export function tryTransformElement(
   } else {
     out = action(el, makeTransformCtx(f, id));
   }
+  // A plugin's own `transform` may freeze what it returns (RM9.311).
+  out = thawed(out);
   out._instance = f.prefix;
   out._component = f.component;
   return out;

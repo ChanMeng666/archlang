@@ -12,7 +12,7 @@
 
 import type { AstElement, DoorNode, FurnitureNode, OpeningNode, WindowNode } from "../ast.js";
 import type { Frame } from "../frame.js";
-import { composeFrame, tryTransformElement } from "../frame.js";
+import { composeFrame, nsId, tryTransformElement } from "../frame.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import { fmt3 } from "../num-format.js";
 import type { Registry } from "../registry.js";
@@ -21,6 +21,7 @@ import { segmentsOfWall } from "../geometry.js";
 import type { RWall, RRoom, RDoor, RWindow, ROpening, ResolvedElement, ResolvedPlan } from "./types.js";
 import type { Entry, ElementBudget } from "./expand.js";
 import { MAX_ELEMENTS, stampProvenance } from "./expand.js";
+import { yieldedWalls } from "./side-tables.js";
 import { elementFrames } from "../expr.js";
 
 /** One resolution group: the entries of a single coordinate frame. */
@@ -39,6 +40,27 @@ export interface PlacedGroup {
   local: (ResolvedElement | undefined)[];
   /** The elements carried into plan coordinates, in entry order (dropped ones absent). */
   carried: ResolvedElement[];
+  /** The stand-ins of the rooms whose plugin result was refused, in the instance's local frame
+   *  ({@link refusedRoom}): they are carried by id alone. */
+  refusedRooms: RRoom[];
+}
+
+/**
+ * What the rest of the plan sees of a room whose plugin result was refused (`E_PLUGIN_SHAPE`,
+ * RM9.311): a room of that id with no position, so a statement naming it follows its report instead
+ * of calling it unknown. It is never an element of the plan, and has no shape to read or carry.
+ */
+export function refusedRoom(id: string, span: Span | undefined, instance?: string): RRoom {
+  return {
+    kind: "room",
+    id,
+    at: { x: 0, y: 0 },
+    size: { w: 0, h: 0 },
+    _unplaced: true,
+    _errorValue: true,
+    ...(span ? { span } : {}),
+    ...(instance !== undefined ? { _instance: instance } : {}),
+  };
 }
 
 /** How many `place`s enclose this instance's own (0 for a top-level instance). */
@@ -119,8 +141,9 @@ export function descendantView(
         if (v.points.length > 0) walls.push(v);
         else refusedWalls.push(v.id);
       } else if (v.kind === "room") rooms.push(v);
-      else derived.push(...(def?.yieldsWalls?.(v) ?? []));
+      else derived.push(...yieldedWalls(def, v));
     }
+    for (const r of done.refusedRooms) rooms.push(refusedRoom(nsId(rel, r.id), r.span, rel.prefix));
     for (const w of derived) walls.push(w);
   }
   return { walls, rooms, refusedWalls };

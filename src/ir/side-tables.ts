@@ -18,8 +18,8 @@ import type { ResolvedElement, ResolvedPlan, ResolvedLevel, PlanResolution, ROut
 
 /**
  * A plugin's element the plugin froze or sealed, so it carries no `_plugin` mark (RM9.287): the
- * mark is listed here instead of written, and the object is never copied (a plugin may key its
- * own tables by it).
+ * mark is listed here instead of written, and the object stays the plugin's own (it may key its own
+ * tables by it) unless the core has a field of its own to write on it ({@link thawed}, RM9.311).
  * Read through {@link isPluginElement}.
  */
 export const frozenPluginElements = new WeakSet<ResolvedElement>();
@@ -27,6 +27,47 @@ export const frozenPluginElements = new WeakSet<ResolvedElement>();
 /** Is `el` an element a plugin's def resolved, yielded or carried (`_plugin`, or frozen and listed)? */
 export function isPluginElement(el: ResolvedElement): boolean {
   return el._plugin === true || frozenPluginElements.has(el);
+}
+
+/**
+ * A writable copy of an element the plugin froze or sealed (RM9.311): the same prototype and the same
+ * own fields, plus a wall's `openings` when that array is closed too, for the core registers its
+ * openings there. An extensible element is returned as it is.
+ */
+export function thawed<T extends ResolvedElement>(el: T): T {
+  if (Object.isExtensible(el)) return el;
+  const out = Object.create(Object.getPrototypeOf(el) as object | null) as T;
+  for (const k of Reflect.ownKeys(el)) {
+    const value: unknown = (el as unknown as Record<PropertyKey, unknown>)[k];
+    const own =
+      el.kind === "wall" && k === "openings" && Array.isArray(value) && !Object.isExtensible(value)
+        ? [...value]
+        : value;
+    const enumerable = Object.prototype.propertyIsEnumerable.call(el, k);
+    Object.defineProperty(out, k, { value: own, writable: true, configurable: true, enumerable });
+  }
+  return out;
+}
+
+/** The writable copies of a plugin's frozen derived walls, by the element that derived them. */
+const thawedWalls = new WeakMap<ResolvedElement, readonly RWall[]>();
+
+/**
+ * The walls `el` derives (`ElementDef.yieldsWalls`), as the resolver holds them: the hook's own list,
+ * or, when a plugin froze one of them, one list of writable copies kept for `el`, so a wall is the
+ * same object each time it is asked for.
+ */
+export function yieldedWalls(
+  def: { yieldsWalls?(el: ResolvedElement): readonly RWall[] } | undefined,
+  el: ResolvedElement,
+): readonly RWall[] {
+  const held = thawedWalls.get(el);
+  if (held !== undefined) return held;
+  const kids = def?.yieldsWalls?.(el) ?? [];
+  if (kids.every((w) => Object.isExtensible(w))) return kids;
+  const copies = kids.map(thawed);
+  thawedWalls.set(el, copies);
+  return copies;
 }
 
 /** Each resolved storey's frozen datum tables (ADR 0028 §1), by instance prefix. */
