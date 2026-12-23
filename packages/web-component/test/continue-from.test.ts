@@ -173,6 +173,9 @@ group("choosing the plan the next edit starts from", () => {
     await pick(h, REPLY_A);
     expect(chosen(reload(h, [REPLY_A], { conversation: "c2" }))).toBeNull();
     const ok = JSON.parse(JSON.stringify(h.saved)) as Saved;
+    // Without a choice in it too: that conversation's round and cancellation are not this one's.
+    h.cancel();
+    expect(reload(h, [REPLY_A], { conversation: "c2" }).saved).toMatchObject({ conversation: "c2", settled: false });
     const damaged: unknown[] = [null, 7, "x", {}, { ...ok, v: 2 }, { ...ok, round: "1" }, { ...ok, choice: {} }];
     damaged.push({ ...ok, choice: { ref: { ...ok.choice?.ref, conversation: "c2" }, by: { kind: "person" } } });
     for (const saved of damaged) expect(chosen(chat([REPLY_A], { saved }))).toBeNull();

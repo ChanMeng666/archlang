@@ -174,7 +174,7 @@ budget for ArchLang.
 
 | Page state | Scripts requested | Raw | Gzip |
 |---|---|---:|---:|
-| A reply with no plan | the app (React, Streamdown, the `#continue` page), Streamdown's code highlighter | 855,643 B | 258,809 B |
-| Added by the first plan | `arch-plan` (the element), the ArchLang compiler (`slim-core`) | 1,166,362 B | 398,377 B |
+| A reply with no plan | the app (React, Streamdown, the `#continue` page), Streamdown's code highlighter | 855,742 B | 258,854 B |
+| Added by the first plan | `arch-plan` (the element), the ArchLang compiler (`slim-core`) | 1,166,362 B | 398,375 B |
 
 The compiler arrives once per page, with the first complete plan; later plans add no request.
