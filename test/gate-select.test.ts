@@ -568,7 +568,8 @@ describe("planTests: what the gate runs for a change set", () => {
       ...always,
       ["textGuards", DOCS_FLAGS],
     ]);
-    expect(plan(["examples/studio.arch"], []).extras.map((e) => [e.rule, e.file])).toEqual(always);
+    // --max 0: with slots free, an examples/ change already lists no-duplicate-helpers as a scanning guard.
+    expect(plan(["examples/studio.arch"], [], { max: 0 }).extras.map((e) => [e.rule, e.file])).toEqual(always);
   }, 30_000);
 
   describe("the always-run guards", () => {
