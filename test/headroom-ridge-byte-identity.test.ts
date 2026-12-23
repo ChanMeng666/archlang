@@ -45,7 +45,8 @@ const ATTIC = 3;
 // biome-ignore format: a row stays alone on its line, the one shape the secret scan reads as a digest row.
 const ON: [string, string][] = [
   ["inline:gable-attic", "febf7909045a4a26acb56c2e2a005b2e0afbe08d4c0c023dce7c26e44d65a40d"],
-  ["inline:wing-attic", "3a0657aa014dc9dfa3ba49ce5781129c53a1797939b85d3d61ef47b6aad3a525"],
+  // RM9.314 (owner ruling RM-D343): the hall's floor under the wing's lining goes to the 2 m band (11.93 to 7.21 m² under it), the 2.00 m line turns at the wing, the wing's ridge ends at its valleys (was 3a0657aa)
+  ["inline:wing-attic", "d2b527f82f4c0045132ef833b9e08d9b8bcff711c72ab5881e60b617046a38fc"],
   ["inline:section-attic", "89c9e5e282c6452c13723b3d31ff452ff9162334e40b18a486a76a9f9e0233ec"],
   ["inline:low-attic", "7db56388b0a6cc392b03ec6e398bc55a581c6a6f17fa475b1e21c013bd7b63bf"],
   // RM9.200 wide rule: each room with no lining on a storey with no measured headroom is named (was f0da9476)
@@ -56,7 +57,8 @@ const ON: [string, string][] = [
 // biome-ignore format: a row stays alone on its line, the one shape the secret scan reads as a digest row.
 const WITHOUT_RIDGES: [string, string][] = [
   ["inline:gable-attic", "c511c50dc302a6d2264d4d54ee8eac2b1a9d4767809faff38508db55ac3c2a10"],
-  ["inline:wing-attic", "9c3dd931216f22787c42e9323a26b6ee1c002070f041d447356237d452ef92fe"],
+  // RM9.314: the lower storey's page and facts, as above; the attic's own do not move (was 9c3dd931)
+  ["inline:wing-attic", "3b7322522610003dc3ac53a82d35b98c0f4153721b18a6332b285f8febae3712"],
   ["inline:section-attic", "9b0231e5a4777bd4d0358f2864f52f0d1421458f960cd15f225ea5f9ef7d184a"],
   ["inline:low-attic", "bb354cd2f5174242c609b58b2dab3cf26ecf4d297a5e10822b51663071e49a50"],
   // RM9.200 wide rule: each room with no lining on a storey with no measured headroom is named (was af0af36d)
