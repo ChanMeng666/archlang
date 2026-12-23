@@ -11,9 +11,10 @@ import { distPointToSegment } from "../geometry.js";
 import { MITER_LIMIT } from "../scene.js";
 import type { GridBox } from "./grid-index.js";
 import { cellsSpanned, GridIndex } from "./grid-index.js";
-import { type Edge, SNAP_MM, edgeEnd, edgeStart, edgeTangentAt, loopBBox, loopWinding } from "./band.js";
+import { type Edge, SNAP_MM, edgeEnd, edgeLength, edgeStart, edgeTangentAt, loopBBox, loopWinding } from "./band.js";
 import { perp } from "./intersect.js";
 import type { EdgeGroup, JoineryCut, JoineryWall } from "./joinery.js";
+import { CERTAIN, type Doubt, STEPPED_OVER, doubtAt } from "./joinery-settle.js";
 
 /**
  * A conservative reach for the per-wall spatial prefilter, as a multiple of the wall's
@@ -141,18 +142,16 @@ function ownerAt(p: Point, near: Near, cuts: GridIndex<JoineryCut>, wind: (n: nu
  * One edge group, read on both sides: the owner, and (only for a split) that side's face; `d` is the
  * offset both sides were probed at.
  */
-interface Classified {
+export interface Classified {
   edge: Edge;
   d: number;
   plus: Owner;
   minus: Owner;
   plusFace?: string;
   minusFace?: string;
+  /** Whether another boundary runs so near that the reading may be wrong (`./joinery-settle.ts`). */
+  doubt: Doubt;
 }
-
-/** Run length of an edge — arc length for a curve, never its chord. */
-const edgeLength = (e: Edge): number =>
-  e.t === "arc" ? Math.abs(e.arc.r * e.arc.sweep) : Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y);
 
 /** Distance from a point to an edge — exact for both kinds, never sampled. */
 const edgeDist = (p: Point, e: Edge): number =>
@@ -386,6 +385,13 @@ export function classify(
 
   const pointBox = (p: Point): GridBox => ({ minX: p.x, minY: p.y, maxX: p.x, maxY: p.y });
 
+  // The most doubt a boundary met so far leaves the group being read in. An edge too short for its reader
+  // to look that far round it always is in the most, so both readers say the same of it.
+  let doubt: Doubt = CERTAIN;
+  const atFirst = (cap: number): Doubt => (cap < SNAP_MM ? STEPPED_OVER : CERTAIN);
+  const doubted = (d: number): void => {
+    if (doubtAt(d) > doubt) doubt = doubtAt(d);
+  };
   /** Group `gi`'s readings, given its offset ceiling, its `dmin` and its candidate walls. */
   const readGroup = (gi: number, cap: number, dmin: number, near: Near): Classified => {
     const g = groups[gi]!;
@@ -398,14 +404,14 @@ export function classify(
     };
     const plus = read(1);
     const minus = read(-1);
-    if (!faces) return { edge: g.rep, d, plus, minus };
+    if (!faces) return { edge: g.rep, d, plus, minus, doubt };
     // A split also asks which FACE the solid on each side belongs to (`faceAt`), at the
     // very probe point the owner was read at.
     const face = (sign: 1 | -1, owner: Owner): string | undefined => {
       const p = { x: g.mid.x + sign * n.x * d, y: g.mid.y + sign * n.y * d };
       return faceAt(p, owner, near, faces);
     };
-    return { edge: g.rep, d, plus, minus, plusFace: face(1, plus), minusFace: face(-1, minus) };
+    return { edge: g.rep, d, plus, minus, plusFace: face(1, plus), minusFace: face(-1, minus), doubt };
   };
 
   /**
@@ -442,6 +448,7 @@ export function classify(
     // The full scan of the cell: every entry measured, for `dmin` and for the walls near.
     const near: JoineryWall[] = [];
     let dmin = Number.POSITIVE_INFINITY;
+    doubt = atFirst(cap);
     let n = 0;
     wallIndex.forEach(pointBox(mid), (i) => {
       const en = entries[i]!;
@@ -449,6 +456,7 @@ export function classify(
       tick(1);
       const d = edgeDist(mid, en.edge);
       if (d >= SNAP_MM && d < dmin) dmin = d;
+      doubted(d);
       if (d > en.reach || seen[en.slot] === gi) return;
       seen[en.slot] = gi;
       near.push(en.wall);
@@ -458,6 +466,7 @@ export function classify(
       for (const e of c.loop) {
         const d = edgeDist(mid, e);
         if (d >= SNAP_MM && d < dmin) dmin = d;
+        doubted(d);
       }
     });
     near.sort(byOwnership);
@@ -557,6 +566,7 @@ export function classify(
       tick(1);
       const d = edgeDist(mid, entries[i]!.edge);
       if (d >= SNAP_MM && d < dmin) dmin = d;
+      doubted(d);
     };
     const covers = (k: number, p: Point): boolean => {
       wind(1);
@@ -594,6 +604,7 @@ export function classify(
       mid = p;
       r = 2 * cap;
       dmin = Number.POSITIVE_INFINITY;
+      doubt = atFirst(cap);
       const w = wide(mid, r);
       if (span >= 0 && w >= 0) {
         // One read for the query itself.
@@ -607,6 +618,7 @@ export function classify(
         for (const e of c.loop) {
           const d = edgeDist(mid, e);
           if (d >= SNAP_MM && d < dmin) dmin = d;
+          doubted(d);
         }
       });
       return readGroup(gi, cap, dmin, near);

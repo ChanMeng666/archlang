@@ -98,6 +98,10 @@ export const edgeStart = (e: Edge): Point => (e.t === "line" ? e.a : e.arc.a);
 /** The point an edge ends at. */
 export const edgeEnd = (e: Edge): Point => (e.t === "line" ? e.b : e.arc.b);
 
+/** Run length of an edge: arc length for a curve, never its chord. */
+export const edgeLength = (e: Edge): number =>
+  e.t === "arc" ? Math.abs(e.arc.r * e.arc.sweep) : Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y);
+
 /** The point halfway ALONG an edge (by arc length for a curve, not by chord). */
 export function edgeMid(e: Edge): Point {
   if (e.t === "arc") return arcPointAt(e.arc, 0.5);

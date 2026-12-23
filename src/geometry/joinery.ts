@@ -36,11 +36,13 @@
  * 3. **Keep and direct.** An edge is on the OUTLINE iff exactly one side has an owner.
  *    It is on group `g`'s FILL iff exactly one side is owned by that group — so a
  *    thinner wall's end cap buried in a thicker wall of another material belongs to the
- *    thicker wall, and two groups' fills tile without overlapping. Every kept edge is
+ *    thicker wall, and two groups' fills tile without overlapping. (`./joinery-settle.ts` may set
+ *    right an edge misread beside a sliver, in each pass by itself.) Every kept edge is
  *    directed so its solid side is on the right of travel (positive signed area,
  *    clockwise on screen — the sign `elements/roof.ts` and `geometry/polygon.ts` use).
  *
- * 4. **Chain.** Kept edges are walked into loops, taking the right-most turn at a vertex
+ * 4. **Chain.** (Where that leaves a loop open, `./joinery-settle.ts` first sets right the edges a
+ *    sliver between two boundaries had misread.) Kept edges are walked into loops, taking the right-most turn at a vertex
  *    where several are unused so a pinch point yields simple loops rather than one
  *    figure-of-eight. Consecutive collinear lines and co-circular same-direction arcs
  *    merge; each loop is rotated to its lexicographically smallest vertex and the loops
@@ -94,7 +96,8 @@ import {
   subArc,
   unit2,
 } from "./intersect.js";
-import { classify, edgeBBox } from "./joinery-classify.js";
+import { type Classified, classify, edgeBBox } from "./joinery-classify.js";
+import { SETTLE_WORK, type Way, settle } from "./joinery-settle.js";
 
 /* ---------------------------------------------------------------------------
  * Inputs
@@ -152,7 +155,8 @@ export interface JoineryResult {
  *    outline drops as dust is dropped here too.
  *  - `fills[g, f]` — group `g`'s fill restricted to face `f`: kept iff exactly one side is
  *    owned by that group and reads face `f`. The face is a function of the point, so the
- *    pairs tile group `g`'s fill without overlapping, as the groups tile the solid.
+ *    pairs tile group `g`'s fill without overlapping, as the groups tile the solid. Where
+ *    `settle` (`./joinery-settle.ts`) set an edge right, they do so to within the sliver it lay by.
  */
 export interface JoinerySplit {
   faces: Array<{ face: string; runs: EdgeLoop[] }>;
@@ -925,23 +929,50 @@ export function joinWalls(
 
   const classified = classify(edgeGroups, wallsSorted, cutsSorted, faces, work);
 
+  // Shared by every pass below.
+  const budget = { left: SETTLE_WORK };
+  /**
+   * The chains of the edges with material on exactly one side, each run with that side on +perp. `plus` and
+   * `minus` say which sides count in this pass. Where a chain is left open, `settle` sets right the edges a
+   * sliver had misread and they are chained again.
+   */
+  const chain = (
+    plus: (c: Classified) => boolean,
+    minus: (c: Classified) => boolean,
+    onKept?: (e: Edge, c: Classified, way: Way) => void,
+  ): Chain[] => {
+    const ways = classified.map((c): Way => (plus(c) === minus(c) ? 0 : plus(c) ? 1 : -1));
+    const run = (): Chain[] => {
+      const kept: Edge[] = [];
+      classified.forEach((c, i) => {
+        const way = ways[i]!;
+        if (way === 0) return;
+        const e = way === 1 ? c.edge : reverseEdge(c.edge);
+        kept.push(e);
+        onKept?.(e, c, way);
+      });
+      return chainLoops(kept, key);
+    };
+    const chains = run();
+    if (chains.every((c) => c.closed)) return chains;
+    return settle(ways, classified, key, budget) ? run() : chains;
+  };
+
   // OUTLINE: exactly one side owned. Directed so the solid is on the +perp side, which is
   // the clockwise-positive orientation this codebase uses for "material inside". No
   // dedupe pass is needed — the groups ARE the deduplication.
-  const outlineEdges: Edge[] = [];
   // The face of each kept edge's solid side — recorded only for a split, which is the one
   // reader. Keyed by the edge OBJECT the chainer is handed and hands back.
   const faceOfEdge = faces ? new Map<Edge, string>() : null;
-  for (const c of classified) {
-    const inPlus = c.plus !== null;
-    const inMinus = c.minus !== null;
-    if (inPlus === inMinus) continue;
-    const kept = inPlus ? c.edge : reverseEdge(c.edge);
-    outlineEdges.push(kept);
-    faceOfEdge?.set(kept, (inPlus ? c.plusFace : c.minusFace)!);
-  }
+  const outlineChains = chain(
+    (c) => c.plus !== null,
+    (c) => c.minus !== null,
+    (e, c, way) => {
+      const face = way === 1 ? c.plusFace : c.minusFace;
+      if (face !== undefined) faceOfEdge?.set(e, face);
+    },
+  );
 
-  const outlineChains = chainLoops(outlineEdges, key);
   const outline = finishLoops(outlineChains, key);
 
   // FILL of group g: exactly one side owned BY THAT GROUP. A thinner wall's cap buried in
@@ -958,14 +989,11 @@ export function joinWalls(
       (c) => (c.plus?.group === group) === (c.plus !== null) && (c.minus?.group === group) === (c.minus !== null),
     );
     if (asOutline) return { group, loops: outline.map((l) => l.slice()) };
-    const kept: Edge[] = [];
-    for (const c of classified) {
-      const inPlus = c.plus?.group === group;
-      const inMinus = c.minus?.group === group;
-      if (inPlus === inMinus) continue;
-      kept.push(inPlus ? c.edge : reverseEdge(c.edge));
-    }
-    return { group, loops: finishLoops(chainLoops(kept, key), key) };
+    const chains = chain(
+      (c) => c.plus?.group === group,
+      (c) => c.minus?.group === group,
+    );
+    return { group, loops: finishLoops(chains, key) };
   });
 
   if (!faces || !faceOfEdge) return { outline, fills };
@@ -975,14 +1003,19 @@ export function joinWalls(
   const splitFills: JoinerySplit["fills"] = [];
   for (const group of groups) {
     for (const face of faces) {
-      const kept: Edge[] = [];
-      for (const c of classified) {
-        const inPlus = c.plus?.group === group && c.plusFace === face;
-        const inMinus = c.minus?.group === group && c.minusFace === face;
-        if (inPlus === inMinus) continue;
-        kept.push(inPlus ? c.edge : reverseEdge(c.edge));
-      }
-      splitFills.push({ group, face, loops: finishLoops(chainLoops(kept, key), key) });
+      const chains = chain(
+        (c) => c.plus?.group === group && c.plusFace === face,
+        (c) => c.minus?.group === group && c.minusFace === face,
+      );
+      splitFills.push({ group, face, loops: finishLoops(chains, key) });
+    }
+  }
+  // An edge `settle` kept with air on both sides has no face of its own: it takes its neighbour's.
+  for (const { edges } of outlineChains) {
+    let near = edges.map((e) => faceOfEdge.get(e)).find((f) => f !== undefined) ?? faces[0]!;
+    for (const e of edges) {
+      near = faceOfEdge.get(e) ?? near;
+      faceOfEdge.set(e, near);
     }
   }
   const edgeFace = (e: Edge): string => faceOfEdge.get(e)!;
