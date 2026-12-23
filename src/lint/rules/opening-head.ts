@@ -371,7 +371,16 @@ function compareHeads(ctx: LintContext, out: Diagnostic[]): void {
       });
     };
     const r = readHead(near(covers, ends, host.thickness), joins, { p, d, n, half: h, w, head, tie });
-    const drawn = (c: Conflict): boolean => settled(c.by.roof);
+    /** Is the wing drawn as its own roof already, there: the opening is in a shared wall, or the wing's roof is over it? */
+    const drawn = (c: Conflict): boolean =>
+      settled(c.by.roof) &&
+      joinedRoofs.meetings.some((m) => {
+        if (m.main !== c.by.roof && m.wing !== c.by.roof) return false;
+        if (m.walls.some(([s, t]) => ends.every((q) => distPointToSegment(q, s, t) <= half(host)))) return true;
+        const over = joinedRoofs.surfaces.get(m.wing) ?? [];
+        charge(16 * over.reduce((k, s) => k + s.ring.length, 0));
+        return over.some((s) => [...ends, ...probes].some((q) => pointInPolygon(q.x, q.y, s.ring)));
+      });
     if (r.lining) out.push(report(ctx, peaks.lining, el, head, r.lining, "lining", p, d, n, drawn(r.lining)));
     if (r.roof) out.push(report(ctx, peaks.roof, el, head, r.roof, "roof", p, d, n, drawn(r.roof)));
     if (r.bare) skip("no-roof-plane");

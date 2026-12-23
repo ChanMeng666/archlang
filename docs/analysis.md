@@ -1459,7 +1459,8 @@ strip's side, where the wing's lining stands above the main one. Each roof is re
 - a valley would end outside the main roof's face, for example past its verge, or cross a courtyard in it;
 - a third roof stands over the junction, or the parts two wings take from the main roof overlap;
 - (the linings only) either roof has no `ceiling`, or the wing's lining is still the
-  higher one where the main lining ends.
+  higher one where the main lining ends, on any part of the strip: at the main ridge, the far wall, or the
+  wall of a recess or a courtyard.
 
 A roof carried up to an attic is still read without valleys. `roofValleys(ir)` gives the lines and both roofs'
 surfaces for one storey of `resolvePlan()`; `RRoof.surfaces` stays as declared. If the storey runs out of steps, the
