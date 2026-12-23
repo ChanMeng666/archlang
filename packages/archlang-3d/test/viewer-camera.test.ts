@@ -1,16 +1,21 @@
 /**
  * The viewer's own cameras and its clicks (card RM9.419), mounted without a browser: `mountReplay`
- * runs on a stand-in canvas and a renderer that draws nothing and keeps the camera it is given. Every camera it
- * draws from takes its near plane from `nearPlane`, and a click hits only what that camera draws.
+ * runs on a stand-in canvas and a renderer that draws nothing and keeps the camera it is given. The free
+ * camera and a camera the viewer places take their near plane from `nearPlane`, and a click hits only what
+ * the free camera draws. No pixel is drawn here, so nothing is proved about a picture.
  */
 import { compile } from "@chanmeng666/archlang";
-import type { PerspectiveCamera, Scene } from "three";
+import { Mesh, type MeshLambertMaterial, type PerspectiveCamera, type Scene } from "three";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, type Vec3, viewMesh } from "../src/index.js";
 import { replayPayload } from "../src/node.js";
-import { mountReplay, nearPlane, type ReplayHandle, type ViewControl } from "../src/replay/mount.js";
-import { WORLD } from "./corpus.js";
+import { mountReplay, nearPlane, type ReplayHandle, type ViewControl, WALK_NEAR } from "../src/replay/mount.js";
+import type { WalkPose } from "../src/replay/walk.js";
+import { EXAMPLE_FILES, WORLD } from "./corpus.js";
+import { LARGE_SITE } from "./large-site.js";
 
+/** The scene last drawn. */
+const last = vi.hoisted(() => ({}) as { scene?: Scene });
 /** The cameras drawn from, latest last. */
 const drawn = vi.hoisted(() => [] as Array<{ near: number; far: number; position: number[] }>);
 
@@ -19,10 +24,15 @@ vi.mock("three", async (original) => {
     shadowMap = {};
     setPixelRatio() {}
     setSize() {}
+    dispose() {}
+    getContext() {
+      return { isContextLost: () => true };
+    }
     render(scene: Scene, camera: PerspectiveCamera) {
       // As three.js's own does, and the clicks' rays read both.
       scene.updateMatrixWorld();
       camera.updateMatrixWorld();
+      last.scene = scene;
       drawn.push({ near: camera.near, far: camera.far, position: camera.position.toArray() });
     }
   }
@@ -36,6 +46,7 @@ function canvas() {
     style: {},
     ownerDocument: listeners,
     getAttribute: () => null,
+    removeAttribute() {},
     getContext: () => ({ drawImage() {} }),
   } as unknown as HTMLCanvasElement;
 }
@@ -53,16 +64,20 @@ const TWO_ROOMS = `plan "Two rooms" {
   }
 }`;
 
+function stubPage(): void {
+  vi.stubGlobal("document", { createElement: canvas });
+  vi.stubGlobal("window", {});
+  vi.stubGlobal("Image", class {});
+  vi.stubGlobal("requestAnimationFrame", () => 1);
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+}
+
 describe("the viewer's cameras and clicks", () => {
   let handle: ReplayHandle;
   let view: ViewControl;
 
   beforeAll(() => {
-    vi.stubGlobal("document", { createElement: canvas });
-    vi.stubGlobal("window", {});
-    vi.stubGlobal("Image", class {});
-    vi.stubGlobal("requestAnimationFrame", () => 1);
-    vi.stubGlobal("cancelAnimationFrame", () => {});
+    stubPage();
     const plan = adaptPlan(TWO_ROOMS, { world: WORLD });
     if (!plan.ok) throw new Error(plan.refusal.message);
     const mesh = buildMesh(plan.scene);
@@ -139,5 +154,118 @@ describe("the viewer's cameras and clicks", () => {
     expect(handle.presentation!.toggle(0.5, 0.5)).toBeUndefined();
     lookEast(1000, 2000);
     expect(handle.presentation!.toggle(0.5, 0.5)).toBe("between · Open");
+  });
+});
+
+describe("the ground under the viewer's cameras (card RM9.437)", () => {
+  beforeAll(stubPage);
+  afterAll(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function mounted(source: string) {
+    const plan = adaptPlan(source, { world: WORLD });
+    if (!plan.ok) throw new Error(plan.refusal.message);
+    const p = replayPayload(buildMesh(plan.scene), { title: "t", svg: compile(source, { world: WORLD }).svg });
+    const handle = mountReplay(canvas(), p, undefined, { interactive: true });
+    handle.seek(1);
+    return { handle, view: handle.view as ViewControl };
+  }
+  const pose = (position: Vec3): WalkPose => ({ position, yaw: 0, pitch: 0, level: 1 });
+  /** The ground plane is the one mesh that stands in no node's group. */
+  const ground = () => last.scene?.children.find((o) => o instanceof Mesh) as Mesh;
+
+  it("a walk draws from its own near plane, whatever the size of the site", () => {
+    for (const source of [TWO_ROOMS, LARGE_SITE]) {
+      const { handle, view } = mounted(source);
+      view.walk(pose([2000, 1600, 6000]));
+      expect(drawn.at(-1)?.near).toBe(WALK_NEAR);
+      handle.dispose();
+    }
+  });
+
+  it("no camera the user holds cuts off the ground, even far below the building", () => {
+    const hut = (site: string) => `plan "Hut" {
+      units mm
+      level 1 "Ground floor" height 2600 {
+        wall id=shell exterior thickness 300 { (0,0) (3000,0) (3000,3000) (0,3000) close }
+        room id=r at (0,0) size 3000x3000 label "Hut" uses living
+        door id=front on shell at 1500 width 900
+      }
+      ${site}
+    }`;
+    for (const [site, y] of [
+      ["", 0],
+      ["site { ground -10000 }", -10_000],
+    ] as const) {
+      const { handle, view } = mounted(hut(site));
+      ground().geometry.computeBoundingBox();
+      const { min, max } = ground().geometry.boundingBox!;
+      expect(min.y).toBe(y);
+      const far = () => {
+        const { far, position } = drawn.at(-1)!;
+        const corners = [min.x, max.x].flatMap((x) => [min.z, max.z].map((z) => [x, y, z]));
+        for (const c of corners)
+          expect(far).toBeGreaterThanOrEqual(Math.hypot(...c.map((v, i) => v - position[i]!)) - 1e-6);
+      };
+      view.walk(pose([1500, 1600, 1500]));
+      far();
+      for (const position of [
+        [1500, 15_000, 1501],
+        [9000, 1500, 9000],
+      ] as Vec3[]) {
+        view.restore({ camera: "free", position, target: [1500, 1000, 1500], fov: 30, storeys: "all" });
+        view.at(1);
+        far();
+      }
+      handle.dispose();
+    }
+  });
+
+  /** `polygonOffsetFactor` and `polygonOffsetUnits` of a node's faces, and the ground plane's. */
+  function offsets(key: string): number[][] {
+    const at = (m: Mesh) => {
+      const mat = m.material as MeshLambertMaterial;
+      return [mat.polygonOffsetFactor, mat.polygonOffsetUnits];
+    };
+    const node = last.scene?.children.find((o) => o.name === key)?.children.find((o) => o instanceof Mesh) as Mesh;
+    return [at(node), at(ground())];
+  }
+
+  it("a small plan's replay and presets draw as before; the user's cameras draw the slab back", () => {
+    const { handle, view } = mounted(EXAMPLE_FILES["courtyard-house.arch"] as string);
+    const [before, apart] = [
+      [
+        [1, 4],
+        [2, 16],
+      ],
+      [
+        [2, 12],
+        [3, 24],
+      ],
+    ];
+    expect(offsets("L1/slab:slab")).toEqual(before);
+    view.walk(pose([2000, 1600, 2000]));
+    expect(offsets("L1/slab:slab")).toEqual(apart);
+    view.preset("north");
+    expect(offsets("L1/slab:slab")).toEqual(before);
+    view.restore({ camera: "free", position: [0, 9000, 30_000], target: [0, 0, 0], fov: 30, storeys: "all" });
+    view.at(1);
+    expect(offsets("L1/slab:slab")).toEqual(apart);
+    handle.seek(1);
+    expect(offsets("L1/slab:slab")).toEqual(before);
+    handle.dispose();
+  });
+
+  it("a wide site draws its lawn back in every frame", () => {
+    const { handle, view } = mounted(LARGE_SITE);
+    const apart = [
+      [3, 24],
+      [5, 40],
+    ];
+    expect(offsets("L1/outdoor:lawn")).toEqual(apart);
+    view.preset("top");
+    expect(offsets("L1/outdoor:lawn")).toEqual(apart);
+    handle.dispose();
   });
 });

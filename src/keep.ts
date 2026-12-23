@@ -52,6 +52,7 @@ import { boardedFlight, isVertical } from "./vertical.js";
 import { classifyLabelUses } from "./vocabulary.js";
 import { droppedForErrorValue } from "./ir/side-tables.js";
 import { kindsWith } from "./elements/facets.js";
+import { hasColumnBox } from "./plugin-shape.js";
 
 /** Most keeps one plan may declare: 12 × the 80 that would pin every edge of the largest example. */
 export const MAX_KEEPS = 1_000;
@@ -803,6 +804,12 @@ function readHeld(ix: StoreyIndex, ctx: KeepStoreyCtx, ref: KeepRef, vertical: b
   const found = lookup(ix, ctx, ref.id, text);
   if (isRefusal(found)) return found;
   const c = el as RColumn;
+  if (!hasColumnBox(c))
+    return {
+      code: "E_KEEP_MEASURE",
+      message: "This column has no rectangle, so it has no centre to hold",
+      hint: `\`${ref.id}\` in \`${text}\` is a column a plugin resolved to a shape of its own`,
+    };
   const v = vertical ? c.at.x + c.size.w / 2 : c.at.y + c.size.h / 2;
   return {
     vertical,

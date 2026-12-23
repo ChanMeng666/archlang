@@ -15,7 +15,9 @@
  *  - one face of the main roof rises straight away from that end, more steeply than the wing, and both valleys
  *    lie in it, from its eaves edge to below its top edge: a wing as high as the main ridge would cross it;
  *  - no third roof of the storey stands over the part of the main roof the wing takes away, no other wing's
- *    part overlaps it, and no wall dormer (`RRoof.dormers`) of either roof does.
+ *    part overlaps it. A wall dormer (`RRoof.dormers`) of the main roof may ({@link Stood}), and one of the wing where
+ *    the wing's own face is above the main roof all under it; any other leaves the pair as declared, and its linings
+ *    over one floor are reported ({@link Joined.unsettled}).
  *
  * What each roof keeps:
  *  - the wing's faces run on, or stop short, at their valley, and its ridge ends where the two valleys meet;
@@ -31,6 +33,8 @@
  * Wall dormers (card RM9.430) are read here too: {@link joinRoofs} gives a roof that has any as they leave it, wing or
  * no wing. {@link roofValleys} does not: its surfaces are the declared planes ended at the valleys, and a reader
  * outside the core finds the dormers on `RRoof.dormers` and asks {@link dormeredSurfaces} for the planes they leave.
+ * Only where a dormer of the main roof reaches under a wing's (card RM9.461) do both give that roof with all its
+ * dormers in place: three planes stand over one floor there, each kept where it is the highest (`./dormer-at-wing.ts`).
  *
  * Step meter: a pair costs one box test; past it every ring pass is charged in reads
  * ({@link RING_READS_PER_STEP}) before it runs. A storey with fewer than two such roofs is charged nothing.
@@ -54,6 +58,7 @@ import { planeOf, zAt } from "../geometry/roof-plane.js";
 import { atDblDig } from "../num-format.js";
 import type { ResolvedPlan, RRoof, RRoofDormer, RRoofSurface, RWall } from "../ir.js";
 import { charge } from "./charged-slabs.js";
+import { type CutEnd, dormersAtWings } from "./dormer-at-wing.js";
 
 /** A line between a wing's surface and the main roof's, with each one's height at its two ends. */
 export interface RoofSeam {
@@ -61,7 +66,7 @@ export interface RoofSeam {
   line: [Point, Point];
   /** The wing's height at each end of {@link line}, mm above the storey's finished floor. */
   wing: [number, number];
-  /** The main roof's height there: the wing's own on a valley, less on a cheek. */
+  /** The main roof's height there, its dormers' included: the wing's own on a valley, not on a cheek. */
   main: [number, number];
   /** How much each surface rises per mm moving off the line into its own side: the wing's, the main roof's. */
   rise: [number, number];
@@ -73,9 +78,15 @@ export interface RoofMeeting {
   wing: RRoof;
   /** The wall centreline the two rings share. */
   walls: [Point, Point][];
-  /** The lines the outer planes meet in, one per wing face: two under a gable, one under a mono-pitch. */
+  /**
+   * The lines the outer planes meet in, one per wing face: two under a gable, one under a mono-pitch. More where a
+   * wall dormer of the main roof reaches under the wing: its plane is the main roof's there.
+   */
   valleys: RoofSeam[];
-  /** The wing's side lines from the main roof's eaves to the foot of its valley: the wing stands above the main roof there. */
+  /**
+   * The wing's side lines from the main roof's eaves to the foot of its valley: the wing stands above the main roof
+   * there. Where a wall dormer reaches under the wing, also the lines it stands above the wing along.
+   */
   cheeks: RoofSeam[];
   /** The same two of the finished linings, where both roofs declare one and they meet. */
   lining?: { valleys: RoofSeam[]; cheeks: RoofSeam[] };
@@ -84,10 +95,23 @@ export interface RoofMeeting {
 /** What {@link roofValleys} found on one storey. */
 export interface RoofValleys {
   meetings: RoofMeeting[];
-  /** Every surface of each roof in a meeting, as the meetings leave it. A roof that is not here keeps `RRoof.surfaces`. */
+  /**
+   * Every surface of each roof in a meeting, as the meetings leave it. A roof that is not here keeps `RRoof.surfaces`.
+   * A main roof with a wall dormer that reaches under a wing's roof has all its dormers in it already.
+   */
   surfaces: Map<RRoof, RRoofSurface[]>;
   /** The step budget ran out: nothing is known about this storey's valleys. */
   budget?: true;
+}
+
+/** What the core's own readers get besides. */
+interface Joined extends RoofValleys {
+  /** For a main roof with a dormer under a wing, whose linings meet: the lines round its dormers' linings. */
+  sides: Map<RRoof, RoofSeam[]>;
+  /** The valleys of such a meeting as they would be with no dormer: what decides whether the two roofs meet. */
+  whole: Map<RoofMeeting, RoofSeam[]>;
+  /** Where a wing's lining would be above the main one but a dormer of its own keeps the pair as declared. */
+  unsettled: Point[][];
 }
 
 type Plane = NonNullable<ReturnType<typeof planeOf>>;
@@ -372,8 +396,24 @@ function notched(
   return undefined;
 }
 
+/**
+ * Whose surface `s` is among `dormers`, or undefined: also a piece of one a wing has cut, for a cut keeps the very
+ * datum of the surface it was made from.
+ */
+export const dormerOf = (dormers: readonly RRoofDormer[] | undefined, s: Pick<RRoofSurface, "datum">) =>
+  dormers?.find((d) => d.surfaces.some((o) => o.datum === s.datum));
+
 /** `surfaces`, a roof's own as declared or as a wing leaves them, as its wall dormers leave them. */
 export function withDormers(r: RRoof, surfaces: readonly RRoofSurface[] = r.surfaces!): RRoofSurface[] {
+  charge(2 * surfaces.reduce((n, s) => n + s.ring.length + 1, 0));
+  // Where a dormer reaches under a wing's roof the joined surfaces have every dormer of the roof in already: no main
+  // face is left under one, not even under one the wing's roof hides whole.
+  const [d] = r.dormers!;
+  const [p, q] = [d!.surfaces[0]!.ring[0]!, d!.surfaces[0]!.ring[2]!];
+  const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+  const own = d!.surfaces[0]!.datum;
+  if (!surfaces.some((s) => s.kind === "roof" && s.datum !== own && pointInPolygon(mid.x, mid.y, s.ring)))
+    return [...surfaces];
   return dormered(surfaces, r.dormers!, charge, (face, d) => {
     const e = wayIn(d);
     const [near, far] = [d.surfaces[0]!.ring, d.valley];
@@ -421,6 +461,193 @@ function prolonged(face: RRoofSurface, { from, to, z }: Found["ends"][number], a
   );
   const ridge = face.ridge?.map((p) => (apex && from.some((q) => same(q, p)) ? apex : p)) as [Point, Point] | undefined;
   return { ...face, ...(t ?? {}), ...(ridge ? { ridge } : {}) };
+}
+
+/** The wing's `face` as {@link prolonged} leaves it, ended in the line `to` of any number of corners, from the lesser `u`. */
+function endedIn(
+  face: RRoofSurface,
+  { from }: Found["ends"][number],
+  to: readonly Point[],
+  apex: Point | undefined,
+): RRoofSurface {
+  const plane = planeOf(face)!;
+  const n = face.ring.length;
+  const i = face.ring.findIndex((p, k) => from.includes(p) && from.includes(face.ring[(k + 1) % n]!));
+  const [p, q] = [face.ring[i]!, face.ring[(i + 1) % n]!];
+  const [a, b] = [to[0]!, to[to.length - 1]!];
+  // The way the face's own edge runs.
+  const line = dot({ x: q.x - p.x, y: q.y - p.y }, { x: b.x - a.x, y: b.y - a.y }) > 0 ? to : [...to].reverse();
+  const rest = Array.from({ length: n - 2 }, (_, k) => (i + 2 + k) % n);
+  const t = tidy(
+    [...line, ...rest.map((k) => face.ring[k]!)],
+    [...line.map((c) => atDblDig(zAt(plane, c))), ...rest.map((k) => face.z[k]!)],
+  );
+  const ridge = face.ridge?.map((c) => (apex && from.some((f) => same(f, c)) ? apex : c)) as [Point, Point] | undefined;
+  return { ...face, ...(t ?? {}), ...(ridge ? { ridge } : {}) };
+}
+
+/** A main roof with a wall dormer in the part a wing takes away: its surfaces with every dormer in, and each wing's end. */
+interface Stood {
+  surfaces: RRoofSurface[];
+  ends: Map<Found, CutEnd>;
+}
+
+/**
+ * Does a dormer of the wing keep the two roofs from meeting? One that ends short of the main roof's eaves does not, nor
+ * one whose wing face is above the main roof all under it, for the dormer is higher still. `under`: a dormer of the main
+ * roof reaches in there too, and four planes over one floor are not worked out.
+ */
+function ownInTheWay({ meeting: { main, wing }, e, face, notch }: Found, under: boolean): boolean {
+  if (!wing.dormers) return false;
+  charge(24 * wing.dormers.length + notch.length);
+  const eaves = Math.min(...notch.map((p) => dot(p, e)));
+  const plane = planeOf(main.surfaces![face]!)!;
+  return wing.dormers.some((d) => {
+    const part = clipHalfPlane(d.surfaces[0]!.ring, (p) => dot(p, e) - eaves);
+    if (part.length < 3 || Math.abs(polygonSignedArea2(part)) <= REACH) return false;
+    const mid = { x: (part[0]!.x + part[2]!.x) / 2, y: (part[0]!.y + part[2]!.y) / 2 };
+    const on = wing.surfaces!.find((s) => s.kind === "roof" && pointInPolygon(mid.x, mid.y, s.ring));
+    const own = on && planeOf(on);
+    return under || !own || part.some((p) => zAt(own, p) - zAt(plane, p) < -NOISE);
+  });
+}
+
+/** Does a dormer of the main roof reach into what it loses to the wing? Both stand on its eaves, so along those alone. */
+function reachesUnder({ meeting, e, notch }: Found): boolean {
+  // A main roof with no dormer is charged nothing for them.
+  const dormers = meeting.main.dormers;
+  if (!dormers) return false;
+  const across = { x: -e.y, y: e.x };
+  charge(4 * dormers.length + 2 * notch.length);
+  const span = (ps: readonly Point[]): [number, number] => {
+    const us = ps.map((p) => dot(p, across));
+    return [Math.min(...us), Math.max(...us)];
+  };
+  const [lo, hi] = span(notch);
+  return dormers.some((d) => {
+    const [a, b] = span(d.valley);
+    return same(wayIn(d), e) && Math.min(b, hi) - Math.max(a, lo) > NOISE;
+  });
+}
+
+/** `main`, whose surfaces so far are `surfaces`, with all its dormers and the wings `found` running into it. */
+function stand(main: RRoof, surfaces: readonly RRoofSurface[], found: readonly Found[]): Stood {
+  const dormers = main.dormers!;
+  const ends = new Map<Found, CutEnd>();
+  const pieces = new Map<RRoofDormer, RRoofSurface[]>();
+  const out = [...surfaces];
+  for (const [k, face] of main.surfaces!.entries()) {
+    if (face.kind !== "roof") continue;
+    const wings = found.filter((f) => f.face === k);
+    charge(8 * (found.length + dormers.length + face.ring.length));
+    const plane = planeOf(face)!;
+    const own = dormers.filter((d) => grade(plane, wayIn(d)) > 0);
+    if (own.length + wings.length === 0) continue;
+    const e = own.length > 0 ? wayIn(own[0]!) : wings[0]!.e;
+    const near = Math.min(...face.ring.map((p) => dot(p, e)));
+    const cut = dormersAtWings(
+      plane,
+      e,
+      near,
+      own,
+      wings.map((f) => ({ faces: f.ends.map((x) => ({ plane: planeOf(x.face)!, to: x.to })) })),
+    );
+    for (const notch of cut.notches) {
+      out[k] = notched(out[k]!, { e, notch, heights: notch.map((p) => atDblDig(zAt(plane, p))) }) ?? out[k]!;
+    }
+    for (const [d, s] of cut.dormers) pieces.set(d, s);
+    for (const [i, f] of wings.entries()) ends.set(f, cut.wings[i]!);
+  }
+  // The faces have their notches: what is left is the lining under each dormer, and the dormers themselves.
+  const roofs = new Map(dormers.map((d) => [d.surfaces[0]!, pieces.get(d) ?? [d.surfaces[0]!]]));
+  return { surfaces: dormered(out, dormers, charge, () => undefined).flatMap((s) => roofs.get(s) ?? [s]), ends };
+}
+
+/** The seams of a wing's end beside a dormer, as {@link RoofMeeting} holds them. */
+function seamsOf(lines: CutEnd["lines"]): Pick<RoofMeeting, "valleys" | "cheeks"> {
+  const out: Pick<RoofMeeting, "valleys" | "cheeks"> = { valleys: [], cheeks: [] };
+  for (const { line, to, wing, other, level } of lines) {
+    const [p, q] = dot(outward(line[0], line[1], 1), to) > 0 ? line : ([line[1], line[0]] as const);
+    if (level) {
+      const z = [p, q].map((c) => atDblDig(zAt(wing, c))) as [number, number];
+      out.valleys.push(seam(p, q, wing, other, z));
+    } else out.cheeks.push(seam(p, q, wing, other));
+  }
+  return out;
+}
+
+/**
+ * The seams round the linings of a main roof that has a dormer under a wing's, among the patches as they were left: a
+ * line wherever two of different owners (the main roof, one dormer, one wing) lie side by side. `own` are the main
+ * roof's patches and its dormers'; each wing's seams go to its meeting, the rest are the dormers' sides.
+ */
+function liningSeams(
+  main: RRoof,
+  own: readonly RRoofSurface[],
+  wings: readonly { meeting: RoofMeeting; patches: readonly RRoofSurface[] }[],
+): RoofSeam[] {
+  const patches = [
+    ...own.map((s) => ({ s, of: dormerOf(main.dormers, s) as unknown, meeting: undefined as RoofMeeting | undefined })),
+    ...wings.flatMap(({ meeting, patches: ps }) => ps.map((s) => ({ s, of: meeting as unknown, meeting }))),
+  ];
+  charge(own.length * main.dormers!.reduce((n, d) => n + d.surfaces.length, 0));
+  charge(8 * patches.reduce((n, { s }) => n + s.ring.length, 0) + 4 * patches.length * patches.length);
+  const cells = patches.flatMap((x) => {
+    const plane = planeOf(x.s);
+    if (!plane) return [];
+    const turn = turnOf(x.s.ring);
+    const edges = x.s.ring.map((p, i) => ({ p, q: x.s.ring[(i + 1) % x.s.ring.length]! }));
+    const [xs, ys] = [x.s.ring.map((p) => p.x), x.s.ring.map((p) => p.y)];
+    return [
+      { ...x, plane, turn, edges, lo: [Math.min(...xs), Math.min(...ys)], hi: [Math.max(...xs), Math.max(...ys)] },
+    ];
+  });
+  const sides: RoofSeam[] = [];
+  for (const m of wings) m.meeting.lining = { valleys: [], cheeks: [] };
+  for (const f of cells) {
+    // Each pair once: the wing first, else the dormer.
+    if (!f.meeting && !f.of) continue;
+    for (const g of cells) {
+      if (g.of === f.of || g.meeting || (!f.meeting && g.of)) continue;
+      if ([0, 1].some((k) => f.lo[k]! > g.hi[k]! + REACH || g.lo[k]! > f.hi[k]! + REACH)) continue;
+      charge(16 * f.edges.length * g.edges.length);
+      for (const { p, q } of f.edges)
+        for (const line of shares({ p, q, turn: f.turn }, g)) {
+          const level = line.every((c) => Math.abs(zAt(f.plane, c) - zAt(g.plane, c)) <= NOISE);
+          const z = (c: Point): number => {
+            const h = atDblDig(zAt(f.plane, c));
+            return [...f.s.z, ...g.s.z].find((k) => Math.abs(k - h) <= NOISE) ?? h;
+          };
+          const one = seam(line[0], line[1], f.plane, g.plane, level ? [z(line[0]), z(line[1])] : undefined);
+          if (f.meeting) f.meeting.lining![level ? "valleys" : "cheeks"].push(one);
+          else sides.push(one);
+        }
+    }
+  }
+  return sides;
+}
+
+/** What the edge `p`-`q` of one ring shares with the edges of another that lies on its other side, clockwise round the first. */
+function shares(
+  { p, q, turn }: { p: Point; q: Point; turn: number },
+  g: { edges: readonly { p: Point; q: Point }[]; turn: number },
+): [Point, Point][] {
+  const len = Math.hypot(q.x - p.x, q.y - p.y);
+  if (len <= NOISE) return [];
+  const d = { x: (q.x - p.x) / len, y: (q.y - p.y) / len };
+  const on = (c: Point): number => dot({ x: c.x - p.x, y: c.y - p.y }, d);
+  // Two patches cut along one slanted line have its ends rounded apart.
+  const off = (c: Point): boolean => Math.abs(dot({ x: c.x - p.x, y: c.y - p.y }, { x: -d.y, y: d.x })) > 1e-3;
+  const at = (v: number): Point =>
+    v === 0 ? p : v === len ? q : { x: atDblDig(p.x + d.x * v), y: atDblDig(p.y + d.y * v) };
+  return g.edges.flatMap(({ p: a, q: b }): [Point, Point][] => {
+    if (off(a) || off(b) || same(a, b)) return [];
+    if (dot(outward(p, q, turn), outward(a, b, g.turn)) > 0) return [];
+    const [lo, hi] = [on(a), on(b)].sort((u, v) => u - v) as [number, number];
+    const [from, to] = [Math.max(0, lo), Math.min(len, hi)];
+    if (to - from <= NOISE) return [];
+    return [turn > 0 ? [at(from), at(to)] : [at(to), at(from)]];
+  });
 }
 
 /** A ceiling patch cut to `points`, at `plane`'s heights, or undefined when nothing of it is left. */
@@ -549,16 +776,41 @@ function firstUnder(main: readonly RRoofSurface[], strips: readonly Strip[], { e
 }
 
 /**
+ * The floor under the main roof's dormers of no lining where the wing's roof is the highest of the three: the ceiling
+ * there is the wing's, and no other patch is left over it.
+ */
+function overBare({ meeting: { main }, e, ends }: Found, strips: readonly Strip[]): RRoofSurface[] {
+  const across = { x: -e.y, y: e.x };
+  const faces = ends.map((x) => planeOf(x.face)!);
+  charge(4 * main.dormers!.length);
+  return main.dormers!.flatMap((d) => {
+    if (!d.lining || !same(wayIn(d), e) || d.surfaces.some((s) => s.kind === "ceiling")) return [];
+    const roof = planeOf(d.surfaces[0]!)!;
+    charge(24 * strips.length * (faces.length + 2));
+    return strips.flatMap((s) => {
+      const sides = [(p: Point) => dot(p, across) - s.lo, (p: Point) => s.hi - dot(p, across)];
+      const higher = faces.map((f) => (p: Point) => zAt(f, p) - zAt(roof, p));
+      const ring = [...sides, ...higher].reduce((r, side) => clipHalfPlane(r, side), d.lining!.ring as Point[]);
+      return (ring.length >= 3 && patch(s.of, s.plane, ring)) || [];
+    });
+  });
+}
+
+/**
  * The two linings where the wing runs into the main roof: in the strip of the wing's wall centrelines, up to
  * the main lining's top edge ({@link liningTop}) or the line a rising one ends in ({@link firstUnder}), the higher of the two; none where the main lining ends below the
  * wing's ({@link endsUnder}). The wing's lining runs on from its end over that strip; `declared` and `wing` are the
  * two roofs as declared, for another end of the same wing, or another wing, says nothing about this one.
+ *
+ * `under`: a dormer of the main roof reaches in, and `main` has its lining. The wing's still ends where it would with no
+ * dormer there: the dormer covers part of the strip, and the line it is lower along says nothing about the rest.
  */
 function linings(
   main: readonly RRoofSurface[],
   declared: readonly RRoofSurface[],
   wing: readonly RRoofSurface[],
   found: Found,
+  under = false,
 ): { main: RRoofSurface[]; wing: RRoofSurface[]; lining: NonNullable<RoofMeeting["lining"]> } | undefined {
   const { e, band } = found;
   const [mc, wc] = [declared, wing].map((s) => s.filter((p) => p.kind === "ceiling")) as [
@@ -595,7 +847,7 @@ function linings(
       });
     }
   if (Math.abs(reach - (w1 - w0)) > NOISE * (1 + strips.length)) return undefined;
-  far = Math.min(far, firstUnder(main, strips, found, far));
+  far = Math.min(far, firstUnder(under ? mc : main, strips, found, far));
   if (endsUnder(mc, strips, e, far)) return undefined;
   const cut: RRoofSurface[] = [];
   const more: RRoofSurface[] = [];
@@ -659,6 +911,7 @@ function linings(
       if (p) cut.push(p);
     }
   }
+  if (under) more.push(...overBare(found, strips));
   return more.length > 0 ? { main: cut, wing: more, lining } : undefined;
 }
 
@@ -686,8 +939,8 @@ function membersOf(roofs: readonly RRoof[], walls: readonly RWall[]): Member[] {
 }
 
 /** {@link roofValleys} under the caller's step meter: `roofs` are the storey's standing roofs, in source order. */
-function meetRoofs(roofs: readonly RRoof[], walls: readonly RWall[]): RoofValleys {
-  const out: RoofValleys = { meetings: [], surfaces: new Map() };
+function meetRoofs(roofs: readonly RRoof[], walls: readonly RWall[]): Joined {
+  const out: Joined = { meetings: [], surfaces: new Map(), sides: new Map(), whole: new Map(), unsettled: [] };
   const members = membersOf(roofs, walls);
   const found: Found[] = [];
   for (const wing of members) {
@@ -738,20 +991,41 @@ function meetRoofs(roofs: readonly RRoof[], walls: readonly RWall[]): RoofValley
   // Each pair's box test reads both rings whole, before the overlap test charges for itself.
   const reads = [...roofs.map((r) => r.ring), ...found.map((f) => f.notch)].reduce((n, r) => n + 2 * r.length, 0);
   charge(found.reduce((n, f) => n + reads + 2 * (roofs.length + found.length) * f.notch.length, 0));
-  const alone = found.filter(
+  const clear = found.filter(
     (f) =>
       !roofs.some(
         (r) => r !== f.meeting.main && r !== f.meeting.wing && r.ring.length >= 3 && covers(f.notch, r.ring),
-      ) &&
-      !found.some((g) => g !== f && covers(f.notch, g.notch)) &&
-      ![f.meeting.main, f.meeting.wing].some((r) => {
-        charge(8 * (r.dormers?.length ?? 0));
-        return r.dormers?.some((d) => covers(f.notch, d.surfaces[0]!.ring)) === true;
-      }),
+      ) && !found.some((g) => g !== f && covers(f.notch, g.notch)),
   );
+  const alone: Found[] = [];
+  for (const f of clear) {
+    if (!ownInTheWay(f, f.meeting.wing.dormers !== undefined && reachesUnder(f))) alone.push(f);
+    else {
+      const l = linings(f.meeting.main.surfaces!, f.meeting.main.surfaces!, f.meeting.wing.surfaces!, f);
+      if (l) out.unsettled.push(...l.wing.map((s) => s.ring));
+    }
+  }
+  const of = (r: RRoof): RRoofSurface[] => out.surfaces.get(r) ?? r.surfaces!;
+  const stood = new Map<RRoof, Stood & { wings: { meeting: RoofMeeting; patches: RRoofSurface[] }[] }>();
+  const under = new Set(alone.filter(reachesUnder).map((f) => f.meeting.main));
   for (const f of alone) {
     const { main, wing } = f.meeting;
-    const of = (r: RRoof): RRoofSurface[] => out.surfaces.get(r) ?? r.surfaces!;
+    if (under.has(main)) {
+      if (!stood.has(main)) {
+        charge(alone.length);
+        const all = stand(
+          main,
+          of(main),
+          alone.filter((g) => g.meeting.main === main),
+        );
+        stood.set(main, { ...all, wings: [] });
+        out.surfaces.set(main, all.surfaces);
+      }
+      const { ends, wings } = stood.get(main)!;
+      const patches = joinStood(out, f, ends.get(f)!, of);
+      if (patches) wings.push({ meeting: f.meeting, patches });
+      continue;
+    }
     // The declared faces keep their places in a joined list, so an index still finds one.
     const { valleys } = f.meeting;
     const heights = [0, ...valleys.map((v) => v.wing[0]), valleys[valleys.length - 1]!.wing[1], 0];
@@ -772,14 +1046,49 @@ function meetRoofs(roofs: readonly RRoof[], walls: readonly RWall[]): RoofValley
     out.surfaces.set(main, mains).set(wing, wings);
     out.meetings.push(f.meeting);
   }
+  for (const [main, { wings }] of stood)
+    if (wings.length > 0)
+      out.sides.set(
+        main,
+        liningSeams(
+          main,
+          of(main).filter((s) => s.kind === "ceiling"),
+          wings,
+        ),
+      );
   return out;
+}
+
+/** Joins the wing of `f` to its main roof, which has its dormers in: the patches its lining runs on in, where it does. */
+function joinStood(out: Joined, f: Found, cut: CutEnd, of: (r: RRoof) => RRoofSurface[]): RRoofSurface[] | undefined {
+  const { main, wing, valleys } = f.meeting;
+  charge(8 * cut.lines.length + 4 * cut.ends.reduce((n, l) => n + l.length, 0));
+  const [left, right] = cut.ends;
+  // The ridge runs to the higher of its two faces' ends: one point, but where a dormer's side stands on it.
+  const apex = right && [left![left!.length - 1]!, right[0]!].reduce((p, q) => (dot(q, f.e) > dot(p, f.e) ? q : p));
+  const beyond: RRoofSurface[] = cut.beyond.map(({ face, ring }) => {
+    const { ridge: _, ...own } = f.ends[face]!.face;
+    const plane = planeOf(own)!;
+    return { ...own, ring, z: ring.map((p) => atDblDig(zAt(plane, p))) };
+  });
+  const wings = of(wing).map((s, i) => {
+    const k = f.ends.findIndex((x) => x.face === wing.surfaces![i]);
+    return k < 0 ? s : endedIn(s, f.ends[k]!, cut.ends[k]!, apex);
+  });
+  const l = linings(of(main), main.surfaces!, wing.surfaces!, f, true);
+  out.surfaces.set(wing, [...wings, ...beyond, ...(l?.wing ?? [])]);
+  if (l) out.surfaces.set(main, l.main);
+  Object.assign(f.meeting, seamsOf(cut.lines));
+  out.whole.set(f.meeting, valleys);
+  out.meetings.push(f.meeting);
+  return l?.wing;
 }
 
 /**
  * {@link meetRoofs}, then each roof with wall dormers as they leave it: what a reader of heights in the core reads.
  * A roof with a dormer is in `surfaces` though no wing meets it.
  */
-export function joinRoofs(roofs: readonly RRoof[], walls: readonly RWall[]): RoofValleys {
+export function joinRoofs(roofs: readonly RRoof[], walls: readonly RWall[]): Joined {
   const out = meetRoofs(roofs, walls);
   for (const r of roofs) if (r.dormers) out.surfaces.set(r, withDormers(r, out.surfaces.get(r)));
   return out;
@@ -797,7 +1106,8 @@ const standingRoofs = (ir: ResolvedPlan): RRoof[] => ir.elements.filter(standing
 export function roofValleys(ir: ResolvedPlan): RoofValleys {
   const r = withStepMeter(0, () => {
     charge(ir.elements.length);
-    return meetRoofs(standingRoofs(ir), ir.walls);
+    const { meetings, surfaces } = meetRoofs(standingRoofs(ir), ir.walls);
+    return { meetings, surfaces };
   });
   return "signal" in r ? { meetings: [], surfaces: new Map(), budget: true } : r.value;
 }
@@ -806,7 +1116,8 @@ export function roofValleys(ir: ResolvedPlan): RoofValleys {
  * `surfaces`, a roof's own as declared or as {@link roofValleys} leaves them, as its wall dormers leave them: the main
  * plane under each dormer notched, the main lining cut, then every dormer's own surfaces in written order. For a reader
  * outside the core, which works out no notch of its own. The planes keep their places in the list, so an index into
- * `surfaces`' exterior planes still finds one. It never throws: a roof without dormers gives `surfaces` back, one that
+ * `surfaces`' exterior planes still finds one. Surfaces that have the dormers already, as {@link roofValleys} gives
+ * a roof with one under a wing, come back as they are. It never throws: a roof without dormers gives `surfaces` back, one that
  * exhausts a step meter of its own `undefined`.
  */
 export function dormeredSurfaces(

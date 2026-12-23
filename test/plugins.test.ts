@@ -14,6 +14,7 @@ import {
   registerElement,
   rename,
 } from "../src/index.js";
+import { resolvePlan } from "../src/analyze.js";
 import type {
   DependsUnknown,
   ElementDef,
@@ -1009,6 +1010,41 @@ describe("AF27 — a plugin element's dependencies and edit preview", () => {
     expect(depends(round, [roundFurniture]).elements).toContainEqual({
       id: "furniture_1",
       kind: "furniture",
+      on: [],
+      params: [],
+      axes: [],
+    });
+    // A round `column` (`at` and `r`, no `size`, its own `bounds`) is a shape the core does not hold
+    // to the built-in's (RM9.311), so here the facts would meet a missing field if they read one.
+    const roundColumn = registerElement({
+      ...makeTreePlugin(),
+      kind: "column",
+      keyword: "column",
+      parse: (ctx: ParseCtx) => {
+        const kw = ctx.eatKeyword("column");
+        ctx.eatKeyword("at");
+        const at = ctx.parsePoint();
+        ctx.eatKeyword("r");
+        return { kind: "column", id: "", at, r: ctx.parseExpr(), line: kw.line } as any;
+      },
+      idPrefix: () => "column",
+      resolve: (node: any, ctx: ResolveCtx) =>
+        ({
+          kind: "column",
+          id: ctx.id,
+          at: ctx.snapPt(ctx.evalPt(node.at)),
+          r: ctx.snap(ctx.evaluate(node.r)),
+          span: node.span,
+        }) as any,
+      reads: treeReads,
+    });
+    const roundPost = BASE.replace(TREE, "column at (1000,1000) r 400");
+    expect(
+      resolvePlan(roundPost, { plugins: [roundColumn] }).ir!.elements.find((e) => e.kind === "column"),
+    ).not.toHaveProperty("size");
+    expect(depends(roundPost, [roundColumn]).elements).toContainEqual({
+      id: "column_1",
+      kind: "column",
       on: [],
       params: [],
       axes: [],
