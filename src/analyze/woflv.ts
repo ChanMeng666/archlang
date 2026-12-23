@@ -67,6 +67,7 @@ import { isBlockStair, isVertical, piecesOf } from "../vertical.js";
 import { type HeadroomMeasure, isFloorMm2 } from "./headroom.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
 import { isOpenAir, rectOf, roomUses } from "./rooms.js";
+import { hasColumnBox } from "../plugin-shape.js";
 
 /** The uses WoFlV counts as an ordinary room of the dwelling (§2(1), §4 Nr. 1–2). */
 export const WOFLV_ORDINARY_USES: ReadonlySet<UseKind> = new Set<UseKind>([
@@ -149,7 +150,10 @@ function storeyOf(ir: ResolvedPlan, measured: readonly HeadroomMeasure[]): Store
     if (isVertical(e)) {
       if (isBlockStair(e)) charge(8 * e.flights.length);
       candidates.push({ id: e.id, pieces: piecesOf(e) });
-    } else if (e.kind === "column" || (e.kind === "furniture" && canonicalFixture(e.category) === "fireplace"))
+    } else if (
+      (e.kind === "column" && hasColumnBox(e)) ||
+      (e.kind === "furniture" && canonicalFixture(e.category) === "fireplace")
+    )
       candidates.push({ id: e.id, pieces: [rectOf(e)] });
     else if (e.kind === "void") {
       const parts = (e as RVoid).parts ?? [e as RVoid];

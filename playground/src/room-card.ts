@@ -125,6 +125,7 @@ export function mountRoomCard({ viewport, stage, getSummary, isEditing, jumpToOf
       roomId = room.id;
       render(room, summary);
       card.hidden = false;
+      card.scrollTop = 0;
       if (takeFocus || !isEditing()) {
         if (!wasOpen || (takeFocus && !card.contains(document.activeElement))) returnTo = document.activeElement;
         card.focus({ preventScroll: true });

@@ -63,6 +63,13 @@ Coordination, for every platform:
 repository (in the cloud: with it alone attached); Codex and Grok load no `.claude/` hook at all. So every brief repeats the rules
 below, and none of them may be routed around (wrappers, other shells, env vars, `#allow-local-heavy`).
 
+A permission prompt or a question box in a cloud session has nobody to answer it. In a Claude session
+started with this repository alone, outside a Project, `.claude/hooks/cloud-no-prompt.mjs` refuses it at
+once. Nothing does so in a Project thread, with several repositories, or on Codex and Grok, so avoid what
+can prompt, for example `rm` of a file directly under `/`, of the home or working directory, or
+`rm -rf "$DIR"/*` ([critical paths](https://code.claude.com/docs/en/permission-modes#critical-paths)). A
+card that edits `.claude/` needs a session in Auto mode.
+
 Enforced by GitHub whatever the session loads:
 
 - A hand-edited generated file: CI's drift check (in the required `Node 22` and `Windows (tests + drift)`

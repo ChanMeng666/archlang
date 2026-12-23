@@ -20,7 +20,7 @@
  */
 
 import { execFileSync, execSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDirectRun } from "./direct-run.js";
@@ -28,10 +28,9 @@ import { isDirectRun } from "./direct-run.js";
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 
 /**
- * Which of `paths` are changed in the working tree of `root` or untracked (two `git` calls for the whole
- * list). A generator re-creates an artifact deleted from the repository as an UNTRACKED file, which `git
- * diff` cannot see, so that is checked separately; a staged, in-sync file stays clean (regenerating cannot
- * clear an index-vs-HEAD difference, so `git status` would be wrong here).
+ * Require an exact entry in the index as well as a clean working copy. A pathspec can match a
+ * directory's children or a differently cased name. An untracked output is missing from the index
+ * even if ignored. A staged, in-sync file stays clean (compare to the index, never HEAD).
  */
 function dirty(root: string, paths: readonly string[]): Set<string> {
   const git = (args: readonly string[]): string[] =>
@@ -39,15 +38,20 @@ function dirty(root: string, paths: readonly string[]): Set<string> {
       .split("\0")
       .filter(Boolean);
   const spec = ["--", ...paths.map((p) => `:(literal)${p}`)];
-  return new Set([
-    ...git(["diff", "--name-only", "-z", ...spec]),
-    ...git(["ls-files", "--others", "--exclude-standard", "-z", ...spec]),
-  ]);
+  const tracked = new Set(git(["ls-files", "--cached", "-z", ...spec]));
+  const changed = new Set(git(["diff", "--name-only", "-z", ...spec]));
+  for (const p of paths) if (!tracked.has(p)) changed.add(p);
+  return changed;
 }
 
-/** The bytes at each path, null when absent: whether a generator changed anything on disk. */
+/** A missing or non-regular output may be repaired by its generator. Check again after it runs. */
 const snapshot = (root: string, paths: readonly string[]): Map<string, Buffer | null> =>
-  new Map(paths.map((p) => [p, existsSync(resolve(root, p)) ? readFileSync(resolve(root, p)) : null]));
+  new Map(
+    paths.map((p) => {
+      const file = resolve(root, p);
+      return [p, lstatSync(file, { throwIfNoEntry: false })?.isFile() ? readFileSync(file) : null];
+    }),
+  );
 
 const sameBytes = (a: Buffer | null | undefined, b: Buffer | null | undefined): boolean =>
   a === null || b === null || a === undefined || b === undefined ? a === b : a.equals(b);
@@ -103,7 +107,7 @@ export async function regenerate(run: DriftRun): Promise<{ drifted: string[]; in
     if (artifacts.some((p) => !sameBytes(before.get(p), after.get(p)))) shared = false;
     const changed = dirty(root, artifacts);
     for (const artifact of artifacts) {
-      if (changed.has(artifact)) drifted.push(artifact);
+      if (after.get(artifact) === null || changed.has(artifact)) drifted.push(artifact);
     }
   }
   return { drifted, inProcess, child };

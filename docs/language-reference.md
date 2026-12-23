@@ -3094,8 +3094,12 @@ face, 0.88 m above the main one there, and the two meet 1328 mm in, 2834 mm up.
 - The plan draws nothing for it, nor for the wall's two sides of it. Draw the front's windows in the
   outer wall as usual: `lint` checks their heads against the dormer.
 - A roof takes any number, on either eave; two on one eave must have roof between them.
-- The storey above does not read a lower roof whose dormer rises through its floor
-  (`roof-not-carried`), and a wing that would run into a dormer is read as declared, without valleys.
+- A dormer may end under a wing's roof or run through it: on its own storey the highest of the three roofs is kept
+  ([a wing's roof against the main roof](analysis.md#a-wings-roof-against-the-main-roof)).
+- Where a dormer rises through the floor of the storey above, that storey reads the dormer's roof between its
+  sides and the main roof beside it ([clear heights](analysis.md#an-attic-under-a-lower-storeys-roof)). It reads
+  no wing: past the main roof's line, the floor beside or under a dormer where a wing stands against the eaves is
+  `uncovered_m2` with the reason `roof-junction`.
 - `resolvePlan()` gives each one as `RRoof.dormers`: `surfaces` (its roof plane, then its lining's
   patches), `valley` (the line where its roof meets the main one), `cheeks` (its two sides, each a `line`
   with the `dormer`'s and the `main` roof's height at both ends) and, where it takes some of the main

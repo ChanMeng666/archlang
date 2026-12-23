@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 759 exports (250 values, 509 types), 474 flagged (75 values).
+Totals: 760 exports (250 values, 510 types), 474 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -47,7 +47,8 @@ Totals: 759 exports (250 values, 509 types), 474 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `CarriedRoof` | type | none |
+| `CarriedRoof` | type | `test` |
+| `DormerBay` | type | none |
 | `FloorLine` | type | none |
 | `PlanBox` | type | none |
 | `carriedRoofs` | value | `packages/archlang-3d`, `test` |
@@ -119,7 +120,7 @@ Totals: 759 exports (250 values, 509 types), 474 flagged (75 values).
 | `RoofMeeting` | type | none |
 | `RoofSeam` | type | `test` |
 | `RoofValleys` | type | `packages/archlang-3d` |
-| `dormeredSurfaces` | value | `packages/archlang-3d` |
+| `dormeredSurfaces` | value | `packages/archlang-3d`, `test` |
 | `roofValleys` | value | `packages/archlang-3d`, `test` |
 
 ## `src/analyze/symmetry.ts`
@@ -377,7 +378,7 @@ Totals: 759 exports (250 values, 509 types), 474 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `describe` | value | `dataset`, `docs-site`, `eval`, `packages/archlang-3d`, `packages/mcp`, `playground`, `scripts`, `src/cli`, `test`, `tools` |
+| `describe` | value | `dataset`, `docs-site`, `eval`, `packages/archlang-3d`, `packages/mcp`, `packages/web-component`, `playground`, `scripts`, `src/cli`, `test`, `tools` |
 
 ## `src/describe.ts`
 
@@ -829,7 +830,7 @@ Totals: 759 exports (250 values, 509 types), 474 flagged (75 values).
 | --- | --- | --- |
 | `LINT_CODE_LAYERS` | value | `test` |
 | `LINT_CODE_STAGES` | value | `test` |
-| `lint` | value | `dataset`, `docs-site`, `editors`, `eval`, `packages/archlang-3d`, `packages/mcp`, `playground`, `scripts`, `src/cli`, `test`, `tools` |
+| `lint` | value | `dataset`, `docs-site`, `editors`, `eval`, `packages/archlang-3d`, `packages/mcp`, `packages/web-component`, `playground`, `scripts`, `src/cli`, `test`, `tools` |
 | `lintCoverage` | value | `test` |
 | `lintWithCoverage` | value | `test`, `tools` |
 

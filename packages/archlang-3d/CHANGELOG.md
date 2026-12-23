@@ -37,8 +37,9 @@
   pitch and its eaves height; sections and elevations take the wall up to a height of its own there. Scene3D v1 gains
   the optional `RoofPlane.dormer`. The ledger gives the line where the two roofs meet (`roof-dormer-from-planes`).
   A building with more dormers than the geometry budget allows, or a core without `dormeredSurfaces`, shows the main
-  roof unbroken, and the ledger says why (`roof-dormer-not-drawn`). An attic whose floor a dormer rises through is
-  still built without the lower storey's roof over it. A plan without the clause builds the same output as before.
+  roof unbroken, and the ledger says why (`roof-dormer-not-drawn`). An attic whose floor a dormer rises through has
+  the lower storey's roof over it (card RM9.463): its walls end under the dormer between the dormer's sides and under
+  the main roof beside it, and no flat roof is assumed there. A plan without the clause builds the same output as before.
 - Where only one side of a gable leaves its `eaves` to the storey's height (card RM9.207), the roof plan's note says which
   side of the sheet that is, and the ledger's `eaves_mm` row (`roof-eaves-storey-height`) has the value
   `{ side, height_mm }`. A roof that writes no `eaves` at all has the number.
@@ -94,6 +95,10 @@
 
 ### Fixed
 
+- A wall dormer that ends under a wing's roof, or runs through it (card RM9.461, #2067, reported by SunboX), is built with
+  the wing: the core's valleys are read again, the higher roof is kept, and a board closes each step between the two.
+  Before, both roofs were built as declared, one through the other, and a door between the two parts was cut down
+  under the main roof. Where the dormers are left out for the geometry budget, both roofs are built as declared.
 - A `roof_window` marked `status demolish` in a roof that stays is no longer built or drawn on the roof plan, and the
   roof is closed where it was (card RM9.334): the preview shows the building after the work. A new window or chimney
   in its place opens the roof as usual; before, a new window that overlapped the old one was left out. The ledger has
@@ -127,8 +132,14 @@
   further one of a row (card RM9.440). Beside a floor no roof cut, it still goes up.
 - An `outdoor` surface where a carried roof took the attic's floor away is no longer lifted by 0.5 mm as if it lay on it.
 - Where two `outdoor` surfaces overlap, the upper one now covers the lower one after zooming in too. The
-  lower one came through in stripes, or covered it completely (#2064). On a site more than about 60 m
-  across it can still come through, seen from about as far away as the site measures corner to corner.
+  lower one came through in stripes, or covered it completely (#2064).
+- A road, a pond or a path over a lawn stays whole in the viewer on a large site too (card RM9.437). On a site of
+  200 × 120 m the lawn covered most of them, from the free camera and when walking upstairs. The free camera and the
+  walk now draw each surface behind the ones that lie over it, on a site of any size. The replay and the preset views
+  do so where the plan measures more than 60 m corner to corner. On a smaller site they draw as before, and there a
+  surface can still be hidden in part until you turn the view. The Mesh3D and the GLB do not change.
+- The free camera and the walk no longer cut off the far corners of the ground plane, which showed round a small
+  building or where the plan writes a low `ground` (card RM9.437).
 - A closed `barn` or `pocket` door written `slide both` is two leaves that meet at the middle of the doorway,
   no longer one panel, and walking up to it moves each leaf past its own jamb (card RM9.431). The Mesh3D and GLB
   of a plan with such a door change; every other plan keeps its bytes.
@@ -188,6 +199,13 @@
   It skips visibility comparisons for wall tops proved hidden under one slope. A refusal, whether in the
   geometry or while placing labels, names lower storeys and walls with an explicit `height` when either
   makes at least a tenth of the count.
+- A roof plan draws every outer wall of a building that touches nothing, such as a shed apart from the house with no
+  `roof` of its own (#1734, reported and fixed by SunboX). It was missing from the sheet, and no note said so. Its
+  walls are now solid lines, and the sheet says that part of the building has no roof.
+- A roof plan compares each edge of the outer walls only with what that edge's own box reaches, no longer with
+  everything that touches the whole outline (#1734, from SunboX's patch). Larger houses are drawn within the same work
+  limit: the 20 cellar walls with a dormer cost 595,572 looks in place of 2,791,084. A sheet that was drawn before
+  is unchanged.
 
 ## [0.13.0] - 2026-12-23
 

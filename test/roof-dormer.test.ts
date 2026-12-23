@@ -322,15 +322,27 @@ describe("the other readers", () => {
 `;
   const above = (src: string) => describePlan(src, { facts: ["headroom"] }).levels![1]!.headroom!.rooms[0]!;
 
-  it("carries the roof up as before while the dormer stays below the floor, and says so when it does not", () => {
+  it("carries the roof up as before while the dormer stays below the floor, and with the dormer's when it does not", () => {
     // Where the two linings meet: 1500 + tan 40° · 900 / (tan 40° − tan 10°).
     const top = 1500 + (tan(40) * 900) / (tan(40) - tan(10));
     expect(Math.round(top)).toBe(2639);
     expect(above(storeys(2700, `${LINED} ${DORMER}`))).toEqual(above(storeys(2700, LINED)));
     const low = storeys(2600, `${LINED} ${DORMER}`);
-    expect(above(low)).toMatchObject({ omitted: "roof-not-carried" });
+    // From an inner face, 6700 apart, the main lining is 2600 up (this floor) 1100 / tan 40° in and 3600 up
+    // 2100 / tan 40° in; its ridge is 1711 over the floor. The dormer's is 2600 up 200 / tan 10° in, sooner.
+    expect(1500 + tan(40) * 3350 - 2600).toBeCloseTo(1711, 0);
+    const [main, metre, own] = [1100 / tan(40), 2100 / tan(40), 200 / tan(10)];
+    const gained = 4 * (main - own);
+    const { bands, no_headroom_m2, ...rest } = above(low);
+    expect(rest).not.toHaveProperty("omitted");
+    expect(rest).not.toHaveProperty("unlined");
+    expect(bands!.from_2_m2).toBe(0);
+    expect(bands!.from_1_to_2_m2).toBeCloseTo((8.7 * (6700 - 2 * metre)) / 1000, 2);
+    expect(bands!.under_1_m2).toBeCloseTo((8.7 * 2 * (metre - main) + gained) / 1000, 2);
+    expect(no_headroom_m2).toBeCloseTo((8.7 * 2 * main - gained) / 1000, 2);
+    expect(gained / 1000).toBeGreaterThan(0.5);
     const said = compile(low, { overlays: ["headroom"] }).diagnostics.filter((d) => d.code === "W_HEADROOM_NOT_DRAWN");
-    expect(said.map((d) => d.message).join()).toContain("a dormer that rises through it");
+    expect(said).toEqual([]);
   });
 
   const WING = (main: string, wing = "") =>
@@ -356,10 +368,10 @@ describe("the other readers", () => {
     },
   );
 
-  it("where a dormer stands in the wing's way, three surfaces would meet: the pair is read as declared", () => {
+  it("a dormer that ends under the wing's roof does not stop the two roofs from meeting (card RM9.461)", () => {
     const over = WING("dormer up 4000 8000 eaves 2500 pitch 8 ceiling 2300");
     expect(errors(over)).toEqual([]);
-    expect(roofValleys(resolved(over)).meetings).toHaveLength(0);
+    expect(roofValleys(resolved(over)).meetings).toHaveLength(1);
   });
 
   it("`diffPlans` reports a dormer added, moved or taken away, and nothing for one left alone", () => {
