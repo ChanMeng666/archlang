@@ -1,5 +1,5 @@
 /**
- * `outdoor [id=] <kind> (at (x,y) size WxH | polygon (x,y) …) [label "…"] [rail <edges>]`
+ * `outdoor [id=] <kind> (at (x,y) size WxH | polygon (x,y) …) [label "…"] [rail <edges>] [steps …]`
  * — a ground surface OUTSIDE the building: lawn, planting, paving, deck, gravel, water,
  * driveway, patio, balcony, sand, soil.
  *
@@ -65,6 +65,11 @@
  * keeps it right when the polygon balcony that is deferred by name arrives). `rail
  * <edges>` overrides the derivation outright; on any other kind it is `E_OUTDOOR_RAIL`,
  * refused rather than ignored, the `E_DOOR_KIND_CLAUSE` precedent.
+ *
+ * ## The steps
+ *
+ * `steps down|up <side> …` leads outside steps off one side of a rectangle: `./outdoor-steps.ts`. They are
+ * drawn past the surface, so `bounds()`, `measures()` and `drawCost()` add theirs; the area stays the surface's.
  */
 
 import type { ExprPoint, OutdoorKind, OutdoorNode, Point, RailEdge, RailSide } from "../ast.js";
@@ -90,6 +95,7 @@ import { closest, standingWalls } from "../expr.js";
 import { patternId } from "../hatches.js";
 import { SIDE_NORMAL } from "../algebra/d4.js";
 import { MAX_RAIL_POSTS, railRun } from "./glyph-lib.js";
+import { resolveSteps, stepsClause, stepsDrawCost, stepsMeasures, stepsNodes, stepsRing } from "./outdoor-steps.js";
 
 /**
  * CAD layers. Three, not one, because a CAD user freezes by trade: planting is the
@@ -332,6 +338,12 @@ export const outdoor: ElementDef = {
       default: "every edge with no wall behind it",
       doc: "Which edges of a `balcony` carry a railing. Repeatable; `balcony` only.",
     },
+    {
+      name: "steps",
+      type: "down|up side risers n going mm [drop mm]",
+      optional: true,
+      doc: "Outside steps off one side of the rectangle, `steps down left risers 2 going 300 drop 340`: one tread fewer than risers, outward over the side's full width. `drop`, their whole height, is data. Not on a `balcony`, `water` or a `polygon`.",
+    },
   ],
 
   parse(ctx: ParseCtx): OutdoorNode {
@@ -369,11 +381,12 @@ export const outdoor: ElementDef = {
     }
 
     // The clauses after the placement, in any order, each once (`src/clause-order.ts`), laid
-    // out after in the old order (`size`, `label`, `rail`), so a surface written in that order
+    // out after in the old order (`size`, `label`, `rail`, `steps`), so a surface written in that order
     // keeps its tree.
     let size: OutdoorNode["size"];
     const label: Pick<OutdoorNode, "label"> = {};
     const rail: Pick<OutdoorNode, "rail" | "railSpan"> = {};
+    const steps: Pick<OutdoorNode, "steps"> = {};
     readClauses(ctx, "outdoor", [
       ...(sized
         ? [
@@ -424,12 +437,15 @@ export const outdoor: ElementDef = {
           rail.railSpan = { start: railKw.start, end: ctx.peek(-1).end };
         },
       },
+      stepsClause(ctx, 4, (s) => {
+        steps.steps = s;
+      }),
     ]);
     if (sized) {
       if (size === undefined) missingClause(ctx, { what: "outdoor", id, start: kw.start }, "size", "size <W>x<H>");
       node.size = size;
     }
-    Object.assign(node, label, rail);
+    Object.assign(node, label, rail, steps);
     return node;
   },
 
@@ -464,6 +480,9 @@ export const outdoor: ElementDef = {
         span: n.railSpan ?? n.span,
       });
     }
+
+    // Refused on a surface that cannot carry them, whatever else is wrong with it.
+    const steps = resolveSteps(n, id, ctx);
 
     if (n.polygon) {
       const ring = n.polygon.map((p) => ctx.snapPt(ctx.evalPt(p)));
@@ -518,7 +537,7 @@ export const outdoor: ElementDef = {
       return base({ at, size });
     }
 
-    if (n.surface !== "balcony") return base({ at, size });
+    if (n.surface !== "balcony") return base({ at, size, ...(steps ? { steps } : {}) });
 
     // Rail: the authored clause wins outright; otherwise derive from the walls. An
     // authored `rail none` is a real answer (an in-ground terrace, a Juliet slab drawn
@@ -554,13 +573,19 @@ export const outdoor: ElementDef = {
     const o = resolved as ROutdoor;
     if (o.poly) return o.poly.map((p) => ({ ...p }));
     if (o.size.w <= 0 || o.size.h <= 0) return [];
-    return rectCorners(o.at.x, o.at.y, o.size.w, o.size.h);
+    return [...rectCorners(o.at.x, o.at.y, o.size.w, o.size.h), ...stepsRing(o)];
+  },
+
+  /** The steps' lengths: a surface's own are the differences of its corners. */
+  measures(resolved): number[] {
+    return stepsMeasures(resolved as ROutdoor);
   },
 
   /** At most five primitives (tint, hatch, edge, name, area) and, per railed side, its two
-   *  rails and at most `MAX_RAIL_POSTS + 1` post ticks (`railNodes`), for the drawing budget. */
+   *  rails and at most `MAX_RAIL_POSTS + 1` post ticks (`railNodes`), and its steps, for the drawing budget. */
   drawCost(resolved): number {
-    return 5 + (2 + MAX_RAIL_POSTS + 1) * ((resolved as ROutdoor).rail?.length ?? 0);
+    const o = resolved as ROutdoor;
+    return 5 + (2 + MAX_RAIL_POSTS + 1) * (o.rail?.length ?? 0) + stepsDrawCost(o);
   },
 
   render(resolved, ctx: RenderCtx): SceneNode[] {
@@ -616,6 +641,9 @@ export const outdoor: ElementDef = {
 
     // 4. The railing, on the derived or authored edges.
     for (const side of o.rail ?? []) nodes.push(...railNodes(o, side, ctx, spec.layer));
+
+    // 4b. The steps, past the surface's own edge.
+    nodes.push(...stepsNodes(o, ctx, spec.layer));
 
     // 5. Label + area, at {@link outdoorLabelAnchor} — the SHAPE, never the bounding box.
     //    Both on the `labels` pass, and `scene-build.ts` registers a label
@@ -683,6 +711,7 @@ export const outdoor: ElementDef = {
     // all rather than pre-rotating the resolver's inputs. A reflection is covered for
     // free: the matrix already carries it, so no `det < 0` branch is needed here.
     if (el.rail) out.rail = el.rail.map((s) => t.side(s));
+    if (el.steps) out.steps = { ...el.steps, side: t.side(el.steps.side) };
     return out;
   },
 };

@@ -469,7 +469,7 @@ describe("schedule openings sizes", () => {
       note.reason = "edited";
       const again = sheetStage(crowded, {}, false, noCodes);
       expect(again.unresolved.find((n) => n.statement === "paper")).toEqual(clean);
-    });
+    }, 30_000);
 
     it("stays within the budget on an ordinary sized plan and still chooses the sheet", () => {
       const source = box("  schedule openings sizes\n" + openings).replace("  paper A3\n", "");

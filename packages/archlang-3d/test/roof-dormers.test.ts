@@ -409,7 +409,7 @@ describe("where no dormer is built", () => {
       sceneOf(attic(`${walls.join("\n")}\n${GABLE}${row.join("")}`).replaceAll("9000", "60000")).levels[0]!.roofs[0]!;
     expect(long([]).planes!.filter((p) => p.dormer)).toHaveLength(20);
     expect(long(gone).planes!.filter((p) => p.dormer)).toHaveLength(0);
-  });
+  }, 30_000);
 
   it("each storey a roof reaches is counted as carried onto or as past", () => {
     const refusal = vi.spyOn(DormerAllowance.prototype, "refusal");

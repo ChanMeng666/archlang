@@ -18,6 +18,7 @@ import {
   polygonsOverlapCost,
   rectRing,
 } from "../../geometry/polygon.js";
+import { stepsRing } from "../../elements/outdoor-steps.js";
 import type { LintContext, LintRule } from "../context.js";
 import { mm } from "../measure.js";
 import { fmtMessage } from "../../num-format.js";
@@ -129,6 +130,9 @@ function boundsOfRing(ring: readonly Point[]): { x0: number; y0: number; x1: num
  * `W_ROOM_OVERLAP` uses one element over, which is the strongest available argument that
  * it is the right one. If a measured deficit is ever wanted here, it comes from that union
  * sweep, under the same allowance, never from an estimate.
+ *
+ * A surface's `steps` are drawn past it, so their footprint is read too, after the surface's own: still one
+ * warning per surface, which says that it is the steps.
  */
 export const outdoorOverlapsRoom: LintRule = {
   name: "outdoor-overlaps-room",
@@ -145,28 +149,30 @@ export const outdoorOverlapsRoom: LintRule = {
     // pairs no longer fit is not judged, the rest still are, and the skip says so.
     let left = MAX_EVAL_STEPS;
     let skipped = false;
-    const hits: Array<{ o: ROutdoor; r: RRoom }> = [];
+    const hits: Array<{ o: ROutdoor; r: RRoom; steps: boolean }> = [];
     for (const o of outdoors) {
       const ring = ringOf(o);
       if (!ring) continue;
+      const shapes = o.steps ? [ring, stepsRing(o)] : [ring];
       let cost = 0;
       for (const r of ctx.rooms) {
         const box = ctx.roomRects.get(r.id);
-        if (box) cost += polygonsOverlapCost(ring, box.poly ?? rectRing(box));
+        if (box) for (const s of shapes) cost += polygonsOverlapCost(s, box.poly ?? rectRing(box));
       }
       if (cost > left) {
         skipped = true;
         continue;
       }
       left -= cost;
-      for (const r of ctx.rooms) {
-        const box = ctx.roomRects.get(r.id);
-        if (!box) continue;
-        const floor = box.poly ?? rectRing(box);
-        if (!polygonsOverlap(ring, floor)) continue;
-        hits.push({ o, r });
-        // One warning per surface: a lawn laid over the whole building would otherwise
-        // emit one per room and bury the finding in its own repetitions.
+      // One warning per surface: a lawn laid over the whole building would otherwise
+      // emit one per room and bury the finding in its own repetitions.
+      for (const s of shapes) {
+        const r = ctx.rooms.find((room) => {
+          const box = ctx.roomRects.get(room.id);
+          return box !== undefined && polygonsOverlap(s, box.poly ?? rectRing(box));
+        });
+        if (!r) continue;
+        hits.push({ o, r, steps: s !== ring });
         break;
       }
     }
@@ -177,11 +183,11 @@ export const outdoorOverlapsRoom: LintRule = {
       hits.map((h) => h.o),
       -1,
     );
-    for (const { o, r } of hits)
+    for (const { o, r, steps } of hits)
       out.push({
         severity: "warning",
         message:
-          `${capFirst(names.get(o)!)} overlaps the floor of ${ctx.nameOf(r, "room")}. ` +
+          `${steps ? `The steps of ${names.get(o)!} overlap` : `${capFirst(names.get(o)!)} overlaps`} the floor of ${ctx.nameOf(r, "room")}. ` +
           `Ground and floor are reported in separate totals, so the overlapping ground is counted ` +
           `twice by anything that adds them.`,
         code: "W_OUTDOOR_OVERLAPS_ROOM",

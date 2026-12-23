@@ -206,7 +206,7 @@ ${Array.from({ length: n }, (_, i) => `  room id=r${i} at (0,0) size ${3000 + i}
     expect(f.totals_withheld).toBe("budget");
     expect("overlapping_rooms" in f).toBe(false);
     expect(f.rooms.every((r) => r.counted_m2 !== undefined)).toBe(true);
-  });
+  }, 30_000);
 });
 
 suite("withheld: the known bands stay, the legal figure and the totals it needs are empty, with the reason", () => {

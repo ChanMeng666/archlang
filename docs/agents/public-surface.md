@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 751 exports (249 values, 502 types), 471 flagged (75 values).
+Totals: 755 exports (249 values, 506 types), 475 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -225,6 +225,7 @@ Totals: 751 exports (249 values, 502 types), 471 flagged (75 values).
 | `OpeningNode` | type | none |
 | `OutdoorKind` | type | none |
 | `OutdoorNode` | type | none |
+| `OutdoorSteps` | type | none |
 | `PLAN_SETTING_KEYWORDS` | value | none |
 | `PlaceNode` | type | none |
 | `PlaceRotate` | type | none |
@@ -406,6 +407,7 @@ Totals: 751 exports (249 values, 502 types), 471 flagged (75 values).
 | `InstanceSummary` | type | none |
 | `LevelSummary` | type | none |
 | `OpeningSummary` | type | none |
+| `OutdoorStepsSummary` | type | none |
 | `OutdoorSummary` | type | none |
 | `RetainingWall` | type | none |
 | `RoofWindowSummary` | type | none |
@@ -783,7 +785,8 @@ Totals: 751 exports (249 values, 502 types), 471 flagged (75 values).
 | `RFence` | type | `packages/archlang-3d` |
 | `RFurniture` | type | `packages/archlang-3d` |
 | `ROpening` | type | `packages/archlang-3d` |
-| `ROutdoor` | type | `packages/archlang-3d` |
+| `ROutdoor` | type | `packages/archlang-3d`, `test` |
+| `ROutdoorSteps` | type | none |
 | `RRoof` | type | `packages/archlang-3d`, `test` |
 | `RRoofCheek` | type | none |
 | `RRoofDormer` | type | `packages/archlang-3d` |
@@ -1033,6 +1036,7 @@ Totals: 751 exports (249 values, 502 types), 471 flagged (75 values).
 | `OpeningJson` | type | none |
 | `OpeningOnJson` | type | none |
 | `OutdoorJson` | type | none |
+| `OutdoorStepsJson` | type | none |
 | `PaperJson` | type | none |
 | `PlanJson` | type | `src/cli`, `test` |
 | `PointJson` | type | none |

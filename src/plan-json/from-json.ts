@@ -17,6 +17,7 @@ import {
   NORTH_DIRS,
   OUTDOOR_KINDS,
   RAIL_EDGES,
+  RAIL_SIDES,
   USE_KINDS,
 } from "../ast.js";
 import { FLOOR_MATERIALS } from "../hatches.js";
@@ -476,8 +477,8 @@ function validateRoom(r: unknown, path: string, val: Validator): void {
 
 /**
  * An `outdoor` row (RM3.1): a surface word from {@link OUTDOOR_KINDS}, a rectangle or a ring (the
- * room's two spellings, held the same way), and a `rail` of the clause's own words. The kind-specific
- * refusals (`rail` off a balcony, a polygon balcony) stay at resolve, where `E_OUTDOOR_*` own them.
+ * room's two spellings, held the same way), a `rail` of the clause's own words, and `steps`. The kind-specific
+ * refusals (`rail` off a balcony, a polygon balcony, steps on either) stay at resolve, where `E_OUTDOOR_*` own them.
  */
 function validateOutdoor(o: unknown, path: string, val: Validator): void {
   if (!isObj(o)) {
@@ -506,6 +507,21 @@ function validateOutdoor(o: unknown, path: string, val: Validator): void {
           val.err(`${path}/rail/${i}`, `expected ${enumList(RAIL_EDGES)}`);
       });
   }
+  const at = `${path}/steps`;
+  const s = o.steps;
+  if (s === undefined) return;
+  if (!isObj(s)) {
+    val.err(at, "expected an object");
+    return;
+  }
+  for (const [key, words] of [
+    ["dir", ["down", "up"]],
+    ["side", RAIL_SIDES],
+  ] as const)
+    if (!(isStr(s[key]) && (words as readonly string[]).includes(s[key])))
+      val.err(`${at}/${key}`, `expected ${enumList(words)}`);
+  for (const key of ["risers", "going"]) if (!isNum(s[key])) val.err(`${at}/${key}`, "expected a number");
+  if (s.drop !== undefined && !isNum(s.drop)) val.err(`${at}/drop`, "expected a number");
 }
 
 /** A `fence` row (RM3.1): a style from {@link FENCE_STYLES}, two or more straight-run points. */

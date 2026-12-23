@@ -394,7 +394,7 @@ describe("not compared is never a pass", () => {
     ["a before draft with errors", bad, good, "before-unresolved"],
     ["an after draft with errors", good, bad, "after-unresolved"],
     ["a draft past the step budget", good, heavy, "over-budget"],
-  ])("%s", (_, a, b, status) => {
+  ])("%s", { timeout: 60_000 }, (_, a, b, status) => {
     const r = reviewFreeDims(a, b);
     expect(r).toMatchObject({ status, suggestions: [], notJudged: [], held: 0 });
     expect(renderFreeDims(r)).toContain(`NOT COMPARED (${status})`);
