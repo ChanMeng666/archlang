@@ -119,7 +119,9 @@ export interface PanZoom {
   /**
    * Glide to the view `to` picks from the one on screen (reveal.ts `revealTransform`, card RM9.357);
    * `null` keeps it. The hand wins, as over any glide, and a view the visitor then moves is theirs:
-   * `unreveal` leaves it.
+   * `unreveal` leaves it. A view that is still the page's own is fitted first when its fit is owed (a
+   * plan opened, or the stage resized, while the drawing was hidden), and `to` is asked again after a
+   * resize, over the new fit.
    */
   reveal(to: (view: ViewTransform, vw: number, vh: number) => ViewTransform | null): void;
   /** Glide back to the view the first `reveal` left, unless the visitor has moved it since. */
@@ -157,7 +159,15 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
   let framed = true;
 
   // The view `reveal` moved away from, until it is gone back to or the visitor moves the view.
-  let before: (ViewTransform & { userAdjusted: boolean }) | null = null;
+  // `held`: what picks the view while a part is held in it (none: nothing is, or the hand let go).
+  // `home`: the view left, while the glide back to it is still running.
+  type Left = ViewTransform & { userAdjusted: boolean };
+  let before: Left | null = null;
+  let held: Parameters<PanZoom["reveal"]>[0] | null = null;
+  let home: Left | null = null;
+  // The stage's size the page last fitted the view to: 0 when a new plan's fit is still owed.
+  let fitW = 0;
+  let fitH = 0;
 
   const apply = () => {
     stage.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
@@ -179,6 +189,7 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
     gliding = true;
   };
   const settle = () => {
+    home = null;
     if (!gliding) return;
     gliding = false;
     if (typeof getComputedStyle === "function" && typeof DOMMatrix === "function") {
@@ -207,6 +218,7 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
   stage.addEventListener?.("transitionend", (e) => {
     if (e.target !== stage || e.propertyName !== "transform") return;
     gliding = false;
+    home = null;
     stage.classList.remove(...GLIDES);
     if (rerasterAfterGlide) {
       rerasterAfterGlide = false;
@@ -223,8 +235,11 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
     scale = next.scale;
     tx = next.tx;
     ty = next.ty;
+    fitW = vw;
+    fitH = vh;
     userAdjusted = false;
     before = null;
+    home = null;
     apply();
   };
   /** The automatic fit: the first view (the frame) until FIT is pressed, the whole content after. */
@@ -232,6 +247,7 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
   /** The FIT button's fit: the whole content, from now on. */
   const fit = () => {
     framed = false;
+    held = null;
     fitTo(true);
   };
 
@@ -243,6 +259,8 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
     ty = next.ty;
     userAdjusted = true;
     before = null;
+    held = null;
+    home = null;
     apply();
   };
 
@@ -291,6 +309,7 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
       ty += e.clientY - prev.y;
       userAdjusted = true;
       before = null;
+      held = null;
       apply();
     } else if (pointers.size === 2) {
       const pts = [...pointers.values()];
@@ -319,12 +338,30 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
   viewport.addEventListener("pointerup", onUp);
   viewport.addEventListener("pointercancel", onUp);
 
-  // Re-fit on container resize unless the user has taken manual control.
+  // Re-fit on container resize unless the user has taken manual control. What a reveal brought into
+  // view over the page's own fit is brought there again, over the new one.
   if (typeof ResizeObserver !== "undefined") {
     new ResizeObserver(() => {
-      if (!userAdjusted && !before) viewFit();
+      if (userAdjusted) return;
+      if (!held) return viewFit();
+      const vw = viewport.clientWidth;
+      const vh = viewport.clientHeight;
+      if (!vw || !vh || (vw === fitW && vh === fitH)) return;
+      settle();
+      viewFit();
+      revealed(held);
     }).observe(viewport);
   }
+
+  /** Move to the view `to` picks from this one, remembering this one; false when it keeps it. */
+  const revealed = (to: NonNullable<typeof held>): boolean => {
+    const next = to({ scale, tx, ty }, viewport.clientWidth, viewport.clientHeight);
+    if (!next) return false;
+    before ??= { scale, tx, ty, userAdjusted };
+    ({ scale, tx, ty } = next);
+    apply();
+    return true;
+  };
 
   /** Set the content's natural size (px); `refit` fits it to its first view, else preserves view. */
   const setContent = (w: number, h: number, refit: boolean, nextFrame: ContentRect | null = null) => {
@@ -335,6 +372,11 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
       settle();
       frame = nextFrame;
       framed = true;
+      // The page's own view, whatever was done to the last plan's; on a hidden stage its fit is owed.
+      userAdjusted = false;
+      before = null;
+      held = null;
+      fitW = 0;
       viewFit();
     } else apply();
   };
@@ -362,27 +404,32 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
     refit: viewFit,
     currentFrame: () => frame,
     reveal(to) {
+      const back = home; // on its way back to it: that is the view left, not a point on the way
       settle();
-      const next = to({ scale, tx, ty }, viewport.clientWidth, viewport.clientHeight);
-      if (!next) return;
-      before ??= { scale, tx, ty, userAdjusted };
+      if (back) ({ scale, tx, ty } = back);
+      else if (!userAdjusted && (viewport.clientWidth !== fitW || viewport.clientHeight !== fitH)) viewFit();
+      held = to;
+      if (!revealed(to) && !back) return;
       glide("pz-glide-base");
-      ({ scale, tx, ty } = next);
       apply();
+      if (!before && gliding) home = back;
     },
     unreveal() {
+      held = null;
       if (!before) return;
       settle();
       const was = before;
       before = null;
       glide("pz-glide-base");
-      if (!was.userAdjusted) return viewFit(); // the page's own view: at the stage's size now
-      ({ scale, tx, ty } = was);
-      apply();
+      if (was.userAdjusted) {
+        ({ scale, tx, ty } = was);
+        apply();
+      } else viewFit(); // the page's own view: at the stage's size now
+      if (gliding) home = { scale, tx, ty, userAdjusted };
     },
     forgetReveal() {
-      if (before && !before.userAdjusted) userAdjusted = true; // the view stays where it is
-      before = null;
+      before = null; // the view stays where it is, until a resize fits the page's own again
+      held = null;
     },
     zoomIn: () => zoomCenter(1.25),
     zoomOut: () => zoomCenter(0.8),
@@ -405,15 +452,16 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
       const vr = viewport.getBoundingClientRect();
       const start = transformForRect(was, vr.left, vr.top, contentW);
       if (!start) return;
-      const keep = userAdjusted || before !== null;
+      const back = held;
       scale = start.scale;
       tx = start.tx;
       ty = start.ty;
       apply(); // where it was, with no transition
-      if (keep) return; // a panned or zoomed view stays where the visitor put it on screen
+      if (userAdjusted) return; // a panned or zoomed view stays where the visitor put it on screen
       void stage.offsetWidth; // the start is drawn before the glide begins
       glide("pz-glide-base");
       viewFit();
+      if (back) revealed(back); // what a reveal brought into view stays in it
     },
   };
 }

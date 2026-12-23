@@ -170,15 +170,20 @@ export function createPreview(opts: PreviewOpts): Preview {
       if (!el || !vb || !view.width || !view.height) return false;
       const r = stageFrame(vb, box, sizeFromViewBox(el.getAttribute("viewBox")));
       if (!r) return true;
-      const covers: ContentRect[] = [];
-      for (const c of document.querySelectorAll(COVERS)) {
-        const b = c.getBoundingClientRect();
-        // One faded out or clipped away (the notice at rest) covers nothing.
-        const css = getComputedStyle(c);
-        if (b.width > 1 && b.height > 1 && css.visibility !== "hidden" && css.opacity !== "0")
-          covers.push({ x: b.left - view.left, y: b.top - view.top, w: b.width, h: b.height });
-      }
-      pz.reveal((v, vw, vh) => to(v, vw, vh, r, covers));
+      // Measured each time the view is picked: a resize moves them (pan-zoom `reveal`).
+      const covers = (): ContentRect[] => {
+        const at = viewport.getBoundingClientRect();
+        const boxes: ContentRect[] = [];
+        for (const c of document.querySelectorAll(COVERS)) {
+          const b = c.getBoundingClientRect();
+          // One faded out or clipped away (the notice at rest) covers nothing.
+          const css = getComputedStyle(c);
+          if (b.width > 1 && b.height > 1 && css.visibility !== "hidden" && css.opacity !== "0")
+            boxes.push({ x: b.left - at.left, y: b.top - at.top, w: b.width, h: b.height });
+        }
+        return boxes;
+      };
+      pz.reveal((v, vw, vh) => to(v, vw, vh, r, covers()));
       return true;
     },
     unreveal: () => pz.unreveal(),

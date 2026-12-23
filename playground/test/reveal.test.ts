@@ -69,7 +69,18 @@ describe("revealTransform", () => {
   });
 
   it("the clear part is the whole viewport when nothing covers it", () => {
-    expect(clearArea(VW, VH, [], { w: 10, h: 10 }, 1)).toEqual({ x: 0, y: 0, w: VW, h: VH });
+    expect(clearArea(VW, VH, [], { x: 0, y: 0, w: 5, h: 5 })).toEqual({ x: 0, y: 0, w: VW, h: VH });
+  });
+
+  it("goes to the nearest clear part that shows it as large, not to the largest one", () => {
+    // A bar down the stage: 288 px clear on its left, 392 px on its right.
+    const bar = { x: 288, y: 0, w: 120, h: VH };
+    // Drawn at 270..330: under the bar, by its left edge.
+    const next = revealTransform({ scale: 1, tx: 0, ty: 0 }, VW, VH, { x: 270, y: 200, w: 60, h: 60 }, [bar])!;
+    expect(next).toEqual({ scale: 1, tx: 288 - REVEAL_GAP - 330, ty: 0 });
+    // One that fits only on the right goes there.
+    const wide = revealTransform({ scale: 1, tx: 0, ty: 0 }, VW, VH, { x: 100, y: 200, w: 300, h: 60 }, [bar])!;
+    expect(wide).toEqual({ scale: 1, tx: 408 + REVEAL_GAP - 100, ty: 0 });
   });
 });
 
@@ -94,27 +105,39 @@ describe("findingArea", () => {
   place flat() as a at (0,0) ${how}
 }`;
 
-  it.each(["", "mirror x", "mirror y", "rotate 90"])(
-    "holds the finding's own ring and badge on a part placed %s",
-    (how) => {
-      const src = placed(how);
-      expect(compile(src, { noCache: true }).errors, how).toEqual([]);
-      const { marks, overlay } = review(src);
-      const m = marks.find((x) => x.ringed.length > 0)!;
-      expect(m, how).toBeDefined();
-      const area = findingArea(
-        m.ringed.map((x) => x.box),
-        overlay,
-        m.n,
-      )!;
-      for (const x of m.ringed) expect(contains(area, x.box)).toBe(true);
-      const badge = new RegExp(`<circle cx="([^"]+)" cy="([^"]+)" r="([^"]+)"[^>]*/><text [^>]*>${m.n}</text>`).exec(
-        overlay,
-      )!;
-      const [cx, cy, r] = badge.slice(1).map(Number) as [number, number, number];
-      expect(contains(area, { x: cx - r, y: cy - r, w: 2 * r, h: 2 * r })).toBe(true);
-    },
-  );
+  // The door is drawn at (2000,4000) in the part, whose own origin is placed at (0,0). Where each turn
+  // puts it, worked out by hand: a mirror negates one coordinate, a quarter turn takes (x,y) to (-y,x).
+  it.each([
+    ["", 2000, 4000],
+    ["mirror x", -2000, 4000],
+    ["mirror y", 2000, -4000],
+    ["rotate 90", -4000, 2000],
+  ])("holds the finding's own ring and badge on a part placed %s", (how, doorX, doorY) => {
+    const src = placed(how);
+    expect(compile(src, { noCache: true }).errors, how).toEqual([]);
+    const { marks, overlay } = review(src);
+    const m = marks.find((x) => x.code === "W_DOOR_CLEARANCE")!;
+    expect(m, how).toBeDefined();
+    expect(m.ringed).toHaveLength(1);
+    const area = findingArea(
+      m.ringed.map((x) => x.box),
+      overlay,
+      m.n,
+    )!;
+    for (const x of m.ringed) expect(contains(area, x.box)).toBe(true);
+    // The whole 600 mm door is in it, and it is the door's own place: the room's middle is not.
+    expect(contains(area, { x: doorX - 300, y: doorY - 300, w: 600, h: 600 })).toBe(true);
+    const middle = {
+      x: doorX === 2000 ? 3000 : doorX === -2000 ? -3000 : -2000,
+      y: doorX === -4000 ? 3000 : doorY / 2,
+    };
+    expect(contains(area, { ...middle, w: 0, h: 0 })).toBe(false);
+    const badge = new RegExp(`<circle cx="([^"]+)" cy="([^"]+)" r="([^"]+)"[^>]*/><text [^>]*>${m.n}</text>`).exec(
+      overlay,
+    )!;
+    const [cx, cy, r] = badge.slice(1).map(Number) as [number, number, number];
+    expect(contains(area, { x: cx - r, y: cy - r, w: 2 * r, h: 2 * r })).toBe(true);
+  });
 
   it("a finding that rings nothing has no place: it is never guessed", () => {
     expect(findingArea([], "", 1)).toBeNull();

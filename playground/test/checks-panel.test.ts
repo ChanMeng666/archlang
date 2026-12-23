@@ -40,6 +40,7 @@ class El {
   classList = {
     add: (c: string) => void this.classes.add(c),
     remove: (c: string) => void this.classes.delete(c),
+    contains: (c: string) => this.classes.has(c),
     toggle: (c: string, on: boolean) => void (on ? this.classes.add(c) : this.classes.delete(c)),
   };
   parentElement: El | null = null;
@@ -90,6 +91,8 @@ let stage: El;
 /** The document in the editor (null: view mode), and where findings put its caret. */
 let text: string | null;
 let jumps: number[];
+let reveal: ReturnType<typeof vi.fn>;
+let unreveal: ReturnType<typeof vi.fn>;
 /** Press a button of the list: `closest` finds it by the selector its own markup answers to. */
 const press = (b: El) =>
   el.children[2]!.onClick!({
@@ -112,9 +115,11 @@ beforeEach(() => {
   stage = new El();
   text = null;
   jumps = [];
+  reveal = vi.fn(() => true);
+  unreveal = vi.fn();
   panel = mountChecks({
     viewport: viewport as unknown as HTMLElement,
-    view: { reveal: () => true, unreveal: () => {}, forgetReveal: () => {} },
+    view: { reveal: () => reveal() as boolean, unreveal: () => void unreveal(), forgetReveal: () => {} },
     stage: stage as unknown as HTMLElement,
     isEditing: () => text !== null,
     getSource: () => text ?? "",
@@ -302,5 +307,66 @@ describe("the Checks panel and the drawing's library (RM9.356)", () => {
     expect(stage.highlight.innerHTML).toContain("<rect");
     panel.broken(undefined, []);
     expect(stage.highlight.innerHTML).toBe("");
+  });
+});
+
+describe("choosing in the Checks list (RM9.357)", () => {
+  const listEl = () => el.children[2]!;
+  const more = () => listEl().querySelector(".checks-more")!;
+  const shown = () => entries().filter((b) => !b.parentElement!.hidden).length;
+  const ROOMS = `plan "Three" {
+  units mm
+  room id=a at (0,0) size 4000x4000 label "A" uses bedroom
+  room id=b at (4000,0) size 4000x4000 label "B" uses bedroom
+  room id=c at (8000,0) size 4000x4000 label "C" uses bedroom
+  walls from rooms exterior 200 partition 100
+}`;
+
+  it("says how many are folded away, whichever finding is chosen", () => {
+    panel.overlay(drawing(ROOMS), ROOMS, null, undefined);
+    const total = entries().length;
+    expect(total).toBeGreaterThan(3);
+    expect(shown()).toBe(1);
+    expect(more().textContent).toBe(`Show ${total - 1} more`);
+    press(more());
+    expect(shown()).toBe(total);
+    press(
+      entries().find((b) => b.parentElement!.hidden === false && b !== entries()[0] && b.dataset.n === String(total))!,
+    );
+    press(more());
+    expect(shown()).toBe(2);
+    expect(more().textContent).toBe(`Show ${total - 2} more`);
+  });
+
+  it("brings a finding into view on its own drawing only, never one of a plan changed since", () => {
+    stage.highlight = new El();
+    text = ROOMS;
+    panel.overlay(drawing(ROOMS), ROOMS, null, undefined);
+    press(entries()[0]!);
+    expect(reveal).toHaveBeenCalledTimes(1);
+    press(entries()[0]!);
+    // A half-typed edit, then a knob mid-drag: the list is of an older plan.
+    for (const outdate of [() => panel.broken(of(ROOMS, null), []), () => panel.pending()]) {
+      outdate();
+      press(entries()[0]!);
+      panel.shown();
+      expect(reveal).toHaveBeenCalledTimes(1);
+      press(entries()[0]!);
+    }
+  });
+
+  it("gives the view back when the rings go, the list still on screen or not", () => {
+    for (const listed of [true, false]) {
+      panel.setVisible(true, true);
+      panel.overlay(drawing(ROOMS), ROOMS, null, undefined);
+      press(entries()[0]!);
+      expect(unreveal).not.toHaveBeenCalled();
+      panel.setVisible(listed, false);
+      expect(unreveal).toHaveBeenCalledTimes(1);
+      // Nothing is chosen any more: there is no view to give back twice.
+      panel.setVisible(listed, false);
+      expect(unreveal).toHaveBeenCalledTimes(1);
+      unreveal.mockClear();
+    }
   });
 });

@@ -1,0 +1,240 @@
+/**
+ * Card RM9.357: the view a chosen finding's reveal leaves and goes back to, over the real controller
+ * (`createPanZoom`); only the DOM is a double. The arithmetic is `reveal.test.ts` and
+ * `pan-zoom.test.ts`; the assembled page is `e2e/checks.spec.ts`.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createPanZoom, fitTransform, type PanZoom, type ViewTransform } from "../src/pan-zoom.js";
+
+/** The slice of an element the controller touches. */
+class El {
+  clientWidth = 800;
+  clientHeight = 600;
+  offsetWidth = 0;
+  style = { transform: "", willChange: "" };
+  classes = new Set<string>();
+  classList = {
+    add: (...c: string[]) => c.forEach((x) => void this.classes.add(x)),
+    remove: (...c: string[]) => c.forEach((x) => void this.classes.delete(x)),
+  };
+  on = new Map<string, (e: unknown) => void>();
+  addEventListener(type: string, fn: (e: unknown) => void) {
+    this.on.set(type, fn);
+  }
+  setPointerCapture() {}
+  getBoundingClientRect() {
+    return { left: 0, top: 0, width: this.clientWidth, height: this.clientHeight };
+  }
+}
+
+let viewport: El;
+let stage: El;
+let pz: PanZoom;
+let resized: () => void;
+/** Where a glide is on screen when the hand or another choice stops it. */
+let midway: ViewTransform | null;
+
+const W = 1000;
+const H = 500;
+const view = (): ViewTransform => {
+  const [tx, ty, scale] = stage.style.transform.match(/-?[\d.]+(?:e-?\d+)?/g)!.map(Number) as [number, number, number];
+  return { tx, ty, scale };
+};
+const fitted = () => fitTransform(viewport.clientWidth, viewport.clientHeight, W, H)!;
+const AWAY = { dx: 120, dy: 40 };
+/** A reveal's pick, as reveal.ts makes one: a move from the view it is given. */
+const aside = (v: ViewTransform): ViewTransform => ({ ...v, tx: v.tx + AWAY.dx, ty: v.ty + AWAY.dy });
+const resize = (w: number, h: number) => {
+  viewport.clientWidth = w;
+  viewport.clientHeight = h;
+  resized();
+};
+const drag = (dx: number, dy: number) => {
+  viewport.on.get("pointerdown")!({ pointerId: 1, clientX: 0, clientY: 0, target: null });
+  viewport.on.get("pointermove")!({ pointerId: 1, clientX: dx, clientY: dy });
+  viewport.on.get("pointerup")!({ pointerId: 1 });
+};
+const glideOver = () => stage.on.get("transitionend")!({ target: stage, propertyName: "transform" });
+
+beforeEach(() => {
+  midway = null;
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(fn: () => void) {
+        resized = fn;
+      }
+      observe() {}
+    },
+  );
+  vi.stubGlobal("getComputedStyle", () => ({ transform: "" }));
+  vi.stubGlobal(
+    "DOMMatrix",
+    class {
+      a = (midway ?? view()).scale;
+      e = (midway ?? view()).tx;
+      f = (midway ?? view()).ty;
+    },
+  );
+  viewport = new El();
+  stage = new El();
+  pz = createPanZoom(viewport as unknown as HTMLElement, stage as unknown as HTMLElement);
+  pz.setContent(W, H, true);
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("a reveal, and the view it goes back to (RM9.357)", () => {
+  it("goes back to the page's own fit, and to a view the visitor made", () => {
+    expect(view()).toEqual(fitted());
+    pz.reveal(aside);
+    expect(view()).toEqual(aside(fitted()));
+    pz.unreveal();
+    expect(view()).toEqual(fitted());
+    glideOver();
+    drag(30, 10);
+    const own = view();
+    pz.reveal(aside);
+    pz.reveal(aside); // another finding: the view to go back to is still the first
+    pz.unreveal();
+    expect(view()).toEqual(own);
+  });
+
+  it.each([
+    [
+      "the wheel",
+      () => viewport.on.get("wheel")!({ target: null, preventDefault() {}, deltaY: 100, clientX: 5, clientY: 5 }),
+    ],
+    ["a drag", () => drag(7, 3)],
+    ["the + button", () => pz.glideIn()],
+    ["the − button", () => pz.glideOut()],
+    ["FIT", () => pz.glideFit()],
+    ["another plan", () => pz.setContent(W, H, true)],
+    ["another storey", () => pz.forgetReveal()],
+  ])("%s ends it: letting go moves nothing", (_, act) => {
+    pz.reveal(aside);
+    act();
+    const now = view();
+    pz.unreveal();
+    expect(view()).toEqual(now);
+  });
+
+  it.each([
+    ["FIT", () => pz.glideFit()],
+    ["another plan", () => pz.setContent(W, H, true)],
+  ])("after %s a resize fits the plan and brings no finding back", (_, act) => {
+    pz.reveal(aside);
+    act();
+    resize(400, 900);
+    expect(view()).toEqual(fitted());
+  });
+
+  it("another storey keeps the view on screen, and a resize then fits the page's own again", () => {
+    pz.reveal(aside);
+    pz.forgetReveal();
+    expect(view()).toEqual(aside(fitted()));
+    resize(500, 700);
+    expect(view()).toEqual(fitted());
+  });
+
+  it("a resize brings the finding into view again over the new fit, and letting go is that fit", () => {
+    pz.reveal(aside);
+    const before = view();
+    resized(); // the stage shown again at the size it had
+    expect(view()).toEqual(before);
+    resize(400, 900);
+    expect(view()).toEqual(aside(fitted()));
+    pz.unreveal();
+    expect(view()).toEqual(fitted());
+  });
+
+  it("a finding in view at one size is still brought into view at the next, until it is let go", () => {
+    // On its side the fit shows it; upright it does not.
+    const upright = (v: ViewTransform, vw: number, vh: number) => (vw < vh ? aside(v) : null);
+    resize(400, 900);
+    pz.reveal(upright);
+    expect(view()).toEqual(aside(fitted()));
+    resize(900, 400);
+    expect(view()).toEqual(fitted());
+    resize(400, 900);
+    expect(view()).toEqual(aside(fitted()));
+    pz.unreveal();
+    resize(900, 400);
+    resize(400, 900);
+    expect(view()).toEqual(fitted());
+  });
+
+  it("a resize leaves a view the visitor made, revealed or not", () => {
+    drag(30, 10);
+    const own = view();
+    pz.reveal(aside);
+    resize(400, 900);
+    expect(view()).toEqual(aside(own));
+    pz.unreveal();
+    expect(view()).toEqual(own);
+  });
+
+  it.each([
+    ["the page's own view", () => {}],
+    ["a view the visitor had made", () => drag(30, 10)],
+  ])("a plan opened on a hidden stage is fitted before its finding is revealed, over %s", (_, act) => {
+    act();
+    resize(0, 0);
+    pz.setContent(200, 2000, true);
+    viewport.clientWidth = 800;
+    viewport.clientHeight = 600;
+    pz.reveal(aside); // before the resize observer runs, as when the drawing's tab is opened
+    const fit = fitTransform(800, 600, 200, 2000)!;
+    expect(view()).toEqual(aside(fit));
+    resized();
+    expect(view()).toEqual(aside(fit));
+    pz.unreveal();
+    expect(view()).toEqual(fit);
+  });
+
+  it("a stage resized while hidden is fitted before the reveal, once and with one already on", () => {
+    for (const w of [640, 480]) {
+      resize(0, 0);
+      viewport.clientWidth = w;
+      viewport.clientHeight = 600;
+      pz.reveal(aside);
+      expect(view()).toEqual(aside(fitted()));
+      resized();
+    }
+    pz.unreveal();
+    expect(view()).toEqual(fitted());
+  });
+
+  it("chosen again on the way back, the view to go back to is the visitor's, not a point on the way", () => {
+    drag(30, 10);
+    const own = view();
+    pz.reveal(aside);
+    pz.unreveal();
+    midway = { scale: own.scale, tx: own.tx + 60, ty: own.ty + 20 };
+    pz.reveal(aside);
+    expect(view()).toEqual(aside(own));
+    midway = null;
+    pz.unreveal();
+    expect(view()).toEqual(own);
+    // In view there already: it goes on back.
+    pz.reveal(aside);
+    pz.unreveal();
+    midway = { scale: own.scale, tx: own.tx + 60, ty: own.ty + 20 };
+    pz.reveal(() => null);
+    expect(view()).toEqual(own);
+  });
+
+  it("stopped by hand on the way back, the view is where the hand stopped it", () => {
+    drag(30, 10);
+    const own = view();
+    pz.reveal(aside);
+    pz.unreveal();
+    midway = { scale: own.scale, tx: own.tx + 60, ty: own.ty + 20 };
+    drag(1, 1);
+    midway = null;
+    const stopped = view();
+    expect(stopped.tx).toBe(own.tx + 61);
+    pz.reveal(aside);
+    pz.unreveal();
+    expect(view()).toEqual(stopped);
+  });
+});

@@ -1267,7 +1267,7 @@ function reviewWanted(): boolean {
 function placeChecks() {
   if (!checks) return;
   checks.dock(editing ? checksHost : null);
-  checks.setVisible(editing || checksOn);
+  checks.setVisible(editing || checksOn, checksOn);
 }
 function loadChecks(): Promise<ChecksPanel | undefined> {
   checksP ??= import("./checks-panel.js").then(

@@ -755,4 +755,113 @@ test.describe("checks", () => {
     await expect(page.locator(".checks-list")).toHaveText("The compiler failed on this plan, so it is not checked.");
     await expect(items(page)).toHaveCount(0);
   });
+
+  /** The view once it is still: no glide left on the stage. */
+  async function restingView(page: Page): Promise<string> {
+    await expect(page.locator(".pz-stage:not(.pz-glide-base):not(.pz-glide-fast)")).toHaveCount(1);
+    return viewOf(page);
+  }
+  /** Two views that draw the same to a twentieth of a pixel. */
+  function expectSameView(a: string, b: string) {
+    const numbers = (t: string) => (t.match(/-?[\d.]+/g) ?? []).map(Number);
+    const want = numbers(b);
+    expect(want).toHaveLength(3);
+    for (const [i, v] of numbers(a).entries()) expect(v).toBeCloseTo(want[i]!, 1);
+  }
+
+  test("a plan picked while the drawing is hidden is fitted before its finding is shown", async ({ page }) => {
+    await gotoEdit(page, await shareHash(sampleSource(CHECKS_SAMPLE)!));
+    await checksBtn(page).click();
+    await expect(overlay(page)).toHaveCount(1);
+    const fit = await restingView(page);
+    await pickPlan(page, "Riverside House (2 levels)");
+    expect(await restingView(page)).not.toBe(fit);
+    await page.locator("#tab-checks").click();
+    await pickPlan(page, CHECKS_SAMPLE);
+    await items(page).click();
+    await page.locator("#tab-preview").click();
+    await expect.poll(() => seen(page)).toBe(true);
+    // At its fit the bedroom is in view already, so the fit is where the plan stands.
+    expectSameView(await restingView(page), fit);
+  });
+
+  test("the window resized while the drawing is hidden: the plan is fitted before its finding is shown", async ({
+    page,
+  }) => {
+    await gotoEdit(page, await shareHash(sampleSource(CHECKS_SAMPLE)!));
+    await checksBtn(page).click();
+    await expect(overlay(page)).toHaveCount(1);
+    const chosen = page.locator(".checks-list button[aria-current='true']");
+    await page.locator("#tab-checks").click();
+    await page.setViewportSize({ width: 960, height: 520 });
+    await items(page).click();
+    await page.locator("#tab-preview").click();
+    await expect.poll(() => seen(page)).toBe(true);
+    const shown = await restingView(page);
+    // The view it has when chosen from the plan's fit at this size: that fit's scale, moved clear.
+    await page.locator("#tab-checks").click();
+    await items(page).click();
+    await expect(chosen).toHaveCount(0);
+    await page.locator("#tab-preview").click();
+    await page.locator("[data-pz='fit']").click();
+    const fit = await restingView(page);
+    expect(scaleOf(shown)).toBeCloseTo(scaleOf(fit), 6);
+    await page.locator("#tab-checks").click();
+    await items(page).click();
+    await expect(chosen).toHaveCount(1);
+    await page.locator("#tab-preview").click();
+    expectSameView(await restingView(page), shown);
+  });
+
+  test("turning Checks off in edit mode gives the view back", async ({ page }) => {
+    await gotoEdit(page, await shareHash(sampleSource(CHECKS_SAMPLE)!));
+    await checksBtn(page).click();
+    await expect(overlay(page)).toHaveCount(1);
+    await dragDrawing(page, 900, 0);
+    const left = await viewOf(page);
+    await page.locator("#tab-checks").click();
+    await items(page).click();
+    await page.locator("#tab-preview").click();
+    await expect.poll(() => seen(page)).toBe(true);
+    await checksBtn(page).click();
+    await expect.poll(() => viewOf(page)).toBe(left);
+  });
+
+  test("a phone turned on its side shows the chosen finding still, and letting go fits the plan", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/${await shareHash(sampleSource(CHECKS_SAMPLE)!)}`);
+    await waitForPlan(page);
+    await turnOn(page);
+    const fit = await restingView(page);
+    await items(page).click();
+    await expect.poll(() => seen(page)).toBe(true);
+    const upright = await restingView(page);
+    expect(upright).not.toBe(fit);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect.poll(() => viewOf(page)).not.toBe(upright);
+    await expect.poll(() => seen(page)).toBe(true);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(() => viewOf(page)).toBe(upright);
+    await items(page).click();
+    await expect.poll(() => viewOf(page)).toBe(fit);
+  });
+
+  test("an overlap of two rooms one loop made rings both and does not say otherwise", async ({ page }) => {
+    const loop = `plan "Loop" {
+  units mm
+  for i in 0..2 {
+    room at (i * 3000, 0) size 4000x4000 label "Bay {i}" uses storage
+  }
+  wall exterior thickness 200 { (0,0) (7000,0) (7000,4000) (0,4000) close }
+}`;
+    await page.goto(`/${await shareHash(loop)}`);
+    await waitForPlan(page);
+    await turnOn(page);
+    const more = page.locator(".checks-more");
+    if (await more.isVisible()) await more.click();
+    const item = items(page).filter({ hasText: "W_ROOM_OVERLAP" });
+    await item.click();
+    await expect(page.locator(".pz-stage svg g.pg-checks-hl rect")).toHaveCount(2);
+    await expect(item).not.toContainText("not ringed");
+  });
 });

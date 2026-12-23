@@ -65,8 +65,8 @@ export interface ChecksPanel {
   broken(drawn: Drawing | undefined, unread: readonly string[]): void;
   /** The plan was not read at all, so nothing is known of it: say which part failed. */
   unchecked(failed: keyof typeof FAILED): void;
-  /** Show or hide the list (the toggle). */
-  setVisible(on: boolean): void;
+  /** Show or hide the list, and whether the rings are drawn: with either gone nothing stays chosen. */
+  setVisible(on: boolean, rings: boolean): void;
   /** Put the list in `host` (edit mode's Checks tab), or back over the drawing (`null`). */
   dock(host: HTMLElement | null): void;
 }
@@ -217,13 +217,16 @@ export function mountChecks({
     if (!more) return;
     const docked = panel.classList.contains("checks-docked");
     const lead = findings.find((f) => f.fix && f.boxes.length > 0) ?? findings[0]!;
+    let folded = 0;
     for (const b of list.querySelectorAll<HTMLButtonElement>("button[data-n]")) {
       const n = Number(b.dataset.n);
-      b.parentElement!.hidden = !docked && !unfolded && n !== lead.n && n !== chosen;
+      const away = !docked && !unfolded && n !== lead.n && n !== chosen;
+      b.parentElement!.hidden = away;
+      if (away) folded++;
     }
-    more.parentElement!.hidden = docked;
+    more.parentElement!.hidden = docked || (!unfolded && folded === 0);
     more.setAttribute("aria-expanded", String(unfolded));
-    more.textContent = unfolded ? "Show one" : `Show ${findings.length - 1} more`;
+    more.textContent = unfolded ? "Show fewer" : `Show ${folded} more`;
   }
 
   /** Whether the list was made from `d`. */
@@ -371,8 +374,8 @@ export function mountChecks({
       panel.classList.remove("checks-pending");
       clear([FAILED[failed]]);
     },
-    setVisible(on) {
-      if (!on && !panel.hidden && chosen !== null) {
+    setVisible(on, ringed) {
+      if (!ringed && chosen !== null) {
         chosen = null;
         toReveal = false;
         highlight();

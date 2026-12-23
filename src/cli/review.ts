@@ -484,7 +484,8 @@ export function reviewSheetAndWarnings(
       if (!ringFor(a.element, mark)) mark.unringed = { reason: "not-drawn" };
     } else mark.unringed = a.unringed;
     // A room overlap names TWO rooms and its span holds one: ring the other too when its
-    // label names exactly one room on this storey; otherwise say it is not ringed.
+    // label names exactly one room on this storey; otherwise say it is not ringed. Both found by
+    // their labels (two copies of a loop's one statement, say): nothing is left to explain.
     if (d.code === "W_ROOM_OVERLAP") {
       const m = /^Rooms "(.*)" and "(.*)" overlap$/.exec(d.message);
       const held = "element" in a ? a.element.id : undefined;
@@ -495,6 +496,7 @@ export function reviewSheetAndWarnings(
         } else if (!named.some((r) => r.id === held) && mark.unringed === undefined)
           mark.unringed = named.length > 1 ? { reason: "repeated", copies: named.length } : { reason: "not-drawn" };
       }
+      if (mark.ringed.length > 1) delete mark.unringed;
     }
   });
 
