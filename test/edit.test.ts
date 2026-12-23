@@ -1,11 +1,22 @@
 /** Editing one room width preserves every other byte and refuses stale or ambiguous inputs. */
 import { expect, it } from "vitest";
+import { compile } from "../src/compile.js";
 import { describeSource } from "../src/describe.js";
 import { edit, type EditResult } from "../src/edit.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
 import { impact } from "../src/impact.js";
 import { MODEL_RANGE_MM } from "../src/num-format.js";
-import { invalidBindings, parameter, readers, room, sketch, targets, viaRefusals } from "./tables/edit.js";
+import {
+  flood,
+  invalidBindings,
+  parameter,
+  readers,
+  room,
+  sameWords,
+  sketch,
+  targets,
+  viaRefusals,
+} from "./tables/edit.js";
 
 const plan = (body: string) => `plan "Edit" { ${body} }`;
 const parent = plan(room);
@@ -27,6 +38,7 @@ for (const [form, prefix, suffix] of [
     " # 3000 x 3000\r\n  x # 3000\r\n  h\r\n}\r\n",
   ],
   ["height reference", 'plan "Edit" { let h=3000 room id=room_3 at (0,0) size ', " x h }"],
+  ["half joined", 'plan "Edit" { room id=room_3 at (0,0) size ', "x 4000 }"],
   ["second room", 'plan "Edit" { room id=Room_3 at (0,0) size 3000x4000 room id=room_3 at (0,4000) size ', "x4m }"],
 ] as const) {
   it(`edits the ${form} width and reverses it in parent UTF-8 bytes`, () => {
@@ -107,6 +119,18 @@ it("refuses via on a literal, other paths, unchanged widths and out-of-range wid
   for (const old of ["3000", "4000"]) {
     rejected(edit(parent, parent, { ...request, old, set: "size.h=3200" }), "unsupported-field");
   }
+  // Like every later refusal it names the side and hands on what the compiler said, even of a broken draft.
+  for (const [body, codes] of [
+    [room, []],
+    [`${room} accTitle "a" accTitle "b"`, ["W_DUP_ACC_METADATA"]],
+    ["room id=r at (0,0) size 3000", ["E_PARSE", "W_EMPTY_PLAN"]],
+  ] as const) {
+    const source = plan(body);
+    const result = edit(source, source, { ...request, set: "size.h=3200" });
+    rejected(result, "unsupported-field");
+    expect(result).toMatchObject({ side: "parent" });
+    expect(!result.ok && result.diagnostics?.map((d) => d.code)).toEqual(codes);
+  }
   rejected(edit(parent, parent, { ...request, set: "size.w=3000" }), "unchanged");
   rejected(edit(parent, parent, { ...request, set: "size.w=03000" }), "unchanged");
   rejected(edit(parent, parent, { ...request, set: `size.w=${MODEL_RANGE_MM + 1}` }), "out-of-range");
@@ -116,7 +140,7 @@ it("requires both spellings to be plain positive integers in mm", () => {
   for (const value of ["", "0", "-1", "+1", "1.0", "3m", "3200mm", "3e3", " 1", "1\n", "1+1", "3200 # comment"]) {
     rejected(edit(parent, parent, { ...request, set: `size.w=${value}` }), "invalid-literal");
   }
-  for (const old of ["3m", "3000.0", "3000mm"]) {
+  for (const old of ["3m", "3000.0", "3000mm", "10ft", "118in"]) {
     const source = parent.replace("3000", old);
     rejected(edit(source, source, { ...request, old }), "invalid-literal");
   }
@@ -214,11 +238,70 @@ for (const [kind, body, changed, held] of readers) {
     ]);
     if (reported) expect(result).toMatchObject({ ok: true, written: false, source: copy });
     else {
-      rejected(result, "unreported-read");
+      rejected(result, kind === "unknown" ? "unread-word" : "unreported-read");
       expect(result).toMatchObject({ parameter: "p", line: 3, side: "parent" });
     }
   }, 10_000);
 }
+
+it("never calls a read reported when impact has no row for what it moved a little", () => {
+  let accepted = 0;
+  let wallsRefused = 0;
+  for (const [, body] of readers) {
+    const source = plan(`${parameter}\n${body}\n`);
+    for (const width of [2990, 2995, 3005, 3010]) {
+      const result = edit(source, source, { ...named, set: `size.w=${width}` });
+      if (!result.impact) continue;
+      if (result.ok) accepted++;
+      else {
+        rejected(result, "unreported-wall");
+        wallsRefused++;
+      }
+      // The room itself is on line 2. Everything else answers with a row of its own.
+      const rows = [...result.impact.changed, ...result.impact.held].filter((row) => row.id !== "r");
+      for (const read of result.reads!) {
+        if (read.line === 2) continue;
+        expect([body, width, read.reported]).toEqual([body, width, rows.some((row) => row.kind === read.kind)]);
+      }
+    }
+  }
+  expect(accepted).toBeGreaterThan(80);
+  expect(wallsRefused).toBeGreaterThan(0);
+}, 30_000);
+
+for (const [what, body, word, line] of sameWords) {
+  it(`names the word when the parameter's name is also ${what}`, () => {
+    const source = plan(body);
+    const old = { ...request, via: word };
+    const result = edit(source, source, old);
+    rejected(result, "unread-word");
+    expect(result).toMatchObject({ word, parameter: word, line, side: "parent" });
+    const read = result.reads?.find((r) => r.kind === "unknown");
+    expect(read).toMatchObject({ reported: false, line });
+    expect(source.slice(read!.span.start, read!.span.end)).toBe(word);
+    // With a name of its own the parameter can be edited.
+    const own = source.replace(`let ${word}`, "let q").replace(`size ${word} x`, "size q x");
+    expect(edit(own, own, { ...old, via: "q" })).toMatchObject({ ok: true });
+  });
+}
+
+it("says that warnings went unlisted, not that the parameter is ambiguous", () => {
+  const flooded = plan(parameter + flood);
+  const result = edit(flooded, flooded, named);
+  rejected(result, "diagnostic-limit");
+  expect(result).toMatchObject({ side: "parent" });
+  expect(!result.ok && result.diagnostics?.at(-1)?.code).toBe("W_DIAGNOSTIC_LIMIT");
+  // Up to the limit nothing is hidden, and a literal width needs no parameter to be safe.
+  const listed = plan(parameter + "\n" + 'accTitle "a"\n'.repeat(501));
+  expect(edit(listed, listed, named)).toMatchObject({ ok: true });
+  const literal = plan(room + flood);
+  expect(edit(literal, literal, request)).toMatchObject({ ok: true });
+  // What is known to be ambiguous still says so.
+  for (const body of ["height p height 4000", "p=3000", "component c(p) {}"]) {
+    const source = plan(`${parameter}\n${body}${flood}`);
+    rejected(edit(source, source, named), "ambiguous-parameter");
+  }
+});
 
 it("distinguishes an embedded condition from the room that holds its result", () => {
   const source = plan(parameter + '\nroom id=b at (0,5000) size 4000x4000 label "{if p > 0 { 1 } else { 2 }}"');
@@ -308,3 +391,30 @@ it("isolates the parameter walk from a caller's meter and bounds a long scan", (
   const long = direct + " #" + "x".repeat(Math.floor(MAX_EVAL_STEPS / 10));
   rejected(edit(long, long, named), "step-limit");
 }, 10_000);
+
+it("does not take its steps from a caller that has none left, nor spend the caller's", () => {
+  for (const [source, asked] of [
+    [parent, request],
+    [direct, named],
+  ] as const) {
+    const alone = edit(source, source, asked);
+    const outer = withStepMeter(MAX_EVAL_STEPS, () => edit(source, source, asked));
+    expect(outer).toEqual({ used: MAX_EVAL_STEPS, value: alone });
+    const field = withStepMeter(MAX_EVAL_STEPS, () => edit(source, source, { ...asked, set: "size.h=1" }));
+    expect(field).toMatchObject({ used: MAX_EVAL_STEPS, value: { reason: "unsupported-field" } });
+  }
+});
+
+it("does not pay for the drawing of a plan that compiles", () => {
+  // Matching a written diameter with the automatic one reads the room's id: about 2,000 steps each here.
+  const round = "c".repeat(1000);
+  const source = plan(
+    `dims auto ${room} room id=${round} circle at (20000,0) radius 1500 for i in 0..1400 { dim diameter ${round} }`,
+  );
+  expect(compile(source).errors).toEqual([]);
+  const drawn = withStepMeter(0, () => compile(source, { noCache: true }));
+  expect(drawn).toHaveProperty("value");
+  // One drawing fits a budget. The edit makes two.
+  expect(2 * drawn.used).toBeGreaterThan(MAX_EVAL_STEPS);
+  expect(edit(source, source, request)).toMatchObject({ ok: true, after_mm: 3200 });
+}, 30_000);
