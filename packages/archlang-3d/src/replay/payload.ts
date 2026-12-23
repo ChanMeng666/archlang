@@ -3,11 +3,9 @@
  * for `mesh`, whether the single-file HTML inlines it (`html.ts`, Node) or the playground's 3D
  * preview tab builds it in the browser (card A5) and mounts it with `mountReplay`.
  */
-import { type FloorFinish, FLOOR_FINISHES, GROUND_PLANE, type MaterialSlot, slotGroups } from "../materials.js";
+import { type FloorFinish, FLOOR_FINISHES, type MaterialSlot, slotGroups } from "../materials.js";
 import type { Mesh3D, MeshNode } from "../mesh/types.js";
-import { prism, rect } from "../mesh/extrude.js";
-import { cutUnder } from "../mesh/slab.js";
-import { boxOfNodes, endElevation } from "./camera.js";
+import { endElevation } from "./camera.js";
 import type { ReplayFacts } from "./strip.js";
 import { explodeLifts, type ReplayEvent, storeysOf, timeline } from "./timeline.js";
 
@@ -190,8 +188,9 @@ export function replayPayload(mesh: Mesh3D, opts: ReplayOptions): ReplayPayload 
       ...((n.kind === "outdoor" || n.kind === "fence") && colour ? { colour } : {}),
     };
   };
-  const roofs = mesh.nodes.filter((n) => n.hidden && n.kind === "roof");
-  const nodes = mesh.nodes.filter((n) => !n.hidden).map(nodeOf);
+  // The page draws every one of these opaque in the roof's colour, so a roof window's pane, which would read
+  // as a closed roof, stays out of the replay: its opening shows, with the frame round it (card RM9.282).
+  const roofs = mesh.nodes.filter((n) => n.hidden && n.kind === "roof" && n.part !== "glass");
   return {
     title: opts.title,
     theme: opts.theme ?? "light",
@@ -202,10 +201,10 @@ export function replayPayload(mesh: Mesh3D, opts: ReplayOptions): ReplayPayload 
     viewBox: viewBoxOf(opts.svg),
     elevation: endElevation(storeysOf(mesh).length),
     ...(opts.facts ? { facts: opts.facts } : {}),
-    nodes,
+    nodes: mesh.nodes.filter((n) => !n.hidden).map(nodeOf),
     ...(roofs.length > 0 ? { roofs: roofs.map(nodeOf), ...(opts.roof ? { roofShown: true as const } : {}) } : {}),
     events: timeline(mesh),
-    ...groundOf(mesh, nodes),
+    ...groundOf(mesh),
   };
 }
 
@@ -219,49 +218,20 @@ export function replayPayload(mesh: Mesh3D, opts: ReplayOptions): ReplayPayload 
  *
  * A declared ground (`Mesh3D.ground`) gives the height itself, and the plane is open over what is below it.
  */
-function groundOf(mesh: Mesh3D, nodes: readonly ReplayNode[]): Pick<ReplayPayload, "ground"> {
+function groundOf(mesh: Mesh3D): Pick<ReplayPayload, "ground"> {
   const row = mesh.assumptions.find((a) => a.rule === "ground-plane-viewer-only")?.value as
     | { level?: unknown }
     | undefined;
   const lowest = typeof row?.level === "number" ? row.level : storeysOf(mesh)[0];
   const slab = mesh.nodes.find((n) => n.level === lowest && n.kind === "slab" && !n.hidden);
   if (!slab) return {};
-  if (mesh.ground) return declaredGround(mesh.ground, nodes);
+  if (mesh.ground) {
+    const { z, area } = mesh.ground;
+    // One that could not be opened would fill the cellar: none is drawn.
+    return area?.indices.length === 0 ? {} : { ground: { y: z, ...(area ? { area } : {}) } };
+  }
   let y = -Infinity;
   for (const s of slab.shells)
     for (let i = 1; i < s.positions.length; i += 3) y = Math.max(y, s.positions[i] as number);
   return Number.isFinite(y) ? { ground: { y } } : {};
-}
-
-function declaredGround(
-  { z, dug }: NonNullable<Mesh3D["ground"]>,
-  nodes: readonly ReplayNode[],
-): Pick<ReplayPayload, "ground"> {
-  if (dug.length === 0) return { ground: { y: z } };
-  // The plane `mount.ts` draws, in whole µm.
-  const { lo, hi } = boxOfNodes(nodes, { ghosts: true });
-  const m = GROUND_PLANE.marginMm;
-  const plane = rect(
-    Math.floor((lo[0] - m) * 1000),
-    Math.floor((lo[2] - m) * 1000),
-    Math.ceil((hi[0] + m) * 1000),
-    Math.ceil((hi[2] + m) * 1000),
-  );
-  const cut = cutUnder(plane, dug);
-  // One that cannot be opened would fill the cellar: none is drawn.
-  if (!cut) return {};
-  const positions: number[] = [];
-  const indices: number[] = [];
-  for (const piece of cut.clear) {
-    const s = prism(piece, z - 1, z);
-    if (!s) return {};
-    const base = positions.length / 3;
-    positions.push(...s.positions);
-    // Its top cap alone.
-    for (let i = 0; i < s.indices.length; i += 3) {
-      const t = s.indices.slice(i, i + 3);
-      if (t.every((k) => s.positions[3 * k + 1] === z)) indices.push(...t.map((k) => base + k));
-    }
-  }
-  return { ground: { y: z, area: { positions, indices } } };
 }

@@ -70,9 +70,11 @@ export function inspectionLayer(
   function makeRoofs() {
     for (const node of mesh.nodes) {
       if (node.kind !== "roof") continue;
+      const { srgb, alpha } =
+        KIND_PALETTE[node.part === "glass" ? "roof:glass" : node.part === "frame" ? "roof:frame" : "roof"];
       for (const shell of node.shells) {
         const geo = replayGeometry(shell.positions, shell.indices, 0);
-        const roof = new Mesh(geo, new MeshLambertMaterial({ color: KIND_PALETTE.roof.srgb }));
+        const roof = new Mesh(geo, new MeshLambertMaterial({ color: srgb, transparent: alpha < 1, opacity: alpha }));
         roof.name = node.key;
         additions.add(roof);
         roofs.push(roof);

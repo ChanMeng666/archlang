@@ -11,11 +11,13 @@
  * What stands outdoors asks the same place: on a deck, a balcony or the building it stands at the floor,
  * else on the ground.
  */
+import { GROUND_PLANE } from "../materials.js";
 import { buried } from "../scene3d/ground.js";
 import { overlapArea } from "../scene3d/overlap.js";
 import type { Level, Polygon, Pt, Stair, StairFlight, Um } from "../scene3d/types.js";
-import { rect, where } from "./extrude.js";
+import { prism, rect, where } from "./extrude.js";
 import { cutUnder, planArea, slabRegion } from "./slab.js";
+import type { Mesh3D, MeshNode } from "./types.js";
 
 /** The kinds built over the ground, not laid on it: they stay at their storey's floor. */
 export const FLOOR_SURFACES: ReadonlySet<string> = new Set(["deck", "balcony"]);
@@ -184,6 +186,46 @@ export function dugUnder(
       ...stairs.map(({ at: [x, y], size }) => rect(x, y, x + size.w, y + size.h)),
     ];
   });
+}
+
+/**
+ * The viewer's plane on a declared ground (`Mesh3D.ground`): whole, or its triangles where it is open over `dug`.
+ * It reaches the margin past everything drawn, as `mount.ts`'s own quad does.
+ */
+export function declaredPlane(
+  nodes: readonly MeshNode[],
+  z: Um,
+  dug: readonly Polygon[],
+): NonNullable<Mesh3D["ground"]> {
+  if (dug.length === 0) return { z };
+  const [lo, hi] = [
+    [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY],
+    [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY],
+  ] as [Pt, Pt];
+  for (const n of nodes)
+    if (!n.hidden)
+      for (const { positions } of n.shells)
+        for (let i = 0; i < positions.length; i++) {
+          if (i % 3 === 1) continue;
+          const k = i % 3 === 0 ? 0 : 1;
+          lo[k] = Math.min(lo[k], positions[i] as number);
+          hi[k] = Math.max(hi[k], positions[i] as number);
+        }
+  const m = GROUND_PLANE.marginMm * 1000;
+  const area = { positions: [] as number[], indices: [] as number[] };
+  const cut = cutUnder(rect(lo[0] - m, lo[1] - m, hi[0] + m, hi[1] + m), dug);
+  for (const piece of cut?.clear ?? []) {
+    const s = prism(piece, z - 1, z);
+    if (!s) return { z, area: { positions: [], indices: [] } };
+    const base = area.positions.length / 3;
+    area.positions.push(...s.positions);
+    // Its top cap alone.
+    for (let i = 0; i < s.indices.length; i += 3) {
+      const t = s.indices.slice(i, i + 3);
+      if (t.every((k) => s.positions[3 * k + 1] === z)) area.indices.push(...t.map((k) => base + k));
+    }
+  }
+  return { z, area };
 }
 
 /** The least of a storey's plan that counts as open to what is under it, µm² (0.1 m²: more than a wall's step). */

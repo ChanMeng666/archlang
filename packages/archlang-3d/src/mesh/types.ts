@@ -9,7 +9,7 @@
  * normals), and every shell is closed.
  */
 import type { MaterialSlot } from "../materials.js";
-import type { Assumption, Polygon, Um } from "../scene3d/types.js";
+import type { Assumption, Um } from "../scene3d/types.js";
 
 /** The authoring stage a node belongs to (the replay's order, decision D3). */
 export type Stage = "brief" | "rooms" | "walls" | "openings" | "fixtures" | "drafting";
@@ -61,10 +61,10 @@ export interface Mesh3D {
   assumptions: Assumption[];
   /**
    * The declared outdoor ground (card RM9.427), only for a plan that writes `site { ground <mm> }`: its height
-   * (µm, the shells' Y), and the plan of what is built or dug below it. No node is built of it: the viewer's
-   * ground plane lies there, open over `dug`.
+   * (µm, the shells' Y). No node is built of it: the viewer's ground plane lies there. Where something is
+   * built or dug below it, `area` is that plane's triangles, open there (none when it could not be opened).
    */
-  ground?: { z: Um; dug: Polygon[] };
+  ground?: { z: Um; area?: { positions: number[]; indices: number[] } };
   /** In canonical order: level, then kind, then id, then part. */
   nodes: MeshNode[];
 }
