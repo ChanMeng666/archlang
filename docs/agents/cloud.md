@@ -78,7 +78,7 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
 - No direct merge onto a red `main` (the train refuses one itself: `scripts/main-red.mjs`). Before a direct merge, read `main`'s newest `ci.yml` push run
   (`gh api "repos/ChanMeng666/archlang/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=1"`)
   and open `ci-red` issues; merge onto red only the PR that is the fix, and say so in the PR.
-- No filtered snapshot update (`vitest -u -t`, a scoped `-u` on `fixture-byte-identity`; any update needs the decision of RM-D400):
+- No filtered snapshot update (`vitest -u -t`, a scoped `-u` on `fixture-byte-identity`; any update needs a decision under the owner's RM-D400):
   goldens move only as `orchestration.md` § Snapshots says; `REVIEW.md` treats an unexplained golden move as a blocker.
 - No force push to any branch, no history rewrite, no `git stash`; never touch another lane's branch.
 - No assertion deleted or weakened to follow a move (re-point a positive control and say so); scratch

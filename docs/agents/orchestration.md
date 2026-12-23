@@ -112,8 +112,8 @@ the checkout and changed files, evidence, open decisions and which delivery step
   `test/tables/*.ts` and test helpers. `check:quick` runs only the nearest tests, so law tables and source-text
   guards (a test that reads a comment in `src/`) may first go red in CI; read that run's failures before a fix round.
 - **Snapshots and PNG goldens a drawing change moves**: the executor lists the entries and leaves them. When the
-  coordinator has decided it for that change (RM-D400), the card's session runs the scoped update (`vitest run -u` naming the
-  snapshot files, unfiltered; `UPDATE_GOLDENS=1` for `test/visual.test.ts`), reads every changed line, and commits
+  coordinator has decided it for that change, the card's session runs the scoped update
+  (under the owner's RM-D400: `vitest run -u … #allow-local-heavy RM-D400`, naming the snapshot files, unfiltered; `UPDATE_GOLDENS=1` for `test/visual.test.ts`), reads every changed line, and commits
   it separately with what moved and why.
 - **Run cards whose files are disjoint in parallel**; cards that re-pin the same goldens stay serial.
 - **Take new card and ruling ids from `origin/main`**, never from a checkout that may lag. When
