@@ -81,7 +81,7 @@ const BASELINE: [string, string][] = [
   ["35f0bbb73c4ee6c2c3e030c22c6dac09a37dd2a1237fc43fdca44a2f8b37b0db", "inline:mono"],
   ["17f31151fa4260c566052116a7da9d866fba4dd17e123a8d426b4ecf67c35e0e", "inline:edges"],
   ["d03bc482c95f0ee825c2654e1ebb38356dc5b2a534092a79a4a47a1e883cd76a", "inline:refused-kneewall"],
-  ["5375457db27789cbc2005780e7c27a62e0169bd9bb589e08d712edfe14369561", "inline:refused-collar"],
+  ["87845ec0804fe613a259c85994fb486b7365eaa44a06eea0cf569c9fe8d906ce", "inline:refused-collar"], // RM9.464 (was 5375457d): only the refusal's sentence moved, "must lie above `ceiling`" to "must lie no lower than `ceiling`"; swapping it back gives 5375457d
   ["ed45a12bdec98083c3e9190d1c29afa2aec4ebc3f88e6ba40b867befc5159557", "inline:side-words-as-names"],
   ["62e37296fc0a9e427e6ec4ba31e2a29f548fd53e98f31a77937fb761a7d6fd69", "inline:up-reassigned-after-roof"],
   ["011252d393a7111811e1b8af6c89f7f686507d2ed49e0ca3f8037d77e243e1b4", "inline:verge-called-after-roof"],

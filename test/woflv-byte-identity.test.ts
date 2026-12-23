@@ -98,7 +98,7 @@ const BASELINE: [string, string][] = [
   ["fa6ac325e3f3c542319261819f58213dd87bb103ad7a3e0a038585c9b6b39f03", "inline:constructed-section-degrees"],
   ["f73340084b242997ee70f72046b324092400fa240bb4710e3f3dfa1bc190a194", "inline:polygon-rise"],
   ["24d4c94001ecebdfe1d2b7862127f8b2b6a3d755ff4a5db766ef192b491fe320", "inline:refused-kneewall"],
-  ["ded4bab0782f1764e8c6ae7f8b1347292d0e6974591d526ccdef94c8d8762519", "inline:refused-collar"],
+  ["ca33ce7e59d584233983c63a44ccb4b26d0b1254a767c0cf51d08b0859025073", "inline:refused-collar"], // RM9.464 (was ded4bab0): only the refusal's sentence moved, "must lie above `ceiling`" to "must lie no lower than `ceiling`"; swapping it back gives ded4bab0
   ["cac0f4a3b7272be9b93362b5d009c455f039ba8f1dbd3e877a09dcb795f66677", "inline:slope-as-names"],
   ["eb5e8761d353dadf3350eb1b5a3ef74102b13ada30de299268e6fde6d94a3755", "inline:slope-reassigned-after-roof"],
   ["a70a8ea3ac492ff408550bb4925c71565b52e3f9389978910d2610ce8f2537df", "inline:slope-called-after-roof"],
