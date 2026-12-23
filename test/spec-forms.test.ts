@@ -1278,6 +1278,14 @@ const NEGATIVE: Negative[] = [
     src: plan(`${BOX}\n  roof overhang 0`),
   },
   {
+    code: "E_ROOF_DORMER",
+    channel: "compile",
+    note: "a wall dormer's two coordinates run from the smaller to the larger",
+    src: plan(
+      `${BOX}\n  roof overhang 600 wall w1 ridge x pitch 40 eaves 1720 dormer up 5000 2000 eaves 2600 pitch 10`,
+    ),
+  },
+  {
     code: "E_ROOF_AMBIGUOUS",
     channel: "compile",
     note: "no closed `exterior` wall to infer the ring from",

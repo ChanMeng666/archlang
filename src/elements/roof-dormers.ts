@@ -13,6 +13,9 @@
  * the main roof's `flat` collar, if it has one. Between the cheeks the ceiling is the higher of the two: the
  * dormer's, up to where the main one reaches it. A dormer with no `ceiling` leaves the floor under its roof with no
  * lining at all, for the main roof is not there; one on a roof with no `ceiling` is read up to that roof's plane.
+ *
+ * Step meter: {@link resolveDormers} charges two steps per dormer and one per wall point, then one per dormer compared with its
+ * neighbours, before each; {@link dormered} asks its caller to charge every dormer's read of every vertex so far.
  */
 
 import type { Point, RoofDormer, RoofNode } from "../ast.js";
@@ -57,16 +60,25 @@ function hostRefusal(n: RoofNode): string | undefined {
   return undefined;
 }
 
+/** Report why a dormer is left out, as `E_ROOF_DORMER` unless another code owns the value. */
+type Refuse = (why: string, span: Span | undefined, code?: "E_ROOF_PITCH" | "E_ROOF_CEILING") => undefined;
+
 /** `r`'s dormers, each refused one left out after its diagnostic. `r` carries its declared planes. */
 export function resolveDormers(n: RoofNode, id: string, ctx: ResolveCtx, r: RRoof, wall?: RWall): RRoofDormer[] {
   const written = n.dormers!;
-  const refuse = (code: string, why: string, span: Span | undefined): undefined => {
-    ctx.diag({ severity: "error", message: `Roof "${id}" ${why}`, code, span: span ?? n.span });
+  const refuse: Refuse = (why, span, code) => {
+    const d = {
+      severity: "error" as const,
+      message: `Roof "${id}" ${why}`,
+      code: "E_ROOF_DORMER",
+      span: span ?? n.span,
+    };
+    ctx.diag(code ? { ...d, code } : d);
     return undefined;
   };
   const no = hostRefusal(n);
   if (no !== undefined || !wall) {
-    refuse("E_ROOF_DORMER", no!, written[0]!.span);
+    refuse(no!, written[0]!.span);
     return [];
   }
   chargeSteps(2 * written.length + wall.points.length);
@@ -85,7 +97,6 @@ export function resolveDormers(n: RoofNode, id: string, ctx: ResolveCtx, r: RRoo
     if (p && h.from <= p.to + NOISE) {
       const later = h.i > p.i ? h : p;
       refuse(
-        "E_ROOF_DORMER",
         `has two dormers on its \`${h.d.side}\` side that overlap or touch, from ${fmtMessage(p.from)} to ${fmtMessage(p.to)} and from ${fmtMessage(h.from)} to ${fmtMessage(h.to)}: leave roof between them, or write one`,
         later.d.rangeSpan,
       );
@@ -102,14 +113,13 @@ function resolveOne(
   ctx: ResolveCtx,
   r: RRoof,
   wall: RWall,
-  refuse: (code: string, why: string, span: Span | undefined) => undefined,
+  refuse: Refuse,
 ): { from: number; to: number; r: RRoofDormer } | undefined {
   const dir = n.slope!.dir as Axis;
   const sides = dir === "x" ? ["up", "down"] : ["left", "right"];
   const which = sides.indexOf(d.side);
   if (which < 0)
     return refuse(
-      "E_ROOF_DORMER",
       `has no eave on its \`${d.side}\` side for a dormer: with \`ridge ${dir}\` its eaves are \`${sides[0]}\` and \`${sides[1]}\``,
       d.span,
     );
@@ -121,7 +131,6 @@ function resolveOne(
   const ceiling = d.ceiling && evaluateIn(ctx, d.ceiling);
   if (!(from < to))
     return refuse(
-      "E_ROOF_DORMER",
       `has a dormer from ${fmtMessage(from)} to ${fmtMessage(to)}: write its smaller ${b} first, then the larger`,
       d.rangeSpan,
     );
@@ -129,15 +138,14 @@ function resolveOne(
   const [least, most] = [Math.min(...ends), Math.max(...ends)];
   if (from < least - NOISE || to > most + NOISE)
     return refuse(
-      "E_ROOF_DORMER",
       `has a dormer from ${fmtMessage(from)} to ${fmtMessage(to)}, past the wall it stands on, whose ${b} runs from ${fmtMessage(least)} to ${fmtMessage(most)}`,
       d.rangeSpan,
     );
   if (!(pitch > 0 && pitch < 90))
     return refuse(
-      "E_ROOF_PITCH",
       `has a dormer with a \`pitch\` of ${fmtMessage(pitch)} degrees: it must lie between 0 and 90`,
       d.pitchSpan,
+      "E_ROOF_PITCH",
     );
   for (const [w, h, span] of [
     ["eaves", eaves, d.eavesSpan],
@@ -159,26 +167,22 @@ function resolveOne(
   const roofAt = (cc: number): number => eaves + s * way * (cc - face);
   if (!(eaves > E + NOISE))
     return refuse(
-      "E_ROOF_DORMER",
       `has a dormer whose \`eaves\` of ${fmtMessage(eaves)} are not above the roof's own there, ${fmtMessage(E)}, so it has no front`,
       d.eavesSpan,
     );
   if (!(s < S - 1e-9))
     return refuse(
-      "E_ROOF_DORMER",
       "has a dormer as steep as the roof it stands on, or steeper, so the two never meet: give it a smaller `pitch`",
       d.pitchSpan,
     );
   const deep = (eaves - E) / (S - s);
   if (!(deep < Math.abs(ridge - face) - NOISE))
     return refuse(
-      "E_ROOF_DORMER",
       `has a dormer that would meet the roof ${fmtMessage(Math.round(deep))} mm in from the wall's outer face, at or past the ridge, ${fmtMessage(Math.round(Math.abs(ridge - face)))} mm in: lower its \`eaves\` or its \`pitch\``,
       d.eavesSpan,
     );
   if (!(deep > wall.thickness + NOISE))
     return refuse(
-      "E_ROOF_DORMER",
       `has a dormer that meets the roof ${fmtMessage(Math.round(deep))} mm in from the wall's outer face, inside the ${fmtMessage(wall.thickness)} mm wall: raise its \`eaves\``,
       d.eavesSpan,
     );
@@ -229,9 +233,9 @@ function resolveOne(
   if (ceiling !== undefined) {
     if (ceiling > roofAt(inner) + NOISE)
       return refuse(
-        "E_ROOF_CEILING",
         "has a dormer with a `ceiling` above the dormer's own roof at the wall's inner face",
         d.ceilingSpan,
+        "E_ROOF_CEILING",
       );
     const lineAt = (cc: number): number => ceiling + s * way * (cc - inner);
     const flat = lined.find((q) => q.source === "flat");
@@ -240,15 +244,15 @@ function resolveOne(
     const start = !lined.length ? E + S * way * (inner - face) : slope ? slope.datum.z : flat!.z[0]!;
     if (ceiling < start - NOISE || (!lined.length && !(ceiling > start + NOISE)))
       return refuse(
-        "E_ROOF_CEILING",
         `has a dormer whose \`ceiling\` of ${fmtMessage(ceiling)} is ${lined.length ? "below the main one at that wall" : "no higher than the main roof at the wall's inner face"}, ${fmtMessage(lined.length ? start : Math.ceil(start))}`,
         d.ceilingSpan,
+        "E_ROOF_CEILING",
       );
     if (flat && ceiling > flat.z[0]! + NOISE)
       return refuse(
-        "E_ROOF_CEILING",
         `has a dormer with a \`ceiling\` above the roof's \`flat\` collar at ${fmtMessage(flat.z[0]!)}`,
         d.ceilingSpan,
+        "E_ROOF_CEILING",
       );
     if (!lined.length || (slope && ceiling > start + NOISE)) {
       const rise = slope ? ((p) => Math.abs((p.z1 - p.z0) / (p.c1 - p.c0)))(reachOf(slope, c)) : S;
@@ -259,9 +263,9 @@ function resolveOne(
       const reachesIt = way * (stop - meet) > NOISE;
       if (!reachesIt && !flat)
         return refuse(
-          "E_ROOF_CEILING",
           "has a dormer whose lining does not meet the main one before its ridge: lower the dormer's `ceiling` or its `pitch`",
           d.ceilingSpan,
+          "E_ROOF_CEILING",
         );
       end = reachesIt ? atDblDig(meet) : stop;
       const datum = { z: ceiling, line: [at(inner, from), at(inner, to)] as [Point, Point] };
