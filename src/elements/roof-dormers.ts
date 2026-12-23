@@ -15,7 +15,8 @@
  * lining at all, for the main roof is not there; one on a roof with no `ceiling` is read up to that roof's plane.
  *
  * Step meter: {@link resolveDormers} charges two steps per dormer and one per wall point, then one per dormer compared with its
- * neighbours, before each; {@link dormered} asks its caller to charge every dormer's read of every vertex so far.
+ * neighbours, before each; {@link dormered} asks its caller to charge every dormer's read of every vertex so far, and
+ * {@link exteriorPieces} charges one per piece so far for each dormer.
  */
 
 import type { Point, RoofDormer, RoofNode } from "../ast.js";
@@ -254,16 +255,19 @@ function resolveOne(
         d.ceilingSpan,
         "E_ROOF_CEILING",
       );
-    if (!lined.length || (slope && ceiling > start + NOISE)) {
-      const rise = slope ? ((p) => Math.abs((p.z1 - p.z0) / (p.c1 - p.c0)))(reachOf(slope, c)) : S;
-      const run = slope && reachOf(slope, c);
+    const run = slope && reachOf(slope, c);
+    const rise = run ? Math.abs((run.z1 - run.z0) / (run.c1 - run.c0)) : S;
+    // From the main one's own height it is the higher one only where it rises faster (a main `slope` below its pitch).
+    if (!lined.length || (slope && (ceiling > start + NOISE || s > rise + 1e-9))) {
       // Where the slope it runs up to ends: the collar, or the lining's ridge.
       const stop = run ? (way > 0 ? run.c1 : run.c0) : ridge;
       const meet = rise > s + 1e-9 ? inner + (way * (ceiling - start)) / (rise - s) : Number.NaN;
       const reachesIt = way * (stop - meet) > NOISE;
       if (!reachesIt && !flat)
         return refuse(
-          "has a dormer whose lining does not meet the main one before its ridge: lower the dormer's `ceiling` or its `pitch`",
+          s > rise + 1e-9
+            ? "has a dormer whose lining rises faster than the main one, so the two never meet: lower the dormer's `pitch`, or give the roof a steeper `slope` or a `flat`"
+            : "has a dormer whose lining does not meet the main one before its ridge: lower the dormer's `ceiling` or its `pitch`",
           d.ceilingSpan,
           "E_ROOF_CEILING",
         );
@@ -385,12 +389,11 @@ function heightOn(s: RRoofSurface): ((p: Point) => number) | undefined {
   return (p) => (p[c] === run.c0 || p[c] === run.c1 ? on(run, p[c]) : atDblDig(on(run, p[c])));
 }
 
-/** `s` less the dormer's part of the main lining: what lies past it, whole, then what lies on either side of it. */
-function lessLining(s: RRoofSurface, d: RRoofDormer): RRoofSurface[] {
+/** `s` less the rectangle `ring` that `d` takes from it: what lies past it, whole, then what lies on either side of it. */
+function less(s: RRoofSurface, d: RRoofDormer, ring: readonly Point[]): RRoofSurface[] {
   const e = wayIn(d);
   const dot = (p: Point): number => p.x * e.x + p.y * e.y;
   const side = (p: Point): number => (e.x === 0 ? p.x : p.y);
-  const ring = d.lining!.ring;
   const far = Math.max(...ring.map(dot));
   const [b0, b1] = [Math.min(...ring.map(side)), Math.max(...ring.map(side))];
   const near = clipHalfPlane(s.ring, (p) => far - dot(p));
@@ -438,11 +441,24 @@ export function dormered(
     charge(16 * out.reduce((k, s) => k + s.ring.length + 1, 0));
     let cut = false;
     out = out.flatMap((s) => {
-      if (s.kind === "ceiling") return d.lining ? lessLining(s, d) : [s];
+      if (s.kind === "ceiling") return d.lining ? less(s, d, d.lining.ring) : [s];
       const f = cut ? undefined : notch(s, d);
       cut ||= f !== undefined;
       return [f ?? s];
     });
   }
   return [...out, ...dormers.flatMap((d) => d.surfaces)];
+}
+
+/**
+ * The exterior of a roof with dormers as rectangles that overlap nowhere: the main planes round the dormers, then the
+ * dormers' own. A notched face shares its cheek lines with the dormer, at another height; a rectangle's inside does not.
+ */
+export function exteriorPieces(r: RRoof): RRoofSurface[] {
+  let out = r.surfaces!.filter((s) => s.kind === "roof");
+  for (const d of r.dormers!) {
+    chargeSteps(out.length);
+    out = out.flatMap((s) => less(s, d, d.surfaces[0]!.ring));
+  }
+  return [...out, ...r.dormers!.map((d) => d.surfaces[0]!)];
 }

@@ -113,7 +113,8 @@ export interface RoofChange {
 /** One wall dormer: the direction its roof falls in, where it stands along the eave, and its own pitch and eaves height. */
 export interface RoofDormerFigures {
   fallDeg: number;
-  /** From the outline's end at the lesser coordinate to the dormer's nearer side, mm: a roof moved whole keeps it. */
+  /** From the outer face of the wall's end at the lesser coordinate to the dormer's nearer side, mm: a roof moved whole
+   *  keeps it, whatever its overhang and verge. */
   atMm: number;
   widthMm: number;
   pitchDeg: number;
@@ -184,7 +185,10 @@ interface Planes {
   dormers?: Dormer[];
 }
 interface Dormer extends Side {
+  /** Along the eave: its nearer side's plan coordinate, that less the wall's end, and the wall's length. */
+  pos: number;
   at: number;
+  wall: number;
   width: number;
 }
 interface Side {
@@ -261,29 +265,41 @@ function planesOf(r: RRoof): Planes | undefined {
 
 /** Each dormer's figures, by direction and then along the eave. */
 function dormersOf(r: RRoof): Dormer[] {
-  payReads(2 * r.ring.length + 32 * r.dormers!.length);
-  const box = polygonBounds(r.ring);
+  payReads(32 * r.dormers!.length);
+  // The bearing wall's outer face, which neither the overhang nor a verge moves; both eaves' are as long.
+  const line = r.surfaces!.find((s) => s.kind === "roof")!.datum.line!;
   return r
     .dormers!.map((d) => {
       const [s, p] = [d.surfaces[0]!, planeOf(d.surfaces[0]!)!];
       const [a, b] = d.valley;
+      const k = a.y === b.y ? "x" : "y";
+      const [pos, end] = [Math.min(a[k], b[k]), Math.min(line[0][k], line[1][k])];
       return {
         fall: (Math.atan2(-p.gx, p.gy) * DEG + 360) % 360,
         pitch: Math.atan(Math.hypot(p.gx, p.gy)) * DEG,
         eaves: s.datum.z,
-        at: a.y === b.y ? Math.min(a.x, b.x) - box.x : Math.min(a.y, b.y) - box.y,
+        pos,
+        at: pos - end,
+        wall: Math.abs(line[1][k] - line[0][k]),
         width: Math.hypot(b.x - a.x, b.y - a.y),
       };
     })
     .sort((p, q) => direction(p.fall) - direction(q.fall) || p.at - q.at);
 }
+/**
+ * Along the eave, is a dormer where it was? At the same distance from the wall's end, as on a roof moved whole; or,
+ * where that wall is longer, shorter or thicker, in the same place on the plan.
+ */
+const samePlace = (a: Dormer, b: Dormer): boolean =>
+  Math.abs(a.at - b.at) <= EDGE_EPS_MM ||
+  (Math.abs(a.wall - b.wall) > EDGE_EPS_MM && Math.abs(a.pos - b.pos) <= EDGE_EPS_MM);
 const sameDormers = (a: readonly Dormer[] = [], b: readonly Dormer[] = []): boolean => {
   chargeSteps(1 + Math.ceil(a.length / RING_READS_PER_STEP));
   return (
     a.length === b.length &&
     a.every((s, i) => {
       const t = b[i]!;
-      return sameSide(s, t) && Math.abs(s.at - t.at) <= EDGE_EPS_MM && Math.abs(s.width - t.width) <= EDGE_EPS_MM;
+      return sameSide(s, t) && samePlace(s, t) && Math.abs(s.width - t.width) <= EDGE_EPS_MM;
     })
   );
 };

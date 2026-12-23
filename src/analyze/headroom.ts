@@ -36,7 +36,7 @@
  * A room is measured or omitted with its reason, never given zeros: `no-lining` (no patch over it),
  * `roof-outline` (no patch over it, and a roof with no planes, of its own storey or one between, keeps a roof
  * below from being carried over it: `src/analyze/carried-roof.ts`, `settledOver`), `roof-not-carried`
- * (a nonrectangular roof patch prevents that carry), `curved-room` (a circle or
+ * (a nonrectangular roof patch, or a dormer that rises through the floor, prevents that carry), `curved-room` (a circle or
  * an arc edge), `curved-wall` (a wall with an arc near it),
  * `overlapping-ceilings` (two roofs' patches over the same floor), `out-of-range` (a figure past
  * `MODEL_RANGE_MM`) or `budget`. Floor no patch covers is `uncovered_m2`, beside the bands: `no-lining`, or
@@ -113,7 +113,7 @@ export interface HeadroomMeasure {
   /** On a `roof-outline` room: the outlines that settle it, nearest first, and the roofs they keep from it. */
   outlines?: readonly Outline[];
   hidden?: readonly CarriedRoof[];
-  /** Lower roof that reaches this storey but has a nonrectangular patch. */
+  /** Lower roof that reaches this storey but has a nonrectangular patch, or a dormer that rises through its floor. */
   notCarried?: RRoof;
   /** The budget ran out within reach of several refused roofs, with no single roof to name. */
   possibleRoof?: true;

@@ -3047,7 +3047,8 @@ face, 0.88 m above the main one there, and the two meet 1328 mm in, 2834 mm up.
 - `eaves` is the height at the wall's outer face and `ceiling` at its inner face, as for the roof.
   The dormer's roof runs out to the same eaves edge.
 - Under it the ceiling is the higher of the two linings, and never above a `flat` collar: the dormer's,
-  parallel to its own roof, until the main one reaches it. The room's clear heights, WoFlV figures and
+  parallel to its own roof, until the main one reaches it. Without a `flat` the two must meet before the
+  main lining's ridge, so a main `slope` shallower than the dormer's `pitch` needs a `flat`. The room's clear heights, WoFlV figures and
   headroom lines follow. A dormer with no `ceiling` leaves the floor under its roof with no lining
   (`uncovered_m2`). On a roof with no `ceiling` the dormer's own lining is measured up to the main roof.
 - The plan draws nothing for it, nor for the wall's two sides of it. Draw the front's windows in the
@@ -3055,8 +3056,11 @@ face, 0.88 m above the main one there, and the two meet 1328 mm in, 2834 mm up.
 - A roof takes any number, on either eave; two on one eave must have roof between them.
 - The storey above does not read a lower roof whose dormer rises through its floor
   (`roof-not-carried`), and a wing that would run into a dormer is read as declared, without valleys.
-- `resolvePlan()` gives each one as `RRoof.dormers`. The 3D preview does not build it yet, and its
-  ledger says so.
+- `resolvePlan()` gives each one as `RRoof.dormers`: `surfaces` (its roof plane, then its lining's
+  patches), `valley` (the line where its roof meets the main one), `cheeks` (its two sides, each a `line`
+  with the `dormer`'s and the `main` roof's height at both ends) and, where it takes some of the main
+  lining away, `lining` (that rectangle's `ring` and its `top` height). `RRoof.surfaces` stays as
+  declared. The 3D preview does not build a dormer yet, and its ledger says so.
 
 [`E_ROOF_DORMER`](error-codes.md#e_roof_dormer) refuses one on `rise`, `edges` or `polygon`, on a side
 the ridge does not have, with its coordinates reversed or past the wall, overlapping or touching another,
@@ -5141,7 +5145,7 @@ The returned `PlanDiff` reports:
   gable's sides are [unlike](#roof--the-eaves-projection-line-v129) in either plan, `sidesBefore`/`sidesAfter` stand in for the
   pitch and eaves pairs, with each side's `fallDeg`, `pitchDeg` and `eavesMm`. `dormersBefore`/`dormersAfter` list the wall
   dormers when they differ, each with `fallDeg`, `pitchDeg`, `eavesMm`, `widthMm` and `atMm`, its distance from the
-  outline's end at the lesser coordinate. A roof or roof
+  outer face of the wall's end at the lesser coordinate. A roof or roof
   window marked `status demolish` counts as gone, as a demolished wall does, so marking one is a
   `removed`, unless a new roof stands in its place: when the two outlines share at least half of the
   area they cover together, the new roof is compared with the old one. `existing` and `new` are not told apart. A roof's ceiling lining is not compared, nor is any structure under it.

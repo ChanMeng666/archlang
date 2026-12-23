@@ -105,6 +105,8 @@ describe("the higher of the two linings", () => {
     ceiling?: number;
     flat?: number;
     dormer?: number;
+    /** The main lining's own rise over run. */
+    slope?: number;
     from?: number;
     to?: number;
   }
@@ -115,7 +117,7 @@ describe("the higher of the two linings", () => {
     const main = 1720 + tan(40) * (u + 300);
     const own = 2600 + tan(10) * (u + 300);
     const cap = c.flat ?? Number.POSITIVE_INFINITY;
-    let z = c.ceiling === undefined ? undefined : Math.min(c.ceiling + tan(40) * u, cap);
+    let z = c.ceiling === undefined ? undefined : Math.min(c.ceiling + (c.slope ?? tan(40)) * u, cap);
     if (under) {
       const d = c.dormer === undefined ? undefined : Math.min(c.dormer + tan(10) * u, cap);
       // With no main lining the dormer's ends at the main roof; with none of its own its roof is bare inside.
@@ -132,6 +134,8 @@ describe("the higher of the two linings", () => {
     ["under a collar the dormer's slope does not reach", { ceiling: 1500, flat: 2700, dormer: 2400 }],
     ["up to a collar", { ceiling: 1500, flat: 2450, dormer: 2400 }],
     ["level at the collar", { ceiling: 1500, flat: 2400, dormer: 2400 }],
+    ["rising faster than a main `slope`, up to the collar", { ceiling: 1500, slope: 0.1, flat: 1700, dormer: 1500 }],
+    ["higher than a main `slope` it rises faster than", { ceiling: 1500, slope: 0.1, flat: 1700, dormer: 1600 }],
     ["starting at the main one's own height", { ceiling: 1500, dormer: 1500 }],
     ["from end to end of the wall", { ceiling: 1500, dormer: 2400, from: 0, to: 9000 }],
   ];
@@ -139,7 +143,7 @@ describe("the higher of the two linings", () => {
   it.each(CASES)("%s: every point of the plan has one height, the one worked out by hand", (_, c) => {
     const word = (w: string, v: number | undefined): string => (v === undefined ? "" : ` ${w} ${v}`);
     const src = attic(
-      `${GABLE}${word("ceiling", c.ceiling)}${word("flat", c.flat)} dormer up ${c.from ?? 2000} ${c.to ?? 6000} eaves 2600 pitch 10${word("ceiling", c.dormer)}`,
+      `${GABLE}${word("ceiling", c.ceiling)}${word("slope", c.slope)}${word("flat", c.flat)} dormer up ${c.from ?? 2000} ${c.to ?? 6000} eaves 2600 pitch 10${word("ceiling", c.dormer)}`,
     );
     const surfaces = read(src);
     const bands = [0, 0, 0];
@@ -234,6 +238,13 @@ describe("what is refused, and where", () => {
       "E_ROOF_CEILING",
       "ceiling 1400",
     ],
+    [
+      "a lining from the main one's height that rises faster",
+      `${LINED} slope 1/10 ${DORMER.replace("2400", "1500")}`,
+      "E_ROOF_CEILING",
+      "ceiling 1500",
+    ],
+    ["a lining over the main one that rises faster", `${LINED} slope 1/10 ${DORMER}`, "E_ROOF_CEILING", "ceiling 2400"],
     ["a lining over the collar", `${LINED} flat 2300 ${DORMER}`, "E_ROOF_CEILING", "ceiling 2400"],
     ["a side word after it", `${GABLE} ${DORMER} down pitch 30`, "E_PARSE", "down"],
     ["no pitch", `${GABLE} dormer up 2000 6000 eaves 2600`, "E_PARSE", "}"],
@@ -277,6 +288,23 @@ describe("the other readers", () => {
     expect(found(`${LINED} ${DORMER.replace("2400", "2500")}`, window(2500))).toEqual([]);
     // Half under it: the half beside it is still judged by the main roof.
     expect(found(`${LINED} ${DORMER}`, window(2200, 6000))).toHaveLength(2);
+  });
+
+  it("a dormer level at the collar needs both raised: the hint says so, and doing it clears the warning", () => {
+    const window = "window id=w on shell at 4000 width 2000 sill 900 head 2500";
+    const found = (flat: number, ceiling: number) =>
+      lint(attic(`${LINED} flat ${flat} ${DORMER.replace("2400", String(ceiling))}`, window)).filter(
+        (d) => d.code === "W_OPENING_ABOVE_LINING",
+      );
+    // At the collar, and with a `ceiling` the main lining shares: neither has a slope of its own to read.
+    for (const ceiling of [2400, 1500]) {
+      const [d] = found(2400, ceiling);
+      expect(d!.hints!.at(-1)).toBe(
+        "Or raise the dormer's `ceiling` and the roof's `flat` collar, at 2400 mm, together.",
+      );
+    }
+    expect(found(2500, 2400)).toHaveLength(1);
+    expect(found(2500, 2500)).toEqual([]);
   });
 
   const storeys = (height: number, roof: string): string => `plan "Storeys" {
@@ -337,14 +365,58 @@ describe("the other readers", () => {
   it("`diffPlans` reports a dormer added, moved or taken away, and nothing for one left alone", () => {
     const roofs = (a: string, b: string) => diffPlans(attic(a), attic(b)).roofs;
     const one = `${LINED} ${DORMER}`;
-    // 2000 from the wall's centreline is 2650 from the outline's end: half the wall and the overhang.
-    const figures = { fallDeg: 0, atMm: 2650, widthMm: 4000, pitchDeg: 10, eavesMm: 2600 };
+    // 2000 from the wall's centreline is 2150 from its outer face.
+    const figures = { fallDeg: 0, atMm: 2150, widthMm: 4000, pitchDeg: 10, eavesMm: 2600 };
     expect(roofs(one, one)).toEqual([]);
     expect(roofs(LINED, one)).toMatchObject([{ change: "changed", dormersBefore: [], dormersAfter: [figures] }]);
     expect(roofs(one, LINED)).toMatchObject([{ change: "changed", dormersBefore: [figures], dormersAfter: [] }]);
     expect(roofs(one, one.replace("2000 6000", "2200 6000"))).toMatchObject([
-      { dormersBefore: [figures], dormersAfter: [{ ...figures, atMm: 2850, widthMm: 3800 }] },
+      { dormersBefore: [figures], dormersAfter: [{ ...figures, atMm: 2350, widthMm: 3800 }] },
     ]);
+  });
+
+  it("`diffPlans` leaves out a dormer that stayed while the overhang, the verge, the wall or the whole roof changed", () => {
+    const a = attic(`${LINED} ${DORMER}`);
+    const change = (b: string) => {
+      const [row, ...more] = diffPlans(a, b).roofs;
+      expect(more).toEqual([]);
+      return [row!.change, row!.dormersBefore, row!.dormersAfter];
+    };
+    expect(change(a.replace("overhang 500", "overhang 600"))).toEqual(["resized", undefined, undefined]);
+    expect(change(a.replace("overhang 500", "overhang 500 verge 100"))).toEqual(["resized", undefined, undefined]);
+    // The wall 100 thicker, then its west end 1000 further out: the dormer is at the same x.
+    expect(change(a.replace("thickness 300", "thickness 400"))).toEqual(["resized", undefined, undefined]);
+    const longer = a.replace("(0,0) (9000,0)", "(-1000,0) (9000,0)").replace("(0,7000) close", "(-1000,7000) close");
+    expect(change(longer)).toEqual(["resized", undefined, undefined]);
+    // Ten metres east with the building it has moved with it; left behind on the wall, it has moved along the roof.
+    const east = a
+      .replace(/\((0|9000),(0|7000)\)/g, (_, x, y) => `(${Number(x) + 1000},${y})`)
+      .replace("dormer up 2000 6000", "dormer up 3000 7000");
+    expect(change(east)).toEqual(["moved", undefined, undefined]);
+    expect(change(east.replace("3000 7000", "2000 6000")).slice(1)).toMatchObject([[{ atMm: 2150 }], [{ atMm: 1150 }]]);
+  });
+
+  it("two roofs on one wall that write the same dormer agree; a dormer of another height, place or none does not", () => {
+    const pair = (a: string, b: string) =>
+      lint(attic(a, `roof overhang 500 ${b}`)).filter((d) => d.code === "W_ROOF_CONFLICT").length;
+    const one = `${LINED} ${DORMER}`;
+    const both = `${one} dormer down 1000 3000 eaves 2500 pitch 7`;
+    expect(pair(one, one)).toBe(0);
+    expect(pair(both, both)).toBe(0);
+    expect(pair(LINED, LINED)).toBe(0);
+    for (const b of [
+      LINED,
+      both,
+      one.replace("eaves 2600", "eaves 2601"),
+      one.replace("2000 6000", "2000 5900"),
+      one.replace("eaves 1720", "eaves 1721"),
+    ]) {
+      expect(pair(one, b), b).toBe(1);
+      expect(pair(b, one), b).toBe(1);
+    }
+    // The same planes past another overhang.
+    const wider = attic(one, `roof overhang 700 ${one}`);
+    expect(lint(wider).filter((d) => d.code === "W_ROOF_CONFLICT")).toEqual([]);
   });
 
   it("`fmt` keeps every coordinate apart from the next, and is stable", () => {
