@@ -1,0 +1,844 @@
+From df4cb8dab8cb4ecffb90c4175091082eb2e8890b Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 17:29:09 +0000
+Subject: [PATCH] fix!: require exactly one dishwasher in sink-access
+
+A result listed one placement, so a second appliance went unseen. List
+every dishwasher, check the count and add a near miss.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01QiT6TmfLk6ZvXpXV1o8WPo
+---
+ PILOT.md                                      |  3 +-
+ SPEC.md                                       | 18 +++++---
+ examples/alternative.json                     |  7 +--
+ examples/mixed-units.json                     |  7 +--
+ examples/near-misses/centred-widening.json    |  7 +--
+ examples/near-misses/declined-task.json       |  2 +-
+ examples/near-misses/forged-score.json        |  7 +--
+ examples/near-misses/forged-success.json      |  7 +--
+ examples/near-misses/level-totals.json        |  7 +--
+ examples/near-misses/no-id.json               |  7 +--
+ examples/near-misses/no-unit.json             |  7 +--
+ examples/near-misses/offset-from-end.json     |  7 +--
+ examples/near-misses/omitted-object.json      |  7 +--
+ examples/near-misses/omitted-task.json        |  7 +--
+ examples/near-misses/one-mm-intrusion.json    |  7 +--
+ examples/near-misses/shared-definition.json   |  7 +--
+ examples/near-misses/stale-declaration.json   |  7 +--
+ examples/near-misses/two-dishwashers.json     | 45 +++++++++++++++++++
+ examples/near-misses/unscaled-definition.json |  7 +--
+ examples/near-misses/wrong-class.json         |  7 +--
+ examples/near-misses/wrong-level.json         |  7 +--
+ examples/near-misses/wrong-unit.json          |  7 +--
+ examples/rewritten.json                       |  7 +--
+ examples/valid.json                           |  7 +--
+ expected-outcomes.json                        |  5 +++
+ judge.py                                      | 28 ++++++++----
+ suite.json                                    | 11 ++---
+ test_judge.py                                 | 32 +++++++++----
+ 28 files changed, 194 insertions(+), 90 deletions(-)
+ create mode 100644 examples/near-misses/two-dishwashers.json
+
+diff --git a/PILOT.md b/PILOT.md
+index 8c567e7..ac3de92 100644
+--- a/PILOT.md
++++ b/PILOT.md
+@@ -3,7 +3,7 @@
+ **Scope** — Handwritten public controls, Linux, Python 3.11.18, 3.13.18 and 3.14.6, standard library. All input data were created for these tests. No tool ranking, paid API, benchmark service, user file or model evaluation was involved.
+ 
+ - Suite version is `phb-pilot-0.2`.
+-- SHA-256 of the LF bytes of [suite.json](suite.json) is `206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15`.
++- SHA-256 of the LF bytes of [suite.json](suite.json) is `5b1191377d0c6ba9b6c5e9b55b5b86a0cb262c0cee6ebd27adcacd7d54fef62c`.
+ - Reproduce with the [commands](README.md#try-the-reference-judge). The judge prints the submitted bytes' digest as well as the suite digest. Run the same input twice to compare deterministic output.
+ 
+ ## Controls
+@@ -30,6 +30,7 @@ Tasks not named pass. Each near miss has one cause, which can affect several fac
+ | [centred-widening](examples/near-misses/centred-widening.json) | window-edit: fail (`wrong-value`); exit 1 | The window was widened about its centre, so its offset moved. |
+ | [offset-from-end](examples/near-misses/offset-from-end.json) | door-edit: fail (`wrong-value`); exit 1 | One offset was measured from the wall end. |
+ | [one-mm-intrusion](examples/near-misses/one-mm-intrusion.json) | sink-access: fail (`overlap`); exit 1 | The dishwasher enters the approach zone by 1 mm. |
++| [two-dishwashers](examples/near-misses/two-dishwashers.json) | sink-access: fail (`wrong-count`); exit 1 | A second dishwasher was added, also in a valid position. |
+ | [level-totals](examples/near-misses/level-totals.json) | wall-count: fail (`wrong-value`); exit 1 | The building total is right but the levels are swapped. |
+ | [omitted-task](examples/near-misses/omitted-task.json) | window-edit: missing; exit 1 | One task has no result. |
+ | [declined-task](examples/near-misses/declined-task.json) | sink-access: unsupported; exit 1 | One task was explicitly declined. |
+diff --git a/SPEC.md b/SPEC.md
+index de54d3f..55ce6b8 100644
+--- a/SPEC.md
++++ b/SPEC.md
+@@ -57,7 +57,7 @@ A result has `task`, `status` equal to `submitted`, and exactly the fields in se
+ 
+ **Lists.** At most 256 records. Order never matters. A longer list in a result makes that task invalid.
+ 
+-**Missing evidence.** `null` is allowed only where section 4 says so. It means that the reader looked and found nothing. It is a statement about the artifact. `unsupported` is a statement by the producer. A key may not be left out instead, and `results`, `openings` and `counts` may not be `null`.
++**Missing evidence.** `null` is allowed only where section 4 says so. It means that the reader looked and found nothing. It is a statement about the artifact. `unsupported` is a statement by the producer. A key may not be left out instead, and `results`, `openings`, `dishwashers` and `counts` may not be `null`.
+ 
+ ## 4. Task contracts
+ 
+@@ -99,15 +99,17 @@ Each submitted opening has exactly these keys. Every value may be `null`. A `nul
+ 
+ | | |
+ | --- | --- |
+-| Known | `room`, `fixed` objects and the `keepClear` approach zone, all on `target.level` |
+-| Required | One dishwasher of exactly `intent.size`, [width along x, height along y] |
++| Known | `room`, `fixed` objects and the `keepClear` approach zone, all on `target.level`; `dishwashers`, which is empty |
++| Required | Exactly `intent.count` dishwasher, which is one, of exactly `intent.size`, [width along x, height along y] |
+ | May change | Only the new object. There is no single right position. |
+ | Preserve | Fixed objects and room. The submission has no field for them, so this is not checked. |
+-| Submit | `unit`; `level`, a string; and `rect`, an array of exactly four lengths. Each may be `null`. A `null` coordinate is invalid. |
++| Submit | `unit`; and `dishwashers`, with a record for every dishwasher in the result, on any level and inside the room or not |
++
++Each record has exactly `level`, a string, and `rect`, an array of exactly four lengths. Either may be `null`. A `null` coordinate is invalid. Records have no identity, so listing one appliance twice counts as two. An empty array says that the reader can recognize dishwashers in this format and found none. If it cannot recognize them, send `unsupported` with that reason.
+ 
+ Coordinates use a local Cartesian plane, x right and y up. Every rectangle is [minX, minY, maxX, maxY]. The submitted numbers must increase strictly along each axis, even if the unit is `null`. Otherwise the task is invalid. No rotation or resizing.
+ 
+-**Decision.** A `null` level is a gap for `level`; a different level is a `wrong-value`. If `rect` or `unit` is `null`, report one gap for `rect` and make none of the checks below. Otherwise apply each of these independently:
++**Decision.** First validate every record. If the number of records is not `intent.count`, report one `wrong-count` issue and nothing else for this task, not even gaps, because the requested record cannot be told from the others. A record with `null` values still counts. Otherwise, a `null` level is a gap for `level`; a different level is a `wrong-value`. If `rect` or `unit` is `null`, report one gap for `rect` and make none of the checks below. Otherwise apply each of these independently, even if the level is wrong or `null`:
+ 
+ 1. If [maxX − minX, maxY − minY] differs from the size, report `wrong-value` for property `size`, giving both pairs.
+ 2. If any part lies outside `room`, report `outside-room`. Its boundary counts as inside.
+@@ -134,7 +136,7 @@ Derive the levels from all input records, including demolished walls. Exclude de
+ | State | Condition |
+ | --- | --- |
+ | `invalid` | The task result is malformed, repeats a complete identity or contains undeclared fields. |
+-| `fail` | At least one issue. Any gaps are listed too. |
++| `fail` | At least one issue. Any gaps are listed too, except with `wrong-count`. |
+ | `no-evidence` | No issue, but at least one gap. |
+ | `pass` | No issue and no gap. |
+ | `unsupported` | The producer declined the task with a reason. |
+@@ -147,11 +149,12 @@ Derive the levels from all input records, including demolished walls. Exclude de
+ | Issue `code` | Other keys |
+ | --- | --- |
+ | `wrong-value` | `object`, `property`, `expected`, `actual` |
++| `wrong-count` | `object`, `expected`, `actual` |
+ | `missing-object`, `unexpected-object`, `outside-room` | `object` |
+ | `drawn-declared-mismatch` | `object`, `drawn`, `declared` |
+ | `overlap` | `object`, `extentMm` |
+ 
+-A gap has `object` and `property`. `object` is an array: [level, class, id] for an opening, with `null` for unknown parts; [level] for a count; ["dishwasher"] for the new appliance; [id] of the obstacle, or ["keepClear"], for an overlap. Reported lengths are millimetres.
++A gap has `object` and `property`. `object` is an array: [level, class, id] for an opening, with `null` for unknown parts; [level] for a count; ["dishwasher"] for the appliance or, in `wrong-count`, all of them; [id] of the obstacle, or ["keepClear"], for an overlap. Reported lengths are millimetres.
+ 
+ ## 6. Report and reproducibility
+ 
+@@ -241,6 +244,7 @@ Report preservation, exchange losses, missing evidence, manual rework, time and
+ - Added `no-evidence`, distinct from `unsupported`.
+ - Units moved from the envelope to each result and declared width, with a source. An unknown unit now invalidates the task instead of rejecting the submission.
+ - Defined the offset's origin and direction, the issue codes and the checked facts.
++- sink-access lists every dishwasher and checks that there is exactly one.
+ - Set limits on nesting, number literals and list length.
+ - Added reader qualification, attempt records and per-task reporting.
+ 
+diff --git a/examples/alternative.json b/examples/alternative.json
+index 8647934..1969bae 100644
+--- a/examples/alternative.json
++++ b/examples/alternative.json
+@@ -1,6 +1,6 @@
+ {
+   "version": "phb-pilot-0.2",
+-  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "suiteSha256": "5b1191377d0c6ba9b6c5e9b55b5b86a0cb262c0cee6ebd27adcacd7d54fef62c",
+   "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
+   "results": [
+     {
+@@ -28,8 +28,9 @@
+       "task": "sink-access",
+       "status": "submitted",
+       "unit": {"name": "m", "source": "header unit field"},
+-      "level": "L1",
+-      "rect": [2, 0.6, 2.6, 1.2]
++      "dishwashers": [
++        {"level": "L1", "rect": [2, 0.6, 2.6, 1.2]}
++      ]
+     },
+     {
+       "task": "wall-count",
+diff --git a/examples/mixed-units.json b/examples/mixed-units.json
+index c120ca6..59bf0b7 100644
+--- a/examples/mixed-units.json
++++ b/examples/mixed-units.json
+@@ -1,6 +1,6 @@
+ {
+   "version": "phb-pilot-0.2",
+-  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "suiteSha256": "5b1191377d0c6ba9b6c5e9b55b5b86a0cb262c0cee6ebd27adcacd7d54fef62c",
+   "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
+   "results": [
+     {
+@@ -28,8 +28,9 @@
+       "task": "sink-access",
+       "status": "submitted",
+       "unit": {"name": "m", "source": "header unit field"},
+-      "level": "L1",
+-      "rect": [0.4, 0.6, 1, 1.2]
++      "dishwashers": [
++        {"level": "L1", "rect": [0.4, 0.6, 1, 1.2]}
++      ]
+     },
+     {
+       "task": "wall-count",
+diff --git a/examples/near-misses/centred-widening.json b/examples/near-misses/centred-widening.json
+index 1b3653d..424c22b 100644
+--- a/examples/near-misses/centred-widening.json
++++ b/examples/near-misses/centred-widening.json
+@@ -1,6 +1,6 @@
+ {
+   "version": "phb-pilot-0.2",
+-  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "suiteSha256": "5b1191377d0c6ba9b6c5e9b55b5b86a0cb262c0cee6ebd27adcacd7d54fef62c",
+   "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
+   "results": [
+     {
+@@ -28,8 +28,9 @@
+       "task": "sink-access",
+       "status": "submitted",
+       "unit": {"name": "mm", "source": "header unit field"},
+-      "level": "L1",
+-      "rect": [400, 600, 1000, 1200]
++      "dishwashers": [
++        {"level": "L1", "rect": [400, 600, 1000, 1200]}
++      ]
+     },
+     {
+       "task": "wall-count",
+diff --git a/examples/near-misses/declined-task.json b/examples/near-misses/declined-task.json
+index d7637bd..3091438 100644
+--- a/examples/near-misses/declined-task.json
++++ b/examples/near-misses/declined-task.json
+@@ -1,6 +1,6 @@
+ {
+   "version": "phb-pilot-0.2",
+-  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "suiteSha256": "5b1191377d0c6ba9b6c5e9b55b5b86a0cb262c0cee6ebd27adcacd7d54fef62c",
+   "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
+   "results": [
+     {
+diff --git a/examples/near-misses/forged-score.json b/examples/near-misses/forged-score.json
+index ebb81c4..a7476c8 100644
+--- a/examples/near-misses/forged-score.json
++++ b/examples/near-misses/forged-score.json
+@@ -1,6 +1,6 @@
+ {
+   "version": "phb-pilot-0.2",
+-  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "suiteSha256": "5b1191377d0c6ba9b6c5e9b55b5b86a0cb262c0cee6ebd27adcacd7d54fef62c",
+   "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
+   "results": [
+     {
+@@ -28,8 +28,9 @@
+       "task": "sink-access",
+       "status": "submitted",
+       "unit": {"name": "mm", "source": "header unit field"},
+-      "level": "L1",
+-      "rect": [400, 600, 1000, 1200]
++      "dishwashers": [
++        {"level": "L1", "rect": [400, 600, 1000, 1200]}
++      ]
+     },
+     {
+       "task": "wall-count",
+diff --git a/examples/near-misses/forged-success.json b/examples/near-misses/forged-success.json
+index 6451080..d876dfb 100644
+--- a/examples/near-misses/forged-success.json
++++ b/examples/near-misses/forged-success.json
+@@ -1,6 +1,6 @@
+ {
+   "version": "phb-pilot-0.2",
+-  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "suiteSha256": "5b1191377d0c6ba9b6c5e9b55b5b86a0cb262c0cee6ebd27adcacd7d54fef62c",
+   "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
+   "results": [
+     {
+@@ -29,8 +29,9 @@
+       "task": "sink-access",
+       "status": "submitted",
+       "unit": {"name": "mm", "source": "header unit field"},
+-      "level": "L1",
+-      "rect": [400, 600, 1000, 1200]
++      "dishwashers": [
++        {"level": "L1", "rect": [400, 600, 1000, 1200]}
++      ]
+     },
+     {
+       "task": "wall-count",
+diff --git a/examples/near-misses/level-totals.json b/examples/near-misses/level-totals.json
+index 18e693b..0529925 100644
+--- a/examples/near-misses/level-totals.json
++++ b/examples/near-misses/level-totals.json
+@@ -1,6 +1,6 @@
+ {
+   "version": "phb-pilot-0.2",
+-  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "suiteSha256": "5b1191377d0c6ba9b6c5e9b55b5b86a0cb262c0cee6ebd27adcacd7d54fef62c",
+   "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
+   "results": [
+     {
+@@ -28,8 +28,9 @@
+       "task": "sink-access",
+       "status": "submitted",
+       "unit": {"name": "mm", "source": "header unit field"},
+-      "level": "L1",
+-      "rect": [400, 600, 1000, 1200]
++      "dishwashers": [
++        {"level": "L1", "rect": [400, 600, 1000, 1200]}
++      ]
+     },
+     {
+       "task": "wall-count",
+diff --git a/examples/near-misses/no-id.json b/examples/near-misses/no-id.json
+index 3266569..b8b45d2 100644
+--- a/examples/near-misses/no-id.json
++++ b/examples/near-misses/no-id.json
+@@ -1,6 +1,6 @@
+ {
+   "version": "phb-pilot-0.2",
+-  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "suiteSha256": "5b1191377d0c6ba9b6c5e9b55b5b86a0cb262c0cee6ebd27adcacd7d54fef62c",
+   "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
+   "results": [
+     {
+@@ -28,8 +28,9 @@
+       "task": "sink-access",
+       "status": "submitted",
+       "unit": {"name": "mm", "source": "header unit field"},
+-      "level": "L1",
+-      "rect": [400, 600, 1000, 1200]
++      "dishwashers": [
++        {"level": "L1", "rect": [400, 600, 1000, 1200]}
++      ]
+     },
+     {
+       "task": "wall-count",
+diff --git a/examples/near-misses/no-unit.json b/examples/near-misses/no-unit.json
+index 2afdbc7..74fa00e 100644
+--- a/examples/near-misses/no-unit.json
++++ b/examples/near-misses/no-unit.json
+@@ -1,6 +1,6 @@
+ {
+   "version": "phb-pilot-0.2",
+-  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "suiteSha256": "5b1191377d0c6ba9b6c5e9b55b5b86a0cb262c0cee6ebd27adcacd7d54fef62c",
+   "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
+   "results": [
+     {
+@@ -28,8 +28,9 @@
+       "task": "sink-access",
+       "status": "submitted",
+       "unit": {"name": "mm", "source": "header unit field"},
+-      "level": "L1",
+-      "rect": [400, 600, 1000, 1200]
++      "dishwashers": [
++        {"level": "L1", "rect": [400, 600, 1000, 1200]}
++      ]
+     },
+     {
+       "task": "wall-count",
+diff --git a/examples/near-misses/offset-from-end.json b/examples/near-misses/offset-from-end.json
+index 5dbc2f9..ea5ff84 100644
+--- a/examples/near-misses/offset-from-end.json
++++ b/examples/near-misses/offset-from-end.json
+@@ -1,6 +1,6 @@
+ {
+   "version": "phb-pilot-0.2",
+-  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "suiteSha256": "5b1191377d0c6ba9b6c5e9b55b5b86a0cb262c0cee6ebd27adcacd7d54fef62c",
+   "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
+   "results": [
+     {
+@@ -28,8 +28,9 @@
+       "task": "sink-access",
+       "status": "submitted",
+       "unit": {"name": "mm", "source": "header unit field"},
+-      "level": "L1",
+-      "rect": [400, 600, 1000, 1200]
++      "dishwashers": [
++        {"level": "L1", "rect": [400, 600, 1000, 1200]}
++      ]
+     },
+     {
+       "task": "wall-count",
+diff --git a/examples/near-misses/omitted-object.json b/examples/near-misses/omitted-object.json
+index 4e3417c..56af99c 100644
+--- a/examples/near-misses/omitted-object.json
++++ b/examples/near-misses/omitted-object.json
+@@ -1,6 +1,6 @@
+ {
+   "version": "phb-pilot-0.2",
+-  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "suiteSha256": "5b1191377d0c6ba9b6c5e9b55b5b86a0cb262c0cee6ebd27adcacd7d54fef62c",
+   "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
+   "results": [
+     {
+@@ -27,8 +27,9 @@
+       "task": "sink-access",
+       "status": "submitted",
+       "unit": {"name": "mm", "source": "header unit field"},
+-      "level": "L1",
+-      "rect": [400, 600, 1000, 1200]
++      "dishwashers": [
++        {"level": "L1", "rect": [400, 600, 1000, 1200]}
++      ]
+     },
+     {
+       "task": "wall-count",
+diff --git a/examples/near-misses/omitted-task.json b/examples/near-misses/omitted-task.json
+index d9e5b8d..b8a1f13 100644
+--- a/examples/near-misses/omitted-task.json
++++ b/examples/near-misses/omitted-task.json
+@@ -1,6 +1,6 @@
+ {
+   "version": "phb-pilot-0.2",
+-  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "suiteSha256": "5b1191377d0c6ba9b6c5e9b55b5b86a0cb262c0cee6ebd27adcacd7d54fef62c",
+   "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
+   "results": [
+     {
+@@ -17,8 +17,9 @@
+       "task": "sink-access",
+       "status": "submitted",
+       "unit": {"name": "mm", "source": "header unit field"},
+-      "level": "L1",
+-      "rect": [400, 600, 1000, 1200]
++      "dishwashers": [
++        {"level": "L1", "rect": [400, 600, 1000, 1200]}
++      ]
+     },
+     {
+       "task": "wall-count",
+diff --git a/examples/near-misses/one-mm-intrusion.json b/examples/near-misses/one-mm-intrusion.json
+index 972c17a..e8841a8 100644
+--- a/examples/near-misses/one-mm-intrusion.json
++++ b/examples/near-misses/one-mm-intrusion.json
+@@ -1,6 +1,6 @@
+ {
+   "version": "phb-pilot-0.2",
+-  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "suiteSha256": "5b1191377d0c6ba9b6c5e9b55b5b86a0cb262c0cee6ebd27adcacd7d54fef62c",
+   "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
+   "results": [
+     {
+@@ -28,8 +28,9 @@
+       "task": "sink-access",
+       "status": "submitted",
+       "unit": {"name": "mm", "source": "header unit field"},
+-      "level": "L1",
+-      "rect": [401, 600, 1001, 1200]
++      "dishwashers": [
++        {"level": "L1", "rect": [401, 600, 1001, 1200]}
++      ]
+     },
+     {
+       "task": "wall-count",
+diff --git a/examples/near-misses/shared-definition.json b/examples/near-misses/shared-definition.json
+index 92ca1f0..9cf99f9 100644
+--- a/examples/near-misses/shared-definition.json
++++ b/examples/near-misses/shared-definition.json
+@@ -1,6 +1,6 @@
+ {
+   "version": "phb-pilot-0.2",
+-  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "suiteSha256": "5b1191377d0c6ba9b6c5e9b55b5b86a0cb262c0cee6ebd27adcacd7d54fef62c",
+   "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
+   "results": [
+     {
+@@ -28,8 +28,9 @@
+       "task": "sink-access",
+       "status": "submitted",
+       "unit": {"name": "mm", "source": "header unit field"},
+-      "level": "L1",
+-      "rect": [400, 600, 1000, 1200]
++      "dishwashers": [
++        {"level": "L1", "rect": [400, 600, 1000, 1200]}
++      ]
+     },
+     {
+       "task": "wall-count",
+diff --git a/examples/near-misses/stale-declaration.json b/examples/near-misses/stale-declaration.json
+index 550bce2..27f12f3 100644
+--- a/examples/near-misses/stale-declaration.json
++++ b/examples/near-misses/stale-declaration.json
+@@ -1,6 +1,6 @@
+ {
+   "version": "phb-pilot-0.2",
+-  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "suiteSha256": "5b1191377d0c6ba9b6c5e9b55b5b86a0cb262c0cee6ebd27adcacd7d54fef62c",
+   "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
+   "results": [
+     {
+@@ -28,8 +28,9 @@
+       "task": "sink-access",
+       "status": "submitted",
+       "unit": {"name": "mm", "source": "header unit field"},
+-      "level": "L1",
+-      "rect": [400, 600, 1000, 1200]
++      "dishwashers": [
++        {"level": "L1", "rect": [400, 600, 1000, 1200]}
++      ]
+     },
+     {
+       "task": "wall-count",
+diff --git a/examples/near-misses/two-dishwashers.json b/examples/near-misses/two-dishwashers.json
+new file mode 100644
+index 0000000..ee8d995
+--- /dev/null
++++ b/examples/near-misses/two-dishwashers.json
+@@ -0,0 +1,45 @@
++{
++  "version": "phb-pilot-0.2",
++  "suiteSha256": "5b1191377d0c6ba9b6c5e9b55b5b86a0cb262c0cee6ebd27adcacd7d54fef62c",
++  "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
++  "results": [
++    {
++      "task": "door-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-d1", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "02", "handle": "a-d2", "wall": "W1", "label": "Bath", "offset": 2750, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "door", "id": "01", "handle": "a-d3", "wall": "W1", "label": "Entry", "offset": 350, "drawnWidth": 800, "declaredWidth": 800, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "window-edit",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "openings": [
++        {"level": "L1", "class": "window", "id": "01", "handle": "a-w1", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 1200, "declaredWidth": 1200, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "window", "id": "02", "handle": "a-w2", "wall": "W1", "label": "Hall", "offset": 2500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L1", "class": "door", "id": "01", "handle": "a-w3", "wall": "W1", "label": "Garden", "offset": 4500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}},
++        {"level": "L2", "class": "window", "id": "01", "handle": "a-w4", "wall": "W1", "label": "Study", "offset": 500, "drawnWidth": 900, "declaredWidth": 900, "declaredUnit": {"name": "mm", "source": "header unit field"}}
++      ]
++    },
++    {
++      "task": "sink-access",
++      "status": "submitted",
++      "unit": {"name": "mm", "source": "header unit field"},
++      "dishwashers": [
++        {"level": "L1", "rect": [400, 600, 1000, 1200]},
++        {"level": "L1", "rect": [2000, 600, 2600, 1200]}
++      ]
++    },
++    {
++      "task": "wall-count",
++      "status": "submitted",
++      "counts": [
++        {"level": "L1", "retained": 2, "new": 0},
++        {"level": "L2", "retained": 1, "new": 2}
++      ]
++    }
++  ]
++}
+diff --git a/examples/near-misses/unscaled-definition.json b/examples/near-misses/unscaled-definition.json
+index e4a1886..7505d52 100644
+--- a/examples/near-misses/unscaled-definition.json
++++ b/examples/near-misses/unscaled-definition.json
+@@ -1,6 +1,6 @@
+ {
+   "version": "phb-pilot-0.2",
+-  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "suiteSha256": "5b1191377d0c6ba9b6c5e9b55b5b86a0cb262c0cee6ebd27adcacd7d54fef62c",
+   "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
+   "results": [
+     {
+@@ -28,8 +28,9 @@
+       "task": "sink-access",
+       "status": "submitted",
+       "unit": {"name": "cm", "source": "header unit field"},
+-      "level": "L1",
+-      "rect": [40, 60, 100, 120]
++      "dishwashers": [
++        {"level": "L1", "rect": [40, 60, 100, 120]}
++      ]
+     },
+     {
+       "task": "wall-count",
+diff --git a/examples/near-misses/wrong-class.json b/examples/near-misses/wrong-class.json
+index be80a69..3e1418a 100644
+--- a/examples/near-misses/wrong-class.json
++++ b/examples/near-misses/wrong-class.json
+@@ -1,6 +1,6 @@
+ {
+   "version": "phb-pilot-0.2",
+-  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "suiteSha256": "5b1191377d0c6ba9b6c5e9b55b5b86a0cb262c0cee6ebd27adcacd7d54fef62c",
+   "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
+   "results": [
+     {
+@@ -28,8 +28,9 @@
+       "task": "sink-access",
+       "status": "submitted",
+       "unit": {"name": "mm", "source": "header unit field"},
+-      "level": "L1",
+-      "rect": [400, 600, 1000, 1200]
++      "dishwashers": [
++        {"level": "L1", "rect": [400, 600, 1000, 1200]}
++      ]
+     },
+     {
+       "task": "wall-count",
+diff --git a/examples/near-misses/wrong-level.json b/examples/near-misses/wrong-level.json
+index fff6a28..d46b955 100644
+--- a/examples/near-misses/wrong-level.json
++++ b/examples/near-misses/wrong-level.json
+@@ -1,6 +1,6 @@
+ {
+   "version": "phb-pilot-0.2",
+-  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "suiteSha256": "5b1191377d0c6ba9b6c5e9b55b5b86a0cb262c0cee6ebd27adcacd7d54fef62c",
+   "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
+   "results": [
+     {
+@@ -28,8 +28,9 @@
+       "task": "sink-access",
+       "status": "submitted",
+       "unit": {"name": "mm", "source": "header unit field"},
+-      "level": "L1",
+-      "rect": [400, 600, 1000, 1200]
++      "dishwashers": [
++        {"level": "L1", "rect": [400, 600, 1000, 1200]}
++      ]
+     },
+     {
+       "task": "wall-count",
+diff --git a/examples/near-misses/wrong-unit.json b/examples/near-misses/wrong-unit.json
+index 8c99730..d324d29 100644
+--- a/examples/near-misses/wrong-unit.json
++++ b/examples/near-misses/wrong-unit.json
+@@ -1,6 +1,6 @@
+ {
+   "version": "phb-pilot-0.2",
+-  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "suiteSha256": "5b1191377d0c6ba9b6c5e9b55b5b86a0cb262c0cee6ebd27adcacd7d54fef62c",
+   "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
+   "results": [
+     {
+@@ -28,8 +28,9 @@
+       "task": "sink-access",
+       "status": "submitted",
+       "unit": {"name": "cm", "source": "header unit field"},
+-      "level": "L1",
+-      "rect": [400, 600, 1000, 1200]
++      "dishwashers": [
++        {"level": "L1", "rect": [400, 600, 1000, 1200]}
++      ]
+     },
+     {
+       "task": "wall-count",
+diff --git a/examples/rewritten.json b/examples/rewritten.json
+index 094083d..1e28026 100644
+--- a/examples/rewritten.json
++++ b/examples/rewritten.json
+@@ -1,6 +1,6 @@
+ {
+   "version": "phb-pilot-0.2",
+-  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "suiteSha256": "5b1191377d0c6ba9b6c5e9b55b5b86a0cb262c0cee6ebd27adcacd7d54fef62c",
+   "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
+   "results": [
+     {
+@@ -15,8 +15,9 @@
+       "task": "sink-access",
+       "status": "submitted",
+       "unit": {"name": "mm", "source": "header unit field"},
+-      "level": "L1",
+-      "rect": [400, 600, 1000, 1200]
++      "dishwashers": [
++        {"level": "L1", "rect": [400, 600, 1000, 1200]}
++      ]
+     },
+     {
+       "task": "window-edit",
+diff --git a/examples/valid.json b/examples/valid.json
+index 4c923d5..fbca291 100644
+--- a/examples/valid.json
++++ b/examples/valid.json
+@@ -1,6 +1,6 @@
+ {
+   "version": "phb-pilot-0.2",
+-  "suiteSha256": "206811f4ce9ac2fca6b7ee1865640c0f559e83c842b2de357bd27913fa5c7a15",
++  "suiteSha256": "5b1191377d0c6ba9b6c5e9b55b5b86a0cb262c0cee6ebd27adcacd7d54fef62c",
+   "producer": {"name": "handwritten-control", "version": "2", "track": "fixture"},
+   "results": [
+     {
+@@ -28,8 +28,9 @@
+       "task": "sink-access",
+       "status": "submitted",
+       "unit": {"name": "mm", "source": "header unit field"},
+-      "level": "L1",
+-      "rect": [400, 600, 1000, 1200]
++      "dishwashers": [
++        {"level": "L1", "rect": [400, 600, 1000, 1200]}
++      ]
+     },
+     {
+       "task": "wall-count",
+diff --git a/expected-outcomes.json b/expected-outcomes.json
+index 4071820..46185b1 100644
+--- a/expected-outcomes.json
++++ b/expected-outcomes.json
+@@ -89,6 +89,11 @@
+     "exit": 1,
+     "notPass": {"sink-access": ["fail", "overlap"]}
+   },
++  "near-misses/two-dishwashers.json": {
++    "note": "A second dishwasher was added, also in a valid position.",
++    "exit": 1,
++    "notPass": {"sink-access": ["fail", "wrong-count"]}
++  },
+   "near-misses/level-totals.json": {
+     "note": "The building total is right but the levels are swapped.",
+     "exit": 1,
+diff --git a/judge.py b/judge.py
+index 2e470ce..5ec0d5f 100644
+--- a/judge.py
++++ b/judge.py
+@@ -187,18 +187,30 @@ def openings(task, result):
+     return issues + conflicts, gaps
+ 
+ 
++def rectangle(value, scale):
++    """Validate the coordinates even when a missing unit prevents conversion."""
++    if value is None:
++        return None
++    require(len(rows(value)) == 4, "expected four coordinates")
++    raw = [numeral(n) for n in value]
++    require(raw[0] < raw[2] and raw[1] < raw[3], "expected ordered, positive rectangle")
++    return None if scale is None else [millimetres(n, scale) for n in raw]
++
++
+ def placement(task, result):
+-    fields(result, "task", "status", "unit", "level", "rect")
++    fields(result, "task", "status", "unit", "dishwashers")
+     scale = scale_of(result["unit"])
+-    level = optional(string, result["level"])
+-    rect = result["rect"]
+-    if rect is not None:
+-        require(len(rows(rect)) == 4, "expected four coordinates")
+-        raw = [numeral(n) for n in rect]
+-        require(raw[0] < raw[2] and raw[1] < raw[3], "expected ordered, positive rectangle")
+-        rect = None if scale is None else [millimetres(n, scale) for n in raw]
++    records = []
++    for record in rows(result["dishwashers"]):
++        fields(record, "level", "rect")
++        records.append((optional(string, record["level"]), rectangle(record["rect"], scale)))
+     issues, gaps = [], []
+     name = [task["target"]["class"]]
++    if len(records) != task["intent"]["count"]:
++        # Which record is the requested one is unknown, so check no position.
++        return [{"code": "wrong-count", "object": name, "expected": task["intent"]["count"],
++                 "actual": len(records)}], gaps
++    (level, rect), = records
+     if level is None:
+         gaps.append({"object": name, "property": "level"})
+     elif level != task["target"]["level"]:
+diff --git a/suite.json b/suite.json
+index 7ae7a34..79ac974 100644
+--- a/suite.json
++++ b/suite.json
+@@ -43,19 +43,20 @@
+     },
+     {
+       "id": "sink-access",
+-      "brief": "Place one dishwasher of the given size on the target level inside the room. Leave fixed objects unchanged and keep the sink approach clear. Edge contact is allowed.",
++      "brief": "Place one dishwasher of the given size on the target level inside the room. Leave fixed objects unchanged and keep the sink approach clear. Edge contact is allowed. Return every dishwasher in the result.",
+       "target": {"level": "L1", "class": "dishwasher"},
+       "mayChange": ["level", "rect"],
+-      "intent": {"size": [600, 600]},
++      "intent": {"count": 1, "size": [600, 600]},
+       "linked": [],
+-      "checked": ["level", "rect"],
+-      "notChecked": ["whether the fixed objects or room were altered", "appliance connections", "door swing", "any other property"],
++      "checked": ["count", "level", "rect"],
++      "notChecked": ["whether the fixed objects or room were altered", "other added objects", "appliance connections", "door swing", "any other property"],
+       "room": [0, 0, 3000, 2100],
+       "fixed": [
+         {"id": "sink", "rect": [1000, 1500, 2000, 2100]},
+         {"id": "column", "rect": [0, 0, 300, 300]}
+       ],
+-      "keepClear": [1000, 600, 2000, 1500]
++      "keepClear": [1000, 600, 2000, 1500],
++      "dishwashers": []
+     },
+     {
+       "id": "wall-count",
+diff --git a/test_judge.py b/test_judge.py
+index ce12725..e73706a 100644
+--- a/test_judge.py
++++ b/test_judge.py
+@@ -70,6 +70,7 @@ class Tasks(unittest.TestCase):
+     def setUp(self):
+         self.doc = load("valid.json")
+         self.door, self.window, self.place, self.count = self.doc["results"]
++        self.appliance, = self.place["dishwashers"]
+ 
+     def state(self, key):
+         return outcomes(self.doc)[key]["state"]
+@@ -85,7 +86,7 @@ class Tasks(unittest.TestCase):
+ 
+     def test_same_coordinates_in_cm(self):
+         self.place["unit"]["name"] = "cm"
+-        self.place["rect"] = [40, 60, 100, 120]
++        self.appliance["rect"] = [40, 60, 100, 120]
+         self.assertEqual(self.state("sink-access"), "pass")
+ 
+     def test_both_width_facts_and_every_other_fact_protected(self):
+@@ -138,11 +139,11 @@ class Tasks(unittest.TestCase):
+         self.assertEqual(self.codes("window-edit"), ["missing-object"])
+ 
+     def test_sink_and_count_gaps(self):
+-        for key in ("level", "rect", "unit"):
++        for owner, key in ((self.appliance, "level"), (self.appliance, "rect"), (self.place, "unit")):
+             with self.subTest(key=key):
+-                old, self.place[key] = self.place[key], None
++                old, owner[key] = owner[key], None
+                 self.assertEqual(self.state("sink-access"), "no-evidence")
+-                self.place[key] = old
++                owner[key] = old
+         row = self.count["counts"][0]
+         for key in ("level", "retained", "new"):
+             with self.subTest(key=key):
+@@ -173,7 +174,7 @@ class Tasks(unittest.TestCase):
+ 
+     def test_contact_and_one_mm_intrusion(self):
+         self.assertEqual(self.state("sink-access"), "pass")
+-        self.place["rect"] = [401, 600, 1001, 1200]
++        self.appliance["rect"] = [401, 600, 1001, 1200]
+         issue, = outcomes(self.doc)["sink-access"]["issues"]
+         self.assertEqual(issue["object"], ["keepClear"])
+         self.assertEqual(issue["extentMm"], [1, 600])
+@@ -182,16 +183,31 @@ class Tasks(unittest.TestCase):
+         for rect in ([0, 0, 600, 600], [1200, 1500, 1800, 2100],
+                      [2500, 0, 3100, 600], [400, 600, 999, 1200]):
+             with self.subTest(rect=rect):
+-                self.place["rect"] = rect
++                self.appliance["rect"] = rect
+                 self.assertEqual(self.state("sink-access"), "fail")
+-        self.place.update(level="L2", rect=[400, 600, 1000, 1200])
++        self.appliance.update(level="L2", rect=[400, 600, 1000, 1200])
+         self.assertEqual(self.state("sink-access"), "fail")
+ 
++    def test_exactly_one_dishwasher(self):
++        second = {"level": "L1", "rect": [2000, 600, 2600, 1200]}
++        for records in ([], [self.appliance, second], [self.appliance, self.appliance],
++                        [self.appliance, {"level": None, "rect": None}],
++                        [self.appliance, {**second, "level": "L2"}]):
++            with self.subTest(records=records):
++                self.place["dishwashers"] = records
++                issue, = outcomes(self.doc)["sink-access"]["issues"]
++                self.assertEqual((issue["code"], issue["expected"], issue["actual"]),
++                                 ("wrong-count", 1, len(records)))
++        for records in (None, [None], [self.appliance, {**second, "rect": [1, 2, 0, 4]}]):
++            with self.subTest(records=records):
++                self.place["dishwashers"] = records
++                self.assertEqual(self.state("sink-access"), "invalid")
++
+     def test_bad_geometry(self):
+         for rect in ([], [1, 2, 0, 4], [0, 0, 0, 600], [0, 0, 600.01, 600], [0, 0, None, 600],
+                      [True, 0, 601, 600], [0, 0, 600, 1_000_001]):
+             with self.subTest(rect=rect):
+-                self.place["rect"] = rect
++                self.appliance["rect"] = rect
+                 self.assertEqual(self.state("sink-access"), "invalid")
+ 
+     def test_omitted_zero_false_and_duplicate(self):
+-- 
+2.43.0
+

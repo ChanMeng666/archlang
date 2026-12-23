@@ -1,4 +1,8 @@
-Ready for review
+Ready for review, round 2
+
+**Round 2 covers the required fix only.** A plan with two dishwashers used to pass sink-access. The result now lists every dishwasher, anything but exactly one is a `wrong-count` failure, and `near-misses/two-dishwashers.json` shows it. The task bundle digest changed, so all examples were regenerated.
+
+**The nine smaller review comments are not addressed.** The authoring session could not read them: its GitHub access does not include this repository, and both the API and the pull request page were refused.
 
 # feat!: second draft of the tasks, submissions and reports (phb-pilot-0.2)
 
@@ -47,6 +51,7 @@ Order of states: door-edit, window-edit, sink-access, wall-count.
 | `near-misses/one-mm-intrusion.json` | pass, pass, fail, pass | pass, pass, fail, pass | same |
 | `near-misses/shared-definition.json` | pass, fail, pass, pass | pass, fail, pass, pass | same |
 | `near-misses/stale-declaration.json` | pass, fail, pass, pass | pass, fail, pass, pass | same |
+| `near-misses/two-dishwashers.json` | pass, pass, fail, pass | pass, pass, fail, pass | same |
 | `near-misses/unscaled-definition.json` | pass, fail, pass, pass | pass, fail, pass, pass | same |
 | `near-misses/wrong-class.json` | pass, fail, pass, pass | pass, fail, pass, pass | same |
 | `near-misses/wrong-level.json` | fail, pass, pass, pass | fail, pass, pass, pass | same |
@@ -56,7 +61,7 @@ Order of states: door-edit, window-edit, sink-access, wall-count.
 
 They also agreed on 85 malformed or boundary inputs and 40,000 randomly altered submissions (four seeds). The comparison covers state, issue contents, gaps and counts, not the wording of reasons.
 
-One mismatch appeared in the first run: the second judge returned `outcomes` as a list, because the specification did not give its shape. SPEC 6 now defines the report. The author's notes also led to clearer rules for `null` units, zero, integer counts, unidentified records and which faults reject the whole file. The second judge was then updated from the revised text; no decision changed. A few final wording fixes followed that second reading.
+One mismatch appeared in the first run: the second judge returned `outcomes` as a list, because the specification did not give its shape. SPEC 6 now defines the report. The author's notes also led to clearer rules for `null` units, zero, integer counts, unidentified records and which faults reject the whole file. The second judge was then updated from the revised text; no decision changed. Round 2 repeated this: the author updated the second judge from the changed text, and the results above are from that version. A few wording fixes and an explicit empty `dishwashers` input followed its last reading.
 
 **2. Positive and negative examples.**
 
@@ -74,22 +79,22 @@ One mismatch appeared in the first run: the second judge returned `outcomes` as 
 | Geometry and declaration disagree | `near-misses/stale-declaration.json` |
 | Shared definition changed | `near-misses/shared-definition.json` |
 | 1 mm intrusion | `near-misses/one-mm-intrusion.json` |
+| Two appliances instead of one | `near-misses/two-dishwashers.json` |
 | Fewer tasks submitted | `near-misses/omitted-task.json` |
 
 Each near miss has one cause and affects one task, or rejects the file. One cause can touch several facts: editing a shared definition widens two other windows.
 
-**3. Standard library, offline, bounded.** `python -B -m unittest` passes (26 tests) on Linux with Python 3.11.18, 3.13.18 and 3.14.6. Duplicate keys, oversized numbers, `NaN`, 60,000-deep nesting and oversized files are rejected with a reason and empty stderr. A list of 1,200 records makes its task invalid with a reason. New limits: 16 levels of nesting, 64 characters per number, 256 records per list.
+**3. Standard library, offline, bounded.** `python -B -m unittest` passes (27 tests) on Linux with Python 3.11.18, 3.13.18 and 3.14.6. Duplicate keys, oversized numbers, `NaN`, 60,000-deep nesting and oversized files are rejected with a reason and empty stderr. A list of 1,200 records makes its task invalid with a reason. New limits: 16 levels of nesting, 64 characters per number, 256 records per list.
 
 ## Not done
 
-- Not run on Windows. This repository's CI covers it once the change is pushed.
+- The nine smaller review comments, as explained above.
+- Round 2 was run on Linux only. CI covers Windows.
 - No file from design software was read, so SPEC 7 is untested on real exports. The judge does not check SPEC 7 or 8.
 - Wall geometry, opening height and sill height are not compared, and are listed as such. A linked change to a wall line is therefore permitted but not verified.
 - RESEARCH restates the linked coverage check. The external sources were not opened again.
 - The second judge was written within this project, so an unaffiliated review is still needed.
 - RM9.403 is out of scope.
-
-No decision is needed from the owner to review this change.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
