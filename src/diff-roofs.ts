@@ -105,7 +105,9 @@ export interface RoofChange {
    *  plane's figures, by direction. They stand in for the roof's one `pitch…` and `eaves…`, which it has not. */
   sidesBefore?: RoofSideFigures[];
   sidesAfter?: RoofSideFigures[];
-  /** Its wall dormers, when they differ: empty on a side that has none (on an added or removed roof: only when it has some). */
+  /** Its wall dormers, all of them, when any differs: empty on a side that has none (on an added or removed roof: only
+   *  when it has some). One that kept its place does not differ, though its `atMm` may: it moved with the building, or
+   *  stood still on the plan while the wall under it grew longer, shorter or thicker. */
   dormersBefore?: RoofDormerFigures[];
   dormersAfter?: RoofDormerFigures[];
 }
@@ -288,11 +290,17 @@ function dormersOf(r: RRoof): Dormer[] {
 }
 /**
  * Along the eave, is a dormer where it was? At the same distance from the wall's end, as on a roof moved whole; or,
- * where that wall is longer, shorter or thicker, in the same place on the plan.
+ * where that wall is longer, shorter or thicker, in the same place on the plan. The wall must have stayed there too:
+ * one of its ends where it was, or both further out (a thicker wall) or both further in. Two ends that went the same
+ * way are a building that moved, and a dormer it did not take along slid along its roof.
  */
-const samePlace = (a: Dormer, b: Dormer): boolean =>
-  Math.abs(a.at - b.at) <= EDGE_EPS_MM ||
-  (Math.abs(a.wall - b.wall) > EDGE_EPS_MM && Math.abs(a.pos - b.pos) <= EDGE_EPS_MM);
+const samePlace = (a: Dormer, b: Dormer): boolean => {
+  if (Math.abs(a.at - b.at) <= EDGE_EPS_MM) return true;
+  if (Math.abs(a.wall - b.wall) <= EDGE_EPS_MM || Math.abs(a.pos - b.pos) > EDGE_EPS_MM) return false;
+  const start = b.pos - b.at - (a.pos - a.at);
+  const end = start + b.wall - a.wall;
+  return Math.min(Math.abs(start), Math.abs(end)) <= EDGE_EPS_MM || start * end < 0;
+};
 const sameDormers = (a: readonly Dormer[] = [], b: readonly Dormer[] = []): boolean => {
   chargeSteps(1 + Math.ceil(a.length / RING_READS_PER_STEP));
   return (

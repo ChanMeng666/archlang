@@ -20,7 +20,7 @@ import { overlapArea, type Tri, triangles, trianglesOverlap } from "../scene3d/o
 import type { Level, Polygon, Pt, Roof, RoofEdge, RoofPlane, Wall } from "../scene3d/types.js";
 import { splitTJunctions, tidyRings, where } from "./extrude.js";
 import { cutUnder, type SlabSplit } from "./slab.js";
-import { SlabCuts } from "./slab-cuts.js";
+import type { SlabCuts } from "./slab-cuts.js";
 import type { Shell } from "./types.js";
 
 const MM = 1000;
@@ -386,6 +386,9 @@ function solidOver(
   return [{ positions, indices }];
 }
 
+/** The planes of a roof's wall dormers (card RM9.430). */
+const dormersOf = (r: Roof): RoofPlane[] => (r.planes ?? []).filter((p) => p.dormer);
+
 /** The roof's own nodes: one slab per plane, then the fascia and the verge boards. */
 export interface RoofPart {
   part: string;
@@ -686,16 +689,20 @@ export interface StoreyOver {
  * the floor). Such a wall runs on from the line to the wing's own wall under nothing but the wing's eaves, so it is
  * closed there in the same way, over its whole thickness. Where the storey above stands in the way, a board stops at
  * its slab and goes on from it, but for that storey's walls. `left` counts the cheeks left open.
+ *
+ * A wall dormer's two sides (card RM9.430) are cheeks as well, against a plane of the same roof. They start at the
+ * outer face of the wall its front stands on, and it has no side wall of its own for a lower wall to run on to.
  */
 export function cheekBoards(
   roof: Roof,
   others: readonly Roof[],
   walls: ReadonlyArray<{ id: string; plan: readonly Polygon[]; top?: number }>,
   e: number,
-  above?: StoreyOver,
-  cuts = new SlabCuts(),
+  above: StoreyOver | undefined,
+  cuts: SlabCuts,
 ): { shells: Shell[]; left: number } {
   const out = { shells: [] as Shell[], left: 0 };
+  const dormers = dormersOf(roof);
   const under = (p: RoofPlane): Height => {
     const top = heightOf(p.ring, p.z);
     return (q) => Math.round(top(q)) - ROOF_BUILDUP_MM * MM;
@@ -710,8 +717,9 @@ export function cheekBoards(
       const move = (q: Pt): Pt => [Math.round(q[0] + (b[1] - a[1]) * w), Math.round(q[1] - (b[0] - a[0]) * w)];
       const quad: Polygon = { outer: [a, b, move(b), move(a)] };
       const mid: Pt = [0, 1].map((n) => quad.outer.reduce((t, q) => t + (q[n] as number), 0) / 4) as Pt;
-      const host = others.find((r) => r.planes?.some((q) => where(mid, q.ring) !== false));
-      const wing = host?.planes?.find((q) => where(mid, q.ring) !== false);
+      const dormer = dormers.find((q) => where(mid, q.ring) !== false);
+      const host = dormer ? roof : others.find((r) => r.planes?.some((q) => where(mid, q.ring) !== false));
+      const wing = dormer ?? host?.planes?.find((q) => where(mid, q.ring) !== false);
       if (!host || !wing) {
         out.left++;
         return;
@@ -772,7 +780,7 @@ export function cheekBoards(
       if (split?.under.length) {
         // From the board on, the main wall has nothing over it but the wing's eaves, as far as the wing's own wall.
         const own = host.wall === undefined ? [] : walls.filter((o) => o.id === host.wall);
-        const face = wallFace(a, b, Math.sign(w), own);
+        const face = dormer ? null : wallFace(a, b, Math.sign(w), own);
         const strip = face && { outer: [move(a), move(b), face[1], face[0]] };
         for (const o of walls) {
           const { top } = o;
@@ -875,6 +883,11 @@ export interface RoofField {
 
 export interface Face {
   roof: number;
+  /**
+   * Which of the roof's planes meet: 0 for the main ones, a number of its own for each wall dormer (card RM9.430),
+   * whose sides stand over the main plane. Two parts have two heights along such a side, so no solid spans both.
+   */
+  part?: number;
   ring: readonly Pt[];
   under: Height;
 }
@@ -1042,9 +1055,9 @@ export function areaUnder(poly: Polygon, rings: ReadonlyArray<readonly Pt[]>): n
  */
 export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
   const covers: Cover[] = roofs.flatMap((r, roof) => {
-    const faces = (r.planes ?? []).map((p): Face => {
+    const faces = (r.planes ?? []).map((p, k): Face => {
       const top = heightOf(p.ring, p.z);
-      return { roof, ring: p.ring, under: (q) => top(q) - ROOF_BUILDUP_MM * MM };
+      return { roof, ...(p.dormer ? { part: k } : {}), ring: p.ring, under: (q) => top(q) - ROOF_BUILDUP_MM * MM };
     });
     if (faces.length === 0) return [];
     const [bends, rims]: [Line[], Line[]] = [[], []];
@@ -1055,7 +1068,9 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
         const key = `${u[0]},${u[1]},${v[0]},${v[1]}`;
         if (seen.has(key)) return;
         seen.add(key);
-        (BENDS.has(p.edges[k] as RoofEdge) ? bends : rims).push([u, v]);
+        // Past a dormer's side the main plane runs on at another height.
+        const bend = BENDS.has(p.edges[k] as RoofEdge) || (p.dormer && p.edges[k] !== "eave");
+        (bend ? bends : rims).push([u, v]);
       });
     return [{ faces, bends, rims, rooms: r.rooms }];
   });
@@ -1219,8 +1234,9 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
         if (to.cap !== undefined && at > to.cap - SAME_Z_UM) return Math.max(bottom, to.cap);
         return at < bottom + SAME_Z_UM ? bottom : at;
       };
-      // One solid per roof (its planes meet, so its tops do), and one past the roof's edge.
-      const groups = new Map<number, { cells: Cell[]; top: Map<number, number> }>();
+      // One solid per roof (its planes meet, so its tops do), one per dormer on it, and one past the roof's edge.
+      const parts = 1 + Math.max(0, ...roofs.map((r) => r.planes?.length ?? 0));
+      const groups = new Map<number, { roof: number; cells: Cell[]; top: Map<number, number> }>();
       /** The tops already taken at each point: two roofs that meet there meet at one height. */
       const taken = new Map<number, number[]>();
       const meet = (i: number, z: number): number => {
@@ -1231,10 +1247,10 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
       };
       for (const c of cells) {
         const f = owner(c);
-        const key = f ? f.roof : -1;
+        const key = f ? f.roof * parts + (f.part ?? 0) : -1;
         let g = groups.get(key);
         if (!g) {
-          g = { cells: [], top: new Map() };
+          g = { roof: f ? f.roof : -1, cells: [], top: new Map() };
           groups.set(key, g);
         }
         g.cells.push(c);
@@ -1243,7 +1259,7 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
             g.top.set(i, meet(i, f ? snap(f.under(pts.at[i] as Pt)) : Math.max(bottom, to.outside ?? bottom)));
       }
       const out: FollowedSolid = { shells: [], low: Infinity, high: -Infinity };
-      for (const [key, g] of [...groups].sort((a, b) => a[0] - b[0])) {
+      for (const [, g] of [...groups].sort((a, b) => a[0] - b[0])) {
         for (const z of g.top.values()) {
           out.low = Math.min(out.low, z);
           out.high = Math.max(out.high, z);
@@ -1251,7 +1267,7 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
         if (to.parts) {
           // Keep an unbroken footprint when every cell has the same owner.
           // Otherwise use the mesh cuts across both faces of the wall.
-          const roof = roofs[key];
+          const roof = roofs[g.roof];
           if (groups.size === 1) to.parts.push({ poly, roof, low: e + out.low, high: e + out.high });
           else
             for (const cell of g.cells) {

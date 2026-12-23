@@ -1,0 +1,350 @@
+/**
+ * Wall dormers in the 3D preview (card RM9.430): the clause `dormer` of `roof overhang … ridge x|y`. The figures are
+ * issue #2067's own attic (planes that meet 1.33 m in and 2.83 m up, a front of 2.60 m), its plan drawn by hand as two
+ * `roof polygon`s beside the clause, and heights worked out here from the written pitch and eaves. `checkShells` asks
+ * only that each solid is closed, so {@link insideRoof} also asks that no wall, post or window stands in a roof.
+ */
+import type { RRoof } from "@chanmeng666/archlang";
+import { describe, expect, it } from "vitest";
+import { TURNS, turnedPlan } from "../../../test/helpers/turned-plan.js";
+import { adaptPlan, buildMesh, type Mesh3D, type MeshNode, type Scene3D } from "../src/index.js";
+import { where } from "../src/mesh/extrude.js";
+import { heightOf } from "../src/mesh/roof.js";
+import { collectMesh } from "../src/mesh/build.js";
+import { checkGlb, checkShells, writeGlb } from "../src/node.js";
+import { drawRoofPlan } from "../src/roofplan/draw.js";
+import { roofPlan } from "../src/roofplan/plan.js";
+import { buildScene3D } from "../src/scene3d/build.js";
+import { DormerAllowance, dormerWork, MAX_DORMER_WORK } from "../src/scene3d/dormers.js";
+import { WORLD } from "./corpus.js";
+import { inside } from "./probe.js";
+
+const tan = (deg: number): number => Math.tan((deg * Math.PI) / 180);
+const GABLE = "roof overhang 500 wall shell ridge x pitch 40 eaves 1720 ceiling 1500";
+const DORMER = " dormer up 2000 6000 eaves 2600 pitch 10 ceiling 2400";
+const WINDOW = "window id=w1 on shell at 4000 width 2000 sill 1000 head 2100";
+/** #2067's shell, 300 mm walls on the centreline. */
+const attic = (body: string, shell = "", more = ""): string => `plan "Attic" {
+  units mm
+  level 1 "Upper" height 2600 {
+    wall id=shell exterior thickness 300 ${shell}{ (0,0) (9000,0) (9000,7000) (0,7000) close }
+    room id=r polygon (0,0) (9000,0) (9000,7000) (0,7000)
+    ${body}
+  }
+  ${more}
+}`;
+/** The author's plan of the same attic, the meeting line worked out by hand and rounded to the millimetre. */
+const BY_HAND = `roof polygon (-650,-650) (2000,-650) (2000,1180) (6000,1180) (6000,-650) (9650,-650) (9650,7650) (-650,7650) edges eave verge verge verge eave verge eave verge pitch 40 eaves 1300
+    roof polygon (2000,-650) (6000,-650) (6000,1180) (2000,1180) edges eave verge verge verge pitch 10 eaves 2512`;
+
+function sceneOf(src: string): Scene3D {
+  const r = adaptPlan(src, { world: WORLD });
+  if (!r.ok) throw new Error(`${r.refusal.code}: ${r.refusal.message}`);
+  return r.scene;
+}
+const nodeOf = (m: Mesh3D, key: string): MeshNode => {
+  const n = m.nodes.find((x) => x.key === key);
+  if (!n) throw new Error(`no node ${key}`);
+  return n;
+};
+/** The highest point (mm) of a node's corners over the plan points `at` takes. */
+function highest(n: MeshNode, at: (x: number, y: number) => boolean = () => true): number {
+  let top = Number.NEGATIVE_INFINITY;
+  for (const { positions: p } of n.shells)
+    for (let i = 0; i < p.length; i += 3)
+      if (at((p[i] as number) / 1000, (p[i + 2] as number) / 1000)) top = Math.max(top, (p[i + 1] as number) / 1000);
+  return top;
+}
+const rows = (m: Mesh3D, rule: string) => m.assumptions.filter((a) => a.rule === rule);
+
+/**
+ * The walls, posts and windows with a point more than 2 mm into the build-up of a roof, and by how much (mm). It
+ * samples their faces, not their corners: a wall built as one solid across a dormer's side has every corner under a
+ * roof and slopes through the main one between them.
+ */
+function insideRoof(scene: Scene3D, mesh: Mesh3D): Record<string, number> {
+  const planes = scene.levels.flatMap((l) =>
+    l.roofs.flatMap((r) => (r.planes ?? []).map((p) => ({ ring: p.ring, top: heightOf(p.ring, p.z) }))),
+  );
+  const out: Record<string, number> = {};
+  for (const n of mesh.nodes) {
+    if (!["wall", "column", "window"].includes(n.kind)) continue;
+    for (const s of n.shells)
+      for (let t = 0; t < s.indices.length; t += 3) {
+        const corner = (k: number): number[] => {
+          const i = 3 * (s.indices[t + k] as number);
+          return s.positions.slice(i, i + 3);
+        };
+        const [a, b, c] = [corner(0), corner(1), corner(2)];
+        for (let i = 1; i < 8; i++)
+          for (let j = 1; j < 8 - i; j++) {
+            const q = [0, 1, 2].map(
+              (k) => ((a[k] as number) * i + (b[k] as number) * j + (c[k] as number) * (8 - i - j)) / 8,
+            ) as [number, number, number];
+            for (const { ring, top } of planes) {
+              if (where([q[0], q[2]], ring) !== true) continue;
+              const into = q[1] - (top([q[0], q[2]]) - 150_000);
+              if (into > 2000 && into < 148_000) out[n.key] = Math.max(out[n.key] ?? 0, into / 1000);
+            }
+          }
+      }
+  }
+  return out;
+}
+/** Every check a building with dormers passes. */
+async function expectSound(scene: Scene3D, mesh: Mesh3D): Promise<void> {
+  expect(insideRoof(scene, mesh)).toEqual({});
+  expect(checkShells(mesh)).toMatchObject({ ok: true });
+  const glb = await checkGlb(await writeGlb(mesh), mesh);
+  expect(glb.filter((c) => !c.ok)).toEqual([]);
+}
+
+describe("issue #2067's attic", () => {
+  const scene = sceneOf(attic(`${WINDOW}\n    ${GABLE}${DORMER}`));
+  const mesh = buildMesh(scene);
+  const planes = scene.levels[0]!.roofs[0]!.planes!;
+
+  it("the dormer's roof is a plane after the main ones, and meets the main roof where the author worked out", () => {
+    expect(planes.map((p) => p.dormer)).toEqual([undefined, undefined, true]);
+    const [main, , dormer] = planes as [(typeof planes)[0], (typeof planes)[0], (typeof planes)[0]];
+    // From the outer face, y = -150: 2600 + d tan 10° = 1720 + d tan 40°.
+    const d = (2600 - 1720) / (tan(40) - tan(10));
+    expect(d).toBeCloseTo(1327.8, 1); // "1328 mm in", "at 2834"
+    const z = 2600 + d * tan(10);
+    expect(z).toBeCloseTo(2834.1, 1);
+    const valley = dormer.edges.indexOf("valley");
+    expect([dormer.ring[valley], dormer.ring[valley + 1]]).toEqual([
+      [6_000_000, Math.round((d - 150) * 1000)],
+      [2_000_000, Math.round((d - 150) * 1000)],
+    ]);
+    expect(dormer.z[valley]).toBe(Math.round(z * 1000));
+    // At the wall's outer face the two stand at the written heights, 2600 and 1720.
+    expect(heightOf(dormer.ring, dormer.z)([4_000_000, -150_000])).toBeCloseTo(2_600_000, -1);
+    expect(heightOf(main.ring, main.z)([1_000_000, -150_000])).toBeCloseTo(1_720_000, -1);
+    expect(dormer.edges).toEqual(["eave", "verge", "valley", "verge"]);
+    // The main plane is open under it: free sides out past the wall, cheeks in to the valley.
+    expect(main.edges).toEqual([
+      "eave",
+      "verge",
+      "cheek",
+      "valley",
+      "cheek",
+      "verge",
+      "eave",
+      "verge",
+      "join",
+      "verge",
+    ]);
+    expect(rows(mesh, "roof-dormer-from-planes")).toMatchObject([
+      { id: "roof_1", field: "dormer_1", value: { z_um: Math.round(z * 1000) } },
+    ]);
+  });
+
+  it("the front goes up to the dormer's eaves, the wall beside it to the main ones, and the window stands whole", async () => {
+    const front = (x: number, y: number) => y === -150 && x > 2000 && x < 6000;
+    const shell = nodeOf(mesh, "L1/wall:shell");
+    // 150 mm of roof build-up under each height.
+    expect(highest(shell, front)).toBeCloseTo(2450, 1);
+    expect(highest(shell, (x, y) => y === -150 && (x < 2000 || x > 6000))).toBeCloseTo(1570, 1);
+    expect(highest(nodeOf(mesh, "L1/window:w1:frame"))).toBe(2100);
+    await expectSound(scene, mesh);
+    // Without the dormer the same window is under the main eaves.
+    const bare = buildMesh(sceneOf(attic(`${WINDOW}\n    ${GABLE}`)));
+    expect(highest(nodeOf(bare, "L1/window:w1:frame"))).toBeLessThan(1750);
+  });
+
+  it("each side is closed between the two roofs from the wall's face in, and open under the overhang", () => {
+    // Over the wall's own thickness the front stands there itself; from its inner face on, a board does.
+    const front = nodeOf(mesh, "L1/wall:shell").shells;
+    const boards = nodeOf(mesh, "L1/roof:roof_1:cheek").shells;
+    const closed = (by: typeof boards, x: number, y: number, z: number) =>
+      by.some((s) => inside(s, [x * 1000 + 0.3, z * 1000, y * 1000]));
+    // Midway between the two undersides.
+    const at = (y: number) => (1720 + (y + 150) * tan(40) + 2600 + (y + 150) * tan(10)) / 2 - 150;
+    const xs = [1988, 2012, 5988, 6012];
+    for (const y of [200, 600, 1000]) expect(xs.filter((x) => closed(boards, x, y, at(y)))).toEqual([2012, 5988]);
+    for (const y of [-100, 100]) expect(xs.filter((x) => closed(front, x, y, at(y)))).toEqual([2012, 5988]);
+    for (const y of [-600, -300, -200])
+      expect(xs.filter((x) => closed([...boards, ...front], x, y, at(y)))).toEqual([]);
+    expect(rows(mesh, "roof-cheek-board-default")).toHaveLength(1);
+  });
+
+  it("agrees with the author's own plan, drawn by hand as two roofs, to the millimetre it is rounded to", () => {
+    const hand = buildMesh(sceneOf(attic(`${WINDOW}\n    ${BY_HAND}`)));
+    for (const at of [
+      (x: number, y: number) => y === -150 && x > 2000 && x < 6000,
+      (x: number, y: number) => y === -150 && x < 2000,
+      (x: number) => x === 9150,
+      (_: number, y: number) => y === 7150,
+    ])
+      expect(
+        Math.abs(highest(nodeOf(mesh, "L1/wall:shell"), at) - highest(nodeOf(hand, "L1/wall:shell"), at)),
+      ).toBeLessThan(1);
+    const top = (m: Mesh3D, roof: string) =>
+      Math.max(...m.nodes.filter((n) => n.key.startsWith(`L1/roof:${roof}:plane`)).map((n) => highest(n)));
+    expect(Math.abs(top(mesh, "roof_1") - top(hand, "roof_1"))).toBeLessThan(1);
+    // By hand the sides stay open: the declared roofs do not say that they meet.
+    expect(hand.nodes.some((n) => n.key.endsWith(":cheek"))).toBe(false);
+  });
+
+  it("sections and elevations give the dormer's front a height of its own", () => {
+    const { roofStops } = collectMesh(scene);
+    expect(roofStops.map((r) => [r.dormer, r.at, r.inside])).toEqual([
+      [undefined, 1_570_000, false],
+      [1, 2_450_000, false],
+    ]);
+  });
+});
+
+describe("where a dormer stands", () => {
+  const THREE = `${GABLE}${DORMER} dormer up 7000 8500 eaves 2500 pitch 1 ceiling 2300 dormer down 1000 8000 eaves 3000 pitch 5`;
+  it.each([
+    ["at the corner of the house", attic(`${GABLE}${DORMER.replace("2000 6000", "0 3000")}`)],
+    ["along the whole eave", attic(`${GABLE}${DORMER.replace("2000 6000", "0 9000")}`)],
+    ["over a wall with a height of its own under both eaves", attic(`${GABLE}${DORMER}`, "height 1200 ")],
+    ["over a wall with a height of its own between the two", attic(`${GABLE}${DORMER}`, "height 2000 ")],
+    ["with no lining", attic(`${GABLE.replace(" ceiling 1500", "")} dormer up 2000 6000 eaves 2600 pitch 10`)],
+    [
+      "with walls on its side, across its valley and past its eaves",
+      attic(`wall id=p partition thickness 100 { (2000,150) (2000,800) }
+    wall id=q partition thickness 100 { (4000,-1000) (4000,3000) }
+    wall id=s exterior thickness 200 { (1990,-600) (1990,-150) }
+    ${GABLE}${DORMER}`),
+    ],
+    ["three of them, on both sides", attic(`${WINDOW}\n    ${THREE}`)],
+    [
+      "beside a wing that meets the main roof",
+      attic(`wall id=wg exterior thickness 300 { (6000,7000) (9000,7000) (9000,10000) (6000,10000) close }
+    ${GABLE} dormer down 1000 4000 eaves 2600 pitch 10
+    roof overhang 500 wall wg ridge y pitch 40 eaves 1720`),
+    ],
+    [
+      "under a storey above that the roof is carried onto",
+      attic(
+        `${GABLE.replace("1720 ceiling 1500", "1000 ceiling 800")} dormer up 2000 6000 eaves 1700 pitch 10 ceiling 1500`,
+        "",
+        `level 2 "Attic" { wall id=t exterior thickness 300 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+    room id=a at (0,0) size 9000x7000 }`,
+      ),
+    ],
+  ])("%s: closed, and no wall in a roof", async (_, src) => {
+    const scene = sceneOf(src);
+    const mesh = buildMesh(scene);
+    const count = src.match(/ dormer /g)!.length;
+    expect(scene.levels[0]!.roofs[0]!.planes!.filter((p) => p.dormer)).toHaveLength(count);
+    expect(rows(mesh, "roof-dormer-from-planes")).toHaveLength(count);
+    await expectSound(scene, mesh);
+  });
+
+  it("turned and mirrored, it is the same building", () => {
+    const facts = TURNS.map(([, turn]) => {
+      const along = (v: number): number => {
+        const [x, y] = turn(v, 0);
+        return (turn(1, 0)[0] === 0 ? y : x) + 0;
+      };
+      const src = turnedPlan(attic(THREE), turn).replace(/dormer (\w+) (\d+) (\d+)/g, (_, side, from, to) => {
+        const [a, b] = [along(Number(from)), along(Number(to))].sort((m, n) => m - n);
+        return `dormer ${side} ${a} (${b})`;
+      });
+      const scene = sceneOf(src);
+      const mesh = buildMesh(scene);
+      expect(insideRoof(scene, mesh)).toEqual({});
+      expect(checkShells(mesh).ok).toBe(true);
+      const plan = roofPlan(scene);
+      if (!("lines" in plan)) throw new Error("no roof plan");
+      return {
+        planes: scene.levels[0]!.roofs[0]!.planes!.map(
+          (p) => `${p.dormer} ${[...p.edges].sort()} ${[...p.z].sort()}`,
+        ).sort(),
+        shells: mesh.nodes.map((n) => `${n.key.replace(/plane-\d/, "plane")} ${highest(n).toFixed(1)}`).sort(),
+        lines: plan.lines
+          .map((l) => `${l.kind} ${Math.round(Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1]) / 100)}`)
+          .sort(),
+        marks: plan.marks.map((m) => `${m.kind} ${m.z}`).sort(),
+      };
+    });
+    for (const f of facts) expect(f).toEqual(facts[0]);
+  });
+});
+
+describe("the roof plan", () => {
+  it("draws the dormer's lines once each, and each eaves height on its own roof", () => {
+    const plan = roofPlan(sceneOf(attic(`${GABLE}${DORMER}`)));
+    if (!("lines" in plan)) throw new Error("no roof plan");
+    const mm = (p: readonly number[]) => p.map((v) => Math.round((v as number) / 1000)).join();
+    const drawn = plan.lines.map((l) => `${l.kind} ${[mm(l.a), mm(l.b)].sort().join(" ")}`);
+    expect(new Set(drawn).size).toBe(drawn.length);
+    expect(drawn.filter((l) => l.startsWith("valley"))).toEqual(["valley 2000,1178 6000,1178"]);
+    expect(drawn.filter((l) => /verge .*(2000|6000),/.test(l)).sort()).toEqual([
+      "verge 2000,-650 2000,1178",
+      "verge 6000,-650 6000,1178",
+    ]);
+    const eaves = plan.marks.filter((m) => m.kind === "eaves").map((m) => [m.z, m.at[0] > 2e6 && m.at[0] < 6e6]);
+    expect(eaves).toEqual([
+      [1_720_000, false], // the middle of its line is under the dormer
+      [1_720_000, true],
+      [2_600_000, true],
+    ]);
+    expect(plan.faces.map((f) => f.pitch)).toEqual([40, 40, 10]);
+  });
+
+  it("no longer lists dormers as left out where it draws them", () => {
+    const listed = (src: string) => {
+      const sheet = drawRoofPlan(src, { world: WORLD });
+      return JSON.stringify(sheet).includes('"dormers"');
+    };
+    expect(listed(attic(`${GABLE}${DORMER}`))).toBe(false);
+    expect(listed(attic(GABLE))).toBe(true);
+  });
+});
+
+describe("where no dormer is built", () => {
+  const bare = buildMesh(sceneOf(attic(GABLE)));
+  const src = attic(`${GABLE}${DORMER}`);
+
+  it("a core that does not give the planes leaves the roof as declared, and the ledger says so", () => {
+    const r = adaptPlan(src, { world: WORLD });
+    if (!r.ok) throw new Error(r.refusal.code);
+    const scene = buildScene3D(r.storeys, { coreVersion: r.scene.meta.tool.archlang });
+    const mesh = buildMesh(scene);
+    expect(rows(mesh, "roof-dormer-not-drawn")).toMatchObject([
+      { kind: "roof", id: "roof_1", value: { omitted: 1, reason: "the core gives no planes for them" } },
+    ]);
+    expect(mesh.nodes.filter((n) => n.kind === "roof")).toEqual(bare.nodes.filter((n) => n.kind === "roof"));
+  });
+
+  it("past the budget a roof's dormers are left out together, main roof whole, and the count stops in time", () => {
+    const many = Array.from(
+      { length: 60 },
+      (_, i) => ` dormer up ${100 + i * 140} ${200 + i * 140} eaves 2600 pitch 10`,
+    );
+    const walls = Array.from(
+      { length: 20 },
+      (_, i) => `wall id=p${i} partition thickness 100 { (${600 + i * 400},150) (${600 + i * 400},6000) }`,
+    );
+    const of = (dormers: string) => sceneOf(attic(`${walls.join("\n")}\n${GABLE}${dormers}`));
+    const [scene, plain] = [of(many.join("")), of("")];
+    const mesh = buildMesh(scene);
+    expect(rows(mesh, "roof-dormer-not-drawn")).toMatchObject([
+      { value: { omitted: 60, reason: "exceeds the geometry budget" } },
+    ]);
+    expect(rows(mesh, "roof-dormer-from-planes")).toEqual([]);
+    expect(scene.levels[0]!.roofs[0]!.planes).toEqual(plain.levels[0]!.roofs[0]!.planes);
+    expect(mesh.nodes).toEqual(buildMesh(plain).nodes);
+  });
+
+  it("all the roofs of a building share one budget, and reading the planes is paid from it too", () => {
+    const r = adaptPlan(src, { world: WORLD });
+    if (!r.ok) throw new Error(r.refusal.code);
+    const level = r.scene.levels[0]!;
+    const once = dormerWork(level.roofs[0]!, [level]);
+    expect(once).toBeGreaterThan(0);
+    expect(once).toBeLessThan(MAX_DORMER_WORK / 1000);
+    const declared = r.storeys[0]!.ir.elements.find((e) => e.kind === "roof") as RRoof;
+    const allowance = new DormerAllowance(() => []);
+    const wide: RRoof = { ...declared, dormers: Array.from({ length: 500 }, () => declared.dormers![0]!) };
+    // 500 dormers cost 80 M reads to tell apart: two such roofs fit, a third does not.
+    expect([1, 2, 3].map(() => allowance.surfaces(wide) !== undefined)).toEqual([true, true, false]);
+    expect(allowance.refusal(wide, level.roofs[0]!, level, [])).toBe("exceeds the geometry budget");
+  });
+});

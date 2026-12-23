@@ -394,6 +394,16 @@ describe("the other readers", () => {
       .replace("dormer up 2000 6000", "dormer up 3000 7000");
     expect(change(east)).toEqual(["moved", undefined, undefined]);
     expect(change(east.replace("3000 7000", "2000 6000")).slice(1)).toMatchObject([[{ atMm: 2150 }], [{ atMm: 1150 }]]);
+    // Moved east and made 100 longer at once: at the same x it has slid along the roof, whichever way it is read.
+    const both = east.replace("3000 7000", "2000 6000").replaceAll("(10000,", "(10100,");
+    expect(change(both).slice(1)).toMatchObject([[{ atMm: 2150 }], [{ atMm: 1150 }]]);
+    expect(diffPlans(both, a).roofs[0]).toMatchObject({
+      dormersBefore: [{ atMm: 1150 }],
+      dormersAfter: [{ atMm: 2150 }],
+    });
+    // Both ends further out, by unlike lengths: the wall is still where it was, and so is the dormer.
+    const wider = longer.replace("(9000,0)", "(9500,0)").replace("(9000,7000)", "(9500,7000)");
+    expect(change(wider)).toEqual(["resized", undefined, undefined]);
   });
 
   it("two roofs on one wall that write the same dormer agree; a dormer of another height, place or none does not", () => {
