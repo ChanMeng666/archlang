@@ -13,6 +13,7 @@
  */
 import type { Assumption, Floor, Polygon, Pt, Ring3 } from "../scene3d/types.js";
 import { tidyRings, where } from "./extrude.js";
+import { ringReader, SnapPoints } from "./plan-index.js";
 import { DEFAULT_CURVE_TOL_MM } from "../curves.js";
 
 /** An axis-aligned plan rectangle `[x0, y0, x1, y1]` (µm), x0 < x1, y0 < y1. */
@@ -387,10 +388,12 @@ const area2 = (r: readonly Pt[]): number =>
 /** Rings (outer counter-clockwise in plan numbers, holes the other way) as polygons; `null` when a hole has no outer. */
 function polygonsOf(rings: readonly Pt[][]): Polygon[] | null {
   const out: Polygon[] = rings.filter((r) => area2(r) > 0).map((outer) => ({ outer }));
-  for (const hole of rings.filter((r) => area2(r) < 0)) {
-    const home = out
-      .filter((p) => hole.every((q) => where(q, p.outer) !== false))
-      .sort((a, b) => area2(a.outer) - area2(b.outer))[0];
+  const holes = rings.filter((r) => area2(r) < 0);
+  const homes = holes.length ? out.map((p) => ({ p, reads: ringReader(p.outer), area: area2(p.outer) })) : [];
+  for (const hole of holes) {
+    const home = homes
+      .filter(({ reads }) => hole.every((q) => reads(q) !== false))
+      .sort((a, b) => a.area - b.area)[0]?.p;
     if (!home) return null;
     home.holes = [...(home.holes ?? []), hole];
   }
@@ -410,15 +413,32 @@ export const planArea = (polys: readonly Polygon[]): number =>
     0,
   );
 
+/** Whether the boxes of two edges are apart, given each edge's (`x0 y0 x1 y1`, four numbers an edge). */
+const boxesApart = (at: Float64Array, i: number, j: number): boolean =>
+  (at[4 * i] as number) > (at[4 * j + 2] as number) ||
+  (at[4 * j] as number) > (at[4 * i + 2] as number) ||
+  (at[4 * i + 1] as number) > (at[4 * j + 3] as number) ||
+  (at[4 * j + 1] as number) > (at[4 * i + 3] as number);
+const edgeBoxes = (edges: ReadonlyArray<readonly [Pt, Pt]>): Float64Array =>
+  Float64Array.from(
+    edges.flatMap(([a, b]) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]),
+  );
+
 /** How often the edges {@link cutUnder} splits cross one another, counted no further than past `most`. */
 export function crossingCount(poly: Polygon, region: readonly Polygon[], most: number): number {
   const edges = (p: Polygon) => [p.outer, ...(p.holes ?? [])].flatMap(edgesOf);
   const own = edges(poly);
   const all = [...own, ...region.flatMap(edges)];
+  const boxes = edgeBoxes(all);
   let n = 0;
   for (let i = 0; i < all.length; i++)
     for (let j = Math.max(i + 1, own.length); j < all.length; j++)
-      if (crossing(...(all[i] as readonly [Pt, Pt]), ...(all[j] as readonly [Pt, Pt])) && ++n > most) return n;
+      if (
+        !boxesApart(boxes, i, j) &&
+        crossing(...(all[i] as readonly [Pt, Pt]), ...(all[j] as readonly [Pt, Pt])) &&
+        ++n > most
+      )
+        return n;
   return n;
 }
 
@@ -453,13 +473,12 @@ export function cutUnder(
     Math.min(a[1], b[1]) <= box[3] + SNAP_UM;
   const ownRings = rings.map(edgesOf);
   const own = ownRings.flat();
-  const points: Pt[] = own.map(([a]) => a);
+  const points = new SnapPoints(
+    own.map(([a]) => a),
+    SNAP_UM,
+  );
   /** The point already there within {@link SNAP_UM} of `p`, else `p` itself. */
-  const snap = (p: Pt): Pt => {
-    const there = points.find((q) => Math.abs(q[0] - p[0]) <= SNAP_UM && Math.abs(q[1] - p[1]) <= SNAP_UM);
-    if (!there) points.push(p);
-    return there ?? p;
-  };
+  const snap = (p: Pt): Pt => points.snap(p);
   // The region's rings with every point near `poly` snapped; only the edges near it are split or cut.
   const slab = region.map((s) =>
     [s.outer, ...(s.holes ?? [])].map((r) => {
@@ -478,8 +497,10 @@ export function cutUnder(
   // proper crossings combined: re-entry on a concavity or intersections between flues
   // can exhaust it. Count before snapping or storing either edge's split points.
   let crossings = 0;
+  const boxes = edgeBoxes(all);
   for (let i = 0; i < all.length; i++)
     for (let j = Math.max(i + 1, own.length); j < all.length; j++) {
+      if (boxesApart(boxes, i, j)) continue;
       const [d, e] = [all[i] as readonly [Pt, Pt], all[j] as readonly [Pt, Pt]];
       const p = crossing(...d, ...e);
       if (!p) continue;
@@ -490,7 +511,8 @@ export function cutUnder(
   /** An edge in its stretches between the points that lie on it. */
   const stretched = (e: readonly [Pt, Pt]): Array<readonly [Pt, Pt]> => {
     const [a, b] = e;
-    const on = points.flatMap((p) => {
+    // No point {@link onEdge} finds is farther from the edge than twice {@link SNAP_UM}.
+    const on = points.near(a, b, 3 * SNAP_UM).flatMap((p) => {
       const t = onEdge(p, a, b, crossed.get(e)?.has(p) ? 2 * SNAP_UM : SNAP_UM);
       return t === undefined ? [] : [[t, p] as const];
     });
@@ -500,12 +522,15 @@ export function cutUnder(
   const ownSplit = ownRings.map((r) => r.flatMap(stretched));
   const slabSplit = slab.map((s) => s.map((r) => r.flatMap((x) => (x.near ? stretched(x.e) : [x.e]))));
   const ringOf = (es: ReadonlyArray<readonly [Pt, Pt]>): Pt[] => es.map(([a]) => a);
-  const slabRings = slabSplit.map((s) => s.map(ringOf));
+  const slabRings = slabSplit.map((s) => {
+    const [o, ...holes] = s.map((r) => ringReader(ringOf(r)));
+    return { o: o as ReturnType<typeof ringReader>, holes };
+  });
   const inRegion = (p: Pt): boolean =>
-    slabRings.some(([o, ...holes]) => where(p, o as Pt[]) !== false && !holes.some((h) => where(p, h) === true));
-  const [ownOuter, ...ownHoles] = ownSplit.map(ringOf);
+    slabRings.some(({ o, holes }) => o(p) !== false && !holes.some((h) => h(p) === true));
+  const [ownOuter, ...ownHoles] = ownSplit.map((r) => ringReader(ringOf(r)));
   const inPoly = (p: Pt): boolean =>
-    where(p, ownOuter as Pt[]) === true && !ownHoles.some((h) => where(p, h) !== false);
+    (ownOuter as ReturnType<typeof ringReader>)(p) === true && !ownHoles.some((h) => h(p) !== false);
   /** The point beside the middle of `ab`, on its left in plan numbers (`by` > 0) or its right. */
   const beside = ([a, b]: readonly [Pt, Pt], by: number): Pt => {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]);

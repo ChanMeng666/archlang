@@ -3167,7 +3167,8 @@ and the `--overlay headroom` lines are the same with it and without it. `describ
 it under `roof_windows`, with its roof, centre and size; when the plan states a height, as for a
 door's head, it adds `sill` and `head`, the heights of its lower and upper edge on the plane
 (`z(at) ∓ length/2 · sin(pitch)`). A written `status` (a wall's vocabulary, the
-last clause) is listed as `status`; like a roof's, it draws nothing. It also says which roof hosts
+last clause) is listed as `status`; like a roof's, it draws nothing. The 3D preview and its roof plan
+leave out a window marked `demolish` and close the roof there. The status also says which roof hosts
 the window where [one roof replaces another](#status-in-a-remodel).
 When the plan writes `legend`, a plan with a drawn roof window gains one row, its swatch the
 dashed line; the row's words are the `sheet text` key `roof_window`.

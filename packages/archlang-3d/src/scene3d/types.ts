@@ -297,7 +297,10 @@ export interface RoofDatum {
   source: RoofDatumSource;
 }
 
-/** A resolved roof window in plan. The mesh opens its plane there, with a frame and glass in it (card RM9.282). */
+/**
+ * A resolved roof window in plan. The mesh opens its plane there, with a frame and glass in it (card RM9.282).
+ * One marked `status demolish` is not here: the roof is whole where it was (card RM9.334).
+ */
 export interface RoofWindow {
   id: string;
   /** Id of a roof of this level. */

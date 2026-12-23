@@ -131,6 +131,7 @@ import {
   tidyRings,
   where as ringWhere,
 } from "./extrude.js";
+import { SlabCuts } from "./slab-cuts.js";
 import { declaredPlane, dugUnder, hanging, stairsOnGround, storeyGround, type StoreyGround } from "./site-ground.js";
 import {
   coveredBy,
@@ -773,6 +774,8 @@ class Chimneys extends Map<Roof["ring"], Chimney[]> {
   /** The roof windows' own too, and the holes they made, which a chimney's rebuild of the roof keeps. */
   readonly lights = new RoofCuts();
   readonly opened = new Map<Roof["ring"], Array<{ id: string; opening: Polygon }>>();
+  /** The cuts of walls along the slab above (`partOf`). */
+  readonly atSlab = new SlabCuts();
 }
 
 /** The row of a roof window that is not built. */
@@ -1200,31 +1203,22 @@ function levelNodes(
     height > ceiling && (ceiling > 0 || filled) && rings.every((r) => coveredBy(r, slabAbove));
   /** A piece of a wall's plan: whether it stands under the slab above, or free of the storey above. */
   type Piece = { poly: Polygon; stop: boolean; free?: boolean };
-  /** A plan cut along the slab's edge, `null` when it cannot be. Whole when nothing reaches the slab. */
-  const splitAtSlab = (p: Polygon): Piece[] | null => {
-    if (ceiling <= 0) return [{ poly: p, stop: false }];
+  /** A plan cut along the slab's edge, `null` when it cannot be. */
+  const cutAtSlab = (p: Polygon): Piece[] | null => {
     const s = cutUnder(p, slabAbove);
     return s && [...s.clear.map((poly) => ({ poly, stop: false })), ...s.under.map((poly) => ({ poly, stop: true }))];
   };
+  /** {@link cutAtSlab} for a column: whole when nothing reaches the slab. */
+  const splitAtSlab = (p: Polygon): Piece[] | null => (ceiling <= 0 ? [{ poly: p, stop: false }] : cutAtSlab(p));
   /**
    * A wall only part of whose plan lies under the slab above (card RM9.206): its body pieces, its
    * openings' cuts and its whole owned plan, each cut along the slab's edge (`cutUnder`). `undefined`
-   * when less than 1 cm² of it lies under the slab, or when a piece cannot be cut, which is ledgered.
+   * when less than 1 cm² of it lies under the slab, or when a piece cannot be cut or paid for, which is ledgered.
    */
   const partOf = (w: Level["walls"][number], cut: Level["openings"]) => {
     const beyond = w.height > ceiling && (ceiling > 0 || filled);
-    const under = (polys: readonly Polygon[]): number =>
-      polys.reduce((s, p) => s + slabAbove.reduce((a, r) => a + overlapArea(p, r), 0), 0);
-    if (!beyond || !(under([...w.body, ...cut.map((o) => ({ outer: o.cut }))]) > FLOOR_OVERLAP_MIN_UM2))
-      return undefined;
-    const split = (p: Polygon): Piece[] | null => {
-      const s = cutUnder(p, slabAbove);
-      return s && [...s.clear.map((poly) => ({ poly, stop: false })), ...s.under.map((poly) => ({ poly, stop: true }))];
-    };
-    const body = w.body.map(split);
-    const cuts = cut.map((o) => split({ outer: o.cut }));
-    const plan = w.footprint.map(split);
-    if ([...body, ...cuts, ...plan].some((p) => p === null)) {
+    if (!beyond) return undefined;
+    const notCut = (): undefined => {
       ledger.push({
         kind: "wall",
         id: w.id,
@@ -1234,7 +1228,23 @@ function levelNodes(
         rule: "part-under-slab-above-not-cut",
       });
       return undefined;
+    };
+    let under = 0;
+    for (const p of [...w.body, ...cut.map((o) => ({ outer: o.cut }))]) {
+      let own = 0;
+      for (const r of slabAbove) {
+        const area = chimneys.atSlab.shared(p, r);
+        if (area === undefined) return notCut();
+        own += area;
+      }
+      under += own;
     }
+    if (!(under > FLOOR_OVERLAP_MIN_UM2)) return undefined;
+    const split = (p: Polygon): Piece[] | null => (chimneys.atSlab.pays(p, slabAbove) ? cutAtSlab(p) : null);
+    const body = w.body.map(split);
+    const cuts = cut.map((o) => split({ outer: o.cut }));
+    const plan = w.footprint.map(split);
+    if ([...body, ...cuts, ...plan].some((p) => p === null)) return notCut();
     const stands = (ps: Array<Piece[] | null>): Piece[] => ps.flatMap((p) => p ?? []);
     return {
       body: stands(body),
@@ -1768,7 +1778,10 @@ function levelNodes(
         });
       };
       const plan = [...w.body, ...cut.map((o) => ({ outer: o.cut }))];
-      if (field && followsRoof(w, plan, stop ? ceiling : w.height, flue(w, lv, chimneys.cuts))) {
+      // A stack that stops whole for the slab beside it ends under the roof where the roof is lower than that slab:
+      // level with the slab, its top would stand out of the slope.
+      const sunk = whole && !under && (field?.underside(plan)?.low ?? ceiling) < ceiling;
+      if (field && (sunk || followsRoof(w, plan, stop ? ceiling : w.height, flue(w, lv, chimneys.cuts)))) {
         const to = { ...followOf(plan, w.height, stop), thickness: w.thickness };
         following.set(w.id, to);
         if (!stop && to.cap !== undefined) {
