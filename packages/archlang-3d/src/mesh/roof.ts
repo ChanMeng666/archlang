@@ -6,6 +6,7 @@
  *   vertically, so two slabs that share a ridge or a hip meet in one vertical plane through it. Along
  *   an eave and a verge the slab's outer 25 mm is a board of its own (fascia, verge), inside the
  *   declared outline; along a `wall` edge, a mono-pitch's high side and a join there is none;
+ * - {@link roofLight}: a roof window's hole through its plane's slab, its frame and its pane;
  * - {@link roofField}: the planes' underside as one height over the storey, which a wall's top, an
  *   opening's lintel and a post follow ({@link RoofField.solid}).
  *
@@ -493,6 +494,61 @@ function box(ring: Pt[]) {
     y1 = Math.max(y1, y);
   }
   return { x0, y0, x1, y1 };
+}
+
+/** Whether a node of a roof's kind is a roof window's: a roof's own parts are its planes and boards. */
+export const isRoofWindow = (n: { kind: string; part?: string }): boolean =>
+  n.kind === "roof" && (n.part === "frame" || n.part === "glass");
+
+/** A roof window's frame and pane, and the hole they fill. */
+export interface RoofLight {
+  opening: Polygon;
+  frame: Shell[];
+  glass: Shell[];
+}
+
+/**
+ * A roof window in its plane (card RM9.282; `design/roof-window.md`, 3D): `ring` its projected corners. The
+ * hole goes straight down through the slab, so its edges and the frame's faces against it are one. The frame
+ * is four members `face` µm wide measured in the plane, as deep as the slab; the pane, `pane` µm thick
+ * measured upright, lies in the plane between them. `undefined` when no glass is left between the members.
+ */
+export function roofLight(
+  p: RoofPlane,
+  ring: readonly Pt[],
+  e: number,
+  face: number,
+  pane: number,
+): RoofLight | undefined {
+  const z = heightOf(p.ring, p.z);
+  const outer = area2(ring) > 0 ? ring : [...ring].reverse();
+  const n = outer.length;
+  /** The way along each edge that `face` is, by the edge's true length. */
+  const inset = outer.map((a, k): number => {
+    const b = outer[(k + 1) % n] as Pt;
+    return face / Math.hypot(b[0] - a[0], b[1] - a[1], z(b) - z(a));
+  });
+  if (n !== 4 || inset.some((f) => !(f < 0.5))) return undefined;
+  const inner = outer.map((a, k): Pt => {
+    const [b, d] = [outer[(k + 1) % n] as Pt, outer[(k + n - 1) % n] as Pt];
+    const [f, g] = [inset[k] as number, inset[(k + n - 1) % n] as number];
+    return [
+      Math.round(a[0] + (b[0] - a[0]) * f + (d[0] - a[0]) * g),
+      Math.round(a[1] + (b[1] - a[1]) * f + (d[1] - a[1]) * g),
+    ];
+  });
+  const built = (r: readonly Pt[], deep: number): Shell[] => {
+    const pts = new Points();
+    const top = (i: number): number => e + Math.round(z(pts.at[i] as Pt));
+    return solidOver(cellsOf({ outer: [...r] }, pts), pts, (i) => top(i) - deep, top);
+  };
+  const glass = built(inner, pane);
+  if (!glass.length) return undefined;
+  const members = outer.map((a, k) => {
+    const j = (k + 1) % n;
+    return built([a, outer[j] as Pt, inner[j] as Pt, inner[k] as Pt], ROOF_BUILDUP_MM * MM);
+  });
+  return { opening: { outer: [...outer] }, frame: members.flat(), glass };
 }
 
 /** A pitched roof's slabs and boards at its storey's elevation `e` (µm). On a failed split

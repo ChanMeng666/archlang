@@ -38,7 +38,13 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   from zero among its retained planes. Match the core centre before rounding. The four plan points
   follow the core clockwise from least y then least x, in integer µm. Validation allows the combined
   rounding of both rings and checks for a notch between corners. Roof and window records carry
-  no status field. The mesh ignores the array.
+  no status field. `roofLight` (`mesh/roof.ts`) turns each into the hole `roofParts` cuts through its
+  plane, a frame of four 40 mm members the slab's depth and a 16 mm pane. Its nodes are of kind `roof`
+  (`roof:<id>:frame`, `:glass`; `extras.element` is `roof_window`), so whatever hides a roof hides them.
+  `RoofCuts` has an allowance for them of its own (`Chimneys.lights`), and a chimney's rebuild of the
+  roof keeps their holes, but not one it passes through. The second of two windows that overlap, and one
+  that cannot be built, leaves the roof closed there (`roof-window-omitted`).
+  The replay leaves the glass out (`payload.ts`): `mount.ts` draws every roof node opaque.
   `overlap.ts`: `W3D_FLOOR_OVERLAP` (V-GEO-05), rooms overlapping by more than 1 cm², the later one
   lifted 0.5 mm per step; `ground.ts`: `meta.groundZ`, the plan's `site { ground }` on the levels'
   z; unwritten, it is `ground 0`, the datum storey's elevation, ledgered `ground-z-default-0` (or
@@ -61,10 +67,10 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   and a grey box for a word outside the catalogue, stairs (`stair.ts`, `stairDetail`: tread boards
   with open risers, two stringers a flight, each landing a box (a `winders` landing its tapered
   treads, one riser each, cut on the core's `winderTreads` lines), a balustrade on each edge with no
-  wall past it, from the Scene3D's `flights` and `landings`, which carry the core's
+  wall past it (`openingCloses`: a window with wall under it is wall), from the Scene3D's `flights` and `landings`, which carry the core's
   `treadCount`; built once per climb, on the storey it climbs from), a hidden roof (`roof.ts`:
   the planes the plan declares, as 150 mm slabs with fascia and verge boards, and the wall, lintel and
-  post tops that follow their underside; a roof the core carries onto a storey above its own,
+  post tops that follow their underside, past the end of a storey above too (`clearOf`, `overWall`); a roof the core carries onto a storey above its own,
   `Level.carried`, is that storey's too, its planes lowered by the core's `drop`, `roofsOver`). The top storey
   gets a flat slab on its wall footprint if it has no roof over it. When at least one roof has planes and
   all roof outlines together cover less than half the footprint, `defaultRoof` keeps that slab

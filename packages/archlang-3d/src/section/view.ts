@@ -6,6 +6,7 @@ import type { CollectedMesh } from "../mesh/build.js";
 import type { LeftOut, Solid } from "../mesh/solids.js";
 import type { Assumption } from "../scene3d/types.js";
 import { SECTION_WAIST_MM } from "../mesh/stair.js";
+import { isRoofWindow } from "../mesh/roof.js";
 import { type Band, bandsOf, classOf, rawEnvelope, type View } from "./envelope.js";
 import type { LeftStair } from "./foot.js";
 import { linesOf, SMOOTH_DEG, type ViewLine } from "./lines.js";
@@ -74,7 +75,8 @@ function viewLedger(
   const omitted = out.length > 1 || leftOut.length > 0 || left.length > 0;
   if (omitted)
     row("view", undefined, "left_out", "hides nothing: what stands behind it shows", "section-left-out-hides-nothing");
-  if (mesh.nodes.some((n) => n.part === "glass")) row("view", undefined, "glass", "opaque", "section-glass-opaque");
+  if (mesh.nodes.some((n) => n.part === "glass" && n.kind !== "roof"))
+    row("view", undefined, "glass", "opaque", "section-glass-opaque");
   for (const r of roofStops) {
     const at = `(L${r.level})`;
     row("roof", r.roof, `walls_stop_mm${at}`, r.at / MM, "section-one-height-under-roof");
@@ -98,6 +100,7 @@ function viewLedger(
         opening ? "section-omits-opening-under-slope" : "section-omits-top-under-slope",
       );
     } else if (l.kind === "stair") once("stair", l.id, `geometry${at}`, "section-omits-stairs");
+    else if (isRoofWindow(l)) once("roof_window", l.id, `geometry${at}`, "section-omits-roof-window");
     else if (l.kind === "roof") once("roof", l.id, `planes${at}`, "section-omits-sloped-roof");
     else if (classOf(l.kind) !== null) once(l.kind, l.id, `shape${at}`, "section-omits-not-collected");
   }

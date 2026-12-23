@@ -547,3 +547,80 @@ export function cutUnder(
   const round = own.reduce((s, [a, b]) => s + Math.hypot(b[0] - a[0], b[1] - a[1]), 0) * SNAP_UM;
   return Math.abs(planArea(split.under) + planArea(split.clear) - planArea([poly])) <= round ? split : null;
 }
+
+/** How far (µm) from `m`, inside `rings`, the outline is along the unit direction `d`. */
+function reach(m: Pt, d: Pt, rings: ReadonlyArray<readonly Pt[]>): number {
+  let best = Number.POSITIVE_INFINITY;
+  for (const [a, b] of rings.flatMap(edgesOf)) {
+    const [ex, ey] = [b[0] - a[0], b[1] - a[1]];
+    const den = d[0] * ey - d[1] * ex;
+    if (den === 0) continue;
+    const t = ((a[0] - m[0]) * ey - (a[1] - m[1]) * ex) / den;
+    const u = ((a[0] - m[0]) * d[1] - (a[1] - m[1]) * d[0]) / den;
+    if (t > 0 && u >= 0 && u <= 1) best = Math.min(best, t);
+  }
+  return best;
+}
+
+/**
+ * A line across a wall within this of its thickness runs square across it: the edge it is square to runs along.
+ * That takes an edge up to 24.6° off the wall for one along it, as a curve's chords are.
+ */
+const ALONG = 1.1;
+
+/**
+ * The storey above (`region`) as a wall below it meets it (card RM9.418): the region, and past each edge of
+ * its walls' outlines (`upper`) that runs along inside the wall (`polys`, `thickness` µm), the rest of the
+ * wall's thickness. A 300 mm wall under a 200 mm one is all under the storey above; the 50 mm it shows past
+ * the upper wall is a ledge, not a wall that could go on up to a roof beside it. A room's edge without a wall
+ * on it adds nothing: the wall below goes up beside it. Nor does an edge that crosses the wall, at 25° or more.
+ */
+export function overWall(
+  region: readonly Polygon[],
+  upper: readonly Polygon[],
+  polys: readonly Polygon[],
+  thickness: number,
+): Polygon[] {
+  const out: Polygon[] = [...region];
+  const walls = polys.map((p) => [p.outer, ...(p.holes ?? [])]);
+  const wallEdges = walls.flatMap((w) => w.flatMap(edgesOf));
+  for (const { outer } of upper) {
+    const turn = Math.sign(area2(outer));
+    /** Each edge's outward normal, a wall's thickness long, and the stretches of it that run along the wall. */
+    const sides = edgesOf(outer).map(([a, b]) => {
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (len === 0) return { a, b, n: [0, 0] as Pt, on: [] };
+      const d: Pt = [((b[1] - a[1]) / len) * turn, (-(b[0] - a[0]) / len) * turn];
+      const cuts = wallEdges.flatMap(([c, e]) => {
+        const p = crossing(a, b, c, e);
+        return p ? [p] : [];
+      });
+      const along = (p: Pt): number => (p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1]);
+      const at = [a, ...cuts.sort((p, q) => along(p) - along(q)), b];
+      const on = at.slice(1).flatMap((q, k) => {
+        const p = at[k] as Pt;
+        const runs = [0.25, 0.5, 0.75].some((f) => {
+          const m: Pt = [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
+          const wall = walls.find(
+            ([o, ...hs]) => where(m, o as Pt[]) === true && !hs.some((h) => where(m, h) !== false),
+          );
+          return wall !== undefined && reach(m, d, wall) + reach(m, [-d[0], -d[1]], wall) <= ALONG * thickness;
+        });
+        return runs ? [[p, q] as const] : [];
+      });
+      return { a, b, n: [d[0] * thickness, d[1] * thickness] as Pt, on };
+    });
+    const by = (p: Pt, n: Pt): Pt => [Math.round(p[0] + n[0]), Math.round(p[1] + n[1])];
+    sides.forEach((s, k) => {
+      for (const [p, q] of s.on) out.push({ outer: [p, q, by(q, s.n), by(p, s.n)] });
+      // Round a corner both of whose sides run along the wall, out to where the two strips' far edges meet.
+      const t = sides[(k + 1) % sides.length] as (typeof sides)[number];
+      if (!s.on.some(([, q]) => q === s.b) || !t.on.some(([p]) => p === t.a)) return;
+      const dot = (s.n[0] * t.n[0] + s.n[1] * t.n[1]) / (thickness * thickness);
+      if ((s.n[0] * t.n[1] - s.n[1] * t.n[0]) * turn <= 0 || dot < -0.9) return;
+      const mitre: Pt = [(s.n[0] + t.n[0]) / (1 + dot), (s.n[1] + t.n[1]) / (1 + dot)];
+      out.push({ outer: [s.b, by(s.b, s.n), by(s.b, mitre), by(s.b, t.n)] });
+    });
+  }
+  return out;
+}
