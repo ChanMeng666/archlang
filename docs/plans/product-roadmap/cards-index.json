@@ -383,7 +383,7 @@
     {"id":"RM9.444","title":"文档站部署后也可能缺脚本，而检查看不到（#2146）","status":"doing","depends":"依赖 RM9.442 合并并看过几次部署","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-444"},
     {"id":"RM9.445","title":"演练场：房间卡片与视图动画的评审余项（#2088、#2150）","status":"todo","depends":"依赖无","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-445"},
     {"id":"RM9.446","title":"净空、净高、楼梯提示与曲线标注的评审余项（#2160、#2166、#2147）","status":"done","depends":"依赖无（RM9.435、RM9.438 已合）","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-446"},
-    {"id":"RM9.447","title":"给语言说明和演练场首次加载腾地方","status":"doing","depends":"依赖无；排在 [RM9.432](#rm9-432) 第二个 PR 之前","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-447"},
+    {"id":"RM9.447","title":"给语言说明和演练场首次加载腾地方","status":"doing","depends":"依赖无","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-447"},
     {"id":"RM9.448","title":"3D：带坡度的 `roof polygon` 作用于上一层的评审余项（#2170）","status":"todo","depends":"依赖 RM9.440 第一部分（#2181）先合（同改 `mesh/`）","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-448"},
     {"id":"RM9.449","title":"洁具与家具检查里没有计费的循环","status":"todo","depends":"依赖 RM9.446（#2182）先合","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-449"},
     {"id":"RM9.450","title":"楼梯、翼部衬面与门头提示的评审余项（#2182、#2179、#2166）","status":"todo","depends":"依赖 RM9.446（#2182）先合","rulings":["RM-D407"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-450"},
