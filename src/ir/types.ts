@@ -827,6 +827,12 @@ export interface RRoof extends RBase {
    *  Read by `describe --facts depends` and by the lint rules `opening-head-slope` and `roof-conflict`. Internal. */
   _follows?: string;
   /**
+   * The declared lining (`ceiling`): the height it would peak at with no `flat`, mm above the storey's finished
+   * floor, and whether it writes its own `slope` instead of running parallel to the roof. `W_STAIR_HEADROOM_LOW`
+   * reads which clauses raise it. Internal.
+   */
+  _lining?: { peak: number; slope: boolean };
+  /**
    * The declared planes (`roof … ridge|rise|edges … pitch …`), present only when the statement
    * declares them: the exterior planes first, then the interior ceiling's patches. Data for
    * downstream readers (clear height, the 3D preview); only the opt-in overlays read them for the sheet.
