@@ -112,7 +112,8 @@ export function mirroredDoors(storeys: readonly Storey[]): Array<ReadonlySet<str
     const doors = ir.elements.filter((e): e is RDoor => e.kind === "door" && isBypass(e));
     const ids = new Set<string>();
     if (doors.length === 0) return ids;
-    // Each door carries its own host, so it draws the same with nothing else on the page.
+    // Each door carries its own host, so it draws the same with nothing else on the page. These are
+    // the fields `ResolvedPlan` requires; `_heightsAuthored` is handed on for its type, never read.
     const { name, units, grid, north, storeyHeight, elevation, _heightsAuthored } = ir;
     const base = { name, units, grid, north, storeyHeight, elevation, _heightsAuthored };
     const bare = { ...base, walls: [], elements: doors };
@@ -122,7 +123,9 @@ export function mirroredDoors(storeys: readonly Storey[]): Array<ReadonlySet<str
       if (n.prim.t === "polygon" && n.paint.stroke !== undefined) panels.set(n.elementId, n.prim.pts);
     }
     for (const d of doors) {
-      const s = d.host ? core.doorSwing({ at: d.at, width: d.width, hinge: "left", swing: "in", host: d.host }) : null;
+      // A door on no wall cuts none, so the scene has no opening for it.
+      if (!d.host) continue;
+      const s = core.doorSwing({ at: d.at, width: d.width, hinge: "left", swing: "in", host: d.host });
       const fixed = panels.get(d.id);
       if (!s || !fixed) return null;
       const [ux, uy] = [s.farJamb.x - s.hinge.x, s.farJamb.y - s.hinge.y];

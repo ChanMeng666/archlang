@@ -57,16 +57,27 @@ const drawnLeaves = (r: ReturnType<typeof adapted>, o: Opening) =>
 const leafNodes = (m: Mesh3D, id: string) =>
   m.nodes.filter((n) => n.kind === "door" && n.id === id && n.part !== "lining" && n.part !== "casing");
 
+/** A shell's corners in plan. */
+const planPts = (ps: readonly number[]): Pt[] =>
+  ps.flatMap((x, k) => (k % 3 === 0 ? [[x, ps[k + 2] as number] as Pt] : []));
+
+/** The foot and head of door `d`'s leaf, its lite apart. */
+const heights = (m: Mesh3D) => {
+  const ys = leafNodes(m, "d")
+    .filter((n) => n.part !== "glass")
+    .flatMap((n) => n.shells.flatMap((s) => s.positions.filter((_, k) => k % 3 === 1)));
+  return [Math.min(...ys), Math.max(...ys)];
+};
+
 /** The built leaves: a shell each, or a glazed panel's four frame members together. */
 function builtLeaves(m: Mesh3D, o: Opening) {
-  const plan = (ps: number[]): Pt[] => ps.flatMap((x, k) => (k % 3 === 0 ? [[x, ps[k + 2] as number] as Pt] : []));
   const nodes = leafNodes(m, o.id);
   const frame = nodes.find((n) => n.part === "frame");
-  if (!frame) return nodes.flatMap((n) => n.shells.map((s) => inFrame(o, plan(s.positions))));
+  if (!frame) return nodes.flatMap((n) => n.shells.map((s) => inFrame(o, planPts(s.positions))));
   return [0, 4].map((i) =>
     inFrame(
       o,
-      frame.shells.slice(i, i + 4).flatMap((s) => plan(s.positions)),
+      frame.shells.slice(i, i + 4).flatMap((s) => planPts(s.positions)),
     ),
   );
 }
@@ -116,6 +127,11 @@ describe("--doors plan stands a sliding door's leaves where the core draws them"
         const m = buildMesh(r.scene, { doors: "plan" });
         expect(checkShells(m).failures, name).toEqual([]);
         for (const n of leafNodes(m, "d")) expect(n.extras, name).toMatchObject({ pose: "plan", open: open ?? 0.5 });
+        // As tall as the closed leaf, and a lite on its own frame's mid-line.
+        expect(heights(m), name).toEqual(heights(buildMesh(r.scene)));
+        const lites = leafNodes(m, "d").filter((n) => n.part === "glass");
+        const vs = lites.flatMap((n) => n.shells.map((s) => inFrame(doorOf(r.scene), planPts(s.positions)).v));
+        if (kind === "glazed_sliding") expect(vs, name).toEqual(builtLeaves(m, doorOf(r.scene)).map((l) => l.v));
       }
   });
 
@@ -139,6 +155,21 @@ describe("--doors plan stands a sliding door's leaves where the core draws them"
         expectAsDrawn(r, o.id, `${kind}${frame}`);
       }
     }
+  });
+
+  it("a sliding door on no wall leaves the other doors of its storey open", () => {
+    const r = adapted(`plan "P" {
+  units mm
+  component unit() {
+    wall id=w exterior thickness 200 { (0,0) (9000,0) (9000,6000) (0,6000) close }
+    door id=d sliding at (3000,0) width 2000 wall w slide right open 0.25
+  }
+  component loose() { door sliding at (0,0) width 900 }
+  place unit() as a at (0,0) mirror x
+  place loose() as b at (20000,0)
+}
+`);
+    expect(r.scene.levels[0]!.openings.map((o) => [o.id, o.open, o.mirror])).toEqual([["a.d", 0.25, true]]);
   });
 
   it("reads the tracks of a mirrored storey that Plan JSON refuses to carry", () => {
