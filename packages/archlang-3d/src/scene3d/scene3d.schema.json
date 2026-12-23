@@ -429,6 +429,13 @@
           "const": true,
           "description": "The plan writes this wall's own height; absent when it takes its storey's."
         },
+        "line": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pt"
+          },
+          "description": "The wall's centreline as written, an arc in chords, a closed wall's back at its first point. Only on a storey with a flat roof that follows no wall."
+        },
         "thickness": {
           "$ref": "#/$defs/um"
         },

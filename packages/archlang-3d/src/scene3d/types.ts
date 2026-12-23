@@ -93,6 +93,12 @@ export interface Wall {
    * follows its underside.
    */
   heightAuthored?: true;
+  /**
+   * The wall's centreline as written, an arc in chords, a closed wall's back at its first point (card RM9.417):
+   * its own length, which its owned region does not tell, because a shared corner is one wall's. Only on a storey
+   * with a flat roof that follows no wall.
+   */
+  line?: Pt[];
   /** For a wall rejoined at the roof cut, the decision on the original body and openings. */
   followsRoof?: boolean;
   thickness: Um;

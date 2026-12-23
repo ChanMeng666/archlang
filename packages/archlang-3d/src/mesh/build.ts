@@ -2030,36 +2030,48 @@ function levelNodes(
         fire_clearance: "not modelled",
       });
     const slab = failed ? pieces : opened.flatMap((c) => c ?? []);
+    const refused = chimneys.flat.refused;
     const caps: Array<{ poly: Polygon; from: number }> = [];
-    const cut = slab.map((q) => {
-      const clear = chimneys.flat.split(
-        q,
-        through.flatMap((w) => w.solid),
-      );
-      for (const w of through) {
-        if (!clear || w.top >= top) continue;
-        const over = chimneys.flat.divide(q, w.solid);
-        if (!over) return null;
-        caps.push(...over.under.map((poly) => ({ poly, from: w.top })));
+    /** `slab` cut clear of the walls, `null` at the first piece that cannot be: it is then laid whole. */
+    const cutClear = (): Polygon[] | null => {
+      const solid = through.flatMap((w) => w.solid);
+      const out: Polygon[] = [];
+      for (const q of slab) {
+        const clear = chimneys.flat.split(q, solid);
+        if (!clear) return null;
+        out.push(...clear);
+        for (const w of through) {
+          if (w.top >= top) continue;
+          const over = chimneys.flat.divide(q, w.solid);
+          if (!over) return null;
+          caps.push(...over.under.map((poly) => ({ poly, from: w.top })));
+        }
       }
-      return clear;
-    });
-    const uncut = cut.some((c) => c === null);
-    if (uncut) roofRow("roof-walls-unresolved", "walls", { walls: through.map((w) => w.wall), reason: "not cut" });
+      return out;
+    };
+    const cut = cutClear();
+    if (!cut)
+      roofRow("roof-walls-unresolved", "walls", {
+        walls: through.map((w) => w.wall),
+        reason:
+          chimneys.flat.refused > refused
+            ? "exceeds the geometry budget"
+            : "the cut does not resolve: the outline crosses the walls too often, or its parts do not add up",
+      });
     const kept = (q: Polygon): boolean => {
       if (planArea([q]) > OVERLAP_MIN_UM2 && !thinStrip(q)) return true;
       roofRow("roof-flat-sliver", "omitted_mm2", planArea([q]) / (MM * MM));
       return false;
     };
     // A slab no wall goes through is laid as it is; what a cut leaves is looked at for slivers.
-    const laid = uncut || !through.length ? slab : cut.flatMap((c) => c ?? []).filter(kept);
+    const laid = cut && through.length ? cut.filter(kept) : slab;
     node(
       "roof",
       id,
       order,
       [
         ...laid.map((q) => prism(q, e + z, e + top)),
-        ...(uncut ? [] : caps.filter((c) => kept(c.poly)).map((c) => prism(c.poly, e + c.from, e + top))),
+        ...(cut ? caps.filter((c) => kept(c.poly)).map((c) => prism(c.poly, e + c.from, e + top)) : []),
       ],
       { form },
     );

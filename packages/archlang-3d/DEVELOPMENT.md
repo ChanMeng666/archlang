@@ -75,18 +75,21 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   (`assumedHeight`, `flat-roof.ts`). For a flat roof the plan writes, `flatHeight` decides. A `roof overhang` lies
   on the wall it follows (`Roof.wall`, which the adapter reads from the core's public `describe()`, `depends`,
   because the resolved plan keeps it in an underscore field). A `roof polygon` lies at the storey height when a
-  column, or a wall without a `height` of its own, stands under its outline (more than 1 cm² of it). Otherwise it
-  takes the height that the greatest length of wall inside the outline has, a wall's length being its plan area
-  there over its thickness. Two lengths tie when they differ by no more than the thicknesses of the walls counted
-  in both, added up (and 1 mm for rounding), because a corner belongs to one of the walls that meet in it; the
-  lower height is then taken.
+  column (more than 1 cm² of it), or a wall without a `height` of its own, stands under its outline. Otherwise it
+  takes the height that the greatest length of wall inside the outline has, measured along each wall's own line
+  (`Wall.line`, `lengthInside`), never on its owned region, whose corners go to the wall written first. Lengths
+  within 1 mm of each other are a tie, and the lower height is taken. An outline drawn within a wall's thickness
+  has the wall. A wall counts when more of it lies inside than the storey's thickest wall is thick, or all of it:
+  less is a neighbour that ends in a shared corner.
   A chimney never counts; without any wall it is the storey height. `roof-flat-height` ledgers the choice.
   `layFlat` ledgers a taller wall going through (`wall-through-roof`) and cuts the slab before the prisms are made:
   a closed chimney opens it, any other wall is cut out along its faces, and over a wall that ends within the
   slab's thickness only the part above it is laid. An opening of that wall that is open across the whole
-  thickness keeps the slab. These scans and cuts have an allowance of their own (`Chimneys.flat`); past it the
-  height is the storey's and the slab stays uncut (`roof-walls-unresolved`). `roof-flat-sliver` records the
-  offcuts left out.
+  thickness keeps the slab. These scans and cuts have an allowance of their own (`Chimneys.flat`), charged for
+  every corner, those of holes too; past it the height is the storey's and the slab stays uncut
+  (`roof-walls-unresolved`). It also stays uncut, with the same row, where a cut does not resolve: `cutUnder`
+  takes two crossings for each edge of the walls, which a comb-shaped outline over one long wall exceeds.
+  `roof-flat-sliver` records the offcuts left out.
   The ledger records omitted offcuts of 1 cm² or less or narrower than 1 mm (`roof-default-sliver`)
   and failed cuts (`roof-default-cut-unresolved`). A section or elevation names a room whose
   coverage it cannot resolve in `section-room-roof-cut-unresolved`.

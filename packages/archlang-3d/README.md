@@ -124,9 +124,11 @@ the roof. The sheet assumes a flat roof over the top storey's wall footprint whe
 It lies at the storey height, or on the walls where all of them are lower. A flat `roof overhang` you write
 lies on the wall it follows. A flat `roof polygon` lies at the storey height when a column, or a wall without
 a `height` of its own, stands under its outline. Otherwise it takes the height that the greatest length of
-wall inside the outline has. Lengths that differ by no more than the walls are thick are a tie, and the lower
-height is taken. A chimney never counts; without any wall the roof lies at the storey height. `assumptions`
-says which it was (`roof-flat-height`). A taller wall goes through a flat roof, and a closed chimney opens it.
+wall inside the outline has, measured along each wall's own line. Lengths within 1 mm of each other are a tie,
+and the lower height is taken. A chimney never counts, nor does a wall that only joins a wall under the outline
+and reaches no further in than the storey's thickest wall is thick. Without any wall the roof lies at the
+storey height. `assumptions` says which it was (`roof-flat-height`). A taller wall goes through a flat roof,
+and a closed chimney opens it.
 When at least one roof has planes and the roofs together cover less than half the footprint, the assumed
 flat roof covers the footprint outside those planes and stays over walls that keep the storey height.
 Under a declared plane, including one carried from below, the flat roof leaves rooms, walls cut by the

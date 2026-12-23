@@ -21,13 +21,18 @@
 - A flat roof lies on what carries it, no longer on the tallest wall of its storey (#2062). `roof overhang` lies
   on the wall it follows. A `roof polygon` without a pitch lies at the storey height when a column, or a wall
   without a `height` of its own, stands under its outline. Otherwise it takes the height that the greatest
-  length of wall inside the outline has; lengths that differ by no more than the walls are thick are a tie, and
-  the lower height is taken. A chimney never counts, and without any wall it is the storey height. The assumed
-  roof lies at the storey height, or on the walls when all of them are lower. A taller wall goes through
-  (`wall-through-roof`): the slab stops at its faces, and a closed chimney opens it along its outer face, as in
-  a pitched roof (`roof-opened-for-chimney`). The ledger gives the height and where it comes from when it is not
-  the tallest wall's or the walls differ (`roof-flat-height`). Scene3D v1 names the wall a flat `roof overhang`
-  follows in `Roof.wall`. A plan without a taller wall builds the same Mesh3D and GLB as before.
+  length of wall inside the outline has, measured along each wall's own line (`Wall.line`, new in Scene3D v1);
+  lengths within 1 mm of each other are a tie, and the lower height is taken. A chimney never counts, nor does a
+  wall that only joins a wall under the outline and reaches no further in than the storey's thickest wall is
+  thick. Without any wall it is the storey height. The assumed roof lies at the storey height, or on the walls
+  when all of them are lower. A taller wall goes through (`wall-through-roof`): the slab stops at its faces, and
+  a closed chimney opens it along its outer face, as in a pitched roof (`roof-opened-for-chimney`). A slab whose
+  cut round a wall does not resolve, such as a comb-shaped one over a long wall, stays whole
+  (`roof-walls-unresolved`). The ledger gives the height and where it comes from when it is not the tallest
+  wall's or the walls differ (`roof-flat-height`). Scene3D v1 names the wall a flat `roof overhang` follows in
+  `Roof.wall`. A flat roof that still lies on its storey's tallest wall builds the same Mesh3D and GLB as before;
+  every other one moves. It is lower than before, except where all the walls of the storey are lower than the
+  storey and a `roof polygon` stands over a column or over no wall: that one is higher, at the storey height.
 - A roof plan can now draw the gable over 20 low cellar walls from #1734 within the existing work limit.
   It skips visibility comparisons for wall tops proved hidden under one slope. A refusal, whether in the
   geometry or while placing labels, names lower storeys and walls with an explicit `height` when either

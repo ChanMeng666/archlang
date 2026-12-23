@@ -31,7 +31,7 @@ import {
   type RWall,
   type RWindow,
 } from "@chanmeng666/archlang";
-import { DEFAULT_CURVE_TOL_MM, floorCircleRing, floorRingOfEdges, tessellateLoops } from "../curves.js";
+import { DEFAULT_CURVE_TOL_MM, floorCircleRing, floorRingOfEdges, tessellateLine, tessellateLoops } from "../curves.js";
 import { assetFor, handedAt, isHandedAsset } from "../mesh/t0.js";
 import { um, umPoint } from "../units.js";
 import { inRing, measureJoints, type MixedHeightJoint, type Point, wallOwnership } from "../walls/ownership.js";
@@ -649,6 +649,12 @@ function levelOf(
     const wall = roofWalls?.get(r.id);
     return roofOf(r, source(r), ledger, planes, wall && standingWalls.has(wall) ? wall : undefined);
   });
+  // What a flat roof that follows no wall is laid by: the walls' own lengths (`flat-roof.ts`).
+  if (roofs.some((r) => r.form === "flat" && !r.wall))
+    walls.forEach((w, i) => {
+      const own = ir.walls[i];
+      if (own) w.line = tessellateLine(own, tol).map(umPoint);
+    });
   const roofWindows = of("roof_window").flatMap(({ id, roof, at, footprint }) => {
     if (!footprint.length) return [];
     const plane = retained.get(roof)?.findIndex((s) => inRing(at, s.ring));

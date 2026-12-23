@@ -408,6 +408,9 @@ function drawnIn(p: RoofPlane, boarded: (k: number) => boolean): Array<[Pt, Pt]>
   return kept ? edges : undefined;
 }
 
+/** Every corner of a polygon, its holes' too: what a cut or a triangulation goes over. */
+const cornersOf = (p: Polygon): number => (p.holes ?? []).reduce((n, h) => n + h.length, p.outer.length);
+
 /** Charge the candidate scans and the edge pairs of each local split before doing it. One
  * allowance per mesh, including carried roofs. No line of a flue is extended across a plane. */
 export class RoofCuts {
@@ -430,8 +433,10 @@ export class RoofCuts {
     const [a, b] = [this.bounds(p), this.bounds(q)];
     if (!a || !b || !this.charge(1)) return undefined;
     if (!(a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1)) return 0;
-    const corners = (r: Polygon): number => (r.holes ?? []).reduce((n, h) => n + h.length, r.outer.length);
-    return this.charge(corners(p) * corners(q)) ? overlapArea(p, q) : undefined;
+    const [m, n] = [cornersOf(p), cornersOf(q)];
+    // Each hole is joined to its outline by a scan of all the corners before the triangles are compared.
+    const joins = (p.holes?.length ?? 0) * m + (q.holes?.length ?? 0) * n;
+    return this.charge(m * n + joins) ? overlapArea(p, q) : undefined;
   }
 
   private bounds(p: Polygon): ReturnType<typeof box> | undefined {
@@ -463,7 +468,7 @@ export class RoofCuts {
       if (bounds.x0 < b.x1 && b.x0 < bounds.x1 && bounds.y0 < b.y1 && b.y0 < bounds.y1) here.push(h);
     }
     if (!here.length) return whole;
-    const n = here.reduce((sum, h) => sum + h.outer.length, poly.outer.length);
+    const n = here.reduce((sum, h) => sum + cornersOf(h), cornersOf(poly));
     if (!this.charge(n * n)) return null;
     const split = cutUnder(poly, here, "roof-opening");
     if (!split?.clear.every((p) => tidyRings(p))) return null;
