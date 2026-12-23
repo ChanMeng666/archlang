@@ -13,7 +13,7 @@ import { adaptPlan, type Scene3D } from "../src/index.js";
 import { type RoofLine, type RoofPlan, roofPlan, roofPlanLooks } from "../src/roofplan/plan.js";
 import { levelFigure, MAX_VIEW_LOOKS } from "../src/section/draw.js";
 import { REPO, WORLD } from "./corpus.js";
-import { check, FAULTS, type Read, surfacesOf } from "./roof-plan-oracle.js";
+import { check, FAULTS, type Read, surfacesOf, visibleDetails } from "./roof-plan-oracle.js";
 
 const ROOFS = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "roofs");
 const CORE = join(REPO, "test", "fixtures", "roof-planes");
@@ -491,6 +491,53 @@ describe("the oracle finds nothing wrong on any plan that declares roof planes, 
     for (const name of ["main-and-wing", "measured-living-room", "courtyard", "set-back"])
       expect(counts(name).meetings, name).toBeGreaterThan(0);
   }, 60_000);
+});
+
+describe("a wing joined to its house, turned or mirrored, is drawn as the straight one", () => {
+  const HOUSE = `plan "House with a wing" {
+  units mm
+  height 2600
+  wall id=main exterior thickness 400 { (0,4000) (9000,4000) (9000,11000) (0,11000) close }
+  wall id=wing exterior thickness 400 { (4000,0) (9000,0) (9000,4000) (4000,4000) close }
+  room id=hall polygon (0,4000) (9000,4000) (9000,11000) (0,11000)
+  room id=bed polygon (4000,0) (9000,0) (9000,4000) (4000,4000)
+  roof overhang 400 wall main edges eave verge eave verge pitch 37 eaves 1250
+  roof overhang 350 wall wing edges verge eave verge eave pitch 22 eaves 2600
+}`;
+  /** (x, y) → ((x·c − y·s)/d, (x·s + y·c)/d), `m` −1 with x reversed first. */
+  const turned = (c: number, s: number, d: number, m: 1 | -1): string =>
+    HOUSE.replace(/\((\d+),(\d+)\)/g, (_, x, y) => {
+      const [a, b] = [m * Number(x), Number(y)];
+      return `((${a * c - b * s})/${d},(${a * s + b * c})/${d})`;
+    });
+  it.each([
+    [1, 0, 1, 1],
+    [1, 0, 1, -1],
+    [5, 12, 13, 1],
+    [5, 12, 13, -1],
+    [12, 5, 13, 1],
+    [-12, 5, 13, 1],
+    [-5, -12, 13, 1],
+    [3, 4, 5, -1],
+    [20, 21, 29, 1],
+  ] as const)("direction (%i, %i)/%i, x times %i", (c, s, d, m) => {
+    const src = turned(c, s, d, m);
+    const scene = sceneOf(src);
+    const rp = planOf(scene);
+    expect(rp.lines.filter((l) => l.kind === "valley")).toHaveLength(2);
+    expect(rp.meetings).toEqual([]);
+    const straight = planOf(sceneOf(HOUSE));
+    expect(rp.lines.map((l) => l.kind).sort()).toEqual(straight.lines.map((l) => l.kind).sort());
+    const { wrong } = check(rp, surfacesOf(src, WORLD, scene));
+    expect(Object.values(wrong).flat()).toEqual([]);
+  });
+
+  it("the oracle lets an edge go unpaired only where the core joins the two roofs", () => {
+    const read = surfacesOf(HOUSE, WORLD, sceneOf(HOUSE));
+    expect(() => visibleDetails(read)).not.toThrow();
+    const apart = { ...read, surfaces: read.surfaces.map((s) => ({ ...s, joined: new Set<string>() })) };
+    expect(() => visibleDetails(apart)).toThrow("unpaired edge");
+  });
 });
 
 describe("each fault planted is found, and only once it is planted", () => {

@@ -16,7 +16,9 @@
   draws the valleys as thin solid lines and no longer says the meeting is not declared. The ledger lists each valley
   (`roof-valley-from-planes`), and Scene3D v1 names the new edges `valley` and `cheek` in `RoofPlane.edges`. A plan
   without such a wing builds the same Mesh3D and GLB as before. A wing as high as the main ridge is still drawn as
-  declared.
+  declared. A roof window that reaches past the wing's eaves line or a valley is left out and listed
+  (`roof-window-under-wing-omitted`). A roof plan with six or more wings on one side of a house can pass the limit
+  on its work and be refused.
 - A flat roof lies on the walls that carry it, no longer on the tallest wall of its storey (#2062). `roof
   overhang` lies on its wall ring. A `roof polygon` without a pitch lies on the walls under its outline, at the
   height most of them have when they differ, or at the storey height when there are none. The assumed roof lies

@@ -183,6 +183,10 @@ export function wallUnder(r: RRoof, walls: readonly RWall[]): string | undefined
   return best?.id;
 }
 
+/** A roof's planes as the plan declares them, whatever wing meets it. */
+export const declaredPlanes = (r: RRoof): RoofPlane[] =>
+  (r.surfaces ?? []).flatMap((s) => (s.kind === "roof" ? (planeOf(s, r, undefined) ?? []) : []));
+
 /** A resolved roof → its Scene3D record: its declared planes, else the flat roof the preview lays. */
 export function roofOf(
   r: RRoof,

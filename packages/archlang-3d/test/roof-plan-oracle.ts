@@ -41,6 +41,8 @@ interface Surface {
   outline?: boolean[];
   datum?: { z: number; line?: [P, P] };
   slope?: [number, number];
+  /** The roofs the core joins this one's roof to (`roofValleys`), by key. */
+  joined?: ReadonlySet<string>;
 }
 
 const near = (p: P, a: P, b: P): number => {
@@ -111,10 +113,14 @@ export function surfacesOf(source: string, world: World, scene: Scene3D): Read {
     if (!ir) continue;
     const up = ir.elevation * 1000;
     const roofs = ir.elements.filter((e) => e.kind === "roof");
-    const joined = roofValleys(ir).surfaces;
+    const { surfaces: joined, meetings } = roofValleys(ir);
+    const keyOf = (r: (typeof roofs)[number]): string => `${level}#${roofs.indexOf(r)}`;
     roofs.forEach((roof, n) => {
       if (roof.kind !== "roof") return;
       const outline = roof.ring.map((p): P => [p.x * 1000, p.y * 1000]);
+      const beside = new Set(
+        meetings.flatMap((m) => (m.main === roof ? [keyOf(m.wing)] : m.wing === roof ? [keyOf(m.main)] : [])),
+      );
       outlines.push({ key: `${level}#${n}`, ring: outline });
       (joined.get(roof) ?? roof.surfaces ?? [])
         .filter((s) => s.kind === "roof")
@@ -124,6 +130,7 @@ export function surfacesOf(source: string, world: World, scene: Scene3D): Read {
           const { z, slope } = threePoint(ring, at);
           out.push({
             key: `${level}#${n}`,
+            joined: beside,
             plane,
             rings: [ring],
             z,
@@ -243,7 +250,8 @@ export function visibleDetails(read: Read): Detail[] {
       const middle: P = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       const twin = read.surfaces.find((o) => o !== s && o.key === s.key && onEdgeOf(middle, o));
       if (!twin) {
-        const across = others.filter((o) => o.at && onEdgeOf(middle, o));
+        // Only a roof the core joins to this one can stand on its interior edge.
+        const across = others.filter((o) => o.at && s.joined?.has(o.key) && onEdgeOf(middle, o));
         const level = across.find((o) => Math.abs(o.z(...middle) - s.z(...middle)) <= TOL);
         if (level) {
           if (read.surfaces.indexOf(s) < read.surfaces.indexOf(level)) candidates.push([kind, a, b, level]);

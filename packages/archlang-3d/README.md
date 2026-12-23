@@ -168,7 +168,8 @@ roof and solid elsewhere. A visible `north` setting adds a north point. The shee
 Where roofs overlap without meeting at valleys, the higher one at each point hides the other. The sheet explains when the
 meeting is undeclared. If the roofs cross, the line where they cross is not drawn. The sheet also
 reports wholly hidden roofs and the number of labels that did not fit. A fully hidden window
-gets one `roof-plan-window-hidden` row with its id in the JSON ledger. A roof without planes
+gets one `roof-plan-window-hidden` row with its id in the JSON ledger. A window that reaches past the line
+where a wing's roof meets the main one gets `roof-window-under-wing-omitted` instead, and is not drawn. A roof without planes
 contributes its outline and nothing else. The `--json` assumptions list further omissions including
 gutters and downpipes, tiles and membranes, rafters and purlins, dormers and parapets.
 
