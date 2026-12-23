@@ -4,6 +4,12 @@
 
 ### Added
 
+- Each `roof_window` opens the roof in the 3D preview, with a 40 mm frame and a pane in the slope (#1608). The
+  GLB names them `roof:<id>:frame` and `roof:<id>:glass`. Both hide and show with the roof. The replay page
+  shows the opening and its frame without the glass. The frame's size is a default
+  (`roof-window-frame-default`); a window too small for it, one that overlaps another and one a
+  chimney passes through are not built (`roof-window-omitted`). A plan without a roof window builds the same
+  Mesh3D and GLB as before.
 - `--doors plan` opens doors that slide as the plan draws them, at their `open` (half open where the plan
   writes none; card RM9.145, issue #1605). A `barn` leaf parks on its `swing` face of the wall beside the
   doorway, a `pocket` leaf inside the wall, and `slide both` parks one leaf past each jamb. A `sliding` or
@@ -13,11 +19,6 @@
   in a thin wall) `door-leaf-thinner`. Scene3D v1 carries `Opening.open`, and `mirror` on a reflected
   `sliding` or `glazed_sliding` door; a Scene3D without `open` still builds those doors closed. The default
   build (closed doors) keeps its Mesh3D and GLB bytes.
-- Each `roof_window` opens the roof in the 3D preview, with a 40 mm frame and a pane in the slope (#1608). The
-  GLB names them `roof:<id>:frame` and `roof:<id>:glass`. Both hide and show with the roof. The replay page
-  shows the opening and its frame without the glass. The frame's size is a default
-  (`roof-window-frame-default`); a window too small for it leaves the roof closed (`roof-window-omitted`).
-  A plan without a roof window builds the same Mesh3D and GLB as before.
 - `archlang3d build --storey <n|all>` exports one storey to GLB at its original height.
   As in `view`, 1 selects the lowest storey, including a cellar. The default is still the whole building.
 
@@ -26,21 +27,30 @@
 - A closed `barn` or `pocket` door written `slide both` is two leaves that meet at the middle of the doorway,
   no longer one panel, and walking up to it moves each leaf past its own jamb (card RM9.431). The Mesh3D and GLB
   of a plan with such a door change; every other plan keeps its bytes.
-- A flat roof lies on the walls that carry it, no longer on the tallest wall of its storey (#2062). `roof
-  overhang` lies on its wall ring. A `roof polygon` without a pitch lies on the walls under its outline, at the
-  height most of them have when they differ, or at the storey height when there are none. The assumed roof lies
-  at the storey height, or on the walls when all of them are lower. A taller wall goes through
-  (`wall-through-roof`), and a closed chimney opens the slab along its outer face, as in a pitched roof
-  (`roof-opened-for-chimney`). The ledger gives the height and where it comes from when it is not the tallest
-  wall's (`roof-flat-height`). Scene3D v1 names a flat roof's own wall in `Roof.wall`. A plan without a taller
-  wall builds the same Mesh3D and GLB as before.
+- A flat roof lies on what carries it, no longer on the tallest wall of its storey (#2062). `roof overhang` lies
+  on the wall it follows. A `roof polygon` without a pitch lies at the storey height when a column, or a wall
+  without a `height` of its own, stands under its outline. Otherwise it takes the height that the greatest
+  length of wall inside the outline has, measured along each wall's own line (`Wall.line`, new in Scene3D v1);
+  lengths within 1 mm of each other are a tie, and the lower height is taken. A wall counts when more of it lies
+  inside than the storey's thickest wall is thick (and 1 mm for rounding), or all of it: less is a neighbour that
+  ends in a shared corner. A chimney never counts. Without any wall it is the storey height. The assumed roof
+  lies at the storey height, or on the walls when all of them are lower. A taller wall goes through
+  (`wall-through-roof`): the slab stops at its faces, and a closed chimney opens it along its outer face, as in a
+  pitched roof (`roof-opened-for-chimney`). A slab whose cut round a wall does not resolve, such as a comb-shaped
+  one over a long wall, stays whole (`roof-walls-unresolved`). The ledger gives the height and where it comes
+  from when it is not the tallest wall's or the walls differ (`roof-flat-height`). Scene3D v1 names the wall a
+  flat `roof overhang` follows in `Roof.wall`. A flat roof that still lies on its storey's tallest wall keeps its
+  geometry, in Mesh3D and in GLB, though the ledger can gain a `roof-flat-height` row; every other one moves. It
+  is lower than before, except where all the walls of the storey are lower than the storey and a `roof polygon`
+  stands over a column or over no wall: that one is higher, at the storey height.
 - A wall or a post only partly under the storey above reaches the roof where it is clear of it (#2063). The
   whole wall used to keep its storey's height, which left a gap at the eaves and an open gable beside a loft.
   The part under the storey above is unchanged.
 - A stair along a wall no longer gets a balustrade because the wall has a window there (#2068). A window with
   wall under it closes the side as the wall does; a door, a passage and a window down to the floor leave it
-  open, unless the tread there is already at the opening's head. The ledger says how a window beside the climb
-  was read (`stair-side-beside-opening`).
+  open, unless the tread there is already at the opening's head. In a wall whose written height the tread has
+  reached, any opening leaves it open. The ledger says how a window beside each flight or landing was read
+  (`stair-side-beside-opening`).
 - A roof plan can now draw the gable over 20 low cellar walls from #1734 within the existing work limit.
   It skips visibility comparisons for wall tops proved hidden under one slope. A refusal, whether in the
   geometry or while placing labels, names lower storeys and walls with an explicit `height` when either

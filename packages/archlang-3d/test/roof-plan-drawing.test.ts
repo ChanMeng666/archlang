@@ -838,6 +838,7 @@ describe("roof window outlines", () => {
       "L1/roof:southLight:glass",
     ]);
     expect(whole.nodes.every((n) => cut.nodes.some((m) => m.key === n.key))).toBe(true);
+    expect(cut.assumptions.filter((x) => x.kind !== "roof_window")).toEqual(whole.assumptions);
     expect(drawn("gable-cottage").scene.levels[0]).not.toHaveProperty("roofWindows");
   });
 

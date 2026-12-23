@@ -964,7 +964,7 @@ export const roof: ElementDef = {
 };
 
 /** The indices of `ring` clockwise on the page (positive shoelace, y down), its least-y, then least-x, vertex first. */
-function faceOrder(ring: readonly Point[]): number[] {
+export function faceOrder(ring: readonly Point[]): number[] {
   const idx = ring.map((_, i) => i);
   if (polygonSignedArea2(ring) < 0) idx.reverse();
   const first = idx.reduce((b, i, k) => {

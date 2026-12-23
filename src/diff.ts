@@ -40,6 +40,7 @@ import {
   roofWindowDetail,
 } from "./diff-roofs.js";
 import { EDGE_EPS_MM, isMove, offsetPhrase, ringTranslationOf, translationOf } from "./diff-shape.js";
+import { keepHalfOf } from "./keep.js";
 
 /** A room's area may drift by this much (m²) before it counts as resized. */
 const AREA_EPS_M2 = 0.05;
@@ -327,10 +328,54 @@ const spacesPhrase = (s: readonly string[]) => (s.length === 0 ? "nothing" : s.j
 const listPhrase = (s: readonly string[]) =>
   s.length <= 2 ? s.join(" and ") : `${s.slice(0, -1).join(", ")} and ${s[s.length - 1]}`;
 
+/** A derived wall's centreline as text, whichever end (or, closed, vertex) it is read from, each
+ *  coordinate on the 0.001 mm lattice so a sum's last bit decides nothing. It holds no arc:
+ *  `walls from rooms` derives straight runs only. */
+function centrelineKey(w: DiffWallFact): string {
+  const pts = w.points.map((p) => [keepHalfOf(p.x), keepHalfOf(p.y)] as const);
+  const read = (ps: typeof pts): string => {
+    let k = 0;
+    if (w.closed)
+      ps.forEach(([x, y], i) => {
+        if (x < ps[k]![0] || (x === ps[k]![0] && y < ps[k]![1])) k = i;
+      });
+    return JSON.stringify([w.category, w.closed, ...ps.slice(k), ...ps.slice(0, k)]);
+  };
+  const [f, b] = [read(pts), read([...pts].reverse())];
+  return f < b ? f : b;
+}
+
+/**
+ * The before-side walls whose partner has another key, before key to after key. A wall `walls from
+ * rooms` derived is named by its rooms, so a renamed, split or merged room renames a wall that
+ * stands where it stood. Those no name pairs, pair by the same centreline in the same
+ * category, when it is the only one on each side. Authored walls never do: their id is written.
+ * A wall both renamed and moved stays removed and added. Linear in the walls' points.
+ */
+function renamedWalls(before: readonly DiffWallFact[], after: readonly DiffWallFact[]): Map<string, string> {
+  const alone = (ws: readonly DiffWallFact[], others: readonly DiffWallFact[]): Map<string, string | null> => {
+    const named = new Set(others.map((w) => w.key));
+    const out = new Map<string, string | null>();
+    for (const w of ws) {
+      if (w.id !== undefined || named.has(w.key)) continue;
+      const k = centrelineKey(w);
+      out.set(k, out.has(k) ? null : w.key);
+    }
+    return out;
+  };
+  const b = alone(after, before);
+  const out = new Map<string, string>();
+  for (const [k, from] of alone(before, after)) {
+    const to = b.get(k);
+    if (from !== null && to) out.set(from, to);
+  }
+  return out;
+}
+
 /**
  * The wall section. Walls pair by their resolved id (a derived wall's internal name is
- * stable while its rooms keep their ids); one map lookup per wall, so linear in the wall
- * count. A wall placed by relation that moved or resized while one of its rooms did is
+ * stable while its rooms keep their ids), then as {@link renamedWalls} says; one map lookup per
+ * wall, so linear in the wall count. A wall placed by relation that moved or resized while one of its rooms did is
  * listed as FOLLOWING those rooms: `changedRooms` holds every room that moved, resized,
  * appeared or vanished, and a derived ring (which follows the whole room union) lists all of
  * them — at most rings × rooms entries, rings being a handful.
@@ -340,8 +385,15 @@ function diffWalls(
   after: readonly DiffWallFact[],
   changedRooms: ReadonlyMap<string, string>,
   geometricRooms: ReadonlySet<string>,
+  renames: ReadonlyMap<string, string>,
+  rowOf?: Map<string, WallChange>,
 ): WallChange[] {
   const out: WallChange[] = [];
+  // The key without the `@n` of a repeated id: the id a caller holding the resolved walls has.
+  const push = (w: DiffWallFact, row: WallChange): void => {
+    out.push(row);
+    rowOf?.set(w.key.replace(/@\d+$/, ""), row);
+  };
   const afterByKey = new Map(after.map((w) => [w.key, w]));
   const head = (w: DiffWallFact): Pick<WallChange, "name" | "id" | "derived" | "category"> => ({
     name: w.name,
@@ -354,25 +406,27 @@ function diffWalls(
     return ids.length > 0 ? ids : undefined;
   };
   for (const a of before) {
-    const b = afterByKey.get(a.key);
+    const key = renames.get(a.key) ?? a.key;
+    const b = afterByKey.get(key);
     if (!b) {
-      out.push({ ...head(a), change: "removed", lengthBeforeMm: wallLength(a), thicknessBeforeMm: a.thickness });
+      push(a, { ...head(a), change: "removed", lengthBeforeMm: wallLength(a), thicknessBeforeMm: a.thickness });
       continue;
     }
-    afterByKey.delete(a.key);
+    afterByKey.delete(key);
     const thick =
       a.thickness !== b.thickness ? { thicknessBeforeMm: a.thickness, thicknessAfterMm: b.thickness } : undefined;
-    const off = wallOffset(a, b);
+    // A renamed wall pairs by its centreline alone, which either end may start.
+    const off = key === a.key ? wallOffset(a, b) : { dx: 0, dy: 0 };
     const follows = followsOf(b);
     const tail = { ...(thick ?? {}), ...(follows ? { follows } : {}) };
     if (off && !isMove(off)) {
-      if (thick) out.push({ ...head(b), change: "rethickened", ...thick });
-    } else if (off) out.push({ ...head(b), change: "moved", offset: off, ...tail });
+      if (thick) push(b, { ...head(b), change: "rethickened", ...thick });
+    } else if (off) push(b, { ...head(b), change: "moved", offset: off, ...tail });
     else
-      out.push({ ...head(b), change: "resized", lengthBeforeMm: wallLength(a), lengthAfterMm: wallLength(b), ...tail });
+      push(b, { ...head(b), change: "resized", lengthBeforeMm: wallLength(a), lengthAfterMm: wallLength(b), ...tail });
   }
   for (const b of afterByKey.values())
-    out.push({ ...head(b), change: "added", lengthAfterMm: wallLength(b), thicknessAfterMm: b.thickness });
+    push(b, { ...head(b), change: "added", lengthAfterMm: wallLength(b), thicknessAfterMm: b.thickness });
   return out;
 }
 
@@ -397,6 +451,8 @@ interface HostSides {
   wallName: { before: (key: string | null) => string; after: (key: string | null) => string };
   /** A before-side room id as the after side names the room it paired with (itself when unpaired). */
   roomAfter: (id: string) => string;
+  /** A before-side wall key as the after side keys the wall it paired with (itself when unpaired). */
+  wallAfter: (key: string) => string;
 }
 
 function diffOpenings(
@@ -420,7 +476,7 @@ function diffOpenings(
     const hb = hosts.after.get(b.id);
     const wallA = ha?.wall ?? null;
     const wallB = hb?.wall ?? null;
-    const hostMoved = wallA !== wallB || ha?.relation !== hb?.relation;
+    const hostMoved = (wallA === null ? null : hosts.wallAfter(wallA)) !== wallB || ha?.relation !== hb?.relation;
     const sa = spacesOf(a);
     const sb = spacesOf(b);
     // Compared through the room pairing: under a shifted auto-id the same id names another
@@ -494,12 +550,15 @@ export interface AreaFact {
  * - `rooms`: each side's rooms by id (the first of a repeated id, as `impact` reads elements), for
  *   a room row `impact` classifies itself (added or removed by id, or changed in another field).
  * - `totals`: each side's floor area and net floor area.
+ * - `wallRows`: each wall row by the resolved id it stands for, the before side's when it was removed.
+ *   A derived wall's name does not tell two instances of a component apart; its id does.
  * - `roofs`: the roof comparison behind `roofs` and `roofWindows` (RM9.308), with its pairs.
  */
 export interface DiffAreas {
   pairs: Map<RoomChange, { before?: AreaFact; after?: AreaFact }>;
   rooms: { before: Map<string, AreaFact>; after: Map<string, AreaFact> };
   totals: { before: AreaFact; after: AreaFact };
+  wallRows: Map<string, WallChange>;
   roofs?: RoofDiff;
 }
 
@@ -607,7 +666,9 @@ export function diffSides(
   // A before room with no partner maps to a name no after-side room can carry, so a door
   // into a removed room never reads as joining an added one that reused its id.
   for (const [a, b] of pairs) if (a) pairedAfter.set(a.id, b ? b.id : `${a.id} (removed)`);
+  const renames = renamedWalls(fabricBefore.walls, fabricAfter.walls);
   const hosts: HostSides = {
+    wallAfter: (key) => renames.get(key) ?? key,
     roomAfter: (id) => pairedAfter.get(id) ?? id,
     before: fabricBefore.hosts,
     after: fabricAfter.hosts,
@@ -631,7 +692,7 @@ export function diffSides(
     changedRooms.set(r.id, r.label ?? r.id);
     if (r.change === "moved" || r.change === "resized") geometricRooms.add(r.id);
   }
-  base.walls = diffWalls(fabricBefore.walls, fabricAfter.walls, changedRooms, geometricRooms);
+  base.walls = diffWalls(fabricBefore.walls, fabricAfter.walls, changedRooms, geometricRooms, renames, areas?.wallRows);
 
   const afterFurn = new Map(after.furniture.map((f) => [f.id, f]));
   for (const f of before.furniture) {

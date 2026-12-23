@@ -93,6 +93,12 @@ export interface Wall {
    * follows its underside.
    */
   heightAuthored?: true;
+  /**
+   * The wall's centreline as written, an arc in chords, a closed wall's back at its first point (card RM9.417):
+   * its own length, which its owned region does not tell, because a shared corner is one wall's. Only on a storey
+   * with a flat roof that follows no wall.
+   */
+  line?: Pt[];
   /** For a wall rejoined at the roof cut, the decision on the original body and openings. */
   followsRoof?: boolean;
   thickness: Um;
@@ -300,8 +306,8 @@ export interface Roof {
   form: "flat" | "gable" | "mono" | "edges";
   ring: Ring3;
   /**
-   * A flat roof's own wall (card RM9.417): the id of the standing closed wall the outline runs parallel to all
-   * the way round, as `roof overhang` lays it. Absent when there is none, and on a pitched roof.
+   * The wall of this level a flat `roof overhang` follows (card RM9.417), as the core's `describe()` names it
+   * (`depends`). Absent on a `roof polygon`, whatever its outline runs along, and on a pitched roof.
    */
   wall?: string;
   provenance: Provenance;

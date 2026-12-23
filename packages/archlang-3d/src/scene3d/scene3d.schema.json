@@ -429,6 +429,13 @@
           "const": true,
           "description": "The plan writes this wall's own height; absent when it takes its storey's."
         },
+        "line": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pt"
+          },
+          "description": "The wall's centreline as written, an arc in chords, a closed wall's back at its first point. Only on a storey with a flat roof that follows no wall."
+        },
         "thickness": {
           "$ref": "#/$defs/um"
         },
@@ -781,7 +788,7 @@
         },
         "wall": {
           "$ref": "#/$defs/id",
-          "description": "A flat roof's own wall: the closed wall of this level its outline runs parallel to all the way round, as roof overhang lays it."
+          "description": "The wall of this level a flat roof overhang follows, as the core's describe() names it (depends). Absent on a roof polygon."
         },
         "provenance": {
           "$ref": "#/$defs/provenance"
