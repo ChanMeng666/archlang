@@ -147,6 +147,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/datum-ground.test.ts` — `datum level <n>` and `site { … ground <mm> }` (borrow plan BW11, issue #1106): what each storey's `describe().heights` reports, that nothing else moves (the drawing, the 3D-feeding `--view`, `lint()`), the refusals,... Imports `src/index.ts`, `src/parser.ts`, `src/plan-json.ts`, `src/registry.ts`, `test/helpers/rectilinear-rooms-law.ts`.
 - `test/datum.test.ts` — The **vertical datum layer** — heights, sills and heads. Imports `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `test/helpers/diag.ts`.
 - `test/defect-corpus.test.ts` — defect corpus: shape. Imports `src/index.ts`.
+- `test/deploy-bridge.test.ts` — `scripts/deploy-bridge.mjs` and `scripts/probe-deploy.mjs` (RM9.442): the playground's two-version deploy.
 - `test/deploy-workflow-trust.test.ts` — Cloudflare deploys accept only an exact green main commit selected by trusted event metadata.
 - `test/describe-centreline-at.test.ts` — `describe()`'s `centreline_at` (issue #401): where a `between` door or cased opening landed. Imports `src/analyze.ts`, `src/index.ts`, `test/helpers/d4-oracle.ts`.
 - `test/describe-clearances-catalogue-front.test.ts` — `describe --facts clearances`: each piece of furniture carries the front clearance the catalogue lists for its category (`furniture[].catalogue_front_mm`), read through the `frontClearanceMm` that `W_FURN_CLEARANCE` r... Imports `src/fixtures-catalog.ts`, `src/index.ts`, `test/helpers/cli.ts`.
