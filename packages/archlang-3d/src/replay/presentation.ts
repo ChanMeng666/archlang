@@ -7,7 +7,6 @@ import {
   type PerspectiveCamera,
   Raycaster,
   type Scene,
-  Vector2,
   type Vector3,
   type WebGLRenderer,
 } from "three";
@@ -19,6 +18,7 @@ import { doorLeaves } from "./leaves.js";
 import { lighting, type Daylight } from "./lighting.js";
 import type { ReplayNode } from "./payload.js";
 import type { ViewState } from "./mount.js";
+import { aimRay } from "./pick.js";
 import type { WalkPose } from "./walk.js";
 
 export interface PresentationOptions {
@@ -100,7 +100,7 @@ export function presentation(
     blocked: (from, to) => leaves.blocked(from, to, automatic),
     toggle(x, y) {
       if (disposed || !enabled()) return;
-      ray.setFromCamera(new Vector2(2 * x - 1, 1 - 2 * y), camera);
+      aimRay(ray, camera, x, y);
       const first = ray.intersectObjects(
         solids.filter((m) => m.visible && m.parent?.visible),
         false,

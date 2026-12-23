@@ -43,8 +43,10 @@
  *   follow it to the slope (ledgered `roof-over-storey-above`);
  * - a demolished wall (B3a): its own pieces [e, e + h], a ghost keyed `wall:<id>:demolish` with
  *   `extras.status` "demolish", never one of the standing walls;
- * - door: leaves 40 mm thick, [e + sill, e + head]. Closed by default (Q11): the core's leaves for a
- *   swinging door, one panel across the jambs for every other kind. `doors: "plan"` (`--doors plan`)
+ * - door: leaves 40 mm thick, [e + sill, e + head]; standing open, a bypass panel is 18 mm and a
+ *   pocket's leaf at most half its wall (ledgered `door-leaf-thinner`). Closed by default (Q11): the
+ *   core's leaves for a swinging door, two of half the width for a `slide both` pair (card RM9.431),
+ *   one panel across the jambs for every other kind. `doors: "plan"` (`--doors plan`)
  *   swings each of the core's leaves to the pose the plan draws (`openLeaf`) and stands a door that
  *   slides at its `open` (`door-slide.ts`, card RM9.145); a `bifold` or `garage` door (or an older
  *   Scene3D without the leaf's open tip or the door's `open`) keeps its closed panel, ledgered. The 3D
@@ -99,6 +101,8 @@
  *   level [e + 5 mm, e + 5 mm + 1100 mm] (`voidRailPieces`, every default ledgered); over a stretch
  *   where a stair built below stands in its room, only its top rail, unless a stair solid stands in
  *   that too (`void-rail-trimmed-at-stair`).
+ * On a storey at a ground the plan declares, what lies or stands outdoors is on that ground instead of the
+ * floor (card RM9.427, `site-ground.ts`).
  * The ground round the building is the viewer's, never a node (`GROUND_PLANE`, `materials.ts`); the
  * ledger says so.
  */
@@ -126,6 +130,7 @@ import {
   tidyRings,
   where as ringWhere,
 } from "./extrude.js";
+import { declaredPlane, dugUnder, hanging, stairsOnGround, storeyGround, type StoreyGround } from "./site-ground.js";
 import { coveredBy, cutUnder, overWall, planArea, type Rect, rectMinus, slabRegion, unionRing } from "./slab.js";
 import { BYPASS_LEAF_MM, glazedPanel, slidLeaves } from "./door-slide.js";
 import { storeyTrim, type TrimInput } from "./openings.js";
@@ -841,6 +846,19 @@ function openRoofs(
   if (sink) update(sink.leftOut);
 }
 
+/** A placed piece `by` µm higher. */
+function shifted(piece: ReturnType<typeof fittedFurniture>[number], by: number): typeof piece {
+  if (!piece) return piece;
+  const up = (s: Shell): Shell => ({ ...s, positions: s.positions.map((v, k) => (k % 3 === 1 ? v + by : v)) });
+  return { ...piece, shells: piece.shells.map((s) => s && up(s)) };
+}
+
+/** The outdoor surfaces on the declared ground so far, over every storey, and how many steps above it each lies. */
+interface GroundSurfaces {
+  z: number;
+  laid: Array<{ polys: readonly Polygon[]; step: number }>;
+}
+
 /** The storey above as the boards under a wing's eaves meet it (card RM9.314). */
 function storeyOver(
   above: Level,
@@ -870,6 +888,8 @@ function levelNodes(
   guards: Guard[] = [],
   sink?: SolidSink,
   covering: readonly Overhead[] = lv.roofs,
+  ground?: StoreyGround,
+  onGround?: GroundSurfaces,
 ): MeshNode[] {
   const below = levels[at - 1];
   const above = levels[at + 1];
@@ -1153,8 +1173,33 @@ function levelNodes(
     });
   };
 
+  /**
+   * How far a post outdoors goes to the ground (µm over the floor; card RM9.427), its foot and its top. One
+   * that carries something keeps its top, and its foot only goes down; one with nothing over it moves whole.
+   */
+  const postOn = (id: string, box: Polygon, centre: Pt): { foot: number; top: number } => {
+    if (!ground?.at(centre)) return { foot: 0, top: 0 };
+    const to = ground.z - e;
+    const load = [
+      ...covering.map((r) => ({ outer: r.ring })),
+      ...(above ? [...above.footprint.map((outer) => ({ outer })), ...above.floors.map((f) => f.polygon)] : []),
+      ...(above?.outdoor ?? []).map((o) => o.polygon),
+    ].some((q) => overlapArea(box, q) > FLOOR_OVERLAP_MIN_UM2);
+    const moved = load ? { foot: Math.min(0, to), top: 0 } : { foot: to, top: to };
+    if (moved.foot !== 0)
+      ledger.push({
+        kind: "column",
+        id,
+        field: `foot_mm(L${lv.level})`,
+        value: { foot: (e + moved.foot) / MM, top: load ? "kept" : "moved with it" },
+        provenance: "derived",
+        rule: "column-on-ground",
+      });
+    return moved;
+  };
   lv.columns.forEach((c, i) => {
     const box = rect(c.at[0], c.at[1], c.at[0] + c.size.w, c.at[1] + c.size.h);
+    const post = postOn(c.id, box, [c.at[0] + c.size.w / 2, c.at[1] + c.size.h / 2]);
     const stop = stopped(lv.storeyHeight, [box.outer]);
     if (field?.over([c.at[0] + c.size.w / 2, c.at[1] + c.size.h / 2])) {
       // A post belongs to the roof its centre is under, and its whole top lies in that roof's plane.
@@ -1169,8 +1214,8 @@ function levelNodes(
         const built = pieces.map((x) =>
           underRoof(
             x.poly,
-            0,
-            field.solid(x.poly, 0, e, x.free ? {} : { cap: x.stop ? ceiling : (cap as number) }),
+            post.foot,
+            field.solid(x.poly, post.foot, e, x.free ? {} : { cap: x.stop ? ceiling : (cap as number) }),
             undefined,
             !x.free,
           ),
@@ -1186,14 +1231,14 @@ function levelNodes(
         );
         return;
       }
-      const s = underRoof(box, 0, field.solid(box, 0, e, cap !== undefined ? { cap } : {}));
+      const s = underRoof(box, post.foot, field.solid(box, post.foot, e, cap !== undefined ? { cap } : {}));
       if (stop && s.high === ceiling) stopLedger("column", c.id);
       followLedger("column", c.id, s.low, s.high);
       node("column", c.id, i, s.shells, { top_low_mm: s.low / MM, top_high_mm: s.high / MM });
       return;
     }
     if (stop) stopLedger("column", c.id);
-    node("column", c.id, i, [prism(box, e, e + (stop ? ceiling : lv.storeyHeight))]);
+    node("column", c.id, i, [prism(box, e + post.foot, e + (stop ? ceiling : lv.storeyHeight) + post.top)]);
   });
 
   // Stairs (card X3): each climb is built once, on the storey it climbs from. This storey's own
@@ -1771,13 +1816,18 @@ function levelNodes(
             ],
           })),
         };
+  /** How far a piece of furniture outdoors goes to the ground, whole (card RM9.427); one hung on a wall stays. */
+  const pieceOn = (f: Level["furniture"][number]): number =>
+    ground && !f.room && !(f.asset.startsWith("t0:") && isHung(f.asset.slice(3))) && ground.at(f.centre)
+      ? ground.z - e
+      : 0;
   const trims = storeyTrim(
     site,
     trimInputs,
     e,
     (poly, a, b) => prism(poly, a, b),
     (f) => {
-      const floor = FLOOR_FINISH_MM * MM;
+      const floor = FLOOR_FINISH_MM * MM + pieceOn(f);
       const family = f.asset.startsWith("t0:") ? f.asset.slice(3) : undefined;
       const turn = (((-f.yawDeg % 360) + 360) % 360) % 90 === 0;
       // A T0 piece at a turn that is not a quarter turn is built as a grey box (below), at its
@@ -1934,7 +1984,17 @@ function levelNodes(
           rule: "door-pose-plan-no-swing",
         });
       }
-      const leaves = o.leaves ?? [[j0, j1]];
+      // A `slide both` pair (card RM9.431) closes as two leaves of half the width that meet at the
+      // doorway's middle, the one at its first jamb first, as `slidLeaves` orders them.
+      const mid: Pt = [Math.round((j0[0] + j1[0]) / 2), Math.round((j0[1] + j1[1]) / 2)];
+      const panels: Array<[Pt, Pt]> =
+        o.slide === "both"
+          ? [
+              [j0, mid],
+              [mid, j1],
+            ]
+          : [[j0, j1]];
+      const leaves = o.leaves ?? panels;
       const closed = { ...extras, door_kind: o.doorKind ?? "hinged", pose: "closed" };
       if (o.doorKind === "glazed_sliding") {
         // The core draws this kind's two panels in glass (`door-panels.ts`): each leaf is glazed in
@@ -2058,7 +2118,17 @@ function levelNodes(
   const tallestBuilt = lv.walls.reduce((m, w) => Math.max(m, wallHeight.get(w.id) ?? w.height), 0) || lv.storeyHeight;
   const fitted = fittedFurniture(lv.furniture, floorTop);
   lv.furniture.forEach((f, i) => {
-    const parts = fitted[i];
+    const down = pieceOn(f);
+    const parts = down === 0 ? fitted[i] : shifted(fitted[i] ?? null, down);
+    if (down !== 0)
+      ledger.push({
+        kind: "furniture",
+        id: f.id,
+        field: `ground_mm(L${lv.level})`,
+        value: (e + down) / MM,
+        provenance: "derived",
+        rule: "furniture-on-ground",
+      });
     const family = parts ? f.asset.slice("t0:".length) : undefined;
     const h = family ? (T0_HEIGHT_MM[family] ?? 0) : (FURNITURE_HEIGHT_MM[f.category] ?? FURNITURE_DEFAULT_MM);
     if (!defaulted.has(f.category)) {
@@ -2146,7 +2216,7 @@ function levelNodes(
           rule: "furniture-hung-above-walls",
         });
       }
-    } else if (parts && family && floorTop + h * MM > e + tallestBuilt) {
+    } else if (parts && family && floorTop + down + h * MM > e + tallestBuilt) {
       // A standing piece whose default height is above its storey's walls (a tree in the garden,
       // visual-assets V7): built at that height, never clipped to the walls, and said so.
       ledger.push({
@@ -2162,7 +2232,7 @@ function levelNodes(
     const box = rect(cx - f.size.w / 2, cy - f.size.d / 2, cx + f.size.w / 2, cy + f.size.d / 2);
     // A T0 part built without a hole (degenerate, or touching its outline) is ledgered by `node`.
     if (parts) holesLeftOut += parts.holesDropped;
-    const shells = parts ? parts.shells : [prism(box, floorTop, floorTop + h * MM)];
+    const shells = parts ? parts.shells : [prism(box, floorTop + down, floorTop + down + h * MM)];
     node("furniture", f.id, i, shells, {
       category: f.category,
       yaw_deg: f.yawDeg,
@@ -2469,7 +2539,22 @@ function levelNodes(
     let step = Math.max(onSlab ? 1 : 0, ...earlier.map((p) => 1 + (steps.get(p.id) ?? 0)));
     while (taken.has(step * FLOOR_LIFT_UM)) step++;
     steps.set(o.id, step);
-    const lift = step * FLOOR_LIFT_UM;
+    const down = ground?.parts.get(o.id);
+    // On the ground there are only the other surfaces to stay clear of, a lower storey's among them.
+    const groundStep = down
+      ? Math.max(
+          0,
+          ...(onGround?.laid ?? [])
+            .filter(({ polys }) => polys.some((q) => down.clear.some((r) => over(q, r))))
+            .map((p) => 1 + p.step),
+        )
+      : 0;
+    // A storey whose floor is at the ground moves nothing, and its surfaces are there all the same.
+    if (down) onGround?.laid.push({ polys: down.clear, step: groundStep });
+    else if (onGround?.z === e) onGround.laid.push({ polys: [o.polygon], step });
+    const floorLift = step * FLOOR_LIFT_UM;
+    // The lift that is said is the one that is built: the floor's where any of it stays there.
+    const lift = down && down.under.length === 0 ? groundStep * FLOOR_LIFT_UM : floorLift;
     if (lift > 0) {
       ledger.push({
         kind: "outdoor",
@@ -2509,7 +2594,30 @@ function levelNodes(
         rule: tintOf(o.surface) ? colour.rule : "outdoor-surface-unknown",
       });
     }
-    node("outdoor", o.id, i, [prism(o.polygon, e - OUTDOOR_MM * MM + lift, e + lift)], {
+    const slabAt = (p: Polygon, top: number): Shell | null => prism(p, top - OUTDOOR_MM * MM, top);
+    const shells: Array<Shell | null> = [];
+    if (ground && down) {
+      const top = ground.z + groundStep * FLOOR_LIFT_UM;
+      shells.push(...down.under.map((p) => slabAt(p, e + floorLift)), ...down.clear.map((p) => slabAt(p, top)));
+      ledger.push({
+        kind: "outdoor",
+        id: o.id,
+        field: `top_mm(L${lv.level})`,
+        value: { top: top / MM, ...(down.under.length > 0 ? { over_the_building: (e + floorLift) / MM } : {}) },
+        provenance: "derived",
+        rule: "outdoor-on-ground",
+      });
+    } else shells.push(slabAt(o.polygon, e + lift));
+    if (ground?.uncut.has(o.id))
+      ledger.push({
+        kind: "outdoor",
+        id: o.id,
+        field: `top_mm(L${lv.level})`,
+        value: "whole at the floor: not cut at the building",
+        provenance: "default",
+        rule: "outdoor-ground-cut-unresolved",
+      });
+    node("outdoor", o.id, i, shells, {
       surface: o.surface,
       colour: colour.srgb,
       thickness_mm: OUTDOOR_MM,
@@ -2566,12 +2674,22 @@ function levelNodes(
       );
     }
   });
+  if (ground)
+    for (const { surface, stair, end } of stairsOnGround(ground, lv, below, above))
+      ledger.push({
+        kind: "outdoor",
+        id: surface,
+        field: `stair(${stair})`,
+        value: { stair, end, stair_mm: e / MM, surface_mm: ground.z / MM },
+        provenance: "derived",
+        rule: "outdoor-on-ground-at-stair",
+      });
   lv.fences.forEach((f, i) => {
     const known = f.style in FENCE_PROFILES;
     const style = known ? f.style : "picket";
     const profile = FENCE_PROFILES[style] as FenceProfile;
     const height = FENCE_HEIGHT_MM[style] as number;
-    const pieces = fencePieces({ ...f, style }, profile, height);
+    const pieces = fencePieces({ ...f, style }, profile, height, ground);
     // No run of positive length (every point the same): the core draws nothing, and nothing is built
     // (review R1, S4); said so, and its style's defaults are not claimed for it.
     if (pieces.length === 0) {
@@ -2617,11 +2735,21 @@ function levelNodes(
         },
       );
     }
+    const footOf = (p: (typeof pieces)[number]): number => (ground && p.ground ? ground.z : e);
+    if (ground && pieces.some((p) => p.ground))
+      ledger.push({
+        kind: "fence",
+        id: f.id,
+        field: `foot_mm(L${lv.level})`,
+        value: { foot: ground.z / MM, ...(pieces.every((p) => p.ground) ? {} : { off_the_ground: e / MM }) },
+        provenance: "derived",
+        rule: "fence-on-ground",
+      });
     node(
       "fence",
       f.id,
       i,
-      pieces.map((p) => prism(p.poly, e + p.z[0] * MM, e + p.z[1] * MM)),
+      pieces.map((p) => prism(p.poly, footOf(p) + p.z[0] * MM, footOf(p) + p.z[1] * MM)),
       { style: f.style, colour: fenceColour(f.style), height_mm: height, closed: f.closed },
     );
   });
@@ -2804,9 +2932,16 @@ function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
     provenance: "user-param",
     rule: "door-pose-plan",
   };
-  // The scene's `ground-z-*` rows are about `meta.groundZ`, which the Mesh3D neither carries nor
-  // reads (it builds no ground; the viewer's plane is `ground-plane-viewer-only`), so they stay with
-  // the scene (DS12).
+  // The scene's `ground-z-*` rows are about a `meta.groundZ` the plan does not write, which the mesh does
+  // not read, so they stay with the scene (DS12). A ground it does write is where the outdoor surfaces lie.
+  const { groundLevels, groundZ } = scene.meta;
+  const declared = groundLevels && groundZ !== undefined ? groundZ : undefined;
+  const grounds = scene.levels.map((lv, i) =>
+    declared !== undefined && groundLevels?.includes(lv.level)
+      ? storeyGround(lv, scene.levels.slice(0, i), declared)
+      : undefined,
+  );
+  const onGround: GroundSurfaces | undefined = declared === undefined ? undefined : { z: declared, laid: [] };
   const rows = scene.meta.assumptions.filter((a) => !GROUND_Z_RULES.has(a.rule));
   const pitched = scene.levels.some((l) => l.roofs.some((r) => r.planes));
   const last = scene.levels[scene.levels.length - 1];
@@ -2889,10 +3024,28 @@ function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
         margin_mm: GROUND_PLANE.marginMm,
         colour: GROUND_PLANE.light,
         colour_dark: GROUND_PLANE.dark,
+        ...(declared !== undefined ? { z_mm: declared / MM } : {}),
       },
       provenance: "default",
       rule: "ground-plane-viewer-only",
     },
+    // A house with no cellar over a lower ground: the gap is left, as an elevation leaves it.
+    ...(declared === undefined
+      ? []
+      : hanging(
+          scene.levels,
+          (lv, i) => (lv.footprint.length || lv.floors.length ? slabBottom(lv, scene.levels[i - 1]) : undefined),
+          declared,
+        ).map(
+          ({ level, gap }): Assumption => ({
+            kind: "slab",
+            id: "slab",
+            field: `ground_gap_mm(L${level.level})`,
+            value: gap / MM,
+            provenance: "default",
+            rule: "slab-over-ground-gap",
+          }),
+        )),
   ];
   const defaulted = new Set<string>();
   // Every stair built so far (the storeys are built lowest first), its solids: what a void's railing
@@ -2937,6 +3090,8 @@ function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
       guards,
       sink,
       over,
+      grounds[i],
+      onGround,
     );
     sink?.endStorey(lv, over);
     return made;
@@ -2954,5 +3109,15 @@ function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   const assumptions = nodes.some((n) => n.kind === "roof")
     ? ledger
     : ledger.filter((a) => a.rule !== ROOF_VIEW_SHOWN_RULE);
-  return { version: 0, kind: "mesh3d", name: scene.meta.name, assumptions, nodes };
+  const ground =
+    declared === undefined
+      ? {}
+      : {
+          ground: declaredPlane(
+            nodes,
+            declared,
+            dugUnder(scene.levels, declared, (i) => grounds[i]),
+          ),
+        };
+  return { version: 0, kind: "mesh3d", name: scene.meta.name, assumptions, ...ground, nodes };
 }

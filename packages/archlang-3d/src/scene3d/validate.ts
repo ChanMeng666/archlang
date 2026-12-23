@@ -240,6 +240,7 @@ const scene = object({
       north: either(oneOf("up", "down", "left", "right"), number),
       siteBoundary: ring,
       groundZ: integer,
+      groundLevels: array(integer, 1),
       params: record,
     },
   ),
@@ -249,6 +250,14 @@ const scene = object({
 /** The references a JSON Schema cannot state: unique ids, hosts and cuts that resolve. */
 function references(v: Obj, out: ValidationIssue[]): void {
   const levels = Array.isArray(v.levels) ? v.levels : [];
+  const meta = isObj(v.meta) ? v.meta : {};
+  if (Array.isArray(meta.groundLevels)) {
+    if (!("groundZ" in meta)) fail(out, "/meta/groundLevels", "needs a groundZ");
+    const numbers = levels.map((lv) => (isObj(lv) ? lv.level : undefined));
+    meta.groundLevels.forEach((n, i) => {
+      if (!numbers.includes(n)) fail(out, `/meta/groundLevels/${i}`, `names no level of this scene (${String(n)})`);
+    });
+  }
   levels.forEach((lv, li) => {
     if (!isObj(lv)) return;
     const ids = (k: string): string[] =>
