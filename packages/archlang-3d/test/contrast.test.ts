@@ -1,7 +1,18 @@
 /** RM8.14. Linear luminance of an opaque Lambert surface, before exposure and tone mapping.
  * Measure the actual default lights and theme colours. No canvas, snapshots or ambient occlusion. */
 import { describe, expect, it } from "vitest";
-import { FENCE_PALETTE, finishColour, LIGHT, THEMES, siteColour, slotColour } from "../src/materials.js";
+import {
+  FENCE_PALETTE,
+  finishColour,
+  GROUND_PLANE,
+  LIGHT,
+  replaySiteColour,
+  siteColour,
+  slotColour,
+  TERRAIN_COLOUR,
+  TERRAIN_PART,
+  THEMES,
+} from "../src/materials.js";
 import { outdoorColour } from "../src/mesh/outdoor.js";
 
 type Direction = readonly [number, number, number];
@@ -30,6 +41,17 @@ function luminance(hex: string, n: Direction) {
   };
   return 0.2126 * reflected(16) + 0.7152 * reflected(8) + 0.0722 * reflected(0);
 }
+
+it("only shades exposed terrain differently in the light viewer (RM9.466)", () => {
+  const ground = { kind: "outdoor", part: TERRAIN_PART, colour: TERRAIN_COLOUR };
+  const bare = replaySiteColour(ground, "light")!;
+  // A level edge gets exactly the same light on both sides. Keep the path distinct too.
+  expect(luminance(GROUND_PLANE.light, up) / luminance(bare, up)).toBeGreaterThanOrEqual(1.3);
+  expect(luminance(bare, up) / luminance(outdoorColour("paving").srgb, up)).toBeGreaterThanOrEqual(1.2);
+  expect(replaySiteColour(ground, "dark")).toBe(siteColour(TERRAIN_COLOUR, "dark", THEMES.dark.colors.floor!));
+  expect(replaySiteColour({ kind: "outdoor", colour: TERRAIN_COLOUR }, "light")).toBe(TERRAIN_COLOUR);
+  expect(replaySiteColour({ ...ground, kind: "fence" }, "light")).toBe(TERRAIN_COLOUR);
+});
 
 for (const theme of ["light", "dark"] as const) {
   const { colors } = THEMES[theme];
