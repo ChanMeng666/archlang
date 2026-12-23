@@ -11,7 +11,7 @@
 
 ## 2. 下一步
 
-**先读[复核前的取卡顺序](v3.md#before-review)（[RM-D389](rulings.md#rm-d389)），与下文冲突时以它为准。** 等 LB-Mike 的 PR：[RM9.424](cards.md#rm9-424) 与 [RM9.426](cards.md#rm9-426)（[RM-D390](rulings.md#rm-d390)）。Markdown 插件首版已在 npm，核心马上发布时再登记它的可信发布者（[RM9.416](cards.md#rm9-416)）。
+**先读[复核前的取卡顺序](v3.md#before-review)（[RM-D389](rulings.md#rm-d389)），与下文冲突时以它为准。** 等 LB-Mike 的 PR：[RM9.424](cards.md#rm9-424)；[RM9.426](cards.md#rm9-426) 已来（#2207，fork，单独合）（[RM-D390](rulings.md#rm-d390)）。Markdown 插件首版已在 npm，核心马上发布时再登记它的可信发布者（[RM9.416](cards.md#rm9-416)）。
 
 [3D 可选展示](v3.md#presentation-3d)（RM-D376、377）暂缓。先保加载、低端电脑与手机流畅。
 
@@ -21,7 +21,7 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| Claude 云端 | 线程数见 `cloud.md` § Usage | [RM9.455](cards.md#rm9-455)（#2206），[RM9.432](cards.md#rm9-432)（#2200），[RM9.440](cards.md#rm9-440)（#2195），再 RM9.223、RM9.402 → 403。AF32 接在其后，EMB.3 等外部触发 | `src/elements/`；`src/lint/rules/` | `cloud.md` § Merging |
+| Claude 云端 | 线程数见 `cloud.md` § Usage | [RM9.455](cards.md#rm9-455)（#2206），[RM9.440](cards.md#rm9-440)（#2195），再 RM9.223、RM9.402 → 403。AF32 接在其后，EMB.3 等外部触发 | `src/elements/`；`src/lint/rules/` | `cloud.md` § Merging |
 | 本机 Claude Code（[RM-D392](rulings.md#rm-d392)） | 一个总指挥会话（[RM-D400](rulings.md#rm-d400)），另有一个审查与合并会话 | 派工与答复；合并与记录 | — | 同上 |
 | Codex 云端 | 两个执行者 | [RM9.444](cards.md#rm9-444)（#2205）→ [RM9.448](cards.md#rm9-448) | `scripts/`；3D `mesh/build.ts` | 同上，不自己合并 |
 | Grok Build | 一张小卡 | 待派 | — | 同上，不自己合并 |

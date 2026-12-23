@@ -42,13 +42,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `impact()` no longer throws `RangeError` for a plugin element whose value refers to itself or is nested more than 256 deep (card RM9.335): it says that the elements were not compared, and a lock is reported as not checked.
 - Radius and diameter call-outs now use the sheet's decimal mark, so `decimal ","` gives `R3000,2` for both written and automatic dimensions. An explicit text override keeps its spelling (RM9.446, #2182).
 - `W_STAIR_HEADROOM_LOW` now checks that every flight and landing fits between the inside wall faces under the roof before suggesting a move or turn. A stair can move within a larger `void` (RM9.446, #2182).
 - `W_OPENING_ABOVE_ROOF` and `W_OPENING_ABOVE_LINING` miss less (card RM9.281). They now report a door between two rooms whose two `roof polygon`s meet over its wall when its head is above both, a head above a gutter that lies inside the wall's thickness, and an opening in the main wall of a room with a bay past the outline; the first and the last were filed as `roof-junction`. Where the lining is steeper than the roof, the hint to raise `flat` also says how far to raise `eaves`, since the collar alone would be refused with `E_ROOF_CEILING`. An `opening` whose written id looks automatic (`opening_1`) is named by it.
 - When an element is renamed and moved, `archlang impact --lock` reports `vanished` for the old id and `appeared` for the new one (card RM9.436). If a checked id also occurs on a higher storey, `lock.lowest_only` lists it. Only the lowest storey is checked, so `lock.ok` can still be true.
 - When a roof window changes hosts, `diffPlans` and `impact` say if the previous roof was removed or renumbered. `impact` also reports which stair rail sides changed alongside any move, resize or other change.
 - `archlang context --section constructor` exits 3 with a usage error, including with `--json`.
+- `impact()` no longer throws `RangeError` for a plugin element whose value refers to itself or is nested more than 256 deep (card RM9.335): it says that the elements were not compared, and a lock is reported as not checked.
 - On an `edges` roof, `describe --facts depends`, `edit` and the editor now track parameters in `slope` and `flat`. Edits previously refused because those reads went unreported can now succeed.
 - If a `void` or balcony ends with `rail` and no edges, the error now points to `rail` even when another statement follows on the next line.
 - Publishing a new playground keeps the previous version's scripts and changes the pages last (card RM9.442). For some seconds both versions are served, and a page from one could request a script only the other had: a 404 that left the playground or an embed blank.
