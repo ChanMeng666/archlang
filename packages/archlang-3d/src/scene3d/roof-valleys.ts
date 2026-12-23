@@ -1,7 +1,7 @@
 /**
- * The core's `RoofValleys`, spelled here. `BuildOptions.valleys` is public, so the type it names
- * reaches the published declarations, and a core at the peer floor exports no type of that name: a consumer
- * there who does not set `skipLibCheck` could not compile. Only names the floor has are imported.
+ * The core's `RoofValleys` and the type of its `dormeredSurfaces`, spelled here. `BuildOptions.valleys` and
+ * `BuildOptions.dormered` are public, so the types they name reach the published declarations, and a core at the
+ * peer floor exports no type of those names, nor an `RRoof` with `surfaces`: a consumer there who does not set `skipLibCheck` could not compile. Only names the floor has are imported.
  * `test/contract.test.ts` holds the two spellings equal, and `e2e/pack.e2e.ts` holds every core name in the
  * built declarations to the floor's exports.
  */
@@ -16,12 +16,13 @@ interface Seam {
 }
 
 /** One planar patch of a declared roof: the core's `RRoofSurface`. */
-interface Surface {
+export interface Surface {
   kind: "roof" | "ceiling";
   ring: Point[];
   z: number[];
   datum: { z: number; line?: [Point, Point] };
   source: "wall-face" | "edge" | "inner-face" | "flat" | "storey";
+  ridge?: [Point, Point];
 }
 
 /** What the core's `roofValleys` found on one storey. */
@@ -38,3 +39,6 @@ export interface RoofValleys {
   surfaces: Map<RRoof, Surface[]>;
   budget?: true;
 }
+
+/** The core's `dormeredSurfaces`: `surfaces` (left out: the declared ones) as the roof's wall dormers leave them. */
+export type Dormered = (r: RRoof, surfaces?: readonly Surface[]) => Surface[] | undefined;

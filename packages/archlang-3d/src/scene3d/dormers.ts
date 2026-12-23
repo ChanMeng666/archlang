@@ -10,7 +10,7 @@
  */
 import type { RRoof } from "@chanmeng666/archlang";
 import { um, umPoint } from "../units.js";
-import type { Dormered } from "./roof.js";
+import type { Dormered } from "./roof-valleys.js";
 import type { Assumption, Level, Polygon, Pt, Roof } from "./types.js";
 
 /** Up to so many corner reads the dormers of a building may add. About twenty-five on one eave of a house of twenty walls. */

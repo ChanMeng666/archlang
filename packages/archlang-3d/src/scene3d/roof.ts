@@ -12,8 +12,9 @@
  * plane of its roof, after the others, in the notch the core leaves for it (`dormeredSurfaces`). No line is worked
  * out here.
  */
-import type { RoofValleys, RRoof, RRoofDormer } from "@chanmeng666/archlang";
+import type { RRoof, RRoofDormer } from "@chanmeng666/archlang";
 import { um, umPoint } from "../units.js";
+import type { Dormered, RoofValleys, Surface } from "./roof-valleys.js";
 import type { Assumption, Pt, Roof, RoofDatum, RoofEdge, RoofPlane, Source } from "./types.js";
 
 /** How near (mm) a plane's edge lies to an outline edge to be it: the core computes both from the same numbers. */
@@ -23,9 +24,6 @@ interface P {
   x: number;
   y: number;
 }
-type Surface = NonNullable<RRoof["surfaces"]>[number];
-/** The core's `dormeredSurfaces`: `surfaces` (left out: the declared ones) as the roof's wall dormers leave them. */
-export type Dormered = (r: RRoof, surfaces?: readonly Surface[]) => Surface[] | undefined;
 /** A line two planes meet in, or one stands over the other along. */
 interface Seam {
   line: readonly [P, P];
