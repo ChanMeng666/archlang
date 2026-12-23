@@ -58,7 +58,7 @@ Then add the plugin for your site below. The package is ESM only: load it with `
 ## VitePress (markdown-it)
 
 ```ts
-// .vitepress/config.ts
+// .vitepress/config.mts
 import { compile } from "@chanmeng666/archlang";
 import { archMarkdownIt } from "@chanmeng666/archlang-markdown/markdown-it";
 import { defineConfig } from "vitepress";
@@ -76,28 +76,64 @@ The same `md.use(archMarkdownIt, { compile })` works on any markdown-it instance
 
 ## Astro (remark)
 
+Astro 7 runs remark plugins only through its own remark package, so install that too:
+
+```bash
+npm install @astrojs/markdown-remark
+```
+
 ```js
 // astro.config.mjs
+import { unified } from "@astrojs/markdown-remark";
 import { compile } from "@chanmeng666/archlang";
 import { remarkArch } from "@chanmeng666/archlang-markdown/remark";
 
 export default {
-  markdown: { remarkPlugins: [[remarkArch, { compile }]] },
+  markdown: { processor: unified({ remarkPlugins: [[remarkArch, { compile }]] }) },
 };
 ```
 
+In Astro 6, leave that package out and write
+`markdown: { remarkPlugins: [[remarkArch, { compile }]] }`.
+
 ## Docusaurus (remark, MDX)
 
-MDX drops raw HTML, so ask for an image: the SVG becomes a `data:` URL, and the plan's name its
-alt text.
+Docusaurus loads its config file the CommonJS way, so an `import` of an ESM-only package in
+`docusaurus.config.js` stops the build with `ERR_PACKAGE_PATH_NOT_EXPORTED`. Load both packages
+from a small `.cjs` file beside the config instead. MDX drops raw HTML, so ask for an image: the
+SVG becomes a `data:` URL, and the plan's name its alt text.
 
 ```js
-// docusaurus.config.js, inside the docs preset options
-import { compile } from "@chanmeng666/archlang";
-import { remarkArch } from "@chanmeng666/archlang-markdown/remark";
-
-docs: { remarkPlugins: [[remarkArch, { compile, as: "image" }]] },
+// arch-plans.cjs
+module.exports = () => async (tree, file) => {
+  const { compile } = await import("@chanmeng666/archlang");
+  const { remarkArch } = await import("@chanmeng666/archlang-markdown/remark");
+  remarkArch({ compile, as: "image" })(tree, file);
+};
 ```
+
+```js
+// docusaurus.config.js
+import archPlans from "./arch-plans.cjs";
+
+// inside the docs preset options
+docs: { remarkPlugins: [archPlans] },
+```
+
+## Tried with
+
+Version 0.1.0 of this package was tried in each of these with `@chanmeng666/archlang` 1.75.0 and
+the setup above. The page held one good plan and one broken plan: the good one was drawn, and the
+broken one showed its error line.
+
+| Host | Version |
+|------|---------|
+| markdown-it | 15.2.0 |
+| VitePress | 1.6.4 |
+| unified, with remark-parse 11.0.0 and remark-rehype 11.1.2 | 11.0.5 |
+| Astro, with `@astrojs/markdown-remark` 7.4.0 | 7.5.3 |
+| Astro | 6.4.8 |
+| Docusaurus | 3.10.2 |
 
 ## Options
 
