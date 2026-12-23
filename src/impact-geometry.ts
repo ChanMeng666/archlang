@@ -127,6 +127,11 @@ export function geometryChange(a: ResolvedElement, b: ResolvedElement): Change |
   if ((a.kind === "wall" || a.kind === "room") && (b.kind === "wall" || b.kind === "room")) return boundaryChange(a, b);
   if (vertical(a) && vertical(b) && tailEdge(a) !== tailEdge(b))
     return changed(`entry ${tailEdge(a)} → ${tailEdge(b)}`);
+  // A stair that ends on winders can turn the other way on the same pieces, boarded where it was.
+  if (a.kind === "stair" && b.kind === "stair") {
+    const [p, q] = [a.landings?.at(-1)?.exit, b.landings?.at(-1)?.exit];
+    if (p && q && p !== q) return changed(`arrival ${p} → ${q}`);
+  }
   if (a.kind === "furniture" && b.kind === "furniture" && a._mirror !== b._mirror)
     return changed(b._mirror ? "mirrored" : "no longer mirrored");
   if (opening(a) && opening(b)) {

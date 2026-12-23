@@ -76,11 +76,11 @@ export interface RoomSummary {
   /** Ids of rooms whose edges touch this one (within the adjacency tolerance). */
   adjacent: string[];
   /**
-   * Present only when {@link adjacent} was not measured: `budget`, the storey's adjacency reached
-   * its step budget (`MAX_EVAL_STEPS`) before this room, so `adjacent` is `[]` and says nothing.
-   * Rooms are measured in element order; every room before the first omitted one has its list.
+   * Present only when {@link adjacent} was not measured. `budget` means the storey's step budget
+   * ran short, `plan-budget` the total for adjacency across storeys, lowest first. In either case
+   * `adjacent` is `[]` and says nothing. Each storey keeps its finished lists in element order.
    */
-  adjacent_omitted?: "budget";
+  adjacent_omitted?: "budget" | "plan-budget";
   /** The `place`d instance this room was drawn inside; absent at plan level. */
   instance?: string;
   /** The component {@link RoomSummary.instance} was made from. */
@@ -402,7 +402,8 @@ export interface VerticalSummary {
   flights?: StairFlightSummary[];
   /** A block stair's landings, in climbing order; absent on any other run. */
   landings?: StairLandingSummary[];
-  /** How the last flight climbs from the first, as the person climbing turns: the net of
+  /** How the last flight (or the way off the winders it ends on) climbs from the first, as the person
+   *  climbing turns: the net of
    *  {@link StairLandingSummary.turn}, so two right turns read `half`. A block stair only. */
   turn?: StairTurn;
 }
@@ -417,7 +418,7 @@ export interface StairFlightSummary {
   entry: RectEdge;
 }
 
-/** One landing between a block stair's flights. */
+/** One landing of a block stair: between two flights, or the winder landing it ends on. */
 export interface StairLandingSummary {
   bbox: BBox;
   /** How the person climbing turns on it. */
@@ -425,6 +426,9 @@ export interface StairLandingSummary {
   /** The tapered steps this landing is divided into (`landing … winders <n>`); absent on a
    *  level landing. */
   winders?: number;
+  /** On the winder landing a stair ends on: the edge of its last winder a person steps across onto the
+   *  floor above, the same on every storey. Absent where a flight follows. */
+  exit?: RectEdge;
 }
 
 /**
@@ -504,8 +508,27 @@ export interface OutdoorStepsSummary {
   going: number;
   /** The steps' own footprint, outside the surface. */
   bbox: { x: number; y: number; w: number; h: number };
-  /** The whole height, only when the clause writes `drop`. */
+  /** The whole height: the clause's `drop`, else, for steps `down`, from the storey's floor to the site's `ground`
+   *  where that lies below it. */
   drop?: number;
+  /** Where {@link drop} came from. Present exactly when it is. */
+  drop_from?: "authored" | "ground";
+  /** Why there is no {@link drop}, and none is assumed: `no-height`, the plan states none for these steps;
+   *  `start-unknown`, the site has a `ground`, but the steps start on a surface another flight ends on, whose level is
+   *  not known (write `drop`). */
+  drop_omitted?: "no-height" | "start-unknown";
+  /** {@link drop} over {@link risers}. */
+  riser?: number;
+  /** The level of the steps' foot, measured as `heights.elevation` is, with the surface they start on taken at its
+   *  storey's floor. Absent where another flight's foot touches that surface, which then lies lower or higher, and on a
+   *  storey whose floor level the plan does not state (another than the datum's, where no height is written). A lower
+   *  landing no other flight touches cannot be told: its `foot_level` still counts from the floor. */
+  foot_level?: number;
+  /** The foot's level less the ground's along the steps' outer edge, least and greatest: negative where the steps end
+   *  below the ground. The ground is the site's `terrain` where it writes one, else its `ground`. */
+  foot_above_ground?: { min: number; max: number };
+  /** Why a plan with a `terrain` has no {@link foot_above_ground}: part of the outer edge lies off it. */
+  ground_omitted?: "outside-terrain";
 }
 
 /** One fence run. Present only when the storey declares at least one. */

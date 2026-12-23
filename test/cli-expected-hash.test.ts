@@ -148,6 +148,7 @@ describe("--expected-hash: a stale read refuses before anything is computed or w
     expect(j).toMatchObject({
       ok: false,
       code: "E_STALE_SOURCE",
+      error_kind: "arguments",
       expected_hash: STALE,
       actual_hash: sha(OFF_WALL),
       source_hash: sha(OFF_WALL),
@@ -346,6 +347,7 @@ describe("--expected-hash: a change made while the command computed is caught, n
         const j = JSON.parse(r.stdout);
         expect(j).toMatchObject({
           code: "E_STALE_SOURCE",
+          error_kind: "environment",
           expected_hash: sha(start),
           actual_hash: sha(THEIRS),
           source_hash: sha(start),

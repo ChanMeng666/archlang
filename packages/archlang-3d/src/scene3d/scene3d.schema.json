@@ -765,6 +765,10 @@
                 "items": {
                   "$ref": "#/$defs/ring"
                 }
+              },
+              "exit": {
+                "enum": ["top", "bottom", "left", "right"],
+                "description": "On the winder landing a stair ends on, the side stepped across onto the floor above; absent where a flight follows."
               }
             }
           }
@@ -793,7 +797,26 @@
           "items": {
             "type": "string"
           }
+        },
+        "steps": {
+          "$ref": "#/$defs/outdoorSteps"
         }
+      }
+    },
+    "outdoorSteps": {
+      "type": "object",
+      "description": "The flight of steps off one side of a rectangular surface: risers - 1 treads, run deep in all, outward from that side and as wide as it. drop is its whole height as the core reports it; absent when the plan states none, and omitted says why.",
+      "required": ["dir", "side", "risers", "run"],
+      "additionalProperties": false,
+      "properties": {
+        "dir": { "enum": ["down", "up"] },
+        "side": { "enum": ["top", "bottom", "left", "right"] },
+        "risers": { "type": "integer", "minimum": 2 },
+        "run": { "type": "integer", "minimum": 0 },
+        "drop": { "type": "integer", "minimum": 0 },
+        "from": { "enum": ["authored", "ground"] },
+        "startUnknown": { "const": true },
+        "omitted": { "enum": ["no-height", "start-unknown", "not-read"] }
       }
     },
     "voidRail": {

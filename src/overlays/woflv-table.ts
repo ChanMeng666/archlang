@@ -5,12 +5,13 @@
  * label else its id) the floor from 2 m, from 1 m to under 2 m and under 1 m, and the area WoFlV §4
  * counts, then the storey's totals. It prints `describe(src, { facts: ["woflv"] })` and computes nothing of
  * its own: the figures are {@link woflvFacts} over the one headroom measurement, with the storey caps
- * {@link headroomCaps}, as `describe()` reads them. The words the plan's `sheet text` already has (the NAME
- * heading, TOTAL, the decimal mark) are its words.
+ * {@link headroomCaps}, as `describe()` reads them. The caption, headings, TOTAL and decimal mark come
+ * from the plan's `sheet text`.
  *
  * A withheld figure prints empty but for a short marker, and a footnote line under the table says what
  * each marker used means: `(u)` the room's use, `(d)` an unsettled WoFlV §3 deduction, `(c)`
- * its floor not all measured, `(b)` the step budget (before the room was measured, or, on a total, before
+ * its floor not all measured, `(a)` a nearby curved wall that the measurement cannot subtract,
+ * `(b)` the step budget (before the room was measured, or, on a total, before
  * the overlap test could tell); on a total, `(o)` overlapping rooms, `(t)` a total that needs a withheld
  * figure (the fact's `totals_withheld`). A storey prints a table when a lining reaches one of its rooms:
  * one measured under it, or one the measurement had to leave out (a round room, a spent budget); the lining
@@ -45,7 +46,7 @@ import { farthest, outOfRange } from "../ir/checks.js";
 import type { StoreyLayer } from "../pipeline.js";
 import { primBBox } from "../label-placement.js";
 import type { Scene, SceneNode } from "../scene.js";
-import { type SheetText, sheetText } from "../sheet-text.js";
+import { SHEET_WORDS, type SheetText, sheetText } from "../sheet-text.js";
 import {
   anchorX,
   BOLD,
@@ -65,22 +66,20 @@ import { inkWidth } from "../text-metrics.js";
 /** The CAD layer of the table: area (`AREA`), the WoFlV figures (`WOFL`). */
 export const WOFLV_TABLE_LAYER = "A-AREA-WOFL";
 
-/**
- * The caption and the band headings, in the order the table prints them, in the other tables' style
- * (capitals, units as written). The room column's heading is the ROOM SCHEDULE's `name` word and the
- * total row's its `total` word, so a plan's `sheet text` names them.
- */
-export const WOFLV_CAPTION = "WoFlV AREAS (m²)";
-export const WOFLV_HEADINGS = ["FROM 2 m", "1–2 m", "UNDER 1 m", "COUNTED (WoFlV)"] as const;
+/** NAME and TOTAL are shared with the room schedule. Only these words belong to this table alone. */
+const BAND_KEYS = ["woflv_from_2", "woflv_1_to_2", "woflv_under_1", "woflv_counted"] as const;
+export const WOFLV_CAPTION = SHEET_WORDS.woflv_areas;
+export const WOFLV_HEADINGS = BAND_KEYS.map((key) => SHEET_WORDS[key]);
 
 /** Why a cell is withheld, as the table marks it. */
-type Mark = "use" | "deduction" | "coverage" | "budgetRoom" | "overlap" | "budget" | "rooms";
+type Mark = "use" | "deduction" | "coverage" | "curvedWall" | "budgetRoom" | "overlap" | "budget" | "rooms";
 
 /** The marker each reason prints; the two budget reasons share one. */
 export const WOFLV_MARKERS: Readonly<Record<Mark, string>> = {
   use: "(u)",
   deduction: "(d)",
   coverage: "(c)",
+  curvedWall: "(a)",
   budgetRoom: "(b)",
   overlap: "(o)",
   budget: "(b)",
@@ -92,6 +91,7 @@ export const WOFLV_NOTES = {
   use: "(u) use not known to be an ordinary room of the dwelling",
   deduction: "(d) WoFlV §3 may deduct a stair, fireplace, column, lift or escalator on this floor",
   coverage: "(c) floor not all measured under the roof lining",
+  curvedWall: "(a) headroom measurement cannot subtract a nearby curved wall from the height bands",
   budgetRoom: "(b) the step budget ran out before the room was measured",
   budget: "(b) the step budget stopped the overlap test before it could tell whether rooms overlap",
   budgetBoth:
@@ -103,7 +103,7 @@ export const WOFLV_NOTES = {
 /** The footnote lines the markers used call for, in the order the table prints them. */
 function notesFor(used: ReadonlySet<Mark>, enclosure: boolean, objects: boolean): string[] {
   const out: string[] = [];
-  for (const m of ["use", "deduction", "coverage"] as const)
+  for (const m of ["use", "deduction", "coverage", "curvedWall"] as const)
     if (used.has(m))
       out.push(
         m === "deduction" && enclosure
@@ -122,6 +122,7 @@ function notesFor(used: ReadonlySet<Mark>, enclosure: boolean, objects: boolean)
 
 /** A storey's table as cells: the headings, the rows of rooms, the totals and the footnotes, each a drawn string. */
 interface Cells {
+  caption: string;
   headings: string[];
   rooms: string[][];
   total: string[];
@@ -176,9 +177,13 @@ function cellsOf(
   const rooms = facts.rooms.map((r, i) => {
     // Bands under a roof's outer surface are upper limits, whatever else its counted area is withheld for.
     const unlined = r.bands !== undefined && measured[i]!.carried === "unlined";
-    // A room left out for the budget says so, not that its floor is uncovered.
-    const why: Mark | undefined =
-      !unlined && r.withheld === "coverage" && r.withheld_by?.includes("budget") ? "budgetRoom" : r.withheld;
+    // Only coverage names a single measurement reason. Deduction entries are arbitrary element ids.
+    let why: Mark | undefined = r.withheld;
+    if (!unlined && why === "coverage") {
+      const reason = r.withheld_by?.[0];
+      if (reason === "budget") why = "budgetRoom";
+      if (reason === "curved-wall") why = "curvedWall";
+    }
     if (why === "deduction") {
       const rings = new Set(measured[i]!.enclosures?.map((e) => e.id));
       for (const id of r.withheld_by!) {
@@ -204,7 +209,13 @@ function cellsOf(
     t.under_1_m2 !== undefined ? num(t.under_1_m2) : missing(),
     t.counted_m2 !== undefined ? num(t.counted_m2) : missing(),
   ];
-  return { headings: [text.word("name"), ...WOFLV_HEADINGS], rooms, total, notes: notesFor(used, enclosure, objects) };
+  return {
+    caption: text.word("woflv_areas"),
+    headings: [text.word("name"), ...BAND_KEYS.map((key) => text.word(key))],
+    rooms,
+    total,
+    notes: notesFor(used, enclosure, objects),
+  };
 }
 
 /** Rows: the caption, the headings, one per room, the TOTAL and one per footnote. */
@@ -253,7 +264,10 @@ function drawTable(c: Cells, scene: Scene): number | undefined {
   const { refDim } = scene.sizes;
   const rowH = refDim * ROW_H;
   const fs = refDim * FONT;
-  const holds = (heading: string, least: number): number => Math.max(least, inkWidth(heading, fs * 0.8) + fs);
+  // Allow a full em for characters outside the measured alphabets in a translated table.
+  const translated = c.caption !== WOFLV_CAPTION || WOFLV_HEADINGS.some((h, i) => h !== c.headings[i + 1]);
+  const otherEm = translated ? 1 : undefined;
+  const holds = (heading: string, least: number): number => Math.max(least, inkWidth(heading, fs * 0.8, otherEm) + fs);
   const cols: TableColumn[] = [
     { heading: c.headings[0]!, w: holds(c.headings[0]!, refDim * COL_NAME), align: "start" },
     ...c.headings
@@ -263,11 +277,13 @@ function drawTable(c: Cells, scene: Scene): number | undefined {
   const notes = c.notes;
   const w = Math.max(
     cols.reduce((s, col) => s + col.w, 0),
-    ...[WOFLV_CAPTION, ...notes].map((s) => inkWidth(s, fs) + 2 * fs),
+    ...[c.caption, ...notes].map((s) => inkWidth(s, fs, otherEm) + 2 * fs),
   );
   cols[0]!.w += w - cols.reduce((s, col) => s + col.w, 0);
   const h = rowH * rowCount(c);
-  const pad = w * 0.02;
+  // Several long headings can make 2% of the table wider than the spare em in a column.
+  // Keep the original placement when the table uses its original words.
+  const pad = translated ? Math.min(w * 0.02, fs / 2) : w * 0.02;
 
   // Where: after the last table of the row, at its top; else where the row would start.
   const gap = refDim * TABLE_GAP;
@@ -309,7 +325,7 @@ function drawTable(c: Cells, scene: Scene): number | undefined {
   const d = drawer(scene.theme, scene.sizes, out);
   d.frame(x, y, w, h);
   const rowMid = (i: number): number => y + rowH * (i + 0.5);
-  d.text({ x: x + pad, y: rowMid(0) }, WOFLV_CAPTION, fs, "start", { weight: BOLD });
+  d.text({ x: x + pad, y: rowMid(0) }, c.caption, fs, "start", { weight: BOLD });
   d.rule({ x, y: y + rowH }, { x: x + w, y: y + rowH });
   const totalRow = 2 + c.rooms.length;
   const totalBottom = y + rowH * (totalRow + 1);

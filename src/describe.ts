@@ -90,6 +90,7 @@ import { inZone, netRoomTotal, outlineRoomTotal } from "./analyze/room-union.js"
 import { measureRoomAreas, outdoorSchedule, roomScheduleFromAreas } from "./sheet-tables.js";
 import { outdoorAreaMm2 } from "./elements/outdoor.js";
 import { stepsBox } from "./elements/outdoor-steps.js";
+import { stepsHeight } from "./steps-height.js";
 // The page→compass conversion and the `site` derivation live in ONE module: the site
 // layer's lint rule asks the same question of the same windows, and a second place to
 // apply the north rotation is a second place to get it wrong.
@@ -103,8 +104,8 @@ import {
   verticalsOf,
 } from "./vertical.js";
 import { keepSummary } from "./keep.js";
-import { ceilingOf, datumElevationOf, drawnView, groundOf, keepResultsOf } from "./ir.js";
-import { embedmentOf } from "./terrain.js";
+import { ceilingOf, datumElevationOf, drawnView, groundOf, keepResultsOf, stepsGroundOf } from "./ir.js";
+import { embedmentOf, groundAbove } from "./terrain.js";
 import { type D4, fromSpelling, northQuarterTurns } from "./algebra/d4.js";
 import type { clearanceFacts } from "./lint/clearance-facts.js";
 import { openRunsOf } from "./analyze.js";
@@ -136,12 +137,12 @@ import type {
   LevelSummary,
   SceneSummary,
 } from "./describe/types.js";
-import { type Adjacency, meteredAdjacency } from "./describe/adjacency.js";
+import { type Adjacency, MAX_ADJACENCY_PLAN_STEPS, meteredAdjacency } from "./describe/adjacency.js";
 import { noteAnalysisSteps } from "./analysis-steps.js";
 import { roomSummaries } from "./describe/rooms.js";
 import { doorSummaries, openingSummaries, windowSummaries } from "./describe/openings.js";
 import { furnitureSummaries } from "./describe/furniture.js";
-import { r2 } from "./describe/shared.js";
+import { r2, r3 } from "./describe/shared.js";
 import { blockStairFacts, buildVerticalReport, shaftArrivalSeeds } from "./describe/verticals.js";
 import type { DiffFabric } from "./describe/fabric.js";
 import { diffFabricOf } from "./describe/fabric.js";
@@ -426,11 +427,35 @@ export function instanceTransform(i: Pick<InstanceSummary, "rotate" | "mirror">)
 export type { RoomPlacement, OpeningPlacement, FurniturePlacement, DerivedWallRow } from "./ir.js";
 export type { KeepAt, KeepSkipped, KeepSummary } from "./keep.js";
 
-/** One surface's `steps`, as written, with the footprint they are drawn over. */
-function stepsSummary(o: ROutdoor, s: ROutdoorSteps): OutdoorStepsSummary {
-  const { dir, side, risers, going, drop } = s;
-  const bbox = stepsBox(o)!;
-  return { dir, side, risers, treads: risers - 1, going, bbox, ...(drop !== undefined ? { drop } : {}) };
+/** One surface's `steps`, with the footprint they are drawn over and, where the plan states one, their height. */
+function stepsSummary(ir: ResolvedPlan, o: ROutdoor, s: ROutdoorSteps): OutdoorStepsSummary {
+  const { dir, side, risers, going } = s;
+  const b = stepsBox(o)!;
+  const bbox = { x: r2(b.x), y: r2(b.y), w: r2(b.w), h: r2(b.h) };
+  const plan = { dir, side, risers, treads: risers - 1, going: r2(going), bbox };
+  const h = stepsHeight(ir, o, s);
+  if (typeof h === "string") return { ...plan, drop_omitted: h };
+  const height = { ...plan, drop: r3(h.drop), drop_from: h.from, riser: r3(h.drop / risers) };
+  if (h.foot === undefined) return height;
+  return { ...height, foot_level: r3(h.foot), ...footOnGround(ir, o, h.foot) };
+}
+
+/** The foot of a surface's steps against the ground: the surveyed `terrain`, or the one `ground` level. */
+function footOnGround(
+  ir: ResolvedPlan,
+  o: ROutdoor,
+  foot: number,
+): Pick<OutdoorStepsSummary, "foot_above_ground" | "ground_omitted"> {
+  const site = siteBlock(ir);
+  if (site?.terrain) {
+    const g = stepsGroundOf(ir)?.get(o);
+    if (!g) return {};
+    if (!g.maxExact || !g.minExact) return { ground_omitted: "outside-terrain" };
+    return { foot_above_ground: { min: 0 - groundAbove(g.maxExact, foot), max: 0 - groundAbove(g.minExact, foot) } };
+  }
+  if (site?.ground === undefined) return {};
+  const above = r3(foot - site.ground);
+  return { foot_above_ground: { min: above, max: above } };
 }
 
 /**
@@ -575,7 +600,7 @@ function summarizeStorey(
   basis?: CaptionAreaBasis,
   /** Each storey's adjacency once measured, so the top level, which repeats the lowest storey,
    *  reuses its lists and its steps are counted once. */
-  adjacencies?: Map<ResolvedPlan, Adjacency>,
+  adjacencies?: { byStorey: Map<ResolvedPlan, Adjacency>; plan?: { left: number } },
   /** The reader of the `symmetry` fact: without it the storey has none, asked for or not. */
   symmetry?: typeof symmetryFacts,
 ): Omit<SceneSummary, "ok" | "diagnostics"> {
@@ -607,16 +632,16 @@ function summarizeStorey(
   const roomRects = new Map<string, RoomBox>(roomEls.map((r) => [r.id, roomBox(r)]));
 
   // Under a step meter of its own: past it, the rooms it did not reach have no list.
-  let adjacency = adjacencies?.get(ir);
+  let adjacency = adjacencies?.byStorey.get(ir);
   if (!adjacency) {
-    adjacency = meteredAdjacency(roomEls, roomRects, tol);
-    adjacencies?.set(ir, adjacency);
+    adjacency = meteredAdjacency(roomEls, roomRects, tol, adjacencies?.plan);
+    adjacencies?.byStorey.set(ir, adjacency);
     noteAnalysisSteps(adjacency.steps);
   }
   // The storey's wall bands, once: every room's net area reads them.
   const bands = storeyNetAreaBands(ir.walls);
 
-  const rooms: RoomSummary[] = roomSummaries(roomEls, roomRects, adjacency.rows, bands);
+  const rooms: RoomSummary[] = roomSummaries(roomEls, roomRects, adjacency, bands);
 
   // Which rooms' perimeters does this opening sit on? (≤2 for a door, 1 for a window.)
   // Shared with the lint connectivity rules — see analyze.ts.
@@ -630,9 +655,9 @@ function summarizeStorey(
   // else: the openings' `head`/`sill`, lint, Plan JSON and the quantities keep reading
   // `_heightsAuthored` alone (RM6.1 review rulings).
   const ceiling = ceilingOf(ir);
-  // The plan's `datum level <n>` and its site's `ground <mm>` (BW11) open it too, and reach nothing
-  // else: the storey's elevation from the datum (absent = from the lowest storey, as always), and
-  // the one constant ground level.
+  // The plan's `datum level <n>` and its site's `ground <mm>` (BW11) open it too: the storey's
+  // elevation from the datum (absent = from the lowest storey, as always), and the one constant ground
+  // level. Nothing else reads them but the height of outside `steps` (`stepsHeight`), here and in lint.
   const datumElevation = datumElevationOf(ir);
   const ground = siteBlock(ir)?.ground;
   // The site's `datum <mm> "<system>"` (BW15.1) opens it the same way: a label, reported as written
@@ -736,7 +761,7 @@ function summarizeStorey(
     // empty: `rail: []` on a balcony means "no railing", which is a different fact from
     // "railings do not apply to this thing".
     ...(o.rail ? { rail: [...o.rail] } : {}),
-    ...(o.steps ? { steps: stepsSummary(o, o.steps) } : {}),
+    ...(o.steps ? { steps: stepsSummary(ir, o, o.steps) } : {}),
   }));
 
   const fences: FenceSummary[] = fenceEls.map((f) => {
@@ -1165,7 +1190,10 @@ export function summarizeResolved(
   // `levels` adds one same-shaped summary per storey. `summarize` is reused verbatim per
   // level, so a storey's facts can never be computed a second, different way.
   const basisOf = (plan: ResolvedPlan) => (opts.captionAreaBasis ? captionBasis(plan) : undefined);
-  const adjacencies = new Map<ResolvedPlan, Adjacency>();
+  const adjacencies = {
+    byStorey: new Map<ResolvedPlan, Adjacency>(),
+    plan: levels.length > 1 ? { left: MAX_ADJACENCY_PLAN_STEPS } : undefined,
+  };
   const bases = levels.map((l) => basisOf(l.ir));
   const perLevel: LevelSummary[] | undefined =
     levels.length > 0

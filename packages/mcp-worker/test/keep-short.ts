@@ -30,9 +30,34 @@ export const KEEP_SHORT = `plan "Study and living room" {
  */
 export const KEEP_SHORT_SOFT = KEEP_SHORT.replace("keep min clear lounge 3600\n", "keep min clear lounge 3600 soft\n");
 
+/** The same draft with the keep graded `advisory`: `validate` reports it no more than a soft one. */
+export const KEEP_SHORT_ADVISORY = KEEP_SHORT.replace(
+  "keep min clear lounge 3600\n",
+  "keep min clear lounge 3600 advisory\n",
+);
+
+/**
+ * The draft with no keep and a note of 14,999 characters, more than the 200 lines of 57 a drawing may
+ * hold: lint reads no notes, and drawing the plan is `E_DRAWING_LIMIT`.
+ */
+export const NOTES_TOO_LONG = KEEP_SHORT.replace(
+  "  keep min clear lounge 3600\n",
+  `  notes "${"word ".repeat(3000).trim()}"\n`,
+);
+
+/**
+ * The draft with a wall and no door between the rooms, and no keep: the study cannot be reached, and a
+ * brief that asks for the two rooms to connect is missed.
+ */
+export const STUDY_SHUT = KEEP_SHORT.replace(
+  "  door between lounge and study at center width 800 swing into study\n",
+  "",
+).replace("  keep min clear lounge 3600\n", "");
+
 /**
  * The draft with no keep and the study drawn 200 mm into the living room, each room with its own
- * outside door: strict lint is clean, and only compiling raises `W_ROOM_OVERLAP` (an error).
+ * outside door: strict lint is clean, and only compiling raises `W_ROOM_OVERLAP` (a warning, which fails
+ * a strict check).
  */
 export const ROOMS_OVERLAP = KEEP_SHORT.replace("size 3400x4200", "size 3600x4200")
   .replace(
@@ -40,6 +65,13 @@ export const ROOMS_OVERLAP = KEEP_SHORT.replace("size 3400x4200", "size 3600x420
     "door on study.left at center width 900 swing into study",
   )
   .replace("  keep min clear lounge 3600\n", "");
+
+/** A brief {@link STUDY_SHUT} misses in the two conditions `validate` only advises on. */
+export const ADVISED_BRIEF = {
+  rooms: 2,
+  adjacency: { requiredEdges: { "living-room": ["study"] }, source: "brief" },
+  reachable: true,
+};
 
 /** A brief the draft misses (three rooms; it has two): `validate` fails it, `/check` never reads it. */
 export const MISSED_BRIEF = { rooms: 3 } as const;

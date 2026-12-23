@@ -364,6 +364,91 @@ suite("a head too wide for the ridge (card RM9.435)", () => {
   const turned = (len: number, y: number, src = centred) =>
     src.replaceAll("at (2950,3050) size 3100x900", `at (2950,${y}) size 900x${len}`);
 
+  it("a turn must fit between wall faces, including at the high end of a mono-pitch", () => {
+    const hint = (src: string) => ofCodes(src)[0]!.hints![0]!;
+    // At the high centreline y 0 there are 2037 mm, at the inner face y 200 only 1944.
+    const mono = roofed("rise up pitch 25 eaves 1250");
+    expect(hint(mono)).not.toContain("Turn it");
+    expect(hint(mono)).toContain("wall");
+    expect(hint(mono)).toContain("raise the roof");
+    expect(ofCodes(turned(3100, 200, mono))).toHaveLength(1);
+    // At 26° the face is high enough, but the 900 mm landing past the top step would be in the wall (card RM9.450).
+    const near = mono.replace("pitch 25", "pitch 26");
+    expect(ofCodes(turned(3100, 200, near))).toEqual([]);
+    expect(hint(near)).not.toContain("Turn it");
+    expect(hint(near)).toContain("there is no room for the 900 mm landing at each end of the stair");
+
+    // With a 30° gable the head must reach y 3437.31. The foot has to stop at 5900,
+    // 900 mm short of the wall's face at 6800 for its landing.
+    const gable = roofed("ridge x pitch 30 eaves 2470");
+    const wide = (len: number) => gable.replaceAll("3100x900", `${len}x900`);
+    expect(hint(wide(2463))).not.toContain("Turn it");
+    expect(hint(wide(2462))).toContain("Turn it");
+    expect(ofCodes(turned(2462, 3438, gable))).toEqual([]);
+    // The extra 1 mm belongs to the opening. It can be trimmed for the same turn.
+    const longer = wide(2462).replace("void id=va at (2950,3050) size 2462", "void id=va at (2950,3050) size 2463");
+    expect(hint(longer)).toContain("Turn it on every storey");
+    expect(hint(longer)).toContain("you may need to move or resize the void");
+  });
+
+  it("a stair can move inside a larger void, even one drawn to the wall centrelines", () => {
+    const gallery = only("b").replace(
+      "void id=vb at (1200,5000) size 3100x900",
+      "void id=vb at (1200,1500) size 3100x4400",
+    );
+    const wallToWall = gallery.replace("(1200,1500) size 3100x4400", "(0,1500) size 9000x4400");
+    const moved = (src: string) => src.replaceAll("stair id=b at (1200,5000)", "stair id=b at (1200,3050)");
+    for (const src of [gallery, wallToWall]) {
+      expect(findings(src)).toEqual([`${LOW}@b`]);
+      const hint = ofCodes(src)[0]!.hints![0]!;
+      expect(hint).toMatch(/^Move `b` on every storey/);
+      expect(hint).toContain("you may need to move or resize the void");
+      expect(findings(moved(src))).toEqual([]);
+    }
+    // Only the wall-to-wall opening cuts through the landing after the move.
+    const warnings = (src: string) =>
+      lint(moved(src))
+        .filter((d) => d.code?.startsWith("W_STAIR_"))
+        .map((d) => d.code);
+    expect(warnings(gallery)).toEqual([]);
+    expect(warnings(wallToWall)).toEqual(["W_STAIR_HEAD_VOID"]);
+  });
+
+  it("a move needs room for the lower flight of an L even when the void can change", () => {
+    // The 50° roof gives 2 m from y 2585.81. The far floor line is y 6092.39.
+    const bend = (len: number, y = 1200) =>
+      only("a")
+        .replace(
+          /stair id=a .*?dir (up|down)/g,
+          `stair id=a dir $1 width 900 {
+      flight at (4000,${y + 900}) size 900x${len}
+      landing at (4000,${y}) size 900x900
+      flight at (2000,${y}) size 2000x900
+    }`,
+        )
+        .replace(/ {4}void id=va .*\n/, "");
+    const hint = (src: string) => ofCodes(src)[0]!.hints![0]!;
+    // A 3200 mm lower flight puts its foot at y 6700 after the move, still inside the wall.
+    expect(hint(bend(3200))).not.toMatch(/^Move /);
+    expect(hint(bend(3200))).toContain("Turn it");
+    expect(hint(bend(3200))).toContain("raise the roof");
+    expect(findings(bend(3200, 2600))).toEqual([`${PAST}@a`]);
+    const turnedL = bend(3200)
+      .replaceAll("(4000,2100) size 900x3200", "(2900,4600) size 3200x900")
+      .replaceAll("(4000,1200)", "(2000,4600)")
+      .replaceAll("(2000,1200) size 2000x900", "(2000,2600) size 900x2000")
+      .replace("room id=attic", "void at (2000,2600) size 900x2000\n    room id=attic");
+    expect(findings(turnedL)).toEqual([]);
+    expect(lint(turnedL).filter((d) => d.code?.startsWith("W_STAIR_"))).toEqual([]);
+    expect(hint(bend(2400))).toMatch(/^Move /);
+    expect(findings(bend(2400, 2600))).toEqual([]);
+    const extra = "void at (4100,3400) size 600x2000";
+    const withVoid = (y: number) => bend(2400, y).replace("room id=attic", `${extra}\n    room id=attic`);
+    expect(hint(withVoid(1200))).toMatch(/^Move `a` on every storey/);
+    expect(hint(withVoid(1200))).toContain("you may need to move or resize the void");
+    expect(findings(withVoid(2600))).toEqual([]);
+  });
+
   it("a turn is offered only where the run fits under the roof at its own length", () => {
     // 2000 mm is reached from y 3360.25 on, and the roof meets the floor at y 5784.47: 2424.22 between them.
     const far = 7000 - 1215.53 - (3500 - 130.32 / tan43);
@@ -390,7 +475,7 @@ suite("a head too wide for the ridge (card RM9.435)", () => {
   });
 
   it("under a mono-pitch the turn is offered only where the turned stair climbs toward the high side", () => {
-    const under = (rise: string) => edited(only("a"), ["ridge x pitch 50", `rise ${rise} pitch 26`]);
+    const under = (rise: string, pitch = 26) => edited(only("a"), ["ridge x pitch 50", `rise ${rise} pitch ${pitch}`]);
     const hint = (src: string) => ofCodes(src)[0]!.hints![0]!;
     // Turned, a stair climbs up the page: away from the high side of `rise down`, toward that of `rise up`.
     expect(hint(under("down"))).toContain("Turned to run along the slope it would go out past the roof");
@@ -399,13 +484,154 @@ suite("a head too wide for the ridge (card RM9.435)", () => {
     expect(hint(turned(3100, 3700, under("down")))).toMatch(
       /^Moving `a` under this roof does not help the way it climbs/,
     );
-    expect(hint(under("up"))).toContain("Turn it on every storey");
-    expect(hint(turned(3100, 1200, under("up")))).toMatch(/^Move `a` on every storey/);
-    expect(ofCodes(turned(3100, 200, under("up")))).toEqual([]);
+    // From 29° on the head is high enough 900 mm in from the wall's inside face (y 1100), where its landing fits.
+    expect(hint(under("up"))).toContain("there is no room for the 900 mm landing");
+    expect(hint(turned(3100, 1400, under("up", 29)))).toMatch(/^Move `a` on every storey/);
+    expect(ofCodes(turned(3100, 1100, under("up", 29)))).toEqual([]);
   });
 
+  /**
+   * `src` with stair `a` turned to climb up the page to `y`, the attic's floor drawn out to the inside wall faces, as
+   * the hint asks where it stops short, and the walls carried up: every stair warning there.
+   */
+  const followed = (src: string, y: number) => {
+    const attic = [
+      "    room id=attic at (0,908) size 9000x5184",
+      "    wall id=gu exterior thickness 400 { (0,0) (9000,0) }\n    wall id=gd exterior thickness 400 { (0,7000) (9000,7000) }\n    room id=attic at (0,0) size 9000x7000",
+    ] as const;
+    return lint(turned(3100, y, edited(src, attic))).filter((d) => d.code?.startsWith("W_STAIR_"));
+  };
+  const clears = (src: string): boolean => {
+    for (let y = 200; y <= 3700; y += 20) if (followed(src, y).length === 0) return true;
+    return false;
+  };
+
+  it("under a mono-pitch no place is offered whose landing would be in the wall (card RM9.450)", () => {
+    // From the eaves face at y 7200 the roof is 2 m over the attic floor 3320 / tan p in; the landing needs y 1100.
+    expect(r2((Math.atan(3320 / 6100) * 180) / Math.PI)).toBe(28.56);
+    for (const pitch of [26, 28, 28.5, 28.6, 31]) {
+      const src = roofed(`rise up pitch ${pitch} eaves 1250`);
+      const fits = pitch > 28.56;
+      const said = ofCodes(src)[0]!.hints![0]!;
+      expect(said.includes("there is no room for the 900 mm landing at each end of the stair"), `${pitch}`).toBe(!fits);
+      expect(clears(src), `${pitch}`).toBe(fits);
+    }
+  }, 60_000);
+
+  it("under a gable whose sides differ, a turn that is offered clears every stair warning, the landing's too", () => {
+    let turns = 0;
+    for (const up of [45, 50, 60])
+      for (const [down, eaves] of [
+        [30, 2000],
+        [35, 1600],
+      ]) {
+        const src = roofed(`ridge x pitch ${down} eaves ${eaves} up pitch ${up}`);
+        const said = ofCodes(src)[0]?.hints?.[0] ?? "";
+        if (!said.includes("Turn it")) continue;
+        turns++;
+        expect(said).toContain("with 900 mm of floor clear past each end of the stair for its landings");
+        expect(clears(src), `${up} ${down}`).toBe(true);
+      }
+    expect(turns).toBeGreaterThan(2);
+    // The head and its landing fit under this one, and the landing at the foot is what the lower storey's wall stops:
+    // a stair 300 mm shorter leaves it room.
+    const src = roofed("ridge x pitch 35 eaves 2000 up pitch 40");
+    expect(ofCodes(src)[0]!.hints![0]).toContain("there is no room for the 900 mm landing at each end of the stair");
+    expect(clears(src)).toBe(false);
+    expect(ofCodes(src.replaceAll("3100x900", "2800x900"))[0]!.hints![0]).toContain("Turn it on every storey");
+  }, 60_000);
+
+  it("a stair that climbs along the slope already is told to move only where its landing fits too", () => {
+    const at = (pitch: number, y: number) => turned(3100, y, roofed(`rise up pitch ${pitch} eaves 1250`));
+    const hint = (src: string) => ofCodes(src)[0]!.hints![0]!;
+    expect(hint(at(28, 1200))).toMatch(
+      /^Moving `a` under this roof does not help the way it climbs, as where the roof is high enough there is no room for the 900 mm landing at each end of the stair: raise the roof/,
+    );
+    expect(hint(at(29, 1300))).toMatch(
+      /^Move `a` .* with 900 mm of floor clear past each end of the stair for its landings/,
+    );
+    // A move across the slope takes the landing with it: nothing is said of it.
+    expect(hint(only("b"))).not.toContain("landing");
+  });
+
+  it("an L-shaped stair whose lower flight runs along the slope is told to move only where both landings fit", () => {
+    // The run is `len` + 900 deep under its head's flight, which stands across the slope 1200 to 2100 as drawn.
+    const ell = (len: number, eaves: number, dy = 0) => {
+      const run = `flight at (4000,${2100 + dy}) size 900x${len} landing at (4000,${1200 + dy}) size 900x900 flight at (2000,${1200 + dy}) size 2000x900`;
+      return `plan "L" {
+  units mm
+  level 2 "Upper floor" height 2570 slab 250 {
+    wall id=main exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+    room id=living at (0,0) size 9000x7000 label "Living" uses living
+    door id=d on main at 30500 width 900
+    stair id=a dir up width 900 { ${run} }
+    roof overhang 400 wall main ridge x pitch 50 eaves ${eaves}
+  }
+  level 3 "Attic" height 2400 slab 220 {
+    wall id=gn exterior thickness 400 { (0,0) (9000,0) }
+    wall id=gs exterior thickness 400 { (0,7000) (9000,7000) }
+    room id=attic at (0,0) size 9000x7000 label "Attic" uses storage
+    stair id=a dir down width 900 { ${run} }
+  }
+}`;
+    };
+    const stairs = (src: string) =>
+      lint(src).filter((d) => ["W_STAIR_HEADROOM_LOW", "W_STAIR_PAST_ROOF", "W_STAIR_NO_LANDING"].includes(d.code!));
+    /** Does it clear anywhere from the north wall's face to 900 mm short of the south one's, a landing past its foot? */
+    const somewhere = (len: number, eaves: number) => {
+      for (let dy = -1000; dy <= 6800 - 2100 - len; dy += 20) if (stairs(ell(len, eaves, dy)).length === 0) return true;
+      return false;
+    };
+    const said = (len: number, eaves: number) => ofCodes(ell(len, eaves))[0]!.hints![0]!;
+    // Moved 1300 mm the head's low side is at y 2500, 1250 + 2700 tan 50° - 2570 = 1897.74 mm; at 1400 it clears and
+    // 800 mm is left at the foot.
+    expect(ofCodes(ell(2500, 1250, 1300))[0]!.message).toContain("1897.74 mm");
+    expect(stairs(ell(2500, 1250, 1400)).map((d) => d.code)).toEqual(["W_STAIR_NO_LANDING"]);
+    expect(said(2500, 1250)).toMatch(
+      /^Moving `a` under this roof does not help as it is drawn: where the roof is high enough there is no room for the 900 mm landing at each end of the stair\./,
+    );
+    expect(somewhere(2500, 1250)).toBe(false);
+    for (const [len, eaves] of [
+      [2000, 1250],
+      [2500, 1600],
+    ] as const) {
+      expect(said(len, eaves)).toMatch(/^Move `a` .* with 900 mm of floor clear past each end of the stair/);
+      expect(somewhere(len, eaves)).toBe(true);
+    }
+  }, 60_000);
+
+  it("a building other than a dwelling asks 1200 mm of landing", () => {
+    // 2 m high up to y 1210 at 29° and y 1449 at 30°; the landing needs y 1400.
+    const office = (pitch: number) =>
+      edited(only("a"), ["ridge x pitch 50", `rise up pitch ${pitch}`], ["uses living", "uses office"]);
+    const hint = (pitch: number) => ofCodes(turned(3100, 1700, office(pitch)))[0]!.hints![0]!;
+    expect(hint(29)).toContain("no room for the 1200 mm landing at each end of the stair");
+    expect(hint(30)).toContain("with 1200 mm of floor clear past each end");
+  });
+
+  it.each(["", " rotate 90", " rotate 180", " rotate 270", " mirror x", " mirror y", " rotate 90 mirror x"])(
+    "the same in a `place`%s: the landing is measured the way the stair climbs there",
+    (extra) => {
+      const hint = (pitch: number) => {
+        // Stair `d` climbs up the page, along the slope, from y 4500 to 1400.
+        const at = (file: string) => file.replaceAll("(6500,2600)", "(6500,1400)");
+        const lower = at(LOWER_FILE).replace(/ridge x pitch \d+/, `rise up pitch ${pitch}`);
+        const world = makeVirtualWorld({
+          "lower.arch": lower,
+          "upper.arch": at(UPPER_FILE),
+        });
+        return ofCodes(placed(extra), { world }).find((d) => /`p\.d`/.test(d.hints![0]!))!.hints![0]!;
+      };
+      expect(hint(28)).toContain("there is no room for the 900 mm landing");
+      expect(hint(29)).toMatch(
+        /^Move `p\.d` .* with 900 mm of floor clear past each end of the stair for its landings/,
+      );
+    },
+  );
+
   it("in a `place`, which may mirror it, the turn says which way it must climb", () => {
-    const mono = (src: string) => src.replace(/ridge x pitch \d+/, "rise down pitch 26");
+    const mono = (src: string) =>
+      src.replace(/ridge x pitch 50 eaves 1250/, "ridge x pitch 30 eaves 2000 down pitch 45");
     const world = makeVirtualWorld({ "lower.arch": mono(LOWER_FILE), "upper.arch": UPPER_FILE });
     const hints = (extra: string) => ofCodes(placed(extra), { world }).map((d) => d.hints![0]!);
     expect(hints("").join(" ")).toContain("level lines, climbing down the page, near where");
@@ -801,7 +1027,7 @@ function ruleAlone(src: string, stairs?: "budget", roofs?: "budget"): { level: n
     return (i) => {
       if (roofs) return roofs;
       const r = real(i);
-      return r && r !== "budget" && stairs ? { ...r, stairs: () => stairs } : r;
+      return r && typeof r !== "string" && stairs ? { ...r, stairs: () => stairs } : r;
     };
   };
   return lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm, { plan, roofs: reader }).map((st) => {
@@ -830,7 +1056,7 @@ suite("a storey no stair arrives on", () => {
       const real = roofsAbove(ls);
       return (i) => {
         const r = real(i);
-        return r && r !== "budget"
+        return r && typeof r !== "string"
           ? {
               ...r,
               stairs: (arriving) => {
@@ -994,10 +1220,10 @@ suite("the step meter", () => {
     const b = arriving.slice(1, 2);
     const reader = () => {
       const roofs = roofsAbove(levels)(1);
-      if (!roofs || roofs === "budget") throw new Error("expected the attic roof");
+      if (!roofs || typeof roofs === "string") throw new Error("expected the attic roof");
       return (table: typeof arriving) => {
         const { value, steps } = countAnalysisSteps(() => roofs.stairs(table));
-        if (value === "budget") throw new Error("expected a stair reading");
+        if (typeof value === "string") throw new Error("expected a stair reading");
         return { ids: [...value.keys()].map((v) => v.id), steps };
       };
     };
@@ -1019,7 +1245,7 @@ suite("the step meter", () => {
     const { levels } = resolvePlan(THREE_STAIRS);
     const [one] = stairArrivalsByStorey(levels.map((l) => l.ir))[1]!;
     const roofs = roofsAbove(levels)(1);
-    if (!roofs || roofs === "budget") throw new Error("expected the attic roof");
+    if (!roofs || typeof roofs === "string") throw new Error("expected the attic roof");
     const each = countAnalysisSteps(() => roofs.stairs([one!])).steps;
     const many = Array.from({ length: Math.ceil((2 * MAX_EVAL_STEPS) / each) }, () => one!);
     expect(countAnalysisSteps(() => roofs.stairs(many))).toEqual({ value: "budget", steps: MAX_EVAL_STEPS });

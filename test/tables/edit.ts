@@ -24,10 +24,33 @@ export const targets = [
   [`${component}\n${room} cell()`, "r", "room-id", "E_DUP_ID"],
   [`${component}\ncell()`, "r", "not-root"],
   [`${component}\nplace cell() as a at (0,0)`, "a.r", "not-root"],
+  // Placed twice under one name: still the room of an instance.
+  [`${component}\nplace cell() as a at (0,0) place cell() as a at (9000,0)`, "a.r", "not-root", "E_DUP_INSTANCE"],
+  [
+    `${component} component o() { place cell() as i at (0,0) }\nplace o() as a at (0,0) place o() as a at (9000,0)`,
+    "a.i.r",
+    "not-root",
+    "E_DUP_INSTANCE",
+  ],
+  // The same error, but the room asked for is not in that instance.
+  [`${component}\nplace cell() as a at (0,0) place cell() as a at (9000,0)`, "a.x", "compile-error", "E_DUP_INSTANCE"],
+  [
+    `${component}\nplace cell() as ab at (0,0) place cell() as a at (9000,0) place cell() as a at (18000,0)`,
+    "ab.r",
+    "compile-error",
+    "E_DUP_INSTANCE",
+  ],
+  [`${component}\n${room} place cell() as a at (0,0) place cell() as a at (9000,0)`, "r", "compile-error"],
   [`for i in 0..1 { ${room} }`, "r", "not-root"],
   [`for i in 0..2 { ${room} }`, "r", "not-root", "E_DUP_ID"],
   [`if true { ${room} }`, "r", "not-root"],
   [`if false { ${room} }`, "r", "not-root"],
+  [`if true { ${room} } else { }`, "r", "not-root"],
+  [`if false { } else { ${room} }`, "r", "not-root"],
+  [`if true { } else { ${room} }`, "r", "not-root"],
+  [`while false { ${room} }`, "r", "not-root"],
+  [`let i=0 while i < 1 { ${room} i=i+1 }`, "r", "not-root"],
+  [`let i=0 while i < 2 { ${room} i=i+1 }`, "r", "not-root", "E_DUP_ID"],
   [`zone west { ${room} }`, "r", "not-root"],
   [`import "other.arch" as other\n${room}`, "r", "imports", "E_IMPORT_NOT_FOUND"],
   [`level 0 { ${room} }`, "r", "levels"],
@@ -44,6 +67,11 @@ export const targets = [
   [room.replace("3000x", "max(3000, 1) x "), "r", "expression"],
   ["axes { x at 0, 6000 y at 0, 5000 } room id=r at (0,0) size axis.2 x 4000", "r", "expression"],
   ["room id=r at (0,0) size 3000", "r", "compile-error", "E_PARSE"],
+  [room.replace("3000x4000", "3000 x4000"), "r", "compile-error", "E_PARSE"],
+  // An imperial width is not the number asked about, joined to its height or not.
+  [room.replace("3000x", "10ft x "), "r", "changed-number"],
+  [room.replace("3000x", "10ftx"), "r", "changed-number"],
+  [room.replace("3000x", "118in x "), "r", "changed-number"],
   [room.replace("3000x", "missing x "), "r", "compile-error", "E_UNKNOWN_REF"],
 ] as const;
 
@@ -57,6 +85,10 @@ const collar = lined + " slope 3/4 flat p - 760";
 const interpolated = lined + ' slope 3/4 flat 2236 + len("{p}")';
 export const readers = [
   ["room", "room id=b at (p,0) size 2000x2000", "room"],
+  ["room", "room id=b polygon (20000,0) (24000,0) arc (24000,4000) radius p cw (20000,4000)", "room"],
+  // The arc's room never reaches the report, so the same read still blocks the edit.
+  ["room", "if false { room id=b polygon (20000,0) (24000,0) arc (24000,4000) radius p cw (20000,4000) }", null],
+  ["room", "room id=b at (0,5000) size 4000x3000 floor boards 200x2000 origin (p,0)", "room"],
   ["wall", "wall id=b partition thickness 100 { (0,5000) (p,5000) }", "wall"],
   ["door", host + "door id=b on h at p width 900", "door"],
   ["window", host + "window id=b on h at p width 900", "window"],
@@ -103,13 +135,16 @@ export const readers = [
   ["set", "set window(sill: (p))", null],
   // A string is one token, but its braces read the name too.
   [
-    "unknown",
+    "room",
     'room id=b polygon (5000,0) (14000,0) (14000,6500) arc (9500,2000) radius (4496 + len("{p}")) arc (5000,6500) radius 4500',
     null,
+    "b",
   ],
-  // Fields no walk reads: the name is still written there, so the edit is refused.
+  // Spellings no walk reads as an expression, a word and a string: the edit is refused.
+  ["unknown", "column id=p at (0,5000) size 200x200", null],
+  ["unknown", 'title { project "{p}" }', null],
   [
-    "unknown",
+    "room",
     "room id=b polygon (5000,0) (14000,0) (14000,6500) arc (9500,2000) radius (p + 1500) arc (5000,6500) radius 4500",
     "room",
   ],
@@ -163,6 +198,25 @@ export const viaRefusals = [
   [parameter.replace("3000", "0"), "compile-error"],
   [parameter.replace("3000", "-3000"), "compile-error"],
   [parameter.replace("3000", "03000"), "changed-number"],
+] as const;
+
+/** More warnings than one compile lists. */
+export const flood = "\n" + 'accTitle "a"\n'.repeat(600);
+
+/** Refused through `p` because `p` also names something else. The last column is the line of that word. */
+export const sameWords = [
+  ["a wall's id", parameter + "\nwall id=p partition thickness 100 { (0,5000) (3000,5000) }", "p", 3],
+  ["a column's id", parameter + "\ncolumn id=p at (0,5000) size 200x200", "p", 3],
+  ["another room's id", parameter + "\nroom id=p at (9000,0) size 2000x2000", "p", 3],
+  ["a component", parameter + "\ncomponent p() { column at (0,5000) size 200x200 }\np()", "p", 3],
+  ["an instance", parameter + "\ncomponent c() { column at (0,0) size 200x200 }\nplace c() as p at (9000,0)", "p", 4],
+  [
+    "a keyword",
+    "let width=3000\nroom id=r at (0,0) size width x 4000\n" +
+      "wall id=h exterior thickness 200 { (0,7000) (9000,7000) }\ndoor on h at 900 width 900",
+    "width",
+    4,
+  ],
 ] as const;
 
 export const invalidBindings = [

@@ -678,6 +678,10 @@ jobs:
         if: env.FULL_CI != 'true'
         run: npm run docs:build
 
+      - name: Check the VitePress page map and assets offline
+        if: env.FULL_CI != 'true'
+        run: node scripts/docs-bridge.mjs check https://archlang.uk docs-site/.vitepress/dist
+
   builds:
     name: Workspace builds
     runs-on: ubuntu-latest
@@ -737,6 +741,10 @@ jobs:
       - name: Build docs site
         if: env.FULL_CI == 'true'
         run: npm run docs:build:only
+
+      - name: Check the VitePress page map and assets offline
+        if: env.FULL_CI == 'true'
+        run: node scripts/docs-bridge.mjs check https://archlang.uk docs-site/.vitepress/dist
 
       - name: Build playground
         if: env.FULL_CI == 'true'
@@ -968,7 +976,7 @@ jobs:
       matrix:
         include:
           - shard: 1
-            specs: e2e/cli-link.spec.ts e2e/preview3d.spec.ts e2e/takeoff.spec.ts
+            specs: e2e/cli-link.spec.ts e2e/copy-prompt.spec.ts e2e/preview3d.spec.ts e2e/takeoff.spec.ts
           - shard: 2
             specs: >-
               e2e/editing.spec.ts e2e/embed.spec.ts e2e/front-door.spec.ts e2e/gallery.spec.ts

@@ -6,8 +6,10 @@
  * the footprint is the full width of that edge and `(n - 1) × going` deep, outward. Its place follows from the
  * surface's own edge, so it is never typed and cannot miss the surface.
  *
- * `drop`, the whole height, is data: the plan prints no height (RM-D188, RM-D207). The words are clauses only on the
- * surface's own line and never before `=` or `(`, so a program that uses one as a name of its own parses as it did.
+ * `drop`, the whole height, is data: the plan prints no height (RM-D188, RM-D207). `steps` is a clause only on the
+ * surface's own line and never before `=` or `(`, so a program that uses it as a name of its own parses as it did.
+ * Inside the clause, on that line, `risers`, `going` and `drop` are always its words: one before `=` or `(` is
+ * reported as the clause written wrong.
  */
 
 import type { OutdoorKind, OutdoorNode, OutdoorSteps, Point } from "../ast.js";
@@ -31,6 +33,9 @@ import { arrowHead } from "./glyph-lib.js";
 export const MAX_STEP_RISERS = 64;
 
 const DIRS = ["down", "up"] as const;
+
+/** A value each word takes, for its message. */
+const SAMPLE = { risers: 2, going: 300, drop: 340 } as const;
 
 /** Does anything stand after the last token read, on its line? */
 const onLine = (ctx: ParseCtx): boolean => ctx.peek().line === ctx.peek(-1).line;
@@ -63,12 +68,14 @@ export function stepsClause(ctx: ParseCtx, rank: number, keep: (steps: OutdoorSt
           return fail(msg, words);
         return ctx.next().value as T;
       };
-      const value = (name: string): Expr => {
+      const value = (name: keyof typeof SAMPLE): Expr => {
         if (!isClause(ctx, name)) {
-          const called = onLine(ctx) && ctx.isKeyword(name);
+          const n = SAMPLE[name];
           fail(
-            called
-              ? `\`${name}\` takes its value without parentheses: \`${name} 300\`, not \`${name} (300)\``
+            onLine(ctx) && ctx.isKeyword(name)
+              ? `\`${name}\` takes its value with no sign or parenthesis before it: \`${name} ${n}\`, not \`${name} ${
+                  ctx.peek(1).type === "equals" ? `= ${n}` : `(${n})`
+                }\`${name === "drop" ? ", or put your own `drop` on the next line" : ""}`
               : `Expected \`${name}\`: \`steps\` is written \`steps down|up <side> risers <n> going <mm> [drop <mm>]\`, on the surface's line`,
             [name],
           );
@@ -83,7 +90,8 @@ export function stepsClause(ctx: ParseCtx, rank: number, keep: (steps: OutdoorSt
       );
       const risers = value("risers");
       const going = value("going");
-      const drop = isClause(ctx, "drop") ? value("drop") : undefined;
+      // `drop (340)` and `drop = 340` end no clause: on this line they are the clause, written wrong.
+      const drop = onLine(ctx) && ctx.isKeyword("drop") ? value("drop") : undefined;
       if (first) keep({ dir, side, risers, going, ...(drop ? { drop } : {}), span: ctx.spanFrom(kw.start) });
     },
   };
@@ -159,6 +167,14 @@ export function stepsBox(o: ROutdoor): BBox | undefined {
 export function stepsRing(o: ROutdoor): Point[] {
   const b = stepsBox(o);
   return b ? rectCorners(b.x, b.y, b.w, b.h) : [];
+}
+
+/** The outer edge of the footprint, where the last riser meets the ground; undefined without steps. */
+export function stepsFoot(o: ROutdoor): [Point, Point] | undefined {
+  const b = stepsBox(o);
+  if (!b || !o.steps) return undefined;
+  const [tl, tr, br, bl] = rectCorners(b.x, b.y, b.w, b.h) as [Point, Point, Point, Point];
+  return { top: [tl, tr], right: [tr, br], bottom: [bl, br], left: [tl, bl] }[o.steps.side] as [Point, Point];
 }
 
 /** The lengths the footprint's corners do not carry. */

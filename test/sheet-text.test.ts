@@ -38,8 +38,8 @@ const legendAll = (src: string): string => {
 };
 
 /** Every string a compile draws, page by page, unescaped. */
-function drawn(src: string): string[] {
-  const o = compile(src, { noCache: true });
+function drawn(src: string, overlays: readonly "woflv"[] = []): string[] {
+  const o = compile(src, { noCache: true, overlays });
   expect(o.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
   const svgs = o.pages ? o.pages.map((p) => p.svg) : [o.svg];
   return svgs.flatMap((svg) =>
@@ -114,12 +114,18 @@ suite("sheet text: the keys", () => {
           `  legend\n${["ped", "veh", "fire", "service"].map((k) => `  show route ${k}\n`).join("")}`,
         );
     const svgEnglish = drawn(every(""));
+    // Only the opt-in table on a storey with a roof lining draws the WoFlV words.
+    const gable = readFileSync("test/fixtures/roof-planes/gable-room.arch", "utf8");
+    const areas = (head: string) => drawn(gable.replace("  units mm", `  units mm\n${head}`), ["woflv"]);
+    const areaEnglish = areas("");
     for (const [key, word] of Object.entries(SHEET_WORDS)) {
       const sentinel = "Q@Q";
-      const source = every(block(`${key} "${sentinel}"`));
+      const head = block(`${key} "${sentinel}"`);
+      const source = every(head);
       const cad = (s: string) => dxfWords(s.replace("schedule rooms net", "schedule rooms"));
-      const texts = key === "area_basis" ? cad(source) : drawn(source);
-      const english = key === "area_basis" ? cad(every("")) : svgEnglish;
+      const woflv = key.startsWith("woflv_");
+      const texts = woflv ? areas(head) : key === "area_basis" ? cad(source) : drawn(source);
+      const english = woflv ? areaEnglish : key === "area_basis" ? cad(every("")) : svgEnglish;
       expect(
         texts.some((t) => t.includes(sentinel)),
         key,

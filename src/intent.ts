@@ -1384,7 +1384,9 @@ function checkRoomDimension(
   const pass = v >= lo && v <= hi;
   const reading = clear ? `${plainDigits(v)} mm between wall faces` : `${fmt2(v)} mm on centrelines`;
   const miss = clear
-    ? `${plainDigits(Math.abs(residual))} mm ${residual < 0 ? "short" : "over"}`
+    ? residual === 0
+      ? "a bound that is not a number"
+      : `${plainDigits(Math.abs(residual))} mm ${residual < 0 ? "short" : "over"}`
     : `residual ${signedText(residual)} mm`;
   const detail = pass
     ? `size: ${what} ${reading} within ${band(lo, hi)} mm`
@@ -1610,7 +1612,7 @@ function decText(d: Dec): string {
 /** Preserve even a half-lattice miss without printing floating-point subtraction noise. */
 function spanResidual(value: number, lo: number, hi: number): number {
   if (value >= lo && value <= hi) return 0;
-  const bound = value < lo ? lo : hi;
+  const bound = value < lo ? lo : value > hi ? hi : NaN;
   // A caller that skips `intentFromJson` can pass a bound that is no number.
   if (!Number.isFinite(bound)) return bandResidual(value, lo, hi);
   const smaller = decOf(Math.min(value, bound));

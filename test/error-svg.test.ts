@@ -130,6 +130,17 @@ describe("compileWithoutErrorCard (card 3.19)", () => {
     }
   });
 
+  it("ignores the deprecated `view`: the floor plan is drawn, and compile()'s memo keeps the two apart (RM9.447)", () => {
+    clearCache();
+    const plan = compileWithoutErrorCard(VALID, { view: "iso" });
+    expect(plan).toBe(compile(VALID));
+    const iso = compile(VALID, { view: "iso" });
+    expect(iso.svg).toContain("<svg");
+    expect(iso.svg).not.toBe(plan.svg);
+    expect(compileWithoutErrorCard(VALID, { view: "iso" })).toBe(plan);
+    clearCache();
+  });
+
   it("shares compile()'s memo without poisoning it: the card stays compile()'s alone", () => {
     clearCache();
     // Cached under the key with onError unset, the key a cardless compile() shares.

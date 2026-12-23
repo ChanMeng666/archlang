@@ -55,6 +55,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `terrain.ts`: `meta.terrain`, the triangles as written on the levels' z, the storeys that stand on them (from
   the one nearest the lowest ground along the outer walls to the one nearest the highest) and the count of
   boxes and pairs a cut would take. Over `MAX_TERRAIN_LOOKS` it is absent (`W3D_TERRAIN_TOO_LARGE`).
+  `steps.ts`: the plan of an `outdoor` surface's `steps`, tread by tread. Their height (`Outdoor.steps.drop`) comes
+  from the core's `describe()` (`stepsFacts` in the adapter, asked only for a plan that writes the clause).
 - `src/curves.ts`: arcs to a chord tolerance (default 2 mm).
 - `src/mesh/`: Mesh3D — slab (rooms ∪ wall outline less voids, `slab.ts`; as thick as the storey's
   `level … slab`, `Level.slab`, else 200 mm ledgered `slab-default-200`), floors, columns, walls
@@ -73,7 +75,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   and commercial in `t0-office.ts`, the shared part kit in `t0-kit.ts`: every catalogued family)
   and a grey box for a word outside the catalogue, stairs (`stair.ts`, `stairDetail`: tread boards
   with open risers, two stringers a flight, each landing a box (a `winders` landing its tapered
-  treads, one riser each, cut on the core's `winderTreads` lines), a balustrade on each edge with no
+  treads, one riser each, cut on the core's `winderTreads` lines; the winders a stair ends on, `exit`, climb one riser more and have no rail there), a balustrade on each edge with no
   wall past it (`openingCloses`: a window with wall under it is wall) that the plan's `rail` clause
   does not leave out (`Stair.rail`, `stair-rail-omitted-by-plan`), from the Scene3D's `flights` and `landings`, which carry the core's
   `treadCount`; built once per climb, on the storey it climbs from), a hidden roof (`roof.ts`:
@@ -148,6 +150,11 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `TerrainField` files the triangles in square cells of the plan. `caps.ts` triangulates a piece whose rings touch
   in a point, which `prism` refuses. What is missing is told by `meshWarnings` (`W3D_TERRAIN_INCOMPLETE`), after
   the mesh is built. `section/draw.ts` builds the plan without the terrain.
+  Entrance steps (`mesh/steps.ts`): `settleSteps` decides first, against `MAX_STEP_TREADS`, which flights are built
+  with their height; every other becomes part of its flat surface there, so no later stage sees it. A surface with
+  steps that are built stays at the floor (`staysAtFloor`). `mesh/steps-place.ts` finds what of a landing and its
+  treads is over a building, where they are thin, and opens the surfaces that lie over steps on a flat ground or at a
+  floor (`MAX_OPENING_WORK`); `layTerrain` opens those on its triangles.
   The site (`outdoor.ts`:
   each `outdoor` surface a 50 mm slab at its storey's floor level, coloured from the core's theme;
   each `fence` its style's posts, rails and pickets; a balcony's railing on each side the core

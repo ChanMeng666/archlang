@@ -49,12 +49,12 @@
  */
 
 import type { Point } from "../ast.js";
-import type { Diagnostic } from "../diagnostics.js";
+import { type Diagnostic, MAX_DIAGNOSTICS } from "../diagnostics.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
 import { headroomCaps, measureHeadroom, type HeadroomMeasure, type HeadroomOmitted } from "../analyze/headroom.js";
 import type { ResolvedPlan, RRoof, RRoom } from "../ir.js";
 import { roofValleys } from "../analyze/roof-valleys.js";
-import { isOpenAir } from "../analyze/rooms.js";
+import { isOpenAirForHeadroom } from "../analyze/rooms.js";
 import { ceilingOf } from "../ir/side-tables.js";
 import { fmtMessage } from "../num-format.js";
 import { roomRing } from "../geometry/room-ring.js";
@@ -184,7 +184,11 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
       ],
     };
   const diagnostics: Diagnostic[] = [];
+  // These are ordinary warnings. Keep one past the cap so capDiagnostics can place its single
+  // limit notice after combining all stages. Rank each name against the full storey, including
+  // rooms whose warnings will never be printed, but stop asking for names across the whole plan.
   measured.forEach((rooms, i) => {
+    if (diagnostics.length > MAX_DIAGNOSTICS) return;
     const ir = irs[i]!;
     const level = storeys.length > 1 ? storeys[i]!.level : undefined;
     const elements = ir.elements.filter((e): e is RRoom => e.kind === "room");
@@ -206,13 +210,15 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
       return naming.phrase(nameableOf(r, usesOf(r)));
     };
     rooms.forEach((m, k) => {
+      if (diagnostics.length > MAX_DIAGNOSTICS) return;
       const unlined = m.omitted === undefined && m.carried === "unlined";
       if (!unlined && m.omitted === undefined) return;
       const room = elements[k]!;
-      if (m.omitted === "no-lining" && (!scope || isOpenAir(room))) return;
+      if (m.omitted === "no-lining" && (!scope || isOpenAirForHeadroom(room))) return;
       // Curvature is known before the lining is checked. A spent budget tells us neither.
       const needsRoof =
-        m.omitted === "budget" || (m.omitted === "curved-room" && (scope !== "unmeasured" || isOpenAir(room)));
+        m.omitted === "budget" ||
+        (m.omitted === "curved-room" && (scope !== "unmeasured" || isOpenAirForHeadroom(room)));
       if (needsRoof && !m.carried && !m.notCarried && !m.possibleRoof && !reaches(room)) return;
       const outlined = m.omitted === "roof-outline";
       const related = (m.outlines ?? (m.notCarried ? [{ roof: m.notCarried }] : [])).flatMap(({ roof }) =>

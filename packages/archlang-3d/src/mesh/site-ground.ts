@@ -3,7 +3,8 @@
  * Only for a plan that writes `site { ground <mm> }` or a `terrain` (card RM9.428, `terrain.ts`): without either
  * nothing here is asked, and the mesh is what it was.
  *
- * Three tests, in this order. The kind: a `deck` and a `balcony` stay at their storey's floor. The storey:
+ * Three tests, in this order. The kind: a `deck`, a `balcony` and a surface whose steps have a height (`steps.ts`)
+ * stay at their storey's floor. The storey:
  * only those `meta.groundLevels` names (`groundLevelsOf`). The place: whatever lies over the building, the
  * slab of its own storey or of one below it, stays at the floor. So a courtyard's patio stays on its slab,
  * and a lawn drawn over the whole lot goes down round the house and nowhere through it.
@@ -14,10 +15,10 @@
 import { GROUND_PLANE } from "../materials.js";
 import { buried } from "../scene3d/ground.js";
 import { overlapArea } from "../scene3d/overlap.js";
-import { FLOOR_SURFACES } from "../scene3d/terrain.js";
 import type { Level, Polygon, Pt, Stair, StairFlight, Um } from "../scene3d/types.js";
 import { prism, rect } from "./extrude.js";
 import { coveredBy, cutUnder, planArea, slabRegion } from "./slab.js";
+import { staysAtFloor } from "./steps.js";
 import type { Sloped, TerrainField } from "./terrain.js";
 import type { Mesh3D, MeshNode } from "./types.js";
 
@@ -183,12 +184,12 @@ export function storeyGround(
   const parts = new Map<string, GroundPart>();
   const uncut: StoreyGround["uncut"] = new Map();
   for (const o of lv.outdoor) {
-    if (FLOOR_SURFACES.has(o.surface)) continue;
+    if (staysAtFloor(o)) continue;
     const cut = cutUnder(o.polygon, building);
     if (!cut) uncut.set(o.id, "not cut at the building");
     else if (cut.clear.length > 0) parts.set(o.id, cut);
   }
-  const raised = lv.outdoor.filter((o) => FLOOR_SURFACES.has(o.surface) || uncut.has(o.id)).map((o) => o.polygon);
+  const raised = lv.outdoor.filter((o) => staysAtFloor(o) || uncut.has(o.id)).map((o) => o.polygon);
   const surfaces = new Map<Polygon, ReturnType<typeof onSurface>>();
   const outdoors = (p: Pt): boolean =>
     // On a deck's edge is on the deck; on the building's is beside it.
@@ -257,6 +258,13 @@ export function storeyGround(
 function pastEnd(s: Stair, end: "foot" | "head"): Pt | undefined {
   const f: StairFlight | undefined = end === "foot" ? s.flights?.[0] : s.flights?.[s.flights.length - 1];
   if (!f) return undefined;
+  const last = s.landings?.[s.landings.length - 1];
+  if (end === "head" && last?.exit) {
+    const { at, size, exit } = last;
+    if (exit === "top" || exit === "bottom")
+      return [at[0] + size.w / 2, exit === "top" ? at[1] - PAST_STAIR_UM : at[1] + size.h + PAST_STAIR_UM];
+    return [exit === "left" ? at[0] - PAST_STAIR_UM : at[0] + size.w + PAST_STAIR_UM, at[1] + size.h / 2];
+  }
   const [x, y, w, h] = [f.at[0], f.at[1], f.size.w, f.size.h];
   const low = f.foot === "top" || f.foot === "left";
   const near = (end === "foot") === low;

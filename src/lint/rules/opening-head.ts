@@ -48,7 +48,9 @@
  * No fix is machine-applicable: lowering the head, moving the opening and raising the roof are all the
  * author's, and the first can leave a door too low to use. The hint quotes the highest whole head that clears
  * the warning, and offers a move or a raised clause only where that can help: nothing under a `flat` collar is
- * higher than the collar.
+ * higher than the collar. Raising a wing far enough to part it from its main roof is said with what the main roof
+ * needs ({@link mainRise}); a wing's lining that would clear the head if it met the main one, with what makes it
+ * ({@link hintAtWings}).
  *
  * Work is charged to a step meter of the storey's own before it runs: a box test of every roof for each
  * opening, and the ring reads, crossings and cuts of only the roofs whose boxes meet it.
@@ -62,7 +64,7 @@ import type { Diagnostic } from "../../diagnostics.js";
 import { planeOf, zAt } from "../../geometry/roof-plane.js";
 import { standingRoof } from "../../elements/roof.js";
 import { inDormer } from "../../elements/roof-dormers.js";
-import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../../expr.js";
+import { chargeSteps } from "../../expr.js";
 import {
   clippedArea,
   distPointToSegment,
@@ -75,10 +77,12 @@ import { distPointToWallSegment, segmentsOfWall, type WallSegment } from "../../
 import { roomRing } from "../../geometry/room-ring.js";
 import type { RRoof, RRoofDormer, RRoofSurface, RRoom } from "../../ir.js";
 import type { LintContext, LintRule } from "../context.js";
+import { drawStorey, meterStorey } from "../plan-steps.js";
 import type { LintSkipReason } from "../coverage.js";
 import { type Hosted, openingName } from "../element-phrases.js";
 import { inLineRunOf } from "../in-line-run.js";
 import { deficitMm, mm } from "../measure.js";
+import { atDblDig, plainDigits } from "../../num-format.js";
 
 /** A stretch `u0..u1` of the width (mm from the first jamb) under one patch, with the height at each end. */
 interface Run {
@@ -243,7 +247,15 @@ interface Reading {
 function readHead(
   covers: readonly Cover[],
   joins: (c: Cover) => boolean,
-  g: { p: Point; d: Point; n: Point; half: number; w: number; head: number; tie: number },
+  g: {
+    p: Point;
+    d: Point;
+    n: Point;
+    half: number;
+    w: number;
+    head: number;
+    tie: number;
+  },
 ): Reading {
   const { p, d, n, half, w, head, tie } = g;
   // Both faces: the outlines over the body and off the face, and the lining off it.
@@ -360,12 +372,20 @@ function readHead(
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** What {@link compareHeads} found, as keys of an opening's place among the elements and its verdict there. */
+interface Verdicts {
+  found: Set<string>;
+  /** The lining warnings a wing whose lining does not join the one read could clear ({@link lowered}). */
+  apart: { warning: Diagnostic; at: number; meetings: RoofMeeting[] }[];
+}
+
 /** The storey's openings, each written head compared, warnings onto `out` as they are found. */
-function compareHeads(ctx: LintContext, out: Diagnostic[]): void {
+function compareHeads(ctx: LintContext, out: Diagnostic[], verdicts: Verdicts): void {
   const { elements } = ctx.ir;
   charge(elements.length);
   const joinedRoofs = joinRoofs(elements.filter(standingRoof), ctx.ir.walls);
   const tie = joinedRoofs.meetings.length > 0 ? VERTEX_EPS : 0;
+  const apart = joinedRoofs.meetings.filter((m) => !m.lining);
   const covers = elements.flatMap((roof): Cover[] => {
     if (!standingRoof(roof) || roof.ring.length < 3) return [];
     const of = (kind: "roof" | "ceiling") =>
@@ -397,7 +417,7 @@ function compareHeads(ctx: LintContext, out: Diagnostic[]): void {
     rows.set(room, known);
     return known;
   };
-  for (const e of elements) {
+  for (const [at, e] of elements.entries()) {
     if (e.kind !== "door" && e.kind !== "window" && e.kind !== "opening") continue;
     const el = e as Hosted;
     const { host, width: w, _head: head } = el;
@@ -490,12 +510,30 @@ function compareHeads(ctx: LintContext, out: Diagnostic[]): void {
     if (r.lining) {
       const m = meetingOf(r.lining.by.roof);
       const main = m?.lining && m.wing === r.lining.by.roof ? m.main : undefined;
-      out.push(report(ctx, peaks.lining, el, head, r.lining, "lining", p, d, n, drawn(r.lining, m), main));
+      const warning = report(ctx, peaks.lining, el, head, r.lining, "lining", p, d, n, drawn(r.lining, m), {
+        main,
+        meetings: joinedRoofs.meetings,
+      });
+      out.push(warning);
+      verdicts.found.add(`${at} lining`);
+      charge(apart.length);
+      const meetings = apart.filter((x) => x.main === r.lining!.by.roof);
+      if (meetings.length > 0) verdicts.apart.push({ warning, at, meetings });
     }
-    if (r.roof)
-      out.push(report(ctx, peaks.roof, el, head, r.roof, "roof", p, d, n, drawn(r.roof, meetingOf(r.roof.by.roof))));
+    if (r.roof) {
+      const over = drawn(r.roof, meetingOf(r.roof.by.roof));
+      out.push(
+        report(ctx, peaks.roof, el, head, r.roof, "roof", p, d, n, over, {
+          meetings: joinedRoofs.meetings,
+        }),
+      );
+      verdicts.found.add(`${at} roof`);
+    }
     if (r.bare) skip("no-roof-plane");
-    if (r.unsure) skip("roof-junction");
+    if (r.unsure) {
+      skip("roof-junction");
+      verdicts.found.add(`${at} unsure`);
+    }
   }
 }
 
@@ -751,6 +789,148 @@ function meetingHeights(wing: RRoof, mains: readonly RRoofSurface[], by: number)
 }
 
 /**
+ * How much higher the main roof must go, mm, for a wing whose planes with the eaves heights `raised` go up by `by` to go
+ * on meeting it: a valley that reached the top of the main face would leave the two as declared (`roof-valleys.ts`),
+ * with nothing settled over the wall they share. Under 0 where there is room as it is.
+ */
+function riseNeeded({ main, wing, valleys }: RoofMeeting, raised: (from: number) => boolean, by: number): number {
+  charge(valleys.length * 8 * (main.surfaces!.length + wing.surfaces!.length));
+  const faces = valleys.flatMap((v) => {
+    const face = (r: RRoof, z: readonly number[]) =>
+      r.surfaces!.flatMap((s) => {
+        const plane = s.kind === "roof" ? planeOf(s) : undefined;
+        return plane && v.line.every((q, i) => Math.abs(zAt(plane, q) - z[i]!) <= 1e-3) ? [{ s, plane }] : [];
+      })[0];
+    const [m, w] = [face(main, v.main), face(wing, v.wing)];
+    if (!m || !w) return [];
+    const top = v.main[0]! > v.main[1]! ? 0 : 1;
+    return [{ m, w, up: raised(w.s.datum.z), top: v.line[top]!, z: v.main[top]! }];
+  });
+  return faces.reduce((most, { m, w, up, top, z }, i) => {
+    // A gable's two valleys end where its ridge meets the main face: there each side has its say.
+    const other = faces.find((f, k) => k !== i && Math.hypot(f.top.x - top.x, f.top.y - top.y) <= 1e-3);
+    const steep = Math.hypot(m.plane.gx, m.plane.gy);
+    // Up the main face from the valley: `1 / a` along its rise for each mm a wing plane alone goes up.
+    const climb = (g: { gx: number; gy: number }) => (g.gx * m.plane.gx + g.gy * m.plane.gy) / steep;
+    const alone = steep / (steep - climb(w.plane));
+    if (!other) return Math.max(most, (up ? by : 0) - (Math.max(...m.s.z) - z) / alone);
+    // The point where the main face and both sides are level, each side's own rise `d` with the main roof left as it is.
+    const level = (d1: number, d2: number): number => {
+      const [ax, ay] = [m.plane.gx - w.plane.gx, m.plane.gy - w.plane.gy];
+      const [bx, by2] = [m.plane.gx - other.w.plane.gx, m.plane.gy - other.w.plane.gy];
+      const det = ax * by2 - ay * bx;
+      return (m.plane.gx * (d1 * by2 - d2 * ay) + m.plane.gy * (ax * d2 - bx * d1)) / det;
+    };
+    const all = level(1, 1);
+    const mine = level(up ? 1 : 0, other.up ? 1 : 0);
+    if (!(all > 0) || !Number.isFinite(mine)) return most;
+    return Math.max(most, (by * mine - (Math.max(...m.s.z) - z)) / all);
+  }, Number.NEGATIVE_INFINITY);
+}
+
+/** The clause a wing's `eaves` can take with it, as {@link remedy} says it. */
+const RUNS_INTO = "the `eaves` of the roof it runs into, on every side,";
+
+/**
+ * How much higher the roofs a wing runs into must go, in whole mm, when those of its `eaves` that stand at a height
+ * `raised` go up by `by`, for them to go on meeting; 0 for nothing.
+ */
+function mainRise(
+  wing: RRoof,
+  meetings: readonly RoofMeeting[],
+  by: number,
+  raised: (from: number) => boolean = () => true,
+): number {
+  // The opening's own look-up has charged for a pass over the meetings.
+  const need = meetings.reduce(
+    (l, m) => (m.wing === wing ? Math.max(l, riseNeeded(m, raised, by)) : l),
+    Number.NEGATIVE_INFINITY,
+  );
+  return need < -VERTEX_EPS ? 0 : Math.floor(need + VERTEX_EPS) + 1;
+}
+
+/**
+ * `wing` with its `ceiling` lowered to the highest whole millimetre at which its lining meets the slope of the main lining
+ * `mains` no higher than that one goes. Only for a mono-pitch wing whose lining stops at no collar, the one kind whose
+ * lining keeps its outline when it is lowered; none where it is low enough already.
+ */
+function lowered(wing: RRoof, mains: readonly RRoofSurface[]): { roof: RRoof; from: number; to: number } | undefined {
+  const top = Math.max(...mains.flatMap((s) => s.z));
+  const high = Math.max(...meetingHeights(wing, mains, 0));
+  const drop = (high - top) / (high - Math.max(...meetingHeights(wing, mains, -1)));
+  if (!(drop > 0 && Number.isFinite(drop))) return undefined;
+  const from = wing.surfaces!.find((s) => s.kind === "ceiling")!.datum.z;
+  // A `ceiling` may be written with a fraction, and the figure to write instead is whole.
+  const to = Math.floor(from - drop + VERTEX_EPS);
+  const by = from - to;
+  if (!(by > 0 && to > 0)) return undefined;
+  const down = (s: RRoofSurface): RRoofSurface =>
+    s.kind === "ceiling"
+      ? {
+          ...s,
+          z: s.z.map((z) => z - by),
+          datum: { ...s.datum, z: s.datum.z - by },
+        }
+      : s;
+  return {
+    roof: { ...wing, surfaces: wing.surfaces!.map(down) },
+    from,
+    to,
+  };
+}
+
+/**
+ * Adds to each of the warnings `apart` the wing whose lining, a little lower, would join the main one and stand over the
+ * opening. The storey is compared again with that wing: said only where the opening is then clear for certain and no
+ * other opening is worse off. Once per wing, all on one step meter of their own, so that they take nothing from the
+ * comparison itself; past it, or the plan's total, no more is said. Returns the steps spent.
+ */
+function hintAtWings(ctx: LintContext, { found, apart }: Verdicts): number {
+  let used = 0;
+  const tried = new Map<RoofMeeting, { from: number; to: number; found: Set<string>; worse: boolean } | undefined>();
+  const tryLower = ({ wing, main }: RoofMeeting) => {
+    charge(ctx.ir.elements.length);
+    const low = lowered(
+      wing,
+      main.surfaces!.filter((s) => s.kind === "ceiling"),
+    );
+    if (!low) return undefined;
+    const elements = ctx.ir.elements.map((e) => (e === wing ? low.roof : e));
+    const then: Verdicts = { found: new Set(), apart: [] };
+    compareHeads({ ...ctx, ir: { ...ctx.ir, elements }, skip: () => {} }, [], then);
+    charge(then.found.size);
+    return {
+      ...low,
+      found: then.found,
+      worse: [...then.found].some((k) => !found.has(k)),
+    };
+  };
+  for (const { warning, at, meetings } of apart)
+    for (const m of meetings) {
+      if (!tried.has(m)) {
+        const run = drawStorey(ctx.building.planSteps, used, () => tryLower(m));
+        used += run.spent;
+        if (run.stop) return used;
+        tried.set(m, run.value);
+      }
+      const t = tried.get(m);
+      if (!t || t.worse || t.found.has(`${at} lining`) || t.found.has(`${at} unsure`)) continue;
+      warning.hints!.push(
+        `Or lower the wing's \`ceiling\` of ${plainDigits(atDblDig(t.from))} mm to ${mm(t.to)}: its lining is still above this one where this one stops rising, so the two do not meet and only this one is read here; once they meet, the wing's, the higher of the two, is the ceiling over the opening.`,
+      );
+      break;
+    }
+  return used;
+}
+
+/** The roofs beside the one that is too low, for what raising it asks of them. */
+interface Joined {
+  /** The main roof whose lining the wing's meets there, when the wing's is the one too low. */
+  main?: RRoof;
+  meetings: readonly RoofMeeting[];
+}
+
+/**
  * What else clears a conflict, as the hint says it: only what can. `peak` is the storey's highest plane of its kind, and
  * `ends` the width's ends on every face the roof is too low at. `main` is the main roof whose lining a wing's meets over
  * the opening: the two are joined only while the wing's stays under the main one's top, so a wing raised past that
@@ -764,7 +944,7 @@ function remedy(
   ref: string,
   ends: Point[],
   dormer: RRoofDormer | undefined,
-  main: RRoof | undefined,
+  { main, meetings }: Joined,
 ): string {
   const flat = lining ? c.by.linings.find((s) => s.source === "flat") : undefined;
   const collar = flat?.datum?.z;
@@ -817,7 +997,10 @@ function remedy(
           : c.by.roof._again?.includes("eaves")
             ? ", a side's own where it writes one,"
             : "";
-      return `raise the roof's \`eaves\`${which} by ${mm(Math.ceil(through + VERTEX_EPS))} mm or more and its \`flat\` to ${to}${withMain(to, 0)}: a lining this steep would come through the roof as it is before it reached ${to} mm`;
+      const up = Math.ceil(through + VERTEX_EPS);
+      const more = mainRise(c.by.roof, meetings, up);
+      const along = more > 0 ? `, ${RUNS_INTO} by ${mm(more)} mm or more,` : " or more";
+      return `raise the roof's \`eaves\`${which} by ${mm(up)} mm${along} and its \`flat\` to ${to}${withMain(to, 0)}: a lining this steep would come through the roof as it is before it reached ${to} mm`;
     }
     return slope > to
       ? `raise the roof's \`flat\` to ${to} or more${withMain(to, 0) || `: nothing under that collar is higher than ${mm(collar)} mm`}`
@@ -826,7 +1009,13 @@ function remedy(
   // By whole millimetres, as the clause is written: a fraction less is not enough for the main roof beside it.
   const by = Math.ceil(to - slope - VERTEX_EPS);
   const top = collar ?? Math.max(...c.by.roof.surfaces!.flatMap((s) => (s.kind === "ceiling" ? s.z : []))) + by;
-  const raise = `raise the ${whose}'s \`${lining ? "ceiling" : "eaves"}\`${of.replace(/,$/, "")}${lining ? withMain(top, by) : ""}`;
+  const more =
+    lining || dormer ? 0 : mainRise(c.by.roof, meetings, by, (from) => alike || low.some((s) => s.from === from));
+  const along =
+    more > 0
+      ? `, by ${mm(by)} mm, and with it ${RUNS_INTO} by ${mm(more)} mm or more: the two meet only while the wing's roof comes in below the top of that roof's slope`
+      : "";
+  const raise = `raise the ${whose}'s \`${lining ? "ceiling" : "eaves"}\`${of.replace(/,$/, "")}${lining ? withMain(top, by) : along}`;
   return peak >= head ? `move ${ref} to where the ${lining ? "ceiling" : "roof"} is higher, or ${raise}` : raise;
 }
 
@@ -849,8 +1038,7 @@ function report(
   n: Point,
   /** The wing over it is drawn as a `roof` of its own already. */
   drawn: boolean,
-  /** The main roof whose lining the wing's meets there, when the wing's is the one too low. */
-  main?: RRoof,
+  joined: Joined,
 ): Diagnostic {
   const m = deficitMm(head, c.z);
   const part =
@@ -875,7 +1063,7 @@ function report(
   const dormers = c.by.roof.dormers;
   if (dormers) charge(8 * dormers.length + 8 * dormers.reduce((k, x) => k + x.surfaces.length, 0));
   const dormer = dormers?.find((x) => inDormer(x, q));
-  const other = remedy(peak, c, lining, head, ref, ends, dormer, main);
+  const other = remedy(peak, c, lining, head, ref, ends, dormer, joined);
   return {
     severity: "warning",
     ...(lining ? { code: "W_OPENING_ABOVE_LINING" } : { code: "W_OPENING_ABOVE_ROOF" }),
@@ -907,8 +1095,9 @@ export function openingHeadMetered(ctx: LintContext, used: number): Diagnostic[]
   if (!ctx.ir.elements.some((e) => standingRoof(e) && e.surfaces)) return [];
   // Past the budget the openings not yet compared are not judged; the warnings already found stand.
   const out: Diagnostic[] = [];
-  const run = withStepMeter(used, () => compareHeads(ctx, out));
-  noteAnalysisSteps(Math.min(run.used, MAX_EVAL_STEPS) - used);
-  if ("signal" in run) ctx.skip("slope-budget");
+  const verdicts: Verdicts = { found: new Set(), apart: [] };
+  const { stop } = meterStorey(ctx.building.planSteps, used, () => compareHeads(ctx, out, verdicts));
+  if (stop) ctx.skip(stop === "budget" ? "slope-budget" : stop);
+  else if (verdicts.apart.length > 0) noteAnalysisSteps(hintAtWings(ctx, verdicts));
   return out;
 }

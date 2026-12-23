@@ -207,7 +207,7 @@ export interface StairFlight {
   treads: number;
 }
 
-/** A landing between two flights of a turning stair: its rectangle. */
+/** A landing of a turning stair, between two flights or the winders it ends on: its rectangle. */
 export interface StairLanding {
   at: Pt;
   size: { w: Um; h: Um };
@@ -219,6 +219,12 @@ export interface StairLanding {
    * Absent on a level landing.
    */
   winders?: Pt[][];
+  /**
+   * On the winder landing a stair ends on (`winders <n> turn left|right`, card ST.4), the side stepped
+   * across onto the floor above: the core's own `exit`, the last winder's back edge, on every storey.
+   * No flight follows, so one riser more climbs off that edge. Absent where a flight follows.
+   */
+  exit?: Side;
 }
 
 export interface Stair {
@@ -235,7 +241,8 @@ export interface Stair {
    * before 0.4.0: such a stair is not built (ledgered `stair-no-flights`).
    */
   flights?: StairFlight[];
-  /** `landings[i]` stands between `flights[i]` and `flights[i + 1]`; present with `flights`. */
+  /** `landings[i]` stands between `flights[i]` and `flights[i + 1]`, or, with an `exit`, after the last
+   *  flight; present with `flights`. */
   landings?: StairLanding[];
   /**
    * The sides of the page the plan lets carry a balustrade (`stair … rail left`), in the core's order,
@@ -264,6 +271,28 @@ export interface Outdoor {
   surface: string;
   polygon: Polygon;
   rail?: string[];
+  steps?: OutdoorSteps;
+}
+
+/**
+ * The flight of steps off one side of a rectangular surface (card RM9.432), as the core reports it. `run` is the
+ * depth of all its treads, `risers - 1` of them, outward from that side and as wide as it.
+ */
+export interface OutdoorSteps {
+  dir: "down" | "up";
+  /** The side of the page: `top` is the least y. */
+  side: "top" | "bottom" | "left" | "right";
+  /** At least 2. */
+  risers: number;
+  run: Um;
+  /** The whole height, never negative; absent when the plan states none, and then `omitted` says why. */
+  drop?: Um;
+  /** Where `drop` came from: the clause itself, or the storey's floor over the site's `ground`. */
+  from?: "authored" | "ground";
+  /** The core does not know the level the steps start at: the surface is drawn at its storey's floor. */
+  startUnknown?: true;
+  /** The core's own word for why there is no height; `not-read` when it was not asked. */
+  omitted?: "no-height" | "start-unknown" | "not-read";
 }
 
 export interface Fence {

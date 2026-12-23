@@ -140,6 +140,44 @@ describe("Scene3D v1: the schema and the validator agree", () => {
     expect(validateScene3D(sc)).toEqual([]);
   });
 
+  // Card RM9.432: no shipped example writes `steps`.
+  it("judges a surface's `steps` alike", () => {
+    const r = adaptPlan(`plan "S" {
+  units mm
+  wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+  room id=r at (0,0) size 4000x3000
+  outdoor id=p paving at (5000,0) size 1000x1000 steps down right risers 3 going 300 drop 510
+}`);
+    if (!r.ok) throw new Error(r.refusal.message);
+    const judged = (patch: object) => {
+      const sc: any = structuredClone(r.scene);
+      Object.assign(sc.levels[0].outdoor[0].steps, patch);
+      return [schemaValid(sc), validateScene3D(sc).length === 0];
+    };
+    expect(r.scene.levels[0]?.outdoor[0]?.steps).toEqual({
+      dir: "down",
+      side: "right",
+      risers: 3,
+      run: 600_000,
+      drop: 510_000,
+      from: "authored",
+    });
+    for (const patch of [{}, { startUnknown: true }, { drop: 0 }, { omitted: "no-height" }, { dir: "up" }])
+      expect(judged(patch), JSON.stringify(patch)).toEqual([true, true]);
+    for (const patch of [
+      { risers: 1 },
+      { risers: 2.5 },
+      { run: -1 },
+      { drop: 0.5 },
+      { drop: -340 },
+      { startUnknown: false },
+      { omitted: "forgotten" },
+      { side: "north" },
+      { going: 300 },
+    ])
+      expect(judged(patch), JSON.stringify(patch)).toEqual([false, false]);
+  });
+
   it("checks roof window structure, host, plane, and containment including a notch", () => {
     const r = adaptPlan(readFileSync(join(HERE, "fixtures/roofs/window-gable.arch"), "utf8"));
     if (!r.ok) throw new Error(r.refusal.message);

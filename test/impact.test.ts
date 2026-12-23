@@ -569,6 +569,38 @@ suite("PS4.2 — held", () => {
     expect(r2.changed.map((c) => `${c.name} ${c.change} ${c.root}`)).toEqual(["a relabeled edited"]);
     expect(r2.held).toEqual([]);
   });
+
+  it.each([
+    ["floor", " floor boards 150 x 1200"],
+    ["uses", " uses kitchen"],
+    ["label position", " at (1000,1000)"],
+  ])("a relabel together with a new %s says so and holds what the other change alone holds (RM9.458)", (_, more) => {
+    const src = (label: string, rest: string) =>
+      plan(`  room id=a at (0,0) size 3000x3000 label "${label}"${rest}
+  room id=b right-of a align top gap 0 size 3000x3000 label "B"
+  furniture id=t table in a anchor top-left size 800x800`);
+    const alone = impact(src("A", ""), src("A", more));
+    const both = impact(src("A", ""), src("Alpha", more));
+    const [row] = both.changed;
+    expect(both.changed).toHaveLength(1);
+    expect([row!.name, row!.change, row!.detail, row!.root]).toEqual([
+      "a",
+      "relabeled",
+      'relabeled "Alpha"; its other fields changed',
+      "edited",
+    ]);
+    expect(both.held.map((h) => h.name)).toEqual(["b", "t"]);
+    expect(both.held).toEqual(alone.held);
+  });
+
+  it("a room relabeled together with another change is held against, never named as why a move happened", () => {
+    const src = (label: string, x: number) =>
+      plan(`  let X = ${x}
+  room id=a at (0,0) size 3000x3000 label "${label}"${label === "A" ? "" : " floor tile"}
+  dim (a.left, X) -> (a.right, X) offset 300`);
+    const dim = impact(src("A", 4000), src("Alpha", 4500)).changed.find((c) => c.kind === "dim")!;
+    expect([dim.why, dim.root]).toEqual([[{ via: "param", name: "X", change: "4000 → 4500" }], "let"]);
+  });
 });
 
 // ---------------------------------------------------------------------------------------
@@ -655,6 +687,39 @@ suite("PS4.2 — `arch impact`", () => {
     expect(lines[0]).toBe("AW: 4000 → 4500");
     expect(lines.slice(1)).toEqual(impact(read(before), read(`${REPRO}/widen-after.arch`)).summary);
   });
+
+  it("prints the automatic id refusal and preserves a checked lock when rereading long place parameters", async () => {
+    // The CLI has no plugin input. Reach the same refusal through 500 place
+    // calls per draft whose two 2500-character names differ at the last letter.
+    const dir = mkdtempSync(join(tmpdir(), "arch-impact-"));
+    const file = join(dir, "main.arch");
+    const bay = (last: string) => `component bay(${"p".repeat(2499)}${last}) { column at (0,0) size 200x200 }`;
+    const calls = Array.from({ length: 500 }, (_, i) => `place bay(0) as p${i} at (0,0)`).join("\n");
+    writeFileSync(
+      join(dir, "kit.arch"),
+      plan(`${bay("a")}\ncomponent row() {\n${calls}\n}\ncolumn at (500,0) size 200x200`),
+    );
+    writeFileSync(
+      file,
+      plan(`import "kit.arch": row
+import "kit.arch" as kit
+${bay("b")}
+column id=post at (0,0) size 200x200
+kit()`),
+    );
+    const args = ["impact", file, "--against", file, "--lock", "post"];
+    const human = await run(args);
+    expect(human.status).toBe(0);
+    expect(human.stdout).toContain("Automatic ids undecided (comparison budget exhausted)");
+    const json = await run([...args, "--json"]);
+    expect(json.status).toBe(0);
+    expect(JSON.parse(json.stdout)).toMatchObject({
+      ok: true,
+      id_deltas: { status: "undecided", reason: "budget" },
+      coverage: { id_deltas: { status: "not_compared", reason: "budget" } },
+      lock: { ok: true, checked: true },
+    });
+  }, 30_000);
 
   it("--json carries the set and the whole report; --against gives the same sections", async () => {
     const j = JSON.parse((await run(["impact", before, "--set", "AW=4500", "--json"])).stdout);

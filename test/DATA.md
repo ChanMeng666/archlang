@@ -34,6 +34,7 @@ list is a sample, not the whole set: `rg -l "<folder>" test scripts` finds every
 | `review-sheet/` | Plans for the preview review sheet and `suggest` | — | `cli-preview-review.test.ts`, `suggest.test.ts` |
 | `silent-accepts/` | Inputs the compiler once accepted silently, with clean twins | — | `silent-accepts.test.ts`, `furniture-lint.test.ts` |
 | `site-fixtures/` | A site plan (street, parking) | — | `site-parking-fixture.test.ts` |
+| `stair-end-fixtures/` | A stair that ends on winders, from the measured house of issue #532 | — | `block-stair-end-winders.test.ts` |
 | `stair-facts-fixtures/` | A winder-stair plan read by the stair, datum and site tests | — | `describe-stairs.test.ts`, `site-datum.test.ts` |
 | `tables/` | Typed plan builders and JSON tables shared by tests | — | `arc-openings.test.ts`, `block-stair-byte-identity.test.ts` |
 | `taste-corpus/` | Plan pairs for the taste separation law | [README](taste-corpus/README.md) | `taste.test.ts`, `helpers/taste-sources.ts` |

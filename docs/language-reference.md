@@ -862,9 +862,15 @@ while i < COUNT {
   coincident edges read forty, and each edge indexed the larger of forty and the index cells it
   fills, charged before it is inserted), placing the opening tags, at
   most 2,960,000 tests a storey, and cutting the walls where they cross, at most 3,374,000 units
-  a storey (one per index cell an edge fills, an eighth of one, rounded up, per edge's list of
-  pairs whose boxes are tested, one per pair whose boxes meet, and an eighth of one, rounded up, per
-  query for each index cell, key or entry it reads past its own cells, each charged before it is done). Each count is also summed over every storey, at most
+  a storey. Each edge costs one unit plus one for each index cell it fills after the first. Arcs
+  with identical bounding boxes share those extra cells. If an arc would fill more cells than there
+  are edges, the splitter keeps it in a list and checks for a shared cell once per pair instead.
+  Each pair of boxes tested costs an eighth of a unit, rounded up per edge. Each pair that meets
+  costs one more unit and each new split inside an arc costs five. A query also pays an eighth
+  per cell, key or entry it reads beyond its own cells, rounded up per query. This includes reads
+  of the separate list and the checks a listed arc makes. An arc walking its own cells pays that
+  rate for every bucket entry it reads, including repeats. A straight edge pays no extra for those
+  visits. The splitter charges before each operation. Each count is also summed over every storey, at most
   34,913,000 units, 2,960,000 tests and 3,374,000 units a plan. Each cap is at least ten times the largest storey, or
   the largest whole plan, of the shipped examples and the tests' plans; past one, the plan is
   `E_DRAWING_LIMIT` at the plan header, naming the storey being drawn when it ran out (and, past the
@@ -2746,11 +2752,13 @@ stair id=s dir up width 1000 {
 }
 ```
 
-Pieces alternate, starting and ending with a `flight`, and each touches the next along the
+Pieces alternate, starting with a `flight` and ending with one, or with a landing with
+`winders` that says its `turn` (below), and each touches the next along the
 flight's whole `width`, which the block must state. Nothing lays them out: pieces that do not
 make one stair are refused ([`E_STAIR_PIECES`](error-codes.md#e_stair_pieces)), never moved.
 Pieces are in **climbing order on every storey**: to draw the storey above, copy the block and
-change only `dir`. `dir up` boards the first flight's foot and `dir down` the last flight's head.
+change only `dir`. `dir up` boards the first flight's foot and `dir down` the last flight's head,
+or the back edge of the last winder.
 A flight's direction comes from what it touches, never from its long side, so a square flight or
 one running along its short side reads correctly. `flight` and `landing` mean something only
 inside the block, so `room id=landing` is still a room.
@@ -2799,7 +2807,39 @@ stair id=s dir up width 1000 {
 ```
 
 On a half-turn landing, or one larger than the flights, `winders` is refused (`E_STAIR_PIECES`);
-draw that turn as a level landing. All of this is arithmetic on what the plan says, not a statement that a
+draw that turn as a level landing.
+
+A stair may end on its winders, so that the top one steps straight onto the floor above. No flight
+is left there to show which way it turns, so say it after the count, as a person climbing the stair
+turns: `turn left` or `turn right`, the same on `dir up` and on `dir down`. One flight is then
+enough. The edge the last winder is left by is where the stair meets the floor above: the landing at
+its head, the `void` over it and the stop above are read there, and the stair climbs one more riser
+off it.
+
+```arch static
+stair id=s dir up width 1000 {
+  flight at (1195, 140) size 2700x1000
+  landing at (3895, 140) size 1000x1000 winders 4 turn right
+}
+```
+
+A placed copy that is mirrored turns the other way, and `describe()` reports the turn as drawn.
+This one is written `turn right` and reads `"turn": "left"`:
+
+```arch static
+component flight_up() {
+  stair id=s dir up width 1000 {
+    flight at (0, 0) size 2700x1000
+    landing at (2700, 0) size 1000x1000 winders 4 turn right
+  }
+}
+place flight_up() as a at (1195, 140) mirror y
+```
+
+`turn` is refused (`E_STAIR_PIECES`) on a landing that a flight follows and on one without `winders`.
+A stair does not start on a landing, with winders or without, and does not end on a level one.
+
+All of this is arithmetic on what the plan says, not a statement that a
 stair complies with anything.
 
 **What it does to circulation.** The footprint obstructs the
@@ -3440,7 +3480,10 @@ The whole clause stands on the surface's own line. It may come before or after `
   are the first and the last step: two risers have one tread.
 - `going` is the depth of one tread. Like a wall's thickness it is not rounded to the `grid`.
 - `drop` is the whole height of the steps, always positive. It is data: `describe()` and Plan JSON report it, and the
-  plan prints no height.
+  plan prints no height. Without it, steps that go `down` take their height from the site's `ground`, where that lies
+  below the storey's floor. Otherwise they have no height, and nothing is assumed.
+- A surface is taken at its storey's floor, so steps that start lower, or end on a lower deck and not on the ground,
+  need `drop`. For two flights with a landing between them, write `drop` on both.
 - `risers`, `going` and `drop` take their value without an opening parenthesis: `going 300`, not `going (300)`.
 
 The steps are never placed by hand. They start on that side's edge, are as wide as the whole side, and reach
@@ -3451,9 +3494,28 @@ The plan shows a line at each riser and an arrow away from the surface, with `DN
 The footprint is plain paving colour without a hatch. A surface written later is drawn over the steps, as it is over any surface, so write a lawn
 that runs round the entrance first.
 
-The steps are not part of the surface's area, and the navigation grid does not read them. The 3D preview does not draw them yet.
+The steps are not part of the surface's area, and the navigation grid does not read them. The 3D preview builds them with the height `describe()`
+reports; where that has none, it lays them flat with the surface.
 A `balcony`, `water` or a `polygon`, and a value out of its range, is
 [`E_OUTDOOR_STEPS`](error-codes.md#e_outdoor_steps).
+
+Where their height is known, `describe --json` reports:
+
+- `drop`, and `drop_from`: `authored` or `ground`. With neither there is only `drop_omitted`: `"no-height"`, or
+  `"start-unknown"` where the `ground` would give the height but the foot of another flight touches or lies on this
+  surface. That landing is then not at the floor, and its level is not worked out: `drop` gives `drop` and `riser`
+  there, and never `foot_level` or `foot_above_ground`. "Touches" allows half a `grid`, and 1 mm at least.
+- `riser`, the height of one step. Above 220 mm by default it is
+  [`W_STAIR_RISER_TOO_HIGH`](error-codes.md#w_stair_riser_too_high), as on a stair.
+- `foot_level`, the level where the steps end, measured from the same floor as `heights.elevation`. It is left out on
+  a storey above or below that floor when the plan writes no height, because its own level is then only a default.
+  A lower landing that no other flight's foot touches cannot be told from one at the floor, and its `foot_level`
+  counts from the floor.
+- `foot_above_ground`, with `min` and `max`: the foot's level less the ground's along the steps' outer edge. Negative
+  means that the steps end below the ground. The ground is the site's `terrain` where it writes one, otherwise its
+  `ground`. Where part of that edge lies off the terrain, there is `ground_omitted: "outside-terrain"` instead.
+
+`foot_above_ground` is a fact and never a warning: real ground is uneven.
 
 #### Facts and rules
 
@@ -3470,7 +3532,8 @@ declares a surface:
   { "id": "landing", "kind": "paving", "area_m2": 1.8,
     "bbox": { "x": -1320, "y": 990, "w": 1200, "h": 1500 },
     "steps": { "dir": "down", "side": "left", "risers": 2, "treads": 1, "going": 300,
-               "bbox": { "x": -1620, "y": 990, "w": 300, "h": 1500 }, "drop": 340 } }
+               "bbox": { "x": -1620, "y": 990, "w": 300, "h": 1500 },
+               "drop": 340, "drop_from": "authored", "riser": 170, "foot_level": -340 } }
 ],
 "totals": { "rooms": 2, "doors": 2, "windows": 1,
             "floor_area_m2": 84, "outdoor_area_m2": 402.3 }
@@ -4093,6 +4156,7 @@ authored window kind or `glazed_sliding` stands alone in the legend, where the E
 | `not_to_scale` | `NOT TO SCALE` | Scale value without `paper` |
 | `room_schedule` `no` `name` `area` `net_area` | `ROOM SCHEDULE` `NO.` `NAME` `AREA (CENTRELINE, m²)` `NET AREA (m²)` | The room schedule's caption and headings |
 | `subtotal` `total` `no_zone` | `SUBTOTAL` `TOTAL` `(no zone)` | Its closing rows, and the heading over rooms in no `zone` |
+| `woflv_areas` `woflv_from_2` `woflv_1_to_2` `woflv_under_1` `woflv_counted` | `WoFlV AREAS (m²)` `FROM 2 m` `1–2 m` `UNDER 1 m` `COUNTED (WoFlV)` | The caption and area headings of the living-area table drawn with `--overlay woflv`. It shares `name`, `total` and `decimal` with the room schedule. |
 | `opening_schedule` `tag` `rooms` `width` `type` `hand` | `DOOR & WINDOW SCHEDULE` `TAG` `ROOM(S)` `WIDTH` `TYPE` `HAND` | The door and window schedule's caption and headings |
 | `outdoor_schedule` `kind` `outdoor_area` | `OUTDOOR SCHEDULE` `KIND` `AREA (m²)` | The outdoor schedule's caption and headings. Its `NAME` heading and its closing rows use `name`, `subtotal`, `total` and `no_zone` |
 | `left` `right` `exterior` `window` | `left` `right` `exterior` `window` | Its cells: a hand, the outside, a window with no kind |
@@ -4213,7 +4277,10 @@ names elements that must not change between the two versions; it adds nothing to
 Each locked element that moved (an opening also when it slid along an unchanged wall), resized,
 was re-hosted, re-thickened, changed its door swing or another resolved field, vanished or
 appeared is an `E_LOCKED_ELEMENT_CHANGED` under `lock.violations` (`--json`), with its span on
-each side it exists on, and the command exits 2. A relabel is not a change. A lock names an
+each side it exists on, and the command exits 2. A new `label` on a room, a furniture piece, an
+`outdoor` surface or a `route` is not a change, and does not hide one: a locked room that gets a new
+label and a new `floor`, `uses` or label position is reported. A plugin's element is compared by
+every field, its label included. A lock names an
 element by the `id=` its author wrote: an assigned id such as `window_2` shifts when a statement
 is inserted ahead of it, so a lock on one, on a name neither version carries, or on an id found
 only above the lowest storey is refused with `E_LOCK_UNNAMED` and also exits 2. A lock also
@@ -4485,6 +4552,7 @@ A `terrain` or a `datum <mm>` on a plan with a storey below level 0, one at or a
 [`W_DATUM_LOWEST_STOREY`](error-codes.md#w_datum_lowest_storey).
 A constant outdoor ground level goes in the `site` block as `ground <mm>`: a signed number in
 millimetres relative to that floor, up positive, so `ground -450` is 450 mm below ±0.
+On a plan with outside [`steps`](#entrance-steps), a basement and no `datum level`, it gets the same warning.
 
 ```arch
 plan "Datum" {
@@ -4500,10 +4568,10 @@ plan "Datum" {
 `describe --json` reports `elevation` `-2510`, `0` and `2660` on the three storeys, and
 `ground` `-450` on each. Each form opens the `heights` block on its own, and only the forms you
 write appear: a plan with neither describes exactly as it did. Neither draws anything or moves
-`--view`, and in the core only `describe()` reads them. The levels written on `archlang3d`'s
+`--view`, and in the core only `describe()` reads them, and `lint()` for one rule: the riser of an `outdoor` surface's
+[`steps`](#entrance-steps). The levels written on `archlang3d`'s
 sections, elevations and roof plans are measured from the `datum level` storey too. The 3D
-preview, `archlang3d`'s per-storey `elevation_mm` included, stays measured from the lowest floor. `lint()` never reads `datum` or
-`ground`. `site { ground -450 }` needs no `street`; a `street` or a `hemisphere` brings that
+preview, `archlang3d`'s per-storey `elevation_mm` included, stays measured from the lowest floor. `site { ground -450 }` needs no `street`; a `street` or a `hemisphere` brings that
 block's own lint rule ([`W_ROOM_NOT_EQUATOR_FACING`](error-codes.md#w_room_not_equator_facing)),
 and a `street` its derived facts.
 
@@ -4557,7 +4625,7 @@ coordinates and `z` relative to ±0 (up is positive).
 heights taken from the ground floor need `datum level 0`; without it, a plan with a `terrain` or a
 `site { datum … }`, a storey below level 0 and one at or above it gets
 [`W_DATUM_LOWEST_STOREY`](error-codes.md#w_datum_lowest_storey), on the `terrain` (or `datum`)
-keyword. (When every storey is below level 0 there is no ground floor to name, and no warning.)
+keyword. So does a `ground` on a plan with outside [`steps`](#entrance-steps). (When every storey is below level 0 there is no ground floor to name, and no warning.)
 
 ```arch
 plan "Garage in the slope" {

@@ -621,7 +621,13 @@ function windowRec(w: RWindow): Rec<Point> {
 function verticalRecs(v: RVertical): Rec<Point>[] {
   if (!isBlockStair(v)) return [verticalRec(v)];
   const landings = v.landings.map(
-    (l): Rec<Point> => ({ form: "set", label: `stair landing w=${fmt4(v.width)}`, pts: boxRing(l.at, l.size) }),
+    (l): Rec<Point> => ({
+      form: "set",
+      label: `stair landing w=${fmt4(v.width)}`,
+      pts: boxRing(l.at, l.size),
+      // Where the stair ends on winders no flight after them carries the turn, so the way off does.
+      ...(l.exit ? { vec: { x: SIDE_NORMAL[l.exit].x, y: SIDE_NORMAL[l.exit].y } } : {}),
+    }),
   );
   return [...flightsOf(v).map(verticalRec), ...landings];
 }

@@ -522,6 +522,12 @@ const AGREEMENT: [string, string][] = [
       `  stair id=s dir up width 1000 {\n    flight at (0,2000) size 1000x1000\n    landing at (0,1000) size 1000x1000 winders 3\n    flight at (1000,1000) size 1000x1000\n  }`,
     ),
   ],
+  ...["left", "right"].map((turn): [string, string] => [
+    `block stair that ends on winders, turn ${turn}`,
+    P(
+      `  stair id=s dir up width 1000 {\n    flight at (0,2000) size 1000x1000\n    landing at (0,1000) size 1000x1000 winders 3 turn ${turn}\n  }`,
+    ),
+  ]),
   [
     "block stair, winders on a flight",
     P(

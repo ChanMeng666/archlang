@@ -29,18 +29,29 @@ import type { Shell } from "./types.js";
 /**
  * How many risers a stair of these flights climbs: each flight's treads plus its head riser, and
  * on each `winders <n>` landing between two of them (card RM1.2g) `n - 1` more, one per line the
- * plan draws across it.
+ * plan draws across it. The winders a stair ends on (`exit`, card ST.4) climb one more again, off the
+ * last of them onto the floor above, as a last flight's head does.
  */
 export function stairRisers(
   flights: readonly Pick<StairFlight, "treads">[],
-  landings: readonly Pick<StairLanding, "winders">[] = [],
+  landings: readonly Pick<StairLanding, "winders" | "exit">[] = [],
 ): number {
   return (
     flights.reduce((n, f) => n + f.treads + 1, 0) +
     landings
-      .slice(0, Math.max(0, flights.length - 1))
-      .reduce((n, l) => n + Math.max(0, (l.winders?.length ?? 1) - 1), 0)
+      .filter((l, i) => climbedAt(flights, l, i))
+      .reduce((n, l) => n + Math.max(0, (l.winders?.length ?? 1) - 1) + (l.exit ? 1 : 0), 0)
   );
+}
+
+/** Whether landing `i` is climbed: one between two flights, or the winders the stair ends on. */
+const climbedAt = (flights: readonly unknown[], l: Pick<StairLanding, "exit">, i: number): boolean =>
+  i < flights.length - 1 || (i === flights.length - 1 && l.exit !== undefined);
+
+/** The landing climbed after flight `i`, if any. */
+function landingAfter(stair: Stair, i: number): StairLanding | undefined {
+  const l = stair.landings?.[i];
+  return l && climbedAt(stair.flights ?? [], l, i) ? l : undefined;
 }
 
 /**
@@ -140,8 +151,8 @@ export function stairSolid(stair: Stair, z0: number, rise: number): (StairSolid 
     if (s) shells.push(s);
     else dropped++;
     climbed += n + 1;
-    const landing = stair.landings?.[i];
-    if (landing && i < flights.length - 1) {
+    const landing = landingAfter(stair, i);
+    if (landing) {
       landingTops.push(riserTop(climbed));
       // A level landing is one step; a winder landing's treads climb one riser each.
       const steps = landingSteps(landing);
@@ -226,8 +237,8 @@ export function stairParts(stair: Stair, z0: number, rise: number, name: string)
     for (let t = 0; t < n; t++)
       out.push({ ring: band(line(t), line(t + 1)), z0, z1: riserTop(climbed + t + 1), foot: soffit });
     climbed += n + 1;
-    const landing = stair.landings?.[i];
-    if (!landing || i >= flights.length - 1) return;
+    const landing = landingAfter(stair, i);
+    if (!landing) return;
     const top = riserTop(climbed);
     if (landing.winders?.length) {
       const treads = landing.winders;
@@ -459,7 +470,7 @@ export function stairDetail(
     );
   const flightBoxes: Box2[] = flights.map((f) => [f.at[0], f.at[1], f.at[0] + f.size.w, f.at[1] + f.size.h]);
   const landingBoxes: Box2[] = (stair.landings ?? [])
-    .slice(0, flights.length - 1)
+    .filter((l, i) => climbedAt(flights, l, i))
     .map((l) => [l.at[0], l.at[1], l.at[0] + l.size.w, l.at[1] + l.size.h]);
   const newels: Box2[] = [];
   const landings: Array<{
@@ -467,6 +478,8 @@ export function stairDetail(
     top: number;
     going: number;
     k: number;
+    /** The side the stair is stepped off by, where it ends on this landing: kept clear. */
+    exit?: Side;
     /** A winder landing's tapered treads (RM1.2g), each its ring and its top; absent on a level one. */
     steps?: Array<{ ring: Pt[]; top: number }>;
   }> = [];
@@ -608,8 +621,9 @@ export function stairDetail(
       }
     }
     climbed += n + 1;
-    const landing = stair.landings?.[i];
-    if (landing && i < flights.length - 1) {
+    const landing = landingAfter(stair, i);
+    if (landing) {
+      const exit = landing.exit ? { exit: landing.exit } : {};
       const top = riserTop(climbed);
       base = top;
       const box: Box2 = [landing.at[0], landing.at[1], landing.at[0] + landing.size.w, landing.at[1] + landing.size.h];
@@ -620,10 +634,10 @@ export function stairDetail(
         for (const st of steps) keep(out.treads, prism({ outer: st.ring }, z0, st.top));
         climbed += steps.length - 1;
         base = riserTop(climbed);
-        landings.push({ box, top, going: Math.round(g * MM), k: i + 1, steps });
+        landings.push({ box, top, going: Math.round(g * MM), k: i + 1, steps, ...exit });
       } else {
         keep(out.treads, solid(box, Math.max(z0, top - below), top));
-        landings.push({ box, top, going: Math.round(g * MM), k: i + 1 });
+        landings.push({ box, top, going: Math.round(g * MM), k: i + 1, ...exit });
       }
     }
   });
@@ -633,7 +647,7 @@ export function stairDetail(
   // them); each stretch left is probed at its own middle, and an open one takes a level rail inside
   // the edge, stopping where a newel or an earlier rail already stands.
   const taken: Box2[] = [...newels];
-  for (const { box, top, going, k, steps } of landings) {
+  for (const { box, top, going, k, steps, exit } of landings) {
     const [x0, y0, x1, y1] = box;
     const p = D.probe * MM;
     const edges: Array<{ side: Side; horizontal: boolean; at: number; out: 1 | -1 }> = [
@@ -643,6 +657,8 @@ export function stairDetail(
       { side: "left", horizontal: false, at: x0, out: -1 },
     ];
     for (const { side, horizontal, at, out: dir } of edges) {
+      // Where the stair ends here, that edge is its head, open as a last flight's is.
+      if (side === exit) continue;
       /**
        * The pieces of `[q0, q1]` along this edge, each with the top it stands over: the whole of it
        * over a level landing; over a winder landing (RM1.2g) the stretch of each tapered tread that

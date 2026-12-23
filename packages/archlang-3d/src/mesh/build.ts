@@ -108,6 +108,7 @@
  * The ground round the building is the viewer's, never a node (`GROUND_PLANE`, `materials.ts`); the
  * ledger says so.
  */
+import { outdoorReach } from "../scene3d/steps.js";
 import {
   BALCONY_RAIL_PALETTE,
   floorFinish,
@@ -137,6 +138,8 @@ import { capsOf } from "./caps.js";
 import { type BesideRoof, besideRoof, layBeside } from "./roof-beside.js";
 import { SlabCuts } from "./slab-cuts.js";
 import { heightsMm, layOn, layTerrain, leaning, outsideTerrain, type TerrainField } from "./terrain.js";
+import { StepsPlace } from "./steps-place.js";
+import { flightFoot, lowestFoot, openedFlights, settleSteps, solidSteps, treadsOf } from "./steps.js";
 import {
   declaredPlane,
   dugUnder,
@@ -1221,6 +1224,7 @@ function levelNodes(
   covering: readonly Overhead[] = lv.roofs,
   ground?: StoreyGround,
   onGround?: GroundSurfaces,
+  place?: StepsPlace,
 ): MeshNode[] {
   const laid = (slabs[at] as () => LaidSlab)();
   const below = levels[at - 1];
@@ -1613,7 +1617,7 @@ function levelNodes(
     const load = [
       ...covering.map((r) => ({ outer: r.ring })),
       ...(above ? [...above.footprint.map((outer) => ({ outer })), ...above.floors.map((f) => f.polygon)] : []),
-      ...(above?.outdoor ?? []).map((o) => o.polygon),
+      ...(above?.outdoor ?? []).map(outdoorReach),
     ].some((q) => overlapArea(box, q) > FLOOR_OVERLAP_MIN_UM2);
     const moved = load ? { foot: Math.min(0, to), top: 0 } : { foot: to, top: to };
     if (moved.foot !== 0)
@@ -3220,7 +3224,15 @@ function levelNodes(
         rule: tintOf(o.surface) ? colour.rule : "outdoor-surface-unknown",
       });
     }
-    const slabAt = (p: Polygon, top: number): Shell | null => prism(p, top - OUTDOOR_MM * MM, top);
+    // A surface steps lead down from is solid to their foot (`steps.ts`), but not through a building it stands on;
+    // every other keeps the default.
+    const flight = solidSteps(o);
+    const thin = OUTDOOR_MM * MM;
+    const deep = Math.max(thin, flight ? e + lift - flightFoot(flight, e) : 0);
+    const footed = (p: Polygon): SlabSplit | null =>
+      flight?.dir === "down" && place ? place.overBuilding(p, at, flightFoot(flight, e)) : { under: [], clear: [p] };
+    const landing = deep > thin ? footed(o.polygon) : { under: [], clear: [o.polygon] };
+    const slabAt = (p: Polygon, top: number, thick = thin): Shell | null => prism(p, top - thick, top);
     const shells: Array<Shell | null> = [];
     if (ground && down) {
       const up = groundStep * FLOOR_LIFT_UM;
@@ -3239,7 +3251,12 @@ function levelNodes(
         provenance: "derived",
         rule: "outdoor-on-ground",
       });
-    } else shells.push(slabAt(o.polygon, e + lift));
+    } else if (flight)
+      shells.push(
+        ...(landing?.under ?? [o.polygon]).map((p) => slabAt(p, e + lift)),
+        ...(landing?.clear ?? []).map((p) => slabAt(p, e + lift, deep)),
+      );
+    else shells.push(...(place?.atFloor[at]?.get(o.id) ?? [o.polygon]).map((p) => slabAt(p, e + lift)));
     if (ground?.uncut.has(o.id))
       ledger.push({
         kind: "outdoor",
@@ -3252,9 +3269,45 @@ function levelNodes(
     node("outdoor", o.id, i, shells, {
       surface: o.surface,
       colour: colour.srgb,
-      thickness_mm: OUTDOOR_MM,
+      thickness_mm: (landing?.clear.length ? deep : thin) / MM,
       ...(lift > 0 ? { lift_mm: lift / MM } : {}),
     });
+    if (flight) {
+      const treads = treadsOf(o, flight, e).map((t) => ({ ...t, split: footed(t.plan) }));
+      node(
+        "outdoor",
+        o.id,
+        i,
+        treads.flatMap(({ plan, z: [foot, top], split }) => [
+          ...(split?.under ?? [plan]).map((p) => prism(p, Math.max(foot, top - thin), top)),
+          ...(split?.clear ?? []).map((p) => prism(p, foot, top)),
+        ]),
+        {
+          surface: o.surface,
+          colour: colour.srgb,
+          steps: flight.dir,
+          risers: flight.risers,
+          drop_mm: flight.drop / MM,
+        },
+        "steps",
+      );
+      const over = treads.filter((t) => !t.split || t.split.under.length > 0).length;
+      const uncut = [landing, ...treads.map((t) => t.split)].filter((c) => c === null).length;
+      if (over > 0 || !landing || landing.under.length > 0)
+        ledger.push({
+          kind: "outdoor",
+          id: o.id,
+          field: `steps_over_building(L${lv.level})`,
+          value: {
+            thickness_mm: OUTDOOR_MM,
+            landing: !landing || landing.under.length > 0,
+            treads: over,
+            ...(uncut > 0 ? { whole_because_not_cut: uncut } : {}),
+          },
+          provenance: "default",
+          rule: "outdoor-steps-over-building",
+        });
+    }
     // The railing the core draws round a balcony (its `rail` sides) stands on the slab's top
     // (backlog VA.2).
     const rail = o.rail?.length ? balconyRailPieces(o.polygon, o.rail) : [];
@@ -3560,7 +3613,9 @@ export function collectMesh(scene: Scene3D, opts: MeshOptions = {}): CollectedMe
   return { mesh, solids: sink.solids, leftOut: sink.leftOut, roofStops: sink.roofStops };
 }
 
-function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
+function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
+  const settled = settleSteps(given.levels);
+  const scene = settled.levels === given.levels ? given : { ...given, levels: settled.levels };
   const doors = opts.doors ?? "closed";
   // The pose is chosen here, so a `plan` build restates the scene's `door-pose-closed` entry.
   const asked: Assumption = {
@@ -3581,10 +3636,18 @@ function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   const laidLand = terrain && layTerrain(terrain, scene.levels, footOf, flatAt);
   const land = laidLand && "field" in laidLand ? laidLand : undefined;
   const grounds = land?.grounds ?? scene.levels.map((lv, i) => storeyGround(lv, scene.levels.slice(0, i), flatAt(i)));
+  // Only a plan with steps that have a height asks where they stand.
+  const place = scene.levels.some((lv) => lv.outdoor.some((o) => solidSteps(o)))
+    ? new StepsPlace(scene.levels)
+    : undefined;
+  const overSteps = place?.open(grounds) ?? [];
   const onGround: GroundSurfaces | undefined =
     declared === undefined && !land ? undefined : { z: declared, field: land?.field, laid: [] };
   /** The lowest ground at the building, which a slab may hang over. */
   const lowest = (land && terrain?.walls?.[0]) ?? declared;
+  /** The plan gives no ground: the viewer's plane goes down to where the lowest storey's steps end. */
+  const stepsTo = declared === undefined && !land && scene.levels[0] ? lowestFoot(scene.levels[0]) : undefined;
+  const opened = declared === undefined ? undefined : openedFlights(scene.levels, declared);
   const rows = scene.meta.assumptions.filter((a) => !GROUND_Z_RULES.has(a.rule));
   const pitched = scene.levels.some((l) => l.roofs.some((r) => r.planes));
   const last = scene.levels[scene.levels.length - 1];
@@ -3668,10 +3731,14 @@ function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
         colour: GROUND_PLANE.light,
         colour_dark: GROUND_PLANE.dark,
         ...(declared !== undefined ? { z_mm: declared / MM } : {}),
+        ...(stepsTo !== undefined ? { steps_foot_mm: stepsTo / MM } : {}),
       },
       provenance: "default",
       rule: "ground-plane-viewer-only",
     },
+    ...settled.ledger,
+    ...overSteps,
+    ...(opened?.ledger ?? []),
     ...(laidLand?.ledger ?? []),
     // A house with no cellar over a lower ground: the gap is left, as an elevation leaves it.
     ...(lowest === undefined
@@ -3732,6 +3799,7 @@ function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
       over,
       grounds[i],
       onGround,
+      place,
     );
     sink?.endStorey(lv, over);
     return made;
@@ -3762,7 +3830,11 @@ function build(scene: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
           ground: declaredPlane(
             nodes,
             declared,
-            [...dugUnder(scene.levels, declared, (i) => grounds[i]), ...(land?.outline ?? [])],
+            [
+              ...dugUnder(scene.levels, declared, (i) => grounds[i]),
+              ...(opened?.plans ?? []),
+              ...(land?.outline ?? []),
+            ],
             land && capsOf,
           ),
         };

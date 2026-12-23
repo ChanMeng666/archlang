@@ -23,11 +23,12 @@
  */
 
 import { exampleNames } from "./helpers/corpus.js";
+import { sha256 } from "./helpers/digest.js";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { compile, makeVirtualWorld } from "../src/index.js";
+import { compile, describe as describePlan, lintWithCoverage, makeVirtualWorld } from "../src/index.js";
 import type { SceneNode } from "../src/scene.js";
 import { crossesInterior, primToLoops } from "./helpers/joinery-laws.js";
 
@@ -193,4 +194,151 @@ describe("the joinery on the compile path — every shipped example", () => {
       ).toBe(true);
     }
   });
+});
+
+describe("overlapping arc walls (RM9.182)", () => {
+  const walls = (n: number, wall: (i: number) => string) =>
+    ['plan "Arcs" {', ...Array.from({ length: n }, (_, i) => wall(i)), "}"].join("\n");
+  const arc = (x: number, y: number, r = 3000) =>
+    `wall exterior thickness 200 { (${x - r},${y}) arc (${x + r},${y}) radius ${r} cw }`;
+
+  // On main the 300 walls get as far as classifying the pieces. The split meter must stop them
+  // before classification, even when smaller radii occupy fewer cells.
+  for (const [name, src] of [
+    ["300 shifted along x", walls(300, (i) => arc(i, 0))],
+    ["300 shifted along y", walls(300, (i) => arc(0, i))],
+    ["300 small arcs", walls(300, (i) => arc(i, 0, 1000))],
+    ["600 shifted along x", walls(600, (i) => arc(i, 0))],
+    [
+      "150 arcs and 150 straight walls",
+      walls(300, (i) => (i % 2 ? `wall exterior thickness 200 { (-3000,${i}) (3000,${i}) }` : arc(0, i))),
+    ],
+  ] as const) {
+    it(`stops ${name} in the split scan`, () => {
+      const r = compile(src, { noCache: true });
+      expect(r.diagnostics.filter((d) => d.severity === "error")).toMatchObject([
+        { code: "E_DRAWING_LIMIT", message: expect.stringMatching(/^Cutting the walls/) },
+      ]);
+      expect(r.svg).toBe("");
+      expect(r.scene).toBeUndefined();
+    }, 30_000);
+  }
+
+  it("allows half of the arcs to overlap when the rest are apart", () => {
+    const r = compile(
+      walls(300, (i) => arc(0, i < 150 ? i : 6000 * i)),
+      { noCache: true },
+    );
+    expect(r.errors).toEqual([]);
+    expect(r.svg).toContain("A ");
+  }, 30_000);
+
+  it("shares equal boxes without losing a coincident curve", () => {
+    const one = compile(
+      walls(1, () => arc(0, 0)),
+      { noCache: true },
+    );
+    const many = compile(
+      walls(300, () => arc(0, 0)),
+      { noCache: true },
+    );
+    expect(many.errors).toEqual([]);
+    expect(one.svg).toContain("A ");
+    expect(many.svg).toBe(one.svg);
+  }, 30_000);
+
+  it("splits every copy of a shared arc box at a crossing, including after a turn or reflection", () => {
+    for (const swap of [false, true]) {
+      const point = (x: number, y: number) => (swap ? `(${y},${x})` : `(${x},${y})`);
+      for (const dir of ["cw", "ccw"]) {
+        // Both orders must split every arc sharing an entry, including in the separate list.
+        const bar = `wall interior thickness 120 { ${point(0, -4000)} ${point(0, 4000)} }`;
+        const curve = `wall exterior thickness 200 { ${point(-3000, 0)} arc ${point(3000, 0)} radius 3000 ${dir} }`;
+        const draw = (n: number, barAt = 0) =>
+          compile(
+            walls(n, (i) => (i === barAt ? bar : curve)),
+            { noCache: true },
+          );
+        const single = draw(2);
+        expect(single.svg).toContain("A ");
+        expect(draw(4).svg).toBe(single.svg);
+        const reversed = draw(2, 1);
+        expect(reversed.svg).toContain("A ");
+        expect(draw(4, 3).svg).toBe(reversed.svg);
+      }
+    }
+  });
+
+  // Exact SVGs from main (b6e28c323). The bands are disjoint, but the arc boxes share
+  // enough cells to exceed the split limit if every arc walks every shared bucket.
+  it("draws 60 concentric rings 40 mm apart byte for byte", () => {
+    const src = `plan "Rings" {
+  units mm
+  for i in 0..60 {
+    wall exterior thickness 200 { (-3000 - i * 240, 0) arc (3000 + i * 240, 0) radius 3000 + i * 240 cw }
+  }
+}
+`;
+    const r = compile(src, { noCache: true });
+    expect(r.errors).toEqual([]);
+    expect(r.scene?.walls).toHaveLength(60);
+    expect(sha256(r.svg)).toBe("65782fa63ae7bf121505c8839057d3bd4be1aa1196f4468e603d283d311bb3fe");
+  }, 30_000);
+
+  it("draws both sides of the 46-tier arena byte for byte", () => {
+    const src = `plan "Arena" {
+  units mm
+  for i in 0..46 {
+    wall exterior thickness 400 { (-3700 - i * 700, -2000) arc (3700 + i * 700, -2000) radius 3700 + i * 700 cw }
+    wall exterior thickness 400 { (-3700 - i * 700, 2000) arc (3700 + i * 700, 2000) radius 3700 + i * 700 ccw }
+  }
+}
+`;
+    const r = compile(src, { noCache: true });
+    expect(r.errors).toEqual([]);
+    expect(r.scene?.walls).toHaveLength(92);
+    expect(sha256(r.svg)).toBe("73250c0cee63dc9ee25b88ee0f481b5ceb9bea8fcab5e16f257e4be6c51b1277");
+  }, 30_000);
+
+  it("keeps concentric walls with space between their bands", () => {
+    const r = compile(
+      walls(32, (i) => arc(0, 0, 3000 + 300 * i)),
+      { noCache: true },
+    );
+    expect(r.errors).toEqual([]);
+    expect(r.scene?.walls).toHaveLength(32);
+  }, 30_000);
+
+  it("keeps the drawing and lint coverage for 300 rooms, 300 doors and 15 garden arcs", () => {
+    const src = `plan "Classrooms" {
+  units mm
+  paper A0 landscape
+  scale 1:200
+  for row in 0..15 {
+    for col in 0..20 {
+      room at (col * 6000, row * 7000) size 6000x5000 label "Room {row}-{col}" uses office
+      door at (col * 6000 + 1500, row * 7000 + 5000) width 900
+    }
+    wall interior thickness 150 { (0, row * 7000) (120000, row * 7000) }
+    wall interior thickness 150 { (0, row * 7000 + 5000) (120000, row * 7000 + 5000) }
+    for p in 0..21 {
+      wall interior thickness 150 { (p * 6000, row * 7000) (p * 6000, row * 7000 + 5000) }
+    }
+    wall garden thickness 200 { (-6000, row * 7000) arc (-6000, row * 7000 + 5000) radius 2500 ccw }
+  }
+}
+`;
+    const r = compile(src, { noCache: true });
+    expect(r.errors).toEqual([]);
+    expect(r.svg).toContain("A ");
+    expect(r.scene?.walls?.filter((w) => w.arcs?.some(Boolean))).toHaveLength(15);
+    const summary = describePlan(src);
+    expect(summary.rooms).toHaveLength(300);
+    expect(summary.doors).toHaveLength(300);
+    const { coverage, diagnostics } = lintWithCoverage(src);
+    expect(diagnostics.map((d) => d.code)).toContain("W_NO_ENTRANCE");
+    const skips = coverage?.families.flatMap((f) => f.skipped ?? []).map((s) => s.reason);
+    expect(skips).toBeDefined();
+    expect(skips).not.toContain("annotation-budget");
+  }, 30_000);
 });

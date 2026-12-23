@@ -507,12 +507,6 @@ export interface PlanJsonDropped {
   level?: number;
 }
 
-/**
- * The kinds whose resolved element says whether its id was written (`_idAuthored`), which the
- * document cannot: every row's id is written back as `id=…` (the `auto id` row).
- */
-const ID_AUTHORED_KINDS: ReadonlySet<string> = /* @__PURE__ */ new Set(["wall", "room", "door", "window", "furniture"]);
-
 /** What one storey holds and its document cannot carry. `level` is absent on a single-storey plan. */
 function droppedFromStorey(
   storey: ResolvedPlan,
@@ -566,12 +560,12 @@ function droppedFromStorey(
   // Every row's `id` is written as `id=…`, so an element whose id the resolver made up comes back
   // with an authored one (`_idAuthored`, which a lint hint reads to name an element by its id).
   const autoIds = elements
-    .filter(
-      (e) =>
-        ID_AUTHORED_KINDS.has(e.kind) &&
-        (e as { _derived?: unknown })._derived === undefined &&
-        (e as { _idAuthored?: boolean })._idAuthored !== true,
-    )
+    .filter((e) => {
+      const facets = facetsOf(e.kind);
+      if (!facets?.tracksId || facets.unprojected) return false;
+      if ("_derived" in e && e._derived !== undefined) return false;
+      return !("_idAuthored" in e && e._idAuthored === true);
+    })
     .map((e) => e.id);
   add("auto id", autoIds.length, autoIds);
   for (const kind of UNPROJECTED_KINDS) {

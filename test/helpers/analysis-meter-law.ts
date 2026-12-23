@@ -25,6 +25,12 @@ export function overlappingCircles(n: number): string {
   return `plan "A" {\n  units mm\n  for i in 0..${n} { room circle at (i*10,0) radius 3000 }\n}\n`;
 }
 
+/** Only the upper storey exhausts adjacency. The gap in level numbers matters for the hint. */
+export const upperCircles = `plan "Two" { units mm
+  level 0 { room id=lobby at (0,0) size 4000x3000 }
+  level 2 { for i in 0..300 { room circle at (i*10,0) radius 3000 } }
+}`;
+
 /** Two rows of overlapping rectangles: every room meets the other row along a shared boundary, the
  *  shape whose `W_BOUNDARY_NO_WALL` pairs are quadratic in rooms. */
 export function overlappingRows(n: number): string {

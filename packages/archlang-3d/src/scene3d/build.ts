@@ -55,6 +55,7 @@ import type {
   Level,
   Opening,
   Outdoor,
+  OutdoorSteps,
   Polygon,
   Pt,
   Ring3,
@@ -160,6 +161,11 @@ export interface BuildOptions {
    * the core's `describe()`.
    */
   roofWalls?: ReadonlyArray<ReadonlyMap<string, string>>;
+  /**
+   * Per storey (in `storeys` order), what the core says of the height of each surface's `steps`, by the surface's
+   * id (card RM9.432). Omitted: not known, and steps are built flat. `adaptPlan` fills it from `describe()`.
+   */
+  steps?: ReadonlyArray<ReadonlyMap<string, StepsFact>>;
   /** Per storey, the core's room verdicts when an outline stands between a roof and a room. */
   headroom?: readonly (HeadroomVerdicts | undefined)[];
 }
@@ -252,13 +258,28 @@ function furnitureOf(f: RFurniture, mirrored: ReadonlySet<string> | null, ledger
   };
 }
 
-function outdoorOf(o: ROutdoor): Outdoor {
+/** What the core's `describe()` says of one surface's steps: their height, or why there is none. */
+export type StepsFact = Pick<OutdoorSteps, "drop" | "from" | "startUnknown" | "omitted">;
+
+function outdoorOf(o: ROutdoor, facts: ReadonlyMap<string, StepsFact> | undefined): Outdoor {
+  const { steps } = o;
   return {
     id: o.id,
     source: source(o),
     surface: o.surface,
     polygon: polygon(o.poly ?? rectRing(o.at, o.size)),
     ...(o.rail?.length ? { rail: [...o.rail] } : {}),
+    ...(steps
+      ? {
+          steps: {
+            dir: steps.dir,
+            side: steps.side,
+            risers: steps.risers,
+            run: um((steps.risers - 1) * steps.going),
+            ...(facts?.get(o.id) ?? { omitted: "not-read" as const }),
+          },
+        }
+      : {}),
   };
 }
 
@@ -318,7 +339,12 @@ function stairPieces(s: RStair, ledger: Assumption[]): Pick<Stair, "flights" | "
       flights: flights.map((f) => flight(f.at, f.size, f.tail)),
       landings: s.landings.map((l, i) => {
         const winders = winderRings(s.id, i, l, flights[i], flights[i + 1], ledger);
-        return { at: umPoint(l.at), size: { w: um(l.size.w), h: um(l.size.h) }, ...(winders ? { winders } : {}) };
+        return {
+          at: umPoint(l.at),
+          size: { w: um(l.size.w), h: um(l.size.h) },
+          ...(winders ? { winders } : {}),
+          ...(l.exit ? { exit: l.exit } : {}),
+        };
       }),
     };
   }
@@ -346,9 +372,16 @@ const rectOf = (p: RStairPiece): { x: number; y: number; w: number; h: number } 
   h: p.size.h,
 });
 
+/** Where a flight after `l` would stand, on the winders a stair ends on: the line of its `exit`, no depth. */
+function pastExit(l: RStairPiece, exit: Side): ReturnType<typeof rectOf> {
+  const { x, y, w, h } = rectOf(l);
+  if (exit === "top" || exit === "bottom") return { x, y: exit === "top" ? y : y + h, w, h: 0 };
+  return { x: exit === "left" ? x : x + w, y, w: 0, h };
+}
+
 /**
  * Landing `i` of stair `id` as its tapered treads (card RM1.2g), between the flights `before` and
- * `after` it, cut on the lines the plan's glyph draws across it: the core's own `winderTreads` (a
+ * `after` it (or, with an `exit`, that side), cut on the lines the plan's glyph draws across it: the core's own `winderTreads` (a
  * public export, pure and bounded, at most `MAX_WINDERS - 1` lines; no storey is drawn for them).
  * `undefined` on a level landing. A `winders` landing whose lines this cannot read (a core without
  * `winderTreads`, or lines that are not `n - 1` from one inner corner) is built level and ledgered
@@ -364,10 +397,9 @@ function winderRings(
 ): Pt[][] | undefined {
   if (l.winders === undefined) return undefined;
   const lines = (core as Partial<typeof core>).winderTreads;
+  const past = after ? rectOf(after) : l.exit && pastExit(l, l.exit);
   const rings =
-    typeof lines === "function" && before && after
-      ? treadRings(l, before, lines(l, rectOf(before), rectOf(after)))
-      : undefined;
+    typeof lines === "function" && before && past ? treadRings(l, before, lines(l, rectOf(before), past)) : undefined;
   if (!rings)
     ledger.push({
       kind: "stair",
@@ -627,6 +659,7 @@ function levelOf(
   valleys: RoofValleys | undefined,
   roofWalls: ReadonlyMap<string, string> | undefined,
   dormered: Dormered | undefined,
+  steps: ReadonlyMap<string, StepsFact> | undefined,
 ): Level {
   const { ir, level } = s;
   const els = ir.elements;
@@ -756,7 +789,7 @@ function levelOf(
     ),
     ...(voidRails.length > 0 ? { voidRails } : {}),
     columns: of("column").map(box),
-    outdoor: of("outdoor").map(outdoorOf),
+    outdoor: of("outdoor").map((o) => outdoorOf(o, steps)),
     fences: of("fence").map(fenceOf),
     roofs,
     ...(roofWindows.length ? { roofWindows } : {}),
@@ -826,6 +859,7 @@ export function assembleScene(
       opts.valleys?.[i],
       opts.roofWalls?.[i],
       allowance?.surfaces,
+      opts.steps?.[i],
     ),
   );
   let headroom = opts.headroom;

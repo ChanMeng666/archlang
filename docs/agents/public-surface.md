@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 755 exports (249 values, 506 types), 475 flagged (75 values).
+Totals: 759 exports (250 values, 509 types), 474 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -270,6 +270,7 @@ Totals: 755 exports (249 values, 506 types), 475 flagged (75 values).
 | `SiteTerrain` | type | none |
 | `StairNode` | type | none |
 | `StairPiece` | type | none |
+| `StairTurnWord` | type | none |
 | `Statement` | type | `playground` |
 | `StripDir` | type | none |
 | `StripNode` | type | none |
@@ -407,7 +408,7 @@ Totals: 755 exports (249 values, 506 types), 475 flagged (75 values).
 | `InstanceSummary` | type | none |
 | `LevelSummary` | type | none |
 | `OpeningSummary` | type | none |
-| `OutdoorStepsSummary` | type | none |
+| `OutdoorStepsSummary` | type | `test` |
 | `OutdoorSummary` | type | none |
 | `RetainingWall` | type | none |
 | `RoofWindowSummary` | type | none |
@@ -477,6 +478,14 @@ Totals: 755 exports (249 values, 506 types), 475 flagged (75 values).
 | `RoomChange` | type | none |
 | `WallChange` | type | none |
 | `diffPlans` | value | `test`, `tools` |
+
+## `src/edit.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `EditRequest` | type | `test` |
+| `EditResult` | type | `test` |
+| `edit` | value | `test` |
 
 ## `src/elements/fixtures-glyphs.ts`
 
@@ -674,7 +683,7 @@ Totals: 755 exports (249 values, 506 types), 475 flagged (75 values).
 | `ImpactHeld` | type | none |
 | `ImpactKeeps` | type | none |
 | `ImpactLet` | type | none |
-| `ImpactOptions` | type | none |
+| `ImpactOptions` | type | `test` |
 | `ImpactReport` | type | `test` |
 | `ImpactStep` | type | none |
 | `ImpactTotals` | type | none |
@@ -1223,7 +1232,7 @@ Totals: 755 exports (249 values, 506 types), 475 flagged (75 values).
 | `SuggestOptions` | type | none |
 | `Suggestion` | type | `playground` |
 | `SuggestionCandidate` | type | none |
-| `suggestTopology` | value | `packages/mcp`, `playground`, `src/cli`, `test` |
+| `suggestTopology` | value | `packages/mcp`, `playground`, `test` |
 
 ## `src/taste/advice.ts`
 

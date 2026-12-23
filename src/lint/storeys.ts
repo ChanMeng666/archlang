@@ -10,6 +10,8 @@ import { buildingGround, DEFAULT_TOL, onFootprint } from "../analyze.js";
 import { dwellingReading } from "../analyze/dwelling.js";
 import { storeyHasEntranceCandidate } from "../analyze/entrance.js";
 import type { ResolvedLevel, ResolvedPlan, RRoom } from "../ir.js";
+import { datumElevationOf } from "../ir/side-tables.js";
+import { storeyOverBasement } from "../terrain.js";
 import {
   arrivalRuns,
   levelsEnteredFromBelow,
@@ -19,6 +21,7 @@ import {
   verticalsOf,
 } from "../vertical.js";
 import { type BuildingContext, NO_BUILDING, type RoofReader, type ShaftNeighbours } from "./context.js";
+import { MAX_LINT_PLAN_STEPS, type PlanSteps } from "./plan-steps.js";
 import { MAX_ATTRIBUTION_MEASURES } from "./work.js";
 
 /** One storey `lint()` folds its rules over: its resolved plan, its level (absent for a
@@ -131,6 +134,8 @@ export function buildingContexts(
   const attributionMeasures = { left: MAX_ATTRIBUTION_MEASURES, storeys: levels.length };
   // One count of lint's own drawing for the whole building, as `compile()` sums its storeys.
   const drawn = [0, 0, 0, 0];
+  // One total for the step-metered rules over the whole building, beside each storey's own meters.
+  const planSteps: PlanSteps | undefined = levels.length > 1 ? { left: MAX_LINT_PLAN_STEPS } : undefined;
   // What reading each storey's footprint once costs: its elements, its polygon rooms' corners, its walls' points.
   const footprintCost = levels.map(({ ir }) =>
     ir.walls.reduce(
@@ -138,7 +143,11 @@ export function buildingContexts(
       ir.elements.reduce((n, e) => n + 1 + (e.kind === "room" ? ((e as RRoom).poly?.length ?? 0) : 0), 1),
     ),
   );
-  const above = roofs?.(levels) ?? noReader;
+  const above = roofs?.(levels, planSteps) ?? noReader;
+  const datumLevelMissing =
+    levels[0] && datumElevationOf(levels[0].ir) === undefined
+      ? storeyOverBasement(levels.map((l) => l.level))
+      : undefined;
   levels.forEach((l, i) => {
     out.set(l.level, {
       multiStorey: true,
@@ -148,9 +157,11 @@ export function buildingContexts(
       arrivalShafts: runs.get(l.level) ?? [],
       attributionMeasures,
       drawn,
+      ...(planSteps ? { planSteps } : {}),
       ...(fromBelow.has(l.level) ? { enteredFromBelow: true } : {}),
       // Levels arrive ascending, so the first is the lowest.
       ...(i === 0 ? { lowestStorey: true as const } : {}),
+      ...(datumLevelMissing !== undefined ? { datumLevelMissing } : {}),
       ...(i > 0 ? { roofs: () => above(i) } : {}),
       ...(i > 0 && l.level > 0
         ? {

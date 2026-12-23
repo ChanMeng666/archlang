@@ -103,6 +103,23 @@ const provenance = oneOf("authored", "derived", "default", "user-param");
 const source = object({ kind: string, id: string }, { span: array(integer, 2, 2) });
 const sized = (a: string, b: string): Check => object({ [a]: integer, [b]: integer });
 const box = object({ id, source, at: pt, size: sized("w", "h") });
+/** Lengths of a surface's `steps`: integer micrometres, never negative. */
+const steps = object(
+  {
+    dir: oneOf("down", "up"),
+    side: oneOf("top", "bottom", "left", "right"),
+    risers: (v, p, out) => {
+      if (!Number.isInteger(v) || (v as number) < 2) fail(out, p, "must be an integer of at least 2");
+    },
+    run: index,
+  },
+  {
+    drop: index,
+    from: oneOf("authored", "ground"),
+    startUnknown: oneOf(true),
+    omitted: oneOf("no-height", "start-unknown", "not-read"),
+  },
+);
 
 const wall = object(
   {
@@ -187,14 +204,19 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
           }),
           1,
         ),
-        landings: array(object({ at: pt, size: sized("w", "h") }, { winders: array(ring, 2) })),
+        landings: array(
+          object(
+            { at: pt, size: sized("w", "h") },
+            { winders: array(ring, 2), exit: oneOf("top", "bottom", "left", "right") },
+          ),
+        ),
         rail: array(oneOf("top", "bottom", "left", "right")),
       },
     ),
   ),
   voids: array(box),
   columns: array(box),
-  outdoor: array(object({ id, source, surface: string, polygon }, { rail: array(string) })),
+  outdoor: array(object({ id, source, surface: string, polygon }, { rail: array(string), steps })),
   fences: array(object({ id, source, style: string, points: array(pt, 2), closed: boolean })),
   roofs: array(
     object(

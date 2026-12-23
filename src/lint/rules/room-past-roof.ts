@@ -35,7 +35,7 @@ import {
 import { charge } from "../../analyze/charged-slabs.js";
 import type { ExprPoint, InstanceNode, Point, RoomNode, Statement } from "../../ast.js";
 import type { Diagnostic, FixEdit, FixSuggestion, Span } from "../../diagnostics.js";
-import { chargeSteps, type Expr, MAX_EVAL_STEPS, withStepMeter } from "../../expr.js";
+import { chargeSteps, type Expr, MAX_EVAL_STEPS } from "../../expr.js";
 import {
   effectiveVertices,
   pointInPolygon,
@@ -53,6 +53,7 @@ import { fmt2, fmt3 } from "../../num-format.js";
 import { pluginDefOf } from "../../registry.js";
 import { piecesOf } from "../../vertical.js";
 import type { LintContext, LintRule, RoofsAbove } from "../context.js";
+import { meterStorey } from "../plan-steps.js";
 import { landingDepth } from "../stair-facts.js";
 import { cutsLeavingUnassigned } from "./enclosure.js";
 import { roomAreaFloor } from "./per-room.js";
@@ -512,15 +513,19 @@ export const roomPastRoof: LintRule = {
 export function roomPastRoofMetered(ctx: LintContext, used: number): Diagnostic[] {
   const roofs = ctx.building.roofs?.();
   if (!roofs) return [];
-  if (roofs === "budget") {
-    ctx.skip("roof-line-budget");
+  if (typeof roofs === "string") {
+    ctx.skip(roofs === "budget" ? "roof-line-budget" : roofs);
     return [];
   }
   const out: Diagnostic[] = [];
   const offers: Offer[] = [];
-  const run = withStepMeter(used, () => readRooms(ctx, roofs, out, offers));
-  const spent = Math.min(run.used, MAX_EVAL_STEPS);
-  noteAnalysisSteps(spent - used + offerFixes(ctx, offers, MAX_EVAL_STEPS - spent, out));
-  if ("signal" in run) ctx.skip("roof-line-budget");
+  const plan = ctx.building.planSteps;
+  const run = meterStorey(plan, used, () => readRooms(ctx, roofs, out, offers));
+  // The fixes' check has what this storey has left, or the plan when that is less.
+  const left = run.stop ? 0 : Math.min(MAX_EVAL_STEPS - used - run.spent, plan?.left ?? Number.POSITIVE_INFINITY);
+  const checked = offerFixes(ctx, offers, left, out);
+  if (plan) plan.left -= checked;
+  noteAnalysisSteps(checked);
+  if (run.stop) ctx.skip(run.stop === "budget" ? "roof-line-budget" : run.stop);
   return out;
 }

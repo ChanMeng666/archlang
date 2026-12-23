@@ -4,6 +4,9 @@
  * fixture position. blockedApproach measures a doorway's clear landing depth for W_DOORWAY_BLOCKED
  * and `describe --facts clearances`.
  *
+ * Metered callers pay the step meter for a wall cut on a cache miss and for the strips
+ * they actually measure against the resulting pieces.
+ *
  * Shapes, never bounding boxes: a piece's footprint is a quarter-turned rectangle, so its
  * rectangle is its shape; a wall is its straight body; a window is its span on its host.
  */
@@ -16,21 +19,22 @@ import { drawnHobPlate } from "../elements/furniture.js";
 import { cutPlaneLayer, isTallUnit } from "../fixtures-catalog.js";
 import {
   area2,
-  type ClearMeasure,
   type ClearWorld,
   clearStrips,
   clipToRect,
   measureStrip,
+  measureStripWithNext,
   type Strip,
 } from "../furniture-relation.js";
 import type { WallSegment } from "../geometry.js";
 import { type Arc, arcContainsRay, distPointToArc } from "../geometry/arc.js";
+import { costedOverlapIndex } from "../geometry/grid-index.js";
 import { type BBox, doorLandingRect, rectsOverlap } from "../geometry/rect.js";
 import { pointInRoomBox, rectOf } from "../analyze.js";
 import type { RDoor, RFurniture, ROpening, RRoom, RWindow } from "../ir.js";
 import type { LintContext } from "./context.js";
 import { approachGapMm, shortfall, WALL_COLLISION_SLACK_MM } from "./measure.js";
-import { rectRing } from "../geometry/polygon.js";
+import { RING_READS_PER_STEP, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
 
 /** What stands in a doorway's approach: the first piece whose footprint overlaps the landing,
  *  the clear depth it leaves (from the wall's face on its side) and the shortfall; `null` when
@@ -114,6 +118,7 @@ export function roomOf(f: RFurniture, ctx: Pick<LintContext, "rooms" | "roomRect
 
 /** What {@link wcWorld} reads off a lint context. */
 export type WcWorldSource = Pick<LintContext, "wallSegs" | "doors" | "openings">;
+type Pay = (steps: number) => void;
 
 /**
  * The straight wall bodies a WC's side can meet: every straight segment with the span of each
@@ -122,7 +127,7 @@ export type WcWorldSource = Pick<LintContext, "wallSegs" | "doors" | "openings">
  * not cut: the wall stands under its sill, at the height a pan's side is. Curved segments are
  * left out (their body is not a polygon here; {@link curvedNear} says when one is near).
  */
-function cutSegments(src: WcWorldSource): WallSegment[] {
+function cutSegments(src: WcWorldSource, pay?: Pay): WallSegment[] {
   // Keyed on all three arrays, so a context copied with other doors or openings never reads
   // another's cut (a copy that shares the three arrays, as `pasteSet`'s do, shares the cut).
   let byDoors = CUT.get(src.wallSegs);
@@ -137,6 +142,22 @@ function cutSegments(src: WcWorldSource): WallSegment[] {
   }
   const cached = byOpenings.get(src.openings);
   if (cached) return cached;
+  pay?.(src.wallSegs.length + src.doors.length + src.openings.length);
+  const openings = [...src.doors, ...src.openings];
+  // The opening can reach half its width along any segment. The segment can reach
+  // half its thickness plus the line tolerance across it. These boxes only prune
+  // candidates. Keep the projections below, in source order, even on a sloping wall.
+  pay?.(openings.length);
+  const nearby =
+    pay && openings.length > 0
+      ? costedOverlapIndex(
+          openings.map(({ at, width }) => {
+            const r = Math.abs(width) / 2;
+            return { minX: at.x - r, minY: at.y - r, maxX: at.x + r, maxY: at.y + r };
+          }),
+          (reads) => pay(Math.ceil(reads / RING_READS_PER_STEP)),
+        )
+      : undefined;
   const out: WallSegment[] = [];
   for (const s of src.wallSegs) {
     if (s.arc) continue;
@@ -145,7 +166,16 @@ function cutSegments(src: WcWorldSource): WallSegment[] {
     const d = { x: (s.b.x - s.a.x) / len, y: (s.b.y - s.a.y) / len };
     const n = { x: -d.y, y: d.x };
     const voids: Array<[number, number]> = [];
-    for (const o of [...src.doors, ...src.openings]) {
+    const pad = s.thickness / 2 + 1 + VERTEX_EPS;
+    const ids = nearby?.({
+      minX: Math.min(s.a.x, s.b.x) - pad,
+      minY: Math.min(s.a.y, s.b.y) - pad,
+      maxX: Math.max(s.a.x, s.b.x) + pad,
+      maxY: Math.max(s.a.y, s.b.y) + pad,
+    });
+    pay?.(ids?.length ?? openings.length);
+    const candidates = ids ? ids.map((i) => openings[i]!) : openings;
+    for (const o of candidates) {
       const across = (o.at.x - s.a.x) * n.x + (o.at.y - s.a.y) * n.y;
       if (Math.abs(across) > s.thickness / 2 + 1) continue;
       const along = (o.at.x - s.a.x) * d.x + (o.at.y - s.a.y) * d.y;
@@ -156,6 +186,7 @@ function cutSegments(src: WcWorldSource): WallSegment[] {
       out.push(s);
       continue;
     }
+    pay?.(voids.length * (1 + Math.ceil(Math.log2(voids.length))));
     voids.sort((p, q) => p[0] - q[0]);
     let at = 0;
     const piece = (lo: number, hi: number): void => {
@@ -184,10 +215,11 @@ const CUT = new WeakMap<
  *  wall cabinet above, a rug below, are not beside the pan), every straight wall body with its
  *  doorways cut out ({@link cutSegments}), and no door swing (a door clears by closing;
  *  `W_SWING_OBSTRUCTED` judges the leaf). */
-export function wcWorld(furniture: readonly RFurniture[], src: WcWorldSource): ClearWorld {
+export function wcWorld(furniture: readonly RFurniture[], src: WcWorldSource, pay?: Pay): ClearWorld {
+  pay?.(furniture.length);
   return {
     furniture: furniture.filter((f) => cutPlaneLayer(f.category) === "body"),
-    segments: cutSegments(src),
+    segments: cutSegments(src, pay),
     swings: [],
   };
 }
@@ -264,7 +296,7 @@ function stripBox(s: Strip): BBox {
 /** One side of a WC as measured: its strip and what stands in it (`by: null`: nothing within). */
 export interface WcSide {
   strip: Strip;
-  m: ClearMeasure;
+  m: ReturnType<typeof measureStripWithNext>;
 }
 
 /** A WC's two sides, measured `need − half` deep, or `null` when the pan is at least twice the
@@ -305,17 +337,19 @@ export function measureWcSides(
   need: number,
   world: ClearWorld,
   self: RFurniture,
+  pay?: Pay,
 ): WcSides | null {
   const half = wcHalf(rect, turn);
   const depth = need - half;
   if (depth <= 0) return null;
+  pay?.(2 * (world.furniture.length + world.segments.length));
   const [a, b] = wcStrips(rect, turn, depth);
   return {
     half,
     depth,
     sides: [
-      { strip: a, m: measureStrip(a, world, self) },
-      { strip: b, m: measureStrip(b, world, self) },
+      { strip: a, m: measureStripWithNext(a, world, self) },
+      { strip: b, m: measureStripWithNext(b, world, self) },
     ],
   };
 }
@@ -453,6 +487,24 @@ export function hobNearHost(band: WindowBand, r: BBox): number {
   return ys.every((y) => y >= 0) || ys.every((y) => y <= 0) ? Math.min(...ys.map(Math.abs)) : 0;
 }
 
+// Like standingBefore for fronts, keep the two closest obstacles on each side of a standing
+// pan. The context fixes the furniture list, cut walls and rules. A paste with another piece
+// or another ruleset has its own context. Moving self then costs no scan of the other pieces.
+const STANDING_WCS = new WeakMap<LintContext, { world: ClearWorld; sides: Map<RFurniture, WcSides | null> }>();
+
+function standingWc(ctx: LintContext, wc: RFurniture, need: number, pay?: Pay): WcSides | null {
+  let standing = STANDING_WCS.get(ctx);
+  if (!standing) {
+    standing = { world: wcWorld(ctx.furniture, ctx, pay), sides: new Map() };
+    STANDING_WCS.set(ctx, standing);
+  }
+  const known = standing.sides.get(wc);
+  if (known !== undefined) return known;
+  const sides = measureWcSides(rectOf(wc), wc.rotate, need, standing.world, wc, pay);
+  standing.sides.set(wc, sides);
+  return sides;
+}
+
 /**
  * Would a piece of `category` at footprint `fr` and turn `rotate` raise or change a clearance
  * finding? A WC whose own side is short; a piece standing nearer a WC's centreline than the
@@ -468,8 +520,10 @@ export function clearancesClear(
   category: string,
   rotate: number,
   self?: RFurniture,
+  pay?: Pay,
 ): boolean {
   const need = ctx.rules.wcSideClearanceMm;
+  pay?.(ctx.furniture.length);
   const others = ctx.furniture.filter((f) => f !== self);
   // The piece as it would stand: a moved piece keeps its reflection, which places an island's plate.
   const probe = {
@@ -482,31 +536,35 @@ export function clearancesClear(
   const hob = hobRect(probe);
   if (need !== null) {
     if (isWc(category)) {
-      const m = measureWcSides(fr, rotate, need, wcWorld(others, ctx), probe);
+      const m = measureWcSides(fr, rotate, need, wcWorld(others, ctx, pay), probe, pay);
       if (m?.sides.some((s) => isShort(s, m.depth))) return false;
     }
     if (cutPlaneLayer(category) === "body") {
       const alone: ClearWorld = { furniture: [probe], segments: [], swings: [] };
       for (const wc of others) {
         if (!isWc(wc.category)) continue;
-        const r = { x: wc.at.x, y: wc.at.y, w: wc.size.w, h: wc.size.h };
-        const now = measureWcSides(r, wc.rotate, need, wcWorld(others, ctx), wc);
+        const now = standingWc(ctx, wc, need, pay);
         if (now === null) continue;
         for (const s of now.sides) {
           const by = measureStrip(s.strip, alone, wc);
-          if (by.by !== null && by.measured < now.depth && by.measured <= s.m.measured) return false;
+          const { measured, by: nearest, next } = s.m;
+          const remaining = nearest?.kind === "furniture" && nearest.piece === self ? next : measured;
+          if (by.by !== null && by.measured < now.depth && by.measured <= remaining) return false;
         }
       }
     }
   }
   const tol = ctx.rules.fixtureWallTolMm;
   if (isTallUnit(category)) {
+    pay?.(ctx.windows.length);
     if (windowBands(ctx.windows).some((b) => windowCover(b, fr, tol) !== null)) return false;
   }
   if (hob !== null) {
+    pay?.(ctx.windows.length);
     if (windowBands(ctx.windows).some((b) => pieceHobCover(b, probe, tol) !== null)) return false;
   }
   if (isLowUnit(category)) {
+    pay?.(ctx.windows.length);
     if (windowBands(ctx.windows.filter(isFloorLength)).some((b) => lowUnitCover(b, fr, tol) !== null)) return false;
   }
   // The hob-to-fridge gap (PS2.11e), both ways: a hob with a tall unit inside its landing, and a
@@ -515,10 +573,12 @@ export function clearancesClear(
   if (landing !== null) {
     if (hob !== null) {
       const tall = others.filter((f) => isTallUnit(f.category));
-      if (tall.length > 0 && hobSideGap(ctx, probe, tall, landing) !== null) return false;
+      if (tall.length > 0 && hobSideGap(ctx, probe, tall, landing, pay) !== null) return false;
     }
     if (isTallUnit(category)) {
-      for (const other of others) if (cooksOn(other) && hobSideGap(ctx, other, [probe], landing) !== null) return false;
+      for (const other of others) {
+        if (cooksOn(other) && hobSideGap(ctx, other, [probe], landing, pay) !== null) return false;
+      }
     }
   }
   return true;
@@ -546,11 +606,13 @@ export function hobSideGap(
   f: RFurniture,
   tall: readonly RFurniture[],
   need: number,
+  pay?: Pay,
 ): { piece: RFurniture; gap: number } | null {
   const mine = tall.filter((t) => t !== f);
   const rect = hobRect(f);
   if (mine.length === 0 || rect === null) return null;
-  const world: ClearWorld = { furniture: mine, segments: cutSegments(src), swings: [] };
+  const world: ClearWorld = { furniture: mine, segments: cutSegments(src, pay), swings: [] };
+  pay?.(2 * (mine.length + world.segments.length));
   let best: { piece: RFurniture; gap: number } | null = null;
   for (const s of clearStrips(rect, f.rotate, "sides", need)) {
     const m = measureStrip(s, world, f);
