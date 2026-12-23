@@ -82,7 +82,11 @@ export function surfaceNames(ctx: LintContext, surfaces: readonly ROutdoor[], re
   }
   // Two surfaces worded alike are told apart by their place in the reading order.
   const alike = new Map<string, ROutdoor[]>();
-  for (const [o, b] of base) alike.set(b, [...(alike.get(b) ?? []), o]);
+  for (const [o, b] of base) {
+    const group = alike.get(b);
+    if (group) group.push(o);
+    else alike.set(b, [o]);
+  }
   for (const [b, group] of alike) {
     const ordered = [...group].sort((p, q) => p.at.y - q.at.y || p.at.x - q.at.x);
     for (const [i, o] of ordered.entries()) names.set(o, group.length > 1 ? `${b} (${i + 1} of ${group.length})` : b);

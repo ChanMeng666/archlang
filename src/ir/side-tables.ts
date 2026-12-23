@@ -162,6 +162,12 @@ export function openingTagsOf(ir: ResolvedPlan): PaperOpeningTags | undefined {
  */
 export const stepsGroundOfIr = new WeakMap<ResolvedPlan, ReadonlyMap<ROutdoor, WallGround>>();
 
+/** The surfaces with `steps` on which another flight ends (`lowerLandings`, `../steps-height.ts`): the level their own
+ *  steps start from is not known. Set only on a storey that has one. */
+export const lowerLandingsOfIr = new WeakMap<ResolvedPlan, ReadonlySet<ROutdoor>>();
+
+export const lowerLandingsOf = (ir: ResolvedPlan): ReadonlySet<ROutdoor> | undefined => lowerLandingsOfIr.get(ir);
+
 /** One storey's steps' ground; `undefined` when the plan has no (valid) terrain, or the storey no steps. */
 export const stepsGroundOf = (ir: ResolvedPlan): ReadonlyMap<ROutdoor, WallGround> | undefined =>
   stepsGroundOfIr.get(ir);

@@ -10,6 +10,8 @@ import { buildingGround, DEFAULT_TOL, onFootprint } from "../analyze.js";
 import { dwellingReading } from "../analyze/dwelling.js";
 import { storeyHasEntranceCandidate } from "../analyze/entrance.js";
 import type { ResolvedLevel, ResolvedPlan, RRoom } from "../ir.js";
+import { datumElevationOf } from "../ir/side-tables.js";
+import { storeyOverBasement } from "../terrain.js";
 import {
   arrivalRuns,
   levelsEnteredFromBelow,
@@ -139,6 +141,10 @@ export function buildingContexts(
     ),
   );
   const above = roofs?.(levels) ?? noReader;
+  const datumLevelMissing =
+    levels[0] && datumElevationOf(levels[0].ir) === undefined
+      ? storeyOverBasement(levels.map((l) => l.level))
+      : undefined;
   levels.forEach((l, i) => {
     out.set(l.level, {
       multiStorey: true,
@@ -151,6 +157,7 @@ export function buildingContexts(
       ...(fromBelow.has(l.level) ? { enteredFromBelow: true } : {}),
       // Levels arrive ascending, so the first is the lowest.
       ...(i === 0 ? { lowestStorey: true as const } : {}),
+      ...(datumLevelMissing !== undefined ? { datumLevelMissing } : {}),
       ...(i > 0 ? { roofs: () => above(i) } : {}),
       ...(i > 0 && l.level > 0
         ? {

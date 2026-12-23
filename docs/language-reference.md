@@ -3442,6 +3442,8 @@ The whole clause stands on the surface's own line. It may come before or after `
 - `drop` is the whole height of the steps, always positive. It is data: `describe()` and Plan JSON report it, and the
   plan prints no height. Without it, steps that go `down` take their height from the site's `ground`, where that lies
   below the storey's floor. Otherwise they have no height, and nothing is assumed.
+- A surface is taken at its storey's floor, so steps that start lower, or end on a lower deck and not on the ground,
+  need `drop`. For two flights with a landing between them, write `drop` on both.
 - `risers`, `going` and `drop` take their value without an opening parenthesis: `going 300`, not `going (300)`.
 
 The steps are never placed by hand. They start on that side's edge, are as wide as the whole side, and reach
@@ -3458,11 +3460,16 @@ A `balcony`, `water` or a `polygon`, and a value out of its range, is
 
 Where their height is known, `describe --json` reports:
 
-- `drop`, and `drop_from`: `authored` or `ground`. With neither there is only `drop_omitted: "no-height"`.
+- `drop`, and `drop_from`: `authored` or `ground`. With neither there is only `drop_omitted`: `"no-height"`, or
+  `"start-unknown"` where the `ground` would give the height but the foot of another flight touches or lies on this
+  surface. That landing is then not at the floor, and its level is not worked out: `drop` gives `drop` and `riser`
+  there, and never `foot_level` or `foot_above_ground`. "Touches" allows half a `grid`, and 1 mm at least.
 - `riser`, the height of one step. Above 220 mm by default it is
   [`W_STAIR_RISER_TOO_HIGH`](error-codes.md#w_stair_riser_too_high), as on a stair.
 - `foot_level`, the level where the steps end, measured from the same floor as `heights.elevation`. It is left out on
   a storey above or below that floor when the plan writes no height, because its own level is then only a default.
+  A lower landing that no other flight's foot touches cannot be told from one at the floor, and its `foot_level`
+  counts from the floor.
 - `foot_above_ground`, with `min` and `max`: the foot's level less the ground's along the steps' outer edge. Negative
   means that the steps end below the ground. The ground is the site's `terrain` where it writes one, otherwise its
   `ground`. Where part of that edge lies off the terrain, there is `ground_omitted: "outside-terrain"` instead.
@@ -4500,6 +4507,7 @@ A `terrain` or a `datum <mm>` on a plan with a storey below level 0, one at or a
 [`W_DATUM_LOWEST_STOREY`](error-codes.md#w_datum_lowest_storey).
 A constant outdoor ground level goes in the `site` block as `ground <mm>`: a signed number in
 millimetres relative to that floor, up positive, so `ground -450` is 450 mm below ±0.
+On a plan with outside [`steps`](#entrance-steps), a basement and no `datum level`, it gets the same warning.
 
 ```arch
 plan "Datum" {
@@ -4572,7 +4580,7 @@ coordinates and `z` relative to ±0 (up is positive).
 heights taken from the ground floor need `datum level 0`; without it, a plan with a `terrain` or a
 `site { datum … }`, a storey below level 0 and one at or above it gets
 [`W_DATUM_LOWEST_STOREY`](error-codes.md#w_datum_lowest_storey), on the `terrain` (or `datum`)
-keyword. (When every storey is below level 0 there is no ground floor to name, and no warning.)
+keyword. So does a `ground` on a plan with outside [`steps`](#entrance-steps). (When every storey is below level 0 there is no ground floor to name, and no warning.)
 
 ```arch
 plan "Garage in the slope" {

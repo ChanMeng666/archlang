@@ -433,8 +433,8 @@ function stepsSummary(ir: ResolvedPlan, o: ROutdoor, s: ROutdoorSteps): OutdoorS
   const b = stepsBox(o)!;
   const bbox = { x: r2(b.x), y: r2(b.y), w: r2(b.w), h: r2(b.h) };
   const plan = { dir, side, risers, treads: risers - 1, going: r2(going), bbox };
-  const h = stepsHeight(ir, s);
-  if (!h) return { ...plan, drop_omitted: "no-height" };
+  const h = stepsHeight(ir, o, s);
+  if (typeof h === "string") return { ...plan, drop_omitted: h };
   const height = { ...plan, drop: r3(h.drop), drop_from: h.from, riser: r3(h.drop / risers) };
   if (h.foot === undefined) return height;
   return { ...height, foot_level: r3(h.foot), ...footOnGround(ir, o, h.foot) };
@@ -655,9 +655,9 @@ function summarizeStorey(
   // else: the openings' `head`/`sill`, lint, Plan JSON and the quantities keep reading
   // `_heightsAuthored` alone (RM6.1 review rulings).
   const ceiling = ceilingOf(ir);
-  // The plan's `datum level <n>` and its site's `ground <mm>` (BW11) open it too, and reach nothing
-  // else: the storey's elevation from the datum (absent = from the lowest storey, as always), and
-  // the one constant ground level.
+  // The plan's `datum level <n>` and its site's `ground <mm>` (BW11) open it too: the storey's
+  // elevation from the datum (absent = from the lowest storey, as always), and the one constant ground
+  // level. Nothing else reads them but the height of outside `steps` (`stepsHeight`), here and in lint.
   const datumElevation = datumElevationOf(ir);
   const ground = siteBlock(ir)?.ground;
   // The site's `datum <mm> "<system>"` (BW15.1) opens it the same way: a label, reported as written

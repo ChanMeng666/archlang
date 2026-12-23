@@ -509,12 +509,16 @@ export interface OutdoorStepsSummary {
   drop?: number;
   /** Where {@link drop} came from. Present exactly when it is. */
   drop_from?: "authored" | "ground";
-  /** Why there is no {@link drop}: the plan states no height for these steps, and none is assumed. */
-  drop_omitted?: "no-height";
+  /** Why there is no {@link drop}, and none is assumed: `no-height`, the plan states none for these steps;
+   *  `start-unknown`, the site has a `ground`, but the steps start on a surface another flight ends on, whose level is
+   *  not known (write `drop`). */
+  drop_omitted?: "no-height" | "start-unknown";
   /** {@link drop} over {@link risers}. */
   riser?: number;
-  /** The level of the steps' foot, measured as `heights.elevation` is. Absent on a storey whose floor level the plan
-   *  does not state (another than the datum's, where no height is written). */
+  /** The level of the steps' foot, measured as `heights.elevation` is, with the surface they start on taken at its
+   *  storey's floor. Absent where another flight's foot touches that surface, which then lies lower or higher, and on a
+   *  storey whose floor level the plan does not state (another than the datum's, where no height is written). A lower
+   *  landing no other flight touches cannot be told: its `foot_level` still counts from the floor. */
   foot_level?: number;
   /** The foot's level less the ground's along the steps' outer edge, least and greatest: negative where the steps end
    *  below the ground. The ground is the site's `terrain` where it writes one, else its `ground`. */

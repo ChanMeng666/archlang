@@ -214,7 +214,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_CLEAR_HEIGHT_MISMATCH`](#w_clear_height_mismatch) | warning | A storey's written clear height disagrees with the one its heights give. |
 | [`W_CONNECTOR_AMBIGUOUS`](#w_connector_ambiguous) | warning | A door or cased opening does not join two rooms cleanly. |
 | [`W_CORRIDOR_DRAWN_INSIDE`](#w_corridor_drawn_inside) | warning | The only way in reads as the balcony: a corridor, hall or entry with no door out opens only into the dwelling. |
-| [`W_DATUM_LOWEST_STOREY`](#w_datum_lowest_storey) | warning | A terrain or an absolute datum is measured from a basement's floor. |
+| [`W_DATUM_LOWEST_STOREY`](#w_datum_lowest_storey) | warning | A terrain, an absolute datum or a ground level is measured from a basement's floor. |
 | [`W_DIAGNOSTIC_LIMIT`](#w_diagnostic_limit) | warning | More than 500 diagnostics, all warnings; further diagnostics were not collected. |
 | [`W_DIM_INSIDE`](#w_dim_inside) | warning | A hand-written dimension line lands inside the building. |
 | [`W_DIM_NO_WALL`](#w_dim_no_wall) | warning | A `dim faces`/`dim clear` endpoint has no wall to measure to. |
@@ -4076,9 +4076,9 @@ plan "Corridor outside the flat" {
 
 ## W_DATUM_LOWEST_STOREY
 
-*warning* — A terrain or an absolute datum is measured from a basement's floor.
+*warning* — A terrain, an absolute datum or a ground level is measured from a basement's floor.
 
-**Cause.** A site's `terrain` heights and its `datum <mm>` are relative to ±0, and ±0 is the finished floor of the LOWEST storey unless `datum level <n>` names another. This plan has a storey below level 0, one at or above it, and no `datum level`, so ±0 is that basement's floor (a plan whose every storey is below level 0 has no ground floor to name, and is not warned). Heights taken from the ground floor (the usual survey convention) are then silently a storey or more off: every `ground_at`, `ground_max` and `embedment` in `describe --json`, and what the `datum` labels. It is a warning, not an error, because measuring from the basement is legal when the heights were written that way.
+**Cause.** A site's `terrain` heights, its `datum <mm>` and its `ground <mm>` are relative to ±0, and ±0 is the finished floor of the LOWEST storey unless `datum level <n>` names another. This plan has a storey below level 0, one at or above it, and no `datum level`, so ±0 is that basement's floor (a plan whose every storey is below level 0 has no ground floor to name, and is not warned). Heights taken from the ground floor (the usual survey convention) are then silently a storey or more off: every `ground_at`, `ground_max` and `embedment` in `describe --json`, what the `datum` labels, and the height of an `outdoor` surface's `steps` that is taken from the `ground`. A `ground` alone is reported only on a plan with such `steps`. It is a warning, not an error, because measuring from the basement is legal when the heights were written that way.
 
 **Fix.** Write `datum level 0` (or the storey whose floor is ±0) beside the `level` blocks, so the heights are measured from that floor; or, if they really are measured from the basement's floor, write `datum level` naming the basement to say so.
 
@@ -5996,7 +5996,7 @@ level 2 "Attic" {
 
 **Cause.** The plan draws each flight with one tread per 280 mm of its run (rounded, at least two), whatever the storey height, and the 3D preview climbs the storey on those treads: one riser per tread, one at the head of each flight, and one per line drawn across a winder landing (`winders n` draws n − 1, splitting it into n steps, which the 3D preview builds as n tapered steps, one riser each). So the drawing states a riser, the storey's floor-to-floor `height` over those risers, and here it is higher than `stairDrawnMaxRiseMm` (default 220 mm, Approved Document K (2013) Table 1.1, a private stair; no profile sets another, because the profiles' own riser figures were read second-hand). `W_STAIR_TOO_STEEP` judges the run against the shortest run that climbs the storey and never counts the treads drawn, so a flight it passes can still draw too few: a 2900 mm flight draws 10 treads, 11 risers of about 245 mm up a 2700 mm storey. A stair `W_STAIR_TOO_STEEP` reports is not reported again here: its hint then quotes one redrawing that answers both, so pasting it never raises this one. Judged only where the plan authors a height (`describe().heights`); otherwise the coverage report says the stair checks skipped it. Judged on the storey the flight climbs from. The `steps` of an `outdoor` surface are held to the same limit where their height is known (a written `drop`, or a site `ground` below the floor): that height over their `risers`, with no storey height needed.
 
-**Fix.** Paste the hint: it quotes each flight statement to redraw, as it is and as it becomes, on every storey the shaft is drawn (a straight stair's `size`; a block stair's flight lengthened away from its landing, its `at` moved where it grows toward its foot). Every 280 mm of a flight's run draws one more tread, so one more riser. For `steps`, write the `risers` the hint names. Or correct the storey `height` if it is wrong. There is no machine-applicable fix: a longer flight moves the rooms around it.
+**Fix.** Paste the hint: it quotes each flight statement to redraw, as it is and as it becomes, on every storey the shaft is drawn (a straight stair's `size`; a block stair's flight lengthened away from its landing, its `at` moved where it grows toward its foot). Every 280 mm of a flight's run draws one more tread, so one more riser. For `steps`, write the `risers` the hint names, or, where the height came from the `ground`, `drop` (or `datum level`, over a basement). Or correct the storey `height` if it is wrong. There is no machine-applicable fix: a longer flight moves the rooms around it.
 
 ```arch static
 height 2700

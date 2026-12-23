@@ -110,6 +110,7 @@ import {
   frozenPluginElements,
   groundOfIr,
   stepsGroundOfIr,
+  lowerLandingsOfIr,
   instanceBodiesOfIr,
   isPluginElement,
   lotLineOffIr,
@@ -168,6 +169,7 @@ import {
   wallGrounds,
 } from "./terrain.js";
 import { stepsFoot } from "./elements/outdoor-steps.js";
+import { lowerLandings } from "./steps-height.js";
 
 export type {
   RBase,
@@ -817,12 +819,13 @@ function resolveLevelsImpl(
         levels.map((l) => groundOfIr.get(l.ir)),
       );
     if (misses) planWide.push(misses);
-    // RM9.125: a terrain or an absolute datum measured from a basement's floor, because no `datum
+    // RM9.125: a terrain, an absolute datum or (with outside steps, RM9.432) a ground measured from a basement's floor, because no `datum
     // level` names another storey (`datumLowestStorey`, `src/terrain.ts`).
     const lowest = datumLowestStorey(
       siteBlock(ast),
       levels.map((l) => l.level),
       ast.datum,
+      levels.some((l) => l.ir.elements.some((e) => e.kind === "outdoor" && (e as ROutdoor).steps)),
     );
     if (lowest) planWide.push(lowest);
   }
@@ -2316,6 +2319,9 @@ function resolveBody(
     stepSite(siteBeforeGround?.span, siteBeforeGround?.file, siteBeforeGround?.frame);
   }
 
+  // 5e. The surfaces another flight of steps ends on, on the drawn pass, for the height facts (RM9.432).
+  const landings = extras.probe ? undefined : lowerLandings(elements, ast.grid);
+
   // `schedule outdoor`: the sheet fit, the drawing budget, `toScene` and `describe()` each derive the
   // OUTDOOR SCHEDULE from this storey's elements and zones; that work is charged here, before any runs.
   if (ast.outdoorSchedule)
@@ -2430,6 +2436,7 @@ function resolveBody(
   datumTablesOfIr.set(ir, datumTables);
   if (grounds) groundOfIr.set(ir, grounds);
   if (stepsGrounds) stepsGroundOfIr.set(ir, stepsGrounds);
+  if (landings && landings.size > 0) lowerLandingsOfIr.set(ir, landings);
   if (instanceBodies.size > 0) instanceBodiesOfIr.set(ir, instanceBodies);
   // Only on a storey the AF3 sweep dropped something from, so every other IR is the one it was.
   if (poisoned.size > 0)

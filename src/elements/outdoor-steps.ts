@@ -6,8 +6,10 @@
  * the footprint is the full width of that edge and `(n - 1) × going` deep, outward. Its place follows from the
  * surface's own edge, so it is never typed and cannot miss the surface.
  *
- * `drop`, the whole height, is data: the plan prints no height (RM-D188, RM-D207). The words are clauses only on the
- * surface's own line and never before `=` or `(`, so a program that uses one as a name of its own parses as it did.
+ * `drop`, the whole height, is data: the plan prints no height (RM-D188, RM-D207). `steps` is a clause only on the
+ * surface's own line and never before `=` or `(`, so a program that uses it as a name of its own parses as it did.
+ * Inside the clause, on that line, `risers`, `going` and `drop` are always its words: one before `=` or `(` is
+ * reported as the clause written wrong.
  */
 
 import type { OutdoorKind, OutdoorNode, OutdoorSteps, Point } from "../ast.js";
@@ -73,7 +75,7 @@ export function stepsClause(ctx: ParseCtx, rank: number, keep: (steps: OutdoorSt
             onLine(ctx) && ctx.isKeyword(name)
               ? `\`${name}\` takes its value with no sign or parenthesis before it: \`${name} ${n}\`, not \`${name} ${
                   ctx.peek(1).type === "equals" ? `= ${n}` : `(${n})`
-                }\``
+                }\`${name === "drop" ? ", or put your own `drop` on the next line" : ""}`
               : `Expected \`${name}\`: \`steps\` is written \`steps down|up <side> risers <n> going <mm> [drop <mm>]\`, on the surface's line`,
             [name],
           );

@@ -84,7 +84,7 @@ import { openingName, wallPhrase, withStorey } from "../element-phrases.js";
 import { deficitMm, mm } from "../measure.js";
 import { surfaceNames } from "./outdoor.js";
 import { cite } from "../rule-ref.js";
-import { MODEL_RANGE_MM } from "../../num-format.js";
+import { fmt0, MODEL_RANGE_MM } from "../../num-format.js";
 import {
   beyond,
   drawnRisers,
@@ -891,8 +891,8 @@ export function steepRedraw(v: RStair, ctx: LintContext, rise: number): string |
 function stepsTooHigh(ctx: LintContext, max: number): Diagnostic[] {
   const hits = ctx.ir.elements.flatMap((e) => {
     const o = e as ROutdoor;
-    const h = e.kind === "outdoor" && o.steps ? stepsHeight(ctx.ir, o.steps) : undefined;
-    if (!h) return [];
+    const h = e.kind === "outdoor" && o.steps ? stepsHeight(ctx.ir, o, o.steps) : "no-height";
+    if (typeof h === "string") return [];
     const need = fewestRisers(h.drop, max);
     return o.steps!.risers < need ? [{ o, s: o.steps!, h, need }] : [];
   });
@@ -903,17 +903,31 @@ function stepsTooHigh(ctx: LintContext, max: number): Diagnostic[] {
     -1,
   );
   return hits.map(({ o, s, h, need }) => {
-    const wrong = h.from === "authored" ? "`drop`" : "the site's `ground`";
+    const ground = h.from === "ground";
+    const wrong = ground ? "the site's `ground`" : "`drop`";
     const fix =
       need <= MAX_STEP_RISERS
         ? `Write \`risers ${need}\` in the \`steps\` of \`${o.id}\`: each riser of ${limitMm(h.drop / need)}, and one more tread for each riser added`
-        : `One flight takes at most ${MAX_STEP_RISERS} risers: give \`${o.id}\` a lower landing with \`steps\` of its own, each for part of the height`;
+        : `One flight takes at most ${MAX_STEP_RISERS} risers: give \`${o.id}\` a lower landing with \`steps\` of its own, and write \`drop\` on both, each its part of the height (a landing's own level is not worked out)`;
+    const datum = ground ? ctx.building.datumLevelMissing : undefined;
     return cite(ctx.rules, "stairDrawnMaxRiseMm", {
       severity: "warning",
       code: "W_STAIR_RISER_TOO_HIGH",
       ...ctx.at(o),
-      message: `The steps of ${names.get(o)!} go ${s.dir} ${mm(h.drop)} mm on ${s.risers} risers of ${limitMm(h.drop / s.risers)}, above ${limitMm(max)}: at ${limitMm(max)} a riser that height takes ${need} risers.`,
-      hints: [`${fix}; or correct ${wrong} if it is wrong; the limit is ${RISE_LIMIT}.`],
+      message: `The steps of ${names.get(o)!} go ${s.dir} ${mm(h.drop)} mm${ground ? ", from this storey's floor to the site's `ground`," : ""} on ${s.risers} risers of ${limitMm(h.drop / s.risers)}, above ${limitMm(max)}: at ${limitMm(max)} a riser that height takes ${need} risers.`,
+      hints: [
+        ...(datum !== undefined
+          ? [
+              `Write \`datum level ${fmt0(datum)}\` beside the \`level\` blocks if the \`ground\` is measured from that storey's floor: without it, it is measured from the lowest storey's.`,
+            ]
+          : []),
+        ...(ground
+          ? [
+              `Write \`drop <mm>\` in the \`steps\` of \`${o.id}\`, their own height, if they end on a lower deck or landing and not on the ground.`,
+            ]
+          : []),
+        `${fix}; or correct ${wrong} if it is wrong; the limit is ${RISE_LIMIT}.`,
+      ],
     });
   });
 }

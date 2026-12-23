@@ -325,7 +325,7 @@ suite("reading the clause", () => {
     ["risers = 2 going 300", "`risers 2`, not `risers = 2`"],
     ["risers 2 going (300)", "`going 300`, not `going (300)`"],
     ["risers 2 going 300 drop (340)", "`drop 340`, not `drop (340)`"],
-    ["risers 2 going 300 drop = 340", "`drop 340`, not `drop = 340`"],
+    ["risers 2 going 300 drop = 340", "`drop 340`, not `drop = 340`, or put your own `drop` on the next line"],
   ])("`%s` is told how the value is written, and the words it names compile", (tail, says) => {
     const errs = run(plan(`  ${RECT} steps down left ${tail}`)).diagnostics.filter((d) => d.severity === "error");
     expect(errs.map((d) => d.code)).toEqual(["E_PARSE"]);

@@ -1040,37 +1040,49 @@ export function withoutTerrainMissOnError(ds: Diagnostic[]): Diagnostic[] {
 }
 
 /**
+ * The least storey at or above level 0, where the plan has a storey below it: the floor most heights are taken from,
+ * and the one `datum level` has to name to be measured from. Undefined where there is no such pair.
+ */
+export function storeyOverBasement(levels: readonly number[]): number | undefined {
+  let basement = false;
+  let ground: number | undefined;
+  for (const l of levels) {
+    if (l < 0) basement = true;
+    else if (ground === undefined || l < ground) ground = l;
+  }
+  return basement ? ground : undefined;
+}
+
+/**
  * `W_DATUM_LOWEST_STOREY` (RM9.125): a plan whose `site` writes a `terrain` or a
- * `datum <mm>`, which are measured from ±0, has a storey below level 0 but writes no `datum level`,
+ * `datum <mm>`, or whose surfaces have `steps` and whose `site` writes a `ground <mm>`, which are measured from ±0, has a storey below level 0 but writes no `datum level`,
  * so ±0 is that lowest storey's floor, not the ground floor's: heights an author took from the ground
- * floor are then silently a storey or more off. Spanned on the `terrain` keyword, else the `datum`'s;
+ * floor are then silently a storey or more off. Spanned on the `terrain` keyword, else the `datum`'s, else the `ground`'s;
  * the hint names the least storey at or above level 0. Nothing on a plan that writes `datum level`,
  * has no storey below 0, has no storey at or above it (every storey is below ground, so writing
- * `datum level` could only name one of them and the hint would change nothing), or has no `terrain`
- * or `datum`.
+ * `datum level` could only name one of them and the hint would change nothing), or has none of the three.
+ * A `ground` with no `steps` measured against it is only echoed by `describe()`, and is not reported.
  * Constant work over the storeys' numbers, charged as a report is, before it is built.
  */
 export function datumLowestStorey(
-  site: { terrain?: SiteTerrain; datum?: SiteDatum } | undefined,
+  site: { terrain?: SiteTerrain; datum?: SiteDatum; groundSpan?: Diagnostic["span"] } | undefined,
   levels: readonly number[],
   datumLevel: unknown,
+  steps: boolean,
 ): Diagnostic | undefined {
   if (datumLevel !== undefined || !site || levels.length === 0) return undefined;
   const keyword = site.terrain
     ? { at: site.terrain.span.start, word: "terrain" }
     : site.datum
       ? { at: site.datum.span.start, word: "datum" }
-      : undefined;
-  if (!keyword) return undefined;
-  let lowest = levels[0]!;
-  let ground: number | undefined;
-  for (const l of levels) {
-    if (l < lowest) lowest = l;
-    if (l >= 0 && (ground === undefined || l < ground)) ground = l;
-  }
-  if (lowest >= 0 || ground === undefined) return undefined;
+      : steps && site.groundSpan
+        ? { at: site.groundSpan.start, word: "ground" }
+        : undefined;
+  const ground = storeyOverBasement(levels);
+  if (!keyword || ground === undefined) return undefined;
+  const lowest = levels.reduce((a, b) => Math.min(a, b));
   chargeSteps(DIAGNOSTIC_STEPS);
-  const what = site.terrain ? "this `terrain`'s heights are" : "this `datum` is";
+  const what = site.terrain ? "this `terrain`'s heights are" : `this \`${keyword.word}\` is`;
   const from = ground === 0 ? "the ground floor" : `level ${fmt0(ground)}'s floor`;
   return {
     severity: "warning",
