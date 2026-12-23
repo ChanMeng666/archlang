@@ -448,7 +448,7 @@ describe("fixture front-clearance lint", () => {
   });
 });
 
-describe("floor obstructions at sinks and WCs (RM9.376)", () => {
+describe("appliances in front of sinks, basins and WCs (RM9.376)", () => {
   const front = (src: string) => {
     expect(compile(src).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
     return lint(src).filter((d) => d.code === "W_FURN_CLEARANCE" || d.code === "W_FURN_CLEAR_FRONT");
@@ -526,12 +526,15 @@ describe("floor obstructions at sinks and WCs (RM9.376)", () => {
     });
   }
 
-  it("uses each catalogue depth for aliases, counters, fridges and other sanitary fixtures", () => {
+  it("uses the fixture's catalogue depth for wall-backed appliances and their aliases", () => {
     for (const [kind, blocker, depth] of [
-      ["sink", "counter", 550],
+      ["sink", "washing_machine", 550],
       ["basin", "fridge", 450],
-      ["lavatory", "shower", 450],
-      ["toilet", "basin", 450],
+      ["lavatory", "refrigerator", 450],
+      ["toilet", "dryer", 450],
+      ["basin", "stove", 450],
+      ["sink", "hob", 550],
+      ["wc", "cooktop", 450],
     ] as const) {
       const ds = front(
         plan(`furniture ${kind} at (1000,100) size 400x600
@@ -542,19 +545,47 @@ describe("floor obstructions at sinks and WCs (RM9.376)", () => {
     }
   });
 
+  it("keeps compact kitchen runs and neighbouring sanitary fixtures exempt", () => {
+    for (const [kind, neighbour] of [
+      ["sink", "counter"],
+      ["kitchen_sink", "worktop"],
+      ["sink", "upper_cabinet"],
+      ["lavatory", "shower"],
+      ["toilet", "basin"],
+      ["basin", "wc"],
+      ["basin", "urinal"],
+      ["stove", "dishwasher"],
+    ] as const) {
+      const src = plan(`furniture ${kind} at (1000,100) size 400x600
+        furniture ${neighbour} at (1000,1000) size 600x600 rotate 180`);
+      expect(front(src), src).toEqual([]);
+    }
+  });
+
+  it("keeps the existing overlap tolerance for a free-standing chair", () => {
+    const withChair = (x: number) =>
+      plan(`furniture sink at (1000,100) size 800x600
+        furniture chair at (${x},1000) size 400x400`);
+    expect(front(withChair(1799))).toEqual([]);
+    expect(front(withChair(1798))).toMatchObject([{ code: "W_FURN_CLEARANCE" }]);
+  });
+
   it("keeps a sink drawn into a compact island part of one footprint", () => {
     expect(front(room("furniture island at (1000,1000) size 1200x900"))).toEqual([]);
   });
 
-  it("offers a basin clear of the existing WC and keeps authored pieces in place", () => {
+  it("offers a basin clear of the washer and keeps authored pieces in place", () => {
     const src = `plan "Hand basin" {
   units mm
-  wall id=shell exterior thickness 200 { (0,0) (4000,0) (4000,1650) (0,1650) close }
-  room id=r at (0,0) size 4000x1650 label "Bathroom" uses bath
-  furniture id=pan wc against r.bottom offset 2000
+  wall id=shell exterior thickness 200 { (0,0) (4000,0) (4000,1550) (0,1550) close }
+  room id=r at (0,0) size 4000x1550 label "Bathroom" uses bath
+  furniture id=pan wc against r.bottom offset 900
+  furniture washer against r.bottom offset 2000
   furniture shower in r anchor bottom-right flush size 900x900
 }`;
-    // The top-centre candidate would leave only 300 mm between the two fronts.
+    // The top-centre candidate would leave only 300 mm in front of the basin.
+    const blocked = `${src.slice(0, -1)}  furniture basin in r anchor top flush size 600x450\n}`;
+    expect(front(blocked)).toMatchObject([{ code: "W_FURN_CLEARANCE" }]);
     const hints = lint(src).find((d) => d.code === "W_ROOM_MISSING_DEFINING")?.hints;
     const paste = /`(furniture basin [^`]+)`/.exec(hints?.join(" ") ?? "")?.[1];
     expect(paste).toBeDefined();

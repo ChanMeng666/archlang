@@ -39,7 +39,7 @@ import {
   requiresWall,
 } from "../../fixtures-catalog.js";
 import type { LintContext, LintRule } from "../context.js";
-import { blocksFront, needsClearFloor, placementClear, WALL_COLLISION_SLACK_MM } from "../fixture-paste.js";
+import { blocksFront, checksAppliances, placementClear, WALL_COLLISION_SLACK_MM } from "../fixture-paste.js";
 import { frontGapMm, mm, shortfall } from "../measure.js";
 
 /** Furniture that overlaps another piece — a physical collision (each unordered
@@ -98,8 +98,8 @@ export const furnitureOverlap: LintRule = {
 };
 
 /**
- * A sink, basin or WC needs unobstructed floor along its entire front, including where a
- * wall-backed appliance stands opposite. Other fixtures retain the free-standing check.
+ * A wall-backed appliance can block the front of a sink, basin or WC. Other fixtures
+ * retain the free-standing check.
  *
  * The message states the catalogued clearance, the depth actually left, and the
  * shortfall. Every remedy stays a **hint**: moving or shrinking the obstruction is a
@@ -125,13 +125,13 @@ export const furnClearance: LintRule = {
       // shallower one cannot silence it, and both are measured.
       if (f._clear?.front !== undefined && f._clear.front >= clear) continue;
       const zone = frontClearanceRect(f, clear);
-      const floor = needsClearFloor(f.category);
+      const appliances = checksAppliances(f.category);
       let gap = clear;
       let gn: string | undefined;
       for (const g of furniture) {
         if (g === f || isUnderlay(g.category)) continue;
         const rect = rectOf(g);
-        if (!blocksFront(zone, floor, g.category, rect)) continue;
+        if (!blocksFront(zone, appliances, g.category, rect)) continue;
         const distance = frontGapMm(rectOf(f), zone, rect, clear);
         const name = g.label ?? g.category;
         // At equal depths choose by the printed name, independent of declaration order.
@@ -139,7 +139,7 @@ export const furnClearance: LintRule = {
           gap = distance;
           gn = name;
         }
-        if (!floor) break; // Preserve the first match for other categories.
+        if (!appliances) break; // Preserve the first match for other categories.
       }
       if (gn === undefined) continue;
       const fn = f.label ?? f.category;

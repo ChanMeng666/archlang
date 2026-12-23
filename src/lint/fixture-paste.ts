@@ -72,17 +72,22 @@ const EDGE_ANCHORS: Readonly<Record<RectEdge, readonly FurnitureAnchor[]>> = {
   right: ["right", "top-right", "bottom-right"],
 };
 
-/** Only these three families need the floor clear even of other wall-backed fixtures. */
-export function needsClearFloor(category: string): boolean {
+/** Only these three families check wall-backed appliances as well as free-standing pieces. */
+export function checksAppliances(category: string): boolean {
   const family = canonicalFixture(category);
   return family === "kitchen_sink" || family === "basin" || family === "wc";
 }
 
-/** Test the other piece's footprint, never its own use-space. Keep the compact-run exemption
- *  elsewhere. At sinks and WCs even a 1 mm intrusion counts, but an edge touch does not. */
-export function blocksFront(zone: BBox, floor: boolean, category: string, rect: BBox): boolean {
-  if (!floor) return !requiresWall(category) && rectsOverlap(zone, rect);
+// Share the catalogue aliases. Compact worktop runs and neighbouring sanitary fixtures stay exempt.
+const WALL_APPLIANCES = new Set(["washer", "dryer", "dishwasher", "fridge", "stove"]);
+
+/** Test the footprint, never the other piece's use-space. Free-standing furniture keeps its
+ *  usual overlap tolerance. An appliance must enter the strip, even if only by 1 mm. */
+export function blocksFront(zone: BBox, appliances: boolean, category: string, rect: BBox): boolean {
+  if (!appliances) return !requiresWall(category) && rectsOverlap(zone, rect);
   if (cutPlaneLayer(category) !== "body" || isClearOfFloor(category)) return false;
+  if (!requiresWall(category)) return rectsOverlap(zone, rect);
+  if (!WALL_APPLIANCES.has(canonicalFixture(category) ?? category)) return false;
   const { ox, oy } = rectOverlapAmounts(zone, rect);
   return ox > 0 && oy > 0;
 }
@@ -124,12 +129,12 @@ export function placementClear(
   const clearance = frontClearanceMm(category);
   if (clearance > 0) {
     const front = frontClearanceRect({ at: { x: fr.x, y: fr.y }, size: { w: fr.w, h: fr.h }, rotate }, clearance);
-    const floor = needsClearFloor(category);
-    if (others.some((f) => blocksFront(front, floor, f.category, rectOf(f)))) return false;
+    const appliances = checksAppliances(category);
+    if (others.some((f) => blocksFront(front, appliances, f.category, rectOf(f)))) return false;
   }
   for (const f of others) {
     const c = frontClearanceMm(f.category);
-    if (c > 0 && blocksFront(frontClearanceRect(f, c), needsClearFloor(f.category), category, fr)) return false;
+    if (c > 0 && blocksFront(frontClearanceRect(f, c), checksAppliances(f.category), category, fr)) return false;
   }
   // The clearance family (PS2.11a/b/e, PS2.46): a WC's sides, a piece beside a WC, a tall unit or a
   // hob over a window, a hob with a tall unit beside it.
