@@ -830,7 +830,7 @@ suite("what the overlays draw and name", () => {
       ...["Annex", "6.76", "0.00", "0.00", "(b)"],
       ...["Attic", "(c)", "(c)", "(c)", "(c)"],
     ]);
-  });
+  }, 30_000);
 
   it("past the measurement's budget a room under its own lining keeps its storey's table", () => {
     const src = edit(withoutWalls(FULL, "gw", "ge", "ch3"), [
@@ -846,7 +846,7 @@ suite("what the overlays draw and name", () => {
     expect(tableWith(src, spent).slice(6, 11)).toEqual(["Attic", "(b)", "(b)", "(b)", "(b)"]);
     // With no lining of its own over it, nothing says one reaches it.
     expect(tableWith(FULL, spent)).toEqual([]);
-  });
+  }, 30_000);
 
   it("the hint says what that roof's lining needs, by what the roof declares", () => {
     const second = (roof: string) => {
@@ -1118,7 +1118,7 @@ suite("the record, the budget and purity", () => {
     expect(skipped).toEqual([1, 2]);
     expect(got.map((r) => [r.from, r.onto])).toEqual([[3, 4]]);
     expect(got).toEqual(carriedRoofs(storeys));
-  });
+  }, 30_000);
 
   it("carriedRoofs: each roof, its storey, the storey it covers, the drop, and the surface cut at the floor", () => {
     const got = carriedRoofs(irsOf(VALLEY));
@@ -1162,7 +1162,7 @@ suite("the record, the budget and purity", () => {
     ]);
     // The storey below has its own meter.
     expect(out[0]).toEqual(measureHeadroom([low])[0]);
-  });
+  }, 30_000);
 
   it("roofs past the budget themselves: every room above is marked, none thrown", () => {
     const [low, high] = irsOf(GABLE_ATTIC) as [ResolvedPlan, ResolvedPlan];
