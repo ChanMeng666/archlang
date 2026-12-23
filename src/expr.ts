@@ -907,6 +907,21 @@ export function withStepMeter<T>(
 }
 
 /**
+ * Run `fn` as it runs on its own, whatever meter is active, and restore that meter after. For a whole
+ * `compile()` inside other metered work: its resolution opens its own meter, and its drawing, which
+ * makes a few of the same charges, is bounded by the drawing budget and must not spend the caller's.
+ */
+export function withoutStepMeter<T>(fn: () => T): T {
+  const outer = meter;
+  meter = null;
+  try {
+    return fn();
+  } finally {
+    meter = outer;
+  }
+}
+
+/**
  * The room-edge datum reader (ADR 0028 §2), installed by the resolver for the phase it is
  * in: before rooms are placed it refuses every datum, after a group's datum table is frozen
  * it reads that table. It is consulted only for a dotted name the environment does not bind
