@@ -1901,15 +1901,15 @@ as a piece of exterior wall between the outermost wall ends that reach it:
 
 So gables may be written to the line or full width, as on the storey below. A warning that stays because an
 end stops short of its nearest line gives the distance when the wall as drawn stops no more than 1000 mm inside it:
-"the end at (0, 2552) stops 1000.3 mm inside it", measured from the wall's last point. An end further in, or at the
-edge of a hole, is given none. Only this warning reads the line as a wall:
+"the end at (0, 2552) stops 1000.3 mm inside it", measured from the wall's last point. An end further in is given
+none, and neither is the edge of a hole where the wall runs away from the line. Only this warning reads the line as a wall:
 `describe()` still says `no-closed-exterior-ring`, and no area changes. A budget that runs out
 (`roof-line-budget`, `enclosure-budget`) is a coverage skip, and then no warning is dropped.
 
 **No warning does not mean the storey is closed.** The check pairs the free ends of exterior walls that could
 make a ring. Exterior walls that all lie on one straight line could not, as a lean-to's wall or a boundary wall
 could not, so when a whole gable is missing and the other, a straight one, is the only exterior wall left, there is no gap to
-report, with the roof or without it. With a cross wall beside it, or short returns at its ends, the walls are not on
+report, with the roof or without it. With an exterior cross wall beside it, or short returns at its ends, the walls are not on
 one line, and the check warns. A wall that is not written leaves nothing behind that tells it from one left out on purpose. The
 attic of issue #1733 beside a wing, its gables 3940 mm long:
 

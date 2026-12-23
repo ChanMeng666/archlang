@@ -299,6 +299,7 @@ into PS3.12)
 - Level-qualified datums, so `keep align` can hold a partition over a wall below (first-contact T7,
   WT8); arc, oblique and partial walls in `min clear` (counted as `skipped_walls` in v1); polygon
   room edges; furniture extents. Source: the PS4.3 design §2.1 and §11.
+- Oblique `align` and `offset` moved to [RM9.426](../product-roadmap/cards.md#rm9-426); do not take them here.
 
 **PS4.10 · Keeps over Plan JSON and MCP.** `todo` (after PS4.3; with PS5.3a's version bump)
 - Plan JSON drops keeps in v1, as it drops axes; carry them when a consumer needs them. MCP

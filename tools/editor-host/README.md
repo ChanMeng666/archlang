@@ -334,9 +334,10 @@ One may use it as the next draft. One needs a yes for each draft.
 None may write the file or send anything. The example does neither.
 
 `openGrant()` keeps a copy of the original and the terms. This example writes
-the goal, limits, suggestions, preference and scope in the function, each with
-who supplied it. The caller sets the try count, the expiry and the separate
-rights to try, choose and write.
+the goal, suggestions, preference and scope in the function, each with who
+supplied it. The caller sets the try count, the expiry and the separate
+rights to try, choose and write. It can also pass other `limits`. Without
+them the grant keeps the shared-wall request.
 `decide(grant, original, draft, now)` takes time from the caller.
 Each trial counts, including a repeat or a failed check.
 The host can use `approve(original, draft)` to record a yes before a trial.
@@ -358,6 +359,58 @@ Even with unchanged imports the shared-wall check cannot read them.
 That gives `unknown`, as does a failed compile, a missing import or an
 object the host cannot pair. The host keeps the differences it can read.
 An unknown result cannot become the next draft.
+
+## Handing a draft to a second process
+
+After the build, run this from the repository root.
+
+```sh
+node tools/editor-host/handoff.mjs
+```
+
+The first process moves the wall to x = 3950 and hands the draft over. The second starts with
+none of the host's own variables and no history. (Windows adds a few of its own, such as
+`PATH` and `TEMP`.) It gets one package on a pipe, measures the draft again
+and makes the next edit: living at least 3950, study at least 3650, the wall moved as little
+as possible. It answers x = 4100, which is 150 mm right of the draft it got and 200 mm left of
+the first drawing. The command also hands over the wrong draft, and the second process refuses it.
+
+`pack()` holds both sources with their imports, the kept request, the next task, the tool
+version, the units, the storey, the measured spans and a list of what was not checked.
+`order()` is what the host recorded itself: the versions and a SHA-256 of each part.
+Send the two by different routes. A package that swaps the draft everywhere agrees with
+itself, and just the order shows it. If the host records the wrong draft too, nothing here finds it.
+
+`receive(text, order, { installed, permit })` answers for the package it read:
+
+| What is wrong | Answer |
+|---|---|
+| Another parent draft, original, import, request, next task, unit, storey or tool version | `refused`, with the part named (`wrong-parent`, `wrong-import`, …) |
+| A part missing on either side, or a picture where the source should be | `unknown` (`missing`). Nothing is rebuilt from a preview |
+| A limit or position that is null, not a number or not a length, even when both sides agree on it | `unknown` (`missing` or `malformed`), with the field named |
+| Text that is not a package, or one nested too deep | `unknown` (`unreadable`) |
+| Any field it does not know, such as a permission | `refused` (`unexpected-field`) |
+| The draft no longer meets the kept request, or reads differently from the package | `parent-does-not-hold` or `reading-differs` |
+| A next task that asks for less than the kept request | `refused` (`request-lowered`) |
+| A preference it does not know | `unknown` (`unknown-preference`) |
+| Rooms that do not share exactly one upright wall line | `unknown` (`wall-not-measured`) |
+
+Permission is never handed over. The second process has what its own host gives it in `permit`.
+With no permit the new draft is `try-only`, whatever the first process was allowed to do.
+A permit without an expiry or a time allows nothing, and neither does one with a field it does
+not know. Each position is a try, so `tries` has to cover them all. A refusal shows no draft.
+
+The two distances come from the measured wall, so `wall_x` may be written 3950, 395cm or 3.95m.
+
+When several positions are left, the answer is `unknown` with all of them: `no-preference` if the
+task names none, `tie` if two are equally near. If the task allows a person to take over (`takeover: true`) it is
+`person-decides`. Either way both sources come back in `recover`, and no draft is picked.
+`handTo()` starts the second process. If that gives no answer, the answer is `unknown` (`no-answer`).
+
+This is the shared-wall example and nothing wider: one storey, no imported files in the
+measuring (an unchanged import gives `unknown`), one number to change. The draft handed over
+must be one such change away from the original. The digests show a mix-up.
+They are not a signature.
 
 ## What the door editor does not do
 

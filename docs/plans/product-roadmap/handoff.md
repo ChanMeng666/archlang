@@ -11,7 +11,7 @@
 
 ## 2. 下一步
 
-**先读[复核前的取卡顺序](v3.md#before-review)（[RM-D389](rulings.md#rm-d389)），与下文冲突时以它为准。** 等 LB-Mike 的 PR：[RM9.424](cards.md#rm9-424) 与 PS4.9 斜墙 `keep`（[RM-D390](rulings.md#rm-d390)）。等所有者：[RM9.416](cards.md#rm9-416) 准备好后的 npm 首版。
+**先读[复核前的取卡顺序](v3.md#before-review)（[RM-D389](rulings.md#rm-d389)），与下文冲突时以它为准。** 等 LB-Mike 的 PR：[RM9.424](cards.md#rm9-424) 与 [RM9.426](cards.md#rm9-426)（[RM-D390](rulings.md#rm-d390)）。等所有者：[RM9.416](cards.md#rm9-416) 准备好后的 npm 首版。
 
 [3D 可选展示](v3.md#presentation-3d)（RM-D376、377）暂缓。先保加载、低端电脑与手机流畅。
 
@@ -21,10 +21,11 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| Claude 云端 | 两个线程 | [RM9.381](cards.md#rm9-381)、[RM9.376](cards.md#rm9-376)，再 RM9.367、RM9.356 → RM9.357、RM9.415、RM9.223、RM9.416、RM9.335 的循环值、RM9.401 → 403。AF32 接在其后，EMB.3 等外部触发 | `src/impact.ts`；`src/lint/rules/furniture.ts`；演练场检查面板；`packages/markdown` | `cloud.md` § Merging |
-| Codex 云端 | 两个执行者 | [RM9.417](cards.md#rm9-417) → RM9.418 → RM9.425；[RM9.419](cards.md#rm9-419)，再 RM9.175、RM9.422 | 3D 包 `mesh/build.ts`、`replay/mount.ts`；`src/analyze/woflv.ts`；文档站导航 | 同上，不自己合并 |
+| Claude 云端 | 线程数见 `cloud.md` § Usage | [RM9.381](cards.md#rm9-381)、[RM9.376](cards.md#rm9-376)，再 RM9.367、RM9.415、RM9.223、RM9.335 的循环值、RM9.401 → 403。AF32 接在其后，EMB.3 等外部触发 | `src/impact.ts`；`src/lint/rules/furniture.ts` | `cloud.md` § Merging |
+| 本机 Claude Code（[RM-D392](rulings.md#rm-d392)） | 两个会话 | [RM9.422](cards.md#rm9-422) → RM9.416；RM9.423 与 RM9.413；[RM9.285](cards.md#rm9-285) → RM9.352 → RM9.356 → RM9.357 | 文档站、`packages/markdown`；`playground/` | 同上 |
+| Codex 云端 | 两个执行者 | [RM9.417](cards.md#rm9-417) → RM9.418 → RM9.425；[RM9.419](cards.md#rm9-419)，再 RM9.175 | 3D 包 `mesh/build.ts`、`replay/mount.ts`；`src/analyze/woflv.ts` | 同上，不自己合并 |
 | Grok Build | 一张小卡 | [RM0.7c](cards.md#rm0-7c) | `src/error-catalog.ts` | 同上，不自己合并 |
-| 视觉（[RM-D330](rulings.md#rm-d330)） | 云端已停（[RM-D370](rulings.md#rm-d370)） | 3D 四卡已合，RM9.301、RM9.323 暂缓。2D 已合 10/24，[余下 14 项与候选图](cards.md#rm9-299)暂缓。 | `mesh/t0*.ts`、`materials.ts`、查看器、`src/elements/glyphs-*.ts` | 同上（云端钉住评审，列车工作流） |
+| 视觉（[RM-D330](rulings.md#rm-d330)） | 云端已停（[RM-D370](rulings.md#rm-d370)） | 3D 四卡已合，RM9.301、RM9.323 暂缓。2D 已合 10/24，[余下 14 项与候选图](cards.md#rm9-299)暂缓。 | `mesh/t0*.ts`、`materials.ts`、查看器、`src/elements/glyphs-*.ts` | 同上 |
 
 **协调者：** Claude 插件审查被拒，已申诉（RM-D322，CASE-341598A0）：由 Grok Bot 或所有者在浏览器查看；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。镜像工作流 `plugin-branch-mirror.yml` 已停用（RM-D387），结案后 `gh workflow enable` 恢复。
 

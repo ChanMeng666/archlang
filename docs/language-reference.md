@@ -4343,8 +4343,9 @@ plan "Datum" {
 `describe --json` reports `elevation` `-2510`, `0` and `2660` on the three storeys, and
 `ground` `-450` on each. Each form opens the `heights` block on its own, and only the forms you
 write appear: a plan with neither describes exactly as it did. Neither draws anything or moves
-`--view`, and only `describe()` reads them. The 3D preview, `archlang3d`'s per-storey
-`elevation_mm` included, stays measured from the lowest floor. `lint()` never reads `datum` or
+`--view`, and in the core only `describe()` reads them. The levels written on `archlang3d`'s
+sections, elevations and roof plans are measured from the `datum level` storey too. The 3D
+preview, `archlang3d`'s per-storey `elevation_mm` included, stays measured from the lowest floor. `lint()` never reads `datum` or
 `ground`. `site { ground -450 }` needs no `street`; a `street` or a `hemisphere` brings that
 block's own lint rule ([`W_ROOM_NOT_EQUATOR_FACING`](error-codes.md#w_room_not_equator_facing)),
 and a `street` its derived facts.
