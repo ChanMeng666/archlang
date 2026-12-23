@@ -2729,8 +2729,8 @@ side against a wall has none either way. A straight stair can name its two long 
 other two are where you step on and off ([`E_STAIR_RAIL`](error-codes.md#e_stair_rail)); a turning
 stair can name any side, on every flight and landing that has it. Every side written must be a legal
 one; then a `none` among the words wins, then an `all`. Write it on the statement's own line, and on
-the storey the stair climbs from (`dir up`): on the storey above, the preview does not read it, and
-lists that among its assumptions.
+the storey the stair climbs from (`dir up`). Where the storey below draws the same stair `dir up`, a
+clause on the storey above is not read, and the preview lists that among its assumptions.
 **The plan does not change**: its stair symbol has no balustrade. In `describe()`, `rail` is `[]`
 for `none`, a straight stair's two long sides for `all`, and absent when it is not written.
 `diffPlans` does not compare stairs, and `impact` says only that the stair changed. The railing round the hole above is the `void`'s own.

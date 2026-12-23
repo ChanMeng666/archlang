@@ -4,12 +4,15 @@
  * balustrade, the clause only takes away, and the ledger says which sides are the author's and which
  * were read from the shape.
  */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { sha256 } from "../../../test/helpers/digest.js";
 import { adaptPlan, buildMesh, type Mesh3D, type MeshNode, type Scene3D, validateScene3D } from "../src/index.js";
 import { collectMesh } from "../src/mesh/build.js";
 import { checkShells } from "../src/node.js";
 import { sectionView } from "../src/section/view.js";
-import { EXAMPLES_LIST, WORLD } from "./corpus.js";
+import { EXAMPLES_LIST, REPO, WORLD } from "./corpus.js";
 
 const house = (body: string, upper = ""): string => `plan "S" {
   units mm
@@ -107,6 +110,22 @@ describe("a straight stair", () => {
   });
 });
 
+describe("between two walls", () => {
+  const between = (rail: string) =>
+    built(
+      house(`wall id=n partition thickness 200 { (900,1000) (900,3500) }
+    stair id=t at (100,1500) size 700x1700 dir up width 700 ${rail}`),
+    );
+  it("the walls leave the stair bare, not the clause: `rail all` adds its own row and moves nothing", () => {
+    const [none, all] = [between(""), between("rail all")];
+    expect(sides(all)).toEqual({ "flight 1, left": "wall (derived)", "flight 1, right": "wall (derived)" });
+    expect(all.nodes).toEqual(none.nodes);
+    for (const rule of ["stair-balustrade-default", "stair-rail-material-default"])
+      expect(row(all, rule)).toHaveLength(1);
+    expect(all.assumptions.filter((a) => a.rule !== "stair-rail-from-plan")).toEqual(none.assumptions);
+  });
+});
+
 describe("a turning stair", () => {
   it("a side is named on every flight and landing that has it", () => {
     const all = built(house(U("")));
@@ -117,7 +136,7 @@ describe("a turning stair", () => {
       "flight 2, right": OPEN,
       "landing 1, top": OPEN,
       "landing 1, right": OPEN,
-      "landing 1, bottom": sides(all)["landing 1, bottom"],
+      "landing 1, bottom": OPEN,
       "landing 1, left": OPEN,
     });
     const left = built(house(U("rail left")));
@@ -134,6 +153,42 @@ describe("a turning stair", () => {
     const xs = railOf(m).flatMap((s) => s.positions.filter((_, i) => i % 3 === 0));
     expect([Math.min(...xs), Math.max(...xs)]).toEqual([2_000_000, 4_100_000]);
   });
+});
+
+describe("a turning stair in a `place` frame", () => {
+  const placed = (how: string) =>
+    built(
+      `plan "P" { units mm wall id=w exterior thickness 200 { (0,0) (12000,0) (12000,12000) (0,12000) close } component k() { ${U("rail left")} } place k() as p at (6000,6000) ${how} }`,
+    );
+  it.each([
+    ["mirror x", "right"],
+    ["rotate 90", "top"],
+    ["rotate 270", "bottom"],
+  ])("`%s` carries the railed side of every flight and landing", (how, on) => {
+    const answers = Object.entries(sides(placed(how)));
+    const named = answers.filter(([edge]) => edge.endsWith(on)).map(([edge]) => edge);
+    expect(named).toEqual(["flight 1", "flight 2", "landing 1"].map((e) => `${e}, ${on}`));
+    for (const [edge, answer] of answers) expect(answer, edge).toBe(edge.endsWith(on) ? OPEN : OMITTED);
+    expect(railOf(placed(how))).toHaveLength(railOf(placed("")).length);
+  });
+});
+
+it("a `winders` landing carries the one side named", () => {
+  const winder = (rail: string) =>
+    built(
+      house(`stair id=t dir up width 1000 ${rail} {
+      flight at (3000,2500) size 1000x1100
+      landing at (3000,1500) size 1000x1000 winders 3
+      flight at (2120,1500) size 880x1000
+    }`),
+    );
+  const [all, right] = [winder(""), winder("rail right")];
+  expect(sides(all)["landing 1, right"]).toBe(OPEN);
+  expect(sides(right)).toMatchObject({ "landing 1, right": OPEN, "landing 1, top": OMITTED, "flight 1, right": OPEN });
+  expect(railOf(right).length).toBeGreaterThan(0);
+  expect(railOf(right).length).toBeLessThan(railOf(all).length);
+  // Everything built stands on the right edge, x = 4000, the newels centred over the stringer inside it.
+  expect(railOf(right).every((s) => (s.positions[0] as number) > 3_800_000)).toBe(true);
 });
 
 describe("in a `place` frame", () => {
@@ -200,7 +255,34 @@ describe("the two storeys of one stair", () => {
   });
 });
 
+describe("under a void's railing", () => {
+  const RIVERSIDE = readFileSync(join(REPO, "examples", "showcase", "riverside-house.arch"), "utf8");
+  const LOWER = "stair id=st dir up width 1000 {";
+  const fence = (m: Mesh3D) => m.nodes.find((n) => n.key === "L2/fence:v_stair:rail");
+  it("`rail none` leaves that railing alone, now whole: no balustrade climbs into its place", () => {
+    expect(RIVERSIDE).toContain(LOWER);
+    const [plan, none] = [
+      buildMesh(sceneOf(RIVERSIDE)),
+      buildMesh(sceneOf(RIVERSIDE.replace(LOWER, LOWER.replace("{", "rail none {")))),
+    ];
+    expect(row(plan, "void-rail-trimmed-at-stair")).toMatchObject([{ id: "v_stair", field: "rail_trimmed(3)" }]);
+    expect(row(none, "void-rail-trimmed-at-stair")).toEqual([]);
+    expect(railOf(none)).toEqual([]);
+    expect(fence(none)?.extras.edges).toBe("1 2 3");
+    expect([fence(plan)?.shells.length, fence(none)?.shells.length]).toEqual([38, 51]);
+  });
+});
+
 describe("what does not move", () => {
+  // Taken from `main` before the clause was read, over plans with a straight and a turning stair.
+  it.each([
+    ["two-storey.arch", "190ee3b0cc136126f218e5490cde8483e904ea37ccbaa2e67aff85efb87cd932"],
+    ["turning-stair.arch", "5efd1a6ddb2798fc3c1397032d86a493396bdff4e25dd25442a3574fe10c9427"],
+  ])("%s, which writes no clause, builds the Mesh3D it built before", (name, pin) => {
+    const src = EXAMPLES_LIST.find(([n]) => n === name)?.[1] ?? "";
+    expect(sha256(JSON.stringify(buildMesh(sceneOf(src))))).toBe(pin);
+  });
+
   it("naming every side builds what no clause builds, on every stair of the corpus", () => {
     let stairs = 0;
     for (const [name, src] of EXAMPLES_LIST) {

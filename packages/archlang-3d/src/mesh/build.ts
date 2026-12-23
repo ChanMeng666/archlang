@@ -1296,7 +1296,7 @@ function levelNodes(
       continue;
     }
     // Whether the plan's `rail` clause leaves this stair no balustrade at all: no default of one is assumed then.
-    const bare = s.rail !== undefined && solid.rails.length === 0;
+    const bare = solid.rails.length === 0 && solid.sides.some((x) => x.against === "omitted");
     if (!defaulted.has("stair:defaults")) {
       defaulted.add("stair:defaults");
       ledger.push({
