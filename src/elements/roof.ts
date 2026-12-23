@@ -829,7 +829,7 @@ function edgesOf(ctx: ParseCtx, node: RoofNode): RoofNode | undefined {
     pitchSpan: ctx.spanFrom(at),
   };
   readHeights(ctx, edges);
-  readSides(ctx, edges, []);
+  readSides(ctx, edges);
   const other = ctx.peek();
   if (other.line === ctx.peek(-1).line && other.type === "ident" && (other.value === "ridge" || other.value === "rise"))
     ctx.fail(
@@ -879,7 +879,7 @@ function slopeOf(ctx: ParseCtx, node: RoofNode): RoofNode {
     pitchSpan: ctx.spanFrom(at),
   };
   readHeights(ctx, slope);
-  readSides(ctx, slope, dir === "x" ? ["up", "down"] : dir === "y" ? ["left", "right"] : []);
+  readSides(ctx, slope);
   node.slope = slope;
   return node;
 }
@@ -899,12 +899,11 @@ const SIDES: readonly string[] = ["up", "down", "left", "right"];
 
 /**
  * `up|down|left|right [pitch …] [eaves …] [ceiling …]`, each side's own values after the common ones. A side the
- * roof does not have is read too, so that `resolve` can name it (`E_ROOF_SIDE`); only the two sides `across` the
- * ridge are offered in a parse error's `expected`.
+ * roof does not have is read too, so that `resolve` can name it (`E_ROOF_SIDE`). Contextual lookahead, as for
+ * `edges`: the expected list of an unrelated bad tail stays as it was.
  */
-function readSides(ctx: ParseCtx, slope: RoofSlope | RoofEdges, across: readonly string[]): void {
-  const offered = () => across.some((w) => isClause(ctx, w));
-  while (offered() || (SIDES.includes(ctx.peek().value) && isClause(ctx, ctx.peek().value))) {
+function readSides(ctx: ParseCtx, slope: RoofSlope | RoofEdges): void {
+  while (SIDES.includes(ctx.peek().value) && isClause(ctx, ctx.peek().value)) {
     const t = ctx.next();
     const d: RoofSide = { side: t.value as RoofSide["side"], span: ctx.spanFrom(t.start) };
     for (const w of ["pitch", "eaves", "ceiling"] as const) {

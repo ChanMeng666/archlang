@@ -9,10 +9,8 @@
  * every storey's resolved roofs, their planes included), **measured against `src/` at `7c7257f56`** (`main` before
  * the form), that tree's compiler handed that very digest body and these very rows (`test/helpers/roof-sides-law.ts`).
  *
- * One row moved, and on purpose: `inline:malformed-after-gable` (`… eaves 2400 foo`). Its parse error's `expected` list
- * (card AF4: what the grammar would have read there) now names `up` and `down`, which are legal after a
- * `ridge x`'s common values. The swap-back takes the side words out of every `expected` list and gets
- * `7c7257f56`'s digest back, so nothing else moved.
+ * No row moved. `inline:malformed-after-gable` (`… eaves 2400 foo`) keeps its parse error's `expected` list too:
+ * a side word is read only where it stands, as `edges` is.
  *
  * Proved able to fail: with the "equal sides meet midway" branch of `ridgeAt` dropped, `inline:gable-about-origin`
  * went red (the general formula leaves float noise beside a midpoint near 0). While the form was written, a second
@@ -90,14 +88,6 @@ const BASELINE: [string, string][] = [
   ["e88453dfee722df2d3922fe0a386885f4f5bab7768e549af3ba707cfa16c6bec", "inline:malformed-after-gable"],
 ];
 
-/** The one moved row (see the header): its digest now, and `7c7257f56`'s, which the swap-back recovers. */
-const MOVED: Record<string, { now: string; was: string }> = {
-  "inline:malformed-after-gable": {
-    now: "f620e273199e5cb3c408d63b42afcd221cd955a28f0b1c0df744925f2f845ef9",
-    was: "e88453dfee722df2d3922fe0a386885f4f5bab7768e549af3ba707cfa16c6bec",
-  },
-};
-
 /** Does any statement of the plan, at any depth, give a side of a roof values of its own? */
 function writesSides(src: string): boolean {
   const seen = (x: unknown): boolean => {
@@ -110,26 +100,6 @@ function writesSides(src: string): boolean {
   };
   return seen(parse(src, BUILTIN_REGISTRY).plan?.body);
 }
-
-/** {@link API} with the four side words taken out of every diagnostic's `expected` list. */
-const WITHOUT_SIDES: LiningApi = (() => {
-  const strip = <T>(v: T): T =>
-    JSON.parse(JSON.stringify(v), (k, x) =>
-      k === "expected" && Array.isArray(x) ? x.filter((w) => !["up", "down", "left", "right"].includes(w)) : x,
-    ) as T;
-  return {
-    compile: (src, opts) => {
-      const out = compile(src, opts);
-      return { ...out, diagnostics: strip(out.diagnostics) };
-    },
-    describe: (src, opts) => strip(describePlan(src, opts)),
-    lint: (src, opts) => strip(lint(src, opts)),
-    resolvePlan: (src, opts) => {
-      const out = resolvePlan(src, opts);
-      return { ...out, diagnostics: strip(out.diagnostics) };
-    },
-  };
-})();
 
 const ROWS = new Map(roofSidesLawRows(ROOT).map((r) => [r.name, r]));
 
@@ -144,12 +114,7 @@ suite("roof sides — the byte-identity law", () => {
       const row = ROWS.get(name)!;
       expect(writesSides(row.src)).toBe(false);
       const world = row.dir ? makeNodeWorld(row.dir) : undefined;
-      const moved = MOVED[name];
-      expect(liningDigest(API, row.src, world)).toBe(moved ? moved.now : digest);
-      if (moved) {
-        expect(digest).toBe(moved.was);
-        expect(liningDigest(WITHOUT_SIDES, row.src, world)).toBe(moved.was);
-      }
+      expect(liningDigest(API, row.src, world)).toBe(digest);
     },
     30_000,
   );
