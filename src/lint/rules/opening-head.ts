@@ -57,7 +57,7 @@
  */
 
 import { noteAnalysisSteps } from "../../analysis-steps.js";
-import { joinRoofs, type RoofMeeting, withDormers } from "../../analyze/roof-valleys.js";
+import { dormerOf, joinRoofs, type RoofMeeting, withDormers } from "../../analyze/roof-valleys.js";
 import { pointInRoomBox } from "../../analyze.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
@@ -386,6 +386,11 @@ function compareHeads(ctx: LintContext, out: Diagnostic[], verdicts: Verdicts): 
   const joinedRoofs = joinRoofs(elements.filter(standingRoof), ctx.ir.walls);
   const tie = joinedRoofs.meetings.length > 0 ? VERTEX_EPS : 0;
   const apart = joinedRoofs.meetings.filter((m) => !m.lining);
+  // Whether two roofs meet is read off their own planes, whatever dormer stands between them.
+  const declared = joinedRoofs.meetings.map((m) => {
+    const valleys = joinedRoofs.whole.get(m);
+    return valleys ? { ...m, valleys } : m;
+  });
   const covers = elements.flatMap((roof): Cover[] => {
     if (!standingRoof(roof) || roof.ring.length < 3) return [];
     const of = (kind: "roof" | "ceiling") =>
@@ -512,7 +517,7 @@ function compareHeads(ctx: LintContext, out: Diagnostic[], verdicts: Verdicts): 
       const main = m?.lining && m.wing === r.lining.by.roof ? m.main : undefined;
       const warning = report(ctx, peaks.lining, el, head, r.lining, "lining", p, d, n, drawn(r.lining, m), {
         main,
-        meetings: joinedRoofs.meetings,
+        meetings: declared,
       });
       out.push(warning);
       verdicts.found.add(`${at} lining`);
@@ -524,7 +529,7 @@ function compareHeads(ctx: LintContext, out: Diagnostic[], verdicts: Verdicts): 
       const over = drawn(r.roof, meetingOf(r.roof.by.roof));
       out.push(
         report(ctx, peaks.roof, el, head, r.roof, "roof", p, d, n, over, {
-          meetings: joinedRoofs.meetings,
+          meetings: declared,
         }),
       );
       verdicts.found.add(`${at} roof`);
@@ -950,8 +955,9 @@ function remedy(
   const collar = flat?.datum?.z;
   // What stands over the opening: the dormer's own surfaces, or the roof's without any dormer's.
   const own = (ss: Cover["linings"]): Cover["linings"] => {
-    const theirs = new Set<unknown>((c.by.roof.dormers ?? []).flatMap((d) => d.surfaces));
-    return theirs.size > 0 ? ss.filter((s) => !theirs.has(s)) : ss;
+    const dormers = c.by.roof.dormers;
+    if (dormers) charge(ss.length * dormers.reduce((k, x) => k + x.surfaces.length, 0));
+    return dormers ? ss.filter((s) => !s.datum || !dormerOf(dormers, { datum: s.datum })) : ss;
   };
   const slopes = dormer
     ? slopesOf(dormer.surfaces.filter((s) => s.kind === (lining ? "ceiling" : "roof")))

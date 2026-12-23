@@ -94,6 +94,10 @@
 
 ### Fixed
 
+- A wall dormer that ends under a wing's roof, or runs through it (card RM9.461, #2067, reported by SunboX), is built with
+  the wing: the core's valleys are read again, the higher roof is kept, and a board closes each step between the two.
+  Before, both roofs were built as declared, one through the other, and a door between the two parts was cut down
+  under the main roof. Where the dormers are left out for the geometry budget, both roofs are built as declared.
 - A `roof_window` marked `status demolish` in a roof that stays is no longer built or drawn on the roof plan, and the
   roof is closed where it was (card RM9.334): the preview shows the building after the work. A new window or chimney
   in its place opens the roof as usual; before, a new window that overlapped the old one was left out. The ledger has

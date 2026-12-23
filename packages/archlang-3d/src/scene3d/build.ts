@@ -40,7 +40,7 @@ import { DormerAllowance, dormerRows, dormersOmitted, NO_PLANES } from "./dormer
 import { groundLevelsOf, groundZOf, zeroOf } from "./ground.js";
 import { carryPolygons, type WrittenRoofs } from "./polygon-carry.js";
 import { terrainOf } from "./terrain.js";
-import { planesUnder, roofOf } from "./roof.js";
+import { planesUnder, roofOf, withoutDormers } from "./roof.js";
 import type { Dormered, RoofValleys } from "./roof-valleys.js";
 import { fits } from "./validate.js";
 import { FLOOR_OVERLAP_MIN_UM2, floorLifts, floorOverlaps, overlapArea } from "./overlap.js";
@@ -930,6 +930,7 @@ export function assembleScene(
     });
   // A roof's dormers are built all together or not at all, whichever storeys read them.
   const withDormers = new Set<RRoof>();
+  const storeyValleys = [...(opts.valleys ?? [])];
   standing.forEach((roofs, i) => {
     const lv = levels[i] as Level;
     roofs.forEach((r, k) => {
@@ -945,15 +946,26 @@ export function assembleScene(
         return;
       }
       ledger.push(dormersOmitted(r, reason));
-      roof.planes = roofOf(r, roof.source, [], undefined, roof.wall, opts.valleys?.[i]).planes;
+      const { valleys, apart } = withoutDormers(r, storeyValleys[i]);
+      storeyValleys[i] = valleys;
+      roof.planes = roofOf(r, roof.source, [], undefined, roof.wall, valleys).planes;
+      // The roofs joined to one with a dormer under a wing are apart again, and no row says they have a valley.
+      for (const o of apart) {
+        const beside = lv.roofs[roofs.indexOf(o)];
+        if (!beside || o === r) continue;
+        const dormered = withDormers.has(o) ? opts.dormered : undefined;
+        beside.planes = roofOf(o, beside.source, [], undefined, beside.wall, valleys, dormered).planes;
+        for (let n = ledger.length - 1; n >= 0; n--)
+          if (ledger[n]?.rule === "roof-valley-from-planes" && ledger[n]?.id === o.id) ledger.splice(n, 1);
+      }
     });
   });
   // Where a wing takes the main roof's place, the storey above stands under the wing. When the core does not carry
   // the wing up there too, nothing else would stop its walls: the main roof is read there as if that wing were not.
   for (const [record, c] of carriedOf) {
     const beside = [...carriedOf.values()].filter((o) => o.from === c.from && o.onto === c.onto).map((o) => o.roof);
-    const wings = (opts.valleys?.[c.from]?.meetings ?? []).filter((m) => m.main === c.roof).map((m) => m.wing);
-    const found = opts.valleys?.[c.from];
+    const wings = (storeyValleys[c.from]?.meetings ?? []).filter((m) => m.main === c.roof).map((m) => m.wing);
+    const found = storeyValleys[c.from];
     if (found && wings.some((w) => !beside.includes(w)))
       record.planes = planesUnder(c.roof, found, beside, withDormers.has(c.roof) ? opts.dormered : undefined);
   }
