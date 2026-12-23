@@ -14,7 +14,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
-import { fromSpelling, type D4 } from "../src/algebra/d4.js";
+import { applyVec, fromSpelling, type D4 } from "../src/algebra/d4.js";
 import type { KeepNode, KeepRef } from "../src/ast.js";
 import { cmdFix } from "../src/cli/commands-author.js";
 import { nodeIo, parseArgs } from "../src/cli/io.js";
@@ -655,6 +655,214 @@ suite("keep · D4 equivariance through the source-level transformer", () => {
       }
     });
   }
+});
+
+// ---- oblique walls ---------------------------------------------------------------------------
+
+suite("keep · oblique walls: `align` and `offset` on the wall's normal", () => {
+  // a, b, c and d run 3:4 (normal (4, -3), length 5, `+` right of the line); e runs 4:3.
+  const WALLS = [
+    "  wall id=a partition thickness 100 { (0,0) (3000,4000) }",
+    "  wall id=b partition thickness 100 { (5000,0) (8000,4000) }",
+    "  wall id=c partition thickness 100 { (1000,0) (4000,4000) }",
+    "  wall id=d partition thickness 100 { (6000,8000) (3000,4000) }",
+    "  wall id=e partition thickness 100 { (0,0) (4000,3000) }",
+    "  wall id=f interior thickness 100 { (0,6000) (6000,6000) }",
+    "  door id=dr on f at 3000 width 900",
+  ].join("\n");
+  const row = (keeps: string) => {
+    const rows = keepsOf(plan(`${WALLS}\n${keeps}`));
+    expect(rows).toHaveLength(1);
+    return rows[0]!;
+  };
+
+  it("measures the perpendicular distance, signed `+` right of the first line", () => {
+    // (5000,0) is 4 × 5000 / 5 = 4000 mm right of a; (1000,0) is 800.
+    expect(row("  keep offset b from a 4000")).toMatchObject({ holds: true, residual_mm: 0 });
+    expect(row("  keep offset a from b -4000")).toMatchObject({ holds: true, residual_mm: 0 });
+    expect(row("  keep offset c from a 750")).toMatchObject({ holds: false, residual_mm: 50 });
+    // Drawn the other way round, d is still on a's line.
+    expect(row("  keep align a d")).toMatchObject({ holds: true, residual_mm: 0 });
+    expect(row("  keep align a b")).toMatchObject({ holds: false, residual_mm: 4000, at: { target: "b" } });
+    // A door at its centre (3000, 6000): (12000 − 18000) / 5 = −1200, left of a.
+    expect(row("  keep offset dr from a -1200")).toMatchObject({ holds: true, residual_mm: 0 });
+  });
+
+  it("says which way `+` runs, and names the normal", () => {
+    const src = plan(`${WALLS}\n  keep offset dr from a 1000`);
+    const d = compile(src).diagnostics.find((x) => x.code === "W_KEEP_VIOLATED")!;
+    expect(d.message).toContain("1000 mm right of");
+    expect(d.message).toContain("2200 mm further left than that");
+    expect(d.hints?.[0]).toContain("residual -2200 mm on the normal (4, -3) (+ is right)");
+  });
+
+  it("reads parallel on the lattice, reduced: a short run and a long one at the same slope", () => {
+    const src = plan(
+      `${WALLS}\n  wall id=g partition thickness 100 { (2000,0) (2300,400) }\n  keep offset g from a 1600`,
+    );
+    expect(keepsOf(src)[0]).toMatchObject({ holds: true, residual_mm: 0 });
+  });
+
+  it("reads a wall the same drawn from either end, its ends off the lattice", () => {
+    // b's far end is under half a lattice step off (8000, 4000), so it runs parallel to a, and its
+    // distance must not depend on which end is written first.
+    const ends = (p: string, q: string) => [`(${p}) (${q})`, `(${q}) (${p})`];
+    const residuals = (far: string, keep: string) =>
+      ends("0,0", "3000,4000").flatMap((a) =>
+        ends("5000,0", far).map((b) => {
+          const src = plan(
+            `  wall id=a partition thickness 100 { ${a} }\n  wall id=b partition thickness 100 { ${b} }\n  ${keep}`,
+          );
+          return keepsOf(src)[0]?.residual_mm;
+        }),
+      );
+    for (const far of ["8000,4000", "8000.00049,3999.99951", "7999.99951,4000.00049"]) {
+      expect(residuals(far, "keep offset b from a 4000"), far).toEqual([0, 0, 0, 0]);
+      expect(residuals(far, "keep offset b from a 3999.999"), far).toEqual([0.001, 0.001, 0.001, 0.001]);
+      expect(residuals(far, "keep align a b"), far).toEqual([4000, 4000, 4000, 4000]);
+    }
+  });
+
+  it("reads a door on its own wall, and a piece centred on a line, as the wall itself (45° and off the lattice)", () => {
+    const own = plan(
+      [
+        "  wall id=a partition thickness 100 { (0,0) (20000/3,10000/3) }",
+        "  door id=dr on a at 90% width 900",
+        "  keep offset dr from a 0",
+      ].join("\n"),
+    );
+    expect(keepsOf(own)[0]).toMatchObject({ holds: true, residual_mm: 0 });
+    // Here the ends on the lattice put the wall's line over 0.0005 mm from the door's own centre.
+    const far = plan(
+      [
+        "  wall id=a partition thickness 100 { (4551.935469,477.004391) (3478.953023,1541.360337) }",
+        "  door id=dr on a at 20.032% width 300",
+        "  keep offset dr from a 0",
+      ].join("\n"),
+    );
+    expect(keepsOf(far)[0]).toMatchObject({ holds: true, residual_mm: 0 });
+    // b is 2000 / √2 = 1414.2136 mm right of a: the wall and the sofa centred on it read alike.
+    const both = plan(
+      [
+        "  wall id=a partition thickness 100 { (0,0) (3000,3000) }",
+        "  wall id=b partition thickness 100 { (2000,0) (5000,3000) }",
+        "  furniture sofa id=s at (2500,1050) size 2000x900",
+        "  keep offset b from a 1414.214",
+        "  keep offset s from a 1414.214",
+        "  keep offset s from b 0",
+      ].join("\n"),
+    );
+    expect(keepsOf(both).map((r) => [r.holds, r.residual_mm])).toEqual([
+      [true, 0],
+      [true, 0],
+      [true, 0],
+    ]);
+  });
+
+  it("aligns walls at 45°, where the normal's length is not a whole number", () => {
+    const src = plan(
+      [
+        "  wall id=a partition thickness 100 { (0,0) (3000,3000) }",
+        "  wall id=b partition thickness 100 { (5000,5000) (4000,4000) }",
+        "  wall id=c partition thickness 100 { (2000,0) (5000,3000) }",
+        "  keep align a b",
+        "  keep align a c",
+      ].join("\n"),
+    );
+    const rows = keepsOf(src);
+    expect(rows[0]).toMatchObject({ holds: true, residual_mm: 0 });
+    expect(rows[1]).toMatchObject({ holds: false, residual_mm: 1414.214, at: { target: "c" } });
+  });
+
+  it("refuses walls one lattice step off parallel, whichever way each is drawn", () => {
+    // a runs (3000, 4000). A far end 0.001 mm out, or one that rounds to it, is another direction,
+    // on a long wall as on a short one: parallel is exact, never within a tolerance.
+    const ends = (p: string, q: string) => [`(${p}) (${q})`, `(${q}) (${p})`];
+    const cases: [string, string][] = [
+      ["5000,0", "8000.001,4000"],
+      ["5000,0", "8000,3999.999"],
+      ["5000,0", "8000.0006,4000"],
+      ["5000,0", "35000.001,40000"],
+    ];
+    for (const [near, far] of cases)
+      for (const a of ends("0,0", "3000,4000"))
+        for (const b of ends(near, far))
+          for (const [keep, says] of [
+            ["keep align a b", "are not parallel: one line cannot hold both"],
+            ["keep offset b from a 4000", "are not parallel, so no offset runs between them"],
+          ] as const) {
+            const src = plan(
+              `  wall id=a partition thickness 100 { ${a} }\n  wall id=b partition thickness 100 { ${b} }\n  ${keep}`,
+            );
+            const d = compile(src).diagnostics.filter((x) => x.code === "E_KEEP_MEASURE");
+            expect(d.map((x) => x.message).join(" "), `${keep}: ${a} / ${b}`).toContain(says);
+            expect(keepsOf(src), `${keep}: ${a} / ${b}`).toEqual([]);
+          }
+  });
+
+  it("says which way each line is measured when they are not parallel", () => {
+    // Both hints read the same but for the measured ways, which tell a near miss from a real one.
+    const hintOf = (keep: string) =>
+      compile(
+        plan(`${WALLS}\n  wall id=g partition thickness 100 { (5000,0) (8000.001,4000) }\n${keep}`),
+      ).diagnostics.find((x) => x.code === "E_KEEP_MEASURE")!.hints![0];
+    expect(hintOf("  keep align a g")).toContain(
+      "have two orientations: measured on the normal (4000000, -3000001) and on the normal (4, -3)",
+    );
+    expect(hintOf("  keep offset f from a 0")).toContain(
+      "have two orientations: measured on y and on the normal (4, -3)",
+    );
+  });
+
+  it("refuses lines that are not parallel, and every form that needs an x or a y", () => {
+    const cases: [string, string][] = [
+      ["  keep align a e", "are not parallel: one line cannot hold both"],
+      ["  keep align a f", "are not parallel: one line cannot hold both"],
+      ["  keep offset e from a 0", "are not parallel, so no offset runs between them"],
+      ["  keep fixed a at 0", "An oblique wall segment has no vertical or horizontal line to measure"],
+      ["  keep on axis 1 a", "An oblique wall segment has no vertical or horizontal line to measure"],
+    ];
+    for (const [keep, says] of cases) {
+      const src = plan(`${WALLS}\n${keep}`, "  axes { x at 0 }\n");
+      const d = compile(src).diagnostics.filter((x) => x.code === "E_KEEP_MEASURE");
+      expect(d.map((x) => x.message).join(" "), keep).toContain(says);
+      expect(keepsOf(src), keep).toEqual([]);
+    }
+  });
+
+  it("is D4-equivariant: a turned or mirrored plan reads the same residuals, signed by the normal's image", () => {
+    const body = WALLS.split("\n")
+      .map((l) => `  ${l}`)
+      .join("\n");
+    const keeps = (s: number) =>
+      [
+        `  keep offset t.b from t.a ${4000 * s}`,
+        `  keep offset t.c from t.a ${750 * s}`,
+        "  keep align t.a t.b",
+        `  keep offset t.dr from t.a ${1000 * s}`,
+      ].join("\n");
+    const at = (rotate: 0 | 90 | 180 | 270, mirror: "x" | undefined, s: number) =>
+      keepsOf(
+        `plan "D4" {\n  units mm\n  component body() {\n${body}\n  }\n  place body() as t at (50000, 50000)${rotate ? ` rotate ${rotate}` : ""}${mirror ? ` mirror ${mirror}` : ""}\n${keeps(s)}\n}\n`,
+      );
+    const ref = at(0, undefined, 1);
+    expect(ref.map((r) => [r.holds, r.residual_mm])).toEqual([
+      [true, 0],
+      [false, 50],
+      [false, 4000],
+      [false, -2200],
+    ]);
+    for (const rotate of [0, 90, 180, 270] as const)
+      for (const mirror of [undefined, "x"] as const) {
+        // `+` is right of the image line: the image of (4, -3), or its opposite.
+        const s = Math.sign(applyVec(fromSpelling(rotate, mirror), { x: 4, y: -3 }).x);
+        const rows = at(rotate, mirror, s);
+        expect(
+          rows.map((r) => [r.holds, r.residual_mm]),
+          `${rotate} ${mirror ?? ""}`,
+        ).toEqual(ref.map((r) => [r.holds, s * r.residual_mm || 0]));
+      }
+  });
 });
 
 // ---- red-team round 1 ------------------------------------------------------------------------

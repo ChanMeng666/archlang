@@ -44,6 +44,19 @@
           }
         ]
       }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/cloud-no-prompt.mjs"],
+            "onFailure": "continue"
+          }
+        ]
+      }
     ]
   }
 }

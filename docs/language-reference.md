@@ -3094,8 +3094,12 @@ face, 0.88 m above the main one there, and the two meet 1328 mm in, 2834 mm up.
 - The plan draws nothing for it, nor for the wall's two sides of it. Draw the front's windows in the
   outer wall as usual: `lint` checks their heads against the dormer.
 - A roof takes any number, on either eave; two on one eave must have roof between them.
-- The storey above does not read a lower roof whose dormer rises through its floor
-  (`roof-not-carried`), and a wing that would run into a dormer is read as declared, without valleys.
+- A dormer may end under a wing's roof or run through it: on its own storey the highest of the three roofs is kept
+  ([a wing's roof against the main roof](analysis.md#a-wings-roof-against-the-main-roof)).
+- Where a dormer rises through the floor of the storey above, that storey reads the dormer's roof between its
+  sides and the main roof beside it ([clear heights](analysis.md#an-attic-under-a-lower-storeys-roof)). It reads
+  no wing: past the main roof's line, the floor beside or under a dormer where a wing stands against the eaves is
+  `uncovered_m2` with the reason `roof-junction`.
 - `resolvePlan()` gives each one as `RRoof.dormers`: `surfaces` (its roof plane, then its lining's
   patches), `valley` (the line where its roof meets the main one), `cheeks` (its two sides, each a `line`
   with the `dormer`'s and the `main` roof's height at both ends) and, where it takes some of the main
@@ -4218,7 +4222,14 @@ Each form may end with a grade, `hard` (the default), `soft` or `advisory`.
 **Datums.** A `<d>` is a line: a rectangular room's `left`, `right`, `top`, `bottom`, `cx` or
 `cy` (or a compass word where room datums take one), `axis <label>` from the plan's `axes`, or
 a straight wall read as its centreline (`p`, or `p segment 1` for one segment of a longer wall).
-A vertical line's value is an x, a horizontal one's a y (`+y` down). A keep reads a datum as an
+A vertical line's value is an x, a horizontal one's a y (`+y` down). `align` and `offset` also
+read a straight oblique wall, across it: its value is its distance from the origin on its normal,
+`+` to the right of the line, and it compares only with walls parallel to it (the same direction
+on the 0.001 mm lattice, reduced), so `keep offset b from a 1200` holds two parallel slanted walls
+1200 mm apart between centrelines, as for any wall: the clear gap is smaller by half of each wall's
+thickness. The sign can turn round when a level wall becomes slightly slanted: `+` is down for a
+level wall, but points up for one from (0,0) to (3000,1), whose right is up. `fixed` and `on axis`
+refuse an oblique wall: it has no x or y. A keep reads a datum as an
 expression in the plan would, grid-snapped; the keep's own `<mm>` is never snapped. The
 residual, the difference of what the keep compares, goes on the 0.001 mm lattice once
 (`sign(v)·round(|v|·1000)`) and is compared exactly, at twice its value when a centre line is

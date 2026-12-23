@@ -176,8 +176,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   spans one solid across a side, where the roof has two heights. `scene3d/dormers.ts` counts what the dormers of a
   building add before any of it is done, and decides for each roof as a whole: past `MAX_DORMER_WORK` the roof is as
   declared (`roof-dormer-not-drawn`), so the mesh, the sections and the roof plan read the same planes.
-  Where a dormer rises through the floor above, the core does not carry that roof up (`carriedRoofs`), so the attic
-  there is built without the roof over it.
+  Where a dormer rises through the floor above, the core carries the roof up with it (`carriedRoofs`, RM9.463), and the
+  attic's walls end under the dormer between its sides and under the main roof beside it, from those same planes.
   `RoofCuts` filters by plan extent and passes all nearby outlines together to `cutUnder` once
   per slab or board. It keeps narrow offcuts. Each mesh allows eight million units for scans,
   room and neighbour checks and squared local edge counts. A refused charge spends nothing.
@@ -267,7 +267,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   the ones two pieces share, level tops and tops that slope under a roof plane alike: inside one node always, between nodes once the nodes meeting there are
   all up, so every frame of the rise is closed; pure, browser-safe), `floor-lines.ts` (the floors' and
   site surfaces' outlines, without the seam where two of one finish meet at one height, drawn until
-  both stand; their shared sides are left out by `wallFaces` too; every other node keeps three.js's `EdgesGeometry`), `camera.ts`
+  both stand; their shared sides are left out by `wallFaces` too; every other node keeps three.js's `EdgesGeometry`),
+  `ground-depth.ts` (which site surfaces and slabs others lie over, and how far back each is drawn; pure), `camera.ts`
   (the end camera and the stops, and the free camera's presets and limits, `presetCamera`, all pure), `view-dom.ts` (the presets', Reset's and
   the storeys' buttons, and the Roof button, `viewToolbar`; the roofs travel as the payload's `roofs`,
   apart from `nodes`, so no frame or camera reads them until they are shown), `viewer.ts` (the HTML's host:

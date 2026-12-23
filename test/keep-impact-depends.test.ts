@@ -15,6 +15,7 @@
 
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
+import { MAX_KEEP_PATHS } from "../src/analyze/keep-facts.js";
 import { cmdImpact } from "../src/cli/commands-analyze.js";
 import { cmdCompile } from "../src/cli/commands-render.js";
 import { type CliIo, nodeIo, parseArgs } from "../src/cli/io.js";
@@ -356,6 +357,76 @@ suite("keep · describe --facts depends: depends.keeps[]", () => {
     // Plain describe() and a keep-free plan's depends are what they were.
     expect("depends" in describe(src)).toBe(false);
     expect("keeps" in (describe(read("examples/studio.arch"), { facts: ["depends"] }).depends ?? {})).toBe(false);
+  });
+
+  it("oblique walls: offsets on one normal are equations on that normal, and conflict there", () => {
+    const src = plan(
+      [
+        "  wall id=a partition thickness 100 { (0,0) (3000,4000) }",
+        "  wall id=b partition thickness 100 { (5000,0) (8000,4000) }",
+        "  wall id=c partition thickness 100 { (1000,0) (4000,4000) }",
+        "  keep offset b from a 4000",
+        "  keep offset c from a 800",
+        "  keep offset b from c 3300",
+      ].join("\n"),
+    );
+    const rows = keepsOf(src);
+    expect(rows.map((r) => r.equations)).toEqual([1, 1, 1]);
+    expect(rows[2]!.conflicts).toEqual([
+      {
+        equation: ["b", "c"],
+        with: ["keep offset c from a 800", "keep offset b from a 4000"],
+        axis: "n(4,-3)",
+        gap_mm: 100,
+      },
+    ]);
+  });
+
+  it("oblique walls: distances rounded to 0.001 mm add up along a chain, so no conflict or redundancy is claimed from them", () => {
+    // 45° walls 2000 / √2 = 1414.2136 mm apart, five in a row.
+    const walls = [0, 1, 2, 3, 4].map(
+      (i) => `  wall id=w${i} partition thickness 100 { (${i * 2000},0) (${3000 + i * 2000},3000) }`,
+    );
+    const rowsOf = (...keeps: string[]) => keepsOf(plan([...walls, ...keeps.map((k) => `  keep ${k}`)].join("\n")));
+    const steps = [1, 2, 3, 4].map((i) => `offset w${i} from w${i - 1} 1414.214`);
+    const chain = (last: string) => rowsOf(...steps, last).at(-1)!;
+    const claims = (r: ReturnType<typeof chain>) => [r.implied, r.redundant, r.conflicts];
+    const none = [undefined, undefined, undefined];
+    // It holds (4 × 1414.2136 = 5656.854), though the four written distances add up to 5656.856.
+    expect(claims(chain("offset w4 from w0 5656.854"))).toEqual(none);
+    // The written distances add up to it exactly, and it is broken by 0.001 mm: not redundant.
+    expect(claims(chain("offset w2 from w0 2828.428"))).toEqual(none);
+    // Two `align`s that hold need not make a third hold either.
+    expect(claims(rowsOf("align w0 w1", "align w1 w2", "align w0 w2").at(-1)!)).toEqual(none);
+    // Five distances round by 0.0025 mm at most: a gap of 0.002 may be rounding, 0.004 cannot.
+    expect(claims(chain("offset w4 from w0 5656.858"))).toEqual(none);
+    expect(chain("offset w4 from w0 5656.86").conflicts).toEqual([
+      {
+        equation: ["w4", "w0"],
+        with: steps.map((s) => `keep ${s}`),
+        axis: "n(1,-1)",
+        gap_mm: 0.004,
+      },
+    ]);
+    // The same two walls compared again is the same reading: redundant.
+    expect(chain("offset w0 from w1 -1414.214").redundant).toEqual({ by: ["keep offset w1 from w0 1414.214"] });
+  });
+
+  it("oblique walls: an equality left undecided spends none of the implied paths", () => {
+    const body = [
+      ...[0, 1, 2].map((i) => `  wall id=w${i} partition thickness 100 { (${i * 2000},0) (${3000 + i * 2000},3000) }`),
+      "  wall id=u partition thickness 100 { (0,5000) (3000,5000) }",
+      "  wall id=v partition thickness 100 { (4000,5000) (7000,5000) }",
+      "  keep offset w1 from w0 1414.214",
+      "  keep offset w2 from w1 1414.214",
+      ...Array.from({ length: MAX_KEEP_PATHS }, () => "  keep offset w2 from w0 2828.428"),
+      "  keep offset w1 from w0 1414.214",
+      "  keep align u v",
+      "  keep align u v",
+    ];
+    const rows = keepsOf(plan(body.join("\n")));
+    expect(rows.at(-3)!.redundant).toEqual({ by: ["keep offset w1 from w0 1414.214"] });
+    expect(rows.at(-1)!.redundant).toEqual({ by: ["keep align u v"] });
   });
 
   it("§5's conflict: `keep offset b.left from a.right 100` against `right-of a … gap 0`", () => {

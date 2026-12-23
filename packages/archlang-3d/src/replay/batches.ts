@@ -49,6 +49,7 @@ export function motionBatches(scene: Scene, groups: Map<string, { g: Group }>, n
         !!geo.attributes.normal,
         mat.map?.id,
         mat.polygonOffsetUnits,
+        mat.userData.stackLevel,
         part.castShadow,
         part.receiveShadow,
         Math.floor(center.x / 6000),

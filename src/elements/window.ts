@@ -37,6 +37,7 @@ import { COMPASS_DATUM_ALIASES, splitDatum } from "../room-datums.js";
 import { cadTurnOf, weightWidth } from "../scene.js";
 import { arcPrims, arrowHead, spanSectorLoop } from "./glyph-lib.js";
 import { type Arc, type ArcOpeningSpan, arcOpeningSpan, arcPieceCount, polarPoint, spanArc } from "../geometry/arc.js";
+import { hasColumnBox } from "../plugin-shape.js";
 
 /**
  * How far apart the two glass lines are, as a fraction of the host wall's thickness: 50 mm
@@ -325,6 +326,7 @@ function settleCorner(w: RWindow, own: readonly ResolvedElement[], diag: (d: Dia
     (e) =>
       box !== null &&
       e.kind === "column" &&
+      hasColumnBox(e) &&
       e.at.x < box.x1 &&
       box.x0 < e.at.x + e.size.w &&
       e.at.y < box.y1 &&

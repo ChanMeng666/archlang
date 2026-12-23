@@ -1,9 +1,10 @@
 /**
  * Overlapping site surfaces in the viewer's depth buffer (card RM9.419, #2064). The upper surface
  * stands 0.5 mm above the lower one, so what decides whether it covers it is the near plane. This is
- * worked out from the camera, for a 24-bit depth buffer: a software renderer can draw a clean
- * picture where a graphics card does not. That the viewer draws from these near planes is
- * `viewer-camera.test.ts`'s.
+ * worked out from the camera at sample points, for an ideal 24-bit depth buffer: a software renderer
+ * can draw a clean picture where a graphics card does not. It covers two sites up to 60 m across and
+ * leaves out the polygon offset and the rasteriser's own rounding, so it says nothing of a larger site.
+ * That the viewer draws from these near planes is `viewer-camera.test.ts`'s.
  */
 import { compile } from "@chanmeng666/archlang";
 import { PerspectiveCamera, Vector3 } from "three";
@@ -82,7 +83,7 @@ function stepsApart(cam: PerspectiveCamera, point: Vector3, lift: number): numbe
   return ((behind.project(cam).z - point.clone().project(cam).z) / 2) * 2 ** 24;
 }
 
-/** The fewest steps over orbits round each point, every distance the free camera allows. */
+/** The fewest steps over sampled orbits round each point, 10 % apart from the nearest distance to the furthest. */
 function fewest(s: ReturnType<typeof sceneOf>, points: Vec3[], near: typeof nearPlane): number {
   let least = Infinity;
   for (const target of points)

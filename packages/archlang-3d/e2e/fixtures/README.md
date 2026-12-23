@@ -1,7 +1,7 @@
 # Heavy-test fixtures
 
-`stage-entry.ts` and `frame-budget-entry.ts` — bare host-page scripts (`mountReplay` on a canvas)
-for `../stage.e2e.ts` and `../frame-budget.e2e.ts`, bundled with three.js by `bundleViewer`.
+`stage-entry.ts`, `frame-budget-entry.ts` and `site-depth-entry.ts` — bare host-page scripts (`mountReplay` on a
+canvas) for `../stage.e2e.ts`, `../frame-budget.e2e.ts` and `../site-depth.e2e.ts`, bundled with three.js by `bundleViewer`.
 
 `keyframe-baseline.json` — the replay's key-frame pixel baseline (`../keyframes.e2e.ts`; Q21,
 plan §6.7). SHA-256 of the composed frame's RGBA pixels (`window.__frameHash()`) for the

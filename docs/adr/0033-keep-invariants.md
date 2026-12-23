@@ -89,6 +89,24 @@ number.
    each axis, counts every wall body whatever its `height` (heights measure nothing), and reports the
    walls it could not read.
 
+   *Amended 2026-12-23 (oblique walls):* `align` and `offset` also read a straight **oblique** wall
+   (or segment), on its normal: its value is its signed distance from the origin across the line,
+   `+` to the right (the normal is the wall's direction on the 0.001 mm lattice, reduced by the gcd
+   and turned a quarter so its x is positive). Two lines compare only when they run the same way:
+   both vertical, both horizontal, or oblique with the same reduced normal, decided on lattice
+   integers, so parallel is exact and never a tolerance. An oblique wall's own ends are put on the
+   lattice before its distance is read, so the wall reads the same whichever end is written first.
+   The distance is taken in `+ − × ÷ √` (ADR
+   0022 §2) and the residual is put on the lattice once, as for any other line; a point (an opening's
+   or a piece's centre) is compared at 0.001 mm there too, not at the 0.0005 mm of a centre on an axis. An
+   opening on a wall parallel to the line is read as that wall's line, whose ends went on the lattice.
+   A distance across an oblique wall is seldom on the lattice, so the static facts add up the
+   roundings: a conflict is claimed only beyond half a lattice unit per distance on the path, and
+   nothing is `implied` or `redundant` but by a keep on the same two targets. `fixed` and `on
+   axis` still refuse an oblique wall (it has no x or y), with the message they gave before; a
+   static fact's `axis` names the normal (`n(4,-3)`). No plan that compiled before reads
+   differently: every keep this admits was refused with `E_KEEP_MEASURE`.
+
 3. **Three grades, monotone in every consequence. `hard` is the default.**
 
    | | `hard` | `soft` | `advisory` |

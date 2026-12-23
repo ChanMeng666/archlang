@@ -110,6 +110,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `facts.ts` | The metrics strip's numbers (card G4), read from the core's public `describe()` and `lint()` for the same source the replay was built from: nothing is measured here and nothing is guessed. The strip itself (`strip.ts`) is browser-safe and… | none |
 | `finishes.ts` | Deterministic, tileable finish swatches. UVs are in plan space across room boundaries. | none |
 | `floor-lines.ts` | The outlines of the flat pieces in the 3D preview (the floors and the site's surfaces), browser-safe and pure: no line on the seam where two pieces of one finish meet at one height. | none |
+| `ground-depth.ts` | How far back in depth the viewer draws each site surface and slab (card RM9.437), browser-safe and pure. | none |
 | `html.ts` | The single-file replay HTML (card A3): the viewer and the pinned three.js as one inline script (`viewer-bundle.ts`; browser target, nothing loaded from a network), the mesh, the event table and the core's own SVG as an inline JSON… | none |
 | `inspection.ts` | Interactive inspection of the assembled scene. No changes to replay or export geometry. | none |
 | `leaves.ts` | Articulate the settled preview only. The authored cuts, trim, replay and export mesh stay fixed. | none |
@@ -493,6 +494,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `connectors.ts` | Connector (door / opening / window) helpers of the analysis layer: which rooms a connector joins, the wall faces it opens onto, and which room a window serves. | none |
 | `contacts.ts` | Contact facts (plan-soundness card PS4.5): which room edges an element written at fixed coordinates lies ON, so `arch impact` can say it stayed while that edge moved. | none |
 | `depends.ts` | `describe --facts depends` (plan-soundness card PS4.1): per element, what it is derived from. Opt-in; a summary that does not ask for it is unchanged by a byte. | none |
+| `dormer-at-wing.ts` | Where a wall dormer of the main roof ends under, crosses or stands in the part of that roof a wing takes away (card RM9.461): three planes over one floor, and the highest of them is the roof. {@link dormersAtWings} works out, for one face… | none |
 | `dwelling.ts` | Does the plan read as a dwelling? (plan-soundness PS2.18.) | none |
 | `entrance.ts` | A storey's ways in from outside, and its MAIN entrance (plan-soundness PS0.10). | none |
 | `grid.ts` | The 4-neighbourhood of a row-major cell grid, shared by the nav grid (`circulation.ts`) and the occupancy grid (`occupancy.ts`). | none |

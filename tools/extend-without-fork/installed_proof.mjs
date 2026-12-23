@@ -241,8 +241,20 @@ export const exitCode = (checks) => (Object.values(checks).every((c) => c.status
 // The native call also settles the letter case of a Windows path.
 const real = realpathSync.native;
 
+// Where the package was found is in the answer even when reading on fails (`null`: not found at all).
 export function installation() {
-  const resolved = real(fileURLToPath(import.meta.resolve("@chanmeng666/archlang")));
+  const found = { resolved: null };
+  try {
+    return locate(found);
+  } catch (error) {
+    return { ...found, status: "failed", error: String(error) };
+  }
+}
+
+function locate(found) {
+  found.resolved = fileURLToPath(import.meta.resolve("@chanmeng666/archlang"));
+  const resolved = real(found.resolved);
+  found.resolved = resolved;
   const modules = join(real(process.cwd()), "node_modules");
   const expected = join(modules, "@chanmeng666", "archlang");
   // Anchor the check before following links. Only the package may link into a local pnpm store.

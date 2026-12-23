@@ -62,6 +62,34 @@ export function listedDirs(text, scanned = SCANNED_DIRS) {
   return dirs;
 }
 
+/** A test and the test-folder helpers it imports, breadth first. Scan each source once per pass. */
+function* scansViaHelpers(ROOT, files, scan) {
+  const modules = files.filter((f) => TEST_DIRS.test(f) && CODE.test(f) && existsSync(join(ROOT, f)));
+  const text = new Map(modules.map((f) => [f, readFileSync(join(ROOT, f), "utf8")]));
+  const direct = new Map(modules.map((f) => [f, scan(text.get(f), f)]));
+  for (const t of modules.filter(isTest)) {
+    // Breadth-first over the helpers it imports; a test file is never a helper.
+    const reached = new Set([t]);
+    let frontier = [t];
+    while (frontier.length > 0) {
+      const next = [];
+      for (const f of frontier) {
+        for (const m of text.get(f).matchAll(SPEC)) {
+          // Only a test-folder helper can contribute a scan. Skip core and package imports before stat.
+          if (!m[1].startsWith(".") || !TEST_DIRS.test(posix.join(posix.dirname(f), m[1]))) continue;
+          const dep = resolveSpec(ROOT, f, m[1]);
+          if (dep && direct.has(dep) && !isTest(dep) && !reached.has(dep)) {
+            reached.add(dep);
+            next.push(dep);
+          }
+        }
+      }
+      frontier = next;
+    }
+    yield { t, source: text.get(t), reached: [...reached], direct };
+  }
+}
+
 /**
  * The tests that list one of `dirs`, themselves or through a test-folder helper they import
  * (transitively): a test file whose source calls `readdirSync(`/`readdir(`/`opendirSync(`/`globSync(`
@@ -70,31 +98,12 @@ export function listedDirs(text, scanned = SCANNED_DIRS) {
  * Each is `{ file, why }`. `files` is the tracked and untracked file list.
  */
 export function scanningGuards(ROOT, dirs, files, scanned = SCANNED_DIRS, durations = readDurations(ROOT)) {
-  const modules = files.filter((f) => TEST_DIRS.test(f) && CODE.test(f) && existsSync(join(ROOT, f)));
-  const text = new Map(modules.map((f) => [f, readFileSync(join(ROOT, f), "utf8")]));
-  const direct = new Map(modules.map((f) => [f, listedDirs(text.get(f), scanned)]));
   const guards = [];
-  for (const t of modules.filter(isTest)) {
-    // Breadth-first over the helpers it imports; a test file is never a helper.
-    const reached = new Map([[t, t]]);
-    let frontier = [t];
-    while (frontier.length > 0) {
-      const next = [];
-      for (const f of frontier) {
-        for (const m of text.get(f).matchAll(SPEC)) {
-          const dep = resolveSpec(ROOT, f, m[1]);
-          if (dep && direct.has(dep) && !isTest(dep) && !reached.has(dep)) {
-            reached.set(dep, f);
-            next.push(dep);
-          }
-        }
-      }
-      frontier = next;
-    }
-    const hit = [...reached.keys()].find((f) => dirs.some((d) => direct.get(f).has(d)));
+  for (const { t, source, reached, direct } of scansViaHelpers(ROOT, files, (text) => listedDirs(text, scanned))) {
+    const hit = reached.find((f) => dirs.some((d) => direct.get(f).has(d)));
     if (!hit) continue;
-    const listed = dirs.filter((d) => [...reached.keys()].some((f) => direct.get(f).has(d)));
-    const pins = PINS.test(text.get(t));
+    const listed = dirs.filter((d) => reached.some((f) => direct.get(f).has(d)));
+    const pins = PINS.test(source);
     const why = `lists ${listed.map((d) => `${d}/`).join(" and ")}${hit === t ? "" : ` via ${hit}`}${pins ? ", pins its output" : ""}`;
     guards.push({ file: t, why, pins, secs: durations[t] ?? Number.POSITIVE_INFINITY });
   }
@@ -102,7 +111,7 @@ export function scanningGuards(ROOT, dirs, files, scanned = SCANNED_DIRS, durati
 }
 
 // ---- the source-tree scanners ----------------------------------------------------------------
-// A guard that lists a SOURCE folder (`src/`, `scripts/`, `eval/`, `test/`, `.claude/`) and asserts over every
+// A guard that lists a SOURCE folder (`src/`, `scripts/`, `eval/`, `test/`, `packages/`, `.claude/`) and asserts over every
 // file it finds: no CLI spawn, no escaper chain, the provenance walk. No import reaches it from the file that
 // broke it, and a folder this wide cannot join `SCANNED_DIRS` (a test that lists `test/fixtures` is not one).
 // They run in addition to the `--max` cap, up to `TREE_MAX_FILES` (a safety ceiling with room for the
@@ -112,7 +121,7 @@ export function scanningGuards(ROOT, dirs, files, scanned = SCANNED_DIRS, durati
 // scanner by tenths of a second; free of the budget, that can no longer cut one. The budget covers the
 // costliest set of 1-s-and-over scanners the test-time table's 15 s used to pick, collect included, times 1.3
 // (`BUDGET_PICKS` below, checked at every table refresh).
-export const TREE_ROOTS = ["src", "scripts", "eval", "test", ".claude"];
+export const TREE_ROOTS = ["src", "scripts", "eval", "test", "packages", ".claude"];
 export const TREE_MAX_FILES = 36;
 export const TREE_FREE_SECS = 1;
 export const TREE_MAX_SECS = 55;
@@ -124,22 +133,45 @@ const READS_FILES = /\breadFileSync\s*\(/;
 /** Whether `f` is a change a scanner of the `root` tree can see (code; any file under `.claude/`). */
 export const touchesTree = (root, f) => f.startsWith(`${root}/`) && (CODE.test(f) || root === ".claude");
 
-/** The source roots a test's own text lists: a bare folder literal, or (with `ls-files`) a folder named in a pattern. */
-export function listedTrees(text) {
+// A directory call, a recursive walk, or a path bound for one. A joined path has to end
+// at a directory. "src" in join(ROOT, "playground", "src") is not the repository's src/.
+const DIR_ARG = /\b(?:readdirSync|readdir|opendirSync|globSync|walk|codesInSource)\(\s*["']([^"'\s]+)["']/g;
+const DIR_PATH =
+  /\b(?:join|resolve|resolvePath)\(\s*(?:(?:[\w.]+|fileURLToPath\(new URL\([^()]*\)\))\s*,\s*)?(?:["']\.\.?["']\s*,\s*)*["']([^"'\s]+)["'](?:\s*,\s*["']([\w-]+)["'])?\s*\)/g;
+
+/** A directory being listed. A walk under src/ only sees changes in that subtree. */
+export function listedTrees(text, changed = []) {
   const roots = new Set();
   if (!LISTS_A_TREE.test(text)) return roots;
-  const lsFiles = text.includes("ls-files");
-  for (const root of TREE_ROOTS) {
-    const esc = root.replace(".", "\\.");
-    const bare = [...text.matchAll(QUOTED)].some((m) => {
-      const segs = m[1]
-        .replace(/^(?:\.\.?\/)+/, "")
-        .replace(/\/$/, "")
-        .split("/");
-      return segs[0] === root && (segs.length === 1 || root === ".claude");
-    });
-    if (bare || (lsFiles && new RegExp(`(?:^|[("'\`/|:\\\\])${esc}(?:[|)"'\`]|\\\\?/)`, "m").test(text)))
-      roots.add(root);
+  const code = text
+    .split("\n")
+    .filter((line) => !COMMENT_LINE.test(line))
+    .join("\n");
+  const addDir = (dir) => {
+    const path = dir.replace(/^(?:\.\.?\/)+/, "").replace(/\/$/, "");
+    if (TREE_ROOTS.includes(path)) roots.add(path);
+    else if (path.startsWith("src/") && !path.includes(".") && changed.some((f) => touchesTree(path, f)))
+      roots.add("src");
+  };
+  if (LISTS_A_DIR.test(code)) {
+    for (const m of code.matchAll(DIR_ARG)) addDir(m[1]);
+    for (const m of code.matchAll(DIR_PATH)) addDir(m[2] ? `${m[1]}/${m[2]}` : m[1]);
+    // Walkers that enumerate root and workspace tests from a directory array.
+    for (const list of code.matchAll(/\b\w*ROOTS\s*=\s*\[([^[\]]*)\]/g))
+      for (const m of list[1].matchAll(QUOTED)) addDir(m[1]);
+  }
+  if (/["']ls-files["']/.test(code)) {
+    // Literal directory arguments, glob pathspecs and anchored filters like /^(?:src|eval)\//.
+    for (const list of code.matchAll(/\[\s*["']ls-files["']([^[\]]*)\]/g))
+      for (const m of list[1].matchAll(QUOTED)) addDir(m[1]);
+    for (const m of code.matchAll(/["'](?::\(glob\))?([.\w-]+)\/[^"'\s]*\*/g))
+      if (TREE_ROOTS.includes(m[1])) roots.add(m[1]);
+    for (const m of code.matchAll(/(?:\^|\(\?:|\|)(\\?\.?\w+)(?=\||\)?\\\/)/g)) {
+      const root = m[1].replaceAll("\\", "");
+      if (TREE_ROOTS.includes(root)) roots.add(root);
+    }
+    if (code.includes("*.test.ts")) roots.add("test");
+    if (/["']\*\.ts["']|\bCODE_EXTS\.has\(/.test(code)) for (const root of TREE_ROOTS) roots.add(root);
   }
   return roots;
 }
@@ -153,8 +185,8 @@ const IMPORTS_CORE = /from\s+["'](?:\.\.\/)+src\//;
  * finds as text, and does not run the compiler over a corpus: a test that lists `examples/` or `docs/` AND
  * imports the core is a corpus test, which `scanningGuards` and `corpusPins` select.
  */
-export function scannedTrees(text, file = "test/x.test.ts") {
-  const roots = listedTrees(text);
+export function scannedTrees(text, file = "test/x.test.ts", changed = []) {
+  const roots = listedTrees(text, changed);
   if (!file.startsWith("test/") || roots.size === 0 || !READS_FILES.test(text)) return new Set();
   if (listedDirs(text).size > 0 && IMPORTS_CORE.test(text)) return new Set();
   return roots;
@@ -191,9 +223,10 @@ export function treeGuards(
   const woken = TREE_ROOTS.filter((r) => changed.some((f) => touchesTree(r, f)));
   if (woken.length === 0) return [];
   const found = [];
-  for (const t of files.filter((f) => isTest(f) && existsSync(join(ROOT, f)))) {
-    if (ALWAYS_GUARDS.includes(t)) continue;
-    const scanned = scannedTrees(readFileSync(join(ROOT, t), "utf8"), t);
+  const tests = files.filter((f) => f.startsWith("test/") && !ALWAYS_GUARDS.includes(f));
+  const scan = (text, file) => scannedTrees(text, file, changed);
+  for (const { t, reached, direct } of scansViaHelpers(ROOT, tests, scan)) {
+    const scanned = new Set(reached.flatMap((f) => [...direct.get(f)]));
     const roots = [...scanned].filter((r) => woken.includes(r));
     if (roots.length > 0) {
       found.push({
@@ -242,23 +275,30 @@ export function medianSecs(durations) {
  * (the stem is a whole hyphen-delimited run of the test's name). A stem under 6 characters, a generic one,
  * or one that names more than `NAMED_MAX` tests (`lint`) is skipped. Of those, the cheapest by recorded
  * seconds (a test the record does not list is costed at the median) within `maxFiles` files and `maxSecs`
- * seconds. Each is `{ file, why, secs }`.
+ * seconds. At equal cost prefer an exact stem in the changed module's own test tree (#2238).
+ * Each is `{ file, why, secs }`.
  */
 export function namedTests(changed, files, durations = {}, maxFiles = NAMED_MAX_FILES, maxSecs = NAMED_MAX_SECS) {
   const tests = files.filter(isTest);
   const median = medianSecs(durations);
+  const exact = new Set();
   const found = [];
   for (const f of changed) {
     if (!CODE.test(f) || isTest(f)) continue;
     const stem = posix.basename(f).replace(/\.[^.]+$/, "");
     if (stem.length < 6 || GENERIC_STEMS.has(stem)) continue;
     const hits = tests.filter((t) => `-${posix.basename(t).replace(/\.test\.ts$/, "")}-`.includes(`-${stem}-`));
-    if (hits.length > 0 && hits.length <= NAMED_MAX)
-      for (const t of hits)
-        if (!found.some((o) => o.file === t))
-          found.push({ file: t, why: `named after ${f}`, secs: durations[t] ?? median });
+    if (hits.length > NAMED_MAX) continue;
+    const workspace = /^(?:packages\/[^/]+|playground|editors\/vscode)\//.exec(f)?.[0] ?? "";
+    for (const t of hits) {
+      if (t === `${workspace}test/${stem}.test.ts`) exact.add(t);
+      if (!found.some((o) => o.file === t))
+        found.push({ file: t, why: `named after ${f}`, secs: durations[t] ?? median });
+    }
   }
-  found.sort((a, b) => a.secs - b.secs || (a.file < b.file ? -1 : 1));
+  found.sort(
+    (a, b) => a.secs - b.secs || Number(exact.has(b.file)) - Number(exact.has(a.file)) || (a.file < b.file ? -1 : 1),
+  );
   return capByCost(found, maxFiles, maxSecs);
 }
 
@@ -632,11 +672,8 @@ export function budgetMisses({ ROOT, files, durations, related, exampleGuards })
  * away (only the text guards read them). Two parts:
  *   - capped by `max` (`--max`), together and in this order: the branch's own changed test files, the
  *     directory-scanning guards an `examples/` or `docs/**\/*.md` change wakes, then the nearest tests;
- *   - beyond `max`: the always-run guards (`ALWAYS_GUARDS`, for any change, a deletion included); then, each
- *     under its own cap, the source-tree scanners (`TREE_MAX_FILES` files and
- *     `TREE_MAX_SECS` seconds), the tests named after a changed module (`NAMED_MAX_FILES`, `NAMED_MAX_SECS`),
- *     the text guards (`TEXT_GUARDS`, each woken only by its own inputs; uncapped, at most three) and, for a change under `src/`, the corpus pins
- *     (`pinSecs` seconds).
+ *   - beyond `max`: the always-run and triggered text guards, named tests, tree scanners and
+ *     corpus pins. Each rule has its own budget so a full scanner list leaves room for corpus pins.
  * Returns `{ own, woken, guards, guardPick, extras, picked, total }`; each extra is `{ file, why, rule }`.
  */
 export function planTests({
@@ -679,17 +716,17 @@ export function planTests({
     }
   };
   addExtras("alwaysGuards", always);
-  addExtras("treeGuards", treeGuards(ROOT, changed, files, TREE_MAX_FILES, TREE_MAX_SECS, durations));
-  addExtras("namedTests", namedTests(changed, candidates, durations));
   addExtras("textGuards", textGuards(ROOT, changed, files, gone));
+  addExtras("namedTests", namedTests(changed, candidates, durations));
+  addExtras("treeGuards", treeGuards(ROOT, changed, files, TREE_MAX_FILES, TREE_MAX_SECS, durations));
   if (changed.some((f) => f.startsWith("src/") && CODE.test(f))) {
     addExtras(
       "corpusPins",
       corpusPins(scanningGuards(ROOT, ["examples"], candidates, SCANNED_DIRS, durations), nearest, pinSecs, durations),
     );
   }
-  const picked = [...extras.map((e) => e.file), ...capped];
   const total = new Set([...related, ...guards.map((g) => g.file), ...extras.map((e) => e.file)]).size;
+  const picked = [...extras.map((e) => e.file), ...capped];
   return { own, woken, guards, guardPick, extras, picked, total };
 }
 
@@ -698,9 +735,10 @@ export function planTests({
  * The files under a test folder that generators read: code. `gen:test-index` reads every `test/**\/*.ts`
  * (its `INDEX_PATHSPECS`) and `gen:surface` scans every code file for consumers (its `EXTS`), which
  * `test/gate-select.test.ts` holds this to, so a test file added, removed, renamed, re-headed or re-imported
- * moves `test/INDEX.md` (or `public-surface.md`). `gen:module-map` reads no test code.
+ * can move `test/INDEX.md` or `public-surface.md`. `gen:workspace-seams` also reads
+ * `test/workspace-seams.allow.ts`. `gen:module-map` reads no test code.
  */
-export const GENERATOR_READS = /\.(ts|tsx|mts|cts|js|mjs|cjs|vue)$/;
+export const GENERATOR_READS = /\.(ts|tsx|mts|js|mjs|vue)$/;
 
 /**
  * Every generated artifact: `GENERATORS` (`scripts/generators.ts`) as the local-gate hook reads it, from the
