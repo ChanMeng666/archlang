@@ -1,0 +1,128 @@
+From 83b339a3f52b83aba6a2038917379d0dfa049df5 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 23 Dec 2026 18:15:43 +0000
+Subject: [PATCH] test: cover edits not made, 1 mm on every side and order in
+ failing submissions
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01QiT6TmqUCGjHacbY351nxC
+---
+ test_judge.py | 74 +++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 74 insertions(+)
+
+diff --git a/test_judge.py b/test_judge.py
+index b369029..ca7ecca 100644
+--- a/test_judge.py
++++ b/test_judge.py
+@@ -3,6 +3,7 @@
+ 
+ """Public positive examples, minimal counterexamples and rejection boundaries."""
+ 
++from itertools import permutations
+ import json
+ from pathlib import Path
+ import subprocess
+@@ -30,6 +31,13 @@ def load(name):
+     return json.loads((EXAMPLES / name).read_bytes())
+ 
+ 
++def decisions(doc):
++    """States and findings without the order of findings or the wording of reasons."""
++    return {task: (o["state"], *(sorted(json.dumps(item, sort_keys=True) for item in o.get(name, []))
++                                 for name in ("issues", "gaps", "unitSources")))
++            for task, o in outcomes(doc).items()}
++
++
+ def cli(path):
+     return subprocess.run([sys.executable, "-I", "-B", str(ROOT / "judge.py"), str(path)],
+                           cwd=EXAMPLES, capture_output=True, timeout=60)
+@@ -99,6 +107,16 @@ class Tasks(unittest.TestCase):
+                 self.assertEqual(self.state("window-edit"), "fail")
+                 opening[key] = old
+ 
++    def test_edit_not_made(self):
++        for result, before in ((self.door, 800), (self.window, 900)):
++            with self.subTest(task=result["task"]):
++                result["openings"][0].update(drawnWidth=before, declaredWidth=before)
++                target = ["L1", "door" if result is self.door else "window", "01"]
++                issues = outcomes(self.doc)[result["task"]]["issues"]
++                self.assertEqual([(i["code"], i["object"], i["property"]) for i in issues],
++                                 [("wrong-value", target, "drawnWidth"),
++                                  ("wrong-value", target, "declaredWidth")])
++
+     def test_level_and_class_are_part_of_identity(self):
+         issues = outcomes(load("near-misses/wrong-class.json"))["window-edit"]["issues"]
+         self.assertEqual({tuple(i["object"]) for i in issues},
+@@ -204,6 +222,26 @@ class Tasks(unittest.TestCase):
+         self.assertEqual(issue["object"], ["keepClear"])
+         self.assertEqual(issue["extentMm"], [1, 600])
+ 
++    def test_one_mm_on_every_side(self):
++        for x, y, found in ((300, 299, None), (299, 299, (["column"], [1, 1])),
++                            (400, 900, None), (401, 900, (["keepClear"], [1, 600])),
++                            (2000, 900, None), (1999, 900, (["keepClear"], [1, 600])),
++                            (1200, 0, None), (1200, 1, (["keepClear"], [600, 1])),
++                            (400, 1500, None), (401, 1500, (["sink"], [1, 600])),
++                            (2000, 1500, None), (1999, 1500, (["sink"], [1, 600])),
++                            (0, 300, None), (-1, 300, "outside"), (2400, 0, None),
++                            (2401, 0, "outside"), (2400, -1, "outside"), (2400, 1501, "outside")):
++            with self.subTest(x=x, y=y):
++                self.appliance["rect"] = [x, y, x + 600, y + 600]
++                issues = outcomes(self.doc)["sink-access"]["issues"]
++                if found is None:
++                    self.assertEqual(issues, [])
++                elif found == "outside":
++                    self.assertEqual([i["code"] for i in issues], ["outside-room"])
++                else:
++                    self.assertEqual([(i["code"], i["object"], i["extentMm"]) for i in issues],
++                                     [("overlap", *found)])
++
+     def test_fixed_objects_size_and_room(self):
+         for rect in ([0, 0, 600, 600], [1200, 1500, 1800, 2100],
+                      [2500, 0, 3100, 600], [400, 600, 999, 1200]):
+@@ -246,6 +284,42 @@ class Tasks(unittest.TestCase):
+         self.assertEqual(self.state("wall-count"), "invalid")
+ 
+ 
++class Order(unittest.TestCase):
++    """No order of tasks or records changes a decision, whatever its state."""
++
++    def check(self, doc):
++        expected = decisions(doc)
++        lists = [doc["results"]] + [r[key] for r in doc["results"]
++                                    for key in ("openings", "dishwashers", "counts") if key in r]
++        for items in lists:
++            original = items[:]
++            for order in permutations(original):
++                items[:] = order
++                self.assertEqual(decisions(doc), expected)
++            items[:] = original
++
++    def test_every_accepted_example(self):
++        for name, expected in EXPECTED.items():
++            if expected["exit"] != 2:
++                with self.subTest(name=name):
++                    self.check(load(name))
++
++    def test_several_gaps_and_issues_in_one_task(self):
++        doc = load("valid.json")
++        door, window, _, count = doc["results"]
++        for opening in door["openings"][:2]:
++            opening["declaredWidth"] = 700
++        for index in (0, 3):
++            window["openings"][index]["id"] = None
++        count["counts"][0]["level"] = None
++        self.assertEqual([o["state"] for o in outcomes(doc).values()],
++                         ["fail", "no-evidence", "pass", "no-evidence"])
++        self.check(doc)
++        window["openings"][1]["declaredUnit"] = {"name": "inch", "source": "header"}
++        self.assertEqual(outcomes(doc)["window-edit"]["state"], "invalid")
++        self.check(doc)
++
++
+ class Reports(unittest.TestCase):
+     def setUp(self):
+         self.doc = load("valid.json")
+-- 
+2.43.0
+
