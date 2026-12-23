@@ -8,7 +8,7 @@
   side of the sheet that is, and the ledger's `eaves_mm` row (`roof-eaves-storey-height`) has the value
   `{ side, height_mm }`. A roof that writes no `eaves` at all has the number.
 - `stair … rail <sides>` decides which sides of a stair carry a balustrade (card RM9.421, #2066, reported by
-  gerontec): `rail none` builds none, `rail left` the left one of the page alone, on every flight and landing that
+  SunboX): `rail none` builds none, `rail left` the left one of the page alone, on every flight and landing that
   has that side. A named side with a wall past it still takes none. The ledger gives the clause
   (`stair-rail-from-plan`) and each open side it leaves bare (`stair-rail-omitted-by-plan`) as the author's, and the
   other sides as read from the shape. On the storey above, beside a `dir up` stair of the same id, the clause is not
