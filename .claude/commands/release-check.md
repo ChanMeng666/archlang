@@ -54,8 +54,12 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
    - Same range pin for `editors/vscode` (`editors/vscode/test/lockstep.test.ts`).
    - Ask whether `packages/web-component` changed (`git diff <lasttag>..main -- packages/web-component`):
      `@chanmeng666/arch-plan` (`publish-arch-plan`) publishes only a new version: bump it.
-   - The same for `packages/markdown`: `@chanmeng666/archlang-markdown` (`publish-archlang-markdown`).
-     Its first bump also needs its trusted publisher registered (item 7, "A new npm package").
+   - `publish-archlang-markdown` publishes only a new version of `@chanmeng666/archlang-markdown`.
+     Since #2076 changed shipped files after `v1.75.0`, expect `release:prepare` to bump
+     `packages/markdown` automatically on the next release. For that first bump, have the owner
+     register the trusted publisher **before the tag**. If registration must wait, pass
+     `--keep packages/markdown` to `release:prepare`. Item 7 checks that the registration is live.
+     For the steps and the 2-day limit, see “A new npm package” under “After the tag”.
    - `packages/web-component`'s peer range on the core is a caret range
      (`packages/web-component/test/peer-range.test.ts`). A core MAJOR fails that test on purpose:
      check that `compile`, `diagnosticToJson` and `THEMES` still exist with the same shapes, then

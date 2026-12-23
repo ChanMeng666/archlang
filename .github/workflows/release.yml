@@ -29,8 +29,8 @@
 #   Not here. scripts/release-guard.sh refuses a commit whose ci.yml push run did not run every leg
 #   green (or was not proven by a full train or release PR run), and that run is the whole suite on
 #   Node 18, 20, 22 and Windows, plus `npm run test:dist` for the tests that need the build. This
-#   workflow repeats only `test:dist`, on the files it is about to publish. `prepublishOnly` still
-#   runs the whole suite for a publish by hand, where no guard has read CI.
+#   workflow repeats `test:dist` for the core and the plugin tests before publishing a new Markdown
+#   version. `prepublishOnly` still runs the whole suite for a core publish by hand, where no guard has read CI.
 #
 # TRUSTED PUBLISHING — NO NPM TOKEN EXISTS ANYWHERE
 #   Publishing authenticates via GitHub OIDC (`permissions: id-token: write`), not a stored
@@ -506,9 +506,6 @@ jobs:
         run: |
           npm install -g npm@11.18.0
           npm --version
-
-      - name: Build the core (the package's types and tests read it)
-        run: npm run build
 
       - name: Resolve the version and decide whether to publish
         id: check
