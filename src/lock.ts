@@ -9,7 +9,8 @@
  * (PS0.23), so a lock on it could follow another element. Such a lock, and one naming no
  * element `impact` compares, is refused with `E_LOCK_UNNAMED`, and the hint says to write `id=`.
  *
- * **What a violation is.** Use the lowest storey's non-derived change row when present.
+ * **What a violation is.** Losing or gaining the written id takes precedence over a paired
+ * change row. For an id on both sides use the lowest storey's non-derived row when present.
  * A relabel alone is harmless. With no actionable row, impact checks the locked geometry
  * itself: a wall can move within diff's tolerance or change height, a relabel can hide a
  * room edit, and an opening or a placed element can turn in place. Hosted openings are
@@ -66,6 +67,8 @@ export interface ImpactLock {
   checked: boolean;
   /** The locked ids, deduplicated, in the order given. */
   locked: string[];
+  /** Checked ids also present above the lowest storey. Those upper occurrences were not checked. */
+  lowest_only?: string[];
   violations: LockViolation[];
   refused: LockRefusal[];
 }
@@ -80,8 +83,8 @@ export interface LockElement {
   swing?: string;
 }
 
-/** One side: the lowest storey's elements and authored walls by id, and the ids that stand
- *  only on a storey above it (which `impact` does not compare yet). */
+/** One side: the lowest storey's elements and authored walls by id, and all ids on higher
+ *  storeys, including those that also occur on the lowest. */
 export interface LockSide {
   elements: ReadonlyMap<string, LockElement>;
   upper: ReadonlySet<string>;
@@ -180,16 +183,20 @@ function compareLocks(
       });
       continue;
     }
+    if (before.upper.has(id) || after.upper.has(id)) {
+      out.lowest_only ??= [];
+      out.lowest_only.push(id);
+    }
+    // A change row can follow a renamed room by label. A lock follows only its written id.
+    const oneSided = !a ? "added" : !b ? "removed" : undefined;
     const row = byId.get(id);
-    const c =
-      row && row.change !== "relabeled"
+    const c = oneSided
+      ? { kind: (a ?? b)!.kind, change: oneSided, detail: oneSided }
+      : row && row.change !== "relabeled"
         ? row
         : a?.resolved && b?.resolved
           ? geometryChange(a.resolved, b.resolved)
-          : a && b
-            ? undefined
-            : // On one side only, whatever `changed` lists: it leaves out a roof marked for demolition.
-              { id, kind: (a ?? b)!.kind, change: a ? "removed" : "added", detail: a ? "removed" : "added" };
+          : undefined;
     if (!c) continue;
     const kind = word((b ?? a)!.kind);
     const swung = a?.swing !== undefined && b?.swing !== undefined && a.swing !== b.swing;

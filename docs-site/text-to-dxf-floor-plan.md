@@ -88,7 +88,8 @@ compile them there.
 
 The [offline receiver example](https://github.com/ChanMeng666/archlang/tree/main/scripts/dxf-receiver)
 checks a two-room drawing with two independent readers. It shows which objects survived, which
-properties the receiver could change in memory and which text survived a separate save and read.
+properties ezdxf can change and read back, and which text survived a separate save and read,
+but it does not test saving edits in a CAD program.
 
 ## Where it opens
 
