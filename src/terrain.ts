@@ -294,6 +294,8 @@ export interface WallGround {
   max?: number;
   /** {@link max} before rounding, for the embedment `describe()` measures from the storey's floor. */
   maxExact?: Ratio;
+  /** The lowest ground along the same route, before rounding: what the foot of outside steps is held to. */
+  minExact?: Ratio;
   omitted?: GroundOmitted;
   /** Some point of the wall lies on the terrain (what `W_TERRAIN_MISSES_PLAN` reads). */
   touches: boolean;
@@ -692,11 +694,13 @@ function faceLine(a: Point, b: Point, arc: Arc | undefined, mid: Point, probe: P
 
 /** `max(0, ground_max − elevation)`, from the exact maximum and the elevation's exact binary value,
  *  rounded once (half to even, to 0.001 mm). */
-export function embedmentOf(max: Ratio, elevation: number): number {
-  const e = dyadic(elevation);
+export const embedmentOf = (max: Ratio, elevation: number): number => Math.max(0, groundAbove(max, elevation));
+
+/** `ground − level`, signed, exact and rounded once as {@link embedmentOf}. */
+export function groundAbove(ground: Ratio, level: number): number {
+  const e = dyadic(level);
   const scale = 1n << BigInt(e.k);
-  const n = max.n * scale - e.m * max.d;
-  return n <= 0n ? 0 : round3({ n, d: max.d * scale });
+  return round3({ n: ground.n * scale - e.m * ground.d, d: ground.d * scale });
 }
 
 type Edge = readonly [TerrainPoint, TerrainPoint];
@@ -741,6 +745,7 @@ function wallGround(mesh: Mesh, w: GroundWall): WallGround {
   const n = w.points.length;
   const edges = w.closed && n > 2 ? n : n - 1;
   let max = at.reduce((m, z) => (less(m, z) ? z : m));
+  let min = at.reduce((m, z) => (less(z, m) ? z : m));
   let curved = false;
   for (let k = 0; k < edges; k++) {
     const p = w.points[k]!;
@@ -751,9 +756,10 @@ function wallGround(mesh: Mesh, w: GroundWall): WallGround {
       if (!arcOnTerrain(mesh, arc)) return { omitted: "outside-terrain", touches };
       continue;
     }
-    const top = edgeMax(mesh, p, q);
-    if (top === undefined) return { omitted: "outside-terrain", touches };
-    if (less(max, top)) max = top;
+    const range = edgeRange(mesh, p, q);
+    if (range === undefined) return { omitted: "outside-terrain", touches };
+    if (less(max, range.max)) max = range.max;
+    if (less(range.min, min)) min = range.min;
   }
   // A closed wall that writes its first point again at its end, once or more, reports that point
   // once (RM9.112: every trailing copy, not only the last).
@@ -768,7 +774,7 @@ function wallGround(mesh: Mesh, w: GroundWall): WallGround {
   }
   const rounded = (kept < n || from > 1 ? [at[0]!, ...at.slice(from, kept)] : at).map(round3);
   if (curved) return { at: rounded, omitted: "arc", touches };
-  return { at: rounded, max: round3(max), maxExact: max, touches };
+  return { at: rounded, max: round3(max), maxExact: max, minExact: min, touches };
 }
 
 /** A point as exact integers over a common power of two: `x = X / 2^K`. */
@@ -890,13 +896,13 @@ function sortSteps(k: number): number {
 }
 
 /**
- * The highest ground along the straight edge `p → q`, or `undefined` when part of it lies off the
+ * The highest and lowest ground along the straight edge `p → q`, or `undefined` when part of it lies off the
  * terrain. The edge is clipped to every face it meets: a face's closed half-planes cut the edge's
  * parameter `t ∈ [0, 1]` to one run `[lo, hi]` (exact rationals). The runs must cover `[0, 1]`; the
- * ground along the edge is linear within each run, so its highest point is one of the runs' ends:
+ * ground along the edge is linear within each run, so its extremes are among the runs' ends:
  * the edge's own ends and where it crosses the faces' edges.
  */
-function edgeMax(mesh: Mesh, p: Point, q: Point): Ratio | undefined {
+function edgeRange(mesh: Mesh, p: Point, q: Point): { min: Ratio; max: Ratio } | undefined {
   const K = commonExponent(p.x, p.y, q.x, q.y);
   const found = candidates(mesh, K, Math.min(p.x, q.x), Math.max(p.x, q.x), Math.min(p.y, q.y), Math.max(p.y, q.y));
   const P = scaled(p, K);
@@ -937,16 +943,19 @@ function edgeMax(mesh: Mesh, p: Point, q: Point): Ratio | undefined {
   chargeSteps(sortSteps(runs.length) * (testSteps(K) / GROUND_TEST_STEPS));
   runs.sort((x, y) => (less(x.lo, y.lo) ? -1 : less(y.lo, x.lo) ? 1 : 0));
   let reach: Ratio = { n: 0n, d: 1n };
-  let top: Ratio | undefined;
+  let min: Ratio | undefined;
+  let max: Ratio | undefined;
   for (const r of runs) {
     if (less(reach, r.lo)) return undefined;
     if (less(reach, r.hi)) reach = r.hi;
     for (const s of [r.lo, r.hi]) {
       const z = heightIn(r.t, K, P.X * s.d + s.n * (Q.X - P.X), P.Y * s.d + s.n * (Q.Y - P.Y), s.d);
-      if (z !== undefined && (top === undefined || less(top, z))) top = z;
+      if (z === undefined) continue;
+      if (max === undefined || less(max, z)) max = z;
+      if (min === undefined || less(z, min)) min = z;
     }
   }
-  return less(reach, { n: 1n, d: 1n }) ? undefined : top;
+  return less(reach, { n: 1n, d: 1n }) || !min || !max ? undefined : { min, max };
 }
 
 /** The terrain's outline, found on first use: the face edges that belong to one face only. One step
@@ -1031,37 +1040,49 @@ export function withoutTerrainMissOnError(ds: Diagnostic[]): Diagnostic[] {
 }
 
 /**
+ * The least storey at or above level 0, where the plan has a storey below it: the floor most heights are taken from,
+ * and the one `datum level` has to name to be measured from. Undefined where there is no such pair.
+ */
+export function storeyOverBasement(levels: readonly number[]): number | undefined {
+  let basement = false;
+  let ground: number | undefined;
+  for (const l of levels) {
+    if (l < 0) basement = true;
+    else if (ground === undefined || l < ground) ground = l;
+  }
+  return basement ? ground : undefined;
+}
+
+/**
  * `W_DATUM_LOWEST_STOREY` (RM9.125): a plan whose `site` writes a `terrain` or a
- * `datum <mm>`, which are measured from ±0, has a storey below level 0 but writes no `datum level`,
+ * `datum <mm>`, or whose surfaces have `steps` and whose `site` writes a `ground <mm>`, which are measured from ±0, has a storey below level 0 but writes no `datum level`,
  * so ±0 is that lowest storey's floor, not the ground floor's: heights an author took from the ground
- * floor are then silently a storey or more off. Spanned on the `terrain` keyword, else the `datum`'s;
+ * floor are then silently a storey or more off. Spanned on the `terrain` keyword, else the `datum`'s, else the `ground`'s;
  * the hint names the least storey at or above level 0. Nothing on a plan that writes `datum level`,
  * has no storey below 0, has no storey at or above it (every storey is below ground, so writing
- * `datum level` could only name one of them and the hint would change nothing), or has no `terrain`
- * or `datum`.
+ * `datum level` could only name one of them and the hint would change nothing), or has none of the three.
+ * A `ground` with no `steps` measured against it is only echoed by `describe()`, and is not reported.
  * Constant work over the storeys' numbers, charged as a report is, before it is built.
  */
 export function datumLowestStorey(
-  site: { terrain?: SiteTerrain; datum?: SiteDatum } | undefined,
+  site: { terrain?: SiteTerrain; datum?: SiteDatum; groundSpan?: Diagnostic["span"] } | undefined,
   levels: readonly number[],
   datumLevel: unknown,
+  steps: boolean,
 ): Diagnostic | undefined {
   if (datumLevel !== undefined || !site || levels.length === 0) return undefined;
   const keyword = site.terrain
     ? { at: site.terrain.span.start, word: "terrain" }
     : site.datum
       ? { at: site.datum.span.start, word: "datum" }
-      : undefined;
-  if (!keyword) return undefined;
-  let lowest = levels[0]!;
-  let ground: number | undefined;
-  for (const l of levels) {
-    if (l < lowest) lowest = l;
-    if (l >= 0 && (ground === undefined || l < ground)) ground = l;
-  }
-  if (lowest >= 0 || ground === undefined) return undefined;
+      : steps && site.groundSpan
+        ? { at: site.groundSpan.start, word: "ground" }
+        : undefined;
+  const ground = storeyOverBasement(levels);
+  if (!keyword || ground === undefined) return undefined;
+  const lowest = levels.reduce((a, b) => Math.min(a, b));
   chargeSteps(DIAGNOSTIC_STEPS);
-  const what = site.terrain ? "this `terrain`'s heights are" : "this `datum` is";
+  const what = site.terrain ? "this `terrain`'s heights are" : `this \`${keyword.word}\` is`;
   const from = ground === 0 ? "the ground floor" : `level ${fmt0(ground)}'s floor`;
   return {
     severity: "warning",

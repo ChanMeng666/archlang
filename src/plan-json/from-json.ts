@@ -514,6 +514,8 @@ function validateOutdoor(o: unknown, path: string, val: Validator): void {
     val.err(at, "expected an object");
     return;
   }
+  for (const k of Object.keys(s))
+    if (!["dir", "side", "risers", "going", "drop"].includes(k)) val.err(`${at}/${k}`, "unknown key");
   for (const [key, words] of [
     ["dir", ["down", "up"]],
     ["side", RAIL_SIDES],
