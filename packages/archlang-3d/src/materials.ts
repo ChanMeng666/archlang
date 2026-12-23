@@ -122,6 +122,9 @@ export const KIND_PALETTE = {
   opening: m("#e6e1d8", 0.85),
   furniture: m("#d6cec1", 0.9),
   roof: m("#9c958a", 0.9),
+  // A roof window (card RM9.282): the walls' windows' own bronze and glass.
+  "roof:frame": FRAME_BRONZE,
+  "roof:glass": GLASS,
   "wall:demolish": m("#c8553d", 0.9, 0, 0.3),
   // A stair (card X3): the core gives it no material, so the ledgered default (`STAIR_MATERIAL`,
   // `stair-material-default`): that slot's own entry, never a second copy of its colour.
@@ -133,10 +136,14 @@ export type KindMaterial = keyof typeof KIND_PALETTE;
 
 /**
  * The glass among {@link KIND_PALETTE}'s entries: a window's pane and a glazed door's lites (card
- * SR0b). The replay draws a node keyed by one of these translucent and edgeless (`mount.ts`), the
- * GLB in its alpha (`BLEND`).
+ * SR0b), and a roof window's. The replay draws a wall window's or a door's translucent and edgeless
+ * (`mount.ts`) and leaves a roof window's out (`payload.ts`); the GLB writes each in its alpha (`BLEND`).
  */
-export const GLASS_KEYS: ReadonlySet<KindMaterial> = new Set<KindMaterial>(["window:glass", "door:glass"]);
+export const GLASS_KEYS: ReadonlySet<KindMaterial> = new Set<KindMaterial>([
+  "window:glass",
+  "door:glass",
+  "roof:glass",
+]);
 
 /**
  * What each trim part (card RM8.6) is built in, as the ledger records it (`trim-material-default`,
@@ -186,6 +193,8 @@ export const THEMES = {
       "window:glass": "#86c5ee",
       "door:frame": "#5d86a8",
       "door:glass": "#86c5ee",
+      "roof:frame": "#5d86a8",
+      "roof:glass": "#86c5ee",
       // The trim and the balustrade (card RM8.6): a reveal as its frame, a sill and a board as a
       // door, a cased opening's trim as a door, a handrail as a window frame.
       "window:reveal": "#5d86a8",

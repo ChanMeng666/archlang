@@ -325,6 +325,26 @@ suite("a roof below the limit everywhere", () => {
   });
 });
 
+suite("a gable whose sides differ (RM9.207)", () => {
+  const tan = (deg: number): number => Math.tan((deg * Math.PI) / 180);
+  // 45° from 3400 at one eaves face, 10° from 2200 at the other: they meet 89.11 mm in from the steep side's face,
+  // outside its wall's centreline (200 mm in). Inside it the roof is the shallow plane alone, highest on that line.
+  it.each(["up", "down"])(
+    "a ridge outside the `%s` wall's centreline: the greatest height is the one on that line",
+    (side) => {
+      expect(r2((2200 + 7400 * tan(10) - 3400) / (1 + tan(10)))).toBe(89.11);
+      // 899.554 mm; an upper limit is printed rounded up.
+      const top = Math.ceil((2200 + 7200 * tan(10) - 2570) * 100) / 100;
+      expect(top).toBe(899.56);
+      const other = side === "up" ? "down" : "up";
+      const [d] = ofCodes(roofed(`ridge x pitch 10 eaves 2200 ${side} pitch 45 eaves 3400`));
+      expect(d!.message).toContain(`at most ${top} mm at its highest there.`);
+      // The same roof written from the other side.
+      expect(ofCodes(roofed(`ridge x pitch 45 eaves 3400 ${other} pitch 10 eaves 2200`))[0]!.message).toBe(d!.message);
+    },
+  );
+});
+
 suite("the hint for a roof too low everywhere names the clauses that shape the surface read", () => {
   const CLAUSES = ["pitch", "eaves", "ceiling", "slope", "flat"] as const;
   /** The roof's clauses the hint asks to raise; the roof's `pitch` only where it writes no `slope`. */

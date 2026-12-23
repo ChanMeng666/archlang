@@ -313,30 +313,36 @@ describe("the frame carries the planes", () => {
     };
   };
 
-  it.each([GABLE, CANOPY])("every D4 element on a placed whole-file import: surfaces(gP) = g · surfaces(P0)", (mod) => {
-    const world = makeVirtualWorld({ "m.arch": mod });
-    const placed = (at: string, extra: string) =>
-      roofsOf(`plan "W" {\n  units mm\n  import "m.arch" as m\n  place m() as g at ${at}${extra}\n}\n`, world)
-        .filter((r) => r.surfaces)
-        .map((r) => r.surfaces!);
-    const p0 = placed("(0, 0)", "");
-    expect(p0.length).toBe(1);
-    for (const rotate of [0, 90, 180, 270] as const) {
-      for (const mirror of [undefined, "x", "y"] as const) {
-        const f = makeFrame({
-          origin: { x: 1300, y: -700 },
-          rotate,
-          ...(mirror ? { mirror } : {}),
-          prefix: "g",
-          component: "m",
-        });
-        const extra = `${rotate ? ` rotate ${rotate}` : ""}${mirror ? ` mirror ${mirror}` : ""}`;
-        expect(placed("(1300, -700)", extra), `rotate ${rotate} mirror ${mirror}`).toEqual(
-          p0.map((ss) => ss.map((s) => carry(f, s))),
-        );
+  // A gable whose sides differ (RM9.207): at 45 degrees its ridge, x = 2900, and every height are whole.
+  const SIDED = GABLE.replace("ceiling 500", "ceiling 500 left eaves 800 ceiling 700");
+
+  it.each([GABLE, CANOPY, SIDED])(
+    "every D4 element on a placed whole-file import: surfaces(gP) = g · surfaces(P0)",
+    (mod) => {
+      const world = makeVirtualWorld({ "m.arch": mod });
+      const placed = (at: string, extra: string) =>
+        roofsOf(`plan "W" {\n  units mm\n  import "m.arch" as m\n  place m() as g at ${at}${extra}\n}\n`, world)
+          .filter((r) => r.surfaces)
+          .map((r) => r.surfaces!);
+      const p0 = placed("(0, 0)", "");
+      expect(p0.length).toBe(1);
+      for (const rotate of [0, 90, 180, 270] as const) {
+        for (const mirror of [undefined, "x", "y"] as const) {
+          const f = makeFrame({
+            origin: { x: 1300, y: -700 },
+            rotate,
+            ...(mirror ? { mirror } : {}),
+            prefix: "g",
+            component: "m",
+          });
+          const extra = `${rotate ? ` rotate ${rotate}` : ""}${mirror ? ` mirror ${mirror}` : ""}`;
+          expect(placed("(1300, -700)", extra), `rotate ${rotate} mirror ${mirror}`).toEqual(
+            p0.map((ss) => ss.map((s) => carry(f, s))),
+          );
+        }
       }
-    }
-  });
+    },
+  );
 
   it.each([
     [" rotate 90", "rotate 90"],

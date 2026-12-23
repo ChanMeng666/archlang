@@ -662,6 +662,8 @@ export interface RSection extends RBase {
 }
 export interface RDim extends RBase {
   kind: "dim";
+  /** Resolved target of a curve call-out. A wall segment measures a radius, a room a diameter. */
+  _curve?: { target: string; segment?: number };
   from: Point;
   to: Point;
   offset: number;
@@ -774,6 +776,9 @@ export interface RStair extends RBase {
   dir: VerticalDir;
   /** Flight width across the run (mm). */
   width: number;
+  /** The sides of the page that may carry a balustrade (`rail left`), canonical order, `[]` for
+   *  `none`. Absent = the statement does not say. No drawing reads it. */
+  rail?: RailSide[];
   /** The straight stair's statement writes `width` (absent when it is the footprint's default):
    *  read by a hint that quotes the clause to edit (`W_PATH_TOO_NARROW`, RM1.3b). Internal. */
   _widthAuthored?: true;

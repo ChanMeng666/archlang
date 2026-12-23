@@ -38,7 +38,13 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   from zero among its retained planes. Match the core centre before rounding. The four plan points
   follow the core clockwise from least y then least x, in integer µm. Validation allows the combined
   rounding of both rings and checks for a notch between corners. Roof and window records carry
-  no status field. The mesh ignores the array.
+  no status field. `roofLight` (`mesh/roof.ts`) turns each into the hole `roofParts` cuts through its
+  plane, a frame of four 40 mm members the slab's depth and a 16 mm pane. Its nodes are of kind `roof`
+  (`roof:<id>:frame`, `:glass`; `extras.element` is `roof_window`), so whatever hides a roof hides them.
+  `RoofCuts` has an allowance for them of its own (`Chimneys.lights`), and a chimney's rebuild of the
+  roof keeps their holes, but not one it passes through. The second of two windows that overlap, and one
+  that cannot be built, leaves the roof closed there (`roof-window-omitted`).
+  The replay leaves the glass out (`payload.ts`): `mount.ts` draws every roof node opaque.
   `overlap.ts`: `W3D_FLOOR_OVERLAP` (V-GEO-05), rooms overlapping by more than 1 cm², the later one
   lifted 0.5 mm per step; `ground.ts`: `meta.groundZ`, the plan's `site { ground }` on the levels'
   z; unwritten, it is `ground 0`, the datum storey's elevation, ledgered `ground-z-default-0` (or
@@ -61,17 +67,42 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   and a grey box for a word outside the catalogue, stairs (`stair.ts`, `stairDetail`: tread boards
   with open risers, two stringers a flight, each landing a box (a `winders` landing its tapered
   treads, one riser each, cut on the core's `winderTreads` lines), a balustrade on each edge with no
-  wall past it, from the Scene3D's `flights` and `landings`, which carry the core's
+  wall past it (`openingCloses`: a window with wall under it is wall), from the Scene3D's `flights` and `landings`, which carry the core's
   `treadCount`; built once per climb, on the storey it climbs from), a hidden roof (`roof.ts`:
   the planes the plan declares, as 150 mm slabs with fascia and verge boards, and the wall, lintel and
-  post tops that follow their underside; a roof the core carries onto a storey above its own,
-  `Level.carried`, is that storey's too, its planes lowered by the core's `drop`, `roofsOver`). The top storey
+  post tops that follow their underside, past the end of a storey above too (`clearOf`, `overWall`); a roof the core carries onto a storey above its own,
+  `Level.carried`, is that storey's too, its planes lowered by the core's `drop`, `roofsOver`; a
+  wing's roof and the main one end at the core's valleys, `roofValleys`, read once in `scene3d/roof.ts`, which names
+  their edges `valley` and `cheek`; `cheekBoards` closes the main roof's end under the wing's eaves, down to
+  the top of a wall that ends lower, and closes that wall's line as far as the wing's own wall
+  (`Roof.wall`). `boardsOf` finds the edges beside a wing that are too short for a board in at most three
+  passes. The core carries
+  each roof onto an attic as declared, the preview as joined; where the wing is not carried up too, the main
+  roof's declared planes go with it, `Level.carried[].planes`). The top storey
   gets a flat slab on its wall footprint if it has no roof over it. When at least one roof has planes and
   all roof outlines together cover less than half the footprint, `defaultRoof` keeps that slab
   outside the planes and above walls that retain storey height. It subtracts the bands of those
   walls from each plane before cutting the footprint, so a porch lapping just the wall leaves the
   slab intact. Rooms, walls following the slope and walls with a written height get no assumed slab
-  under a plane. The slab stays at the tallest declared wall height, even above a lower wing.
+  under a plane. The slab lies at the storey height, or at the tallest wall where every wall is lower
+  (`assumedHeight`, `flat-roof.ts`). For a flat roof the plan writes, `flatHeight` decides. A `roof overhang` lies
+  on the wall it follows (`Roof.wall`, which the adapter reads from the core's public `describe()`, `depends`,
+  because the resolved plan keeps it in an underscore field). A `roof polygon` lies at the storey height when a
+  column (more than 1 cm² of it), or a wall without a `height` of its own, stands under its outline. Otherwise it
+  takes the height that the greatest length of wall inside the outline has, measured along each wall's own line
+  (`Wall.line`, `lengthInside`), never on its owned region, whose corners go to the wall written first. Lengths
+  within 1 mm of each other are a tie, and the lower height is taken. An outline drawn within a wall's thickness
+  has the wall. A wall counts when more of it lies inside than the storey's thickest wall is thick (and 1 mm for
+  rounding), or all of it: less is a neighbour that ends in a shared corner.
+  A chimney never counts; without any wall it is the storey height. `roof-flat-height` ledgers the choice.
+  `layFlat` ledgers a taller wall going through (`wall-through-roof`) and cuts the slab before the prisms are made:
+  a closed chimney opens it, any other wall is cut out along its faces, and over a wall that ends within the
+  slab's thickness only the part above it is laid. An opening of that wall that is open across the whole
+  thickness keeps the slab. These scans and cuts have an allowance of their own (`Chimneys.flat`), charged for
+  every corner, those of holes too; past it the height is the storey's and the slab stays uncut
+  (`roof-walls-unresolved`). It also stays uncut, with the same row, where a cut does not resolve: `cutUnder`
+  takes two crossings for each edge of the walls, which a comb-shaped outline over one long wall exceeds.
+  `roof-flat-sliver` records the offcuts left out.
   The ledger records omitted offcuts of 1 cm² or less or narrower than 1 mm (`roof-default-sliver`)
   and failed cuts (`roof-default-cut-unresolved`). A section or elevation names a room whose
   coverage it cannot resolve in `section-room-roof-cut-unresolved`.
@@ -151,6 +182,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   layout spends what remains after the first pass even though it replaces the first pass's ledger.
   A rise into an `edges` plane counts as a valley only beyond what micrometre rounding of its
   ring and of the join explains. An apparent rise reserves a further ring scan.
+  A `valley` edge is two roofs' own, never that error; roofs that share one leave no meeting, and a `cheek`
+  draws nothing, for the wing's eaves are the line there.
   Stroke ownership at equal height follows source order. At a common eave the rise on the shared
   side decides visibility. Planes within 1 µm of each other over all they share both stay visible. Clip from the unrounded front
   before placing the arrow on the grid. For equal arrow fronts prefer the lower midpoint, then smaller y, then smaller x.

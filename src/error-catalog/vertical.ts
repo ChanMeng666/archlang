@@ -42,6 +42,13 @@ export const VERTICAL_ENTRIES = defineEntries({
     "stair id=s at (0,0) size 900x2600 dir up width 1200   # error: cross extent is 900",
     "stair id=s at (0,0) size 900x2600 dir up width 900   # fixed: within the cross extent",
   ),
+  E_STAIR_RAIL: e(
+    "A stair's `rail` clause names a side the flight is entered or left by.",
+    "`rail` on a `stair` says which sides of the page may carry a balustrade in the 3D preview (which does not read it yet). A straight flight has two long sides; its other two are where you step on and off, so a railing there would close the stair. The flight runs along the footprint's long axis, and that decides which two are left.",
+    "Name one of the two long sides, or write `all` or `none`: `left` and `right` on a footprint that is square or taller than wide, `top` and `bottom` on a wider one.",
+    "stair id=s at (0,0) size 900x2600 dir up rail top   # error: entered or left across the top",
+    "stair id=s at (0,0) size 900x2600 dir up rail left   # fixed: a long side",
+  ),
   E_STAIR_PIECES: e(
     "A stair's flights and landings do not make one stair.",
     "The block form of `stair` is one stair of authored rectangles in climbing order. It alternates `flight` and `landing`, starts and ends on a flight, has at least two flights and needs `width`, the flight width. Each piece touches the next along an edge that holds the whole flight, no two pieces overlap, and a flight between two landings leaves by the edge opposite the one it is entered by, because a flight is straight. A flight's direction comes from what it touches, never from its long side. A landing with `winders` is refused unless the count is a whole number from 2 to 8, the landing is exactly `width` × `width`, and it turns a quarter (entered and left across two adjacent sides); `winders` on a flight is a parse error.",

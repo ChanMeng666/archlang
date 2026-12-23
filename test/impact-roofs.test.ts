@@ -42,6 +42,19 @@ describe("impact and roofs", () => {
     expect(r.summary.join("\n")).not.toContain("Roofs on other storeys");
   });
 
+  it("a gable's unlike sides are listed side by side, on the lowest storey and above it", () => {
+    const gable = (up: string) => `${main(0)} up ${up}`;
+    const says =
+      "sides up 25° from 2500 mm and down 30° from 2500 mm → up 25° from 2700 mm and down 30° from 2500 mm, ridge ";
+    const r = impact(flat(gable("pitch 25")), flat(gable("pitch 25 eaves 2700")));
+    expect(rows(r)).toEqual([["roof_1", "roof", "changed", "edited"]]);
+    expect(r.changed[0]!.detail).toContain(says);
+    const above = impact(upper(gable("pitch 25")), upper(gable("pitch 25 eaves 2700")));
+    expect(above.changed).toEqual([]);
+    expect(above.roofs).toMatchObject([{ level: 2, sidesAfter: [{ eavesMm: 2700 }, { eavesMm: 2500 }] }]);
+    expect(above.summary.join("\n")).toContain(says);
+  });
+
   it("a roof written ahead of the others is the only change, windows and hosts included", () => {
     const before = flat(main(0), porch, win);
     const after = flat(shed, main(0), porch, win);

@@ -24,6 +24,7 @@ import {
   type ROutdoor,
   type RRoof,
   type RRoofSurface,
+  type RoofValleys,
   type RRoom,
   type RStair,
   type RStairPiece,
@@ -31,18 +32,20 @@ import {
   type RWall,
   type RWindow,
 } from "@chanmeng666/archlang";
-import { DEFAULT_CURVE_TOL_MM, floorCircleRing, floorRingOfEdges, tessellateLoops } from "../curves.js";
+import { DEFAULT_CURVE_TOL_MM, floorCircleRing, floorRingOfEdges, tessellateLine, tessellateLoops } from "../curves.js";
 import { assetFor, handedAt, isHandedAsset } from "../mesh/t0.js";
 import { um, umPoint } from "../units.js";
 import { inRing, measureJoints, type MixedHeightJoint, type Point, wallOwnership } from "../walls/ownership.js";
 import { roofJoints } from "../walls/roof-joints.js";
 import { groundZOf } from "./ground.js";
-import { roofOf } from "./roof.js";
+import { planesUnder, roofOf } from "./roof.js";
+import { fits } from "./validate.js";
 import { FLOOR_OVERLAP_MIN_UM2, floorLifts, floorOverlaps, overlapArea } from "./overlap.js";
 import type {
   Assumption,
   Axis,
   Box,
+  CarriedRoof,
   Fence,
   Floor,
   Furniture,
@@ -133,6 +136,17 @@ export interface BuildOptions {
    * `Level.carried`. Omitted: none is, as on a core too old to say. `adaptPlan` fills it.
    */
   carried?: readonly CarriedRoofFact[];
+  /**
+   * Per storey, the core's `roofValleys` (card RM9.314): where a wing's roof meets the main one, and both roofs'
+   * planes as the meeting leaves them. Omitted: every roof is as declared. `adaptPlan` fills it.
+   */
+  valleys?: ReadonlyArray<RoofValleys | undefined>;
+  /**
+   * Per storey (in `storeys` order), the wall each `roof overhang` follows, by the roof's id (card RM9.417):
+   * `Roof.wall`. Omitted: not known, and a flat roof lies as a `roof polygon` does. `adaptPlan` fills it from
+   * the core's `describe()`.
+   */
+  roofWalls?: ReadonlyArray<ReadonlyMap<string, string>>;
   /** Per storey, the core's room verdicts when an outline stands between a roof and a room. */
   headroom?: readonly (HeadroomVerdicts | undefined)[];
 }
@@ -596,8 +610,10 @@ function levelOf(
   mirroredDoors: ReadonlySet<string> | null,
   slab: number | undefined,
   heightAuthored: BuildOptions["heightAuthored"],
+  valleys: RoofValleys | undefined,
+  roofWalls: ReadonlyMap<string, string> | undefined,
 ): Level {
-  const { ir } = s;
+  const { ir, level } = s;
   const els = ir.elements;
   const byId = new Map(els.map((e) => [e.id, e] as const));
   const of = <K extends ResolvedElement["kind"]>(k: K): Extract<ResolvedElement, { kind: K }>[] =>
@@ -635,15 +651,46 @@ function levelOf(
   // The core names the roof, not the plane. Locate the centre on the unrounded surfaces
   // retained by roofOf, so a dropped plane never shifts a later window's index.
   const retained = new Map<string, RRoofSurface[]>();
+  if (valleys?.budget)
+    ledger.push({
+      kind: "roof",
+      field: `valleys(L${level})`,
+      value: "not worked out: the storey is past the core's step budget",
+      provenance: "default",
+      rule: "roof-valleys-not-read",
+    });
+  const standingWalls = new Set(walls.map((w) => w.id));
   const roofs = standing.map((r): Roof => {
     const planes: RRoofSurface[] = [];
     retained.set(r.id, planes);
-    return roofOf(r, source(r), ledger, planes);
+    const wall = roofWalls?.get(r.id);
+    return roofOf(r, source(r), ledger, planes, wall && standingWalls.has(wall) ? wall : undefined, valleys);
   });
+  // What a flat roof that follows no wall is laid by: the walls' own lengths (`flat-roof.ts`).
+  if (roofs.some((r) => r.form === "flat" && !r.wall))
+    walls.forEach((w, i) => {
+      const own = ir.walls[i];
+      if (own) w.line = tessellateLine(own, tol).map(umPoint);
+    });
   const roofWindows = of("roof_window").flatMap(({ id, roof, at, footprint }) => {
     if (!footprint.length) return [];
     const plane = retained.get(roof)?.findIndex((s) => inRing(at, s.ring));
-    return plane === undefined || plane < 0 ? [] : [{ id, roof, plane, footprint: footprint.map(umPoint) }];
+    const host = standing.find((r) => r.id === roof);
+    const outline = footprint.map(umPoint);
+    // A joined plane ends at the wing: the whole window must lie in what is left of it, not only its centre.
+    const joined = host !== undefined && valleys?.surfaces.has(host) === true;
+    const left = plane === undefined || plane < 0 ? undefined : roofs.find((r) => r.id === roof)?.planes?.[plane];
+    const cut = joined && !(left && fits(outline, left.ring));
+    if (cut && host.surfaces?.some((s) => inRing(at, s.ring)))
+      ledger.push({
+        kind: "roof",
+        id: roof,
+        field: `window(L${level})`,
+        value: { window: id, reason: "it reaches past the line where the wing's roof and the main one meet" },
+        provenance: "derived",
+        rule: "roof-window-under-wing-omitted",
+      });
+    return cut || plane === undefined || plane < 0 ? [] : [{ id, roof, plane, footprint: outline }];
   });
   for (const k of ["elevator", "escalator"] as const) {
     for (const e of of(k)) {
@@ -745,9 +792,12 @@ export function assembleScene(
       opts.mirroredDoors?.[i] ?? null,
       opts.slabs?.[i],
       opts.heightAuthored,
+      opts.valleys?.[i],
+      opts.roofWalls?.[i],
     ),
   );
   let headroom = opts.headroom;
+  const carriedOf = new Map<CarriedRoof, CarriedRoofFact>();
   // The core settles rooms before it rounds heights for print. Use that verdict, never
   // infer containment from the rounded Scene3D outlines or from the surviving planes.
   for (const c of opts.carried ?? []) {
@@ -787,7 +837,7 @@ export function assembleScene(
       }
       if (!read) continue;
     }
-    const record = {
+    const record: CarriedRoof = {
       level: from.level,
       roof,
       drop: um(c.drop),
@@ -796,6 +846,15 @@ export function assembleScene(
     };
     if (onto.carried) onto.carried.push(record);
     else onto.carried = [record];
+    carriedOf.set(record, c);
+  }
+  // Where a wing takes the main roof's place, the storey above stands under the wing. When the core does not carry
+  // the wing up there too, nothing else would stop its walls: the main roof is read there as if that wing were not.
+  for (const [record, c] of carriedOf) {
+    const beside = [...carriedOf.values()].filter((o) => o.from === c.from && o.onto === c.onto).map((o) => o.roof);
+    const wings = (opts.valleys?.[c.from]?.meetings ?? []).filter((m) => m.main === c.roof).map((m) => m.wing);
+    const found = opts.valleys?.[c.from];
+    if (found && wings.some((w) => !beside.includes(w))) record.planes = planesUnder(c.roof, found, beside);
   }
   levels.forEach((lv, i) => {
     const walls = (storeys[i] as Storey).ir.walls;
