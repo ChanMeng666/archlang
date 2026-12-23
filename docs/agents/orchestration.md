@@ -87,7 +87,7 @@ the checkout and changed files, evidence, open decisions and which delivery step
 - **Settle a fact dispute with a measurement of a different shape, not agreement or a rerun**, and check the
   arithmetic of a cause a card states before building on it.
 - **A hook's block is final; say so in every brief.** Briefs forbid wrappers, other shells, env vars and
-  `#allow-local-heavy` to get past any hook (what the hook cannot see: its header), and reviewers read the
+  `#allow-local-heavy` to get past any hook (except the update command below, when the brief gives it; what the hook cannot see: its header), and reviewers read the
   executor's wrapper scripts and logs.
 - **A change that moves a boundary** (a hook, a scan or allowlist config, a merge or CI-proof script)
   puts the adversarial case table in the brief as a done-criterion: the executor runs every case through

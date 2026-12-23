@@ -59,8 +59,8 @@ Coordination, for every platform:
 
 ## Rules no hook enforces here
 
-`.claude/settings.json` (its hooks, allow and deny lists) loads only in a Claude cloud session with this
-repository alone attached; Codex and Grok load no `.claude/` hook at all. So every brief repeats the rules
+`.claude/settings.json` (its hooks, allow and deny lists) loads only in a Claude session started in this
+repository (in the cloud: with it alone attached); Codex and Grok load no `.claude/` hook at all. So every brief repeats the rules
 below, and none of them may be routed around (wrappers, other shells, env vars, `#allow-local-heavy`).
 
 Enforced by GitHub whatever the session loads:
@@ -72,9 +72,10 @@ Enforced by GitHub whatever the session loads:
 
 Advisory (the session keeps them itself; the hooks enforced them on the owner's machine):
 
-- Run no heavy suite in the session (above): it costs usage and proves nothing CI does not. The one
-  exception: the lines `.claude/commands/release-check.md` marks `#allow-local-heavy release gate`, run
-  only by the session that holds the owner's yes for that release.
+- Run no heavy suite in the session (above): it costs usage and proves nothing CI does not. Two
+  exceptions, and no other use of `#allow-local-heavy`: the lines `.claude/commands/release-check.md`
+  marks `#allow-local-heavy release gate`, run only by the session that holds the owner's yes for that
+  release; and the one scoped golden update a brief gives with its decision link (`orchestration.md`).
 - No direct merge onto a red `main` (the train refuses one itself: `scripts/main-red.mjs`). Before a direct merge, read `main`'s newest `ci.yml` push run
   (`gh api "repos/ChanMeng666/archlang/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=1"`)
   and open `ci-red` issues; merge onto red only the PR that is the fix, and say so in the PR.
@@ -110,12 +111,12 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
 
 ## Merging
 
-- Only the coordinator dispatches the train and merges; a reviewer posts at most its own pin.
+- Only the coordinator dispatches the train and merges (a release PR: § Releases); a reviewer posts at most its own pin.
   A commit the coordinator writes gets a fresh-context reviewer like any other.
 - § Owner-only and § Rules no hook enforces here bind the coordinator too: its machine has no proxy to
   stop a tag or a branch deletion. It
   merges a single PR with `gh pr merge <n> --merge --match-head-commit <full sha>`, which the red-`main`
-  hook sees; the REST calls below are for a session behind the proxy.
+  hook sees in a session started in this repository; the REST calls below are for a session behind the proxy.
 - Tier with `node scripts/risk-tier.mjs origin/main`. Low: merge on green CI. Medium/high: one fresh
   red-team review first (a new cloud session, or `redteam`; model per § Usage), at most 2 rounds; leftover findings become
   backlog cards. Then approve at the reviewed head, as `commands.md` § Merging a PR asks, over REST:
@@ -178,9 +179,11 @@ working practice. Product behaviour is as the docs describe it at the time of wr
   writes `NEED-DECISION: <question>`, the options and its recommendation as text, and ends the turn.
   The coordinator decides by default and reports afterwards (RM-D400), a golden update included when the
   card asks for the behaviour, each value is listed with old, new and why, the new result is shown to be
-  right and a fresh review agrees. Only what RM-D400 leaves to the owner goes there: § Owner-only, public
-  words in the owner's name, a weakened check (`REVIEW.md`), a baseline raised outside the re-take
-  rules in `iron-laws.md` § Owner policies, and what those policies reserve.
+  right, a fresh review agrees and the decision is a PR comment. What still goes to the owner is RM-D400's
+  list: § Owner-only, public words in the owner's name, closing someone else's issue, taking a live site
+  down, an irreversible deletion, a weakened check (`REVIEW.md`), a ceiling raised outside the re-take
+  rules, an iron law, an ADR amendment, an existing owner ruling, a pin the rules say is never re-blessed
+  (`.claude/rules/tests.md`), and what `iron-laws.md` § Owner policies reserves.
 - After the push that opens the PR (the claim), an executor pushes once, when the work is reviewable,
   says so in the PR body and ends the turn; it never merges and does not poll CI. The coordinator sends
   a red CI or review findings back to the same session. Grok Build takes no follow-up: it waits for CI
