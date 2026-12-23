@@ -37,10 +37,11 @@
   pitch and its eaves height; sections and elevations take the wall up to a height of its own there. Scene3D v1 gains
   the optional `RoofPlane.dormer`. The ledger gives the line where the two roofs meet (`roof-dormer-from-planes`).
   A building with more dormers than the geometry budget allows, or a core without `dormeredSurfaces`, shows the main
-  roof unbroken, and the ledger says why (`roof-dormer-not-drawn`). An attic whose floor a dormer rises through is
-  still built without the lower storey's roof over it. A side on the line of a wing's eaves is closed between the two
-  roofs whichever is the higher, and no board stands in a chimney's flue. A plan without the clause builds the same
-  output as before.
+  roof unbroken, and the ledger says why (`roof-dormer-not-drawn`). An attic whose floor a dormer rises through has
+  the lower storey's roof over it (card RM9.463): its walls end under the dormer between the dormer's sides and under
+  the main roof beside it, and no flat roof is assumed there. A side on the line of a wing's eaves is closed between
+  the two roofs whichever is the higher, and no board stands in a chimney's flue. A plan without the clause builds the
+  same output as before.
 - Where only one side of a gable leaves its `eaves` to the storey's height (card RM9.207), the roof plan's note says which
   side of the sheet that is, and the ledger's `eaves_mm` row (`roof-eaves-storey-height`) has the value
   `{ side, height_mm }`. A roof that writes no `eaves` at all has the number.

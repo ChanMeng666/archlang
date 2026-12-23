@@ -36,7 +36,7 @@
  * A room is measured or omitted with its reason, never given zeros: `no-lining` (no patch over it),
  * `roof-outline` (no patch over it, and a roof with no planes, of its own storey or one between, keeps a roof
  * below from being carried over it: `src/analyze/carried-roof.ts`, `settledOver`), `roof-not-carried`
- * (a nonrectangular roof patch, or a dormer that rises through the floor, prevents that carry), `curved-room` (a circle or
+ * (a nonrectangular roof patch prevents that carry), `curved-room` (a circle or
  * an arc edge), `curved-wall` (a wall with an arc near it),
  * `overlapping-ceilings` (two roofs' patches over the same floor), `out-of-range` (a figure past
  * `MODEL_RANGE_MM`) or `budget`. Floor no patch covers is `uncovered_m2`, beside the bands: `no-lining`, or
@@ -68,7 +68,15 @@ import {
 } from "../ir.js";
 import { atDblDig, fmt2, MODEL_RANGE_MM } from "../num-format.js";
 import { r2 } from "../describe/shared.js";
-import { type CarriedRoof, carrier, type Outline, type PlanBox, type RoofLayers, settledOver } from "./carried-roof.js";
+import {
+  type CarriedRoof,
+  carrier,
+  dormered,
+  type Outline,
+  type PlanBox,
+  type RoofLayers,
+  settledOver,
+} from "./carried-roof.js";
 import { area, charge, edges } from "./charged-slabs.js";
 import { dormerSeams, joinRoofs, type RoofMeeting, type RoofSeam } from "./roof-valleys.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
@@ -100,7 +108,8 @@ export interface HeadroomMeasure {
   uncoveredMm2?: number;
   /**
    * The band boundaries, each at threshold `t` (mm), from `a` to `b` (`a` the lesser x, then y); at `t` 0 a
-   * carried roof meets the floor there, the headroom on the `up` side (`1`: the larger coordinate).
+   * carried roof meets the floor there, or a wall dormer's side stands over it, the headroom on the `up` side
+   * (`1`: the larger coordinate).
    */
   lines?: { t: number; a: Point; b: Point; up?: 1 | -1 }[];
   /**
@@ -113,7 +122,7 @@ export interface HeadroomMeasure {
   /** On a `roof-outline` room: the outlines that settle it, nearest first, and the roofs they keep from it. */
   outlines?: readonly Outline[];
   hidden?: readonly CarriedRoof[];
-  /** Lower roof that reaches this storey but has a nonrectangular patch, or a dormer that rises through its floor. */
+  /** Lower roof that reaches this storey but has a nonrectangular patch. */
   notCarried?: RRoof;
   /** The budget ran out within reach of several refused roofs, with no single roof to name. */
   possibleRoof?: true;
@@ -494,6 +503,56 @@ function cuttersOf(ir: ResolvedPlan, voids: readonly RVoid[], bearings: readonly
   return cutters;
 }
 
+/**
+ * The band boundaries along the sides of a carried roof's dormer bays, where the floor past the side has no headroom:
+ * the side is a line at 0 and at every threshold the dormer's surface is at or above there. A line at 0 is read 1 mm
+ * inside the headroom, as {@link measureRoom} reads the others; the rest need covered floor on both sides.
+ */
+function baySides(
+  { bays = [], surfaces }: CarriedRoof,
+  ring: readonly Point[],
+  cut: Point[][][],
+  cap: number,
+  lines: NonNullable<HeadroomMeasure["lines"]>,
+) {
+  charge(bays.length * (1 + surfaces.length));
+  for (const { axis, box, sides } of bays) {
+    const k = axis === "y" ? 1 : 0;
+    const j = 1 - k;
+    if (!sides[0] && !sides[1]) continue;
+    // Along the slope, the frame a line along it is read in: `swap` where it runs along x.
+    const swap = k === 0;
+    const e = edges(ring, cut, swap);
+    const groups = cut.length + 1;
+    const point = (c: number, v: number): Point => (swap ? { x: v, y: c } : { x: c, y: v });
+    const over = surfaces.filter(
+      (s) => s.dormer && s.ring[0]![swap ? "y" : "x"] <= box[j]! && box[j]! < s.ring[2]![swap ? "y" : "x"],
+    );
+    for (const [i, up] of [
+      [0, 1],
+      [1, -1],
+    ] as const) {
+      if (!sides[i]) continue;
+      const c = box[j + 2 * i]!;
+      charge(4 * e.length);
+      const span: [number, number] = [box[k], box[k + 2]!];
+      for (const [a, b] of meetIntervals(sideCover(e, groups, c + up, up), [span]))
+        lines.push({ t: 0, a: point(c, a), b: point(c, b), up });
+      const both = bothSides(e, e, groups, c);
+      for (const s of over) {
+        const [lo, hi, zl, zh] = [s.ring[0]![axis], s.ring[2]![axis], s.z[0]!, s.z[2]!];
+        for (const t of HEADROOM_THRESHOLDS_MM) {
+          if (t > cap || Math.max(zl, zh) < t) continue;
+          const at = zl === zh ? lo : lo + ((t - zl) * (hi - lo)) / (zh - zl);
+          const high: [number, number] = zl >= t && zh >= t ? [lo, hi] : zl < zh ? [at, hi] : [lo, at];
+          for (const [a, b] of meetIntervals(both, meetIntervals([high], [span])))
+            lines.push({ t, a: point(c, a), b: point(c, b) });
+        }
+      }
+    }
+  }
+}
+
 /** The storey as a room under the carried roofs `over` reads it: their surfaces instead of its own linings. */
 function carriedStorey(st: Storey, ir: ResolvedPlan, over: readonly CarriedRoof[]): Storey {
   charge(over.length);
@@ -764,10 +823,15 @@ function measureRoom(room: RRoom, st: Storey, over: readonly CarriedRoof[]): Hea
     return e;
   });
 
+  // A carried roof's dormers cut its surface into pieces, and every pair of those is asked.
+  if (over.some(dormered)) charge(2 * subs.length * subs.length);
   // Polygonal pieces meet continuously, with their collar seams read in sweepFace.
   // Seams: patch A's far edge on patch B's near edge, along x (a vertical line) or along y.
   for (const [i, A] of subs.entries())
-    for (const [j, B] of subs.entries()) {
+    for (let j = 0; j < subs.length; j++) {
+      const B = subs[j]!;
+      // Most pairs share no edge: turned away before anything is allocated for them.
+      if (A.p.x1 !== B.p.x0 && A.p.y1 !== B.p.y0) continue;
       if (i === j || A.p.face || B.p.face) continue;
       for (const swap of [false, true]) {
         const [a0, a1, b0] = swap ? [A.p.y0, A.p.y1, B.p.y0] : [A.p.x0, A.p.x1, B.p.x0];
@@ -826,6 +890,7 @@ function measureRoom(room: RRoom, st: Storey, over: readonly CarriedRoof[]): Hea
     }
 
   seamLines(st, box, cut, subs, lines);
+  for (const c of over) if (c.bays) baySides(c, ring, cut, cap, lines);
 
   // Under a carried roof: the floor of the boxes past its lines, and the lines, each read 1 mm inside the
   // headroom, so a room that reaches within 1 mm of one has it (a room edge has covered floor on one side only).
