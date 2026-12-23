@@ -10,6 +10,9 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
+ * Taken: RM9.424 on main 7edd65b6, same 351 inputs. The corner of two walls is mitred: only the drawings move. Resolution steps are unchanged.
+ * examples/materials.arch (was f32605a2)
+ * test/plans/plan-soundness/audits/first-contact-plans/4-cafe.arch (was cf485d64)
  * Taken: RM9.438 on 122e3b685, same 351 inputs (RM-D390). Resolution steps are unchanged.
  * examples/{garden-loft,tiny-house,two-storey}.arch: source edited, a fixture's front cleared.
  * Both r20 twins: the basins moved clear of the WCs. The ten first-contact plans: lint gains W_FURN_CLEARANCE.
@@ -290,7 +293,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/materials.arch",
-    "f32605a2fa378a22947158eeff448e2e7a205bf3e9371e4af70eae0983a7b992",
+    "78bd97946b3d62bdbc3e45e714c60c8a9abfcdd3e2977a138b6cf19515e4a419",
     687,
   ],
   [
@@ -1905,7 +1908,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/4-cafe.arch",
-    "cf485d6473b68a97c0f909859958a2ceb24caeaf8c95abd44ae55d60367e685d",
+    "b2be6f0f0fc61013437dd3ec7b6c0f31ea13ee4959aebd0840f4ba4ad50888dc",
     1813,
   ],
   [
