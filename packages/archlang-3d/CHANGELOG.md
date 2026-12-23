@@ -54,6 +54,19 @@
   declared. A roof window that reaches past the wing's eaves line or a valley is left out and listed
   (`roof-window-under-wing-omitted`). A roof plan with six or more wings on one side of a house can pass the limit
   on its work and be refused. A joined wing names its own wall in `Roof.wall`.
+- An attic's floor slab and its finish no longer stand out of the roof carried onto the storey from below (card
+  RM9.380, #1731). In that issue's plan the slab came out by up to 150 mm at its four corners and the finish by up
+  to 5 mm along the eaves. Where the floor ends over the roof's eaves the slab now stops at the roof's underside and
+  the finish in the middle of the roof's thickness; the rooms' areas and the clear heights stay as they were. The
+  slab stays whole behind a wall that stands there at its own height, under the attic's own roof, in a room its
+  outline covers, under a wall or a chimney that stands on it, and over a roof that only passes beneath. An open
+  terrace over the eaves, with no wall round it, goes too when it shares an edge with the attic's floor. A wall or
+  stack of the storey below goes on up where the slab over it is gone; a closed stack that only a part of the slab is
+  gone over stops under the slab, whole. The ledger gives the area and the roofs
+  (`slab-cut-under-carried-roof`, `floor-cut-under-carried-roof`); `slab-not-cut-under-carried-roof` and
+  `floor-not-cut-under-carried-roof` say that a cut could not be made or would pass the limit on this work, and the
+  slab or finish is whole. A section or an elevation leaves out the slab's sloping wedge and says so in its notes.
+  The viewer's walk still walks on the declared room. No published example changes.
 - A solid under a sloped roof that closes to nothing at two corners in a row no longer has a doubled triangle
   there.
 - A flat roof lies on what carries it, no longer on the tallest wall of its storey (#2062). `roof overhang` lies

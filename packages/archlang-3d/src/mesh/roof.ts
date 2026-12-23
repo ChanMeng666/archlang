@@ -30,7 +30,7 @@ export const ROOF_BOARD_MM = 25;
 /** A point this near a cutting line (µm) lies on it, so no cut leaves a sliver. */
 const ON_LINE_UM = 2;
 /** Two heights this near (µm) are one: a vertex snapped to a line is at most this far off either side's plane. */
-const SAME_Z_UM = 10;
+export const SAME_Z_UM = 10;
 /** More than this much plan overlap (µm², 1 cm²) counts as lying under a roof. */
 export const OVERLAP_MIN_UM2 = 1e8;
 
@@ -68,7 +68,19 @@ interface Rooms {
   outlined: Polygon[];
   other: Polygon[];
 }
-export type Overhead = Roof & { rooms?: Rooms };
+/**
+ * `built`: where the storey reads other planes than the roof is built with (`CarriedRoof.planes`), what is built
+ * there, lowered: the roof itself, and the wings joined to it that the core does not carry. `level`: the storey a
+ * carried roof is written on.
+ */
+export type Overhead = Roof & { rooms?: Rooms; built?: Roof[]; level?: number };
+
+const valleysOf = (r: Roof): string[] =>
+  (r.planes ?? []).flatMap((p) =>
+    p.ring.flatMap((a, k) =>
+      p.edges[k] === "valley" ? [[a, p.ring[(k + 1) % p.ring.length]].map(String).sort().join(" ")] : [],
+    ),
+  );
 
 /** The lowered copy and the floor share the very same Scene3D polygon. */
 export const coversRoom = (roof: Overhead, room: Polygon): boolean => !roof.rooms?.outlined.includes(room);
@@ -81,14 +93,23 @@ export const coversRoom = (roof: Overhead, room: Polygon): boolean => !roof.room
 export function roofsOver(lv: Level, levels: readonly Level[]): Overhead[] {
   if (!lv.carried) return lv.roofs;
   const carried = lv.carried.flatMap((c): Overhead[] => {
-    const r = levels.find((l) => l.level === c.level)?.roofs[c.roof];
+    const roofs = levels.find((l) => l.level === c.level)?.roofs ?? [];
+    const r = roofs[c.roof];
     if (!r?.planes) return [];
-    const planes = (c.planes ?? r.planes).map((p) => ({ ...p, z: p.z.map((z) => z - c.drop) }));
-    if (!c.outlinedRooms) return [{ ...r, planes }];
+    const lower = (ps: readonly RoofPlane[]) => ps.map((p) => ({ ...p, z: p.z.map((z) => z - c.drop) }));
+    const planes = lower(c.planes ?? r.planes);
+    const seams = new Set(c.planes ? valleysOf(r) : []);
+    const wings = roofs.filter(
+      (o, k) =>
+        !lv.carried?.some((d) => d.level === c.level && d.roof === k) && valleysOf(o).some((key) => seams.has(key)),
+    );
+    const built = c.planes ? { built: [r, ...wings].map((o) => ({ ...o, planes: lower(o.planes ?? []) })) } : {};
+    const { level } = c;
+    if (!c.outlinedRooms) return [{ ...r, planes, level, ...built }];
     const ids = new Set(c.outlinedRooms);
     const outlined = lv.floors.filter((f) => ids.has(f.id)).map((f) => f.polygon);
     const other = lv.floors.filter((f) => !ids.has(f.id)).map((f) => f.polygon);
-    return [{ ...r, planes, rooms: { outlined, other } }];
+    return [{ ...r, planes, level, ...built, rooms: { outlined, other } }];
   });
   return [...lv.roofs, ...carried];
 }
@@ -108,7 +129,7 @@ const area2 = (r: readonly Pt[]): number => {
   return s;
 };
 
-const areaOf = (p: Polygon): number =>
+export const areaOf = (p: Polygon): number =>
   (Math.abs(area2(p.outer)) - (p.holes ?? []).reduce((s, h) => s + Math.abs(area2(h)), 0)) / 2;
 
 /** How far (µm) `p` is from `ring`'s nearest edge. */
@@ -124,7 +145,7 @@ const toRing = (p: Pt, ring: readonly Pt[]): number =>
 type Height = (p: Pt) => number;
 
 /** The plane through `ring` at heights `z` (Newell's normal: exact where the plane is level along an axis). */
-function heightOf(ring: readonly Pt[], z: readonly number[]): Height {
+export function heightOf(ring: readonly Pt[], z: readonly number[]): Height {
   const o = ring[0] as Pt;
   const z0 = z[0] as number;
   let [nx, ny, nz] = [0, 0, 0];
@@ -141,7 +162,7 @@ function heightOf(ring: readonly Pt[], z: readonly number[]): Height {
 }
 
 /** Plan points by index, each once: pieces cut from one region share their vertices by index. */
-class Points {
+export class Points {
   readonly at: Pt[] = [];
   private readonly index = new Map<string, number>();
   of(p: Pt): number {
@@ -156,12 +177,12 @@ class Points {
   }
 }
 
-type Line = readonly [Pt, Pt];
+export type Line = readonly [Pt, Pt];
 /** A convex piece of the region, as point indices, counter-clockwise in plan numbers. */
-type Cell = number[];
+export type Cell = number[];
 
 /** The region's triangles (earcut, no vertex added but the region's own), as cells; none when it is degenerate. */
-function cellsOf(poly: Polygon, pts: Points): Cell[] {
+export function cellsOf(poly: Polygon, pts: Points): Cell[] {
   const rings = tidyRings(poly);
   if (!rings) return [];
   const flat: number[] = [];
@@ -185,7 +206,7 @@ function cellsOf(poly: Polygon, pts: Points): Cell[] {
  * Every cell cut along the whole of `line`. The point a line crosses an edge at is worked out from
  * that edge's own two ends in one fixed order, so the two cells that share the edge get the same point.
  */
-function cutCells(cells: readonly Cell[], line: Line, pts: Points): Cell[] {
+export function cutCells(cells: readonly Cell[], line: Line, pts: Points): Cell[] {
   const [a, b] = line;
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
   if (!(len > 0)) return [...cells];
@@ -234,7 +255,7 @@ function cutCells(cells: readonly Cell[], line: Line, pts: Points): Cell[] {
   return out;
 }
 
-const centreOf = (c: Cell, pts: Points): Pt => {
+export const centreOf = (c: Cell, pts: Points): Pt => {
   let [x, y] = [0, 0];
   for (const i of c) {
     x += (pts.at[i] as Pt)[0];
@@ -457,6 +478,11 @@ export class RoofCuts {
   private remaining = 8_000_000;
   private readonly boxes = new Map<Polygon, ReturnType<typeof box>>();
   private readonly cutUp = new Map<Polygon, Tri[]>();
+
+  /** What is left of the allowance. */
+  get left(): number {
+    return this.remaining;
+  }
 
   charge(n: number): boolean {
     if (n > this.remaining) {
@@ -710,8 +736,16 @@ export function cheekBoards(
             ),
           );
       };
+      let open = false;
+      /** `poly` cut along `region`; a cut that does not resolve is not "nothing there": the cheek counts as left open. */
+      const cutAt = (poly: Polygon, region: readonly Polygon[]): SlabSplit | null => {
+        if (!region.length) return { clear: [poly], under: [] };
+        const split = cutUnder(poly, region, "roof");
+        if (!split) open = true;
+        return split;
+      };
       const board = (poly: Polygon, foot = -Infinity): void => {
-        const over = above?.slab.length ? cutUnder(poly, above.slab, "roof") : undefined;
+        const over = above && cutAt(poly, above.slab);
         if (!above || !over) {
           solid(poly, foot);
           return;
@@ -719,38 +753,39 @@ export function cheekBoards(
         for (const q of over.clear) solid(q, foot);
         for (const q of over.under) {
           solid(q, foot, above.bottom);
-          const plans = above.walls.flatMap((w) => w.plan);
-          const free = plans.length ? cutUnder(q, plans, "roof")?.clear : [q];
-          for (const u of free ?? []) solid(u, Math.max(foot, above.top));
+          const free = cutAt(
+            q,
+            above.walls.flatMap((w) => w.plan),
+          );
+          for (const u of free?.clear ?? []) solid(u, Math.max(foot, above.top));
           for (const w of above.walls)
-            if (w.top !== undefined)
-              for (const u of cutUnder(q, w.plan, "roof")?.under ?? []) solid(u, Math.max(foot, w.top));
+            if (w.top !== undefined) for (const u of cutAt(q, w.plan)?.under ?? []) solid(u, Math.max(foot, w.top));
         }
       };
-      const all = walls.flatMap((w) => w.plan);
-      const split = all.length > 0 ? cutUnder(quad, all, "roof") : { clear: [quad], under: [] };
-      if (!split) {
-        board(quad);
-        return;
-      }
-      for (const poly of split.clear) board(poly);
-      if (!split.under.length) return;
-      // From the board on, the main wall has nothing over it but the wing's eaves, as far as the wing's own wall.
-      const face = wallFace(a, b, Math.sign(w), host.wall === undefined ? [] : walls.filter((o) => o.id === host.wall));
-      const strip = face && { outer: [move(a), move(b), face[1], face[0]] };
-      let open = false;
-      for (const o of walls) {
-        const { top } = o;
-        if (top === undefined) continue;
-        const across = split.under.flatMap((q) => cutUnder(q, o.plan, "roof")?.under ?? []);
-        for (const poly of across) board(poly, top);
-        if (!across.length || strip === null) continue;
-        const rest = walls.flatMap((x) => (x === o ? [] : x.plan));
-        for (const q of o.plan) {
-          const under = strip && cutUnder(q, [strip], "roof")?.under;
-          const free = under?.map((u) => (rest.length ? cutUnder(u, rest, "roof")?.clear : [u]));
-          if (!free || free.includes(undefined)) open = true;
-          for (const u of free ?? []) for (const poly of u ?? []) board(poly, top);
+      const split = cutAt(
+        quad,
+        walls.flatMap((x) => x.plan),
+      );
+      for (const poly of split?.clear ?? [quad]) board(poly);
+      if (split?.under.length) {
+        // From the board on, the main wall has nothing over it but the wing's eaves, as far as the wing's own wall.
+        const own = host.wall === undefined ? [] : walls.filter((o) => o.id === host.wall);
+        const face = wallFace(a, b, Math.sign(w), own);
+        const strip = face && { outer: [move(a), move(b), face[1], face[0]] };
+        for (const o of walls) {
+          const { top } = o;
+          if (top === undefined) continue;
+          const across = split.under.flatMap((q) => cutAt(q, o.plan)?.under ?? []);
+          for (const poly of across) board(poly, top);
+          if (!across.length || strip === null) continue;
+          if (!strip) {
+            open = true;
+            continue;
+          }
+          const rest = walls.flatMap((x) => (x === o ? [] : x.plan));
+          // The strip is cut, not the wall: a house's whole wall can have any number of corners.
+          for (const u of cutAt(strip, o.plan)?.under ?? [])
+            for (const poly of cutAt(u, rest)?.clear ?? []) board(poly, top);
         }
       }
       if (open) out.left++;
@@ -836,7 +871,7 @@ export interface RoofField {
   solid: (poly: Polygon, bottom: number, e: number, to: Follow, splits?: (p: Pt) => readonly number[]) => FollowedSolid;
 }
 
-interface Face {
+export interface Face {
   roof: number;
   ring: readonly Pt[];
   under: Height;
@@ -872,7 +907,7 @@ const cut = (poly: Polygon, lines: readonly Line[], pts: Points): Cell[] => {
   return cells;
 };
 
-const edgesOf = (ring: readonly Pt[]): Line[] => ring.map((a, k) => [a, ring[(k + 1) % ring.length] as Pt]);
+export const edgesOf = (ring: readonly Pt[]): Line[] => ring.map((a, k) => [a, ring[(k + 1) % ring.length] as Pt]);
 
 /** Rooms sometimes end at the wall face. Count a shared stretch of that
  * face, never a corner touch or the narrow remnant of an area overlap. */
@@ -1245,7 +1280,7 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
 }
 
 /** The plan line where `f`'s underside is at `level`, when it passes through the cells. */
-function contour(f: Face, level: number, cells: readonly Cell[], pts: Points): Line | undefined {
+export function contour(f: Face, level: number, cells: readonly Cell[], pts: Points): Line | undefined {
   const o = f.ring[0] as Pt;
   const z = f.under(o);
   // The slope per metre along each axis.
