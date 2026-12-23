@@ -39,6 +39,14 @@
       "licence": "MIT"
     },
     {
+      "name": "@chanmeng666/archlang-markdown",
+      "what": "Draws the `arch` blocks in a Markdown site when it builds: a markdown-it plugin (VitePress) and a remark plugin (Astro, Docusaurus).",
+      "use": "[See its README](https://github.com/ChanMeng666/archlang/tree/main/packages/markdown#readme)",
+      "page": "https://github.com/ChanMeng666/archlang/tree/main/packages/markdown",
+      "source": "https://github.com/ChanMeng666/archlang/tree/main/packages/markdown",
+      "licence": "MIT"
+    },
+    {
       "name": "@chanmeng666/archlang-font-cjk",
       "what": "The optional font for Chinese, Japanese and Korean labels in PDF and PNG exports.",
       "use": "npm install @chanmeng666/archlang-font-cjk",

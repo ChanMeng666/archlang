@@ -15,6 +15,8 @@ npm i -g @chanmeng666/archlang           # or install the archlang command
 archlang manifest --json                 # this page, as data
 ```
 
+[Install ArchLang](https://archlang.uk/install) goes one step at a time, from Node.js to a first drawing.
+
 `arch` is installed as an alias of `archlang`, but on Linux, macOS and Git Bash coreutils owns
 that name, so this page never uses it.
 
@@ -385,7 +387,7 @@ $ archlang describe plan.arch --facts depends --json --select depends
 # wall lengths, room perimeters, net floor area (and with 10% waste), door and window counts — geometry only
 $ archlang describe plan.arch --facts quantities --waste 10 --json --select quantities
 
-# each stair's drawn treads and risers per flight, a winder's going on the walking line, and the riser when the plan authors heights; a stair arriving under a lower storey's roof also carries `under_roof`
+# each stair's drawn treads and risers per flight, a winder's going on the walking line, and the riser when the plan authors heights; a stair arriving under a lower storey's roof also carries `under_roof`, or `under_roof_omitted` when a roof outline with no planes hides that roof
 $ archlang describe house.arch --facts stairs --json --select stairs
 
 # each room's floor from 2 m, 1–2 m and under 1 m of clear height under a declared roof lining, and the lines between them

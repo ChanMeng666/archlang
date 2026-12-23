@@ -52,8 +52,8 @@ function both(layers: readonly StoreyLayer[]): StoreyLayer {
       diagnostics: each.flatMap((e) => e.diagnostics),
       ...(each.every((e) => e.draw)
         ? {
-            draw: (i, scene) => {
-              for (const e of each) e.draw!(i, scene);
+            draw: (i, scene, onError) => {
+              for (const e of each) e.draw!(i, scene, onError);
             },
           }
         : {}),

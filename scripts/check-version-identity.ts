@@ -7,6 +7,7 @@
  *   - core range in `packages/mcp` and `editors/vscode` == "^" + root version            both lockstep tests; `npm run release:pin` moves it
  *   - `packages/archlang-3d` peer range == "^" + `MIN_CORE`                              packages/archlang-3d/test/package-meta.test.ts
  *   - `packages/web-component` peer range reaches what it uses                           packages/web-component/test/peer-range.test.ts
+ *   - `packages/markdown` peer range admits the root version                             packages/markdown/test/plugins.test.ts
  *   - font-cjk exact pin in the root == the font package's version                       test/font-cjk-pins.test.ts
  *   - Claude plugin manifest and `gemini-extension.json` version == root version         test/claude-plugin.test.ts, test/agent-manifests.test.ts (gen drift)
  *   - marketplaces, `llms*.txt`, skills carry no version                                 test/agent-manifests.test.ts
