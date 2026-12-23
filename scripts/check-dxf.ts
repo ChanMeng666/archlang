@@ -469,16 +469,50 @@ function main(): number {
       if (c.pages) for (const p of c.pages) both(`${name} L${p.level}`, p.scene, p.svg);
       else both(name, c.scene!, c.svg);
     }
-    const error = pairingError(expectedPages, pages);
-    if (error) throw new Error(error);
+    const readback = (...args: string[]) =>
+      spawnSync(python, ["-I", READBACK, ...args], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+    /**
+     * The read-back of a whole list of pages, as the corpus gets it below: refused before anything is read unless
+     * it holds one file of each form per compiled page. The plants go through it too, so a read-back that no longer
+     * asks reads a planted list and passes it, and the check fails.
+     */
+    const readPages = (label: string, list: readonly Page[]) => {
+      const refused = pairingError(expectedPages, list);
+      if (refused) return { refused };
+      const file = join(dir, `${label}.json`);
+      writeFileSync(file, JSON.stringify(list));
+      return { file, run: readback("check", file, report) };
+    };
 
     const refusals: string[] = [];
     // Losing both files leaves the totals balanced. The check must name the missing page.
     const omitted = expectedPages[0]!;
-    const incomplete = pages.filter((p) => p.name !== omitted && p.name !== `${omitted} (default)`);
-    const missing = pairingError(expectedPages, incomplete);
-    if (!missing?.includes(omitted)) throw new Error(`the missing DXF pair plant did not name ${omitted}`);
-    refusals.push(`plant missing DXF pair refused: ${missing}`);
+    const without = (...names: string[]): Page[] => pages.filter((p) => !names.includes(p.name));
+    const listPlants: Array<[string, Page[], string]> = [
+      [
+        "missing DXF pair",
+        without(omitted, `${omitted} (default)`),
+        `${omitted}: both DXFs missing from the read-back`,
+      ],
+      ["missing default DXF", without(`${omitted} (default)`), `${omitted}: default DXF missing from the read-back`],
+      ["missing room-area DXF", without(omitted), `${omitted}: room-area DXF missing from the read-back`],
+      ["repeated DXF", [...pages, pages[0]!], `duplicate DXF in the read-back: ${pages[0]!.name}`],
+      [
+        "extra DXF",
+        [...pages, { ...pages[0]!, name: "no such page" }],
+        "unexpected DXF in the read-back: no such page",
+      ],
+    ];
+    for (const [label, list, expected] of listPlants) {
+      const { refused } = readPages("planted-pages", list);
+      if (refused !== expected) {
+        console.error(
+          `FAIL check:dxf: the ${label} plant was not refused with "${expected}": ${refused ?? "it was read"}`,
+        );
+        return 1;
+      }
+      refusals.push(`plant ${label} refused: ${refused}`);
+    }
 
     /**
      * A plant: `row` (with a planted file) run through `runner`, which has to print a FAIL line that
@@ -562,8 +596,6 @@ function main(): number {
 
     // The read-back's plants: each fault it looks for, planted on one page that holds a pattern HATCH
     // and no name-only allowance, has to be refused by name.
-    const readback = (...args: string[]) =>
-      spawnSync(python, ["-I", READBACK, ...args], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
     const runReadback = (list: string): string => readback("check", list).stdout;
     const target = pages.find(
       (p) => !p.name_only && !p.name.endsWith(" (default)") && bareHatch(readFileSync(p.dxf, "utf8").split("\n")),
@@ -661,9 +693,12 @@ function main(): number {
       )
     )
       return 1;
-    const pageList = join(dir, "pages.json");
-    writeFileSync(pageList, JSON.stringify(pages));
-    const back = readback("check", pageList, report);
+    const whole = readPages("pages", pages);
+    if (!whole.run) {
+      console.error(`FAIL check:dxf: ${whole.refused}`);
+      return 1;
+    }
+    const { file: pageList, run: back } = whole;
     process.stdout.write(back.stdout);
     process.stderr.write(back.stderr);
     for (const line of refusals) console.log(line);

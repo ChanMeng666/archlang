@@ -1581,7 +1581,7 @@ describe("impact tool (AF25)", () => {
 
   /** A tool payload without the fields only the MCP result carries. */
   const asCli = (out: Record<string, unknown>) => {
-    const { source_hash: _h, error_kind: _k, argument: _a, ...rest } = out;
+    const { source_hash: _h, argument: _a, ...rest } = out;
     return rest;
   };
 
@@ -1751,9 +1751,7 @@ describe("reroll tool (AF25)", () => {
         { cwd: REPO, encoding: "utf8" },
       );
       expect(cli.status, cli.stderr).toBe(2);
-      // As the `fmt` parity test: the tool's `error_kind` is the one field the CLI's refusal does not carry.
-      const { error_kind: _k, ...asCli } = bad;
-      expect(asCli).toEqual(JSON.parse(cli.stdout));
+      expect(bad).toEqual(JSON.parse(cli.stdout));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -1814,7 +1812,8 @@ describe("fmt and ast tools (AF25)", () => {
   }
   /** A tool payload without the fields only the MCP result carries. */
   const asCli = (out: Record<string, unknown>, cliOut: Record<string, unknown>) => {
-    const { error_kind: _k, ...rest } = out;
+    const rest = { ...out };
+    if (!("error_kind" in cliOut)) delete rest.error_kind;
     // The CLI's `ast` carries no hash; its `fmt` does, and must equal the tool's.
     if (!("source_hash" in cliOut)) delete rest.source_hash;
     return rest;

@@ -17,7 +17,6 @@ import {
   explainUnfixed,
   rankFixes,
   rerollChecked,
-  suggestTopology,
   astToJson,
   completion,
   diagnosticToJson,
@@ -26,6 +25,8 @@ import {
 import type { Diagnostic, FinishStage, FixSuggestion } from "../index.js";
 // `arch ast` parses without resolving/rendering; parse() is not on the public
 // surface, so the CLI reaches for it directly (as it does resolvePlan).
+import { resolvePlan } from "../analyze.js";
+import { suggestResolved } from "../suggest.js";
 import { parse } from "../parser.js";
 // `fmt` needs to know when the formatter refused a source (AF6); `format()` on the public
 // surface returns the text alone, so the CLI reaches for the checked form directly.
@@ -546,7 +547,7 @@ function compiledPages(source: string, world: ReturnType<typeof makeNodeWorld>):
  * per-suggestion proof, never a substitute for it. Never rewrites silently
  * (ADR 0005): with no `--write`, this only prints what it found.
  *
- * A plan with an error diagnostic is refused: `ok:false`, its `diagnostics` (no `error_kind`, as `fmt`'s refusal), exit 2.
+ * A plan with an error diagnostic is refused: `ok:false`, its `diagnostics` and `error_kind: "source"`, exit 2.
  *
  * JSON shape is `{ ok, wrote, target, applied, skipped, complete }` for `--write` (the
  * `wrote`/`target` names match `arch fix`'s; `applied`/`skipped` are COUNTS
@@ -621,16 +622,20 @@ export function cmdReroll(args: Args, io: CliIo): number {
 
       const wrote = changed && verified;
       if (args.json) {
-        emitJson(io, {
-          ok: verified,
-          wrote,
-          target: resolvePath(input),
-          applied: verified ? report.applied.length : 0,
-          skipped: report.skipped.length,
-          complete,
-          source_hash: read.hash,
-          ...(wrote ? { written_hash: sha256Hex(report.output) } : {}),
-        });
+        emitJson(
+          io,
+          {
+            ok: verified,
+            wrote,
+            target: resolvePath(input),
+            applied: verified ? report.applied.length : 0,
+            skipped: report.skipped.length,
+            complete,
+            source_hash: read.hash,
+            ...(wrote ? { written_hash: sha256Hex(report.output) } : {}),
+          },
+          "internal",
+        );
       } else if (!args.quiet) {
         if (!complete) budgetNote();
         if (!verified) io.stderr.write("  ⚠ combined result failed re-verification — nothing written\n");
@@ -668,7 +673,14 @@ export function cmdReroll(args: Args, io: CliIo): number {
  */
 export function cmdSuggest(args: Args, io: CliIo): number {
   return withSource(io, args, (source, input) => {
-    const suggestions = suggestTopology(source, { world: makeNodeWorld(baseDirOf(io, input)) });
+    const resolved = resolvePlan(source, { world: makeNodeWorld(baseDirOf(io, input)) });
+    if (args.json && !resolved.ir) {
+      const errors = resolved.diagnostics.filter((d) => d.severity === "error");
+      emitJson(io, { ok: false, suggestions: [], diagnostics: errors.map((d) => diagnosticToJson(source, d)) });
+      // Advisory, as before. A caller distinguishes a refusal from an empty answer by ok.
+      return EXIT.OK;
+    }
+    const suggestions = suggestResolved(source, resolved);
     if (args.json) {
       emitJson(io, { ok: true, suggestions });
       return EXIT.OK;

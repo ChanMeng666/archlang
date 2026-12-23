@@ -141,6 +141,10 @@ never from a message's words). Each leaves the document untouched:
   exactly one. The same door's `head` changes its `describe()` row, so it gets `not-a-door-width`
   first; a position that reads the width gets `door-moved`, and a `keep` inside an `if` that reads
   it `keep-added-or-removed`.
+- A door in a component that takes the width as an argument (`front(front_w)`): `scope-unproven`,
+  since the parameter is read at the call, not in the door's width. A door whose width names the
+  top-level parameter itself can be written, inside a component too. A door with no `id` is refused
+  under the id `describe()` gives it (`door_1`): `scope-unproven`. Write an `id` on it first.
 - A parameter the target does not read: `target-unchanged`. A target that is not a door, or that
   changes other than by its width: `not-a-door-width` (`fields` names a `describe()` field that
   moved, such as a `between` door's `centreline_at`). A door that moves as it widens:
@@ -154,8 +158,8 @@ never from a message's words). Each leaves the document untouched:
 - The document changed after the preview, even with the same widths, or after the confirm:
   `stale`, and the later text stays.
 
-**View-only plans.** A plan the host can draw but not write in is still shown: one that has
-`level` blocks (`impact()` compares the lowest storey only, so it cannot show that the upper door
+**View-only plans.** A plan the host can draw but not write in is still shown: one that has two or
+more `level` blocks (`impact()` compares the lowest storey only, so it cannot show that the upper door
 reads the same parameter), one whose door width is not a top-level numeric `let`, or one where the
 number cannot be replaced alone. This is an example of one narrow edit, not an editor for the
 whole language.
@@ -298,19 +302,22 @@ At the start the study is 3700 wide on centrelines but has just 3550 clear.
 `impact()` checks the three locks and reports a newly disconnected room.
 `describe()` shows which rooms the inner door joins. Its `keep min clear` rows
 give the measured spans. Subtracting each signed margin recovers the limit in that
-drawing. The host checks for changed or missing limits and compares each reading
-with the request it kept.
+drawing. The host checks for changed or missing limits.
 
-For comparison, `validateIntent()` checks the new numbers on centrelines. Together
+`validateIntent()` measures the new minimums between wall faces
+(`roomDimensions[].clearSpanMm`), and the host compares those readings with the request
+it kept. For comparison it also checks the same numbers on centrelines (`widthMm`). Together
 with the drawing's own limits that leaves nine positions. Six meet the request.
 The study falls short at 4250, 4300 and 4350. Each rejected row shows why.
-If `intent.roomDimensions` gains a clear span check, it can take over the independent
-size check. Today a missing reading or a request for a particular clear direction
-gets “not checked”. So does a room with a wall that stops inside it, because the
-reading leaves that wall out. A shorter side gives no direction.
+A missing reading gets “not checked”. A room open on a side has none, and neither has one with
+a wall the reading leaves out: a wall that stops inside the room, a curved wall or a slanted one.
+A deleted or repeated limit gets no reading either. Nor does a request for a particular clear
+direction, because a shorter side gives no direction.
 
-The check does not limit what else a candidate changes, such as a wall's thickness.
-Of the new lint warnings it refuses just a disconnected room.
+The check does not limit what else a candidate changes. A change that moves a reading, such
+as a thicker partition, is judged by that reading. One that leaves every reading, limit and lock
+as it was, such as a new label, gets through. Of the new lint warnings the check
+refuses just a disconnected room.
 
 `by-hand.mjs` works from lengths alone. Each room loses half an outside wall and
 half the partition. Here the shorter sides are horizontal, so the living room has
@@ -318,8 +325,8 @@ x − 150 clear and the study has 7850 − x. The command compares both readings
 both decisions at every position. It picks no winner.
 
 `test/tools-editor-host-shared-wall.test.ts` also changes the width and wall thicknesses.
-It tries a lower, softer or deleted limit, a moved entrance, a missing or moved inner door
-and an extra wall, one at a time. These files stay in the repository, outside the npm package.
+It tries a lower, softer, repeated or deleted limit, a moved entrance, a missing or moved inner
+door, a missing outside wall and an extra wall, one at a time. These files stay in the repository, outside the npm package.
 
 ## Who may use a draft
 
@@ -350,14 +357,16 @@ It is not a security boundary.
 
 This host accepts just a change to the number in `wall_x`.
 It checks the rooms, partition and inner door against the original.
-It checks thickness even when a wall moves. It replays the edit to catch
-extra text. Drawing comments and tool input cannot grant permission.
+It checks thickness even when a wall moves. A move of less than 10 mm is judged like
+any other. It replays the edit to catch extra text. Drawing comments and tool input cannot grant permission.
 
 Each side supplies its own `source` and optional in-memory `imports`.
 The host compares the files actually read. A changed import is out of scope.
 Even with unchanged imports the shared-wall check cannot read them.
 That gives `unknown`, as does a failed compile, a missing import or an
-object the host cannot pair. The host keeps the differences it can read.
+object the host cannot pair, a plan of two storeys, a limit that is not there exactly
+once and a span it cannot measure. A draft that throws when it is read is `unknown`
+too, and counts as a try. The host keeps the differences it can read.
 An unknown result cannot become the next draft.
 
 ## Handing a draft to a second process

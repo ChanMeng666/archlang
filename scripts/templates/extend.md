@@ -77,14 +77,13 @@ import { compile, describe, formatDiagnostic } from "@chanmeng666/archlang";
 
 %workshop%
 
-const source = workshop();
-for (const d of compile(source).diagnostics) {
+for (const d of compile(workshop).diagnostics) {
   if (d.severity === "error") {
-    console.error(formatDiagnostic(source, d));
+    console.error(formatDiagnostic(workshop, d));
     process.exit(1);
   }
 }
-const light = describe(source).windows.find((w) => w.id === "light" && w.room === "shop");
+const light = describe(workshop).windows.find((w) => w.id === "light" && w.room === "shop");
 if (!light) {
   console.error("unknown");
   process.exit(1);
@@ -128,7 +127,7 @@ draw("wider.svg", wider, plugins);
 const missing = compile(wider).diagnostics.find((d) => d.severity === "error");
 if (missing?.code !== "E_PARSE") throw new Error("Expected E_PARSE without deskpad");
 console.log(missing.code);
-draw("plain.svg", workshop());
+draw("plain.svg", workshop);
 ```
 
 The package omits the longer examples, sample files and installed-host check in

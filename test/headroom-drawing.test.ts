@@ -627,6 +627,40 @@ suite("RM-D242: a room left out is named, only with the option", () => {
     expect(warned(plan(SHELL + house + wing.replace("Wing", "Roof terrace") + ROOF))).toEqual([]);
   });
 
+  it.each(["Winter garden", "Upper WINTER-GARDEN 2", "冬季花园 / Winter garden", "北翼 Winter Garden 2"])(
+    "checks the lining over %s and stops warning once the roof covers it",
+    (label) => {
+      const annex = wing.replace("Wing", label);
+      const src = plan(SHELL + house + annex + ROOF);
+      expect(warned(src).map((d) => d.hints?.[0])).toEqual([expect.stringContaining('omitted: "no-lining"')]);
+      expect(compile(src).diagnostics).toEqual([]);
+      const covered = plan(SHELL.replaceAll("6100", "9100") + house + annex + ROOF);
+      expect(compile(covered, ON).diagnostics).toEqual([]);
+    },
+  );
+
+  it("reads the last words of the id only without a label and keeps genuine gardens quiet", () => {
+    const byId = wing.replace("annex", "winter_garden");
+    expect(warned(plan(SHELL + house + byId.replace(' label "Wing"', "") + ROOF))).toHaveLength(1);
+    for (const label of ["Garden", "Roof garden", "Midwinter garden", "Winter garden terrace"]) {
+      expect(warned(plan(SHELL + house + byId.replace("Wing", label) + ROOF))).toEqual([]);
+    }
+    expect(warned(plan(SHELL + house + wing.replace('"Wing"', '"Garden" uses living') + ROOF))).toHaveLength(1);
+  });
+
+  it("leaves the existing open-air reading for floor area alone", () => {
+    const src = plan(SHELL + house.replace("House", "Winter garden") + ROOF);
+    expect(warned(src)).toEqual([]);
+    expect(describe(src, { facts: ["woflv"] }).woflv!.rooms[0]!.withheld_by).toEqual(["open-air"]);
+  });
+
+  it("names a round winter garden beyond an unlined roof for its shape", () => {
+    const tub = '  room id=tub circle at (7600,2000) radius 1000 label "Winter garden"\n';
+    const src = plan(SHELL + tub + ROOF.replace(" ceiling 500", ""));
+    expect(warned(src).map((d) => d.hints?.[0])).toEqual([expect.stringContaining('omitted: "curved-room"')]);
+    expect(warned(src.replace("Winter garden", "Garden"))).toEqual([]);
+  });
+
   it("a known clear height does not silence the wing, whether written, taken from the slab above, or beside a roof with no ceiling", () => {
     const attic = (src: string) => {
       expect(compile(src, ON).errors).toEqual([]);

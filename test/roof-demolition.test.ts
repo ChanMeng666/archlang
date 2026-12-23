@@ -104,6 +104,16 @@ it("a demolished outline or partial lining upstairs cannot mask the roof below",
   }
 });
 
+it("a demolished roof written by its edges, on a ring of its own, supplies nothing either", () => {
+  const byEdges = "roof polygon (0,0) (8000,0) (8000,5000) (0,5000) edges eave verge eave verge pitch 26 eaves 1200";
+  const src = attic(`${byEdges} status demolish\n    ${replacement}`);
+  const only = read(withoutOld(src));
+  expect(only.carried).toHaveLength(1);
+  expect(read(src)).toEqual(only);
+  // The same roof kept is a second lining.
+  expect(read(src.replace("status demolish", "status existing"))).not.toEqual(only);
+});
+
 it.each([
   ["gable ends", SECTION_ATTIC, "W_EXTERIOR_RING_OPEN"],
   ["empty strips", ringed("at (0,1552) size 9000x3896"), "W_FLOOR_UNASSIGNED"],

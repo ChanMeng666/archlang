@@ -351,7 +351,11 @@ export type SuggestOptions = AnalyzeOptions;
  * when the plan has errors (nothing to reason about) or no faults. Deterministic.
  */
 export function suggestTopology(source: string, opts: SuggestOptions = {}): Suggestion[] {
-  const { ir, levels, plan } = resolvePlan(source, opts);
+  return suggestResolved(source, resolvePlan(source, opts));
+}
+
+/** Report the same resolution's errors in the CLI without resolving successful inputs twice. */
+export function suggestResolved(source: string, { ir, levels, plan }: ReturnType<typeof resolvePlan>): Suggestion[] {
   if (!ir) return [];
   if (levels.length === 0) return suggestStorey(ir, OUTSIDE);
   // A plan of `level` blocks, storey by storey (RM9.10), each read as `lint` reads it: walked from

@@ -562,10 +562,13 @@ const PREPARED_OPEN_AIR = prepareEntry({
 /**
  * Does this label name a place outdoors? Read off its last word, a spaced number apart ("Yard 2"): an
  * English head noun comes last, so "Roof terrace" is a terrace and "Garden shed" is a shed.
+ * For headroom, a winter garden can have a roof. Keep this exception local to the overlay:
+ * a label alone establishes neither an exterior wall nor a use for the WoFlV calculation.
  */
-export function namesOpenAir(text: string): boolean {
+export function namesOpenAir(text: string, context?: "headroom"): boolean {
   const head = tokensOf(text).filter((t) => !/^[0-9]+$/.test(t));
   const last = head[head.length - 1];
+  if (context === "headroom" && last === "garden" && head[head.length - 2] === "winter") return false;
   return last !== undefined && matchPrepared([last], PREPARED_OPEN_AIR) !== null;
 }
 
