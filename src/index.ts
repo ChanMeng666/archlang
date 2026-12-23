@@ -476,6 +476,11 @@ export type { ImpactCoverage, ImpactCoveragePart, ImpactStorey, ImpactStoreys } 
 // locked id that changed (`E_LOCKED_ELEMENT_CHANGED`) or names no written id (`E_LOCK_UNNAMED`).
 export { checkLocks, parseLockList } from "./lock.js";
 export type { ImpactLock, LockElement, LockRefusal, LockSide, LockSpan, LockViolation } from "./lock.js";
+// One room's width, edited against the draft it was chosen from (AF13): `edit(current, expected,
+// { room, set, old, via?, lock? })` returns the replaced text, `impact`'s report on the pair and what
+// became of each lock, or a refusal without a draft. It writes nothing.
+export { edit } from "./edit.js";
+export type { EditRequest, EditResult } from "./edit.js";
 // Architectural lint: habitability rules as `W_*` diagnostics — every room
 // enterable, bedrooms have a window, doors wide enough, the building has an entrance.
 // Pure; the ruleset is data. Surfaced as `arch lint`.
