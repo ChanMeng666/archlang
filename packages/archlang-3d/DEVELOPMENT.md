@@ -267,7 +267,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   the ones two pieces share, level tops and tops that slope under a roof plane alike: inside one node always, between nodes once the nodes meeting there are
   all up, so every frame of the rise is closed; pure, browser-safe), `floor-lines.ts` (the floors' and
   site surfaces' outlines, without the seam where two of one finish meet at one height, drawn until
-  both stand; their shared sides are left out by `wallFaces` too; every other node keeps three.js's `EdgesGeometry`), `camera.ts`
+  both stand; their shared sides are left out by `wallFaces` too; every other node keeps three.js's `EdgesGeometry`),
+  `ground-depth.ts` (which site surfaces and slabs others lie over, and how far back each is drawn; pure), `camera.ts`
   (the end camera and the stops, and the free camera's presets and limits, `presetCamera`, all pure), `view-dom.ts` (the presets', Reset's and
   the storeys' buttons, and the Roof button, `viewToolbar`; the roofs travel as the payload's `roofs`,
   apart from `nodes`, so no frame or camera reads them until they are shown), `viewer.ts` (the HTML's host:
