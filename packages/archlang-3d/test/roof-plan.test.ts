@@ -11,6 +11,7 @@ import { resolvePlan } from "@chanmeng666/archlang";
 import { beforeAll, describe, expect, it } from "vitest";
 import { adaptPlan, type Scene3D } from "../src/index.js";
 import { type RoofLine, type RoofPlan, roofPlan, roofPlanLooks } from "../src/roofplan/plan.js";
+import type { Pt } from "../src/scene3d/types.js";
 import { levelFigure, MAX_VIEW_LOOKS } from "../src/section/draw.js";
 import { REPO, WORLD } from "./corpus.js";
 import { check, FAULTS, type Read, surfacesOf, visibleDetails } from "./roof-plan-oracle.js";
@@ -937,28 +938,28 @@ describe("hips from declared faces", () => {
  * main-and-wing was 15749: the main roof's north plane has nine corners round the wing instead of four (RM9.314).
  */
 const LOOKS: ReadonlyArray<readonly [plan: string, looks: number]> = [
-  ["main-and-wing", 28059],
-  ["gable-cottage", 19242],
-  ["mono-canopy", 387],
-  ["veranda", 4472],
-  ["hip-four", 640],
-  ["hip-point", 575],
-  ["hip-rotated", 640],
-  ["hip-covered", 5423],
-  ["hip-wall", 5355],
-  ["hip-shared", 4696],
-  ["hip-25", 640],
-  ["hip-10", 640],
-  ["gable-attic", 44954],
-  ["parapet", 9736],
-  ["courtyard", 42173],
-  ["set-back", 7749],
-  ["low-wall", 16790],
-  ["roof-on-wall-face", 387],
-  ["flush-pair", 3961],
-  ["entry-canopy", 1212],
-  ["gable-room", 471],
-  ["measured-living-room", 7749],
+  ["main-and-wing", 23299],
+  ["gable-cottage", 12658],
+  ["mono-canopy", 171],
+  ["veranda", 2740],
+  ["hip-four", 652],
+  ["hip-point", 587],
+  ["hip-rotated", 652],
+  ["hip-covered", 5435],
+  ["hip-wall", 5383],
+  ["hip-shared", 4430],
+  ["hip-25", 652],
+  ["hip-10", 652],
+  ["gable-attic", 28338],
+  ["parapet", 7784],
+  ["courtyard", 35561],
+  ["set-back", 5645],
+  ["low-wall", 16806],
+  ["roof-on-wall-face", 399],
+  ["flush-pair", 3569],
+  ["entry-canopy", 616],
+  ["gable-room", 483],
+  ["measured-living-room", 7789],
 ];
 describe("the count against the limit", () => {
   it.each(LOOKS)("%s", (name, looks) => {
@@ -1319,7 +1320,7 @@ describe("coverage inside the parapet", () => {
     const rp = planOf(sceneOf(src));
     expect(rp.outlineOnly).toHaveLength(1);
     expect(rp.noRoofWritten).toBe(false);
-    expect(rp.looks).toBe(12529);
+    expect(rp.looks).toBe(8101);
   });
 });
 
@@ -1378,4 +1379,107 @@ describe("an outside wall that touches nothing (#1734)", () => {
     const src = withShed(SHED).replace(/}\s*$/, `  level 2 "Loft" height 2400 {\n    ${wall}\n  }\n}`);
     expect(open(planOf(sceneOf(src)))).toEqual(rect(13_900_000, 900_000, 17_100_000, 4_100_000));
   });
+});
+
+describe("each edge of the outer wall face against what its own box reaches (RM9.462)", () => {
+  /** A storey of its own for each ring, so that the core joins none of them; plan axes, µm. */
+  const faces = (...rings: Pt[][]): Scene3D => {
+    const level = (l: number) =>
+      `level ${l} height 2600 { wall id=a${l} exterior thickness 200 { (0,0) (4000,0) (4000,4000) (0,4000) close } }`;
+    const scene = sceneOf(`plan "Rings" {\n  units mm\n  ${rings.map((_, i) => level(i + 1)).join("\n  ")}\n}`);
+    scene.levels.forEach((l, i) => {
+      l.footprint = [rings[i] as Pt[]];
+    });
+    return scene;
+  };
+  const M = 1_000_000;
+  const lengths = (rp: RoofPlan): number[] =>
+    rp.wallFaces.map((f) => Math.round(Math.hypot(f.b[0] - f.a[0], f.b[1] - f.a[1]))).sort((x, y) => x - y);
+  const square = (x: number, y: number, w: number): Pt[] => [
+    [x, y],
+    [x + w, y],
+    [x + w, y + w],
+    [x, y + w],
+  ];
+
+  it.each(transforms)("%s: a side on the other's side, 1 µm apart and 1 µm over it", (_, move) => {
+    const seen = (gap: number): number[] =>
+      lengths(planOf(moved(faces(square(0, 0, 4 * M), square(4 * M + gap, M, 2 * M)), move)));
+    // Touching: the shared 2 m belong to neither, and leave 1 m of the longer side above and below.
+    expect(seen(0)).toEqual([M, M, 2 * M, 2 * M, 2 * M, 4 * M, 4 * M, 4 * M]);
+    // Apart: both whole.
+    expect(seen(1)).toEqual([2 * M, 2 * M, 2 * M, 2 * M, 4 * M, 4 * M, 4 * M, 4 * M]);
+    // Over it: the smaller one's side is inside. The micrometre its two others go in is no nearer the inside than the
+    // edge (`ON_EDGE_UM`), so they stay whole.
+    expect(seen(-1)).toEqual([M, M, 2 * M, 2 * M, 2 * M, 4 * M, 4 * M, 4 * M]);
+  });
+  it.each(transforms)("%s: an oblique side shared in part, and apart by less than its box shows", (_, move) => {
+    const below: Pt[] = [
+      [0, 0],
+      [4 * M, 0],
+      [0, 4 * M],
+    ];
+    const above = (d: number): Pt[] => [
+      [3 * M + d, M],
+      [3 * M + d, 3 * M],
+      [M + d, 3 * M],
+    ];
+    const root = Math.round(Math.SQRT2 * M);
+    const seen = (d: number): number[] => lengths(planOf(moved(faces(below, above(d)), move)));
+    expect(seen(0)).toEqual([root, root, 2 * M, 2 * M, 4 * M, 4 * M]);
+    // The two sides' boxes overlap, but the sides are 0.7 µm apart: both whole.
+    expect(seen(1)).toEqual([2 * M, 2 * M, 2_828_427, 4 * M, 4 * M, 5_656_854]);
+  });
+  it.each(transforms)("%s: a corner that only touches a side cuts nothing off", (_, move) => {
+    const corner: Pt[] = [
+      [4 * M, 2 * M],
+      [5 * M, M],
+      [5 * M, 3 * M],
+    ];
+    expect(lengths(planOf(moved(faces(square(0, 0, 4 * M), corner), move)))).toEqual([
+      1_414_214,
+      1_414_214,
+      2 * M,
+      4 * M,
+      4 * M,
+      4 * M,
+      4 * M,
+    ]);
+  });
+  it("curved and oblique walls under and beside roofs: the oracle finds nothing wrong", () => {
+    const src = `plan "Curved" {
+  units mm
+  level 1 height 2600 {
+    wall id=main exterior thickness 300 { (0,0) (8000,0) arc (8000,6000) radius 3000 (0,6000) close }
+    wall id=turned exterior thickness 200 { (13000,2000) (16000,4000) (14000,7000) (11000,5000) close }
+    wall id=round exterior thickness 200 { (3000,9000) arc (6000,9000) radius 1500 arc (3000,9000) radius 1500 }
+    roof polygon (-500,-500) (8000,-500) (8000,6500) (-500,6500) rise up pitch 10 eaves 2600
+  }
+  level 2 height 2600 {
+    wall id=up exterior thickness 300 { (2000,1000) (10000,1000) arc (10000,5000) radius 2000 (2000,5000) close }
+    roof polygon (1500,500) (9000,500) (9000,5500) (1500,5500) rise left pitch 15 eaves 2600
+  }
+}`;
+    const scene = sceneOf(src);
+    const v = check(planOf(scene), surfacesOf(src, WORLD, scene));
+    expect(v.wrong.wallFaces).toEqual([]);
+    expect(v.counts.wallFaces).toBeGreaterThan(20);
+  }, 30_000);
+  it("the boxes are held to the limit before the edges are compared", () => {
+    // 2000 edges round 1200 small rings: 2,400,000 boxes to look at, on far fewer looks before them.
+    const scene = faces(square(0, 0, M));
+    const round = Array.from({ length: 2000 }, (_, i): Pt => {
+      const t = (2 * Math.PI * i) / 2000;
+      return [Math.round(50 * M * Math.cos(t)), Math.round(50 * M * Math.sin(t))];
+    });
+    const small = Array.from({ length: 1200 }, (_, i) =>
+      square(((i % 40) - 20) * 1_500_000, (Math.floor(i / 40) - 15) * 1_500_000, 100_000),
+    );
+    (scene.levels[0] as Scene3D["levels"][number]).footprint = [round, ...small];
+    const G = 1201;
+    const before = 2 * (2000 + 4 * 1200) + G * (G - 1);
+    const boxes = 2000 * (2 + 1200);
+    expect(before).toBeLessThan(MAX_VIEW_LOOKS);
+    expect(roofPlan(scene)).toEqual({ tooLarge: true, looks: before + boxes, limit: MAX_VIEW_LOOKS });
+  }, 30_000);
 });
