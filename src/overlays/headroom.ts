@@ -49,7 +49,7 @@
  */
 
 import type { Point } from "../ast.js";
-import type { Diagnostic } from "../diagnostics.js";
+import { type Diagnostic, MAX_DIAGNOSTICS } from "../diagnostics.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
 import { headroomCaps, measureHeadroom, type HeadroomMeasure, type HeadroomOmitted } from "../analyze/headroom.js";
 import type { ResolvedPlan, RRoof, RRoom } from "../ir.js";
@@ -184,7 +184,11 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
       ],
     };
   const diagnostics: Diagnostic[] = [];
+  // These are ordinary warnings. Keep one past the cap so capDiagnostics can place its single
+  // limit notice after combining all stages. Rank each name against the full storey, including
+  // rooms whose warnings will never be printed, but stop asking for names across the whole plan.
   measured.forEach((rooms, i) => {
+    if (diagnostics.length > MAX_DIAGNOSTICS) return;
     const ir = irs[i]!;
     const level = storeys.length > 1 ? storeys[i]!.level : undefined;
     const elements = ir.elements.filter((e): e is RRoom => e.kind === "room");
@@ -206,6 +210,7 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
       return naming.phrase(nameableOf(r, usesOf(r)));
     };
     rooms.forEach((m, k) => {
+      if (diagnostics.length > MAX_DIAGNOSTICS) return;
       const unlined = m.omitted === undefined && m.carried === "unlined";
       if (!unlined && m.omitted === undefined) return;
       const room = elements[k]!;

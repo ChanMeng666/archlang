@@ -688,11 +688,9 @@ export const stairTooSteep: LintRule = {
       const joint = steepRedraw(v, ctx, rise);
       const atMost = `at ${limitMm(ctx.rules.stairMaxRiseMm)} a riser at most that is`;
       if (short !== null) {
-        // A riser at each flight's head; ending on winders, their goings and the riser off the last.
-        const ends = isBlockStair(v) && v.landings.at(-1)?.exit !== undefined;
-        const risers = ends
-          ? short.held.reduce((n, x) => n + x, 0) + landingGoings(v, ctx.rules.stairMinGoingMm) + 1
-          : short.held.reduce((n, x) => n + x + 1, 0);
+        // The goings held, on the flights and on the landings (a level one is one going, winders what
+        // they earn), and the riser off the last: the sum `need` is judged on.
+        const risers = short.held.reduce((n, x) => n + x, landingGoings(v, ctx.rules.stairMinGoingMm) + 1);
         const owed = short.lengthen.length;
         const each = short.lengthen.map((l) => {
           const d = deficitMm(l.to, l.from);

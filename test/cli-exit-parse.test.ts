@@ -102,7 +102,7 @@ describe("a plan that does not parse", () => {
     expect(j.diagnostics[0]!.code).toBe("E_PARSE");
   });
 
-  it("impact --lock with a side that does not parse: { ok: false, diagnostics } and no lock key", async () => {
+  it("impact --lock with a side that does not parse: { ok: false, diagnostics, error_kind } and no lock key", async () => {
     const r = await runArch([
       "impact",
       join(dir, "bad.arch"),
@@ -114,7 +114,8 @@ describe("a plan that does not parse", () => {
     ]);
     expect(r.status).toBe(EXIT.USER);
     const j = JSON.parse(r.stdout) as Record<string, unknown>;
-    expect(Object.keys(j).sort()).toEqual(["diagnostics", "ok"]);
+    expect(Object.keys(j).sort()).toEqual(["diagnostics", "error_kind", "ok"]);
+    expect(j.error_kind).toBe("source");
     expect(j.ok).toBe(false);
   });
 

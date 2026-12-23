@@ -2421,7 +2421,9 @@ export function buildContract(inputs: ContractInputs): Record<string, Json> {
 
   // The shapes the refusals share, from the core's own output.
   const sampleDiagnostic = hostedDiagnostic(core.diagnosticToJson("", core.rateLimited("/", 1, 1)));
+  // A failed lint has error_kind. Only fields also present on a passing plan are unconditional.
   const sampleReport = core.lintReport("");
+  const passingReport = core.lintReport('plan "OK" {}');
   const typed = (o: object): Record<string, Json> =>
     Object.fromEntries(
       Object.entries(o).map(([k, v]): [string, Json] => [
@@ -2470,7 +2472,7 @@ export function buildContract(inputs: ContractInputs): Record<string, Json> {
           type: "object",
           description: "The document `archlang lint --json` prints for the same source and options.",
           properties: typed(sampleReport),
-          required: Object.keys(sampleReport),
+          required: Object.keys(sampleReport).filter((key) => Object.hasOwn(passingReport, key)),
           additionalProperties: true,
         },
       },

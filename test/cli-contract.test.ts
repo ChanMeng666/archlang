@@ -56,6 +56,7 @@ describe.each(COMMANDS)("%s", (cmd) => {
     if (!o) return expect(CASES[cmd]?.skip, `${cmd} has no ok run and no skip reason`).toBeDefined();
     expect(o.status, `${o.argv.join(" ")}\n${o.stderr}`).toBe(EXIT.OK);
     expectEnvelope(o.key, o.keys);
+    expect(JSON.parse(o.stdout)).not.toHaveProperty("error_kind");
   }, 120_000);
 
   it("user-error input: the contract's exit code and the recorded envelope keys", async () => {
@@ -65,6 +66,24 @@ describe.each(COMMANDS)("%s", (cmd) => {
     const want = c.user && "argv" in c.user ? c.user.exit : EXIT.USER;
     expect(o.status, `${o.argv.join(" ")}\n${o.stderr}`).toBe(want);
     expectEnvelope(o.key, o.keys);
+    const out = JSON.parse(o.stdout);
+    // The plan can fail validation or compilation and still get a verdict, link or source report.
+    if (["validate", "link", "complete", "repair"].includes(cmd)) {
+      expect(out).not.toHaveProperty("error_kind");
+      expect(out.ok).toBe(cmd === "complete" || cmd === "repair");
+    } else {
+      expect(out).toMatchObject({
+        ok: false,
+        error_kind: ["context", "explain"].includes(cmd) ? "arguments" : "source",
+      });
+    }
+    if (cmd === "batch" || cmd === "md") {
+      expect(out.results ?? out.images).toEqual([expect.objectContaining({ ok: false, error_kind: "source" })]);
+    }
+    if (cmd === "suggest") {
+      expect(out.suggestions).toEqual([]);
+      expect(out.diagnostics[0]).toMatchObject({ code: "E_PARSE", severity: "error" });
+    }
   }, 120_000);
 
   it("usage error (an unknown flag): exit 3, a message on stderr, nothing on stdout", async () => {
@@ -78,8 +97,32 @@ describe.each(COMMANDS)("%s", (cmd) => {
 it("records the strict compile failure alongside ordinary source failures", async () => {
   const o = (await observe(runArch, dir, "compile", "strict"))!;
   expect(o.status).toBe(EXIT.USER);
-  expect(JSON.parse(o.stdout)).toMatchObject({ ok: false, strict: true });
+  expect(JSON.parse(o.stdout)).toMatchObject({ ok: false, strict: true, error_kind: "source" });
   expectEnvelope(o.key, o.keys);
+});
+
+it("distinguishes an unknown topic, a missing file and a completed gate", async () => {
+  const topic = await runArch(["context", "--for", "dorr", "--json"]);
+  expect(topic.status).toBe(EXIT.USAGE);
+  expect(JSON.parse(topic.stdout)).toMatchObject({ ok: false, error_kind: "arguments", reason: "unknown" });
+  const file = await runArch(["describe", "absent.arch", "--json"], { cwd: dir });
+  expect(file.status).toBe(EXIT.INTERNAL);
+  expect(JSON.parse(file.stdout)).toMatchObject({ ok: false, error_kind: "environment" });
+  const gate = await runArch(["validate", "-", "--strict", "--json"], { input: 'plan "Empty" {}' });
+  expect(gate.status).toBe(EXIT.USER);
+  expect(JSON.parse(gate.stdout)).not.toHaveProperty("error_kind");
+});
+
+it("classifies a bad override separately from an already broken plan", async () => {
+  const kind = async (width: number, set: string) => {
+    const input = `plan "P" { let W = ${width} room at (0,0) size W x 3000 }`;
+    const result = await runArch(["impact", "-", "--set", set, "--json"], { input });
+    return JSON.parse(result.stdout).error_kind;
+  };
+  expect(await kind(4000, "missing=3000")).toBe("arguments");
+  expect(await kind(4000, "W=0")).toBe("arguments");
+  expect(await kind(0, "W=3000")).toBe("source");
+  expect(await kind(4000, "W=3000")).toBeUndefined();
 });
 
 function expectEnvelope(key: string, keys: string[] | null): void {
