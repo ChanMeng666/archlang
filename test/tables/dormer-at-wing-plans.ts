@@ -92,7 +92,7 @@ export const dormerCase = ({ width, dormer: d, wings }: DormerCase): string => `
           i,
         ) => `wall id=w${i} exterior thickness 300 { (${a},0) (${b},0) (${b},4000) (${a},4000) close }
     room id=r${i} polygon (${a},0) (${b},0) (${b},4000) (${a},4000)
-    roof overhang 200 wall w${i} ${slope} pitch ${pitch} eaves ${eaves} ceiling ${eaves - 401}${slope === "ridge y" ? " flat 2400" : ""}`,
+    roof overhang 200 wall w${i} ${slope} pitch ${pitch} eaves ${eaves} ceiling ${eaves - 401}${slope === "ridge y" ? ` flat ${Math.min(2400, eaves - 251)}` : ""}`,
       )
       .join("\n    ")}
     roof overhang 400 wall main ridge x pitch 40 eaves 1720 ceiling 1500 flat 2400 dormer up ${d.from} ${d.to} eaves ${d.eaves} pitch ${d.pitch} ceiling 2400

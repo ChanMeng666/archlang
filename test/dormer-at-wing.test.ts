@@ -194,7 +194,7 @@ describe("a dormer of the wing itself, up to the main roof", () => {
   it.each([
     [
       "the main roof comes up through the wing's beside it",
-      own(plain.replace("eaves 1720 ceiling 1500", "eaves 2640 ceiling 2000"), 3000),
+      own(plain.replace(/ dormer up .*/, "").replace("eaves 1720 ceiling 1500", "eaves 2640 ceiling 2000"), 3000),
     ],
     ["a dormer of the main roof ends there too", own(dormerAtWing(), 3300)],
   ])("where %s, the room is not measured and the drawing says so", (_, src) => {
