@@ -114,7 +114,12 @@ export class SlabCuts {
    * charged first: every edge is read against every other to find the crossings, most of them by their boxes alone (so
    * eight count as one) and the rest in full ({@link PAIR_WORK}), then every stretch between crossings is read against the edges at its height.
    */
-  cut(poly: Polygon, region: readonly Polygon[], mode: "slab" | "roof" = "slab", samples?: readonly Pt[]): SlabSplit | null {
+  cut(
+    poly: Polygon,
+    region: readonly Polygon[],
+    mode: "slab" | "roof" = "slab",
+    samples?: readonly Pt[],
+  ): SlabSplit | null {
     if (samples && samples !== this.arcIndex?.samples) {
       if (!this.charge(samples.length)) return null;
       const points = new Set<string>();
