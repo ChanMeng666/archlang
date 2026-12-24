@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 760 exports (250 values, 510 types), 474 flagged (75 values).
+Totals: 762 exports (252 values, 510 types), 474 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -593,6 +593,8 @@ Totals: 760 exports (250 values, 510 types), 474 flagged (75 values).
 | `DoorSwing` | type | none |
 | `doorLeaves` | value | `packages/archlang-3d`, `test`, `tools` |
 | `doorSwing` | value | `packages/archlang-3d`, `test` |
+| `landingDoorSlot` | value | `packages/archlang-3d` |
+| `landingDoorThreshold` | value | `packages/archlang-3d` |
 
 ## `src/geometry/arc.ts`
 
