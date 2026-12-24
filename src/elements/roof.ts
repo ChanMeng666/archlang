@@ -90,7 +90,7 @@ import type { ResolvedElement, RRoof, RRoofSurface, RWall } from "../ir.js";
 import { MAX_HEIGHT, heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
 import { chargeSteps, type Expr } from "../expr.js";
 import { axisRectangle } from "../geometry/roof-plane.js";
-import { wallHasArc } from "../geometry.js";
+import { hasClosingSegment, wallHasArc } from "../geometry.js";
 import {
   clipHalfPlane,
   cross3,
@@ -251,12 +251,14 @@ function selectRing(n: RoofNode, id: string, ctx: ResolveCtx): RWall | null {
       });
       return null;
     }
-    if (!named.closed) {
+    if (!hasClosingSegment(named)) {
       ctx.diag({
         severity: "error",
         message:
           `Roof "${id}" follows wall "${named.id}", which is not a closed ring — an overhang is ` +
-          `offset from a loop, so the wall needs \`close\` (or use \`roof polygon …\` to state the outline)`,
+          (named.closed
+            ? "offset from a loop, so give the wall at least three points or state the outline with `roof polygon …`"
+            : `offset from a loop, so the wall needs \`close\` (or use \`roof polygon …\` to state the outline)`),
         code: "E_ROOF_WALL",
         span: n.span,
       });
@@ -267,7 +269,9 @@ function selectRing(n: RoofNode, id: string, ctx: ResolveCtx): RWall | null {
   // A courtyard ring `walls from rooms` derived is not a candidate: only the outer ring is
   // the building's eaves line (ADR 0028 §3).
   // A `status demolish` ring (B3a) is not one either: the eaves are those of the walls that stay.
-  const rings = ctx.walls.filter((w) => w.closed && w.category === "exterior" && w._derived?.ring !== "inner");
+  const rings = ctx.walls.filter(
+    (w) => hasClosingSegment(w) && w.category === "exterior" && w._derived?.ring !== "inner",
+  );
   const candidates = rings.filter((w) => w.status !== "demolish");
   if (candidates.length === 1) return candidates[0]!;
   const demolished = candidates.length === 0 && rings.length > 0;

@@ -1090,6 +1090,55 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
   },
   {
+    name: "edit",
+    summary: "change one room's width in the source text, checked against the plan and the locks you name",
+    flags: [
+      {
+        flag: "--room",
+        arg: "<id>",
+        description: "the room, by its written `id=`: a rectangle with its own `at` and `size`, directly in the plan",
+      },
+      {
+        flag: "--set",
+        arg: "<size.w=mm>",
+        description: "the new width between wall centrelines, whole mm in digits only (`size.w=3200`)",
+      },
+      {
+        flag: "--old",
+        arg: "<mm>",
+        description: "the width as written now; refused when the file says another number",
+      },
+      {
+        flag: "--via",
+        arg: "<name>",
+        description:
+          "the top-level `let` the width reads, when it is a name: that `let` changes, and all that reads it can move",
+      },
+      {
+        flag: "--expected-hash",
+        arg: "<sha256>",
+        description:
+          "required: the SHA-256 of the file this change was chosen from, the `source_hash` that `archlang fmt <file.arch> --json` gives without writing; any other bytes are refused with E_STALE_SOURCE (exit 4)",
+      },
+      {
+        flag: "--lock",
+        arg: "<id[,id…]>",
+        description: "written ids that must not change; the edit is refused when one does or cannot be checked",
+      },
+      JSON_FLAG,
+      QUIET_FLAG,
+    ],
+    input: "<file.arch>",
+    output:
+      "the new source on stdout and a report on stderr; the file is never written. Redirect stdout to another file, never onto the plan itself: the shell empties it before it is read. A broken hard `keep` does not stop the edit: the report's first line counts them, also under --quiet, and --json lists them in `impact.keeps.broke`. --json: { ok, written: false, target, reads?, span (UTF-8 bytes), span_unit, old, replacement, source, before_mm, after_mm, impact, locks, source_hash, output_hash }, or { ok: false, written: false, reason, … } with no new source (exit 2)",
+    examples: [
+      {
+        cmd: "archlang edit old.arch --room r_hall --set size.w=3200 --old 3000 --via split --expected-hash <sha256> --lock r_main,w_main --json",
+        note: "widen one room through the `let` its width reads, with two elements that must stay as they are",
+      },
+    ],
+  },
+  {
     name: "impact",
     summary: "change one number: what moved and why, what held, what broke",
     flags: [

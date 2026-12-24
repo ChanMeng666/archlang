@@ -1,5 +1,5 @@
 {
-  "_reason": "RM9.197 on 51ae2dfe6: classify CLI refusals and include suggest source diagnostics",
+  "_reason": "archlang edit (card AF13 step E)",
   "rows": {
     "compile ok": ["bytes", "diagnostics", "format", "ok", "output", "summary"],
     "compile user": ["diagnostics", "error_kind", "format", "ok"],
@@ -130,6 +130,23 @@
     ],
     "reroll ok": ["complete", "ok", "source_hash", "suggestions"],
     "reroll user": ["complete", "diagnostics", "error_kind", "ok", "source_hash", "suggestions"],
+    "edit ok": [
+      "after_mm",
+      "before_mm",
+      "impact",
+      "locks",
+      "ok",
+      "old",
+      "output_hash",
+      "replacement",
+      "source",
+      "source_hash",
+      "span",
+      "span_unit",
+      "target",
+      "written"
+    ],
+    "edit user": ["diagnostics", "error_kind", "locks", "ok", "reason", "side", "source_hash", "written"],
     "impact ok": ["changed", "coverage", "diagnostics", "held", "lets", "ok", "summary", "totals"],
     "impact user": ["diagnostics", "error_kind", "ok"],
     "suggest ok": ["ok", "suggestions"],

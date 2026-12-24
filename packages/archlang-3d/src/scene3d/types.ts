@@ -458,6 +458,8 @@ export interface Level {
   slab?: Um;
   /** The outer rings of the storey's joined wall solid: the building's wall footprint. */
   footprint: Ring3[];
+  /** Interior samples of wall arcs, for slab cuts at a non-default chord tolerance under another storey. */
+  wallArcPoints?: Pt[];
   floors: Floor[];
   walls: Wall[];
   /**

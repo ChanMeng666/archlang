@@ -505,6 +505,12 @@ export interface ElementDef {
    * group's own resolved elements (its own frame), after the last pass and before the group
    * crosses its frame. It charges its own steps and may update `resolved` in place: it was
    * made in this resolution. Its diagnostics are reported with this kind's own.
+   *
+   * A plugin that resolves to a different kind and declares its own `yieldsWalls`
+   * also gets a preparation call before openings resolve. It receives a shallow
+   * copy and the group's elements resolved before the first such alias in this
+   * pass (including its declared dependencies). Only the walls derived from
+   * that copy are kept. Diagnostics come from the full call on the original.
    */
   settle?(resolved: ResolvedElement, own: readonly ResolvedElement[], diag: (d: Diagnostic) => void): void;
   /**

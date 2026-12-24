@@ -1061,6 +1061,8 @@ export interface Follow {
   parts?: WallPart[];
   /** The top in convex pieces, each under one plane, for a section to draw (card RM9.452): the cells the shells are built of. */
   tops?: TopPiece[];
+  /** The full wall band behind protruding trim, used only to decide which rooms screen a carried roof. */
+  wallBand?: () => Polygon;
   /** Distance between the faces of a wall, including over an opening. */
   thickness?: number;
   /** Collect the cells with no height for joint ownership, without triangulating shells. */
@@ -1355,14 +1357,19 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
     return found;
   };
   const asked = new WeakMap<Polygon, Map<number | undefined, Cover[]>>();
-  const overAt = (poly: Polygon, thickness?: number): Cover[] => {
+  const overAt = (poly: Polygon, thickness?: number, wallBand?: () => Polygon): Cover[] => {
+    let contact: Polygon | undefined;
     /** Whether the piece meets a room, asked once however many roofs lie over it. */
     const met = new Map<Polygon, boolean>();
     return covers.flatMap((c): Cover[] => {
       if (c.faces.reduce((s, f) => s + overlapArea(poly, { outer: [...f.ring] }), 0) <= OVERLAP_MIN_UM2) return [];
       if (!c.rooms) return [c];
       // Keep face contacts within the same rounding tolerance as sharesFace.
-      const wall = box(poly.outer);
+      // A proud sill can miss the room that owns the wall. Use the wall for the room mask
+      // and keep using the actual piece for the plane intersection and underside.
+      contact ??= wallBand?.() ?? poly;
+      const band = contact;
+      const wall = box(band.outer);
       const nearby = (room: Polygon) => {
         const b = boxOf(room);
         return (
@@ -1378,8 +1385,8 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
       // A long contact can clear the area threshold yet be too narrow to stand.
       // Keep the wall together on the side with real contact in that case.
       const meet = (p: Polygon) => {
-        if (overlapArea(poly, p) <= OVERLAP_MIN_UM2) return sharesFace(poly, p);
-        const split = cutUnder(poly, [p], "roof");
+        if (overlapArea(band, p) <= OVERLAP_MIN_UM2) return sharesFace(band, p);
+        const split = cutUnder(band, [p], "roof");
         return !split || split.under.some((q) => areaOf(q) > OVERLAP_MIN_UM2 && !thinStrip(q));
       };
       const meets = (p: Polygon) => {
@@ -1392,7 +1399,7 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
       if (!outlined.length) return [{ ...c, rooms: undefined }];
       if (!other.length) return [];
       const { keep, corner = 0 } = c.rooms;
-      const run = thickness && partition(poly, thickness, outlined, other, keep === undefined ? undefined : corner);
+      const run = thickness && partition(band, thickness, outlined, other, keep === undefined ? undefined : corner);
       if (keep !== undefined) {
         const mask = run
           ? { partitionMask: run.sheltered, bends: [...c.bends, ...run.cuts] }
@@ -1656,11 +1663,11 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
     },
     solid: (poly, bottom, e, to, splits) => {
       const pts = new Points();
-      const all = over(poly, to.thickness);
+      const all = to.wallBand ? overAt(poly, to.thickness, to.wallBand) : over(poly, to.thickness);
       const here = to.outside === undefined ? all : shapers(poly, all);
       const roofsOver = here.length > 0 || to.outside !== undefined ? here : covers;
       // Wholly under the roofs: their rounded outer edge is followed past.
-      const whole = to.outside === undefined || share([poly], to.thickness) === 1;
+      const whole = to.outside === undefined || areaOf(poly) - underOf(poly, all) <= OVERLAP_MIN_UM2;
       // Under one roof only its bends matter; two are told apart where each of them ends.
       const lone = whole && roofsOver.length === 1;
       let cells = cut(

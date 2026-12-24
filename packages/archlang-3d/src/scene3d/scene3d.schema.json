@@ -255,6 +255,13 @@
             "$ref": "#/$defs/ring"
           }
         },
+        "wallArcPoints": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/pt"
+          }
+        },
         "floors": {
           "type": "array",
           "items": {
