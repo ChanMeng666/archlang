@@ -29,16 +29,21 @@ function toRect(p: Point, r: RectXYWH): Vec {
  * and any overlap crosses a radius on the way there inside the rectangle.
  */
 export function swingGap(s: DoorSwing, r: RectXYWH): number {
+  const near = toRect(s.hinge, r);
+  return sectorGap(s, r, near, length(near));
+}
+
+/** Reuse the nearest point and its distance when the clearance check already has them. */
+function sectorGap(s: DoorSwing, r: RectXYWH, near: Vec, distance: number): number {
   const h = s.hinge;
-  const near = toRect(h, r);
-  if (vecInCone(near, sub(s.farJamb, h), sub(s.leafEnd, h))) return Math.max(0, length(near) - s.radius);
+  if (vecInCone(near, sub(s.farJamb, h), sub(s.leafEnd, h))) return Math.max(0, distance - s.radius);
 
   // Squared distance to the box is convex along a radius. Its derivative at
   // either end tells us if that end is closest. Otherwise the minimum is the
   // distance to the infinite line, given by the box's projection on its normal.
   const radiusGap = (tip: Point): number => {
     const d = sub(tip, h);
-    if (near.x * d.x + near.y * d.y <= 0) return length(near);
+    if (near.x * d.x + near.y * d.y <= 0) return distance;
     const far = toRect(tip, r);
     if (far.x * d.x + far.y * d.y >= 0) return length(far);
     const n = normal(d);
@@ -81,7 +86,11 @@ function vecInCone(pv: Vec, closed: Vec, open: Vec): boolean {
  */
 export function sectorIntersectsRect(s: DoorSwing, r: RectXYWH, clearance: number): boolean {
   if (clearance > 0) {
-    const gap = swingGap(s, r);
+    // The sector lies inside the full disc. Most pieces clear even that disc.
+    const near = toRect(s.hinge, r);
+    const distance = length(near);
+    if (distance - s.radius >= clearance) return false;
+    const gap = sectorGap(s, r, near, distance);
     return gap === 0 || gap + VERTEX_EPS < clearance;
   }
   const R = s.radius + clearance;

@@ -109,31 +109,18 @@ export const swingObstructed: LintRule = {
             const r = rectOf(f);
             const gap = clr > 0 ? swingGap(s, r) : 0;
             if (gap > VERTEX_EPS) missedPiece = true;
-            return { name: `"${f.label ?? f.category}"`, distance: distPointToRect(s.hinge, r), gap, bound: false };
+            return { name: `"${f.label ?? f.category}"`, distance: distPointToRect(s.hinge, r), gap };
           }),
           ...posts.map((p, k) => {
-            // Only the radius is grown for columns. For an axial leaf the
-            // closest point of each exposed part it meets is in the wedge.
-            const gap = clr > 0 ? p.distance - s.radius : 0;
+            const gap = clr > 0 ? swingGap(s, p.rect) : 0;
             if (gap > VERTEX_EPS) missedColumn = true;
-            // On an oblique host that point can lie outside the wedge.
-            // The radial difference then gives only a lower bound.
-            return {
-              name: k === 0 ? "a column" : "another column",
-              distance: p.distance,
-              gap,
-              bound: !orthogonalHost(d),
-            };
+            return { name: k === 0 ? "a column" : "another column", distance: p.distance, gap };
           }),
         ];
         clearanceOnly = true;
-        const describe = ({ name, distance, gap, bound }: (typeof each)[number], first: boolean): string => {
+        const describe = ({ name, distance, gap }: (typeof each)[number], first: boolean): string => {
           if (gap > VERTEX_EPS) {
-            const have = bound
-              ? `at least ${fmt2(Math.floor(gap * 100) / 100)}`
-              : gap < 0.01
-                ? "less than 0.01"
-                : fmt2(gap);
+            const have = gap < 0.01 ? "less than 0.01" : fmt2(gap);
             // A rounded gap must not read as if it met the requirement.
             const shown = Number(have) >= clr ? `less than ${fmtMessage(clr)}` : have;
             return `the leaf does not touch ${name} (closest gap ${shown} mm)`;
