@@ -831,13 +831,14 @@ export interface SceneSummary {
    */
   bbox: { w: number; h: number };
   /**
-   * Overall extent in mm measured on the **outer wall faces** — the building as a
-   * builder would quote it (a 7000×6000 centerline plan inside a 200 shell is
-   * 7200×6200 outside). Where two straight wall ends form a mitre or bevel, it
-   * follows the drawn corner. Free straight ends keep square caps.
-   * The measurement can differ from the drawn outline and from `dims auto` at
-   * oblique bends within one wall, curved ends (measured without caps), T joints,
-   * junctions of three or more ends, in-line walls and walls too short for a mitre.
+   * Overall extent in mm of room rectangles and **outer wall faces** (a 7000×6000
+   * centerline plan inside a 200 shell is 7200×6200 outside). Where two straight
+   * wall ends form a mitre or bevel, it follows the drawn corner. Free straight
+   * ends keep square caps.
+   * Oblique bends within a wall and curved ends (measured without caps) can differ
+   * from the drawn outline. At T joints, junctions of three or more ends, in-line
+   * walls and walls too short for a mitre the square caps match the drawing but
+   * can differ from `dims auto`.
    * Use `bbox` for authoring coordinates and `bbox_outer` for the building's size.
    */
   bbox_outer: { w: number; h: number };

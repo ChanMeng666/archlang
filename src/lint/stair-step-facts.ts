@@ -37,7 +37,7 @@ export interface StairStepFlight {
   risers: number;
 }
 
-/** One landing between a block stair's flights, in climbing order. */
+/** One landing of a block stair, in climbing order, including any final winders. */
 export interface StairStepLanding {
   /** The tapered steps it is divided into (`landing … winders <n>`); absent on a level landing. */
   winders?: number;
@@ -48,8 +48,8 @@ export interface StairStepLanding {
   /** A winder's going on the walking line, the quarter arc of radius `width / 2` round the inner
    *  corner, over its winders (mm, at 0.001 mm). Present only where winder lines are drawn. */
   walking_line_going_mm?: number;
-  /** The risers climbed before a person stands on it, counted from the foot of the climb (on a
-   *  `dir down` stop, the floor of the storey below): every riser of the flights and landings before
+  /** The risers climbed before a person stands on it, counted from the foot of the climb even on a
+   *  `dir down` stop with no lower storey drawn. Counts every riser of the flights and landings before
    *  it, the last of them the head riser of the flight before it. On a winder landing, the riser onto
    *  its first winder. */
   after_riser: number;
@@ -58,8 +58,8 @@ export interface StairStepLanding {
    *  unrounded (mm, at 0.001 mm). On a winder landing, its first winder's. Present exactly where
    *  `riser_mm` is; otherwise {@link level_omitted} says why. */
   level_mm?: number;
-  /** Why {@link level_mm} is absent: `"no-height"` when the plan writes no storey height, `"dir-down"`
-   *  on a `dir down` stop, whose landings are reported on the storey the stair climbs from. */
+  /** An upward stair omits the level as `"no-height"` only if the whole plan writes no heights.
+   *  A downward stop always uses `"dir-down"`, even on the lowest storey. */
   level_omitted?: "no-height" | "dir-down";
 }
 
@@ -73,11 +73,11 @@ export interface StairStepFact {
   risers: number;
   /** The storey height over {@link risers} (mm, at 0.001 mm): the riser `W_STAIR_RISER_TOO_HIGH`
    *  judges, equal on every flight. Only on a `dir up` stair of a plan that authors its heights:
-   *  a `dir down` stop is the flight from the storey below, reported on the storey it climbs from. */
+   *  a wall height, door head or window sill counts. An unstated storey height defaults to 3000 mm. */
   riser_mm?: number;
   /** Each flight in climbing order; one on a straight stair. */
   flights: StairStepFlight[];
-  /** Each landing between flights in climbing order; none on a straight stair. */
+  /** Each landing in climbing order, including final winders. None on a straight stair. */
   landings: StairStepLanding[];
   /**
    * The clear height over a stair that arrives on THIS storey under the roof of a storey below (product

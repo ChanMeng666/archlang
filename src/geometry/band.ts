@@ -64,7 +64,7 @@ import type { Arc } from "./arc.js";
 import { wallEndsOf } from "../ir/side-tables.js";
 import { arcExtremes, arcOffset, arcOpeningSpan, arcPointAt, arcTangentAt, arcTessellate, spanArc } from "./arc.js";
 import type { WallLike, WallSegment } from "../geometry.js";
-import { distPointToWallSegment, segmentsOfWall } from "../geometry.js";
+import { distPointToWallSegment, segBox, segmentsOfWall } from "../geometry.js";
 import type { GridBox } from "./grid-index.js";
 import { MITER_LIMIT } from "../scene.js";
 import type { Vec2 } from "./intersect.js";
@@ -534,11 +534,29 @@ function through(a: Point, via: readonly Point[] | undefined, b: Point): Edge[] 
 /** Push a point `d` mm along `t` (the square cap at an open end). */
 const along = (p: Point, t: Vec2, d: number): Point => ({ x: p.x + t.x * d, y: p.y + t.y * d });
 
+/** If both spans of the centreline are smaller than the thickness, even a disc of
+ *  half the thickness cannot fit inside the ring. Include the bulge of every arc. */
+function narrowerThanWall(segs: readonly WallSegment[], thickness: number): boolean {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const s of segs) {
+    const b = segBox(s);
+    minX = Math.min(minX, b.minX);
+    minY = Math.min(minY, b.minY);
+    maxX = Math.max(maxX, b.maxX);
+    maxY = Math.max(maxY, b.maxY);
+    if (maxX - minX >= thickness || maxY - minY >= thickness) return false;
+  }
+  return true;
+}
+
 /**
  * The band of one wall as closed edge loops.
  *
  * An OPEN wall gives exactly one loop: the `σ = +1` faces out, an end cap, the `σ = −1`
- * faces back, a start cap. A CLOSED ring gives two — an outer loop and a hole.
+ * faces back, a start cap. A CLOSED ring normally gives an outer loop and a hole.
  *
  * **Every returned loop obeys the ORIENTATION LAW: the wall's material lies on the
  * `+perp` side of travel** (outer loops positive, holes negative). That is not
@@ -625,6 +643,8 @@ export function wallBand(
     // Outer = the larger area, forced positive, so nonzero filling gives a wall ring a real
     // hole however the author wound the wall.
     const [outer, hole] = Math.abs(loopArea(a)) >= Math.abs(loopArea(b)) ? [a, b] : [b, a];
+    // If BOTH spans invert, the inner loop has the winding of a real hole again.
+    if (narrowerThanWall(segs, w.thickness)) return [loopArea(outer) > 0 ? outer : reverseLoop(outer)];
     // Both turn over together, since the inner loop runs the other way of itself. Where the ring is so
     // narrow that its inner face turned inside out it runs the outer's way: it is solid, not a hole.
     return loopArea(outer) > 0 ? [outer, hole] : [reverseLoop(outer), reverseLoop(hole)];
