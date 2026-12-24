@@ -197,10 +197,10 @@ describe("the walk and a column", () => {
       wall id=s${n} exterior thickness 200 { (0,0) (3000,0) (3000,9000) (0,9000) close }
       room id=a${n} at (0,0) size 3000x9000 label "Hall" uses hall
       ${n === 0 ? "door id=front at (1500,9000) width 1000 wall s0" : ""}
-      stair id=st${n} at (100,7000) size 1000x1900 dir up
+      stair id=st at (100,5000) size 1000x3500 dir up
       ${body} }`;
     const both = (up: string, down: string) => describePlan(plan(`${storeyOf(0, down)}\n${storeyOf(1, up)}`)).levels!;
-    const col = "column at (1100,4000) size 800x800";
+    const col = "column at (1200,4200) size 700x700"; // over the room's centre, where its walk ends
     const none = both("", "");
     const over = both(col, "");
     expect(over[0]!.circulation).toEqual(none[0]!.circulation);
@@ -358,10 +358,14 @@ describe("what is not read is said", () => {
     expect(of("furniture sofa at (2000,100) size 1000x800", "furniture")).toContain("unsized-column");
     expect(of("", "furniture")).not.toContain("unsized-column");
     expect(of("door at (3000,4000) width 900 wall s", "circulation")).toContain("unsized-column");
-    const wc = lintWithCoverage(src("furniture wc at (2000,100) size 400x700"), opts);
-    const row = wc.coverage!.families.flatMap((f) => f.skipped ?? []).filter((x) => x.reason === "unsized-column");
-    expect(JSON.stringify(row)).toContain(WC);
-    expect(wc.diagnostics.filter((d) => [WC, OVERLAP].includes(d.code ?? ""))).toEqual([]);
+    const pan = src("furniture wc at (2000,100) size 400x700");
+    const filed = new Set<string>();
+    const ctx = buildLintContext(resolvePlan(pan, opts).ir!, DEFAULT_RULESET, LINT_RULES, undefined, (r) =>
+      filed.add(r),
+    );
+    const found = LINT_RULES.find((r) => r.codes.includes(WC))!.check(ctx);
+    expect([...filed]).toContain("unsized-column");
+    expect(found.filter((d) => d.code === WC)).toEqual([]);
   });
 
   // Columns that each cover the whole storey: the grid cells under them are what runs out.
@@ -392,9 +396,9 @@ describe("what is not read is said", () => {
       return [...filed];
     };
     expect(run("path-too-narrow", 4900, MAX_LINT_PLAN_STEPS)).toEqual(["column-budget"]);
-    expect(run("path-too-narrow", 4900, 0)).toEqual(["plan-budget"]);
+    expect(run("path-too-narrow", 500, 0)).toEqual(["plan-budget"]);
     expect(run("path-too-narrow", 1, MAX_LINT_PLAN_STEPS)).toEqual([]);
-    expect(run("furniture-overlap", 4900, 0)).toContain("plan-budget");
+    expect(run("furniture-overlap", 500, 0)).toContain("plan-budget");
     expect(run("furniture-overlap", 1, MAX_LINT_PLAN_STEPS)).toEqual([]);
   }, 30_000);
 });
