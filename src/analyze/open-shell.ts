@@ -79,7 +79,9 @@ export type DrawnEnds = ReadonlyMap<string, readonly Point[]>;
 
 const endKey = (s: { wallId: string; index: number }): string => `${s.index}|${s.wallId}`;
 
-/** The outline of each end segment that stops on a corner's face instead of a square cap (ADR 0027 §1). */
+/** The outline of each end segment that stops on a corner's face instead of a square cap (ADR 0027 §1).
+ *  A free end, which stops on its own end point, is read out to where its cap would stand: nothing else
+ *  stands there, so only how far a slit is looked for depends on it ({@link beyondFreeEnd}). */
 export function drawnEnds(walls: readonly RWall[]): DrawnEnds {
   const out = new Map<string, readonly Point[]>();
   for (const w of walls) {
@@ -87,8 +89,8 @@ export function drawnEnds(walls: readonly RWall[]): DrawnEnds {
     if (!ends) continue;
     const last = w.points.length - 2;
     for (const index of new Set([0, last])) {
-      const start = index === 0 ? ends.start : undefined;
-      const end = index === last ? ends.end : undefined;
+      const start = index === 0 && !ends.start?.free ? ends.start : undefined;
+      const end = index === last && !ends.end?.free ? ends.end : undefined;
       if (w.arcs?.[index] || !(start || end)) continue;
       const alone = { thickness: w.thickness, closed: false, points: w.points.slice(index, index + 2) };
       const [loop] = wallBand(alone, new PointInterner(), undefined, { start, end });
@@ -117,6 +119,25 @@ export function inDrawnWall(p: Point, s: WallSegment, drawn: DrawnEnds): boolean
   const along = (p.x - s.a.x) * ux + (p.y - s.a.y) * uy;
   const across = Math.abs((p.x - s.a.x) * uy - (p.y - s.a.y) * ux);
   return along >= -h - EPS && along <= len + h + EPS && across <= h + EPS;
+}
+
+/**
+ * How much further (mm) a line entering segment `s` at `p` along `d` runs before it is in the wall as
+ * drawn: 0 where it is there already, more where `p` stands past a free end of `ends`, and `null` where
+ * the line leaves by the side of that end and never is.
+ */
+export function beyondFreeEnd(p: Point, d: Point, s: WallSegment, w: RWall): number | null {
+  const ends = w.closed ? undefined : wallEndsOf(w);
+  const len = Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y);
+  const u = { x: (s.b.x - s.a.x) / len, y: (s.b.y - s.a.y) / len };
+  const along = (p.x - s.a.x) * u.x + (p.y - s.a.y) * u.y;
+  const free = along < 0 ? s.index === 0 && ends?.start?.free : s.index === w.points.length - 2 && ends?.end?.free;
+  const short = along < 0 ? -along : along - len;
+  if (!free || short <= EPS) return 0;
+  const toward = (along < 0 ? 1 : -1) * (d.x * u.x + d.y * u.y);
+  if (toward <= EPS) return null;
+  const across = (p.x - s.a.x) * u.y - (p.y - s.a.y) * u.x + (short / toward) * (d.x * u.y - d.y * u.x);
+  return Math.abs(across) <= s.thickness / 2 + EPS ? short / toward : null;
 }
 
 /** One free end of an open wall: the end point, the point next to it on the wall, the segment they
@@ -170,8 +191,9 @@ function endMeetsWall(
   own: WallSegment,
   drawn: DrawnEnds,
 ): boolean {
-  // An end with a corner's face is one of two walls that meet.
-  if (wallEndsOf(w)?.[end.which === 0 ? "start" : "end"]) return true;
+  // An end with a corner's face is one of two walls that meet; one with its own is free.
+  const face = wallEndsOf(w)?.[end.which === 0 ? "start" : "end"];
+  if (face) return !face.free;
   const tangent = segmentDirAt(own, end.e);
   const d = end.which === 0 ? { x: -tangent.x, y: -tangent.y } : tangent;
   const h = w.thickness / 2;

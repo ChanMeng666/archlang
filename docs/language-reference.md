@@ -1031,8 +1031,10 @@ Where two walls of different thickness share a centreline, the thicker one owns 
 overlap — a thin partition drawn along a thick shell disappears into it rather than
 drawing its own faces inside the poché. Where exactly two straight wall ends meet, the
 corner is the one a single bent wall has, whatever the two thicknesses: outer face to outer
-face and inner to inner, bevelled where the corner is very sharp. Any other wall end is
-square, half the wall's thickness past its last point.
+face and inner to inner, bevelled where the corner is very sharp. A wall end that nothing
+meets stops at its last point, square across the wall (on the radius, for a curve), so a wall is
+as long as it is written. Any other end is square, half the wall's thickness past its last point:
+that is what closes a wall on the face or the centreline of the one it meets.
 
 **Materials** select the hatch pattern: `poche` (default), `concrete`, `brick`,
 `insulation`, `tile`, `none`. An unknown material warns and uses the default.

@@ -33,7 +33,8 @@ it can state exactly, and no copy calls an approximate figure a measurement.
 The room is its own shape (a rectangle, a `room polygon`'s ring, a `room circle`), never its
 bounding box. A wall's **band** is the solid the drawing draws for it before any opening is
 cut, built by `wallBand()` in `src/geometry/band.ts`, the same builder the wall joinery uses:
-its two faces at ± half its thickness, a square cap at a free end, a mitre at each joint
+its two faces at ± half its thickness, square across its last point at an end that nothing meets
+(proposed, see [Free ends](#free-ends-proposed)) and a square cap past any other, a mitre at each joint
 (bevelled past the stroke's mitre limit), and true concentric arcs on a curved run. Where
 exactly two straight ends of separate walls meet, the corner is mitred too (amended by owner
 ruling, 2026-12-23; the rule is in [Corners of two walls](#corners-of-two-walls-owner-ruling-2026-12-23)).
@@ -49,8 +50,8 @@ galleries, so its outer half-band covers about 1.5 m² of each (15.09 → 13.55 
   where the old rule was right the two give the same number (see Consequences).
 - **A wall standing on the floor takes what it stands on**: a drum tangent to a room, a bay
   curving into it, a wall whose centreline is off the edge, a wall across or inside the room.
-- **A wall's free end is drawn square-capped**, half its thickness past the end, and the cap
-  stands on whatever floor is there. Where a thicker wall ends on an edge beside a thinner one,
+- **A wall end that meets another wall is drawn square-capped**, half its thickness past the end, and
+  the cap stands on whatever floor is there. One that nothing meets stops at its last point. Where a thicker wall ends on an edge beside a thinner one,
   its cap takes a little more than the thinner wall's inset, unless the two ends make a corner of
   two walls.
 - **A joint is drawn mitred**, so at an inside (reflex) corner of one wall run the corner
@@ -213,7 +214,7 @@ stop on the line between those two points.
   triangle between the two outer corners.
 - At a right angle two equal walls already drew this corner, so nothing about them moves. Of two
   unequal walls the thicker now stops at the thinner's outer face, and owns the overlap as before.
-- A free end, a T, two walls in line, a curved end, a junction of three or more ends and an end with
+- A free end (but see [Free ends](#free-ends-proposed)), a T, two walls in line, a curved end, a junction of three or more ends and an end with
   another wall running through it keep the square cap. So do both walls when one is too short for the
   mitre (the corner would take more than half its end segment, or more than the wall's own next bend
   leaves of that face), and an end an `open between` clause
@@ -232,3 +233,24 @@ Over the shipped examples only the drawing of `materials` moves: its 300 mm wall
 35 mm proud of the 200 mm and 230 mm walls at the building's corners. No example's areas or
 warnings move. A plan with a room outside such a corner gains a little net area there: 5.84 m²
 becomes 5.85 m² beside a 300 mm and a 100 mm wall.
+
+## Free ends (proposed)
+
+_Awaiting the owner's ruling. The text above is worded for it._
+
+A square cap lets a wall close on another one: on its centreline, on its face, or on an end a small gap
+away. Where nothing stands within the cap it closes nothing, and it is wall nobody wrote: a 200 mm wall
+written 4000 mm long, alone, was drawn 4200 mm long, and a curve grew a straight tail at each end.
+
+An end whose cap touches no wall stops at its last point, square across the wall, or on the radius for a
+curve. "Touches" is asked of the wall solid as it would be drawn with that cap: other walls' faces, bends,
+corners, curves and caps, and the rest of the same wall, within the joinery's 0.015 mm snap.
+
+- An end whose cap touches anything keeps it, with whatever it closes. So a T, a junction of three or
+  more ends, a thickness change in line, a curve running on from a wall and two ends a small gap apart
+  are drawn as before.
+- A cap that touched nothing left no gap, ring or slit open when it goes.
+- Standing and demolished walls are read as two sets, as for corners.
+- `W_WALL_END_SHORT` reports the same ends. Its figure is the slit as now drawn.
+- Up to 64 wall segments a storey the search charges nothing; past that it is charged to the evaluation
+  step meter.

@@ -108,7 +108,8 @@ export function droppedForErrorValue(ir: ResolvedPlan): readonly string[] {
 }
 
 /**
- * What each resolved wall's neighbours make of its two ends (`../geometry/corners.ts`): `null` for a
+ * What each resolved wall's neighbours make of its two ends (`../geometry/corners.ts`), or the point a
+ * free one stops on (`../geometry/free-ends.ts`): `null` for a
  * wall that keeps both square caps. Keyed by the wall's `points` array, which every resolution makes
  * anew: the band readers copy a wall to drop its openings or to carry it into the Scene and share
  * that array, while a copy given other points is another run and must not inherit the corner.

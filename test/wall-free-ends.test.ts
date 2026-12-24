@@ -1,0 +1,396 @@
+/**
+ * `src/geometry/free-ends.ts`: a wall end that nothing meets stops flush on its end point, straight or
+ * curved, and an end whose square cap touches any other wall keeps that cap. The expected figures are the
+ * closed-form ones of the written line and thickness, never a number read back from the module.
+ */
+
+import { describe, expect, it } from "vitest";
+import { type Arc, arcFromChord, arcPointAt } from "../src/geometry/arc.js";
+import { type EdgeLoop, loopArea, loopBBox, loopsContain, PointInterner, wallBand } from "../src/geometry/band.js";
+import { wallCorners } from "../src/geometry/corners.js";
+import { wallEndFaces } from "../src/geometry/free-ends.js";
+import { compile, describe as describePlan, joinWallSet, lint, resolvePlan, toDxf } from "../src/index.js";
+import { evaluationSteps, resolveAll } from "../src/ir.js";
+import { parse } from "../src/parser.js";
+
+type Pt = readonly [number, number];
+type Bow = { r: number; dir: "cw" | "ccw"; major?: boolean };
+interface W {
+  t: number;
+  pts: readonly Pt[];
+  /** The curve of each segment, by index. */
+  bows?: readonly (Bow | undefined)[];
+}
+
+const P = ([x, y]: Pt) => ({ x, y });
+const arcsOf = (w: W): (Arc | undefined)[] | undefined =>
+  w.bows?.map((b, i) => (b ? arcFromChord(P(w.pts[i]!), P(w.pts[i + 1]!), b.r, b.dir, b.major ?? false)! : undefined));
+const hand = (w: W) => ({
+  thickness: w.t,
+  closed: false,
+  points: w.pts.map(P),
+  ...(w.bows ? { arcs: arcsOf(w)! } : {}),
+  material: "poche" as const,
+  hatchScale: 1,
+  hatchAngle: 0,
+  openings: [],
+});
+const outlineOf = (walls: readonly W[]): EdgeLoop[] => joinWallSet(walls.map(hand), [])!.result.outline;
+/** The outline with every end capped square, as it was drawn before free ends stopped flush. */
+const cappedOf = (walls: readonly W[]): EdgeLoop[] => {
+  const corners = wallCorners(walls.map(hand));
+  const intern = new PointInterner();
+  return walls.flatMap((w, i) => wallBand(hand(w), intern, undefined, corners?.[i] ?? null));
+};
+const areaOf = (loops: readonly EdgeLoop[]): number => loops.reduce((a, l) => a + loopArea(l), 0);
+/** Every vertex, rounded to 0.01 mm and sorted. */
+const vertices = (loops: readonly EdgeLoop[]): string[] =>
+  loops
+    .flat()
+    .map((e) => (e.t === "line" ? e.a : e.arc.a))
+    .map((p) => `${+p.x.toFixed(2) + 0},${+p.y.toFixed(2) + 0}`)
+    .sort();
+/** Which ends of each wall stop flush. */
+const freeOf = (walls: readonly W[]): string[] => {
+  const faces = wallEndFaces(walls.map(hand));
+  return walls.map((_, i) => `${faces?.[i]?.start?.free ? "s" : "-"}${faces?.[i]?.end?.free ? "e" : "-"}`);
+};
+
+const LONE: W = { t: 200, pts: [[0, 0], [4000, 0]] }; // biome-ignore format: a plan reads best on one line
+/** A quarter circle of 1000 mm leaving (4000,0) along the x axis. */
+const CURVE: W = { t: 200, pts: [[4000, 0], [5000, 1000]], bows: [{ r: 1000, dir: "cw" }] }; // biome-ignore format: as above
+const plan = (body: string): string => `plan "p" {\n  units mm\n  ${body}\n}\n`;
+const wallsOf = (src: string) => resolvePlan(src).ir!.walls;
+
+describe("a free end stops flush on its end point", () => {
+  it("a lone straight wall is its length by its thickness", () => {
+    expect(vertices(outlineOf([LONE]))).toEqual(["0,-100", "0,100", "4000,-100", "4000,100"]);
+  });
+
+  it("an oblique one is cut square across itself", () => {
+    const loops = outlineOf([{ t: 100, pts: [[0, 0], [3000, 4000]] }]); // biome-ignore format: as above
+    expect(vertices(loops)).toEqual(["-40,30", "2960,4030", "3040,3970", "40,-30"].sort());
+    expect(areaOf(loops)).toBeCloseTo(5000 * 100, 6);
+  });
+
+  it("a lone curve stops on the radius through each end", () => {
+    const loops = outlineOf([CURVE]);
+    expect(vertices(loops)).toEqual(["4000,-100", "4000,100", "4900,1000", "5100,1000"].sort());
+    expect(areaOf(loops)).toBeCloseTo((Math.PI / 4) * (1100 ** 2 - 900 ** 2), 3);
+  });
+
+  it("a curve past a half circle, and one tighter than half its wall", () => {
+    const c: W = { t: 100, pts: [[0, 0], [600, 0]], bows: [{ r: 500, dir: "cw", major: true }] }; // biome-ignore format: as above
+    const sweep = Math.abs(arcsOf(c)![0]!.sweep);
+    expect(sweep).toBeGreaterThan(Math.PI);
+    expect(areaOf(outlineOf([c]))).toBeCloseTo(sweep * 500 * 100, 3);
+    // The inner face has shrunk to the centre: a half disc of 40 + 60 mm.
+    const tight: W = { t: 120, pts: [[0, 0], [40, 40]], bows: [{ r: 40, dir: "cw" }] }; // biome-ignore format: as above
+    expect(freeOf([tight])).toEqual(["se"]);
+    expect(areaOf(outlineOf([tight]))).toBeCloseTo((Math.PI / 4) * 100 ** 2, 3);
+  });
+
+  it("a bent wall keeps its bends and loses only its two caps", () => {
+    const bent: W = { t: 200, pts: [[0, 0], [4000, 0], [4000, 3000]] }; // biome-ignore format: as above
+    expect(vertices(outlineOf([bent]))).toEqual(
+      ["0,-100", "0,100", "3900,100", "3900,3000", "4100,-100", "4100,3000"].sort(),
+    );
+    const bowed: W = { t: 200, pts: [[0, 0], [4000, 0], [5000, 1000]], bows: [undefined, CURVE.bows![0]] }; // biome-ignore format: as above
+    expect(areaOf(outlineOf([bowed]))).toBeCloseTo(4000 * 200 + (Math.PI / 4) * (1100 ** 2 - 900 ** 2), 3);
+  });
+
+  it("whichever end the wall is written from", () => {
+    for (const w of [
+      LONE,
+      CURVE,
+      {
+        t: 150,
+        pts: [
+          [0, 0],
+          [2000, 500],
+          [2500, 2500],
+        ],
+      } satisfies W,
+    ]) {
+      const flip = (b?: Bow): Bow | undefined => b && { ...b, dir: b.dir === "cw" ? "ccw" : "cw" };
+      const back: W = {
+        ...w,
+        pts: [...w.pts].reverse(),
+        ...("bows" in w && w.bows ? { bows: [...w.bows].reverse().map(flip) } : {}),
+      };
+      expect(vertices(outlineOf([back]))).toEqual(vertices(outlineOf([w])));
+    }
+  });
+});
+
+describe("an end whose cap touches a wall keeps it, so no gap opens", () => {
+  const run = (t: number, a: Pt, b: Pt): W => ({ t, pts: [a, b] });
+  const cases: Array<[string, W[], string[]]> = [
+    ["a T on the centreline", [run(200, [0, 0], [4000, 0]), run(100, [2000, 0], [2000, 3000])], ["se", "-e"]],
+    ["an oblique T", [run(200, [0, 0], [6000, 0]), run(200, [2000, 0], [4000, 2000])], ["se", "-e"]],
+    ["a wall stopped on another's face", [run(200, [0, 0], [4000, 0]), run(100, [2000, 100], [2000, 3000])], ["se", "-e"]],
+    ["a wall 50 mm short of another's face", [LONE, run(200, [4150, -2000], [4150, 2000])], ["s-", "se"]],
+    ["a cap that just touches", [LONE, run(200, [4200, -2000], [4200, 2000])], ["s-", "se"]],
+    ["a cap 1 mm clear", [LONE, run(200, [4201, -2000], [4201, 2000])], ["se", "se"]],
+    ["two ends whose caps close the gap between them", [LONE, run(200, [4200, 0], [6000, 0])], ["s-", "-e"]],
+    ["two ends just further apart", [LONE, run(200, [4201, 0], [6000, 0])], ["se", "se"]],
+    ["a corner of two walls", [LONE, run(100, [4000, 0], [4000, 3000])], ["s-", "-e"]],
+    ["three ends on a point", [LONE, run(100, [4000, 0], [4000, 3000]), run(100, [4000, 0], [7000, 500])], ["s-", "-e", "-e"]],
+    ["a thickness change in line", [LONE, run(100, [4000, 0], [8000, 0])], ["s-", "-e"]],
+    ["a thin wall crossing a thick one's cap between its corners", [run(900, [0, 0], [4000, 0]), run(20, [4200, 130], [9000, 130])], ["s-", "-e"]],
+    ["a curve running on from a wall's end", [LONE, CURVE], ["s-", "-e"]],
+    ["a curve landing on a wall", [CURVE, run(200, [5000, -2000], [5000, 4000])], ["s-", "se"]],
+    ["a curve landing square on a wall", [CURVE, run(200, [3000, 1000], [7000, 1000])], ["s-", "se"]],
+    ["a wall landing on a curve", [CURVE, run(200, [4707, 293], [6500, -1500])], ["se", "-e"]],
+    ["a wall stopping short of a curve's outer face", [CURVE, run(100, [4799, 201], [6500, -1500])], ["se", "-e"]],
+    ["a wall inside a curve, clear of it", [CURVE, run(100, [4000, 1000], [4500, 500])], ["se", "se"]],
+    ["a curve's end beside another curve's", [CURVE, { t: 200, pts: [[5000, 1150], [4000, 2150]], bows: [{ r: 1000, dir: "cw" }] }], ["s-", "-e"]],
+    ["the two ends of one curve, nearly a ring", [{ t: 100, pts: [[0, 0], [80, 0]], bows: [{ r: 500, dir: "cw", major: true }] }], ["--"]],
+    ["the two ends of one curve, further apart", [{ t: 100, pts: [[0, 0], [160, 0]], bows: [{ r: 500, dir: "cw", major: true }] }], ["se"]],
+    ["a wall that comes back beside itself", [{ t: 100, pts: [[0, 0], [3000, 0], [3000, 2000], [1000, 2000], [1000, 90]] }], ["s-"]],
+    ["a last run shorter than half the wall", [{ t: 300, pts: [[0, 0], [3000, 0], [3000, 140]] }], ["s-"]],
+    ["the tip of a sharp bend", [run(100, [0, 0], [3000, 0]), { t: 200, pts: [[6000, -1000], [3290, 0], [6000, 1000]] }], ["s-", "se"]],
+  ]; // biome-ignore format: a table reads best one case a line
+  it.each(cases)("%s", (_name, walls, want) => {
+    expect(freeOf(walls)).toEqual(want);
+    // Whatever order they are written in.
+    expect(freeOf([...walls].reverse())).toEqual([...want].reverse());
+  });
+
+  it("leaves the outline round a kept cap alone, curves and straights both ways", () => {
+    for (const [name, walls] of cases) {
+      const now = outlineOf(walls);
+      const free = freeOf(walls);
+      const ends = walls.flatMap((w, i) => [
+        ...(free[i]![0] === "s" ? [{ p: w.pts[0]!, r: w.t }] : []),
+        ...(free[i]![1] === "e" ? [{ p: w.pts[w.pts.length - 1]!, r: w.t }] : []),
+      ]);
+      const away = (v: string): boolean => {
+        const [x, y] = v.split(",").map(Number) as unknown as Pt;
+        return ends.every(({ p, r }) => Math.hypot(p[0] - x, p[1] - y) > r * 0.8);
+      };
+      const before = joinWallSet(
+        walls.map(hand).map((w) => w),
+        [],
+      )!;
+      expect(vertices(before.result.outline).filter(away), name).toEqual(vertices(now).filter(away));
+      // Nothing that was wall anywhere but in a free end's cap has gone.
+      const capped = cappedOf(walls);
+      for (const [i, w] of walls.entries()) {
+        for (const [k, p] of w.pts.entries()) {
+          if (free[i]![0] === "s" && k === 0) continue;
+          if (free[i]![1] === "e" && k === w.pts.length - 1) continue;
+          for (let a = 0; a < 16; a++) {
+            const q = { x: p[0] + w.t * 0.45 * Math.cos(a), y: p[1] + w.t * 0.45 * Math.sin(a) };
+            if (loopsContain(capped, q)) expect(loopsContain(now, q), `${name} ${i} ${k} ${a}`).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
+  it("a run an `open between` clause voids has no free end", () => {
+    const open = { ...hand(LONE), _derived: { open: {} } };
+    expect(wallEndFaces([open])).toBeNull();
+  });
+});
+
+describe("every reader has the same end", () => {
+  const stub = (t: number, how = ""): string =>
+    plan(
+      `wall id=s exterior thickness 200 { (0,0) (6000,0) (6000,5000) (0,5000) close }\n  wall id=p partition thickness ${t}${how} { (3000,0) (3000,2500) }\n  room id=r at (0,0) size 6000x5000 label "Room"`,
+    );
+
+  it("the room gains the floor the cap stood on", () => {
+    // 30 m² less half of 200 mm all round, less the partition from the shell's face to its written end.
+    const net = (6000 - 200) * (5000 - 200) - 300 * (2500 - 100);
+    expect(describePlan(stub(300)).rooms![0]!.net_area_m2).toBe(+(net / 1e6).toFixed(2));
+  });
+
+  it("bbox_outer, the page and the drawing stop on the end point", () => {
+    const src = plan("wall id=a exterior thickness 300 { (0,0) (4000,0) }");
+    expect(describePlan(src).bbox_outer).toEqual({ w: 4000, h: 300 });
+    const box = loopBBox(wallBand(wallsOf(src)[0]!, new PointInterner())[0]!);
+    expect([box.minX, box.maxX]).toEqual([0, 4000]);
+    const curve = plan("wall id=a exterior thickness 200 { (4000,0) arc (5000,1000) radius 1000 cw }");
+    expect(describePlan(curve).bbox_outer).toEqual({ w: 1100, h: 1100 });
+  });
+
+  it("the takeoff's faces are the drawn outline's", () => {
+    const d = describePlan(plan("wall id=a exterior thickness 300 { (0,0) (4000,0) }"), { facts: ["quantities"] });
+    expect(d.quantities!.walls[0]!.length_face_mm).toBe(2 * 4000 + 2 * 300);
+  });
+
+  it("a cloned scene writes the same DXF", () => {
+    const scene = compile(plan("wall id=a exterior thickness 300 { (0,0) (4000,0) (4000,2000) }")).scene!;
+    expect(toDxf(structuredClone(scene))).toBe(toDxf(scene));
+  });
+
+  it("standing and demolished walls are read as two sets", () => {
+    const src = plan(
+      "wall id=a exterior thickness 200 { (0,0) (4000,0) }\n  wall id=b partition thickness 200 status demolish { (4000,-2000) (4000,2000) }",
+    );
+    const box = loopBBox(wallBand(wallsOf(src)[0]!, new PointInterner())[0]!);
+    expect(box.maxX).toBe(4000);
+  });
+
+  it.each(["", " rotate 90", " rotate 180", " rotate 270", " mirror x", " mirror y", " rotate 90 mirror x"])(
+    "a placed component's ends are its own,%s",
+    (how) => {
+      const body = "wall id=a exterior thickness 200 { (0,0) (4000,0) arc (5000,1000) radius 1000 cw }";
+      const walls = wallsOf(plan(`component c() {\n  ${body}\n  }\n  place c() as u at (9000,9000)${how}`));
+      expect(areaOf(joinWallSet(walls, [])!.result.outline)).toBeCloseTo(
+        4000 * 200 + (Math.PI / 4) * (1100 ** 2 - 900 ** 2),
+        2,
+      );
+    },
+  );
+});
+
+describe("openings near a free end", () => {
+  const at = (x: number): string =>
+    plan(`wall id=a exterior thickness 200 { (0,0) (4000,0) }\n  door id=d on a at ${x} width 800`);
+
+  it("leave the pier that is written, and none beyond the end", () => {
+    const loops = joinWallSet(wallsOf(at(3400)), [])!.result.outline;
+    expect(areaOf(loops)).toBeCloseTo((4000 - 800) * 200, 6);
+    expect(Math.max(...loops.map((l) => loopBBox(l).maxX))).toBe(4000);
+  });
+
+  it("a door hard against the end leaves no stub past it", () => {
+    const loops = joinWallSet(wallsOf(at(3600)), [])!.result.outline;
+    expect(areaOf(loops)).toBeCloseTo(3200 * 200, 6);
+    expect(Math.max(...loops.map((l) => loopBBox(l).maxX))).toBe(3200);
+  });
+
+  it("one that runs past the end is still reported, by the same distance", () => {
+    const past = lint(at(3700)).filter((d) => d.code === "W_OPENING_PAST_WALL_END");
+    expect(past.map((d) => d.message)).toEqual([expect.stringContaining("100 mm")]);
+  });
+});
+
+describe("the checks on gaps report what they did", () => {
+  const facing = (x: number, t = 100): string =>
+    plan(
+      `wall id=a exterior thickness ${t} { (0,0) (4000,0) }\n  wall id=b exterior thickness ${t} { (${x},-2000) (${x},2000) }`,
+    );
+  const short = (src: string): string[] =>
+    lint(src)
+      .filter((d) => d.code === "W_WALL_END_SHORT")
+      .map((d) => d.message);
+
+  it("a slit past a free end is reported at its drawn width, thick walls included", () => {
+    // The face of b stands at x - 50: 110 mm past the end, 60 mm past where the cap stood.
+    expect(short(facing(4160))).toEqual([expect.stringContaining("ends 110 mm short")]);
+    // Half of 400 mm either way: 230 mm drawn, 30 mm past the cap.
+    expect(short(facing(4430, 400))).toEqual([expect.stringContaining("ends 230 mm short")]);
+    // Over 100 mm past the cap it is a wall that ends in the open, as before.
+    expect(short(facing(4210))).toEqual([]);
+    expect(short(facing(4100))).toEqual([]);
+  });
+
+  it("two ends facing each other are one slit, measured end to end", () => {
+    const src = plan(
+      "wall id=a exterior thickness 100 { (0,0) (4000,0) }\n  wall id=b exterior thickness 100 { (4130,0) (8000,0) }",
+    );
+    expect(short(src)).toEqual([expect.stringContaining("ends 130 mm short")]);
+  });
+
+  it("a shell closed by its caps keeps its gross area, and an open one its warning", () => {
+    const shell = (gap: number): string =>
+      plan(
+        `wall id=a exterior thickness 300 { (${gap},0) (6000,0) (6000,5000) (0,5000) (0,0) }\n  room id=r at (0,0) size 6000x5000 label "Room" uses living`,
+      );
+    expect(describePlan(shell(290)).totals.gross_internal_area_m2).toBe(+((5700 * 4700) / 1e6).toFixed(2));
+    const open = lint(shell(900)).map((d) => d.code);
+    expect(open).toContain("W_EXTERIOR_RING_OPEN");
+  });
+});
+
+describe("the work is bounded", () => {
+  const apart = (n: number): W[] =>
+    Array.from({ length: n }, (_, i) => ({ t: 100, pts: [[0, i * 400], [3000, i * 400]] })); // biome-ignore format: as above
+
+  it("the scan of a small storey and the index of a large one agree", () => {
+    const mixed = (n: number): W[] =>
+      apart(n).map((w, i) => (i % 3 ? w : { t: 100, pts: [[0, i * 400], [0, i * 400 + 400]] })); // biome-ignore format: as above
+    expect(freeOf(mixed(300)).slice(0, 20)).toEqual(freeOf(mixed(21)).slice(0, 20));
+  });
+
+  it("a small storey spends no step, and a large one's index does", () => {
+    const steps = (n: number): number =>
+      evaluationSteps(
+        resolveAll(
+          parse(
+            plan(
+              apart(n)
+                .map((w, i) => `wall id=w${i} partition thickness 100 { ${w.pts.map((p) => `(${p})`).join(" ")} }`)
+                .join("\n  "),
+            ),
+          ).plan!,
+        ),
+      );
+    expect(steps(20) - steps(10)).toBe(steps(10) - steps(0));
+    expect((steps(400) - steps(200)) / 200).toBeGreaterThan((steps(20) - steps(10)) / 10);
+  });
+
+  it("a wall written twice over draws as one, straight or curved, and a third wall still closes on it", () => {
+    const outline = (body: string) => joinWallSet(wallsOf(plan(body)), [])!.result.outline;
+    const curve = "wall partition thickness 200 { (0,0) arc (2000,2000) radius 2000 }";
+    const straight = "wall partition thickness 200 { (0,0) (4000,0) }";
+    const met =
+      "wall partition thickness 100 { (4000,0) (4000,3000) }\n  wall partition thickness 100 { (4000,0) (7000,0) }";
+    for (const one of [curve, straight, `${straight}\n  ${met}`])
+      expect(outline(`${one}\n  ${one}`)).toEqual(outline(one));
+  });
+
+  it("a crowd of walls is refused by a count, never scanned pair by pair", () => {
+    const fan = Array.from({ length: 6000 }, (_, i) => `wall partition thickness 100 { (0,0) (5000,${i}) }`);
+    const text = plan(fan.join("\n  "));
+    const stop = resolvePlan(text).diagnostics.find((d) => d.code === "E_STEP_LIMIT");
+    expect(text.slice(stop?.span?.start, stop?.span?.end)).toMatch(/^wall partition /);
+  });
+});
+
+describe("against the written line, whatever the walls", () => {
+  /** A small seeded generator (mulberry32): the same walls on every run and platform. */
+  const seeded = (seed: number) => () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  it("a lone wall is every point within half its thickness of its line, square on, and no other", () => {
+    const next = seeded(20261224);
+    const int = (lo: number, hi: number): number => lo + Math.floor(next() * (hi - lo + 1));
+    for (let k = 0; k < 400; k++) {
+      const a: Pt = [int(-5000, 5000), int(-5000, 5000)];
+      const b: Pt = [a[0] + int(400, 6000), a[1] + int(-6000, 6000)];
+      const chord = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const curved = k % 2 === 1;
+      const t = int(50, Math.min(400, Math.floor(chord / 2)));
+      const bow: Bow = {
+        r: Math.ceil(chord * (0.51 + next() * 2)),
+        dir: next() < 0.5 ? "cw" : "ccw",
+        major: next() < 0.3,
+      };
+      const w: W = { t, pts: [a, b], ...(curved ? { bows: [bow] } : {}) };
+      const loops = outlineOf([w]);
+      const arc = arcsOf(w)?.[0];
+      const length = arc ? Math.abs(arc.sweep) * arc.r : chord;
+      expect(areaOf(loops), JSON.stringify(w)).toBeCloseTo(length * t, 1);
+      // Just inside each end is wall, just past it is not.
+      const step = 1 / length;
+      const on = (s: number) =>
+        arc ? arcPointAt(arc, s) : { x: a[0] + (b[0] - a[0]) * s, y: a[1] + (b[1] - a[1]) * s };
+      expect([loopsContain(loops, on(step)), loopsContain(loops, on(1 - step))]).toEqual([true, true]);
+      const past = (from: { x: number; y: number }, by: { x: number; y: number }) => ({
+        x: 2 * from.x - by.x,
+        y: 2 * from.y - by.y,
+      });
+      expect(loopsContain(loops, past(on(0), on(step))), JSON.stringify(w)).toBe(false);
+      expect(loopsContain(loops, past(on(1), on(1 - step))), JSON.stringify(w)).toBe(false);
+    }
+  });
+});

@@ -37,7 +37,7 @@ import { hatchedWalls, hatchesUsed, hatchKey, hatchOf, isNewWork, NEW_WORK_FILL,
 import { PointInterner, SNAP_MM, loopBBox, loopWinding, openingCut, wallBand } from "./geometry/band.js";
 import { overlapIndex } from "./geometry/grid-index.js";
 import type { EdgeLoop } from "./geometry/band.js";
-import { wallCorners } from "./geometry/corners.js";
+import { wallEndFaces } from "./geometry/free-ends.js";
 import { carryWallEnds, wallEndsOf } from "./ir/side-tables.js";
 import type { GridBox } from "./geometry/grid-index.js";
 import type { JoineryCut, JoineryResult, JoineryWall } from "./geometry/joinery.js";
@@ -436,13 +436,13 @@ function joinCounted<W extends JoinableWall>(
 ): JoinedWallSet | null {
   if (walls.length === 0) return null;
   const intern = new PointInterner();
-  const corners = walls.some((w) => wallEndsOf(w) !== undefined) ? null : wallCorners(walls);
+  const faces = walls.some((w) => wallEndsOf(w) !== undefined) ? null : wallEndFaces(walls);
   const jwalls: JoineryWall[] = [];
   const cuts: JoineryCut[] = [];
   const joined: JoinedCut[] = [];
   for (let i = 0; i < walls.length; i++) {
     const w = walls[i]!;
-    const loops = wallBand(w, intern, undefined, corners ? corners[i] : wallEndsOf(w));
+    const loops = wallBand(w, intern, undefined, faces ? faces[i] : wallEndsOf(w));
     if (loops.length > 0) {
       jwalls.push({
         index: i,

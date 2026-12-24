@@ -9,7 +9,7 @@
  *     net = area(room) − area(room ∩ ⋃ wall bands)
  *
  * A wall's band is the solid the drawing draws for it before any opening is cut: its two
- * faces at ± half its thickness, square caps at a free end, mitred (or, past the stroke's
+ * faces at ± half its thickness, a free end flush at its last point, a square cap at any other, mitred (or, past the stroke's
  * mitre limit, bevelled) joints and corners of two straight walls, and true concentric arcs on a curved run —
  * `wallBand()` in `src/geometry/band.ts`, the one band builder the wall joinery uses. A wall
  * on the room's edge therefore takes half of itself out of the room (the inset), a wall

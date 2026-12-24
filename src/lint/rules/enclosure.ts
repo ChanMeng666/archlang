@@ -65,6 +65,7 @@ import {
   END_STATIONS,
   endsOfWall,
   inDrawnWall,
+  beyondFreeEnd,
   isFreeWallEnd,
   drawnEnds,
   isStraightRun,
@@ -1387,12 +1388,16 @@ function scanShortEnds(ctx: LintContext): ShortEnd[] {
       const len = Math.hypot(e.x - from.x, e.y - from.y);
       if (len < EPS) continue;
       const d = { x: (e.x - from.x) / len, y: (e.y - from.y) / len };
-      // The drawn end: the square cap's face, half a thickness past the last point, or the middle of
-      // the face a corner gives it.
+      // Where the search starts: the square cap's face, half a thickness past the last point, or the
+      // middle of the face a corner gives it. A free end is drawn on its last point, and its slit is
+      // looked for from as far out: the thicker the wall, the wider the gap its author may have left
+      // for the wall it runs toward.
       const face = wallEndsOf(w)?.[which === 0 ? "start" : "end"];
-      const tip = face
-        ? { x: (face.plus.x + face.minus.x) / 2, y: (face.plus.y + face.minus.y) / 2 }
-        : { x: e.x + (d.x * w.thickness) / 2, y: e.y + (d.y * w.thickness) / 2 };
+      const own = face?.free ? w.thickness / 2 : 0;
+      const tip =
+        face && !face.free
+          ? { x: (face.plus.x + face.minus.x) / 2, y: (face.plus.y + face.minus.y) / 2 }
+          : { x: e.x + (d.x * w.thickness) / 2, y: e.y + (d.y * w.thickness) / 2 };
       const near = ctx.wallSegs.filter(
         (s) => s.wallId !== w.id && !s.arc && distPointToWallSegment(tip, s) <= limit + s.thickness + 1,
       );
@@ -1407,7 +1412,9 @@ function scanShortEnds(ctx: LintContext): ShortEnd[] {
       if (!hit) continue;
       const other = ctx.ir.walls.find((x) => x.id === hit.s.wallId);
       if (!other) continue;
-      out.push({ wall: w, which, seg, gap: hit.gap, target: hit.s, other });
+      const more = beyondFreeEnd({ x: tip.x + d.x * hit.gap, y: tip.y + d.y * hit.gap }, d, hit.s, other);
+      if (more === null) continue;
+      out.push({ wall: w, which, seg, gap: Math.floor(hit.gap + own + more + EPS), target: hit.s, other });
     }
   }
   return out;
@@ -1415,11 +1422,11 @@ function scanShortEnds(ctx: LintContext): ShortEnd[] {
 
 /**
  * `W_WALL_END_SHORT`: a wall whose free end stops a sliver short of another wall it runs toward,
- * measured on the DRAWING. The renderer caps every free end square, half the wall's thickness
- * beyond its last point, so the drawn end is that cap's face; the rule starts there and walks the
+ * measured on the DRAWING. A cap half the wall's thickness past its last point would close on
+ * anything nearer, so the rule starts from that cap's face and walks the
  * wall's own line on, one millimetre at a time (at most {@link MAX_WALL_GAP_SCAN_MM}), to the
- * first point inside another wall's drawn outline ({@link inDrawnWall}). The step count is the
- * drawn slit, in whole millimetres, reported only when it is above 0 and at most `wallGapMm`: a
+ * first point inside another wall's drawn outline ({@link inDrawnWall}). A step count above 0 and at
+ * most `wallGapMm` is a slit, reported as drawn, from the wall's last point, in whole millimetres: a
  * cap already in or against another wall's outline is a join, not a slit. A wall that ends in the
  * open further off is a stub, a peninsula or a doorway's jamb, never judged.
  *

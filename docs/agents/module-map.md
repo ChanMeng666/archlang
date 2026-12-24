@@ -659,6 +659,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `band.ts` | The **band** of a wall: its two faces, its corners and its caps, as exact edge loops. | none |
 | `clipper.ts` | Optional {@link GeometryBackend} adapter over `clipper2-wasm`. | none |
 | `corners.ts` | **Two-end corners**: where exactly two straight wall ends meet, each end's face is the one a bent wall would have there, so two separate walls draw, and measure, the corner of one (ADR 0027 §1). | charges the step meter |
+| `free-ends.ts` | **Free ends**: a wall end that nothing meets stops flush on its end point, square across the wall (on the radius, for a curve), so a wall is as long as it is written (ADR 0027 §1). | charges the step meter |
 | `grid-index.ts` | Uniform-grid bucket spatial index over axis-aligned boxes. | none |
 | `intersect.ts` | Closed-form intersection and ray-crossing primitives for **wall joinery**. | none |
 | `joinery-classify.ts` | Wall joinery, phase 2: who owns each side of every edge group (`classify`), for `joinWalls` (`./joinery.ts`, whose header gives the four phases). | none |

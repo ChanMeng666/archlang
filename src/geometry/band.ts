@@ -381,15 +381,17 @@ export const tessellateLoops = (loops: readonly EdgeLoop[]): Point[][] => loops.
 /**
  * An open end's face where another wall's end meets it (`./corners.ts`): the points the wall's `+σ`
  * and `−σ` faces run to in place of a square cap, and what the end passes through on its way from
- * the one to the other (a bevelled corner's), if anything.
+ * the one to the other (a bevelled corner's), if anything. `free` when nothing meets the end and it
+ * stops on its own end point (`./free-ends.ts`).
  */
 export interface WallEndFace {
   plus: Point;
   minus: Point;
   via?: readonly Point[];
+  free?: true;
 }
 
-/** The ends of one wall that another wall's end meets; an end not listed is capped square. */
+/** The ends of one wall that another wall's end meets or that nothing does; an end not listed is capped square. */
 export interface WallEnds {
   start?: WallEndFace;
   end?: WallEndFace;
@@ -404,7 +406,7 @@ export interface BandWall {
 }
 
 /** One offset FACE, before it is joined to its neighbours. */
-type Face = { t: "line"; a: Point; b: Point; d: Vec2 } | { t: "arc"; arc: Arc };
+export type Face = { t: "line"; a: Point; b: Point; d: Vec2 } | { t: "arc"; arc: Arc };
 
 /**
  * What {@link wallBand} hands back through its `faces` argument: the segments that have a band,
@@ -413,8 +415,8 @@ type Face = { t: "line"; a: Point; b: Point; d: Vec2 } | { t: "arc"; arc: Arc };
  */
 export interface BandFaces {
   segs?: readonly WallSegment[];
-  plus?: readonly unknown[];
-  minus?: readonly unknown[];
+  plus?: readonly Face[];
+  minus?: readonly Face[];
 }
 
 const asWallLike = (w: BandWall): WallLike => ({
@@ -426,8 +428,8 @@ const asWallLike = (w: BandWall): WallLike => ({
   ...(w.arcs ? { arcs: w.arcs } : {}),
 });
 
-const faceStart = (f: Face): Point => (f.t === "line" ? f.a : f.arc.a);
-const faceEnd = (f: Face): Point => (f.t === "line" ? f.b : f.arc.b);
+export const faceStart = (f: Face): Point => (f.t === "line" ? f.a : f.arc.a);
+export const faceEnd = (f: Face): Point => (f.t === "line" ? f.b : f.arc.b);
 const faceToEdge = (f: Face): Edge => (f.t === "line" ? { t: "line", a: f.a, b: f.b } : { t: "arc", arc: f.arc });
 
 /**
@@ -436,7 +438,7 @@ const faceToEdge = (f: Face): Edge => (f.t === "line" ? { t: "line", a: f.a, b: 
  * For an arc the delta is `−sign(sweep)·σ·h` — see the header for the derivation, and
  * `test/band.test.ts`'s tangent-continuity case for the pin.
  */
-function offsetFace(seg: { a: Point; b: Point; arc?: Arc }, sigma: 1 | -1, h: number): Face {
+export function offsetFace(seg: { a: Point; b: Point; arc?: Arc }, sigma: 1 | -1, h: number): Face {
   if (seg.arc) {
     const delta = -Math.sign(seg.arc.sweep) * sigma * h;
     return { t: "arc", arc: arcOffset(seg.arc, delta) };
@@ -579,7 +581,7 @@ function narrowerThanWall(segs: readonly WallSegment[], thickness: number): bool
  * pinch — which is what a drawing wants: the poché is solid there, rather than carrying
  * a hole the wall does not have.
  *
- * `ends` is what the wall's neighbours make of its two ends (`./corners.ts`), a resolved wall's own
+ * `ends` is what the wall's neighbours make of its two ends (`./corners.ts`, `./free-ends.ts`), a resolved wall's own
  * unless the caller has worked out others: every reader of a wall's band gets the same corner.
  */
 export function wallBand(
@@ -655,7 +657,8 @@ export function wallBand(
   // BOTH caps are applied before the run is read: `capEnd` MUTATES a line face in place
   // (that is what keeps a lone straight segment to exactly four points), so reading the
   // run between the two calls would emit the un-extended face and lose the far cap.
-  // An end another wall's end meets stops on the corner's face instead (`./corners.ts`).
+  // An end another wall's end meets stops on the corner's face instead (`./corners.ts`), and one that
+  // nothing meets on its own end point (`./free-ends.ts`).
   const sideRun = (side: { faces: Face[]; bevels: Map<number, boolean> }, at: "plus" | "minus"): Edge[] => {
     const head = capEnd(side.faces, "start", h, first.arc, ends?.start?.[at]);
     const tail = capEnd(side.faces, "end", h, last.arc, ends?.end?.[at]);
@@ -686,8 +689,9 @@ export function wallBand(
  * a real arc between them instead of a dragged first chord. Where the inner face has
  * shrunk to the centre it has no tangent, and the wall's own `curve` gives it.
  *
- * `to` is where the face runs instead when another wall's end meets this one, always on a line face
- * (`./corners.ts` joins straight ends only).
+ * `to` is where the face runs instead when another wall's end meets this one (always on a line face:
+ * `./corners.ts` joins straight ends only) or when nothing does (`./free-ends.ts`): a curve's face then
+ * already ends there.
  */
 function capEnd(faces: Face[], which: "start" | "end", h: number, curve: Arc | undefined, to?: Point): Edge[] {
   const idx = which === "start" ? 0 : faces.length - 1;
@@ -697,6 +701,7 @@ function capEnd(faces: Face[], which: "start" | "end", h: number, curve: Arc | u
     else faces[idx] = { ...f, b: to ?? along(f.b, f.d, h) };
     return [];
   }
+  if (to) return [];
   const own = f.arc.r > 0 || !curve ? f.arc : curve;
   if (which === "start") {
     const t = arcTangentAt(own, own.a);

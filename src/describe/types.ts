@@ -833,8 +833,8 @@ export interface SceneSummary {
   /**
    * Overall extent in mm of room rectangles and **outer wall faces** (a 7000×6000
    * centerline plan inside a 200 shell is 7200×6200 outside). Where two straight
-   * wall ends form a mitre or bevel, it follows the drawn corner. Free straight
-   * ends keep square caps.
+   * wall ends form a mitre or bevel, it follows the drawn corner. Straight ends
+   * that nothing meets stop at their last point.
    * Oblique bends within a wall and curved ends (measured without caps) can differ
    * from the drawn outline. At T joints, junctions of three or more ends, in-line
    * walls and walls too short for a mitre the square caps match the drawing but
