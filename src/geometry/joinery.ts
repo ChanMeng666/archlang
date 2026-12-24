@@ -224,12 +224,12 @@ interface Tagged {
 export type KeyOf = (p: Point) => string;
 
 /** A fresh per-call {@link KeyOf}. Exported for `test/joinery-split-oracle.test.ts` only. */
-export function keyMemo(): KeyOf {
+export function keyMemo(intern?: PointInterner): KeyOf {
   const memo = new Map<Point, string>();
   return (p) => {
     let k = memo.get(p);
     if (k === undefined) {
-      k = pointKey(p);
+      k = intern ? intern.key(p) : pointKey(p);
       memo.set(p, k);
     }
     return k;
@@ -847,6 +847,9 @@ function finishLoops(chains: Chain[], key: KeyOf): EdgeLoop[] {
  * The join
  * ------------------------------------------------------------------------- */
 
+/** Scale for separating intersections of nearly coincident retraced faces. */
+export const RETRACE_PRECISION = 10_000;
+
 /**
  * Join a set of wall bands into one outline plus one fill region per material group.
  *
@@ -861,11 +864,15 @@ export function joinWalls(
   groups: readonly string[],
   faces?: readonly string[],
   work?: CompileWork,
+  retraced = false,
 ): JoineryResult {
   const empty: JoineryResult = { outline: [], fills: groups.map((group) => ({ group, loops: [] })) };
   if (walls.length === 0) return empty;
 
-  const intern = new PointInterner();
+  // Intersections between distinct retraced faces can sit within a normal
+  // snap of a corner. Keep them distinct to a millionth of a millimetre,
+  // with matching keys and probe distances throughout the join.
+  const intern = new PointInterner(retraced ? RETRACE_PRECISION : 1);
 
   /**
    * Re-intern an incoming edge's endpoints through THIS call's interner.
@@ -920,14 +927,14 @@ export function joinWalls(
   if (universe.length === 0) return empty;
 
   const pieces = splitAll(universe, intern, work);
-  const key = keyMemo();
+  const key = keyMemo(intern);
 
   // GROUP the sub-edges by canonical key. This is the deduplication (a face two walls
   // share is emitted once) and it happens BEFORE classification, so N coincident sub-edges
   // cost one pair of readings rather than N.
   const edgeGroups = groupEdges(pieces, key);
 
-  const classified = classify(edgeGroups, wallsSorted, cutsSorted, faces, work);
+  const classified = classify(edgeGroups, wallsSorted, cutsSorted, faces, work, intern.fuse);
 
   // Shared by every pass below.
   const budget = { left: SETTLE_WORK };
