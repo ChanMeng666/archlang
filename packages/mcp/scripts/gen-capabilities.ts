@@ -272,7 +272,9 @@ export async function renderCapabilities(): Promise<string> {
     `- No tool writes a file or reaches anything outside the server: each returns text${viaCompile.includes("png") ? " (or, for `png`, an image)" : ""}.`,
     ...(outsideMcp.length > 0 ? [`- The MCP \`compile\` tool does not return ${ids(outsideMcp, " or ")}.`] : []),
     ...(optional.length > 0
-      ? [`- In Node.js, ${ids(optional.map((f) => f.id))} need an optional dependency the zero-dependency core does not install.`]
+      ? [
+          `- In Node.js, ${ids(optional.map((f) => f.id), " and ")} each need an optional dependency the zero-dependency core does not install.`,
+        ]
       : []),
     `- ${PNG_HOSTED.charAt(0).toUpperCase()}${PNG_HOSTED.slice(1)}`,
     "",

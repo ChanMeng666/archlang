@@ -805,7 +805,12 @@ function main(): number {
       ["no-ring", base, [...data.slice(0, ring), ...data.slice(nextEntity(data, ring))], "missing A-AREA loops"],
       ["invalid-json", base, setGroup(data, ring, "1000", "["), "invalid A-AREA XDATA"],
       ["invalid-pair", base, setGroup(data, ring, "1000", '["left",1]'), "invalid A-AREA XDATA (expected [id, label])"],
-      ["shifted", zero, square("10 1000 20 0 10 2000 20 0 10 2000 20 -1000 10 1000 20 -1000"), "wrong A-AREA vertex for"],
+      [
+        "shifted",
+        zero,
+        square("10 1000 20 0 10 2000 20 0 10 2000 20 -1000 10 1000 20 -1000"),
+        "wrong A-AREA vertex for",
+      ],
       ["mirrored", zero, square("10 0 20 0 10 1000 20 0 10 1000 20 1000 10 0 20 1000"), "wrong A-AREA vertex for"],
       ["extra-corner", zero, setGroup(extraCorner, smallRing, "90", "5"), "wrong A-AREA vertex count"],
       ["equal-area-swap", arcPage, swappedBows, "wrong A-AREA vertex for b.bow"],

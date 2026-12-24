@@ -64,7 +64,7 @@ The hosted server (https://mcp.archlang.uk/mcp) adds:
 - ArchLang does not read images. Text is the only input; the first guide above says how an assistant that sees images writes the text.
 - No tool writes a file or reaches anything outside the server: each returns text (or, for `png`, an image).
 - The MCP `compile` tool does not return `dxf` or `pdf`.
-- In Node.js, `pdf`, `png` need an optional dependency the zero-dependency core does not install.
+- In Node.js, `pdf` and `png` each need an optional dependency the zero-dependency core does not install.
 - Format "png" is unavailable on the hosted server, which has no image renderer: use format "svg", or GET /svg/<payload> on the hosted server for an image URL.
 
 ## Limits
