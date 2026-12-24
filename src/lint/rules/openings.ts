@@ -97,7 +97,7 @@ import {
   sameSeg,
   standingJunctionSpans,
 } from "../../opening-junctions.js";
-import { relationalClause } from "../../opening-relation.js";
+import { relationalClause } from "../relational-clause.js";
 import { cite } from "../rule-ref.js";
 import {
   type InLineView,
