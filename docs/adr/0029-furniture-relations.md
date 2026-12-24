@@ -210,7 +210,9 @@ undeclared piece is judged exactly as before.
 - `facing: "<target id>"` for §3 (the derived turn is the row's existing `rotate`); inside a
   `place`d instance the id is namespaced as the row's own id is;
 - `clear: { front?: { declared, measured }, sides?: { declared, measured } }` for §4, `measured`
-  being the §4 measure (the smaller of the two sides).
+  being the §4 measure (the smaller of the two sides). A zone also carries
+  `columns_omitted: "budget" | "plan-budget"` when the step budget ran out before the columns were
+  read (as a room's `adjacent_omitted`); `measured` is then the depth to everything else.
 
 Plan JSON gains `against_edge`, `facing`, `clear_front` and `clear_sides` on `FurnitureJson`,
 additive, and round-trips them; a payload with `facing` re-emits `facing <id>` and not its

@@ -142,7 +142,7 @@ import { type Adjacency, MAX_ADJACENCY_PLAN_STEPS, meteredAdjacency } from "./de
 import { noteAnalysisSteps } from "./analysis-steps.js";
 import { roomSummaries } from "./describe/rooms.js";
 import { doorSummaries, openingSummaries, windowSummaries } from "./describe/openings.js";
-import { furnitureSummaries } from "./describe/furniture.js";
+import { copyFurnitureRows, furnitureSummaries } from "./describe/furniture.js";
 import { MAX_LINT_PLAN_STEPS, type PlanSteps } from "./lint/plan-steps.js";
 import { r2, r3 } from "./describe/shared.js";
 import { blockStairFacts, buildVerticalReport, shaftArrivalSeeds } from "./describe/verticals.js";
@@ -709,8 +709,10 @@ function summarizeStorey(
   const openings: OpeningSummary[] = openingSummaries(openingEls, roomRects, tol, heights);
 
   const columnEls = ir.elements.filter((e): e is RColumn => e.kind === "column");
-  const furniture: FurnitureSummary[] =
-    pieces?.byStorey.get(ir) ?? furnitureSummaries(furnEls, ir.walls, doorEls, columnEls, pieces?.plan);
+  const measured = pieces?.byStorey.get(ir);
+  const furniture: FurnitureSummary[] = measured
+    ? copyFurnitureRows(measured)
+    : furnitureSummaries(furnEls, ir.walls, doorEls, columnEls, pieces?.plan);
   pieces?.byStorey.set(ir, furniture);
 
   const verticals: VerticalSummary[] = verticalEls.map((v) => ({

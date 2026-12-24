@@ -55,7 +55,8 @@ import {
   requiresWall,
 } from "../fixtures-catalog.js";
 import { doorLeaves, segmentsOfWall, type WallSegment } from "../geometry.js";
-import { arcSteps } from "../geometry/arc.js";
+import { type Arc, arcLength, arcSteps } from "../geometry/arc.js";
+import { arcOpeningVoid } from "../geometry/arc-band.js";
 import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
 import { pointInPolygon, RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
@@ -239,6 +240,12 @@ function takeFront(ctx: PlacementContext, steps: number): boolean {
   ctx.skip("hint-budget");
   return false;
 }
+/** Whether that allowance has refused a read: every later one on the storey then goes unread too. */
+const frontSpent = (ctx: PlacementContext): boolean =>
+  !ctx.payPlacement && (ctx.frontAllowance ?? trialAllowance(ctx)).refused.size > 0;
+/** Whether the storey's suggested positions can no longer be checked: each is refused, and the hint must
+ *  say it was not verified, never that there is no room. */
+export const placementsSpent = (ctx: LintContext): boolean => trialAllowance(ctx).refused.size > 0;
 const readSteps = (reads: number): number => Math.ceil(reads / RING_READS_PER_STEP);
 
 /** What the walls say of one piece, read once per piece and storey: {@link inFront} asks for
@@ -302,9 +309,41 @@ const DEMOLISHED = new WeakMap<readonly WallSegment[], ReadonlySet<string>>();
 /** Thrown inside {@link screenOf} when the allowance is short, so a half-made wall cut is never kept. */
 const UNREAD = new Error("the front allowance is short");
 
+/** The parts of a curved wall that its doorways and cased openings leave, as shares of its sweep. */
+function solidOfArc(
+  ctx: LintContext,
+  seg: WallSegment & { arc: Arc },
+  pay: (steps: number) => void,
+): [number, number][] {
+  const { arc, thickness } = seg;
+  pay(ctx.doors.length + ctx.openings.length);
+  const len = arcLength(arc);
+  const voids: [number, number][] = [];
+  for (const { at, width } of [...ctx.doors, ...ctx.openings]) {
+    const cut = arcOpeningVoid(arc, at, width, thickness);
+    if (!cut) continue;
+    const [lo, hi] = [cut[0] / len, cut[1] / len];
+    voids.push([lo, hi]);
+    // On a full circle an opening can run past the point where the sweep starts and ends.
+    if (Math.abs(arc.sweep) >= 2 * Math.PI - VERTEX_EPS) voids.push([lo - 1, hi - 1], [lo + 1, hi + 1]);
+  }
+  pay(voids.length * Math.ceil(Math.log2(voids.length + 1)));
+  voids.sort((p, q) => p[0] - q[0]);
+  const solid: [number, number][] = [];
+  let from = 0;
+  for (const [lo, hi] of voids) {
+    if (lo > from) solid.push([from, Math.min(lo, 1)]);
+    from = Math.max(from, hi);
+    if (from >= 1) return solid;
+  }
+  solid.push([from, 1]);
+  return solid;
+}
+
 /** The walls that stand in the front of `f`: doorways and cased openings cut out, as beside a WC, and
  *  a `status demolish` wall left out, since it screens nothing once it is gone. A curved wall is read as
- *  the chords' quads, each drawn out to hold its whole piece of the band. */
+ *  the chords' quads of what its doorways leave ({@link solidOfArc}), each drawn out to hold its whole
+ *  piece of the band. */
 function screenOf(ctx: PlacementContext, f: FrontOf): readonly ScreenBody[] | "many" | "unread" {
   const pay = (steps: number): void => {
     if (!takeFront(ctx, steps)) throw UNREAD;
@@ -348,15 +387,22 @@ function screenOf(ctx: PlacementContext, f: FrontOf): readonly ScreenBody[] | "m
       if (c.y + far < zone.y || c.y - far > zone.y + zone.h) continue;
       const n = arcSteps(seg.arc);
       pay(n);
-      const outer = (r + seg.thickness / 2) / Math.cos(sweep / n / 2);
       const inner = Math.max(0, r - seg.thickness / 2);
-      const at = (i: number, d: number): Point => {
-        const th = start + (sweep * i) / n;
+      const at = (share: number, d: number): Point => {
+        const th = start + sweep * share;
         return { x: c.x + d * Math.cos(th), y: c.y + d * Math.sin(th) };
       };
       let meets = false;
-      for (let i = 0; i < n; i++)
-        if (add([at(i, outer), at(i + 1, outer), at(i + 1, inner), at(i, inner)], true)) meets = true;
+      for (const [from, to] of solidOfArc(ctx, { ...seg, arc: seg.arc }, pay)) {
+        const chords = Math.ceil(n * (to - from));
+        const step = (to - from) / chords;
+        const outer = (r + seg.thickness / 2) / Math.cos((sweep * step) / 2);
+        for (let i = 0; i < chords; i++) {
+          const s = from + i * step;
+          const e = s + step;
+          if (add([at(s, outer), at(e, outer), at(e, inner), at(s, inner)], true)) meets = true;
+        }
+      }
       if (meets && ++walls > MAX_SCREEN_WALLS) return "many";
     }
     return out;
@@ -393,6 +439,7 @@ function screened(
   hi: number,
 ): boolean | "curved" | "many" | "unread" {
   if (gap <= VERTEX_EPS) return false;
+  if (frontSpent(ctx)) return "unread";
   const facts = wallFacts(ctx, f);
   if (facts.screen === undefined) {
     const read = screenOf(ctx, f);
@@ -741,6 +788,10 @@ export function placementClear(
   self?: RFurniture,
 ): boolean {
   const pay = ctx.payPlacement;
+  if (!pay && placementsSpent(ctx)) {
+    ctx.skip("hint-budget");
+    return false;
+  }
   for (const s of ctx.wallSegs) {
     if (wallIntrusionDepth(fr, s, ctx.wallOpenings, pay) > WALL_COLLISION_SLACK_MM) return false;
   }
@@ -776,7 +827,7 @@ export function placementClear(
     const c = frontClearanceMm(f.category);
     if (c > 0 && blocksFrontAt(ctx, f, c, piece, self)) return false;
   }
-  if (!pay && trialAllowance(ctx).refused.size > 0) return false;
+  if (!pay && placementsSpent(ctx)) return false; // refused just now, and filed there
   // The clearance family (PS2.11a/b/e, PS2.46): a WC's sides, a piece beside a WC, a tall unit or a
   // hob over a window, a hob with a tall unit beside it.
   return clearancesClear(ctx, fr, category, rotate, self, pay);
@@ -918,7 +969,7 @@ export function pasteFixture(
         }
       }
     }
-    return { failure: walled ? "no-room" : "no-wall" };
+    return { failure: !walled ? "no-wall" : placementsSpent(ctx) ? "unverified" : "no-room" };
   }
 
   // A ring of the room's own: its `poly` (a polygon's vertices, a circle's or an arc-edged room's
@@ -976,6 +1027,7 @@ export function pasteFixture(
       if (g > 0 && fits(exact, edge)) offGrid = true;
     }
   }
+  if (walled && placementsSpent(ctx)) return { failure: "unverified" };
   return { failure: offGrid ? "grid-offset" : walled ? "no-room" : "no-wall" };
 }
 

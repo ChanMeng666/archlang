@@ -21,7 +21,7 @@ import type { RColumn, RDoor, RFurniture, RWall } from "./ir.js";
 import { solidFurniture } from "./fixtures-catalog.js";
 import type { BBox } from "./geometry/rect.js";
 import { polygonSignedArea2, rectRing, RING_READS_PER_STEP } from "./geometry/polygon.js";
-import type { StoreyAllowance } from "./lint/plan-steps.js";
+import type { StepStop, StoreyAllowance } from "./lint/plan-steps.js";
 import type { RectEdge } from "./fixture-orientation.js";
 import { hasColumnBox } from "./plugin-shape.js";
 
@@ -410,14 +410,14 @@ function nearestColumn(
 
 /** The measured clear depth of a declared zone of `f`: the smallest of its strips (both
  *  sides for `sides`), and what set it. The columns are read only when `allowance` has the steps for
- *  them; when it is short `columnsOmitted` says so, and the depth is the one to everything else. */
+ *  them; when it is short `columnsOmitted` says which count was, and the depth is the one to everything else. */
 export function measureClear(
   f: RFurniture,
   zone: "front" | "sides",
   depth: number,
   world: DeclaredWorld,
-  allowance: Pick<StoreyAllowance, "take">,
-): { measured: number; by: DeclaredObstacle | null; columnsOmitted?: true } {
+  allowance: Pick<StoreyAllowance, "take" | "stop">,
+): { measured: number; by: DeclaredObstacle | null; columnsOmitted?: StepStop } {
   const rect = { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h };
   let out: { measured: number; by: DeclaredObstacle | null } | undefined;
   const strips = clearStrips(rect, f.rotate, zone, depth);
@@ -431,5 +431,5 @@ export function measureClear(
     const tie = m.measured === out?.measured && out.by?.kind === "column" && m.by !== null && m.by.kind !== "column";
     if (out === undefined || m.measured < out.measured || tie) out = m;
   }
-  return readable ? out! : { ...out!, columnsOmitted: true };
+  return readable ? out! : { ...out!, columnsOmitted: allowance.stop! };
 }

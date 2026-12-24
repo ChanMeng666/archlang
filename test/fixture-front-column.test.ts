@@ -6,11 +6,20 @@
 
 import { describe, expect, it } from "vitest";
 import { resolvePlan } from "../src/analyze.js";
+import { MAX_EVAL_STEPS } from "../src/expr.js";
+import { clearWorldOf, measureClear } from "../src/furniture-relation.js";
+import type { RFurniture } from "../src/ir.js";
 import { compile, describe as describePlan, finish, lint, lintWithCoverage, type ElementDef } from "../src/index.js";
 import { furnitureSummaries } from "../src/describe/furniture.js";
 import { buildLintContext, type LintRule } from "../src/lint/context.js";
-import { MAX_SCREEN_WALLS, blocksFrontAt, frontBlockers, placementClear } from "../src/lint/fixture-paste.js";
-import { MAX_LINT_PLAN_STEPS } from "../src/lint/plan-steps.js";
+import {
+  MAX_SCREEN_WALLS,
+  blocksFrontAt,
+  frontBlockers,
+  pasteFixture,
+  placementClear,
+} from "../src/lint/fixture-paste.js";
+import { MAX_LINT_PLAN_STEPS, storeyAllowance } from "../src/lint/plan-steps.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { lintStoreys } from "../src/lint/storeys.js";
@@ -461,6 +470,14 @@ describe("a wall between a fixture and an appliance (RM9.470 (1))", () => {
     const both = room(`${sink}\n${split}\n${fridge}`);
     expect(front(both)).toEqual([]);
     expect(JSON.stringify(lintWithCoverage(both).coverage)).toContain('"curved-front-wall"');
+    // A doorway or a cased opening in a curved wall is a gap, as in a straight one.
+    const host = "wall id=w partition thickness 100 { (0,900) arc (6000,900) radius 40000 }";
+    const holed = (hole: string) => room(`${sink}\n${host}\n${hole}\n${fridge}`);
+    expect(front(holed(""))).toEqual([]);
+    expect(front(holed("door on w at 2400 width 800"))).toMatchObject(at350);
+    expect(front(holed("opening on w at 2350 width 300"))).toMatchObject(at350);
+    expect(front(holed("door on w at 4500 width 800"))).toEqual([]);
+    expect(front(holed("window on w at 2400 width 800"))).toEqual([]);
     // An arch over the fridge, its legs at each side, stands between nothing.
     expect(front(clip("(1800,1000) arc (2900,1000) radius 560"))).toMatchObject(at350);
     // A curved wall clear of the stretch between the two changes nothing.
@@ -571,13 +588,27 @@ describe("the work, as counts", () => {
     };
     const sides = { declared: 100, measured: 100 };
     expect(facts(6)).toEqual({ front: { declared: 550, measured: 200 }, sides });
-    expect(facts(5)).toEqual({ front: { declared: 550, measured: 200 }, sides: { ...sides, columns_omitted: true } });
-    expect(facts(1).front).toEqual({ declared: 550, measured: 550, columns_omitted: true });
+    expect(facts(5)).toEqual({
+      front: { declared: 550, measured: 200 },
+      sides: { ...sides, columns_omitted: "plan-budget" },
+    });
+    expect(facts(1).front).toEqual({ declared: 550, measured: 550, columns_omitted: "plan-budget" });
+    // The storey's own allowance spent is the other reason.
+    const allowance = storeyAllowance(undefined);
+    allowance.take(MAX_EVAL_STEPS);
+    const world = clearWorldOf(of("furniture"), ir!.walls, [], of("column"));
+    const [f] = of<RFurniture>("furniture");
+    expect(measureClear(f!, "front", 550, world, allowance)).toMatchObject({ measured: 550, columnsOmitted: "budget" });
     // A plan inside the total carries no new key, on any storey.
     const two = storeys(2, `${sink} clear front 550\n${sinkCol(300)}`);
     const { levels, furniture } = describePlan(two);
     for (const rows of [furniture, ...levels!.map((l) => l.furniture)])
       expect(rows[0]!.clear).toEqual({ front: { declared: 550, measured: 300 } });
+    // The top level repeats the lowest storey in rows of its own.
+    expect(furniture).toEqual(levels![0]!.furniture);
+    furniture[0]!.clear!.front!.measured = 1;
+    furniture.pop();
+    expect(levels![0]!.furniture[0]!.clear!.front!.measured).toBe(300);
   });
 
   it("charges the walls read for a front, once, and each wall an appliance is compared with", () => {
@@ -625,6 +656,54 @@ describe("the work, as counts", () => {
     expect(a.spent).toBeGreaterThan(0);
     expect(work(src, [wcRule, furnClearance]).spent).toBe(a.spent);
     expect(work(src, [furnClearance]).spent + work(src, [wcRule]).spent).toBeGreaterThan(a.spent);
+  });
+
+  it("asks for no more walls once the allowance has refused", () => {
+    const { ir } = resolvePlan(
+      room(`${sink}\nwall partition thickness 100 { (0,850) (6000,850) }
+        ${times(50, () => "furniture fridge at (2000,1050) size 700x700 rotate 180")}`),
+    );
+    const ctx = buildLintContext(ir!, DEFAULT_RULESET, []);
+    let asked = 0;
+    const refused = new Set<"budget">();
+    const take = () => {
+      asked++;
+      refused.add("budget");
+      return false;
+    };
+    const [f, ...fridges] = ctx.furniture;
+    expect(frontBlockers({ ...ctx, frontAllowance: { take, refused } }, f!, 550, fridges)).toHaveLength(50);
+    expect(asked).toBe(1);
+  });
+
+  it("says a place was not checked, never that there is no room, once the budget is spent", () => {
+    const bath = storeys(
+      2,
+      `wall exterior thickness 200 { (0,0) (2400,0) (2400,2000) (0,2000) close }
+      room id=b at (0,0) size 2400x2000 label "Bathroom" uses bath
+      column at (1000,100) size 400x400`,
+    );
+    const { ir, levels } = resolvePlan(bath);
+    const noFixture = rule("W_ROOM_NO_FIXTURE");
+    const at = (left: number) => {
+      const [s] = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm);
+      s!.building!.planSteps!.left = left;
+      const filed = new Set<string>();
+      const ctx = buildLintContext(s!.ir, DEFAULT_RULESET, [], s!.building, (r) => filed.add(r));
+      const paste = pasteFixture(ctx, ctx.rooms[0]!, "wc", 400, 700);
+      const hints = noFixture.check(ctx).flatMap((d) => (d.code === "W_ROOM_NO_FIXTURE" ? d.hints! : []));
+      return { paste, hints: hints.join("\n"), filed: [...filed] };
+    };
+    const whole = at(MAX_LINT_PLAN_STEPS);
+    expect(whole.paste).toHaveProperty("stmt");
+    expect(whole.filed).not.toContain("hint-budget");
+    for (const left of [0, 1]) {
+      const spent = at(left);
+      expect(spent.paste).toEqual({ failure: "unverified" });
+      expect(spent.filed).toContain("hint-budget");
+      expect(spent.hints).toContain("`hint-budget` in the coverage report");
+      expect(spent.hints).not.toContain("make room first");
+    }
   });
 
   it("refuses a suggested place once the columns could not be read", () => {

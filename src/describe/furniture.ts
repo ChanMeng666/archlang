@@ -39,6 +39,15 @@ export function furnitureSummaries(
   return furniture;
 }
 
+/** The same rows as objects of their own: the top level repeats the lowest storey's. */
+export function copyFurnitureRows(rows: readonly FurnitureSummary[]): FurnitureSummary[] {
+  return rows.map((row) => {
+    if (!row.clear) return { ...row };
+    const { front, sides } = row.clear;
+    return { ...row, clear: { ...(front ? { front: { ...front } } : {}), ...(sides ? { sides: { ...sides } } : {}) } };
+  });
+}
+
 /** The declared clear zones of one piece, each with its measured free depth (ADR 0029 §4). */
 function clearFacts(
   f: RFurniture,
@@ -51,7 +60,7 @@ function clearFacts(
     const declared = c[zone];
     if (declared === undefined) continue;
     const { measured, columnsOmitted } = measureClear(f, zone, declared, world, allowance);
-    out[zone] = { declared, measured, ...(columnsOmitted ? { columns_omitted: true } : {}) };
+    out[zone] = { declared, measured, ...(columnsOmitted ? { columns_omitted: columnsOmitted } : {}) };
   }
   return out;
 }
