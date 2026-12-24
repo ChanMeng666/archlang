@@ -1,6 +1,6 @@
 /**
  * `door … on <stair>.landing [<n>]`: the door stands on a landing of a turning stair, not on the
- * storey's floor (card RM9.478, issue #2261).
+ * storey's floor (card RM9.478).
  *
  * The landing's height is never written: it is the stair's own ({@link landingRise}), the level
  * `describe --facts stairs` reports, so a change to the stair moves the door. The door is written on
@@ -9,6 +9,8 @@
  * Stairs resolve after doors, so the clause is noted at resolve ({@link noteLanding}) and settled
  * after the group's last pass ({@link settleLanding}), in the frame it is written in. The settled door
  * carries `on`, `sill` and `head`; one that is refused (`E_DOOR_LANDING`) stays a door on the floor.
+ *
+ * Settling charges the step meter one step per element of the door's group, before it looks at them.
  */
 
 import type { DoorNode } from "../ast.js";
@@ -88,8 +90,13 @@ export function noteLanding(d: RDoor, on: OnLanding, ctx: ResolveCtx): void {
   const { stair: id, span } = on;
   noted.set(d, (own, diag) => {
     chargeSteps(1 + own.length);
-    const refuse = (why: string, hint: string, code = "E_DOOR_LANDING"): void =>
-      diag({ severity: "error", code, message: `Door "${d.id}" on "${id}${SUFFIX}": ${why}`, span, hints: [hint] });
+    const say = (why: string, hint: string) => ({
+      severity: "error" as const,
+      message: `Door "${d.id}" on "${id}${SUFFIX}": ${why}`,
+      span,
+      hints: [hint],
+    });
+    const refuse = (why: string, hint: string): void => diag({ code: "E_DOOR_LANDING", ...say(why, hint) });
     const v = own.find((e): e is RStair => e.kind === "stair" && e.id === id);
     if (!v || !isBlockStair(v)) {
       // A turning stair that was refused keeps no pieces and no width: its own error is the report.
@@ -121,11 +128,13 @@ export function noteLanding(d: RDoor, on: OnLanding, ctx: ResolveCtx): void {
     const sill = landingRise(risersBelow(v)[n - 1]!, rise, drawnRisers(v));
     const head = sill + d.head;
     if (low && head > wall)
-      return refuse(
-        `its head is at ${fmt3(head)} mm but its host wall is only ${fmtMessage(wall)} mm tall`,
-        "Raise the host wall's own `height`, or lower this `head`.",
-        "E_OPENING_ABOVE_WALL",
-      );
+      return diag({
+        code: "E_OPENING_ABOVE_WALL",
+        ...say(
+          `its head is at ${fmt3(head)} mm but its host wall is only ${fmtMessage(wall)} mm tall`,
+          "Raise the host wall's own `height`, or lower this `head`.",
+        ),
+      });
     d.on = { stair: id, landing: n };
     d.sill = sill;
     d.head = head;
