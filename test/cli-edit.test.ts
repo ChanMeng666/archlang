@@ -330,11 +330,11 @@ it("exits 3 on bad usage, with nothing on stdout: no value, a repeated value, st
 });
 
 it("refuses a plan with an `import` for the import, not for a module that stands beside it", async () => {
-  const source = `import "lib.arch": cell\n${plan(room)}`;
+  const source = plan(`import "lib.arch": cell\n${room}\ncell()`);
   const dir = scratch("arch-edit-import-");
   const file = join(dir, "plan.arch");
   writeFileSync(file, source);
-  writeFileSync(join(dir, "lib.arch"), "component cell() { column at (0,0) size 200x200 }\n");
+  writeFileSync(join(dir, "lib.arch"), 'plan "Lib" { component cell() { column at (500,500) size 200x200 } }\n');
   // A valid plan: the CLI itself reads the module.
   expect((await runArch(["validate", file, "--json"], { cwd: dir })).status).toBe(0);
   const args = argv(file, R, sha256(source));
