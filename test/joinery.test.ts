@@ -16,7 +16,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import type { Point } from "../src/ast.js";
-import { arcFromChord, arcPointAt, distPointToArc } from "../src/geometry/arc.js";
+import { arcAngleOffset, arcFromChord, arcPointAt, distPointToArc } from "../src/geometry/arc.js";
 import type { Arc } from "../src/geometry/arc.js";
 import { reverseArc } from "../src/geometry/intersect.js";
 import { distPointToSegment } from "../src/geometry.js";
@@ -112,6 +112,76 @@ function anyEdgeNear(loops: EdgeLoop[], p: Point, tol: number): boolean {
   }
   return false;
 }
+
+/**
+ * Is `p` on a wall's own solid, by 2 mm or more: beside one of its straights within half its thickness, or in
+ * one of its curves' sectors? What a corner adds outside that (a mitre, a bevel, a cap) is not asked.
+ */
+function onOwnSolid(w: WallSpec, p: Point): boolean {
+  const h = w.thickness / 2;
+  return w.points.slice(1).some((b, i) => {
+    const a = w.points[i]!;
+    const arc = w.arcs?.[i];
+    if (arc) {
+      const rad = Math.hypot(p.x - arc.center.x, p.y - arc.center.y);
+      const [off, side] = [arcAngleOffset(arc, p), Math.min(1, 2 / rad) * 1.6];
+      return Math.abs(rad - arc.r) < h - 2 && off > side && off < Math.abs(arc.sweep) - side;
+    }
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const [ux, uy] = [(b.x - a.x) / len, (b.y - a.y) / len];
+    const along = (p.x - a.x) * ux + (p.y - a.y) * uy;
+    return along > 2 && along < len - 2 && Math.abs((p.x - a.x) * uy - (p.y - a.y) * ux) < h - 2;
+  });
+}
+
+/** The first point of a grid over the wall that its own solid covers and the outline leaves empty, if any. */
+function firstHole(w: WallSpec, outline: EdgeLoop[]): Point | undefined {
+  const box = bandBBox(outline);
+  const n = 40;
+  for (let i = 0; i <= n; i++) {
+    for (let j = 0; j <= n; j++) {
+      const p = P(box.minX + ((box.maxX - box.minX) * i) / n, box.minY + ((box.maxY - box.minY) * j) / n);
+      if (onOwnSolid(w, p) && !insideAny(outline, p)) return p;
+    }
+  }
+  return undefined;
+}
+
+/** A wall built up from (0,0) heading `th`: each step turns by `turn`, then runs `len` straight or `sweep` round `r`. */
+function walked(
+  thickness: number,
+  th: number,
+  steps: Array<{ turn?: number; len?: number; r?: number; sweep?: number }>,
+) {
+  const points = [P(0, 0)];
+  const arcs: Array<Arc | undefined> = [];
+  for (const { turn = 0, len = 0, r, sweep = 0 } of steps) {
+    const a = points[points.length - 1]!;
+    th += turn;
+    if (r === undefined) {
+      points.push(P(a.x + len * Math.cos(th), a.y + len * Math.sin(th)));
+      arcs.push(undefined);
+      continue;
+    }
+    const s = Math.sign(sweep);
+    const center = P(a.x - s * r * Math.sin(th), a.y + s * r * Math.cos(th));
+    const start = Math.atan2(a.y - center.y, a.x - center.x);
+    const b = P(center.x + r * Math.cos(start + sweep), center.y + r * Math.sin(start + sweep));
+    points.push(b);
+    arcs.push({ center, r, a, b, sweep, start });
+    th += sweep;
+  }
+  return { thickness, points, arcs } satisfies WallSpec;
+}
+
+/** The same wall written from its other end. */
+const fromOtherEnd = (w: WallSpec): WallSpec => ({
+  ...w,
+  points: [...w.points].reverse(),
+  arcs: [...(w.arcs ?? [])].reverse().map((a) => a && reverseArc(a)),
+});
+
+const RAD = Math.PI / 180;
 
 /* ------------------------------------------------------------------ junctions */
 
@@ -389,6 +459,51 @@ describe("curves", () => {
   });
 });
 
+describe("a curve with a corner at both its ends", () => {
+  /** The outline's vertices, in no order: what two outlines of one shape share whichever way each was built. */
+  const corners = (w: WallSpec): string[] => [...vertKeys(join([w]).outline)].sort();
+  const between = (r: number, sweep: number, t1: number, t2: number): WallSpec =>
+    walked(200, 0.4, [{ len: 900 }, { turn: t1 * RAD, r, sweep: sweep * RAD }, { turn: t2 * RAD, len: 900 }]);
+
+  it("draws the same written from either end, near a full circle and on a short curve", () => {
+    for (const [r, sweeps] of [
+      [300, [300, 330, 345, 355]],
+      [1500, [340, 350, 356]],
+      [500, [12, 18, 24, 30]],
+    ] as const) {
+      for (const sweep of sweeps) {
+        for (const t1 of [-120, -80, -30, 30, 80, 120]) {
+          for (const t2 of [-120, -80, -30, 30, 80, 120]) {
+            for (const dir of [1, -1]) {
+              const w = between(r, dir * sweep, t1, t2);
+              expect(corners(fromOtherEnd(w)), `${r} ${dir * sweep} ${t1} ${t2}`).toEqual(corners(w));
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("cuts off the corner that reaches further round where both would carry the face past a full turn", () => {
+    /** How far round the outer face goes, in degrees: 345 and what each pointed corner adds. */
+    const outerTurn = (w: WallSpec): number => {
+      const [loop] = wallBand({ ...w, closed: false }, new PointInterner());
+      const sweeps = loop!.map((e) => (e.t === "arc" && e.arc.r === 400 ? Math.abs(e.arc.sweep) / RAD : 0));
+      return Math.max(...sweeps);
+    };
+    // A 30, 40, 50 or 60 degree corner on this face adds 4.1, 5.5, 7.1 or 8.7.
+    for (const [t1, t2, turned] of [
+      [60, 30, 357.8], // room for both
+      [60, 50, 352.1], // the 50 degree one keeps its point
+      [40, 70, 350.5],
+      [60, 60, 345], // neither goes before the other
+    ] as const) {
+      const w = between(300, 345, t1, t2);
+      for (const spec of [w, fromOtherEnd(w)]) expect(outerTurn(spec), `${t1} ${t2}`).toBeCloseTo(turned, 1);
+    }
+  });
+});
+
 describe("a curve tighter than half its wall is thick", () => {
   /** Two straights round a corner of radius `r`, turned clockwise (`1`) or back, rotated by `th`. */
   const rounded = (r: number, turn: 1 | -1, th: number, back: boolean): WallSpec => {
@@ -504,6 +619,32 @@ describe("a curve tighter than half its wall is thick", () => {
     }
   });
 
+  it("and a straight ring narrower than its wall both ways: solid, with no hole", () => {
+    for (const [x, y] of [
+      [100, 100],
+      [150, 150],
+      [190, 120],
+      [20, 199],
+      [200, 200],
+      [201, 210],
+      [500, 260],
+    ] as const) {
+      const hole = Math.max(0, x - 200) * Math.max(0, y - 200);
+      for (const th of [0, 0.4]) {
+        const at = (u: number, v: number) =>
+          P(u * Math.cos(th) - v * Math.sin(th), u * Math.sin(th) + v * Math.cos(th));
+        const points = [at(0, 0), at(x, 0), at(x, y), at(0, y), at(0, 0)];
+        for (const pts of [points, [...points].reverse()]) {
+          const { outline } = join([{ thickness: 200, points: pts }]);
+          const what = `${x} ${y} ${th}`;
+          expect(outline, what).toHaveLength(hole > 0 ? 2 : 1);
+          const solid = outline.reduce((n, l) => n + loopArea(l), 0);
+          expect(solid, what).toBeCloseTo((x + 200) * (y + 200) - hole, 3);
+        }
+      }
+    }
+  });
+
   it("turns back on itself: a half circle of radius 100 on a 300 mm wall is solid to its caps", () => {
     for (const dir of ["cw", "ccw"] as const) {
       const { outline } = join([
@@ -511,6 +652,154 @@ describe("a curve tighter than half its wall is thick", () => {
       ]);
       expect(outline, dir).toHaveLength(1);
       expect(loopArea(outline[0]!), dir).toBeCloseTo((Math.PI * 250 ** 2) / 2 + 500 * 150, 3);
+    }
+  });
+
+  it("and a triangle or polygon ring narrower than its wall, either way round and mirrored; a wider one keeps its hole", () => {
+    const rings: Array<[number, number][]> = [
+      [
+        [0, 0],
+        [260, 40],
+        [90, 240],
+      ],
+      [
+        [180, 0],
+        [360, 180],
+        [180, 360],
+        [0, 180],
+      ],
+      [
+        [0, 0],
+        [110, -40],
+        [190, 60],
+        [120, 170],
+        [-10, 130],
+      ],
+    ];
+    for (const ring of rings) {
+      for (const [grow, loops] of [
+        [1, 1],
+        [6, 2],
+      ] as const) {
+        for (const mirror of [1, -1]) {
+          const at = ring.map(([x, y]) => P(mirror * grow * x, grow * y));
+          for (const pts of [at, [...at].reverse()]) {
+            const spec = { thickness: 300, points: [...pts, pts[0]!] };
+            const { outline } = join([spec]);
+            const what = `${ring.length} corners, x${grow}, ${mirror}`;
+            expect(outline, what).toHaveLength(loops);
+            expect(firstHole(spec, outline), what).toBeUndefined();
+          }
+        }
+      }
+    }
+  });
+
+  it("draws a wall and its mirror image alike", () => {
+    const mirrored = (w: WallSpec): WallSpec => {
+      const flip = (p: Point) => P(-p.x, p.y);
+      return {
+        ...w,
+        points: w.points.map(flip),
+        arcs: w.arcs?.map(
+          (a) =>
+            a && {
+              center: flip(a.center),
+              r: a.r,
+              a: flip(a.a),
+              b: flip(a.b),
+              sweep: -a.sweep,
+              start: Math.PI - a.start,
+            },
+        ),
+      };
+    };
+    const area = (w: WallSpec) => join([w]).outline.reduce((n, l) => n + loopArea(l), 0);
+    for (const steps of [
+      [
+        { r: 60, sweep: 90 * RAD },
+        { turn: 100 * RAD, len: 1500 },
+      ],
+      [{ len: 1500 }, { turn: 120 * RAD, len: 100 }, { turn: 60 * RAD, len: 1500 }],
+    ]) {
+      const w = walked(300, 0.4, steps);
+      expect(firstHole(mirrored(w), join([mirrored(w)]).outline)).toBeUndefined();
+      expect(area(mirrored(w))).toBeCloseTo(area(w), 3);
+    }
+  });
+
+  it("leaves a ring of many tiny steps mitred: no more edges than its faces, but for its own sharp ends", () => {
+    for (const step of [100, 10]) {
+      const points = [P(0, 0)];
+      for (let k = 0; k * step < 7000; k++) points.push(P((k + 1) * step, k * step), P((k + 1) * step, (k + 1) * step));
+      points.push(P(0, points[points.length - 1]!.y), P(0, 0));
+      const loops = wallBand({ thickness: 300, points, closed: false }, new PointInterner());
+      expect(loops).toHaveLength(2);
+      for (const l of loops) expect(l.length, `${step}`).toBeLessThanOrEqual(points.length - 1 + 8);
+    }
+  });
+
+  it("keeps all of both segments' solid at a sharp corner beside it", () => {
+    for (const r of [20, 60, 100, 140]) {
+      for (const sweep of [40, 90, 150, 240]) {
+        for (const turn of [60, 100, 150, -60, -100, -150]) {
+          for (const dir of [1, -1]) {
+            const w = walked(300, 0.4, [
+              { r, sweep: dir * sweep * RAD },
+              { turn: turn * RAD, len: 1500 },
+            ]);
+            for (const spec of [w, fromOtherEnd(w)])
+              expect(firstHole(spec, join([spec]).outline), `${r} ${dir * sweep} ${turn}`).toBeUndefined();
+          }
+        }
+      }
+    }
+  });
+
+  it("and so does a straight run shorter than the wall is thick, between two sharp corners", () => {
+    for (const len of [40, 100, 180, 290]) {
+      for (const [t1, t2] of [
+        [120, 120],
+        [150, 60],
+        [120, -130],
+        [-150, -150],
+      ] as const) {
+        const w = walked(300, 0.4, [{ len: 1500 }, { turn: t1 * RAD, len }, { turn: t2 * RAD, len: 1500 }]);
+        for (const spec of [w, fromOtherEnd(w)])
+          expect(firstHole(spec, join([spec]).outline), `${len} ${t1} ${t2}`).toBeUndefined();
+      }
+    }
+  });
+
+  it("two in a row a hair either side of half its thickness: nothing is missing, from either end", () => {
+    for (const [r1, r2] of [
+      [149.94, 149.96],
+      [149.97, 150.03],
+      [150.01, 149.96],
+      [150.04, 150.01],
+    ] as const) {
+      for (const [s1, s2, turn] of [
+        [-240, -48, 158],
+        [-160, -25, 100],
+        [160, 45, -158],
+        [200, 25, -110],
+        [110, -170, 70],
+        [-60, 250, 0],
+      ] as const) {
+        for (const tail of [[], [{ len: 900 }]]) {
+          const w = walked(300, 0.4, [
+            { r: r1, sweep: s1 * RAD },
+            { turn: turn * RAD, r: r2, sweep: s2 * RAD },
+            ...tail,
+          ]);
+          for (const spec of [w, fromOtherEnd(w)]) {
+            const { outline } = join([spec]);
+            const what = `${r1} ${r2} ${s1} ${s2} ${turn}`;
+            for (const l of outline) expect(edgeEnd(l[l.length - 1]!), what).toBe(edgeStart(l[0]!));
+            expect(firstHole(spec, outline), what).toBeUndefined();
+          }
+        }
+      }
     }
   });
 
