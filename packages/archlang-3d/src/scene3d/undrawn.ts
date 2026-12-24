@@ -43,6 +43,7 @@ export interface Contact {
   start?: Pt;
   end?: Pt;
   origin: Pt;
+  other: Edged;
   from: number;
   offset: number;
   distance: number;
@@ -77,11 +78,16 @@ export function contact(
         sum += span;
         if (span > ALONG_UM)
           along?.({
-            dx, dy, span,
+            dx,
+            dy,
+            span,
             start: Math.min(from, to) <= off ? a : undefined,
             end: Math.max(from, to) >= length - off ? b : undefined,
-            origin: a, from: Math.max(0, Math.min(from, to)),
-            offset: (u + v) / 2, distance: Math.max(Math.abs(u), Math.abs(v)),
+            origin: a,
+            other: o,
+            from: Math.max(0, Math.min(from, to)),
+            offset: (u + v) / 2,
+            distance: Math.max(Math.abs(u), Math.abs(v)),
           });
       }
     }

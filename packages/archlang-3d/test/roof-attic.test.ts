@@ -448,6 +448,15 @@ describe("rooms beside a roof over part of a storey (card RM9.471)", () => {
     }
   });
 
+  it("leaves a garden wall open when the room reaches the shared face (RM9.499)", () => {
+    const store = ANNEXE.replace("size 4000x4000", "size 4100x4000");
+    for (const path of ["(12150,1500) (12150,4500)", "(12150,4500) (12150,1500)"]) {
+      const { mesh } = built(beside(`${store}\nwall id=g exterior thickness 100 { ${path} }`));
+      expect(over(mesh, 12_099, 3000)).toBe(true);
+      expect(over(mesh, 12_150, 3000)).toBe(false);
+    }
+  });
+
   it("lays the slab on the walls along the open room alone, not on a garden wall beside it", () => {
     const wall = (id: string, points: string) => `wall id=${id} exterior thickness 200 { ${points} }`;
     const room = "room id=store at (8000,1000) size 4000x4000";

@@ -827,7 +827,7 @@ function localRoofProbes(roofs: readonly Overhead[], cuts: SlabCuts) {
   }
   const single = new Map<Overhead, RoofField>();
   return (plan: readonly Polygon[], wall = false): RoofField | null | undefined => {
-    if (!cuts.charge(plan.length)) return;
+    if (!cuts.charge(plan.length) || !cuts.charge(plan.reduce((n, p) => n + (p.holes?.length ?? 0), 0))) return;
     const corners = cornersOf(plan);
     if (!corners) return null;
     if (!cuts.charge(corners)) return;
@@ -1825,10 +1825,13 @@ function levelNodes(
       let follows = w.followsRoof ?? atRoof.get(w);
       if (follows === undefined) {
         if (!atSlab.charge(w.cuts.length + w.body.length)) return unreadProbe();
-        const plan = [...w.body, ...w.cuts.flatMap((id) => {
-          const o = openings.get(id);
-          return o ? [{ outer: o.cut }] : [];
-        })];
+        const plan = [
+          ...w.body,
+          ...w.cuts.flatMap((id) => {
+            const o = openings.get(id);
+            return o ? [{ outer: o.cut }] : [];
+          }),
+        ];
         const local = probe?.(plan, true);
         if (local === undefined) return unreadProbe();
         follows = !!local && wallFollows(local, w, plan);
