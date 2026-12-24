@@ -122,7 +122,7 @@ import {
 } from "../materials.js";
 import { CASING_REACH_UM } from "../scene3d/dormers.js";
 import { GROUND_Z_RULES } from "../scene3d/ground.js";
-import { FLOOR_LIFT_UM, FLOOR_OVERLAP_MIN_UM2, overlapArea } from "../scene3d/overlap.js";
+import { FLOOR_LIFT_UM, FLOOR_OVERLAP_MIN_UM2, overlapArea, overlapTest } from "../scene3d/overlap.js";
 import type { Assumption, Level, Polygon, Pt, Roof, Scene3D, Stair, Um } from "../scene3d/types.js";
 import {
   cutSector,
@@ -462,11 +462,29 @@ function flatRoofPlan(lv: Level, roofs: readonly Overhead[]): FlatRoofPlan | und
   }
   const rings = roofs.map((r) => r.ring);
   const whole = footprint.reduce((s, f) => s + overlapArea({ outer: f }, { outer: f }), 0);
-  const coverFootprint = footprint.reduce((s, f) => s + areaUnder({ outer: f }, rings), 0) < whole * ROOF_COVERS;
+  const coverFootprint = !coversShare(footprint, rings, whole * ROOF_COVERS);
   // Half the storey is no word on the rooms of the other half (card RM9.471).
   const beside = coverFootprint ? undefined : besidePlanes(lv, roofs, gaps, ROOF_COVERS);
   if (beside) return { gaps: beside.gaps, coverFootprint, beside };
   return coverFootprint || gaps.length ? { gaps, coverFootprint } : undefined;
+}
+
+/**
+ * Whether `rings` together lie over at least `least` (µm²) of `footprint`. The union cuts the footprint by every edge
+ * of every ring, so it is only asked where neither the largest single ring nor the sum of all settles it.
+ */
+function coversShare(footprint: readonly Pt[][], rings: readonly Pt[][], least: number): boolean {
+  const [most, sum] = rings.reduce(
+    ([m, n], ring) => {
+      const area = footprint.reduce((s, f) => s + overlapArea({ outer: f }, { outer: ring }), 0);
+      return [Math.max(m, area), n + area];
+    },
+    [0, 0],
+  );
+  const margin = least * 1e-6;
+  if (most > least + margin) return true;
+  if (sum < least - margin) return false;
+  return footprint.reduce((s, f) => s + areaUnder({ outer: f }, rings), 0) >= least;
 }
 
 export const OUTLINED_ROOF = "uncovered rooms above a lower outline and exposed wall footprint";
@@ -3160,21 +3178,22 @@ function levelNodes(
   // (0.5 mm, V-GEO-05's) above the slab's top; over an earlier surface one step above that one's
   // top; and it climbs a step more while its top would still meet the top of the slab, or the
   // bottom or the top of a floor, that it overlaps (> 1 cm²). Each lift is ledgered.
-  const over = (p: Polygon, q: Polygon): boolean => overlapArea(p, q) > FLOOR_OVERLAP_MIN_UM2;
-  const steps = new Map<string, number>();
+  const over = overlapTest();
+  /** The surfaces already laid, the highest first: the first one met is the one to stand over (card RM9.471). */
+  const steps: Array<{ polygon: Polygon; step: number }> = [];
   lv.outdoor.forEach((o, i) => {
-    const earlier = lv.outdoor.slice(0, i).filter((p) => over(p.polygon, o.polygon));
+    const under = steps.find((p) => over(p.polygon, o.polygon))?.step;
     const onSlab = laid.clear.some((s) => over(s, o.polygon));
     const floorsUnder = lv.floors.filter((f) => finishes.get(f)?.some((p) => over(p, o.polygon)));
     // Heights (µm above e) its top must not take.
     const taken = new Set<number>([
       ...(onSlab ? [0] : []),
       ...floorsUnder.flatMap((f) => [f.lift ?? 0, (f.lift ?? 0) + FLOOR_FINISH_MM * MM]),
-      ...earlier.map((p) => (steps.get(p.id) ?? 0) * FLOOR_LIFT_UM),
     ]);
-    let step = Math.max(onSlab ? 1 : 0, ...earlier.map((p) => 1 + (steps.get(p.id) ?? 0)));
+    let step = Math.max(onSlab ? 1 : 0, under === undefined ? 0 : 1 + under);
     while (taken.has(step * FLOOR_LIFT_UM)) step++;
-    steps.set(o.id, step);
+    const lower = steps.findIndex((p) => p.step < step);
+    steps.splice(lower < 0 ? steps.length : lower, 0, { polygon: o.polygon, step });
     const down = ground?.parts.get(o.id);
     // On the ground there are only the other surfaces to stay clear of, a lower storey's among them.
     const groundStep = down

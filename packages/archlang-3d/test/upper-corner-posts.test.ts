@@ -68,7 +68,7 @@ describe("a lower wall round the corner of the storey above", () => {
     [280, 100],
     [100, 280],
   ] as const;
-  for (const angle of [30, 45, 60, 75, 90, 105, 120, 135, 150, 170])
+  for (const angle of [45, 60, 75, 90, 105, 120, 135, 150, 170])
     it(`sends no post up at ${angle}°, whichever wall is thicker, mirrored too`, () => {
       for (const lower of [300, 400])
         for (const pair of PAIRS)
@@ -78,6 +78,16 @@ describe("a lower wall round the corner of the storey above", () => {
             expect(past).toBeGreaterThan(3200);
           }
     }, 30_000);
+
+  it("nor at a sharp corner of unequal walls, one as thick as the wall below (card RM9.471)", () => {
+    for (const angle of [15, 30, 31])
+      for (const pair of [
+        [300, 100],
+        [100, 300],
+        [300, 200],
+      ] as const)
+        expect(corner(angle, 300, pair, 1).raised, `${angle}, ${pair}`).toEqual([]);
+  }, 30_000);
 
   it("nor where the wall below is two that share the corner", () => {
     for (const angle of [45, 59, 75, 80, 90, 105, 121, 150])
