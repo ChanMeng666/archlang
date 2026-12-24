@@ -7,7 +7,7 @@
  * (`sectorIntersectsRect`, `swingsCollide`) is in `./geometry/swing-overlap.ts`.
  */
 
-import { wallPhraseOf } from "./wall-ref.js";
+import { wallPhraseOf } from "./wall-phrase.js";
 import type { Point } from "./ast.js";
 import type { DoorHinge, DoorKind, DoorSwingDir } from "./grammar/tokens.js";
 import type { Arc } from "./geometry/arc.js";

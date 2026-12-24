@@ -14,6 +14,7 @@
  * drawing and the pipeline's `lineWeight` check.
  */
 
+import { yieldedWalls } from "./ir/side-tables.js";
 import type { CompileOptions } from "./types.js";
 import type { CompileWork } from "./compile-work.js";
 import {
@@ -67,7 +68,7 @@ import {
 } from "./chrome-layout.js";
 import { northBearingDeg, sideOfNormal } from "./algebra/d4.js";
 import { axesNodes } from "./axes.js";
-import { PROPERTY_LAYER, siteBoundaryNodes } from "./site.js";
+import { PROPERTY_LAYER, siteBoundaryNodes } from "./site-boundary.js";
 import { drawnLotLine } from "./lot-line.js";
 import { groundMaterialsUsed, outdoorLabelAnchor, outdoorRing } from "./elements/outdoor.js";
 import { roomLabelAnchor } from "./elements/room.js";
@@ -1639,7 +1640,7 @@ export function drawScene(
         theme,
         sizes,
         nodes,
-        (e) => runtime.registry.byKind.get(e.kind)?.yieldsWalls?.(e),
+        (e) => yieldedWalls(runtime.registry.byKind.get(e.kind), e),
         pinnedLabelNodes(nodes, labelGroups),
         ir.openingScheduleSizes ? wording : undefined,
         ir.sheet && ir.openingScheduleSizes ? (openingTagsOf(plan) ?? { bounds: b }) : undefined,
