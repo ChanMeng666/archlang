@@ -1588,11 +1588,11 @@ function resolveBody(
   const registered = (kind: string) => registry.byKind.has(kind);
   // Hosts need walls during resolution. Keep precisely the list checked here.
   // Other children are derived only once their parent is in its final position.
-  const checkWalls = (el: ResolvedElement, e: Entry): ShapeGap[] | null => {
+  const checkWalls = (el: ResolvedElement, e: Entry, source = el): ShapeGap[] | null => {
     const owner = registry.byKind.get(e.node.kind);
     const deriver = owner?.yieldsWalls ? owner : registry.byKind.get(el.kind);
     if (deriver?.yieldsWalls && deriver.yieldsWalls !== BUILTIN_REGISTRY.byKind.get(deriver.kind)?.yieldsWalls) {
-      const list = deriver.yieldsWalls(el) ?? [];
+      const list = deriver.yieldsWalls(source) ?? [];
       const gaps = hookGaps("yieldsWalls", list, chargeSteps, keepsBuiltinBounds, registered);
       if (gaps) return gaps;
       checkedWalls.set(el, list);
@@ -1672,9 +1672,9 @@ function resolveBody(
      *  registry order leaves it (the statement a later crossing is reported at). */
     const lastOf: (Entry | undefined)[] = order.map(() => undefined);
     const sink = diagSink;
-    const settledAliases = new Set<Entry>();
     const resolveKind = (i: number): void => {
       const def = order[i]!;
+      let wallInputs: readonly ResolvedElement[] | undefined;
       diagSink = byKind[i]!;
       for (const e of grp.entries) {
         if (e.node.kind !== def.kind) continue;
@@ -1700,23 +1700,19 @@ function resolveBody(
             const rewalled = early.includes(i) && def.rewall === BUILTIN_REGISTRY.byKind.get("outdoor")!.rewall;
             r = markedPlugin(stampable(r, e, rewalled));
           }
-          // An alias can return a different kind whose walls are read here.
-          // A declared deriver's dependencies already resolved. Settle it once,
-          // before asking for its walls, so later openings can still host on them.
-          const alias = !shape && r.kind !== def.kind && def.settle;
-          if (alias && def.yieldsWalls) {
-            chargeSteps(grp.entries.length + 1);
-            const own: ResolvedElement[] = [];
-            for (const x of grp.entries) {
-              if (x === e) own.push(r);
-              else if (x.resolved) own.push(x.resolved);
-            }
-            alias(r, own, pushDiag);
-            settledAliases.add(e);
+          // Openings need a declared provider's walls now. Prepare only those
+          // walls on a copy, using one prepaid dependency list for this pass.
+          // The original still settles, with diagnostics, against the whole group.
+          const alias = !shape && r.kind !== def.kind;
+          let source = r;
+          if (alias && def.yieldsWalls && def.settle) {
+            wallInputs ??= ctx.group!();
+            source = { ...r };
+            def.settle(source, wallInputs, () => undefined);
           }
           // A hook supplied only by the returned kind is not a host dependency.
           // It can wait for the ordinary, whole-group settle pass.
-          const gaps = shape ?? (alias && !def.yieldsWalls ? null : checkWalls(r, e));
+          const gaps = shape ?? (alias && def.settle && !def.yieldsWalls ? null : checkWalls(r, e, source));
           if (gaps !== null) {
             const named = typeof r === "object" && r !== null && typeof r.kind === "string" ? r.kind : def.kind;
             // A result built from the error value (AF3) is not the plugin's fault: the evaluator's
@@ -1881,8 +1877,9 @@ function resolveBody(
         const def = order[i]!;
         if (!def.settle) continue;
         for (const e of grp.entries) {
-          if (e.node.kind !== def.kind || !e.resolved || settledAliases.has(e)) continue;
+          if (e.node.kind !== def.kind || !e.resolved) continue;
           if (own === undefined) {
+            if (def.yieldsWalls && e.resolved.kind !== def.kind) chargeSteps(grp.entries.length + 1);
             own = [];
             for (const x of grp.entries) if (x.resolved !== undefined) own.push(x.resolved);
           }

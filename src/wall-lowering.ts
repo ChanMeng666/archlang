@@ -86,7 +86,14 @@ function sceneWall(w: RWall): SceneWall {
  * data property holding the new value. `delete scene.walls` works too.
  */
 export function attachSceneWalls(scene: Scene, walls: readonly RWall[]): void {
-  if (walls.length === 0) return;
+  // Structured cloning drops symbols. A named array property survives node
+  // edits and is absent from JSON. A wall-free page can still need the note
+  // when lower levels used up the stamp allowance. Its hatch list is page-local.
+  const keepNote = (projection: unknown[]): void => {
+    const note = scene[AREA_BASIS_NOTE];
+    if (note !== undefined) Object.assign(projection, { areaBasisNote: note });
+  };
+  if (walls.length === 0) return keepNote(scene.hatches);
   let projected: SceneWall[] | undefined;
   Object.defineProperty(scene, "walls", {
     enumerable: true,
@@ -94,10 +101,7 @@ export function attachSceneWalls(scene: Scene, walls: readonly RWall[]): void {
     get: (): SceneWall[] => {
       if (!projected) {
         projected = walls.map(sceneWall);
-        // Structured cloning drops symbols. Keep the sheet note with the DXF
-        // projection, independent of node edits. JSON only writes array items.
-        const note = scene[AREA_BASIS_NOTE];
-        if (note !== undefined) Object.assign(projected, { areaBasisNote: note });
+        keepNote(projected);
       }
       return projected;
     },

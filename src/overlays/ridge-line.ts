@@ -194,12 +194,12 @@ export function ridgeCutter(
       const between = from > start && u < end;
       const byText = u === firstText || from === lastText;
       if (length >= (between ? dash : byText ? END_MARK_MM : MIN_PIECE_MM)) pieces.push(segment(from, u));
-      else if (length >= MIN_PIECE_MM && (byText || (end - start < dash && firstText < end))) {
+      else if (!between && byText && length >= MIN_PIECE_MM) {
         if (!longest || length > longest[1] - longest[0]) longest = [from, u];
       }
       from = Math.max(from, v);
     }
-    // Avoid erasing every visible piece of a short ridge. Never draw into a gap.
+    // Keep a visible end of a short ridge, never a sub-dash between gaps.
     if (!pieces.length && longest) pieces.push(segment(...longest));
     return pieces;
   };

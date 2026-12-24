@@ -618,13 +618,14 @@ suite("an element the plugin froze is carried like any other", () => {
         const target = own.find((x) => x.id === "bed1");
         if (!target) diag({ severity: "error", code: "E_PLUGIN_SHAPE", message: "Missing bed" });
         el.target = target?.id;
+        el.visits = (el.visits ?? 0) + 1;
       },
       yieldsWalls: () => [],
     });
     const src = plan("  thing (0,0)\n  furniture bed id=bed1 at (700,0) size 1000x2000");
     const result = resolvePlan(src, { plugins: [alias] });
     expect(result.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-    expect(result.ir!.elements[0]).toMatchObject({ target: "bed1" });
+    expect(result.ir!.elements[0]).toMatchObject({ target: "bed1", visits: 1 });
     expect(errors(ZONED, [alias])).toEqual(["E_PLUGIN_SHAPE"]);
   });
 
@@ -665,6 +666,18 @@ suite("an element the plugin froze is carried like any other", () => {
       transform: (el, t) => (t.id === "inner.r" ? (null as any) : room.transform!(el, t)),
     });
     expect(errors(src, [plugin])).toEqual(["E_PLUGIN_SHAPE"]);
+    // The final sweep can silence follow-on diagnostics. Check the names
+    // before that sweep, as plugins see them when they resolve a reference.
+    const seen = new Set<string>();
+    const reader = altered("furniture", (r) => r, {
+      resolve(node: any, ctx) {
+        const room = ctx.rooms.find((r) => r.id === node.room);
+        if (room?._unplaced && room._errorValue) seen.add(room.id);
+        return def("furniture").resolve(node, ctx);
+      },
+    });
+    resolvePlan(src, { plugins: [plugin, reader] });
+    expect([...seen]).toEqual(["inner.r", "outer.inner.r"]);
   });
 
   it("leaves no plan wall when a descendant is refused only in the relative frame", () => {
@@ -689,9 +702,15 @@ suite("an element the plugin froze is carried like any other", () => {
     const named = src
       .replace("    wall id=other", "    door on inner.w at 50% width 900\n    wall id=other")
       .replace("rotate 90", "rotate 90\n  door on outer.inner.w at 50% width 900");
-    const attached = run(named, [plugin]).filter((d) => d.code === "E_ATTACH_WALL_REF");
-    expect(attached).toHaveLength(2);
-    for (const d of attached) expect(d.message).toContain("could not be placed");
+    const seen = new Set<string>();
+    const reader = altered("door", (r) => r, {
+      resolve(node: any, ctx) {
+        if (ctx.unplacedWall?.(node.attach.wall)) seen.add(node.attach.wall);
+        return def("door").resolve(node, ctx);
+      },
+    });
+    resolvePlan(named, { plugins: [plugin, reader] });
+    expect([...seen]).toEqual(["inner.w", "outer.inner.w"]);
   });
 
   it("checks a transform and the walls derived from a placed element", () => {

@@ -67,6 +67,7 @@ it("keeps a wall-free page's note after a lower level exhausted the stamp allowa
   expect(page.walls).toBeUndefined();
   expect(toDxf(page).split("Room outlines")).toHaveLength(2);
   const copy = structuredClone(page);
+  expect(JSON.stringify(copy)).toEqual(JSON.stringify(page));
   copy.nodes = copy.nodes.filter((n) => n.prim.t !== "text");
   expect(toDxf(copy).split("Room outlines")).toHaveLength(2);
 }, 30_000);
