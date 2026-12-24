@@ -9,14 +9,15 @@
  * which reads `analyze.ts`: the element modules cannot import that without a cycle.
  */
 
-import { treadCount } from "./elements/vertical-glyphs.js";
+import { runFrame } from "./elements/vertical-glyphs.js";
 import type { BBox } from "./geometry/rect.js";
 import type { RStair, RStairPiece } from "./ir.js";
-import { flightRun, flightsOf, isBlockStair, pastLanding, winderTreads } from "./vertical.js";
+import { flightsOf, isBlockStair, pastLanding, winderTreads } from "./vertical.js";
 
 /** The tread divisions each flight of `v` draws, in climbing order: the glyph's own count
- *  ({@link treadCount} of the flight's run), which the 3D preview builds its treads on. */
-export const drawnTreads = (v: RStair): number[] => flightsOf(v).map((f) => treadCount(flightRun(f)));
+ *  ({@link runFrame}: its written `risers` less one, else from its run), which the 3D preview builds
+ *  its treads on. */
+export const drawnTreads = (v: RStair): number[] => flightsOf(v).map((f) => runFrame(f, 0).treads);
 
 export const rectOfPiece = (p: Pick<RStairPiece, "at" | "size">): BBox => ({
   x: p.at.x,

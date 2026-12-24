@@ -2838,9 +2838,41 @@ A flight's direction comes from what it touches, never from its long side, so a 
 one running along its short side reads correctly. `flight` and `landing` mean something only
 inside the block, so `room id=landing` is still a room.
 
+**`risers` on a flight.** A flight draws one tread per 280 mm of its run, rounded, at least two. Where
+you know how many steps it has, write them after its `size`:
+
+```arch static
+stair id=s dir up width 1000 {
+  flight at (1000,2000) size 1000x2600 risers 11
+  landing at (1000,1000) size 1000x1000
+  flight at (2000,1000) size 260x1000 risers 2
+  landing at (2260,1000) size 1000x1000
+  flight at (2260,2000) size 1000x260 risers 2
+}
+```
+
+The number counts every step up, the one onto the landing or floor at the flight's head included,
+as the `risers` of outside [steps](#outdoor--ground-outside-the-building-v131) do, so the flight
+has one tread fewer. It is a whole number from 2 to 1101. `risers 2` is a flight of a single
+tread, which only a written count gives; two landings still need a flight between them. You can
+write it on some flights and leave the others to their run. The plan, `describe --facts stairs`
+and the 3D preview all take it.
+
+The landings' heights follow from the counts and are never written: the storey height is shared
+equally by all the risers, so with `height 2745` the stair above has 15 of 183 mm, and its
+landings stand 2013 and 2379 mm above the floor. A [door on a landing](#a-door-on-a-stair-landing)
+moves with its landing.
+
+`lint` holds the count to the run and to the storey: a flight whose treads come out shallower than
+`stairMinGoingMm` (its run over its risers less one) is
+[`W_STAIR_TOO_STEEP`](error-codes.md#w_stair_too_steep), too few risers for the storey are
+[`W_STAIR_RISER_TOO_HIGH`](error-codes.md#w_stair_riser_too_high), and the storey above must draw the
+same number on each flight ([`W_SHAFT_FOOTPRINT_MISMATCH`](error-codes.md#w_shaft_footprint_mismatch)).
+A straight stair, `stair at … size …`, takes no `risers`.
+
 It draws one `UP` or `DN`, one walking line through every piece, one arrowhead and one break
 line, and the floor it wraps round stays floor: every reader takes the pieces, never the bounding
-box. A storey height moves none of this: treads stay at the nominal going. `describe()` adds
+box. A storey height moves none of this: treads stay at the nominal going, or at the count written. `describe()` adds
 `flights[]`, `landings[]` and `turn`, and lint reads the run as the sum of the flights, with **one
 going fewer per landing**, because a flight ends on its landing as the top flight ends on the
 floor above. So at 2750 mm, under the default limits, one landing needs 11 goings of 220 mm:
@@ -2856,8 +2888,9 @@ each flight that meets it ([`W_STAIR_NO_LANDING`](error-codes.md#w_stair_no_land
 length of the walking line, on the stop the climb starts from, so a shaft reports it once. At a
 corner the landing cannot be shorter than `width`, because each flight meets it whole, so only a
 wall across it or that 1200 mm can report there. On a storey a block rises from, the climb spreads
-over the flights with the landings level, so its high end is passed under as a flight's is, and a
-landing with less than 2 m beneath it stands in the way whole.
+over the flights with the landings level (over their run, or by riser where a flight writes
+`risers`), so its high end is passed under as a flight's is, and a landing with less than 2 m
+beneath it stands in the way whole.
 
 Where a block's stops do not match, the mismatch is the report
 ([`W_SHAFT_FOOTPRINT_MISMATCH`](error-codes.md#w_shaft_footprint_mismatch)): that head is not read,
