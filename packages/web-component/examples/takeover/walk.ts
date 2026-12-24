@@ -133,7 +133,7 @@ const page = (): Files => ({
 });
 
 /** What the streamed-reply example writes itself: the request to copy, and the receipt under the answer. */
-async function reply(agreement: Agreement): Promise<Files> {
+export async function reply(agreement: Agreement): Promise<Files> {
   const h = new Handoff({ conversation: "c1", compiler: VERSION, brief: BRIEF });
   h.receive(REPLY_A);
   h.receive(REPLY_B);
@@ -198,9 +198,11 @@ export interface Report {
   read: string[];
   parent: { sha256: string; file: string } | null;
   by: string | null;
-  agreement: { room: string; minMm: number; words: string; revised?: string; from: string }[] | null;
+  agreement: { room: string; storey?: number; minMm: number; words: string; revised?: string; from: string }[] | null;
   /** The agreed words of a request that says nothing about how they are measured. */
   confirmed: string[] | null;
+  /** What was agreed and the receiver cannot hold a plan against. Each plan it judges is a question for it. */
+  unmeasured: { words: string; why: string; from: string | null }[];
   open: string[] | null;
   asks: string[];
   verdicts: Record<string, Judged>;

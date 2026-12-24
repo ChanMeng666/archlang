@@ -1100,6 +1100,13 @@ export function describeWithoutClearHeights(
   return describeSource(source, opts);
 }
 
+/** @internal The rooms of one storey whose id was assigned, not written. */
+export function autoRoomIdsOf(ir: ReturnType<typeof resolvePlan>["ir"]): Set<string> {
+  const ids = new Set<string>();
+  for (const e of ir?.elements ?? []) if (e.kind === "room" && (e as RRoom)._idAuthored !== true) ids.add(e.id);
+  return ids;
+}
+
 /**
  * @internal `describe()`, plus the ids of the summary's top-level `rooms[]` whose id was
  * an assigned positional auto-id (`room_<n>`) rather than author-declared — read from the
@@ -1124,9 +1131,7 @@ export function describeWithAutoIds(
 } {
   const resolved = resolvePlan(source, opts);
   const { ir, diagnostics, levels, plan } = resolved;
-  const autoRoomIds = new Set<string>();
-  if (ir)
-    for (const e of ir.elements) if (e.kind === "room" && (e as RRoom)._idAuthored !== true) autoRoomIds.add(e.id);
+  const autoRoomIds = autoRoomIdsOf(ir);
   const statements = plan && opts.facts?.includes("depends") ? indexStatements(plan, opts.plugins) : undefined;
   return {
     // Each storey summarised under its own net-area total (U.22, `summarize`).

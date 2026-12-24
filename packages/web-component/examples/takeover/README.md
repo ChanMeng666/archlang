@@ -60,6 +60,10 @@ What it found, with this repository's compiler:
 - **The six plans**: 3,600 mm exactly and a quarter turn are valid. 3,450 mm is broken, whether the plan still writes
   3,600, lowers it to 3,400 or drops it. One keeps the agreement but its desks overlap, which is a question. Once the
   person has said 3,400 mm, the lowered one is valid and the one that still writes 3,600 is a question.
+- **What it cannot measure, it says.** The receiver holds a plan only against a minimum clear span. Any other
+  thing the files say was agreed (another band of an intent file, a receipt's condition with no figure, a
+  request's words that nothing measures) is listed under `unmeasured`, asked about, and makes a question of
+  every plan that would be accepted. So does any `keep` a plan breaks, also one the chosen plan broke already.
 - **The next edit** starts from the chosen plan each time the agreement is found. The later plan does not
   replace it.
 - **A failed export** (`archlang compile` on a broken plan, onto the good picture) exits with 2 and leaves

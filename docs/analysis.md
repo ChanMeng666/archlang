@@ -1735,6 +1735,7 @@ rows above. The main sections are listed below.
 | `diagnostics` | `broke` (only after), `healed` (only before) and `unchanged_count`, matched by code, element (for furniture with no written id, its statement) and storey over the compile and lint diagnostics of both sides |
 | `id_deltas` | optional translation of automatic ids on every storey, described below |
 | `roofs`, `roof_windows` | the roofs and roof windows that changed on **every storey**, each present only when it has a row: `diffPlans`' `roofs` and `roofWindows` entries as they are ([language reference](language-reference.md#comparing-two-plans--diffplans)), with the `level`. The report's text lists those above the lowest storey under `Roofs on other storeys`. `roofs_omitted: "budget"` means they were not compared |
+| `other_storeys[]` | on a plan of several storeys, one entry for each storey other than the lowest that something changed on: its `level`, and `changed`, `held`, `unknown`, `contacts_truncated` and `totals` as above. `changed`, `held`, `unknown` and `totals` at the top of the report are the lowest storey's. Storeys pair by their number. Absent when none of them changed; `coverage.other_storeys` tells a storey that is the same from one that was not compared |
 | `coverage` | on every report, the storeys each part above compared, described below |
 
 `coverage.storeys` gives each side's `level` numbers, lowest first (`[null]` for a plan without
@@ -1746,17 +1747,19 @@ rows above. The main sections are listed below.
 | `not_compared` | nothing is known: the comparison ran out of its step budget (`reason: "budget"`), or it pairs storeys by number and no number is on both sides (`"no_common_storey"`) |
 | `unresolved` | a side does not resolve, so nothing was compared. `diagnostics` still lists the errors only one side has, under `broke` for the after side and `healed` for the before side; one both share is in `unchanged_count` |
 
-The parts are `elements` (`changed`, `held`, `unknown` and `lock`; the lowest storey of each side),
-`totals` (the same storey), `roofs` (with `roof_windows`), `diagnostics` and `keeps` (every storey), and
+The parts are `elements` (the report's own `changed`, `held` and `unknown`, and `lock`; the lowest storey of
+each side), `totals` (the same storey), `other_storeys` (the entries of that name; present when a side has
+several storeys, and its `not_compared` lists the storeys neither it nor `elements` read), `roofs` (with `roof_windows`), `diagnostics` and `keeps` (every storey), and
 `id_deltas` (every storey both sides have). When the two lowest storeys have different numbers,
-`elements` names both: they were compared with each other. A side that does not parse returns only its
+`elements` names both: they were compared with each other, and `other_storeys` compares each number both
+sides have. A side that does not parse returns only its
 diagnostics, with no `coverage`.
 
 An edit of only what `not_read` names has no row, though the storey was compared:
 
 | `not_read` | What an edit there leaves out |
 |---|---|
-| `elements` | of a wall, everything but its line, closure and thickness: `wall.category`, `wall.height`, `wall.material` (with its scale and angle), `wall.retaining`, `wall.status` (`existing` against `new`); `wall.demolished`, all of a wall marked `status demolish` (marking one is a `removed`); `wall.within_tolerance`, a line that moved 10 mm or less |
+| `elements`, `other_storeys` | of a wall, everything but its line, closure and thickness: `wall.category`, `wall.height`, `wall.material` (with its scale and angle), `wall.retaining`, `wall.status` (`existing` against `new`); `wall.demolished`, all of a wall marked `status demolish` (marking one is a `removed`); `wall.within_tolerance`, a line that moved 10 mm or less |
 | `roofs` | of a roof, everything but its outline, the directions its planes fall, its pitch and eaves (each side's where a gable's sides differ), its highest point and its wall dormers' place, pitch and eaves, and of a roof window everything but its host, place and size: `roof.ceiling`, `roof.edges` (the `edges` words, and how the planes they give divide the outline), `roof.status`; `roof.demolished`, all of one marked `status demolish`; `roof.within_tolerance`, 10 mm or 0.05° |
 
 `changed[]` also reads the roofs of the lowest storey, and shows those edits where it pairs a roof with
@@ -1768,9 +1771,12 @@ have different numbers, or when a budget ran out:
 
 ```text
 Changed (0): none
+Changed on level 2 (1):
+  room bed1 resized (20.9 m² → 19.8 m²; right edge -300 mm)
+    why: its own statement was edited
 Storeys compared:
-  level 1 (NOT level 2): rooms, walls (line and thickness of those not demolished), openings, furniture and all other elements but roofs, held, locks, floor area totals
-  levels 1, 2: roofs and roof windows (outline, planes, place and size of those not demolished), diagnostics, keeps, automatic ids
+  levels 1, 2: rooms, walls (line and thickness of those not demolished), openings, furniture and all other elements but roofs, held, floor area totals, roofs and roof windows (outline, planes, place and size of those not demolished), diagnostics, keeps, automatic ids
+  level 1 (NOT level 2): locks
 ```
 
 Every element is named as `describe()` names it; a wall `walls from rooms` derived is named by its
@@ -1879,7 +1885,7 @@ partial list replacement or several coordinates edited together can stay undecid
   `W_BOUNDARY_NO_WALL`). Derive walls from rooms (`walls from rooms`) and they follow instead.
 - **Elements pair by id.** Under `--against`, a statement inserted ahead of elements with
   positional ids (`door_2`) shifts them, as in `diffPlans`. Furniture with no written id is the
-  exception on the lowest storey. An unchanged statement gives expansion order only when it
+  exception. An unchanged statement gives expansion order only when it
   identifies one source location in each draft. To tell loops apart, the comparison tries their
   headers with local bindings and assignments first, then the headers alone. Remaining pieces
   pair by equal geometry, then by looks and position. Indistinguishable pieces are `removed` and `added`,
@@ -1888,10 +1894,11 @@ partial list replacement or several coordinates edited together can stay undecid
   pair across the calls in expansion order: delete `wing(0)` and move `w` by 200 mm, and the report
   says the first bed moved 5,200 mm and the second was removed. An id written in the component
   would repeat (`E_DUP_ID`); `place` the component instead, whose instances keep the calls apart.
-- **Only the lowest storey** contributes to `changed[]` and `held[]`, as in the top-level
-  facts of `describe()`. Diagnostics, `id_deltas`, `roofs` and `roof_windows` cover every storey.
-  So `Changed (0): none` on a multi-storey plan says nothing about an upper storey's rooms, walls,
-  openings or furniture. `coverage` and the text's `Storeys compared:` say so in the report itself.
+- **The top-level `changed[]` and `held[]` are the lowest storey's**, as the top-level facts of
+  `describe()` are. Read `other_storeys[]` as well on a plan of several. A storey whose number only one
+  side has is not compared, and `coverage.other_storeys.not_compared` names it. When the other storeys
+  together run out of the step budget, none of them is given (`reason: "budget"`). A lock reads the
+  lowest storey only.
 - **A bound name is one entry** however many places bind it: a component-local `let`, a loop
   variable and a top-level `let` of the same name are not told apart, and a name that reads a
   changed one counts as changed even when its value did not (PS4.7). A component parameter an

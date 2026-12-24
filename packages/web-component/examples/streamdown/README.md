@@ -163,11 +163,16 @@ byte, as with the minimum, and nothing complains. So the agreement (`AGREEMENT` 
   wrong label let through once is asked about again. When a person agrees to a new label, write it into
   the agreement. Without `label` a plan is held against the one before it; a receipt says
   so only when it is `continue` and the condition is met.
+- **A room is known by its storey too** (`measure.storey`, the number of its `level`). Two storeys may each
+  have a room of one id. Without a storey such a room is "not checked", and the receipt names the storeys;
+  with it only that storey's room and `keep` count. The tools bind a room by id or label, so where storeys
+  share the id the room is asked for by its label, and it is "not checked" where the label is shared too.
 - **One basis is measured**, the shorter clear span between wall faces, whichever way it runs. A width
   in a direction or on centrelines is "not checked", never credited to that figure. How a window opens
   stays an open question: a symbol does not say.
 - **What else changed** is `impact`'s own answer: changed, stayed, new, cleared, and what it did not
-  compare. When the parent was chosen over another plan, the receipt says whether what set it apart is
+  compare. On a plan of several storeys each row names its storey, and a storey `impact` did not compare,
+  such as one only one plan has, is a question. When the parent was chosen over another plan, the receipt says whether what set it apart is
   still there.
 - **One text for both readers.** `writeReceipt` gives the words and a JSON record of the same receipt;
   `readReceipt` returns the record only if the words and the verdict can be made again from it and the
@@ -182,7 +187,8 @@ server by the names in its `tools/list`. A tool that is absent or fails leaves i
 and lint alone never lets a plan through: it does not see a broken minimum. An agreement the tool refuses,
 for a minimum that is not a number say, is reported as not accepted, with the tool's reason, and no figure
 stands in for the refused one. A minimum that is not a number of at least 0 is never met, also where the tool
-does not look at it.
+does not look at it. A call a server refuses for its size or rate (`E_INPUT_TOO_LARGE`, `E_RATE_LIMITED`) is
+"not checked" as well: it says nothing about the plan, so it is never a reason to reject one.
 
 The pinned compiler, 1.74.1, cannot measure a clear span a plan does not state (1.75.0 can). Here the
 figure is read from the plan's own minimum while there is one, and that reading does not see a side of

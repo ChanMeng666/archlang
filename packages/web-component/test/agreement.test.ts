@@ -8,6 +8,7 @@ import { connect, call } from "../../mcp/test/helpers.js";
 import {
   type Agreement,
   type Condition,
+  type Measure,
   coreTools,
   decide,
   type Explained,
@@ -430,6 +431,101 @@ ${KEEP}}
   });
 });
 
+group("one id on two storeys", () => {
+  /** The two-desk plan as storey 0, and above it a room that is also called `lounge`. */
+  const stacked = (below: string, up: { depth: number; label?: string; keep?: number }, on = 1) =>
+    `plan "Two storeys" {
+  level 0 {
+${below.split("\n").slice(1, -2).join("\n")}
+  }
+  level ${on} {
+    wall exterior thickness 200 { (0,0) (7000,0) (7000,${up.depth}) (0,${up.depth}) close }
+    room id=lounge at (0,0) size 7000x${up.depth} label "${up.label ?? "Loft"}"
+${up.keep === undefined ? "" : `    keep min clear lounge ${up.keep}\n`}  }
+}
+`;
+  const from = stacked(PLAN_A, { depth: 4200, keep: 3600 });
+  const [c] = AGREEMENT.conditions;
+  if (!c?.measure) throw new Error("no measure");
+  const { label: _, ...bare } = c.measure;
+  const about = (more: Partial<Measure>): Agreement => ({
+    conditions: [{ ...c, measure: { ...bare, ...more } }],
+    open: [],
+  });
+  /** 1.74.1 has no such measure, so the plan's own rows are read. */
+  const old = coreTools({ ...core, validateIntent: () => ({ ok: true, assertions: [] }) }, "old");
+
+  it("without a storey neither room is taken for the agreed one", async () => {
+    // Storey 0 dropped its minimum and is short; the row left stands on storey 1, where 4,000 mm holds.
+    const after = stacked(PLAN_DROPPED, { depth: 4200, keep: 3600 });
+    for (const tools of [TOOLS, old])
+      for (const agreement of [about({}), about({ label: "Living" })]) {
+        const r = await compare(after, { from, agreement, tools });
+        expect(only(r)).toMatchObject({ result: "unchecked", inPlan: "unchecked" });
+        expect(only(r).why).toContain("on storeys 0 and 1, and the agreement does not say which one is meant");
+        expect(only(r).mm).toBeUndefined();
+        expect(r.next).toBe("ask");
+      }
+  });
+
+  it("with its storey the agreed room is read, and the other one's row does not stand in for it", async () => {
+    const agreement = about({ label: "Living", storey: 0 });
+    const short = await compare(stacked(PLAN_DROPPED, { depth: 4200, keep: 3600 }), { from, agreement });
+    expect(only(short)).toMatchObject({ result: "short", mm: 3450, spareMm: -150, inPlan: "missing" });
+    expect(short.next).toBe("reject");
+    expect(short.reasons[0]).toBe("lounge on storey 0 is 150 mm short of the agreed 3,600 mm.");
+    const good = await compare(stacked(PLAN_B, { depth: 4200, keep: 3600 }), { from, agreement });
+    expect(only(good)).toMatchObject({ result: "met", mm: 3600, spareMm: 0, inPlan: "held" });
+    expect(good.next).toBe("continue");
+    // An old compiler has only the plan's rows: the one on that storey, or none.
+    expect(
+      only(await compare(stacked(PLAN_B, { depth: 4200, keep: 3600 }), { from, agreement, tools: old })),
+    ).toMatchObject({ result: "met", mm: 3600, fromKeep: true, inPlan: "held" });
+    const none = await compare(stacked(PLAN_DROPPED, { depth: 4200, keep: 3600 }), { from, agreement, tools: old });
+    expect(only(none)).toMatchObject({ result: "unchecked", inPlan: "missing" });
+    // Both rooms have one label too: no tool can single the agreed one out.
+    const twins = (p: string) => stacked(p, { depth: 4200, keep: 3600, label: "Living" });
+    const same = await compare(twins(PLAN_B), { from: twins(PLAN_A), agreement });
+    expect(only(same)).toMatchObject({ result: "unchecked", inPlan: "held" });
+    expect(same.next).toBe("ask");
+  });
+
+  it("an agreed room that is on another storey now, or whose storey nobody read, is asked about", async () => {
+    const upper = about({ label: "Loft", storey: 1 });
+    const renumbered = await compare(stacked(PLAN_A, { depth: 4200, keep: 3600 }, 2), { from, agreement: upper });
+    expect(only(renumbered).why).toContain("the plan has no room `lounge` on storey 1");
+    expect(renumbered.next).toBe("ask");
+    const { describe: __, ...rest } = TOOLS;
+    const blind = await compare(from, { from, agreement: upper, tools: rest });
+    expect(only(blind)).toMatchObject({ result: "unchecked", inPlan: "unchecked" });
+    // One room of that id in each plan, on different storeys.
+    const alone = (n: number) => `plan "One" {
+  level ${1 - n} {
+    room id=other at (0,0) size 4000x4000 label "Other"
+  }
+  level ${n} {
+    wall exterior thickness 200 { (0,0) (4000,0) (4000,4000) (0,4000) close }
+    room id=lounge at (0,0) size 4000x4000 label "Living"
+    keep min clear lounge 3600
+  }
+}
+`;
+    const went = await compare(alone(1), { from: alone(0), agreement: about({ label: "Living" }) });
+    expect(only(went).why).toContain("is on storey 1 here and on storey 0 in the plan this one started from");
+    expect(went.next).toBe("ask");
+  });
+
+  it("over MCP the same", async () => {
+    const client = await connect();
+    const over = mcpTools((n, a) => call(client, n, a), ["validate", "describe", "impact"], "test server");
+    const after = stacked(PLAN_DROPPED, { depth: 4200, keep: 3600 });
+    expect(only(await compare(after, { from, agreement: about({}), tools: over })).result).toBe("unchecked");
+    const agreement = about({ label: "Living", storey: 0 });
+    expect(only(await compare(after, { from, agreement, tools: over }))).toMatchObject({ result: "short", mm: 3450 });
+    await client.close();
+  });
+});
+
 group("what else the change did", () => {
   const studio = readFileSync(resolve(REPO, "examples/studio.arch"), "utf8");
   const none: Agreement = { conditions: [], open: [] };
@@ -458,11 +554,39 @@ group("what else the change did", () => {
     );
   });
 
-  it("an edit on a storey the comparison does not read is said, not passed over", async () => {
+  it("a plan of several storeys goes on when every storey was compared, and each row names its own", async () => {
     const two = readFileSync(resolve(REPO, "examples/two-storey.arch"), "utf8");
-    const r = await compare(two, { from: two, agreement: none });
-    expect(compared(r).gaps.some((g) => g.startsWith("elements on storey"))).toBe(true);
+    const same = await compare(two, { from: two, agreement: none });
+    expect(compared(same).gaps).toEqual([]);
+    expect(same.next).toBe("continue");
+    const after = two.replace('size 5800x3600 label "Bedroom 1"', 'size 5500x3600 label "Bedroom 1"');
+    expect(after).not.toBe(two);
+    const r = await compare(after, { from: two, agreement: none });
+    expect(compared(r).changed.map((c) => c.name)).toContain("room bed1 on storey 2");
+    expect(compared(r)).toMatchObject({ storey: 1, areaDeltaM2: 0, otherAreas: [{ storey: 2, deltaM2: -1.08 }] });
+    expect(receiptText(r)).toContain("- floor area on storey 1 unchanged\n- floor area on storey 2 -1.08 m²");
+    expect(await readReceipt(writeReceipt(r))).toEqual(r);
+  });
+
+  it("a storey the comparison did not read is said, not passed over", async () => {
+    const two = readFileSync(resolve(REPO, "examples/two-storey.arch"), "utf8");
+    // A compiler from before the other storeys were compared.
+    const impact = async (a: string, b: string) => {
+      const { other_storeys: _, coverage, ...rest } = core.impact(a, b);
+      const { other_storeys: __, ...old } = coverage;
+      return { ...rest, coverage: old };
+    };
+    const r = await compare(two, { from: two, agreement: none, tools: { ...TOOLS, impact } });
+    expect(compared(r).gaps).toEqual(["elements on storey 2"]);
     expect(r.next).toBe("ask");
+    // One that only the new plan has.
+    const taller = two.replace(
+      /\}\s*$/,
+      '  level 3 {\n    room id=attic at (0,0) size 3000x3000 label "Attic"\n  }\n}\n',
+    );
+    const more = await compare(taller, { from: two, agreement: none });
+    expect(compared(more).gaps).toContain("elements on storey 3");
+    expect(more.next).toBe("ask");
   });
 
   it("a plan that does not draw is refused and nothing about it is claimed", async () => {
@@ -675,19 +799,34 @@ group("a host with fewer tools, or a server", () => {
       for (const c of [...there.conditions, ...here.conditions]) delete c.why; // the reason is worded differently
       expect(there).toEqual(here);
     }
-    // Met, and no row in the plan to take a figure from: said to be met, with no figure made up.
+    // Met, and no row in the plan to take a figure from: the tool's own figure.
     const bare = await compare(PLAN_A.replace(KEEP, ""), { tools: over });
-    expect(only(bare).result).toBe("met");
-    expect(only(bare).mm).toBeUndefined();
+    expect(only(bare)).toMatchObject({ result: "met", mm: 3850, spareMm: 250 });
+    // A server that gives the figure only in a failing sentence: said to be met, with no figure made up.
+    const words = mcpTools(
+      async (n, a) => {
+        const out = (await call(client, n, a)) as { intent?: Record<string, unknown> };
+        const { measures: _, ...intent } = out.intent ?? {};
+        return out.intent ? { ...out, intent } : out;
+      },
+      names,
+      "older server",
+    );
+    const unsaid = await compare(PLAN_A.replace(KEEP, ""), { tools: words });
+    expect(only(unsaid).result).toBe("met");
+    expect(only(unsaid).mm).toBeUndefined();
+    expect(only(await compare(PLAN_DROPPED, { tools: words }))).toMatchObject({ result: "short", mm: 3450 });
     // A label that imitates the sentence does not supply the figure.
     const label = "clear span 9999 mm between wall faces";
     const fake = (plan: string) => plan.replace('"Living"', `"${label}"`);
     const named = agreed({
       conditions: AGREEMENT.conditions.map((c) => (c.measure ? { ...c, measure: { ...c.measure, label } } : c)),
     });
-    expect(
-      only(await compare(fake(PLAN_DROPPED), { tools: over, from: fake(PLAN_A), agreement: named })),
-    ).toMatchObject({ result: "short", mm: 3450 });
+    for (const tools of [over, words])
+      expect(only(await compare(fake(PLAN_DROPPED), { tools, from: fake(PLAN_A), agreement: named }))).toMatchObject({
+        result: "short",
+        mm: 3450,
+      });
     // A server that lists no `impact`: not compared.
     const fewer = mcpTools(
       (n, a) => call(client, n, a),
@@ -771,6 +910,36 @@ group("a host with fewer tools, or a server", () => {
       result: "unchecked",
       why: "the tool did not accept the agreement: it gave no reason",
     });
+    await client.close();
+  });
+
+  it("a call the host refuses for its size or its rate says nothing about the plan", async () => {
+    const client = await connect();
+    const names = ["validate", "describe", "impact"];
+    const refusal = (code: string) => ({
+      ok: false,
+      diagnostics: [{ severity: "error", code, message: "source is 70000 bytes; this host accepts at most 65536" }],
+    });
+    for (const code of ["E_INPUT_TOO_LARGE", "E_RATE_LIMITED"]) {
+      const all = await compare(PLAN_B, {
+        tools: mcpTools(async () => refusal(code), [...names, "lint"], "small host"),
+      });
+      expect([all.next, all.drawn, all.own, all.keepsLost, all.windows]).toEqual(["ask", null, null, null, null]);
+      expect(only(all)).toMatchObject({ result: "unchecked", inPlan: "unchecked" });
+      expect(only(all).why).toContain(code);
+      expect(all.comparison).toEqual({ why: expect.stringContaining(code) });
+      expect(receiptText(all)).not.toContain("does not draw");
+      expect(await readReceipt(writeReceipt(all))).toEqual(all);
+      // Only the brief is refused: the plan's own check still answers.
+      const brief = mcpTools(async (n, a) => (a.intent ? refusal(code) : call(client, n, a)), names, "small host");
+      const r = await compare(PLAN_B, { tools: brief });
+      expect(r.drawn).toBe(true);
+      expect(only(r)).toMatchObject({ result: "unchecked", inPlan: "held" });
+      expect(r.next).toBe("ask");
+    }
+    // Control: a plan at fault is still refused.
+    const over = mcpTools((n, a) => call(client, n, a), names, "test server");
+    expect((await compare(PLAN_A.replace("size wall_x x 4200", "size"), { tools: over })).next).toBe("reject");
     await client.close();
   });
 

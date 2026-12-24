@@ -7,13 +7,14 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { beforeAll, describe as group, expect, it } from "vitest";
 import { sha256Hex } from "../examples/streamdown/src/continue-from";
-import { BRIEF, PLAN_A } from "../examples/streamdown/src/two-desks.mjs";
+import { AGREEMENT, BRIEF, PLAN_A, PLAN_B } from "../examples/streamdown/src/two-desks.mjs";
 import {
   CANDIDATES,
   EXPECTED_NEXT,
   handouts,
   pack,
   receive,
+  reply,
   type Report,
   type Tally,
   tally,
@@ -137,6 +138,71 @@ group("a process that gets only files", () => {
     const report = await receive(folder, cli);
     expect(report).toMatchObject({ parent: null, next: null, asks: ["which-plan"] });
   }, 30_000);
+
+  it("says each agreed thing it cannot measure, and judges no plan as if it held", async () => {
+    const { trial } = get("picture and source, with a note and an intent file");
+    const intent = {
+      roomDimensions: [
+        { room: "lounge", clearSpanMm: { min: 3600, source: BRIEF.confirmed[0] } },
+        { room: "study", widthMm: { min: 2800, source: "The study is 2.8 m wide." } },
+        { room: "study", clearSpanMm: { max: 5000, source: "Not too wide." } },
+      ],
+      reachable: true,
+    };
+    const folder = pack({ ...trial, handover: { ...trial.handover, "intent.json": JSON.stringify(intent) } }, root);
+    const report = await receive(folder, cli);
+    expect(report.unmeasured).toEqual([
+      { words: "The study is 2.8 m wide.", why: "nothing here measures widthMm of study", from: "intent.json" },
+      { words: "Not too wide.", why: "nothing here measures the maximum of study", from: "intent.json" },
+      { words: "reachable", why: "nothing here measures reachable", from: "intent.json" },
+    ]);
+    expect(report.asks).toEqual(["how-it-is-measured"]);
+    // The plan that was accepted is a question now, and says what it is about; a broken one is still refused.
+    expect(report.verdicts["candidate-b.arch"]).toMatchObject({ verdict: "ask", mm: [3600] });
+    expect(report.verdicts["candidate-b.arch"]?.why).toContain(
+      "not checked: “The study is 2.8 m wide.” (nothing here measures widthMm of study)",
+    );
+    expect(report.verdicts["candidate-f.arch"]?.verdict).toBe("refuse");
+  }, 30_000);
+
+  it("a receipt's condition with no figure, and a request's words no condition carries, are said too", async () => {
+    const [c] = AGREEMENT.conditions;
+    if (!c) throw new Error("no condition");
+    const agreement = {
+      ...AGREEMENT,
+      conditions: [
+        { ...c, words: "Wide enough." },
+        { id: "quiet", words: "The study is quiet." },
+      ],
+    };
+    const report = await receive(pack({ name: "x", minMm: 3600, handover: await reply(agreement) }, root), cli);
+    expect(report.unmeasured.map((u) => u.words)).toEqual(["The study is quiet.", BRIEF.confirmed[0]]);
+    expect(report.verdicts["candidate-b.arch"]?.verdict).toBe("ask");
+  }, 30_000);
+
+  it("a broken `keep` elsewhere is said, also when the start broke it already or nothing compares", async () => {
+    const { trial } = get("picture and source, with a note and an intent file");
+    const broken = (s: string) => s.replace("  keep min clear lounge 3600", "  keep min clear study 9000\n$&");
+    const start = broken(PLAN_A);
+    expect(start).not.toBe(PLAN_A);
+    const handover = {
+      ...trial.handover,
+      "plan-1.arch": start,
+      "note.md": (trial.handover["note.md"] ?? "").replace(/[0-9a-f]{64}/, await sha256Hex(start)),
+    };
+    const folder = pack({ ...trial, handover }, root);
+    writeFileSync(join(folder, "task", "candidates", "candidate-b.arch"), broken(PLAN_B));
+    const why = "it breaks its own keep min clear study 9000";
+    for (const noImpact of [false, true]) {
+      const report = await receive(folder, cli, noImpact);
+      expect(report.next).toMatchObject({ verdict: "ask" });
+      for (const v of [report.next, report.verdicts["candidate-b.arch"]])
+        expect(
+          v?.why.filter((w) => w.startsWith(why)),
+          String(noImpact),
+        ).toHaveLength(1);
+    }
+  }, 60_000);
 
   it("the count of wrong verdicts is not always zero", () => {
     const { trial, report } = get("streamed reply, its own request and receipt");
