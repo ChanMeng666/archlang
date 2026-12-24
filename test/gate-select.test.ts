@@ -1078,10 +1078,12 @@ describe("planTests: what the gate runs for a change set", () => {
 //
 // The table is a FROZEN copy, not the live tree: every source-tree scanner (its roots and seconds), every
 // test named after the `BUDGET_PICKS` modules, and every corpus pin `src/lint.ts` reaches, taken from
-// `test/.durations.json` and the tree when the budgets were last set (null: not in the record). Read live,
+// `test/.durations.json` and the tree when the budgets were first set (null: not in the record). Read live,
 // these cases failed unrelated PRs that added or re-timed a test. What they pin is the budgets and ranking in
 // `scripts/gate-select.mjs`, which wakes this file; the real table is checked where it changes, by
-// `scripts/gen-test-durations.mjs` (`budgetMisses`). Refresh the copy only with a deliberate budget change.
+// `scripts/gen-test-durations.mjs` (`budgetMisses`). When `NAMED_MAX_SECS` and `PIN_SECS` were raised for
+// slower real tests (RM-D417) the copy stayed, so its picks sit well inside them: the two values are pinned
+// by equality instead. Refresh the copy only with a deliberate budget change.
 const FROZEN_SCANNERS: [string, string[], number | null][] = [
   ["agent-docs-gate", [".claude"], 0.2],
   ["algebra-leaf", ["src"], 0.6],
@@ -1305,6 +1307,10 @@ describe("the picks survive a table 1.3 times costlier (a frozen table and file 
   const related = pinGuards.map((g) => g.file);
   const misses = (durations: Record<string, number>): string[] =>
     budgetMisses({ ROOT: dir, files: [...files, ...named], durations, related, exampleGuards: pinGuards });
+
+  it("the raised budgets keep their values: the real table needs them, the frozen one does not show it", () => {
+    expect([NAMED_MAX_SECS, PIN_SECS]).toEqual([50, 35]);
+  });
 
   it("compares the refresh picks to independent expectations, including every trigger", () => {
     expect(BUDGET_PICKS).toEqual({ scanners: SCANNERS, named: NAMED, pins: PINS, pinsFrom: "src/lint.ts" });

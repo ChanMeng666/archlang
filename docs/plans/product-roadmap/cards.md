@@ -4766,7 +4766,7 @@ SunboX 复测时提的两处。(1) [#2062](https://github.com/ChanMeng666/archla
 
 ### RM9.469 · 其他检查也看不见柱子（RM9.377 的余项） — `todo` · P3 · 1 日 · opus · 依赖 RM9.377
 
-[设计稿](design/column-in-front-of-fixture.md) § 6 与第 8 节第 3 问：柱子站在门扇的开启范围里、马桶旁边、水槽自己的轮廓里，或挡在通行路线上，今天都不报。`studio-office` 示例的服务器机柜有 200 × 50 mm 画进了柱子里，也没有检查报。
+[设计稿](design/column-in-front-of-fixture.md) § 6 与第 8 节第 3 问：柱子站在门扇的开启范围里、马桶旁边、水槽自己的轮廓里，今天都不报；挡在通行路线上也不报，这一条只读过代码，没有实测。`studio-office` 示例的服务器机柜有 200 × 50 mm 画进了柱子里，也没有检查报。
 
 **要做。** 逐项决定要不要把柱算进去，各给一个改前不报的例子。重叠一项会让 `studio-office` 出现新提示，先列出全部会动的例图与锁定值，再决定改图还是改规则。电梯、楼梯等固定物先只列证据。
 
@@ -4780,13 +4780,13 @@ SunboX 复测时提的两处。(1) [#2062](https://github.com/ChanMeng666/archla
 
 **已重现：**
 
-1. **隔墙不算遮挡（#2119）：** 水槽与冰箱分在两间房，中间有 100 mm 隔墙，`W_FURN_CLEARANCE` 仍说冰箱只留了 350 mm。改 `src/lint/clearance-measure.ts`，与 [RM9.377](#rm9-377)（柱子）同一处，宜同一个 PR。
+1. **隔墙不算遮挡（#2119）：** 水槽与冰箱分在两间房，中间有 100 mm 隔墙，`W_FURN_CLEARANCE` 仍说冰箱只留了 350 mm。改 `src/lint/fixture-paste.ts` 的 `inFront`：对冰箱这类靠墙电器，先判为遮挡，后面才查中间有没有墙。与 [RM9.377](#rm9-377)（柱子）同一处，宜同一个 PR。
 2. **锁住的墙换了材质或填充比例仍算没变（#2202）：** `impact --lock` 给出 `ok: true, checked: true`，只在 `coverage.not_read` 里提到 `wall.material`。先定是比较材质，还是不说“已检查”。与 RM9.458 (4) 同改 `src/lock.ts`。
 3. **报错看不懂（#2097）：** `door on w1 at 10% width 800 wall w1` 报 `Expected "thickness" but found "}"`，没有说这里多写了一个 `wall`。
 
 **只读过代码或 PR 文字，先重现：**
 
-4. **没有工作量上限（#2197）：** `furnitureOverlap` 逐对比较、每对一条警告；`furnClearance`、`fixtureFloating`、`fixtureBackToRoom` 同类。上限用计数，不用时间。
+4. **工作量不计量（#2197）：** 只有元素总数的上限（5,000）兜底。`furnitureOverlap` 逐对比较、每对一条警告，最多仍有一千多万条；`furnClearance`、`fixtureFloating`、`fixtureBackToRoom` 同类。上限用计数，不用时间。
 5. **多边形房间（#2160）：** 被拒的摆放建议直接不给，没有沿墙另找位置。
 6. **版本比较（#2093、#2114）：** 屋面轮廓变了时 `id_deltas` 仍答 `undecided`；房间改名后它的 `open between` 仍读成一删一加；插入没有编号的隔墙会让后面的重新编号。
 7. **计量（#2253）：** 墙轮廓的修补计入绘图预算，离上限不到 1,000,000 单位的方案可能被拒。
@@ -4806,7 +4806,7 @@ SunboX 复测时提的两处。(1) [#2062](https://github.com/ChanMeng666/archla
 5. **细柱（#2181、#2195）：** 上层两道不等厚的墙斜交处，以及夹角约 173° 以上的凸起条带，仍可能留下细柱（`mesh/slab.ts`）。
 6. **局部挑檐（#2085、#2170）：** 只盖一部分楼层的 `roof overhang` 会去掉其余房间假定的平屋面，见 [设计稿](design/polygon-roof-across-storeys-3d.md)“Trap 1”。
 7. **没有计量的几何（#2154、#2116、#2200、#2115）：** `topAt` 与室外抬升里的 `overlapArea`、`flue` 的 `coveredBy`、平地的 `cutUnder`、逐对比较的重叠 `outdoor`（2,000 块叠放的草地当时要 15.6 秒）；200 个翼的方案当时要约 25 秒。
-8. **回放页（#2111、#2116、#2246）：** 屋面窗没有玻璃；地面平面挖不开时不画，也不留记录；下层场地面的轮廓透过上层显示。
+8. **回放页（#2111、#2116、#2246）：** 屋面窗没有玻璃（有意为之：画上会像封住的屋面，见 `replay/payload.ts`；只核对说明够不够）；地面平面挖不开时不画，也不留记录；下层场地面的轮廓透过上层显示。
 9. **缺测试（#2116）：** `stairsOnGround` 的接缝没有测试。
 
 **验收。** 每条先写改前失败的例子；不能重现的写明后划掉。语料里不涉及的方案网格逐字节不变。
@@ -4823,7 +4823,8 @@ SunboX 复测时提的两处。(1) [#2062](https://github.com/ChanMeng666/archla
 - **合并列车（#2137）：** 成员的 `gen:all` 与 `TRAIN_TOKEN` 在同一台机器上运行，`train.yml` 文件头写明了这个风险。评估拆成两个作业；改动合并规则前先问所有者。
 - **测试（#2224）：** 选中的回复所带方案含有导入文件时，没有测试。
 - **计数（#2208）：** 演练场的 `example` 比值可以大于 1，要定报哪一个；与 [RM9.223](#rm9-223) 的读数一起定。
-- **小处（#2236、#2174、#2161）：** 注释里 `sheet text` 的 267 个键已过时；`isClause` 在 `outdoor-steps.ts` 与 `roof.ts` 各有一份；`biome.jsonc` 的格式版本 2.6.4 落后于所装的 2.6.9。
+- **依赖告警（2026-12-22）：** `hono` 4.13.18 有一条低危公告（GHSA-fchq-xxfc-3c5m，4.13.26 修复），随 MCP SDK 进来，只影响 AWS Lambda 适配器，我们没有用。升一个锁定的补丁版本，让 `npm audit --omit=dev` 回到 0。
+- **小处（#2236、#2174、#2161）：** 注释里 `sheet text` 的 267 个键已过时；`isClause` 在 `outdoor-steps.ts` 与 `roof.ts` 各有一份（直接引用会成环，要改只能移到 `src/clause-order.ts`）；`biome.jsonc` 的格式版本 2.6.4 落后于所装的 2.6.9。
 
 **验收。** 逐条改好，或写明不改的理由。
 

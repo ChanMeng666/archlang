@@ -27,7 +27,7 @@
  *      run for every change. The other extras run beyond `--max`, each group under its own budget:
  *      scanners a changed `src/`, `scripts/`, `eval/`, `test/`, `packages/` or `.claude/` file wakes (`treeGuards`;
  *      `TREE_MAX_FILES` at most: every one under 1 recorded second, then the others within 55), the tests named after a
- *      changed module (`namedTests`; at most 5 files and 35 recorded seconds), the text guards CI failed on in #848, each woken only by its own
+ *      changed module (`namedTests`; at most 5 files and 50 recorded seconds), the text guards CI failed on in #848, each woken only by its own
  *      inputs (`textGuards`; no cap beyond the three files): `lint-fix-texts` by the error catalogue,
  *      `src/fix-producers.ts` or a `src/` module whose own text composes fix text (`composesFixText`), `opaque-literal-guard` by `.gitleaksignore`,
  *      a path it names, the IndexNow key or the catalogue, `docs-flags` by a page that test reads (deleted
@@ -37,7 +37,7 @@
  *
  * It refuses an unfinished merge (MERGE_HEAD or SQUASH_MSG) or missing required guards with exit 2.
  *
- * Flags: `--base <ref>` (default origin/main), `--max <n>` (default 20), `--pins <secs>` (default 30),
+ * Flags: `--base <ref>` (default origin/main), `--max <n>` (default 20), `--pins <secs>` (default 35),
  * `--fix` (let Biome write its fixes), `--no-drift`, `--no-tests`, `--digests` (last, also run the optional
  * `npm run digest:preview`: the 64-hex digest pins of the tests under `test/`, without vitest; snapshot laws
  * are not covered; minutes, not seconds; card TR12), `--list` (print the plan, run nothing). Without
