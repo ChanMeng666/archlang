@@ -94,6 +94,10 @@ export const LANEWAY_GLB_SHA256 = "12ef84dd515e8b0db179943b6f7431f16c28d8aea444d
  * A new or edited example: take it again from the code before the change. An intended mesh or writer
  * change: first check that the old code still gives this value, name the plans that moved and why, then
  * take it from the new code.
+ *
+ * RM9.288 (approved on PR #2349): garden-house, hillside-villa, townhouse, turning-stair and two-storey move. A stair's newels and handrail stand inside the
+ * opening of the slab above instead of in the slab. Putting back the old railings, those of the voids beside them
+ * and their `void-rail-trimmed-at-stair` rows gives the old values.
  */
 export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "accessible.arch": "dd40ce66d84b073ea86a0c488c074917fae024829975633d49eafd84a5ed51a3",
@@ -107,10 +111,10 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "courtyard-house.arch": "8b326609c7b787bdb0c5639bb1ee503a4b1e11d922f0d0494821936a39cbfffb",
   "furnished-flat.arch": "1ceff6b5164f3798e4309ffb3c767a2401da7ce26f243677bbb1ea64f3b714b2",
   "gallery-l.arch": "1e2dd5fb5c4decdf00cb876d91ca8baabc3ead09f0af5622f465e5634bd5c388",
-  "garden-house.arch": "d9b4a7202721fb9dcf25eb258233d3a6df5ba4b534212f06194db88e2277b885",
+  "garden-house.arch": "c3177cf21a11a71d27c895a552e0678f27d213d61df2b82a18ae0c97d36e86d6",
   "garden-loft.arch": "f6b17aa0c5a8ba04df80051749060ef73f1620e1024c9e9326136df566d087e9", // RM9.438: example source edited (was 35df1af3)
   "hexagon-pavilion.arch": "20ae57d761cfda0ddf6aa6e9e5ed0a79198c2f5748f09a334a9192e29819c064",
-  "hillside-villa.arch": "58c8321bea3880fb85048a76024b5e69b3a5844a76426011866e146adf0fb306",
+  "hillside-villa.arch": "c85de94ae192f1ac1fbb6b7e1b6e6edbae246d1b59512fe34eec327b4a4fe8c7",
   "imports.arch": "302dd35e4b6f071c1472946eff0272bf2dbe1dba541bb7774f92d0a1b075c7e8",
   "knob-flat.arch": "f8855f0e7088d2e1bc895cfb9ef6094faa8da1f87f0f4dbea970f772c641c2a0",
   "laneway-house.arch": "12ef84dd515e8b0db179943b6f7431f16c28d8aea444d34984d1aa391699d62d",
@@ -129,11 +133,11 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "terrace-row.arch": "a5112a6c45246c0277e3f973ab62301a143bd0bd1468a6ea04d8393726a8cc1a",
   "themed.arch": "fac44c4b63f2bf89b3cb119d1fe9b481be55a7f3f6fc567e547caa427a3afb80",
   "tiny-house.arch": "38daab5fa05cfa64bed4b554ccbbe4f98445d7b6262cb160334ddeaa68ee99c4", // RM9.438: example source edited (was 5ea8711e)
-  "townhouse.arch": "44d64bb6f1e82caee7391f768d43b6a3a0b87404a61509175f100e47f956eeec",
+  "townhouse.arch": "3ce046e3cd09550fe7246c96dc1d28ea557c9c93385043ff782c0ac913ff7d73",
   "transit-hall.arch": "ed8dbb96bfd2033bd0890b1c7197d2757e98b9a5de0252b5ffd40adfc24a07a1",
-  "turning-stair.arch": "5b843d6aa80467c667afeb6cd05371d2571a6943333809c77c8aaba3d6afd900",
+  "turning-stair.arch": "d1bb98f3300230584fbe3d8ba6af358e46211de2d710462d7461e552c1fe3f6f",
   "two-bed.arch": "cee1fb239eba4dc3cd9a6fa56be56f5f753d933749678317586cfa99d0f139bb",
-  "two-storey.arch": "15c1b539c1ae96715efccd4f954e892374102f712c01fa423c39564a2f5f8243", // RM9.438: example source edited (was 93340a48)
+  "two-storey.arch": "ec981e16f64c866360a43f074c668df83f66d14486ef4b178031a7a1f31090f3", // RM9.438: example source edited (was 93340a48)
   "s1-t-junction": "9e7b6fa9b9dfe6020719fa53137f4af7aa1242e41f725c35f4eb2d92e39a784b",
   "s10-angled-door": "4e7e3b954ec425d08df3256a27ac724c70d048ea23d4f7096d686e798d1bbfac",
   "s11-mixed-thick-low": "8b9b2f4da49bc2faab3fe6242e83f52f202a084673f18eab6ebc47185dfdee99",
@@ -151,6 +155,10 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
  * The Mesh3D of every plan above and the viewer's ground plane over it (`replayPayload().ground`): the SHA-256
  * of both as JSON (card RM9.432, `test/outdoor-steps.test.ts`). None writes `steps`. Taken
  * with the package's `src/` at d26b029c4, which does not draw them; it moves as `NO_GROUND_GLBS` does.
+ *
+ * RM9.288 (approved on PR #2349): garden-house, hillside-villa, townhouse, turning-stair and two-storey move. A stair's newels and handrail stand inside the
+ * opening of the slab above instead of in the slab. Putting back the old railings, those of the voids beside them
+ * and their `void-rail-trimmed-at-stair` rows gives the old values.
  */
 export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "accessible.arch": "53ba297a17834f9c11d05417d4b91bcaf059adbe89903f29b12915db534814b6",
@@ -164,10 +172,10 @@ export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "courtyard-house.arch": "28453e95836c5cccde64b56ed60d17ca624db1dac0862424a35795d950bbab9d",
   "furnished-flat.arch": "ad2ae3c22d7da5b8b5e1f29895a9fb14a9b3c6ee649e3ae1a30dd6cb54076208",
   "gallery-l.arch": "cbbee7b11b6c962918aa35d0d76cfe0a0d386c895930ffc1da4f9ac3b5ad71fa",
-  "garden-house.arch": "67cd67ab92e9c59cf311cae9c285987ea21d31ee1cd403e6ec7d22db14480d02",
+  "garden-house.arch": "32123cb0e70131adc76de3927d40fdc0db94512d81cfec7c09019bc5c1913148",
   "garden-loft.arch": "84dbab25285d05d779fec2dd8d17f25906a8398a2c6d3367faf30a19d9f79bba",
   "hexagon-pavilion.arch": "dd7885d4ebcf570269b3547a6b35cac56a9330ed6bfce94262ab21eb36f24fcd",
-  "hillside-villa.arch": "87e31fd7015006382efae47b32eb5a5db50f44a733fe8021fe036418aa9570b7",
+  "hillside-villa.arch": "215e4a914fb2b6d4d1ee8a5955e0adc198309def38ae4a5ad4a883806757f4bc",
   "imports.arch": "4f2190f700290bda98d5227f95ee358eb96fb6d3b26ac4126daaabf8ba13dbca",
   "knob-flat.arch": "b7392222eb2fc5c9cdbc567c2f746d3345c7647fad96537fc601fe7ab2e026e1",
   "laneway-house.arch": "e78858b1b5866495f7a0a54ef132c44e3a416768abb0a150f05851c13001e89d",
@@ -186,11 +194,11 @@ export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "terrace-row.arch": "1f00c95aecaee640d4a2d7e8402842698e0de04089c077025aed70b7f4a0fefd",
   "themed.arch": "3ce4a1ed78d282ba29df63ec76cae5342e2ca06e660b3e5d4f0445f846d9de2e",
   "tiny-house.arch": "0caa06baa51bafd26513ba6fbcd40831400c6b8caa9a7f32415607db4ff9ef02",
-  "townhouse.arch": "cc23251d0c643b6c5670d3cd022a0e3aaf516b3e5928efc76dcec2e482b33331",
+  "townhouse.arch": "f0f46a6c0e59b348e04c95e82fa72f119ee1b3f13ca600e7d11b276ed86968f5",
   "transit-hall.arch": "b7f52edd310998acb44c74b318d9bc0306dc8009b6cbd4a0bfdb906cad96fca9",
-  "turning-stair.arch": "8cdbca38a733f680a2ae36465eca5f873a0d45cd3fdea6ad218c75ed0343b8f2",
+  "turning-stair.arch": "135321e3a9ab6e0a00090f5b20cb13a16d080dfbff2825f6fccc6faf50d0ac58",
   "two-bed.arch": "00738913bf6fa841508899ac448e9c179bbb3c1c55db015905616c86432f8cad",
-  "two-storey.arch": "bd74a8d60235b27b452bc2852cb35ddfec7b8e6b0d29596ec9dbad8afc209802",
+  "two-storey.arch": "0f9a1048108ef3b6ddb70adb3b81371026d123bb97f8c51126f687a4499cb1d7",
   "s1-t-junction": "937189b207daeb06d784c85a60544df9489a204378eb3a5af8c472adc678fb63",
   "s10-angled-door": "0d938f76e9040acb86d9b0014cf7a1cc72e18fd7cd95f12ee606cac33a95e4f4",
   "s11-mixed-thick-low": "18b13fc47cdf3c8505708e4bad826866feee97a78fbeb403b33630b1c2055a0e",

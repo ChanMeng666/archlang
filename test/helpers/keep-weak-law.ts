@@ -19,7 +19,7 @@
  * `depends.elements[].contacts` ({@link withoutContacts}) and `impact`'s contact `held` steps
  * with the rows and summary lines they make ({@link withoutContactHeld}). RM9.46's areas and
  * RM9.308's roof report are removed the same way ({@link withoutImpactAreas}, {@link withoutImpactRoofs}),
- * as are RM9.381's coverage (`./impact-coverage.ts`) and RM9.197's refusal kind ({@link withoutErrorKind}).
+ * as are RM9.504's other storeys ({@link withoutImpactStoreys}), RM9.381's coverage (`./impact-coverage.ts`) and RM9.197's refusal kind ({@link withoutErrorKind}).
  *
  * Beside the digest, the resolver's evaluation-step count of the whole resolution (every storey),
  * which a keep-free plan must not move either.
@@ -220,6 +220,30 @@ export function withoutImpactRoofs(stdout: string): string {
   return `${exit}${JSON.stringify(j, null, 2)}\n`;
 }
 
+/**
+ * `impact --json` less RM9.504's additive `other_storeys`, as it printed before it: the key (present
+ * only with an entry), and the summary's `Changed`, `Held` and `Unknown dependencies` sections that
+ * name a level. The lowest storey's own rows and sections are not touched. A report that is not JSON or
+ * has no such key comes back byte for byte.
+ */
+export function withoutImpactStoreys(stdout: string): string {
+  const nl = stdout.indexOf("\n");
+  let j: { other_storeys?: unknown; summary?: string[] };
+  try {
+    j = JSON.parse(stdout.slice(nl + 1));
+  } catch {
+    return stdout;
+  }
+  if (j.other_storeys === undefined) return stdout;
+  delete j.other_storeys;
+  let skip = false;
+  j.summary = (j.summary ?? []).filter((l) => {
+    if (!l.startsWith("  ")) skip = /^(Changed|Held|Unknown dependencies) on level -?\d+ \(\d+\):/.test(l);
+    return !skip;
+  });
+  return `${stdout.slice(0, nl + 1)}${JSON.stringify(j, null, 2)}\n`;
+}
+
 /** {@link withoutCoverage} (RM9.381) on `impact --json`'s output; not JSON comes back as it is. */
 function withoutImpactCoverage(stdout: string): string {
   const nl = stdout.indexOf("\n");
@@ -247,7 +271,9 @@ function withoutErrorKind(stdout: string): string {
 /** `impact`'s output less every fact added since the baseline. */
 function impactPayload(argv: string[]): string {
   const stdout = withoutErrorKind(runCli(cmdImpact, argv));
-  return withoutImpactRoofs(withoutImpactAreas(withoutContactHeld(withoutImpactCoverage(stdout))));
+  return withoutImpactRoofs(
+    withoutImpactAreas(withoutContactHeld(withoutImpactStoreys(withoutImpactCoverage(stdout)))),
+  );
 }
 
 /** The weak law's payload for one file (see the header). */

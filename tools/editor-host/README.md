@@ -159,8 +159,8 @@ never from a message's words). Each leaves the document untouched:
   `stale`, and the later text stays.
 
 **View-only plans.** A plan the host can draw but not write in is still shown: one that has two or
-more `level` blocks (`impact()` compares the lowest storey only, so it cannot show that the upper door
-reads the same parameter), one whose door width is not a top-level numeric `let`, or one where the
+more `level` blocks (`impact()` lists what changed above the lowest storey in `other_storeys`, which this host
+does not read, so it would not show that the upper door reads the same parameter), one whose door width is not a top-level numeric `let`, or one where the
 number cannot be replaced alone. This is an example of one narrow edit, not an editor for the
 whole language.
 
@@ -265,8 +265,8 @@ other leaf's swing reads as unchanged. So does a finding with no span that moved
 pairs by code alone (cards RM9.215, RM9.283 and RM2.3).
 
 **Across storeys** (`example/changes/shaft.arch`, card RM2.3). Moving the ground floor's flight of
-a stair that runs through two storeys changes the stair on the lowest storey, which is all
-`impact()` compares, but every warning it raises is filed on the upper storey's copy:
+a stair that runs through two storeys changes the stair on the lowest storey alone, the only one whose
+changes this host lists, but every warning it raises is filed on the upper storey's copy:
 `W_SHAFT_FOOTPRINT_MISMATCH`, `W_STAIR_NO_LANDING` (twice, at one span) and `W_STAIR_NO_VOID`, all
 on level 2. The list refuses it (`same-span`), and a warning on level 2 cannot be traced to the
 level 1 statement that caused it; the host does not try. Such a plan is view-only in `edit.mjs`

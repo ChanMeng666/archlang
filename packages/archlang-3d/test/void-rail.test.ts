@@ -188,7 +188,9 @@ describe("void railings (card RM9.134)", () => {
     expect(stretch.stair).toBe("st");
     expect(stretch.omitted).toBe("posts, balusters and lower rail");
     expect(stretch.top_rail).toBe("kept");
-    expect(stretch.to_mm).toBeGreaterThanOrEqual(1700);
+    // The flight ends at 1700. Its head newel, inside the opening of the slab above, stops 1 mm short of that, clear of
+    // the stringer's end (card RM9.288, approved on PR #2349; was 1700).
+    expect(stretch.to_mm).toBeGreaterThanOrEqual(1699);
     expect(stretch.from_mm).toBeGreaterThan(0);
     expect(stretch.from_mm).toBeLessThan(1700);
     const json = JSON.parse(glbJson(await writeGlb(mesh))) as {
