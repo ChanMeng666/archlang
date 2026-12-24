@@ -30,7 +30,7 @@ import { coversRoom, ROOF_BUILDUP_MM } from "../mesh/roof.js";
 import { flightsInEarth } from "../mesh/steps-place.js";
 import { hanging, openUnder, ringsOf } from "../mesh/site-ground.js";
 import { cutUnder, planArea } from "../mesh/slab.js";
-import type { Solid } from "../mesh/solids.js";
+import { CHEEK, type Solid } from "../mesh/solids.js";
 import { GROUND_Z_DEFAULT_RULE, GROUND_Z_RULES, GROUND_Z_TERRAIN_RULE } from "../scene3d/ground.js";
 import type { Assumption, Level, Polygon, Pt, Roof, Scene3D, Um } from "../scene3d/types.js";
 import type { Storey } from "../scene3d/build.js";
@@ -40,7 +40,7 @@ import { inRing } from "../walls/ownership.js";
 import { type Band, type Look, toView, type View, viewLooks } from "./envelope.js";
 import { FAULT_ZH } from "./foot.js";
 import type { LineKind, ViewLine } from "./lines.js";
-import { sectionView, standsOn, withRoofs } from "./view.js";
+import { sectionView, standsOn, windowsIn, withDetails, withRoofs } from "./view.js";
 
 export type SheetSide = "top" | "right" | "bottom" | "left";
 export type CompassSide = "north" | "east" | "south" | "west";
@@ -541,7 +541,19 @@ function notesOf(
       en: `Pitched roof ${a.id ?? ""} is not drawn: ${why}.`,
     });
   }
-  const cheeks = of("section-omits-roof-cheek").length;
+  // Where a dormer's sides are drawn, the boards of the same roof that are not are a wing's (card RM9.453).
+  const omitted = of("section-omits-roof-cheek");
+  const sided = new Set(c.solids.filter((s) => s.kind === "roof" && s.whole !== s.key).map((s) => s.key));
+  const wings = omitted.filter(({ id, field }) => {
+    const level = /^cheeks\(L(-?\d+)\)$/.exec(field)?.[1];
+    return level !== undefined && sided.has(`L${level}/roof:${id}:${CHEEK}`);
+  }).length;
+  if (wings > 0)
+    out.push({
+      zh: `未画封住翼部檐口侧面的板（${wings} 处屋面）。`,
+      en: `Not drawn: the boards that close the sides of a wing's eaves (roofs: ${wings}).`,
+    });
+  const cheeks = omitted.length - wings;
   if (cheeks > 0)
     out.push({
       zh: `未画封住老虎窗两侧或翼部檐口侧面的板（${cheeks} 处屋面）。`,
@@ -566,11 +578,14 @@ function notesOf(
             },
     );
   }
-  // No section or elevation draws a roof window (card RM9.451): every one that stays, those the scene or the mesh could not build too.
-  const windows = storeys.reduce(
-    (n, l) => n + (l.roofWindows?.length ?? 0),
-    of("roof-window-under-wing-omitted").length,
-  );
+  // Every roof window that stays and is not drawn (card RM9.451), those the scene or the mesh could not build too. One of
+  // a roof that is not drawn goes with it, and one with a part left out has a row that says so.
+  const lost = new Set(of("section-omits-roof-window").map((a) => `${a.id}${/\(L-?\d+\)$/.exec(a.field)?.[0]}`));
+  const crossed = new Set(untold.map((a) => `L${/\(L(-?\d+)\)$/.exec(a.field)?.[1]}/roof:${a.id}`));
+  const built = windowsIn(c.solids.filter((s) => !crossed.has(s.whole ?? "")));
+  const windows =
+    storeys.reduce((n, l) => n + (l.roofWindows?.length ?? 0), of("roof-window-under-wing-omitted").length) -
+    [...built].filter((w) => !lost.has(w)).length;
   if (windows > 0) out.push({ zh: `未画天窗（${windows} 个）。`, en: `Not drawn: roof windows (${windows}).` });
   // A roof whose one height is its storey's floor leaves nothing that ends under it: all of the storey's, or some.
   const floors = new Map(storeys.map((l) => [l.level, l.elevation] as const));
@@ -740,9 +755,13 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   const { view, said, name, title, ends } = chosen;
   // The pitched roofs and the walls up to them, where the view can take them; else as a plan whose roofs are not drawn
   // (card RM9.452): a plan is refused only where that is over the limit too.
+  // What is built round the roofs comes first of all to go (card RM9.453): with it no roof is lost that is drawn without.
+  const fits = (of: CollectedMesh | undefined): of is CollectedMesh =>
+    of !== undefined && viewLooks(of.solids, view, MAX_VIEW_LOOKS) <= MAX_VIEW_LOOKS;
   const whole = withRoofs(built);
-  const roofsDrawn = whole !== undefined && viewLooks(whole.solids, view, MAX_VIEW_LOOKS) <= MAX_VIEW_LOOKS;
-  const shownOf = roofsDrawn ? whole : built;
+  const pitched = whole && [withDetails(built), whole].find(fits);
+  const roofsDrawn = pitched !== undefined;
+  const shownOf = pitched ?? built;
   const looks = roofsDrawn ? 0 : viewLooks(built.solids, view, MAX_VIEW_LOOKS);
   if (looks > MAX_VIEW_LOOKS)
     return refuse(

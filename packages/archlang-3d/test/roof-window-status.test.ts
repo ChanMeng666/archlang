@@ -165,7 +165,7 @@ describe("the sheets and the replay", () => {
     expect(sheet(blank(source), "roof-plan").notes).toEqual(r.notes.filter((n) => n.en !== NOTE.en));
   });
 
-  it("a section and an elevation, which draw no roof window at all, are the same and keep the rows", () => {
+  it("a section and an elevation draw no roof window that comes out: they are the same and keep the rows", () => {
     for (const kind of ["section", "elevation"] as const) {
       const [r, want] = [sheet(source, kind), sheet(blank(source), kind)];
       expect(r.svg).toBe(want.svg);

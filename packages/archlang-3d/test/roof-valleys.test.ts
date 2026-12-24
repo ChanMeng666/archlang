@@ -4,7 +4,7 @@
  * walls, sections and the roof plan read the same planes. Every expected number is worked out here from the plan's
  * own figures. The last group reads a core without the export, by a mock that can be switched off.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   adaptPlan,
   buildMesh,
@@ -20,6 +20,22 @@ import { SlabCuts } from "../src/mesh/slab-cuts.js";
 import { checkShells } from "../src/node.js";
 import { facing, heightAt, inside, type V3 } from "./probe.js";
 import { measureRoof } from "./roof-opening-probe.js";
+
+/**
+ * A dormer's sides, a slab's sloping edge and roof windows are drawn (card RM9.453), and a view with too many sloping
+ * parts for that is drawn without them and says so. `plain.on` takes that path for a small plan.
+ */
+const plain = vi.hoisted(() => ({ on: false }));
+vi.mock("../src/section/view.js", async (original) => {
+  const real = await original<typeof import("../src/section/view.js")>();
+  return {
+    ...real,
+    withDetails: (of: Parameters<typeof real.withDetails>[0]) => (plain.on ? undefined : real.withDetails(of)),
+  };
+});
+afterEach(() => {
+  plain.on = false;
+});
 
 const mode = vi.hoisted(() => ({ old: false }));
 /** The cut to refuse, counted from 0, how many were asked for, and the most corners of a polygon that was cut. */
@@ -544,12 +560,16 @@ describe("the first review's cases", () => {
     const clear = sky(3000, 4700).scene;
     expect(clear.levels[0]!.roofWindows).toHaveLength(1);
     expect(rows(clear)).toEqual([]);
-    // Neither is drawn on an elevation, and its sheet counts both alike (card RM9.451).
-    for (const x of [3400, 3000]) {
+    // The one left out is counted on an elevation's sheet, the other drawn (card RM9.453); where the view draws no roof
+    // window at all, both are counted alike (card RM9.451).
+    const said = (x: number): boolean => {
       const line = `  roof_window id=sky at (${x},4700) width 600 length 800 roof roof_1\n}`;
       const d = drawView(HOUSE.replace(/\}$/, line), { kind: "elevation", side: "left" });
-      expect(d.ok && d.notes.map((n) => n.en)).toContain("Not drawn: roof windows (1).");
-    }
+      return d.ok && d.notes.map((n) => n.en).includes("Not drawn: roof windows (1).");
+    };
+    expect([3400, 3000].map(said)).toEqual([true, false]);
+    plain.on = true;
+    expect([3400, 3000].map(said)).toEqual([true, true]);
   });
 
   it("a strip narrower than a board beside the wing goes without one, and the rest keeps its boards", () => {

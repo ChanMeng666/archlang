@@ -6,6 +6,7 @@
 import type { Polygon, Pt, RoofPlane } from "../scene3d/types.js";
 import { type Cell, cellsOf, heightOf, Points, ROOF_BUILDUP_MM } from "./roof.js";
 import type { Foot } from "./solids.js";
+import type { Shell } from "./types.js";
 
 /** A plane over the plan: level across the line from `from` to `to` (`Foot`). */
 export type Slope = Extract<Foot, { kind: "plane" }>;
@@ -104,9 +105,30 @@ export interface PlanePiece {
   head?: Slope;
 }
 
-/** The slab of roof plane `p` over `polys` (its ring, less its openings), at its storey's elevation `e`. */
-export function planePieces(p: RoofPlane, polys: readonly Polygon[], e: number, name: string): PlanePiece[] {
-  const deep = ROOF_BUILDUP_MM * 1000;
+/**
+ * What a shell that is no upright prism is drawn as (card RM9.453): the convex pieces it is made of, kept beside it as
+ * it is built. The first shell of one body carries all of its pieces, any other of the same body none.
+ */
+export type DrawnAs = Map<Shell, readonly PlanePiece[]>;
+
+/** `shells`, one body, are drawn as `pieces`. */
+export function drawAs(into: DrawnAs, shells: readonly Shell[], pieces: readonly PlanePiece[]): void {
+  shells.forEach((s, k) => {
+    into.set(s, k === 0 ? pieces : []);
+  });
+}
+
+/**
+ * The slab of roof plane `p` over `polys` (its ring, less its openings), at its storey's elevation `e`; `deep` µm
+ * measured upright, the roof's build-up unless another is given (a roof window's pane).
+ */
+export function planePieces(
+  p: RoofPlane,
+  polys: readonly Polygon[],
+  e: number,
+  name: string,
+  deep = ROOF_BUILDUP_MM * 1000,
+): PlanePiece[] {
   const z = heightOf(p.ring, p.z);
   const top = slopeOf(p.ring, z, e);
   const head = top && { ...top, stair: name };

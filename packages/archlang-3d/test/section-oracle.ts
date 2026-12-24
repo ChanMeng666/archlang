@@ -54,8 +54,37 @@ interface Body {
   inexact?: Array<[number, number]>;
 }
 
-/** The parts of a pitched roof no section draws: its cheeks, and a roof window's frame and pane. */
-const NOT_PITCHED = new Set(["cheek", "frame", "glass"]);
+/** The parts of a pitched roof that are none of its planes (card RM9.453): a body each, unless the view leaves them out. */
+const ROUND_A_ROOF = new Set(["cheek", "frame", "glass"]);
+
+/** Whether a board stands along one of a dormer's sides: all of it within its own 25 mm of the side. */
+function besideDormer({ positions: p }: Shell, scene: Scene3D | undefined): boolean {
+  const corners = Array.from({ length: p.length / 3 }, (_, i) => [p[3 * i] as number, p[3 * i + 2] as number] as const);
+  return (scene?.levels ?? []).some((l) =>
+    l.roofs.some((r) =>
+      (r.planes ?? []).some(
+        (d) =>
+          d.dormer &&
+          d.edges.some((word, k) => {
+            const [a, b] = [d.ring[k], d.ring[(k + 1) % d.ring.length]] as [readonly number[], readonly number[]];
+            const [x, y] = [b[0]! - a[0]!, b[1]! - a[1]!];
+            const long = Math.hypot(x, y);
+            return (
+              word !== "join" &&
+              corners.every(([u, v]) => {
+                const along = (x * (u - a[0]!) + y * (v - a[1]!)) / long;
+                return (
+                  Math.abs(x * (v - a[1]!) - y * (u - a[0]!)) / long < 25_010 &&
+                  along > -30_000 &&
+                  along < long + 30_000
+                );
+              })
+            );
+          }),
+      ),
+    ),
+  );
+}
 
 /**
  * `pitched` (card RM9.295, RM9.452): the pitched roofs are bodies too, off their own triangles, but those whose keys are
@@ -65,20 +94,28 @@ function bodiesOf(
   { mesh, leftOut }: Pick<CollectedMesh, "mesh" | "leftOut">,
   view: View,
   pitched?: ReadonlySet<string>,
+  scene?: Scene3D,
 ): Body[] {
   const right = RIGHT_OF[view.look];
   const plane = view.kind === "elevation" ? 0 : toward(view.look, view.at, view.at);
+  const missing = new Map(leftOut.flatMap((l) => (l.why === "not-collected" ? [[l.key, l.shells]] : [])));
   return mesh.nodes.flatMap((n) => {
     // The mesh's stairs are open treads, stringers and rails, none of which a section draws: the check builds its
     // own closed stairs (`stairBodies`).
     if (n.kind === "stair") return [];
-    const cls = CLASS[n.kind];
+    const round = n.kind === "roof" && ROUND_A_ROOF.has(n.part ?? "");
+    // A roof window is what fills an opening, as any other window.
+    const cls = round && n.part !== "cheek" ? "secondary" : CLASS[n.kind];
     if (!cls || n.extras.status === "demolish") return [];
     const slopes = n.kind === "roof" && n.extras.form !== "flat";
-    const key = slopes ? `L${n.level}/roof:${n.id}` : n.key;
-    if (slopes && (!pitched || pitched.has(key) || NOT_PITCHED.has(n.part ?? ""))) return [];
+    const of = `L${n.level}/roof:${n.extras.roof ?? n.id}`;
+    const key = slopes && !round ? of : n.key;
+    if (slopes && (!pitched || pitched.has(of) || (round && missing.get(n.key) === n.shells.length))) return [];
+    // Where some of a roof's boards are left out, those that stay stand at a dormer's side.
+    const some = round && missing.has(n.key);
     const stop = leftOut.find((l) => l.key === n.key && l.why === "under-slope")?.from ?? Infinity;
     return n.shells.flatMap((s): Body[] => {
+      if (some && !besideDormer(s, scene)) return [];
       const at = (i: number): [number, number, number] => {
         const x = s.positions[3 * i] as number;
         const up = s.positions[3 * i + 1] as number;
@@ -109,9 +146,9 @@ function bodiesOf(
         const [ax, ay, bx, by] = [t[3]! - t[0]!, t[5]! - t[2]!, t[6]! - t[0]!, t[8]! - t[2]!];
         return ax * by === ay * bx;
       };
-      // The wedge of a slab under a carried roof is left out (card RM9.453).
-      if (n.kind === "slab" && tris.some((t) => !level(t) && !upright(t))) return [];
-      const sloping = slopes ? { sloping: tris.filter((t) => !level(t) && !upright(t)) } : {};
+      // The wedge of a slab under a carried roof, where the view leaves it out.
+      if (n.kind === "slab" && missing.has(n.key) && tris.some((t) => !level(t) && !upright(t))) return [];
+      const sloping = slopes || n.kind === "slab" ? { sloping: tris.filter((t) => !level(t) && !upright(t)) } : {};
       return [{ key, cls, tris, u, z, stop, ...sloping }];
     });
   });
@@ -393,7 +430,7 @@ export function check(
   pitched?: ReadonlySet<string>,
 ): Checked {
   const stairs = scene ? stairBodies(scene, of.mesh, view) : [];
-  return run([...bodiesOf(of, view, pitched), ...stairs], view, bands, count, seed);
+  return run([...bodiesOf(of, view, pitched, scene), ...stairs], view, bands, count, seed);
 }
 
 /** A stair's waist, from a step's inner corner straight down to its soffit (µm): the design's (§ 9.4), retyped. */

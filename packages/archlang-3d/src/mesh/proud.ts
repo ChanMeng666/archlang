@@ -37,6 +37,7 @@ import {
   SAME_Z_UM,
   thinStrip,
 } from "./roof.js";
+import type { TopPiece } from "./sloped-pieces.js";
 
 const MM = 1000;
 
@@ -57,8 +58,8 @@ export interface Stand {
 export interface Proud {
   /** `poly` with its top at `level` (µm over the floor): the part that comes out of the roof and the rest. */
   split(poly: Polygon, level: number): SlabSplit | null;
-  /** The solid over a part that comes out, from the slab's underside to `level` at the most, its top on the roof's underside. */
-  lowered(poly: Polygon, level: number, e: number): FollowedSolid;
+  /** The solid over a part that comes out, from the slab's underside to `level` at the most, its top on the roof's underside; that top in pieces into `tops`. */
+  lowered(poly: Polygon, level: number, e: number, tops?: TopPiece[]): FollowedSolid;
   /** The plan of what {@link lowered} builds over such parts. */
   wedge(parts: readonly Polygon[]): Polygon[];
   /** The roofs that parts at `level` come out of, by storey and id. */
@@ -374,7 +375,7 @@ export function proudOf(
         );
       return split && [...split.under, ...split.clear].every((p) => tidyRings(p)) ? split : null;
     },
-    lowered: (poly, level, e) => field.solid(poly, bottom, e, { cap: level }),
+    lowered: (poly, level, e, tops) => field.solid(poly, bottom, e, { cap: level, ...(tops ? { tops } : {}) }),
     wedge: (parts) => {
       const deep = oversOf(carried, bottom + ROOF_BUILDUP_MM * MM);
       if (!deep) return [...parts];
