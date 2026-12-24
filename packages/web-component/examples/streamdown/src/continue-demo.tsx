@@ -1,15 +1,25 @@
 /**
  * `#continue`: a conversation with two plans that both meet the brief. The page plays the host: it
  * keeps the replies, saves the choice's reference (no plan) in `sessionStorage`, and answers a sent
- * request with a scripted edit. `window.__chat` lets verify.mjs play late and repeated replies.
+ * request with a scripted edit and a receipt: what that edit did to the agreement. `window.__chat` lets verify.mjs play late and repeated replies.
  */
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Streamdown } from "streamdown";
 import own from "../package.json";
 import { ArchBlock } from "./arch-block";
-import { type EditRequest, Handoff, type Reply, type Saved } from "./continue-from";
-import { HandoffContext, MessageContext, NextEdit } from "./continue-ui";
-import { BRIEF, INSTRUCTION, REPLY_A, REPLY_B, REPLY_TURNED, scriptedAnswer } from "./two-desks.mjs";
+import type { Explained } from "./agreement";
+import { archBlocks, type EditRequest, Handoff, type Reply, type Saved } from "./continue-from";
+import { HandoffContext, MessageContext, NextEdit, NotCompared } from "./continue-ui";
+import { AGREEMENT, BRIEF, INSTRUCTION, REPLY_A, REPLY_B, REPLY_TURNED, scriptedAnswer } from "./two-desks.mjs";
+
+/** Fetched with the first answer, like the worker behind it: a page without one does not
+ * pay for it. A panel that does not load says so in its own place instead of taking the page with it. */
+const AgreementReceipt = lazy(() =>
+  import("./receipt-ui").then(
+    (m) => ({ default: m.AgreementReceipt }),
+    () => ({ default: NotCompared }),
+  ),
+);
 
 const renderers = [{ language: "arch", component: ArchBlock }];
 const CONVERSATION = "two-desks";
@@ -40,6 +50,7 @@ declare global {
 export function ContinueDemo() {
   const [replies, setReplies] = useState<Reply[]>([]);
   const [takesContext, setTakesContext] = useState(true);
+  const [answers, setAnswers] = useState<Record<string, Omit<Explained, "tools">>>({});
   const [saved, setSaved] = useState<Saved | null>(null);
 
   const chat = useMemo(() => {
@@ -71,7 +82,24 @@ export function ContinueDemo() {
 
   const send = async (request: EditRequest) => {
     chat.sent.push(request);
-    chat.deliver(scriptedAnswer(request));
+    const answer = scriptedAnswer(request);
+    const [source] = archBlocks(answer.text);
+    // In the first round the person chose between the first two plans, and the receipt follows what
+    // set them apart. An answer chosen later was not chosen over either, so nothing is claimed of it.
+    const first = [REPLY_A, REPLY_B];
+    const between = first.some((r) => r.id === request.parent.message);
+    const other = between ? first.find((r) => r.id !== request.parent.message) : undefined;
+    const [otherSource] = other ? archBlocks(other.text) : [];
+    if (source !== undefined) {
+      const about = {
+        request,
+        candidate: { source, message: answer.id, revision: answer.revision },
+        agreement: AGREEMENT,
+        ...(other && otherSource !== undefined ? { other: { message: other.id, source: otherSource } } : {}),
+      };
+      setAnswers((all) => ({ ...all, [answer.id]: about }));
+    }
+    chat.deliver(answer);
     return true;
   };
 
@@ -97,6 +125,11 @@ export function ContinueDemo() {
             <MessageContext.Provider value={r.id}>
               <Streamdown plugins={{ renderers }}>{r.text}</Streamdown>
             </MessageContext.Provider>
+            {answers[r.id] && (
+              <Suspense fallback={<p className="receipt">Comparing with the agreement…</p>}>
+                <AgreementReceipt about={answers[r.id]} />
+              </Suspense>
+            )}
           </article>
         ))}
         <NextEdit send={takesContext ? send : null} initialInstruction={INSTRUCTION} />

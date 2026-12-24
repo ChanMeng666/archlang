@@ -1409,6 +1409,10 @@ export const PER_STOREY_OPTIONAL_KEYS = [
   "outdoor",
   "fences",
   "routes",
+  // AF33: a storey's zones, placed components and roof windows, present only on a storey that has one.
+  "zones",
+  "instances",
+  "roof_windows",
 ] as const satisfies readonly (keyof SceneSummary)[];
 
 /**

@@ -10,6 +10,9 @@ import { resolve as resolvePath } from "node:path";
 import { fmt2, fmtWritten, plainDigits } from "../num-format.js";
 import {
   describeLevel,
+  describeKeys,
+  describeRooms,
+  unknownDescribeKey,
   DESCRIBE_FACTS,
   lint,
   LINT_PROFILE_NAMES,
@@ -41,13 +44,12 @@ import type {
   IntentScope,
   GraphCheck,
   SceneSummary,
-  FreedomElement,
-  FreedomReport,
   LintCoverage,
   TasteReport,
   NextInput,
   NextItem,
 } from "../index.js";
+import { DESCRIBE_KEYS } from "../describe/select-keys.js";
 import { keepResultsOf } from "../ir.js";
 import { withSee } from "../spec-reference.js";
 import { cell, takeoffCsv, takeoffStoreys, takeoffSummary } from "../analyze/takeoff.js";
@@ -112,9 +114,9 @@ import {
 // Bounded output — the narrowing filters behind `describe --room/--select`
 // and `lint`/`validate` `--code/--severity`.
 //
-// These live in the CLI layer on purpose: `describe()` and `lint()` stay pure,
-// whole-plan fact producers, and the narrowing is a presentation concern of the one
-// consumer that has a context budget. The library is never asked to know less.
+// These live beside the commands on purpose: `describe()` and `lint()` stay pure, whole-plan fact
+// producers, and narrowing is a display filter over what they return. The `describe` filters the MCP
+// `describe` tool shares, `describeLevel`, `describeRooms` and `describeKeys`, live in the core.
 // ---------------------------------------------------------------------------
 
 /** Split a `a,b , c` flag value into trimmed, non-empty parts. */
@@ -140,172 +142,13 @@ function didYouMean(name: string, candidates: readonly string[]): string {
   return c === null ? "" : ` (did you mean "${c}"?)`;
 }
 
-/**
- * The `describe --json` keys that are ALWAYS emitted, whatever `--select` names: an
- * agent must never lose the pass/fail envelope by narrowing the payload.
- */
-const DESCRIBE_ENVELOPE: readonly string[] = ["ok", "plan", "units", "diagnostics"];
-
-/**
- * Every top-level key of a {@link SceneSummary} (envelope + selectable). `--select`
- * validates against this; `test/cli-narrow.test.ts` pins it to the real key set of a
- * `describe()` result, so a new summary field cannot silently become unselectable.
- */
-export const DESCRIBE_KEYS: readonly string[] = [
-  ...DESCRIBE_ENVELOPE,
-  "caption",
-  "accTitle",
-  "accDescr",
-  "scale",
-  "sheet",
-  "bbox",
-  "bbox_outer",
-  "axes",
-  "site",
-  // The lot of a `site` with no `street` (RM-D144), which has no `site` key.
-  "lot",
-  "instances",
-  "rooms",
-  "doors",
-  "windows",
-  "openings",
-  "furniture",
-  "verticals",
-  "voids",
-  // `walls from rooms` (ADR 0028 §6): present only on a storey that derived a wall.
-  "derived_walls",
-  // The walls' remodel status (B3a): present only on a storey whose wall writes `status`.
-  "wall_status",
-  // `wall … retaining left|right` (BW15.4): present only on a storey whose wall writes it.
-  "retaining",
-  // The ground surfaces and fences (RM3.1): present only on a storey that writes one.
-  "outdoor",
-  "fences",
-  // The routes (RM9.79): present only on a storey that writes one.
-  "routes",
-  // The roof windows (RM9.146): present only on a storey that draws one.
-  "roof_windows",
-  // The plan's section marks (RM6.1): present only on a plan that marks one.
-  "sections",
-  // The vertical datum. Conditional like `voids` — present only when the plan
-  // authored a height clause — and therefore exactly the shape that let `voids` ship
-  // UNSELECTABLE with the drift test green, so the set-equality fixture below now writes a
-  // `height` (see `test/cli-narrow.test.ts`).
-  //
-  // It is NOT in `PER_STOREY_OPTIONAL_KEYS`: the gate is whole-PLAN, so when the block
-  // exists it exists on every storey and a `--level N` spread always overwrites it with
-  // that storey's own numbers. There is never a stale one left standing.
-  "heights",
-  "access",
-  "circulation",
-  "totals",
-  "input_graph",
-  "freedom",
-  "schedule",
-  // `schedule outdoor` (RM9.80): present only on a plan that selects it.
-  "schedule_outdoor",
-  "zones",
-  "levels",
-  "vertical",
-  // Opt-in: present only under `--facts`, so selectable only alongside it.
-  "symmetry",
-  "syntax",
-  "depends",
-  "clearances",
-  "quantities",
-  "stairs",
-  "headroom",
-  "woflv",
-];
+export { DESCRIBE_KEYS };
 
 /** Why a `--waste` value is refused, or `null` when it is a percentage `describe()` takes. */
 function wasteError(w: number): string | null {
   return Number.isFinite(w) && w >= 0 && w <= MAX_WASTE_PCT
     ? null
     : `--waste takes a percentage from 0 to ${MAX_WASTE_PCT} (e.g. --waste 10)`;
-}
-
-/** Tally a {@link FreedomReport} bucket without fighting the placement unions. */
-const bump = (bucket: object, key: string): void => {
-  const b = bucket as Record<string, number>;
-  b.total = (b.total ?? 0) + 1;
-  b[key] = (b[key] ?? 0) + 1;
-};
-
-/** Re-tally a {@link FreedomReport} over just the surviving elements, so a narrowed
- *  summary's counts describe what it actually lists (never the whole plan). */
-function recountFreedom(elements: FreedomElement[]): FreedomReport {
-  const f: FreedomReport = {
-    rooms: { total: 0, absolute: 0, relational: 0, strip: 0 },
-    openings: { total: 0, attached: 0, absolute: 0 },
-    furniture: { total: 0, anchored: 0, againstWall: 0, absolute: 0 },
-    elements,
-  };
-  for (const el of elements) {
-    if (el.kind === "room") bump(f.rooms, el.placement);
-    else if (el.kind === "furniture") bump(f.furniture, el.placement === "against-wall" ? "againstWall" : el.placement);
-    else bump(f.openings, el.placement);
-  }
-  return f;
-}
-
-/**
- * `describe --room a,b` — keep only the named rooms and the elements that TOUCH them
- * (a door/opening whose `between` names a kept room, a window/furniture whose host room
- * is kept), plus the access/circulation/freedom rows for those elements.
- *
- * Deliberately NOT narrowed: `bbox`/`bbox_outer`, `totals`, `caption` and each room's `adjacent`
- * list. Those are facts about the whole plan, and an agent reading one room still needs
- * to know the plan is 8 rooms wide and what its neighbours are called — silently
- * rewriting them to the selection would make a narrowed read lie about the building.
- * The `filtered`/`selected_rooms` markers say which lists were cut.
- */
-function narrowToRooms(s: SceneSummary, ids: string[]): SceneSummary {
-  const keep = new Set(ids);
-  const touches = (spaces: readonly string[]): boolean => spaces.some((x) => keep.has(x));
-
-  const rooms = s.rooms.filter((r) => keep.has(r.id));
-  const doors = s.doors.filter((d) => touches(d.between));
-  const windows = s.windows.filter((w) => w.room !== null && keep.has(w.room));
-  const openings = s.openings.filter((o) => touches(o.between));
-  // Furniture is attributed by its declared `in <room>` clause — describe() carries no
-  // position for it, so a fixture with no owning room cannot be tied to a kept room.
-  const furniture = s.furniture.filter((f) => f.room !== undefined && keep.has(f.room));
-
-  // A freedom row survives iff its element did (kind+id — ids are unique per kind).
-  const kept = new Set<string>([
-    ...rooms.map((r) => `room:${r.id}`),
-    ...doors.map((d) => `door:${d.id}`),
-    ...windows.map((w) => `window:${w.id}`),
-    ...openings.map((o) => `opening:${o.id}`),
-    ...furniture.map((f) => `furniture:${f.id}`),
-  ]);
-  const connectorIds = new Set<string>([...doors.map((d) => d.id), ...openings.map((o) => o.id)]);
-
-  return {
-    ...s,
-    rooms,
-    doors,
-    windows,
-    openings,
-    furniture,
-    access: {
-      ...s.access,
-      entrances: s.access.entrances.filter((id) => connectorIds.has(id)),
-      edges: s.access.edges.filter((e) => touches(e.between)),
-      rooms: s.access.rooms.filter((r) => keep.has(r.id)),
-    },
-    circulation:
-      s.circulation === null
-        ? null
-        : {
-            ...s.circulation,
-            rooms: s.circulation.rooms.filter((r) => keep.has(r.roomId)),
-            routes: s.circulation.routes.filter((r) => keep.has(r.fromRoomId) || keep.has(r.toRoomId)),
-          },
-    input_graph: Object.fromEntries(Object.entries(s.input_graph).filter(([id]) => keep.has(id))),
-    freedom: recountFreedom(s.freedom.elements.filter((el) => kept.has(`${el.kind}:${el.id}`))),
-  };
 }
 
 /**
@@ -324,31 +167,17 @@ function narrowToZones(s: SceneSummary, paths: string[]): SceneSummary {
   const want = new Set(paths);
   const inSelection = (p: string): boolean => want.has(p) || paths.some((sel) => p.startsWith(`${sel}.`));
   const roomIds = [...new Set((s.zones ?? []).filter((z) => want.has(z.path)).flatMap((z) => z.rooms))];
-  return { ...narrowToRooms(s, roomIds), zones: (s.zones ?? []).filter((z) => inSelection(z.path)) };
-}
-
-/** `--select k1,k2` — keep the envelope plus the named keys, in the summary's own key
- *  order (so a selected object is a strict subset of the full one, never a reshuffle). */
-function selectKeys(obj: Record<string, unknown>, keys: string[]): Record<string, unknown> {
-  const want = new Set([...DESCRIBE_ENVELOPE, ...keys]);
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(obj)) if (want.has(k)) out[k] = v;
-  return out;
+  return { ...describeRooms(s, roomIds), zones: (s.zones ?? []).filter((z) => inSelection(z.path)) };
 }
 
 export function cmdDescribe(args: Args, io: CliIo): number {
   // Both narrowing flags are validated BEFORE any work: a typo'd room id or key is a
   // usage error (exit 3), not a silently empty result.
   const selected = args.select === undefined ? null : csv(args.select);
-  if (selected) {
-    for (const k of selected) {
-      if (!DESCRIBE_KEYS.includes(k)) {
-        return usageError(
-          io,
-          `unknown --select key "${k}"${didYouMean(k, DESCRIBE_KEYS)} (available: ${echoList(DESCRIBE_KEYS)})`,
-        );
-      }
-    }
+  const badKey = unknownDescribeKey(selected ?? []);
+  if (badKey) {
+    const hint = badKey.suggestion === undefined ? "" : ` (did you mean "${badKey.suggestion}"?)`;
+    return usageError(io, `unknown --select key "${badKey.key}"${hint} (available: ${echoList(badKey.available)})`);
   }
   const wantRooms = args.room === undefined ? null : csv(args.room);
   const wantZones = args.zone === undefined ? null : csv(args.zone);
@@ -439,7 +268,7 @@ export function cmdDescribe(args: Args, io: CliIo): number {
           );
         }
       }
-      summary = narrowToRooms(summary, wantRooms);
+      summary = describeRooms(summary, wantRooms);
       filtered = true;
     }
 
@@ -448,7 +277,7 @@ export function cmdDescribe(args: Args, io: CliIo): number {
         ...summary,
         diagnostics: summary.diagnostics.map((d) => diagnosticToJson(source, d)),
       };
-      const shaped = selected ? selectKeys(base, selected) : base;
+      const shaped = selected ? describeKeys(base, selected) : base;
       // The markers ride OUTSIDE `--select` — a narrowed read must always be able to
       // tell that it is narrowed.
       emitJson(
