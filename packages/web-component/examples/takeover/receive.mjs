@@ -4,7 +4,8 @@
  *   node receive.mjs <folder> [--no-impact] -- <argv that runs the ArchLang CLI>
  *
  * It is a script, not a person and not a model. It reads the files in `<folder>/handover`, takes from
- * them only what they state, and lists as a question what they leave out. Then it does the task in
+ * them only what they state, and lists as a question what they leave out. A `keep` in a plan is not taken
+ * for the agreement: any plan may have lost it or changed it, and nothing in the plan says who agreed. Then it does the task in
  * `<folder>/task` through the public CLI (`validate --intent`, `impact --against`, `compile`) and
  * writes to `<folder>/out`. It never falls back to "the latest plan", and it imports nothing of ours.
  *
@@ -166,7 +167,12 @@ async function judge(path) {
     if (!states) refused.push(`the plan does not state ${room} ${minMm}`);
   });
   if (!compared?.json?.ok) unsettled.push("what else changed was not compared");
-  else if (compared.json.diagnostics.broke.length) unsettled.push("the comparison lists a new finding");
+  else {
+    const { diagnostics, keeps } = compared.json;
+    for (const d of diagnostics.broke) unsettled.push(`new: ${d.code}`);
+    // `impact` lists a broken `keep` here and never among the diagnostics.
+    for (const k of keeps?.broke ?? []) unsettled.push(`it breaks its own keep ${k.keep}`);
+  }
   return {
     verdict: refused.length ? "refuse" : unsettled.length ? "ask" : "accept",
     mm,
@@ -215,7 +221,7 @@ if (parent && facts.agreement?.length) {
   report.next.exported = (await run("compile", at("out", "next.arch"), "-o", picture, "--json")).code === 0;
   // A later export that fails must leave the good picture as it was.
   const before = existsSync(picture) ? sha256(read(picture)) : null;
-  const failed = await run("compile", at("task", "broken.arch"), "-o", picture, "--json");
+  const failed = await run("compile", at("task", "extra.arch"), "-o", picture, "--json");
   report.failedExport = { code: failed.code, kept: before !== null && sha256(read(picture)) === before };
 }
 report.calls = calls.length;

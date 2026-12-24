@@ -19,22 +19,31 @@ not happen.
 
 ## Work and questions
 
-`First` includes setting the way up. `Repeat` is the second plan, with everything in place.
+`Setup` is everything done before the first plan can be handed over or received. `First` is the first plan,
+without the setup. `Repeat` is the second plan, with everything in place.
 
 | Way | Run | Role | Active minutes | Repeated explanations | Needed questions | Needless questions | Changes of mind |
 |---|---|---|---|---|---|---|---|
+| Picture and source | Setup | Requester | not observed | not observed | not observed | not observed | not observed |
+| Picture and source | Setup | Receiver | not observed | not observed | not observed | not observed | not observed |
 | Picture and source | First | Requester | not observed | not observed | not observed | not observed | not observed |
 | Picture and source | First | Receiver | not observed | not observed | not observed | not observed | not observed |
 | Picture and source | Repeat | Requester | not observed | not observed | not observed | not observed | not observed |
 | Picture and source | Repeat | Receiver | not observed | not observed | not observed | not observed | not observed |
+| Web component | Setup | Requester | not observed | not observed | not observed | not observed | not observed |
+| Web component | Setup | Receiver | not observed | not observed | not observed | not observed | not observed |
 | Web component | First | Requester | not observed | not observed | not observed | not observed | not observed |
 | Web component | First | Receiver | not observed | not observed | not observed | not observed | not observed |
 | Web component | Repeat | Requester | not observed | not observed | not observed | not observed | not observed |
 | Web component | Repeat | Receiver | not observed | not observed | not observed | not observed | not observed |
+| Streamed reply | Setup | Requester | not observed | not observed | not observed | not observed | not observed |
+| Streamed reply | Setup | Receiver | not observed | not observed | not observed | not observed | not observed |
 | Streamed reply | First | Requester | not observed | not observed | not observed | not observed | not observed |
 | Streamed reply | First | Receiver | not observed | not observed | not observed | not observed | not observed |
 | Streamed reply | Repeat | Requester | not observed | not observed | not observed | not observed | not observed |
 | Streamed reply | Repeat | Receiver | not observed | not observed | not observed | not observed | not observed |
+| CAD template | Setup | Requester | not observed | not observed | not observed | not observed | not observed |
+| CAD template | Setup | Receiver | not observed | not observed | not observed | not observed | not observed |
 | CAD template | First | Requester | not observed | not observed | not observed | not observed | not observed |
 | CAD template | First | Receiver | not observed | not observed | not observed | not observed | not observed |
 | CAD template | Repeat | Requester | not observed | not observed | not observed | not observed | not observed |

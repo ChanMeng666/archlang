@@ -45,17 +45,32 @@ export const PLAN_QUARTER_TURN = `plan "Two desks, turned" {
 }
 `;
 
-/** The plans every receiver judges, and what the agreement says of each: the same for every trial. */
-const CANDIDATES = {
-  "at-the-limit.arch": { source: PLAN_B, right: "accept", rightAt3400: "accept" },
-  "quarter-turn.arch": { source: PLAN_QUARTER_TURN, right: "accept", rightAt3400: "accept" },
-  "minimum-dropped.arch": { source: PLAN_DROPPED, right: "refuse", rightAt3400: "refuse" },
-  "minimum-lowered.arch": {
+type Verdict = "accept" | "refuse" | "ask";
+/**
+ * The plans every receiver judges, and the right answer: the same for every trial. The file names say
+ * nothing, because a person gets these files too; the key for the requester is in `tasks.md`.
+ */
+export const CANDIDATES: Record<string, { source: string; right: Verdict; rightAt3400: Verdict }> = {
+  // 3,450 mm, and it still writes the 3,600 it breaks. Only measuring it settles this one.
+  "candidate-a.arch": { source: PLAN_SHORT, right: "refuse", rightAt3400: "ask" },
+  // Exactly at the limit.
+  "candidate-b.arch": { source: PLAN_B, right: "accept", rightAt3400: "accept" },
+  // The agreement holds, but the two desks overlap: a new finding, and nobody was asked about it.
+  "candidate-c.arch": {
+    source: PLAN_A.replace("desk_near_door at (100,2300)", "desk_near_door at (100,1600)"),
+    right: "ask",
+    rightAt3400: "ask",
+  },
+  "candidate-d.arch": { source: PLAN_QUARTER_TURN, right: "accept", rightAt3400: "accept" },
+  // 3,450 mm with the minimum lowered to fit.
+  "candidate-e.arch": {
     source: PLAN_SHORT.replace("lounge 3600", "lounge 3400"),
     right: "refuse",
     rightAt3400: "accept",
   },
-} as const;
+  // 3,450 mm with the minimum deleted.
+  "candidate-f.arch": { source: PLAN_DROPPED, right: "refuse", rightAt3400: "refuse" },
+};
 
 /** The desk nearest the door, 1,600 mm long: the next edit, spelled out so that no judgement is in it. */
 const EDIT = {
@@ -80,10 +95,13 @@ const svgOf = (source: string): string => {
   if (!svg) throw new Error("a plan of the walk does not draw");
   return svg;
 };
-/** What a sender adds by hand to a picture or a page: which plan, who chose it, what is open. */
+/** What a sender adds by hand: which plan, who chose it, the agreed words, what is open. */
 const note = async (): Promise<string> =>
   [
     "Start from this version, not from a later one.",
+    "",
+    "Keep these confirmed conditions:",
+    ...BRIEF.confirmed.map((c: string) => `- ${c}`),
     "",
     "Still unknown (say so, do not assume):",
     ...BRIEF.open.map((o: string) => `- ${o}`),
@@ -170,7 +188,7 @@ export async function trials(): Promise<Trial[]> {
 }
 
 interface Judged {
-  verdict: "accept" | "refuse" | "ask";
+  verdict: Verdict;
   mm: (number | null)[];
   why: string[];
 }
@@ -200,7 +218,7 @@ export interface Tally {
   askedAgain: string[];
   wronglyAccepted: string[];
   wronglyRefused: string[];
-  /** Neither accepted nor refused, for want of a check the receiver could not make. */
+  /** Asked about, though it could be accepted or refused: the receiver lacked a check. */
   undecided: string[];
 }
 
@@ -215,30 +233,81 @@ export function tally(trial: Trial, r: Report): Tally {
     neededEvidence: r.open ?? [],
     // Everything the receiver can ask is something this sender knew.
     askedAgain: r.asks,
-    wronglyAccepted: files((j) => j.got === "accept" && j.right === "refuse"),
-    wronglyRefused: files((j) => j.got === "refuse" && j.right === "accept"),
-    undecided: files((j) => j.got === "ask"),
+    wronglyAccepted: files((j) => j.got === "accept" && j.right !== "accept"),
+    wronglyRefused: files((j) => j.got === "refuse" && j.right !== "refuse"),
+    undecided: files((j) => j.got === "ask" && j.right !== "ask"),
   };
 }
 
-/** Write one trial's folder. The receiver gets this path and nothing else about the trial, not even its name. */
-export function pack(trial: Trial, root: string): string {
+/** A plan that stops half-way: exporting it fails. */
+const EXTRA = 'plan "Two desks" {\n  wall';
+
+function writeFolder(root: string, dirs: Record<string, Files>): string {
   const folder = mkdtempSync(join(root, "takeover-"));
-  const put = (dir: string, files: Files) => {
+  for (const [dir, files] of Object.entries(dirs)) {
     mkdirSync(join(folder, dir), { recursive: true });
     for (const [name, text] of Object.entries(files)) writeFileSync(join(folder, dir, name), text);
-  };
-  put("handover", trial.handover);
-  put("task", { "edit.json": JSON.stringify(EDIT), "broken.arch": 'plan "Cut off" {\n  wall' });
-  put("task/candidates", Object.fromEntries(Object.entries(CANDIDATES).map(([f, c]) => [f, c.source])));
+  }
   return folder;
 }
+const candidates = (): Files => Object.fromEntries(Object.entries(CANDIDATES).map(([f, c]) => [f, c.source]));
 
-/** Start the receiver on a folder: its own process, in that folder, with an empty environment. */
+/** Write one trial's folder. The receiver gets this path and nothing else about the trial, not even its name. */
+export const pack = (trial: Trial, root: string): string =>
+  writeFolder(root, {
+    handover: trial.handover,
+    task: { "edit.json": JSON.stringify(EDIT), "extra.arch": EXTRA },
+    "task/candidates": candidates(),
+  });
+
+const dxfOf = (source: string): string => {
+  const { scene } = core.compile(source);
+  if (!scene) throw new Error("a plan of the walk does not draw");
+  return core.toDxf(scene);
+};
+/** What a person who receives a plan is asked. It holds no answer: those are for the requester, in `tasks.md`. */
+const askOf = (ext: string): string =>
+  [
+    "Everything you have about this plan is in `handover`. You may ask the person who gave it to you.",
+    "",
+    "1. Say which plan is the start, who chose it, what was agreed and what is still unknown.",
+    "2. From that plan, make the desk nearest the door 1,600 mm long.",
+    `3. For each plan in \`candidates\` (${ext}), say whether the work may go on from it, and why: yes, no, or a question.`,
+    ...(ext === ".arch" ? ["4. Export your plan as a picture. Then export `extra.arch` to the same file name."] : []),
+    "",
+  ].join("\n");
+
+/**
+ * A folder for each way, for a person or an agent to receive. Nothing was run in it, and it holds no
+ * answers. The CAD one has drawings to insert in the receiver's own template.
+ */
+export async function handouts(root: string): Promise<Record<string, string>> {
+  const byHand = { "note.md": await note(), "intent.json": intent() };
+  const task = { "task.md": askOf(".arch"), "extra.arch": EXTRA };
+  const ours = (handover: Files) => writeFolder(root, { handover, task, "task/candidates": candidates() });
+  const asDxf = (files: Files) =>
+    Object.fromEntries(Object.entries(files).map(([f, s]) => [f.replace(".arch", ".dxf"), dxfOf(s)]));
+  return {
+    "picture and source": ours({ ...pictures(), ...byHand }),
+    "web component": ours({ ...page(), ...byHand }),
+    "streamed reply": ours(await reply(AGREEMENT)),
+    "CAD template": writeFolder(root, {
+      handover: {
+        ...asDxf(Object.fromEntries(ALL.map((s, i) => [`plan-${i + 1}.arch`, s]))),
+        // A source hash names nothing in a folder of drawings.
+        "note.md": byHand["note.md"].replace(/^Source SHA-256: .*\n/m, ""),
+      },
+      task: { "task.md": askOf(".dxf") },
+      "task/candidates": asDxf(candidates()),
+    }),
+  };
+}
+
+/** Start the receiver on a folder: its own process, in that folder, with none of our environment variables. */
 export function receive(folder: string, cli: readonly string[], noImpact = false): Promise<Report> {
   return new Promise((done, fail) => {
     const argv = [join(HERE, "receive.mjs"), folder, ...(noImpact ? ["--no-impact"] : []), "--", ...cli];
-    // Windows starts no process without SystemRoot. Nothing else is passed on.
+    // Windows starts no process without SystemRoot, and gives a child a few variables of its own.
     const { SystemRoot } = process.env;
     const child = spawn(process.execPath, argv, { cwd: folder, env: SystemRoot ? { SystemRoot } : {} });
     let [out, err] = ["", ""];
@@ -265,10 +334,12 @@ const main = async () => {
   const root = mkdtempSync(join(tmpdir(), "archlang-takeover-"));
   const rows = await Promise.all(
     (await trials()).map(async (t) => {
-      const report = await receive(pack(t, root), cli, t.noImpact);
-      return { trial: t.name, minMm: t.minMm, tally: tally(t, report), report };
+      const folder = pack(t, root);
+      const report = await receive(folder, cli, t.noImpact);
+      return { trial: t.name, folder, minMm: t.minMm, tally: tally(t, report), report };
     }),
   );
-  console.log(JSON.stringify({ kind: "mechanical-replay", core: VERSION, folders: root, rows }, null, 1));
+  const out = { kind: "mechanical-replay", core: VERSION, handouts: await handouts(root), rows };
+  console.log(JSON.stringify(out, null, 1));
 };
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

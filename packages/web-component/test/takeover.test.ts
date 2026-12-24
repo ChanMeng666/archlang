@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,7 +8,9 @@ import { beforeAll, describe as group, expect, it } from "vitest";
 import { sha256Hex } from "../examples/streamdown/src/continue-from";
 import { BRIEF, PLAN_A } from "../examples/streamdown/src/two-desks.mjs";
 import {
+  CANDIDATES,
   EXPECTED_NEXT,
+  handouts,
   pack,
   receive,
   type Report,
@@ -39,7 +41,7 @@ const get = (name: string) => {
 
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "takeover-"));
-  // One bundle of the CLI's source: the walk starts it more than fifty times, and `dist/` may not be built.
+  // One bundle of the CLI's source: the walk starts it about eighty times, and `dist/` may not be built.
   const outfile = join(root, "cli.mjs");
   await build({
     entryPoints: [resolve(HERE, "../../../src/cli.ts")],
@@ -87,21 +89,38 @@ group("a process that gets only files", () => {
       expect(report.next).toMatchObject({ sha256: next, edited: true, exported: true, mm: [3850] });
       expect(report.failedExport).toEqual({ code: 2, kept: true });
       expect([t.wronglyAccepted, t.wronglyRefused], trial.name).toEqual([[], []]);
-      expect(Object.keys(report.verdicts)).toHaveLength(4);
-      expect(t.undecided, trial.name).toEqual(trial.noImpact ? ["at-the-limit.arch", "quarter-turn.arch"] : []);
+      expect(Object.keys(report.verdicts)).toEqual(Object.keys(CANDIDATES));
+      expect(t.undecided, trial.name).toEqual(trial.noImpact ? ["candidate-b.arch", "candidate-d.arch"] : []);
     }
     expect(seen).toBe(5);
     expect(ran.size).toBe(7);
   });
 
+  it("each verdict has its own reason: measured, written, or new since the chosen plan", () => {
+    const { report } = get("streamed reply, its own request and receipt");
+    const why = Object.values(report.verdicts).map((v) => [v.verdict, ...v.why]);
+    const short = "lounge is short of 3600 mm";
+    const unsaid = "the plan does not state lounge 3600";
+    expect(why).toEqual([
+      ["refuse", short, "it breaks its own keep min clear lounge 3600"], // it writes the minimum: only the measure refuses it
+      ["accept"],
+      ["ask", "new: W_FURNITURE_OVERLAP"],
+      ["accept"],
+      ["refuse", short, unsaid],
+      ["refuse", short, unsaid],
+    ]);
+  });
+
   it("the person's change of mind is followed and kept apart from questions", () => {
     const { report, tally: t } = get("streamed reply, after the person lowered the minimum");
     expect(t.changesOfMind).toEqual(["3,400 mm is enough for the living room after all."]);
-    expect(report.verdicts["minimum-lowered.arch"]).toMatchObject({ verdict: "accept", mm: [3450] });
+    expect(report.verdicts["candidate-e.arch"]).toMatchObject({ verdict: "accept", mm: [3450] });
     // Lowered is not dropped: a plan that states no minimum is refused still.
-    expect(report.verdicts["minimum-dropped.arch"]?.verdict).toBe("refuse");
+    expect(report.verdicts["candidate-f.arch"]?.verdict).toBe("refuse");
+    // It meets 3,400 and still writes the 3,600 it breaks: a question, not an acceptance.
+    expect(report.verdicts["candidate-a.arch"]).toMatchObject({ verdict: "ask", mm: [3450] });
     const before = get("streamed reply, its own request and receipt");
-    expect(before.report.verdicts["minimum-lowered.arch"]?.verdict).toBe("refuse");
+    expect(before.report.verdicts["candidate-e.arch"]?.verdict).toBe("refuse");
     expect(before.tally.changesOfMind).toEqual([]);
   });
 
@@ -116,9 +135,46 @@ group("a process that gets only files", () => {
   it("the count of wrong verdicts is not always zero", () => {
     const { trial, report } = get("streamed reply, its own request and receipt");
     // The same answers against the lowered minimum: one plan is now wrongly refused.
-    expect(tally({ ...trial, minMm: 3400 }, report).wronglyRefused).toEqual(["minimum-lowered.arch"]);
+    expect(tally({ ...trial, minMm: 3400 }, report).wronglyRefused).toEqual(["candidate-e.arch"]);
     const lowered = get("streamed reply, after the person lowered the minimum");
-    expect(tally({ ...lowered.trial, minMm: 3600 }, lowered.report).wronglyAccepted).toEqual(["minimum-lowered.arch"]);
+    expect(tally({ ...lowered.trial, minMm: 3600 }, lowered.report).wronglyAccepted).toEqual(["candidate-e.arch"]);
+  });
+});
+
+group("the receiver", () => {
+  it("imports only Node's own modules, so nothing of ours helps it", () => {
+    const code = readFileSync(join(EXAMPLE, "receive.mjs"), "utf8");
+    const from = [...code.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]);
+    expect(from.length).toBeGreaterThan(3);
+    // Every mention of an import is one of those lines.
+    expect(code.match(/^import\b|\bimport\(|\brequire\b/gm)).toHaveLength(from.length);
+    expect(from.filter((m) => !m?.startsWith("node:"))).toEqual([]);
+  });
+});
+
+group("the folders for people", () => {
+  it("one for each way: every note carries the agreed words, and nothing holds an answer or a result", async () => {
+    const ways = await handouts(root);
+    expect(Object.keys(ways)).toEqual(["picture and source", "web component", "streamed reply", "CAD template"]);
+    for (const [way, folder] of Object.entries(ways)) {
+      expect((await readdir(folder)).sort(), way).toEqual(["handover", "task"]);
+      const words = way === "streamed reply" ? "request.md" : "note.md";
+      expect(readFileSync(join(folder, "handover", words), "utf8"), way).toContain(BRIEF.confirmed[0]);
+      const cad = way === "CAD template";
+      expect((await readdir(join(folder, "task"))).sort()).toEqual([
+        "candidates",
+        ...(cad ? [] : ["extra.arch"]),
+        "task.md",
+      ]);
+      const names = Object.keys(CANDIDATES).map((f) => (cad ? f.replace(".arch", ".dxf") : f));
+      expect((await readdir(join(folder, "task", "candidates"))).sort()).toEqual(names);
+    }
+  }, 30_000);
+
+  it("the requester's key gives the answers the walk is judged by", () => {
+    const page = readFileSync(join(EXAMPLE, "tasks.md"), "utf8");
+    const key = [...page.matchAll(/^\| ([A-F]) \| (accept|refuse|ask) \|/gm)].map((m) => [m[1], m[2]]);
+    expect(key).toEqual(Object.entries(CANDIDATES).map(([f, c]) => [f.charAt(10).toUpperCase(), c.right]));
   });
 });
 
@@ -126,7 +182,8 @@ group("the sheet", () => {
   const sheet = readFileSync(join(EXAMPLE, "record-sheet.md"), "utf8").replaceAll("\r\n", "\n");
 
   it("is blank: no cell holds a figure nobody observed", () => {
-    const LABELS = /^(Picture and source|Web component|Streamed reply|CAD template|First|Repeat|Requester|Receiver)$/;
+    const LABELS =
+      /^(Picture and source|Web component|Streamed reply|CAD template|Setup|First|Repeat|Requester|Receiver)$/;
     const tables = sheet.split("\n\n").filter((b) => b.startsWith("|"));
     expect(tables).toHaveLength(6);
     for (const table of tables) {
