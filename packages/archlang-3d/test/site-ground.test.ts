@@ -634,3 +634,56 @@ describe("points on a surface of many corners (card RM9.440)", () => {
       }
   });
 });
+
+describe("a ground over the floor is open over what stays at the floor (card RM9.471)", () => {
+  const deck = "outdoor deck id=terrace at (-6000,-6000) size 4000x3000";
+  const lawn = "outdoor lawn id=lot at (-8000,-8000) size 8000x7000";
+  /** Whether a node has a shell with its top over `z` mm that covers the point. */
+  const over = (m: Mesh3D, key: string, z: number, p: Pt): boolean =>
+    nodeAt(m, key).shells.some((s) => {
+      if (Math.max(...ysOf(s)) <= z * 1000) return false;
+      const at = (i: number): Pt => [s.positions[3 * i] as number, s.positions[3 * i + 2] as number];
+      for (let i = 0; i < s.indices.length; i += 3)
+        if (where([p[0] * 1000, p[1] * 1000], s.indices.slice(i, i + 3).map(at)) === true) return true;
+      return false;
+    });
+
+  for (const [order, ground] of [
+    ["before", `${lawn}\n${deck}`],
+    ["after", `${deck}\n${lawn}`],
+  ] as const)
+    it(`a lawn written ${order} a deck does not cover it`, () => {
+      const m = meshOf({ site: "ground 300", ground });
+      expect(tops(m, "L1/outdoor:terrace")[0]).toBeGreaterThanOrEqual(2300);
+      expect(over(m, "L1/outdoor:lot", 2400, [-4011, -4507])).toBe(false);
+      expect(over(m, "L1/outdoor:lot", 2400, [-7011, -4507])).toBe(true);
+      expect(areaAt(m, "L1/outdoor:lot", 2600)).toBeCloseTo(8 * 7 - 4 * 3, 6);
+      expect(tops(m, "L1/outdoor:lot")).toHaveLength(1);
+    });
+
+  it("at the floor's own height, or under it, nothing is opened", () => {
+    for (const site of ["ground 0", "ground -300"]) {
+      const m = meshOf({ site, ground: `${lawn}\n${deck}` });
+      expect(nodeAt(m, "L1/outdoor:lot").shells).toHaveLength(1);
+    }
+  });
+
+  it("is open over a balcony, and over a lower storey's yard that is not at the ground", () => {
+    const m = meshOf({
+      site: "ground 300",
+      cellar: "outdoor paving id=yard at (-6000,-6000) size 4000x3000",
+      ground: `${lawn}\noutdoor lawn id=front at (1000,-3000) size 5000x2850`,
+    });
+    expect(over(m, "L1/outdoor:lot", 0, [-4011, -4507])).toBe(false);
+    expect(areaAt(m, "L1/outdoor:front", 2600)).toBeCloseTo(5 * 2.85 - 3 * 1.2, 6);
+  });
+
+  it("a lawn wholly under a deck goes back to the floor", () => {
+    const m = meshOf({
+      site: "ground 300",
+      ground:
+        "outdoor lawn id=lot at (-5500,-5500) size 1000x1000\noutdoor deck id=terrace at (-6000,-6000) size 4000x3000",
+    });
+    expect(tops(m, "L1/outdoor:lot")).toEqual([2300]);
+  });
+});

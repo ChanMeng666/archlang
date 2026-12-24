@@ -140,6 +140,7 @@ import { type BesideRoof, besideRoof, layBeside } from "./roof-beside.js";
 import { SlabCuts } from "./slab-cuts.js";
 import { heightsMm, layOn, layTerrain, leaning, outsideTerrain, type TerrainField } from "./terrain.js";
 import { StepsPlace } from "./steps-place.js";
+import { openOverFloor } from "./open-over-floor.js";
 import { flightFoot, lowestFoot, openedFlights, settleSteps, solidSteps, treadsOf } from "./steps.js";
 import {
   declaredPlane,
@@ -3630,6 +3631,7 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   const laidLand = terrain && layTerrain(terrain, scene.levels, footOf, flatAt);
   const land = laidLand && "field" in laidLand ? laidLand : undefined;
   const grounds = land?.grounds ?? scene.levels.map((lv, i) => storeyGround(lv, scene.levels.slice(0, i), flatAt(i)));
+  const overFloor = openOverFloor(scene.levels, grounds);
   // Only a plan with steps that have a height asks where they stand.
   const place = scene.levels.some((lv) => lv.outdoor.some((o) => solidSteps(o)))
     ? new StepsPlace(scene.levels)
@@ -3731,6 +3733,7 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
       rule: "ground-plane-viewer-only",
     },
     ...settled.ledger,
+    ...overFloor,
     ...overSteps,
     ...(opened?.ledger ?? []),
     ...(laidLand?.ledger ?? []),
