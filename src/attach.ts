@@ -386,6 +386,13 @@ export function resolveAttachment(
         : `${what} is attached \`on ${attach.wall}\` but no wall has that id or category`,
       code: "E_ATTACH_WALL_REF",
       span: attach.span,
+      ...(attach.wall.endsWith(".landing")
+        ? {
+            hints: [
+              `Before \`width\`, \`on\` names a wall. To stand a \`door\` on a stair's landing, place it on its wall and write \`on ${attach.wall}\` after \`width\`.`,
+            ],
+          }
+        : {}),
     });
     return null;
   }

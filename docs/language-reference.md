@@ -2108,6 +2108,45 @@ number at all — is `E_ATTACH_POS_RANGE`.
 door on w_south at 2000 width 1000 hinge near start swing into r_living
 ```
 
+#### A door on a stair landing
+
+`on <stair>.landing [<n>]`, among the clauses after the placement, stands the door on a landing of a
+[turning stair](#vertical-circulation--stair-elevator-escalator-v121) instead of the floor: the entrance of a house whose basement stair turns at the
+street, say. Write it on the storey the stair climbs from (`dir up`). With several landings the number
+is required, counted from 1 as a person climbs; a stair with one needs none.
+
+```arch static
+level -1 "Basement" height 2350 {
+  wall id=n exterior thickness 300 { (8000,150) (11000,150) }
+  stair id=st6 dir up width 1000 {
+    flight at (8300,2000) size 1000x1300
+    landing at (8300,300) size 2260x1700
+    flight at (9560,2000) size 1000x1560
+  }
+  door id=front at (9430,150) width 1010 wall n on st6.landing swing inward
+}
+```
+
+The landing's height is never written. It is the stair's own, the `level_mm` that
+[`describe --facts stairs`](analysis.md) gives: here the landing is after riser 6 of 13, so 6 × 2350 / 13 =
+1084.615 above the basement floor. A change to the stair moves the door. `head` stays the height of the
+doorway itself, counted from the landing.
+
+- The plan draws the door as any other, on the storey it is written on, and prints no level.
+- `describe --json` gives the door `on: { "stair": "st6", "landing": 1 }` and, where the plan writes a
+  height, `sill` (1084.615) and `head` (3184.615) above that storey's floor, and `level`, the level of
+  the threshold (−1265.385 where `datum level 0` is the storey above).
+- The doorway may go up past the storey's own wall into the one above: `E_OPENING_ABOVE_WALL` is
+  reported only where the host wall writes a `height` below the storey's and the doorway passes it.
+- A face of the door's wall must touch the landing (within half a `grid`, at least 1 mm), with the
+  whole doorway between the ends of that edge. This, a stair that is `dir down` here, a missing
+  number and a `winders` landing are [`E_DOOR_LANDING`](error-codes.md#e_door_landing).
+- Before `width`, `on` still names the wall the door is in (`door on n at 50% width 1010 on st6.landing`).
+
+Entrances, walking distances and the checks on what a leaf sweeps still read the door as one on the
+floor below the landing. The 3D preview opens it only up to the top of its own storey's wall, and says
+so in its ledger (`landing-door-stops-at-storey-top`).
+
 #### Door kinds (v1.25)
 
 A bare **kind** word may lead the statement, after any `id=` — the same shape as
@@ -4343,6 +4382,7 @@ no ground, because it ignores keys it does not know.
 |---|---|
 | `keep` | every `keep` |
 | `poche hatch` | `scale` or `angle` on a wall of the default `poche` material |
+| `door landing` | a door's `on <stair>.landing`: the document has no stair, so the door comes back on the floor, at its own height |
 | `circle` | a circular room: the document keeps its 48-sided polygon |
 | `label at` | a room's `label … at` position |
 | `column order` | a `column` written before a `furniture`: the document lists them after, so the same shapes draw in another order |
@@ -4540,8 +4580,8 @@ Both trail every clause the statement already had, and `sill` precedes `head`:
 - `door … [head <expr>]` — after `open`, if there is one.
 - `opening … [head <expr>]`
 
-Only a window takes a `sill`. A door and a cased opening start at the floor, so a clause that
-could only ever be written `sill 0` is not in the language. On a window, `sill 0` *is* legal
+Only a window takes a `sill`. A cased opening starts at the floor, and so does a door, unless it
+stands [on a stair landing](#a-door-on-a-stair-landing), whose height the stair gives. On a window, `sill 0` *is* legal
 and means a floor-length window — it is the one height that may be zero. Heights draw nothing, but
 two lint rules read this one:
 [`W_BALCONY_NO_DOOR`](error-codes.md#w_balcony_no_door) and
@@ -4738,7 +4778,8 @@ When the gate is open, `describe --json` gains:
 
 - a top-level `heights` block — `storey_height`, `elevation`, and `walls[]` with each wall's
   resolved height (walls have no summary array of their own, so the datum lives here);
-- `head` on each entry of `doors[]` and `openings[]`, and `sill`/`head` on each of `windows[]`.
+- `head` on each entry of `doors[]` and `openings[]`, and `sill`/`head` on each of `windows[]`. A
+  door [on a stair landing](#a-door-on-a-stair-landing) has `sill` and `level` too.
 
 Plan JSON gains `storey_height` at the top, `height` on each wall (a **vertical** height, not
 a plan extent like a room's `height`), and `sill`/`head` on the openings. All of it round-trips

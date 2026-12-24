@@ -820,6 +820,34 @@ function hasOutline(roofs: readonly RRoof[][], { from, onto }: CarriedRoofFact):
   return roofs.slice(from + 1, onto + 1).some((rs) => rs.some((r) => !r.surfaces));
 }
 
+/**
+ * The doors on a stair landing (core card RM9.478) whose head is above their own wall: the model opens
+ * and hangs them in that wall alone, up to its top at most, and the wall of the storey above stays
+ * closed. Only such a door has its threshold off the floor.
+ */
+function landingDoorRows(levels: readonly Level[], ledger: Assumption[]): void {
+  for (const lv of levels) {
+    const tops = new Map(lv.walls.map((w) => [w.id, w.height] as const));
+    for (const o of lv.openings) {
+      const top = tops.get(o.host);
+      if (o.kind !== "door" || o.sill === 0 || top === undefined || o.head <= top) continue;
+      ledger.push({
+        kind: "door",
+        id: o.id,
+        field: `head_mm(L${lv.level})`,
+        value: {
+          drawn_low: "on a stair landing: its opening and leaf stop at the top of this storey's wall",
+          sill_mm: o.sill / 1000,
+          head_mm: o.head / 1000,
+          top_mm: top / 1000,
+        },
+        provenance: "derived",
+        rule: "landing-door-stops-at-storey-top",
+      });
+    }
+  }
+}
+
 /** Resolved storeys (lowest first) → a Scene3D v1. */
 export function buildScene3D(storeys: readonly Storey[], opts: BuildOptions): Scene3D {
   return assembleScene(storeys, opts);
@@ -862,6 +890,7 @@ export function assembleScene(
       opts.steps?.[i],
     ),
   );
+  landingDoorRows(levels, ledger);
   let headroom = opts.headroom;
   const carriedOf = new Map<CarriedRoof, CarriedRoofFact>();
   // The core settles rooms before it rounds heights for print. Use that verdict, never

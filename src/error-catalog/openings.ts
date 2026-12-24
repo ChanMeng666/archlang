@@ -22,6 +22,13 @@ export const OPENINGS_ENTRIES = defineEntries({
     "door pocket on w1 at 50% width 900 hinge left   # error: a pocket door has no hinge",
     "wall id=w1 exterior thickness 200 { (0,0) (4000,0) }\ndoor pocket on w1 at 50% width 900   # fixed: no hinge clause",
   ),
+  E_DOOR_LANDING: e(
+    "A door's `on <stair>.landing` names no landing it can stand on.",
+    "`door … on <stair>.landing [<n>]` stands the door on a landing of a turning stair, whose height comes from the stair. It is refused where that cannot be: no turning stair of that id is written on this storey (in the same component, if the door is in one); the stair is `dir down` here, so its landings are below this floor; the stair has several landings and no number is written, or has no landing of that number; the landing is `winders`, tapered steps with no floor to stand on; or no face of the door's wall touches the landing along the whole doorway (within half a `grid`, at least 1 mm).",
+    "Write the door on the storey where the stair is `dir up`, name a level landing by its number as a person climbs, and stand its wall against that landing's edge. A door that stands on the floor takes no `on`.",
+    "stair id=st1 dir up width 1000 { flight at (0,1100) size 1000x1300 landing at (0,100) size 2000x1000 flight at (1000,1100) size 1000x1300 }\nwall id=n exterior thickness 200 { (0,0) (4000,0) }\ndoor on n at 1800 width 900 on st1.landing   # error: half of the doorway is past the landing",
+    "stair id=st1 dir up width 1000 { flight at (0,1100) size 1000x1300 landing at (0,100) size 2000x1000 flight at (1000,1100) size 1000x1300 }\nwall id=n exterior thickness 200 { (0,0) (4000,0) }\ndoor on n at 1000 width 900 on st1.landing   # fixed: the whole doorway is against it",
+  ),
   E_DOOR_KIND_CURVED: e(
     "A sliding-family or garage door cannot sit on a curved wall.",
     "The panel of a `sliding`, `glazed_sliding`, `barn`, `bifold` or `pocket` door is a straight rectangle running along a straight track, and its pocket/track geometry is straight by construction — none of that survives on a wall whose hosting edge is an `arc`. A hinged leaf does survive (it hangs on a jamb of the curved opening, closing along the chord to the other, and its swing is measured where it is drawn), and so do a `double` door's two (one on each jamb, each measured where it is drawn), so only the sliding family and `garage` are refused. Refusing is deliberate: drawing a straight panel across a curved reveal would be a wrong drawing with no diagnostic.",

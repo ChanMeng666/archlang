@@ -164,7 +164,7 @@ export interface Opening {
   /** The opening element's own id, so a consumer can join this back to `describe()`. */
   ownerId?: string;
   /** Bottom of the opening above this storey's floor, in mm. `0` for a door and a cased
-   *  opening; the glazing's sill for a window. */
+   *  opening (the landing's height for a door that stands on one); the glazing's sill for a window. */
   sill?: number;
   /** Top of the opening above this storey's floor, in mm. */
   head?: number;
@@ -489,10 +489,16 @@ export interface RDoor extends RBase {
   _flipHingeText?: string;
   /**
    * Top of the doorway above this storey's floor, in mm — always resolved, the
-   * authored `head` clause or {@link import("./datum.js").DOOR_HEAD}. A door's sill is
-   * `0` by definition (you walk through it), so there is no `sill` here.
+   * authored `head` clause or {@link import("./datum.js").DOOR_HEAD}, counted from
+   * {@link RDoor.sill} where the door has one.
    */
   head: number;
+  /** The threshold above this storey's floor, in mm (unrounded): the height of the landing the door
+   *  stands `on`. Absent on every other door, whose sill is the floor. */
+  sill?: number;
+  /** The landing of a turning stair the door stands on (`on <stair>.landing [<n>]`), counted from 1
+   *  as a person climbs. Present with {@link RDoor.sill}. */
+  on?: { stair: string; landing: number };
   /** The `head` clause's height as written, before the host wall's height clamps {@link RDoor.head}.
    *  Absent when the statement writes none. Internal: the lint rule comparing heads with roof slopes
    *  reads it. */

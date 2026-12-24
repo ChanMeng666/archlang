@@ -1,6 +1,6 @@
 /**
  * `door [id=] [<kind>] at (x,y) width N [wall ref] [hinge <side>] [swing <dir>]
- *  [slide <dir>] [open <0..1>] [head <mm>]` — opening + leaf + swing arc, or (for a non-hinged
+ *  [slide <dir>] [open <0..1>] [head <mm>] [on <stair>.landing [<n>]]` — opening + leaf + swing arc, or (for a non-hinged
  *  kind) opening + panels/track/cavity. The clauses after the placement come in any order
  *  (`src/clause-order.ts`). A re-printed statement (a fix, the hinge-flipped text) is built once
  *  per parse node and key per {@link ResolveCtx} (per wall set for the off-wall fix). A fix is
@@ -61,6 +61,7 @@ import {
 import { idAfterKind, kindClause, missingClause, parseIdWithSpan, readClauses } from "../clause-order.js";
 import { noteSnap, noteSquare } from "../ir/silent-accepts.js";
 import { fmtMessage } from "../num-format.js";
+import { landingClause, noteLanding, settleLanding } from "./door-landing.js";
 import { reprint } from "./reprint.js";
 
 /**
@@ -413,6 +414,12 @@ export const door: ElementDef = {
       doc: "Which way the panel travels to open (sliding family only), along the wall's direction.",
     },
     { name: "open", type: "number", optional: true, doc: "How far the panel is drawn open, 0–1 (default 0.5)." },
+    {
+      name: "on",
+      type: "<stair>.landing [n]",
+      optional: true,
+      doc: "The door stands on that landing of a turning stair, on the storey where the stair is `dir up`, not on the floor.",
+    },
   ],
 
   parse(ctx: ParseCtx): DoorNode {
@@ -437,6 +444,7 @@ export const door: ElementDef = {
     const swing: Pick<DoorNode, "swingInto" | "swingBuilding" | "swingBuildingSpan" | "swing"> = {};
     const slide: Pick<DoorNode, "slide" | "slideSpan"> = {};
     const open: Pick<DoorNode, "open"> = {};
+    const landing: Pick<DoorNode, "landing"> = {};
     const heights: OpeningHeightClauses = {};
     // `slide left|right` — which way the panel travels. Its byte span (or the zero-width point
     // where one could be inserted: the end of the placement or of `width`, `wall`, `hinge` or
@@ -471,6 +479,10 @@ export const door: ElementDef = {
             }),
           ]
         : []),
+      landingClause(ctx, 2, (on) => {
+        landing.landing = on;
+        before();
+      }),
       {
         word: "hinge",
         rank: 3,
@@ -555,7 +567,7 @@ export const door: ElementDef = {
       ...(attach ? { attach } : {}),
       ...(between ? { between } : {}),
     };
-    Object.assign(node, wall, hinge, swing);
+    Object.assign(node, wall, landing, hinge, swing);
     if (slide.slideSpan) Object.assign(node, slide);
     // A `double` door slides nothing, so it records no insertion point for one.
     else if (doorKind !== undefined && doorKind !== "double") node.slideSpan = { start: slideAt, end: slideAt };
@@ -730,8 +742,8 @@ export const door: ElementDef = {
       n.span && named !== "double"
         ? reprint(ctx, n, undefined, `flip:${flipHinge}`, () => emitOpening("door", n, { hinge: flipHinge }))
         : undefined;
-    // The vertical datum. A door's sill is the floor by definition, so only the
-    // head is authorable and the `sill: 0` below is the fact, not a default.
+    // The vertical datum. Only the head is authorable: a door's sill is the floor, or the
+    // landing it stands on, which `settle` reads off the stair.
     const { sill: _, ...heads } = resolveOpeningHeights(
       ctx,
       `Door "${id}"`,
@@ -739,8 +751,9 @@ export const door: ElementDef = {
       { sill: 0, head: DOOR_HEAD },
       host,
       n.span,
+      n.landing !== undefined,
     );
-    return {
+    const door: RDoor = {
       kind: "door",
       id,
       at,
@@ -769,7 +782,11 @@ export const door: ElementDef = {
             }
           : {}),
     };
+    if (n.landing) noteLanding(door, n.landing, ctx, lead?.host === null);
+    return door;
   },
+
+  settle: (resolved, own, diag) => settleLanding(resolved as RDoor, own, diag),
 
   bounds: () => [],
   /**
@@ -824,6 +841,7 @@ export const door: ElementDef = {
       at: t.point(el.at),
       host: el.host ? t.segment(el.host) : null,
       swing: reflected ? (el.swing === "in" ? "out" : "in") : el.swing,
+      ...(el.on ? { on: { ...el.on, stair: t.nsId(el.on.stair) } } : {}),
     };
     if (reflected !== (el._mirror === true)) out._mirror = true;
     else delete out._mirror;

@@ -136,13 +136,24 @@ export interface DoorSummary {
    */
   slide?: "both";
   /**
+   * The landing of a turning stair the door stands on (`on <stair>.landing [<n>]`, card RM9.478):
+   * the stair's id and the landing's number, counted from 1 as a person climbs. Absent on a door
+   * that stands on the floor.
+   */
+  on?: { stair: string; landing: number };
+  /** The threshold above this storey's floor, in mm at 0.001 mm. Present with {@link on}, under the
+   *  same gate as {@link head}; every other door's sill is the floor. */
+  sill?: number;
+  /**
    * Top of the doorway above this storey's floor, in mm (the vertical datum).
    *
    * Present **only when the plan authored a height clause somewhere** — see
-   * {@link SceneSummary.heights}. A door's sill is the floor by definition, so there is no
-   * `sill` here to pair with it.
+   * {@link SceneSummary.heights}.
    */
   head?: number;
+  /** The level of the threshold, in mm at 0.001 mm: the `level_mm` of the landing it stands on, as
+   *  `describe --facts stairs` gives it. Present with {@link sill}. */
+  level?: number;
   /**
    * Where a `between` door landed: the centre of its span on its host wall's centreline, in plan
    * mm, the point `door at (x,y)` would name. Read off the resolved position, so it answers what
