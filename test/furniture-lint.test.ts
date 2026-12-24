@@ -1050,7 +1050,8 @@ describe("sanitary fixtures and worktops nobody can get past (RM9.438)", () => {
       });
       const furniture = Array.from({ length: n }, () => [piece("wc", 0), piece(blocker, 800)]).flat();
       const rules = { frontBodyDepthMm: 330, fixtureWallTolMm: 300 };
-      const ds = furnClearance.check({ furniture, wallSegs, rules, ir: { walls: [] }, at: () => ({}) } as never);
+      const storey = { furniture, columns: [], wallSegs, rules, ir: { walls: [] }, building: {}, at: () => ({}) };
+      const ds = furnClearance.check(storey as never);
       expect(ds).toHaveLength(n);
       return count;
     };

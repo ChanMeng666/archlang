@@ -181,6 +181,9 @@ nearest obstacle inside the strip, capped at the declared depth and floored at 0
 - every **wall body**: a straight segment's body quadrilateral (centreline +/- half thickness),
   clipped to the strip; an arc segment is not measured in this work (as `backingScan` skips arcs),
   a stated limit;
+- every **column** on the same storey, by its drawn rectangle (*amended 2026-12-24,
+  owner ruling*; nothing is read from one about load, and one a plugin draws without a `size` is
+  not measured, which the coverage report says);
 - every hinged door's **swing** (`doorSwing`, shared with `W_SWING_OBSTRUCTED`): the quarter-disc
   clipped to the strip, its nearest point found in closed form (the disc's vertices, the strip
   corners inside it, the strip edges' crossings with its radii and its arc, and the arc's extreme
@@ -207,7 +210,9 @@ undeclared piece is judged exactly as before.
 - `facing: "<target id>"` for §3 (the derived turn is the row's existing `rotate`); inside a
   `place`d instance the id is namespaced as the row's own id is;
 - `clear: { front?: { declared, measured }, sides?: { declared, measured } }` for §4, `measured`
-  being the §4 measure (the smaller of the two sides).
+  being the §4 measure (the smaller of the two sides). A zone also carries
+  `columns_omitted: "budget" | "plan-budget"` when the step budget ran out before the columns were
+  read (as a room's `adjacent_omitted`); `measured` is then the depth to everything else.
 
 Plan JSON gains `against_edge`, `facing`, `clear_front` and `clear_sides` on `FurnitureJson`,
 additive, and round-trips them; a payload with `facing` re-emits `facing <id>` and not its

@@ -30,6 +30,7 @@
 
 import type {
   ResolvedPlan,
+  RColumn,
   RRoom,
   RDoor,
   RWindow,
@@ -141,7 +142,8 @@ import { type Adjacency, MAX_ADJACENCY_PLAN_STEPS, meteredAdjacency } from "./de
 import { noteAnalysisSteps } from "./analysis-steps.js";
 import { roomSummaries } from "./describe/rooms.js";
 import { doorSummaries, openingSummaries, windowSummaries } from "./describe/openings.js";
-import { furnitureSummaries } from "./describe/furniture.js";
+import { copyFurnitureRows, furnitureSummaries } from "./describe/furniture.js";
+import { MAX_LINT_PLAN_STEPS, type PlanSteps } from "./lint/plan-steps.js";
 import { r2, r3 } from "./describe/shared.js";
 import { blockStairFacts, buildVerticalReport, shaftArrivalSeeds } from "./describe/verticals.js";
 import type { DiffFabric } from "./describe/fabric.js";
@@ -601,6 +603,8 @@ function summarizeStorey(
   /** Each storey's adjacency once measured, so the top level, which repeats the lowest storey,
    *  reuses its lists and its steps are counted once. */
   adjacencies?: { byStorey: Map<ResolvedPlan, Adjacency>; plan?: { left: number } },
+  /** Each storey's furniture rows once measured, for the same reason: their `clear` zones draw on a total. */
+  pieces?: { byStorey: Map<ResolvedPlan, FurnitureSummary[]>; plan?: PlanSteps },
   /** The reader of the `symmetry` fact: without it the storey has none, asked for or not. */
   symmetry?: typeof symmetryFacts,
 ): Omit<SceneSummary, "ok" | "diagnostics"> {
@@ -704,7 +708,12 @@ function summarizeStorey(
 
   const openings: OpeningSummary[] = openingSummaries(openingEls, roomRects, tol, heights);
 
-  const furniture: FurnitureSummary[] = furnitureSummaries(furnEls, ir.walls, doorEls);
+  const columnEls = ir.elements.filter((e): e is RColumn => e.kind === "column");
+  const measured = pieces?.byStorey.get(ir);
+  const furniture: FurnitureSummary[] = measured
+    ? copyFurnitureRows(measured)
+    : furnitureSummaries(furnEls, ir.walls, doorEls, columnEls, pieces?.plan);
+  pieces?.byStorey.set(ir, furniture);
 
   const verticals: VerticalSummary[] = verticalEls.map((v) => ({
     id: v.id,
@@ -1193,6 +1202,10 @@ export function summarizeResolved(
     byStorey: new Map<ResolvedPlan, Adjacency>(),
     plan: levels.length > 1 ? { left: MAX_ADJACENCY_PLAN_STEPS } : undefined,
   };
+  const pieces = {
+    byStorey: new Map<ResolvedPlan, FurnitureSummary[]>(),
+    plan: levels.length > 1 ? { left: MAX_LINT_PLAN_STEPS } : undefined,
+  };
   const bases = levels.map((l) => basisOf(l.ir));
   const perLevel: LevelSummary[] | undefined =
     levels.length > 0
@@ -1209,6 +1222,7 @@ export function summarizeResolved(
             notWayInOn(l.level),
             bases[i],
             adjacencies,
+            pieces,
             readers?.symmetry,
           );
           return { level: l.level, ...(l.name !== undefined ? { name: l.name } : {}), ...facts };
@@ -1227,6 +1241,7 @@ export function summarizeResolved(
     levels.length > 0 ? notWayInOn(levels[0]!.level) : NO_DOORS,
     levels.length ? bases[0] : basisOf(ir),
     adjacencies,
+    pieces,
     readers?.symmetry,
   );
   // RM9.2: on two or more storeys every caption leads with the building's figures; the top level

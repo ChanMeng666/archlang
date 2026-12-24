@@ -209,6 +209,12 @@ describe("every rule that draws on the total says so when it is spent", () => {
     roof overhang 400 wall main rise up pitch 37 eaves 1250`,
   );
 
+  const columns = levels(
+    2,
+    () => `    furniture kitchen_sink at (2000,100) size 800x600 clear front 600
+    column at (2250,1000) size 300x300`,
+  );
+
   it("files plan-budget from each of them, and none with the total whole", () => {
     const plans: [string, World][] = [
       ...files.map((f): [string, World] => [readFileSync(f, "utf8"), worldFor(dirname(f))]),
@@ -217,6 +223,7 @@ describe("every rule that draws on the total says so when it is spent", () => {
       [flats10(), NULL_WORLD],
       [LOW_ATTIC, NULL_WORLD],
       [STAIRS_ATTIC, NULL_WORLD],
+      [columns, NULL_WORLD],
     ];
     const stopped = new Set<string>();
     for (const [src, world] of plans) {
@@ -231,6 +238,8 @@ describe("every rule that draws on the total says so when it is spent", () => {
       "boundary-no-wall",
       "exterior-ring-open",
       "floor-unassigned",
+      "furn-clear-declared",
+      "furn-clearance",
       "furniture-wall-collision",
       "opening-head-slope",
       "outdoor-overlaps-room",
