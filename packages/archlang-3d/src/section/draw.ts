@@ -31,7 +31,7 @@ import { type CollectedMesh, collectMesh, OUTLINED_ROOF, PARTIAL_ROOF, roofsOver
 import { coversRoom, ROOF_BUILDUP_MM } from "../mesh/roof.js";
 import { flightsInEarth } from "../mesh/steps-place.js";
 import { hanging, openUnder, ringsOf } from "../mesh/site-ground.js";
-import { cutUnder, planArea } from "../mesh/slab.js";
+import { cutUnder, inRing as insideRoof, planArea } from "../mesh/slab.js";
 import { CHEEK, type Solid } from "../mesh/solids.js";
 import { GROUND_Z_DEFAULT_RULE, GROUND_Z_RULES, GROUND_Z_TERRAIN_RULE } from "../scene3d/ground.js";
 import type { Assumption, Level, Polygon, Pt, Roof, Scene3D, Um } from "../scene3d/types.js";
@@ -642,27 +642,33 @@ function notesOf(
     const some = !whole.has(level);
     const ids = new Set(bare.filter((r) => r.level === level).map((r) => r.roof));
     const here = cut.get(level);
+    const atFloor = here ? roofsOver(lv, storeys).filter((r) => ids.has(r.id)) : [];
     // A passage named after two rooms has no trim node to lose. It ends at the wall top
     // unless the view omits its host all the way down to the floor.
-    // A full-width passage can have only a lintel, starting above that floor.
     if (untrimmed.size && missingWalls.size) {
       looks += lv.openings.length;
       if (looks > MAX_VIEW_LOOKS) return looks;
-      for (const o of lv.openings)
-        if (
-          untrimmed.has(o.id) &&
-          missingWalls.has(`above_mm(L${level}) ${o.host}`) &&
-          (!some || here?.walls.has(o.host))
-        )
-          lostOpenings.add(`(L${level}) ${o.id}`);
+      for (const o of lv.openings) {
+        if (!untrimmed.has(o.id) || !missingWalls.has(`above_mm(L${level}) ${o.host}`)) continue;
+        // A full-width opening leaves only a lintel, so the wall loss begins above the floor.
+        // On a mixed storey check the opening's own position, not the roof over another wing.
+        let lost = !some || here?.walls.has(o.host);
+        if (!lost) {
+          looks += atFloor.length;
+          if (looks > MAX_VIEW_LOOKS) return looks;
+          for (const roof of atFloor) {
+            looks += roof.ring.length;
+            if (looks > MAX_VIEW_LOOKS) return looks;
+            if (insideRoof(o.centre, roof.ring)) {
+              lost = true;
+              break;
+            }
+          }
+        }
+        if (lost) lostOpenings.add(`(L${level}) ${o.id}`);
+      }
     }
-    const gable =
-      here !== undefined &&
-      hasGable(
-        lv,
-        here.walls,
-        roofsOver(lv, storeys).filter((r) => ids.has(r.id)),
-      );
+    const gable = here !== undefined && hasGable(lv, here.walls, atFloor);
     const name = lv.name ?? level;
     const [zhGable, enGable] = gable ? ["（含山墙）", ", gables included,"] : ["", ""];
     // Of what goes up to the floor above, some can stand there with a height of its own: only what is cut is named.

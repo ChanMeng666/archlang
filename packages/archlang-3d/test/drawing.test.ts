@@ -472,6 +472,17 @@ describe("what the sheet says", () => {
       expect(counts(draw(plan(150, clause), { kind: "section" }))).toEqual(one);
       expect(counts(draw(plan(151, clause), { kind: "section" }))).toEqual([]);
     }
+    // Only one of two roofs stops at the floor. Swapping their heights moves the
+    // omission away from this lintel, even though the lintel itself is still lost.
+    const wing = (over: number, beside: number) =>
+      plan(over, "open between a and b").replace(
+        "room id=a",
+        `wall id=side exterior thickness 200 { (10000,0) (16000,0) (16000,6000) (10000,6000) close }
+        roof overhang 400 wall side ridge x pitch 35 eaves ${beside}
+        room id=a`,
+      );
+    expect(counts(draw(wing(150, 151), elevation("west")))).toEqual(one);
+    expect(counts(draw(wing(151, 150), elevation("west")))).toEqual([]);
   });
 
   it("with a pitched roof missing the highest line is never called the top, whatever the walls follow", () => {
