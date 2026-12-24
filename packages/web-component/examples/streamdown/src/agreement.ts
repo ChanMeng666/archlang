@@ -541,14 +541,28 @@ interface Layer {
   after?: number;
   of: unknown;
 }
+/**
+ * The two storeys a report's own lists are of: each side's lowest. Undefined where these differ and one of
+ * them was compared with its own number as well, as when a storey is added below: then the report's own
+ * lists set two different storeys against each other, and say nothing about either.
+ */
+function lowestPair(report: unknown): { before?: number; after?: number } | undefined {
+  const coverage = at(report, "coverage");
+  const own = at(coverage, "elements");
+  const [before, after] = ["before", "after"].map((side) => num([at(own, side)].flat()[0]));
+  const itself = (side: string, n: number | undefined) =>
+    n !== undefined && numbers(at(at(coverage, "other_storeys"), side)).includes(n);
+  return before !== after && (itself("before", before) || itself("after", after)) ? undefined : { before, after };
+}
 /** The report's own lists, which are the lowest storey's, and then each other storey's. */
 function layersOf(report: unknown, others = rows(at(report, "other_storeys"))): Layer[] {
   const coverage = at(report, "coverage");
   const all = (side: string) => at(at(coverage, "storeys"), side);
   const several = ["before", "after"].some((side) => numbers(all(side)).length > 1);
-  const [before, after] = ["before", "after"].map((side) => numbers(at(at(coverage, "elements"), side))[0]);
+  const lowest = lowestPair(report);
+  const storey = several && lowest?.before === lowest?.after ? lowest?.before : undefined;
   return [
-    { of: report, before, after, ...(several && before !== undefined && before === after ? { storey: before } : {}) },
+    ...(lowest ? [{ of: report, ...lowest, ...(storey === undefined ? {} : { storey }) }] : []),
     ...others.map((of) => {
       const n = num(of.level);
       return { of, before: n, after: n, ...(n === undefined ? {} : { storey: n }) };
@@ -595,18 +609,19 @@ function roofRow(kind: string, r: Record<string, unknown>): Changed {
   };
 }
 /**
- * Everything a report says changed. A roof or roof window stands among the lowest storey's own rows only
- * where that storey was compared with itself; every other one is in `roofs` and `roof_windows` alone. A
- * report with no `coverage` does not say which it is, and then its unread storeys are a gap already.
+ * Everything a report says changed. A roof or roof window of the two storeys the report's own lists are of
+ * stands in those lists; every other one is in `roofs` and `roof_windows` alone. A report with no
+ * `coverage` does not say which it is, and then its unread storeys are a gap already.
  */
 function changedOf(report: unknown): Changed[] {
   const own = at(at(report, "coverage"), "elements");
-  const [a, b] = ["before", "after"].map((side) => [at(own, side)].flat()[0]);
-  const carried = at(own, "status") === "compared" && a === b ? a : undefined;
+  const pair = at(own, "status") === "compared" ? lowestPair(report) : undefined;
+  // A plan without `level` beside one with it: the row bears the one number there is.
+  const carried = pair ? [pair.before, pair.after, undefined] : [];
   const roofs = (key: string, kind: string) =>
     isRecord(own)
       ? rows(at(report, key))
-          .filter((r) => (r.level ?? null) !== carried)
+          .filter((r) => !carried.includes(num(r.level)))
           .map((r) => roofRow(kind, r))
       : [];
   return [
@@ -641,42 +656,81 @@ interface StoreyFact {
   detail: string;
 }
 const HEIGHTS: Readonly<Record<string, string>> = { storey_height: "height", elevation: "floor level" };
-/** A plan that states no height at all reports none; every storey of it is 3,000 mm high. */
-const UNSTATED = { storey_height: 3000 };
-/** The heights, levels and name in which a storey differs between two `describe` answers. */
-function storeyFacts(before: unknown, after: unknown): StoreyFact[] {
-  if (before === undefined || after === undefined) return [];
-  const [from, to] = [storeys(before), storeys(after)];
-  const single = from.length === 1 && to.length === 1;
-  return from.flatMap((x) => {
-    const y = single ? to[0] : to.find((s) => at(s, "level") === at(x, "level"));
-    if (y === undefined) return []; // on one side only: the comparison names it
-    const n = num(at(y, "level"));
-    const [a, b] = [at(x, "heights"), at(y, "heights")];
-    // Only one plan reports heights: its floor levels have nothing to stand against.
-    const both = isRecord(a) && isRecord(b);
-    const facts = (h: unknown, s: unknown): Record<string, unknown> => ({
-      ...(isRecord(h) ? h : UNSTATED),
-      name: at(s, "name"),
+/** A plan that states no height at all reports none; every storey of it is this high. */
+const UNSTATED = 3000;
+const levelOf = (storey: unknown): number | undefined => num(at(storey, "level"));
+/** A plan's storeys from the bottom up, each with its heights: written, or what a plan that states none has. */
+const withHeights = (facts: unknown) =>
+  storeys(facts)
+    .sort((a, b) => (levelOf(a) ?? 0) - (levelOf(b) ?? 0))
+    .map((storey, i) => {
+      const heights = at(storey, "heights");
+      return isRecord(heights)
+        ? { storey, heights, stated: true }
+        : { storey, heights: { storey_height: UNSTATED, elevation: i * UNSTATED }, stated: false };
     });
-    const [p, q] = [facts(a, x), facts(b, y)];
-    const says = (key: string, v: unknown) =>
-      v === undefined ? "none" : typeof v === "number" && key !== "name" ? mm(v) : `“${line(v)}”`;
+/** The storeys two plans share: one number, or each plan's lowest where the other has no storey of its number. */
+function sharedStoreys<A, B>(
+  from: readonly A[],
+  to: readonly B[],
+  a: (x: A) => unknown,
+  b: (y: B) => unknown,
+): [A, B][] {
+  const [x0, y0] = [from[0], to[0]];
+  const lowest =
+    x0 !== undefined && y0 !== undefined && !to.some((y) => b(y) === a(x0)) && !from.some((x) => a(x) === b(y0));
+  return from.flatMap((x, i): [A, B][] => {
+    const y = lowest && i === 0 ? y0 : to.find((other) => b(other) === a(x));
+    return y === undefined ? [] : [[x, y]];
+  });
+}
+/**
+ * The heights, levels and name in which a storey differs between two `describe` answers; a storey only one
+ * of them has is the comparison's to name. `shifted`: a storey added below or taken away moves the zero
+ * that floor levels are counted from, and where no `datum` holds it, that alone changes none of them.
+ */
+function storeyFacts(before: unknown, after: unknown, shifted = false): StoreyFact[] {
+  if (before === undefined || after === undefined) return [];
+  const [from, to] = [withHeights(before), withHeights(after)];
+  const both = sharedStoreys(
+    from,
+    to,
+    (x) => levelOf(x.storey),
+    (y) => levelOf(y.storey),
+  );
+  const floor = (x: { heights: unknown } | undefined) => num(at(x?.heights, "elevation")) ?? 0;
+  const loose = shifted && floor(from[0]) === 0 && floor(to[0]) === 0;
+  const [down, up] = loose ? [floor(both[0]?.[0]), floor(both[0]?.[1])] : [0, 0];
+  // The kernel adds heights as written, so a sum can differ in its last digit and be the same height.
+  const plain = (v: unknown) => (typeof v === "number" ? Math.round(v * 1000) / 1000 : v);
+  const facts = (x: (typeof from)[number], zero: number): Record<string, unknown> => ({
+    ...Object.fromEntries(Object.entries(x.heights).map(([k, v]) => [k, plain(v)])),
+    elevation: plain(floor(x) - zero),
+    name: at(x.storey, "name"),
+  });
+  const says = (v: unknown) => (v === undefined ? "none" : typeof v === "number" ? mm(v) : `“${line(v)}”`);
+  return both.flatMap(([x, y]) => {
+    const n = levelOf(y.storey);
+    const [p, q] = [facts(x, down), facts(y, up)];
     return [...new Set([...Object.keys(p), ...Object.keys(q)])]
-      .filter((k) => k !== "walls" && !k.startsWith("clear_height_") && (both || k !== "elevation"))
+      .filter((k) => k !== "walls" && !k.startsWith("clear_height_") && (x.stated || y.stated || k !== "elevation"))
       .filter((k) => JSON.stringify(p[k]) !== JSON.stringify(q[k]))
       .map((k) => ({
-        was: JSON.stringify([at(x, "level") ?? null, k]),
+        was: JSON.stringify([levelOf(x.storey) ?? null, k]),
         is: JSON.stringify([n ?? null, k]),
         storey: n,
         name: `storey${n === undefined ? "" : ` ${n}`}`,
-        detail: `${HEIGHTS[k] ?? line(k.replaceAll("_", " "))} ${says(k, p[k])} → ${says(k, q[k])}`,
+        detail: `${HEIGHTS[k] ?? line(k.replaceAll("_", " "))} ${says(p[k])} → ${says(q[k])}`,
       }));
   });
 }
 
-/** `own`: what the storeys themselves changed. `oneStorey`: both plans have a single storey, so a report with no `coverage` still compared all of it. */
-function comparisonOf(report: unknown, oneStorey: boolean, own: readonly StoreyFact[]): Comparison | { why: string } {
+/** `own`: what the storeys themselves changed, undefined when that is not known. `oneStorey`: both plans have a single storey, so a report with no `coverage` still compared all of it. */
+function comparisonOf(
+  report: unknown,
+  oneStorey: boolean,
+  own: readonly StoreyFact[] | undefined,
+): Comparison | { why: string } {
   if (at(report, "ok") !== true) return { why: "one of the two plans does not resolve, so nothing was compared" };
   const [diagnostics, keeps, coverage] = [at(report, "diagnostics"), at(report, "keeps"), at(report, "coverage")];
   // A server that stops sending a part must not read as "nothing new".
@@ -700,10 +754,12 @@ function comparisonOf(report: unknown, oneStorey: boolean, own: readonly StoreyF
     }
     notRead.push(...texts(c.not_read).map((n) => line(n.replaceAll("_", " "))));
   }
+  if (!own) gaps.push("the heights, floor levels, slabs and names of the storeys");
   const layers = layersOf(report, others);
+  const lowest = lowestPair(report);
   for (const l of layers)
     for (const u of rows(at(l.of, "unknown"))) gaps.push(line(`what ${u.id}${onStorey(l.storey)} depends on`));
-  const area = num(at(at(at(report, "totals"), "area_m2"), "delta"));
+  const area = lowest && num(at(at(at(report, "totals"), "area_m2"), "delta"));
   const element = (d: Record<string, unknown>) =>
     finding({ ...d, message: `${d.element ? `${d.element}${onStorey(num(d.level))}: ` : ""}${d.message}` });
   const kept = (part: string) => rows(at(keeps, part)).map((k) => line(k.keep));
@@ -715,7 +771,7 @@ function comparisonOf(report: unknown, oneStorey: boolean, own: readonly StoreyF
   });
   return {
     changed: [
-      ...own.map(({ name, detail }) => ({ name, detail })),
+      ...(own ?? []).map(({ name, detail }) => ({ name, detail })),
       ...changedOf(report).map(({ name, storey, detail, because }) => ({
         name: line(`${name}${onStorey(storey)}`),
         detail,
@@ -723,7 +779,7 @@ function comparisonOf(report: unknown, oneStorey: boolean, own: readonly StoreyF
       })),
     ],
     stayed: layers.flatMap((l) => rows(at(l.of, "held")).map((h) => line(`${h.kind} ${h.name}${onStorey(l.storey)}`))),
-    ...(layers[0]?.storey === undefined ? {} : { storey: layers[0].storey }),
+    ...(lowest === undefined || layers[0]?.storey === undefined ? {} : { storey: layers[0].storey }),
     ...(area === undefined ? {} : { areaDeltaM2: area }),
     ...(otherAreas.length ? { otherAreas } : {}),
     // A `keep` that broke is reported by `impact` under `keeps` alone; it is a new finding all the same.
@@ -969,7 +1025,13 @@ export async function explain({ request, candidate, agreement, other, tools }: E
     at(before, "levels") === undefined &&
     at(after, "levels") === undefined;
   const comparison =
-    "why" in compared ? { why: compared.why } : comparisonOf(compared.got, oneStorey, storeyFacts(before, after));
+    "why" in compared
+      ? { why: compared.why }
+      : comparisonOf(
+          compared.got,
+          oneStorey,
+          before === undefined || after === undefined ? undefined : storeyFacts(before, after),
+        );
   const windows =
     after === undefined ? null : storeys(after).flatMap((l) => rows(at(l, "windows")).map((w) => line(w.id)));
   const found: Omit<Receipt, "next" | "reasons"> = {
@@ -1026,11 +1088,9 @@ async function differences(
   const moved = new Set(changedOf(compared.got).map((c) => key(c.before, c.was)));
   // The parent's storeys whose elements the comparison read. An older compiler does not say.
   const coverage = at(compared.got, "coverage");
-  const read = new Set(
-    ["elements", "other_storeys"].flatMap((part) => [at(at(coverage, part), "before")].flat().map((n) => num(n))),
-  );
-  const [lowest] = layersOf(compared.got);
-  const inCandidate = new Set(after === undefined ? [] : storeys(after).map((l) => num(at(l, "level"))));
+  const lowest = lowestPair(compared.got);
+  const read = new Set([...(lowest ? [lowest.before] : []), ...numbers(at(at(coverage, "other_storeys"), "before"))]);
+  const inCandidate = new Set(after === undefined ? [] : storeys(after).map(levelOf));
   // `impact` says a piece "changed" when only its direction did; `describe` has the direction. The top of
   // the answer is the lowest storey, for a report that gives no number.
   const turned = (facts: unknown) =>
@@ -1044,14 +1104,37 @@ async function differences(
     );
   const otherFacts = factsOf(await attempt(describe && (() => describe(other.source))));
   const [was, is, now] = [turned(otherFacts), turned(before), turned(after)];
-  const heights = storeyFacts(otherFacts, before);
+  const heights = storeyFacts(otherFacts, before, true);
   if (heights.length && after === undefined) return { from, why: "nothing gave the heights of the plan" };
-  const changed = new Set(storeyFacts(before, after).map((f) => f.was));
+  const changed = new Set(storeyFacts(before, after, true).map((f) => f.was));
+  // The parent's storeys that the candidate still has, under whatever number.
+  const still = new Set(
+    before === undefined || after === undefined
+      ? []
+      : sharedStoreys(
+          withHeights(before),
+          withHeights(after),
+          (x) => levelOf(x.storey),
+          (y) => levelOf(y.storey),
+        ).map(([x]) => levelOf(x.storey)),
+  );
   const out: Difference[] = heights.map((f) => ({
     name: f.name,
     detail: f.detail,
-    kept: !changed.has(f.is) && inCandidate.has(f.storey),
+    kept: !changed.has(f.is) && still.has(f.storey),
   }));
+  // A storey only one of the two plans has is a difference whole; its rows are not listed one by one.
+  const beside = at(at(apart.got, "coverage"), "other_storeys");
+  const alone = (side: string) =>
+    at(beside, "reason") === "budget" ? [] : numbers(at(at(beside, "not_compared"), side));
+  for (const [side, detail, has] of [
+    ["before", "removed", false],
+    ["after", "added", true],
+  ] as const) {
+    const all = alone(side);
+    if (all.length && after === undefined) return { from, why: "nothing gave the storeys of the plan" };
+    for (const n of all) out.push({ name: `storey ${n}`, detail, kept: inCandidate.has(n) === has });
+  }
   for (const c of changedOf(apart.got)) {
     const [a, b] = [was.get(key(c.before, c.id)), is.get(key(c.after, c.id))];
     const turn = c.kind === "furniture" && a !== undefined && b !== undefined && a !== b;
@@ -1060,7 +1143,7 @@ async function differences(
     const gone = unread && after !== undefined && !inCandidate.has(c.after);
     if (unread && !gone) return { from, why: `the elements${onStorey(c.after)} were not compared` };
     // A turned piece keeps its direction though the change resized or moved it.
-    const here = c.after === lowest?.before ? lowest?.after : c.after;
+    const here = lowest && c.after === lowest.before ? lowest.after : c.after;
     out.push({
       name: line(`${c.name}${onStorey(c.storey)}`),
       detail: line(turn ? `turned ${b}°, not ${a}°` : c.detail),

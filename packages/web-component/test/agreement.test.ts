@@ -669,6 +669,100 @@ group("what else the change did", () => {
     });
   });
 
+  it("a storey added below or taken away sets no storey against another", async () => {
+    const two = readFileSync(resolve(REPO, "examples/two-storey.arch"), "utf8");
+    const from = two
+      .replace('size 5800x3600 label "Living"', 'size 5500x3600 label "Living"')
+      .replace("furniture sofa in living anchor top flush", "furniture sofa in living anchor bottom flush")
+      .replace('"First floor" height 3000', '"First floor" height 2400');
+    const cellar = (text: string) =>
+      text.replace(
+        /^ {2}level 1 /m,
+        '  level 0 {\n    room id=cellar at (0,0) size 3000x3000 label "Cellar"\n  }\n  level 1 ',
+      );
+    const run = async (after: string, start: string, against: string) => {
+      const r = await compare(after, { from: start, agreement: none, other: { message: "o", source: against } });
+      if (!r.differences || !("rows" in r.differences)) throw new Error(r.differences?.why);
+      return { r, kept: Object.fromEntries(r.differences.rows.map((x) => [x.name, x.kept])) };
+    };
+    const added = await run(cellar(from), from, two);
+    expect(added.kept).toEqual({
+      "storey 2": true,
+      "room living on storey 1": true,
+      "furniture sofa_1 on storey 1": true,
+    });
+    // Nor does the list of changes: only the floor levels moved, and the new storey is what was not compared.
+    expect(compared(added.r).changed.map((c) => `${c.name} ${c.detail}`)).toEqual([
+      "storey 1 floor level 0 mm → 2,700 mm",
+      "storey 2 floor level 2,700 mm → 5,400 mm",
+    ]);
+    expect(compared(added.r).gaps).toEqual(["elements on storey 0"]);
+    expect(compared(added.r).areaDeltaM2).toBeUndefined();
+    expect(added.r.next).toBe("ask");
+    // What the candidate did change is still lost.
+    const wide = cellar(from).replace('size 5500x3600 label "Living"', 'size 5800x3600 label "Living"');
+    expect((await run(wide, from, two)).kept["room living on storey 1"]).toBe(false);
+    // The storey itself is the difference: kept, taken away, and brought back.
+    expect((await run(cellar(from), cellar(from), from)).kept).toEqual({ "storey 0": true });
+    expect((await run(from, cellar(from), from)).kept).toEqual({ "storey 0": false });
+    expect((await run(from, from, cellar(from))).kept).toEqual({ "storey 0": true });
+    expect((await run(cellar(from), from, cellar(from))).kept).toEqual({ "storey 0": false });
+  });
+
+  it("one storey wrapped in a `level` or renumbered is the same storey: nothing is said twice or lost", async () => {
+    const one = (overhang: number, height: number, n?: number) => {
+      const body = `  wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+  room id=a at (0,0) size 4000x3000 label "A"
+  roof overhang ${overhang} ridge x pitch 30 eaves 2600
+`;
+      return `plan "One" {\n  height ${height}\n${n === undefined ? body : `  level ${n} {\n${body}  }\n`}}\n`;
+    };
+    for (const start of [undefined, 1])
+      for (const end of [undefined, 1, 2]) {
+        const now = await compare(one(900, 2400, end), { from: one(400, 2400, start), agreement: none });
+        expect([start, end, compared(now).changed.map((c) => c.name)]).toEqual([start, end, ["roof roof_1"]]);
+        const kept = async (after: string) =>
+          (
+            await compare(after, {
+              from: one(900, 2400, start),
+              agreement: none,
+              other: { message: "o", source: one(400, 3000, end) },
+            })
+          ).differences;
+        const rows = (roof: boolean, height: boolean) => ({
+          rows: [
+            { detail: "height 3,000 mm → 2,400 mm", kept: height },
+            { name: "roof roof_1", kept: roof },
+          ],
+        });
+        expect(await kept(one(900, 2400, end))).toMatchObject(rows(true, true));
+        expect(await kept(one(400, 3000, end))).toMatchObject(rows(false, false));
+      }
+  });
+
+  it("without one of the two descriptions, the storeys' own facts are a gap", async () => {
+    const two = readFileSync(resolve(REPO, "examples/two-storey.arch"), "utf8");
+    const from = two.replace('"First floor" height 3000', '"First floor" height 2400');
+    for (const missing of [two, from]) {
+      const describe = async (s: string) => (s === missing ? Promise.reject(new Error("offline")) : core.describe(s));
+      const r = await compare(two, { from, agreement: none, tools: { ...TOOLS, describe } });
+      expect(compared(r).gaps).toEqual(["the heights, floor levels, slabs and names of the storeys"]);
+      expect(r.next).toBe("ask");
+    }
+  });
+
+  it("a `datum` that moves the floor levels is said, and a sum's last digit is not", async () => {
+    const plan = (head: string, h = "") =>
+      `plan "P" {\n${head}  level 1${h} {\n    room id=a at (0,0) size 4000x3000 label "A"\n  }\n  level 2 {\n    room id=b at (0,0) size 4000x3000 label "B"\n  }\n}\n`;
+    const said = async (from: string, after: string) =>
+      compared(await compare(after, { from, agreement: none })).changed.map((c) => `${c.name} ${c.detail}`);
+    expect(await said(plan(""), plan("  datum level 2\n"))).toEqual([
+      "storey 1 floor level 0 mm → -3,000 mm",
+      "storey 2 floor level 3,000 mm → 0 mm",
+    ]);
+    expect(await said(plan("", " height 2700"), plan("", " height 2700.0000000000005"))).toEqual([]);
+  });
+
   it("a storey the comparison did not read is said, not passed over", async () => {
     const two = readFileSync(resolve(REPO, "examples/two-storey.arch"), "utf8");
     // A compiler from before the other storeys were compared.
