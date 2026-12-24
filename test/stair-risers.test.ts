@@ -198,6 +198,29 @@ group("a flight's written risers", () => {
       });
 });
 
+group("symmetry", () => {
+  const pair = (left: string, right: string) => `plan "Pair" {
+  component a() {
+    ${left}
+  }
+  component b() {
+    ${right}
+  }
+  place a() as l at (0,0)
+  place b() as r at (12000,0) mirror x
+}`;
+  const full = (left: readonly (number | null)[], right: readonly (number | null)[]) =>
+    describe(pair(block("up", left), block("up", right)), { facts: ["symmetry"] }).symmetry!.layers.full!.group;
+
+  it("mirrored flights are a pair only where they draw the same treads", () => {
+    expect(full([null, 2, 2], [null, 2, 2])).toBe("D1");
+    expect(full([11, 2, 2], [11, 2, 2])).toBe("D1");
+    expect(full([11, 2, 2], [12, 2, 2])).toBe("C1");
+    expect(full([11, 2, 2], [null, 2, 2])).toBe("C1");
+    expect(full([10, 2, 2], [null, 2, 2])).toBe("D1"); // 10 is what the run draws
+  });
+});
+
 group("what is refused", () => {
   const one = (n: string) => `plan "P" {\n  ${block("up", [11, n, 2])}\n}`;
   it.each([["1"], ["0"], ["-3"], ["2.5"], [String(MAX_FLIGHT_RISERS + 1)], ["50000"]])("risers %s", (n) => {

@@ -740,7 +740,7 @@
               "treads": {
                 "type": "integer",
                 "minimum": 1,
-                "description": "The tread divisions the plan draws on the flight (the core's treadCount of its run)."
+                "description": "The tread divisions the plan draws on the flight (the core's treadCount: its written risers less one, else from its run)."
               }
             }
           }
