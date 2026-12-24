@@ -1,8 +1,8 @@
 /**
  * One `lint()` run's total over the storeys of a plan (card RM9.151): the step-metered rules held each
  * storey to `MAX_EVAL_STEPS`, so ten storeys of 600 overlapping rooms spent ten budgets. The plan now
- * has a total as well (`MAX_LINT_PLAN_STEPS`, `src/lint/plan-steps.ts`), at least ten times the largest
- * whole plan of the tests, and past it the coverage report names the checks and storeys left unread.
+ * has a total as well (`MAX_LINT_PLAN_STEPS`, `src/lint/plan-steps.ts`), calibrated on the bare
+ * tower. Past it the coverage report names the checks and storeys left unread.
  */
 
 import { readFileSync } from "node:fs";
@@ -40,7 +40,7 @@ const rows = (n: number): string =>
   `    for i in 0..${n} { room at (i*10,0) size 3000x1000 }\n    for i in 0..${n} { room at (i*10,1000) size 3000x1000 }`;
 
 /** The 24-storey tower of 200 flats a floor, as `test/drawing-budget.test.ts` builds it. */
-const tower24 = (): string =>
+const tower24 = (contents = ""): string =>
   levels(
     24,
     () =>
@@ -49,7 +49,7 @@ const tower24 = (): string =>
     `  component flat(x, y, n) {
     room at (x, y) size 4000x5000 label "Flat {n}"
     wall interior thickness 100 { (x, y) (x + 4000, y) }
-    door at (x + 2000, y) width 900
+    door at (x + 2000, y) width 900${contents}
   }\n`,
   );
 
@@ -117,7 +117,7 @@ function run(
 }
 
 describe("the plan's total of lint steps", () => {
-  it("is ten times the largest whole plan, rounded up to thousands, and at least a storey's meter", () => {
+  it("is ten times the bare reference tower, rounded up to thousands, and at least a storey's meter", () => {
     const { spent } = run(tower24());
     // 1,554,648 when measured.
     expect(MAX_LINT_PLAN_STEPS).toBeGreaterThanOrEqual(10 * spent);
@@ -125,8 +125,24 @@ describe("the plan's total of lint steps", () => {
     expect(MAX_LINT_PLAN_STEPS).toBeGreaterThanOrEqual(MAX_EVAL_STEPS);
   }, 60_000);
 
+  it("still finishes all 24 storeys with a bed, dining table and two chairs in each of the 4800 flats", () => {
+    const { spent, stopped, found } = run(
+      tower24(`
+    furniture bed at (x+150, y+2400) size 1300x2000
+    furniture dining_table at (x+2250, y+2500) size 1400x800
+    furniture chair at (x+2600, y+1900) size 450x450
+    furniture chair at (x+2600, y+3450) size 450x450 rotate 180`),
+    );
+    // The furnished plan spent 6,260,016 before the seat checks were counted.
+    // Each dining symbol supplies its own seats. Both seat rules must finish on the last floor too.
+    expect(found.filter((d) => d.code === "W_SEAT_DRAWN_TWICE")).toHaveLength(24 * 200 * 2);
+    expect(spent).toBeGreaterThan(6_260_016);
+    expect(spent).toBeLessThan(MAX_LINT_PLAN_STEPS);
+    expect(stopped).toEqual([]);
+  }, 30_000);
+
   it("is far from every plan of the corpus", () => {
-    // `examples/showcase/library-pavilion.arch` spent the most, 8,671, when measured.
+    // `examples/showcase/library-pavilion.arch` spent 13,988 with the seat rules sharing room lookups.
     const most = Math.max(...corpusFiles().map((f) => run(readFileSync(f, "utf8"), worldFor(dirname(f))).spent));
     expect(most).toBeGreaterThan(0);
     expect(most).toBeLessThan(MAX_LINT_PLAN_STEPS / 1000);

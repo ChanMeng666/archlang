@@ -19,11 +19,11 @@ import { MAX_EVAL_STEPS, type StepSite, withStepMeter } from "../expr.js";
 import { RING_READS_PER_STEP } from "../geometry/polygon.js";
 
 /**
- * The most evaluator steps one `lint()` run's rules may spend over all the storeys of a plan. By the rule
- * the drawing's whole-plan caps keep (`src/draw-meter.ts`): ten times the largest whole plan of the
- * corpus and the tests, rounded up to thousands, and at least a storey's meter. That plan is the 24-storey
- * tower of 200 flats a floor (`test/drawing-budget.test.ts`). `test/lint-plan-budget.test.ts` pins the
- * margin.
+ * The most evaluator steps one `lint()` run's rules may spend over all the storeys of a plan.
+ * Calibrated at ten times the unfurnished 24-storey reference tower of 200 flats per floor
+ * (`test/drawing-budget.test.ts`), rounded up to thousands, and at least a storey's meter.
+ * `test/lint-plan-budget.test.ts` checks that calibration and separately checks that the
+ * furnished tower fits the same total.
  */
 export const MAX_LINT_PLAN_STEPS = 15_547_000;
 
