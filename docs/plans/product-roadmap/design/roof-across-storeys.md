@@ -199,7 +199,7 @@ On 18 December the reporter asked not to work out 1552 and 5448 for the gable wa
 
 ## Where it meets open work
 
-- **Opening heads (RM9.76, PR #1838).** That rule compares an opening's head with the roofs of its own storey, so an attic's gable window is not judged. Once both are merged, a small card can hand it the carried record. Until then it stays silent there, which is safe.
+- **Opening heads (RM9.76, PR #1838).** That rule compares an opening's head with the roofs of its own storey, so an attic's gable window is not judged. Once both are merged, a small card can hand it the carried record. Until then it stays silent there, which is safe. (Done by RM9.290: a storey with no planes of its own reads the carried record.)
 - **The ridge (PR #1823, merged since this baseline).** It draws a roof's ridge on the roof's own storey. This design does not repeat it on the attic page; PR 1 adds the 0 m lines to what a ridge and its labels avoid. RM9.300 later drew it on each storey the roof is carried onto too, over the rooms read under it.
 - **3D (RM9.77).** The core exports the carried record (roof, its storey, the storeys it covers, `D`). 3D reads that and works out no planes of its own.
 - **Contradicting roofs on one ring (RM9.208).** Both carry and give `overlapping-ceilings`.

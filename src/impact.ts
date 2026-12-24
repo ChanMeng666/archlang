@@ -294,6 +294,9 @@ export interface ImpactChange {
   area_m2?: ImpactAreaDelta;
   /** A room only, when `describe()` gives its net area on each side it is on (RM9.46, appended). */
   net_area_m2?: ImpactAreaDelta;
+  /** A door, window or cased opening with no written id, where the two sides number that kind differently
+   *  (RM9.491, appended): the row pairs by number, so it may compare two different openings. */
+  by_number?: true;
 }
 
 /**
@@ -986,6 +989,7 @@ export function impactOf(
       const lets = letChanges(A, B);
       report.lets = [...lets.values()].sort((x, y) => cmp(x.name, y.name));
       buildChanges(A, B, diff, report, areas, rows, displayIds, lets, why);
+      markNumbered(A, B, report.changed);
       if (others) above = otherStoreys(A, B, others, beforeOpts, opts, areas, lets, why, match?.pairs.loops);
     }
     if (diff.ok) totals = { totals: totalsOf(areas) };
@@ -1079,6 +1083,9 @@ function otherStoreys(
       if (read.areas.renames) alignRenames(a, read.areas.renames, displayIds);
       const out = { changed: [] as ImpactChange[], held: [] as ImpactHeld[] };
       buildChanges(a, b, read.diff, out, read.areas, undefined, displayIds, lets, why);
+      // Charged here, on this run's own meter: the lowest storey's call has none, and would spend its caller's.
+      chargeSteps((a.ir?.elements.length ?? 0) + (b.ir?.elements.length ?? 0) + out.changed.length);
+      markNumbered(a, b, out.changed);
       const unknown = unknownOf(a, b, displayIds);
       if (out.changed.length + out.held.length + unknown.length === 0 && !a.contactsTruncated && !a.contactsOmitted)
         return [];
@@ -1237,6 +1244,41 @@ function rekeySide(s: Side, renames: ReadonlyMap<string, string>): void {
     rekey(m as Map<string, unknown>);
   // `unknown` follows the pairing too (AF27): a paired piece is one entry, a removed one its own.
   s.unknown = s.unknown.map((u) => ({ ...u, id: renames.get(u.id) ?? u.id }));
+}
+
+/**
+ * Mark the rows of the openings with no written id that pair by a number that says nothing (RM9.491): the
+ * sides use other numbers for that kind within one instance, as when one was added or taken away, and at least
+ * one that is on both sides has a row. Which opening became which is `id_deltas`' to say. Linear in the elements.
+ */
+function markNumbered(A: Side, B: Side, changed: ImpactChange[]): void {
+  const numbers = (s: Side): Map<string, string> => {
+    const out = new Map<string, string>();
+    for (const e of (s.ir?.elements ?? []) as ResolvedElement[])
+      if ((e.kind === "door" || e.kind === "window" || e.kind === "opening") && !idWritten(e, s.index))
+        if (e.kind !== "opening" || !e._derived) out.set(e.id, `${e.kind}\u0000${e._instance ?? ""}`);
+    return out;
+  };
+  const [was, now] = [numbers(A), numbers(B)];
+  const shifted = new Set<string>();
+  for (const [x, y] of [
+    [was, now],
+    [now, was],
+  ] as const)
+    for (const [id, series] of x) if (y.get(id) !== series) shifted.add(series);
+  const seriesOf = (c: ImpactChange) =>
+    c.id === undefined || c.derived ? undefined : (now.get(c.id) ?? was.get(c.id) ?? undefined);
+  const guessed = new Set<string | undefined>();
+  for (const c of changed) {
+    const series = seriesOf(c);
+    if (series !== undefined && shifted.has(series) && c.change !== "added" && c.change !== "removed")
+      guessed.add(series);
+  }
+  if (guessed.size === 0) return;
+  for (const c of changed) {
+    const series = seriesOf(c);
+    if (series !== undefined && guessed.has(series)) c.by_number = true;
+  }
 }
 
 /** The private key of a before-side element whose id another took. */
@@ -2067,7 +2109,13 @@ function summaryOf(r: ImpactReport, roofs?: RoofDiff): string[] {
     head(`Changed on level ${s.level}`, s.changed.length);
     s.changed.forEach(changed);
   }
-  if ([r, ...others].flatMap((s) => s.changed).some((c) => c.why.length === WHY_SHORT_STEPS && c.omitted))
+  const rows = [r, ...others].flatMap((s) => s.changed);
+  const numbered = ["door", "window", "opening"].filter((k) => rows.some((c) => c.by_number && c.kind === k));
+  if (numbered.length > 0)
+    out.push(
+      `  (each ${numbered.join(", ")} with no id= is paired by its number, and the two versions number them differently: a row above may compare two different ones; write id= on them, or see Automatic ids)`,
+    );
+  if (rows.some((c) => c.why.length === WHY_SHORT_STEPS && c.omitted))
     out.push(
       `  (long why chains list ${WHY_SHORT_STEPS} steps and the last: together they pass ${MAX_WHY_STEPS} steps; the row of the last element listed before the gap goes on)`,
     );

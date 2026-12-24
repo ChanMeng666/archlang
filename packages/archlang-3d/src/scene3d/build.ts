@@ -32,6 +32,7 @@ import {
   type RWindow,
 } from "@chanmeng666/archlang";
 import { DEFAULT_CURVE_TOL_MM, floorCircleRing, floorRingOfEdges, tessellateLine, tessellateLoops } from "../curves.js";
+import { SlabCuts } from "../mesh/slab-cuts.js";
 import { assetFor, handedAt, isHandedAsset } from "../mesh/t0.js";
 import { um, umPoint } from "../units.js";
 import { inRing, measureJoints, type MixedHeightJoint, type Point, wallOwnership } from "../walls/ownership.js";
@@ -998,9 +999,10 @@ export function assembleScene(
     if (found && wings.some((w) => !beside.includes(w)))
       record.planes = planesUnder(c.roof, found, beside, withDormers.has(c.roof) ? opts.dormered : undefined);
   }
+  const jointCuts = new SlabCuts(tol);
   levels.forEach((lv, i) => {
     const walls = (storeys[i] as Storey).ir.walls;
-    const measure = roofJoints(lv, levels, walls, tol, ledger);
+    const measure = roofJoints(lv, levels, walls, tol, ledger, jointCuts);
     fitLandingDoors(lv, levels[i - 1], levels);
     if (joints)
       for (const joint of measureJoints(wallOwnership(walls), measure)) joints.push({ ...joint, level: lv.level });

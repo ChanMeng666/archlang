@@ -3098,7 +3098,7 @@ a `roof overhang` with axis-aligned rectangular patches is also the ceiling of t
 and every storey between writes its `height`
 ([Analysis § An attic under a lower storey's roof](analysis.md#an-attic-under-a-lower-storeys-roof)), and
 `lint` reports a room there that runs past the line where the roof meets its floor
-([`W_ROOM_PAST_ROOF`](error-codes.md#w_room_past_roof)). A hip or other roof with a nonrectangular
+([`W_ROOM_PAST_ROOF`](error-codes.md#w_room_past_roof)) and an opening whose written `head` is above that roof. A hip or other roof with a nonrectangular
 patch that would reach the room instead gives `roof-not-carried` in both facts and
 `W_HEADROOM_NOT_DRAWN` on the headroom overlay. There is no carried floor line for lint to check.
 

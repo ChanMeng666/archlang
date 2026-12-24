@@ -1058,6 +1058,108 @@ export function carriedOver(layers: RoofLayers, ring: readonly Point[]): Carried
   return [];
 }
 
+/**
+ * `layers` as {@link carrier} gives them for the last of `storeys`, or with none carried those storeys' roofs as they
+ * stand, down to the lowest storey: past a storey with no written `height` a roof has no known place here, so it
+ * has no `drop`. For {@link ceilingOver}, which says where such a roof is passed over.
+ */
+export function layersDown(storeys: readonly ResolvedPlan[], layers: RoofLayers | undefined): RoofLayers {
+  const read = new Map<ResolvedPlan, Standing[]>();
+  const top = storeys.length - 1;
+  const out = layers ? [...layers] : [roofsOn(storeys[top]!, read)];
+  let written = true;
+  for (let j = top - 1; j >= 0; j--) {
+    written &&= storeys[j]!._heightWritten === true;
+    if (top - j < out.length) continue;
+    const drop = storeys[top]!.elevation - storeys[j]!.elevation;
+    out.push(roofsOn(storeys[j]!, read).map((s) => (written ? { ...s, drop } : s)));
+  }
+  return out;
+}
+
+/**
+ * {@link carriedOver} on the layers of {@link layersDown}, for a storey with no planes of its own: `unread` where a roof
+ * with planes that may stand above this floor is over `ring` and is not carried here (a `polygon`, hips, a storey with no
+ * written height between), or is kept from it by an outline.
+ */
+export function ceilingOver(layers: RoofLayers, ring: readonly Point[]): { over: CarriedRoof[]; unread: boolean } {
+  const over = overOf(ring);
+  let outlined = false;
+  for (const layer of layers) {
+    const planed = over(layer);
+    if (planed.length > 0 && !planed.some((r) => r.roof.surfaces)) outlined = true;
+    if (!planed.some((r) => r.roof.surfaces)) continue;
+    const carried = planed.flatMap((r) => r.carried ?? []);
+    const unread = planed.some((r) => !r.carried && r.roof.surfaces && aboveFloor(r).length > 0);
+    return outlined ? { over: [], unread: unread || carried.length > 0 } : { over: carried, unread };
+  }
+  return { over: [], unread: false };
+}
+
+/** A roof of the layers as {@link aboveFloor} has it: what of it stands above this floor, `down` storeys below it. */
+export interface Rising {
+  roof: RRoof;
+  carried?: CarriedRoof;
+  down: number;
+  pieces: (readonly Point[])[];
+}
+
+/** Every roof of `layers` that stands above this floor somewhere. */
+export const risingRoofs = (layers: RoofLayers): Rising[] =>
+  layers.flatMap((layer, down) =>
+    layer.flatMap((r): Rising[] => {
+      charge(r.ring.length);
+      const pieces = aboveFloor(r);
+      return pieces.length > 0
+        ? [{ roof: r.roof, ...(r.carried ? { carried: r.carried } : {}), down, pieces: [...pieces] }]
+        : [];
+    }),
+  );
+
+/** One roof's surface over a floor, mm above it: patches that overlap nowhere. */
+export interface SurfaceOver {
+  roof: RRoof;
+  /** Read by its lining, and not by its outer planes. */
+  lined: boolean;
+  patches: { ring: Point[]; z: number[] }[];
+}
+
+/**
+ * The heights `c` gives over the storey it is carried onto, its wings run in, each roof's own: as {@link joinedOf} or the
+ * record has them, 0 for the floor they stand under, and `open`, the part of that floor another roof stands against, of
+ * which nothing is known. Outer planes are read past the ring's centrelines too, as declared: a wall on the ring is
+ * cut through to its outer face. A lining is known no further than the record has it.
+ */
+export function surfacesOver(c: CarriedRoof): { surfaces: SurfaceOver[]; open: Point[][] } {
+  const joined = joinedOf(c);
+  const deep = (b: PlanBox): boolean => b[2] - b[0] > LEVEL && b[3] - b[1] > LEVEL;
+  charge(4 * (c.surfaces.length + c.strips.length + c.junctions.length + (joined?.faces.length ?? 0)));
+  const open = joined ? joined.open : c.junctions.filter(deep).map(corners);
+  const own: SurfaceOver = { roof: c.roof, lined: !c.unlined, patches: [] };
+  const by = new Map<RRoof, SurfaceOver>([[c.roof, own]]);
+  if (joined)
+    for (const { of, face } of joined.faces) {
+      const lined = (of.surfaces ?? []).some((s) => s.kind === "ceiling" && s.z.some((z) => z > c.drop + LEVEL));
+      const to = by.get(of) ?? { roof: of, lined, patches: [] };
+      by.set(of, to);
+      to.patches.push({ ring: face.ring, z: face.z });
+    }
+  else own.patches.push(...c.surfaces.map(({ ring, z }) => ({ ring, z })));
+  for (const ring of [...underOf(c, joined), ...open]) own.patches.push({ ring, z: ring.map(() => 0) });
+  if (c.unlined) {
+    const { roof } = c;
+    charge(16 * (roof.dormers?.length ?? 0) + 4 * roof.surfaces!.length);
+    const outer = roof.dormers ? exteriorPieces(roof) : roof.surfaces!.filter((s) => s.kind === "roof");
+    for (const s of outer) {
+      const plane = planeOf(s);
+      if (!plane) continue;
+      for (const ring of cutByBox(s.ring, c.box).rest)
+        own.patches.push({ ring, z: ring.map((p) => atDblDig(zAt(plane, p) - c.drop)) });
+    }
+  }
+  return { surfaces: [...by.values()], open };
+}
+
 /** A roof with no planes, an outline, of the storey `down` storeys below the room's (0: its own). */
 export interface Outline {
   roof: RRoof;

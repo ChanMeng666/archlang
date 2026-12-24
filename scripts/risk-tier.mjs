@@ -23,6 +23,11 @@ export const RULES = [
   ["high", /^(package\.json|vitest\.config\.ts|scripts\/check-[^/]+)$/, "what CI runs and checks"],
   [
     "high",
+    /^(test\/helpers\/partition-areas\.ts|scripts\/dxf-expectations\.ts|e2e\/dxf_(check|readback)\.py)$/,
+    "the DXF gate's expected values and verdicts",
+  ],
+  [
+    "high",
     /^scripts\/(direct-run\.ts|release-guard\.sh|(ci-push-range|docs-leg|playwright-flaky|release-ci-run)\.mjs)$/,
     "generator, CI, nightly or release gate",
   ],

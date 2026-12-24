@@ -175,8 +175,14 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   no openings and no room enclosed. Exterior walls and rings enclosing a roof are excluded.
   On the same cells that give `wall-through-roof`, `roofField` measures the least and greatest
   underside of each roof, including overlapping roofs. The wall must clear the greatest height
-  plus the vertical build-up. A partial penetration, an exterior ring inside the shell or a
-  second stack closed by the first stack's wall stays closed (`roof-chimney-closed`).
+  plus the vertical build-up. A partial penetration or an exterior ring inside the shell
+  stays closed (`roof-chimney-closed`). In a row of flues, `sharedStack` follows each missing
+  side back to the stack that owns it. A flue that depends on a neighbour stays closed.
+  The room check reaches the centreline of the shared side. The building shell cannot
+  supply that side.
+  An independent stack can reach the next storey's own roof through a floor void.
+  `ThroughVoid` checks that the openings contain the entire outside section and that
+  the built slab clears it. The opening names the wall's storey and the roof's storey.
   Once every storey has been measured, `openRoofs` rebuilds each pierced roof on its own
   storey, cutting the slab and boards along the wall's outer face (`roof-opened-for-chimney`).
   The preview omits flashing, fire clearance and the interior lining (`roof-lining-not-shown`).
