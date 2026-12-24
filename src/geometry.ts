@@ -9,7 +9,6 @@
 
 import { wallPhraseOf } from "./wall-ref.js";
 import type { Point } from "./ast.js";
-import type { RWall } from "./ir.js";
 import type { DoorHinge, DoorKind, DoorSwingDir } from "./grammar/tokens.js";
 import type { Arc } from "./geometry/arc.js";
 import {
@@ -372,53 +371,6 @@ export interface WallLike {
    * straight wall's geometry byte-identical.
    */
   arcs?: ReadonlyArray<Arc | undefined>;
-}
-
-/** A landing door's slot in the wall above, [left, top, right, bottom] in mm (RM9.481–482).
- * Both jambs must be on one straight run, including a closing run, in either direction.
- * Compare on the 3D adapter's micrometre lattice, rounding ties away from zero. The caller
- * pays for the wall's points before the scan. No wall or opening is changed here. */
-export function landingDoorSlot(w: RWall, p: Point, q: Point): [number, number, number, number] | undefined {
-  const round = (n: number): number => Math.sign(n) * Math.round(Math.abs(n));
-  const um = (mm: number): number => round(mm * 1000);
-  const x0 = um(Math.min(p.x, q.x));
-  const x1 = um(Math.max(p.x, q.x));
-  const y0 = um(Math.min(p.y, q.y));
-  const y1 = um(Math.max(p.y, q.y));
-  if (x0 !== x1 && y0 !== y1) return;
-  const [along, across] = x0 === x1 ? (["y", "x"] as const) : (["x", "y"] as const);
-  const line = um(p[across]);
-  const lo = um(Math.min(p[along], q[along]));
-  const hi = um(Math.max(p[along], q[along]));
-  const n = w.points.length;
-  for (let i = 0; i < (w.closed ? n : n - 1); i++) {
-    if (w.arcs?.[i]) continue;
-    const a = w.points[i]!;
-    const b = w.points[(i + 1) % n]!;
-    if (um(a[across]) !== line || um(b[across]) !== line) continue;
-    if (um(Math.min(a[along], b[along])) > lo || um(Math.max(a[along], b[along])) < hi) continue;
-    const dx = x0 === x1 ? um(w.thickness) / 2 : 0;
-    const dy = y0 === y1 ? um(w.thickness) / 2 : 0;
-    return [round(x0 - dx) / 1000, round(y0 - dy) / 1000, round(x1 + dx) / 1000, round(y1 + dy) / 1000];
-  }
-}
-
-/** Extend the union of both wall cuts to the landing edge across any allowed
- * gap. All coordinates use the caller's one unit (mm or integer micrometres). */
-export function landingDoorThreshold(
-  band: readonly [number, number, number, number],
-  a: readonly [number, number],
-  b: readonly [number, number],
-  landing: { at: readonly [number, number]; size: { w: number; h: number } },
-): [number, number, number, number] {
-  const out: [number, number, number, number] = [...band];
-  const across = a[0] === b[0] ? 0 : 1;
-  const far = across === 0 ? 2 : 3;
-  const start = landing.at[across];
-  const end = start + (across === 0 ? landing.size.w : landing.size.h);
-  if (a[across] < (start + end) / 2) out[far] = Math.max(band[far], start);
-  else out[across] = Math.min(band[across], end);
-  return out;
 }
 
 /** With only two points, `close` adds no return segment. The wall still has two ends. */

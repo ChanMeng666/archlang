@@ -57,18 +57,13 @@
 
 import type { Point } from "../ast.js";
 import { roomBox, roomRing } from "../analyze.js";
-import { doorSwing, landingDoorSlot, landingDoorThreshold } from "../geometry.js";
-import { clipToBox, ringArea2 } from "../geometry/slab-area.js";
-import { PointInterner, loopBBox, openingCut, tessellateLoop } from "../geometry/band.js";
+import { PointInterner, openingCut, tessellateLoop } from "../geometry/band.js";
 import type { EdgeLoop } from "../geometry/band.js";
-import { pointInPolygon, polygonBounds, polygonSignedArea2, rectRing } from "../geometry/polygon.js";
-import { rectOverlapAmounts, type BBox } from "../geometry/rect.js";
-import { joinWalls, type JoineryCut } from "../geometry/joinery.js";
-import { rectOfPiece } from "../stair-rise.js";
-import type { Opening, RDoor, RRoom, RVoid, RWall, ResolvedPlan } from "../ir.js";
+import { pointInPolygon, polygonSignedArea2, rectRing } from "../geometry/polygon.js";
+import type { RRoom, RVoid, RWall, ResolvedPlan } from "../ir.js";
 import { fmt2 } from "../num-format.js";
 import { joinWallSet } from "../wall-lowering.js";
-import { chargeDraw, drawStorey } from "../draw-meter.js";
+import { drawStorey } from "../draw-meter.js";
 import type { Point3 } from "./camera.js";
 
 /** What a face is made of, which decides its layer and its paint. */
@@ -174,140 +169,12 @@ function extrudeLoops(
  *  floor of eight chords, a pure function of the stored sweep with no tolerance in it. */
 const ringOf = (loop: EdgeLoop): Point[] => tessellateLoop(loop);
 
-/** Reuse the metered joinery for the room plate minus the stair well and
- * threshold. A separate stroked hole touching an outer edge leaves a false line. */
-function plateMinus(ring: Point[], holes: readonly Point[][]): Point[][] {
-  const edges = (ps: Point[]): EdgeLoop => {
-    chargeDraw(2, ps.length);
-    return ps.map((a, i) => ({ t: "line", a, b: ps[(i + 1) % ps.length]! }));
-  };
-  const outer = edges(ring);
-  // The joinery searches a band's edges within reach of its half-thickness.
-  // This solid fills the room, so the reach must include its interior.
-  const bbox = loopBBox(outer);
-  const thickness = Math.min(bbox.maxX - bbox.minX, bbox.maxY - bbox.minY);
-  const plate = { index: 0, id: "", thickness, group: "", loops: [outer], bbox };
-  chargeDraw(2, holes.length);
-  const cuts = holes.map((ps, index): JoineryCut => {
-    const loop = edges(ps);
-    return { index, loop, bbox: loopBBox(loop) };
-  });
-  const { outline } = joinWalls([plate], cuts, []);
-  chargeDraw(2, outline.length);
-  return outline.flatMap((loop) => {
-    chargeDraw(2, loop.length);
-    return loop.length < 3 ? [] : [ringOf(loop)];
-  });
-}
-
-interface Passage {
-  door: RDoor;
-  band: [number, number, number, number];
-  a: Point;
-  b: Point;
-}
-
-/** The next storey receives only a hole, never a second door. Use the same jambs,
- * straight run and micrometre boundary as the 3D adapter. Work here is drawing
- * work: prepay the split meter before visiting walls, runs and competing cuts. */
-function continueDoors(walls: RWall[], doors: readonly RDoor[], rise: number): Passage[] {
-  const passages: Passage[] = [];
-  if (!doors.length || !walls.length) return passages;
-  chargeDraw(2, walls.length + doors.length);
-  const taken: Point[][] = [];
-  for (const w of walls) {
-    chargeDraw(2, w.openings.length);
-    for (const o of w.openings) {
-      chargeDraw(2, w.points.length);
-      const loop = openingCut(w, o, new PointInterner());
-      if (loop) {
-        chargeDraw(2, loop.length);
-        taken.push(ringOf(loop));
-      }
-    }
-  }
-
-  for (const d of doors) {
-    const head = (Math.round(d.head * 1000) - rise) / 1000;
-    if (head <= 0) continue;
-    // Probe the full width even on a double or sliding door, as jambsOf does.
-    const ends = doorSwing({ at: d.at, width: d.width, host: d.host, hinge: "left", swing: "in" });
-    if (!ends) continue;
-    chargeDraw(2, walls.length);
-    for (const [i, w] of walls.entries()) {
-      if (w.status === "demolish") continue;
-      chargeDraw(2, w.points.length);
-      const slot = landingDoorSlot(w, ends.hinge, ends.farJamb);
-      if (!slot) continue;
-      if (head > Math.round(w.height * 1000) / 1000) break;
-      // Any opening above owns its whole cut. Touching a jamb takes no area.
-      chargeDraw(2, taken.length);
-      if (
-        taken.some((ring) => {
-          chargeDraw(2, ring.length);
-          return ringArea2(clipToBox(ring, ...slot)) !== 0;
-        })
-      )
-        break;
-      // Only this drawing sees the extra opening. Copy the host, retaining
-      // its points (and therefore its original corner treatment).
-      chargeDraw(2, w.points.length + w.openings.length + 4);
-      const o: Opening = { kind: "opening", at: d.at, width: d.width, sill: 0, head };
-      walls[i] = { ...w, openings: [...w.openings, o] };
-      const [x, y, right, bottom] = slot;
-      taken.push(rectRing({ x, y, w: right - x, h: bottom - y }));
-      passages.push({ door: d, band: slot, a: ends.hinge, b: ends.farJamb });
-      break;
-    }
-  }
-  return passages;
-}
-
-/** Only a well clear over the entire landing opens the floor through the wall.
- * Keep a covering floor as drawn, even if only a strip of it remains. */
-function floorCuts(below: ResolvedPlan, passages: Passage[], voids: RVoid[]) {
-  chargeDraw(2, below.elements.length + passages.length + voids.length);
-  const stairs = new Map(below.elements.flatMap((e) => (e.kind === "stair" ? [[e.id, e] as const] : [])));
-  const wells = voids.map((v) => v.poly ?? rectRing(rectOfPiece(v)));
-  const slots: BBox[] = [];
-  for (const { door, band, a, b } of passages) {
-    const on = door.on!;
-    const landing = stairs.get(on.stair)?.landings?.[on.landing - 1];
-    if (!landing || plateMinus(rectRing(rectOfPiece(landing)), wells).length) continue;
-    const half = door.host!.thickness / 2;
-    if (a.x === b.x) {
-      band[0] = Math.min(band[0], a.x - half);
-      band[2] = Math.max(band[2], a.x + half);
-    } else {
-      band[1] = Math.min(band[1], a.y - half);
-      band[3] = Math.max(band[3], a.y + half);
-    }
-    const [x, y, right, bottom] = landingDoorThreshold(band, [a.x, a.y], [b.x, b.y], {
-      at: [landing.at.x, landing.at.y],
-      size: landing.size,
-    });
-    slots.push({ x, y, w: right - x, h: bottom - y });
-  }
-  if (!slots.length) return;
-  chargeDraw(2, wells.length + slots.length);
-  const holes = [...wells, ...slots.map(rectRing)];
-  return (ring: Point[]) => {
-    // A box can only rule out work. Clip the actual ring even at a flush edge.
-    chargeDraw(2, ring.length + slots.length);
-    const box = polygonBounds(ring);
-    const near = slots.some((slot) => {
-      const { ox, oy } = rectOverlapAmounts(box, slot);
-      return ox >= 0 && oy >= 0;
-    });
-    return near ? plateMinus(ring, holes) : undefined;
-  };
-}
-
 /**
  * Every wall of one storey, grouped by resolved height, plus the blocks that give each
  * opening its real vertical extent.
  */
-function extrudeWalls(st: Storey, walls: RWall[], out: Face[]): void {
+function extrudeWalls(st: Storey, out: Face[]): void {
+  const walls = st.ir.elements.filter((e): e is RWall => e.kind === "wall");
   if (walls.length === 0) return;
   const elev = st.ir.elevation;
 
@@ -365,25 +232,21 @@ const GLAZING_FRACTION = 0.2;
 /**
  * One floor plate per room, at the storey's elevation, with any `void` in it as a hole.
  *
- * At a clear landing door, cut the threshold and the wells together. Elsewhere
- * a void is attributed to the room whose floor CONTAINS its centre, tested against the
+ * A void is attributed to the room whose floor CONTAINS its centre, tested against the
  * room's ring rather than its bounding box: a bounding-box test would punch a hole in the wrong room on any L-shaped or courtyard
  * plan. A void in no room is skipped rather than floated: it is a hole in a floor plate
  * that is not being drawn.
  */
-function extrudeFloors(st: Storey, out: Face[], below: ResolvedPlan | undefined, passages: Passage[]): void {
+function extrudeFloors(st: Storey, out: Face[]): void {
   const rooms = st.ir.elements.filter((e): e is RRoom => e.kind === "room");
   const voids = st.ir.elements.filter((e): e is RVoid => e.kind === "void");
   const z = st.ir.elevation;
-  const cuts = below && passages.length && rooms.length && voids.length ? floorCuts(below, passages, voids) : undefined;
   for (const r of rooms) {
     const ring = roomRing(roomBox(r));
     if (ring.length < 3) continue;
-    const plates = cuts?.(ring);
-    if (plates && !plates.length) continue;
     const sign = Math.sign(polygonSignedArea2(ring));
-    const loops: Point3[][] = (plates ?? [ring]).map((ps) => ps.map((p) => lift(p, z)));
-    for (const v of plates ? [] : voids) {
+    const loops: Point3[][] = [ring.map((p) => lift(p, z))];
+    for (const v of voids) {
       const c = { x: v.at.x + v.size.w / 2, y: v.at.y + v.size.h / 2 };
       if (!pointInPolygon(c.x, c.y, ring)) continue;
       const rect: Point[] = rectRing({ x: v.at.x, y: v.at.y, w: v.size.w, h: v.size.h });
@@ -409,27 +272,11 @@ function extrudeFloors(st: Storey, out: Face[], below: ResolvedPlan | undefined,
  */
 export function facesOf(storeys: readonly Storey[]): Face[] {
   const out: Face[] = [];
-  let doors: RDoor[] = [];
-  let lower: ResolvedPlan | undefined;
   for (const st of storeys) {
     // Each storey counts against its own caps on the drawing's meter.
     drawStorey(st.ir.level);
-    const walls: RWall[] = [];
-    const next: RDoor[] = [];
-    // Pick up landing doors in the existing pass that collects the walls.
-    for (const e of st.ir.elements) {
-      if (e.kind === "wall") walls.push(e);
-      else if (e.kind === "door" && e.on) {
-        chargeDraw(2, 1);
-        next.push(e);
-      }
-    }
-    const rise = Math.round(st.ir.elevation * 1000) - Math.round((lower?.elevation ?? 0) * 1000);
-    const passages = continueDoors(walls, doors, rise);
-    extrudeFloors(st, out, lower, passages);
-    extrudeWalls(st, walls, out);
-    doors = next;
-    lower = st.ir;
+    extrudeFloors(st, out);
+    extrudeWalls(st, out);
   }
   return out;
 }

@@ -9,7 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- A stair landing door opens through both storeys in sections, elevations and `--view` when the wall continues above it (RM9.482, #2261).
 - The [Streamdown example](packages/web-component/examples/streamdown/README.md) explains an answer against the original agreement (card EMB.11). Under each answer a receipt says whether the agreed minimum still holds, by how much where the compiler in use can measure it, and whether the plan still states it, apart from whether the plan draws and passes its own check: a plan that is 150 mm short with its minimum deleted draws the same picture and is refused. What the host cannot check is reported as not checked. The same receipt gives a program the parent plan, the agreement and what is still open.
 - The 3D preview opens a stair landing door through the wall above and hangs one leaf and frame at the landing (RM9.481, #2261). The ledger explains when the upper wall cannot be cut, another opening is in the way or the slab covers the landing.
 - `door … on <stair>.landing [<n>]` stands a door on a turning stair's landing instead of the floor (card RM9.478, #2261, reported by gerontec). The compiler works its height out from the stair, `describe` gives `on`, `sill`, `head` and `level`, and a landing the door cannot stand on is `E_DOOR_LANDING`.
