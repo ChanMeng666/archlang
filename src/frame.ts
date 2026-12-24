@@ -354,6 +354,7 @@ export function tryTransformElement(
   f: Frame,
   el: ResolvedElement,
   def?: ElementDef,
+  accept?: (out: ResolvedElement) => boolean,
 ): ResolvedElement | TransformRefusal {
   const { action, inherited } = transformOf(el, def);
   if (!action) return "none";
@@ -368,6 +369,8 @@ export function tryTransformElement(
   } else {
     out = action(el, makeTransformCtx(f, id));
   }
+  // A raw hook result need not even be an object. Check before either stamp.
+  if (accept && !accept(out)) return "none";
   // A plugin's own `transform` may freeze what it returns (RM9.311).
   out = thawed(out);
   out._instance = f.prefix;

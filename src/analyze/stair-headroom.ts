@@ -43,7 +43,7 @@ import type { Point } from "../ast.js";
 import type { BBox } from "../geometry/rect.js";
 import { ceilingOf, type ResolvedPlan, type RStair, type RVoid } from "../ir.js";
 import { beyond } from "../lint/stair-facts.js";
-import { withStepMeter } from "../expr.js";
+import { analysisMeter } from "../describe/analysis-meter.js";
 import { clipToConvex } from "../geometry/polygon.js";
 import { planeOf, zAt } from "../geometry/roof-plane.js";
 import { clipToBox, ringArea2 } from "../geometry/slab-area.js";
@@ -170,11 +170,12 @@ export function arrivalsOn(
  * over each storey's verticals once: the first run of each id is kept as the nearest storey below that has it,
  * as `src/lint/storeys.ts` builds the shaft's stops. Uncharged, as that table is.
  */
-export function stairArrivalsByStorey(storeys: readonly ResolvedPlan[]): StairArrival[][] {
+export function stairArrivalsByStorey(storeys: readonly ResolvedPlan[], onlyIndex?: number): StairArrival[][] {
   const below = new Map<string, RVertical>();
-  return storeys.map((ir) => {
+  return storeys.map((ir, i) => {
+    if (onlyIndex !== undefined && i > onlyIndex) return [];
     const own = verticalsOf(ir);
-    const arrivals = arrivalsOn(own, (id) => below.get(id));
+    const arrivals = onlyIndex === undefined || i === onlyIndex ? arrivalsOn(own, (id) => below.get(id)) : [];
     const first = new Set<string>();
     for (const v of own) {
       if (first.has(v.id)) continue;
@@ -585,26 +586,31 @@ function factOf(
 /**
  * `describe --facts stairs`' reader ({@link import("../describe.js").FactReaders.stairs}): by storey,
  * lowest first, each stair that arrives under a carried roof and its fact. A storey no stair arrives on is not
- * read. Each other storey runs under its own step meter, as the clear-height facts do, starting at `used`
- * steps; past it, every arriving stair of that storey not yet read reads `budget`, whether or not a roof is
- * over it, since that is not known.
+ * read. The plan shares one step meter. Past it, each remaining arrival reads `budget`,
+ * since whether a roof reaches it is unknown. A selected storey still needs the stops
+ * and roofs below it, but no other storey's headroom measurements.
  *
- * @internal `used` is for the budget test, which starts the meters near their limit.
+ * @internal `used` starts the plan near its limit in budget tests.
  */
-export function stairUnderRoofFacts(storeys: readonly ResolvedPlan[], used = 0): Map<RStair, StairRoofReading>[] {
+export function stairUnderRoofFacts(
+  storeys: readonly ResolvedPlan[],
+  used = 0,
+  onlyIndex?: number,
+): Map<RStair, StairRoofReading>[] {
+  const measure = analysisMeter(used);
   const onto = carrier(storeys);
-  const arriving = stairArrivalsByStorey(storeys);
+  const arriving = stairArrivalsByStorey(storeys, onlyIndex);
   return storeys.map((ir, i) => {
     const out = new Map<RStair, StairRoofReading>();
     const arrivals = i === 0 ? [] : arriving[i]!;
     if (arrivals.length === 0) return out;
     const levelOf = (c: CarriedRoof): number => storeys[c.from]!.level ?? c.from;
-    const run = withStepMeter(used, () => {
+    const run = measure(() => {
       const layers = onto(i);
       if (!layers) return;
       for (const [v, r] of stairsUnderRoof(ir, layers, arrivals)) out.set(v, factOf(r, levelOf));
     });
-    if ("signal" in run)
+    if ("omitted" in run)
       for (const { v } of arrivals) if (!out.has(v)) out.set(v, { under_roof: { omitted: "budget" } });
     return out;
   });

@@ -14,6 +14,7 @@
  * drawing and the pipeline's `lineWeight` check.
  */
 
+import { yieldedWalls } from "./ir/side-tables.js";
 import type { CompileOptions } from "./types.js";
 import type { CompileWork } from "./compile-work.js";
 import {
@@ -1639,7 +1640,7 @@ export function drawScene(
         theme,
         sizes,
         nodes,
-        (e) => runtime.registry.byKind.get(e.kind)?.yieldsWalls?.(e),
+        (e) => yieldedWalls(runtime.registry.byKind.get(e.kind), e),
         pinnedLabelNodes(nodes, labelGroups),
         ir.openingScheduleSizes ? wording : undefined,
         ir.sheet && ir.openingScheduleSizes ? (openingTagsOf(plan) ?? { bounds: b }) : undefined,
