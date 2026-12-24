@@ -145,7 +145,7 @@ export const furnitureOverlap: LintRule = {
           ...at(f),
           message: `Furniture "${f.label ?? f.category}" overlaps a column by ${mm(ox)}x${mm(oy)} mm.`,
           hints: [
-            `Move it ${mm(Math.min(ox, oy))} mm or more along the ${ox <= oy ? "x" : "y"} axis off column "${c.id}", or make it smaller: whether a column can move is not in the plan.`,
+            `${moveOff(rects[i]!, rectOf(c))} off column "${c.id}", or make it smaller: whether a column can move is not in the plan.`,
           ],
         });
       }
@@ -155,6 +155,18 @@ export const furnitureOverlap: LintRule = {
     return out;
   },
 };
+
+/** The shortest straight move that takes a footprint clear of a column, as the page shows it (y down). */
+function moveOff(r: BBox, c: BBox): string {
+  const ways: Array<[number, string]> = [
+    [r.x + r.w - c.x, "left"],
+    [c.x + c.w - r.x, "right"],
+    [r.y + r.h - c.y, "up the page"],
+    [c.y + c.h - r.y, "down the page"],
+  ];
+  const [by, way] = ways.reduce((a, b) => (b[0] < a[0] ? b : a));
+  return `Move it ${mm(Math.ceil(by))} mm ${way}`;
+}
 
 /** The steps one piece already inside a fixture's front costs {@link furnClearance}: the catalogue and the
  *  geometry are read for it, where a piece elsewhere is one comparison. */

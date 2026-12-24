@@ -5106,7 +5106,7 @@ graph, and the complete rule list are documented on the
 `describe(source).circulation` models how a person actually **walks** the plan.
 Distances are measured on a nav grid whose free cells are eroded by a body radius,
 so a walk only passes where a person really fits (through doors and cased openings,
-not through furniture pinches). It is `null` when the plan has no modelled exterior
+not through a pinch between furniture or columns). It is `null` when the plan has no modelled exterior
 entrance — there is nothing to measure a walk from — otherwise a `CirculationModel`. A
 storey with no exterior door that a `stair`/`elevator`/`escalator` reaches from a reachable
 storey is walked from that run instead: its walks start at the landing at the head of the
@@ -5130,6 +5130,7 @@ interface CirculationModel {
     fromRoomId: string; toRoomId: string;
     walkDistanceMm: number; bottleneckClearWidthMm: number; detourRatio: number;
   }[];
+  columns_omitted?: "budget" | "plan-budget"; // too many columns to read: a walk may cross one
 }
 ```
 

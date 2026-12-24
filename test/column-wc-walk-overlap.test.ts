@@ -1,14 +1,15 @@
 /**
- * A `column` in the walk and under a piece of furniture (card RM9.469), the two items that move pinned
- * digests. Its other two checks are in `test/columns-other-checks.test.ts`.
+ * A `column` beside a WC, in the way of a walk and under a piece of furniture (card RM9.469). A door's
+ * swing is in `test/column-door-swing.test.ts`, a fixture's front in `test/fixture-front-column.test.ts`.
  */
 
 import { describe, expect, it } from "vitest";
 import { walkSolids } from "../src/analyze/column-parts.js";
 import { resolvePlan } from "../src/analyze.js";
-import { compile, describe as describePlan, lint, repair } from "../src/index.js";
+import { compile, describe as describePlan, lint, lintWithCoverage, repair } from "../src/index.js";
 import type { RColumn, RDoor, RFurniture, ROpening, RRoom } from "../src/ir.js";
 
+const WC = "W_WC_SIDE_CLEARANCE";
 const PATH = "W_PATH_TOO_NARROW";
 const OVERLAP = "W_FURNITURE_OVERLAP";
 const plan = (body: string) => `plan "Columns" { units mm
@@ -36,6 +37,58 @@ const storey = (src: string) => {
     furniture: of<RFurniture>("furniture"),
   };
 };
+
+describe("W_WC_SIDE_CLEARANCE and a column", () => {
+  // The pan is x 2000..2400, its centreline 2200; the figure is read off a wall that is too near.
+  const wc = (body: string) =>
+    plan(`wall id=s exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+    room id=r at (0,0) size 6000x4000 label "WC"
+    furniture id=f wc at (2000,100) size 400x700
+    ${body}`);
+  const need = Number(/needs (\d+) mm/.exec(messages(wc("column at (2450,100) size 300x700"), WC)[0]!)![1]);
+
+  it("is quiet at the figure and warns 1 mm nearer, on either side", () => {
+    expect(messages(wc(`column at (${2200 + need},100) size 300x700`), WC)).toEqual([]);
+    expect(messages(wc(`column at (${2200 + need - 1},100) size 300x700`), WC)).toEqual([
+      `The WC in WC has its centreline ${need - 1} mm from a column beside it; a WC needs ${need} mm to each side (1 mm short).`,
+    ]);
+    expect(messages(wc(`column at (${2200 - need - 300},100) size 300x700`), WC)).toEqual([]);
+    expect(messages(wc(`column at (${2200 - need - 299},100) size 300x700`), WC)).toHaveLength(1);
+  });
+
+  it("offers to slide the pan by the shortfall, which clears it, and not to move the column", () => {
+    const src = wc(`column id=c at (${2200 + need - 60},100) size 300x700`);
+    const [hint] = hints(src, WC);
+    expect(hint).toContain('column "c"');
+    expect(hint).toContain("slide it 60 mm");
+    expect(hint).not.toContain("or move");
+    expect(messages(src.replace("wc at (2000,100)", "wc at (1940,100)"), WC)).toEqual([]);
+  });
+
+  it("measures to a wall that stands before the column, and past a column in front of the pan", () => {
+    const wall = "wall id=p partition thickness 100 { (2500,0) (2500,2000) }";
+    const behind = messages(wc(`${wall}\ncolumn at (2560,100) size 300x700`), WC);
+    expect(behind).toEqual(messages(wc(wall), WC));
+    expect(messages(wc("column at (2450,1300) size 300x300"), WC)).toEqual([]);
+  });
+
+  it("keeps every warning of a storey with thousands of columns", () => {
+    const many = wc(`column at (${2200 + need - 1},100) size 300x700
+    for i in 0..2000 { column at (3000, 3000) size 300x300 }
+    for i in 0..1000 { furniture wc at (300,3000) size 400x700 }`);
+    const { diagnostics, coverage } = lintWithCoverage(many);
+    expect(diagnostics.filter((d) => d.code === "E_STEP_LIMIT")).toEqual([]);
+    expect(diagnostics.filter((d) => d.code === WC).length).toBeGreaterThan(0);
+    expect(JSON.stringify(coverage)).not.toContain("front-budget");
+  }, 30_000);
+
+  it("is what `describe --facts clearances` reports", () => {
+    const facts = describePlan(wc(`column id=c at (${2200 + need - 60},100) size 300x700`), { facts: ["clearances"] });
+    expect(JSON.stringify(facts.clearances)).toContain(
+      `{"centreline_mm":${need - 60},"by":{"kind":"column","id":"c"}}`,
+    );
+  });
+});
 
 describe("the walk and a column", () => {
   // A 1500 mm passage from the front room to the back one. `gap` is what a column leaves of it.
@@ -116,9 +169,15 @@ describe("a piece drawn into a column", () => {
     const src = room("furniture desk at (1250,1000) size 800x800");
     expect(messages(src, OVERLAP)).toEqual(['Furniture "desk" overlaps a column by 50x400 mm.']);
     expect(hints(src, OVERLAP)).toEqual([
-      'Move it 50 mm or more along the x axis off column "c", or make it smaller: whether a column can move is not in the plan.',
+      'Move it 50 mm left off column "c", or make it smaller: whether a column can move is not in the plan.',
     ]);
     expect(messages(src.replace("(1250,1000)", "(1200,1000)"), OVERLAP)).toEqual([]);
+  });
+
+  it("names a move that clears a column standing inside the piece", () => {
+    const src = room("furniture table at (1500,900) size 1600x900");
+    expect(hints(src, OVERLAP)[0]).toContain("Move it 500 mm down the page off");
+    expect(messages(src.replace("(1500,900)", "(1500,1400)"), OVERLAP)).toEqual([]);
   });
 
   it("lets a rug lie round a column and nothing else, whatever height it hangs at", () => {

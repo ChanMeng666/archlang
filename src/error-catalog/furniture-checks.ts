@@ -31,7 +31,7 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
         familiesWith("clearOfFloor") +
         "): " +
         familiesWith("low") +
-        ". Two rugs, two overhead pieces or two hung pieces overlapping each other still collide, and so does a hung piece over anything else (a fireplace's mantel, a wardrobe) or over a unit whose symbol already draws it: a `tv_unit` draws its own television, so a `tv` over it draws two (a console under a wall `tv` is a `sideboard`).",
+        ". Two rugs, two overhead pieces or two hung pieces overlapping each other still collide, and so does a hung piece over anything else (a fireplace's mantel, a wardrobe) or over a unit whose symbol already draws it: a `tv_unit` draws its own television, so a `tv` over it draws two (a console under a wall `tv` is a `sideboard`). A piece drawn 1 mm or more into a `column` is reported too, whatever height it hangs at, unless it is a rug; touching the column is clear.",
     ),
     "Move or resize one so they no longer intersect; leave a walkway between them.",
     "furniture sofa at (300,300) size 2000x900\nfurniture bed  at (1000,500) size 1500x2000   # lint: overlaps the sofa",
