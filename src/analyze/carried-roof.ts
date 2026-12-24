@@ -30,6 +30,11 @@
  * {@link DormerBay}. Where it leaves its floor with no lining (no `ceiling` on a lined roof) nothing is known of the
  * height there: a {@link CarriedRoof.gaps} box, floor nothing is said about.
  *
+ * A wing's roof that runs into this one on the same storey (`./roof-valleys.ts`) is not in the record: a stretch it stands
+ * against is a `junction` like any other. The readers of a height ask {@link joinedOf} for the surface with the wing run in,
+ * worked out when it is asked for: the clear heights, the WoFlV areas and the stairs. The rest (lint's floor lines,
+ * {@link carriedRoofs}) read the record.
+ *
  * Which room: the search is per room, its own storey first, then down; the first storey with a roof over
  * the room settles it ({@link carriedOver}), and a storey's own roof is not carried, so the room then reads
  * as it does without this module. A `roof overhang` is over a room when its wall ring covers some of it,
@@ -48,12 +53,14 @@
 import type { Point } from "../ast.js";
 import { axisRectangle, planeOf, zAt } from "../geometry/roof-plane.js";
 import { offsetRingOutward, standingRoof } from "../elements/roof.js";
-import { dormerTop, wayIn } from "../elements/roof-dormers.js";
+import { dormerTop, exteriorPieces, wayIn } from "../elements/roof-dormers.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
-import { RING_READS_PER_STEP } from "../geometry/polygon.js";
+import { clipHalfPlane, RING_READS_PER_STEP } from "../geometry/polygon.js";
 import { clipToBox, ringArea2, sideCover } from "../geometry/slab-area.js";
-import type { ResolvedPlan, RRoof, RRoofDormer, RWall } from "../ir.js";
+import type { ResolvedPlan, RRoof, RRoofDormer, RRoofSurface, RWall } from "../ir.js";
+import { atDblDig } from "../num-format.js";
 import { area, charge, edges } from "./charged-slabs.js";
+import { type Found, joinCarried, type RoofSeam, wingEnds, withDormers } from "./roof-valleys.js";
 
 /** A box in plan, mm: `x0, y0, x1, y1`. */
 export type PlanBox = [number, number, number, number];
@@ -307,6 +314,10 @@ function boxLess(b: PlanBox, { hole, k, up, short }: Opening): PlanBox[] {
   return [far, left, right].filter((c) => c[0] < c[2] && c[1] < c[3]);
 }
 
+/** `b` as the ring has it: an edge on the surface's own outline `all` goes to the ring's centreline, any other stays inside it. */
+const intoRing = (b: PlanBox, all: PlanBox, box: PlanBox): PlanBox =>
+  b.map((v, i) => (v === all[i] ? box[i] : i < 2 ? Math.max(v, box[i]!) : Math.min(v, box[i]!))) as PlanBox;
+
 /** `self` carried `drop` mm up, a refusal for nonrectangular patches above that floor,
  * or undefined when there is no surface to carry. */
 function carry(
@@ -348,8 +359,7 @@ function carry(
    * `b` inside the ring: an outer edge moves to the ring's centreline (a plane cut back, a lining prolonged); an inner one
    * stays, unless the ridge of a gable with unlike sides lies past the centreline, over the wall.
    */
-  const inRing = (b: PlanBox): PlanBox =>
-    b.map((v, i) => (v === all[i] ? box[i] : i < 2 ? Math.max(v, box[i]!) : Math.min(v, box[i]!))) as PlanBox;
+  const inRing = (b: PlanBox): PlanBox => intoRing(b, all, box);
   /** The main surface's line on each side, by its {@link FloorLine.up}. */
   const mains = new Map<1 | -1, number>();
   /** One declared rectangle: its box, the axis its height varies along, that height above the floor and where it is 0. */
@@ -549,6 +559,253 @@ function carry(
   return out.surfaces.some((s) => s.z.some((v) => v > 0)) ? out : undefined;
 }
 
+/** A carried roof's surface with the wings of its storey run in: what stands over its ring, whichever roof it is of. */
+export interface JoinedRoof {
+  /** Where it is above the upper floor: convex, overlapping nowhere, heights above that floor, each with its roof. */
+  faces: { of: RRoof; face: RRoofSurface }[];
+  /** The floor it is below: no headroom at all. Convex. */
+  under: Point[][];
+  /** Of that floor, what lies in a junction with a roof that did not run in: nothing is said about it. */
+  open: Point[][];
+  /** Where the two meet, or a wing's or a dormer's side stands over the line, by axis, place and side. */
+  lines: FloorLine[];
+  /** Between two owners' faces, their heights above the upper floor. */
+  seams: RoofSeam[];
+}
+
+/** How to work out each carried roof's {@link JoinedRoof}, kept once it is; none for a roof no other of its storey can join. */
+const JOINS = new WeakMap<CarriedRoof, { join: () => JoinedRoof | undefined } | { read: JoinedRoof | undefined }>();
+
+/**
+ * `c`'s surface with the wings of its storey run in, or undefined when none does: the record itself is then the whole
+ * reading. Worked out at the first call for this record and charged to that caller's meter.
+ */
+export function joinedOf(c: CarriedRoof): JoinedRoof | undefined {
+  const held = JOINS.get(c);
+  if (!held) return undefined;
+  if ("read" in held) return held.read;
+  const read = held.join();
+  JOINS.set(c, { read });
+  return read;
+}
+
+/** `ring` cut by `box`: what is in it, and the convex pieces that are not. */
+function cutByBox(ring: readonly Point[], [x0, y0, x1, y1]: PlanBox): { inside: Point[]; rest: Point[][] } {
+  charge(32 * (ring.length + 4));
+  const rest: Point[][] = [];
+  let left: Point[] = [...ring];
+  for (const past of [(p: Point) => x0 - p.x, (p: Point) => p.x - x1, (p: Point) => y0 - p.y, (p: Point) => p.y - y1]) {
+    rest.push(clipHalfPlane(left, past));
+    left = clipHalfPlane(left, (p) => -past(p));
+  }
+  return { inside: left, rest: rest.filter(isFloor) };
+}
+const isFloor = (ring: readonly Point[]): boolean => ring.length >= 3 && Math.abs(ringArea2(ring)) / 2 > SLIVER;
+
+/** An edge along an axis, with the side its region is on. */
+interface Side {
+  axis: "x" | "y";
+  at: number;
+  run: [number, number];
+  up: 1 | -1;
+}
+
+/** The edges of a convex `ring` that run along an axis. */
+function sidesOf(ring: readonly Point[]): Side[] {
+  charge(4 * ring.length);
+  const turn = ringArea2(ring) > 0 ? 1 : -1;
+  return ring.flatMap((p, i): Side[] => {
+    const q = ring[(i + 1) % ring.length]!;
+    const [dx, dy] = [q.x - p.x, q.y - p.y];
+    if (Math.abs(dx) <= LEVEL === Math.abs(dy) <= LEVEL) return [];
+    // Clockwise on the page (`turn` 1, y down) the region is on the right of the way.
+    return Math.abs(dx) <= LEVEL
+      ? [{ axis: "x", at: p.x, run: dy > 0 ? [p.y, q.y] : [q.y, p.y], up: (dy > 0 ? -turn : turn) as 1 | -1 }]
+      : [{ axis: "y", at: p.y, run: dx > 0 ? [p.x, q.x] : [q.x, p.x], up: (dx > 0 ? turn : -turn) as 1 | -1 }];
+  });
+}
+
+/**
+ * The lines the `faces` end on where the floor past them has no headroom. `edge`: where `main` meets the floor on the
+ * ring's own edge, so with no such floor inside it.
+ */
+function floorLines(
+  faces: JoinedRoof["faces"],
+  under: readonly Point[][],
+  main: RRoof,
+  edge: readonly Side[],
+): FloorLine[] {
+  const past = under.flatMap(sidesOf);
+  const out: FloorLine[] = [];
+  for (const [s, of] of faces.flatMap((f) => sidesOf(f.face.ring).map((side) => [side, f.of] as const))) {
+    charge(2 * (past.length + edge.length + out.length));
+    for (const t of of === main ? [...past, ...edge] : past) {
+      if (t.axis !== s.axis || t.up === s.up || Math.abs(t.at - s.at) > LEVEL) continue;
+      const run: [number, number] = [Math.max(s.run[0], t.run[0]), Math.min(s.run[1], t.run[1])];
+      if (run[1] - run[0] <= LEVEL) continue;
+      const line = out.find((l) => l.axis === s.axis && l.up === s.up && Math.abs(l.at - s.at) <= LEVEL);
+      if (line) line.runs.push(run);
+      else out.push({ axis: s.axis, at: s.at, up: s.up, runs: [run] });
+    }
+  }
+  for (const line of out) {
+    charge(2 * line.runs.length);
+    line.runs = line.runs
+      .sort((p, q) => p[0] - q[0])
+      .reduce<[number, number][]>((m, r) => {
+        const last = m[m.length - 1];
+        if (last && r[0] <= last[1] + LEVEL) last[1] = Math.max(last[1], r[1]);
+        else m.push(r);
+        return m;
+      }, []);
+  }
+  return out;
+}
+
+/**
+ * Between the carried roofs `over` one floor that stand side by side, one of them with wings run in: the lines along an
+ * axis they share, with the height on each side, as `RoofSeam` has it. Two records of rectangles find theirs without it.
+ */
+export function seamsBetween(over: readonly CarriedRoof[]): RoofSeam[] {
+  if (over.length < 2) return [];
+  const joined = over.map(joinedOf);
+  if (!joined.some(Boolean)) return [];
+  const sides = over.flatMap((c, i) => {
+    // `planeOf` reads a ring and its heights, which is all a record's rectangle has.
+    const faces = joined[i]?.faces.map((f) => f.face) ?? (c.surfaces as unknown as RRoofSurface[]);
+    charge(24 * faces.length);
+    return faces.flatMap((face) => {
+      const plane = planeOf(face);
+      if (!plane) return [];
+      return sidesOf(face.ring).map((side) => {
+        const [k, j] = side.axis === "x" ? (["x", "y"] as const) : (["y", "x"] as const);
+        const end = (v: number): number =>
+          face.z[face.ring.findIndex((p) => p[j] === v && Math.abs(p[k] - side.at) <= LEVEL)]!;
+        return { ...side, plane, of: i, z: [end(side.run[0]), end(side.run[1])] as const };
+      });
+    });
+  });
+  charge(sides.length * sides.length);
+  const out: RoofSeam[] = [];
+  for (const a of sides) {
+    if (a.up < 0) continue;
+    for (const b of sides) {
+      if (b.up > 0 || a.of === b.of || a.axis !== b.axis || Math.abs(a.at - b.at) > LEVEL) continue;
+      if (!joined[a.of] && !joined[b.of]) continue;
+      const [from, to] = [Math.max(a.run[0], b.run[0]), Math.min(a.run[1], b.run[1])];
+      if (to - from <= LEVEL) continue;
+      // On the right of the way along the line, y down: the greater y, or the lesser x.
+      const [wing, main] = a.axis === "y" ? [a, b] : [b, a];
+      const point = (v: number): Point => (a.axis === "y" ? { x: v, y: a.at } : { x: a.at, y: v });
+      const line: RoofSeam["line"] = [point(from), point(to)];
+      // As its own face has them, unrounded: a height a hair over a threshold has its line in that face already.
+      const heights = ({ run: [u, v], z: [zu, zv] }: typeof a): [number, number] => {
+        const z = (w: number): number =>
+          zu === zv || w === u ? zu : w === v ? zv : zu + ((zv - zu) * (w - u)) / (v - u);
+        return [z(from), z(to)];
+      };
+      const [p, q] = line;
+      const rise = ({ plane, up }: typeof a): number => {
+        const off = a.axis === "y" ? { x: p.x, y: p.y + up } : { x: p.x + up, y: p.y };
+        return atDblDig(zAt(plane, off) - zAt(plane, p));
+      };
+      out.push({ line: [p, q], wing: heights(wing), main: heights(main), rise: [rise(wing), rise(main)] });
+    }
+  }
+  return out;
+}
+
+/** {@link JoinedRoof} of `c`, the record of `self` among the roofs `on` its storey, whose wings end in `ends`. */
+function joinWings(
+  c: CarriedRoof,
+  self: Standing,
+  on: readonly Standing[],
+  ends: readonly Found[],
+): JoinedRoof | undefined {
+  if (!ends.some((f) => f.meeting.main === c.roof)) return undefined;
+  const { roof, drop, box } = c;
+  const kind = c.unlined ? "roof" : "ceiling";
+  charge(16 * (roof.dormers?.length ?? 0) + 4 * roof.surfaces!.length);
+  const own = roof.surfaces!.filter((s) => s.kind === kind);
+  const all = boxOf(own.flatMap((s) => s.ring));
+  // As the record reads them: a dormer that stays under the floor is none.
+  const dormers = (roof.dormers ?? []).filter((d) => risesThrough(d, kind, drop));
+  const pieces =
+    dormers.length === 0
+      ? own
+      : kind === "roof"
+        ? exteriorPieces({ ...roof, dormers })
+        : withDormers({ ...roof, dormers }).filter((s) => s.kind === kind);
+  charge(8 * pieces.length);
+  const patches = pieces.flatMap((s) => {
+    const n = intoRing(boxOf(s.ring), all, box);
+    const plane = planeOf(s);
+    if (!plane || n[0] >= n[2] || n[1] >= n[3]) return [];
+    const ring = corners(n);
+    return [{ ...s, ring, z: ring.map((p) => atDblDig(zAt(plane, p))) }];
+  });
+  const bare = dormers
+    .filter((d) => d.lining && kind === "ceiling" && d.surfaces.every((s) => s.kind === "roof"))
+    .map((d) => ({ ...d, lining: { ...d.lining!, ring: corners(intoRing(boxOf(d.lining!.ring), all, box)) } }));
+  const joined = joinCarried(roof, kind, patches, bare, ends, drop);
+  if (!joined) return undefined;
+  // The junctions that stay are those the roof would have without the wings that ran in.
+  const rest = carry(
+    self,
+    on.filter((o) => !joined.wings.has(o.roof)),
+    c.from,
+    c.onto,
+    drop,
+  ) as CarriedRoof;
+  const lowered = (z: number): number => {
+    const h = atDblDig(z - drop);
+    return Math.abs(h) < LEVEL ? 0 : h;
+  };
+  const out: JoinedRoof = { faces: [], under: [], open: [], lines: [], seams: [] };
+  const below: Point[][] = [];
+  for (const { of, face } of joined.patches) {
+    charge(16 * face.ring.length);
+    const s = { ...face, z: face.z.map(lowered), datum: { ...face.datum, z: lowered(face.datum.z) } };
+    if (s.z.every((z) => z <= 0)) below.push(s.ring);
+    else if (s.z.every((z) => z >= 0)) out.faces.push({ of, face: s });
+    else {
+      const plane = planeOf(s)!;
+      const at = new Map(s.ring.map((p, i) => [p, s.z[i]!]));
+      const height = (p: Point): number => at.get(p) ?? zAt(plane, p);
+      const cut = (side: 1 | -1): Point[] => clipHalfPlane(s.ring, (p) => side * height(p));
+      const settled = (p: Point): Point => (at.has(p) ? p : { x: atDblDig(p.x), y: atDblDig(p.y) });
+      const up = cut(1);
+      if (isFloor(up)) out.faces.push({ of, face: { ...s, ring: up.map(settled), z: up.map((p) => at.get(p) ?? 0) } });
+      below.push(cut(-1).map(settled));
+    }
+  }
+  let left = below.filter(isFloor);
+  for (const j of rest.junctions) {
+    if (!(j[0] < j[2] && j[1] < j[3])) continue;
+    left = left.flatMap((ring) => {
+      const { inside, rest: past } = cutByBox(ring, j);
+      if (!isFloor(inside)) return [ring];
+      out.open.push(inside);
+      return past;
+    });
+  }
+  out.under = left;
+  // A line on the ring's own edge has no floor past it.
+  const edge = rest.lines.flatMap(({ axis, at, up, runs }): Side[] =>
+    at === (up > 0 ? box[axis === "y" ? 1 : 0] : box[axis === "y" ? 3 : 2])
+      ? runs.map((run) => ({ axis, at, run, up: -up as 1 | -1 }))
+      : [],
+  );
+  out.lines = floorLines(out.faces, out.under, roof, edge);
+  charge(joined.seams.length);
+  out.seams = joined.seams.map((s) => ({
+    ...s,
+    wing: [lowered(s.wing[0]), lowered(s.wing[1])],
+    main: [lowered(s.main[0]), lowered(s.main[1])],
+  }));
+  return out;
+}
+
 /**
  * The reader of the roofs carried onto each of `storeys` (lowest first): given a storey's index, the
  * {@link RoofLayers} its rooms are settled by, or undefined when no roof is carried onto it. Built once per
@@ -566,6 +823,15 @@ export function carrier(
     for (let j = onto - 1; j >= 0 && storeys[j]!._heightWritten; j--) {
       const on = roofsOn(storeys[j]!, read);
       const drop = storeys[onto]!.elevation - storeys[j]!.elevation;
+      // Read when the first of these roofs is asked for its wings, for this storey alone.
+      let ends: readonly Found[] | undefined;
+      const wings = (): readonly Found[] => {
+        ends ??= wingEnds(
+          on.map((s) => s.roof),
+          storeys[j]!.walls,
+        ).alone;
+        return ends;
+      };
       layers.push(
         on.map((s) => {
           const carried = carry(s, on, j, onto, drop);
@@ -575,6 +841,7 @@ export function carrier(
             return { ...s, drop, refused: true as const, notCarried: true as const };
           }
           any ||= carried !== undefined;
+          if (carried && on.length > 1) JOINS.set(carried, { join: () => joinWings(carried, s, on, wings()) });
           return carried ? { ...s, drop, carried } : { ...s, drop };
         }),
       );

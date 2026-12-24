@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { carriedRoofs, describe as describePlan } from "@chanmeng666/archlang";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { sha256 } from "../../../test/helpers/digest.js";
 import {
   adaptPlan,
@@ -31,6 +31,19 @@ import { EXAMPLES_LIST, REPO, STRESS_PLANS, WORLD } from "./corpus.js";
 import { orientations } from "./attic-plans.js";
 import { boundaries, boundaryPlans, outlined, outlinedAttic, outlines, wrapped } from "./outline-plans.js";
 import { PIN_GENERATOR, PIN_TOOL } from "./pins.js";
+
+/** The path of a view with too many sloping parts to draw its pitched roofs (card RM9.452), taken where `on`. */
+const fallback = vi.hoisted(() => ({ on: false }));
+vi.mock("../src/section/view.js", async (original) => {
+  const real = await original<typeof import("../src/section/view.js")>();
+  return {
+    ...real,
+    withRoofs: (...a: Parameters<typeof real.withRoofs>) => (fallback.on ? undefined : real.withRoofs(...a)),
+  };
+});
+afterEach(() => {
+  fallback.on = false;
+});
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "roofs");
 const roofed = (name: string): string => readFileSync(join(DIR, `${name}.arch`), "utf8");
@@ -706,6 +719,23 @@ describe("byte identity: a plan with no carried roof reads exactly what it read 
 /** How many plans the sweep compared when it was written: all it held (38 examples, 11 stress plans, 3 roof fixtures). */
 const AT_LEAST = 52;
 
+describe("with its roof drawn the attic's section and elevation leave out the slab's wedge alone", () => {
+  it.each([
+    { kind: "elevation", side: "left" },
+    { kind: "section", at: "A" },
+  ] as const)("$kind", (ask) => {
+    const src = ATTIC.replace("  north up\n", "  north up\n  section A (4500,-1000)->(4500,8000) look east\n");
+    const d = drawView(src, ask, { world: WORLD });
+    if (!d.ok) throw new Error(`refused: ${d.refusal.code}`);
+    expect(d.notes.map((n) => n.en)).toEqual([
+      "Pitched roofs are drawn solid at an assumed thickness of 150 mm, measured upright.",
+      "Doors, windows and openings cut short or left out under a pitched roof or the slab above: 1.",
+      "Not drawn: the sloping edge of the floor slab where it ends under a pitched roof (storeys: 1).",
+      "The plan gives no ground level; it is taken as ±0.000.",
+    ]);
+  });
+});
+
 describe("the attic plan's section and elevation say what they leave out of the attic", () => {
   // The rows a sheet gives about the attic (a field naming L3), as [rule, id, field]: the mesh's, then the view's.
   const ATTIC_ROWS = [
@@ -739,6 +769,7 @@ describe("the attic plan's section and elevation say what they leave out of the 
   ] as const)(
     "%s",
     (_, src, ask) => {
+      fallback.on = true;
       expect(src).toContain(ask.kind === "section" ? "section A" : "north up");
       const d = drawView(src, ask, { world: WORLD });
       if (!d.ok) throw new Error(`refused: ${d.refusal.code}`);
