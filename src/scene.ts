@@ -393,28 +393,18 @@ export function layerOf(node: SceneNode): string {
 /** Sheet export metadata: a spread keeps it, while the serialized drawing stays byte-identical. */
 export const AREA_BASIS_NOTE = Symbol("area basis note");
 
-/** Structured cloning keeps enumerable string keys but discards symbols.
- * Keep the export note in the clone and the drawing's existing JSON format
- * on the wire. The live getter follows edits to the original symbol. */
+/** A spread keeps the symbol. A structured clone drops it but keeps named
+ * properties on the list of drawing nodes. JSON writes only array entries,
+ * so the wire format of a scene, a spread and a clone stays the same. */
 export function attachAreaBasis(scene: Scene, value: string): void {
   scene[AREA_BASIS_NOTE] = value;
-  Object.defineProperties(scene, {
-    areaBasisNote: {
-      enumerable: true,
-      get(this: Scene) {
-        return this[AREA_BASIS_NOTE];
-      },
-    },
-    toJSON: {
-      value(this: Scene) {
-        const { areaBasisNote: _note, ...drawing } = this;
-        return drawing;
-      },
-    },
-  });
+  Object.assign(scene.nodes, { areaBasisNote: value });
 }
 
-export const areaBasisOf = (scene: Scene): string | undefined => scene[AREA_BASIS_NOTE] ?? scene.areaBasisNote;
+export function areaBasisOf(scene: Scene): string | undefined {
+  const nodes = scene.nodes as SceneNode[] & { areaBasisNote?: string };
+  return scene[AREA_BASIS_NOTE] ?? nodes.areaBasisNote;
+}
 
 /**
  * A complete, backend-neutral drawing. `nodes` is the geometry; the remaining
@@ -425,8 +415,6 @@ export const areaBasisOf = (scene: Scene): string | undefined => scene[AREA_BASI
 export interface Scene {
   /** Translated basis for the room stamps on this storey. */
   [AREA_BASIS_NOTE]?: string;
-  /** Export metadata for structured copies. Omitted from the drawing's JSON. */
-  readonly areaBasisNote?: string;
   /** Padded page width/height in mm (drawing extent + annotation margin — or the
    *  sheet, when {@link sheet} is set). */
   width: number;

@@ -451,6 +451,7 @@ ${line}`);
 
 it("rejects words outside the resolved vocabularies without closing free-form fields", () => {
   for (const [kind, field] of [
+    ["wall", "material"],
     ["door", "hinge"],
     ["door", "swing"],
     ["stair", "dir"],
@@ -465,7 +466,8 @@ it("rejects words outside the resolved vocabularies without closing free-form fi
   }
   const src = plan("  wall id=w exterior thickness 200 { (0,0) (4000,0) }\n  door on w at 50% width 900");
   expect(errors(src, [altered("door", (r) => ({ ...r, hinge: "sideways" }))])).toEqual(["E_PLUGIN_SHAPE"]);
-  expect(errors(src, [altered("wall", (r) => ({ ...r, material: "custom" }))])).toEqual([]);
+  expect(errors(src, [altered("wall", (r) => ({ ...r, material: "custom" }))])).toContain("E_PLUGIN_SHAPE");
+  expect(errors(src, [altered("wall", (r) => ({ ...r, category: "custom" }))])).toEqual([]);
 });
 
 suite("an element the plugin froze is carried like any other", () => {
@@ -499,7 +501,17 @@ suite("an element the plugin froze is carried like any other", () => {
       }
       expect(errors(ZONED, [thing(make, { [hook]: () => [] })])).toEqual([]);
     }
-    for (const bad of [null, "none", {}, { kind: "room", id: "r" }]) {
+    const child = { kind: "route", id: "a", points: new Array(1), routeKind: "ped" };
+    expect(errors(ZONED, [thing(make, { yieldsElements: () => [child as any] })])).toEqual(["E_PLUGIN_SHAPE"]);
+    const alias = thing((id, at) => ({ kind: "column", id, at, size: { w: 300, h: 300 } }), {
+      yieldsWalls: () => [null as any],
+    });
+    expect(errors(ZONED, [alias])).toEqual(["E_PLUGIN_SHAPE"]);
+  });
+
+  it("checks a transform and the walls derived from a placed element", () => {
+    const make = (id: string, at: any) => ({ kind: "thing", id, at });
+    for (const bad of [null, "none", {}, { kind: "room", id: "r" }, { kind: "missing", id: "r" }]) {
       const plugin = thing(make, { transform: () => bad as any });
       expect(errors(PLACED, [plugin])).toEqual(["E_PLUGIN_SHAPE"]);
     }
@@ -509,6 +521,19 @@ suite("an element the plugin froze is carried like any other", () => {
     });
     expect(errors(PLACED, [placedWalls])).toEqual(["E_PLUGIN_SHAPE"]);
   });
+
+  it("walks a full list under the step meter and catches a malformed last child", () => {
+    const plugin = thing((id, at) => ({ kind: "thing", id, at }), {
+      yieldsElements: () => {
+        const list = new Array(1_249_900).fill({ kind: "room", id: "a", at: { x: 0, y: 0 }, size: { w: 1, h: 1 } });
+        list[list.length - 1] = null;
+        return list;
+      },
+    });
+    const out = compile(ZONED, { plugins: [plugin] });
+    expect(out.diagnostics.map((d) => d.code)).toEqual(["E_PLUGIN_SHAPE"]);
+    expect(out.diagnostics[0]!.message).toContain("yieldsElements[1249899]");
+  }, 30000);
 
   it("charges the returned list before walking it", () => {
     const plugin = thing((id, at) => ({ kind: "thing", id, at }), {

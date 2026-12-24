@@ -1899,10 +1899,10 @@ export function drawScene(
       ? { name: ir.accTitle ?? ir.name, caption: ir.accDescr ?? caption ?? captionForPlan(plan) }
       : {}),
   };
+  if (areaNote) attachAreaBasis(scene, wording.word("area_basis"));
   // Export metadata for the DXF wall-layer split (`Scene.walls`): the walls each lowering call
   // above was handed, in its order (the standing walls, then the demolished ones), projected
   // lazily. No backend draws it.
-  if (areaNote) attachAreaBasis(scene, wording.word("area_basis"));
   attachSceneWalls(scene, demolished.length > 0 ? [...standing, ...demolished] : ir.walls);
   if (rooms.length) AREA_ROOMS.set(scene, rooms);
   attachSceneParts(scene, drawnElements, autoDims, registry);

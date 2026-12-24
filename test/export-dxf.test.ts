@@ -88,6 +88,8 @@ describe("DXF export", () => {
     for (const settings of ["", 'sheet text { area_basis "Inside faces" }']) {
       const scene = compile(src(settings)).scene!;
       const clone = structuredClone(scene);
+      expect(JSON.stringify(clone)).toBe(JSON.stringify(scene));
+      expect(JSON.stringify({ ...scene })).toBe(JSON.stringify(scene));
       expect(toDxf(clone)).toBe(toDxf(scene));
       checkAreaNote(clone, toDxf(clone), settings ? "Inside faces" : SHEET_WORDS.area_basis);
     }

@@ -436,7 +436,7 @@ function inLineAt(
  * direction. Join paired edges by component size. A second path between
  * connected ends closes a circuit. Exact copies alone need no finer split.
  */
-function ringDetector() {
+function retracedRing(walls: readonly JoinableWall[]): boolean {
   interface Vertex {
     id: number;
     parent?: Vertex;
@@ -461,9 +461,9 @@ function ringDetector() {
     return v;
   };
   const edges = new Map<string, { a: Point; b: Point; paired: boolean }>();
-  return (w: JoinableWall): boolean => {
+  chargeDraw(0, walls.length);
+  for (const w of walls) {
     const ps = w.points;
-    if (w.arcs || ps.length < 2) return false;
     const n = w.closed && ps.length > 2 ? ps.length : ps.length - 1;
     chargeDraw(0, n);
     let u = vertex(ps[0]!);
@@ -497,8 +497,8 @@ function ringDetector() {
       y.parent = x;
       x.size += y.size;
     }
-    return false;
-  };
+  }
+  return false;
 }
 
 /** {@link joinWallSet}, counting the joinery's work into `work` when given (`src/compile-work.ts`). */
@@ -515,13 +515,29 @@ function joinCounted<W extends JoinableWall>(
   const jwalls: JoineryWall[] = [];
   const cuts: JoineryCut[] = [];
   const joined: JoinedCut[] = [];
-  const closes = ringDetector();
-  let retraced = false;
+  const straight: W[] = [];
+  let heading: Point | undefined;
+  let turns = false;
   for (let i = 0; i < walls.length; i++) {
     const w = walls[i]!;
     const loops = wallBand(w, intern, undefined, corners ? corners[i] : wallEndsOf(w));
     if (loops.length > 0) {
-      if (walls.length > 1 && (loops.length === 2 || w.points.length === 2)) retraced ||= closes(w);
+      // Parallel runs cannot enclose anything. Check the first two
+      // directions here and leave longer polylines to the metered scan.
+      if (!w.arcs && w.points.length >= 2) {
+        straight.push(w);
+        if (!turns) {
+          const [a, b, c] = w.points as [Point, Point, Point?];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          heading ??= { x: dx, y: dy };
+          turns =
+            w.points.length > 3 ||
+            (dx === 0 && dy === 0) ||
+            dx * heading.y !== dy * heading.x ||
+            (!!c && dx * (c.y - a.y) !== dy * (c.x - a.x));
+        }
+      }
       jwalls.push({
         index: i,
         id: w.id ?? "",
@@ -548,6 +564,7 @@ function joinCounted<W extends JoinableWall>(
   for (const loop of freeCrossingCuts(walls, jwalls, intern)) {
     cuts.push({ index: cuts.length, loop, bbox: loopBBox(loop) });
   }
+  const retraced = turns && straight.length > 1 && retracedRing(straight);
   return { result: joinWalls(jwalls, cuts, groupKeys, split?.faces, work, retraced), cuts: joined };
 }
 

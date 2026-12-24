@@ -197,10 +197,10 @@ export function pointKey(p: Point): string {
 /**
  * The single place a positional tolerance lives.
  *
- * Two points within {@link SNAP_MM} are the SAME vertex, and the first one registered
+ * Two points within the fuse radius (normally {@link SNAP_MM}) are the SAME vertex, and the first one registered
  * is the object every later caller gets back — so registration order is the canonical order,
  * and it is deterministic because the joinery layer registers in a fixed tag order.
- * Downstream code compares vertices by object identity or by {@link pointKey}, never by
+ * Downstream code compares vertices by object identity or by the interner's key, never by
  * subtracting coordinates and picking an epsilon.
  */
 export class PointInterner {

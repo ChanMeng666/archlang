@@ -164,7 +164,8 @@ async function claim(output, card) {
         throw e;
       }
     });
-  } catch (e) {
+  } catch (error) {
+    let e = error;
     try {
       if (!entered) retire(output, old);
     } catch (recovery) {

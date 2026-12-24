@@ -29,9 +29,11 @@
 
 import { COMPASS_DIRECTIONS, FENCE_STYLES, OUTDOOR_KINDS, ROUTE_KINDS, VERTICAL_DIRS } from "./ast.js";
 import { DOOR_ENUMS } from "./grammar/tokens.js";
+import { KNOWN_MATERIALS } from "./hatches.js";
 
 const WORDS = {
   "route-kind": ROUTE_KINDS,
+  material: KNOWN_MATERIALS,
   hinge: DOOR_ENUMS.hinge,
   swing: DOOR_ENUMS.swing,
   dir: VERTICAL_DIRS,
@@ -63,7 +65,7 @@ export const PLUGIN_SHAPES: Readonly<Record<string, Readonly<Record<string, Shap
     id: "string",
     category: "string",
     thickness: "number",
-    material: "string",
+    material: "material",
     hatchScale: "number",
     hatchAngle: "number",
     points: "points",
@@ -162,6 +164,7 @@ const WANTS: Readonly<Record<ShapeTest, string>> = {
   rows: "an array of rows `{ from, name }`",
   openings: "an array of resolved openings",
   "route-kind": choices(ROUTE_KINDS),
+  material: choices(WORDS.material),
   hinge: choices(WORDS.hinge),
   swing: choices(WORDS.swing),
   dir: choices(WORDS.dir),
@@ -233,6 +236,7 @@ function passes(v: unknown, test: ShapeTest, charge: (n: number) => void): boole
     case "host":
       return v === null || isObject(v);
     case "route-kind":
+    case "material":
     case "hinge":
     case "swing":
     case "dir":
@@ -243,11 +247,13 @@ function passes(v: unknown, test: ShapeTest, charge: (n: number) => void): boole
     case "points":
       if (!Array.isArray(v)) return false;
       charge(v.length);
-      return v.every(isPoint);
+      for (const p of v) if (!isPoint(p)) return false;
+      return true;
     case "strings":
       if (!Array.isArray(v)) return false;
       charge(v.length);
-      return v.every((s) => typeof s === "string");
+      for (const s of v) if (typeof s !== "string") return false;
+      return true;
     default:
       return false;
   }
@@ -295,6 +301,7 @@ export function hookGaps(
   value: unknown,
   charge: (n: number) => void,
   builtinBounds: (kind: string) => boolean,
+  registered: (kind: string) => boolean,
 ): ShapeGap[] | null {
   const single = hook === "transform";
   const list = single ? [value] : value;
@@ -305,6 +312,7 @@ export function hookGaps(
     const field = single ? hook : `${hook}[${i}]`;
     if (!isObject(v) || typeof v.kind !== "string" || typeof v.id !== "string")
       return [{ field, wants: "an element with a kind and id" }];
+    if (!registered(v.kind)) return [{ field, wants: "a registered element kind" }];
     if (hook === "yieldsWalls" && v.kind !== "wall") return [{ field, wants: "a wall" }];
     const gaps = pluginShapeGaps(v, v.kind, charge, builtinBounds);
     if (gaps) return gaps.map((g) => ({ ...g, field: `${field}.${g.field}` }));

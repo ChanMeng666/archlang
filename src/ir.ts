@@ -1581,19 +1581,22 @@ function resolveBody(
 
   // Keep precisely the lists checked here. A later call of a plugin hook could
   // give the sheet, the drawing or a host search a different set of children.
+  const registered = (kind: string) => registry.byKind.has(kind);
   const children = new Map<Entry, readonly ResolvedElement[]>();
   const checkYields = (el: ResolvedElement, e: Entry, final: boolean): ShapeGap[] | null => {
     const def = registry.byKind.get(el.kind);
     const base = BUILTIN_REGISTRY.byKind.get(el.kind);
-    if (def?.yieldsWalls && def.yieldsWalls !== base?.yieldsWalls) {
-      const list = def.yieldsWalls(el);
-      const gaps = hookGaps("yieldsWalls", list, chargeSteps, keepsBuiltinBounds);
+    const owner = registry.byKind.get(e.node.kind);
+    const deriver = owner?.yieldsWalls ? owner : def;
+    if (deriver?.yieldsWalls && deriver.yieldsWalls !== BUILTIN_REGISTRY.byKind.get(deriver.kind)?.yieldsWalls) {
+      const list = deriver.yieldsWalls(el);
+      const gaps = hookGaps("yieldsWalls", list, chargeSteps, keepsBuiltinBounds, registered);
       if (gaps) return gaps;
       checkedWalls.set(el, list);
     }
     if (final && def?.yieldsElements && def.yieldsElements !== base?.yieldsElements) {
       const list = def.yieldsElements(el);
-      const gaps = hookGaps("yieldsElements", list, chargeSteps, keepsBuiltinBounds);
+      const gaps = hookGaps("yieldsElements", list, chargeSteps, keepsBuiltinBounds, registered);
       if (gaps) return gaps;
       children.set(e, list);
     }
@@ -1610,10 +1613,17 @@ function resolveBody(
       activeEntry = undefined;
       return false;
     };
-    const out = tryTransformElement(f, local, def, plugin ? (v) => {
-      const gaps = hookGaps("transform", v, chargeSteps, keepsBuiltinBounds);
-      return !gaps || reject(gaps);
-    } : undefined);
+    const out = tryTransformElement(
+      f,
+      local,
+      def,
+      plugin
+        ? (v) => {
+            const gaps = hookGaps("transform", v, chargeSteps, keepsBuiltinBounds, registered);
+            return !gaps || reject(gaps);
+          }
+        : undefined,
+    );
     if (typeof out !== "string" && registry !== BUILTIN_REGISTRY) {
       const gaps = checkYields(out, e, f === e.frame);
       if (gaps) {
