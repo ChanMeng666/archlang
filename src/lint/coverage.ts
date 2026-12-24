@@ -198,10 +198,19 @@ export type LintSkipReason =
    *  `clear` zone or a front not yet read is measured to no column, and an appliance is reported as if
    *  no wall hid it (`furn-clear-declared`, `furn-clearance`). */
   | "front-budget"
+  /** Comparing the storey's pieces with one another or with its walls and polygon rooms passed the step
+   *  budget (`pairAllowance`, `src/lint/plan-steps.ts`): the pieces the rule had not reached are not judged. */
+  | "furniture-budget"
   /** The step-metered rules spent what one `lint()` run may over the storeys of a plan
    *  (`MAX_LINT_PLAN_STEPS`, `src/lint/plan-steps.ts`): what the rule had not yet read on the storey is not
    *  judged. Each rule it stopped has an entry of its own, which names the rule's `codes`. */
-  | "plan-budget";
+  | "plan-budget"
+  /** A door stands on a landing of one stair and another stair is on the storey: how high that one
+   *  stands against the landing is not worked out, so the door is judged against its own stair only
+   *  (`swing-over-stair`, `stair-side-entry`; RM9.480). Or its leaf meets, in plan, that of a door which
+   *  stands at another level, or one parks across the other's doorway: the two may share part of their
+   *  height, which is not worked out either (`swing-obstructed`, `leaf-across-doorway`). */
+  | "landing-door";
 
 /** What each family checks, as the human coverage line names it. */
 export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
@@ -279,8 +288,12 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "curved-front-wall": "a curved wall crosses the space in front of a sink, basin or WC",
   "unsized-column": "a column drawn by a plugin has no size to measure to",
   "front-budget": "too many fixtures, columns and walls on the storey to read what stands in front of each",
+  "furniture-budget":
+    "too many pieces of furniture on the storey to compare each with the others and the walls, so those not yet reached are not judged",
   "plan-budget":
     "the plan's storeys together take more steps to check than one run may, so what was not yet read there is not judged",
+  "landing-door":
+    "a door on a stair landing is not compared with the storey's other stairs or with a door at another level",
 };
 
 /**

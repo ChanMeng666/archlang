@@ -13,7 +13,17 @@
 import type { Assumption, Level, Polygon, Pt } from "../scene3d/types.js";
 import { contact, edged } from "../scene3d/undrawn.js";
 import { tidyRings } from "./extrude.js";
-import { coversRoom, type Overhead, OVERLAP_MIN_UM2, roofField, thinStrip, type WallPart } from "./roof.js";
+import { assumedHeight } from "./flat-roof.js";
+import { planeBands } from "./proud.js";
+import {
+  coversRoom,
+  type Overhead,
+  OVERLAP_MIN_UM2,
+  ROOF_BUILDUP_MM,
+  roofField,
+  thinStrip,
+  type WallPart,
+} from "./roof.js";
 import { planArea } from "./slab.js";
 import { SlabCuts } from "./slab-cuts.js";
 
@@ -56,6 +66,7 @@ export function layBeside(
   { gaps, cuts }: BesideRoof,
   follows: { has: (wall: string) => boolean },
   ledger: Assumption[],
+  slabDepth: number,
 ): Polygon[] {
   const omit = (rule: string, p: Polygon): void => {
     ledger.push({
@@ -67,10 +78,29 @@ export function layBeside(
       rule,
     });
   };
+  // The sloping top must be above the slab's underside and its underside below
+  // the slab's top for their volumes to overlap.
+  const { z } = assumedHeight(lv, "roof");
+  const clear = z + slabDepth + ROOF_BUILDUP_MM * MM;
+  const crossing: Polygon[] = [];
+  for (const r of roofs) {
+    if (!r.polygon || !r.rooms) continue;
+    for (const plane of r.planes ?? []) {
+      if (!cuts.charge(plane.z.length)) {
+        omit("roof-default-cut-unresolved", ringOf(plane));
+        continue;
+      }
+      if (!plane.z.some((h) => h > z) || !plane.z.some((h) => h < clear)) continue;
+      const bands = planeBands(plane, z, clear, cuts);
+      if (bands) crossing.push(...bands.body);
+      else omit("roof-default-cut-unresolved", ringOf(plane));
+    }
+  }
   const pieces: Polygon[] = [];
-  /** Lay `p` but for `region`. */
+  /** Lay `p` but for `region` and the parts occupied by the lapping slopes. */
   const lay = (p: Polygon, region: readonly Polygon[]): void => {
-    const split = cuts.cut(p, region, "roof");
+    const split =
+      cuts.charge(crossing.length) && cuts.cut(p, crossing.length ? [...region, ...crossing] : region, "roof");
     if (!split) {
       omit("roof-default-cut-unresolved", p);
       return;

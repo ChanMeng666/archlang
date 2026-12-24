@@ -946,10 +946,16 @@ export function assembleScene(
   }
   const told =
     !opts.writtenRoofs ||
-    carryPolygons(levels, standing, opts.writtenRoofs, (record, roof, from, onto) => {
-      const { drop, box } = record;
-      carriedOf.set(record, { roof, from, onto, drop, box });
-    });
+    carryPolygons(
+      levels,
+      standing,
+      opts.writtenRoofs,
+      (record, roof, from, onto) => {
+        const { drop, box } = record;
+        carriedOf.set(record, { roof, from, onto, drop, box });
+      },
+      ledger,
+    );
   if (!told)
     ledger.push({
       kind: "roof",

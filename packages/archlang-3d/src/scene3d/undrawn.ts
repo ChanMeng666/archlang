@@ -30,7 +30,13 @@ export function edged(p: Polygon): Edged {
 }
 
 /** How far (µm) the edges of `p` run along those of `others`, no more than `off` from them; `undefined` past the allowance. */
-export function contact(p: Edged, others: readonly Edged[], cuts: SlabCuts, off = ALONG_UM): number | undefined {
+export function contact(
+  p: Edged,
+  others: readonly Edged[],
+  cuts: SlabCuts,
+  off = ALONG_UM,
+  along?: (dx: number, dy: number, span: number) => void,
+): number | undefined {
   let sum = 0;
   if (!cuts.charge(1 + (others.length >> 3))) return undefined;
   for (const o of others) {
@@ -46,7 +52,9 @@ export function contact(p: Edged, others: readonly Edged[], cuts: SlabCuts, off 
         if (Math.abs((d[1] - a[1]) * dx - (d[0] - a[0]) * dy) > off) continue;
         const from = (c[0] - a[0]) * dx + (c[1] - a[1]) * dy;
         const to = (d[0] - a[0]) * dx + (d[1] - a[1]) * dy;
-        sum += Math.max(0, Math.min(length, Math.max(from, to)) - Math.max(0, Math.min(from, to)));
+        const span = Math.max(0, Math.min(length, Math.max(from, to)) - Math.max(0, Math.min(from, to)));
+        sum += span;
+        if (span > ALONG_UM) along?.(dx, dy, span);
       }
     }
   }
@@ -56,7 +64,8 @@ export function contact(p: Edged, others: readonly Edged[], cuts: SlabCuts, off 
 /**
  * What the storey's outline holds beside its rooms, area by area between the walls that reach the storey's height. Not
  * where something stands outdoors, nor where lower walls are most of what closes an area off: a terrace within its
- * parapet. A low rail inside an area does not divide it. `undefined` when it cannot be told.
+ * parapet. Opposite knee walls alone do not make a terrace, however long. A low rail inside an area does not
+ * divide it. `undefined` when it cannot be told.
  */
 export function undrawnOf(lv: Level, cuts: SlabCuts): Polygon[] | undefined {
   const outdoor = lv.outdoor.map(outdoorReach);
@@ -84,9 +93,19 @@ export function undrawnOf(lv: Level, cuts: SlabCuts): Polygon[] | undefined {
     for (const p of rest.clear) {
       if (planArea([p]) <= OVERLAP_MIN_UM2 || thinStrip(p)) continue;
       const read = edged(p);
-      const [low, high] = [contact(read, rim.low, cuts), contact(read, rim.high, cuts)];
+      // Follow the area's winding, independent of each wall's written direction. A parapet turns
+      // around the end, whereas the two knee walls at the eaves run parallel in opposite directions.
+      let first: Pt | undefined;
+      let opposite = false;
+      let turns = false;
+      const low = contact(read, rim.low, cuts, ALONG_UM, (dx, dy, span) => {
+        first ??= [dx, dy];
+        if (Math.abs(first[0] * dy - first[1] * dx) * span > ALONG_UM) turns = true;
+        else if (first[0] * dx + first[1] * dy < 0) opposite = true;
+      });
+      const high = contact(read, rim.high, cuts);
       if (low === undefined || high === undefined) return undefined;
-      if (!(low > high)) out.push(p);
+      if (low <= high || (opposite && !turns)) out.push(p);
     }
   }
   return out;

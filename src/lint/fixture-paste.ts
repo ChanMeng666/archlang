@@ -151,6 +151,9 @@ export function sameFootprint(a: BBox, b: BBox): boolean {
   return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 }
 
+/** Is the room read by an outline of its own, not as a placed rectangle? */
+export const outlined = (room: RRoom): boolean => room.poly !== undefined || room._unplaced === true;
+
 /** How {@link pasteFixture} slides a position along its edge: steps of this many mm, this many each way. */
 const SLIDE_MM = 50;
 const SLIDE_STEPS = 8;
@@ -158,17 +161,20 @@ const SLIDE_STEPS = 8;
  * The most slid positions one `lint()` run measures, every room and storey together: each is a pass
  * over the storey's walls, doors and furniture. A count, never a time, charged before the pass.
  * Past it a room's hint says its placement was not verified and quotes none, and the run files one
- * `hint-budget` coverage skip.
+ * `hint-budget` coverage skip. The rooms with an outline of their own ({@link outlined}) have a count of the
+ * same size to themselves, so one never takes a position a rectangular room would have had: a run measures
+ * at most twice this many, and twice {@link MAX_CLEARANCE_SLIDES}.
  */
 export const MAX_SLIDES = 256;
 /** The slid positions the clearance sets (`withClearances`, `src/lint/defining.ts`) may measure, as
  *  {@link MAX_SLIDES} and apart from it. Past it, no coverage skip is filed. */
 export const MAX_CLEARANCE_SLIDES = 64;
 /** Keyed by the run's own work counters, which every storey's context and every copy of one share. */
-const SLIDES = new WeakMap<object, { main: number; own: number }>();
-function takeSlide(ctx: LintContext, own: boolean): boolean {
-  const run = SLIDES.get(ctx.work) ?? { main: 0, own: 0 };
-  SLIDES.set(ctx.work, run);
+const SLIDES = [new WeakMap<object, { main: number; own: number }>(), new WeakMap()] as const;
+function takeSlide(ctx: LintContext, room: RRoom, own: boolean): boolean {
+  const slides = SLIDES[outlined(room) ? 1 : 0];
+  const run = slides.get(ctx.work) ?? { main: 0, own: 0 };
+  slides.set(ctx.work, run);
   if (own) return run.own++ < MAX_CLEARANCE_SLIDES;
   if (run.main === MAX_SLIDES) ctx.skip("hint-budget");
   return run.main++ < MAX_SLIDES;
@@ -863,7 +869,8 @@ export type PasteFailure =
  * geometry is checked at the size the resolver will actually draw (snapped to the plan grid),
  * and a grid so coarse that it snaps the footprint away quotes nothing. With `zone`, the piece also
  * keeps every WC's access zone in the room clear, both ways (card CV-F1, `wcZoneClear`). `own` counts
- * its slid positions out of the clearance sets' allowance ({@link MAX_CLEARANCE_SLIDES}).
+ * its slid positions out of the clearance sets' allowance ({@link MAX_CLEARANCE_SLIDES}). With `slide`
+ * false a room with an outline of its own slides nothing, and says `slidable` where it could have.
  */
 export function pasteFixture(
   ctx: LintContext,
@@ -873,7 +880,8 @@ export function pasteFixture(
   depth: number,
   zone = false,
   own = false,
-): { stmt: string; rect: BBox; rotate: number } | { failure: PasteFailure } {
+  slide = true,
+): { stmt: string; rect: BBox; rotate: number } | { failure: PasteFailure; slidable?: true } {
   const g = ctx.ir.grid;
   const snap = (v: number) => (g > 0 ? Math.round(v / g) * g : v);
   const A = snap(along);
@@ -897,9 +905,11 @@ export function pasteFixture(
   let offGrid = false;
   // The anchored positions only a fixed piece refuses ({@link frontBlockers}, RM9.438).
   const loose: LintContext = { ...ctx, rules: { ...ctx.rules, frontBodyDepthMm: null } };
-  const refused: { edge: RectEdge; fr: BBox }[] = [];
+  const refused: { edge: RectEdge; fr: BBox; strip?: BBox }[] = [];
+  // Slid positions, nearest first, each side in turn.
+  const slides = Array.from({ length: SLIDE_STEPS }, (_, k) => [-(k + 1) * SLIDE_MM, (k + 1) * SLIDE_MM]).flat();
 
-  if (!room.poly && room._unplaced !== true) {
+  if (!outlined(room)) {
     const rect = { x: room.at.x, y: room.at.y, w: room.size.w, h: room.size.h };
     for (const edge of ["top", "bottom", "left", "right"] as const) {
       if (face(rect, edge) === null) continue;
@@ -949,24 +959,22 @@ export function pasteFixture(
     for (const { edge, fr } of refused) {
       const across = edge === "top" || edge === "bottom";
       const line = edgeLine(ctx, rect, edge);
-      for (let k = 1; k <= SLIDE_STEPS; k++) {
-        for (const by of [-k * SLIDE_MM, k * SLIDE_MM]) {
-          const at = across ? { ...fr, x: fr.x + by } : { ...fr, y: fr.y + by };
-          if (box === undefined || !rectInRoomBox(at, box)) continue;
-          const start = across ? at.x : at.y;
-          const span = across ? at.w : at.h;
-          const back = lineBack(line, edge, start, start + span);
-          const stands = across ? (edge === "top" ? at.y : at.y + at.h) : edge === "left" ? at.x : at.x + at.w;
-          if (back === null || Math.abs(back - stands) > VERTEX_EPS) continue;
-          if (!takeSlide(ctx, own)) return { failure: "unverified" };
-          if (!fits(at, edge)) continue;
-          const offset = start + span / 2 - (across ? rect.x : rect.y);
-          return {
-            stmt: `furniture ${category} against ${room.id}.${edge} offset ${fmt2(offset)} size ${fmt2(along)}x${fmt2(depth)} in ${room.id}`,
-            rect: at,
-            rotate: rotateForBackEdge(edge),
-          };
-        }
+      for (const by of slides) {
+        const at = across ? { ...fr, x: fr.x + by } : { ...fr, y: fr.y + by };
+        if (box === undefined || !rectInRoomBox(at, box)) continue;
+        const start = across ? at.x : at.y;
+        const span = across ? at.w : at.h;
+        const back = lineBack(line, edge, start, start + span);
+        const stands = across ? (edge === "top" ? at.y : at.y + at.h) : edge === "left" ? at.x : at.x + at.w;
+        if (back === null || Math.abs(back - stands) > VERTEX_EPS) continue;
+        if (!takeSlide(ctx, room, own)) return { failure: "unverified" };
+        if (!fits(at, edge)) continue;
+        const offset = start + span / 2 - (across ? rect.x : rect.y);
+        return {
+          stmt: `furniture ${category} against ${room.id}.${edge} offset ${fmt2(offset)} size ${fmt2(along)}x${fmt2(depth)} in ${room.id}`,
+          rect: at,
+          rotate: rotateForBackEdge(edge),
+        };
       }
     }
     return { failure: !walled ? "no-wall" : placementsSpent(ctx) ? "unverified" : "no-room" };
@@ -980,6 +988,11 @@ export function pasteFixture(
   // rounded into the room, and let the checks pick.
   const onGrid = (v: number, mode: "near" | "up" | "down") =>
     g > 0 ? (mode === "near" ? Math.round(v / g) : mode === "up" ? Math.ceil(v / g) : Math.floor(v / g)) * g : v;
+  const quote = (fr: BBox, edge: RectEdge) => {
+    const rotate = rotateForBackEdge(edge);
+    const stmt = `furniture ${category} at (${fmt2(fr.x)},${fmt2(fr.y)}) size ${printed(edge)}${rotate === 0 ? "" : ` rotate ${rotate}`} in ${room.id}`;
+    return { stmt, rect: fr, rotate };
+  };
   for (let i = 0; i < ring.length; i++) {
     const p = ring[i]!;
     const q = ring[(i + 1) % ring.length]!;
@@ -1014,17 +1027,37 @@ export function pasteFixture(
       for (const mode of ["near", inward > 0 ? "up" : "down"] as const) {
         const b = onGrid(back, mode);
         const fr = horizontal ? { x: start, y: b, w, h } : { x: b, y: start, w, h };
-        const rot = rotateForBackEdge(edge);
-        if (fits(fr, edge))
-          return {
-            stmt: `furniture ${category} at (${fmt2(fr.x)},${fmt2(fr.y)}) size ${printed(edge)}${rot === 0 ? "" : ` rotate ${rot}`} in ${room.id}`,
-            rect: fr,
-            rotate: rot,
-          };
+        if (fits(fr, edge)) return quote(fr, edge);
+        if (fits(fr, edge, loose)) refused.push({ edge, fr, strip });
       }
       // The same run at exact coordinates: if it fits there, the grid is what refused it.
       const exact = horizontal ? { x: c - span / 2, y: back, w, h } : { x: back, y: c - span / 2, w, h };
       if (g > 0 && fits(exact, edge)) offGrid = true;
+    }
+  }
+  // As in a rectangular room, a position only a fixed piece refuses is slid along its edge (RM9.470), but
+  // only once no other word for the piece stands without it: a plan keeps the place it was offered.
+  if (!slide && refused.length > 0 && !placementsSpent(ctx))
+    return { failure: offGrid ? "grid-offset" : "no-room", slidable: true };
+  // Each position once: a face on the grid refuses one twice, a grid coarser than the step rounds two to
+  // one, and the runs of neighbouring anchors overlap.
+  const key = (at: BBox, edge: RectEdge) => `${edge} ${at.x} ${at.y}`;
+  const tried = new Set(refused.map((r) => key(r.fr, r.edge)));
+  for (const { edge, fr, strip } of refused) {
+    const across = edge === "top" || edge === "bottom";
+    const [lo, hi] = across ? [strip!.x, strip!.x + strip!.w] : [strip!.y, strip!.y + strip!.h];
+    const line = edgeLine(ctx, strip!, edge);
+    for (const by of slides) {
+      const start = onGrid((across ? fr.x : fr.y) + by, "near");
+      const end = start + (across ? fr.w : fr.h);
+      const at = across ? { ...fr, x: start } : { ...fr, y: start };
+      if (tried.has(key(at, edge))) continue;
+      tried.add(key(at, edge));
+      // The whole of it on this edge, and along wall from end to end.
+      if (start < lo || end > hi || lineBack(line, edge, start, end) === null) continue;
+      if (box === undefined || !rectInRoomBox(at, box)) continue;
+      if (!takeSlide(ctx, room, own)) return { failure: "unverified" };
+      if (fits(at, edge)) return quote(at, edge);
     }
   }
   if (walled && placementsSpent(ctx)) return { failure: "unverified" };
