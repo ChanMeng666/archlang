@@ -125,7 +125,7 @@ function firstSentence(rel: string): string {
   return m[0];
 }
 
-const ids = (xs: readonly string[]): string => xs.map((x) => `\`${x}\``).join(", ");
+const ids = (xs: readonly string[], separator = ", "): string => xs.map((x) => `\`${x}\``).join(separator);
 
 /** What each applicability means to `fix`, joined to its group of codes. */
 const APPLIES: Record<Applicability, (unsafe: string) => string> = {
@@ -192,7 +192,7 @@ export async function renderCapabilities(): Promise<string> {
   if (!tools.some((t) => t.name === "explain")) throw new Error("no `explain` tool: reword the lines that point to it");
   const cliGuide = guide("docs/cli-reference.md");
   const corePkg = (JSON.parse(read("package.json")) as { name: string }).name;
-  const cliOnly = EXPORT_FORMATS.map((f) => f.id).filter((id) => !viaCompile.includes(id));
+  const outsideMcp = EXPORT_FORMATS.map((f) => f.id).filter((id) => !viaCompile.includes(id));
   const optional = EXPORT_FORMATS.filter((f) => !f.zeroDep);
 
   const readOnly = hosted.every(
@@ -251,10 +251,14 @@ export async function renderCapabilities(): Promise<string> {
     "",
     "## Export formats",
     "",
-    ...EXPORT_FORMATS.map(
-      (f) =>
-        `- \`${f.id}\`: ${f.zeroDep ? "no dependency" : `needs the optional \`${"optionalDep" in f ? f.optionalDep : ""}\``}${viaCompile.includes(f.id) ? "" : ", CLI only"}`,
-    ),
+    ...EXPORT_FORMATS.map((f) => {
+      const dependency = f.zeroDep ? "no dependency" : `needs the optional \`${f.optionalDep}\``;
+      if (viaCompile.includes(f.id)) return `- \`${f.id}\`: ${dependency}`;
+      if (f.id === "dxf") return `- \`${f.id}\`: CLI, library (\`toDxf()\`) or playground download, ${dependency}`;
+      if (f.id === "pdf")
+        return `- \`${f.id}\`: vector PDF from the CLI or Node.js library (\`toPdf()\`) ${dependency}. The playground download embeds a raster image.`;
+      throw new Error(`Describe the export paths for ${f.id} outside MCP`);
+    }),
     "",
     npmOnly.length === 0
       ? `\`compile\` returns ${ids(viaCompile)}${viaCompile.includes("png") ? " (`png` only where its optional renderer is installed)" : ""}.`
@@ -266,9 +270,9 @@ export async function renderCapabilities(): Promise<string> {
     "",
     `- ${firstSentence(GUIDES[0])} Text is the only input; the first guide above says how an assistant that sees images writes the text.`,
     `- No tool writes a file or reaches anything outside the server: each returns text${viaCompile.includes("png") ? " (or, for `png`, an image)" : ""}.`,
-    ...(cliOnly.length > 0 ? [`- ${ids(cliOnly)} come only from the CLI, not from \`compile\`.`] : []),
+    ...(outsideMcp.length > 0 ? [`- The MCP \`compile\` tool does not return ${ids(outsideMcp, " or ")}.`] : []),
     ...(optional.length > 0
-      ? [`- ${ids(optional.map((f) => f.id))} need an optional dependency the zero-dependency core does not install.`]
+      ? [`- In Node.js, ${ids(optional.map((f) => f.id))} need an optional dependency the zero-dependency core does not install.`]
       : []),
     `- ${PNG_HOSTED.charAt(0).toUpperCase()}${PNG_HOSTED.slice(1)}`,
     "",
