@@ -343,6 +343,35 @@ describe("curves", () => {
     }
   });
 
+  it("a partition and a door on the far part of a curve past a half circle are cut in there", () => {
+    const r = 1500;
+    for (const deg of [200, 270, 340]) {
+      for (const turned of [deg, -deg]) {
+        const sweep = (turned * Math.PI) / 180;
+        const at = (t: number, k = 1): Point => P(k * r * Math.cos(sweep * t), k * r * Math.sin(sweep * t));
+        const arc: Arc = { center: P(0, 0), r, a: at(0), b: at(1), sweep, start: 0 };
+        const { outline } = join([
+          { thickness: 200, points: [arc.a, arc.b], arcs: [arc], openings: [{ at: at(0.8), width: 600 }] },
+          { thickness: 100, points: [at(0.6), at(0.6, 2)] },
+        ]);
+        const what = `${turned}`;
+        // The door leaves two pieces, both closed; the partition is joined to one of them.
+        expect(outline, what).toHaveLength(2);
+        for (const l of outline) expect(edgeEnd(l[l.length - 1]!), what).toBe(edgeStart(l[0]!));
+        for (const t of [0.05, 0.3, 0.6, 0.95]) expect(insideAny(outline, at(t)), `${what} ${t}`).toBe(true);
+        expect(insideAny(outline, at(0.8)), what).toBe(false);
+        expect(insideAny(outline, at(0.6, 1.5)), what).toBe(true);
+        // No line across the partition where it runs into the curve's outer face.
+        expect(anyEdgeNear(outline, at(0.6, (r + 100) / r), 40), what).toBe(false);
+        // The solid: the ring less the door's sector, two caps, and the partition past the outer face.
+        const solid = outline.reduce((n, l) => n + loopArea(l), 0);
+        const ring = 200 * (r * Math.abs(sweep) - 600 + 200);
+        const partition = 100 * (r + 50 - 100);
+        expect(Math.abs(solid - ring - partition), what).toBeLessThan(100);
+      }
+    }
+  });
+
   it("a curved wall meeting a straight one keeps its arc and loses the crossing lines", () => {
     const arc = arcFromChord(P(4400, 10200), P(1600, 10200), 2000, "cw", false)!;
     const r = join([
