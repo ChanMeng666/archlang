@@ -25,7 +25,7 @@ ArchLang compiles `.arch` text to floor-plan drawings and checks them. This page
 
 The hosted server (https://mcp.archlang.uk/mcp) adds:
 
-- `read_me`: How to use this server. Explain this hosted ArchLang server in one short page: the authoring loop, the size cap, what is unavailable here, how to get an image URL for a plan, and what the server keeps (nothing). Call it first when unsure.
+- `read_me`: How to use this server. Explain this hosted ArchLang server in one page: its version, how to create, change and check a plan with tools alone, the size cap, what is unavailable, image URLs, and what it keeps (nothing). Call it first when unsure.
 
 ## The loop
 
