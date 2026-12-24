@@ -616,6 +616,12 @@ function notesOf(
       zh: `坡屋面或上层楼板下截短或未画的门窗洞口：${openings} 个。`,
       en: `Doors, windows and openings cut short or left out under a pitched roof or the slab above: ${openings}.`,
     });
+  const landing = of("landing-door-stops-at-storey-top").length;
+  if (landing > 0)
+    out.push({
+      zh: `楼梯平台上的门画低了，止于上一层之下：${landing} 扇。`,
+      en: `Doors on a stair landing drawn too low, stopping under the storey above: ${landing}.`,
+    });
   // A wall or a post a piece of which breaks a condition of a sloping top (`footFault`) is drawn without that piece.
   const said = new Set<string>();
   for (const a of of("section-omits-not-collected")) {

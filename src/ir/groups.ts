@@ -429,7 +429,7 @@ export function afterDemolition(
       width: o.width,
       kind: o.kind,
       ownerId: o.id,
-      sill: o.kind === "window" ? o.sill : 0,
+      sill: o.kind === "opening" ? 0 : (o.sill ?? 0),
       head: o.head,
     });
     copies.set(target, copy);
@@ -497,7 +497,7 @@ export function registerOpenings(elements: ResolvedElement[], walls: RWall[]): v
         width: el.width,
         kind: el.kind,
         ownerId: el.id,
-        sill: el.kind === "window" ? el.sill : 0,
+        sill: el.kind === "opening" ? 0 : (el.sill ?? 0),
         head: el.head,
       });
     }

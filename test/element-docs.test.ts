@@ -3,9 +3,18 @@
  * every compile loads, and still on every definition the library exports.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BUILTIN_DEFS } from "../src/elements/defs.js";
-import { BUILTIN_REGISTRY, completion, createRegistry, type ElementDef, hover } from "../src/index.js";
+import {
+  BUILTIN_REGISTRY,
+  clearCache,
+  compile,
+  completion,
+  createRegistry,
+  definition,
+  type ElementDef,
+  hover,
+} from "../src/index.js";
 import { reach } from "./helpers/import-walk.js";
 
 const TEXTS = "src/element-docs.ts";
@@ -43,6 +52,29 @@ describe("element texts", () => {
       expect(said, d.kind).toContain(d.doc);
       for (const p of d.params!) expect(said, d.kind).toContain(p.doc);
       expect(listed.get(d.keyword), d.kind).toBe(d.doc);
+    }
+  });
+
+  it("the editor features read the parse `compile()` made of the same source, not one of their own", () => {
+    const src = 'plan "P" { units mm grid 50 room id=r at (0,0) size 4000x3000 label "R" }';
+    const defs = [BUILTIN_DEFS.find((d) => d.kind === "room")!, BUILTIN_REGISTRY.byKind.get("room")!];
+    const spies = defs.map((d) => vi.spyOn(d, "parse"));
+    const parses = () => spies.reduce((n, s) => n + s.mock.calls.length, 0);
+    try {
+      clearCache();
+      compile(src);
+      expect(parses()).toBe(1);
+      const at = src.indexOf("room") + 1;
+      expect(hover(src, at)).not.toBeNull();
+      completion(src, src.length - 1);
+      definition(src, at);
+      expect(parses()).toBe(1);
+      // The count is live: a registry of the caller's own is parsed with.
+      hover(src, at, createRegistry());
+      expect(parses()).toBe(2);
+    } finally {
+      for (const s of spies) s.mockRestore();
+      clearCache();
     }
   });
 

@@ -1,0 +1,151 @@
+/**
+ * `door … on <stair>.landing [<n>]`: the door stands on a landing of a turning stair, not on the
+ * storey's floor (card RM9.478).
+ *
+ * The landing's height is never written: it is the stair's own ({@link landingRise}), the level
+ * `describe --facts stairs` reports, so a change to the stair moves the door. The door is written on
+ * the storey the stair climbs from (`dir up`) and its `head` stays the height of the doorway itself.
+ *
+ * Stairs resolve after doors, so the clause is noted at resolve ({@link landingNote}) and settled
+ * after the group's last pass ({@link settleLanding}), in the frame it is written in. The settled door
+ * carries `on`, `sill` and `head`; one that is refused (`E_DOOR_LANDING`) stays a door on the floor.
+ *
+ * Settling charges the step meter one step per element of the door's group, before it looks at them, and one per landing
+ * when a hint has to find the one the door is at.
+ */
+
+import type { DoorNode } from "../ast.js";
+import type { TailClause } from "../clause-order.js";
+import { hostHeightAuthored, hostWallHeight } from "../datum.js";
+import { chargeSteps } from "../expr.js";
+import { VERTEX_EPS } from "../geometry/polygon.js";
+import type { RDoor, RStair, RStairPiece } from "../ir.js";
+import { fmt3, fmtMessage } from "../num-format.js";
+import type { ElementDef, ParseCtx, ResolveCtx } from "../registry.js";
+import { drawnRisers, landingRise, rectOfPiece, risersBelow } from "../stair-rise.js";
+import { isBlockStair } from "../vertical.js";
+
+type OnLanding = NonNullable<DoorNode["landing"]>;
+
+const SUFFIX = ".landing";
+
+/** The clause, read only as `on <name>.landing` on the statement's own line, so a binding or a
+ *  component named `on` or `landing` parses as it did. It looks at the tokens, not through
+ *  `isKeyword`, which would add `on` to what a syntax error after any door says it expected. */
+export function landingClause(ctx: ParseCtx, rank: number, keep: (on: OnLanding) => void): TailClause {
+  return {
+    word: "on",
+    rank,
+    at: () => {
+      const name = ctx.peek(1);
+      return (
+        ctx.peek().type === "ident" &&
+        ctx.peek().value === "on" &&
+        name.type === "ident" &&
+        name.value.endsWith(SUFFIX) &&
+        name.line === ctx.peek(-1).line
+      );
+    },
+    read(first) {
+      const { start, line } = ctx.next();
+      const stair = ctx.next().value.slice(0, -SUFFIX.length);
+      const t = ctx.peek();
+      const n = t.type === "number" && t.line === line ? { n: ctx.next().num! } : {};
+      if (first) keep({ stair, ...n, span: { start, end: ctx.peek(-1).end } });
+    },
+  };
+}
+
+/** Does one face of the door's wall touch an edge of `l`, `slack` off at most, along the whole doorway? */
+function against(d: RDoor, l: RStairPiece, slack: number): boolean {
+  const s = d.host;
+  if (!s || s.arc) return false;
+  const r = rectOfPiece(l);
+  const [c, deep, u, wide] = s.a.y === s.b.y ? (["y", "h", "x", "w"] as const) : (["x", "w", "y", "h"] as const);
+  const t = s.thickness / 2;
+  const gap = Math.min(Math.abs(s.a[c] + t - r[c]), Math.abs(s.a[c] - t - r[c] - r[deep]));
+  const half = r[wide] / 2;
+  return s.a[c] === s.b[c] && gap <= slack && Math.abs(d.at[u] - r[u] - half) + d.width / 2 <= half + VERTEX_EPS;
+}
+
+/**
+ * What {@link settleLanding} needs of the clause once the group's stairs have resolved. The wall's
+ * face may stand off the landing by half a `grid`, at least 1 mm, as the foot of outdoor steps may
+ * (`lowerLandings`).
+ */
+export function landingNote(on: OnLanding, host: RDoor["host"], ctx: ResolveCtx): NonNullable<RDoor["_landing"]> {
+  const rise = ctx.storeyHeight;
+  const wall = hostWallHeight(host, ctx.walls, rise);
+  const low = wall < rise && hostHeightAuthored(host, ctx.walls);
+  return { ...on, rise, slack: Math.max(1, ctx.grid / 2), ...(low ? { wall } : {}) };
+}
+
+/**
+ * Stand the door on its landing, or say why it cannot (`E_DOOR_LANDING`); nothing for any other door.
+ * The doorway may pass its host wall's top into the storey above, unless that wall writes a `height`
+ * below the storey's.
+ */
+export const settleLanding: NonNullable<ElementDef["settle"]> = (el, own, diag) => {
+  const d = el as RDoor;
+  const note = d._landing;
+  if (!note) return;
+  chargeSteps(1 + own.length);
+  const { stair: id, span, rise, slack, wall } = note;
+  const say = (why: string, hint: string) => ({
+    severity: "error" as const,
+    message: `Door "${d.id}" on "${id}${SUFFIX}": ${why}`,
+    span,
+    hints: [hint],
+  });
+  const refuse = (why: string, hint: string): void => diag({ code: "E_DOOR_LANDING", ...say(why, hint) });
+  delete d._landing;
+  const v = own.find((e): e is RStair => e.kind === "stair" && e.id === id);
+  if (!v || !isBlockStair(v)) {
+    // A turning stair that was refused keeps no pieces and no width: its own error is the report.
+    if (v?.width !== 0)
+      refuse(
+        "no turning stair here has that id",
+        "Name a stair with a `landing`, written on this storey and in the door's own component.",
+      );
+    return;
+  }
+  if (v.dir === "down")
+    return refuse("the stair is `dir down` here", "Write the door on the storey below, where it is `dir up`.");
+  const { landings } = v;
+  const n = note.n ?? (landings.length === 1 ? 1 : 0);
+  const landing = landings[n - 1];
+  if (!landing || landing.winders !== undefined) {
+    chargeSteps(landings.length);
+    // The landing the door already stands at, if any: following the hint must not move the door.
+    const fits = 1 + landings.findIndex((l) => l.winders === undefined && against(d, l, slack));
+    const level = landings.some((l) => l.winders === undefined);
+    return refuse(
+      landing ? "that landing is `winders`" : `the stair's landings are numbered 1 to ${landings.length}`,
+      fits
+        ? `Write \`on ${id}${SUFFIX} ${fits}\`, the landing the door is at.`
+        : level
+          ? `Write the number of a level landing, from 1 to ${landings.length} as you climb, and put the door at it.`
+          : "This stair has no level landing: take the clause off, or give the stair one.",
+    );
+  }
+  if (!against(d, landing, slack)) {
+    const { at, size } = landing;
+    return refuse(
+      "the wall does not touch the landing along the whole doorway",
+      `The landing is \`at (${fmtMessage(at.x)},${fmtMessage(at.y)}) size ${fmtMessage(size.w)}x${fmtMessage(size.h)}\`: put a face of the wall on its edge, and the doorway between the edge's ends.`,
+    );
+  }
+  const sill = landingRise(risersBelow(v)[n - 1]!, rise, drawnRisers(v));
+  const head = sill + d.head;
+  if (wall !== undefined && head > wall)
+    return diag({
+      code: "E_OPENING_ABOVE_WALL",
+      ...say(
+        `its head is at ${fmt3(head)} mm but its host wall is only ${fmtMessage(wall)} mm tall`,
+        `Raise the host wall's own \`height\`${wall > sill ? ", or lower this `head`" : ""}.`,
+      ),
+    });
+  d.on = { stair: id, landing: n };
+  d.sill = sill;
+  d.head = head;
+};

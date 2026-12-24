@@ -376,6 +376,8 @@ export function resolveAttachment(
   rel?: RelationCtx,
   /** Is the name a pairwise wall the rooms refused (`ResolveCtx.unplacedWall`)? */
   unplacedWall?: (ref: string) => boolean,
+  /** Can the statement stand on a stair landing (a `door`)? The hint then says where that goes. */
+  onLanding = false,
 ): { at: Point; host: WallSegment } | null {
   const matches = wallsNamed(walls, attach.wall);
   if (matches.length === 0) {
@@ -386,6 +388,11 @@ export function resolveAttachment(
         : `${what} is attached \`on ${attach.wall}\` but no wall has that id or category`,
       code: "E_ATTACH_WALL_REF",
       span: attach.span,
+      ...(onLanding && attach.wall.endsWith(".landing")
+        ? {
+            hints: [`Write \`on ${attach.wall}\` after \`width\`: before it, \`on\` names the wall.`],
+          }
+        : {}),
     });
     return null;
   }
@@ -582,6 +589,7 @@ export function resolveOpeningLead(
     (e) => evaluateIn(ctx, e),
     rel,
     ctx.unplacedWall,
+    kind === "door",
   );
   return a ?? none;
 }
