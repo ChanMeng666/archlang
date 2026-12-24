@@ -122,10 +122,12 @@ export function roofsOver(lv: Level, levels: readonly Level[]): Overhead[] {
     const lower = (ps: readonly RoofPlane[]) => ps.map((p) => ({ ...p, z: p.z.map((z) => z - c.drop) }));
     const planes = lower(c.planes ?? r.planes);
     const seams = new Set(c.planes ? valleysOf(r) : []);
-    const wings = !seams.size ? [] : roofs.filter(
-      (o, k) =>
-        !lv.carried?.some((d) => d.level === c.level && d.roof === k) && valleysOf(o).some((key) => seams.has(key)),
-    );
+    const wings = !seams.size
+      ? []
+      : roofs.filter(
+          (o, k) =>
+            !lv.carried?.some((d) => d.level === c.level && d.roof === k) && valleysOf(o).some((key) => seams.has(key)),
+        );
     const built = c.planes ? { built: [r, ...wings].map((o) => ({ ...o, planes: lower(o.planes ?? []) })) } : {};
     const from = {
       level: c.level,

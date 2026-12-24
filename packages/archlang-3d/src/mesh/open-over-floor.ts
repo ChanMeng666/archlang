@@ -58,15 +58,17 @@ export function openOverFloor(
       if (cut.every((s) => s?.under.length === 0)) continue;
       const off = cut.flatMap((s): Polygon[] => s?.clear ?? []).filter((p) => !isNothing(p));
       // A piece whose outlines touch in a point is no prism.
-      if (cut.includes(null) || off.some((p) => !prism(p, 0, 1)))
-        ledger.push(unresolved(id, lv.level));
+      if (cut.includes(null) || off.some((p) => !prism(p, 0, 1))) ledger.push(unresolved(id, lv.level));
       else if ([part.on, off, part.under, part.past, part.raised].every((p) => !p?.length))
         ground.keep(id, "nothing of it is left on the ground");
       else {
         // Keep the original one-pass cut, including its fallback for a mat wholly on a landing.
-        const openedOverSteps = part.openedOverSteps || (landings.length > 0 &&
-          flat.some((p) => landings.some((q) => (cuts.shared(p, q) ?? 0) > 0)));
-        ground.parts.set(id, { ...part, off, openedOverSteps });
+        const before = cuts.refused;
+        const openedOverSteps =
+          part.openedOverSteps ||
+          (landings.length > 0 && flat.some((p) => landings.some((q) => cuts.shared(p, q) !== 0)));
+        if (cuts.refused !== before) ledger.push(unresolved(id, lv.level));
+        else ground.parts.set(id, { ...part, off, openedOverSteps });
       }
     }
   }

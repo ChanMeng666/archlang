@@ -134,7 +134,8 @@ export class StepsPlace {
         const part = ground?.parts.get(o.id);
         const opened = part ? openPart(part, less, floor, onGround) : less([o.polygon], floor);
         // The floor or terrain cut can already have removed the landing (RM9.499).
-        if (opened && !part?.openedOverSteps && (opened === part || (Array.isArray(opened) && opened[0] === o.polygon))) continue;
+        if (opened && !part?.openedOverSteps && (opened === part || (Array.isArray(opened) && opened[0] === o.polygon)))
+          continue;
         if (Array.isArray(opened)) this.atFloor[i]?.set(o.id, opened);
         else if (opened) ground?.parts.set(o.id, opened);
         ledger.push(row(o, lv.level, opened !== undefined));

@@ -117,7 +117,7 @@
 
 ### Fixed
 
-- A roof that ends on a room boundary now competes with one spanning both rooms. The shared wall tops
+- A polygon roof that ends on a room boundary now competes with one spanning both rooms. The shared wall tops
   follow the higher slope in either order. A pointed parapet leaves its terrace open, a separate garden
   wall flush with an annexe adds no strip of roof, and the ledger records a lawn opened over just a stair
   landing. Repeated gables along a row of houses use fewer comparisons. Stair sides, roof crossings,

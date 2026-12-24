@@ -185,8 +185,10 @@ function besideOpen(
         }
       }
       if (along === undefined) unread(p);
-      else if (!along) ends.push([w, p]);
-      else {
+      else if (!along) {
+        // A separate parallel run is not a corner, even if a thicker wall elsewhere extends the strips.
+        if (!near) ends.push([w, p]);
+      } else {
         reach = Math.max(reach, face ? w.thickness : w.thickness / 2);
         const at = strips.get(w.thickness) ?? stripsOf(areas, w.thickness + CLEAR_UM);
         strips.set(w.thickness, at);

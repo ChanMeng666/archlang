@@ -593,17 +593,23 @@ export function layTerrain(
   // What the ground and the surfaces on it are open over, from the height the ground must reach there. A stair that
   // starts at the ground's own height is on it.
   type Dug = { polys: Polygon[]; from: Um; steps?: boolean; of?: { storey: number; order: number } };
+  let hasSteps = false;
   const dug = levels.flatMap((lv, i): Dug[] => {
     const ground = grounds[i];
     return [
       { polys: plates[i] as Polygon[], from: footOf(i) },
       ...lv.outdoor.flatMap((o, order) =>
-        ground?.parts.has(o.id) ? [] : [{ polys: [o.polygon], from: lv.elevation, steps: !!solidSteps(o), of: { storey: i, order } }],
+        ground?.parts.has(o.id)
+          ? []
+          : [{ polys: [o.polygon], from: lv.elevation, steps: !!solidSteps(o), of: { storey: i, order } }],
       ),
       { polys: stairPlans(lv, levels[i + 1]), from: lv.elevation + 1 },
       // Steps stand on their foot, so the ground is open over a flight from the top of its lowest tread up. So is a
       // surface written after them: unlike a deck, treads carry nothing.
-      ...flightsBelow(lv, Number.POSITIVE_INFINITY).map(({ plan, top }): Dug => ({ polys: [plan], from: top, steps: true })),
+      ...flightsBelow(lv, Number.POSITIVE_INFINITY).map(({ plan, top }): Dug => {
+        hasSteps = true;
+        return { polys: [plan], from: top, steps: true };
+      }),
     ];
   });
   const covered = grounds.flatMap((g) => [...(g?.parts.values() ?? [])].flatMap((p) => (p.on ? p.clear : [])));
@@ -649,7 +655,7 @@ export function layTerrain(
           );
         if (!cut) uncut++;
         if (!cut || cut.under.length === 0) return [{ poly, tri }];
-        if (!openedOverSteps && region && cuts.charge(region.length))
+        if (hasSteps && !openedOverSteps && region && cuts.charge(region.length))
           openedOverSteps = region.some((d) => d.steps && d.polys.some((q) => (cuts.shared(poly, q) ?? 0) > 0));
         return cut.clear.filter((p) => !isNothing(p)).map((p) => ({ poly: p, tri }));
       });

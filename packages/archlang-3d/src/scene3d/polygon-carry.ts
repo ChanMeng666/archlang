@@ -261,7 +261,11 @@ function givesWay(
 function atBoundary(a: Acting, area: Area, others: readonly Acting[], cuts: RoofCuts): boolean {
   if (!others.length || a.overhang) return true;
   const outline = a.standing.outline;
-  if (!cuts.charge(1 + (area.polygon.holes?.length ?? 0)) || !cuts.charge(outline.outer.length + cornersOf([area.polygon]))) return false;
+  if (
+    !cuts.charge(1 + (area.polygon.holes?.length ?? 0)) ||
+    !cuts.charge(outline.outer.length + cornersOf([area.polygon]))
+  )
+    return false;
   const length = contact(edged(outline), [edged(area.polygon)], cuts, SEAM_UM);
   if (length === undefined) return false;
   if (length <= SEAM_UM || !a.shapes.size) return true;
@@ -470,7 +474,7 @@ function gridCells(
   // Choose the direction of rise from the first edge with a change in height.
   // It need not be perpendicular to the row. Check every plane against it below.
   const first = roofs[0]?.planes?.[0];
-  if (!first || first.ring.length !== 4) return general;
+  if (first?.ring.length !== 4) return general;
   const origin = first.ring[0] as Pt;
   const rise = first.ring[first.z[0] === first.z[1] ? 3 : 1] as Pt;
   const axis = origin[0] === rise[0] ? 1 : 0;
@@ -519,20 +523,27 @@ function keepWork(lv: Level, { acting, undrawn }: Found, roofs: ReadonlyMap<numb
   const lapping = ranked ? acting : acting.filter(({ record }) => record.outlinedRooms || record.outlinedAreas);
   if (!lapping.length) return 0;
   // Group the unshifted equations only when the planes have the same drop.
-  const common = !lv.carried?.length && !lv.roofs.length &&
-    acting.every(({ record }) => record.drop === acting[0]?.record.drop);
+  const common =
+    !lv.carried?.length && !lv.roofs.length && acting.every(({ record }) => record.drop === acting[0]?.record.drop);
   const cover = (roof: Roof, lines = 0) => ({
     roof,
     box: edged({ outer: roof.ring }).box,
     corners: planeCorners(roof),
     lines,
   });
+  // A cell can see a link from the other end even when its author is outside the piece.
+  const incident = new Map<Roof, number>();
   const over = lapping.map(({ record }) => {
     const source = roofs.get(record.level) as readonly Roof[];
     const roof = source[record.roof] as Roof;
     // At most one new line per pair of planes. The wall can cross these lines as well as the original edges.
     let lines = 0;
-    for (const k of record.higherWith ?? []) lines += (roof.planes?.length ?? 0) * (source[k]?.planes?.length ?? 0);
+    for (const k of record.higherWith ?? []) {
+      const peer = source[k] as Roof;
+      lines += (roof.planes?.length ?? 0) * (peer.planes?.length ?? 0);
+      incident.set(roof, (incident.get(roof) ?? 0) + 1);
+      incident.set(peer, (incident.get(peer) ?? 0) + 1);
+    }
     return cover(roof, lines);
   });
   if (ranked) {
@@ -563,14 +574,17 @@ function keepWork(lv: Level, { acting, undrawn }: Found, roofs: ReadonlyMap<numb
       // Charge the inspection before walking the rings, even if it cannot use the grid.
       work += lines + mine.length + near.length + mine.reduce((n, o) => n + o.roof.ring.length, 0);
       if (work > MAX_KEEP_WORK) return work;
-      const cells = common ? gridCells(
-        p,
-        mine.map((m) => m.roof),
-        near.map((r) => r.polygon),
-        lines,
-        extra,
-      ) : (lines + extra) ** 2;
-      work += cells * (extra + mine.length);
+      const cells = common
+        ? gridCells(
+            p,
+            mine.map((m) => m.roof),
+            near.map((r) => r.polygon),
+            lines,
+            extra,
+          )
+        : (lines + extra) ** 2;
+      const links = mine.reduce((n, o) => n + (incident.get(o.roof) ?? 0), 0);
+      work += cells * (Math.max(extra, links) + mine.length);
     }
     if (work > MAX_KEEP_WORK) break;
   }

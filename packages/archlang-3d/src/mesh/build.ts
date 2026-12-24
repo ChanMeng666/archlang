@@ -2422,10 +2422,13 @@ function levelNodes(
     const top = cutOf(o).some((x) => x.stop) ? Math.min(ceiling, wallTop) : wallTop;
     // Beside the cut and proud of it, the trim stops under the slab above too, and at the part of its
     // wall that does.
-    const plan = host.height > ceiling ? [...(parted.get(o.host)?.plan ?? []), ...slabAbove] : [];
-    const ledges = (parted.get(o.host)?.body ?? []).some((x) => x.free) ? overhead : [];
+    const parts = parted.get(o.host);
+    const plan = host.height > ceiling ? (parts?.plan ?? []) : undefined;
+    const body = parts?.body ?? [];
+    if (!atSlab.charge(body.length)) fallback();
+    const ledges = !unresolved && body.some((x) => x.free) ? overhead : [];
     const level = (p: Polygon): number => {
-      if (meets(p, plan)) return Math.min(ceiling, top);
+      if (plan && (meets(p, plan) || meets(p, slabAbove))) return Math.min(ceiling, top);
       return meets(p, ledges) ? Math.min(host.height, top) : top;
     };
     if (!stepped) return [{ o, t: host.thickness, head, top, topAt: level }];
