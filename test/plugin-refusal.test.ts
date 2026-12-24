@@ -27,7 +27,7 @@ import { clearResolveCache, evaluationSteps, resolveAll } from "../src/ir.js";
 import { isPluginElement } from "../src/ir/side-tables.js";
 import { parse } from "../src/parser.js";
 import { pluginShapeGaps } from "../src/plugin-shape.js";
-import { BUILTIN_REGISTRY } from "../src/registry.js";
+import { BUILTIN_REGISTRY, createRegistry } from "../src/registry.js";
 import { NULL_WORLD } from "../src/world.js";
 
 const def = (kind: string): ElementDef => BUILTIN_REGISTRY.byKind.get(kind)!;
@@ -561,7 +561,10 @@ suite("an element the plugin froze is carried like any other", () => {
     const src = plan("  wall id=w exterior thickness 200 { (0,0) (4000,0) }\n  door on w at 50% width 900");
     const plugin = altered("wall", (r) => r, { yieldsElements: () => [null as any] });
     expect(reports(src, [plugin])).toEqual(["E_PLUGIN_SHAPE"]);
-    const ir = resolvePlan(src, { plugins: [plugin] }).ir!;
+    // The public resolver withholds the IR on any error. Inspect the surviving entries directly.
+    const registry = createRegistry([plugin]);
+    const linked = link(parse(src, registry).plan!, NULL_WORLD, registry);
+    const { ir } = resolveAll(linked.plan, registry, NULL_WORLD);
     expect(ir.walls).toEqual([]);
     expect(ir.elements).toEqual([]);
   });
