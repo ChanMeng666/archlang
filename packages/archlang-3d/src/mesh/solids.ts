@@ -55,6 +55,11 @@ export interface Solid {
   z1: Um;
   /** Present on a solid whose underside slopes; without it the solid is the prism above. */
   foot?: Foot;
+  /**
+   * Present on a solid whose top slopes (card RM9.452): a plane it stays below, `z1` no lower than its highest point
+   * over the ring or a level top that cuts it. A solid with a sloping foot too, a piece of roof, has the two parallel.
+   */
+  head?: Extract<Foot, { kind: "plane" }>;
 }
 
 export type LeftOutWhy = "not-collected" | "under-slope" | "demolished";
