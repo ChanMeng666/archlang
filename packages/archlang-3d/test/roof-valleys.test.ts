@@ -5,7 +5,15 @@
  * own figures. The last group reads a core without the export, by a mock that can be switched off.
  */
 import { describe, expect, it, vi } from "vitest";
-import { adaptPlan, buildMesh, type Mesh3D, type RoofEdge, type Scene3D, validateScene3D } from "../src/index.js";
+import {
+  adaptPlan,
+  buildMesh,
+  drawView,
+  type Mesh3D,
+  type RoofEdge,
+  type Scene3D,
+  validateScene3D,
+} from "../src/index.js";
 import { where } from "../src/mesh/extrude.js";
 import { boardsOf, cheekBoards, heightOf, type StoreyOver } from "../src/mesh/roof.js";
 import { SlabCuts } from "../src/mesh/slab-cuts.js";
@@ -536,6 +544,12 @@ describe("the first review's cases", () => {
     const clear = sky(3000, 4700).scene;
     expect(clear.levels[0]!.roofWindows).toHaveLength(1);
     expect(rows(clear)).toEqual([]);
+    // Neither is drawn on an elevation, and its sheet counts both alike (card RM9.451).
+    for (const x of [3400, 3000]) {
+      const line = `  roof_window id=sky at (${x},4700) width 600 length 800 roof roof_1\n}`;
+      const d = drawView(HOUSE.replace(/\}$/, line), { kind: "elevation", side: "left" });
+      expect(d.ok && d.notes.map((n) => n.en)).toContain("Not drawn: roof windows (1).");
+    }
   });
 
   it("a strip narrower than a board beside the wing goes without one, and the rest keeps its boards", () => {

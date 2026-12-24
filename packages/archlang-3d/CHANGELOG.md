@@ -98,6 +98,10 @@
 
 ### Fixed
 
+- The notes of a section or an elevation say what is missing under a pitched roof as it is (card RM9.451). Roof windows
+  that are not drawn are counted, where only `--json` said so. A wall under the roof that goes up to the floor above is
+  no longer said to end at the roof, an attic's walls are "not drawn, gables included" and not "inside" the roof, and no
+  height is given that no wall or post is drawn up to. What is drawn is the same.
 - A wall dormer that ends under a wing's roof, or runs through it (card RM9.461, #2067, reported by SunboX), is built with
   the wing: the core's valleys are read again, the higher roof is kept, and a board closes each step between the two.
   Before, both roofs were built as declared, one through the other, and a door between the two parts was cut down
