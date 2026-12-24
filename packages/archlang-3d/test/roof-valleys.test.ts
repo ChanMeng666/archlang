@@ -677,7 +677,7 @@ describe("a dormer's side the mesh left open", () => {
       if (!d.ok) throw new Error(d.refusal.message);
       const row = d.assumptions.find((a) => a.rule === "roof-cheek-board-default");
       return {
-        open: (row?.value as { left_open?: number }).left_open ?? 0,
+        open: (row?.value as { left_open?: number } | undefined)?.left_open ?? 0,
         said: d.notes.map((n) => n.en).filter((n) => n.includes("boards")),
       };
     };
