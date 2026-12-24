@@ -662,6 +662,51 @@ function floorLines(
   return out;
 }
 
+/**
+ * Between the carried roofs `over` one floor that stand side by side, one of them with wings run in: the lines along an
+ * axis they share, with the height on each side, as `RoofSeam` has it. Two records of rectangles find theirs without it.
+ */
+export function seamsBetween(over: readonly CarriedRoof[]): RoofSeam[] {
+  if (over.length < 2) return [];
+  const joined = over.map(joinedOf);
+  if (!joined.some(Boolean)) return [];
+  const sides = over.flatMap((c, i) => {
+    // `planeOf` reads a ring and its heights, which is all a record's rectangle has.
+    const faces = joined[i]?.faces.map((f) => f.face) ?? (c.surfaces as unknown as RRoofSurface[]);
+    charge(8 * faces.length);
+    return faces.flatMap((face) => {
+      const plane = planeOf(face);
+      return plane ? sidesOf(face.ring).map((side) => ({ ...side, plane, of: i })) : [];
+    });
+  });
+  charge(sides.length * sides.length);
+  const out: RoofSeam[] = [];
+  for (const a of sides) {
+    if (a.up < 0) continue;
+    for (const b of sides) {
+      if (b.up > 0 || a.of === b.of || a.axis !== b.axis || Math.abs(a.at - b.at) > LEVEL) continue;
+      if (!joined[a.of] && !joined[b.of]) continue;
+      const [from, to] = [Math.max(a.run[0], b.run[0]), Math.min(a.run[1], b.run[1])];
+      if (to - from <= LEVEL) continue;
+      // On the right of the way along the line, y down: the greater y, or the lesser x.
+      const [wing, main] = a.axis === "y" ? [a, b] : [b, a];
+      const point = (v: number): Point => (a.axis === "y" ? { x: v, y: a.at } : { x: a.at, y: v });
+      const line: RoofSeam["line"] = [point(from), point(to)];
+      const heights = ({ plane }: typeof a): [number, number] => [
+        atDblDig(zAt(plane, line[0])),
+        atDblDig(zAt(plane, line[1])),
+      ];
+      const [p, q] = line;
+      const rise = ({ plane, up }: typeof a): number => {
+        const off = a.axis === "y" ? { x: p.x, y: p.y + up } : { x: p.x + up, y: p.y };
+        return atDblDig(zAt(plane, off) - zAt(plane, p));
+      };
+      out.push({ line: [p, q], wing: heights(wing), main: heights(main), rise: [rise(wing), rise(main)] });
+    }
+  }
+  return out;
+}
+
 /** {@link JoinedRoof} of `c`, the record of `self` among the roofs `on` its storey, whose wings end in `ends`. */
 function joinWings(
   c: CarriedRoof,

@@ -1114,8 +1114,10 @@ export interface CarriedJoin {
  * The surface of `kind` a storey above reads under `main`, with the wings of `ends` run in: the higher of the two, as
  * {@link linings} joins two linings, and where the outer planes are read (`roof`) those joined by the same reading.
  * `patches` are the main surface's rectangles as the storey above has them, dormers in place, and `bare` the
- * dormers that leave a hole among them. A wing's lining runs on between its wall centrelines, its outer plane between
- * the wall's outer faces: an overhang is outside the house. A wing that is nowhere higher than `drop`, or whose surface
+ * dormers that leave a hole among them. A wing is read by its lining where that rises above `drop`, whichever the main
+ * roof is read by: beside its outer planes the ceiling is then the wing's lining on to where it meets them. A wing's
+ * lining runs on between its wall centrelines, its outer plane between the wall's outer faces: an overhang is outside the
+ * house. A wing that is nowhere higher than `drop`, or whose surface
  * does not meet the main one, is left out; undefined when all are.
  */
 export function joinCarried(
@@ -1139,11 +1141,13 @@ export function joinCarried(
     const { wing } = f.meeting;
     if (f.meeting.main !== main) continue;
     charge(wing.surfaces!.reduce((n, s) => n + s.ring.length, 0));
-    const own = wing.surfaces!.filter((s) => s.kind === kind).map(read);
+    const lined = wing.surfaces!.some((s) => s.kind === "ceiling" && s.z.some((z) => z > drop + NOISE));
+    const by = lined ? "ceiling" : kind;
+    const own = wing.surfaces!.filter((s) => s.kind === by).map(read);
     if (!own.some((s) => s.z.some((z) => z > drop + NOISE))) continue;
     const [a, b] = f.band;
-    const by = kind === "roof" ? f.half / Math.hypot(b.x - a.x, b.y - a.y) : 0;
-    const out = { x: (b.x - a.x) * by, y: (b.y - a.y) * by };
+    const wider = by === "roof" ? f.half / Math.hypot(b.x - a.x, b.y - a.y) : 0;
+    const out = { x: (b.x - a.x) * wider, y: (b.y - a.y) * wider };
     const band: Found["band"] = [
       { x: a.x - out.x, y: a.y - out.y },
       { x: b.x + out.x, y: b.y + out.y },

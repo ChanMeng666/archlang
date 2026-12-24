@@ -1541,9 +1541,10 @@ the room writes its `height` (its own, or the plan's); over the 3000 mm default 
   `roof-junction`.
 - **A wing's roof that runs into it.** Where that other roof is a wing's and the two
   [meet at valleys](#a-wings-roof-against-the-main-roof), the stretch is no junction: the ceiling is the higher of the
-  two roofs, also further in, up to where the valleys end. A roof read by its outer planes takes the wing's between the
-  wing's outer wall faces (its overhang is outside the house), one read by its lining takes the wing's lining between its
-  wall centrelines. The 0 m line then follows the wing. `headroom`, `woflv` and the `under_roof` of a stair read this
+  two roofs, also further in, up to where the valleys end. The wing is read by its lining, between its wall centrelines,
+  where that rises above this floor, and by its outer planes, between its outer wall faces, where the main roof is read by
+  its own and the wing has no such lining. The 0 m line then follows the wing. Under the wing's overhang, outside those
+  faces, the main roof is read, so the height given there can be too low and is never too high. `headroom`, `woflv` and the `under_roof` of a stair read this
   surface. The stretch stays a `roof-junction` in the cases listed there, and where the main roof is read by its lining
   and the wing's lining does not rise above this floor. The wing's outer roof may do so, but how high the ceiling under
   it is, nobody has said. Lint's floor rules (`W_ROOM_PAST_ROOF`, `W_FLOOR_UNASSIGNED`) say nothing about the stretch

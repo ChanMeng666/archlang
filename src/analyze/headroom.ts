@@ -31,7 +31,8 @@
  * along the strip's side, where the wing's lining stands above the main one.
  *
  * The storeys above read the two roofs joined in the same way (`joinedOf` of `src/analyze/carried-roof.ts`): the bands, the
- * floor with no headroom and the line at threshold 0 are then of the higher of the two.
+ * floor with no headroom and the line at threshold 0 are then of the higher of the two. In a room that goes on under the
+ * wing itself, a line may run along the wall the two share, where the ceilings on its two sides differ (`seamsBetween`).
  *
  * Under a wall dormer (`src/elements/roof-dormers.ts`) the ceiling between its cheeks is the dormer's lining up to
  * where the main one reaches it, and a line may run along a cheek in the same way.
@@ -76,6 +77,7 @@ import {
   carrier,
   dormered,
   joinedOf,
+  seamsBetween,
   type Outline,
   type PlanBox,
   type RoofLayers,
@@ -582,7 +584,7 @@ function carriedStorey(st: Storey, ir: ResolvedPlan, over: readonly CarriedRoof[
     patches,
     // Two roofs over one floor, whichever part of either is over it.
     overlaps: sharedBoxes(over.map(({ box: [x0, y0, x1, y1] }) => ({ x0, y0, x1, y1 }))),
-    seams,
+    seams: [...seams, ...seamsBetween(over)],
     cutters: st.cutters,
     under,
   };

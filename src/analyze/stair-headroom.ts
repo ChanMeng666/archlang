@@ -1,7 +1,8 @@
 /**
  * A stair that arrives under the roof of a storey below (card RM9.298): the clear height over it on the storey
- * where it arrives, read off the carried record `W_ROOM_PAST_ROOF` and `describe --facts headroom` read
- * (`./carried-roof.ts`), so its lines are theirs. `describe --facts stairs` prints it and the stair rule
+ * where it arrives, read off the carried roof `describe --facts headroom` reads (`./carried-roof.ts`), so its lines are
+ * that fact's. `W_ROOM_PAST_ROOF` reads the roof's record alone: where a wing's roof runs into it that rule's line stops
+ * at the junction, and the lines here go on to where the wing stands over them. `describe --facts stairs` prints it and the stair rule
  * `stair-under-roof` (`src/lint/rules/stair-under-roof.ts`) judges it; both call {@link readStairUnderRoof}.
  *
  * **Which stairs.** On storey `i`, a stair arrives when the first run of its id on the nearest storey below
@@ -410,7 +411,7 @@ export function readStairUnderRoof(
   const holesUsed = region.slice(pieces.length);
   const joined = joinedOf(c);
   const leastOver = (q: PlanBox): number => (joined ? leastJoined(joined, q) : least(c, q));
-  charge(4 * c.surfaces.length);
+  charge(4 * (c.surfaces.length + (joined?.faces.length ?? 0)));
   const slope = c.surfaces.some((s) => s.z[0] !== s.z[3]) ? 1 : 0;
   // With a wing run in, the main roof's line goes on to where the wing's roof stands over it. All floor with no headroom is
   // past a line of this axis, so the wing's own, which run up the slope, are never the only one gone past.
@@ -425,7 +426,8 @@ export function readStairUnderRoof(
     beyond({ x: flight.at.x, y: flight.at.y, w: flight.size.w, h: flight.size.h }, edge, 0, a.run.width),
   );
   const headUnderRoof = leastOver(head);
-  const highest = c.surfaces.reduce((m, s) => Math.max(m, ...s.z), 0);
+  // A wing run in may stand higher than a mono-pitch main roof does inside its wall centrelines.
+  const highest = [...c.surfaces, ...(joined?.faces.map((f) => f.face) ?? [])].reduce((m, s) => Math.max(m, ...s.z), 0);
   const across = head[slope + 2]! - head[slope]!;
   const section = sectionOf(c, slope);
   // Each carried section has one continuous run above the floor. For a move or a turn it

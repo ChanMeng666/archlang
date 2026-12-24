@@ -19,6 +19,7 @@ import {
 import { carrier, joinedOf, type JoinedRoof } from "../src/analyze/carried-roof.js";
 import { stairUnderRoofFacts } from "../src/analyze/stair-headroom.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
+import { HEADROOM_LAYER } from "../src/overlays/headroom.js";
 import { pointInPolygon } from "../src/geometry/polygon.js";
 import { planeOf, zAt } from "../src/geometry/roof-plane.js";
 import { TURNS, turnedPlan } from "./helpers/turned-plan.js";
@@ -46,7 +47,12 @@ interface House {
 const lining = ({ ceiling, flat }: Slope): string =>
   `${ceiling === undefined ? "" : ` ceiling ${ceiling}`}${flat === undefined ? "" : ` flat ${flat}`}`;
 /** The attic is of polygons, whole coordinates and no side word but the roofs', so `turnedPlan` can turn it. */
-const plan = ({ floor, main, wings }: House, upper = ""): string => `plan "Attic over a main roof and its wing" {
+const FLOOR = "(0,3000) (10000,3000) (10000,11000) (0,11000)";
+const plan = (
+  { floor, main, wings }: House,
+  upper = "",
+  over = FLOOR,
+): string => `plan "Attic over a main roof and its wing" {
   units mm
   level 1 "Upper floor" height ${floor} {
     wall id=main exterior thickness 300 { (0,3000) (10000,3000) (10000,11000) (0,11000) close }
@@ -61,22 +67,24 @@ ${wings
   .join("\n")}
   }
   level 2 "Attic" height 6000 {
-    room id=attic polygon (0,3000) (10000,3000) (10000,11000) (0,11000) label "Attic" uses living
+    room id=attic polygon ${over} label "Attic" uses living
     ${upper}
   }
 }
 `;
-/** The higher of the roofs over a point of the attic, above its floor; `lined`: their linings. */
+/** How high a slope is `u` in from its wall's centreline: its lining where it has one, else its outer plane. */
+const at = (s: Slope, u: number): number =>
+  s.ceiling === undefined
+    ? s.eaves + tan(s.pitch) * (u + 150)
+    : Math.min(s.ceiling + tan(s.pitch) * (u - 150), s.flat ?? Infinity);
+/** The higher of the roofs over a point of the attic, above its floor. */
 const high = ({ floor, main, wings }: House, x: number, y: number): number => {
-  const lined = main.ceiling !== undefined;
-  const face = lined ? -150 : 150;
-  const at = (s: Slope, u: number): number =>
-    Math.min((lined ? s.ceiling! : s.eaves) + tan(s.pitch) * (u + face), lined ? (s.flat ?? Infinity) : Infinity);
   const all = [at(main, Math.min(y - 3000, 11000 - y))];
   for (const w of wings) {
     const [a, b] = w.x;
     // The outer planes go on between the wing's outer wall faces, the linings between its wall centrelines.
-    if (x < a - (lined ? 0 : 150) || x > b + (lined ? 0 : 150) || y > 7000 !== (w.south === true)) continue;
+    const beyond = w.ceiling === undefined ? 150 : 0;
+    if (x < a - beyond || x > b + beyond || y > 7000 !== (w.south === true)) continue;
     all.push(at(w, w.mono ? (w.south ? 16000 - y : y + 2000) : Math.min(x - a, b - x)));
   }
   return Math.max(...all) - floor;
@@ -205,6 +213,11 @@ const HOUSES: Record<string, House> = {
     main: { ...SUNBOX.main, ceiling: 1500, flat: 4400 },
     wings: [{ ...W, eaves: 2700, ceiling: 2100, flat: 3700 }],
   },
+  "a wing's lining at a main roof with none": { ...SUNBOX, wings: [{ ...W, ceiling: 2600 }] },
+  "a wing's lining with a collar at a main roof with none": {
+    ...SUNBOX,
+    wings: [{ ...W, ceiling: 2700, flat: 3700 }],
+  },
   "a mono-pitch wing's lining": {
     floor: 2000,
     main: { ...SUNBOX.main, ceiling: 1500 },
@@ -257,6 +270,132 @@ suite.each(Object.entries(HOUSES))("%s", (_, house) => {
       expect(Math.min(...beside), `${t} at ${x},${y}`).toBeLessThan(t + 1e-6);
       expect(Math.max(...beside), `${t} at ${x},${y}`).toBeGreaterThan(t - 0.02);
     }
+  });
+});
+
+suite("a wing's lining under this floor, at a main roof with none", () => {
+  it("is not read: the outer planes of both are", () => {
+    const low = { ...SUNBOX, wings: [{ ...W, ceiling: 2000, flat: 2500 }] };
+    expect(attic(plan(low))).toEqual(attic(plan(SUNBOX)));
+  });
+});
+
+/** The attic's floor on over the wing `x` too. */
+const across = ([a, b]: readonly [number, number]): string => {
+  const ring = [
+    [a, -2000],
+    [b, -2000],
+    [b, 3000],
+    [10000, 3000],
+    [10000, 11000],
+    [0, 11000],
+    [0, 3000],
+    [a, 3000],
+  ];
+  return ring
+    .filter(([x, y], i) => ring.findIndex(([u, v]) => u === x && v === y) === i)
+    .map((p) => `(${p.join(",")})`)
+    .join(" ");
+};
+
+suite("one room over the main house and the wing", () => {
+  const LINED: House = {
+    floor: 2600,
+    main: { pitch: 45, eaves: 4000, ceiling: 3900 },
+    wings: [{ x: [3000, 8000], pitch: 20, eaves: 4000, ceiling: 3400 }],
+  };
+  /** The wing's plane is 1000 over the floor all along the shared wall. */
+  const LEVEL: House = {
+    floor: 2600,
+    main: { pitch: 45, eaves: 3700 },
+    wings: [{ x: [3000, 8000], pitch: 10, mono: true, eaves: 3600 - tan(10) * 5150 }],
+  };
+
+  it("has the bands, the floor and the lines worked out by hand", () => {
+    const room = attic(plan(LINED, "", across([3000, 8000])));
+    // The main lining is 1150 over the floor at the shared wall and 2000 850 in from each eaves wall. The wing's is 650
+    // there, 800 at its inner faces, and 1000 at 200 / tan 20° in from those.
+    const u = 150 + 200 / tan(20);
+    const [from2, under1] = [10 * (8 - 1.7), (2 * u * 5000) / 1e6];
+    expect(from2 + under1).toBeCloseTo(63 + 6.995, 3);
+    expect(room).toMatchObject({
+      floor_m2: 105,
+      bands: { from_2_m2: 63, from_1_to_2_m2: 35.01, under_1_m2: 6.99 },
+    });
+    expect([room.uncovered_m2, room.no_headroom_m2]).toEqual([undefined, undefined]);
+    const lines = room.lines!.map(({ threshold_mm: t, from: a, to: b }) => [t, a.x, a.y, b.x, b.y]);
+    // Along the shared wall the ceiling steps from under 1 m to 1150 on either side of the wing's own lines.
+    expect(lines).toEqual([
+      [1000, 3000, 3000, 3699.5, 3000],
+      [1000, 3699.5, -2000, 3699.5, 3000],
+      [1000, 7300.5, 3000, 8000, 3000],
+      [1000, 7300.5, -2000, 7300.5, 3000],
+      [2000, 0, 3850, 10000, 3850],
+      [2000, 0, 10150, 10000, 10150],
+    ]);
+  });
+
+  const over: [string, House][] = [
+    ["the reviewed one", LINED],
+    ["a wing exactly 1000 high all along the wall", LEVEL],
+    ...Object.entries(HOUSES).filter(([, h]) => h.wings.length === 1),
+  ];
+  suite.each(over)("%s", (_, house) => {
+    const w = house.wings[0]!;
+    const src = plan(house, "", across(w.x));
+    it.each(TURNS)("a line runs along the shared wall just where the heights beside it need one: %s", (_name, turn) => {
+      const room = attic(turnedPlan(src, turn));
+      const whole = 80 + (5 * (w.x[1] - w.x[0])) / 1000;
+      expect(room.floor_m2! + (room.no_headroom_m2 ?? 0) + (room.uncovered_m2 ?? 0)).toBeCloseTo(whole, 1);
+      const wingAt = (x: number, y: number): number =>
+        at(w, w.mono ? y + 2000 : Math.min(x - w.x[0], w.x[1] - x)) - house.floor;
+      for (let x = w.x[0] + 7.31; x < w.x[1]; x += 41) {
+        const [main, wing] = [high(house, x, 3000.5), wingAt(x, 2999.5)];
+        if (main <= 0 || wing <= 0) continue;
+        const [px, py] = turn(x, 3000);
+        for (const t of [1000, 2000]) {
+          const on = room.lines!.filter(({ threshold_mm, from: a, to: b }) => {
+            const [dx, dy] = [b.x - a.x, b.y - a.y];
+            const along = (px - a.x) * dx + (py - a.y) * dy;
+            const off = Math.abs((px - a.x) * dy - (py - a.y) * dx) / Math.hypot(dx, dy);
+            return threshold_mm === t && off < 0.01 && along > 0 && along < dx * dx + dy * dy;
+          });
+          expect(on.length, `${t} at x ${x}: ${main} and ${wing}`).toBe(main >= t === wing >= t ? 0 : 1);
+        }
+      }
+    });
+  });
+});
+
+suite("the headroom overlay over an attic with a wing run in", () => {
+  /** The strokes on the attic's page for its headroom lines. */
+  const drawn = (src: string) =>
+    compile(src, { overlays: ["headroom"], noCache: true })
+      .pages!.find((p) => p.level === 2)!
+      .scene.nodes.flatMap((n) =>
+        n.layerName === HEADROOM_LAYER && n.prim.t === "line" ? [[n.prim.a, n.prim.b]] : [],
+      );
+  const ends = (ls: readonly (readonly { x: number; y: number }[])[]) =>
+    ls
+      .map((l) =>
+        l
+          .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
+          .sort()
+          .join(" "),
+      )
+      .sort();
+  const facts0 = (src: string, least: number) =>
+    ends(attic(src).lines!.flatMap((l) => (l.threshold_mm <= least ? [[l.from, l.to]] : [])));
+
+  it("draws every line of the fact where both are lined, and the 0 m lines alone where not", () => {
+    for (const name of ["linings", "a mono-pitch wing's lining"]) {
+      const src = plan(HOUSES[name]!);
+      expect(facts0(src, 2000).length).toBeGreaterThan(5);
+      expect(ends(drawn(src)), name).toEqual(facts0(src, 2000));
+    }
+    const bare = plan(SUNBOX);
+    expect(facts0(bare, 0)).toHaveLength(5);
+    expect(ends(drawn(bare))).toEqual(facts0(bare, 0));
   });
 });
 
@@ -386,6 +525,35 @@ suite("a stair that comes up under the wing's roof", () => {
     // From x 3200 to 5700 at y 5000 to 5900: the main plane is 1050 up at its near side, and the wing's 350 at x 3200.
     const src = stair(3200, 5000, "2500x900");
     expect(under(src)).toMatchObject({ flight_at_most_mm: 1050 });
+  });
+
+  it("under the wing's lining, though the main roof has none: 300 lower than its outer plane", () => {
+    const src = stair(5050, 3300).replace("eaves 2600", "eaves 2600 ceiling 2600");
+    // The lining is 2600 at the inner face, 300 in from the outer one: 1900 beside the ridge.
+    expect(under(src)).toEqual({ roof_level: 1, unlined: true, head_at_most_mm: 1900, flight_at_most_mm: 1900 });
+  });
+
+  it("does not say the roof is nowhere high enough where only the wing's part of it is", () => {
+    const house: House = {
+      floor: 2600,
+      main: { pitch: 30, eaves: 2700 },
+      wings: [{ x: [2000, 8000], pitch: 20, eaves: 2700, mono: true }],
+    };
+    const drawn = "stair id=s at (300,3300) size 900x2500 dir";
+    const src = plan(house, `${drawn} down`)
+      .replace("main ridge x", "main rise down")
+      .replace("    roof overhang 400 wall main", `    ${drawn} up\n    roof overhang 400 wall main`);
+    // Both rise away from the wing. At the far wall's centreline, y 11000, the main plane is 8150 in from its outer face
+    // and the wing's 13150: the wing's is still higher, and the two meet over the overhang.
+    expect([8150 * tan(30), 13150 * tan(20)].map((z) => Math.round(100 + z))).toEqual([4805, 4886]);
+    const low = (limit: number) =>
+      lint(src, { ruleset: { stairHeadroomMm: limit } }).find((x) => x.code === "W_STAIR_HEADROOM_LOW")!;
+    expect(low(4850).message).not.toContain("everywhere inside the wall centrelines");
+    expect(low(4850).hints![0]).not.toContain("no place inside the wall centrelines is high enough");
+    // Past the wing's height too, no place is.
+    expect(low(4900).message).toContain(
+      "everywhere inside the wall centrelines, at most 4886.21 mm at its highest there",
+    );
   });
 
   it("finds a way for a stair that fits only under the wing", () => {
