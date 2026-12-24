@@ -13,7 +13,7 @@
 import type { Assumption, Level, Polygon, Pt, Wall } from "../scene3d/types.js";
 import { type Contact, contact, type Edged, edged } from "../scene3d/undrawn.js";
 import { passes, tidyRings } from "./extrude.js";
-import { assumedHeight } from "./flat-roof.js";
+import { assumedHeight, wideParts } from "./flat-roof.js";
 import { planeBands } from "./proud.js";
 import {
   coversRoom,
@@ -24,7 +24,6 @@ import {
   thinStrip,
   type WallPart,
 } from "./roof.js";
-import { wideParts } from "./roof-width.js";
 import { BoxIndex } from "./plan-index.js";
 import { boxOf, planArea } from "./slab.js";
 import { SlabCuts } from "./slab-cuts.js";

@@ -136,9 +136,6 @@ import {
   where as ringWhere,
 } from "./extrude.js";
 import { capsOf } from "./caps.js";
-import { outsideChain, sharedStack, stackCovers, toCentre } from "./shared-flue.js";
-import { ThroughVoid } from "./through-void.js";
-import { wideParts } from "./roof-width.js";
 import { besidePlanes, type BesideRoof, besideRoof, layBeside } from "./roof-beside.js";
 import { BoxIndex } from "./plan-index.js";
 import { SlabCuts } from "./slab-cuts.js";
@@ -167,6 +164,10 @@ import {
   isSliver,
   overWall,
   planArea,
+  outsideChain,
+  sharedStack,
+  stackCovers,
+  toCentre,
   POST_REACH,
   inRing,
   lessVoids,
@@ -178,7 +179,7 @@ import {
 import { BYPASS_LEAF_MM, glazedPanel, slidLeaves } from "./door-slide.js";
 import { storeyTrim, type TrimInput } from "./openings.js";
 import { railObstacles, STAIR_DETAIL, stairDetail, stairParts, winderSlabDepth } from "./stair.js";
-import { assumedHeight, flatHeight, type FlatHeight, gapUnder, ROOF_MM } from "./flat-roof.js";
+import { assumedHeight, wideParts, flatHeight, type FlatHeight, gapUnder, ROOF_MM } from "./flat-roof.js";
 import {
   CORE_POST_PITCH_MM,
   BALCONY_RAIL_HEIGHT_MM,
@@ -230,6 +231,7 @@ import {
   roofParts,
   type StoreyOver,
   thinStrip,
+  ThroughVoid,
   type Underside,
   type RoofField,
   type WallPart,
@@ -627,8 +629,8 @@ function flue(w: Level["walls"][number], lv: Level, cuts: Pick<RoofCuts, "charge
 
 /**
  * The stacks beside one of a row (card RM9.440): `w` was left without the side it shares with them, and closed
- * against their outer faces it goes round more than itself and round no room. {@link flue} finds the one closed stack
- * such a side can lie on; here it lies on one that is open itself, or half on each of two. Empty when there is none.
+ * against their outer faces it goes round more than itself and round no room. Its side may lie half on each
+ * of two stacks, or against one whose own closure is unknown. Empty when there is none.
  */
 function besides(w: Level["walls"][number], lv: Level, charge: (n: number) => boolean): Level["walls"][number][] {
   const alone = (o: Level["walls"][number]): readonly Pt[] | undefined =>
@@ -3116,12 +3118,13 @@ function levelNodes(
         const met = meets([stack.plan]);
         if (met === false) continue;
         const value = { level: stack.level, wall: stack.wall };
+        const refused = chimneys.flat.refused;
         const covered =
-          met && chimneys.flat.charge(pieces.length)
-            ? pieces.every((q) => stackCovers(q.outer, stack.plan, chimneys.flat) ?? false)
-            : undefined;
+          met &&
+          chimneys.flat.charge(pieces.length) &&
+          pieces.every((q) => stackCovers(q.outer, stack.plan, chimneys.flat));
         if (covered) continue;
-        if (covered === undefined)
+        if (met === undefined || chimneys.flat.refused !== refused)
           roofRow("roof-chimney-cut-unresolved", "opening", {
             ...value,
             reason: "chimney check exceeds geometry budget",

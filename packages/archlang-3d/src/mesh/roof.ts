@@ -19,7 +19,7 @@ import earcut from "earcut";
 import { overlapArea, type Tri, triangles, trianglesOverlap } from "../scene3d/overlap.js";
 import type { Level, Polygon, Pt, Roof, RoofEdge, RoofPlane, Wall } from "../scene3d/types.js";
 import { splitTJunctions, tidyRings, where } from "./extrude.js";
-import { cutUnder, type SlabSplit } from "./slab.js";
+import { cutUnder, rectPolygon, type SlabSplit } from "./slab.js";
 import {
   drawAs,
   type DrawnAs,
@@ -1365,7 +1365,8 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
       const covered = c.faces.reduce((s, f) => s + overlapArea(poly, { outer: [...f.ring] }), 0);
       // A wall split at a joint can leave an entire piece smaller than the
       // overlap tolerance. A slope covering that piece still cuts it down.
-      if (covered <= OVERLAP_MIN_UM2 && !(thickness && covered > 0 && areaOf(poly) <= covered + 1)) return [];
+      if (covered <= OVERLAP_MIN_UM2 && !(thickness && covered > 0 && Math.round(areaOf(poly)) <= Math.round(covered)))
+        return [];
       if (!c.rooms) return [c];
       // Keep face contacts within the same rounding tolerance as sharesFace.
       // A proud sill can miss the room that owns the wall. Use the wall for the room mask
@@ -1800,4 +1801,53 @@ export function contour(f: Face, level: number, cells: readonly Cell[], pts: Poi
   const p: Pt = [o[0] + gx * t, o[1] + gy * t];
   const l = Math.sqrt(g2);
   return [p, [p[0] - (gy / l) * 1e6, p[1] + (gx / l) * 1e6]];
+}
+
+/** A stack written below a void reaches the next storey's own roofs.
+ * Require the whole outside section in the void and check the slab as
+ * actually built too. A rejected void or a partly stopped wall cannot
+ * open a roof. All heights here are absolute until the roof query. */
+export interface RisingStack {
+  level: number;
+  wall: string;
+  top: number;
+  plan: Polygon;
+}
+
+export class ThroughVoid {
+  private readonly stacks = new Map<Level, RisingStack[]>();
+  private readonly fields = new Map<Level, RoofField | undefined>();
+
+  at(level: Level): readonly RisingStack[] {
+    return this.stacks.get(level) ?? [];
+  }
+
+  admits(upper: Level, plan: Polygon, slab: readonly Polygon[], cuts: SlabCuts): boolean {
+    if (!cuts.charge(upper.voids.length + slab.length + plan.outer.length)) return false;
+    const openings = upper.voids.map(({ at: [x, y], size: { w, h } }) => rectPolygon([x, y, x + w, y + h]));
+    if (!cuts.covers(plan.outer, openings)) return false;
+    for (const p of slab) {
+      const area = cuts.shared(p, plan);
+      if (area === undefined || area > OVERLAP_MIN_UM2) return false;
+    }
+    return true;
+  }
+
+  /** Keep the same stack for any flat roof, whose height is only known when laid. */
+  add(upper: Level, stack: RisingStack, cuts: RoofCuts): Map<Roof, Underside> | undefined {
+    const list = this.stacks.get(upper) ?? [];
+    list.push(stack);
+    this.stacks.set(upper, list);
+    if (!cuts.charge(upper.roofs.length)) return;
+    let edges = 0;
+    for (const r of upper.roofs) {
+      if (!cuts.charge(r.planes?.length ?? 0)) return;
+      for (const p of r.planes ?? []) edges += p.ring.length;
+    }
+    if (!cuts.charge((edges + stack.plan.outer.length) ** 2)) return;
+    if (!this.fields.has(upper)) this.fields.set(upper, roofField(upper.roofs));
+    const ranges = new Map<Roof, Underside>();
+    this.fields.get(upper)?.underside([stack.plan], ranges);
+    return ranges;
+  }
 }
