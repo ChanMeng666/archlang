@@ -43,6 +43,7 @@ describe("eye-level navigation", () => {
     const start = floor.place(4100, 4650, 0, 0)!;
     const door = floor.place(3050, 4650, 0, 0)!;
     expect(door?.position).toEqual([3050, 1600, 4650]);
+    expect(floor.overheadLandings).toHaveLength(1);
     expect(floor.move(start, 0, -1050)).toEqual(door);
     expect(floor.resume(door)).toEqual(door);
     expect(search([floor], start, door)).toEqual([start, door]);
@@ -61,6 +62,8 @@ describe("eye-level navigation", () => {
     expect(clear?.position).toEqual([3300, 1100, 4650]);
     expect(floor.move(clear, 0, -500).position[0]).toBeGreaterThan(3100);
     expect(floor.barriers).toContainEqual({ outer: level.stairs[0]!.landings![1]!.winders![0] });
+    // The locator outlines the same full turn even where one wedge blocks the walk.
+    expect(floor.overheadLandings).toEqual(walkFloor(hall()).overheadLandings);
   });
 
   it("uses the actual storey gap only on the floor below, even with just a down declaration", () => {
@@ -77,10 +80,37 @@ describe("eye-level navigation", () => {
     ]) {
       expect(low!.place(3050, 4650, 0, 0)?.position).toEqual([3050, 5600, 4650]);
       expect(high!.place(3050, 4650, 0, 0)).toBeUndefined();
+      expect(high!.overheadLandings).toEqual([]);
     }
     expect(walkFloor(lower).place(3050, 4650, 0, 0)).toBeUndefined();
     const legacy = { ...base.stairs[0]!, flights: undefined, landings: undefined };
     expect(walkFloor({ ...base, stairs: [legacy] }).place(3050, 4650, 0, 0)).toBeUndefined();
+  });
+
+  it.each(["up", "down"] as const)("keeps both climbs on a middle floor with stacked %s stairs of one id", (dir) => {
+    const base = hall();
+    const outgoing = { ...base.stairs[0]!, dir };
+    const incoming = { ...levels("turning-stair")[0]!.stairs[0]!, dir };
+    const middle = (first: typeof incoming) =>
+      walkBuilding([
+        { ...base, stairs: dir === "up" ? [first] : [] },
+        { ...base, level: 2, elevation: base.storeyHeight, stairs: [dir === "up" ? outgoing : first] },
+        { ...base, level: 3, elevation: 2 * base.storeyHeight, stairs: dir === "up" ? [] : [outgoing] },
+      ])[1]!;
+    const floor = middle(incoming);
+    expect(floor.place(3050, 4650, 0, 0)?.position).toEqual([3050, 4800, 4650]); // high outgoing turn
+    expect(floor.place(1500, 4400, 0, 0)).toBeUndefined(); // low outgoing turn
+    expect(floor.place(3130, 600, 0, 0)).toBeUndefined(); // incoming landing
+    // No void. Even directly below a high turn, the arriving stair still guards its edge.
+    const overlap = middle(outgoing);
+    expect(overlap.place(3050, 4650, 0, 0)).toBeUndefined();
+    const approach = overlap.place(4100, 4650, 0, 0)!;
+    expect(overlap.move(approach, 0, -1050).position[0]).toBeGreaterThan(3550);
+  });
+
+  it("allows the walk under the ferry terminal's high core landing", () => {
+    const ground = walkBuilding(levels("showcase/ferry-terminal"))[0]!;
+    expect(ground.place(34250, 8600, 0, 0)?.position).toEqual([34250, 1600, 8600]);
   });
 
   it("admits exactly the required finished clearance under a level landing, but no less", () => {
@@ -121,6 +151,7 @@ describe("eye-level navigation", () => {
     const stairs = Array.from({ length: 2499 }, (_, i) => ({ ...level.stairs[0]!, id: `s${i}` }));
     const floor = walkFloor({ ...level, stairs });
     expect(floor.barriers).toHaveLength(stairs.length * (1 + 7));
+    expect(floor.overheadLandings).toHaveLength(stairs.length);
     expect(floor.place(1500, 1500, 0, 0)).toBeUndefined();
     expect(floor.place(4000, 1500, 0, 0)).toBeDefined();
   }, 30_000);
