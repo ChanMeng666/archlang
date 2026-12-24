@@ -354,10 +354,11 @@ describe("roof windows in the built roof", () => {
       expect(notes(without(fixture("gable")), side)).toEqual([]);
     }
     expect(notes(small, "bottom")).toEqual(said(1));
-    // One marked for demolition is not there to be missed; beside it the others are counted.
+    // One marked for demolition is not there to be missed: a sentence of its own says so, and the others are counted.
+    const OUT = ["未画待拆除的天窗。", "Not drawn: roof windows to be demolished."];
     const gone = fixture("gable").replace("status new", "status demolish");
-    expect(notes(gone, "bottom")).toEqual(said(1));
-    expect(notes(gone.replace(/(roof_window id=northLight .*)$/m, "$1 status demolish"), "bottom")).toEqual([]);
+    expect(notes(gone, "bottom")).toEqual([...said(1), ...OUT]);
+    expect(notes(gone.replace(/(roof_window id=northLight .*)$/m, "$1 status demolish"), "bottom")).toEqual(OUT);
     // Every storey's: two on the lower one, one on the upper.
     const body = (id: string, more = ""): string => `
       wall id=${id} exterior thickness 200 { (500,500) (11500,500) (11500,7500) (500,7500) close }
