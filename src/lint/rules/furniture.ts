@@ -566,13 +566,17 @@ export const fixtureWrongRoom: LintRule = {
   layer: "validity",
   stage: "fixtures",
   codes: ["W_FIXTURE_WRONG_ROOM"],
-  check({ furniture, roomRects, rooms, nameOf, at }: LintContext): Diagnostic[] {
+  check({ furniture, roomRects, rooms, nameOf, at, building, skip }: LintContext): Diagnostic[] {
+    const pairs = pairAllowance(building.planSteps);
     const out: Diagnostic[] = [];
     for (const f of furniture) {
       if (f.room === undefined) continue;
       const rect = roomRects.get(f.room);
       if (!rect) continue;
+      // Four point tests and four edge crossings per ring edge, then the name lookup on a miss.
+      if (!pairs.take(pairReads(8 * (rect.poly?.length ?? 4)))) break;
       if (!rectInRoomBox(rectOf(f), rect)) {
+        if (!pairs.take(PAIR_WARNING_STEPS + pairReads(rooms.length))) break;
         const name = f.label ?? f.category;
         const declared = rooms.find((r) => r.id === f.room);
         out.push({
@@ -584,6 +588,7 @@ export const fixtureWrongRoom: LintRule = {
         });
       }
     }
+    filePairSkips(skip, pairs);
     return out;
   },
 };

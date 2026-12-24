@@ -438,16 +438,17 @@ describe("a rising block is read to the height asked", () => {
     hallPlan(`${stairBlock(CLEAR_L)}\n${piece(x, w)}`, head);
 
   it("the high end of the last flight is passed under; its low end is not", () => {
-    // 2000 of 2750 mm is 1745 of the 2400 mm of flights: all of the first, 1000, and 745 of the
-    // second, which runs west from x 2500. So it stands in the way from x 1755 on.
+    // The 5 + 6 risers rise 250 mm each. At 2000 mm we are 3 risers into the second flight,
+    // halfway along its 1400 mm run west from x 2500. The wardrobe ending at x 1800 just touches.
     expect(of(onHigh(1200, 500), FURNITURE)).toEqual([]);
-    const [d] = of(onHigh(1700, 100), FURNITURE);
+    expect(of(onHigh(1700, 100), FURNITURE)).toEqual([]);
+    const [d] = of(onHigh(1745, 100), FURNITURE);
     expect(d!.message).toContain("it covers 45 × 600 mm of the flight, where less than 2000 mm of headroom is left.");
-    expect(d!.hints![0]).toContain("(x 1755–2500, y 1100–2100)");
+    expect(d!.hints![0]).toContain("(x 1800–2500, y 1100–2100)");
   });
 
   it("with no height authored it reads 3000 mm, which can only quiet it", () => {
-    // 2000 of 3000 mm is 1600 of 2400 mm: 600 of the second flight, from x 1900 on.
+    // At 3000 mm rise, 2000 mm is 7⅓ risers up, or 2⅓ of the last 6. The cutoff rounds to x 1956.
     expect(of(onHigh(1800, 90, ""), FURNITURE)).toEqual([]);
     expect(of(onHigh(1800, 90), FURNITURE).length).toBe(1);
   });
