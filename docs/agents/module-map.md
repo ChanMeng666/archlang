@@ -564,6 +564,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | Module | Summary | Budget |
 | --- | --- | --- |
 | `adjacency.ts` | Each room's `adjacent` list for `describe()`: {@link roomAdjacency}, which asks `roomsAdjacent` of only the pairs that can touch, and the all-pairs definition it falls back to (first moved from `src/describe.ts`, since rewritten to charge… | charges the step meter |
+| `analysis-meter.ts` | A shared step budget for one of describe()'s opt-in facts. | none |
 | `caption.ts` | The caption sentence: `describe()`'s `caption`, and the accessible drawing's `<desc>`, which `compile()` writes from the resolved plan ({@link captionForPlan}, {@link levelCaptions}). | none |
 | `fabric.ts` | The fabric `diffPlans` compares and `describe()` never reports: each wall and each opening's host, read from the same resolve as the summary (moved verbatim from `src/describe.ts`). | none |
 | `furniture.ts` | The `furniture` list of a `describe()` summary: {@link furnitureSummaries}, one {@link FurnitureSummary} per piece, with the `clear` zone facts when a piece declares one. Moved out of `summarize`. | none |

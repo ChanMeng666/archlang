@@ -139,7 +139,8 @@ import type {
   SceneSummary,
 } from "./describe/types.js";
 import { type Adjacency, MAX_ADJACENCY_PLAN_STEPS, meteredAdjacency } from "./describe/adjacency.js";
-import { analysisMeter, noteAnalysisSteps } from "./analysis-steps.js";
+import { noteAnalysisSteps } from "./analysis-steps.js";
+import { analysisMeter } from "./describe/analysis-meter.js";
 import { roomSummaries } from "./describe/rooms.js";
 import { doorSummaries, openingSummaries, windowSummaries } from "./describe/openings.js";
 import { copyFurnitureRows, furnitureSummaries } from "./describe/furniture.js";
@@ -1215,7 +1216,7 @@ export function summarizeResolved(
     }
     if (syntax) {
       const run = syntax(() => syntaxFacts(access));
-      result.syntax = "value" in run ? run.value : { ...run, k: null, cycleRank: null, rooms: [] };
+      result.syntax = "value" in run ? run.value : { ...run, k: 0, cycleRank: 0, rooms: [] };
     }
     if (statements && opts.facts?.includes("depends")) result.depends = dependsFacts(storey, statements);
     return result;
@@ -1256,7 +1257,8 @@ export function summarizeResolved(
     adjacencies,
     pieces,
   );
-  Object.assign(top, perLevel ? topFacts : analyses(ir, top.access));
+  // The summary and levels[0] expose independent values even though the readers ran just once.
+  Object.assign(top, perLevel ? structuredClone(topFacts) : analyses(ir, top.access));
   // RM9.2: on two or more storeys every caption leads with the building's figures; the top level
   // repeats the lowest storey's, as every top-level fact does. Assigned in place, so the key keeps
   // its position.
@@ -1307,7 +1309,7 @@ export function summarizeResolved(
       perLevel.forEach((l, i) => {
         if (onlyIndex === undefined || i === onlyIndex) l.stairs = readers.stairSteps(levels[i]!.ir, under[i]);
       });
-      top.stairs = perLevel[onlyIndex ?? 0]?.stairs;
+      top.stairs = structuredClone(perLevel[onlyIndex ?? 0]?.stairs);
     } else top.stairs = readers.stairSteps(ir);
   }
   // RM9.73: the clear-height bands under a declared lining, after the stairs, on each storey and the

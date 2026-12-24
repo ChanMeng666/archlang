@@ -43,7 +43,7 @@ import type { Point } from "../ast.js";
 import type { BBox } from "../geometry/rect.js";
 import { ceilingOf, type ResolvedPlan, type RStair, type RVoid } from "../ir.js";
 import { beyond } from "../lint/stair-facts.js";
-import { analysisMeter } from "../analysis-steps.js";
+import { analysisMeter } from "../describe/analysis-meter.js";
 import { clipToConvex } from "../geometry/polygon.js";
 import { planeOf, zAt } from "../geometry/roof-plane.js";
 import { clipToBox, ringArea2 } from "../geometry/slab-area.js";

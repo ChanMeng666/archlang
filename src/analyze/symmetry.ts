@@ -167,7 +167,7 @@ export interface MirrorRepeat {
 
 export type Repeat = TranslationRepeat | MirrorRepeat;
 
-/** `describe().symmetry`. A layer is `null` when it holds nothing. */
+/** `describe().symmetry`. Unless omitted, a `null` layer holds nothing. */
 export interface SymmetryFacts {
   /** When present the layers and repeats are empty because the plan ran out of steps. */
   omitted?: "budget";
@@ -892,7 +892,7 @@ function motifOf(id: string, floor: Rec<IP>, furn: readonly Rec<IP>[], keys: Map
       return moved;
     };
     const key = [recKey(move(floor)), ...furn.map((r) => recKey(move(r))).sort()].join("\n");
-    // Compare integers in the room-pair scan, even for long, nearly identical rings.
+    // Look up reflected classes by integer, even for long, nearly identical rings.
     if (!keys.has(key)) keys.set(key, keys.size);
     return { key: keys.get(key)!, anchor };
   };
@@ -1001,12 +1001,17 @@ function repeatsOf(rooms: readonly RRoom[], furniture: readonly RFurniture[]): R
     const across = (p: IP): number => (axis === "x" ? p.y : p.x);
     const next = new Map<string, { to: Motif; line: number }>();
     const hasPrev = new Set<string>();
+    chargeSteps(motifs.length); // One reflected class lookup per room on this axis.
     for (const a of [...motifs].sort(byYX)) {
+      const key = a.mirrorKey[axis];
+      if (key === a.key) continue; // A self-mirror would repeat by translation.
+      const candidates = classes.get(key);
+      if (!candidates) continue;
+      // Class members retain source order, including ties for the nearest mirror.
+      const ra = a.mirrorAnchor[axis];
       let best: { to: Motif; line: number } | null = null;
-      chargeSteps(motifs.length);
-      for (const b of motifs) {
-        if (b === a || b.key === a.key || b.key !== a.mirrorKey[axis]) continue;
-        const ra = a.mirrorAnchor[axis];
+      chargeSteps(candidates.length);
+      for (const b of candidates) {
         if (across(b.anchor) !== across(ra)) continue;
         const L = along(b.anchor) - along(ra); // = twice the line's doubled position
         if (along(b.anchor) <= along(a.anchor)) continue;

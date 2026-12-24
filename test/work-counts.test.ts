@@ -374,18 +374,36 @@ suite("describe opt-in work (RM9.497)", () => {
     expect(r.status).toBe(0);
     const s = JSON.parse(r.stdout);
     expect(s.ok).toBe(true);
-    expect(s.syntax).toEqual({ omitted: "budget", k: null, cycleRank: null, rooms: [] });
+    expect(s.syntax).toEqual({ omitted: "budget", k: 0, cycleRank: 0, rooms: [] });
     expect(s.symmetry.layers.rooms).not.toBeNull();
   }, 30_000);
 
+  it("charges both reflected classes but still finds the alternating mirror run", () => {
+    // Reflecting either parallelogram about x or y gives the other up to translation.
+    const pairs = 800;
+    const ir = resolvePlan(`plan "Mirrors" {
+      for i in 0..${pairs} {
+        room polygon (i*8000,0) (i*8000+2000,0) (i*8000+3000,3000) (i*8000+1000,3000)
+        room polygon (i*8000+7000,0) (i*8000+5000,0) (i*8000+4000,3000) (i*8000+6000,3000)
+      }
+    }`).ir!;
+    const run = withStepMeter(0, () => symmetryFacts(ir));
+    expect(run.used).toBeGreaterThan(2 * ir.elements.length * pairs);
+    expect("value" in run && run.value.repeats).toContainEqual(
+      expect.objectContaining({ kind: "mirror", axis: "x", count: 2 * pairs }),
+    );
+  }, 30_000);
+
   it("shares the symmetry budget across levels but --level can read either floor on its own", async () => {
-    const row = "for i in 0..1150 { room at (i*4000,0) size 3000x3000 }";
+    // Self-mirrors repeat by translation. Scanning all room pairs would exhaust even the first floor.
+    const row = "for i in 0..3500 { room at (i*4000,0) size 3000x3000 }";
     const input = `plan "Two" { level 0 { ${row} } level 9 { ${row} } }`;
     const opts = { facts: ["symmetry"] } as const;
     const base = countAnalysisSteps(() => describe(input)).steps;
     const { value, steps } = countAnalysisSteps(() => describe(input, opts));
     expect(value.ok).toBe(true);
     expect(value.symmetry?.layers.rooms).not.toBeNull();
+    expect(value.symmetry?.repeats).toMatchObject([{ kind: "translate", count: 3500 }]);
     expect(value.levels![1]!.symmetry?.omitted).toBe("budget");
     expect(steps - base).toBe(MAX_EVAL_STEPS);
     const r = await runArch(
@@ -420,6 +438,14 @@ suite("describe opt-in work (RM9.497)", () => {
     const whole = countAnalysisSteps(() => describe(src, opts));
     const selected = countAnalysisSteps(() => describeForLevel(src, opts, 3));
     expect(whole.value.ok).toBe(true);
+    const nodes: number = whole.value.syntax!.k;
+    const rank: number = whole.value.syntax!.cycleRank;
+    expect(nodes).toBeGreaterThan(0);
+    expect(rank).toBeGreaterThanOrEqual(0);
+    const lowest = whole.value.levels![0]!;
+    expect(whole.value.symmetry!.layers).not.toBe(lowest.symmetry!.layers);
+    expect(whole.value.syntax!.rooms).not.toBe(lowest.syntax!.rooms);
+    expect(whole.value.stairs![0]).not.toBe(lowest.stairs![0]);
     expect(selected.steps).toBeLessThan(whole.steps);
     const [lower, attic] = selected.value.levels!;
     for (const k of ["symmetry", "syntax", "depends", "stairs"] as const) {

@@ -65,16 +65,15 @@ export interface SyntaxRoom {
 }
 
 /** `describe().syntax`. */
-export type SyntaxFacts =
-  | {
-      omitted?: never;
-      /** Nodes in the system: `exterior` and every room it reaches. */
-      k: number;
-      /** E − V + C of the whole simple access graph. */
-      cycleRank: number;
-      rooms: SyntaxRoom[];
-    }
-  | { omitted: "budget"; k: null; cycleRank: null; rooms: [] };
+export interface SyntaxFacts {
+  /** When the step budget runs out, both counts are zero and the room list is empty. */
+  omitted?: "budget";
+  /** Nodes in the system: `exterior` and every room it reaches. */
+  k: number;
+  /** E − V + C of the whole simple access graph. */
+  cycleRank: number;
+  rooms: SyntaxRoom[];
+}
 
 const r4 = (v: number): number => Number(fmt4(v));
 

@@ -53,7 +53,6 @@ import { withSee } from "../spec-reference.js";
 import { cell, takeoffCsv, takeoffStoreys, takeoffSummary } from "../analyze/takeoff.js";
 import { MAX_WASTE_PCT } from "../describe.js";
 import { describeForLevel } from "../describe-full.js";
-import { noteAnalysisSteps } from "../analysis-steps.js";
 import type { QuantityFacts } from "../index.js";
 import { diagnosticsSummary, plural, validateSummary } from "./summary.js";
 import { type KeepResult, keepValidateRow } from "../keep.js";
@@ -539,9 +538,7 @@ function factLines(s: SceneSummary): string[] {
   // Human output normally only gives the lowest storey's figures. Report an
   // omission even when it occurred higher up and the lowest floor is complete.
   if (s.stairs || s.symmetry || s.syntax) {
-    noteAnalysisSteps(s.levels?.length ?? 1);
     for (const storey of s.levels ?? [s]) {
-      noteAnalysisSteps(storey.stairs?.length ?? 0);
       const where = "level" in storey ? ` on level ${storey.level}` : "";
       if (storey.symmetry?.omitted && !s.symmetry?.omitted) out.push(`symmetry${where}: omitted (step budget)`);
       if (storey.syntax?.omitted && !s.syntax?.omitted) out.push(`syntax${where}: omitted (step budget)`);
