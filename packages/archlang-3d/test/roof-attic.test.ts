@@ -438,6 +438,33 @@ describe("rooms beside a roof over part of a storey (card RM9.471)", () => {
     }
   });
 
+  for (const thickness of [200, 100])
+    for (const first of ["store", "shed"])
+      it(`keeps both back-to-back annexes roofed with ${thickness} mm walls and ${first} first (RM9.499)`, () => {
+        const x = 12_100 + thickness / 2;
+        const wall = `wall id=b exterior thickness ${thickness} { (${x},1000) (${x + 4000},1000) (${x + 4000},5000) (${x},5000) close }`;
+        const shed = `room id=shed at (${x},1000) size 4000x4000`;
+        const rest = `${ANNEXE}\n${wall}`;
+        const { mesh } = built(beside(first === "store" ? `${rest}\n${shed}` : `${shed}\n${rest}`));
+        const d = thickness / 4;
+        expect([
+          over(mesh, x + 4000 + d, 3000),
+          over(mesh, 14_000, 1000 - d),
+          over(mesh, x - d, 3000),
+          over(mesh, 12_050, 3000),
+        ]).toEqual([true, true, true, true]);
+      });
+
+  it("keeps the annexe roof when the room ends 5 mm into a full-length garden wall (RM9.499)", () => {
+    const store = ANNEXE.replace("size 4000x4000", "size 4105x4000");
+    const garden = "wall id=g exterior thickness 200 { (12200,1000) (12200,5000) }";
+    const { mesh } = built(beside(`${store}\n${garden}`));
+    expect(over(mesh, 10_000, 950)).toBe(true);
+    expect(over(mesh, 10_000, 5050)).toBe(true);
+    expect(over(mesh, 12_099, 3000)).toBe(true);
+    expect(over(mesh, 12_150, 3000)).toBe(false);
+  });
+
   it("a wider strip from another edge does not carry a thin garden wall (RM9.499)", () => {
     const store = ANNEXE.replace("(8000,1000) size 4000x4000", "(8000,1100) size 4000x3800");
     const garden = "wall id=g exterior thickness 100 { (12150,1500) (12150,4500) }";

@@ -147,17 +147,15 @@ function reachesRoom(p: Polygon, run: Contact, walls: BoxIndex<Footprint>, cuts:
     Math.round(origin[0] + t * dx - d * dy),
     Math.round(origin[1] + t * dy + d * dx),
   ];
-  let { offset } = run;
-  if (run.distance <= CLEAR_UM) {
-    // On a shared face there is no gap. Look just inside the room to find which
-    // of the two walls stands between it and the other, in either winding.
-    if (!cuts.charge(run.other.edges.length)) return;
-    const depth = 2 * CLEAR_UM;
-    const point = at(from + span / 2, depth);
-    let inside = false;
-    for (const [a, b] of run.other.edges) if (passes(point, a, b)) inside = !inside;
-    offset = inside ? depth : -depth;
-  } else if (Math.abs(offset) <= CLEAR_UM) return true; // The edges cross.
+  if (run.distance > CLEAR_UM && Math.abs(run.offset) <= CLEAR_UM) return true; // The edges cross.
+  // Look towards the room's interior even if its edge is on the wall face or just past it.
+  // Otherwise the gap can lie entirely inside a flush garden wall.
+  if (!cuts.charge(run.other.edges.length)) return;
+  const depth = 2 * CLEAR_UM;
+  const point = at(from + span / 2, run.offset + depth);
+  let inside = false;
+  for (const [a, b] of run.other.edges) if (passes(point, a, b)) inside = !inside;
+  const offset = inside ? Math.max(depth, run.offset) : Math.min(-depth, run.offset);
   const strip = { outer: [at(from, 0), at(from + span, 0), at(from + span, offset), at(from, offset)] };
   const near = walls.near(boxOf(strip.outer));
   if (!near) return;
@@ -217,23 +215,35 @@ function besideOpen(
   let reach = 0;
   for (const w of walls)
     for (const p of w.footprint) {
-      let run: Contact | undefined;
+      const runs: Contact[] = [];
       const met =
         ready &&
         contact(edged(p), areas, cuts, widest + CLEAR_UM, (hit) => {
-          if (hit.span > w.thickness + CLEAR_UM && (!run || hit.distance < run.distance)) run = hit;
+          if (hit.span > w.thickness + CLEAR_UM) runs.push(hit);
         });
-      if (met === false || met === undefined) {
+      // A nearer room may be behind a second wall. Try the remaining stretches in distance order.
+      const n = runs.length;
+      if (met === false || met === undefined || (n > 1 && !cuts.charge(n * Math.ceil(Math.log2(n))))) {
         unread(p);
         continue;
       }
-      if (run) {
-        const clear = reachesRoom(p, run, index, cuts);
-        if (clear === undefined) unread(p);
-        if (!clear) continue;
+      let run: Contact | undefined;
+      for (const hit of runs.sort((a, b) => a.distance - b.distance)) {
+        const clear = cuts.charge(1) ? reachesRoom(p, hit, index, cuts) : undefined;
+        if (clear === undefined) {
+          unread(p);
+          break;
+        }
+        if (clear) {
+          run = hit;
+          break;
+        }
       }
-      if (!run || run.distance > w.thickness / 2 + CLEAR_UM) ends.push([w, p]);
-      else {
+      if (n && !run) continue;
+      const limit = w.thickness / 2 + CLEAR_UM;
+      // A blocked near face cannot turn into a corner through the wall's far face.
+      if (!runs[0] || runs[0].distance > limit) ends.push([w, p]);
+      else if (run && run.distance <= limit) {
         reach = Math.max(reach, run.distance <= CLEAR_UM ? w.thickness : w.thickness / 2);
         const at = strips.get(w.thickness) ?? stripsOf(areas, w.thickness + CLEAR_UM);
         strips.set(w.thickness, at);
