@@ -216,6 +216,16 @@ describe("what stands in a landing", () => {
   const wall = (clause: string) => `    wall id=p partition thickness 100${clause} { (2300,1250) (3700,1250) }`;
   const withWall = (clause: string): string => hallPlan(`${stairBlock(CLEAR_L)}\n${wall(clause)}`, HEIGHT);
 
+  it("a wall must rise past the drawn landing to obstruct it", () => {
+    // 1000 and 1400 mm draw 4 and 5 treads. Five of eleven equal risers put the turn at 1250 mm.
+    const at = (height: number) => withWall(` height ${height}`);
+    expect(describePlan(at(1250), { facts: ["stairs"] }).stairs![0]!.landings[0]!.level_mm).toBe(1250);
+    expect(of(at(1250), NO_LANDING)).toEqual([]);
+    expect(turns(at(1250))).toEqual([{ end: "turn", need_mm: 1000, clear_mm: 1000, by: null }]);
+    expect(of(at(1251), NO_LANDING)).toHaveLength(1);
+    expect(turns(at(1251))).toEqual([{ end: "turn", need_mm: 1000, clear_mm: 800, by: { kind: "wall", id: "p" } }]);
+  });
+
   it("a wall lower than the landing stands under it", () => {
     // 1000 of 2400 mm of flights climbed of 2750 mm: the landing stands at 1146 mm.
     expect(of(withWall(" height 1000"), NO_LANDING)).toEqual([]);

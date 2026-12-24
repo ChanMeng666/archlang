@@ -48,7 +48,7 @@
 import { edgeWallCover, isOpenAir, type RoomBox, roomRing } from "../analyze.js";
 import type { Point } from "../ast.js";
 import { DOOR_HEAD } from "../datum.js";
-import { distPointToWallSegment, segmentDirAt, segmentLength, type WallSegment } from "../geometry.js";
+import { distPointToWallSegment, hasClosingSegment, segmentDirAt, segmentLength, type WallSegment } from "../geometry.js";
 import type { RRoom, RWall } from "../ir.js";
 import { DEFAULT_RULESET } from "../lint/ruleset.js";
 import { junctionSpans } from "../opening-junctions.js";
@@ -77,7 +77,7 @@ const endKey = (s: { wallId: string; index: number }): string => `${s.index}|${s
 export function drawnEnds(walls: readonly RWall[]): DrawnEnds {
   const out = new Map<string, readonly Point[]>();
   for (const w of walls) {
-    const ends = w.closed ? undefined : wallEndsOf(w);
+    const ends = wallEndsOf(w);
     if (!ends) continue;
     const last = w.points.length - 2;
     for (const index of new Set([0, last])) {
@@ -124,7 +124,7 @@ export interface WallEnd {
 
 /** An open wall's two ends; a closed wall has none. */
 export function endsOfWall(w: RWall): WallEnd[] {
-  if (w.closed || w.points.length < 2) return [];
+  if (hasClosingSegment(w) || w.points.length < 2) return [];
   const n = w.points.length;
   return [
     { e: w.points[0]!, from: w.points[1]!, seg: 0, which: 0 },
@@ -311,7 +311,7 @@ export function openShells(input: StoreyShellInput): OpenShells | OpenShellsRefu
   const { walls, segs, rooms, rects } = input;
   const read = exteriorRuns(walls);
   if (read === "too-much-work") return { refused: read };
-  const open = read.runs.flatMap((r) => r.walls.filter((w) => !w.closed));
+  const open = read.runs.flatMap((r) => r.walls.filter((w) => !hasClosingSegment(w)));
   if (open.length === 0) return NONE;
   // Charged before the work, in one count: each end at its stations against every segment, every
   // room edge against every segment, the pairing's two passes over the pairs of ends (the rule's,
