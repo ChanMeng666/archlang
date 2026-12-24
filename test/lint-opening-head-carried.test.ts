@@ -363,6 +363,25 @@ describe("what is not compared is in the coverage report", () => {
     expect(read(house(GABLE, `${w}\n    roof polygon (-600,-600) (9600,-600) (9600,7600) (-600,7600)`))).toEqual(NOT);
   });
 
+  it("a polygon over the opening and only part of its room, alone or beside a roof that is read", () => {
+    const part = (eaves: number, to = 5000) =>
+      `roof polygon (-600,-600) (${to},-600) (${to},7600) (-600,7600) ridge x pitch 45 eaves ${eaves}`;
+    // Alone: its plane stands 1100 above this floor at the low jamb.
+    expect(read(house(part(1000), w))).toEqual(NOT);
+    // Beside the carried gable, 700 there, which 650 clears: the polygon, at 600, is lower.
+    expect(read(house(`${GABLE}\n    ${part(500)}`, attic(2000, 600, 650)))).toEqual(NOT);
+    // The warning for the gable stands beside the skip.
+    const both = read(house(`${GABLE}\n    ${part(500)}`, attic(2000, 600, 1400)));
+    expect(both.skips).toContain("roof-not-carried: Attic");
+    // Over neither the opening nor most of the room, it says nothing: the window is on the east wall.
+    const east = w.replaceAll("(0,1300) (0,5700)", "(9000,1300) (9000,5700)").replace("at (0,2300)", "at (9000,2300)");
+    expect(read(house(part(1000), east))).toEqual(CLEAN);
+    // Up to the wall's inner face it shares no floor with the hole; a millimetre further it does.
+    const flush = east.replaceAll("thickness 400", "thickness 200");
+    expect(read(house(part(1000, 8900), flush))).toEqual(CLEAN);
+    expect(read(house(part(1000, 8901), flush))).toEqual(NOT);
+  });
+
   it("a porch below the floor, and an opening with no written head, are nothing to report", () => {
     const porch = "roof polygon (-600,-600) (9600,-600) (9600,7600) (-600,7600) rise right pitch 5 eaves 1000";
     expect(read(house(porch, w))).toEqual(CLEAN);
@@ -419,6 +438,32 @@ describe("the work", () => {
       expect(countAnalysisSteps(() => openingHeadMetered(ctx, 0)).steps).toBe(0);
       expect(skips).toEqual([]);
     }
+  });
+
+  it("a roof reading that stopped is its own skip, never read as no roof", () => {
+    for (const [stop, reason] of [
+      ["budget", "roof-line-budget"],
+      ["plan-budget", "plan-budget"],
+    ] as const) {
+      const { ctx, skips } = contextOf(house(GABLE, attic(2000, 600, 1400)));
+      const stopped = { ...ctx, building: { ...ctx.building, roofs: () => stop } } as typeof ctx;
+      expect(openingHeadMetered(stopped, 0)).toEqual([]);
+      expect(skips, stop).toEqual([reason]);
+    }
+  });
+
+  it("pays the plan's total once for the roofs and once for the heads", () => {
+    const { ctx } = contextOf(house(GABLE, attic(2000, 600, 1400)));
+    const plan = ctx.building.planSteps!;
+    const before = plan.left;
+    const { steps } = countAnalysisSteps(() => openingHeadMetered(ctx, 0));
+    expect(steps).toBeGreaterThan(0);
+    expect(plan.left).toBe(before - steps);
+    // With too little left for the heads, the total is spent and never passed.
+    const short = contextOf(house(GABLE, attic(2000, 600, 1400))).ctx;
+    short.building.planSteps!.left = steps - 1;
+    expect(openingHeadMetered(short, 0)).toEqual([]);
+    expect(short.building.planSteps!.left).toBeGreaterThanOrEqual(0);
   });
 
   it("grows with the openings, and stops at the step budget with a skip", () => {
