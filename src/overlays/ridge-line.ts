@@ -65,7 +65,8 @@ export function ridgeCutter(
   spend: Spend,
 ): (ridge: Ridge) => [Point, Point][] | undefined {
   const faces = new Map<RWall, BandFaces>();
-  let obstacles: { ring: Point[]; text: boolean }[] | undefined;
+  type Obstacle = { ring: Point[]; text: boolean };
+  let obstacles: Obstacle[] | undefined;
   let byId: Map<string, RWall> | undefined;
   let covers: { of?: RRoof; ring: readonly Point[] }[] | undefined;
   /** Whether a room of the storey or a standing roof other than `own` reaches the point, their edges included. */
@@ -159,7 +160,7 @@ export function ridgeCutter(
     if (!obstacles) {
       if (!spend(nodes.length)) return undefined;
       // A stair's pieces stay apart, so a turning stair never masks the floor inside its turn.
-      obstacles = nodes.flatMap(({ layerName, prim }) =>
+      obstacles = nodes.flatMap<Obstacle>(({ layerName, prim }) =>
         prim.t === "text"
           ? [{ ring: textBox(prim, symbolExtent(prim).w).rect, text: true }]
           : layerName === STAIR_LAYER && prim.t === "polygon"

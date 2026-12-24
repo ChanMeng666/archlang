@@ -592,7 +592,7 @@ suite("an element the plugin froze is carried like any other", () => {
       },
     });
     const column = altered("column", (r) => r, {
-      yieldsWalls: (el: any) => el.anchor.x === 700 ? [] : [null as any],
+      yieldsWalls: (el: any) => (el.anchor.x === 700 ? [] : [null as any]),
     });
     const src = plan("  thing (0,0)\n  thing (700,0)");
     expect(errors(src, [alias, column])).toEqual([]);

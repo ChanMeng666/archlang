@@ -93,7 +93,10 @@ suite("a roof that follows a ring, on its own storey and on the attic above", ()
     expect(cut({ a, b: end })).toEqual([[right, end]]);
     expect(cut({ a: end, b: a })).toEqual([[end, right]]);
     const limit = point(b.minX - 10);
-    expect(cut({ a: limit, b: end })).toEqual([[limit, point(b.minX)], [right, end]]);
+    expect(cut({ a: limit, b: end })).toEqual([
+      [limit, point(b.minX)],
+      [right, end],
+    ]);
     expect(cut({ a: point(b.minX - 9.99), b: end })).toEqual([[right, end]]);
     const short = point(b.maxX + 7);
     expect(cut({ a, b: short })).toEqual([[right, short]]);
