@@ -229,6 +229,22 @@ describe("one door through both walls", () => {
     }
   });
 
+  it.each([false, true])("uses an existing clear passage in the second leaf (inner first: %s)", (first) => {
+    const upper = CORE("down");
+    const outside = upper.split("\n")[0]!;
+    const face = outside.replace("thickness 300", "thickness 200").replaceAll(",150)", ",100)");
+    const inner = "wall id=lin partition thickness 100 { (4000,250) (11000,250) }";
+    const pair = first ? [inner, face] : [face, inner];
+    const src = house(DOOR).replace(upper, upper.replace(outside, pair.join("\n    ")));
+    const scene = sceneOf(src.replace(WELL, `${WELL}\n    opening id=gap on lin at 5430 width 1010 head 1000`));
+    expect(rows(scene.meta.assumptions)).toEqual([]);
+    expect(scene.levels[1]!.openings.map((o) => o.host)).toEqual(["lin", "n"]);
+    const mesh = checked(scene);
+    expect(solid(mesh, "wall", 2600000, 9430000, 250000)).toBe(false);
+    expect(solid(mesh, "wall", 3350001, 9430000, 250000)).toBe(true);
+    expect(through(scene, mesh)).toBeLessThan(0);
+  });
+
   it("reports a segment mismatch even when an upper wall is present", () => {
     const upper = CORE("down");
     for (const wall of [
@@ -528,6 +544,19 @@ describe("one door through both walls", () => {
     expect(solid(mesh, "slab", 2349999)).toBe(true);
   });
 
+  it("counts the slab over a short door and the rest under one carried roof once", () => {
+    const src = house(`${DOOR} head 1200`)
+      .replace("thickness 300", "thickness 300 height 2300")
+      .replace(DOOR + " head 1200", DOOR + " head 1200\n    roof overhang 500 wall n ridge x pitch 30 eaves 2150");
+    const mesh = checked(sceneOf(src));
+    const cuts = mesh.assumptions.filter((a) => a.rule === "slab-cut-under-carried-roof");
+    const unbroken = checked(sceneOf(src.replace(DOOR + " head 1200", "")));
+    const original = unbroken.assumptions.filter((a) => a.rule === "slab-cut-under-carried-roof");
+    expect(original).toHaveLength(1);
+    expect(cuts).toHaveLength(1);
+    expect(cuts).toEqual(original);
+  });
+
   it("leaves 290 mm of a thick slab over a door in a 2060 mm wall", () => {
     const src = house(`${DOOR} head 970`)
       .replace("thickness 300", "thickness 300 height 2060")
@@ -781,6 +810,22 @@ describe("walking through the threshold", () => {
     expect(low!.move(turn, 1200, 0).position[2]).toBeGreaterThanOrEqual(450);
     expect(low!.place(9430, 150, 0, 0)).toBeUndefined();
     expect(high!.place(9430, 150, 0, 0)).toBeUndefined();
+  });
+
+  it("does not swing a refused landing door open on approach", () => {
+    for (const [src, opens] of [
+      [offset(DOOR), false],
+      [house(DOOR), true],
+    ] as const) {
+      const scene = sceneOf(src);
+      const mesh = checked(scene);
+      const groups = new Map(mesh.nodes.map((n) => [n.key, { g: new Group().add(new Object3D()) }]));
+      const controls = doorLeaves(mesh, scene.levels, groups);
+      const low = walkBuilding(scene.levels, 1600, mesh)[0]!;
+      const turn = low.move(low.place(8800, 3700, 0, 0)!, 2600, 0);
+      expect(turn.stair).toBeDefined();
+      expect(controls.update(turn, true, true, 210).moving).toBe(opens);
+    }
   });
 
   it("leaves a high turn passable underneath, and only opens the leaf for the climb", () => {

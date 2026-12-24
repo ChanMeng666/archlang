@@ -63,21 +63,26 @@ export const heightAt = ({ at, plan }: { at: V3[]; plan: P2[] }, p: P2, ray = fa
   if (ray && w.some((x) => x < 0)) return -Infinity;
   return at.reduce((s, q, k) => s + q[1] * (w[k] as number), 0);
 };
+/** Clip a convex face by one affine half-plane. */
+function clip(poly: readonly P2[], side: (p: P2) => number): P2[] {
+  return poly.flatMap((r, i) => {
+    const n = poly[(i + 1) % poly.length] as P2;
+    const [x, y] = [side(r), side(n)];
+    const t = x / (x - y);
+    return [
+      ...(x >= 0 ? [r] : []),
+      ...(x >= 0 !== y >= 0 ? [[r[0] + (n[0] - r[0]) * t, r[1] + (n[1] - r[1]) * t] as P2] : []),
+    ];
+  });
+}
+
 /** Two plan triangles' common part (Sutherland–Hodgman; both counter-clockwise). */
 function common(a: readonly P2[], b: readonly P2[]): P2[] {
   let poly = [...a];
   for (let k = 0; k < 3 && poly.length > 0; k++) {
     const [p, q] = [b[k] as P2, b[(k + 1) % 3] as P2];
     const side = (r: P2): number => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
-    poly = poly.flatMap((r, i) => {
-      const n = poly[(i + 1) % poly.length] as P2;
-      const [x, y] = [side(r), side(n)];
-      const t = x / (x - y);
-      return [
-        ...(x >= 0 ? [r] : []),
-        ...(x >= 0 !== y >= 0 ? [[r[0] + (n[0] - r[0]) * t, r[1] + (n[1] - r[1]) * t] as P2] : []),
-      ];
-    });
+    poly = clip(poly, side);
   }
   return poly;
 }
@@ -95,7 +100,8 @@ export function sharedVolumes(shells: readonly Shell[]): number[] {
     const xs = s.positions.filter((_, i) => i % 3 === 0);
     const zs = s.positions.filter((_, i) => i % 3 === 2);
     const box = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] as const;
-    return { box, up: facing(s, true), down: facing(s, false) };
+    const bottom = Math.min(...facing(s, false).flatMap((f) => f.at.map((p) => p[1])));
+    return { box, up: facing(s, true), bottom };
   });
   const out: number[] = [];
   solids.forEach((a, i) => {
@@ -106,13 +112,35 @@ export function sharedVolumes(shells: readonly Shell[]): number[] {
       for (const [ua, ub] of a.up.flatMap((x) => b.up.map((y) => [x, y] as const))) {
         const r = common(ua.plan, ub.plan);
         if (r.length < 3) continue;
-        // The floors of both are level, so over this piece only the lower of the two tops can slope.
-        const mid: P2 = [0, 1].map((k) => r.reduce((s, p) => s + (p[k] as number), 0) / r.length) as P2;
-        const high = Math.min(heightAt(ua, mid), heightAt(ub, mid));
-        const low = Math.max(...[a, b].map((s) => Math.min(...s.down.flatMap((f) => f.at.map((p) => p[1])))));
-        if (high - low < 1) continue;
-        plan += area(r);
-        volume += area(r) * (high - low);
+        // Both floors are level. Clip to where BOTH tops clear the higher floor,
+        // then split at their intersection. Each resulting depth is affine, so
+        // its exact integral over a triangle uses the mean of the three depths.
+        const low = Math.max(a.bottom, b.bottom);
+        const da = (p: P2) => heightAt(ua, p) - low;
+        const db = (p: P2) => heightAt(ub, p) - low;
+        const above = clip(clip(r, da), db);
+        if (above.length < 3) continue;
+        const diff = (p: P2) => da(p) - db(p);
+        const add = (poly: P2[], depth: (p: P2) => number) => {
+          if (poly.length < 3 || poly.every((p) => depth(p) < 1)) return;
+          const first = poly[0]!;
+          for (let j = 2; j < poly.length; j++) {
+            const next = poly[j - 1]!;
+            const last = poly[j]!;
+            const size = area([first, next, last]);
+            plan += size;
+            volume += size * ((depth(first) + depth(next) + depth(last)) / 3);
+          }
+        };
+        if (above.every((p) => diff(p) <= 0)) add(above, da);
+        else if (above.every((p) => diff(p) >= 0)) add(above, db);
+        else {
+          add(clip(above, diff), db);
+          add(
+            clip(above, (p) => -diff(p)),
+            da,
+          );
+        }
       }
       if (plan > 1e6) out.push(volume / 1e12);
     }
