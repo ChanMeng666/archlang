@@ -263,7 +263,11 @@ describe("one door through both walls", () => {
     const scene = sceneOf(src);
     const mesh = checked(scene);
     expect(solid(mesh, "slab", 2250000, 9430000, 175000)).toBe(false);
-    expect(solid(mesh, "slab", 2250000, 8900000, 175000)).toBe(true);
+    // With grid 100 the jamb itself snaps to x = 8900. Probe either side of the boundary.
+    const jamb = Math.min(...scene.levels[0]!.openings[0]!.jambs.map(([x]) => x));
+    expect(jamb).toBe(8900000);
+    expect(solid(mesh, "slab", 2250000, jamb - 1, 175000)).toBe(true);
+    expect(solid(mesh, "slab", 2250000, jamb + 1, 175000)).toBe(false);
     expect(mesh.assumptions.some((a) => a.rule.startsWith("landing-door-"))).toBe(false);
     expect(through(scene)).toBeLessThan(-150);
   });
