@@ -581,7 +581,10 @@ export interface JoinedRoof {
 }
 
 /** How to work out each carried roof's {@link JoinedRoof}, kept once it is; none for a roof no other of its storey can join. */
-const JOINS = new WeakMap<CarriedRoof, { join: (checkPending?: (reads: number) => void) => JoinedRoof | undefined } | { read: JoinedRoof | undefined }>();
+const JOINS = new WeakMap<
+  CarriedRoof,
+  { join: (checkPending?: (reads: number) => void) => JoinedRoof | undefined } | { read: JoinedRoof | undefined }
+>();
 
 /**
  * `c`'s surface with the wings of its storey run in, or undefined when none does: the record itself is then the whole
@@ -1000,7 +1003,8 @@ export function carrier(
             return { ...s, drop, refused: true as const, notCarried: true as const };
           }
           any ||= carried !== undefined;
-          if (carried && on.length > 1) JOINS.set(carried, { join: (check) => joinWings(carried, s, on, wings(), check) });
+          if (carried && on.length > 1)
+            JOINS.set(carried, { join: (check) => joinWings(carried, s, on, wings(), check) });
           return carried ? { ...s, drop, carried } : { ...s, drop };
         }),
       );

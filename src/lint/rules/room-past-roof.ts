@@ -434,10 +434,12 @@ function underDormers(ring: readonly Point[], past: readonly Past[], left: numbe
   if (all[j + 2]! > b + NOISE) ends.push(`${o} ${fmt3(roundedIn({ at: b, up: -1 }, step))}`);
   // A line that crosses the dormer's own stretch, as its own or the far eave's, is still one to end at. A wing's lines
   // are its sides too, so one along the slope counts only between the dormer's.
-  const lines = past.filter(({ roof, line }) =>
-    roof === first.roof && (line.axis !== axis
-      ? !line.winged || (line.at > a + NOISE && line.at < b - NOISE)
-      : (line.up !== up && !line.winged) || line.runs.some(([u, v]) => u < b && a < v)),
+  const lines = past.filter(
+    ({ roof, line }) =>
+      roof === first.roof &&
+      (line.axis !== axis
+        ? !line.winged || (line.at > a + NOISE && line.at < b - NOISE)
+        : (line.up !== up && !line.winged) || line.runs.some(([u, v]) => u < b && a < v)),
   );
   const at = listOf([...ends, ...lines.map(({ line, to }) => `${line.axis} ${fmt3(to)}`)]);
   return `${under}: end the room at ${at}.`;
@@ -510,7 +512,10 @@ function roomEdges(past: readonly Past[]): readonly Past[] {
   for (const p of past) {
     const { roof, line } = p;
     let by = byRoof.get(roof);
-    if (!by) byRoof.set(roof, (by = new Map()));
+    if (!by) {
+      by = new Map();
+      byRoof.set(roof, by);
+    }
     const key = `${line.axis}|${line.up}|${line.at}`;
     const edge = by.get(key);
     if (!edge) {

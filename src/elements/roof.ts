@@ -269,7 +269,9 @@ function selectRing(n: RoofNode, id: string, ctx: ResolveCtx): RWall | null {
   // A courtyard ring `walls from rooms` derived is not a candidate: only the outer ring is
   // the building's eaves line (ADR 0028 §3).
   // A `status demolish` ring (B3a) is not one either: the eaves are those of the walls that stay.
-  const rings = ctx.walls.filter((w) => hasClosingSegment(w) && w.category === "exterior" && w._derived?.ring !== "inner");
+  const rings = ctx.walls.filter(
+    (w) => hasClosingSegment(w) && w.category === "exterior" && w._derived?.ring !== "inner",
+  );
   const candidates = rings.filter((w) => w.status !== "demolish");
   if (candidates.length === 1) return candidates[0]!;
   const demolished = candidates.length === 0 && rings.length > 0;

@@ -1703,7 +1703,12 @@ function resolveBody(
           // An alias can return a different kind whose walls are read here.
           // A declared deriver's dependencies already resolved. Settle it once,
           // before asking for its walls, so later openings can still host on them.
-          if (!shape && r.kind !== def.kind && def.settle && (def.yieldsWalls || registry.byKind.get(r.kind)?.yieldsWalls)) {
+          if (
+            !shape &&
+            r.kind !== def.kind &&
+            def.settle &&
+            (def.yieldsWalls || registry.byKind.get(r.kind)?.yieldsWalls)
+          ) {
             chargeSteps(grp.entries.length + 1);
             const own: ResolvedElement[] = [];
             for (const x of grp.entries) {
