@@ -713,7 +713,7 @@ Totals: 763 exports (253 values, 510 types), 475 flagged (75 values).
 | `LetOverride` | type | none |
 | `MAX_WHY_DEPTH` | value | `test` |
 | `applyLetOverride` | value | `packages/mcp`, `playground`, `src/cli`, `test`, `tools` |
-| `impact` | value | `packages/mcp`, `playground`, `src/cli`, `test`, `tools` |
+| `impact` | value | `packages/mcp`, `packages/web-component`, `playground`, `src/cli`, `test`, `tools` |
 
 ## `src/import/openplan3d-model.ts`
 
@@ -787,7 +787,7 @@ Totals: 763 exports (253 values, 510 types), 475 flagged (75 values).
 | `intentFromJson` | value | `packages/mcp`, `playground`, `src/cli`, `test` |
 | `intentScope` | value | `packages/mcp`, `src/cli`, `test` |
 | `projectSubscores` | value | none |
-| `validateIntent` | value | `dataset`, `packages/mcp`, `playground`, `src/cli`, `test`, `tools` |
+| `validateIntent` | value | `dataset`, `packages/mcp`, `packages/web-component`, `playground`, `src/cli`, `test`, `tools` |
 
 ## `src/ir.ts`
 
