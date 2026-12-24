@@ -168,6 +168,8 @@ test("Tab and scrolling before hydration survive the first swap", async ({ page 
     return offset;
   });
   await expect(first.locator("textarea")).toBeFocused();
+  // Only the highlighted tokens request the semibold and italic faces after the swap.
+  await page.evaluate(() => document.fonts.ready.then(() => true));
   await expect(first.locator("textarea")).toHaveJSProperty("scrollTop", top);
   await expect(first.locator(".archlive-hl")).toHaveJSProperty("scrollTop", top);
 });

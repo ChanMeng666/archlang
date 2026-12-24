@@ -483,6 +483,9 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
   inset: 0;
   z-index: 0;
   overflow: hidden; /* scrolled from the textarea's @scroll */
+  /* Only the textarea owns the scroll position. Loading the token fonts can
+     otherwise re-anchor this layer independently after syncScroll(). */
+  overflow-anchor: none;
   pointer-events: none;
   color: var(--src-fg); /* the ground colour for anything the tokenizer leaves plain */
 }
