@@ -196,7 +196,9 @@ function extrudeWalls(st: Storey, out: Face[]): void {
     // Put the wall back above and below each hole. `cut.wall` indexes `subset`, so the
     // host's own height is what the head is measured against — the datum layer already
     // refused a head taller than its wall (`E_OPENING_ABOVE_WALL`), so this arithmetic
-    // never produces an inverted block.
+    // never produces an inverted block. A door on a stair landing may have its head above the wall:
+    // it is then open to the wall's top, and the header is nothing (`extrudeLoops` draws no band
+    // that is not above its foot).
     for (let ci = 0; ci < joined.cuts.length; ci++) {
       const cut = joined.cuts[ci]!;
       const op = cut.opening;
@@ -207,7 +209,7 @@ function extrudeWalls(st: Storey, out: Face[]): void {
       const ring = [ringOf(cut.loop)];
       const base = `L${st.index}:${w.id}#${ci}`;
       // Below the opening: a window's sill wall. A door and a cased opening start at the
-      // floor, so `sill` is 0 and nothing is emitted.
+      // floor, so `sill` is 0 and nothing is emitted; under a door on a landing, the wall below it.
       extrudeLoops(ring, elev, elev + sill, "wall", `${base}s`, out);
       // Above it: the header. Nothing when the opening runs the full height of its wall,
       // which is a cased opening's default.

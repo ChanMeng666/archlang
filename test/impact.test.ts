@@ -1065,6 +1065,7 @@ suite("RM9.46 — the areas behind `impact --json`", () => {
     const moved = plan([shell, bath, hall, '  room at (3000,1000) size 3000x3000 label "Kitchen"', study].join("\n"));
     const m = changed(impact(before, moved), "room_3")!;
     expect(m.change).toBe("moved");
+    expect(m.detail).toBe("moved 1000 mm down");
     expect(m.area_m2).toEqual({ before: 9, after: 9, delta: 0 });
   });
 

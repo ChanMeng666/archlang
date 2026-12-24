@@ -42,10 +42,18 @@ export function codes(out: Record<string, unknown>): string[] {
   return ((out.diagnostics as Array<{ code?: string }> | undefined) ?? []).map((d) => d.code ?? "");
 }
 
-/** The numbers in an `edit` or `impact` reply that measure something, by path: sizes, residuals, counts. */
+/** The numbers in an `edit` or `impact` reply that measure something, by path: sizes, distances, storeys, residuals, counts. */
 const MEASURES = [
   /\.(area_m2|net_area_m2|residual_mm)\.(before|after|delta)$/,
   /^impact\.keeps\.\w+\[\]\.occurrence$/,
+  // How many steps a long `why` chain leaves out.
+  /^impact\.changed\[\]\.omitted\.steps$/,
+  // Where a held element stayed and where its room's edge went, in plan mm, and how far apart they are.
+  /^impact\.held\[\]\.because\[\]\.contact\.(stayed_mm|moved_to_mm|gap_mm)$/,
+  // A storey's number, wherever it stands.
+  /(^|\.)level$/,
+  /^impact\.coverage\.storeys\.(before|after)\[\]$/,
+  /^impact\.coverage\.\w+\.(not_compared\.)?(before|after)\[\]$/,
   /^impact\.(diagnostics|keeps)\.unchanged_count$/,
 ];
 
@@ -59,7 +67,7 @@ const BEFORE_POSITIONS = [
 ];
 /** The same for the errors of the caller's own text. With `side: "candidate"` they are the withheld text's. */
 const PARENT_DIAGNOSTIC =
-  /^diagnostics\[\]\.(((related\[\]|cause)\.)?(line|col|span\[\])|fixes\[\]\.edits\[\]\.span\[\])$/;
+  /^diagnostics\[\]\.(expectedAt|((related\[\]|cause)\.)?(line|col|span\[\])|fixes\[\]\.edits\[\]\.span\[\])$/;
 
 /**
  * The paths in a refused `edit` reply that may be positions in the edited text it withholds; `[]` when

@@ -6,6 +6,7 @@
  * openings. It charges nothing to the step meter.
  */
 
+import { keepHalfOf } from "../keep.js";
 import { wallPhraseOf } from "../wall-ref.js";
 import type { RDoor, RWindow, ROpening, RWall as RWallFact } from "../ir.js";
 import type { Point } from "../ast.js";
@@ -23,6 +24,8 @@ export interface DiffWallFact {
   name: string;
   /** The wall's id when it is an authored statement; absent on a derived wall. */
   id?: string;
+  /** An authored wall with no `id=`: its id is a number that shifts when one is written ahead of it. */
+  auto?: true;
   category: string;
   thickness: number;
   closed: boolean;
@@ -42,6 +45,8 @@ export interface DiffHostFact {
   relation?: string;
   /** How a person names the opening when its id cannot be typed (a derived `open between`). */
   name?: string;
+  /** Where such an opening stands, its centre and width on the 0.001 mm lattice. */
+  place?: string;
 }
 
 /** @internal The fabric `describe()` does not report, carried beside it for `diffPlans`. */
@@ -92,7 +97,7 @@ export function diffFabricOf(ir: ReturnType<typeof resolvePlan>["ir"]): DiffFabr
     walls.push({
       key,
       name: `${wallPhraseOf(w)}${run ? ` (run ${run[1]})` : ""}`,
-      ...(w._derived ? {} : { id: w.id }),
+      ...(w._derived ? {} : { id: w.id, ...(w._idAuthored ? {} : { auto: true as const }) }),
       category: w.category,
       thickness: w.thickness,
       closed: w.closed,
@@ -116,7 +121,12 @@ export function diffFabricOf(ir: ReturnType<typeof resolvePlan>["ir"]): DiffFabr
     // An `open between` opening derived with no `id=` has an id no one can type (`A|B:open`).
     const d = o.kind === "opening" ? (o as ROpening)._derived : undefined;
     const name = d && !d.idAuthored ? `opening between ${d.between[0]} and ${d.between[1]}` : undefined;
-    hosts.set(o.id, { wall, ...(relation !== undefined ? { relation } : {}), ...(name !== undefined ? { name } : {}) });
+    const place = JSON.stringify([o.at.x, o.at.y, o.width].map(keepHalfOf));
+    hosts.set(o.id, {
+      wall,
+      ...(relation !== undefined ? { relation } : {}),
+      ...(name !== undefined ? { name, place } : {}),
+    });
   }
   return { walls, hosts };
 }

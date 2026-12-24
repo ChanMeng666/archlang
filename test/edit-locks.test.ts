@@ -6,7 +6,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { compile, describe, edit, type EditRequest, type EditResult } from "../src/index.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
-import { impact, type ImpactReport } from "../src/impact.js";
+import { impactOf, type ImpactReport } from "../src/impact.js";
 import { sketch } from "./tables/edit.js";
 // @ts-expect-error plain repository example outside the TypeScript program
 import { openGrant } from "../tools/editor-host/grant.mjs";
@@ -16,9 +16,9 @@ import { startingPlan } from "../tools/editor-host/shared-wall.mjs";
 // The real comparison, counted. A test may replace one answer.
 vi.mock("../src/impact.js", async (original) => {
   const real = await original<typeof import("../src/impact.js")>();
-  return { ...real, impact: vi.fn(real.impact) };
+  return { ...real, impactOf: vi.fn(real.impactOf) };
 });
-const compared = vi.mocked(impact);
+const compared = vi.mocked(impactOf);
 beforeEach(() => void compared.mockClear());
 
 function refused(result: EditResult, reason: string) {
@@ -176,8 +176,8 @@ it("accepts a wall that follows by more than 10 mm, or that stays", () => {
 const run = "{ (0,5000) (9000,5000) }";
 for (const [what, wall, locked] of [
   ["height", `wall id=w partition thickness 100 height X ${run}`, "lock-changed"],
-  ["hatch scale", `wall id=w partition thickness 100 material brick scale (X / 3000) ${run}`, "unreported-wall"],
-  ["hatch angle", `wall id=w partition thickness 100 material brick angle (X / 100) ${run}`, "unreported-wall"],
+  ["hatch scale", `wall id=w partition thickness 100 material brick scale (X / 3000) ${run}`, "lock-changed"],
+  ["hatch angle", `wall id=w partition thickness 100 material brick angle (X / 100) ${run}`, "lock-changed"],
   // impact has a row for the move, which does not mention the height.
   ["height of a moving wall", "wall id=w partition thickness 100 height X { (X,5000) (X,9000) }", "lock-changed"],
   [

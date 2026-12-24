@@ -42,6 +42,14 @@ describe(".claude/hooks/local-gate.mjs", () => {
     expect(check("npm run e2e:docs")).toBe("e2e / bench");
   });
 
+  it("keeps the live demo check in the release instructions and blocks an unmarked run", () => {
+    const checklist = readFileSync(join(here, ".claude/commands/release-check.md"), "utf8");
+    const live = /`(E2E_PROD=1 [^`\r\n]+ --grep @prod)` #allow-local-heavy/.exec(checklist)?.[1];
+    if (!live) throw new Error("Missing marked @prod check in the release checklist");
+    expect(readFileSync(join(here, "docs/agents/cloud.md"), "utf8")).toContain(live);
+    expect(check(live)).toBe("e2e / bench");
+  });
+
   it("lets the local gate and mentions through", () => {
     expect(check("npm run check:quick")).toBeNull();
     expect(check('git commit -m "ran npm run check and vitest"')).toBeNull();

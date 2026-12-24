@@ -114,6 +114,12 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
         doc: "Which way the panel travels to open (sliding family only), along the wall's direction.",
       },
       { name: "open", type: "number", optional: true, doc: "How far the panel is drawn open, 0–1 (default 0.5)." },
+      {
+        name: "on",
+        type: "<stair>.landing [n]",
+        optional: true,
+        doc: "Stand on that landing of a turning stair, not on the floor.",
+      },
     ],
   },
   window: {

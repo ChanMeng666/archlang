@@ -28,6 +28,7 @@ export const CODE_TOPICS: Readonly<Record<string, readonly string[]>> = {
   E_DIM_CURVE_REF: ["dim"],
   E_DOOR_KIND_CLAUSE: ["door"],
   E_DOOR_KIND_CURVED: ["door"],
+  E_DOOR_LANDING: ["door"],
   E_DOOR_OPEN_RANGE: ["door"],
   E_DOOR_WIDTH: ["door"],
   E_FENCE_CURVED: ["fence"],
