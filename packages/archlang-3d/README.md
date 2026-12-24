@@ -262,6 +262,9 @@ if (!result.ok) throw new Error(result.refusal.code); // E3D_PLAN_ERRORS, E3D_NO
 writeFileSync("plan.glb", await writeGlb(buildMesh(result.scene)));
 ```
 
+Pass the displayed mesh to `walkBuilding(levels, height, mesh)` so the walk stops at a landing
+door when the mesh could not cut its threshold through the slab or floor finish.
+
 In a browser, `writeGlb` comes from `./glb` and returns the same bytes, with no file system
 (`./glb` is new in 0.9.0):
 

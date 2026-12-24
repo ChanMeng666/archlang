@@ -115,7 +115,9 @@ export function doorLeaves(mesh: Mesh3D, levels: Level[], nodes: Map<string, { g
     for (const p of panels.values()) {
       if (pose && p.o.kind === "door") {
         const near =
-          atDoor(pose, p.level, p.o) && p.distance(pose.position[0], pose.position[2]) < (p.near ? 2050 : 1550);
+          atDoor(pose, p.level, p.o) &&
+          (!p.o.on || (!p.o.on.slab && !mesh.blockedLandings?.[p.level])) &&
+          p.distance(pose.position[0], pose.position[2]) < (p.near ? 2050 : 1550);
         if (p.near && !near && auto) p.manual = undefined;
         p.near = near;
       }

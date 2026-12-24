@@ -117,6 +117,12 @@
 
 ### Fixed
 
+- A landing door cuts a straight upper wall even across an extra vertex, at a flush face or over a void
+  reaching into the wall. The leaf and frame stay under a third storey's slab, and a short host keeps its
+  own lintel height. A slab across the far side blocks the passage. Pass the displayed mesh as the third
+  argument to `walkBuilding(levels, height, mesh)` to respect refused threshold cuts too. On refusal,
+  the mesh records the affected lower levels in the optional `blockedLandings` map.
+  `validateScene3D` checks a door's `on` against the stair and landing on its own level (RM9.492).
 - A polygon roof that ends on a room boundary now competes with one spanning both rooms. The shared wall tops
   follow the higher slope in either order. A pointed parapet leaves its terrace open. The flat roof stays
   over the annexe walls when the room stops just short of them, without extending onto a parallel garden

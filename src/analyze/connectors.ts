@@ -408,8 +408,13 @@ export function connectorConnection(
   tol: number,
   policy: AmbiguityPolicy = "probe",
 ): { between: string[]; ambiguous: boolean; straddles?: string[] } {
+  // A landing door is hosted. A room drawn to the far face can be more than
+  // the ordinary adjacency tolerance away from the centreline.
+  if (c._foot) {
+    const reach = Math.max(tol, (c.host?.thickness ?? 0) / 2);
+    return landingConnection(c, c._foot, roomRects, roomsAtPoint(c.at, roomRects, reach));
+  }
   const touching = roomsAtPoint(c.at, roomRects, tol);
-  if (c._foot) return landingConnection(c, c._foot, roomRects, touching);
   const faces = connectorFaces(c, roomRects);
   const hostCategory = c.host?.category ?? "";
   // A connector that is not ON its host — a free `door at` far from every wall is still
