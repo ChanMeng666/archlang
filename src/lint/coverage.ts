@@ -192,7 +192,7 @@ export type LintSkipReason =
    *  or an appliance near that front stands on is not measured (`W_FURN_CLEARANCE`, RM9.438): it is not judged. */
   | "curved-front-wall"
   /** A plugin draws a `column` with no `size`, so there is no rectangle to measure a fixture's front, a
-   *  declared `clear` zone (RM9.377), or a door's swing to (RM9.469). */
+   *  declared `clear` zone (RM9.377), a WC's side, a door's swing or a walk to (RM9.469). */
   | "unsized-column"
   /** Reading the columns and walls in front of the storey's fixtures passed the step budget: a declared
    *  `clear` zone or a front not yet read is measured to no column, and an appliance is reported as if
