@@ -40,7 +40,7 @@
  * on one axis, and nothing else holds the length.
  *
  * The rise of a block spreads over its flights, its landings level ({@link lowParts}): over their run, or,
- * where a flight writes its `risers`, over the risers each one climbs.
+ * for furniture or where a flight writes its `risers`, over the risers each one climbs.
  *
  * That head is read only between stops of one stair. Where a block stair's stops do not match, the
  * mismatch is the report (`W_SHAFT_FOOTPRINT_MISMATCH`), and a head measured against pieces it does
@@ -189,16 +189,16 @@ function factsFor(ctx: LintContext): StoreyStairs | null {
  * all in the way, and the last flight's high end is passed under. The winders a stair ends on climb too,
  * along their walking line ({@link climbLength}), so the reach that runs past the last flight is on them.
  *
- * Where a flight writes its `risers` the climb is not even along the run, so the reach is counted in risers
+ * For furniture, and whenever a flight writes its `risers`, the reach is counted in drawn risers
  * ({@link lowByRisers}), and a landing stands at the height `describe --facts stairs` gives it.
  */
-export function lowParts(f: StairFacts, height: number, ctx: LintContext): Array<BBox | null> {
+export function lowParts(f: StairFacts, height: number, ctx: LintContext, furniture = false): Array<BBox | null> {
   const v = f.v;
   if (f.well) return piecesOf(v);
   const len = climbLength(v);
   const reach = Math.min(len, (len * height) / ctx.ir.storeyHeight);
   if (!isBlockStair(v)) return [lowEnd(rectOf(v), tailEdge(v), reach)];
-  if (writesRisers(v)) return lowByRisers(v, (height * drawnRisers(v)) / ctx.ir.storeyHeight);
+  if (furniture || writesRisers(v)) return lowByRisers(v, (height * drawnRisers(v)) / ctx.ir.storeyHeight);
   const pieces = piecesOf(v);
   let walked = 0;
   return flightsOf(v).flatMap((flight, i) => {
@@ -1279,7 +1279,14 @@ export function stairZones(f: StoreyStairs): StairZone[] {
 export function onStairZones(ctx: LintContext): { f: StoreyStairs; zones: StairZone[] } | null {
   const f = factsFor(ctx);
   if (f === null) return null;
-  const low = new Map(f.stairs.map((sf) => [sf, lowParts(sf, STAIR_HEADROOM_MM, ctx)]));
+  // The extra riser reading visits each flight and turn of a rising block, never a stairwell.
+  for (const { v, well } of f.stairs) {
+    if (!well && isBlockStair(v) && !charge(f, v.flights.length + v.landings.length)) {
+      ctx.skip("stair-budget");
+      return null;
+    }
+  }
+  const low = new Map(f.stairs.map((sf) => [sf, lowParts(sf, STAIR_HEADROOM_MM, ctx, true)]));
   const zones = stairZones(f).flatMap((z): StairZone[] => {
     if (z.piece === undefined) return [z];
     const rect = low.get(z.sf)![z.piece];

@@ -97,7 +97,8 @@ export type LintSkipReason =
    *  candidate, or an upper storey), so a route is judged from every exterior door. */
   | "no-main-entrance"
   /** The lint run spent its count of quoted fixture sets to re-lint (`MAX_HINT_VERIFICATIONS`,
-   *  `src/lint/defining.ts`), so a later room's hint quotes none (PS2.17). */
+   *  `src/lint/defining.ts`), so a later room's hint quotes none (PS2.17). For a door or opening,
+   *  the search for a checked position along its wall ran out of steps. */
   | "hint-budget"
   /** The plan reads as a building people do not live in (`dwellingReading`,
    *  `src/analyze/dwelling.ts`: a café or clinic label; or, with no bedroom or living room, an
@@ -421,7 +422,12 @@ export function foldCoverage(
       if (!g) {
         g = {
           reason: n.reason,
-          why: n.cap ? ENCLOSURE_CAP_WHY[n.cap] : SKIP_WHY[n.reason],
+          why:
+            n.reason === "hint-budget" && (family === "openings" || family === "doors")
+              ? "too many positions to check along the wall, so later moves are not offered"
+              : n.cap
+                ? ENCLOSURE_CAP_WHY[n.cap]
+                : SKIP_WHY[n.reason],
           ...(n.cap ? { cap: n.cap } : {}),
           ...(whole ? { codes: [...(rules.find((r) => r.name === n.rule)?.codes ?? [])] } : {}),
           ...(n.room ? { rooms: [], roomIds: [] } : {}),

@@ -140,10 +140,15 @@ function readColumns(ctx: LintContext): LeafColumns {
     },
     clears(at, reach, tries) {
       const close = near(at, reach + clr, tries);
+      // The doorway rule can spend the remaining steps after the swing rule filed its skips.
+      if (close === null) ctx.skip(allowance.stop === "budget" ? "column-budget" : "plan-budget");
       return (s) => close !== null && !close.some((p) => meets(s, p));
     },
     offDoorway(moved) {
-      if (!allowance.take(pairReads(whole.length))) return false;
+      if (!allowance.take(pairReads(whole.length))) {
+        ctx.skip(allowance.stop === "budget" ? "column-budget" : "plan-budget");
+        return false;
+      }
       const d = doorwayBox(moved);
       return (
         d !== null &&

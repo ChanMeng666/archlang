@@ -233,9 +233,6 @@ export interface ClearWorld {
   furniture: readonly RFurniture[];
   segments: readonly WallSegment[];
   swings: readonly { door: RDoor; swing: DoorSwing }[];
-  /** Adds up the steps of the shapes measured in full ({@link POLYGON_STEPS}, {@link SWING_STEPS}), past the
-   *  comparisons that pass over the rest. */
-  tally?: { steps: number };
 }
 
 /** What a DECLARED zone or a WC's sides are measured against: a {@link ClearWorld} and the storey's
@@ -314,6 +311,16 @@ const BOX_SLACK_MM = 1e-3;
 /** Keep the next depth too. If the nearest piece moves away, this is the remaining clearance.
  * A tie counts twice, and an empty strip has its full depth. */
 export function measureStripWithNext(s: Strip, world: ClearWorld, self: RFurniture): ClearMeasure & { next: number } {
+  return readStrip(s, world, self)!;
+}
+
+/** A stopped strip has no depth. In particular its partial minimum is not a safe clearance. */
+function readStrip(
+  s: Strip,
+  world: ClearWorld,
+  self: RFurniture,
+  pairs?: StoreyAllowance,
+): (ClearMeasure & { next: number }) | null {
   let best = s.depth;
   let next = s.depth;
   let by: Obstacle | null = null;
@@ -345,7 +352,6 @@ export function measureStripWithNext(s: Strip, world: ClearWorld, self: RFurnitu
     Number.isInteger(y0) &&
     Number.isInteger(x1) &&
     Number.isInteger(y1);
-  let steps = 0;
   for (const f of world.furniture) {
     if (f === self) continue;
     // Reject only disjoint rectangles before allocating and clipping four points. Leave
@@ -355,14 +361,14 @@ export function measureStripWithNext(s: Strip, world: ClearWorld, self: RFurnitu
     const y1 = y + f.size.h;
     if (x > rx1 || y > ry1 || x1 < r.x || y1 < r.y || least(x, y, x1, y1) >= next) continue;
     if (touches(x, y, x1, y1)) continue;
-    steps += POLYGON_STEPS;
+    if (pairs && !pairs.take(POLYGON_STEPS)) return null;
     take(polygonStandoff(s, rectPoly({ x, y, w: f.size.w, h: f.size.h })), { kind: "furniture", piece: f });
   }
   for (const { seg, body, x0, y0, x1, y1, square } of wallBoxes(world.segments)) {
     if (x0 > rx1 || y0 > ry1 || x1 < r.x || y1 < r.y) continue;
     if (least(x0, y0, x1, y1) >= (square ? next : next + BOX_SLACK_MM)) continue;
     if (square && touches(x0, y0, x1, y1)) continue;
-    steps += POLYGON_STEPS;
+    if (pairs && !pairs.take(POLYGON_STEPS)) return null;
     take(polygonStandoff(s, body), { kind: "wall", seg });
   }
   for (const { door, swing } of world.swings) {
@@ -370,10 +376,9 @@ export function measureStripWithNext(s: Strip, world: ClearWorld, self: RFurnitu
     const reach = swing.radius + BOX_SLACK_MM;
     if (x - reach > rx1 || y - reach > ry1 || x + reach < r.x || y + reach < r.y) continue;
     if (least(x - reach, y - reach, x + reach, y + reach) >= next) continue;
-    steps += SWING_STEPS;
+    if (pairs && !pairs.take(SWING_STEPS)) return null;
     take(swingStandoff(s, swing), { kind: "swing", door });
   }
-  if (world.tally) world.tally.steps += steps;
   return { measured: best, by, next };
 }
 
@@ -429,14 +434,20 @@ export function measureClear(
   depth: number,
   world: DeclaredWorld,
   allowance: Pick<StoreyAllowance, "take" | "stop">,
-): { measured: number; by: DeclaredObstacle | null; columnsOmitted?: StepStop } {
+  pairs?: StoreyAllowance,
+): { measured: number; by: DeclaredObstacle | null; columnsOmitted?: StepStop } | null {
   const rect = { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h };
   let out: { measured: number; by: DeclaredObstacle | null } | undefined;
   const strips = clearStrips(rect, f.rotate, zone, depth);
+  // Buy both sides together. Each full clip or swing test is paid separately, before it runs.
+  const obstacles = world.furniture.length + world.segments.length + world.swings.length;
+  if (pairs && (pairs.stop || !pairs.take(Math.ceil((strips.length * obstacles) / RING_READS_PER_STEP)))) return null;
   const reads = strips.length * world.columns.length;
   const readable = reads === 0 || allowance.take(Math.ceil(reads / RING_READS_PER_STEP));
   for (const s of strips) {
-    let m: { measured: number; by: DeclaredObstacle | null } = measureStrip(s, world, f);
+    const strip = readStrip(s, world, f, pairs);
+    if (!strip) return null;
+    let m: { measured: number; by: DeclaredObstacle | null } = { measured: strip.measured, by: strip.by };
     const nearer = readable ? nearestColumn(s, world.columns, m.measured) : null;
     if (nearer) m = { measured: nearer.measured, by: { kind: "column", column: nearer.column } };
     // A column is named only when it stands nearer than everything else, on this side and the other.

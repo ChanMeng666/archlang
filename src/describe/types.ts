@@ -376,7 +376,13 @@ export interface FurnitureSummary {
   facing?: string;
   /** The declared `clear front|sides` depths and the depth measured free (ADR 0029 §4), the
    *  smaller side for `sides`. Present only when declared. */
-  clear?: { front?: ClearFact; sides?: ClearFact };
+  clear?: {
+    front?: ClearFact;
+    sides?: ClearFact;
+    /** A zone whose obstacle scan did not finish has no measured depth. */
+    front_omitted?: { declared: number; reason: "budget" | "plan-budget" };
+    sides_omitted?: { declared: number; reason: "budget" | "plan-budget" };
+  };
 }
 
 /** One declared clear zone: the depth the author asked for and the depth measured free (capped

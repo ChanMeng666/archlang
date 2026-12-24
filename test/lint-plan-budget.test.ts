@@ -40,7 +40,7 @@ const rows = (n: number): string =>
   `    for i in 0..${n} { room at (i*10,0) size 3000x1000 }\n    for i in 0..${n} { room at (i*10,1000) size 3000x1000 }`;
 
 /** The 24-storey tower of 200 flats a floor, as `test/drawing-budget.test.ts` builds it. */
-const tower24 = (): string =>
+const tower24 = (contents = ""): string =>
   levels(
     24,
     () =>
@@ -49,7 +49,7 @@ const tower24 = (): string =>
     `  component flat(x, y, n) {
     room at (x, y) size 4000x5000 label "Flat {n}"
     wall interior thickness 100 { (x, y) (x + 4000, y) }
-    door at (x + 2000, y) width 900
+    door at (x + 2000, y) width 900${contents}
   }\n`,
   );
 
@@ -124,6 +124,20 @@ describe("the plan's total of lint steps", () => {
     expect(MAX_LINT_PLAN_STEPS).toBeLessThan(10 * spent + 1000);
     expect(MAX_LINT_PLAN_STEPS).toBeGreaterThanOrEqual(MAX_EVAL_STEPS);
   }, 60_000);
+
+  it("still finishes all 24 storeys with a bed, table and two chairs in each of the 4800 flats", () => {
+    const { spent, stopped } = run(
+      tower24(`
+    furniture bed at (x+150, y+2400) size 1300x2000
+    furniture table at (x+2250, y+2500) size 1400x800
+    furniture chair at (x+2600, y+1900) size 450x450
+    furniture chair at (x+2600, y+3450) size 450x450 rotate 180`),
+    );
+    // The furnished plan spent 6,260,016 before the seat checks were counted.
+    expect(spent).toBeGreaterThan(6_260_016);
+    expect(spent).toBeLessThan(MAX_LINT_PLAN_STEPS);
+    expect(stopped).toEqual([]);
+  }, 30_000);
 
   it("is far from every plan of the corpus", () => {
     // `examples/showcase/library-pavilion.arch` spent the most, 8,671, when measured.
