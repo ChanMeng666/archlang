@@ -1,7 +1,7 @@
 /** The drawing a reader should find. No DXF writer, CAD parts, or serialized groups are inputs. */
 import type { Point } from "../src/ast.js";
-import type { describe, ResolvedPlan, Scene } from "../src/index.js";
-import type { RDim, RRoom } from "../src/ir.js";
+import type { describe, Scene } from "../src/index.js";
+import type { RDim, ResolvedPlan, RRoom } from "../src/ir.js";
 import { drawnAutoDims } from "../src/scene-build.js";
 import { curveOnSheet, dimTextPrim } from "../src/elements/dim.js";
 import { sheetText, type SheetText } from "../src/sheet-text.js";

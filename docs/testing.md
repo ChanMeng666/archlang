@@ -39,6 +39,26 @@ range; a pattern HATCH with no 370 of its own; a pattern HATCH a thousand times 
 an undeclared layer; no layer `0`; `$LWDISPLAY` 0; a lost and a moved INSERT), and each must be refused
 with its own message.
 
+**DXF measurements.** The reader checks each storey's model space before audit. Both the file and
+ezdxf must report AC1015 and millimetres (`$INSUNITS` 4). The AC1027 test changes the header to
+detect a version change. It makes no claim about opening or saving newer drawings in a CAD program.
+`scripts/dxf-expectations.ts` takes written dimensions from the resolved plan and automatic ones
+from the final drawing layout. The reader matches repeated dimensions at their stations and measures
+along the dimension line. A positive span whose endpoints coincide at four decimals is counted
+but reported as unchecked for length.
+
+With `roomAreas`, compare each closed `A-AREA` loop with the same room in `describe()` by id and label.
+Divide the area in mm² by 1,000,000 for `area_m2`. Include the circular segments of curved edges.
+Straight rooms must agree within 0.1% of the unrounded polygon area. Check the rounded figure too.
+The stamp has its own precision and basis. In `scripts/dxf-receiver/partition.arch`, the left outline
+is 36 m², its net area is 33.93 m² and the stamp reads 33.9 m². A star marks an outline fallback.
+
+For that drawing, `check:dxf` reads 18 editable dimensions, two loops and one basis note from the
+original Scene. Object spread and structured cloning keep only the note of those three. A JSON round
+trip loses all three. To recover the geometry, recompile the source and pass the original page Scene
+to `toDxf(scene, { roomAreas: true })`. An empty plan has no loops. If the export runs out of steps,
+it omits the entire layer, including earlier rooms.
+
 No pattern HATCH may draw more than `MAX_HATCH_SEGMENTS` short lines (`src/export/dxf-patterns.ts`),
 counted the writer's way from the file: the lines of each family across the boundary times the dashes
 and dots along each (gaps draw nothing). The bound is half the density at which Autodesk Viewer was
