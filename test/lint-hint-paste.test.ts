@@ -28,7 +28,7 @@ import { pasteSet, roomDefiningItems, withClearances } from "../src/lint/definin
 import { NOT_GATED_DRAFTING } from "../src/furnish.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
-import { settleWorkerRpc } from "./helpers/event-loop.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 
 const MEASURED = JSON.parse(readFileSync(resolvePath(__dirname, "fixtures/hint-paste-gained-codes.json"), "utf8")) as {
   codes: Record<string, string>;
@@ -267,6 +267,7 @@ describe("a quoted set, pasted, raises nothing on multi-room fuzz (rooms on a co
           .filter((m) => !before.has(m));
         expect(gained, pasted).toEqual([]);
       }
+      await yieldToEventLoop();
     }
     expect(quoted).toBeGreaterThan(150);
   }, 180_000);

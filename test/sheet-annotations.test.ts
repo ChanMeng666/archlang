@@ -445,14 +445,19 @@ describe("schedule openings sizes", () => {
       expect(bytesOf(src, note)).toBe("paper A3 landscape");
     }, 30_000);
 
-    // Synchronous for 60 s on a slow runner: it yields between its runs (`test/helpers/event-loop.ts`).
-    it("both written under `reissue`: the sheet is kept, the rest is written, and the note says so (RM9.124 (3))", async () => {
+    it("both written under `reissue`: the sheet is kept, the rest is written, and the note says so (RM9.124 (3))", async ({
+      annotate,
+    }) => {
       await settleWorkerRpc();
       const src = crowded900("paper A4 portrait\n      scale 1:5");
       const note = limitNote(src, true);
       await yieldToEventLoop();
       expect(note.reason).toMatch(/at the authored scale crossed .* — the authored `paper` and `scale` were kept$/);
       expect(bytesOf(src, note)).toBe("paper A4 portrait");
+      // This one finish() can occupy the worker for over a minute. Vitest 3 awaits
+      // finishSendTasksUpdate before reporting an annotation, so even a slow reply
+      // to the test-start update has arrived before we enter the synchronous call.
+      await annotate("Reissuing the 900-window sheet in one finish() call");
       const done = finish(src, { reissue: true });
       await yieldToEventLoop();
       expect(done.changes.map((c) => c.statement)).toEqual(

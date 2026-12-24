@@ -16,7 +16,7 @@ import { ruleRefOf } from "../src/lint/rule-ref.js";
 import type { LintContext } from "../src/lint/context.js";
 import { pasteFailureWhy } from "../src/lint/rules/per-room.js";
 import { EXAMPLE_FILES, EXAMPLES_WORLD } from "./helpers/d4-oracle.js";
-import { settleWorkerRpc } from "./helpers/event-loop.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 
 const CODE = "W_HOB_NO_LANDING";
 const ROOT = join(__dirname, "..");
@@ -177,6 +177,7 @@ suite("W_HOB_NO_LANDING", () => {
         const n = of(src, { world: EXAMPLES_WORLD, ...(p === "default" ? {} : { profile: p }) }).length;
         expect(n, `${f} ${p}`).toBeLessThanOrEqual(1);
         if (n) got[f] = [...(got[f] ?? []), p];
+        await yieldToEventLoop();
       }
     expect(got).toEqual(KITCHENS_SHORT_OF_A_LANDING);
   }, 120_000);

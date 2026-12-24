@@ -23,12 +23,6 @@ export const escalator: ElementDef = {
   keyword: "escalator",
   // `set` applies no bare word to this kind: its resolver reads nothing from `ctx.defaults`.
   setWords: {},
-  doc: "An escalator run: parallel chevrons and an UP/DN direction arrow.",
-  params: [
-    { name: "at", type: "point", doc: "Top-left corner (x, y) of the footprint, in mm." },
-    { name: "size", type: "WxH", doc: "Footprint width × height in mm; the run follows the LONG axis." },
-    { name: "dir", type: "up|down", doc: "Which way this run travels from THIS storey — draws UP or DN." },
-  ],
 
   parse(ctx: ParseCtx): EscalatorNode {
     const kw = ctx.eatKeyword("escalator");

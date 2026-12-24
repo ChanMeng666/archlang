@@ -20,6 +20,7 @@ import { overlapArea, type Tri, triangles, trianglesOverlap } from "../scene3d/o
 import type { Level, Polygon, Pt, Roof, RoofEdge, RoofPlane, Wall } from "../scene3d/types.js";
 import { splitTJunctions, tidyRings, where } from "./extrude.js";
 import { cutUnder, type SlabSplit } from "./slab.js";
+import { joinConvex, slopeOf, type TopPiece } from "./sloped-pieces.js";
 import type { SlabCuts } from "./slab-cuts.js";
 import type { Shell } from "./types.js";
 
@@ -987,6 +988,8 @@ export interface WallPart {
 export interface Follow {
   /** Where an outline takes precedence, keep the wall's actual roof assignments for sections. */
   parts?: WallPart[];
+  /** The top in convex pieces, each under one plane, for a section to draw (card RM9.452): the cells the shells are built of. */
+  tops?: TopPiece[];
   /** Distance between the faces of a wall, including over an opening. */
   thickness?: number;
   /** Collect the cells with no height for joint ownership, without triangulating shells. */
@@ -1617,6 +1620,24 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
               const outer = cell.map((i) => pts.at[i] as Pt);
               const heights = cell.map((i) => e + (g.top.get(i) as number));
               to.parts.push({ poly: { outer }, roof, low: Math.min(...heights), high: Math.max(...heights) });
+            }
+        }
+        if (to.tops) {
+          // By the plane over them; level ones (at the cap) by their height. So is one past the roof's edge, at the
+          // outside height, also where a corner of it took the height the roof has there, a few µm off (`meet`).
+          const alike = new Map<Face | number, Cell[]>();
+          for (const cell of g.cells) {
+            const zs = cell.map((i) => g.top.get(i) as number);
+            const level = zs.every((z) => z === zs[0]) ? (zs[0] as number) : Math.max(bottom, to.outside ?? bottom);
+            const of = zs.every((z) => z === level) ? level : (owner(cell) ?? level);
+            if (of !== bottom) alike.set(of, [...(alike.get(of) ?? []), cell]);
+          }
+          for (const [of, those] of alike)
+            for (const ring of joinConvex(those, pts)) {
+              const head = typeof of === "number" ? undefined : slopeOf(of.ring, of.under, e);
+              const highest =
+                typeof of === "number" ? of : Math.max(...ring.map((p) => g.top.get(pts.of(p)) as number));
+              to.tops.push({ ring, z1: e + highest, ...(head ? { head } : {}) });
             }
         }
         if (to.empty) {

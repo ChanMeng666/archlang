@@ -1,12 +1,10 @@
 name: Deploy (Cloudflare)
 
 # Both public sites are static assets served by a Worker, in the Cloudflare
-# account that also holds the archlang.uk zone. The docs Worker has NO script
-# (ADR 0019): with no code to invoke, every request is a static-asset request,
-# free and unmetered. The playground Worker has one script, and it runs FIRST
-# only for the paths its `assets.run_worker_first` lists (`/s/*`, `/api/*`:
-# short links, ADR 0034); every other path is still a static-asset request.
-# wrangler bundles that script itself, against the core `npm run build` wrote.
+# account that also holds the archlang.uk zone. The docs script runs only on
+# asset misses to prevent caching a missing module. Only the playground runs
+# a script FIRST, for `/s/*` and `/api/*` (ADR 0034). Wrangler bundles both
+# scripts. The playground script uses the core built by `npm run build`.
 #
 # We deploy from CI rather than from Cloudflare's Git integration because the
 # build is a monorepo build: `npm run docs:build` / `npm run playground:build`
