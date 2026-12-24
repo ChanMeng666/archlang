@@ -4,6 +4,8 @@
 
 ### Added
 
+- `archlang3d section` and `elevation` draw the sides of a dormer, the sloping edge of a floor slab under a pitched
+  roof, and roof windows (card RM9.453, #1973).
 - A door on a stair landing (core card RM9.478, `door … on <stair>.landing`, #2261) stands at the landing's height.
   Where its head is above its own storey's wall it is not built through the floor above yet: the opening and the
   leaf stop under that storey, the wall of the storey above stays closed, and the ledger says so for each such
