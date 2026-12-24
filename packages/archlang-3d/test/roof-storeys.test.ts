@@ -839,12 +839,16 @@ describe("the attic plan's section and elevation say what they leave out of the 
  * the middle of the roof's thickness: two nodes and three ledger rows of the mesh, and the slab's corners in the
  * views. The walls below stop at the slab that is laid, so `main` is split where it now ends, y 1458.806 and
  * 5541.194, not at the attic wall's ends, y 1352 and 5648; its volume is the same. `scene` did not move.
+ *
+ * RM9.291 (#2344): the 20 mm casing projection at 37° lowers the outer legs by 15.071 mm.
+ * Only the four casing tops and their ledger entry change the mesh, GLB and views. Restoring
+ * them recovers the original scene + mesh digest in roof-polygon-identity.test.ts.
  */
 const PINS: ReadonlyArray<readonly [what: string, sha256: string]> = [
   ["scene", "ba03b66454b821bda062afc3b968bf98a4eaeb22550b8169dc837386b5688c3d"],
-  ["mesh", "aaeef2ed80c03475d635c44464c8cc94c13e4674bcfc09a9e9105d011e5a6231"],
-  ["glb", "4e0f2aaee4fba33b2f4a29335b500f96732bd94bba583966dcea0c587ace63e1"],
-  ["views", "77ef77cc98c609f97ac1ca73ce2b5db1d96b5857b72ad824121c2a25d826ede4"],
+  ["mesh", "7ccca3993ac12d6f1592c845221418951fd38799724ffbae98d2a3b2bee6ec40"],
+  ["glb", "81eeb1b10906b7ddd8bb1d89f47084b2d56dc371db1d19e9e4ecc57a94e986c0"],
+  ["views", "5e1e44829711966af3627a823c4dc1fb4840a7f89ca7ec690a29c33c266e94e4"],
 ];
 describe("the attic plan: one digest per output on every machine, whatever the versions", () => {
   const { scene } = built(ATTIC);

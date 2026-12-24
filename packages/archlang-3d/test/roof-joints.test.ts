@@ -15,6 +15,7 @@ import { checkGlb, checkShells, signedVolume, writeGlb } from "../src/node.js";
 import { buildScene3D } from "../src/scene3d/build.js";
 import { roofOf } from "../src/scene3d/roof.js";
 import type { Assumption } from "../src/scene3d/types.js";
+import { orientations } from "./attic-plans.js";
 import { REPO, WORLD } from "./corpus.js";
 import { inside, sharedVolumes } from "./probe.js";
 
@@ -214,14 +215,23 @@ describe("boards where a verge runs on from a wall edge", () => {
 });
 
 describe("where a roof and what stands under it disagree", () => {
-  it("fits the two 70 mm casing legs independently on the gable", () => {
-    const mesh = meshOf(house("roof overhang 500 wall shell ridge y pitch 45 eaves 600"));
-    const casing = nodeOf(mesh, "L1/door:front:casing");
-    // 600 - 150 at x = -100. The low leg starts at x = 1480, the high one ends at the head.
-    expect(casing.shells.map((s) => Math.max(...s.positions.filter((_, i) => i % 3 === 1))).sort()).toEqual([
-      2030000, 2030000, 2100000, 2100000,
-    ]);
-  });
+  for (const [name, turn] of orientations)
+    it(`fits both faces of the 70 mm casing on the 45° gable, ${name}`, () => {
+      const ridge = name === "turned" ? "x" : "y";
+      const src = house(`roof overhang 500 wall shell ridge ${ridge} pitch 45 eaves 600`)
+        .replace("at (0,0) size 8000x6000", "polygon (0,0) (8000,0) (8000,6000) (0,6000)")
+        .replaceAll(/\((\d+),(\d+)\)/g, (_, x, y) => `(${turn(Number(x), Number(y))})`);
+      const casing = nodeOf(meshOf(src), "L1/door:front:casing");
+      // Jambs at 2000 ± 450. At 45° the underside rises 1 mm per mm from x = −100.
+      // Low leg: 600 − 150 + (1550 − 70 + 100) = 2030. High leg: min(2100, 600 − 150 + 2450 + 100) = 2100.
+      const tops = topsOf(casing);
+      expect(casing.shells).toHaveLength(4);
+      expect(tops).toHaveLength(16);
+      for (const y of [-120, -100, 100, 120]) {
+        for (const x of [1480, 1550]) expect(tops).toContainEqual([...turn(x, y), 2030]);
+        for (const x of [2450, 2520]) expect(tops).toContainEqual([...turn(x, y), 2100]);
+      }
+    });
 
   it("names the mono roof over just the downhill sill horn", () => {
     const mesh = meshOf(
