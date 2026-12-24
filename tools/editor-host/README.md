@@ -499,6 +499,3 @@ Not covered:
 - A set placed inside an `if`, a `for` or another component cannot be granted alone
   (`outside-statement`). One inside a `zone` can.
 - Pieces made by a `for` cannot have ids of their own, so a change to them may stay `unknown`.
-- A wall that `walls from rooms` draws between a room of a granted set and one of the plan's own rooms,
-  or around the whole plan, belongs to neither: a grant for the set does not cover it
-  (`outside-scope`).

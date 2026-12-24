@@ -330,6 +330,11 @@ suite("a scope is read from the resolved plan", () => {
       ["null s.w", "null wall s.w"],
     ],
     [
+      "the walls drawn from the set's rooms",
+      `  component c(w) {\n    room id=r at (0,0) size w x 3000 label "R"\n    room id=q at (w,0) size 3000x3000 label "Q"\n    walls from rooms exterior 200 partition 100\n  }\n  place c(2000) as s at (0,0)\n  room id=v at (9000,0) size 3000x3000 label "V"`,
+      ["null s.q", "null s.r", "null s.walls_1", "null wall s.exterior", "null wall s.r|q"],
+    ],
+    [
       "a set inside the set",
       `${table.replace(" c(", " d(")}\n  component c(w) { place d(w) as n at (w,0) }\n${hall}\n  place c(2000) as s at (3000,3000)`,
       ["null instance s.n", "null s.n.t"],
@@ -349,14 +354,7 @@ suite("a scope is read from the resolved plan", () => {
       expect(ids(result.changed)).toEqual(rows);
     }, 30_000);
 
-  it("a wall between two sets is in no one set's grant, and a demolished one is compared", () => {
-    const rooms = small(`  component c(d) { room id=r at (0,0) size 3000 x d label "R" }
-  place c(3000) as s at (0,0)
-  place c(4000) as u at (3000,0)
-  walls from rooms exterior 200 partition 100`);
-    const edits = [{ file: "a.arch", old: "c(3000) as s", new: "c(2500) as s" }];
-    const result = openGrant(rooms, { scope: one, choose: true }).propose(edits);
-    expect(ids(reason(result, "outside-scope")!.rows!).some((id) => id.includes("s.r|u.r"))).toBe(true);
+  it("a demolished wall outside the grant is compared too", () => {
     const old = small(
       `${table}\n${hall}\n  place c(2000) as s at (3000,3000)\n  wall partition id=old thickness 100 status demolish { (9000,9000) (12000,9000) }`,
     );

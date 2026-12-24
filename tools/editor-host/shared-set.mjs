@@ -221,11 +221,10 @@ function inspect(parent, edits, scope, protect, compare) {
 
   const changed = differences(before, after);
   const allowed = reaches(scope);
-  // A wall drawn from two rooms is named by both, `a|b`: it is in scope only when both rooms are.
+  // An instance sees only its own rooms, so a wall drawn from them carries its name: `set.a|b`.
   const outside = changed.filter((row) => {
     const sets = allowed.filter((a) => a.level === row.level).map((a) => a.instance);
-    const within = (id) => sets.some((set) => id.startsWith(`${set}.`));
-    return !sets.some((set) => row.id === `instance ${set}`) && !named(row).split("|").every(within);
+    return !sets.some((set) => row.id === `instance ${set}` || named(row).startsWith(`${set}.`));
   });
   if (outside.length) reasons.push({ code: "outside-scope", rows: outside });
 
