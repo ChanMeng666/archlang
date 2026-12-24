@@ -42,6 +42,46 @@ export function codes(out: Record<string, unknown>): string[] {
   return ((out.diagnostics as Array<{ code?: string }> | undefined) ?? []).map((d) => d.code ?? "");
 }
 
+/** The numbers in an `edit` or `impact` reply that measure something, by path: sizes, residuals, counts. */
+const MEASURES = [
+  /\.(area_m2|net_area_m2|residual_mm)\.(before|after|delta)$/,
+  /^impact\.keeps\.\w+\[\]\.occurrence$/,
+  /^impact\.(diagnostics|keeps)\.unchanged_count$/,
+];
+
+/** Where a refused `edit` may give a position: each one is measured in the text the caller sent. */
+const BEFORE_POSITIONS = [
+  // The line survives the edit, which replaces digits by digits.
+  /^line$/,
+  /^reads\[\]\.(line|span\.(start|end))$/,
+  /^impact\.lock\.(violations|refused)\[\]\.before\.span\[\]$/,
+  /^impact\.keeps\.removed\[\]\.span\[\]$/,
+];
+/** The same for the errors of the caller's own text. With `side: "candidate"` they are the withheld text's. */
+const PARENT_DIAGNOSTIC =
+  /^diagnostics\[\]\.(((related\[\]|cause)\.)?(line|col|span\[\])|fixes\[\]\.edits\[\]\.span\[\])$/;
+
+/**
+ * The paths in a refused `edit` reply that may be positions in the edited text it withholds; `[]` when
+ * there is none. It walks the whole reply and takes every number for a position unless the lists above
+ * name its path, and every string that says "line n, column n". So a field added to the report later
+ * fails here until it is listed as a measure, listed as a position in the caller's text, or left out
+ * of the refusal (`withoutEditedSpans` in `src/tools.ts`).
+ */
+export function withheldPositions(out: Record<string, unknown>): string[] {
+  const found = new Set<string>();
+  const known = [...MEASURES, ...BEFORE_POSITIONS, ...(out.side === "candidate" ? [] : [PARENT_DIAGNOSTIC])];
+  const walk = (value: unknown, path: string): void => {
+    if (Array.isArray(value)) for (const v of value) walk(v, `${path}[]`);
+    else if (value !== null && typeof value === "object")
+      for (const [k, v] of Object.entries(value)) walk(v, path === "" ? k : `${path}.${k}`);
+    else if (typeof value === "number" ? !known.some((re) => re.test(path)) : /\bline \d+, column \d+/.test(`${value}`))
+      found.add(path);
+  };
+  walk(out, "");
+  return [...found].sort();
+}
+
 // ---------------------------------------------------------------------------
 // fixtures — real `.arch` sources, kept here so several suites share one plan
 // ---------------------------------------------------------------------------

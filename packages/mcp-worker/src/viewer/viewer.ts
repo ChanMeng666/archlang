@@ -9,7 +9,8 @@
  * result's `content` stays the text fallback the spec requires for every host. The call's input is
  * offered for copying only when the result is provably that call's (`pairing.ts`); the page itself
  * is `page.ts`, and this file is only the handshake. The page's two downloads go through the host's
- * `downloadFile` when it offers one (`download.ts`).
+ * `downloadFile` when it offers one (`download.ts`). "Use this version" (`choice.ts`) gives the host a
+ * note for the model's context on the person's click, when the host takes one; no message is ever sent.
  */
 import { App } from "@modelcontextprotocol/ext-apps";
 import { isTopLevel, localSaver } from "./download.js";
@@ -24,6 +25,15 @@ const app = new App(
   { autoResize: true, webMcpBridge: false },
 );
 const subtle = globalThis.crypto?.subtle;
+/** A frame without `allow-same-origin` throws on the property itself. */
+const tabStorage = (): Storage | undefined => {
+  try {
+    return globalThis.sessionStorage ?? undefined;
+  } catch {
+    return undefined;
+  }
+};
+const store = tabStorage();
 const page = mountViewer(
   document,
   {
@@ -33,6 +43,12 @@ const page = mountViewer(
     canDownload: () => app.getHostCapabilities()?.downloadFile !== undefined,
     downloadFile: (p) => app.downloadFile(p),
     requestDisplayMode: (p) => app.requestDisplayMode(p),
+    // The capability lists the content kinds the host takes; an empty one names no limit.
+    canTakeContext: () => {
+      const takes = app.getHostCapabilities()?.updateModelContext;
+      return takes !== undefined && (takes.text !== undefined || Object.keys(takes).length === 0);
+    },
+    updateContext: (text) => app.updateModelContext({ content: [{ type: "text", text }] }),
   },
   {
     // Web Crypto needs a secure context; without it a `source` is never confirmed, so never offered.
@@ -41,6 +57,7 @@ const page = mountViewer(
     // A framed page cannot tell whether its sandbox allows downloads, so only a top-level page tries one.
     ...(isTopLevel(window) ? { saveLocal: localSaver(document) } : {}),
     topLevel: isTopLevel(window),
+    ...(store ? { store } : {}),
   },
 );
 app.ontoolinputpartial = () => page.partialInput();

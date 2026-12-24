@@ -23,8 +23,10 @@
  *    `overlay`, `accessible` and `strict` are not echoed, so an earlier call with the same source,
  *    storey and format but another overlay would pair too; arriving late, it is not this call's.
  *
- * The hash is compared here and nowhere else: it identifies bytes, it grants nothing, and it is
- * never sent anywhere. The text the viewer offers is always the input's own (never anything read
+ * A result is confirmed here and nowhere else. The hash identifies bytes and grants nothing. It leaves
+ * the page only with a choice the person made (`choice.ts`): in the note to the host, in the request
+ * they copy, and in the tab's own record; its first 8 characters also name a saved `.arch` file
+ * (`download.ts`). The text the viewer offers is always the input's own (never anything read
  * back from the drawing).
  */
 
@@ -36,6 +38,8 @@ export interface CallInput {
   level?: number;
   /** The `format` argument, "svg" when absent. */
   format: string;
+  /** The overlays asked for (`overlay`, `overlays`), when any; the result does not echo them. */
+  overlays?: string[];
 }
 
 /** Why a result did not pair with the current operation. */
@@ -78,7 +82,10 @@ export function readInput(args: Record<string, unknown> | undefined): CallInput 
   if (typeof args.source === "string") {
     const format = typeof args.format === "string" ? args.format : "svg";
     const level = typeof args.level === "number" && Number.isInteger(args.level) ? { level: args.level } : {};
-    return { text: args.source, format, ...level };
+    const asked = Array.isArray(args.overlays) ? args.overlays : [args.overlay];
+    // The tool draws them in this order, whatever order they were listed in.
+    const overlays = ["circulation", "headroom", "woflv"].filter((o) => asked.includes(o));
+    return { text: args.source, format, ...level, ...(overlays.length > 0 ? { overlays } : {}) };
   }
   if (pj !== null && typeof pj === "object" && !Array.isArray(pj)) return "plan-json";
   return undefined;

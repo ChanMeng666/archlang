@@ -2,7 +2,7 @@
 
 外部用户在 issue、PR 和 discussion 里说了什么、我们答了没有、还欠什么。每个外部线程只在这里记一行，做法与验收在卡上。下面各表只覆盖本仓库的 GitHub；社交平台、邮件和别的仓库见文末[社交平台与邮件](#社交平台与邮件)。
 
-**水位线：`2026-12-24T09:10:06Z`**
+**水位线：`2026-12-24T11:31:52Z`**
 
 水位线以前的外部留言都已读过，并在下面有去处。首次全量核对从 2026-12-08 起；更早的见 `archlang-lab` 的 2026-12-10 反馈分诊。
 
@@ -11,7 +11,7 @@
 1. 把 `W` 设成上面的水位线运行。第一行打印的时间就是新水位线，**取开始时间，不取结束时间**，这样核对期间的新留言下次还会出现。
 
    ```bash
-   W=2026-12-24T09:10:06Z; R=repos/ChanMeng666/archlang
+   W=2026-12-24T11:31:52Z; R=repos/ChanMeng666/archlang
    F='select(.user.login!="ChanMeng666" and .user.type!="Bot")'
    date -u +%FT%TZ
    gh api --paginate "$R/issues/comments?since=$W&per_page=100" --jq ".[]|$F|\"comment \(.updated_at) \(.user.login) \(.html_url)\""
@@ -50,8 +50,9 @@
 | [#1733](https://github.com/ChanMeng666/archlang/issues/1733) 阁楼边线（已关），SunboX | 12-19 18:27 | 12-24 | 文档说法已改（#2083），随网站上线 | [RM9.382](cards.md#rm9-382) | 12-24 [已告诉对方](https://github.com/ChanMeng666/archlang/issues/1733#issuecomment-8026271691)。不欠东西 |
 | [#1909](https://github.com/ChanMeng666/archlang/issues/1909) 与现状图比较，gerontec | 12-20 12:42 | 12-24 | 已合，未发布：屋面与屋面窗的比较（#2093）、改名后墙的配对（#2114）、写明比了哪些楼层（#2121）；推导状态的设计稿（#2100）。欠推导状态的实施 | [RM9.381](cards.md#rm9-381)、[RM9.308](cards.md#rm9-308)、[RM9.309](cards.md#rm9-309) | 12-24 [已告诉对方](https://github.com/ChanMeng666/archlang/issues/1909#issuecomment-8026272342)并贴设计稿。欠各楼层的比较（RM2.3）；落地才关 |
 | [#1980](https://github.com/ChanMeng666/archlang/issues/1980) 工业提升门，gerontec | 12-20（开帖） | 12-24 | 设计稿已合（#2089），问题已定（RM-D397）。先等他的 PR，2026-12-30 起由我们做 | [RM9.340](cards.md#rm9-340)（RM-D367） | 12-24 [已贴设计稿](https://github.com/ChanMeng666/archlang/issues/1980#issuecomment-8026272967)，请他按真门核对，并说明等他的 PR 到 12-30 |
-| [#2261](https://github.com/ChanMeng666/archlang/issues/2261) 门开在楼梯平台上，gerontec | 12-24 08:27（开帖） | 12-24 | 要做。平台标高先由 `describe` 说出，欢迎他提 PR；门站在平台上另出设计稿 | [RM9.473](cards.md#rm9-473)、[RM9.474](cards.md#rm9-474) | 12-24 [已回](https://github.com/ChanMeng666/archlang/issues/2261#issuecomment-8027668184)，并指出两段等长时平台会差 95 mm。12-31 前没动静就由我们做 |
-| [#2262](https://github.com/ChanMeng666/archlang/issues/2262) 旋转踏步挡住门，SunboX | 12-24 09:05（开帖） | 12-24 | 要做，对方给了一行改法与测试结果 | [RM9.476](cards.md#rm9-476) | 12-24 [已回](https://github.com/ChanMeng666/archlang/issues/2262#issuecomment-8027724293)，已排下一轮。合并后告诉他 |
+| [#2261](https://github.com/ChanMeng666/archlang/issues/2261) 门开在楼梯平台上，gerontec | 12-24 11:07 | 12-24 | 第一部分是他的 #2264，已合，未发布：`describe` 说出每个平台在第几级之后、标高多少。第二部分的设计稿已合（#2268），他已答复：下段其实长 1300，4.6 mm 的差可以，门画在下层可以，门高 2100。欠门站在平台上的写法与各处读数 | [RM9.473](cards.md#rm9-473)、[RM9.474](cards.md#rm9-474)、[RM9.478](cards.md#rm9-478) 至 [RM9.482](cards.md#rm9-482) | 12-24 [已回](https://github.com/ChanMeng666/archlang/issues/2261#issuecomment-8030827314)：门的写法照做，`risers` 等有人要，上层的虚线是可选项。能试用时告诉他 |
+| [#2262](https://github.com/ChanMeng666/archlang/issues/2262) 旋转踏步挡住门，SunboX | 12-24 09:05（开帖） | 12-25 | 3D 里的踏步已改成板（#2272），已合，未发布。欠走看穿过平台下方 | [RM9.476](cards.md#rm9-476)、[RM9.484](cards.md#rm9-484) | 合并后已告诉他。发布后由我们关（RM-D419） |
+| [#2265](https://github.com/ChanMeng666/archlang/pull/2265)、[#2266](https://github.com/ChanMeng666/archlang/pull/2266) 弧墙与急弯的墙面（已合），LB-Mike | 12-24（PR） | 12-24 | 都已合，未发布。两处少见的余项记在卡上 | [RM9.486](cards.md#rm9-486) | 已致谢并说明随下次发布。不欠答复 |
 | [#1605](https://github.com/ChanMeng666/archlang/issues/1605) 推拉门在 3D 里停开，gerontec | 12-15（开帖） | 12-23 | 3D 停开已合（#2096），未发布 | [RM9.145](cards.md#rm9-145) | 发布后由我们关（RM-D419） |
 | [#1608](https://github.com/ChanMeng666/archlang/issues/1608) 屋面窗与屋架，gerontec | 12-20 07:30 | 12-19 | 屋面窗（RM9.146）与 3D 里的洞、框和玻璃（#2111）已合，未发布；屋架留社区包 | [RM9.282](cards.md#rm9-282)（RM-D244、RM-D245） | 发布后由我们关（RM-D419）。他最后一条是确认，无须再答 |
 | [#1985](https://github.com/ChanMeng666/archlang/issues/1985) 收录 hausverwaltung（已关），gerontec | 12-20 21:33 | 12-24 | 配图已上线（#2077） | [RM9.413](cards.md#rm9-413) | 12-24 [已告诉对方](https://github.com/ChanMeng666/archlang/issues/1985#issuecomment-8026274111)。不欠东西 |
