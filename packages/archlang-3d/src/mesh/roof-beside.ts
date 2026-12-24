@@ -24,6 +24,7 @@ import {
   thinStrip,
   type WallPart,
 } from "./roof.js";
+import { wideParts } from "./roof-width.js";
 import { BoxIndex } from "./plan-index.js";
 import { boxOf, planArea } from "./slab.js";
 import { SlabCuts } from "./slab-cuts.js";
@@ -313,9 +314,9 @@ export function layBeside(
       return;
     }
     for (const q of split.under.length ? split.clear : [p]) {
-      if (!tidyRings(q)) omit("roof-default-cut-unresolved", q);
-      else if (planArea([q]) > OVERLAP_MIN_UM2 && !thinStrip(q)) pieces.push(q);
-      else omit("roof-default-sliver", q);
+      const parts = tidyRings(q) && wideParts(q, cuts, (s) => omit("roof-default-sliver", s));
+      if (parts) pieces.push(...parts);
+      else omit("roof-default-cut-unresolved", q);
     }
   };
   const outlines = new Map(roofs.map((r) => [r, ringOf(r)]));

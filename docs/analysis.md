@@ -1464,6 +1464,7 @@ another room, but must take no more than half of its own, and have no door, wind
 inside. A wall that carries a roof
 or surrounds the roof's bearing ring is never a flue. A recognised flue contributes no area
 and no contour lines.
+This area calculation accepts an `exterior` wall or an unwritten height, while the 3D preview opens a roof only for an independent non-exterior ring with a written height that clears the full roof thickness.
 
 The rule does not recognise a ring made of several walls, a chimney written only on the storey
 below, or a solid ring whose inside closes up. A solid ring has no enclosed floor to distinguish

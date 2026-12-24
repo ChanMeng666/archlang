@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, drawView, type Mesh3D, type MeshNode, validateScene3D } from "../src/index.js";
 import * as slab from "../src/mesh/slab.js";
-import { SlabCuts } from "../src/mesh/slab-cuts.js";
+import { roofPlan, roofPlanLooks } from "../src/roofplan/plan.js";
+import { overlapArea } from "../src/scene3d/overlap.js";
+import type { Assumption } from "../src/scene3d/types.js";
+import { roofJoints } from "../src/walls/roof-joints.js";
+import { MAX_SLAB_CUT_WORK, SlabCuts } from "../src/mesh/slab-cuts.js";
 import { checkShells, openEdges } from "../src/node.js";
 import { attic, house as storeyHouse, inset, orientations, strip, wing } from "./attic-plans.js";
 import { area, facing, inside } from "./probe.js";
@@ -108,6 +112,28 @@ describe("the assumed slab stays over walls keeping storey height", () => {
     } finally {
       fault.mockRestore();
     }
+  });
+
+  it("trims a half-millimetre return from a wide slab and keeps a full millimetre", () => {
+    const run = (d: number) =>
+      house(
+        `roof polygon (${-100 + d},${-100 + d}) (2000,${-100 + d}) (2000,6500) (${-100 + d},6500) ridge y pitch 30`,
+      );
+    const { mesh } = built(run(0.5));
+    expect(areas(node(mesh, "L1/roof:roof"))).toEqual([8100 * 6200]);
+    const lost = mesh.assumptions.filter((a) => a.rule === "roof-default-sliver");
+    expect(lost.reduce((n, a) => n + Number(a.value), 0)).toBe(0.5 * (2100 + 6200 - 0.5));
+    expect(areas(flat(run(1)))).toEqual([8100 * 6200 + 2100 + 6200 - 1]);
+  });
+
+  it("applies the same limit across the hole of a thin ring", () => {
+    const run = (d: number) =>
+      house(`
+      wall id=other exterior thickness 200 { (11000,0) (25000,0) (25000,6000) (11000,6000) close }
+      roof polygon (${-100 + d},${-100 + d}) (${10100 - d},${-100 + d}) (${10100 - d},${6100 - d}) (${-100 + d},${6100 - d}) ridge y pitch 30`);
+    const other = 14200 * 6200;
+    expect(areas(flat(run(0.5)))).toEqual([other]);
+    expect(areas(flat(run(1)))).toEqual([10200 * 6200 - 10198 * 6198, other]);
   });
 
   it("omits a long half-millimetre strip but keeps a whole millimetre", () => {
@@ -258,6 +284,72 @@ describe("wall joints after the roof cut", () => {
     });
 
   const third = "wall id=t exterior thickness 600 height 2100 { (3900,7000) (4100,7000) }";
+  const bowed = (radius: number) => south.replace("(9000,7000)", `arc (9000,7000) radius ${radius}`);
+  for (const [name, turn] of orientations) {
+    it(`keeps the independent release on a curved wall, ${name}`, () => {
+      const { mesh, scene } = built(attic(turn, gables + bowed(100000) + chimney + third));
+      // The third wall reaches x 4400 and y 6700. It owns 360 mm of one leg.
+      expect(areas(node(mesh, "L3/wall:ch"))).toEqual([230400 - 360 * 120]);
+      const walls = scene.levels[1]!.walls;
+      for (const key of ["body", "footprint"] as const) {
+        const taken = walls.find((w) => w.id === "ch")![key];
+        for (const p of walls.find((w) => w.id === "s")![key])
+          for (const q of taken) expect(overlapArea(p, q)).toBeLessThan(1);
+      }
+      expect(buildMesh(JSON.parse(JSON.stringify(scene)))).toEqual(mesh);
+    });
+
+    it(`removes tiny pieces under the slope without removing the flue, ${name}`, () => {
+      const { mesh } = built(attic(turn, gables + bowed(1000000) + chimney + third));
+      expect(mesh.nodes.some((n) => n.key === "L3/wall:s")).toBe(false);
+      expect(areas(node(mesh, "L3/wall:ch"))).toEqual([187200]);
+    });
+
+    it(`charges the low wall for only the one leg it owns, ${name}`, () => {
+      const { warnings } = built(attic(turn, gables + south + chimney + third, 2420));
+      expect(warnings).toMatchObject([{ owner: { id: "s", height: 100 }, notched: { id: "ch" }, lostMm2: 120 * 100 }]);
+    });
+
+    it(`carries the extended partition into the roof plan, ${name}`, () => {
+      const wall = "wall id=gone partition thickness 120 height 2100 { (0,6400) (1000,6400) }";
+      const { scene } = built(attic(turn, gables + wall));
+      const plan = roofPlan(scene);
+      if (!("wallTops" in plan)) throw new Error(JSON.stringify(plan));
+      expect(plan.wallTops).toHaveLength(4);
+      expect(plan.lines).toHaveLength(7);
+      expect(plan.looks).toBe(10950);
+      expect(roofPlanLooks(scene)).toBe(plan.looks);
+      const corners = [
+        [-60, 6340],
+        [1060, 6340],
+        [1060, 6460],
+        [-60, 6460],
+      ].map(([x, y]) => turn(x!, y!).map((n) => n * 1000));
+      expect(plan.wallTops.map((t) => t.a)).toEqual(expect.arrayContaining(corners));
+    });
+  }
+
+  it("ledgers the failed donor while retaining the other release", () => {
+    const { mesh } = built(attic(plain, gables + bowed(100000) + chimney + third));
+    expect(mesh.assumptions.filter((a) => a.rule === "roof-joint-cut-unresolved")).toMatchObject([
+      { id: "s", value: "plan ownership retained" },
+    ]);
+    expect(areas(node(mesh, "L3/wall:ch"))).toEqual([187200]);
+  });
+
+  it("does not start the next joint on an exhausted scene allowance", () => {
+    const result = adaptPlan(attic(plain, gables + south + chimney));
+    if (!result.ok) throw new Error(result.refusal.message);
+    const levels = result.scene.levels;
+    const before = structuredClone(levels);
+    const cuts = new SlabCuts();
+    cuts.charge(MAX_SLAB_CUT_WORK);
+    const ledger: Assumption[] = [];
+    expect(roofJoints(levels[1]!, levels, result.storeys[1]!.ir.walls, 1, ledger, cuts)).toBeUndefined();
+    expect(levels).toEqual(before);
+    expect(ledger).toMatchObject([{ rule: "roof-joint-cut-unresolved", value: "joint check exceeds geometry budget" }]);
+  }, 30_000);
+
   for (const run of [south, south.replace("(0,7000)", "(0,7000) arc (4500,7000) radius 50000")])
     it(`a third owner cannot make a zero-height ${run.includes("arc") ? "curved" : "straight"} wall warn`, () => {
       const { mesh, warnings } = built(attic(plain, gables + run + chimney + "\n" + third));

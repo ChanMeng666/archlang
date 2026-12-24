@@ -120,6 +120,15 @@
 
 ### Fixed
 
+- A chimney through a floor void can open the next storey's roof. Each flue in a row that shares
+  a side with the previous flue gets a reason for staying closed. A room drawn to the shared
+  wall's centreline no longer gets that message (RM9.321).
+- A failed roof cut at one attic wall joint leaves independent joints intact. The notch warning
+  counts only the part the lower wall owns. Tiny pieces under a slope follow it, and the assumed
+  flat roof drops returns and rings narrower than 1 mm (RM9.326).
+- Two clarifications to the earlier roof notes. The half-coverage test for the assumed flat roof
+  measures the area of the wall footprint (RM9.77). The roof plan draws a downhill arrow only
+  where it fits and reports omitted arrows (DS23).
 - A slab grazing a jamb no longer lowers the whole opening or removes its sill and board. Only strips
   along arc chords use the selected curve tolerance. Scene3D v1 records optional `Level.wallArcPoints`
   for such cuts at non-default tolerances. Each face of a doorway fits its casing to the slab and roof

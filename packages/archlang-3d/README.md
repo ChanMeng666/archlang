@@ -245,8 +245,8 @@ work. Each such window has a `roof-window-demolish-omitted` row, and each of the
 place opens the roof as usual.
 
 A plan without roof planes is refused (`E3D_NO_ROOF`, exit 2). If no roof planes remain after
-demolition, the message says so. Otherwise it includes a `roof` line to paste before the plan's
-closing brace when the command has checked that it draws there.
+demolition, the message says so. When the command finds a `roof` line that draws, it tells you
+whether to paste it before the closing brace of the plan or of a particular level.
 Without `-o` the file goes beside the plan as `plan.roof-plan.svg`. The `--json` report follows
 the same format as `section` and `elevation`.
 

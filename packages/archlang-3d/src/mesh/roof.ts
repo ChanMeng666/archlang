@@ -1362,7 +1362,10 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
     /** Whether the piece meets a room, asked once however many roofs lie over it. */
     const met = new Map<Polygon, boolean>();
     return covers.flatMap((c): Cover[] => {
-      if (c.faces.reduce((s, f) => s + overlapArea(poly, { outer: [...f.ring] }), 0) <= OVERLAP_MIN_UM2) return [];
+      const covered = c.faces.reduce((s, f) => s + overlapArea(poly, { outer: [...f.ring] }), 0);
+      // A wall split at a joint can leave an entire piece smaller than the
+      // overlap tolerance. A slope covering that piece still cuts it down.
+      if (covered <= OVERLAP_MIN_UM2 && !(thickness && covered > 0 && areaOf(poly) <= covered + 1)) return [];
       if (!c.rooms) return [c];
       // Keep face contacts within the same rounding tolerance as sharesFace.
       // A proud sill can miss the room that owns the wall. Use the wall for the room mask
