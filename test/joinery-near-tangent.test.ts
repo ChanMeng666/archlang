@@ -272,6 +272,21 @@ describe("a wall running almost along another boundary", () => {
     expect(turns(outline, P(5000, 2000))).toBe(1);
   });
 
+  it("keeps the floor when each repeated corner moves independently and the order reverses", () => {
+    const src = `plan "Corners" {
+  units mm
+  grid 0
+  wall exterior thickness 200 { (5999.978,14000.019) (11000.027,13999.981) (10999.977,10000.028) (6000.021,10000.002) close }
+  wall exterior thickness 200 { (6000,10000) (11000,10000) (11000,14000) (6000,14000) close }
+}`;
+    expect(describePlan(src).totals.gross_internal_area_m2).toBe(18.24);
+    const { outline } = joinWallSet(compile(src).scene!.walls!, [])!.result;
+    expect(opened(outline)).toBe(0);
+    expect(outline).toHaveLength(2);
+    expect(turns(outline, P(8500, 14000))).toBe(1);
+    expect(turns(outline, P(8500, 12000))).toBe(0);
+  });
+
   it("keeps a single skin and the floor of a retraced ring", () => {
     const ring = (d: number, e: number, reversed: boolean) => {
       const points = [`(${d},${e})`, `(${5000 + d},${e})`, `(${5000 + d},${4000 + e})`, `(${d},${4000 + e})`];
@@ -282,6 +297,8 @@ describe("a wall running almost along another boundary", () => {
       [-0.012, 0.012],
       [0.04, 0.01],
       [0.01, -0.04],
+      [0.015, 0],
+      [0.06, 0],
       [0, 0],
     ] as const) {
       for (const reverse of [false, true]) {

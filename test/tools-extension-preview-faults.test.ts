@@ -298,7 +298,7 @@ it("across processes the last run to claim the path is the one whose drawing sta
     writeFileSync(join(pkg, "index.mjs"), "export const formatDiagnostic = String;");
     writeFileSync(
       join(dir, "survey_marker.mjs"),
-      "export const compileWithMarkers = (s) => ({ svg: `<svg>${s}</svg>`, diagnostics: [] });",
+      "export const compileWithMarkers = (s) => ({ svg: '<svg>' + s + '</svg>', diagnostics: [] });",
     );
     copyFileSync("tools/extend-without-fork/preview.mjs", join(dir, "preview.mjs"));
     const once = () =>
