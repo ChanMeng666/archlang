@@ -147,7 +147,7 @@ function suggestion(word: string, near: readonly string[]): { word: string; uniq
 
 /**
  * The most entries a site's own closed list gives a parse error's `expected` (AF4): a longer list
- * (the 267 `sheet text` keys) keeps its first {@link EXPECTED_PREFIX}, and `expectedMore` counts
+ * (such as the `sheet text` keys) keeps its first {@link EXPECTED_PREFIX}, and `expectedMore` counts
  * the rest. The statement position's list (about 50 words) stays whole.
  */
 const EXPECTED_MAX = 64;
@@ -1622,8 +1622,8 @@ class Parser {
     while (!this.isType("rcurly") && !this.isType("eof")) {
       const k = this.peek();
       if (k.type !== "ident")
-        // The 267 keys are built only while the error can be reported, and `expected` keeps the first
-        // 16 (AF4, `EXPECTED_MAX`); the loop's own `}` is listed after them.
+        // Build the key list only while the error can be reported. The loop's own `}` follows
+        // the prefix kept in `expected` (AF4, `EXPECTED_PREFIX`).
         this.fail(`Expected a sheet text key but found ${describe(k)}`, k, {
           expected: this.reportable() ? sheetTextKeys() : [],
         });
