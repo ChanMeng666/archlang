@@ -402,7 +402,7 @@
     {"id":"RM9.461","title":"老虎窗止于翼楼屋面下时，天沟全部消失且没有提示（#2067）","status":"done","depends":"依赖无","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-461"},
     {"id":"RM9.462","title":"屋顶平面图：按每条边比较，并画出不碰任何东西的外墙（#1734）","status":"done","depends":"依赖无","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-462"},
     {"id":"RM9.463","title":"老虎窗高过阁楼地面时，整个阁楼不再读主屋面（#2067）","status":"done","depends":"依赖无，与 [RM9.461](#rm9-461) 可能碰同一处","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-463"},
-    {"id":"RM9.464","title":"平屋面写不了高度，整层平顶的写法被拒（#2062、#1732）","status":"todo","depends":"依赖无；`[语法]`","rulings":["RM-D416"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-464"},
+    {"id":"RM9.464","title":"平屋面写不了高度，整层平顶的写法被拒（#2062、#1732）","status":"todo","depends":"依赖无；`[语法]`","rulings":["RM-D409","RM-D416"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-464"},
     {"id":"RM9.465","title":"几片 `roof polygon` 合起来盖住一个房间时也应算数（#2065）","status":"todo","depends":"依赖 RM9.440（#2195）先合，与 RM9.448 同组","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-465"},
     {"id":"RM9.466","title":"3D 里裸地与查看器地面颜色太近（#2071）","status":"done","depends":"依赖无","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-466"},
     {"id":"RM9.467","title":"收尾批次的评审余项（各条后注明来源 PR）","status":"todo","depends":"依赖无","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-467"},

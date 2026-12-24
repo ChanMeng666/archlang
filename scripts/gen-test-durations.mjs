@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Write test/.durations.json, the table test/sequencer.ts balances `vitest --shard` by and check:quick's
 // test budgets read (scripts/gate-select.mjs), from {file: seconds} maps written by test/durations-reporter.ts:
-//   node scripts/gen-test-durations.mjs -o test/.durations.json [--median] [--same-speed] [--drop <file>]... [--keep <file>]... <run>...
+//   node scripts/gen-test-durations.mjs -o test/.durations.json [--median] [--drop <file>]... <run>...
 // A <run> is a map file, or a directory holding one run's maps (a `gh run download -D <dir>` of a PR run's
 // `test-durations-<n>` shard artifacts, or of nightly's `test-durations`), read recursively and joined.
 // Without --median the runs' rows replace the table's, a later run winning. With --median each file gets the
@@ -9,10 +9,6 @@
 // other rows are kept while their file is still in the tree, and rows for deleted files are dropped; a file
 // with no row gets none (the sequencer counts it as the table's median, after every recorded file).
 // `--drop <file>` forgets a file's row: for a change that moved its cost before any run measured it.
-// `--same-speed` divides every new row by how much slower the runs' machines were than the table's (`speedOf`): the
-// sequencer needs only the ratios between files, and check:quick's budgets are in the table's seconds, so a week
-// of slow runners must not look like slower tests. `--keep <file>` leaves a file's old row alone: for a budget pick
-// that really grew past its budget (name it to the owner), so that one file does not hold back every other row.
 // `-o` is required, and naming it as an input is refused: the old `<report> <out>` form would otherwise let
 // the old table override the new rows. A vitest JSON report (`--reporter=json`) is refused: its per-file span
 // is first test start to last test end, without import and collect time, so its rows would not compare.
@@ -38,18 +34,6 @@ export function median(values) {
   return Math.round(mid * 10) / 10;
 }
 
-/** Files under this many recorded seconds are mostly start-up noise: they do not vote on the speed. */
-const SPEED_FLOOR_S = 5;
-
-/** How many times slower `table` ran than `old`: the median ratio over the files both hold, 1 when none counts. */
-export function speedOf(old, table) {
-  const r = Object.keys(table)
-    .filter((f) => old[f] >= SPEED_FLOOR_S && table[f] > 0)
-    .map((f) => table[f] / old[f])
-    .sort((a, b) => a - b);
-  return r.length === 0 ? 1 : r[r.length >> 1];
-}
-
 /** Why `json` is not a {file: seconds} map, or undefined when it is one. */
 export function refusal(json) {
   if (json === null || typeof json !== "object" || Array.isArray(json)) return "is not a {file: seconds} map";
@@ -60,15 +44,13 @@ export function refusal(json) {
 
 /**
  * The new table from the old one and the runs (each a {file: seconds} map). `exists(file)` says whether a
- * file the runs do not cover is still in the tree. `sameSpeed` and `keep` are the
- * flags of those names. Returns `{ table, rows, kept, dropped, speed }`, the table sorted by path.
+ * file the runs do not cover is still in the tree. Returns `{ table, rows, kept, dropped }`, the table sorted by path.
  */
-export function mergeTables({ old = {}, runs, useMedian = false, sameSpeed = false, exists, drop = [], keep = [] }) {
+export function mergeTables({ old = {}, runs, useMedian = false, exists, drop = [] }) {
   const seen = new Map();
   for (const run of runs)
     for (const [file, s] of Object.entries(run))
-      if (usable(s) && !drop.includes(file) && !(keep.includes(file) && file in old))
-        seen.set(file, [...(seen.get(file) ?? []), s]);
+      if (usable(s) && !drop.includes(file)) seen.set(file, [...(seen.get(file) ?? []), s]);
   const table = {};
   let kept = 0;
   let dropped = 0;
@@ -79,12 +61,9 @@ export function mergeTables({ old = {}, runs, useMedian = false, sameSpeed = fal
       kept++;
     } else dropped++;
   }
-  const now = {};
-  for (const [file, values] of seen) now[file] = useMedian ? median(values) : values[values.length - 1];
-  const speed = sameSpeed ? speedOf(old, now) : 1;
-  for (const [file, s] of Object.entries(now)) table[file] = speed === 1 ? s : Math.round((s / speed) * 10) / 10;
+  for (const [file, values] of seen) table[file] = useMedian ? median(values) : values[values.length - 1];
   const sorted = Object.fromEntries(Object.entries(table).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
-  return { table: sorted, rows: seen.size, kept, dropped, speed };
+  return { table: sorted, rows: seen.size, kept, dropped };
 }
 
 /** One run's map: a map file, or every `.json` map under a directory, joined. Throws on a refused input. */
@@ -143,17 +122,13 @@ function budgetCheck(root, table) {
 function main(argv) {
   let out;
   let useMedian = false;
-  let sameSpeed = false;
   let check = false;
   const inputs = [];
   const drop = [];
-  const keep = [];
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "-o" || argv[i] === "--out") out = argv[++i];
     else if (argv[i] === "--median") useMedian = true;
-    else if (argv[i] === "--same-speed") sameSpeed = true;
     else if (argv[i] === "--drop") drop.push(argv[++i]);
-    else if (argv[i] === "--keep") keep.push(argv[++i]);
     else if (argv[i] === "--check") check = true;
     else inputs.push(argv[i]);
   }
@@ -162,9 +137,9 @@ function main(argv) {
   if (check && !out && inputs.length === 0 && drop.length === 0) {
     return budgetCheck(root, JSON.parse(readFileSync(repoTable, "utf8")));
   }
-  if (check || !out || inputs.length === 0 || [...drop, ...keep].some((d) => !d)) {
+  if (check || !out || inputs.length === 0 || drop.some((d) => !d)) {
     console.error(
-      "usage: gen-test-durations.mjs -o <table.json> [--median] [--same-speed] [--drop <file>]... [--keep <file>]... <map.json | run dir>...\n" +
+      "usage: gen-test-durations.mjs -o <table.json> [--median] [--drop <file>]... <map.json | run dir>...\n" +
         "       gen-test-durations.mjs --check",
     );
     return 2;
@@ -185,11 +160,9 @@ function main(argv) {
     old = JSON.parse(readFileSync(out, "utf8"));
   } catch {}
   const exists = (f) => existsSync(resolve(root, f));
-  const { table, rows, kept, dropped, speed } = mergeTables({ old, runs, useMedian, sameSpeed, exists, drop, keep });
+  const { table, rows, kept, dropped } = mergeTables({ old, runs, useMedian, exists, drop });
   writeFileSync(out, `${JSON.stringify(table, null, 2)}\n`);
   console.log(`${runs.length} run(s)${useMedian ? ", median" : ""}: ${rows} rows, ${kept} kept, ${dropped} dropped`);
-  if (sameSpeed)
-    console.log(`the runs were ${speed.toFixed(2)} times as slow as the table; the new rows are divided by that`);
   console.log(`${Object.keys(table).length} files -> ${out}`);
   return resolve(out) === repoTable ? budgetCheck(root, table) : 0;
 }

@@ -1107,6 +1107,8 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 **等所有者。** 要放得下（含 1.3 倍余量），`scripts/gate-select.mjs` 的 `TREE_MAX_SECS` 需 55 → 80，`NAMED_MAX_SECS` 35 → 55，`PIN_SECS` 30 → 35。收益是分片更均匀，整次运行不一定更短（五次里三次更晚结束，两次更早）。答复之前不提交新表。
 
+**再量（2026-12-24）。** 五次绿色运行的中位数：954 个文件约 6,220 秒，62 个文件在现表里没有行。照实写入时，`clause-order-byte-identity` 为 36.1 秒，超过 `NAMED_MAX_SECS`；按 1.3 倍再漏 `footprint-any-placement` 与 `nav-grid-residual`。换成上面三个新上限后，`--check` 通过（含 1.3 倍），该选的一条不漏。按分片规则推算，最慢的 Node 22 分片约从 359 秒降到 316 秒。每片改用四个测试进程没有收益（#2258），不用再试。
+
 **验收。** `gen-test-durations.mjs` 退出码为 0；PR 写下一次列车各分片改前改后的用时。
 
 <a id="tr49"></a>
@@ -4717,7 +4719,7 @@ plan "E" {
 
 <a id="rm9-464"></a>
 
-### RM9.464 · 平屋面写不了高度，整层平顶的写法被拒（#2062、#1732） — `todo`（整层平顶已合，#2247；平屋面高度按 RM-D416 做，未开工） · P3 · 0.5 日 · opus · 依赖无；`[语法]`
+### RM9.464 · 平屋面写不了高度，整层平顶的写法被拒（#2062、#1732） — `todo`（整层平顶已合，#2247；平屋面高度已批准，未开工：按 RM-D409 等所有者说开工） · P3 · 1–2 日 · opus · 依赖无；`[语法]`
 
 SunboX 复测时提的两处。(1) [#2062](https://github.com/ChanMeng666/archlang/issues/2062#issuecomment-8007600893)：女儿墙后的平屋面落在层高处，写不了别的高度；对方现在用 `rise up pitch 1 eaves 3700`。这是文档写明的行为，不是缺陷。(2) [#1732](https://github.com/ChanMeng666/archlang/issues/1732)：`ceiling 2240 flat 2240` 被 `E_ROOF_CEILING` 拒绝，写 2239 就可以；对方说这条不重要。
 

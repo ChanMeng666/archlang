@@ -1089,6 +1089,7 @@ jobs:
           set: chromium
 
       - name: Run E2E specs
+        id: specs
         if: env.FULL_CI == 'true'
         # The specs come before `--project=`: `--project` is variadic and would read them as project names.
         run: npx playwright test -c playground ${{ matrix.specs }} --project=chromium --grep-invert=@alone
@@ -1096,8 +1097,9 @@ jobs:
       # The cases that judge the page by the clock are tagged `@alone`: beside the step above's second
       # worker they read 101 to 123 ms against 100 with no change behind it. Here one browser runs at a
       # time, under the same limit. No spec list, so a tagged case in any shard's spec runs here.
+      # It runs after a red step above too, so one push shows both results.
       - name: Run the @alone specs, one at a time
-        if: env.FULL_CI == 'true' && matrix.shard == 2
+        if: ${{ !cancelled() && env.FULL_CI == 'true' && steps.specs.outcome != 'skipped' && matrix.shard == 2 }}
         env:
           PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ github.workspace }}/playground/playwright-report-alone
           PLAYWRIGHT_HTML_REPORT: ${{ github.workspace }}/playground/playwright-report-alone

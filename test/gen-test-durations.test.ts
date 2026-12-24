@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
-import { median, mergeTables, readRun, refusal, speedOf } from "../scripts/gen-test-durations.mjs";
+import { median, mergeTables, readRun, refusal } from "../scripts/gen-test-durations.mjs";
 
 const SCRIPT = resolve(__dirname, "../scripts/gen-test-durations.mjs");
 type Table = Record<string, number>;
@@ -66,33 +66,6 @@ describe("mergeTables", () => {
     expect(mergeTables({ old, runs: [{ "test/a.test.ts": 5 }], exists, drop }).table).not.toHaveProperty(
       "test/a.test.ts",
     );
-  });
-});
-
-describe("a refresh at the table's own speed", () => {
-  const exists = () => true;
-  const old: Table = { "a.test.ts": 10, "b.test.ts": 20, "c.test.ts": 40, "tiny.test.ts": 1 };
-
-  it("reads the speed from the files both hold, by the median, without the short ones", () => {
-    // One test that grew (c) and a noisy short one do not move it.
-    expect(speedOf(old, { "a.test.ts": 15, "b.test.ts": 30, "c.test.ts": 400, "tiny.test.ts": 9 })).toBe(1.5);
-    expect(speedOf({}, { "a.test.ts": 15 })).toBe(1);
-  });
-
-  it("a slower machine alone moves no row; a file that grew, and a new one, land in the table's seconds", () => {
-    const slow = Object.fromEntries(Object.entries(old).map(([f, s]) => [f, s * 1.5]));
-    expect(mergeTables({ old, runs: [slow], sameSpeed: true, exists }).table).toEqual(old);
-    const run = { ...slow, "c.test.ts": 120, "new.test.ts": 30 };
-    const got = mergeTables({ old, runs: [run], sameSpeed: true, exists });
-    expect(got.table).toEqual({ ...old, "c.test.ts": 80, "new.test.ts": 20 });
-    expect(got.speed).toBe(1.5);
-    expect(mergeTables({ old, runs: [run], exists }).table).toEqual(run);
-  });
-
-  it("--keep leaves a recorded row alone and still records a file the table lacks", () => {
-    const run = { "a.test.ts": 99, "new.test.ts": 7 };
-    const { table } = mergeTables({ old, runs: [run], keep: ["a.test.ts", "new.test.ts"], exists });
-    expect(table).toEqual({ ...old, "new.test.ts": 7 });
   });
 });
 
