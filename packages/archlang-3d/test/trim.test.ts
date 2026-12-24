@@ -6,8 +6,9 @@
  * drawing puts the sill on (the rule is written again here, so the two are held together).
  */
 import { compile, resolvePlan } from "@chanmeng666/archlang";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, insideOf, type Mesh3D, type MeshNode, OPENING_DETAIL } from "../src/index.js";
+import { SlabCuts } from "../src/mesh/slab-cuts.js";
 import { openEdges, signedVolume } from "../src/node.js";
 import { EXAMPLES_LIST, STRESS_PLANS, WORLD } from "./corpus.js";
 
@@ -82,6 +83,23 @@ describe("a doorway's lining and casing (§2.1)", () => {
       [2_550_000, 3_450_000],
       [3_980_000, 4_020_000],
     ]);
+  });
+
+  it("charges the casing ends against the slab above the door (RM9.499)", () => {
+    const shared = vi.spyOn(SlabCuts.prototype, "shared");
+    try {
+      const m = mesh(
+        plan(`level 1 height 2600 {
+        ${SHELL} ${ROOM} door id=d at (3000,4000) width 900 wall shell
+        wall id=ch partition thickness 100 height 4200 { (500,500) (1100,500) (1100,1100) (500,1100) close }
+      }
+      level 2 height 2600 { ${SHELL} ${ROOM} }`),
+      );
+      expect(node(m, "L1/door:d:casing")).toBeDefined();
+      expect(shared.mock.calls.some(([p]) => p.outer.some(([x]) => x === 2480 * MM))).toBe(true);
+    } finally {
+      shared.mockRestore();
+    }
   });
 
   it("cases both faces: legs from the floor to the head, the head piece over the full width", () => {
