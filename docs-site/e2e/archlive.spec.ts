@@ -351,7 +351,10 @@ test("in-site navigation keeps distant plans light and editing replaces the prev
 test("Forward keeps distant example drawings and style sheets lazy", async ({ page }) => {
   await page.goto("/start");
   await hydrated(page);
-  await page.locator('a[href="/examples"]').first().evaluate((link: HTMLAnchorElement) => link.click());
+  await page
+    .locator('a[href="/examples"]')
+    .first()
+    .evaluate((link: HTMLAnchorElement) => link.click());
   const first = page.locator("#example-first-room");
   await first.scrollIntoViewIfNeeded();
   await expect(first.locator("textarea")).toBeVisible();
