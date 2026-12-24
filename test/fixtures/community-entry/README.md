@@ -50,8 +50,9 @@ const [first, second] = preview(tool, pkg);
 console.log("source", sources.has(stale.source), "corrected", sources.get(first.source).author === first.author);
 console.log("licence", incomplete.licence ?? "missing", "corrected", second.licence === sources.get(second.source).licence);
 console.log("submit", first.name, first.licence, second.name, second.licence);
-const renamed = { ...tool, name: "Room Ticket" };
-console.log("rename", preview(renamed, pkg)[0].name, "same source", renamed.source === first.source);
+const renamed = { ...tool, name: "Room Ticket", use: "Open the export in Room Ticket" };
+const [ticket] = preview(renamed, pkg);
+console.log("rename", ticket.name, ticket.use, "same source", ticket.source === first.source);
 const wrong = { ...pkg, what: "Reports window heights." };
 console.log("correct", preview(wrong)[0].what, "=>", preview(renamed, pkg)[1].what);
 console.log("withdraw tool", preview(pkg)[0].name, "remains");
@@ -64,8 +65,8 @@ licence. Here Tess confirms the old link moved to the public repository in the m
 author there before correcting the link. Without that evidence, leave the request pending.
 Perry supplies the missing MIT licence before listing. Check it against the source.
 
-Tess then changes the display name to Room Ticket at the same address. Replace the name in
-place. Perry points out that the report shows widths, as the example confirms. Correct the
+Tess then changes the display name to Room Ticket at the same address. Update both the name
+and start instructions. Perry points out that the report shows widths, as the example confirms. Correct the
 description. Finally each author requests withdrawal. After the first request only Pane Slip
 should remain, then neither project. The saved entries still identify the old projects.
 To reproduce old work, use the archived builds and inputs from the project, never the listing

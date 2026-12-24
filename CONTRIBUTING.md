@@ -120,8 +120,9 @@ For a package, link the npm release and the README statements in the criteria.
 
 **To change an entry**, reply on the original issue or [open an issue](https://github.com/chanmeng666/archlang/issues/new/choose).
 Quote the listed name and link. For a correction, point to the right value in the source. For a
-rename, give both names and a link that shows the move. To request removal, say whether you mean
-the picture or the whole listing.
+rename, give both names and a link that shows the move. Check the start instructions and
+picture credit for the old name too. To request removal, say whether you mean the picture or
+the whole listing.
 
 **Optional details for users** belong in your project. Tell them where to report problems and,
 if maintenance stops, which release was last supported and what still works. For a compatibility

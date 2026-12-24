@@ -67,10 +67,11 @@ describe("offline community requests", () => {
     const draft = renderBlock({ ...copy, community: [old, wrong] }, "extend");
     expect(draft).toContain(old.source);
     expect(draft).toContain(wrong.what);
-    const renamed = { ...tool, name: "Room Ticket" };
+    const renamed = { ...tool, name: "Room Ticket", use: "Open the export in Room Ticket" };
     const update = (...rows: CommunityEntry[]) => renderBlock({ ...copy, community: rows }, "extend");
     const revised = applyBlock(draft, update(renamed, pkg), "");
     expect(revised).toContain(`[${renamed.name}](${tool.page})`);
+    expect(revised).toContain(renamed.use);
     expect(revised).toContain(pkg.what);
     expect(revised).not.toContain(old.source);
     expect(revised).not.toContain(tool.name);
