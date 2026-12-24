@@ -1095,8 +1095,8 @@ export const openingOverlap: LintRule = {
             ? "Two openings cannot share a length of wall: one cuts through the other's frame."
             : "A pier thinner than a mullion has no room for the two frames that meet on it.";
         const hints = [
-          ...moveHints(ctx, work, later, all, jsOf(later), `this ${kL}`),
-          ...moveHints(ctx, work, earlier, all, jsOf(earlier), `the ${kE}`)
+          ...(work.stop ? [] : moveHints(ctx, work, later, all, jsOf(later), `this ${kL}`)),
+          ...(work.stop ? [] : moveHints(ctx, work, earlier, all, jsOf(earlier), `the ${kE}`))
             .filter((h) => h.startsWith("Move"))
             .map((h) => `Or m${h.slice(1)}`),
           ...(overlap > EPS

@@ -233,6 +233,8 @@ export interface ClearWorld {
   furniture: readonly RFurniture[];
   segments: readonly WallSegment[];
   swings: readonly { door: RDoor; swing: DoorSwing }[];
+  /** Full clips and swing tests, independently of the allowance for reading obstacles. */
+  tally?: { steps: number };
 }
 
 /** What a DECLARED zone or a WC's sides are measured against: a {@link ClearWorld} and the storey's
@@ -362,6 +364,7 @@ function readStrip(
     if (x > rx1 || y > ry1 || x1 < r.x || y1 < r.y || least(x, y, x1, y1) >= next) continue;
     if (touches(x, y, x1, y1)) continue;
     if (pairs && !pairs.take(POLYGON_STEPS)) return null;
+    if (world.tally) world.tally.steps += POLYGON_STEPS;
     take(polygonStandoff(s, rectPoly({ x, y, w: f.size.w, h: f.size.h })), { kind: "furniture", piece: f });
   }
   for (const { seg, body, x0, y0, x1, y1, square } of wallBoxes(world.segments)) {
@@ -369,6 +372,7 @@ function readStrip(
     if (least(x0, y0, x1, y1) >= (square ? next : next + BOX_SLACK_MM)) continue;
     if (square && touches(x0, y0, x1, y1)) continue;
     if (pairs && !pairs.take(POLYGON_STEPS)) return null;
+    if (world.tally) world.tally.steps += POLYGON_STEPS;
     take(polygonStandoff(s, body), { kind: "wall", seg });
   }
   for (const { door, swing } of world.swings) {
@@ -377,6 +381,7 @@ function readStrip(
     if (x - reach > rx1 || y - reach > ry1 || x + reach < r.x || y + reach < r.y) continue;
     if (least(x - reach, y - reach, x + reach, y + reach) >= next) continue;
     if (pairs && !pairs.take(SWING_STEPS)) return null;
+    if (world.tally) world.tally.steps += SWING_STEPS;
     take(swingStandoff(s, swing), { kind: "swing", door });
   }
   return { measured: best, by, next };

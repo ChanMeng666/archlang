@@ -195,10 +195,12 @@ function factsFor(ctx: LintContext): StoreyStairs | null {
 export function lowParts(f: StairFacts, height: number, ctx: LintContext, furniture = false): Array<BBox | null> {
   const v = f.v;
   if (f.well) return piecesOf(v);
+  if (isBlockStair(v) && (furniture || writesRisers(v))) {
+    return lowByRisers(v, (height * drawnRisers(v)) / ctx.ir.storeyHeight);
+  }
   const len = climbLength(v);
   const reach = Math.min(len, (len * height) / ctx.ir.storeyHeight);
   if (!isBlockStair(v)) return [lowEnd(rectOf(v), tailEdge(v), reach)];
-  if (furniture || writesRisers(v)) return lowByRisers(v, (height * drawnRisers(v)) / ctx.ir.storeyHeight);
   const pieces = piecesOf(v);
   let walked = 0;
   return flightsOf(v).flatMap((flight, i) => {
@@ -1279,14 +1281,16 @@ export function stairZones(f: StoreyStairs): StairZone[] {
 export function onStairZones(ctx: LintContext): { f: StoreyStairs; zones: StairZone[] } | null {
   const f = factsFor(ctx);
   if (f === null) return null;
-  // The extra riser reading visits each flight and turn of a rising block, never a stairwell.
-  for (const { v, well } of f.stairs) {
-    if (!well && isBlockStair(v) && !charge(f, v.flights.length + v.landings.length)) {
+  const low = new Map<StairFacts, Array<BBox | null>>();
+  for (const sf of f.stairs) {
+    const { v, well } = sf;
+    // The total, the count below each turn and the individual counts each read the pieces.
+    if (!well && isBlockStair(v) && !charge(f, 3 * (v.flights.length + v.landings.length))) {
       ctx.skip("stair-budget");
       return null;
     }
+    low.set(sf, lowParts(sf, STAIR_HEADROOM_MM, ctx, true));
   }
-  const low = new Map(f.stairs.map((sf) => [sf, lowParts(sf, STAIR_HEADROOM_MM, ctx, true)]));
   const zones = stairZones(f).flatMap((z): StairZone[] => {
     if (z.piece === undefined) return [z];
     const rect = low.get(z.sf)![z.piece];
