@@ -1692,8 +1692,9 @@ plan's units are always mm, or `4.5m`); any other name, a
 value-function, a `let` declared twice or reassigned, or a value that is not one number is
 refused with `E_SET_OVERRIDE` (exit 2). `--against` compares the input (the new version) with an
 older file. By default the report exits 0 even when the edit breaks a check.
-With `--lock shell`, a change to the named wall's line, thickness or height exits 2, even a
-move of 10 mm or less that leaves no wall row in `changed[]`. Its material and `status` are not read.
+With `--lock shell`, a change to the named wall's line, thickness, height, material, hatch scale or
+hatch angle exits 2, even one that leaves no wall row in `changed[]`, such as a move of 10 mm or less.
+Its category, `status` and `retaining` side are not read.
 
 It is built on two existing facts: `diffPlans`' room, opening and wall deltas, and the `depends`
 rows above. The main sections are listed below.
@@ -1701,8 +1702,8 @@ rows above. The main sections are listed below.
 | Part | Meaning |
 |------|---------|
 | `lets` | the bound names whose binding changed (a `let` anywhere, a `for` variable's range, the argument a component parameter is given), and those whose binding reads one (`reads`); `before`/`after` are the `let`'s text as written when there is one |
-| `changed[]` | every element that changed: rooms, openings and walls as `diffPlans` classifies them (`moved`, `resized`, `rehosted`, `rethickened`, `relabeled`, `added`, `removed`); other kinds, and a door that slid along a wall that did not move, from their resolved position (`moved`, `resized`, `changed`). Elements pair by id. A wall from `walls from rooms` whose rooms were renamed pairs by its centreline. Furniture with no written id pairs by its statement and then its geometry (see the limits below). Roofs and roof windows pair by their geometry, so one written ahead of the others is the only row. `id` is the after side's, and a `removed` row's is the before side's |
-| `changed[].why` | the chain from the element back to what changed first: each step names the dependency it followed (`on`, `host`, `axis`, `param` (a name the element or its `place … at` reads), and `joins` for a re-hosted opening only: a room whose change moved the spaces it joins) and how that dependency changed. Where several dependencies changed, the chain takes the first, in that edge order and then by id in code-unit order, that leads to a root, else the first that changed: an order, not a judgement of which cause mattered most. `root` says how the chain ends: `let` (a binding's text changed), `edited` (that element's own statement changed), `axis`, or `unexplained` (no recorded dependency reaches a change) |
+| `changed[]` | every element that changed: rooms, openings and walls as `diffPlans` classifies them (`moved`, `resized`, `rehosted`, `rethickened`, `relabeled`, `added`, `removed`); other kinds, and a door that slid along a wall that did not move, from their resolved position (`moved`, `resized`, `changed`). A moved or resized room whose label also changed ends with `; relabeled "Studio"`. Elements pair by id. A wall from `walls from rooms` whose rooms were renamed pairs by its centreline, and an unnamed `open between` by the two rooms it joins, else by its place. Walls with no `id=` pair by their line when one was added or taken away and all the others stand where they stood. Furniture with no written id pairs by its statement and then its geometry (see the limits below). Roofs and roof windows pair by their geometry, so one written ahead of the others is the only row. `id` is the after side's, and a `removed` row's is the before side's |
+| `changed[].why` | the chain from the element back to what changed first: each step names the dependency it followed (`on`, `host`, `axis`, `param` (a name the element or its `place … at` reads), and `joins` for a re-hosted opening only: a room whose change moved the spaces it joins) and how that dependency changed. Where several dependencies changed, the chain takes the first, in that edge order and then by id in code-unit order, that leads to a root, else the first that changed: an order, not a judgement of which cause mattered most. `root` says how the chain ends: `let` (a binding's text changed), `edited` (that element's own statement changed), `axis`, or `unexplained` (no recorded dependency reaches a change). A long chain is cut, as described below |
 | `held[]` | elements that did not change although a dependency did (`because`): the "should it have followed?" signal. A relabel alone never makes a dependant held; a room that also changed otherwise does, and its `changed[]` row then reads `relabeled "Studio"; its other fields changed`. An element that moved at all, even within `diffPlans`' 10 mm tolerance, is not held. A wall or piece that lay on a room edge (its before-side `contacts`) is held when that edge's line moved and the element still stands exactly on the line it lay on: the step is `via: "contact"`, named as the datum (`a.right`), with `contact: { room, edge, axis, stayed_mm, moved_to_mm, gap_mm }`. An edge that only grew or shrank along its own line has not moved; a wall `diffPlans` calls `moved` or `resized` is under `changed`, so it is never held. A derived wall whose own name changed is not listed here either, even when it stayed while a room beside it was resized. One line per held row; edges that moved to the same line share it (`a.right / b.left`). When the before side's contacts were truncated, `contacts_truncated: true` and a note under Held say `held` may be incomplete |
 | `diagnostics` | `broke` (only after), `healed` (only before) and `unchanged_count`, matched by code, element (for furniture with no written id, its statement) and storey over the compile and lint diagnostics of both sides |
 | `id_deltas` | optional translation of automatic ids on every storey, described below |
@@ -1747,7 +1748,18 @@ Storeys compared:
 
 Every element is named as `describe()` names it; a wall `walls from rooms` derived is named by its
 rooms (`the partition between "a" and "b"`), an `open between` opening by its clause, never by an
-internal name. Chains stop at 32 steps (`truncated: true`) and never revisit a node.
+internal name. Chains never revisit a node.
+
+A `why` chain lists at most 32 steps. When the chains of one report come to more than 4,096 steps
+together, as in a row of a hundred and fifty rooms each `right-of` the last, each lists at most 4. A cut
+chain says so: the row has `truncated: true` and `omitted`, with the number of `steps` left out and the
+`last` one, what changed first. `root` is still how the whole chain ends. To read across the gap, go on
+from the row of the last listed step that is an element (a `let` or an axis has none). The text prints the same:
+
+```text
+  room r9 moved 200 mm right
+    why: on r8 (moved 200 mm right) ← on r7 (moved 200 mm right) ← on r6 (moved 200 mm right) ← on r5 (moved 200 mm right) ← 4 more steps ← on r0 (resized); that statement was edited (truncated)
+```
 
 For the widening drill (`test/plans/plan-soundness/repro/widen-before.arch`, `let AW` 4000 → 4500):
 
@@ -1789,7 +1801,7 @@ at 3000 mm. The `Automatic ids` section and `id_deltas` give the translation.
 First check `ok`. If false, neither a translation nor the section is available.
 Otherwise read each old id **once** against the original list. Following the arrows in
 sequence would send both doors to the last one. `reused: true` flags another occupant
-of the old spelling. The existing `changed[]` compares doors and walls by id, so it
+of the old spelling. The existing `changed[]` compares doors by id, so it
 reports `door_2` moving 2000 mm left here. Locks still require written ids.
 
 Check for `{"status":"undecided","reason":"budget"}` first. It refuses **every**
@@ -1797,7 +1809,8 @@ id. Otherwise **no row** for an old address means the comparison kept the same
 id on the same storey. It may still have moved or changed. With no rows the field
 and section are absent.
 
-- `matched` gives the successor's new id. **A match does not prove the geometry
+- `matched` gives the successor's new id. A roof or roof window given another outline
+  is matched as `roofs` and `roof_windows` pair it. **A match does not prove the geometry
   is unchanged.** Recheck the intended edit before carrying permission forward.
 - `removed` means the comparison ruled out every successor.
 - `undecided` means refuse the translation. Both refusals have `after: null`.

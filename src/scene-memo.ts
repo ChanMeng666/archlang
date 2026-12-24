@@ -140,6 +140,16 @@ function ask(key: DrawKey): void {
 }
 
 /**
+ * Ask for the Scenes drawn under `opts` before a compile whose `lint()` follows, so that the very
+ * first compile of a process offers its Scene too (`impact()`, card RM9.458): `ask` is otherwise
+ * first called by the lint that comes after it.
+ */
+export function expectScene(opts: CompileOptions, runtime: Runtime = BUILTIN_RUNTIME): void {
+  const key = drawKey(opts, runtime);
+  if (key !== undefined) ask(key);
+}
+
+/**
  * {@link memoScene} held to the drawing's caps (`src/draw-meter.ts`, card RM9.130), for `lint()`'s own
  * drawing: the storey counts against a storey's caps, and against what the whole caps leave after
  * `spent`, the counts of the storeys this `lint()` run drew before it. Within them, the counts are

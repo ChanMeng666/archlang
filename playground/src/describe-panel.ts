@@ -62,7 +62,7 @@ export { adjacencyOmittedNote };
 /** Render the whole Describe section into `el` (or an empty-state hint on errors). */
 export function renderDescribe(el: HTMLElement, facts: Facts, ok: boolean, whole: Facts = facts): void {
   if (ok) {
-    const omitted = adjacencyOmittedNote(whole);
+    const omitted = adjacencyOmittedNote(whole, "playground");
     el.innerHTML =
       (omitted ? `<p class="ag-note">${escapeHtml(omitted)}</p>` : "") +
       `<div class="ag-wrap">${renderAccessGraph(facts)}</div>` +

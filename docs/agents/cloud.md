@@ -79,10 +79,13 @@ Enforced by GitHub whatever the session loads:
 
 Advisory (the session keeps them itself; the hooks enforced them on the owner's machine):
 
-- Run no heavy suite in the session (above): it costs usage and proves nothing CI does not. Two
-  exceptions, and no other use of `#allow-local-heavy`: the lines `.claude/commands/release-check.md`
-  marks `#allow-local-heavy release gate`, run only by the session that holds the owner's yes for that
-  release; and the one scoped golden update a brief gives with its decision link (`orchestration.md`).
+- Run no heavy suite in the session (above): it costs usage and proves nothing CI does not. There
+  are two exceptions, and no other use of `#allow-local-heavy` is allowed.
+  - Only the session with the owner's yes for a release may run the marked commands in
+    `.claude/commands/release-check.md`. These are the `#allow-local-heavy release gate` lines and,
+    after Deploy finishes, the live demo check
+    `E2E_PROD=1 E2E_BASE_URL=https://archlang.uk npx playwright test -c docs-site arch-plan --grep @prod  #allow-local-heavy live release check`.
+  - A brief with a decision link may allow one scoped golden update (`orchestration.md`).
 - No direct merge onto a red `main` (the train refuses one itself: `scripts/main-red.mjs`). Before a direct merge, read `main`'s newest `ci.yml` push run
   (`gh api "repos/ChanMeng666/archlang/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=1"`)
   and open `ci-red` issues; merge onto red only the PR that is the fix, and say so in the PR.
