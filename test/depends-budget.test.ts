@@ -257,6 +257,24 @@ suite("impact reads an omitted row as unknown", () => {
     expect(level!.unknown).toBeUndefined();
   });
 
+  it("`contacts_omitted` where a before-side wall lost its contacts, on the lowest storey and above", {
+    timeout: 30_000,
+  }, () => {
+    const storey = (walls: number, depth: number): string =>
+      `${seq(64, (i) => `    room id=n${i}_${"x".repeat(1000)} at (${i * 1000},0) size 1000x${depth}\n`)}    for i in 0..${walls} { wall partition thickness 100 { (0,0) (64000,0) } }\n`;
+    const two = (walls: number, depth: number): string =>
+      `plan "c" {\n  units mm\n  level 1 {\n${storey(walls, depth)}  }\n  level 2 {\n${storey(walls, depth)}  }\n}\n`;
+    const line = "step budget exhausted; held may be incomplete)";
+    const r = impact(two(90, 3000), two(90, 3500));
+    expect(r.contacts_omitted).toBe("budget");
+    expect(r.other_storeys!.map((s) => [s.level, s.contacts_omitted])).toEqual([[2, "budget"]]);
+    expect(r.summary.filter((l) => l.includes(line))).toHaveLength(2);
+    const few = impact(two(10, 3000), two(10, 3500));
+    expect(few.contacts_omitted).toBeUndefined();
+    expect(few.other_storeys!.map((s) => s.contacts_omitted)).toEqual([undefined]);
+    expect(few.summary.some((l) => l.includes(line))).toBe(false);
+  });
+
   it("a plan inside the budget has no `unknown`", () => {
     expect(impact(cut(100), cut(100, 4400)).unknown).toBeUndefined();
   });

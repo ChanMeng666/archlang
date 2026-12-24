@@ -134,7 +134,8 @@ never from a message's words). Each leaves the document untouched:
   `impact()`, which keys a broken keep by its largest residual (500 mm at `d_back` both times),
   counts it unchanged.
 - An element that reads the parameter but holds still (a window `max(front_w, 1200)` wide):
-  `scope-unproven`.
+  `scope-unproven`. So is a plan so large that `impact()` left out what some element depends on
+  (`unknown`, `contacts_omitted`): one that should have followed may be there.
 - A parameter read anywhere besides the door's width, such as a grid axis, the site boundary or a
   demolished wall (in a component too): `scope-unproven` too. `impact()` has no row for these, so
   when nothing else blocked the edit the host counts the reads in the plan's parsed form and wants
