@@ -36,6 +36,12 @@ export interface Measure {
   basis: "shorter-clear-span" | (string & {});
   /** The room's id. */
   room: string;
+  /**
+   * The room's label in the plan the agreement was made on ("" for none). An id can move to another
+   * room, and only this tells the agreed one: without it a plan is held against the one before it
+   * alone. When a person agrees to a new label, write it here.
+   */
+  label?: string;
   minMm: number;
   /** The plan the agreement was made on wrote it as a `keep`, so a plan without it dropped it. */
   written?: boolean;
@@ -116,6 +122,31 @@ const intentOf = (ask: readonly Measure[]) => ({
 });
 const pathOf = (i: number) => `/roomDimensions/${i}/clearSpanMm`;
 const CANNOT = "this version of the tool cannot measure a clear span";
+const REFUSED = "the tool did not accept the agreement";
+
+/**
+ * What each condition reads when the tool refused the brief, from its pathed reasons. One bad
+ * condition refuses them all, so the others say that it was not theirs. A tool that does not know
+ * the measure refuses it as well: that is a lack of the tool, not a fault of the agreement.
+ */
+function refusedBrief(errors: readonly string[], ask: readonly Measure[]): Reading[] {
+  const lacks = errors.some((e) => /^\/roomDimensions(\/\d+\/clearSpanMm)?: unknown key$/.test(e));
+  const own = new Map<number, string[]>();
+  const faults = errors.filter(
+    (e) => !lacks || !/^\/roomDimensions(\/\d+\/clearSpanMm)?: unknown key$|^\/roomDimensions\/\d+: /.test(e),
+  );
+  for (const e of faults) {
+    const i = /^\/roomDimensions\/(\d+)[/:]/.exec(e)?.[1];
+    if (i !== undefined) own.set(Number(i), [...(own.get(Number(i)) ?? []), e]);
+  }
+  return ask.map((_, i): Reading => {
+    const mine = own.get(i);
+    if (mine) return { why: line(`${REFUSED}: ${mine.join("; ")}`) };
+    if (lacks) return { why: CANNOT, cannot: true };
+    const other = own.size ? " because of another condition" : "";
+    return { why: line(`${REFUSED}${other}: ${faults.join("; ") || "it gave no reason"}`) };
+  });
+}
 
 /** The functions of `@chanmeng666/archlang` a receipt uses, for a host that runs the compiler itself. */
 export interface Core {
@@ -125,6 +156,8 @@ export interface Core {
   impact(before: string, after: string): unknown;
   // The brief's type has grown with the compiler; an older one answers with no measure, never wrongly.
   validateIntent(source: string, intent: never): unknown;
+  /** Reads a brief as an MCP server does and says what is wrong with it; `validateIntent` alone does not. */
+  intentFromJson?(value: unknown): { errors: readonly string[] };
 }
 
 export function coreTools(core: Core, version: string): Tools {
@@ -132,12 +165,16 @@ export function coreTools(core: Core, version: string): Tools {
     name: `@chanmeng666/archlang ${version}`,
     async check(source, ask) {
       const { diagnostics } = core.compile(source);
-      const measures = ask.length ? rows(at(core.validateIntent(source, intentOf(ask) as never), "measures")) : [];
+      const errors = ask.length ? (core.intentFromJson?.(intentOf(ask)).errors ?? []) : [];
+      const refused = errors.length ? refusedBrief(errors, ask) : undefined;
+      const measures =
+        ask.length && !refused ? rows(at(core.validateIntent(source, intentOf(ask) as never), "measures")) : [];
       const byPath = new Map(measures.map((m) => [m.path, m]));
       return {
         drawn: !diagnostics.some((d) => d.severity === "error"),
         findings: [...diagnostics, ...core.lint(source)].map((d) => finding({ ...d })),
         readings: ask.map((_, i): Reading => {
+          if (refused?.[i]) return refused[i];
           const m = byPath.get(pathOf(i));
           if (!m) return { why: CANNOT, cannot: true };
           // One room, one figure: an id used twice is `room-ambiguous`, with none.
@@ -173,13 +210,14 @@ export function mcpTools(
   };
   const validate = async (source: string, measures: readonly Measure[]): Promise<Checked> => {
     let out: unknown;
-    let no: Reading = { why: CANNOT, cannot: true };
+    const lacks: Reading = { why: CANNOT, cannot: true };
+    let no: readonly Reading[] = [];
     if (measures.length) {
       const got = await call("validate", { source, strict: true, intent: intentOf(measures) });
-      // An older server refuses a brief it cannot read; its own check still counts.
+      // A server may refuse the brief; the plan's own check still counts.
       if (isRecord(got) && got.error_kind === undefined) out = got;
-      else if (isRecord(got) && !Array.isArray(got.intentErrors))
-        no = { why: line(got.error ?? "the call was refused") };
+      else if (isRecord(got) && Array.isArray(got.intentErrors)) no = refusedBrief(texts(got.intentErrors), measures);
+      else if (isRecord(got)) no = measures.map(() => ({ why: line(got.error ?? "the call was refused") }));
     }
     out ??= await ask("validate", { source, strict: true });
     if (!isRecord(out) || !Array.isArray(out.diagnostics)) throw new Error("no answer");
@@ -194,7 +232,7 @@ export function mcpTools(
       findings: found.map(finding),
       readings: measures.map((_, i): Reading => {
         const path = pathOf(i);
-        if (!read.has(path)) return no;
+        if (!read.has(path)) return no[i] ?? lacks;
         const words = said.find((s) => s.startsWith(`intent ${path}:`)) ?? "";
         if (unmeasured.has(path)) return { why: line(words.slice(`intent ${path}: `.length) || "not measured") };
         // `validate` gives the figure only in the sentence. A room's label stands before it, so the last one is ours.
@@ -358,17 +396,26 @@ function writtenFor(facts: unknown, m: Measure): Pick<ConditionReport, "inPlan" 
   return { inPlan: "weaker", writes: own.map((k) => line(`${k.keep} ${k.grade}`)).join("; ") };
 }
 
-/** Why the agreed id cannot be taken for the agreed room, or undefined when it can. */
-function otherRoom(before: unknown, after: unknown, id: string): string | undefined {
+/**
+ * Why the agreed id cannot be taken for the agreed room, or undefined when it can. The agreement's own
+ * label decides; the plan before stands in only where the agreement gives none, because a wrong label
+ * let through once would otherwise be the right one from then on.
+ */
+function otherRoom(before: unknown, after: unknown, { room: id, label }: Measure): string | undefined {
   const called = (facts: unknown) =>
     storeys(facts).flatMap((l) =>
       rows(at(l, "rooms"))
         .filter((r) => r.id === id)
         .map((r) => line(r.label)),
     );
-  const [was, is] = [called(before), called(after)];
+  const is = called(after);
   const name = (all: string[]) => (all.length ? all.map((l) => `“${l}”`).join(", ") : "absent");
   if (is.length === 0) return `the plan has no room \`${line(id)}\`; if it was renamed, say which one is meant`;
+  if (label !== undefined)
+    return is.every((l) => l === line(label))
+      ? undefined
+      : `the room \`${line(id)}\` is called ${name(is)} here and ${name([line(label)])} in the plan the agreement was made on`;
+  const was = called(before);
   return JSON.stringify(was) === JSON.stringify(is)
     ? undefined
     : `the room \`${line(id)}\` is called ${name(is)} here and ${name(was)} in the plan this one started from`;
@@ -524,6 +571,13 @@ export function decide(r: Omit<Receipt, "next" | "reasons">): Pick<Receipt, "nex
       ...(r.conditions.some((c) => c.fromKeep)
         ? ["A span was read from the plan's own `keep`, which does not see a side without a wall."]
         : []),
+      ...r.conditions.flatMap(({ result, measure: m }) =>
+        result === "met" && m && m.label === undefined
+          ? [
+              `The agreement does not give the label of \`${line(m.room)}\`, so only the plan before says which room it is.`,
+            ]
+          : [],
+      ),
     ],
   };
 }
@@ -594,7 +648,7 @@ export async function explain({ request, candidate, agreement, other, tools }: E
             why: now ? `nothing here measures “${line(now.basis)}”` : "no tool measures it",
           };
     const place = read++;
-    const other = before && after ? otherRoom(before, after, now.room) : undefined;
+    const other = after && (before || now.label !== undefined) ? otherRoom(before, after, now) : undefined;
     if (other !== undefined)
       return {
         ...base,
@@ -636,16 +690,35 @@ export async function explain({ request, candidate, agreement, other, tools }: E
         why: "it changes a condition the agreement does not have",
       });
 
-  // A minimum a condition speaks for is judged there, up to the highest the person ever asked for.
-  const spoken = agreement.conditions.flatMap((c) => {
-    if (!c.measure || !(c.measure.written || lastWord.has(c.id))) return [];
-    const said = (agreement.revisions ?? []).filter((v) => v.by === "person" && v.condition === c.id);
-    const mins = said.flatMap((v) => (v.to === "withdrawn" ? [] : [v.to.minMm]));
-    const known = conditions.find((x) => x.id === c.id);
-    return known?.inPlan === "unchecked" ? [] : [{ room: c.measure.room, upTo: Math.max(c.measure.minMm, ...mins) }];
+  // A `min clear` a condition speaks for is judged there, up to the highest the person ever asked for.
+  interface Spoken {
+    room: string;
+    upTo: number;
+    still?: Map<unknown, number>;
+  }
+  const spoken = plans.flatMap(({ c, said, now, reads }, i): Spoken[] => {
+    if (!now || !reads || !(now.written || said)) return [];
+    if (now.written && conditions[i]?.inPlan === "unchecked") return [];
+    const mins = (agreement.revisions ?? []).flatMap((v) =>
+      v.by === "person" && v.condition === c.id && v.to !== "withdrawn" ? [v.to.minMm] : [],
+    );
+    const upTo = Math.round(Math.max(c.measure?.minMm ?? 0, ...mins) * 1000);
+    if (now.written || said?.to === "withdrawn") return [{ room: now.room, upTo }];
+    // Nothing above says whether the plan states this one, so the person's new minimum excuses a row
+    // only where the plan writes that minimum, at the row's own grade or a stricter one.
+    const still = new Map<unknown, number>();
+    for (const k of clearRows(after, now.room))
+      if ((written(k) ?? -1) >= Math.round(now.minMm * 1000))
+        still.set(k.level, Math.max(still.get(k.level) ?? -1, GRADES.indexOf(String(k.grade))));
+    return [{ room: now.room, upTo, still }];
   });
   const answered = (k: Record<string, unknown>) =>
-    spoken.some((c) => isClear(k, c.room) && (written(k) ?? Number.POSITIVE_INFINITY) <= Math.round(c.upTo * 1000));
+    spoken.some(
+      (c) =>
+        isClear(k, c.room) &&
+        (written(k) ?? Number.POSITIVE_INFINITY) <= c.upTo &&
+        (!c.still || (c.still.get(k.level) ?? -1) >= GRADES.indexOf(String(k.grade))),
+    );
 
   const oneStorey =
     before !== undefined &&
