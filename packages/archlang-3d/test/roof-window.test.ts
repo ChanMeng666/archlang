@@ -333,6 +333,21 @@ describe("roof windows in the built roof", () => {
     }
     const small = fixture("mono").replace(/width \d+ length \d+/, "width 80 length 900");
     expect(notes(small, "bottom")).toEqual(said(1));
+    // One marked for demolition is not there to be missed; beside it the others are counted.
+    const gone = fixture("gable").replace("status new", "status demolish");
+    expect(notes(gone, "bottom")).toEqual(said(1));
+    expect(notes(gone.replace(/(roof_window id=northLight .*)$/m, "$1 status demolish"), "bottom")).toEqual([]);
+    // Every storey's: two on the lower one, one on the upper.
+    const body = (id: string, more = ""): string => `
+      wall id=${id} exterior thickness 200 { (500,500) (11500,500) (11500,7500) (500,7500) close }
+      roof polygon (0,0) (12000,0) (12000,8000) (0,8000) ridge x pitch 30 eaves 2500
+      roof_window id=w at (2800,1900) width 1000 length 1600
+      ${more}`;
+    const storeys = `plan "Two" { units mm
+      level 1 "G" height 5200 { ${body("a", "roof_window id=v at (5800,1900) width 1000 length 1600")} }
+      level 2 "U" height 2600 { ${body("b")} }
+    }`;
+    expect(notes(storeys, "bottom")).toEqual(said(3));
     const cut = fixture("gable").replace("units mm", "units mm\n  section A (4000,-1000)->(4000,9000) look east");
     const r = drawView(cut, { kind: "section" });
     expect(r.ok && r.notes.map((n) => n.en)).toContain("Not drawn: roof windows (2).");

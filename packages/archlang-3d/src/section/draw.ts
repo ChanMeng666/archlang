@@ -32,10 +32,11 @@ import { hanging, openUnder, ringsOf } from "../mesh/site-ground.js";
 import { cutUnder, planArea } from "../mesh/slab.js";
 import type { Solid } from "../mesh/solids.js";
 import { GROUND_Z_DEFAULT_RULE, GROUND_Z_RULES, GROUND_Z_TERRAIN_RULE } from "../scene3d/ground.js";
-import type { Assumption, Level, Polygon, Pt, Scene3D, Um } from "../scene3d/types.js";
+import type { Assumption, Level, Polygon, Pt, Roof, Scene3D, Um } from "../scene3d/types.js";
 import type { Storey } from "../scene3d/build.js";
 import { drawRoofPlan } from "../roofplan/draw.js";
 import { um } from "../units.js";
+import { inRing } from "../walls/ownership.js";
 import { type Band, type Look, toView, type View, viewLooks } from "./envelope.js";
 import { FAULT_ZH } from "./foot.js";
 import type { LineKind, ViewLine } from "./lines.js";
@@ -410,31 +411,108 @@ function loses(a: Assumption, storeys: Scene3D["levels"]): boolean {
   return !opening || !host || opening.head < host.height;
 }
 
-/** The one heights of the roofs over the storeys that a wall or a post is drawn up to, and no higher; sorted, once each. */
-function drawnUpTo(c: CollectedMesh): Um[] {
+/**
+ * The one heights of the roofs over the storeys that a wall or a post is drawn up to, and no higher; sorted, once each.
+ * A window as wide as the wall dormer it stands in leaves no wall beside it: a door, a window or an opening whose head
+ * a roof lowers counts as well.
+ */
+function drawnUpTo(c: CollectedMesh, rows: readonly Assumption[]): Um[] {
+  const lowered = new Set(
+    rows.flatMap((a) =>
+      a.rule === "head-at-roof" || a.rule === "section-omits-opening-under-slope"
+        ? [`${a.id} ${/\(L-?\d+\)$/.exec(a.field)?.[0]}`]
+        : [],
+    ),
+  );
   const tops = new Set(
-    c.solids.flatMap((s) => (s.kind === "wall" || s.kind === "column" ? [`${s.level}:${s.z1}`] : [])),
+    c.solids.flatMap((s) =>
+      s.kind === "wall" || s.kind === "column" || lowered.has(`${s.id} (L${s.level})`) ? [`${s.level}:${s.z1}`] : [],
+    ),
   );
   const at = c.roofStops.filter((r) => tops.has(`${r.level}:${r.at}`)).map((r) => r.at);
   return [...new Set(at)].sort((a, b) => a - b);
 }
 
+/** The mesh's rows of a wall or a post that stops, whole or in part, at the underside of the slab above. */
+const AT_SLAB_RULES: ReadonlySet<string> = new Set(["stops-under-slab-above", "part-stops-under-slab-above"]);
+
+/** What a view cuts short under the pitched roofs of a storey. */
+interface CutHere {
+  /** A wall or a post goes up to the storey above, not to the roof. */
+  floor: boolean;
+  /** The same of one that is gone from the storey's floor up. */
+  floorGone: boolean;
+  /** The walls gone from the storey's floor up, by id. */
+  walls: Set<string>;
+}
+
 /**
- * The storeys where a wall or a post that a view cuts short under a pitched roof goes up to the storey above in the
- * mesh: to its slab's underside, or to its floor where it stands under no slab. It does not end at the roof.
+ * The walls and posts a view cuts short, by storey. One goes up to the storey above where the mesh stops it at the
+ * slab, or, under no slab (a `void`), where its highest top is the storey's height.
  */
-function endingAtFloorAbove(c: CollectedMesh, storeys: Scene3D["levels"]): Set<number> {
-  const cut = new Map(c.leftOut.flatMap((l) => (l.why === "under-slope" ? [[l.key, l.to ?? 0] as const] : [])));
-  const lower = new Map(storeys.slice(0, -1).map((l) => [l.level, l] as const));
-  const out = new Set<number>();
-  for (const n of c.mesh.nodes) {
-    const [level, to] = [lower.get(n.level), cut.get(n.key)];
-    if (!level || to === undefined || (n.kind !== "wall" && n.kind !== "column")) continue;
-    const slab = n.extras.top_under_slab_mm;
-    const end = typeof slab === "number" ? Math.round(slab * MM) : level.storeyHeight;
-    if (to >= level.elevation + end) out.add(n.level);
+function cutUnderRoofs(
+  c: CollectedMesh,
+  storeys: Scene3D["levels"],
+  rows: readonly Assumption[],
+): Map<number, CutHere> {
+  const name = (kind: string, id: string | undefined, field: string): string => `${kind} ${id ?? ""} ${field}`;
+  const height = new Map<string, number>(storeys.slice(0, -1).map((l) => [`top_mm(L${l.level})`, l.storeyHeight / MM]));
+  const atFloor = new Set(
+    rows.flatMap((a) => {
+      const high = a.rule === "top-follows-roof" ? (a.value as { high?: number }).high : undefined;
+      const ends = AT_SLAB_RULES.has(a.rule) || (high !== undefined && high === height.get(a.field));
+      return ends ? [name(a.kind, a.id, a.field)] : [];
+    }),
+  );
+  const elevation = new Map(storeys.map((l) => [l.level, l.elevation] as const));
+  const out = new Map<number, CutHere>();
+  for (const l of c.leftOut) {
+    if (l.why !== "under-slope" || (l.kind !== "wall" && l.kind !== "column")) continue;
+    const here = out.get(l.level) ?? { floor: false, floorGone: false, walls: new Set() };
+    out.set(l.level, here);
+    const floor = atFloor.has(name(l.kind, l.id, `top_mm(L${l.level})`));
+    const gone = l.from === elevation.get(l.level);
+    here.floor ||= floor;
+    here.floorGone ||= floor && gone;
+    if (gone && l.kind === "wall") here.walls.add(l.id);
   }
   return out;
+}
+
+/**
+ * Whether one of the walls `ids` is a gable: an exterior wall with a face along a verge of one of `roofs`, under the
+ * plane that has the verge. A hipped roof has no verge; a wall along the eaves runs across them.
+ */
+function hasGable(level: Level, ids: ReadonlySet<string>, roofs: readonly Roof[]): boolean {
+  const edges = (ring: readonly Pt[]): Array<[Pt, Pt]> => ring.map((p, k) => [p, ring[(k + 1) % ring.length] as Pt]);
+  const verges = roofs.flatMap((r) =>
+    (r.planes ?? []).flatMap((p) =>
+      edges(p.ring).flatMap(([a, b], k) =>
+        p.edges[k] === "verge" ? [{ ring: p.ring.map(([x, y]) => ({ x, y })), x: b[0] - a[0], y: b[1] - a[1] }] : [],
+      ),
+    ),
+  );
+  if (verges.length === 0) return false;
+  return level.walls.some(
+    (w) =>
+      ids.has(w.id) &&
+      w.category === "exterior" &&
+      w.footprint
+        .flatMap((p) => [p.outer, ...(p.holes ?? [])])
+        .flatMap(edges)
+        .some(([a, b]) => {
+          const [x, y] = [b[0] - a[0], b[1] - a[1]];
+          const long = Math.hypot(x, y);
+          // Not the wall's own end.
+          if (long <= 1.5 * w.thickness) return false;
+          const at = [0.25, 0.75].map((t): Pt => [a[0] + t * x, a[1] + t * y]);
+          return verges.some(
+            (v) =>
+              Math.abs(x * v.y - y * v.x) <= 1e-3 * long * Math.hypot(v.x, v.y) &&
+              at.some((q) => inRing({ x: q[0], y: q[1] }, v.ring)),
+          );
+        }),
+  );
 }
 
 /** What the sheet's reader is told: what is not there, and what the plan does not say. */
@@ -448,14 +526,14 @@ function notesOf(
   const of = (rule: string): Assumption[] => rows.filter((a) => a.rule === rule);
   const out: Words[] = [];
   const roofs = of(SLOPED_ROOF_RULE).length;
-  const atFloor = endingAtFloorAbove(c, storeys);
+  const cut = cutUnderRoofs(c, storeys, rows);
   if (roofs > 0) {
-    const at = drawnUpTo(c).map((z) => levelFigure(z - zero));
+    const at = drawnUpTo(c, rows).map((z) => levelFigure(z - zero));
     const [zhAt, enAt] = [at.join("、"), at.join(", ")];
     out.push(
       at.length === 0
         ? { zh: `未画坡屋面（${roofs} 处）。`, en: `Not drawn: pitched roofs (${roofs}).` }
-        : atFloor.size > 0
+        : [...cut.values()].some((h) => h.floor)
           ? {
               zh: `未画坡屋面（${roofs} 处）；其下止于坡屋面或上层楼板的墙、柱，连同其中的门窗，只画到 ${zhAt}。`,
               en: `Not drawn: pitched roofs (${roofs}). Under one, walls and posts that end at it or at the floor above, and the doors and windows in them, are drawn only up to ${enAt}.`,
@@ -466,7 +544,7 @@ function notesOf(
             },
     );
   }
-  // No view draws a roof window (card RM9.451): every one that stays, those the scene or the mesh could not build too.
+  // No section or elevation draws a roof window (card RM9.451): every one that stays, those the scene or the mesh could not build too.
   const windows = storeys.reduce(
     (n, l) => n + (l.roofWindows?.length ?? 0),
     of("roof-window-under-wing-omitted").length,
@@ -477,13 +555,25 @@ function notesOf(
   const bare = c.roofStops.filter((r) => r.at === floors.get(r.level));
   const gone = new Set(bare.map((r) => r.level));
   const whole = new Set(bare.filter((r) => r.inside).map((r) => r.level));
-  for (const { level, name } of storeys) {
+  for (const lv of storeys) {
+    const { level } = lv;
     if (!gone.has(level)) continue;
     const some = !whole.has(level);
-    const floor = atFloor.has(level);
+    const ids = new Set(bare.filter((r) => r.level === level).map((r) => r.roof));
+    const here = cut.get(level);
+    const gable =
+      here !== undefined &&
+      hasGable(
+        lv,
+        here.walls,
+        roofsOver(lv, storeys).filter((r) => ids.has(r.id)),
+      );
+    const [zhEnd, enEnd] = here?.floorGone
+      ? ["坡屋面下止于屋面或上层楼板", "under a pitched roof that end at it or at the floor above"]
+      : ["止于坡屋面", "that end at a pitched roof"];
     out.push({
-      zh: `“${name ?? level}”层${some ? "部分" : ""}止于坡屋面${floor ? "或上层楼板" : ""}的墙（含山墙）、柱及其中的门窗未画。`,
-      en: `Not drawn on the storey "${name ?? level}": ${some ? "some " : ""}walls, gables included, and posts that end at a pitched roof${floor ? " or at the floor above" : ""}, and their doors and windows.`,
+      zh: `“${lv.name ?? level}”层${some ? "部分" : ""}${zhEnd}的墙${gable ? "（含山墙）" : ""}、柱及其中的门窗未画。`,
+      en: `Not drawn on the storey "${lv.name ?? level}": ${some ? "some " : ""}walls${gable ? ", gables included," : ""} and posts ${enEnd}, and their doors and windows.`,
     });
   }
   // One opening may have a row for the mesh's cut and one for the view's; its storey is in the field.
