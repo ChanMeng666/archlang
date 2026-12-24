@@ -33,7 +33,7 @@ import {
 import { rectToArc } from "./clearance-measure.js";
 import { type BuildingContext, judgesAsDwelling, type LintContext } from "./context.js";
 import { MODEL_RANGE_MM } from "../num-format.js";
-import { drawnRisers, drawnTreads, landingRisers, winderRisers } from "../stair-rise.js";
+import { drawnRisers, drawnTreads, landingRise, landingRisers, risersBelow, winderRisers } from "../stair-rise.js";
 import { sameBlock } from "./block-stair-match.js";
 
 export { drawnRisers, drawnTreads, landingRisers, winderRisers };
@@ -58,7 +58,7 @@ export interface TurnLeg {
   flight: "arrives" | "leaves";
   /** How far the landing runs along that flight, from the flight's step to its far edge. */
   runs: number;
-  /** How high the landing stands over this stop's floor, the rise spread over the flights. On a stop
+  /** How high the landing stands over this stop's floor, the rise shared by the drawn risers. On a stop
    *  that comes down it stands below that floor and every wall above it, so past any wall's height. */
   level: number;
 }
@@ -185,16 +185,16 @@ function readsTurns(v: RBlockStair, ctx: LintContext): boolean {
 function turnLegs(v: RStair, ctx: LintContext): Array<[Landing, Landing]> {
   if (!isBlockStair(v) || !readsTurns(v, ctx)) return [];
   const flights = flightsOf(v);
-  const total = climbLength(v);
   const up = v.dir === "up";
+  const below = up ? risersBelow(v) : undefined;
+  const total = up ? drawnRisers(v) : 0;
   const along = (f: RStair, l: RStairPiece): number => (runAxis(f) === "y" ? l.size.h : l.size.w);
-  let walked = 0;
   return v.landings.flatMap((piece, i): Array<[Landing, Landing]> => {
     const [a, b] = [flights[i]!, flights[i + 1]!];
-    walked += flightRun(a);
     // Winders are steps, not floor to stand on: there is no landing to measure.
     if (piece.winders !== undefined) return [];
-    const level = up ? (ctx.ir.storeyHeight * walked) / total : Number.POSITIVE_INFINITY;
+    // Compare the wall and the landing above the same floor, before rounding for display.
+    const level = below ? landingRise(below[i]!, ctx.ir.storeyHeight, total) : Number.POSITIVE_INFINITY;
     const leg = (f: RStair, edge: Side, flight: TurnLeg["flight"]): Landing => ({
       end: "turn",
       edge,
