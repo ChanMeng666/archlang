@@ -35,5 +35,9 @@ const best = [...candidates]
   .sort((a, b) => Math.abs(a - target) - Math.abs(b - target) || Math.abs(a - from) - Math.abs(b - from) || a - b)[0];
 if (best === undefined) refuse("No position passes.");
 if (Math.abs(best - target) > LIMIT) refuse(`The nearest passing position, ${best}, is over ${LIMIT} mm away.`);
-writeFileSync(output, place(best), { flag: "wx" });
+try {
+  writeFileSync(output, place(best), { flag: "wx" });
+} catch (error) {
+  refuse(error.message);
+}
 console.log(JSON.stringify({ x: best }));

@@ -1,11 +1,21 @@
 // Checks a delivery of round-1.md or round-2.md from outside. The expected numbers are worked out by hand
 // from the drawing: the sink spans 1500 to 2300, the dishwasher is 600 wide, so it stops short at 900 or
-// starts at 2300. Nothing here imports ArchLang or the delivered code.
+// starts at 2300. Nothing here imports ArchLang or the delivered code. For Linux and macOS: npm is started
+// without a shell, which Windows does not allow.
 //   node check.mjs plan <galley.arch>                                 prints the plan.arch of round 2
 //   node check.mjs 1 <kitchen-target.tgz> <example checkout> [target-3200.arch]
 //   node check.mjs 2 <kitchen-target-2.tgz> <example checkout> [out directory]
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -32,7 +42,7 @@ const report = (name, ok, detail = "") => {
 };
 const run = (cmd, args, cwd) =>
   new Promise((done) => {
-    const child = spawn(cmd, args, { cwd, timeout: 120_000 });
+    const child = spawn(cmd, args, { cwd, timeout: 60_000 });
     const r = { status: null, stdout: "", stderr: "" };
     child.stdout.on("data", (d) => (r.stdout += d));
     child.stderr.on("data", (d) => (r.stderr += d));
@@ -55,6 +65,7 @@ async function pool(jobs) {
 
 const galley = readFileSync(join(example, "galley.arch"), "utf8");
 const work = mkdtempSync(join(tmpdir(), "kitchen-check-"));
+process.on("exit", () => rmSync(work, { recursive: true, force: true }));
 const unpacked = join(work, "unpacked");
 const plans = join(work, "plans");
 mkdirSync(unpacked);
@@ -82,6 +93,13 @@ const plan = {
     "counter at (2300,100) size 1200x600",
     "counter at (2400,100) size 1100x600",
   ),
+  // The sink ends at 2100: from 1500, 900 and 2100 tie on distance and on movement.
+  narrowSink: swap(
+    swap(galley, "sink at (1500,100) size 800x600", "sink at (1500,100) size 600x600"),
+    "counter at (2300,100) size 1200x600",
+    "counter at (2100,100) size 1400x600",
+  ),
+  crlf: galley.replaceAll("\n", "\r\n"),
   at1550,
   at1550front750: swap(at1550, "clear front 1000", "clear front 750"),
 };
@@ -105,6 +123,8 @@ const cases = [
   ["galley", "", null],
   ["wideSink", "1600", limit === 600 ? null : 900], // 700
   ["wideSink", "1601", null], // 701, over either limit
+  ["narrowSink", "1500", 900], // 600 both ways, the same move, so the smaller coordinate
+  ["crlf", "3200", 3200],
   ["front750", "1500", 1500], // the strip is 750 deep and 750 is asked for, so every position passes
   ["front2000", "3200", null],
   ["noFront", "3200", null],
@@ -113,6 +133,9 @@ const cases = [
   ["at1550", "2250", 2300], // the start is off the 100 mm grid
   ["at1550front750", "1550", 1550], // and is itself a candidate
 ];
+// A refusal is an exit code of its own and a reason. A null status is a timeout or a signal, and a stack
+// trace is an uncaught error.
+const refused = (r) => r.status > 0 && r.stderr.trim() !== "" && !/^\s+at .+:\d+:\d+\)?$/m.test(r.stderr);
 const written = [];
 const paths = cases.map(([name], i) => {
   const input = join(plans, `${i}-in.arch`);
@@ -132,7 +155,7 @@ cases.forEach(([name, target, x], i) => {
   const r = results[i];
   const label = `${name} ${target || "(empty)"} -> ${x ?? "refused"}`;
   if (x === null) {
-    report(label, r.status !== 0 && r.stderr.trim() !== "" && !existsSync(output), `exit ${r.status} ${r.stdout}`);
+    report(label, refused(r) && !existsSync(output), `exit ${r.status} ${r.stdout}`);
   } else {
     const want = plan[name].replace(/dishwasher at \(\d+,/, `dishwasher at (${x},`);
     let printed;
@@ -148,7 +171,7 @@ cases.forEach(([name, target, x], i) => {
 const taken = join(plans, "taken.arch");
 writeFileSync(taken, "keep");
 const again = await run("node", ["target.mjs", join(plans, "0-in.arch"), "3200", taken], tool);
-report("does not overwrite", again.status !== 0 && readFileSync(taken, "utf8") === "keep");
+report("does not overwrite", refused(again) && readFileSync(taken, "utf8") === "keep");
 
 // With the delivered tool moved away, the example's separate connection reader opens the saved plans.
 renameSync(unpacked, join(work, "removed"));
