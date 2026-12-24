@@ -110,12 +110,13 @@ export function settle(
    * to its end, each with the link that led onto it. `null` when none can be reached or paid for.
    */
   const nearest = (ends: readonly string[]): { start: string; onto: Map<string, Link & { from: string }> } | null => {
+    if (!spend(ends.length)) return null;
     const cost = new Map<string, number>();
     for (const k of ends) if (leaving.get(k)! < 0) cost.set(k, 0);
     const onto = new Map<string, Link & { from: string }>();
     const done = new Set<string>();
     while (cost.size > 0) {
-      if (!spend(1 + (cost.size >> 3))) return null;
+      if (!spend(cost.size)) return null;
       let v = "";
       let least = Number.POSITIVE_INFINITY;
       for (const [k, c] of cost) {
@@ -144,21 +145,32 @@ export function settle(
 
   // One cluster at a time: the vertices that edges in doubt join up. Faults far apart are then no dearer
   // together than each alone. Sorted, so the answer does not hang on the order the chains were walked in.
+  // A key per endpoint at most. Reserve the sort by that fixed comparison depth so disjoint
+  // copies of a fault cost exactly a multiple of one copy, regardless of their input order.
+  if (!spend(links.size * (1 + Math.ceil(Math.log2(2 * SETTLE_WORK))))) return false;
   const met = new Set<string>();
   for (const first of [...links.keys()].sort()) {
     if (met.has(first)) continue;
     met.add(first);
     const cluster = [first];
     for (const v of cluster) {
-      for (const { to } of links.get(v)!) {
+      const adjacent = links.get(v)!;
+      if (!spend(1 + adjacent.length)) return changed;
+      for (const { to } of adjacent) {
         if (met.has(to)) continue;
         met.add(to);
         cluster.push(to);
       }
     }
-    const ends = cluster.filter((k) => leaving.get(k)! < 0).sort();
+    if (!spend(cluster.length)) return changed;
+    const ends = cluster.filter((k) => leaving.get(k)! < 0);
+    if (!spend(ends.length * Math.ceil(Math.log2(ends.length + 1)))) return changed;
+    ends.sort();
     if (ends.length === 0) continue;
     for (let found = nearest(ends); found; found = nearest(ends)) {
+      // Reserve the whole path before the first edit. Each link has its own entry in onto.
+      // The first repair also requires a second pass over the edges to chain them again.
+      if (!spend(found.onto.size + (changed ? 0 : edges.length))) return changed;
       changed = true;
       count(found.start, -1);
       let v = found.start;

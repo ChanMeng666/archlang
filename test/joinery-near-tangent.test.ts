@@ -426,6 +426,21 @@ describe("settle", () => {
     expect(budget.left).toBeGreaterThanOrEqual(0);
   });
 
+  it("pays for the cluster, search and path before changing any edge", () => {
+    const edges = square(CERTAIN, STEPPED_OVER, CERTAIN, CERTAIN);
+    const run = (left: number) => {
+      const ways: Way[] = [1, 0, 1, 1];
+      const budget = { left };
+      settle(ways, edges, key, budget);
+      return { ways, spent: left - budget.left };
+    };
+    // The old 7 units covered the four edges, two minimum probes and one outgoing link only.
+    expect(run(7).ways).toEqual([1, 0, 1, 1]);
+    const whole = run(SETTLE_WORK);
+    expect(whole.ways).toEqual([1, 1, 1, 1]);
+    expect(run(whole.spent)).toEqual(whole);
+  });
+
   it("charges the drawing's meter what it takes from its budget", () => {
     const budget = plenty();
     const { used } = meterDraw(() => {

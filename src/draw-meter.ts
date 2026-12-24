@@ -10,8 +10,10 @@
  *    and each edge indexed forty, or one per index cell its box fills where that is more (card RM9.128).
  *    Weighted so a unit takes about the same time (70 to 100 ns measured) on a long wall wound edge by
  *    edge, on walls piled over one another and on an ordinary building alike. Where a loop is left open,
- *    `settle` (`src/geometry/joinery-settle.ts`) adds one per edge, one per vertex it walks onto and per
- *    edge out of it, and an eighth of one per vertex waiting, up to `SETTLE_WORK`.
+ *    `settle` (`src/geometry/joinery-settle.ts`) pays for edges, ordering the keys, walking each cluster
+ *    and ordering its ends. Each search pays for its initial ends, every waiting vertex on each scan
+ *    and each outgoing link read. It reserves the path and one second pass over the edges before
+ *    changing them. All repairs in the join share `SETTLE_WORK`.
  *    `CompileWork` keeps the unweighted `joineryClassifyReads` and `joineryWindingReads`.
  *  - {@link MAX_TAG_TESTS}: the opening tags the drawing places (`openingTagFrames`,
  *    `src/opening-schedule.ts`), each obstacle cell filled and each obstacle a tag's place is tested

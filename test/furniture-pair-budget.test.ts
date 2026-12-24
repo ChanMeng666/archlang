@@ -58,6 +58,15 @@ const blocked = "furniture chair at (2000,1700) size 500x500";
 /** One storey of each rule's own crowd: `n` pieces to judge and `m` things to read for each. */
 const CROWDS: [rule: string, crowd: (n: number, m: number) => string][] = [
   ["furniture-overlap", (n) => times(n, () => chair)],
+  [
+    "fixture-wrong-room",
+    (n) => `room id=r polygon (900,0) (3000,0) (3000,3000) (900,3000)\n${times(n, () => `${chair} in r`)}`,
+  ],
+  ...["seat-facing-away", "seat-drawn-twice"].map((rule): (typeof CROWDS)[number] => [
+    rule,
+    (n, m) =>
+      `room at (0,0) size 4000x5000\n${times(n, () => "furniture chair at (1400,2000) size 500x500")}\n${times(m, () => "furniture dining_table at (1000,1000) size 1600x1000")}`,
+  ]),
   ["furn-clearance", (n, m) => `${times(n, () => sink)}\n${times(m, () => blocked)}`],
   ["furn-clear-declared", (n, m) => `${times(n, () => `${sink} clear front 550`)}\n${times(m, () => blocked)}`],
   [
@@ -111,6 +120,19 @@ describe("the pair-by-pair loops, as counts", () => {
     expect(whole.spent).toBe(0);
     expect(whole.rows[0]!.found).toBeGreaterThan(0);
     expect(run(rule, src, 0)).toEqual(whole);
+  });
+
+  it("never searches for duplicate seats beside pieces whose symbols draw none", () => {
+    const src = storeys(
+      2,
+      times(130, () => `${chair}\nfurniture table at (3000,2000) size 1600x1000`),
+    );
+    const { spent, rows } = run("seat-drawn-twice", src, 0);
+    expect(spent).toBe(0);
+    expect(rows).toEqual([
+      { found: 0, filed: [] },
+      { found: 0, filed: [] },
+    ]);
   });
 
   it("takes nothing it was refused, and only the part past the free steps", () => {
