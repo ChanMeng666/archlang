@@ -1213,7 +1213,7 @@ the key is absent. Lengths are whole millimetres, rounded as the messages round 
 | `tall_units[]` | `W_FURNITURE_OVER_WINDOW` | per window the unit stands in front of: `covered_mm` along the span, `across_mm` into the band |
 | `low_units[]` | `W_FURNITURE_OVER_WINDOW` | the pieces standing against a `sill 0` window, with the same rows as `tall_units[]` (a cooking surface is not one; a long `island` is, measured on its whole outline, while `hobs[]` lists it with that window marked `under` when its hob plate stands in front of it); the key is absent when there are none |
 | `hobs[]` | `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP` | each cooking surface, and each long `island` (its drawn hob plate): per window band the hob reaches, `covered_mm`, `across_mm`, `off_face_mm` (the piece's side nearest the host, past the wall's face) and `under` (the rule's reading); `tall_unit_gap`, the nearest tall unit inside a side's landing |
-| `doorways[]` | `W_DOORWAY_BLOCKED`, `W_PATH_TOO_NARROW` | `width_mm`, `clear_width_mm` (the access graph's), `approach` (`need_mm`, `blocked_by` with the depth left from the wall's face); a cased opening wider than a doorway adds `stretch` (the longest clear stretch, against 1200 mm); `approach: null` with `unmeasured` (`garage`, `landing` for a door on a stair landing, `host`) when it is not read |
+| `doorways[]` | `W_DOORWAY_BLOCKED`, `W_PATH_TOO_NARROW` | `width_mm`, `clear_width_mm` (the access graph's), `approach` (`need_mm`, `blocked_by` with the depth left from the wall's face, and `kind: "column"` for a column; `columns_unread: true` when a storey has too many columns to read, or a plugin draws one with no size); a cased opening wider than a doorway adds `stretch` (the longest clear stretch, against 1200 mm, with `columns` where some stand in it); `approach: null` with `unmeasured` (`garage`, `landing` for a door on a stair landing with no column in front of it, `host`) when it is not read |
 | `furniture[]` | `W_FURN_CLEARANCE` | each piece of furniture (`id`, `category`, `room`) and `catalogue_front_mm`, the front clearance the catalogue lists for its category, read through the function the rule reads; the key is absent when the catalogue lists none, never `0`; the row list is absent when the storey has no furniture. It is what the catalogue lists: not a building standard, and not a finding that the piece fits. Nor does the rule say the space in front is free: `W_FURN_CLEARANCE` reports a freestanding piece standing in that depth and, in front of a kitchen sink, basin or WC, two kinds that need a wall: a washer, dryer, dishwasher, fridge or stove, and a sanitary fixture or worktop that leaves less than 330 mm at the middle of the front. It never reports a rug or other underlay, an overhead piece, a wall or a door leaf, so no warning does not mean the space is clear. A declared `clear front` at least as deep takes the number's place: `W_FURN_CLEAR_FRONT` judges that piece, and the declared depth is in `describe().furniture[].clear` |
 | `stairs[]` | `W_STAIR_NO_LANDING`, `W_STAIR_TOO_STEEP` | `run_mm`, `min_run_mm` (on a `dir up` flight of a plan that authors heights; on a block stair whose flights cannot hold the goings whole, their run once lengthened to hold them), and per landing this storey owes, `end` (`foot`, `head`, or `turn` for a landing between a block stair's flights, its shorter leg, on the stop the climb starts from), `need_mm`, `clear_mm` and `by` (a wall, a void, `no-floor`, `own-piece`, or `landing-end` where a landing between the flights simply stops); `null` past the stair rules' work budget |
 
@@ -1741,9 +1741,9 @@ plan's units are always mm, or `4.5m`); any other name, a
 value-function, a `let` declared twice or reassigned, or a value that is not one number is
 refused with `E_SET_OVERRIDE` (exit 2). `--against` compares the input (the new version) with an
 older file. By default the report exits 0 even when the edit breaks a check.
-With `--lock shell`, a change to the named wall's line, thickness, height, material, hatch scale or
-hatch angle exits 2, even one that leaves no wall row in `changed[]`, such as a move of 10 mm or less.
-Its category, `status` and `retaining` side are not read.
+With `--lock shell`, a change to the named wall's line, thickness, height, material, hatch scale,
+hatch angle, category, `status` or `retaining` side exits 2, even one that leaves no wall row in
+`changed[]`, such as a move of 10 mm or less. A wall with no `status` reads as `existing`.
 
 It is built on two existing facts: `diffPlans`' room, opening and wall deltas, and the `depends`
 rows above. The main sections are listed below.
@@ -1857,7 +1857,10 @@ First check `ok`. If false, neither a translation nor the section is available.
 Otherwise read each old id **once** against the original list. Following the arrows in
 sequence would send both doors to the last one. `reused: true` flags another occupant
 of the old spelling. The existing `changed[]` compares doors by id, so it
-reports `door_2` moving 2000 mm left here. Locks still require written ids.
+reports `door_2` moving 2000 mm left here. Such a row has `by_number: true`: the two
+versions number the doors differently, so it may compare two different doors. The text
+says so after `Changed`. Windows and cased openings are marked the same way. Locks still
+require written ids.
 
 Check for `{"status":"undecided","reason":"budget"}` first. It refuses **every**
 id. Otherwise **no row** for an old address means the comparison kept the same
@@ -2229,7 +2232,9 @@ ruling RM-D150).
 
 `W_DOORWAY_BLOCKED` keeps a doorway's approach clear: the span, jamb to jamb, `doorwayLandingMm`
 (300 mm) past each face of the wall, for a door and for a leaf-less `opening` alike (a counter
-across an opening is a servery hatch and does not count). `W_LEAF_ACROSS_DOORWAY` reads the same
+across an opening is a servery hatch and does not count). A `column` counts where it stands clear of
+the walls. A door on a stair landing is read against columns only, and a move it is offered keeps it on
+the landing. `W_LEAF_ACROSS_DOORWAY` reads the same
 zone from the same face for another door's parked leaf. `W_LEAF_TOO_WIDE` fires on a swinging leaf
 over 1219 mm: a wide doorway is a `door double`, two leaves of half its width.
 

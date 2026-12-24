@@ -1254,8 +1254,14 @@ function buildGrid(
           if (
             Math.abs((horizontal ? cy : cx) - end) < cell &&
             (i === (last ? n - 1 : 0) || roomIdx[k + step] !== roomIdx[k])
-          )
+          ) {
+            // It is where a person steps off to either side, not a way across the flight (RM9.491): the
+            // cells on its centreline are no floor, though they take no clearance from those beside them.
+            // Three cells across at least, so one is left to step off from on each side.
+            const [middle, across] = horizontal ? [fr.x + fr.w / 2, fr.w] : [fr.y + fr.h / 2, fr.h];
+            if (across >= 3 * cell && Math.abs((horizontal ? cx : cy) - middle) <= cell / 2 + 1e-6) free[k] = 0;
             continue;
+          }
         }
         if (distPointToRect(cx, cy, fr) <= bodyRadius) {
           eroded[k] = 1;
