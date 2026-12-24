@@ -186,6 +186,53 @@ describe("wallBand — a single arc", () => {
   });
 });
 
+describe("wallBand — a curve tighter than half its wall is thick", () => {
+  const h = 150;
+  /** Radii below, at and just above half the thickness. */
+  const RADII = [1, 75, 149, 149.999, 150, 150.001, 150.1, 200];
+  const arcOf = (r: number, deg: number, from = 0.7): Arc => {
+    const sweep = (deg * Math.PI) / 180;
+    const at = (th: number): Point => P(500 + r * Math.cos(th), 300 + r * Math.sin(th));
+    return { center: P(500, 300), r, a: at(from), b: at(from + sweep), sweep, start: from };
+  };
+
+  it("an offset inward stops at the centre", () => {
+    for (const r of [1, 75, 150]) {
+      const inner = arcOffset(arcOf(r, 90), -h);
+      expect(inner.r).toBe(0);
+      for (const p of [inner.a, inner.b]) expect(near(p, P(500, 300)), `${r}`).toBe(true);
+    }
+  });
+
+  it("is a sector from the centre, square-capped from there to its outer face", () => {
+    for (const r of RADII) {
+      for (const deg of [30, 90, 180, 270, -30, -90, -180, -270]) {
+        const arc = arcOf(r, deg);
+        const loops = wallBand(wall({ points: [arc.a, arc.b], thickness: 2 * h, arcs: [arc] }), new PointInterner());
+        const deep = Math.min(r + h, 2 * h);
+        const solid = (Math.abs(arc.sweep) * ((r + h) ** 2 - Math.max(0, r - h) ** 2)) / 2 + 2 * h * deep;
+        expect(loops, `${r} ${deg}`).toHaveLength(1);
+        expect(Math.abs(loopArea(loops[0]!) - solid), `${r} ${deg}`).toBeLessThan(10);
+        expect(loopsContain(loops, arcPointAt(arc, 0.5)), `${r} ${deg}`).toBe(true);
+      }
+    }
+  });
+
+  it("and so is the tessellated ring", () => {
+    for (const r of RADII) {
+      const ring = arcBandRing(arcOf(r, 90), 2 * h);
+      const loops: EdgeLoop[] = [ring.map((p, i) => ({ t: "line", a: p, b: ring[(i + 1) % ring.length]! }))];
+      const inside = P(
+        500 + (r + h / 2) * Math.cos(0.7 + Math.PI / 4),
+        300 + (r + h / 2) * Math.sin(0.7 + Math.PI / 4),
+      );
+      const behind = P(500 - (h / 2) * Math.cos(0.7 + Math.PI / 4), 300 - (h / 2) * Math.sin(0.7 + Math.PI / 4));
+      expect(loopsContain(loops, inside), `${r}`).toBe(true);
+      expect(loopsContain(loops, behind), `${r}`).toBe(false);
+    }
+  });
+});
+
 describe("wallBand — the offset SIGN, pinned by tangent continuity", () => {
   it("a straight run and a tangent arc after it share one continuous σ=+1 face", () => {
     // A horizontal run east to (2000,0), then a quarter arc curving down to (4000,2000)
