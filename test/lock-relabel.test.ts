@@ -54,7 +54,7 @@ const EDITS: [name: string, from: string, to: string, broken: string[]][] = [
   ["a room's uses", "uses kitchen", "uses dining", ["a"]],
   ["a room's label position", "at (6000,2000)", "at (6500,2000)", ["b"]],
   ["a wall's thickness", "partition thickness 100", "partition thickness 150", ["mid"]],
-  ["a wall's material, which no lock reads", "partition thickness 100", "partition thickness 100 material brick", []],
+  ["a wall's material", "partition thickness 100", "partition thickness 100 material brick", ["mid"]],
   ["a door's swing", "swing in", "swing out", ["d"]],
   ["a window's place", "window id=w on shell at 2000", "window id=w on shell at 2100", ["w"]],
   ["an opening's width", "at 6000 width 900", "at 6000 width 1000", ["o"]],

@@ -316,6 +316,13 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "door",
+    note: "a door on the one landing of a turning stair",
+    src: plan(
+      `  wall id=n exterior thickness 200 { (0,900) (4000,900) }\n  stair id=s dir up width 1000 {\n    flight at (0,2000) size 1000x1400\n    landing at (0,1000) size 2000x1000\n    flight at (1000,2000) size 1000x1400\n  }\n  door on n at 1000 width 900 on s.landing 1`,
+    ),
+  },
+  {
+    keyword: "door",
     note: "<pos> is an EXPRESSION — a `for`-generated run places itself along the wall",
     src: plan(
       `${BOX}\n  let bay = 1200\n  for i in 0..4 { door on w1 at bay * i + 600 width 800 }\n` +
@@ -1128,6 +1135,14 @@ const NEGATIVE: Negative[] = [
     note: "`at center` on an L wrapped round a room does not pick one of the edges they share",
     src: plan(
       `  room id=liv polygon (0,0) (6000,0) (6000,3000) (3000,3000) (3000,6000) (0,6000)\n  room id=bed at (3000,3000) size 3000x3000\n  walls from rooms exterior 200 partition 100\n  door between liv and bed at center width 800`,
+    ),
+  },
+  {
+    code: "E_DOOR_LANDING",
+    channel: "compile",
+    note: "`on <stair>.landing` on the storey the stair comes down to: the door is written on the one below",
+    src: plan(
+      `  wall id=n exterior thickness 200 { (0,900) (4000,900) }\n  stair id=s dir down width 1000 {\n    flight at (0,2000) size 1000x1400\n    landing at (0,1000) size 2000x1000\n    flight at (1000,2000) size 1000x1400\n  }\n  door on n at 1000 width 900 on s.landing`,
     ),
   },
   {

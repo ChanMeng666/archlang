@@ -14,8 +14,8 @@
  * A new label alone is harmless on a room, a furniture piece, an outdoor surface and a route,
  * and it hides nothing: every other resolved field is still compared, so a lock's verdict is
  * the one the same edit gets with the label left as it was. A plugin's element is compared by
- * all its fields. With no actionable row, impact checks the locked geometry itself: a wall can
- * move within diff's tolerance or change height, and an opening or a placed element can turn in
+ * all its fields. With no actionable row, impact checks the locked element itself: a wall can
+ * move within diff's tolerance, change height, or change its material or hatch, and an opening or a placed element can turn in
  * place. Hosted openings are separate from their wall. Each violation carries the spans on the
  * sides that exist.
  *

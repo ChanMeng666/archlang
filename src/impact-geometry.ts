@@ -8,7 +8,7 @@ import { roomCurveCount, roomEdges } from "./geometry/room-ring.js";
 import type { ResolvedElement, RRoom, RWall } from "./ir.js";
 import { keepHalfOf, mmNumber } from "./keep.js";
 import type { LockViolation } from "./lock.js";
-import { fmtHalfLattice } from "./num-format.js";
+import { fmtHalfLattice, fmtMessage } from "./num-format.js";
 import { tailEdge } from "./vertical.js";
 import { jambs } from "./analyze/symmetry.js";
 
@@ -88,6 +88,20 @@ function shapeDetail(a: Segment[], b: Segment[]): string {
   return "curvature changed";
 }
 
+/** What a wall is drawn as, where it changed: its material, and the scale and angle of its hatch, each number
+ *  compared as it prints, so the last bit of a sum is no change. Empty when nothing did. */
+export function hatchDetail(a: RWall, b: RWall): string {
+  const said = (what: string, p: string | number, q: string | number) => {
+    const [was, now] = [p, q].map((v) => (typeof v === "number" ? fmtMessage(v) : v));
+    return was === now ? [] : [`${what} ${was} → ${now}`];
+  };
+  return [
+    ...said("material", a.material, b.material),
+    ...said("hatch scale", a.hatchScale, b.hatchScale),
+    ...said("hatch angle", a.hatchAngle, b.hatchAngle),
+  ].join("; ");
+}
+
 function boundaryChange(a: RWall | RRoom, b: RWall | RRoom): Change | undefined {
   // Reserve both segment walks and the possible length measurements before allocating.
   const size = (e: RWall | RRoom) => (e.kind === "wall" ? e.points.length : roomCurveCount(e));
@@ -98,18 +112,19 @@ function boundaryChange(a: RWall | RRoom, b: RWall | RRoom): Change | undefined 
   const kind = b.kind;
   if (a.kind === "wall" && b.kind === "wall") {
     const height = delta(a.height, b.height) ? `height ${measure(a.height)} → ${measure(b.height)}` : "";
+    const beside = [height, hatchDetail(a, b)].filter((x) => x !== "").join("; ");
     const thick = delta(a.thickness, b.thickness)
       ? { thicknessBeforeMm: a.thickness, thicknessAfterMm: b.thickness }
       : undefined;
     const change =
       !shift || a.closed !== b.closed ? "resized" : shift.dx || shift.dy ? "moved" : thick ? "rethickened" : undefined;
-    if (!change) return height ? { kind, change: "resized", detail: height } : undefined;
+    if (!change) return beside ? { kind, change: height ? "resized" : "changed", detail: beside } : undefined;
     const length = (edges: Segment[]) => edges.reduce((sum, edge) => sum + segmentLength(edge), 0);
     const lengths = change === "resized" ? { lengthBeforeMm: length(before), lengthAfterMm: length(after) } : undefined;
     let detail = wallDetail({ change, ...(shift ? { offset: shift } : {}), ...lengths, ...thick });
     if (lengths && mm(lengths.lengthBeforeMm) === mm(lengths.lengthAfterMm))
       detail += `; ${shapeDetail(before, after)}`;
-    return { kind, change, detail: height ? `${detail}; ${height}` : detail };
+    return { kind, change, detail: beside ? `${detail}; ${beside}` : detail };
   }
   if (!shift) return { kind, change: "resized", detail: shapeDetail(before, after) };
   if (shift.dx || shift.dy) return { kind, change: "moved", detail: `moved ${offsetPhrase(shift)}` };

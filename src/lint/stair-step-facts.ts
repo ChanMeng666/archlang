@@ -26,7 +26,8 @@ import type { VerticalDir } from "../ast.js";
 import type { ResolvedPlan, RStair } from "../ir.js";
 import { datumElevationOf } from "../ir/side-tables.js";
 import { isBlockStair, verticalsOf } from "../vertical.js";
-import { drawnRisers, drawnTreads, landingRisers, walkingLineArc } from "./stair-facts.js";
+import { drawnRisers, drawnTreads, landingRise, landingRisers, risersBelow } from "../stair-rise.js";
+import { walkingLineArc } from "./stair-facts.js";
 
 /** One flight of a stair, in climbing order. */
 export interface StairStepFlight {
@@ -153,19 +154,16 @@ function stairSteps(v: RStair, ir: ResolvedPlan): StairStepFact {
   const measured = v.dir === "up" && ir._heightsAuthored && rise > 0;
   const omitted = v.dir === "up" ? ("no-height" as const) : ("dir-down" as const);
   const floor = datumElevationOf(ir) ?? ir.elevation;
-  // The risers below landing i: each flight's up to and including flights[i], and those drawn
-  // across the landings before it. A landing follows flights[i]; a winder landing a stair ends on
-  // has no flight after it.
-  let below = 0;
+  const below = risersBelow(v);
   const landings = isBlockStair(v)
     ? v.landings.map((l, i): StairStepLanding => {
         const r = across[i]!;
-        below += treads[i]! + 1;
-        const after_riser = below;
-        below += r;
+        const after_riser = below[i]!;
         const at = {
           after_riser,
-          ...(measured ? { level_mm: atMicron(floor + (after_riser * rise) / risers) } : { level_omitted: omitted }),
+          ...(measured
+            ? { level_mm: atMicron(floor + landingRise(after_riser, rise, risers)) }
+            : { level_omitted: omitted }),
         };
         if (l.winders === undefined) return { risers: r, ...at };
         return {
