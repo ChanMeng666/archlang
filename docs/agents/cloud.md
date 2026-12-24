@@ -190,7 +190,7 @@ working practice. Product behaviour is as the docs describe it at the time of wr
   card asks for the behaviour, each value is listed with old, new and why, the new result is shown to be
   right, a fresh review agrees and the decision is a PR comment. What still goes to the owner is RM-D400's
   list: § Owner-only, public words in the owner's name (GitHub issue, PR and discussion replies are the
-  coordinator's, RM-D418), closing someone else's issue, taking a live site
+  coordinator's, RM-D418), closing someone else's issue before its fix is live (RM-D419), taking a live site
   down, an irreversible deletion, a weakened check (`REVIEW.md`), a ceiling raised outside the re-take
   rules, an iron law, an ADR amendment, an existing owner ruling, a pin the rules say is never re-blessed
   (`.claude/rules/tests.md`), and what `iron-laws.md` § Owner policies reserves.
@@ -222,7 +222,8 @@ Cloud work counts against the plan's model usage. These limits are owner rulings
 `rulings.md`, cloud-first split; the review-model rule, RM-D171):
 
 - Claude threads may exceed 3 at once, and the old total of 5 executors is relaxed (owner, RM-D392). The
-  coordinator's working total across platforms is 8. At most 2 Codex executors; one thread per card.
+  coordinator's working total across platforms is 8, at most 4 of them Codex (the coordinator's
+  numbers, on the owner's words in RM-D420); one thread per card.
 - New work after a thread has sat idle for more than an hour goes to a fresh thread with a short
   handoff: resuming an old thread re-reads its whole conversation.
 - Attach only the repositories a task needs. Every attached repository's `CLAUDE.md`, rules, skills and
