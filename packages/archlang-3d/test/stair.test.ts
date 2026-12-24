@@ -996,6 +996,10 @@ describe("a winder landing (card RM1.2g)", () => {
         const node = stairNodes(buildMesh(scene))[0] as MeshNode;
         expect(node.extras.risers, what).toBe(ruleReads(src).risers);
         expect(node.shells, what).toHaveLength(4 + n + 3);
+        // The same slab depths after rotation or reflection, including the steep two-winder turn.
+        const depth = n === 2 ? 275 : n === 5 ? 250 : 206;
+        const first = extent(node.shells.slice(4, 5));
+        expect(first[4] - first[1], what).toBe(depth * MM);
       }
     },
   );
@@ -1043,7 +1047,7 @@ describe("a winder landing (card RM1.2g)", () => {
       ["risers_form", "open", "stair-open-riser"],
     ]);
     const levelRows = buildMesh(adapted(winderPlan("")).scene).assumptions;
-    expect(levelRows.filter((a) => a.rule === "stair-winders-slab")).toEqual([]);
+    expect(levelRows.filter((a) => a.rule.startsWith("stair-winders-"))).toEqual([]);
     const landingRows = (rows: typeof levelRows) =>
       rows.filter((a) => a.id === "s" && a.field.startsWith("landing")).map((a) => [a.field, a.value, a.rule]);
     expect(landingRows(m8.assumptions)).toEqual([]);
