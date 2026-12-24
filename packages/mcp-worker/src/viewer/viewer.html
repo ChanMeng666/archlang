@@ -68,7 +68,12 @@
         border-radius: 4px; background: var(--panel); color: var(--fg); cursor: pointer;
       }
       .save-row button:disabled { cursor: default; color: var(--muted); }
+      .save-row button[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
       #save-help { color: var(--muted); margin: 4px 0; }
+      #next p { margin: 4px 0; }
+      #next-says { color: var(--muted); }
+      #next-change { display: block; box-sizing: border-box; width: 100%; margin: 4px 0; font: inherit; }
+      #next-text { max-height: 320px; overflow: auto; margin-top: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
       #save-log { margin-top: 4px; }
       #manual-text { max-height: 320px; overflow: auto; margin-top: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
       #source-text { max-height: 320px; overflow: auto; margin-top: 6px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
@@ -89,6 +94,27 @@
           <button type="button" id="text" aria-label="Select text on the drawing" aria-pressed="false">Text</button>
         </div>
       </div>
+      <section id="next" hidden>
+        <h2>Next edit</h2>
+        <p id="next-from"></p>
+        <div class="save-row">
+          <button type="button" id="use" aria-pressed="false" aria-describedby="next-from">Use this version</button>
+          <button type="button" id="unuse" hidden>Cancel the choice</button>
+        </div>
+        <p id="next-says" role="status"></p>
+        <div id="next-copy" hidden>
+          <label for="next-change">What should change? (only for the request you copy)</label>
+          <textarea id="next-change" rows="2"></textarea>
+          <div class="save-row">
+            <button type="button" id="copy-request">Copy request</button>
+            <button type="button" id="copy-chosen">Copy original source</button>
+          </div>
+          <details id="next-more">
+            <summary id="next-title">Show the request</summary>
+            <pre id="next-text" tabindex="0"></pre>
+          </details>
+        </div>
+      </section>
       <section id="findings" hidden>
         <h2 id="findings-title">Lint findings</h2>
         <ul id="findings-list"></ul>

@@ -36,6 +36,8 @@ export interface CallInput {
   level?: number;
   /** The `format` argument, "svg" when absent. */
   format: string;
+  /** The overlays asked for (`overlay`, `overlays`), when any; the result does not echo them. */
+  overlays?: string[];
 }
 
 /** Why a result did not pair with the current operation. */
@@ -78,7 +80,10 @@ export function readInput(args: Record<string, unknown> | undefined): CallInput 
   if (typeof args.source === "string") {
     const format = typeof args.format === "string" ? args.format : "svg";
     const level = typeof args.level === "number" && Number.isInteger(args.level) ? { level: args.level } : {};
-    return { text: args.source, format, ...level };
+    const asked = Array.isArray(args.overlays) ? args.overlays : [args.overlay];
+    // The tool draws them in this order, whatever order they were listed in.
+    const overlays = ["circulation", "headroom", "woflv"].filter((o) => asked.includes(o));
+    return { text: args.source, format, ...level, ...(overlays.length > 0 ? { overlays } : {}) };
   }
   if (pj !== null && typeof pj === "object" && !Array.isArray(pj)) return "plan-json";
   return undefined;

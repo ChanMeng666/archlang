@@ -18,7 +18,25 @@
  * save log, which says only what was seen: "asking", then the host's word, never "saved". A request
  * still open when the page moves on stays in the log as an earlier drawing's; nothing else of that
  * drawing stays: the buttons, the by-hand text and the findings all belong to the drawing on show.
+ *
+ * "Use this version" (`choice.ts`) is the one thing that outlives a call: the choice, with its source,
+ * stays whatever the page shows next, and only the person's clicks change it. Each such click may
+ * hand the host one note for the model's context; nothing else on this page does, and no message is
+ * ever sent.
  */
+import {
+  type Choice,
+  cancelText,
+  KEY,
+  noteText,
+  type Remembered,
+  readRemembered,
+  refOf,
+  requestText,
+  sameVersion,
+  type VersionRef,
+  writeRemembered,
+} from "./choice.js";
 import { createDisplay, type DisplayHost } from "./display.js";
 import { type FileKind, fileName, hostContents, keepsEverything, MIME, type SaveFile } from "./download.js";
 import { type CallInput, createSession, type Digest, sha256Hex, type Unpaired } from "./pairing.js";
@@ -60,6 +78,10 @@ export interface PageHost {
   downloadFile?(p: { contents: ReturnType<typeof hostContents> }): Promise<{ isError?: boolean }>;
   /** `ui/request-display-mode`; the page asks only when the host context lists "fullscreen". */
   requestDisplayMode?: DisplayHost["request"];
+  /** Whether the host takes text for the model's context (`hostCapabilities.updateModelContext`); absent, it does not. */
+  canTakeContext?(): boolean;
+  /** `ui/update-model-context`: replaces this card's earlier note; a rejection is a refusal or no answer. */
+  updateContext?(text: string): Promise<unknown>;
 }
 
 export interface PageEnv {
@@ -71,6 +93,10 @@ export interface PageEnv {
   saveLocal?: (f: SaveFile) => void;
   /** This page is the top-level document: it may use the browser's Fullscreen API (`display.ts`). */
   topLevel?: boolean;
+  /** The tab's `sessionStorage`; absent when the frame may not use it. It keeps a reference, never a plan. */
+  store?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
+  /** The time of a click, epoch milliseconds. */
+  now?: () => number;
 }
 
 /** The page's handlers, one per host notification. */
@@ -85,6 +111,8 @@ export interface Page {
   ): void;
   /** The paired input on show now, if any (what "Copy" copies). */
   readonly shown: CallInput | undefined;
+  /** The version the person chose in this card, if any. */
+  readonly choice: Choice | undefined;
 }
 
 const HINT = "Drag to pan, scroll or +/− to zoom, Fit to reset.";
@@ -131,6 +159,17 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     svg: { row: $("svg-row"), button: $<HTMLButtonElement>("save-svg"), name: $("svg-name") },
     arch: { row: $("arch-row"), button: $<HTMLButtonElement>("save-arch"), name: $("arch-name") },
   };
+
+  const next = $("next");
+  const use = $<HTMLButtonElement>("use");
+  const unuse = $<HTMLButtonElement>("unuse");
+  const nextFrom = $("next-from");
+  const nextSays = $("next-says");
+  const nextCopy = $("next-copy");
+  const nextChange = $<HTMLTextAreaElement>("next-change");
+  const nextMore = $<HTMLDetailsElement>("next-more");
+  const nextTitle = $("next-title");
+  const nextText = $("next-text");
 
   const session = createSession(env.digest);
   /** Bumped when a call starts or ends: a result still being paired across it is dropped. */
@@ -421,6 +460,7 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     saveHelp.textContent = help.join(" ");
     saveHelp.hidden = help.length === 0;
     save.hidden = !offered && help.length === 0 && log.length === 0;
+    refreshNext();
   }
 
   /** The file's text, selected, with its name: the way to save where the page cannot. */
@@ -518,6 +558,172 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     note.hidden = false;
   });
 
+  // -------------------------------------------------------------------------
+  // the next edit
+  // -------------------------------------------------------------------------
+
+  const now = env.now ?? Date.now;
+  /** What the person chose here, with its source. Only `choose`, `cancelChoice` and another card's click change it. */
+  let choice: Choice | undefined;
+  /** What the tab remembers from another card, or from this one before it was opened again: never a choice by itself. */
+  let remembered: Remembered | undefined;
+  /** Bumped by every click that changes the choice: an answer for an older one says nothing. */
+  let turn = 0;
+  /** The host has not answered the note of the current choice. */
+  let telling = false;
+
+  function recall(): Remembered | undefined {
+    try {
+      return readRemembered(env.store?.getItem(KEY));
+    } catch {
+      return undefined;
+    }
+  }
+  /** Write or remove the record; false when this page cannot keep one. */
+  function remember(c: Choice | undefined): boolean {
+    try {
+      if (!env.store) return false;
+      if (c) env.store.setItem(KEY, writeRemembered({ ref: c.ref, at: c.at }));
+      else env.store.removeItem(KEY);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** The version on show, when it is drawn and its source is confirmed: the only one that can be chosen. */
+  function versionOnShow(): { ref: VersionRef; source: string } | undefined {
+    return drawing && shown && sourceHash !== undefined
+      ? { ref: refOf(shown, sourceHash), source: shown.text }
+      : undefined;
+  }
+
+  function showRequest(): void {
+    nextTitle.textContent = "Show the request";
+    nextText.textContent = choice ? requestText(choice, nextChange.value) : "";
+  }
+
+  function refreshNext(): void {
+    const on = versionOnShow();
+    const chosen = on !== undefined && choice !== undefined && sameVersion(on.ref, choice.ref);
+    use.hidden = !on;
+    use.setAttribute("aria-pressed", String(chosen));
+    use.textContent = chosen ? "Next edit starts here" : "Use this version";
+    unuse.hidden = !choice && !remembered;
+    nextCopy.hidden = !choice;
+    let from = "No version is chosen for the next edit.";
+    if (choice)
+      from = chosen
+        ? "The next edit starts from this version, chosen by you."
+        : `The next edit starts from the version you chose earlier (source SHA-256 ${choice.ref.hash.slice(0, 8)}…), not from what this card shows now.`;
+    else if (remembered) {
+      const when = new Date(remembered.at).toLocaleString();
+      from =
+        on && sameVersion(on.ref, remembered.ref)
+          ? `This version was chosen in this tab (${when}). The viewer cannot tell whether that was in this conversation: press “Use this version” to confirm it.`
+          : `Another version was chosen in this tab (${when}, source SHA-256 ${remembered.ref.hash.slice(0, 8)}…). Its source is not in this card. Which version should the next edit start from?`;
+    }
+    nextFrom.textContent = from;
+    next.hidden = !on && !choice && !remembered;
+  }
+
+  /** Hand the host one note, on a click. "none" when it takes none, "failed" when it refused or did not answer. */
+  async function tell(text: string): Promise<"taken" | "none" | "failed"> {
+    if (!host.canTakeContext?.() || !host.updateContext) return "none";
+    try {
+      await host.updateContext(text);
+      return "taken";
+    } catch {
+      return "failed";
+    }
+  }
+
+  async function choose(): Promise<void> {
+    const on = versionOnShow();
+    if (!on) return;
+    // A second click while the host is still being told is the same click.
+    if (telling && choice && sameVersion(choice.ref, on.ref)) return;
+    const at = ++turn;
+    choice = { ...on, at: now(), ...(callId !== undefined ? { call: String(callId.id) } : {}) };
+    remembered = undefined;
+    const kept = remember(choice);
+    telling = true;
+    nextSays.textContent = "Telling the host which version you chose…";
+    showRequest();
+    refreshNext();
+    const told = await tell(noteText(choice));
+    if (at !== turn) return; // the person has chosen again or cancelled
+    telling = false;
+    nextSays.textContent =
+      (told === "taken"
+        ? "The host took a note of your choice, and nothing was sent. Say in your next message what should change. If the answer starts from another version, copy the request below instead."
+        : told === "none"
+          ? "This host takes no note from the viewer. Copy the request below into your next message."
+          : "The host did not confirm the note. Copy the request below into your next message.") +
+      (kept ? "" : " This page cannot remember the choice once the card is closed.");
+  }
+
+  async function cancelChoice(): Promise<void> {
+    const at = ++turn;
+    choice = undefined;
+    remembered = undefined;
+    telling = false;
+    remember(undefined);
+    nextChange.value = "";
+    nextMore.open = false;
+    showRequest();
+    nextSays.textContent = "Choice cancelled. No other version takes its place.";
+    refreshNext();
+    const told = await tell(cancelText(now()));
+    if (at !== turn || told !== "failed") return;
+    nextSays.textContent +=
+      " The host did not confirm it and may still hold the earlier note: say in your next message that no version is chosen.";
+  }
+
+  /** Copy one text of the choice; refused, it is shown selected. */
+  async function copyNext(what: "request" | "source"): Promise<void> {
+    if (!choice) return;
+    const at = turn;
+    const text = what === "source" ? choice.source : requestText(choice, nextChange.value);
+    const name = what === "source" ? "original source" : "request";
+    let copied = true;
+    try {
+      if (!env.clipboard) throw new Error("no clipboard");
+      await env.clipboard.writeText(text);
+    } catch {
+      copied = false;
+    }
+    if (at !== turn) return;
+    if (copied) {
+      nextSays.textContent = `Copied the ${name}.`;
+      return;
+    }
+    nextTitle.textContent = `The ${name}`;
+    nextText.textContent = text;
+    nextMore.open = true;
+    win.getSelection()?.selectAllChildren(nextText);
+    nextSays.textContent = `This host did not allow copying; the ${name} is selected below: press Ctrl+C (⌘C on a Mac).`;
+  }
+
+  use.addEventListener("click", () => void choose());
+  unuse.addEventListener("click", () => void cancelChoice());
+  nextChange.addEventListener("input", showRequest);
+  $("copy-request").addEventListener("click", () => void copyNext("request"));
+  $("copy-chosen").addEventListener("click", () => void copyNext("source"));
+  // Another card in this tab chose or cancelled: this card's choice is no longer the latest one.
+  win.addEventListener("storage", (e) => {
+    if (e.key !== KEY && e.key !== null) return;
+    turn++;
+    telling = false;
+    choice = undefined;
+    remembered = recall();
+    nextSays.textContent = "";
+    showRequest();
+    refreshNext();
+  });
+  remembered = recall();
+  refreshNext();
+
   return {
     input(args) {
       reset("Waiting for this call's result.");
@@ -544,6 +750,9 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     },
     get shown() {
       return shown;
+    },
+    get choice() {
+      return choice;
     },
   };
 }
