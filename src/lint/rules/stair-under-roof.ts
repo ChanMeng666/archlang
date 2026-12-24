@@ -146,6 +146,13 @@ function raiseWords({ roof, unlined }: CarriedRoof): string {
   return `raise the lining by what shapes it, ${listOf(shape)}${own} (one of them alone may not be enough, and the lining must stay under the roof's outer planes)`;
 }
 
+/** Where beside the main roof's own surface a stair may find the height. */
+const SPOT = {
+  dormer: "a dormer of that roof",
+  wing: "the part of that roof a wing's roof runs into",
+  both: "a dormer of that roof, or the part of it a wing's roof runs into,",
+} as const;
+
 const CLIMBS = { up: "up the page", down: "down the page", left: "to the left", right: "to the right" } as const;
 
 function headroomLow(
@@ -176,7 +183,8 @@ function headroomLow(
   const climbing = ways.length < r.level.length ? `, climbing ${CLIMBS[ways[0]?.climbs ?? "up"]}` : "";
   // Its edge along the level lines already, but the run goes out past the roof before it is where the roof is high enough.
   const runsOut = !nowhere && r.across === 0 && !fits;
-  // Said of the main roof alone. A dormer of it may be wide enough for the stair, which is not worked out.
+  // Said of the main roof alone. A dormer of it, or a wing's roof that runs into it, may be wide enough for the stair,
+  // which is not worked out.
   const underDormer =
     (needsTurn || runsOut) &&
     r.dormer !== undefined &&
@@ -211,7 +219,7 @@ function headroomLow(
       nowhere
         ? `Moving \`${v.id}\` under this ${roof} does not help, as no place inside the wall centrelines is high enough: ${raiseWords(r.roof)}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
         : underDormer
-          ? `Only a dormer of that roof may be high enough for \`${v.id}\`: move it on every storey it is drawn on so its head arrives there, if its flights and landings fit between the dormer's sides${opening}, or ${raiseWords(r.roof)}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
+          ? `Only ${SPOT[r.dormer!.under]} may be high enough for \`${v.id}\`: move it on every storey it is drawn on so its head arrives there, if its flights and landings fit ${r.dormer!.under === "dormer" ? "between the dormer's sides" : "in it"}${opening}, or ${raiseWords(r.roof)}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
           : needsTurn
             ? `Moving \`${v.id}\` under this ${roof} does not help as it is drawn: ${reason}. ${fits ? `Turn it on every storey it is drawn on, so that its top step runs along the slope's level lines${climbing}, near where the ${roof} is highest${floor}${opening}; or ${raiseWords(r.roof)}` : `Turned to run along the slope ${cramped ? `it does not fit, as ${noLanding}` : `it would go out ${obstacle} before its head is high enough`}: ${raiseWords(r.roof)}`}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
             : runsOut
