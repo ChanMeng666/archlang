@@ -1,7 +1,7 @@
 /** A roof window in the mesh (card RM9.282): its hole, frame and pane against the declared slope. */
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { adaptPlan, buildMesh, KIND_PALETTE, type Mesh3D, type Pt, type RoofPlane } from "../src/index.js";
+import { adaptPlan, buildMesh, drawView, KIND_PALETTE, type Mesh3D, type Pt, type RoofPlane } from "../src/index.js";
 import { writeGlb } from "../src/glb.js";
 import { checkShells } from "../src/node.js";
 import { collectMesh } from "../src/mesh/build.js";
@@ -316,6 +316,41 @@ describe("roof windows in the built roof", () => {
     expect(mesh.assumptions.find((a) => a.rule === "roof-window-omitted")?.value).toEqual({
       omitted: "no glass between the frame's members",
     });
+  });
+
+  it("is counted on the sheet of every section and elevation, one the mesh cannot build too", () => {
+    const notes = (source: string, side: "top" | "bottom" | "left" | "right"): string[] => {
+      const r = drawView(source, { kind: "elevation", side });
+      if (!r.ok) throw new Error(r.refusal.message);
+      for (const n of r.notes) expect(r.svg).toContain(n.zh);
+      return r.notes.filter((n) => /roof window|天窗/.test(n.en + n.zh)).flatMap((n) => [n.zh, n.en]);
+    };
+    const said = (n: number): string[] => [`未画天窗（${n} 个）。`, `Not drawn: roof windows (${n}).`];
+    for (const side of ["top", "bottom", "left", "right"] as const) {
+      expect(notes(fixture("gable"), side)).toEqual(said(2));
+      expect(notes(fixture("mono"), side)).toEqual(said(1));
+      expect(notes(without(fixture("gable")), side)).toEqual([]);
+    }
+    const small = fixture("mono").replace(/width \d+ length \d+/, "width 80 length 900");
+    expect(notes(small, "bottom")).toEqual(said(1));
+    // One marked for demolition is not there to be missed; beside it the others are counted.
+    const gone = fixture("gable").replace("status new", "status demolish");
+    expect(notes(gone, "bottom")).toEqual(said(1));
+    expect(notes(gone.replace(/(roof_window id=northLight .*)$/m, "$1 status demolish"), "bottom")).toEqual([]);
+    // Every storey's: two on the lower one, one on the upper.
+    const body = (id: string, more = ""): string => `
+      wall id=${id} exterior thickness 200 { (500,500) (11500,500) (11500,7500) (500,7500) close }
+      roof polygon (0,0) (12000,0) (12000,8000) (0,8000) ridge x pitch 30 eaves 2500
+      roof_window id=w at (2800,1900) width 1000 length 1600
+      ${more}`;
+    const storeys = `plan "Two" { units mm
+      level 1 "G" height 5200 { ${body("a", "roof_window id=v at (5800,1900) width 1000 length 1600")} }
+      level 2 "U" height 2600 { ${body("b")} }
+    }`;
+    expect(notes(storeys, "bottom")).toEqual(said(3));
+    const cut = fixture("gable").replace("units mm", "units mm\n  section A (4000,-1000)->(4000,9000) look east");
+    const r = drawView(cut, { kind: "section" });
+    expect(r.ok && r.notes.map((n) => n.en)).toContain("Not drawn: roof windows (2).");
   });
 
   it("is named once in what a section leaves out", () => {

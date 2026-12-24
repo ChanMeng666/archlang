@@ -104,6 +104,11 @@
   landing footprint. The ledger drops `stair-landing-solid` and `stair-winders-solid`. For a winder landing,
   `stair-winders-slab` records `risers_form(landing N)` as an object `{ form, thickness_mm }` instead of the
   string `"solid"`. The `form` is `"slab"` and `thickness_mm` is the nominal depth before clipping at the floor.
+- The notes of a section or an elevation say what is missing under a pitched roof as it is (card RM9.451). Roof windows
+  that are not drawn are counted, where only `--json` said so. Where a wall or a post under the roof goes up to the
+  floor above, the note no longer says that all of them end at the roof. An attic's walls are "not drawn" and not
+  "inside" the roof, its gables named where it has any, and no height is given that no wall, post, door or window is
+  drawn up to. What is drawn is the same.
 - A wall dormer that ends under a wing's roof, or runs through it (card RM9.461, #2067, reported by SunboX), is built with
   the wing: the core's valleys are read again, the higher roof is kept, and a board closes each step between the two.
   Before, both roofs were built as declared, one through the other, and a door between the two parts was cut down
