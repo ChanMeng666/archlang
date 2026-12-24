@@ -114,9 +114,15 @@ describe("a host that only calls tools", () => {
     const shown = /as `intent`, for example `([^`]+)`/.exec(section(await text("read_me")))![1]!;
     const checked = await call("validate", { source: await starter(), intent: JSON.parse(shown) });
     expect(checked).not.toHaveProperty("intentErrors");
-    // The starter's bedroom is under 12 m² net of its walls or not: either way the brief was measured.
     expect(checked.intent.total).toBeGreaterThan(1);
     expect(checked.intent).toHaveProperty("scope.unmeasured");
+    // `validate`'s own description shows one too: the npm server has no read_me.
+    const { tools } = await rpc("tools/list");
+    const { description } = tools.find((t: { name: string }) => t.name === "validate");
+    const brief = /a brief, such as (\{.*?\}\] \})/.exec(description)![1]!;
+    const short = await call("validate", { source: await starter(), intent: JSON.parse(brief) });
+    expect(short).not.toHaveProperty("intentErrors");
+    expect(short.intent.total).toBeGreaterThan(1);
     const unknown = await call("validate", { source: await starter(), intent: { nope: 1 } });
     expect(unknown.intentErrors.join()).toContain("nope");
   });
