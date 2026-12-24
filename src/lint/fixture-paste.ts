@@ -68,11 +68,12 @@ import { fmt2 } from "../num-format.js";
 import { backEdgeOfDeg } from "../algebra/d4.js";
 import { hasColumnBox } from "../plugin-shape.js";
 import { clearStrips, clipToRect, polygonStandoff, type Strip, wallBody } from "../furniture-relation.js";
-import { clearancesClear, curvedNear, isWc, roomOf, wcWorld } from "./clearance-measure.js";
+import { aboveAt, clearancesClear, curvedNear, isWc, roomOf, wcWorld } from "./clearance-measure.js";
 import { wcZoneClear } from "./wc-front-zone.js";
 import type { LintContext } from "./context.js";
 import { drawStorey, type StoreyAllowance, storeyAllowance } from "./plan-steps.js";
 import { frontGapMm, WALL_COLLISION_SLACK_MM } from "./measure.js";
+import { onStairZones } from "./rules/stairs.js";
 import { floorColumns } from "./standing-columns.js";
 
 export { WALL_COLLISION_SLACK_MM } from "./measure.js";
@@ -777,13 +778,28 @@ export function opensWithout<T extends FrontOf>(
   return frontBlockers(ctx, f, clear, rest).length === 0 && !ctx.frontAllowance?.refused.size;
 }
 
+/** The floor `W_FURNITURE_ON_STAIR` keeps clear on a storey with a door on a stair landing, kept by its
+ *  segments; empty on any other. `null` when the stairs could not be read: no place is then known to be
+ *  clear of them. */
+const LOW_STAIRS = new WeakMap<readonly WallSegment[], { low: readonly BBox[] | null }>();
+
+export function lowStairs(ctx: LintContext): readonly BBox[] | null {
+  let kept = LOW_STAIRS.get(ctx.wallSegs);
+  if (!kept) {
+    kept = { low: ctx.doors.some((d) => d.on) ? (onStairZones(ctx)?.zones.map((z) => z.rect) ?? null) : [] };
+    LOW_STAIRS.set(ctx.wallSegs, kept);
+  }
+  return kept.low;
+}
+
 /**
  * Is a piece of `category` with footprint `fr` and quarter-turn `rotate` clear of everything
  * the placement lint rules measure — the terms `W_FURNITURE_WALL_COLLISION`,
  * `W_FURNITURE_OVERLAP`, `W_SWING_OBSTRUCTED`, `W_DOORWAY_BLOCKED`, `W_FURN_CLEARANCE` (both
  * ways), `W_WC_SIDE_CLEARANCE` (both ways), `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW` and
- * `W_HOB_FRIDGE_GAP` (both ways) test, `W_FURNITURE_OVERLAP`'s columns included? `self` is the piece being moved, left
- * out of its own overlap test. Room containment and wall backing are the caller's, because only the
+ * `W_HOB_FRIDGE_GAP` (both ways) test, `W_FURNITURE_OVERLAP`'s columns included? A door on a stair landing keeps no floor clear
+ * on the landing's side, so with one on the storey the floor `W_FURNITURE_ON_STAIR` keeps clear is read there in
+ * its place (RM9.491). `self` is the piece being moved, left out of its own overlap test. Room containment and wall backing are the caller's, because only the
  * caller knows which room and which edge it means. Shared by this module's paste and the wall-collision
  * `offset` hint, so neither quotes a position that trades its warning for another. False once the
  * columns and walls in front could not all be read ({@link takeFront}).
@@ -809,8 +825,16 @@ export function placementClear(
   const { parts } = floorColumns(ctx);
   if (parts.length > 0 && !takeFront(ctx, readSteps(parts.length))) return false;
   if (parts.some((p) => intoColumn(fr, p))) return false;
+  const low = lowStairs(ctx);
+  if (low === null) return false;
+  pay?.(low.length);
+  if (low.some((z) => rectsOverlap(z, fr))) return false;
   for (const d of ctx.doors) {
     pay?.(1);
+    if (d.on) {
+      pay?.(ctx.verticals.length);
+      if (aboveAt(d, fr, ctx.verticals)) continue;
+    }
     if (doorLeaves(d).some((s) => sectorIntersectsRect(s, fr, ctx.rules.swingClearanceMm))) return false;
     const landing = doorLandingRect(d, ctx.rules.doorwayLandingMm);
     if (landing && rectsOverlap(landing, fr)) return false;

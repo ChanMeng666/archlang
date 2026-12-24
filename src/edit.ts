@@ -11,7 +11,7 @@ import { chargeSteps, type Expr, withoutStepMeter, withStepMeter } from "./expr.
 import { Data } from "./fix-apply.js";
 import { idSpanOf } from "./id-spans.js";
 import { compileForLint, impactOf, type ImpactReport } from "./impact.js";
-import { geometryChange, hatchDetail } from "./impact-geometry.js";
+import { geometryChange, hatchDetail, wallWordsDetail } from "./impact-geometry.js";
 import { utf8ByteLength } from "./input-limit.js";
 import { drawnView, resolve, type ResolvedPlan, type RRoom, type RWall } from "./ir.js";
 import { lex, type Token } from "./lexer.js";
@@ -644,8 +644,9 @@ function lockColumns(ids: readonly string[] | undefined, report?: ImpactReport):
 }
 
 // The authored walls that changed without impact saying so, in parent order. It has no row for a wall that
-// moved by 10 mm or less or is to be demolished, and never says that a height or a hatch changed. Read
-// each wall as its lock would, however its position is written.
+// moved by 10 mm or less or is to be demolished, and never says that a height, a hatch, a category, a `status`
+// or a `retaining` side changed. Read each wall as its lock would, however its
+// position is written.
 function unreportedWalls(before: ResolvedPlan, after: ResolvedPlan, report: ImpactReport): Map<string, RWall> {
   const was = drawnView(before).walls;
   const now = drawnView(after).walls;
@@ -657,8 +658,8 @@ function unreportedWalls(before: ResolvedPlan, after: ResolvedPlan, report: Impa
   for (const a of was) {
     if (a._derived) continue;
     const b = next.get(a.id);
-    // A row says neither, though a lock reads both.
-    const unsaid = b && (a.height !== b.height || hatchDetail(a, b) !== "");
+    // A row says none of these, though a lock reads them all.
+    const unsaid = b && (a.height !== b.height || hatchDetail(a, b) !== "" || wallWordsDetail(a, b) !== "");
     if (unsaid || (!rows.has(a.id) && (!b || geometryChange(a, b)))) out.set(a.id, a);
   }
   return out;

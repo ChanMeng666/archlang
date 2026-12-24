@@ -258,7 +258,8 @@ export const LINT_RULES: readonly LintRule[] = [
   openingLongerThanWall,
   openingPastWallEnd,
   // A written head against the declared roof and ceiling slopes over it. Appended LAST, so no existing
-  // diagnostic moves within the array; silent on a storey whose roofs declare no plane.
+  // diagnostic moves within the array. A storey whose roofs declare no plane is read under the roofs carried up from
+  // the storeys below, and is silent with none.
   openingHeadSlope,
   // A room's floor past the line where the roof of a storey below meets it. Appended LAST, so no existing
   // diagnostic moves within the array; silent on a storey no roof is carried onto.

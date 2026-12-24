@@ -124,6 +124,15 @@
 
 ### Fixed
 
+- A chimney through a floor void can open the next storey's roof. Each flue in a row that shares
+  a side with the previous flue gets a reason for staying closed. A room drawn to the shared
+  wall's centreline no longer gets that message (RM9.321).
+- A failed roof cut at one attic wall joint leaves independent joints intact. The notch warning
+  counts only the part the lower wall owns. Tiny pieces under a slope follow it, and the assumed
+  flat roof drops returns and rings narrower than 1 mm along axis-aligned edges (RM9.326).
+- Two clarifications to the earlier roof notes. The half-coverage test for the assumed flat roof
+  measures the area of the wall footprint (RM9.77). The roof plan draws a downhill arrow only
+  where it fits and reports omitted arrows (DS23).
 - A stair's handrail and newels no longer run into the slab of the storey above where its opening is as large as the
   stair (card RM9.288). They stand inside the edge of the opening, so the last steps up to the floor keep their
   railing. Where the opening is missing or smaller than the stair, the railing still passes through the slab, as the

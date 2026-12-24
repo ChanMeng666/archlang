@@ -50,13 +50,14 @@ import {
 import { entranceInputs, entranceWays, walkAccessGraph } from "../../analyze/entrance.js";
 import { landedOn, runWidth } from "../../analyze/nav-grid.js";
 import { fmt2 } from "../../num-format.js";
-import type { RDoor } from "../../ir.js";
+import type { RDoor, RStair } from "../../ir.js";
 import type { RVertical } from "../../vertical.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { openingName } from "../element-phrases.js";
 import type { LintContext, LintRule } from "../context.js";
 import { openingClauseById } from "../../wall-ref.js";
 import { mm, shortfall } from "../measure.js";
+import { widenedStair } from "../widened-stair.js";
 import { MAX_ATTRIBUTION_MEASURES } from "../work.js";
 import { passableDoorWidthMm } from "./doors.js";
 import { cite } from "../rule-ref.js";
@@ -651,17 +652,26 @@ function attributeBottlenecks(
   // second number is a lower bound on the room's reading with only its own set widened: the
   // cells it walks are free with the same clearance there (clearance comes from furniture; the
   // stamps on its own doors and on unwidened ones are the same).
+  const unproved = new Set<string>();
   type Measured = { readings: ReadonlyMap<string, number>; own: ReadonlyMap<string, number> };
   const measure = (wider: ReadonlyMap<string, number>, own: ReadonlyMap<string, readonly AccessEdge[]>): Measured => {
-    const doors = ctx.doors.map((d) =>
-      wider.has(d.id)
-        ? {
-            ...d,
-            width: wider.get(d.id)!,
-            ...(d._foot ? { _foot: { ...d._foot, width: Math.max(d._foot.width, flightWidth(min, ctx)) } } : {}),
-          }
-        : d,
-    );
+    // A stair widened with a door on its landing takes the floor of its new width (RM9.491).
+    const stairs = new Map<string, Exclude<ReturnType<typeof widenedStair>, "unproved" | null>>();
+    const want = flightWidth(min, ctx);
+    const doors = ctx.doors.map((d) => {
+      if (!wider.has(d.id)) return d;
+      const width = wider.get(d.id)!;
+      if (!d._foot || !d.on) return { ...d, width };
+      const v = ctx.verticals.find((x): x is RStair => x.kind === "stair" && x.id === d.on!.stair);
+      const grown = v && widenedStair(v, d._foot, want);
+      if (grown === "unproved") {
+        unproved.add(d.id); // read as drawn, and no set that holds it is named
+        return d;
+      }
+      if (grown) stairs.set(v.id, grown);
+      return { ...d, width, _foot: { ...(grown?.foot ?? d._foot), width: Math.max(d._foot.width, want) } };
+    });
+    const verticals = stairs.size > 0 ? ctx.verticals.map((v) => stairs.get(v.id)?.stair ?? v) : ctx.verticals;
     const openings = ctx.openings.map((o) => (wider.has(o.id) ? { ...o, width: wider.get(o.id)! } : o));
     // Judged from the same ways in as the reading it re-measures (PS0.10; the arrival ways, U.1,
     // when the view keeps fewer than every entrance without naming a main entrance): widening a
@@ -684,7 +694,7 @@ function attributeBottlenecks(
       walkOf(ctx).solids,
       walkedFromShafts(access, ctx.building.arrivalShafts, ctx.rooms, ctx.ir),
       ctx.rules.tolMm,
-      ctx.verticals,
+      verticals,
       ctx.voids,
       ctx.building.arrivalShafts,
       { request, result },
@@ -720,7 +730,7 @@ function attributeBottlenecks(
       const model = measure(widen(new Set(group.flatMap((roomId) => sets.get(roomId)!))), own);
       const unproven: string[] = [];
       for (const roomId of group) {
-        if (!clearsIn(model, roomId)) continue;
+        if (!clearsIn(model, roomId) || sets.get(roomId)!.some((e) => unproved.has(e.doorId))) continue;
         if (clearsAlone(model, roomId)) named.set(roomId, sets.get(roomId)!);
         else unproven.push(roomId);
       }

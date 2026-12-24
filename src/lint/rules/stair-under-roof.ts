@@ -139,7 +139,7 @@ function sidesDiffer({ surfaces = [] }: RRoof, read: "roof" | "ceiling"): boolea
  * How to raise the surface read. A lining is shaped by all it writes, and which of those is enough turns on where the
  * head's edge falls under it, so each is named and none is said to be enough alone. The roof's `eaves` never move it.
  */
-function raiseWords({ roof, unlined }: CarriedRoof): string {
+export function raiseWords({ roof, unlined }: CarriedRoof): string {
   const lining = (roof.surfaces ?? []).filter((s) => s.kind === "ceiling");
   const own = sidesDiffer(roof, unlined ? "roof" : "ceiling") ? ", a side's own where it writes one" : "";
   if (unlined)

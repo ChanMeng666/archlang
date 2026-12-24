@@ -33,41 +33,85 @@ import { type Arc, arcContainsRay, distPointToArc } from "../geometry/arc.js";
 import { costedOverlapIndex } from "../geometry/grid-index.js";
 import { type BBox, doorLandingRect, rectsOverlap } from "../geometry/rect.js";
 import { pointInRoomBox, rectOf } from "../analyze.js";
-import type { RDoor, RFurniture, ROpening, RRoom, RWindow } from "../ir.js";
+import type { RColumn, RDoor, RFurniture, ROpening, RRoom, RStair, RWindow } from "../ir.js";
+import { rectOfPiece } from "../stair-rise.js";
+import type { RVertical } from "../vertical.js";
 import type { LintContext } from "./context.js";
 import { approachGapMm, shortfall, WALL_COLLISION_SLACK_MM } from "./measure.js";
 import { pairReads } from "./plan-steps.js";
+import { approachColumns } from "./standing-columns.js";
 import { RING_READS_PER_STEP, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
 
-/** What stands in a doorway's approach: the first piece whose footprint overlaps the landing,
- *  the clear depth it leaves (from the wall's face on its side) and the shortfall; `null` when
- *  the approach is clear, over a stair landing, or not measured (the skip is filed then). */
+/** What {@link blockedApproach} finds. */
+export interface ApproachBlock {
+  /** The piece in the approach, or the column that leaves the least of it. */
+  blocker: RFurniture | RColumn;
+  depth: number;
+  /** The clear depth the blocker leaves, from the wall's face on its side, and what that is short of `depth`. */
+  gap: number;
+  short: number;
+  /** With a column: the first piece that stands in the approach too. */
+  piece?: RFurniture;
+}
+
+/** What stands in a doorway's approach, or `null` when it is clear or not measured (the skip is filed then;
+ *  {@link approachColumns}' own is the caller's to file). A column is named before a piece: it stays where
+ *  the plan puts it, so moving the piece would leave the doorway blocked. Else the first piece whose
+ *  footprint overlaps the landing. */
 export function blockedApproach(
   d: RDoor | ROpening,
-  { furniture, rules, skip }: LintContext,
+  ctx: LintContext,
   counts: (f: RFurniture) => boolean = () => true,
-): { blocker: RFurniture; depth: number; gap: number; short: number } | null {
-  // A door on a stair landing is approached over the landing: what stands on the floor is below it.
-  if (d.kind === "door" && d.on) return null;
+): ApproachBlock | null {
+  const { furniture, rules, skip } = ctx;
+  // A door on a stair landing is approached over the landing: what stands on the floor is below it. A
+  // column goes on up past it.
+  const raised = d.kind === "door" && d.on !== undefined;
+  if (raised && ctx.columns.length === 0) return null;
   const depth = rules.doorwayLandingMm;
   const landing = doorLandingRect(d, depth);
   if (!landing) {
     // No host (`W_DOOR_OFF_WALL`'s or `W_OPENING_OFF_WALL`'s report), or an angled or curved
     // host: not measured.
-    if (d.host) skip("unsupported-host-geometry");
+    if (d.host && !raised) skip("unsupported-host-geometry");
     return null;
   }
-  const blocker = furniture.find((f) => counts(f) && rectsOverlap(landing, rectOf(f)));
-  if (!blocker) return null;
-  const br = rectOf(blocker);
+  const piece = raised ? undefined : furniture.find((f) => counts(f) && rectsOverlap(landing, rectOf(f)));
   // The host is orthogonal (a landing exists at all only then — see `doorLandingRect`), so the
   // approach runs across the wall on one axis, measured from the face on the blocker's side.
   const horiz = d.host!.a.y === d.host!.b.y;
   const half = d.host!.thickness / 2;
-  const gap = horiz
-    ? approachGapMm(d.at.y, half, br.y, br.y + br.h, depth)
-    : approachGapMm(d.at.x, half, br.x, br.x + br.w, depth);
-  return { blocker, depth, gap, short: shortfall(depth, gap) };
+  const gapOf = (r: BBox): number =>
+    horiz ? approachGapMm(d.at.y, half, r.y, r.y + r.h, depth) : approachGapMm(d.at.x, half, r.x, r.x + r.w, depth);
+  let column: { blocker: RColumn; gap: number } | undefined;
+  for (const part of approachColumns(ctx).inside(landing) ?? []) {
+    const gap = gapOf(part.rect);
+    if (!column || gap < column.gap) column = { blocker: part.column, gap };
+  }
+  if (column) return { ...column, depth, short: shortfall(depth, column.gap), ...(piece ? { piece } : {}) };
+  if (!piece) return null;
+  const gap = gapOf(rectOf(piece));
+  return { blocker: piece, depth, gap, short: shortfall(depth, gap) };
+}
+
+/**
+ * Does `d` stand on a stair landing over the side of its wall that `r` is on (RM9.491)? Then it is above what
+ * stands there on the floor. The room beyond the wall is still entered at floor level, so on that side, and for
+ * a rectangle that reaches both, the door counts as any other does.
+ */
+export function aboveAt(d: RDoor | ROpening, r: BBox, verticals: readonly RVertical[]): boolean {
+  if (d.kind !== "door" || !d.on || !d.host) return false;
+  const { stair, landing } = d.on;
+  const v = verticals.find((x): x is RStair => x.kind === "stair" && x.id === stair);
+  const piece = v?.landings?.[landing - 1];
+  if (!piece) return false;
+  const l = rectOfPiece(piece);
+  const horiz = d.host.a.y === d.host.b.y;
+  const span = (b: BBox): [number, number] =>
+    horiz ? [b.y - d.at.y, b.y + b.h - d.at.y] : [b.x - d.at.x, b.x + b.w - d.at.x];
+  const [[l0, l1], [r0, r1]] = [span(l), span(r)];
+  // The landing meets the wall's face, or runs a little into the wall: the side it reaches farther on is its own.
+  return l1 > -l0 ? r0 >= -VERTEX_EPS : r1 <= VERTEX_EPS;
 }
 
 /** Is this category a WC (the `wc` family: `wc`, `toilet`)? */

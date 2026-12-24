@@ -275,7 +275,8 @@ describe("what is not read is said", () => {
     const doors = (c: typeof coverage) => JSON.stringify(c!.families.find((f) => f.family === "doors"));
     expect(doors(coverage)).toContain("unsized-column");
     const leafless = src.replace("door id=d at", "opening id=d at");
-    expect(doors(lintWithCoverage(leafless, opts).coverage)).not.toContain("unsized-column");
+    // A cased opening has no leaf, but its approach reads columns too (RM9.491).
+    expect(doors(lintWithCoverage(leafless, opts).coverage)).toContain("unsized-column");
     expect(diagnostics.filter((d) => [SWING].includes(d.code ?? ""))).toEqual([]);
     expect(() => describePlan(src, opts)).not.toThrow();
   });
