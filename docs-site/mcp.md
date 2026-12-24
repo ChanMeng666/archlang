@@ -85,7 +85,7 @@ connector, with no authentication. In claude.ai, and other hosts that support MC
 | Tool | What it does |
 | --- | --- |
 | `compile` | Source to SVG (or ASCII, Plan JSON, or PNG on the local server), with diagnostics. |
-| `describe` | Rooms, areas, adjacency, what each door connects, reachability from the entrance. |
+| `describe` | Rooms, areas, adjacency, what each door connects, reachability from the entrance; with `room`, for one room of a large plan. |
 | `lint` | Advisory warnings: a windowless bedroom, a bathroom reached through a bedroom, a narrow door. |
 | `validate` | The ship gate: parse, resolve and lint, optionally strict or against a brief, with the one item to fix first. |
 | `score` | How much of a written brief a plan satisfies, as a number. |
