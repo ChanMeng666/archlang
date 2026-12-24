@@ -318,8 +318,8 @@ export interface ClearWorld {
   tally?: { steps: number };
 }
 
-/** What a DECLARED zone is measured against: a {@link ClearWorld} and the storey's columns. The
- *  rules that build a plain `ClearWorld` (a WC's sides, a hob's landing) read no column. */
+/** What a DECLARED zone or a WC's sides are measured against: a {@link ClearWorld} and the storey's
+ *  columns. A rule that measures with {@link measureStrip} (a hob's landing) reads no column. */
 export interface DeclaredWorld extends ClearWorld {
   columns: readonly RColumn[];
 }
@@ -483,6 +483,21 @@ function nearestColumn(
     found = column;
   }
   return found && { measured, column: found };
+}
+
+/** {@link measureStripWithNext} with the columns read too, for a WC's sides. A piece or a wall is named
+ *  before a column that stands no nearer. */
+export function measureStripToColumns(
+  s: Strip,
+  world: DeclaredWorld,
+  self: RFurniture,
+): { measured: number; by: DeclaredObstacle | null; next: number } {
+  const m = measureStripWithNext(s, world, self);
+  const near = nearestColumn(s, world.columns, m.next);
+  if (near === null) return m;
+  return near.measured < m.measured
+    ? { measured: near.measured, by: { kind: "column", column: near.column }, next: m.measured }
+    : { ...m, next: near.measured };
 }
 
 /** The measured clear depth of a declared zone of `f`: the smallest of its strips (both

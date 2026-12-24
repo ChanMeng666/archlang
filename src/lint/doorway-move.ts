@@ -8,7 +8,7 @@
  * and a door's corner nib, plus one keep-out per piece that reaches into the landing band on either
  * face, its extent along the run. The move stays in the opening's bay (it crosses no wall that meets
  * the run) and serves the same rooms. At each moved position the warning's own predicate is asked
- * again, and for a door `W_SWING_OBSTRUCTED`'s too (every leaf clear of every piece and every other
+ * again, and for a door `W_SWING_OBSTRUCTED`'s too (every leaf clear of every piece, column and every other
  * door's swing): a direction is offered only when both are clear there, because a fix that leaves a
  * warning standing makes `arch fix` ping-pong (`dimSwapFix`'s lesson). The nearer direction is
  * offered, both on a tie.
@@ -38,6 +38,7 @@ import {
   servesSame,
   wallPosition,
 } from "./rules/openings.js";
+import { leafColumns } from "./standing-columns.js";
 
 /** One move: the edit over the opening's lead clause, and how far it goes. */
 export interface DoorwayMove {
@@ -88,6 +89,7 @@ export function doorwayMoves(
   const same = servesSame(ctx);
   const clr = ctx.rules.swingClearanceMm;
   const swings = ctx.doors.filter((d) => d !== el).flatMap((d) => doorLeaves(d));
+  const standing = leafColumns(ctx);
   const found: DoorwayMove[] = [];
   for (const dir of [-1, 1] as const) {
     const m = clearMove(ctx, u, ks, dir);
@@ -100,6 +102,7 @@ export function doorwayMoves(
       !doorLeaves(moved).every(
         (sw) =>
           !ctx.furniture.some((f) => sectorIntersectsRect(sw, rectOf(f), clr)) &&
+          standing.clears(sw.hinge, sw.radius, 1)(sw) &&
           swings.every((t) => !swingsCollide(sw, t, clr)),
       )
     )

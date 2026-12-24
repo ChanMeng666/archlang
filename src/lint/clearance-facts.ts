@@ -18,7 +18,7 @@
 
 import { rectOf } from "../analyze.js";
 import { frontClearanceMm, isTallUnit } from "../fixtures-catalog.js";
-import type { Obstacle } from "../furniture-relation.js";
+import type { DeclaredObstacle } from "../furniture-relation.js";
 import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../geometry/rect.js";
 import type { ResolvedLevel, ResolvedPlan, RDoor, RFurniture, ROpening } from "../ir.js";
 import {
@@ -46,11 +46,12 @@ import { landingGoings, leastRun, minimumRun, runLength, storeyStairs } from "./
 import { resolveRuleset } from "./ruleset.js";
 import { lintStoreys } from "./storeys.js";
 
-/** What a measure met: a piece (its id), a wall (its id) or a door's swing (the door's id). */
+/** What a measure met: a piece, a wall or a column (its id), or a door's swing (the door's id). */
 export type ClearanceObstacle =
   | { kind: "furniture"; id: string }
   | { kind: "wall"; id: string }
-  | { kind: "swing"; id: string };
+  | { kind: "swing"; id: string }
+  | { kind: "column"; id: string };
 
 /** One side of a WC: its centreline to what stands beside it, measured up to the figure. */
 export interface WcSideFact {
@@ -212,12 +213,14 @@ const len = (x: number): number => Number(mm(x));
 const have = (x: number): number => Number(deficitMm(0, x).available);
 const want = (x: number): number => Number(deficitMm(x, 0).required);
 
-const obstacle = (o: Obstacle): ClearanceObstacle =>
+const obstacle = (o: DeclaredObstacle): ClearanceObstacle =>
   o.kind === "furniture"
     ? { kind: "furniture", id: o.piece.id }
     : o.kind === "wall"
       ? { kind: "wall", id: o.seg.wallId }
-      : { kind: "swing", id: o.door.id };
+      : o.kind === "column"
+        ? { kind: "column", id: o.column.id }
+        : { kind: "swing", id: o.door.id };
 
 const roomKey = (f: RFurniture, ctx: LintContext): { room?: string } => {
   const r = roomOf(f, ctx);
