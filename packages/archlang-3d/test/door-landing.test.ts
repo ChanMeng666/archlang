@@ -14,6 +14,7 @@ import {
 import { collectMesh } from "../src/mesh/build.js";
 import { sectionView } from "../src/section/view.js";
 import { RoofCuts } from "../src/mesh/roof.js";
+import { refusedPassages } from "../src/scene3d/landing-doors.js";
 import { checkShells } from "../src/node.js";
 import { doorLeaves } from "../src/replay/leaves.js";
 import { inside } from "./probe.js";
@@ -237,6 +238,8 @@ describe("one door through both walls", () => {
     }
     on.landing = 1;
     expect(validateScene3D(scene)).toEqual([]);
+    scene.levels[0]!.stairs[0]!.dir = "down";
+    path("stair");
     scene.levels[0]!.stairs = [];
     path("stair");
   });
@@ -364,7 +367,9 @@ describe("one door through both walls", () => {
     const mesh = checked(scene);
     expect(solid(mesh, "slab", 2250000, 9430000, -50000)).toBe(true);
     expect(through(scene, mesh)).toBeGreaterThanOrEqual(450);
-    const clear = sceneOf(src.replace(WELL, "void id=v at (8300,-200) size 2260x3760"));
+    const short = sceneOf(src.replace(WELL, "void id=v at (8300,-149) size 2260x3709"));
+    expect(short.levels[0]!.openings[0]!.on?.slab).toBe(true);
+    const clear = sceneOf(src.replace(WELL, "void id=v at (8300,-150) size 2260x3710"));
     expect(clear.levels[0]!.openings[0]!.on?.slab).toBeUndefined();
     expect(through(clear, checked(clear))).toBeLessThan(0);
   });
@@ -383,10 +388,32 @@ describe("one door through both walls", () => {
         expect.objectContaining({ rule: "landing-door-slab-crosses", kind: "slab" }),
       );
       expect(through(scene, mesh)).toBeGreaterThanOrEqual(450);
+      const low = walkBuilding(scene.levels, 1600, mesh)[0]!;
+      const landing = low.move(low.place(8800, 3700, 0, 0)!, 2600, 0);
+      const groups = new Map(mesh.nodes.map((n) => [n.key, { g: new Group().add(new Object3D()) }]));
+      expect(doorLeaves(mesh, scene.levels, groups).update(landing, true, true, 210).moving).toBe(false);
     } finally {
       exhausted.mockRestore();
     }
     expect(through(scene, checked(scene))).toBeLessThan(0);
+  }, 30_000);
+
+  it("reads up to the ledger allowance once and refuses a larger batch before reading it", () => {
+    const row: Assumption = {
+      kind: "slab",
+      field: "landing(L0)",
+      rule: "landing-door-slab-crosses",
+      provenance: "derived",
+      value: "",
+    };
+    const n = new RoofCuts().left;
+    const ledger = new Array<Assumption>(n).fill({ ...row, kind: "door" });
+    ledger[n - 1] = row;
+    const closed = refusedPassages(ledger);
+    expect(closed(0)).toBe(true);
+    expect(closed(1)).toBe(false);
+    const tooMany = new Array<Assumption>(n + 1);
+    expect(refusedPassages(tooMany)(1)).toBe(true);
   }, 30_000);
 
   it("does not hang the last 50 mm of a lintel above a short lower wall", () => {
@@ -415,6 +442,11 @@ describe("one door through both walls", () => {
     expect(mesh.assumptions).toContainEqual(expect.objectContaining({ rule: "head-at-slab-above" }));
     const free = sceneOf(src.replace(`      ${top}`, `      ${top}\n      void id=h at (8000,-1000) size 2500x3000`));
     expect(span(checked(free))).toEqual([1084615, 5084615]);
+    const flush = sceneOf(src.replace("head 4000", "head 3765.385"));
+    expect(span(checked(flush))).toEqual([1084615, 4850000]);
+    expect(flush.meta.assumptions.some((a) => a.rule === "head-at-slab-above")).toBe(false);
+    const thinner = sceneOf(src.replace("slab 300", "slab 250"));
+    expect(span(checked(thinner))).toEqual([1084615, 4900000]);
   });
 
   it("lets the door stand wholly in a projecting tall lower wall", () => {

@@ -3,10 +3,9 @@
  * plan polygons (µm). Only the camera and the distances its host asks for are in mm.
  */
 import { DEFAULT_RULESET } from "@chanmeng666/archlang";
-import { slabBottom } from "../mesh/build.js";
 import type { Mesh3D } from "../mesh/types.js";
 import { where } from "../mesh/extrude.js";
-import { rectPolygon } from "../mesh/slab.js";
+import { rectPolygon, slabBottom } from "../mesh/slab.js";
 import { STAIR_DETAIL, stairRisers, winderSlabDepth } from "../mesh/stair.js";
 import { fromBelow, refusedPassages, threshold, WALK_RADIUS_UM as RADIUS } from "../scene3d/landing-doors.js";
 import type { Level, Opening, Polygon, Pt, Ring3, Stair } from "../scene3d/types.js";

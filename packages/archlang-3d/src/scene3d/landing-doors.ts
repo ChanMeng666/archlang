@@ -150,8 +150,7 @@ function laidSlabs(cuts: DoorCuts) {
   };
 }
 
-/** The last part of the passage is just beyond the wall on the side
- * opposite the landing. The threshold cut must never remove that floor. */
+/** The walker can step this far beyond either face of an open threshold. */
 export const WALK_RADIUS_UM = 150_000;
 
 /** A refusal while cutting the slab or a finish belongs to this mesh only.
@@ -166,6 +165,7 @@ export function refusedPassages(rows: readonly Assumption[] = []): (upper: numbe
   return (upper) => closed.has(`landing(L${upper})`);
 }
 
+/** The threshold cut must never remove floor beyond the far face. */
 function beyond(band: Rect, o: Opening, l: StairLanding): Polygon {
   const v = o.jambs[0][0] === o.jambs[1][0] ? 0 : 1;
   const end = v === 0 ? 2 : 3;

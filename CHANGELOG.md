@@ -66,6 +66,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A door on a stair landing can open through an upper wall with a flush face or extra points on its straight run (RM9.492, #2261). The 3D preview keeps the leaf under the next slab and the lintel within its wall. The walk stops where the slab blocks the far side or the preview cannot cut the threshold. Walking distances start at the foot even in a tight stairwell. A room against the far face of a thick exterior wall keeps its landing door internal.
 - The hosted viewer keeps clicks in order when the clock moves back, rejects future reminders on opening and clears outdated cancellation advice. A late ID after interrupted input no longer labels the next call. Symbol cases compare vertices at each export's precision. In the playground, selecting a 3D element inside an `if` links to the statement that drew it (RM9.494).
 - `describe --level` no longer gives a storey the lowest one's `zones`, `instances` or `roof_windows` when it has none of its own (card AF33); the library's `describeLevel` too. `describe --room` and `--zone` keep `freedom.walls`, whose absence says that no wall is derived, and `describe --select keeps` is accepted.
 - The [examples page](https://archlang.uk/examples) now includes the text of distant drawings when you follow a link within the docs. Going forward to the page again keeps preview images lazy (RM9.488).
