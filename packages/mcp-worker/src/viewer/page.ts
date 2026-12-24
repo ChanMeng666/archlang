@@ -656,7 +656,7 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     telling = false;
     nextSays.textContent =
       (told === "taken"
-        ? "The host took a note of your choice, and nothing was sent. Say in your next message what should change. If the answer starts from another version, copy the request below instead."
+        ? "The host took a note of your choice; no message was sent. Say in your next message what should change. If the answer starts from another version, copy the request below instead."
         : told === "none"
           ? "This host takes no note from the viewer. Copy the request below into your next message."
           : "The host did not confirm the note. Copy the request below into your next message.") +

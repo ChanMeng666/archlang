@@ -217,6 +217,22 @@ group("a policy that may choose", () => {
     accepts,
   });
 
+  it("a saved policy choice that lost its id, grantor, rule or scope chooses nothing", async () => {
+    const h = chat([REPLY_A, REPLY_B]);
+    await h.applyPolicy(policy());
+    const { choice } = h.saved;
+    const reopened = (by: unknown) => chat([REPLY_A, REPLY_B], { saved: { ...h.saved, choice: { ...choice, by } } });
+    expect(chosen(reopened(choice?.by))).toBe("reply-2");
+    for (const lost of ["id", "grantedBy", "rule", "scope"])
+      for (const value of [undefined, 7, ""]) {
+        const again = reopened({ ...choice?.by, [lost]: value });
+        expect(chosen(again), `${lost} ${value}`).toBeNull();
+        expect(await again.prepare(INSTRUCTION)).toEqual({ ok: false, ask: "nothing-chosen" });
+      }
+    for (const scope of [{}, { ...policy().scope, round: "1" }, { ...policy().scope, messages: [7] }])
+      expect(chosen(reopened({ ...choice?.by, scope }))).toBeNull();
+  });
+
   it("chooses inside its scope and records who allowed it, the rule and the scope, across a reload", async () => {
     const h = chat([REPLY_A, REPLY_B]);
     expect((await h.applyPolicy(policy())).ok).toBe(true);
