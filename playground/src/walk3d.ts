@@ -1,6 +1,7 @@
 /** Playground controls for the 3D preview's eye-level camera. Loaded with the 3D tab only. */
 import {
   type Level,
+  type Mesh3D,
   type Storey,
   type WalkFloor,
   type WalkPose,
@@ -755,6 +756,7 @@ export function mountWalk(
       resume = false,
       level: number | null = null,
       source = "",
+      mesh?: Mesh3D,
     ) {
       const saved = resume ? session : undefined;
       unsubscribe?.();
@@ -777,7 +779,7 @@ export function mountWalk(
         ]),
       );
       prepare = () => {
-        const floors = walkBuilding(levels, settings.height);
+        const floors = walkBuilding(levels, settings.height, mesh);
         const destinations = floors.flatMap((floor) => {
           const { level } = floor;
           const prefix = selected === null && levels.length > 1 ? `L${level.level} · ` : "";

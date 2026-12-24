@@ -3,11 +3,11 @@
  * plan polygons (µm). Only the camera and the distances its host asks for are in mm.
  */
 import { DEFAULT_RULESET } from "@chanmeng666/archlang";
-import { slabBottom } from "../mesh/build.js";
+import type { Mesh3D } from "../mesh/types.js";
 import { where } from "../mesh/extrude.js";
-import { rectPolygon } from "../mesh/slab.js";
+import { rectPolygon, slabBottom } from "../mesh/slab.js";
 import { STAIR_DETAIL, stairRisers, winderSlabDepth } from "../mesh/stair.js";
-import { fromBelow, threshold } from "../scene3d/landing-doors.js";
+import { fromBelow, threshold, WALK_RADIUS_UM as RADIUS } from "../scene3d/landing-doors.js";
 import type { Level, Opening, Polygon, Pt, Ring3, Stair } from "../scene3d/types.js";
 import type { Vec3 } from "./camera.js";
 import { stairPath } from "./walk-stair.js";
@@ -66,7 +66,6 @@ export interface WalkFloor {
 }
 
 const MM = 1000;
-const RADIUS = 150 * MM;
 const START_CLEARANCE = 750 * MM;
 
 function inside(p: Pt, poly: Polygon): boolean {
@@ -346,7 +345,7 @@ function passages(lower: Level, upper: Level) {
       on,
       jambs: [a, b],
     } = door;
-    if (!on || on.slab || (door.head > upper.elevation - lower.elevation && on.top === undefined)) continue;
+    if (!on || on.slab || (door.head > slabBottom(upper, lower) - lower.elevation && on.top === undefined)) continue;
     const landing = stairs.get(on.stair)?.landings?.[on.landing - 1];
     if (!landing) continue;
     const along = a[0] === b[0] ? 1 : 0;
@@ -366,15 +365,16 @@ function passages(lower: Level, upper: Level) {
 }
 
 /** Pair the same climbs as the mesh. Each up flight is built once, as is a down flight
- * on the storey above without a matching lower declaration. Never invent a storey. */
-export function walkBuilding(levels: readonly Level[], height = 1600): WalkFloor[] {
+ * on the storey above without a matching lower declaration. Pass the displayed
+ * mesh to respect threshold cuts refused while building its slabs or finishes. */
+export function walkBuilding(levels: readonly Level[], height = 1600, mesh?: Mesh3D): WalkFloor[] {
   const ordered = [...levels].sort((a, b) => a.elevation - b.elevation);
   const links = ordered.flatMap((lower, i) => {
     const upper = ordered[i + 1];
     if (!upper || upper.elevation <= lower.elevation) return [];
     const up = lower.stairs.filter((s) => s.dir === "up");
     const down = upper.stairs.filter((s) => s.dir === "down" && !up.some((t) => t.id === s.id));
-    const doors = passages(lower, upper);
+    const doors = mesh?.blockedLandings?.[lower.level] ? undefined : passages(lower, upper);
     return [...up, ...down].flatMap((s) =>
       s.flights?.length
         ? [
@@ -382,7 +382,7 @@ export function walkBuilding(levels: readonly Level[], height = 1600): WalkFloor
               s,
               lower,
               upper,
-              doors: doors.get(s.id),
+              doors: doors?.get(s.id),
               path: stairPath(s, RADIUS),
               key: { id: s.id, from: lower.level, to: upper.level },
             },
