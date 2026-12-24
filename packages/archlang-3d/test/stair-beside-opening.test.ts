@@ -184,6 +184,27 @@ describe("a wall beside the climb, by where it ends (card RM9.440)", () => {
     }
   });
 
+  it("the treads over a wall that ends past the middle one carry the balustrade (card RM9.471)", () => {
+    const runs = (m: Mesh3D) => m.assumptions.find((a) => a.rule === "stair-balustrade-past-wall")?.value;
+    const over = (height: number, y0 = 900, y1 = 4600, what = "", stair = STEPS) => {
+      const m = low(y0, y1, `height ${height}`, what, stair);
+      return { rails: rails(m)?.length ?? 0, runs: runs(m), side: sides(m)[RIGHT] };
+    };
+    expect(over(1400)).toMatchObject({ side: "open", runs: undefined, rails: 15 });
+    // 13 risers of 200 mm over a 5 mm finish, 12 treads of 275 mm: the eighth, at 1605, is the first over 1600.
+    for (const height of [1410, 1600])
+      expect(over(height)).toEqual({ side: "wall", runs: [[7 * 275, 3300]], rails: 7 });
+    // Over a wall of 2000 the tenth, at 2005.
+    expect(over(2000)).toEqual({ side: "wall", runs: [[9 * 275, 3300]], rails: 5 });
+    // A wall of the storey's height that stops short of the flight's head, and one along the head alone.
+    expect(over(2600, 2300).runs).toEqual([[8 * 275, 3300]]);
+    expect(over(2600, 900, 3000).runs).toEqual([[0, 5 * 275]]);
+    expect(over(2600)).toMatchObject({ rails: 0, runs: undefined, side: "wall" });
+    // An opening in the wall is the wall here, and `rail` still only takes away.
+    expect(over(2600, 900, 4600, `opening id=gap at (1110,1500) wall low width 700`).runs).toBeUndefined();
+    expect(over(1410, 900, 4600, "", `${STEPS} rail left`)).toMatchObject({ rails: 0, runs: undefined });
+  });
+
   it("a wall whose written height is the storey's is beside the last treads too", () => {
     // A landing leaves only the last treads of the flight on their own: the stretch is asked near the top.
     const short = `stair id=steps dir up width 900 {

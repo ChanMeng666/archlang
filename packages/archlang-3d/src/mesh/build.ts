@@ -1712,12 +1712,14 @@ function levelNodes(
   for (const { s, order, rise, from } of climbs) {
     /** The openings the balustrade's probe met, by the field of their row in the ledger. */
     const beside = new Map<string, Assumption>();
-    const solidAt = (p: Pt, z: number, at: string): boolean => {
+    const solidAt = (p: Pt, z: number, at: string, alone?: "wall"): boolean => {
       // Over the storey's floor, as a sill and a head are.
       const tread = z - e;
       if (inSolid(p, tread)) return true;
       const o = lv.openings.find((x) => inRing(p, x.cut));
       if (!o) return false;
+      // `alone`: the wall itself is asked about, with its openings as part of it and no row for them.
+      if (alone) return lv.walls.some((w) => w.id === o.host && besideTread(w, p, tread));
       // The door guards its own landing edge. A rail here would run across the threshold.
       if (o.on?.stair === s.id && at.startsWith(`landing ${o.on.landing},`)) return true;
       const host = lv.walls.find((w) => w.id === o.host);
@@ -1877,6 +1879,21 @@ function levelNodes(
         provenance: x.against === "omitted" ? ("authored" as const) : ("derived" as const),
         rule: x.against === "omitted" ? "stair-rail-omitted-by-plan" : "stair-balustrade-side",
       })),
+      // Where the wall of a side ends below the treads, or before them: from the flight's foot, along its run.
+      ...solid.sides.flatMap((x) =>
+        x.past
+          ? [
+              {
+                kind: "stair",
+                id: s.id,
+                field: `balustrade_run_mm(${x.of}, ${x.side})`,
+                value: x.past.map((q) => q.map((v) => v / MM)),
+                provenance: "derived" as const,
+                rule: "stair-balustrade-past-wall",
+              },
+            ]
+          : [],
+      ),
       ...beside.values(),
       // The stair builds no guard of its own round the void of the storey above; a railing the plan
       // draws round that void is the void's (`void-rail-*`, card RM9.134), built with the storey above.
