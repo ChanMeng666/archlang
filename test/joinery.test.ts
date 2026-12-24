@@ -18,6 +18,7 @@ import { readFileSync } from "node:fs";
 import type { Point } from "../src/ast.js";
 import { arcFromChord, arcPointAt, distPointToArc } from "../src/geometry/arc.js";
 import type { Arc } from "../src/geometry/arc.js";
+import { reverseArc } from "../src/geometry/intersect.js";
 import { distPointToSegment } from "../src/geometry.js";
 import {
   type BandWall,
@@ -343,6 +344,35 @@ describe("curves", () => {
     }
   });
 
+  it("a partition and a door on the far part of a curve past a half circle are cut in there", () => {
+    const r = 1500;
+    for (const deg of [200, 270, 340]) {
+      for (const turned of [deg, -deg]) {
+        const sweep = (turned * Math.PI) / 180;
+        const at = (t: number, k = 1): Point => P(k * r * Math.cos(sweep * t), k * r * Math.sin(sweep * t));
+        const arc: Arc = { center: P(0, 0), r, a: at(0), b: at(1), sweep, start: 0 };
+        const { outline } = join([
+          { thickness: 200, points: [arc.a, arc.b], arcs: [arc], openings: [{ at: at(0.8), width: 600 }] },
+          { thickness: 100, points: [at(0.6), at(0.6, 2)] },
+        ]);
+        const what = `${turned}`;
+        // The door leaves two pieces, both closed; the partition is joined to one of them.
+        expect(outline, what).toHaveLength(2);
+        for (const l of outline) expect(edgeEnd(l[l.length - 1]!), what).toBe(edgeStart(l[0]!));
+        for (const t of [0.05, 0.3, 0.6, 0.95]) expect(insideAny(outline, at(t)), `${what} ${t}`).toBe(true);
+        expect(insideAny(outline, at(0.8)), what).toBe(false);
+        expect(insideAny(outline, at(0.6, 1.5)), what).toBe(true);
+        // No line across the partition where it runs into the curve's outer face.
+        expect(anyEdgeNear(outline, at(0.6, (r + 100) / r), 40), what).toBe(false);
+        // The solid: the ring less the door's sector, two caps, and the partition past the outer face.
+        const solid = outline.reduce((n, l) => n + loopArea(l), 0);
+        const ring = 200 * (r * Math.abs(sweep) - 600 + 200);
+        const partition = 100 * (r + 50 - 100);
+        expect(Math.abs(solid - ring - partition), what).toBeLessThan(100);
+      }
+    }
+  });
+
   it("a curved wall meeting a straight one keeps its arc and loses the crossing lines", () => {
     const arc = arcFromChord(P(4400, 10200), P(1600, 10200), 2000, "cw", false)!;
     const r = join([
@@ -356,6 +386,115 @@ describe("curves", () => {
     expect(r.outline.some((l) => l.some((e) => e.t === "arc"))).toBe(true);
     // Nothing runs through the corner where the two walls meet.
     expect(anyEdgeNear(r.outline, P(0, 10200), 1e-6)).toBe(false);
+  });
+});
+
+describe("a curve tighter than half its wall is thick", () => {
+  /** Two straights round a corner of radius `r`, turned clockwise (`1`) or back, rotated by `th`. */
+  const rounded = (r: number, turn: 1 | -1, th: number, back: boolean): WallSpec => {
+    const at = (x: number, y: number): Point =>
+      P(x * Math.cos(th) - turn * y * Math.sin(th), x * Math.sin(th) + turn * y * Math.cos(th));
+    const points = [at(0, 0), at(1500, 0), at(1500 + r, r), at(1500 + r, 1500)];
+    const arc = arcFromChord(points[1]!, points[2]!, r, turn > 0 ? "cw" : "ccw", false)!;
+    return back
+      ? { thickness: 300, points: points.reverse(), arcs: [undefined, reverseArc(arc)] }
+      : { thickness: 300, points, arcs: [undefined, arc] };
+  };
+
+  it("rounds a corner: one closed outline, square inside and curved outside", () => {
+    for (const r of [20, 100, 149.99, 150, 150.01, 200]) {
+      // Two capped straights out to the square corner, less what the outer curve rounds off it,
+      // plus what the inner one leaves in where it has a radius.
+      const off = (radius: number): number => (1 - Math.PI / 4) * Math.max(0, radius) ** 2;
+      const solid = 300 * (1800 + r) + 300 * 1500 - off(r + 150) + off(r - 150);
+      for (const turn of [1, -1] as const) {
+        for (const th of [0, Math.PI / 2, 0.4, 2.5]) {
+          for (const back of [false, true]) {
+            const { outline } = join([rounded(r, turn, th, back)]);
+            const what = `${r} ${turn} ${th} ${back}`;
+            expect(outline, what).toHaveLength(1);
+            expect(edgeEnd(outline[0]![outline[0]!.length - 1]!), what).toBe(edgeStart(outline[0]![0]!));
+            expect(Math.abs(loopArea(outline[0]!) - solid), what).toBeLessThan(20);
+          }
+        }
+      }
+    }
+  });
+
+  it("closes a ring: a hole where the inner face leaves one, solid where it turned inside out", () => {
+    const h = 100;
+    /** A ring round `x` by `y`, its corners rounded to `r`; `y` 0 makes a capsule of two half circles. */
+    const ring = (x: number, y: number, r: number): WallSpec => {
+      const [L, R, T, B] = [-r, x + r, -r, y + r];
+      if (y === 0) {
+        const pts = [P(0, T), P(x, T), P(x, B), P(0, B), P(0, T)];
+        const bow = (a: Point, b: Point): Arc => arcFromChord(a, b, r, "cw", false)!;
+        return {
+          thickness: 2 * h,
+          points: pts,
+          arcs: [undefined, bow(pts[1]!, pts[2]!), undefined, bow(pts[3]!, pts[4]!)],
+        };
+      }
+      const pts = [P(0, T), P(x, T), P(R, 0), P(R, y), P(x, B), P(0, B), P(L, y), P(L, 0), P(0, T)];
+      const arcs = pts.slice(1).map((b, i) => (i % 2 ? arcFromChord(pts[i]!, b, r, "cw", false)! : undefined));
+      return { thickness: 2 * h, points: pts, arcs };
+    };
+    const back = (w: WallSpec): WallSpec => ({
+      ...w,
+      points: [...w.points].reverse(),
+      arcs: [...w.arcs!].reverse().map((a) => a && reverseArc(a)),
+    });
+    for (const [x, y, r] of [
+      [1000, 0, 50],
+      [40, 0, 50],
+      [1000, 0, 100],
+      [1000, 0, 130],
+      [1000, 800, 50],
+      [1000, 60, 50],
+      [30, 40, 50],
+      [1000, 60, 100],
+    ] as const) {
+      // Inside the wall's outer face, less the hole: what lies further than `h` inside the centreline.
+      const outer = (x + 2 * (r + h)) * (y + 2 * (r + h)) - (4 - Math.PI) * (r + h) ** 2;
+      const [w, d] = [x + 2 * (r - h), y + 2 * (r - h)];
+      const hole = w > 0 && d > 0 ? w * d - (4 - Math.PI) * Math.max(0, r - h) ** 2 : 0;
+      for (const spec of [ring(x, y, r), back(ring(x, y, r))]) {
+        const { outline } = join([spec]);
+        const what = `${x} ${y} ${r}`;
+        expect(outline, what).toHaveLength(hole > 0 ? 2 : 1);
+        expect(Math.abs(outline.reduce((n, l) => n + loopArea(l), 0) - (outer - hole)), what).toBeLessThan(5);
+      }
+    }
+  });
+
+  it("and so does a straight ring narrower than its wall is thick", () => {
+    const points = [P(0, 0), P(3000, 0), P(3000, 150), P(0, 150), P(0, 0)];
+    for (const pts of [points, [...points].reverse()]) {
+      const { outline } = join([{ thickness: 200, points: pts }]);
+      expect(outline).toHaveLength(1);
+      expect(loopArea(outline[0]!)).toBeCloseTo(3200 * 350, 3);
+    }
+  });
+
+  it("turns back on itself: a half circle of radius 100 on a 300 mm wall is solid to its caps", () => {
+    for (const dir of ["cw", "ccw"] as const) {
+      const { outline } = join([
+        { thickness: 300, points: [P(0, 0), P(200, 0)], arcs: [arcFromChord(P(0, 0), P(200, 0), 100, dir, false)!] },
+      ]);
+      expect(outline, dir).toHaveLength(1);
+      expect(loopArea(outline[0]!), dir).toBeCloseTo((Math.PI * 250 ** 2) / 2 + 500 * 150, 3);
+    }
+  });
+
+  it("joins a thinner straight wall that runs into its end", () => {
+    const arc = arcFromChord(P(0, 0), P(100, 100), 100, "cw", false)!;
+    const { outline } = join([
+      { thickness: 300, points: [P(0, 0), P(100, 100)], arcs: [arc] },
+      { thickness: 100, points: [P(-900, 0), P(0, 0)] },
+    ]);
+    expect(outline).toHaveLength(1);
+    expect(edgeEnd(outline[0]![outline[0]!.length - 1]!)).toBe(edgeStart(outline[0]![0]!));
+    for (const p of [P(-800, 0), P(-100, 0), P(60, 30), arcPointAt(arc, 0.5)]) expect(insideAny(outline, p)).toBe(true);
   });
 });
 

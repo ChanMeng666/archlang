@@ -27,7 +27,7 @@ import type { Point } from "../src/ast.js";
 import { distPointToSegment, segmentRectangle } from "../src/geometry.js";
 import { MITER_LIMIT } from "../src/scene.js";
 import { rectUnionOutline } from "../src/geometry/union.js";
-import { meetLines, perp, sub2, unit2 } from "../src/geometry/intersect.js";
+import { meetLines, perp, reverseArc, sub2, unit2 } from "../src/geometry/intersect.js";
 import {
   type BandWall,
   type Edge,
@@ -183,6 +183,53 @@ describe("wallBand — a single arc", () => {
     expect(loopWinding(loop, mid)).not.toBe(0);
     expect(loopWinding(loop, arc.center)).toBe(0);
     expect(loopWinding(loop, P(3000, 3000))).toBe(0);
+  });
+});
+
+describe("wallBand — a curve tighter than half its wall is thick", () => {
+  const h = 150;
+  /** Radii below, at and just above half the thickness. */
+  const RADII = [1, 75, 149, 149.999, 150, 150.001, 150.1, 200];
+  const arcOf = (r: number, deg: number, from = 0.7): Arc => {
+    const sweep = (deg * Math.PI) / 180;
+    const at = (th: number): Point => P(500 + r * Math.cos(th), 300 + r * Math.sin(th));
+    return { center: P(500, 300), r, a: at(from), b: at(from + sweep), sweep, start: from };
+  };
+
+  it("an offset inward stops at the centre", () => {
+    for (const r of [1, 75, 150]) {
+      const inner = arcOffset(arcOf(r, 90), -h);
+      expect(inner.r).toBe(0);
+      for (const p of [inner.a, inner.b]) expect(near(p, P(500, 300)), `${r}`).toBe(true);
+    }
+  });
+
+  it("is a sector from the centre, square-capped from there to its outer face", () => {
+    for (const r of RADII) {
+      for (const deg of [30, 90, 180, 270, -30, -90, -180, -270]) {
+        const arc = arcOf(r, deg);
+        const loops = wallBand(wall({ points: [arc.a, arc.b], thickness: 2 * h, arcs: [arc] }), new PointInterner());
+        const deep = Math.min(r + h, 2 * h);
+        const solid = (Math.abs(arc.sweep) * ((r + h) ** 2 - Math.max(0, r - h) ** 2)) / 2 + 2 * h * deep;
+        expect(loops, `${r} ${deg}`).toHaveLength(1);
+        expect(Math.abs(loopArea(loops[0]!) - solid), `${r} ${deg}`).toBeLessThan(10);
+        expect(loopsContain(loops, arcPointAt(arc, 0.5)), `${r} ${deg}`).toBe(true);
+      }
+    }
+  });
+
+  it("and so is the tessellated ring", () => {
+    for (const r of RADII) {
+      const ring = arcBandRing(arcOf(r, 90), 2 * h);
+      const loops: EdgeLoop[] = [ring.map((p, i) => ({ t: "line", a: p, b: ring[(i + 1) % ring.length]! }))];
+      const inside = P(
+        500 + (r + h / 2) * Math.cos(0.7 + Math.PI / 4),
+        300 + (r + h / 2) * Math.sin(0.7 + Math.PI / 4),
+      );
+      const behind = P(500 - (h / 2) * Math.cos(0.7 + Math.PI / 4), 300 - (h / 2) * Math.sin(0.7 + Math.PI / 4));
+      expect(loopsContain(loops, inside), `${r}`).toBe(true);
+      expect(loopsContain(loops, behind), `${r}`).toBe(false);
+    }
   });
 });
 
@@ -442,6 +489,62 @@ describe("wallBand — the aquarium drum (two arcs closing a circle)", () => {
     expect(loopsContain(loops, P(38000, 14000))).toBe(true);
     expect(loopsContain(loops, P(30000, 14000))).toBe(false);
     expect(loopsContain(loops, P(30000, 30000))).toBe(false);
+  });
+});
+
+describe("wallBand — a curve past a half circle", () => {
+  const h = 100;
+  /** A straight run into a curve of `deg` and out of it, each straight turned `kink` radians off the tangent. */
+  const loopOf = (deg: number, r: number, kink: number): BandWall => {
+    const sweep = (deg * Math.PI) / 180;
+    const a = P(r, 0);
+    const b = P(r * Math.cos(sweep), r * Math.sin(sweep));
+    const arc: Arc = { center: P(0, 0), r, a, b, sweep, start: 0 };
+    const off = (p: Point, t: Point, th: number, run: number): Point =>
+      P(p.x + run * (t.x * Math.cos(th) - t.y * Math.sin(th)), p.y + run * (t.x * Math.sin(th) + t.y * Math.cos(th)));
+    return wall({
+      thickness: 2 * h,
+      points: [off(a, arcTangentAt(arc, a), kink, -1500), a, b, off(b, arcTangentAt(arc, b), kink, 900)],
+      arcs: [undefined, arc, undefined],
+    });
+  };
+  const DEGREES = [90, 170, 180, 181, 200, 229, 241, 270, 300, 340, 355];
+
+  it("runs on into straights in line with it: the band is its run by its thickness, exactly", () => {
+    for (const deg of DEGREES) {
+      for (const turned of [deg, -deg]) {
+        const w = loopOf(turned, 1100, 0);
+        const back: BandWall = { ...w, points: [...w.points].reverse(), arcs: [undefined, reverseArc(w.arcs![1]!)] };
+        // Tangent joins, so the faces' extra and missing lengths cancel; the caps add h at each end.
+        const run = 1500 + 900 + 1100 * Math.abs(w.arcs![1]!.sweep) + 2 * h;
+        for (const loops of [wallBand(w, new PointInterner()), wallBand(back, new PointInterner())]) {
+          expect(loops).toHaveLength(1);
+          expect(loopArea(loops[0]!) / (run * 2 * h), `${turned}`).toBeCloseTo(1, 6);
+        }
+      }
+    }
+  });
+
+  it("meets straights at an angle: the whole curve is solid and nothing beside it, near a full circle too", () => {
+    for (const deg of [...DEGREES, 357]) {
+      for (const turned of [deg, -deg]) {
+        for (const kink of [-1, -0.4, 0.4, 1]) {
+          const w = loopOf(turned, 2400, kink);
+          const loops = wallBand(w, new PointInterner());
+          for (let t = 0.05; t < 0.96; t += 0.05) {
+            const p = arcPointAt(w.arcs![1]!, t);
+            const what = `${turned} ${kink} ${t.toFixed(2)}`;
+            expect(loopsContain(loops, p), what).toBe(true);
+            // Beside the curve, where neither straight reaches.
+            const u = P(p.x / 2400, p.y / 2400);
+            const off = Math.min(...w.points.slice(1, 3).map((q) => Math.hypot(q.x - p.x, q.y - p.y)));
+            if (off < 2300) continue;
+            for (const out of [1.1 * h, -1.1 * h])
+              expect(loopsContain(loops, P(p.x + out * u.x, p.y + out * u.y)), what).toBe(false);
+          }
+        }
+      }
+    }
   });
 });
 
