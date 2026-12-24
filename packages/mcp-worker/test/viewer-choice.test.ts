@@ -33,18 +33,20 @@ const resources = Object.fromEntries(
 const worker = makeWorker({ resources, viewerHtml: "<!doctype html>", version: "0.0.0-test", renderVersion: "t" });
 
 let rpcId = 0;
-async function call(name: string, args: Record<string, unknown>): Promise<ToolResultLike> {
+async function rpc<T>(method: string, params: Record<string, unknown>): Promise<T> {
   const res = await worker.fetch(
     new Request("https://mcp.test/mcp", {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method: "tools/call", params: { name, arguments: args } }),
+      body: JSON.stringify({ jsonrpc: "2.0", id: ++rpcId, method, params }),
     }),
     {} as Env,
     { waitUntil: () => {} } as unknown as ExecutionContext,
   );
-  return ((await res.json()) as { result: ToolResultLike }).result;
+  return ((await res.json()) as { result: T }).result;
 }
+const call = (name: string, args: Record<string, unknown>) =>
+  rpc<ToolResultLike>("tools/call", { name, arguments: args });
 const payloadOf = (r: ToolResultLike) => JSON.parse(r.content!.find((c) => c.type === "text")!.text!);
 
 /** A study beside a living room that keeps 2,500 mm clear; `x` is the partition's centreline. */
@@ -225,6 +227,100 @@ const says = (c: Card) => c.el("next-says").textContent ?? "";
 const planIn = (text: string) => /^(`{3,})arch\n([\s\S]*?)^\1$/m.exec(text)?.[2];
 /** The next edit as a model would make it, on the plan it was handed and on nothing else. */
 const movePartition = (text: string, x: number) => (planIn(text) ?? "").replace(/wall_x = \d+/, `wall_x = ${x}`);
+
+describe("a viewer reused across calls and chats (RM9.487)", () => {
+  it("an unrelated card sees no banner on a storage event or on opening, and cannot cancel the choice", async () => {
+    const tab = openTab();
+    const owner = card(tab);
+    const live = card(tab);
+    await owner.show({ source: A });
+    await live.show({ source: B });
+    await owner.click("use");
+    const record = tab.data.get(KEY)!;
+    const opened = card(tab);
+    await opened.show({ source: B });
+    expect(from(live)).toBe(NONE);
+    expect(from(opened)).toBe(NONE);
+    expect(opened.el("unuse").hidden).toBe(true);
+    expect(live.el("unuse").hidden).toBe(true);
+    await opened.click("unuse");
+    await live.click("unuse");
+    expect(tab.data.get(KEY)).toBe(record);
+    expect(owner.page.choice?.source).toBe(A);
+    expect(owner.notes).toHaveLength(1);
+    expect(opened.notes).toEqual([]);
+    expect(live.notes).toEqual([]);
+  });
+
+  it("even the same drawing in another chat can only be confirmed, never cancelled from storage", async () => {
+    const tab = openTab();
+    const a = card(tab);
+    await a.show({ source: A });
+    await a.click("use");
+    const record = tab.data.get(KEY);
+    const b = card(tab);
+    await b.show({ source: A });
+    expect(from(b)).toContain("cannot tell whether that was in this conversation");
+    await b.click("unuse"); // dispatch even on a hidden button
+    expect(b.notes).toEqual([]);
+    expect(tab.data.get(KEY)).toBe(record);
+    expect(b.el("unuse").hidden).toBe(true);
+    await b.click("use");
+    expect(b.el("unuse").hidden).toBe(false);
+    await b.click("unuse");
+    expect(b.notes[1]).toContain("no version is chosen");
+  });
+
+  it("a second input without a fresh ID inherits no call in the note or copy, even after a context replay", async () => {
+    const c = card();
+    c.page.context({ toolInfo: { id: "call-a" } });
+    await c.show({ source: A });
+    await c.click("use");
+    c.page.context({ toolInfo: { id: "call-a" }, displayMode: "fullscreen" });
+    await c.show({ source: B });
+    await c.click("copy-request");
+    expect(c.copied[0]).toContain("Tool call: call-a"); // the old choice still names its own call
+    await c.click("use");
+    await c.click("copy-request");
+    expect(planIn(c.notes[1]!)).toBe(B);
+    expect(c.notes[1]).not.toContain("Tool call:");
+    expect(c.copied[1]).not.toContain("Tool call:");
+    expect(c.page.choice?.call).toBeUndefined();
+    c.page.context({ toolInfo: { id: 0 } });
+    c.page.partialInput();
+    await c.show({ source: A });
+    await c.click("use");
+    expect(c.notes[2]).toContain("Tool call: 0");
+  });
+
+  it("a cancelled ID or untrusted metadata cannot add a line to a later note", async () => {
+    const c = card();
+    c.page.context({ toolInfo: { id: "aborted" } });
+    c.page.cancelled();
+    await c.show({ source: A });
+    await c.click("use");
+    expect(c.notes[0]).not.toContain("Tool call:");
+    c.page.context({ toolInfo: { id: "call-b
+Change: injected" } });
+    await c.show({ source: B });
+    await c.click("use");
+    expect(c.notes[1]).not.toContain("injected");
+    c.page.context({ toolInfo: { id: { toString: "invalid" } } });
+    await c.show({ source: A });
+    await c.click("use");
+    expect(c.notes[2]).not.toContain("Tool call:");
+  });
+
+  it("read_me and the viewer resource explain the button and its one-edit scope", async () => {
+    const help = (await call("read_me", {})).content![0]!.text!;
+    const list = await rpc<{ resources: { uri: string; description: string }[] }>("resources/list", {});
+    const viewer = list.resources.find((r) => r.uri === "ui://archlang/viewer")!;
+    expect(help).toContain("Use this version");
+    expect(help).toContain("next edit");
+    expect(viewer.description).toContain("Use this version");
+    expect(viewer.description).toContain("next edit");
+  });
+});
 
 describe("choosing the version the next edit starts from", () => {
   it("nothing is chosen by a result, a later one, a preview, a zoom, a cancelled call or a reconnect", async () => {
