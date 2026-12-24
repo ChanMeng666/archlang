@@ -233,6 +233,205 @@ const planIn = (text: string) => /^(`{3,})arch\n([\s\S]*?)^\1$/m.exec(text)?.[2]
 const movePartition = (text: string, x: number) => (planIn(text) ?? "").replace(/wall_x = \d+/, `wall_x = ${x}`);
 
 describe("a viewer reused across calls and chats (RM9.487)", () => {
+  it("orders renewals, cancellations and new choices even when the clock steps back or stalls", async () => {
+    const tab = openTab();
+    let time = tab.now();
+    tab.now = () => time;
+    const c = card(tab);
+    const sibling = card(tab);
+    await c.show({ source: A });
+    await sibling.show({ source: A });
+    await c.click("use");
+    const first = c.page.choice!.at;
+    expect(from(sibling)).toContain("This version was chosen");
+    time -= 60_000;
+    await c.click("use");
+    const second = c.page.choice!.at;
+    expect(second).toBeGreaterThan(first);
+    await c.click("unuse");
+    const cancelled = readRemembered(tab.data.get(KEY))!.at;
+    expect(cancelled).toBeGreaterThan(second);
+    expect(c.notes[2]).toContain(`Cancelled: ${new Date(cancelled).toISOString()}`);
+    expect(from(sibling)).toBe(NONE);
+    await c.click("use");
+    expect(c.page.choice!.at).toBeGreaterThan(cancelled);
+    expect(c.notes[3]).toContain(new Date(c.page.choice!.at).toISOString());
+    expect(from(sibling)).toContain("This version was chosen");
+    tab.deferNext = true;
+    await sibling.click("use");
+    expect(sibling.page.choice!.at).toBeGreaterThan(c.page.choice!.at);
+    await c.click("unuse");
+    expect(readRemembered(tab.data.get(KEY))?.at).toBe(sibling.page.choice!.at);
+    expect(c.notes[4]).toContain(new Date(sibling.page.choice!.at + 1).toISOString());
+  });
+
+  it("orders a newly opened card's clicks after a fast clock was corrected", async () => {
+    const tab = openTab();
+    let time = Date.UTC(2026, 11, 26, 10);
+    tab.now = () => time;
+    const a = card(tab);
+    await a.show({ source: A });
+    await a.click("use");
+    const first = a.page.choice!.at;
+    time = Date.UTC(2026, 11, 25, 10, 5);
+    const b = card(tab);
+    await b.show({ source: A });
+    expect(from(b)).toBe(NONE);
+    await b.show({ source: B });
+    await b.click("use");
+    expect(b.page.choice!.at).toBeGreaterThan(first);
+    expect(b.notes[0]).toContain(new Date(b.page.choice!.at).toISOString());
+    await a.click("unuse");
+    const cancelled = Date.parse(a.notes[1]!.split("Cancelled: ")[1]!);
+    expect(cancelled).toBeGreaterThan(b.page.choice!.at);
+    await b.click("use");
+    expect(b.page.choice!.at).toBeGreaterThan(cancelled);
+    expect(b.notes[1]).toContain(new Date(b.page.choice!.at).toISOString());
+    expect(says(a)).toBe("Choice cancelled on this card.");
+  });
+
+  it("orders a renewed choice after a cancellation that preserved its reminder on a stopped clock", async () => {
+    const tab = openTab();
+    const time = tab.now();
+    tab.now = () => time;
+    const a = card(tab);
+    const b = card(tab);
+    await a.show({ source: A });
+    await b.show({ source: B });
+    await a.click("use");
+    await b.click("use");
+    const record = tab.data.get(KEY);
+    await a.click("unuse");
+    const cancelled = Date.parse(a.notes[1]!.split("Cancelled: ")[1]!);
+    expect(cancelled).toBeGreaterThan(b.page.choice!.at);
+    expect(tab.data.get(KEY)).toBe(record);
+    expect([...tab.data.values()]).toEqual([record, JSON.stringify({ v: 1, cancelled: true, at: cancelled })]);
+    expect(says(a)).toContain("cancelled there too");
+    await b.click("use");
+    expect(b.page.choice!.at).toBeGreaterThan(cancelled);
+    expect([...tab.data.values()]).toEqual([tab.data.get(KEY)]);
+    expect(says(a)).toBe("Choice cancelled on this card.");
+  });
+
+  it("a hidden future record still warrants a warning when the host refuses a choice", async () => {
+    const tab = openTab();
+    const first = card(tab);
+    await first.show({ source: A });
+    await first.click("use");
+    tab.now = () => first.page.choice!.at - 60_000;
+    const reopened = card(tab, { context: "refuse" });
+    await reopened.show({ source: A });
+    expect(from(reopened)).toBe(NONE);
+    await reopened.click("use");
+    expect(says(reopened)).toContain("may still go by an earlier choice");
+  });
+
+  it("keeps the next call's id after an anonymous Plan JSON result with no paired source", async () => {
+    const c = card();
+    c.page.context({ toolInfo: { id: "a" } });
+    await c.show({ source: A });
+    const json = payloadOf(await call("compile", { source: A, format: "json" }));
+    await c.show({ plan_json: json.output });
+    expect(c.page.shown).toBeUndefined();
+    expect(c.el("note").textContent).toContain("Plan JSON input");
+    c.page.context({ toolInfo: { id: "c" } });
+    await c.show({ source: B });
+    await c.click("use");
+    await c.click("copy-request");
+    expect(c.notes[0]).toContain("Tool call: c");
+    expect(c.copied[0]).toContain("Tool call: c");
+    expect(planIn(c.notes[0]!)).toBe(B);
+  });
+
+  it("hides a future reminder but orders a cancellation after its time", async () => {
+    const tab = openTab();
+    const a = card(tab);
+    await a.show({ source: A });
+    await a.click("use");
+    const future = a.page.choice!.at + 86_400_000;
+    tab.data.set(KEY, JSON.stringify({ v: 1, ref: a.page.choice!.ref, at: future }));
+    const b = card(tab);
+    await b.show({ source: A });
+    expect(from(b)).toBe(NONE);
+    tab.changed(undefined, KEY);
+    expect(elsewhere(a)).toBe("");
+    await a.click("unuse");
+    const cancelled = readRemembered(tab.data.get(KEY))!;
+    expect(cancelled.ref).toBeUndefined();
+    expect(cancelled.at).toBeGreaterThan(future);
+    expect(a.notes[1]).toContain(new Date(cancelled.at).toISOString());
+    expect(says(a)).toBe("Choice cancelled on this card.");
+  });
+
+  it("keeps note and request dates representable at the end of the Date range", async () => {
+    const tab = openTab();
+    const last = Date.UTC(275760, 8, 13);
+    tab.data.set(KEY, JSON.stringify({ v: 1, cancelled: true, at: last }));
+    const c = card(tab);
+    await c.show({ source: A });
+    await c.click("use");
+    await c.click("copy-request");
+    const stamp = new Date(last).toISOString();
+    expect(c.notes[0]).toContain(stamp);
+    expect(c.copied[0]).toContain(stamp);
+    await c.click("unuse");
+    expect(c.notes[1]).toContain(`Cancelled: ${stamp}`);
+  });
+
+  it("a changed id after anonymous input cannot clear that input or label its successor", async () => {
+    const c = card();
+    c.page.context({ toolInfo: { id: "first" } });
+    await c.show({ source: B });
+    c.page.input({ source: A });
+    c.page.context({ toolInfo: { id: "late-a" } });
+    await c.page.result(await call("compile", { source: A }));
+    expect(c.page.shown?.text).toBe(A);
+    await c.show({ source: B });
+    await c.click("use");
+    expect(c.notes[0]).not.toContain("Tool call:");
+  });
+
+  it.each(["cancelled", "partialInput"] as const)("drops an anonymous input's late id after %s", async (end) => {
+    const c = card();
+    c.page.input({ source: A });
+    c.page[end]();
+    c.page.context({ toolInfo: { id: "late-a" } });
+    await c.show({ source: B });
+    await c.click("use");
+    await c.click("copy-request");
+    expect(planIn(c.notes[0]!)).toBe(B);
+    expect(c.notes[0]).not.toContain("Tool call:");
+    expect(c.copied[0]).not.toContain("Tool call:");
+  });
+
+  it("withdraws advice about a cancellation when another choice follows, even before the host replies", async () => {
+    const tab = openTab();
+    const a = card(tab, { context: "hold" });
+    const b = card(tab);
+    await a.show({ source: A });
+    await b.show({ source: B });
+    await a.click("use");
+    a.answers[0]!.take();
+    await settle();
+    await b.click("use");
+    await a.click("unuse");
+    a.answers[1]!.take();
+    await settle();
+    expect(says(a)).toContain("cancelled there too");
+    await b.click("use");
+    expect(says(a)).toBe("Choice cancelled on this card.");
+    await a.click("use");
+    a.answers[2]!.take();
+    await settle();
+    await b.click("use");
+    await a.click("unuse");
+    await b.click("use");
+    a.answers[3]!.take();
+    await settle();
+    expect(says(a)).toBe("Choice cancelled on this card.");
+    expect(b.page.choice?.source).toBe(B);
+  });
+
   it("an unrelated card sees no banner on a storage event or on opening, and cannot cancel the choice", async () => {
     const tab = openTab();
     const owner = card(tab);
