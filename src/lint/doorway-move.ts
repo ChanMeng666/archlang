@@ -25,7 +25,8 @@ import { doorLeaves, segmentLength } from "../geometry.js";
 import { sectorIntersectsRect, swingsCollide } from "../geometry/swing-overlap.js";
 import type { RDoor, RFurniture, ROpening } from "../ir.js";
 import { fmt3 as numStr } from "../num-format.js";
-import { relationalClause, relationText } from "../opening-relation.js";
+import { relationText } from "../opening-relation.js";
+import { relationalClause } from "./relational-clause.js";
 import type { LintContext } from "./context.js";
 import { mm } from "./measure.js";
 import {
