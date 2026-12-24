@@ -61,13 +61,6 @@ const pictureTops = (page: Page, pending = false): Promise<number[]> =>
 
 test.use({ viewport: { width: 1280, height: 800 } });
 
-/**
- * /examples (7.3 MB of HTML, some 200,000 nodes) takes 20 to 27 s of Playwright's 30 s before this test
- * can look at it, and 35 s on a slow runner. The budget its sheet tests have, until card DE.2 cuts the page.
- */
-const HEAVY_PAGE = "/examples";
-const HEAVY_TIMEOUT_MS = 60_000;
-
 test("the pages allowed to have no picture are published pages, each with a reason", () => {
   expect(PAGES.length).toBeGreaterThan(30);
   expect(Object.keys(NO_PICTURE).length).toBe(MOST_WITHOUT);
@@ -88,7 +81,6 @@ for (const route of PAGES) {
     });
   else
     test(`${route}: a picture in the first screen`, async ({ page }) => {
-      if (route === HEAVY_PAGE) test.setTimeout(HEAVY_TIMEOUT_MS);
       // Not "load": /examples fetches some fifty plans, and the first screen does not wait for them.
       expect((await page.goto(route, { waitUntil: "domcontentloaded" }))?.status()).toBe(200);
       await hydrated(page);

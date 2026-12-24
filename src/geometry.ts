@@ -26,6 +26,7 @@ import type { GridBox } from "./geometry/grid-index.js";
 import { GridIndex } from "./geometry/grid-index.js";
 import { distPointToSegment } from "./geometry/polygon.js";
 import { rectRing } from "./geometry/polygon.js";
+import { wallEndsOf } from "./ir/side-tables.js";
 
 export { distPointToSegment };
 
@@ -702,23 +703,61 @@ export class WallGrid {
 }
 
 /**
- * Outer-face extent of a building: the union of every wall's **offset rectangle**
- * (so the box lands on the wall faces, half a thickness outside each centerline)
- * and any sized-element rectangles passed in. Every end is read with a square cap of its
- * own half thickness, so it can stand further out than the drawn corner of two walls of
- * unequal thickness (ADR 0027). This is what `describe().bbox_outer` reports — distinct from the
- * centerline extent (`describe().bbox`, the union of raw wall points + room rects).
- *
- * Falls back to the supplied rectangles when there are no walls, and to a
- * degenerate empty box when there is nothing at all (never throws).
+ * Outer wall faces and the supplied rectangles. Sheet fit keeps its square caps.
+ * For `describe().bbox_outer`, use the resolved faces at two-wall corners only.
+ * Bends within a wall and the analytic extrema of arcs keep their own measurements.
  */
-export function outerFaceBounds(walls: readonly WallLike[], rects: readonly RectXYWH[] = []): Bounds {
+export function outerFaceBounds(
+  walls: readonly WallLike[],
+  rects: readonly RectXYWH[] = [],
+  caps: "square" | "drawn" = "square",
+): Bounds {
   const b = emptyBounds();
+  // A mitre shares each tip by identity between two end faces (cornerOf).
+  // Wait for both walls so the diagonal's copy cannot put a floating-point
+  // overshoot back into the box. A vertical face fixes x, a horizontal one y.
+  const pending = new Map<Point, Point>();
+  const take = (s: WallSegment, cap: Point, tip?: Point): void => {
+    if (!tip) {
+      extendBounds(b, cap.x, cap.y);
+      return;
+    }
+    const other = pending.get(tip);
+    const x = s.a.x === s.b.x ? cap.x : (other ?? tip).x;
+    const y = s.a.y === s.b.y ? cap.y : (other ?? tip).y;
+    if (other) {
+      extendBounds(b, x, y);
+      pending.delete(tip);
+    } else {
+      pending.set(tip, { x, y });
+    }
+  };
+
   for (const w of walls) {
+    // The table excludes actual rings. A two-point wall with `close` still has ends.
+    const ends = caps === "drawn" ? wallEndsOf(w) : undefined;
     for (const s of segmentsOfWall(w)) {
-      for (const c of segmentFaceExtremes(s, s.thickness)) extendBounds(b, c.x, c.y);
+      const points = segmentFaceExtremes(s, s.thickness);
+      if (ends && !s.arc && (s.a.x !== s.b.x || s.a.y !== s.b.y)) {
+        // Match positions so repeated end points cannot hide the real segment.
+        const first = w.points[0]!;
+        const last = w.points[w.points.length - 1]!;
+        const start = s.a.x === first.x && s.a.y === first.y ? ends.start : undefined;
+        const end = s.b.x === last.x && s.b.y === last.y ? ends.end : undefined;
+        // segmentRectangle visits start+, end+, end−, start−.
+        take(s, points[0]!, start?.plus);
+        take(s, points[1]!, end?.plus);
+        take(s, points[2]!, end?.minus);
+        take(s, points[3]!, start?.minus);
+      } else {
+        for (const c of points) extendBounds(b, c.x, c.y);
+      }
     }
   }
+  // Unpaired tips (shortened square ends and bevels) keep their drawn coordinates.
+  // A bevel passes through the other wall's tip and its own midpoint, already
+  // covered by the two faces. At most four tips per wall, bounded by MAX_ELEMENTS.
+  for (const p of pending.keys()) extendBounds(b, p.x, p.y);
   for (const r of rects) {
     extendBounds(b, r.x, r.y);
     extendBounds(b, r.x + r.w, r.y + r.h);

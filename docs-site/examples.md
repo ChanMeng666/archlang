@@ -1,4 +1,6 @@
 <script setup>
+// Use the gallery's viewport-aware preview on direct loads and in-site navigation alike.
+import ArchLive from "./.vitepress/theme/components/ArchLive.vue";
 import PagePictures from "./.vitepress/theme/components/PagePictures.vue";
 import { EXAMPLES } from "./.vitepress/theme/examples-sources.js";
 </script>

@@ -74,21 +74,28 @@ export interface StoreyAllowance {
   take(units: number): boolean;
   /** Which counts refused a piece so far. */
   readonly refused: ReadonlySet<StepStop>;
+  /** Which count refused the last piece it refused. */
+  readonly stop?: StepStop;
 }
 
 export function storeyAllowance(plan: PlanSteps | undefined): StoreyAllowance {
   let left = MAX_EVAL_STEPS;
   const refused = new Set<StepStop>();
+  let stop: StepStop | undefined;
   return {
     refused,
+    get stop() {
+      return stop;
+    },
     take(units) {
-      if (units > left) refused.add("budget");
-      else if (plan && units > plan.left) refused.add("plan-budget");
+      if (units > left) stop = "budget";
+      else if (plan && units > plan.left) stop = "plan-budget";
       else {
         left -= units;
         if (plan) plan.left -= units;
         return true;
       }
+      refused.add(stop);
       return false;
     },
   };
