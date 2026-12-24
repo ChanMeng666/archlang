@@ -273,6 +273,29 @@ describe("W_SWING_OBSTRUCTED distinguishes contact from a clearance check (#2314
     expect(swingCodes(src)).toEqual([]);
   });
 
+  it("measures a column from the closed tip on a slanted wall, even inside the hinge radius", () => {
+    const at = (x: number, y: number) =>
+      plan(`wall id=n exterior thickness 200 { (0,0) (3000,4000) }
+        door id=d at (600,800) width 1000 wall n hinge left swing in
+        column at (${x},${y}) size 200x300`);
+    // The closed tip (900,1200) is the rightmost point of the swept sector.
+    const src = at(910, 1000);
+    expect(swingCodes(src)).toEqual([]);
+    expect(swingCodes(src, profile).map((d) => d.message)).toEqual([gapText("a column", 10)]);
+    expect(swingCodes(at(900.004, 1200), profile)[0]?.message).toContain("closest gap less than 0.01 mm");
+    expect(swingCodes(at(890, 1000), profile)[0]?.message).toContain("a column is 841 mm from the hinge");
+  });
+
+  it("uses the nearer of two exposed parts of one column and names it once", () => {
+    // Turn the slanted door around. The first part ends at y = 2699, the next spans the tip at y = 2800.
+    const src = plan(`wall id=n exterior thickness 200 { (3000,4000) (0,0) }
+      wall id=t partition thickness 40 { (1600,2720) (2400,2720) }
+      door id=d at (2400,3200) width 1000 wall n hinge left swing in
+      column at (1890,2550) size 200x450`);
+    expect(swingCodes(src, profile).map((d) => d.message)).toEqual([gapText("a column", 10)]);
+    expect(swingCodes(src)).toEqual([]);
+  });
+
   it("measures from the exposed column at the latch jamb, with the wall split out", () => {
     const shell = body(540).split("furniture")[0]!.replace("at 1500", "at 1450");
     const src = plan(`${shell}column id=post at (1900,-200) size 400x400`);
