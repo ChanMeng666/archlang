@@ -4895,7 +4895,7 @@ SunboX 复测时提的两处。(1) [#2062](https://github.com/ChanMeng666/archla
 
 [设计稿](design/door-on-stair-landing.md)的卡 B：`door … on <楼梯>.landing [<n>]`、`E_DOOR_LANDING`、`sill` 与 `head`、`describe` 的门、改楼梯 id 时引用跟着改、Plan JSON 说明装不下。`spec.llm.md` 的字节按稿第 4 节，嵌入页余量先量，放不下就停。
 
-**验收。** 稿第 5 节“每张卡都要证明”各行。门的标高与 `describe --facts stairs` 的 `level_mm` 逐值相等。例子改用报告人的真尺寸：下段 1300、上段 1560，平台 −1265.385。
+**验收。** 稿第 5 节“每张卡都要证明”各行。门的标高与 `describe --facts stairs` 的 `level_mm` 逐值相等。例子改用报告人的真尺寸：下段 1300、上段 1560，平台 −1265.385。3D 还不会画这扇门（[RM9.481](#rm9-481)），清单里要有一行说明，并有测试。
 
 <a id="rm9-479"></a>
 
@@ -4964,7 +4964,7 @@ SunboX 复测时提的两处。(1) [#2062](https://github.com/ChanMeng666/archla
 
 ### RM9.486 · 外包尺寸、楼梯事实与弧墙的评审余项（#2271、#2264、#2266） — `todo` · P3 · 0.5–1 日 · opus · 依赖 RM9.460
 
-- **`W_SCALE_OVERFLOW` 与 `bbox_outer` 都说“外墙面”，数却不同：** 图纸能否放下仍按方头算。改消息，或让它也按画出的墙角算（[SR-D10](../showcase-redesign/README.md) 允许图纸适配移动）。
+- **`W_SCALE_OVERFLOW` 与 `bbox_outer` 都说“外墙面”，数却不同：** 图纸能否放下仍按方头算。改消息，或让它也按画出的墙角算（改适配算法会让一些方案不再报警，又不是绘图改动，[SR-D10](../showcase-redesign/README.md) 不包括这种情形，要先得到所有者同意）。
 - **`bbox_outer` 的例外列得太宽：** T 接头、三道墙以上的交点、同一直线的墙与太短的墙只与 `dims auto` 不同，与画出的轮廓相同；另要写明房间矩形也算在内。
 - **`open-shell.ts` 仍跳过只有两点的 `close` 墙。**
 - **`examples/materials.arch` 与它在 `test/recovery-corpus/` 的副本，注释里还写着 16300。** 改注释会动源码摘要，先列出来。
