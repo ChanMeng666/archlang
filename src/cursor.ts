@@ -196,6 +196,7 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
     // expression, so it contributes nothing here.
     if (s.overhang) out.push(s.overhang);
     if (s.verge) out.push(s.verge);
+    if (s.eaves) out.push(s.eaves);
     for (const p of s.polygon ?? []) pt(out, p);
     const sl = s.edges ?? s.slope;
     if (sl) for (const e of [sl.pitch, sl.eaves, sl.ceiling, sl.slope, sl.flat]) if (e) out.push(e);

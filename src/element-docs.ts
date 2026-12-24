@@ -296,7 +296,7 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
         type: "number",
         optional: true,
         default: "the storey height",
-        doc: "Height at the outer wall face (`polygon`: its edge), mm.",
+        doc: "Height at the outer wall face (`polygon`: its edge), mm. With no pitch, a flat roof's top.",
       },
       {
         name: "ceiling",

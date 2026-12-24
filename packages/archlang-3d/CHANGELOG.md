@@ -100,6 +100,9 @@
   build (closed doors) keeps its Mesh3D and GLB bytes, except for a `slide both` door (see Fixed).
 - `archlang3d build --storey <n|all>` exports one storey to GLB at its original height.
   As in `view`, 1 selects the lowest storey, including a cellar. The default is still the whole building.
+- A flat roof whose height the plan writes (`roof … eaves <mm>` with no pitch, card RM9.464, #2062) has its top there
+  in the preview, in sections and in elevations; the note on a roof plan gives its level. Walls and posts keep their
+  own height. Scene3D v1 gains the optional `Roof.top`. A flat roof without the clause lies where it did.
 
 ### Fixed
 

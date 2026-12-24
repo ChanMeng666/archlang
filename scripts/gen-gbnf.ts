@@ -730,10 +730,12 @@ function rules(): [string, string][] {
      */
     [
       "roof-stmt",
-      `"roof" rws ( roof-overhang | roof-polygon ) ( rws ( roof-edges | roof-slope ( rws roof-dormer )* ) )? ( rws wall-status )?`,
+      `"roof" rws ( roof-overhang | roof-polygon ) ( rws ( roof-edges | roof-slope ( rws roof-dormer )* | roof-level ) )? ( rws wall-status )?`,
     ],
     ["roof-overhang", `"overhang" ws expr ( rws "verge" ws expr )? ( rws "wall" rws ref )?`],
     ["roof-polygon", `"polygon" ws point ws point ws point ( ws point )*`],
+    // With no pitch, `eaves` is a flat roof's top (card RM9.464).
+    ["roof-level", `"eaves" ws expr`],
     ["roof-edges", `"edges" ( rws ( ${litAlt(ROOF_EDGE_WORDS)} ) )+ rws roof-pitch`],
     [
       "roof-slope",

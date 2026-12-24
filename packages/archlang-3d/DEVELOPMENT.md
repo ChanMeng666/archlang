@@ -103,7 +103,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   walls from each plane before cutting the footprint, so a porch lapping just the wall leaves the
   slab intact. Rooms, walls following the slope and walls with a written height get no assumed slab
   under a plane. The slab lies at the storey height, or at the tallest wall where every wall is lower
-  (`assumedHeight`, `flat-roof.ts`). For a flat roof the plan writes, `flatHeight` decides. A `roof overhang` lies
+  (`assumedHeight`, `flat-roof.ts`). For a flat roof the plan writes, `flatHeight` decides. One with a written
+  height (`Roof.top`, `roof … eaves <mm>` with no pitch, card RM9.464) has its top there. Any other `roof overhang` lies
   on the wall it follows (`Roof.wall`, which the adapter reads from the core's public `describe()`, `depends`,
   because the resolved plan keeps it in an underscore field). A `roof polygon` lies at the storey height when a
   column (more than 1 cm² of it), or a wall without a `height` of its own, stands under its outline. Otherwise it

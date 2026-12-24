@@ -170,7 +170,7 @@ import {
 import { BYPASS_LEAF_MM, glazedPanel, slidLeaves } from "./door-slide.js";
 import { storeyTrim, type TrimInput } from "./openings.js";
 import { STAIR_DETAIL, stairDetail, stairParts, winderSlabDepth } from "./stair.js";
-import { assumedHeight, flatHeight, type FlatHeight } from "./flat-roof.js";
+import { assumedHeight, flatHeight, type FlatHeight, ROOF_MM } from "./flat-roof.js";
 import {
   CORE_POST_PITCH_MM,
   BALCONY_RAIL_HEIGHT_MM,
@@ -265,7 +265,6 @@ export const slabBottom = (lv: SlabLevel, below: SlabLevel | undefined): number 
  * the floor finish, a stringer's face on the edge) leaves the railing whole.
  */
 const RAIL_CLEAR_UM = 500;
-export const ROOF_MM = 150;
 export const LEAF_MM = 40;
 export const GLASS_MM = 16;
 export const FRAME_WIDTH_MM = 40;

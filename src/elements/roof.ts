@@ -54,6 +54,12 @@
  * outline's vertices, then at most five four-corner patches). A derived height over 100 m or under −100 m (terrain's
  * lower bound) is `E_HEIGHT_RANGE` at the `pitch` (a lining's own rise, at its `slope`); a clause's own refusal points at that clause; a ring stays in its corner order under a `place` frame.
  *
+ * ## A flat roof's height
+ *
+ * `eaves <mm>` straight after either outline, with no pitch (card RM9.464, RM-D416), is the height of the level roof's
+ * top: `RRoof.eaves`, and no `surfaces`, so a reader that asks for planes finds none. It draws nothing and joins no
+ * measurement; `diffPlans` and the 3D preview read it.
+ *
  * ## Wall dormers
  *
  * `dormer <side> <from> <to> eaves <mm> pitch <deg> [ceiling <mm>]` after a `ridge`'s values, any number of them:
@@ -72,6 +78,7 @@
 
 import { wallPhraseOf } from "../wall-ref.js";
 import { wallClauseAt } from "../attach.js";
+import { isClause } from "../clause-order.js";
 import type { ExprPoint, Point, RoofDormer, RoofEdges, RoofNode, RoofSide, RoofSlope } from "../ast.js";
 import type { Span } from "../diagnostics.js";
 import { evaluateIn } from "../evaluator.js";
@@ -93,7 +100,7 @@ import {
 } from "../geometry/polygon.js";
 import { atDblDig, fmtMessage } from "../num-format.js";
 import { dashedPattern } from "./glyph-lib.js";
-import { ROOF_EDGE_WORDS, type RoofEdgeWord } from "../grammar/tokens.js";
+import { ROOF_CLAUSE_WORDS, ROOF_EDGE_WORDS, type RoofEdgeWord } from "../grammar/tokens.js";
 import { resolveDormers, transformDormer } from "./roof-dormers.js";
 import { canonicalHips, deriveEdgeFaces, wallCorners, type EdgeFace, type WallRuns } from "./roof-edges.js";
 import { parseWallStatus } from "./wall.js";
@@ -860,21 +867,13 @@ function edgesOf(ctx: ParseCtx, node: RoofNode): RoofNode | undefined {
   return node;
 }
 
-/** `word` as a clause, on the roof's line: a statement that starts with the word (`rise = 2`, `ridge(…)`)
- *  stays one, as `furniture`'s `mirror` does. The line first, so the word is looked for only where it
- *  would be the clause (AF4, `expected`). */
-export function isClause(ctx: ParseCtx, word: string): boolean {
-  if (ctx.peek().line !== ctx.peek(-1).line || !ctx.isKeyword(word)) return false;
-  const after = ctx.peek(1).type;
-  return after !== "equals" && after !== "lparen";
-}
-
 /** The clauses after either spelling, on its line: `ridge x|y` or `rise <side>`, then `pitch`, `eaves`, `ceiling`, `slope`, `flat`. */
 function slopeOf(ctx: ParseCtx, node: RoofNode): RoofNode {
   const gable = isClause(ctx, "ridge");
   if (!gable && !isClause(ctx, "rise")) {
     if (ctx.peek().value === "dormer" && isClause(ctx, "dormer"))
       ctx.fail("a `dormer` stands on a gable's eave: write `ridge x|y pitch <degrees>` before it", ctx.peek());
+    levelOf(ctx, node);
     return node;
   }
   ctx.next();
@@ -908,6 +907,24 @@ function slopeOf(ctx: ParseCtx, node: RoofNode): RoofNode {
   readDormers(ctx, node);
   node.slope = slope;
   return node;
+}
+
+/**
+ * `eaves <mm>` straight after the outline: a flat roof's height. Contextual lookahead, as for the side words, so a bad
+ * tail's expected list stays as it was. A roof clause after it is named; `status` may follow.
+ */
+function levelOf(ctx: ParseCtx, node: RoofNode): void {
+  if (ctx.peek().value !== "eaves" || !isClause(ctx, "eaves")) return;
+  const start = ctx.next().start;
+  node.eaves = ctx.parseExpr();
+  node.eavesSpan = ctx.spanFrom(start);
+  strayVerge(ctx, node);
+  const t = ctx.peek();
+  if ((ROOF_CLAUSE_WORDS as readonly string[]).includes(t.value) && isClause(ctx, t.value))
+    ctx.fail(
+      "`eaves <mm>` with no pitch before it is a flat roof's height, and no other roof clause follows it: a pitch comes first (`rise up pitch 1 eaves <mm>`), and a level ceiling is the storey's `clear`",
+      t,
+    );
 }
 
 function readHeights(ctx: ParseCtx, slope: RoofSlope | RoofEdges): void {
@@ -1196,7 +1213,12 @@ export const roof: ElementDef = {
 
   resolve(node, ctx: ResolveCtx): RRoof {
     const n = node as RoofNode;
-    const r = resolveRoof(n, ctx);
+    let r = resolveRoof(n, ctx);
+    if (n.eaves) {
+      const eaves = evaluateIn(ctx, n.eaves);
+      if (isDrawableHeight(eaves)) r = { ...r, eaves };
+      else ctx.diag({ ...heightRangeDiagnostic(`Roof "${r.id}"`, "eaves", eaves), span: n.eavesSpan ?? n.span });
+    }
     // `status` rides on every outcome, a refused outline's too: data, it draws nothing.
     return n.status !== undefined ? { ...r, status: n.status } : r;
   },

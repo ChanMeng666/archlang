@@ -260,8 +260,17 @@ export const EXPRESSION_CLAUSE_EXAMPLES: Readonly<Record<string, string>> = {
   sill: "sill 900",
 };
 
+/** `word` as a clause on the statement's own line (a roof's clauses, a surface's `steps`): a statement that starts
+ *  with the word (`rise = 2`, `ridge(…)`) stays one, as `furniture`'s `mirror` does. The line first, so the word is
+ *  looked for only where it would be the clause (AF4, `expected`). */
+export function isClause(ctx: ParseCtx, word: string): boolean {
+  if (ctx.peek().line !== ctx.peek(-1).line || !ctx.isKeyword(word)) return false;
+  const after = ctx.peek(1).type;
+  return after !== "equals" && after !== "lparen";
+}
+
 /**
- * `roof`'s clauses, each with an example of its own. `isClause` (`src/elements/roof.ts`) leaves a
+ * `roof`'s clauses, each with an example of its own. {@link isClause} leaves a
  * word followed by `(` to be a statement, so `eaves (2400)` reads as a call of a component of that name.
  */
 export const ROOF_CLAUSE_EXAMPLES: Readonly<Record<string, string>> = {

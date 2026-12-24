@@ -1,7 +1,8 @@
 /**
- * Where a flat roof lies (card RM9.417). A roof without planes states an outline and no height, so
- * the preview takes the height of what carries it, never that of the storey's tallest wall: a chimney or a
- * building elsewhere on the storey carries nothing.
+ * Where a flat roof lies (card RM9.417). One whose height the plan writes (`Roof.top`, card RM9.464) has its top
+ * there, whatever stands under it. Any other roof without planes states an outline and no height, so the preview takes
+ * the height of what carries it, never that of the storey's tallest wall: a chimney or a building elsewhere on the
+ * storey carries nothing.
  *
  * - `roof overhang`: on the wall it follows (`Roof.wall`);
  * - `roof polygon`: at the storey height where a column, or a wall without a `height` of its own, stands under
@@ -18,6 +19,9 @@ import type { Assumption, Level, Polygon, Roof, Um, Wall } from "../scene3d/type
 import { rect } from "./extrude.js";
 import { OVERLAP_MIN_UM2, type RoofCuts } from "./roof.js";
 import { lengthInside } from "./slab.js";
+
+/** The assumed thickness of a flat roof's slab. */
+export const ROOF_MM = 150;
 
 /** Two lengths nearer than this (µm) are one: each corner of a wall and of an outline is rounded to the micrometre. */
 const TIE_UM = 1000;
@@ -47,7 +51,7 @@ export function assumedHeight(lv: Level, id: string): FlatHeight {
 }
 
 /**
- * A roof the plan writes without planes. `chimney`: whether a wall is one, `undefined` when `cuts` does not
+ * A roof the plan writes without planes: its written top less the slab, or on what carries it. `chimney`: whether a wall is one, `undefined` when `cuts` does not
  * reach to tell. Every comparison is charged to `cuts`; past its end the roof lies at the storey height, and
  * the ledger says so.
  */
@@ -57,6 +61,10 @@ export function flatHeight(
   chimney: (w: Wall) => boolean | undefined,
   cuts: RoofCuts,
 ): FlatHeight {
+  if (roof.top !== undefined) {
+    const z = roof.top - ROOF_MM * 1000;
+    return { z, row: rowOf(lv, roof.id, z, { from: "written top", top: roof.top / 1000, slab: ROOF_MM }) };
+  }
   const tallest = tallestOf(lv);
   const host = roof.wall === undefined ? undefined : lv.walls.find((w) => w.id === roof.wall);
   if (host) {

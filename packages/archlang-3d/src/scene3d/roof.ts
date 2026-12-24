@@ -342,7 +342,9 @@ export function roofOf(
     });
   if (planes.length === 0) {
     row({ field: "form", value: "flat", provenance: "default", rule: "roof-default-flat" });
-    return { id: r.id, source, form: "flat", ring, ...(wall ? { wall } : {}), provenance: "default" };
+    // A height the plan writes; the core's own field, absent on a core before card RM9.464.
+    const top = r.eaves === undefined ? {} : { top: Math.max(1, um(r.eaves)) };
+    return { id: r.id, source, form: "flat", ring, ...(wall ? { wall } : {}), provenance: "default", ...top };
   }
   // The eaves the plan leaves unwritten are the storey's height, at the line the core measures them on.
   // A gable's side can write its own (card RM9.207): then the row names the side that does not.
