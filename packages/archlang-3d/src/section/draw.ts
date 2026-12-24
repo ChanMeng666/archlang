@@ -409,6 +409,9 @@ function loses(a: Assumption, storeys: Scene3D["levels"]): boolean {
   if (a.rule.startsWith("opening-omitted") || whole === "all of it") return true;
   const level = storeys.find((l) => a.field.endsWith(`(L${l.level})`));
   const opening = level?.openings.find((o) => o.id === a.id);
+  // A landing door can extend beyond its own wall. Compare its written
+  // head with the top allowed across storeys when the next slab lowers it.
+  if (a.rule === "head-at-slab-above" && opening?.on?.top !== undefined) return opening.head > opening.on.top;
   const host = level?.walls.find((w) => w.id === opening?.host);
   return !opening || !host || opening.head < host.height;
 }

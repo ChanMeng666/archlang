@@ -949,17 +949,21 @@ function openRoofs(
   if (frame >= 0) ledger.splice(frame, 1);
 }
 
-/** A storey's slab as laid: what of it is whole, and what a roof carried onto the storey cuts (card RM9.380). */
-interface LaidSlab extends SlabSplit {
-  /** Its underside, on the scene's z. */
+/** The underside of the part above a short landing door is the top of its wall. */
+interface SlabLayer extends SlabSplit {
   bottom: Um;
+}
+
+/** A storey's slab as laid: what of it is whole, and what a roof carried onto the storey cuts (card RM9.380). */
+interface LaidSlab extends SlabLayer {
+  overDoors: SlabLayer[];
   proud?: Proud;
   /** Its pieces before the roof carried onto the storey took any of it. */
   pieces: Polygon[];
   /** The plan of all that stands at its underside: what a wall of the storey below stops at. */
   foot: Polygon[];
   /** A room can reach into the wall. Stop its finish where the slab stops. */
-  clearDoors?: (pieces: Polygon[], ledger: Assumption[]) => Polygon[];
+  clearDoors?: (pieces: Polygon[], ledger: Assumption[], keep?: (bottom: Um, pieces: Polygon[]) => void) => Polygon[];
   /** The rows of its making, for its own storey to write. */
   ledger: Assumption[];
 }
@@ -973,7 +977,7 @@ class ThresholdCuts extends RoofCuts {
 
 /** Carry a clear well through the threshold, including any gap to the wall face.
  * Leave a slab that covers the landing as written. */
-function landingSlots(lv: Level, below: Level | undefined, cuts: ThresholdCuts): LaidSlab["clearDoors"] {
+export function landingSlots(lv: Level, below: Level | undefined, cuts: ThresholdCuts): LaidSlab["clearDoors"] {
   if (!below) return;
   const doors = below.openings.filter((o) => o.on?.top !== undefined && !o.on.slab);
   if (!doors.length) return;
@@ -982,9 +986,9 @@ function landingSlots(lv: Level, below: Level | undefined, cuts: ThresholdCuts):
   const slots = doors.map((o) => {
     const on = o.on!;
     const landing = stairs.get(on.stair)?.landings?.[on.landing - 1];
-    return rectPolygon(threshold(o, landing, upper.get(o.id)));
+    return { slot: rectPolygon(threshold(o, landing, upper.get(o.id))), top: below.elevation + on.top! };
   });
-  return (pieces, rows) => {
+  return (pieces, rows, keep) => {
     // Charge each local cut. Cutting all slots at once would pay the square of
     // all their corners even along an otherwise straight gallery.
     const blocked = () => {
@@ -1001,10 +1005,26 @@ function landingSlots(lv: Level, below: Level | undefined, cuts: ThresholdCuts):
       return pieces;
     };
     if (!cuts.charge(slots.length)) return blocked();
-    for (const slot of slots) {
+    for (const { slot, top } of slots) {
+      // A wall ending within the slab leaves the slab over its lintel and
+      // the finish intact. Keep only what the cut actually removed, never
+      // filling a void. Commit that layer only if the entire slot succeeded.
+      const short = top < lv.elevation;
+      if (short && !keep) continue;
       if (!cuts.charge(pieces.length)) return blocked();
-      const opened = pieces.map((p) => cuts.split(p, [slot]));
+      const retained: Polygon[] = [];
+      const opened = pieces.map((p) => {
+        if (!short) return cuts.split(p, [slot]);
+        const split = cuts.divide(p, [slot]);
+        if (!split || !cuts.charge(split.under.length)) return null;
+        for (const part of split.under) {
+          if (!cuts.charge(cornersOf([part]) ** 2)) return null;
+          retained.push(part);
+        }
+        return split.clear;
+      });
       if (!opened.every((ps) => ps !== null)) return blocked();
+      if (retained.length) keep?.(top, retained);
       pieces = opened.flat();
     }
     return pieces;
@@ -1017,13 +1037,21 @@ function laidSlab(lv: Level, below: Level | undefined, covering: readonly Overhe
   const { region, pieces: initial } = slabPlan(lv, ledger)!;
   let pieces = initial;
   const clearDoors = landingSlots(lv, below, cuts);
-  if (clearDoors) pieces = clearDoors(pieces, ledger);
+  const retained: { bottom: Um; parts: Polygon[] }[] = [];
+  if (clearDoors) {
+    pieces = clearDoors(pieces, ledger, (z, parts) => retained.push({ bottom: Math.max(bottom, z), parts }));
+  }
   // Where a roof carried onto this storey is lower than the slab, or than the finish on it, neither may come
   // out of it (card RM9.380): the slab stops under the roof there and the finish is left out.
   const proud = proudUnder(lv, covering, region, bottom - lv.elevation, cuts);
   const split = cutToRoof(proud, lv, ledger, "slab", "slab", pieces, 0);
   const foot = split.under.length && proud ? [...split.clear, ...proud.wedge(split.under)] : pieces;
-  return { ...split, bottom, proud, pieces, foot, ledger, clearDoors };
+  // A raised underside does not stop the walls below at the ordinary slab bottom.
+  const overDoors = retained.map(({ bottom, parts }) => ({
+    bottom,
+    ...cutToRoof(proud, lv, ledger, "slab", "slab", parts, 0),
+  }));
+  return { ...split, bottom, proud, pieces, foot, ledger, clearDoors, overDoors };
 }
 
 /** Where this storey's slab and finishes come out of a roof carried onto it, less what stands through that roof. */
@@ -1271,29 +1299,27 @@ function levelNodes(
   }
   const { proud } = laid;
   ledger.push(...laid.ledger);
-  node(
-    "slab",
-    "slab",
-    0,
-    [
-      ...laid.clear.map((p) => prism(p, bottom, e)),
-      // Its top slopes: a view that draws no roof does not draw it either, and its sheet counts it as left out.
-      ...laid.under.flatMap((p) => {
-        const tops = sink && ([] as TopPiece[]);
-        const shells = proud?.lowered(p, 0, e, tops).shells ?? [];
-        const pieces = (tops ?? []).map((t): PlanePiece => ({ ...t, z0: bottom }));
-        const drawn: DrawnAs = new Map();
-        drawAs(
-          drawn,
-          shells.filter((s): s is Shell => s !== null),
-          pieces,
-        );
-        sink?.drawn(drawn);
-        return shells;
-      }),
-    ],
-    { thickness_mm: lv.slab === undefined ? SLAB_MM : (e - bottom) / MM },
-  );
+  const slabShells = ({ clear, under, bottom }: SlabLayer) => [
+    ...clear.map((p) => prism(p, bottom, e)),
+    // Its top slopes: a view that draws no roof does not draw it either, and its sheet counts it as left out.
+    ...under.flatMap((p) => {
+      const tops = sink && ([] as TopPiece[]);
+      const shells = proud?.lowered(p, 0, e, tops, bottom - e).shells ?? [];
+      const pieces = (tops ?? []).map((t): PlanePiece => ({ ...t, z0: bottom }));
+      const drawn: DrawnAs = new Map();
+      drawAs(
+        drawn,
+        shells.filter((s): s is Shell => s !== null),
+        pieces,
+      );
+      sink?.drawn(drawn);
+      return shells;
+    }),
+  ];
+  const slab = slabShells(laid);
+  node("slab", "slab", 0, laid.overDoors.length ? slab.concat(laid.overDoors.flatMap(slabShells)) : slab, {
+    thickness_mm: lv.slab === undefined ? SLAB_MM : (e - bottom) / MM,
+  });
 
   // Floors: each room less the voids that fall in it.
   /** What an outdoor surface on a floor finds of it: the room, less what a carried roof took. */

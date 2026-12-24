@@ -11,7 +11,8 @@ import {
   validateScene3D,
   walkBuilding,
 } from "../src/index.js";
-import { collectMesh } from "../src/mesh/build.js";
+import { collectMesh, landingSlots } from "../src/mesh/build.js";
+import * as slab from "../src/mesh/slab.js";
 import { sectionView } from "../src/section/view.js";
 import { RoofCuts } from "../src/mesh/roof.js";
 import { openLandingDoors } from "../src/scene3d/landing-doors.js";
@@ -321,16 +322,18 @@ describe("one door through both walls", () => {
   });
 
   it("extends the threshold to a landing half a grid from the wall face", () => {
+    const well = "void id=v at (8300,200) size 2300x3360";
     const src = house(DOOR)
       .replace("units mm", "units mm\n  grid 100")
       .replaceAll(",150)", ",0)")
       .replaceAll("(8300,300) size 2260x1700", "(8300,200) size 2300x1800")
-      .replace(WELL, "void id=v at (8300,200) size 2300x3360");
+      .replace(WELL, well);
     const scene = sceneOf(src);
     const mesh = checked(scene);
     expect(solid(mesh, "slab", 2250000, 9430000, 175000)).toBe(false);
     const liner = "wall id=lin partition thickness 100 { (9100,200) (9700,200) }";
-    const blocked = sceneOf(src.replace(WELL, `${liner}\n    ${WELL}`));
+    const blocked = sceneOf(src.replace(well, `${liner}\n    ${well}`));
+    expect(blocked.levels[1]!.walls.map((w) => w.id)).toEqual(["n", "lin"]);
     expect(rows(blocked.meta.assumptions)).toMatchObject([
       { value: { reason: "another upper wall crosses the landing threshold" } },
     ]);
@@ -453,6 +456,35 @@ describe("one door through both walls", () => {
     expect(r.scene.levels[1]!.openings).toEqual([]);
   }, 30_000);
 
+  it("pays for the rest of the upper walls after the first one matches", () => {
+    const upper = CORE("down");
+    const r = adaptPlan(house(DOOR).replace(upper, upper.replace("thickness 300", "thickness 300 height 500")), {
+      world: WORLD,
+    });
+    if (!r.ok) throw new Error(r.refusal.message);
+    const [low, high] = r.scene.levels;
+    const other = 1000;
+    const count = Math.ceil(new RoofCuts().left / (4 * other));
+    const door = low!.openings[0]!;
+    low!.openings = Array.from({ length: count }, (_, i) => ({ ...door, id: `d${i}` }));
+    const wall = high!.walls[0]!;
+    const above = r.storeys[1]!;
+    for (let i = 0; i < other; i++) {
+      const y = 10000000 + i * 200000;
+      const footprint = [slab.rectPolygon([4000000, y, 11000000, y + 100000])];
+      high!.walls.push({ ...wall, id: `w${i}`, footprint, body: footprint });
+    }
+    const walls = Array.from(high!.walls, () => above.ir.walls[0]!);
+    const storeys = [r.storeys[0]!, { ...above, ir: { ...above.ir, walls } }];
+    const ledger: Assumption[] = [];
+    const start = performance.now();
+    openLandingDoors(r.scene.levels, storeys, ledger);
+    console.info(`${count} doors, ${other} other walls: ${Math.round(performance.now() - start)} ms`);
+    expect(ledger[0]!.value).toMatchObject({ reason: "the upper wall does not reach the head" });
+    expect(ledger.at(-1)!.value).toMatchObject({ reason: "exceeds the geometry budget" });
+    expect(high!.openings).toEqual([]);
+  }, 30_000);
+
   it("charges for the far side across a slab cut into many pieces", () => {
     const upper = CORE("down");
     const r = adaptPlan(house(DOOR).replace(upper, upper.replace("thickness 300", "thickness 300 height 500")), {
@@ -509,6 +541,68 @@ describe("one door through both walls", () => {
     expect(solid(mesh, "slab", 2349999)).toBe(true);
     expect(solid(mesh, "slab", 2060001, 9430000, 400000)).toBe(false);
   });
+
+  it("retains only the slab beside a void, including the finish over the short wall", () => {
+    const upper = CORE("down");
+    const src = house(`${DOOR} head 1200`)
+      .replace("thickness 300", "thickness 300 height 2300")
+      .replace(upper, upper.replace("(4150,300)", "(4150,150)"))
+      .replace(WELL, `void id=s at (9000,0) size 300x300\n    ${WELL}`);
+    const mesh = checked(sceneOf(src));
+    expect(solid(mesh, "slab", 2300001, 9200000, 200000)).toBe(false);
+    expect(solid(mesh, "slab", 2300001, 9430000, 200000)).toBe(true);
+    expect(solid(mesh, "floor", 2352000, 9200000, 200000)).toBe(false);
+    expect(solid(mesh, "floor", 2352000, 9430000, 200000)).toBe(true);
+  });
+
+  const strips = (count: number) =>
+    Array.from({ length: count }, (_, i) => {
+      const x = 8930000 + i * 10;
+      return slab.rectPolygon([x, 10000, x + 6, 290000]);
+    });
+
+  it("builds every retained strip right up to the split allowance", () => {
+    const scene = sceneOf(house(`${DOOR} head 1200`).replace("thickness 300", "thickness 300 height 2300"));
+    // One slot and its four bounds, then per strip: visit, split input,
+    // split corner pairs, retained part and its own corner pairs.
+    const count = Math.floor((new RoofCuts().left - 1 - 4) / (1 + 5 + 8 ** 2 + 1 + 4 ** 2));
+    const pieces = strips(count);
+    // Start at the slab builder's output to isolate the threshold work
+    // from the unrelated cost of subtracting thousands of narrow voids.
+    const plan = slab.slabPlan;
+    const fixture = vi.spyOn(slab, "slabPlan").mockImplementation((lv, ledger, pay) => {
+      const result = plan(lv, ledger, pay);
+      return lv.level === 0 && result ? { ...result, pieces } : result;
+    });
+    try {
+      const start = performance.now();
+      const mesh = buildMesh(scene);
+      console.info(`${count} retained strips built: ${Math.round(performance.now() - start)} ms`);
+      const layer = mesh.nodes.find((n) => n.level === 0 && n.kind === "slab");
+      expect(layer?.shells).toHaveLength(count);
+      expect(mesh.blockedLandings).toBeUndefined();
+      expect(layer!.shells.every((s) => Math.min(...s.positions.filter((_, i) => i % 3 === 1)) === 2300000)).toBe(true);
+    } finally {
+      fixture.mockRestore();
+    }
+  }, 30_000);
+
+  it("never commits a partial slab above a threshold when the last strips cannot be cut", () => {
+    const scene = sceneOf(house(`${DOOR} head 1200`).replace("thickness 300", "thickness 300 height 2300"));
+    const cuts = new RoofCuts();
+    const clear = landingSlots(scene.levels[1]!, scene.levels[0], cuts)!;
+    // Each strip costs at least the squared corners of the split and of the retained rectangle.
+    const count = Math.ceil(cuts.left / (8 ** 2 + 4 ** 2));
+    const pieces = strips(count);
+    const keep = vi.fn();
+    const ledger: Assumption[] = [];
+    const start = performance.now();
+    expect(clear(pieces, ledger, keep)).toBe(pieces);
+    console.info(`${count} threshold strips: ${Math.round(performance.now() - start)} ms`);
+    expect(keep).not.toHaveBeenCalled();
+    expect(cuts.refused).toBeGreaterThan(0);
+    expect(ledger).toMatchObject([{ rule: "landing-door-slab-crosses" }]);
+  }, 30_000);
 
   it("stops one leaf and frame at the underside of the next slab only where it is laid", () => {
     const top = CORE("down").split("\n")[0]!;

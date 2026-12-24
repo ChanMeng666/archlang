@@ -2169,8 +2169,9 @@ doorway itself, counted from the landing.
 
 The 3D preview hangs one leaf and frame at the landing. Where the door continues into the wall
 above, one straight run must span both jambs. The two walls can share a centreline or a face.
-Extra points along the same straight line are fine. If a window occupies the same spot or the
-preview cannot cut the run, the door stops at the lower wall and the ledger gives the reason
+Extra points along the same straight line are fine. If a second wall crosses the threshold, a
+window occupies the same spot or the preview cannot cut the run, the door stops at the lower
+wall and the ledger gives the reason
 (`landing-door-stops-at-storey-top`). A section or elevation also reports doors drawn too low.
 If the slab of a third storey reaches the doorway, the leaf and frame stop at its underside.
 

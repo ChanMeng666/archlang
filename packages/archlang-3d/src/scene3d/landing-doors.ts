@@ -183,11 +183,6 @@ function continuation(
     const line = alignedRun(w, o, host.thickness);
     const wall = upper.walls[k]!;
     if (line !== undefined) return { wall, slot: upperSlot(o, wall, line) };
-    if (projecting) {
-      const across = covered(cuts.slot(o), wall.footprint, cuts);
-      if (across === undefined) return LIMIT;
-      if (across) return MISSING;
-    }
   }
   return projecting ? undefined : MISSING;
 }
@@ -236,6 +231,19 @@ export function openLandingDoors(levels: Level[], storeys: readonly Storey[], le
         const match = head > 0 ? continuation(o, host, upper, walls, projecting, cuts) : undefined;
         if (typeof match === "string") return match;
         const band = threshold(o, landing, match?.slot.cut);
+        const passage = rectPolygon(band);
+        // The full band is known only after projecting onto the upper wall.
+        // A second leaf or a partition in the gap must stop the entire cut,
+        // even when it was written before the wall we matched.
+        if (head > 0) {
+          if (!cuts.charge(upper.walls.length)) return LIMIT;
+          for (const wall of upper.walls) {
+            if (wall === match?.wall) continue;
+            const hit = covered(passage, wall.footprint, cuts);
+            if (hit === undefined) return LIMIT;
+            if (hit) return match ? "another upper wall crosses the landing threshold" : MISSING;
+          }
+        }
         if (!cover) {
           const far = covered(beyond(band, o, landing), pieces, cuts);
           if (far === undefined) return LIMIT;
@@ -247,7 +255,7 @@ export function openLandingDoors(levels: Level[], storeys: readonly Storey[], le
         if (third && limit > slabBottom(third, upper) - lv.elevation) {
           const next = laid(third);
           if (!next) return LIMIT;
-          const hit = covered(rectPolygon(band), next, cuts);
+          const hit = covered(passage, next, cuts);
           if (hit === undefined) return LIMIT;
           if (hit) limit = slabBottom(third, upper) - lv.elevation;
         }
