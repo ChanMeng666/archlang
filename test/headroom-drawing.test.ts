@@ -241,53 +241,58 @@ suite("the pair read back from the DXF", () => {
     });
   }
 
-  it("RM-D241, handles included: only $HANDSEED, the LAYER count and the new rows differ; the new rows are numbered after every other handle", () => {
-    // An area note too (`label "36.0 m²"`), the one entity numbered after the layers without the option.
-    const NOTE = GABLE.replace('label "Attic"', 'label "36.0 m²"');
-    for (const src of [GABLE, RAISED, PAPER(GABLE), NOTE, PAPER(NOTE)]) {
-      const off = toDxf(compile(src, { noCache: true }).scene!);
-      const scene = compile(src, { ...ON, noCache: true }).scene!;
-      const on = toDxf(scene);
-      // Each piece of the ridge by its ends, y flipped: the eaves outline on the same layer is LINEs too.
-      const ends = ridgesOf(scene).map(({ a, b }) => [a.x, -a.y, b.x, -b.y].map(fmt2));
-      expect(ends.length).toBeGreaterThan(0);
-      const coords = (r: string[][]) => ["10", "20", "11", "21"].map((c) => groupAt(r, c));
-      expect(dxfDeclaredLayers(off)).not.toContain(HEADROOM_LAYER);
-      const added = (r: string[][]) =>
-        groupAt(r, "8") === HEADROOM_LAYER ||
-        (groupAt(r, "0") === "LAYER" && groupAt(r, "2") === HEADROOM_LAYER) ||
-        (groupAt(r, "8") === ROOF_LAYER && ends.some((e) => coords(r).every((v, i) => v === e[i])));
-      const rows = dxfRecords(on);
-      const kept = rows.filter((r) => !added(r));
-      const fresh = rows.filter(added);
-      expect(fresh.filter((r) => groupAt(r, "8") === ROOF_LAYER).map(coords)).toEqual(ends);
-      expect(fresh.length).toBeGreaterThan(2);
-      // Every other record, byte for byte, but the seed and the count.
-      const seedText = (dxf: string) => {
-        const lines = dxf.split("\n");
-        return lines[lines.indexOf("$HANDSEED") + 2]!;
-      };
-      const seed = (dxf: string) => parseInt(seedText(dxf), 16);
-      const layerCount = (r: string[][][]) => {
-        const head = r.find((x) => groupAt(x, "0") === "TABLE" && groupAt(x, "2") === "LAYER")!;
-        return Number(groupAt(head, "70"));
-      };
-      expect(layerCount(rows)).toBe(layerCount(dxfRecords(off)) + 1);
-      const flat = (r: string[][][]) => r.flat().map(([c, v]) => `${c}\n${v}`);
-      const a = flat(kept);
-      const b = flat(dxfRecords(off));
-      expect(a.length).toBe(b.length);
-      const moved = a.flatMap((x, i) => (x === b[i] ? [] : [`${b[i]!.split("\n")[1]} -> ${x.split("\n")[1]}`]));
-      expect(moved).toEqual([
-        `${seedText(off)} -> ${seedText(on)}`,
-        `${layerCount(dxfRecords(off))} -> ${layerCount(rows)}`,
-      ]);
-      // The new rows take the handles from the old seed on, one each, none reused.
-      const handles = fresh.map((r) => parseInt(groupAt(r, "5")!, 16)).sort((x, y) => x - y);
-      expect(handles).toEqual(handles.map((_, i) => seed(off) + i));
-      expect(seed(on)).toBe(seed(off) + fresh.length);
-    }
-  });
+  it.each([false, true])(
+    "RM-D241, handles included (roomAreas %s): only $HANDSEED, the LAYER count and the new rows differ; the new rows are numbered after every other handle",
+    (roomAreas) => {
+      // An area note too (`label "36.0 m²"`), the one entity numbered after the layers without the option.
+      const NOTE = GABLE.replace('label "Attic"', 'label "36.0 m²"');
+      for (const src of [GABLE, RAISED, PAPER(GABLE), NOTE, PAPER(NOTE)]) {
+        const options = roomAreas ? { roomAreas } : undefined;
+        const off = toDxf(compile(src, { noCache: true }).scene!, options);
+        const scene = compile(src, { ...ON, noCache: true }).scene!;
+        const on = toDxf(scene, options);
+        expect(dxfEntities(off).some((e) => e.layer === "A-AREA")).toBe(roomAreas);
+        // Each piece of the ridge by its ends, y flipped: the eaves outline on the same layer is LINEs too.
+        const ends = ridgesOf(scene).map(({ a, b }) => [a.x, -a.y, b.x, -b.y].map(fmt2));
+        expect(ends.length).toBeGreaterThan(0);
+        const coords = (r: string[][]) => ["10", "20", "11", "21"].map((c) => groupAt(r, c));
+        expect(dxfDeclaredLayers(off)).not.toContain(HEADROOM_LAYER);
+        const added = (r: string[][]) =>
+          groupAt(r, "8") === HEADROOM_LAYER ||
+          (groupAt(r, "0") === "LAYER" && groupAt(r, "2") === HEADROOM_LAYER) ||
+          (groupAt(r, "8") === ROOF_LAYER && ends.some((e) => coords(r).every((v, i) => v === e[i])));
+        const rows = dxfRecords(on);
+        const kept = rows.filter((r) => !added(r));
+        const fresh = rows.filter(added);
+        expect(fresh.filter((r) => groupAt(r, "8") === ROOF_LAYER).map(coords)).toEqual(ends);
+        expect(fresh.length).toBeGreaterThan(2);
+        // Every other record, byte for byte, but the seed and the count.
+        const seedText = (dxf: string) => {
+          const lines = dxf.split("\n");
+          return lines[lines.indexOf("$HANDSEED") + 2]!;
+        };
+        const seed = (dxf: string) => parseInt(seedText(dxf), 16);
+        const layerCount = (r: string[][][]) => {
+          const head = r.find((x) => groupAt(x, "0") === "TABLE" && groupAt(x, "2") === "LAYER")!;
+          return Number(groupAt(head, "70"));
+        };
+        expect(layerCount(rows)).toBe(layerCount(dxfRecords(off)) + 1);
+        const flat = (r: string[][][]) => r.flat().map(([c, v]) => `${c}\n${v}`);
+        const a = flat(kept);
+        const b = flat(dxfRecords(off));
+        expect(a.length).toBe(b.length);
+        const moved = a.flatMap((x, i) => (x === b[i] ? [] : [`${b[i]!.split("\n")[1]} -> ${x.split("\n")[1]}`]));
+        expect(moved).toEqual([
+          `${seedText(off)} -> ${seedText(on)}`,
+          `${layerCount(dxfRecords(off))} -> ${layerCount(rows)}`,
+        ]);
+        // The new rows take the handles from the old seed on, one each, none reused.
+        const handles = fresh.map((r) => parseInt(groupAt(r, "5")!, 16)).sort((x, y) => x - y);
+        expect(handles).toEqual(handles.map((_, i) => seed(off) + i));
+        expect(seed(on)).toBe(seed(off) + fresh.length);
+      }
+    },
+  );
 });
 
 /** The optional `pdfkit` probe, once at collection time (see `test/roof.test.ts`). */

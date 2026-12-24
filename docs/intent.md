@@ -101,7 +101,8 @@ assertion, and an edit that breaks one fails the gate:
 ```
 
 `validate --intent --json` reports each one under `intent.measures`: the value measured, the
-signed residual (mm or m²; `0` inside a band) and the verdict. By default, `widthMm`, `depthMm` and
+signed residual (mm or m²; `0` inside a band) and the verdict. The MCP `validate` tool returns the same
+rows as `intent.measures`, and what each one reads as `intent.scope.bases[].reads` under the same `path`. By default, `widthMm`, `depthMm` and
 `sizeMm` read wall centrelines. They can also read an axis-aligned rectangle written as a
 four-corner polygon. A circle has no such dimensions. The selector must name exactly one
 room across all storeys, including matches by both id and label. On a multi-storey plan the
