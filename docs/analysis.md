@@ -995,7 +995,14 @@ Each layer reports:
 | `elements` | every group element, identity first, in `place`'s spelling (`{ rotate, mirror? }`, reflect in x then turn) |
 | `exact` | integer-exact comparison, or 4-decimal |
 
-A layer holding nothing (no walls, say) is `null`. A furniture piece is compared on its
+**Step budgets.** Symmetry, space syntax and stair headroom under a roof each have their
+own budget of 5,000,000 steps. All storeys share each budget in level order, lowest first.
+If an analysis runs out of steps, `describe` marks the missing results with `omitted: "budget"`
+and continues with the other facts. With `--level N`, the selected storey gets the full
+budget for each analysis, so it can return a figure the whole-plan report omitted.
+
+When `symmetry.omitted` is `"budget"`, all three layers are `null` and `repeats` is empty.
+Otherwise a `null` layer holds nothing (no walls, say). A furniture piece is compared on its
 attributes rather than its drawn marks, so a symbol with more symmetry than they record
 can only make the group smaller, never larger. Dimensions are in no layer: a dimension is
 annotation about the building, not part of it.
@@ -1086,6 +1093,11 @@ are all-pairs shortest paths at unit cost.
 | `rooms[].rra` | real relative asymmetry RRA = RA / D_k, where D_k = 2(k(log₂((k + 2) / 3) − 1) + 1) / ((k − 1)(k − 2)) is the RA of the root of a k-node **diamond**, the reference graph Hillier and Hanson normalise by (the definition depthmapX uses). It makes systems of different sizes comparable; `null` when RA is |
 | `rooms[].integration` | Hillier and Hanson's integration value **1 / RRA** — higher is more integrated. `null` when RRA is `null`, or when RA is `0` (the reciprocal is unbounded; `ra: 0` beside it says which) |
 | `rooms[].control` | Σ over the room's neighbours of 1 / (the neighbour's degree): how much of its neighbours' access it commands |
+
+When `syntax.omitted` is `"budget"`, `k` and `cycleRank` are both `0` and `rooms` is empty.
+These are placeholders. A measured system always has at least one node (`exterior`).
+The step budget is shared across storeys in level order. Use `--level N` to give one
+storey the full budget.
 
 A room the system does not reach has every metric `null`, never `NaN`. Ratios are rounded
 to 4 decimals. D_k is the one non-rational step (a base-2 logarithm); it is rounded with
@@ -1352,8 +1364,12 @@ main roof with none, the keys and `unlined` stay the main roof's, and under the 
 finished lining. A stair under a roof with no planes (an eaves outline), of its storey or one between, that
 keeps a lower storey's roof from it has no `under_roof` but `"under_roof_omitted": "roof-outline"`, the reason
 the headroom fact gives a room there. A stair two roofs stand over, or one some of which no single roof covers, reads
-`{ "omitted": "overlapping-ceilings" }` or `{ "omitted": "partly-uncovered" }`, and past the step budget
-`{ "omitted": "budget" }`. At that budget's edge `lint` and `describe` can part: `lint` reads the roofs and the
+`{ "omitted": "overlapping-ceilings" }` or `{ "omitted": "partly-uncovered" }`.
+
+When the step budget runs out, each unread arrival has `under_roof: { "omitted": "budget" }`.
+The tread and riser counts remain available. Storeys share the roof measurement budget in
+level order. With `--level N`, only that storey's arrivals are measured, still using the roofs
+and stair stops below it. At the budget's edge `lint` and `describe` can differ. `lint` reads the roofs and the
 stairs under a meter each, `describe` both under one, so one can finish where the other stops. The head figure is
 capped at the storey's clear height; `W_STAIR_HEADROOM_LOW` judges the roof before that cap (below). On the plan of issue #1878 the stair at y 5000 to 5900 under a 50° gable reads
 `{ "roof_level": 2, "unlined": true, "head_at_most_mm": 229.28, "flight_at_most_mm": 229.28 }`. The playground's
