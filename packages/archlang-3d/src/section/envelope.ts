@@ -23,7 +23,7 @@
 import type { Solid } from "../mesh/solids.js";
 import type { NodeKind } from "../mesh/types.js";
 import type { Pt, Um } from "../scene3d/types.js";
-import type { LeftStair } from "./foot.js";
+import { type LeftStair, leans } from "./foot.js";
 import { footedBands, footedEnvelope, footedLooks } from "./sloped.js";
 
 /** A plan direction, as the sheet shows it: `up` is -y. Never a compass word (the plan has its own north). */
@@ -121,6 +121,8 @@ export interface Face {
   solid: number;
   /** Present on an edge that lies in a sloping foot: the soffit, and the stair the foot names. */
   soffit?: { stair?: string };
+  /** Present on an edge that lies in a sloping head (card RM9.452): the plane it names, one surface with all of its name. */
+  slope?: { of?: string };
 }
 
 /** A cell while it is worked on: its solid's rank and, seen rather than cut, its face. */
@@ -324,7 +326,7 @@ function prepare(solids: readonly Solid[], view: View): Prepared {
  * cells too; and it is counted before the first band is worked out.
  */
 export function viewLooks(solids: readonly Solid[], view: View, limit = Number.POSITIVE_INFINITY): number {
-  if (solids.some((s) => s.foot)) return footedLooks(solids, view, limit);
+  if (solids.some(leans)) return footedLooks(solids, view, limit);
   const { all, faces, cuts, grid, zs } = prepare(solids, view);
   let looks = Math.max(0, zs.length - 1) * grid.length;
   all.forEach(({ s }, i) => {
@@ -338,7 +340,7 @@ export function viewLooks(solids: readonly Solid[], view: View, limit = Number.P
 
 /** The envelope of `solids` in `view`, its pieces still naming their faces. */
 export function rawEnvelope(solids: readonly Solid[], view: View): RawEnvelope {
-  if (solids.some((s) => s.foot)) return footedEnvelope(solids, view);
+  if (solids.some(leans)) return footedEnvelope(solids, view);
   const { all, faces, cuts, grid, ends, zs } = prepare(solids, view);
   const snap = (u: number): number => {
     const i = indexOf(grid, u);

@@ -117,8 +117,14 @@ section lines named `A` and `a`, the later one's file is `plan.section-a-2.svg`.
 Stairs are drawn solid, their steps over an assumed 150 mm waist, upright under each step's inner corner,
 and a landing as thick; handrails and balusters are not drawn, and the sheet says so. A stair with a sloping
 part that breaks that part's conditions, or two stairs that overlap in plan where they slope, are not drawn,
-and the sheet names each and why. Not drawn yet: pitched roofs and roof windows; the sheet counts both. Under a
-pitched roof the walls, posts, doors and windows stop at one height, the lowest the roof comes over the outer walls,
+and the sheet names each and why.
+
+Pitched roofs are drawn at an assumed thickness of 150 mm, taken upright, and the walls and posts under one go up
+to it; the sheet says so. Not drawn yet: the frame and glass of a roof window, the boards that close a dormer's sides,
+and the sloping edge of a floor slab under a roof; the sheet names each. Two pitched roofs that cross with no valley
+between them are not drawn, and the sheet names both. A view with too many sloping parts is drawn without its pitched
+roofs, and says so. Under a roof that is not drawn for that reason
+the walls, posts, doors and windows stop at one height, the lowest the roof comes over the outer walls,
 so a gable is drawn without its triangle, and an inner wall that goes up to the floor above stops there too. Where that
 height is the storey's own floor nothing that ends at the roof is drawn, and the sheet names the storey. A
 wall whose `height` the plan writes keeps that height, and so does one with half or less of its plan under
@@ -202,7 +208,7 @@ The 3D preview opens the roof at each `roof_window`, straight down through the s
 40 mm frame and a pane in the slope (`roof:<id>:frame` and `roof:<id>:glass` in the GLB). Both
 hide and show with the roof. The frame's size is a default (`roof-window-frame-default`), and the
 lining below the window is not modelled. The replay page shows the opening and its frame without
-the glass. Sections and elevations leave roof windows out, as they do sloped roofs.
+the glass. Sections and elevations draw the opening in the roof, and leave out the frame and the glass.
 
 A window is left out, and the roof stays closed where it was, in these cases. Each has a row in the ledger
 (`roof-window-omitted`, with the reason) unless another rule is named:

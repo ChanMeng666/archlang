@@ -4,6 +4,10 @@
 
 ### Added
 
+- `archlang3d section` and `elevation` draw pitched roofs, and the walls and posts under them up to the roof (card
+  RM9.452, #1973). The roof's thickness is the preview's assumed 150 mm, measured upright, and the sheet says so. A
+  view with too many sloping parts is drawn without its pitched roofs, as before, and says that. Two pitched roofs
+  that cross with no valley are named and not drawn. A plan without a pitched roof gives the same sheets as before.
 - A stair that ends on winders (`winders <n> turn left|right`, card ST.4, #532) is built: its last winder stands one
   riser under the floor above, the side it is left by carries no balustrade, sections draw it on the same waist, and
   the walk goes off it there. Scene3D v1 gains the optional `StairLanding.exit`. Stairs without winders build as before.

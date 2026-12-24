@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { sha256 } from "../../../test/helpers/digest.js";
 import { drawView, type DrawnView, MAX_VIEW_LOOKS, SIDES, type ViewAsk } from "../src/index.js";
 import { num, xml } from "../src/drawing/svg.js";
@@ -15,10 +15,26 @@ import { sectionView } from "../src/section/view.js";
 import { EXAMPLES_LIST, REPO, WORLD } from "./corpus.js";
 import { crowded, framedAt, leftEnd, levelMarks, readSheet } from "./drawing-oracle.js";
 
+/**
+ * Pitched roofs are drawn (card RM9.452), and a view with too many sloping parts for that is drawn as before, its roofs
+ * left out and said so. What such a sheet says is asked of small plans here: `withoutRoofs()` takes the same path for
+ * the rest of a test (`section-roof.test.ts` takes it with a plan over the limit).
+ */
+const fallback = vi.hoisted(() => ({ on: false }));
+const withoutRoofs = (): void => {
+  fallback.on = true;
+};
+afterEach(() => {
+  fallback.on = false;
+});
 // The view's work, counted: a refusal for size must come before any of it.
 vi.mock("../src/section/view.js", async (original) => {
   const real = await original<typeof import("../src/section/view.js")>();
-  return { ...real, sectionView: vi.fn(real.sectionView) };
+  return {
+    ...real,
+    sectionView: vi.fn(real.sectionView),
+    withRoofs: (...a: Parameters<typeof real.withRoofs>) => (fallback.on ? undefined : real.withRoofs(...a)),
+  };
 });
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "roofs");
@@ -357,6 +373,7 @@ describe("what the sheet says", () => {
   });
 
   it("every opening lost or cut short under a roof is counted once, whoever cut it", () => {
+    withoutRoofs();
     const COUNT = /^Doors, windows and openings cut short or left out .*: (\d+)\.$/;
     const lostOf = (d: DrawnView): number =>
       Number(
@@ -411,6 +428,7 @@ describe("what the sheet says", () => {
   });
 
   it("with a pitched roof missing the highest line is never called the top, whatever the walls follow", () => {
+    withoutRoofs();
     const src = plain("height 2600", "roof overhang 500 wall w ridge x pitch 40").replace(
       "thickness 200 {",
       "thickness 200 height 2600 {",
@@ -509,6 +527,7 @@ describe("what the sheet says", () => {
   });
 
   it("what is left out is told on the sheet and in the ledger", () => {
+    withoutRoofs();
     const rules = (d: DrawnView) => new Set(d.assumptions.map((a) => a.rule));
     const two = draw(sourceOf("two-storey"), elevation("south"));
     expect(rules(two)).toContain("section-omits-furniture");
@@ -545,6 +564,7 @@ describe("what the sheet says", () => {
   const INSIDE =
     'Not drawn on the storey "Loft": walls, gables included, and posts that end at a pitched roof, and their doors and windows.';
   it("an attic inside its roof is named as not drawn, with its level mark and no height beside it", () => {
+    withoutRoofs();
     const d = draw(attic(), elevation("west"));
     expect(english(d)).toContain(INSIDE);
     expect(d.notes.map((n) => n.zh)).toContain("“Loft”层止于坡屋面的墙（含山墙）、柱及其中的门窗未画。");
@@ -553,6 +573,7 @@ describe("what the sheet says", () => {
   });
 
   it("a wall there with a height of its own is drawn, and the sheet speaks only of those that end at the roof", () => {
+    withoutRoofs();
     const d = draw(
       attic("wall id=low partition thickness 100 height 900 { (4000,1000) (4000,5000) }"),
       elevation("west"),
@@ -562,6 +583,7 @@ describe("what the sheet says", () => {
   });
 
   it("walls that do not end at the pitched roof are drawn, and no note says otherwise", () => {
+    withoutRoofs();
     const house = (id: string, x: number): string => `wall id=${id} exterior thickness 200 {
       (${x},0) (${x + 5000},0) (${x + 5000},5000) (${x},5000) close }
       room id=r${id} at (${x},0) size 5000x5000 label "R"`;
@@ -643,6 +665,7 @@ describe("what the sheet says", () => {
     ["a wall", "mid", "wall id=mid partition thickness 120 { (3000,3500) (6000,3500) }"],
     ["a post", "p", "column id=p at (4500,3500) size 200x200"],
   ])("%s wholly under the slab above is not said to end at the roof", (_, id, line) => {
+    withoutRoofs();
     for (const side of SIDES) {
       const d = draw(inside(line), elevation(side));
       // It stands, up to the slab, and the view cuts it: without it the sentence is the other one.
@@ -660,6 +683,7 @@ describe("what the sheet says", () => {
   });
 
   it("a wall under the roof with a height of its own is drawn whole, and is not said to be cut", () => {
+    withoutRoofs();
     const lines = `wall id=mid partition thickness 120 { (3000,3500) (6000,3500) }
       wall id=own partition thickness 120 height 2570 { (3000,3000) (6000,3000) }`;
     const d = draw(inside(lines), elevation("left"));
@@ -671,6 +695,7 @@ describe("what the sheet says", () => {
   });
 
   it("nor is a wall under an opening of the slab, which goes up to the floor itself", () => {
+    withoutRoofs();
     const [mid, hole] = [
       "wall id=mid partition thickness 120 { (3000,3500) (6000,3500) }",
       "void id=v at (2800,3200) size 3400x600",
@@ -682,6 +707,7 @@ describe("what the sheet says", () => {
   });
 
   it("a wall partly under the slab above is not said to end at the roof, whatever the numbers", () => {
+    withoutRoofs();
     const d = draw(under({ main: MID }), { kind: "section" });
     expect(rowsOf(d, "mid")).toContainEqual(["stops-under-slab-above", 2350]);
     expect(rowsOf(d, "main").map(([rule]) => rule)).toContain("part-stops-under-slab-above");
@@ -697,6 +723,7 @@ describe("what the sheet says", () => {
   });
 
   it("a window as wide as its wall dormer still gives the height it is cut at", () => {
+    withoutRoofs();
     const d = draw(
       `plan "D" { units mm height 2600
         wall id=shell exterior thickness 300 { (0,0) (9000,0) (9000,7000) (0,7000) close }
@@ -711,6 +738,7 @@ describe("what the sheet says", () => {
   });
 
   it("a house under a storey beside the pitched roof changes nothing it says", () => {
+    withoutRoofs();
     const beside = (eaves: number): string => `plan "T" { units mm
       level 1 "G" height 2600 {
         wall id=a exterior thickness 200 { (0,0) (6000,0) (6000,6000) (0,6000) close }
@@ -740,6 +768,7 @@ describe("what the sheet says", () => {
   });
 
   it("an attic gable is not drawn, not inside the roof, and no height is given where nothing ends", () => {
+    withoutRoofs();
     for (const ask of [{ kind: "section" } as const, elevation("left")]) {
       const d = draw(under({ main: MID, attic: GABLE }), ask);
       expect(english(d).slice(0, 2)).toEqual([AT_FLOOR("+1.100"), GONE("Attic", "walls, gables included, and posts")]);
@@ -749,6 +778,7 @@ describe("what the sheet says", () => {
   });
 
   it("gables are named only where one is left out", () => {
+    withoutRoofs();
     const RING = "(0,0) (8000,0) (8000,6000) (0,6000) close";
     const loft = (roof: string, wall = RING, more = "", over = ""): string => `plan "Loft" { units mm
       level 0 "Low" height 2600 {
@@ -804,6 +834,7 @@ describe("what the sheet says", () => {
   });
 
   it("where one roof of a storey leaves nothing standing and another does, the sheet says some is not drawn", () => {
+    withoutRoofs();
     const house = (id: string, x: number, eaves: number): string => `wall id=${id} exterior thickness 200 {
       (${x},0) (${x + 5000},0) (${x + 5000},5000) (${x},5000) close }
       room id=r${id} at (${x},0) size 5000x5000 label "R"
@@ -895,17 +926,32 @@ describe("the most a view may take", () => {
  * sheet, and only with the reason in the commit. Stairs drawn (card DS15) moved garden-house, haus_winders,
  * hillside-villa and two-storey: the stair in the section where it shows, and on every sheet the notes (no "Not
  * drawn: stairs (1).", the drawn one where a stair shows), which moves the drawing on the sheet by half a line.
+ * The pitched roof drawn (card RM9.452, owner ruling RM-D411) moved gable-cottage and veranda: their roofs and the
+ * walls and posts up to them; what they were is `FALLBACK_PINS`.
  */
 const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
   ["aquarium", "d9af5ee44d362c18ace3c57747c6bcc4b66e1049fbbefe1b0ae448e59b209949"],
-  ["gable-cottage", "5e5a30681765aad9ff851cc67d3d1982f47641800fa3f8b2224118bc99e2cb25"],
+  ["gable-cottage", "b0feaf3d1e3a4cae1f4c2ee73935581767d53be1a448ab2ddc141bfc2ae46bd5"],
   ["garden-house", "b753a8538b00bf3d9842d07a2c26d67fcaa08ca36ca25e76323f4ccd7262fed6"],
   ["haus_winders", "97951d72cedc9b9f0bd6c9d28cdeb7abdce7896254b670fc3e65d3dc3fe4388c"],
   ["hillside-villa", "27e69e008405d222d7c029d42f5a175822e5647ef1e7d8b03acb43611dad8634"],
   ["two-storey", "219a308e5336b45345d28e92920e922f1d5f7f96a69a2448027de4ac1ab88f46"],
+  ["veranda", "3c2b9adf09fd2003ac2925a97b421a4384513421fe5609ac58b9375271ce1e01"],
+];
+/** The two with a pitched roof, as a sheet that falls back draws them: their digests before the roof was drawn. */
+const FALLBACK_PINS: typeof PINS = [
+  ["gable-cottage", "5e5a30681765aad9ff851cc67d3d1982f47641800fa3f8b2224118bc99e2cb25"],
   ["veranda", "c054d0bdb2ef14b6b0d1f7aab4016fac14249ddda3e37baa661c9bcf6585ba9f"],
 ];
 describe("one digest on every machine", { timeout: 30_000 }, () => {
+  it.each(FALLBACK_PINS)("%s without its roof", (name, want) => {
+    withoutRoofs();
+    const src = marked(sourceOf(name));
+    const parts: string[] = [];
+    for (const ask of [elevation("south"), elevation("west"), { kind: "section" } as const])
+      parts.push(draw(src, ask).svg);
+    expect(sha256(parts.join(""))).toBe(want);
+  });
   it.each(PINS)("%s", (name, want) => {
     const src = marked(sourceOf(name));
     const parts: string[] = [];
