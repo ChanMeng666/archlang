@@ -4,9 +4,11 @@
  * that bound the reads.
  */
 
-import { type ColumnPart, columnParts } from "../analyze/column-parts.js";
+import { type ColumnPart, columnParts, type WalkSolids, walkSolids } from "../analyze/column-parts.js";
 import { swingStandoff } from "../furniture-relation.js";
 import type { DoorSwing } from "../geometry.js";
+import { VERTEX_EPS } from "../geometry/polygon.js";
+import { type BBox, rectOverlapAmounts } from "../geometry/rect.js";
 import { inflateSwing } from "../geometry/swing-overlap.js";
 import type { RColumn } from "../ir.js";
 import { hasColumnBox } from "../plugin-shape.js";
@@ -18,6 +20,31 @@ import { pairAllowance, pairReads, type StoreyAllowance } from "./plan-steps.js"
 function fileSkips(ctx: LintContext, allowance: StoreyAllowance): void {
   if (ctx.columns.some((c) => !hasColumnBox(c))) ctx.skip("unsized-column");
   for (const stop of allowance.refused) ctx.skip(stop === "budget" ? "column-budget" : stop);
+}
+
+/** The least a piece is drawn into a column, on both axes, to overlap it (mm): touching is contact. */
+const INTO_COLUMN_MM = 1;
+
+/** Is a footprint drawn into this column? One a plugin draws with no size holds nothing. The one test
+ *  behind `W_FURNITURE_OVERLAP`'s columns, the suggested positions and repair's census. */
+export function onColumn(r: BBox, c: RColumn): boolean {
+  if (!hasColumnBox(c)) return false;
+  const { ox, oy } = rectOverlapAmounts(r, { x: c.at.x, y: c.at.y, w: c.size.w, h: c.size.h });
+  return Math.min(ox, oy) >= INTO_COLUMN_MM - VERTEX_EPS;
+}
+
+const WALKS = new WeakMap<LintContext, WalkSolids>();
+
+/** What a walk on this storey goes around: its furniture and its columns. */
+export function walkOf(ctx: LintContext): WalkSolids {
+  let walk = WALKS.get(ctx);
+  if (!walk) {
+    const allowance = pairAllowance(ctx.building.planSteps);
+    walk = walkSolids(ctx.furniture, ctx.columns, { ...ctx, walls: ctx.ir.walls }, (n) => allowance.take(n));
+    fileSkips(ctx, allowance);
+    WALKS.set(ctx, walk);
+  }
+  return walk;
 }
 
 /** The steps one leaf measured in full against one part of a column costs: 2.2 to 3.8 microseconds when

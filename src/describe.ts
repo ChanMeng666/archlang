@@ -81,6 +81,7 @@ import {
 } from "./analyze.js";
 import { outerFaceBounds, segmentsOfWall, type WallSegment } from "./geometry.js";
 import { computeCirculation, walkedFromShafts } from "./analyze/circulation.js";
+import { type WalkSolids, walkSolids } from "./analyze/column-parts.js";
 import { arrivalAccess, entranceInputs, walkAccessGraph, withMainEntrance } from "./analyze/entrance.js";
 import type { symmetryFacts } from "./analyze/symmetry.js";
 import { syntaxFacts } from "./analyze/syntax.js";
@@ -143,7 +144,7 @@ import { noteAnalysisSteps } from "./analysis-steps.js";
 import { roomSummaries } from "./describe/rooms.js";
 import { doorSummaries, openingSummaries, windowSummaries } from "./describe/openings.js";
 import { copyFurnitureRows, furnitureSummaries } from "./describe/furniture.js";
-import { MAX_LINT_PLAN_STEPS, type PlanSteps } from "./lint/plan-steps.js";
+import { MAX_LINT_PLAN_STEPS, type PlanSteps, type StepStop, storeyAllowance } from "./lint/plan-steps.js";
 import { r2, r3 } from "./describe/shared.js";
 import { blockStairFacts, buildVerticalReport, shaftArrivalSeeds } from "./describe/verticals.js";
 import type { DiffFabric } from "./describe/fabric.js";
@@ -605,6 +606,8 @@ function summarizeStorey(
   adjacencies?: { byStorey: Map<ResolvedPlan, Adjacency>; plan?: { left: number } },
   /** Each storey's furniture rows once measured, for the same reason: their `clear` zones draw on a total. */
   pieces?: { byStorey: Map<ResolvedPlan, FurnitureSummary[]>; plan?: PlanSteps },
+  /** Each storey's walk obstacles once read, for the same reason: the columns draw on a total of their own. */
+  walks?: { byStorey: Map<ResolvedPlan, WalkSolids & { omitted?: StepStop }>; plan?: PlanSteps },
   /** The reader of the `symmetry` fact: without it the storey has none, asked for or not. */
   symmetry?: typeof symmetryFacts,
 ): Omit<SceneSummary, "ok" | "diagnostics"> {
@@ -869,12 +872,22 @@ function summarizeStorey(
         ? walkAccessGraph(arrivalGraph, new Set(arrivalGraph.entrances.filter((id) => !notWayIn.has(id)))).rooms
         : arrivalGraph.rooms;
   const access = withMainEntrance(counted === doorGraph.rooms ? doorGraph : { ...doorGraph, rooms: counted }, inputs);
-  const circulation = computeCirculation(
+  // The columns stand in the way of a walk as furniture does (RM9.469), read once per storey.
+  const known = walks?.byStorey.get(ir);
+  const allowance = known ? undefined : storeyAllowance(walks?.plan);
+  const walk =
+    known ??
+    walkSolids(furnEls, columnEls, { rooms: roomEls, walls: ir.walls, doors: doorEls, openings: openingEls }, (n) =>
+      allowance!.take(n),
+    );
+  const unread = known ? known.omitted : walk.short ? allowance!.stop : undefined;
+  walks?.byStorey.set(ir, { ...walk, omitted: unread });
+  const walked = computeCirculation(
     roomEls,
     ir.walls,
     doorEls,
     openingEls,
-    furnEls,
+    walk.solids,
     // `arrivals` are this storey's own: given only where no door from the ground is (PS0.3).
     walkedFromShafts(arrivalGraph, arrivals, roomEls, ir),
     tol,
@@ -883,6 +896,7 @@ function summarizeStorey(
     voidEls.flatMap(voidPieces),
     arrivals,
   );
+  const circulation = walked && unread ? { ...walked, columns_omitted: unread } : walked;
 
   // Drawing extent: union of wall points and sized-element rectangles.
   let minX = Infinity,
@@ -1206,6 +1220,10 @@ export function summarizeResolved(
     byStorey: new Map<ResolvedPlan, FurnitureSummary[]>(),
     plan: levels.length > 1 ? { left: MAX_LINT_PLAN_STEPS } : undefined,
   };
+  const walks = {
+    byStorey: new Map<ResolvedPlan, WalkSolids & { omitted?: StepStop }>(),
+    plan: levels.length > 1 ? { left: MAX_LINT_PLAN_STEPS } : undefined,
+  };
   const bases = levels.map((l) => basisOf(l.ir));
   const perLevel: LevelSummary[] | undefined =
     levels.length > 0
@@ -1223,6 +1241,7 @@ export function summarizeResolved(
             bases[i],
             adjacencies,
             pieces,
+            walks,
             readers?.symmetry,
           );
           return { level: l.level, ...(l.name !== undefined ? { name: l.name } : {}), ...facts };
@@ -1242,6 +1261,7 @@ export function summarizeResolved(
     levels.length ? bases[0] : basisOf(ir),
     adjacencies,
     pieces,
+    walks,
     readers?.symmetry,
   );
   // RM9.2: on two or more storeys every caption leads with the building's figures; the top level

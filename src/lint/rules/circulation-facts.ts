@@ -60,6 +60,8 @@ import { mm, shortfall } from "../measure.js";
 import { MAX_ATTRIBUTION_MEASURES } from "../work.js";
 import { passableDoorWidthMm } from "./doors.js";
 import { cite } from "../rule-ref.js";
+import { walkOf } from "../standing-columns.js";
+import { solidFurniture } from "../../fixtures-catalog.js";
 
 const modelCache = new WeakMap<LintContext, CirculationModel | null>();
 const nearestCache = new WeakMap<LintContext, CirculationModel | null>();
@@ -139,7 +141,7 @@ function circulationOf(ctx: LintContext, from: "walk" | "nearest" = "walk"): Cir
     ctx.ir.walls,
     ctx.doors,
     ctx.openings,
-    ctx.furniture,
+    walkOf(ctx).solids,
     // The storey's own arrivals, given only where no door from the ground is (PS0.3).
     walkedFromShafts(access, ctx.building.arrivalShafts, ctx.rooms, ctx.ir),
     ctx.rules.tolMm,
@@ -271,6 +273,24 @@ function mainEntranceHint(ctx: LintContext, view: View, unreached: ReadonlySet<s
   return [parts.join(" ")];
 }
 
+/** What closes a walk on this storey: the grid goes around furniture and columns alike, and does not say
+ *  which of the two a blocked room is owed to. */
+function sealedBy(ctx: LintContext): string {
+  if (!walkOf(ctx).columns) return "furniture and its clearances";
+  return solidFurniture(ctx.furniture).length > 0
+    ? "furniture or columns, with their clearances,"
+    : "columns and their clearances";
+}
+
+/** The remedy for a pinch no door is named for. Whether a column can move is not in the plan. */
+function pinchRemedy(min: number, ctx: LintContext): string {
+  const left = `so ${mm(min)} mm of clear width survives.`;
+  if (!walkOf(ctx).columns) return `Or move the furniture pinching the route ${left}`;
+  return solidFurniture(ctx.furniture).length > 0
+    ? `Or move the furniture pinching the route, or lead the route clear of the columns, ${left}`
+    : `Or lead the route clear of the columns ${left}`;
+}
+
 function narrowRemedies(min: number, doors: readonly AccessEdge[] | null, ctx: LintContext): string[] {
   // A door on a stair landing may need the stair widened, the door, or both.
   const flights = [...new Set((doors ?? []).flatMap((e) => flightHint(e, min, ctx)))];
@@ -279,7 +299,7 @@ function narrowRemedies(min: number, doors: readonly AccessEdge[] | null, ctx: L
   return doors === null
     ? [
         `Widen the tightest door/opening on the way to at least ${mm(min)} mm.`,
-        `Or move the furniture pinching the route so ${mm(min)} mm of clear width survives.`,
+        pinchRemedy(min, ctx),
         "Or add a second way in (another door or a leafless `opening`) so the pinch is avoidable.",
       ]
     : [
@@ -408,7 +428,7 @@ function readingsWithRunsWidened(
     ctx.ir.walls,
     ctx.doors,
     ctx.openings,
-    ctx.furniture,
+    walkOf(ctx).solids,
     walkedFromShafts(view.access, arrivals, ctx.rooms, ctx.ir),
     ctx.rules.tolMm,
     ctx.verticals.map(widen),
@@ -661,7 +681,7 @@ function attributeBottlenecks(
       ctx.ir.walls,
       doors,
       openings,
-      ctx.furniture,
+      walkOf(ctx).solids,
       walkedFromShafts(access, ctx.building.arrivalShafts, ctx.rooms, ctx.ir),
       ctx.rules.tolMm,
       ctx.verticals,
@@ -980,7 +1000,7 @@ export const pathTooNarrow: LintRule = {
       const message =
         sealed > 0
           ? `From the main entrance the walk to ${nameOf(r)} squeezes to ${mm(sealed)} mm and stops there (${mm(shortfall(min, sealed))} mm below the ${mm(min)} mm minimum); ${tail}.`
-          : `From the main entrance the walk to ${nameOf(r)} is blocked: furniture and its clearances leave no gap at all (0 mm against the ${mm(min)} mm minimum); ${tail}.`;
+          : `From the main entrance the walk to ${nameOf(r)} is blocked: ${sealedBy(ctx)} leave no gap at all (0 mm against the ${mm(min)} mm minimum); ${tail}.`;
       const ids = (own.get(r.id) ?? []).map((id) => `\`${id}\``).join(", ");
       return {
         severity: "warning",
@@ -1008,7 +1028,7 @@ export const pathTooNarrow: LintRule = {
         const message =
           wayIn > 0
             ? `The walk from the entrance to ${nameOf(r)} squeezes to ${mm(wayIn)} mm and stops there — no way in is wider, so no route reaches the room (${mm(shortfall(min, wayIn))} mm below the ${mm(min)} mm minimum).`
-            : `The walk from the entrance to ${nameOf(r)} is blocked: furniture and its clearances leave no gap at all (0 mm against the ${mm(min)} mm minimum).`;
+            : `The walk from the entrance to ${nameOf(r)} is blocked: ${sealedBy(ctx)} leave no gap at all (0 mm against the ${mm(min)} mm minimum).`;
         out.push({
           severity: "warning",
           code: "W_PATH_TOO_NARROW",

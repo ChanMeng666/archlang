@@ -1,6 +1,6 @@
 /**
- * Where a storey's columns stand on the floor, for a check that asks what is in the way of a door's leaf
- * (card RM9.469).
+ * Where a storey's columns stand on the floor, for the checks that ask what is in the way: a door's
+ * leaf and the walking grid (card RM9.469).
  *
  * A column is often built into a wall, and the part of it inside the wall takes no floor the wall had
  * left. So each column is read as its rectangle less the straight wall bodies square to the page, their
@@ -11,12 +11,14 @@
  * is read at all, and the caller says so.
  */
 
+import { MAX_EVAL_STEPS } from "../expr.js";
 import { segmentsOfWall, type WallSegment } from "../geometry.js";
 import { costedOverlapIndex } from "../geometry/grid-index.js";
 import { RING_READS_PER_STEP } from "../geometry/polygon.js";
 import type { BBox } from "../geometry/rect.js";
-import type { RColumn, RDoor, ROpening, RWall } from "../ir.js";
+import type { RColumn, RDoor, RFurniture, ROpening, RRoom, RWall } from "../ir.js";
 import { hasColumnBox } from "../plugin-shape.js";
+import { DEFAULT_BODY_RADIUS_MM, navExtent } from "./nav-grid.js";
 
 /** A part of a column that no wall holds. A column cut by a wall can have several. */
 export interface ColumnPart {
@@ -144,4 +146,65 @@ export function columnParts(
     }
     return out;
   });
+}
+
+/** What {@link walkSolids} gives the walking grid. */
+export interface WalkSolids {
+  /** The furniture and, as pieces of their own, the parts of the columns that stand clear of the walls.
+   *  The very `furniture` list when there is none. */
+  solids: RFurniture[];
+  /** Is a part of a column among them? */
+  columns: boolean;
+  /** The allowance was short: `solids` holds no column, and one may stand in the way. */
+  short: boolean;
+}
+
+/**
+ * The solid things a walk goes around: `furniture`, and the columns ({@link columnParts}). Every walk of a
+ * storey (the facts, the drawn overlay, lint's re-measures and repair's guard) asks here, so they see the
+ * same floor. The grid cells each part's halo covers are taken from the allowance too, as every grid
+ * built on the storey visits them.
+ */
+export function walkSolids(
+  furniture: RFurniture[],
+  columns: readonly RColumn[],
+  storey: {
+    rooms: readonly RRoom[];
+    walls: readonly RWall[];
+    doors: readonly RDoor[];
+    openings: readonly ROpening[];
+  },
+  take: TakeSteps = ownAllowance(),
+): WalkSolids {
+  const ex = columns.length > 0 ? navExtent(storey.rooms) : null;
+  if (!ex) return { solids: furniture, columns: false, short: false };
+  const parts = columnParts(columns, storey.walls, [...storey.doors, ...storey.openings], take);
+  const cells = (parts ?? []).reduce((n, { rect }) => {
+    const across = (v: number, most: number): number =>
+      Math.min(most, Math.ceil((v + 2 * DEFAULT_BODY_RADIUS_MM) / ex.cell) + 3);
+    return n + across(rect.w, ex.nx) * across(rect.h, ex.ny);
+  }, 0);
+  if (parts === null || !take(Math.ceil(cells / RING_READS_PER_STEP)))
+    return { solids: furniture, columns: false, short: true };
+  if (parts.length === 0) return { solids: furniture, columns: false, short: false };
+  const pieces = parts.map(
+    ({ column, rect }): RFurniture => ({
+      kind: "furniture",
+      id: column.id,
+      category: "column",
+      at: { x: rect.x, y: rect.y },
+      size: { w: rect.w, h: rect.h },
+    }),
+  );
+  return { solids: [...furniture, ...pieces], columns: true, short: false };
+}
+
+/** One storey's own allowance, for a caller with no total over the storeys to draw on. */
+function ownAllowance(): TakeSteps {
+  let left = MAX_EVAL_STEPS;
+  return (steps) => {
+    if (steps > left) return false;
+    left -= steps;
+    return true;
+  };
 }

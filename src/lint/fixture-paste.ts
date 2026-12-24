@@ -72,6 +72,7 @@ import { wcZoneClear } from "./wc-front-zone.js";
 import type { LintContext } from "./context.js";
 import { drawStorey, type StoreyAllowance, storeyAllowance } from "./plan-steps.js";
 import { frontGapMm, WALL_COLLISION_SLACK_MM } from "./measure.js";
+import { onColumn } from "./standing-columns.js";
 
 export { WALL_COLLISION_SLACK_MM } from "./measure.js";
 
@@ -805,7 +806,7 @@ export function placementClear(
   const others = ctx.furniture.filter((f) => f !== self);
   if (others.some((f) => rectsOverlap(fr, rectOf(f)))) return false;
   if (ctx.columns.length > 0 && !takeFront(ctx, readSteps(ctx.columns.length))) return false;
-  if (ctx.columns.some((c) => hasColumnBox(c) && rectsOverlap(fr, rectOf(c)))) return false;
+  if (ctx.columns.some((c) => onColumn(fr, c))) return false;
   for (const d of ctx.doors) {
     pay?.(1);
     if (doorLeaves(d).some((s) => sectorIntersectsRect(s, fr, ctx.rules.swingClearanceMm))) return false;

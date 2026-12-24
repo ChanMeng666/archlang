@@ -15,9 +15,10 @@ import { buildDoorAccessGraph, DEFAULT_TOL, openRunsOf, outdoorsOf, roomBox } fr
 import { arrivalAccess, entranceInputs } from "../analyze/entrance.js";
 import { computeCirculationOverlay } from "../analyze/circulation-overlay.js";
 import { walkedFromShafts } from "../analyze/circulation.js";
+import { walkSolids } from "../analyze/column-parts.js";
 import { type ArrivingRun, verticalsOf } from "../vertical.js";
 import type { Point } from "../ast.js";
-import type { RDoor, RFurniture, ROpening, RRoom, RVoid, ResolvedPlan } from "../ir.js";
+import type { RColumn, RDoor, RFurniture, ROpening, RRoom, RVoid, ResolvedPlan } from "../ir.js";
 import type { Paint, RenderSizes, SceneNode } from "../scene.js";
 import type { Theme } from "../theme.js";
 import { voidPieces } from "../elements/void.js";
@@ -34,6 +35,7 @@ export function circulationOverlayNodes(
   const doors = ir.elements.filter((e): e is RDoor => e.kind === "door");
   const openings = ir.elements.filter((e): e is ROpening => e.kind === "opening");
   const furniture = ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
+  const columns = ir.elements.filter((e): e is RColumn => e.kind === "column");
   // The storey's floor voids, exactly as `describe()` and lint pass them: the drawn walks
   // and pinches must come from the grid the reported numbers were measured on.
   const voids = ir.elements.filter((e): e is RVoid => e.kind === "void").flatMap(voidPieces);
@@ -60,7 +62,7 @@ export function circulationOverlayNodes(
     ir.walls,
     doors,
     openings,
-    furniture,
+    walkSolids(furniture, columns, { rooms, walls: ir.walls, doors, openings }).solids,
     access,
     DEFAULT_TOL,
     undefined,
