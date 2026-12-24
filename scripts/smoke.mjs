@@ -242,22 +242,19 @@ function checkedRoute(path, assertions, tracePage) {
   };
 }
 
-/**
- * A `.md` path that does not exist must 404 and must NOT be labelled markdown. The `_headers`
- * rules are exact paths precisely so a missing page's HTML 404 is never typed `text/markdown`;
- * this is the post-deploy proof (`vitepress preview` ignores `_headers`, so no local server can
- * show it). A 404 is the expected answer, so it is fetched once, not through the retry envelope
- * (a network error alone is retried).
- */
-function missingMarkdownCheck() {
-  const path = "/__no-such-page__.md";
+/** Check a deliberate miss once. Only a network error merits a retry. */
+function missingRoute(path, expectation, redirect, checkHeaders) {
   return {
-    name: `${path} (404, not markdown)`,
+    name: `${path} (404, ${expectation})`,
     run: async (base) => {
       let res;
       for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
         try {
-          res = await fetch(base + path, { redirect: "follow", headers: { "user-agent": "archlang-smoke/1" } });
+          res = await fetch(base + path, {
+            redirect,
+            headers: { "user-agent": "archlang-smoke/1" },
+            signal: path.endsWith(".js") ? AbortSignal.timeout(DOCS_SCRIPT_TIMEOUT_MS) : undefined,
+          });
           break;
         } catch (e) {
           if (attempt === ATTEMPTS) throw new Error(`network error: ${e.message}`);
@@ -265,10 +262,8 @@ function missingMarkdownCheck() {
         }
       }
       await res.arrayBuffer();
-      const ct = res.headers.get("content-type") ?? "";
       if (res.status !== 404) throw new Error(`HTTP ${res.status}, expected 404`);
-      if (ct.toLowerCase().includes("markdown")) throw new Error(`the 404 is labelled "${ct}"`);
-      return [`404 ${ct}`];
+      return [`404 ${checkHeaders(res.headers)}`];
     },
   };
 }
@@ -382,7 +377,20 @@ export function docsChecks() {
     ...docsPageRoutes(syncSrc).map((p) =>
       route(p, contentType("text/markdown"), contentType("charset=utf-8"), nonEmpty()),
     ),
-    missingMarkdownCheck(),
+    // A missing page's HTML must escape the exact-path markdown rules in _headers.
+    missingRoute("/__no-such-page__.md", "not markdown", "follow", (headers) => {
+      const ct = headers.get("content-type") ?? "";
+      if (ct.toLowerCase().includes("markdown")) throw new Error(`the 404 is labelled "${ct}"`);
+      return ct;
+    }),
+    // Request a module directly, without a browser navigation header or a redirect to another 404.
+    missingRoute("/assets/__no-such-module__.js", "no-store", "manual", (headers) => {
+      const cache = headers.get("cache-control");
+      if (cache?.toLowerCase() !== "no-store") {
+        throw new Error(`Cache-Control is ${JSON.stringify(cache)}, expected no-store`);
+      }
+      return cache;
+    }),
     // GS-D7 (docs/seo.md § 5): a raw copy says noindex so its HTML twin is the search result,
     // and the HTML twin must not inherit it. `_headers` binds to the request path, so
     // only a served response shows either half.

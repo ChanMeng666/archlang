@@ -64,6 +64,7 @@ import { checkRoomOverlaps, CUT_SHORT } from "../ir/checks.js";
 import type { ResolvedPlan, RRoom, RVoid } from "../ir.js";
 import { r2 } from "../describe/shared.js";
 import { isBlockStair, isVertical, piecesOf } from "../vertical.js";
+import { joinedOf } from "./carried-roof.js";
 import { type HeadroomMeasure, isFloorMm2 } from "./headroom.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
 import { isOpenAir, rectOf, roomUses } from "./rooms.js";
@@ -257,11 +258,15 @@ function withheldOf(room: RRoom, m: HeadroomMeasure, st: Storey): Pick<WoflvRoom
   charge(3 * (room.poly?.length ?? 4));
   const ring = roomRing(room);
   // Floor past the line where a carried roof meets it is in no band either.
-  const past = (m.under ?? []).flatMap((c) => c.strips);
+  const past = (m.under ?? []).flatMap(
+    (c): Point[][] => joinedOf(c)?.under ?? c.strips.map(([x, y, x1, y1]) => rectRing({ x, y, w: x1 - x, h: y1 - y })),
+  );
   charge(st.candidates.length + (past.length > 0 ? st.cutters.length + 5 * past.length : 0));
-  const strips = past.map(([x, y, x1, y1]) => {
-    const box = { x, y, w: x1 - x, h: y1 - y };
-    return { rings: [rectRing(box)], box };
+  charge(past.reduce((n, r) => n + r.length, 0) - 4 * past.length);
+  const strips = past.map((r) => {
+    const [xs, ys] = [r.map((p) => p.x), r.map((p) => p.y)];
+    const [x, y] = [Math.min(...xs), Math.min(...ys)];
+    return { rings: [r], box: { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y } };
   });
   const cutters = past.length > 0 ? [...st.cutters, ...strips] : st.cutters;
   const by = st.candidates

@@ -26,7 +26,7 @@ import { MARGIN, type PenName, POCHE } from "../drawing/style.js";
 import { type Box, type Layer, type Mark, type Quad, type Seg, writeSvg } from "../drawing/svg.js";
 import { BESIDE_ROOF } from "../mesh/roof-beside.js";
 import { type CollectedMesh, collectMesh, OUTLINED_ROOF, PARTIAL_ROOF, roofsOver } from "../mesh/build.js";
-import { coversRoom } from "../mesh/roof.js";
+import { coversRoom, ROOF_BUILDUP_MM } from "../mesh/roof.js";
 import { flightsInEarth } from "../mesh/steps-place.js";
 import { hanging, openUnder, ringsOf } from "../mesh/site-ground.js";
 import { cutUnder, planArea } from "../mesh/slab.js";
@@ -40,7 +40,7 @@ import { inRing } from "../walls/ownership.js";
 import { type Band, type Look, toView, type View, viewLooks } from "./envelope.js";
 import { FAULT_ZH } from "./foot.js";
 import type { LineKind, ViewLine } from "./lines.js";
-import { sectionView, standsOn } from "./view.js";
+import { sectionView, standsOn, withRoofs } from "./view.js";
 
 export type SheetSide = "top" | "right" | "bottom" | "left";
 export type CompassSide = "north" | "east" | "south" | "west";
@@ -527,7 +527,27 @@ function notesOf(
 ): Words[] {
   const of = (rule: string): Assumption[] => rows.filter((a) => a.rule === rule);
   const out: Words[] = [];
-  const roofs = of(SLOPED_ROOF_RULE).length;
+  const drawn = of("section-roof-buildup-default").length > 0;
+  if (drawn)
+    out.push({
+      zh: `坡屋面按假定的竖向厚度 ${ROOF_BUILDUP_MM} mm 画成实体。`,
+      en: `Pitched roofs are drawn solid at an assumed thickness of ${ROOF_BUILDUP_MM} mm, measured upright.`,
+    });
+  const untold = of(SLOPED_ROOF_RULE).filter((a) => typeof a.value === "object");
+  for (const a of untold) {
+    const why = (a.value as { omitted: string }).omitted;
+    out.push({
+      zh: `坡屋面 ${a.id ?? ""} 未画：${FAULT_ZH[why] ?? why}。`,
+      en: `Pitched roof ${a.id ?? ""} is not drawn: ${why}.`,
+    });
+  }
+  const cheeks = of("section-omits-roof-cheek").length;
+  if (cheeks > 0)
+    out.push({
+      zh: `未画封住老虎窗两侧或翼部檐口侧面的板（${cheeks} 处屋面）。`,
+      en: `Not drawn: the boards that close the sides of a dormer or of a wing's eaves (roofs: ${cheeks}).`,
+    });
+  const roofs = of(SLOPED_ROOF_RULE).length - untold.length;
   const cut = cutUnderRoofs(c, storeys, rows);
   if (roofs > 0) {
     const at = drawnUpTo(c, rows).map((z) => levelFigure(z - zero));
@@ -602,6 +622,19 @@ function notesOf(
       zh: `楼梯平台上的门画低了，止于上一层之下：${landing} 扇。`,
       en: `Doors on a stair landing drawn too low, stopping under the storey above: ${landing}.`,
     });
+  // A wall or a post a piece of which breaks a condition of a sloping top (`footFault`) is drawn without that piece.
+  const said = new Set<string>();
+  for (const a of of("section-omits-not-collected")) {
+    const why = (a.value as { omitted?: string }).omitted;
+    const k = `${a.kind} ${a.id ?? ""} ${a.field} ${why}`;
+    if (!why || (a.kind !== "wall" && a.kind !== "column") || said.has(k)) continue;
+    said.add(k);
+    const [zh, en] = a.kind === "wall" ? ["墙", "Wall"] : ["柱", "Post"];
+    out.push({
+      zh: `${zh} ${a.id ?? ""} 未画全：${FAULT_ZH[why] ?? why}。`,
+      en: `${en} ${a.id ?? ""} is not drawn in full: ${why}.`,
+    });
+  }
   // A slab that stops under the roof carried onto its storey ends there in a wedge no view collects (card RM9.380).
   const wedges = of("section-omits-not-collected").filter((a) => a.kind === "slab").length;
   if (wedges > 0)
@@ -698,13 +731,18 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   const chosen = choose(source, ask, opts, scene, built.solids);
   if ("ok" in chosen) return chosen;
   const { view, said, name, title, ends } = chosen;
-  const looks = viewLooks(built.solids, view, MAX_VIEW_LOOKS);
+  // The pitched roofs and the walls up to them, where the view can take them; else as a plan whose roofs are not drawn
+  // (card RM9.452): a plan is refused only where that is over the limit too.
+  const whole = withRoofs(built);
+  const roofsDrawn = whole !== undefined && viewLooks(whole.solids, view, MAX_VIEW_LOOKS) <= MAX_VIEW_LOOKS;
+  const shownOf = roofsDrawn ? whole : built;
+  const looks = roofsDrawn ? 0 : viewLooks(built.solids, view, MAX_VIEW_LOOKS);
   if (looks > MAX_VIEW_LOOKS)
     return refuse(
       "E3D_VIEW_TOO_LARGE",
       `this view takes ${looks} looks, over the limit of ${MAX_VIEW_LOOKS}; nothing is drawn. Fewer walls, or fewer different heights, make it smaller`,
     );
-  const { bands, lines, assumptions } = sectionView(built, view);
+  const { bands, lines, assumptions } = sectionView(shownOf, view);
   const zero = zeroOf(scene, storeys);
   const ground = scene.meta.groundZ ?? 0;
   const section = view.kind === "section";
@@ -724,7 +762,20 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
         : "there is nothing to draw: nothing of the plan shows above the ground on this side",
     );
   const rows: Assumption[] = [...scene.meta.assumptions.filter((a) => GROUND_Z_RULES.has(a.rule)), ...assumptions];
-  const notes = notesOf(built, zero, ground, scene.levels, rows);
+  const notes = notesOf(shownOf, zero, ground, scene.levels, rows);
+  if (whole && !roofsDrawn) {
+    rows.push({
+      kind: "view",
+      field: "pitched_roofs",
+      value: { omitted: "too many sloping parts", limit: MAX_VIEW_LOOKS },
+      provenance: "derived",
+      rule: "section-roofs-over-limit",
+    });
+    notes.unshift({
+      zh: "本视图中倾斜的部分太多，坡屋面未画。",
+      en: "This view has too many sloping parts for its pitched roofs to be drawn.",
+    });
+  }
   const assume = (field: string, value: unknown, rule: string): void => {
     rows.push({ kind: "view", field, value, provenance: "default", rule });
   };
@@ -827,7 +878,7 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
     );
   // A storey inside its roof, with nothing of it drawn, has its floor's mark and no height into the empty air.
   const hidden = new Set(
-    built.roofStops.filter((r) => r.inside && !standsOn(built.solids, r.level)).map((r) => r.level),
+    shownOf.roofStops.filter((r) => r.inside && !standsOn(built.solids, r.level)).map((r) => r.level),
   );
   const standing = told.filter((l) => !hidden.has(l.level));
   const storeyHeights = standing.map((l) => ({ z0: l.elevation, z1: l.elevation + l.storeyHeight }));
