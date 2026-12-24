@@ -376,6 +376,11 @@ export interface Roof {
    */
   wall?: string;
   provenance: Provenance;
+  /**
+   * The written height of a flat roof's top above its storey's floor (`roof … eaves <mm>` with no pitch, card
+   * RM9.464). Absent on a flat roof without one, which lies on what carries it, and on every pitched roof.
+   */
+  top?: Um;
   /** The declared planes; present exactly when `form` is not `flat`. */
   planes?: RoofPlane[];
   /**

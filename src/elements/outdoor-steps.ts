@@ -15,7 +15,7 @@
 import type { OutdoorKind, OutdoorNode, OutdoorSteps, Point } from "../ast.js";
 import { OUTDOOR_KINDS, RAIL_SIDES } from "../ast.js";
 import { SIDE_NORMAL } from "../algebra/d4.js";
-import { failExpected, type TailClause } from "../clause-order.js";
+import { failExpected, isClause, type TailClause } from "../clause-order.js";
 import { evaluateIn } from "../evaluator.js";
 import type { Expr } from "../expr.js";
 import { rectCorners } from "../geometry.js";
@@ -39,14 +39,6 @@ const SAMPLE = { risers: 2, going: 300, drop: 340 } as const;
 
 /** Does anything stand after the last token read, on its line? */
 const onLine = (ctx: ParseCtx): boolean => ctx.peek().line === ctx.peek(-1).line;
-
-/** `word` as a clause here: the reading of a roof's clause words (`isClause`, `./roof.ts`), whose module this one
- *  cannot import without a cycle (a roof reads the walls, and a wall's soil band the ground). */
-function isClause(ctx: ParseCtx, word: string): boolean {
-  if (!onLine(ctx) || !ctx.isKeyword(word)) return false;
-  const after = ctx.peek(1).type;
-  return after !== "equals" && after !== "lparen";
-}
 
 /**
  * The clause, for the surface's order-free tail. `keep` takes the tree; a second copy is read past (`E_DUP_CLAUSE`).

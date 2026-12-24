@@ -780,7 +780,7 @@ async function route(req: Request, env: Env, ctx: ExecutionContext, assets: Host
     const svg = parseSvgPath(url.pathname);
     if (svg) return await handleSvg(req, url, env, ctx, assets, svg);
     if (url.pathname === "/" && (req.method === "GET" || req.method === "HEAD"))
-      return new Response(req.method === "HEAD" ? null : readMe(url.origin), {
+      return new Response(req.method === "HEAD" ? null : readMe(url.origin, assets), {
         headers: {
           "content-type": "text/markdown; charset=utf-8",
           "cache-control": "no-cache",

@@ -265,7 +265,8 @@ function markedPlugin<T extends ResolvedElement>(el: T): T {
 /** `el` as the core may write on it: a frozen plugin element that `e` gives a field to is copied
  *  (RM9.311), and every other one stays the plugin's own object, which it may look itself up by.
  *  `rewalled`: the built-in `rewall` runs on it. The writes are those of the resolve loop below:
- *  zone, file, `_placement` (`markPlacement`), `_idAuthored`, a derived rail. */
+ *  zone, file, `_placement` (`markPlacement`), `_idAuthored`, a derived rail; and what `settleLanding`
+ *  writes on a door on a stair landing. */
 function stampable<T extends ResolvedElement>(el: T, e: Entry, rewalled: boolean): T {
   const k = el.kind;
   const written =
@@ -275,6 +276,7 @@ function stampable<T extends ResolvedElement>(el: T, e: Entry, rewalled: boolean
     k === "room" ||
     k === "furniture" ||
     ((k === "door" || k === "window" || k === "opening") && (e.idAuthored || el._placement !== "relational")) ||
+    (k === "door" && el._landing !== undefined) ||
     (k === "outdoor" && (e.idAuthored || (rewalled && el.railDerived)));
   return written ? thawed(el) : el;
 }

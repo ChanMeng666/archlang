@@ -41,9 +41,6 @@ The resolved roof gains one optional number and no `surfaces`, so a reader that 
 - 3D: the adapter, `Roof` in `scene3d` (types, schema, validation), and `flatHeight`, which takes a written height first. A test each for section, elevation and roof plan.
 - Not in a first version: `describe()`, `lint()`, clear heights and the SVG, which read no height from a flat roof today.
 
-## For the owner
+## Decided
 
-Answered 2026-12-24 ([RM-D416](../rulings.md#rm-d416)): form **A**, and the height is the slab's **top**.
-
-1. Which form? Recommended: **A**.
-2. Is the height the slab's top or its underside? Recommended: the **top**, as on a pitched roof. The underside matches where an unwritten flat roof lies, but then `eaves 3700` would differ by 150 mm with and without a pitch.
+[RM-D416](../rulings.md#rm-d416), 2026-12-24: form **A**, and the height is the slab's **top**, as on a pitched roof.
