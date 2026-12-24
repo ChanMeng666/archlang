@@ -455,6 +455,38 @@ describe("bbox_outer at straight wall ends (RM9.460)", () => {
     expect(d.bbox_outer).toEqual({ w: 16000 + 100 + 115, h: 8000 + 150 + 150 });
   });
 
+  it("treats a two-point wall with close as a single run with two ends", () => {
+    const closed = `wall exterior thickness 300 { (0,0) (4000,0) close }
+  wall exterior thickness 100 { (4000,0) (4000,3000) }`;
+    expect(size(source(closed))).toEqual({ w: 4200, h: 3200 });
+  });
+
+  it("uses the exact axis-aligned face at a shared tip in either wall order", () => {
+    const walls = [
+      "wall exterior thickness 200 { (0,0) (2000,0) }",
+      "wall exterior thickness 200 { (2000,0) (3000,1000) }",
+      "wall exterior thickness 200 { (3000,1000) (3000,4000) }",
+    ];
+    const body = walls.join("\n  ");
+    expect(size(source(body))).toEqual({ w: 3200, h: 4200 });
+    expect(size(source([...walls].reverse().join("\n  ")))).toEqual({ w: 3200, h: 4200 });
+    const turned = `component unit() {\n  ${body}\n  }\n  place unit() as u at (0,0) rotate 90`;
+    expect(size(source(turned))).toEqual({ w: 4200, h: 3200 });
+  });
+
+  it.each([
+    ["obtuse", OBTUSE],
+    ["acute", ACUTE],
+    ["bevelled", NEEDLE],
+  ] as const)("matches the joined %s outline with unequal widths and alternating directions", (_name, pts) => {
+    const base = ring(pts, [300, 100, 200, 150, 250]);
+    const walls = base.map((w, i) => (i % 2 ? { ...w, pts: [...w.pts].reverse() } : w));
+    const drawn = loopBBox(outlineOf(walls).flat());
+    const box = size(plan(walls));
+    expect(box.w).toBeCloseTo(drawn.maxX - drawn.minX, 8);
+    expect(box.h).toBeCloseTo(drawn.maxY - drawn.minY, 8);
+  });
+
   it("includes the tip of a 45° mitre and excludes the square end of the diagonal", () => {
     const box = size(plan(ring(ACUTE, [200])));
     // At y = -100 the diagonal's outer face x + y = 6000 + 100√2 sets the right edge.
@@ -573,6 +605,8 @@ describe("every reader has the same corner", () => {
     const box = (ws: typeof standing) => loopBBox(wallBand(ws[0]!, new PointInterner())[0]!).maxX;
     expect(box(standing)).toBe(4050);
     expect(box(compile(at("", " status demolish")).scene!.walls!)).toBe(4150);
+    expect(describePlan(at("", "")).bbox_outer.w).toBe(4200);
+    expect(describePlan(at("", " status demolish")).bbox_outer.w).toBe(4300);
     // Drawn alone in the demolition outline, the pair still meets face to face.
     const gone = compile(at(" status demolish", " status demolish")).svg!;
     expect(gone).toContain("4050");

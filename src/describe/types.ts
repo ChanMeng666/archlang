@@ -697,7 +697,8 @@ export interface SheetSummary {
   scale_denominator: number;
   /** True when the denominator was chosen by auto-fit (the plan declared no `scale`). */
   scale_auto: boolean;
-  /** Does the BUILDING's outer-face extent fit the sheet's drawing area at this scale? */
+  /** Does the building fit at this scale? Sheet fit keeps square caps on straight
+   *  segments, so its extent can differ from `bbox_outer` at a two-wall corner. */
   fits: boolean;
   /**
    * `false` when **everything the plan draws** does not fit the sheet's drawing area at
@@ -817,8 +818,11 @@ export interface SceneSummary {
   /**
    * Overall extent in mm measured on the **outer wall faces** — the building as a
    * builder would quote it (a 7000×6000 centerline plan inside a 200 shell is
-   * 7200×6200 outside). Two straight wall ends use their drawn corner. Free ends
-   * and individual straight segments at a wall's own bends retain square caps.
+   * 7200×6200 outside). Where two straight wall ends form a mitre or bevel, it
+   * follows the drawn corner. Free straight ends keep square caps.
+   * The measurement can differ from the drawn outline and from `dims auto` at
+   * oblique bends within one wall, curved ends (measured without caps), T joints,
+   * junctions of three or more ends, in-line walls and walls too short for a mitre.
    * Use `bbox` for authoring coordinates and `bbox_outer` for the building's size.
    */
   bbox_outer: { w: number; h: number };

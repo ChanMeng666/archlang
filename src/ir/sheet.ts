@@ -60,9 +60,9 @@ import type {
 /**
  * The two extents a sheet is decided from.
  *
- * `building` is the outer-wall-face extent — what a builder and a GB/T overall dimension
- * see, and what the fit rule has always measured. `drawn` is that plus **everything else
- * the plan puts on the page**: every non-wall element's own registry `bounds()` (ground,
+ * `building` measures the outer wall faces with square caps on straight segments,
+ * including where two wall ends form a mitre or bevel in `describe().bbox_outer`.
+ * `drawn` adds every non-wall element's own registry `bounds()` (ground,
  * fences, roof eaves, a fixture pushed outside the shell, a stair landing) and the
  * `site … boundary` ring, which is a plan-level datum with no `ElementDef` of its own, then a
  * hand-written `dim`'s ink and the positioning `axes`, across their own direction (`across`).
@@ -70,11 +70,8 @@ import type {
  * `drawn` therefore CONTAINS `building` by construction, which is what makes
  * `fits === false ⟹ grown === true` a fact rather than a coincidence.
  *
- * Two things it deliberately is not. It is not `scene-build.ts`'s `planBounds`: the
- * building half is measured by {@link outerFaceBounds}, the same call `fits` uses, so the
- * new signal and the old one differ by their EXTENT and not by their ruler. And it takes
- * no wall band — the joinery is a rendering concern and this runs in `resolve()`, which
- * `describe()` and `lint()` both go through.
+ * Both fit checks start with the same square caps from {@link outerFaceBounds}.
+ * This runs in `resolve()`, before the renderer builds the wall joinery.
  */
 export function sheetExtents(
   elements: readonly ResolvedElement[],
@@ -257,8 +254,8 @@ export function axesDrawn(axes: readonly RAxis[] | undefined): Pick<SheetFitInpu
  * force. Returns undefined for a plan with no `paper` — the historical
  * reference-dimension sizing path, byte-for-byte unchanged.
  *
- * The fit is measured on the building's OUTER wall faces (what a builder and a GB/T
- * overall dimension see), against the sheet minus its margins, the `dims auto` chain
+ * Fit uses the building's outer wall faces with square caps on straight segments,
+ * measured against the sheet minus its margins, the `dims auto` chain
  * bands and positioning-axis bubbles, the bottom chrome band and the margin-table row
  * `schedule rooms` / `legend` occupy below it — the one rule in `src/sheet.ts`.
  *
