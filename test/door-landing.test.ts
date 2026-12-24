@@ -3,7 +3,7 @@
  * `docs/plans/product-roadmap/design/door-on-stair-landing.md`): where the door stands, what every
  * reading of it says, and what is refused. The figures are the reporter's: a 2350 mm basement, a
  * lower flight of 1300 and an upper of 1560, 13 risers, the landing after the sixth. The law for plans
- * without the clause is `test/door-landing-byte-identity.test.ts`.
+ * without the clause is `test/door-landing-byte-identity.test.ts`; what `lint` reads of it is `test/door-landing-checks.test.ts`.
  */
 
 import { describe as suite, expect, it } from "vitest";
@@ -16,7 +16,6 @@ import {
   type ElementDef,
   format,
   impact,
-  lint,
   planToJson,
   type ResolvedElement,
 } from "../src/index.js";
@@ -400,28 +399,26 @@ suite("a door on a stair landing: the other readers", () => {
     for (const body of ["door on ", "door id=at on "]) expect(at(body)).toContain("n");
     expect(at("door on ")).not.toContain("st6.landing");
     expect(at("window at (9430,150) width 1010 on ")).toContain("n");
+    // A second statement on the line starts afresh, whatever the first one is.
+    const [door, window] = ["door at (9430,150) width 1010", "window at (7600,150) width 600"];
+    for (const body of [`${door} door on `, `${door} window on `, `${door} opening id=o on `, `${door} ${window} on `])
+      expect(at(body)).not.toContain("st6.landing");
+    for (const body of [`${door} door on `, `${door} window on `, `${door} ${window} on `])
+      expect(at(body)).toContain("n");
+    for (const body of [`${window} ${door} on `, `${door} ${door} on `]) expect(at(body)).toEqual(["st6.landing"]);
+    // A name is no statement: a room, a wall or a category called `window`.
+    for (const body of [
+      "door between r and window on ",
+      "door at (9430,150) wall window on ",
+      "door on window at 2430 on ",
+      "door on opening at 2430 width 900 on ",
+    ])
+      expect(at(body)).toEqual(["st6.landing"]);
   });
 
   it("`describe --facts depends` lists the stair the door reads", () => {
     const s = describe(flat(`${WALL}\n  ${STAIR()}\n  ${DOOR}`), { facts: ["depends"] });
     expect(s.depends!.elements.find((e) => e.id === "front")!.on).toContain("st6");
-  });
-
-  it("lint reads no height of the door: the same findings as on the floor", () => {
-    // Which of the stair and access checks should read the landing is cards RM9.479 and RM9.480.
-    const said = (src: string) => lint(src).map((d) => [d.code, d.message]);
-    const same = (src: string) => expect(said(src)).toEqual(said(src.replaceAll(" on st6.landing", "")));
-    same(REPORTED);
-    // The leaf sweeps the high end of a second, straight stair, which a 2100 doorway passes under and
-    // one whose head is 3184.615 above the floor would not.
-    const second =
-      "component up() { stair id=s2 at (0,0) size 1000x3200 dir up }\n  place up() as u at (8900,-600) mirror y";
-    const src = flat(
-      `${WALL}\n  room id=q at (7000,-6000) size 4000x6000\n  ${second}\n  ${STAIR()}\n  ${DOOR.replaceAll("inward", "out")}`,
-    );
-    expect(errorsOf(src)).toEqual([]);
-    expect(said(src).map(([code]) => code)).not.toContain("W_SWING_OVER_STAIR");
-    same(src);
   });
 });
 
