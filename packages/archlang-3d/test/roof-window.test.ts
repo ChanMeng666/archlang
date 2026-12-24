@@ -241,8 +241,15 @@ describe("roof windows in the built roof", () => {
     try {
       const m = buildMesh(r.scene);
       expect(coverage.mock.calls.some(([p, , pay]) => p === ring && !!pay)).toBe(true);
-      expect(split.mock.calls.some(([p, holes]) => holes.length === 1 && p.outer.length === 4 &&
-        p.outer.some(([x]) => x === 2300 * MM) && holes[0]!.outer.some(([x]) => x === 2440 * MM))).toBe(true);
+      expect(
+        split.mock.calls.some(
+          ([p, holes]) =>
+            holes.length === 1 &&
+            p.outer.length === 4 &&
+            p.outer.some(([x]) => x === 2300 * MM) &&
+            holes[0]!.outer.some(([x]) => x === 2440 * MM),
+        ),
+      ).toBe(true);
       expect(omitted(m)).toEqual([["northLight", { omitted: "a chimney stands in it" }]]);
     } finally {
       coverage.mockRestore();

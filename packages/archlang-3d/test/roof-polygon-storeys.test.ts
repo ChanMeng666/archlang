@@ -659,7 +659,7 @@ describe("a room the roof only laps", () => {
   });
 
   it("compares a shorter roof ending exactly on the room line with the roof spanning both rooms (RM9.499)", () => {
-    for (const end of [4500, 4501]) {
+    for (const end of [4499, 4500, 4501]) {
       const pair = [roofTo(-650, end), roofTo(-650, 9650, 2980)];
       for (const roofs of [pair, [...pair].reverse()]) {
         const { mesh } = built(house(roofs.join("\n"), ROOMS));
@@ -715,6 +715,7 @@ describe("a room the roof only laps", () => {
     try {
       const field = roofField(over)!;
       expect(field.underside(level.walls.find((w) => w.id === "west")!.body)).toBeDefined();
+      expect(asked).toHaveBeenCalledWith(over[1]!.id);
       expect(asked.mock.calls.every(([id]) => id === over[1]!.id)).toBe(true);
     } finally {
       asked.mockRestore();

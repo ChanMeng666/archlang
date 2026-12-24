@@ -88,11 +88,13 @@ describe("a doorway's lining and casing (§2.1)", () => {
   it("charges the casing ends against the slab above the door (RM9.499)", () => {
     const shared = vi.spyOn(SlabCuts.prototype, "shared");
     try {
-      const m = mesh(plan(`level 1 height 2600 {
+      const m = mesh(
+        plan(`level 1 height 2600 {
         ${SHELL} ${ROOM} door id=d at (3000,4000) width 900 wall shell
         wall id=ch partition thickness 100 height 4200 { (500,500) (1100,500) (1100,1100) (500,1100) close }
       }
-      level 2 height 2600 { ${SHELL} ${ROOM} }`));
+      level 2 height 2600 { ${SHELL} ${ROOM} }`),
+      );
       expect(node(m, "L1/door:d:casing")).toBeDefined();
       expect(shared.mock.calls.some(([p]) => p.outer.some(([x]) => x === 2480 * MM))).toBe(true);
     } finally {

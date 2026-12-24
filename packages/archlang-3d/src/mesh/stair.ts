@@ -46,7 +46,10 @@ export function railObstacles(lv: Level, pay: (n: number) => boolean) {
       index.add({ wall, body, box: boxOf(body.outer) });
     }
   }
-  for (const { at: [x, y], size } of lv.columns)
+  for (const {
+    at: [x, y],
+    size,
+  } of lv.columns)
     index.add({ column: true, box: [x, y, x + size.w, y + size.h] });
   for (const opening of lv.openings) {
     if (!pay(opening.cut.length)) return;

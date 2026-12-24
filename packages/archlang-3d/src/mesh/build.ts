@@ -646,12 +646,18 @@ interface Stack {
   reason?: string;
 }
 
-/** A simple stack outline against one ring. Pay for the edge tables, then for the
- * actual stretches (a long edge may enter and leave the stack many times). */
+/** Keep the original edge-pair reservation for a stack check. A comb can need
+ * more than that: pay for every further stretch before asking about it. */
 function stackCovers(ring: Pt[], plan: Polygon, cuts: Pick<RoofCuts, "charge">): boolean | undefined {
-  if (!cuts.charge(ring.length + plan.outer.length)) return;
+  const edges = ring.length + plan.outer.length;
+  if (!cuts.charge(edges ** 2)) return;
+  let left = edges ** 2 - edges;
   let paid = true;
-  const covered = coveredBy(ring, [plan], (n) => (paid &&= cuts.charge(n)));
+  const covered = coveredBy(ring, [plan], (n) => {
+    if (left < n) paid = cuts.charge(n - left);
+    left = Math.max(0, left - n);
+    return paid;
+  });
   return paid ? covered : undefined;
 }
 
@@ -832,9 +838,12 @@ function toBuiltRoofs(scene: Scene3D, chimneys: Chimneys): void {
         const here = over(r, h);
         const whole = planArea([{ outer: h.plan.outer }]);
         if (here === undefined || here >= whole - OVERLAP_MIN_UM2) return true;
+        if (!chimneys.cuts.charge(lv.roofs.length)) return true;
         for (const o of lv.roofs) {
           const list = chimneys.get(o.ring) ?? [];
-          if (o === r || list.some((x) => x.level === h.level && x.wall === h.wall)) continue;
+          if (o === r) continue;
+          if (!chimneys.cuts.charge(list.length)) return true;
+          if (list.some((x) => x.level === h.level && x.wall === h.wall)) continue;
           if (!((over(o, h) ?? 0) > OVERLAP_MIN_UM2)) continue;
           const edges = probeEdges([o], chimneys.cuts);
           if (!edges || !chimneys.cuts.charge((edges + h.plan.outer.length) ** 2)) return true;
@@ -913,9 +922,12 @@ function openRoofs(
       if (chimneys.cuts.refused !== beforeChecks) {
         for (const { level, wall } of stacks)
           ledger.push({
-            kind: "roof", id: r.id, field: `opening(L${lv.level})`,
+            kind: "roof",
+            id: r.id,
+            field: `opening(L${lv.level})`,
             value: { level, wall, reason: "window check exceeds geometry budget" },
-            provenance: "default", rule: "roof-chimney-cut-unresolved",
+            provenance: "default",
+            rule: "roof-chimney-cut-unresolved",
           });
         continue;
       }
@@ -1120,7 +1132,9 @@ function proudUnder(
       for (const p of w.footprint) {
         // A closed stack holds no floor: the slab inside it is its own too.
         const before = cuts.refused;
-        const closed = w.heightAuthored && !!p.holes?.length &&
+        const closed =
+          w.heightAuthored &&
+          !!p.holes?.length &&
           !lv.floors.some((f) => stackCovers(f.polygon.outer, { outer: p.outer }, cuts) !== false);
         if (cuts.refused !== before) return null;
         out.push(closed ? { plan: { outer: p.outer }, closes: false } : { plan: p, closes: true });
@@ -1779,8 +1793,8 @@ function levelNodes(
     return top > tread || top >= (above ? Math.min(ceiling, lv.storeyHeight) : lv.storeyHeight);
   };
   for (const { s, order, rise, from } of climbs) {
-    /** The openings the balustrade's probe met, by the field of their row in the ledger. */
     probeLimit = false;
+    /** The openings the balustrade's probe met, by the field of their row in the ledger. */
     const beside = new Map<string, Assumption>();
     const solidAt = (p: Pt, z: number, at: string, alone?: "wall"): boolean => {
       // Over the storey's floor, as a sill and a head are.
@@ -1819,7 +1833,10 @@ function levelNodes(
     const solid = stairDetail(s, stairFloor, rise, solidAt);
     if (probeLimit)
       ledger.push({
-        kind: "stair", id: s.id, field: "balustrade", provenance: "default",
+        kind: "stair",
+        id: s.id,
+        field: "balustrade",
+        provenance: "default",
         value: "unread stretches taken as closed: exceeds the geometry budget",
         rule: "stair-side-unresolved",
       });
@@ -2372,8 +2389,12 @@ function levelNodes(
     const fallback = () => {
       if (!unresolved)
         ledger.push({
-          kind: o.kind, id: o.id, field: `trim(L${lv.level})`, value: "local height check exceeds geometry budget",
-          rule: "trim-top-unresolved", provenance: "default",
+          kind: o.kind,
+          id: o.id,
+          field: `trim(L${lv.level})`,
+          value: "local height check exceeds geometry budget",
+          rule: "trim-top-unresolved",
+          provenance: "default",
         });
       unresolved = true;
       return wallHeight.get(o.host) ?? host.height;

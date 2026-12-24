@@ -8,6 +8,15 @@ import { SlabCuts } from "./slab-cuts.js";
 import { solidSteps } from "./steps.js";
 import { isNothing } from "./terrain.js";
 
+const unresolved = (id: string, level: number): Assumption => ({
+  kind: "outdoor",
+  id,
+  field: `open(L${level})`,
+  value: "not cut: it is whole over what stays at the floor under it",
+  provenance: "default",
+  rule: "outdoor-ground-cut-unresolved",
+});
+
 /**
  * Opens the surfaces on a flat ground higher than a floor over what stays at that floor, as `StepsPlace.open` does
  * over steps: a deck, a balcony, a surface that was not cut, or a yard of a storey that is not at the ground. One
@@ -22,14 +31,24 @@ export function openOverFloor(
   const ledger: Assumption[] = [];
   // Settled before any part is changed.
   const stays = levels.flatMap((lv, i) =>
-    // StepsPlace cuts the landing along with its flight and records one row for the two.
-    // Cutting it here first would hide an opening over only the landing from that ledger.
-    lv.outdoor.flatMap((o) => (grounds[i]?.parts.has(o.id) || solidSteps(o) ? [] : [{ e: lv.elevation, polygon: o.polygon }])),
+    lv.outdoor.flatMap((o) =>
+      grounds[i]?.parts.has(o.id) ? [] : [{ e: lv.elevation, polygon: o.polygon, steps: !!solidSteps(o) }],
+    ),
   );
   for (const [i, lv] of levels.entries()) {
     const ground = grounds[i];
     if (!ground) continue;
-    const under = stays.filter((s) => s.e < ground.flat).map((s) => s.polygon);
+    const under: Polygon[] = [];
+    const landings: Polygon[] = [];
+    if (!cuts.charge(stays.length)) {
+      for (const { id } of lv.outdoor) if (ground.parts.has(id)) ledger.push(unresolved(id, lv.level));
+      continue;
+    }
+    for (const s of stays) {
+      if (s.e >= ground.flat) continue;
+      under.push(s.polygon);
+      if (s.steps) landings.push(s.polygon);
+    }
     if (under.length === 0) continue;
     for (const { id } of lv.outdoor) {
       const part = ground.parts.get(id);
@@ -40,17 +59,15 @@ export function openOverFloor(
       const off = cut.flatMap((s): Polygon[] => s?.clear ?? []).filter((p) => !isNothing(p));
       // A piece whose outlines touch in a point is no prism.
       if (cut.includes(null) || off.some((p) => !prism(p, 0, 1)))
-        ledger.push({
-          kind: "outdoor",
-          id,
-          field: `open(L${lv.level})`,
-          value: "not cut: it is whole over what stays at the floor under it",
-          provenance: "default",
-          rule: "outdoor-ground-cut-unresolved",
-        });
+        ledger.push(unresolved(id, lv.level));
       else if ([part.on, off, part.under, part.past, part.raised].every((p) => !p?.length))
         ground.keep(id, "nothing of it is left on the ground");
-      else ground.parts.set(id, { ...part, off });
+      else {
+        // Keep the original one-pass cut, including its fallback for a mat wholly on a landing.
+        const openedOverSteps = part.openedOverSteps || (landings.length > 0 &&
+          flat.some((p) => landings.some((q) => (cuts.shared(p, q) ?? 0) > 0)));
+        ground.parts.set(id, { ...part, off, openedOverSteps });
+      }
     }
   }
   return ledger;

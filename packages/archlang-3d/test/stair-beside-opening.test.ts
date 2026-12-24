@@ -172,9 +172,25 @@ describe("a wall beside the climb, by where it ends (card RM9.440)", () => {
     built(plan(`wall id=low partition thickness 100 ${height} { (1110,${y0}) (1110,${y1}) }\n${what}`, stair));
   const RIGHT = "side(flight 1, right)";
 
+  it("reports an unread side when the obstacle query cannot be paid", () => {
+    const near = BoxIndex.prototype.near;
+    const probe = vi.spyOn(BoxIndex.prototype, "near").mockImplementation(function (this: BoxIndex<never>, box) {
+      if (box[2] - box[0] === 2 && box[3] - box[1] === 2) return undefined;
+      return near.call(this, box);
+    });
+    try {
+      expect(built(plan("")).assumptions.filter((a) => a.rule === "stair-side-unresolved")).toMatchObject([
+        { id: "steps", provenance: "default" },
+      ]);
+    } finally {
+      probe.mockRestore();
+    }
+  });
+
   it("reads only local obstacles on the 12 treads past the middle probe (RM9.499)", () => {
-    const far = Array.from({ length: 100 }, (_, i) =>
-      `wall id=p${i} partition thickness 100 { (${9000 + 300 * i},0) (${9000 + 300 * i},5000) }`,
+    const far = Array.from(
+      { length: 100 },
+      (_, i) => `wall id=p${i} partition thickness 100 { (${9000 + 300 * i},0) (${9000 + 300 * i},5000) }`,
     ).join("\n");
     const read = vi.spyOn(BoxIndex.prototype, "near");
     try {

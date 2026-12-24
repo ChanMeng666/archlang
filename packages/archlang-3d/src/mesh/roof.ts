@@ -122,7 +122,7 @@ export function roofsOver(lv: Level, levels: readonly Level[]): Overhead[] {
     const lower = (ps: readonly RoofPlane[]) => ps.map((p) => ({ ...p, z: p.z.map((z) => z - c.drop) }));
     const planes = lower(c.planes ?? r.planes);
     const seams = new Set(c.planes ? valleysOf(r) : []);
-    const wings = roofs.filter(
+    const wings = !seams.size ? [] : roofs.filter(
       (o, k) =>
         !lv.carried?.some((d) => d.level === c.level && d.roof === k) && valleysOf(o).some((key) => seams.has(key)),
     );
@@ -1423,7 +1423,7 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
       set.add(j);
       neighbours.set(i, set);
     };
-    roofs.forEach((r, i) => ids.set(`${r.level}/${r.id}`, i));
+    for (const [i, r] of roofs.entries()) ids.set(`${r.level}/${r.id}`, i);
     roofs.forEach((r, i) => {
       for (const id of r.higherWith ?? []) {
         const j = ids.get(`${r.level}/${id}`);
