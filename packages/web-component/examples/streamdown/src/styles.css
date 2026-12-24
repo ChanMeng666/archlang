@@ -143,3 +143,27 @@ h1 {
     12px ui-monospace,
     monospace;
 }
+.receipt {
+  margin: 8px 0 0;
+  padding: 10px;
+  border: 1px solid #c9c9d1;
+  border-left: 4px solid #8a6d1f;
+  border-radius: 6px;
+  background: #fff;
+}
+.receipt[data-next="continue"] {
+  border-left-color: #2c6e49;
+}
+.receipt[data-next="reject"] {
+  border-left-color: #a03030;
+}
+.receipt pre {
+  margin: 6px 0;
+  font: inherit;
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.receipt summary {
+  font-size: 13px;
+}

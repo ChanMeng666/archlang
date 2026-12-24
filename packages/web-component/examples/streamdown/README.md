@@ -136,9 +136,50 @@ hold a plan that meets the same brief, so no check can say which one the person 
 no button. A plan that does not draw cannot be chosen, and that includes one that imports a file,
 because a reply holds only the one source. The button needs Web Crypto (HTTPS or localhost).
 
-This page's "model" is a script that knows one edit ([`src/two-desks.mjs`](src/two-desks.mjs)), and
+This page's "model" is a script that knows two edits ([`src/two-desks.mjs`](src/two-desks.mjs)), and
 its answers live only in the page: after a reload the two first replies come back and an answer does
 not, so an answer chosen before the reload is asked about again. A real host reads its own transcript.
+
+## What the answer did to the agreement
+
+Under each answer the page shows a receipt ([`src/agreement.ts`](src/agreement.ts), no React or DOM;
+[`src/receipt-ui.tsx`](src/receipt-ui.tsx) draws it). It keeps three questions apart: did the plan
+draw, is its own strict check clean, and does it still do what was agreed. Move the partition 400 mm
+and delete `keep min clear lounge 3600`, and the first two say yes: the picture is the same, byte for
+byte, as with the minimum, and nothing complains. So the agreement (`AGREEMENT` in
+[`src/two-desks.mjs`](src/two-desks.mjs)) is kept outside every plan and measured on its own. Send
+"Make the study 400 mm wider." to see it: the scripted answer drops the minimum on purpose.
+
+- **The verdict** is `continue`, `reject` (the agreement is broken: go back to the parent, nobody has
+  to be asked) or `ask` (only a person can settle it: a new finding, something not checked, or a person
+  who confirms every plan). Its reasons come first.
+- **Only a person's words change the agreement.** A lower, softer, moved or missing minimum is
+  reported. A person's revision or withdrawal is shown beside the original words and respected; an
+  agent's stays a proposal.
+- **One basis is measured**, the shorter clear span between wall faces, whichever way it runs. A width
+  in a direction or on centrelines is "not checked", never credited to that figure. How a window opens
+  stays an open question: a symbol does not say.
+- **What else changed** is `impact`'s own answer: changed, stayed, new, cleared, and what it did not
+  compare. When the parent was chosen over another plan, the receipt says whether what set it apart is
+  still there.
+- **One text for both readers.** `writeReceipt` gives the words and a JSON record of the same receipt;
+  `readReceipt` returns the record only if the words and the verdict can be made again from it and the
+  parent's source matches its hash. That catches a careless edit; it is not a signature. The receipt
+  holds the parent's source, so it is as private as the plan. It chooses nothing, and permits nothing
+  but starting the next edit: not sending, sharing or overwriting.
+- **Several candidates**: `pick` takes the best by the host's preference, the first of equals, without
+  asking.
+
+Give `explain` the tools the host has. `coreTools` runs the compiler; `mcpTools` calls an ArchLang MCP
+server by the names in its `tools/list`. A tool that is absent or fails leaves its part "not checked",
+and lint alone never lets a plan through: it does not see a broken minimum.
+
+The pinned compiler, 1.74.1, cannot measure a clear span a plan does not state (1.75.0 can). Here the
+figure is read from the plan's own minimum while there is one; once it is dropped, the receipt says
+that it is missing and that the span was not checked. The checks run in a worker with its own copy of
+the compiler, fetched after the first answer.
+
+No person and no model has tried this receipt; what it says is checked by the repository's tests.
 
 ## What `npm run verify` checks
 
@@ -165,17 +206,20 @@ and a screenshot per width.
   selected without storing the plan text. The drawing, the copy, the file and the request's parent
   are all A. Two clicks send one edit. Without host context the copied request holds the chosen
   source. Cancelling clears the choice.
+- The answer to the desk edit gets a receipt that lets it continue with 250 mm spare; the one that
+  dropped the minimum draws, and its receipt refuses it and names what else changed and what is open.
 - `npm run dev` draws both plans.
 
 ## Measured on this example (not a product budget)
 
 Module requests in the production build (`vite build`), gzip level 9, as `verify` recorded them
-on 2026-12-23. They are this example's numbers, with Streamdown's own bundle in them; they set no
+on 2026-12-24. They are this example's numbers, with Streamdown's own bundle in them; they set no
 budget for ArchLang.
 
 | Page state | Scripts requested | Raw | Gzip |
 |---|---|---:|---:|
-| A reply with no plan | the app (React, Streamdown, the `#continue` page), Streamdown's code highlighter | 855,742 B | 258,854 B |
+| A reply with no plan | the app (React, Streamdown, the `#continue` page), Streamdown's code highlighter | 862,718 B | 261,373 B |
 | Added by the first plan | `arch-plan` (the element), the ArchLang compiler (`slim-core`) | 1,166,362 B | 398,375 B |
 
-The compiler arrives once per page, with the first complete plan; later plans add no request.
+The compiler arrives once per page, with the first complete plan; later plans add no request. The worker that
+makes receipts is one more file (about 2.0 MB raw, 673 kB gzip), requested only after an answer on `#continue`.
