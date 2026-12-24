@@ -46,7 +46,7 @@ import {
   requiresWall,
 } from "../../fixtures-catalog.js";
 import type { LintContext, LintRule } from "../context.js";
-import { isWc, roomOf } from "../clearance-measure.js";
+import { aboveAt, isWc, roomOf } from "../clearance-measure.js";
 import {
   chargeFixtureReads,
   checksAppliances,
@@ -806,10 +806,14 @@ function collisionHint(
   }
   // A door on a stair landing stands above the piece: the low parts of the stairs do not (RM9.491).
   const low = lowStairs(ctx);
+  if (low === null) return generic; // not read, so no place can be called clear, nor all of them taken
   chargeSteps(low.length);
   for (const z of low) obstacles.push(z);
   for (const door of ctx.doors) {
-    if (door.on) continue;
+    if (door.on) {
+      chargeSteps(ctx.verticals.length);
+      if (aboveAt(door, fr, ctx.verticals)) continue;
+    }
     const landing = doorLandingRect(door, ctx.rules.doorwayLandingMm);
     if (landing) obstacles.push(landing);
     for (const sw of doorLeaves(door)) {

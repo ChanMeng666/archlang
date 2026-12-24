@@ -655,7 +655,7 @@ function attributeBottlenecks(
   type Measured = { readings: ReadonlyMap<string, number>; own: ReadonlyMap<string, number> };
   const measure = (wider: ReadonlyMap<string, number>, own: ReadonlyMap<string, readonly AccessEdge[]>): Measured => {
     // A stair widened with a door on its landing takes the floor of its new width (RM9.491).
-    const stairs = new Map<string, NonNullable<ReturnType<typeof widenedStair>>>();
+    const stairs = new Map<string, Exclude<ReturnType<typeof widenedStair>, "unproved" | null>>();
     const want = flightWidth(min, ctx);
     const doors = ctx.doors.map((d) => {
       if (!wider.has(d.id)) return d;
@@ -663,6 +663,7 @@ function attributeBottlenecks(
       if (!d._foot || !d.on) return { ...d, width };
       const v = ctx.verticals.find((x): x is RStair => x.kind === "stair" && x.id === d.on!.stair);
       const grown = v && widenedStair(v, d._foot, want);
+      if (grown === "unproved") return d; // read as drawn, which proves nothing for it
       if (grown) stairs.set(v.id, grown);
       return { ...d, width, _foot: { ...(grown?.foot ?? d._foot), width: Math.max(d._foot.width, want) } };
     });

@@ -74,6 +74,7 @@ import type { RColumn, RDoor, RFurniture, ROpening, ResolvedLevel, ResolvedPlan,
 import { lex } from "./lexer.js";
 import { ADVISORY_CODE_PROFILES, DEFAULT_RULESET, LINT_CODE_LAYERS, LINT_PROFILES, LINT_RULES } from "./lint.js";
 import {
+  aboveAt,
   isCookingSurface,
   isShort,
   isWc,
@@ -522,9 +523,9 @@ export function furnishStage(
       ...flightsThrough(storeys, i),
     ];
     const gaps = floorGaps(st);
-    // A door on a stair landing stands above what is put on the floor (RM9.491).
-    const floorDoors = doors.filter((d) => !d.on);
-    const floorPassages = [...floorDoors, ...openings];
+    /** Is `r` on the floor under the stair landing the door stands on (RM9.491)? */
+    const above = (d: RDoor | ROpening, r: BBox): boolean => aboveAt(d, r, lintCtx.verticals);
+    const passages = [...doors, ...openings];
     const { parts } = floorColumns(lintCtx);
     const take = ownAllowance();
     /** Is the piece off every column, and its front not closed by one, as `W_FURNITURE_OVERLAP` and
@@ -573,8 +574,9 @@ export function furnishStage(
           room,
           walls,
           segs,
-          floorPassages,
-          floorDoors,
+          passages,
+          doors,
+          above,
           offColumns,
           exits.filter((x) => x.room === room.id),
           stairs,
@@ -1451,6 +1453,8 @@ class Site {
     segs: WallSegment[],
     private readonly passages: ReadonlyArray<RDoor | ROpening>,
     private readonly doors: readonly RDoor[],
+    /** Is a rectangle on the floor under the landing a door stands on? */
+    private readonly above: (d: RDoor | ROpening, r: BBox) => boolean,
     /** Is a piece off the storey's columns, and its front open past them? */
     private readonly offColumns: (p: Placed) => boolean,
     /** The clear floor inside this room's exterior exits. */
@@ -1686,7 +1690,7 @@ class Site {
       ...placed.flatMap((q) => (q.strip ? [q.rect, q.strip] : [q.rect])),
       ...this.passages.flatMap((d) => {
         const r = doorLandingRect(d, LANDING_MM);
-        return r && this.floors.some((f) => rectsOverlap(r, f)) ? [r] : [];
+        return r && this.floors.some((f) => rectsOverlap(r, f) && !this.above(d, f)) ? [r] : [];
       }),
       ...this.exits.map((x) => x.strip),
     ];
@@ -1876,10 +1880,11 @@ class Site {
     }
     for (const d of this.passages) {
       const landing = doorLandingRect(d, LANDING_MM);
-      if (landing && rectsOverlap(landing, p.rect)) return false;
+      if (landing && rectsOverlap(landing, p.rect) && !this.above(d, p.rect)) return false;
     }
     for (const d of this.doors)
-      for (const swing of doorLeaves(d)) if (sectorIntersectsRect(swing, p.rect, SWING_MM)) return false;
+      for (const swing of doorLeaves(d))
+        if (sectorIntersectsRect(swing, p.rect, SWING_MM) && !this.above(d, p.rect)) return false;
     for (const x of this.exits) {
       if (!rectsOverlap(x.strip, p.rect)) continue;
       const hit = [p.rect, ...placed.map((q) => q.rect)].filter((r) => rectsOverlap(x.strip, r));

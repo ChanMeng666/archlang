@@ -3,6 +3,8 @@
  * measured again with a wider stair (card RM9.491). Every distance is worked out by hand from the source.
  */
 import { describe as suite, expect, it } from "vitest";
+
+import { type ElementDef, registerElement } from "../src/registry.js";
 import { applyFixes, compile, describe, finish, type FixSuggestion, lint } from "../src/index.js";
 
 const one = (...body: string[]): string => `plan "F" {\n  units mm\n  height 2350\n    ${body.join("\n    ")}\n}\n`;
@@ -50,11 +52,20 @@ suite("a column in a doorway's approach (RM9.491)", () => {
     expect(blocked(moved(src, w!.fixes!))).toEqual([]);
   });
 
-  it("a piece's own fix no longer moves the door in front of a column", () => {
-    const src = one(SHELL, FLOOR, door(), "furniture sofa at (2000,200) size 800x900", column(3700, 150));
+  it("a piece's own fix moves the opening past a column as well", () => {
+    // The piece ends at x 2800, so the nearest place is 2800 to 3700, but the column starts at 3600. Past the
+    // column, which ends at 3900, the centre is at 4350; left of the piece it is at 1550, farther off.
+    const src = one(
+      SHELL,
+      FLOOR,
+      "opening id=d on n at 3000 width 900",
+      "furniture sofa at (2000,200) size 800x900",
+      column(3600, 150),
+    );
     const [w] = blocked(src);
     expect(w!.message).toContain('"sofa"');
-    for (const f of w!.fixes ?? []) expect(blocked(moved(src, [f]))).toEqual([]);
+    expect(w!.fixes!.map((f) => f.edits[0]!.newText)).toEqual(["at 4350"]);
+    expect(blocked(moved(src, w!.fixes!))).toEqual([]);
   });
 
   it("is named before a piece, which could move and leave the doorway blocked", () => {
@@ -103,6 +114,32 @@ suite("a column in a doorway's approach (RM9.491)", () => {
     });
     const wide = one(SHELL, FLOOR, "opening id=o on n at 3000 width 2400", column(2900, 300));
     expect(facts(wide)[0]!.stretch).toEqual({ clear_mm: 1100, need_mm: 1200, pieces: [], columns: ["c"] });
+  });
+});
+
+suite("a column that could not be read (RM9.491)", () => {
+  it("is said of every doorway in the facts, a landing door too, never read as none", () => {
+    // A plugin's column that gives no size: what it blocks is not known.
+    const round = registerElement({
+      kind: "column",
+      keyword: "column",
+      idPrefix: () => "column",
+      parse(ctx: any) {
+        const kw = ctx.eatKeyword("column");
+        ctx.eatKeyword("at");
+        return { kind: "column", id: "", at: ctx.parsePoint(), line: kw.line };
+      },
+      resolve: (n: any, ctx: any) => ({ kind: "column", id: ctx.id, at: ctx.evalPt(n.at), r: 200 }),
+      bounds: (e: any) => [e.at],
+      render: () => [],
+    } as unknown as ElementDef);
+    const src = one(WALLS, HALL, stair(), front(9430), "door id=side on w at 3000 width 900", "column at (6000,6000)");
+    const { doorways } = describe(src, { facts: ["clearances"], plugins: [round] }).clearances!;
+    const unread = { need_mm: 300, blocked_by: null, columns_unread: true };
+    expect(doorways.map((d) => [d.id, d.approach, d.unmeasured])).toEqual([
+      ["front", unread, undefined],
+      ["side", unread, undefined],
+    ]);
   });
 });
 
@@ -161,6 +198,30 @@ suite("a door on a stair landing in the hints (RM9.491)", () => {
       expect(found(after, code)).toEqual([]);
   });
 
+  it("but not on the far side of the wall, where the next room is entered at floor level", () => {
+    // Behind the wall the door takes 5130 to 6030 along it, and its leaf sweeps from there: the nearest place
+    // is on the other side of the stub, 750 mm off.
+    const far = one(
+      WALLS,
+      HALL,
+      "room id=nb at (4150,-4000) size 6700x4000",
+      stair(),
+      front(9430),
+      "wall id=p partition thickness 100 { (8550,0) (8550,-900) }",
+      "furniture shelf id=sh against wall n offset 5000 size 900x300 in nb",
+    ).replace("height 2350", "height 4700");
+    expect(hint(far)).toBe("4200");
+  });
+
+  it("and gets no position when the storey has too many stairs to read", { timeout: 30_000 }, () => {
+    // 2200 more stairs and 2200 openings off to the side pass the stair rules' work budget.
+    const far = `for i in 0..2200 { stair at (40000+i*2000,40000) size 1000x3000 dir up }
+      for i in 0..2200 { opening at (40000+i*2000,90000) width 900 }`;
+    const wide = one(WALLS, HALL, stair(), front(9430), stub(8550), shelf(5000), far);
+    const said = found(wide, "W_FURNITURE_WALL_COLLISION")[0]!.hints!.join(" ");
+    expect(said).not.toMatch(/`offset \d+`|no position/);
+  });
+
   it("and is sent clear of the stair where it is not", () => {
     const low = one(WALLS, HALL, stair(), front(9430), stub(8550), shelf(5000));
     // The landing starts at 8300, 4450 along the wall: the 900 mm shelf ends there.
@@ -197,6 +258,31 @@ suite("the walk measured again with a wider stair (RM9.491)", () => {
     expect(narrow(1100)[0]!.hints).toContain(PROMISE);
     expect(narrow(1100, toward)).toEqual([]);
     expect(narrow(1100, stair(900))).toEqual([]);
+  });
+
+  it("nothing is promised for a stair whose second flight runs across the first", () => {
+    // Widened, the second flight pushes the landing and the foot 100 mm out, toward the shelf at y 3000.
+    const corner = (w: number) => `stair id=st6 dir up width ${w} {
+      flight at (8300,${300 + w}) size ${w}x1300
+      landing at (8300,300) size ${w}x${w}
+      flight at (${8300 + w},300) size 1560x${w}
+    }`;
+    const plan = (w: number) =>
+      lint(
+        ok(
+          one(
+            WALLS,
+            HALL,
+            corner(w),
+            "door id=front at (8700,150) width 700 wall n on st6.landing",
+            "furniture shelf at (4150,3000) size 6700x600",
+          ),
+        ),
+        { ruleset: { minPathClearWidthMm: 900 } },
+      ).filter((d) => d.code === "W_PATH_TOO_NARROW");
+    expect(plan(800)).toHaveLength(1);
+    expect(plan(800)[0]!.hints).not.toContain(PROMISE);
+    expect(plan(900)).toHaveLength(1);
   });
 
   it.each(["", "rotate 90", "mirror x"])("no route crosses the flight, %s", (how) => {
@@ -241,6 +327,18 @@ suite("the walk measured again with a wider stair (RM9.491)", () => {
     const shut = (y: number, piece = "") => found(well(y, piece), "W_ROOM_NO_CLEAR_PATH");
     expect(shut(4500, "furniture sofa at (8150,3400) size 1400x700")).toHaveLength(1);
     expect(shut(4500)).toEqual([]);
+    // A sofa over the whole foot leaves nobody a place to step off, and little floor besides.
+    const small = one(
+      WALLS,
+      "room id=kg at (8300,300) size 2260x4000",
+      stair(),
+      "door id=front at (9430,150) width 1010 wall n on st6.landing",
+      "furniture sofa at (8300,3350) size 2260x900",
+    );
+    expect(found(small, "W_ROOM_NO_CLEAR_PATH")).toHaveLength(1);
+    expect(
+      found(small.replace("(8300,3350) size 2260x900", "(8300,3700) size 2260x600"), "W_ROOM_NO_CLEAR_PATH"),
+    ).toEqual([]);
     // A stairwell drawn round the stair has little floor of its own: no piece is to blame.
     expect(shut(3100)).toEqual([]);
   });
@@ -258,6 +356,24 @@ suite("`finish` stands no piece against a column (RM9.491)", () => {
     expect(found(out, "W_FURNITURE_OVERLAP")).toEqual([]);
     return out.match(/furniture (\w+)[^\n]*/g) ?? [];
   };
+  it("and keeps off a landing door on the far side of its wall, where the floor is its own", () => {
+    const src = one(
+      WALLS,
+      HALL,
+      stair(),
+      front(9430),
+      `room id=nb at (8000,-3300) size 2850x3300 label "Bedroom" uses bedroom`,
+      "wall id=e exterior thickness 300 { (11000,0) (11000,-3450) }",
+      "wall id=g exterior thickness 300 { (11000,-3450) (7850,-3450) }",
+      "wall id=e2 exterior thickness 300 { (7850,-3450) (7850,0) }",
+      "door id=side on e2 at 600 width 800 swing out",
+    );
+    const pieces = (plan: string) => finish(ok(plan)).source.match(/furniture [^\n]* in nb[^\n]*/g);
+    // As if the door stood on the floor on both sides: a wardrobe in front of it is not offered.
+    expect(pieces(src)).toHaveLength(1);
+    expect(pieces(src)).toEqual(pieces(src.replace(" on st6.landing", "")));
+  });
+
   it("and finds the bed the place that is left", () => {
     // Every first corner for the 1500 x 2000 bed holds the column but the right one.
     expect(furnished(300, 900, "150x250")).toEqual([

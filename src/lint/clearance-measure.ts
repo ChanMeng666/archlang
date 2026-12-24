@@ -33,7 +33,9 @@ import { type Arc, arcContainsRay, distPointToArc } from "../geometry/arc.js";
 import { costedOverlapIndex } from "../geometry/grid-index.js";
 import { type BBox, doorLandingRect, rectsOverlap } from "../geometry/rect.js";
 import { pointInRoomBox, rectOf } from "../analyze.js";
-import type { RColumn, RDoor, RFurniture, ROpening, RRoom, RWindow } from "../ir.js";
+import type { RColumn, RDoor, RFurniture, ROpening, RRoom, RStair, RWindow } from "../ir.js";
+import { rectOfPiece } from "../stair-rise.js";
+import type { RVertical } from "../vertical.js";
 import type { LintContext } from "./context.js";
 import { approachGapMm, shortfall, WALL_COLLISION_SLACK_MM } from "./measure.js";
 import { pairReads } from "./plan-steps.js";
@@ -90,6 +92,26 @@ export function blockedApproach(
   if (!piece) return null;
   const gap = gapOf(rectOf(piece));
   return { blocker: piece, depth, gap, short: shortfall(depth, gap) };
+}
+
+/**
+ * Does `d` stand on a stair landing over the side of its wall that `r` is on (RM9.491)? Then it is above what
+ * stands there on the floor. The room beyond the wall is still entered at floor level, so on that side, and for
+ * a rectangle that reaches both, the door counts as any other does.
+ */
+export function aboveAt(d: RDoor | ROpening, r: BBox, verticals: readonly RVertical[]): boolean {
+  if (d.kind !== "door" || !d.on || !d.host) return false;
+  const { stair, landing } = d.on;
+  const v = verticals.find((x): x is RStair => x.kind === "stair" && x.id === stair);
+  const piece = v?.landings?.[landing - 1];
+  if (!piece) return false;
+  const l = rectOfPiece(piece);
+  const horiz = d.host.a.y === d.host.b.y;
+  const span = (b: BBox): [number, number] =>
+    horiz ? [b.y - d.at.y, b.y + b.h - d.at.y] : [b.x - d.at.x, b.x + b.w - d.at.x];
+  const [[l0, l1], [r0, r1]] = [span(l), span(r)];
+  // The landing meets the wall's face, or runs a little into the wall: the side it reaches farther on is its own.
+  return l1 > -l0 ? r0 >= -VERTEX_EPS : r1 <= VERTEX_EPS;
 }
 
 /** Is this category a WC (the `wc` family: `wc`, `toilet`)? */

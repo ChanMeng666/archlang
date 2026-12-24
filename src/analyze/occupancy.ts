@@ -331,8 +331,14 @@ export function computeRoomClearances(
     let read = flood(free);
     // Where the stair alone leaves less floor than a room is asked to have (a stairwell drawn round it), it is
     // no piece's doing: the room is read as if a person could walk under the stair, as any other room is.
-    if (bare && blockStairs(bare) && area1 * flood(bare).reached >= stairs!.minAreaM2 && blockStairs(free))
-      read = flood(free);
+    if (bare && blockStairs(bare) && area1 * flood(bare).reached >= stairs!.minAreaM2 && blockStairs(free)) {
+      const round = flood(free);
+      // The total stays the one with the floor under the stair, or a piece that covers the floor at the foot
+      // would leave too little to call the room shut. Only where a person can step off, and gets to all that is
+      // left, is nothing shut off: the room is just full.
+      const full = area1 * read.reached >= stairs!.minAreaM2 && round.reached > 0 && round.reached === round.totalFree;
+      read = { reached: round.reached, totalFree: full ? round.totalFree : read.totalFree };
+    }
     const { reached, totalFree } = read;
 
     return {

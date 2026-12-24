@@ -122,7 +122,8 @@ export interface ApproachFact {
    *  face, or the column that leaves the least of it (`kind: "column"`), or `null` when nothing stands in it. A cased opening wider than a doorway is read by
    *  its clear stretch instead ({@link DoorwayFact.stretch}). */
   blocked_by: { id: string; clear_mm: number; kind?: "column" } | null;
-  /** The storey has too many columns and walls to read which columns stand in the landing. */
+  /** Which columns stand in the landing is not known: the storey has too many columns and walls to read, or a
+   *  plugin's column gives no size. */
   columns_unread?: true;
 }
 
@@ -330,6 +331,7 @@ function hobFacts(ctx: LintContext): HobFact[] {
 function doorwayFacts(ctx: LintContext): DoorwayFact[] {
   const depth = ctx.rules.doorwayLandingMm;
   const clear = new Map(ctx.access().edges.map((e) => [e.doorId, e.estimatedClearWidth] as const));
+  const unread = () => (approachColumns(ctx).unread() ? { columns_unread: true as const } : {});
   const one = (c: RDoor | ROpening): DoorwayFact => {
     const cw = clear.get(c.id);
     const base = {
@@ -343,16 +345,16 @@ function doorwayFacts(ctx: LintContext): DoorwayFact[] {
     const raised = c.kind === "door" && c.on !== undefined;
     const area = doorLandingRect(c, depth);
     const parts = area && approachColumns(ctx).inside(area);
-    if (raised && !parts?.length) return { ...base, approach: null, unmeasured: "landing" };
+    if (raised && (area === null || (parts?.length === 0 && !approachColumns(ctx).unread())))
+      return { ...base, approach: null, unmeasured: "landing" };
     if (area === null) return { ...base, approach: null, unmeasured: "host" };
-    const unread = parts ? {} : { columns_unread: true as const };
     if (c.kind === "opening" && c.width > DOORWAY_WIDTH_MM) {
       const pieces = ctx.furniture.filter((f) => !isServiceCounter(f.category));
       const block = openingBlock(c, depth, [...pieces.map(rectOf), ...(parts ?? []).map((p) => p.rect)])!;
       const columns = [...new Set((parts ?? []).map((p) => p.column.id))];
       return {
         ...base,
-        approach: { need_mm: len(depth), blocked_by: null, ...unread },
+        approach: { need_mm: len(depth), blocked_by: null, ...unread() },
         stretch: {
           clear_mm: len(block.stretch),
           need_mm: len(DOORWAY_WIDTH_MM),
@@ -374,7 +376,8 @@ function doorwayFacts(ctx: LintContext): DoorwayFact[] {
               ...(hit.blocker.kind === "column" ? { kind: "column" as const } : {}),
             }
           : null,
-        ...unread,
+        // Asked after the read above, which takes from the same allowance.
+        ...unread(),
       },
     };
   };
