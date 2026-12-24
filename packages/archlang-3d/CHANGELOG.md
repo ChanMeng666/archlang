@@ -6,7 +6,7 @@
 
 - A door on a stair landing (core card RM9.478, `door … on <stair>.landing`, #2261) stands at the landing's height.
   Where its head is above its own storey's wall it is not built through the floor above yet: the opening and the
-  leaf stop at the top of that wall, the wall of the storey above stays closed, and the ledger says so for each such
+  leaf stop under that storey, the wall of the storey above stays closed, and the ledger says so for each such
   door (`landing-door-stops-at-storey-top`), as does the sheet of a section or an elevation.
 - A stair that ends on winders (`winders <n> turn left|right`, card ST.4, #532) is built: its last winder stands one
   riser under the floor above, the side it is left by carries no balustrade, sections draw it on the same waist, and

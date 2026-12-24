@@ -823,7 +823,8 @@ function hasOutline(roofs: readonly RRoof[][], { from, onto }: CarriedRoofFact):
 /**
  * The doors on a stair landing (core card RM9.478) whose head is above their own wall: the model opens
  * and hangs them in that wall alone, up to its top at most, and the wall of the storey above stays
- * closed. Only such a door has its threshold off the floor.
+ * closed. A slab above lowers them further (the mesh's `head-at-slab-above`). Only
+ * such a door has its threshold off the floor.
  */
 function landingDoorRows(levels: readonly Level[], ledger: Assumption[]): void {
   for (const lv of levels) {
@@ -836,10 +837,10 @@ function landingDoorRows(levels: readonly Level[], ledger: Assumption[]): void {
         id: o.id,
         field: `head_mm(L${lv.level})`,
         value: {
-          drawn_low: "on a stair landing: its opening and leaf stop at the top of this storey's wall",
+          drawn_low: "on a stair landing: its opening and leaf stop under the storey above",
           sill_mm: o.sill / 1000,
           head_mm: o.head / 1000,
-          top_mm: top / 1000,
+          wall_mm: top / 1000,
         },
         provenance: "derived",
         rule: "landing-door-stops-at-storey-top",

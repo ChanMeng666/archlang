@@ -418,7 +418,7 @@ export const door: ElementDef = {
       name: "on",
       type: "<stair>.landing [n]",
       optional: true,
-      doc: "The door stands on that landing of a turning stair, on the storey where the stair is `dir up`, not on the floor.",
+      doc: "Stand on that landing of a turning stair, not on the floor.",
     },
   ],
 
@@ -782,11 +782,12 @@ export const door: ElementDef = {
             }
           : {}),
     };
-    if (n.landing) noteLanding(door, n.landing, ctx, lead?.host === null);
+    // A refused placement has said why; the door then stands nowhere.
+    if (n.landing && lead?.host !== null) noteLanding(door, n.landing, ctx);
     return door;
   },
 
-  settle: (resolved, own, diag) => settleLanding(resolved as RDoor, own, diag),
+  settle: settleLanding,
 
   bounds: () => [],
   /**

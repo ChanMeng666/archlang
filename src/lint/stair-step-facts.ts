@@ -161,7 +161,9 @@ function stairSteps(v: RStair, ir: ResolvedPlan): StairStepFact {
         const after_riser = below[i]!;
         const at = {
           after_riser,
-          ...(measured ? { level_mm: atMicron(floor + landingRise(after_riser, rise, risers)) } : { level_omitted: omitted }),
+          ...(measured
+            ? { level_mm: atMicron(floor + landingRise(after_riser, rise, risers)) }
+            : { level_omitted: omitted }),
         };
         if (l.winders === undefined) return { risers: r, ...at };
         return {

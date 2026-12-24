@@ -593,9 +593,13 @@ function rules(): [string, string][] {
     // also come among the clauses (backlog EV.8), once in all, which a GBNF does not count.
     [
       "door-clause",
-      [...DOOR_CLAUSES.map((c) => `${lit(c)} rws ${c}-val`), `"open" ws expr`, `"head" ws expr`, "on-landing", "door-kind"].join(
-        " | ",
-      ),
+      [
+        ...DOOR_CLAUSES.map((c) => `${lit(c)} rws ${c}-val`),
+        `"open" ws expr`,
+        `"head" ws expr`,
+        "on-landing",
+        "door-kind",
+      ].join(" | "),
     ],
     // `on <stair>.landing [<n>]` after the placement: where the door stands, not which wall it is in.
     ["on-landing", `"on" rws ident ( "." ident )* ".landing" ( rws digits )?`],

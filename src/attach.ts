@@ -388,9 +388,7 @@ export function resolveAttachment(
       span: attach.span,
       ...(attach.wall.endsWith(".landing")
         ? {
-            hints: [
-              `Before \`width\`, \`on\` names a wall. To stand a \`door\` on a stair's landing, place it on its wall and write \`on ${attach.wall}\` after \`width\`.`,
-            ],
+            hints: [`Write \`on ${attach.wall}\` after \`width\`: before it, \`on\` names the wall.`],
           }
         : {}),
     });

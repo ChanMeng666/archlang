@@ -18,7 +18,7 @@ import type { Diagnostic } from "../diagnostics.js";
 import { chargeSteps } from "../expr.js";
 import { VERTEX_EPS } from "../geometry/polygon.js";
 import type { RDoor, ResolvedElement, RStair, RStairPiece } from "../ir.js";
-import { fmtMessage } from "../num-format.js";
+import { fmt3, fmtMessage } from "../num-format.js";
 import type { ParseCtx, ResolveCtx } from "../registry.js";
 import { drawnRisers, landingRise, rectOfPiece, risersBelow } from "../stair-rise.js";
 import { isBlockStair } from "../vertical.js";
@@ -34,124 +34,95 @@ export function landingClause(ctx: ParseCtx, rank: number, keep: (on: OnLanding)
     word: "on",
     rank,
     at: () => {
-      const { line } = ctx.peek(-1);
       const name = ctx.peek(1);
       return (
-        ctx.isKeyword("on") &&
-        ctx.peek().line === line &&
-        name.type === "ident" &&
-        name.line === line &&
-        name.value.endsWith(SUFFIX)
+        ctx.isKeyword("on") && name.type === "ident" && name.value.endsWith(SUFFIX) && name.line === ctx.peek(-1).line
       );
     },
     read(first) {
       const { start, line } = ctx.next();
       const stair = ctx.next().value.slice(0, -SUFFIX.length);
       const t = ctx.peek();
-      const n = t.type === "number" && t.line === line ? ctx.next().num : undefined;
-      if (first) keep({ stair, ...(n !== undefined ? { n } : {}), span: { start, end: ctx.peek(-1).end } });
+      const n = t.type === "number" && t.line === line ? { n: ctx.next().num! } : {};
+      if (first) keep({ stair, ...n, span: { start, end: ctx.peek(-1).end } });
     },
   };
 }
 
-/** What the settling of one door needs from its resolve. */
-interface Noted {
-  on: OnLanding;
-  rise: number;
-  /** How far the wall's face may stand off the landing: half a `grid`, at least 1 mm, as the foot of
-   *  outdoor steps may (`lowerLandings`). */
-  slack: number;
-  /** The host wall's own `height`, where it writes one below the storey's. */
-  low?: number;
-  /** The placement was refused: that error is the report. */
-  silent: boolean;
-}
-const noted = new WeakMap<ResolvedElement, Noted>();
+type Settle = (own: readonly ResolvedElement[], diag: (d: Diagnostic) => void) => void;
+const noted = new WeakMap<ResolvedElement, Settle>();
 
-export function noteLanding(d: RDoor, on: OnLanding, ctx: ResolveCtx, silent: boolean): void {
-  const rise = ctx.storeyHeight;
-  const h = hostWallHeight(d.host, ctx.walls, rise);
-  const low = h < rise && hostHeightAuthored(d.host, ctx.walls) ? { low: h } : {};
-  noted.set(d, { on, rise, slack: Math.max(1, ctx.grid / 2), silent, ...low });
-}
+/** Settle the door noted at its resolve; nothing for any other door. */
+export const settleLanding = (d: ResolvedElement, own: Parameters<Settle>[0], diag: Parameters<Settle>[1]): void =>
+  noted.get(d)?.(own, diag);
 
-/** Does one face of the door's wall stand against an edge of `l`, the whole doorway within the edge? */
+/** Does one face of the door's wall touch an edge of `l`, `slack` off at most, along the whole doorway? */
 function against(d: RDoor, l: RStairPiece, slack: number): boolean {
   const s = d.host;
   if (!s || s.arc) return false;
   const r = rectOfPiece(l);
-  const flat = s.a.y === s.b.y;
-  if (!flat && s.a.x !== s.b.x) return false;
-  const [line, near, far] = flat ? [s.a.y, r.y, r.y + r.h] : [s.a.x, r.x, r.x + r.w];
-  const [mid, lo, hi] = flat ? [d.at.x, r.x, r.x + r.w] : [d.at.y, r.y, r.y + r.h];
+  const [c, deep, u, wide] = s.a.y === s.b.y ? (["y", "h", "x", "w"] as const) : (["x", "w", "y", "h"] as const);
   const t = s.thickness / 2;
-  return (
-    (Math.abs(line + t - near) <= slack || Math.abs(line - t - far) <= slack) &&
-    mid - d.width / 2 >= lo - VERTEX_EPS &&
-    mid + d.width / 2 <= hi + VERTEX_EPS
-  );
+  const gap = Math.min(Math.abs(s.a[c] + t - r[c]), Math.abs(s.a[c] - t - r[c] - r[deep]));
+  const half = r[wide] / 2;
+  return s.a[c] === s.b[c] && gap <= slack && Math.abs(d.at[u] - r[u] - half) + d.width / 2 <= half + VERTEX_EPS;
 }
 
-/** Stand the door on its landing, or say why it cannot (`E_DOOR_LANDING`). Charged before it looks: one
- *  step per element of its group. */
-export function settleLanding(d: RDoor, own: readonly ResolvedElement[], diag: (d: Diagnostic) => void): void {
-  const note = noted.get(d);
-  if (!note || note.silent) return;
-  chargeSteps(1 + own.length);
-  const { on, rise, slack, low } = note;
+/**
+ * Note that `d` is to stand on its landing once the group's stairs have resolved, or be told why it
+ * cannot (`E_DOOR_LANDING`). Charged before it looks: one step per element of its group. The wall's
+ * face may stand off the landing by half a `grid`, at least 1 mm, as the foot of outdoor steps may
+ * (`lowerLandings`). The doorway may pass its host wall's top into the storey above, unless that wall
+ * writes a `height` below the storey's.
+ */
+export function noteLanding(d: RDoor, on: OnLanding, ctx: ResolveCtx): void {
+  const rise = ctx.storeyHeight;
+  const slack = Math.max(1, ctx.grid / 2);
+  const wall = hostWallHeight(d.host, ctx.walls, rise);
+  const low = wall < rise && hostHeightAuthored(d.host, ctx.walls);
   const { stair: id, span } = on;
-  const refuse = (why: string, hint: string): void =>
-    diag({
-      severity: "error",
-      code: "E_DOOR_LANDING",
-      message: `Door "${d.id}" stands \`on ${id}${SUFFIX}\`, ${why}`,
-      span,
-      hints: [hint],
-    });
-  const v = own.find((e): e is RStair => e.kind === "stair" && e.id === id);
-  if (!v || !isBlockStair(v)) {
-    // A turning stair that was refused keeps no pieces and no width: its own error is the report.
-    if (v?.width === 0) return;
-    return refuse(
-      v ? "but that stair is one straight flight" : "but no stair here has that id",
-      "Name a turning stair (`stair … { flight … landing … flight … }`) written on this storey, in the same component if it is in one.",
-    );
-  }
-  if (v.dir === "down")
-    return refuse(
-      "but that stair is `dir down` on this storey",
-      "Write the door on the storey below, where the stair is `dir up`: its threshold is within that storey's walls.",
-    );
-  const count = v.landings.length;
-  const n = on.n ?? (count === 1 ? 1 : 0);
-  const landing = v.landings[n - 1];
-  if (!landing)
-    return refuse(
-      on.n === undefined ? `which has ${count} landings` : `but it has no landing ${fmtMessage(on.n)}`,
-      count === 0
-        ? "Give the stair a landing."
-        : `Write \`on ${id}${SUFFIX} <n>\`, n from 1 to ${count}, counted as a person climbs.`,
-    );
-  if (landing.winders !== undefined)
-    return refuse("but that landing is winders", "Name a level landing: tapered steps have no floor to stand on.");
-  if (!against(d, landing, slack)) {
-    const { x, y, w, h } = rectOfPiece(landing);
-    const m = fmtMessage;
-    return refuse(
-      "but the doorway is not wholly against an edge of that landing",
-      `The landing is x ${m(x)} to ${m(x + w)}, y ${m(y)} to ${m(y + h)}: put a face of the door's wall on its edge (within ${m(slack)} mm) and the whole ${m(d.width)} mm width between the edge's ends.`,
-    );
-  }
-  const sill = landingRise(risersBelow(v)[n - 1]!, rise, drawnRisers(v));
-  if (low !== undefined && sill + d.head > low)
-    return diag({
-      severity: "error",
-      code: "E_OPENING_ABOVE_WALL",
-      message: `Door "${d.id}" stands on a landing at ${fmtMessage(sill)} mm with a \`head\` of ${fmtMessage(d.head)} mm, so its top is at ${fmtMessage(sill + d.head)} mm, but its host wall is only ${fmtMessage(low)} mm tall`,
-      span,
-      hints: ["Raise the host wall's own `height`, or drop it: the wall then has the storey's height."],
-    });
-  d.on = { stair: id, landing: n };
-  d.sill = sill;
-  d.head += sill;
+  noted.set(d, (own, diag) => {
+    chargeSteps(1 + own.length);
+    const refuse = (why: string, hint: string, code = "E_DOOR_LANDING"): void =>
+      diag({ severity: "error", code, message: `Door "${d.id}" on "${id}${SUFFIX}": ${why}`, span, hints: [hint] });
+    const v = own.find((e): e is RStair => e.kind === "stair" && e.id === id);
+    if (!v || !isBlockStair(v)) {
+      // A turning stair that was refused keeps no pieces and no width: its own error is the report.
+      if (v?.width !== 0)
+        refuse(
+          "no turning stair here has that id",
+          "Name a stair with a `landing`, written on this storey and in the door's own component.",
+        );
+      return;
+    }
+    if (v.dir === "down")
+      return refuse("the stair is `dir down` here", "Write the door on the storey below, where it is `dir up`.");
+    const count = v.landings.length;
+    const n = on.n ?? (count === 1 ? 1 : 0);
+    const landing = v.landings[n - 1];
+    if (!landing)
+      return refuse(
+        `the stair's landings are numbered 1 to ${count}`,
+        `Write which, counted as you climb: \`on ${id}${SUFFIX} ${count}\`.`,
+      );
+    if (landing.winders !== undefined) return refuse("that landing is `winders`", "Name a level landing.");
+    if (!against(d, landing, slack)) {
+      const { at, size } = landing;
+      return refuse(
+        "the wall does not touch the landing along the whole doorway",
+        `The landing is \`at (${fmtMessage(at.x)},${fmtMessage(at.y)}) size ${fmtMessage(size.w)}x${fmtMessage(size.h)}\`: put a face of the wall on its edge, and the doorway between the edge's ends.`,
+      );
+    }
+    const sill = landingRise(risersBelow(v)[n - 1]!, rise, drawnRisers(v));
+    const head = sill + d.head;
+    if (low && head > wall)
+      return refuse(
+        `its head is at ${fmt3(head)} mm but its host wall is only ${fmtMessage(wall)} mm tall`,
+        "Raise the host wall's own `height`, or lower this `head`.",
+        "E_OPENING_ABOVE_WALL",
+      );
+    d.on = { stair: id, landing: n };
+    d.sill = sill;
+    d.head = head;
+  });
 }

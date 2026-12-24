@@ -2144,8 +2144,8 @@ doorway itself, counted from the landing.
 - Before `width`, `on` still names the wall the door is in (`door on n at 50% width 1010 on st6.landing`).
 
 Entrances, walking distances and the checks on what a leaf sweeps still read the door as one on the
-floor below the landing. The 3D preview opens it only up to the top of its own storey's wall, and says
-so in its ledger (`landing-door-stops-at-storey-top`).
+floor below the landing. The 3D preview, its sections and its elevations draw it too low, stopping
+under the storey above, and say so (`landing-door-stops-at-storey-top` in the ledger).
 
 #### Door kinds (v1.25)
 

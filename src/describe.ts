@@ -679,13 +679,7 @@ function summarizeStorey(
   // `wall … retaining left|right` (BW15.4), echoed as written: an annotation no other fact reads.
   const retaining = retainingFacts(ir);
 
-  const doors: DoorSummary[] = doorSummaries(
-    doorEls,
-    roomRects,
-    tol,
-    heights,
-    datumElevation ?? ir.elevation,
-  );
+  const doors: DoorSummary[] = doorSummaries(doorEls, roomRects, tol, heights, datumElevation ?? ir.elevation);
 
   // Plan centre (bounding-box midpoint of the union of room rectangles). Its ONLY reader
   // is `windowFacingPage`, and only as the stated tie-break for when the outward-face
