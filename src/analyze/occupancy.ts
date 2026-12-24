@@ -21,6 +21,7 @@ import { rectOf, roomBox, pointOnRoomEdge } from "../analyze.js";
 import { solidFurniture } from "../fixtures-catalog.js";
 import { pointInRect } from "../geometry/rect.js";
 import { pointInPolygon } from "../geometry/polygon.js";
+import { connectorConnection, footPoints, footRoom } from "./connectors.js";
 import { neighbours4 } from "./grid.js";
 
 export interface RoomClearance {
@@ -94,13 +95,38 @@ export function computeRoomClearances(
   // cannot disagree about what a rug is.
   const furnRects = solidFurniture(furniture).map((f) => rectOf(f));
   const connectors: Array<{ at: { x: number; y: number } }> = [
-    ...doors.map((d) => ({ at: d.at })),
+    ...doors.filter((d) => !d._foot).map((d) => ({ at: d.at })),
     ...openings.map((o) => ({ at: o.at })),
   ];
+  const rects = new Map(rooms.map((r) => [r.id, roomBox(r)]));
+  // A door on a stair landing lets a person onto the floor at the foot of the stair, along the whole
+  // edge stepped off, and into the room beyond its wall at the door; never into the one under the landing.
+  const landed = doors.flatMap((d) =>
+    d._foot
+      ? [
+          {
+            at: d.at,
+            stair: d.on?.stair,
+            foot: d._foot,
+            room: footRoom(d._foot, rects),
+            joins: connectorConnection(d, rects, tolMm).between,
+          },
+        ]
+      : [],
+  );
 
   return rooms.map((r) => {
     const rb = roomBox(r);
     const onPerim = connectors.filter((c) => pointOnRoomEdge(c.at, rb, tolMm));
+    const climbed = new Set<string | undefined>(); // one foot a stair, however many doors are on its landings
+    for (const l of landed) {
+      if (l.room !== r.id) {
+        if (l.joins.includes(r.id)) onPerim.push(l);
+      } else if (!climbed.has(l.stair)) {
+        climbed.add(l.stair);
+        for (const at of footPoints(l.foot)) onPerim.push({ at });
+      }
+    }
     if (onPerim.length === 0) {
       return { roomId: r.id, hasConnector: false, reachableClearAreaM2: 0, totalClearAreaM2: 0 };
     }

@@ -299,19 +299,17 @@ function faceConnection(
 }
 
 /**
- * What a door on a stair landing joins: the room the stair climbs from, where its first flight stands
- * (`roomOfVertical`'s answer), and the space on the wall's far side. The room drawn under the landing is
+ * What a door on a stair landing joins: the room the stair climbs from ({@link footRoom}) and the space on the wall's far side. The room drawn under the landing is
  * a storey's floor below the threshold and is not entered by it, so neither that face's rooms nor a
  * partition under it count. A stair that climbs from no room leaves the far side alone.
  */
 function landingConnection(
   c: Pick<AccessConnector, "at" | "host"> & { width?: number },
-  foot: NonNullable<AccessConnector["_foot"]>,
+  foot: StairFoot,
   roomRects: Map<string, RoomBox>,
   touching: readonly string[],
 ): { between: string[]; ambiguous: boolean; straddles?: string[] } {
-  const start = { x: foot.at.x + foot.size.w / 2, y: foot.at.y + foot.size.h / 2 };
-  const room = [...roomRects].find(([, box]) => pointInRoomBox(start, box))?.[0];
+  const room = footRoom(foot, roomRects);
   const faces = connectorFaces(c, roomRects);
   let far: string | undefined;
   let straddles: string[] | undefined;
@@ -330,6 +328,22 @@ function landingConnection(
     ambiguous: false,
     ...(straddles ? { straddles } : {}),
   };
+}
+
+type StairFoot = NonNullable<AccessConnector["_foot"]>;
+
+/** The room a stair's first flight stands in, by the flight's centre: `roomOfVertical`'s answer. */
+export function footRoom({ at, size }: StairFoot, roomRects: ReadonlyMap<string, RoomBox>): string | undefined {
+  const c = { x: at.x + size.w / 2, y: at.y + size.h / 2 };
+  return [...roomRects].find(([, box]) => pointInRoomBox(c, box))?.[0];
+}
+
+/** Nine points along the edge the flight is stepped off across, end to end. */
+export function footPoints({ at, size, edge }: StairFoot): Point[] {
+  const x = edge === "right" ? at.x + size.w : at.x;
+  const y = edge === "bottom" ? at.y + size.h : at.y;
+  const flat = edge === "top" || edge === "bottom";
+  return Array.from({ length: 9 }, (_, i) => (flat ? { x: x + (size.w * i) / 8, y } : { x, y: y + (size.h * i) / 8 }));
 }
 
 /** The room a face's centre probe is on, the one covering most of the clear span where a boundary two

@@ -2146,8 +2146,14 @@ doorway itself, counted from the landing.
 - The stair is one of the door's own storey and body: a door outside a placed component cannot name a
   stair inside it, so write the door in the component.
 
-Entrances, walking distances and the checks on what a leaf sweeps still read the door as one on the
-floor below the landing. The 3D preview, its sections and its elevations draw it too low, stopping
+- The door is a way into the storey it is written on, by the stair: it opens into the room the first
+  flight stands in, never into a store drawn under the landing, and the storey above is reached up the
+  rest of the stair. `access.edges[]` repeats `on`. A walk through it starts at the foot of the first
+  flight and leaves the steps out, as a walk from a stair on any storey does. No fact calls it step-free.
+- A door from the landing into a room behind the wall joins that room to the stair's, but no walk is
+  measured through it (`unmeasured`, `no_threshold`).
+
+The checks on what a leaf sweeps still read the door as one on the floor below the landing. The 3D preview, its sections and its elevations draw it too low, stopping
 under the storey above, and say so (`landing-door-stops-at-storey-top` in the ledger).
 
 #### Door kinds (v1.25)

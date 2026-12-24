@@ -1641,6 +1641,7 @@ export function buildNav(
   // A storey reached only by a shaft: each arriving run is an entrance whose seeds are the
   // landing in front of its entry edge(s), multi-source exactly as front doors are, each
   // seed carrying the run's width the way a doorway's seed carries its clear width.
+  let obstacles: VerticalObstacle[] | undefined;
   /** The landing in front of `edges` of flight `f`, `own` the obstacle that flight is. */
   const seedsOff = (
     f: Pick<RVertical, "at" | "size">,
@@ -1648,7 +1649,8 @@ export function buildNav(
     ri: number,
     own: (o: VerticalObstacle) => boolean,
   ): number[] => {
-    const runs = verticalObstacles(verticals).filter((o) => !own(o));
+    obstacles ??= verticalObstacles(verticals);
+    const runs = obstacles.filter((o) => !own(o));
     const open = landingProbe(ri, rects, walls, [...doors, ...openings], furniture, voids, runs, bodyRadius);
     return landingCells(g, f, edges, ri, bodyRadius, open);
   };
@@ -1668,6 +1670,7 @@ export function buildNav(
       sourceClear.push(clear);
     }
   }
+  const feet = new Map<string | undefined, number[]>(); // by stair: its landings' doors share one foot
   for (const id of viaShaft ? [] : access.entrances) {
     const edge = access.edges.find((e) => e.doorId === id);
     const roomId = edge?.between.find((x) => x !== EXTERIOR_NODE && x !== "");
@@ -1675,9 +1678,13 @@ export function buildNav(
     const at = atById.get(id);
     if (ri === undefined || at === undefined) continue;
     const foot = footById.get(id);
-    const ks = foot
-      ? seedsOff(foot, [foot.edge], ri, (o) => o.run === foot.run && sameRect(o.rect, foot))
-      : seedCells(g, at, rects[ri]!, ri, tol, bandOf(edge?.hostWallId));
+    let ks = foot && feet.get(foot.run);
+    if (!ks) {
+      ks = foot
+        ? seedsOff(foot, [foot.edge], ri, (o) => o.run === foot.run && sameRect(o.rect, foot))
+        : seedCells(g, at, rects[ri]!, ri, tol, bandOf(edge?.hostWallId));
+      if (foot) feet.set(foot.run, ks);
+    }
     if (ks.length === 0) continue; // that doorway is sealed by furniture; the others may not be
     const ordinal = entranceSeeds.length;
     entranceSeeds.push(ks);
