@@ -11,9 +11,11 @@ import {
   validateScene3D,
   walkBuilding,
 } from "../src/index.js";
-import { collectMesh } from "../src/mesh/build.js";
+import { collectMesh, landingSlots } from "../src/mesh/build.js";
+import * as slab from "../src/mesh/slab.js";
 import { sectionView } from "../src/section/view.js";
 import { RoofCuts } from "../src/mesh/roof.js";
+import { openLandingDoors } from "../src/scene3d/landing-doors.js";
 import { checkShells } from "../src/node.js";
 import { doorLeaves } from "../src/replay/leaves.js";
 import { inside } from "./probe.js";
@@ -72,8 +74,8 @@ const projecting = (door: string) =>
   house(door)
     .replace("thickness 300", "thickness 300 height 5150")
     .replace(CORE("down"), 'room id=r at (4150,4300) size 6700x3000 label "Flur" uses hall');
-const through = (scene: Scene3D) => {
-  const low = walkBuilding(scene.levels)[0]!;
+const through = (scene: Scene3D, mesh?: Mesh3D) => {
+  const low = walkBuilding(scene.levels, 1600, mesh)[0]!;
   const turn = low.move(low.place(8800, 3700, 0, 0)!, 2600, 0);
   return low.move(low.move(turn, 0, 630), 1350, 0).position[2];
 };
@@ -187,11 +189,52 @@ describe("one door through both walls", () => {
     expect(span(checked(scene))).toEqual([1084615, 2350000]);
   });
 
+  it("cuts a thinner wall flush outside or a run split at the door centre", () => {
+    const upper = CORE("down");
+    for (const [wall, y] of [
+      [upper.replace("thickness 300", "thickness 200").replaceAll(",150)", ",100)"), 100000],
+      [upper.replace("(4000,150)", "(4000,150) (9430,150)"), 150000],
+      [upper.replace("(4000,150)", "(9430,150)").replace(" close", " (4000,150) close"), 150000],
+    ] as const) {
+      const scene = sceneOf(house(DOOR).replace(upper, wall));
+      expect(rows(scene.meta.assumptions)).toEqual([]);
+      expect(scene.levels[1]!.openings[0]).toMatchObject({ centre: [9430000, y], head: 834615 });
+      const mesh = checked(scene);
+      expect(span(mesh)).toEqual([1084615, 3184615]);
+      expect(solid(mesh, "wall", 2600000, 9430000, y)).toBe(false);
+      expect(solid(mesh, "wall", 2600000, 8924999, y)).toBe(true);
+      expect(through(scene)).toBeLessThan(0);
+    }
+  });
+
+  it.each([100, 200])("refuses a second wall behind a flush %i mm face in either order", (width) => {
+    const upper = CORE("down");
+    const outside = upper.split("\n")[0]!;
+    const face = outside.replaceAll("thickness 300", `thickness ${width}`).replaceAll(",150)", `,${width / 2})`);
+    const inner = "wall id=lin partition thickness 100 { (4000,250) (11000,250) }";
+    for (const pair of [
+      [face, inner],
+      [inner, face],
+    ]) {
+      const scene = sceneOf(house(DOOR).replace(upper, upper.replace(outside, pair.join("\n    "))));
+      expect(rows(scene.meta.assumptions)).toMatchObject([
+        { id: "front", value: { reason: "another upper wall crosses the landing threshold" } },
+      ]);
+      expect(scene.levels[1]!.openings).toEqual([]);
+      const mesh = checked(scene);
+      expect(solid(mesh, "wall", 2600000, 9430000, 50000)).toBe(true);
+      expect(solid(mesh, "wall", 2600000, 9430000, 250000)).toBe(true);
+      expect(span(mesh)).toEqual([1084615, 2150000]);
+      expect(through(scene, mesh)).toBeGreaterThanOrEqual(450);
+    }
+  });
+
   it("reports a segment mismatch even when an upper wall is present", () => {
     const upper = CORE("down");
     for (const wall of [
-      upper.replace("thickness 300", "thickness 200").replaceAll(",150)", ",100)"),
-      upper.replace("(4000,150)", "(4000,150) (9430,150)"),
+      // One millimetre off flush, or an actual bend at the extra point.
+      upper.replace("thickness 300", "thickness 200").replaceAll(",150)", ",101)"),
+      upper.replace("(4000,150)", "(4000,150) (9430,151)"),
     ]) {
       const scene = sceneOf(house(DOOR).replace(upper, wall));
       expect(scene.levels[1]!.walls).toHaveLength(1);
@@ -200,6 +243,28 @@ describe("one door through both walls", () => {
       ]);
       expect(solid(checked(scene), "wall", 2600000)).toBe(true);
     }
+  });
+
+  it("checks each landing reference against the door's own storey", () => {
+    const scene = sceneOf(house(DOOR));
+    const on = scene.levels[0]!.openings[0]!.on!;
+    const path = (key: string) =>
+      expect(validateScene3D(scene)).toContainEqual(
+        expect.objectContaining({ path: `/levels/0/openings/0/on/${key}` }),
+      );
+    on.stair = "absent";
+    path("stair");
+    on.stair = "st6";
+    for (const n of [0, -1, 2]) {
+      on.landing = n;
+      path("landing");
+    }
+    on.landing = 1;
+    expect(validateScene3D(scene)).toEqual([]);
+    scene.levels[0]!.stairs[0]!.dir = "down";
+    path("stair");
+    scene.levels[0]!.stairs = [];
+    path("stair");
   });
 
   it("leaves the upper wall intact and reports a refused landing cut", () => {
@@ -257,14 +322,21 @@ describe("one door through both walls", () => {
   });
 
   it("extends the threshold to a landing half a grid from the wall face", () => {
+    const well = "void id=v at (8300,200) size 2300x3360";
     const src = house(DOOR)
       .replace("units mm", "units mm\n  grid 100")
       .replaceAll(",150)", ",0)")
       .replaceAll("(8300,300) size 2260x1700", "(8300,200) size 2300x1800")
-      .replace(WELL, "void id=v at (8300,200) size 2300x3360");
+      .replace(WELL, well);
     const scene = sceneOf(src);
     const mesh = checked(scene);
     expect(solid(mesh, "slab", 2250000, 9430000, 175000)).toBe(false);
+    const liner = "wall id=lin partition thickness 100 { (9100,200) (9700,200) }";
+    const blocked = sceneOf(src.replace(well, `${liner}\n    ${well}`));
+    expect(blocked.levels[1]!.walls.map((w) => w.id)).toEqual(["n", "lin"]);
+    expect(rows(blocked.meta.assumptions)).toMatchObject([
+      { value: { reason: "another upper wall crosses the landing threshold" } },
+    ]);
     // With grid 100 the jamb itself snaps to x = 8900. Probe either side of the boundary.
     const jamb = Math.min(...scene.levels[0]!.openings[0]!.jambs.map(([x]) => x));
     expect(jamb).toBe(8900000);
@@ -290,6 +362,279 @@ describe("one door through both walls", () => {
       expect.objectContaining({ rule: "landing-door-slab-crosses", id: "front" }),
     );
     expect(through(scene)).toBeGreaterThanOrEqual(450);
+  });
+
+  it("cuts one accepted well in an L-shaped storey", () => {
+    const above = CORE("down").replace("(4000,8000)", "(6000,8000) (6000,7000) (4000,7000)");
+    const scene = sceneOf(house(DOOR).replace(CORE("down"), above));
+    const mesh = checked(scene);
+    expect(
+      mesh.assumptions.filter((a) => a.rule === "void-not-cut-non-rect" || a.rule.startsWith("landing-door-")),
+    ).toEqual([]);
+    expect(solid(mesh, "slab", 2250000, 9430000, 400000)).toBe(false);
+    expect(solid(mesh, "slab", 2250000)).toBe(false);
+    expect(through(scene, mesh)).toBeLessThan(0);
+  });
+
+  it("still cuts a wall standing over the tall host when the well spans the wall band", () => {
+    const scene = sceneOf(
+      house(DOOR)
+        .replace("thickness 300", "thickness 300 height 5150")
+        .replace(WELL, "void id=v at (8300,0) size 2260x3560"),
+    );
+    expect(scene.levels[1]!.openings).toMatchObject([{ head: 834615 }]);
+    expect(rows(scene.meta.assumptions)).toEqual([]);
+    expect(solid(checked(scene), "wall", 2600000)).toBe(false);
+    expect(through(scene)).toBeLessThan(0);
+  });
+
+  it("keeps an internal door blocked until the well also clears the far side", () => {
+    const src = house(DOOR).replace(WELL, `room id=far at (8000,-3000) size 2800x3000\n    ${WELL}`);
+    const scene = sceneOf(src);
+    expect(scene.meta.assumptions).toContainEqual(
+      expect.objectContaining({ rule: "landing-door-slab-crosses", id: "front" }),
+    );
+    const mesh = checked(scene);
+    expect(solid(mesh, "slab", 2250000, 9430000, -50000)).toBe(true);
+    expect(through(scene, mesh)).toBeGreaterThanOrEqual(450);
+    const short = sceneOf(src.replace(WELL, "void id=v at (8300,-149) size 2260x3709"));
+    expect(short.levels[0]!.openings[0]!.on?.slab).toBe(true);
+    const clear = sceneOf(src.replace(WELL, "void id=v at (8300,-150) size 2260x3710"));
+    expect(clear.levels[0]!.openings[0]!.on?.slab).toBeUndefined();
+    expect(through(clear, checked(clear))).toBeLessThan(0);
+  });
+
+  it("keeps the walk closed when only the mesh refuses its threshold cut", () => {
+    const scene = sceneOf(house(DOOR));
+    const divide = RoofCuts.prototype.split;
+    const exhausted = vi.spyOn(RoofCuts.prototype, "split").mockImplementationOnce(function (this: RoofCuts, p, slots) {
+      this.charge(this.left);
+      return divide.call(this, p, slots);
+    });
+    try {
+      const mesh = checked(scene);
+      expect(exhausted).toHaveBeenCalled();
+      expect(mesh.assumptions).toContainEqual(
+        expect.objectContaining({ rule: "landing-door-slab-crosses", kind: "slab" }),
+      );
+      expect(mesh.blockedLandings).toEqual({ "-1": true });
+      expect(through(scene, JSON.parse(JSON.stringify(mesh)))).toBeGreaterThanOrEqual(450);
+      const low = walkBuilding(scene.levels, 1600, mesh)[0]!;
+      const landing = low.move(low.place(8800, 3700, 0, 0)!, 2600, 0);
+      const groups = new Map(mesh.nodes.map((n) => [n.key, { g: new Group().add(new Object3D()) }]));
+      expect(doorLeaves(mesh, scene.levels, groups).update(landing, true, true, 210).moving).toBe(false);
+    } finally {
+      exhausted.mockRestore();
+    }
+    expect(through(scene, checked(scene))).toBeLessThan(0);
+  }, 30_000);
+
+  it("pays for all the extra vertices before reading a long upper run", () => {
+    const r = adaptPlan(offset(DOOR), { world: WORLD });
+    if (!r.ok) throw new Error(r.refusal.message);
+    const lower = r.scene.levels[0]!;
+    const door = lower.openings[0]!;
+    // Exercise the geometry allowance directly. Spread the charge over
+    // many searches so the last ones have to refuse even a straight run.
+    const segments = 8000;
+    const count = Math.ceil(new RoofCuts().left / segments) + 1;
+    lower.openings = Array.from({ length: count }, (_, i) => ({ ...door, id: `d${i}` }));
+    const upstairs = r.storeys[1]!;
+    const wall = {
+      ...upstairs.ir.walls[0]!,
+      closed: false,
+      points: Array.from({ length: segments + 1 }, (_, x) => ({ x, y: -300 })),
+    };
+    const storeys = [r.storeys[0]!, { ...upstairs, ir: { ...upstairs.ir, walls: [wall] } }];
+    const ledger: Assumption[] = [];
+    const start = performance.now();
+    openLandingDoors(r.scene.levels, storeys, ledger);
+    console.info(`${count} doors, ${segments} segments: ${Math.round(performance.now() - start)} ms`);
+    expect(ledger).toHaveLength(count);
+    expect(ledger[0]!.value).toMatchObject({ reason: "could not cut both jambs in one aligned upper wall segment" });
+    expect(ledger.at(-1)!.value).toMatchObject({ reason: "exceeds the geometry budget" });
+    expect(r.scene.levels[1]!.openings).toEqual([]);
+  }, 30_000);
+
+  it("pays for the rest of the upper walls after the first one matches", () => {
+    const upper = CORE("down");
+    const r = adaptPlan(house(DOOR).replace(upper, upper.replace("thickness 300", "thickness 300 height 500")), {
+      world: WORLD,
+    });
+    if (!r.ok) throw new Error(r.refusal.message);
+    const [low, high] = r.scene.levels;
+    const other = 1000;
+    const count = Math.ceil(new RoofCuts().left / (4 * other));
+    const door = low!.openings[0]!;
+    low!.openings = Array.from({ length: count }, (_, i) => ({ ...door, id: `d${i}` }));
+    const wall = high!.walls[0]!;
+    const above = r.storeys[1]!;
+    for (let i = 0; i < other; i++) {
+      const y = 10000000 + i * 200000;
+      const footprint = [slab.rectPolygon([4000000, y, 11000000, y + 100000])];
+      high!.walls.push({ ...wall, id: `w${i}`, footprint, body: footprint });
+    }
+    const walls = Array.from(high!.walls, () => above.ir.walls[0]!);
+    const storeys = [r.storeys[0]!, { ...above, ir: { ...above.ir, walls } }];
+    const ledger: Assumption[] = [];
+    const start = performance.now();
+    openLandingDoors(r.scene.levels, storeys, ledger);
+    console.info(`${count} doors, ${other} other walls: ${Math.round(performance.now() - start)} ms`);
+    expect(ledger[0]!.value).toMatchObject({ reason: "the upper wall does not reach the head" });
+    expect(ledger.at(-1)!.value).toMatchObject({ reason: "exceeds the geometry budget" });
+    expect(high!.openings).toEqual([]);
+  }, 30_000);
+
+  it("charges for the far side across a slab cut into many pieces", () => {
+    const upper = CORE("down");
+    const r = adaptPlan(house(DOOR).replace(upper, upper.replace("thickness 300", "thickness 300 height 500")), {
+      world: WORLD,
+    });
+    if (!r.ok) throw new Error(r.refusal.message);
+    const [low, high] = r.scene.levels;
+    // One thousand slots across the whole depth, all beside the stair.
+    // Each search must see the clear well and also check the far face.
+    const well = high!.voids[0]!;
+    const door = low!.openings[0]!;
+    const strips = 1000;
+    high!.voids.push(
+      ...Array.from({ length: strips }, (_, i) => ({
+        ...well,
+        id: `v${i}`,
+        at: [4200000 + i * 3000, -1000000] as [number, number],
+        size: { w: 1000, h: 12000000 },
+      })),
+    );
+    const count = Math.ceil(new RoofCuts().left / (4 * strips));
+    low!.openings = Array.from({ length: count }, (_, i) => ({ ...door, id: `d${i}` }));
+    const ledger: Assumption[] = [];
+    const start = performance.now();
+    openLandingDoors(r.scene.levels, r.storeys, ledger);
+    console.info(`${count} doors, ${strips} slab strips: ${Math.round(performance.now() - start)} ms`);
+    expect(ledger[0]!.value).toMatchObject({ reason: "the upper wall does not reach the head" });
+    expect(ledger.at(-1)!.value).toMatchObject({ reason: "exceeds the geometry budget" });
+    expect(high!.openings).toEqual([]);
+  }, 30_000);
+
+  it("does not hang the last 50 mm of a lintel above a short lower wall", () => {
+    const scene = sceneOf(house(`${DOOR} head 1200`).replace("thickness 300", "thickness 300 height 2300"));
+    const mesh = checked(scene);
+    expect(solid(mesh, "wall", 2299999)).toBe(true);
+    expect(solid(mesh, "wall", 2300001)).toBe(false);
+    expect(solid(mesh, "wall", 2350001)).toBe(true);
+    expect(span(mesh)).toEqual([1084615, 2284615]);
+    expect(solid(mesh, "slab", 2299999)).toBe(false);
+    expect(solid(mesh, "slab", 2300001)).toBe(true);
+    expect(solid(mesh, "slab", 2349999)).toBe(true);
+  });
+
+  it("leaves 290 mm of a thick slab over a door in a 2060 mm wall", () => {
+    const src = house(`${DOOR} head 970`)
+      .replace("thickness 300", "thickness 300 height 2060")
+      .replace("height 2800", "height 2800 slab 300");
+    const mesh = checked(sceneOf(src));
+    expect(span(mesh)).toEqual([1084615, 2054615]);
+    expect(solid(mesh, "wall", 2059999)).toBe(true);
+    expect(solid(mesh, "wall", 2060001)).toBe(false);
+    expect(solid(mesh, "slab", 2059999)).toBe(false);
+    expect(solid(mesh, "slab", 2060001)).toBe(true);
+    expect(solid(mesh, "slab", 2349999)).toBe(true);
+    expect(solid(mesh, "slab", 2060001, 9430000, 400000)).toBe(false);
+  });
+
+  it("retains only the slab beside a void, including the finish over the short wall", () => {
+    const upper = CORE("down");
+    const src = house(`${DOOR} head 1200`)
+      .replace("thickness 300", "thickness 300 height 2300")
+      .replace(upper, upper.replace("(4150,300)", "(4150,150)"))
+      .replace(WELL, `void id=s at (9000,0) size 300x300\n    ${WELL}`);
+    const mesh = checked(sceneOf(src));
+    expect(solid(mesh, "slab", 2300001, 9200000, 200000)).toBe(false);
+    expect(solid(mesh, "slab", 2300001, 9430000, 200000)).toBe(true);
+    expect(solid(mesh, "floor", 2352000, 9200000, 200000)).toBe(false);
+    expect(solid(mesh, "floor", 2352000, 9430000, 200000)).toBe(true);
+  });
+
+  const strips = (count: number) =>
+    Array.from({ length: count }, (_, i) => {
+      const x = 8930000 + i * 10;
+      return slab.rectPolygon([x, 10000, x + 6, 290000]);
+    });
+
+  it("builds every retained strip right up to the split allowance", () => {
+    const scene = sceneOf(house(`${DOOR} head 1200`).replace("thickness 300", "thickness 300 height 2300"));
+    // One slot and its four bounds, then per strip: visit, split input,
+    // split corner pairs, retained part and its own corner pairs.
+    const count = Math.floor((new RoofCuts().left - 1 - 4) / (1 + 5 + 8 ** 2 + 1 + 4 ** 2));
+    const pieces = strips(count);
+    // Start at the slab builder's output to isolate the threshold work
+    // from the unrelated cost of subtracting thousands of narrow voids.
+    const plan = slab.slabPlan;
+    const fixture = vi.spyOn(slab, "slabPlan").mockImplementation((lv, ledger, pay) => {
+      const result = plan(lv, ledger, pay);
+      return lv.level === 0 && result ? { ...result, pieces } : result;
+    });
+    try {
+      const start = performance.now();
+      const mesh = buildMesh(scene);
+      console.info(`${count} retained strips built: ${Math.round(performance.now() - start)} ms`);
+      const layer = mesh.nodes.find((n) => n.level === 0 && n.kind === "slab");
+      expect(layer?.shells).toHaveLength(count);
+      expect(mesh.blockedLandings).toBeUndefined();
+      expect(layer!.shells.every((s) => Math.min(...s.positions.filter((_, i) => i % 3 === 1)) === 2300000)).toBe(true);
+    } finally {
+      fixture.mockRestore();
+    }
+  }, 30_000);
+
+  it("never commits a partial slab above a threshold when the last strips cannot be cut", () => {
+    const scene = sceneOf(house(`${DOOR} head 1200`).replace("thickness 300", "thickness 300 height 2300"));
+    const cuts = new RoofCuts();
+    const clear = landingSlots(scene.levels[1]!, scene.levels[0], cuts)!;
+    // Each strip costs at least the squared corners of the split and of the retained rectangle.
+    const count = Math.ceil(cuts.left / (8 ** 2 + 4 ** 2));
+    const pieces = strips(count);
+    const keep = vi.fn();
+    const ledger: Assumption[] = [];
+    const start = performance.now();
+    expect(clear(pieces, ledger, keep)).toBe(pieces);
+    console.info(`${count} threshold strips: ${Math.round(performance.now() - start)} ms`);
+    expect(keep).not.toHaveBeenCalled();
+    expect(cuts.refused).toBeGreaterThan(0);
+    expect(ledger).toMatchObject([{ rule: "landing-door-slab-crosses" }]);
+  }, 30_000);
+
+  it("stops one leaf and frame at the underside of the next slab only where it is laid", () => {
+    const top = CORE("down").split("\n")[0]!;
+    const src =
+      house(`${DOOR} head 4000`).slice(0, -1) +
+      `  level 1 "OG" height 2800 slab 300 {
+      ${top}
+    }
+}`;
+    const scene = sceneOf(src);
+    const mesh = checked(scene);
+    expect(solid(mesh, "slab", 4850001)).toBe(true);
+    expect(span(mesh)).toEqual([1084615, 4850000]);
+    expect(span(mesh, "lining")).toEqual([1084615, 4850000]);
+    expect(scene.levels[0]!.openings[0]!.on?.top).toBe(4850000);
+    expect(mesh.assumptions).toContainEqual(expect.objectContaining({ rule: "head-at-slab-above" }));
+    const free = sceneOf(src.replace(`      ${top}`, `      ${top}\n      void id=h at (8000,-1000) size 2500x3000`));
+    expect(span(checked(free))).toEqual([1084615, 5084615]);
+    const flush = sceneOf(src.replace("head 4000", "head 3765.385"));
+    expect(span(checked(flush))).toEqual([1084615, 4850000]);
+    expect(flush.meta.assumptions.some((a) => a.rule === "head-at-slab-above")).toBe(false);
+    const notes = (plan: string) => {
+      const sheet = drawView(plan, { kind: "elevation", side: "top" }, { world: WORLD });
+      if (!sheet.ok) throw new Error(sheet.refusal.message);
+      return sheet.notes.filter((n) => n.en.includes("openings cut short")).map((n) => n.en);
+    };
+    expect(notes(src)).toEqual([
+      "Doors, windows and openings cut short or left out under a pitched roof or the slab above: 1.",
+    ]);
+    expect(notes(src.replace("head 4000", "head 3765.385"))).toEqual([]);
+    const thinner = sceneOf(src.replace("slab 300", "slab 250"));
+    expect(span(checked(thinner))).toEqual([1084615, 4900000]);
   });
 
   it("lets the door stand wholly in a projecting tall lower wall", () => {
