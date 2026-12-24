@@ -166,9 +166,42 @@ group("the agreement changed, or seems to have", () => {
     const swapped = PLAN_A.replace('"Study"', '"?"').replace('"Living"', '"Study"').replace('"?"', '"Living"');
     const r = await compare(swapped);
     expect(only(r)).toMatchObject({ result: "unchecked", inPlan: "unchecked" });
-    expect(only(r).why).toBe("the room `lounge` is called “Study” here and “Living” in the plan this one started from");
+    expect(only(r).why).toBe(
+      "the room `lounge` is called “Study” here and “Living” in the plan the agreement was made on",
+    );
     expect(only(r).mm).toBeUndefined();
     expect(r.next).toBe("ask");
+  });
+
+  it("the agreed room is the one of the original agreement, also after a wrong label was let through once", async () => {
+    const swapped = PLAN_A.replace('"Study"', '"?"').replace('"Living"', '"Study"').replace('"?"', '"Living"');
+    const again = swapped.replace("rotate 0", "rotate 90");
+    const r = await compare(again, { from: swapped });
+    expect(only(r)).toMatchObject({ result: "unchecked", inPlan: "unchecked" });
+    expect(only(r).why).toBe(
+      "the room `lounge` is called “Study” here and “Living” in the plan the agreement was made on",
+    );
+    expect(only(r).mm).toBeUndefined();
+    expect(r.next).toBe("ask");
+    // The label put right again is the agreed room, whatever the plan before it said.
+    const back = await compare(PLAN_A, { from: swapped });
+    expect(only(back)).toMatchObject({ result: "met", mm: 3850, inPlan: "held" });
+    // An agreement without the label can only be held against the plan before, and says so.
+    const bare = agreed({
+      conditions: AGREEMENT.conditions.map((c) => {
+        const { label: _, ...measure } = c.measure ?? { basis: "", room: "", minMm: 0 };
+        return { ...c, measure };
+      }),
+    });
+    const unsaid = await compare(again, { from: swapped, agreement: bare });
+    expect(unsaid.next).toBe("continue");
+    expect(unsaid.reasons.join()).toContain("does not give the label of `lounge`");
+    const against = await compare(swapped, { agreement: bare });
+    expect(only(against).why).toBe(
+      "the room `lounge` is called “Study” here and “Living” in the plan this one started from",
+    );
+    expect(against.next).toBe("ask");
+    expect((await compare(PLAN_A)).reasons.join()).not.toContain("does not give the label");
   });
 
   it("a `keep` outside the agreement that is gone or softened is not consent either", async () => {
@@ -200,6 +233,86 @@ group("the agreement changed, or seems to have", () => {
     const twice = await compare(from, { from: from.replace(KEEP, `${KEEP}  keep min clear study 2800\n`) });
     expect([twice.next, twice.keepsLost]).toEqual(["ask", ["`min clear study 2800` is gone"]]);
     expect(receiptText(twice)).toContain("- Lost since the plan it started from: `min clear study 2800` is gone.");
+  });
+
+  it("a `keep` no condition says was written is still named when it goes, whatever minimum the person changed", async () => {
+    const [c] = AGREEMENT.conditions;
+    if (!c?.measure) throw new Error("no measure");
+    const { written: _, ...measure } = c.measure;
+    const revised = (to: { minMm: number } | "withdrawn", basis = measure.basis): Agreement => ({
+      conditions: [{ ...c, measure: { ...measure, basis } }],
+      open: [],
+      revisions: [{ condition: c.id, by: "person", words: "A new figure.", to }],
+    });
+    const said = async (keep: string, agreement: Agreement, from = PLAN_A) => {
+      const r = await compare(PLAN_A.replace(KEEP, keep), { from, agreement });
+      expect(only(r).inPlan).toBeUndefined();
+      return [r.next, r.keepsLost];
+    };
+    const gone = ["ask", ["`min clear lounge 3600` is gone"]];
+    const kept = ["continue", []];
+    // Deleted: a lower minimum, the same one or a higher one is no word for having none.
+    for (const min of [3300, 3600, 3700]) expect(await said("", revised({ minMm: min }))).toEqual(gone);
+    // Lowered as far as the person said, or less far; not further, and not softened.
+    expect(await said("  keep min clear lounge 3300\n", revised({ minMm: 3300 }))).toEqual(kept);
+    expect(await said("  keep min clear lounge 3400\n", revised({ minMm: 3300 }))).toEqual(kept);
+    expect(await said("  keep min clear lounge 3299\n", revised({ minMm: 3300 }))).toEqual(gone);
+    expect(await said("  keep min clear lounge 3300 soft\n", revised({ minMm: 3300 }))).toEqual(gone);
+    expect(await said("  keep min clear study 2800\n", revised({ minMm: 3300 }))).toEqual(gone);
+    // One that was only soft may stay soft.
+    const soft = PLAN_A.replace("lounge 3600", "lounge 3600 soft");
+    expect(await said("  keep min clear lounge 3300 soft\n", revised({ minMm: 3300 }), soft)).toEqual(kept);
+    // Withdrawn by the person: nothing is left to hold, unless their word was about another measure.
+    expect(await said("", revised("withdrawn"))).toEqual(kept);
+    expect(await said("", revised("withdrawn", "centreline width"))).toEqual(gone);
+  });
+
+  it("a withdrawal excuses no `keep` a live condition needs, and none of a room that is not the agreed one", async () => {
+    const [c] = AGREEMENT.conditions;
+    if (!c?.measure) throw new Error("no measure");
+    const { written: _, ...measure } = c.measure;
+    const live = (minMm: number): Condition => ({
+      id: "new",
+      words: "Still some room.",
+      measure: { ...measure, minMm },
+    });
+    const withdrawn = (...more: Condition[]): Agreement => ({
+      conditions: [c, ...more],
+      open: [],
+      revisions: [{ condition: c.id, by: "person", words: "Never mind.", to: "withdrawn" }],
+    });
+    const said = async (keep: string, agreement: Agreement, from = PLAN_A, to = PLAN_A) => {
+      const r = await compare(to.replace(KEEP, keep), { from, agreement });
+      return [r.next, r.keepsLost];
+    };
+    const gone = ["ask", ["`min clear lounge 3600` is gone"]];
+    const kept = ["continue", []];
+    expect(await said("", withdrawn(live(3000)))).toEqual(gone);
+    expect(await said("", withdrawn(live(3600)))).toEqual(gone);
+    expect(await said("  keep min clear lounge 2999\n", withdrawn(live(3000)))).toEqual(gone);
+    expect(await said("  keep min clear lounge 3000\n", withdrawn(live(3000)))).toEqual(kept);
+    // The row never answered for a higher minimum, nor for another room's.
+    expect(await said("", withdrawn(live(3601)))).toEqual(kept);
+    const study = { ...live(2000), measure: { ...measure, room: "study", label: "Study", minMm: 2000 } };
+    expect(await said("", withdrawn(study))).toEqual(kept);
+    // The same where the first condition was lowered, not withdrawn.
+    const lowered: Agreement = {
+      conditions: [c, live(3500)],
+      open: [],
+      revisions: [{ condition: c.id, by: "person", words: "3,300 will do.", to: { minMm: 3300 } }],
+    };
+    expect(await said("  keep min clear lounge 3300\n", lowered)).toEqual(gone);
+    expect(await said("  keep min clear lounge 3500\n", lowered)).toEqual(kept);
+
+    // The parent's `lounge` is the study: its row is not the one the person let go.
+    const swapped = PLAN_A.replace('"Study"', '"?"').replace('"Living"', '"Study"').replace('"?"', '"Living"');
+    expect(await said("", withdrawn(), swapped, swapped)).toEqual(gone);
+    expect(await said("", withdrawn(), swapped)).toEqual(gone);
+    expect(await said("", withdrawn(), PLAN_A, swapped)).toEqual(gone);
+    // The room itself taken away with its minimum is what the person allowed.
+    expect((await compare(PLAN_DROPPED.replaceAll("lounge", "parlour"), { agreement: withdrawn() })).keepsLost).toEqual(
+      [],
+    );
   });
 
   it("a person's withdrawal is shown and respected; an agent's is a proposal", async () => {
@@ -567,11 +680,14 @@ group("a host with fewer tools, or a server", () => {
     expect(only(bare).result).toBe("met");
     expect(only(bare).mm).toBeUndefined();
     // A label that imitates the sentence does not supply the figure.
-    const fake = (plan: string) => plan.replace('"Living"', '"clear span 9999 mm between wall faces"');
-    expect(only(await compare(fake(PLAN_DROPPED), { tools: over, from: fake(PLAN_A) }))).toMatchObject({
-      result: "short",
-      mm: 3450,
+    const label = "clear span 9999 mm between wall faces";
+    const fake = (plan: string) => plan.replace('"Living"', `"${label}"`);
+    const named = agreed({
+      conditions: AGREEMENT.conditions.map((c) => (c.measure ? { ...c, measure: { ...c.measure, label } } : c)),
     });
+    expect(
+      only(await compare(fake(PLAN_DROPPED), { tools: over, from: fake(PLAN_A), agreement: named })),
+    ).toMatchObject({ result: "short", mm: 3450 });
     // A server that lists no `impact`: not compared.
     const fewer = mcpTools(
       (n, a) => call(client, n, a),
@@ -589,6 +705,124 @@ group("a host with fewer tools, or a server", () => {
     const r = await compare(PLAN_DROPPED, { tools: refuses });
     expect(r.own).toEqual({ by: "validate", findings: [] });
     expect(only(r)).toMatchObject({ result: "unchecked", inPlan: "missing" });
+    await client.close();
+  });
+
+  it("a brief the tool refuses is said to be refused, with the reason, and no figure stands in for it", async () => {
+    const client = await connect();
+    const names = ["validate", "describe", "impact"];
+    const over = mcpTools((n, a) => call(client, n, a), names, "test server");
+    const [c] = AGREEMENT.conditions;
+    if (!c?.measure) throw new Error("no measure");
+    const study: Condition = {
+      id: "s",
+      words: "Some room to work.",
+      measure: { ...c.measure, room: "study", label: "Study", minMm: -1, written: false },
+    };
+    const why = "the tool did not accept the agreement: /roomDimensions/0/clearSpanMm/min: expected a number ≥ 0";
+    for (const tools of [over, TOOLS]) {
+      const r = await compare(PLAN_B, {
+        tools,
+        agreement: { conditions: [{ ...c, measure: { ...c.measure, minMm: -3600 } }], open: [] },
+      });
+      expect(only(r).result).toBe("unchecked");
+      expect(only(r).why).toContain(why);
+      expect(only(r).mm).toBeUndefined();
+      expect(r.next).toBe("ask");
+      // The plan's own check does not depend on the brief.
+      expect(r.own).toEqual({ by: "validate", findings: [] });
+      expect(receiptText(r)).toContain(`Not checked: ${why}`);
+      expect(await readReceipt(writeReceipt(r))).toEqual(r);
+      // One bad condition refuses the whole brief: the others say that it was not theirs.
+      const both = await compare(PLAN_B, { tools, agreement: { conditions: [c, study], open: [] } });
+      expect(both.conditions.map((x) => x.result)).toEqual(["unchecked", "unchecked"]);
+      expect(both.conditions[0]?.why).toContain(
+        "did not accept the agreement because of another condition: /roomDimensions/1/",
+      );
+      expect(both.conditions[1]?.why).toContain("did not accept the agreement: /roomDimensions/1/clearSpanMm/min");
+    }
+    // Control: the words 1.74.1 answers with. It lacks the measure, which is no fault of the brief.
+    const old = mcpTools(
+      async (n, a) =>
+        a.intent
+          ? {
+              ok: false,
+              error_kind: "arguments",
+              intentErrors: [
+                "/roomDimensions/0/clearSpanMm: unknown key",
+                "/roomDimensions/0: expected at least one of widthMm/depthMm/sizeMm",
+              ],
+            }
+          : call(client, n, a),
+      names,
+      "1.74.1",
+    );
+    expect(only(await compare(PLAN_B, { tools: old }))).toMatchObject({ result: "met", mm: 3600, fromKeep: true });
+    expect(only(await compare(PLAN_DROPPED, { tools: old })).why).toBe(
+      "this version of the tool cannot measure a clear span",
+    );
+    // A refusal that gives no reason is still a refusal.
+    const mute = mcpTools(
+      async (n, a) => (a.intent ? { ok: false, error_kind: "arguments", intentErrors: [] } : call(client, n, a)),
+      names,
+      "mute server",
+    );
+    expect(only(await compare(PLAN_B, { tools: mute }))).toMatchObject({
+      result: "unchecked",
+      why: "the tool did not accept the agreement: it gave no reason",
+    });
+    await client.close();
+  });
+
+  it("a minimum that is no number of at least 0 is never met, whatever the tool can measure", async () => {
+    const client = await connect();
+    // 1.74.1 refuses the measure and never looks at the number.
+    const old = mcpTools(
+      async (n, a) =>
+        a.intent
+          ? {
+              ok: false,
+              error_kind: "arguments",
+              intentErrors: [
+                "/roomDimensions/0/clearSpanMm: unknown key",
+                "/roomDimensions/0: expected at least one of widthMm/depthMm/sizeMm",
+              ],
+            }
+          : call(client, n, a),
+      ["validate", "describe", "impact"],
+      "1.74.1",
+    );
+    const { intentFromJson: _, ...blind } = core;
+    const [c] = AGREEMENT.conditions;
+    if (!c?.measure) throw new Error("no measure");
+    const { written: __, ...bare } = c.measure;
+    const lowered = PLAN_SHORT.replace("lounge 3600", "lounge 3300");
+    for (const tools of [old, coreTools(blind, "blind"), TOOLS])
+      for (const bad of [-3500, null, Number.NaN, "3500"]) {
+        const minMm = bad as number;
+        const revisions = [{ condition: c.id, by: "person" as const, words: "3,500 will do.", to: { minMm } }];
+        const r = await compare(lowered, { tools, agreement: agreed({ revisions }) });
+        expect(only(r)).toMatchObject({ result: "unchecked", inPlan: "unchecked" });
+        expect([only(r).mm, only(r).spareMm]).toEqual([undefined, undefined]);
+        expect(r.next).toBe("ask");
+        expect(r.keepsLost).toEqual(["`min clear lounge 3600` is gone"]);
+        expect(receiptText(r)).toContain("Not checked: ");
+        expect(await readReceipt(writeReceipt(r))).toMatchObject({ next: "ask" });
+        // The same number in the agreement itself, and where the plan was not said to write it.
+        for (const measure of [
+          { ...c.measure, minMm },
+          { ...bare, minMm },
+        ]) {
+          const own = await compare(PLAN_B, { tools, agreement: { conditions: [{ ...c, measure }], open: [] } });
+          expect([only(own).result, own.next]).toEqual(["unchecked", "ask"]);
+          expect(receiptText(own)).toContain("Not checked: ");
+        }
+        const loose = { conditions: [{ ...c, measure: bare }], open: [], revisions };
+        expect((await compare(lowered, { tools, agreement: loose })).keepsLost).toHaveLength(1);
+      }
+    // Zero is a number: anything meets it.
+    const zero = agreed({ revisions: [{ condition: c.id, by: "person", words: "Any width.", to: { minMm: 0 } }] });
+    expect(only(await compare(PLAN_B, { tools: old, agreement: zero })).result).toBe("met");
     await client.close();
   });
 
