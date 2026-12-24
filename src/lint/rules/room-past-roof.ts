@@ -465,15 +465,16 @@ function floorOutside(ring: readonly Point[], boxes: readonly PlanBox[]): number
 
 /**
  * Of the lines a room runs past, those to name. Several bound one strip where a wing runs in, and a room need not
- * reach them all: one it has no floor on the headroom's side of is left out where those it does cross bound all the floor
- * it has past that one.
+ * reach them all: one it does not go more than 1 mm to the headroom's side of is left out where those it does cross bound
+ * all the floor it has past that one.
  */
 function crossed(ring: readonly Point[], past: Past[]): Past[] {
   if (past.length < 2 || !past.some((p) => p.line.winged)) return past;
   const across = new Map(
     past.map((p) => {
       const { axis, at, up, runs, winged } = p.line;
-      const [lo, hi] = [Math.min(at, at + up), Math.max(at, at + up)];
+      // The second millimetre: a room may reach 1 mm over a line on this side too.
+      const [lo, hi] = [Math.min(at + up, at + 2 * up), Math.max(at + up, at + 2 * up)];
       const beside = ([u, v]: [number, number]): PlanBox => (axis === "y" ? [u, lo, v, hi] : [lo, u, hi, v]);
       return [p, !winged || runs.some((r) => areaOf(within(ring, beside(r))) > SLIVER)] as const;
     }),

@@ -1998,7 +1998,7 @@ clear heights on this storey. A room where two linings overlap is omitted.
 
 `W_ROOM_PAST_ROOF` fires when a room has floor more than 1 mm past the 0 m line of
 [a lower storey's roof](#an-attic-under-a-lower-storeys-roof) that no other roof covers. It reports the
-room once and gives the coordinate of each such line. It reads the same roof as `describe --facts headroom`.
+room once and gives the coordinate of every such line that the room reaches. It reads the same roof as `describe --facts headroom`.
 A roof of the room's own storey over the whole room settles it. So does a roof of a storey between, even one
 wholly below this floor: the room then stands on that roof, as a top storey set back on a flat roof does, and the
 roof further down is not its ceiling. Two or more roofs of one storey that cover the room only together settle it

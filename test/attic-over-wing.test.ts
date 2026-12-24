@@ -682,6 +682,18 @@ suite("the floor lint calls past the roof", () => {
     expect(d!.message).toMatch(/on the line x 4150 \(y [^)]*\),/);
   });
 
+  it("does not name a wing's line the room goes less than 1 mm over, on the headroom's side either", () => {
+    // The wing's plane meets the floor 600 / tan 40° = 715.05 in from its outer face, x 2850: on x 3565.05.
+    const house = (x: number) =>
+      plan({ ...SUNBOX, wings: [{ ...W, pitch: 40, eaves: 2000 }] }, "", `(0,3000) (${x},3000) (${x},7000) (0,7000)`);
+    const [d, ...more] = past(house(3566));
+    expect(more).toEqual([]);
+    expect(d!.message).toMatch(/on the line y 3950 \(x [^)]*\),/);
+    expect(d!.hints![0]).toMatch(/^End the room at y 3950, /);
+    // 1.95 mm over it is over it.
+    expect(past(house(3567))[0]!.message).toContain("x 3565.05 (y 3000 to 3950)");
+  });
+
   it("a room mostly under a dormer is told to end at the dormer's sides, beside a wing as without one", () => {
     // The main line is y 3950. The dormer gives 2000 × 900 of the room headroom, and the wing 150 × 900 from x 5450.
     const room = "(300,3000) (5600,3000) (5600,3900) (300,3900)";
