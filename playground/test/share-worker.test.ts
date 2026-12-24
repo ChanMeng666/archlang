@@ -34,6 +34,7 @@ import {
 import type { Env, ShareMeta } from "../worker/types.js";
 import { supportsDeflateRaw } from "./helpers.js";
 import { importSource } from "../../test/helpers/tmp.js";
+import { DOCS_WORKER_CONFIG } from "../../test/helpers/docs-worker.js";
 
 // Node 18 has neither a global `crypto` nor a "deflate-raw" DecompressionStream; the Worker runtime
 // has both. The suite needs the second, so it skips (visibly) where it is missing.
@@ -562,9 +563,11 @@ describe("the static paths stay the asset layer's", () => {
     expect(w.workers_dev).toBe(false);
   });
 
-  it("the docs Worker stays script-less", () => {
+  it("docs serves assets and navigations directly, with the VitePress 404 available to its fallback", () => {
     const docs = jsonc("docs-site/wrangler.jsonc");
-    expect(docs.main).toBeUndefined();
+    expect(docs).toEqual(DOCS_WORKER_CONFIG);
+    expect(docs.compatibility_date >= "2025-04-01").toBe(true);
+    expect(docs.compatibility_flags).toBeUndefined();
     expect(docs.assets.run_worker_first).toBeUndefined();
   });
 });

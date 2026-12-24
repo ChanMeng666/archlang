@@ -3149,9 +3149,9 @@ face, 0.88 m above the main one there, and the two meet 1328 mm in, 2834 mm up.
 - A dormer may end under a wing's roof or run through it: on its own storey the highest of the three roofs is kept
   ([a wing's roof against the main roof](analysis.md#a-wings-roof-against-the-main-roof)).
 - Where a dormer rises through the floor of the storey above, that storey reads the dormer's roof between its
-  sides and the main roof beside it ([clear heights](analysis.md#an-attic-under-a-lower-storeys-roof)). It reads
-  no wing: past the main roof's line, the floor beside or under a dormer where a wing stands against the eaves is
-  `uncovered_m2` with the reason `roof-junction`.
+  sides and the main roof beside it ([clear heights](analysis.md#an-attic-under-a-lower-storeys-roof)). Where a
+  wing's roof runs into the main one there, the highest of the three is kept too. Where the wing's does not run in, the
+  floor past the main roof's line is `uncovered_m2` with the reason `roof-junction`.
 - `resolvePlan()` gives each one as `RRoof.dormers`: `surfaces` (its roof plane, then its lining's
   patches), `valley` (the line where its roof meets the main one), `cheeks` (its two sides, each a `line`
   with the `dormer`'s and the `main` roof's height at both ends) and, where it takes some of the main
