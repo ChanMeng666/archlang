@@ -673,10 +673,16 @@ export function seamsBetween(over: readonly CarriedRoof[]): RoofSeam[] {
   const sides = over.flatMap((c, i) => {
     // `planeOf` reads a ring and its heights, which is all a record's rectangle has.
     const faces = joined[i]?.faces.map((f) => f.face) ?? (c.surfaces as unknown as RRoofSurface[]);
-    charge(8 * faces.length);
+    charge(24 * faces.length);
     return faces.flatMap((face) => {
       const plane = planeOf(face);
-      return plane ? sidesOf(face.ring).map((side) => ({ ...side, plane, of: i })) : [];
+      if (!plane) return [];
+      return sidesOf(face.ring).map((side) => {
+        const [k, j] = side.axis === "x" ? (["x", "y"] as const) : (["y", "x"] as const);
+        const end = (v: number): number =>
+          face.z[face.ring.findIndex((p) => p[j] === v && Math.abs(p[k] - side.at) <= LEVEL)]!;
+        return { ...side, plane, of: i, z: [end(side.run[0]), end(side.run[1])] as const };
+      });
     });
   });
   charge(sides.length * sides.length);
@@ -692,10 +698,12 @@ export function seamsBetween(over: readonly CarriedRoof[]): RoofSeam[] {
       const [wing, main] = a.axis === "y" ? [a, b] : [b, a];
       const point = (v: number): Point => (a.axis === "y" ? { x: v, y: a.at } : { x: a.at, y: v });
       const line: RoofSeam["line"] = [point(from), point(to)];
-      const heights = ({ plane }: typeof a): [number, number] => [
-        atDblDig(zAt(plane, line[0])),
-        atDblDig(zAt(plane, line[1])),
-      ];
+      // As its own face has them, unrounded: a height a hair over a threshold has its line in that face already.
+      const heights = ({ run: [u, v], z: [zu, zv] }: typeof a): [number, number] => {
+        const z = (w: number): number =>
+          zu === zv || w === u ? zu : w === v ? zv : zu + ((zv - zu) * (w - u)) / (v - u);
+        return [z(from), z(to)];
+      };
       const [p, q] = line;
       const rise = ({ plane, up }: typeof a): number => {
         const off = a.axis === "y" ? { x: p.x, y: p.y + up } : { x: p.x + up, y: p.y };

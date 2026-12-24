@@ -304,16 +304,16 @@ suite("one room over the main house and the wing", () => {
     main: { pitch: 45, eaves: 4000, ceiling: 3900 },
     wings: [{ x: [3000, 8000], pitch: 20, eaves: 4000, ceiling: 3400 }],
   };
-  /** The wing's plane is 1000 over the floor all along the shared wall. */
+  /** The wing's plane is 1000 over the floor all along the shared wall, and the main one 850. */
   const LEVEL: House = {
     floor: 2600,
-    main: { pitch: 45, eaves: 3700 },
+    main: { pitch: 45, eaves: 3300 },
     wings: [{ x: [3000, 8000], pitch: 10, mono: true, eaves: 3600 - tan(10) * 5150 }],
   };
 
   it("has the bands, the floor and the lines worked out by hand", () => {
     const room = attic(plan(LINED, "", across([3000, 8000])));
-    // The main lining is 1150 over the floor at the shared wall and 2000 850 in from each eaves wall. The wing's is 650
+    // The main lining is 1150 over the floor at the shared wall and 2000 850 in from each eaves wall. The wing's is 745
     // there, 800 at its inner faces, and 1000 at 200 / tan 20° in from those.
     const u = 150 + 200 / tan(20);
     const [from2, under1] = [10 * (8 - 1.7), (2 * u * 5000) / 1e6];
@@ -340,6 +340,14 @@ suite("one room over the main house and the wing", () => {
     ["a wing exactly 1000 high all along the wall", LEVEL],
     ...Object.entries(HOUSES).filter(([, h]) => h.wings.length === 1),
   ];
+  it("the wing runs in on each of these, so its seam on the shared wall is the one read", () => {
+    for (const [name, house] of over)
+      expect(
+        joinedIn(plan(house, "", across(house.wings[0]!.x))).some((j) => j.joined !== undefined),
+        name,
+      ).toBe(true);
+  });
+
   suite.each(over)("%s", (_, house) => {
     const w = house.wings[0]!;
     const src = plan(house, "", across(w.x));
@@ -531,6 +539,12 @@ suite("a stair that comes up under the wing's roof", () => {
     const src = stair(5050, 3300).replace("eaves 2600", "eaves 2600 ceiling 2600");
     // The lining is 2600 at the inner face, 300 in from the outer one: 1900 beside the ridge.
     expect(under(src)).toEqual({ roof_level: 1, unlined: true, head_at_most_mm: 1900, flight_at_most_mm: 1900 });
+    // The hint takes the roof's build-up off the main roof's height alone.
+    const last = (s: string) => codes(s)[0]!.hints!.at(-1)!;
+    expect(last(src)).toContain(
+      "Where a wing's roof with a lining runs into it, the height is to that finished lining",
+    );
+    expect(last(stair(3200, 3300))).not.toContain("wing");
   });
 
   it("does not say the roof is nowhere high enough where only the wing's part of it is", () => {

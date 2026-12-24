@@ -77,6 +77,9 @@ export function heightWords(head: number, upper: boolean, limit: number): string
 
 const UNLINED =
   "That roof declares no ceiling lining above this floor, so the height is read to its outer surface: the clear height is less by the roof's build-up.";
+/** The same where a wing run into that roof is read by a lining of its own. */
+const UNLINED_BUT_WING =
+  "That roof declares no ceiling lining above this floor, so its own height is read to its outer surface: the clear height under it is less by the roof's build-up. Where a wing's roof with a lining runs into it, the height is to that finished lining, with nothing to take off.";
 
 function pastRoof(ctx: LintContext, v: RStair, r: StairUnderRoof, level: number): Diagnostic {
   const several = r.past.length > 1;
@@ -226,7 +229,7 @@ function headroomLow(
               ? `Moving \`${v.id}\` under this ${roof} does not help the way it climbs, as ${cramped ? noLanding : `it would go out ${obstacle} before its head is where that is ${plainDigits(limit)} mm high`}: ${raiseWords(r.roof)}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
               : `Move \`${v.id}\` on every storey it is drawn on so its head arrives where the roof is higher${r.across === 0 || r.landsAlong ? floor : ""}${opening}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`,
       "In a loft conversion of a dwelling with no room for that, Approved Document K (2013) 1.13 and Diagram 1.4 accept less, measured at the centre and at the side of the stair's width: set `stairHeadroomMm` to the figure that applies, or to `null` to turn this check off. Only a library call sets another figure, `lint(source, { ruleset: { stairHeadroomMm: 1800 } })`; the command line takes only the one its `--profile` gives.",
-      ...(unlined ? [UNLINED] : []),
+      ...(unlined ? [r.wingLined ? UNLINED_BUT_WING : UNLINED] : []),
     ],
   });
 }

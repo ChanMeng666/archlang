@@ -106,6 +106,8 @@ export interface StairUnderRoof {
    * the dormers out. The same for a wing's roof that runs into it (`wing`; with both, the higher of the two limits).
    */
   dormer?: { moved: number; turned: number; under: "dormer" | "wing" | "both" };
+  /** Under an {@link CarriedRoof.unlined} roof: a wing run into it is read by a lining of its own. */
+  wingLined?: true;
   /** A landing at one of its ends lies farther along the slope than the stair itself, so a move there needs floor for it. */
   landsAlong: boolean;
   /** An overlapping opening extends beyond the stair and may need a separate adjustment. */
@@ -495,6 +497,10 @@ export function readStairUnderRoof(
   };
   const dormers = c.surfaces.some((s) => s.dormer);
   const wings = joined?.faces.filter((f) => f.of !== c.roof) ?? [];
+  charge(4 * wings.length);
+  // As `joinCarried` reads a wing: by its lining where that rises above this floor.
+  const wingLined =
+    c.unlined && wings.some((f) => f.of.surfaces!.some((s) => s.kind === "ceiling" && s.z.some((z) => z > c.drop)));
   const above = dormers || wings.length > 0 ? sectionOf(c, slope, true, wings) : undefined;
   const turned = above ? ways.reduce((m, way) => Math.max(m, reachWith(way, headed, landed, above)), 0) : 0;
   const bareReach = across === 0 ? level[0]!.bare : moved(span, span);
@@ -517,6 +523,7 @@ export function readStairUnderRoof(
           },
         }
       : {}),
+    ...(wingLined ? { wingLined } : {}),
     landsAlong,
     voidExtends: holesUsed.some((h) => h.x < span[0] || h.y < span[1] || h.x + h.w > span[2] || h.y + h.h > span[3]),
     wider: before > 0 || after > 0 || length(along) > breadth,

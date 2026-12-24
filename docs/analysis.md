@@ -1340,7 +1340,9 @@ roof's outer surface, so it is an upper limit: the keys are `head_at_most_mm` an
 `flight_mm`. `past_line: true` says the stair or the void over it goes more than 1 mm past that line
 (`W_STAIR_PAST_ROOF`), and `past_mm` how far the farther of the two goes, to 0.001 mm (past two lines, the
 greater distance). Where a [wing's roof](#a-wings-roof-against-the-main-roof) runs into the roof over the stair, the
-height is of the higher of the two, as in the headroom fact. A stair under a roof with no planes (an eaves outline), of its storey or one between, that
+height is of the higher of the two, as in the headroom fact. Where that wing's roof is read by a lining of its own beside a
+main roof with none, the keys and `unlined` stay the main roof's, and under the wing the height is already to the
+finished lining. A stair under a roof with no planes (an eaves outline), of its storey or one between, that
 keeps a lower storey's roof from it has no `under_roof` but `"under_roof_omitted": "roof-outline"`, the reason
 the headroom fact gives a room there. A stair two roofs stand over, or one some of which no single roof covers, reads
 `{ "omitted": "overlapping-ceilings" }` or `{ "omitted": "partly-uncovered" }`, and past the step budget
