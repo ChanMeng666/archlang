@@ -181,8 +181,8 @@ function ceilings({ layers }: RoofsAbove, rooms: readonly RRoom[]) {
     // the second. No extra scan of ordinary wings on separate rings.
     const first = new Map<RWall, { shared: boolean }>();
     return layer.flatMap(({ carried: roof, half, wall }) => {
-      if (!roof) return [];
-      const candidate = { roof, half, shared: false };
+      // Even a shallow plane wholly below this floor still claims its ring.
+      const candidate = { shared: false };
       if (wall) {
         const prior = first.get(wall);
         if (prior) {
@@ -191,13 +191,13 @@ function ceilings({ layers }: RoofsAbove, rooms: readonly RRoom[]) {
         }
         first.set(wall, candidate);
       }
-      if (!read.some((r) => r.over.includes(roof))) return [];
+      if (!roof || !read.some((r) => r.over.includes(roof))) return [];
       const other = read.some(({ ring, over }) => {
         if (over.includes(roof)) return false;
         charge(4 * (ring.length + 4));
         return Math.abs(ringArea2(clipToBox(ring, ...roof.box))) > 1;
       });
-      return other ? [] : [candidate];
+      return other ? [] : [{ roof, half, candidate }];
     });
   });
 }
@@ -264,8 +264,8 @@ function piecesOfRoof(
     const { arcs: _arcs, _derived: _from, ...wall } = of;
     out.push({ ...wall, id: `roof|${out.length}`, thickness, points: [a, b], closed: false, openings: [] });
   };
-  for (const { roof, half, shared } of ceilings(roofs, open.rooms)) {
-    if (shared) continue;
+  for (const { roof, half, candidate } of ceilings(roofs, open.rooms)) {
+    if (candidate.shared) continue;
     for (const line of roof.lines) {
       // A dormer's own line bounds its bay, which the main roof's line goes round ({@link closing}).
       if (line.dormer) continue;

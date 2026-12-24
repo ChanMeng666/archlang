@@ -14,6 +14,7 @@ import { headroomLayer, MAX_HEADROOM_LABEL_WORK } from "../src/overlays/headroom
 import { MAX_EAVES_MM, ridgeCutter } from "../src/overlays/ridge-line.js";
 import type { RRoof, RRoom } from "../src/ir.js";
 import type { Scene, SceneNode } from "../src/scene.js";
+import { STAIR_LAYER } from "../src/elements/vertical-glyphs.js";
 import { symbolExtent, textBox } from "../src/text-layout.js";
 import { makeVirtualWorld } from "../src/world.js";
 import { isRidge } from "./helpers/roof-storeys-law.js";
@@ -70,6 +71,56 @@ suite("a roof that follows a ring, on its own storey and on the attic above", ()
         [200, 3500, 2950, 3500],
         [6050, 3500, 8800, 3500],
       ]);
+  });
+
+  it("leaves an equally small piece at a stair alone", () => {
+    const ir = resolvePlan(STAIRS_ATTIC).levels.find((l) => l.level === 2)!.ir;
+    const page = pageOf(STAIRS_ATTIC, 2);
+    const cut = ridgeCutter(ir, page.nodes, 100, () => true);
+    const a = { x: 2946, y: 3500 };
+    expect(cut({ a, b: { x: 8800, y: 3500 } })?.[0]).toEqual([a, { x: 2950, y: 3500 }]);
+  });
+
+  it("never restores a sub-dash between text and a stair, even with both ends hidden", () => {
+    const src = 'plan "Gap" { room at (0,0) size 3000x3000 label "Room" }';
+    const ir = resolvePlan(src).ir!;
+    const node = pageOf(src, 0).nodes.find((n) => n.prim.t === "text" && n.prim.value === "Room")!;
+    const boxOfText = box(src, 0, "Room");
+    const x = boxOfText.maxX;
+    const point = (u: number, dy = 0) => ({ x: u, y: (boxOfText.minY + boxOfText.maxY) / 2 + dy });
+    const a = point(boxOfText.minX + 1);
+    const b = point(x + 6800);
+    for (const gap of [60, 100]) {
+      const pts = [point(x + gap, -50), point(b.x + 200, -50), point(b.x + 200, 50), point(x + gap, 50)];
+      const stair: SceneNode = { ...node, layerName: STAIR_LAYER, prim: { t: "polygon", pts } };
+      const cut = ridgeCutter(ir, [node, stair], 100, () => true);
+      expect(cut({ a, b })).toEqual(gap < 100 ? [] : [[point(x), point(x + gap)]]);
+      expect(cut({ a: b, b: a })).toEqual(gap < 100 ? [] : [[point(x + gap), point(x)]]);
+    }
+  });
+
+  it("omits tiny text-side remnants but keeps the longest visible part of a short ridge", () => {
+    const src = 'plan "Short" { room at (0,0) size 3000x3000 label "Room" }';
+    const ir = resolvePlan(src).ir!;
+    const nodes = pageOf(src, 0).nodes.filter((n) => n.prim.t === "text" && n.prim.value === "Room");
+    const b = box(src, 0, "Room");
+    const point = (x: number) => ({ x, y: (b.minY + b.maxY) / 2 });
+    const cut = ridgeCutter(ir, nodes, 100, () => true);
+    const a = point(b.minX - 4);
+    const end = point(b.maxX + 1000);
+    const right = point(b.maxX);
+    expect(cut({ a, b: end })).toEqual([[right, end]]);
+    expect(cut({ a: end, b: a })).toEqual([[end, right]]);
+    const limit = point(b.minX - 10);
+    expect(cut({ a: limit, b: end })).toEqual([
+      [limit, point(b.minX)],
+      [right, end],
+    ]);
+    expect(cut({ a: point(b.minX - 9.99), b: end })).toEqual([[right, end]]);
+    const short = point(b.maxX + 7);
+    expect(cut({ a, b: short })).toEqual([[right, short]]);
+    expect(cut({ a, b: point(b.minX - 1) })).toEqual([[a, point(b.minX - 1)]]);
+    expect(cut({ a: point(b.minX), b: right })).toEqual([]);
   });
 
   it("a wing's ridge keeps the end where it meets the main roof, past its own ring, and drops a stray mark", () => {
