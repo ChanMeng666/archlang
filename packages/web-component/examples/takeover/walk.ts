@@ -7,6 +7,7 @@
  *   npx tsx packages/web-component/examples/takeover/walk.ts <the CLI's command>      (see README.md)
  */
 import { spawn } from "node:child_process";
+import { webcrypto } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -328,6 +329,10 @@ export function receive(folder: string, cli: readonly string[], noImpact = false
 }
 
 const main = async () => {
+  // Node 18 has no global `crypto`, which the streamed-reply example hashes with; give it Node's.
+  if (!(globalThis as { crypto?: unknown }).crypto) {
+    Object.defineProperty(globalThis, "crypto", { value: webcrypto, configurable: true });
+  }
   const cli = process.argv.slice(2);
   if (cli.length === 0) {
     console.error("usage: walk.ts <command that runs the ArchLang CLI, by absolute path>");
