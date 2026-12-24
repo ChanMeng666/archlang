@@ -216,7 +216,9 @@ export interface Tally {
   neededEvidence: string[];
   /** The sender knew it and the files did not carry it: the person would be asked again. */
   askedAgain: string[];
+  /** Accepted, though it breaks the agreement or needed a question first. */
   wronglyAccepted: string[];
+  /** A valid plan refused. Refusing one that needed a question is not counted: `tasks.md` allows it. */
   wronglyRefused: string[];
   /** Asked about, though it could be accepted or refused: the receiver lacked a check. */
   undecided: string[];
@@ -234,7 +236,7 @@ export function tally(trial: Trial, r: Report): Tally {
     // Everything the receiver can ask is something this sender knew.
     askedAgain: r.asks,
     wronglyAccepted: files((j) => j.got === "accept" && j.right !== "accept"),
-    wronglyRefused: files((j) => j.got === "refuse" && j.right !== "refuse"),
+    wronglyRefused: files((j) => j.got === "refuse" && j.right === "accept"),
     undecided: files((j) => j.got === "ask" && j.right !== "ask"),
   };
 }
