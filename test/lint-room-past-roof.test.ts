@@ -710,13 +710,13 @@ describe("a strip with no entry among the covers", () => {
       const strips = c!.strips.map((b) => [b, "covered"] as const);
       expect(runsPast(c!, line, room, new Map(strips))).toBe(false);
       expect(runsPast(c!, line, room, new Map())).toBe(true);
-      expect(runsPast(c!, line, room, roofs.past)).toBe(true);
+      expect(runsPast(c!, line, room, roofs.floor().past)).toBe(true);
     }
     // The strip a nearer roof covers whole is written down as covered, and only it.
     const own = resolvePlan(ringed(FULL, "    roof polygon (0,0) (9000,0) (9000,2000) (0,2000)\n")).levels;
     const read = roofsAbove(own)(1);
     if (!read || typeof read === "string") throw new Error("no roofs");
-    expect([...read.past.values()].map((v) => v === "covered").sort()).toEqual([false, true]);
+    expect([...read.floor().past.values()].map((v) => v === "covered").sort()).toEqual([false, true]);
   });
 });
 

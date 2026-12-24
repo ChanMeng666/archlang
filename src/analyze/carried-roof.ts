@@ -785,6 +785,8 @@ export function underOf(c: CarriedRoof, joined: JoinedRoof | undefined): Point[]
  * still not known is a junction. The same `layers` where no wing runs in.
  */
 export function withWings(layers: RoofLayers): RoofLayers {
+  // Nothing is charged where no other roof of the storey could join one.
+  if (!layers.some((layer) => layer.some((s) => s.carried && JOINS.has(s.carried)))) return layers;
   let any = false;
   const out = layers.map((layer) => {
     charge(layer.length);

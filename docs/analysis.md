@@ -1558,8 +1558,12 @@ the room writes its `height` (its own, or the plan's); over the 3000 mm default 
   faces, the main roof is read, so the height given there can be too low and is never too high. `headroom`, `woflv` and the `under_roof` of a stair read this
   surface. The stretch stays a `roof-junction` in the cases listed there, and where the main roof is read by its lining
   and the wing's lining does not rise above this floor. The wing's outer roof may do so, but how high the ceiling under
-  it is, nobody has said. Lint's floor rules (`W_ROOM_PAST_ROOF`, `W_FLOOR_UNASSIGNED`) say nothing about the stretch
-  either way.
+  it is, nobody has said. `W_ROOM_PAST_ROOF` and `W_FLOOR_UNASSIGNED` read this surface too, and say nothing about a
+  stretch that stays a junction. With `--overlay headroom` the wing's ridge is drawn on over the main roof's floor to
+  where the valleys meet, as on its own storey.
+- **The wall a room shares with the wing.** Where one room goes on from under the main roof to under the wing, the
+  ceilings on the two sides of that wall may differ. Where one side has no headroom and the other has, the 0 m line runs
+  along it, and with it each line the other side's height is at or over.
   On a main house 10 m × 8 m with 300 mm walls, both roofs at 45°, `eaves 1500` for the main one and `eaves 2600` for
   a wing 5 m wide, the storey `height 2600`, the attic has 24.01 m² from 2 m, 21.70 m² from 1 to 2 m and 17.70 m²
   under 1 m.
@@ -1984,11 +1988,15 @@ room once and gives the coordinate of each such line. It reads the same roof as 
 A roof of the room's own storey over the whole room settles it. So does a roof of a storey between, even one
 wholly below this floor: the room then stands on that roof, as a top storey set back on a flat roof does, and the
 roof further down is not its ceiling. Two or more roofs of one storey that cover the room only together settle it
-too. At a valley there is no line.
+too. Where a [wing's roof runs into the main one](#a-wings-roof-against-the-main-roof) the lines are those of the higher of the
+two, as in that fact: the main roof's goes on to where the wing stands over it, and the wing's own are named with it. A
+room that crosses only the wing's is told of that one. Beside any other roof at the eaves there is no line. Where the
+joined roofs do not fit in the storey's steps, only the main roof's own lines are read, as beside any other roof, and both
+floor rules file `roof-line-budget` (`plan-budget` when it was the total).
 
 Beyond the line, `W_FLOOR_UNASSIGNED` counts the strip as assigned except where another roof covers it. It also counts the
 floor beside a mono-pitch wing whose roof, run on to that line, stays less than 1000 mm above the floor; every other
-reading has that floor as a roof junction, about which nothing is said.
+reader has that floor as a roof junction where the wing does not run in, and says nothing about it.
 Where the roofs of the room's own storey or of a storey between cover the whole strip, they settle it as they
 settle a room, however low they are. A roof over only part of it covers the floor it stands above and no more:
 where a dormer on the lower storey is itself below
@@ -2006,7 +2014,7 @@ The fix ends the room at the next whole millimetre inside the line, or the next 
 
 - the room is not written as `at (x,y) size <w>x<h>` or a `polygon` in plain numbers with square edges, or is
   placed against another room, imported, drawn by a component, or inside a `for` or an `if`;
-- the cut would take floor under another roof, beyond the roof's walls or in a valley, or two roofs
+- the cut would take floor under another roof, beyond the roof's walls or under a wing's roof, or two roofs
   stand over the room side by side;
 - cutting it would leave nothing, two pieces, less than `minPathClearWidthMm` (700 mm) between its own edges,
   less than its use's least area, or its pinned label outside, or a coarse `grid` would leave floor a person
