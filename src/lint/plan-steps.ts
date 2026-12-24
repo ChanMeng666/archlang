@@ -16,6 +16,7 @@
 
 import { noteAnalysisSteps } from "../analysis-steps.js";
 import { MAX_EVAL_STEPS, type StepSite, withStepMeter } from "../expr.js";
+import { RING_READS_PER_STEP } from "../geometry/polygon.js";
 
 /**
  * The most evaluator steps one `lint()` run's rules may spend over all the storeys of a plan. By the rule
@@ -97,6 +98,41 @@ export function storeyAllowance(plan: PlanSteps | undefined): StoreyAllowance {
       }
       refused.add(stop);
       return false;
+    },
+  };
+}
+
+/**
+ * The steps a rule that compares a storey's furniture pair by pair, or piece by wall, spends before
+ * {@link pairAllowance} asks the storey or the plan for any. So the pairs of an ordinary storey are
+ * judged even after the storeys below spent the plan's total, as they were before those pairs were counted.
+ */
+export const FREE_PAIR_STEPS = 1000;
+
+/** The steps one reported overlap costs: a diagnostic is made and kept, where a pair apart is one comparison. */
+export const PAIR_WARNING_STEPS = 20;
+
+/** The steps `reads` plain comparisons cost: 14 to a step, as the ring reads are charged. */
+export const pairReads = (reads: number): number => Math.ceil(reads / RING_READS_PER_STEP);
+
+/**
+ * {@link storeyAllowance} for the pair-by-pair loops of the furniture rules (card RM9.470), past the first
+ * {@link FREE_PAIR_STEPS}. A rule stops at the first refusal, keeps what it found and files
+ * `furniture-budget`, or `plan-budget` when the plan's total was short.
+ */
+export function pairAllowance(plan: PlanSteps | undefined): StoreyAllowance {
+  const past = storeyAllowance(plan);
+  let free = FREE_PAIR_STEPS;
+  return {
+    refused: past.refused,
+    get stop() {
+      return past.stop;
+    },
+    take(units) {
+      const own = Math.min(free, units);
+      if (units > own && !past.take(units - own)) return false;
+      free -= own;
+      return true;
     },
   };
 }

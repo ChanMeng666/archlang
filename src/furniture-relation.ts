@@ -313,6 +313,9 @@ export interface ClearWorld {
   furniture: readonly RFurniture[];
   segments: readonly WallSegment[];
   swings: readonly { door: RDoor; swing: DoorSwing }[];
+  /** Adds up the steps of the shapes measured in full ({@link POLYGON_STEPS}, {@link SWING_STEPS}), past the
+   *  comparisons that pass over the rest. */
+  tally?: { steps: number };
 }
 
 /** What a DECLARED zone is measured against: a {@link ClearWorld} and the storey's columns. The
@@ -349,6 +352,45 @@ export function measureStrip(s: Strip, world: ClearWorld, self: RFurniture): Cle
   return { measured, by };
 }
 
+/** A straight wall's body, its bounding box, and whether the two are the same shape. */
+interface WallBox {
+  seg: WallSegment;
+  body: Point[];
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  square: boolean;
+}
+
+/** The wall bodies of a list of segments, worked out once: every zone is measured against them all. */
+const WALL_BOXES = new WeakMap<readonly WallSegment[], WallBox[]>();
+function wallBoxes(segments: readonly WallSegment[]): WallBox[] {
+  let boxes = WALL_BOXES.get(segments);
+  if (boxes === undefined) {
+    boxes = [];
+    for (const seg of segments) {
+      const body = wallBody(seg);
+      if (body === null) continue;
+      const xs = body.map((p) => p.x);
+      const ys = body.map((p) => p.y);
+      const square = seg.a.x === seg.b.x || seg.a.y === seg.b.y;
+      const [x0, y0, x1, y1] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+      boxes.push({ seg, body, x0, y0, x1, y1, square });
+    }
+    WALL_BOXES.set(segments, boxes);
+  }
+  return boxes;
+}
+
+/** What measuring one shape in full costs, in steps: a polygon clipped to the strip, a door's swing. */
+const POLYGON_STEPS = 4;
+const SWING_STEPS = 16;
+
+/** Slack, in mm, for a shape whose nearest point is not a corner of its box (an oblique wall, a door's swing):
+ *  more than the tolerances and the rounding of {@link polygonStandoff} and {@link swingStandoff}. */
+const BOX_SLACK_MM = 1e-3;
+
 /** Keep the next depth too. If the nearest piece moves away, this is the remaining clearance.
  * A tie counts twice, and an empty strip has its full depth. */
 export function measureStripWithNext(s: Strip, world: ClearWorld, self: RFurniture): ClearMeasure & { next: number } {
@@ -365,19 +407,53 @@ export function measureStripWithNext(s: Strip, world: ClearWorld, self: RFurnitu
     } else if (c < next) next = c;
   };
   const r = stripRect(s);
+  const rx1 = r.x + r.w;
+  const ry1 = r.y + r.h;
+  // The least standoff a box can have. One that is no nearer than `next` changes nothing, so it is
+  // passed over unmeasured. For a box square to the page the standoff is this number exactly, or 0.
+  const { face, u } = s;
+  const least = (x0: number, y0: number, x1: number, y1: number): number =>
+    Math.max(0, u.x !== 0 ? (u.x > 0 ? x0 - face : face - x1) : u.y > 0 ? y0 - face : face - y1);
+  // A box square to the page that only touches the strip shares no area with it. In whole millimetres the
+  // clip below finds none either, so it is not asked: whatever a crossing rounds to along an edge, the
+  // coordinate across it is the same whole number at both ends. In fractions the clip decides.
+  const whole = [r.x, r.y, rx1, ry1].every(Number.isInteger);
+  const touches = (x0: number, y0: number, x1: number, y1: number): boolean =>
+    whole &&
+    (x0 === rx1 || y0 === ry1 || x1 === r.x || y1 === r.y) &&
+    Number.isInteger(x0) &&
+    Number.isInteger(y0) &&
+    Number.isInteger(x1) &&
+    Number.isInteger(y1);
+  let steps = 0;
   for (const f of world.furniture) {
     if (f === self) continue;
     // Reject only disjoint rectangles before allocating and clipping four points. Leave
     // contact, tiny overlaps and the area tolerance to the same clip as every other polygon.
     const { x, y } = f.at;
-    if (x > r.x + r.w || y > r.y + r.h || x + f.size.w < r.x || y + f.size.h < r.y) continue;
+    const x1 = x + f.size.w;
+    const y1 = y + f.size.h;
+    if (x > rx1 || y > ry1 || x1 < r.x || y1 < r.y || least(x, y, x1, y1) >= next) continue;
+    if (touches(x, y, x1, y1)) continue;
+    steps += POLYGON_STEPS;
     take(polygonStandoff(s, rectPoly({ x, y, w: f.size.w, h: f.size.h })), { kind: "furniture", piece: f });
   }
-  for (const seg of world.segments) {
-    const body = wallBody(seg);
-    if (body) take(polygonStandoff(s, body), { kind: "wall", seg });
+  for (const { seg, body, x0, y0, x1, y1, square } of wallBoxes(world.segments)) {
+    if (x0 > rx1 || y0 > ry1 || x1 < r.x || y1 < r.y) continue;
+    if (least(x0, y0, x1, y1) >= (square ? next : next + BOX_SLACK_MM)) continue;
+    if (square && touches(x0, y0, x1, y1)) continue;
+    steps += POLYGON_STEPS;
+    take(polygonStandoff(s, body), { kind: "wall", seg });
   }
-  for (const { door, swing } of world.swings) take(swingStandoff(s, swing), { kind: "swing", door });
+  for (const { door, swing } of world.swings) {
+    const { x, y } = swing.hinge;
+    const reach = swing.radius + BOX_SLACK_MM;
+    if (x - reach > rx1 || y - reach > ry1 || x + reach < r.x || y + reach < r.y) continue;
+    if (least(x - reach, y - reach, x + reach, y + reach) >= next) continue;
+    steps += SWING_STEPS;
+    take(swingStandoff(s, swing), { kind: "swing", door });
+  }
+  if (world.tally) world.tally.steps += steps;
   return { measured: best, by, next };
 }
 

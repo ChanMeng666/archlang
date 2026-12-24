@@ -24,7 +24,7 @@ import {
 import { actOnQuarterTurn, type D4, inverse } from "../../algebra/d4.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { chargeSteps, elementSite } from "../../expr.js";
-import { type BBox, doorLandingRect, rectsOverlap } from "../../geometry/rect.js";
+import { type BBox, doorLandingRect, rectOverlapAmounts, rectsOverlap } from "../../geometry/rect.js";
 import { wallIntrusionDepth } from "../../geometry/wall-intrusion.js";
 import { doorLeaves } from "../../geometry.js";
 import type { WallSegment } from "../../geometry.js";
@@ -58,7 +58,12 @@ import {
   WALL_COLLISION_SLACK_MM,
 } from "../fixture-paste.js";
 import { deficitMm, frontGapMm, mm } from "../measure.js";
-import { storeyAllowance } from "../plan-steps.js";
+import { PAIR_WARNING_STEPS, pairAllowance, pairReads, type StoreyAllowance, storeyAllowance } from "../plan-steps.js";
+
+/** File why {@link pairAllowance} stopped a rule, if it did. */
+export function filePairSkips(skip: LintContext["skip"], pairs: StoreyAllowance): void {
+  for (const stop of pairs.refused) skip(stop === "budget" ? "furniture-budget" : stop);
+}
 
 function furnitureCollides(a: RFurniture, b: RFurniture): boolean {
   return collidesInPlan(a.category, b.category) && rectsOverlap(rectOf(a), rectOf(b));
@@ -80,20 +85,28 @@ function furnitureCollides(a: RFurniture, b: RFurniture): boolean {
  *  half through another at the same height is a drawing mistake whatever height that is. So does a
  *  TV over anything not `low` (a fireplace's mantel, a wardrobe), and over a `tv_unit`, whose symbol
  *  already draws a television: the plan would show two, and the hint says which word draws the
- *  console without one. */
+ *  console without one.
+ *
+ *  The pairs and the warnings are counted ({@link pairAllowance}): past the budget the pairs found
+ *  so far stand and the coverage report files `furniture-budget`. */
 export const furnitureOverlap: LintRule = {
   name: "furniture-overlap",
   family: "furniture",
   layer: "validity",
   stage: "fixtures",
   codes: ["W_FURNITURE_OVERLAP"],
-  check({ furniture, at }: LintContext): Diagnostic[] {
+  check({ furniture, at, building, skip }: LintContext): Diagnostic[] {
     const out: Diagnostic[] = [];
-    for (let i = 0; i < furniture.length; i++) {
+    const pairs = pairAllowance(building.planSteps);
+    const rects = furniture.map(rectOf);
+    scan: for (let i = 0; i < furniture.length; i++) {
+      if (!pairs.take(pairReads(furniture.length - 1 - i))) break;
       for (let j = i + 1; j < furniture.length; j++) {
+        if (!rectsOverlap(rects[i]!, rects[j]!)) continue; // before any catalogue lookup: most pairs stand apart
         const a = furniture[i]!;
         const b = furniture[j]!;
-        if (furnitureCollides(a, b)) {
+        if (collidesInPlan(a.category, b.category)) {
+          if (!pairs.take(PAIR_WARNING_STEPS)) break scan;
           const nameI = a.label ?? a.category;
           const nameJ = b.label ?? b.category;
           // A hung piece over a unit whose symbol already draws it: the plan shows two.
@@ -114,9 +127,14 @@ export const furnitureOverlap: LintRule = {
         }
       }
     }
+    filePairSkips(skip, pairs);
     return out;
   },
 };
+
+/** The steps one piece already inside a fixture's front costs {@link furnClearance}: the catalogue and the
+ *  geometry are read for it, where a piece elsewhere is one comparison. */
+const IN_FRONT_STEPS = 2;
 
 /**
  * A wall-backed appliance can block the front of a sink, basin or WC, and so can a sanitary
@@ -144,6 +162,8 @@ export const furnClearance: LintRule = {
     const curved = () => ctx.skip("curved-front-wall");
     const allowance = storeyAllowance(ctx.building.planSteps);
     const metered = { ...ctx, frontAllowance: allowance };
+    const pairs = pairAllowance(ctx.building.planSteps);
+    const bodies = furniture.filter((g) => !isUnderlay(g.category)).map((piece) => ({ piece, rect: rectOf(piece) }));
     for (const f of furniture) {
       const clear = frontClearanceMm(f.category);
       if (clear <= 0) continue;
@@ -152,6 +172,15 @@ export const furnClearance: LintRule = {
       // shallower one cannot silence it, and both are measured.
       if (f._clear?.front !== undefined && f._clear.front >= clear) continue;
       const zone = frontClearanceRect(f, clear);
+      // The pieces that meet the zone at all: no other can block it ({@link frontBlockers}).
+      if (!pairs.take(pairReads(bodies.length))) break;
+      const others: RFurniture[] = [];
+      for (const { piece, rect } of bodies) {
+        if (piece === f) continue;
+        const { ox, oy } = rectOverlapAmounts(zone, rect);
+        if (ox > 0 && oy > 0) others.push(piece);
+      }
+      if (!pairs.take(IN_FRONT_STEPS * others.length)) break;
       const appliances = checksAppliances(f.category);
       if (unsized && appliances && ctx.rules.frontBodyDepthMm !== null) ctx.skip("unsized-column");
       let gap = clear;
@@ -159,7 +188,6 @@ export const furnClearance: LintRule = {
       let column: RColumn | undefined;
       // The nearest piece among them, for a column that closes the front only together with it.
       let beside: { piece: RFurniture; gap: number } | undefined;
-      const others = furniture.filter((g) => g !== f && !isUnderlay(g.category));
       const blockers = frontBlockers(metered, f, clear, others, curved);
       for (const g of blockers) {
         const rect = rectOf(g);
@@ -210,9 +238,13 @@ export const furnClearance: LintRule = {
       });
     }
     for (const stop of allowance.refused) ctx.skip(stop === "budget" ? "front-budget" : stop);
+    filePairSkips(ctx.skip, pairs);
     return out;
   },
 };
+
+/** The reads of {@link wallBackedEdges}: every wall segment, once an edge. */
+const backingReads = (segments: number): number => 4 * segments;
 
 /** A wall-requiring fixture (WC, basin, sink, counter, stove, fridge…) placed with
  *  no wall behind any edge — it floats in the room. */
@@ -222,10 +254,13 @@ export const fixtureFloating: LintRule = {
   layer: "validity",
   stage: "fixtures",
   codes: ["W_FIXTURE_FLOATING"],
-  check({ furniture, ir, rules, wallSegs, at }: LintContext): Diagnostic[] {
+  check({ furniture, ir, rules, wallSegs, at, building, skip }: LintContext): Diagnostic[] {
     const out: Diagnostic[] = [];
+    const pairs = pairAllowance(building.planSteps);
     for (const f of furniture) {
-      if (requiresWall(f.category) && !isAgainstWall(rectOf(f), ir.walls, rules.fixtureWallTolMm, wallSegs)) {
+      if (!requiresWall(f.category)) continue;
+      if (!pairs.take(pairReads(backingReads(wallSegs.length)))) break;
+      if (!isAgainstWall(rectOf(f), ir.walls, rules.fixtureWallTolMm, wallSegs)) {
         const name = f.label ?? f.category;
         out.push({
           severity: "warning",
@@ -236,6 +271,7 @@ export const fixtureFloating: LintRule = {
         });
       }
     }
+    filePairSkips(skip, pairs);
     return out;
   },
 };
@@ -302,15 +338,18 @@ export const fixtureBackToRoom: LintRule = {
   stage: "fixtures",
   codes: ["W_FIXTURE_BACK_TO_ROOM"],
   readsFurniture: true,
-  check({ furniture, ir, rooms, rules, wallSegs, at, frameOf, skip }: LintContext): Diagnostic[] {
+  check({ furniture, ir, rooms, rules, wallSegs, at, frameOf, building, skip }: LintContext): Diagnostic[] {
     const out: Diagnostic[] = [];
     // A POLYGON room has no north/south/east/west sides, so "which edge is the back?"
     // has no answer there — the rule declines rather than derive a rotation from a
     // bounding box the room does not have (ADR 0005: no invisible architect), and says so
     // to the coverage report (PS2.13).
     const polyRooms = rooms.filter((r) => r.poly);
+    const reads = polyRooms.reduce((n, r) => n + r.poly!.length, backingReads(wallSegs.length));
+    const pairs = pairAllowance(building.planSteps);
     for (const f of furniture) {
       if (!orientationMatters(f.category)) continue;
+      if (!pairs.take(pairReads(reads))) break;
       const cx = f.at.x + f.size.w / 2;
       const cy = f.at.y + f.size.h / 2;
       const inPoly = polyRooms.find((r) => pointInPolygon(cx, cy, r.poly!));
@@ -360,6 +399,7 @@ export const fixtureBackToRoom: LintRule = {
         ...(unique !== null ? fixesFrom(fixtureRotateFix(f, unique)) : {}),
       });
     }
+    filePairSkips(skip, pairs);
     return out;
   },
 };

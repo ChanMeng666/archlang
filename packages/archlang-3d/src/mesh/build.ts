@@ -628,7 +628,7 @@ function defaultRoof(
   following: ReadonlyMap<string, Follow>,
   ledger: Assumption[],
 ): Polygon[] {
-  if (beside) return layBeside(lv, roofs, beside, following, ledger);
+  if (beside) return layBeside(lv, roofs, beside, following, ledger, ROOF_MM * MM);
   const planes = roofs.flatMap((r) => (r.planes ?? []).map(({ ring }) => ({ outer: ring })));
   const standing = planes.length
     ? lv.walls.flatMap((w) => (!w.heightAuthored && !following.has(w.id) ? w.footprint : []))
