@@ -467,6 +467,75 @@ describe("an outline settles whole rooms", () => {
         }
     });
 
+    for (const faces of [false, true]) {
+      const outline = faces
+        ? wrapped(transform)
+            .replace(
+              /room id=a .* label/,
+              coords("room id=a polygon (100,600) (4000,600) (4000,5400) (100,5400) label"),
+            )
+            .replace(
+              /room id=b .* label/,
+              coords("room id=b polygon (4000,600) (7900,600) (7900,5400) (4000,5400) label"),
+            )
+        : wrapped(transform);
+      const at = faces ? "inner faces" : "centrelines";
+      it(`${orientation}, a sill above the carried roof stays on the protected wall at the ${at}`, () => {
+        // Even past the high jamb, the 45° roof's top reaches only 500 + 400 + 150 + 40 + 100 = 1190.
+        const { mesh } = built(
+          outline.replace(/window id=west .*/, "window id=west on tw at 400 width 300 sill 1300 head 1900"),
+        );
+        expect(span(nodeOf(mesh, "L2/window:west:sill"), 2400)).toEqual([1300, 1330]);
+        expect(nodeOf(mesh, "L2/window:west:board").shells).toHaveLength(1);
+        expect(mesh.assumptions.filter((a) => a.id === "west" && a.rule.endsWith("-omitted"))).toEqual([]);
+      });
+      it(`${orientation}, the protected door keeps both casing faces at the ${at}`, () => {
+        const { mesh } = built(outline.replace(/window id=west .*/, "door id=west on tw at 600 width 800 head 1900"));
+        const casing = nodeOf(mesh, "L2/door:west:casing");
+        expect(casing.shells.map((s) => Math.max(...s.positions.filter((_, k) => k % 3 === 1)) / 1000 - 2400)).toEqual([
+          1900, 1900, 1970, 1900, 1900, 1970,
+        ]);
+      });
+      if (!faces) continue;
+
+      it(`${orientation}, the outside sill horn survives at a flush inside corner`, () => {
+        const { mesh } = built(
+          outline.replace(/window id=west .*/, "window id=west on tw at 250 width 300 sill 1300 head 1900"),
+        );
+        const sill = nodeOf(mesh, "L2/window:west:sill");
+        expect(pointsOf(sill, 2400)).toContainEqual([...transform(-140, 560), 1330]);
+        expect(pointsOf(sill, 2400)).toContainEqual([...transform(-140, 940), 1330]);
+        expect(rules(mesh, "window-sill-horn-omitted").filter((a) => a.id === "west")).toEqual([]);
+      });
+
+      for (const partition of [false, true]) {
+        const start = partition ? 1000 : 600;
+        const wall = partition
+          ? outline.replace(
+              /room id=a .* label/,
+              coords(
+                "wall id=return partition thickness 200 { (100,900) (4000,900) }\n" +
+                  "      room id=a polygon (100,1000) (4000,1000) (4000,5400) (100,5400) label",
+              ),
+            )
+          : outline;
+        it(`${orientation}, casing flush with ${partition ? "a partition" : "an inside corner"} keeps the outside leg and both heads`, () => {
+          const { mesh } = built(
+            wall.replace(/window id=west .*/, `door id=west on tw at ${start - 100} width 800 head 1900`),
+          );
+          const casing = nodeOf(mesh, "L2/door:west:casing");
+          // The return physically blocks the inside start leg only. The outside leg and both bars stand.
+          const tops = casing.shells.map((s) => Math.max(...s.positions.filter((_, k) => k % 3 === 1)) / 1000 - 2400);
+          expect(tops.sort((a, b) => a - b)).toEqual([1900, 1900, 1900, 1970, 1970]);
+          const points = pointsOf(casing, 2400);
+          expect(points).toContainEqual([...transform(-120, start - 70), 1900]);
+          expect(points).toContainEqual([...transform(-120, start - 70), 1970]);
+          expect(points).toContainEqual([...transform(120, start), 1970]);
+          expect(points).not.toContainEqual([...transform(120, start - 70), 1900]);
+        });
+      }
+    }
+
     it(`${orientation}, a wrapped wall keeps the outline room's gable and window in elevation`, () => {
       const src = wrapped(transform)
         .replace("sill 400", "sill 800")
@@ -839,12 +908,16 @@ describe("the attic plan's section and elevation say what they leave out of the 
  * the middle of the roof's thickness: two nodes and three ledger rows of the mesh, and the slab's corners in the
  * views. The walls below stop at the slab that is laid, so `main` is split where it now ends, y 1458.806 and
  * 5541.194, not at the attic wall's ends, y 1352 and 5648; its volume is the same. `scene` did not move.
+ *
+ * RM9.291 (#2344): the 20 mm casing projection at 37° lowers the outer legs by 15.071 mm.
+ * Only the four casing tops and their ledger entry change the mesh, GLB and views. Restoring
+ * them recovers the original scene + mesh digest in roof-polygon-identity.test.ts.
  */
 const PINS: ReadonlyArray<readonly [what: string, sha256: string]> = [
   ["scene", "ba03b66454b821bda062afc3b968bf98a4eaeb22550b8169dc837386b5688c3d"],
-  ["mesh", "aaeef2ed80c03475d635c44464c8cc94c13e4674bcfc09a9e9105d011e5a6231"],
-  ["glb", "4e0f2aaee4fba33b2f4a29335b500f96732bd94bba583966dcea0c587ace63e1"],
-  ["views", "77ef77cc98c609f97ac1ca73ce2b5db1d96b5857b72ad824121c2a25d826ede4"],
+  ["mesh", "7ccca3993ac12d6f1592c845221418951fd38799724ffbae98d2a3b2bee6ec40"],
+  ["glb", "81eeb1b10906b7ddd8bb1d89f47084b2d56dc371db1d19e9e4ecc57a94e986c0"],
+  ["views", "5e1e44829711966af3627a823c4dc1fb4840a7f89ca7ec690a29c33c266e94e4"],
 ];
 describe("the attic plan: one digest per output on every machine, whatever the versions", () => {
   const { scene } = built(ATTIC);

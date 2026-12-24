@@ -1127,6 +1127,7 @@ export function joinCarried(
   bare: readonly RRoofDormer[],
   ends: readonly Found[],
   drop: number,
+  checkPending?: (reads: number) => void,
 ): CarriedJoin | undefined {
   charge(ends.length);
   // The linings' own reading, whichever surface is read: what it joins is of kind `ceiling`.
@@ -1136,6 +1137,7 @@ export function joinCarried(
     ...main.surfaces!.filter((s) => s.kind === kind).map(read),
   ];
   let mains = patches.map(read);
+  let fixed = 0;
   const wings: { meeting: RoofMeeting; patches: RRoofSurface[] }[] = [];
   for (const f of ends) {
     const { wing } = f.meeting;
@@ -1156,6 +1158,10 @@ export function joinCarried(
     if (!l) continue;
     mains = l.main;
     wings.push({ meeting: { ...f.meeting }, patches: l.wing });
+    // Later cuts may shrink mains, but never remove an accepted wing's
+    // patches. Even with no main left, liningSeams must compare this many.
+    fixed += l.wing.length;
+    checkPending?.(4 * fixed * fixed);
   }
   if (wings.length === 0) return undefined;
   const sides = liningSeams(main, mains, wings);
