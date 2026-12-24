@@ -113,12 +113,26 @@ export const coversRoom = (roof: Overhead, room: Polygon): boolean => !roof.room
  * onto it (`Level.carried`, card RM9.77), its planes lowered by the core's `drop` so their heights are over
  * this storey's floor. Without a carried roof, the storey's own list itself.
  */
-export function roofsOver(lv: Level, levels: readonly Level[]): Overhead[] {
+export function roofsOver(lv: Level, levels: readonly Level[], pay?: (n: number) => void): Overhead[] {
   if (!lv.carried) return lv.roofs;
   const carried = lv.carried.flatMap((c): Overhead[] => {
     const roofs = levels.find((l) => l.level === c.level)?.roofs ?? [];
     const r = roofs[c.roof];
     if (!r?.planes) return [];
+    // The joint pass pays for the lowered planes before copying their
+    // heights and, with replacement planes, before matching valley edges.
+    if (pay) {
+      const reserve = (planes: readonly RoofPlane[]) => {
+        pay(planes.length);
+        pay(planes.reduce((n, p) => n + p.ring.length, 0));
+      };
+      reserve(c.planes ?? r.planes);
+      if (c.planes) {
+        pay(roofs.length * (1 + (lv.carried?.length ?? 0)));
+        for (const other of roofs) reserve(other.planes ?? []);
+      }
+      pay((c.higherWith?.length ?? 0) + (c.outlinedAreas?.length ?? 0) + (c.outlinedRooms?.length ?? 0));
+    }
     const lower = (ps: readonly RoofPlane[]) => ps.map((p) => ({ ...p, z: p.z.map((z) => z - c.drop) }));
     const planes = lower(c.planes ?? r.planes);
     const seams = new Set(c.planes ? valleysOf(r) : []);

@@ -44,7 +44,7 @@ export function roofJoints(
     pay(outer.length + holes.reduce((n, h) => n + h.length, 0));
     return { outer: outer.map(umPoint), ...(holes.length ? { holes: holes.map((r) => r.map(umPoint)) } : {}) };
   };
-  const unresolved = (id: string, value = "plan ownership retained") => {
+  const unresolved = (id: string, value: Assumption["value"] = "plan ownership retained") => {
     ledger.push({
       kind: "wall",
       id,
@@ -63,7 +63,7 @@ export function roofJoints(
   try {
     const carried = lv.carried?.length ?? 0;
     pay(lv.roofs.length + carried * (levels.length + lv.floors.length + (lv.undrawn?.length ?? 0) + walls.length));
-    const roofs = roofsOver(lv, levels);
+    const roofs = roofsOver(lv, levels, pay);
     pay(roofs.length);
     let edges = 0;
     for (const r of roofs) {
@@ -72,6 +72,7 @@ export function roofJoints(
       if (r.rooms) {
         for (const ps of [r.rooms.outlined, r.rooms.other]) {
           pay(ps.length);
+          pay(ps.reduce((n, p) => n + (p.holes?.length ?? 0), 0));
           edges += cornersOf(ps);
         }
       }
@@ -170,7 +171,7 @@ export function roofJoints(
           const left = release(before.footprint, footprint);
           const solid = release(before.body, footprint);
           if (!left || !solid) {
-            unresolved(donor.id);
+            unresolved(donor.id, { recipient: w.id, retained: "plan ownership" });
             failed = true;
             break;
           }

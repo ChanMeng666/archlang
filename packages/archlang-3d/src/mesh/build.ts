@@ -501,6 +501,7 @@ function defaultRoof(
   { gaps, coverFootprint, beside }: FlatRoofPlan,
   following: ReadonlyMap<string, Follow>,
   ledger: Assumption[],
+  widths: SlabCuts,
 ): Polygon[] {
   if (beside) return layBeside(lv, roofs, beside, following, ledger, ROOF_MM * MM);
   const planes = roofs.flatMap((r) => (r.planes ?? []).map(({ ring }) => ({ outer: ring })));
@@ -519,7 +520,6 @@ function defaultRoof(
     });
   };
   const pieces: Polygon[] = [];
-  const widths = new SlabCuts();
   const keep = (p: Polygon, clear: Polygon[] | null): Polygon[] => {
     if (!clear) {
       omit("roof-default-cut-unresolved", p);
@@ -3110,7 +3110,9 @@ function levelNodes(
       through.push({ wall: w.id, solid, level: [{ polys: solid, top: built }] });
     }
     const fromBelow = chimneys.rising.at(lv);
-    if (!chimneys.flat.charge(fromBelow.length))
+    // Reserve the extra hole list and the traversal of the slab pieces
+    // before a stack from below can start an otherwise unnecessary split.
+    if (fromBelow.length && !chimneys.flat.charge(3 * fromBelow.length + pieces.length))
       roofRow("roof-chimney-cut-unresolved", "opening", { reason: "chimney check exceeds geometry budget" });
     else
       for (const stack of fromBelow) {
@@ -3136,14 +3138,8 @@ function levelNodes(
           });
         else holes.push(stack);
       }
-    const opened = holes.length
-      ? pieces.map((q) =>
-          chimneys.flat.split(
-            q,
-            holes.map((h) => h.plan),
-          ),
-        )
-      : pieces.map((q) => [q]);
+    const plans = holes.map((h) => h.plan);
+    const opened = plans.length ? pieces.map((q) => chimneys.flat.split(q, plans)) : pieces.map((q) => [q]);
     const failed = opened.some((c) => c === null);
     for (const { wall, level } of holes)
       roofRow(failed ? "roof-chimney-cut-unresolved" : "roof-opened-for-chimney", "opening", {
@@ -3394,7 +3390,7 @@ function levelNodes(
   if (flatRoof && (lv.footprint.length || flatRoof.gaps.length)) {
     // `roof`, unless the plan names one of its own so.
     const id = lv.roofs.some((r) => r.id === "roof") ? "roof-default" : "roof";
-    const pieces = defaultRoof(lv, covering, flatRoof, following, ledger);
+    const pieces = defaultRoof(lv, covering, flatRoof, following, ledger, atSlab);
     if (pieces.length) layFlat(id, lv.roofs.length, pieces, assumedHeight(lv, id), "flat");
   }
 

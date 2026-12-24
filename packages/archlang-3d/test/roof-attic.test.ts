@@ -284,10 +284,13 @@ describe("wall joints after the roof cut", () => {
     });
 
   const third = "wall id=t exterior thickness 600 height 2100 { (3900,7000) (4100,7000) }";
-  const bowed = (radius: number) => south.replace("(9000,7000)", `arc (9000,7000) radius ${radius}`);
+  const bowed = (radius: number, mirrored = false) =>
+    south.replace("(9000,7000)", `arc (9000,7000) radius ${radius} ${mirrored ? "cw" : "ccw"}`);
   for (const [name, turn] of orientations) {
+    // Reflect the sweep too. Reflecting the endpoints alone bows the wall the other way.
+    const mirror = name === "mirrored";
     it(`keeps the independent release on a curved wall, ${name}`, () => {
-      const { mesh, scene } = built(attic(turn, gables + bowed(100000) + chimney + third));
+      const { mesh, scene } = built(attic(turn, gables + bowed(100000, mirror) + chimney + third));
       // The third wall reaches x 4400 and y 6700. It owns 360 mm of one leg.
       expect(areas(node(mesh, "L3/wall:ch"))).toEqual([230400 - 360 * 120]);
       const walls = scene.levels[1]!.walls;
@@ -300,7 +303,7 @@ describe("wall joints after the roof cut", () => {
     });
 
     it(`removes tiny pieces under the slope without removing the flue, ${name}`, () => {
-      const { mesh } = built(attic(turn, gables + bowed(1000000) + chimney + third));
+      const { mesh } = built(attic(turn, gables + bowed(1000000, mirror) + chimney + third));
       expect(mesh.nodes.some((n) => n.key === "L3/wall:s")).toBe(false);
       expect(areas(node(mesh, "L3/wall:ch"))).toEqual([187200]);
     });
@@ -332,7 +335,7 @@ describe("wall joints after the roof cut", () => {
   it("ledgers the failed donor while retaining the other release", () => {
     const { mesh } = built(attic(plain, gables + bowed(100000) + chimney + third));
     expect(mesh.assumptions.filter((a) => a.rule === "roof-joint-cut-unresolved")).toMatchObject([
-      { id: "s", value: "plan ownership retained" },
+      { id: "s", value: { recipient: "t", retained: "plan ownership" } },
     ]);
     expect(areas(node(mesh, "L3/wall:ch"))).toEqual([187200]);
   });
