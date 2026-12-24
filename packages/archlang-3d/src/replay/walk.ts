@@ -5,7 +5,8 @@
 import { DEFAULT_RULESET } from "@chanmeng666/archlang";
 import type { Mesh3D } from "../mesh/types.js";
 import { where } from "../mesh/extrude.js";
-import { rectPolygon, slabBottom } from "../mesh/slab.js";
+import { rectPolygon } from "../mesh/slab.js";
+import { clearLanding, slabBottom } from "../scene3d/slab-height.js";
 import { STAIR_DETAIL, stairRisers, winderSlabDepth } from "../mesh/stair.js";
 import { fromBelow, threshold, WALK_RADIUS_UM as RADIUS } from "../scene3d/landing-doors.js";
 import type { Level, Opening, Polygon, Pt, Ring3, Stair } from "../scene3d/types.js";
@@ -105,9 +106,15 @@ function barriersOf(level: Level, eyeHeight: number, extra: Stair[], rise: numbe
   // The joined wall bodies already have the real door and passage cuts, including on arcs.
   // Close the other cuts again. A window is not a passage, even when its sill is low.
   const blocks: Polygon[] = [];
+  const lintels = new Map<Ring3, number>();
   const overheadLandings: Polygon[] = [];
   for (const o of level.openings)
-    if (o.kind === "window" || o.sill > 0 || fromBelow(o) || o.head <= eyeHeight * MM) blocks.push({ outer: o.cut });
+    if (o.kind === "window" || o.sill > 0 || fromBelow(o) || o.head <= eyeHeight * MM) {
+      blocks.push({ outer: o.cut });
+      // A second leaf's low passage can clear the eye on the landing even
+      // though it must still block someone standing on the upper floor.
+      if (o.kind === "opening" && !fromBelow(o) && o.sill === 0) lintels.set(o.cut, level.elevation + o.head);
+    }
   const footprint = ({ at: [x, y], size: { w, h } }: { at: Pt; size: { w: number; h: number } }) =>
     rectPolygon([x, y, x + w, y + h]);
   for (const box of level.columns) blocks.push(footprint(box));
@@ -156,13 +163,13 @@ function barriersOf(level: Level, eyeHeight: number, extra: Stair[], rise: numbe
   for (const stair of level.stairs) blockStair(stair, stair.dir === "up");
   // A borrowed down stair starts here. A borrowed up stair ends here.
   for (const stair of extra) blockStair(stair, stair.dir === "down");
-  return { barriers: blocks, solidCount, overheadLandings };
+  return { barriers: blocks, solidCount, overheadLandings, lintels };
 }
 
 function floorData(level: Level, extra: Stair[], height: number, rise: number) {
   const eyeHeight = Math.min(height, Math.max(level.storeyHeight / MM - 300, 0), (level.storeyHeight / MM) * 0.88);
   const eye = level.elevation / MM + eyeHeight;
-  const { barriers, solidCount, overheadLandings } = barriersOf(level, eyeHeight, extra, rise);
+  const { barriers, solidCount, overheadLandings, lintels } = barriersOf(level, eyeHeight, extra, rise);
   const support = [...level.footprint, ...level.floors.map((f) => f.polygon.outer)];
   const { left, top, right, bottom } = bounds(support.flat());
   const extent = { x: left / MM, z: top / MM, width: (right - left) / MM, depth: (bottom - top) / MM };
@@ -181,11 +188,12 @@ function floorData(level: Level, extra: Stair[], height: number, rise: number) {
 
   // Box rejection is only a broad phase. The disk must clear the actual solid, including
   // the inside of a closed wall loop (a hole in the wall polygon).
-  function clearance2(p: Pt, radius: number, obstacles = blocks, passage?: Ring3): number {
+  function clearance2(p: Pt, radius: number, obstacles = blocks, passage?: Ring3, landingEye?: number): number {
     let distance = radius ** 2;
     const [x, y] = p;
     for (const b of obstacles) {
       if (b.poly.outer === passage) continue;
+      if (landingEye !== undefined && landingEye < (lintels.get(b.poly.outer) ?? -Infinity)) continue;
       if (x < b.left - radius || x > b.right + radius || y < b.top - radius || y > b.bottom + radius) continue;
       if (inside(p, b.poly)) return 0;
       distance = Math.min(distance, edgeDistance2(p, b.poly.outer));
@@ -322,7 +330,8 @@ function floorData(level: Level, extra: Stair[], height: number, rise: number) {
     supported,
     clearPath,
     voidAt,
-    clear: (p: Pt, passage?: Ring3) => clearance2(p, RADIUS, solids, passage) >= RADIUS ** 2,
+    clear: (p: Pt, passage?: Ring3, landingEye?: number) =>
+      clearance2(p, RADIUS, solids, passage, landingEye) >= RADIUS ** 2,
     extent,
     barriers,
     overheadLandings,
@@ -345,7 +354,7 @@ function passages(lower: Level, upper: Level) {
       on,
       jambs: [a, b],
     } = door;
-    if (!on || on.slab || (door.head > slabBottom(upper, lower) - lower.elevation && on.top === undefined)) continue;
+    if (!on || !clearLanding(door, lower, upper)) continue;
     const landing = stairs.get(on.stair)?.landings?.[on.landing - 1];
     if (!landing) continue;
     const along = a[0] === b[0] ? 1 : 0;
@@ -442,7 +451,7 @@ export function walkBuilding(levels: readonly Level[], height = 1600, mesh?: Mes
           !low.clear(p, passage.door.cut)
         )
           continue;
-        if (eye >= slabBottom(upper, lower) / MM && !high.clear(p, passage.above)) continue;
+        if (eye >= slabBottom(upper, lower) / MM && !high.clear(p, passage.above, eye * MM)) continue;
       } else {
         if (eye <= upper.elevation / MM && !low.clear(p)) continue;
         if (eye >= slabBottom(upper, lower) / MM && (!high.clear(p) || (high.supported(p) && !high.voidAt(p))))

@@ -374,7 +374,7 @@ export interface WallLike {
 }
 
 /** With only two points, `close` adds no return segment. The wall still has two ends. */
-export const hasClosingSegment = (w: WallLike): boolean => w.closed && w.points.length > 2;
+export const hasClosingSegment = (w: Pick<WallLike, "closed" | "points">): boolean => w.closed && w.points.length > 2;
 
 /** Flatten a single wall into its individual segments. */
 export function segmentsOfWall(w: WallLike): WallSegment[] {

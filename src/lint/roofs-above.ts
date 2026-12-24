@@ -8,6 +8,8 @@
 import { carrier, floorPastRoofs, lowJunctions, type RoofLayers, withWings } from "../analyze/carried-roof.js";
 import { type StairArrival, stairsUnderRoof } from "../analyze/stair-headroom.js";
 import { standingRoof } from "../elements/roof.js";
+import { currentSteps, MAX_EVAL_STEPS } from "../expr.js";
+import { RING_READS_PER_STEP } from "../geometry/polygon.js";
 import type { FloorUnderRoofs, RoofReader, RoofsAbove } from "./context.js";
 import { meterStorey, type StepStop } from "./plan-steps.js";
 
@@ -46,8 +48,22 @@ export const roofsAbove: RoofReader = (levels, plan) => {
   const floorOf = (record: FloorUnderRoofs): RoofsAbove["floor"] => {
     let floor: FloorUnderRoofs | undefined;
     const winged = (): FloorUnderRoofs => {
-      const layers = withWings(record.layers);
-      return layers === record.layers ? record : { layers, past: floorPastRoofs(layers), low: lowJunctions(layers) };
+      // Test only inevitable future work. The actual charge stays at liningSeams.
+      // A declined join never enters the cache and the meter counts what ran.
+      const start = currentSteps();
+      let fallback: FloorUnderRoofs | undefined;
+      try {
+        const layers = withWings(record.layers, (reads) => {
+          const need = currentSteps() + Math.ceil(reads / RING_READS_PER_STEP);
+          if (need <= MAX_EVAL_STEPS) return;
+          fallback = { ...record, stop: need - start > MAX_EVAL_STEPS ? "budget" : "plan-budget" };
+          throw fallback;
+        });
+        return layers === record.layers ? record : { layers, past: floorPastRoofs(layers), low: lowJunctions(layers) };
+      } catch (e) {
+        if (fallback && e === fallback) return fallback;
+        throw e;
+      }
     };
     return () => {
       if (!floor) {
