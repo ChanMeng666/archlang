@@ -1524,7 +1524,10 @@ function levelNodes(
     for (const poly of s.under) {
       if (partial && !atSlab.charge(poly.outer.length + (poly.holes?.length ?? 0))) return null;
       if (partial && !atSlab.charge(cornersOf([poly]))) return null;
-      const graze = partial && (planArea([poly]) <= FLOOR_OVERLAP_MIN_UM2 || isSliver(poly, s.arcUnder?.has(poly) ? atSlab.curveTolMm : undefined));
+      const graze =
+        partial &&
+        (planArea([poly]) <= FLOOR_OVERLAP_MIN_UM2 ||
+          isSliver(poly, s.arcUnder?.has(poly) ? atSlab.curveTolMm : undefined));
       down.push({ poly, stop: true, graze });
     }
     return [...s.clear.map((poly) => ({ poly, stop: false })), ...down];

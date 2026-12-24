@@ -14,7 +14,7 @@
  * below the underside. No wall of the corpus shares any volume with the slab above it.
  */
 import { describe, expect, it } from "vitest";
-import { adaptPlan, buildMesh, type Mesh3D, type MeshNode, type Shell } from "../src/index.js";
+import { adaptPlan, buildMesh, type Mesh3D, type MeshNode, type Shell, validateScene3D } from "../src/index.js";
 import { prism } from "../src/mesh/extrude.js";
 import { cutUnder, planArea } from "../src/mesh/slab.js";
 import { checkShells, signedVolume } from "../src/node.js";
@@ -49,7 +49,7 @@ const built = (src: string, curveTolMm?: number) => {
     const n = mesh.nodes.find((x) => x.level === 1 && x.kind === "wall" && x.id === id);
     return n ? topOf(n) : Number.NaN;
   };
-  return { mesh, top };
+  return { mesh, top, scene: r.scene };
 };
 
 describe("the storey joint", () => {
@@ -681,12 +681,17 @@ describe("a wall partly under the slab above (card RM9.206)", () => {
     expect(high(2)).toBe(true);
     expect(high(10)).toBe(true);
     expect(high(50)).toBe(true);
+    expect(built(src, 50).scene.levels[0]?.wallArcPoints).toBeUndefined();
+    const mixed = src.replace("(12000,6000) (0,6000) close", "(12000,6000) arc (0,6000) radius 6500 cw close");
+    const { scene, mesh } = built(mixed, 50);
+    expect(scene.levels[0]?.wallArcPoints?.length).toBeGreaterThan(0);
+    expect(wallSolids(mesh).shells.some((s) => inside(s, [3000000, 2600000, -97000]))).toBe(true);
   });
 
   it.each([2, 10])("stops the same arc under its slab at %i mm tolerance", (tol) => {
     // The south side bows out on a 6500 mm radius about (6000, 3500); the storey above has the arc's first
     // 9000 mm, so each storey's chords start elsewhere and cross all along it.
-    const { mesh } = built(
+    const { mesh, scene } = built(
       `plan "Bow" { units mm height 2700
       level 1 "Ground" {
         wall id=shell exterior thickness 200 { (0,0) (12000,0) (12000,6000) arc (0,6000) radius 6500 cw close }
@@ -699,6 +704,8 @@ describe("a wall partly under the slab above (card RM9.206)", () => {
     }`,
       tol,
     );
+    expect(validateScene3D(scene)).toEqual([]);
+    expect(buildMesh(JSON.parse(JSON.stringify(scene)))).toEqual(mesh);
     expect(mesh.assumptions.filter((a) => a.rule.endsWith("slab-above")).map((a) => `${a.id} ${a.rule}`)).toEqual([
       "shell part-stops-under-slab-above",
       "bow head-at-slab-above",

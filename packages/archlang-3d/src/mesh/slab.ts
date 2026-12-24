@@ -749,12 +749,16 @@ export function cutUnder(
       const [a, b] = [r[(k + r.length - 1) % r.length] as Pt, r[(k + 1) % r.length] as Pt];
       if (onEdge(p, a, b) === undefined) corners.add(keyOf(p));
     });
-  const tidy = (ps: readonly Polygon[]): Polygon[] => {
+  const tidy = (ps: readonly Polygon[], remember?: Set<Polygon>): Polygon[] => {
     const at = (r: readonly Pt[]): Pt[] => r.filter((p) => corners.has(keyOf(p)));
-    return ps.map((p) => ({ outer: at(p.outer), ...(p.holes ? { holes: p.holes.map(at) } : {}) }));
+    return ps.map((p) => {
+      const piece = { outer: at(p.outer), ...(p.holes ? { holes: p.holes.map(at) } : {}) };
+      if (remember && curved(p)) remember.add(piece);
+      return piece;
+    });
   };
-  const split: SlabSplit = { under: tidy(u), clear: tidy(c) };
-  if (chords?.size) split.arcUnder = new Set(split.under.filter((_, i) => curved(u![i]!)));
+  const arcUnder = chords?.size ? new Set<Polygon>() : undefined;
+  const split: SlabSplit = { under: tidy(u, arcUnder), clear: tidy(c), ...(arcUnder ? { arcUnder } : {}) };
   // Off by no more than its own edges can have moved to the points on them.
   const round = own.reduce((s, [a, b]) => s + Math.hypot(b[0] - a[0], b[1] - a[1]), 0) * SNAP_UM;
   return Math.abs(planArea(split.under) + planArea(split.clear) - planArea([poly])) <= round ? split : null;

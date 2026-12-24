@@ -604,7 +604,8 @@ function planDoor(
     const [v0, v1] = s > 0 ? [half, half + p] : [-half - p, -half];
     // Each leg rests on its own half of the wall and projects past that face.
     // Only the lower of this face's ends limits its single horizontal bar.
-    const over = (a: number, b: number) => input.topAt(f.quad(a, b, Math.min(0, v0), Math.max(0, v1)), () => f.quad(a,b,-half,half)).height;
+    const over = (a: number, b: number) =>
+      input.topAt(f.quad(a, b, Math.min(0, v0), Math.max(0, v1)), () => f.quad(a, b, -half, half)).height;
     const start = over(-c, 0);
     const end = over(f.w, f.w + c);
     const barTop = Math.min(head + c, top, start, end, over(0, f.w));

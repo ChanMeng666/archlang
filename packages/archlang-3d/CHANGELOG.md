@@ -120,9 +120,11 @@
 
 ### Fixed
 
-- A slab grazing a jamb no longer lowers the whole opening. Narrow strips beside curved walls follow
-  the scene’s curve tolerance. Each face of a doorway fits its casing legs and head to the slab and roof
-  over it. Window sills and boards check their spans as well as their ends, and name an obstructing roof.
+- A slab grazing a jamb no longer lowers the whole opening or removes its sill and board. Only strips
+  along arc chords use the selected curve tolerance. Scene3D v1 records optional `Level.wallArcPoints`
+  for such cuts at non-default tolerances. Each face of a doorway fits its casing to the slab and roof
+  above. Trim follows the host wall’s room boundary, so a lower roof outside the room leaves it intact.
+  Window sills and boards check their spans as well as their ends, and name an obstructing roof.
   A landing door can use a clear passage through a second upper wall. A refused continuation no longer
   opens automatically. A slab cut by a carried roof gets one cut area including the part over a short
   landing door (RM9.291).

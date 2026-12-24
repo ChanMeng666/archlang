@@ -676,10 +676,13 @@ function levelOf(
   // Save only the interior chord samples, never the endpoints shared with a straight run.
   // Every chord has one such point. Ownership visits the same arc on several rings.
   const samples = new Map<string, Pt>();
-  const sample = hasAbove && tol !== DEFAULT_CURVE_TOL_MM ? (p: Point) => {
-    const q = umPoint(p);
-    samples.set(q.join(","), q);
-  } : undefined;
+  const sample =
+    hasAbove && tol !== DEFAULT_CURVE_TOL_MM
+      ? (p: Point) => {
+          const q = umPoint(p);
+          samples.set(q.join(","), q);
+        }
+      : undefined;
   const { walls, openings, footprint } = wallsAndOpenings(ir, byId, tol, authored, mirroredDoors, sample);
   const demolished = demolishedOf(ir, walls, ledger, tol, authored);
   for (const w of demolished) {

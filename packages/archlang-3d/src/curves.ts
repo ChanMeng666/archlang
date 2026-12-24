@@ -43,7 +43,11 @@ export function tessellateLine(wall: Pick<RWall, "points" | "arcs" | "closed">, 
 }
 
 /** Closed loops → rings, lines as they are, arcs to the chord tolerance. */
-export function tessellateLoops(loops: readonly EdgeLoop[], tol: number = DEFAULT_CURVE_TOL_MM, sample?: (p: Point) => void): Ring[] {
+export function tessellateLoops(
+  loops: readonly EdgeLoop[],
+  tol: number = DEFAULT_CURVE_TOL_MM,
+  sample?: (p: Point) => void,
+): Ring[] {
   return loops.map((loop) => loop.flatMap((e) => (e.t === "line" ? [e.a] : arcPoints(e.arc, tol, sample))));
 }
 

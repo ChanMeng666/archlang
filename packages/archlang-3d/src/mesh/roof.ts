@@ -1367,7 +1367,8 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
       // Keep face contacts within the same rounding tolerance as sharesFace.
       // A proud sill can miss the room that owns the wall. Use the wall for the room mask
       // and keep using the actual piece for the plane intersection and underside.
-      const band = (contact ??= wallBand?.() ?? poly);
+      contact ??= wallBand?.() ?? poly;
+      const band = contact;
       const wall = box(band.outer);
       const nearby = (room: Polygon) => {
         const b = boxOf(room);
