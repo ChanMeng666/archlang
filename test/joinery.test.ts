@@ -468,7 +468,12 @@ describe("a curve tighter than half its wall is thick", () => {
   });
 
   it("does not cut a hole when both pairs of inner faces have crossed", () => {
-    for (const [w, h] of [[180, 200], [200, 180], [300, 300], [301, 301]] as const) {
+    for (const [w, h] of [
+      [180, 200],
+      [200, 180],
+      [300, 300],
+      [301, 301],
+    ] as const) {
       const points = [P(0, 0), P(w, 0), P(w, h), P(0, h), P(0, 0)];
       for (const pts of [points, [...points].reverse()]) {
         const { outline } = join([{ thickness: 300, points: pts }]);

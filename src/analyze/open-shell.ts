@@ -48,7 +48,13 @@
 import { edgeWallCover, isOpenAir, type RoomBox, roomRing } from "../analyze.js";
 import type { Point } from "../ast.js";
 import { DOOR_HEAD } from "../datum.js";
-import { distPointToWallSegment, hasClosingSegment, segmentDirAt, segmentLength, type WallSegment } from "../geometry.js";
+import {
+  distPointToWallSegment,
+  hasClosingSegment,
+  segmentDirAt,
+  segmentLength,
+  type WallSegment,
+} from "../geometry.js";
 import type { RRoom, RWall } from "../ir.js";
 import { DEFAULT_RULESET } from "../lint/ruleset.js";
 import { junctionSpans } from "../opening-junctions.js";
