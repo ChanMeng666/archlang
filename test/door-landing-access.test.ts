@@ -99,13 +99,14 @@ suite("a door on a stair landing is a way in by the stair", () => {
     expect(s.circulation!.unmeasured).toEqual([{ roomId: "store", reason: "no_door_route" }]);
     expect(codes(src)).not.toContain("W_NO_ENTRANCE");
     // So `lint` finds no way into the store, and one into the hall, whose edges have no door.
-    const shut = lint(src).filter((d) => ["W_ROOM_DISCONNECTED", "W_ROOM_UNREACHABLE"].includes(d.code!));
+    const flat = one(WALLS, STORE, STAIR(), DOOR);
+    const shut = lint(flat).filter((d) => ["W_ROOM_DISCONNECTED", "W_ROOM_UNREACHABLE"].includes(d.code!));
     expect(shut.map((d) => [d.code, d.message])).toEqual([
       ["W_ROOM_DISCONNECTED", "The store has no door or opening — it can't be entered."],
     ]);
     expect(shut[0]!.hints).toContain("`front` on its wall stands on a stair landing above it, so it does not lead in.");
     // A door of its own is a way in; the hall is still entered by the stair.
-    const own = src.replaceAll(DOOR, `${DOOR}\n    door at (9500,2050) width 800 wall p`);
+    const own = flat.replaceAll(DOOR, `${DOOR}\n    door at (9500,2050) width 800 wall p`);
     expect(codes(own)).not.toContain("W_ROOM_DISCONNECTED");
     // The same door on the floor does open into the store.
     const floor = read(src.replaceAll(" on st6.landing", "")).levels![0]!;
@@ -242,16 +243,8 @@ suite("a door on a stair landing: what it does not do", () => {
 
   it("is the street door by the side away from the landing", () => {
     const main = (room: string) =>
-      read(
-        one(
-          "site street north setback 0 boundary (0,-3000) (15000,-3000) (15000,12000) (0,12000)",
-          WALLS,
-          room,
-          STAIR(),
-          DOOR,
-          "door id=garden at (6000,8000) width 900 wall s",
-        ),
-      ).access.mainEntrance;
+      read(one("site { street north }", WALLS, room, STAIR(), DOOR, "door id=garden at (6000,8000) width 900 wall s"))
+        .access.mainEntrance;
     expect(main(HALL)).toMatchObject({ door: "front", basis: "street" });
     expect(main(BARE)).toEqual(main(HALL));
   });
