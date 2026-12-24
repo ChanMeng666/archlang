@@ -76,10 +76,15 @@
  * the next run starts after it, so runs are maximal-first and never overlap — five rooms at
  * offsets 0, 1, 2, 4, 6 report `[0, 1, 2]` and not `[2, 4, 6]`.
  *
+ * The caller's step meter pays for the records and their points, the sorts, each ring
+ * comparison, and the room pairs and containment probes used to find repeats.
+ *
  * Pure, synchronous, deterministic. Integer arithmetic throughout (BigInt where a cross
  * product could pass 2^53); no trig, no clock, no randomness.
  */
 
+import { chargeSteps } from "../expr.js";
+import { sortSteps } from "../room-tiling.js";
 import type { Point } from "../ast.js";
 import { rectRing } from "../geometry/polygon.js";
 import type { RDoor, RFurniture, ROpening, RRoom, RWall, RWindow, ResolvedPlan } from "../ir.js";
@@ -164,6 +169,8 @@ export type Repeat = TranslationRepeat | MirrorRepeat;
 
 /** `describe().symmetry`. A layer is `null` when it holds nothing. */
 export interface SymmetryFacts {
+  /** When present the layers and repeats are empty because the plan ran out of steps. */
+  omitted?: "budget";
   layers: {
     shell: LayerSymmetry | null;
     rooms: LayerSymmetry | null;
@@ -202,20 +209,51 @@ interface IP {
 
 const pk = (p: IP): string => `${p.x},${p.y}`;
 
-/** The lexicographically least spelling of a closed ring, over every start and both senses. */
-function ringKey(pts: readonly IP[]): string {
-  const s = pts.map(pk);
-  let best: string | undefined;
-  for (const seq of [s, [...s].reverse()]) {
-    for (let i = 0; i < seq.length; i++) {
-      const k = [...seq.slice(i), ...seq.slice(0, i)].join(" ");
-      if (best === undefined || k < best) best = k;
+/**
+ * Two candidates for the least rotation. After k equal tokens a mismatch rules out
+ * the losing start AND its next k starts (compare the same two suffixes). Each
+ * comparison thus advances a candidate or extends the final tie, at most 3n times.
+ * Comparing point tokens preserves string order even for prefixes: the separator
+ * space sorts before every character in a coordinate.
+ */
+function leastRotation(s: readonly string[]): string {
+  const n = s.length;
+  let i = 0;
+  let j = 1;
+  let k = 0;
+  while (i < n && j < n && k < n) {
+    chargeSteps(1);
+    const a = s[(i + k) % n]!;
+    const b = s[(j + k) % n]!;
+    if (a === b) {
+      k++;
+      continue;
     }
+    if (a > b) {
+      i += k + 1;
+      if (i === j) i++;
+    } else {
+      j += k + 1;
+      if (i === j) j++;
+    }
+    k = 0;
   }
-  return best ?? "";
+  const start = Math.min(i, j);
+  chargeSteps(n);
+  return s.slice(start).concat(s.slice(0, start)).join(" ");
+}
+
+/** The least spelling over both traversal directions, materialising only the two winners. */
+export function ringKey(pts: readonly IP[]): string {
+  chargeSteps(pts.length);
+  const s = pts.map(pk);
+  const forward = leastRotation(s);
+  const backward = leastRotation(s.reverse());
+  return forward < backward ? forward : backward;
 }
 
 function recKey(r: Rec<IP>): string {
+  chargeSteps(1 + (r.form === "ring" ? 0 : r.pts.length));
   let body: string;
   switch (r.form) {
     case "set":
@@ -248,6 +286,7 @@ const act = (g: D4, p: IP): IP => {
 };
 
 function actRec(g: D4, r: Rec<IP>): Rec<IP> {
+  chargeSteps(r.pts.length);
   return {
     form: r.form,
     label: r.label,
@@ -298,6 +337,7 @@ function frameOf(raw: readonly Rec<Point>[]): Frame0 | null {
     maxY = -Infinity;
   let exact = true;
   for (const r of raw) {
+    chargeSteps(2 * r.pts.length); // Frame scan and centring.
     for (const p of r.pts) {
       const X = 2 * p.x;
       const Y = 2 * p.y;
@@ -360,6 +400,7 @@ function classify(els: readonly D4[]): Pick<LayerSymmetry, "group" | "axis" | "a
 /** The stabiliser of a record set that is already in centred working coordinates. */
 function stabiliser(recs: readonly Rec<IP>[]): D4[] {
   const keys = (rs: readonly Rec<IP>[]): string => rs.map(recKey).sort().join("\n");
+  chargeSteps(D4_ELEMENTS.length * sortSteps(recs.length));
   const base = keys(recs);
   return D4_ELEMENTS.filter((g) => (g.k === 0 && g.f === 0) || keys(recs.map((r) => actRec(g, r))) === base);
 }
@@ -417,6 +458,7 @@ function maximalLines(segs: readonly { label: string; a: IP; b: IP }[]): Rec<IP>
   }
   const out: Rec<IP>[] = [];
   for (const { label, ivs } of lines.values()) {
+    chargeSteps(sortSteps(ivs.length));
     ivs.sort((p, q) => (p.t < q.t ? -1 : p.t > q.t ? 1 : 0));
     let cur = { ...ivs[0]! };
     for (const iv of ivs.slice(1)) {
@@ -439,6 +481,7 @@ function shellSymmetry(walls: readonly RWall[]): LayerSymmetry | null {
   const straight: { label: string; a: Point; b: Point }[] = [];
   const arcs: Rec<Point>[] = [];
   for (const w of walls) {
+    chargeSteps(w.points.length);
     const label = `wall t=${fmt4(w.thickness)}`;
     for (const s of segmentsOfWall(w)) {
       if (s.arc) {
@@ -483,27 +526,51 @@ function floorRec(r: RRoom): Rec<Point> {
   };
 }
 
-/** Drop repeated and collinear vertices of an integer ring, so a ring has one spelling. */
-function reduceRing(pts: readonly IP[]): IP[] {
-  let ring = pts.filter((p, i) => {
+/**
+ * Keep the first-removable-vertex order, including at the seam and when only
+ * three points remain. A splice changes only its two neighbours. Check the head
+ * first (deleting the tail can change it), then resume at the earliest untested
+ * interior vertex. A deletion backs up at most one position, so the scan is linear.
+ */
+export function reduceRing(pts: readonly IP[]): IP[] {
+  chargeSteps(pts.length);
+  const ring = pts.filter((p, i) => {
     const n = pts[(i + 1) % pts.length]!;
     return p.x !== n.x || p.y !== n.y;
   });
-  for (let changed = true; changed && ring.length > 3; ) {
-    changed = false;
-    for (let i = 0; i < ring.length; i++) {
-      const a = ring[(i + ring.length - 1) % ring.length]!;
-      const b = ring[i]!;
-      const c = ring[(i + 1) % ring.length]!;
-      const cross = BigInt(b.x - a.x) * BigInt(c.y - b.y) - BigInt(b.y - a.y) * BigInt(c.x - b.x);
-      if (cross === 0n) {
-        ring = ring.filter((_, j) => j !== i);
-        changed = true;
-        break;
-      }
+  let size = ring.length;
+  if (size <= 3) return ring;
+  chargeSteps(2 * size);
+  const prev = ring.map((_, i) => (i + size - 1) % size);
+  const next = ring.map((_, i) => (i + 1) % size);
+  const straight = (i: number): boolean => {
+    chargeSteps(1);
+    const a = ring[prev[i]!]!;
+    const b = ring[i]!;
+    const c = ring[next[i]!]!;
+    return BigInt(b.x - a.x) * BigInt(c.y - b.y) === BigInt(b.y - a.y) * BigInt(c.x - b.x);
+  };
+  let head = 0;
+  let cursor = 1;
+  while (size > 3 && cursor !== head) {
+    const i = straight(head) ? head : cursor;
+    if (i !== head && !straight(i)) {
+      cursor = next[i]!;
+      continue;
     }
+    const left = prev[i]!;
+    const right = next[i]!;
+    next[left] = right;
+    prev[right] = left;
+    next[i] = -1;
+    size--;
+    if (i === head) {
+      head = right;
+      if (cursor === head) cursor = next[head]!;
+    } else cursor = left === head ? right : left;
   }
-  return ring;
+  chargeSteps(ring.length);
+  return ring.filter((_, i) => next[i] !== -1);
 }
 
 const tidy = (r: Rec<IP>): Rec<IP> => (r.form === "ring" ? { ...r, pts: reduceRing(r.pts) } : r);
@@ -621,6 +688,7 @@ function windowRec(w: RWindow): Rec<Point> {
  */
 function verticalRecs(v: RVertical): Rec<Point>[] {
   if (!isBlockStair(v)) return [verticalRec(v)];
+  chargeSteps(v.landings.length + v.flights.length);
   const landings = v.landings.map(
     (l): Rec<Point> => ({
       form: "set",
@@ -707,6 +775,7 @@ function drawnRecs(ir: ResolvedPlan): Rec<Point>[] {
       }
       case "fence": {
         const label = `fence ${e.style}`;
+        chargeSteps(e.points.length);
         const pts = e.points;
         const segs: [Point, Point][] = [];
         for (let i = 0; i + 1 < pts.length; i++) segs.push([pts[i]!, pts[i + 1]!]);
@@ -797,9 +866,9 @@ function furnitureRec(f: RFurniture): Rec<Point> {
 interface Motif {
   id: string;
   /** Translation-invariant key: the floor and furniture relative to {@link anchor}. */
-  key: string;
+  key: number;
   /** Keys of the motif reflected by `Fx` and by `Fy`, re-anchored. */
-  mirrorKey: { x: string; y: string };
+  mirrorKey: { x: number; y: number };
   /** The least `(y, x)` point of the floor — a vertex of the shape, never a box corner. */
   anchor: IP;
   /** The same for the reflected motifs (in reflected coordinates). */
@@ -808,9 +877,10 @@ interface Motif {
 
 const lessYX = (a: IP, b: IP): boolean => a.y < b.y || (a.y === b.y && a.x < b.x);
 
-function motifOf(id: string, floor: Rec<IP>, furn: readonly Rec<IP>[]): Motif {
-  const view = (flip: "x" | "y" | null): { key: string; anchor: IP } => {
+function motifOf(id: string, floor: Rec<IP>, furn: readonly Rec<IP>[], keys: Map<string, number>): Motif {
+  const view = (flip: "x" | "y" | null): { key: number; anchor: IP } => {
     const m = (p: IP): IP => (flip === "x" ? { x: -p.x + 0, y: p.y } : flip === "y" ? { x: p.x, y: -p.y + 0 } : p);
+    chargeSteps(2 * floor.pts.length + sortSteps(furn.length));
     const fl = floor.pts.map(m);
     let anchor = fl[0]!;
     for (const p of fl) if (lessYX(p, anchor)) anchor = p;
@@ -822,7 +892,9 @@ function motifOf(id: string, floor: Rec<IP>, furn: readonly Rec<IP>[]): Motif {
       return moved;
     };
     const key = [recKey(move(floor)), ...furn.map((r) => recKey(move(r))).sort()].join("\n");
-    return { key, anchor };
+    // Compare integers in the room-pair scan, even for long, nearly identical rings.
+    if (!keys.has(key)) keys.set(key, keys.size);
+    return { key: keys.get(key)!, anchor };
   };
   const plain = view(null);
   const mx = view("x");
@@ -871,26 +943,37 @@ function repeatsOf(rooms: readonly RRoom[], furniture: readonly RFurniture[]): R
   const owned = new Map<string, RFurniture[]>(rooms.map((r) => [r.id, []]));
   for (const f of furniture) {
     const c = { x: f.at.x + f.size.w / 2, y: f.at.y + f.size.h / 2 };
-    const owner = f.room !== undefined && owned.has(f.room) ? f.room : boxes.find((b) => pointInRoomBox(c, b.box))?.id;
+    const owner =
+      f.room !== undefined && owned.has(f.room)
+        ? f.room
+        : boxes.find(({ box }) => {
+            chargeSteps(box.poly?.length ?? 1);
+            return pointInRoomBox(c, box);
+          })?.id;
     if (owner !== undefined) owned.get(owner)!.push(f);
   }
+  chargeSteps(rooms.length + furniture.length);
   const floors = rooms.map(floorRec);
   const furnRecs = new Map<string, Rec<Point>[]>(rooms.map((r) => [r.id, owned.get(r.id)!.map(furnitureRec)]));
   const all = [...floors, ...[...furnRecs.values()].flat()];
   // Uncentred doubled coordinates: a repeat is about offsets, not a centre.
   let exact = true;
-  for (const r of all)
+  for (const r of all) {
+    chargeSteps(2 * r.pts.length);
     for (const p of r.pts) if (!Number.isInteger(2 * p.x) || !Number.isInteger(2 * p.y)) exact = false;
+  }
   const q = quantiser(exact);
   const unit = unitMm(exact);
   const ip = (r: Rec<Point>): Rec<IP> => tidy({ ...r, pts: r.pts.map((p) => ({ x: q(2 * p.x), y: q(2 * p.y) })) });
-  const motifs = rooms.map((r, i) => motifOf(r.id, ip(floors[i]!), furnRecs.get(r.id)!.map(ip)));
+  const keys = new Map<string, number>();
+  const motifs = rooms.map((r, i) => motifOf(r.id, ip(floors[i]!), furnRecs.get(r.id)!.map(ip), keys));
 
   const out: Repeat[] = [];
+  chargeSteps(5 * sortSteps(motifs.length)); // One class sort per member and two sorts per axis.
   const byYX = (a: Motif, b: Motif): number => a.anchor.y - b.anchor.y || a.anchor.x - b.anchor.x;
 
   // Translational runs, per congruence class, in first-occurrence (source) order.
-  const classes = new Map<string, Motif[]>();
+  const classes = new Map<number, Motif[]>();
   for (const m of motifs) {
     const c = classes.get(m.key);
     if (c) c.push(m);
@@ -920,6 +1003,7 @@ function repeatsOf(rooms: readonly RRoom[], furniture: readonly RFurniture[]): R
     const hasPrev = new Set<string>();
     for (const a of [...motifs].sort(byYX)) {
       let best: { to: Motif; line: number } | null = null;
+      chargeSteps(motifs.length);
       for (const b of motifs) {
         if (b === a || b.key === a.key || b.key !== a.mirrorKey[axis]) continue;
         const ra = a.mirrorAnchor[axis];
@@ -970,6 +1054,7 @@ function repeatsOf(rooms: readonly RRoom[], furniture: readonly RFurniture[]): R
 
 /** The symmetry facts of one resolved storey. */
 export function symmetryFacts(ir: ResolvedPlan): SymmetryFacts {
+  chargeSteps(1 + ir.elements.length + ir.walls.length);
   // Authored walls in source order, then the walls `walls from rooms` derived (never elements).
   const walls = [
     ...ir.elements.filter((e): e is RWall => e.kind === "wall"),

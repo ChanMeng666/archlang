@@ -9,7 +9,6 @@ import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import { fmt2, fmtWritten, plainDigits } from "../num-format.js";
 import {
-  describe,
   describeLevel,
   DESCRIBE_FACTS,
   lint,
@@ -53,6 +52,8 @@ import { keepResultsOf } from "../ir.js";
 import { withSee } from "../spec-reference.js";
 import { cell, takeoffCsv, takeoffStoreys, takeoffSummary } from "../analyze/takeoff.js";
 import { MAX_WASTE_PCT } from "../describe.js";
+import { describeForLevel } from "../describe-full.js";
+import { noteAnalysisSteps } from "../analysis-steps.js";
 import type { QuantityFacts } from "../index.js";
 import { diagnosticsSummary, plural, validateSummary } from "./summary.js";
 import { type KeepResult, keepValidateRow } from "../keep.js";
@@ -378,13 +379,17 @@ export function cmdDescribe(args: Args, io: CliIo): number {
   }
 
   return withSource(io, args, (source, input) => {
-    const full = describe(source, {
-      captionAreaBasis: args.json,
-      netFloorRings: args.json && facts.includes("quantities"),
-      world: makeNodeWorld(baseDirOf(io, input)),
-      ...(facts.length > 0 ? { facts: facts as DescribeFact[] } : {}),
-      ...(args.waste !== undefined ? { wastePct: args.waste } : {}),
-    });
+    const full = describeForLevel(
+      source,
+      {
+        captionAreaBasis: args.json,
+        netFloorRings: args.json && facts.includes("quantities"),
+        world: makeNodeWorld(baseDirOf(io, input)),
+        ...(facts.length > 0 ? { facts: facts as DescribeFact[] } : {}),
+        ...(args.waste !== undefined ? { wastePct: args.waste } : {}),
+      },
+      args.level,
+    );
 
     // A plan that failed to resolve has no rooms to narrow: report ITS diagnostics
     // rather than a misleading `unknown room` (the room list is empty for a reason).
@@ -495,13 +500,15 @@ export function cmdDescribe(args: Args, io: CliIo): number {
 /** One compact human line per requested opt-in fact (`--facts` without `--json`). */
 function factLines(s: SceneSummary): string[] {
   const out: string[] = [];
-  if (s.symmetry) {
+  if (s.symmetry?.omitted) out.push("symmetry: omitted (step budget)");
+  else if (s.symmetry) {
     const g = (l: LayerSymmetry | null): string =>
       l === null ? "—" : `${l.group}${l.axis ? ` ${l.axis}` : ""}${l.axes ? ` ${l.axes.join("/")}` : ""}`;
     const { shell, rooms, full } = s.symmetry.layers;
     out.push(`symmetry: shell ${g(shell)} · rooms ${g(rooms)} · full ${g(full)}; repeats ${s.symmetry.repeats.length}`);
   }
-  if (s.syntax) out.push(`syntax: k=${s.syntax.k} cycleRank=${s.syntax.cycleRank}`);
+  if (s.syntax?.omitted) out.push("syntax: omitted (step budget)");
+  else if (s.syntax) out.push(`syntax: k=${s.syntax.k} cycleRank=${s.syntax.cycleRank}`);
   if (s.depends) {
     const linked = s.depends.elements.filter(
       (e) => e.on.length > 0 || e.params.length > 0 || e.axes.length > 0 || e.hostWallId !== undefined,
@@ -528,6 +535,19 @@ function factLines(s: SceneSummary): string[] {
     out.push(
       `stairs: ${s.stairs.length} stair(s), ${s.stairs.reduce((n, st) => n + st.risers, 0)} riser(s) drawn${winders > 0 ? `, ${winders} winder landing(s)` : ""} (--json for the figures)`,
     );
+  }
+  // Human output normally only gives the lowest storey's figures. Report an
+  // omission even when it occurred higher up and the lowest floor is complete.
+  if (s.stairs || s.symmetry || s.syntax) {
+    noteAnalysisSteps(s.levels?.length ?? 1);
+    for (const storey of s.levels ?? [s]) {
+      noteAnalysisSteps(storey.stairs?.length ?? 0);
+      const where = "level" in storey ? ` on level ${storey.level}` : "";
+      if (storey.symmetry?.omitted && !s.symmetry?.omitted) out.push(`symmetry${where}: omitted (step budget)`);
+      if (storey.syntax?.omitted && !s.syntax?.omitted) out.push(`syntax${where}: omitted (step budget)`);
+      if (storey.stairs?.some(({ under_roof: r }) => r && "omitted" in r && r.omitted === "budget"))
+        out.push(`stairs${where}: roof headroom omitted (step budget)`);
+    }
   }
   if (s.headroom) {
     const measured = s.headroom.rooms.filter((r) => r.bands).length;

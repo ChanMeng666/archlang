@@ -15,7 +15,15 @@
  */
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
-import { compile } from "../src/index.js";
+import { compile, describe, describeLevel, resolvePlan } from "../src/index.js";
+import { countAnalysisSteps } from "../src/analysis-steps.js";
+import { stairUnderRoofFacts } from "../src/analyze/stair-headroom.js";
+import { reduceRing, ringKey, symmetryFacts } from "../src/analyze/symmetry.js";
+import { syntaxFacts } from "../src/analyze/syntax.js";
+import { describeForLevel } from "../src/describe-full.js";
+import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
+import { runArch } from "./helpers/cli.js";
+import { THREE_STAIRS } from "./tables/stair-under-roof-plans.js";
 import { compileWork } from "../src/pipeline.js";
 import {
   rowProblems,
@@ -271,5 +279,173 @@ suite("the label placer's line reads stay local (card SR7.74i)", () => {
     expect(work.labelChainReads, "the placer read no line").toBeGreaterThan(0);
     expect(work.labelRelocations, "no balcony's label was searched").toBeGreaterThan(n);
     expect(work.labelChainReads).toBeLessThanOrEqual(150 * n);
+  });
+});
+
+suite("describe opt-in work (RM9.497)", () => {
+  it("takes the same least rotation as all starts, including ties, prefixes and reversed rings", () => {
+    const points = [
+      { x: -1, y: 2 },
+      { x: -1, y: 20 },
+      { x: 0, y: 0 },
+    ];
+    for (let code = 0; code < 3 ** 6; code++) {
+      const ring = Array.from({ length: 6 }, (_, i) => points[Math.floor(code / 3 ** i) % 3]!);
+      const words = ring.map((p) => `${p.x},${p.y}`);
+      const all = [words, [...words].reverse()].flatMap((seq) =>
+        seq.map((_, i) => seq.slice(i).concat(seq.slice(0, i)).join(" ")),
+      );
+      expect(ringKey(ring)).toBe(all.sort()[0]);
+    }
+  });
+
+  it("keeps the first removable vertex rule at the seam, on backtracks and down to three vertices", () => {
+    const points = [
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+      { x: 2, y: 0 },
+      { x: 0, y: 1 },
+    ];
+    for (let code = 0; code < 4 ** 6; code++) {
+      const ring = Array.from({ length: 6 }, (_, i) => points[(code >> (2 * i)) & 3]!);
+      // Object identity is coordinate equality in this four-point alphabet.
+      const expected = ring.filter((p, i) => p !== ring[(i + 1) % ring.length]);
+      while (expected.length > 3) {
+        const j = expected.findIndex((b, i, r) => {
+          const a = r[(i + r.length - 1) % r.length]!;
+          const c = r[(i + 1) % r.length]!;
+          return (b.x - a.x) * (c.y - b.y) === (b.y - a.y) * (c.x - b.x);
+        });
+        if (j < 0) break;
+        expected.splice(j, 1);
+      }
+      expect(reduceRing(ring)).toEqual(expected);
+    }
+  });
+
+  it("charges linear work for a long collinear suffix and a 3,003-corner sawtooth, only once with level", () => {
+    const teeth = Array.from({ length: 3001 }, (_, i) => ({ x: 10000 + 10 * i, y: 1000 + 100 * (i % 2) }));
+    const flat = Array.from({ length: 3001 }, (_, i) => ({ x: 40000 - 10 * i, y: 5000 }));
+    const reduced = withStepMeter(0, () => reduceRing([...teeth, ...flat]));
+    const corners = [...teeth, flat[0]!, flat[3000]!];
+    expect("value" in reduced && reduced.value).toEqual(corners);
+    expect(reduced.used).toBeGreaterThan(teeth.length);
+    expect(reduced.used).toBeLessThanOrEqual(10 * (teeth.length + flat.length));
+    const polygon = corners.map((p) => `(${p.x},${p.y})`).join(" ");
+    const src = `plan "Review" { level 1 { room id=r polygon ${polygon} } }`;
+    const ir = resolvePlan(src).ir!;
+    const once = withStepMeter(0, () => symmetryFacts(ir));
+    expect(once.used).toBeGreaterThan(16 * corners.length);
+    expect(once.used).toBeLessThan(160 * corners.length);
+    const base = countAnalysisSteps(() => describe(src)).steps;
+    const { value, steps } = countAnalysisSteps(() => describe(src, { facts: ["symmetry"] }));
+    expect(value.ok).toBe(true);
+    expect(value.symmetry?.layers.rooms).toMatchObject({ group: "D1", axis: "x" });
+    expect(value.levels![0]!.symmetry).toEqual(value.symmetry);
+    expect(steps - base).toBe(once.used);
+  }, 30_000);
+
+  const entranceRow = (n: number) => `
+    wall id=s exterior thickness 200 { (0,0) (${4000 * n},0) }
+    for i in 0..${n} {
+      room at (i*4000,0) size 3000x3000
+      door at (i*4000+1500,0) width 900 wall s
+    }`;
+
+  it("charges every reachable search, accepts the last step and refuses the next", () => {
+    const cost = (n: number) => {
+      const { access } = describe(`plan "Doors" { ${entranceRow(n)} }`);
+      const run = withStepMeter(0, () => syntaxFacts(access));
+      expect("value" in run && run.value.k).toBe(n + 1);
+      expect(run.used).toBeGreaterThan(n * n);
+      expect(withStepMeter(MAX_EVAL_STEPS - run.used, () => syntaxFacts(access))).toHaveProperty("value");
+      expect(withStepMeter(MAX_EVAL_STEPS - run.used + 1, () => syntaxFacts(access))).toHaveProperty("signal");
+      return run.used;
+    };
+    const small = cost(20);
+    expect(cost(40)).toBeGreaterThan(3 * small);
+  }, 30_000);
+
+  it("omits the exhausted fact explicitly, keeping the other analysis and the CLI verdict", async () => {
+    const input = `plan "Doors" { ${entranceRow(1150)} }`;
+    const r = await runArch(["describe", "-", "--json", "--facts", "syntax,symmetry", "--select", "syntax,symmetry"], {
+      input,
+    });
+    expect(r.status).toBe(0);
+    const s = JSON.parse(r.stdout);
+    expect(s.ok).toBe(true);
+    expect(s.syntax).toEqual({ omitted: "budget", k: null, cycleRank: null, rooms: [] });
+    expect(s.symmetry.layers.rooms).not.toBeNull();
+  }, 30_000);
+
+  it("shares the symmetry budget across levels but --level can read either floor on its own", async () => {
+    const row = "for i in 0..1150 { room at (i*4000,0) size 3000x3000 }";
+    const input = `plan "Two" { level 0 { ${row} } level 9 { ${row} } }`;
+    const opts = { facts: ["symmetry"] } as const;
+    const base = countAnalysisSteps(() => describe(input)).steps;
+    const { value, steps } = countAnalysisSteps(() => describe(input, opts));
+    expect(value.ok).toBe(true);
+    expect(value.symmetry?.layers.rooms).not.toBeNull();
+    expect(value.levels![1]!.symmetry?.omitted).toBe("budget");
+    expect(steps - base).toBe(MAX_EVAL_STEPS);
+    const r = await runArch(
+      ["describe", "-", "--level", "9", "--facts", "symmetry", "--json", "--select", "symmetry"],
+      { input },
+    );
+    expect(r.status).toBe(0);
+    expect(JSON.parse(r.stdout).symmetry).toEqual(value.symmetry);
+    const text = await runArch(["describe", "-", "--facts", "symmetry"], { input });
+    expect(text.stdout).toContain("symmetry on level 9: omitted (step budget)");
+  }, 30_000);
+
+  it("carries the stair meter across storeys and identifies the unread arrivals", () => {
+    const level = (i: number) => `level ${i} height 2700 { stair id=s at (0,0) size 1000x3000 dir up }`;
+    const storeys = resolvePlan(`plan "Tower" { ${level(1)} ${level(2)} ${level(3)} }`).levels.map((l) => l.ir);
+    const all = countAnalysisSteps(() => stairUnderRoofFacts(storeys));
+    const first = countAnalysisSteps(() => stairUnderRoofFacts(storeys, 0, 1));
+    const second = countAnalysisSteps(() => stairUnderRoofFacts(storeys, 0, 2));
+    expect(first.steps).toBeGreaterThan(0);
+    expect(second.steps).toBeGreaterThan(0);
+    expect(all.steps).toBe(first.steps + second.steps);
+    const exact = MAX_EVAL_STEPS - all.steps;
+    expect(stairUnderRoofFacts(storeys, exact)).toEqual(all.value);
+    const short = stairUnderRoofFacts(storeys, exact + 1);
+    expect(short[1]!.size).toBe(0);
+    expect([...short[2]!.values()]).toEqual([{ under_roof: { omitted: "budget" } }]);
+  }, 30_000);
+
+  it("skips unselected analyses but preserves carried roofs, local keeps, building totals and byte order", () => {
+    const src = THREE_STAIRS.replace("room id=attic", "keep fixed attic.left at 0\n    room id=attic");
+    const opts = { facts: ["symmetry", "syntax", "depends", "stairs", "quantities"] } as const;
+    const whole = countAnalysisSteps(() => describe(src, opts));
+    const selected = countAnalysisSteps(() => describeForLevel(src, opts, 3));
+    expect(whole.value.ok).toBe(true);
+    expect(selected.steps).toBeLessThan(whole.steps);
+    const [lower, attic] = selected.value.levels!;
+    for (const k of ["symmetry", "syntax", "depends", "stairs"] as const) {
+      expect(lower![k]).toBeUndefined();
+      expect(attic![k]).toBeDefined();
+    }
+    expect(attic!.stairs![0]!.under_roof).toBeDefined();
+    expect(attic!.depends!.keeps).toHaveLength(1);
+    expect(JSON.stringify(describeLevel(selected.value, 3))).toBe(JSON.stringify(describeLevel(whole.value, 3)));
+  });
+
+  it("accounts for the quadratic dependency list without truncating it", () => {
+    const n = 12;
+    const s = describe(
+      `plan "Cuts" {
+      for i in 0..${n} {
+        room at (i*2000,0) size 2000x2000
+        wall exterior thickness 200 { (i*2000+400,0) (i*2000+800,0) }
+      }
+      walls from rooms exterior 200 partition 100
+    }`,
+      { facts: ["depends"] },
+    );
+    const ring = s.depends!.derived_walls.filter((w) => w.name.startsWith("exterior"));
+    expect(ring).toHaveLength(n);
+    // Every piece follows all rooms and every wall that cut the outer ring.
+    expect(ring.reduce((sum, w) => sum + w.on.length, 0)).toBe(2 * n * n);
   });
 });

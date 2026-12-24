@@ -37,5 +37,11 @@ const READERS: FactReaders = {
  * s.totals.floor_area_m2; // 12
  */
 export function describe(source: string, opts: DescribeOptions = {}): SceneSummary {
-  return describeSource(source, opts, READERS, opts.netFloorRings ? quantityFactsWithRings : undefined);
+  return describeForLevel(source, opts);
+}
+
+/** @internal The CLI still needs building totals and diagnostics before applying describeLevel. */
+export function describeForLevel(source: string, opts: DescribeOptions, level?: number): SceneSummary {
+  const readers = level === undefined ? READERS : { ...READERS, onlyLevel: level };
+  return describeSource(source, opts, readers, opts.netFloorRings ? quantityFactsWithRings : undefined);
 }
