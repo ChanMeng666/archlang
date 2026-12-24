@@ -195,11 +195,35 @@ describe("subArc / reverseArc / arcParamSigned", () => {
     expect(arcPointAt(r, 0)).toEqual(arc.b);
   });
 
+  it("arcParamSigned reads the whole of an arc, past a half circle too, and beyond either end from that end", () => {
+    for (const deg of [60, 120, 179, 180, 181, 200, 260, 300, 340, 359]) {
+      for (const turn of [1, -1]) {
+        const sweep = (turn * deg * Math.PI) / 180;
+        const at = (t: number) => P(3 + 10 * Math.cos(1 + sweep * t), 10 * Math.sin(1 + sweep * t));
+        const long = { center: P(3, 0), r: 10, a: at(0), b: at(1), sweep, start: 1 };
+        for (const [arc, end, dir] of [
+          [long, 0, 1],
+          [reverseArc(long), 1, -1],
+        ] as const) {
+          for (const t of [0.01, 0.3, 0.5, 0.9, 0.99])
+            expect(arcParamSigned(arc, at(t)), `${deg} ${t}`).toBeCloseTo(end + dir * t, 9);
+          // Up to 40 degrees past an end, even where the gap left of the circle is narrower.
+          for (const past of [0, 5, 40].map((d) => d / deg)) {
+            expect(arcParamSigned(arc, at(-past), end), `${deg} -${past}`).toBeCloseTo(end - dir * past, 9);
+            expect(arcParamSigned(arc, at(1 + past), 1 - end), `${deg} +${past}`).toBeCloseTo(
+              end + dir * (1 + past),
+              9,
+            );
+          }
+        }
+      }
+    }
+  });
+
   it("arcParamSigned reads an OVERSHOOT as t > 1, where arcParamAt would clamp", () => {
     // A quarter arc, and a point a tenth of a quarter PAST its end on the same circle.
-    // The (−π, π] normalisation is what makes an overshoot read as t > 1 instead of
-    // wrapping round to just under 1; the room to overshoot into is `π − |sweep|`, so
-    // a near-half-turn face has none — which is why a mitre falls back to a bevel there.
+    // Reading within half a turn of the arc's middle is what makes an overshoot read as t > 1
+    // instead of wrapping round to just under 1.
     const quarter = arcFromChord(P(10, 0), P(0, 10), 10, "ccw", false)!;
     // Built from the angle directly: `arcPointAt` short-circuits t ≥ 1 to the authored
     // endpoint, so asking it for an overshoot would hand back the end and prove nothing.

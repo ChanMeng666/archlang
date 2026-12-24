@@ -183,20 +183,18 @@ const TAU = Math.PI * 2;
  *
  * `arcParamAt` in `./arc.js` deliberately clamps and snaps (it answers "where along this
  * edge does an opening sit"); a mitre has to be able to say "0.3 mm PAST the end", which
- * is what this answers. The offset is normalised into `(−π, π]` rather than `[0, 2π)`,
- * so an overshoot reads as `t > 1` instead of wrapping round to just under 1. That
- * necessarily breaks down when `|sweep|` approaches `2π` — there is no room left to
- * overshoot into — and a near-full-circle face has no meaningful mitre either, so the
- * caller falls back to a bevel there.
+ * is what this answers. Every point of the circle has a parameter each full turn apart, and
+ * the one within half a turn of `near` is meant: the middle of the arc by default, so the
+ * whole of an arc past a half circle reads between 0 and 1. A corner at one end passes that
+ * end (`0` or `1`), so what is left of the circle is there to overshoot into on both sides
+ * of it, however far round the arc goes.
  */
-export function arcParamSigned(arc: Arc, p: Point): number {
+export function arcParamSigned(arc: Arc, p: Point, near = 0.5): number {
   const mag = Math.abs(arc.sweep);
   if (mag === 0) return 0;
   const th = Math.atan2(p.y - arc.center.y, p.x - arc.center.x);
-  let d = (arc.sweep >= 0 ? th - arc.start : arc.start - th) % TAU;
-  if (d > Math.PI) d -= TAU;
-  if (d <= -Math.PI) d += TAU;
-  return d / mag;
+  const d = (arc.sweep >= 0 ? th - arc.start : arc.start - th) % TAU;
+  return (d - TAU * Math.ceil((d - near * mag - Math.PI) / TAU)) / mag;
 }
 
 /**
@@ -224,8 +222,8 @@ export function reverseArc(arc: Arc): Arc {
 /**
  * Parameters `t ∈ [0, 1)` of the given absolute angles that fall inside the arc's swept
  * range, walked in the arc's OWN rotational direction. Unlike {@link arcParamSigned}
- * this wraps into `[0, 2π)`, so it stays correct for a sweep longer than a half turn —
- * which is exactly the case a y-monotone split has to get right (a 300° arc has both
+ * this wraps into `[0, 2π)` and never reads a point as before the start. A sweep longer than
+ * a half turn is exactly the case a y-monotone split has to get right (a 300° arc has both
  * extremes inside it).
  */
 function anglesInSweep(arc: Arc, angles: readonly number[]): number[] {
