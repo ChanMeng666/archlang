@@ -70,7 +70,10 @@ describe("eye-level navigation", () => {
     const down = { ...base.stairs[0]!, dir: "down" as const };
     for (const [low, high] of [
       walkBuilding([lower, upper]),
-      walkBuilding([{ ...lower, stairs: [] }, { ...upper, stairs: [down] }]),
+      walkBuilding([
+        { ...lower, stairs: [] },
+        { ...upper, stairs: [down] },
+      ]),
     ]) {
       expect(low!.place(3050, 4650, 0, 0)?.position).toEqual([3050, 5600, 4650]);
       expect(high!.place(3050, 4650, 0, 0)).toBeUndefined();
@@ -112,6 +115,9 @@ describe("eye-level navigation", () => {
         landing at (1000,1000) size 1000x1000 winders 8 turn right
       }
     }`);
+    // At 285 mm per riser tread eight clears only 1995 mm. Using the stringer's
+    // capped 250 mm depth instead would wrongly open it at 2030 mm.
+    expect(walkFloor({ ...level, storeyHeight: 3_135_000 }).barriers).toHaveLength(1 + 6);
     const stairs = Array.from({ length: 2499 }, (_, i) => ({ ...level.stairs[0]!, id: `s${i}` }));
     const floor = walkFloor({ ...level, stairs });
     expect(floor.barriers).toHaveLength(stairs.length * (1 + 7));

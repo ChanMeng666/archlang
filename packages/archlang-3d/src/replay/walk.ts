@@ -2,7 +2,7 @@
  * Eye-level navigation through a settled building. Collision and room queries use Scene3D's
  * plan polygons (µm). Only the camera and the distances its host asks for are in mm.
  */
-import { DEFAULT_RULESET } from "@chanmeng666/archlang";
+import { buildManifest } from "@chanmeng666/archlang";
 import { slabBottom } from "../mesh/build.js";
 import { where } from "../mesh/extrude.js";
 import { rectPolygon } from "../mesh/slab.js";
@@ -65,6 +65,9 @@ export interface WalkFloor {
 const MM = 1000;
 const RADIUS = 150 * MM;
 const START_CLEARANCE = 750 * MM;
+// Read the public default only on the first walk with a landing. Older cores without
+// this field keep the solid barrier.
+let stairHeadroom: number | undefined;
 
 function inside(p: Pt, poly: Polygon): boolean {
   return where(p, poly.outer) !== false && !poly.holes?.some((h) => where(p, h) !== false);
@@ -110,10 +113,6 @@ function barriersOf(level: Level, eyeHeight: number, extra: Stair[], rise: numbe
   for (const box of level.columns) blockBox(box);
   const solidCount = blocks.length;
   for (const box of level.voids) blockBox(box);
-  // Measure from the finish where stairDetail starts the climb, so its offset cancels.
-  // Lowering the eye cannot lower the required headroom. Keep a solid barrier on an
-  // older core without a stair headroom default.
-  const required = Math.max(eyeHeight, DEFAULT_RULESET.stairHeadroomMm ?? Infinity) * MM;
   function blockStair(stair: Stair, fromHere: boolean) {
     const { flights, landings } = stair;
     for (const part of flights ?? [stair.box]) blockBox(part);
@@ -124,6 +123,10 @@ function barriersOf(level: Level, eyeHeight: number, extra: Stair[], rise: numbe
       for (const landing of landings) blockBox(landing);
       return;
     }
+    // Measure from the finish where stairDetail starts the climb, so its offset cancels.
+    // Lowering the eye cannot lower the required headroom.
+    stairHeadroom ??= buildManifest("").lint.defaultRuleset.stairHeadroomMm ?? Infinity;
+    const required = Math.max(eyeHeight, stairHeadroom) * MM;
     const risers = stairRisers(flights, landings);
     const below = STAIR_DETAIL.below(rise / risers / MM) * MM;
     let climbed = 0;
