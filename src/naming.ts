@@ -183,6 +183,14 @@ export function makeNaming(rooms: readonly NameableRoom[], level?: number): Nami
     byNoun: Map<string, NameableRoom[]>;
     byNounPlace: Map<string, NameableRoom[]>;
     nouns: Map<string, string[]>;
+    /** Per `noun|place`, by size: the rooms the words so far do not tell apart, as they are numbered. */
+    alike: Map<string, Map<string, Alike>>;
+  }
+  /** Rooms in the order they are numbered in, and each one's place in it. */
+  interface Alike {
+    order: NameableRoom[];
+    rank: Map<string, number>;
+    length: number;
   }
   const push = (m: Map<string, NameableRoom[]>, k: string, x: NameableRoom): void => {
     const l = m.get(k);
@@ -194,7 +202,7 @@ export function makeNaming(rooms: readonly NameableRoom[], level?: number): Nami
     const slot = byUse ? 0 : 1;
     let g = groupsMemo[slot];
     if (g === null) {
-      g = { byNoun: new Map(), byNounPlace: new Map(), nouns: new Map() };
+      g = { byNoun: new Map(), byNounPlace: new Map(), nouns: new Map(), alike: new Map() };
       for (const x of rooms) {
         const ns = nounsOf(x, byUse);
         g.nouns.set(x.id, ns);
@@ -209,6 +217,26 @@ export function makeNaming(rooms: readonly NameableRoom[], level?: number): Nami
     return g;
   };
 
+  /** Every room has an id of its own, so an id names one room. */
+  const distinct = index.size === rooms.length;
+  const byPosition = (a: NameableRoom, b: NameableRoom): number =>
+    a.point.y - b.point.y || a.point.x - b.point.x || (index.get(a.id) ?? 0) - (index.get(b.id) ?? 0);
+  /** The rooms at `key` of one size, sorted once for the whole group. */
+  const alikeOf = (g: Groups, key: string, size: string): Alike => {
+    let sizes = g.alike.get(key);
+    if (!sizes) {
+      const bySize = new Map<string, NameableRoom[]>();
+      for (const x of g.byNounPlace.get(key) ?? []) push(bySize, x.size, x);
+      sizes = new Map();
+      for (const [k, l] of bySize) {
+        const order = l.sort(byPosition);
+        sizes.set(k, { order, rank: new Map(order.map((x, i) => [x.id, i])), length: order.length });
+      }
+      g.alike.set(key, sizes);
+    }
+    return sizes.get(size) ?? { order: [], rank: new Map(), length: 0 };
+  };
+
   const phrase: Naming["phrase"] = (r, opts) => {
     const byUse = opts?.byUse !== false;
     const key = `${r.id}|${opts?.noun ?? ""}|${byUse ? 1 : 0}`;
@@ -219,21 +247,24 @@ export function makeNaming(rooms: readonly NameableRoom[], level?: number): Nami
     // The use the message is about, when the room has it; otherwise its own first use.
     const noun = opts?.noun !== undefined && ns.includes(opts.noun) ? opts.noun : (ns[0] ?? "room");
     // The other rooms that would answer to the same words: any room with that use, labelled or
-    // not; for "room", the rooms with no use word.
-    const peers = (g.byNoun.get(noun) ?? []).filter((x) => x.id !== r.id);
+    // not; for "room", the rooms with no use word. A room of this storey is in its own groups, so
+    // the others are counted, not listed: naming every room of a row of alike rooms stays linear.
+    const known = distinct && rooms[index.get(r.id) ?? -1] === r;
+    const others = (l: readonly NameableRoom[] | undefined): number =>
+      known ? l!.length - 1 : (l ?? []).filter((x) => x.id !== r.id).length;
     let out = `the ${noun}`;
-    if (peers.length > 0) {
+    if (others(g.byNoun.get(noun)) > 0) {
       const mine = placeAt(r.point);
       out += ` ${mine}`;
-      const samePlace = (g.byNounPlace.get(`${noun}|${mine}`) ?? []).filter((x) => x.id !== r.id);
-      if (samePlace.length > 0) {
+      const samePlace = g.byNounPlace.get(`${noun}|${mine}`);
+      if (others(samePlace) > 0) {
         out = `the ${r.size} ${noun} ${mine}`;
-        const alike = samePlace.filter((x) => x.size === r.size);
-        if (alike.length > 0) {
-          const order = [r, ...alike].sort(
-            (a, b) => a.point.y - b.point.y || a.point.x - b.point.x || (index.get(a.id) ?? 0) - (index.get(b.id) ?? 0),
-          );
-          out += ` (${order.findIndex((x) => x.id === r.id) + 1} of ${order.length})`;
+        const alike = alikeOf(g, `${noun}|${mine}`, r.size);
+        if (known) {
+          if (alike.length > 1) out += ` (${alike.rank.get(r.id)! + 1} of ${alike.length})`;
+        } else {
+          const order = [r, ...alike.order.filter((x) => x.id !== r.id)].sort(byPosition);
+          if (order.length > 1) out += ` (${order.findIndex((x) => x.id === r.id) + 1} of ${order.length})`;
         }
       }
     }

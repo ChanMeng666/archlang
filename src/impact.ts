@@ -103,8 +103,8 @@
  *
  * **Limits** (recorded, not hidden): elements pair by id, so under `--against` a statement
  * inserted ahead of auto-id'd elements shifts their ids (PS0.23, as in `diffPlans`), except a
- * derived wall whose rooms were renamed, which pairs by its centreline as `diffPlans` pairs it, and
- * furniture with no written id, which {@link alignFurniture} pairs by its statement and then its
+ * derived wall or `open between` whose rooms were renamed and a wall with no `id=` when one was
+ * written ahead of it or taken away, which pair as `diffPlans` pairs them, and furniture with no written id, which {@link alignFurniture} pairs by its statement and then its
  * geometry, and leaves as removed and added when neither says which piece is which (two calls of
  * one component without `place` share its statement, so their pieces pair across the calls in
  * expansion order: deleting the first call and moving the second reads as the first moved and
@@ -125,10 +125,12 @@
  * diagnostics and K the largest dependency row: pairing and classifying is O(E) map lookups;
  * the binding closure is at most L passes, each over every name and its reads, O(L·(L+R));
  * the chain search visits each node once (memoised) over its edges, O(E·K), and each reported
- * chain is at most {@link MAX_WHY_DEPTH} steps, O(E·MAX_WHY_DEPTH) to print them all; held
+ * chain is at most {@link MAX_WHY_DEPTH} steps, or {@link WHY_SHORT_STEPS} each once they pass
+ * {@link MAX_WHY_STEPS} together, O(E·WHY_SHORT_STEPS + MAX_WHY_STEPS) to print them all; held
  * is one pass over every row, O(E·K), its contacts one map lookup and one edge each (at most
- * `MAX_CONTACTS_LISTED` per row); keying diagnostics scans the elements once per
- * diagnostic, O(D·E). Worst case is that last term, ~5,000 × the diagnostic count.
+ * `MAX_CONTACTS_LISTED` per row); keying diagnostics indexes the elements' spans once and climbs
+ * their nesting per diagnostic, O(E log E + D log E) (O(D·E) only when a plugin's spans cross).
+ * Each source is compiled once and drawn once: its lint reads the drawing the compile made.
  *
  * Pure, synchronous, deterministic (code-unit order, never `localeCompare`), never throws on
  * user source.
@@ -182,11 +184,21 @@ import { liesOnLine, type RoomEdge, roomEdgeLine } from "./analyze/contacts.js";
 import { fmtHalfLattice } from "./num-format.js";
 import { parse } from "./parser.js";
 import { compileUncached } from "./compile-uncached.js";
-import type { CompileOptions } from "./types.js";
+import { expectScene, SCENE_MEMO_MAX } from "./scene-memo.js";
+import type { CompileOptions, CompileResult } from "./types.js";
 import { wallPhraseOf } from "./wall-ref.js";
 
 /** The longest `why` chain reported; a longer one ends with `truncated: true`. A count. */
 export const MAX_WHY_DEPTH = 32;
+
+/**
+ * The most `why` steps the rows of one report may list between them before every chain is held to
+ * {@link WHY_SHORT_STEPS}. A count. Rooms chained `right-of` one another repeat each other's
+ * chains, so 1,472 of them listed 46,600 steps and a reply of 4.6 MB (card RM9.458).
+ */
+export const MAX_WHY_STEPS = 4096;
+/** The most steps a chain lists in a report past {@link MAX_WHY_STEPS}. */
+export const WHY_SHORT_STEPS = 4;
 
 /** Options `impact` shares with `compile()`, as `reroll` takes them. */
 export interface ImpactOptions {
@@ -245,8 +257,13 @@ export interface ImpactChange {
   why: ImpactStep[];
   /** How the chain ends (see the module header). */
   root: "let" | "edited" | "axis" | "unexplained";
-  /** Present when the chain hit {@link MAX_WHY_DEPTH}. */
+  /** Present when `why` stops short of the chain's end: at {@link MAX_WHY_DEPTH} steps, or at
+   *  {@link WHY_SHORT_STEPS} when the report's chains together pass {@link MAX_WHY_STEPS}. `root` is
+   *  the whole chain's all the same. */
   truncated?: true;
+  /** With `truncated`: how many steps `why` leaves out, and the last of them, what changed first. The
+   *  others are the `why` of the last element `why` names, in its own row. */
+  omitted?: { steps: number; last: ImpactStep };
   /** A room only (RM9.46, appended): its area on each side it is on, `describe()`'s figure. */
   area_m2?: ImpactAreaDelta;
   /** A room only, when `describe()` gives its net area on each side it is on (RM9.46, appended). */
@@ -583,16 +600,33 @@ function wallName(w: RWall): string {
   return `${wallPhraseOf(w)}${run ? ` (run ${run[1]})` : ""}`;
 }
 
+/**
+ * @internal One compile whose Scene the `lint()` of the same source then reads (`src/scene-memo.ts`),
+ * so a plan is drawn once, not twice (card RM9.458). The memo keeps few storeys, and no plugin's
+ * registry outlives a compile, so such a side is compiled as before. `annotate` changes no
+ * diagnostic: it only marks the drawn nodes, as lint's own drawing does.
+ */
+export function compileForLint(source: string, opts: ImpactOptions, storeys: number): CompileResult {
+  const { world, plugins } = opts;
+  if (plugins?.length || storeys > SCENE_MEMO_MAX) return compileUncached(source, { world, plugins });
+  expectScene({ annotate: true });
+  return compileUncached(source, { world, plugins, annotate: true });
+}
+
 /** Diagnostics from both passes, each tagged with the pass that raised it. `diagnosticDelta` drops `W_KEEP_VIOLATED` from the `compile` channel when both sides resolve. */
-function sideDiagnostics(source: string, opts: ImpactOptions): Side["diagnostics"] {
-  const compiled = compileUncached(source, { world: opts.world, plugins: opts.plugins });
+function sideDiagnostics(
+  source: string,
+  opts: ImpactOptions,
+  storeys: number,
+  compiled: readonly Diagnostic[] = compileForLint(source, opts, storeys).diagnostics,
+): Side["diagnostics"] {
   return [
-    ...compiled.diagnostics.map((d) => ({ d, channel: "compile" as const })),
+    ...compiled.map((d) => ({ d, channel: "compile" as const })),
     ...lint(source, { world: opts.world, plugins: opts.plugins }).map((d) => ({ d, channel: "lint" as const })),
   ];
 }
 
-function readSide(source: string, opts: ImpactOptions): Side {
+function readSide(source: string, opts: ImpactOptions, compiled?: readonly Diagnostic[]): Side {
   const aopts: DescribeOptions = { world: opts.world, plugins: opts.plugins };
   const { ir, levels, plan } = resolvePlan(source, aopts);
   const bound = bindingsOf(source, plan);
@@ -602,7 +636,7 @@ function readSide(source: string, opts: ImpactOptions): Side {
     ok: ir !== null,
     ir,
     allElements: ir ? (levels.length > 0 ? levels.flatMap((l) => l.ir.elements) : ir.elements) : [],
-    diagnostics: sideDiagnostics(source, opts),
+    diagnostics: sideDiagnostics(source, opts, Math.max(1, levels.length), compiled),
     rows: new Map(),
     derivedRows: new Map(),
     unknown: [],
@@ -784,9 +818,22 @@ interface Node {
  * the first for `--set`). See the module header for the sections, naming and bounds.
  */
 export function impact(before: string, after: string, opts: ImpactOptions = {}): ImpactReport {
+  return impactOf(before, after, opts);
+}
+
+/**
+ * @internal {@link impact}, for a caller that has just compiled both sources as {@link compileForLint}
+ * does and hands their diagnostics in (`edit()`, card RM9.458). The report is the same.
+ */
+export function impactOf(
+  before: string,
+  after: string,
+  opts: ImpactOptions,
+  compiled?: { before: readonly Diagnostic[]; after: readonly Diagnostic[] },
+): ImpactReport {
   const beforeOpts: ImpactOptions = { ...opts, world: opts.beforeWorld ?? opts.world };
-  const A = readSide(before, beforeOpts);
-  const B = readSide(after, opts);
+  const A = readSide(before, beforeOpts, compiled?.before);
+  const B = readSide(after, opts, compiled?.after);
   const ok = A.ok && B.ok;
   const elements = withStepMeter(0, () => {
     indexElements(A, beforeOpts);
@@ -828,6 +875,7 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
     );
     if (compared) {
       const rows = alignRoofs(A, B, areas.roofs, displayIds);
+      if (areas.renames) alignRenames(A, areas.renames, displayIds);
       buildChanges(A, B, diff, report, areas, rows, displayIds);
     }
     if (diff.ok) totals = { totals: totalsOf(areas) };
@@ -846,7 +894,7 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
     .map((u) => ({ ...u, id: displayIds.get(u.id) ?? u.id }))
     .sort((x, y) => cmp(x.id, y.id) || cmp(x.side, y.side));
   const roofs = areas.roofs;
-  const deltas = ok ? idDeltas(A, B, match?.pairs ?? null) : undefined;
+  const deltas = ok ? idDeltas(A, B, match?.pairs ?? null, areas.roofs) : undefined;
   const tail = {
     ...totals,
     ...(deltas ? { id_deltas: deltas } : {}),
@@ -1016,6 +1064,9 @@ function rekeySide(s: Side, renames: ReadonlyMap<string, string>): void {
   s.unknown = s.unknown.map((u) => ({ ...u, id: renames.get(u.id) ?? u.id }));
 }
 
+/** The private key of a before-side element whose id another took. */
+const removedKey = (id: string): string => `removed\u0000${id}`;
+
 const isRoofKind = (kind: string | undefined): boolean => kind === "roof" || kind === "roof_window";
 
 /**
@@ -1037,7 +1088,6 @@ function alignRoofs(
   if (!lowest || !A.ir) return undefined;
   for (const [id, kind] of B.kind)
     if (isRoofKind(kind) && A.kind.has(id) && !isRoofKind(A.kind.get(id))) return undefined;
-  const removedKey = (id: string): string => `removed\u0000${id}`;
   const rows = new Map([...lowest.rows].map((r) => [r.change === "removed" ? removedKey(r.id) : r.id, r]));
   const pairs = new Map([...lowest.pairs, ...lowest.gone]);
   const taken = new Set(pairs.values());
@@ -1062,6 +1112,26 @@ function alignRoofs(
   A.demolished = new Set([...A.demolished].map((id) => moves.get(id) ?? id));
   rekeySide(A, moves);
   return rows;
+}
+
+/**
+ * Key the before side's numbered walls and `open between` openings by the after-side id the diff paired
+ * them with (RM9.470), and a numbered wall that is gone by a private key, as {@link alignRoofs} does.
+ */
+function alignRenames(A: Side, renames: NonNullable<DiffAreas["renames"]>, displayIds: Map<string, string>): void {
+  const moves = new Map<string, string>(renames.openings);
+  for (const [from, to] of renames.walls) {
+    moves.set(from, to ?? removedKey(from));
+    if (to === null) displayIds.set(removedKey(from), from);
+  }
+  rekeySide(A, moves);
+  // The rooms it joins were renamed, which their own rows say: a new id alone is no change of the opening.
+  for (const e of renames.openings.size ? (A.ir?.elements ?? []) : []) {
+    const to = renames.openings.get(e.id);
+    if (e.kind !== "opening" || to === undefined) continue;
+    const { host: _host, ...rest } = e;
+    A.fp.set(to, keyOf({ ...rest, id: to }));
+  }
 }
 
 /** Compare the rest of the resolved stair by the same rules as the whole element. */
@@ -1121,7 +1191,9 @@ function buildChanges(
   };
   const openingById = new Map(diff.openings.map((o) => [`${o.kind}\u0000${o.id}`, o]));
   const wallByKey = new Map<string, WallChange>();
-  for (const w of diff.walls) if (w.id !== undefined) wallByKey.set(w.id, w);
+  for (const w of diff.walls)
+    if (w.id !== undefined)
+      wallByKey.set(w.change === "removed" && displayIds.has(removedKey(w.id)) ? removedKey(w.id) : w.id, w);
   const ids = [...new Set([...A.kind.keys(), ...B.kind.keys()])].sort(cmp);
   for (const id of ids) {
     const kind = B.kind.get(id) ?? A.kind.get(id)!;
@@ -1136,7 +1208,11 @@ function buildChanges(
       // `diffPlans` stops at the new label. What else changed is said too, and holds its dependants (RM9.458).
       const also = r.change === "relabeled" && unlabeled(A, id) !== unlabeled(B, id);
       if (also) alsoChanged.add(id);
-      set(r.change, roomDetail(r, also), r.change === "moved" ? roomDetail(r) : also ? "changed" : r.change);
+      // Nor does a move or a new size say that the label changed with it (RM9.458).
+      // Read from the diff's own two rooms: under a shifted number this id was another room's.
+      const renamed = (r.change === "moved" || r.change === "resized") && pairOf(id)?.relabeled;
+      const d = renamed ? `${roomDetail(r)}; relabeled "${r.label ?? ""}"` : roomDetail(r, also);
+      set(r.change, d, r.change === "moved" ? roomDetail(r) : also ? "changed" : r.change);
       continue;
     }
     if (kind === "wall") {
@@ -1308,29 +1384,53 @@ function buildChanges(
     return found !== undefined;
   };
 
+  // How far each node's chain runs and where it ends, once per node: an edge is taken only to a node
+  // whose own is settled, so the chains never circle.
+  interface ChainEnd {
+    steps: number;
+    root: ImpactChange["root"];
+    last?: { via: ImpactStep["via"]; key: string };
+  }
+  const ends = new Map<string, ChainEnd>();
+  const endOf = (key: string): ChainEnd => {
+    const path: Array<{ from: string; next: { via: ImpactStep["via"]; key: string } }> = [];
+    let end = ends.get(key);
+    for (let cur = key; !end; ) {
+      const root = rootOf(cur);
+      if (root === undefined) reach(cur);
+      const next = root === undefined ? nextOf.get(cur) : undefined;
+      if (next) {
+        path.push({ from: cur, next });
+        cur = next.key;
+        end = ends.get(cur);
+      } else {
+        end = { steps: 0, root: root ?? "unexplained" };
+        ends.set(cur, end);
+      }
+    }
+    for (const { from, next } of path.reverse()) {
+      end = { steps: end.steps + 1, root: end.root, last: end.last ?? next };
+      ends.set(from, end);
+    }
+    return end;
+  };
+  const stepOf = (e: { via: ImpactStep["via"]; key: string }): ImpactStep => ({
+    via: e.via,
+    name: display(e.key),
+    change: brief(e.key),
+  });
+  let listed = 0;
+  for (const id of nodes.keys()) listed += Math.min(endOf(id).steps, MAX_WHY_DEPTH);
+  const most = listed > MAX_WHY_STEPS ? WHY_SHORT_STEPS : MAX_WHY_DEPTH;
+
   for (const id of ids) {
     const n = nodes.get(id);
     if (!n) continue;
+    const { steps, root, last } = endOf(id);
     const why: ImpactStep[] = [];
-    const seen = new Set<string>([id]);
-    let cur = id;
-    let root: ImpactChange["root"] = "unexplained";
-    let truncated = false;
-    for (;;) {
-      const r = rootOf(cur);
-      if (r !== undefined) {
-        root = r;
-        break;
-      }
-      reach(cur);
-      const next = nextOf.get(cur);
-      if (!next || seen.has(next.key)) break;
-      if (why.length >= MAX_WHY_DEPTH) {
-        truncated = true;
-        break;
-      }
-      seen.add(next.key);
-      why.push({ via: next.via, name: display(next.key), change: brief(next.key) });
+    for (let cur = id; why.length < Math.min(steps, most); ) {
+      const next = nextOf.get(cur)!;
+      why.push(stepOf(next));
       cur = next.key;
     }
     const derived = B.derived.has(id) || (!B.kind.has(id) && A.derived.has(id));
@@ -1344,7 +1444,7 @@ function buildChanges(
       detail: detail.get(id)!,
       why,
       root,
-      ...(truncated ? { truncated: true as const } : {}),
+      ...(steps > most ? { truncated: true as const, omitted: { steps: steps - most, last: stepOf(last!) } } : {}),
       // A room's areas (RM9.46), appended after every earlier key.
       ...(kind === "room" ? roomAreas(id, n.change, pairOf(id), areas) : {}),
     });
@@ -1409,18 +1509,57 @@ function buildChanges(
 // ---------------------------------------------------------------------------------------
 // Diagnostics delta
 
-/** The element whose statement contains `d`'s span (the narrowest; the first in element
- *  order on a tie, e.g. the instances of one loop body). */
-function elementOf(side: Side, d: Diagnostic): ResolvedElement | undefined {
-  const s = d.span;
-  if (!s || d.file !== undefined) return undefined;
-  let best: ResolvedElement | undefined;
-  for (const e of side.allElements) {
-    const es = e.span;
-    if (!es || e._file !== undefined || es.start > s.start || es.end < s.end) continue;
-    if (!best || es.end - es.start < best.span!.end - best.span!.start) best = e;
+/**
+ * Reads the element whose statement contains a diagnostic's span (the narrowest; the first in
+ * element order on a tie, e.g. the instances of one loop body). Statements nest and never cross, so
+ * the elements' spans are a forest: each is indexed once under the narrowest that holds it, and a
+ * diagnostic climbs from the last span that starts at or before it. A plugin can give its elements
+ * any span; when two cross or touch end to start, every span is read for each diagnostic instead.
+ */
+function elementReader(elements: readonly ResolvedElement[]): (d: Diagnostic) => ResolvedElement | undefined {
+  interface Held {
+    e: ResolvedElement;
+    start: number;
+    end: number;
+    up?: Held;
   }
-  return best;
+  const first = new Map<string, Held>();
+  for (const e of elements) {
+    if (!e.span || e._file !== undefined) continue;
+    const { start, end } = e.span;
+    const key = `${start}:${end}`;
+    if (!first.has(key)) first.set(key, { e, start, end });
+  }
+  const spans = [...first.values()].sort((p, q) => p.start - q.start || q.end - p.end);
+  let crossed = false;
+  let open: Held | undefined;
+  for (const h of spans) {
+    while (open && open.end < h.start) open = open.up;
+    if (open && open.end < h.end) crossed = true;
+    h.up = open;
+    open = h;
+  }
+  return ({ span: s, file }) => {
+    if (!s || file !== undefined) return undefined;
+    if (crossed) {
+      let best: Held | undefined;
+      for (const h of first.values()) {
+        if (h.start > s.start || h.end < s.end) continue;
+        if (!best || h.end - h.start < best.end - best.start) best = h;
+      }
+      return best?.e;
+    }
+    let lo = 0;
+    let hi = spans.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (spans[mid]!.start <= s.start) lo = mid + 1;
+      else hi = mid;
+    }
+    let at: Held | undefined = spans[lo - 1];
+    while (at && at.end < s.end) at = at.up;
+    return at?.e;
+  };
 }
 
 /** A broken hard keep's compile code, which `keeps` reports instead. */
@@ -1438,11 +1577,12 @@ function diagnosticDelta(
   // storey when the lowest one is not the same on both sides.
   const lowest = (side: Side): number | undefined => side.levels.find((l) => l.ir === side.ir)?.level;
   const paired = lowest(A) === lowest(B) ? keys : undefined;
-  const project = (side: Side): Array<{ key: string; out: ImpactDiagnostic }> =>
-    side.diagnostics
+  const project = (side: Side): Array<{ key: string; out: ImpactDiagnostic }> => {
+    const elementOf = elementReader(side.allElements);
+    return side.diagnostics
       .filter(({ d, channel }) => !(dropKeeps && channel === "compile" && d.code === KEEP_CODE))
       .map(({ d, channel }) => {
-        const e = elementOf(side, d);
+        const e = elementOf(d);
         const element = e && nameOf(e).name;
         const same = (e && (d.level === undefined || d.level === lowest(side)) && paired?.get(e)) || element;
         const out: ImpactDiagnostic = {
@@ -1455,6 +1595,7 @@ function diagnosticDelta(
         };
         return { key: `${channel}\u0000${out.code}\u0000${same ?? ""}\u0000${d.level ?? ""}`, out };
       });
+  };
   const a = project(A);
   const b = project(B);
   const count = (xs: typeof a): Map<string, number> => {
@@ -1706,7 +1847,12 @@ function summaryOf(r: ImpactReport, roofs?: RoofDiff): string[] {
   else head("Changed", r.changed.length);
   for (const c of r.changed) {
     out.push(`  ${who(c)} ${c.detail}`);
-    const chain = c.why.map(stepPhrase).join(" ← ");
+    const left = c.omitted;
+    const chain = [
+      ...c.why.map(stepPhrase),
+      ...(left && left.steps > 1 ? [`${left.steps - 1} more step${left.steps === 2 ? "" : "s"}`] : []),
+      ...(left ? [stepPhrase(left.last)] : []),
+    ].join(" ← ");
     const end =
       c.root === "edited"
         ? `${c.why.length === 0 ? "its own statement" : "that statement"} was edited`
@@ -1715,6 +1861,10 @@ function summaryOf(r: ImpactReport, roofs?: RoofDiff): string[] {
           : "";
     out.push(`    why: ${[chain, end].filter((x) => x !== "").join("; ")}${c.truncated ? " (truncated)" : ""}`);
   }
+  if (r.changed.some((c) => c.why.length === WHY_SHORT_STEPS && c.omitted))
+    out.push(
+      `  (long why chains list ${WHY_SHORT_STEPS} steps and the last: together they pass ${MAX_WHY_STEPS} steps; the row of the last element listed before the gap goes on)`,
+    );
   // The rows `changed` does not carry: every storey but the lowest, or all of them when the two
   // lowest storeys were not compared with each other.
   const other = <T extends RoofChange | RoofWindowChange>(rows: readonly T[] | undefined): T[] =>

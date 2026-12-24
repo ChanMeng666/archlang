@@ -1,7 +1,7 @@
 /**
  * The stair facts `describe()` and the stair rules share: each stair's landings and what cuts them
- * short ({@link storeyStairs}), the run a climb needs ({@link minimumRun}, {@link leastRun}) and the
- * treads and risers a stair draws ({@link drawnTreads}, {@link drawnRisers}).
+ * short ({@link storeyStairs}) and the run a climb needs ({@link minimumRun}, {@link leastRun}). The
+ * treads and risers a stair draws are `../stair-rise.ts`, re-exported here.
  *
  * Kept apart from the rules (`./rules/stairs.ts`): `describe()` reaches these through
  * `./clearance-facts.ts` and `./stair-step-facts.ts`, so they are on the compile path, and a bundle
@@ -15,7 +15,6 @@ import type { Point } from "../ast.js";
 import { outdoorsOf, pointInRoomBox } from "../analyze.js";
 import { oppositeSide, type Side } from "../algebra/d4.js";
 import { groundWalkable, outdoorRing } from "../elements/outdoor.js";
-import { treadCount } from "../elements/vertical-glyphs.js";
 import { normal, rectCorners, sub, unit, type WallSegment } from "../geometry.js";
 import { VERTEX_EPS, rectRing } from "../geometry/polygon.js";
 import type { BBox } from "../geometry/rect.js";
@@ -26,17 +25,18 @@ import {
   flightRun,
   flightsOf,
   isBlockStair,
-  pastLanding,
   piecesOf,
   type RBlockStair,
   runAxis,
   tailEdge,
-  winderTreads,
 } from "../vertical.js";
 import { rectToArc } from "./clearance-measure.js";
 import { type BuildingContext, judgesAsDwelling, type LintContext } from "./context.js";
 import { MODEL_RANGE_MM } from "../num-format.js";
+import { drawnRisers, drawnTreads, landingRisers, winderRisers } from "../stair-rise.js";
 import { sameBlock } from "./block-stair-match.js";
+
+export { drawnRisers, drawnTreads, landingRisers, winderRisers };
 
 /** The least landing length in a building other than a dwelling: Approved Document K (2013)
  *  1.23a, "an unobstructed length a minimum of 1200mm on each landing" [V]. */
@@ -794,42 +794,6 @@ export function leastRun(v: RStair, rise: number, rules: StairLimits, need: RunN
   return short.lengthen.reduce((n, l) => n + (l.to - l.from), runLength(v));
 }
 
-/** The tread divisions each flight of `v` draws, in climbing order: the glyph's own count
- *  ({@link treadCount} of the flight's run), which the 3D preview builds its treads on. */
-export const drawnTreads = (v: RStair): number[] => flightsOf(v).map((f) => treadCount(flightRun(f)));
-
-const rectOfPiece = (p: { at: Point; size: { w: number; h: number } }): BBox => ({
-  x: p.at.x,
-  y: p.at.y,
-  w: p.size.w,
-  h: p.size.h,
-});
-
-/** Per landing of `v` in climbing order, the risers drawn across it beyond the one step a level
- *  landing is: one per line {@link winderTreads} draws across it, as the plan's glyph draws them (a
- *  landing of `winders n` beside both its flights draws n − 1, splitting it into n steps; a level
- *  landing, 0). The winders a stair ends on climb one more, off the last of them onto the floor above,
- *  the riser a last flight has at its head. None on a straight stair. `describe --facts stairs` reports these counts. */
-export function landingRisers(v: RStair): number[] {
-  if (!isBlockStair(v)) return [];
-  const flights = flightsOf(v);
-  return v.landings.map(
-    (l, i) => winderTreads(l, rectOfPiece(flights[i]!), pastLanding(v, i)).length + (l.exit === undefined ? 0 : 1),
-  );
-}
-
-/** The tapered steps a block stair's winder landings draw beyond the one step a level landing is:
- *  the sum of {@link landingRisers}. */
-export function winderRisers(v: RStair): number {
-  return landingRisers(v).reduce((n, r) => n + r, 0);
-}
-
-/** The risers `v`'s drawing climbs on: one per tread, one at each flight's head, where the last
- *  riser lands on the landing or the floor above, and one per winder line ({@link winderRisers}).
- *  This is the 3D preview's `stairRisers`, which builds a winder landing as its tapered steps, one
- *  riser each, cut on these same lines. */
-export const drawnRisers = (v: RStair): number => drawnTreads(v).reduce((n, t) => n + t + 1, 0) + winderRisers(v);
-
 /**
  * The goings a winder landing of `winders` tapered steps earns on a stair `width` wide, against a
  * least going of `going` mm: no more than it has winders, and no more than whole goings fit on the
@@ -845,7 +809,7 @@ export function winderGoings(winders: number, width: number, going: number): num
 
 /** The walking line across a winder landing of a stair `width` wide: the quarter arc of radius
  *  `width / 2` round its inner corner (mm). The landing's tread lines fan from that corner at
- *  equal angles ({@link winderTreads}), so each of its `n` winders takes `arc / n` of it. */
+ *  equal angles (`winderTreads`), so each of its `n` winders takes `arc / n` of it. */
 export function walkingLineArc(width: number): number {
   return (Math.PI / 2) * (width / 2);
 }
