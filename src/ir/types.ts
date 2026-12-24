@@ -781,6 +781,10 @@ export interface RStairPiece {
 /** One flight of a block stair: its rectangle and the edge it is entered across on THIS storey. */
 export interface RStairFlight extends RStairPiece {
   tail: Side;
+  /** Its risers as written (`flight … risers <n>`), the one at its head included. Absent when the
+   *  statement does not say: the count then comes from the run. Readers take `runFrame` or
+   *  `drawnTreads`, never this. */
+  risers?: number;
 }
 
 /**
@@ -810,6 +814,9 @@ export interface RStair extends RBase {
    * flight boarded on this storey. Internal; never reaches `describe()`.
    */
   _tail?: Side;
+  /** On one flight of a block stair read as a run of its own (`flightsOf`): its
+   *  {@link RStairFlight.risers}. Never on a stair as resolved. Internal. */
+  _risers?: number;
   /** A block stair's flights, in climbing order. Absent on a straight stair. */
   flights?: RStairFlight[];
   /** A block stair's landings: `landings[i]` stands between `flights[i]` and `flights[i + 1]`. A stair

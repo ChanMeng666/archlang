@@ -4,7 +4,7 @@
  * stair check) reads them instead of recounting the drawing.
  *
  * Nothing is re-derived. Each count is the function the drawing's count is: a flight's treads are
- * {@link drawnTreads} ({@link import("../elements/vertical-glyphs.js").treadCount} of its run, the
+ * {@link drawnTreads} ({@link import("../elements/vertical-glyphs.js").treadCount} of its run or of the `risers` it writes, the
  * glyph's own count and the one the 3D preview builds on), a winder landing's risers are
  * {@link landingRisers} (the lines {@link import("../vertical.js").winderTreads} draws across it, the
  * ones the 3D preview cuts its tapered steps on), and the stair's risers are {@link drawnRisers}, the
@@ -13,8 +13,8 @@
  * reads. A winder's going on the walking line is the arc {@link walkingLineArc} that
  * `W_STAIR_TOO_STEEP` credits a winder landing with, over its winders.
  *
- * `W_STAIR_TOO_STEEP` judges a run against the shortest run that climbs the storey, never the
- * treads drawn, so its verdict and these counts can disagree: a 2900 mm flight up a 2700 mm storey
+ * `W_STAIR_TOO_STEEP` judges a run against the shortest run that climbs the storey, and reads a tread count
+ * only on a flight that writes `risers` (its treads must hold the least going), so its verdict and these counts can disagree: a 2900 mm flight up a 2700 mm storey
  * passes it and draws 10 treads, 11 risers of about 245 mm.
  *
  * Reads only; `lint()` never sees it, and it charges nothing to the step meter: a few integer sums
@@ -31,7 +31,8 @@ import { walkingLineArc } from "./stair-facts.js";
 
 /** One flight of a stair, in climbing order. */
 export interface StairStepFlight {
-  /** The tread divisions the plan draws on it: one per 280 mm of its run, rounded, at least two. */
+  /** The tread divisions the plan draws on it: one per 280 mm of its run, rounded, at least two; or one
+   *  fewer than the `risers` it writes, at least one. */
   treads: number;
   /** Its risers: one per tread, and one at its head, onto the landing or the floor above. */
   risers: number;

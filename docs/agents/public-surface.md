@@ -522,7 +522,7 @@ Totals: 763 exports (253 values, 510 types), 475 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `treadCount` | value | `packages/archlang-3d` |
+| `treadCount` | value | `packages/archlang-3d`, `test` |
 
 ## `src/error-catalog.ts`
 
