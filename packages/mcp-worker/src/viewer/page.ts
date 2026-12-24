@@ -165,6 +165,7 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   const unuse = $<HTMLButtonElement>("unuse");
   const nextFrom = $("next-from");
   const nextSays = $("next-says");
+  const nextElsewhere = $("next-elsewhere");
   const nextCopy = $("next-copy");
   const nextChange = $<HTMLTextAreaElement>("next-change");
   const nextMore = $<HTMLDetailsElement>("next-more");
@@ -177,7 +178,10 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   /** Bumped by every display and reset: a `lint` answer or a copy outcome for an older one is dropped. */
   let display = 0;
   let shown: CallInput | undefined;
-  let callId: { id: unknown } | undefined;
+  // Only an ID received before an input can label it. An anonymous input is still a current call.
+  let lastCallId: unknown;
+  let pendingCall: string | undefined;
+  let currentCall: { id: string | undefined } | undefined;
 
   /** The drawing on show, as a file: the compiler's text, ready once its hash is known (or cannot be). */
   let drawing: { text: string; level?: number; hash?: string; ready: boolean } | undefined;
@@ -270,6 +274,7 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   /** Everything the previous call left: drawing, text, findings, input. */
   function reset(statusText: string): void {
     epoch++;
+    currentCall = undefined;
     bumpDisplay();
     view.clear();
     screenNote.textContent = "";
@@ -563,11 +568,11 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   // -------------------------------------------------------------------------
 
   const now = env.now ?? Date.now;
-  /** What the person chose here, with its source. Only `choose`, `cancelChoice` and another card's later click change it. */
+  /** Only a click here can change this choice. The tab cannot identify the chat that holds its note. */
   let choice: Choice | undefined;
   /** What the tab remembers from another card, or from this one before it was opened again: never a choice by itself. */
   let remembered: Remembered | undefined;
-  /** The tab holds the record of the current choice, so its other cards can see it. */
+  /** Whether this card could write the choice when it was made. */
   let kept = false;
   /** The host was handed a note from this card, or the tab remembers a click in one: it may hold an earlier choice still. */
   let mayHold = false;
@@ -618,26 +623,28 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     // Not a toggle: pressing it again renews the choice, and only "Cancel the choice" takes it back.
     if (chosen) use.setAttribute("aria-current", "true");
     else use.removeAttribute("aria-current");
-    unuse.hidden = !choice && !remembered?.ref;
+    // Even an exact match in this tab cannot identify the chat that holds the note.
+    unuse.hidden = !choice;
     nextCopy.hidden = !choice;
-    let from = "No version is chosen in this viewer for the next edit.";
+    let from = "No version is chosen on this card for the next edit.";
     if (choice)
       from =
         (chosen
           ? "You chose this version for your next edit."
           : "For your next edit you chose an earlier version, not the one this card shows now.") +
         " The choice is for that one edit: after it, choose again." +
-        (kept ? "" : " Other cards cannot see this choice, and it is lost when this card closes.");
-    else if (remembered?.ref) {
+        " Only the latest choice or cancellation accepted in this chat counts." +
+        (kept ? "" : " Other cards cannot see this choice. The chat may still use it after this card closes.");
+    else if (on && remembered?.ref && sameVersion(on.ref, remembered.ref)) {
       const when = new Date(remembered.at).toLocaleString();
       from =
-        on && sameVersion(on.ref, remembered.ref)
-          ? `This version was chosen in this browser tab (${when}). This card cannot tell whether that was in this conversation: press “Use this version” to confirm it.`
-          : `Another version was chosen in this browser tab (${when}). It is not in this card. Which version should the next edit start from?`;
+        `This version was chosen in this browser tab (${when}). This card cannot tell whether that was in this conversation.` +
+        " This chat may still go by this version. Press “Use this version” to confirm it." +
+        " To take it back, press “Use this version” and then “Cancel the choice”.";
     }
     nextFrom.textContent = from;
     // What was last said (a cancellation the chat may not have taken) stays readable with nothing to choose.
-    next.hidden = !on && !choice && !remembered?.ref && nextSays.textContent === "";
+    next.hidden = !on && !choice && nextSays.textContent === "";
   }
 
   /** Hand the host one note, on a click. "none" when it takes none, "failed" when it refused or did not answer. */
@@ -658,8 +665,9 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     // A second click while the host is still being told is the same click.
     if (telling && choice && sameVersion(choice.ref, on.ref)) return;
     const at = ++turn;
-    choice = { ...on, at: now(), ...(callId !== undefined ? { call: String(callId.id) } : {}) };
+    choice = { ...on, at: now(), ...(currentCall?.id !== undefined ? { call: currentCall.id } : {}) };
     remembered = undefined;
+    nextElsewhere.textContent = "";
     kept = remember({ ref: choice.ref, at: choice.at });
     telling = true;
     const earlier = mayHold;
@@ -678,24 +686,33 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   }
 
   async function cancelChoice(): Promise<void> {
+    if (!choice) return;
     const at = ++turn;
     const when = now();
+    // A storage event can still be queued. Only a valid, later record might belong to a newer choice.
+    const latest = recall();
+    const later = latest && latest.at > choice.at ? latest : undefined;
+    if (!later) remember({ at: when });
     choice = undefined;
-    remembered = undefined;
+    remembered = { at: when };
+    nextElsewhere.textContent = "";
     telling = false;
-    remember({ at: when });
     nextChange.value = "";
     nextMore.open = false;
     showRequest();
-    nextSays.textContent = "Choice cancelled. No other version takes its place.";
+    nextSays.textContent = "Choice cancelled on this card.";
     const focused = doc.activeElement === unuse || doc.activeElement === doc.body;
     refreshNext();
     // The button that was pressed is gone: its place goes to the one beside it, or to the sentence above.
     if (focused) (use.hidden ? nextFrom : use).focus({ preventScroll: true });
     const told = await tell(cancelText(when));
-    if (at !== turn || told !== "failed") return;
-    nextSays.textContent +=
-      " The chat did not confirm it and may still go by an earlier choice: say in your next message that no version is chosen.";
+    if (at !== turn || told === "none") return;
+    if (told === "failed")
+      nextSays.textContent +=
+        " The chat did not confirm it and may still go by an earlier choice: say in your next message that no version is chosen.";
+    else if (later?.ref)
+      nextSays.textContent +=
+        " If the later choice recorded in this tab was made in this chat, it is cancelled there too.";
   }
 
   /** Copy one text of the choice; refused, it is shown selected. */
@@ -738,25 +755,19 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   nextChange.addEventListener("input", showRequest);
   $("copy-request").addEventListener("click", () => void copyNext("request"));
   $("copy-chosen").addEventListener("click", () => void copyNext("source"));
-  // Another card in this tab chose or cancelled, later than this one: that click is the person's latest.
-  // A storage cleared, a damaged record or another storage area is no click, and changes nothing.
+  // An event can come from a different chat. Keep the local choice, controls and host response
+  // (including a refusal still on its way). Only the reminder or the separate live region changes.
   win.addEventListener("storage", (e) => {
     if (e.key !== KEY || e.storageArea !== env.store) return;
     const latest = recall();
-    if (!latest || latest.at <= ((choice ?? remembered)?.at ?? 0)) return;
-    // Announced only where a choice ended; what this card said before is no longer the latest either.
-    nextSays.textContent = !choice
-      ? ""
-      : latest.ref
-        ? "You chose a version in another card, so the one chosen here no longer counts."
-        : "You cancelled the choice in another card.";
-    turn++;
-    telling = false;
-    choice = undefined;
+    if (!latest || latest.at <= (remembered?.at ?? choice?.at ?? 0)) return;
     remembered = latest;
     mayHold = true;
-    showRequest();
-    refreshNext();
+    if (choice) {
+      nextElsewhere.textContent = latest.ref
+        ? "This tab recorded a later choice. It may be from another chat."
+        : "This tab recorded a later cancellation. It may be from another chat.";
+    } else refreshNext();
   });
   remembered = recall();
   mayHold = remembered !== undefined; // a cancellation too: the chat may have refused it
@@ -765,6 +776,8 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   return {
     input(args) {
       reset("Waiting for this call's result.");
+      currentCall = { id: pendingCall };
+      pendingCall = undefined;
       session.input(args);
     },
     partialInput() {
@@ -773,18 +786,28 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     },
     result: render,
     cancelled() {
+      pendingCall = undefined;
       reset("The call was cancelled.");
       session.clear();
     },
     context(ctx) {
       screen.context(ctx);
       const id = ctx?.toolInfo?.id;
-      if (id === undefined) return;
-      if (callId !== undefined && callId.id !== id) {
+      if (id === undefined) {
+        if (ctx?.toolInfo !== undefined) pendingCall = undefined;
+        return;
+      }
+      if (id === lastCallId) return;
+      if (lastCallId !== undefined) {
         reset("Waiting for a compile result.");
         session.clear();
       }
-      callId = { id };
+      lastCallId = id;
+      // The first ID can arrive after its input. Its owner is ambiguous, so never queue it for reuse.
+      if (currentCall) return;
+      // Never coerce host objects or let a string add prose to the note or the copied request.
+      if (typeof id === "string" && /^[\w.:-]{1,128}$/.test(id)) pendingCall = id;
+      else pendingCall = Number.isSafeInteger(id) ? String(id) : undefined;
     },
     get shown() {
       return shown;
