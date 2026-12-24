@@ -449,18 +449,10 @@ function ridgesOf(ir: ResolvedPlan, joined: ReturnType<typeof roofValleys>["surf
     const ridge = ridgeOf(joined.get(roof) ?? roof.surfaces);
     if (!ridge) return [];
     const [a, b] = ridge;
-    // The end a meeting moved is where the wing runs into the main roof.
+    // An end a meeting moved is where the wing runs into a main roof: a link between two houses has two.
     const whole = ridgeOf(roof.surfaces)!;
     const kept = (p: Point): boolean => whole.some((q) => q.x === p.x && q.y === p.y);
-    const meets = !kept(a) ? "a" : !kept(b) ? "b" : undefined;
-    return [
-      {
-        a,
-        b,
-        own: roof._follows === undefined ? {} : { follows: roof._follows },
-        ...(meets ? { meets } : {}),
-      },
-    ];
+    return [{ a, b, own: roof, meets: { a: !kept(a), b: !kept(b) } }];
   });
 }
 

@@ -7,19 +7,22 @@
  * square ends included, never takes a piece away. Doors and windows do not open a way through: the wall is read uncut.
  * - An end in a wall's thickness stops at that wall's face on the ridge's side.
  * - A roof that follows a wall ring is read against that ring alone, and its ends past the ring stop at the ring's inner
- *   face. An end where a wing meets the main roof is no eaves end and stays.
+ *   face. An end where a wing meets a main roof is no eaves end and stays; a link between two houses has two.
  * - A `polygon` roof names no ring, so an end in the air counts as an eaves end only within {@link MAX_EAVES_MM} of an
- *   exterior wall with another one beyond it. Any further out it may roof a carport, and it stays.
+ *   exterior wall with another one between that wall and the ridge's far end, and only outside every room and every
+ *   other standing roof's outline. Further out it may roof a carport, and inside it runs into the house: it stays.
  *
  * Bounded: every wall, face, obstacle and sort is charged through `spend` before it is read. Past it the answer is
  * `undefined`, and the caller draws the ridge whole.
  */
 
 import type { Point } from "../ast.js";
-import type { ResolvedPlan, RWall } from "../ir.js";
+import type { ResolvedPlan, RRoof, RRoom, RWall } from "../ir.js";
 import { type Arc, arcContainsRay } from "../geometry/arc.js";
 import { type BandFaces, PointInterner, wallBand } from "../geometry/band.js";
-import { drawnView } from "../ir/sheet.js";
+import { pointInPolygon } from "../geometry/polygon.js";
+import { roomRing } from "../geometry/room-ring.js";
+import { standingRoof } from "../elements/roof.js";
 import { STAIR_LAYER } from "../elements/vertical-glyphs.js";
 import { symbolExtent, textBox } from "../text-layout.js";
 import type { SceneNode } from "../scene.js";
@@ -33,15 +36,20 @@ const MIN_PIECE_MM = 0.01;
 export interface Ridge {
   a: Point;
   b: Point;
-  /** On its roof's own storey: the wall ring it follows, or none for a `polygon` roof. Absent on a storey above. */
-  own?: { follows?: string };
-  /** The end (`a` or `b`) where a wing's ridge meets the main roof. */
-  meets?: "a" | "b";
+  /** The roof, on its own storey only. */
+  own?: RRoof;
+  /** Whether each end is where a wing's ridge meets a main roof. */
+  meets?: { a: boolean; b: boolean };
 }
 
 type Span = [number, number];
 type Axis = "x" | "y";
 type Face = { t: "line"; a: Point; b: Point } | { t: "arc"; arc: Arc };
+/** A stretch of the line inside a wall, and whether the wall may carry the roof's eaves. */
+interface Solid {
+  span: Span;
+  eaves: boolean;
+}
 type Spend = (n: number) => boolean;
 
 /**
@@ -56,6 +64,23 @@ export function ridgeCutter(
 ): (ridge: Ridge) => [Point, Point][] | undefined {
   const faces = new Map<RWall, BandFaces>();
   let obstacles: Point[][] | undefined;
+  let byId: Map<string, RWall> | undefined;
+  let covers: { of?: RRoof; ring: readonly Point[] }[] | undefined;
+  /** Whether a room of the storey or a standing roof other than `own` reaches the point, their edges included. */
+  const covered = (p: Point, own: RRoof): boolean | undefined => {
+    if (!covers) {
+      if (!spend(ir.elements.length)) return undefined;
+      covers = ir.elements.flatMap((e): { of?: RRoof; ring: readonly Point[] }[] =>
+        e.kind === "room" ? [{ ring: roomRing(e as RRoom) }] : standingRoof(e) ? [{ of: e, ring: e.ring }] : [],
+      );
+    }
+    for (const { of, ring } of covers) {
+      if (of === own) continue;
+      if (!spend(1 + 2 * ring.length)) return undefined;
+      if (pointInPolygon(p.x, p.y, ring)) return true;
+    }
+    return false;
+  };
   /** Where the ridge's line runs through the wall, by the two long faces it crosses. */
   const crossings = (wall: RWall, along: Axis, at: number): Span[] | undefined => {
     let f = faces.get(wall);
@@ -89,11 +114,18 @@ export function ridgeCutter(
     const reverse = a[along] > b[along];
     const [lo, hi] = reverse ? [b[along], a[along]] : [a[along], b[along]];
 
-    const follows = own?.follows;
-    // A roof coming out may follow a ring that is coming out too, which only the drawn walls hold.
-    const walls = follows === undefined ? ir.walls : drawnView(ir).walls.filter((w) => w.id === follows);
-    if (!spend(1 + ir.walls.length)) return undefined;
-    const solid: { span: Span; eaves: boolean }[] = [];
+    const follows = own?._follows;
+    let walls: readonly RWall[] = ir.walls;
+    if (follows !== undefined) {
+      if (!byId) {
+        if (!spend(ir.walls.length)) return undefined;
+        byId = new Map(ir.walls.map((w) => [w.id, w]));
+      }
+      const ring = byId.get(follows);
+      walls = ring ? [ring] : [];
+    }
+    if (!spend(1 + walls.length)) return undefined;
+    const solid: Solid[] = [];
     for (const wall of walls) {
       const spans = crossings(wall, along, at);
       if (!spans) return undefined;
@@ -101,12 +133,24 @@ export function ridgeCutter(
       for (const span of spans) solid.push({ span, eaves });
     }
     if (!spend(sortCost(solid.length))) return undefined;
-    const reach = follows === undefined ? MAX_EAVES_MM : Infinity;
-    const free = ridge.meets && (ridge.meets === "a") !== reverse ? "lo" : ridge.meets ? "hi" : undefined;
-    let start = free === "lo" ? lo : endAt(lo, hi, solid, reach);
-    // The far end is the near one of the line read backwards.
-    const back = solid.map(({ span: [u, v], eaves }) => ({ span: [-v, -u] as Span, eaves }));
-    let end = free === "hi" ? hi : -endAt(-hi, -lo, back, reach);
+    /** Where the line shows from `end` on, `sign` its direction: the far end is the near one of the line read backwards. */
+    const shown = (end: Point, far: Point, sign: 1 | -1): number | undefined => {
+      const spans = sign > 0 ? solid : solid.map(({ span: [u, v], eaves }) => ({ span: [-v, -u] as Span, eaves }));
+      const [t, stop] = [sign * end[along], sign * far[along]];
+      const cut = endAt(t, stop, spans, follows === undefined);
+      if (cut === t) return end[along];
+      const back = (v: number): number => (sign > 0 ? v : 0 - v);
+      if (!own || follows !== undefined) return back(cut);
+      const inside = covered(end, own);
+      if (inside === undefined) return undefined;
+      const noEaves = spans.map(({ span }) => ({ span, eaves: false }));
+      return back(inside ? endAt(t, stop, noEaves, true) : cut);
+    };
+    const { meets } = ridge;
+    const atA = meets?.a ? a[along] : shown(a, b, reverse ? -1 : 1);
+    const atB = meets?.b ? b[along] : shown(b, a, reverse ? 1 : -1);
+    if (atA === undefined || atB === undefined) return undefined;
+    let [start, end] = reverse ? [atB, atA] : [atA, atB];
     // A ridge that lies in a wall from end to end has no inner face to stop at.
     if (!(end - start >= MIN_PIECE_MM)) [start, end] = [lo, hi];
 
@@ -146,15 +190,17 @@ const sortCost = (n: number): number => n * (2 + Math.ceil(Math.log2(n + 1)));
 
 /**
  * Where a line from `end` on to `far` starts to show: past the walls `end` stands in, or, when it stands in the
- * air, past the first wall it oversails, given another before `far`, and any wall built against that one.
+ * air, past the first wall it oversails and any wall built against that one. With `unnamed`, the roof names no ring:
+ * that wall must stand within {@link MAX_EAVES_MM} and another before `far`.
  */
-function endAt(end: number, far: number, solid: { span: Span; eaves: boolean }[], reach: number): number {
+function endAt(end: number, far: number, solid: Solid[], unnamed: boolean): number {
   let t = end;
   solid.sort((p, q) => p.span[0] - q.span[0]);
   if (!solid.some(({ span: [u, v] }) => u <= t && t <= v)) {
     const ahead = solid.filter((s) => s.eaves && s.span[0] > t && s.span[0] <= far);
     const first = ahead[0]?.span;
-    if (first && first[0] - t <= reach && ahead.some(({ span }) => span[0] > first[1])) t = first[1];
+    if (first && (!unnamed || (first[0] - t <= MAX_EAVES_MM && ahead.some(({ span }) => span[0] > first[1]))))
+      t = first[1];
   }
   for (const { span } of solid) if (span[0] <= t && t < span[1]) t = span[1];
   return t;

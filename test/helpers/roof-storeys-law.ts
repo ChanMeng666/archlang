@@ -47,17 +47,15 @@ export const defaultDigest = (api: CompilerApi, src: string, world: World | unde
 export const isRidge = (n: SceneNode): boolean => n.overlay === true && n.layerName === "A-ROOF" && n.prim.t === "line";
 
 /**
- * {@link clearHeightDigest}'s surfaces, each page as its scene, with the ridge strokes taken off the page of
- * `level`: so it is the same before and after a change that only draws a ridge there.
+ * {@link clearHeightDigest}'s surfaces, each page as its scene, with the ridge strokes taken off every page:
+ * so it is the same before and after a change that only draws ridges otherwise.
  */
-export function withoutRidgesDigest(api: CompilerApi, src: string, level: number): string {
+export function withoutRidgesDigest(api: CompilerApi, src: string): string {
   const on = api.compile(src, { noCache: true, overlays: ["headroom", "woflv"] });
   return sha256(
     JSON.stringify([
       api.describe(src, { facts: ["headroom", "woflv"] }),
-      on.pages!.map((p) =>
-        p.level === level ? { ...p.scene, nodes: p.scene.nodes.filter((n) => !isRidge(n)) } : p.scene,
-      ),
+      on.pages!.map((p) => ({ ...p.scene, nodes: p.scene.nodes.filter((n) => !isRidge(n)) })),
       on.diagnostics,
     ]),
   );

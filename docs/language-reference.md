@@ -5655,8 +5655,9 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   lining, on `A-ROOF` in the eaves line's own dashes, as the ridge of an `edges` roof always is; on a
   storey above that the roof covers, over the rooms read under it, with the ridge of a wing whose roof runs into it. The ridge
   stops at the inner face of the walls it crosses at its ends and leaves a gap for each text and stair; a wall running
-  along it takes nothing from it. The ridge of a `polygon` roof keeps an end more than 1500 mm outside the exterior wall,
-  or one with no second exterior wall beyond that wall. Each
+  along it takes nothing from it. An end where a wing's roof runs into another roof stays there.
+  A `polygon` roof names no wall ring, so an end in the open stays too, unless an exterior wall crosses the ridge within
+  1500 mm of it and a second one before the ridge's far end, and no room or other roof reaches that end. Each
   clear-height line is labelled with its height beside it ("1.00 m", with the plan's
   decimal mark), a 0.00 m line on the side with headroom, inside its room and clear of the walls, the
   text on the page, furniture and fixture

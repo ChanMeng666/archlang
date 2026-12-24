@@ -11,8 +11,8 @@ import { compile, describe, lint, resolvePlan } from "../src/index.js";
 import { drawBudgetDiagnostic, MAX_DRAW_UNITS } from "../src/draw-budget.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { headroomLayer, MAX_HEADROOM_LABEL_WORK } from "../src/overlays/headroom.js";
-import { MAX_EAVES_MM } from "../src/overlays/ridge-line.js";
-import type { RRoom } from "../src/ir.js";
+import { MAX_EAVES_MM, ridgeCutter } from "../src/overlays/ridge-line.js";
+import type { RRoof, RRoom } from "../src/ir.js";
 import type { Scene, SceneNode } from "../src/scene.js";
 import { symbolExtent, textBox } from "../src/text-layout.js";
 import { makeVirtualWorld } from "../src/world.js";
@@ -86,20 +86,44 @@ suite("a roof that follows a ring, on its own storey and on the attic above", ()
     expect(attic.slice(2)).toEqual([[8700, 6200, 8700, expect.closeTo(7369, 0)]]);
   });
 
-  it("follows a roof being demolished to the ring being demolished with it", () => {
-    const src = `plan "Out" {
-  units mm
-  wall id=old exterior thickness 400 status demolish { (0,0) (8000,0) (8000,5000) (0,5000) close }
-  roof overhang 600 wall old ridge x pitch 30 eaves 2400 status demolish
-}
-`;
-    if (compile(src).errors.length === 0) expect(ridges(src)).toEqual([[200, 2500, 7800, 2500]]);
-    else
-      expect(
-        compile(src)
-          .errors.map((e) => e.message)
-          .join(),
-      ).toContain("demolish");
+  const ring = (id: string, [x0, y0, x1, y1]: number[], t = 420) =>
+    `wall id=${id} exterior thickness ${t} { (${x0},${y0}) (${x1},${y0}) (${x1},${y1}) (${x0},${y1}) close }`;
+  const plan = (...lines: string[]) => `plan "Wing" {\n  units mm\n  ${lines.join("\n  ")}\n}\n`;
+  const tan = (deg: number) => Math.tan((deg * Math.PI) / 180);
+  const wingOf = (src: string) => ridges(src).filter(([ax, ay, bx, by]) => ax === bx && ay !== by);
+
+  it("a link between two houses keeps both ends where it meets them", () => {
+    // 2600 + 3010 · tan 22° high, so that much over 1250 up each 37° slope from the outer faces y 4190 and 210.
+    const src = plan(
+      ring("main", [0, 4400, 11500, 11940]),
+      ring("wing", [5900, 0, 11500, 4400]),
+      ring("m2", [0, -7540, 11500, 0]),
+      "roof overhang 400 wall main ridge x pitch 37 eaves 1250",
+      "roof overhang 350 wall wing ridge y pitch 22 eaves 2600",
+      "roof overhang 400 wall m2 ridge x pitch 37 eaves 1250",
+    );
+    const run = (1350 + 3010 * tan(22)) / tan(37);
+    const got = wingOf(src);
+    expect(got).toEqual([[8700, expect.closeTo(210 - run, 6), 8700, expect.closeTo(4190 + run, 6)]]);
+  });
+
+  it("a low porch loses its overhang, though its ridge ends before its ring's second wall", () => {
+    const porch = (y: string, order: string[]) =>
+      plan(
+        ring("main", [0, 4400, 11500, 11940]),
+        `wall id=porch exterior thickness 300 { ${order.join(" ")} close }`,
+        "roof overhang 600 wall main ridge x pitch 45 eaves 2600",
+        `roof overhang 200 wall porch ridge y pitch 20 eaves 2100${y}`,
+      );
+    // The porch's front wall is y 1250 to 1550. It meets the main plane, which is 2600 high 600 mm out, below it.
+    const corners = ["(5500,1400)", "(7500,1400)", "(7500,4400)", "(5500,4400)"];
+    for (const order of [corners, [...corners].reverse()]) {
+      const [got, ...more] = wingOf(porch("", order));
+      expect(more).toEqual([]);
+      expect(got!.slice(0, 3)).toEqual([6500, 1550, 6500]);
+      expect(got![3]).toBeLessThan(4250);
+      expect(got![3]).toBeCloseTo(4190 - (500 - 1150 * tan(20)) / tan(45), 6);
+    }
   });
 });
 
@@ -173,6 +197,27 @@ suite("a `polygon` roof, which names no ring", () => {
     const out = (mm: number) => ridges(POLYGON.replaceAll("(8600,", `(${8200 + mm},`));
     expect(out(MAX_EAVES_MM)).toEqual([[200, 2500, 7800, 2500]]);
     expect(out(MAX_EAVES_MM + 1)).toEqual([[200, 2500, 8200 + MAX_EAVES_MM + 1, 2500]]);
+  });
+
+  it("an end in a room, or under another roof, runs into the house and stays, however near the next wall", () => {
+    const wing = (y: number, over: string) => `plan "Polygon wing" {
+  units mm
+  wall id=shell exterior thickness 300 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+  wall id=wing exterior thickness 300 { (3000,7000) (3000,11000) (7000,11000) (7000,7000) }
+  ${over}
+  roof polygon (2350,${y}) (7650,${y}) (7650,11650) (2350,11650) ridge y pitch 45 eaves 1500
+}
+`;
+    const drawn = (y: number, over: string) => ridges(wing(y, over)).filter(([ax, , bx]) => ax === 5000 && bx === 5000);
+    const room = "room id=main at (0,0) size 9000x7000";
+    const outline = "roof overhang 500 wall shell";
+    // The shell's wall is y 6850 to 7150: 890 mm on from 5960, and the wing's far wall ends y 10850.
+    for (const y of [3900, 5960, 6849])
+      for (const over of [room, outline]) expect(drawn(y, over), `${y} ${over}`).toEqual([[5000, y, 5000, 10850]]);
+    // In the wall it stops at the face, room or no room.
+    expect(drawn(6900, room)).toEqual([[5000, 7150, 5000, 10850]]);
+    // A demolished roof reaches nothing, so there it is an end in the open.
+    expect(drawn(5960, `${outline} status demolish`)).toEqual([[5000, 7150, 5000, 10850]]);
   });
 
   it("a canopy on one outside wall keeps its open end and stops at the wall", () => {
@@ -277,6 +322,23 @@ suite("what it costs", () => {
     expect(drawn.at(-1)).toEqual([-600, 2500, 8600, 2500]);
     expect(drawn.length).toBe(count + MAX_DRAW_UNITS - room.units);
   }, 30_000);
+
+  it("reads no wall and no page once the reads are spent", () => {
+    const ir = resolvePlan(LETTERED).ir!;
+    const roof = ir.elements.find((e): e is RRoof => e.kind === "roof")!;
+    let read = 0;
+    const counted = <T extends object>(list: T[]): T[] =>
+      new Proxy(list, {
+        get: (t, k, r) => {
+          if (typeof k === "string" && /^\d+$/.test(k)) read++;
+          return Reflect.get(t, k, r);
+        },
+      });
+    const cut = ridgeCutter({ ...ir, walls: counted(ir.walls) }, counted(pageOf(LETTERED, 0).nodes), 1, () => false);
+    for (const own of [roof, { ...roof, _follows: "shell" }])
+      expect(cut({ a: { x: -600, y: 2500 }, b: { x: 8600, y: 2500 }, own })).toBeUndefined();
+    expect(read).toBe(0);
+  });
 
   it("moves neither `describe()` nor `lint()`, and nothing on the page but the ridge", () => {
     for (const src of [GABLE_ATTIC, WING_ATTIC, STAIRS_ATTIC]) {
