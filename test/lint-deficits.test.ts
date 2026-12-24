@@ -201,13 +201,13 @@ const swingCodes = (src: string, opts?: { profile: string }) =>
 
 describe("W_SWING_OBSTRUCTED distinguishes contact from a clearance check (#2314)", () => {
   const profile = { profile: "accessibility-advisory" };
-  const body = (x: number) => `wall id=n exterior thickness 200 { (0,0) (4000,0) }
+  const body = (x: number, y = 110) => `wall id=n exterior thickness 200 { (0,0) (4000,0) }
     wall id=e exterior thickness 200 { (4000,0) (4000,4000) }
     wall id=s exterior thickness 200 { (4000,4000) (0,4000) }
     wall id=w exterior thickness 200 { (0,4000) (0,0) }
     room id=bed at (0,0) size 4000x4000 label "Bedroom" uses bedroom
     door id=d on n at 1500 width 900 hinge near start swing into bed
-    furniture nightstand at (${x},110) size 450x400 in bed`;
+    furniture nightstand at (${x},${y}) size 450x400 in bed`;
   const plan = (items: string) => `plan "Behind the hinge" { units mm\n${items}\n}`;
   const gapText = (name: string, gap: number) =>
     `Door swing clearance — the leaf does not touch ${name} (closest gap ${gap} mm). The profile requires 150 mm of clearance.`;
@@ -229,6 +229,17 @@ describe("W_SWING_OBSTRUCTED distinguishes contact from a clearance check (#2314
     const src = plan(body(600 - gap));
     expect(swingCodes(src, profile)).toEqual([]);
     expect(swingCodes(src)).toEqual([]);
+  });
+
+  it("does not round a small gap to contact or a short clearance to the limit", () => {
+    expect(swingCodes(plan(body(599.999)), profile)[0]?.message).toContain("closest gap less than 0.01 mm");
+    expect(swingCodes(plan(body(450.001)), profile)[0]?.message).toContain("closest gap less than 150 mm");
+  });
+
+  it("clears a 90 by 120 mm offset from the open tip but warns a millimetre closer", () => {
+    const tip = (x: number) => plan(body(x, 1020));
+    expect(swingCodes(tip(510), profile)).toEqual([]);
+    expect(swingCodes(tip(511), profile)[0]?.message).toBe(gapText('"nightstand"', 149.4));
   });
 
   it.each(["rotate 90", "mirror x"])("measures the same gap under %s", (turn) => {
