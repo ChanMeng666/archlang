@@ -27,7 +27,7 @@ import type { Point } from "../src/ast.js";
 import { distPointToSegment, segmentRectangle } from "../src/geometry.js";
 import { MITER_LIMIT } from "../src/scene.js";
 import { rectUnionOutline } from "../src/geometry/union.js";
-import { meetLines, perp, sub2, unit2 } from "../src/geometry/intersect.js";
+import { meetLines, perp, reverseArc, sub2, unit2 } from "../src/geometry/intersect.js";
 import {
   type BandWall,
   type Edge,
@@ -442,6 +442,62 @@ describe("wallBand — the aquarium drum (two arcs closing a circle)", () => {
     expect(loopsContain(loops, P(38000, 14000))).toBe(true);
     expect(loopsContain(loops, P(30000, 14000))).toBe(false);
     expect(loopsContain(loops, P(30000, 30000))).toBe(false);
+  });
+});
+
+describe("wallBand — a curve past a half circle", () => {
+  const h = 100;
+  /** A straight run into a curve of `deg` and out of it, each straight turned `kink` radians off the tangent. */
+  const loopOf = (deg: number, r: number, kink: number): BandWall => {
+    const sweep = (deg * Math.PI) / 180;
+    const a = P(r, 0);
+    const b = P(r * Math.cos(sweep), r * Math.sin(sweep));
+    const arc: Arc = { center: P(0, 0), r, a, b, sweep, start: 0 };
+    const off = (p: Point, t: Point, th: number, run: number): Point =>
+      P(p.x + run * (t.x * Math.cos(th) - t.y * Math.sin(th)), p.y + run * (t.x * Math.sin(th) + t.y * Math.cos(th)));
+    return wall({
+      thickness: 2 * h,
+      points: [off(a, arcTangentAt(arc, a), kink, -1500), a, b, off(b, arcTangentAt(arc, b), kink, 900)],
+      arcs: [undefined, arc, undefined],
+    });
+  };
+  const DEGREES = [90, 170, 180, 181, 200, 229, 241, 270, 300, 340, 355];
+
+  it("runs on into straights in line with it: the band is its run by its thickness, exactly", () => {
+    for (const deg of DEGREES) {
+      for (const turned of [deg, -deg]) {
+        const w = loopOf(turned, 1100, 0);
+        const back: BandWall = { ...w, points: [...w.points].reverse(), arcs: [undefined, reverseArc(w.arcs![1]!)] };
+        // Tangent joins, so the faces' extra and missing lengths cancel; the caps add h at each end.
+        const run = 1500 + 900 + 1100 * Math.abs(w.arcs![1]!.sweep) + 2 * h;
+        for (const loops of [wallBand(w, new PointInterner()), wallBand(back, new PointInterner())]) {
+          expect(loops).toHaveLength(1);
+          expect(loopArea(loops[0]!) / (run * 2 * h), `${turned}`).toBeCloseTo(1, 6);
+        }
+      }
+    }
+  });
+
+  it("meets straights at an angle: the whole curve is solid and nothing beside it, near a full circle too", () => {
+    for (const deg of [...DEGREES, 357]) {
+      for (const turned of [deg, -deg]) {
+        for (const kink of [-1, -0.4, 0.4, 1]) {
+          const w = loopOf(turned, 2400, kink);
+          const loops = wallBand(w, new PointInterner());
+          for (let t = 0.05; t < 0.96; t += 0.05) {
+            const p = arcPointAt(w.arcs![1]!, t);
+            const what = `${turned} ${kink} ${t.toFixed(2)}`;
+            expect(loopsContain(loops, p), what).toBe(true);
+            // Beside the curve, where neither straight reaches.
+            const u = P(p.x / 2400, p.y / 2400);
+            const off = Math.min(...w.points.slice(1, 3).map((q) => Math.hypot(q.x - p.x, q.y - p.y)));
+            if (off < 2300) continue;
+            for (const out of [1.1 * h, -1.1 * h])
+              expect(loopsContain(loops, P(p.x + out * u.x, p.y + out * u.y)), what).toBe(false);
+          }
+        }
+      }
+    }
   });
 });
 
