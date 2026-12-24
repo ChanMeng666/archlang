@@ -96,7 +96,7 @@ export function checkPartition(sheet: Sheet, rooms: SceneSummary["rooms"], json:
       ],
       `${key} Plan JSON divider`,
     );
-    const width = room.width - (shell.thickness + divider.thickness) / 2;
+    const width: number = room.width - (shell.thickness + divider.thickness) / 2;
     equal((width * (room.height - shell.thickness)) / 1e6, net, `${key} Plan JSON net`);
 
     const belongs = (m: RegExpMatchArray) =>
