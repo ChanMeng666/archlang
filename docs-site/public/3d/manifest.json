@@ -1245,7 +1245,7 @@
       "name": "studio-office",
       "source": {
         "path": "examples/showcase/studio-office.arch",
-        "sha256": "ab2baa41b8bf1465603fdd23d14c4cd98982bc6b6325cc173baea708358a1a37"
+        "sha256": "64eba5b2353b811b930e4e01ada587c1ba0ea27c522dfc25c0608011cea2eb5c"
       },
       "posters": [
         {
@@ -1256,18 +1256,18 @@
           "t": 1,
           "theme": "light",
           "supersample": 3,
-          "frameSha256": "c0178e27d962bfd3bb490a0defced8194e302cdbce545c317e0dd9560ffeb43e",
+          "frameSha256": "6e7fde97282ffa8286fd261eb31fcd06523b63eb0e83af2027dc6810ad397f81",
           "webpQuality": 0.9,
           "environment": {
-            "platform": "win32",
+            "platform": "linux",
             "arch": "x64",
-            "chromium": "156.0.8078.4"
+            "chromium": "159.0.8154.112"
           }
         }
       ],
       "glb": {
-        "sha256": "7e19ef162c0fb17ac28fe09187578539c333d116ee25db7f9b8bfc1e59ed9f58",
-        "contentSha256": "7dd468e1196d5dfec6caa483cc11c3984864bdd19d8d11b32130e80b057f8f92",
+        "sha256": "77bb99615047dad0324f9e5ad44a3965dbd948e0a6403afde9dde7273daee825",
+        "contentSha256": "da1aa878898cd89b9f0a4ce4a554f2824c8d806a16158ab6dd80b906278ec709",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -1279,33 +1279,33 @@
         "height": 1071,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "991f0776c440a207ee3cd228938dbb34866ce5ada9b6c5ebfed5d940652eef5b",
-        "pixelsSha256": "f0444758072cccb008562fb1dc8f660aa46cf58f981f6be8d3e4f501d0068589"
+        "sha256": "9916df489bfbcacac67fd745d88677dcdab1ed9f93633b02c2afec7bcad3efb0",
+        "pixelsSha256": "4722c23d57e852e2661dd9b6bbc13a200043c54ad3b5c7ae184820af4d53f3b2"
       },
       "files": [
         {
           "path": "studio-office.poster.webp",
-          "bytes": 82276,
-          "archlang": "1.74.1",
-          "archlang3d": "0.12.0"
+          "bytes": 82328,
+          "archlang": "1.75.0",
+          "archlang3d": "0.13.0"
         },
         {
           "path": "studio-office.poster.png",
-          "bytes": 283245,
-          "archlang": "1.74.1",
-          "archlang3d": "0.12.0"
+          "bytes": 283446,
+          "archlang": "1.75.0",
+          "archlang3d": "0.13.0"
         },
         {
           "path": "studio-office.glb",
           "bytes": 983308,
-          "archlang": "1.74.1",
-          "archlang3d": "0.12.0"
+          "archlang": "1.75.0",
+          "archlang3d": "0.13.0"
         },
         {
           "path": "studio-office.plan.png",
-          "bytes": 405090,
-          "archlang": "1.74.1",
-          "archlang3d": "0.12.0"
+          "bytes": 404936,
+          "archlang": "1.75.0",
+          "archlang3d": "0.13.0"
         }
       ]
     },

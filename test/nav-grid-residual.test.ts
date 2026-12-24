@@ -193,6 +193,19 @@ describe("C.1 — a wall thinner than a cell still blocks (the centreline cover)
     expect(censusOf({ name: "split-100", storey: 0, ir: resolvePlan(SPLIT(100)).ir! })!.centrelineCover).toBe(0);
   });
 
+  it("does not add a straight chord across a single arc marked close", () => {
+    const src = `plan "Arc" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,6000) (0,6000) close }
+  wall id=arcwall partition thickness 80 { (1000,3000) arc (5000,3000) radius 2000 close }
+  room id=hall at (0,0) size 6000x6000 label "Hall"
+  door id=d at (0,3000) width 900 wall shell
+}`;
+    const open = src.replace("2000 close", "2000");
+    expect(describePlan(open).circulation?.rooms[0]?.walkDistanceMm).toBe(3000);
+    expect(describePlan(src).circulation).toEqual(describePlan(open).circulation);
+  });
+
   it("a thin CURVED wall blocks too: a closed 80 mm drum keeps the walk out of its interior", () => {
     // A hall with a closed drum (two 2000 mm-radius arcs, no door) round its own centre. The
     // expectation is geometric, not the rasteriser's: if the drum blocks, the hall is measured

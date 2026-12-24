@@ -81,6 +81,14 @@ describe("roof overhang — the derived ring", () => {
     ]);
   });
 
+  it("never follows a two-point wall even when it says close", () => {
+    const run = "  wall id=run exterior thickness 200 { (0,0) (4000,0) close }";
+    const body = `${run}\n${BOX}\n  roof overhang 400`;
+    expect(codesOf(plan(body + " wall run"))).toEqual(["E_ROOF_WALL"]);
+    expect(codesOf(plan(body))).toEqual([]);
+    expect(ringOf(plan(body))).toEqual(ringOf(plan(body + " wall w1")));
+  });
+
   it("gives the same ring whether the wall is named or inferred", () => {
     expect(ringOf(plan(`${BOX}\n  roof overhang 600 wall w1`))).toEqual(ringOf(plan(`${BOX}\n  roof overhang 600`)));
   });

@@ -32,11 +32,12 @@ import type { CompileWork } from "./compile-work.js";
 import type { Opening, RWall } from "./ir.js";
 import type { RenderCtx } from "./registry.js";
 import type { LineType, PathLoop, Scene, SceneNode, ScenePrim, SceneWall } from "./scene.js";
-import { MITER_LIMIT } from "./scene.js";
+import { hasClosingSegment } from "./geometry.js";
+import { AREA_BASIS_NOTE, MITER_LIMIT } from "./scene.js";
 import type { HatchSpec } from "./hatches.js";
 import { hatchedWalls, hatchesUsed, hatchKey, hatchOf, isNewWork, NEW_WORK_FILL, patternId } from "./hatches.js";
 import { PointInterner, SNAP_MM, loopBBox, loopWinding, openingCut, wallBand } from "./geometry/band.js";
-import { overlapIndex } from "./geometry/grid-index.js";
+import { costedOverlapIndex, overlapIndex } from "./geometry/grid-index.js";
 import type { EdgeLoop } from "./geometry/band.js";
 import { wallCorners } from "./geometry/corners.js";
 import { carryWallEnds, wallEndsOf } from "./ir/side-tables.js";
@@ -85,13 +86,26 @@ function sceneWall(w: RWall): SceneWall {
  * data property holding the new value. `delete scene.walls` works too.
  */
 export function attachSceneWalls(scene: Scene, walls: readonly RWall[]): void {
-  if (walls.length === 0) return;
+  // Structured cloning drops symbols. A named array property survives node
+  // edits and is absent from JSON. A wall-free page can still need the note
+  // when lower levels used up the stamp allowance. Its hatch list is page-local.
+  const keepNote = (projection: unknown[]): void => {
+    const note = scene[AREA_BASIS_NOTE];
+    if (note !== undefined) Object.assign(projection, { areaBasisNote: note });
+  };
+  if (walls.length === 0) {
+    keepNote(scene.hatches);
+    return;
+  }
   let projected: SceneWall[] | undefined;
   Object.defineProperty(scene, "walls", {
     enumerable: true,
     configurable: true,
     get: (): SceneWall[] => {
-      projected ??= walls.map(sceneWall);
+      if (!projected) {
+        projected = walls.map(sceneWall);
+        keepNote(projected);
+      }
       return projected;
     },
     set: (value: readonly SceneWall[] | undefined): void => {
@@ -310,9 +324,11 @@ export function remodelJoints<W extends JoinableWall & { status?: string }>(wall
     b: Point;
   }
   const segs: Seg[] = [];
+  let extraEnds = false;
   walls.forEach((w, i) => {
     const n = w.points.length;
-    const count = w.closed && n > 2 ? n : n - 1;
+    extraEnds ||= w.closed && n === 2;
+    const count = hasClosingSegment(w) ? n : n - 1;
     for (let k = 0; k < count; k++) {
       if (w.arcs?.[k]) continue;
       const a = w.points[k]!;
@@ -320,17 +336,17 @@ export function remodelJoints<W extends JoinableWall & { status?: string }>(wall
       if (a.x !== b.x || a.y !== b.y) segs.push({ wall: i, a, b });
     }
   });
-  const near = overlapIndex(
-    segs.map((s) => ({
-      minX: Math.min(s.a.x, s.b.x),
-      minY: Math.min(s.a.y, s.b.y),
-      maxX: Math.max(s.a.x, s.b.x),
-      maxY: Math.max(s.a.y, s.b.y),
-    })),
-  );
+  const boxes = segs.map((s) => ({
+    minX: Math.min(s.a.x, s.b.x),
+    minY: Math.min(s.a.y, s.b.y),
+    maxX: Math.max(s.a.x, s.b.x),
+    maxY: Math.max(s.a.y, s.b.y),
+  }));
+  const near = extraEnds ? costedOverlapIndex(boxes, (reads) => chargeDraw(0, reads)) : overlapIndex(boxes);
   const out = [...walls];
   walls.forEach((w, i) => {
-    if (w.closed || w.points.length < 2 || w._derived?.open) return;
+    if (hasClosingSegment(w) || w.points.length < 2 || w._derived?.open) return;
+    if (w.closed) chargeDraw(0, 2 * (1 + w.openings.length));
     const h = w.thickness / 2;
     if (!(h > 0)) return;
     const last = w.points.length - 1;
@@ -344,7 +360,10 @@ export function remodelJoints<W extends JoinableWall & { status?: string }>(wall
       if (!(len > 0)) continue;
       // `d`: the unit direction of the run arriving at the end.
       const d = { x: (e.x - from.x) / len, y: (e.y - from.y) / len };
-      const others = near({ minX: e.x - SNAP_MM, minY: e.y - SNAP_MM, maxX: e.x + SNAP_MM, maxY: e.y + SNAP_MM })
+      const hits = near({ minX: e.x - SNAP_MM, minY: e.y - SNAP_MM, maxX: e.x + SNAP_MM, maxY: e.y + SNAP_MM });
+      // At both newly visited ends pay for filtering, testing and sorting the runs.
+      if (w.closed) chargeDraw(0, hits.length * (6 + Math.ceil(Math.log2(hits.length + 1))));
+      const others = hits
         .map((j) => segs[j]!)
         .filter((s) => {
           const v = walls[s.wall]!;
@@ -413,7 +432,7 @@ function inLineAt(
 ): boolean {
   return others.some((s) => {
     const v = walls[s.wall]!;
-    if (v.closed) return false;
+    if (hasClosingSegment(v)) return false;
     const first = v.points[0]!;
     const last = v.points[v.points.length - 1]!;
     // The segment must be the wall's end segment, ending on `e`, and point away from it along `d`.
@@ -478,7 +497,7 @@ function retracedRing(walls: readonly JoinableWall[]): boolean {
   chargeDraw(0, walls.length);
   for (const w of walls) {
     const ps = w.points;
-    const n = w.closed && ps.length > 2 ? ps.length : ps.length - 1;
+    const n = hasClosingSegment(w) ? ps.length : ps.length - 1;
     chargeDraw(0, n);
     let u = vertex(ps[0]!);
     for (let i = 0; i < n; i++) {

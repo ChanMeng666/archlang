@@ -93,9 +93,9 @@ const BEFORE: Readonly<Record<string, string>> = {
   "packages/archlang-3d/test/fixtures/outdoor/site-edges.arch":
     "098e83a7127fc2d78b1971cf6b38f617bf634ce57b3bda497954aed6ccb016f9",
   "packages/archlang-3d/test/fixtures/roofs/gable-attic.arch":
-    "e55cb9162069009efe0ab97f88a65dd0770c2b34dfc3f1a032e365f97381b336",
+    "a7ef0b32b51e7773d291990d79bac6353194ff4e8908fa5abab1c1a27d7e8f40",
   "packages/archlang-3d/test/fixtures/roofs/main-and-wing.arch":
-    "d7fc2be340c0f34349626aaabc5a7c68eb7e23e7c0ecc060f07a5f4142b8ca5e",
+    "d8b7d1013c3da8779315087bb05bb659d3cf71461a782cbe67bd8a1d17fe0f37",
   "packages/archlang-3d/test/fixtures/roofs/set-back.arch":
     "f97652959a0953d3e3b5dd9019e955bae62e445efb29f3eac73df72f4a89bc86",
   "packages/archlang-3d/test/fixtures/roofs/veranda.arch":
@@ -125,6 +125,40 @@ describe("the storeys of every plan without such a polygon", () => {
   it("are built as they were", () => {
     expect(Object.fromEntries(Object.keys(BEFORE).map((f) => [f, build(f).digest]))).toEqual(BEFORE);
   }, 60_000);
+
+  // RM9.291 (#2344). Restore only the four casing tops and their single ledger row.
+  // The original full scene + mesh digests also check every other solid, index and material.
+  it.each([
+    {
+      plan: "gable-attic",
+      id: "d",
+      width: 90,
+      proud: 20,
+      old: 1066.335,
+      tops: [1100000, 1100000, 1084929, 1084929],
+      before: "e55cb9162069009efe0ab97f88a65dd0770c2b34dfc3f1a032e365f97381b336",
+    },
+    {
+      plan: "main-and-wing",
+      id: "d1",
+      width: 56,
+      proud: 16,
+      old: 1967.867,
+      tops: [2007279, 2049478, 2007279, 2049478],
+      before: "d7fc2be340c0f34349626aaabc5a7c68eb7e23e7c0ecc060f07a5f4142b8ca5e",
+    },
+  ])("only the casing of $id changes in $plan", ({ plan, id, width, proud, old, tops, before }) => {
+    const { scene, mesh } = build(`packages/archlang-3d/test/fixtures/roofs/${plan}.arch`);
+    const casing = mesh.nodes.find((n) => n.key === `L2/door:${id}:casing`)!;
+    const floor = scene.levels[0]!.elevation;
+    expect(casing.shells.map((s) => Math.max(...s.positions.filter((_, i) => i % 3 === 1)) - floor)).toEqual(tops);
+    for (const s of casing.shells) {
+      s.positions = s.positions.map((v, i) => (i % 3 === 1 && v > floor ? floor + Math.round(old * 1000) : v));
+    }
+    const row = mesh.assumptions.find((a) => a.id === id && a.field === "casing_mm")!;
+    row.value = { width, proud, head: false, legs: [old, old] };
+    expect(sha256(JSON.stringify([scene, mesh]))).toBe(before);
+  });
 
   it.each(Object.entries(MOVED))("%s carries the polygon to the attic gable", (file, before) => {
     const { scene, mesh, digest } = build(file);

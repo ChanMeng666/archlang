@@ -118,7 +118,7 @@ const BASELINE: [string, string][] = [
   ["61ac5774d8008bfca6e3dfbc4c30ae1f505f17a1c54f1bfd38f72603379badf3", "inline:woflv-storage"],
   ["c33adbc037203fc63077ab6d5416d366ae67283f50723c4a3da073c7e10740ab", "inline:woflv-terrace"],
   ["65c636a9a80332c8b598520677a346146c16cc405b06a7cf4373cbb8bf73a47e", "inline:woflv-stair"],
-  ["ae1e87a77195db1c1c71d4e8be23b515f71672910e4e64d19dda3dcdfee3f155", "inline:woflv-column"],
+  ["3680a378bc5c1827f1456d393139073fc91d57cb189ace6ef6b00e309ffd9672", "inline:woflv-column"], // RM9.469: overlay walk goes round columns (was ae1e87a7)
   ["4362377d86a985208e9108a3833278ee2b6862edfd9f67bd289a66646cac7bfc", "inline:woflv-fireplace"],
   ["35a875eb5213ccaf191a42a1d5a0110899b96d65f34cf3c29708eac19185ddc5", "inline:woflv-raised"],
   ["0b0bf8f793901196cd243f2c61811d6c8e909745f954b58fa63e02e367553ea5", "inline:woflv-attic-before"],

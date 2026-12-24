@@ -277,6 +277,24 @@ describe("a wall under the slab above", () => {
     expect(poor.cut(own, [theirs])).toBeNull();
     expect(given.corners).toEqual([]);
   });
+
+  it("pays before indexing the wall chords and shares the index only within their storey", () => {
+    const wall = rectPolygon([0, 0, 200000, 6000000]);
+    const slab = rectPolygon([40000, 0, 200000, 6000000]);
+    const sample: Pt = [0, 0];
+    const read = vi.spyOn(sample, "join");
+    const samples = [sample];
+    const poor = new SlabCuts(50);
+    poor.charge(MAX_SLAB_CUT_WORK);
+    expect(poor.cut(wall, [slab], "slab", samples)).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+    const cuts = new SlabCuts(50);
+    expect(cuts.cut(wall, [slab], "slab", samples)?.clear).toHaveLength(0);
+    expect(cuts.cut(wall, [slab], "slab", samples)?.clear).toHaveLength(0);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(cuts.cut(wall, [slab])?.clear).toHaveLength(1);
+    expect(cuts.cut(wall, [slab], "slab", [[500000, 0]])?.clear).toHaveLength(1);
+  }, 30_000);
 });
 
 /** A room with `n` square teeth, each `step` µm deeper than the one before, its left lower corner at `x`, `y`. */

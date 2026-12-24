@@ -119,7 +119,7 @@ plan "Studio Office" {
 
   # ---- studio: four six-desk pods (the workstation symbol draws its own chairs), two each
   # side of the column line, with a 1 m aisle between the north and south pairs ----
-  let PX = [6800, 12600]
+  let PX = [6900, 12600]
   let PY = [5800, 9700]
   for i in 0..2 {
     for j in 0..2 {
@@ -130,7 +130,7 @@ plan "Studio Office" {
   furniture bookshelf against r_studio.right offset 3200 size 1400x350 in r_studio
 
   # ---- core ----
-  furniture wc against r_wc_m.top offset 600 in r_wc_m
+  furniture wc against r_wc_m.top offset 650 in r_wc_m
   furniture urinal against r_wc_m.right offset 1100 in r_wc_m
   furniture urinal against r_wc_m.right offset 1700 in r_wc_m
   furniture basin against r_wc_m.top offset 1500 in r_wc_m
@@ -140,7 +140,7 @@ plan "Studio Office" {
   furniture basin against r_wc_w.right offset 1800 in r_wc_w
   furniture wc against r_acc.right offset 600 in r_acc
   furniture basin against r_acc.left offset 1000 in r_acc
-  furniture server_rack against r_server.top in r_server
+  furniture server_rack against r_server.top offset 400 in r_server
   furniture locker against r_lockers.left offset 1100 size 1800x450 in r_lockers
   furniture locker against r_lockers.right offset 1100 size 1800x450 in r_lockers
   furniture bookshelf against r_store.left offset 1000 size 1600x300 in r_store
