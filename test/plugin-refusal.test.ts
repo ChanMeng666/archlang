@@ -490,10 +490,58 @@ suite("an element the plugin froze is carried like any other", () => {
     "  component k() {\n    zone z {\n      thing (0,0)\n    }\n  }\n  place k() as g at (1000,0) rotate 90",
   );
 
+  it("derives each column once, after the room is placed, in root and instance coordinates", () => {
+    const body = "    room id=a at (0,0) size 3000x3000\n    room id=b right-of a size 3000x3000";
+    const calls: string[] = [];
+    const plugin = altered("room", (r) => r, {
+      yieldsElements: (r: any) => {
+        calls.push(r.id);
+        return [{ kind: "column", id: r.id + "_post", at: { ...r.at }, size: { w: 100, h: 100 } }];
+      },
+    });
+    const src = plan(body + "\n  component pair() {\n" + body + "\n  }\n  place pair() as g at (8000,1000)");
+    const ir = resolvePlan(src, { plugins: [plugin] }).ir!;
+    expect(calls.sort()).toEqual(["a", "b", "g.a", "g.b"]);
+    expect(ir.elements.find((e) => e.id === "b_post")).toMatchObject({ at: { x: 3000, y: 0 } });
+    expect(ir.elements.find((e) => e.id === "g.b_post")).toMatchObject({ at: { x: 11000, y: 1000 } });
+  });
+
+  it("reads a settled field when deriving a child from a new kind", () => {
+    const plugin = thing((id, at) => ({ kind: "thing", id, at }), {
+      settle: (e: any) => {
+        e.anchor = { x: 1200, y: 700 };
+      },
+      transform: (e: any, t) => ({ ...e, id: t.id, at: t.point(e.at), anchor: t.point(e.anchor) }),
+      yieldsElements: (e: any) => [
+        { kind: "column", id: "post", at: { x: e.anchor.x, y: e.anchor.y }, size: { w: 100, h: 100 } },
+      ],
+    });
+    for (const src of [ZONED, PLACED]) {
+      const ir = resolvePlan(src, { plugins: [plugin] }).ir!;
+      const parent = ir.elements.find((e) => (e.kind as string) === "thing") as any;
+      expect(parent.anchor).toEqual(src === ZONED ? { x: 1200, y: 700 } : { x: 300, y: 1200 });
+      expect(ir.elements.find((e) => e.id === "post")).toMatchObject({ at: parent.anchor });
+    }
+  });
+
+  for (const hook of ["yieldsWalls", "yieldsElements"] as const) {
+    it(`treats a nullish ${hook} result as an empty list, at the root and after placement`, () => {
+      const withList = (list: unknown) =>
+        thing((id, at) => ({ kind: "thing", id, at }), {
+          transform: (e, t) => ({ ...e, id: t.id }),
+          [hook]: () => list,
+        });
+      for (const src of [ZONED, PLACED]) {
+        const empty = run(src, [withList([])]);
+        for (const value of [undefined, null]) expect(run(src, [withList(value)])).toEqual(empty);
+      }
+    });
+  }
+
   it("checks the results of extension hooks before a consumer can read them", () => {
     const make = (id: string, at: any) => ({ kind: "thing", id, at });
     for (const hook of ["yieldsWalls", "yieldsElements"] as const) {
-      for (const bad of [null, {}, [null], [{ kind: "wall", id: "w" }], new Array(1)]) {
+      for (const bad of [false, {}, [null], [{ kind: "wall", id: "w" }], new Array(1)]) {
         const plugin = thing(make, { [hook]: () => bad });
         const diags = run(ZONED, [plugin]);
         expect(diags.map((d) => d.code)).toEqual(["E_PLUGIN_SHAPE"]);

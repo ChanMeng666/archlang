@@ -13,6 +13,7 @@ import { withTmpDir } from "./helpers/tmp.js";
 
 /** What the disk refuses, per call: a hook that throws, or runs before the real call. */
 const disk = vi.hoisted(() => ({
+  mkdir: undefined as undefined | ((dir: string) => void),
   copy: undefined as undefined | (() => void),
   rename: undefined as undefined | ((from: string, to: string) => void),
   unlink: undefined as undefined | ((file: string) => void),
@@ -24,6 +25,10 @@ vi.mock("node:fs", async (original) => {
   const fs = await original<typeof import("node:fs")>();
   return {
     ...fs,
+    mkdirSync: (dir: string, options?: any) => {
+      disk.mkdir?.(dir);
+      return fs.mkdirSync(dir, options);
+    },
     readFileSync: (file: any, options?: any) => {
       disk.read?.(file);
       return fs.readFileSync(file, options);
@@ -54,6 +59,7 @@ vi.mock("node:fs", async (original) => {
 const { preview } = await import("../tools/extend-without-fork/preview.mjs");
 
 beforeEach(() => {
+  disk.mkdir = undefined;
   disk.copy = disk.rename = disk.unlink = disk.rmdir = disk.stat = disk.read = undefined;
 });
 
@@ -182,6 +188,22 @@ it("reports a stuck lock after publication without retracting success", async ()
     expect(svg()).toContain("<svg>plan A</svg>");
     expect(errors.at(-1)).toContain(`${lock} could not be removed (EPERM)`);
     expect(errors.at(-1)).not.toContain("Disregard");
+  });
+}, 15000);
+
+it("keeps the Windows retry allowance after waiting for another writer", async () => {
+  await withTmpDir(async (dir) => {
+    const { lock, run, svg, rest } = project(dir);
+    let attempts = 0;
+    disk.mkdir = (path) => {
+      if (path !== lock) return;
+      if (++attempts <= 20) refuse("EEXIST")();
+      if (attempts <= 40) refuse("EPERM")();
+    };
+    expect(await run()).toBe(0);
+    expect(attempts).toBe(42);
+    expect(svg()).toContain("<svg>plan A</svg>");
+    expect(rest()).toEqual([]);
   });
 }, 15000);
 

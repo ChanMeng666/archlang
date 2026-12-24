@@ -287,6 +287,48 @@ describe("a wall running almost along another boundary", () => {
     expect(turns(outline, P(8500, 12000))).toBe(0);
   });
 
+  it("recognises a displaced third trace in every order, beside a curved junction", () => {
+    const a = "wall exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }";
+    const b =
+      "wall exterior thickness 200 { (0.012,0.012) (5000.012,0.012) (5000.012,4000.012) (0.012,4000.012) close }";
+    const arc = `wall partition thickness 100 { (8400,0) (8400,3600) }
+  wall partition thickness 100 { (8400,2300) arc (9700,2308.125) radius 650.013 ccw }
+  wall partition thickness 100 { (8400,2361) (9000,2361) }`;
+    for (const rings of [[a, a, b], [a, b, a], [b, a, a]]) {
+      const src = `plan "Three" { units mm\n grid 0\n ${rings.join("\n")}\n ${arc}\n}`;
+      expect(describePlan(src).totals.gross_internal_area_m2, src).toBe(18.24);
+      const { outline } = joinWallSet(compile(src).scene!.walls!, [])!.result;
+      expect(opened(outline)).toBe(0);
+      expect(turns(outline, P(2500, 0))).toBe(1);
+      expect(turns(outline, P(2500, 2000))).toBe(0);
+      expect(turns(outline, P(8400, 1000))).toBe(1);
+    }
+  });
+
+  // Use the isolated pair below as a witness for a storey switching to finer keys.
+  // A disconnected non-circuit must leave its outline alone.
+  const witness = `wall partition thickness 100 { (0,0) (3000,0) }
+  wall partition thickness 100 { (0.012,0.012) (3000.012,0.012) }`;
+  const local = (other: string) => {
+    const src = `plan "Local" { units mm\n grid 0\n ${witness}\n ${other}\n}`;
+    const { outline } = joinWallSet(compile(src).scene!.walls!, [])!.result;
+    return outline.filter((loop) => edgeStart(loop[0]!).x < 3100);
+  };
+
+  it("ignores roundoff in an otherwise exact second trace", () => {
+    const ring = (x: number) => `wall exterior thickness 200 { (${x},0) (9000,0) (9000,4000) (${x},4000) close }`;
+    const a = 10000 / 3;
+    const b = 10000 * (1 / 3);
+    expect(b).not.toBe(a);
+    expect(local(ring(a) + "\n" + ring(b))).toEqual(local(ring(a) + "\n" + ring(a)));
+  });
+
+  it("does not count parallel copies of one side at two thicknesses as a circuit", () => {
+    const pair = (t: number) => `wall exterior thickness ${t} { (6000,0) (6000,4000) }
+  wall exterior thickness ${t} { (6000.012,0.012) (6000.012,4000.012) }`;
+    expect(local(pair(100) + "\n" + pair(200))).toEqual(local(pair(100)));
+  });
+
   it("keeps a single skin and the floor of a retraced ring", () => {
     const ring = (d: number, e: number, reversed: boolean) => {
       const points = [`(${d},${e})`, `(${5000 + d},${e})`, `(${5000 + d},${4000 + e})`, `(${d},${4000 + e})`];
