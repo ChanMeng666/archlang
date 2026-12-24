@@ -2,7 +2,7 @@
  * A stair's railing beside the slab of the storey above (card RM9.288): where a newel or a handrail would stand in
  * it, it stands at the edge of the stair's opening instead, and the railing still reaches the end of its flight.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { makeVirtualWorld } from "@chanmeng666/archlang";
 import { adaptPlan, buildMesh, type Mesh3D, type MeshNode, type Pt, type Scene3D, type Shell } from "../src/index.js";
 import { rect } from "../src/mesh/extrude.js";
@@ -12,6 +12,15 @@ import { slabOver } from "../src/mesh/stair-rail-slab.js";
 import { checkShells } from "../src/node.js";
 import { EXAMPLE_FILES, WORLD } from "./corpus.js";
 import { extentInBox } from "../src/mesh/outdoor.js";
+
+/** While `refuse` is set, `buildMesh`'s allowance for reading the slab above pays for nothing. */
+const allowance = vi.hoisted(() => ({ refuse: false }));
+vi.mock("../src/mesh/stair-rail-slab.js", async (original) => {
+  const real = await original<typeof import("../src/mesh/stair-rail-slab.js")>();
+  const slabOver: typeof real.slabOver = (polys, z0, z1, pay) =>
+    real.slabOver(polys, z0, z1, (n) => !allowance.refuse && pay(n));
+  return { ...real, slabOver };
+});
 
 const MM = 1000;
 const SHOWCASE = makeVirtualWorld(
@@ -255,6 +264,31 @@ describe("the slab as the railing reads it", () => {
     expect(halfway).toBeGreaterThan(0);
     expect(halfway).toBeLessThan(full.spent);
   }, 30_000);
+
+  it("buildMesh writes the row of a stair whose slab it could not read, and of no other", () => {
+    const at = RUNS.up.at;
+    const src = house(at, `void id=v ${at}`);
+    const rows = (m: Mesh3D) => m.assumptions.filter((a) => a.rule === "stair-rail-slab-unread");
+    const read = built(src);
+    expect(rows(read)).toEqual([]);
+    allowance.refuse = true;
+    try {
+      const unread = built(src);
+      expect(rows(unread)).toEqual([
+        {
+          kind: "stair",
+          id: railsOf(unread)[0]?.id,
+          field: "balustrade_at_slab",
+          provenance: "default",
+          value: "not moved clear of the slab above: exceeds the geometry budget",
+          rule: "stair-rail-slab-unread",
+        },
+      ]);
+      expect(inSlab(unread)).not.toEqual([]);
+    } finally {
+      allowance.refuse = false;
+    }
+  });
 });
 
 /** Two runs and the landing between them, mirrored or not: an L, a U with a well, and an L with winders. */
