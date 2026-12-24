@@ -229,7 +229,7 @@ import {
   type RoofField,
   type WallPart,
 } from "./roof.js";
-import type { TopPiece } from "./sloped-pieces.js";
+import { drawAs, type DrawnAs, type PlanePiece, type TopPiece } from "./sloped-pieces.js";
 import { type LeftOut, type RoofStop, type Solid, SolidSink, type Standing } from "./solids.js";
 import type { Mesh3D, MeshNode, NodeKind, Shell, Stage } from "./types.js";
 
@@ -1268,8 +1268,20 @@ function levelNodes(
     0,
     [
       ...laid.clear.map((p) => prism(p, bottom, e)),
-      // Its top slopes, which no section or elevation draws: the sheets count it as left out.
-      ...laid.under.flatMap((p) => proud?.lowered(p, 0, e).shells ?? []),
+      // Its top slopes: a view that draws no roof does not draw it either, and its sheet counts it as left out.
+      ...laid.under.flatMap((p) => {
+        const tops = sink && ([] as TopPiece[]);
+        const shells = proud?.lowered(p, 0, e, tops).shells ?? [];
+        const pieces = (tops ?? []).map((t): PlanePiece => ({ ...t, z0: bottom }));
+        const drawn: DrawnAs = new Map();
+        drawAs(
+          drawn,
+          shells.filter((s): s is Shell => s !== null),
+          pieces,
+        );
+        sink?.drawn(drawn);
+        return shells;
+      }),
     ],
     { thickness_mm: lv.slab === undefined ? SLAB_MM : (e - bottom) / MM },
   );
@@ -3003,6 +3015,7 @@ function levelNodes(
       // Two windows cannot stand in one place: the one the plan writes first is built.
       const first =
         light && lights.find((l) => (chimneys.lights.shared(l.opening, light.opening) ?? 0) > OVERLAP_MIN_UM2);
+      if (light) sink?.drawn(light.drawn);
       if (!light) {
         unlit(w.id, "no glass between the frame's members");
         continue;
@@ -3044,7 +3057,7 @@ function levelNodes(
         plan: withFlue(w, flueOf(w)),
         ...(following.has(w.id) ? {} : { top: wallHeight.get(w.id) ?? w.height }),
       }));
-      const { shells, left } = cheekBoards(
+      const { shells, left, drawn } = cheekBoards(
         r,
         lv.roofs.filter((o) => o !== r),
         walls,
@@ -3052,6 +3065,7 @@ function levelNodes(
         storeyAbove(),
         atSlab,
       );
+      sink?.drawn(drawn);
       node("roof", r.id, i, shells, { form: r.form }, "cheek");
       ledger.push({
         kind: "roof",
@@ -3572,6 +3586,11 @@ export interface CollectedMesh {
    * and every wall and post up to its roof, in place of `solids`' one height under each.
    */
   sloped?: Standing;
+  /**
+   * Present where {@link sloped} leaves out what this has (card RM9.453): the sides of a dormer, the sloping edge of a
+   * slab under a roof, a roof window's frame and pane.
+   */
+  detailed?: Standing;
 }
 /** `buildMesh`, keeping every vertical prism as it is extruded (`solids.ts`): what a section reads. */
 export function collectMesh(scene: Scene3D, opts: MeshOptions = {}): CollectedMesh {
@@ -3583,7 +3602,8 @@ export function collectMesh(scene: Scene3D, opts: MeshOptions = {}): CollectedMe
     solids: sink.solids,
     leftOut: sink.leftOut,
     roofStops: sink.roofStops,
-    ...(sloped ? { sloped } : {}),
+    ...(sloped ? { sloped: sloped.standing } : {}),
+    ...(sloped?.detailed ? { detailed: sloped.detailed } : {}),
   };
 }
 

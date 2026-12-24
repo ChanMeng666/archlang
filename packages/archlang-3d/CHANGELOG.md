@@ -4,6 +4,9 @@
 
 ### Added
 
+- `archlang3d section` and `elevation` draw the sides of a dormer, the sloping edge of a floor slab under a pitched
+  roof, and roof windows (card RM9.453, #1973). A view with too many sloping parts for them is drawn without them, as
+  before, and the sheet names them. The boards that close the sides of a wing's eaves are still not drawn.
 - A door on a stair landing (`door … on <stair>.landing`, RM9.478 and RM9.481, #2261) has one leaf and
   frame, even when it opens through an aligned wall above. The walk can cross the threshold from the
   landing. The ledger reports a cut that stops at the storey top or a slab across the doorway.
