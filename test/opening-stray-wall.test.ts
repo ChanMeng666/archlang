@@ -24,7 +24,7 @@ describe("a `wall` clause on an opening whose placement names the wall", () => {
     ["window on w1 at 10% width 800 wall w1", "window", "on w1", "wall w1"],
     ["window on w1 at 10% width 800 wall w1 sill 900", "window", "on w1", "wall w1"],
     ["opening on w1 at 10% width 800 wall exterior", "opening", "on w1", "wall exterior"],
-    ["door between a and b width 800 wall w1", "door", "between a and b", "wall w1"],
+    ["door between a and b at center width 800 wall w1", "door", "between a and b", "wall w1"],
   ])("%s", (body, what, by, at) => {
     const [first, ...rest] = errors(plan(body));
     expect(first).toEqual({

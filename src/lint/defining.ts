@@ -209,6 +209,7 @@ function pasteSetOf(
   const rects: (BBox & { rotate: number })[] = [];
   const words: string[] = [];
   let here = run ? { ...ctx, furniture: [...ctx.furniture, ...run.pieces] } : ctx;
+  let slid = false;
   for (const item of items) {
     if (run && item === run.hob) {
       stmts.push(...run.stmts);
@@ -222,8 +223,10 @@ function pasteSetOf(
     }
     let first: { footprint: { along: number; depth: number } | null; failure: PasteFailure } | null = null;
     let placed = false;
-    for (const [w, fp] of itemWords(item).flatMap((w) => footprintsOf(item, w).map((fp) => [w, fp] as const))) {
-      const paste = pasteFixture(here, room, w, fp.along, fp.depth, zone, own);
+    const tries = itemWords(item).flatMap((w) => footprintsOf(item, w).map((fp) => ({ w, fp, slide: false })));
+    // It grows while it is walked: a word with a place to slide to is asked again after all the others.
+    for (const { w, fp, slide } of tries) {
+      const paste = pasteFixture(here, room, w, fp.along, fp.depth, zone, own, slide);
       if ("stmt" in paste) {
         stmts.push(paste.stmt);
         rects.push({ ...paste.rect, rotate: paste.rotate });
@@ -238,9 +241,11 @@ function pasteSetOf(
         } as RFurniture;
         here = { ...here, furniture: [...here.furniture, phantom] };
         words.push(w);
+        slid ||= slide;
         placed = true;
         break;
       }
+      if (paste.slidable) tries.push({ w, fp, slide: true });
       // A place left unchecked for a later word outweighs "no room" for an earlier one.
       if (!first || (first.failure === "no-room" && paste.failure === "unverified"))
         first = { footprint: fp, failure: paste.failure };
@@ -286,7 +291,7 @@ function pasteSetOf(
     // walk, the rooms it walks (the plan's own walk, the first time, and this pass's), which
     // only {@link mayPinch} can say.
     if (run.used + 1 > (own ? MAX_CLEARANCE_VERIFICATIONS : MAX_HINT_VERIFICATIONS)) return unverified();
-    const walk = mayPinch(ctx, room, here.furniture.slice(ctx.furniture.length), here.furniture);
+    const walk = slid || mayPinch(ctx, room, here.furniture.slice(ctx.furniture.length), here.furniture);
     const walkCost = walk ? ctx.rooms.length * ((own ? BASELINE_OWN : BASELINE).get(ctx)?.walked ? 1 : 2) : 0;
     if (run.walked + walkCost > (own ? MAX_CLEARANCE_WALK_ROOMS : MAX_HINT_WALK_ROOMS)) return unverified();
     run.used++;
@@ -294,7 +299,12 @@ function pasteSetOf(
     const wet = nearWetRoom(ctx, room);
     const rules = ctx.lintRules.filter(
       (r) =>
-        r.readsFurniture === true || (walk && r.readsFurniture === "walk") || (wet && r.readsFurniture === "wet-door"),
+        r.readsFurniture === true ||
+        (walk && r.readsFurniture === "walk") ||
+        (wet && r.readsFurniture === "wet-door") ||
+        // A place slid to in a room with an outline of its own is a second choice, and one in ten
+        // of them shut the room at its door (RM9.470).
+        (slid && r.name === "room-no-clear-path"),
     );
     const before = new Set(rules.flatMap((r) => baselineOf(ctx, r, own)));
     const pass = quietCopy(here);
