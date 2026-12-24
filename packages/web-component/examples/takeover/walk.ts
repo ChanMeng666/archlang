@@ -4,7 +4,7 @@
  * sender knew. It is a mechanical replay: no person and no model takes part, no time is measured, and
  * nothing here belongs in the record sheet.
  *
- *   npx tsx packages/web-component/examples/takeover/walk.ts        (after `npm run build` at the root)
+ *   npx tsx packages/web-component/examples/takeover/walk.ts <the CLI's command>      (see README.md)
  */
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -257,7 +257,11 @@ export function receive(folder: string, cli: readonly string[], noImpact = false
 }
 
 const main = async () => {
-  const cli = [process.execPath, join(ROOT, "dist/cli.js")];
+  const cli = process.argv.slice(2);
+  if (cli.length === 0) {
+    console.error("usage: walk.ts <command that runs the ArchLang CLI, by absolute path>");
+    process.exit(3);
+  }
   const root = mkdtempSync(join(tmpdir(), "archlang-takeover-"));
   const rows = await Promise.all(
     (await trials()).map(async (t) => {

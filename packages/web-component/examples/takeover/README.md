@@ -19,8 +19,11 @@ From the repository's root:
 ```sh
 npm ci
 npm run build
-npx tsx packages/web-component/examples/takeover/walk.ts
+npx tsx packages/web-component/examples/takeover/walk.ts "$(command -v node)" "$PWD/dist/cli.js"
 ```
+
+What follows `walk.ts` is the command that runs the CLI. Give absolute paths: the receiver runs in its own
+folder and has no `PATH`.
 
 For each handover the walk writes a folder and starts a separate Node process with that folder's path, an
 empty environment and the ArchLang CLI. The process gets no conversation and is not told which trial it is
