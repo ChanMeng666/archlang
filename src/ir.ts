@@ -29,7 +29,7 @@ import {
   tableReader,
   type TableReaderOpts,
 } from "./room-datums.js";
-import { statementReadIds } from "./analyze/depends.js";
+import { statementReadIds } from "./analyze/statement-reads.js";
 import { numberAxes } from "./axes.js";
 import type { Frame } from "./frame.js";
 import { tryTransformElement } from "./frame.js";
@@ -177,7 +177,7 @@ import {
   wallGrounds,
 } from "./terrain.js";
 import { stepsFoot } from "./elements/outdoor-steps.js";
-import { lowerLandings } from "./steps-height.js";
+import { lowerLandings } from "./lower-landings.js";
 
 export type {
   RBase,

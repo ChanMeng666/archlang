@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { doorSwing } from "../src/geometry.js";
 import { isDoubleDoorPair, sectorIntersectsRect, swingGap, swingsCollide } from "../src/geometry/swing-overlap.js";
-import { largestPerimeterGap } from "../src/analyze.js";
+import { largestPerimeterGap } from "../src/analyze/perimeter-gap.js";
 
 /**
  * Geometry shared by the renderer and the architectural lint rules:
