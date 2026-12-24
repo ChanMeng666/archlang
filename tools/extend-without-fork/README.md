@@ -89,7 +89,10 @@ your local install. The symbol cases are tested against the development build. R
 `node symbol_cases.mjs` for the survey marker and rectangle. Add
 `--negative` to include three faulty width declarations. Read stdout as JSON. Exit 0 means
 every requested row was verified, 1 means a failure or missing evidence, and 2 means the
-runner caught an error. Node itself stops if it cannot load a required file.
+runner caught an error outside the cases. A malformed case gets its own failure and
+the remaining cases still run. The command reports the installed version and resolved
+entry path. If the local install cannot be verified, the version is null and the report
+gives the installation status. Node itself stops if it cannot load a required file.
 
 For your own test, import the function and replace a case's definition, plans and expectations.
 For example, save this as `short.mjs` beside the four files. Run `node short.mjs`. It should exit 1 because
@@ -106,8 +109,15 @@ process.exitCode = report.ok ? 0 : 1;
 ```
 
 Use the [author check](#check-your-element) fields above. Keep one symbol on a flat plan.
-Write the vertices by hand in millimetres, including each line end. Supply the placed
-object's `placedId` and the unique statement `refusedText` that the error must cover.
+Only furniture polygons and lines can be measured. A circle, path, arc or text mark
+makes the drawing check `not supported`. Bounds and cost are then `not run`.
+Write the vertices by hand in millimetres, including each line end. Use examples whose
+coordinates have at most two decimal places. The scene keeps full precision, SVG rounds
+to two places and DXF to four. All three checks use the same expected coordinates, so
+a more precise vertex can fail an export check even when the drawing is correct.
+
+Supply the placed object's `placedId` and the unique statement `refusedText` that
+the error must cover.
 The location row compares the half-open UTF-16 offsets and the slice, including after Chinese text.
 For each verified outline, the declared bounds must cover the observed vertices and
 `drawCost` must cover the number of tagged primitives. Larger estimates pass.
@@ -115,14 +125,18 @@ These checks cover only the supplied examples. They cannot bound arbitrary JavaS
 or tell how much of the compiler's budget was charged.
 
 For a direct dependency, set `changedParam` to the one top-level name you change.
-If the element also reads other names, list all of them in `param`. The rectangle changes
-only P from 1.4 m to 1.6 m. Its right edge moves from 2000 to 2200 mm and the lock catches
+List any additional names in `param`. The check takes the union, so including the changed
+name there too is harmless. The rectangle changes only P from 1.4 m to 1.6 m.
+Its right edge moves from 2000 to 2200 mm and the lock catches
 the edit in all four cases. Only the complete declaration explains the move through P.
 Compare both `reads` rows and the `explanation` row. An omitted P gives an empty parameter
 list, a malformed declaration gives `reads-invalid`, and no declaration gives
 `reads-undeclared`. The automatic marker id cannot be locked, so its case explicitly
 sets `edit: null` to request drawing and refusal checks without an edit. Its `omitted`
-record lists the checks outside that request.
+record lists the checks outside that request. To test an edit on an automatically
+numbered symbol, supply the edit and set `expectUnnamedLock: true`. Both comparisons
+must then refuse the lock on that id with `E_LOCK_UNNAMED` and locate the object on
+both sides. This verifies the refusal. The reads and explanation checks still run.
 
 A `failed` row records a mismatch or exception. A missing observation is `not supported`
 and a blocked check is `not run`, each with a reason. For example, a failed success plan

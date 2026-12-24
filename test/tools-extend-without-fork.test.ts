@@ -19,6 +19,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -560,7 +561,10 @@ suite("the extension page programs in an empty project with only the offline pac
       expect(result.status, result.stderr || result.stdout).toBe(expected);
       return JSON.parse(result.stdout);
     }
+    const pkg = join(cwd, "node_modules", "@chanmeng666", "archlang");
     expect(run([], 0)).toMatchObject({
+      version: JSON.parse(readFileSync(join(pkg, "package.json"), "utf8")).version,
+      resolved: realpathSync.native(join(pkg, "dist", "index.js")),
       ok: true,
       results: [
         { name: "survey", ok: true },
@@ -576,6 +580,25 @@ suite("the extension page programs in an empty project with only the offline pac
       ["omitted", false],
       ["malformed", false],
     ]);
+    const mixed = execute(
+      "mixed.mjs",
+      `
+      import * as host from "@chanmeng666/archlang";
+      import { marker, rectangle, runCases } from "./symbol_cases.mjs";
+      const report = runCases(host, [marker, { ...marker, name: "broken", points: [42] }, rectangle]);
+      console.log(JSON.stringify(report));
+      process.exitCode = report.ok ? 0 : 1;
+    `,
+    );
+    expect(mixed.status, mixed.stderr).toBe(1);
+    expect(JSON.parse(mixed.stdout)).toMatchObject({
+      ok: false,
+      results: [
+        { name: "survey", ok: true },
+        { name: "broken", ok: false },
+        { name: "width", ok: true },
+      ],
+    });
     expect(report.results[3].rows).toContainEqual(
       expect.objectContaining({
         check: "reads",

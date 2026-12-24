@@ -1,7 +1,7 @@
 // Copy with author_check.mjs, installed_proof.mjs and survey_marker.mjs.
 // These are local, trusted examples. All expected vertices are in millimetres.
 import { check, samples } from "./author_check.mjs";
-import { isDirectRun, loadHost } from "./installed_proof.mjs";
+import { installation, isDirectRun, loadHost } from "./installed_proof.mjs";
 import { surveyMarker } from "./survey_marker.mjs";
 
 const plan = (body) => `plan "测量图" { units mm ${body} }`;
@@ -51,18 +51,36 @@ export const negatives = [
 ].map((variant) => ({ ...rectangle, ...variant }));
 
 export function runCases(host, cases) {
-  const results = cases.map((sample) => {
-    const rows = check(host, sample, { measure: true });
-    const ok = rows.every((row) => row.status === "verified");
-    const { name, element, id, placedId } = sample;
-    const omitted = rows.some((r) => r.check === "edit")
-      ? undefined
-      : {
-          checks: ["edit", "reads", "lock"],
-          status: "not run",
-          reason: "drawing-only case (edit: null)",
-        };
-    return { name, kind: element.kind, id, placedId, ok, rows, omitted };
+  const results = Array.from(cases, (sample, index) => {
+    let name = "case " + (index + 1);
+    try {
+      if (typeof sample?.name === "string") name = sample.name;
+      const rows = check(host, sample, { measure: true });
+      const ok = rows.every((row) => row.status === "verified");
+      const { element, id, placedId } = sample;
+      const omitted = rows.some((r) => r.check === "edit")
+        ? undefined
+        : {
+            checks: [
+              "edit",
+              "edit object",
+              "edit bounds",
+              "edit drawCost",
+              "reads",
+              "reads after edit",
+              "lock",
+              "explanation",
+            ],
+            status: "not run",
+            reason: "drawing-only case (edit: null)",
+          };
+      const result = { name, kind: element.kind, id, placedId, ok, rows, omitted };
+      // Keep a circular expectation or a BigInt from breaking the entire JSON report.
+      JSON.stringify(result);
+      return result;
+    } catch (error) {
+      return { name, ok: false, rows: [{ check: "case", status: "failed", reason: String(error) }] };
+    }
   });
   return { ok: results.length > 0 && results.every((r) => r.ok), results };
 }
@@ -72,7 +90,8 @@ if (isDirectRun(import.meta.url)) {
     const examples = [marker, rectangle];
     if (process.argv.includes("--negative")) examples.push(...negatives);
     const report = runCases(await loadHost(), examples);
-    console.log(JSON.stringify(report, null, 2));
+    const info = installation();
+    console.log(JSON.stringify({ ...info, version: info.version ?? null, ...report }, null, 2));
     process.exitCode = report.ok ? 0 : 1;
   } catch (error) {
     console.log(JSON.stringify({ ok: false, reason: String(error) }));

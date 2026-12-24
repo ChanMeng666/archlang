@@ -506,7 +506,10 @@ it("counts the survey cross and compares extents in the original, placed and edi
   });
   const good = oneCase(marker);
   expect(good.ok).toBe(true);
-  expect(good.omitted).toMatchObject({ checks: ["edit", "reads", "lock"], status: "not run" });
+  expect(good.omitted).toMatchObject({
+    checks: ["edit", "edit object", "edit bounds", "edit drawCost", "reads", "reads after edit", "lock", "explanation"],
+    status: "not run",
+  });
   expect(get(good.rows, "drawCost")).toMatchObject({ status: "verified", actual: 3, expected: 3 });
   expect(get(good.rows, "transform bounds").actual).toEqual({ left: 3800, right: 4200, top: 300, bottom: 700 });
   expect(get(oneCase(rectangle).rows, "transform bounds").actual).toEqual({
@@ -590,6 +593,101 @@ it("does not explain an edit using the same outline tagged with another id", () 
   expect(get(rows, "edit object")).toMatchObject({ actual: "other", expected: "mine", status: "failed" });
   for (const name of ["edit bounds", "edit drawCost", "lock", "explanation"])
     expect(get(rows, name).status, name).toBe("not run");
+}, 15000);
+
+it("reports unmeasurable marks without mistaking a copied description for vertices", () => {
+  const element = {
+    ...marker.element,
+    render: (e: any) => [{ layer: "furniture", prim: { t: "circle", center: e.at, r: e.r }, paint: { fill: "#000" } }],
+  };
+  const circle = { ...marker, element };
+  const reason = "unmeasured furniture circle";
+  const copied = { ...circle, points: reason };
+  expect(get(check(host, circle), "draw")).toMatchObject({ status: "failed", actual: [reason] });
+  expect(get(check(host, copied), "draw").status).toBe("verified");
+  const report = runCases(host, [circle, copied, rectangle]);
+  expect(report.ok).toBe(false);
+  for (const { rows, ok } of report.results.slice(0, 2)) {
+    expect(ok).toBe(false);
+    for (const step of ["draw", "transform"])
+      expect(get(rows, step)).toMatchObject({ status: "not supported", reason });
+    for (const step of ["bounds", "drawCost", "SVG", "DXF"]) expect(get(rows, step).status, step).toBe("not run");
+  }
+  expect(report.results[2].ok).toBe(true);
+}, 15000);
+
+it("unions additional reads with the edited name and still catches an omitted P", () => {
+  const bind = (s: string) => edit(edit(s, "let P", "let X = 60cm let P"), "(60cm,", "(X,");
+  const sample = {
+    ...rectangle,
+    success: bind(rectangle.success),
+    edit: bind(rectangle.edit),
+    plain: edit(rectangle.plain, "let P", "let X = 60cm let P"),
+  };
+  // Checking only the extra name reverses the verdict for both definitions.
+  const omitted = negatives.find((c: { name: string }) => c.name === "omitted").element;
+  const old = { ...sample, changedParam: undefined, param: ["X"] };
+  expect(get(check(host, old), "reads").status).toBe("failed");
+  expect(get(check(host, { ...old, element: omitted }), "reads").status).toBe("verified");
+  for (const param of ["X", ["X"], ["P", "X"]]) {
+    const good = oneCase({ ...sample, param });
+    const bad = oneCase({ ...sample, param, element: omitted });
+    expect(good.ok).toBe(true);
+    expect(bad.ok).toBe(false);
+    for (const step of ["reads", "reads after edit"]) {
+      expect(get(good.rows, step)).toMatchObject({ status: "verified", expected: ["P", "X"], actual: ["P", "X"] });
+      expect(get(bad.rows, step)).toMatchObject({ status: "failed", expected: ["P", "X"], actual: ["X"] });
+    }
+    expect(get(bad.rows, "lock").status).toBe("verified");
+    expect(get(bad.rows, "explanation").status).toBe("failed");
+  }
+}, 15000);
+
+it("isolates malformed cases and keeps the other results readable as JSON", () => {
+  const broken = { ...rectangle, name: "bad points", points: [42] };
+  expect(() => check(host, broken)).toThrow();
+  const circular: unknown[] = [];
+  circular.push(circular);
+  const cases = [marker, broken, { ...rectangle, name: "cycle", lint: circular }, null, rectangle];
+  const report = JSON.parse(JSON.stringify(runCases(host, cases)));
+  expect(report.ok).toBe(false);
+  expect(report.results[0]).toMatchObject({ name: "survey", ok: true });
+  for (const [i, name] of ["bad points", "cycle", "case 4"].entries()) {
+    expect(report.results[i + 1]).toMatchObject({
+      name,
+      ok: false,
+      rows: [{ check: "case", status: "failed", reason: expect.any(String) }],
+    });
+  }
+  expect(get(report.results[4].rows, "explanation").status).toBe("verified");
+}, 15000);
+
+it("can require an automatic id's lock refusal without skipping reads or accepting a missing id", () => {
+  const sample = {
+    ...marker,
+    element: { ...marker.element, reads: (n: any) => ({ exprs: [n.at.x, n.at.y, n.r] }) },
+    success: probe("let P = 200 marker (1000,500) r P"),
+    edit: probe("let P = 300 marker (1000,500) r P"),
+    plain: probe("let P = 200"),
+    moved: ["1000,200 1300,500 1000,800 700,500", "1000,200 1000,800", "1300,500 700,500"],
+    changedParam: "P",
+  };
+  const required = oneCase(sample);
+  expect(required.ok).toBe(false);
+  expect(get(required.rows, "reads").status).toBe("verified");
+  expect(get(required.rows, "lock").status).toBe("failed");
+  const automatic = { ...sample, expectUnnamedLock: true };
+  const result = oneCase(automatic);
+  expect(result.ok).toBe(true);
+  for (const step of ["reads", "reads after edit", "explanation", "lock refusal"])
+    expect(get(result.rows, step).status, step).toBe("verified");
+  expect(get(result.rows, "lock refusal").actual).toEqual([["E_LOCK_UNNAMED"], ["E_LOCK_UNNAMED"]]);
+  const impact = (...args: Parameters<typeof host.impact>) => {
+    const r = host.impact(...args);
+    return { ...r, lock: { ...r.lock!, refused: r.lock!.refused.map((f) => ({ ...f, after: undefined })) } };
+  };
+  expect(get(oneCase(automatic, { ...host, impact }).rows, "lock refusal").status).toBe("failed");
+  expect(get(oneCase({ ...rectangle, expectUnnamedLock: true }).rows, "lock refusal").status).toBe("failed");
 }, 15000);
 
 it("reports absent facts, unchecked locks and unmeasurable samples without guessing", () => {
