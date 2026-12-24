@@ -908,6 +908,22 @@ describe("which roofs are polygons, and what the comparisons cost", () => {
     expect(buildScene3D(storeys, { coreVersion: "unknown" }).levels[1]).not.toHaveProperty("carried");
   });
 
+  it("rejects a short area sum before measuring 100 gables over a 276-corner corridor", () => {
+    // The strips only reach x 3000. Charging 100 × (276 + 8)² loses the separate store too.
+    const strips = Array.from({ length: 100 }, (_, i) => roofTo(30 * i, 30 * (i + 1)));
+    const teeth = Array.from({ length: 68 }, (_, i) => {
+      const x = 4000 + 60 * i;
+      return `(${x},1500) (${x},2500) (${x + 25},2500) (${x + 25},1500)`;
+    });
+    const corridor = `room id=hall polygon (0,1500) ${teeth.join(" ")} (9000,1500) (9000,5500) (0,5500) label "Hall"`;
+    const store = 'room id=store at (10000,1500) size 3000x4000 label "Store" uses storage';
+    const src = house([roofTo(9500, 13500), ...strips].join("\n"), `${store}\n${corridor}`);
+    const r = adaptPlan(src, { world: WORLD });
+    if (!r.ok) throw new Error(r.refusal.message);
+    expect(r.scene.levels[1]?.carried?.map((c) => c.roof)).toEqual([0]);
+    expect(r.scene.meta.assumptions.some((a) => a.rule === "roof-polygon-carry-allowance")).toBe(false);
+  }, 30_000);
+
   it("either carries every strip over a room or refuses the whole group at the cut allowance", () => {
     const strips = (n: number) => {
       const roofs = Array.from({ length: n }, (_, i) => {
