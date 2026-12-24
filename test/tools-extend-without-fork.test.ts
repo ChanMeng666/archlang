@@ -562,16 +562,29 @@ suite("the extension page programs in an empty project with only the offline pac
     }
     expect(run([], 0)).toMatchObject({
       ok: true,
-      results: [{ name: "survey", ok: true }, { name: "width", ok: true }],
+      results: [
+        { name: "survey", ok: true },
+        { name: "width", ok: true },
+      ],
     });
     const report = run(["--negative"], 1);
     expect(report.ok).toBe(false);
     expect(report.results.map((c: { name: string; ok: boolean }) => [c.name, c.ok])).toEqual([
-      ["survey", true], ["width", true], ["undeclared", false], ["omitted", false], ["malformed", false],
+      ["survey", true],
+      ["width", true],
+      ["undeclared", false],
+      ["omitted", false],
+      ["malformed", false],
     ]);
-    expect(report.results[3].rows).toContainEqual(expect.objectContaining({
-      check: "reads", declared: true, actual: [], expected: ["P"], status: "failed",
-    }));
+    expect(report.results[3].rows).toContainEqual(
+      expect.objectContaining({
+        check: "reads",
+        declared: true,
+        actual: [],
+        expected: ["P"],
+        status: "failed",
+      }),
+    );
   }, 30000);
 
   it("checks the window against both minimum widths", () => {

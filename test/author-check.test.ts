@@ -7,7 +7,6 @@ import { check, report, samples, styles, table } from "../tools/extend-without-f
 import { loadHost } from "../tools/extend-without-fork/installed_proof.mjs";
 // @ts-expect-error The same alias.
 import { surveyMarker } from "../tools/extend-without-fork/survey_marker.mjs";
-
 // @ts-expect-error The same copyable JS recipes.
 import { marker, negatives, rectangle, runCases } from "../tools/extend-without-fork/symbol_cases.mjs";
 
@@ -464,6 +463,12 @@ it("checks both sides and the impact chain independently of the lock", () => {
   for (const name of ["reads", "lock"]) expect(get(rows, name).status).toBe("verified");
   expect(get(rows, "reads after edit")).toMatchObject({ status: "failed", actual: [] });
   expect(get(rows, "explanation")).toMatchObject({ status: "failed", actual: { why: [["param", "Q"]] } });
+
+  const noLock = vi.fn((...args: Parameters<typeof host.impact>) => ({ ...host.impact(...args), lock: undefined }));
+  const unlocked = oneCase(rectangle, { ...host, impact: noLock });
+  expect(get(unlocked.rows, "lock").status).toBe("not supported");
+  expect(get(unlocked.rows, "explanation").status).toBe("verified");
+  expect(noLock).toHaveBeenCalledTimes(2);
 }, 15000);
 
 it("counts the survey cross and compares extents in the original, placed and edited frames", () => {
@@ -472,7 +477,13 @@ it("counts the survey cross and compares extents in the original, placed and edi
     ...rectangle,
     element: {
       ...rectangle.element,
-      bounds: (e: any) => e.w > 1400 ? [{ x: 600, y: 800 }, { x: 2199, y: 1500 }] : rectangle.element.bounds(e),
+      bounds: (e: any) =>
+        e.w > 1400
+          ? [
+              { x: 600, y: 800 },
+              { x: 2199, y: 1500 },
+            ]
+          : rectangle.element.bounds(e),
     },
   };
   for (const sample of [short, narrow]) {
@@ -488,13 +499,30 @@ it("counts the survey cross and compares extents in the original, placed and edi
   const miss = oneCase(narrow);
   expect(miss.ok).toBe(false);
   expect(get(miss.rows, "bounds").status).toBe("verified");
-  expect(get(miss.rows, "edit bounds")).toMatchObject({ status: "failed", actual: { right: 2199 }, expected: { right: 2200 } });
+  expect(get(miss.rows, "edit bounds")).toMatchObject({
+    status: "failed",
+    actual: { right: 2199 },
+    expected: { right: 2200 },
+  });
   const good = oneCase(marker);
   expect(good.ok).toBe(true);
+  expect(good.omitted).toMatchObject({ checks: ["edit", "reads", "lock"], status: "not run" });
   expect(get(good.rows, "drawCost")).toMatchObject({ status: "verified", actual: 3, expected: 3 });
   expect(get(good.rows, "transform bounds").actual).toEqual({ left: 3800, right: 4200, top: 300, bottom: 700 });
-  expect(get(oneCase(rectangle).rows, "transform bounds").actual).toEqual({ left: 2300, right: 3000, top: 1200, bottom: 2600 });
-  const generous = { ...marker.element, bounds: () => [{ x: 0, y: 0 }, { x: 5000, y: 1000 }], drawCost: () => 4 };
+  expect(get(oneCase(rectangle).rows, "transform bounds").actual).toEqual({
+    left: 2300,
+    right: 3000,
+    top: 1200,
+    bottom: 2600,
+  });
+  const generous = {
+    ...marker.element,
+    bounds: () => [
+      { x: 0, y: 0 },
+      { x: 5000, y: 1000 },
+    ],
+    drawCost: () => 4,
+  };
   expect(oneCase({ ...marker, element: generous }).ok).toBe(true);
 }, 15000);
 
@@ -513,7 +541,8 @@ it("locates every refusal after a Chinese prefix, even if the diagnostic code is
     expect(get(check(api, sample), "refusal")).toMatchObject({ status: "verified", actual: [sample.error] });
     expect(get(oneCase(sample, api).rows, "location").status).toBe("failed");
     expect(get(oneCase(sample).rows, "location")).toMatchObject({
-      status: "verified", actual: [[start, end, sample.refusedText]],
+      status: "verified",
+      actual: [[start, end, sample.refusedText]],
     });
   }
 }, 15000);
@@ -547,6 +576,22 @@ it("distinguishes a bad unit or transformation from an invalid input that never 
   expect(get(oneCase(rectangle, { ...host, lint }).rows, "lint")).toMatchObject({ status: "verified", actual: [] });
 }, 15000);
 
+it("does not explain an edit using the same outline tagged with another id", () => {
+  const compile = (...args: Parameters<typeof host.compile>) => {
+    const r = host.compile(...args);
+    if (args[0] !== rectangle.edit || !args[1]?.annotate || !r.scene) return r;
+    const nodes = r.scene.nodes.map((n) => (n.elementId === "mine" ? { ...n, elementId: "other" } : n));
+    return { ...r, scene: { ...r.scene, nodes } };
+  };
+  const api = { ...host, compile };
+  expect(get(check(api, rectangle), "edit").status).toBe("verified");
+  const { rows, ok } = oneCase(rectangle, api);
+  expect(ok).toBe(false);
+  expect(get(rows, "edit object")).toMatchObject({ actual: "other", expected: "mine", status: "failed" });
+  for (const name of ["edit bounds", "edit drawCost", "lock", "explanation"])
+    expect(get(rows, name).status, name).toBe("not run");
+}, 15000);
+
 it("reports absent facts, unchecked locks and unmeasurable samples without guessing", () => {
   const api = { ...host, describe: () => ({ ok: true, depends: { elements: [] } }), impact: () => ({ ok: true }) };
   const result = oneCase(rectangle, api);
@@ -558,9 +603,17 @@ it("reports absent facts, unchecked locks and unmeasurable samples without guess
   }
   const undeclared = oneCase({ ...marker, element: { ...marker.element, drawCost: undefined } });
   expect(get(undeclared.rows, "drawCost")).toMatchObject({ status: "not supported", reason: "no declared drawCost" });
-  const resolvePlan = (...args: Parameters<typeof host.resolvePlan>) => ({ ...host.resolvePlan(...args), levels: [{}, {}] });
+  const resolvePlan = (...args: Parameters<typeof host.resolvePlan>) => ({
+    ...host.resolvePlan(...args),
+    levels: [{}, {}],
+  });
   const multi = oneCase(rectangle, { ...host, resolvePlan });
   expect(get(multi.rows, "bounds")).toMatchObject({ status: "not run", reason: expect.any(String) });
   expect(get(multi.rows, "drawCost")).not.toHaveProperty("actual");
+  expect(get(multi.rows, "reads")).toMatchObject({ status: "not run", reason: "no verified geometry change" });
+  const cases = runCases(host, [{ ...rectangle, points: undefined }, rectangle]);
+  expect(cases.results[0].ok).toBe(false);
+  expect(get(cases.results[0].rows, "draw")).toMatchObject({ status: "not run", reason: "no expected vertices" });
+  expect(cases.results[1].ok).toBe(true);
   expect(runCases(host, []).ok).toBe(false);
 }, 15000);

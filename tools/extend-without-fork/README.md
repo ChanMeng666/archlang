@@ -85,13 +85,14 @@ and defer any decision that needs missing evidence.
 ## Test a symbol
 
 Copy `symbol_cases.mjs`, `author_check.mjs`, `installed_proof.mjs` and `survey_marker.mjs` beside
-your local install. Run `node symbol_cases.mjs` for the survey marker and rectangle. Add
+your local install. The symbol cases are tested against the development build. Run
+`node symbol_cases.mjs` for the survey marker and rectangle. Add
 `--negative` to include three faulty width declarations. Read stdout as JSON. Exit 0 means
 every requested row was verified, 1 means a failure or missing evidence, and 2 means the
 runner caught an error. Node itself stops if it cannot load a required file.
 
 For your own test, import the function and replace a case's definition, plans and expectations.
-For example, save this beside the four files and run it with Node. It should exit 1 because
+For example, save this as `short.mjs` beside the four files. Run `node short.mjs`. It should exit 1 because
 the marker draws a diamond and two lines.
 
 ```js
@@ -120,7 +121,8 @@ the edit in all four cases. Only the complete declaration explains the move thro
 Compare both `reads` rows and the `explanation` row. An omitted P gives an empty parameter
 list, a malformed declaration gives `reads-invalid`, and no declaration gives
 `reads-undeclared`. The automatic marker id cannot be locked, so its case explicitly
-sets `edit: null` to request drawing and refusal checks without an edit.
+sets `edit: null` to request drawing and refusal checks without an edit. Its `omitted`
+record lists the checks outside that request.
 
 A `failed` row records a mismatch or exception. A missing observation is `not supported`
 and a blocked check is `not run`, each with a reason. For example, a failed success plan

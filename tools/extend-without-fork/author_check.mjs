@@ -92,10 +92,10 @@ const at = (p) => `${p.x},${p.y}`;
 const drawn = (nodes, element, lines) => [
   ...["yieldsWalls", "yieldsElements"].filter((k) => typeof element[k] === "function").map((k) => `unmeasured ${k}`),
   ...nodes.map((n) => {
-      if (n.layer === "furniture" && n.prim.t === "polygon") return n.prim.pts.map(at).join(" ");
-      if (n.layer === "furniture" && n.prim.t === "line" && lines) return `${at(n.prim.a)} ${at(n.prim.b)}`;
-      return `unmeasured ${n.layer} ${n.prim.t}`;
-    }),
+    if (n.layer === "furniture" && n.prim.t === "polygon") return n.prim.pts.map(at).join(" ");
+    if (n.layer === "furniture" && n.prim.t === "line" && lines) return `${at(n.prim.a)} ${at(n.prim.b)}`;
+    return `unmeasured ${n.layer} ${n.prim.t}`;
+  }),
 ];
 
 // The shape of one SVG polygon or line, as the samples write it.
@@ -208,11 +208,19 @@ function extent(points) {
 }
 
 function covers(box, wanted) {
-  return !!box && !!wanted && box.left <= wanted.left && box.top <= wanted.top && box.right >= wanted.right && box.bottom >= wanted.bottom;
+  return (
+    !!box &&
+    !!wanted &&
+    box.left <= wanted.left &&
+    box.top <= wanted.top &&
+    box.right >= wanted.right &&
+    box.bottom >= wanted.bottom
+  );
 }
 
 export function check(host, sample, { measure = false } = {}) {
-  const { element, id, success, refusal, points, edit, moved, placed, turned, plain, changedParam, refusedText } = sample;
+  const { element, id, success, refusal, points, edit, moved, placed, turned, plain, changedParam, refusedText } =
+    sample;
   const param = sample.param ?? changedParam;
   const opts = { plugins: sample.plugins ?? [element] };
   // Tags change the SVG, so only the drawing rows compile with them. SVG and DXF read the plain result.
@@ -252,29 +260,54 @@ export function check(host, sample, { measure = false } = {}) {
         throw new Unobserved("no tagged marks for " + element.kind);
       return drawn(own, element, several);
     }
-    const row = probe(name, "compile", declared, list(expected), outline, skip);
-    if (!measure) return row;
+    const missing = !expected || !list(expected).length;
+    const row = probe(name, "compile", declared, list(expected), outline, skip || (missing && "no expected vertices"));
+    if (!measure) return row.status === "verified" ? row.actual : undefined;
 
     // Only the exact marks compared with the author's vertices, on one storey.
     // Both hooks see the resolved object in the frame of this particular drawing.
     const prefix = name === "draw" ? "" : name + " ";
     const stop = row.status !== "verified" && "outline not verified";
-    const subject = probe(prefix + "object", "resolvePlan", !!objectId, objectId ?? null, () => {
-      const plan = source === success ? resolved : host.resolvePlan(source, opts);
-      if (plan?.levels?.length !== 0 || !plan.ir) throw new Unobserved("need one flat plan");
-      if (!objectId || own.some((n) => n.elementId !== objectId))
-        throw new Unobserved("need one tagged symbol matching the sample id");
-      instance = plan.ir.elements.find((el) => el.kind === element.kind && el.id === objectId);
-      return instance?.id;
-    }, stop);
+    const subject = probe(
+      prefix + "object",
+      "resolvePlan",
+      !!objectId,
+      objectId ?? null,
+      () => {
+        const plan = source === success ? resolved : host.resolvePlan(source, opts);
+        if (plan?.levels?.length !== 0 || !plan.ir) throw new Unobserved("need one flat plan");
+        if (!objectId) throw new Unobserved("no expected symbol id");
+        const other = own.find((n) => n.elementId !== objectId);
+        if (other) return other.elementId;
+        instance = plan.ir.elements.find((el) => el.kind === element.kind && el.id === objectId);
+        return instance?.id;
+      },
+      stop,
+    );
     const unavailable = subject.status !== "verified" && "no verified symbol";
-    const pts = unavailable ? [] : own.flatMap(({ prim }) => prim.t === "polygon" ? prim.pts : [prim.a, prim.b]);
-    probe(prefix + "bounds", "resolvePlan", hook("bounds"), extent(pts), () => extent(element.bounds(instance)), unavailable, covers);
-    probe(prefix + "drawCost", "resolvePlan", hook("drawCost"), unavailable ? null : own.length, () => {
-      if (!hook("drawCost")) throw new Unobserved("no declared drawCost");
-      return element.drawCost(instance);
-    }, unavailable, (cost, minimum) => Number.isFinite(cost) && cost >= minimum);
-    return row;
+    const pts = unavailable ? [] : own.flatMap(({ prim }) => (prim.t === "polygon" ? prim.pts : [prim.a, prim.b]));
+    probe(
+      prefix + "bounds",
+      "resolvePlan",
+      hook("bounds"),
+      extent(pts),
+      () => extent(element.bounds(instance)),
+      unavailable,
+      covers,
+    );
+    probe(
+      prefix + "drawCost",
+      "resolvePlan",
+      hook("drawCost"),
+      unavailable ? null : own.length,
+      () => {
+        if (!hook("drawCost")) throw new Unobserved("no declared drawCost");
+        return element.drawCost(instance);
+      },
+      unavailable,
+      (cost, minimum) => Number.isFinite(cost) && cost >= minimum,
+    );
+    return unavailable ? undefined : row.actual;
   }
   function dependencies(source) {
     const { ok, depends } = host.describe(source, { ...opts, facts: ["depends"] });
@@ -282,11 +315,12 @@ export function check(host, sample, { measure = false } = {}) {
     if (!facts) throw new Unobserved("no dependency facts for " + id);
     return facts;
   }
-  let changed;
+  // A missing baseline lock must not hide the edited plan's explanation.
+  const compare = (after) => host.impact(success, after, { ...opts, lock: [id] });
+  let edited;
+  const editReport = () => (edited ??= compare(edit));
   function lockOn(after) {
-    const report = host.impact(success, after, { ...opts, lock: [id] });
-    if (after === edit) changed = report;
-    const { ok, lock } = report;
+    const { ok, lock } = after === edit ? editReport() : compare(after);
     if (!ok || !lock?.checked) throw new Unobserved("no checked lock for " + id);
     if (!same(lock.locked, [id]) || lock.refused.length || lock.ok !== (after === success))
       return lock?.refused?.length ? lock.refused.map((r) => r.code) : lock;
@@ -307,7 +341,8 @@ export function check(host, sample, { measure = false } = {}) {
     return several ? found : found[0];
   }
   const dxf = () => edges(host.toDxf(result.scene));
-  const loop = list(points).flatMap((shape) => {
+  const noPoints = (!points || !list(points).length) && "no expected vertices";
+  const loop = (noPoints ? [] : list(points)).flatMap((shape) => {
     const vs = shape.split(" ");
     return vs.length === 2 ? [vs.join(">")] : vs.map((v, i) => v + ">" + vs[(i + 1) % vs.length]);
   });
@@ -329,37 +364,58 @@ export function check(host, sample, { measure = false } = {}) {
   const compiled = probe("compile", "compile", !!success, [], compile, blocked);
   const stop = compiled.status !== "verified" && "success plan did not compile";
   probe("parse", "resolvePlan", hook("parse"), [element.kind, id], identity, stop);
-  const refusalRow = probe("refusal", "compile", !!refusal, [sample.error], reject, blocked || (!refusal && "no refusal"));
+  const refusalRow = probe(
+    "refusal",
+    "compile",
+    !!refusal,
+    [sample.error],
+    reject,
+    blocked || (!refusal && "no refusal"),
+  );
   if (measure) {
     // Diagnostic spans index JS strings (UTF-16). Compare both ends, including after non-ASCII text.
     const start = refusal?.indexOf(refusedText);
     const unique = refusedText && start >= 0 && start === refusal.lastIndexOf(refusedText);
-    const location = () => rejected.diagnostics.filter((d) => d.severity === "error").map(({ span }) => {
-      if (!span) throw new Unobserved("no diagnostic span");
-      return [span.start, span.end, refusal.slice(span.start, span.end)];
-    });
-    probe("location", "compile", !!refusedText, unique ? [start, start + refusedText.length, refusedText] : null,
-      location, (refusalRow.status !== "verified" && "refusal not verified") || (!unique && "need unique refusedText"),
-      (actual, expected) => actual.length > 0 && actual.every((span) => same(span, expected)));
+    const location = () =>
+      rejected.diagnostics
+        .filter((d) => d.severity === "error")
+        .map(({ span }) => {
+          if (!span) throw new Unobserved("no diagnostic span");
+          return [span.start, span.end, refusal.slice(span.start, span.end)];
+        });
+    probe(
+      "location",
+      "compile",
+      !!refusedText,
+      unique ? [start, start + refusedText.length, refusedText] : null,
+      location,
+      (refusalRow.status !== "verified" && "refusal not verified") || (!unique && "need unique refusedText"),
+      (actual, expected) => actual.length > 0 && actual.every((span) => same(span, expected)),
+    );
   }
   probe("lint", "lint", true, sample.lint ?? [], lint, stop);
   const draw = drawing("draw", success, hook("render"), points, stop, id);
   // A placement that leaves the outline where it was cannot show that transform ran.
   const placement =
-    blocked || (!placed && "no placement") || (same(turned, points) && "placement does not move the outline");
+    blocked ||
+    (!placed && "no placement") ||
+    (same(list(turned), list(points)) && "placement does not move the outline");
   drawing("transform", placed, hook("transform"), turned, placement, sample.placedId);
-  // An explicit null is a drawing-only case (e.g. an automatic id cannot be locked).
+  // Only an explicit null with no edit expectations opts out of the edit checks.
   if (!measure || edit !== null || param || moved) checkEdit();
   function checkEdit() {
     const change = drawing("edit", edit, !!edit, moved, blocked || (!edit && "no edit"), id);
-    const noChange =
-      (draw.status !== "verified" || change.status !== "verified" || same(draw.actual, change.actual)) &&
-      "no verified geometry change";
+    const noChange = (!draw || !change || same(draw, change)) && "no verified geometry change";
     const noParam = noChange || (!param && hook("reads") && "no parameter edit");
     function reads(step, source) {
-      const row = probe(step, "describe", hook("reads"),
+      const row = probe(
+        step,
+        "describe",
+        hook("reads"),
         param ? [...list(param)].sort() : builtin && !hook("reads") ? [] : "reads-undeclared",
-        () => dependencies(source), noParam);
+        () => dependencies(source),
+        noParam,
+      );
       if (row.actual === "reads-undeclared" || row.actual === "no-statement") {
         row.status = "not supported";
         row.reason = row.actual;
@@ -371,15 +427,23 @@ export function check(host, sample, { measure = false } = {}) {
     probe("lock", "impact", !!id, [[], ["E_LOCKED_ELEMENT_CHANGED"]], lock, noChange);
     if (changedParam) {
       // Even a valid, incomplete reads() can leave the lock working and the edit unexplained.
-      probe("explanation", "impact", hook("reads"), { root: "let", why: [["param", changedParam]] }, () => {
-        const change = changed?.ok && changed.changed?.find(target);
-        if (!change?.root || !Array.isArray(change.why)) throw new Unobserved("no impact explanation for " + id);
-        return { root: change.root, why: change.why.map((s) => [s.via, s.name]) };
-      }, noChange);
+      probe(
+        "explanation",
+        "impact",
+        hook("reads"),
+        { root: "let", why: [["param", changedParam]] },
+        () => {
+          const report = editReport();
+          const change = report?.ok && report.changed?.find(target);
+          if (!change?.root || !Array.isArray(change.why)) throw new Unobserved("no impact explanation for " + id);
+          return { root: change.root, why: change.why.map((s) => [s.via, s.name]) };
+        },
+        noChange,
+      );
     }
   }
-  probe("SVG", "compile", !!points, points, svg, stop);
-  probe("DXF", "toDxf", !!points, loop, dxf, stop);
+  probe("SVG", "compile", !!points, points ?? null, svg, stop || noPoints);
+  probe("DXF", "toDxf", !!points, loop, dxf, stop || noPoints);
   const noTwin = stop || (!plain && "no plain twin");
   probe(
     "projection loss",

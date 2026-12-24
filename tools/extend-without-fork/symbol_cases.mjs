@@ -54,7 +54,15 @@ export function runCases(host, cases) {
   const results = cases.map((sample) => {
     const rows = check(host, sample, { measure: true });
     const ok = rows.every((row) => row.status === "verified");
-    return { name: sample.name, kind: sample.element.kind, id: sample.id, placedId: sample.placedId, ok, rows };
+    const { name, element, id, placedId } = sample;
+    const omitted = rows.some((r) => r.check === "edit")
+      ? undefined
+      : {
+          checks: ["edit", "reads", "lock"],
+          status: "not run",
+          reason: "drawing-only case (edit: null)",
+        };
+    return { name, kind: element.kind, id, placedId, ok, rows, omitted };
   });
   return { ok: results.length > 0 && results.every((r) => r.ok), results };
 }
