@@ -364,7 +364,7 @@ describe("a host that takes no note", () => {
   });
 
   it("a source with fences of its own, CRLF and no last newline stays whole inside the request", async () => {
-    const odd = '# ```\r\n# ````arch\r\nplan "x" {}';
+    const odd = '# a note\r\n```\r\n````arch\r\nplan "x" {}';
     const text = requestText({ ref: { hash: "0".repeat(64), overlays: [] }, source: odd, at: 1 }, "");
     expect(planIn(text)).toBe(`${odd}\n`);
   });
