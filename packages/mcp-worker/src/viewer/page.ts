@@ -105,7 +105,7 @@ export interface Page {
   partialInput(): void;
   result(result: ToolResultLike): Promise<void>;
   cancelled(): void;
-  /** The host context, initial or changed: a new `toolInfo.id` is a new call. */
+  /** A new `toolInfo.id` starts a call unless it could belong to an anonymous input still pairing. */
   context(
     ctx: { toolInfo?: { id?: unknown }; displayMode?: string; availableDisplayModes?: string[] } | undefined,
   ): void;
@@ -181,7 +181,9 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   // Only an ID received before an input can label it. An anonymous input is still a current call.
   let lastCallId: unknown;
   let pendingCall: string | undefined;
-  let currentCall: { id: string | undefined } | undefined;
+  let currentCall: string | undefined;
+  // Cancellation and partial input clear the drawing, but an id for the old input can still arrive.
+  let anonymousInput = false;
 
   /** The drawing on show, as a file: the compiler's text, ready once its hash is known (or cannot be). */
   let drawing: { text: string; level?: number; hash?: string; ready: boolean } | undefined;
@@ -580,14 +582,30 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   let turn = 0;
   /** The host has not answered the note of the current choice. */
   let telling = false;
+  let cancellationAdvice: Text | undefined;
 
-  function recall(): Remembered | undefined {
+  // A stopped or corrected clock must not resurrect an older note. Two live cards
+  // that saw the same click can each recognise its immediate successor. A fresh
+  // card has no such history, so only the wall clock can vouch for a stored time.
+  function nextTime(time: number): number {
+    return Math.max(time, (remembered?.at ?? 0) + 1, (choice?.at ?? 0) + 1);
+  }
+
+  function recall(time = now()): Remembered | undefined {
     try {
-      return readRemembered(env.store?.getItem(KEY));
+      const record = readRemembered(env.store?.getItem(KEY));
+      return record && record.at <= nextTime(time) ? record : undefined;
     } catch {
       return undefined;
     }
   }
+
+  function clickTime() {
+    const time = now();
+    const latest = recall(time); // a storage event may still be queued
+    return { when: Math.max(nextTime(time), (latest?.at ?? 0) + 1), latest };
+  }
+
   /** Write the record; false when this page cannot. The earlier one then goes too: it is no longer the latest click. */
   function remember(r: Remembered): boolean {
     try {
@@ -665,7 +683,9 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     // A second click while the host is still being told is the same click.
     if (telling && choice && sameVersion(choice.ref, on.ref)) return;
     const at = ++turn;
-    choice = { ...on, at: now(), ...(currentCall?.id !== undefined ? { call: currentCall.id } : {}) };
+    const { when } = clickTime();
+    choice = { ...on, at: when, ...(currentCall !== undefined ? { call: currentCall } : {}) };
+    cancellationAdvice = undefined;
     remembered = undefined;
     nextElsewhere.textContent = "";
     kept = remember({ ref: choice.ref, at: choice.at });
@@ -679,18 +699,16 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     telling = false;
     nextSays.textContent =
       told === "taken"
-        ? "The chat accepted your choice. No message was sent: write what should change in your next message. If the answer starts from another version, copy the request below instead."
+        ? "The chat accepted your choice. No message was sent. If this is still your choice, write what should change in your next message. Copy the request below if the answer starts from another version."
         : told === "none"
-          ? "This chat cannot take your choice from here. Copy the request below into your next message."
-          : `The chat did not confirm your choice. Copy the request below into your next message.${earlier ? " The chat may still go by an earlier choice; the request says that it replaces it." : ""}`;
+          ? "This chat cannot take your choice from here. Copy the request below if you still want this version."
+          : `The chat did not confirm your choice. Copy the request below if you still want this version.${earlier ? " The chat may still go by an earlier choice; the request says that it replaces it." : ""}`;
   }
 
   async function cancelChoice(): Promise<void> {
     if (!choice) return;
     const at = ++turn;
-    const when = now();
-    // A storage event can still be queued. Only a valid, later record might belong to a newer choice.
-    const latest = recall();
+    const { when, latest } = clickTime();
     const later = latest && latest.at > choice.at ? latest : undefined;
     if (!later) remember({ at: when });
     choice = undefined;
@@ -709,10 +727,15 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     if (at !== turn || told === "none") return;
     if (told === "failed")
       nextSays.textContent +=
-        " The chat did not confirm it and may still go by an earlier choice: say in your next message that no version is chosen.";
-    else if (later?.ref)
-      nextSays.textContent +=
-        " If the later choice recorded in this tab was made in this chat, it is cancelled there too.";
+        " The chat did not confirm it and may still go by an earlier choice. If you have not chosen again, say in your next message that no version is chosen.";
+    else if (later?.ref && remembered.at === when && recall()?.at === later.at) {
+      // This sentence applies only to the record we preserved. The host's reply and
+      // the storage event for a newer click can arrive in either order.
+      cancellationAdvice = doc.createTextNode(
+        " If the later choice recorded in this tab was made in this chat, it is cancelled there too.",
+      );
+      nextSays.append(cancellationAdvice);
+    }
   }
 
   /** Copy one text of the choice; refused, it is shown selected. */
@@ -763,6 +786,8 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     if (!latest || latest.at <= (remembered?.at ?? choice?.at ?? 0)) return;
     remembered = latest;
     mayHold = true;
+    cancellationAdvice?.remove();
+    cancellationAdvice = undefined;
     if (choice) {
       nextElsewhere.textContent = latest.ref
         ? "This tab recorded a later choice. It may be from another chat."
@@ -776,7 +801,8 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   return {
     input(args) {
       reset("Waiting for this call's result.");
-      currentCall = { id: pendingCall };
+      currentCall = pendingCall;
+      anonymousInput = currentCall === undefined;
       pendingCall = undefined;
       session.input(args);
     },
@@ -798,13 +824,17 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
         return;
       }
       if (id === lastCallId) return;
-      if (lastCallId !== undefined) {
+      const first = lastCallId === undefined;
+      lastCallId = id;
+      // A late id can follow a previous named call, or arrive after the anonymous
+      // input was interrupted. Never clear an input still pairing or lend its id to the next one.
+      const ambiguous = anonymousInput && (first || !shown);
+      anonymousInput = false;
+      if (ambiguous) return;
+      if (!first) {
         reset("Waiting for a compile result.");
         session.clear();
       }
-      lastCallId = id;
-      // The first ID can arrive after its input. Its owner is ambiguous, so never queue it for reuse.
-      if (currentCall) return;
       // Never coerce host objects or let a string add prose to the note or the copied request.
       if (typeof id === "string" && /^[\w.:-]{1,128}$/.test(id)) pendingCall = id;
       else pendingCall = Number.isSafeInteger(id) ? String(id) : undefined;
