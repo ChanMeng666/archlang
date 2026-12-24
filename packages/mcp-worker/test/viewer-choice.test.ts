@@ -305,9 +305,11 @@ describe("a viewer reused across calls and chats (RM9.487)", () => {
     const cancelled = Date.parse(a.notes[1]!.split("Cancelled: ")[1]!);
     expect(cancelled).toBeGreaterThan(b.page.choice!.at);
     expect(tab.data.get(KEY)).toBe(record);
+    expect([...tab.data.values()]).toEqual([record, JSON.stringify({ v: 1, cancelled: true, at: cancelled })]);
     expect(says(a)).toContain("cancelled there too");
     await b.click("use");
     expect(b.page.choice!.at).toBeGreaterThan(cancelled);
+    expect([...tab.data.values()]).toEqual([tab.data.get(KEY)]);
     expect(says(a)).toBe("Choice cancelled on this card.");
   });
 
@@ -363,16 +365,17 @@ describe("a viewer reused across calls and chats (RM9.487)", () => {
 
   it("keeps note and request dates representable at the end of the Date range", async () => {
     const tab = openTab();
-    tab.data.set(KEY, JSON.stringify({ v: 1, cancelled: true, at: Date.UTC(275760, 8, 13) }));
+    const last = Date.UTC(275760, 8, 13);
+    tab.data.set(KEY, JSON.stringify({ v: 1, cancelled: true, at: last }));
     const c = card(tab);
     await c.show({ source: A });
     await c.click("use");
     await c.click("copy-request");
-    const stamp = new Date(c.page.choice!.at).toISOString();
+    const stamp = new Date(last).toISOString();
     expect(c.notes[0]).toContain(stamp);
     expect(c.copied[0]).toContain(stamp);
     await c.click("unuse");
-    expect(c.notes[1]).toContain("Cancelled: ");
+    expect(c.notes[1]).toContain(`Cancelled: ${stamp}`);
   });
 
   it("a changed id after anonymous input cannot clear that input or label its successor", async () => {
