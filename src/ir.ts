@@ -2139,7 +2139,15 @@ function resolveBody(
     const derived: RWall[] = [];
     for (const t of done.carried) {
       // A successful plan transform can precede a refused relative one.
-      if (dropped.has(entryOf.get(t)!)) continue;
+      if (dropped.has(entryOf.get(t)!)) {
+        if (t.kind === "wall") rootRefusedWalls.add(t.id);
+        else if (t.kind === "room") {
+          const gone = refusedRoom(t.id, t, roomsOfRefusal, t._instance);
+          roomsOfRefusal.add(gone);
+          rooms2.push(gone);
+        }
+        continue;
+      }
       if (t.kind === "wall") {
         if (t.points.length > 0) walls.push(t);
         else rootRefusedWalls.add(t.id);

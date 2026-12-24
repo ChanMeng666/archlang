@@ -469,11 +469,12 @@ ${GABLE}`);
 
     it("a two-point run does not assign the polygon roof to another block", () => {
       const base = blocks("polygon", "polygon", WINDOW, false);
-      const run = "  wall id=a exterior thickness 200 { (0,0) (3000,0) }";
-      const open = base.replace(ring("a", 0), run);
-      const expected = read(open);
-      expect(expected.found).toHaveLength(1);
-      expect(read(open.replace("(3000,0) }", "(3000,0) close }"))).toEqual(expected);
+      const run = "  wall id=a exterior thickness 200 { (0,0) (3000,0) close }";
+      // Keep the window's source span identical so the entire diagnostic can be compared.
+      const open = run.replace("close", " ".repeat("close".length));
+      const expected = read(base.replace(ring("a", 0), open));
+      expect(expected.found.map((d) => d.code)).toEqual([ROOF]);
+      expect(read(base.replace(ring("a", 0), run))).toEqual(expected);
       expect(read(base).found).toHaveLength(0);
     });
 

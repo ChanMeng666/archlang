@@ -641,14 +641,17 @@ suite("an element the plugin froze is carried like any other", () => {
   });
 
   it("shares the wall preparation list across a full storey of aliases", () => {
+    const lists = new Set<readonly unknown[]>();
     const alias = thing((id, at) => ({ kind: "column", id, at, size: { w: 300, h: 300 } }), {
       settle: (el: any, own) => {
+        lists.add(own);
         el.anchor = own[0]?.id;
       },
       yieldsWalls: () => [],
     });
     const src = plan("  thing (0,0)\n".repeat(5000));
     expect(compile(src, { plugins: [alias] }).diagnostics.map((d) => d.code)).toEqual([]);
+    expect([...lists].map((list) => list.length)).toEqual([0, 5000]);
   }, 30_000);
 
   it("keeps a room refused only in a relative frame known by name in each ancestor", () => {
