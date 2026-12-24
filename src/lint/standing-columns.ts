@@ -20,8 +20,9 @@ function fileSkips(ctx: LintContext, allowance: StoreyAllowance): void {
   for (const stop of allowance.refused) ctx.skip(stop === "budget" ? "column-budget" : stop);
 }
 
-/** The steps one leaf measured in full against one part of a column costs. */
-const LEAF_STEPS = 16;
+/** The steps one leaf measured in full against one part of a column costs: 2.2 to 3.8 microseconds when
+ *  measured, against the 140 ns a step is calibrated to (14 reads of 10 ns). A count. */
+const LEAF_STEPS = 28;
 
 /** A column a leaf meets, and how far the nearest part it meets stands from the hinge. */
 export interface ColumnHit {
