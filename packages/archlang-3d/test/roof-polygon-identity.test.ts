@@ -6,6 +6,10 @@
  * `PIN_TOOL` for the versions. Taken with this test's own digest from `src/` at 8b8982b13, which has none of the card.
  * The plans edited since were taken again from `src/` at 63aee0b12, which has none of it either.
  *
+ * RM9.476 (#2262, owner approval 2026-12-24): all old values reproduced on 2076bef92. Only
+ * riverside-house, row-houses, both no-void-at-head plans and haus_winders move. The preview
+ * raises the bottoms of the tapered treads and records slab depths in place of solid blocks.
+ *
  * An edited plan: take its value again from the code before the change. An intended change of the mesh: first check
  * that the old code still gives these, name the plans that moved and why, then take them from the new code. A new plan
  * need not be added.
@@ -23,8 +27,8 @@ const BEFORE: Readonly<Record<string, string>> = {
   "examples/hillside-villa.arch": "5faf6954fe5c0b277c1fd4095fcf74bcd8ff6bc02f50eea850fd956e4c0668fb",
   "examples/showcase/ferry-terminal.arch": "c384d74ee929dba311083066708d8d064e6db9c8c88fa2291bd72d81b69cdab0",
   "examples/showcase/library-pavilion.arch": "5c8fa6563e3e2fe3dab4428117195d61d6a17f6260e7f7224f706743c2708737",
-  "examples/showcase/riverside-house.arch": "4a61bf354ba37c62fda63028fcd504f9ee4b85eb03828e733f3bd6ec27090f26",
-  "examples/showcase/row-houses.arch": "bb091cbb90525811cb3ec3495b93dba86b7009475e19e92fb35fdc8f0e992188",
+  "examples/showcase/riverside-house.arch": "65ad8471d76aad2ef5503b6381174dac084cf6f20183508657660e5a15932b5b",
+  "examples/showcase/row-houses.arch": "9cfc8b942ce19e5cf1695be1a669b508af3bf60bb910e05b0d55dc1aecaa0420",
   "examples/townhouse.arch": "5663672ebd32c36f5f0eccc032fa5996f523ae7130c4307a620989becd5a1393",
   "examples/turning-stair.arch": "8da1da96857b35c12500b2dbe2eb961f6262f4bf7cc09682605fbe736fae4984",
   "examples/two-storey.arch": "8bbbd0f34dcd5dc6ba84aa8c4f13d0408f85ff8bb8ae27ad019f1a15d46ebe2c",
@@ -45,9 +49,9 @@ const BEFORE: Readonly<Record<string, string>> = {
   "test/defect-corpus/stair-safety/next-flight.clean.arch":
     "3a888e30f1488b75f2f7610916b89044848423d251372133e6cf24a9c7d078e8",
   "test/defect-corpus/stair-safety/no-void-at-head.arch":
-    "6f73a478c494ef1148725a08fb5fa4e31496911b7216dabc2a2977c6182fd66c",
+    "2f66cd36d645e8dd2232b3120a63e2d2c4df463d6254325de6e4cd4e5433751f",
   "test/defect-corpus/stair-safety/no-void-at-head.clean.arch":
-    "fce15fac809740b7176dd049f87972fb9f3713dd64c00708fdfc5bd3796ba9e9",
+    "375c6ada295a1b4d7067374c4b84ef406041cf7784a98dad9c051c44db05320c",
   "test/defect-corpus/stair-safety/riser-too-high.arch":
     "20cd590292a0f05de1de81a5581f5566d7742759406fdf3d4ddacbe7252705d7",
   "test/defect-corpus/stair-safety/riser-too-high.clean.arch":
@@ -77,7 +81,7 @@ const BEFORE: Readonly<Record<string, string>> = {
     "b57a7728e52fd2d3f0e3a89e6c039995c2db3bf33856af05f1c93e016b47b8b6",
   "test/main-entrance-fixtures/q7-basement.arch": "0b701c075103a978a78bed7045e9bee08791bfbac90958e7c08c66f31c850742",
   "test/recovery-corpus/two-storey.arch": "02d1ede204231880a3eaa5d795947a54bcf1d5c641923e6f83c1571a3c53daa2",
-  "test/stair-facts-fixtures/haus_winders.arch": "3d6432868d252315194079795978d9b2498e62bf0118a843cddd512b88f80057",
+  "test/stair-facts-fixtures/haus_winders.arch": "49d609d645cf262f32ccafd2a939d366184e1e476ab5369c222ddb7e82119e8d",
   "test/taste-corpus/r20-bath-off-the-stack.arch": "9572ef94cccc166a088992f49bb507ec9a8e88fc734c868e8e8775810d005451",
   "test/taste-corpus/r20-bath-off-the-stack.good.arch":
     "f02159bc9d93ff0c04c47f5a529e2ee63ce90138b6e7f9722ed85b70f0df1204",

@@ -169,7 +169,7 @@ import {
 } from "./slab.js";
 import { BYPASS_LEAF_MM, glazedPanel, slidLeaves } from "./door-slide.js";
 import { storeyTrim, type TrimInput } from "./openings.js";
-import { STAIR_DETAIL, stairDetail, stairParts } from "./stair.js";
+import { STAIR_DETAIL, stairDetail, stairParts, winderSlabDepth } from "./stair.js";
 import { assumedHeight, flatHeight, type FlatHeight } from "./flat-roof.js";
 import {
   CORE_POST_PITCH_MM,
@@ -1857,9 +1857,8 @@ function levelNodes(
       rule: "stair-risers-from-treads",
     });
     // Card RM1.2g: a winder landing is built as the tapered treads the plan's lines cut it into, one
-    // riser each (counted in `risers` above): derived from the drawing, never assumed. Each tread is
-    // solid down to the floor (a level landing is a slab, `stair-landing-slab` below), so its risers
-    // are closed, not the flights' open ones (`risers_form` below).
+    // riser each (counted in `risers` above). Only the slab form and nominal depth are defaults.
+    const d = solid.dims;
     (s.landings ?? []).forEach((l, k) => {
       if (l.winders?.length)
         ledger.push(
@@ -1875,15 +1874,14 @@ function levelNodes(
             kind: "stair",
             id: s.id,
             field: `risers_form(landing ${k + 1})`,
-            value: "solid",
+            value: { form: "slab", thickness_mm: winderSlabDepth(rise, solid.risers, d.landing * MM) / MM },
             provenance: "default",
-            rule: "stair-winders-solid",
+            rule: "stair-winders-slab",
           },
         );
     });
     // Its parts' sizes, each a share of its own riser, going and width (card RM8.6, design
     // `visual-language.md` §2.3), and what each probed edge met: the stair's own facts, per stair.
-    const d = solid.dims;
     ledger.push(
       {
         kind: "stair",
@@ -1902,8 +1900,7 @@ function levelNodes(
         provenance: "default",
         rule: "stair-stringer-default",
       },
-      // A level landing is a slab (`stairDetail`); a stair whose landings are all winders has none,
-      // its tapered treads still solid from the floor (`stair-winders-solid` above).
+      // Level landings share one depth. Winders carry their own depth per landing above.
       ...(s.landings?.some((l) => !l.winders?.length)
         ? [
             {
@@ -1915,18 +1912,7 @@ function levelNodes(
               rule: "stair-landing-slab",
             },
           ]
-        : s.landings?.length
-          ? [
-              {
-                kind: "stair",
-                id: s.id,
-                field: "landing",
-                value: "solid",
-                provenance: "default" as const,
-                rule: "stair-landing-solid",
-              },
-            ]
-          : []),
+        : []),
       ...(bare
         ? []
         : [

@@ -89,6 +89,7 @@ export function createHostedServer(origin: string, assets: HostedAssets): McpSer
   registerTools(server, {
     loadLinks: () => import("@chanmeng666/archlang/link"),
     pngUnavailable: true,
+    argumentCapBytes: SOURCE_CAP_BYTES,
     explainEntry: hostedEntry,
     // `reference` cuts the bundled spec, the text `archlang://spec` serves.
     spec: assets.resources.spec,

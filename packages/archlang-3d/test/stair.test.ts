@@ -200,8 +200,7 @@ describe("stairs on the shipped corpus", () => {
             `${c.n} ${s.id}`,
           ).toEqual(tops);
           // Each level landing is one slab, exactly `[max(z0, top - B), top]` under the riser top it
-          // stands at (#1582: never a box down to the floor); only a winder landing's tapered treads
-          // stand on the floor; every other shell is a board.
+          // stands at (#1582). A winder slab spans at least one riser. Flight treads are boards.
           const runs = runsOf(s);
           const box = (p: { at: { x: number; y: number }; size: { w: number; h: number } }) =>
             [p.at.x * MM, p.at.y * MM, (p.at.x + p.size.w) * MM, (p.at.y + p.size.h) * MM] as const;
@@ -234,10 +233,9 @@ describe("stairs on the shipped corpus", () => {
           for (const sh of node.shells) {
             if (level.some((L) => inside(sh, L.box))) continue;
             const [, lo, , , hi] = extent([sh]);
-            expect(
-              hi - lo === T || (lo === z0 && winders.some((b) => inside(sh, b))),
-              `${c.n} ${s.id}: a board ${T / MM} mm thick, or a winder tread on the floor`,
-            ).toBe(true);
+            const winder = winders.some((b) => inside(sh, b));
+            const bottom = winder ? Math.max(z0, hi - Math.max(B, Math.ceil(rise / R))) : hi - T;
+            expect(lo, `${c.n} ${s.id}: ${winder ? "winder slab" : "tread board"}`).toBe(bottom);
           }
           // The riser that would come next is the floor above, exactly.
           expect(z0 + Math.round((rise * R) / R)).toBe(z0 + rise);
@@ -728,9 +726,9 @@ describe("a winder landing (card RM1.2g)", () => {
     const [lx0, ly0] = landing8?.at ?? [0, 0];
     const [lx1, ly1] = [lx0 + (landing8?.size.w ?? 0), ly0 + (landing8?.size.h ?? 0)];
     for (const sh of node8.shells.slice(4, 12)) {
-      const [x0, y0, z0, x1, , z1] = extent([sh]);
-      // Each stands on the floor finish, inside the landing (glTF X is plan x, Z plan y).
-      expect(y0).toBe(FINISH);
+      const [x0, y0, z0, x1, y1, z1] = extent([sh]);
+      // 1.2 × 2750 / 16 rounds to 206 mm. Each slab stays inside the landing in plan.
+      expect(y0).toBe(y1 - 206 * MM);
       expect([x0 >= lx0, x1 <= lx1, z0 >= ly0, z1 <= ly1]).toEqual([true, true, true, true]);
     }
     for (const node of m8.nodes.filter((x) => x.kind === "stair"))
@@ -757,6 +755,83 @@ describe("a winder landing (card RM1.2g)", () => {
       m8.assumptions.filter((a) => a.rule === "stair-winders-from-drawing").map((a) => [a.field, a.value]),
     ).toEqual([["winders(landing 1)", 8]]);
     expect(validateScene3D(JSON.parse(JSON.stringify(r8.scene)))).toEqual([]);
+  });
+
+  // SunboX's winder-door.arch (#2262). The upper turn meets the inside face of the open wall run.
+  const winderDoor = `plan "Door under the upper winders" {
+  units mm
+  level 1 "Ground floor" height 3200 {
+    wall id=w exterior thickness 300 { (0,0) (0,5000) (5000,5000) }
+    room id=hall at (0,0) size 5000x5000 label "Hall" uses circulation
+    door id=front at (3050,5000) width 900
+    stair id=s dir up width 1000 {
+      flight at (1000,1300) size 1000x2550
+      landing at (1000,3850) size 1000x1000 winders 3
+      flight at (2000,3850) size 550x1000
+      landing at (2550,3850) size 1000x1000 winders 3
+      flight at (2550,2900) size 1000x950
+    }
+  }
+}`;
+
+  it("leaves the full 2100 mm door clear under the two winders along its opening", () => {
+    const { scene } = adapted(winderDoor);
+    const front = scene.levels[0]?.openings.find((o) => o.id === "front");
+    if (!front) throw new Error("missing front door");
+    expect(front.head).toBe(2100 * MM);
+    const wallFace = Math.min(...front.cut.map((p) => p[1]));
+    const mesh = buildMesh(scene);
+    const stair = stairNodes(mesh)[0] as MeshNode;
+    expect(stair.extras.risers).toBe(21);
+    // Use the wall face and jambs to select the treads, independently of their order in the climb.
+    const across = stair.shells
+      .map((sh) => extent([sh]))
+      .filter(([x0, , , x1, , z1]) => z1 === wallFace && x0 < front.jambs[1][0] && x1 > front.jambs[0][0]);
+    expect(across.map((b) => [b[1], b[4]])).toEqual([
+      [2_107_714, 2_290_714],
+      [2_260_095, 2_443_095],
+    ]);
+    expect(across.every((b) => b[1] > front.head)).toBe(true);
+    for (const sh of stair.shells) {
+      expect(openEdges(sh)).toBe(0);
+      expect(signedVolume(sh)).toBeGreaterThan(0);
+    }
+    expect(mesh.assumptions.filter((a) => a.rule === "stair-winders-slab").map((a) => [a.field, a.value])).toEqual([
+      ["risers_form(landing 1)", { form: "slab", thickness_mm: 183 }],
+      ["risers_form(landing 2)", { form: "slab", thickness_mm: 183 }],
+    ]);
+  });
+
+  it.each([
+    [4000, 250_000],
+    [4001, 250_063], // 250062.5 µm per riser, so some adjacent tops differ by the extra micrometre.
+    [4800, 300_000],
+  ])("leaves no gap between neighbouring winders on a %i mm climb of 16 risers", (height, depth) => {
+    const mesh = buildMesh(adapted(winderPlan(" winders 8", height)).scene);
+    const slabs = (stairNodes(mesh)[0] as MeshNode).shells.slice(4, 12);
+    expect(slabs).toHaveLength(8);
+    let previous = FINISH + (height * MM) / 4;
+    for (const sh of slabs) {
+      const [, bottom, , , top] = extent([sh]);
+      expect(top - bottom).toBe(depth);
+      expect(bottom).toBeLessThanOrEqual(previous);
+      expect(openEdges(sh)).toBe(0);
+      expect(signedVolume(sh)).toBeGreaterThan(0);
+      previous = top;
+    }
+    expect(mesh.assumptions.find((a) => a.rule === "stair-winders-slab")?.value).toEqual({
+      form: "slab",
+      thickness_mm: depth / MM,
+    });
+  });
+
+  it("clips the first low winders to their own storey's finish", () => {
+    const stair = r8.scene.levels[0]?.stairs[0];
+    if (!stair) throw new Error("missing stair");
+    const floor = 3000 * MM + FINISH;
+    const detail = stairDetail(stair, floor, 320 * MM, () => false);
+    // Tops 100, 120, 140, 160 mm above the finish, nominal slab 150 mm.
+    expect(detail?.treads.slice(4, 8).map((sh) => extent([sh])[1] - floor)).toEqual([0, 0, 0, 10 * MM]);
   });
 
   it("cuts the treads on the lines the drawing draws across the landing, never on a re-derived fan", () => {
@@ -921,6 +996,10 @@ describe("a winder landing (card RM1.2g)", () => {
         const node = stairNodes(buildMesh(scene))[0] as MeshNode;
         expect(node.extras.risers, what).toBe(ruleReads(src).risers);
         expect(node.shells, what).toHaveLength(4 + n + 3);
+        // The same slab depths after rotation or reflection, including the steep two-winder turn.
+        const depth = n === 2 ? 275 : n === 5 ? 250 : 206;
+        const first = extent(node.shells.slice(4, 5));
+        expect(first[4] - first[1], what).toBe(depth * MM);
       }
     },
   );
@@ -961,24 +1040,28 @@ describe("a winder landing (card RM1.2g)", () => {
     for (const d of steps) expect(d).toBeLessThanOrEqual(1);
   });
 
-  // Review m4: a winder tread is solid down to the floor, so its risers are closed; the flights' stay open.
-  it("ledgers a winder landing's risers as solid, not the flights' open ones", () => {
+  it("records each winder slab separately from level landings and open flight risers", () => {
     const rows = m8.assumptions.filter((a) => a.id === "s" && a.field.startsWith("risers_form"));
     expect(rows.map((a) => [a.field, a.value, a.rule])).toEqual([
-      ["risers_form(landing 1)", "solid", "stair-winders-solid"],
+      ["risers_form(landing 1)", { form: "slab", thickness_mm: 206 }, "stair-winders-slab"],
       ["risers_form", "open", "stair-open-riser"],
     ]);
     const levelRows = buildMesh(adapted(winderPlan("")).scene).assumptions;
-    const level = levelRows.filter((a) => a.rule === "stair-winders-solid");
-    expect(level).toEqual([]);
-    // #1582: only a level landing is a slab. A stair whose landings are all winders has none, its
-    // treads solid from the floor, so its ledger keeps the solid landing row and claims no slab.
+    expect(levelRows.filter((a) => a.rule.startsWith("stair-winders-"))).toEqual([]);
     const landingRows = (rows: typeof levelRows) =>
       rows.filter((a) => a.id === "s" && a.field.startsWith("landing")).map((a) => [a.field, a.value, a.rule]);
-    expect(landingRows(m8.assumptions)).toEqual([["landing", "solid", "stair-landing-solid"]]);
+    expect(landingRows(m8.assumptions)).toEqual([]);
     const stringer = levelRows.find((a) => a.id === "s" && a.rule === "stair-stringer-default")?.value as {
       below: number;
     };
     expect(landingRows(levelRows)).toEqual([["landing_mm", stringer.below, "stair-landing-slab"]]);
+
+    // A steep mixed stair still has an ordinary level slab. Only its second landing needs thicker slabs.
+    const mixed = winderDoor.replace(" winders 3", "").replace("3200", "5700");
+    const mesh = buildMesh(adapted(mixed).scene);
+    expect(landingRows(mesh.assumptions)).toEqual([["landing_mm", 250, "stair-landing-slab"]]);
+    expect(mesh.assumptions.filter((a) => a.rule === "stair-winders-slab").map((a) => [a.field, a.value])).toEqual([
+      ["risers_form(landing 2)", { form: "slab", thickness_mm: 300 }],
+    ]);
   });
 });

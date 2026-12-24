@@ -486,7 +486,7 @@ Totals: 760 exports (250 values, 510 types), 474 flagged (75 values).
 | --- | --- | --- |
 | `EditRequest` | type | `test` |
 | `EditResult` | type | `test` |
-| `edit` | value | `test` |
+| `edit` | value | `packages/mcp`, `test` |
 
 ## `src/elements/fixtures-glyphs.ts`
 

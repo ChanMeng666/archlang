@@ -51,8 +51,6 @@ describe("a winder landing on a core without `winderTreads` (card RM1.2g)", () =
     // 4 + 3 treads and two head risers on a level landing: one step, 9 risers.
     expect(stair?.extras.risers).toBe(9);
     expect(stair?.shells).toHaveLength(4 + 1 + 3);
-    expect(
-      mesh.assumptions.filter((a) => a.rule === "stair-winders-from-drawing" || a.rule === "stair-winders-solid"),
-    ).toEqual([]);
+    expect(mesh.assumptions.filter((a) => a.rule.startsWith("stair-winders-") && a.rule !== row.rule)).toEqual([]);
   });
 });

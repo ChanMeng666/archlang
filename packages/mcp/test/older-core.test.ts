@@ -3,7 +3,7 @@
  * the calls that need something newer say so as data.
  *
  * The mock is the real core minus what this shim's release added to it: no `PNG_PREVIEW_WIDTH`,
- * no `isOptionalDepError`, no `diagnosticRule`, no reference by topic (`lookupReference`, `withSee`, AF43), no `diagnosticOverprint`, no `strictDiagnostics`, no `explainUnfixed`, no `intentScope` (AF31), a `planToJson` without
+ * no `isOptionalDepError`, no `diagnosticRule`, no reference by topic (`lookupReference`, `withSee`, AF43), no `edit` (AF13), no `diagnosticOverprint`, no `strictDiagnostics`, no `explainUnfixed`, no `intentScope` (AF31), a `planToJson` without
  * per-storey `pages`, and an `ERROR_CATALOG` whose entries have no `fixed`. The removed exports are present as `undefined`, which is what an ESM namespace
  * yields for an export a module lacks (vitest would otherwise throw on reading a key its mock
  * factory did not return).
@@ -13,7 +13,12 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { JSON_PAGES_NEED_NEWER_CORE, PNG_NEEDS_NEWER_CORE } from "../src/server.js";
-import { PARSE_NEEDS_NEWER_CORE, REFERENCE_NEEDS_NEWER_CORE, REROLL_NEEDS_NEWER_CORE } from "../src/tools.js";
+import {
+  EDIT_NEEDS_NEWER_CORE,
+  PARSE_NEEDS_NEWER_CORE,
+  REFERENCE_NEEDS_NEWER_CORE,
+  REROLL_NEEDS_NEWER_CORE,
+} from "../src/tools.js";
 import { call, connect, TWO_ROOMS, TWO_STOREY } from "./helpers.js";
 
 /** One 2.25 m² room: under the default ruleset's 4 m² floor, so `lint` warns `W_ROOM_TOO_SMALL`. */
@@ -54,6 +59,7 @@ vi.mock("@chanmeng666/archlang", async (importOriginal) => {
     parse: undefined,
     formatChecked: undefined,
     rerollChecked: undefined,
+    edit: undefined,
     lookupReference: undefined,
     REFERENCE_TOPICS: undefined,
     MAX_REFERENCE_TOPICS: undefined,
@@ -126,6 +132,14 @@ describe("the shim on a core older than its release", () => {
         error: PARSE_NEEDS_NEWER_CORE,
       });
     expect(PARSE_NEEDS_NEWER_CORE).not.toMatch(/\d+\.\d+\.\d+/);
+  });
+
+  it("edit says it needs a newer core, as data, and names no version", async () => {
+    const args = { source: TWO_ROOMS, expected_hash: "", room: "a", set: "size.w=3100", old: "3000" };
+    const out = await call(await connect(), "edit", args);
+    expect(out).toMatchObject({ ok: false, error_kind: "environment", written: false, error: EDIT_NEEDS_NEWER_CORE });
+    expect(out).not.toHaveProperty("source");
+    expect(EDIT_NEEDS_NEWER_CORE).not.toMatch(/\d+\.\d+\.\d+/);
   });
 
   it("reroll says it needs a newer core, as data, and names no version", async () => {
