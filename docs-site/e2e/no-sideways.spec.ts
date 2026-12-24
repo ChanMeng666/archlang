@@ -61,11 +61,8 @@ const test = base.extend<{ page: Page }, { warmContext: BrowserContext }>({
 
 /**
  * Live widgets a page holds, read from its source: each `arch` fence that is not `static`, and
- * each explicit `<ArchLive>`. A page with many is heavy to load: /examples (~50) took 22–23 s for
- * its navigation alone in CI against Playwright's 30 s default (#1187's first run), and 48.9 s for
- * this whole test (two settles, each mounting the widgets the viewport reaches) on the second. A
- * fixed budget, as homepage-links.spec.ts's `SHEET_TEST_TIMEOUT_MS` for the same page, set near
- * twice the measured time rather than 60 s, which left 11 s of margin.
+ * each explicit `<ArchLive>`. /examples has many but ships compact previews (DE.2).
+ * Keep the existing budget for other long pages of highlighted fences.
  */
 const liveWidgets = (source: string | null): number => {
   if (!source) return 0;
@@ -75,6 +72,8 @@ const liveWidgets = (source: string | null): number => {
 };
 const HEAVY_WIDGETS = 10;
 const HEAVY_TIMEOUT_MS = 90_000;
+const needsHeavyBudget = ({ route, source }: (typeof DOC_PAGES)[number]) =>
+  route !== "/examples" && liveWidgets(source) >= HEAVY_WIDGETS;
 
 /**
  * How far outside the viewport a live widget hydrates (`hydrateOnVisible({ rootMargin })` in the
@@ -94,7 +93,8 @@ type Unsettled = { hydrated: boolean; pending: string[] };
 const unsettled = (margin: number): Unsettled => {
   const app = document.getElementById("app") as (HTMLElement & { __vue_app__?: unknown }) | null;
   const reach = window.innerHeight + margin;
-  const pending = [...document.querySelectorAll<HTMLElement>(".archlive-fallback")]
+  const fallbacks = document.querySelectorAll<HTMLElement>(".archlive-fallback, .archlive:has(.archlive-plain)");
+  const pending = [...fallbacks]
     .filter((el) => el.checkVisibility() && el.getBoundingClientRect().top <= reach)
     .map((el) => `y=${Math.round(el.getBoundingClientRect().top)} "${(el.textContent ?? "").trim().slice(0, 40)}…"`);
   return { hydrated: !!app?.__vue_app__, pending };
@@ -103,7 +103,7 @@ const unsettled = (margin: number): Unsettled => {
 /**
  * Wait until nothing near the viewport can still move the layout: the Vue app has hydrated, every
  * live widget within its hydration margin has swapped its fallback for the editor, and the web
- * fonts are in. A widget further down stays its server-rendered fallback (a highlighted `<pre>`)
+ * fonts are in. A widget further down keeps its server-rendered fence or gallery preview
  * until a reader scrolls to it, and is measured as that; the mounted widget's own layout is
  * archlive.spec.ts's.
  *
@@ -236,8 +236,11 @@ test("the sweep covers every page the site publishes", () => {
   expect(new Set(routes).size, "a route is listed twice").toBe(routes.length);
   expect(
     DOC_PAGES.filter((p) => liveWidgets(p.source) >= HEAVY_WIDGETS).map((p) => p.route),
-    "the widget count no longer finds /examples, so the heavy-page budget reaches nothing",
+    "the widget count must still cover the large /examples gallery at the default timeout",
   ).toContain("/examples");
+  const heavy = DOC_PAGES.filter(needsHeavyBudget).map((p) => p.route);
+  expect(heavy).toContain("/reference");
+  expect(heavy).not.toContain("/examples");
 });
 
 test("a route the site does not publish trips both of the sweep's page checks", async ({ page }) => {
@@ -311,11 +314,24 @@ test("/furniture: the catalogue tables scroll in their column at 1024px and 1440
   }
 });
 
-for (const { route, source } of DOC_PAGES) {
+// Longest lines of source, widest sheet proportions, largest viewBox and the
+// last plan. Focus without scrolling through (and compiling) all their neighbours.
+async function activateWideExamples(page: Page) {
+  for (const name of ["health-centre", "cafe-bakery", "tiny-house", "attached", "museum", "materials"]) {
+    const widget = page.locator(`#example-${name}`);
+    await widget.evaluate((el) => el.querySelector<HTMLElement>(".archlive-plain")?.focus({ preventScroll: true }));
+    await expect(widget.locator("textarea")).toBeVisible();
+    await expect(widget.locator(".archlive-svg svg")).toBeVisible();
+  }
+}
+
+for (const entry of DOC_PAGES) {
+  const { route } = entry;
   test(`${route}: readable controls and contained code at 390px and 1440px`, async ({ page }) => {
-    if (liveWidgets(source) >= HEAVY_WIDGETS) test.setTimeout(HEAVY_TIMEOUT_MS);
+    if (needsHeavyBudget(entry)) test.setTimeout(HEAVY_TIMEOUT_MS);
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await openUnpublished(page, route), `${route} is not a published page`).toEqual([]);
+    if (route === "/examples") await activateWideExamples(page);
     const phone = await page.evaluate(sideways);
     expect(phone.over, `${route} is ${phone.over}px wider than a 390px phone`).toBeLessThanOrEqual(0);
     expect(phone.escaped, `${route} at 390px`).toEqual([]);
