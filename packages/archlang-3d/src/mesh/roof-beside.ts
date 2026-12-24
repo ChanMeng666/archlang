@@ -11,7 +11,7 @@
  * All of it shares one `SlabCuts` allowance. Past it a piece is left out and ledgered.
  */
 import type { Assumption, Level, Polygon, Pt, Wall } from "../scene3d/types.js";
-import { contact, type Edged, edged } from "../scene3d/undrawn.js";
+import { type Contact, contact, type Edged, edged } from "../scene3d/undrawn.js";
 import { tidyRings } from "./extrude.js";
 import { assumedHeight } from "./flat-roof.js";
 import { planeBands } from "./proud.js";
@@ -24,7 +24,8 @@ import {
   thinStrip,
   type WallPart,
 } from "./roof.js";
-import { planArea } from "./slab.js";
+import { BoxIndex } from "./plan-index.js";
+import { boxOf, planArea } from "./slab.js";
 import { SlabCuts } from "./slab-cuts.js";
 
 const MM = 1000;
@@ -136,13 +137,45 @@ const stripsOf = (areas: readonly Edged[], reach: number): Polygon[] =>
     }),
   );
 
+type Footprint = { plan: Polygon; box: Edged["box"] };
+
+/** Can a stretch reach the room across the gap? A wall along the gap bars it.
+ * A perpendicular wall merely divides it into stretches that still reach both sides. */
+function reachesRoom(p: Polygon, run: Contact, walls: BoxIndex<Footprint>, cuts: SlabCuts): boolean | undefined {
+  const { dx, dy, origin, from, span, offset } = run;
+  if (Math.abs(offset) <= CLEAR_UM) return true;
+  const at = (t: number, d: number): Pt => [
+    Math.round(origin[0] + t * dx - d * dy),
+    Math.round(origin[1] + t * dy + d * dx),
+  ];
+  const strip = { outer: [at(from, 0), at(from + span, 0), at(from + span, offset), at(from, offset)] };
+  const near = walls.near(boxOf(strip.outer));
+  if (!near) return;
+  const others = near.flatMap(({ plan }) => plan === p ? [] : [plan]);
+  if (!others.length) return true;
+  const cut = cuts.cut(strip, others, "roof");
+  if (!cut || !cuts.charge(cut.clear.length)) return;
+  for (const piece of cut.clear) {
+    if (!cuts.charge(piece.outer.length)) return;
+    let wall = false;
+    let room = false;
+    for (const [x, y] of piece.outer) {
+      const d = (y - origin[1]) * dx - (x - origin[0]) * dy;
+      wall ||= Math.abs(d) <= CLEAR_UM;
+      room ||= Math.abs(d - offset) <= CLEAR_UM;
+    }
+    if (wall && room) return true;
+  }
+  return false;
+}
+
 /**
  * What of each wall carries the slab over `areas`: its stretch along them. A wall that only ends at one, as a garden
  * wall may, carries it as far as the walls along it are thick, for the corner that the two share may be its own.
  */
 function besideOpen(
   walls: readonly Wall[],
-  areas: readonly (Edged & { plan: Polygon })[],
+  areas: readonly Edged[],
   cuts: SlabCuts,
   unread: (p: Polygon) => void,
 ): Map<Wall, Polygon[]> {
@@ -154,42 +187,42 @@ function besideOpen(
   };
   const strips = new Map<number, Polygon[]>();
   const ends: Array<[Wall, Polygon]> = [];
+  // End strips may be as wide as another wall. Include thinner runs behind it in
+  // the same visibility check, regardless of the order of the walls.
+  const index = new BoxIndex<Footprint>((n) => cuts.charge(n));
+  let widest = 0;
+  const file = () => {
+    if (!cuts.charge(walls.length)) return false;
+    for (const w of walls) {
+      widest = Math.max(widest, w.thickness);
+      if (!cuts.charge(w.footprint.length)) return false;
+      for (const plan of w.footprint) {
+        if (!cuts.charge(plan.outer.length)) return false;
+        index.add({ plan, box: boxOf(plan.outer) });
+      }
+    }
+    return true;
+  };
+  const ready = file();
   let reach = 0;
   for (const w of walls)
     for (const p of w.footprint) {
-      const read = edged(p);
-      /** Whether more than an end of it runs along an area, no further off than `off`; `undefined` past the allowance. */
-      const runs = (off: number): boolean | undefined => {
-        let longest = 0;
-        const met = contact(read, areas, cuts, off, (_x, _y, span) => {
-          longest = Math.max(longest, span);
-        });
-        return met === undefined ? undefined : longest > w.thickness + CLEAR_UM;
-      };
-      const face = runs(CLEAR_UM);
-      const near = face === false ? runs(w.thickness / 2 + CLEAR_UM) : face;
-      if (near === undefined) {
+      let run: Contact | undefined;
+      const met = ready && contact(edged(p), areas, cuts, widest + CLEAR_UM, (hit) => {
+        if (hit.span > w.thickness + CLEAR_UM && (!run || hit.distance < run.distance)) run = hit;
+      });
+      if (met === false || met === undefined) {
         unread(p);
         continue;
       }
-      // A room can end on the inner face or within the wall. A parallel wall touching only
-      // its outer face can be just as close, but has no area in the room (RM9.499).
-      let along = face;
-      if (near && !face) {
-        for (const area of areas) {
-          const shared = cuts.shared(p, area.plan);
-          if (shared === undefined || shared > 0) {
-            along = shared === undefined ? undefined : true;
-            break;
-          }
-        }
+      if (run) {
+        const clear = reachesRoom(p, run, index, cuts);
+        if (clear === undefined) unread(p);
+        if (!clear) continue;
       }
-      if (along === undefined) unread(p);
-      else if (!along) {
-        // A separate parallel run is not a corner, even if a thicker wall elsewhere extends the strips.
-        if (!near) ends.push([w, p]);
-      } else {
-        reach = Math.max(reach, face ? w.thickness : w.thickness / 2);
+      if (!run || run.distance > w.thickness / 2 + CLEAR_UM) ends.push([w, p]);
+      else {
+        reach = Math.max(reach, run.distance <= CLEAR_UM ? w.thickness : w.thickness / 2);
         const at = strips.get(w.thickness) ?? stripsOf(areas, w.thickness + CLEAR_UM);
         strips.set(w.thickness, at);
         take(w, p, at);
@@ -270,7 +303,7 @@ export function layBeside(
     const known = new Set(gaps);
     const covered = areasOf(lv).filter((p) => !known.has(p));
     const laid = [...pieces, ...roofs.filter((r) => !r.planes).map((r) => outlines.get(r) as Polygon)];
-    const areas = gaps.map((plan) => ({ ...edged(plan), plan }));
+    const areas = gaps.map(edged);
     const planes = roofs.flatMap((r) => (r.planes ?? []).map(ringOf));
     const field = roofField(roofs);
     const corners = planes.reduce((n, p) => n + p.outer.length, 0);

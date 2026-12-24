@@ -809,6 +809,44 @@ function probeEdges(roofs: readonly Overhead[], cuts: Pick<RoofCuts, "charge">):
   return edges;
 }
 
+/**
+ * A stair reads a small patch and a casing only its own reach. File the actual planes
+ * (a carried roof can use different planes) once, in declaration order. The box query
+ * pays for candidates, then only the local edge pairs are charged before cutting.
+ * A null result is clear of roofs. Undefined means the query could not be paid for.
+ */
+function localRoofProbes(roofs: readonly Overhead[], cuts: SlabCuts) {
+  type Entry = { roof: Overhead; edges: number; box: ReturnType<typeof boxOf> };
+  const index = new BoxIndex<Entry>((n) => cuts.charge(n));
+  if (!cuts.charge(roofs.length)) return;
+  for (const roof of roofs) {
+    if (!roof.planes?.length) continue;
+    const edges = probeEdges([roof], cuts);
+    if (edges === undefined || !cuts.charge(edges)) return;
+    index.add({ roof, edges, box: boxOf(roof.planes.flatMap((p) => p.ring)) });
+  }
+  const single = new Map<Overhead, RoofField>();
+  return (plan: readonly Polygon[], wall = false): RoofField | null | undefined => {
+    if (!cuts.charge(plan.length)) return;
+    const corners = cornersOf(plan);
+    if (!corners) return null;
+    if (!cuts.charge(corners)) return;
+    const near = index.near(boxOf(plan.flatMap((p) => p.outer)));
+    if (!near) return;
+    if (!near.length) return null;
+    const edges = near.reduce((n, c) => n + c.edges, 0);
+    // For the whole host, wallFollows asks only for its covered share.
+    if (!cuts.charge(wall ? corners * edges : (corners + edges) ** 2)) return;
+    const one = near.length === 1 ? near[0]?.roof : undefined;
+    const known = one && single.get(one);
+    if (known) return known;
+    if (!cuts.charge(near.reduce((n, c) => n + (c.roof.higherWith?.size ?? 0), 0))) return;
+    const field = roofField(near.map((c) => c.roof));
+    if (one && field) single.set(one, field);
+    return field ?? null;
+  };
+}
+
 /** Why a stack that ends at `top` opens no roof whose underside over it is `high` at the highest. */
 const closedAt = (stack: { reason?: string }, top: Um, high: Um): string | undefined =>
   stack.reason ?? (top <= high + ROOF_BUILDUP_MM * MM ? "top does not clear the entire roof thickness" : undefined);
@@ -1776,7 +1814,7 @@ function levelNodes(
   // A wall that ends lower than the tread is beside nothing: a low one, or one the roof cuts.
   const atRoof = new Map<Level["walls"][number], boolean>();
   let probeLimit = false;
-  const roofEdges = field && (climbs.length || lv.openings.length) ? probeEdges(covering, atSlab) : undefined;
+  const probe = field && (climbs.length || lv.openings.length) ? localRoofProbes(covering, atSlab) : undefined;
   const unreadProbe = (): true => {
     probeLimit = true;
     return true;
@@ -1784,20 +1822,27 @@ function levelNodes(
   const besideTread = (w: Level["walls"][number], p: Pt, tread: number): boolean => {
     let top = w.height;
     if (field) {
-      if (!atRoof.has(w)) {
-        if (!roofEdges || !atSlab.charge(w.cuts.length + w.body.length)) return unreadProbe();
-        const cuts = w.cuts.flatMap((id) => {
+      let follows = w.followsRoof ?? atRoof.get(w);
+      if (follows === undefined) {
+        if (!atSlab.charge(w.cuts.length + w.body.length)) return unreadProbe();
+        const plan = [...w.body, ...w.cuts.flatMap((id) => {
           const o = openings.get(id);
           return o ? [{ outer: o.cut }] : [];
-        });
-        if (!atSlab.charge((cornersOf(w.body) + cornersOf(cuts)) * roofEdges)) return unreadProbe();
-        atRoof.set(w, w.followsRoof ?? wallFollows(field, w, [...w.body, ...cuts]));
+        })];
+        const local = probe?.(plan, true);
+        if (local === undefined) return unreadProbe();
+        follows = !!local && wallFollows(local, w, plan);
+        atRoof.set(w, follows);
       }
-      // Over 2 x 2 cm about the point, which is more than the sliver a roof's underside is not read for.
-      const r = 10 * MM;
-      if (atRoof.get(w) && (!roofEdges || !atSlab.charge((4 + roofEdges) ** 2))) return unreadProbe();
-      const under = atRoof.get(w) && field.underside([rect(p[0] - r, p[1] - r, p[0] + r, p[1] + r)]);
-      if (under) top = (under.low + under.high) / 2;
+      if (follows) {
+        // Over 2 x 2 cm about the point, wider than a sliver the roof does not read.
+        const r = 10 * MM;
+        const patch = [rect(p[0] - r, p[1] - r, p[0] + r, p[1] + r)];
+        const local = probe?.(patch);
+        if (local === undefined) return unreadProbe();
+        const under = local?.underside(patch);
+        if (under) top = (under.low + under.high) / 2;
+      }
     }
     // One that reaches the storey's height is beside every tread: the last stand beside the slab above it.
     return top > tread || top >= (above ? Math.min(ceiling, lv.storeyHeight) : lv.storeyHeight);
@@ -2381,6 +2426,7 @@ function levelNodes(
   // the plan writes them in (RM8.6b), round the storey's walls, columns, doorways and furniture,
   // each piece of furniture at the heights it is built to below (RM8.6b n3).
   const dormers = covering.flatMap((r) => (r.planes ?? []).flatMap((p) => (p.dormer ? [{ outer: p.ring }] : [])));
+  const unreadTrim = new Set<string>();
   const trimInputs: TrimInput[] = lv.openings.flatMap((o) => {
     const host = hostOf.get(o.host);
     if (!host || nameless(o) || closed.has(o.id) || fromBelow(o)) return [];
@@ -2395,24 +2441,24 @@ function levelNodes(
     const reach = { outer: grown(o.cut, o.centre) };
     const kept =
       cutOf(o).every((x) => x.free) && to ? pieceFollow({ poly: reach, stop: false, free: true }, to, 0) : to;
-    let unresolved = false;
     const fallback = () => {
-      if (!unresolved)
+      if (!unreadTrim.has(o.id))
         ledger.push({
           kind: o.kind,
           id: o.id,
           field: `trim(L${lv.level})`,
-          value: "local height check exceeds geometry budget",
+          value: "trim omitted: local height check exceeds geometry budget",
           rule: "trim-top-unresolved",
           provenance: "default",
         });
-      unresolved = true;
-      return wallHeight.get(o.host) ?? host.height;
+      unreadTrim.add(o.id);
+      return head;
     };
     const lowest = (p: Polygon): number | undefined => {
       if (!field || !to) return;
-      if (!roofEdges || !atSlab.charge((p.outer.length + roofEdges) ** 2)) return fallback();
-      return field.solid(p, 0, e, { ...kept, thickness: to.thickness }).low;
+      const local = probe?.([p]);
+      if (local === undefined) return fallback();
+      return local ? local.solid(p, 0, e, { ...kept, thickness: to.thickness }).low : kept?.outside;
     };
     const meets = (p: Polygon, region: readonly Polygon[]): boolean => {
       for (const q of region) {
@@ -2436,7 +2482,8 @@ function levelNodes(
     const plan = host.height > ceiling ? (parts?.plan ?? []) : undefined;
     const body = parts?.body ?? [];
     if (!atSlab.charge(body.length)) fallback();
-    const ledges = !unresolved && body.some((x) => x.free) ? overhead : [];
+    if (unreadTrim.has(o.id)) return [];
+    const ledges = body.some((x) => x.free) ? overhead : [];
     const level = (p: Polygon): number => {
       if (plan && (meets(p, plan) || meets(p, slabAbove))) return Math.min(ceiling, top);
       return meets(p, ledges) ? Math.min(host.height, top) : top;
@@ -2497,7 +2544,8 @@ function levelNodes(
     const extras = { host: o.host, width_mm: o.width / MM, sill_mm: o.sill / MM, head_mm: o.head / MM };
     // The trim (card RM8.6, `openings.ts`): a doorway's lining and casing, a window's reveal, sill
     // and board, each a part of the opening's node, every size a share of the host's thickness.
-    const trim = trims.get(o.id);
+    // A late probe of a leg or sill can fail after the opening itself was measured.
+    const trim = unreadTrim.has(o.id) ? undefined : trims.get(o.id);
     if (hostOf.has(o.host) && nameless(o)) {
       ledger.push({
         kind: o.kind,

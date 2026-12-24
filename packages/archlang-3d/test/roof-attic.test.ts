@@ -321,31 +321,56 @@ describe("wall joints after the roof cut", () => {
 
 describe("local roof probes in a row of houses (RM9.499)", () => {
   const rowOf = (n: number, stairs: boolean) => {
-  const houses = Array.from({ length: n }, (_, i) => {
-    const x = 6000 * i;
-    const inside = stairs
-      ? `stair id=s${i} at (${x + 150},1100) size 900x3300 dir up width 900`
-      : Array.from({ length: 6 }, (_, k) => `door id=d${i}_${k} at (${x},${600 + k * 1150}) width 800 wall p${i}`).join("\n");
-    return `wall id=p${i} partition thickness 300 { (${x},0) (${x},7000) }
+    const houses = Array.from({ length: n }, (_, i) => {
+      const x = 6000 * i;
+      const inside = stairs
+        ? `stair id=s${i} at (${x + 150},1100) size 900x3300 dir up width 900`
+        : Array.from(
+            { length: 6 },
+            (_, k) => `door id=d${i}_${k} at (${x},${600 + k * 1150}) width 800 wall p${i}`,
+          ).join("\n");
+      return `wall id=p${i} partition thickness 300 { (${x},0) (${x},7000) }
       roof polygon (${x - 500},-500) (${x + 5500},-500) (${x + 5500},7500) (${x - 500},7500) ridge ${stairs ? "y" : "x"} pitch 30 eaves 1300
       ${inside}`;
-  });
-  return `plan "Row" { units mm height 2600\n${houses.join("\n")}\n}`;
-};
+    });
+    return `plan "Row" { units mm height 2600\n${houses.join("\n")}\n}`;
+  };
   // Move the last unit back onto the first. Compare every triangle and height with a single unit.
   const local = (mesh: Mesh3D, key: string, i: number) =>
     node(mesh, key).shells.map((s) => ({
       ...s,
-      positions: s.positions.map((v, k) => k % 3 === 0 ? v - 6_000_000 * i : v),
+      positions: s.positions.map((v, k) => (k % 3 === 0 ? v - 6_000_000 * i : v)),
     }));
 
   it("keeps the last rail where the treads rise past the party wall under 62 gables", () => {
     const { mesh } = built(rowOf(62, true));
     expect(mesh.nodes.filter((n) => n.part === "rail")).toHaveLength(62);
     expect(local(mesh, "L1/stair:s61:rail", 61)).toEqual(node(built(rowOf(1, true)).mesh, "L1/stair:s0:rail").shells);
-    expect(mesh.assumptions.find((a) => a.id === "s61" && a.rule === "stair-balustrade-past-wall")?.value).toEqual([[1925,3300]]);
+    expect(mesh.assumptions.find((a) => a.id === "s61" && a.rule === "stair-balustrade-past-wall")?.value).toEqual([
+      [1925, 3300],
+    ]);
     expect(mesh.assumptions.filter((a) => a.rule.endsWith("-unresolved"))).toEqual([]);
   }, 30_000);
+
+  it("omits unmeasured sloping trim instead of using the highest point of its wall", () => {
+    const pay = SlabCuts.prototype.charge;
+    const meter = vi.spyOn(SlabCuts.prototype, "charge").mockImplementation(function (this: SlabCuts, n) {
+      // Four corners of trim and eight on the gable. Refuse only the first such probe.
+      if (n === (4 + 8) ** 2 && !this.refused) {
+        this.refused++;
+        return false;
+      }
+      return pay.call(this, n);
+    });
+    try {
+      const { mesh } = built(rowOf(1, false));
+      expect(mesh.assumptions.filter((a) => a.rule === "trim-top-unresolved").map((a) => a.id)).toEqual(["d0_0"]);
+      expect(mesh.nodes.some((n) => n.key === "L1/door:d0_0:casing")).toBe(false);
+      expect(node(mesh, "L1/door:d0_1:casing")).toBeDefined();
+    } finally {
+      meter.mockRestore();
+    }
+  });
 
   it("keeps all six casings under the local slope at the end of 81 gables", () => {
     const { mesh } = built(rowOf(81, false));
@@ -400,7 +425,10 @@ describe("rooms beside a roof over part of a storey (card RM9.471)", () => {
   it("keeps the annexe walls when the room stops short of their inner faces (RM9.499)", () => {
     for (const gap of [10, 2, 99, 100]) {
       const width = 3800 - 2 * gap;
-      const source = ANNEXE.replace("(8000,1000) size 4000x4000", `(${8100 + gap},${1100 + gap}) size ${width}x${width}`);
+      const source = ANNEXE.replace(
+        "(8000,1000) size 4000x4000",
+        `(${8100 + gap},${1100 + gap}) size ${width}x${width}`,
+      );
       const { mesh } = built(beside(source));
       // The same 201 mm strip as a room drawn right to the inner face.
       expect(over(mesh, 12_060 - gap, 3000), String(gap)).toBe(true);
