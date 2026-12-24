@@ -338,6 +338,8 @@ export interface StairSide {
    * past it, but the plan's `rail` clause does not name the side (`Stair.rail`), so it carries none.
    */
   against: "wall" | "open" | "flight" | "landing" | "newel" | "omitted";
+  /** The stretches of a `wall` side that carry a balustrade all the same, µm of run from the flight's foot. */
+  past?: Array<[number, number]>;
 }
 
 /** A stair built in its parts (RM8.6): treads and landings, stringers, the balustrade. */
@@ -417,7 +419,8 @@ function freeRuns(
  * - each winder a tapered slab at least one riser deep, also clipped at the floor. The stepped
  *   underside follows the climb, leaving space for a passage or door under the turn.
  * - a balustrade on each long edge the probe finds open (`solidAt` false 100 mm past it at mid-run,
- *   told the top of the tread or landing there and which side of what it is; the caller answers from the storey's walls, their openings
+ *   or, where a wall is there, at each tread past which that wall has ended (card RM9.471); told the top of the tread
+ *   or landing there and which side of what it is; the caller answers from the storey's walls, their openings
  *   and its columns): a sloping handrail centred on the
  *   stringer, a baluster under the middle of each tread from inside the stringer to inside the rail,
  *   a newel centred on each end of the flight; on a landing's open edge (no flight and no wall past
@@ -434,7 +437,7 @@ export function stairDetail(
   stair: Stair,
   z0: number,
   rise: number,
-  solidAt: (p: Pt, z: number, side: string) => boolean,
+  solidAt: (p: Pt, z: number, side: string, alone?: "wall") => boolean,
 ): StairDetail | null {
   const flights = stair.flights;
   if (!flights?.length || !(rise > 0)) return null;
@@ -537,7 +540,7 @@ export function stairDetail(
     const r0 = runCoordinate(f, 0);
     const dir = runCoordinate(f, 1) - r0;
     const dOf = (r: number): number => dir * (r - r0);
-    for (const { side, strip, past, cc } of edges) {
+    for (const { side, strip, past: off, cc } of edges) {
       // The stretches of this edge that the stair's other flights or its landings lie past (a
       // dog-leg's two flights side by side, a flight beside a landing: RM8.6b n1) are taken out; each
       // stretch left is probed at its own middle, a wall closing it or nothing past it.
@@ -566,21 +569,42 @@ export function stairDetail(
       // A stretch shorter than the newel that would end its rail counts as covered (S1).
       const free = freeRuns(0, run, covered, np);
       const treadAt = (d: number): number => riserTop(climbed + Math.min(n, Math.floor((d * n) / run) + 1));
-      const open = free.filter(([da, db]) => {
+      const name = `flight ${i + 1}, ${side}`;
+      const openAt = ([da, db]: readonly [number, number]): boolean => {
         const d = Math.round((da + db) / 2);
-        return !solidAt(planAt(f, d, past), treadAt(d), `flight ${i + 1}, ${side}`);
+        return !solidAt(planAt(f, d, off), treadAt(d), name);
+      };
+      const bare: Array<[number, number]> = [];
+      const open = free.flatMap((stretch): Array<[number, number]> => {
+        if (openAt(stretch)) return [stretch];
+        // A wall at its middle can end below the treads higher up, or before them (card RM9.471): each tread is asked
+        // for the wall beside it, and the bare ones next to each other are a stretch. An opening is its wall here.
+        const runs: Array<[number, number]> = [];
+        for (let t = 0; t < n; t++) {
+          const [da, db] = [Math.max(stretch[0], line(t)), Math.min(stretch[1], line(t + 1))];
+          if (db <= da) continue;
+          const d = Math.round((da + db) / 2);
+          if (solidAt(planAt(f, d, off), riserTop(climbed + t + 1), name, "wall")) continue;
+          const last = runs[runs.length - 1];
+          if (last && last[1] === da) last[1] = db;
+          else runs.push([da, db]);
+        }
+        const kept = runs.filter(([da, db]) => db - da >= np);
+        bare.push(...kept);
+        return kept;
       });
       const against =
         free.length === 0
           ? byFlight
             ? "flight"
             : "landing"
-          : open.length === 0
+          : open.length === bare.length
             ? "wall"
             : railed(side)
               ? "open"
               : "omitted";
-      out.sides.push({ of: `flight ${i + 1}`, side, against });
+      const past = railed(side) && bare.length > 0 ? { past: bare } : {};
+      out.sides.push({ of: `flight ${i + 1}`, side, against, ...past });
       if (!railed(side)) continue;
       const ra = Math.round(cc - railW / 2);
       const lean = Math.ceil((slope * bb) / 2) + MM;

@@ -1414,7 +1414,10 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
       return f !== undefined && f.under(p) > (c.keep as number);
     };
     const free = among.some((c, k) => !kept[k] && faceAt(p, [c]) !== undefined);
-    return among.filter((c, k) => !kept[k] || (!free && risen(c)));
+    // Nor where it shares the wall with that other: the higher has it (card RM9.493).
+    const open = competingRoofs && free ? among.flatMap((c, k) => (kept[k] ? [] : (faceAt(p, [c]) ?? []))) : [];
+    const shares = (c: Cover): boolean => open.some((f) => competing(c.faces[0] as Face, f));
+    return among.filter((c, k) => !kept[k] || (risen(c) && (!free || shares(c))));
   };
   // Ordinary overlapping roofs keep declaration order. Only neighbours sharing a wall
   // compete for it. Each cell lies inside a single face of each participating roof.
@@ -1444,16 +1447,16 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
     const lines: Line[] = [];
     for (const cell of cells) {
       const at = centreOf(cell, pts);
-      const available = shaping(among, at);
-      const first = faceAt(at, available);
-      if (!first) continue;
-      for (const c of available) {
-        const other = faceAt(at, [c]);
-        if (!other || !competing(first, other)) continue;
-        const diff: Face = { ...first, under: (p) => first.under(p) - other.under(p) };
-        const line = contour(diff, 0, [cell], pts);
-        if (line) lines.push(line);
-      }
+      // Every two of them: where the first is under both others, those two can still trade height (card RM9.493).
+      const faces = shaping(among, at).flatMap((c) => faceAt(at, [c]) ?? []);
+      faces.forEach((first, i) => {
+        for (const other of faces.slice(i + 1)) {
+          if (!competing(first, other)) continue;
+          const diff: Face = { ...first, under: (p) => first.under(p) - other.under(p) };
+          const line = contour(diff, 0, [cell], pts);
+          if (line) lines.push(line);
+        }
+      });
     }
     let out = cells;
     for (const line of distinct(lines)) out = cutCells(out, line, pts);

@@ -66,6 +66,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The hosted viewer keeps clicks in order when the clock moves back, rejects future reminders on opening and clears outdated cancellation advice. A late ID after interrupted input no longer labels the next call. Symbol cases compare vertices at each export's precision. In the playground, selecting a 3D element inside an `if` links to the statement that drew it (RM9.494).
 - `describe --level` no longer gives a storey the lowest one's `zones`, `instances` or `roof_windows` when it has none of its own (card AF33); the library's `describeLevel` too. `describe --room` and `--zone` keep `freedom.walls`, whose absence says that no wall is derived, and `describe --select keeps` is accepted.
 - The [examples page](https://archlang.uk/examples) now includes the text of distant drawings when you follow a link within the docs. Going forward to the page again keeps preview images lazy (RM9.488).
 - Card RM9.470: `lint()` stops comparing furniture piece by piece at a counted limit and says so in the coverage report (`furniture-budget`); 5,000 pieces stacked on one spot gave 12.5 million overlap warnings. Declared `clear` zones are measured much faster in crowded plans. In a room with an outline of its own, a suggested fixture that would block a basin, sink or WC is moved along its wall, as in a rectangular room. `door on w1 at 10% width 800 wall w1` is told that `on w1` already names the wall.
