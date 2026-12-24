@@ -76,7 +76,7 @@ function viewLedger(
   const omitted = out.length > 1 || leftOut.length > 0 || left.length > 0;
   if (omitted)
     row("view", undefined, "left_out", "hides nothing: what stands behind it shows", "section-left-out-hides-nothing");
-  if (mesh.nodes.some((n) => n.part === "glass" && n.kind !== "roof"))
+  if (mesh.nodes.some((n) => n.part === "glass" && n.kind !== "roof") || windowsIn(solids).size > 0)
     row("view", undefined, "glass", "opaque", "section-glass-opaque");
   for (const r of roofStops) {
     const at = `(L${r.level})`;
@@ -93,7 +93,7 @@ function viewLedger(
   const cut = underSlope(leftOut);
   // A roof whose planes are left out is left out whole, its cheeks with it; where the view leaves it out, by the row
   // that says why.
-  const crossed = new Set(left.flatMap((l) => (l.kind === "roof" ? [`${l.id}(L${l.level})`] : [])));
+  const crossed = new Set(left.flatMap((l) => (l.kind === "roof" && !l.part ? [`${l.id}(L${l.level})`] : [])));
   const undrawn = new Set([
     ...crossed,
     ...leftOut
@@ -127,7 +127,9 @@ function viewLedger(
   for (const l of left) {
     const at = `(L${l.level})`;
     if (l.kind === "stair") row("stair", l.id, `geometry${at}`, { omitted: l.why }, "section-omits-stairs");
+    else if (l.kind === "roof" && l.part) once("roof", l.id, `dormer_sides${at}`, "section-omits-roof-cheek");
     else if (l.kind === "roof") row("roof", l.id, `planes${at}`, { omitted: l.why }, "section-omits-sloped-roof");
+    else if (l.kind === "window" && l.part) once("roof_window", l.id, `geometry${at}`, "section-omits-roof-window");
     else row(l.kind, l.id, `shape${at}`, { omitted: l.why }, "section-omits-not-collected");
   }
   if (draws.stairs) row("stair", undefined, "waist_mm", SECTION_WAIST_MM, "section-stair-waist-default");
@@ -139,6 +141,17 @@ function viewLedger(
 /** The plan with its pitched roofs and the walls up to them (`CollectedMesh.sloped`), as `sectionView` reads one. */
 export const withRoofs = (of: CollectedMesh): CollectedMesh | undefined =>
   of.sloped && { mesh: of.mesh, ...of.sloped, roofStops: [], sloped: of.sloped };
+
+/** The same with what is built round those roofs (`CollectedMesh.detailed`); `undefined` where nothing is. */
+export const withDetails = (of: CollectedMesh): CollectedMesh | undefined =>
+  of.detailed && { mesh: of.mesh, ...of.detailed, roofStops: [], sloped: of.detailed };
+
+/** The part of a roof that is none of its planes a solid is of (`Solid.whole`): a dormer's side or a roof window. */
+const isDetail = (s: { key: string; whole?: string }): boolean => s.whole !== undefined && s.whole !== s.key;
+
+/** The roof windows among `solids`, by storey and id. */
+export const windowsIn = (solids: readonly Solid[]): Set<string> =>
+  new Set(solids.flatMap((s) => (isDetail(s) && s.kind === "window" ? [`${s.id}(L${s.level})`] : [])));
 
 /**
  * What `view` shows of the plan whose mesh and solids were collected (`collectMesh`). Of a plan with a pitched roof it

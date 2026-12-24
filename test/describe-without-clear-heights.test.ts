@@ -14,6 +14,7 @@ import { describe as suite, expect, it } from "vitest";
 import { describeWithoutClearHeights } from "../src/describe.js";
 import { DESCRIBE_FACTS, type DescribeFact, describe } from "../src/index.js";
 import { defectCorpus, examples } from "./helpers/corpus.js";
+import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { worldFor } from "./helpers/world.js";
 
 type HandedIn = "symmetry" | "clearances" | "stairs" | "headroom" | "woflv";
@@ -38,17 +39,19 @@ suite("describeWithoutClearHeights", () => {
     expect(storeys.many, "multi-storey examples compared").toBeGreaterThan(0);
   }, 120_000);
 
-  it("is describe() with every fact it can read, and on a plan with a lining or with errors", () => {
+  it("is describe() with every fact it can read, and on a plan with a lining or with errors", async () => {
     expect(REST.length).toBe(DESCRIBE_FACTS.length - HANDED_IN.length);
     const sources = [GABLE, ...BROKEN, ...defectCorpus().map((f) => readFileSync(f, "utf8"))];
     for (const file of examples()) sources.push(readFileSync(file, "utf8"));
-    for (const src of sources)
+    for (const src of sources) {
       for (const opts of [{}, { facts: [] }, { facts: REST, wastePct: 10 }]) {
         const world = worldFor("examples");
         expect(JSON.stringify(describeWithoutClearHeights(src, { ...opts, world }))).toBe(
           JSON.stringify(describe(src, { ...opts, world })),
         );
       }
+      await yieldToEventLoop();
+    }
   }, 120_000);
 
   it("refuses a fact it cannot read, by name, whatever the source, where describe() answers", () => {

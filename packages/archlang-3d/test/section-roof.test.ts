@@ -7,7 +7,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { adaptPlan, drawView, type DrawnView, MAX_VIEW_LOOKS, type ViewAsk } from "../src/index.js";
 import { type CollectedMesh, collectMesh } from "../src/mesh/build.js";
 import type { Solid } from "../src/mesh/solids.js";
@@ -18,6 +18,22 @@ import { sectionView, withRoofs } from "../src/section/view.js";
 import type { Scene3D } from "../src/scene3d/types.js";
 import { EXAMPLES_LIST, STRESS_PLANS, WORLD } from "./corpus.js";
 import { check } from "./section-oracle.js";
+
+/**
+ * A dormer's sides, a slab's sloping edge and roof windows are drawn (card RM9.453), and a view with too many sloping
+ * parts for that is drawn without them and says so. `plain.on` takes that path for a small plan.
+ */
+const plain = vi.hoisted(() => ({ on: false }));
+vi.mock("../src/section/view.js", async (original) => {
+  const real = await original<typeof import("../src/section/view.js")>();
+  return {
+    ...real,
+    withDetails: (of: Parameters<typeof real.withDetails>[0]) => (plain.on ? undefined : real.withDetails(of)),
+  };
+});
+afterEach(() => {
+  plain.on = false;
+});
 
 const MM = 1000;
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "roofs");
@@ -604,11 +620,17 @@ describe("sloping parts that meet", () => {
     expect(sectionView(of, section("up", 3000)).bands).toHaveLength(409);
   });
 
-  it("a dormer's cheeks, the slab's wedge and the roof window are said not drawn; the thickness is said assumed", () => {
+  it("a dormer's cheeks, the slab's wedge and the roof window are said not drawn where they are not; the thickness is said assumed", () => {
     const assumed = "Pitched roofs are drawn solid at an assumed thickness of 150 mm, measured upright.";
     const cheeks = "Not drawn: the boards that close the sides of a dormer or of a wing's eaves (roofs: 1).";
     const wedge = "Not drawn: the sloping edge of the floor slab where it ends under a pitched roof (storeys: 1).";
     const at = (src: string): string[] => english(draw(src, { kind: "elevation", side: "left" }));
+    // Drawn (card RM9.453), and none is said missing.
+    for (const src of [D, H, fixture("window-gable")]) {
+      expect(at(src)).toContain(assumed);
+      expect(at(src).filter((n) => /boards|sloping edge|roof window/i.test(n))).toEqual([]);
+    }
+    plain.on = true;
     expect(at(D)).toEqual(expect.arrayContaining([assumed, cheeks]));
     expect(at(H)).toEqual(expect.arrayContaining([assumed, wedge]));
     expect(at(H)).not.toContain(cheeks);

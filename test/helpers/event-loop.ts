@@ -27,11 +27,14 @@ const realSetTimeout = globalThis.setTimeout;
  * The worker sends a task update as each test starts and ends, at most one per 100 ms; an update inside
  * that window waits on a 100 ms timer instead (vitest's `sendTasksUpdateThrottled`). So when a test
  * starts, the previous test's update may still await its reply, and this test's own update may still be
- * waiting on that timer. A synchronous stretch longer than 60 s from there fails the run (see
- * {@link yieldToEventLoop}), however often it yields later. This waits `ms` of real time (default
- * 500 ms) between two loop turns: the timer fires, its message goes, and the replies are read. The test
- * body sends nothing else until it ends, so a synchronous stretch of any length after this has nothing
- * waiting on a reply. Taken when this module loads, like `setImmediate`.
+ * waiting on that timer. Two loop turns around a real wait (default 500 ms) give the timer and
+ * replies a chance to run. A slow reply can still be outstanding. Like `setImmediate`, the timer
+ * is captured when this module loads.
+ *
+ * Use {@link yieldToEventLoop} between independent inputs. If a single synchronous call can take
+ * 60 s, also await the test context's `annotate(message)` immediately before that call.
+ * Vitest 3's `annotate` flushes task updates and awaits their replies via `finishSendTasksUpdate`
+ * (see the 900-window reissue in `test/sheet-annotations.test.ts`).
  */
 export async function settleWorkerRpc(ms = 500): Promise<void> {
   await yieldToEventLoop();

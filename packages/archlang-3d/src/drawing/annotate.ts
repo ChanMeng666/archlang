@@ -29,7 +29,7 @@ export const hasDemolishedRoofWindow = (rows: readonly Assumption[]): boolean =>
 
 export const DEMOLISHED_WALLS: Words = { zh: "未画待拆除的墙。", en: "Not drawn: walls to be demolished." };
 export const DEMOLISHED_ROOFS: Words = { zh: "未画待拆除的屋面。", en: "Not drawn: roofs to be demolished." };
-/** On the roof plan alone: a section or an elevation draws no roof window, one that stays included. */
+/** On the roof plan, and on a section or an elevation: each draws the roof windows that stay (card RM9.453). */
 export const DEMOLISHED_ROOF_WINDOWS: Words = {
   zh: "未画待拆除的天窗。",
   en: "Not drawn: roof windows to be demolished.",

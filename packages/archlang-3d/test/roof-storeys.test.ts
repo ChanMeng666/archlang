@@ -33,16 +33,18 @@ import { boundaries, boundaryPlans, outlined, outlinedAttic, outlines, wrapped }
 import { PIN_GENERATOR, PIN_TOOL } from "./pins.js";
 
 /** The path of a view with too many sloping parts to draw its pitched roofs (card RM9.452), taken where `on`. */
-const fallback = vi.hoisted(() => ({ on: false }));
+const fallback = vi.hoisted(() => ({ on: false, plain: false }));
 vi.mock("../src/section/view.js", async (original) => {
   const real = await original<typeof import("../src/section/view.js")>();
   return {
     ...real,
     withRoofs: (...a: Parameters<typeof real.withRoofs>) => (fallback.on ? undefined : real.withRoofs(...a)),
+    withDetails: (...a: Parameters<typeof real.withDetails>) => (fallback.plain ? undefined : real.withDetails(...a)),
   };
 });
 afterEach(() => {
   fallback.on = false;
+  fallback.plain = false;
 });
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "roofs");
@@ -719,20 +721,28 @@ describe("byte identity: a plan with no carried roof reads exactly what it read 
 /** How many plans the sweep compared when it was written: all it held (38 examples, 11 stress plans, 3 roof fixtures). */
 const AT_LEAST = 52;
 
-describe("with its roof drawn the attic's section and elevation leave out the slab's wedge alone", () => {
+describe("with its roof drawn the attic's section and elevation leave out nothing, or the slab's wedge alone", () => {
   it.each([
     { kind: "elevation", side: "left" },
     { kind: "section", at: "A" },
   ] as const)("$kind", (ask) => {
     const src = ATTIC.replace("  north up\n", "  north up\n  section A (4500,-1000)->(4500,8000) look east\n");
-    const d = drawView(src, ask, { world: WORLD });
-    if (!d.ok) throw new Error(`refused: ${d.refusal.code}`);
-    expect(d.notes.map((n) => n.en)).toEqual([
+    const notes = (): string[] => {
+      const d = drawView(src, ask, { world: WORLD });
+      if (!d.ok) throw new Error(`refused: ${d.refusal.code}`);
+      return d.notes.map((n) => n.en);
+    };
+    const WEDGE = "Not drawn: the sloping edge of the floor slab where it ends under a pitched roof (storeys: 1).";
+    const want = [
       "Pitched roofs are drawn solid at an assumed thickness of 150 mm, measured upright.",
       "Doors, windows and openings cut short or left out under a pitched roof or the slab above: 1.",
-      "Not drawn: the sloping edge of the floor slab where it ends under a pitched roof (storeys: 1).",
+      WEDGE,
       "The plan gives no ground level; it is taken as ±0.000.",
-    ]);
+    ];
+    // The slab's edge is drawn (card RM9.453), but where that is too much for the view.
+    expect(notes()).toEqual(want.filter((n) => n !== WEDGE));
+    fallback.plain = true;
+    expect(notes()).toEqual(want);
   });
 });
 
