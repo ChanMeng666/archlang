@@ -141,10 +141,16 @@ describe("the warning", () => {
     expect(of(edited(ringed(FULL), ["height 2570 slab 250", "slab 250"]))).toEqual([]);
   });
 
-  it("a valley is no line: the message gives the stretch that is one, and there is no fix", () => {
+  it("a wing that runs in bounds the line: the message gives each line's stretch, and there is no fix", () => {
     const [d, ...more] = of(edited(WING_ATTIC, ["at (0,6200) size 11500x3940", "at (0,4400) size 11500x7540"]));
     expect(more).toEqual([]);
-    expect(linesIn(d!)).toEqual(["y 5941.7 (x 0 to 5690)", "y 10398.3 (x 0 to 11500)"]);
+    // The wing's outer plane is at 2550 on its outer face, x 5690, and rises at 20° to this floor, 2570 up:
+    // 5690 + 20 / tan 20° = 5744.95 (RM9.485, decision on #2299).
+    expect(linesIn(d!)).toEqual([
+      "y 5941.7 (x 0 to 5744.95)",
+      "y 10398.3 (x 0 to 11500)",
+      "x 5744.95 (y 4400 to 5941.7)",
+    ]);
     expect(d!.hints![0]).toContain("along the stretch given");
     expect(d!.fixes).toBeUndefined();
     // Over the valley only, x 6000 to 11000 and clear of the far line, it is not past any.
@@ -880,8 +886,9 @@ describe("W_FLOOR_UNASSIGNED beside the line", () => {
     expect(of(src)).toEqual([]);
     const [d, ...more] = of(src, EMPTY);
     expect(more).toEqual([]);
-    // (11290 − 5690) × (5942 − 4610): what the wing's roof stands over, x to the inner face.
-    expect(d!.message).toContain("7.46 m²");
+    // (11290 − 5744.95) × (5942 − 4610) = 7.386 m²: what the wing's roof stands over above this floor, from its own
+    // 0 m line, 5690 + 20 / tan 20°, to the inner face (RM9.485, decision on #2299).
+    expect(d!.message).toContain("7.39 m²");
   });
 
   describe("beside a mono-pitch wing too low to stand under (card RM9.435)", () => {

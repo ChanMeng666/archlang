@@ -47,7 +47,8 @@ const ON: [string, string][] = [
   ["inline:gable-attic", "febf7909045a4a26acb56c2e2a005b2e0afbe08d4c0c023dce7c26e44d65a40d"],
   // RM9.314 (owner ruling RM-D343): the hall's floor under the wing's lining goes to the 2 m band (11.93 to 7.21 m² under it), the 2.00 m line turns at the wing, the wing's ridge ends at its valleys (was 3a0657aa)
   // RM9.475 (owner decision on #2270): the attic reads the wing's roof too, so 0.44 m² of it goes to the 1 m band (19.97 to 20.42 m²) and its 1 m line turns at the wing; nothing else moves (was d2b527f8)
-  ["inline:wing-attic", "ecb7230f5211b34f2ecaa51235976f1ecf82ac5ea3d86780c27f26d4ae810b60"],
+  // RM9.485 (decision on #2299): the wing's ridge is drawn on the attic page too; less the ridges, nothing moves (was ecb7230f)
+  ["inline:wing-attic", "0c9e69ece64edb2c78eb74cd304cd3a881e65faab03c0769a8639906d31a6617"],
   ["inline:section-attic", "89c9e5e282c6452c13723b3d31ff452ff9162334e40b18a486a76a9f9e0233ec"],
   ["inline:low-attic", "7db56388b0a6cc392b03ec6e398bc55a581c6a6f17fa475b1e21c013bd7b63bf"],
   // RM9.200 wide rule: each room with no lining on a storey with no measured headroom is named (was f0da9476)
@@ -78,14 +79,17 @@ suite("the ridge carried onto an attic page — the byte-identity law", () => {
   });
 
   it.each(WITHOUT_RIDGES)(
-    "%s: less the attic's ridge, what the page gave before; the attic writes no roof, and one ridge is drawn",
+    "%s: less the attic's ridge, what the page gave before; the attic writes no roof, and one ridge is drawn for each roof over it",
     (name, digest) => {
       const src = PLANS.get(name)!;
       expect(withoutRidgesDigest(API, src, ATTIC)).toBe(digest);
       const attic = resolvePlan(src).levels.find((l) => l.level === ATTIC)!;
       expect(attic.ir.elements.filter((e) => e.kind === "roof")).toEqual([]);
       const page = compile(src, { noCache: true, overlays: ["headroom", "woflv"] }).pages!;
-      expect(page.find((p) => p.level === ATTIC)!.scene.nodes.filter(isRidge)).toHaveLength(1);
+      expect(page.find((p) => p.level === ATTIC)!.scene.nodes.filter(isRidge)).toHaveLength(
+        // The main roof's, and the wing's that runs into it (RM9.485, decision on #2299).
+        name === "inline:wing-attic" ? 2 : 1,
+      );
     },
   );
 });
