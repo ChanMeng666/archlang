@@ -1118,7 +1118,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         flag: "--expected-hash",
         arg: "<sha256>",
         description:
-          "required: the SHA-256 of the file this change was chosen from (`source_hash` in a --json result); any other bytes are refused with E_STALE_SOURCE (exit 4)",
+          "required: the SHA-256 of the file this change was chosen from, the `source_hash` that `archlang fmt <file.arch> --json` gives without writing; any other bytes are refused with E_STALE_SOURCE (exit 4)",
       },
       {
         flag: "--lock",
@@ -1130,7 +1130,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
     input: "<file.arch>",
     output:
-      "the new source on stdout and a report on stderr; the file is never written. --json: { ok, written: false, target, reads?, span (UTF-8 bytes), span_unit, old, replacement, source, before_mm, after_mm, impact, locks, source_hash, output_hash }, or { ok: false, written: false, reason, … } with no new source (exit 2)",
+      "the new source on stdout and a report on stderr; the file is never written. Redirect stdout to another file, never onto the plan itself: the shell empties it before it is read. A broken hard `keep` does not stop the edit: the report's first line counts them, also under --quiet, and --json lists them in `impact.keeps.broke`. --json: { ok, written: false, target, reads?, span (UTF-8 bytes), span_unit, old, replacement, source, before_mm, after_mm, impact, locks, source_hash, output_hash }, or { ok: false, written: false, reason, … } with no new source (exit 2)",
     examples: [
       {
         cmd: "archlang edit old.arch --room r_hall --set size.w=3200 --old 3000 --via split --expected-hash <sha256> --lock r_main,w_main --json",

@@ -1,14 +1,25 @@
 /**
  * `edit` — change one room's width by replacing one number, through the library's `edit()` (card AF13),
  * and hand the new source back. It never writes a file and takes no flag that would: whoever holds the
- * plan decides whether to keep the result. The MCP tool of the same name gives the same answer, with
- * `source_hash` and `output_hash`; `test/cli-edit.test.ts` compares the two case by case.
+ * plan decides whether to keep the result. Once a request reaches the library, `--json` is the MCP `edit`
+ * tool's answer, `source_hash` and `output_hash` included (`test/cli-edit.test.ts` compares the two case
+ * by case), except that:
+ *  - a plan with an `import` is refused without `diagnostics`. The library compiles without a file system,
+ *    so they say that the module cannot be found, which is false of a file beside the plan;
+ *  - a file that is not UTF-8 is refused as `invalid-text`, a fault of the source. MCP receives text;
+ *  - no reply is refused for its size.
+ * These never reach the library here:
+ *  - another revision of the file is `E_STALE_SOURCE` with exit 4, as in every command that takes
+ *    `--expected-hash`; it carries `written` and MCP's `reason`, but no `locks`;
+ *  - an empty `--lock`, a malformed hash and an empty `--room`, `--set`, `--old` or `--via` are bad usage
+ *    (exit 3), where MCP answers with the library's refusal.
  */
 
 import { diagnosticToJson, edit, parseLockList } from "../index.js";
 import type { EditRequest, EditResult } from "../index.js";
 import { type Args, type CliIo, EXIT, emitDiagnosticsHuman, emitJson, hasErrors, usageErrorFor } from "./io.js";
 import { readGuarded, sha256Hex } from "./source-hash.js";
+import { plural } from "./summary.js";
 
 type Refusal = Extract<EditResult, { ok: false }>;
 type Report = NonNullable<Refusal["impact"]>;
@@ -102,6 +113,12 @@ function comparison(r: EditResult): string[] {
   return lines;
 }
 
+/**
+ * How many hard keeps the edit touched and leaves broken. They do not stop it. A keep that reads the
+ * parameter is refused before this, so none is ever listed as added or under two grades.
+ */
+const brokenKeeps = (r: EditResult): number => (r.impact?.keeps?.broke ?? []).filter((k) => k.grade === "hard").length;
+
 /** `edit <file.arch>`: exit 0 with the new source, 2 on a refusal, 3 on bad usage, 4 on a changed file. */
 export function cmdEdit(args: Args, io: CliIo): number {
   const usage = (message: string): number => usageErrorFor(io, "edit", message);
@@ -118,11 +135,13 @@ export function cmdEdit(args: Args, io: CliIo): number {
   // A flag with no value after it is an own `undefined`: refused, never read as absent.
   if (!via && Object.hasOwn(args, "via")) return usage("--via needs the name of a top-level `let`");
   if (!Object.hasOwn(args, "expectedHash"))
-    return usage("edit needs --expected-hash <sha256>, the `source_hash` of the file this change was chosen from");
+    return usage(
+      "edit needs --expected-hash <sha256>, the `source_hash` that `archlang fmt <file> --json` gave for the text this change was chosen from",
+    );
   const lock = Object.hasOwn(args, "lock") ? parseLockList(args.lock ?? "") : undefined;
   if (lock?.length === 0) return usage("--lock takes ids separated by commas (e.g. --lock entry,w1)");
 
-  const read = readGuarded(io, args, "edit", input);
+  const read = readGuarded(io, args, "edit", input, { written: false, reason: "changed-draft" });
   if ("code" in read) return read.code;
   const { source, hash } = read;
   const request: EditRequest = { room, set, old, ...(via ? { via } : {}), ...(lock ? { lock } : {}) };
@@ -140,15 +159,22 @@ export function cmdEdit(args: Args, io: CliIo): number {
       return EXIT.OK;
     }
     io.stdout.write(r.source);
-    if (!args.quiet) {
-      const name = r.target.via === undefined ? "" : ` through \`${r.target.via}\``;
-      const head = `✓ ${room}: ${r.before_mm} → ${r.after_mm} mm between wall centrelines${name}; ${input} is not written`;
+    const name = r.target.via === undefined ? "" : ` through \`${r.target.via}\``;
+    const broken = brokenKeeps(r);
+    const keeps = broken === 0 ? "" : `; ${plural(broken, "hard keep")} broken`;
+    const head = `${broken === 0 ? "✓" : "⚠"} ${room}: ${r.before_mm} → ${r.after_mm} mm between wall centrelines${name}${keeps}; ${input} is not written`;
+    if (args.quiet) {
+      // The exit code is 0 all the same, so this line is the only sign of it.
+      if (broken > 0) io.stderr.write(`${head}\n`);
+    } else {
       io.stderr.write(`${[head, ...comparison(r), `  sha256 of the new source: ${outputHash}`].join("\n")}\n`);
     }
     return EXIT.OK;
   }
 
-  const { ok, side, diagnostics, impact, ...rest } = r;
+  const { ok, side, impact, diagnostics: raised, ...rest } = r;
+  // The library reads no file, so on a plan with an `import` it reports the module as not found.
+  const diagnostics = r.reason === "imports" ? undefined : raised;
   if (args.json) {
     const plan = !lossless || (side === "parent" && PLAN_REASONS.has(r.reason));
     emitJson(

@@ -1061,12 +1061,12 @@ ${CONTROL_MARK}${ENUMS_MARK}
 ## CLI loop
 
 Every command takes \`--json\` (structured result on **stdout**, human messages on **stderr**) and
-reads a file or, except \`edit\`, stdin (\`-\`). Exit codes: ${exitLines}.
+reads a file or stdin (\`-\`; not \`edit\`/\`watch\`). Exit codes: ${exitLines}.
 Every \`arch\` in this spec means the \`archlang\` CLI: coreutils owns \`arch\` on Linux, macOS and Git Bash.
 
 ${cliLines}
 
-Key flags:
+Flags:
 
 \`\`\`text
 arch compile plan.arch -o out.svg --json  # JSON: { ok, diagnostics, summary }. -f txt = zero-dep ASCII plan, dxf = blocks

@@ -6,8 +6,8 @@ Every `archlang` command, flag, format and exit code — generated from the same
 manifest that `archlang manifest --json` serves, so this page cannot fall behind the CLI.
 
 The CLI is ArchLang's **primary agent interface**. Every command takes `--json` (structured
-result on **stdout**, human messages on **stderr**), and every command that reads source
-accepts a file path or `-` for stdin.
+result on **stdout**, human messages on **stderr**), and a command whose input
+shows `-` also reads stdin.
 
 ```bash
 npx -y @chanmeng666/archlang help        # zero-install
@@ -667,7 +667,7 @@ $ archlang reroll plan.arch --write --json
 
 change one room's width in the source text, checked against the plan and the locks you name
 
-**Input:** `<file.arch>` · **Output:** the new source on stdout and a report on stderr; the file is never written. --json: { ok, written: false, target, reads?, span (UTF-8 bytes), span_unit, old, replacement, source, before_mm, after_mm, impact, locks, source_hash, output_hash }, or { ok: false, written: false, reason, … } with no new source (exit 2)
+**Input:** `<file.arch>` · **Output:** the new source on stdout and a report on stderr; the file is never written. Redirect stdout to another file, never onto the plan itself: the shell empties it before it is read. A broken hard `keep` does not stop the edit: the report's first line counts them, also under --quiet, and --json lists them in `impact.keeps.broke`. --json: { ok, written: false, target, reads?, span (UTF-8 bytes), span_unit, old, replacement, source, before_mm, after_mm, impact, locks, source_hash, output_hash }, or { ok: false, written: false, reason, … } with no new source (exit 2)
 
 | Flag | Does |
 | --- | --- |
@@ -675,7 +675,7 @@ change one room's width in the source text, checked against the plan and the loc
 | `--set <size.w=mm>` | the new width between wall centrelines, whole mm in digits only (`size.w=3200`) |
 | `--old <mm>` | the width as written now; refused when the file says another number |
 | `--via <name>` | the top-level `let` the width reads, when it is a name: that `let` changes, and all that reads it can move |
-| `--expected-hash <sha256>` | required: the SHA-256 of the file this change was chosen from (`source_hash` in a --json result); any other bytes are refused with E_STALE_SOURCE (exit 4) |
+| `--expected-hash <sha256>` | required: the SHA-256 of the file this change was chosen from, the `source_hash` that `archlang fmt &lt;file.arch&gt; --json` gives without writing; any other bytes are refused with E_STALE_SOURCE (exit 4) |
 | `--lock <id[,id…]>` | written ids that must not change; the edit is refused when one does or cannot be checked |
 | `--json` | structured result on stdout, messages on stderr |
 | `--quiet, -q` | suppress human messages on stderr |

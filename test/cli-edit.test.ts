@@ -77,7 +77,13 @@ async function both(source: string, r: Request): Promise<Out> {
   const run = await untouched(at, [...argv(at.file, r, hash), "--json"]);
   const out = JSON.parse(run.stdout) as Out;
   const reply = await client.callTool({ name: "edit", arguments: { source, expected_hash: hash, ...r } });
-  expect(out).toEqual(JSON.parse((reply.content as Array<{ text: string }>)[0]!.text));
+  const mcp = JSON.parse((reply.content as Array<{ text: string }>)[0]!.text) as Out;
+  // The one difference: the library's diagnostics on a plan with an `import` are not true of a file.
+  if (mcp.reason === "imports") {
+    expect(mcp.diagnostics).toBeDefined();
+    delete mcp.diagnostics;
+  }
+  expect(out).toEqual(mcp);
   expect(run.status).toBe(out.ok ? 0 : 2);
   expect(run.stderr).toBe("");
   expect(out).toMatchObject({ written: false, source_hash: hash });
@@ -247,6 +253,8 @@ it("refuses another revision with exit 4 before it computes anything, where the 
     expect(out).toMatchObject({
       ok: false,
       code: "E_STALE_SOURCE",
+      written: false,
+      reason: "changed-draft",
       error_kind: "arguments",
       expected_hash: sha256(sketch),
       source_hash: sha256(now),
@@ -319,6 +327,46 @@ it("exits 3 on bad usage, with nothing on stdout: no value, a repeated value, st
   expect(edit.flags.map((f) => f.flag)).toEqual([
     ...["--room", "--set", "--old", "--via", "--expected-hash", "--lock", "--json", "--quiet"],
   ]);
+});
+
+it("refuses a plan with an `import` for the import, not for a module that stands beside it", async () => {
+  const source = `import "lib.arch": cell\n${plan(room)}`;
+  const dir = scratch("arch-edit-import-");
+  const file = join(dir, "plan.arch");
+  writeFileSync(file, source);
+  writeFileSync(join(dir, "lib.arch"), "component cell() { column at (0,0) size 200x200 }\n");
+  // A valid plan: the CLI itself reads the module.
+  expect((await runArch(["validate", file, "--json"], { cwd: dir })).status).toBe(0);
+  const args = argv(file, R, sha256(source));
+  const human = await runArch(args, { cwd: dir });
+  expect([human.status, human.stdout]).toEqual([2, ""]);
+  expect(human.stderr).toMatch(/^✗ .* not edited \(imports\): .*\n$/);
+  const json = await runArch([...args, "--json"], { cwd: dir });
+  expect(json.status).toBe(2);
+  expect(json.stdout).not.toContain("E_IMPORT_NOT_FOUND");
+  const out = JSON.parse(json.stdout) as Out;
+  expect(out).toMatchObject({ ok: false, written: false, reason: "imports", error_kind: "source" });
+  expect(out).not.toHaveProperty("diagnostics");
+});
+
+it("counts the hard keeps it leaves broken in the first line, which --quiet keeps", async () => {
+  const keeps = (...lines: string[]) => plan([room, ...lines].join("\n"));
+  const first = async (source: string, ...more: string[]) => {
+    const at = seed(source);
+    const run = await untouched(at, [...argv(at.file, R, sha256(source)), ...more]);
+    expect([run.status, run.stdout]).toEqual([0, source.replace("3000x", "3200x")]);
+    return run.stderr;
+  };
+  const two = keeps("keep fixed r.right at 3000", "keep fixed r.right at 2900", "keep fixed r.left at 0");
+  const said = /^⚠ r: 3000 → 3200 mm between wall centrelines; 2 hard keeps broken; .* is not written\n/;
+  expect(await first(two)).toMatch(said);
+  expect(await first(two, "--quiet")).toMatch(new RegExp(`${said.source}$`));
+  expect((await both(two, R)).impact).toMatchObject({ keeps: { broke: [{ grade: "hard" }, { grade: "hard" }] } });
+  // A soft keep fails no gate, and one that holds says nothing.
+  for (const fine of [keeps("keep fixed r.right at 3000 soft"), keeps("keep fixed r.left at 0"), keeps()]) {
+    expect(await first(fine)).toMatch(/^✓ /);
+    expect(await first(fine, "--quiet")).toBe("");
+  }
 });
 
 it("exits 1 on a file it cannot read", async () => {
