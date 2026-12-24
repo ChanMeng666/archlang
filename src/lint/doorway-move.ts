@@ -86,7 +86,7 @@ export function doorwayMoves(
     return { lo: Math.min(p, q), hi: Math.max(p, q) };
   };
   const furniture = on ? [] : ctx.furniture;
-  const columns = approachColumns(ctx).whole();
+  const columns = approachColumns(ctx).standing();
   if (columns === null) return [];
   for (const r of [...furniture.filter(counts).map(rectOf), ...columns.map((c) => c.rect)]) {
     const [c0, c1] = horiz ? [r.y, r.y + r.h] : [r.x, r.x + r.w];

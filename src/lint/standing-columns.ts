@@ -160,14 +160,16 @@ export interface ApproachColumns {
   /** The parts clear of the walls that stand in this landing, in source order; `null` when they could not
    *  all be read. A part that only touches it is clear of it. */
   inside(landing: BBox): ColumnPart[] | null;
-  /** Every column whole, for a doorway moved along its wall: the walls are cut at the openings' present
-   *  places, so a column inside the wall has no part there yet. `null` when the allowance is short. */
-  whole(): readonly ColumnPart[] | null;
+  /** Every part clear of the walls, for a doorway moved along its wall; `null` when they could not all be
+   *  read. A column inside the wall has none: {@link LeafColumns.offDoorway} asks for it at the new place. */
+  standing(): readonly ColumnPart[] | null;
+  /** Has a read come up short so far, so that nothing found does not mean nothing there? */
+  unread(): boolean;
   /** File what went unread. Call it when the rule is done. */
   file(): void;
 }
 
-const CLEAR: ApproachColumns = { inside: () => [], whole: () => [], file: () => {} };
+const CLEAR: ApproachColumns = { inside: () => [], standing: () => [], unread: () => false, file: () => {} };
 
 const APPROACH = new WeakMap<LintContext, ApproachColumns>();
 
@@ -177,15 +179,16 @@ export function approachColumns(ctx: LintContext): ApproachColumns {
   let read = APPROACH.get(ctx);
   if (!read) {
     const allowance = pairAllowance(ctx.building.planSteps);
-    const all = wholeColumns(ctx.columns);
     const paid = <T>(from: readonly T[]): readonly T[] | null =>
       allowance.refused.size === 0 && allowance.take(pairReads(from.length)) ? from : null;
+    const standing = (): readonly ColumnPart[] | null => {
+      const { parts, stop } = floorColumns(ctx);
+      return stop ? null : paid(parts);
+    };
     read = {
-      inside: (landing) => {
-        const { parts, stop } = floorColumns(ctx);
-        return stop ? null : (paid(parts)?.filter((p) => rectsOverlap(landing, p.rect)) ?? null);
-      },
-      whole: () => paid(all),
+      inside: (landing) => standing()?.filter((p) => rectsOverlap(landing, p.rect)) ?? null,
+      standing,
+      unread: () => allowance.refused.size > 0 || floorColumns(ctx).stop !== undefined,
       file: () => {
         fileSkips(ctx, allowance);
         const { stop } = floorColumns(ctx);

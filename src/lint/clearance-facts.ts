@@ -343,16 +343,15 @@ function doorwayFacts(ctx: LintContext): DoorwayFact[] {
     const raised = c.kind === "door" && c.on !== undefined;
     const area = doorLandingRect(c, depth);
     const parts = area && approachColumns(ctx).inside(area);
-    if (raised && !parts?.length) return { ...base, approach: null, unmeasured: "landing" };
+    if (raised && (area === null || parts?.length === 0)) return { ...base, approach: null, unmeasured: "landing" };
     if (area === null) return { ...base, approach: null, unmeasured: "host" };
-    const unread = parts ? {} : { columns_unread: true as const };
     if (c.kind === "opening" && c.width > DOORWAY_WIDTH_MM) {
       const pieces = ctx.furniture.filter((f) => !isServiceCounter(f.category));
       const block = openingBlock(c, depth, [...pieces.map(rectOf), ...(parts ?? []).map((p) => p.rect)])!;
       const columns = [...new Set((parts ?? []).map((p) => p.column.id))];
       return {
         ...base,
-        approach: { need_mm: len(depth), blocked_by: null, ...unread },
+        approach: { need_mm: len(depth), blocked_by: null, ...(parts ? {} : { columns_unread: true as const }) },
         stretch: {
           clear_mm: len(block.stretch),
           need_mm: len(DOORWAY_WIDTH_MM),
@@ -374,7 +373,8 @@ function doorwayFacts(ctx: LintContext): DoorwayFact[] {
               ...(hit.blocker.kind === "column" ? { kind: "column" as const } : {}),
             }
           : null,
-        ...unread,
+        // Asked after the read above, which takes from the same allowance.
+        ...(parts && !approachColumns(ctx).unread() ? {} : { columns_unread: true as const }),
       },
     };
   };
