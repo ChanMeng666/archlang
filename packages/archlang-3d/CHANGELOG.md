@@ -98,6 +98,7 @@
 
 ### Fixed
 
+- Several pitched `roof polygon` outlines on one storey can now cover an attic room together, so its gables follow the slopes and it needs no extra flat roof (RM9.465 and RM9.448 item 5, #2065, reported by SunboX).
 - Each winder is now a tapered slab, so a door below the turn is visible in the 3D preview (#2262, reported by
   SunboX, RM9.476). Its depth is the greater of the stringer's depth below the nosing line and one riser rounded
   up to a whole micrometre. The slab never extends below the finished floor. The walk still blocks the whole

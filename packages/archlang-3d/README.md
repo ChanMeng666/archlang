@@ -134,12 +134,15 @@ counts. Without any wall the roof lies at the storey height. `assumptions` says 
 When at least one roof has planes and the roofs together cover less than half the footprint, the assumed
 flat roof covers the footprint outside those planes and stays over walls that keep the storey height.
 A roof whose eaves are on one storey also shapes the storeys above that it rises past: their walls without a
-`height` end at its underside, and no flat roof is assumed under it. A `roof polygon` does so inside its
-outline when it has planes (`pitch` with `ridge`, `rise` or `edges`), covers at least one whole room of the
-storey above that no nearer roof covers, rises at least its own thickness (150 mm) above that room's floor, and every
-storey from its own up to the one below that room has a written `height`. Whatever else it lies over keeps its walls and
-its assumed flat roof: a room it covers in part or is too low over, and floor with no `room` drawn, by the same rule.
-A flat canopy, a porch or a polygon over half of a room leaves the storey above as it is. `assumptions` says which roof was read (`roof-over-storey-above`) and which was not
+`height` end at its underside, and no flat roof is assumed under it. A pitched `roof polygon` acts inside its outline when it covers a whole
+room that no nearer roof covers. If no single polygon qualifies, several on the same storey can cover the
+room together. Overlaps count once. At most 1 cm² of the room may remain uncovered. The preview tries
+leaving out redundant pieces in reverse declaration order, so a porch inside the covered area can stay out.
+Each contributing polygon needs planes (`pitch` with `ridge`, `rise` or `edges`). Its underside must reach
+at least 150 mm above the floor somewhere over that room. Every storey from its own up to the one below
+the room needs a written `height`. A room left partly open or under roofs too low to qualify keeps its
+walls and assumed flat roof. The same coverage rule applies to floor with no `room` drawn once a room
+has qualified the roofs. `assumptions` says which roof was read (`roof-over-storey-above`) and which was not
 (`roof-over-storey-above-not-read`, and `roof-polygon-carry-allowance` where a plan has too many roofs and rooms to
 compare). The core's clear heights read a `roof overhang` alone.
 Under a declared plane, including one carried from below, the flat roof leaves rooms, walls cut by the
