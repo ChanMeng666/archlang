@@ -1213,7 +1213,7 @@ the key is absent. Lengths are whole millimetres, rounded as the messages round 
 | `tall_units[]` | `W_FURNITURE_OVER_WINDOW` | per window the unit stands in front of: `covered_mm` along the span, `across_mm` into the band |
 | `low_units[]` | `W_FURNITURE_OVER_WINDOW` | the pieces standing against a `sill 0` window, with the same rows as `tall_units[]` (a cooking surface is not one; a long `island` is, measured on its whole outline, while `hobs[]` lists it with that window marked `under` when its hob plate stands in front of it); the key is absent when there are none |
 | `hobs[]` | `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP` | each cooking surface, and each long `island` (its drawn hob plate): per window band the hob reaches, `covered_mm`, `across_mm`, `off_face_mm` (the piece's side nearest the host, past the wall's face) and `under` (the rule's reading); `tall_unit_gap`, the nearest tall unit inside a side's landing |
-| `doorways[]` | `W_DOORWAY_BLOCKED`, `W_PATH_TOO_NARROW` | `width_mm`, `clear_width_mm` (the access graph's), `approach` (`need_mm`, `blocked_by` with the depth left from the wall's face); a cased opening wider than a doorway adds `stretch` (the longest clear stretch, against 1200 mm); `approach: null` with `unmeasured` (`garage`, `landing` for a door on a stair landing, `host`) when it is not read |
+| `doorways[]` | `W_DOORWAY_BLOCKED`, `W_PATH_TOO_NARROW` | `width_mm`, `clear_width_mm` (the access graph's), `approach` (`need_mm`, `blocked_by` with the depth left from the wall's face, and `kind: "column"` for a column; `columns_unread: true` when a storey has too many columns to read, or a plugin draws one with no size); a cased opening wider than a doorway adds `stretch` (the longest clear stretch, against 1200 mm, with `columns` where some stand in it); `approach: null` with `unmeasured` (`garage`, `landing` for a door on a stair landing with no column in front of it, `host`) when it is not read |
 | `furniture[]` | `W_FURN_CLEARANCE` | each piece of furniture (`id`, `category`, `room`) and `catalogue_front_mm`, the front clearance the catalogue lists for its category, read through the function the rule reads; the key is absent when the catalogue lists none, never `0`; the row list is absent when the storey has no furniture. It is what the catalogue lists: not a building standard, and not a finding that the piece fits. Nor does the rule say the space in front is free: `W_FURN_CLEARANCE` reports a freestanding piece standing in that depth and, in front of a kitchen sink, basin or WC, two kinds that need a wall: a washer, dryer, dishwasher, fridge or stove, and a sanitary fixture or worktop that leaves less than 330 mm at the middle of the front. It never reports a rug or other underlay, an overhead piece, a wall or a door leaf, so no warning does not mean the space is clear. A declared `clear front` at least as deep takes the number's place: `W_FURN_CLEAR_FRONT` judges that piece, and the declared depth is in `describe().furniture[].clear` |
 | `stairs[]` | `W_STAIR_NO_LANDING`, `W_STAIR_TOO_STEEP` | `run_mm`, `min_run_mm` (on a `dir up` flight of a plan that authors heights; on a block stair whose flights cannot hold the goings whole, their run once lengthened to hold them), and per landing this storey owes, `end` (`foot`, `head`, or `turn` for a landing between a block stair's flights, its shorter leg, on the stop the climb starts from), `need_mm`, `clear_mm` and `by` (a wall, a void, `no-floor`, `own-piece`, or `landing-end` where a landing between the flights simply stops); `null` past the stair rules' work budget |
 
@@ -1483,6 +1483,7 @@ another room, but must take no more than half of its own, and have no door, wind
 inside. A wall that carries a roof
 or surrounds the roof's bearing ring is never a flue. A recognised flue contributes no area
 and no contour lines.
+This area calculation accepts an `exterior` wall or an unwritten height, while the 3D preview opens a roof only for an independent non-exterior ring with a written height that clears the full roof thickness.
 
 The rule does not recognise a ring made of several walls, a chimney written only on the storey
 below, or a solid ring whose inside closes up. A solid ring has no enclosed floor to distinguish
@@ -1741,9 +1742,9 @@ plan's units are always mm, or `4.5m`); any other name, a
 value-function, a `let` declared twice or reassigned, or a value that is not one number is
 refused with `E_SET_OVERRIDE` (exit 2). `--against` compares the input (the new version) with an
 older file. By default the report exits 0 even when the edit breaks a check.
-With `--lock shell`, a change to the named wall's line, thickness, height, material, hatch scale or
-hatch angle exits 2, even one that leaves no wall row in `changed[]`, such as a move of 10 mm or less.
-Its category, `status` and `retaining` side are not read.
+With `--lock shell`, a change to the named wall's line, thickness, height, material, hatch scale,
+hatch angle, category, `status` or `retaining` side exits 2, even one that leaves no wall row in
+`changed[]`, such as a move of 10 mm or less. A wall with no `status` reads as `existing`.
 
 It is built on two existing facts: `diffPlans`' room, opening and wall deltas, and the `depends`
 rows above. The main sections are listed below.
@@ -1857,7 +1858,10 @@ First check `ok`. If false, neither a translation nor the section is available.
 Otherwise read each old id **once** against the original list. Following the arrows in
 sequence would send both doors to the last one. `reused: true` flags another occupant
 of the old spelling. The existing `changed[]` compares doors by id, so it
-reports `door_2` moving 2000 mm left here. Locks still require written ids.
+reports `door_2` moving 2000 mm left here. Such a row has `by_number: true`: the two
+versions number the doors differently, so it may compare two different doors. The text
+says so after `Changed`. Windows and cased openings are marked the same way. Locks still
+require written ids.
 
 Check for `{"status":"undecided","reason":"budget"}` first. It refuses **every**
 id. Otherwise **no row** for an old address means the comparison kept the same
@@ -2192,6 +2196,14 @@ A roof that only comes up to the wall's face is not over it, so a door towards i
 Under a `roof polygon`, a wing is told from the rooms drawn. Without them a door in a block's own wall is
 judged under that block's roof, even where it leads into a link.
 
+On a storey whose own roofs declare no planes, both rules read the roof of the storeys below instead, the
+surface [`headroom` reads there](#an-attic-under-a-lower-storeys-roof), and the message names its level.
+One warning is given for each roof: `W_OPENING_ABOVE_LINING` where the declared lining rises above this floor,
+else `W_OPENING_ABOVE_ROOF`, read to the roof's outer surface. The roof must stand over the room the opening
+belongs to: a window that looks out over a wing's roof is not under it. Between a room under the roof and one
+that is not, or with no room drawn and the roof on one side only, a head above it is a `roof-junction`. A roof
+with planes that is not carried up, over the opening or its room, is `roof-not-carried`, whatever other roof is read there. On a storey with declared planes of its own, only those are read.
+
 Two clearance rules read furniture against its surroundings, from the drawn shapes.
 `W_WC_SIDE_CLEARANCE` fires when a WC's centreline is nearer than the ruleset's
 `wcSideClearanceMm` (400 mm by default) to a wall face, a `column` or a piece standing beside the pan, measured
@@ -2229,7 +2241,9 @@ ruling RM-D150).
 
 `W_DOORWAY_BLOCKED` keeps a doorway's approach clear: the span, jamb to jamb, `doorwayLandingMm`
 (300 mm) past each face of the wall, for a door and for a leaf-less `opening` alike (a counter
-across an opening is a servery hatch and does not count). `W_LEAF_ACROSS_DOORWAY` reads the same
+across an opening is a servery hatch and does not count). A `column` counts where it stands clear of
+the walls. A door on a stair landing is read against columns only, and a move it is offered keeps it on
+the landing. `W_LEAF_ACROSS_DOORWAY` reads the same
 zone from the same face for another door's parked leaf. `W_LEAF_TOO_WIDE` fires on a swinging leaf
 over 1219 mm: a wide doorway is a `door double`, two leaves of half its width.
 
@@ -2319,10 +2333,10 @@ label, as in every lint message. The reasons:
 | `no-bed` | room checks | under a profile with a double-bedroom figure (`cn-`, `uk-residential-advisory`), a bedroom with no `bed` or `double_bed`: whether it is a single or a double is not known, so it is held to the single figure only |
 | `no-dwelling` | room checks | under `uk-residential-advisory`, a multi-storey plan with double bedrooms: "one double bedroom of every home 2.75 m wide" needs to know which bedrooms share a home (declared dwellings are still to come) |
 | `no-vehicle-door` | room checks | a rectangular garage with no `door garage` on its perimeter: `W_GARAGE_TOO_NARROW` has no vehicle door to measure its depth from, so only its width is judged |
-| `no-roof-plane` | opening checks | part or all of the width of an opening that writes a `head` stands under no declared roof plane, on a storey whose roofs declare some; the rest of its width is still compared |
+| `no-roof-plane` | opening checks | part or all of the width of an opening that writes a `head` stands under no declared roof plane, on a storey whose roofs declare some or onto which a lower storey's roof is carried; the rest of its width is still compared |
 | `roof-junction` | opening checks | an opening's `head` is above one roof's plane but not settled by it: another roof stands over the opening and disagrees or declares no plane, or the opening leads into a wing, or stands in the wing's own wall, whose junction with that roof is not declared |
-| `curved-opening-host` | opening checks | an opening that writes a `head` stands on a curved wall, on a storey whose roofs declare planes |
-| `slope-budget` | opening checks | comparing the storey's written heads with its roof planes would pass the step budget, so the openings not yet compared are not judged |
+| `curved-opening-host` | opening checks | an opening that writes a `head` stands on a curved wall, under roofs that declare planes, its storey's own or those of a storey below |
+| `slope-budget` | opening checks | comparing the storey's written heads with the roof planes over them would pass the step budget, so the openings not yet compared are not judged |
 | `no-storey-height` | stair checks | the plan writes no height anywhere, so `W_STAIR_TOO_STEEP` and `W_STAIR_RISER_TOO_HIGH` do not judge a stair against a storey height nobody stated (an `outdoor` surface's `steps` are judged on their own height) |
 | `stair-budget` | stair checks | measuring the storey's stairs against its doors, walls and furniture, or the walk between two flights, would pass the counted work limit, so the stair rule that asked does not judge them |
 | `roof-outline` | stair checks | a stair arrives under a roof with no planes (an eaves outline), of its storey or one between, that keeps a lower storey's roof from it: `W_STAIR_PAST_ROOF` and `W_STAIR_HEADROOM_LOW` do not judge it. `describe --facts stairs` and `--facts headroom` give the same reason |
@@ -2333,12 +2347,13 @@ label, as in every lint message. The reasons:
 | `furniture-budget` | furniture checks | comparing the storey's pieces with one another, or with its walls, columns and polygon rooms, passed the step budget. What `W_FURNITURE_OVERLAP`, `W_FURN_CLEARANCE`, `W_FIXTURE_FLOATING`, `W_FIXTURE_BACK_TO_ROOM`, `W_FIXTURE_WRONG_ROOM`, `W_SEAT_FACING_AWAY`, `W_SEAT_DRAWN_TWICE` or a declared `clear` check had found stands. The pieces it had not reached are not judged. About 250,000 overlap warnings on one storey reach it |
 | `curved-room-under-roof` | enclosure checks | a round room, or one with a curved edge, stands under the roof of a storey below that meets its floor: `W_ROOM_PAST_ROOF` does not measure how far past the line it goes |
 | `overlapping-roofs` | enclosure checks | two roofs of one storey below stand over the same floor of a room, so which of them is its ceiling is not known and `W_ROOM_PAST_ROOF` judges neither |
-| `roof-line-budget` | enclosure checks | reading the roofs of the storeys below against this floor, or the rooms against their lines, passed the step budget: `W_ROOM_PAST_ROOF` does not judge the rooms not yet read, `W_FLOOR_UNASSIGNED` nothing on the storey when the roofs themselves passed it, and where only the wings' roofs run into a main one did not fit, both go on by the main roof's own lines; `W_EXTERIOR_RING_OPEN` drops no warning; filed by the stair checks too, when the stairs under those roofs were not read |
+| `roof-line-budget` | enclosure checks | reading the roofs of the storeys below against this floor, or the rooms against their lines, passed the step budget: `W_ROOM_PAST_ROOF` does not judge the rooms not yet read, `W_FLOOR_UNASSIGNED` nothing on the storey when the roofs themselves passed it, and where only the wings' roofs run into a main one did not fit, both go on by the main roof's own lines; `W_EXTERIOR_RING_OPEN` drops no warning; filed by the stair and opening checks too, when the stairs or the opening heads under those roofs were not read |
 | `hint-budget` | fixture, door and opening checks | the run exhausted the allowance for checking proposed placements or moves along a wall. The warning still stands. An unfinished search cannot say that no position works |
 | `plan-budget` | enclosure, furniture, door, opening, outdoor and stair checks | the storeys of the plan together took the steps one `lint()` run may spend, so the rule that raises the listed `codes` did not finish the listed `levels`. What it had found stands, except that `W_WC_SIDE_CLEARANCE` and `W_FURNITURE_WALL_COLLISION` report nothing on a storey they did not finish, and `W_FURN_CLEARANCE` and the declared `clear` checks go on without the columns and walls they could not read, as under `front-budget`, until the pieces themselves are too many (`furniture-budget`); these and the overlap, floating and back-to-room checks still judge a storey of few pieces whatever the storeys below spent. A storey that a lower storey's roof could close gets no `W_EXTERIOR_RING_OPEN` when that roof was not read. Not the `plan-budget` of `faces_omitted`, which is a storey's net-area total |
 | `landing-door` | stair checks, door checks | a [door on a stair landing](language-reference.md#a-door-on-a-stair-landing) shares its storey with another stair, whose height against the landing is not worked out: `W_SWING_OVER_STAIR` and `W_STAIR_SIDE_ENTRY` do not compare the two. Or its leaf meets that of a door at another level on the plan, or one of the two parks across the other's doorway: `W_SWING_OBSTRUCTED` and `W_LEAF_ACROSS_DOORWAY` do not compare them |
 | `column-budget` | door checks, furniture checks, circulation walk | the storey has too many doors, walls and columns to read within the step budget. `W_FURNITURE_OVERLAP` then compares no piece with a column. Every walk is then measured as if no column stood on the storey. What `W_SWING_OBSTRUCTED` had found stands; the leaves not yet read are compared with no column, and no hinge flip, narrower leaf or slid door is offered as clear of them. A column and a collision with another leaf can both be reported for the same door. This skip also covers an unfinished search for that second obstruction or an unchecked move for `W_DOORWAY_BLOCKED` |
 | `stair-roof-unclear` | stair checks | a stair arrives where two roofs of the storeys below stand over it, or some of it has no single roof over it (outside the roof's ring, by another roof's eaves, or under another roof): `W_STAIR_PAST_ROOF` and `W_STAIR_HEADROOM_LOW` do not judge it |
+| `roof-not-carried` | opening checks | an opening that writes a `head` stands under, or in a room under, a roof with planes of a storey below that the storey does not read: a roof with hips, a `roof polygon`, one with no written `height` on a storey between, or one that a roof outline with no planes keeps from the room. Its head is not compared with that roof |
 
 Two more reasons are reserved for families that do not exist yet: `no-brief` and
 `no-operable-window-data`. In human mode `lint` prints one line on stderr

@@ -9,6 +9,7 @@ import type { PlanNode, Point } from "../ast.js";
 import { buildingGround, DEFAULT_TOL, onFootprint } from "../analyze.js";
 import { dwellingReading } from "../analyze/dwelling.js";
 import { storeyHasEntranceCandidate } from "../analyze/entrance.js";
+import { standingRoof } from "../elements/roof.js";
 import type { ResolvedLevel, ResolvedPlan, RRoom } from "../ir.js";
 import { datumElevationOf } from "../ir/side-tables.js";
 import { storeyOverBasement } from "../terrain.js";
@@ -144,6 +145,8 @@ export function buildingContexts(
     ),
   );
   const above = roofs?.(levels, planSteps) ?? noReader;
+  // The lowest storey with a standing roof that declares planes: one pass over the elements.
+  const roofed = levels.findIndex((l) => l.ir.elements.some((e) => standingRoof(e) && e.surfaces !== undefined));
   const datumLevelMissing =
     levels[0] && datumElevationOf(levels[0].ir) === undefined
       ? storeyOverBasement(levels.map((l) => l.level))
@@ -163,6 +166,7 @@ export function buildingContexts(
       ...(i === 0 ? { lowestStorey: true as const } : {}),
       ...(datumLevelMissing !== undefined ? { datumLevelMissing } : {}),
       ...(i > 0 ? { roofs: () => above(i) } : {}),
+      ...(roofed >= 0 && i > roofed ? { underRoofs: levels.slice(0, i + 1).map((b) => b.ir) } : {}),
       ...(i > 0 && l.level > 0
         ? {
             lawnInAir: (p: Point, spend: (n: number) => boolean) =>

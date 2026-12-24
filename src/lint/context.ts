@@ -138,6 +138,9 @@ export interface BuildingContext {
    * {@link RoofReader} (`describe()`'s, `repair`'s) it throws: no rule that reads it runs there.
    */
   roofs?: () => RoofsAbove | StepStop | undefined;
+  /** The resolved storeys up to and with THIS one, lowest first, where one below it has a standing roof with planes:
+   *  what {@link roofs} cannot carry up is found here (`opening-head-slope`). Absent otherwise. */
+  underRoofs?: readonly ResolvedPlan[];
   /** What the author wrote for THIS storey: its `level` block's statements and the plan's shared ones.
    *  Absent on a single-storey plan and in a context built without the source's tree; a fix that has to
    *  know what else a statement feeds is then not offered. */
