@@ -120,6 +120,8 @@
 
 ### Fixed
 
+- A stair's handrail and newels no longer run into the slab of the storey above (card RM9.288). Where one would, it
+  stands inside the edge of the stair's opening, so the last steps up to the floor keep their railing.
 - A landing door cuts a straight upper wall even across an extra vertex, at a flush face or over a void
   reaching into the wall. The leaf and frame stay under a third storey's slab, and a short host keeps its
   own lintel height. A slab across the far side blocks the passage. Pass the displayed mesh as the third
