@@ -25,15 +25,16 @@ import type { SceneSummary } from "../src/index.js";
 /**
  * Level 1 declares every per-storey optional key (a `stair` → `verticals`, a `void` →
  * `voids`, `walls from rooms` → `derived_walls`, its ring taken over by `shell`, a `status` on
- * `shell` → `wall_status`, `retaining` on it → `retaining`, and `outdoor`/`fence`/`route` → `outdoor`/`fences`/`routes`); level 2
- * declares none. That asymmetry is the whole point: level 2's
+ * `shell` → `wall_status`, `retaining` on it → `retaining`, and `outdoor`/`fence`/`route` → `outdoor`/`fences`/`routes`,
+ * `place` → `instances`, `zone` → `zones`, `roof_window` → `roof_windows`); level 2 declares none. That asymmetry is the whole point: level 2's
  * narrowed read must not inherit level 1's.
  */
 const ASYMMETRIC = `plan "P" {
   units mm
+  component unit() { room id=main at (0,0) size 3000x3000 }
   level 1 "Ground floor" {
     wall id=shell exterior thickness 200 status existing retaining left { (0,0) (8000,0) (8000,6000) (0,6000) close }
-    room id=r1 at (0,0) size 8000x6000 label "Hall" uses hall
+    zone core "Core" { room id=r1 at (0,0) size 8000x6000 label "Hall" uses hall }
     door id=front on shell at 4000 width 900
     stair id=s at (500,500) size 900x2600 dir up
     void id=well at (5000,1000) size 1200x1200
@@ -41,6 +42,9 @@ const ASYMMETRIC = `plan "P" {
     outdoor id=lawn lawn at (9000,0) size 2000x2000
     fence id=edge { (9000,3000) (11000,3000) }
     route id=path ped (9000,4000) (11000,4000)
+    place unit() as west at (12000,0)
+    roof overhang 600 ridge x pitch 30
+    roof_window id=rw at (2000,1500) width 780 length 1180
   }
   level 2 "Loft" {
     wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
@@ -137,6 +141,15 @@ suite("describeLevel — narrowing a summary to one storey", () => {
         expect(ids(narrowed, k), `level ${n}'s ${k}`).toEqual(own[n]![k]);
         if (own[n]![k] === undefined) expect(k in narrowed, `level ${n} declares no ${k}`).toBe(false);
       }
+    }
+  });
+
+  it("gives no upper storey the lowest one's zones, instances or roof windows (AF33)", () => {
+    // NAMED rather than read off the table, so this fails when the table forgets one.
+    const two = describeLevel(full, 2);
+    for (const k of ["zones", "instances", "roof_windows"] as const) {
+      expect(full[k]?.length, k).toBeGreaterThan(0);
+      expect(k in two, k).toBe(false);
     }
   });
 
