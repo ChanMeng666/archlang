@@ -642,6 +642,38 @@ describe("a curve tighter than half its wall is thick", () => {
     }
   });
 
+  it("two in a row a hair either side of half its thickness: nothing is missing, from either end", () => {
+    for (const [r1, r2] of [
+      [149.94, 149.96],
+      [149.97, 150.03],
+      [150.01, 149.96],
+      [150.04, 150.01],
+    ] as const) {
+      for (const [s1, s2, turn] of [
+        [-240, -48, 158],
+        [-160, -25, 100],
+        [160, 45, -158],
+        [200, 25, -110],
+        [110, -170, 70],
+        [-60, 250, 0],
+      ] as const) {
+        for (const tail of [[], [{ len: 900 }]]) {
+          const w = walked(300, 0.4, [
+            { r: r1, sweep: s1 * RAD },
+            { turn: turn * RAD, r: r2, sweep: s2 * RAD },
+            ...tail,
+          ]);
+          for (const spec of [w, fromOtherEnd(w)]) {
+            const { outline } = join([spec]);
+            const what = `${r1} ${r2} ${s1} ${s2} ${turn}`;
+            for (const l of outline) expect(edgeEnd(l[l.length - 1]!), what).toBe(edgeStart(l[0]!));
+            expect(firstHole(spec, outline), what).toBeUndefined();
+          }
+        }
+      }
+    }
+  });
+
   it("joins a thinner straight wall that runs into its end", () => {
     const arc = arcFromChord(P(0, 0), P(100, 100), 100, "cw", false)!;
     const { outline } = join([
