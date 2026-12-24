@@ -5,7 +5,8 @@
  * so a missing `/x.md` (a 404 HTML page) can never be labelled `text/markdown`.
  */
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import docsWorker from "../docs-site/worker/index.js";
 import { markdownRoutes, RAW_FILE_RULES, renderHeaders } from "../scripts/gen-docs-headers.js";
 
 const HEADERS = "docs-site/public/_headers";
@@ -72,5 +73,70 @@ describe("docs-site/public/_headers", () => {
       else if (path && /^\s+Content-Type:.*markdown/i.test(line)) typed.push(path);
     }
     expect(typed.sort()).toEqual(routes.map((r) => `/${r}`).sort());
+  });
+});
+
+describe("docs Worker fallback (ADR 0034)", () => {
+  const immutable = "public, max-age=31536000, immutable";
+
+  it("keeps the year-long cache for static hits", () => {
+    expect(headers).toContain(`\n/assets/*\n  Cache-Control: ${immutable}\n`);
+  });
+
+  // Model the asset binding, including the path-based cache header on a VitePress 404.
+  async function ask(method: string, path: string, status: number) {
+    const request = new Request(`https://archlang.uk${path}`, { method });
+    const content = status === 404 ? "<h1>404 — Not Found</h1>" : "export {}";
+    const body = method === "HEAD" || status === 304 ? null : content;
+    const original = {
+      "access-control-allow-origin": "*",
+      "cache-control": path.startsWith("/assets/") ? immutable : "public, max-age=0, must-revalidate",
+      "content-type": status === 404 ? "text/html; charset=utf-8" : "application/javascript",
+      etag: '"from-assets"',
+    };
+    const asset = new Response(body, { status, statusText: "From assets", headers: original });
+    const fetch = vi.fn(async (_request: Request) => asset);
+    const response = await docsWorker.fetch(request, { ASSETS: { fetch } });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0]![0]).toBe(request);
+    expect(response.status).toBe(status);
+    expect(response.statusText).toBe("From assets");
+    if (body === null) expect(response.body).toBeNull();
+    else expect(await response.text()).toBe(body);
+    const received: Record<string, string> = {};
+    response.headers.forEach((value, name) => {
+      received[name] = value;
+    });
+    return { asset, response, original, received };
+  }
+
+  it.each([
+    ["GET", "/assets/app.gone.js"],
+    ["GET", "/assets/chunks/%40search.gone.js?v=1"],
+    ["HEAD", "/assets/guide.md.gone.lean.js?retry"],
+  ])("%s %s keeps the 404 and changes only Cache-Control", async (method, path) => {
+    const { original, received } = await ask(method, path, 404);
+    expect(received).toEqual({ ...original, "cache-control": "no-store" });
+  });
+
+  it.each([
+    ["GET", "/assets/app.here.js", 200],
+    ["HEAD", "/assets/app.here.js", 200],
+    ["GET", "/assets/app.here.js", 304],
+    ["GET", "/assets/app.js", 307],
+    ["GET", "/assets/app.js", 500],
+    ["POST", "/assets/app.js", 404],
+    ["POST", "/assets/app.js", 405],
+    ["GET", "/assets/app.JS", 404],
+    ["GET", "/assets/app.js.map", 404],
+    ["GET", "/assets/style.css?file=x.js", 404],
+    ["HEAD", "/assets/font.woff2", 404],
+    ["GET", "/assetsx/app.js", 404],
+    ["GET", "/nested/assets/app.js", 404],
+    ["GET", "/missing", 404],
+  ] as const)("%s %s passes a %i through untouched", async (method, path, status) => {
+    const { asset, response, original, received } = await ask(method, path, status);
+    expect(response).toBe(asset);
+    expect(received).toEqual(original);
   });
 });

@@ -71,7 +71,9 @@ listed in the stage report (`docs/plans/plan-soundness/README.md` D18).
   `archlang-docs`/`archlang-playground` are not URLs — never rename them. The DNS records are
   proxied (a Workers custom domain must be). Bot Fight Mode, Email Obfuscation, Rocket Loader and
   Browser Integrity Check stay OFF, or the smoke test and the nightly byte-equality probe break.
-  *Ratified by the owner in words:* the docs Worker has no `main` script. The playground's has one
+  *Ratified by the owner in words:* the docs Worker may have only an asset-first fallback. It leaves
+  navigations to the asset layer and changes only `Cache-Control` to `no-store` on GET/HEAD 404s
+  under `/assets/` ending in `.js` (RM-D413). The playground has a script
   that runs only for the paths its `assets.run_worker_first` array lists (`/s/*`, `/api/*`: short
   links, ADR 0034); every static path behaves byte for byte as it did with no script, except that a
   missing `/assets/` file's 404 is `no-store` (RM-D403).

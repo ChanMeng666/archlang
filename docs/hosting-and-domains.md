@@ -22,10 +22,21 @@ are exactly what they were. Nothing downstream of a URL moved: no JSON Schema `$
 `sitemap.hostname`, no README `#z=` permalink, no hard-coded origin. It was a host move, not a URL
 move — which is why the "Changing a public URL in code" section below did **not** apply to it.
 
-### The docs site runs no code; the playground runs it for two prefixes
+### When a site request runs code
 
-`docs-site/wrangler.jsonc` deliberately has **no `main`**. With no script to invoke, every request
-is a static-asset request: Cloudflare bills those at zero and they are unmetered.
+The docs site uses [asset-first routing](https://developers.cloudflare.com/workers/static-assets/routing/worker-script/).
+`docs-site/wrangler.jsonc` sets no worker-first patterns. A file in the selected version goes
+straight to the visitor through Cloudflare's [static asset cache](https://developers.cloudflare.com/workers/static-assets/#caching-behavior).
+It costs no Worker request or CPU time. A [navigation](https://developers.cloudflare.com/workers/static-assets/routing/static-site-generation/#navigation-requests)
+(`Sec-Fetch-Mode: navigate`) also stays on that free path, even for VitePress's `404.html`.
+
+Other misses can invoke `docs-site/worker/index.ts`, including a module load or a request for a
+missing stylesheet. Each invocation counts as one request plus CPU time under
+[Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/#workers). Usage beyond
+the account's included allowances can cost extra. The [asset binding](https://developers.cloudflare.com/workers/static-assets/binding/#binding)
+fetch adds no second billable request. It uses the same version's files, redirects and 404 page.
+The fallback changes only `Cache-Control` on a missing script, as described below. The separate
+[Workers Cache](https://developers.cloudflare.com/workers/cache/) feature stays off.
 
 `playground/wrangler.jsonc` has one script, `playground/worker/`, for short links
 ([ADR 0034](adr/0034-playground-short-links.md), amending ADR 0019). It runs first **only** for the
@@ -85,10 +96,10 @@ Sizes, measured at the migration: docs-site builds to 235 files / 14 MB (largest
 are **20,000 assets per version** and **25 MiB per file** — both sites sit far inside them, but the
 docs site's `examples.html` is the file to watch if the example gallery keeps growing.
 
-### The third Worker: the hosted MCP server, the only ArchLang one with code
+### The third Worker: the hosted MCP server
 
-`packages/mcp-worker` deploys a third Worker, **`archlang-mcp`**, and it is the one Worker here with
-a `main` script ([ADR 0026](adr/0026-hosted-mcp-worker.md)). It does not share anything with the
+`packages/mcp-worker` deploys a third Worker, **`archlang-mcp`**, which runs a script on every
+request ([ADR 0026](adr/0026-hosted-mcp-worker.md)). It does not share anything with the
 two sites: its own `wrangler.jsonc`, its own job in `deploy.yml` (`deploy-mcp`), its own smoke
 site (`node scripts/smoke.mjs --site mcp --base <url>`). The sites' job did not change when this one
 was added.
@@ -429,10 +440,11 @@ The preceding version may itself be a bridge.
   a new site, the three 404s above. Then rerun the normal job. An outage gives no evidence
   that the domain is empty.
 
-The docs Worker remains static. Valid hashed scripts keep their immutable caching. **A visitor's
-browser can still cache a missing script's 404 for a year.** A rollout cannot clear that cached
-response. If the URL works in a fresh browser but still fails in an affected one, clear that
-site's cached data.
+When a page loads a missing script, the docs fallback now returns the 404 with `no-store` so a
+later request can succeed. **Opening that same missing URL directly in a browser is a navigation.**
+It bypasses the fallback and the browser can still keep the 404 for a year. A rollout cannot
+evict a response already cached. If the URL works in a fresh browser but still fails in an
+affected one, clear that site's cached data.
 
 ### Two versions at once: why the playground deploys twice
 
@@ -512,9 +524,10 @@ The rest of the rules:
   default is `public, max-age=0, must-revalidate`, which revalidates every fingerprinted bundle on
   every page load. Vite and VitePress hash everything under `/assets/`, so those URLs can never
   change identity. Every other route keeps the revalidating default, which is what makes a deploy
-  visible immediately. The rule binds to the path, so a **missing** file's 404 carries it too. The
-  playground's script replaces it with `no-store` on that 404 (ADR 0034, amendment of 2026-12-23); the
-  docs site has no script, so its 404 still says `immutable`.
+  visible immediately. The [header rule](https://developers.cloudflare.com/workers/static-assets/headers/#custom-headers)
+  matches the path regardless of status. The playground replaces it with `no-store` for a missing
+  asset. The docs fallback does so only for GET and HEAD 404s under `/assets/` whose pathname
+  ends in `.js` (ADR 0034). The body, status and all other headers stay intact.
 - **`/<page>.md` → `text/markdown; charset=utf-8`** (docs only), one exact-path rule per raw
   markdown copy. Cloudflare types `.md` as `text/markdown` with **no charset**; Vercel sent the
   charset. A `text/*` response without one is latin-1 by default in some clients, which mojibakes
