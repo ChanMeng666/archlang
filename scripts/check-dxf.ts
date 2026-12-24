@@ -5,15 +5,16 @@
  * times: as the file `toDxf` writes, with no blocks, which is what a Scene with no `parts` writes, and
  * with the room loops the CLI and the playground add. ezdxf has to explode the first into the second, and
  * each loop in the third has to enclose its room's area. What the plan holds comes from
- * `describe()`, never from the file or the Scene, so the check cannot agree with itself.
+ * `describe()`, resolved statements and the drawing layout, independently of the CAD writer.
  *
  * Before anything else it proves it can fail: a file with one INSERT removed or moved, and an audit
  * fix planted in the file and in the flat file, and a room loop lost, opened or given a wrong bulge, each
  * have to be refused with its own message.
  *
  * Then the read-back (`e2e/dxf_readback.py`): every page of every example, showcase plan and case, and
- * a kilometre-scale plan, each in both forms (`toDxf(scene)`, what `archlang compile -f dxf` writes,
- * and with the room-area loops), as a strict CAD reader takes it (an audit with nothing to fix, valid layer
+ * a kilometre-scale plan, each in both forms (the library default and the CLI's room-area loops),
+ * including editable dimensions by station, unit, version, room figures and basis note, as a strict
+ * CAD reader takes it (an audit with nothing to fix, valid layer
  * lineweights, `$LWDISPLAY`, layer 0 and every layer declared, pattern HATCH with their definition
  * lines and their own 370, none drawing more short lines than `MAX_HATCH_SEGMENTS`). It proves it can fail too: each of those faults, planted on one page, has
  * to be refused with its own message. Locally, with PyMuPDF installed (`e2e/requirements-render.txt`;
@@ -31,18 +32,20 @@
  * `ARCHLANG_DXF_PYTHON` at that interpreter. `-I` ignores `PYTHONPATH` and the user site.
  */
 
+import { deepStrictEqual } from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { compile, type CompileResult, describe, SHEET_MM, type Scene, toDxf } from "../src/index.js";
+import { compile, type CompileResult, describe, resolvePlan, SHEET_MM, type Scene, toDxf } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { type DxfPatternLine, hatchSegments, MAX_HATCH_SEGMENTS } from "../src/export/dxf-patterns.js";
 import type { Point } from "../src/ast.js";
 import { MODEL_RANGE_MM } from "../src/num-format.js";
 import { CATALOG_CATEGORIES } from "../src/fixtures-catalog.js";
 import { DOOR_KINDS, WINDOW_KINDS } from "../src/grammar/tokens.js";
-import { crossCheck, partition } from "./dxf-receiver/example.js";
+import { expectedPage } from "./dxf-expectations.js";
+import { crossCheck, partition, source as twoRooms } from "./dxf-receiver/example.js";
 import { everyWord } from "../test/tables/sheet-text-plans.js";
 
 const CHECK = "e2e/dxf_check.py";
@@ -91,6 +94,8 @@ interface Page {
   svg: string;
   denom: number;
   scale_from: string;
+  expected: ReturnType<typeof expectedPage>;
+  roomAreas: boolean;
   /** The modelling range (`MODEL_RANGE_MM`): the one reason a pattern HATCH may go without its lines. */
   model_range: number;
   /** The most short lines one pattern HATCH may draw (`MAX_HATCH_SEGMENTS`, the writer's own bound). */
@@ -354,6 +359,14 @@ function main(): number {
     console.error("FAIL check:dxf: two-room receiver", JSON.stringify(reports));
     return 1;
   }
+  // The spread keeps the symbol and a structured clone keeps the wall projection (#2341).
+  // Neither carries non-enumerable parts or the room WeakMap entry. JSON also loses the note.
+  for (const report of reports) {
+    const counts = Object.fromEntries(report.classes.map((c) => [c.kind, c.received]));
+    const actual = [counts.dimensions, counts.loops, counts.note];
+    console.log(report.transfer, "DIMENSION / A-AREA / basis note", actual);
+    deepStrictEqual(actual, report.transfer === "original" ? [18, 2, 1] : [0, 0, report.transfer === "json" ? 0 : 1]);
+  }
   console.log("Two-room DXF transfers agree across readers:", original.readable.join(", "));
   // Exercise the file arguments, damaged deliveries through both readers and a writer that drops edits.
   const receiver = spawnSync(python, ["-I", "scripts/dxf-receiver/test_readback.py"], {
@@ -373,24 +386,26 @@ function main(): number {
     };
     const report = freshReportDir();
 
-    /** A page for the read-back; `dxf` is the file already written for it, if any. */
+    /** The two files for this page always use the same independent expectation. */
     const addPage = (
       name: string,
       scene: Scene,
       svg: string,
       facts: Facts,
-      dxf?: string,
+      expected: Page["expected"],
+      roomAreas: boolean,
+      dxf: string,
       nameOnly?: string[],
     ): void => {
-      const slug = `${pages.length}-${name.replace(".arch", "").replace(/[^A-Za-z0-9]+/g, "-")}`;
-      const file = dxf ?? join(dir, `page-${pages.length}.dxf`);
-      if (!dxf) writeFileSync(file, toDxf(scene, { roomAreas: true }));
+      const slug = `${pages.length}-${name.replaceAll(".arch", "").replace(/[^A-Za-z0-9]+/g, "-")}`;
       const svgFile = join(report, `${slug}.svg`);
       writeFileSync(svgFile, svg);
       const page = {
         name,
         slug,
-        dxf: file,
+        dxf,
+        expected,
+        roomAreas,
         svg: svgFile,
         ...drawnAt(facts, scene),
         model_range: MODEL_RANGE_MM,
@@ -398,16 +413,77 @@ function main(): number {
       };
       pages.push(nameOnly ? { ...page, name_only: nameOnly } : page);
     };
-    const add = (name: string, scene: Scene, facts: Pick<Facts, "doors" | "windows" | "furniture" | "rooms">): void => {
-      const dxf = join(dir, `${rows.length}.dxf`);
-      const flat = join(dir, `${rows.length}.flat.dxf`);
-      writeFileSync(dxf, toDxf(scene));
-      writeFileSync(flat, toDxf({ ...scene }));
-      const dimensions = scene.parts?.filter((p) => p.t === "dimension").length ?? 0;
-      const areas = join(dir, `${rows.length}.areas.dxf`);
-      writeFileSync(areas, toDxf(scene, { roomAreas: true }));
-      rows.push({ name, dxf, flat, areas, rooms: facts.rooms, inserts: blockCount(facts), dimensions });
-    };
+    let largest = { nodes: 0, summary: "" };
+    function checkPlan(
+      name: string,
+      src: string,
+      world: ReturnType<typeof makeNodeWorld>,
+      blocks: boolean,
+      nameOnly?: string[],
+    ) {
+      // Annotate solely to locate the room stamps after label fitting.
+      const c = compile(src, { noCache: true, world, annotate: true });
+      if (!c.scene || c.errors.length) throw new Error(`${name}: ${JSON.stringify(c.errors)}`);
+      expectPages(name, c);
+      const facts = describe(src, { world });
+      const resolved = resolvePlan(src, { world });
+      if (!facts.ok || !resolved.ir) throw new Error(`${name}: missing independent facts`);
+      for (const { level, scene, svg } of c.pages ?? [{ level: undefined, scene: c.scene, svg: c.svg }]) {
+        const page = level === undefined ? name : `${name} L${level}`;
+        const storey = level === undefined ? facts : facts.levels?.find((f) => f.level === level);
+        const ir = level === undefined ? resolved.ir : resolved.levels.find((f) => f.level === level)?.ir;
+        if (!storey || !ir) throw new Error(`${page}: missing storey`);
+        const start = performance.now();
+        const expected = expectedPage(scene, ir, storey.rooms);
+        if (scene.nodes.length > largest.nodes) {
+          largest = {
+            nodes: scene.nodes.length,
+            summary: `${page}, ${ir.elements.length} elements, ${scene.nodes.length} nodes, ${expected.dimensions.length} dimensions, ${storey.rooms.length} rooms in ${(performance.now() - start).toFixed(2)} ms`,
+          };
+        }
+        if (name === "partition" || name === "moved-partition") {
+          // The divider moved 500 mm. The total stayed 96 m², but neither room stayed the same.
+          deepStrictEqual(
+            expected.rooms.map((r, i) => [r.id, r.area_m2, r.net_area_m2, expected.stamps[i]!.text]),
+            name === "partition"
+              ? [
+                  ["left", 36, 33.93, "33.9 m²"],
+                  ["right", 60, 57.33, "57.3 m²"],
+                ]
+              : [
+                  ["left", 40, 37.83, "37.8 m²"],
+                  ["right", 56, 53.43, "53.4 m²"],
+                ],
+          );
+          deepStrictEqual([expected.needsNote, expected.basis], [true, "Room areas net of walls (* room outline)"]);
+        }
+        const dxf = join(dir, `page-${pages.length}.default.dxf`);
+        const areas = join(dir, `page-${pages.length}.areas.dxf`);
+        writeFileSync(dxf, toDxf(scene));
+        writeFileSync(areas, toDxf(scene, { roomAreas: true }));
+        if (blocks) {
+          // Keep the old projection check as well. It never supplies the reader's expectations.
+          deepStrictEqual(
+            scene.parts?.filter((p) => p.t === "dimension").length ?? 0,
+            expected.dimensions.length,
+            page,
+          );
+          const flat = join(dir, `${rows.length}.flat.dxf`);
+          writeFileSync(flat, toDxf({ ...scene }));
+          rows.push({
+            name: page,
+            dxf,
+            flat,
+            areas,
+            rooms: storey.rooms,
+            inserts: blockCount(storey),
+            dimensions: expected.dimensions.length,
+          });
+        }
+        addPage(page, scene, svg, facts, expected, true, areas, nameOnly);
+        addPage(`${page} (default)`, scene, svg, facts, expected, false, dxf, nameOnly);
+      }
+    }
     const world = makeNodeWorld("examples");
     const plans = readdirSync("examples")
       .filter((f) => f.endsWith(".arch"))
@@ -416,31 +492,56 @@ function main(): number {
     // What the examples may not hold: every door and window kind, a corner window, and a sheet with a
     // decimal comma, which belongs in a TEXT and a DIMENSION's text and never in a number.
     const cases = [
+      { name: "partition", src: twoRooms },
+      { name: "moved-partition", src: twoRooms.replaceAll("4500", "5000").replaceAll("7500", "7000") },
+      { name: "zero", src: 'plan "Zero" { room at (0,0) size 1000x1000 }' },
+      { name: "zero-with-dim", src: 'plan "Zero" { room at (0,0) size 1000x1000 dim (0,0)->(1000,0) offset -100 }' },
+      {
+        name: "stamp-fallback",
+        src: `plan "Over stamp allowance" {
+  units mm
+  sheet text { area_basis "Net room areas (* outline)" }
+  room at (0,0) size 50000x3000
+  for i in 0..220 {
+    wall partition thickness 100 { (100 + i * 200,0) (100 + i * 200,3000) }
+  }
+}`,
+      },
+      {
+        name: "precision",
+        src: `plan "Precision" {
+  units mm
+  grid 0
+  component bay() {
+    room id=bow polygon (0,0) (4000,0) arc (4000,4000) radius 2000 cw (0,4000) label "A^JB"
+    dim (4000,0)->(4000,4000) offset 250
+    dim (0,0)->(0.00004,0) offset 0
+    dim (0,0)->(0.00005,0) offset 0
+  }
+  place bay() as a at (0,0)
+  place bay() as b at (12000,6000) rotate 90 mirror x
+}`,
+      },
+      {
+        name: "twins",
+        src: `plan "Equal counts" {
+  units mm
+  level 1 {
+    dim (0,0)->(3000,0) offset 100
+    dim (0,0)->(3000,0) offset 100
+  }
+  level 2 {
+    dim (0,2000)->(3000,2000) offset 100
+    dim (0,2000)->(3000,2000) offset 100
+  }
+}`,
+      },
       { name: "every-kind", src: everyKind() },
       { name: "corner-window", src: readFileSync("test/fixtures/corner-window/corner-window.arch", "utf8") },
       { name: "window-kinds", src: readFileSync("test/fixtures/window-kinds/window-kinds.arch", "utf8") },
       { name: "decimal-comma", src: everyWord('  sheet text { decimal "," }') },
     ];
-    for (const { name, src } of [...plans, ...cases]) {
-      const c = compile(src, { noCache: true, world });
-      const errors = c.diagnostics.filter((d) => d.severity === "error");
-      if (errors.length > 0) throw new Error(`${name}: ${errors[0]?.code} ${errors[0]?.message}`);
-      expectPages(name, c);
-      const facts = describe(src, { world });
-      // Both outputs go through the strict read-back: `toDxf(scene)`, what `archlang compile -f dxf`
-      // writes by default, and the one with the room-area loops (RM9.289 item 1).
-      if (c.pages)
-        for (const p of c.pages) {
-          add(`${name} L${p.level}`, p.scene, facts.levels![c.pages.indexOf(p)]!);
-          addPage(`${name} L${p.level}`, p.scene, p.svg, facts, rows.at(-1)!.areas);
-          addPage(`${name} L${p.level} (default)`, p.scene, p.svg, facts, rows.at(-1)!.dxf);
-        }
-      else {
-        add(name, c.scene!, facts);
-        addPage(name, c.scene!, c.svg, facts, rows.at(-1)!.areas);
-        addPage(`${name} (default)`, c.scene!, c.svg, facts, rows.at(-1)!.dxf);
-      }
-    }
+    for (const { name, src } of [...plans, ...cases]) checkPlan(name, src, world, true);
     // The showcase is read back too; the block check above has every case its plans could add.
     const showcaseWorld = makeNodeWorld("examples/showcase");
     // And a drawing kilometres across, the one case where a pattern HATCH goes by name alone: gravel's
@@ -453,22 +554,9 @@ function main(): number {
         .map((f) => ({ name: `showcase/${f}`, src: readFileSync(join("examples/showcase", f), "utf8") })),
       { name: "quarry", src: quarry, nameOnly: ["GRAVEL"] },
     ];
-    for (const { name, src, nameOnly } of readbackOnly as Array<{ name: string; src: string; nameOnly?: string[] }>) {
-      const c = compile(src, { noCache: true, world: showcaseWorld });
-      const errors = c.diagnostics.filter((d) => d.severity === "error");
-      if (errors.length > 0) throw new Error(`${name}: ${errors[0]?.code} ${errors[0]?.message}`);
-      expectPages(name, c);
-      const facts = describe(src, { world: showcaseWorld });
-      // Each page in both forms, as the examples are: with the room-area loops, and the default.
-      const both = (page: string, scene: Scene, svg: string): void => {
-        addPage(page, scene, svg, facts, undefined, nameOnly);
-        const dxf = join(dir, `page-${pages.length}.default.dxf`);
-        writeFileSync(dxf, toDxf(scene));
-        addPage(`${page} (default)`, scene, svg, facts, dxf, nameOnly);
-      };
-      if (c.pages) for (const p of c.pages) both(`${name} L${p.level}`, p.scene, p.svg);
-      else both(name, c.scene!, c.svg);
-    }
+    for (const { name, src, nameOnly } of readbackOnly as Array<{ name: string; src: string; nameOnly?: string[] }>)
+      checkPlan(name, src, showcaseWorld, false, nameOnly);
+    console.log("Largest layout checked:", largest.summary);
     const readback = (...args: string[]) =>
       spawnSync(python, ["-I", READBACK, ...args], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
     /**
@@ -594,8 +682,85 @@ function main(): number {
     process.stdout.write(r.stdout);
     process.stderr.write(r.stderr);
 
-    // The read-back's plants: each fault it looks for, planted on one page that holds a pattern HATCH
-    // and no name-only allowance, has to be refused by name.
+    // Each mutation starts from clean bytes. Batch the files in one interpreter, requiring
+    // each named page to fail its own assertion, even if the audit also objects.
+    const pageOf = (name: string) => pages.find((p) => p.name === name)!;
+    const linesOf = (p: Page) => readFileSync(p.dxf, "utf8").split("\n");
+    const base = pageOf("partition");
+    const data = linesOf(base);
+    const dim = firstRecord(data, "ENTITIES", "DIMENSION");
+    const end = nextEntity(data, dim);
+    const type = groupIn(data, dim, "70")!.line;
+    const ring = firstRecord(data, "ENTITIES", "LWPOLYLINE");
+    const textAt = (value: string) =>
+      recordsOf(data, "ENTITIES", "TEXT").find((i) => groupIn(data, i, "1")?.value === value)!;
+    const stamp = textAt("33.9 m\\U+00B2");
+    const note = textAt("Room areas net of walls (* room outline)");
+    const zero = pageOf("zero");
+    const small = linesOf(zero);
+    const smallRing = firstRecord(small, "ENTITIES", "LWPOLYLINE");
+    const twins = pageOf("twins L1");
+    const mismatch = "DIMENSION multiset mismatch";
+    // Give the duplicate its own handle so the reader cannot coalesce it with the first.
+    const copy = (handle: string) => setGroup(data, dim, "5", handle).slice(dim, end);
+    const duplicate = copy("FFFF");
+    const replaced = copy(groupIn(data, end, "5")!.value);
+    const arcPage = pageOf("precision");
+    const arcData = linesOf(arcPage);
+    const arcRing = firstRecord(arcData, "ENTITIES", "LWPOLYLINE");
+    const faults: Array<[string, Page, string[], string]> = [
+      ["missing-dim", base, [...data.slice(0, dim), ...data.slice(end)], mismatch],
+      ["extra-dim", base, [...data.slice(0, end), ...duplicate, ...data.slice(end)], mismatch],
+      ["replaced-dim", base, [...data.slice(0, end), ...replaced, ...data.slice(nextEntity(data, end))], mismatch],
+      ["wrong-storey", twins, linesOf(pageOf("twins L2")), mismatch],
+      ["expected-zero", zero, linesOf(pageOf("zero-with-dim")), mismatch],
+      ["wrong-layer", base, setGroup(data, dim, "8", "A-ANNO-TEXT"), "wrong DIMENSION type or layer"],
+      ["wrong-kind", base, setGroup(data, dim, "70", "161"), "wrong DIMENSION type or layer"],
+      ["wrong-line", base, setGroup(data, dim, "10", "-987"), mismatch],
+      ["wrong-station", base, setGroup(data, dim, "13", "-987"), mismatch],
+      ["wrong-angle", base, setGroup(data, dim, "50", "15"), mismatch],
+      [
+        "wrong-measure",
+        base,
+        [...data.slice(0, type), "42", "123456", ...data.slice(type)],
+        "wrong DIMENSION measurement",
+      ],
+      ["inches", base, setHeader(data, "$INSUNITS", "1"), "$INSUNITS must be 4"],
+      ["new-version", base, setHeader(data, "$ACADVER", "AC1027"), "$ACADVER must be AC1015"],
+      ["no-ring", base, [...data.slice(0, ring), ...data.slice(nextEntity(data, ring))], "missing A-AREA loops"],
+      ["wrong-arc", arcPage, setGroup(arcData, arcRing, "42", "0"), "wrong A-AREA"],
+      [
+        "bad-caret",
+        arcPage,
+        setGroup(arcData, arcRing, "1000", '["a.bow","AJB"]'),
+        "unexpected, repeated or mislabelled A-AREA",
+      ],
+      ["open-ring", base, setGroup(data, ring, "70", "0"), "expected a closed A-AREA"],
+      ["wrong-outline", base, setGroup(data, ring, "10", "500"), "wrong A-AREA for left"],
+      // Moving one corner by 2 mm on a metre square loses 0.001 m², invisible at two decimals.
+      ["relative-bound", zero, setGroup(small, smallRing, "10", "2"), "A-AREA relative error"],
+      ["extra-default-ring", pageOf("partition (default)"), data, "unexpected, repeated or mislabelled A-AREA"],
+      ["stale-basis", base, setGroup(data, note, "1", "Room areas on outlines"), "wrong area basis note"],
+      ["stamp-units", base, setGroup(data, stamp, "1", "33.9 ft\\U+00B2"), "wrong area stamp for left"],
+      ["stamp-outline", base, setGroup(data, stamp, "1", "36.0 m\\U+00B2"), "wrong area stamp for left"],
+    ];
+    const damaged = faults.map(([name, page, text]) => ({ ...page, name, dxf: plantFile(name, text) }));
+    const damagedList = join(dir, "damaged.json");
+    writeFileSync(damagedList, JSON.stringify(damaged));
+    const negative = readback("check", damagedList);
+    const messages = negative.stdout.split("\n");
+    for (const [name, , , expected] of faults) {
+      const failure = messages.find((line) => line.startsWith(`FAIL ${name}: ${expected}`));
+      if (negative.status !== 1 || !failure) {
+        console.error(
+          `FAIL check:dxf: expected ${name} to fail with "${expected}"\n${negative.stdout}${negative.stderr}`,
+        );
+        return 1;
+      }
+      refusals.push(`plant ${name} refused: ${failure}`);
+    }
+
+    // Plant the remaining faults on a page with a pattern HATCH and no name-only allowance.
     const runReadback = (list: string): string => readback("check", list).stdout;
     const target = pages.find(
       (p) => !p.name_only && !p.name.endsWith(" (default)") && bareHatch(readFileSync(p.dxf, "utf8").split("\n")),
