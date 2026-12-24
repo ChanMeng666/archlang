@@ -39,7 +39,7 @@ const get = (name: string) => {
 
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "takeover-"));
-  // One bundle of the CLI's source: the walk starts it about seventy times, and `dist/` may not be built.
+  // One bundle of the CLI's source: the walk starts it more than fifty times, and `dist/` may not be built.
   const outfile = join(root, "cli.mjs");
   await build({
     entryPoints: [resolve(HERE, "../../../src/cli.ts")],
