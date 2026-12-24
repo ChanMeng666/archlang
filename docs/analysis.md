@@ -1327,7 +1327,7 @@ unchanged. A storey with no stair reports `[]`.
 | `risers` | every riser the stair draws: each flight's, plus those drawn across its winder landings |
 | `riser_mm` | the storey height over `risers`, to 0.001 mm, equal on every flight; only on a `dir up` stair of a plan that authors heights (a `dir down` stop is the flight from the storey below, reported on the storey it climbs from) |
 | `flights[]` | per flight, in climbing order: `treads`, and `risers`, one per tread plus one at its head onto the landing or the floor above |
-| `landings[]` | per landing, in climbing order (none on a straight stair): `risers` drawn across it (n − 1 for `winders n`, 0 on a level landing; the riser up onto it is the head riser of the flight before; n on the winders a stair ends on, the last of them the riser onto the floor above), `winders`, and `walking_line_going_mm` |
+| `landings[]` | per landing, in climbing order (none on a straight stair): `risers` drawn across it (n − 1 for `winders n`, 0 on a level landing; the riser up onto it is the head riser of the flight before; n on the winders a stair ends on, the last of them the riser onto the floor above), `winders`, `walking_line_going_mm`, `after_riser`, the risers climbed before a person stands on it, counted from the foot of the climb (on a `dir down` stop, the floor below; on a winder landing, onto its first winder), and `level_mm`, the storey's `heights.elevation` plus that many risers of the storey height over `risers` (the riser unrounded), to 0.001 mm, present exactly where `riser_mm` is; where it is not, `level_omitted` says why: `"no-height"` (the plan writes no storey height) or `"dir-down"` (the stop coming down; its landings' levels are reported on the storey the stair climbs from) |
 | `under_roof` | only on a stair that arrives on this storey under [the roof of a storey below](#an-attic-under-a-lower-storeys-roof): the least clear height, to 0.001 mm, at its head (along the edge where its top step meets this floor, across the flight's width) and over its footprint, and `roof_level`, the storey the roof is written on; see below |
 | `under_roof_omitted` | `roof-outline`, in place of `under_roof`: a roof with no planes (an eaves outline) keeps a lower storey's roof from the stair |
 
@@ -1355,6 +1355,14 @@ from that corner at equal angles, so every winder takes an equal share of the ar
 arc `W_STAIR_TOO_STEEP` credits a winder landing with. On `examples/turning-stair.arch` the stair
 draws 6 + 5 treads, 7 + 6 risers and 13 risers of 211.538 mm up its 2750 mm storey. A 1000 mm
 wide stair with a `winders 4` landing gives `walking_line_going_mm: 196.35`.
+
+`after_riser` and `level_mm` say where a landing between storeys is. The rise is shared by the risers
+drawn, and those follow from each flight's run, so two flights of 1560 mm up a 2350 mm storey draw
+7 + 7 risers and put the landing after riser 7, 1175 mm above the lower floor, whatever the building
+has (issue #2261); with `datum level` on the storey above, that is −1175. `level_mm` is measured as
+`heights.elevation` is, so on a raised storey it is not the height above that storey's floor. A
+landing of winders a stair ends on has no flight after it: its last riser is the one onto the floor
+above. On `examples/turning-stair.arch` the landing comes after riser 7 of 13, at 1480.769 mm.
 
 `W_STAIR_TOO_STEEP` judges a run against the shortest run that climbs the storey and never counts
 the treads drawn, so its verdict and these counts can disagree: a 2900 mm flight up a 2700 mm

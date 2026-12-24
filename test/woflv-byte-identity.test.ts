@@ -84,7 +84,8 @@ const BASELINE: [string, string][] = [
   ["0a10d28e1eba35f228579189e2d54397732d2dc7739c068d728410182b356703", "examples/townhouse.arch"],
   // RM9.458: `depends` lists what a room in a `strip` reads (`on`, `params`); owner agreed 2026-12-24 (was 0920f604)
   ["fc994ab7841d1ad4514f179661c8c9f34e55b6afea28bade47ecf439bcbc90ce", "examples/transit-hall.arch"],
-  ["ae16a064afa466c125b93a3f44b666491ba922548c0bdbec4d292db8325148f9", "examples/turning-stair.arch"],
+  // #2264: `stairs` landings gain `after_riser`, `level_mm`, `level_omitted`; owner agreed 2026-12-24 (was ae16a064)
+  ["81d5ce39060231fb44c5cae7fb19b699f77a70ae08e26dd92bf67ac497edef11", "examples/turning-stair.arch"],
   // RM9.299: fridge redrawn (was 471ee7c2)
   ["bcdc7dae346ab54febec1ecfdeb37ff875723241efe88a7003a0ec7b1a5dd502", "examples/two-bed.arch"],
   // RM9.299: fridge redrawn (was d98082c9)
@@ -129,14 +130,16 @@ const BASELINE: [string, string][] = [
   ["b66b55a58e2f9e53dc4b8b3a10bc7ef4e00f2b7c7279e636ffb1f3a56e8ce13e", "inline:woflv-lift"],
   ["3750fca5284b560cecaf8a35a17717f8b749f52af7f931a8862767bcc34ee38b", "inline:woflv-escalator"],
   ["d68129e9bf7770234330305512cc1a245e44bcd945056893ce37e9fc41aa9414", "inline:woflv-sliver"],
-  ["3fd8e793bfebea82d9c1cd80405e4272af8060d73fb559a2e431cb885f4a2a16", "inline:woflv-l-stair"],
+  // #2264: `stairs` landings gain `after_riser`, `level_mm`, `level_omitted`; owner agreed 2026-12-24 (was 3fd8e793)
+  ["e2c1e2d9e082d4dae4046564d86fdfea0c14c138d2319cb74728d41ffd211add", "inline:woflv-l-stair"],
   ["aea26a2d99286251696c6143240ce53f26a0cf66c3dc90b250e3a15293ba1632", "inline:woflv-column-in-wall"],
   ["0496ebacaa92ae85fa3a4181b2ab0aa14d1b881fc4f4393569103d53514841e0", "inline:woflv-column-in-partition"],
   ["4be1d68c2ff7abd247fbfff10040ac1165571ff2d4983e57fb05912e13f342a1", "inline:woflv-stair-in-partition"],
   ["7b76ee9b45708bcf466647d4c96ab628a336a9bfc2e344b6635f125f3633dc6f", "inline:woflv-column-on-floor"],
   ["5789068856d319cc8f6f07122a23546ef2233de1a554bca98ea389289668d2f3", "inline:woflv-pile-400"],
   ["8f3b32487f5372ec6ee27814f256358fa6b3b3e1effecaffd5da65b2758baddd", "inline:woflv-pile-720"],
-  ["a8437d281f9bcfc14a7d25cff32edca65105518f9f240b69bfff959dd0ec89df", "inline:woflv-turning-stair-roof"],
+  // #2264: `stairs` landings gain `after_riser`, `level_mm`, `level_omitted`; owner agreed 2026-12-24 (was a8437d28)
+  ["01d193dfe41158545ff499217156ec2267f777ed218f9a38af011c857f3eba8c", "inline:woflv-turning-stair-roof"],
 ];
 
 const ROWS = new Map(woflvLawRows(ROOT).map((r) => [r.name, r]));
