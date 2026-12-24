@@ -180,6 +180,55 @@ group("a process that gets only files", () => {
     expect(report.verdicts["candidate-b.arch"]?.verdict).toBe("ask");
   }, 30_000);
 
+  it("a withdrawn condition is no open question, and no file of an agreement is dropped", async () => {
+    const [c] = AGREEMENT.conditions;
+    if (!c?.measure) throw new Error("no condition");
+    const quiet = { id: "quiet", words: "The study is quiet.", measure: { ...c.measure, room: "study", minMm: 9000 } };
+    const revisions = [{ condition: "quiet", by: "person" as const, words: "Never mind.", to: "withdrawn" as const }];
+    const files = await reply({ ...AGREEMENT, conditions: [c, quiet], revisions });
+    // The request lists both; the receipt says that one was withdrawn.
+    const request = (files["request.md"] ?? "").replace(`- ${c.words}\n`, `- ${c.words}\n- ${quiet.words}\n`);
+    expect(request).not.toBe(files["request.md"]);
+    const base = await receive(
+      pack({ name: "x", minMm: 3600, handover: { ...files, "request.md": request } }, root),
+      cli,
+    );
+    expect([base.unmeasured, base.asks]).toEqual([[], []]);
+    expect(base.verdicts["candidate-b.arch"]?.verdict).toBe("accept");
+
+    const intent = (room: string, min: number, source: string) =>
+      JSON.stringify({ roomDimensions: [{ room, clearSpanMm: { min, source } }] });
+    const more = {
+      ...files,
+      "a.json": intent("lounge", 3600, c.words),
+      "b.json": intent("study", 2000, "Room for two desks."),
+      "c.json": intent("lounge", 3500, "3,500 will do."),
+      "d.json": intent("study", 9000, quiet.words),
+    };
+    const report = await receive(pack({ name: "x", minMm: 3600, handover: more }, root), cli);
+    expect(report.agreement?.map((a) => [a.room, a.minMm, a.from])).toEqual([
+      ["lounge", 3600, "a.json"],
+      ["study", 2000, "b.json"],
+      ["lounge", 3500, "c.json"],
+    ]);
+    expect(report.unmeasured.map((u) => [u.words, u.why])).toEqual([
+      ["3,500 will do.", "c.json gives lounge 3500 mm and a.json gives it 3600 mm"],
+      [quiet.words, "d.json gives study 9000 mm and b.json gives it 2000 mm"],
+      [quiet.words, "d.json asks for it and another file says it was withdrawn"],
+    ]);
+    expect(report.asks).toEqual(["how-it-is-measured"]);
+  }, 60_000);
+
+  it("a span the walls do not give is not measured, and the reason is said", async () => {
+    const { trial } = get("picture and source, with a note and an intent file");
+    const folder = pack(trial, root);
+    const open = PLAN_B.replace(/^ {2}wall partition.*\n/m, "").replace(/^ {2}door id=d_study.*\n/m, "");
+    writeFileSync(join(folder, "task", "candidates", "candidate-b.arch"), open);
+    const v = (await receive(folder, cli)).verdicts["candidate-b.arch"];
+    expect(v).toMatchObject({ verdict: "ask", mm: [null] });
+    expect(v?.why.join()).toMatch(/lounge was not measured: .*open on at least one side/);
+  }, 30_000);
+
   it("a broken `keep` elsewhere is said, also when the start broke it already or nothing compares", async () => {
     const { trial } = get("picture and source, with a note and an intent file");
     const broken = (s: string) => s.replace("  keep min clear lounge 3600", "  keep min clear study 9000\n$&");

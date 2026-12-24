@@ -151,6 +151,15 @@ describe("T5.5 — explain", () => {
     expect(text).toContain("Example:");
   });
 
+  it("explains both a hit and a leaf that misses a piece within the required clearance", () => {
+    const text = explain("W_SWING_OBSTRUCTED");
+    expect(text).toContain("distance from the hinge and the shortfall");
+    expect(text).toContain("the leaf does not touch it");
+    expect(text).toContain("the closest gap and the required clearance");
+    expect(text).toContain("A gap equal to the requirement is enough");
+    expect(text).not.toContain("the door cannot open fully");
+  });
+
   it("returns null for an unknown code", () => {
     expect(explain("E_NOPE")).toBeNull();
   });

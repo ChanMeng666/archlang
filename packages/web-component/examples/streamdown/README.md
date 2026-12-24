@@ -172,7 +172,8 @@ byte, as with the minimum, and nothing complains. So the agreement (`AGREEMENT` 
   stays an open question: a symbol does not say.
 - **What else changed** is `impact`'s own answer: changed, stayed, new, cleared, and what it did not
   compare. On a plan of several storeys each row names its storey, and a storey `impact` did not compare,
-  such as one only one plan has, is a question. When the parent was chosen over another plan, the receipt says whether what set it apart is
+  such as one only one plan has, is a question. A storey's own height, floor level, slab and name are no part of
+  `impact`: the receipt compares them from `describe`. When the parent was chosen over another plan, the receipt says whether what set it apart is
   still there.
 - **One text for both readers.** `writeReceipt` gives the words and a JSON record of the same receipt;
   `readReceipt` returns the record only if the words and the verdict can be made again from it and the

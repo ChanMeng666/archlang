@@ -515,6 +515,30 @@ ${up.keep === undefined ? "" : `    keep min clear lounge ${up.keep}\n`}  }
     expect(went.next).toBe("ask");
   });
 
+  it("a storey that cannot be placed is not checked when nothing described the plan before", async () => {
+    const upstairs = `plan "Up" {
+  level 0 {
+    room id=other at (0,0) size 4000x4000 label "Other"
+  }
+  level 1 {
+    wall exterior thickness 200 { (0,0) (4000,0) (4000,4000) (0,4000) close }
+    room id=lounge at (0,0) size 4000x4000 label "Living"
+    keep min clear lounge 3600
+  }
+}
+`;
+    const start = upstairs.replace('"Up"', '"Start"');
+    const tools: Tools = {
+      ...TOOLS,
+      describe: async (s) => (s === start ? Promise.reject(new Error("offline")) : core.describe(s)),
+    };
+    const r = await compare(upstairs, { from: start, agreement: about({ storey: 0 }), tools });
+    expect(only(r)).toMatchObject({ result: "unchecked", inPlan: "unchecked" });
+    expect(only(r).why).toContain("the plan has no room `lounge` on storey 0");
+    expect(r.next).toBe("ask");
+    expect(only(await compare(upstairs, { from: start, agreement: about({ storey: 1 }), tools })).result).toBe("met");
+  });
+
   it("over MCP the same", async () => {
     const client = await connect();
     const over = mcpTools((n, a) => call(client, n, a), ["validate", "describe", "impact"], "test server");
@@ -566,6 +590,83 @@ group("what else the change did", () => {
     expect(compared(r)).toMatchObject({ storey: 1, areaDeltaM2: 0, otherAreas: [{ storey: 2, deltaM2: -1.08 }] });
     expect(receiptText(r)).toContain("- floor area on storey 1 unchanged\n- floor area on storey 2 -1.08 m²");
     expect(await readReceipt(writeReceipt(r))).toEqual(r);
+  });
+
+  it("a roof, a roof window or a storey height above the lowest storey is said", async () => {
+    const two = readFileSync(resolve(REPO, "examples/two-storey.arch"), "utf8");
+    const roof = (line: string) => two.replace(/^ {4}roof overhang 400.*$/m, line);
+    const pitched = roof("    roof overhang 400 ridge x pitch 30 eaves 2600");
+    const window = (x: number) =>
+      roof(
+        `    roof overhang 400 ridge x pitch 30 eaves 2600\n    roof_window id=rw at (${x},1500) width 600 length 800`,
+      );
+    const rowsOf = async (from: string, after: string) => {
+      expect(after).not.toBe(from);
+      const r = await compare(after, { from, agreement: none });
+      expect(receiptText(r)).not.toContain("- no element");
+      expect(await readReceipt(writeReceipt(r))).toEqual(r);
+      return compared(r).changed.map((c) => `${c.name} ${c.detail}`);
+    };
+    expect(await rowsOf(two, roof("    roof overhang 900"))).toEqual([
+      expect.stringMatching(/^roof \S+ on storey 2 resized \(72 m² → 90 m²\)$/),
+    ]);
+    expect(await rowsOf(two, roof(""))).toEqual([expect.stringMatching(/^roof \S+ on storey 2 removed \(72 m²\)$/)]);
+    expect(await rowsOf(pitched, roof("    roof overhang 400 ridge x pitch 35 eaves 2600"))).toEqual([
+      expect.stringMatching(/^roof \S+ on storey 2 changed \(pitch 30° → 35°; ridge /),
+    ]);
+    expect(await rowsOf(window(2000), window(3000))).toEqual(["roof window rw on storey 2 moved"]);
+    expect(await rowsOf(window(2000), pitched)).toEqual([
+      "roof window rw on storey 2 removed (width 600 mm; length 800 mm)",
+    ]);
+    expect(await rowsOf(two, two.replace('"First floor" height 3000', '"First floor" height 2400'))).toEqual([
+      "storey 2 height 3,000 mm → 2,400 mm",
+    ]);
+    expect(await rowsOf(two, two.replace(/^ {2}height 2700.*$/m, "  height 2800"))).toEqual([
+      "storey 1 height 2,700 mm → 2,800 mm",
+      "storey 2 floor level 2,700 mm → 2,800 mm",
+    ]);
+    // On a plan of one storey the roof is an element of `changed` and is not said twice.
+    const flat = (overhang: number) => PLAN_A.replace("  keep min", `  roof overhang ${overhang}\n  keep min`);
+    expect((await rowsOf(flat(400), flat(900))).filter((x) => x.startsWith("roof"))).toHaveLength(1);
+    const one = (overhang: number) =>
+      `plan "One" {\n  level 1 {\n${flat(overhang).split("\n").slice(1, -2).join("\n")}\n  }\n}\n`;
+    expect((await rowsOf(one(400), one(900))).filter((x) => x.startsWith("roof"))).toHaveLength(1);
+  });
+
+  it("what set the start apart is followed on every storey, its roof and its height too", async () => {
+    const two = readFileSync(resolve(REPO, "examples/two-storey.arch"), "utf8");
+    const other = { message: "o", source: two };
+    const from = two
+      .replace("roof overhang 400", "roof overhang 900")
+      .replace('"First floor" height 3000', '"First floor" height 2400')
+      .replace('size 5800x3600 label "Bedroom 1"', 'size 5500x3600 label "Bedroom 1"');
+    const kept = async (after: string) => {
+      const d = (await compare(after, { from, agreement: none, other })).differences;
+      if (!d || !("rows" in d)) throw new Error(d?.why);
+      return Object.fromEntries(d.rows.map((x) => [x.name.replace(/roof_\d+/, "roof"), x.kept]));
+    };
+    const all = { "storey 2": true, "room bed1 on storey 2": true, "roof roof on storey 2": true };
+    expect(await kept(from)).toEqual(all);
+    expect(await kept(from.replace("roof overhang 900", "roof overhang 400"))).toEqual({
+      ...all,
+      "roof roof on storey 2": false,
+    });
+    expect(await kept(from.replace('"First floor" height 2400', '"First floor" height 3000'))).toEqual({
+      ...all,
+      "storey 2": false,
+    });
+    expect((await kept(from.replace("size 5500x3600", "size 5600x3600")))["room bed1 on storey 2"]).toBe(false);
+    // Told apart on one storey, compared on two: the same room, though only one report numbers its storey.
+    const one = (w: number, more = "") =>
+      `plan "One" {\n  level 1 {\n    room id=a at (0,0) size ${w}x3000 label "A"\n  }\n${more}}\n`;
+    const upper = '  level 2 {\n    room id=b at (0,0) size 4000x3000 label "B"\n  }\n';
+    const about = { agreement: none, from: one(4500), other: { message: "o", source: one(4000) } };
+    expect((await compare(one(5000, upper), about)).differences).toMatchObject({
+      rows: [{ name: "room a", kept: false }],
+    });
+    expect((await compare(one(4500, upper), about)).differences).toMatchObject({
+      rows: [{ name: "room a", kept: true }],
+    });
   });
 
   it("a storey the comparison did not read is said, not passed over", async () => {

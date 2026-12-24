@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { impact } from "../src/impact.js";
 import { coverageOf } from "../src/impact-coverage.js";
+import { marker } from "./tables/id-deltas.js";
 
 const room = (id: string, w = 4000, x = 0) => `room id=${id} at (${x},0) size ${w}x3000 label "${id}"`;
 const flat = (...lines: string[]) => `plan "S" {\n  units mm\n  ${lines.join("\n  ")}\n}\n`;
@@ -127,6 +128,31 @@ suite("impact compares every storey", () => {
     });
     expect(c.elements.status).toBe("compared");
   });
+
+  it("a storey that exhausts the step budget: none is given, and the report and its text say why", () => {
+    // A value that contains itself cannot be read to its end.
+    const plugin: typeof marker = {
+      ...marker,
+      resolve(node, ctx) {
+        const value: { ref?: unknown } = {};
+        value.ref = value;
+        return { ...marker.resolve(node, ctx), value };
+      },
+    };
+    const src = (w: number) => storeys([1, room("a", w)], [2, room("b", w), "marker (1000,0)"], [3, room("c", w)]);
+    const r = impact(src(4000), src(4500), { plugins: [plugin] });
+    expect([r.ok, r.changed.map((c) => c.id), "other_storeys" in r]).toEqual([true, ["a"], false]);
+    expect(r.coverage.other_storeys).toEqual({
+      status: "not_compared",
+      reason: "budget",
+      before: [],
+      after: [],
+      not_compared: { before: [2, 3], after: [2, 3] },
+    });
+    expect(r.summary).toContain(
+      "  none, comparison budget exhausted (NOT levels 2, 3): the same on the other storeys, automatic ids",
+    );
+  }, 30_000);
 
   it("every shipped plan of several storeys, against itself: no entry, every storey read", () => {
     for (const f of ["two-storey", "garden-house"]) {

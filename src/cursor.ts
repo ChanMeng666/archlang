@@ -175,6 +175,7 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
       for (const p of s.pieces) {
         pt(out, p.at);
         out.push(p.size.w, p.size.h);
+        if (p.risers !== undefined) out.push(p.risers);
         if (p.winders !== undefined) out.push(p.winders);
       }
       return;

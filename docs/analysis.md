@@ -1334,7 +1334,7 @@ archlang takeoff plan.arch --format csv > takeoff.csv
 adds `stairs`: per storey (the top-level list is the lowest storey's, and each `levels[]` entry
 carries its own), every stair in source order with the treads and risers its drawing climbs on.
 These are the counts the plan already draws: one tread per 280 mm of a flight's run, rounded, at
-least two, whatever the storey height. The 3D preview builds its steps on the same counts, and
+least two, whatever the storey height, or one fewer than the [`risers` the flight writes](language-reference.md#vertical-circulation--stair-elevator-escalator-v121). The 3D preview builds its steps on the same counts, and
 `W_STAIR_RISER_TOO_HIGH` judges the same riser, so a figure here is never a second count. Opt-in
 like `quantities`; without `--facts` the key is absent and every other byte of the summary is
 unchanged. A storey with no stair reports `[]`.
@@ -1383,7 +1383,7 @@ draws 6 + 5 treads, 7 + 6 risers and 13 risers of 211.538 mm up its 2750 mm stor
 wide stair with a `winders 4` landing gives `walking_line_going_mm: 196.35`.
 
 `after_riser` and `level_mm` say where a landing between storeys is. The rise is shared by the risers
-drawn, and those follow from each flight's run, so two flights of 1560 mm up a 2350 mm storey draw
+drawn, and those follow from each flight's run where it writes no `risers`, so two flights of 1560 mm up a 2350 mm storey draw
 7 + 7 risers and put the landing after riser 7, 1175 mm above the lower floor, whatever the building
 has (issue #2261); with `datum level` on the storey above, that is −1175. `level_mm` is measured as
 `heights.elevation` is, so on a raised storey it is not the height above that storey's floor. A
@@ -1397,10 +1397,10 @@ no lower storey. On a `dir up` stair with the same runs and a 2750 mm rise, the 
 5 × 2750 / 11 = 1250 mm above its floor. A wall ending at that height leaves the landing clear.
 A wall extending above it can obstruct the landing.
 
-`W_STAIR_TOO_STEEP` judges a run against the shortest run that climbs the storey and never counts
-the treads drawn, so its verdict and these counts can disagree: a 2900 mm flight up a 2700 mm
-storey passes it and draws 10 treads and 11 risers of about 245 mm. The tread counts cannot be
-set by the author; they follow from the drawing. The smallest going at a winder's inner stringer,
+`W_STAIR_TOO_STEEP` judges a run against the shortest run that climbs the storey and counts treads
+only on a flight that writes `risers`, so its verdict and these counts can disagree: a 2900 mm flight up a 2700 mm
+storey passes it and draws 10 treads and 11 risers of about 245 mm. On a turning stair the
+count of a flight can be written (`flight … risers <n>`); otherwise it follows from the drawing. The smallest going at a winder's inner stringer,
 and the 2h + a rule, which needs a code's figures, stay with downstream checks such as
 `stair_check.py` (§ Tools built on `describe`).
 
@@ -1735,7 +1735,7 @@ rows above. The main sections are listed below.
 | `diagnostics` | `broke` (only after), `healed` (only before) and `unchanged_count`, matched by code, element (for furniture with no written id, its statement) and storey over the compile and lint diagnostics of both sides |
 | `id_deltas` | optional translation of automatic ids on every storey, described below |
 | `roofs`, `roof_windows` | the roofs and roof windows that changed on **every storey**, each present only when it has a row: `diffPlans`' `roofs` and `roofWindows` entries as they are ([language reference](language-reference.md#comparing-two-plans--diffplans)), with the `level`. The report's text lists those above the lowest storey under `Roofs on other storeys`. `roofs_omitted: "budget"` means they were not compared |
-| `other_storeys[]` | on a plan of several storeys, one entry for each storey other than the lowest that something changed on: its `level`, and `changed`, `held`, `unknown`, `contacts_truncated` and `totals` as above. `changed`, `held`, `unknown` and `totals` at the top of the report are the lowest storey's. Storeys pair by their number. Absent when none of them changed; `coverage.other_storeys` tells a storey that is the same from one that was not compared |
+| `other_storeys[]` | on a plan of several storeys, one entry for each storey other than the lowest with a `changed`, `held` or `unknown` row, or whose contacts were truncated: its `level`, and `changed`, `held`, `unknown`, `contacts_truncated` and `totals` as above. `changed`, `held`, `unknown` and `totals` at the top of the report are the lowest storey's. Storeys pair by their number. Absent when none of them has one; `coverage.other_storeys` tells a storey that is the same from one that was not compared |
 | `coverage` | on every report, the storeys each part above compared, described below |
 
 `coverage.storeys` gives each side's `level` numbers, lowest first (`[null]` for a plan without
@@ -1897,8 +1897,10 @@ partial list replacement or several coordinates edited together can stay undecid
 - **The top-level `changed[]` and `held[]` are the lowest storey's**, as the top-level facts of
   `describe()` are. Read `other_storeys[]` as well on a plan of several. A storey whose number only one
   side has is not compared, and `coverage.other_storeys.not_compared` names it. When the other storeys
-  together run out of the step budget, none of them is given (`reason: "budget"`). A lock reads the
-  lowest storey only.
+  together run out of the step budget, none of them is given (`reason: "budget"`, and a line of the text
+  says so). A lock reads the lowest storey only.
+- **A storey's own height, slab, clear height, name and floor level are not compared**, on any storey, nor is the
+  plan's `datum`. Compare `heights` in `describe()`.
 - **A bound name is one entry** however many places bind it: a component-local `let`, a loop
   variable and a top-level `let` of the same name are not told apart, and a name that reads a
   changed one counts as changed even when its value did not (PS4.7). A component parameter an

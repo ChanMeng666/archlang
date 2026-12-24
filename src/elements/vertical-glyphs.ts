@@ -68,6 +68,8 @@ export interface RunFrame {
   length: number;
   /** Full flight width across the run (mm). */
   width: number;
+  /** The tread divisions the run is drawn with ({@link treadCount}): the one count every reader takes. */
+  treads: number;
   at(a: number, c: number): Point;
 }
 
@@ -88,16 +90,19 @@ export function runFrame(v: RVertical, flightWidth: number): RunFrame {
       : edge === "right"
         ? (a: number, c: number): Point => ({ x: x + w - a, y: cy - c })
         : (a: number, c: number): Point => ({ x: x + a, y: cy + c });
-  return { length, width: flightWidth, at };
+  return { length, width: flightWidth, treads: treadCount(length, v.kind === "stair" ? v._risers : undefined), at };
 }
 
 /**
- * How many tread divisions a run of `length` mm gets (≥ {@link MIN_TREADS}): the stair symbol
- * draws its tread lines at `length / treadCount(length)` along each flight. Public from the
- * package root (ADR 0031, amendment 2026-11-06): `(length: number) => number`, a whole number of
- * at least 2 for any finite length; a change to the count is a change to every stair drawing.
+ * How many tread divisions a run of `length` mm gets: one fewer than the `risers` its flight writes
+ * (`flight … risers <n>`: the last riser is the landing or floor at its head), so 1 at the least;
+ * where it writes none, one per {@link TREAD_GOING_MM} (≥ {@link MIN_TREADS}). The stair symbol
+ * draws its tread lines at `length / treads` along each flight. Public from the package root (ADR
+ * 0031, amendments 2026-11-06 and 2026-12-24): `(length: number, risers?: number) => number`, a whole
+ * number; a change to the count is a change to every stair drawing.
  */
-export function treadCount(length: number): number {
+export function treadCount(length: number, risers?: number): number {
+  if (risers !== undefined) return risers - 1;
   return Math.max(MIN_TREADS, Math.round(length / TREAD_GOING_MM));
 }
 
@@ -106,7 +111,7 @@ export function treadCount(length: number): number {
  *  budget's estimate (`ElementDef.drawCost`). Held at {@link MAX_RUN_TREADS}: a longer run is
  *  already `E_RUN_TOO_LONG` and is never drawn, so it is not reported a second time. */
 export function runTreads(v: RVertical): number {
-  return Math.min(treadCount(runFrame(v, 0).length), MAX_RUN_TREADS);
+  return Math.min(runFrame(v, 0).treads, MAX_RUN_TREADS);
 }
 
 /**
@@ -122,6 +127,9 @@ export function runTreads(v: RVertical): number {
  * A longer run is `E_RUN_TOO_LONG` ({@link runTooLong}), never a silently thinned drawing.
  */
 export const MAX_RUN_TREADS = 1_100;
+
+/** The most `risers` a flight may write: {@link MAX_RUN_TREADS} treads and the riser at its head. */
+export const MAX_FLIGHT_RISERS = MAX_RUN_TREADS + 1;
 
 /**
  * `E_RUN_TOO_LONG` for a stair or escalator whose run (its footprint's long side) would be
@@ -160,7 +168,7 @@ function line(a: Point, b: Point, layerName: string, paint: Paint): SceneNode {
  */
 function arrow(f: RunFrame, label: string, layerName: string, theme: Theme, sizes: RenderSizes): SceneNode[] {
   const stroke: Paint = { stroke: inkOf(theme), width: sizes.thin, fill: "none" };
-  const step = f.length / treadCount(f.length);
+  const step = f.length / f.treads;
   const tail = Math.min(step * 1.2, f.length * 0.3);
   const head = f.length - Math.min(step * 0.4, f.length * 0.12);
   const barb = Math.min(f.width * 0.28, (head - tail) * 0.25);
@@ -244,7 +252,7 @@ type FlightCut = "none" | "full" | "shallow";
  * One path for the ink and for `bounds()`, because the diagonals reach past the flight's edges.
  */
 function breakLine(s: RStair, f: RunFrame, cut: FlightCut): { diagonals: [Point, Point][]; band: number } {
-  const step = f.length / treadCount(f.length);
+  const step = f.length / f.treads;
   const half = f.width / 2;
   const mid = f.length / 2;
   // Along-run rise of one diagonal across the full width.
@@ -281,7 +289,7 @@ function flightSymbol(s: RStair, f: RunFrame, cut: FlightCut, theme: Theme, size
   const stroke: Paint = { stroke: theme.furnitureStroke, width: sizes.thin, fill: "none" };
   const nodes: SceneNode[] = [footprint(s, layer, theme, sizes)];
 
-  const n = treadCount(f.length);
+  const n = f.treads;
   const step = f.length / n;
   const half = f.width / 2;
   const mid = f.length / 2;
@@ -406,7 +414,7 @@ export function cutFlight(s: RBlockStair): number {
  * no treads, one break line ({@link cutFlight}), and one walking line through the middle of every
  * piece, boarded where {@link RStair.dir} says, to one arrowhead (on the back edge of the last winder
  * where the stair climbs to end on winders, {@link endWalk}), with one UP/DN in the first tread
- * cell of the flight boarded. The treads stay at the nominal going whatever the storey height:
+ * cell of the flight boarded. The treads are the flight's own count whatever the storey height:
  * nothing here reads a height.
  *
  * The walking line is several `line` primitives, never one long path: a label is kept off each
@@ -435,8 +443,8 @@ function blockStairGlyph(s: RBlockStair, theme: Theme, sizes: RenderSizes, text:
   const first = frames[0]!;
   const last = frames[frames.length - 1]!;
   const end = endWalk(s);
-  const step = first.length / treadCount(first.length);
-  const lastStep = last.length / treadCount(last.length);
+  const step = first.length / first.treads;
+  const lastStep = last.length / last.treads;
   const head = last.length - Math.min(lastStep * 0.4, last.length * 0.12);
   // Coming down off the winders a stair ends on, the walk starts on their arc, past the word.
   const points: Point[] =
@@ -481,7 +489,7 @@ function blockStairGlyph(s: RBlockStair, theme: Theme, sizes: RenderSizes, text:
   nodes.push(line(tip.at(reach, 0), tip.at(reach - barb, barb * 0.6), layer, ink));
   nodes.push(line(tip.at(reach, 0), tip.at(reach - barb, -barb * 0.6), layer, ink));
   const board = end && !up ? end.frame : first;
-  nodes.push(runWord(board, board.length / treadCount(board.length), text.word(s.dir), layer, theme, sizes));
+  nodes.push(runWord(board, board.length / board.treads, text.word(s.dir), layer, theme, sizes));
   return nodes;
 }
 
@@ -510,7 +518,7 @@ function endWalk(
   // The travel off the winders against the travel onto them, as this stop walks them.
   const [d0, d1] = up ? [travelVector(before), travelVector(run)] : [travelVector(run), travelVector(before)];
   const sweep = d0.x * d1.y - d0.y * d1.x > 0 ? 1 : 0;
-  const step = frame.length / treadCount(frame.length);
+  const step = frame.length / frame.treads;
   const turned = Math.min(step * 1.2, frame.length * 0.3) / r;
   const [c, d] = [Math.cos(turned), r * Math.sin(turned)];
   return {
@@ -550,7 +558,7 @@ export function escalatorGlyph(
   const stroke: Paint = { stroke: theme.furnitureStroke, width: sizes.thin, fill: "none" };
   const nodes: SceneNode[] = [footprint(e, layer, theme, sizes)];
 
-  const n = treadCount(f.length);
+  const n = f.treads;
   const step = f.length / n;
   const half = f.width / 2;
   const apex = Math.min(half * 0.6, step * 0.8);

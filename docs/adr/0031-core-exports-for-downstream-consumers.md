@@ -210,3 +210,14 @@ such a wing the clear-height facts, the opening checks and the drawn ridge follo
 nothing else moves: over every `.arch` file of the corpus and the inline roof plans, each storey's SVG,
 `describe()`, `lint()` and `compile().diagnostics` are byte-identical before and after, and so are the
 clear-height facts and overlays of every plan but the one with a wing.
+
+## Amendment 2026-12-24: a flight's written risers
+
+A flight of a turning stair may write its `risers` (`flight … risers <n>`), and its treads are then one
+fewer than that count, not a reading of its run. `treadCount` takes the count as an optional second
+argument, `(length: number, risers?: number) => number`, and `RStairFlight` carries it as `risers`, so
+the 3D preview still asks the core for the number the drawing uses and holds no rule of its own. A call
+with one argument answers as before. A caller that hands the function itself to an array method now passes
+the index as `risers`: `runs.map(treadCount)` counts wrongly, and `runs.map((r) => treadCount(r))` is the form
+to write. An older core ignores the second argument, and it cannot parse the
+word either, so no plan reaches it with one.

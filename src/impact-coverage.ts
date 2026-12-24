@@ -174,6 +174,8 @@ export function coverageLines(c: ImpactCoverage): string[] {
           [`${ELEMENTS}, locks`, c.elements],
           ["floor area totals", c.totals],
           ...(more ? [["the same but locks, each storey with its own number", more]] : []),
+          // Not compared for want of steps: `NOT level 2` above does not say that.
+          ...(c.other_storeys?.reason === "budget" ? [["the same on the other storeys", c.other_storeys]] : []),
         ] as Array<[string, ImpactCoveragePart]>)),
     ["roofs and roof windows (outline, planes, place and size of those not demolished)", c.roofs],
     ["diagnostics", c.diagnostics],

@@ -479,7 +479,7 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
     );
   }, 60_000);
 
-  it("the same move on an upper storey, which impact() does not list as a change, is not a fix either", () => {
+  it("the same move on an upper storey, which impact() lists under other_storeys and not in changed, is not a fix either", () => {
     const storeys = (x: number): string => `plan "Baths above" {
   units mm
   let wc_x = ${x}
@@ -500,6 +500,7 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
 `;
     const report = impact(storeys(1000), storeys(5000));
     expect(report.changed).toEqual([]);
+    expect(report.other_storeys?.map((s) => [s.level, s.changed.map((c) => c.id)])).toEqual([[2, ["w1"]]]);
     expect(report.diagnostics.healed.map((d) => d.code)).toContain("W_FIXTURE_BACK_TO_ROOM");
     const l: List = diagnosticList(storeys(1000), storeys(5000));
     expect(l.compared).toBe(false);
