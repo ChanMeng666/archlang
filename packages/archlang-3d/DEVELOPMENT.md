@@ -74,8 +74,9 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   site (planting, garden, vehicles, terrace, small standing objects) in `t0-outdoor.ts`, office
   and commercial in `t0-office.ts`, the shared part kit in `t0-kit.ts`: every catalogued family)
   and a grey box for a word outside the catalogue, stairs (`stair.ts`, `stairDetail`: tread boards
-  with open risers, two stringers a flight, each landing a box (a `winders` landing its tapered
-  treads, one riser each, cut on the core's `winderTreads` lines; the winders a stair ends on, `exit`, climb one riser more and have no rail there), a balustrade on each edge with no
+  with open risers, two stringers per flight, one slab per level landing and one tapered slab per
+  winder (one riser apart, cut along the core's `winderTreads` lines, with one more riser and no
+  rail at the `exit` of a stair that ends on winders), a balustrade on each edge with no
   wall past it (`openingCloses`: a window with wall under it is wall) that the plan's `rail` clause
   does not leave out (`Stair.rail`, `stair-rail-omitted-by-plan`), from the Scene3D's `flights` and `landings`, which carry the core's
   `treadCount`; built once per climb, on the storey it climbs from), a hidden roof (`roof.ts`:
