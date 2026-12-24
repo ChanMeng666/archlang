@@ -488,6 +488,8 @@ describe("bbox_outer at straight wall ends (RM9.460)", () => {
   it("keeps square caps at a free end and a T, and leaves a curved end alone", () => {
     const horizontal = "wall exterior thickness 300 { (0,0) (4000,0) }";
     expect(size(source(horizontal))).toEqual({ w: 4300, h: 300 });
+    const loose = "wall exterior thickness 100 { (4000,300) (4000,3000) }";
+    expect(size(source(`${horizontal}\n  ${loose}`))).toEqual({ w: 4300, h: 3200 });
     const tee = "wall exterior thickness 100 { (4000,-1000) (4000,3000) }";
     expect(size(source(`${horizontal}\n  ${tee}`))).toEqual({ w: 4300, h: 4100 });
     const arc = "wall exterior thickness 100 { (4000,0) arc (4000,4000) radius 2000 cw }";
