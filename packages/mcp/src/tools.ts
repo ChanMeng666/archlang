@@ -79,6 +79,8 @@ export const REROLL_NEEDS_NEWER_CORE =
   "reroll needs an @chanmeng666/archlang that exports rerollChecked; the installed core predates it: upgrade it";
 export const REFERENCE_NEEDS_NEWER_CORE =
   "reference needs an @chanmeng666/archlang that exports lookupReference; the installed core predates it: upgrade it";
+export const EDIT_NEEDS_NEWER_CORE =
+  "edit needs an @chanmeng666/archlang that exports edit; the installed core predates it: upgrade it";
 export const JSON_PAGES_NEED_NEWER_CORE =
   "per-storey Plan JSON needs an @chanmeng666/archlang whose planToJson returns `pages`; the installed core projects only the lowest storey: upgrade it";
 
@@ -105,6 +107,64 @@ type RerollCheckedFn = typeof coreNamespace extends { rerollChecked: infer F }
   ? F
   : (source: string) => { suggestions: RerollSuggestion[]; complete: boolean; diagnostics?: Diagnostic[] };
 const rerollCheckedFn = (coreNamespace as unknown as { rerollChecked?: RerollCheckedFn }).rerollChecked;
+
+/**
+ * The core's `edit` (card AF13), `undefined` on a core older than it: the `edit` tool then says so as
+ * data. Typed by hand, so this module also typechecks against a core older than it: the fields named
+ * are the ones the tool reads or withholds, and every other field passes through as the core wrote it.
+ */
+interface EditAnswer {
+  ok: boolean;
+  /** Why it was refused; absent on success. */
+  reason?: string;
+  /** Which text `diagnostics` index into: the caller's own, or the edited one a refusal withholds. */
+  side?: "parent" | "candidate";
+  diagnostics?: Diagnostic[];
+  /** The whole edited plan; absent on a refusal. */
+  source?: string;
+  /** The comparison, once one ran. Named here: its parts that carry a position in the edited text. */
+  impact?: {
+    lock?: { violations: object[]; refused: object[] };
+    keeps?: Record<"broke" | "held" | "healed" | "added", object[]>;
+  };
+}
+type EditFn = (
+  current: string,
+  expected: string,
+  request: { room: string; set: string; old: string; via?: string; lock?: readonly string[] },
+) => EditAnswer;
+const editRoom = (coreNamespace as unknown as { edit?: EditFn }).edit;
+/** Copies of `rows` without the field `key`. */
+const without = (rows: object[], key: string): object[] =>
+  rows.map((row) => Object.fromEntries(Object.entries(row).filter(([k]) => k !== key)));
+
+/**
+ * A refusal's comparison without its positions in the edited text, which the refusal withholds: a lock's
+ * `after`, and a keep's `span`. A removed keep's `span` stays, being measured in the caller's own text.
+ */
+function withoutEditedSpans(report: NonNullable<EditAnswer["impact"]>): object {
+  const { lock, keeps } = report;
+  return {
+    ...report,
+    ...(keeps
+      ? {
+          keeps: {
+            ...keeps,
+            broke: without(keeps.broke, "span"),
+            held: without(keeps.held, "span"),
+            healed: without(keeps.healed, "span"),
+            added: without(keeps.added, "span"),
+          },
+        }
+      : {}),
+    ...(lock
+      ? { lock: { ...lock, violations: without(lock.violations, "after"), refused: without(lock.refused, "after") } }
+      : {}),
+  };
+}
+
+/** The refusals that are the plan's fault, when raised on the caller's own text; every other is the call's. */
+const EDIT_PLAN_REASONS: ReadonlySet<string | undefined> = new Set(["compile-error", "imports", "levels"]);
 
 /**
  * The core's reference by topic (card AF43), `undefined` on a core older than it: `reference` then
@@ -186,6 +246,11 @@ export interface ToolOptions {
    * Unset, png behaves as the npm package / bundle do.
    */
   pngUnavailable?: boolean;
+  /**
+   * The most UTF-8 bytes this host accepts in one argument (the hosted Worker). `edit` refuses a new
+   * plan past it, which no later call here could check. Unset, there is no such limit.
+   */
+  argumentCapBytes?: number;
   /** `_meta` merged into `compile`'s tool definition and every `compile` result (a UI link). */
   compileMeta?: Record<string, unknown>;
   /** Rewords an `explain` entry for this host (the hosted Worker words its shell fixes without `npx`). */
@@ -223,6 +288,9 @@ function jsonCompact(obj: unknown) {
  * re-exports it beside `SOURCE_CAP_BYTES` (`packages/mcp-worker/src/limits.ts`).
  */
 export const AST_RESPONSE_CAP_BYTES = 4 * 1024 * 1024;
+
+/** The most UTF-8 bytes `edit` returns (its whole compact reply): past it the answer is a refusal naming this cap. */
+export const EDIT_RESPONSE_CAP_BYTES = 4 * 1024 * 1024;
 
 /**
  * Why a call failed (card RM9.18), carried as `error_kind` on a tool's `ok:false` result, so a
@@ -1450,6 +1518,67 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       // returned, so its errors carry no span or fix that would point into a text the caller lacks.
       const broken = errorsOf(after).map((d) => ({ code: d.code, severity: d.severity, message: d.message }));
       return failedCompact("arguments", { ...fields, unresolved: [{ argument: "set", diagnostics: broken }] });
+    }),
+  );
+  server.registerTool(
+    "edit",
+    {
+      title: "Change one room's width, checked",
+      annotations: { ...TOOL_ANNOTATIONS, title: "Change one room's width, checked" },
+      description:
+        "Change one rectangular room's width by replacing one number in `source`; a broken `keep` won't stop it: read `impact.keeps`. Widths are whole mm between wall centrelines, so a clear width is smaller by half of each side wall. If the width is a name, pass it as `via`: its `let` changes, and all that reads it can move. An edit that changes a `lock` id, or cannot check it, is refused; a room's lock covers its outline, not what is in it. " +
+        "Use it for one settled width; `impact` previews other edits, `validate` gates the result. " +
+        'Example: { "source": "plan \\"A\\" {\\n  room id=a at (0,0) size 3000x3000\\n}", "expected_hash": "3cbd65c3be833794eb7e9f4ead89a23dc9d0aec8893cb512f84bb83b6d6496d9", "room": "a", "set": "size.w=3200", "old": "3000" }. ' +
+        "Returns { ok, source, output_hash, impact, locks, … }; nothing is written, so save `source` yourself. A refusal is `ok:false` with `error_kind` and a `reason`, no new text: on `changed-draft` read the plan again, on `parameter` pass the name it gives as `via`, and never drop a lock without asking. A plan with `import` or `level` is refused. The same call returns the same result.",
+      inputSchema: {
+        source: z.string().describe("ArchLang source."),
+        expected_hash: z
+          .string()
+          .describe("The `source_hash` a tool returned for the text you chose this change from."),
+        room: z.string().describe("The room's written `id=`."),
+        set: z.string().describe("`size.w=` and the new width, e.g. `size.w=3200`."),
+        old: z.string().describe("The width written now, e.g. `3000`."),
+        via: z.string().optional().describe("The `let` the width reads."),
+        lock: z.array(z.string()).optional().describe("Written ids that must not change."),
+      },
+    },
+    hashingGuarded(async ({ source, expected_hash, room, set, old, via, lock }) => {
+      if (!editRoom) return failedCompact("environment", { written: false, error: EDIT_NEEDS_NEWER_CORE });
+      const request = { room, set, old, ...(via !== undefined ? { via } : {}), ...(lock ? { lock } : {}) };
+      // The caller holds a hash, not the text it names. On a match `source` is that text; on a mismatch
+      // the core is handed some other text, so the refusal, its lock columns included, is the core's own.
+      const matches = expected_hash.toLowerCase() === (await sha256Hex(source));
+      const answer = editRoom(source, matches ? source : source === "" ? " " : "", request);
+      const { ok, side, diagnostics, ...rest } = answer;
+      const tooLarge = (reason: string, error: string) => failedCompact("arguments", { written: false, reason, error });
+      const fields = {
+        ...rest,
+        ...(!ok && rest.impact ? { impact: withoutEditedSpans(rest.impact) } : {}),
+        ...(side !== undefined ? { side } : {}),
+        // The edited text is not returned with a refusal, so its errors carry no span or fix that
+        // would point into a text the caller lacks (as `impact` with `set`).
+        ...(diagnostics
+          ? {
+              diagnostics:
+                side === "candidate"
+                  ? diagnostics.map((d) => ({ code: d.code, severity: d.severity, message: d.message }))
+                  : toJson(source, diagnostics),
+            }
+          : {}),
+      };
+      const cap = opts.argumentCapBytes;
+      if (ok && cap !== undefined && new TextEncoder().encode(rest.source).byteLength > cap)
+        return tooLarge("source-too-large", `the edited plan is over the ${cap}-byte limit on an argument here`);
+      // Counted with the two hashes `hashingGuarded` adds, and never serialized past the cap.
+      const hash = "0".repeat(64);
+      const whole = { ok, ...(ok ? { output_hash: hash } : { error_kind: "arguments" }), ...fields, source_hash: hash };
+      if (jsonBytesOver(whole, EDIT_RESPONSE_CAP_BYTES))
+        return tooLarge(
+          answer.reason ?? "reply-too-large",
+          `the reply is over the ${EDIT_RESPONSE_CAP_BYTES}-byte limit on an edit result: split the plan`,
+        );
+      if (ok) return jsonCompact({ ok, ...fields });
+      return failedCompact(side === "parent" && EDIT_PLAN_REASONS.has(answer.reason) ? "source" : "arguments", fields);
     }),
   );
   server.registerTool(

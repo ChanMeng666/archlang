@@ -13,6 +13,7 @@
 // before choosing a plan.
 //
 // Zero dependencies; it never prints a source.
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -95,6 +96,13 @@ const rpc = (method, params) =>
   });
 const call = (name, a) => rpc("tools/call", { name, arguments: a });
 
+/** `edit`'s arguments for `s`: its first root room with a plain width, 100 mm wider (else a refusal, measured too). */
+const editArgs = (s) => {
+  const [, room = "none", old = "1000"] = /^ {2}room id=(\w+) at .*? size (\d+)/m.exec(s) ?? [];
+  const expected_hash = createHash("sha256").update(s, "utf8").digest("hex");
+  return { source: s, expected_hash, room, set: `size.w=${Number(old) + 100}`, old };
+};
+
 const TOOLS = {
   compile: (s) => call("compile", { source: s }),
   describe: (s) => call("describe", { source: s }),
@@ -108,6 +116,7 @@ const TOOLS = {
   complete: (s) => call("complete", { source: s, at: Math.floor(s.length / 2) }),
   link: (s) => call("link", { source: s }),
   impact: (s) => call("impact", { source: s, against: s }),
+  edit: (s) => call("edit", editArgs(s)),
   reroll: (s) => call("reroll", { source: s }),
   fmt: (s) => call("fmt", { source: s }),
   ast: (s) => call("ast", { source: s }),

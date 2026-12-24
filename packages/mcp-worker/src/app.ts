@@ -149,6 +149,7 @@ export const KNOWN_TOOLS: ReadonlySet<string> = new Set([
   "reference",
   "link",
   "impact",
+  "edit",
   "reroll",
   "fmt",
   "ast",

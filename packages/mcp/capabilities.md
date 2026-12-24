@@ -2,7 +2,7 @@
 
 ArchLang compiles `.arch` text to floor-plan drawings and checks them. This page is generated from the tool list both MCP servers serve and the CLI manifest.
 
-## Tools on both servers (17)
+## Tools on both servers (18)
 
 - `compile`: Compile a floor plan to a drawing
 - `describe`: Describe a plan (facts, no render)
@@ -18,6 +18,7 @@ ArchLang compiles `.arch` text to floor-plan drawings and checks them. This page
 - `reference`: Read the language spec by topic
 - `link`: Share link to the rendered plan
 - `impact`: What an edit changes, before you keep it
+- `edit`: Change one room's width, checked
 - `reroll`: Offer loops for repeated statements
 - `fmt`: Format a plan canonically
 - `ast`: The plan's syntax tree

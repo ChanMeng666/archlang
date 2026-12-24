@@ -22,9 +22,10 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { runs } from "../../../test/setup/fast-check.js";
+import { sha256Hex } from "../src/tools.js";
 import { call, connect, TINY } from "./helpers.js";
 
-/** Bounded so the whole file stays well under ~30s: 17 tools × NUM_RUNS calls. */
+/** Bounded so the whole file stays well under ~30s: 18 tools × NUM_RUNS calls. */
 const NUM_RUNS = 25;
 
 /** Every tool the server registers, with the param names its schema declares. */
@@ -43,6 +44,7 @@ const TOOLS: Array<{ name: string; params: string[] }> = [
   { name: "reference", params: ["topics"] },
   { name: "link", params: ["source"] },
   { name: "impact", params: ["source", "against", "set", "lock"] },
+  { name: "edit", params: ["source", "expected_hash", "room", "set", "old", "via", "lock"] },
   { name: "reroll", params: ["source"] },
   { name: "fmt", params: ["source"] },
   { name: "ast", params: ["source"] },
@@ -75,6 +77,10 @@ const argsFor = (params: string[]): fc.Arbitrary<Record<string, unknown>> =>
   fc.dictionary(fc.constantFrom(...params, "bogus", "id", "0", "toString"), garbageValue(), {
     maxKeys: 4,
   });
+
+/** What `edit` needs beside `source` to pass its schema and read the text; nothing for any other tool. */
+const editArgs = async (name: string, source: string) =>
+  name === "edit" ? { expected_hash: await sha256Hex(source), room: "a", set: "size.w=2", old: "1" } : {};
 
 /** A tool result is well-formed when it carries a `content` array of text blocks. */
 function assertWellFormed(result: unknown, label: string): void {
@@ -140,7 +146,10 @@ describe("malformed tool arguments", () => {
     );
     await fc.assert(
       fc.asyncProperty(source, fc.constantFrom(...TOOLS.map((t) => t.name)), async (src, name) => {
-        const result = await client.callTool({ name, arguments: { source: src, at: 0, brief: {}, code: src } });
+        const result = await client.callTool({
+          name,
+          arguments: { source: src, at: 0, brief: {}, code: src, ...(await editArgs(name, src)) },
+        });
         assertWellFormed(result, `${name}(source=${JSON.stringify(src).slice(0, 60)})`);
         const text = (result as { content: Array<{ text: string }> }).content[0]!.text;
         expect(() => JSON.parse(text)).not.toThrow();
@@ -163,9 +172,13 @@ describe("malformed tool arguments", () => {
           // `at`/`brief`/`code` are required by their schemas — supply them so the call
           // reaches the handler rather than stopping at zod (both shapes are still exercised);
           // `code` carries the same ~100KB, so `explain` meets the huge text too.
-          arguments: { source, at: 0, brief: {}, code: source },
+          arguments: { source, at: 0, brief: {}, code: source, ...(await editArgs(name, source)) },
         });
         assertWellFormed(result, `${name}(~100KB)`);
+        if (name === "edit") {
+          const { reason } = JSON.parse((result as { content: Array<{ text: string }> }).content[0]!.text);
+          expect(["compile-error", "room-id"], "edit(~100KB) reached the core").toContain(reason);
+        }
         if (name === "explain") {
           const text = (result as { content: Array<{ text: string }> }).content[0]!.text;
           expect(JSON.parse(text).ok, "explain(~100KB) reached its handler").toBe(false);

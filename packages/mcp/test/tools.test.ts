@@ -28,17 +28,21 @@ import { PNG_MAX_WIDTH, PNG_MIN_WIDTH } from "../src/png.js";
 import { decodePlanHash, PLAYGROUND_ORIGIN, planLinks } from "@chanmeng666/archlang/link";
 import { describe, expect, it } from "vitest";
 import pkg from "../package.json" with { type: "json" };
+// @ts-expect-error plain repository example outside the TypeScript program
+import { startingPlan } from "../../../tools/editor-host/shared-wall.mjs";
 import { loadPlanLinks } from "../src/server.js";
-import { AST_RESPONSE_CAP_BYTES, registerTools, sha256Hex } from "../src/tools.js";
+import { AST_RESPONSE_CAP_BYTES, EDIT_RESPONSE_CAP_BYTES, registerTools, sha256Hex } from "../src/tools.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import {
+  BROKEN_KEEP,
   call,
   CLEAN,
   codes,
   connect,
   FURNITURE_IN_WALL,
+  guidePlan,
   NARROW_DOOR,
   NO_DOORS,
   payload,
@@ -1385,6 +1389,8 @@ describe("source_hash", () => {
       ["link", { source: CLEAN }],
       ["impact", { source: CLEAN, against: CLEAN }],
       ["impact", { source: CLEAN }], // refused: neither `against` nor `set`
+      ["edit", { source: CLEAN, expected_hash: h, room: "r1", set: "size.w=5100", old: "5000" }],
+      ["edit", { source: CLEAN, expected_hash: h, room: "r1", set: "size.w=5100", old: "4999" }], // refused
       ["reroll", { source: CLEAN }],
       ["fmt", { source: CLEAN }],
       ["ast", { source: CLEAN }],
@@ -1689,6 +1695,275 @@ describe("impact tool (AF25)", () => {
     expect(example, "impact's description carries an example call").toBeDefined();
     const out = await call(client, "impact", JSON.parse(example as string));
     expect(out).toMatchObject({ ok: true, lock: { ok: false } });
+  });
+});
+
+describe("edit tool (AF13)", () => {
+  const SKETCH = guidePlan();
+  const REQUEST = { room: "r_hall", set: "size.w=3200", old: "3000", via: "split" };
+  /** The call for a change chosen from `chosen` (the text itself unless given). */
+  const args = (source: string, more: Record<string, unknown> = {}, chosen = source) => ({
+    source,
+    expected_hash: sha256(chosen),
+    ...more,
+  });
+  const PATCH = ["source", "output_hash", "span", "span_unit", "replacement", "old", "target"];
+  const refused = (out: Record<string, unknown>, reason: string, error_kind = "arguments") => {
+    expect(out, reason).toMatchObject({ ok: false, error_kind, written: false, reason });
+    for (const key of PATCH) expect(out, reason).not.toHaveProperty(key);
+  };
+  const widths = async (client: Client, source: string) =>
+    Object.fromEntries(
+      ((await call(client, "describe", { source })).rooms as Array<{ id: string; bbox: { w: number } }>).map((r) => [
+        r.id,
+        r.bbox.w,
+      ]),
+    );
+
+  it("widens the guide's entry: the bath gives way, the living room and window hold", async () => {
+    const client = await connect();
+    const lock = ["r_main", "w_main"];
+    const out = await call(client, "edit", args(SKETCH, { ...REQUEST, lock }));
+    expect(out).toMatchObject({
+      ok: true,
+      written: false,
+      target: { room: "r_hall", field: "size.w", via: "split" },
+      span_unit: "utf8-byte",
+      old: "3000",
+      replacement: "3200",
+      before_mm: 3000,
+      after_mm: 3200,
+      locks: { requested: true, checked: true, unchanged: lock, changed: [], unchecked: [] },
+      source_hash: sha256(SKETCH),
+    });
+    expect(out.error_kind).toBeUndefined();
+    const source = out.source as string;
+    expect(source).toBe(SKETCH.replace("let split = 3000", "let split = 3200"));
+    expect(out.output_hash).toBe(sha256(source));
+    // Measured by the other tools, on the two texts alone.
+    expect(await widths(client, SKETCH)).toEqual({ r_main: 5400, r_hall: 3000, r_bath: 2400 });
+    expect(await widths(client, source)).toEqual({ r_main: 5400, r_hall: 3200, r_bath: 2200 });
+    const { source_hash: _h, ...report } = await call(client, "impact", { source, against: SKETCH, lock });
+    expect(out.impact).toEqual(report);
+    // The next edit starts from the hash this one returned.
+    const back = await call(client, "edit", {
+      ...{ ...REQUEST, source, set: "size.w=3000", old: "3200" },
+      expected_hash: out.output_hash,
+    });
+    expect(back.source).toBe(SKETCH);
+  });
+
+  it("sorts the locks into unchanged, changed and unchecked, and returns no text when any is not unchanged", async () => {
+    const client = await connect();
+    const good = { ...REQUEST, lock: ["r_main", "w_main"] };
+    const first = await client.callTool({ name: "edit", arguments: args(SKETCH, good) });
+    const all = await call(client, "edit", args(SKETCH, { ...REQUEST, lock: ["r_main", "d_front", "door_2"] }));
+    refused(all, "lock-changed");
+    expect(all.locks).toEqual({
+      requested: true,
+      checked: true,
+      unchanged: ["r_main"],
+      changed: ["d_front"],
+      unchecked: ["door_2"],
+    });
+    const unchecked = await call(client, "edit", args(SKETCH, { ...REQUEST, lock: ["r_main", "door_2"] }));
+    refused(unchecked, "lock-unchecked");
+    const whole = await call(client, "edit", args(SKETCH, { ...REQUEST, lock: ["r_hall"] }));
+    refused(whole, "lock-changed");
+    expect((whole.locks as { changed: string[] }).changed).toEqual(["r_hall"]);
+    // A refusal spends nothing: the first call again, on the same server, gives the same bytes.
+    expect(await client.callTool({ name: "edit", arguments: args(SKETCH, good) })).toEqual(first);
+  });
+
+  it("a shared wall and its door may move with the entrance and windows locked, never with the whole room locked", async () => {
+    const client = await connect();
+    const slide = { room: "living", set: "size.w=4050", old: "4300", via: "wall_x" };
+    const plan = startingPlan();
+    const fixed = ["entry", "west", "east"];
+    const out = await call(client, "edit", args(plan, { ...slide, lock: fixed }));
+    expect(out).toMatchObject({ ok: true, locks: { unchanged: fixed, changed: [], unchecked: [] } });
+    expect(await widths(client, out.source as string)).toEqual({ living: 4050, study: 3950 });
+    const whole = await call(client, "edit", args(plan, { ...slide, lock: [...fixed, "living"] }));
+    refused(whole, "lock-changed");
+    expect(whole.locks).toMatchObject({ unchanged: fixed, changed: ["living"] });
+  });
+
+  it("refuses an expired number, and another draft even where the number is the same", async () => {
+    const client = await connect();
+    const lock = ["r_main"];
+    const stale = await call(client, "edit", args(SKETCH, { ...REQUEST, old: "2900", lock }));
+    refused(stale, "changed-number");
+    expect(stale.locks).toEqual({ requested: true, checked: false, unchanged: [], changed: [], unchecked: lock });
+    for (const now of [`# 换稿 🏠\r\n${SKETCH}`, `\uFEFF${SKETCH}`, SKETCH.replaceAll("\n", "\r\n"), ""]) {
+      const out = await call(client, "edit", args(now, { ...REQUEST, lock }, SKETCH));
+      refused(out, "changed-draft");
+      expect(out.locks).toEqual(stale.locks);
+      expect(out.source_hash).toBe(sha256(now));
+    }
+    // A hash is compared, not trusted for its form: upper case names the same text, anything else none.
+    const upper = await call(client, "edit", { ...args(SKETCH, REQUEST), expected_hash: sha256(SKETCH).toUpperCase() });
+    expect(upper.ok).toBe(true);
+    for (const expected_hash of ["", "3000", `sha256:${sha256(SKETCH)}`, sha256(SKETCH).slice(0, 12)])
+      refused(await call(client, "edit", { source: SKETCH, ...REQUEST, expected_hash }), "changed-draft");
+    // Two texts that differ in an unpaired surrogate have one UTF-8 hash, so neither is accepted.
+    const lone = `# \uD800\n${SKETCH}`;
+    const twin = `# \uFFFD\n${SKETCH}`;
+    expect(await sha256Hex(lone)).toBe(await sha256Hex(twin));
+    refused(await call(client, "edit", { ...REQUEST, source: lone, expected_hash: sha256(twin) }), "invalid-text");
+  });
+
+  it("the replaced range counts the UTF-8 bytes of the text as sent, a BOM and CRLF included", async () => {
+    const client = await connect();
+    const source = `\uFEFF# 换稿 🏠 3000\r\n${SKETCH.replaceAll("\n", "\r\n")}`;
+    const out = await call(client, "edit", args(source, REQUEST));
+    const { start, end } = out.span as { start: number; end: number };
+    const bytes = Buffer.from(source, "utf8");
+    expect(bytes.subarray(start, end).toString()).toBe("3000");
+    const spliced = Buffer.concat([bytes.subarray(0, start), Buffer.from("3200"), bytes.subarray(end)]);
+    expect(Buffer.from(out.source as string, "utf8").equals(spliced)).toBe(true);
+    expect(out.output_hash).toBe(createHash("sha256").update(spliced).digest("hex"));
+  });
+
+  it("names whose fault a refusal is, with spans only into the text the caller holds", async () => {
+    const client = await connect();
+    const plain = { room: "a", set: "size.w=3200", old: "3000" };
+    const A = "room id=a at (0,0) size 3000x3000";
+    const of = (body: string, more = {}) => call(client, "edit", args(`plan "A" {\n${body}\n}`, { ...plain, ...more }));
+    const broken = await of(`${A}\nroom id=b at (5000,0) size 0x0`);
+    refused(broken, "compile-error", "source");
+    expect(codes(broken)).toContain("E_ROOM_SIZE");
+    expect((broken.diagnostics as Array<{ span?: unknown }>)[0]!.span).toBeDefined();
+    refused(await of(`level 1 "G" { ${A} }`), "levels", "source");
+    refused(await of(`import "x.arch": sofa\n${A}`), "imports", "source");
+    // The edited plan fails where this one compiles: the call's fault, and no position in a text not returned.
+    const tight =
+      "room id=a at (0,0) size 3000x3000\nroom id=b at (3000,0) size 3000x3000\nwalls from rooms exterior 200 partition 100";
+    const failed = await of(tight);
+    refused(failed, "compile-error");
+    expect(failed.side).toBe("candidate");
+    expect(failed.diagnostics).not.toEqual([]);
+    for (const d of failed.diagnostics as object[])
+      expect(Object.keys(d).sort()).toEqual(["code", "message", "severity"]);
+    // A width read from a name: the refusal gives the name to pass back.
+    const { via, ...bare } = REQUEST;
+    const named = await call(client, "edit", args(SKETCH, bare));
+    refused(named, "parameter");
+    expect(named.parameter).toBe(via);
+    refused(await of(A, { room: "b" }), "room-id");
+    refused(await of(A, { set: "size.h=3200" }), "unsupported-field");
+    refused(await of(A, { set: "size.w=3000" }), "unchanged");
+    refused(await of(A, { set: "size.w=3.2m" }), "invalid-literal");
+    refused(await of(A, { set: "size.w=99999999999" }), "out-of-range");
+    refused(await of(`grid 100\n${A}`, { set: "size.w=3201" }), "grid-snapped");
+    refused(await of(A, { lock: [] }), "empty-lock");
+  });
+
+  it("an argument that is missing or of the wrong type is refused by the schema", async () => {
+    const client = await connect();
+    const good = args(SKETCH, REQUEST);
+    const { expected_hash: _h, ...noHash } = good;
+    for (const bad of [noHash, { ...good, old: 3000 }, { ...good, lock: "r_main" }, { ...good, lock: [1] }])
+      expect((await client.callTool({ name: "edit", arguments: bad })).isError).toBe(true);
+  });
+
+  it("a reply over the byte cap is refused whole, keeping the reason it was refused for", async () => {
+    const client = await connect();
+    // One id of 1.2 million characters: a refused lock's report repeats it past the cap.
+    const lock = ["x".repeat(1_200_000)];
+    const out = await call(client, "edit", args(SKETCH, { ...REQUEST, lock }));
+    refused(out, "lock-unchecked");
+    expect(out.error).toContain(String(EDIT_RESPONSE_CAP_BYTES));
+    expect(out).not.toHaveProperty("impact");
+    expect(JSON.stringify(out).length).toBeLessThan(500);
+  }, 30_000);
+
+  it("a successful reply over the byte cap is refused whole", async () => {
+    const client = await connect();
+    // Each room hangs off the one before, so widening the first moves them all, and each row's `why` names
+    // several rooms of the chain. Long ids make that pass the cap with few rooms.
+    const chain = (rooms: number) => {
+      const id = (i: number) => `r${i}${"x".repeat(200)}`;
+      let body = `room id=${id(0)} at (0,0) size 3000x900\n`;
+      for (let i = 1; i < rooms; i++) body += `room id=${id(i)} right-of ${id(i - 1)} size 900x900\n`;
+      return args(`plan "Chain" {\n${body}}\n`, { room: id(0), set: "size.w=3200", old: "3000" });
+    };
+    expect((await call(client, "edit", chain(40))).ok).toBe(true);
+    const out = await call(client, "edit", chain(350));
+    refused(out, "reply-too-large");
+    expect(out.error).toContain(String(EDIT_RESPONSE_CAP_BYTES));
+    expect(out).not.toHaveProperty("impact");
+  }, 30_000);
+
+  it("a `keep` the edit breaks, or a new warning, does not refuse it: `impact` lists both", async () => {
+    const client = await connect();
+    const out = await call(client, "edit", args(BROKEN_KEEP, { room: "a", set: "size.w=1000", old: "3000" }));
+    expect(out).toMatchObject({ ok: true, source: BROKEN_KEEP.replace("3000x", "1000x") });
+    const { keeps, diagnostics } = out.impact as {
+      keeps: { broke: object[] };
+      diagnostics: { broke: Array<{ code: string }> };
+    };
+    expect(keeps.broke).toEqual([
+      expect.objectContaining({
+        keep: "fixed a.right at 3000",
+        grade: "hard",
+        residual_mm: { before: 0, after: -2000 },
+      }),
+    ]);
+    expect(diagnostics.broke.map((d) => d.code)).toContain("W_ROOM_TOO_SMALL");
+    // The gate the description names does fail on it.
+    const gate = await call(client, "validate", { source: out.source, strict: true });
+    expect(gate.ok).toBe(false);
+    expect(codes(gate)).toContain("W_KEEP_VIOLATED");
+  });
+
+  it("a refusal's comparison gives no position in the text it withholds", async () => {
+    const client = await connect();
+    // 900 to 1000 is a digit longer, so every later statement stands elsewhere in the edited text.
+    const source = `plan "Shift" {
+  let W = 900
+  room id=a at (0,0) size W x 3000
+  room at (5000,0) size 1000x1000
+  room id=b at (W,0) size 2000x3000
+  keep fixed a.right at 900
+  keep fixed a.left at 0
+  keep fixed b.left at 1000
+}
+`;
+    const request = { room: "a", set: "size.w=1000", old: "900", via: "W" };
+    const out = await call(client, "edit", args(source, { ...request, lock: ["b", "room_2"] }));
+    refused(out, "lock-changed");
+    type Row = Record<string, unknown> & { before?: { span: [number, number] } };
+    const { lock, keeps } = out.impact as {
+      lock: Record<"violations" | "refused", Row[]>;
+      keeps: Record<"broke" | "held" | "healed" | "added", Row[]>;
+    };
+    expect([lock.violations.map((v) => v.id), lock.refused.map((v) => v.id)]).toEqual([["b"], ["room_2"]]);
+    expect([keeps.broke.length, keeps.held.length, keeps.healed.length]).toEqual([1, 1, 1]);
+    for (const row of [...lock.violations, ...lock.refused]) {
+      expect(row).not.toHaveProperty("after");
+      // What stays is measured in the caller's own text.
+      expect(source.slice(...row.before!.span)).toMatch(/^room .*size \d+x\d+$/);
+    }
+    for (const row of Object.values(keeps).flat()) expect(row).not.toHaveProperty("span");
+    // An accepted edit returns the text, so its report keeps every position, each true in that text.
+    const { source: next, impact } = await call(client, "edit", args(source, request));
+    const span = (impact as { keeps: { broke: Array<{ span: [number, number] }> } }).keeps.broke[0]!.span;
+    expect((next as string).slice(...span)).toBe("keep fixed a.right at 900");
+  });
+
+  it("the example in its description runs, and answers compact JSON", async () => {
+    const client = await connect();
+    const text = (await client.listTools()).tools.find((t) => t.name === "edit")?.description ?? "";
+    const example = JSON.parse(/Example: (\{.*?\})\. /.exec(text)![1]!) as { source: string };
+    const out = await call(client, "edit", example);
+    expect(out).toMatchObject({ ok: true, locks: { requested: false } });
+    expect(out.source).toBe(example.source.replace("3000x", "3200x"));
+    for (const more of [{}, { old: "1" }, { expected_hash: "" }]) {
+      const reply = (await client.callTool({ name: "edit", arguments: { ...example, ...more } })) as {
+        content: Array<{ text: string }>;
+      };
+      expect(reply.content[0]!.text).toBe(JSON.stringify(JSON.parse(reply.content[0]!.text)));
+    }
   });
 });
 
