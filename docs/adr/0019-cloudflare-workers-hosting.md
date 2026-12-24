@@ -61,7 +61,7 @@ Pages is the product whose name suggests it. It was rejected on three counts.
 `/api/*` only, with every static path unchanged, except that a missing `/assets/` file's 404 is
 `no-store`. On docs, matching files and navigations bypass the script. Other misses may invoke
 it, metered. Its sole change is `Cache-Control: no-store` on GET/HEAD 404s for paths under
-`/assets/` ending in `.js`. The original rationale follows.*
+`/assets/` ending in `.js`. Outside these exceptions, the reasoning below still binds both site Workers.*
 
 With no script to invoke, **every request is a static-asset request**: free, unmetered,
 and exempt from the Workers free plan's 100,000-requests/day cap. Adding a `main` — even

@@ -78,6 +78,7 @@ describe("docs-site/public/_headers", () => {
 
 describe("docs Worker fallback (ADR 0034)", () => {
   const immutable = "public, max-age=31536000, immutable";
+  const validators = { "if-none-match": '"404-page"', "if-modified-since": "Wed, 02 Dec 2026 12:00:00 GMT" };
 
   it("keeps the year-long cache for static hits", () => {
     expect(headers).toContain(`\n/assets/*\n  Cache-Control: ${immutable}\n`);
@@ -120,9 +121,60 @@ describe("docs Worker fallback (ADR 0034)", () => {
   });
 
   it.each([
+    ["GET", "etag"],
+    ["HEAD", "date"],
+    ["GET", "both"],
+  ])("%s ignores the 404 page's validators (%s) only on the binding request", async (method, condition) => {
+    const headers = new Headers({ ...validators, accept: "*/*" });
+    if (condition === "etag") headers.delete("if-modified-since");
+    if (condition === "date") headers.delete("if-none-match");
+    const request = new Request("https://archlang.uk/assets/app.gone.js?v=2", { method, headers });
+    const fetch = vi.fn(async (lookup: Request) => {
+      // Cloudflare checks 404.html's ETag before returning its 404 status.
+      const cached = lookup.headers.get("if-none-match") === validators["if-none-match"];
+      return new Response(cached || method === "HEAD" ? null : "<h1>404</h1>", {
+        status: cached ? 304 : 404,
+        headers: { etag: validators["if-none-match"], "cache-control": immutable },
+      });
+    });
+    const response = await docsWorker.fetch(request, { ASSETS: { fetch } });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const lookup = fetch.mock.calls[0]![0];
+    expect(lookup.url).toBe(request.url);
+    expect(lookup.method).toBe(method);
+    expect(lookup.headers.get("accept")).toBe("*/*");
+    expect(lookup.headers.has("if-none-match")).toBe(false);
+    expect(lookup.headers.has("if-modified-since")).toBe(false);
+    expect(request.headers.get("if-none-match")).toBe(headers.get("if-none-match"));
+    expect(request.headers.get("if-modified-since")).toBe(headers.get("if-modified-since"));
+    expect(response.status).toBe(404);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("etag")).toBe(validators["if-none-match"]);
+    if (method === "HEAD") expect(response.body).toBeNull();
+    else expect(await response.text()).toBe("<h1>404</h1>");
+  });
+
+  it.each([
+    ["GET", "/assets/style.css"],
+    ["HEAD", "/other/app.js"],
+    ["POST", "/assets/app.js"],
+  ])("%s %s forwards both validators intact", async (method, path) => {
+    const request = new Request(`https://archlang.uk${path}`, { method, headers: validators });
+    const status = method === "POST" ? 405 : 304;
+    const asset = new Response(null, { status, headers: { "cache-control": immutable } });
+    const fetch = vi.fn(async (_request: Request) => asset);
+    expect(await docsWorker.fetch(request, { ASSETS: { fetch } })).toBe(asset);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0]![0]).toBe(request);
+    expect(request.headers.get("if-none-match")).toBe(validators["if-none-match"]);
+    expect(request.headers.get("if-modified-since")).toBe(validators["if-modified-since"]);
+  });
+
+  it.each([
     ["GET", "/assets/app.here.js", 200],
     ["HEAD", "/assets/app.here.js", 200],
-    ["GET", "/assets/app.here.js", 304],
+    // Defensive pass-through if the binding ever returns a 304 without a validator.
+    ["GET", "/assets/app.js", 304],
     ["GET", "/assets/app.js", 307],
     ["GET", "/assets/app.js", 500],
     ["POST", "/assets/app.js", 404],

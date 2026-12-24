@@ -35,7 +35,9 @@ missing stylesheet. Each invocation counts as one request plus CPU time under
 [Workers Paid](https://developers.cloudflare.com/workers/platform/pricing/#workers). Usage beyond
 the account's included allowances can cost extra. The [asset binding](https://developers.cloudflare.com/workers/static-assets/binding/#binding)
 fetch adds no second billable request. It uses the same version's files, redirects and 404 page.
-The fallback changes only `Cache-Control` on a missing script, as described below. The separate
+For a missing script the fallback strips `If-None-Match` and `If-Modified-Since` on the binding
+request so that a validator for `404.html` cannot turn the 404 into a cacheable 304. Existing
+modules still revalidate directly. Only the missing script's `Cache-Control` changes. The separate
 [Workers Cache](https://developers.cloudflare.com/workers/cache/) feature stays off.
 
 `playground/wrangler.jsonc` has one script, `playground/worker/`, for short links
@@ -353,7 +355,8 @@ builds the **core first**, then the site) → `wrangler deploy` from the site's 
 when a bridge is needed) → `scripts/smoke.mjs` against the live origin.
 Merging a PR to `main` ships new site content. A branch push deploys nothing.
 
-For `/` and `/showcase`, docs smoke reads the HTML once and requests
+Docs smoke requests a deliberately missing script under `/assets/` and requires a 404 with
+`Cache-Control: no-store`. For `/` and `/showcase`, it reads the HTML once and requests
 the scripts and module preloads it names under `/assets/`. Each attempt logs the UTC time, page,
 URL, status, `cf-ray`, `cf-cache-status`, `age` and `cache-control`. Search the deploy log for
 `docs page=` to see even a 404 that recovered on retry. Compare the names with the files Wrangler

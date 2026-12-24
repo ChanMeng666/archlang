@@ -11,6 +11,7 @@
   "name": "archlang-docs",
   "main": "worker/index.ts",
   "compatibility_date": "2026-09-05",
+  "observability": { "enabled": false },
 
   // The apex is the only public host. workers.dev is off so the site is not also
   // reachable — and indexable, robots.txt says `Allow: /` — at a second origin.

@@ -14,6 +14,7 @@ import { compile, ERROR_CATALOG } from "../../../src/index.js";
 import { HOSTED_REFUSAL_FIXES } from "../src/hosted-fixes.js";
 import { INSTRUCTIONS, RESOURCE_DEFS, TOOL_ANNOTATIONS } from "../../mcp/src/tools.js";
 import { sha256 } from "../../../test/helpers/digest.js";
+import { DOCS_WORKER_CONFIG } from "../../../test/helpers/docs-worker.js";
 import { BROKEN_KEEP, connect, guidePlan } from "../../mcp/test/helpers.js";
 import { resourcePaths } from "../scripts/resource-paths.mjs";
 import {
@@ -1037,8 +1038,7 @@ describe("configuration laws", () => {
 
   it("docs only has an asset fallback and only the playground has worker-first routes (ADRs 0019 and 0034)", () => {
     const docs = jsonc("docs-site/wrangler.jsonc");
-    expect(docs.main).toBe("worker/index.ts");
-    expect(docs.assets.binding).toBe("ASSETS");
+    expect(docs).toEqual(DOCS_WORKER_CONFIG);
     expect(docs.assets.run_worker_first).toBeUndefined();
     expect(docs.compatibility_flags).toBeUndefined();
     expect(docs.cache).toBeUndefined();
