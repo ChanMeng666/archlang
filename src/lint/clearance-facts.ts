@@ -132,10 +132,10 @@ export interface DoorwayFact {
    *  allowance; an opening's full width): what `W_PATH_TOO_NARROW` weighs. Absent when the
    *  connector joins no two spaces. */
   clear_width_mm?: number;
-  /** `null` when the approach is not measured: a vehicle door (`"garage"`), or no straight
-   *  orthogonal host (`"host"`). */
+  /** `null` when the approach is not measured: a vehicle door (`"garage"`), a door on a stair landing,
+   *  above the furniture (`"landing"`), or no straight orthogonal host (`"host"`). */
   approach: ApproachFact | null;
-  unmeasured?: "garage" | "host";
+  unmeasured?: "garage" | "landing" | "host";
   /** A cased opening wider than a doorway ({@link DOORWAY_WIDTH_MM}): the longest stretch of its
    *  span the pieces in its approach leave clear, against the doorway width it needs. */
   stretch?: { clear_mm: number; need_mm: number; pieces: string[] };
@@ -334,6 +334,7 @@ function doorwayFacts(ctx: LintContext): DoorwayFact[] {
       ...(cw !== undefined ? { clear_width_mm: len(cw) } : {}),
     };
     if (c.kind === "door" && c.doorKind === "garage") return { ...base, approach: null, unmeasured: "garage" };
+    if (c.kind === "door" && c.on) return { ...base, approach: null, unmeasured: "landing" };
     if (doorLandingRect(c, depth) === null) return { ...base, approach: null, unmeasured: "host" };
     if (c.kind === "opening" && c.width > DOORWAY_WIDTH_MM) {
       const pieces = ctx.furniture.filter((f) => !isServiceCounter(f.category));

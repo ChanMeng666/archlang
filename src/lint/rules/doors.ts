@@ -34,6 +34,7 @@ import { fmtMessage } from "../../num-format.js";
 import { cite } from "../rule-ref.js";
 import { tightestCorner } from "../corner-nib.js";
 import { inLineRunOf } from "../in-line-run.js";
+import { sameStanding } from "../../vertical.js";
 
 /**
  * A door whose swing arc is blocked by furniture or another door's swing.
@@ -48,6 +49,9 @@ import { inLineRunOf } from "../in-line-run.js";
  * narrowest one the ruleset passes ({@link passableDoorWidthMm}: shrinking a door below that
  * does not solve the conflict, it relocates it into `W_DOOR_CLEARANCE` or
  * `W_PATH_TOO_NARROW`), and is left out when no narrower leaf clears.
+ *
+ * A door on a stair landing (`door … on <stair>.landing`) swings above the floor: it is compared with no
+ * furniture, and only with the doors of its own landing.
  */
 export const swingObstructed: LintRule = {
   name: "swing-obstructed",
@@ -74,7 +78,8 @@ export const swingObstructed: LintRule = {
       // Every piece the leaf meets, in the plan's element order (the order `ctx.furniture` keeps,
       // source order): the first is worded exactly as when it is the only one (RM-D332), the rest
       // follow it, so a host can see the problem grow when the leaf meets one more piece.
-      const hits = furniture.filter((f) => sectorIntersectsRect(s, rectOf(f), clr));
+      const near = d.on ? [] : furniture;
+      const hits = near.filter((f) => sectorIntersectsRect(s, rectOf(f), clr));
       if (hits.length > 0) {
         const each = hits.map((f) => ({
           m: deficitMm(s.radius + clr, distPointToRect(s.hinge, rectOf(f))),
@@ -94,7 +99,7 @@ export const swingObstructed: LintRule = {
         // the earlier door. (Unchanged: the raise set must stay exactly what it was.)
         for (let j = i + 1; j < swings.length; j++) {
           const o = swings[j]!;
-          if (o.d === d || !swingsCollide(s, o.s, clr)) continue;
+          if (o.d === d || !sameStanding(d, o.d) || !swingsCollide(s, o.s, clr)) continue;
           const gap = Math.hypot(s.hinge.x - o.s.hinge.x, s.hinge.y - o.s.hinge.y);
           const m = deficitMm(s.radius + o.s.radius + clr, gap);
           otherDoor = o.d;
@@ -116,8 +121,8 @@ export const swingObstructed: LintRule = {
         (collide: typeof swingsCollide) =>
         (sw: DoorSwing | null): boolean =>
           sw !== null &&
-          !furniture.some((f) => sectorIntersectsRect(sw, rectOf(f), clr)) &&
-          swings.every((o) => o.d === d || !collide(sw, o.s, clr));
+          !near.some((f) => sectorIntersectsRect(sw, rectOf(f), clr)) &&
+          swings.every((o) => o.d === d || !sameStanding(d, o.d) || !collide(sw, o.s, clr));
       // A `double` door has a leaf on each jamb, so it has no other jamb to hang one on, and its
       // narrowing is not the single leaf's bisection: both remedies are a hinged door's alone.
       const flipped = d.hinge === "left" ? "right" : "left";
@@ -537,7 +542,8 @@ export const doorNearCorner: LintRule = {
  * as `W_DOORWAY_BLOCKED`'s landing is): neither a leaf from a door on an angled or curved wall
  * nor an approach to one is measured, and `W_DOORWAY_BLOCKED` already files the coverage skip
  * for such doors. Leaf-less openings are not
- * judged (PS2.11e extends `W_DOORWAY_BLOCKED` to them). No fix: which door moves, or which way
+ * judged (PS2.11e extends `W_DOORWAY_BLOCKED` to them), and a door on a stair landing is compared only
+ * with the others on it. No fix: which door moves, or which way
  * a leaf turns, is a design decision (ADR 0005).
  */
 export const leafAcrossDoorway: LintRule = {
@@ -571,7 +577,7 @@ export const leafAcrossDoorway: LintRule = {
       if (!ea || !orthogonalHost(a)) continue;
       for (const bi of approachOf(sa)) {
         const b = doors[bi]!;
-        if (b === a || warned.has(`${a.id}|${b.id}`)) continue;
+        if (b === a || !sameStanding(a, b) || warned.has(`${a.id}|${b.id}`)) continue;
         const eb = edgeOf.get(b.id);
         if (!eb) continue;
         ctx.work.leafDoorPairs++;
@@ -829,7 +835,8 @@ export interface ExitApproachStrip {
 }
 
 /**
- * The strip inside every exterior exit {@link exitApproachBlocked} reads, `push` deep on the push
+ * The strip inside every exterior exit {@link exitApproachBlocked} reads (none inside a door on a stair
+ * landing, which no furniture on the floor stands before), `push` deep on the push
  * side and `pull` on the pull side (the doc there). Skips are filed on `ctx` as the rule files
  * them; `finish`'s furnish stage keeps the same strips clear (`src/furnish.ts`).
  */
@@ -843,7 +850,7 @@ export function exitApproachStrips(ctx: LintContext, push: number, pull: number)
   const out: ExitApproachStrip[] = [];
   for (const w of entranceWays(access, entranceInputs(ctx.ir, ctx.roomRects))) {
     const d = doors.get(w.doorId);
-    if (w.kind !== "door" || !d || d.doorKind === "garage" || w.balcony) continue;
+    if (w.kind !== "door" || !d || d.doorKind === "garage" || w.balcony || d.on) continue;
     const room = ctx.roomRects.get(w.room);
     const seg = d.host;
     if (!room || !seg) continue;
