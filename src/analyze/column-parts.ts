@@ -3,9 +3,9 @@
  * (card RM9.469).
  *
  * A column is often built into a wall, and the part of it inside the wall takes no floor the wall had
- * left. So each column is read as its rectangle less the straight wall bodies square to the page, their
- * doorways and cased openings cut out: a column that stands in a doorway is still in the way. An oblique
- * or curved wall takes nothing off a column.
+ * left. So each column is read as its rectangle less the straight wall bodies square to the page. The
+ * part that stands in a doorway or cased opening is still in the way, whichever wall's body reaches
+ * there. An oblique or curved wall takes nothing off a column.
  *
  * Pure, and counted: every read is taken from an allowance before it is made. When it is short no column
  * is read at all, and the caller says so.
@@ -48,51 +48,52 @@ function orShort<T>(read: () => T): T | null {
   }
 }
 
-/** The bodies of the straight walls square to the page, grown by {@link FLUSH_MM} at their faces and by
- *  half their thickness at their ends (a drawn wall end is square, and two walls meet in a full corner),
- *  less the span of every door and cased opening they host. */
-function solidBodies(
-  walls: readonly RWall[],
-  passages: readonly (RDoor | ROpening)[],
-  pay: (reads: number) => void,
-): BBox[] {
-  pay(walls.reduce((n, w) => n + w.points.length, 0) + passages.length);
-  const hosted = new Map<string, Array<RDoor | ROpening>>();
-  const keyOf = (s: WallSegment): string => `${s.wallId}|${s.index}`;
-  for (const p of passages) {
-    if (!p.host) continue;
-    const key = keyOf(p.host);
-    const list = hosted.get(key);
-    if (list) list.push(p);
-    else hosted.set(key, [p]);
-  }
-  const out: BBox[] = [];
-  for (const w of walls)
-    for (const s of segmentsOfWall(w)) {
-      const alongX = s.a.y === s.b.y;
-      if (s.arc || (!alongX && s.a.x !== s.b.x)) continue;
-      const half = s.thickness / 2;
-      const [p, q] = alongX ? [s.a.x, s.b.x] : [s.a.y, s.b.y];
-      const cuts = (hosted.get(keyOf(s)) ?? []).map((o): [number, number] => {
-        const at = alongX ? o.at.x : o.at.y;
-        return [at - o.width / 2, at + o.width / 2];
-      });
-      pay(1 + cuts.length * (1 + Math.ceil(Math.log2(cuts.length + 1))));
-      cuts.sort((a, b) => a[0] - b[0]);
-      const across = (alongX ? s.a.y : s.a.x) - half - FLUSH_MM;
-      const deep = s.thickness + 2 * FLUSH_MM;
-      const piece = (lo: number, hi: number): void => {
-        if (hi > lo)
-          out.push(alongX ? { x: lo, y: across, w: hi - lo, h: deep } : { x: across, y: lo, w: deep, h: hi - lo });
-      };
-      let from = Math.min(p, q) - half;
-      for (const [lo, hi] of cuts) {
-        piece(from, lo);
-        from = Math.max(from, hi);
-      }
-      piece(from, Math.max(p, q) + half);
-    }
-  return out;
+/** The part of the straight wall run `s` from `lo` to `hi` along the page, across its thickness and
+ *  {@link FLUSH_MM} past each face; `null` for a run that is not square to the page. */
+function band(s: WallSegment, span: (alongX: boolean) => [number, number]): BBox | null {
+  const alongX = s.a.y === s.b.y;
+  if (s.arc || (!alongX && s.a.x !== s.b.x)) return null;
+  const [lo, hi] = span(alongX);
+  const across = (alongX ? s.a.y : s.a.x) - s.thickness / 2 - FLUSH_MM;
+  const deep = s.thickness + 2 * FLUSH_MM;
+  return alongX ? { x: lo, y: across, w: hi - lo, h: deep } : { x: across, y: lo, w: deep, h: hi - lo };
+}
+
+/** The bodies of the walls, each run grown by half its thickness at its ends (a drawn wall end is square,
+ *  and two walls meet in a full corner). */
+const wallBodies = (walls: readonly RWall[]): BBox[] =>
+  walls.flatMap(segmentsOfWall).flatMap((s) => {
+    const half = s.thickness / 2;
+    return (
+      band(s, (alongX) => {
+        const [p, q] = alongX ? [s.a.x, s.b.x] : [s.a.y, s.b.y];
+        return [Math.min(p, q) - half, Math.max(p, q) + half];
+      }) ?? []
+    );
+  });
+
+/** Where the wall is cut for a door or cased opening, or `null` for one no straight wall hosts. */
+export function doorwayBox(o: RDoor | ROpening): BBox | null {
+  if (!o.host) return null;
+  return band(o.host, (alongX) => {
+    const at = alongX ? o.at.x : o.at.y;
+    return [at - o.width / 2, at + o.width / 2];
+  });
+}
+
+const indexOf = (boxes: readonly BBox[], pay: (reads: number) => void) =>
+  costedOverlapIndex(
+    boxes.map((b) => ({ minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h })),
+    pay,
+  );
+
+/** What `a` and `b` share, or nothing when they only touch. */
+function shared(a: BBox, b: BBox): BBox[] {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const w = Math.min(a.x + a.w, b.x + b.w) - x;
+  const h = Math.min(a.y + a.h, b.y + b.h) - y;
+  return w > 0 && h > 0 ? [{ x, y, w, h }] : [];
 }
 
 /** `r` less `cut`: up to four rectangles that do not overlap. */
@@ -124,23 +125,32 @@ export function columnParts(
   if (columns.length === 0) return [];
   return orShort(() => {
     const pay = payFrom(take);
-    pay(columns.length);
-    const bodies = solidBodies(walls, passages, pay);
-    const near = costedOverlapIndex(
-      bodies.map((b) => ({ minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h })),
-      pay,
-    );
+    pay(columns.length + walls.reduce((n, w) => n + w.points.length, 0) + passages.length);
+    const bodies = wallBodies(walls);
+    const doorways = passages.flatMap((p) => doorwayBox(p) ?? []);
+    const nearBody = indexOf(bodies, pay);
+    const nearDoorway = indexOf(doorways, pay);
     const out: ColumnPart[] = [];
     for (const column of columns) {
       if (!hasColumnBox(column)) continue;
       const { at, size } = column;
-      let parts: BBox[] = [{ x: at.x, y: at.y, w: size.w, h: size.h }];
-      for (const i of near({ minX: at.x, minY: at.y, maxX: at.x + size.w, maxY: at.y + size.h })) {
-        pay(parts.length);
-        parts = parts.flatMap((r) => without(r, bodies[i]!));
-        if (parts.length === 0) break;
+      const reach = { minX: at.x, minY: at.y, maxX: at.x + size.w, maxY: at.y + size.h };
+      let rest: BBox[] = [{ x: at.x, y: at.y, w: size.w, h: size.h }];
+      // What stands in a doorway is in the way whichever wall's body also reaches there: a wall written
+      // with a vertex beside the jamb has a second run whose end goes past it.
+      const open: BBox[] = [];
+      for (const i of nearDoorway(reach)) {
+        pay(2 * rest.length);
+        for (const r of rest) open.push(...shared(r, doorways[i]!));
+        rest = rest.flatMap((r) => without(r, doorways[i]!));
+        if (rest.length === 0) break;
       }
-      for (const rect of parts) out.push({ column, rect });
+      for (const i of rest.length === 0 ? [] : nearBody(reach)) {
+        pay(rest.length);
+        rest = rest.flatMap((r) => without(r, bodies[i]!));
+        if (rest.length === 0) break;
+      }
+      for (const rect of [...open, ...rest]) out.push({ column, rect });
     }
     return out;
   });
