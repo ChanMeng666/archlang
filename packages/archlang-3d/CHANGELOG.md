@@ -30,10 +30,11 @@
   assumed under it. It can cover a whole room alone or with other polygons on its storey. No nearer roof may cover
   the room. Its underside must rise at least 150 mm above that room's floor, and every storey from its own up to
   the one below needs a written `height`. Where two polygons each cover the room, the first written gives the
-  wall tops unless the pair also competes over a neighbouring area. In that case the higher underside wins
-  wherever both act on that storey. A room left partly open or under roofs too low to qualify keeps its walls
-  and its assumed flat roof.
-  Floor that no `room` is drawn for goes by the same rule. A terrace gets none. The sheet of a section says so.
+  wall tops unless one laps a neighbouring area the other covers and their underside height ranges overlap
+  over that strip. In that case the higher underside wins wherever both act on that storey. A room left partly
+  open or under roofs too low to qualify keeps its walls and its assumed flat roof.
+  Floor that no `room` is drawn for goes by the same rule. A terrace marked `outdoor` gets no assumed flat roof.
+  The sheet of a section says so.
   The ledger says `roof-over-storey-above` in place of
   `roof-over-storey-above-not-read`. Scene3D v1 gains the optional `carried[].polygon`, `carried[].outlinedAreas` and
   `undrawn`. A flat canopy or a lone polygon over part of a room changes nothing. A plan without a pitched

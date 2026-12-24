@@ -17,10 +17,9 @@
  * does the room behind it, and one it is too low over. Where two roofs side by side each lap the room the other
  * covers, the lower one alone gives way, so that the wall between them follows the higher.
  *
- * All the comparisons of one building share one `RoofCuts` allowance. A joint height check that would not fit
- * reserves only its area, without spending the remaining allowance. Past the allowance no polygon acts: the
- * ledger says so (`roof-polygon-carry-allowance`), beside the rows of the roofs left unread
- * (`roof-over-storey-above-not-read`).
+ * All the comparisons of one building share one `RoofCuts` allowance. If the heights or union of a joint cover
+ * cost too much, reserve that area alone. If testing an omission costs too much, keep the cover already proved.
+ * A refusal elsewhere aborts the carry for the building (`roof-polygon-carry-allowance`).
  */
 import type { PlanNode, RRoof } from "@chanmeng666/archlang";
 import { tidyRings, where } from "../mesh/extrude.js";
@@ -84,27 +83,21 @@ const planeCorners = (r: Roof): number => (r.planes ?? []).reduce((n, p) => n + 
  * All these outlines already overlap the area (`shared`). Keep the bounded union for ordinary four-sided
  * rooms, including long rows of parallel strips. Its guard for openings can reject a seam that enters again.
  * For that case, other outlines, holes and lap strips, pay for all crossings and stretches before cutting, as in proud.ts.
- * A cut that cannot resolve (`null`) concerns only this area. Only a refused charge (`undefined`) stops all polygon carries.
+ * A cut that cannot resolve returns `null`. A refused charge returns `undefined`, leaving earlier work on the meter.
  */
-function cutArea(
-  room: Polygon,
-  parts: readonly Polygon[],
-  cuts: RoofCuts,
-  local = false,
-): SlabSplit | null | undefined {
+function cutArea(room: Polygon, parts: readonly Polygon[], cuts: RoofCuts): SlabSplit | null | undefined {
   if (parts.length > 1 && room.outer.length === 4 && !room.holes?.length) {
+    const before = cuts.refused;
     const split = cuts.divide(room, parts);
     if (split) return split;
-    if (cuts.refused) return undefined;
+    // An earlier area's refusal must not suppress this area's fallback.
+    if (cuts.refused !== before) return undefined;
   }
-  // A cheap height proof on a many-sided area must also be able to pay for the union.
-  // Stop before a refused charge in that case. Work already done stays on the meter.
-  const pay = (n: number) => (!local || n <= cuts.left) && cuts.charge(n);
-  if (!pay(parts.length + room.outer.length)) return local ? null : undefined;
+  if (!cuts.charge(parts.length + room.outer.length)) return undefined;
   const edges = cornersOf([room]) + cornersOf(parts);
-  if (!pay(edges ** 2)) return local ? null : undefined;
+  if (!cuts.charge(edges ** 2)) return undefined;
   const crossed = crossingCount(room, parts, Math.sqrt(cuts.left) / 2);
-  if (!pay((edges + 2 * crossed) ** 2)) return local ? null : undefined;
+  if (!cuts.charge((edges + 2 * crossed) ** 2)) return undefined;
   const split = cutUnder(room, parts, "roof");
   return split?.clear.every((p) => tidyRings(p)) && split.under.every((p) => tidyRings(p)) ? split : null;
 }
@@ -127,9 +120,9 @@ function covers(room: Polygon, outlines: readonly Polygon[], cuts: RoofCuts): bo
 }
 
 /** Cut once against the union. Overlaps cannot pay for a gap elsewhere in the room. */
-function together(room: Polygon, parts: readonly Polygon[], cuts: RoofCuts, local = false): boolean | null | undefined {
+function together(room: Polygon, parts: readonly Polygon[], cuts: RoofCuts): boolean | null | undefined {
   if (parts.length < 2) return false;
-  const split = cutArea(room, parts, cuts, local);
+  const split = cutArea(room, parts, cuts);
   return split ? planArea(split.clear) <= FLOOR_OVERLAP_MIN_UM2 : split;
 }
 
@@ -301,25 +294,31 @@ function shapeTogether(
   }
   if (whole - sum > FLOOR_OVERLAP_MIN_UM2) return true;
   const outlines = rising.map(({ actor }) => actor.standing.outline);
-  // Reuse the union of the slopes checked at their corners for precedence.
-  // A proved cover and an unresolved cut both reserve the area. A gap still needs the other outlines.
-  const local = proved.size > 0;
-  const over = together(f.polygon, outlines, cuts, local);
-  if (over === undefined) return false;
-  if (local && over !== false) reserved.add(f);
-  if (over === null) unresolved(f, "union");
-  if (!over) return true;
+  const over = together(f.polygon, outlines, cuts);
+  if (over === false) return true;
+  // Never retry an unaffordable union during precedence. As before, reuse a corner proof there too.
+  if (over === undefined || proved.size > 0) reserved.add(f);
+  if (over !== true) {
+    unresolved(f, "union");
+    return true;
+  }
   for (let i = rising.length - 1; i >= 0 && rising.length > 2; i--) {
     const part = rising[i] as Part;
     if (whole - (sum - part.area) > FLOOR_OVERLAP_MIN_UM2) continue;
-    if (!cuts.charge(outlines.length)) return false;
-    const rest = together(
-      f.polygon,
-      outlines.filter((_, k) => k !== i),
-      cuts,
-    );
-    if (rest === undefined) return false;
-    // A failed trial says nothing about the union already proved. Keep this part and try the next.
+    const rest = cuts.charge(outlines.length)
+      ? together(
+          f.polygon,
+          outlines.filter((_, k) => k !== i),
+          cuts,
+        )
+      : undefined;
+    if (rest === undefined) {
+      // The remaining parts still cover the area. Do not pay for that union again in settle.
+      reserved.add(f);
+      unresolved(f, "removal");
+      break;
+    }
+    // A geometric failure can be specific to this omission. Keep this part and try the next.
     if (rest === null) unresolved(f, "removal");
     if (rest) {
       rising.splice(i, 1);
@@ -334,7 +333,7 @@ function shapeTogether(
 /**
  * Shape each open area with the polygons of one storey, in declaration order. Test partial covers only where no
  * polygon qualifies alone. Each part has to rise over this area, even if its ridge is higher somewhere else.
- * The candidate lists are bounded by the charged room/outline pairs. A refused height or cut aborts the building.
+ * The candidate lists are bounded by the charged room/outline pairs.
  */
 function shape(
   group: readonly Acting[],

@@ -1139,6 +1139,34 @@ describe("which roofs are polygons, and what the comparisons cost", () => {
     ]);
   }, 30_000);
 
+  it("reserves just the hall when 90 mono-pitch strips fit the height allowance but their union does not", () => {
+    const r = adaptPlan(corridorPlan(100, true, false, 90), { world: WORLD });
+    if (!r.ok) throw new Error(r.refusal.message);
+    expect(r.scene.levels[1]?.carried?.map((c) => c.roof)).toEqual([0]);
+    expect(r.scene.meta.assumptions.filter((a) => a.rule.startsWith("roof-polygon-carry"))).toMatchObject([
+      { rule: UNRESOLVED, field: "coverage(L2)", value: { room: "hall", step: "union" } },
+    ]);
+  }, 30_000);
+
+  it.each(["duplicate", "dormer"])(
+    "keeps the proved cover and the store when testing removal of a %s would exceed the allowance",
+    (kind) => {
+      const last = roofTo(8940, 9000);
+      const extra =
+        kind === "duplicate"
+          ? last
+          : "roof polygon (100,2500) (800,2500) (800,3300) (100,3300) ridge x pitch 35 eaves 3200";
+      const src = change(corridorPlan(60, false, false, 150), [last, `${last}\n    ${extra}`]);
+      const r = adaptPlan(src, { world: WORLD });
+      if (!r.ok) throw new Error(r.refusal.message);
+      expect(r.scene.levels[1]?.carried?.map((c) => c.roof)).toEqual(Array.from({ length: 152 }, (_, i) => i));
+      expect(r.scene.meta.assumptions.filter((a) => a.rule.startsWith("roof-polygon-carry"))).toMatchObject([
+        { rule: UNRESOLVED, field: "coverage(L2)", value: { room: "hall", step: "removal" } },
+      ]);
+    },
+    30_000,
+  );
+
   it.each([true, false])(
     "reserves only the corridor if heights cannot be paid, hall first: %s",
     (first) => {
