@@ -5,7 +5,8 @@
  *
  * **What is read.** The carried record the clear-height facts read (`src/analyze/carried-roof.ts`), handed
  * over by the building context, so the line here and the 0.00 m line of `describe --facts headroom` and the
- * `headroom` overlay are one line. A room is judged by the roofs that record gives it (`carriedOver`): its own
+ * `headroom` overlay are one line, but where a wing's roof runs into that one: the facts read the wing's roof there
+ * (`joinedOf`), and here the stretch is a junction, about which nothing is said. A room is judged by the roofs that record gives it (`carriedOver`): its own
  * storey's roof, when one is over it, settles it and nothing is reported. The warning names each line with
  * floor more than 1 mm past it outside the other roofs' footprints (`runsPast`). A valley has no line.
  * A room with a curved edge, and one two roofs are carried over, is a coverage skip.

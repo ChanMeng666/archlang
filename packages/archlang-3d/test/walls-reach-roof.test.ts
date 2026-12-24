@@ -1,12 +1,25 @@
 /** Walls and posts only partly under the storey above: the rest goes up to the roof (card RM9.418, #2063).
  * Heights are the plan's own numbers: the outer wall face is at y = -100, the roof's top there 3400 mm, its
  * underside 150 mm lower, the pitch 35°, the ridge at y = 2500, the slab above from 2400 to 2600 mm. */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, drawView, type Mesh3D, type MeshNode, validateScene3D } from "../src/index.js";
 import { checkShells } from "../src/node.js";
 import { collectMesh } from "../src/mesh/build.js";
 import { RoofCuts } from "../src/mesh/roof.js";
 import { facing, heightAt, sharedVolumes } from "./probe.js";
+
+/** The path of a view with too many sloping parts to draw its pitched roofs (card RM9.452), taken where `on`. */
+const fallback = vi.hoisted(() => ({ on: false }));
+vi.mock("../src/section/view.js", async (original) => {
+  const real = await original<typeof import("../src/section/view.js")>();
+  return {
+    ...real,
+    withRoofs: (...a: Parameters<typeof real.withRoofs>) => (fallback.on ? undefined : real.withRoofs(...a)),
+  };
+});
+afterEach(() => {
+  fallback.on = false;
+});
 
 const LOFT = `room id=loft at (0,0) size 3500x5000 label "Loft" uses storage
     wall id=loft_wall exterior thickness 200 { (3500,0) (0,0) (0,5000) (3500,5000) }`;
@@ -340,6 +353,7 @@ describe("the part of a wall clear of the storey above reaches the roof", () => 
   });
 
   it("a section past the loft draws both eaves walls up to the roof, as without the loft", () => {
+    fallback.on = true;
     for (const upper of [LOFT, ""]) {
       const src = plan(upper).replace("units mm", "units mm\n  section A (5500,-3000)->(5500,8000) look east");
       const d = drawView(src, { kind: "section", at: "A" });

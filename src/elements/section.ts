@@ -64,17 +64,6 @@ export const section: ElementDef = {
   keyword: "section",
   // `set` applies no bare word to this kind: its resolver reads nothing from `ctx.defaults`.
   setWords: {},
-  doc: "A section mark: where a section cuts the plan and which way it looks. It draws the cut-line ends only.",
-  params: [
-    { name: "name", type: "ident|int", doc: "The mark's name (`A`, `1`), unique among the plan's sections." },
-    { name: "from", type: "point", doc: "One end of the cut line (x, y) in mm." },
-    { name: "to", type: "point", doc: "The other end; the line is horizontal or vertical." },
-    {
-      name: "look",
-      type: "north|south|east|west",
-      doc: "The compass direction the section looks in, across the line.",
-    },
-  ],
 
   contextual(ctx: ParseCtx): boolean {
     const name = ctx.peek(1);

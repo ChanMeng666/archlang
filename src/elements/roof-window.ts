@@ -223,18 +223,6 @@ export const roofWindow: ElementDef = {
   keyword: "roof_window",
   // `set` applies no bare word to this kind: its resolver reads nothing from `ctx.defaults`.
   setWords: {},
-  doc: "A window in a declared roof plane: its footprint drawn dashed on the roof's storey.",
-  params: [
-    { name: "at", type: "point", doc: "The window's centre (x, y) in plan, mm." },
-    { name: "width", type: "number", doc: "Along the plane's level line, mm." },
-    { name: "length", type: "number", doc: "Up the slope, true length in the plane, mm." },
-    {
-      name: "roof",
-      type: "id",
-      optional: true,
-      doc: "The host roof; omitted, the one roof whose declared face contains `at`.",
-    },
-  ],
 
   /**
    * `roof_window` starts a statement only before `at` or `id=`: `let roof_window = 1`, `room

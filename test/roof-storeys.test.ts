@@ -108,6 +108,8 @@ const WING_RING = "{ (5900,0) (11500,0) (11500,4400) (5900,4400) close }";
 const FULL = edit(GABLE_ATTIC, [ATTIC_ROOM, "at (0,0) size 9000x7000"], [ATTIC_WINDOW, ""]);
 /** The main gable's attic written over the whole ring, so the wing stands against part of its south edge. */
 const VALLEY = edit(WING_ATTIC, [WING_ROOM, "at (0,4400) size 11500x7540"]);
+/** The same with no planes written for the wing's roof, so nothing says how high it is. */
+const JUNCTION = edit(VALLEY, [WING_ROOF, "roof overhang 350 wall wing"]);
 /** A room whose top edge is a sawtooth of `n` teeth. */
 const sawtooth = (n: number): Point[] => [
   ...Array.from({ length: n + 1 }, (_, i) => ({ x: (9000 * i) / n, y: i % 2 ? 2000 : 1900 })),
@@ -145,8 +147,8 @@ suite("the design's hand table", () => {
     net: number;
     /** From 2 m, 1 to 2 m, under 1 m. */
     bands: [number, number, number];
-    /** The attic stops further inside than its lines. */
-    short?: true;
+    /** Every line of the room, where they are not just the two of `zero` and of `one`. */
+    lines?: string[];
   }
   const HAND: [string, string, Hand][] = [
     [
@@ -166,7 +168,8 @@ suite("the design's hand table", () => {
       },
     ],
     [
-      // The same plane from a face at 4190. The attic stops 258.3 mm inside its lines, so it has none.
+      // The same plane from a face at 4190. The attic stops 258.3 mm inside its lines, so it has none. The wing's roof
+      // is over 1 m on 415.14 of its width, up to the south line, 1068.74 from the room's edge: 0.44 m² (RM9.475).
       "the gable with a wing",
       WING_ATTIC,
       {
@@ -178,8 +181,14 @@ suite("the design's hand table", () => {
         ridge: 1679.15,
         floor: 43.66,
         net: 43.66,
-        bands: [0, 19.97, 23.68],
-        short: true,
+        bands: [0, 20.42, 23.24],
+        lines: [
+          "1000@210,7268.74-8492.43,7268.74",
+          "1000@210,9071.26-11290,9071.26",
+          "1000@8492.43,6200-8492.43,7268.74",
+          "1000@8907.57,6200-8907.57,7268.74",
+          "1000@8907.57,7268.74-11290,7268.74",
+        ],
       },
     ],
     [
@@ -236,10 +245,8 @@ suite("the design's hand table", () => {
       bands: { from_2_m2: want.bands[0], from_1_to_2_m2: want.bands[1], under_1_m2: want.bands[2] },
     });
     expect(levelOf(summary(src)).rooms[0]!.net_area_m2).toBe(want.net);
-    expect(heightsOf(r)).toEqual([
-      ...(want.short ? [] : want.zero.map((y) => [0, y])),
-      ...(want.one ?? []).map((y) => [1000, y]),
-    ]);
+    if (want.lines) expect(linesOf(r)).toEqual(want.lines);
+    else expect(heightsOf(r)).toEqual([...want.zero, ...(want.one ?? [])].map((y, i) => [i < 2 ? 0 : 1000, y]));
   });
 
   it("the areas of the first two by hand, walls and chimney taken off", () => {
@@ -254,6 +261,10 @@ suite("the design's hand table", () => {
     // The wing plan's attic: 3940 deep between gable faces 11080 apart.
     expect(r2((3940 * 11080) / 1e6)).toBe(43.66);
     expect(r2(((9071.26 - 7268.74) * 11080) / 1e6)).toBe(19.97);
+    // The wing's plane, 2550 at its outer faces x 5690 and 11710, is 3570 at 1020 / tan 20° in from each.
+    const in1 = 1020 / Math.tan((20 * Math.PI) / 180);
+    expect([r2(5690 + in1), r2(11710 - in1)]).toEqual([8492.43, 8907.57]);
+    expect(r2(((9071.26 - 7268.74) * 11080 + (6020 - 2 * in1) * (7268.74 - 6200)) / 1e6)).toBe(20.42);
   });
 
   it("a mono-pitch has one line, along either axis", () => {
@@ -516,8 +527,8 @@ suite("a roof of the room's own storey settles it", () => {
 });
 
 suite("another roof against the eaves", () => {
-  it("over part of the edge: no line and no figure there, the rest as usual", () => {
-    const r = roomOf(VALLEY);
+  it("of unknown height over part of the edge: no line and no figure there, the rest as usual", () => {
+    const r = roomOf(JUNCTION);
     // The wing's outer face is x 5900 − 210 = 5690. Past the south line, 1541.70 deep, 5810 of the edge is
     // against the wing and 5690 is not; past the north line, 11500 × 1541.70.
     expect([r2((5810 * 1541.7) / 1e6), r2(((5690 + 11500) * 1541.7) / 1e6)]).toEqual([8.96, 26.5]);
@@ -526,6 +537,24 @@ suite("another roof against the eaves", () => {
     expect(r2((11500 * 4456.6 - 2 * 210 * 4360) / 1e6)).toBe(49.42);
     expect(r.floor_m2).toBe(49.42);
     expect(linesOf(r).slice(0, 2)).toEqual(["0@0,5941.7-5690,5941.7", "0@0,10398.3-11500,10398.3"]);
+  });
+
+  it("a wing's that runs into the main roof is read there: its own 0 m line, and floor inside it", () => {
+    const r = roomOf(VALLEY);
+    // The wing's plane is 2550 at x 5690 and 2570 at 20 / tan 20° in; it is over the floor on to the room's edge,
+    // x 11500, 210 short of its other face.
+    const wing = 5690 + 20 / Math.tan((20 * Math.PI) / 180);
+    expect(r2(wing)).toBe(5744.95);
+    expect(r2(((wing + 11500) * 1541.7) / 1e6)).toBe(26.59);
+    expect([r.uncovered_m2, r.uncovered_reason, r.no_headroom_m2]).toEqual([undefined, undefined, 26.59]);
+    // Between the lines as with the junction, and past the south one the wing's floor.
+    expect(r2((11500 * 4456.6 - 2 * 210 * 4360 + (11500 - wing) * 1541.7) / 1e6)).toBe(58.29);
+    expect(r.floor_m2).toBe(58.29);
+    expect(linesOf(r).filter((l) => l.startsWith("0@"))).toEqual([
+      "0@0,5941.7-5744.95,5941.7",
+      "0@0,10398.3-11500,10398.3",
+      "0@5744.95,4400-5744.95,5941.7",
+    ]);
   });
 
   it("a `roof polygon` counts the same, by its outline", () => {
@@ -557,7 +586,11 @@ suite("another roof against the eaves", () => {
     expect(linesOf(low)[0]).toBe("0@0,5941.7-11500,5941.7");
     expect(r2((2 * 11500 * 1541.7) / 1e6)).toBe(35.46);
     expect([low.uncovered_m2, low.no_headroom_m2]).toEqual([undefined, 35.46]);
-    expect(roomOf(edit(VALLEY, [WING_ROOF, "roof overhang 350 wall wing"]))).toEqual(roomOf(VALLEY));
+    expect(roomOf(JUNCTION)).toMatchObject({
+      uncovered_m2: 8.96,
+      uncovered_reason: "roof-junction",
+      no_headroom_m2: 26.5,
+    });
   });
 
   it("the reach is 1 mm: a wing that stops short of the eaves wall's outer face stands apart", () => {
@@ -582,13 +615,13 @@ suite("another roof against the eaves", () => {
   });
 
   it("floor of both kinds gives both reasons", () => {
-    const r = roomOf(edit(VALLEY, ["at (0,4400) size 11500x7540", "at (-1000,4400) size 12500x7540"]));
+    const r = roomOf(edit(JUNCTION, ["at (0,4400) size 11500x7540", "at (-1000,4400) size 12500x7540"]));
     expect(r.uncovered_reason).toEqual(["no-lining", "roof-junction"]);
     // 8.96 against the wing, and 1000 × 7540 past the gable, less the gable's outer half, 210 × 4360.
     expect(r2((5810 * 1541.7 + 1000 * 7540 - 210 * 4360) / 1e6)).toBe(15.58);
     expect(r.uncovered_m2).toBe(15.58);
     expect(r.uncovered_by_reason_m2).toEqual({ "no-lining": 6.62, "roof-junction": 8.96 });
-    expect(roomOf(VALLEY)).not.toHaveProperty("uncovered_by_reason_m2");
+    expect(roomOf(JUNCTION)).not.toHaveProperty("uncovered_by_reason_m2");
     const pastGable = roomOf(edit(WING_ATTIC, [WING_ROOM, "at (-1000,6200) size 12500x3940"]));
     expect(pastGable.uncovered_reason).toBe("no-lining");
     expect(pastGable).not.toHaveProperty("uncovered_by_reason_m2");
@@ -637,6 +670,16 @@ suite("the line at a room's edge", () => {
 suite("frames", () => {
   const world = makeVirtualWorld({
     "l.arch": `plan "L" {
+  units mm
+  wall id=main exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+  wall id=wing exterior thickness 400 { (5000,-4000) (9000,-4000) (9000,0) (5000,0) close }
+  room id=living at (0,0) size 9000x7000 label "Living"
+  roof overhang 400 wall main ridge x pitch 37 eaves 1250
+  roof overhang 300 wall wing
+}
+`,
+    // The wing's roof written with its planes, so it runs into the main one.
+    "joined.arch": `plan "L" {
   units mm
   wall id=main exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
   wall id=wing exterior thickness 400 { (5000,-4000) (9000,-4000) (9000,0) (5000,0) close }
@@ -702,6 +745,28 @@ suite("frames", () => {
         ] as const;
         expect(r.lines!.map((l) => key(l.threshold_mm, l.from, l.to)).sort(), extra).toEqual(
           want.map(([t, y, x]) => key(t, tp(f, { x: 0, y }), tp(f, { x, y }))).sort(),
+        );
+        // The wing's plane, 2500 at x 4800 and 9200, is on the floor 70 / tan 30° in and 1 m up 1070 / tan 30° in:
+        // 4078.76 × 1551.7 more floor on the south side, and its own lines there.
+        const joined = levelOf(summary(edit(src, ["l.arch", "joined.arch"]), world), 2).headroom!.rooms[0]!;
+        expect([joined.floor_m2, joined.no_headroom_m2, joined.uncovered_m2, joined.unlined], extra).toEqual([
+          r2((9000 * 3896.6 + 4078.76 * 1551.7) / 1e6),
+          r2(((4921.24 + 9000) * 1551.7) / 1e6),
+          undefined,
+          true,
+        ]);
+        const own = [
+          [0, 0, 1551.7, 4921.24, 1551.7],
+          [0, 4921.24, 0, 4921.24, 1551.7],
+          [0, 0, 5448.3, 9000, 5448.3],
+          [1000, 0, 2878.74, 6653.29, 2878.74],
+          [1000, 6653.29, 0, 6653.29, 2878.74],
+          [1000, 7346.71, 0, 7346.71, 2878.74],
+          [1000, 7346.71, 2878.74, 9000, 2878.74],
+          [1000, 0, 4121.26, 9000, 4121.26],
+        ] as const;
+        expect(joined.lines!.map((l) => key(l.threshold_mm, l.from, l.to)).sort(), extra).toEqual(
+          own.map(([t, x0, y0, x1, y1]) => key(t, tp(f, { x: x0, y: y0 }), tp(f, { x: x1, y: y1 }))).sort(),
         );
         const page = compile(src, { ...ON, world });
         expect(page.errors).toEqual([]);
