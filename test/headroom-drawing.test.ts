@@ -67,7 +67,7 @@ import { weightWidth } from "../src/scene.js";
 import { fmt2 } from "../src/num-format.js";
 import { pointInPolygon } from "../src/geometry/polygon.js";
 import { roomRing } from "../src/geometry/room-ring.js";
-import { textBox } from "../src/text-layout.js";
+import { symbolExtent, textBox } from "../src/text-layout.js";
 import { inkWidth } from "../src/text-metrics.js";
 import type { RRoom } from "../src/ir.js";
 import { dxfDeclaredLayers, dxfEntities, dxfTableRows, groupOf } from "./helpers/dxf.js";
@@ -94,7 +94,7 @@ const ridgesOf = (s: Scene) =>
 
 /** The SVG with the headroom layer's group and the last `ridges` elements of the roof layer's cut out (sliced by
  *  index: no lazy regex over compiler output). */
-function withoutHeadroomGroup(svg: string, ridges = 1): string {
+function withoutHeadroomGroup(svg: string, ridges: number): string {
   let out = svg;
   if (ridges > 0) {
     const from = out.indexOf(`<g id="${ROOF_LAYER}" `);
@@ -207,7 +207,9 @@ suite("the 6 m × 4 m renovation pair, read back from the SVG", () => {
       expect(svgLines(svg).map((l) => l.slice(l.indexOf("dash")))).toEqual(
         labels.map((v) => (v === "1.00 m" ? one : two)),
       );
-      expect(withoutHeadroomGroup(svg)).toBe(compile(PAPER(src), { noCache: true }).svg);
+      const drawn = ridgesOf(scene).length;
+      expect(drawn).toBeGreaterThan(0);
+      expect(withoutHeadroomGroup(svg, drawn)).toBe(compile(PAPER(src), { noCache: true }).svg);
     }
   });
 
@@ -246,18 +248,19 @@ suite("the pair read back from the DXF", () => {
       const off = toDxf(compile(src, { noCache: true }).scene!);
       const scene = compile(src, { ...ON, noCache: true }).scene!;
       const on = toDxf(scene);
-      // The ridge by its ends, y flipped: the eaves outline on the same layer is LINEs too.
-      const [ridge] = ridgesOf(scene);
-      const ends = [ridge!.a.x, -ridge!.a.y, ridge!.b.x, -ridge!.b.y].map(fmt2);
+      // Each piece of the ridge by its ends, y flipped: the eaves outline on the same layer is LINEs too.
+      const ends = ridgesOf(scene).map(({ a, b }) => [a.x, -a.y, b.x, -b.y].map(fmt2));
+      expect(ends.length).toBeGreaterThan(0);
+      const coords = (r: string[][]) => ["10", "20", "11", "21"].map((c) => groupAt(r, c));
       expect(dxfDeclaredLayers(off)).not.toContain(HEADROOM_LAYER);
       const added = (r: string[][]) =>
         groupAt(r, "8") === HEADROOM_LAYER ||
         (groupAt(r, "0") === "LAYER" && groupAt(r, "2") === HEADROOM_LAYER) ||
-        (groupAt(r, "8") === ROOF_LAYER && ["10", "20", "11", "21"].every((c, i) => groupAt(r, c) === ends[i]));
+        (groupAt(r, "8") === ROOF_LAYER && ends.some((e) => coords(r).every((v, i) => v === e[i])));
       const rows = dxfRecords(on);
       const kept = rows.filter((r) => !added(r));
       const fresh = rows.filter(added);
-      expect(fresh.filter((r) => groupAt(r, "8") === ROOF_LAYER)).toHaveLength(1);
+      expect(fresh.filter((r) => groupAt(r, "8") === ROOF_LAYER).map(coords)).toEqual(ends);
       expect(fresh.length).toBeGreaterThan(2);
       // Every other record, byte for byte, but the seed and the count.
       const seedText = (dxf: string) => {
@@ -571,7 +574,8 @@ suite("RM-D242: a room left out is named, only with the option", () => {
     expect(w[1]!.message).toContain('room "Shed"');
     expect(w.map((d) => src.slice(d.span!.start, d.span!.end))).toEqual([wing.trim(), deck.trim()]);
     expect(on.diagnostics.filter((d) => d.code !== "W_HEADROOM_NOT_DRAWN")).toEqual(compile(src).diagnostics);
-    expect(withoutHeadroomGroup(on.svg)).toBe(compile(src).svg);
+    expect(ridgesOf(on.scene!).length).toBeGreaterThan(0);
+    expect(withoutHeadroomGroup(on.svg, ridgesOf(on.scene!).length)).toBe(compile(src).svg);
   });
 
   it("counts a lining entirely above 2 m even though neither room has a contour", () => {
@@ -1008,32 +1012,47 @@ suite("#1734: the ridge is drawn with them", () => {
     ridgesOf(compile(src, { ...ON, noCache: true, ...opts }).scene!).map(({ a, b }) => [a, b]);
   const ROOF = "roof overhang 500 ridge y pitch 45 eaves 600 ceiling 500";
 
-  it("once per roof, on the roof's layer in the outline's pen, the line its two planes share; never without the option", () => {
+  const box = (scene: Scene, value: string) => {
+    const p = scene.nodes.find((n) => n.prim.t === "text" && n.prim.value === value)?.prim;
+    if (p?.t !== "text") throw new Error(value);
+    return textBox(p, symbolExtent(p).w).box;
+  };
+
+  it("once per roof, on the roof's layer in the outline's pen, the line its two planes share from wall to wall, broken at the text; never without the option", () => {
     const scene = compile(GABLE, { ...ON, noCache: true }).scene!;
     const eaves = scene.nodes.find((n) => n.layerName === ROOF_LAYER)!;
-    const [r] = ridgesOf(scene);
+    // The shell's inner faces are y 0 and 4000. What is left between the name and the area is shorter than a dash.
     expect(ridge(GABLE)).toEqual([
       [
-        { x: 3000, y: -700 },
-        { x: 3000, y: 4700 },
+        { x: 3000, y: 0 },
+        { x: 3000, y: box(scene, "Attic").minY },
+      ],
+      [
+        { x: 3000, y: box(scene, "24.0 m²").maxY },
+        { x: 3000, y: 4000 },
       ],
     ]);
-    expect([r!.node.layerName, r!.node.lineType, r!.node.lineWeight, r!.node.paint]).toEqual([
-      ROOF_LAYER,
-      eaves.lineType,
-      eaves.lineWeight,
-      eaves.paint,
-    ]);
+    for (const { node } of ridgesOf(scene))
+      expect([node.layerName, node.lineType, node.lineWeight, node.paint]).toEqual([
+        ROOF_LAYER,
+        eaves.lineType,
+        eaves.lineWeight,
+        eaves.paint,
+      ]);
     expect(ridgesOf(compile(GABLE, { noCache: true }).scene!)).toEqual([]);
   });
 
   it("with no lining, and on the `polygon` spelling; none on a mono-pitch or a roof without planes", () => {
     expect(ridge(GABLE.replace(" ceiling 500", ""))).toEqual(ridge(GABLE));
-    expect(
-      ridge(GABLE.replace(ROOF, "roof polygon (0,0) (6000,0) (6000,4000) (0,4000) ridge x pitch 30 eaves 2400")),
-    ).toEqual([
+    const polygon = GABLE.replace(ROOF, "roof polygon (0,0) (6000,0) (6000,4000) (0,4000) ridge x pitch 30 eaves 2400");
+    const name = box(compile(polygon).scene!, "Attic");
+    expect(ridge(polygon)).toEqual([
       [
         { x: 0, y: 2000 },
+        { x: name.minX, y: 2000 },
+      ],
+      [
+        { x: name.maxX, y: 2000 },
         { x: 6000, y: 2000 },
       ],
     ]);
@@ -1078,7 +1097,6 @@ suite("#1734: the ridge is drawn with them", () => {
 
   it("turned and mirrored with a placed import", () => {
     const world = makeVirtualWorld({ "m.arch": GABLE });
-    const ends = (ps: { x: number; y: number }[]) => ps.map((p) => `${fmt2(p.x)},${fmt2(p.y)}`).sort();
     for (const rotate of [0, 90, 180, 270] as const)
       for (const mirror of [undefined, "x", "y"] as const) {
         const extra = `${rotate ? ` rotate ${rotate}` : ""}${mirror ? ` mirror ${mirror}` : ""}`;
@@ -1090,9 +1108,28 @@ suite("#1734: the ridge is drawn with them", () => {
           component: "m",
         });
         const src = `plan "W" {\n  units mm\n  import "m.arch" as m\n  place m() as g at (1300, -700)${extra}\n}\n`;
-        expect(ridge(src, { world }).map(ends), extra).toEqual(
-          ridge(GABLE).map((ps) => ends(ps.map((p) => tp(f, p!)))),
-        );
+        // The walls turn with the plan and the text stays upright, so each gap is read on the turned page.
+        const base = compile(src, { world, noCache: true }).scene!;
+        const [name, area] = [box(base, "Attic"), box(base, "24.0 m²")];
+        const [a, b] = [tp(f, { x: 3000, y: 0 }), tp(f, { x: 3000, y: 4000 })];
+        const at: [number, number][] = [
+          [a.x, a.y],
+          [b.x, b.y],
+          ...(a.x === b.x
+            ? ([
+                [a.x, name.minY],
+                [a.x, area.maxY],
+              ] as [number, number][])
+            : ([
+                [name.minX, a.y],
+                [name.maxX, a.y],
+              ] as [number, number][])),
+        ];
+        const inOrder = (ps: [number, number][]) =>
+          ps.sort((p, q) => p[0] - q[0] || p[1] - q[1]).map((p) => p.map(fmt2).join());
+        const drawn = ridge(src, { world });
+        expect(drawn, extra).toHaveLength(2);
+        expect(inOrder(drawn.flat().map((p) => [p!.x, p!.y])), extra).toEqual(inOrder(at));
       }
   });
 });
@@ -1174,6 +1211,8 @@ suite("the CLI", () => {
     expect(on.status).toBe(0);
     expect(svgLines(on.stdout)).toHaveLength(4);
     expect(off.stdout).not.toContain(HEADROOM_LAYER);
-    expect(withoutHeadroomGroup(on.stdout)).toBe(off.stdout);
+    const drawn = ridgesOf(compile(GABLE, ON).scene!).length;
+    expect(drawn).toBeGreaterThan(0);
+    expect(withoutHeadroomGroup(on.stdout, drawn)).toBe(off.stdout);
   });
 });

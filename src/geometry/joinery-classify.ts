@@ -322,6 +322,7 @@ export function classify(
   cuts: readonly JoineryCut[],
   faces: readonly string[] | undefined,
   work: CompileWork | undefined,
+  fuse = SNAP_MM,
 ): Classified[] {
   let reads = 0;
   let winds = 0;
@@ -456,7 +457,7 @@ export function classify(
       n++;
       tick(1);
       const d = edgeDist(mid, en.edge);
-      if (d >= SNAP_MM && d < dmin) dmin = d;
+      if (d >= fuse && d < dmin) dmin = d;
       doubted(d);
       if (d > en.reach || seen[en.slot] === gi) return;
       seen[en.slot] = gi;
@@ -466,7 +467,7 @@ export function classify(
       tick(1 + c.loop.length);
       for (const e of c.loop) {
         const d = edgeDist(mid, e);
-        if (d >= SNAP_MM && d < dmin) dmin = d;
+        if (d >= fuse && d < dmin) dmin = d;
         doubted(d);
       }
     });
@@ -566,7 +567,7 @@ export function classify(
       if (far(s.ownOf(i), mid, r)) return;
       tick(1);
       const d = edgeDist(mid, entries[i]!.edge);
-      if (d >= SNAP_MM && d < dmin) dmin = d;
+      if (d >= fuse && d < dmin) dmin = d;
       doubted(d);
     };
     const covers = (k: number, p: Point): boolean => {
@@ -618,7 +619,7 @@ export function classify(
         tick(c.loop.length);
         for (const e of c.loop) {
           const d = edgeDist(mid, e);
-          if (d >= SNAP_MM && d < dmin) dmin = d;
+          if (d >= fuse && d < dmin) dmin = d;
           doubted(d);
         }
       });

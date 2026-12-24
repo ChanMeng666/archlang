@@ -21,6 +21,11 @@
  * - WITHOUT_RIDGES `5f3dad6390749e12ea69ac84b605710e0d569ceed27cbce7021343f47e1ca29d`, the tree before the ridge;
  *   the value now is this tree's, the one row that table holds which that tree did not give.
  * The later diagnostic change for `stairs-attic` below adds a second exception to that measurement.
+ *
+ * All ten moved with card RM9.344 (owner ruling RM-D362): a ridge stops at the inner wall faces and breaks at text and
+ * stairs, on the lower storey's page too. So {@link WITHOUT_RIDGES} now takes the ridge strokes off every page, and its
+ * five digests were measured with this very body on `c9de843dc`, the tree before that change, which this tree matches:
+ * nothing but ridges moved. The values before are in #2324.
  */
 
 import { describe as suite, expect, it } from "vitest";
@@ -44,28 +49,28 @@ const ATTIC = 3;
 /** `[plan, digest of the overlay-on surface]`, measured on this tree. */
 // biome-ignore format: a row stays alone on its line, the one shape the secret scan reads as a digest row.
 const ON: [string, string][] = [
-  ["inline:gable-attic", "febf7909045a4a26acb56c2e2a005b2e0afbe08d4c0c023dce7c26e44d65a40d"],
+  ["inline:gable-attic", "d5334a8b9475e923b88f8cf705ef936d9ab4d8af342a96fb1e1ed208ceb7d073"],
   // RM9.314 (owner ruling RM-D343): the hall's floor under the wing's lining goes to the 2 m band (11.93 to 7.21 m² under it), the 2.00 m line turns at the wing, the wing's ridge ends at its valleys (was 3a0657aa)
   // RM9.475 (owner decision on #2270): the attic reads the wing's roof too, so 0.44 m² of it goes to the 1 m band (19.97 to 20.42 m²) and its 1 m line turns at the wing; nothing else moves (was d2b527f8)
   // RM9.485 (decision on #2299): the wing's ridge is drawn on the attic page too; less the ridges, nothing moves (was ecb7230f)
-  ["inline:wing-attic", "0c9e69ece64edb2c78eb74cd304cd3a881e65faab03c0769a8639906d31a6617"],
-  ["inline:section-attic", "89c9e5e282c6452c13723b3d31ff452ff9162334e40b18a486a76a9f9e0233ec"],
-  ["inline:low-attic", "7db56388b0a6cc392b03ec6e398bc55a581c6a6f17fa475b1e21c013bd7b63bf"],
+  ["inline:wing-attic", "d38572b951fc648f5c86ca54ef723ebc20e17b1766d4e88852bd1ca20a2d4525"],
+  ["inline:section-attic", "bde7b22cfde98b8ebda1fed30a6363a41bf072e59d2042951df2c004f811b9ec"],
+  ["inline:low-attic", "432c506be102f27285629b5fa1db452c3902e5442fae876d91f31a899f07e006"],
   // RM9.200 wide rule: each room with no lining on a storey with no measured headroom is named (was f0da9476)
-  ["inline:stairs-attic", "206c4213d6f724a2a6e8716d6130ca6b1b197635778042cde3042d4c0ad9bb2c"],
+  ["inline:stairs-attic", "720d3f2445fa0e60895a88eb4215522a846cb073eed273c88bc9696be1f9d859"],
 ];
 
-/** `[plan, digest of that surface less the attic page's ridge strokes]`, measured on the tree before the ridge was carried. */
+/** `[plan, digest of that surface less every page's ridge strokes]`, measured on `c9de843dc`, before RM9.344. */
 // biome-ignore format: a row stays alone on its line, the one shape the secret scan reads as a digest row.
 const WITHOUT_RIDGES: [string, string][] = [
-  ["inline:gable-attic", "c511c50dc302a6d2264d4d54ee8eac2b1a9d4767809faff38508db55ac3c2a10"],
+  ["inline:gable-attic", "cf012f75ac759114ddbebc1cdc9c947d97c8d9d54f1627bda9ddcc79a9a217f1"],
   // RM9.314: the lower storey's page and facts, as above; the attic's own do not move (was 9c3dd931)
   // RM9.475 (owner decision on #2270): the attic reads the wing's roof too, so 0.44 m² of it goes to the 1 m band (19.97 to 20.42 m²) and its 1 m line turns at the wing; nothing else moves (was 3b732252)
-  ["inline:wing-attic", "b4bfea641fecf131c3667a6dc5ea3a09147b5987e72c77f6073eed9252996261"],
-  ["inline:section-attic", "9b0231e5a4777bd4d0358f2864f52f0d1421458f960cd15f225ea5f9ef7d184a"],
-  ["inline:low-attic", "bb354cd2f5174242c609b58b2dab3cf26ecf4d297a5e10822b51663071e49a50"],
+  ["inline:wing-attic", "90e634e8b10b7e17ad943be3c336e3b5b9da1b4eb16a7d209da3337974ac9297"],
+  ["inline:section-attic", "a104e4eeffac47dae638bff794b35d7bd09d1a70a02ab805d330b5f86d4d2b92"],
+  ["inline:low-attic", "afc65f25cb69761d1f5f2b6a66f57961dda6f034a9d8f693d457c77c6eb3d2ea"],
   // RM9.200 wide rule: each room with no lining on a storey with no measured headroom is named (was af0af36d)
-  ["inline:stairs-attic", "14167322ae79ac80d8f33957129ce57dab0abaf1896e8e93bd16498bc9e24a6b"],
+  ["inline:stairs-attic", "767959b94c0d1062847b1b11556d74571f9db11e465e0bbd793f993ad820567a"],
 ];
 
 suite("the ridge carried onto an attic page — the byte-identity law", () => {
@@ -82,14 +87,23 @@ suite("the ridge carried onto an attic page — the byte-identity law", () => {
     "%s: less the attic's ridge, what the page gave before; the attic writes no roof, and one ridge is drawn for each roof over it",
     (name, digest) => {
       const src = PLANS.get(name)!;
-      expect(withoutRidgesDigest(API, src, ATTIC)).toBe(digest);
+      expect(withoutRidgesDigest(API, src)).toBe(digest);
       const attic = resolvePlan(src).levels.find((l) => l.level === ATTIC)!;
       expect(attic.ir.elements.filter((e) => e.kind === "roof")).toEqual([]);
       const page = compile(src, { noCache: true, overlays: ["headroom", "woflv"] }).pages!;
-      expect(page.find((p) => p.level === ATTIC)!.scene.nodes.filter(isRidge)).toHaveLength(
-        // The main roof's, and the wing's that runs into it (RM9.485, decision on #2299).
-        name === "inline:wing-attic" ? 2 : 1,
+      // A ridge broken at a text is several strokes on one line (RM9.344): the lines are counted, however many pieces.
+      const lines = new Set(
+        page
+          .find((p) => p.level === ATTIC)!
+          .scene.nodes.filter(isRidge)
+          .map(({ prim }) => {
+            if (prim.t !== "line") throw new Error(prim.t);
+            expect(prim.a.x === prim.b.x).not.toBe(prim.a.y === prim.b.y);
+            return prim.a.x === prim.b.x ? `x ${prim.a.x}` : `y ${prim.a.y}`;
+          }),
       );
+      // The main roof's, and the wing's that runs into it (RM9.485, decision on #2299).
+      expect(lines.size).toBe(name === "inline:wing-attic" ? 2 : 1);
     },
   );
 });
