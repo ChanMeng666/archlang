@@ -937,11 +937,12 @@ describe("W_FLOOR_UNASSIGNED beside the line", () => {
       expect(more).toEqual([]);
       expect(d!.message).toContain("y 5941.7 (x 0 to 5690)");
       const rooms = describePlan(src, { facts: ["headroom"] }).levels!.flatMap((l) => l.headroom?.rooms ?? []);
-      expect(rooms.find((r) => r.id === "attic")).toMatchObject({
-        no_headroom_m2: 26.5,
-        uncovered_m2: 8.96,
-        uncovered_reason: "roof-junction",
-      });
+      // The headroom fact does read the wing's roof there (RM9.475): past the line 26.5 m² have none, and beside the
+      // shared centreline the strip, 5810 long, that is still under the floor.
+      const under = Math.max((2570 - eaves) / Math.tan((20 * Math.PI) / 180) - 210 - 4400, 0);
+      const attic = rooms.find((r) => r.id === "attic")!;
+      expect(attic.no_headroom_m2).toBeCloseTo(((5690 + 11500) * 1541.7 + 5810 * under) / 1e6, 2);
+      expect(attic.uncovered_m2).toBeUndefined();
     });
   });
 });

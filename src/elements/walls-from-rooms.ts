@@ -58,17 +58,6 @@ export const wallsFromRooms: ElementDef = {
   keyword: "walls",
   // `set` applies no bare word to this kind: its resolver reads nothing from `ctx.defaults`.
   setWords: {},
-  doc: "Derive every wall of this group from its rooms: the exterior ring on their outline, a partition on each shared edge.",
-  params: [
-    { name: "exterior", type: "number", doc: "Thickness of the derived exterior ring, in mm." },
-    { name: "partition", type: "number", doc: "Thickness of every derived partition, in mm." },
-    {
-      name: "except",
-      type: "room…",
-      optional: true,
-      doc: "Rooms left out of the derivation (a terrace, a slanted polygon or circle room).",
-    },
-  ],
 
   parse(ctx: ParseCtx): WallsFromRoomsNode {
     const kw = ctx.eatKeyword("walls");

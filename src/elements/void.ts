@@ -214,24 +214,6 @@ export const voidEl: ElementDef = {
   keyword: "void",
   // `set` applies no bare word to this kind: its resolver reads nothing from `ctx.defaults`.
   setWords: {},
-  doc: "A hole in this storey's floor: a dashed outline crossed by its diagonals, optionally railed.",
-  params: [
-    { name: "at", type: "point", optional: true, doc: "Top-left corner (x, y) of the opening, in mm, with `size`." },
-    { name: "size", type: "WxH", optional: true, doc: "Width × height of the opening in mm, with `at`." },
-    {
-      name: "polygon",
-      type: "point…",
-      optional: true,
-      doc: "An implicitly-closed ring instead of at+size, every edge horizontal or vertical (an L).",
-    },
-    {
-      name: "rail",
-      type: `${RAIL_EDGES.join("|")}|<n>`,
-      optional: true,
-      default: "no railing",
-      doc: "Which edges carry a railing: sides on the rectangle; `all`, `none` or edge numbers (0-based, point n to n+1) on the ring. A `none` among the words wins, then an `all`, as on a balcony.",
-    },
-  ],
 
   parse(ctx: ParseCtx): VoidNode {
     const kw = ctx.eatKeyword("void");

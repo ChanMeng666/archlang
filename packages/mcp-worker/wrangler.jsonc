@@ -1,6 +1,6 @@
 // The hosted ArchLang MCP server — the one Worker in this repository that is all script
-// (docs/adr/0026-hosted-mcp-worker.md). The docs Worker has no script; the playground's runs only
-// for its short-link paths (ADR 0034). Nothing here touches either.
+// (docs/adr/0026-hosted-mcp-worker.md). Docs has only an asset fallback. Only the playground
+// has worker-first paths (ADR 0034). Nothing here touches either.
 //
 // No `routes` and no `account_id` on purpose: the owner attached `mcp.archlang.uk` in the dashboard.
 // workers.dev stays disabled so that custom domain is the only public hostname; CI supplies the

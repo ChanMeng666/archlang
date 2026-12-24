@@ -117,8 +117,14 @@ section lines named `A` and `a`, the later one's file is `plan.section-a-2.svg`.
 Stairs are drawn solid, their steps over an assumed 150 mm waist, upright under each step's inner corner,
 and a landing as thick; handrails and balusters are not drawn, and the sheet says so. A stair with a sloping
 part that breaks that part's conditions, or two stairs that overlap in plan where they slope, are not drawn,
-and the sheet names each and why. Not drawn yet: pitched roofs and roof windows; the sheet counts both. Under a
-pitched roof the walls, posts, doors and windows stop at one height, the lowest the roof comes over the outer walls,
+and the sheet names each and why.
+
+Pitched roofs are drawn at an assumed thickness of 150 mm, taken upright, and the walls and posts under one go up
+to it; the sheet says so. Not drawn yet: the frame and glass of a roof window, the boards that close a dormer's sides,
+and the sloping edge of a floor slab under a roof; the sheet names each. Two pitched roofs that cross with no valley
+between them are not drawn, and the sheet names both. A view with too many sloping parts is drawn without its pitched
+roofs, and says so. Under a roof that is not drawn for that reason
+the walls, posts, doors and windows stop at one height, the lowest the roof comes over the outer walls,
 so a gable is drawn without its triangle, and an inner wall that goes up to the floor above stops there too. Where that
 height is the storey's own floor nothing that ends at the roof is drawn, and the sheet names the storey. A
 wall whose `height` the plan writes keeps that height, and so does one with half or less of its plan under
@@ -134,12 +140,17 @@ counts. Without any wall the roof lies at the storey height. `assumptions` says 
 When at least one roof has planes and the roofs together cover less than half the footprint, the assumed
 flat roof covers the footprint outside those planes and stays over walls that keep the storey height.
 A roof whose eaves are on one storey also shapes the storeys above that it rises past: their walls without a
-`height` end at its underside, and no flat roof is assumed under it. A `roof polygon` does so inside its
-outline when it has planes (`pitch` with `ridge`, `rise` or `edges`), covers at least one whole room of the
-storey above that no nearer roof covers, rises at least its own thickness (150 mm) above that room's floor, and every
-storey from its own up to the one below that room has a written `height`. Whatever else it lies over keeps its walls and
-its assumed flat roof: a room it covers in part or is too low over, and floor with no `room` drawn, by the same rule.
-A flat canopy, a porch or a polygon over half of a room leaves the storey above as it is. `assumptions` says which roof was read (`roof-over-storey-above`) and which was not
+`height` end at its underside, and no flat roof is assumed under it. A pitched `roof polygon` can cover a
+whole room that no nearer roof covers. If no single polygon qualifies, several on the same storey can cover
+the room together. Overlaps count once. At most 1 cm² of the room may remain uncovered. The preview tries
+leaving out redundant pieces in reverse declaration order. A dormer entirely within a required slope drops
+out in either order. If a dormer and a second slope can each complete the cover, the one written earlier stays.
+Write the main slopes before the dormer in that case.
+Each contributing polygon needs planes (`pitch` with `ridge`, `rise` or `edges`). Its underside must reach
+at least 150 mm above the floor somewhere over that room. Every storey from its own up to the one below
+the room needs a written `height`. A room left partly open or under roofs too low to qualify keeps its
+walls and assumed flat roof. The same coverage rule applies to floor with no `room` drawn once a room
+has qualified the roofs. `assumptions` says which roof was read (`roof-over-storey-above`) and which was not
 (`roof-over-storey-above-not-read`, and `roof-polygon-carry-allowance` where a plan has too many roofs and rooms to
 compare). The core's clear heights read a `roof overhang` alone.
 Under a declared plane, including one carried from below, the flat roof leaves rooms, walls cut by the
@@ -202,7 +213,7 @@ The 3D preview opens the roof at each `roof_window`, straight down through the s
 40 mm frame and a pane in the slope (`roof:<id>:frame` and `roof:<id>:glass` in the GLB). Both
 hide and show with the roof. The frame's size is a default (`roof-window-frame-default`), and the
 lining below the window is not modelled. The replay page shows the opening and its frame without
-the glass. Sections and elevations leave roof windows out, as they do sloped roofs.
+the glass. Sections and elevations draw the opening in the roof, and leave out the frame and the glass.
 
 A window is left out, and the roof stays closed where it was, in these cases. Each has a row in the ledger
 (`roof-window-omitted`, with the reason) unless another rule is named:

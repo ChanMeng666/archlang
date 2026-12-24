@@ -7,7 +7,7 @@
  * adapter that converts byte offsets ↔ LSP ranges and these results ↔ LSP types.
  *
  * It is built on `parse()` + `lex()` (both memoized), the AST cursor
- * ({@link import("./cursor.js")}), the registry's parameter schemas, and a
+ * ({@link import("./cursor.js")}), the registry's parameter schemas (`src/element-docs.ts`), and a
  * lexical-scope walk that mirrors `ir.ts`. Hover, completion, go-to-definition,
  * rename, and signature help are all derived from the same symbol model.
  */
@@ -16,7 +16,8 @@ import type { PlanNode, Statement } from "./ast.js";
 import type { FixEdit, Span } from "./diagnostics.js";
 import { type Expr, exprSpan } from "./expr.js";
 import type { ParamDoc, Registry } from "./registry.js";
-import { BUILTIN_REGISTRY, pluginDefOf } from "./registry.js";
+import { BUILTIN_REGISTRY } from "./element-docs.js";
+import { pluginDefOf } from "./registry.js";
 import { lex, type Token } from "./lexer.js";
 import { parse } from "./parser.js";
 import { eachExpr, eachStatement, exprChildren, statementBodies, statementExprs, statementReads } from "./cursor.js";
