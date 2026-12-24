@@ -199,6 +199,19 @@ suite("a new wall is drawn solid in the wall pen (SR7.32)", () => {
     plan("", `${b}\n${SHELL_RING}\n${a}`),
   ];
 
+  it("cuts both ends of a two-point remodel run even with close on either wall", () => {
+    for (const other of ["(4000,0) (4000,5000)", "(4000,2500) (8000,2500)"]) {
+      const fresh = "  wall id=fresh partition thickness 100 status new { (0,2500) (4000,2500) }";
+      const part = `  wall id=part partition thickness 100 { ${other} }`;
+      for (const src of bothOrders(fresh, part)) {
+        const closed = src
+          .replace(fresh, fresh.replace(" }", " close }"))
+          .replace(part, part.replace(" }", " close }"));
+        expect(compile(closed).svg).toEqual(compile(src).svg);
+      }
+    }
+  });
+
   it("at a T, the wall that runs through owns the junction: a new wall ending in an existing one stops at its face", () => {
     for (const src of bothOrders(
       "  wall id=fresh partition thickness 100 status new { (0,2500) (4000,2500) }",

@@ -75,7 +75,7 @@ import {
   RING_READS_PER_STEP,
   VERTEX_EPS,
 } from "../../geometry/polygon.js";
-import { distPointToWallSegment, segmentsOfWall, type WallSegment } from "../../geometry.js";
+import { distPointToWallSegment, hasClosingSegment, segmentsOfWall, type WallSegment } from "../../geometry.js";
 import { roomRing } from "../../geometry/room-ring.js";
 import type { RRoof, RRoofDormer, RRoofSurface, RRoom } from "../../ir.js";
 import type { LintContext, LintRule } from "../context.js";
@@ -646,7 +646,7 @@ function elsewhere(
   charge(ctx.rooms.length + ctx.ir.walls.length);
   return (
     ctx.rooms.some((r) => beneath([c], roomRing(r), tol)) ||
-    ctx.ir.walls.some((v) => v.closed && beneath([c], v.points, tol))
+    ctx.ir.walls.some((v) => hasClosingSegment(v) && beneath([c], v.points, tol))
   );
 }
 

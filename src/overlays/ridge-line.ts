@@ -32,6 +32,8 @@ export const MAX_EAVES_MM = 1500;
 
 /** The shortest piece drawn. */
 const MIN_PIECE_MM = 0.01;
+/** Beside text, an end shorter than a centimetre reads as a dot. */
+const END_MARK_MM = 10;
 
 export interface Ridge {
   a: Point;
@@ -63,7 +65,8 @@ export function ridgeCutter(
   spend: Spend,
 ): (ridge: Ridge) => [Point, Point][] | undefined {
   const faces = new Map<RWall, BandFaces>();
-  let obstacles: Point[][] | undefined;
+  type Obstacle = { ring: Point[]; text: boolean };
+  let obstacles: Obstacle[] | undefined;
   let byId: Map<string, RWall> | undefined;
   let covers: { of?: RRoof; ring: readonly Point[] }[] | undefined;
   /** Whether a room of the storey or a standing roof other than `own` reaches the point, their edges included. */
@@ -157,31 +160,47 @@ export function ridgeCutter(
     if (!obstacles) {
       if (!spend(nodes.length)) return undefined;
       // A stair's pieces stay apart, so a turning stair never masks the floor inside its turn.
-      obstacles = nodes.flatMap(({ layerName, prim }) =>
+      obstacles = nodes.flatMap<Obstacle>(({ layerName, prim }) =>
         prim.t === "text"
-          ? [textBox(prim, symbolExtent(prim).w).rect]
+          ? [{ ring: textBox(prim, symbolExtent(prim).w).rect, text: true }]
           : layerName === STAIR_LAYER && prim.t === "polygon"
-            ? [prim.pts]
+            ? [{ ring: prim.pts, text: false }]
             : [],
       );
     }
     const gaps: Span[] = [];
-    for (const ring of obstacles) {
+    let firstText = Infinity;
+    let lastText = -Infinity;
+    for (const { ring, text } of obstacles) {
       if (!spend(ring.length)) return undefined;
       const gap = gapOf(ring, along, across, at);
-      if (gap && gap[1] > start && gap[0] < end) gaps.push(gap);
+      if (!gap || gap[1] <= start || gap[0] >= end) continue;
+      gaps.push(gap);
+      if (text) {
+        firstText = Math.min(firstText, gap[0]);
+        lastText = Math.max(lastText, gap[1]);
+      }
     }
     if (!spend(sortCost(gaps.length))) return undefined;
     gaps.sort((p, q) => p[0] - q[0]);
     const pieces: [Point, Point][] = [];
     const point = (t: number): Point => (along === "x" ? { x: t, y: at } : { x: at, y: t });
+    const segment = (lo: number, hi: number): [Point, Point] =>
+      reverse ? [point(hi), point(lo)] : [point(lo), point(hi)];
+    let longest: Span | undefined;
     let from = start;
-    for (const [u, v] of [...gaps, [end, end]]) {
-      const between = from > start && u! < end;
-      if (u! - from >= (between ? dash : MIN_PIECE_MM))
-        pieces.push(reverse ? [point(u!), point(from)] : [point(from), point(u!)]);
-      from = Math.max(from, v!);
+    for (const [u, v] of [...gaps, [end, end] as Span]) {
+      const length = u - from;
+      const between = from > start && u < end;
+      const byText = u === firstText || from === lastText;
+      if (length >= (between ? dash : byText ? END_MARK_MM : MIN_PIECE_MM)) pieces.push(segment(from, u));
+      else if (!between && byText && length >= MIN_PIECE_MM) {
+        if (!longest || length > longest[1] - longest[0]) longest = [from, u];
+      }
+      from = Math.max(from, v);
     }
+    // Keep a visible end of a short ridge, never a sub-dash between gaps.
+    if (!pieces.length && longest) pieces.push(segment(...longest));
     return pieces;
   };
 }

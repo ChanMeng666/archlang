@@ -17,6 +17,8 @@ import {
   resolvePlan,
 } from "../src/index.js";
 import { carrier, joinedOf, type JoinedRoof, withWings } from "../src/analyze/carried-roof.js";
+import { countAnalysisSteps } from "../src/analysis-steps.js";
+import { roofsAbove } from "../src/lint/roofs-above.js";
 import { stairUnderRoofFacts } from "../src/analyze/stair-headroom.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
 import { lintWithCoverage } from "../src/lint.js";
@@ -734,6 +736,38 @@ suite("the floor lint calls past the roof", () => {
     expect(past(house(3567))[0]!.message).toContain("x 3565.05 (y 3000 to 3950)");
   });
 
+  it("names one edge and offers one cut where a dormer splits the strip opposite it", () => {
+    // The dormer rises to floor level partway along the wing's x 5450 line.
+    // The floor to remove is wholly in the two adjoining strips.
+    const house: House = { ...SUNBOX, wings: [{ ...W, x: [5000, 9000], eaves: 2000 }] };
+    const src = plan(house, "", "(3000,3000) (7800,3000) (7800,3900) (3000,3900)")
+      .replace("uses living", "uses storage")
+      .replace("eaves 1500", "eaves 1500 dormer up 500 2500 eaves 2550 pitch 5");
+    for (const [, turn] of TURNS) {
+      const turned = turnDormers(turnedPlan(src, turn), turn);
+      const [d] = past(turned);
+      expect(d!.message).toContain("on the line ");
+      expect(d!.fixes).toHaveLength(1);
+      expect(past(fixed(turned))).toEqual([]);
+    }
+    expect(past(src)[0]!.message).toContain("on the line x 5450 (y 3000 to 3950)");
+    expect(fixed(src)).toContain("(5450,3000) (7800,3000) (7800,3900) (5450,3900)");
+    // The edge would remove floor under the dormer too.
+    const wider = src.replaceAll("(3000,3000) (7800", "(2000,3000) (7800").replace("(3000,3900)", "(2000,3900)");
+    expect(past(wider)[0]!.fixes).toBeUndefined();
+  });
+
+  it("keeps the wing's own house out of the dormer advice", () => {
+    const house: House = { ...SUNBOX, wings: [{ ...W, x: [5000, 9000], eaves: 2000 }] };
+    const source = (room: string) =>
+      plan(house, "", room).replace("eaves 1500", "eaves 1500 dormer up 500 2500 eaves 3500 pitch 5");
+    const src = source("(300,3000) (5000,3000) (5000,2500) (5600,2500) (5600,3900) (300,3900)");
+    const [d] = past(src);
+    expect(d!.message).toContain("x 5450");
+    expect(d!.hints![0]).toMatch(/end the room at x 500 and x 2500\.$/);
+    expect(past(source("(500,3000) (2500,3000) (2500,3900) (500,3900)"))).toEqual([]);
+  });
+
   it("a room mostly under a dormer is told to end at the dormer's sides, beside a wing as without one", () => {
     // The main line is y 3950. The dormer gives 2000 × 900 of the room headroom, and the wing 150 × 900 from x 5450.
     const room = "(300,3000) (5600,3000) (5600,3900) (300,3900)";
@@ -1000,6 +1034,19 @@ ${wings}
       expect(r.omitted).toBeUndefined();
       expect([r.bands, r.lines!.length]).toEqual([few![0]!.bands, few![0]!.lines!.length]);
     }
+  });
+
+  it("gives up a row of wings before spending the whole storey on it", { timeout: 30_000 }, () => {
+    const plan = { left: 2 * MAX_EVAL_STEPS };
+    const roofs = roofsAbove(resolvePlan(row(400)).levels, plan)(1);
+    if (!roofs || typeof roofs === "string") throw new Error("missing main roof");
+    const before = plan.left;
+    const { value, steps } = countAnalysisSteps(() => roofs.floor());
+    expect(value.stop).toBe("budget");
+    expect(value.layers).toBe(roofs.layers);
+    expect(steps).toEqual(before - plan.left);
+    expect(steps).toBeLessThan(MAX_EVAL_STEPS);
+    expect(countAnalysisSteps(() => roofs.floor()).steps).toBe(0);
   });
 
   it("past the budget lint reads the main roof's own lines, and says that it did", { timeout: 30_000 }, () => {

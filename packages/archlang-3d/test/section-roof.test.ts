@@ -617,7 +617,12 @@ describe("sloping parts that meet", () => {
   }
   level 1 "A" height 2400 { room id=q at (1000,4000) size 3000x3000 }
 }`);
-    expect(sectionView(of, section("up", 3000)).bands).toHaveLength(409);
+    const cut = section("up", 3000);
+    expect(sectionView(of, cut).bands).toHaveLength(420);
+    // RM9.291: only the casing tops add splits. With their previous common height
+    // the original count still holds for the same stair, roof and all other solids.
+    const solids = of.solids.map((s) => (s.key === "L0/door:d:casing" ? { ...s, z1: s.z0 + 1578770 } : s));
+    expect(sectionView({ ...of, solids }, cut).bands).toHaveLength(409);
   });
 
   it("a dormer's cheeks, the slab's wedge and the roof window are said not drawn where they are not; the thickness is said assumed", () => {
