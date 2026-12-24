@@ -55,7 +55,7 @@
 - 动编译器路径的卡在 PR 里写 `npm run size:embed` 在 `main` 与分支上的数字；抬上限要所有者对那个 PR 的批准（`REVIEW.md`，例外见 `iron-laws.md`）。
 - 合并前看 `main` 最新一次 push 的运行（Windows、Node 18/20 只在 push 上跑）。
 
-**外部沟通：** [台账 `feedback.md`](feedback.md) 记水位线、每个外部线程欠什么、对应的卡和关闭条件。GitHub 以外的社交平台反馈另有[水位线](feedback.md#社交平台与邮件)，逐条结论在 [feedback-social.json](feedback-social.json)。每场会话开始先按它核对一遍；读过的都有去处才抬水位线。公开沟通另按授权，部分交付保持开着。
+**外部沟通：** [台账 `feedback.md`](feedback.md) 记水位线、每个外部线程欠什么、对应的卡和关闭条件。GitHub 以外的社交平台反馈另有[水位线](feedback.md#社交平台与邮件)，逐条结论在 [feedback-social.json](feedback-social.json)。每场会话开始先按它核对一遍；读过的都有去处才抬水位线。GitHub 上的回复由协调会话自定（[RM-D418](rulings.md#rm-d418)），部分交付保持开着。
 
 ## 3. 日历
 
@@ -93,5 +93,5 @@
 ## 8. 外部贡献者
 
 - **gerontec 的 fork PR：** 按所有者"评审后合并"：每张 PR 一次新上下文评审；fork 允许维护者修改时，由我们把修复推到他的分支（`npm run sync:main` 不加 `--push`，再按 URL 推），绿了就合并，留言写清改了什么。
-- **gerontec 的承诺：** 到达 winder 平台进核心（卡 ST.4）：他不提 PR 就排进下一批并在 #532 贴链接；`stair_check.py` 留在下游（RM-D38、RM-D39）；跟进 backlog ST.2、ST.3。
+- **gerontec 的承诺：** 到达 winder 平台已进核心（ST.4，#2204），已在 #532 告知；`stair_check.py` 留在下游（RM-D38、RM-D39）；跟进 backlog ST.2、ST.3。
 - **bobsch-io（Daniel）：** 事实说明已发（#362），不再发第二条，不向他提问，不按他的答复排期；RM4.4 的触发只有他的下一批 issue 或所有者一句话。

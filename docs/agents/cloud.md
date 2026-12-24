@@ -189,7 +189,8 @@ working practice. Product behaviour is as the docs describe it at the time of wr
   The coordinator decides by default and reports afterwards (RM-D400), a golden update included when the
   card asks for the behaviour, each value is listed with old, new and why, the new result is shown to be
   right, a fresh review agrees and the decision is a PR comment. What still goes to the owner is RM-D400's
-  list: § Owner-only, public words in the owner's name, closing someone else's issue, taking a live site
+  list: § Owner-only, public words in the owner's name (GitHub issue, PR and discussion replies are the
+  coordinator's, RM-D418), closing someone else's issue, taking a live site
   down, an irreversible deletion, a weakened check (`REVIEW.md`), a ceiling raised outside the re-take
   rules, an iron law, an ADR amendment, an existing owner ruling, a pin the rules say is never re-blessed
   (`.claude/rules/tests.md`), and what `iron-laws.md` § Owner policies reserves.
