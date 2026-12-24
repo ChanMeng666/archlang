@@ -496,6 +496,39 @@ describe("an outline settles whole rooms", () => {
           1900, 1900, 1970, 1900, 1900, 1970,
         ]);
       });
+      if (!faces) continue;
+
+      it(`${orientation}, the outside sill horn survives at a flush inside corner`, () => {
+        const { mesh } = built(
+          outline.replace(/window id=west .*/, "window id=west on tw at 250 width 300 sill 1300 head 1900"),
+        );
+        const sill = nodeOf(mesh, "L2/window:west:sill");
+        expect(pointsOf(sill, 2400)).toContainEqual([...transform(-140, 560), 1330]);
+        expect(pointsOf(sill, 2400)).toContainEqual([...transform(-140, 940), 1330]);
+        expect(rules(mesh, "window-sill-horn-omitted").filter((a) => a.id === "west")).toEqual([]);
+      });
+
+      for (const partition of [false, true]) {
+        const start = partition ? 1000 : 600;
+        const wall = partition
+          ? outline.replace(/room id=a .* label/, coords(
+              "wall id=return partition thickness 200 { (100,900) (4000,900) }\n" +
+              "      room id=a polygon (100,1000) (4000,1000) (4000,5400) (100,5400) label",
+            ))
+          : outline;
+        it(`${orientation}, casing flush with ${partition ? "a partition" : "an inside corner"} keeps the outside leg and both heads`, () => {
+          const { mesh } = built(wall.replace(/window id=west .*/, `door id=west on tw at ${start - 100} width 800 head 1900`));
+          const casing = nodeOf(mesh, "L2/door:west:casing");
+          // The return physically blocks the inside start leg only. The outside leg and both bars stand.
+          const tops = casing.shells.map((s) => Math.max(...s.positions.filter((_, k) => k % 3 === 1)) / 1000 - 2400);
+          expect(tops.sort((a, b) => a - b)).toEqual([1900, 1900, 1900, 1970, 1970]);
+          const points = pointsOf(casing, 2400);
+          expect(points).toContainEqual([...transform(-120, start - 70), 1900]);
+          expect(points).toContainEqual([...transform(-120, start - 70), 1970]);
+          expect(points).toContainEqual([...transform(120, start), 1970]);
+          expect(points).not.toContainEqual([...transform(120, start - 70), 1900]);
+        });
+      }
     }
 
     it(`${orientation}, a wrapped wall keeps the outline room's gable and window in elevation`, () => {
