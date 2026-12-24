@@ -65,6 +65,16 @@ const span = (mesh: Mesh3D, part?: string) => {
 const solid = (mesh: Mesh3D, kind: string, y: number, x = 9430000, z = 150000) =>
   mesh.nodes.some((n) => n.kind === kind && n.shells.some((s) => inside(s, [x, y, z])));
 
+const projecting = (door: string) =>
+  house(door)
+    .replace("thickness 300", "thickness 300 height 5150")
+    .replace(CORE("down"), 'room id=r at (4150,4300) size 6700x3000 label "Flur" uses hall');
+const through = (scene: Scene3D) => {
+  const low = walkBuilding(scene.levels)[0]!;
+  const turn = low.move(low.place(8800, 3700, 0, 0)!, 2600, 0);
+  return low.move(low.move(turn, 0, 630), 1350, 0).position[2];
+};
+
 describe("a door on a stair landing", () => {
   it("is ledgered once as drawn low, with its heights", () => {
     const scene = sceneOf(offset(DOOR));
@@ -199,6 +209,56 @@ describe("one door through both walls", () => {
     );
     expect(blocked(clear)).toEqual([]);
     expect(solid(checked(clear), "slab", 2250000)).toBe(false);
+  });
+
+  it("extends the threshold to a landing half a grid from the wall face", () => {
+    const src = house(DOOR)
+      .replace("units mm", "units mm\n  grid 100")
+      .replaceAll(",150)", ",0)")
+      .replaceAll("(8300,300) size 2260x1700", "(8300,200) size 2300x1800")
+      .replace(WELL, "void id=v at (8300,200) size 2300x3360");
+    const scene = sceneOf(src);
+    const mesh = checked(scene);
+    expect(solid(mesh, "slab", 2250000, 9430000, 175000)).toBe(false);
+    expect(solid(mesh, "slab", 2250000, 8900000, 175000)).toBe(true);
+    expect(mesh.assumptions.some((a) => a.rule.startsWith("landing-door-"))).toBe(false);
+    expect(through(scene)).toBeLessThan(-150);
+  });
+
+  it("keeps the crossing slab and blocks walking when a non-rectangular slab refuses the second void", () => {
+    const above = CORE("down").replace("(4000,8000)", "(6000,8000) (6000,7000) (4000,7000)");
+    const scene = sceneOf(
+      house(DOOR)
+        .replace(CORE("down"), above)
+        .replace(WELL, "void id=v at (8300,300) size 1000x3260\n    void id=q at (9300,300) size 1260x3260"),
+    );
+    const mesh = checked(scene);
+    expect(mesh.assumptions).toContainEqual(
+      expect.objectContaining({ rule: "void-not-cut-non-rect", id: "q", value: "slab" }),
+    );
+    expect(solid(mesh, "slab", 2250000, 9430000, 400000)).toBe(true);
+    expect(scene.meta.assumptions).toContainEqual(
+      expect.objectContaining({ rule: "landing-door-slab-crosses", id: "front" }),
+    );
+    expect(through(scene)).toBeGreaterThanOrEqual(450);
+  });
+
+  it("lets the door stand wholly in a projecting tall lower wall", () => {
+    const scene = sceneOf(projecting(DOOR));
+    expect(span(checked(scene))).toEqual([1084615, 3184615]);
+    expect(scene.levels[1]!.openings).toEqual([]);
+    expect(rows(scene.meta.assumptions)).toEqual([]);
+    expect(through(scene)).toBeLessThan(0);
+  });
+
+  it("fills the tall wall all the way from the low door head to the authored top", () => {
+    const scene = sceneOf(projecting(`${DOOR} head 1200`));
+    const mesh = checked(scene);
+    expect(span(mesh)).toEqual([1084615, 2284615]);
+    expect(solid(mesh, "wall", 2284616)).toBe(true);
+    expect(solid(mesh, "wall", 2350001)).toBe(true);
+    expect(solid(mesh, "wall", 5149999)).toBe(true);
+    expect(rows(scene.meta.assumptions)).toEqual([]);
   });
 
   it.each([1200, 1265.385, 1265.386, 2010])(
