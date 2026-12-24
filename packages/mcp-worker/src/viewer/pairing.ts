@@ -23,8 +23,9 @@
  *    `overlay`, `accessible` and `strict` are not echoed, so an earlier call with the same source,
  *    storey and format but another overlay would pair too; arriving late, it is not this call's.
  *
- * The hash is compared here and nowhere else: it identifies bytes, it grants nothing, and it is
- * never sent anywhere. The text the viewer offers is always the input's own (never anything read
+ * A result is confirmed here and nowhere else. The hash identifies bytes and grants nothing. It leaves
+ * the page only with a choice the person made (`choice.ts`): in the note to the host, in the request
+ * they copy, and in the tab's own record. The text the viewer offers is always the input's own (never anything read
  * back from the drawing).
  */
 

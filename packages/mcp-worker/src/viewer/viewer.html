@@ -62,9 +62,11 @@
         border-radius: 4px; background: var(--panel); color: var(--fg); cursor: pointer;
       }
       summary { cursor: pointer; color: var(--muted); }
-      .save-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+      .save-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0; }
+      .save-row[hidden] { display: none; }
+      .save-row .code { overflow-wrap: anywhere; }
       .save-row button {
-        font: inherit; height: 28px; padding: 0 10px; border: 1px solid var(--line);
+        font: inherit; min-height: 28px; padding: 4px 10px; border: 1px solid var(--line);
         border-radius: 4px; background: var(--panel); color: var(--fg); cursor: pointer;
       }
       .save-row button:disabled { cursor: default; color: var(--muted); }
@@ -96,7 +98,7 @@
       </div>
       <section id="next" hidden>
         <h2>Next edit</h2>
-        <p id="next-from"></p>
+        <p id="next-from" tabindex="-1"></p>
         <div class="save-row">
           <button type="button" id="use" aria-pressed="false" aria-describedby="next-from">Use this version</button>
           <button type="button" id="unuse" hidden>Cancel the choice</button>

@@ -104,6 +104,12 @@ result. It keeps no request logs: Workers Logs are off and the Worker logs nothi
 plan, sign-in or cookie. The one thing it keeps is a rendered drawing in Cloudflare's edge cache for
 an `/svg/` link, which carries the plan's labels.
 
+Some chat products show a `compile` result in our plan card. Pressing **Use this version** there hands
+the plan's text to that chat product for your next edit, if the product accepts it; it is not sent
+to us. Your browser tab then keeps a record of the choice, not the plan: a fingerprint of the plan's
+text (its SHA-256), the storey and overlays drawn, and the time. **Cancel the choice** replaces it
+with the time you cancelled. The record belongs to that tab and never reaches our server.
+
 The only personal data it handles is the sender's IP address, used transiently as a rate-limit key
 and not stored by us. Its tools accept only plan text and a few drawing options. They never ask for
 conversation history, credentials, location or any other personal data, so please do not put such
