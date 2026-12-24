@@ -72,6 +72,14 @@ suite("a roof that follows a ring, on its own storey and on the attic above", ()
       ]);
   });
 
+  it("leaves an equally small piece at a stair alone", () => {
+    const ir = resolvePlan(STAIRS_ATTIC).levels.find((l) => l.level === 2)!.ir;
+    const page = pageOf(STAIRS_ATTIC, 2);
+    const cut = ridgeCutter(ir, page.nodes, 100, () => true);
+    const a = { x: 2946, y: 3500 };
+    expect(cut({ a, b: { x: 8800, y: 3500 } })?.[0]).toEqual([a, { x: 2950, y: 3500 }]);
+  });
+
   it("omits tiny text-side remnants but keeps the longest visible part of a short ridge", () => {
     const src = 'plan "Short" { room at (0,0) size 3000x3000 label "Room" }';
     const ir = resolvePlan(src).ir!;
@@ -84,6 +92,9 @@ suite("a roof that follows a ring, on its own storey and on the attic above", ()
     const right = point(b.maxX);
     expect(cut({ a, b: end })).toEqual([[right, end]]);
     expect(cut({ a: end, b: a })).toEqual([[end, right]]);
+    const limit = point(b.minX - 10);
+    expect(cut({ a: limit, b: end })).toEqual([[limit, point(b.minX)], [right, end]]);
+    expect(cut({ a: point(b.minX - 9.99), b: end })).toEqual([[right, end]]);
     const short = point(b.maxX + 7);
     expect(cut({ a, b: short })).toEqual([[right, short]]);
     expect(cut({ a, b: point(b.minX - 1) })).toEqual([[a, point(b.minX - 1)]]);

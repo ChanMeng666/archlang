@@ -1703,22 +1703,20 @@ function resolveBody(
           // An alias can return a different kind whose walls are read here.
           // A declared deriver's dependencies already resolved. Settle it once,
           // before asking for its walls, so later openings can still host on them.
-          if (
-            !shape &&
-            r.kind !== def.kind &&
-            def.settle &&
-            (def.yieldsWalls || registry.byKind.get(r.kind)?.yieldsWalls)
-          ) {
+          const alias = !shape && r.kind !== def.kind && def.settle;
+          if (alias && def.yieldsWalls) {
             chargeSteps(grp.entries.length + 1);
             const own: ResolvedElement[] = [];
             for (const x of grp.entries) {
               if (x === e) own.push(r);
               else if (x.resolved) own.push(x.resolved);
             }
-            def.settle(r, own, pushDiag);
+            alias(r, own, pushDiag);
             settledAliases.add(e);
           }
-          const gaps = shape ?? checkWalls(r, e);
+          // A hook supplied only by the returned kind is not a host dependency.
+          // It can wait for the ordinary, whole-group settle pass.
+          const gaps = shape ?? (alias && !def.yieldsWalls ? null : checkWalls(r, e));
           if (gaps !== null) {
             const named = typeof r === "object" && r !== null && typeof r.kind === "string" ? r.kind : def.kind;
             // A result built from the error value (AF3) is not the plugin's fault: the evaluator's
@@ -1891,6 +1889,10 @@ function resolveBody(
           diagSink = byKind[i]!;
           activeEntry = e;
           def.settle(e.resolved, own, pushDiag);
+          if (!def.yieldsWalls && e.resolved.kind !== def.kind) {
+            const gaps = checkWalls(e.resolved, e);
+            if (gaps) refuseShape(e, e.resolved.kind, gaps, !!e.poisoned);
+          }
         }
         activeEntry = undefined;
       }

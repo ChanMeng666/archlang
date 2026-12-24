@@ -273,6 +273,7 @@ function fixOf(
     const off = within(ring, cut);
     const takenAlong = (part: FloorLine) =>
       part.runs.reduce((t, r) => t + areaOf(within(ring, beyond(roof, part, r, to))), 0);
+    if (pieces) charge(pieces.length);
     const inStrip = pieces ? pieces.reduce((sum, part) => sum + takenAlong(part), 0) : takenAlong(line);
     if (Math.abs(areaOf(off) - inStrip) > SLIVER) return undefined;
     gone.push(boxOf(off));

@@ -585,6 +585,44 @@ suite("an element the plugin froze is carried like any other", () => {
     expect(errors(PLACED, [alias])).toEqual([]);
   });
 
+  it("allows a returned kind's hook to read an alias settled against the whole group", () => {
+    const alias = thing((id, at) => ({ kind: "column", id, at, size: { w: 300, h: 300 } }), {
+      settle: (el: any, own) => {
+        el.anchor = (own[1] as any).at;
+      },
+    });
+    const column = altered("column", (r) => r, {
+      yieldsWalls: (el: any) => el.anchor.x === 700 ? [] : [null as any],
+    });
+    const src = plan("  thing (0,0)\n  thing (700,0)");
+    expect(errors(src, [alias, column])).toEqual([]);
+    expect(errors(src.replace("700", "800"), [alias, column])).toEqual(["E_PLUGIN_SHAPE", "E_PLUGIN_SHAPE"]);
+  });
+
+  it("keeps a door hosted on the wall yielded by a settled alias", () => {
+    const wall = resolvePlan(plan("  wall id=w partition thickness 100 { (0,0) (3000,0) }")).ir!.walls[0]!;
+    const alias = thing((id, at) => ({ kind: "column", id, at, size: { w: 300, h: 300 } }), {
+      settle: (el: any) => {
+        el.run = wall;
+      },
+      yieldsWalls: (el: any) => [{ ...el.run, points: el.run.points }],
+    });
+    const src = plan("  thing (0,0)\n  door on w at 50% width 900");
+    expect(errors(src, [alias])).toEqual([]);
+    expect(resolvePlan(src, { plugins: [alias] }).ir!.walls.map((w) => w.id)).toEqual(["w"]);
+  });
+
+  it("precharges each group read by a wall-deriving alias", () => {
+    const alias = thing((id, at) => ({ kind: "column", id, at, size: { w: 300, h: 300 } }), {
+      settle: (el: any, own) => {
+        el.anchor = own[0];
+      },
+      yieldsWalls: () => [],
+    });
+    const src = plan("  thing (0,0)\n".repeat(5000));
+    expect(compile(src, { plugins: [alias] }).diagnostics.map((d) => d.code)).toEqual(["E_STEP_LIMIT"]);
+  }, 30_000);
+
   it("leaves no plan wall when a descendant is refused only in the relative frame", () => {
     const src = plan(`  component leaf() {
     wall id=w partition thickness 100 { (0,0) (3000,0) }

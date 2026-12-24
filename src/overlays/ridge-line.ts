@@ -32,7 +32,7 @@ export const MAX_EAVES_MM = 1500;
 
 /** The shortest piece drawn. */
 const MIN_PIECE_MM = 0.01;
-/** At a gap, an end shorter than a centimetre reads as a dot. */
+/** Beside text, an end shorter than a centimetre reads as a dot. */
 const END_MARK_MM = 10;
 
 export interface Ridge {
@@ -65,7 +65,7 @@ export function ridgeCutter(
   spend: Spend,
 ): (ridge: Ridge) => [Point, Point][] | undefined {
   const faces = new Map<RWall, BandFaces>();
-  let obstacles: Point[][] | undefined;
+  let obstacles: { ring: Point[]; text: boolean }[] | undefined;
   let byId: Map<string, RWall> | undefined;
   let covers: { of?: RRoof; ring: readonly Point[] }[] | undefined;
   /** Whether a room of the storey or a standing roof other than `own` reaches the point, their edges included. */
@@ -161,17 +161,24 @@ export function ridgeCutter(
       // A stair's pieces stay apart, so a turning stair never masks the floor inside its turn.
       obstacles = nodes.flatMap(({ layerName, prim }) =>
         prim.t === "text"
-          ? [textBox(prim, symbolExtent(prim).w).rect]
+          ? [{ ring: textBox(prim, symbolExtent(prim).w).rect, text: true }]
           : layerName === STAIR_LAYER && prim.t === "polygon"
-            ? [prim.pts]
+            ? [{ ring: prim.pts, text: false }]
             : [],
       );
     }
     const gaps: Span[] = [];
-    for (const ring of obstacles) {
+    let firstText = Infinity;
+    let lastText = -Infinity;
+    for (const { ring, text } of obstacles) {
       if (!spend(ring.length)) return undefined;
       const gap = gapOf(ring, along, across, at);
-      if (gap && gap[1] > start && gap[0] < end) gaps.push(gap);
+      if (!gap || gap[1] <= start || gap[0] >= end) continue;
+      gaps.push(gap);
+      if (text) {
+        firstText = Math.min(firstText, gap[0]);
+        lastText = Math.max(lastText, gap[1]);
+      }
     }
     if (!spend(sortCost(gaps.length))) return undefined;
     gaps.sort((p, q) => p[0] - q[0]);
@@ -184,8 +191,11 @@ export function ridgeCutter(
     for (const [u, v] of [...gaps, [end, end] as Span]) {
       const length = u - from;
       const between = from > start && u < end;
-      if (length >= (between ? dash : END_MARK_MM)) pieces.push(segment(from, u));
-      else if (length >= MIN_PIECE_MM && (!longest || length > longest[1] - longest[0])) longest = [from, u];
+      const byText = u === firstText || from === lastText;
+      if (length >= (between ? dash : byText ? END_MARK_MM : MIN_PIECE_MM)) pieces.push(segment(from, u));
+      else if (length >= MIN_PIECE_MM && (byText || (end - start < dash && firstText < end))) {
+        if (!longest || length > longest[1] - longest[0]) longest = [from, u];
+      }
       from = Math.max(from, v);
     }
     // Avoid erasing every visible piece of a short ridge. Never draw into a gap.
