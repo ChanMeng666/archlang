@@ -12,7 +12,8 @@
  *
  * What the viewer cannot know, and so never claims: MCP Apps gives a card no conversation id. The
  * remembered record ({@link Remembered}) is therefore not a choice when a card is opened again: the
- * page says what was chosen and when, and asks for a click. The record holds a hash, never the plan.
+ * page asks for confirmation only on a matching drawing. Only a choice made here can be cancelled.
+ * The record holds a hash, never the plan.
  *
  * Several cards of one conversation can each have a note at the host. Each note carries the time of
  * its click and says that the latest one holds; a cancellation is such a note too, so an older note

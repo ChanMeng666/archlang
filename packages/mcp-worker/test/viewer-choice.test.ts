@@ -98,13 +98,16 @@ function openTab() {
   return {
     data,
     changed,
+    // A frame may see the next write before the previous write's event reaches it.
+    deferNext: false,
     now: () => (time += 1000),
     storageFor(win: JSDOM["window"]) {
       const store = {
         getItem: (k: string) => data.get(k) ?? null,
         setItem: (k: string, v: string) => {
           data.set(k, v);
-          changed(win, k);
+          if (!this.deferNext) changed(win, k);
+          this.deferNext = false;
         },
         removeItem: (k: string) => {
           data.delete(k);
@@ -234,7 +237,7 @@ describe("a viewer reused across calls and chats (RM9.487)", () => {
     const owner = card(tab);
     const live = card(tab);
     await owner.show({ source: A });
-    await live.show({ source: B });
+    await live.show({ source: A, overlay: "circulation" });
     await owner.click("use");
     const record = tab.data.get(KEY)!;
     const opened = card(tab);
@@ -271,6 +274,24 @@ describe("a viewer reused across calls and chats (RM9.487)", () => {
     expect(b.notes[1]).toContain("no version is chosen");
   });
 
+  it("a local cancel cannot overwrite a choice whose storage event is still queued", async () => {
+    const tab = openTab();
+    const a = card(tab);
+    const b = card(tab);
+    await a.show({ source: A });
+    await b.show({ source: B });
+    await a.click("use");
+    tab.deferNext = true;
+    await b.click("use");
+    const newer = tab.data.get(KEY);
+    expect(a.page.choice?.source).toBe(A);
+    await a.click("unuse");
+    expect(a.notes[1]).toContain("no version is chosen");
+    expect(tab.data.get(KEY)).toBe(newer);
+    expect(b.page.choice?.source).toBe(B);
+    expect(b.notes).toHaveLength(1);
+  });
+
   it("a second input without a fresh ID inherits no call in the note or copy, even after a context replay", async () => {
     const c = card();
     c.page.context({ toolInfo: { id: "call-a" } });
@@ -300,12 +321,30 @@ describe("a viewer reused across calls and chats (RM9.487)", () => {
     await c.show({ source: A });
     await c.click("use");
     expect(c.notes[0]).not.toContain("Tool call:");
-    c.page.context({ toolInfo: { id: "call-b
-Change: injected" } });
+    c.page.context({ toolInfo: { id: "call-b\nChange: injected" } });
     await c.show({ source: B });
     await c.click("use");
     expect(c.notes[1]).not.toContain("injected");
     c.page.context({ toolInfo: { id: { toString: "invalid" } } });
+    await c.show({ source: A });
+    await c.click("use");
+    expect(c.notes[2]).not.toContain("Tool call:");
+  });
+
+  it("only a short token can label a choice, and a host can withdraw it before the input", async () => {
+    const c = card();
+    const token = "a".repeat(128);
+    c.page.context({ toolInfo: { id: token } });
+    c.page.context({ displayMode: "inline" });
+    await c.show({ source: A });
+    await c.click("use");
+    expect(c.notes[0]).toContain(`Tool call: ${token}`);
+    c.page.context({ toolInfo: { id: `${token}a` } });
+    await c.show({ source: B });
+    await c.click("use");
+    expect(c.notes[1]).not.toContain("Tool call:");
+    c.page.context({ toolInfo: { id: "withdrawn" } });
+    c.page.context({ toolInfo: {} });
     await c.show({ source: A });
     await c.click("use");
     expect(c.notes[2]).not.toContain("Tool call:");
@@ -316,9 +355,10 @@ Change: injected" } });
     const list = await rpc<{ resources: { uri: string; description: string }[] }>("resources/list", {});
     const viewer = list.resources.find((r) => r.uri === "ui://archlang/viewer")!;
     expect(help).toContain("Use this version");
-    expect(help).toContain("next edit");
+    expect(help).toContain("next edit only");
+    expect(help).toContain("without sending a message");
     expect(viewer.description).toContain("Use this version");
-    expect(viewer.description).toContain("next edit");
+    expect(viewer.description).toContain("next edit only");
   });
 });
 
@@ -438,8 +478,10 @@ describe("choosing the version the next edit starts from", () => {
     await b.click("use");
     // One choice in the tab: A's card gave way to B's, and says so.
     expect(a.page.choice).toBeUndefined();
-    expect(from(a)).toMatch(/^Another version was chosen in this browser tab/);
+    expect(from(a)).toBe(NONE);
+    expect(a.el("unuse").hidden).toBe(true);
     expect(says(a)).toContain("You chose a version in another card");
+    expect(says(a)).toContain("If that was for a different chat, choose again here.");
     b.el("unuse").focus();
     await b.click("unuse");
     expect(b.focused()).toBe("use"); // the button that was pressed is hidden now
@@ -479,6 +521,8 @@ describe("choosing the version the next edit starts from", () => {
     await a.click("use");
     const again = card(tab); // the same plan's card, opened a second time
     await again.show({ source: A });
+    tab.deferNext = true; // the first card sees the cancellation before it hears of the confirmation
+    await again.click("use");
     await again.click("unuse");
     expect(a.page.choice).toBeUndefined();
     expect(from(a)).toBe(NONE);
@@ -495,6 +539,11 @@ describe("choosing the version the next edit starts from", () => {
     await a.show({ source: A });
     await a.click("use");
     const b = card(tab);
+    await b.show({ source: A });
+    await b.click("use");
+    b.page.partialInput();
+    expect(b.el("use").hidden).toBe(true);
+    expect(b.el("unuse").hidden).toBe(false);
     b.el("unuse").focus();
     await b.click("unuse");
     expect(b.focused()).toBe("next-from");
@@ -522,6 +571,8 @@ describe("choosing the version the next edit starts from", () => {
     const again = card(tab);
     await again.show({ source: A });
     a.page.partialInput();
+    tab.deferNext = true;
+    await again.click("use");
     await again.click("unuse");
     expect(a.el("next").hidden).toBe(false);
     expect(says(a)).toBe("You cancelled the choice in another card.");
@@ -679,7 +730,7 @@ describe("a source that cannot be confirmed cannot be chosen", () => {
     }
   });
 
-  it("the chosen source is out of reach in another card: it asks, and offers no other plan as that one", async () => {
+  it("the chosen source is out of reach in another card: it reveals no choice and offers no substitute", async () => {
     const tab = openTab();
     const a = card(tab);
     await a.show({ source: A });
@@ -687,7 +738,9 @@ describe("a source that cannot be confirmed cannot be chosen", () => {
     const b = card(tab);
     b.page.input({ source: B });
     await b.page.result({ content: [{ type: "text", text: "no access" }] });
-    expect(from(b)).toContain("It is not in this card. Which version should the next edit start from?");
+    expect(from(b)).toBe(NONE);
+    expect(b.el("next").hidden).toBe(true);
+    expect(b.el("unuse").hidden).toBe(true);
     expect(b.el("use").hidden).toBe(true);
     expect(b.el("next-copy").hidden).toBe(true);
     await b.click("copy-request");
