@@ -247,6 +247,32 @@ suite("a door on a stair landing: refused", () => {
     }
   });
 
+  it("a frozen door a plugin puts on a room edge, with no id, is settled on a copy", () => {
+    const door = BUILTIN_REGISTRY.byKind.get("door")!;
+    const plugins = [{ ...door, resolve: (n, c) => Object.freeze({ ...door.resolve(n, c) }) } satisfies ElementDef];
+    const src = on("door on r.top at 2430 from start width 1010 on st6.landing");
+    expect(compile(src, { noCache: true, plugins }).diagnostics).toEqual([]);
+    expect(describe(src, { plugins }).doors![0]).toMatchObject({ on: { stair: "st6", landing: 1 }, sill: 1084.615 });
+  });
+
+  it("the wrong one of two landings: the hint names the one the door is at", () => {
+    const wrong = two(" 2").replaceAll("at (2900,900)", "at (500,900)");
+    expect(refused(wrong)).toBe(
+      'Door "d" on "st6.landing": the wall does not touch the landing along the whole doorway | Write `on st6.landing 1`, the landing the door is at.',
+    );
+    expect(errorsOf(wrong.replaceAll("st6.landing 2", "st6.landing 1"))).toEqual([]);
+  });
+
+  it("`describe` hands out its own copy of `on`", () => {
+    const { ir } = resolvePlan(on(DOOR));
+    const own = ir!.elements.find((e) => e.kind === "door")!;
+    const said = describe(on(DOOR));
+    said.doors![0]!.on!.landing = 9;
+    said.access.edges[0]!.on!.landing = 9;
+    expect(own).toMatchObject({ on: { stair: "st6", landing: 1 } });
+    expect(doorOf(on(DOOR)).on).toEqual({ stair: "st6", landing: 1 });
+  });
+
   it("a `window` and an `opening`, which stand on no landing, get no hint to", () => {
     const hints = (kind: string) =>
       errorsOf(on(`${kind} on st6.landing at 2430 width 1010`)).map((d) => [d.code, d.hints ?? []]);

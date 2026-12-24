@@ -499,6 +499,11 @@ export interface RDoor extends RBase {
   /** The landing of a turning stair the door stands on (`on <stair>.landing [<n>]`), counted from 1
    *  as a person climbs. Present with {@link RDoor.sill}. */
   on?: { stair: string; landing: number };
+  /** Where a person coming in by the door {@link RDoor.on} a landing reaches this storey's floor: the
+   *  stair's first flight, the edge of it stepped off across, and the width passed there. `landing` is
+   *  the landing's centre, which says which side of the wall it is on. Present with `on`. Internal: the
+   *  access graph and the walks read it. */
+  _foot?: { at: Point; size: { w: number; h: number }; edge: Side; width: number; landing: Point };
   /** The `on <stair>.landing [<n>]` clause until the group's stairs have resolved (`settleLanding`,
    *  `src/elements/door-landing.ts`), which reads it and takes it off: the clause, the storey's
    *  height, how far the wall's face may stand off the landing, and the height its host wall itself

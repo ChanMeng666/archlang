@@ -9,6 +9,7 @@
  */
 
 import type { Point } from "../ast.js";
+import type { RDoor } from "../ir.js";
 import { distPointToWallSegment, wallFaceProbes, type WallSegment } from "../geometry.js";
 import { polygonEdges } from "../geometry/polygon.js";
 import { arcLength, arcParamAt, arcPointAt } from "../geometry/arc.js";
@@ -61,6 +62,10 @@ export interface AccessConnector {
   /** A door's kind when it is not hinged ({@link RDoor.doorKind}); a `double` or
    *  `glazed_sliding` door passes through one leaf ({@link activeLeafWidth}). */
   doorKind?: string;
+  /** The stair landing a door stands on, and the foot of that stair: the door opens into the room the
+   *  stair climbs from, not the one drawn beside it ({@link landingConnection}). */
+  on?: { stair: string; landing: number };
+  _foot?: RDoor["_foot"];
 }
 
 /**
@@ -283,16 +288,8 @@ function faceConnection(
   roomRects: Map<string, RoomBox>,
 ): [string, string] | null {
   const face = (f: FaceReading): string | null => {
-    if (f.holders.length === 0) return hostCategory === "exterior" ? EXTERIOR_NODE : null;
-    let best = f.holders[0]!;
-    let bestMm = -1;
-    for (const id of f.holders) {
-      const mm = f.cover.find((x) => x.id === id)?.mm ?? 0;
-      if (mm > bestMm) {
-        best = id;
-        bestMm = mm;
-      }
-    }
+    const best = roomOfFace(f);
+    if (best === undefined) return hostCategory === "exterior" ? EXTERIOR_NODE : null;
     return touching.includes(best) ? best : null;
   };
   const a = face(faces[0]);
@@ -302,11 +299,52 @@ function faceConnection(
 }
 
 /**
+ * What a door on a stair landing joins: the room the stair climbs from, where its first flight stands
+ * (`roomOfVertical`'s answer), and the space on the wall's far side. The room drawn under the landing is
+ * a storey's floor below the threshold and is not entered by it, so neither that face's rooms nor a
+ * partition under it count. A stair that climbs from no room leaves the far side alone.
+ */
+function landingConnection(
+  c: Pick<AccessConnector, "at" | "host"> & { width?: number },
+  foot: NonNullable<AccessConnector["_foot"]>,
+  roomRects: Map<string, RoomBox>,
+  touching: readonly string[],
+): { between: string[]; ambiguous: boolean; straddles?: string[] } {
+  const start = { x: foot.at.x + foot.size.w / 2, y: foot.at.y + foot.size.h / 2 };
+  const room = [...roomRects].find(([, box]) => pointInRoomBox(start, box))?.[0];
+  const faces = connectorFaces(c, roomRects);
+  let far: string | undefined;
+  let straddles: string[] | undefined;
+  if (c.host && faces) {
+    const { n } = wallFaceProbes(c.host, c.at, 1);
+    const inward = (foot.landing.x - c.at.x) * n.x + (foot.landing.y - c.at.y) * n.y;
+    const face = faces[inward > 0 ? 0 : 1];
+    const best = roomOfFace(face);
+    if (best !== undefined && touching.includes(best)) far = best;
+    else if (c.host.category === "exterior") far = EXTERIOR_NODE;
+    straddles = straddledRooms([face], roomRects);
+  }
+  const ends = [...new Set([far, room])].filter((x): x is string => x !== undefined);
+  return {
+    between: ends.length === 2 ? orderedPair(ends[0]!, ends[1]!, roomRects) : ends,
+    ambiguous: false,
+    ...(straddles ? { straddles } : {}),
+  };
+}
+
+/** The room a face's centre probe is on, the one covering most of the clear span where a boundary two
+ *  floors share is there (ties to `roomRects` order), or `undefined` on no floor. */
+function roomOfFace(f: FaceReading): string | undefined {
+  const mm = (id: string): number => f.cover.find((x) => x.id === id)?.mm ?? 0;
+  return f.holders.reduce<string | undefined>((a, b) => (a === undefined || mm(b) > mm(a) ? b : a), undefined);
+}
+
+/**
  * Every room a face's clear span covers, over each face that covers more than one, in
  * `roomRects` order — or `undefined` when no face does. Never suppressed for equalling
  * `between`: a wall running into the opening is the fact, whichever rooms it divides.
  */
-function straddledRooms(faces: [FaceReading, FaceReading], roomRects: Map<string, RoomBox>): string[] | undefined {
+function straddledRooms(faces: readonly FaceReading[], roomRects: Map<string, RoomBox>): string[] | undefined {
   const covered = new Set<string>();
   for (const f of faces) if (f.cover.length > 1) for (const x of f.cover) covered.add(x.id);
   if (covered.size === 0) return undefined;
@@ -319,6 +357,7 @@ function straddledRooms(faces: [FaceReading, FaceReading], roomRects: Map<string
  * `openings[]` `between`, `describe().access`, circulation, lint reachability,
  * `suggestTopology`).
  *
+ *  - A door on a stair landing: {@link landingConnection}.
  *  - No host wall: {@link doorConnections}, `ambiguous` when 3+ rooms touch its point.
  *  - A host, ≤2 rooms touching: the room on each face of the host wall
  *    ({@link faceConnection}) — never the centre point's edge touch alone, which hands an
@@ -332,12 +371,13 @@ function straddledRooms(faces: [FaceReading, FaceReading], roomRects: Map<string
  * clear span on a face covers more than one room.
  */
 export function connectorConnection(
-  c: Pick<AccessConnector, "at" | "host"> & { width?: number },
+  c: Pick<AccessConnector, "at" | "host" | "_foot"> & { width?: number },
   roomRects: Map<string, RoomBox>,
   tol: number,
   policy: AmbiguityPolicy = "probe",
 ): { between: string[]; ambiguous: boolean; straddles?: string[] } {
   const touching = roomsAtPoint(c.at, roomRects, tol);
+  if (c._foot) return landingConnection(c, c._foot, roomRects, touching);
   const faces = connectorFaces(c, roomRects);
   const hostCategory = c.host?.category ?? "";
   // A connector that is not ON its host — a free `door at` far from every wall is still
@@ -452,21 +492,8 @@ export function arcWindowRoom(
   if (!arc) return null;
   const faces = connectorFaces(w, roomRects);
   if (faces) {
-    const named = (f: FaceReading): string | null => {
-      if (f.holders.length === 0) return null;
-      let best = f.holders[0]!;
-      let bestMm = -1;
-      for (const id of f.holders) {
-        const mm = f.cover.find((x) => x.id === id)?.mm ?? 0;
-        if (mm > bestMm) {
-          best = id;
-          bestMm = mm;
-        }
-      }
-      return best;
-    };
-    const a = named(faces[0]);
-    const b = named(faces[1]);
+    const a = roomOfFace(faces[0]) ?? null;
+    const b = roomOfFace(faces[1]) ?? null;
     if (a !== null || b !== null) {
       if (a === null || b === null) return (a ?? b)!;
       return [...roomRects.keys()].find((id) => id === a || id === b) ?? a;

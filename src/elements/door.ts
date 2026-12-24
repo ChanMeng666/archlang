@@ -812,6 +812,16 @@ export const door: ElementDef = {
       host: el.host ? t.segment(el.host) : null,
       swing: reflected ? (el.swing === "in" ? "out" : "in") : el.swing,
       ...(el.on ? { on: { ...el.on, stair: t.nsId(el.on.stair) } } : {}),
+      ...(el._foot
+        ? {
+            _foot: {
+              ...t.rect(el._foot.at, el._foot.size),
+              edge: t.side(el._foot.edge),
+              width: el._foot.width,
+              landing: t.point(el._foot.landing),
+            },
+          }
+        : {}),
     };
     if (reflected !== (el._mirror === true)) out._mirror = true;
     else delete out._mirror;

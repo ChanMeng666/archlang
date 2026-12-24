@@ -304,6 +304,10 @@ export interface AccessEdge {
   /** The ground a connector to the outside opens onto when no one can walk on it (`water`,
    *  backlog 4.5): the edge then joins nothing, its outside end `""`. Absent otherwise. */
   onto?: OutdoorKind;
+  /** The stair landing the door stands on ({@link RDoor.on}): part of the stair lies between it and the
+   *  room, the one the stair climbs from, so it is no step-free way in. `estimatedClearWidth` is then no
+   *  more than the flight's. Absent otherwise. */
+  on?: { stair: string; landing: number };
 }
 
 /** A room as a node, with its reachability facts from the building entrance(s). */
@@ -407,13 +411,17 @@ export function connectorEdges(
       kind: c.kind,
       between: [ends[0] ?? "", ends[1] ?? ""] as [string, string],
       nominalWidth: c.width,
-      estimatedClearWidth: connectorClearWidth(c.kind, c.width, clearAllowanceMm, leavesOf(c)),
+      estimatedClearWidth: Math.min(
+        connectorClearWidth(c.kind, c.width, clearAllowanceMm, leavesOf(c)),
+        c._foot?.width ?? Infinity,
+      ),
       ...(c.host?.category !== undefined ? { hostCategory: c.host.category } : {}),
       ...(c.host?.wallId !== undefined ? { hostWallId: c.host.wallId } : {}),
       exterior,
       ambiguous,
       ...(straddles ? { straddles } : {}),
       ...(onto ? { onto } : {}),
+      ...(c.on ? { on: { ...c.on } } : {}),
     };
   });
 }

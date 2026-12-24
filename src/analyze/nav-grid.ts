@@ -324,7 +324,7 @@ export function centreOf(g: NavGrid, k: number): { x: number; y: number } {
  */
 function landingCells(
   g: NavGrid,
-  flight: RVertical,
+  flight: Pick<RVertical, "at" | "size">,
   edges: readonly RectEdge[],
   roomIndex: number,
   bodyRadius: number,
@@ -492,7 +492,7 @@ export function runWidth(f: RVertical, e: RectEdge): number {
 
 /** The midpoint of a flight's arrival edge — the model header's point for a storey walked
  *  from a shaft, as a front door's `at` is for one walked from the street. */
-function entryMidpoint(f: RVertical, e: RectEdge): Point {
+function entryMidpoint(f: Pick<RVertical, "at" | "size">, e: RectEdge): Point {
   const r = verticalRect(f);
   if (e === "top") return { x: r.x + r.w / 2, y: r.y };
   if (e === "bottom") return { x: r.x + r.w / 2, y: r.y + r.h };
@@ -540,8 +540,12 @@ interface ShaftArrival {
 function steppedOff(ob: VerticalObstacle, a: ShaftArrival): boolean {
   if (ob.run !== a.run.id) return false;
   if (a.flight === a.run) return ob.open.length > 0;
-  const r = verticalRect(a.flight);
-  return ob.rect.x === r.x && ob.rect.y === r.y && ob.rect.w === r.w && ob.rect.h === r.h;
+  return sameRect(ob.rect, a.flight);
+}
+
+/** Is `r` flight `f`'s own rectangle? */
+function sameRect(r: BBox, f: Pick<RVertical, "at" | "size">): boolean {
+  return r.x === f.at.x && r.y === f.at.y && r.w === f.size.w && r.h === f.size.h;
 }
 
 /** The arriving runs that land in a room of `rooms`, each at the flight stepped off. */
@@ -1445,7 +1449,7 @@ export function toExtentFrame(
       points: w.points.map(p),
       ...(w.arcs ? { arcs: w.arcs.map((a) => (a ? { ...a, center: p(a.center), a: p(a.a), b: p(a.b) } : a)) } : {}),
     })),
-    doors: plan.doors.map(at),
+    doors: plan.doors.map((d) => (d._foot ? { ...at(d), _foot: at(d._foot) } : at(d))),
     openings: plan.openings.map(at),
     furniture: plan.furniture.map(at),
     verticals: plan.verticals.map(run),
@@ -1560,7 +1564,9 @@ export function buildNav(
     (wallId !== undefined ? halfThicknessById.get(wallId) : undefined) ?? 0;
 
   const connectors = access.edges
-    .filter((e) => !e.ambiguous && roomIndexById.has(e.between[0]) && roomIndexById.has(e.between[1]))
+    // A door on a stair landing opens onto no floor here, so it carves none: the floor beside it is
+    // under the landing.
+    .filter((e) => !e.on && !e.ambiguous && roomIndexById.has(e.between[0]) && roomIndexById.has(e.between[1]))
     .map((e) => ({
       at: atById.get(e.doorId)!,
       between: e.between,
@@ -1614,7 +1620,15 @@ export function buildNav(
   if (cache) cache.floors = floors;
   const { roomCells, seed, poles } = floors;
   const entranceId = viaShaft ? arrivals[0]!.run.id : access.entrances[0]!;
-  const entrancePoint = viaShaft ? entryMidpoint(arrivals[0]!.flight, arrivals[0]!.edges[0]!) : atById.get(entranceId);
+  // The walk from a door on a stair landing starts at the foot of the stair: no one walks under the
+  // landing, and the climb itself is not counted, as on a storey a shaft reaches.
+  const footById = new Map(doors.flatMap((d) => (d._foot ? [[d.id, { ...d._foot, run: d.on?.stair }] as const] : [])));
+  const foot0 = viaShaft ? undefined : footById.get(entranceId);
+  const entrancePoint = viaShaft
+    ? entryMidpoint(arrivals[0]!.flight, arrivals[0]!.edges[0]!)
+    : foot0
+      ? entryMidpoint(foot0, foot0.edge)
+      : atById.get(entranceId);
 
   // Every entrance's inner seed cells, source order: the walk's sources, all at once. An
   // entrance on a lattice line seeds BOTH sides of it (`seedCells`), so one entrance may
@@ -1627,20 +1641,21 @@ export function buildNav(
   // A storey reached only by a shaft: each arriving run is an entrance whose seeds are the
   // landing in front of its entry edge(s), multi-source exactly as front doors are, each
   // seed carrying the run's width the way a doorway's seed carries its clear width.
+  /** The landing in front of `edges` of flight `f`, `own` the obstacle that flight is. */
+  const seedsOff = (
+    f: Pick<RVertical, "at" | "size">,
+    edges: readonly RectEdge[],
+    ri: number,
+    own: (o: VerticalObstacle) => boolean,
+  ): number[] => {
+    const runs = verticalObstacles(verticals).filter((o) => !own(o));
+    const open = landingProbe(ri, rects, walls, [...doors, ...openings], furniture, voids, runs, bodyRadius);
+    return landingCells(g, f, edges, ri, bodyRadius, open);
+  };
   for (const a of viaShaft ? arrivals : []) {
     const ri = roomIndexById.get(a.roomId);
     if (ri === undefined) continue;
-    const open = landingProbe(
-      ri,
-      rects,
-      walls,
-      [...doors, ...openings],
-      furniture,
-      voids,
-      verticalObstacles(verticals).filter((o) => !steppedOff(o, a)),
-      bodyRadius,
-    );
-    const ks = landingCells(g, a.flight, a.edges, ri, bodyRadius, open);
+    const ks = seedsOff(a.flight, a.edges, ri, (o) => steppedOff(o, a));
     if (ks.length === 0) continue; // that landing is covered; another run's may not be
     const ordinal = entranceSeeds.length;
     entranceSeeds.push(ks);
@@ -1659,7 +1674,10 @@ export function buildNav(
     const ri = roomId !== undefined ? roomIndexById.get(roomId) : undefined;
     const at = atById.get(id);
     if (ri === undefined || at === undefined) continue;
-    const ks = seedCells(g, at, rects[ri]!, ri, tol, bandOf(edge?.hostWallId));
+    const foot = footById.get(id);
+    const ks = foot
+      ? seedsOff(foot, [foot.edge], ri, (o) => o.run === foot.run && sameRect(o.rect, foot))
+      : seedCells(g, at, rects[ri]!, ri, tol, bandOf(edge?.hostWallId));
     if (ks.length === 0) continue; // that doorway is sealed by furniture; the others may not be
     const ordinal = entranceSeeds.length;
     entranceSeeds.push(ks);

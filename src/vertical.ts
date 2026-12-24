@@ -68,7 +68,7 @@ export function verticalsOf(ir: ResolvedPlan): RVertical[] {
 
 /** The footprint rectangle of a vertical run: on a block stair, the bounding box of its pieces,
  *  which holds floor that is no stair ({@link piecesOf}, {@link boardedFlight}). */
-export function verticalRect(v: RVertical): BBox {
+export function verticalRect(v: Pick<RVertical, "at" | "size">): BBox {
   return { x: v.at.x, y: v.at.y, w: v.size.w, h: v.size.h };
 }
 
