@@ -122,6 +122,11 @@ interface EditAnswer {
   diagnostics?: Diagnostic[];
   /** The whole edited plan; absent on a refusal. */
   source?: string;
+  /** The comparison, once one ran. Named here: its parts that carry a position in the edited text. */
+  impact?: {
+    lock?: { violations: object[]; refused: object[] };
+    keeps?: Record<"broke" | "held" | "healed" | "added", object[]>;
+  };
 }
 type EditFn = (
   current: string,
@@ -129,6 +134,35 @@ type EditFn = (
   request: { room: string; set: string; old: string; via?: string; lock?: readonly string[] },
 ) => EditAnswer;
 const editRoom = (coreNamespace as unknown as { edit?: EditFn }).edit;
+/** Copies of `rows` without the field `key`. */
+const without = (rows: object[], key: string): object[] =>
+  rows.map((row) => Object.fromEntries(Object.entries(row).filter(([k]) => k !== key)));
+
+/**
+ * A refusal's comparison without its positions in the edited text, which the refusal withholds: a lock's
+ * `after`, and a keep's `span`. A removed keep's `span` stays, being measured in the caller's own text.
+ */
+function withoutEditedSpans(report: NonNullable<EditAnswer["impact"]>): object {
+  const { lock, keeps } = report;
+  return {
+    ...report,
+    ...(keeps
+      ? {
+          keeps: {
+            ...keeps,
+            broke: without(keeps.broke, "span"),
+            held: without(keeps.held, "span"),
+            healed: without(keeps.healed, "span"),
+            added: without(keeps.added, "span"),
+          },
+        }
+      : {}),
+    ...(lock
+      ? { lock: { ...lock, violations: without(lock.violations, "after"), refused: without(lock.refused, "after") } }
+      : {}),
+  };
+}
+
 /** The refusals that are the plan's fault, when raised on the caller's own text; every other is the call's. */
 const EDIT_PLAN_REASONS: ReadonlySet<string | undefined> = new Set(["compile-error", "imports", "levels"]);
 
@@ -1492,7 +1526,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Change one room's width, checked",
       annotations: { ...TOOL_ANNOTATIONS, title: "Change one room's width, checked" },
       description:
-        "Change one rectangular room's width by replacing one number in `source`; the new text comes back only if every check passes. Widths are whole mm between wall centrelines, so a clear width is smaller by half of each side wall. If the width is a name, pass it as `via`: its `let` changes, and all that reads it can move. An edit that changes a `lock` id, or cannot check it, is refused; a room's lock covers its outline, not what is in it. " +
+        "Change one rectangular room's width by replacing one number in `source`; a broken `keep` won't stop it: read `impact.keeps`. Widths are whole mm between wall centrelines, so a clear width is smaller by half of each side wall. If the width is a name, pass it as `via`: its `let` changes, and all that reads it can move. An edit that changes a `lock` id, or cannot check it, is refused; a room's lock covers its outline, not what is in it. " +
         "Use it for one settled width; `impact` previews other edits, `validate` gates the result. " +
         'Example: { "source": "plan \\"A\\" {\\n  room id=a at (0,0) size 3000x3000\\n}", "expected_hash": "3cbd65c3be833794eb7e9f4ead89a23dc9d0aec8893cb512f84bb83b6d6496d9", "room": "a", "set": "size.w=3200", "old": "3000" }. ' +
         "Returns { ok, source, output_hash, impact, locks, … }; nothing is written, so save `source` yourself. A refusal is `ok:false` with `error_kind` and a `reason`, no new text: on `changed-draft` read the plan again, on `parameter` pass the name it gives as `via`, and never drop a lock without asking. A plan with `import` or `level` is refused. The same call returns the same result.",
@@ -1519,6 +1553,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       const tooLarge = (reason: string, error: string) => failedCompact("arguments", { written: false, reason, error });
       const fields = {
         ...rest,
+        ...(!ok && rest.impact ? { impact: withoutEditedSpans(rest.impact) } : {}),
         ...(side !== undefined ? { side } : {}),
         // The edited text is not returned with a refusal, so its errors carry no span or fix that
         // would point into a text the caller lacks (as `impact` with `set`).

@@ -92,6 +92,13 @@ export const TWO_ROOMS = `plan "Two" {
 }
 `;
 
+/** A room whose right edge a hard `keep` holds: any new width breaks it, which is a warning, not an error. */
+export const BROKEN_KEEP = `plan "Keep" {
+  room id=a at (0,0) size 3000x3000
+  keep fixed a.right at 3000
+}
+`;
+
 /** Two storeys — the shape that used to come back as the ground floor alone. */
 export const TWO_STOREY = `plan "Stack" {
   level 1 "Ground floor" {

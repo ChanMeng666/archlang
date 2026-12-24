@@ -14,7 +14,7 @@ import { compile, ERROR_CATALOG } from "../../../src/index.js";
 import { HOSTED_REFUSAL_FIXES } from "../src/hosted-fixes.js";
 import { INSTRUCTIONS, RESOURCE_DEFS, TOOL_ANNOTATIONS } from "../../mcp/src/tools.js";
 import { sha256 } from "../../../test/helpers/digest.js";
-import { connect, guidePlan } from "../../mcp/test/helpers.js";
+import { BROKEN_KEEP, connect, guidePlan } from "../../mcp/test/helpers.js";
 import { resourcePaths } from "../scripts/resource-paths.mjs";
 import {
   FRESH,
@@ -302,6 +302,21 @@ describe("hosted MCP over Streamable HTTP", () => {
     ]);
     expect(outs[0].locks).toMatchObject({ unchanged: ["r_main", "w_main"], changed: [], unchecked: [] });
     expect(outs[1].locks).toMatchObject({ unchanged: ["r_main"], changed: ["d_front"], unchecked: ["door_2"] });
+  });
+
+  it("edit returns a plan that breaks a hard keep, and lists it, as the stdio server does", async () => {
+    const args = {
+      source: BROKEN_KEEP,
+      expected_hash: sha256(BROKEN_KEEP),
+      room: "a",
+      set: "size.w=3200",
+      old: "3000",
+    };
+    const hosted = await rpc("tools/call", { name: "edit", arguments: args });
+    expect(hosted.content).toEqual((await (await connect()).callTool({ name: "edit", arguments: args })).content);
+    const out = toolText(hosted);
+    expect(out).toMatchObject({ ok: true, impact: { keeps: { broke: [{ keep: "fixed a.right at 3000" }] } } });
+    expect(out.source).toBe(BROKEN_KEEP.replace("3000x", "3200x"));
   });
 
   it("edit returns no plan over the source cap, which the next call here would refuse", async () => {

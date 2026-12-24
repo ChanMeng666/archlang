@@ -36,6 +36,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import {
+  BROKEN_KEEP,
   call,
   CLEAN,
   codes,
@@ -1875,6 +1876,80 @@ describe("edit tool (AF13)", () => {
     expect(out).not.toHaveProperty("impact");
     expect(JSON.stringify(out).length).toBeLessThan(500);
   }, 30_000);
+
+  it("a successful reply over the byte cap is refused whole", async () => {
+    const client = await connect();
+    // Each room hangs off the one before, so widening the first moves them all, and each row's `why` names
+    // several rooms of the chain. Long ids make that pass the cap with few rooms.
+    const chain = (rooms: number) => {
+      const id = (i: number) => `r${i}${"x".repeat(200)}`;
+      let body = `room id=${id(0)} at (0,0) size 3000x900\n`;
+      for (let i = 1; i < rooms; i++) body += `room id=${id(i)} right-of ${id(i - 1)} size 900x900\n`;
+      return args(`plan "Chain" {\n${body}}\n`, { room: id(0), set: "size.w=3200", old: "3000" });
+    };
+    expect((await call(client, "edit", chain(40))).ok).toBe(true);
+    const out = await call(client, "edit", chain(350));
+    refused(out, "reply-too-large");
+    expect(out.error).toContain(String(EDIT_RESPONSE_CAP_BYTES));
+    expect(out).not.toHaveProperty("impact");
+  }, 30_000);
+
+  it("a `keep` the edit breaks, or a new warning, does not refuse it: `impact` lists both", async () => {
+    const client = await connect();
+    const out = await call(client, "edit", args(BROKEN_KEEP, { room: "a", set: "size.w=1000", old: "3000" }));
+    expect(out).toMatchObject({ ok: true, source: BROKEN_KEEP.replace("3000x", "1000x") });
+    const { keeps, diagnostics } = out.impact as {
+      keeps: { broke: object[] };
+      diagnostics: { broke: Array<{ code: string }> };
+    };
+    expect(keeps.broke).toEqual([
+      expect.objectContaining({
+        keep: "fixed a.right at 3000",
+        grade: "hard",
+        residual_mm: { before: 0, after: -2000 },
+      }),
+    ]);
+    expect(diagnostics.broke.map((d) => d.code)).toContain("W_ROOM_TOO_SMALL");
+    // The gate the description names does fail on it.
+    const gate = await call(client, "validate", { source: out.source, strict: true });
+    expect(gate.ok).toBe(false);
+    expect(codes(gate)).toContain("W_KEEP_VIOLATED");
+  });
+
+  it("a refusal's comparison gives no position in the text it withholds", async () => {
+    const client = await connect();
+    // 900 to 1000 is a digit longer, so every later statement stands elsewhere in the edited text.
+    const source = `plan "Shift" {
+  let W = 900
+  room id=a at (0,0) size W x 3000
+  room at (5000,0) size 1000x1000
+  room id=b at (W,0) size 2000x3000
+  keep fixed a.right at 900
+  keep fixed a.left at 0
+  keep fixed b.left at 1000
+}
+`;
+    const request = { room: "a", set: "size.w=1000", old: "900", via: "W" };
+    const out = await call(client, "edit", args(source, { ...request, lock: ["b", "room_2"] }));
+    refused(out, "lock-changed");
+    type Row = Record<string, unknown> & { before?: { span: [number, number] } };
+    const { lock, keeps } = out.impact as {
+      lock: Record<"violations" | "refused", Row[]>;
+      keeps: Record<"broke" | "held" | "healed" | "added", Row[]>;
+    };
+    expect([lock.violations.map((v) => v.id), lock.refused.map((v) => v.id)]).toEqual([["b"], ["room_2"]]);
+    expect([keeps.broke.length, keeps.held.length, keeps.healed.length]).toEqual([1, 1, 1]);
+    for (const row of [...lock.violations, ...lock.refused]) {
+      expect(row).not.toHaveProperty("after");
+      // What stays is measured in the caller's own text.
+      expect(source.slice(...row.before!.span)).toMatch(/^room .*size \d+x\d+$/);
+    }
+    for (const row of Object.values(keeps).flat()) expect(row).not.toHaveProperty("span");
+    // An accepted edit returns the text, so its report keeps every position, each true in that text.
+    const { source: next, impact } = await call(client, "edit", args(source, request));
+    const span = (impact as { keeps: { broke: Array<{ span: [number, number] }> } }).keeps.broke[0]!.span;
+    expect((next as string).slice(...span)).toBe("keep fixed a.right at 900");
+  });
 
   it("the example in its description runs, and answers compact JSON", async () => {
     const client = await connect();
