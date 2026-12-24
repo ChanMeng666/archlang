@@ -97,11 +97,11 @@ function together(room: Polygon, parts: readonly Polygon[], cuts: RoofCuts): boo
   return left ? planArea(left) <= FLOOR_OVERLAP_MIN_UM2 : undefined;
 }
 
-/** The highest of `roof`'s underside over `room` (µm), 0 where it lies over none of it; `undefined` past the allowance. */
-function highOver({ roof }: Standing, room: readonly Polygon[], cuts: RoofCuts): number | undefined {
+/** Highest underside over `room` (µm), `null` for no overlap, `undefined` past the allowance. */
+function highOver({ roof }: Standing, room: readonly Polygon[], cuts: RoofCuts): number | null | undefined {
   const corners = room.reduce((n, p) => n + p.outer.length, 0);
   if (!cuts.charge((cornersOf(roof) + corners) ** 2)) return undefined;
-  return roofField([roof])?.underside(room)?.high ?? 0;
+  return roofField([roof])?.underside(room)?.high ?? null;
 }
 
 /** A room, or an area of `Level.undrawn`. */
@@ -133,6 +133,8 @@ function givesWay(a: Acting, room: Area, shapers: readonly Acting[], cuts: RoofC
     if (!strip) return undefined;
     const [own, other] = [highOver(a.standing, strip, cuts), highOver(b.standing, strip, cuts)];
     if (own === undefined || other === undefined) return undefined;
+    // A joint cover can include a distant slope. It has no height to compare over this strip.
+    if (own === null || other === null) continue;
     const [x, y] = [own - a.drop, other - b.drop];
     // Of two alike the first in the list is the one a wall under both follows.
     const first = a.from > b.from || (a.from === b.from && a.standing.index < b.standing.index);
@@ -159,7 +161,7 @@ function shapeTogether(f: Area, whole: number, parts: readonly Part[], cuts: Roo
     const a = part.actor;
     const high = highOver(a.standing, [f.polygon], cuts);
     if (high === undefined) return false;
-    if (high >= a.least) {
+    if (high !== null && high >= a.least) {
       rising.push(part);
       sum += part.area;
     }
@@ -208,7 +210,7 @@ function shape(group: readonly Acting[], open: readonly Area[], cuts: RoofCuts):
       }
       const high = highOver(a.standing, [f.polygon], cuts);
       if (high === undefined) return false;
-      if (high >= a.least) {
+      if (high !== null && high >= a.least) {
         a.shapes.add(f);
         covered = true;
       }

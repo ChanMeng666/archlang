@@ -563,7 +563,10 @@ describe("several roof polygons over one room (RM9.465)", () => {
   it("leaves the slab over a 2 by 200 mm hole even when overlaps more than make up its area", () => {
     const north = "roof polygon (4000,-650) (5000,-650) (5000,3400) (4000,3400) rise down pitch 40 eaves 1300";
     const south = "roof polygon (4000,3600) (5000,3600) (5000,7650) (4000,7650) rise up pitch 40 eaves 1300";
-    const { mesh } = built(underRoofs(roofTo(-650, 4499), roofTo(4501, 9650), north, south));
+    const open = underRoofs(roofTo(-650, 4499), roofTo(4501, 9650), north, south);
+    expect(rows(built(open).mesh, READ)).toEqual([]);
+    // Only a closed wall footprint has an assumed slab at the middle of the room.
+    const { mesh } = built(change(open, [GABLES, RING]));
     expect(rows(mesh, READ)).toEqual([]);
     expect(slabAt(mesh, 4500, 3500)).toBe(true);
   });
@@ -591,6 +594,18 @@ describe("several roof polygons over one room (RM9.465)", () => {
     expect(rows(at(" rise left pitch 45 eaves 900"), READ)).toHaveLength(2);
     expect(rows(at(" rise left pitch 45 eaves 899"), READ)).toEqual([]);
     expect(rows(at(""), READ)).toEqual([]);
+  });
+
+  it("ignores the distant half when a lower porch laps the near half of a covered room", () => {
+    const porch = "roof polygon (-650,-2000) (1500,-2000) (1500,1700) (-650,1700) rise down pitch 20 eaves 1650";
+    const cupboard = 'room id=cupboard at (0,200) size 1000x1300 label "C" uses storage';
+    const withPorch = (...roofs: string[]) =>
+      built(change(underRoofs(porch, ...roofs), ["room id=attic", `${cupboard}\n    room id=attic`]));
+    const { mesh, scene } = withPorch(left, right);
+    expect(scene.levels[1]?.carried?.[0]?.outlinedRooms).toEqual(["attic"]);
+    const end = (m: Mesh3D) => Math.max(...pointsOf(m, "L2/wall:west").filter((p) => p[1] === 1350).map((p) => p[2]));
+    expect(end(mesh)).toBeCloseTo(under(1350), 2);
+    expect(end(mesh)).toBe(end(withPorch(ROOF).mesh));
   });
 
   it("keeps a neighbouring room under its slab when both roofs only lap it", () => {
