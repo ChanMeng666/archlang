@@ -400,6 +400,16 @@ suite("a door on a stair landing: the other readers", () => {
     for (const body of ["door on ", "door id=at on "]) expect(at(body)).toContain("n");
     expect(at("door on ")).not.toContain("st6.landing");
     expect(at("window at (9430,150) width 1010 on ")).toContain("n");
+    // A second statement on the line starts afresh, whatever the first one is.
+    const [door, window] = ["door at (9430,150) width 1010", "window at (7600,150) width 600"];
+    for (const body of [`${door} door on `, `${door} window on `, `${door} opening id=o on `, `${door} ${window} on `])
+      expect(at(body)).not.toContain("st6.landing");
+    for (const body of [`${door} door on `, `${door} window on `, `${door} ${window} on `])
+      expect(at(body)).toContain("n");
+    for (const body of [`${window} ${door} on `, `${door} ${door} on `]) expect(at(body)).toEqual(["st6.landing"]);
+    // A name is no statement: a room or a category called `window`.
+    for (const body of ["door between r and window on ", "door at (9430,150) wall window on "])
+      expect(at(body)).toEqual(["st6.landing"]);
   });
 
   it("`describe --facts depends` lists the stair the door reads", () => {
