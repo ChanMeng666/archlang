@@ -265,7 +265,83 @@ describe("a viewer reused across calls and chats (RM9.487)", () => {
     expect(c.notes[4]).toContain(new Date(sibling.page.choice!.at + 1).toISOString());
   });
 
-  it("ignores future reminders on open, on notification and when deciding whether to record a cancellation", async () => {
+  it("orders a newly opened card's clicks after a fast clock was corrected", async () => {
+    const tab = openTab();
+    let time = Date.UTC(2026, 11, 26, 10);
+    tab.now = () => time;
+    const a = card(tab);
+    await a.show({ source: A });
+    await a.click("use");
+    const first = a.page.choice!.at;
+    time = Date.UTC(2026, 11, 25, 10, 5);
+    const b = card(tab);
+    await b.show({ source: A });
+    expect(from(b)).toBe(NONE);
+    await b.show({ source: B });
+    await b.click("use");
+    expect(b.page.choice!.at).toBeGreaterThan(first);
+    expect(b.notes[0]).toContain(new Date(b.page.choice!.at).toISOString());
+    await a.click("unuse");
+    const cancelled = Date.parse(a.notes[1]!.split("Cancelled: ")[1]!);
+    expect(cancelled).toBeGreaterThan(b.page.choice!.at);
+    await b.click("use");
+    expect(b.page.choice!.at).toBeGreaterThan(cancelled);
+    expect(b.notes[1]).toContain(new Date(b.page.choice!.at).toISOString());
+    expect(says(a)).toBe("Choice cancelled on this card.");
+  });
+
+  it("orders a renewed choice after a cancellation that preserved its reminder on a stopped clock", async () => {
+    const tab = openTab();
+    const time = tab.now();
+    tab.now = () => time;
+    const a = card(tab);
+    const b = card(tab);
+    await a.show({ source: A });
+    await b.show({ source: B });
+    await a.click("use");
+    await b.click("use");
+    const record = tab.data.get(KEY);
+    await a.click("unuse");
+    const cancelled = Date.parse(a.notes[1]!.split("Cancelled: ")[1]!);
+    expect(cancelled).toBeGreaterThan(b.page.choice!.at);
+    expect(tab.data.get(KEY)).toBe(record);
+    expect(says(a)).toContain("cancelled there too");
+    await b.click("use");
+    expect(b.page.choice!.at).toBeGreaterThan(cancelled);
+    expect(says(a)).toBe("Choice cancelled on this card.");
+  });
+
+  it("a hidden future record still warrants a warning when the host refuses a choice", async () => {
+    const tab = openTab();
+    const first = card(tab);
+    await first.show({ source: A });
+    await first.click("use");
+    tab.now = () => first.page.choice!.at - 60_000;
+    const reopened = card(tab, { context: "refuse" });
+    await reopened.show({ source: A });
+    expect(from(reopened)).toBe(NONE);
+    await reopened.click("use");
+    expect(says(reopened)).toContain("may still go by an earlier choice");
+  });
+
+  it("keeps the next call's id after an anonymous Plan JSON result with no paired source", async () => {
+    const c = card();
+    c.page.context({ toolInfo: { id: "a" } });
+    await c.show({ source: A });
+    const json = payloadOf(await call("compile", { source: A, format: "json" }));
+    await c.show({ plan_json: json.output });
+    expect(c.page.shown).toBeUndefined();
+    expect(c.el("note").textContent).toContain("Plan JSON input");
+    c.page.context({ toolInfo: { id: "c" } });
+    await c.show({ source: B });
+    await c.click("use");
+    await c.click("copy-request");
+    expect(c.notes[0]).toContain("Tool call: c");
+    expect(c.copied[0]).toContain("Tool call: c");
+    expect(planIn(c.notes[0]!)).toBe(B);
+  });
+
+  it("hides a future reminder but orders a cancellation after its time", async () => {
     const tab = openTab();
     const a = card(tab);
     await a.show({ source: A });
@@ -280,8 +356,23 @@ describe("a viewer reused across calls and chats (RM9.487)", () => {
     await a.click("unuse");
     const cancelled = readRemembered(tab.data.get(KEY))!;
     expect(cancelled.ref).toBeUndefined();
-    expect(cancelled.at).toBeLessThan(future);
+    expect(cancelled.at).toBeGreaterThan(future);
+    expect(a.notes[1]).toContain(new Date(cancelled.at).toISOString());
     expect(says(a)).toBe("Choice cancelled on this card.");
+  });
+
+  it("keeps note and request dates representable at the end of the Date range", async () => {
+    const tab = openTab();
+    tab.data.set(KEY, JSON.stringify({ v: 1, cancelled: true, at: Date.UTC(275760, 8, 13) }));
+    const c = card(tab);
+    await c.show({ source: A });
+    await c.click("use");
+    await c.click("copy-request");
+    const stamp = new Date(c.page.choice!.at).toISOString();
+    expect(c.notes[0]).toContain(stamp);
+    expect(c.copied[0]).toContain(stamp);
+    await c.click("unuse");
+    expect(c.notes[1]).toContain("Cancelled: ");
   });
 
   it("a changed id after anonymous input cannot clear that input or label its successor", async () => {
