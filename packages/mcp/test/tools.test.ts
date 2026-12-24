@@ -1833,7 +1833,7 @@ describe("edit tool (AF13)", () => {
     expect(codes(broken)).toContain("E_ROOM_SIZE");
     expect((broken.diagnostics as Array<{ span?: unknown }>)[0]!.span).toBeDefined();
     refused(await of(`level 1 "G" { ${A} }`), "levels", "source");
-    refused(await call(client, "edit", args(`import "x.arch"\nplan "A" {\n${A}\n}`, plain)), "imports", "source");
+    refused(await of(`import "x.arch": sofa\n${A}`), "imports", "source");
     // The edited plan fails where this one compiles: the call's fault, and no position in a text not returned.
     const tight =
       "room id=a at (0,0) size 3000x3000\nroom id=b at (3000,0) size 3000x3000\nwalls from rooms exterior 200 partition 100";

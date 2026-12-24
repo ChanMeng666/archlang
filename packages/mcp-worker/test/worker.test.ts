@@ -4,7 +4,7 @@
  * built bundle and `wrangler dev` are exercised by `scripts/smoke.mjs --site mcp`; this suite pins
  * the contract without a build.
  */
-import { createHash, webcrypto } from "node:crypto";
+import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,6 +13,7 @@ import { encodePlanHash } from "../../../src/cli/share-codec.mjs";
 import { compile, ERROR_CATALOG } from "../../../src/index.js";
 import { HOSTED_REFUSAL_FIXES } from "../src/hosted-fixes.js";
 import { INSTRUCTIONS, RESOURCE_DEFS, TOOL_ANNOTATIONS } from "../../mcp/src/tools.js";
+import { sha256 } from "../../../test/helpers/digest.js";
 import { connect, guidePlan } from "../../mcp/test/helpers.js";
 import { resourcePaths } from "../scripts/resource-paths.mjs";
 import {
@@ -81,8 +82,6 @@ async function rpc(method: string, params: unknown = {}): Promise<Record<string,
   return msg.result;
 }
 const toolText = (result: Record<string, any>) => JSON.parse(result.content.find((c: any) => c.type === "text").text);
-
-const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
 
 const STUDIO = read("examples/studio.arch");
 const TINY = 'plan "Smoke" {\n  room at (0,0) size 4000x3000 label "Room"\n}\n';
