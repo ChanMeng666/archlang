@@ -21,7 +21,7 @@ import { rectOf, roomBox, pointOnRoomEdge } from "../analyze.js";
 import { solidFurniture } from "../fixtures-catalog.js";
 import { pointInRect } from "../geometry/rect.js";
 import { pointInPolygon } from "../geometry/polygon.js";
-import { connectorConnection, footPoints, footRoom } from "./connectors.js";
+import { connectorConnection, footRoom } from "./connectors.js";
 import { neighbours4 } from "./grid.js";
 
 export interface RoomClearance {
@@ -78,6 +78,38 @@ function spanCells(v: number, cell: number, n: number): [number, number] {
   return [f, f];
 }
 
+/** One room's grid: `nx` by `ny` cells of `w` by `h` from the corner `x`,`y`. */
+type CellGrid = { x: number; y: number; nx: number; ny: number; w: number; h: number };
+
+/**
+ * The cells a person coming down a stair steps onto: the row whose centres are the first past the
+ * edge the flight is stepped off across, along that edge (at least one cell wide). Where no floor of
+ * the room lies past it (a stairwell drawn tight round the flight), the flight's own last row.
+ */
+function footCells({ at, size, edge }: NonNullable<RDoor["_foot"]>, g: CellGrid, poly: RRoom["poly"]): number[] {
+  const flat = edge === "top" || edge === "bottom";
+  const far = edge === "bottom" || edge === "right";
+  const line = flat ? at.y + (far ? size.h : 0) : at.x + (far ? size.w : 0);
+  const mid = flat ? at.x + size.w / 2 : at.y + size.h / 2;
+  const reach = Math.max(flat ? size.w : size.h, flat ? g.w : g.h) / 2 + TIE_MM;
+  const depth = flat ? g.h : g.w;
+  for (const side of far ? [1, -1] : [-1, 1]) {
+    const cells: number[] = [];
+    for (let r = 0; r < (flat ? g.ny : g.nx); r++) {
+      const past = ((flat ? g.y : g.x) + (r + 0.5) * depth - line) * side;
+      if (past <= TIE_MM || past > depth + TIE_MM) continue;
+      for (let i = 0; i < (flat ? g.nx : g.ny); i++) {
+        const [ix, iy] = flat ? [i, r] : [r, i];
+        const [x, y] = [g.x + (ix + 0.5) * g.w, g.y + (iy + 0.5) * g.h];
+        if (Math.abs((flat ? x : y) - mid) <= reach && (!poly || pointInPolygon(x, y, poly)))
+          cells.push(iy * g.nx + ix);
+      }
+    }
+    if (cells.length > 0) return cells;
+  }
+  return [];
+}
+
 /**
  * Compute, per room, how much clear floor its doorways can reach. Deterministic and
  * allocation-light: one boolean grid per room, 4-connected BFS from the doorway cells.
@@ -118,16 +150,13 @@ export function computeRoomClearances(
   return rooms.map((r) => {
     const rb = roomBox(r);
     const onPerim = connectors.filter((c) => pointOnRoomEdge(c.at, rb, tolMm));
-    const climbed = new Set<string | undefined>(); // one foot a stair, however many doors are on its landings
+    const climbed = new Map<string | undefined, (typeof landed)[number]["foot"]>(); // one foot a stair, however many doors are on its landings
     for (const l of landed) {
       if (l.room !== r.id) {
         if (l.joins.includes(r.id)) onPerim.push(l);
-      } else if (!climbed.has(l.stair)) {
-        climbed.add(l.stair);
-        for (const at of footPoints(l.foot)) onPerim.push({ at });
-      }
+      } else climbed.set(l.stair, l.foot);
     }
-    if (onPerim.length === 0) {
+    if (onPerim.length === 0 && climbed.size === 0) {
       return { roomId: r.id, hasConnector: false, reachableClearAreaM2: 0, totalClearAreaM2: 0 };
     }
 
@@ -199,6 +228,8 @@ export function computeRoomClearances(
         queue.push(k);
       }
     };
+    for (const foot of climbed.values())
+      for (const k of footCells(foot, { x: rb.x, y: rb.y, nx, ny, w: cellW, h: cellH }, r.poly)) if (free[k]) seed(k);
     for (const c of onPerim) {
       // Every cell whose CLOSED span holds the connector, per axis: one, or the two either
       // side of a cell line the connector sits on. Flooring alone put a doorway on a line on

@@ -315,9 +315,7 @@ function landingConnection(
   let far: string | undefined;
   let straddles: string[] | undefined;
   if (c.host && faces) {
-    const { n } = wallFaceProbes(c.host, c.at, 1);
-    const inward = (foot.landing.x - c.at.x) * n.x + (foot.landing.y - c.at.y) * n.y;
-    const face = faces[inward > 0 ? 0 : 1];
+    const face = faces[landingOnPlus(c.at, c.host, foot) ? 0 : 1];
     const best = roomOfFace(face);
     if (best !== undefined && touching.includes(best)) far = best;
     else if (c.host.category === "exterior") far = EXTERIOR_NODE;
@@ -333,18 +331,37 @@ function landingConnection(
 
 type StairFoot = NonNullable<AccessConnector["_foot"]>;
 
+/** Is the landing a door stands on at the `plus` face of its wall ({@link wallFaceProbes})? */
+function landingOnPlus(at: Point, host: NonNullable<AccessConnector["host"]>, { landing }: StairFoot): boolean {
+  const { n } = wallFaceProbes(host, at, 1);
+  return (landing.x - at.x) * n.x + (landing.y - at.y) * n.y > 0;
+}
+
+/**
+ * The point just outside connector `c` and the unit direction outward: one host-wall thickness off
+ * the wall's centreline at the connector's centre, on the face with no floor (`onFloor`). A door on a
+ * stair landing leaves by the face away from the landing, whether or not a room is drawn under it.
+ * `null` when the outward side cannot be told (floor on both faces, or on neither; floor behind a
+ * landing door's wall) or `c` has no host. The one answer behind the water, balcony, roof and street
+ * probes.
+ */
+export function outwardProbe(
+  c: Pick<AccessConnector, "host" | "at" | "_foot">,
+  onFloor: (p: Point) => boolean,
+): { p: Point; n: Point } | null {
+  if (!c.host) return null;
+  const { n, plus, minus } = wallFaceProbes(c.host, c.at, Math.max(c.host.thickness, 1));
+  const onPlus = onFloor(plus);
+  const onMinus = onFloor(minus);
+  const inPlus = c._foot ? landingOnPlus(c.at, c.host, c._foot) : onPlus;
+  if (c._foot ? (inPlus ? onMinus : onPlus) : onPlus === onMinus) return null;
+  return inPlus ? { p: minus, n: { x: -n.x, y: -n.y } } : { p: plus, n };
+}
+
 /** The room a stair's first flight stands in, by the flight's centre: `roomOfVertical`'s answer. */
 export function footRoom({ at, size }: StairFoot, roomRects: ReadonlyMap<string, RoomBox>): string | undefined {
   const c = { x: at.x + size.w / 2, y: at.y + size.h / 2 };
   return [...roomRects].find(([, box]) => pointInRoomBox(c, box))?.[0];
-}
-
-/** Nine points along the edge the flight is stepped off across, end to end. */
-export function footPoints({ at, size, edge }: StairFoot): Point[] {
-  const x = edge === "right" ? at.x + size.w : at.x;
-  const y = edge === "bottom" ? at.y + size.h : at.y;
-  const flat = edge === "top" || edge === "bottom";
-  return Array.from({ length: 9 }, (_, i) => (flat ? { x: x + (size.w * i) / 8, y } : { x, y: y + (size.h * i) / 8 }));
 }
 
 /** The room a face's centre probe is on, the one covering most of the clear span where a boundary two
