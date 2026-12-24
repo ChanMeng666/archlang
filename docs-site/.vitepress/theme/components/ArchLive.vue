@@ -85,12 +85,14 @@ function stopObserving(): void {
   observer?.disconnect();
   document.removeEventListener("selectionchange", activate);
 }
-function activate(): void {
+function activate(event?: Event): void {
   const pane = plainEl.value;
   if (!preview.value || !pane) return;
   // A find-in-page match or a selection being copied belongs to the original
   // text node. Retry once the selection leaves, even without a new crossing.
-  const selection = window.getSelection();
+  // An explicit change to Rendered colours must draw the requested scheme
+  // immediately, even if keyboard or script activation kept the selection.
+  const selection = event?.type === "change" ? null : window.getSelection();
   if (selection && !selection.isCollapsed && selection.containsNode(pane, true)) {
     document.addEventListener("selectionchange", activate);
     return;

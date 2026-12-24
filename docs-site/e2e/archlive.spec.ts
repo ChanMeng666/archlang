@@ -195,6 +195,26 @@ test("a source selection survives entry until the reader clears it", async ({ pa
   await expect(last.locator("textarea")).toBeFocused();
 });
 
+test("Rendered colours activates a plain pane even with selected source", async ({ page }) => {
+  await page.goto("/examples");
+  await hydrated(page);
+  const last = page.locator(".archlive").last();
+  const toggle = last.locator(".archlive-theme input");
+  await expect(last.locator(".archlive-plain")).toHaveCount(1);
+  // A pointer press could clear the selection before the change event fires.
+  const selected = await last.evaluate((widget) => {
+    const selection = window.getSelection()!;
+    selection.selectAllChildren(widget.querySelector(".archlive-plain code")!);
+    const text = selection.toString();
+    widget.querySelector<HTMLInputElement>(".archlive-theme input")!.click();
+    return text;
+  });
+  expect(selected.length).toBeGreaterThan(0);
+  await expect(toggle).toBeChecked();
+  await expect(last.locator("textarea")).toBeVisible();
+  await expect(last.locator(".archlive-svg img")).toHaveAttribute("src", /^data:image\/svg\+xml/);
+});
+
 for (const width of [1440, 390]) {
   test(`a deep-linked blueprint keeps its walls and box through activation at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -257,6 +277,13 @@ test("in-site navigation keeps distant plans light and editing replaces the prev
   await expect(first.locator(".archlive-svg svg")).toBeVisible();
   const last = widgets.last();
   await expect(last.locator(".archlive-plain")).toHaveCount(1);
+  // An in-site visit has no server-rendered edit link to reuse. The fallback
+  // must open the exact plan even before focus or scrolling can compress it.
+  const distantLink = last.locator(".archlive-open");
+  await expect(distantLink).toHaveAttribute("href", /^https:\/\/playground\.archlang\.uk\/#src=/);
+  const hash = new URL((await distantLink.getAttribute("href"))!).hash;
+  expect(hasEditFlag(hash)).toBe(true);
+  expect(await srcFromHash(hash)).toBe(await last.locator(".archlive-plain code").textContent());
   const labels = await last.locator(".archlive-svg img").evaluate(async (img: HTMLImageElement) => {
     const xml = await (await fetch(img.src)).text();
     return new DOMParser().parseFromString(xml, "image/svg+xml").documentElement.textContent;
