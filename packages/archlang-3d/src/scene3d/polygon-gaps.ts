@@ -204,7 +204,7 @@ const rounded = (um: number, to: number): number => Math.round(um / to) / (1000 
 
 /**
  * A row for each narrow gap over the areas of `partly`, those of storey `lv`. `cuts` is an allowance of its own, so that
- * asking never changes which roofs act. Past it one row says that the rest was not looked at, and `false` is returned.
+ * asking never changes which roofs act. Past it a row says that the rest of this storey was not looked at.
  */
 export function tellGaps(
   lv: Level,
@@ -213,7 +213,7 @@ export function tellGaps(
   cuts: RoofCuts,
   cut: Cut,
   ledger: Assumption[],
-): boolean {
+): void {
   for (const p of partly) {
     const gaps = gapsOver(p, cuts, cut);
     if (!gaps) {
@@ -224,7 +224,7 @@ export function tellGaps(
         provenance: "derived",
         rule: "roof-polygon-gap-allowance",
       });
-      return false;
+      return;
     }
     for (const g of gaps)
       ledger.push({
@@ -234,12 +234,11 @@ export function tellGaps(
           ...("id" in p.area ? { room: p.area.id } : { undrawn: p.area.index }),
           storey: (levels[p.from] as Level).level,
           roofs: g.roofs.map((r) => r.id),
-          width_mm: rounded(g.width, 10),
+          width_mm: rounded(g.width, 1),
           at_mm: [rounded(g.at[0], 100), rounded(g.at[1], 100)],
         },
         provenance: "derived",
         rule: "roof-polygon-gap",
       });
   }
-  return true;
 }

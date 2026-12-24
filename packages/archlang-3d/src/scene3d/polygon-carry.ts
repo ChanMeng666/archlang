@@ -806,7 +806,9 @@ export function carryPolygons(
   }
   ledger.push(...unresolved);
   const looking = new RoofCuts();
-  partly.every((areas, onto) => tellGaps(levels[onto] as Level, levels, areas, looking, cutArea, ledger));
+  // Every storey is asked, so that each one not looked at in full has its own row.
+  for (const [onto, areas] of partly.entries())
+    tellGaps(levels[onto] as Level, levels, areas, looking, cutArea, ledger);
   found.forEach(({ acting, undrawn }, onto) => {
     if (!acting.length) return;
     const lv = levels[onto] as Level;

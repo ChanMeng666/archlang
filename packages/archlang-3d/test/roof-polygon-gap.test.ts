@@ -2,8 +2,9 @@
  * Roof polygons that leave a narrow gap over a room (card RM9.505, #2065, reported by SunboX): the roofs are then not
  * read for that room, and `roof-polygon-gap` says which ones, how wide the gap is and where. The model does not move.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, validateScene3D } from "../src/index.js";
+import * as polygonGaps from "../src/scene3d/polygon-gaps.js";
 import type { Assumption } from "../src/scene3d/types.js";
 import { orientations } from "./attic-plans.js";
 import { WORLD } from "./corpus.js";
@@ -206,17 +207,79 @@ describe("other gaps", () => {
   });
 
   /** Two slopes that part along a zigzag of `n` teeth, 2 mm apart upright. */
-  const zigzag = (n: number): string => {
+  const zigzag = (n: number, eaves = 1300): string => {
     const seam = (d: number) =>
       Array.from({ length: n - 1 }, (_, i) => [((i + 1) * 9000) / n, (i % 2 ? 3300 : 3700) + d]);
     const roof = (ring: number[][]): string =>
-      `roof polygon ${ring.map(([x, y]) => `(${x?.toFixed(3)},${y})`).join(" ")} edges eave ${"verge ".repeat(ring.length - 1)}pitch 40 eaves 1300`;
+      `roof polygon ${ring.map(([x, y]) => `(${x?.toFixed(3)},${y})`).join(" ")} edges eave ${"verge ".repeat(ring.length - 1)}pitch 40 eaves ${eaves}`;
     const north = [[-650, -650], [9650, -650], [9650, 3500], ...seam(0).reverse(), [-650, 3500]];
     const south = [[9650, 7650], [-650, 7650], [-650, 3502], ...seam(2), [9650, 3502]];
     return attic([roof(north), roof(south)]);
   };
 
-  it("past its allowance one row says that not every room was looked at, and the model is the same", () => {
+  const withTop = (src: string): string =>
+    src.replace(
+      /\n}$/,
+      `\n  level 3 "Top" height 1000 {\n    room id=top polygon (0,3000) (9000,3000) (9000,4000) (0,4000) label "Top"\n  }\n}`,
+    );
+
+  it("a gap of 3 µm along 60 m has a width that is not 0", () => {
+    const strip = (x0: number, x1: number, rise: string): string =>
+      `roof polygon (${x0},-650) (${x1},-650) (${x1},60650) (${x0},60650) rise ${rise} pitch 40 eaves 1300`;
+    const { gaps } = built(`plan "Seam" { units mm
+      level 1 "Ground" height 2600 {
+        room id=main at (0,0) size 7000x60000
+        ${strip(-650, 3500, "right")}
+        ${strip(3500.003, 7650, "left")}
+      }
+      level 2 "Attic" height 1900 {
+        room id=attic at (1500,0) size 4000x60000
+        wall id=north exterior thickness 300 { (1500,0) (5500,0) }
+      }
+    }`);
+    expect(gaps.map((g) => g.width_mm)).toEqual([0.003]);
+  });
+
+  it("slits that meet: the widest disc against an edge, not the slit nor the disc held by corners alone", () => {
+    const rises = (x0: number, y0: number, x1: number, y1: number): string => slope(x0, x1, y0, y1, 3000);
+    const three = [rises(-650, -650, 9650, 3500), rises(-650, 3501, 4500, 7650), rises(4501, 3501, 9650, 7650)];
+    expect(built(attic(three)).gaps.map((g) => g.width_mm)).toEqual([1.25]);
+    const cross = [rises(-650, -650, 4500, 3500), rises(4501, -650, 9650, 3500), ...three.slice(1)];
+    const [gap] = built(attic(cross)).gaps;
+    expect(gap?.width_mm).toBeCloseTo(1, 2);
+  });
+
+  it("names floor with no room drawn by its number", () => {
+    const west = 'room id=attic polygon (0,1500) (3000,1500) (3000,5500) (0,5500) label "Attic"';
+    const ring = "wall id=ring exterior thickness 300 { (0,1500) (9000,1500) (9000,5500) (0,5500) close }";
+    const { gaps } = built(attic([slope(-650, 4500), slope(4501, 9650)], `${west}\n    ${ring}`));
+    expect(gaps).toMatchObject([{ undrawn: 0, width_mm: 1 }]);
+    expect(gaps[0]).not.toHaveProperty("room");
+  });
+
+  it("the model is the one built without the search, whether it finds a gap or runs out", () => {
+    const model = (src: string) => {
+      const { scene, mesh } = built(src);
+      return { scene: { ...scene, meta: { ...scene.meta, assumptions: [] } }, nodes: mesh.nodes };
+    };
+    const plans = [two("(9400,5405)"), zigzag(300)];
+    const searched = plans.map(model);
+    const none = vi.spyOn(polygonGaps, "tellGaps").mockImplementation(() => {});
+    try {
+      expect(built(plans[0] as string).gaps).toEqual([]);
+      expect(searched).toEqual(plans.map(model));
+    } finally {
+      none.mockRestore();
+    }
+  }, 30_000);
+
+  it("past its allowance each storey not searched in full has a row", () => {
+    const { of } = built(withTop(zigzag(300, 3300)));
+    expect(of(GAP)).toEqual([]);
+    expect(of("roof-polygon-gap-allowance").map((a) => a.field)).toEqual(["gap(L2)", "gap(L3)"]);
+  }, 30_000);
+
+  it("past its allowance one row says that not every room was looked at", () => {
     expect(built(zigzag(100)).gaps).toMatchObject([{ roofs: ["roof_1", "roof_2"] }]);
     const { of, gaps } = built(zigzag(300));
     expect(gaps).toEqual([]);
@@ -226,11 +289,8 @@ describe("other gaps", () => {
   }, 30_000);
 
   it("a second storey above has its own row", () => {
-    const src = attic([slope(-650, 4500), slope(4501, 9650)].map((r) => r.replace("eaves 1300", "eaves 3300"))).replace(
-      /\n}$/,
-      `\n  level 3 "Top" height 1000 {\n    room id=top polygon (0,3000) (9000,3000) (9000,4000) (0,4000) label "Top"\n  }\n}`,
-    );
-    const { of } = built(src);
+    const roofs = [slope(-650, 4500), slope(4501, 9650)].map((r) => r.replace("eaves 1300", "eaves 3300"));
+    const { of } = built(withTop(attic(roofs)));
     expect(of(GAP).map((a) => [a.field, (a.value as Gap).room])).toEqual([
       ["gap(L2)", "attic"],
       ["gap(L3)", "top"],
