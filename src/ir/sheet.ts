@@ -9,6 +9,7 @@
  * The sized opening-tag reservation charges the resolver on a placement cache miss.
  */
 
+import { yieldedWalls } from "./side-tables.js";
 import type { AutoDimsMode, PlanNode, Point, SheetTextNode } from "../ast.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { fmt2, fmt3, MODEL_RANGE_MM, maxScaleDenominator, outOfRangeDiagnostic } from "../num-format.js";
@@ -129,7 +130,7 @@ export function sheetExtents(
         frames: openingTagFrames(
           elements,
           sizesAtScale(denom, 1),
-          (e) => registry.byKind.get(e.kind)?.yieldsWalls?.(e),
+          (e) => yieldedWalls(registry.byKind.get(e.kind), e),
           wording,
           { work: { charge: chargeSteps } },
         ),

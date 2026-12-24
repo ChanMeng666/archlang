@@ -174,10 +174,11 @@ it("restores a racing card even if copying it back fails", async () => {
 it("reports a stuck lock after publication without retracting success", async () => {
   await withTmpDir(async (dir) => {
     const { lock, errors, run, drawing, svg } = project(dir);
-    expect(await run((source) => {
+    const status = await run((source) => {
       disk.rmdir = refuse("EPERM");
       return drawing(source);
-    })).toBe(0);
+    });
+    expect(status).toBe(0);
     expect(svg()).toContain("<svg>plan A</svg>");
     expect(errors.at(-1)).toContain(`${lock} could not be removed (EPERM)`);
     expect(errors.at(-1)).not.toContain("Disregard");
@@ -195,13 +196,14 @@ it("retries a transient Windows refusal on claim and publish, and checks the tic
     expect(attempts).toBe(4);
     expect(svg()).toContain("<svg>plan A</svg>");
     const card = "<svg>newer ticket</svg>";
-    expect(await run((source) => {
+    const status = await run((source) => {
       disk.rename = () => {
         writeFileSync(output, card);
         refuse("EPERM")();
       };
       return drawing(source);
-    })).toBe(1);
+    });
+    expect(status).toBe(1);
     expect(errors.at(-1)).toContain("Superseded");
     expect(svg()).toBe(card);
     expect(rest()).toEqual([]);
@@ -212,13 +214,14 @@ it("keeps a real publication failure after a bounded retry", async () => {
   await withTmpDir(async (dir) => {
     const { errors, run, drawing, svg, rest } = project(dir);
     let attempts = 0;
-    expect(await run((source) => {
+    const status = await run((source) => {
       disk.rename = () => {
         attempts++;
         refuse("EPERM")();
       };
       return drawing(source);
-    })).toBe(1);
+    });
+    expect(status).toBe(1);
     expect(attempts).toBeGreaterThan(1);
     expect(attempts).toBeLessThanOrEqual(21);
     expect(errors.at(-1)).toContain("EPERM");

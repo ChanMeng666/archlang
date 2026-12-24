@@ -451,11 +451,17 @@ ${line}`);
 
 it("rejects words outside the resolved vocabularies without closing free-form fields", () => {
   for (const [kind, field] of [
-    ["door", "hinge"], ["door", "swing"], ["stair", "dir"], ["escalator", "dir"],
-    ["section", "look"], ["fence", "style"], ["outdoor", "surface"],
+    ["door", "hinge"],
+    ["door", "swing"],
+    ["stair", "dir"],
+    ["escalator", "dir"],
+    ["section", "look"],
+    ["fence", "style"],
+    ["outdoor", "surface"],
   ] as const) {
     const gaps = pluginShapeGaps({ kind, id: "a", [field]: "sideways" }, kind, () => {});
-    expect(gaps?.map((g) => g.field), kind).toContain(field);
+    const fields = gaps?.map((g) => g.field);
+    expect(fields, kind).toContain(field);
   }
   const src = plan("  wall id=w exterior thickness 200 { (0,0) (4000,0) }\n  door on w at 50% width 900");
   expect(errors(src, [altered("door", (r) => ({ ...r, hinge: "sideways" }))])).toEqual(["E_PLUGIN_SHAPE"]);
@@ -488,7 +494,7 @@ suite("an element the plugin froze is carried like any other", () => {
       for (const bad of [null, {}, [null], [{ kind: "wall", id: "w" }], new Array(1)]) {
         const plugin = thing(make, { [hook]: () => bad });
         const diags = run(ZONED, [plugin]);
-        expect(diags.map((d) => d.code), hook).toEqual(["E_PLUGIN_SHAPE"]);
+        expect(diags.map((d) => d.code)).toEqual(["E_PLUGIN_SHAPE"]);
         expect(diags[0]!.message).toContain(hook);
       }
       expect(errors(ZONED, [thing(make, { [hook]: () => [] })])).toEqual([]);

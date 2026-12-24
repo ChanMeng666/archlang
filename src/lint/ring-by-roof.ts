@@ -176,8 +176,20 @@ function ceilings({ layers }: RoofsAbove, rooms: readonly RRoom[]): { roof: Carr
   });
   return layers.flatMap((layer) => {
     charge(layer.length * (1 + read.length));
-    return layer.flatMap(({ carried: roof, half }) => {
-      if (!roof || !read.some((r) => r.over.includes(roof))) return [];
+    // Two roofs carried from one wall ring need not overlap at the steeper
+    // roof's floor line. Neither line alone can certify that ring as closed.
+    const repeated = new Set<string>();
+    if (layer.length > 1) {
+      chargeSteps(layer.length);
+      const seen = new Set<string>();
+      for (const { carried, wall } of layer) {
+        if (!carried || !wall) continue;
+        if (seen.has(wall.id)) repeated.add(wall.id);
+        seen.add(wall.id);
+      }
+    }
+    return layer.flatMap(({ carried: roof, half, wall }) => {
+      if (!roof || (wall && repeated.has(wall.id)) || !read.some((r) => r.over.includes(roof))) return [];
       const other = read.some(({ ring, over }) => {
         if (over.includes(roof)) return false;
         charge(4 * (ring.length + 4));

@@ -204,6 +204,17 @@ export function pointKey(p: Point): string {
  * subtracting coordinates and picking an epsilon.
  */
 export class PointInterner {
+  // A finer split keeps the same relationship between cell size and fuse radius.
+  constructor(private readonly precision = 1) {}
+
+  get fuse(): number {
+    return SNAP_MM / this.precision;
+  }
+
+  key(p: Point): string {
+    return this.precision === 1 ? pointKey(p) : pointKey({ x: p.x * this.precision, y: p.y * this.precision });
+  }
+
   /**
    * Registered points by CELL, each list in registration order. Keyed by the two integer
    * cell coordinates, nested, so a lookup allocates no string; `Map` compares with
@@ -231,8 +242,8 @@ export class PointInterner {
    * close together can join differently than before.
    */
   get(p: Point): Point {
-    const cx = Math.round(p.x * KEY_SCALE);
-    const cy = Math.round(p.y * KEY_SCALE);
+    const cx = Math.round(p.x * this.precision * KEY_SCALE);
+    const cy = Math.round(p.y * this.precision * KEY_SCALE);
     let best: { p: Point; ord: number } | null = null;
     for (let dx = -SNAP_RING; dx <= SNAP_RING; dx++) {
       const col = this.cells.get(cx + dx);
@@ -241,7 +252,7 @@ export class PointInterner {
         const list = col.get(cy + dy);
         if (!list) continue;
         for (const c of list) {
-          if (Math.hypot(c.p.x - p.x, c.p.y - p.y) > SNAP_MM) continue;
+          if (Math.hypot(c.p.x - p.x, c.p.y - p.y) > this.fuse) continue;
           if (!best || c.ord < best.ord) best = c;
         }
       }

@@ -582,7 +582,7 @@ describe("every reader has the same corner", () => {
   });
 
   it("walls that lost their identity work the same corners out again (DXF of a cloned scene)", () => {
-    // No room: a clone also loses the drawing's net-area note, which is no part of a wall.
+    // Keep the net-area note out of this comparison of wall corners.
     const scene = compile(plan(ring(OBTUSE, [300, 100, 200, 100, 200]))).scene!;
     expect(toDxf(structuredClone(scene))).toBe(toDxf(scene));
     const walls = wallsOf(src);

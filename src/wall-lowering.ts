@@ -26,6 +26,7 @@
  * `emitRegion` produced.
  */
 
+import { chargeDraw } from "./draw-meter.js";
 import type { Point } from "./ast.js";
 import type { CompileWork } from "./compile-work.js";
 import type { Opening, RWall } from "./ir.js";
@@ -426,6 +427,80 @@ function inLineAt(
   });
 }
 
+/**
+ * A second trace can give two closed outlines, which repairing open chains
+ * cannot fix. Recognise a circuit of repeated straight sides, whether written
+ * as rings or as individual walls. Keep both bands and every opening.
+ *
+ * Pair endpoints within a probe's reach (four snaps), irrespective of
+ * direction. Join paired edges by component size. A second path between
+ * connected ends closes a circuit. Exact copies alone need no finer split.
+ */
+function ringDetector() {
+  interface Vertex {
+    id: number;
+    parent?: Vertex;
+    size: number;
+    distinct: boolean;
+  }
+  const points = new PointInterner(1 / 4);
+  const vertices = new Map<Point, Vertex>();
+  const vertex = (p: Point): Vertex => {
+    const at = points.get(p);
+    const held = vertices.get(at);
+    if (held) return held;
+    const v = { id: vertices.size, size: 1, distinct: false };
+    vertices.set(at, v);
+    return v;
+  };
+  const root = (v: Vertex): Vertex => {
+    while (v.parent) {
+      chargeDraw(0, 1);
+      v = v.parent;
+    }
+    return v;
+  };
+  const edges = new Map<string, { a: Point; b: Point; paired: boolean }>();
+  return (w: JoinableWall): boolean => {
+    const ps = w.points;
+    if (w.arcs || ps.length < 2) return false;
+    const n = w.closed && ps.length > 2 ? ps.length : ps.length - 1;
+    chargeDraw(0, n);
+    let u = vertex(ps[0]!);
+    for (let i = 0; i < n; i++) {
+      let a = ps[i]!;
+      let b = ps[(i + 1) % ps.length]!;
+      let x = u;
+      let y = vertex(b);
+      u = y;
+      if (x === y) continue;
+      if (x.id > y.id) {
+        [x, y] = [y, x];
+        [a, b] = [b, a];
+      }
+      const key = `${x.id}|${y.id}|${w.thickness}`;
+      const prev = edges.get(key);
+      if (!prev) {
+        edges.set(key, { a, b, paired: false });
+        continue;
+      }
+      if (prev.paired) continue;
+      prev.paired = true;
+      x = root(x);
+      y = root(y);
+      if (x.size < y.size) [x, y] = [y, x];
+      x.distinct ||= y.distinct || a.x !== prev.a.x || a.y !== prev.a.y || b.x !== prev.b.x || b.y !== prev.b.y;
+      if (x === y) {
+        if (x.distinct) return true;
+        continue;
+      }
+      y.parent = x;
+      x.size += y.size;
+    }
+    return false;
+  };
+}
+
 /** {@link joinWallSet}, counting the joinery's work into `work` when given (`src/compile-work.ts`). */
 function joinCounted<W extends JoinableWall>(
   walls: readonly W[],
@@ -440,10 +515,13 @@ function joinCounted<W extends JoinableWall>(
   const jwalls: JoineryWall[] = [];
   const cuts: JoineryCut[] = [];
   const joined: JoinedCut[] = [];
+  const closes = ringDetector();
+  let retraced = false;
   for (let i = 0; i < walls.length; i++) {
     const w = walls[i]!;
     const loops = wallBand(w, intern, undefined, corners ? corners[i] : wallEndsOf(w));
     if (loops.length > 0) {
+      if (walls.length > 1 && (loops.length === 2 || w.points.length === 2)) retraced ||= closes(w);
       jwalls.push({
         index: i,
         id: w.id ?? "",
@@ -470,7 +548,7 @@ function joinCounted<W extends JoinableWall>(
   for (const loop of freeCrossingCuts(walls, jwalls, intern)) {
     cuts.push({ index: cuts.length, loop, bbox: loopBBox(loop) });
   }
-  return { result: joinWalls(jwalls, cuts, groupKeys, split?.faces, work), cuts: joined };
+  return { result: joinWalls(jwalls, cuts, groupKeys, split?.faces, work, retraced), cuts: joined };
 }
 
 /**

@@ -14,6 +14,7 @@
  * drawing and the pipeline's `lineWeight` check.
  */
 
+import { yieldedWalls } from "./ir/side-tables.js";
 import type { CompileOptions } from "./types.js";
 import type { CompileWork } from "./compile-work.js";
 import {
@@ -30,7 +31,7 @@ import {
 import type { RenderCtx, Registry, Runtime } from "./registry.js";
 import { BUILTIN_RUNTIME } from "./registry.js";
 import {
-  AREA_BASIS_NOTE,
+  attachAreaBasis,
   type RenderSizes,
   type Scene,
   type SceneNode,
@@ -1639,7 +1640,7 @@ export function drawScene(
         theme,
         sizes,
         nodes,
-        (e) => runtime.registry.byKind.get(e.kind)?.yieldsWalls?.(e),
+        (e) => yieldedWalls(runtime.registry.byKind.get(e.kind), e),
         pinnedLabelNodes(nodes, labelGroups),
         ir.openingScheduleSizes ? wording : undefined,
         ir.sheet && ir.openingScheduleSizes ? (openingTagsOf(plan) ?? { bounds: b }) : undefined,
@@ -1875,7 +1876,6 @@ export function drawScene(
     height: sheet ? sheet.page.h : content.h,
     bounds: b,
     nodes,
-    ...(areaNote ? { [AREA_BASIS_NOTE]: wording.word("area_basis") } : {}),
     theme,
     sizes,
     north: ir.north,
@@ -1902,6 +1902,7 @@ export function drawScene(
   // Export metadata for the DXF wall-layer split (`Scene.walls`): the walls each lowering call
   // above was handed, in its order (the standing walls, then the demolished ones), projected
   // lazily. No backend draws it.
+  if (areaNote) attachAreaBasis(scene, wording.word("area_basis"));
   attachSceneWalls(scene, demolished.length > 0 ? [...standing, ...demolished] : ir.walls);
   if (rooms.length) AREA_ROOMS.set(scene, rooms);
   attachSceneParts(scene, drawnElements, autoDims, registry);

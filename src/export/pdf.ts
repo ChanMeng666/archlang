@@ -50,7 +50,7 @@
 
 import type { Point } from "../ast.js";
 import type { Paint, PathLoop, Scene, SceneNode } from "../scene.js";
-import { AREA_BASIS_NOTE, RENDER_PASSES } from "../scene.js";
+import { areaBasisOf, RENDER_PASSES } from "../scene.js";
 import type { Theme } from "../theme.js";
 import {
   areaNoteFooter,
@@ -664,7 +664,7 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
       title: scene.title,
       scale: scene.scale,
       hasPaper: !!scene.sheet,
-      areaNote: scene[AREA_BASIS_NOTE] !== undefined,
+      areaNote: areaBasisOf(scene) !== undefined,
     })
   ).margin;
   const page = scene.sheet?.page;
@@ -818,7 +818,7 @@ function drawChrome(doc: any, scene: Scene, ctx: TextCtx): void {
       title: scene.title,
       scale: scene.scale,
       hasPaper: !!scene.sheet,
-      areaNote: scene[AREA_BASIS_NOTE] !== undefined,
+      areaNote: areaBasisOf(scene) !== undefined,
     });
 
   // North arrow (triangle rotated by bearing; "N" stays upright), where `toScene` placed it

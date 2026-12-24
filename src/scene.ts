@@ -393,6 +393,29 @@ export function layerOf(node: SceneNode): string {
 /** Sheet export metadata: a spread keeps it, while the serialized drawing stays byte-identical. */
 export const AREA_BASIS_NOTE = Symbol("area basis note");
 
+/** Structured cloning keeps enumerable string keys but discards symbols.
+ * Keep the export note in the clone and the drawing's existing JSON format
+ * on the wire. The live getter follows edits to the original symbol. */
+export function attachAreaBasis(scene: Scene, value: string): void {
+  scene[AREA_BASIS_NOTE] = value;
+  Object.defineProperties(scene, {
+    areaBasisNote: {
+      enumerable: true,
+      get(this: Scene) {
+        return this[AREA_BASIS_NOTE];
+      },
+    },
+    toJSON: {
+      value(this: Scene) {
+        const { areaBasisNote: _note, ...drawing } = this;
+        return drawing;
+      },
+    },
+  });
+}
+
+export const areaBasisOf = (scene: Scene): string | undefined => scene[AREA_BASIS_NOTE] ?? scene.areaBasisNote;
+
 /**
  * A complete, backend-neutral drawing. `nodes` is the geometry; the remaining
  * fields are the page-level context backends need (viewBox sizing, theme colours
@@ -402,6 +425,8 @@ export const AREA_BASIS_NOTE = Symbol("area basis note");
 export interface Scene {
   /** Translated basis for the room stamps on this storey. */
   [AREA_BASIS_NOTE]?: string;
+  /** Export metadata for structured copies. Omitted from the drawing's JSON. */
+  readonly areaBasisNote?: string;
   /** Padded page width/height in mm (drawing extent + annotation margin — or the
    *  sheet, when {@link sheet} is set). */
   width: number;

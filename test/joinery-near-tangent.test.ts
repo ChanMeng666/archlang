@@ -253,12 +253,37 @@ describe("a wall running almost along another boundary", () => {
     expect(opened(outline)).toBe(0);
   });
 
+  it("sees a retraced circuit made of separate walls, including an opening through both copies", () => {
+    const sides = (d: number) => {
+      const a = `(${d},${d})`;
+      const b = `(${5000 + d},${d})`;
+      const c = `(${5000 + d},${4000 + d})`;
+      const e = `(${d},${4000 + d})`;
+      return [a + " " + b, b + " " + c, c + " " + e, e + " " + a]
+        .map((s) => `wall exterior thickness 200 { ${s} }`)
+        .join("\n");
+    };
+    const plan = `plan "Sides" { units mm\n grid 0\n${sides(0)}\n${sides(0.012)}\n door at (2500,0) width 1000\n}`;
+    expect(describePlan(plan).totals.gross_internal_area_m2).toBe(18.24);
+    const { outline } = joinWallSet(compile(plan).scene!.walls!, [])!.result;
+    expect(opened(outline)).toBe(0);
+    expect(turns(outline, P(2500, 0))).toBe(0);
+    expect(turns(outline, P(1000, 0))).toBe(1);
+    expect(turns(outline, P(5000, 2000))).toBe(1);
+  });
+
   it("keeps a single skin and the floor of a retraced ring", () => {
     const ring = (d: number, e: number, reversed: boolean) => {
       const points = [`(${d},${e})`, `(${5000 + d},${e})`, `(${5000 + d},${4000 + e})`, `(${d},${4000 + e})`];
       return `wall exterior thickness 200 { ${(reversed ? points.reverse() : points).join(" ")} close }`;
     };
-    for (const [x, y] of [[0.012, 0.012], [-0.012, 0.012], [0.04, 0.01], [0.01, -0.04], [0, 0]] as const) {
+    for (const [x, y] of [
+      [0.012, 0.012],
+      [-0.012, 0.012],
+      [0.04, 0.01],
+      [0.01, -0.04],
+      [0, 0],
+    ] as const) {
       for (const reverse of [false, true]) {
         const src = `plan "Double" { units mm\n grid 0\n ${ring(0, 0, false)}\n ${ring(x, y, reverse)}\n}`;
         expect(describePlan(src).totals.gross_internal_area_m2, src).toBe(18.24);

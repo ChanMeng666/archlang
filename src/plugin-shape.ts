@@ -27,7 +27,18 @@
  * cannot move.
  */
 
-import { ROUTE_KINDS } from "./ast.js";
+import { COMPASS_DIRECTIONS, FENCE_STYLES, OUTDOOR_KINDS, ROUTE_KINDS, VERTICAL_DIRS } from "./ast.js";
+import { DOOR_ENUMS } from "./grammar/tokens.js";
+
+const WORDS = {
+  "route-kind": ROUTE_KINDS,
+  hinge: DOOR_ENUMS.hinge,
+  swing: DOOR_ENUMS.swing,
+  dir: VERTICAL_DIRS,
+  look: COMPASS_DIRECTIONS,
+  surface: OUTDOOR_KINDS,
+  style: FENCE_STYLES,
+} as const;
 
 /** What one field must hold. */
 export type ShapeTest =
@@ -42,7 +53,7 @@ export type ShapeTest =
   | "walls"
   | "rows"
   | "openings"
-  | "route-kind"
+  | keyof typeof WORDS
   | "host"
   | "point-or-null";
 
@@ -70,18 +81,18 @@ export const PLUGIN_SHAPES: Readonly<Record<string, Readonly<Record<string, Shap
     _derivedOpenings: "openings",
   },
   room: { id: "string", at: "point", size: "size" },
-  door: { id: "string", at: "point", width: "number", hinge: "string", swing: "string", host: "host", head: "number" },
+  door: { id: "string", at: "point", width: "number", hinge: "hinge", swing: "swing", host: "host", head: "number" },
   window: { id: "string", at: "point", width: "number", host: "host", sill: "number", head: "number" },
   opening: { id: "string", at: "point", width: "number", host: "host", head: "number" },
   furniture: { id: "string", category: "string", at: "point", size: "size" },
-  stair: { id: "string", at: "point", size: "size", dir: "string", width: "number" },
+  stair: { id: "string", at: "point", size: "size", dir: "dir", width: "number" },
   roof: { id: "string", ring: "points" },
   void: { id: "string", at: "point", size: "size" },
-  outdoor: { id: "string", surface: "string", at: "point", size: "size" },
-  fence: { id: "string", style: "string", points: "points", closed: "boolean" },
-  section: { id: "string", name: "string", from: "point", to: "point", look: "string", toward: "point-or-null" },
+  outdoor: { id: "string", surface: "surface", at: "point", size: "size" },
+  fence: { id: "string", style: "style", points: "points", closed: "boolean" },
+  section: { id: "string", name: "string", from: "point", to: "point", look: "look", toward: "point-or-null" },
   elevator: { id: "string", at: "point", size: "size" },
-  escalator: { id: "string", at: "point", size: "size", dir: "string" },
+  escalator: { id: "string", at: "point", size: "size", dir: "dir" },
 };
 
 /**
@@ -137,6 +148,7 @@ const ENTRY: Readonly<Partial<Record<ShapeTest, Readonly<Record<string, ShapeTes
 };
 
 /** The words a field's test is named by in the message. */
+const choices = (values: readonly string[]) => values.map((k) => `"${k}"`).join(", ");
 const WANTS: Readonly<Record<ShapeTest, string>> = {
   number: "a number",
   string: "a string",
@@ -149,7 +161,13 @@ const WANTS: Readonly<Record<ShapeTest, string>> = {
   walls: "an array of resolved walls",
   rows: "an array of rows `{ from, name }`",
   openings: "an array of resolved openings",
-  "route-kind": ROUTE_KINDS.map((k) => `"${k}"`).join(", "),
+  "route-kind": choices(ROUTE_KINDS),
+  hinge: choices(WORDS.hinge),
+  swing: choices(WORDS.swing),
+  dir: choices(WORDS.dir),
+  look: choices(WORDS.look),
+  surface: choices(WORDS.surface),
+  style: choices(WORDS.style),
   host: "a wall segment or `null`",
   "point-or-null": "a point `{ x, y }` or `null`",
 };
@@ -169,6 +187,7 @@ function firstGap(v: unknown, field: string, test: ShapeTest, charge: (n: number
   const entry = test === "host" ? undefined : ENTRY[test];
   if (entry !== undefined) {
     if (!Array.isArray(v)) return { field, wants: WANTS[test] };
+    charge(v.length);
     for (let i = 0; i < v.length; i++) {
       const at = `${field}[${i}]`;
       const gap = isObject(v[i]) ? fieldGap(v[i], at, entry, charge) : { field: at, wants: "an object" };
@@ -214,7 +233,13 @@ function passes(v: unknown, test: ShapeTest, charge: (n: number) => void): boole
     case "host":
       return v === null || isObject(v);
     case "route-kind":
-      return (ROUTE_KINDS as readonly unknown[]).includes(v);
+    case "hinge":
+    case "swing":
+    case "dir":
+    case "look":
+    case "surface":
+    case "style":
+      return (WORDS[test] as readonly unknown[]).includes(v);
     case "points":
       if (!Array.isArray(v)) return false;
       charge(v.length);
@@ -261,6 +286,30 @@ export function pluginShapeGaps(
     if (gap !== null) gaps.push(gap);
   }
   return gaps.length === 0 ? null : gaps;
+}
+
+/** Check a hook before stamping or iterating its result. Stop at the first
+ * malformed child. Even sparse arrays pay for their length before any read. */
+export function hookGaps(
+  hook: "yieldsWalls" | "yieldsElements" | "transform",
+  value: unknown,
+  charge: (n: number) => void,
+  builtinBounds: (kind: string) => boolean,
+): ShapeGap[] | null {
+  const single = hook === "transform";
+  const list = single ? [value] : value;
+  if (!Array.isArray(list)) return [{ field: hook, wants: "an array" }];
+  charge(list.length);
+  for (let i = 0; i < list.length; i++) {
+    const v: unknown = list[i];
+    const field = single ? hook : `${hook}[${i}]`;
+    if (!isObject(v) || typeof v.kind !== "string" || typeof v.id !== "string")
+      return [{ field, wants: "an element with a kind and id" }];
+    if (hook === "yieldsWalls" && v.kind !== "wall") return [{ field, wants: "a wall" }];
+    const gaps = pluginShapeGaps(v, v.kind, charge, builtinBounds);
+    if (gaps) return gaps.map((g) => ({ ...g, field: `${field}.${g.field}` }));
+  }
+  return null;
 }
 
 /** The message `E_PLUGIN_SHAPE` gives, naming the kind and every field that is wrong. */
