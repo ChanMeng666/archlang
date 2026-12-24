@@ -1,5 +1,5 @@
 /**
- * The MCP `describe` tool narrowed by `room`, `level` and `facts` (card AF33): the CLI's selection,
+ * The MCP `describe` tool narrowed by `room`, `level` and `select` (card AF33): the CLI's selection,
  * every value the whole reply's own, and `scope` saying what was left out and how to get it.
  */
 import { readdirSync, readFileSync } from "node:fs";
@@ -67,7 +67,7 @@ const REPEATED = `plan "Repeated" {
 }
 `;
 
-describe("describe without `room`, `level` or `facts`", () => {
+describe("describe without `room`, `level` or `select`", () => {
   it("answers the same bytes as before, on every example", async () => {
     for (const file of readdirSync(EXAMPLES).filter((f) => f.endsWith(".arch"))) {
       const source = readFileSync(resolve(EXAMPLES, file), "utf8");
@@ -81,7 +81,7 @@ describe("describe without `room`, `level` or `facts`", () => {
 });
 
 describe("describe with `room`", () => {
-  it("selects what the CLI's --room, --level and --facts select, value for value", async () => {
+  it("selects what the CLI's --room, --level and --select select, value for value", async () => {
     for (const name of ["studio", "townhouse"]) {
       const source = example(name);
       const whole = await ask({ source });
@@ -91,14 +91,20 @@ describe("describe with `room`", () => {
     const source = example("townhouse");
     const upper = (await ask({ source })).levels[1] as Reply;
     const ids = `${upper.rooms[0].id}, ${upper.rooms[1].id}`;
-    const facts = DESCRIBE_FACTS.join(",");
-    const got = await ask({ source, room: ids, level: upper.level, facts });
-    expect(bare(got)).toEqual(
-      cliBare(await cli(source, "--room", ids, "--level", String(upper.level), "--facts", facts)),
-    );
+    const got = await ask({ source, room: ids, level: upper.level });
+    expect(bare(got)).toEqual(cliBare(await cli(source, "--room", ids, "--level", String(upper.level))));
     // Each row kept is the whole reply's own row: same units, same values, same missing fields.
     expect(got.rooms).toEqual(upper.rooms.slice(0, 2));
     expect(got.units).toBe("mm");
+    const some = "totals,rooms,access";
+    const args = ["--room", ids, "--level", String(upper.level), "--select", some];
+    expect(bare(await ask({ source, room: ids, level: upper.level, select: some }))).toEqual(
+      cliBare(await cli(source, ...args)),
+    );
+    // `select` alone is the CLI's reply too: it cuts no row, so neither marks it `filtered`.
+    expect(bare(await ask({ source, select: "levels,totals" }))).toEqual(
+      await cli(source, "--select", "levels,totals"),
+    );
   }, 60_000);
 
   it("counts what it left out, and the whole call returns exactly that many more", async () => {
@@ -109,14 +115,37 @@ describe("describe with `room`", () => {
       expect(one.scope.omitted[list], list).toBe(whole[list].length - one[list].length);
     expect(one.scope.omitted.levels).toBe(whole.levels.length - 1);
     expect(one).not.toHaveProperty("levels");
-    // Every fact given is either cut to the room or named as not cut.
-    const cut = ["rooms", "doors", "windows", "openings", "furniture", "access", "circulation", "input_graph"];
+    // Every field given is counted in `omitted`, named as cut, or named as whole.
     const markers = ["filtered", "selected_rooms", "selected_level", "scope", "source_hash"];
     const envelope = ["ok", "plan", "units", "diagnostics"];
-    expect(new Set([...cut, "freedom", ...markers, ...envelope, ...one.scope.not_narrowed])).toEqual(
-      new Set(Object.keys(one)),
-    );
-    for (const key of one.scope.not_narrowed) expect(one[key], key).toEqual(whole[key]);
+    const { omitted, narrowed, not_narrowed } = one.scope;
+    const top = (not_narrowed as string[]).filter((k) => !k.includes("."));
+    const counted = Object.keys(omitted).filter((k) => k !== "levels");
+    expect(new Set([...counted, ...narrowed, ...top, ...markers, ...envelope])).toEqual(new Set(Object.keys(one)));
+    // What is named as whole is the whole reply's, inside a cut block too.
+    const at = (o: Reply, path: string) => path.split(".").reduce((v: any, k) => v[k], o);
+    for (const path of not_narrowed) expect(at(one, path), path).toEqual(at(whole, path));
+    expect(not_narrowed).toEqual(expect.arrayContaining(["totals", "access.hasEntrance", "circulation.cellSizeMm"]));
+    expect(not_narrowed).not.toContain("access.entrances");
+  });
+
+  it("names the parts of a cut block that stay the storey's: blocked rooms, derived walls", async () => {
+    // A room with no door is unmeasured, and `walls from rooms` counts its walls in `freedom`.
+    const source = `plan "D" {
+  wall id=s exterior thickness 200 { (0,0) (6000,0) (6000,3000) (0,3000) close }
+  room id=a at (0,0) size 3000x3000
+  room id=b at (3000,0) size 3000x3000
+  walls from rooms exterior 200 partition 100
+  door id=front on s at 1500 width 900
+}
+`;
+    const whole = await ask({ source });
+    const one = await ask({ source, room: "a" });
+    expect(whole.circulation.unmeasured.map((r: Reply) => r.roomId)).toContain("b");
+    expect(one.circulation.unmeasured).toEqual(whole.circulation.unmeasured);
+    expect(one.freedom.walls).toEqual(whole.freedom.walls);
+    expect(one.freedom.walls.derived).toBeGreaterThan(0);
+    expect(one.scope.not_narrowed).toEqual(expect.arrayContaining(["circulation.unmeasured", "freedom.walls"]));
   });
 
   it("does not lose a piece no room claims in silence", async () => {
@@ -154,7 +183,7 @@ describe("describe with `room`", () => {
       const one = await ask({ source: TWO_FAULTS, room });
       expect(codes(one)).toEqual([]);
       expect(one.scope.unchecked).toEqual(["lint"]);
-      expect(one.scope.more).toMatch(/`lint` checks clearances, doorways and labels; `describe` does not/);
+      expect(one.scope.more).toMatch(/`describe` raises no warning about clearances, doorways or labels: `lint` does/);
       // The shared doorway is read from either side.
       expect(one.doors.map((d: Row) => d.id)).toContain("inner");
     }
@@ -181,9 +210,6 @@ describe("describe with `room`", () => {
     );
     expect(await refusal({ room: "bath", level: 7 })).toBe("no level 7 in this plan (it has 1, 2)");
     expect(await refusal({ room: " , " })).toContain("names no room");
-    expect(await refusal({ facts: "stairs,widths" })).toBe(
-      `unknown fact "widths" (available: ${DESCRIBE_FACTS.join(", ")})`,
-    );
     expect((await ask({ source: TWO_ROOMS, level: 1 })).error).toContain("no `level` blocks");
     expect((await ask({ source: TWO_ROOMS, room: "zz" })).error).toBe('no room "zz" in this plan (it has 2: a, b)');
   });
@@ -213,12 +239,89 @@ describe("describe with `room`", () => {
   });
 });
 
+describe("describe with `select`", () => {
+  it("names the fields it left out and the ones this plan does not have", async () => {
+    const whole = await ask({ source: TWO_ROOMS });
+    const out = await ask({ source: TWO_ROOMS, select: "rooms, zones" });
+    expect(out.rooms).toEqual(whole.rooms);
+    expect(out).toMatchObject({ ok: true, plan: "Two", units: "mm", diagnostics: [] });
+    expect(out.scope.absent).toEqual(["zones"]);
+    const { not_selected } = out.scope;
+    expect(new Set([...not_selected, ...Object.keys(out)])).toEqual(new Set([...Object.keys(whole), "scope"]));
+    expect(out.scope.more).toContain("without `select` returns the rest");
+    expect(out.scope).not.toHaveProperty("not_narrowed");
+  });
+
+  it("says which storey its fields are, and gives every storey when asked for `levels`", async () => {
+    const low = await ask({ source: REPEATED, select: "rooms" });
+    expect(low).toMatchObject({ selected_level: 1, scope: { omitted: { levels: 1 } } });
+    const all = await ask({ source: REPEATED, select: "levels" });
+    expect(all.levels).toEqual((await ask({ source: REPEATED })).levels);
+    expect(all).not.toHaveProperty("selected_level");
+    expect(all.scope.omitted).toEqual({ diagnostics: 0 });
+  });
+
+  it("keeps a diagnostic whatever was selected, and a plan's errors whole", async () => {
+    const off = `plan "Off" {
+  wall exterior thickness 200 { (0,0) (3000,0) (3000,3000) (0,3000) close }
+  room id=a at (0,0) size 3000x3000
+  door at (1500,1500) width 900
+}`;
+    const whole = await ask({ source: off });
+    expect(whole.diagnostics.length).toBeGreaterThan(0);
+    expect((await ask({ source: off, select: "totals" })).diagnostics).toEqual(whole.diagnostics);
+    const bad = 'plan "Bad" { room at (0,0) size 0x0 }';
+    expect(await askText({ source: bad, select: "totals" })).toBe(await askText({ source: bad }));
+  });
+
+  it("refuses an unknown field with every real name, an extra fact, `levels` beside `room`, and an empty list", async () => {
+    const refusal = async (args: Record<string, unknown>) => {
+      const out = await ask({ source: REPEATED, ...args });
+      expect(out).toMatchObject({ ok: false, error_kind: "arguments", diagnostics: [] });
+      return out.error as string;
+    };
+    const unknown = await refusal({ select: "romes" });
+    expect(unknown).toContain('unknown field "romes" (did you mean "rooms"?)');
+    const real = /available: (.*)\)$/.exec(unknown)![1]!.split(", ");
+    for (const k of Object.keys(await ask({ source: REPEATED })).filter((k) => k !== "source_hash"))
+      expect(real).toContain(k);
+    for (const fact of DESCRIBE_FACTS) {
+      expect(real).not.toContain(fact);
+      expect(await refusal({ select: fact })).toContain("this tool does not compute");
+    }
+    expect(await refusal({ select: "levels", room: "hall" })).toContain("leave out `room` and `level`");
+    for (const select of ["", " , "]) expect(await refusal({ select })).toContain("names no field");
+  });
+});
+
 describe("describe with `level` alone", () => {
   it("gives that storey at the top level, and counts the others", async () => {
     const two = await ask({ source: TWO_STOREY, level: 2 });
     expect(bare(two)).toEqual(cliBare(await cli(TWO_STOREY, "--level", "2")));
     expect(two).toMatchObject({ filtered: true, selected_level: 2, scope: { omitted: { levels: 1, diagnostics: 0 } } });
     expect(two).not.toHaveProperty("selected_rooms");
+  });
+
+  it("gives no storey the lowest one's zones, instances or roof windows", async () => {
+    const source = `plan "Z" {
+  component unit() { room id=main at (0,0) size 3000x3000 }
+  level 1 {
+    wall exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    zone core "Core" { room id=a at (0,0) size 8000x6000 }
+    place unit() as west at (12000,0)
+    roof overhang 600 ridge x pitch 30
+    roof_window id=rw at (2000,1500) width 780 length 1180
+  }
+  level 2 { room id=b at (0,0) size 4000x3000 }
+}
+`;
+    const one = await ask({ source, level: 1 });
+    const two = await ask({ source, level: 2, room: "b" });
+    for (const key of ["zones", "instances", "roof_windows"]) {
+      expect(one, key).toHaveProperty(key);
+      expect(two, key).not.toHaveProperty(key);
+      expect(two.scope.not_narrowed).not.toContain(key);
+    }
   });
 });
 

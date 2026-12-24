@@ -18,7 +18,6 @@ import {
   completion,
   describe,
   DESCRIBE_FACTS,
-  type DescribeFact,
   describeLevel,
   diagnosticToJson,
   type Diagnostic,
@@ -85,8 +84,8 @@ export const REFERENCE_NEEDS_NEWER_CORE =
   "reference needs an @chanmeng666/archlang that exports lookupReference; the installed core predates it: upgrade it";
 export const EDIT_NEEDS_NEWER_CORE =
   "edit needs an @chanmeng666/archlang that exports edit; the installed core predates it: upgrade it";
-export const ROOM_NEEDS_NEWER_CORE =
-  "describe's `room` needs an @chanmeng666/archlang that exports describeRooms; the installed core predates it: upgrade it, or leave `room` out for the whole plan";
+export const NARROWING_NEEDS_NEWER_CORE =
+  "describe's `room`, `level` and `select` need an @chanmeng666/archlang that exports describeRooms and describeKeys; the installed core predates them: upgrade it, or leave them out for the whole plan";
 export const JSON_PAGES_NEED_NEWER_CORE =
   "per-storey Plan JSON needs an @chanmeng666/archlang whose planToJson returns `pages`; the installed core projects only the lowest storey: upgrade it";
 
@@ -115,11 +114,19 @@ type RerollCheckedFn = typeof coreNamespace extends { rerollChecked: infer F }
 const rerollCheckedFn = (coreNamespace as unknown as { rerollChecked?: RerollCheckedFn }).rerollChecked;
 
 /**
- * The core's `describeRooms` (card AF33), the filter `archlang describe --room` uses, `undefined` on a
- * core older than it: `describe` with `room` then says so as data.
+ * The core's `describeRooms`, `describeKeys` and `unknownDescribeKey` (card AF33), the filters
+ * `archlang describe --room` and `--select` use, `undefined` on a core older than them: a narrowed
+ * `describe` then says so as data. `level` asks for them too: on such a core `describeLevel` can leave
+ * the lowest storey's zones, placed components or roof windows on another storey.
  */
-type DescribeRoomsFn = (summary: SceneSummary, ids: readonly string[]) => SceneSummary;
-const describeRoomsFn = (coreNamespace as unknown as { describeRooms?: DescribeRoomsFn }).describeRooms;
+interface NarrowingCore {
+  describeRooms: (summary: SceneSummary, ids: readonly string[]) => SceneSummary;
+  describeKeys: (summary: Record<string, unknown>, keys: readonly string[]) => Record<string, unknown>;
+  unknownDescribeKey: (
+    keys: readonly string[],
+  ) => { key: string; suggestion?: string; available: readonly string[] } | undefined;
+}
+const narrowing = coreNamespace as unknown as Partial<NarrowingCore>;
 
 /**
  * The core's `edit` (card AF13), `undefined` on a core older than it: the `edit` tool then says so as
@@ -416,7 +423,7 @@ export const ECHO_NAME_MAX = 200;
 /** A caller's unknown name as an error quotes it, cut at {@link ECHO_NAME_MAX} characters. */
 const echoName = (name: string): string => (name.length > ECHO_NAME_MAX ? `${name.slice(0, ECHO_NAME_MAX)}…` : name);
 
-/** A comma-separated argument's names, trimmed and once each, as the CLI splits `--room` and `--facts`. */
+/** A comma-separated argument's names, trimmed and once each, as the CLI splits `--room` and `--select`. */
 const names = (v: string): string[] => [
   ...new Set(
     v
@@ -437,24 +444,41 @@ const echoList = (items: readonly (string | number)[]): string =>
 
 /** The summary lists `room` cuts by whole rows; `scope.omitted` counts the rows each lost. */
 const ROOM_LISTS = ["rooms", "doors", "windows", "openings", "furniture"] as const;
-/** The other keys `room` cuts, which follow those rows. */
-const ROOM_FOLLOWERS: readonly string[] = ["access", "circulation", "input_graph", "freedom"];
-/** The keys every reply has, which `scope.not_narrowed` does not repeat. */
+/** The blocks `room` cuts inside, which follow those rows: `scope.narrowed` names them. */
+const ROOM_BLOCKS = ["access", "circulation", "input_graph", "freedom"] as const;
+/** The keys every reply has, which `scope` does not repeat. */
 const DESCRIBE_ENVELOPE: readonly string[] = ["ok", "plan", "units", "diagnostics"];
 
+/** Why `select` is refused before any work, or `undefined`: an unknown field as the CLI finds it, with every real name. */
+function selectRefusal(core: NarrowingCore, keys: readonly string[], cutsStoreys: boolean): string | undefined {
+  if (keys.length === 0) return "`select` names no field: give one, or several with commas";
+  const optIn: readonly string[] = DESCRIBE_FACTS;
+  const bad = core.unknownDescribeKey(keys);
+  if (bad) {
+    const hint = bad.suggestion === undefined ? "" : ` (did you mean "${bad.suggestion}"?)`;
+    return `unknown field "${echoName(bad.key)}"${hint} (available: ${bad.available.filter((k) => !optIn.includes(k)).join(", ")})`;
+  }
+  const fact = keys.find((k) => optIn.includes(k));
+  if (fact !== undefined)
+    return `\`${fact}\` is an extra fact this tool does not compute; \`archlang describe --facts ${fact}\` on the command line does`;
+  if (cutsStoreys && keys.includes("levels"))
+    return "`levels` is every storey: leave out `room` and `level` to select it";
+  return undefined;
+}
+
 /**
- * `describe` narrowed by `level` and `room` (card AF33): the CLI's selection (`describeLevel`, then
- * `describeRooms`, over the storey in view), its `filtered`, `selected_level` and `selected_rooms`
- * markers, and `scope`, which says what this reply leaves out and how to get it. `ok` and every
- * diagnostic stay the whole plan's, so a fault in a wall or a neighbour of the room is never lost and
- * nothing has to be attributed to a room. Unlike the CLI's, a narrowed reply has no `levels`: the
- * storey in view is the top level, and the other storeys are counted.
+ * `describe` narrowed by `level`, `room` and `select` (card AF33): the CLI's selection (`describeLevel`,
+ * `describeRooms` over the storey in view, then `describeKeys`), its `filtered`, `selected_level` and
+ * `selected_rooms` markers, and `scope`, which names what this reply leaves out and how to get it. `ok`
+ * and every diagnostic stay the whole plan's, so a fault in a wall or a neighbour of the room is never
+ * lost and nothing has to be attributed to a room. Unlike the CLI's, a narrowed reply has `levels` only
+ * when `select` names it: the storey in view is the top level, and the other storeys are counted.
  */
 function narrowed(
+  core: NarrowingCore,
   full: SceneSummary,
-  level: number | undefined,
-  room: string | undefined,
-): { error: string } | { summary: Omit<SceneSummary, "levels">; markers: Record<string, unknown> } {
+  { level, ids, keys }: { level?: number; ids?: readonly string[]; keys?: readonly string[] },
+): { error: string } | { summary: Record<string, unknown>; markers: Record<string, unknown> } {
   const levels = full.levels ?? [];
   const numbers = levels.map((l) => l.level);
   if (level !== undefined && !numbers.includes(level))
@@ -467,7 +491,6 @@ function narrowed(
   // Without `level` the storey in view is the lowest, whose facts the top level gives.
   const inView = level ?? numbers[0];
   const storey = level === undefined ? full : describeLevel(full, level);
-  const ids = room === undefined ? undefined : names(room);
   let alsoOn: Record<string, number[]> | undefined;
   if (ids) {
     if (ids.length === 0) return { error: "`room` names no room: give one id, or several with commas" };
@@ -495,39 +518,55 @@ function narrowed(
     }
     if (elsewhere.size > 0) alsoOn = Object.fromEntries(elsewhere);
   }
-  const cut = ids ? describeRoomsFn!(storey, ids) : storey;
-  const { levels: _levels, ...summary } = cut;
+  const cut = ids ? core.describeRooms(storey, ids) : storey;
+  const { levels: _levels, ...oneStorey } = cut;
+  const withLevels = keys?.includes("levels") === true;
+  const rows: Record<string, unknown> = withLevels ? { ...cut } : oneStorey;
+  const summary = keys ? core.describeKeys(rows, keys) : rows;
+  const inReply = Object.keys(summary);
+  const lists = ROOM_LISTS.filter((k) => inReply.includes(k));
   // Rows no room can claim: a piece written without `in <room>`, a window that bounds no room.
-  const unattributed = {
-    windows: storey.windows.filter((w) => w.room === null).length,
-    furniture: storey.furniture.filter((f) => f.room === undefined).length,
+  const inNoRoom = {
+    ...(lists.includes("windows") ? { windows: storey.windows.filter((w) => w.room === null).length } : {}),
+    ...(lists.includes("furniture") ? { furniture: storey.furniture.filter((f) => f.room === undefined).length } : {}),
   };
+  // A block's own members the room filter passed on untouched (`access.hasEntrance`, `circulation.blocked`):
+  // they are the storey's, inside a block that is otherwise the room's. A block it left alone is whole.
+  const blocks = ROOM_BLOCKS.filter((k) => inReply.includes(k) && cut[k] !== null);
+  const wholeMembers = (["access", "circulation", "freedom"] as const)
+    .filter((k) => blocks.includes(k))
+    .flatMap((k) => {
+      const now = cut[k] as unknown as Record<string, unknown>;
+      const before = storey[k] as unknown as Record<string, unknown>;
+      return Object.keys(now)
+        .filter((m) => now[m] === before[m])
+        .map((m) => `${k}.${m}`);
+    });
+  const cutHere: readonly string[] = [...DESCRIBE_ENVELOPE, ...lists, ...blocks];
+  const absent = keys?.filter((k) => !inReply.includes(k)) ?? [];
+  const used = [ids && "`room`", level !== undefined && "`level`", keys && "`select`"].filter(Boolean);
   return {
     summary,
     markers: {
-      filtered: true,
+      ...(ids || level !== undefined ? { filtered: true } : {}),
       ...(ids ? { selected_rooms: ids } : {}),
-      ...(inView !== undefined ? { selected_level: inView } : {}),
+      ...(inView !== undefined && !withLevels ? { selected_level: inView } : {}),
       scope: {
         omitted: {
-          ...(levels.length > 0 ? { levels: levels.length - 1 } : {}),
-          ...(ids ? Object.fromEntries(ROOM_LISTS.map((k) => [k, storey[k].length - cut[k].length])) : {}),
+          ...(levels.length > 0 && !withLevels ? { levels: levels.length - 1 } : {}),
+          ...(ids ? Object.fromEntries(lists.map((k) => [k, storey[k].length - cut[k].length])) : {}),
           diagnostics: 0,
         },
-        ...(ids && unattributed.windows + unattributed.furniture > 0 ? { in_no_room: unattributed } : {}),
+        ...(keys ? { not_selected: Object.keys(rows).filter((k) => !inReply.includes(k)) } : {}),
+        // Asked for, and this storey or plan has none.
+        ...(absent.length > 0 ? { absent } : {}),
+        ...(ids && Object.values(inNoRoom).some((n) => n > 0) ? { in_no_room: inNoRoom } : {}),
         ...(alsoOn ? { also_on_levels: alsoOn } : {}),
         ...(ids
-          ? {
-              not_narrowed: Object.keys(summary).filter(
-                (k) =>
-                  !DESCRIBE_ENVELOPE.includes(k) &&
-                  !ROOM_FOLLOWERS.includes(k) &&
-                  !(ROOM_LISTS as readonly string[]).includes(k),
-              ),
-            }
+          ? { narrowed: blocks, not_narrowed: [...inReply.filter((k) => !cutHere.includes(k)), ...wholeMembers] }
           : {}),
         unchecked: ["lint"],
-        more: `The same call without ${ids ? "`room`" : ""}${ids && level !== undefined ? " and " : ""}${level !== undefined ? "`level`" : ""} returns what is omitted. \`lint\` checks clearances, doorways and labels; \`describe\` does not.`,
+        more: `The same call without ${used.join(" and ")} returns the rest. \`describe\` raises no warning about clearances, doorways or labels: \`lint\` does.`,
       },
     },
   };
@@ -1090,8 +1129,8 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Describe a plan (facts, no render)",
       annotations: { ...TOOL_ANNOTATIONS, title: "Describe a plan (facts, no render)" },
       description:
-        "Report a plan's facts without rendering, to check it against the brief. Returns rooms (`area_m2`, measured on the wall centrelines; `net_area_m2`, the floor no wall stands on, absent when it cannot be computed exactly; labels show net area, or an asterisked outline area; bbox, adjacency, use, exact shape), doors (what each connects), windows, circulation (walk distance, bottleneck width, detour), zones, storeys (`levels[i]`, the same facts per floor) and the shafts joining them (`vertical`), the extent (`bbox`, `bbox_outer`), `freedom` (hand-authored or derived positions) and totals (`floor_area_m2` on centrelines, `net_floor_area_m2` beside it, absent when any room's net area is). " +
-        "`room` keeps those rooms and what touches them, and every diagnostic; `scope` counts what it left out and says how to get it. " +
+        "Report a plan's facts without rendering, to check it against the brief. Returns rooms (`area_m2`, measured on the wall centrelines; `net_area_m2`, the floor no wall stands on, absent when it cannot be computed exactly; labels show net area, or an asterisked outline area; bbox, adjacency, use, exact shape as `floor_polygon` or `floor_circle`), doors (what each connects), windows, circulation (walk distance, bottleneck width, detour), zones, storeys (`levels[i]`, the same facts per floor) and the shafts joining them (`vertical`), the extent (`bbox`, `bbox_outer`), `freedom` (hand-authored or derived positions) and totals (`floor_area_m2` on centrelines, `net_floor_area_m2` beside it, absent when any room's net area is). " +
+        "`room` keeps those rooms and what touches them, `select` those fields; every diagnostic stays, and `scope` names what was left out and how to get it. " +
         "For the drawing use `compile`, for soundness warnings `lint`, for the pass/fail gate `validate`. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
         'An empty plan is `ok:true` with empty lists. A plan with error diagnostics is `ok:false` with `error_kind` "source" and empty facts: fix `diagnostics` first.',
@@ -1099,29 +1138,27 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         source: z.string().describe("ArchLang source."),
         room: z.string().optional().describe("Room ids, e.g. `a,b`, on `level` (default: the lowest)."),
         level: z.number().optional().describe("One storey."),
-        facts: z
-          .string()
-          .optional()
-          .describe(`Extra facts, comma-separated: ${DESCRIBE_FACTS.join(", ")}.`),
+        select: z.string().optional().describe("Fields to keep, e.g. `rooms,totals`."),
       },
     },
     hashingSource(
-      guarded(async ({ source, room, level, facts }) => {
+      guarded(async ({ source, room, level, select }) => {
         const refused = (error: string) => failedCompact("arguments", { error, diagnostics: [] });
-        const extra = facts === undefined ? [] : names(facts);
-        const unknown = extra.find((f) => !(DESCRIBE_FACTS as readonly string[]).includes(f));
-        if (unknown !== undefined)
-          return refused(`unknown fact "${echoName(unknown)}" (available: ${DESCRIBE_FACTS.join(", ")})`);
-        if (room !== undefined && !describeRoomsFn)
-          return failedCompact("environment", { error: ROOM_NEEDS_NEWER_CORE, diagnostics: [] });
-        // As `archlang describe --json --facts`: the quantities come with each room's net floor rings.
-        const s = describe(source, {
-          captionAreaBasis: true,
-          ...(extra.length > 0 ? { facts: extra as DescribeFact[], netFloorRings: extra.includes("quantities") } : {}),
-        });
+        const isNarrowed = room !== undefined || level !== undefined || select !== undefined;
+        const { describeRooms, describeKeys, unknownDescribeKey } = narrowing;
+        const core =
+          describeRooms && describeKeys && unknownDescribeKey
+            ? { describeRooms, describeKeys, unknownDescribeKey }
+            : undefined;
+        if (isNarrowed && !core)
+          return failedCompact("environment", { error: NARROWING_NEEDS_NEWER_CORE, diagnostics: [] });
+        const keys = select === undefined ? undefined : names(select);
+        const badSelect = core && keys && selectRefusal(core, keys, room !== undefined || level !== undefined);
+        if (badSelect) return refused(badSelect);
+        const s = describe(source, { captionAreaBasis: true });
         const diagnostics = toJson(source, s.diagnostics);
-        if (s.ok && (room !== undefined || level !== undefined)) {
-          const cut = narrowed(s, level, room);
+        if (s.ok && isNarrowed && core) {
+          const cut = narrowed(core, s, { level, ids: room === undefined ? undefined : names(room), keys });
           if ("error" in cut) return refused(cut.error);
           return jsonCompact({ ...cut.summary, diagnostics, ...cut.markers });
         }

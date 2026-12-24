@@ -13,12 +13,14 @@ const bump = (bucket: object, key: string): void => {
 
 /** Re-tally a {@link FreedomReport} over just the surviving elements, so a narrowed
  *  summary's counts describe what it actually lists (never the whole plan). */
-function recountFreedom(elements: FreedomElement[]): FreedomReport {
+function recountFreedom(elements: FreedomElement[], walls: FreedomReport["walls"]): FreedomReport {
   const f: FreedomReport = {
     rooms: { total: 0, absolute: 0, relational: 0, strip: 0 },
     openings: { total: 0, attached: 0, absolute: 0 },
     furniture: { total: 0, anchored: 0, againstWall: 0, absolute: 0 },
     elements,
+    // No row lists a wall, so the storey's count stays as it is: absent, it would say no wall is derived.
+    ...(walls ? { walls } : {}),
   };
   for (const el of elements) {
     if (el.kind === "room") bump(f.rooms, el.placement);
@@ -87,6 +89,9 @@ export function describeRooms(s: SceneSummary, ids: readonly string[]): SceneSum
             routes: s.circulation.routes.filter((r) => keep.has(r.fromRoomId) || keep.has(r.toRoomId)),
           },
     input_graph: Object.fromEntries(Object.entries(s.input_graph).filter(([id]) => keep.has(id))),
-    freedom: recountFreedom(s.freedom.elements.filter((el) => kept.has(`${el.kind}:${el.id}`))),
+    freedom: recountFreedom(
+      s.freedom.elements.filter((el) => kept.has(`${el.kind}:${el.id}`)),
+      s.freedom.walls,
+    ),
   };
 }

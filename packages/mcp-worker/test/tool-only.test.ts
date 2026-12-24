@@ -136,10 +136,13 @@ describe("a host that only calls tools", () => {
     expect(one.rooms).toEqual(whole.rooms.filter((r: { id: string }) => r.id === "bedroom"));
     expect(one.scope.omitted.rooms).toBe(whole.rooms.length - 1);
     expect(one.scope.more).toContain("without `room`");
+    const field = await call("describe", { source, select: "totals" });
+    expect(field.totals).toEqual(whole.totals);
+    expect(field).not.toHaveProperty("rooms");
     // "a wrong name is answered with the list"
-    const wrong = await call("describe", { source, facts: "nope" });
+    const wrong = await call("describe", { source, select: "nope" });
     expect(wrong).toMatchObject({ ok: false, error_kind: "arguments" });
-    expect(wrong.error).toContain("clearances");
+    expect(wrong.error).toContain("circulation");
   });
 
   it("the plan itself answers which measure was agreed, before anyone is asked", async () => {

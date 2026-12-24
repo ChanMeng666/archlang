@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 761 exports (251 values, 510 types), 475 flagged (75 values).
+Totals: 763 exports (253 values, 510 types), 475 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -385,18 +385,25 @@ Totals: 761 exports (251 values, 510 types), 475 flagged (75 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `DESCRIBE_FACTS` | value | `packages/mcp`, `src/cli`, `test` |
-| `DescribeFact` | type | `packages/mcp`, `src/cli`, `test` |
+| `DescribeFact` | type | `src/cli`, `test` |
 | `DescribeOptions` | type | `playground` |
 | `MAX_WASTE_PCT` | value | `playground` |
 | `PER_STOREY_OPTIONAL_KEYS` | value | `test` |
 | `describeLevel` | value | `packages/archlang-3d`, `packages/mcp`, `playground`, `src/cli`, `test` |
 | `instanceTransform` | value | `test` |
 
+## `src/describe/select-keys.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `describeKeys` | value | `src/cli` |
+| `unknownDescribeKey` | value | `src/cli` |
+
 ## `src/describe/select-rooms.ts`
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `describeRooms` | value | `packages/mcp`, `src/cli` |
+| `describeRooms` | value | `src/cli` |
 
 ## `src/describe/types.ts`
 

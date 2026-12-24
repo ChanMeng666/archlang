@@ -87,7 +87,7 @@ returns, what an empty answer means, and gives an example call.
 | Tool | What it does |
 |------|--------------|
 | `compile` | Render source (or `plan_json`) to SVG, or to zero-dep ASCII (`format:"txt"`), Plan JSON as an object (`format:"json"`, the shape `plan_json` takes) or a PNG image (`format:"png"`, at `archlang preview`'s width unless `width` overrides it, within a clamped range; needs the optional `@resvg/resvg-js`, which the `.mcpb` bundle leaves out). `accessible`, `overlay:"circulation"`, `overlay:"headroom"` (clear-height lines under a roof lining) and `overlay:"woflv"` (the WoFlV AREAS table) opt-ins. Returns output + diagnostics. With `strict:true`, a compile, lint or PNG warning returns `ok:false`, `error_kind:"source"` and diagnostics without a drawing. A multi-storey plan returns every storey in `pages[]`; `level` renders one. |
-| `describe` | Semantic facts (rooms, areas, adjacency, doors, circulation, zones, storeys, the exact `floor_polygon`/`floor_circle` shape, and a `freedom` report of which positions are hand-authored vs resolver-derived) — verify intent without an image. `room` (ids, with commas), `level` and `facts` select as the CLI's `describe --room`, `--level` and `--facts` do; see [One room of a plan](#one-room-of-a-plan). |
+| `describe` | Semantic facts (rooms, areas, adjacency, doors, circulation, zones, storeys, the exact `floor_polygon`/`floor_circle` shape, and a `freedom` report of which positions are hand-authored vs resolver-derived) — verify intent without an image. `room` (ids, with commas), `level` and `select` (field names) narrow as the CLI's `describe --room`, `--level` and `--select` do; see [One room of a plan](#one-room-of-a-plan). |
 | `lint` | Advisory `W_*` soundness warnings (may include the fix-carrying `W_ALIAS_MATCH` for a room use inferred from an indirect label alias); `profile` selects a ruleset. |
 | `validate` | Parse + resolve + lint, the ship gate. `strict` fails on warnings; `graph` checks interior-door adjacency against an intended room graph; `intent` gates on a brief's contract (per `archlang://intent-schema`); `profile` and `taste` add a lint ruleset and a taste score; `next` names the one item to fix first. |
 | `score` | The continuous intent METER: how much of a brief a plan satisfies (`satisfied`/`total`/`score`/`subscores`). Measures, never gates. |
@@ -110,15 +110,19 @@ returns, what an empty answer means, and gives an example call.
 `describe` with `room: "kitchen"` returns that room and the doors, windows, openings and furniture that belong to it.
 On a plan of several storeys it reads the lowest one unless `level` names another. Values are the ones the whole reply gives.
 
-- `diagnostics` is always the whole plan's, so a fault in a wall or a neighbouring room is not lost.
-- `scope.omitted` counts the rows left out of each list, and the other storeys.
+`select: "rooms,totals"` keeps only those top-level fields, with or without `room`.
+
+- `ok`, `plan`, `units`, `diagnostics` and `scope` always stay. `diagnostics` is the whole plan's, so a fault in a wall or a neighbouring room is not lost.
+- `scope.omitted` counts the rows `room` left out of each list, and the other storeys.
+- `scope.not_selected` names the fields `select` left out; `scope.absent` names the ones it asked for that this plan or storey does not have.
 - `scope.in_no_room` counts windows and furniture the plan ties to no room (a piece written without `in <room>`), which may still stand in this one.
 - `scope.also_on_levels` names the other storeys that have a room with the same id.
-- `scope.not_narrowed` names the facts that still cover the whole storey or plan, such as `totals` and anything asked for with `facts`.
+- `scope.narrowed` names the blocks cut to the room, such as `access`; `scope.not_narrowed` names what still covers the whole storey or plan, such as `totals`, and the parts of a cut block that do, such as `access.hasEntrance`.
 - `scope.unchecked` and `scope.more` say that `lint` was not run, and which call returns the rest.
 
-An id the storey does not have, a `level` the plan lacks and an unknown fact are `ok:false` with `error_kind:"arguments"`
-and the names that exist. When the room is on another storey, the error says which.
+An id the storey does not have, a `level` the plan lacks, an unknown field and an empty `room` or `select` are `ok:false`
+with `error_kind:"arguments"`. The error gives the names that exist and, when the room is on another storey, says which.
+The CLI's extra facts (`--facts`) are not offered here.
 
 ### What `compile`'s `accessible` does here — and what it does not
 
