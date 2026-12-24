@@ -69,6 +69,8 @@ describe("the downstream contract (ADR 0031)", () => {
   it("finds every core value the package needs on the root", () => {
     const missing = REQUIRED_VALUES.filter((n) => typeof (core as Record<string, unknown>)[n] !== "function");
     expect(missing).toEqual([]);
+    // Walk clearance under landings (RM9.484). An older core missing the field keeps them solid.
+    expect(core.DEFAULT_RULESET).toMatchObject({ stairHeadroomMm: expect.any(Number) });
     // The scale ladder and the sheet's pens, read as data (card DS13).
     expect(core.AUTO_SCALE_DENOMINATORS.length).toBeGreaterThan(0);
     expect(core.SHEET_MM).toMatchObject({ heavy: expect.any(Number), thin: expect.any(Number) });
