@@ -441,36 +441,6 @@ export const stair: ElementDef = {
   keyword: "stair",
   // `set` applies no bare word to this kind: its resolver reads nothing from `ctx.defaults`.
   setWords: {},
-  doc: "A straight flight of stairs: treads, a break line and an UP/DN direction arrow. Or one turning stair, written `stair dir up width 1000 { flight … landing … flight … }`: each `flight` and `landing` takes its own `at` and `size`, in climbing order on every storey, and each touches the next. A quarter-turn landing `width` × `width` may take `winders <n>` (2–8): tapered steps fanning from its inner corner instead of a level landing. A stair may end on one, written `winders <n> turn left|right`, as a person climbing turns: the last winder's back edge is then where it meets the floor above.",
-  params: [
-    {
-      name: "at",
-      type: "point",
-      optional: true,
-      doc: "Top-left corner (x, y) of a straight stair's footprint, in mm. A turning stair has none: its pieces do.",
-    },
-    {
-      name: "size",
-      type: "WxH",
-      optional: true,
-      doc: "A straight stair's footprint, width × height in mm; the flight runs along the LONG axis. A turning stair has none: its pieces do.",
-    },
-    { name: "dir", type: "up|down", doc: "Which way this stair goes from THIS storey — draws UP or DN." },
-    {
-      name: "width",
-      type: "number",
-      optional: true,
-      default: "on a straight stair, the footprint's cross-axis extent",
-      doc: "Flight width across the run, in mm; may not exceed the footprint. A turning stair must state it.",
-    },
-    {
-      name: "rail",
-      type: RAIL_EDGES.join("|"),
-      optional: true,
-      default: "not stated: the 3D preview puts a balustrade on every open side",
-      doc: "The sides of the page that may carry a balustrade in the 3D preview; a straight stair's two long sides, any side of a turning stair. The plan's symbol does not change. Every side written must be one of those; then a `none` among the words wins, then an `all`.",
-    },
-  ],
 
   parse(ctx: ParseCtx): StairNode {
     const kw = ctx.eatKeyword("stair");

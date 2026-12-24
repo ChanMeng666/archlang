@@ -34,26 +34,6 @@ export const wall: ElementDef = {
   keyword: "wall",
   // `set` applies no bare word to this kind: its resolver reads nothing from `ctx.defaults`.
   setWords: {},
-  doc: "A wall: a poché-filled polyline with crisp face lines; hosts doors/windows.",
-  params: [
-    { name: "category", type: "name", doc: "Category, e.g. exterior or partition (also a door/window host)." },
-    { name: "thickness", type: "number", doc: "Wall thickness in mm." },
-    { name: "material", type: "name", optional: true, doc: "Hatch material (brick, concrete, …); defaults to poché." },
-    {
-      name: "scale",
-      type: "number",
-      optional: true,
-      default: "1",
-      doc: "Hatch tile-size multiplier (after material).",
-    },
-    {
-      name: "angle",
-      type: "number",
-      optional: true,
-      default: "0",
-      doc: "Extra hatch rotation in degrees (after material).",
-    },
-  ],
 
   parse(ctx: ParseCtx): WallNode {
     const kw = ctx.eatKeyword("wall");

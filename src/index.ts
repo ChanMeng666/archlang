@@ -796,9 +796,8 @@ export { loadClipperBackend } from "./geometry/clipper.js";
 // Extensibility surface. `compile(src, { plugins, backend, hatches, themes })`
 // adds third-party elements/backends/hatches/themes per call — cache-safe, with no
 // global mutation. The `register*` helpers validate + tag an extension for an opts field.
+export { createRegistry, BUILTIN_REGISTRY } from "./element-docs.js";
 export {
-  createRegistry,
-  BUILTIN_REGISTRY,
   registerElement,
   registerTheme,
   registerHatch,

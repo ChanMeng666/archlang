@@ -2,7 +2,8 @@
 
 - **Status:** Accepted; amended by [ADR 0034](0034-playground-short-links.md) (2026-11): the
   playground Worker may have a `main` script, run only for the paths its
-  `assets.run_worker_first` array lists; the docs Worker stays script-less.
+  `assets.run_worker_first` array lists. The docs Worker may have a fallback only for the cache
+  header on missing scripts (owner decision, 2026-12-24).
 - **Date:** 2026-09
 - **Scope:** site hosting only. No core, language, or public-API change; no public URL change.
 
@@ -27,7 +28,7 @@ a server-side request handler, and neither should acquire one by accident.
 
 ## Decision
 
-**Serve both sites as Cloudflare Workers with static assets, with no `main` script, and
+**Serve both sites as Cloudflare Workers with static assets, with `main` limited by ADR 0034, and
 deploy them from GitHub Actions.**
 
 - `docs-site/wrangler.jsonc` → Worker `archlang-docs`, assets from `.vitepress/dist`,
@@ -58,8 +59,9 @@ Pages is the product whose name suggests it. It was rejected on three counts.
 *Amended by [ADR 0034](0034-playground-short-links.md): the account is now on Workers Paid, and
 `assets.run_worker_first` takes a route list, so the playground Worker runs a script for `/s/*` and
 `/api/*` only, with every static path unchanged, except that a missing `/assets/` file's 404 is
-`no-store`. The reasoning below still binds the docs Worker
-and every path outside that list.*
+`no-store`. On docs, matching files and navigations bypass the script. Other misses may invoke
+it, metered. Its sole change is `Cache-Control: no-store` on GET/HEAD 404s for paths under
+`/assets/` ending in `.js`. Outside these exceptions, the reasoning below still binds both site Workers.*
 
 With no script to invoke, **every request is a static-asset request**: free, unmetered,
 and exempt from the Workers free plan's 100,000-requests/day cap. Adding a `main` — even

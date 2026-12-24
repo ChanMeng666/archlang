@@ -226,7 +226,8 @@ import {
   type RoofField,
   type WallPart,
 } from "./roof.js";
-import { type LeftOut, type RoofStop, type Solid, SolidSink } from "./solids.js";
+import type { TopPiece } from "./sloped-pieces.js";
+import { type LeftOut, type RoofStop, type Solid, SolidSink, type Standing } from "./solids.js";
 import type { Mesh3D, MeshNode, NodeKind, Shell, Stage } from "./types.js";
 
 const MM = 1000;
@@ -1011,10 +1012,9 @@ function openRoofs(
           else standing.push(w);
         }
       }
-      const { parts, failed } = roofParts(r, lv.elevation, chimneys.cuts, [
-        ...standing.map((w) => w.opening),
-        ...rings.map((h) => h.plan),
-      ]);
+      const openings = [...standing.map((w) => w.opening), ...rings.map((h) => h.plan)];
+      const { parts, failed } = roofParts(r, lv.elevation, chimneys.cuts, openings);
+      if (!failed) sink?.roof(`L${lv.level}/roof:${r.id}`, lv.level, r, lv.elevation, openings);
       for (const w of failed ? [] : windows) {
         const reason = why.get(w);
         if (!w.row && reason) {
@@ -1070,7 +1070,10 @@ function openRoofs(
     entries.length = count;
   };
   update(nodes);
-  if (sink) update(sink.leftOut);
+  if (sink) {
+    update(sink.leftOut);
+    update(sink.standing.leftOut);
+  }
   // No window is left for the default frame to be of.
   const frame = nodes.some(isRoofWindow) ? -1 : ledger.findIndex((a) => a.rule === FRAME_RULE);
   if (frame >= 0) ledger.splice(frame, 1);
@@ -1514,11 +1517,14 @@ function levelNodes(
     built: FollowedSolid,
     outside?: number,
     capped = false,
+    pieces?: TopPiece[],
   ): FollowedSolid => {
-    const tops = { low: e + built.low, high: e + built.high, capped };
+    const tops = { low: e + built.low, high: e + built.high, capped, ...(pieces ? { pieces } : {}) };
     sink?.follows(built.shells, poly, e + bottom, tops, outside === undefined ? undefined : e + outside);
     return built;
   };
+  /** Where the pieces of a top are kept for the sink; none is asked for without one. */
+  const topsOf = (): { tops: TopPiece[] } | undefined => (sink ? { tops: [] } : undefined);
   const overhead = field && above ? slabRegion(above.footprint, above.floors, []).map(({ outer }) => ({ outer })) : [];
   /**
    * How the top of a wall or a column follows the roof, `undefined` when it keeps its own `height`.
@@ -1677,15 +1683,11 @@ function levelNodes(
           ? undefined
           : clearOf("column", c.id, [splitAtSlab(c.id, box)], overhead)?.[0];
       if (pieces) {
-        const built = pieces.map((x) =>
-          underRoof(
-            x.poly,
-            post.foot,
-            field.solid(x.poly, post.foot, e, x.free ? {} : { cap: x.stop ? ceiling : (cap as number) }),
-            undefined,
-            !x.free,
-          ),
-        );
+        const built = pieces.map((x) => {
+          const tops = topsOf();
+          const to = { ...(x.free ? {} : { cap: x.stop ? ceiling : (cap as number) }), ...tops };
+          return underRoof(x.poly, post.foot, field.solid(x.poly, post.foot, e, to), undefined, !x.free, tops?.tops);
+        });
         const [low, high] = [Math.min(...built.map((b) => b.low)), Math.max(...built.map((b) => b.high))];
         followLedger("column", c.id, low, high);
         node(
@@ -1697,7 +1699,9 @@ function levelNodes(
         );
         return;
       }
-      const s = underRoof(box, post.foot, field.solid(box, post.foot, e, cap !== undefined ? { cap } : {}));
+      const tops = topsOf();
+      const to = { ...(cap !== undefined ? { cap } : {}), ...tops };
+      const s = underRoof(box, post.foot, field.solid(box, post.foot, e, to), undefined, false, tops?.tops);
       if (stop && s.high === ceiling) stopLedger("column", c.id);
       followLedger("column", c.id, s.low, s.high);
       node("column", c.id, i, s.shells, { top_low_mm: s.low / MM, top_high_mm: s.high / MM });
@@ -2233,7 +2237,8 @@ function levelNodes(
       const follow = (x: Piece): Follow => pieceFollow(x, to, w.thickness);
       const buildPart = (x: Piece, bottom: number, opening?: string) => {
         const parts = sink?.wallParts(x.poly, opening);
-        const top = follow(x);
+        const tops = topsOf();
+        const top = { ...follow(x), ...tops };
         const solid = field.solid(
           x.poly,
           bottom,
@@ -2241,7 +2246,7 @@ function levelNodes(
           parts ? { ...top, parts } : top,
           opening === undefined || split ? splitsHere : undefined,
         );
-        return underRoof(x.poly, bottom, solid, top.outside);
+        return underRoof(x.poly, bottom, solid, top.outside, false, tops?.tops);
       };
       const built = bodyOf(w).map((x) => buildPart(x, 0));
       const shells = built.flatMap((b) => b.shells);
@@ -3068,6 +3073,7 @@ function levelNodes(
     if (lit) chimneys.opened.set(r.ring, written);
     const { parts, bare, edgesBare } = lit ? opened : roofParts(r, e);
     for (const p of parts) node("roof", r.id, i, p.shells, { form: r.form }, p.part);
+    sink?.roof(`L${lv.level}/roof:${r.id}`, lv.level, r, e, lit ? holes : []);
     for (const l of lit ? lights : []) {
       node("roof", l.id, i, l.frame, ofWindow, "frame");
       node("roof", l.id, i, l.glass, ofWindow, "glass");
@@ -3615,12 +3621,24 @@ export interface CollectedMesh {
   leftOut: LeftOut[];
   /** One entry a sloped roof with something under it. */
   roofStops: RoofStop[];
+  /**
+   * Present where a pitched roof is built (card RM9.452): the same solids as the mesh has them, the roofs themselves
+   * and every wall and post up to its roof, in place of `solids`' one height under each.
+   */
+  sloped?: Standing;
 }
 /** `buildMesh`, keeping every vertical prism as it is extruded (`solids.ts`): what a section reads. */
 export function collectMesh(scene: Scene3D, opts: MeshOptions = {}): CollectedMesh {
   const sink = new SolidSink();
   const mesh = build(scene, opts, sink);
-  return { mesh, solids: sink.solids, leftOut: sink.leftOut, roofStops: sink.roofStops };
+  const sloped = sink.withRoofs();
+  return {
+    mesh,
+    solids: sink.solids,
+    leftOut: sink.leftOut,
+    roofStops: sink.roofStops,
+    ...(sloped ? { sloped } : {}),
+  };
 }
 
 function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
