@@ -68,7 +68,8 @@ export interface Solid {
   foot?: Foot;
   /**
    * Present on a solid whose top slopes (card RM9.452): a plane it stays below, `z1` no lower than its highest point
-   * over the ring or a level top that cuts it. A solid with a sloping foot too, a piece of roof, has the two parallel.
+   * over the ring or a level top that cuts it. A solid with a sloping foot too has the foot nowhere above the head: a
+   * piece of roof has the two parallel, a board at a dormer's side (card RM9.453) has them slope apart.
    */
   head?: Extract<Foot, { kind: "plane" }>;
   /**

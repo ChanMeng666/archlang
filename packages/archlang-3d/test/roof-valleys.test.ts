@@ -4,6 +4,7 @@
  * walls, sections and the roof plan read the same planes. Every expected number is worked out here from the plan's
  * own figures. The last group reads a core without the export, by a mock that can be switched off.
  */
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   adaptPlan,
@@ -663,6 +664,42 @@ describe("the boards over a low main wall, by themselves", () => {
       cuts.refuse = -1;
     }
   });
+});
+
+describe("a dormer's side the mesh left open", () => {
+  it("is said on the sheet, which draws the boards that were built", () => {
+    const source = readFileSync(new URL("./fixtures/roofs/dormer-attic.arch", import.meta.url), "utf8");
+    const NOTE = "Not drawn in full: the boards that close the sides of a dormer or of a wing's eaves (roofs: 1).";
+    /** The sheet with cut `k` refused: how many sides are left open, and what it says of boards. */
+    const run = (k: number): { open: number; said: string[] } => {
+      [cuts.asked, cuts.refuse] = [0, k];
+      const d = drawView(source, { kind: "elevation", side: "left" });
+      if (!d.ok) throw new Error(d.refusal.message);
+      const row = d.assumptions.find((a) => a.rule === "roof-cheek-board-default");
+      return {
+        open: (row?.value as { left_open?: number }).left_open ?? 0,
+        said: d.notes.map((n) => n.en).filter((n) => n.includes("boards")),
+      };
+    };
+    try {
+      expect(run(-1)).toEqual({ open: 0, said: [] });
+      const n = cuts.asked;
+      let refused = 0;
+      for (let k = 0; k < n; k++) {
+        const { open, said } = run(k);
+        expect(said, `cut ${k}`).toEqual(open > 0 ? [NOTE] : []);
+        if (open > 0) refused++;
+      }
+      expect(refused).toBeGreaterThan(1);
+      // Drawn without what is round the roofs, the sheet says that none of the boards is there, and not both.
+      plain.on = true;
+      expect(run(n - 1).said).toEqual([
+        "Not drawn: the boards that close the sides of a dormer or of a wing's eaves (roofs: 1).",
+      ]);
+    } finally {
+      cuts.refuse = -1;
+    }
+  }, 30_000);
 });
 
 describe("with a storey above, a roof window and a flat roof beside it", () => {

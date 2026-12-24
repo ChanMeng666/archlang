@@ -165,11 +165,28 @@ describe("the sheets and the replay", () => {
     expect(sheet(blank(source), "roof-plan").notes).toEqual(r.notes.filter((n) => n.en !== NOTE.en));
   });
 
-  it("a section and an elevation draw no roof window that comes out: they are the same and keep the rows", () => {
+  /** What is drawn, from its own top down: a note more moves the whole drawing up the sheet, and changes none of it. */
+  const drawing = (svg: string): number[] => {
+    const s = readSheet(svg);
+    const top = s.lines.reduce((m, l) => Math.min(m, l.y0, l.y1), Number.POSITIVE_INFINITY);
+    return [
+      ...s.lines.flatMap((l) => [l.width, l.x0, l.y0 - top, l.x1, l.y1 - top]),
+      ...s.shapes.flat().flatMap(([x, y]) => [x, y - top]),
+    ];
+  };
+
+  it("a section and an elevation draw the same without those that come out, and say so once", () => {
     for (const kind of ["section", "elevation"] as const) {
       const [r, want] = [sheet(source, kind), sheet(blank(source), kind)];
-      expect(r.svg).toBe(want.svg);
-      expect(r.notes).toEqual(want.notes);
+      const [is, was] = [drawing(r.svg), drawing(want.svg)];
+      expect(is).toHaveLength(was.length);
+      expect(Math.max(...is.map((v, i) => Math.abs(v - (was[i] as number))))).toBeLessThan(0.005);
+      // `northLight` is drawn, so a reader would take the two that are not for a fault.
+      expect(r.assumptions.some((a) => a.rule === "section-glass-opaque")).toBe(true);
+      expect(r.notes.filter((n) => n.en === NOTE.en)).toEqual([NOTE]);
+      expect(readSheet(r.svg).texts.filter((t) => t.text === `${NOTE.zh} ${NOTE.en}`)).toHaveLength(1);
+      expect(r.notes.filter((n) => n.en !== NOTE.en)).toEqual(want.notes);
+      expect(want.svg).not.toContain(NOTE.zh);
       expect(r.assumptions.filter(gone)).toHaveLength(2);
       expect(less(r.assumptions)).toEqual(want.assumptions);
     }

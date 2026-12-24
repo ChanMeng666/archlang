@@ -408,6 +408,15 @@ ${Array.from({ length: n }, (_, i) => {
     const said = english(draw(row(4), { kind: "elevation", side: "top" }));
     expect(said[0]).toBe("Pitched roofs are drawn solid at an assumed thickness of 150 mm, measured upright.");
     expect(said).toContain("Not drawn: roof windows (4).");
+    // The ledger gives the reason, and only where there is something to give it for.
+    const why = (n: number) =>
+      draw(row(n), { kind: "elevation", side: "top" }).assumptions.filter(
+        (a) => a.rule === "section-roof-details-over-limit",
+      );
+    expect(why(4)).toMatchObject([
+      { field: "round_roofs", value: { omitted: "too many sloping parts", limit: MAX_VIEW_LOOKS } },
+    ]);
+    expect(why(1)).toEqual([]);
     expect(said.filter((n) => n.includes("pitched roofs ("))).toEqual([]);
     expect(english(draw(row(1), { kind: "elevation", side: "top" })).filter((n) => /roof window/i.test(n))).toEqual([]);
   }, 30_000);
