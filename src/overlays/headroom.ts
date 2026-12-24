@@ -71,6 +71,7 @@ import { LABEL_CLEAR, labelPrim } from "../elements/route.js";
 import { primBBox, wallBands } from "../label-placement.js";
 import { segmentEntersRing } from "../label-fit.js";
 import { boxesMeet, symbolExtent, textBox, type Box } from "../text-layout.js";
+import { dashedPattern } from "../elements/glyph-lib.js";
 import { type Ridge, ridgeCutter } from "./ridge-line.js";
 import { inkWidth } from "../text-metrics.js";
 import { weightWidth, type LineType, type RenderSizes, type SceneNode } from "../scene.js";
@@ -359,7 +360,7 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
           });
         }
       });
-      const cut = ridgeCutter(ir, scene.nodes, spend);
+      const cut = ridgeCutter(ir, scene.nodes, dashedPattern(sizes)[0], spend);
       for (const ridge of ridges[i]!) {
         let pieces = cut(ridge);
         const more = (pieces?.length ?? 0) - 1;

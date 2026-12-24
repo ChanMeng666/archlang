@@ -44,10 +44,14 @@ type Axis = "x" | "y";
 type Face = { t: "line"; a: Point; b: Point } | { t: "arc"; arc: Arc };
 type Spend = (n: number) => boolean;
 
-/** The storey's walls and what is drawn on its page, read once for all its ridges. */
+/**
+ * Cuts the ridges of one storey: its walls and what is drawn on its page are read once for all of them. A piece between
+ * two gaps that is shorter than `dash`, one dash of the line, would read as a stray mark between two texts, and is left out.
+ */
 export function ridgeCutter(
   ir: ResolvedPlan,
   nodes: readonly SceneNode[],
+  dash: number,
   spend: Spend,
 ): (ridge: Ridge) => [Point, Point][] | undefined {
   const faces = new Map<RWall, BandFaces>();
@@ -99,10 +103,10 @@ export function ridgeCutter(
     if (!spend(sortCost(solid.length))) return undefined;
     const reach = follows === undefined ? MAX_EAVES_MM : Infinity;
     const free = ridge.meets && (ridge.meets === "a") !== reverse ? "lo" : ridge.meets ? "hi" : undefined;
-    let start = free === "lo" ? lo : endAt(lo, solid, reach);
+    let start = free === "lo" ? lo : endAt(lo, hi, solid, reach);
     // The far end is the near one of the line read backwards.
     const back = solid.map(({ span: [u, v], eaves }) => ({ span: [-v, -u] as Span, eaves }));
-    let end = free === "hi" ? hi : -endAt(-hi, back, reach);
+    let end = free === "hi" ? hi : -endAt(-hi, -lo, back, reach);
     // A ridge that lies in a wall from end to end has no inner face to stop at.
     if (!(end - start >= MIN_PIECE_MM)) [start, end] = [lo, hi];
 
@@ -129,7 +133,9 @@ export function ridgeCutter(
     const point = (t: number): Point => (along === "x" ? { x: t, y: at } : { x: at, y: t });
     let from = start;
     for (const [u, v] of [...gaps, [end, end]]) {
-      if (u! - from >= MIN_PIECE_MM) pieces.push(reverse ? [point(u!), point(from)] : [point(from), point(u!)]);
+      const between = from > start && u! < end;
+      if (u! - from >= (between ? dash : MIN_PIECE_MM))
+        pieces.push(reverse ? [point(u!), point(from)] : [point(from), point(u!)]);
       from = Math.max(from, v!);
     }
     return pieces;
@@ -139,14 +145,14 @@ export function ridgeCutter(
 const sortCost = (n: number): number => n * (2 + Math.ceil(Math.log2(n + 1)));
 
 /**
- * Where a line reaching forwards from `end` starts to show: past the walls `end` stands in, or, when it stands in the
- * air, past the first wall it oversails and any wall built against that one.
+ * Where a line from `end` on to `far` starts to show: past the walls `end` stands in, or, when it stands in the
+ * air, past the first wall it oversails, given another before `far`, and any wall built against that one.
  */
-function endAt(end: number, solid: { span: Span; eaves: boolean }[], reach: number): number {
+function endAt(end: number, far: number, solid: { span: Span; eaves: boolean }[], reach: number): number {
   let t = end;
   solid.sort((p, q) => p.span[0] - q.span[0]);
   if (!solid.some(({ span: [u, v] }) => u <= t && t <= v)) {
-    const ahead = solid.filter((s) => s.eaves && s.span[0] > t);
+    const ahead = solid.filter((s) => s.eaves && s.span[0] > t && s.span[0] <= far);
     const first = ahead[0]?.span;
     if (first && first[0] - t <= reach && ahead.some(({ span }) => span[0] > first[1])) t = first[1];
   }
