@@ -159,7 +159,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: the bicycle redrawn (was 70350e50)
   ["examples/showcase/row-houses.arch", "16d6229c3762f1c29d4596a0ac195d99d07ef5d77925755cf1ef9a0a185e21bb"],
   // RM9.299: dishwasher, fridge redrawn (was fc7069f8)
-  ["examples/showcase/studio-office.arch", "2254dad00ee846a151547c9de4cf4a5db38725e7cdc370d87d5511b579a7589f"],
+  ["examples/showcase/studio-office.arch", "d1c4d7eb39e30517a6ece17ccc95ee7e1e3b81f117448cd0a29fbd52e20181fc"], // RM9.469: rack, two pods, one WC moved off columns (was 2254dad0)
   // RM9.299: fridge redrawn (was 596c87df)
   ["examples/studio.arch", "a9b58bb664be21438d87ceebcd84aef9ff13ff1cee874ce0353ee6184ee8dfef"],
   // RM9.299: fridge redrawn (was 84613296)

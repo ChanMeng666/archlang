@@ -141,7 +141,7 @@ const BASELINE: [string, string][] = [
   ["examples/showcase/riverside-house.arch", "662f32808d4200ddbb586ef41000f848ac6f3cb9bd060b765cd10ba4d70757cd"],
   ["examples/showcase/row-houses.arch", "16d6229c3762f1c29d4596a0ac195d99d07ef5d77925755cf1ef9a0a185e21bb"], // RM9.299: fridge redrawn (was 6294fee6). RM9.299: the bicycle redrawn (was 70350e50)
   // RM9.299: dishwasher, fridge redrawn (was fc7069f8)
-  ["examples/showcase/studio-office.arch", "2254dad00ee846a151547c9de4cf4a5db38725e7cdc370d87d5511b579a7589f"],
+  ["examples/showcase/studio-office.arch", "d1c4d7eb39e30517a6ece17ccc95ee7e1e3b81f117448cd0a29fbd52e20181fc"], // RM9.469: rack, two pods, one WC moved off columns (was 2254dad0)
   // RM9.299: fridge redrawn (was 596c87df)
   ["examples/studio.arch", "a9b58bb664be21438d87ceebcd84aef9ff13ff1cee874ce0353ee6184ee8dfef"],
   // RM9.299: fridge redrawn (was 84613296)
@@ -313,7 +313,7 @@ const CLEAR_HEIGHT: [string, string][] = [
   ["inline:woflv-storage", "7be7d7a1983a5db025f4a67b8fd5caff87f7c29ba060ca24914b968350d6f127"],
   ["inline:woflv-terrace", "ab8279fbee9d40bd44f2ef7ccde8d9746b18354640ff21000f5f2df7294a22e3"],
   ["inline:woflv-stair", "ccfd525ecea212c0a24cea57e8a3c7a1530b081576b3416924a8631d003de997"],
-  ["inline:woflv-column", "14a0ca0d98eb3a273c2d2357fc660fb0982f0d02babe962a782f6ed65f5626dc"],
+  ["inline:woflv-column", "4266af4735238bc93a56f89e156e722bb73886c95a34afc5d84510ddfb004e01"], // RM9.469: overlay walk goes round columns (was 14a0ca0d)
   ["inline:woflv-fireplace", "e83623515ac6016a53ead619b9c5397189066cbb5734cd2a512bf7f537816e60"],
   ["inline:woflv-raised", "9dafc4074bcf31ecb07f9635dc099794146c5a6e9c9bc2e78cbb02cf5fd214ac"],
   ["inline:woflv-attic-before", "b989932f23bbb48c07f4e49dc79f8494620d5e6c7078152ccd8211eaf9c1f20a"],
