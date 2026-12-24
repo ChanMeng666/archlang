@@ -66,6 +66,7 @@ export function layBeside(
   { gaps, cuts }: BesideRoof,
   follows: { has: (wall: string) => boolean },
   ledger: Assumption[],
+  slabDepth: number,
 ): Polygon[] {
   const omit = (rule: string, p: Polygon): void => {
     ledger.push({
@@ -77,10 +78,10 @@ export function layBeside(
       rule,
     });
   };
-  // Both roofs are one build-up thick. The sloping top must be above the slab's
-  // underside and its underside below the slab's top for their volumes to overlap.
+  // The sloping top must be above the slab's underside and its underside below
+  // the slab's top for their volumes to overlap.
   const { z } = assumedHeight(lv, "roof");
-  const clear = z + 2 * ROOF_BUILDUP_MM * MM;
+  const clear = z + slabDepth + ROOF_BUILDUP_MM * MM;
   const crossing: Polygon[] = [];
   for (const r of roofs) {
     if (!r.polygon || !r.rooms) continue;
