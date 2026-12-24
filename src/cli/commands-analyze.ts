@@ -476,7 +476,7 @@ export function cmdDescribe(args: Args, io: CliIo): number {
             )}; level ${inView.level}${inView.name !== undefined ? ` "${inView.name}"` : ""}: `
           : `${summary.plan}${storey} — `;
       // With room/zone filters count only the displayed rooms, even on a selected level.
-      const omitted = adjacencyOmittedNote(wantRooms || wantZones ? { rooms: summary.rooms } : summary);
+      const omitted = adjacencyOmittedNote(wantRooms || wantZones ? { rooms: summary.rooms } : summary, "cli");
       const lines = [
         `${head}${roomsArea(summary.totals.rooms, summary.totals.floor_area_m2)}${filtered ? ` (showing ${summary.rooms.length})` : ""}`,
         ...summary.rooms.map(
