@@ -206,6 +206,28 @@ describe("one door through both walls", () => {
     }
   });
 
+  it.each([100, 200])("refuses a second wall behind a flush %i mm face in either order", (width) => {
+    const upper = CORE("down");
+    const outside = upper.split("\n")[0]!;
+    const face = outside.replaceAll("thickness 300", `thickness ${width}`).replaceAll(",150)", `,${width / 2})`);
+    const inner = "wall id=lin partition thickness 100 { (4000,250) (11000,250) }";
+    for (const pair of [
+      [face, inner],
+      [inner, face],
+    ]) {
+      const scene = sceneOf(house(DOOR).replace(upper, upper.replace(outside, pair.join("\n    "))));
+      expect(rows(scene.meta.assumptions)).toMatchObject([
+        { id: "front", value: { reason: "another upper wall crosses the landing threshold" } },
+      ]);
+      expect(scene.levels[1]!.openings).toEqual([]);
+      const mesh = checked(scene);
+      expect(solid(mesh, "wall", 2600000, 9430000, 50000)).toBe(true);
+      expect(solid(mesh, "wall", 2600000, 9430000, 250000)).toBe(true);
+      expect(span(mesh)).toEqual([1084615, 2150000]);
+      expect(through(scene, mesh)).toBeGreaterThanOrEqual(450);
+    }
+  });
+
   it("reports a segment mismatch even when an upper wall is present", () => {
     const upper = CORE("down");
     for (const wall of [
@@ -307,6 +329,11 @@ describe("one door through both walls", () => {
     const scene = sceneOf(src);
     const mesh = checked(scene);
     expect(solid(mesh, "slab", 2250000, 9430000, 175000)).toBe(false);
+    const liner = "wall id=lin partition thickness 100 { (9100,200) (9700,200) }";
+    const blocked = sceneOf(src.replace(WELL, `${liner}\n    ${WELL}`));
+    expect(rows(blocked.meta.assumptions)).toMatchObject([
+      { value: { reason: "another upper wall crosses the landing threshold" } },
+    ]);
     // With grid 100 the jamb itself snaps to x = 8900. Probe either side of the boundary.
     const jamb = Math.min(...scene.levels[0]!.openings[0]!.jambs.map(([x]) => x));
     expect(jamb).toBe(8900000);
@@ -464,6 +491,23 @@ describe("one door through both walls", () => {
     expect(solid(mesh, "wall", 2300001)).toBe(false);
     expect(solid(mesh, "wall", 2350001)).toBe(true);
     expect(span(mesh)).toEqual([1084615, 2284615]);
+    expect(solid(mesh, "slab", 2299999)).toBe(false);
+    expect(solid(mesh, "slab", 2300001)).toBe(true);
+    expect(solid(mesh, "slab", 2349999)).toBe(true);
+  });
+
+  it("leaves 290 mm of a thick slab over a door in a 2060 mm wall", () => {
+    const src = house(`${DOOR} head 970`)
+      .replace("thickness 300", "thickness 300 height 2060")
+      .replace("height 2800", "height 2800 slab 300");
+    const mesh = checked(sceneOf(src));
+    expect(span(mesh)).toEqual([1084615, 2054615]);
+    expect(solid(mesh, "wall", 2059999)).toBe(true);
+    expect(solid(mesh, "wall", 2060001)).toBe(false);
+    expect(solid(mesh, "slab", 2059999)).toBe(false);
+    expect(solid(mesh, "slab", 2060001)).toBe(true);
+    expect(solid(mesh, "slab", 2349999)).toBe(true);
+    expect(solid(mesh, "slab", 2060001, 9430000, 400000)).toBe(false);
   });
 
   it("stops one leaf and frame at the underside of the next slab only where it is laid", () => {
@@ -486,6 +530,15 @@ describe("one door through both walls", () => {
     const flush = sceneOf(src.replace("head 4000", "head 3765.385"));
     expect(span(checked(flush))).toEqual([1084615, 4850000]);
     expect(flush.meta.assumptions.some((a) => a.rule === "head-at-slab-above")).toBe(false);
+    const notes = (plan: string) => {
+      const sheet = drawView(plan, { kind: "elevation", side: "top" }, { world: WORLD });
+      if (!sheet.ok) throw new Error(sheet.refusal.message);
+      return sheet.notes.filter((n) => n.en.includes("openings cut short")).map((n) => n.en);
+    };
+    expect(notes(src)).toEqual([
+      "Doors, windows and openings cut short or left out under a pitched roof or the slab above: 1.",
+    ]);
+    expect(notes(src.replace("head 4000", "head 3765.385"))).toEqual([]);
     const thinner = sceneOf(src.replace("slab 300", "slab 250"));
     expect(span(checked(thinner))).toEqual([1084615, 4900000]);
   });
