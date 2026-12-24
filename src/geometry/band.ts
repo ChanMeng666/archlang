@@ -540,8 +540,9 @@ function joinAt(faces: Face[], i: number, j: number, V: Point, h: number, any = 
 /**
  * The corners of one side that a curve cannot be mitred at: where its face would be re-cut too far, or be
  * carried round to a full turn or more, over itself. Each corner is weighed on the faces as they are before
- * any corner is cut, and a face's two ends together, so a wall draws the same from either end: of two corners
- * that carry a face round too far, the one that reaches further goes, or both where they reach as far.
+ * any corner is cut, and a face's two ends together, so a wall with one such curve draws the same from either
+ * end: of two corners that carry a face round too far, the one that reaches further goes, or both where they
+ * reach as far.
  */
 function cutOff(offset: readonly Face[], segs: readonly WallSegment[], joins: number, h: number): Set<number> {
   const out = new Set<number>();
@@ -615,10 +616,9 @@ function overrun(
       ![...M, faceStart(offset[j]!)].every((p) => reaches(prev, "end", p)),
       ![...M, faceEnd(offset[i]!)].every((p) => reaches(next, "start", p)),
     ];
-    // Where two straights of an open run both fall short, the mitre stays: without it a wall of many tiny steps
-    // would be drawn face by face, each crossing all the others.
-    if (curved || joins === segs.length ? short[0] || short[1] || (curved && !mitred) : short[0] !== short[1])
-      out.add(i);
+    // Where two straights both fall short, the mitre stays: without it a wall of many tiny steps would be drawn
+    // face by face, each crossing all the others. In a ring too narrow for its wall, `runsBack` below takes them.
+    if (curved ? short[0] || short[1] || !mitred : short[0] !== short[1]) out.add(i);
   }
   // Cut back from both its ends past its own middle, a face runs backwards: neither cut stands.
   side.faces.forEach((f, i) => {

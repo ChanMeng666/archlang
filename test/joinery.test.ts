@@ -655,6 +655,90 @@ describe("a curve tighter than half its wall is thick", () => {
     }
   });
 
+  it("and a triangle or polygon ring narrower than its wall, either way round and mirrored; a wider one keeps its hole", () => {
+    const rings: Array<[number, number][]> = [
+      [
+        [0, 0],
+        [260, 40],
+        [90, 240],
+      ],
+      [
+        [180, 0],
+        [360, 180],
+        [180, 360],
+        [0, 180],
+      ],
+      [
+        [0, 0],
+        [110, -40],
+        [190, 60],
+        [120, 170],
+        [-10, 130],
+      ],
+    ];
+    for (const ring of rings) {
+      for (const [grow, loops] of [
+        [1, 1],
+        [6, 2],
+      ] as const) {
+        for (const mirror of [1, -1]) {
+          const at = ring.map(([x, y]) => P(mirror * grow * x, grow * y));
+          for (const pts of [at, [...at].reverse()]) {
+            const spec = { thickness: 300, points: [...pts, pts[0]!] };
+            const { outline } = join([spec]);
+            const what = `${ring.length} corners, x${grow}, ${mirror}`;
+            expect(outline, what).toHaveLength(loops);
+            expect(firstHole(spec, outline), what).toBeUndefined();
+          }
+        }
+      }
+    }
+  });
+
+  it("draws a wall and its mirror image alike", () => {
+    const mirrored = (w: WallSpec): WallSpec => {
+      const flip = (p: Point) => P(-p.x, p.y);
+      return {
+        ...w,
+        points: w.points.map(flip),
+        arcs: w.arcs?.map(
+          (a) =>
+            a && {
+              center: flip(a.center),
+              r: a.r,
+              a: flip(a.a),
+              b: flip(a.b),
+              sweep: -a.sweep,
+              start: Math.PI - a.start,
+            },
+        ),
+      };
+    };
+    const area = (w: WallSpec) => join([w]).outline.reduce((n, l) => n + loopArea(l), 0);
+    for (const steps of [
+      [
+        { r: 60, sweep: 90 * RAD },
+        { turn: 100 * RAD, len: 1500 },
+      ],
+      [{ len: 1500 }, { turn: 120 * RAD, len: 100 }, { turn: 60 * RAD, len: 1500 }],
+    ]) {
+      const w = walked(300, 0.4, steps);
+      expect(firstHole(mirrored(w), join([mirrored(w)]).outline)).toBeUndefined();
+      expect(area(mirrored(w))).toBeCloseTo(area(w), 3);
+    }
+  });
+
+  it("leaves a ring of many tiny steps mitred: no more edges than its faces, but for its own sharp ends", () => {
+    for (const step of [100, 10]) {
+      const points = [P(0, 0)];
+      for (let k = 0; k * step < 7000; k++) points.push(P((k + 1) * step, k * step), P((k + 1) * step, (k + 1) * step));
+      points.push(P(0, points[points.length - 1]!.y), P(0, 0));
+      const loops = wallBand({ thickness: 300, points, closed: false }, new PointInterner());
+      expect(loops).toHaveLength(2);
+      for (const l of loops) expect(l.length, `${step}`).toBeLessThanOrEqual(points.length - 1 + 8);
+    }
+  });
+
   it("keeps all of both segments' solid at a sharp corner beside it", () => {
     for (const r of [20, 60, 100, 140]) {
       for (const sweep of [40, 90, 150, 240]) {
