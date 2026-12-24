@@ -220,8 +220,8 @@ interface WallFacts {
   screen?: Screen | null;
 }
 
-/** The most walls, straight and curved, {@link screened} compares one appliance with. Past it, no wall is read as standing
- *  between the two. A count, never a time: an appliance per piece times this is all the work. */
+/** The most walls, straight and curved, {@link screened} compares one appliance with. Past it, no wall
+ *  is read as standing between the two. A count, never a time: the pairs of pieces times this bounds it. */
 export const MAX_SCREEN_WALLS = 8;
 
 /** The walls in one fixture's front: each straight body's corners, as distances ahead of the face and
@@ -594,8 +594,8 @@ export function frontBlockers<T extends FrontOf>(
  * the placement lint rules measure — the terms `W_FURNITURE_WALL_COLLISION`,
  * `W_FURNITURE_OVERLAP`, `W_SWING_OBSTRUCTED`, `W_DOORWAY_BLOCKED`, `W_FURN_CLEARANCE` (both
  * ways), `W_WC_SIDE_CLEARANCE` (both ways), `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW` and
- * `W_HOB_FRIDGE_GAP` (both ways) test, and off every column? `self` is the piece being moved, left out of its own overlap test. Room
- * containment and wall backing are the caller's, because only the caller knows which room
+ * `W_HOB_FRIDGE_GAP` (both ways) test, and off every column? `self` is the piece being moved, left
+ * out of its own overlap test. Room containment and wall backing are the caller's, because only the caller knows which room
  * and which edge it means. Shared by this module's paste and the wall-collision `offset` hint,
  * so neither quotes a position that trades its warning for another.
  */
