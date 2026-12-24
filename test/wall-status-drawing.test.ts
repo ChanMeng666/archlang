@@ -204,7 +204,9 @@ suite("a new wall is drawn solid in the wall pen (SR7.32)", () => {
       const fresh = "  wall id=fresh partition thickness 100 status new { (0,2500) (4000,2500) }";
       const part = `  wall id=part partition thickness 100 { ${other} }`;
       for (const src of bothOrders(fresh, part)) {
-        const closed = src.replace(fresh, fresh.replace(" }", " close }")).replace(part, part.replace(" }", " close }"));
+        const closed = src
+          .replace(fresh, fresh.replace(" }", " close }"))
+          .replace(part, part.replace(" }", " close }"));
         expect(compile(closed).svg).toEqual(compile(src).svg);
       }
     }

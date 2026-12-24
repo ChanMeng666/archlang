@@ -595,7 +595,8 @@ suite("an element the plugin froze is carried like any other", () => {
   }
   place pair() as outer at (1000,0) rotate 90`);
     const plugin = altered("wall", (r) => r, {
-      transform: (el: any, t) => (t.id === "inner.w" ? null : { ...el, id: t.id, points: el.points.map(t.point) }),
+      transform: (el: any, t) =>
+        t.id === "inner.w" ? (null as any) : { ...el, id: t.id, points: el.points.map(t.point) },
     });
     expect(errors(src, [plugin])).toEqual(["E_PLUGIN_SHAPE"]);
     const registry = createRegistry([plugin]);

@@ -753,7 +753,8 @@ suite("the floor lint calls past the roof", () => {
     expect(past(src)[0]!.message).toContain("on the line x 5450 (y 3000 to 3950)");
     expect(fixed(src)).toContain("(5450,3000) (7800,3000) (7800,3900) (5450,3900)");
     // The edge would remove floor under the dormer too.
-    expect(past(src.replaceAll("(3000,3000) (7800", "(2000,3000) (7800").replace("(3000,3900)", "(2000,3900)"))[0]!.fixes).toBeUndefined();
+    const wider = src.replaceAll("(3000,3000) (7800", "(2000,3000) (7800").replace("(3000,3900)", "(2000,3900)");
+    expect(past(wider)[0]!.fixes).toBeUndefined();
   });
 
   it("keeps the wing's own house out of the dormer advice", () => {
