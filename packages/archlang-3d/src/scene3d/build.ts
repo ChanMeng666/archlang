@@ -492,8 +492,9 @@ function wallsAndOpenings(
   tol: number,
   authored: (w: RWall) => { heightAuthored?: true },
   mirroredDoors: ReadonlySet<string> | null,
+  sample?: (p: Point) => void,
 ): { walls: Wall[]; openings: Opening[]; footprint: Ring3[] } {
-  const own = wallOwnership(ir.walls, (loops) => tessellateLoops(loops, tol));
+  const own = wallOwnership(ir.walls, (loops) => tessellateLoops(loops, tol, sample));
   const cutsOf = new Map<number, string[]>();
   const openings: Opening[] = [];
   for (const cut of own.cuts) {
@@ -504,7 +505,7 @@ function wallsAndOpenings(
     const el = byId.get(id);
     const kind =
       op.kind ?? (el?.kind === "door" || el?.kind === "window" || el?.kind === "opening" ? el.kind : "opening");
-    const outer = tessellateLoops([cut.loop], tol)[0] ?? [];
+    const outer = tessellateLoops([cut.loop], tol, sample)[0] ?? [];
     // The core registers every opening with a sill (a window's own, 0 for a door or a cased
     // opening) and a head; an opening without them would be dropped here, which the corpus test
     // turns red by counting the scene's openings against the joinery's cuts.
@@ -662,6 +663,7 @@ function levelOf(
   roofWalls: ReadonlyMap<string, string> | undefined,
   dormered: Dormered | undefined,
   steps: ReadonlyMap<string, StepsFact> | undefined,
+  hasAbove: boolean,
 ): Level {
   const { ir, level } = s;
   const els = ir.elements;
@@ -671,7 +673,21 @@ function levelOf(
   const ownHeight = heightAuthored ?? ((w: RWall, storey: number) => w.height !== storey);
   const authored = (w: RWall): { heightAuthored?: true } =>
     ownHeight(w, ir.storeyHeight) ? { heightAuthored: true } : {};
-  const { walls, openings, footprint } = wallsAndOpenings(ir, byId, tol, authored, mirroredDoors);
+  // Save only the interior chord samples, never the endpoints shared with a straight run.
+  // Every chord has one such point. Ownership visits the same arc on several rings.
+  const samples: Pt[] = [];
+  const seen = new Set<string>();
+  const sample =
+    hasAbove && tol !== DEFAULT_CURVE_TOL_MM
+      ? (p: Point) => {
+          const q = umPoint(p);
+          const key = q.join(",");
+          if (seen.has(key)) return;
+          seen.add(key);
+          samples.push(q);
+        }
+      : undefined;
+  const { walls, openings, footprint } = wallsAndOpenings(ir, byId, tol, authored, mirroredDoors, sample);
   const demolished = demolishedOf(ir, walls, ledger, tol, authored);
   for (const w of demolished) {
     ledger.push({
@@ -778,6 +794,7 @@ function levelOf(
     // The storey's own `level … slab` (card RM6.1b); not written, no key.
     ...(slab !== undefined ? { slab: slabOf(s.level, slab, ledger) } : {}),
     footprint,
+    ...(samples.length ? { wallArcPoints: samples } : {}),
     floors,
     walls,
     ...(demolished.length > 0 ? { demolished } : {}),
@@ -862,6 +879,7 @@ export function assembleScene(
       opts.roofWalls?.[i],
       allowance?.surfaces,
       opts.steps?.[i],
+      i + 1 < storeys.length,
     ),
   );
   // The roof allowances must see the additional wall pieces and upper slots too.
