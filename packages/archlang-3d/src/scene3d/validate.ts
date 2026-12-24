@@ -238,6 +238,7 @@ const level = object(
   {
     name: string,
     slab: slabUm,
+    wallArcPoints: array(pt, 1),
     demolished: array(wall),
     roofWindows: array(object({ id, roof: id, plane: index, footprint: array(pt, 4, 4) }), 1),
     voidRails: array(object({ id, source, ring, edges: array(integer, 1) })),

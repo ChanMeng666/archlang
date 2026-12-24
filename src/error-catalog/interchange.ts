@@ -46,7 +46,7 @@ export const INTERCHANGE_ENTRIES = defineEntries({
   ),
   E_LOCK_UNNAMED: e(
     "`archlang impact --lock` names an element whose id was not written, or no element at all.",
-    "A lock names an element by the `id=` its author wrote. An assigned id (`room_3`, `window_2`, or the internal name of a wall `walls from rooms` derived) shifts when a statement is inserted ahead of it, so a lock on it could follow another element; it is refused. So is a name no element of either version carries, or one that stands only above the lowest storey, which `impact` does not compare yet. Raised by `impact()`, never by `compile()`.",
+    "A lock names an element by the `id=` its author wrote. An assigned id (`room_3`, `window_2`, or the internal name of a wall `walls from rooms` derived) shifts when a statement is inserted ahead of it, so a lock on it could follow another element; it is refused. So is a name no element of either version carries, or one that stands only above the lowest storey, which a lock does not check. Raised by `impact()`, never by `compile()`.",
     "Write `id=<name>` on the element in both versions and lock that name.",
     "window on s at 1200 width 1200   # assigned window_1: archlang impact new.arch --against old.arch --lock window_1: error, write id= first",
   ),

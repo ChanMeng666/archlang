@@ -1090,6 +1090,55 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
   },
   {
+    name: "edit",
+    summary: "change one room's width in the source text, checked against the plan and the locks you name",
+    flags: [
+      {
+        flag: "--room",
+        arg: "<id>",
+        description: "the room, by its written `id=`: a rectangle with its own `at` and `size`, directly in the plan",
+      },
+      {
+        flag: "--set",
+        arg: "<size.w=mm>",
+        description: "the new width between wall centrelines, whole mm in digits only (`size.w=3200`)",
+      },
+      {
+        flag: "--old",
+        arg: "<mm>",
+        description: "the width as written now; refused when the file says another number",
+      },
+      {
+        flag: "--via",
+        arg: "<name>",
+        description:
+          "the top-level `let` the width reads, when it is a name: that `let` changes, and all that reads it can move",
+      },
+      {
+        flag: "--expected-hash",
+        arg: "<sha256>",
+        description:
+          "required: the SHA-256 of the file this change was chosen from, the `source_hash` that `archlang fmt <file.arch> --json` gives without writing; any other bytes are refused with E_STALE_SOURCE (exit 4)",
+      },
+      {
+        flag: "--lock",
+        arg: "<id[,id…]>",
+        description: "written ids that must not change; the edit is refused when one does or cannot be checked",
+      },
+      JSON_FLAG,
+      QUIET_FLAG,
+    ],
+    input: "<file.arch>",
+    output:
+      "the new source on stdout and a report on stderr; the file is never written. Redirect stdout to another file, never onto the plan itself: the shell empties it before it is read. A broken hard `keep` does not stop the edit: the report's first line counts them, also under --quiet, and --json lists them in `impact.keeps.broke`. --json: { ok, written: false, target, reads?, span (UTF-8 bytes), span_unit, old, replacement, source, before_mm, after_mm, impact, locks, source_hash, output_hash }, or { ok: false, written: false, reason, … } with no new source (exit 2)",
+    examples: [
+      {
+        cmd: "archlang edit old.arch --room r_hall --set size.w=3200 --old 3000 --via split --expected-hash <sha256> --lock r_main,w_main --json",
+        note: "widen one room through the `let` its width reads, with two elements that must stay as they are",
+      },
+    ],
+  },
+  {
     name: "impact",
     summary: "change one number: what moved and why, what held, what broke",
     flags: [
@@ -1117,7 +1166,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
     input: "<file.arch|->",
     output:
-      "{ ok, set?, lets, changed[] (each with its `why` dependency chain and `root`; a room also with area_m2 and net_area_m2 { before?, after?, delta } in m² as `describe` gives them, `before` absent when added and `after` when removed, net only when `describe` gives it on each side it is on; the figures follow the row's id, so on a plan whose assigned ids shifted they need not sum to totals.delta), held[], diagnostics: { broke, healed, unchanged_count }, keeps? (when either side declares a keep: { broke, held, healed, added, removed, unchanged_count }, each { keep, grade (or { before, after } when an edit changed it), level?, occurrence, residual_mm: { before, after }, at?, changed, span }; a broken hard keep is reported here, never also under diagnostics), lock? (with --lock: { ok, checked, locked, lowest_only?: string[], violations[] { code, id, kind, change, detail, message, before?, after? (each { span, file? }) }, refused[] { code, id, message, hint, before?, after? } }), totals? (when both sides resolve: the lowest storey's area_m2 and net_area_m2? { before, after, delta }, as changed[] reads that storey), roofs?, roof_windows?, roofs_omitted? (every storey), coverage (per part, the storeys compared on each side, those that were not, and `not_read`), summary } (exit 0 on a report, 2 on a plan that does not parse (`{ ok: false, diagnostics, error_kind }`), a refused --set, or a lock that changed, was refused or could not be checked)",
+      "{ ok, set?, lets, changed[] (each with its `why` dependency chain and `root`; a room also with area_m2 and net_area_m2 { before?, after?, delta } in m² as `describe` gives them, `before` absent when added and `after` when removed, net only when `describe` gives it on each side it is on; the figures follow the row's id, so on a plan whose assigned ids shifted they need not sum to totals.delta), held[], diagnostics: { broke, healed, unchanged_count }, keeps? (when either side declares a keep: { broke, held, healed, added, removed, unchanged_count }, each { keep, grade (or { before, after } when an edit changed it), level?, occurrence, residual_mm: { before, after }, at?, changed, span }; a broken hard keep is reported here, never also under diagnostics), lock? (with --lock: { ok, checked, locked, lowest_only?: string[], violations[] { code, id, kind, change, detail, message, before?, after? (each { span, file? }) }, refused[] { code, id, message, hint, before?, after? } }), totals? (when both sides resolve: the lowest storey's area_m2 and net_area_m2? { before, after, delta }, as changed[] reads that storey), other_storeys? (one entry for each other storey with a changed, held or unknown row, or truncated contacts: { level, changed[], held[], contacts_truncated?, unknown?, totals }), roofs?, roof_windows?, roofs_omitted? (every storey), coverage (per part, the storeys compared on each side, those that were not, and `not_read`), summary } (exit 0 on a report, 2 on a plan that does not parse (`{ ok: false, diagnostics, error_kind }`), a refused --set, or a lock that changed, was refused or could not be checked)",
     examples: [
       {
         cmd: "archlang impact plan.arch --set W=4500 --json",

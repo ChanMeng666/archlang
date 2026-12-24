@@ -90,6 +90,9 @@ it("keeps the gap when two mono-pitches on the same ring give different floor li
 }`;
   expect(of(src)).toHaveLength(1);
   expect(of(src.replace("height 2570 slab", "slab"))).toHaveLength(1);
+  // At 8° the second plane never rises to this floor. Both declaration orders still conflict.
+  expect(of(src.replace("pitch 30", "pitch 8"))).toHaveLength(1);
+  expect(of(src.replace("pitch 37", "pitch 8").replace("pitch 30", "pitch 37"))).toHaveLength(1);
   expect(of(src.replace("    roof overhang 400 wall main rise up pitch 30 eaves 1250", ""))).toEqual([]);
   expect(of(src.replace("pitch 37", "pitch 29").replace("pitch 30", "pitch 37"))).toHaveLength(1);
   for (const turn of [90, 180, 270] as const) {

@@ -6,8 +6,8 @@ Every `archlang` command, flag, format and exit code — generated from the same
 manifest that `archlang manifest --json` serves, so this page cannot fall behind the CLI.
 
 The CLI is ArchLang's **primary agent interface**. Every command takes `--json` (structured
-result on **stdout**, human messages on **stderr**), and every command that reads source
-accepts a file path or `-` for stdin.
+result on **stdout**, human messages on **stderr**), and a command whose input
+shows `-` also reads stdin.
 
 ```bash
 npx -y @chanmeng666/archlang help        # zero-install
@@ -663,11 +663,35 @@ $ archlang reroll plan.arch --json
 $ archlang reroll plan.arch --write --json
 ```
 
+### `archlang edit`
+
+change one room's width in the source text, checked against the plan and the locks you name
+
+**Input:** `<file.arch>` · **Output:** the new source on stdout and a report on stderr; the file is never written. Redirect stdout to another file, never onto the plan itself: the shell empties it before it is read. A broken hard `keep` does not stop the edit: the report's first line counts them, also under --quiet, and --json lists them in `impact.keeps.broke`. --json: { ok, written: false, target, reads?, span (UTF-8 bytes), span_unit, old, replacement, source, before_mm, after_mm, impact, locks, source_hash, output_hash }, or { ok: false, written: false, reason, … } with no new source (exit 2)
+
+| Flag | Does |
+| --- | --- |
+| `--room <id>` | the room, by its written `id=`: a rectangle with its own `at` and `size`, directly in the plan |
+| `--set <size.w=mm>` | the new width between wall centrelines, whole mm in digits only (`size.w=3200`) |
+| `--old <mm>` | the width as written now; refused when the file says another number |
+| `--via <name>` | the top-level `let` the width reads, when it is a name: that `let` changes, and all that reads it can move |
+| `--expected-hash <sha256>` | required: the SHA-256 of the file this change was chosen from, the `source_hash` that `archlang fmt &lt;file.arch&gt; --json` gives without writing; any other bytes are refused with E_STALE_SOURCE (exit 4) |
+| `--lock <id[,id…]>` | written ids that must not change; the edit is refused when one does or cannot be checked |
+| `--json` | structured result on stdout, messages on stderr |
+| `--quiet, -q` | suppress human messages on stderr |
+
+**Examples**
+
+```bash
+# widen one room through the `let` its width reads, with two elements that must stay as they are
+$ archlang edit old.arch --room r_hall --set size.w=3200 --old 3000 --via split --expected-hash <sha256> --lock r_main,w_main --json
+```
+
 ### `archlang impact`
 
 change one number: what moved and why, what held, what broke
 
-**Input:** `<file.arch|->` · **Output:** { ok, set?, lets, changed[] (each with its `why` dependency chain and `root`; a room also with area_m2 and net_area_m2 { before?, after?, delta } in m² as `describe` gives them, `before` absent when added and `after` when removed, net only when `describe` gives it on each side it is on; the figures follow the row's id, so on a plan whose assigned ids shifted they need not sum to totals.delta), held[], diagnostics: { broke, healed, unchanged_count }, keeps? (when either side declares a keep: { broke, held, healed, added, removed, unchanged_count }, each { keep, grade (or { before, after } when an edit changed it), level?, occurrence, residual_mm: { before, after }, at?, changed, span }; a broken hard keep is reported here, never also under diagnostics), lock? (with --lock: { ok, checked, locked, lowest_only?: string[], violations[] { code, id, kind, change, detail, message, before?, after? (each { span, file? }) }, refused[] { code, id, message, hint, before?, after? } }), totals? (when both sides resolve: the lowest storey's area_m2 and net_area_m2? { before, after, delta }, as changed[] reads that storey), roofs?, roof_windows?, roofs_omitted? (every storey), coverage (per part, the storeys compared on each side, those that were not, and `not_read`), summary } (exit 0 on a report, 2 on a plan that does not parse (`{ ok: false, diagnostics, error_kind }`), a refused --set, or a lock that changed, was refused or could not be checked)
+**Input:** `<file.arch|->` · **Output:** { ok, set?, lets, changed[] (each with its `why` dependency chain and `root`; a room also with area_m2 and net_area_m2 { before?, after?, delta } in m² as `describe` gives them, `before` absent when added and `after` when removed, net only when `describe` gives it on each side it is on; the figures follow the row's id, so on a plan whose assigned ids shifted they need not sum to totals.delta), held[], diagnostics: { broke, healed, unchanged_count }, keeps? (when either side declares a keep: { broke, held, healed, added, removed, unchanged_count }, each { keep, grade (or { before, after } when an edit changed it), level?, occurrence, residual_mm: { before, after }, at?, changed, span }; a broken hard keep is reported here, never also under diagnostics), lock? (with --lock: { ok, checked, locked, lowest_only?: string[], violations[] { code, id, kind, change, detail, message, before?, after? (each { span, file? }) }, refused[] { code, id, message, hint, before?, after? } }), totals? (when both sides resolve: the lowest storey's area_m2 and net_area_m2? { before, after, delta }, as changed[] reads that storey), other_storeys? (one entry for each other storey with a changed, held or unknown row, or truncated contacts: { level, changed[], held[], contacts_truncated?, unknown?, totals }), roofs?, roof_windows?, roofs_omitted? (every storey), coverage (per part, the storeys compared on each side, those that were not, and `not_read`), summary } (exit 0 on a report, 2 on a plan that does not parse (`{ ok: false, diagnostics, error_kind }`), a refused --set, or a lock that changed, was refused or could not be checked)
 
 | Flag | Does |
 | --- | --- |
@@ -752,8 +776,8 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 
 | Flag | Does |
 | --- | --- |
-| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 202 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 202 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 44 KB; errors = the diagnostic catalog, 94 KB) |
+| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 204 KB bundle (default, unchanged) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 204 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 46 KB; errors = the diagnostic catalog, 94 KB) |
 | `--for <topic,…>` | print only these parts of the spec (at most 8, comma-separated): a section (rules, start, structure, clauses, scripting, keywords, cli, examples) or one Elements line by its keyword (door, furniture, …); an unknown name lists every topic and the nearest spelling |
 | `--json` | structured result on stdout, messages on stderr |
 
@@ -766,7 +790,7 @@ $ archlang context
 # one screen for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes
 $ archlang context --level starter
 
-# just the diagnostic catalog (94 KB) — read one section instead of paying for the whole 202 KB bundle
+# just the diagnostic catalog (94 KB) — read one section instead of paying for the whole 204 KB bundle
 $ archlang context --section errors
 
 # just the door and furniture lines of the spec, when a plan needs them and the starter does not say

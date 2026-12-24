@@ -1,7 +1,8 @@
 /** A door belongs to the storey it is written on. Only its cut continues upstairs (RM9.481). */
 import type { RWall } from "@chanmeng666/archlang";
 import { RoofCuts, roofField, roofsOver, wallFollows } from "../mesh/roof.js";
-import { boxOf, planArea, type Rect, rectPolygon, slabBottom, slabPlan } from "../mesh/slab.js";
+import { boxOf, planArea, type Rect, rectPolygon, slabPlan } from "../mesh/slab.js";
+import { slabBottom } from "./slab-height.js";
 import { roundUm, um } from "../units.js";
 import type { Storey } from "./build.js";
 import type { Assumption, Level, Opening, Polygon, Pt, Ring3, StairLanding, Wall } from "./types.js";
@@ -178,12 +179,22 @@ function continuation(
   cuts: DoorCuts,
 ): { wall: Wall; slot: Opening } | string | undefined {
   if (!cuts.charge(walls.length)) return LIMIT;
+  let empty: { wall: Wall; slot: Opening } | undefined;
   for (const [k, w] of walls.entries()) {
     if (!cuts.charge(w.points.length)) return LIMIT;
     const line = alignedRun(w, o, host.thickness);
     const wall = upper.walls[k]!;
-    if (line !== undefined) return { wall, slot: upperSlot(o, wall, line) };
+    if (line === undefined) continue;
+    const slot = upperSlot(o, wall, line);
+    // An already open lining can be the first aligned run. Prefer the wall
+    // still needing a cut. A lone existing opening keeps its conflict check.
+    if (!wall.cuts.length) return { wall, slot };
+    const solid = covered(cuts.slot(slot), wall.body, cuts);
+    if (solid === undefined) return LIMIT;
+    if (solid) return { wall, slot };
+    empty ??= { wall, slot };
   }
+  if (empty) return empty;
   return projecting ? undefined : MISSING;
 }
 
@@ -239,7 +250,7 @@ export function openLandingDoors(levels: Level[], storeys: readonly Storey[], le
           if (!cuts.charge(upper.walls.length)) return LIMIT;
           for (const wall of upper.walls) {
             if (wall === match?.wall) continue;
-            const hit = covered(passage, wall.footprint, cuts);
+            const hit = covered(passage, wall.body, cuts);
             if (hit === undefined) return LIMIT;
             if (hit) return match ? "another upper wall crosses the landing threshold" : MISSING;
           }
@@ -258,6 +269,24 @@ export function openLandingDoors(levels: Level[], storeys: readonly Storey[], le
           const hit = covered(passage, next, cuts);
           if (hit === undefined) return LIMIT;
           if (hit) limit = slabBottom(third, upper) - lv.elevation;
+        }
+        // A wall body excludes every cut. Only a clear passage from the floor
+        // to the required height leaves the second wall open across this band.
+        if (head > 0 && upper.walls.length > (match ? 1 : 0)) {
+          if (!cuts.charge(upper.openings.length)) return LIMIT;
+          for (const other of upper.openings) {
+            if (other.host === match?.wall.id) continue;
+            if (
+              other.kind === "opening" &&
+              !fromBelow(other) &&
+              other.sill === 0 &&
+              other.head >= Math.min(o.head, limit) - rise
+            )
+              continue;
+            const hit = cuts.shared(passage, cuts.slot(other));
+            if (hit === undefined) return LIMIT;
+            if (hit > 0) return match ? "another upper wall crosses the landing threshold" : MISSING;
+          }
         }
         if (match) {
           const { wall, slot } = match;

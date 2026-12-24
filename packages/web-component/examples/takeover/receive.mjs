@@ -96,16 +96,89 @@ function listUnder(text, heading) {
 
 const sources = new Map(); // hash → { source, file }
 const facts = {}; // chosen (a hash), by, agreement, confirmed (words with no measure), open
+/** What the files say was agreed and this script cannot hold a plan against: `{ words, why, from }`. */
+const unmeasured = [];
+/** The original words of every condition a file carries: measured or not, changed or withdrawn since. */
+const carried = new Set();
+const withdrawn = new Set();
+const isMin = (n) => typeof n === "number" && Number.isFinite(n) && n >= 0;
+/** An intent file, the CLI's own format: each minimum with its basis and the words it came from. */
+function readIntent(intent, from) {
+  const skip = (words, why) => unmeasured.push({ words: words ?? "no words given", why, from });
+  const agreed = [];
+  for (const [key, value] of Object.entries(intent)) {
+    if (key !== "roomDimensions") skip(value?.source ?? key, `nothing here measures ${key}`);
+    else
+      for (const { room, ...bands } of value)
+        for (const [name, band] of Object.entries(bands)) {
+          const words = band?.source ?? `${name} of ${room}`;
+          carried.add(words);
+          if (name !== "clearSpanMm") skip(words, `nothing here measures ${name} of ${room}`);
+          else {
+            if (isMin(band.min)) agreed.push({ room, minMm: band.min, words, from });
+            if (band.max !== undefined) skip(words, `nothing here measures the maximum of ${room}`);
+            else if (!isMin(band.min)) skip(words, `it gives no figure for ${room}`);
+          }
+        }
+  }
+  return agreed;
+}
+/** The conditions of a receipt, with the person's last word on each. */
+function readConditions(conditions, from) {
+  const agreed = [];
+  for (const { words, measure, revised } of conditions) {
+    carried.add(words);
+    if (revised?.to === "withdrawn") {
+      withdrawn.add(words);
+      continue;
+    }
+    const minMm = revised?.to.minMm ?? measure?.minMm;
+    const why = !measure
+      ? "it says nothing about how it is measured"
+      : measure.basis !== "shorter-clear-span"
+        ? `nothing here measures “${measure.basis}”`
+        : isMin(minMm)
+          ? undefined
+          : `it gives no figure for ${measure.room}`;
+    if (why) unmeasured.push({ words: revised?.words ?? words, why, from });
+    else
+      agreed.push({
+        room: measure.room,
+        ...(measure.storey === undefined ? {} : { storey: measure.storey }),
+        minMm,
+        words,
+        ...(revised ? { revised: revised.words } : {}),
+        from,
+      });
+  }
+  return agreed;
+}
+/**
+ * Take in what one more file says was agreed. Files that say the same say it once. No file outranks
+ * another, so where two give one room different minimums both are kept and the difference is asked about.
+ */
+function agree(conditions) {
+  const known = facts.agreement ?? [];
+  const added = conditions.filter((c) => {
+    const same = known.filter((k) => k.room === c.room && k.storey === c.storey);
+    if (same.some((k) => k.minMm === c.minMm)) return false;
+    for (const k of same)
+      unmeasured.push({
+        words: c.revised ?? c.words,
+        why: `${c.from} gives ${c.room} ${c.minMm} mm and ${k.from} gives it ${k.minMm} mm`,
+        from: c.from,
+      });
+    return true;
+  });
+  facts.agreement = [...known, ...added];
+}
 for (const file of readdirSync(at("handover")).sort()) {
   const text = read(at("handover", file));
   const add = (source) => sources.has(sha256(source)) || sources.set(sha256(source), { source, file });
   if (file.endsWith(".arch")) add(text);
   if (file.endsWith(".html")) for (const s of inlineSources(text)) add(s);
   if (file.endsWith(".json")) {
-    // An intent file, the CLI's own format: the minimum, its basis and the words it came from.
-    facts.agreement ??= (JSON.parse(text).roomDimensions ?? []).flatMap((d) =>
-      d.clearSpanMm ? [{ room: d.room, minMm: d.clearSpanMm.min, words: d.clearSpanMm.source, from: file }] : [],
-    );
+    agree(readIntent(JSON.parse(text), file));
   }
   if (!file.endsWith(".md")) continue;
   for (const s of blocks(text, "arch")) add(s);
@@ -118,24 +191,32 @@ for (const file of readdirSync(at("handover")).sort()) {
     if (r.kind !== "archlang-agreement-receipt") continue;
     add(r.parent.source);
     facts.chosen ??= r.parent.ref.sourceHash;
-    facts.agreement ??= r.conditions
-      .filter((c) => c.measure?.basis === "shorter-clear-span" && c.revised?.to !== "withdrawn")
-      .map((c) => ({
-        room: c.measure.room,
-        minMm: c.revised?.to.minMm ?? c.measure.minMm,
-        words: c.words,
-        ...(c.revised ? { revised: c.revised.words } : {}),
-        from: file,
-      }));
+    agree(readConditions(r.conditions, file));
   }
 }
+
+// One file still asks for what another says a person withdrew: a question, and nothing to refuse a plan for.
+facts.agreement = facts.agreement?.filter((c) => {
+  if (!withdrawn.has(c.words)) return true;
+  unmeasured.push({
+    words: c.words,
+    why: `${c.from} asks for it and another file says it was withdrawn`,
+    from: c.from,
+  });
+  return false;
+});
+// A request's words that no condition carries: agreed, and measured by nothing.
+if (carried.size || unmeasured.length)
+  for (const words of facts.confirmed ?? [])
+    if (!carried.has(words)) unmeasured.push({ words, why: "no file says how it is measured", from: null });
 
 const parent = sources.get(facts.chosen);
 const asks = [];
 if (!parent) asks.push("which-plan");
 if (!facts.by) asks.push("who-chose");
 // Words alone are not a measure: a script cannot turn them into one, and must not guess the room.
-if (!facts.agreement?.length) asks.push(facts.confirmed?.length ? "how-it-is-measured" : "what-was-agreed");
+if (unmeasured.length) asks.push("how-it-is-measured");
+else if (!facts.agreement?.length) asks.push(facts.confirmed?.length ? "how-it-is-measured" : "what-was-agreed");
 if (!facts.open) asks.push("what-is-open");
 
 // ---------------------------------------------------------------------------------------
@@ -153,26 +234,42 @@ async function judge(path) {
   const measures = v?.intent?.measures ?? [];
   const mm = [];
   if (!v) unsettled.push("the check gave no answer");
-  else if (measures.length === 0) refused.push("the plan does not resolve");
+  else if (measures.length === 0 || (v.diagnostics ?? []).some((d) => d.severity === "error"))
+    refused.push("the plan does not resolve");
+  const where = (n) => (n === undefined ? "" : ` on storey ${n}`);
   measures.forEach((m, i) => {
-    const { room, minMm } = facts.agreement[i];
-    mm.push(m.measured?.[0] ?? null);
-    if (m.pass === false) refused.push(`${room} is short of ${minMm} mm`);
-    else if (m.pass !== true) unsettled.push(`${room} was not measured`);
+    const { room, minMm, storey } = facts.agreement[i];
+    // The CLI binds an id on whatever storey has it, and binds none that several storeys have.
+    const bound = m.measured && (storey === undefined || m.level === storey);
+    mm.push(bound ? m.measured[0] : null);
+    if (!bound)
+      unsettled.push(
+        `${room}${where(storey)} was not measured${(m.reason ?? m.clearSpanIssue) ? `: ${m.reason ?? m.clearSpanIssue}` : ""}`,
+      );
+    else if (!m.pass) refused.push(`${room}${where(storey)} is short of ${minMm} mm`);
+    if (m.reason === "room-ambiguous" && storey === undefined) return;
     // The plan has to go on saying it: a minimum that is gone cannot stop the edit after this one.
     const states = (v.keeps ?? []).some(
       (k) =>
-        k.grade === "hard" && k.keep.startsWith(`min clear ${room} `) && k.measured_mm - k.residual_mm >= minMm - 1e-3,
+        k.grade === "hard" &&
+        k.keep.startsWith(`min clear ${room} `) &&
+        (storey === undefined || k.level === storey) &&
+        k.measured_mm - k.residual_mm >= minMm - 1e-3,
     );
-    if (!states) refused.push(`the plan does not state ${room} ${minMm}`);
+    if (!states) refused.push(`the plan does not state ${room}${where(storey)} ${minMm}`);
   });
   if (!compared?.json?.ok) unsettled.push("what else changed was not compared");
-  else {
-    const { diagnostics, keeps } = compared.json;
-    for (const d of diagnostics.broke) unsettled.push(`new: ${d.code}`);
-    // `impact` lists a broken `keep` here and never among the diagnostics.
-    for (const k of keeps?.broke ?? []) unsettled.push(`it breaks its own keep ${k.keep}`);
-  }
+  else for (const d of compared.json.diagnostics.broke) unsettled.push(`new: ${d.code}`);
+  // Every `keep` the plan breaks, and not only those `impact` finds newly broken: one the chosen plan
+  // broke already, or one on a host without a comparison, is as broken.
+  const broken = (keeps) => keeps.map((k) => `it breaks its own keep ${k.keep}${where(k.level)}`);
+  unsettled.push(
+    ...new Set([
+      ...broken(compared?.json?.keeps?.broke ?? []),
+      ...broken((v?.keeps ?? []).filter((k) => k.holds === false)),
+    ]),
+  );
+  for (const c of unmeasured) unsettled.push(`not checked: “${c.words}” (${c.why})`);
   return {
     verdict: refused.length ? "refuse" : unsettled.length ? "ask" : "accept",
     mm,
@@ -186,6 +283,7 @@ const report = {
   by: facts.by ?? null,
   agreement: facts.agreement ?? null,
   confirmed: facts.confirmed ?? null,
+  unmeasured,
   open: facts.open ?? null,
   asks,
   verdicts: {},

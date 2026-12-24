@@ -195,6 +195,40 @@ describe("archlang mcp server", () => {
     expect(Array.isArray(intent.feedback)).toBe(true);
   });
 
+  it("validate returns each bound size's figure, its residual and what it reads", async () => {
+    const client = await connect();
+    const source = `plan "W" {
+  wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+  room id=r at (0,0) size 4000x3000 label "Room"
+}
+`;
+    const intent = {
+      roomDimensions: [
+        {
+          room: "r",
+          widthMm: { min: 4000, source: "4 m on centrelines" },
+          clearSpanMm: { min: 2900, source: "2.9 m clear" },
+        },
+        { room: "gone", clearSpanMm: { min: 1000, source: "1 m clear" } },
+      ],
+    };
+    const out = payload(await client.callTool({ name: "validate", arguments: { source, intent } }));
+    const got = out.intent as { measures: Record<string, unknown>[]; scope: { bases: Record<string, unknown>[] } };
+    expect(got.measures).toMatchObject([
+      { path: "/roomDimensions/0/widthMm", unit: "mm", measured: [4000], residual: [0], pass: true },
+      { path: "/roomDimensions/0/clearSpanMm", unit: "mm", measured: [2800], residual: [-100], pass: false },
+      { path: "/roomDimensions/1/clearSpanMm", reason: "room-not-found", pass: false },
+    ]);
+    expect(got.measures[2]).not.toHaveProperty("measured");
+    // Each figure's basis stands under the same path.
+    const bases = new Map(got.scope.bases.map((b) => [b.path, b.reads]));
+    expect(bases.get("/roomDimensions/0/clearSpanMm")).toContain("between wall faces");
+    expect(bases.get("/roomDimensions/0/widthMm")).toContain("centreline");
+    // Nothing bound, no key.
+    const plain = payload(await client.callTool({ name: "validate", arguments: { source, intent: { rooms: 1 } } }));
+    expect("measures" in (plain.intent as object)).toBe(false);
+  });
+
   it("validate fails when a gating intent assertion is missed", async () => {
     const client = await connect();
     const out = payload(await client.callTool({ name: "validate", arguments: { source: TINY, intent: { rooms: 3 } } }));

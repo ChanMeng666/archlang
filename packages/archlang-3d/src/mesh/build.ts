@@ -108,6 +108,7 @@
  * The ground round the building is the viewer's, never a node (`GROUND_PLANE`, `materials.ts`); the
  * ledger says so.
  */
+import { SLAB_MM, slabBottom, slabTooThick } from "../scene3d/slab-height.js";
 import { fromBelow, threshold } from "../scene3d/landing-doors.js";
 import { outdoorReach } from "../scene3d/steps.js";
 import {
@@ -120,7 +121,6 @@ import {
   TRIM_MATERIAL,
   wordFinish,
 } from "../materials.js";
-import { CASING_REACH_UM } from "../scene3d/dormers.js";
 import { GROUND_Z_RULES } from "../scene3d/ground.js";
 import { FLOOR_LIFT_UM, FLOOR_OVERLAP_MIN_UM2, overlapArea, overlapTest } from "../scene3d/overlap.js";
 import type { Assumption, Level, Polygon, Pt, Roof, Scene3D, Stair, Um } from "../scene3d/types.js";
@@ -161,21 +161,20 @@ import {
   cornersOf,
   extentOf,
   isPost,
+  isSliver,
   overWall,
   planArea,
   POST_REACH,
   inRing,
   lessVoids,
   rectPolygon,
-  SLAB_MM,
-  slabBottom,
-  slabTooThick,
   type SlabSplit,
   slabRegion,
   slabPlan,
 } from "./slab.js";
 import { BYPASS_LEAF_MM, glazedPanel, slidLeaves } from "./door-slide.js";
 import { storeyTrim, type TrimInput } from "./openings.js";
+import { slabOver } from "./stair-rail-slab.js";
 import { railObstacles, STAIR_DETAIL, stairDetail, stairParts, winderSlabDepth } from "./stair.js";
 import { assumedHeight, flatHeight, type FlatHeight, gapUnder, ROOF_MM } from "./flat-roof.js";
 import {
@@ -586,14 +585,6 @@ const openingCloses = (o: Level["openings"][number], tread: number): boolean =>
 
 /** A casing over less than this (µm², 1 mm²) of what stands under the slab above only touches it. */
 const TOUCH_UM2 = 1e6;
-/** `ring` with every corner moved {@link CASING_REACH_UM} further from `centre`. */
-const grown = (ring: readonly Pt[], centre: Pt): Pt[] =>
-  ring.map((p) => {
-    const [dx, dy] = [p[0] - centre[0], p[1] - centre[1]];
-    const k = 1 + CASING_REACH_UM / (Math.hypot(dx, dy) || 1);
-    return [Math.round(centre[0] + dx * k), Math.round(centre[1] + dy * k)];
-  });
-
 /** Two edges this near (µm) one line are on it: each end was rounded to the micrometre. */
 const LEVEL_UM = 3;
 
@@ -761,7 +752,13 @@ class Chimneys extends Map<Roof["ring"], Chimney[]> {
   readonly lights = new RoofCuts();
   readonly opened = new Map<Roof["ring"], Light[]>();
   /** What stands under the storey above, and its cuts (`SlabCuts`). */
-  readonly atSlab = new SlabCuts();
+  readonly atSlab: SlabCuts;
+  /** What a stair's railing may spend reading the slab above (card RM9.288), apart, so no wall's cut runs short of it. */
+  readonly atRail = new SlabCuts();
+  constructor(curveTolMm?: number) {
+    super();
+    this.atSlab = new SlabCuts(curveTolMm);
+  }
 }
 
 const FRAME_RULE = "roof-window-frame-default";
@@ -1142,13 +1139,13 @@ function laidSlab(lv: Level, below: Level | undefined, covering: readonly Overhe
   // Where a roof carried onto this storey is lower than the slab, or than the finish on it, neither may come
   // out of it (card RM9.380): the slab stops under the roof there and the finish is left out.
   const proud = proudUnder(lv, covering, region, bottom - lv.elevation, cuts);
-  const split = cutToRoof(proud, lv, ledger, "slab", "slab", pieces, 0);
+  const cut = roofCut(proud, 0);
+  const split = cut.layer(pieces);
+  if (!retained.length) cut.record(lv, ledger, "slab", "slab");
   const foot = split.under.length && proud ? [...split.clear, ...proud.wedge(split.under)] : pieces;
   // A raised underside does not stop the walls below at the ordinary slab bottom.
-  const overDoors = retained.map(({ bottom, parts }) => ({
-    bottom,
-    ...cutToRoof(proud, lv, ledger, "slab", "slab", parts, 0),
-  }));
+  const overDoors = retained.map(({ bottom, parts }) => ({ bottom, ...cut.layer(parts) }));
+  if (retained.length) cut.record(lv, ledger, "slab", "slab");
   return { ...split, bottom, proud, pieces, foot, ledger, clearDoors, overDoors };
 }
 
@@ -1218,39 +1215,41 @@ function proudUnder(
   );
 }
 
-/** A slab's or a finish's pieces, their top `level` µm over the floor, cut to the roofs carried onto the storey. */
-function cutToRoof(
-  proud: Proud | undefined,
-  lv: Level,
-  ledger: Assumption[],
-  kind: "slab" | "floor",
-  id: string,
-  polys: readonly Polygon[],
-  level: number,
-): SlabSplit {
-  const split: SlabSplit = { under: [], clear: [] };
+/** All layers of one slab (or one finish) have the same top. Keep their separate
+ * undersides for the solids, but measure and name the roof cuts together once. */
+function roofCut(proud: Proud | undefined, level: number) {
+  const under: Polygon[] = [];
   let whole = false;
-  for (const p of polys) {
-    const s = proud ? proud.split(p, level) : { under: [], clear: [p] };
-    if (!s) whole = true;
-    split.under.push(...(s?.under ?? []));
-    split.clear.push(...(s?.clear ?? [p]));
+  function layer(polys: readonly Polygon[]): SlabSplit {
+    const split: SlabSplit = { under: [], clear: [] };
+    for (const p of polys) {
+      const s = proud ? proud.split(p, level) : { under: [], clear: [p] };
+      if (!s) whole = true;
+      else if (s.under.length) {
+        split.under.push(...s.under);
+        under.push(...s.under);
+      }
+      split.clear.push(...(s?.clear ?? [p]));
+    }
+    return split;
   }
-  const row = (value: Assumption["value"], provenance: "default" | "derived", rule: string) =>
-    ledger.push({ kind, id, field: `cut(L${lv.level})`, value, provenance, rule });
-  if (proud && split.under.length)
-    row(
-      {
-        area_mm2: Math.round(planArea(split.under) / (MM * MM)),
-        roofs: proud.roofs(split.under, level).join(" "),
-        // The viewer's walk reads the rooms as declared.
-        ...(kind === "floor" ? { walk_mode: "still walked on" } : {}),
-      },
-      "derived",
-      `${kind}-cut-under-carried-roof`,
-    );
-  if (whole) row("not cut to the roof carried onto this storey", "default", `${kind}-not-cut-under-carried-roof`);
-  return split;
+  function record(lv: Level, ledger: Assumption[], kind: "slab" | "floor", id: string) {
+    const row = (value: Assumption["value"], provenance: "default" | "derived", rule: string) =>
+      ledger.push({ kind, id, field: `cut(L${lv.level})`, value, provenance, rule });
+    if (proud && under.length)
+      row(
+        {
+          area_mm2: Math.round(planArea(under) / (MM * MM)),
+          roofs: proud.roofs(under, level).join(" "),
+          // The viewer's walk reads the rooms as declared.
+          ...(kind === "floor" ? { walk_mode: "still walked on" } : {}),
+        },
+        "derived",
+        `${kind}-cut-under-carried-roof`,
+      );
+    if (whole) row("not cut to the roof carried onto this storey", "default", `${kind}-not-cut-under-carried-roof`);
+  }
+  return { layer, record };
 }
 
 /** A placed piece `by` µm higher. */
@@ -1444,7 +1443,9 @@ function levelNodes(
         provenance: "default",
         rule: "floor-finish-default",
       });
-    const { clear } = cutToRoof(proud, lv, ledger, "floor", f.id, pieces, z0 - e + FLOOR_FINISH_MM * MM);
+    const cut = roofCut(proud, z0 - e + FLOOR_FINISH_MM * MM);
+    const { clear } = cut.layer(pieces);
+    cut.record(lv, ledger, "floor", f.id);
     finishes.set(f, proud ? clear : [f.polygon]);
     node(
       "floor",
@@ -1476,7 +1477,7 @@ function levelNodes(
   const filled = above !== undefined && slabTooThick(above, lv);
   const laidAbove = above && (ceiling > 0 || filled) ? (slabs[at + 1] as () => LaidSlab)() : undefined;
   const slabAbove = laidAbove?.foot ?? [];
-  const { atSlab } = chimneys;
+  const { atSlab, atRail } = chimneys;
   /**
    * A closed stack that the slab above was declared over and the roof left a part of: it stops whole. One side of it
    * alone would go up through the roof, open on the slab's side.
@@ -1510,16 +1511,36 @@ function levelNodes(
     });
   };
   /** A piece of a wall's plan: whether it stands under the slab above, or free of the storey above. */
-  type Piece = { poly: Polygon; stop: boolean; free?: boolean };
+  type Piece = { poly: Polygon; stop: boolean; free?: boolean; graze?: boolean };
+  // A narrow contact stops its own wall solid, but cannot lower the whole opening.
+  const stopsHead = (x: Piece): boolean => x.stop && !x.graze;
   /** A plan cut along the slab's edge, `null` when it cannot be. */
-  const cutAtSlab = (p: Polygon): Piece[] | null => {
-    const s = atSlab.cut(p, slabAbove);
-    return s && [...s.clear.map((poly) => ({ poly, stop: false })), ...s.under.map((poly) => ({ poly, stop: true }))];
+  const cutAtSlab = (
+    p: Polygon,
+    kind: "wall" | "column" | "opening" | "trim" = "wall",
+    region: readonly Polygon[] = slabAbove,
+  ): Piece[] | null => {
+    const samples = kind === "wall" || kind === "opening" ? lv.wallArcPoints : undefined;
+    const s = atSlab.cut(p, region, "slab", samples);
+    if (!s) return null;
+    const partial = (kind === "opening" || kind === "trim") && s.clear.length > 0 && s.under.length > 0;
+    if (partial && !atSlab.charge(s.under.length)) return null;
+    const down: Piece[] = [];
+    for (const poly of s.under) {
+      if (partial && !atSlab.charge(poly.outer.length + (poly.holes?.length ?? 0))) return null;
+      if (partial && !atSlab.charge(cornersOf([poly]))) return null;
+      const graze =
+        partial &&
+        (planArea([poly]) <= FLOOR_OVERLAP_MIN_UM2 ||
+          isSliver(poly, s.arcUnder?.has(poly) ? atSlab.curveTolMm : undefined));
+      down.push({ poly, stop: true, graze });
+    }
+    return [...s.clear.map((poly) => ({ poly, stop: false })), ...down];
   };
   /** {@link cutAtSlab} for the column `id`: whole when nothing reaches the slab, and, with a row, when it is not cut. */
   const splitAtSlab = (id: string, poly: Polygon): Piece[] => {
     const before = atSlab.refused;
-    const cut = ceiling <= 0 ? undefined : cutAtSlab(poly);
+    const cut = ceiling <= 0 ? undefined : cutAtSlab(poly, "column");
     if (cut === null) notCut("column", id, "slab", atSlab.refused !== before);
     return cut ?? [{ poly, stop: false }];
   };
@@ -1542,9 +1563,9 @@ function levelNodes(
       under += own;
     }
     if (!(under > FLOOR_OVERLAP_MIN_UM2)) return undefined;
-    const body = w.body.map(cutAtSlab);
-    const cuts = cut.map((o) => cutAtSlab({ outer: o.cut }));
-    const plan = w.footprint.map(cutAtSlab);
+    const body = w.body.map((p) => cutAtSlab(p));
+    const cuts = cut.map((o) => cutAtSlab({ outer: o.cut }, "opening"));
+    const plan = w.footprint.map((p) => cutAtSlab(p));
     if ([...body, ...cuts, ...plan].some((p) => p === null)) return null;
     const stands = (ps: Array<Piece[] | null>): Piece[] => ps.flatMap((p) => p ?? []);
     return {
@@ -1822,6 +1843,14 @@ function levelNodes(
   const hostOf = new Map(lv.walls.map((w) => [w.id, w] as const));
   const obstacles = climbs.length ? railObstacles(lv, (n) => atSlab.charge(n)) : undefined;
   const stairFloor = e + FLOOR_FINISH_MM * MM;
+  // The slab above and its finish, which a stair's railing stands clear of (card RM9.288).
+  const overRails =
+    climbs.length && above && laidAbove
+      ? [
+          { foot: slabAbove, bottom: laidAbove.bottom },
+          ...laidAbove.overDoors.map((x) => ({ foot: [...x.clear, ...x.under], bottom: x.bottom })),
+        ].map((x) => slabOver(x.foot, x.bottom, above.elevation + FLOOR_FINISH_MM * MM, (n) => atRail.charge(n)))
+      : [];
   // The probe a stair's balustrade asks (card RM8.6): is this plan point inside a wall's body or a
   // column of the storey, or in an opening that closes the wall beside the tread there (`openingCloses`)?
   // A wall that ends lower than the tread is beside nothing: a low one, or one the roof cuts.
@@ -1901,7 +1930,16 @@ function levelNodes(
         });
       return closes;
     };
-    const solid = stairDetail(s, stairFloor, rise, solidAt);
+    const solid = stairDetail(s, stairFloor, rise, solidAt, overRails);
+    if (solid?.slabUnread)
+      ledger.push({
+        kind: "stair",
+        id: s.id,
+        field: "balustrade_at_slab",
+        provenance: "default",
+        value: "not moved clear of the slab above: exceeds the geometry budget",
+        rule: "stair-rail-slab-unread",
+      });
     if (probeLimit)
       ledger.push({
         kind: "stair",
@@ -2283,10 +2321,10 @@ function levelNodes(
         if (parted.get(w.id)?.body.some((x) => x.stop && solid(x).high === ceiling)) partLedger();
         followLedger("wall", w.id, Math.min(high, ...tops.map((t) => t.low)), high);
         for (const o of cut) {
-          const low = Math.min(...cutOf(o).map((x) => solid(x).low));
+          const low = Math.min(...cutOf(o).map((x) => solid(x.graze ? { ...x, stop: false } : x).low));
           topOver.set(o.id, low);
           if (o.head > low && o.on?.top === undefined)
-            lowered(o, low, (stop || cutOf(o).some((x) => x.stop)) && low === ceiling ? "slab-above" : "roof");
+            lowered(o, low, (stop || cutOf(o).some(stopsHead)) && low === ceiling ? "slab-above" : "roof");
         }
         return [w.id, high] as const;
       }
@@ -2294,7 +2332,7 @@ function levelNodes(
       if (!stop && !split) return [w.id, w.height] as const;
       if (split) partLedger();
       else stopLedger("wall", w.id);
-      const below = stop ? cut : cut.filter((o) => cutOf(o).some((x) => x.stop));
+      const below = stop ? cut : cut.filter((o) => cutOf(o).some(stopsHead));
       if (split) for (const o of below) topOver.set(o.id, ceiling);
       for (const o of below) if (o.head > ceiling && o.on?.top === undefined) lowered(o, ceiling, "slab-above");
       return [w.id, split ? w.height : ceiling] as const;
@@ -2367,7 +2405,8 @@ function levelNodes(
         if (!o) continue;
         const low = closed.has(id) ? 0 : (hostTop(o) ?? height);
         for (const x of cutOf(o)) {
-          if (Math.min(o.sill, low) > 0) shells.push(prism(x.poly, e, e + Math.min(o.sill, low)));
+          const sill = Math.min(o.sill, low, x.stop ? ceiling : Infinity);
+          if (sill > 0) shells.push(prism(x.poly, e, e + sill));
           const from = Math.min(o.head, low);
           const lintel = buildPart(x, from, o.id);
           shells.push(...lintel.shells);
@@ -2392,7 +2431,8 @@ function levelNodes(
       // An opening that is not built is wall from the floor up: no sill, and its lintel from nothing.
       const head = closed.has(id) ? 0 : Math.min(o.head, hostTop(o) ?? o.head);
       for (const x of cutOf(o)) {
-        if (Math.min(o.sill, head) > 0) shells.push(prism(x.poly, e, e + Math.min(o.sill, head)));
+        const sill = Math.min(o.sill, head, x.stop ? ceiling : Infinity);
+        if (sill > 0) shells.push(prism(x.poly, e, e + sill));
         // Fill the slab band over a short door, retaining any taller projecting host.
         const end =
           o.on?.top !== undefined && above && !o.on.slab
@@ -2444,7 +2484,6 @@ function levelNodes(
   // The trim (card RM8.6, `openings.ts`): every opening's at once, so it never depends on the order
   // the plan writes them in (RM8.6b), round the storey's walls, columns, doorways and furniture,
   // each piece of furniture at the heights it is built to below (RM8.6b n3).
-  const dormers = covering.flatMap((r) => (r.planes ?? []).flatMap((p) => (p.dormer ? [{ outer: p.ring }] : [])));
   const unreadTrim = new Set<string>();
   const trimInputs: TrimInput[] = lv.openings.flatMap((o) => {
     const host = hostOf.get(o.host);
@@ -2452,14 +2491,15 @@ function levelNodes(
     // The lining and casing belong to the one door below, across both storeys.
     if (o.on?.top !== undefined) {
       const top = o.on.top;
-      return [{ o, t: host.thickness, head: Math.min(o.head, top), top, topAt: () => top }];
+      return [
+        { o, t: host.thickness, head: Math.min(o.head, top), top, topAt: () => ({ height: top, under: "slab above" }) },
+      ];
     }
     const head = Math.min(o.head, hostTop(o) ?? o.head);
     const to = following.get(o.host);
-    // A casing reaches past the cut on every side: under a slope it ends below the lowest top there.
-    const reach = { outer: grown(o.cut, o.centre) };
-    const kept =
-      cutOf(o).every((x) => x.free) && to ? pieceFollow({ poly: reach, stop: false, free: true }, to, 0) : to;
+    // The lining is inside the cut. Legs, bars and sill pieces each have their own footprint.
+    const top = hostTop(o) ?? host.height;
+    const kept = to && cutOf(o).every((x) => x.free) ? { ...to, cap: undefined } : to;
     const fallback = () => {
       if (!unreadTrim.has(o.id))
         ledger.push({
@@ -2473,44 +2513,47 @@ function levelNodes(
       unreadTrim.add(o.id);
       return head;
     };
-    const lowest = (p: Polygon): number | undefined => {
+    const lowest = (p: Polygon, wallBand: () => Polygon): number | undefined => {
       if (!field || !to) return;
       const local = probe?.([p]);
       if (local === undefined) return fallback();
-      return local ? local.solid(p, 0, e, { ...kept, thickness: to.thickness }).low : kept?.outside;
+      return local ? local.solid(p, 0, e, { ...kept, thickness: to.thickness, wallBand }).low : kept?.outside;
     };
-    const meets = (p: Polygon, region: readonly Polygon[]): boolean => {
+    const meets = (p: Polygon, region: readonly Polygon[], slab = false): boolean => {
       for (const q of region) {
         const area = atSlab.shared(p, q);
         if (area === undefined) {
           fallback();
           return true;
         }
-        if (area > TOUCH_UM2) return true;
+        if (area <= TOUCH_UM2) continue;
+        if (!slab) return true;
+        // Measure the union so adjacent fragments of one real contact stay together.
+        const pieces = cutAtSlab(p, "trim", region);
+        if (!pieces) {
+          fallback();
+          return true;
+        }
+        return pieces.some(stopsHead);
       }
       return false;
     };
-    // Beside a wall dormer (card RM9.430) the wall has two heights: the top is the one over the cut, and each piece of
-    // trim has its own.
-    const stepped = field && to && meets(reach, dormers);
-    const wallTop = lowest(stepped ? { outer: o.cut } : reach) ?? wallHeight.get(o.host) ?? host.height;
-    const top = cutOf(o).some((x) => x.stop) ? Math.min(ceiling, wallTop) : wallTop;
-    // Beside the cut and proud of it, the trim stops under the slab above too, and at the part of its
-    // wall that does.
     const parts = parted.get(o.host);
     const plan = host.height > ceiling ? (parts?.plan ?? []) : undefined;
     const body = parts?.body ?? [];
     if (!atSlab.charge(body.length)) fallback();
     if (unreadTrim.has(o.id)) return [];
     const ledges = body.some((x) => x.free) ? overhead : [];
-    const level = (p: Polygon): number => {
-      if (plan && (meets(p, plan) || meets(p, slabAbove))) return Math.min(ceiling, top);
-      return meets(p, ledges) ? Math.min(host.height, top) : top;
+    const topAt = (p: Polygon, wallBand: () => Polygon) => {
+      const slab = plan && (meets(p, plan, true) || meets(p, slabAbove, true));
+      const limit = slab ? ceiling : meets(p, ledges) ? host.height : Infinity;
+      const roof = lowest(p, wallBand);
+      return {
+        height: Math.min(limit, roof ?? top),
+        under: roof !== undefined && roof < limit ? "roof" : "slab above",
+      };
     };
-    if (!stepped) return [{ o, t: host.thickness, head, top, topAt: level }];
-    const topAt = (p: Polygon): number => Math.min(level(p), lowest(p) ?? top);
-    const lowUnder = (p: Polygon): string => (topAt(p) < level(p) ? "roof" : "slab above");
-    return [{ o, t: host.thickness, head, top, topAt, lowUnder }];
+    return [{ o, t: host.thickness, head, top, topAt }];
   });
   // An opening that is not built is wall to its neighbours' trim.
   const site =
@@ -3996,7 +4039,8 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   // on this storey or one above must stand clear of (card RM9.134).
   const guards: Guard[] = [];
   const top = scene.levels.length - 1;
-  const chimneys = new Chimneys();
+  const tol = scene.meta.params?.curveTolMm;
+  const chimneys = new Chimneys(typeof tol === "number" && Number.isFinite(tol) && tol > 0 ? tol : undefined);
   // Each storey's slab is asked for by the storey below too, which stops its walls at it.
   const slabCuts = new ThresholdCuts();
   const slabs = scene.levels.map((lv, i) => {

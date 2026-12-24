@@ -59,6 +59,20 @@ suite("openings paired by a number that shifted (RM9.491)", () => {
     );
   });
 
+  it("marks them on another storey, and says so once", () => {
+    const storeys = (upper: string[], lower: string[] = []) =>
+      plan(`level 1 { ${[ROOM, NORTH, ...lower].join("\n")} }`, `level 2 { ${[ROOM, NORTH, ...upper].join("\n")} }`);
+    const r = impact(storeys([door(4000), door(8000)]), storeys([door(2000), door(4000), door(8000)]));
+    expect(r.changed).toEqual([]);
+    expect(r.other_storeys!.map((s) => s.level)).toEqual([2]);
+    const doors = r.other_storeys![0]!.changed.filter((c) => c.kind === "door");
+    expect(doors.map((c) => c.by_number)).toEqual([true, true, true]);
+    expect(r.summary.filter((l) => l.includes("write id= on them"))).toHaveLength(1);
+    // Written ids, or numbers that did not shift: nothing is marked.
+    const still = impact(storeys([door(4000)]), storeys([door(4500)]));
+    expect(still.other_storeys![0]!.changed.some((c) => c.by_number)).toBe(false);
+  });
+
   it("marks none where the numbers did not shift, or the ids are written", () => {
     // One moved, and one put in after the others.
     expect(rows([door(4000), door(8000)], [door(4000), door(9000)])).toEqual([["door_2", "moved", undefined]]);

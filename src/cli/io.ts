@@ -147,7 +147,7 @@ export interface Args {
   only?: string;
   /** `--reissue`: (finish) allow `paper`/`scale` to be replaced when the drawing does not fit them. */
   reissue?: boolean;
-  /** `--expected-hash <sha256>`: (fix/finish/repair/fmt/reroll) refuse unless the input's bytes hash to this. */
+  /** `--expected-hash <sha256>`: (fix/finish/repair/fmt/reroll, required by edit) refuse unless the input's bytes hash to this. */
   expectedHash?: string;
   /** `--from-json`: (compile) read the input as Plan JSON (RPLAN shape), not `.arch`. */
   fromJson?: boolean;
@@ -167,7 +167,7 @@ export interface Args {
   stage?: string;
   /** `--at <byteOffset>`: (complete) source offset to list completions at. */
   at?: number;
-  /** `--room <id[,id…]>`: (describe) keep only these rooms and what touches them. */
+  /** `--room <id[,id…]>`: (describe) keep only these rooms and what touches them; (edit) the one room to change. */
   room?: string;
   /** `--zone <path[,path…]>`: (describe) keep only these declared zones' rooms. */
   zone?: string;
@@ -181,11 +181,15 @@ export interface Args {
   code?: string;
   /** `--severity <error|warning>`: (lint/validate) DISPLAY-filter diagnostics — never gating. */
   severity?: string;
-  /** `--set NAME=value`: (impact) override a top-level `let` and compare before/after. */
+  /** `--set NAME=value`: (impact) override a top-level `let` and compare before/after; (edit) `size.w=<mm>`. */
   set?: string;
+  /** `--old <mm>`: (edit) the width written now. */
+  old?: string;
+  /** `--via <name>`: (edit) the top-level `let` the width reads. */
+  via?: string;
   /** `--against <old.arch>`: (impact) compare the input against this older file. */
   against?: string;
-  /** `--lock <id[,id…]>`: (impact) ids that must not change between the sides (exit 2 if one did). */
+  /** `--lock <id[,id…]>`: (impact/edit) ids that must not change between the sides (exit 2 if one did). */
   lock?: string;
   /** `--level <starter|full>`: (context) the starter screen or the whole bundle. (Every other command reads `--level <n>` as `level`.) */
   contextLevel?: string;
@@ -203,6 +207,8 @@ export interface Args {
   importRoot?: string;
   /** `--help`/`-h`: print the command's help instead of running it (handled in `runCli`). */
   help?: boolean;
+  /** Value-taking flags given more than once (the last value stands): `edit` refuses them. */
+  repeatedFlags?: string[];
   /** Tokens that look like flags but this command does not accept — `main` exits 3 on any. */
   unknownFlags?: string[];
 }
@@ -251,6 +257,8 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--charset": { key: "charset", kind: "string" },
   "--profile": { key: "profile", kind: "string" },
   "--overlay": { key: "overlay", kind: "string", valueRequired: true, repeatable: true },
+  "--old": { key: "old", kind: "string" },
+  "--via": { key: "via", kind: "string" },
   "--room": { key: "room", kind: "string" },
   "--zone": { key: "zone", kind: "string" },
   "--select": { key: "select", kind: "string" },
@@ -348,6 +356,8 @@ export function parseArgs(argv: string[], command?: ManifestCommand): Args {
         // not fall back to printing the full bundle).
         const refusable = spec !== base || base?.valueRequired === true;
         const prev = base?.repeatable === true ? bag[spec.key] : undefined;
+        if (base?.repeatable !== true && Object.hasOwn(bag, spec.key))
+          res.repeatedFlags = [...(res.repeatedFlags ?? []), name];
         bag[spec.key] =
           spec.kind === "number"
             ? Number(raw)

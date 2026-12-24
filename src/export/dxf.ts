@@ -1618,9 +1618,16 @@ function writeAreaNote(out: DxfBuilder, scene: Scene, note: string): Box | undef
 
 /**
  * Render a {@link Scene} as an ASCII DXF document string.
- * Set `roomAreas` on a Scene returned by compile or toScene to add one closed
- * centreline polyline per room on A-AREA. A copied or deserialized Scene lacks
- * the original room shapes. ARCHLANG XDATA holds the JSON pair [id, label].
+ * Set `roomAreas` to add one closed centreline polyline per room on A-AREA.
+ * ARCHLANG XDATA holds the JSON pair [id, label]. Export the original Scene
+ * from compile or toScene, or recompile the source to recover the room shapes.
+ * They are keyed by Scene identity. A spread, structured clone or JSON copy
+ * loses them and the non-enumerable parts that make dimensions editable.
+ * A sheet note can survive copying even when neither survives.
+ *
+ * The file omits A-AREA entirely when the option is off, the Scene has no
+ * original rooms, or the rooms and their edges exceed the export step budget.
+ * On budget exhaustion even the loops already computed are discarded.
  */
 export function toDxf(scene: Scene, options: { roomAreas?: boolean } = {}): string {
   const b = new DxfBuilder(new Set<string>(), undefined, scene.sizes.hatchGap);
@@ -1674,7 +1681,7 @@ export function toDxf(scene: Scene, options: { roomAreas?: boolean } = {}): stri
   const layers = layerRows(b.used).map((layer) => ({ layer, handle: h.next() }));
   // Allocate the optional note last, so existing entity and table handles keep their identities.
   const footer = new DxfBuilder(b.used, undefined, scene.sizes.hatchGap);
-  const note = scene[AREA_BASIS_NOTE];
+  const note = scene[AREA_BASIS_NOTE] ?? ((scene.walls ?? scene.hatches) as { areaBasisNote?: string })?.areaBasisNote;
   const sheet = note ? writeAreaNote(footer, scene, note) : undefined;
   footer.pair(0, "ENDSEC");
   const endEntities = placeEntities(footer.toString(), ids.modelRecord, h);

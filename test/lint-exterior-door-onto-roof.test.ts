@@ -93,6 +93,13 @@ suite(CODE, () => {
     expect(of(edge(3201)).map((d) => d.level)).toEqual([2]);
   });
 
+  it("a two-point run exactly under the outside probe does not make a roof", () => {
+    const run = "    wall exterior thickness 100 { (2000,3200) (4000,3200) close }";
+    const src = edge(3199).replace("    room id=hall", run + "\n    room id=hall");
+    expect(of(src.replace("4000,3200) close", "4000,3200)"))).toEqual([]);
+    expect(of(src)).toEqual([]);
+  });
+
   it("reads the lower storey's exterior ring, not only its rooms", () => {
     // Level 1's room covers its back 3000 mm only; the point outside `d_out` is inside its ring.
     const src = CASE.replace("size 6000x5000", "size 6000x3000").replace(

@@ -452,7 +452,8 @@ function changedFindings(report, raw, statements) {
  * its finding goes because nothing judged it. The package does not export which family a code belongs
  * to, so any family's skip counts. `widthOnly` is the caller's word that the edit changes one door's width in
  * place and nothing else (`previewEdit()` proves it first): that carries nothing into another room, so
- * what it cures is listed as fixed. `report.changed` cannot say so: it covers the lowest storey only, and
+ * what it cures is listed as fixed. `report.changed` cannot say so: it is the lowest storey's (the others are in
+ * `report.other_storeys`), and
  * calls a door that moved as it widened a resize.
  */
 function fixedOrSkipped(report, unchecked, widthOnly) {

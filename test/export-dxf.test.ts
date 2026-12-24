@@ -7,7 +7,8 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "../src/parser.js";
 import { resolve } from "../src/ir.js";
-import { toScene } from "../src/scene-build.js";
+import { areaRooms, toScene } from "../src/scene-build.js";
+import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { DXF_LINEWEIGHTS, type LayerPen, dxfLineweight, layerPenMm, toDxf } from "../src/export/dxf.js";
 import { boxesMeet, inkExtent, textBox } from "../src/text-layout.js";
 import { inkWidth } from "../src/text-metrics.js";
@@ -32,6 +33,46 @@ import {
 } from "./helpers/dxf.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
+it("keeps each page's area basis when a structured clone has its nodes mapped and filtered", () => {
+  const page = (note: string) =>
+    compile(
+      `plan "P" { sheet text { area_basis "${note}" } wall partition thickness 200 { (0,0) (900,0) } room at (0,0) size 3000x3000 }`,
+    ).scene!;
+  const a = page("Room outlines");
+  const b = page("Measured area");
+  for (const scene of [a, b]) {
+    const copy = structuredClone(scene);
+    copy.nodes = copy.nodes.map((n) => ({ ...n })).filter((n) => n.prim.t !== "text");
+    expect(copy.nodes.length).toBeLessThan(scene.nodes.length);
+    expect(JSON.stringify(copy)).toEqual(JSON.stringify({ ...scene, nodes: copy.nodes }));
+    const note = scene === a ? "Room outlines" : "Measured area";
+    expect(toDxf(copy).split(note)).toHaveLength(2);
+  }
+});
+
+it("keeps a wall-free page's note after a lower level exhausted the stamp allowance", () => {
+  const src = `plan "Stamps" {
+  units mm
+  sheet text { area_basis "Room outlines" }
+  level 1 {
+    room at (0,0) size 50000x3000
+    for i in 0..220 {
+      wall partition thickness 100 { (100 + i * 200,0) (100 + i * 200,3000) }
+    }
+  }
+  level 2 {
+    room at (0,0) size 3000x3000 label "Study"
+  }
+}`;
+  const page = compile(src).pages!.find((p) => p.level === 2)!.scene;
+  expect(page.walls).toBeUndefined();
+  expect(toDxf(page).split("Room outlines")).toHaveLength(2);
+  const copy = structuredClone(page);
+  expect(JSON.stringify(copy)).toEqual(JSON.stringify(page));
+  copy.nodes = copy.nodes.filter((n) => n.prim.t !== "text");
+  expect(toDxf(copy).split("Room outlines")).toHaveLength(2);
+}, 30_000);
+
 const studio = readFileSync(join(__dirname, "..", "examples", "studio.arch"), "utf8");
 const dxfSource = readFileSync(join(__dirname, "..", "src", "export", "dxf.ts"), "utf8");
 
@@ -1184,6 +1225,34 @@ describe("DXF layer lineweights (group 370)", () => {
 });
 
 describe("DXF centreline measurements (RM9.47)", () => {
+  it("exports a whole set or none when the last room costs one step too many", () => {
+    const src = `plan "Budget" {
+      room id=a at (0,0) size 3000x4000
+      room id=b at (3000,0) size 3000x4000
+      dim (0,0)->(6000,0)
+    }`;
+    const scene = toScene(structuredClone(resolve(parse(src).plan!).ir));
+    const plain = toDxf(scene);
+    const complete = toDxf(scene, { roomAreas: true });
+    expect(dxfEntities(complete).filter((e) => e.layer === "A-AREA")).toHaveLength(2);
+    expect(dxfEntities(plain).filter((e) => e.type === "DIMENSION")).toHaveLength(1);
+    expect(toDxf(scene, { roomAreas: false })).toBe(plain);
+    // Two rooms prepaid, then four edges + one for a. The sparse ring must
+    // be refused at its length, before any vertex can be read or allocated.
+    areaRooms(scene)![1]!.poly = new Array(MAX_EVAL_STEPS - 7);
+    expect(toDxf(scene, { roomAreas: true })).toBe(plain);
+    expect(toDxf(compile(src, { noCache: true }).scene!, { roomAreas: true })).toBe(complete);
+  }, 30_000);
+
+  it("keeps a valid empty drawing free of room metadata", () => {
+    const scene = compile('plan "Empty" { }').scene!;
+    const file = toDxf(scene, { roomAreas: true });
+    expect(file).toBe(toDxf(scene));
+    expect(file).not.toContain("A-AREA");
+    expect(file).not.toContain(SHEET_WORDS.area_basis);
+    expect(dxfEntities(file).some((e) => e.type === "DIMENSION")).toBe(false);
+  });
+
   it("adds a closed A-AREA entity per room while retaining every existing entity", () => {
     const src = `plan "Areas" {
       units mm

@@ -4,6 +4,10 @@
 
 ### Added
 
+- `assumptions` says when a narrow gap is why roof polygons were not read over a room (card RM9.505, #2065, reported by
+  SunboX): `roof-polygon-gap` names the room, the storey of the roofs, the roofs beside the gap, its width and where it
+  is widest. It covers gaps of at most 20 mm, such as a valley leaves whose corners were rounded, when closing them
+  would be enough for the roofs to cover the room. The model does not change.
 - A flight that writes its `risers` (`flight … risers <n>`, card RM9.501, #2262) is built with that many, the one
   onto the landing or floor at its head included, so a flight can have a single tread. Stairs without the word build
   as before.
@@ -120,6 +124,19 @@
 
 ### Fixed
 
+- A stair's handrail and newels no longer run into the slab of the storey above where its opening is as large as the
+  stair (card RM9.288). They stand inside the edge of the opening, so the last steps up to the floor keep their
+  railing. Where the opening is missing or smaller than the stair, the railing still passes through the slab, as the
+  steps do. If the slab is too large to read, the railing is not moved and the ledger says so
+  (`stair-rail-slab-unread`).
+- A slab grazing a jamb no longer lowers the whole opening or removes its sill and board. Only strips
+  along arc chords use the selected curve tolerance. Scene3D v1 records optional `Level.wallArcPoints`
+  for such cuts at non-default tolerances. Each face of a doorway fits its casing to the slab and roof
+  above. A lower roof outside the room leaves the trim intact even at a flush inside corner.
+  Window sills and boards check their spans as well as their ends, and name an obstructing roof.
+  A landing door can use a clear passage through a second upper wall. A refused continuation no longer
+  opens automatically. A slab cut by a carried roof gets one cut area including the part over a short
+  landing door (RM9.291).
 - When a section or elevation omits a pitched roof, the opening count includes a passage named after its
   rooms if its entire wall disappears. A door that loses only the casing above its head no longer counts
   as cut short. Where the assumed flat roof follows a convex curved wall, different divisions of the

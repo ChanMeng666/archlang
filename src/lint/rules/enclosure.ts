@@ -748,7 +748,9 @@ const CAP_OF: Readonly<Record<WallFacesRefused["refused"], EnclosureBudgetCap>> 
 const FACES = new WeakMap<ResolvedPlan | LintContext, WallFaces | WallFacesRefused | null>();
 const readFaces = (ctx: LintContext): WallFaces | WallFacesRefused | null => {
   const { ir } = ctx;
-  const key = ctx.building.roofs?.() === "plan-budget" ? ctx : ir;
+  // The base reading may fit even when the wing pass in nonRoomCover does not.
+  const roofs = ctx.building.roofs?.();
+  const key = typeof roofs === "string" || roofs?.floor().stop ? ctx : ir;
   // The budget is charged against everything the two rules will measure: the cover each face is
   // measured against (rooms, surfaces, voids, runs) and the rooms measured against the faces.
   if (!FACES.has(key)) FACES.set(key, wallFaces(ir.walls, [...ctx.rooms, ...nonRoomCover(ctx)], ctx.rooms));
