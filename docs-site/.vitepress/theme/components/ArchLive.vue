@@ -51,7 +51,7 @@ const example = !props.b64 && typeof props.src === "object" ? props.src : null;
 // no server markup. Its drawing and compressed link are made on activation.
 const galleryId = example ? `example-${props.page}` : undefined;
 const served = galleryId && typeof document !== "undefined" ? document.getElementById(galleryId) : null;
-const labels = example?.labels ?? served?.querySelector(".archlive-svg span")?.textContent;
+const labels = ref(example?.labels ?? served?.querySelector(".archlive-svg span")?.textContent);
 const initial = typeof props.src === "string" ? props.src : props.src?.source ?? "";
 const source = ref((props.b64 ? decodeB64(props.b64) : initial).trim());
 // What the drawing is compiled from: the source, 150 ms after the last keystroke (U11), so typing
@@ -114,6 +114,16 @@ function activate(event?: Event): void {
 onMounted(() => {
   mounted.value = true;
   if (!preview.value || !widget.value) return;
+  const name = props.page;
+  if (name && !labels.value) {
+    // In-site navigation has no SSR labels. All previews share one lazy module.
+    // If it fails, the image, facts, links and activation still work.
+    void import("../examples-labels.js")
+      .then(({ default: text }: { default: Record<string, string> }) => {
+        if (preview.value) labels.value = text[name];
+      })
+      .catch(() => {});
+  }
   // Tab may have landed before Vue installed the focus listener.
   if (document.activeElement === plainEl.value || typeof IntersectionObserver === "undefined") return activate();
   observer = new IntersectionObserver(
@@ -321,12 +331,14 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
     </div>
     <div class="archlive-preview">
       <div v-if="preview" class="archlive-svg">
+        <!-- Set loading before src. On Forward, Chromium can otherwise start
+             every distant request while Vue is creating the images. -->
         <img
+          loading="lazy"
           :src="`/examples/${page}.svg`"
           width="800"
           :style="{ aspectRatio: preview.aspectRatio }"
           :alt="`Floor plan (${facts})`"
-          loading="lazy"
         />
         <span v-if="labels" class="visually-hidden">{{ labels }}</span>
       </div>

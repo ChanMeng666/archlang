@@ -40,7 +40,7 @@ export function doorSummaries(
       ...(d._relation ? { relation: relationText(d._relation) } : {}),
       ...(d.doorKind !== undefined ? { kind: d.doorKind } : {}),
       ...(d.slide === "both" ? { slide: "both" as const } : {}),
-      ...(d.on ? { on: d.on } : {}),
+      ...(d.on ? { on: { ...d.on } } : {}),
       ...(heights && d.sill !== undefined
         ? { sill: atMicron(d.sill), head: atMicron(d.head), level: atMicron(floor + d.sill) }
         : heights
