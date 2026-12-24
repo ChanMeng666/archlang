@@ -1,8 +1,9 @@
 /** A door belongs to the storey it is written on. Only its cut continues upstairs (RM9.481). */
+import * as core from "@chanmeng666/archlang";
 import type { RWall } from "@chanmeng666/archlang";
 import { RoofCuts, roofField, roofsOver, wallFollows } from "../mesh/roof.js";
 import { boxOf, planArea, type Rect, rectPolygon, SLAB_MM, slabPlan } from "../mesh/slab.js";
-import { roundUm, um } from "../units.js";
+import { um } from "../units.js";
 import type { Storey } from "./build.js";
 import type { Assumption, Level, Opening, Polygon, Ring3, StairLanding, Wall } from "./types.js";
 
@@ -26,41 +27,16 @@ class DoorCuts extends RoofCuts {
 const LIMIT = "exceeds the geometry budget";
 const MISSING = "could not cut both jambs in one aligned upper wall segment";
 
-/** The core admits a landing door on a straight, axis-aligned segment only. Match the actual
- * run, in either direction, including the closing segment. Wall ids need not match across levels. */
-function spans(w: RWall, o: Opening): boolean {
-  const [p, q] = o.jambs;
-  const u = p[0] === q[0] ? 1 : 0;
-  const v = u === 0 ? 1 : 0;
-  const across = v === 0 ? "x" : "y";
-  const along = u === 0 ? "x" : "y";
-  const n = w.points.length;
-  for (let i = 0; i < (w.closed ? n : n - 1); i++) {
-    if (w.arcs?.[i]) continue;
-    const a = w.points[i]!;
-    const b = w.points[(i + 1) % n]!;
-    if (um(a[across]) !== p[v] || um(b[across]) !== p[v]) continue;
-    if (
-      um(Math.min(a[along], b[along])) <= Math.min(p[u], q[u]) &&
-      um(Math.max(a[along], b[along])) >= Math.max(p[u], q[u])
-    )
-      return true;
-  }
-  return false;
-}
-
 /** The door removes the upper wall's own thickness. A window, even with a higher sill,
  * or an existing passage owns its full slot. Do not union openings or leave half a cut. */
-function cutWall(upper: Level, wall: Wall, o: Opening, head: number, cuts: DoorCuts): string | undefined {
-  const [p, q] = o.jambs;
-  const dx = p[0] === q[0] ? wall.thickness / 2 : 0;
-  const dy = p[1] === q[1] ? wall.thickness / 2 : 0;
-  const slot = rectPolygon([
-    roundUm(Math.min(p[0], q[0]) - dx),
-    roundUm(Math.min(p[1], q[1]) - dy),
-    roundUm(Math.max(p[0], q[0]) + dx),
-    roundUm(Math.max(p[1], q[1]) + dy),
-  ]);
+function cutWall(
+  upper: Level,
+  wall: Wall,
+  o: Opening,
+  slot: Polygon,
+  head: number,
+  cuts: DoorCuts,
+): string | undefined {
   if (!cuts.charge(upper.openings.length + wall.body.length)) return LIMIT;
   for (const other of upper.openings) {
     const overlap = cuts.shared(slot, cuts.slot(other));
@@ -127,13 +103,21 @@ function continueAbove(
   head: number,
   cuts: DoorCuts,
 ): number | string {
+  // An older core cannot resolve a landing door. Keep it loadable for ordinary plans.
+  const slotOf = (core as Partial<typeof core>).landingDoorSlot;
+  if (!slotOf) return MISSING;
+  const [a, b] = o.jambs;
+  const p = { x: a[0] / 1000, y: a[1] / 1000 };
+  const q = { x: b[0] / 1000, y: b[1] / 1000 };
   if (!cuts.charge(walls.length)) return LIMIT;
   for (const [k, w] of walls.entries()) {
     if (!cuts.charge(w.points.length)) return LIMIT;
-    if (!spans(w, o)) continue;
+    const slot = slotOf(w, p, q);
+    if (!slot) continue;
     const wall = upper.walls[k]!;
     if (head > wall.height) return "the upper wall does not reach the head";
-    return cutWall(upper, wall, o, head, cuts) ?? wall.height;
+    const [x0, y0, x1, y1] = slot;
+    return cutWall(upper, wall, o, rectPolygon([um(x0), um(y0), um(x1), um(y1)]), head, cuts) ?? wall.height;
   }
   return MISSING;
 }
