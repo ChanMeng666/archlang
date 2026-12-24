@@ -9,7 +9,7 @@ import { SECTION_WAIST_MM } from "../mesh/stair.js";
 import { isRoofWindow, ROOF_BUILDUP_MM } from "../mesh/roof.js";
 import { type Band, bandsOf, classOf, rawEnvelope, type View } from "./envelope.js";
 import type { LeftStair } from "./foot.js";
-import { linesOf, SMOOTH_DEG, type ViewLine } from "./lines.js";
+import { linesOf, type SameArc, SMOOTH_DEG, type ViewLine } from "./lines.js";
 
 export interface SectionView {
   view: View;
@@ -157,7 +157,7 @@ export const windowsIn = (solids: readonly Solid[]): Set<string> =>
  * What `view` shows of the plan whose mesh and solids were collected (`collectMesh`). Of a plan with a pitched roof it
  * is the view without it, everything under it stopped at one height; `withRoofs` gives the plan the roof is drawn of.
  */
-export function sectionView(of: CollectedMesh, view: View): SectionView {
+export function sectionView(of: CollectedMesh, view: View, sameArc?: SameArc): SectionView {
   const raw = rawEnvelope(of.solids, view);
   const bands = bandsOf(raw);
   // A stair is drawn in a view where a cell of it shows; one hidden behind a wall is neither drawn nor left out.
@@ -169,7 +169,7 @@ export function sectionView(of: CollectedMesh, view: View): SectionView {
   return {
     view,
     bands,
-    lines: linesOf(raw),
+    lines: linesOf(raw, sameArc),
     assumptions: [...of.mesh.assumptions, ...viewLedger(of, raw.left ?? [], draws)],
   };
 }

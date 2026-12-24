@@ -13,7 +13,7 @@ import { drawView, type DrawnView, MAX_VIEW_LOOKS, SIDES, type ViewAsk } from ".
 import { num, xml } from "../src/drawing/svg.js";
 import { viewLooks } from "../src/section/envelope.js";
 import { sectionView } from "../src/section/view.js";
-import { EXAMPLES_LIST, REPO, WORLD } from "./corpus.js";
+import { EXAMPLES_LIST, REPO, STRESS_PLANS, WORLD } from "./corpus.js";
 import { crowded, framedAt, leftEnd, levelMarks, readSheet } from "./drawing-oracle.js";
 
 /**
@@ -244,6 +244,27 @@ const plain = (head: string, body = ""): string => `plan "P" { units mm
 const english = (d: DrawnView): string[] => d.notes.map((n) => n.en);
 
 describe("the ground", () => {
+  it("the veranda posts and fence reach the ground 150 mm below the floor", () => {
+    const source = sourceOf("veranda")
+      .replace("units mm", "units mm site { ground -150 }")
+      .replace(
+        "column id=vp1",
+        `outdoor paving id=path at (6000,15000) size 2000x2000
+    fence id=f post { (6000,18000) (8000,18000) }
+    column id=vp1`,
+      );
+    const sheet = draw(source, elevation("south"));
+    expect(sheet.assumptions.some((a) => a.rule === "section-omits-below-slab")).toBe(false);
+    // One post hides another from this side. Check all five in the solids passed to the view.
+    const solids = vi.mocked(sectionView).mock.calls.at(-1)?.[0].solids ?? [];
+    const feet = solids.filter((s) => s.z0 === -150_000);
+    expect(new Set(feet.filter((s) => s.kind === "column").map((s) => s.id))).toEqual(
+      new Set(["vp1", "vp2", "vp3", "vp4", "vp5"]),
+    );
+    expect(feet.filter((s) => s.kind === "fence" && s.id === "f")).toHaveLength(2);
+    expect(solids.find((s) => s.id === "path")).toMatchObject({ z0: -200_000, z1: -150_000 });
+  });
+
   it("a building wholly under it is refused, from a side and from a section in front", () => {
     const front = "section A (-1000,7000)->(9000,7000) look north";
     for (const [src, ask] of [
@@ -920,6 +941,45 @@ describe("what the sheet says", () => {
   });
 });
 
+describe("the eave over a curved wall", () => {
+  const aquarium = sourceOf("aquarium");
+  // Read horizontal strokes by height above ground, in plan millimetres.
+  function widths(source: string, side: (typeof SIDES)[number]) {
+    const sheet = readSheet(draw(source, elevation(side)).svg);
+    const ground = sheet.lines.find((l) => l.layer === "ground")?.y0 as number;
+    return (name: string, mm: number) =>
+      sheet.lines
+        .filter((l) => l.name === name && l.y0 === l.y1 && Math.round((ground - l.y0) * sheet.denom) === mm)
+        .map((l) => Math.round((l.x1 - l.x0) * sheet.denom));
+  }
+
+  it("two facetings of the same convex arc leave no seam, including on the turned plan", () => {
+    const turned = aquarium.replace("north up", "north right");
+    for (const [source, side] of [
+      [aquarium, "south"],
+      [aquarium, "east"],
+      [turned, "north"],
+      [turned, "east"],
+    ] as const) {
+      const at = widths(source, side);
+      expect(at("edge", 3000)).toEqual([]);
+      expect(at("outline", 3150).length).toBeGreaterThan(0);
+    }
+  });
+
+  it("keeps a 500 mm overhang, a roof 5 mm clear and the inside of a concave return", () => {
+    const roof = (ring: string) => aquarium.replace("north up", `north up\n  roof polygon ${ring}`);
+    const over = widths(roof("(-650,-650) (60650,-650) (60650,40650) (-650,40650)"), "south");
+    expect(over("edge", 3000)).toEqual([60_300]);
+    const clear = widths(roof("(-150,-150) (60150,-150) (60150,40150) (-150,40150) eaves 3155"), "south");
+    expect(clear("outline", 3005)).toEqual([60_300]);
+    expect(clear("outline", 3000).length).toBeGreaterThan(0);
+    // The inner diameter of the semicircle is 2 × (3000 − 125).
+    const inside = widths(STRESS_PLANS["s5-door-on-arc"] as string, "east");
+    expect(inside("edge", 3000)).toEqual([5750]);
+  });
+});
+
 describe("numbers and bytes", () => {
   it("every number is a thousandth of a millimetre at the finest, with no exponent and no -0", () => {
     expect([1 / 3, -0, -0.0001, 1e-9, 12.5, 1200].map(num)).toEqual(["0.333", "0", "0", "0", "12.5", "1200"]);
@@ -1024,7 +1084,8 @@ describe("the most a view may take", () => {
  * walls and posts up to them; what they were is `FALLBACK_PINS`.
  */
 const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
-  ["aquarium", "d9af5ee44d362c18ace3c57747c6bcc4b66e1049fbbefe1b0ae448e59b209949"],
+  // RM9.297 (#2346): only the south sheet loses three seams at 3000 mm between chords of one arc.
+  ["aquarium", "043c6a1f49f6337332976f9ed75394eb8979313618cdc5d9e1efe4e781202e37"],
   ["gable-cottage", "b0feaf3d1e3a4cae1f4c2ee73935581767d53be1a448ab2ddc141bfc2ae46bd5"],
   ["garden-house", "b753a8538b00bf3d9842d07a2c26d67fcaa08ca36ca25e76323f4ccd7262fed6"],
   ["haus_winders", "97951d72cedc9b9f0bd6c9d28cdeb7abdce7896254b670fc3e65d3dc3fe4388c"],

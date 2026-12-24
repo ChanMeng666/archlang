@@ -41,7 +41,7 @@ import { um } from "../units.js";
 import { inRing } from "../walls/ownership.js";
 import { type Band, type Look, toView, type View, viewLooks } from "./envelope.js";
 import { FAULT_ZH } from "./foot.js";
-import type { LineKind, ViewLine } from "./lines.js";
+import type { LineKind, SameArc, ViewLine } from "./lines.js";
 import { sectionView, standsOn, windowsIn, withDetails, withRoofs } from "./view.js";
 
 export type SheetSide = "top" | "right" | "bottom" | "left";
@@ -809,6 +809,66 @@ function notesOf(
 
 const PEN_OF: Readonly<Record<LineKind, PenName>> = { cut: "cut", outline: "outline", edge: "edge" };
 
+/**
+ * The assumed roof takes its outline from the walls. Joinery may divide the same arc into different chords.
+ * Check their original ends, before the view splits the chords at crossings or at the section plane.
+ */
+function curvedEave(top: Storey, view: View, mesh: CollectedMesh, pay: (n: number) => boolean): SameArc {
+  const at = toView(view);
+  let walls: Map<string, core.RWall> | undefined;
+  return (raw, f, g) => {
+    const wall = raw.solids[f.solid]?.s;
+    const roof = raw.solids[g.solid]?.s;
+    if (
+      wall?.kind !== "wall" ||
+      roof?.kind !== "roof" ||
+      wall.level !== top.level ||
+      roof.level !== top.level ||
+      wall.z1 !== roof.z0 ||
+      wall.head ||
+      roof.foot ||
+      roof.head
+    )
+      return false;
+    // Only index the walls if there is a depth step where the wall meets the assumed roof.
+    if (!walls) {
+      walls = new Map();
+      const rows = mesh.mesh.assumptions;
+      if (!pay(rows.length)) return false;
+      if (
+        !rows.some(
+          (a) => a.rule === "roof-default-footprint" && a.id === `L${top.level}` && a.value === "wall footprint",
+        )
+      )
+        return false;
+      if (!pay(top.ir.walls.length)) return false;
+      for (const w of top.ir.walls) if (w.arcs && w.category === "exterior") walls.set(w.id, w);
+    }
+    const w = walls.get(wall.id);
+    if (!w?.arcs || !pay(w.arcs.length)) return false;
+    for (const arc of w.arcs) {
+      if (!arc) continue;
+      const [u, d] = at([arc.center.x * MM, arc.center.y * MM]);
+      // Only the near, convex side of the outer offset. A concave return has a real reveal.
+      if (f.a[1] + f.b[1] >= 2 * d || g.a[1] + g.b[1] >= 2 * d) continue;
+      const r = (arc.r + w.thickness / 2) * MM;
+      const [ax, ay] = at([arc.a.x * MM, arc.a.y * MM]);
+      const [bx, by] = at([arc.b.x * MM, arc.b.y * MM]);
+      // toView reverses orientation. Allow only the rounding of each coordinate to the nearest µm.
+      const sign = -Math.sign(arc.sweep);
+      const slack = arc.r * MM * Math.SQRT1_2;
+      const on = ([x, y]: Pt) => {
+        if (Math.abs(Math.hypot(x - u, y - d) - r) > Math.SQRT1_2) return false;
+        const after = sign * ((ax - u) * (y - d) - (ay - d) * (x - u)) >= -slack;
+        const before = sign * ((x - u) * (by - d) - (y - d) * (bx - u)) >= -slack;
+        return Math.abs(arc.sweep) <= Math.PI ? after && before : after || before;
+      };
+      if (on(f.a) && on(f.b) && on(g.a) && on(g.b)) return true;
+    }
+    return false;
+  };
+}
+
 /** The plan in `source` drawn as `ask` says, or the reason it is not. */
 export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): DrawResult {
   if (ask.kind === "roof-plan") return drawRoofPlan(source, opts);
@@ -827,20 +887,31 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   // The pitched roofs and the walls up to them, where the view can take them; else as a plan whose roofs are not drawn
   // (card RM9.452): a plan is refused only where that is over the limit too.
   // What is built round the roofs comes first of all to go (card RM9.453): with it no roof is lost that is drawn without.
-  const fits = (of: CollectedMesh | undefined): of is CollectedMesh =>
-    of !== undefined && viewLooks(of.solids, view, MAX_VIEW_LOOKS) <= MAX_VIEW_LOOKS;
+  let looks = 0;
+  const fits = (of: CollectedMesh | undefined): of is CollectedMesh => {
+    if (!of) return false;
+    looks = viewLooks(of.solids, view, MAX_VIEW_LOOKS);
+    return looks <= MAX_VIEW_LOOKS;
+  };
   const whole = withRoofs(built);
   const pitched = whole && [withDetails(built), whole].find(fits);
   const roofsDrawn = pitched !== undefined;
   const shownOf = pitched ?? built;
-  const looks = roofsDrawn ? 0 : viewLooks(built.solids, view, MAX_VIEW_LOOKS);
+  if (!roofsDrawn) looks = viewLooks(built.solids, view, MAX_VIEW_LOOKS);
   const tooLarge = (count: number) =>
     refuse(
       "E3D_VIEW_TOO_LARGE",
       `this view takes ${count} looks, over the limit of ${MAX_VIEW_LOOKS}; nothing is drawn. Fewer walls, or fewer different heights, make it smaller`,
     );
   if (looks > MAX_VIEW_LOOKS) return tooLarge(looks);
-  const { bands, lines, assumptions } = sectionView(shownOf, view);
+  const top = storeys.at(-1);
+  const pay = (n: number) => {
+    if (looks <= MAX_VIEW_LOOKS) looks += n;
+    return looks <= MAX_VIEW_LOOKS;
+  };
+  const sameArc = top && !scene.levels.at(-1)?.roofs.length ? curvedEave(top, view, shownOf, pay) : undefined;
+  const { bands, lines, assumptions } = sectionView(shownOf, view, sameArc);
+  if (looks > MAX_VIEW_LOOKS) return tooLarge(looks);
   const zero = zeroOf(scene, storeys);
   const ground = scene.meta.groundZ ?? 0;
   const section = view.kind === "section";
