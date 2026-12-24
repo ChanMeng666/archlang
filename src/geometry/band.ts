@@ -557,10 +557,12 @@ function overrun(
   sigma: 1 | -1,
 ): Set<number> {
   const out = new Set<number>();
+  const inside = new Set<number>();
   for (let i = 0; i < joins; i++) {
     const j = (i + 1) % segs.length;
     const [prev, next] = [segs[i]!, segs[j]!];
     if (!(sigma * cross2(travelAt(prev, prev.b), travelAt(next, next.a)) > 1e-9)) continue;
+    inside.add(i);
     const mitred = !side.bevels.has(i);
     const M = mitred ? [faceEnd(side.faces[i]!)] : [];
     const curved = prev.arc || next.arc;
@@ -573,6 +575,11 @@ function overrun(
     if (curved || joins === segs.length ? short[0] || short[1] || (curved && !mitred) : short[0] !== short[1])
       out.add(i);
   }
+  // Cut back from both its ends past its own middle, a face runs backwards: neither cut stands.
+  side.faces.forEach((f, i) => {
+    if (!(joins === segs.length || segs[i]!.arc) || !runsBack(f, offset[i]!)) return;
+    for (const k of [i, (i + segs.length - 1) % segs.length]) if (inside.has(k)) out.add(k);
+  });
   return out;
 }
 
@@ -590,6 +597,10 @@ function reaches(s: WallSegment, which: "start" | "end", p: Point): boolean {
   const run = which === "start" ? dot2(sub2(p, s.a), d) : dot2(sub2(s.b, p), d);
   return run <= edgeLength({ t: "line", a: s.a, b: s.b }) + 1e-9;
 }
+
+/** Has a face been cut back so far that it runs the other way of the offset it came from? */
+const runsBack = (f: Face, from: Face): boolean =>
+  f.t === "line" ? dot2(sub2(f.b, f.a), f.d) < 0 : from.t === "arc" && f.arc.sweep * from.arc.sweep < 0;
 
 const mapArcFace = (arc: Arc | null): Face | null => (arc ? { t: "arc", arc } : null);
 

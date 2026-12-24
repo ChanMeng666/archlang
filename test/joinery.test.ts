@@ -574,6 +574,32 @@ describe("a curve tighter than half its wall is thick", () => {
     }
   });
 
+  it("and a straight ring narrower than its wall both ways: solid, with no hole", () => {
+    for (const [x, y] of [
+      [100, 100],
+      [150, 150],
+      [190, 120],
+      [20, 199],
+      [200, 200],
+      [201, 210],
+      [500, 260],
+    ] as const) {
+      const hole = Math.max(0, x - 200) * Math.max(0, y - 200);
+      for (const th of [0, 0.4]) {
+        const at = (u: number, v: number) =>
+          P(u * Math.cos(th) - v * Math.sin(th), u * Math.sin(th) + v * Math.cos(th));
+        const points = [at(0, 0), at(x, 0), at(x, y), at(0, y), at(0, 0)];
+        for (const pts of [points, [...points].reverse()]) {
+          const { outline } = join([{ thickness: 200, points: pts }]);
+          const what = `${x} ${y} ${th}`;
+          expect(outline, what).toHaveLength(hole > 0 ? 2 : 1);
+          const solid = outline.reduce((n, l) => n + loopArea(l), 0);
+          expect(solid, what).toBeCloseTo((x + 200) * (y + 200) - hole, 3);
+        }
+      }
+    }
+  });
+
   it("turns back on itself: a half circle of radius 100 on a 300 mm wall is solid to its caps", () => {
     for (const dir of ["cw", "ccw"] as const) {
       const { outline } = join([
