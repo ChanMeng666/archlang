@@ -174,7 +174,7 @@ suite("impact reads an omitted row as unknown", () => {
     expect(r.held.some((h) => h.id === "z")).toBe(false);
   });
 
-  it("every derived wall that stayed is held or unknown, and `edited` room chains say what was not read", {
+  it("every derived wall is changed, held or unknown, and none is both held and unknown", {
     timeout: 30_000,
   }, () => {
     const n = 700;
@@ -186,10 +186,23 @@ suite("impact reads an omitted row as unknown", () => {
     const names = new Set(r.unknown!.map((u) => u.id));
     const both = r.held.filter((h) => names.has(h.name));
     expect(both).toEqual([]);
-    for (const c of r.changed) expect(c.unread, c.name).toBe(names.has(c.name) ? "budget" : undefined);
-    const unread = r.changed.filter((c) => c.unread);
-    expect(unread.length).toBeGreaterThan(0);
-    expect(r.summary.join("\n")).toContain("why: its dependencies were not listed (step budget exhausted)");
+  });
+
+  it("a chain that stops at an omitted row says so", { timeout: 30_000 }, () => {
+    // The largest name grows, so every wall that reads the names moves, listed or not.
+    const r = impact(repeated, repeated.replace("a_long_enough_name_7 = 0", "a_long_enough_name_7 = 500"));
+    const omitted = new Set(r.unknown!.map((u) => u.id));
+    const walls = r.changed.filter((c) => c.kind === "wall");
+    expect(walls.some((c) => omitted.has(c.id!))).toBe(true);
+    expect(walls.some((c) => !omitted.has(c.id!))).toBe(true);
+    for (const c of walls) {
+      if (omitted.has(c.id!)) expect(c, c.name).toMatchObject({ root: "unexplained", why: [], unread: "budget" });
+      else {
+        expect(c.root, c.name).toBe("let");
+        expect(c.unread, c.name).toBeUndefined();
+      }
+    }
+    expect(r.summary).toContain("    why: its dependencies were not listed (step budget exhausted)");
   });
 
   it("listed before and omitted after is unknown; omitted before and listed after is not", { timeout: 30_000 }, () => {
