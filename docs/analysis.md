@@ -1571,11 +1571,15 @@ the room writes its `height` (its own, or the plan's); over the 3000 mm default 
   faces, the main roof is read, so the height given there can be too low and is never too high. `headroom`, `woflv` and the `under_roof` of a stair read this
   surface. The stretch stays a `roof-junction` in the cases listed there, and where the main roof is read by its lining
   and the wing's lining does not rise above this floor. The wing's outer roof may do so, but how high the ceiling under
-  it is, nobody has said. Lint's floor rules (`W_ROOM_PAST_ROOF`, `W_FLOOR_UNASSIGNED`) say nothing about the stretch
-  either way.
+  it is, nobody has said. `W_ROOM_PAST_ROOF` and `W_FLOOR_UNASSIGNED` read this surface too, and say nothing about a
+  stretch that stays a junction. With `--overlay headroom` the wing's ridge is drawn on over the main roof's floor to
+  where the valleys meet, as on its own storey.
   On a main house 10 m × 8 m with 300 mm walls, both roofs at 45°, `eaves 1500` for the main one and `eaves 2600` for
   a wing 5 m wide, the storey `height 2600`, the attic has 24.01 m² from 2 m, 21.70 m² from 1 to 2 m and 17.70 m²
   under 1 m.
+- **The wall a room shares with the wing.** Where one room goes on from under the main roof to under the wing, the
+  ceilings on the two sides of that wall may differ. Where one side has no headroom and the other has, the 0 m line runs
+  along it, and with it each line the other side's height is at or over.
 
 A `clear` on the upper storey, written or derived, caps the surface, as it does a lining. On a
 9 m × 7 m house with 400 mm walls, a 37° gable with `eaves 1250` and a storey `height 2570`, the attic
@@ -2006,15 +2010,19 @@ clear heights on this storey. A room where two linings overlap is omitted.
 
 `W_ROOM_PAST_ROOF` fires when a room has floor more than 1 mm past the 0 m line of
 [a lower storey's roof](#an-attic-under-a-lower-storeys-roof) that no other roof covers. It reports the
-room once and gives the coordinate of each such line. It reads the same roof as `describe --facts headroom`.
+room once and gives the coordinate of every such line that the room reaches. It reads the same roof as `describe --facts headroom`.
 A roof of the room's own storey over the whole room settles it. So does a roof of a storey between, even one
 wholly below this floor: the room then stands on that roof, as a top storey set back on a flat roof does, and the
 roof further down is not its ceiling. Two or more roofs of one storey that cover the room only together settle it
-too. At a valley there is no line.
+too. Where a [wing's roof runs into the main one](#a-wings-roof-against-the-main-roof) the lines are those of the higher of the
+two, as in that fact: the main roof's goes on to where the wing stands over it, and the wing's own are named with it. A
+room that crosses only the wing's is told of that one. Beside any other roof at the eaves there is no line. Where the
+joined roofs do not fit in the storey's steps, only the main roof's own lines are read, as beside any other roof, and both
+floor rules file `roof-line-budget` (`plan-budget` when it was the total).
 
 Beyond the line, `W_FLOOR_UNASSIGNED` counts the strip as assigned except where another roof covers it. It also counts the
 floor beside a mono-pitch wing whose roof, run on to that line, stays less than 1000 mm above the floor; every other
-reading has that floor as a roof junction, about which nothing is said.
+reader has that floor as a roof junction where the wing does not run in, and says nothing about it.
 Where the roofs of the room's own storey or of a storey between cover the whole strip, they settle it as they
 settle a room, however low they are. A roof over only part of it covers the floor it stands above and no more:
 where a dormer on the lower storey is itself below
@@ -2032,7 +2040,7 @@ The fix ends the room at the next whole millimetre inside the line, or the next 
 
 - the room is not written as `at (x,y) size <w>x<h>` or a `polygon` in plain numbers with square edges, or is
   placed against another room, imported, drawn by a component, or inside a `for` or an `if`;
-- the cut would take floor under another roof, beyond the roof's walls or in a valley, or two roofs
+- the cut would take floor under another roof, beyond the roof's walls or under a wing's roof, or two roofs
   stand over the room side by side;
 - cutting it would leave nothing, two pieces, less than `minPathClearWidthMm` (700 mm) between its own edges,
   less than its use's least area, or its pinned label outside, or a coarse `grid` would leave floor a person
@@ -2054,6 +2062,7 @@ asks for. A room with a curved edge is a
 `curved-room-under-roof` skip, one under two roofs of the same storey `overlapping-roofs`, and the rooms left
 when the step budget runs out `roof-line-budget` (`plan-budget` when it was the total of the whole plan); on a
 storey whose roofs alone pass either, `W_FLOOR_UNASSIGNED` files that skip too, since it does not know which floor has headroom.
+Where only a wing's roof run into the main one does not fit, both rules file it and go on by the main roof's own lines.
 
 **A roof closes the exterior ring.** `W_EXTERIOR_RING_OPEN` names the gaps between exterior walls that stand
 on a room and close nothing. An attic's gables end at the eaves with no wall to meet, because the roof comes
@@ -2277,7 +2286,7 @@ label, as in every lint message. The reasons:
 | `furniture-budget` | furniture checks | comparing the storey's pieces with one another, or with its walls and polygon rooms, passed the step budget. What `W_FURNITURE_OVERLAP`, `W_FURN_CLEARANCE`, `W_FIXTURE_FLOATING`, `W_FIXTURE_BACK_TO_ROOM` or a declared `clear` check had found stands; the pieces it had not reached are not judged. About 250,000 overlap warnings on one storey reach it |
 | `curved-room-under-roof` | enclosure checks | a round room, or one with a curved edge, stands under the roof of a storey below that meets its floor: `W_ROOM_PAST_ROOF` does not measure how far past the line it goes |
 | `overlapping-roofs` | enclosure checks | two roofs of one storey below stand over the same floor of a room, so which of them is its ceiling is not known and `W_ROOM_PAST_ROOF` judges neither |
-| `roof-line-budget` | enclosure checks | reading the roofs of the storeys below against this floor, or the rooms against their lines, passed the step budget: `W_ROOM_PAST_ROOF` does not judge the rooms not yet read, `W_FLOOR_UNASSIGNED` nothing on the storey when the roofs themselves passed it, and `W_EXTERIOR_RING_OPEN` drops no warning; filed by the stair checks too, when the stairs under those roofs were not read |
+| `roof-line-budget` | enclosure checks | reading the roofs of the storeys below against this floor, or the rooms against their lines, passed the step budget: `W_ROOM_PAST_ROOF` does not judge the rooms not yet read, `W_FLOOR_UNASSIGNED` nothing on the storey when the roofs themselves passed it, and where only the wings' roofs run into a main one did not fit, both go on by the main roof's own lines; `W_EXTERIOR_RING_OPEN` drops no warning; filed by the stair checks too, when the stairs under those roofs were not read |
 | `plan-budget` | enclosure, furniture, opening, outdoor and stair checks | the storeys of the plan together took the steps one `lint()` run may spend, so the rule that raises the listed `codes` did not finish the listed `levels`. What it had found stands, except that `W_WC_SIDE_CLEARANCE` and `W_FURNITURE_WALL_COLLISION` report nothing on a storey they did not finish, and `W_FURN_CLEARANCE` and the declared `clear` checks go on without the columns and walls they could not read, as under `front-budget`, until the pieces themselves are too many (`furniture-budget`); these and the overlap, floating and back-to-room checks still judge a storey of few pieces whatever the storeys below spent. A storey that a lower storey's roof could close gets no `W_EXTERIOR_RING_OPEN` when that roof was not read. Not the `plan-budget` of `faces_omitted`, which is a storey's net-area total |
 | `landing-door` | stair checks, door checks | a [door on a stair landing](language-reference.md#a-door-on-a-stair-landing) shares its storey with another stair, whose height against the landing is not worked out: `W_SWING_OVER_STAIR` and `W_STAIR_SIDE_ENTRY` do not compare the two. Or its leaf meets that of a door at another level on the plan, or one of the two parks across the other's doorway: `W_SWING_OBSTRUCTED` and `W_LEAF_ACROSS_DOORWAY` do not compare them |
 | `stair-roof-unclear` | stair checks | a stair arrives where two roofs of the storeys below stand over it, or some of it has no single roof over it (outside the roof's ring, by another roof's eaves, or under another roof): `W_STAIR_PAST_ROOF` and `W_STAIR_HEADROOM_LOW` do not judge it |
