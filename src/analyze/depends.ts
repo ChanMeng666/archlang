@@ -319,6 +319,7 @@ function readsOf(s: Statement, plugin?: ElementDef): Reads | null | undefined {
       }
       if ("between" in s && s.between) ids.add(s.between.a.id).add(s.between.b.id);
       if (s.kind === "door" && s.swingInto !== undefined) ids.add(s.swingInto);
+      if (s.kind === "door" && s.landing) ids.add(s.landing.stair);
       break;
     }
     case "furniture":

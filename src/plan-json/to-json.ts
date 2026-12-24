@@ -38,6 +38,7 @@ import {
   type AccessGraph,
   type AnalyzeOptions,
 } from "../analyze.js";
+import { atMicron, hostWallHeight } from "../datum.js";
 import { SHEET_DECIMAL_KEY } from "../sheet-text.js";
 import { DEFAULT_MATERIAL } from "../hatches.js";
 import { openRunsOf } from "../analyze.js";
@@ -273,7 +274,12 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
       // (`_sillAuthored`, which a lint rule reads), while left out it is the same default again.
       if (heights) {
         if (e.kind === "window" && e._sillAuthored) base.sill = e.sill;
-        base.head = e.head;
+        // The document stands a door on a landing on the floor, so it keeps its own height, up to the
+        // host wall's: a `head` may pass its wall only from a landing.
+        base.head =
+          e.kind === "door" && e.sill !== undefined
+            ? Math.min(atMicron(e.head - e.sill), hostWallHeight(e.host, ir.walls, ir.storeyHeight))
+            : e.head;
       }
       return { ...base, ...mark(e) };
     });
@@ -457,6 +463,7 @@ export type PlanJsonDroppedClause =
   | "keep"
   | "poche hatch"
   | "wall retaining"
+  | "door landing"
   | "circle"
   | "label at"
   | "floor"
@@ -533,6 +540,9 @@ function droppedFromStorey(
   // `retaining left|right` (BW15.4): an annotation the document has no field for.
   const retained = walls.filter((w) => w.retaining !== undefined).map((w) => w.id);
   add("wall retaining", retained.length, retained);
+  // A door `on <stair>.landing`: the document has no stair, so the door comes back on the floor.
+  const raised = elements.filter((e) => e.kind === "door" && e.on !== undefined).map((e) => e.id);
+  add("door landing", raised.length, raised);
   const rooms = elements.filter((e): e is RRoom => e.kind === "room");
   const circles = rooms.filter((r) => r.circle !== undefined).map((r) => r.id);
   add("circle", circles.length, circles);

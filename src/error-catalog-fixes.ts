@@ -34,6 +34,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_DOMAIN: "Pass a value within the function's domain.",
   E_DOOR_KIND_CLAUSE: "Delete the clause (the machine-applicable fix does exactly that), or change the door's kind to one the clause belongs to. `swing` on a `barn` or `bifold` door is legal and means which FACE of the wall the panel hangs on or folds toward — it is not a leaf arc.",
   E_DOOR_KIND_CURVED: "Use a `hinged` door on the curve (the default — delete the kind word), or move the door onto one of the wall's straight runs.",
+  E_DOOR_LANDING: "Write the door on the storey where the stair is `dir up`, name a level landing by its number as a person climbs, and stand its wall against that landing's edge. A door that stands on the floor takes no `on`.",
   E_DOOR_OPEN_RANGE: "Give `open` a fraction in `[0,1]`; `archlang fix` clamps it to the nearer end for you. Omit it entirely for the default 0.5.",
   E_DOOR_WIDTH: "Give the door a positive `width`.",
   E_DOTTED_DECL: "Declare the short name and address it from outside as `<instance>.<name>`.",

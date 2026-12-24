@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**190 errors** · **129 warnings**
+**191 errors** · **129 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -30,6 +30,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_DOMAIN`](#e_domain) | error | Math domain error. |
 | [`E_DOOR_KIND_CLAUSE`](#e_door_kind_clause) | error | That clause is not available on this kind of door. |
 | [`E_DOOR_KIND_CURVED`](#e_door_kind_curved) | error | A sliding-family or garage door cannot sit on a curved wall. |
+| [`E_DOOR_LANDING`](#e_door_landing) | error | A door's `on <stair>.landing` names no landing it can stand on. |
 | [`E_DOOR_OPEN_RANGE`](#e_door_open_range) | error | `open` must be between 0 and 1. |
 | [`E_DOOR_WIDTH`](#e_door_width) | error | Door must have a positive width. |
 | [`E_DOTTED_DECL`](#e_dotted_decl) | error | A dotted name cannot be declared. |
@@ -719,6 +720,28 @@ door pocket on w1 at 50% width 900   # error: curved host
 ```arch static
 wall w1 thickness 200 { (0,0) arc (6000,0) radius 4000 }
 door on w1 at 50% width 900   # fixed: a hinged door, the default
+```
+
+## E_DOOR_LANDING
+
+*error* — A door's `on <stair>.landing` names no landing it can stand on.
+
+**Cause.** `door … on <stair>.landing [<n>]` stands the door on a landing of a turning stair, whose height comes from the stair. It is refused where that cannot be: no turning stair of that id is written on this storey (in the same component, if the door is in one); the stair is `dir down` here, so its landings are below this floor; the stair has several landings and no number is written, or has no landing of that number; the landing is `winders`, tapered steps with no floor to stand on; or no face of the door's wall touches the landing along the whole doorway (within half a `grid`, at least 1 mm).
+
+**Fix.** Write the door on the storey where the stair is `dir up`, name a level landing by its number as a person climbs, and stand its wall against that landing's edge. A door that stands on the floor takes no `on`.
+
+```arch static
+stair id=st1 dir up width 1000 { flight at (0,1100) size 1000x1300 landing at (0,100) size 2000x1000 flight at (1000,1100) size 1000x1300 }
+wall id=n exterior thickness 200 { (0,0) (4000,0) }
+door on n at 1800 width 900 on st1.landing   # error: half of the doorway is past the landing
+```
+
+**Fixed.**
+
+```arch static
+stair id=st1 dir up width 1000 { flight at (0,1100) size 1000x1300 landing at (0,100) size 2000x1000 flight at (1000,1100) size 1000x1300 }
+wall id=n exterior thickness 200 { (0,0) (4000,0) }
+door on n at 1000 width 900 on st1.landing   # fixed: the whole doorway is against it
 ```
 
 ## E_DOOR_OPEN_RANGE
