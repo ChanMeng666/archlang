@@ -384,20 +384,34 @@ const refusedTower = (): string => {
 };
 
 describe("reroll()'s stop at the first note past its room (RM9.181)", () => {
-  it("unwinds a lint() that is past the plan's total, and leaves nothing behind", async () => {
-    await settleWorkerRpc();
-    const src = levels(6, () => rows(300));
-    const whole = countAnalysisSteps(() => lint(src));
-    // Stopped by the storey's meter, then by the plan's total, then nowhere.
-    for (const limit of [MAX_EVAL_STEPS / 2, MAX_LINT_PLAN_STEPS - 1, whole.steps]) {
-      await yieldToEventLoop();
-      const run = countAnalysisWithin(limit, () => lint(src));
-      expect(run.stopped).toBe(limit < whole.steps);
-      expect(run.steps).toBeLessThanOrEqual(limit + MAX_EVAL_STEPS);
-    }
+  // Keep one unbounded control across the three limits and the final re-read.
+  // Each limit gets its own test so time spent on earlier runs cannot time out a later one.
+  const tower = levels(6, () => rows(300));
+  const count = () => countAnalysisSteps(() => lint(tower));
+  let control: ReturnType<typeof count> | undefined;
+  const original = () => (control ??= count());
+
+  const checkLimit = async (limit: number) => {
+    const whole = original();
     await yieldToEventLoop();
-    expect(countAnalysisSteps(() => lint(src))).toEqual(whole);
+    const run = countAnalysisWithin(limit, () => lint(tower));
+    expect(run.stopped).toBe(limit < whole.steps);
+    expect(run.steps).toBeLessThanOrEqual(limit + MAX_EVAL_STEPS);
+  };
+
+  it("unwinds lint at the storey's meter", async () => {
+    await settleWorkerRpc();
+    await checkLimit(MAX_EVAL_STEPS / 2);
   }, 60_000);
+
+  it("unwinds lint at the plan's total", () => checkLimit(MAX_LINT_PLAN_STEPS - 1), 30_000);
+
+  it("runs the whole lint with exactly its counted steps", () => checkLimit(original().steps), 30_000);
+
+  it("leaves the next unbounded lint's diagnostics and step count unchanged", () => {
+    const whole = original();
+    expect(count()).toEqual(whole);
+  }, 30_000);
 
   it("proves a loop on a plan past the total, and one step less of room stops in its lint()", async () => {
     await settleWorkerRpc();
