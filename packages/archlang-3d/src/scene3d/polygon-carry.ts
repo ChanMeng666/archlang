@@ -172,7 +172,11 @@ function shapeTogether(f: Area, whole: number, parts: readonly Part[], cuts: Roo
     const part = rising[i] as Part;
     if (whole - (sum - part.area) > FLOOR_OVERLAP_MIN_UM2) continue;
     if (!cuts.charge(outlines.length)) return false;
-    const rest = together(f.polygon, outlines.filter((_, k) => k !== i), cuts);
+    const rest = together(
+      f.polygon,
+      outlines.filter((_, k) => k !== i),
+      cuts,
+    );
     if (rest === undefined) return false;
     if (rest) {
       rising.splice(i, 1);
