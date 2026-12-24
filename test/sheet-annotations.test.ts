@@ -445,7 +445,9 @@ describe("schedule openings sizes", () => {
       expect(bytesOf(src, note)).toBe("paper A3 landscape");
     }, 30_000);
 
-    it("both written under `reissue`: the sheet is kept, the rest is written, and the note says so (RM9.124 (3))", async ({ annotate }) => {
+    it("both written under `reissue`: the sheet is kept, the rest is written, and the note says so (RM9.124 (3))", async ({
+      annotate,
+    }) => {
       await settleWorkerRpc();
       const src = crowded900("paper A4 portrait\n      scale 1:5");
       const note = limitNote(src, true);
