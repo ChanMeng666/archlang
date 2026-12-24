@@ -464,7 +464,7 @@ jobs:
       - name: Test
         env:
           TEST_DURATIONS_OUT: test-durations-${{ matrix.shard }}.json
-        run: npx vitest run --shard=${{ matrix.shard }}/7 --reporter=default --reporter=github-actions --reporter=./test/durations-reporter.ts
+        run: npx vitest run --shard=${{ matrix.shard }}/7 --poolOptions.forks.maxForks=4 --poolOptions.forks.minForks=1 --reporter=default --reporter=github-actions --reporter=./test/durations-reporter.ts
 
       # Lenient: the durations are a by-product, so an artifact-service error never fails a shard.
       - name: Upload the shard's per-file durations
