@@ -226,6 +226,7 @@ function card(
 const NONE = "No version is chosen in this viewer for the next edit.";
 const from = (c: Card) => c.el("next-from").textContent ?? "";
 const says = (c: Card) => c.el("next-says").textContent ?? "";
+const elsewhere = (c: Card) => c.el("next-elsewhere").textContent ?? "";
 /** What the next editor starts from: the plan in the text it was given. */
 const planIn = (text: string) => /^(`{3,})arch\n([\s\S]*?)^\1$/m.exec(text)?.[2];
 /** The next edit as a model would make it, on the plan it was handed and on nothing else. */
@@ -244,6 +245,8 @@ describe("a viewer reused across calls and chats (RM9.487)", () => {
     await opened.show({ source: B });
     expect(from(live)).toBe(NONE);
     expect(from(opened)).toBe(NONE);
+    expect(elsewhere(live)).toBe("");
+    expect(elsewhere(opened)).toBe("");
     expect(opened.el("unuse").hidden).toBe(true);
     expect(live.el("unuse").hidden).toBe(true);
     await opened.click("unuse");
@@ -264,6 +267,8 @@ describe("a viewer reused across calls and chats (RM9.487)", () => {
     const b = card(tab);
     await b.show({ source: A });
     expect(from(b)).toContain("cannot tell whether that was in this conversation");
+    expect(from(b)).toContain("This chat may still go by this version.");
+    expect(from(b)).toContain("To take it back, press “Use this version” and then “Cancel the choice”.");
     await b.click("unuse"); // dispatch even on a hidden button
     expect(b.notes).toEqual([]);
     expect(tab.data.get(KEY)).toBe(record);
@@ -290,6 +295,25 @@ describe("a viewer reused across calls and chats (RM9.487)", () => {
     expect(tab.data.get(KEY)).toBe(newer);
     expect(b.page.choice?.source).toBe(B);
     expect(b.notes).toHaveLength(1);
+  });
+
+  it("the first ID arrives between input A and its result, then B has no ID", async () => {
+    const c = card();
+    c.page.input({ source: A });
+    c.page.context({ toolInfo: { id: "late-a" } });
+    await c.page.result(await call("compile", { source: A }));
+    expect(c.page.shown?.text).toBe(A);
+    await c.show({ source: B });
+    await c.click("use");
+    await c.click("copy-request");
+    expect(c.page.choice?.call).toBeUndefined();
+    expect(planIn(c.notes[0]!)).toBe(B);
+    expect(c.notes[0]).not.toContain("Tool call:");
+    expect(c.copied[0]).not.toContain("Tool call:");
+    c.page.context({ toolInfo: { id: "fresh" } });
+    await c.show({ source: A });
+    await c.click("use");
+    expect(c.notes[1]).toContain("Tool call: fresh");
   });
 
   it("a second input without a fresh ID inherits no call in the note or copy, even after a context replay", async () => {
@@ -385,6 +409,7 @@ describe("choosing the version the next edit starts from", () => {
 
   it("B is looked at, A is chosen, B comes late: the plan on show, the copy, the file and the next edit are A's", async () => {
     const c = card();
+    c.page.context({ toolInfo: { id: "first-b" } });
     await c.show({ source: B });
     c.page.context({ toolInfo: { id: "call-a" } });
     await c.show({ source: A });
@@ -469,36 +494,60 @@ describe("choosing the version the next edit starts from", () => {
     expect(c.page.choice?.source).toBe(B);
   });
 
-  it("cancel: nothing is chosen, the host is told so, and an earlier choice does not come back", async () => {
+  it("each live card keeps its choice and focus, and the latest accepted note in one chat counts", async () => {
     const tab = openTab();
     const [a, b] = [card(tab), card(tab)];
     await a.show({ source: A });
     await b.show({ source: B });
     await a.click("use");
+    const accepted = says(a);
+    expect(accepted).toContain("The chat accepted your choice.");
+    a.type("Move the partition.");
+    a.el("unuse").focus();
     await b.click("use");
-    // One choice in the tab: A's card gave way to B's, and says so.
-    expect(a.page.choice).toBeUndefined();
-    expect(from(a)).toBe(NONE);
-    expect(a.el("unuse").hidden).toBe(true);
-    expect(says(a)).toContain("You chose a version in another card");
-    expect(says(a)).toContain("If that was for a different chat, choose again here.");
+    expect(a.page.choice?.source).toBe(A);
+    expect(b.page.choice?.source).toBe(B);
+    expect(a.el("unuse").hidden).toBe(false);
+    expect(a.focused()).toBe("unuse");
+    expect(a.el("use").getAttribute("aria-current")).toBe("true");
+    expect(a.el("next-copy").hidden).toBe(false);
+    expect(from(a)).toContain("Only the latest choice or cancellation accepted in this chat counts.");
+    expect(from(b)).toContain("Only the latest choice or cancellation accepted in this chat counts.");
+    expect(elsewhere(a)).toBe("This tab recorded a later choice. It may be from another chat.");
+    expect(says(a)).toBe(accepted);
     b.el("unuse").focus();
     await b.click("unuse");
     expect(b.focused()).toBe("use"); // the button that was pressed is hidden now
+    expect(b.page.choice).toBeUndefined();
+    expect(from(b)).toBe(NONE);
+    expect(b.el("next-copy").hidden).toBe(true);
+    const time = (n: string) => Date.parse(/\d{4}-\d\d-\d\dT[\d:.]+Z/.exec(n)![0]);
+    expect(readRemembered(tab.data.get(KEY))).toEqual({ at: time(b.notes[1]!) });
+    expect(elsewhere(a)).toBe("This tab recorded a later cancellation. It may be from another chat.");
+    expect(a.page.choice?.source).toBe(A);
+    expect(a.focused()).toBe("unuse");
+    expect(says(a)).toBe(accepted);
+    expect(a.notes).toHaveLength(1);
+    await a.click("copy-request");
+    expect(planIn(a.copied[0]!)).toBe(A);
+    expect(a.copied[0]).toContain("Change: Move the partition.");
+    await a.click("unuse");
+    expect(a.notes[1]).toContain("no version is chosen");
+    expect(elsewhere(a)).toBe("");
     for (const c of [a, b]) {
       expect(c.page.choice).toBeUndefined();
       expect(from(c)).toBe(NONE);
       expect(c.el("next-copy").hidden).toBe(true);
     }
     expect(readRemembered(tab.data.get(KEY))?.ref).toBeUndefined();
-    // A's own note is still at the host: the cancellation is later than it and says it no longer holds.
+    // In a shared chat, B's cancellation supersedes A's first note, even before A is cancelled locally.
     const cancelled = b.notes[1]!;
     expect(cancelled).toContain("no version is chosen");
     expect(cancelled).toContain("Earlier notes from an ArchLang viewer no longer hold.");
     expect(cancelled).toContain("Once the person has answered, this note is used up: do not ask again because of it.");
     expect(planIn(cancelled)).toBeUndefined();
-    const time = (n: string) => Date.parse(/\d{4}-\d\d-\d\dT[\d:.]+Z/.exec(n)![0]);
     expect(time(cancelled)).toBeGreaterThan(time(a.notes[0]!));
+    expect(readRemembered(tab.data.get(KEY))).toEqual({ at: time(cancelled) });
     // A card opened now has nothing to confirm.
     const again = card(tab);
     await again.show({ source: A });
@@ -514,7 +563,35 @@ describe("choosing the version the next edit starts from", () => {
     expect(c.page.choice).toBeUndefined();
   });
 
-  it("another card's cancellation ends this card's choice, and is announced", async () => {
+  it("another chat cannot hide a pending or refused choice, or a refused cancellation", async () => {
+    const tab = openTab();
+    const a = card(tab, { context: "hold" });
+    const b = card(tab);
+    await a.show({ source: A });
+    await b.show({ source: B });
+    await a.click("use");
+    await b.click("use");
+    expect(says(a)).toContain("Passing your choice");
+    await a.click("use"); // still pending, so the second click does not send another note
+    expect(a.notes).toHaveLength(1);
+    a.answers[0]!.refuse();
+    await settle();
+    const warning = says(a);
+    expect(warning).toContain("The chat did not confirm your choice");
+    await b.click("unuse");
+    expect(says(a)).toBe(warning);
+    await a.click("unuse");
+    await b.click("use");
+    a.answers[1]!.refuse();
+    await settle();
+    const refused = says(a);
+    expect(refused).toContain("may still go by an earlier choice");
+    await b.click("unuse");
+    expect(says(a)).toBe(refused);
+    expect(a.el("next").hidden).toBe(false);
+  });
+
+  it("a delayed cancellation is announced separately and never withdraws a local choice", async () => {
     const tab = openTab();
     const a = card(tab);
     await a.show({ source: A });
@@ -524,13 +601,16 @@ describe("choosing the version the next edit starts from", () => {
     tab.deferNext = true; // the first card sees the cancellation before it hears of the confirmation
     await again.click("use");
     await again.click("unuse");
-    expect(a.page.choice).toBeUndefined();
-    expect(from(a)).toBe(NONE);
-    expect(says(a)).toBe("You cancelled the choice in another card.");
-    // Then the first card chooses again: the other one does not go on saying that nothing took its place.
-    expect(says(again)).toContain("Choice cancelled.");
+    expect(a.page.choice?.source).toBe(A);
+    expect(from(a)).toContain("You chose this version");
+    expect(a.el("next-elsewhere").getAttribute("role")).toBe("status");
+    expect(elsewhere(a)).toBe("This tab recorded a later cancellation. It may be from another chat.");
+    expect(says(again)).toBe("Choice cancelled on this card.");
     await a.click("use");
-    expect(says(again)).toBe("");
+    expect(elsewhere(a)).toBe("");
+    expect(says(again)).toBe("Choice cancelled on this card.");
+    expect(again.page.choice).toBeUndefined();
+    expect(from(again)).toContain("This chat may still go by this version.");
   });
 
   it("cancelling from a card with nothing to choose puts the focus on the sentence", async () => {
@@ -563,7 +643,7 @@ describe("choosing the version the next edit starts from", () => {
     expect(c.focused()).toBe("next-from");
   });
 
-  it("another card ends the choice while nothing confirmed is on show: the announcement is in sight", async () => {
+  it("another card cancels while nothing confirmed is on show: the announcement and Cancel stay in sight", async () => {
     const tab = openTab();
     const a = card(tab);
     await a.show({ source: A });
@@ -575,7 +655,8 @@ describe("choosing the version the next edit starts from", () => {
     await again.click("use");
     await again.click("unuse");
     expect(a.el("next").hidden).toBe(false);
-    expect(says(a)).toBe("You cancelled the choice in another card.");
+    expect(a.el("unuse").hidden).toBe(false);
+    expect(elsewhere(a)).toBe("This tab recorded a later cancellation. It may be from another chat.");
   });
 
   it("a card opened after a cancellation warns too when the chat refuses its choice", async () => {
@@ -591,7 +672,30 @@ describe("choosing the version the next edit starts from", () => {
     expect(says(b)).toContain("may still go by an earlier choice");
   });
 
-  it("only a later click ends a choice: a cleared, damaged, older or foreign record does not", async () => {
+  it("cancellation repairs missing, malformed, older and equal-time records, even when the bytes differ", async () => {
+    const tab = openTab();
+    const c = card(tab);
+    await c.show({ source: A });
+    const cancel = async (record: (at: number) => string | undefined) => {
+      await c.click("use");
+      const at = c.page.choice!.at;
+      const text = record(at);
+      if (text === undefined) tab.data.clear();
+      else tab.data.set(KEY, text);
+      await c.click("unuse");
+      const saved = readRemembered(tab.data.get(KEY));
+      expect(saved?.at).toBeGreaterThan(at);
+      expect(saved?.ref).toBeUndefined();
+      expect(c.notes.at(-1)).toContain("no version is chosen");
+    };
+    await cancel(() => undefined);
+    await cancel(() => "{");
+    await cancel((at) => JSON.stringify({ v: 1, cancelled: true, at: at - 1 }));
+    await cancel((at) => JSON.stringify({ v: 1, cancelled: true, at }));
+    await cancel((at) => JSON.stringify({ v: 1, ref: { ...c.page.choice!.ref, overlays: ["bogus"] }, at: at + 1 }));
+  });
+
+  it("only a later valid record in this storage can announce another click, and none ends a choice", async () => {
     const tab = openTab();
     const c = card(tab);
     await c.show({ source: A });
@@ -602,6 +706,7 @@ describe("choosing the version the next edit starts from", () => {
     const stands = (what: string) => {
       expect(c.page.choice?.source, what).toBe(A);
       expect(from(c), what).toContain("You chose this version");
+      expect(elsewhere(c), what).toBe("");
     };
     tab.data.clear();
     tab.changed(undefined, null);
@@ -620,7 +725,11 @@ describe("choosing the version the next edit starts from", () => {
     tab.changed(undefined, null, {});
     stands("another area's clear()");
     tab.changed(undefined, KEY); // the control: the same record, announced for this storage
+    expect(elsewhere(c)).toBe("This tab recorded a later choice. It may be from another chat.");
+    expect(c.page.choice?.source).toBe(A);
+    await c.click("unuse");
     expect(c.page.choice).toBeUndefined();
+    expect(tab.data.get(KEY)).toBe(later);
   });
 });
 
@@ -766,6 +875,8 @@ describe("what is remembered", () => {
     expect(again.page.choice).toBeUndefined();
     expect(again.el("use").getAttribute("aria-current")).toBeNull();
     expect(from(again)).toContain("cannot tell whether that was in this conversation");
+    expect(from(again)).toContain("This chat may still go by this version.");
+    expect(from(again)).toContain("To take it back, press “Use this version” and then “Cancel the choice”.");
     expect(again.notes).toEqual([]);
     expect(tab.data.get(KEY)).toBe(record);
     await again.click("use");
@@ -795,6 +906,8 @@ describe("what is remembered", () => {
   it("a damaged record is nothing remembered, and none of it reaches the page", async () => {
     const good = { v: 1, ref: { hash: "a".repeat(64), overlays: [] }, at: 1 };
     expect(readRemembered(JSON.stringify(good))).toEqual({ ref: good.ref, at: 1 });
+    const all = { ...good.ref, overlays: ["circulation", "headroom", "woflv"] };
+    expect(readRemembered(JSON.stringify({ ...good, ref: all }))).toEqual({ ref: all, at: 1 });
     expect(readRemembered('{"v":1,"cancelled":true,"at":1}')).toEqual({ at: 1 });
     const bad = [
       "",
@@ -814,6 +927,9 @@ describe("what is remembered", () => {
       JSON.stringify({ ...good, ref: { ...good.ref, level: "1" } }),
       JSON.stringify({ ...good, ref: { ...good.ref, overlays: undefined } }),
       JSON.stringify({ ...good, ref: { ...good.ref, overlays: ["<b>x</b>"] } }),
+      JSON.stringify({ ...good, ref: { ...good.ref, overlays: ["woflv", "woflv"] } }),
+      JSON.stringify({ ...good, ref: { ...good.ref, overlays: ["woflv", "circulation"] } }),
+      JSON.stringify({ ...good, ref: { ...good.ref, overlays: [...all.overlays, "bogus"] } }),
     ];
     for (const text of bad) {
       const tab = openTab();
