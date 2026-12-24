@@ -85,7 +85,13 @@ import { type WalkSolids, walkSolids } from "./analyze/column-parts.js";
 import { arrivalAccess, entranceInputs, walkAccessGraph, withMainEntrance } from "./analyze/entrance.js";
 import type { symmetryFacts } from "./analyze/symmetry.js";
 import { syntaxFacts } from "./analyze/syntax.js";
-import { type DependsSpent, dependsFacts, indexStatements, type StatementIndex } from "./analyze/depends.js";
+import {
+  type DependsSpent,
+  dependsFacts,
+  indexStatements,
+  onDependsBudget,
+  type StatementIndex,
+} from "./analyze/depends.js";
 import { keepFacts } from "./analyze/keep-facts.js";
 import { buildInputGraph } from "./plan-json/input-graph.js";
 import { inZone, netRoomTotal, outlineRoomTotal } from "./analyze/room-union.js";
@@ -1114,6 +1120,13 @@ export function describeWithoutClearHeights(
   return describeSource(source, opts);
 }
 
+/** @internal The rooms of one storey whose id was assigned, not written. */
+export function autoRoomIdsOf(ir: ReturnType<typeof resolvePlan>["ir"]): Set<string> {
+  const ids = new Set<string>();
+  for (const e of ir?.elements ?? []) if (e.kind === "room" && (e as RRoom)._idAuthored !== true) ids.add(e.id);
+  return ids;
+}
+
 /**
  * @internal `describe()`, plus the ids of the summary's top-level `rooms[]` whose id was
  * an assigned positional auto-id (`room_<n>`) rather than author-declared — read from the
@@ -1138,9 +1151,7 @@ export function describeWithAutoIds(
 } {
   const resolved = resolvePlan(source, opts);
   const { ir, diagnostics, levels, plan } = resolved;
-  const autoRoomIds = new Set<string>();
-  if (ir)
-    for (const e of ir.elements) if (e.kind === "room" && (e as RRoom)._idAuthored !== true) autoRoomIds.add(e.id);
+  const autoRoomIds = autoRoomIdsOf(ir);
   const statements = plan && opts.facts?.includes("depends") ? indexStatements(plan, opts.plugins) : undefined;
   return {
     // Each storey summarised under its own net-area total (U.22, `summarize`).
@@ -1293,8 +1304,13 @@ export function summarizeResolved(
   // ADR 0033 / PS4.3b: the keeps as static facts, under `depends` (the plan's every keep on the
   // top-level object, a storey's own on its `levels[]` entry), only when the plan declares one.
   if (keeps && plan && top.depends) {
-    const facts = keepFacts(plan, ir, levels, keeps, (level) =>
-      level === undefined ? top.depends : perLevel?.find((l) => l.level === level)?.depends,
+    const facts = onDependsBudget(
+      dependsSpent,
+      () =>
+        keepFacts(plan, ir, levels, keeps, (level) =>
+          level === undefined ? top.depends : perLevel?.find((l) => l.level === level)?.depends,
+        ),
+      [],
     );
     top.depends = { ...top.depends, keeps: facts };
     for (const l of perLevel ?? []) {

@@ -43,8 +43,13 @@ const facts = (src: string): DependsFacts => {
 const rowsOf = (f: DependsFacts) => [...f.elements, ...f.derived_walls];
 /** The characters a list prints: what its row is charged. */
 const chars = (xs: readonly string[]): number => xs.reduce((n, x) => n + x.length + 3, 0);
+const contactChars = (cs: DependsFacts["elements"][number]["contacts"]): number =>
+  (cs ?? []).reduce((n, c) => n + JSON.stringify(c).length + 1, 0);
 const listed = (f: DependsFacts): number =>
-  rowsOf(f).reduce((n, r) => n + chars(r.on) + chars(r.params) + ("axes" in r ? chars(r.axes) : 0), 0);
+  rowsOf(f).reduce(
+    (n, r) => n + chars(r.on) + chars(r.params) + ("axes" in r ? chars(r.axes) + contactChars(r.contacts) : 0),
+    0,
+  );
 
 suite("the depends lists are bounded", () => {
   it("a run cut into many pieces: the lists stay in the budget and the rest are named", { timeout: 30_000 }, () => {
@@ -108,6 +113,38 @@ suite("the depends lists are bounded", () => {
   });
 });
 
+suite("the lists beside the rows are bounded too", () => {
+  const long = (k: number, i: number): string => `n${i}_${"x".repeat(k)}`;
+
+  it("contacts: rooms with long ids that many walls lie on", { timeout: 30_000 }, () => {
+    const src = `plan "c" {\n  units mm\n${seq(64, (i) => `  room id=${long(1000, i)} at (${i * 1000},0) size 1000x3000\n`)}  for i in 0..1000 { wall partition thickness 100 { (0,0) (64000,0) } }\n}\n`;
+    const f = facts(src);
+    const walls = f.elements.filter((e) => e.kind === "wall");
+    expect(f.omitted).toBe("budget");
+    expect(listed(f)).toBeLessThanOrEqual(MAX_EVAL_STEPS);
+    expect(JSON.stringify(f).length).toBeLessThan(2 * MAX_EVAL_STEPS);
+    // A row has all its contacts or says it has none of its lists.
+    for (const w of walls) expect(w.contacts?.length ?? 0).toBe(w.omitted ? 0 : 64);
+    expect(walls.some((w) => w.omitted)).toBe(true);
+    expect(walls.some((w) => !w.omitted)).toBe(true);
+  });
+
+  it("`constrains`: a thousand keeps on a wall that reads many names", { timeout: 30_000 }, () => {
+    const src = `plan "k" {\n  units mm\n${seq(1000, (i) => `  let ${long(50, i)} = 0\n`)}  wall partition id=z thickness 100 { (max(${Array.from({ length: 1000 }, (_, i) => long(50, i)).join(", ")}), 0) (0, 1000) }\n  for i in 0..999 { keep fixed z at 0 }\n}\n`;
+    const f = facts(src);
+    const keeps = f.keeps!;
+    expect(keeps.length).toBeGreaterThan(900);
+    const full = keeps.filter((k) => !k.constrains_omitted);
+    const left = keeps.filter((k) => k.constrains_omitted);
+    expect(full.length).toBeGreaterThan(0);
+    expect(left.length).toBeGreaterThan(0);
+    for (const k of full) expect(k.constrains).toHaveLength(1000);
+    for (const k of left) expect(k).toMatchObject({ constrains: [], constrains_omitted: "budget" });
+    expect(keeps.some((k) => k.locked)).toBe(false);
+    expect(listed(f) + keeps.reduce((n, k) => n + chars(k.constrains), 0)).toBeLessThanOrEqual(MAX_EVAL_STEPS);
+  });
+});
+
 suite("impact reads an omitted row as unknown", () => {
   it("names each derived wall whose list was left out, by its phrase", { timeout: 30_000 }, () => {
     const r = impact(cut(700), cut(700, 4400));
@@ -135,6 +172,74 @@ suite("impact reads an omitted row as unknown", () => {
     expect(walls.filter((w) => !said.has(w.id))).toEqual([]);
     expect(r.unknown!.find((u) => u.id === "z")).toEqual({ id: "z", kind: "wall", reason: "budget", side: "after" });
     expect(r.held.some((h) => h.id === "z")).toBe(false);
+  });
+
+  it("every derived wall that stayed is held or unknown, and `edited` room chains say what was not read", {
+    timeout: 30_000,
+  }, () => {
+    const n = 700;
+    const r = impact(cut(n), cut(n, 4400));
+    // The room is taller, so what is derived from it is changed, held or unknown: no piece is silent.
+    const said = new Set([...r.changed, ...r.held].filter((x) => x.derived).map((x) => x.name));
+    for (const u of r.unknown!) said.add(u.id);
+    expect(said.size).toBe(n);
+    const names = new Set(r.unknown!.map((u) => u.id));
+    const both = r.held.filter((h) => names.has(h.name));
+    expect(both).toEqual([]);
+    for (const c of r.changed) expect(c.unread, c.name).toBe(names.has(c.name) ? "budget" : undefined);
+    const unread = r.changed.filter((c) => c.unread);
+    expect(unread.length).toBeGreaterThan(0);
+    expect(r.summary.join("\n")).toContain("why: its dependencies were not listed (step budget exhausted)");
+  });
+
+  it("listed before and omitted after is unknown; omitted before and listed after is not", { timeout: 30_000 }, () => {
+    // `few` pieces fit; more cuts further along the same edge make every list longer.
+    const few = cut(700).replace(/size \d+x/, "size 480400x");
+    const many = cut(1200).replace(/size \d+x/, "size 480400x");
+    const listedIn = (src: string) =>
+      new Set(
+        facts(src)
+          .derived_walls.filter((w) => !w.omitted)
+          .map((w) => w.name),
+      );
+    const [a, b] = [listedIn(few), listedIn(many)];
+    const onlyFew = [...a].filter((x) => !b.has(x)).length;
+    expect(onlyFew).toBeGreaterThan(0);
+    const omittedMany = facts(many).derived_walls.length - b.size;
+    const grown = impact(few, many).unknown!;
+    expect(grown.filter((u) => u.side === "after")).toHaveLength(omittedMany);
+    const shrunk = impact(many, few).unknown!;
+    const total = facts(few).derived_walls.length - a.size;
+    expect(shrunk.filter((u) => u.side === "after")).toHaveLength(total);
+    // On the before side only the pieces that are gone: a piece the after side lists is not here.
+    const gone = facts(many).derived_walls.length - facts(few).derived_walls.length;
+    expect(shrunk.filter((u) => u.side === "before").length).toBeLessThanOrEqual(gone);
+  });
+
+  it("an upper storey whose lists run out, as `describe` omits them", { timeout: 30_000 }, () => {
+    const two = (h: number): string =>
+      `plan "two" {\n  units mm\n  level 1 {\n${cutStorey(480)}  }\n  level 2 {\n${cutStorey(480, h)}  }\n}\n`;
+    const after = two(4400);
+    const upper = describe(after, { facts: ["depends"] }).levels![1]!.depends!;
+    const left = upper.derived_walls.filter((w) => w.omitted).length;
+    expect(left).toBeGreaterThan(0);
+    const r = impact(two(4000), after);
+    expect(r.unknown).toBeUndefined();
+    const [level] = r.other_storeys!;
+    expect(level!.level).toBe(2);
+    expect(level!.unknown).toHaveLength(left);
+    for (const u of level!.unknown!) expect(u).toMatchObject({ reason: "budget", derived: true, side: "after" });
+    expect(JSON.stringify(level!.unknown)).not.toContain("~");
+    expect(r.summary).toContain(`Unknown dependencies on level 2 (${left}):`);
+  });
+
+  it("two plans whose lowest storeys differ: a storey read twice is charged once", { timeout: 30_000 }, () => {
+    // Level 1 is the before side's lowest, and is compared again as level 1 of the after side.
+    const before = `plan "p" {\n  units mm\n  level 1 {\n${cutStorey(480)}  }\n}\n`;
+    const after = `plan "p" {\n  units mm\n  level 0 {\n    room id=b at (0,0) size 3000x3000\n  }\n  level 1 {\n${cutStorey(480, 4400)}  }\n}\n`;
+    const [level] = impact(before, after).other_storeys!;
+    expect(level!.level).toBe(1);
+    expect(level!.unknown).toBeUndefined();
   });
 
   it("a plan inside the budget has no `unknown`", () => {

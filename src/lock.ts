@@ -203,7 +203,7 @@ function compareLocks(
         code: "E_LOCK_UNNAMED",
         id,
         message: upper
-          ? `The lock "${id}" names an element above the lowest storey, which impact does not compare yet.`
+          ? `The lock "${id}" names an element above the lowest storey, which a lock does not check.`
           : `The lock "${id}" names no element in either version of the plan.`,
         hint: upper
           ? "Lock elements of the lowest storey."

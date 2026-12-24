@@ -4443,7 +4443,7 @@ conditions around the keep and its targets, and the `let`s those read in turn), 
 when there are none (a `--set` then cannot move it through anything `--facts depends` records; a
 position found by a search, such as `flush`, is not recorded), `constrains_omitted: "budget"` instead
 when a dependency list it follows was [left out](analysis.md#dependencies--what-each-element-derives-from),
-so `constrains` may be incomplete, `equations` or `bounds`, and three
+or when `constrains` itself did not fit (it is then empty), so `constrains` may be incomplete, `equations` or `bounds`, and three
 facts decided from the declarations alone: `implied` (an equality the statements before it
 already make hold, such as `keep align a.right b.left` beside `room b right-of a`, with the
 statements that imply it under `by`), `redundant` (every equality implied; a `min clear`

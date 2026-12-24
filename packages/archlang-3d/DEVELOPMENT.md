@@ -78,13 +78,15 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   winder (one riser apart, cut along the core's `winderTreads` lines, with one more riser and no
   rail at the `exit` of a stair that ends on winders), a balustrade on each edge with no
   wall past it (`openingCloses`: a window with wall under it is wall) that the plan's `rail` clause
-  does not leave out (`Stair.rail`, `stair-rail-omitted-by-plan`), from the Scene3D's `flights` and `landings`, which carry the core's
+  does not leave out (`Stair.rail`, `stair-rail-omitted-by-plan`) and that stands inside the opening of the slab
+  above (`stair-rail-slab.ts`), from the Scene3D's `flights` and `landings`, which carry the core's
   `treadCount`; built once per climb, on the storey it climbs from), a hidden roof (`roof.ts`:
   the planes the plan declares, as 150 mm slabs with fascia and verge boards, and the wall, lintel and
   post tops that follow their underside, past the end of a storey above too (`clearOf`, `overWall`); a roof the core carries onto a storey above its own,
   `Level.carried`, is that storey's too, its planes lowered by the core's `drop`, `roofsOver`, and
   a `roof polygon` that covers a whole room there alone or with others on its source storey joins the same list
-  (`scene3d/polygon-carry.ts` describes the rule). The core leaves it out, as it may be a canopy. The preview
+  (`scene3d/polygon-carry.ts` describes the rule; `scene3d/polygon-gaps.ts` ledgers the narrow gap that kept several
+  from it, with an allowance of its own, and moves nothing). The core leaves it out, as it may be a canopy. The preview
   marks it `polygon` so that the assumed flat roof beside it is
   settled area by area, not by the share of the outline (`mesh/roof-beside.ts`; floor with no `room` is found once, in
   `scene3d/undrawn.ts`, and kept as `Level.undrawn`), and a wall beside an area it only laps

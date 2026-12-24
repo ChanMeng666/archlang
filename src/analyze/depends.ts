@@ -40,7 +40,8 @@
  * comma included). The storeys of a plan share one `MAX_EVAL_STEPS`. A row whose lists do not fit
  * in what is left keeps what identifies it and its `hostWallId`, has empty lists and says
  * `omitted: "budget"`, and so does the storey's fact; a later, shorter row may still fit. Rows are
- * charged in resolve order, the elements before the derived walls.
+ * charged in resolve order, the elements before the derived walls, and the keeps' `constrains`
+ * (`keep-facts.ts`) after every storey's rows. A row's contacts are charged with it.
  *
  * - `contacts` (PS4.5, `./contacts.ts`): on an authored wall and a furniture piece, the
  *   rectangular rooms' edges it lies ON (a straight segment's centreline, a piece's back edge,
@@ -280,11 +281,14 @@ function roomSet(stmt: RWallsFromRooms, rooms: readonly RRoom[]): string[] {
 }
 
 /** The steps a list costs: the characters JSON prints of it, each id with its quotes and comma. */
-const listSteps = (xs: Iterable<string>): number => {
+export const listSteps = (xs: Iterable<string>): number => {
   let n = 0;
   for (const x of xs) n += x.length + 3;
   return n;
 };
+
+/** What JSON prints of a contact beside its room and edge: `{"room":"","edge":""},`. */
+const CONTACT_CHARS = 22;
 
 /** What one plan's `depends` rows have been charged so far, over the storeys read. */
 export interface DependsSpent {
@@ -297,11 +301,20 @@ export function dependsFacts(
   index: StatementIndex,
   spent: DependsSpent = { steps: 0 },
 ): DependsFacts {
-  const run = withStepMeter(spent.steps, () => readDepends(ir, index));
+  return onDependsBudget(spent, () => readDepends(ir, index), {
+    omitted: "budget",
+    elements: [],
+    derived_walls: [],
+  });
+}
+
+/** Run `read` on what is left of the plan's one budget for `depends`. It charges with
+ *  `tryChargeSteps`, which refuses and never unwinds; `stopped` stands for a charge that would. */
+export function onDependsBudget<T>(spent: DependsSpent, read: () => T, stopped: T): T {
+  const run = withStepMeter(spent.steps, read);
   noteAnalysisSteps(run.used - spent.steps);
   spent.steps = run.used;
-  // Every charge here is a `tryChargeSteps`, which refuses and never unwinds.
-  return "value" in run ? run.value : { omitted: "budget", elements: [], derived_walls: [] };
+  return "value" in run ? run.value : stopped;
 }
 
 function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
@@ -444,6 +457,11 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
       core && ((e.kind === "wall" && !(e as RWall)._derived) || e.kind === "furniture")
         ? contacts.of(e as RWall | RFurniture, on)
         : [];
+    // At most 64, so they are found first and paid for before the row takes them.
+    if (!fits(touches.reduce((n, c) => n + c.room.length + c.edge.length + CONTACT_CHARS, 0))) {
+      unlisted();
+      continue;
+    }
     elements.push({
       id: e.id,
       kind: e.kind,
