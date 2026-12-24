@@ -482,6 +482,49 @@ describe("a room the roof only laps", () => {
   });
 });
 
+// SunboX's attic-two-polygons.arch from #2065. The two verges meet at (6500,7039).
+const TWO = `plan "One attic room under two roof polygons" {
+  units mm
+  level 1 "Upper floor" height 2600 {
+    wall id=shell exterior thickness 400 { (0,4000) (4000,4000) (4000,0) (9000,0) (9000,11000) (0,11000) close }
+    room id=main at (0,4000) size 9000x7000 label "Main"
+    room id=wing at (4000,0) size 5000x4000 label "Wing"
+    door id=front on shell at 2000 width 1000
+    opening id=o1 on shell at 6000 width 900
+    roof polygon (-400,3600) (3600,3600) (3600,5404) (6500,7039) (9400,5404) (9400,11400) (-400,11400) edges eave verge verge verge verge eave verge pitch 37 eaves 1100
+    roof polygon (3600,-400) (9400,-400) (9400,5404) (6500,7039) (3600,5404) edges verge eave verge verge eave pitch 22 eaves 2520
+  }
+  level 2 "Attic" height 1900 {
+    wall id=gw exterior thickness 400 { (0,5400) (0,9600) }
+    wall id=ge exterior thickness 400 { (9000,5400) (9000,9600) }
+    room id=attic at (200,5400) size 8600x4200 label "Attic"
+  }
+}`;
+
+describe("several roof polygons over one room (RM9.465)", () => {
+  it("cuts both gables of the unsplit attic to the main roof and removes the assumed slab", () => {
+    const { mesh } = built(TWO);
+    // The main ridge is midway between the eaves at y 3600 and 11400.
+    const peak = 1100 + 3900 * Math.tan((37 * Math.PI) / 180) - 150;
+    for (const id of ["gw", "ge"]) expect(top(mesh, `L2/wall:${id}`)).toBeCloseTo(peak, 2);
+    expect(flatOver(mesh)).toBe(false);
+    expect(rows(mesh, READ)).toEqual([
+      ["roof_1", "over(L2)"],
+      ["roof_2", "over(L2)"],
+    ]);
+    expect(rows(mesh, UNREAD)).toEqual([]);
+  });
+
+  it("reads both rise planes of a gable over one room (RM9.448 item 5)", () => {
+    const north = "roof polygon (-650,-650) (9650,-650) (9650,3500) (-650,3500) rise down pitch 40 eaves 1300";
+    const south = "roof polygon (-650,3500) (9650,3500) (9650,7650) (-650,7650) rise up pitch 40 eaves 1300";
+    const { mesh } = built(change(ATTIC, [ROOF, `${north}\n    ${south}`]));
+    expect(rows(mesh, READ)).toHaveLength(2);
+    for (const id of ["west", "east"]) expect(top(mesh, `L2/wall:${id}`)).toBeCloseTo(PEAK, 2);
+    expect(flatOver(mesh)).toBe(false);
+  });
+});
+
 describe("more roofs than one", () => {
   const HIGH = ROOF.replace("eaves 1300", "eaves 1800");
   it.each([
