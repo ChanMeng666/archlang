@@ -117,6 +117,9 @@
 
 ### Fixed
 
+- When a section or elevation omits a pitched roof, the opening count includes a passage named after its
+  rooms if its entire wall disappears. A door that loses only the casing above its head no longer counts
+  as cut short (RM9.297).
 - A landing door cuts a straight upper wall even across an extra vertex, at a flush face or over a void
   reaching into the wall. The leaf and frame stay under a third storey's slab, and a short host keeps its
   own lintel height. A slab across the far side blocks the passage. Pass the displayed mesh as the third

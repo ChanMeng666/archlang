@@ -443,6 +443,37 @@ describe("what the sheet says", () => {
     expect(lostOf(villa)).toBe(0);
   });
 
+  it("a passage without a trim node is lost with its wall, just like one with trim", () => {
+    withoutRoofs();
+    const plan = (eaves: number, clause: string) => `plan "Passage" { units mm
+      section S (-500,3000)->(8500,3000) look north
+      level 0 "Ground" height 2700 {
+        wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+        room id=r at (0,0) size 8000x6000
+      }
+      level 1 "Top" height 2600 {
+        room id=a at (0,0) size 4000x6000
+        room id=b at (4000,0) size 4000x6000
+        walls from rooms exterior 200 partition 100 { ${clause} }
+        roof polygon (-100,-100) (8100,-100) (8100,6100) (-100,6100) edges eave verge eave verge pitch 50 eaves ${eaves}
+      }
+    }`;
+    const counts = (d: DrawnView) => english(d).filter((n) => n.startsWith("Doors, windows and openings"));
+    const one = ["Doors, windows and openings cut short or left out under a pitched roof or the slab above: 1."];
+    // No mesh cut at this width. The view stops at the floor, 150 mm below the eaves.
+    const passage = "open between a and b width 900";
+    const d = draw(plan(150, passage), elevation("west"));
+    expect(d.assumptions.filter((a) => a.id === "a|b:open").map((a) => a.rule)).toEqual(["opening-trim-omitted"]);
+    expect(counts(d)).toEqual(one);
+    expect(d.notes.map((n) => n.zh)).toContain("坡屋面或上层楼板下截短或未画的门窗洞口：1 个。");
+    expect(counts(draw(plan(150, "open id=p between b and a width 900"), elevation("east")))).toEqual(one);
+    // A passage across the whole run also has a mesh cut. Its lintel alone can disappear.
+    for (const clause of [passage, "open between b and a"]) {
+      expect(counts(draw(plan(150, clause), { kind: "section" }))).toEqual(one);
+      expect(counts(draw(plan(151, clause), { kind: "section" }))).toEqual([]);
+    }
+  });
+
   it("with a pitched roof missing the highest line is never called the top, whatever the walls follow", () => {
     withoutRoofs();
     const src = plain("height 2600", "roof overhang 500 wall w ridge x pitch 40").replace(

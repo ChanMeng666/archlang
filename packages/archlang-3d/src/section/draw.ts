@@ -319,13 +319,13 @@ function sloping(l: ViewLine, ground: Um, dug: ReadonlyArray<[Um, Um]>): ViewLin
 }
 
 /** The rows of an opening that is lower than the plan has it, or gone: the mesh's, then the view's. */
-const OPENING_RULES = [
+const OPENING_RULES: ReadonlySet<string> = new Set([
   "opening-omitted-at-roof",
   "head-at-roof",
   "opening-omitted-at-slab-above",
   "head-at-slab-above",
   "section-omits-opening-under-slope",
-] as const;
+]);
 const SLOPED_ROOF_RULE = "section-omits-sloped-roof";
 /** Less than this of a storey's plan (µm², a tenth of a square metre) uncovered is a wall's step, not an open part. */
 const OPEN_MIN_UM2 = 1e11;
@@ -409,6 +409,12 @@ function loses(a: Assumption, storeys: Scene3D["levels"]): boolean {
   if (a.rule.startsWith("opening-omitted") || whole === "all of it") return true;
   const level = storeys.find((l) => a.field.endsWith(`(L${l.level})`));
   const opening = level?.openings.find((o) => o.id === a.id);
+  // The view clips every part of a doorway, including the casing above the head.
+  // Its range is on the scene's z, while the head is measured up from this floor.
+  if (a.rule === "section-omits-opening-under-slope" && level && opening) {
+    const { from } = a.value as { from: number };
+    if (um(from) >= level.elevation + opening.head) return false;
+  }
   // A landing door can extend beyond its own wall. Compare its written
   // head with the top allowed across storeys when the next slab lowers it.
   if (a.rule === "head-at-slab-above" && opening?.on?.top !== undefined) return opening.head > opening.on.top;
@@ -531,7 +537,8 @@ function notesOf(
   ground: Um,
   storeys: Scene3D["levels"],
   rows: readonly Assumption[],
-): Words[] {
+  looks: number,
+): Words[] | number {
   const of = (rule: string): Assumption[] => rows.filter((a) => a.rule === rule);
   const out: Words[] = [];
   const drawn = of("section-roof-buildup-default").length > 0;
@@ -613,12 +620,42 @@ function notesOf(
   const bare = c.roofStops.filter((r) => r.at === floors.get(r.level));
   const gone = new Set(bare.map((r) => r.level));
   const whole = new Set(bare.filter((r) => r.inside).map((r) => r.level));
+  // Read the ledger once for all the cut rules. A mesh cut and a view cut name the same opening.
+  const lostOpenings = new Set<string>();
+  const untrimmed = new Set<string>();
+  const missingWalls = new Set<string>();
+  for (const a of rows) {
+    if (OPENING_RULES.has(a.rule) && loses(a, storeys))
+      lostOpenings.add(`${/\(L-?\d+\)$/.exec(a.field)?.[0] ?? ""} ${a.id ?? ""}`);
+    if (!gone.size || !a.id) continue;
+    if (a.rule === "opening-trim-omitted") untrimmed.add(a.id);
+    if (
+      a.rule === "section-omits-top-under-slope" &&
+      a.kind === "wall" &&
+      (a.value as { omitted: string }).omitted === "all of it"
+    )
+      missingWalls.add(`${a.field} ${a.id}`);
+  }
   for (const lv of storeys) {
     const { level } = lv;
     if (!gone.has(level)) continue;
     const some = !whole.has(level);
     const ids = new Set(bare.filter((r) => r.level === level).map((r) => r.roof));
     const here = cut.get(level);
+    // A passage named after two rooms has no trim node to lose. It ends at the wall top
+    // unless the view omits its host all the way down to the floor.
+    // A full-width passage can have only a lintel, starting above that floor.
+    if (untrimmed.size && missingWalls.size) {
+      looks += lv.openings.length;
+      if (looks > MAX_VIEW_LOOKS) return looks;
+      for (const o of lv.openings)
+        if (
+          untrimmed.has(o.id) &&
+          missingWalls.has(`above_mm(L${level}) ${o.host}`) &&
+          (!some || here?.walls.has(o.host))
+        )
+          lostOpenings.add(`(L${level}) ${o.id}`);
+    }
     const gable =
       here !== undefined &&
       hasGable(
@@ -641,12 +678,7 @@ function notesOf(
           },
     );
   }
-  // One opening may have a row for the mesh's cut and one for the view's; its storey is in the field.
-  const openings = new Set(
-    OPENING_RULES.flatMap(of)
-      .filter((a) => loses(a, storeys))
-      .map((a) => `${/\(L-?\d+\)$/.exec(a.field)?.[0] ?? ""} ${a.id ?? ""}`),
-  ).size;
+  const openings = lostOpenings.size;
   if (openings > 0)
     out.push({
       zh: `坡屋面或上层楼板下截短或未画的门窗洞口：${openings} 个。`,
@@ -796,11 +828,12 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   const roofsDrawn = pitched !== undefined;
   const shownOf = pitched ?? built;
   const looks = roofsDrawn ? 0 : viewLooks(built.solids, view, MAX_VIEW_LOOKS);
-  if (looks > MAX_VIEW_LOOKS)
-    return refuse(
+  const tooLarge = (count: number) =>
+    refuse(
       "E3D_VIEW_TOO_LARGE",
-      `this view takes ${looks} looks, over the limit of ${MAX_VIEW_LOOKS}; nothing is drawn. Fewer walls, or fewer different heights, make it smaller`,
+      `this view takes ${count} looks, over the limit of ${MAX_VIEW_LOOKS}; nothing is drawn. Fewer walls, or fewer different heights, make it smaller`,
     );
+  if (looks > MAX_VIEW_LOOKS) return tooLarge(looks);
   const { bands, lines, assumptions } = sectionView(shownOf, view);
   const zero = zeroOf(scene, storeys);
   const ground = scene.meta.groundZ ?? 0;
@@ -821,7 +854,8 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
         : "there is nothing to draw: nothing of the plan shows above the ground on this side",
     );
   const rows: Assumption[] = [...scene.meta.assumptions.filter((a) => GROUND_Z_RULES.has(a.rule)), ...assumptions];
-  const notes = notesOf(shownOf, zero, ground, scene.levels, rows);
+  const notes = notesOf(shownOf, zero, ground, scene.levels, rows, looks);
+  if (typeof notes === "number") return tooLarge(notes);
   if (whole && !roofsDrawn) {
     rows.push({
       kind: "view",
