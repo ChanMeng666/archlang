@@ -74,7 +74,7 @@ import {
   type TileRoom,
 } from "./room-tiling.js";
 import { attachPosStr } from "./statement-print.js";
-import { openBoundaryPhraseOf, wallPhraseOf } from "./wall-ref.js";
+import { openBoundaryPhraseOf, wallPhraseOf } from "./wall-phrase.js";
 
 export type { EdgeLine } from "./room-tiling.js";
 
