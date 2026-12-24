@@ -137,7 +137,8 @@ import {
 import { capsOf } from "./caps.js";
 import { besidePlanes, type BesideRoof, besideRoof, defaultRoofPieces, layBeside } from "./roof-beside.js";
 import { BoxIndex } from "./plan-index.js";
-import { nestedExterior, sharedStack, SlabCuts, stackCovers } from "./slab-cuts.js";
+import { SlabCuts } from "./slab-cuts.js";
+import { nestedExterior, outsideChain, sharedStack, stackCovers, toCentre } from "./stack.js";
 import { heightsMm, layOn, layTerrain, leaning, outsideTerrain, type TerrainField } from "./terrain.js";
 import { StepsPlace } from "./steps-place.js";
 import { openOverFloor } from "./open-over-floor.js";
@@ -163,8 +164,6 @@ import {
   isSliver,
   overWall,
   planArea,
-  outsideChain,
-  toCentre,
   POST_REACH,
   inRing,
   lessVoids,

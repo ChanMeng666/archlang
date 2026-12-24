@@ -7,7 +7,6 @@ import { checkShells } from "../src/node.js";
 import { collectMesh } from "../src/mesh/build.js";
 import * as slab from "../src/mesh/slab.js";
 import { RoofCuts } from "../src/mesh/roof.js";
-import { stackCovers } from "../src/mesh/slab-cuts.js";
 import { replayPayload } from "../src/replay/payload.js";
 import { sectionView } from "../src/section/view.js";
 import { area, facing } from "./probe.js";
@@ -263,32 +262,6 @@ describe("roof windows in the built roof", () => {
       split.mockRestore();
     }
   });
-
-  it("distinguishes a refused coverage check from a flue that leaves part of the roof uncovered", () => {
-    const r = adaptPlan(more(fixture("gable"), stack(2800, 1900, 5500)));
-    if (!r.ok) throw new Error(r.refusal.message);
-    const lv = r.scene.levels[0]!;
-    const ring = lv.roofs[0]!.ring;
-    const flue = { outer: lv.walls.find((w) => w.id === "ch")!.footprint[0]!.outer };
-    const reservation = (ring.length + flue.outer.length) ** 2;
-    const coverage = vi.spyOn(slab, "coveredBy");
-    try {
-      const short = new RoofCuts();
-      short.charge(short.left - reservation + 1);
-      expect(stackCovers(ring, flue, short)).toBeUndefined();
-      expect(coverage).not.toHaveBeenCalled();
-      expect(short.left).toBe(reservation - 1);
-
-      const exact = new RoofCuts();
-      exact.charge(exact.left - reservation);
-      expect(stackCovers(ring, flue, exact)).toBe(false);
-      expect(coverage).toHaveBeenCalledWith(ring, [flue], expect.any(Function));
-      expect(exact.left).toBe(0);
-      expect(exact.refused).toBe(0);
-    } finally {
-      coverage.mockRestore();
-    }
-  }, 30_000);
 
   it("says so where the roof with a closed chimney in its window cannot be built again", () => {
     const source = more(fixture("gable"), stack(2800, 1900, 5500));

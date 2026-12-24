@@ -6,7 +6,7 @@ import { adaptPlan, buildMesh, type Mesh3D } from "../src/index.js";
 import { checkShells } from "../src/node.js";
 import { collectMesh } from "../src/mesh/build.js";
 import { cutUnder, rectPolygon } from "../src/mesh/slab.js";
-import { sharedStack } from "../src/mesh/slab-cuts.js";
+import { sharedStack } from "../src/mesh/stack.js";
 import { RoofCuts, roofParts } from "../src/mesh/roof.js";
 import { measureRoof } from "./roof-opening-probe.js";
 

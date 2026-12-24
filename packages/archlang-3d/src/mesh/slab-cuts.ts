@@ -5,8 +5,8 @@
  */
 import { DEFAULT_CURVE_TOL_MM } from "../curves.js";
 import { type Tri, triangles, trianglesOverlap } from "../scene3d/overlap.js";
-import type { Level, Polygon, Pt, Wall } from "../scene3d/types.js";
-import { boxOf, boxesNear, coveredBy, crossingCount, cutUnder, sharedLoop, type SlabSplit, toCentre } from "./slab.js";
+import type { Polygon, Pt } from "../scene3d/types.js";
+import { coveredBy, crossingCount, cutUnder, type SlabSplit } from "./slab.js";
 
 /**
  * What a build may spend. A wall folded 40 times under a room with 100 teeth (16,000 crossings) takes about a quarter
@@ -138,88 +138,4 @@ export class SlabCuts {
     if (!this.charge(stretches * (edges + Math.ceil(Math.sqrt(stretches))))) return null;
     return cutUnder(poly, near.polys, mode, this.curveTolMm, samples && this.arcIndex?.points);
   }
-}
-
-/** Stack checks share the calling roof or slab allowance. The geometry
- * primitives in slab.ts take a callback for each additional scan. */
-type Meter = { charge(n: number): boolean };
-
-/** An exterior flue has another exterior ring around it. The building
- * shell itself cannot supply the missing side of a flue. */
-export function nestedExterior(w: Wall, lv: Level, cuts: Meter): boolean | undefined {
-  const piece = w.footprint[0];
-  if (!piece || !cuts.charge(lv.walls.length)) return;
-  for (const other of lv.walls) {
-    const p = other.footprint[0];
-    if (other === w || other.category !== "exterior" || p?.holes?.length !== 1) continue;
-    const nested = stackCovers(piece.outer, { outer: p.holes[0] as Pt[] }, cuts);
-    if (nested !== false) return nested;
-  }
-  return false;
-}
-
-/** Follow the missing sides back to a closed stack. Two open walls
- * alone cannot establish a chimney. No recursion on the length of a row. */
-export function sharedStack(
-  w: Wall,
-  lv: Level,
-  cuts: Meter,
-): { plan: Polygon; on: string; reason: string } | undefined {
-  let next = w;
-  const seen = new Set<Wall>();
-  let first: { plan: Polygon; on: string; reason: string } | undefined;
-  while (cuts.charge(1 + lv.walls.length) && !seen.has(next)) {
-    seen.add(next);
-    const piece = next.footprint[0];
-    if (!piece) return;
-    if (piece.holes?.length === 1) return first;
-    if (!cuts.charge(piece.outer.length)) return;
-    const bounds = boxOf(piece.outer);
-    let owner: Wall | undefined;
-    for (const other of lv.walls) {
-      const p = other.footprint[0];
-      if (seen.has(other) || !other.heightAuthored || other.cuts.length || other.footprint.length !== 1 || !p) continue;
-      if ((p.holes?.length ?? 0) > 1) continue;
-      // Sharing a side requires touching boxes. Distant low partitions
-      // should cost a scan, never a full comparison of their edges.
-      if (!cuts.charge(p.outer.length)) return;
-      if (!boxesNear(bounds, boxOf(p.outer), 0)) continue;
-      if (!cuts.charge((piece.outer.length + p.outer.length) ** 2)) return;
-      const loop = sharedLoop(piece.outer, p.outer);
-      if (!loop) continue;
-      if (other.category === "exterior") {
-        const nested = nestedExterior(other, lv, cuts);
-        if (nested === undefined) return;
-        if (!nested) continue;
-      }
-      if (!cuts.charge(lv.floors.length + loop.outer.length)) return;
-      const enclosure = toCentre(loop, other.thickness);
-      first ??= { plan: loop, on: other.id, reason: "shared wall leaves no independent loop" };
-      for (const f of lv.floors) {
-        const room = stackCovers(f.polygon.outer, enclosure, cuts);
-        if (room === undefined) return { ...first, reason: "room check exceeds geometry budget" };
-        if (room) return;
-      }
-      owner = other;
-      break;
-    }
-    if (!owner) return;
-    next = owner;
-  }
-  return;
-}
-
-/** Keep the original edge-pair reservation for a stack check. A comb can need
- * more than that: pay for every further stretch before asking about it. */
-export function stackCovers(ring: Pt[], plan: Polygon, cuts: Meter): boolean | undefined {
-  const edges = ring.length + plan.outer.length;
-  if (!cuts.charge(edges ** 2)) return;
-  let left = edges ** 2 - edges;
-  let paid = true;
-  const covered = coveredBy(ring, [plan], (n) => {
-    if (left < n) paid = cuts.charge(n - left);
-    left = Math.max(0, left - n);
-    return paid;
-  });
-  return paid ? covered : undefined;
 }
