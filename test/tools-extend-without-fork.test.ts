@@ -420,6 +420,7 @@ suite("the recipes import only the package root and Node's modules", () => {
   // The one other way in is the sibling a program is copied with.
   const SIBLINGS: Readonly<Record<string, readonly string[]>> = {
     "author_check.mjs": ["./installed_proof.mjs"],
+    "symbol_cases.mjs": ["./author_check.mjs", "./installed_proof.mjs", "./survey_marker.mjs"],
     "preview.mjs": ["./survey_marker.mjs"],
     // What `tsc` makes of `author/desk.mts`, in the receiver's folder.
     "strict/receiver/draw.mts": ["./desk.mjs"],
@@ -448,6 +449,7 @@ suite("the recipes import only the package root and Node's modules", () => {
       expect.arrayContaining([
         "preview.mjs",
         "author_check.mjs",
+        "symbol_cases.mjs",
         "receiver_install.mjs",
         "strict/direct.mts",
         "strict/author/desk.mts",
@@ -548,6 +550,29 @@ suite("the extension page programs in an empty project with only the offline pac
     writeFileSync(join(cwd, name), source);
     return spawnSync(process.execPath, [name], { cwd, encoding: "utf8", timeout: 5000 });
   }
+
+  it("runs the copied symbol cases against the offline host with machine-readable verdicts", () => {
+    const script = "symbol_cases.mjs";
+    for (const name of [script, "author_check.mjs", "installed_proof.mjs", "survey_marker.mjs"])
+      copyFileSync(recipe(name), join(cwd, name));
+    function run(args: string[], expected: number) {
+      const result = spawnSync(process.execPath, [script, ...args], { cwd, encoding: "utf8", timeout: 10000 });
+      expect(result.status, result.stderr || result.stdout).toBe(expected);
+      return JSON.parse(result.stdout);
+    }
+    expect(run([], 0)).toMatchObject({
+      ok: true,
+      results: [{ name: "survey", ok: true }, { name: "width", ok: true }],
+    });
+    const report = run(["--negative"], 1);
+    expect(report.ok).toBe(false);
+    expect(report.results.map((c: { name: string; ok: boolean }) => [c.name, c.ok])).toEqual([
+      ["survey", true], ["width", true], ["undeclared", false], ["omitted", false], ["malformed", false],
+    ]);
+    expect(report.results[3].rows).toContainEqual(expect.objectContaining({
+      check: "reads", declared: true, actual: [], expected: ["P"], status: "failed",
+    }));
+  }, 30000);
 
   it("checks the window against both minimum widths", () => {
     const source = program("window.mjs");
