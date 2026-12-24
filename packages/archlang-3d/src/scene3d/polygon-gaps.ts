@@ -1,5 +1,5 @@
 /**
- * Why roof polygons were not read for a room they lie over together (card RM9.505, #2065): a narrow gap between them,
+ * Why roof polygons were not read for a room they lie over together (card RM9.505): a narrow gap between them,
  * such as a valley leaves whose corners were rounded. Nothing in the model follows from it. `polygon-carry.ts` decides
  * which roofs act, and this only says what kept them from it: which roofs, how wide the gap is and where.
  *
@@ -55,7 +55,7 @@ interface Side {
   length: number;
 }
 
-/** The radius of the disc that touches an edge at (`x`, `y`), on the side its unit normal (`nx`, `ny`) shows, and `s`. */
+/** The radius of the disc that touches one edge at (`x`, `y`), on the side of its unit normal (`nx`, `ny`), and also `s`. */
 function touching(x: number, y: number, nx: number, ny: number, s: Side): number {
   const [ux, uy, vx, vy] = [s.ax - x, s.ay - y, s.bx - x, s.by - y];
   // How far ahead of the edge touched the two ends of `s` are.

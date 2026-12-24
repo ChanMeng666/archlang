@@ -161,7 +161,7 @@ has qualified the roofs. Write `outdoor` for a terrace between two low parapets 
 compare). An area whose cover could not be settled has a `roof-polygon-carry-unresolved` row naming the room and
 the step, and the other areas keep their roofs. Where polygons would cover a room together but for a narrow gap, 20 mm
 at most, a `roof-polygon-gap` row names the room, the storey that writes the roofs, the roofs beside the gap, its width
-measured square across (`width_mm`) and the place where it is widest over the room (`at_mm`, x and y on the plan). A
+square across (`width_mm`) and the place where it is widest over the room (`at_mm`, x and y on the plan). A
 corner rounded to the millimetre is enough to open one. Nothing is said of a wider opening
 (`roof-polygon-gap-allowance` where a plan has too much to compare). Where one of two roofs
 of the same storey, polygon or `roof overhang`, laps a room that the other shapes, the walls they share follow the
