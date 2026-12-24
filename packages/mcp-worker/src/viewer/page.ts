@@ -183,7 +183,7 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   let pendingCall: string | undefined;
   let currentCall: string | undefined;
   // Cancellation and partial input clear the drawing, but an id for the old input can still arrive.
-  let anonymousInput = false;
+  let anonymousInput: "waiting" | "answered" | undefined;
 
   /** The drawing on show, as a file: the compiler's text, ready once its hash is known (or cannot be). */
   let drawing: { text: string; level?: number; hash?: string; ready: boolean } | undefined;
@@ -323,6 +323,10 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     }
     const pairing = await session.pair(payload ?? {});
     if (at !== epoch || !pairing.current) return; // a call started or ended while the hash was computed
+    // Plan JSON gets an answer but never a paired source. A foreign source result
+    // (wrong hash, level or format) must still leave the real input waiting.
+    if (anonymousInput && (pairing.ok || pairing.why === "plan-json" || pairing.why === "two-inputs"))
+      anonymousInput = "answered";
     const input = pairing.ok ? pairing.input : undefined;
     // A result that is not this call's never replaces one that is: a late or foreign result is ignored.
     if (!pairing.ok && shown && session.isCurrent(shown)) {
@@ -584,40 +588,59 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   let telling = false;
   let cancellationAdvice: Text | undefined;
 
-  // A stopped or corrected clock must not resurrect an older note. Two live cards
-  // that saw the same click can each recognise its immediate successor. A fresh
-  // card has no such history, so only the wall clock can vouch for a stored time.
-  function nextTime(time: number): number {
-    return Math.max(time, (remembered?.at ?? 0) + 1, (choice?.at ?? 0) + 1);
-  }
+  // An older card's cancellation must leave a newer reminder byte-for-byte intact.
+  // Keep just the cancellation time alongside it until the next reminder is written.
+  const cancelKey = KEY + ".cancelled-at";
 
-  function recall(time = now()): Remembered | undefined {
+  function stored(key = KEY): Remembered | undefined {
     try {
-      const record = readRemembered(env.store?.getItem(KEY));
-      return record && record.at <= nextTime(time) ? record : undefined;
+      const record = readRemembered(env.store?.getItem(key));
+      // Even a hidden record can have left a note in the chat.
+      if (record) mayHold = true;
+      return record;
     } catch {
       return undefined;
     }
   }
 
-  function clickTime() {
-    const time = now();
-    const latest = recall(time); // a storage event may still be queued
-    return { when: Math.max(nextTime(time), (latest?.at ?? 0) + 1), latest };
+  // Two live cards that saw the same click can recognise its immediate successor.
+  // A fresh card has no such history, so it hides future reminders.
+  function nextTime(time: number): number {
+    return Math.max(time, (remembered?.at ?? 0) + 1, (choice?.at ?? 0) + 1);
   }
 
-  /** Write the record; false when this page cannot. The earlier one then goes too: it is no longer the latest click. */
-  function remember(r: Remembered): boolean {
+  function reminder(record: Remembered | undefined, time = now()): Remembered | undefined {
+    return record && record.at <= nextTime(time) ? record : undefined;
+  }
+
+  function clickTime() {
+    const time = now();
+    // A storage event may still be queued. Order notes after every valid click,
+    // including one made before a clock correction, even if its reminder is hidden.
+    const record = stored();
+    const last = Math.max(record?.at ?? 0, stored(cancelKey)?.at ?? 0);
+    // Stay within ECMAScript's TimeClip range even for a record at its upper endpoint.
+    const when = Math.min(8.64e15, Math.max(nextTime(time), last + 1));
+    return { when, latest: reminder(record, time) };
+  }
+
+  function forget(key: string): void {
+    try {
+      env.store?.removeItem(key);
+    } catch {
+      // The host may deny storage.
+    }
+  }
+
+  function remember(r: Remembered, key = KEY): boolean {
     try {
       if (!env.store) return false;
-      env.store.setItem(KEY, writeRemembered(r));
+      env.store.setItem(key, writeRemembered(r));
+      if (key === KEY) forget(cancelKey);
       return true;
     } catch {
-      try {
-        env.store?.removeItem(KEY);
-      } catch {
-        // A storage that takes nothing and gives nothing up: there is nothing more to do.
-      }
+      // A failed reminder write must not leave the earlier choice on offer.
+      if (key === KEY) forget(KEY);
       return false;
     }
   }
@@ -710,7 +733,7 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     const at = ++turn;
     const { when, latest } = clickTime();
     const later = latest && latest.at > choice.at ? latest : undefined;
-    if (!later) remember({ at: when });
+    remember({ at: when }, later ? cancelKey : KEY);
     choice = undefined;
     remembered = { at: when };
     nextElsewhere.textContent = "";
@@ -728,7 +751,7 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     if (told === "failed")
       nextSays.textContent +=
         " The chat did not confirm it and may still go by an earlier choice. If you have not chosen again, say in your next message that no version is chosen.";
-    else if (later?.ref && remembered.at === when && recall()?.at === later.at) {
+    else if (later?.ref && remembered.at === when && stored()?.at === later.at) {
       // This sentence applies only to the record we preserved. The host's reply and
       // the storage event for a newer click can arrive in either order.
       cancellationAdvice = doc.createTextNode(
@@ -782,10 +805,9 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   // (including a refusal still on its way). Only the reminder or the separate live region changes.
   win.addEventListener("storage", (e) => {
     if (e.key !== KEY || e.storageArea !== env.store) return;
-    const latest = recall();
+    const latest = reminder(stored());
     if (!latest || latest.at <= (remembered?.at ?? choice?.at ?? 0)) return;
     remembered = latest;
-    mayHold = true;
     cancellationAdvice?.remove();
     cancellationAdvice = undefined;
     if (choice) {
@@ -794,15 +816,14 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
         : "This tab recorded a later cancellation. It may be from another chat.";
     } else refreshNext();
   });
-  remembered = recall();
-  mayHold = remembered !== undefined; // a cancellation too: the chat may have refused it
+  remembered = reminder(stored());
   refreshNext();
 
   return {
     input(args) {
       reset("Waiting for this call's result.");
       currentCall = pendingCall;
-      anonymousInput = currentCall === undefined;
+      anonymousInput = currentCall === undefined ? "waiting" : undefined;
       pendingCall = undefined;
       session.input(args);
     },
@@ -828,8 +849,8 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
       lastCallId = id;
       // A late id can follow a previous named call, or arrive after the anonymous
       // input was interrupted. Never clear an input still pairing or lend its id to the next one.
-      const ambiguous = anonymousInput && (first || !shown);
-      anonymousInput = false;
+      const ambiguous = anonymousInput === "waiting" || (first && anonymousInput === "answered");
+      anonymousInput = undefined;
       if (ambiguous) return;
       if (!first) {
         reset("Waiting for a compile result.");
