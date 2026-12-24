@@ -10,6 +10,10 @@
  * riverside-house, row-houses, both no-void-at-head plans and haus_winders move. The preview
  * raises the bottoms of the tapered treads and records slab depths in place of solid blocks.
  *
+ * RM9.288 (approved on PR #2349): the nine examples with such a stair and nine test plans move. A stair's newels and handrail stand inside the
+ * opening of the slab above instead of in the slab. Putting back the old railings, those of the voids beside them
+ * and their `void-rail-trimmed-at-stair` rows gives the old values.
+ *
  * An edited plan: take its value again from the code before the change. An intended change of the mesh: first check
  * that the old code still gives these, name the plans that moved and why, then take them from the new code. A new plan
  * need not be added.
@@ -23,15 +27,15 @@ import { REPO, WORLD } from "./corpus.js";
 import { PIN_TOOL } from "./pins.js";
 
 const BEFORE: Readonly<Record<string, string>> = {
-  "examples/garden-house.arch": "6958e6fbaf1926946ffcff9565359af0a8f6e28c3dc0bede14273e2d4a2bc7f6",
-  "examples/hillside-villa.arch": "5faf6954fe5c0b277c1fd4095fcf74bcd8ff6bc02f50eea850fd956e4c0668fb",
-  "examples/showcase/ferry-terminal.arch": "c384d74ee929dba311083066708d8d064e6db9c8c88fa2291bd72d81b69cdab0",
-  "examples/showcase/library-pavilion.arch": "5c8fa6563e3e2fe3dab4428117195d61d6a17f6260e7f7224f706743c2708737",
-  "examples/showcase/riverside-house.arch": "65ad8471d76aad2ef5503b6381174dac084cf6f20183508657660e5a15932b5b",
-  "examples/showcase/row-houses.arch": "9cfc8b942ce19e5cf1695be1a669b508af3bf60bb910e05b0d55dc1aecaa0420",
-  "examples/townhouse.arch": "5663672ebd32c36f5f0eccc032fa5996f523ae7130c4307a620989becd5a1393",
-  "examples/turning-stair.arch": "8da1da96857b35c12500b2dbe2eb961f6262f4bf7cc09682605fbe736fae4984",
-  "examples/two-storey.arch": "8bbbd0f34dcd5dc6ba84aa8c4f13d0408f85ff8bb8ae27ad019f1a15d46ebe2c",
+  "examples/garden-house.arch": "57cdd473c80e04812272541c12dce596b51b2b45f9fc2b307c8c4ece0aa8ba03",
+  "examples/hillside-villa.arch": "2e07bd4d14d0ae0c5158bdfefaa4c1922ca3ad850d5f206fe38e8996b29e9393",
+  "examples/showcase/ferry-terminal.arch": "19705f7a24ec4a86a91932d4f25c453dc60d3d60e7c990441ea625562dd6d751",
+  "examples/showcase/library-pavilion.arch": "faaa0b0cbcfb75423ce63c817ae77528047090dfb34222ba9c13db65bc0118ba",
+  "examples/showcase/riverside-house.arch": "8e0a727eedacf2f7fe83f9d73b90dd3d01f6584755928c106a2c2883a063e9d4",
+  "examples/showcase/row-houses.arch": "6f0ead33a7d2ce788d39419ee3820ca92b2e646531d992fccd496b9db263ecfd",
+  "examples/townhouse.arch": "58f14737ecb4d91a3a24813cd28a13354ea87f49439c6f1041bcd0d073290f90",
+  "examples/turning-stair.arch": "12414c13edf46870c23cb7f721647d34ff39f94b82cd48f7d313b2b69c8f9c62",
+  "examples/two-storey.arch": "968adf6cbbfd69905b5e19f8eb25b1f2520f901a88ec03a80286c740537ae94b",
   "test/check-set/cross-jurisdiction/uk-stair-pitch.arch":
     "47a30d52b70a1cfdaac99fcb9ea622580992bf339ee2e5c44d8f99c0d65d7842",
   "test/check-set/cross-jurisdiction/uk-stair-pitch.clean.arch":
@@ -45,13 +49,13 @@ const BEFORE: Readonly<Record<string, string>> = {
   "test/defect-corpus/stair-safety/head-against-wall.clean.arch":
     "0390967ea9c29b3f46c8bbedbc364f5217ca6b3dba7cace8944bfd8a107cabc3",
   "test/defect-corpus/stair-safety/next-flight.arch":
-    "294845a98df80f1fa1bfd656cc0db84e163891cf08d1df90fc6662bffb2e9952",
+    "c73d0e8791e6e977410845903d958670103bbb4e3faf77e364a15b45583089b8",
   "test/defect-corpus/stair-safety/next-flight.clean.arch":
-    "3a888e30f1488b75f2f7610916b89044848423d251372133e6cf24a9c7d078e8",
+    "552183e42d373e1ce786147ca95eed7c394683d3da64a3d322ac58faaa0218fc",
   "test/defect-corpus/stair-safety/no-void-at-head.arch":
     "2f66cd36d645e8dd2232b3120a63e2d2c4df463d6254325de6e4cd4e5433751f",
   "test/defect-corpus/stair-safety/no-void-at-head.clean.arch":
-    "375c6ada295a1b4d7067374c4b84ef406041cf7784a98dad9c051c44db05320c",
+    "efe350e6f9bdf4fce0b2ef9a722fb18b3c9ae0a8906cfc91413e41f8a44ba976",
   "test/defect-corpus/stair-safety/riser-too-high.arch":
     "20cd590292a0f05de1de81a5581f5566d7742759406fdf3d4ddacbe7252705d7",
   "test/defect-corpus/stair-safety/riser-too-high.clean.arch":
@@ -67,25 +71,25 @@ const BEFORE: Readonly<Record<string, string>> = {
   "test/defect-corpus/stair-safety/void-at-stair-head.arch":
     "b8e0457bfb92962be748e6383dc42cf6f3073cbe455bc0960ac2a85f2fab451d",
   "test/defect-corpus/stair-safety/void-at-stair-head.clean.arch":
-    "895fd092edf3d59b5178f009bee322690763f24b2d70d241cb2d9baf1582b579",
+    "ff2ac3ed17f3f344f6a73cde8b00fd1894b691198d7a52d78098c101ce2fe2ed",
   "test/fixtures/roof-planes/measured-living-room.arch":
     "e67f3d64f629dcf637fc01e06849464faf49eb1afcad02be64fabf7f11a11aea",
   "test/fixtures/section/marks.arch": "ade5c21a8af16b87d09357159131638dadd567b1bc18526825e7d6179f9e5c10",
   "test/fixtures/shared-grid/shared-grid.arch": "f9a86cf4f61102d5717a7c2a2ab267ac8b8a79ad12c9ee927b072f9f6a32f3aa",
   "test/fixtures/slab-clear/levels.arch": "d9d6a53ff6c47275a670799ac80e88e37f15f6facdc137035d1594ffc96ce106",
-  "test/fixtures/storeys-eaves-overflow.arch": "9e3394065304e90b2b0800cfdf541123da1ce79b4a447fecf2588d9c760cb57b",
+  "test/fixtures/storeys-eaves-overflow.arch": "731dcaec6ac6477fe6b85d854cf6ae6412e4343d09864d6aadb26a515e2ea8f3",
   "test/keep-corpus/paper.arch": "4574c7249a0a4cebb52c244bf3623749adf7b224086cff6a9bafaa9a9e469e9f",
   "test/keep-corpus/widen-after.arch": "97d40b063afb4e2563862476a4502647cc61ea6606bd800bbee0dfe08f35ccaa",
   "test/keep-corpus/widen-before.arch": "13340fc31f897084e093bc19a2920f2231453b7d52966b9beeb50effa477d988",
   "test/main-entrance-fixtures/p5-upper-terrace.arch":
-    "b57a7728e52fd2d3f0e3a89e6c039995c2db3bf33856af05f1c93e016b47b8b6",
+    "ad9bccf803852a163543adafbcd403e54c1b215911fc8618ed30d29e4b3c86be",
   "test/main-entrance-fixtures/q7-basement.arch": "0b701c075103a978a78bed7045e9bee08791bfbac90958e7c08c66f31c850742",
   "test/recovery-corpus/two-storey.arch": "02d1ede204231880a3eaa5d795947a54bcf1d5c641923e6f83c1571a3c53daa2",
   "test/stair-facts-fixtures/haus_winders.arch": "49d609d645cf262f32ccafd2a939d366184e1e476ab5369c222ddb7e82119e8d",
-  "test/taste-corpus/r20-bath-off-the-stack.arch": "9572ef94cccc166a088992f49bb507ec9a8e88fc734c868e8e8775810d005451",
+  "test/taste-corpus/r20-bath-off-the-stack.arch": "0f6acd6c9c6043d608e340c6809d7e8dfbdd88a395e5dd9146cb42e306bbd227",
   "test/taste-corpus/r20-bath-off-the-stack.good.arch":
-    "f02159bc9d93ff0c04c47f5a529e2ee63ce90138b6e7f9722ed85b70f0df1204",
-  "test/title-block/h15-215-west-gwinnett.arch": "56bae054af43fb6e227970c88529bb06be08ba6793f15716323429ecd1e2b52e",
+    "c76cc3c11d453ce2f45cd61a5759a4d8c7246ae3370dbaff17a09da1e6e6ac39",
+  "test/title-block/h15-215-west-gwinnett.arch": "657827205764e5c78d4d28814b4b442c916600e6dea9bb5e8795ae46e4d80d8a",
   "packages/archlang-3d/test/fixtures/outdoor/site-edges.arch":
     "098e83a7127fc2d78b1971cf6b38f617bf634ce57b3bda497954aed6ccb016f9",
   "packages/archlang-3d/test/fixtures/roofs/gable-attic.arch":

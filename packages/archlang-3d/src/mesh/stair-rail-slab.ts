@@ -6,14 +6,17 @@
  */
 import type { Polygon, Pt, Um } from "../scene3d/types.js";
 import { BoxIndex, ringReader } from "./plan-index.js";
-import { boxOf, cornersOf, type Rect } from "./slab.js";
+import { boxOf, type Rect } from "./slab.js";
 
 /** A level layer of the slab above and its finish: from `z0` to `z1` (µm). */
 export interface SlabOver {
   z0: Um;
   z1: Um;
-  /** Whether it shares any plan area with the rectangle; one that only touches it does not. */
-  covers(box: Rect): boolean;
+  /**
+   * Whether it shares any plan area with the rectangle; one that only touches it does not. `undefined` once a read
+   * could not be paid for, then and ever after.
+   */
+  covers(box: Rect): boolean | undefined;
 }
 
 /** Whether the segment `ab` passes through the open rectangle `r`: along its side or at its corner it does not. */
@@ -46,19 +49,23 @@ interface Filed {
 
 /**
  * The plan `polys` of a slab standing from `z0` to `z1`, read near a rectangle at a time: its edges and its rings are
- * filed once, by their boxes. Every read is paid for before it is made; once `pay` refuses, nothing is covered, so the
- * railing stands where it would with no slab.
+ * filed once, by their boxes. Every read is paid for before it is made; once `pay` refuses, it answers no more.
  */
 export function slabOver(polys: readonly Polygon[], z0: Um, z1: Um, pay: (n: number) => boolean): SlabOver {
+  let refused = false;
+  const paid = (n: number): boolean => {
+    refused ||= !pay(n);
+    return !refused;
+  };
   let index: BoxIndex<Filed> | undefined;
-  const filed = (): BoxIndex<Filed> => {
+  const filed = (): BoxIndex<Filed> | undefined => {
     if (index) return index;
-    index = new BoxIndex<Filed>(pay);
-    // Twice over: each corner is read for its edge and for its ring's rows.
-    if (!pay(2 * cornersOf(polys))) return index;
+    const made = new BoxIndex<Filed>(paid);
     for (const [of, poly] of polys.entries())
       for (const [k, ring] of [poly.outer, ...(poly.holes ?? [])].entries()) {
-        index.add({
+        // Each corner is read for the ring's box and for its edge, and `ringReader` files an edge in up to √n rows.
+        if (!paid(ring.length * (2 + Math.ceil(Math.sqrt(ring.length))))) return undefined;
+        made.add({
           box: boxOf(ring),
           holds: ringReader(ring),
           of,
@@ -67,20 +74,22 @@ export function slabOver(polys: readonly Polygon[], z0: Um, z1: Um, pay: (n: num
         });
         ring.forEach((p, i) => {
           const edge = [p, ring[(i + 1) % ring.length] as Pt] as const;
-          index?.add({ box: boxOf(edge), edge, of, corners: 0 });
+          made.add({ box: boxOf(edge), edge, of, corners: 0 });
         });
       }
+    index = made;
     return index;
   };
   return {
     z0,
     z1,
     covers(r) {
-      const near = filed().near(r);
-      if (!near) return false;
+      if (refused) return undefined;
+      const near = filed()?.near(r);
+      if (!near) return undefined;
       if (near.some(({ edge }) => edge && entersRect(edge[0], edge[1], r))) return true;
       // A ring's rows can each hold every edge of it.
-      if (!pay(near.reduce((n, x) => n + x.corners, 0))) return false;
+      if (!paid(near.reduce((n, x) => n + x.corners, 0))) return undefined;
       // No edge passes through it, so of each polygon it lies wholly in or wholly out.
       const centre: Pt = [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2];
       const outer = new Set<number>();

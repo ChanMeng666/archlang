@@ -1912,9 +1912,8 @@ function levelNodes(
         });
       return closes;
     };
-    const unread = atRail.refused;
     const solid = stairDetail(s, stairFloor, rise, solidAt, overRails);
-    if (atRail.refused !== unread)
+    if (solid?.slabUnread)
       ledger.push({
         kind: "stair",
         id: s.id,
