@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A stair landing door opens through both storeys in sections, elevations and `--view` when the wall continues above it (RM9.482, #2261).
 - The 3D preview opens a stair landing door through the wall above and hangs one leaf and frame at the landing (RM9.481, #2261). The ledger explains when the upper wall cannot be cut, another opening is in the way or the slab covers the landing.
 - `door … on <stair>.landing [<n>]` stands a door on a turning stair's landing instead of the floor (card RM9.478, #2261, reported by gerontec). The compiler works its height out from the stair, `describe` gives `on`, `sill`, `head` and `level`, and a landing the door cannot stand on is `E_DOOR_LANDING`.
 - A door on a stair landing is a way in by that stair (card RM9.479, #2261, reported by gerontec). It opens into the room the stair climbs from, not one drawn under the landing; the storey above is reached up the rest of the stair, so neither reports `W_NO_ENTRANCE`. `describe` repeats `on` in `access.edges[]`, and walking distances start at the foot of the stair. Where the stair's flight is narrower than the door, `W_PATH_TOO_NARROW` names the stair to widen.
