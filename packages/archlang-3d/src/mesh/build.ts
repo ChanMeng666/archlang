@@ -2984,6 +2984,16 @@ function levelNodes(
         r.form,
       );
       if (r.top === undefined) return;
+      // The slab is where the plan writes it: in the floor it is over, or under that (card RM9.493).
+      if (r.top < ROOF_MM * MM)
+        ledger.push({
+          kind: "roof",
+          id: r.id,
+          field: "underside_below_floor_mm",
+          value: ROOF_MM - r.top / MM,
+          provenance: "authored",
+          rule: "roof-flat-below-floor",
+        });
       const gap = gapUnder(
         lv,
         r,

@@ -27,7 +27,7 @@ import { heightOf, ROOF_BUILDUP_MM, RoofCuts, roofField } from "../mesh/roof.js"
 import { cornersOf, crossingCount, cutUnder, planArea, type SlabSplit } from "../mesh/slab.js";
 import { SlabCuts } from "../mesh/slab-cuts.js";
 import { FLOOR_OVERLAP_MIN_UM2 } from "./overlap.js";
-import type { Assumption, CarriedRoof, Floor, Level, Polygon, Roof } from "./types.js";
+import type { Assumption, CarriedRoof, Floor, Level, Polygon, Pt, Roof } from "./types.js";
 import { type Edged, edged, undrawnOf } from "./undrawn.js";
 
 /** What the parsed plan says that the resolved one keeps in underscore fields (ADR 0031). */
@@ -102,6 +102,25 @@ function cutArea(room: Polygon, parts: readonly Polygon[], cuts: RoofCuts): Slab
   return split?.clear.every((p) => tidyRings(p)) && split.under.every((p) => tidyRings(p)) ? split : null;
 }
 
+/** What a cut may close between two outlines (µm): it takes points this near a line as on it. */
+const SEAM_UM = 2;
+
+/**
+ * Whether `gap`, the area left by the sum of `parts`, is more than a cut could still find covered: the 1 cm² allowed and
+ * a seam along every edge, each shared by two (card RM9.493). A sum can only rule a cover out, so it must not be the
+ * stricter of the two.
+ */
+function short(gap: number, parts: readonly Polygon[]): boolean {
+  if (gap <= FLOOR_OVERLAP_MIN_UM2) return false;
+  const edges = parts.reduce(
+    (n, { outer }) =>
+      n +
+      outer.reduce((m, [x, y], i) => m + Math.hypot(x - (outer.at(i - 1) as Pt)[0], y - (outer.at(i - 1) as Pt)[1]), 0),
+    0,
+  );
+  return gap > FLOOR_OVERLAP_MIN_UM2 + (edges / 2) * SEAM_UM;
+}
+
 /** Whether `outlines` together cover the whole of `room`, but for 1 cm². A failed cut reserves it from roofs below. */
 function covers(room: Polygon, outlines: readonly Polygon[], cuts: RoofCuts): boolean | null | undefined {
   const whole = planArea([room]);
@@ -116,7 +135,7 @@ function covers(room: Polygon, outlines: readonly Polygon[], cuts: RoofCuts): bo
       sum += area;
     }
   }
-  return whole - sum > FLOOR_OVERLAP_MIN_UM2 ? false : together(room, parts, cuts);
+  return short(whole - sum, parts) ? false : together(room, parts, cuts);
 }
 
 /** Cut once against the union. Overlaps cannot pay for a gap elsewhere in the room. */
@@ -192,6 +211,7 @@ function givesWay(
   const peers: number[] = [];
   let wins = false;
   let compare = false;
+  let differ = false;
   for (const b of shapers) {
     const other = heightsOver(b.standing, split.under, corners, cuts);
     if (other === undefined) return undefined;
@@ -210,8 +230,10 @@ function givesWay(
     }
     if (a.from === b.from) {
       peers.push(b.standing.index);
+      const alike = samePlanes(a.standing.roof, b.standing.roof);
+      if (!alike) differ = true;
       // Neither height range clears the other. Resolve the order on the wall cells.
-      if (x > other.low - b.drop && y > own.low - a.drop && !samePlanes(a.standing.roof, b.standing.roof)) {
+      if (x > other.low - b.drop && y > own.low - a.drop && !alike) {
         wins = true;
         compare = true;
         continue;
@@ -223,7 +245,9 @@ function givesWay(
       if (!first) compare = true;
     } else compare = true;
   }
-  if (wins && compare && peers.length) {
+  // Giving way here, it may still share a wall elsewhere: the higher has that one too, or the wall drops by all that is
+  // between the two as soon as their heights part (card RM9.493).
+  if (compare && (wins || differ)) {
     a.higherWith ??= new Set();
     for (const index of peers) a.higherWith.add(index);
   }
@@ -292,8 +316,8 @@ function shapeTogether(
     rising.push(part);
     sum += part.area;
   }
-  if (whole - sum > FLOOR_OVERLAP_MIN_UM2) return true;
   const outlines = rising.map(({ actor }) => actor.standing.outline);
+  if (short(whole - sum, outlines)) return true;
   const over = together(f.polygon, outlines, cuts);
   if (over === false) return true;
   // Never retry an unaffordable union during precedence. As before, reuse a corner proof there too.
@@ -304,7 +328,7 @@ function shapeTogether(
   }
   for (let i = rising.length - 1; i >= 0 && rising.length > 2; i--) {
     const part = rising[i] as Part;
-    if (whole - (sum - part.area) > FLOOR_OVERLAP_MIN_UM2) continue;
+    if (short(whole - (sum - part.area), outlines)) continue;
     const rest = cuts.charge(outlines.length)
       ? together(
           f.polygon,
@@ -368,7 +392,14 @@ function shape(
       }
     }
     // Even without overlaps these parts cannot cover the room. Avoid a height cut per part.
-    if (covered || parts.length < 2 || whole - sum > FLOOR_OVERLAP_MIN_UM2) continue;
+    if (covered || parts.length < 2) continue;
+    if (
+      short(
+        whole - sum,
+        parts.map(({ actor }) => actor.standing.outline),
+      )
+    )
+      continue;
     if (!shapeTogether(f, whole, parts, cuts, unresolved, reserved)) return false;
   }
   return true;
@@ -545,7 +576,9 @@ function actingOn(
     }
     if (!shape(group, bare, cuts, unresolved, reserved)) return undefined;
     for (const a of group) {
-      if (a.shapes.size && (!lap(a, lv.floors, cuts) || !lap(a, undrawn, cuts))) return undefined;
+      // An overhang stands over the storey whether it shapes an area or not (card RM9.493).
+      if (!a.overhang && !a.shapes.size) continue;
+      if (!lap(a, lv.floors, cuts) || !lap(a, undrawn, cuts)) return undefined;
     }
   }
   const acting = [...groups.values()].flat();
@@ -619,16 +652,19 @@ export function carryPolygons(
   if (!polygons.some((ps) => ps.length > 0)) return true;
   const cuts = new RoofCuts();
   const found: Found[] = [];
+  // Said only of polygons that act: past the allowance none does, and one row says that.
+  const unresolved: Assumption[] = [];
   const plain = new Map(levels.map((lv) => [lv.level, lv.roofs]));
   let keep = 0;
   for (const onto of levels.keys()) {
-    const on = actingOn(levels, onto, roofs, polygons, written, cuts, ledger);
+    const on = actingOn(levels, onto, roofs, polygons, written, cuts, unresolved);
     // A part of them would leave the model half cut, by an order the author does not see.
     if (!on) return false;
     keep += keepWork(levels[onto] as Level, on, plain);
     if (keep > MAX_KEEP_WORK) return false;
     found.push(on);
   }
+  ledger.push(...unresolved);
   found.forEach(({ acting, undrawn }, onto) => {
     if (!acting.length) return;
     const lv = levels[onto] as Level;

@@ -155,7 +155,9 @@ walls and assumed flat roof. The same coverage rule applies to floor with no `ro
 has qualified the roofs. Write `outdoor` for a terrace between two low parapets to leave it open.
 `assumptions` says which roof was read (`roof-over-storey-above`) and which was not
 (`roof-over-storey-above-not-read`, and `roof-polygon-carry-allowance` where a plan has too many roofs and rooms to
-compare). The core's clear heights read a `roof overhang` alone.
+compare). An area whose cover could not be settled has a `roof-polygon-carry-unresolved` row naming the room and
+the step, and the other areas keep their roofs. A `roof overhang` and a polygon of one storey that share a
+wall are compared there whichever is written first, and the wall follows the higher. The core's clear heights read a `roof overhang` alone.
 Under a declared plane, including one carried from below, the flat roof leaves rooms, walls cut by the
 slope and walls with a written height clear. Any other part with no written roof and no storey over it
 is drawn open, and the sheet names its storey. The sheet omits whatever stands between a raised floor

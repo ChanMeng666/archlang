@@ -726,6 +726,12 @@ function notesOf(
       zh: `写了高度的平屋面高出其下的墙或柱，最多空 ${Math.round(most)} mm（${gaps.length} 处）。`,
       en: `A flat roof with a written height stands clear of walls or posts under it, by up to ${Math.round(most)} mm (roofs: ${gaps.length}).`,
     });
+  const sunk = of("roof-flat-below-floor").length;
+  if (sunk > 0)
+    out.push({
+      zh: `有 ${sunk} 处平屋面写的高度不到屋面板厚，板底低于本层楼面。`,
+      en: `A flat roof is written lower than its own thickness above the floor, so its underside is below that floor (roofs: ${sunk}).`,
+    });
   const assumed = of("roof-default-footprint")[0];
   if (assumed?.value === OUTLINED_ROOF)
     out.push({

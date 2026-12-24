@@ -241,6 +241,17 @@ describe("a flat roof with a written height (RM9.464)", () => {
     expect(flat("")).toMatchObject(["default", [{ provenance: "default", rule: "roof-default-flat" }]]);
   });
 
+  it("one written lower than its own 150 mm has a row and a note, on any storey (RM9.493)", () => {
+    const at = (top: number) => `${ring("g", 0)}\nroof overhang 500 eaves ${top}`;
+    const sunk = (source: string) => rows(built(source).mesh, "roof-flat-below-floor").map((a) => [a.id, a.value]);
+    expect(sunk(plan(at(100)))).toEqual([["roof_1", 50]]);
+    expect(sunk(plan(ring("low", 0), `level 2 "Upper" height 2700 {\n${at(100)}\n}`))).toEqual([["roof_1", 50]]);
+    for (const top of [150, 2600]) expect(sunk(plan(at(top)))).toEqual([]);
+    const view = drawView(plan(at(100)), { kind: "elevation", side: "bottom" });
+    if (!view.ok) throw new Error(view.refusal.message);
+    expect(view.notes.map((n) => n.en).join(" ")).toContain("written lower than its own thickness above the floor");
+  });
+
   it("a row names the walls and posts that end below it, and the sheet says so", async () => {
     const gap = (body: string, upper = "") =>
       rows(built(plan(body, upper && `level 2 "Upper" height 2700 {\n${upper}\n}`)).mesh, "roof-flat-gap").map(

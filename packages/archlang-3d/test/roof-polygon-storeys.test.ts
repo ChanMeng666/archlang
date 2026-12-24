@@ -11,6 +11,8 @@ import type { RRoof } from "@chanmeng666/archlang";
 import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, buildScene3D, drawView, type Mesh3D, validateScene3D } from "../src/index.js";
 import { collectMesh } from "../src/mesh/build.js";
+import * as proud from "../src/mesh/proud.js";
+import { RoofCuts } from "../src/mesh/roof.js";
 import * as slab from "../src/mesh/slab.js";
 import { checkShells } from "../src/node.js";
 import { carryPolygons, writtenPolygons } from "../src/scene3d/polygon-carry.js";
@@ -444,6 +446,13 @@ describe("floor the plan draws no room for", () => {
     for (const id of ["north", "south"]) expect(top(mesh, `L2/wall:${id}`)).toBe(3500);
   });
 
+  it.each([2, 20, 500])("knee walls %i mm out of parallel are still no parapet (RM9.493)", (off) => {
+    const knees = `wall id=north exterior thickness 300 height 900 { (0,1500) (9000,${1500 + off}) }
+    wall id=south exterior thickness 300 height 900 { (9000,5500) (0,5500) }`;
+    const { mesh } = built(house(roofTo(-650, 3200), `${GABLES}\n${knees}\n${STORE}`));
+    expect(slabAt(mesh, 7000, 3500)).toBe(true);
+  });
+
   it("recognises an unlabelled terrace where the low parapet turns round the end", () => {
     const bare = fixture("polygon-terrace")
       .split("\n")
@@ -622,6 +631,52 @@ describe("a room the roof only laps", () => {
       expect(top(mesh, "L2/wall:west")).toBeCloseTo(under(3500, eaves), 2);
       expect(top(mesh, "L2/wall:east")).toBeCloseTo(overhang, 2);
     }
+  });
+
+  it.each([true, false])("compares an overhang that covers no whole room, overhang first: %s (RM9.493)", (first) => {
+    // Room B runs 1500 past the overhang's wall, so the overhang shapes nothing: the wall between stood 750 mm short.
+    const wide = change(ROOMS, ['size 4500x4000 label "B"', 'size 6000x4000 label "B"']).replaceAll(
+      "(9000,",
+      "(10500,",
+    );
+    for (const end of [4500, 4800])
+      for (const eaves of [900, 2050]) {
+        const { mesh } = built(besideOverhang(first, end, eaves, wide));
+        const higher = Math.max(under(3500, eaves), 1720 + 3650 * T40 - 150);
+        expect(top(mesh, "L2/wall:mid"), `${end} ${eaves}`).toBeCloseTo(higher, 2);
+      }
+  });
+
+  it("a wall both roofs cover does not drop where their heights part (RM9.493)", () => {
+    // The strip over B spans 1.67 m of height: at 2970 the two ranges still meet there, at 2980 they no longer do.
+    for (const eaves of [1310, 2970, 2980, 3500])
+      for (const flip of [false, true]) {
+        const pair = [roofTo(-650, 4800), roofTo(-650, 9650, eaves)];
+        const { mesh } = built(house((flip ? pair.reverse() : pair).join("\n"), ROOMS));
+        for (const id of ["west", "mid", "east"])
+          expect(top(mesh, `L2/wall:${id}`), `${id} ${eaves} ${flip}`).toBeCloseTo(under(3500, eaves), 2);
+      }
+  });
+
+  it.each([
+    [0, 1, 2],
+    [1, 0, 2],
+    [2, 1, 0],
+  ])("bends where the second and third of three roofs cross over the first: order %i %i %i (RM9.493)", (...order) => {
+    const slope = (x0: number, x1: number, rise: string, eaves: number) =>
+      `roof polygon (${x0},-650) (${x1},-650) (${x1},7650) (${x0},7650) rise ${rise} pitch 30 eaves ${eaves}`;
+    const three = [
+      "roof polygon (-650,-650) (9650,-650) (9650,7650) (-650,7650) ridge x pitch 5 eaves 2700",
+      slope(-650, 5000, "down", 2000),
+      slope(4000, 9650, "up", 2600),
+    ];
+    const { mesh } = built(house(order.map((i) => three[i]).join("\n"), ROOMS));
+    // Down: 2000 + (y + 650)·t; up: 2600 + (7650 - y)·t. Equal at y = 3500 + 300/t, 4546 under the slab there.
+    const t = Math.tan(Math.PI / 6);
+    const y = 3500 + 300 / t;
+    const bend = pointsOf(mesh, "L2/wall:mid").filter((p) => Math.abs(p[1] - y) < 0.01 && p[2] > 2600);
+    expect(bend.length).toBeGreaterThan(0);
+    for (const p of bend) expect(p[2]).toBeCloseTo(2000 + (y + 650) * t - 150, 1);
   });
 
   it("changes slopes along a shared wall where perpendicular ridges trade height", () => {
@@ -1356,4 +1411,69 @@ describe("which roofs are polygons, and what the comparisons cost", () => {
     expect(rows(mesh, "roof-default-cut-unresolved")).toEqual([]);
     for (const x of [600, 300_000, 599_900]) expect(slabAt(mesh, x + 10, 1600), `x ${x}`).toBe(true);
   }, 60_000);
+});
+
+describe("sums and rows beside a carried polygon (RM9.493)", () => {
+  /** A 60 m attic under two slopes that meet at x 3500, the second starting `gap` mm further. */
+  const long = (gap: number) => `plan "Seam" { units mm
+    level 1 "Ground" height 2600 {
+      room id=main at (0,0) size 7000x60000
+      roof polygon (-650,-650) (3500,-650) (3500,60650) (-650,60650) rise right pitch 40 eaves 1300
+      roof polygon (${3500 + gap},-650) (7650,-650) (7650,60650) (${3500 + gap},60650) rise left pitch 40 eaves 1300
+    }
+    level 2 "Attic" height 1900 {
+      room id=attic at (1500,0) size 4000x60000
+      wall id=north exterior thickness 300 { (1500,0) (5500,0) }
+    }
+  }`;
+
+  it("a seam the cut closes is no gap in the sum: 2 µm along 60 m, not 3", () => {
+    expect(flatOver(built(long(0.002)).mesh)).toBe(false);
+    expect(flatOver(built(long(0.003)).mesh)).toBe(true);
+  });
+
+  it("past the allowance only the row that none of them acts is left", () => {
+    const src = house(
+      `${roofTo(-650, 4500)}\n${roofTo(4500, 9650)}`,
+      `${RING}\nroom id=all polygon (0,1500) (9000,1500) (9000,5500) (4500,5400) (0,5500) label "All" uses storage`,
+    );
+    const original = slab.cutUnder;
+    let failed = false;
+    const cut = vi.spyOn(slab, "cutUnder").mockImplementation((area, roofs, mode) => {
+      if (area.outer.length !== 5) return original(area, roofs, mode);
+      failed = true;
+      return null;
+    });
+    const charge = RoofCuts.prototype.charge;
+    const spent = vi.spyOn(RoofCuts.prototype, "charge").mockImplementation(function (this: RoofCuts, n: number) {
+      return !failed && charge.call(this, n);
+    });
+    try {
+      const r = adaptPlan(src, { world: WORLD });
+      if (!r.ok) throw new Error(r.refusal.message);
+      expect(failed).toBe(true);
+      const said = r.scene.meta.assumptions.filter((x) => x.rule.startsWith("roof-polygon-carry"));
+      expect(said.map((x) => x.rule)).toEqual(["roof-polygon-carry-allowance"]);
+    } finally {
+      cut.mockRestore();
+      spent.mockRestore();
+    }
+  });
+
+  it("a slope whose crossing with the slab is not cut leaves nothing out, and the row says so", () => {
+    const src = house(
+      roofTo(-650, 4800, 2200),
+      `room id=a at (0,1500) size 4500x4000 label "A" uses storage
+    room id=b at (4500,1500) size 4500x4000 label "B" uses storage
+    ${GABLES}`,
+    );
+    const bands = vi.spyOn(proud, "planeBands").mockReturnValue(null as never);
+    try {
+      const mesh = built(src).mesh;
+      const said = mesh.assumptions.filter((a) => a.rule === "roof-default-cut-unresolved");
+      expect(new Set(said.map((a) => a.field))).toEqual(new Set(["uncut_mm2"]));
+    } finally {
+      bands.mockRestore();
+    }
+  });
 });

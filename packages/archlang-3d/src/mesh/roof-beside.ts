@@ -121,6 +121,17 @@ export function layBeside(
       rule,
     });
   };
+  /** The slab is laid whole there and the slope passes through it: nothing is left out. */
+  const uncut = (plane: { ring: Pt[] }): void => {
+    ledger.push({
+      kind: "roof",
+      id: `L${lv.level}`,
+      field: "uncut_mm2",
+      value: planArea([ringOf(plane)]) / (MM * MM),
+      provenance: "derived",
+      rule: "roof-default-cut-unresolved",
+    });
+  };
   // The sloping top must be above the slab's underside and its underside below
   // the slab's top for their volumes to overlap.
   const { z } = assumedHeight(lv, "roof");
@@ -130,13 +141,13 @@ export function layBeside(
     if (!r.polygon || !r.rooms) continue;
     for (const plane of r.planes ?? []) {
       if (!cuts.charge(plane.z.length)) {
-        omit("roof-default-cut-unresolved", ringOf(plane));
+        uncut(plane);
         continue;
       }
       if (!plane.z.some((h) => h > z) || !plane.z.some((h) => h < clear)) continue;
       const bands = planeBands(plane, z, clear, cuts);
       if (bands) crossing.push(...bands.body);
-      else omit("roof-default-cut-unresolved", ringOf(plane));
+      else uncut(plane);
     }
   }
   const pieces: Polygon[] = [];
