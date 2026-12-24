@@ -21,6 +21,8 @@ describe("a `wall` clause on an opening whose placement names the wall", () => {
     ["door on w1 at 10% width 800 wall w1", "door", "on w1", "wall w1"],
     ["door on w1 at 10% width 800 wall w2 hinge left", "door", "on w1", "wall w2"],
     ["door on w1 at 10% wall w1 width 800", "door", "on w1", "wall w1"],
+    ["door on w1 at 10% width 800 wall w1 sliding", "door", "on w1", "wall w1"],
+    ["window on w1 at 10% width 800 wall w1 casement", "window", "on w1", "wall w1"],
     ["window on w1 at 10% width 800 wall w1", "window", "on w1", "wall w1"],
     ["window on w1 at 10% width 800 wall w1 sill 900", "window", "on w1", "wall w1"],
     ["opening on w1 at 10% width 800 wall exterior", "opening", "on w1", "wall exterior"],

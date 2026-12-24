@@ -258,9 +258,15 @@ const OPENING_CLAUSES: ReadonlySet<string> = new Set(["width", "hinge", "swing",
  * in (`door on w1 at 10% width 800 wall w1`; RM9.470): reported and read past. Read as a `wall`
  * statement, it was an `Expected "thickness"` on the token after it. Only where nothing on the line
  * could belong to a `wall` statement: the name ends the line or the block, or an opening's clause
+ * or one of its `kinds`
  * follows. It peeks and never probes, so no other error's alternatives change.
  */
-export function strayWallClause(ctx: ParseCtx, what: "door" | "window" | "opening", by: string): TailClause {
+export function strayWallClause(
+  ctx: ParseCtx,
+  what: "door" | "window" | "opening",
+  by: string,
+  kinds: readonly string[] = [],
+): TailClause {
   return {
     word: "wall",
     // Below every other clause, so reading it puts none of them out of order.
@@ -274,7 +280,7 @@ export function strayWallClause(ctx: ParseCtx, what: "door" | "window" | "openin
       if (name.type !== "ident" || name.line !== kw.line || wallShapeAt(ctx)) return false;
       const after = ctx.peek(2);
       if (after.line !== name.line || after.type === "rcurly" || after.type === "eof") return true;
-      return after.type === "ident" && OPENING_CLAUSES.has(after.value);
+      return after.type === "ident" && (OPENING_CLAUSES.has(after.value) || kinds.includes(after.value));
     },
     read() {
       const { start } = ctx.next();

@@ -453,7 +453,7 @@ export const door: ElementDef = {
               before();
             }),
           ]
-        : [strayWallClause(ctx, "door", placedBy(attach, between))]),
+        : [strayWallClause(ctx, "door", placedBy(attach, between), DOOR_KINDS)]),
       {
         word: "hinge",
         rank: 3,

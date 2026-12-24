@@ -17,7 +17,15 @@ import type { RFurniture, RRoom } from "../ir.js";
 import { verticalObstacles } from "../vertical.js";
 import type { LintContext, LintRule } from "./context.js";
 import { isCookingSurface, isWc } from "./clearance-measure.js";
-import { type PasteFailure, pasteFixture, pasteLandingRun, placementsSpent, runRoom } from "./fixture-paste.js";
+import {
+  outlined,
+  type PasteFailure,
+  pasteFixture,
+  pasteLandingRun,
+  placementsSpent,
+  runRoom,
+} from "./fixture-paste.js";
+import { MAX_LINT_PLAN_STEPS, type PlanSteps } from "./plan-steps.js";
 import { distPointToRect } from "./measure.js";
 
 /**
@@ -274,7 +282,7 @@ function pasteSetOf(
   // copies file no coverage notes and keep an attribution budget of their own, so this check
   // changes nothing outside itself.
   if (verify && stmts.length > 0 && !(VERIFYING in ctx)) {
-    const run = runOf(ctx, own);
+    const run = runOf(ctx, room, own);
     const unverified = (): {
       item: FurnishItem;
       footprint: { along: number; depth: number } | null;
@@ -306,12 +314,13 @@ function pasteSetOf(
         // of them shut the room at its door (RM9.470).
         (slid && r.name === "room-no-clear-path"),
     );
-    const before = new Set(rules.flatMap((r) => baselineOf(ctx, r, own)));
-    const pass = quietCopy(here);
-    const gained = rules
-      .flatMap((r) => r.check(pass))
-      .map(said)
-      .find((m) => !before.has(m));
+    const before = rules.map((r) => baselineOf(ctx, r, own, run.steps));
+    const copy = quietCopy(here, run.steps);
+    const after = rules.flatMap((r) => r.check(copy.pass)).map(said);
+    // A rule that ran out of steps in either reading has not checked the set.
+    if (copy.short || before.some((b) => b.short)) return unverified();
+    const known = new Set(before.flatMap((b) => b.found));
+    const gained = after.find((m) => !known.has(m));
     if (gained !== undefined) {
       const last = items[items.length - 1]!;
       return {
@@ -395,27 +404,49 @@ export const MAX_CLEARANCE_WALK_ROOMS = 64;
 const said = (d: { code?: string; message: string }): string => `${d.code}|${d.message}`;
 
 /** One copy of `c` for one verification pass, shared by every rule of the pass (so the walk's
- *  nav model, cached per context, is built once in it). It files no coverage notes and has an
- *  attribution budget of its own. */
-function quietCopy(c: LintContext): LintContext {
-  return { ...c, skip: () => {}, building: ownBudget(c.building), [VERIFYING]: true } as LintContext;
+ *  nav model, cached per context, is built once in it). It files no coverage notes, has an
+ *  attribution budget of its own and draws on `steps`, never on the plan's own total. `short` says
+ *  that a rule of the pass ran out of steps. */
+interface QuietCopy {
+  pass: LintContext;
+  short: boolean;
+}
+function quietCopy(c: LintContext, steps: PlanSteps): QuietCopy {
+  const skip: LintContext["skip"] = (reason) => {
+    if (reason === "furniture-budget" || reason === "plan-budget") copy.short = true;
+  };
+  const building = { ...ownBudget(c.building), planSteps: steps };
+  const copy: QuietCopy = { pass: { ...c, skip, building, [VERIFYING]: true } as LintContext, short: false };
+  return copy;
 }
 
 /** The plan's own findings of each `readsFurniture` rule, taken once per lint context and rule,
  *  all from one copy of the context. */
-const BASELINE = new WeakMap<LintContext, { pass: LintContext; byRule: Map<LintRule, string[]>; walked?: true }>();
+interface Baseline {
+  copy: QuietCopy;
+  byRule: Map<LintRule, { found: string[]; short: boolean }>;
+  walked?: true;
+}
+const BASELINE = new WeakMap<LintContext, Baseline>();
 /** {@link BASELINE} for {@link withClearances}'s verifications, kept apart so they never change what the hint's own set is charged. */
-const BASELINE_OWN = new WeakMap<LintContext, { pass: LintContext; byRule: Map<LintRule, string[]>; walked?: true }>();
-function baselineOf(ctx: LintContext, rule: LintRule, own = false): string[] {
+const BASELINE_OWN = new WeakMap<LintContext, Baseline>();
+function baselineOf(
+  ctx: LintContext,
+  rule: LintRule,
+  own: boolean,
+  steps: PlanSteps,
+): { found: string[]; short: boolean } {
   const map = own ? BASELINE_OWN : BASELINE;
   let b = map.get(ctx);
   if (b === undefined) {
-    b = { pass: quietCopy(ctx), byRule: new Map() };
+    b = { copy: quietCopy(ctx, steps), byRule: new Map() };
     map.set(ctx, b);
   }
   let found = b.byRule.get(rule);
   if (found === undefined) {
-    found = rule.check(b.pass).map(said);
+    b.copy.short = false;
+    const lines = rule.check(b.copy.pass).map(said);
+    found = { found: lines, short: b.copy.short };
     b.byRule.set(rule, found);
     if (rule.readsFurniture === "walk") b.walked = true;
   }
@@ -617,15 +648,26 @@ function segRectGap(a: { x: number; y: number }, b: { x: number; y: number }, r:
 
 /** The verifications one lint run has spent: keyed by the run's shared attribution budget
  *  object (one per multi-storey run), else by the storey's own context. */
-const SPENT = new WeakMap<object, { used: number; walked: number; reported: boolean }>();
+interface Spent {
+  used: number;
+  walked: number;
+  reported: boolean;
+  /** What is left of the steps its passes may take: `MAX_LINT_PLAN_STEPS`, apart from the plan's own total. */
+  steps: PlanSteps;
+}
+const SPENT = new WeakMap<object, Spent>();
 /** {@link SPENT} for {@link withClearances}'s allowance. */
-const SPENT_OWN = new WeakMap<object, { used: number; walked: number; reported: boolean }>();
-function runOf(ctx: LintContext, own = false): { used: number; walked: number; reported: boolean } {
+const SPENT_OWN = new WeakMap<object, Spent>();
+/** The two for the rooms with an outline of their own ({@link outlined}), each held to the same limits: the
+ *  moved places quoted there (RM9.470) never take a verification a rectangular room would have had. */
+const SPENT_OUTLINED = new WeakMap<object, Spent>();
+const SPENT_OUTLINED_OWN = new WeakMap<object, Spent>();
+function runOf(ctx: LintContext, room: RRoom, own: boolean): Spent {
   const key: object = ctx.building.attributionMeasures ?? ctx;
-  const spent = own ? SPENT_OWN : SPENT;
+  const spent = outlined(room) ? (own ? SPENT_OUTLINED_OWN : SPENT_OUTLINED) : own ? SPENT_OWN : SPENT;
   let s = spent.get(key);
   if (s === undefined) {
-    s = { used: 0, walked: 0, reported: false };
+    s = { used: 0, walked: 0, reported: false, steps: { left: MAX_LINT_PLAN_STEPS } };
     spent.set(key, s);
   }
   return s;

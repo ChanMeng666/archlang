@@ -130,8 +130,9 @@ export function pairAllowance(plan: PlanSteps | undefined): StoreyAllowance {
     },
     take(units) {
       const own = Math.min(free, units);
+      if (units > own && !past.take(units - own)) return false;
       free -= own;
-      return units === own || past.take(units - own);
+      return true;
     },
   };
 }

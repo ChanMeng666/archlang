@@ -414,7 +414,8 @@ export function measureStripWithNext(s: Strip, world: ClearWorld, self: RFurnitu
   const least = (x0: number, y0: number, x1: number, y1: number): number =>
     Math.max(0, u.x !== 0 ? (u.x > 0 ? x0 - face : face - x1) : u.y > 0 ? y0 - face : face - y1);
   // A box square to the page that only touches the strip shares no area with it. In whole millimetres the
-  // clip below says so exactly, so it is not asked; in fractions it is, for its own rounding.
+  // clip below finds none either, so it is not asked: whatever a crossing rounds to along an edge, the
+  // coordinate across it is the same whole number at both ends. In fractions the clip decides.
   const whole = [r.x, r.y, rx1, ry1].every(Number.isInteger);
   const touches = (x0: number, y0: number, x1: number, y1: number): boolean =>
     whole &&

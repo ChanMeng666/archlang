@@ -594,7 +594,9 @@ export const windowEl: ElementDef = {
           if (keep) width = v;
         },
       },
-      ...(at ? [wallClause(ctx, 2, (ref) => (wall.wall = ref))] : [strayWallClause(ctx, "window", placedBy(attach))]),
+      ...(at
+        ? [wallClause(ctx, 2, (ref) => (wall.wall = ref))]
+        : [strayWallClause(ctx, "window", placedBy(attach), WINDOW_KINDS)]),
       {
         word: "hinge",
         rank: 3,
