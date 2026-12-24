@@ -141,6 +141,9 @@ counts. Without any wall the roof lies at the storey height. `assumptions` says 
 (`roof-flat-height`). A taller wall goes through a flat roof, and a closed chimney opens it.
 When at least one roof has planes and the roofs together cover less than half the footprint, the assumed
 flat roof covers the footprint outside those planes and stays over walls that keep the storey height.
+When they cover half or more, each top-storey room that they cover less than half of still gets the flat roof, with the
+walls along it. That includes a terrace drawn as a `room`: draw it as `outdoor` to leave it open.
+`roof-beside-rooms-unresolved` says where the preview could not tell.
 A roof whose eaves are on one storey also shapes the storeys above that it rises past: their walls without a
 `height` end at its underside, and no flat roof is assumed under it. A pitched `roof polygon` can cover a
 whole room that no nearer roof covers. If no single polygon qualifies, several on the same storey can cover
@@ -156,10 +159,12 @@ has qualified the roofs. Write `outdoor` for a terrace between two low parapets 
 `assumptions` says which roof was read (`roof-over-storey-above`) and which was not
 (`roof-over-storey-above-not-read`, and `roof-polygon-carry-allowance` where a plan has too many roofs and rooms to
 compare). An area whose cover could not be settled has a `roof-polygon-carry-unresolved` row naming the room and
-the step, and the other areas keep their roofs. A `roof overhang` and a polygon of one storey that share a
-wall are compared there in either order, and the wall follows the higher. The core's clear heights read a `roof overhang` alone.
+the step, and the other areas keep their roofs. Where one of two roofs
+of the same storey, polygon or `roof overhang`, laps a room that the other shapes, the walls they share follow the
+higher, in either order. Two that end exactly at the line between their rooms are not compared. The core's clear
+heights read a `roof overhang` alone.
 Under a declared plane, including one carried from below, the flat roof leaves rooms, walls cut by the
-slope and walls with a written height clear. Any other part with no written roof and no storey over it
+slope and walls with a written height clear, except in a room covered less than half, which is roofed up to the plane. Any other part with no written roof and no storey over it
 is drawn open, and the sheet names its storey. The sheet omits whatever stands between a raised floor
 slab and the ground.
 Furniture is left out on purpose, and nothing is hatched by material. The sheet names what is missing,

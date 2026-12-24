@@ -247,7 +247,7 @@ function givesWay(
   }
   // Giving way here, it may still share a wall elsewhere: the higher has that one too, or the wall drops by all that is
   // between the two as soon as their heights part (card RM9.493).
-  if (compare && (wins || differ)) {
+  if (compare && peers.length && (wins || differ)) {
     a.higherWith ??= new Set();
     for (const index of peers) a.higherWith.add(index);
   }

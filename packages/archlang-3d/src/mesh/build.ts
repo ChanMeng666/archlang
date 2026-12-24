@@ -441,7 +441,7 @@ interface FlatRoofPlan {
 
 /** A room screened from a carry can need its own slab regardless of the
  * half-footprint test. Keep both decisions for the cut around that slab. */
-function flatRoofPlan(lv: Level, roofs: readonly Overhead[]): FlatRoofPlan | undefined {
+function flatRoofPlan(lv: Level, roofs: readonly Overhead[], ledger: Assumption[]): FlatRoofPlan | undefined {
   const { footprint, floors } = lv;
   if (roofs.length === 0) return { gaps: [], coverFootprint: true };
   if (!roofs.some((r) => r.planes)) return undefined;
@@ -464,7 +464,7 @@ function flatRoofPlan(lv: Level, roofs: readonly Overhead[]): FlatRoofPlan | und
   const whole = footprint.reduce((s, f) => s + overlapArea({ outer: f }, { outer: f }), 0);
   const coverFootprint = !coversShare(footprint, rings, whole * ROOF_COVERS);
   // Half the storey is no word on the rooms of the other half (card RM9.471).
-  const beside = coverFootprint ? undefined : besidePlanes(lv, roofs, gaps, ROOF_COVERS);
+  const beside = coverFootprint ? undefined : besidePlanes(lv, roofs, gaps, ROOF_COVERS, ledger);
   if (beside) return { gaps: beside.gaps, coverFootprint, beside };
   return coverFootprint || gaps.length ? { gaps, coverFootprint } : undefined;
 }
@@ -3696,7 +3696,8 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   const rows = scene.meta.assumptions.filter((a) => !GROUND_Z_RULES.has(a.rule));
   const pitched = scene.levels.some((l) => l.roofs.some((r) => r.planes));
   const last = scene.levels[scene.levels.length - 1];
-  const flatRoof = last && flatRoofPlan(last, roofsOver(last, scene.levels));
+  const besideRows: Assumption[] = [];
+  const flatRoof = last && flatRoofPlan(last, roofsOver(last, scene.levels), besideRows);
   const flat = scene.levels.some((l) => l.roofs.some((r) => !r.planes)) || flatRoof !== undefined;
   const ledger: Assumption[] = [
     ...(doors === "closed" ? rows : rows.map((a) => (a.rule === "door-pose-closed" ? asked : a))),
@@ -3782,6 +3783,7 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
       rule: "ground-plane-viewer-only",
     },
     ...settled.ledger,
+    ...besideRows,
     ...overFloor,
     ...overSteps,
     ...(opened?.ledger ?? []),

@@ -1015,6 +1015,15 @@ describe("more roofs than one", () => {
 }`;
   const T60 = Math.tan(Math.PI / 3);
 
+  it("a lap under a higher roof of another storey alone links nothing, and the scene is valid", () => {
+    // On the top storey the ground's roof laps B at 2646, over the first storey's own at 942: no roof of one storey meets.
+    const { scene } = built(
+      storeys("roof polygon (4000,0) (8100,0) (8100,6000) (4000,6000) ridge x pitch 20 eaves 2400"),
+    );
+    expect(scene.levels[2]?.carried?.map((c) => c.level).sort()).toEqual([1, 2]);
+    for (const c of scene.levels.flatMap((l) => l.carried ?? [])) expect(c).not.toHaveProperty("higherWith");
+  });
+
   it("acts on both storeys above it, each lowered by its own elevation", () => {
     const { scene, mesh } = built(storeys());
     expect(scene.levels.map((l) => l.carried?.map((c) => c.drop))).toEqual([undefined, [2_400_000], [4_800_000]]);

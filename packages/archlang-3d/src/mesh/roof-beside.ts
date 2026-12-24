@@ -10,8 +10,8 @@
  *
  * All of it shares one `SlabCuts` allowance. Past it a piece is left out and ledgered.
  */
-import type { Assumption, Level, Polygon, Pt } from "../scene3d/types.js";
-import { contact, edged } from "../scene3d/undrawn.js";
+import type { Assumption, Level, Polygon, Pt, Wall } from "../scene3d/types.js";
+import { contact, type Edged, edged } from "../scene3d/undrawn.js";
 import { tidyRings } from "./extrude.js";
 import { assumedHeight } from "./flat-roof.js";
 import { planeBands } from "./proud.js";
@@ -39,8 +39,8 @@ export interface BesideRoof {
   /** The areas to lay, before the roofs over them are cut out. */
   gaps: Polygon[];
   cuts: SlabCuts;
-  /** The ledger's value for this slab, where no carried polygon is why it is laid. */
-  value?: string;
+  /** Laid for {@link besidePlanes}: only the walls along these areas carry the slab, as far as they run along them. */
+  partial?: true;
 }
 
 /** The storey's rooms, and the floor its walls hold that the plan draws no `room` for: one rule for both. */
@@ -68,25 +68,39 @@ export function besideRoof(lv: Level, roofs: readonly Overhead[]): BesideRoof | 
  * The rooms of `lv` that keep a flat roof beside planes that no carried polygon is one of: those `screened` from a
  * roof carried up, and each room of which `roofs` cover less than `least`. A share, as for the storey as a whole: a
  * main roof that ends inside a room leaves no strip to roof there, and a neighbour's eaves over a room are no roof
- * for it. `undefined` when no room is so little covered, or when the allowance does not reach to tell.
+ * for it. `undefined` when no room is so little covered, or when the allowance does not reach to tell: that, and a
+ * room whose cut does not resolve, which counts as covered, is ledgered.
  */
 export function besidePlanes(
   lv: Level,
   roofs: readonly Overhead[],
   screened: readonly Polygon[],
   least: number,
+  ledger: Assumption[],
 ): BesideRoof | undefined {
+  const told = (value: Record<string, unknown>): undefined => {
+    ledger.push({
+      kind: "roof",
+      id: `L${lv.level}`,
+      field: "rooms_beside",
+      value,
+      provenance: "derived",
+      rule: "roof-beside-rooms-unresolved",
+    });
+  };
+  const spent = () => told({ reason: "exceeds the geometry budget" });
+  const unresolved: string[] = [];
   const cuts = new SlabCuts();
   const outlines = roofs.map(ringOf);
   const known = new Set(screened);
   const open: Polygon[] = [];
-  for (const { polygon } of lv.floors) {
+  for (const { id, polygon } of lv.floors) {
     if (known.has(polygon)) continue;
     const enough = least * planArea([polygon]);
     let sum = 0;
     for (const o of outlines) {
       const area = cuts.shared(polygon, o);
-      if (area === undefined) return undefined;
+      if (area === undefined) return spent();
       if (area >= enough) sum = Number.POSITIVE_INFINITY;
       sum += area;
     }
@@ -94,19 +108,85 @@ export function besidePlanes(
     if (sum === Number.POSITIVE_INFINITY) continue;
     if (sum >= enough) {
       const split = cuts.cut(polygon, outlines, "roof");
+      if (!split && cuts.refused) return spent();
+      if (!split) unresolved.push(id);
       if (!split || planArea(split.under) >= enough) continue;
     }
     open.push(polygon);
   }
-  if (!open.length || cuts.refused) return undefined;
-  return { gaps: [...screened, ...open], cuts, value: BESIDE_PARTIAL_ROOF };
+  if (unresolved.length) told({ rooms: unresolved, reason: "a cut does not resolve" });
+  return open.length ? { gaps: [...screened, ...open], cuts, partial: true } : undefined;
+}
+
+/** How far (µm) past a wall's faces its slab is cut off, so that no cut runs along a face. */
+const CLEAR_UM = 1000;
+
+/** The strips along the edges of `areas`, `reach` wide on either side and past either end. */
+const stripsOf = (areas: readonly Edged[], reach: number): Polygon[] =>
+  areas.flatMap(({ edges }) =>
+    edges.flatMap(([a, b]) => {
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (!(length > 0)) return [];
+      const [dx, dy] = [((b[0] - a[0]) / length) * reach, ((b[1] - a[1]) / length) * reach];
+      const at = (p: Pt, along: number, off: number): Pt => [
+        Math.round(p[0] + along * dx - off * dy),
+        Math.round(p[1] + along * dy + off * dx),
+      ];
+      return [{ outer: [at(a, -1, -1), at(b, 1, -1), at(b, 1, 1), at(a, -1, 1)] }];
+    }),
+  );
+
+/**
+ * What of each wall carries the slab over `areas`: its stretch along them. A wall that only ends at one, as a garden
+ * wall may, carries it as far as the walls along it are thick, for the corner that the two share may be its own.
+ */
+function besideOpen(
+  walls: readonly Wall[],
+  areas: readonly Edged[],
+  cuts: SlabCuts,
+  unread: (p: Polygon) => void,
+): Map<Wall, Polygon[]> {
+  const out = new Map<Wall, Polygon[]>(walls.map((w) => [w, []]));
+  const take = (w: Wall, p: Polygon, strips: readonly Polygon[]): void => {
+    const split = cuts.cut(p, strips, "roof");
+    if (!split) unread(p);
+    else out.get(w)?.push(...(split.clear.length ? split.under.filter((q) => !thinStrip(q)) : [p]));
+  };
+  const strips = new Map<number, Polygon[]>();
+  const ends: Array<[Wall, Polygon]> = [];
+  let reach = 0;
+  for (const w of walls)
+    for (const p of w.footprint) {
+      const read = edged(p);
+      /** Whether more than an end of it runs along an area, no further off than `off`; `undefined` past the allowance. */
+      const runs = (off: number): boolean | undefined => {
+        let longest = 0;
+        const met = contact(read, areas, cuts, off, (_x, _y, span) => {
+          longest = Math.max(longest, span);
+        });
+        return met === undefined ? undefined : longest > w.thickness + CLEAR_UM;
+      };
+      const along = runs(w.thickness / 2 + CLEAR_UM);
+      if (along === undefined) unread(p);
+      else if (!along) ends.push([w, p]);
+      else {
+        // The room is drawn to the wall's face, or to its middle.
+        reach = Math.max(reach, runs(CLEAR_UM) ? w.thickness : w.thickness / 2);
+        const at = strips.get(w.thickness) ?? stripsOf(areas, w.thickness + CLEAR_UM);
+        strips.set(w.thickness, at);
+        take(w, p, at);
+      }
+    }
+  const near = reach > 0 ? stripsOf(areas, reach) : [];
+  if (near.length) for (const [w, p] of ends) take(w, p, near);
+  return out;
 }
 
 /** The slab's pieces over {@link besideRoof}'s areas and the walls there. `follows`: the walls whose top the roofs give. */
 export function layBeside(
   lv: Level,
   roofs: readonly Overhead[],
-  { gaps, cuts, value = BESIDE_ROOF }: BesideRoof,
+  { gaps, cuts, partial }: BesideRoof,
   follows: { has: (wall: string) => boolean },
   ledger: Assumption[],
   slabDepth: number,
@@ -176,9 +256,11 @@ export function layBeside(
     const planes = roofs.flatMap((r) => (r.planes ?? []).map(ringOf));
     const field = roofField(roofs);
     const corners = planes.reduce((n, p) => n + p.outer.length, 0);
-    for (const w of lv.walls) {
-      if (w.heightAuthored && w.height < lv.storeyHeight) continue;
-      for (const p of w.footprint) {
+    const standing = lv.walls.filter((w) => !w.heightAuthored || w.height >= lv.storeyHeight);
+    const unread = (p: Polygon): void => omit("roof-default-cut-unresolved", p);
+    const stretches = partial ? besideOpen(standing, areas, cuts, unread) : undefined;
+    for (const w of standing) {
+      for (const p of stretches?.get(w) ?? (partial ? [] : w.footprint)) {
         // A wall along an area laid carries the slab's edge over its whole thickness, a covered room behind it or not.
         const along = contact(edged(p), areas, cuts, w.thickness);
         // One the roofs do not shape keeps its slab, though it stands through the planes. One they do keeps the slab
@@ -202,7 +284,7 @@ export function layBeside(
       kind: "roof",
       id: `L${lv.level}`,
       field: "ring",
-      value,
+      value: partial ? BESIDE_PARTIAL_ROOF : BESIDE_ROOF,
       provenance: "default",
       rule: "roof-default-footprint",
     });
