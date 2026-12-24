@@ -29,7 +29,7 @@ import { capDiagnostics } from "./diagnostics.js";
 import { withoutTerrainMissOnError } from "./terrain.js";
 import type { Point } from "./ast.js";
 import type { CompileOptions } from "./types.js";
-import { segmentsOfWall, wallFaceProbes, type WallLike, type WallSegment } from "./geometry.js";
+import { segmentsOfWall, type WallLike, type WallSegment } from "./geometry.js";
 import { mergedLength, overlap1d, type BBox } from "./geometry/rect.js";
 import {
   collinearOverlapLength,
@@ -96,6 +96,7 @@ import {
   connectorFaces,
   connectorFacePath,
   connectorConnection,
+  outwardProbe,
   windowServesRoom,
   arcWindowRoom,
 } from "./analyze/connectors.js";
@@ -304,6 +305,10 @@ export interface AccessEdge {
   /** The ground a connector to the outside opens onto when no one can walk on it (`water`,
    *  backlog 4.5): the edge then joins nothing, its outside end `""`. Absent otherwise. */
   onto?: OutdoorKind;
+  /** The stair landing the door stands on ({@link RDoor.on}): part of the stair lies between it and the
+   *  room, the one the stair climbs from, so it is no step-free way in. `estimatedClearWidth` is then no
+   *  more than the flight's. Absent otherwise. */
+  on?: { stair: string; landing: number };
 }
 
 /** A room as a node, with its reachability facts from the building entrance(s). */
@@ -407,13 +412,17 @@ export function connectorEdges(
       kind: c.kind,
       between: [ends[0] ?? "", ends[1] ?? ""] as [string, string],
       nominalWidth: c.width,
-      estimatedClearWidth: connectorClearWidth(c.kind, c.width, clearAllowanceMm, leavesOf(c)),
+      estimatedClearWidth: Math.min(
+        connectorClearWidth(c.kind, c.width, clearAllowanceMm, leavesOf(c)),
+        c._foot?.width ?? Infinity,
+      ),
       ...(c.host?.category !== undefined ? { hostCategory: c.host.category } : {}),
       ...(c.host?.wallId !== undefined ? { hostWallId: c.host.wallId } : {}),
       exterior,
       ambiguous,
       ...(straddles ? { straddles } : {}),
       ...(onto ? { onto } : {}),
+      ...(c.on ? { on: { ...c.on } } : {}),
     };
   });
 }
@@ -429,17 +438,14 @@ export function connectorEdges(
  * cannot tell the outward side, is left as it was.
  */
 export function unwalkableGroundAt(
-  c: Pick<AccessConnector, "host" | "at">,
+  c: Pick<AccessConnector, "host" | "at" | "_foot">,
   roomRects: ReadonlyMap<string, RoomBox>,
   outdoors: readonly ROutdoor[],
 ): OutdoorKind | undefined {
   if (!c.host || !outdoors.some((o) => !groundWalkable(o.surface))) return undefined;
-  const { plus, minus } = wallFaceProbes(c.host, c.at, Math.max(c.host.thickness, 1));
   const boxes = [...roomRects.values()];
-  const onPlus = boxes.some((b) => pointInRoomBox(plus, b));
-  const onMinus = boxes.some((b) => pointInRoomBox(minus, b));
-  if (onPlus === onMinus) return undefined;
-  const p = onPlus ? minus : plus;
+  const p = outwardProbe(c, (q) => boxes.some((b) => pointInRoomBox(q, b)))?.p;
+  if (!p) return undefined;
   let top: ROutdoor | undefined;
   for (let i = outdoors.length - 1; i >= 0 && !top; i--)
     if (pointInPolygon(p.x, p.y, outdoorRing(outdoors[i]!))) top = outdoors[i];
@@ -700,7 +706,7 @@ export function accessGraphOf(
  * keeps the historical "this door is an entrance" answer rather than guessing.
  */
 export function doorFacesBalcony(
-  d: Pick<RDoor, "host" | "at">,
+  d: Pick<RDoor, "host" | "at" | "_foot">,
   rooms: readonly RRoom[],
   balconies: readonly ROutdoor[],
 ): boolean {
@@ -713,17 +719,13 @@ export function doorFacesBalcony(
  * tell which side is outward). The one probe behind that predicate, so the two never disagree.
  */
 export function balconyOfDoor(
-  d: Pick<RDoor, "host" | "at">,
+  d: Pick<RDoor, "host" | "at" | "_foot">,
   rooms: readonly RRoom[],
   balconies: readonly ROutdoor[],
 ): ROutdoor | undefined {
-  if (!d.host || balconies.length === 0) return undefined;
-  const { plus, minus } = wallFaceProbes(d.host, d.at, Math.max(d.host.thickness, 1));
-  const onPlus = rooms.some((r) => pointInRoomBox(plus, roomBox(r)));
-  const onMinus = rooms.some((r) => pointInRoomBox(minus, roomBox(r)));
-  if (onPlus === onMinus) return undefined;
-  const outward = onPlus ? minus : plus;
-  return balconies.find((b) => pointInPolygon(outward.x, outward.y, outdoorRing(b)));
+  if (balconies.length === 0) return undefined;
+  const p = pointOutside(d, rooms);
+  return p === null ? undefined : balconies.find((b) => pointInPolygon(p.x, p.y, outdoorRing(b)));
 }
 
 /** The node one `outdoor balcony` stands for in a graph that walks THROUGH the outside
@@ -890,15 +892,10 @@ export function storeyGrounded(ir: ResolvedPlan, tol: number, onRoof: IdSet = NO
  * The point just outside connector `c` on a wall with a room on one face only: one host-wall
  * thickness off the wall's centreline at the connector's centre, on the face with no room (the
  * {@link doorFacesBalcony} probe). `null` when the probe cannot tell which side is outward (a
- * room on both faces, or on neither) or `c` has no host.
+ * room on both faces, or on neither) or `c` has no host. A door on a stair landing: {@link outwardProbe}.
  */
-export function pointOutside(c: Pick<RDoor, "host" | "at">, rooms: readonly RRoom[]): Point | null {
-  if (!c.host) return null;
-  const { plus, minus } = wallFaceProbes(c.host, c.at, Math.max(c.host.thickness, 1));
-  const onPlus = rooms.some((r) => pointInRoomBox(plus, roomBox(r)));
-  const onMinus = rooms.some((r) => pointInRoomBox(minus, roomBox(r)));
-  if (onPlus === onMinus) return null;
-  return onPlus ? minus : plus;
+export function pointOutside(c: Pick<RDoor, "host" | "at" | "_foot">, rooms: readonly RRoom[]): Point | null {
+  return outwardProbe(c, (p) => rooms.some((r) => pointInRoomBox(p, roomBox(r))))?.p ?? null;
 }
 
 /**
@@ -953,10 +950,10 @@ export function buildingGround(
   roomReach: StoreyRoomReach;
   /** The level whose footprint a connector at `c` on storey `level` would open over, or `null`
    *  (`suggestTopology` asks before it offers a door). */
-  roofUnder(level: number, c: Pick<RDoor, "host" | "at">): number | null;
+  roofUnder(level: number, c: Pick<RDoor, "host" | "at" | "_foot">): number | null;
 } {
   const index = new Map(levels.map((l, i) => [l.level, i]));
-  const roofUnder = (level: number, c: Pick<RDoor, "host" | "at">): number | null => {
+  const roofUnder = (level: number, c: Pick<RDoor, "host" | "at" | "_foot">): number | null => {
     const i = index.get(level);
     if (i === undefined || i === 0) return null;
     const ir = levels[i]!.ir;

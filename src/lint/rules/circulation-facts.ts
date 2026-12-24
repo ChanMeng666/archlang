@@ -39,6 +39,8 @@ import {
   type AccessGraph,
   accessDigraph,
   buildDoorAccessGraph,
+  connectorClearWidth,
+  DEFAULT_CLEAR_ALLOWANCE_MM,
   outdoorsOf,
   EXTERIOR_NODE,
   leavesOf,
@@ -48,6 +50,7 @@ import {
 import { entranceInputs, entranceWays, walkAccessGraph } from "../../analyze/entrance.js";
 import { landedOn, runWidth } from "../../analyze/nav-grid.js";
 import { fmt2 } from "../../num-format.js";
+import type { RDoor } from "../../ir.js";
 import type { RVertical } from "../../vertical.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { openingName } from "../element-phrases.js";
@@ -202,6 +205,25 @@ const narrowHints = (
   unreached: ReadonlySet<string>,
 ): string[] => [...narrowRemedies(min, doors, ctx), ...mainEntranceHint(ctx, view, unreached)];
 
+/** The door or opening an edge stands for. */
+const doorOf = (e: AccessEdge, ctx: LintContext): RDoor | undefined => ctx.doors.find((d) => d.id === e.doorId);
+
+/** `min` on the plan's `grid`: the width a flight is widened to. */
+const flightWidth = (min: number, ctx: LintContext): number =>
+  ctx.ir.grid > 0 ? Math.ceil(min / ctx.ir.grid) * ctx.ir.grid : Math.ceil(min);
+
+/** For a door on a stair landing, how to widen the stair where its flights are under `min`: a wider
+ *  door there is no wider a way in. A turning stair writes one `width` for every flight, and no flight
+ *  may be narrower across than it (`E_STAIR_WIDTH`), so the sizes alone or the clause alone will not do. */
+function flightHint(e: AccessEdge, min: number, ctx: LintContext): string[] {
+  const now = e.on && doorOf(e, ctx)?._foot?.width;
+  return e.on && now !== undefined && now < min
+    ? [
+        `Write \`width ${fmt2(flightWidth(min, ctx))}\` on stair \`${e.on.stair}\` (now ${fmt2(now)}) on every storey it stands on, with each flight, and each landing where a flight meets it, at least ${mm(flightWidth(min, ctx))} mm across: the way in from its landing is no wider than its flights.`,
+      ]
+    : [];
+}
+
 /**
  * The line saying where the walk was measured from (PS0.10, `src/analyze/entrance.ts`): on a
  * walk-view warning, the main entrance and the doors from outside left out. Nothing when the
@@ -249,22 +271,30 @@ function mainEntranceHint(ctx: LintContext, view: View, unreached: ReadonlySet<s
   return [parts.join(" ")];
 }
 
-const narrowRemedies = (min: number, doors: readonly AccessEdge[] | null, ctx: LintContext): string[] =>
-  doors === null
+function narrowRemedies(min: number, doors: readonly AccessEdge[] | null, ctx: LintContext): string[] {
+  // A door on a stair landing may need the stair widened, the door, or both.
+  const flights = [...new Set((doors ?? []).flatMap((e) => flightHint(e, min, ctx)))];
+  const wider = (doors ?? []).filter((e) => clearingWidth(e, ctx) !== e.nominalWidth);
+  const several = flights.length + wider.length > 1;
+  return doors === null
     ? [
         `Widen the tightest door/opening on the way to at least ${mm(min)} mm.`,
         `Or move the furniture pinching the route so ${mm(min)} mm of clear width survives.`,
         "Or add a second way in (another door or a leafless `opening`) so the pinch is avoidable.",
       ]
     : [
-        ...doors.map(
+        ...flights,
+        ...wider.map(
           (e) =>
-            `Widen ${openingClauseById(ctx.ir.elements, e.doorId) ? `the opening ${openingClauseById(ctx.ir.elements, e.doorId)} derives (give it a \`width\`)` : `${e.kind} "${e.doorId}"`} to \`width ${mm(clearingWidth(e, ctx))}\` (now ${mm(e.nominalWidth)}${edgeLeaves(e, ctx) === 2 ? `; ${pairOf(e, ctx).name}, so each ${pairOf(e, ctx).leaf} is ${mm(clearingWidth(e, ctx) / 2)}: a person passes through one` : ""})${doors.length > 1 ? "" : `, which lets the walk clear the ${mm(min)} mm minimum`}.`,
+            `Widen ${openingClauseById(ctx.ir.elements, e.doorId) ? `the opening ${openingClauseById(ctx.ir.elements, e.doorId)} derives (give it a \`width\`)` : `${e.kind} "${e.doorId}"`} to \`width ${mm(clearingWidth(e, ctx))}\` (now ${mm(e.nominalWidth)}${edgeLeaves(e, ctx) === 2 ? `; ${pairOf(e, ctx).name}, so each ${pairOf(e, ctx).leaf} is ${mm(clearingWidth(e, ctx) / 2)}: a person passes through one` : ""})${several ? "" : `, which lets the walk clear the ${mm(min)} mm minimum`}.`,
         ),
         // A set is what was measured; that it needs every member is not claimed.
-        ...(doors.length > 1 ? [`With these widened together the walk clears the ${mm(min)} mm minimum.`] : []),
+        ...(several
+          ? [`With these widened together the walk clears the ${mm(min)} mm minimum.`]
+          : flights.map(() => `With it widened the walk clears the ${mm(min)} mm minimum.`)),
         "Or add a second way in (another door or a leafless `opening`) so the pinch is avoidable.",
       ];
+}
 
 /** One run a storey walked from its shafts is reached by, narrower than the minimum. */
 interface NarrowRun {
@@ -402,12 +432,14 @@ function narrowRunHint(lead: string, min: number, runs: readonly NarrowRun[]): s
  * The narrowest width, on the plan's `grid` module, at which this connector stops being a
  * pinch: a door must also clear `W_DOOR_CLEARANCE` ({@link passableDoorWidthMm}, the same
  * number the swing rule's narrowing hint is bounded by); an opening keeps its whole width.
- * Rounded UP to the module because the resolver snaps a written width to it.
+ * Rounded UP to the module because the resolver snaps a written width to it. A door on a stair landing
+ * that is wide enough itself keeps its width: its flight is the pinch ({@link flightHint}).
  */
 function clearingWidth(e: AccessEdge, ctx: LintContext): number {
   // A `double` door passes through one leaf: both leaves must be the passable width.
   const need =
     e.kind === "door" ? edgeLeaves(e, ctx) * passableDoorWidthMm(ctx.rules) : Math.ceil(ctx.rules.minPathClearWidthMm);
+  if (e.on && need <= e.nominalWidth) return e.nominalWidth;
   const grid = ctx.ir.grid;
   return grid > 0 ? Math.ceil(need / grid) * grid : need;
 }
@@ -601,7 +633,15 @@ function attributeBottlenecks(
   // stamps on its own doors and on unwidened ones are the same).
   type Measured = { readings: ReadonlyMap<string, number>; own: ReadonlyMap<string, number> };
   const measure = (wider: ReadonlyMap<string, number>, own: ReadonlyMap<string, readonly AccessEdge[]>): Measured => {
-    const doors = ctx.doors.map((d) => (wider.has(d.id) ? { ...d, width: wider.get(d.id)! } : d));
+    const doors = ctx.doors.map((d) =>
+      wider.has(d.id)
+        ? {
+            ...d,
+            width: wider.get(d.id)!,
+            ...(d._foot ? { _foot: { ...d._foot, width: Math.max(d._foot.width, flightWidth(min, ctx)) } } : {}),
+          }
+        : d,
+    );
     const openings = ctx.openings.map((o) => (wider.has(o.id) ? { ...o, width: wider.get(o.id)! } : o));
     // Judged from the same ways in as the reading it re-measures (PS0.10; the arrival ways, U.1,
     // when the view keeps fewer than every entrance without naming a main entrance): widening a
@@ -702,11 +742,19 @@ function doorCapacity(
 }
 
 /** A connector's clear width with `wider` applied (the leaf allowance kept for a door; a
- *  `double` door's added width is shared by its two leaves). */
-const widenedClear = (e: AccessEdge, wider: ReadonlyMap<string, number>, ctx: LintContext): number =>
-  wider.has(e.doorId)
-    ? e.estimatedClearWidth + (wider.get(e.doorId)! - e.nominalWidth) / edgeLeaves(e, ctx)
-    : e.estimatedClearWidth;
+ *  `double` door's added width is shared by its two leaves). A door on a stair landing has the
+ *  stair's first flight widened with it. */
+function widenedClear(e: AccessEdge, wider: ReadonlyMap<string, number>, ctx: LintContext): number {
+  const w = wider.get(e.doorId);
+  if (w === undefined) return e.estimatedClearWidth;
+  const flight = e.on && doorOf(e, ctx)?._foot?.width;
+  return flight === undefined
+    ? e.estimatedClearWidth + (w - e.nominalWidth) / edgeLeaves(e, ctx)
+    : Math.min(
+        connectorClearWidth("door", w, DEFAULT_CLEAR_ALLOWANCE_MM, edgeLeaves(e, ctx)),
+        Math.max(flight, flightWidth(ctx.rules.minPathClearWidthMm, ctx)),
+      );
+}
 
 /** How many leaves share a connector's width ({@link leavesOf}): 2 for a `double` or
  *  `glazed_sliding` door. */
@@ -809,8 +857,12 @@ function connectorPhrase(e: AccessEdge, ctx: LintContext, view: View): string {
   };
   // A `double` door is passed through one leaf, so the phrase says so (its clear width is a leaf's).
   const pair = edgeLeaves(e, ctx) === 2 ? pairOf(e, ctx) : null;
-  const what = pair ? pair.name.replace(/^a /, "") : e.kind;
-  const leaf = pair ? ` (one of its two ${pair.leaf === "leaf" ? "leaves" : "panels"})` : "";
+  // Where the flight below a landing door is what holds the way in, the phrase leads with the stair.
+  const flight =
+    e.on !== undefined &&
+    e.estimatedClearWidth < connectorClearWidth("door", e.nominalWidth, DEFAULT_CLEAR_ALLOWANCE_MM, edgeLeaves(e, ctx));
+  const what = `${flight ? "stair to the " : ""}${pair ? pair.name.replace(/^a /, "") : e.kind}`;
+  const leaf = pair && !flight ? ` (one of its two ${pair.leaf === "leaf" ? "leaves" : "panels"})` : "";
   if (e.exterior) {
     const inside = e.between[0] === EXTERIOR_NODE ? e.between[1] : e.between[0];
     return `the ${what} from outside into ${name(inside)}${leaf}`;
@@ -941,6 +993,10 @@ export const pathTooNarrow: LintRule = {
         ],
       };
     };
+    const wayInFlight = (c: CirculationModel, rc: CirculationModel["rooms"][number]): string[] => {
+      const e = ctx.access().edges.find((x) => x.doorId === (rc.entranceId ?? c.entranceId));
+      return e ? flightHint(e, min, ctx) : [];
+    };
     for (const r of rooms) {
       const wayIn = blockedOf(r.id);
       if (wayIn !== undefined) {
@@ -999,7 +1055,11 @@ export const pathTooNarrow: LintRule = {
         message: `The walk from the entrance to ${nameOf(r)} squeezes to ${mm(w)} mm (${mm(shortfall(min, w))} mm below the ${mm(min)} mm minimum)${atRun ? ` — the bottleneck is the ${runWord}, ${mm(viaRun.widest)} mm wide` : namedClause(doors, w, ctx, viewOf(r.id))}.`,
         hints:
           viaRun === null
-            ? narrowHints(min, doors, ctx, viewOf(r.id), unreached)
+            ? [
+                // No door is named: the flight below the landing door it is walked from still holds the walk.
+                ...(doors === null ? wayInFlight(own.has(r.id) ? circFull : circ, rc) : []),
+                ...narrowHints(min, doors, ctx, viewOf(r.id), unreached),
+              ]
             : atRun
               ? [
                   narrowRunHint("Widen", min, viaRun.runs),
