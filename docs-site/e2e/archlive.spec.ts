@@ -246,6 +246,10 @@ test("in-site navigation keeps distant plans light and editing replaces the prev
   await expect(page).toHaveURL(/\/examples$/);
   const widgets = page.locator(".archlive");
   const first = widgets.first();
+  // VitePress changes the URL while /guide's highlighted editor is still
+  // mounted. Wait for the gallery itself before choosing what to scroll to.
+  await expect(widgets).toHaveCount(readExampleRows(ROOT).length);
+  await expect(first).toHaveAttribute("id", "example-first-room");
   await first.scrollIntoViewIfNeeded();
   await expect(first.locator("pre .ahl-keyword").first()).toBeVisible();
   await expect(first.locator(".archlive-svg svg")).toBeVisible();
@@ -262,6 +266,7 @@ test("in-site navigation keeps distant plans light and editing replaces the prev
   await expect(last.locator(".archlive-facts")).toHaveText(facts!);
 
   const editor = first.locator("textarea");
+  await expect(editor).toBeVisible();
   const original = await editor.inputValue();
   const wider = original.replace("4200x3600", "4600x3600");
   expect(wider).not.toBe(original);
