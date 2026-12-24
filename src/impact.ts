@@ -103,8 +103,8 @@
  *
  * **Limits** (recorded, not hidden): elements pair by id, so under `--against` a statement
  * inserted ahead of auto-id'd elements shifts their ids (PS0.23, as in `diffPlans`), except a
- * derived wall whose rooms were renamed, which pairs by its centreline as `diffPlans` pairs it, and
- * furniture with no written id, which {@link alignFurniture} pairs by its statement and then its
+ * derived wall or `open between` whose rooms were renamed and a wall with no `id=` when one was
+ * written ahead of it or taken away, which pair as `diffPlans` pairs them, and furniture with no written id, which {@link alignFurniture} pairs by its statement and then its
  * geometry, and leaves as removed and added when neither says which piece is which (two calls of
  * one component without `place` share its statement, so their pieces pair across the calls in
  * expansion order: deleting the first call and moving the second reads as the first moved and
@@ -875,6 +875,7 @@ export function impactOf(
     );
     if (compared) {
       const rows = alignRoofs(A, B, areas.roofs, displayIds);
+      if (areas.renames) alignRenames(A, areas.renames, displayIds);
       buildChanges(A, B, diff, report, areas, rows, displayIds);
     }
     if (diff.ok) totals = { totals: totalsOf(areas) };
@@ -893,7 +894,7 @@ export function impactOf(
     .map((u) => ({ ...u, id: displayIds.get(u.id) ?? u.id }))
     .sort((x, y) => cmp(x.id, y.id) || cmp(x.side, y.side));
   const roofs = areas.roofs;
-  const deltas = ok ? idDeltas(A, B, match?.pairs ?? null) : undefined;
+  const deltas = ok ? idDeltas(A, B, match?.pairs ?? null, areas.roofs) : undefined;
   const tail = {
     ...totals,
     ...(deltas ? { id_deltas: deltas } : {}),
@@ -1063,6 +1064,9 @@ function rekeySide(s: Side, renames: ReadonlyMap<string, string>): void {
   s.unknown = s.unknown.map((u) => ({ ...u, id: renames.get(u.id) ?? u.id }));
 }
 
+/** The private key of a before-side element whose id another took. */
+const removedKey = (id: string): string => `removed\u0000${id}`;
+
 const isRoofKind = (kind: string | undefined): boolean => kind === "roof" || kind === "roof_window";
 
 /**
@@ -1084,7 +1088,6 @@ function alignRoofs(
   if (!lowest || !A.ir) return undefined;
   for (const [id, kind] of B.kind)
     if (isRoofKind(kind) && A.kind.has(id) && !isRoofKind(A.kind.get(id))) return undefined;
-  const removedKey = (id: string): string => `removed\u0000${id}`;
   const rows = new Map([...lowest.rows].map((r) => [r.change === "removed" ? removedKey(r.id) : r.id, r]));
   const pairs = new Map([...lowest.pairs, ...lowest.gone]);
   const taken = new Set(pairs.values());
@@ -1109,6 +1112,26 @@ function alignRoofs(
   A.demolished = new Set([...A.demolished].map((id) => moves.get(id) ?? id));
   rekeySide(A, moves);
   return rows;
+}
+
+/**
+ * Key the before side's numbered walls and `open between` openings by the after-side id the diff paired
+ * them with (RM9.470), and a numbered wall that is gone by a private key, as {@link alignRoofs} does.
+ */
+function alignRenames(A: Side, renames: NonNullable<DiffAreas["renames"]>, displayIds: Map<string, string>): void {
+  const moves = new Map<string, string>(renames.openings);
+  for (const [from, to] of renames.walls) {
+    moves.set(from, to ?? removedKey(from));
+    if (to === null) displayIds.set(removedKey(from), from);
+  }
+  rekeySide(A, moves);
+  // The rooms it joins were renamed, which their own rows say: a new id alone is no change of the opening.
+  for (const e of renames.openings.size ? (A.ir?.elements ?? []) : []) {
+    const to = renames.openings.get(e.id);
+    if (e.kind !== "opening" || to === undefined) continue;
+    const { host: _host, ...rest } = e;
+    A.fp.set(to, keyOf({ ...rest, id: to }));
+  }
 }
 
 /** Compare the rest of the resolved stair by the same rules as the whole element. */
@@ -1168,7 +1191,9 @@ function buildChanges(
   };
   const openingById = new Map(diff.openings.map((o) => [`${o.kind}\u0000${o.id}`, o]));
   const wallByKey = new Map<string, WallChange>();
-  for (const w of diff.walls) if (w.id !== undefined) wallByKey.set(w.id, w);
+  for (const w of diff.walls)
+    if (w.id !== undefined)
+      wallByKey.set(w.change === "removed" && displayIds.has(removedKey(w.id)) ? removedKey(w.id) : w.id, w);
   const ids = [...new Set([...A.kind.keys(), ...B.kind.keys()])].sort(cmp);
   for (const id of ids) {
     const kind = B.kind.get(id) ?? A.kind.get(id)!;
@@ -1533,7 +1558,7 @@ function elementReader(elements: readonly ResolvedElement[]): (d: Diagnostic) =>
       if (spans[mid]!.start <= s.start) lo = mid + 1;
       else hi = mid;
     }
-    let at = spans[lo - 1];
+    let at: Held | undefined = spans[lo - 1];
     while (at && at.end < s.end) at = at.up;
     return at?.e;
   };
