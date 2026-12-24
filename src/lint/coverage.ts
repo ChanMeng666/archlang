@@ -204,7 +204,9 @@ export type LintSkipReason =
   | "plan-budget"
   /** A door stands on a landing of one stair and another stair is on the storey: how high that one
    *  stands against the landing is not worked out, so the door is judged against its own stair only
-   *  (`swing-over-stair`, `stair-side-entry`; RM9.480). */
+   *  (`swing-over-stair`, `stair-side-entry`; RM9.480). Or its leaf meets, in plan, that of a door which
+   *  stands at another level, or one parks across the other's doorway: the two may share part of their
+   *  height, which is not worked out either (`swing-obstructed`, `leaf-across-doorway`). */
   | "landing-door";
 
 /** What each family checks, as the human coverage line names it. */
@@ -285,7 +287,8 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "front-budget": "too many fixtures, columns and walls on the storey to read what stands in front of each",
   "plan-budget":
     "the plan's storeys together take more steps to check than one run may, so what was not yet read there is not judged",
-  "landing-door": "a door on a stair landing is not compared with the storey's other stairs",
+  "landing-door":
+    "a door on a stair landing is not compared with the storey's other stairs or with a door at another level",
 };
 
 /**

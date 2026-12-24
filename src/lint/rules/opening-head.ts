@@ -18,7 +18,8 @@
  *
  * **Which head.** The one the statement WRITES (`_head`), before the host wall's height clamps it. A
  * default head is a drafting convention, not a known height, so an opening that writes none is silent. A door
- * on a stair landing writes its `head` from the landing, so the landing's height is added to it.
+ * on a stair landing writes its `head` from the landing, so the landing's height is added to it; that height is a
+ * share of the storey's, so where the storey writes no `height` such a door is silent too.
  *
  * **Across the whole width.** A plane is straight along a straight wall, so the width is cut at both jambs,
  * at every patch edge, and wherever two heights cross; between two cuts nothing changes sides. Nothing is
@@ -427,7 +428,8 @@ function compareHeads(ctx: LintContext, out: Diagnostic[], verdicts: Verdicts): 
     if (e.kind !== "door" && e.kind !== "window" && e.kind !== "opening") continue;
     const el = e as Hosted;
     const { host, width: w, _head: own } = el;
-    const head = own === undefined ? undefined : own + standsAt(el);
+    // A landing's height is a share of the storey's: a convention too where the storey writes none.
+    const head = own === undefined || (standsAt(el) > 0 && !ctx.ir._heightWritten) ? undefined : own + standsAt(el);
     if (head === undefined || !host || !(w > 0)) continue;
     // Off every wall: its host is only the nearest one, and it has a warning of its own.
     if (distPointToWallSegment(el.at, host) > half(host) + Math.max(host.thickness, 1)) continue;

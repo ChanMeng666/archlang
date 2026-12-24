@@ -603,7 +603,7 @@ function lineHead(tokens: Token[], i: number): number {
 }
 
 /** The words of an opening's statement that a room's, a wall's or a category's name follows. */
-const NAMING = ["wall", "into", "between", "and"];
+const NAMING = ["wall", "on", "into", "between", "and"];
 
 /**
  * What the word at `offset` names when it is a reference to a room or a wall of this file, or null:
