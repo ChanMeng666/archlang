@@ -160,10 +160,11 @@ and a screenshot per width.
   they were blocked and show the source and the exact drawn SVG to select; Download saves nothing
   and claims nothing; full screen opens the in-page dialog, Tab and Shift+Tab stay inside it, and
   Escape closes it and returns focus.
-- `#continue`: nothing is chosen at the start, or by viewing B full screen; A stays chosen after a late
-  reply and a reload, with no plan text in storage; the plan shown, the copy, the file and the
-  request's parent are all A; two clicks send one edit; without host context the copied request
-  holds the chosen source; cancelling leaves nothing chosen.
+- On `#continue`, viewing B full screen leaves the choice empty. Once you choose A, a late reply
+  leaves A selected. A plan with a missing import has a disabled choice button. A reload keeps A
+  selected without storing the plan text. The drawing, the copy, the file and the request's parent
+  are all A. Two clicks send one edit. Without host context the copied request holds the chosen
+  source. Cancelling clears the choice.
 - `npm run dev` draws both plans.
 
 ## Measured on this example (not a product budget)

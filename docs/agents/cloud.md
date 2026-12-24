@@ -84,7 +84,7 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
   - Only the session with the owner's yes for a release may run the marked commands in
     `.claude/commands/release-check.md`. These are the `#allow-local-heavy release gate` lines and,
     after Deploy finishes, the live demo check
-    `E2E_PROD=1 E2E_BASE_URL=https://archlang.uk npx playwright test -c docs-site arch-plan --grep @prod`.
+    `E2E_PROD=1 E2E_BASE_URL=https://archlang.uk npx playwright test -c docs-site arch-plan --grep @prod  #allow-local-heavy live release check`.
   - A brief with a decision link may allow one scoped golden update (`orchestration.md`).
 - No direct merge onto a red `main` (the train refuses one itself: `scripts/main-red.mjs`). Before a direct merge, read `main`'s newest `ci.yml` push run
   (`gh api "repos/ChanMeng666/archlang/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=1"`)
