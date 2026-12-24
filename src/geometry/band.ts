@@ -62,7 +62,16 @@
 import type { Point } from "../ast.js";
 import type { Arc } from "./arc.js";
 import { wallEndsOf } from "../ir/side-tables.js";
-import { arcExtremes, arcOffset, arcOpeningSpan, arcPointAt, arcTangentAt, arcTessellate, spanArc } from "./arc.js";
+import {
+  arcAngleOffset,
+  arcExtremes,
+  arcOffset,
+  arcOpeningSpan,
+  arcPointAt,
+  arcTangentAt,
+  arcTessellate,
+  spanArc,
+} from "./arc.js";
 import type { WallLike, WallSegment } from "../geometry.js";
 import { distPointToWallSegment, segBox, segmentsOfWall } from "../geometry.js";
 import type { GridBox } from "./grid-index.js";
@@ -71,11 +80,14 @@ import type { Vec2 } from "./intersect.js";
 import {
   arcParamSigned,
   circleCircle,
+  cross2,
+  dot2,
   lineCircleParams,
   meetLines,
   perp,
   rayCrossingArc,
   rayCrossingLine,
+  reverseArc,
   sub2,
   unit2,
 } from "./intersect.js";
@@ -523,6 +535,62 @@ function joinAt(faces: Face[], i: number, j: number, V: Point, h: number): boole
   return true;
 }
 
+/** One side of a wall: its faces, and where two of them do not share a corner, what runs between them. */
+interface Side {
+  faces: Face[];
+  /** By the first face's index: the points a bevel passes through (none: straight across). */
+  bevels: Map<number, readonly Point[]>;
+}
+
+/**
+ * The corners of one side whose two faces must not be cut back to each other. On the INSIDE of a corner a
+ * mitre takes off what the two segments both cover. Where one of them does not reach over all of it (a
+ * curve tighter than its wall, a segment shorter than its wall is thick), it takes off solid as well. Those
+ * corners keep both faces whole and join them by way of the vertex: each segment then bounds its own solid,
+ * and the nonzero rule fills the two together.
+ */
+function overrun(
+  segs: readonly WallSegment[],
+  offset: readonly Face[],
+  side: Side,
+  joins: number,
+  sigma: 1 | -1,
+): Set<number> {
+  const out = new Set<number>();
+  for (let i = 0; i < joins; i++) {
+    const j = (i + 1) % segs.length;
+    const [prev, next] = [segs[i]!, segs[j]!];
+    if (!(sigma * cross2(travelAt(prev, prev.b), travelAt(next, next.a)) > 1e-9)) continue;
+    const mitred = !side.bevels.has(i);
+    const M = mitred ? [faceEnd(side.faces[i]!)] : [];
+    const curved = prev.arc || next.arc;
+    const short = [
+      ![...M, faceStart(offset[j]!)].every((p) => reaches(prev, "end", p)),
+      ![...M, faceEnd(offset[i]!)].every((p) => reaches(next, "start", p)),
+    ];
+    // Where two straights of an open run both fall short, the mitre stays: without it a wall of many tiny steps
+    // would be drawn face by face, each crossing all the others.
+    if (curved || joins === segs.length ? short[0] || short[1] || (curved && !mitred) : short[0] !== short[1])
+      out.add(i);
+  }
+  return out;
+}
+
+/** Unit direction of travel along a segment at its end `p`. */
+const travelAt = (s: WallSegment, p: Point): Vec2 => (s.arc ? arcTangentAt(s.arc, p) : unit2(sub2(s.b, s.a)));
+
+/** Does a segment, from its end at a corner, run on as far as `p`? A curve is asked for no more than half a turn. */
+function reaches(s: WallSegment, which: "start" | "end", p: Point): boolean {
+  const arc = s.arc;
+  if (arc) {
+    const off = arcAngleOffset(which === "start" ? arc : reverseArc(arc), p);
+    return off <= Math.min(Math.abs(arc.sweep), Math.PI) + 1e-9 || off > 2 * Math.PI - 1e-9;
+  }
+  const d = unit2(sub2(s.b, s.a));
+  const run = which === "start" ? dot2(sub2(p, s.a), d) : dot2(sub2(s.b, p), d);
+  return run <= edgeLength({ t: "line", a: s.a, b: s.b }) + 1e-9;
+}
+
 const mapArcFace = (arc: Arc | null): Face | null => (arc ? { t: "arc", arc } : null);
 
 /** The straight edges from `a` to `b` by way of `via`. */
@@ -574,10 +642,11 @@ function narrowerThanWall(segs: readonly WallSegment[], thickness: number): bool
  * A wall of non-positive thickness, or with fewer than one non-degenerate segment,
  * produces no loops rather than an empty or inverted one.
  *
- * On a segment shorter than the wall is thick the inner face inverts (its two ends cross
- * over). The edges are produced anyway and the nonzero winding rule over-covers the
- * pinch — which is what a drawing wants: the poché is solid there, rather than carrying
- * a hole the wall does not have.
+ * On a segment shorter than the wall is thick, or a curve tighter than it, a mitre on the inside of
+ * a corner can cut off solid the other segment does not cover. Such a corner keeps both faces whole
+ * instead and passes through its vertex ({@link overrun}), and the nonzero winding rule over-covers
+ * the overlap — which is what a drawing wants: the poché is solid there, rather than carrying a hole
+ * the wall does not have.
  *
  * `ends` is what the wall's neighbours make of its two ends (`./corners.ts`), a resolved wall's own
  * unless the caller has worked out others: every reader of a wall's band gets the same corner.
@@ -614,17 +683,23 @@ export function wallBand(
   const last = segs[segs.length - 1]!;
   const cyclic = segs.length >= 2 && pointKey(last.b) === pointKey(first.a);
 
-  const build = (sigma: 1 | -1): { faces: Face[]; bevels: Map<number, boolean> } => {
-    const faces = segs.map((s) => offsetFace(s, sigma, h));
-    const bevels = new Map<number, boolean>();
-    const joins = cyclic ? segs.length : segs.length - 1;
-    for (let k = 0; k < joins; k++) {
-      const i = k;
-      const j = (k + 1) % segs.length;
-      const V = segs[j]!.a;
-      bevels.set(i, !joinAt(faces, i, j, V, h));
-    }
-    return { faces, bevels };
+  const joins = cyclic ? segs.length : segs.length - 1;
+  const build = (sigma: 1 | -1): Side => {
+    const offset = segs.map((s) => offsetFace(s, sigma, h));
+    const mitre = (over: ReadonlySet<number>): Side => {
+      const faces = [...offset];
+      const bevels = new Map<number, readonly Point[]>();
+      for (let i = 0; i < joins; i++) {
+        const j = (i + 1) % segs.length;
+        const V = segs[j]!.a;
+        if (over.has(i)) bevels.set(i, [V]);
+        else if (!joinAt(faces, i, j, V, h)) bevels.set(i, []);
+      }
+      return { faces, bevels };
+    };
+    const side = mitre(new Set());
+    const over = overrun(segs, offset, side, joins, sigma);
+    return over.size > 0 ? mitre(over) : side;
   };
 
   const plus = build(1);
@@ -656,7 +731,7 @@ export function wallBand(
   // (that is what keeps a lone straight segment to exactly four points), so reading the
   // run between the two calls would emit the un-extended face and lose the far cap.
   // An end another wall's end meets stops on the corner's face instead (`./corners.ts`).
-  const sideRun = (side: { faces: Face[]; bevels: Map<number, boolean> }, at: "plus" | "minus"): Edge[] => {
+  const sideRun = (side: Side, at: "plus" | "minus"): Edge[] => {
     const head = capEnd(side.faces, "start", h, first.arc, ends?.start?.[at]);
     const tail = capEnd(side.faces, "end", h, last.arc, ends?.end?.[at]);
     return [...head, ...sideRunEdges(side.faces, side.bevels), ...tail];
@@ -707,26 +782,23 @@ function capEnd(faces: Face[], which: "start" | "end", h: number, curve: Arc | u
 }
 
 /** The faces of one side of an OPEN run, with a bevel edge wherever the mitre was refused. */
-function sideRunEdges(faces: Face[], bevels: Map<number, boolean>): Edge[] {
+function sideRunEdges(faces: Face[], bevels: Side["bevels"]): Edge[] {
   const out: Edge[] = [];
   for (let i = 0; i < faces.length; i++) {
     out.push(faceToEdge(faces[i]!));
-    if (i < faces.length - 1 && bevels.get(i)) {
-      out.push({ t: "line", a: faceEnd(faces[i]!), b: faceStart(faces[i + 1]!) });
-    }
+    const via = bevels.get(i);
+    if (i < faces.length - 1 && via) out.push(...through(faceEnd(faces[i]!), via, faceStart(faces[i + 1]!)));
   }
   return out;
 }
 
 /** The faces of one side of a CLOSED ring, including the bevel at the wrap-around join. */
-function sideLoopEdges(faces: Face[], bevels: Map<number, boolean>): Edge[] {
+function sideLoopEdges(faces: Face[], bevels: Side["bevels"]): Edge[] {
   const out: Edge[] = [];
   for (let i = 0; i < faces.length; i++) {
     out.push(faceToEdge(faces[i]!));
-    if (bevels.get(i)) {
-      const next = faces[(i + 1) % faces.length]!;
-      out.push({ t: "line", a: faceEnd(faces[i]!), b: faceStart(next) });
-    }
+    const via = bevels.get(i);
+    if (via) out.push(...through(faceEnd(faces[i]!), via, faceStart(faces[(i + 1) % faces.length]!)));
   }
   return out;
 }
