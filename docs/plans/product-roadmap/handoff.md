@@ -21,7 +21,7 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 |
 |---|---|---|---|
-| 检查 | Claude | [RM9.469](cards.md#rm9-469) → 491 | `src/lint/` |
+| 检查 | Claude | [RM9.469](cards.md#rm9-469) → 496 → 491 | `src/lint/` |
 | 门站在楼梯平台上（#2261） | Codex | [RM9.481](cards.md#rm9-481) → 482 → 492 | `scene3d/`、`mesh/`、`section/` |
 | 剖面与 3D 屋面 | Claude | [RM9.453](cards.md#rm9-453) → 471 与 493 → 315 | `section/`、`mesh/` |
 | 核心与工具余项 | Codex | [RM9.467](cards.md#rm9-467) → 495；494 | `src/geometry/`、`tools/` |
