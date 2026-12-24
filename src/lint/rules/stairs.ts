@@ -54,7 +54,6 @@
  * nothing.
  */
 
-import { atMicron } from "../../datum.js";
 import type { Point } from "../../ast.js";
 import { onFootprint } from "../../analyze.js";
 import { det, oppositeSide, type Side } from "../../algebra/d4.js";
@@ -257,11 +256,28 @@ function swingHit(s: DoorSwing, head: number, f: StairFacts, ctx: LintContext): 
 }
 
 /**
+ * Does the swing of a door on landing `n` of block stair `v` sweep a flight that meets the landing? The one
+ * that arrives lies below the leaf and is a hole, all of it. The one that leaves climbs from the landing's
+ * edge, and within a leaf's reach of that edge it is lower than the door's head. The landing is what the
+ * door stands on, and the stair's other pieces are not read.
+ */
+const landingHit = (s: DoorSwing, v: RStair, n: number): SwingHit | null =>
+  flightsOf(v)
+    .slice(n - 1, n + 1)
+    .some((fl) => sectorIntersectsRect(s, inset(rectOf(fl), 1), 0))
+    ? "flight"
+    : null;
+
+/**
  * `W_SWING_OVER_STAIR`: a hinged leaf's quarter-disc over the flight, the head landing, or the foot's
  * 400 mm strip (a dwelling) or whole foot landing (elsewhere). On a storey the flight RISES from, only
  * the part of it lower than the door is tall counts ({@link lowParts}), read against `ir.storeyHeight`,
  * which is 3000 mm (`STOREY_HEIGHT`) when the plan authors no height: a default used only to decide
  * which treads a leaf passes under, so it can only make this rule quieter, never louder.
+ *
+ * A door on a landing of a stair stands that high above the floor, so it is read against the two flights
+ * that meet its landing ({@link landingHit}) and no other part of the storey's stairs; another stair is a
+ * `landing-door` skip.
  */
 export const swingOverStair: LintRule = {
   name: "swing-over-stair",
@@ -289,14 +305,17 @@ export const swingOverStair: LintRule = {
     const dwelling = judgesAsDwelling(ctx);
     for (const { d, leaves } of swings) {
       const double = d.doorKind === "double";
-      // The doorway's own height. A door on a landing is still read as if on the floor (card RM9.480).
-      const tall = d.sill === undefined ? d.head : atMicron(d.head - d.sill);
+      const { on } = d;
+      const hitOf = (s: DoorSwing, sf: StairFacts): SwingHit | null =>
+        on ? landingHit(s, sf.v, on.landing) : swingHit(s, d.head, sf, ctx);
+      if (on && f.stairs.length > 1) ctx.skip("landing-door");
       for (const sf of f.stairs) {
         const v = sf.v;
+        if (on && v.id !== on.stair) continue;
         // The first leaf that sweeps the stair names where: one warning per door.
-        let hit: ReturnType<typeof swingHit> = null;
+        let hit: SwingHit | null = null;
         for (const s of leaves) {
-          hit = swingHit(s, tall, sf, ctx);
+          hit = hitOf(s, sf);
           if (hit !== null) break;
         }
         if (hit === null) continue;
@@ -313,7 +332,7 @@ export const swingOverStair: LintRule = {
                   : "its open leaf sweeps the landing at the foot of the flight, which no door of a building other than a dwelling may swing across";
         const clears = (alt: RDoor): boolean => {
           const sws = doorLeaves(alt);
-          return sws.length > 0 && sws.every((sw) => swingHit(sw, tall, sf, ctx) === null);
+          return sws.length > 0 && sws.every((sw) => hitOf(sw, sf) === null);
         };
         // A `double` door has a leaf on each jamb, so it has no other jamb to hang one on.
         const hingeClears = !double && clears({ ...d, hinge: d.hinge === "left" ? "right" : "left" });
@@ -331,7 +350,7 @@ export const swingOverStair: LintRule = {
             double
               ? `Open ${ref} to the other side of its wall — \`swing ${written === "in" ? "out" : "in"}\`${sideClears ? " (this clears the stair)" : ""}.`
               : `Open ${ref} to the other side of its wall — \`swing ${written === "in" ? "out" : "in"}\`${sideClears ? " (this clears the stair)" : ""} — or hang it on the other jamb (the other \`hinge\`)${hingeClears ? " (this clears the stair)" : ""}.`,
-            `Or move ${ref} along its wall, or the stair \`${v.id}\`, so the swing stays off the flight and its landings; a \`sliding\` or \`pocket\` door sweeps nothing.`,
+            `Or move ${ref} along its wall, or the stair \`${v.id}\`, so the swing stays off ${on ? "the flights that meet its landing" : "the flight and its landings"}; a \`sliding\` or \`pocket\` door sweeps nothing.`,
           ],
         });
       }
@@ -430,7 +449,8 @@ export const stairNoLanding: LintRule = {
  * than a doorway's width of it past either end, nearer than `minPathClearWidthMm`. On a storey the
  * flight rises from, that part is the run up to 2 m of rise ({@link STAIR_HEADROOM_MM}), read
  * against `ir.storeyHeight`, 3000 mm (`STOREY_HEIGHT`) when the plan authors no height: a default
- * that only narrows what is judged, never widens it.
+ * that only narrows what is judged, never widens it. A door on a stair landing is entered from the
+ * landing, so it is not judged; another stair on the storey is a `landing-door` skip.
  */
 export const stairSideEntry: LintRule = {
   name: "stair-side-entry",
@@ -449,6 +469,10 @@ export const stairSideEntry: LintRule = {
     const out: Diagnostic[] = [];
     const min = ctx.rules.minPathClearWidthMm;
     for (const c of ctx.connectors) {
+      if (c.kind === "door" && c.on) {
+        if (f.stairs.length > 1) ctx.skip("landing-door");
+        continue;
+      }
       const host = c.host;
       if (!host || host.arc) continue;
       const vertical = host.a.x === host.b.x && host.a.y !== host.b.y;

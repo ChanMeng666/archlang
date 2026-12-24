@@ -38,12 +38,14 @@ import { RING_READS_PER_STEP, rectRing, VERTEX_EPS } from "../geometry/polygon.j
 
 /** What stands in a doorway's approach: the first piece whose footprint overlaps the landing,
  *  the clear depth it leaves (from the wall's face on its side) and the shortfall; `null` when
- *  the approach is clear or not measured (the skip is filed then). */
+ *  the approach is clear, over a stair landing, or not measured (the skip is filed then). */
 export function blockedApproach(
   d: RDoor | ROpening,
   { furniture, rules, skip }: LintContext,
   counts: (f: RFurniture) => boolean = () => true,
 ): { blocker: RFurniture; depth: number; gap: number; short: number } | null {
+  // A door on a stair landing is approached over the landing: what stands on the floor is below it.
+  if (d.kind === "door" && d.on) return null;
   const depth = rules.doorwayLandingMm;
   const landing = doorLandingRect(d, depth);
   if (!landing) {

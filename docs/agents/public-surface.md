@@ -903,7 +903,7 @@ Totals: 760 exports (250 values, 510 types), 474 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `DEFAULT_RULESET` | value | `test` |
+| `DEFAULT_RULESET` | value | `packages/archlang-3d`, `test` |
 | `LINT_PROFILES` | value | `test` |
 | `LINT_PROFILE_NAMES` | value | `packages/mcp`, `packages/mcp-worker`, `playground`, `src/cli`, `test` |
 | `LintOptions` | type | `playground` |
