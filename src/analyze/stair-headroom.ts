@@ -1,8 +1,7 @@
 /**
  * A stair that arrives under the roof of a storey below (card RM9.298): the clear height over it on the storey
  * where it arrives, read off the carried roof `describe --facts headroom` reads (`./carried-roof.ts`), so its lines are
- * that fact's. `W_ROOM_PAST_ROOF` reads the roof's record alone: where a wing's roof runs into it that rule's line stops
- * at the junction, and the lines here go on to where the wing stands over them. `describe --facts stairs` prints it and the stair rule
+ * that fact's. `W_ROOM_PAST_ROOF` reads them too, a wing's roof that runs into it included. `describe --facts stairs` prints it and the stair rule
  * `stair-under-roof` (`src/lint/rules/stair-under-roof.ts`) judges it; both call {@link readStairUnderRoof}.
  *
  * **Which stairs.** On storey `i`, a stair arrives when the first run of its id on the nearest storey below

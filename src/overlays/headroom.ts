@@ -14,7 +14,8 @@
  * The ridge of a `ridge x|y` roof is drawn with them: the line its two planes share, in the roof's own
  * pen on `A-ROOF`, as an `edges` roof draws its hips without the option. It is a fact of the declared heights, so it
  * waits for the same opt-in (RM-D188), lining or no lining; no headroom label stands across it. On a storey above
- * that the roof is carried up to, it is drawn too, over the rooms read under that roof.
+ * that the roof is carried up to, it is drawn too, over the rooms read under that roof, and so is the ridge of a wing whose roof runs into it, up to
+ * where its own storey ends it.
  *
  * Only the headroom lines, their labels and the ridges are drawn; nothing else moves. They are appended after every node
  * of a storey's Scene, once its page is laid out, so the page, the chrome and every other label stand
