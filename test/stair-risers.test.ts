@@ -351,6 +351,60 @@ group("lint reads the written count", () => {
   });
 });
 
+/** The stair of #2262 at its measured sizes, up 2750 mm, drawn on both storeys; `counts` null: none written. */
+const measured = (counts: readonly [number, number, number] | null) => {
+  const n = (i: number) => (counts === null ? "" : ` risers ${counts[i]}`);
+  const st = (dir: string) => `stair id=st dir ${dir} width 1110 {
+      flight at (0,0) size 1110x2630${n(0)}
+      landing at (0,2630) size 1110x1110
+      flight at (1110,2630) size 360x1110${n(1)}
+      landing at (1470,2630) size 1110x1110
+      flight at (1470,2360) size 1110x270${n(2)}
+    }`;
+  const level = (k: number, height: number, rest: string) => `level ${k} "L${k}" height ${height} {
+    wall id=w${k} exterior thickness 200 { (-100,-2000) (6000,-2000) (6000,3840) (-100,3840) close }
+    room id=r${k} at (-100,-2000) size 6100x5840 label "Hall ${k}" uses hall
+    ${rest}
+  }`;
+  return `plan "Measured" {
+  ${level(1, 2750, `door id=d at (5000,-2000) width 900 wall w1\n    ${st("up")}`)}
+  ${level(2, 2600, `void id=v polygon (0,0) (1110,0) (1110,2360) (2580,2360) (2580,3740) (0,3740)\n    ${st("down")}`)}
+}
+`;
+};
+
+group("the stair of #2262 at its measured sizes", () => {
+  const stairWarnings = (src: string) => lint(src).filter((d) => /STAIR|SHAFT/.test(d.code ?? ""));
+
+  it("11 + 2 + 2 up 2750 mm: 15 risers of 183.3, landings at 2017 and 2383, no stair warning", () => {
+    const src = measured([11, 2, 2]);
+    expect(errors(src)).toEqual([]);
+    expect(stairWarnings(src)).toEqual([]);
+    expect(stairsOf(src)).toMatchObject({
+      treads: 12,
+      risers: 15,
+      riser_mm: 183.333, // 2750 / 15
+      landings: [
+        { after_riser: 11, level_mm: 2016.667 }, // 11 × 2750 / 15
+        { after_riser: 13, level_mm: 2383.333 }, // 13 × 2750 / 15
+      ],
+    });
+    expect(stairsOf(src, 1)).toMatchObject({ dir: "down", treads: 12, risers: 15 });
+  });
+
+  it("with no `risers` its runs still draw 16, and the landings stand at 1719 and 2234", () => {
+    const src = measured(null);
+    expect(errors(src)).toEqual([]);
+    expect(stairsOf(src)).toMatchObject({
+      risers: 16,
+      landings: [
+        { after_riser: 10, level_mm: 1718.75 }, // 10 × 2750 / 16
+        { after_riser: 13, level_mm: 2234.375 }, // 13 × 2750 / 16
+      ],
+    });
+  });
+});
+
 /** A stair of two climbs, 6 + 7 up 2350 mm and then `on` up 2750 mm: the middle storey climbs on. */
 const threeStoreys = (on: readonly [number, number], top: readonly [number, number] = on, middleHall = 5000) => {
   const st = (dir: string, [a, b]: readonly number[]) => `stair id=st dir ${dir} width 1000 {

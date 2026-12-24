@@ -9,6 +9,7 @@
  *   | key                         | lint code                     | repair's mover            |
  *   | --------------------------- | ----------------------------- | ------------------------- |
  *   | `overlap|L|a|b` (a < b)     | `W_FURNITURE_OVERLAP`         | `computeOverlapPush`      |
+ *   | `column|L|column|piece`     | `W_FURNITURE_OVERLAP`         | none: refused, not moved  |
  *   | `wall|L|piece`              | `W_FURNITURE_WALL_COLLISION`  | `computeWallPush`         |
  *   | `doorway|L|door|piece`      | `W_DOORWAY_BLOCKED`           | `computeDoorwayPush`      |
  *   | `swing|L|door|piece`        | `W_SWING_OBSTRUCTED`          | `computeSwingPush`        |
@@ -29,7 +30,7 @@
  */
 import { isServiceCounter } from "../../src/lint/clearance-measure.js";
 import { resolvePlan } from "../../src/analyze.js";
-import { collidesInPlan } from "../../src/fixtures-catalog.js";
+import { collidesInPlan, isUnderlay } from "../../src/fixtures-catalog.js";
 import { doorLeaves, segmentsOfWall } from "../../src/geometry.js";
 import { sectorIntersectsRect } from "../../src/geometry/swing-overlap.js";
 import { doorLandingRect, openingBlock, rectsOverlap } from "../../src/geometry/rect.js";
@@ -62,6 +63,13 @@ function storeyConflicts(
       const [p, q] = [a.id, b.id].sort();
       out.add(`overlap|${L}|${p}|${q}`);
     }
+  for (const c of ir.elements)
+    if (c.kind === "column")
+      for (const f of furniture) {
+        const w = Math.min(f.at.x + f.size.w, c.at.x + c.size.w) - Math.max(f.at.x, c.at.x);
+        const h = Math.min(f.at.y + f.size.h, c.at.y + c.size.h) - Math.max(f.at.y, c.at.y);
+        if (!isUnderlay(f.category) && Math.min(w, h) >= 1) out.add(`column|${L}|${c.id}|${f.id}`);
+      }
   for (const f of furniture)
     if (segs.some((s) => wallIntrusionDepth(rectOf(f), s, openings) > 30)) out.add(`wall|${L}|${f.id}`);
   // A cased opening keeps the same landing a door does (`W_DOORWAY_BLOCKED`, PS2.11e); it has no

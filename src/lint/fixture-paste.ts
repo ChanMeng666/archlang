@@ -58,6 +58,7 @@ import { doorLeaves, segmentsOfWall, type WallSegment } from "../geometry.js";
 import { type Arc, arcLength, arcSteps } from "../geometry/arc.js";
 import { arcOpeningVoid } from "../geometry/arc-band.js";
 import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
+import { intoColumn } from "../analyze/column-parts.js";
 import { pointInPolygon, RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { type BBox, doorLandingRect, rectOverlapAmounts, rectsOverlap } from "../geometry/rect.js";
@@ -72,6 +73,7 @@ import { wcZoneClear } from "./wc-front-zone.js";
 import type { LintContext } from "./context.js";
 import { drawStorey, type StoreyAllowance, storeyAllowance } from "./plan-steps.js";
 import { frontGapMm, WALL_COLLISION_SLACK_MM } from "./measure.js";
+import { floorColumns } from "./standing-columns.js";
 
 export { WALL_COLLISION_SLACK_MM } from "./measure.js";
 
@@ -780,7 +782,7 @@ export function opensWithout<T extends FrontOf>(
  * the placement lint rules measure — the terms `W_FURNITURE_WALL_COLLISION`,
  * `W_FURNITURE_OVERLAP`, `W_SWING_OBSTRUCTED`, `W_DOORWAY_BLOCKED`, `W_FURN_CLEARANCE` (both
  * ways), `W_WC_SIDE_CLEARANCE` (both ways), `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW` and
- * `W_HOB_FRIDGE_GAP` (both ways) test, and off every column? `self` is the piece being moved, left
+ * `W_HOB_FRIDGE_GAP` (both ways) test, `W_FURNITURE_OVERLAP`'s columns included? `self` is the piece being moved, left
  * out of its own overlap test. Room containment and wall backing are the caller's, because only the
  * caller knows which room and which edge it means. Shared by this module's paste and the wall-collision
  * `offset` hint, so neither quotes a position that trades its warning for another. False once the
@@ -804,8 +806,9 @@ export function placementClear(
   pay?.(ctx.furniture.length);
   const others = ctx.furniture.filter((f) => f !== self);
   if (others.some((f) => rectsOverlap(fr, rectOf(f)))) return false;
-  if (ctx.columns.length > 0 && !takeFront(ctx, readSteps(ctx.columns.length))) return false;
-  if (ctx.columns.some((c) => hasColumnBox(c) && rectsOverlap(fr, rectOf(c)))) return false;
+  const { parts } = floorColumns(ctx);
+  if (parts.length > 0 && !takeFront(ctx, readSteps(parts.length))) return false;
+  if (parts.some((p) => intoColumn(fr, p))) return false;
   for (const d of ctx.doors) {
     pay?.(1);
     if (doorLeaves(d).some((s) => sectorIntersectsRect(s, fr, ctx.rules.swingClearanceMm))) return false;

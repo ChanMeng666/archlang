@@ -23,6 +23,7 @@ import {
 } from "../../analyze.js";
 import { actOnQuarterTurn, type D4, inverse } from "../../algebra/d4.js";
 import type { Diagnostic } from "../../diagnostics.js";
+import { type ColumnPart, intoColumn } from "../../analyze/column-parts.js";
 import { chargeSteps, elementSite } from "../../expr.js";
 import { type BBox, doorLandingRect, rectOverlapAmounts, rectsOverlap } from "../../geometry/rect.js";
 import { wallIntrusionDepth } from "../../geometry/wall-intrusion.js";
@@ -45,7 +46,7 @@ import {
   requiresWall,
 } from "../../fixtures-catalog.js";
 import type { LintContext, LintRule } from "../context.js";
-import { isWc } from "../clearance-measure.js";
+import { isWc, roomOf } from "../clearance-measure.js";
 import {
   chargeFixtureReads,
   checksAppliances,
@@ -58,7 +59,17 @@ import {
   WALL_COLLISION_SLACK_MM,
 } from "../fixture-paste.js";
 import { deficitMm, frontGapMm, mm } from "../measure.js";
-import { PAIR_WARNING_STEPS, pairAllowance, pairReads, type StoreyAllowance, storeyAllowance } from "../plan-steps.js";
+import { floorColumns } from "../standing-columns.js";
+import { type FloorGap, floorGapsOf } from "./floor-gaps.js";
+import { onStairZones, type StairZone, zoneReads } from "./stairs.js";
+import {
+  drawStorey,
+  PAIR_WARNING_STEPS,
+  pairAllowance,
+  pairReads,
+  type StoreyAllowance,
+  storeyAllowance,
+} from "../plan-steps.js";
 
 /** File why {@link pairAllowance} stopped a rule, if it did. */
 export function filePairSkips(skip: LintContext["skip"], pairs: StoreyAllowance): void {
@@ -87,6 +98,9 @@ function furnitureCollides(a: RFurniture, b: RFurniture): boolean {
  *  already draws a television: the plan would show two, and the hint says which word draws the
  *  console without one.
  *
+ *  A piece drawn into a `column` overlaps it too (card RM9.469), whatever height it hangs at, since a
+ *  column stands the height of the storey; a rug laid round one does not. One warning a piece and column.
+ *
  *  The pairs and the warnings are counted ({@link pairAllowance}): past the budget the pairs found
  *  so far stand and the coverage report files `furniture-budget`. */
 export const furnitureOverlap: LintRule = {
@@ -95,7 +109,8 @@ export const furnitureOverlap: LintRule = {
   layer: "validity",
   stage: "fixtures",
   codes: ["W_FURNITURE_OVERLAP"],
-  check({ furniture, at, building, skip }: LintContext): Diagnostic[] {
+  check(ctx: LintContext): Diagnostic[] {
+    const { furniture, columns, at, building, skip } = ctx;
     const out: Diagnostic[] = [];
     const pairs = pairAllowance(building.planSteps);
     const rects = furniture.map(rectOf);
@@ -127,10 +142,134 @@ export const furnitureOverlap: LintRule = {
         }
       }
     }
+    const floor = furniture.length > 0 && columns.length > 0 ? floorColumns(ctx) : { parts: [] };
+    if (floor.stop) skip(floor.stop === "budget" ? "column-budget" : floor.stop);
+    const parts = floor.stop ? [] : floor.parts;
+    const move = columnMoves(ctx);
+    onColumns: for (let i = 0; i < furniture.length && parts.length > 0; i++) {
+      if (pairs.refused.size > 0 || !pairs.take(pairReads(parts.length))) break;
+      const f = furniture[i]!;
+      if (isUnderlay(f.category)) continue;
+      let last: RColumn | undefined;
+      for (let k = 0; k < parts.length; k++) {
+        const c = parts[k]!.column;
+        // A column cut by a wall has parts of its own, next to each other: one warning for them all.
+        if (c === last || !intoColumn(rects[i]!, parts[k]!)) continue;
+        last = c;
+        if (!pairs.take(PAIR_WARNING_STEPS)) break onColumns;
+        const [ox, oy] = drawnBy(rects[i]!, parts, k);
+        out.push({
+          severity: "warning",
+          code: "W_FURNITURE_OVERLAP",
+          ...at(f),
+          message: `Furniture "${f.label ?? f.category}" overlaps a column by ${mm(ox)}x${mm(oy)} mm.`,
+          hints: [`${move(f, c)}, or make it smaller: whether a column can move is not in the plan.`],
+        });
+      }
+    }
+    if (furniture.length > 0 && columns.some((c) => !hasColumnBox(c))) skip("unsized-column");
     filePairSkips(skip, pairs);
     return out;
   },
 };
+
+/** How far a footprint is drawn into a column, along x and y: what it shares with the column's parts from
+ *  the `k`th on, which stand next to each other in `parts`. */
+function drawnBy(r: BBox, parts: readonly ColumnPart[], k: number): [number, number] {
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let i = k; parts[i]?.column === parts[k]!.column; i++) {
+    const p = parts[i]!;
+    if (!intoColumn(r, p)) continue;
+    x0 = Math.min(x0, Math.max(r.x, p.rect.x));
+    y0 = Math.min(y0, Math.max(r.y, p.rect.y));
+    x1 = Math.max(x1, Math.min(r.x + r.w, p.rect.x + p.rect.w));
+    y1 = Math.max(y1, Math.min(r.y + r.h, p.rect.y + p.rect.h));
+  }
+  return [x1 - x0, y1 - y0];
+}
+
+/**
+ * How to take a piece off a column, for the hint: the shortest straight move, as the page shows it (y down),
+ * whose place is on the floor of the piece's room, clear of what the placement rules measure
+ * ({@link placementClear}), off every void, shaft and stair, and, for a piece with a back, with its back still on
+ * its wall. No distance when there is none, when
+ * the piece is in no room, or once the storey's steps are spent (`hint-budget`).
+ */
+function columnMoves(ctx: LintContext): (f: RFurniture, c: RColumn) => string {
+  let search: ReturnType<typeof offsetSearch> | undefined;
+  let used = 0;
+  let spent = false;
+  const walled = (r: BBox): RectEdge[] => {
+    chargeFixtureReads(backingReads(ctx.wallSegs.length));
+    return backedEdgeList(wallBackedEdges(r, ctx.ir.walls, ctx.rules.fixtureWallTolMm, ctx.wallSegs));
+  };
+  /** Does the piece's back stay on its wall, and does no other edge of it come to stand on one? */
+  const keepsBack = (f: RFurniture, before: readonly RectEdge[], moved: BBox): boolean => {
+    const back = backEdgeForRotate(f.rotate);
+    const after = walled(moved);
+    if (after.includes(back)) return true;
+    if (before.includes(back) || (requiresWall(f.category) && before.length > 0 && after.length === 0)) return false;
+    return after.every((e) => before.includes(e));
+  };
+  let noFloor: { gaps: readonly FloorGap[]; zones: readonly StairZone[] } | null | undefined;
+  /** The holes and the stairs' floor of the storey, or `null` when the stairs were too many to read. */
+  const readNoFloor = (): { gaps: readonly FloorGap[]; zones: readonly StairZone[] } | null => {
+    chargeSteps(ctx.ir.elements.length + ctx.voids.reduce((n, v) => n + (v.parts?.length ?? 1), 0));
+    const gaps = floorGapsOf(ctx.ir.elements);
+    const zones = ctx.verticals.some((v) => v.kind === "stair") ? onStairZones({ ...ctx, skip: () => {} })?.zones : [];
+    return zones ? { gaps, zones } : null;
+  };
+  const onFloor = (r: BBox, category: string): boolean => {
+    if (noFloor === undefined) noFloor = readNoFloor();
+    if (noFloor === null) return false;
+    const { gaps, zones } = noFloor;
+    chargeSteps(gaps.length + zones.length);
+    return (
+      !gaps.some((g) => rectsOverlap(r, g.rect)) &&
+      !zones.some((z) => zoneReads(z, category) && rectsOverlap(r, z.rect))
+    );
+  };
+  // `roomOf` looks for the piece's middle in each room's ring.
+  const ringReads = ctx.rooms.reduce((n, room) => n + (room.poly?.length ?? 4), 0);
+  const find = (f: RFurniture, c: RColumn): string | undefined => {
+    const r = rectOf(f);
+    const col = rectOf(c);
+    chargeSteps(ringReads);
+    const room = roomOf(f, ctx);
+    const box = room ? ctx.roomRects.get(room.id) : undefined;
+    if (box === undefined) return undefined;
+    const backs = backsOntoWall(f.category) || orientationMatters(f.category);
+    const before = backs ? walled(r) : [];
+    search ??= offsetSearch(ctx);
+    const ways: Array<[number, number, number, string]> = [
+      [Math.ceil(r.x + r.w - col.x), -1, 0, "left"],
+      [Math.ceil(col.x + col.w - r.x), 1, 0, "right"],
+      [Math.ceil(r.y + r.h - col.y), 0, -1, "up the page"],
+      [Math.ceil(col.y + col.h - r.y), 0, 1, "down the page"],
+    ];
+    for (const [by, dx, dy, way] of ways.sort((a, b) => a[0] - b[0])) {
+      const moved = { x: r.x + dx * by, y: r.y + dy * by, w: r.w, h: r.h };
+      chargeSteps(box.poly?.length ?? 4);
+      if (
+        rectInRoomBox(moved, box) &&
+        (!backs || keepsBack(f, before, moved)) &&
+        onFloor(moved, f.category) &&
+        search.clear(moved, f)
+      )
+        return `Move it ${mm(by)} mm ${way} off column "${c.id}"`;
+    }
+    return undefined;
+  };
+  return (f, c) => {
+    const run = spent ? undefined : drawStorey(ctx.building.planSteps, used, () => find(f, c));
+    used += run?.spent ?? 0;
+    if (run?.stop) {
+      spent = true;
+      ctx.skip("hint-budget");
+    }
+    return (run && !run.stop && run.value) || `Move it clear of column "${c.id}"`;
+  };
+}
 
 /** The steps one piece already inside a fixture's front costs {@link furnClearance}: the catalogue and the
  *  geometry are read for it, where a piece elsewhere is one comparison. */
@@ -164,6 +303,12 @@ export const furnClearance: LintRule = {
     const metered = { ...ctx, frontAllowance: allowance };
     const pairs = pairAllowance(ctx.building.planSteps);
     const bodies = furniture.filter((g) => !isUnderlay(g.category)).map((piece) => ({ piece, rect: rectOf(piece) }));
+    const drawnInto = (f: RFurniture, c: RColumn): boolean => {
+      const { parts, stop } = floorColumns(ctx);
+      return (
+        !stop && pairs.take(pairReads(parts.length)) && parts.some((p) => p.column === c && intoColumn(rectOf(f), p))
+      );
+    };
     for (const f of furniture) {
       const clear = frontClearanceMm(f.category);
       if (clear <= 0) continue;
@@ -191,6 +336,8 @@ export const furnClearance: LintRule = {
       const blockers = frontBlockers(metered, f, clear, others, curved);
       for (const g of blockers) {
         const rect = rectOf(g);
+        // So does it a column the fixture is drawn into.
+        if (g.kind === "column" && drawnInto(f, g)) continue;
         // W_FURNITURE_OVERLAP already names this pair. Keep looking for a separate
         // obstruction, and leave placementClear's checks on both footprints intact.
         if (appliances && g.kind === "furniture" && furnitureCollides(f, g)) continue;
