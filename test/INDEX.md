@@ -43,6 +43,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/arc-tessellation-error.test.ts` — arc tessellation error statements. Imports `src/geometry/arc.ts`.
 - `test/arc-window-attribution.test.ts` — PS0.12 — a window on an arc edge is attributed from the shape. Imports `src/index.ts`.
 - `test/arch-highlight.test.ts` — The docs site's ArchLang highlighter — the vocabulary weld and the three properties that make it safe to render through `v-html`. Imports `src/grammar/tokens.ts`, `test/helpers/tmp.ts`.
+- `test/area-partition.test.ts` — A partition moves and moves back. Imports `src/index.ts`, `test/helpers/partition-areas.ts`.
 - `test/ascii.test.ts` — ascii backend — golden text plans; ascii backend — determinism & invariants; ascii backend — degenerate scenes. Imports `src/index.ts`.
 - `test/ast-values-frozen.test.ts` — the tables ast.ts exports are deep-frozen: they are public values, so no consumer can edit them for everyone. Imports `src/ast.ts`.
 - `test/attach.test.ts` — T1a — opening attachment; T1b — swing into / hinge near; S.2 — an attachment position is an expression; S.2 — every refusal in the slot is coded; PS0.19 — `at <… Imports `src/attach.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`.
@@ -854,6 +855,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/opening-head-law.ts` — imports `src/index.ts`, `src/world.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/law-digest.ts`.
 - `test/helpers/opening-moves.ts` — imports `src/analyze.ts`, `src/geometry.ts`, `src/index.ts`, `src/ir.ts`, `src/opening-junctions.ts`.
 - `test/helpers/outdoor-schedule-work.ts` — imports `src/ir.ts`, `src/parser.ts`, `src/sheet-tables.ts`.
+- `test/helpers/partition-areas.ts` — imports `src/index.ts`.
 - `test/helpers/path-prim.ts` — imports `src/ast.ts`, `src/scene.ts`.
 - `test/helpers/recovery-metric.ts` — imports `src/ast.ts`, `src/lexer.ts`, `src/parser.ts`.
 - `test/helpers/rectilinear-rooms-law.ts` — imports `test/helpers/law-digest.ts`, `test/tables/walls-from-rooms-plans.ts`.
