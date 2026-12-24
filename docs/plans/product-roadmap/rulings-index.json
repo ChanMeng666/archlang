@@ -420,6 +420,10 @@
     {"id":"RM-D417","question":"`check:quick` 的两个秒数上限能否抬高，好写入新的测试耗时表（TR48）","ruling":"所有者同意（2026-12-24）：","section":"§6.162","anchor":"rm-d417","supersedes":[],"supersededBy":[]},
     {"id":"RM-D418","question":"GitHub 上的 issue、PR 与讨论，回复要不要先给所有者看原文","ruling":"所有者决定（2026-12-24）：","section":"§6.162","anchor":"rm-d418","supersedes":[],"supersededBy":[]},
     {"id":"RM-D419","question":"别人提的 issue，做完并上线后能否由协调会话关闭","ruling":"所有者决定（2026-12-24）：","section":"§6.163","anchor":"rm-d419","supersedes":[],"supersededBy":[]},
-    {"id":"RM-D420","question":"停派（RM-D409）何时结束，下一阶段怎么派","ruling":"所有者决定（2026-12-24）：","section":"§6.163","anchor":"rm-d420","supersedes":[],"supersededBy":[]}
+    {"id":"RM-D420","question":"停派（RM-D409）何时结束，下一阶段怎么派","ruling":"所有者决定（2026-12-24）：","section":"§6.163","anchor":"rm-d420","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D421","question":"四个 PR 因行为有意改变而移动写死的摘要，能否更新","ruling":"所有者同意，各只限那一个 PR：","section":"§6.164","anchor":"rm-d421","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D422","question":"密钥扫描把 3D 摘要的一行当成密钥，能否放行","ruling":"所有者同意（2026-12-24）：","section":"§6.164","anchor":"rm-d422","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D423","question":"坏掉的 `keep` 要不要让 `edit` 拒绝；#2261 第二部分先做哪些","ruling":"受托（协调者，2026-12-24）：","section":"§6.164","anchor":"rm-d423","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D424","question":"柱子太多、超出计算上限时，`describe` 能不能加一个字段注明净空没有算柱子（RM9.377；设计稿原写不加字段）","ruling":"所有者同意（2026-12-25）：","section":"§6.164","anchor":"rm-d424","supersedes":[],"supersededBy":[]}
   ]
 }

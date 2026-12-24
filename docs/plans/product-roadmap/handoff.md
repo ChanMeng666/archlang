@@ -17,18 +17,18 @@
 
 核主线和 PR。[取卡与分工](v3.md#scope-work) · [AI 本位](design/ai-native.md) · [AF52–63](v3.md#agent-design) · [AF64–79](design/extension-scope.md) · [第三方模组开发 AF80–88](design/extension-author.md)。已完成只另开卡。
 
-**下一阶段等所有者贴出提示词即开工（[RM-D420](rulings.md#rm-d420)），先按下表。** 先查开着的 PR 排重（草稿 PR 即认领）。同一行排队，各行同时做（RM-D194）。合并见 `cloud.md` § Merging。
+**已开工（2026-12-24，[RM-D420](rulings.md#rm-d420)），按下表。** 先查开着的 PR 排重（草稿 PR 即认领）。同一行排队，各行同时做（RM-D194）。合并见 `cloud.md` § Merging。
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 |
 |---|---|---|---|
 | 检查 | Claude | [RM9.377](cards.md#rm9-377) 连同 470 (1) → 469 → 470 (3)–(5)、(7) | `src/lint/` |
-| 净高 | Claude | [RM9.475](cards.md#rm9-475) | `src/analyze/` |
-| 剖面说明 | Claude | [RM9.451](cards.md#rm9-451) | 剖面绘图 |
-| MCP、锁与 `impact` | Claude | AF13 D → RM9.458 连同 470 (2)(6) → AF32（字节上限不抬） | `packages/mcp/`、`src/lock.ts`、`src/impact.ts` |
-| 3D 网格 | Codex；464、452 归 Claude | [RM9.476](cards.md#rm9-476) → 465 → 448 → 464（等 458）→ 452 → 453 → 471、467 | `mesh/`、`scene3d/` |
-| 文档站 | Codex | [DE.2](../../backlog.md#de2--cut-the-examples-pages-cost-so-its-sheet-tests-fit-the-default-timeout--todo) → RM9.459 | `docs-site/` |
-| 小卡 | Codex | [RM9.460](cards.md#rm9-460) → 472 → 468；473 从 12-31 | 各卡 |
-| 设计稿、查看器 | Claude | [RM9.474](cards.md#rm9-474) → EMB.10 余下 | `design/`、查看器 |
+| 净高 | Claude | [RM9.475](cards.md#rm9-475) → 485 | `src/analyze/` |
+| 门站在楼梯平台上（#2261） | Claude | [RM9.478](cards.md#rm9-478) → 479、480 → 481 → 482 | `src/elements/door.ts`、`src/analyze/`、`mesh/openings.ts` |
+| MCP、锁与 `impact` | Claude | [RM9.483](cards.md#rm9-483) → RM9.458 连同 470 (2)(6) → AF32（字节上限不抬） | `packages/mcp/`、`src/lock.ts`、`src/impact.ts` |
+| 3D 网格 | Codex；464、452 归 Claude | [RM9.465](cards.md#rm9-465) → 448 → 464（等 458）→ 452 → 453 → 471、467、484 | `mesh/`、`scene3d/` |
+| 文档站 | Codex | [DE.2](../../backlog.md#de2--cut-the-examples-pages-cost-so-its-sheet-tests-fit-the-default-timeout--todo) → RM9.459 → 488 | `docs-site/` |
+| 小卡 | Codex | [RM9.460](cards.md#rm9-460) → [477](cards.md#rm9-477) → 472 → 468、486 | 各卡 |
+| 查看器 | Claude | EMB.10 余下 → [RM9.487](cards.md#rm9-487) | 查看器 |
 | 视觉（[RM-D330](rulings.md#rm-d330)） | 云端已停（[RM-D370](rulings.md#rm-d370)） | 3D 四卡已合，RM9.301、RM9.323 暂缓。2D 已合 10/24，[余下 14 项与候选图](cards.md#rm9-299)暂缓。 | `mesh/t0*.ts`、`materials.ts`、查看器、`src/elements/glyphs-*.ts` |
 
 **协调者：** Claude 插件审查被拒，已申诉（RM-D322，CASE-341598A0）：由 Grok Bot 或所有者在浏览器查看；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。镜像工作流 `plugin-branch-mirror.yml` 已停用（RM-D387），结案后 `gh workflow enable` 恢复。
