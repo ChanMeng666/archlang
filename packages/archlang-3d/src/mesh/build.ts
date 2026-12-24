@@ -167,6 +167,8 @@ import {
   lessVoids,
   rectPolygon,
   SLAB_MM,
+  slabBottom,
+  slabTooThick,
   type SlabSplit,
   slabRegion,
   slabPlan,
@@ -236,32 +238,8 @@ import type { Mesh3D, MeshNode, NodeKind, Shell, Stage } from "./types.js";
 
 const MM = 1000;
 
-export { SLAB_MM };
+export { SLAB_MM, slabBottom };
 export const FLOOR_FINISH_MM = 5;
-
-/**
- * A storey's slab thickness (µm): its own `level … slab` when the plan writes one (`Level.slab`,
- * card RM6.1b), else {@link SLAB_MM}, ledgered `slab-default-200`. Never guessed from anything else.
- */
-const slabUm = (lv: Pick<Level, "slab">): number => lv.slab ?? SLAB_MM * MM;
-
-type SlabLevel = Pick<Level, "slab" | "elevation">;
-
-/**
- * Whether a storey's authored slab reaches the floor of the storey below it (the core's
- * `slab-above-too-thick`: the storey below's height less this slab is not positive). Only an
- * authored slab: the default's 200 mm keeps the build it always had.
- */
-const slabTooThick = (lv: SlabLevel, below: SlabLevel | undefined): boolean =>
-  below !== undefined && lv.slab !== undefined && lv.elevation - lv.slab - below.elevation <= 0;
-
-/**
- * A storey's slab underside (µm): `elevation − thickness`, except an authored slab that reaches the
- * storey below's floor ({@link slabTooThick}), which is laid down to that floor and no further
- * (ledgered `slab-above-too-thick`), so it never passes into the slab and storey below.
- */
-export const slabBottom = (lv: SlabLevel, below: SlabLevel | undefined): number =>
-  slabTooThick(lv, below) ? (below as SlabLevel).elevation : lv.elevation - slabUm(lv);
 
 /**
  * How far (µm) a void's railing band is shrunk on every side before a stair's solid is looked for in
@@ -2248,7 +2226,10 @@ function levelNodes(
       for (const x of cutOf(o)) {
         if (Math.min(o.sill, head) > 0) shells.push(prism(x.poly, e, e + Math.min(o.sill, head)));
         // Fill the slab band over a short door, retaining any taller projecting host.
-        const end = o.on?.top !== undefined && above && !o.on.slab ? Math.max(topOf(x), above.elevation - e) : topOf(x);
+        const end =
+          o.on?.top !== undefined && above && !o.on.slab
+            ? Math.max(topOf(x), Math.min(w.height, above.elevation - e))
+            : topOf(x);
         if (head < end) shells.push(prism(x.poly, e + head, e + end, split && splitsHere));
       }
     }

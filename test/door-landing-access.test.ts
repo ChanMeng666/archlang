@@ -340,6 +340,8 @@ suite("walking off a landing stair (RM9.492)", () => {
     const walk = (extra = "") => read(plan(extra)).circulation!;
     expect(walk().rooms[0]).toMatchObject({ roomId: "a.kg", bottleneckClearWidthMm: 950 });
     expect(walk().rooms[0]!.walkDistanceMm).toBeGreaterThan(0);
+    const snug = plan("").replaceAll("(4150,300) size 6700x3000", "(8250,300) size 2360x3000");
+    expect(read(snug).circulation!.rooms[0]).toMatchObject({ roomId: "a.kg", walkDistanceMm: 0 });
     expect(walk("wall id=end partition thickness 100 { (8000,3300) (9600,3300) }").rooms).toEqual([]);
     expect(walk("furniture sofa at (8000,3310) size 1500x900").rooms).toEqual([]);
     expect(read(plan("").replaceAll("6700x3000", "6700x2600")).circulation!.rooms).toEqual([]);
