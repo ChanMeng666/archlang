@@ -100,7 +100,8 @@ const BASELINE: [string, string][] = [
   // a repeated ring added two lint steps here, even though no warning or drawn byte changed.
   // RM9.208: the roof conflict check reads both roofs of the wing (was 7c1a0e73) — lint work 955 → 1041, no drawn byte moved. Owner ruling RM-D361.
   // RM9.314: the opening-head check joins the wing's roof to the main roof (was 3ab8bdbe) — lint work 1041 → 1307, no drawn byte, fact or warning moved. Owner ruling RM-D343.
-  ["inline:wing-attic", "55d77ca2fdfa5f24354726485a41bca96e6e7471a0e4ff5d7d81f6023e981274"],
+  // RM9.485 (decision on #2299): only the analysis steps `lint()` notes, 1307 to 1757, for joining the two roofs (was 55d77ca2)
+  ["inline:wing-attic", "7e4278a2dcc45b5e8b499c563ffa1671f0ea047f60e99ff10a2d1b3216a68bbf"],
   ["inline:section-attic", "46da5eaaf750b3ae8647c20dece00904e44efb702974ba5c6201338b712c9bdb"],
   ["inline:low-attic", "f60d68e306cd4e5a0fa614fc888a6375ced2006686303c04144bdbb0d04ab4d3"],
   ["inline:two-own-roofs", "6d6b27a3e3861c6ee7b760a50aaaf644f0c9fd0dab6169f6e03ec7c6077c8a3d"],
