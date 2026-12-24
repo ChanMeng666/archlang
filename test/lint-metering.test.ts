@@ -107,6 +107,48 @@ place clash() as p at (9000,9000) ${frame}`;
   }
 });
 
+describe("one shared hinge edit for two causes on each door", () => {
+  const component = `component c() {
+    wall id=w partition thickness 100 { (0,0) (5000,0) }
+    wall id=t partition thickness 100 { (0,1200) (5000,1200) }
+    door id=a on w at 1450 width 900 hinge left swing in
+    door id=b on t at 850 width 900 hinge left swing out
+    column id=p at (1000,650) size 100x100
+  }`;
+  const p = "place c() as p at (0,0)";
+  const q = "place c() as q at (10000,0)";
+  const swings = (src: string) => codes(src, "W_SWING_OBSTRUCTED");
+  const onA = (src: string) => swings(src).filter((d) => d.span?.start === src.indexOf("door id=a"));
+
+  it.each([`${p}\n${q}`, `level 0 { ${p} }\nlevel 1 { ${q} }`])(
+    "counts both placements exactly once in %s",
+    (places) => {
+      const src = plan(`${component}\n${places}`);
+      const ds = onA(src);
+      expect(ds).toHaveLength(4);
+      expect(ds.filter((d) => d.message.includes("a column"))).toHaveLength(2);
+      expect(ds.filter((d) => d.message.includes("overlaps it"))).toHaveLength(2);
+      expect(ds.flatMap((d) => d.hints ?? []).join(" ")).not.toContain("This statement is shared");
+      const fixes = ds.flatMap((d) => d.fixes ?? []);
+      expect(fixes).toHaveLength(1);
+      const edit = fixes[0]!.edits[0]!;
+      expect(edit.newText).toContain("hinge right");
+      const fixed = src.slice(0, edit.span.start) + edit.newText + src.slice(edit.span.end);
+      expect(onA(fixed)).toEqual([]);
+      // The two instances of b still hit the post.
+      expect(swings(fixed)).toHaveLength(2);
+    },
+  );
+
+  it("keeps the shared edit withheld when the flipped leaf meets another post in q", () => {
+    const src = plan(`${component}\n${p}\n${q}\ncolumn at (11750,100) size 100x100`);
+    const ds = onA(src);
+    expect(ds).toHaveLength(4);
+    expect(ds.flatMap((d) => d.fixes ?? [])).toEqual([]);
+    expect(ds[0]!.hints!.join(" ")).toContain("a fix could be derived for only 1 of them");
+  });
+});
+
 describe("the landing and the floor under it", () => {
   const body = (rise: number, clause = "") => `height ${rise}
     room id=r at (0,0) size 6000x7000

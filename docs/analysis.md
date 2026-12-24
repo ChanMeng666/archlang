@@ -1404,6 +1404,11 @@ A wall extending above it can obstruct the landing.
 In this example 2000 mm of headroom starts at riser 8, halfway up the second flight.
 Furniture can stand under the high end right up to that line.
 
+On a turning stair with no written `risers`, `W_STAIR_SIDE_ENTRY` and
+`W_SWING_OVER_STAIR` divide the rise by the lengths of the flights. Their headroom
+boundary can therefore differ from the one for furniture. If any flight writes
+`risers`, both door checks use the drawn counts for the whole stair too.
+
 `W_STAIR_TOO_STEEP` judges a run against the shortest run that climbs the storey and counts treads
 only on a flight that writes `risers`, so its verdict and these counts can disagree: a 2900 mm flight up a 2700 mm
 storey passes it and draws 10 treads and 11 risers of about 245 mm. On a turning stair the

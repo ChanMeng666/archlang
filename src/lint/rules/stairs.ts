@@ -1310,9 +1310,9 @@ export function zoneReads(z: StairZone, category: string): boolean {
  * flight owes (Approved Document K 1.21b: landings are kept clear of permanent obstructions [V]).
  *
  * On a storey the flight rises from, only the part with less than {@link STAIR_HEADROOM_MM} over
- * the floor is read ({@link lowParts}, as `W_STAIR_SIDE_ENTRY` reads it): a wardrobe under the high
- * end of a flight is a normal drawing, and lint has no way to clear a warning on one statement. The
- * height is `ir.storeyHeight`, 3000 mm (`STOREY_HEIGHT`) when the plan authors none, a default that
+ * the floor is read. On a rising block, {@link lowParts} counts drawn risers for furniture.
+ * Door swings and side entry use run lengths unless a flight writes its riser count. The
+ * storey height is `ir.storeyHeight`, 3000 mm (`STOREY_HEIGHT`) when the plan authors none, a default that
  * can only narrow what is judged. A stairwell (a flight coming down, or arriving from below) is a
  * hole, so all of its footprint is read. Any landing, between the flights or at either end, reads
  * only a piece at the cut plane's body layer: a rug on it is walked on, a wall cabinet beside it

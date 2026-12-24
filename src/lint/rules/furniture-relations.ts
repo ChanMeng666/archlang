@@ -127,10 +127,15 @@ const TABLES: ReadonlySet<string> = new Set([
   "picnic_table",
 ]);
 
+/** The two seat rules share a storey's completed lookups. New lint contexts, including
+ *  those for a proposed edit, read their own geometry and pay their own steps. */
+const seatRoomCache = new WeakMap<LintContext, Map<RFurniture, string | null>>();
+
 /** Read a footprint once per piece. A failed charge must never look like "in no room".
  *  A rectangle test visits each edge for four corners and four possible crossings. */
 function seatRooms(ctx: LintContext, pairs: StoreyAllowance) {
-  const rooms = new Map<RFurniture, string | null>();
+  const rooms = seatRoomCache.get(ctx) ?? new Map<RFurniture, string | null>();
+  seatRoomCache.set(ctx, rooms);
   return (f: RFurniture): string | null | undefined => {
     if (rooms.has(f)) return rooms.get(f);
     const fr = rectOf(f);

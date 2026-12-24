@@ -44,6 +44,10 @@ import { type ColumnHit, leafColumns } from "../standing-columns.js";
 import { sameStanding } from "../../vertical.js";
 import { pairAllowance } from "../plan-steps.js";
 
+/** A second cause on the same door shares the first report's remedy. Keep this beside
+ *  the diagnostic so it survives lint's copies without changing the public JSON. */
+export const additionalSwingFindings = new WeakSet<Diagnostic>();
+
 /**
  * A door whose swing arc is blocked by furniture, a column or another door's swing.
  *
@@ -255,6 +259,7 @@ export const swingObstructed: LintRule = {
           message: `Door swing is obstructed — ${pair.cause}.`,
           hints: [`Move one door or change its swing. The door whose swing it meets is \`${pair.door.id}\`.`],
         };
+        additionalSwingFindings.add(clash);
         out.push(clr > 0 ? cite(rules, "swingClearanceMm", clash) : clash);
       }
     }
