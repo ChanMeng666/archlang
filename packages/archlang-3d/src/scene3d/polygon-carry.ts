@@ -103,13 +103,17 @@ function cutArea(room: Polygon, parts: readonly Polygon[], cuts: RoofCuts): Slab
 function covers(room: Polygon, outlines: readonly Polygon[], cuts: RoofCuts): boolean | null | undefined {
   const whole = planArea([room]);
   const parts: Polygon[] = [];
+  let sum = 0;
   for (const o of outlines) {
     const area = cuts.shared(room, o);
     if (area === undefined) return undefined;
     if (whole - area <= FLOOR_OVERLAP_MIN_UM2) return true;
-    if (area > FLOOR_OVERLAP_MIN_UM2) parts.push(o);
+    if (area > FLOOR_OVERLAP_MIN_UM2) {
+      parts.push(o);
+      sum += area;
+    }
   }
-  return together(room, parts, cuts);
+  return whole - sum > FLOOR_OVERLAP_MIN_UM2 ? false : together(room, parts, cuts);
 }
 
 /** Cut once against the union. Overlaps cannot pay for a gap elsewhere in the room. */
@@ -139,7 +143,7 @@ interface Found {
   acting: Array<{ from: number; record: CarriedRoof }>;
   undrawn: Polygon[];
   /** Additional room screens for existing overhangs, committed only after the building fits. */
-  screens?: Map<CarriedRoof, string[]>;
+  screens?: Array<{ from: number; record: CarriedRoof; rooms: string[] }>;
 }
 
 /** A polygon that acts on a storey: the areas it shapes, and those it lies over but does not. */
@@ -155,7 +159,7 @@ interface Acting {
 }
 
 /**
- * Whether `a` gives way in `room`, which it only laps. It does, but where `room` stands under another acting polygon
+ * Whether `a` gives way in `room`, which it only laps. It does, but where `room` stands under another acting roof
  * and `a` is no lower than that one over the strip: no flat roof is there, and the wall between the two is `a`'s.
  */
 function givesWay(
@@ -185,7 +189,7 @@ function givesWay(
     if (x > y || (x === y && first)) {
       // If the overhang was written first, it too must yield on the other side of this wall.
       // Only screen a room the polygon shapes and this overhang merely laps.
-      if (b.overhang && first === false) {
+      if (b.overhang && !first && b.overhang.partial.size) {
         if (!cuts.charge(a.shapes.size)) return undefined;
         for (const f of a.shapes)
           if ("id" in f && b.overhang.partial.has(f)) b.overhang.screens.add(f.id);
@@ -313,9 +317,10 @@ function lap(a: Acting, areas: readonly Area[], cuts: RoofCuts): boolean {
 export const MAX_KEEP_WORK = 1_000_000_000;
 
 /** The work {@link MAX_KEEP_WORK} counts: a piece of wall is cut by the roofs and rooms at it, and each cut asks both. */
-function keepWork(lv: Level, { acting, undrawn }: Found, roofs: readonly (readonly Roof[])[]): number {
+function keepWork(lv: Level, { acting, undrawn, screens }: Found, roofs: readonly (readonly Roof[])[]): number {
   const read = (p: Polygon) => ({ corners: p.outer.length, box: edged(p).box });
   const lapping = acting.filter(({ record }) => record.outlinedRooms || record.outlinedAreas);
+  if (screens) lapping.push(...screens);
   if (!lapping.length) return 0;
   const over = lapping.map(({ from, record }) => {
     const roof = (roofs[from] as readonly Roof[])[record.roof] as Roof;
@@ -390,6 +395,7 @@ function actingOn(
   for (let j = onto - 1; j >= 0 && written.heights[j]; j--) if (polygons[j]?.length) lowest = j;
   if (lowest === onto) return NONE;
   if (!settle(onto)) return undefined;
+  if (!cuts.charge(lv.carried?.length ?? 0)) return undefined;
   const carried = new Map<number, CarriedRoof[]>();
   for (const record of lv.carried ?? []) {
     if (record.polygon) continue;
@@ -479,9 +485,10 @@ function actingOn(
       },
     });
   }
-  const screens = new Map<CarriedRoof, string[]>();
-  for (const { overhang } of acting)
-    if (overhang?.screens.size) screens.set(overhang.record, [...overhang.excluded, ...overhang.screens]);
+  const screens: NonNullable<Found["screens"]> = [];
+  for (const { from, overhang } of acting)
+    if (overhang?.screens.size)
+      screens.push({ from, record: overhang.record, rooms: [...overhang.excluded, ...overhang.screens] });
   return { acting: out, undrawn: undrawn.map((u) => u.polygon), screens };
 }
 
@@ -518,7 +525,7 @@ export function carryPolygons(
     found.push(on);
   }
   found.forEach(({ acting, undrawn, screens }, onto) => {
-    for (const [record, rooms] of screens ?? []) record.outlinedRooms = rooms;
+    for (const { record, rooms } of screens ?? []) record.outlinedRooms = rooms;
     if (!acting.length) return;
     const lv = levels[onto] as Level;
     if (undrawn.length) lv.undrawn = undrawn;

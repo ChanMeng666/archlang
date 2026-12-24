@@ -98,7 +98,8 @@ export function layBeside(
   const pieces: Polygon[] = [];
   /** Lay `p` but for `region` and the parts occupied by the lapping slopes. */
   const lay = (p: Polygon, region: readonly Polygon[]): void => {
-    const split = cuts.charge(crossing.length) && cuts.cut(p, crossing.length ? [...region, ...crossing] : region, "roof");
+    const split =
+      cuts.charge(crossing.length) && cuts.cut(p, crossing.length ? [...region, ...crossing] : region, "roof");
     if (!split) {
       omit("roof-default-cut-unresolved", p);
       return;
