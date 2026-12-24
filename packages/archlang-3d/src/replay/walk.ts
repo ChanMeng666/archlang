@@ -356,12 +356,13 @@ function passages(lower: Level, upper: Level) {
     const start = landing.at[across];
     const end = start + (across === 0 ? landing.size.w : landing.size.h);
     const near = a[across] < (start + end) / 2;
-    const band = bounds(door.cut);
-    const left = near ? (across === 0 ? band.left : band.top) - RADIUS : end - RADIUS;
-    const right = near ? start + RADIUS : (across === 0 ? band.right : band.bottom) + RADIUS;
+    const slot = above.get(door.id);
+    const band = bounds(slot ? [...door.cut, ...slot] : door.cut);
+    const left = Math.min(across === 0 ? band.left : band.top, near ? start : end) - RADIUS;
+    const right = Math.max(across === 0 ? band.right : band.bottom, near ? start : end) + RADIUS;
     const admits = (p: Pt) => p[along] >= lo && p[along] <= hi && p[across] >= left && p[across] <= right;
     const list = byStair.get(on.stair) ?? [];
-    list.push({ door, above: above.get(door.id), admits });
+    list.push({ door, above: slot, admits });
     byStair.set(on.stair, list);
   }
   return byStair;
@@ -439,7 +440,11 @@ export function walkBuilding(levels: readonly Level[], height = 1600): WalkFloor
       // still stop the visitor before the eye crosses it.
       // A partition or furniture below the head of a flight ends below the upper floor.
       if (passage) {
-        if (eye * MM >= lower.elevation + passage.door.head || !low.clear(p, passage.door.cut)) continue;
+        if (
+          eye * MM >= lower.elevation + Math.min(passage.door.head, passage.door.on?.top ?? Infinity) ||
+          !low.clear(p, passage.door.cut)
+        )
+          continue;
         if (eye >= slabBottom(upper, lower) / MM && !high.clear(p, passage.above)) continue;
       } else {
         if (eye <= upper.elevation / MM && !low.clear(p)) continue;

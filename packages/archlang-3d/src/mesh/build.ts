@@ -1089,8 +1089,46 @@ interface LaidSlab extends SlabSplit {
   pieces: Polygon[];
   /** The plan of all that stands at its underside: what a wall of the storey below stops at. */
   foot: Polygon[];
+  /** A room can reach into the wall. Stop its finish where the slab stops. */
+  clearDoors?: (pieces: Polygon[], ledger: Assumption[]) => Polygon[];
   /** The rows of its making, for its own storey to write. */
   ledger: Assumption[];
+}
+
+/** A well ends at the wall face. Carry it through the wall band only, leaving any
+ * slab that covers the landing as written. Either wall may be the thicker one. */
+function landingSlots(lv: Level, below: Level | undefined, cuts: RoofCuts): LaidSlab["clearDoors"] {
+  const doors = below?.openings.filter((o) => o.on?.top !== undefined && !o.on.slab);
+  if (!doors?.length) return;
+  const upper = new Map(lv.openings.filter(fromBelow).map((o) => [o.source.id, { outer: o.cut }]));
+  const slots = doors.map((o) => {
+    const lower = { outer: o.cut };
+    const other = upper.get(o.id);
+    return other && planArea([other]) > planArea([lower]) ? other : lower;
+  });
+  return (pieces, rows) => {
+    // Charge each local cut. Cutting all slots at once would pay the square of
+    // all their corners even along an otherwise straight gallery.
+    const blocked = () => {
+      rows.push({
+        kind: "slab",
+        id: "slab",
+        field: `landing(L${lv.level})`,
+        value: "The slab or its finish could not be cut clear of every landing door.",
+        provenance: "derived",
+        rule: "landing-door-slab-crosses",
+      });
+      return pieces;
+    };
+    if (!cuts.charge(slots.length)) return blocked();
+    for (const slot of slots) {
+      if (!cuts.charge(pieces.length)) return blocked();
+      const opened = pieces.map((p) => cuts.split(p, [slot]));
+      if (!opened.every((ps) => ps !== null)) return blocked();
+      pieces = opened.flat();
+    }
+    return pieces;
+  };
 }
 
 function laidSlab(lv: Level, below: Level | undefined, covering: readonly Overhead[], cuts: RoofCuts): LaidSlab {
@@ -1098,31 +1136,14 @@ function laidSlab(lv: Level, below: Level | undefined, covering: readonly Overhe
   const bottom = slabBottom(lv, below);
   const region = slabRegion(lv.footprint, lv.floors, ledger);
   let pieces = region.flatMap((r) => lessVoids(r.outer, lv.voids, "slab", ledger));
-  // A stair well ends at the wall face. Carry it through the doorway in the wall band only.
-  // A slab covering the landing stays as written, with its own row in the scene.
-  for (const o of below?.openings ?? []) {
-    if (o.on?.top === undefined || o.on.slab) continue;
-    // Only one slot at a time. A single cut with all the slots would pay the square
-    // of all their corners, even along an otherwise straight gallery.
-    const slot = { outer: o.cut };
-    const opened = cuts.charge(pieces.length) && pieces.map((p) => cuts.split(p, [slot]));
-    if (opened && opened.every((ps) => ps !== null)) pieces = opened.flat();
-    else
-      ledger.push({
-        kind: "door",
-        id: o.id,
-        field: `slab(L${lv.level})`,
-        value: "The slab edge could not be cut clear of the landing door.",
-        provenance: "derived",
-        rule: "landing-door-slab-crosses",
-      });
-  }
+  const clearDoors = landingSlots(lv, below, cuts);
+  if (clearDoors) pieces = clearDoors(pieces, ledger);
   // Where a roof carried onto this storey is lower than the slab, or than the finish on it, neither may come
   // out of it (card RM9.380): the slab stops under the roof there and the finish is left out.
   const proud = proudUnder(lv, covering, region, bottom - lv.elevation, cuts);
   const split = cutToRoof(proud, lv, ledger, "slab", "slab", pieces, 0);
   const foot = split.under.length && proud ? [...split.clear, ...proud.wedge(split.under)] : pieces;
-  return { ...split, bottom, proud, pieces, foot, ledger };
+  return { ...split, bottom, proud, pieces, foot, ledger, clearDoors };
 }
 
 /** Where this storey's slab and finishes come out of a roof carried onto it, less what stands through that roof. */
@@ -1386,9 +1407,8 @@ function levelNodes(
   /** What an outdoor surface on a floor finds of it: the room, less what a carried roof took. */
   const finishes = new Map<Level["floors"][number], readonly Polygon[]>();
   lv.floors.forEach((f, i) => {
-    const pieces = f.polygon.holes?.length
-      ? [f.polygon]
-      : lessVoids(f.polygon.outer, lv.voids, `floor:${f.id}`, ledger);
+    let pieces = f.polygon.holes?.length ? [f.polygon] : lessVoids(f.polygon.outer, lv.voids, `floor:${f.id}`, ledger);
+    if (laid.clearDoors) pieces = laid.clearDoors(pieces, ledger);
     const z0 = e + (f.lift ?? 0);
     // Its finish: the author's `floor` word when the plan wrote one (card RM8.7), a stated fact and
     // so not ledgered; else from its declared uses (visual-assets V9), a drafting default, ledgered
@@ -2361,7 +2381,7 @@ function levelNodes(
     // The lining and casing belong to the one door below, across both storeys.
     if (o.on?.top !== undefined) {
       const top = o.on.top;
-      return [{ o, t: host.thickness, head: o.head, top, topAt: () => top }];
+      return [{ o, t: host.thickness, head: Math.min(o.head, top), top, topAt: () => top }];
     }
     const head = Math.min(o.head, hostTop(o) ?? o.head);
     const to = following.get(o.host);

@@ -43,7 +43,7 @@ import { terrainOf } from "./terrain.js";
 import { planesUnder, roofOf, withoutDormers } from "./roof.js";
 import type { Dormered, RoofValleys } from "./roof-valleys.js";
 import { fits } from "./validate.js";
-import { openLandingDoors } from "./landing-doors.js";
+import { fitLandingDoors, openLandingDoors } from "./landing-doors.js";
 import { FLOOR_OVERLAP_MIN_UM2, floorLifts, floorOverlaps, overlapArea } from "./overlap.js";
 import type {
   Assumption,
@@ -983,6 +983,7 @@ export function assembleScene(
   levels.forEach((lv, i) => {
     const walls = (storeys[i] as Storey).ir.walls;
     const measure = roofJoints(lv, levels, walls, tol, ledger);
+    fitLandingDoors(lv, levels[i - 1], levels);
     if (joints)
       for (const joint of measureJoints(wallOwnership(walls), measure)) joints.push({ ...joint, level: lv.level });
   });

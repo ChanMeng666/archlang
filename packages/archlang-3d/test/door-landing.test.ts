@@ -214,6 +214,57 @@ describe("one door through both walls", () => {
     },
   );
 
+  it("keeps the return at a corner when a jamb is flush with the landing and wall face", () => {
+    const scene = sceneOf(house(DOOR.replace("5430", "6345")).replaceAll("2260", "2550"));
+    const mesh = checked(scene);
+    expect(span(mesh)).toEqual([1084615, 3184615]);
+    expect(solid(mesh, "wall", 2600000, 10849999)).toBe(false);
+    expect(solid(mesh, "wall", 2600000, 10850001)).toBe(true);
+  });
+
+  it("clears a finish reaching the centreline and the thicker upper wall band", () => {
+    const above = CORE("down").replace("thickness 300", "thickness 400").replace("(4150,300)", "(4150,150)");
+    const mesh = checked(sceneOf(house(DOOR).replace(CORE("down"), above)));
+    expect(solid(mesh, "floor", 2352000, 9430000, 200000)).toBe(false);
+    expect(solid(mesh, "slab", 2250000, 9430000, -25000)).toBe(false);
+    expect(solid(mesh, "wall", 2600000, 9430000, -25000)).toBe(false);
+  });
+
+  it("uses each numbered landing once for two openings in the same wall", () => {
+    const wall = "wall id=n exterior thickness 200 { (-500,900) (4000,900) }";
+    const scene = sceneOf(`plan "Two" {
+      units mm
+      level 1 "Lower" height 3000 {
+        ${wall}
+        stair id=s dir up width 1000 {
+          flight at (0,2000) size 1000x1400
+          landing at (0,1000) size 1000x1000
+          flight at (1000,1000) size 1400x1000
+          landing at (2400,1000) size 1000x1000
+          flight at (2400,2000) size 1000x1400
+        }
+        door id=a at (500,900) width 900 on s.landing 1
+        door id=b at (2900,900) width 900 on s.landing 2
+      }
+      level 2 "Upper" height 3000 {
+        ${wall}
+      }
+    }`);
+    expect(scene.levels[1]!.openings.map((o) => o.head)).toEqual([100000, 1100000]);
+    expect(checked(scene).nodes.filter((n) => n.kind === "door" && !n.part)).toHaveLength(2);
+  });
+
+  it("keeps the leaf and lining under a low roof at the upper lintel", () => {
+    const roof = "roof overhang 500 wall n ridge x pitch 30 eaves 650";
+    const scene = sceneOf(house(DOOR).replace(WELL, `${WELL}\n    ${roof}`));
+    const mesh = checked(scene);
+    const top = mesh.assumptions.find((a) => a.rule === "head-at-roof" && a.id === scene.levels[1]!.openings[0]!.id)!;
+    const built = 2350000 + (top.value as number) * 1000;
+    expect(built).toBeLessThan(3184615);
+    expect(span(mesh)).toEqual([1084615, built]);
+    expect(span(mesh, "lining")).toEqual([1084615, built]);
+  });
+
   it.each(["mirror x", "rotate 90", "rotate 270 mirror y"])(
     "follows the placed stair and the closing wall on %s",
     (how) => {
@@ -279,18 +330,33 @@ describe("walking through the threshold", () => {
   });
 
   it("leaves a high turn passable underneath, and only opens the leaf for the climb", () => {
-    const scene = sceneOf(house(DOOR, 4700));
+    // At 6/13 of 4700, less 250 of stair structure, there is only 1919 mm.
+    const short = walkBuilding(sceneOf(house(DOOR, 4700)).levels)[0]!;
+    expect(short.place(8200, 1000, 0, 0)).toBeUndefined();
+    // At 10/16 of 3700 there is 2062.5 mm below, and the eye on the landing
+    // is nearer the upper storey. The opening still belongs to the lower one.
+    const scene = sceneOf(
+      house(DOOR, 3700)
+        .replaceAll("1000x1300", "1000x2500")
+        .replaceAll("1000x1560", "1000x1300")
+        .replace("2260x3260", "2260x4200"),
+    );
+
     const low = walkBuilding(scene.levels)[0]!;
-    const under = low.place(8200, 1000, 0, 0)!;
-    const across = low.move(under, 0, 2000);
-    expect(across.position).toEqual([10200, 1600, 1000]);
+    const under = low.place(8100, 1000, 0, 0)!;
+    const across = low.move(under, 0, 2550);
+    expect(across.position).toEqual([10650, 1600, 1000]);
     expect(across.stair).toBeUndefined();
     expect(low.move(across, 1000, 0).position[2]).toBeGreaterThanOrEqual(450);
     const mesh = checked(scene);
     const groups = new Map(mesh.nodes.map((n) => [n.key, { g: new Group().add(new Object3D()) }]));
     const controls = doorLeaves(mesh, scene.levels, groups);
     expect(controls.update(across, true, true, 210).moving).toBe(false);
-    const climbing = low.move(low.place(8800, 3700, 0, 0)!, 2600, 0);
+    const climbing = low.move(low.place(8800, 4900, 0, 0)!, 3800, 0);
+    expect(climbing.level).toBe(0);
+    const out = low.move(low.move(climbing, 0, 630), 1200, 0);
+    expect(out.position[2]).toBeCloseTo(-100);
+    expect(out.position[1]).toBe(3912.5);
     expect(controls.update(climbing, true, true, 210).moving).toBe(true);
   });
 });

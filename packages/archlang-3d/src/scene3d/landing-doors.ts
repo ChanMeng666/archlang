@@ -1,6 +1,6 @@
 /** A door belongs to the storey it is written on. Only its cut continues upstairs (RM9.481). */
 import type { RWall } from "@chanmeng666/archlang";
-import { RoofCuts } from "../mesh/roof.js";
+import { RoofCuts, roofField, roofsOver, wallFollows } from "../mesh/roof.js";
 import { planArea, rectPolygon, SLAB_MM } from "../mesh/slab.js";
 import { roundUm, um } from "../units.js";
 import type { Storey } from "./build.js";
@@ -8,6 +8,20 @@ import type { Assumption, Level, Opening, Polygon, StairLanding, Wall } from "./
 
 /** A cut without a second set of trim, leaf or floor-level passage. */
 export const fromBelow = (o: Opening): boolean => o.kind === "opening" && o.source.kind === "door";
+
+/** Reuse the polygon, so the allowance's box table holds one entry per slot,
+ * not one for every pair of doors along the wall. */
+class DoorCuts extends RoofCuts {
+  private readonly slots = new Map<Opening, Polygon>();
+  slot(o: Opening): Polygon {
+    let p = this.slots.get(o);
+    if (!p) {
+      p = { outer: o.cut };
+      this.slots.set(o, p);
+    }
+    return p;
+  }
+}
 
 const LIMIT = "exceeds the geometry budget";
 const MISSING = "no wall above spans both jambs";
@@ -37,7 +51,7 @@ function spans(w: RWall, o: Opening): boolean {
 
 /** The door removes the upper wall's own thickness. A window, even with a higher sill,
  * or an existing passage owns its full slot. Do not union openings or leave half a cut. */
-function cutWall(upper: Level, wall: Wall, o: Opening, head: number, cuts: RoofCuts): string | undefined {
+function cutWall(upper: Level, wall: Wall, o: Opening, head: number, cuts: DoorCuts): string | undefined {
   const [p, q] = o.jambs;
   const dx = p[0] === q[0] ? wall.thickness / 2 : 0;
   const dy = p[1] === q[1] ? wall.thickness / 2 : 0;
@@ -49,7 +63,7 @@ function cutWall(upper: Level, wall: Wall, o: Opening, head: number, cuts: RoofC
   ]);
   if (!cuts.charge(upper.openings.length + wall.body.length)) return LIMIT;
   for (const other of upper.openings) {
-    const overlap = cuts.shared(slot, { outer: other.cut });
+    const overlap = cuts.shared(slot, cuts.slot(other));
     if (overlap === undefined) return LIMIT;
     if (overlap > 0) return `opening above: ${other.kind} ${other.id}`;
   }
@@ -81,7 +95,7 @@ function cutWall(upper: Level, wall: Wall, o: Opening, head: number, cuts: RoofC
 
 /** Test the whole landing against the union of the void cells. A point on its edge, or a
  * room elsewhere on this storey, says nothing about the slab over the landing. */
-function covered(l: StairLanding, upper: Level, cuts: RoofCuts): boolean | undefined {
+function covered(l: StairLanding, upper: Level, cuts: DoorCuts): boolean | undefined {
   if (!cuts.charge(upper.voids.length + upper.footprint.length + upper.floors.length)) return;
   const box = ({ at: [x, y], size: { w, h } }: StairLanding) => rectPolygon([x, y, x + w, y + h]);
   const rest = cuts.split(box(l), upper.voids.map(box));
@@ -103,7 +117,7 @@ function continueAbove(
   upper: Level,
   walls: readonly RWall[],
   head: number,
-  cuts: RoofCuts,
+  cuts: DoorCuts,
 ): number | string {
   if (!cuts.charge(walls.length)) return LIMIT;
   for (const [k, w] of walls.entries()) {
@@ -119,7 +133,7 @@ function continueAbove(
 /** One geometry allowance for all the building's landing doors, including the scans,
  * intersections and local splits. Only the freshly assembled levels change here. */
 export function openLandingDoors(levels: Level[], storeys: readonly Storey[], ledger: Assumption[]): void {
-  const cuts = new RoofCuts();
+  const cuts = new DoorCuts();
   for (const [i, lv] of levels.entries()) {
     if (!lv.openings.some((o) => o.on)) continue;
     const upper = levels[i + 1];
@@ -172,5 +186,28 @@ export function openLandingDoors(levels: Level[], storeys: readonly Storey[], le
         });
       }
     }
+  }
+}
+
+/** The adapter has now settled the roof carries and joints. Use the same low point as
+ * the upper lintel for the single leaf and its trim below. The upper cut was counted
+ * as a whole trimmed opening by the roof allowances, but builds no trim of its own. */
+export function fitLandingDoors(upper: Level, lower: Level | undefined, levels: readonly Level[]): void {
+  if (!lower || !(upper.roofs.length || upper.carried?.length)) return;
+  const slots = upper.openings.filter(fromBelow);
+  if (!slots.length) return;
+  const field = roofField(roofsOver(upper, levels));
+  if (!field) return;
+  const doors = new Map(lower.openings.map((o) => [o.id, o.on]));
+  const walls = new Map(upper.walls.map((w) => [w.id, w]));
+  const follows = new Map<Wall, boolean>();
+  for (const slot of slots) {
+    const wall = walls.get(slot.host);
+    const on = doors.get(slot.source.id);
+    if (!wall || on?.top === undefined) continue;
+    if (!follows.has(wall)) follows.set(wall, wall.followsRoof ?? wallFollows(field, wall, wall.footprint));
+    if (!follows.get(wall)) continue;
+    const { low } = field.solid({ outer: slot.cut }, 0, 0, { outside: wall.height, thickness: wall.thickness });
+    on.top = Math.min(on.top, upper.elevation - lower.elevation + low);
   }
 }
