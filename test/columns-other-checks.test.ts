@@ -5,7 +5,14 @@
 import { describe, expect, it } from "vitest";
 import { columnParts } from "../src/analyze/column-parts.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
-import { describe as describePlan, lint, lintWithCoverage, registerElement, type ElementDef } from "../src/index.js";
+import {
+  describe as describePlan,
+  lint,
+  lintWithCoverage,
+  registerElement,
+  type ElementDef,
+  type LintRuleset,
+} from "../src/index.js";
 import { resolvePlan } from "../src/analyze.js";
 import type { RColumn, RDoor, ROpening } from "../src/ir.js";
 
@@ -13,8 +20,8 @@ const plan = (body: string) => `plan "Columns" { units mm
   grid 1
   ${body}
 }`;
-const messages = (src: string, code: string, ruleset?: string) =>
-  lint(src, ruleset ? { ruleset } : undefined)
+const messages = (src: string, code: string, rules?: Partial<LintRuleset>) =>
+  lint(src, { ruleset: rules })
     .filter((d) => d.code === code)
     .map((d) => d.message);
 const hints = (src: string, code: string) =>
@@ -97,7 +104,7 @@ describe("W_SWING_OBSTRUCTED and a column", () => {
   it("is not raised by a column built into the wall at the jamb, under a profile's clearance either", () => {
     for (const at of ["(700,-100) size 300x200", "(1900,-100) size 300x200"]) {
       expect(messages(door(`column at ${at}`), SWING)).toEqual([]);
-      expect(messages(door(`column at ${at}`), SWING, "accessibility-advisory")).toEqual([]);
+      expect(messages(door(`column at ${at}`), SWING, { swingClearanceMm: 150 })).toEqual([]);
     }
   });
 
