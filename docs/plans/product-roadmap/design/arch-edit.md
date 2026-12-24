@@ -163,7 +163,7 @@ AF35 要改的是家具实例（`cards.md:1366–1368`），本设计没有家�
 
 ## 第四、五步（D、E）动手之前：说明草稿与字节数
 
-**D 步的上限已批准（[RM-D414](../rulings.md#rm-d414)），未实现。** 2026-12-23 在 `641c396d2` 上量。做法：把草稿临时接进 `packages/mcp/src/tools.ts` 和
+**D 步已实现（#2267），上限按 [RM-D414](../rulings.md#rm-d414)。** 实现时改了下面草稿里的一句：坏掉的 `keep` 不会让改动被拒，要读 `impact.keeps`，以 `packages/mcp/src/tools.ts` 的说明为准。 2026-12-23 在 `641c396d2` 上量。做法：把草稿临时接进 `packages/mcp/src/tools.ts` 和
 `src/manifest.ts`，跑 `packages/mcp/scripts/tool-bytes.ts`（`tool-bytes.test.ts` 用的就是它的 `measureToolBytes`）和
 `npm run gen:all`，量完撤掉。动手时按当时的 `main` 重量，超出批准的数就停下来问。
 
