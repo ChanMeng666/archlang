@@ -132,13 +132,13 @@ import {
   rect,
   sectorBand,
   slab2d,
-  tidyRings,
   where as ringWhere,
 } from "./extrude.js";
 import { capsOf } from "./caps.js";
-import { besidePlanes, type BesideRoof, besideRoof, layBeside } from "./roof-beside.js";
+import { besidePlanes, type BesideRoof, besideRoof, defaultRoofPieces, layBeside } from "./roof-beside.js";
 import { BoxIndex } from "./plan-index.js";
 import { SlabCuts } from "./slab-cuts.js";
+import { nestedExterior, outsideChain, sharedStack, stackCovers, toCentre } from "./stack.js";
 import { heightsMm, layOn, layTerrain, leaning, outsideTerrain, type TerrainField } from "./terrain.js";
 import { StepsPlace } from "./steps-place.js";
 import { openOverFloor } from "./open-over-floor.js";
@@ -174,6 +174,7 @@ import {
 } from "./slab.js";
 import { BYPASS_LEAF_MM, glazedPanel, slidLeaves } from "./door-slide.js";
 import { storeyTrim, type TrimInput } from "./openings.js";
+import { slabOver } from "./stair-rail-slab.js";
 import { railObstacles, STAIR_DETAIL, stairDetail, stairParts, winderSlabDepth } from "./stair.js";
 import { assumedHeight, flatHeight, type FlatHeight, gapUnder, ROOF_MM } from "./flat-roof.js";
 import {
@@ -227,6 +228,7 @@ import {
   roofParts,
   type StoreyOver,
   thinStrip,
+  ThroughVoid,
   type Underside,
   type RoofField,
   type WallPart,
@@ -496,6 +498,7 @@ function defaultRoof(
   { gaps, coverFootprint, beside }: FlatRoofPlan,
   following: ReadonlyMap<string, Follow>,
   ledger: Assumption[],
+  widths: SlabCuts,
 ): Polygon[] {
   if (beside) return layBeside(lv, roofs, beside, following, ledger, ROOF_MM * MM);
   const planes = roofs.flatMap((r) => (r.planes ?? []).map(({ ring }) => ({ outer: ring })));
@@ -503,31 +506,14 @@ function defaultRoof(
     ? lv.walls.flatMap((w) => (!w.heightAuthored && !following.has(w.id) ? w.footprint : []))
     : [];
   let partial = false;
-  const omit = (rule: string, p: Polygon): void => {
-    ledger.push({
-      kind: "roof",
-      id: `L${lv.level}`,
-      field: "omitted_mm2",
-      value: planArea([p]) / (MM * MM),
-      provenance: "derived",
-      rule,
-    });
-  };
+  const { omit, keep: checked } = defaultRoofPieces(lv, widths, ledger);
   const pieces: Polygon[] = [];
   const keep = (p: Polygon, clear: Polygon[] | null): Polygon[] => {
     if (!clear) {
-      omit("roof-default-cut-unresolved", p);
+      omit(p);
       return [];
     }
-    return clear.filter((q) => {
-      if (!tidyRings(q)) {
-        omit("roof-default-cut-unresolved", q);
-        return false;
-      }
-      if (planArea([q]) > OVERLAP_MIN_UM2 && !thinStrip(q)) return true;
-      omit("roof-default-sliver", q);
-      return false;
-    });
+    return clear.flatMap(checked);
   };
   // Open wall runs need not enclose the floor. Lay each uncovered room first,
   // then trim wall caps against it, so even a narrow lap cannot stand twice.
@@ -550,7 +536,7 @@ function defaultRoof(
     if (!laid.length && clear?.[0] === p) pieces.push(p);
     else {
       partial = true;
-      if (!clear) omit("roof-default-cut-unresolved", p);
+      if (!clear) omit(p);
       for (const q of clear ?? []) {
         const kept = keep(q, laid.length ? (cutUnder(q, laid, "roof")?.clear ?? null) : [q]);
         pieces.push(...kept);
@@ -587,47 +573,11 @@ const TOUCH_UM2 = 1e6;
 /** Two edges this near (µm) one line are on it: each end was rounded to the micrometre. */
 const LEVEL_UM = 3;
 
-/** Ownership leaves the second of two joined stacks without its common side. Look
- * for two separate contacts along one edge of the first. Closing the outside chain
- * against that edge encloses more than the wall itself. Use it only to exclude rooms
- * and parapets, never to cut a roof. */
-function sharedLoop(piece: Polygon, neighbour: Pt[]): Polygon | undefined {
-  const ring = piece.outer;
-  const area = planArea([piece]);
-  for (const [i, a] of neighbour.entries()) {
-    const edge = [a, neighbour[(i + 1) % neighbour.length] as Pt];
-    const on = ring.map((p) => ringWhere(p, edge) === null);
-    const contacts = on.flatMap((touch, k) => (touch && on[(k + 1) % ring.length] ? [k] : []));
-    if (contacts.length !== 2) continue;
-    for (const [k, start] of contacts.entries()) {
-      const end = contacts[1 - k] as number;
-      const outer = ring.concat(ring).slice(start + 1, (end > start ? end : end + ring.length) + 1);
-      if (outer.length >= 3 && planArea([{ outer }]) > area) return { outer };
-    }
-  }
-  return;
-}
-
 interface Stack {
   plan: Polygon;
-  /** The id of the closed stack whose side this one shares. */
+  /** The id of the stack whose side this one shares. */
   on?: string;
   reason?: string;
-}
-
-/** Keep the original edge-pair reservation for a stack check. A comb can need
- * more than that: pay for every further stretch before asking about it. */
-function stackCovers(ring: Pt[], plan: Polygon, cuts: Pick<RoofCuts, "charge">): boolean | undefined {
-  const edges = ring.length + plan.outer.length;
-  if (!cuts.charge(edges ** 2)) return;
-  let left = edges ** 2 - edges;
-  let paid = true;
-  const covered = coveredBy(ring, [plan], (n) => {
-    if (left < n) paid = cuts.charge(n - left);
-    left = Math.max(0, left - n);
-    return paid;
-  });
-  return paid ? covered : undefined;
 }
 
 /** A cut needs an independent loop. A nested exterior ring is distinguishable
@@ -636,46 +586,25 @@ function flue(w: Level["walls"][number], lv: Level, cuts: Pick<RoofCuts, "charge
   if (!w.heightAuthored || w.cuts.length || w.footprint.length !== 1) return;
   const piece = w.footprint[0];
   if (!piece || (piece.holes?.length ?? 0) > 1) return;
-  let plan: Polygon = { outer: piece.outer };
+  if (!piece.holes?.length) return sharedStack(w, lv, cuts);
+  const plan: Polygon = { outer: piece.outer };
   let reason: string | undefined;
-  let on: string | undefined;
-  if (!piece.holes?.length || w.category === "exterior") {
-    if (!cuts.charge(lv.walls.length)) return;
-    for (const other of lv.walls) {
-      const p = other.footprint[0];
-      if (other === w || !p || p.holes?.length !== 1) continue;
-      if (piece.holes?.length) {
-        const inside = p.holes[0] as Pt[];
-        if (other.category !== "exterior") continue;
-        const nested = stackCovers(piece.outer, { outer: inside }, cuts);
-        if (nested === undefined) return;
-        if (!nested) continue;
-        reason = "exterior wall";
-      } else {
-        if (!other.heightAuthored || other.cuts.length) continue;
-        if (!cuts.charge((piece.outer.length + p.outer.length) ** 2)) return;
-        const loop = sharedLoop(piece, p.outer);
-        if (!loop) continue;
-        plan = loop;
-        on = other.id;
-        reason = "shared wall leaves no independent loop";
-      }
-      break;
-    }
-    if (!reason) return;
+  if (w.category === "exterior") {
+    if (!nestedExterior(w, lv, cuts)) return;
+    reason = "exterior wall";
   }
   for (const f of lv.floors) {
     const room = stackCovers(f.polygon.outer, plan, cuts);
-    if (room === undefined) return { plan, on, reason: "room check exceeds geometry budget" };
+    if (room === undefined) return { plan, reason: "room check exceeds geometry budget" };
     if (room) return;
   }
-  return { plan, on, reason };
+  return { plan, reason };
 }
 
 /**
  * The stacks beside one of a row (card RM9.440): `w` was left without the side it shares with them, and closed
- * against their outer faces it goes round more than itself and round no room. {@link flue} finds the one closed stack
- * such a side can lie on; here it lies on one that is open itself, or half on each of two. Empty when there is none.
+ * against their outer faces it goes round more than itself and round no room. Its side may lie half on each
+ * of two stacks, or against one whose own closure is unknown. Empty when there is none.
  */
 function besides(w: Level["walls"][number], lv: Level, charge: (n: number) => boolean): Level["walls"][number][] {
   const alone = (o: Level["walls"][number]): readonly Pt[] | undefined =>
@@ -708,18 +637,12 @@ function besides(w: Level["walls"][number], lv: Level, charge: (n: number) => bo
   const off = (p: Pt): number =>
     Math.abs((c.b[0] - c.a[0]) * (p[1] - c.a[1]) - (c.b[1] - c.a[1]) * (p[0] - c.a[0])) / len;
   if (Math.max(off(d.a), off(d.b)) > LEVEL_UM) return [];
-  const loops = [
-    [c, d],
-    [d, c],
-  ].map(([p, q]) => {
-    const [from, to] = [(p as typeof c).k, (q as typeof c).k];
-    return { outer: ring.concat(ring).slice(from + 1, (to > from ? to : to + ring.length) + 1) };
-  });
-  const area = planArea([{ outer: [...ring] }]);
-  const loop = loops.find((l) => l.outer.length >= 3 && planArea([l]) > area);
+  if (!charge(ring.length + lv.floors.length)) return [];
+  const loop = outsideChain(ring, c.k, d.k);
   if (!loop) return [];
+  const enclosure = toCentre(loop, Math.min(c.on.thickness, d.on.thickness));
   for (const f of lv.floors) {
-    if (stackCovers(f.polygon.outer, loop, { charge }) !== false) return [];
+    if (stackCovers(f.polygon.outer, enclosure, { charge }) !== false) return [];
   }
   return c.on === d.on ? [c.on] : [c.on, d.on];
 }
@@ -744,6 +667,7 @@ interface Light {
 /** roofsOver lowers a carried roof's z values but shares the original plan ring. Roof ids
  * alone are not unique across storeys. */
 class Chimneys extends Map<Roof["ring"], Chimney[]> {
+  readonly rising = new ThroughVoid();
   readonly cuts = new RoofCuts();
   /** The flat roofs' own allowance, so none of theirs is taken from the sloped ones. */
   readonly flat = new RoofCuts();
@@ -752,6 +676,8 @@ class Chimneys extends Map<Roof["ring"], Chimney[]> {
   readonly opened = new Map<Roof["ring"], Light[]>();
   /** What stands under the storey above, and its cuts (`SlabCuts`). */
   readonly atSlab: SlabCuts;
+  /** What a stair's railing may spend reading the slab above (card RM9.288), apart, so no wall's cut runs short of it. */
+  readonly atRail = new SlabCuts();
   constructor(curveTolMm?: number) {
     super();
     this.atSlab = new SlabCuts(curveTolMm);
@@ -1474,7 +1400,7 @@ function levelNodes(
   const filled = above !== undefined && slabTooThick(above, lv);
   const laidAbove = above && (ceiling > 0 || filled) ? (slabs[at + 1] as () => LaidSlab)() : undefined;
   const slabAbove = laidAbove?.foot ?? [];
-  const { atSlab } = chimneys;
+  const { atSlab, atRail } = chimneys;
   /**
    * A closed stack that the slab above was declared over and the roof left a part of: it stops whole. One side of it
    * alone would go up through the roof, open on the slab's side.
@@ -1840,6 +1766,14 @@ function levelNodes(
   const hostOf = new Map(lv.walls.map((w) => [w.id, w] as const));
   const obstacles = climbs.length ? railObstacles(lv, (n) => atSlab.charge(n)) : undefined;
   const stairFloor = e + FLOOR_FINISH_MM * MM;
+  // The slab above and its finish, which a stair's railing stands clear of (card RM9.288).
+  const overRails =
+    climbs.length && above && laidAbove
+      ? [
+          { foot: slabAbove, bottom: laidAbove.bottom },
+          ...laidAbove.overDoors.map((x) => ({ foot: [...x.clear, ...x.under], bottom: x.bottom })),
+        ].map((x) => slabOver(x.foot, x.bottom, above.elevation + FLOOR_FINISH_MM * MM, (n) => atRail.charge(n)))
+      : [];
   // The probe a stair's balustrade asks (card RM8.6): is this plan point inside a wall's body or a
   // column of the storey, or in an opening that closes the wall beside the tread there (`openingCloses`)?
   // A wall that ends lower than the tread is beside nothing: a low one, or one the roof cuts.
@@ -1919,7 +1853,16 @@ function levelNodes(
         });
       return closes;
     };
-    const solid = stairDetail(s, stairFloor, rise, solidAt);
+    const solid = stairDetail(s, stairFloor, rise, solidAt, overRails);
+    if (solid?.slabUnread)
+      ledger.push({
+        kind: "stair",
+        id: s.id,
+        field: "balustrade_at_slab",
+        provenance: "default",
+        value: "not moved clear of the slab above: exceeds the geometry budget",
+        rule: "stair-rail-slab-unread",
+      });
     if (probeLimit)
       ledger.push({
         kind: "stair",
@@ -2136,6 +2079,26 @@ function levelNodes(
       `opening-omitted-at-${under}`,
     );
   };
+  /** One opening per roof the stack meets. A stack from below keeps
+   * the level of its wall, while its height is measured from the roof's storey. */
+  const register = (
+    w: Level["walls"][number],
+    ring: Stack,
+    top: number,
+    floor: number,
+    ranges: Map<Roof, Underside>,
+  ) => {
+    const built = top - floor;
+    for (const [roof, { low, high }] of ranges) {
+      if (built <= low) continue;
+      const covers = stackCovers(roof.ring, ring.plan, chimneys.cuts);
+      if (covers) continue;
+      const reason = covers === undefined ? "chimney check exceeds geometry budget" : closedAt(ring, built, high);
+      const list = chimneys.get(roof.ring) ?? [];
+      list.push({ plan: ring.plan, level: lv.level, wall: w.id, reason, top, never: ring.reason });
+      chimneys.set(roof.ring, list);
+    }
+  };
   /** Whether a wall follows the roof, and the ledger's row where it keeps its height and meets one. */
   const followsRoof = (w: Level["walls"][number], polys: readonly Polygon[], built: number, ring?: Stack): boolean => {
     if (!field) return false;
@@ -2154,16 +2117,7 @@ function levelNodes(
       });
     };
     if (built > under.low) row("wall-through-roof", { top: built / MM, roof_underside_low: under.low / MM });
-    if (ring && ranges)
-      for (const [roof, { low, high }] of ranges) {
-        if (built <= low) continue;
-        const covers = stackCovers(roof.ring, ring.plan, chimneys.cuts);
-        if (covers) continue;
-        const reason = covers === undefined ? "chimney check exceeds geometry budget" : closedAt(ring, built, high);
-        const list = chimneys.get(roof.ring) ?? [];
-        list.push({ plan: ring.plan, level: lv.level, wall: w.id, reason, top: e + built, never: ring.reason });
-        chimneys.set(roof.ring, list);
-      }
+    if (ring && ranges) register(w, ring, e + built, e, ranges);
     if (built < under.high) row("wall-below-roof", { top: built / MM, roof_underside_high: under.high / MM });
     return false;
   };
@@ -2188,6 +2142,7 @@ function levelNodes(
   type Standing = { under: boolean; reaches?: NonNullable<ReturnType<typeof partOf>>; whole: boolean };
   const stands = new Map<string, Standing>();
   /** How a wall stands by itself, whatever stands beside it. */
+  const rising = new Map<string, Stack>();
   const standsAlone = new Map<string, Standing & { limit: boolean }>();
   const alone = (w: Level["walls"][number]): Standing & { limit: boolean } => {
     const known = standsAlone.get(w.id);
@@ -2195,8 +2150,20 @@ function levelNodes(
     const cut = cutsIn(w);
     const rings = [...w.body.map((p) => p.outer), ...cut.map((o) => o.cut)];
     const before = atSlab.refused;
-    const under = stopped(w.height, rings);
-    const reaches = under ? undefined : partOf(w, cut);
+    // At an exact fit, all four edges also lie on the slab. Check the
+    // inside of the declared void before accepting a boundary-only stop.
+    if (
+      above?.voids.length &&
+      w.heightAuthored &&
+      w.footprint[0]?.holes?.length === 1 &&
+      e + w.height > above.elevation
+    ) {
+      const stack = flue(w, lv, atSlab);
+      if (stack && !stack.reason && chimneys.rising.admits(above, stack.plan, slabAbove, atSlab))
+        rising.set(w.id, stack);
+    }
+    const under = !rising.has(w.id) && stopped(w.height, rings);
+    const reaches = under || rising.has(w.id) ? undefined : partOf(w, cut);
     const whole = under || (!!reaches && straddles(w, rings));
     const limit = atSlab.refused !== before;
     if (limit || reaches === null) notCut("wall", w.id, "slab", limit);
@@ -2309,7 +2276,24 @@ function levelNodes(
         return [w.id, high] as const;
       }
       const split = parted.get(w.id);
-      if (!stop && !split) return [w.id, w.height] as const;
+      if (!stop && !split) {
+        const ring = rising.get(w.id);
+        if (above && ring) {
+          const stack = { level: lv.level, wall: w.id, top: e + w.height, plan: ring.plan };
+          const ranges = chimneys.rising.add(above, stack, chimneys.cuts);
+          if (ranges && chimneys.cuts.charge(ranges.size)) register(w, ring, stack.top, above.elevation, ranges);
+          else
+            ledger.push({
+              kind: "wall",
+              id: w.id,
+              field: `opening(L${above.level})`,
+              provenance: "derived",
+              value: { level: lv.level, wall: w.id, reason: "chimney check exceeds geometry budget" },
+              rule: "roof-chimney-cut-unresolved",
+            });
+        }
+        return [w.id, w.height] as const;
+      }
       if (split) partLedger();
       else stopLedger("wall", w.id);
       const below = stop ? cut : cut.filter((o) => cutOf(o).some(stopsHead));
@@ -2984,12 +2968,17 @@ function levelNodes(
   });
 
   const flues = new Map<string, Stack | null | undefined>();
+  // A refused room probe leaves the height unresolved, but the owner
+  // of a shared side is already known. Keep its specific explanation.
+  const unreadShared = new Map<string, string>();
   /** A wall as a chimney, `null` when the allowance does not reach to tell whether it is one. */
   const flueOf = (w: Level["walls"][number]): Stack | null | undefined => {
     if (!flues.has(w.id)) {
       const refused = chimneys.flat.refused;
       const stack = flue(w, lv, chimneys.flat);
-      flues.set(w.id, chimneys.flat.refused > refused ? null : stack);
+      const unread = chimneys.flat.refused > refused;
+      if (unread && stack?.on && stack.reason) unreadShared.set(w.id, stack.reason);
+      flues.set(w.id, unread ? null : stack);
     }
     return flues.get(w.id);
   };
@@ -3046,7 +3035,7 @@ function levelNodes(
     const roofRow = (rule: string, field: string, value: Assumption["value"]): void => {
       ledger.push({ kind: "roof", id, field: `${field}(L${lv.level})`, value, provenance: "derived", rule });
     };
-    const holes: Array<{ plan: Polygon; wall: string }> = [];
+    const holes: Array<{ plan: Polygon; wall: string; level: number }> = [];
     /** The walls under a slope that stand higher and could not be cut where they do: the slab goes on through them. */
     const unraised: string[] = [];
     /** `solid`: what the slab stops at; `level`: the parts of it that end at one height, which it may go on over. */
@@ -3107,10 +3096,10 @@ function levelNodes(
       if (stack !== undefined && !covered) {
         const reason =
           stack === null
-            ? "chimney check exceeds geometry budget"
+            ? (unreadShared.get(w.id) ?? "chimney check exceeds geometry budget")
             : (stack.reason ?? (built <= top ? "top does not clear the entire roof thickness" : undefined));
         if (stack && !reason) {
-          holes.push({ plan: stack.plan, wall: w.id });
+          holes.push({ plan: stack.plan, wall: w.id, level: lv.level });
           continue;
         }
         roofRow("roof-chimney-closed", "opening", { level: lv.level, wall: w.id, reason });
@@ -3118,18 +3107,41 @@ function levelNodes(
       const solid = solidIn(w, z, Math.min(built, top)).map((x) => x.poly);
       through.push({ wall: w.id, solid, level: [{ polys: solid, top: built }] });
     }
-    const opened = holes.length
-      ? pieces.map((q) =>
-          chimneys.flat.split(
-            q,
-            holes.map((h) => h.plan),
-          ),
-        )
-      : pieces.map((q) => [q]);
+    const fromBelow = chimneys.rising.at(lv);
+    // Reserve the extra hole list and the traversal of the slab pieces
+    // before a stack from below can start an otherwise unnecessary split.
+    if (fromBelow.length && !chimneys.flat.charge(3 * fromBelow.length + pieces.length))
+      roofRow("roof-chimney-cut-unresolved", "opening", { reason: "chimney check exceeds geometry budget" });
+    else
+      for (const stack of fromBelow) {
+        if (stack.top <= e + z) continue;
+        const met = meets([stack.plan]);
+        if (met === false) continue;
+        const value = { level: stack.level, wall: stack.wall };
+        const refused = chimneys.flat.refused;
+        const covered =
+          met &&
+          chimneys.flat.charge(pieces.length) &&
+          pieces.every((q) => stackCovers(q.outer, stack.plan, chimneys.flat));
+        if (covered) continue;
+        if (met === undefined || chimneys.flat.refused !== refused)
+          roofRow("roof-chimney-cut-unresolved", "opening", {
+            ...value,
+            reason: "chimney check exceeds geometry budget",
+          });
+        else if (stack.top <= e + top)
+          roofRow("roof-chimney-closed", "opening", {
+            ...value,
+            reason: "top does not clear the entire roof thickness",
+          });
+        else holes.push(stack);
+      }
+    const plans = holes.map((h) => h.plan);
+    const opened = plans.length ? pieces.map((q) => chimneys.flat.split(q, plans)) : pieces.map((q) => [q]);
     const failed = opened.some((c) => c === null);
-    for (const { wall } of holes)
+    for (const { wall, level } of holes)
       roofRow(failed ? "roof-chimney-cut-unresolved" : "roof-opened-for-chimney", "opening", {
-        level: lv.level,
+        level,
         wall,
         flashing: "not modelled",
         fire_clearance: "not modelled",
@@ -3376,7 +3388,7 @@ function levelNodes(
   if (flatRoof && (lv.footprint.length || flatRoof.gaps.length)) {
     // `roof`, unless the plan names one of its own so.
     const id = lv.roofs.some((r) => r.id === "roof") ? "roof-default" : "roof";
-    const pieces = defaultRoof(lv, covering, flatRoof, following, ledger);
+    const pieces = defaultRoof(lv, covering, flatRoof, following, ledger, atSlab);
     if (pieces.length) layFlat(id, lv.roofs.length, pieces, assumedHeight(lv, id), "flat");
   }
 

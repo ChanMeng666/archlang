@@ -97,7 +97,8 @@ export type LintSkipReason =
    *  candidate, or an upper storey), so a route is judged from every exterior door. */
   | "no-main-entrance"
   /** The lint run spent its count of quoted fixture sets to re-lint (`MAX_HINT_VERIFICATIONS`,
-   *  `src/lint/defining.ts`), so a later room's hint quotes none (PS2.17). */
+   *  `src/lint/defining.ts`), so a later room's hint quotes none (PS2.17). For a door or opening,
+   *  the search for a checked position along its wall ran out of steps. */
   | "hint-budget"
   /** The plan reads as a building people do not live in (`dwellingReading`,
    *  `src/analyze/dwelling.ts`: a café or clinic label; or, with no bedroom or living room, an
@@ -158,15 +159,15 @@ export type LintSkipReason =
    *  report stands. */
   | "chain-line-budget"
   /** Some of an opening's width stands under no declared roof or ceiling plane, on a storey that
-   *  declares some, so its written head is compared over the rest only (`opening-head-slope`). */
+   *  declares some or onto which a lower storey's roof is carried, so its written head is compared over the rest only (`opening-head-slope`). */
   | "no-roof-plane"
   /** Two roofs stand over one opening and do not agree, or it leads into a wing, or stands in a wing's
    *  own wall, whose junction with the roof is not declared, so the plane over it is not known (`opening-head-slope`). */
   | "roof-junction"
   /** An opening on a curved wall, whose span the roof planes are not read along (`opening-head-slope`). */
   | "curved-opening-host"
-  /** Comparing the storey's opening heads with its roof planes passed the step budget: the openings
-   *  not yet compared are not judged (`opening-head-slope`). */
+  /** Comparing the storey's opening heads with the roof planes over them, its own or a lower storey's,
+   *  passed the step budget: the openings not yet compared are not judged (`opening-head-slope`). */
   | "slope-budget"
   /** A round room, or one with a curved edge, under a roof carried up from a storey below that meets the
    *  floor there: how far the room runs past that line is not measured (`room-past-roof`). */
@@ -213,7 +214,11 @@ export type LintSkipReason =
   | "landing-door"
   /** Reading where the storey's columns stand, clear of its walls, passed the step budget: a door's leaf
    *  not yet read is compared with no column (`swing-obstructed`; RM9.469). */
-  | "column-budget";
+  | "column-budget"
+  /** An opening that writes a `head` stands under, or in a room under, a roof with planes of a storey below that is not read up to
+   *  it: hips on a wall ring, a `roof polygon`, a storey with no written `height` between, or a roof outline with no
+   *  planes that keeps it from the room. Its head is not compared with that roof (`opening-head-slope`; RM9.290). */
+  | "roof-not-carried";
 
 /** What each family checks, as the human coverage line names it. */
 export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
@@ -298,6 +303,8 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "landing-door":
     "a door on a stair landing is not compared with the storey's other stairs or with a door at another level",
   "column-budget": "too many columns, walls and doors on the storey to read which columns stand in the way",
+  "roof-not-carried":
+    "an opening's head is not compared with the roof of a storey below that has hips, is a `roof polygon`, stands under a storey with no written height or is kept from the room by a roof outline",
 };
 
 /**
@@ -421,7 +428,12 @@ export function foldCoverage(
       if (!g) {
         g = {
           reason: n.reason,
-          why: n.cap ? ENCLOSURE_CAP_WHY[n.cap] : SKIP_WHY[n.reason],
+          why:
+            n.reason === "hint-budget" && (family === "openings" || family === "doors")
+              ? "too many positions to check along the wall, so later moves are not offered"
+              : n.cap
+                ? ENCLOSURE_CAP_WHY[n.cap]
+                : SKIP_WHY[n.reason],
           ...(n.cap ? { cap: n.cap } : {}),
           ...(whole ? { codes: [...(rules.find((r) => r.name === n.rule)?.codes ?? [])] } : {}),
           ...(n.room ? { rooms: [], roomIds: [] } : {}),

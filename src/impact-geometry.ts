@@ -102,6 +102,17 @@ export function hatchDetail(a: RWall, b: RWall): string {
   ].join("; ");
 }
 
+/** What a wall is said to be, where it changed (RM9.491): its category, `status` and the side `retaining`
+ *  names. A wall with no `status` is `existing`. Empty when nothing did. */
+export function wallWordsDetail(a: RWall, b: RWall): string {
+  const said = (what: string, p: string, q: string) => (p === q ? [] : [`${what} ${p} → ${q}`]);
+  return [
+    ...said("category", a.category, b.category),
+    ...said("status", a.status ?? "existing", b.status ?? "existing"),
+    ...said("retaining", a.retaining ?? "none", b.retaining ?? "none"),
+  ].join("; ");
+}
+
 function boundaryChange(a: RWall | RRoom, b: RWall | RRoom): Change | undefined {
   // Reserve both segment walks and the possible length measurements before allocating.
   const size = (e: RWall | RRoom) => (e.kind === "wall" ? e.points.length : roomCurveCount(e));
@@ -112,7 +123,7 @@ function boundaryChange(a: RWall | RRoom, b: RWall | RRoom): Change | undefined 
   const kind = b.kind;
   if (a.kind === "wall" && b.kind === "wall") {
     const height = delta(a.height, b.height) ? `height ${measure(a.height)} → ${measure(b.height)}` : "";
-    const beside = [height, hatchDetail(a, b)].filter((x) => x !== "").join("; ");
+    const beside = [height, hatchDetail(a, b), wallWordsDetail(a, b)].filter((x) => x !== "").join("; ");
     const thick = delta(a.thickness, b.thickness)
       ? { thicknessBeforeMm: a.thickness, thicknessAfterMm: b.thickness }
       : undefined;

@@ -90,6 +90,8 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `slab.ts` | The storey slab's plan region (archlang-3d plan §4.2; card A2b): the rooms ∪ the wall outline, before the voids are cut. The wall outline (its outer rings, holes dropped) already covers every room the walls enclose; what a room adds is… | none |
 | `sloped-pieces.ts` | The convex pieces a sloped solid is read as by a section (card RM9.452): the cells the mesh cut a wall's top or a roof's plane into, joined back wherever two of one plane make a convex one, and the plane over them. The mesh's own shells… | none |
 | `solids.ts` | The vertical prisms a Mesh3D is built of, kept as they are extruded (card DS13): a section or an elevation reads a plan polygon between two heights, which a shell's triangles no longer say. The mesh builder writes into a {@link SolidSink}… | none |
+| `stack.ts` | Chimney enclosures and coverage, charged to the calling roof or slab. | none |
+| `stair-rail-slab.ts` | Where the slab of the storey above stands beside a stair's railing (card RM9.288). A newel is wider than the stringer it is centred on and is centred on the end of its flight, and a handrail is wider than a narrow stringer, so each can… | none |
 | `stair.ts` | A stair as stepped solids (card X3, `stairSolid`) and in its parts (card RM8.6, `stairDetail`: what the mesh builds), from the Scene3D's flights and landings, which are the core's own (`scene3d/build.ts`): nothing here re-derives a stair… | none |
 | `steps-place.ts` | Where entrance steps stand (card RM9.432): what of a landing and its treads is over a building, so that they are not solid through it, and which surfaces lie over steps and are open there. On a terrain `layTerrain` opens those on its… | none |
 | `steps.ts` | The steps of an `outdoor` surface as solids (card RM9.432; `docs/plans/product-roadmap/design/entrance-steps.md`). | none |
@@ -153,6 +155,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `landing-doors.ts` | A door belongs to the storey it is written on. Only its cut continues upstairs (RM9.481). | none |
 | `overlap.ts` | V-GEO-05 (archlang-3d plan §4.2, §8.1; card A2b): rooms whose floors overlap by more than 1 cm² would draw two coplanar floor finishes that fight in depth. Each such pair is reported (`W3D_FLOOR_OVERLAP`; the core warns `W_ROOM_OVERLAP`… | none |
 | `polygon-carry.ts` | A `roof polygon` with planes over a storey above its own (card RM9.420). The core carries a `roof overhang` up (`carriedRoofs`) and leaves a polygon out, because one may be a canopy and names no wall ring. Here, for the preview alone, a… | none |
+| `polygon-gaps.ts` | Why roof polygons were not read for a room they lie over together (card RM9.505): a narrow gap between them, such as a valley leaves whose corners were rounded. Nothing in the model follows from it. `polygon-carry.ts` decides which roofs… | none |
 | `roof-valleys.ts` | The core's `RoofValleys` and the type of its `dormeredSurfaces`, spelled here. `BuildOptions.valleys` and `BuildOptions.dormered` are public, so the types they name reach the published declarations, and a core at the peer floor exports no… | none |
 | `roof.ts` | The core's declared roof planes as Scene3D records (card RM9.77; `docs/plans/product-roadmap/design/pitched-roofs-3d-preview.md`, decided by RM-D197). A roof that declares its planes (`roof … ridge`, `rise` or `edges`) arrives with… | none |
 | `slab-height.ts` | Storey clearances shared by the mesh, the walker and the browser replay. The browser opens leaves from Scene3D alone, without building a slab. | none |
@@ -407,9 +410,9 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `id-deltas.ts` | Shared comparison of resolved elements. Never change a resolver id or a lock key. The step meter pays for pairing, declaration and storey indexes and shared candidate lists before allocation. | charges the step meter |
 | `id-spans.ts` | The byte span of an element statement's `id=<name>` name, and of the one word a did-you-mean fix rewrites (AF2), kept beside the AST. A leaf: the parser records spans here and the resolver reads them, so reading one never loads the parser. | none |
 | `identity.ts` | Process-local stable identity tokens for cache keying. | none |
-| `impact-coverage.ts` | Which storeys each part of an `impact` report compared (card RM9.381). Rooms, walls, openings and furniture are compared on the lowest storey only, so `Changed (0): none` on a plan of several storeys says nothing about the others. The… | none |
+| `impact-coverage.ts` | Which storeys each part of an `impact` report compared (card RM9.381). `changed` and `held` are the lowest storey's and `other_storeys` holds the others' (RM9.504), only those something changed on. The report states here which it read… | none |
 | `impact-geometry.ts` | Movement phrases shared by impact and its lock, and the lock-only geometry comparison, which charges the step meter for the segments and jambs it reads before walking them. | charges the step meter |
-| `impact.ts` | `impact(before, after)` (plan-soundness card PS4.2): change one number, see what follows, what stays put, and what breaks. The executable answer to "what changes, what must not". | none |
+| `impact.ts` | `impact(before, after)` (plan-soundness card PS4.2): change one number, see what follows, what stays put, and what breaks. The executable answer to "what changes, what must not". | charges the step meter |
 | `import.ts` | Module linking — the `import` system. | none |
 | `index.ts` | ArchLang — compile declarative floor-plan source to a professional SVG. | none |
 | `input-limit.ts` | A host's refusals, as catalogued diagnostics. | none |
@@ -749,6 +752,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `storeys.ts` | The storeys `lint()` reads and the building fact each is read with: the per-storey {@link BuildingContext} of a multi-storey plan ({@link buildingContexts}) and the plan's dwelling reading (PS2.18). Stated once here so every reader of a… | none |
 | `unchained-openings.ts` | Which exterior openings `dims auto all` leaves off every chain (`W_OPENING_NOT_DIMENSIONED`), asked of the same facade model the chains are drawn from (`src/facade.ts`). Apart from it (card RM9.500), so a compile, which draws the chains… | none |
 | `wc-front-zone.ts` | The WC access zone of Approved Document M Vol 1 (2015) M4(2) Diagram 2.5, key "a. WC access zone" [V]: 1100 mm deep in front of the pan, and the 350 mm to the wall side of its centreline, read to both sides (a plan does not say which side… | none |
+| `widened-stair.ts` | The floor a turning stair takes once its flights are widened, for the walk `W_PATH_TOO_NARROW` measures again before it says a wider stair lets the walk clear (card RM9.491). | none |
 | `work.ts` | Work counters for one `lint()` run: how many geometric tests the costliest rules made, as COUNTS (engineering-health EH2.10). They are an out-parameter on the per-run {@link import("./context.js").LintContext}, never module state, so… | none |
 
 ## `src/lint/rules/`

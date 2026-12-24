@@ -46,11 +46,12 @@ import {
   requiresWall,
 } from "../../fixtures-catalog.js";
 import type { LintContext, LintRule } from "../context.js";
-import { isWc, roomOf } from "../clearance-measure.js";
+import { aboveAt, isWc, roomOf } from "../clearance-measure.js";
 import {
   chargeFixtureReads,
   checksAppliances,
   frontBlockers,
+  lowStairs,
   opensWithout,
   meteredFixtureCheck,
   nearbyFurniture,
@@ -566,13 +567,17 @@ export const fixtureWrongRoom: LintRule = {
   layer: "validity",
   stage: "fixtures",
   codes: ["W_FIXTURE_WRONG_ROOM"],
-  check({ furniture, roomRects, rooms, nameOf, at }: LintContext): Diagnostic[] {
+  check({ furniture, roomRects, rooms, nameOf, at, building, skip }: LintContext): Diagnostic[] {
+    const pairs = pairAllowance(building.planSteps);
     const out: Diagnostic[] = [];
     for (const f of furniture) {
       if (f.room === undefined) continue;
       const rect = roomRects.get(f.room);
       if (!rect) continue;
+      // Four point tests and four edge crossings per ring edge, then the name lookup on a miss.
+      if (!pairs.take(pairReads(8 * (rect.poly?.length ?? 4)))) break;
       if (!rectInRoomBox(rectOf(f), rect)) {
+        if (!pairs.take(PAIR_WARNING_STEPS + pairReads(rooms.length))) break;
         const name = f.label ?? f.category;
         const declared = rooms.find((r) => r.id === f.room);
         out.push({
@@ -584,6 +589,7 @@ export const fixtureWrongRoom: LintRule = {
         });
       }
     }
+    filePairSkips(skip, pairs);
     return out;
   },
 };
@@ -803,7 +809,16 @@ function collisionHint(
     const landing = doorLandingRect(o, ctx.rules.doorwayLandingMm);
     if (landing) obstacles.push(landing);
   }
+  // A door on a stair landing stands above the piece: the low parts of the stairs do not (RM9.491).
+  const low = lowStairs(ctx);
+  if (low === null) return generic; // not read, so no place can be called clear, nor all of them taken
+  chargeSteps(low.length);
+  for (const z of low) obstacles.push(z);
   for (const door of ctx.doors) {
+    if (door.on) {
+      chargeSteps(ctx.verticals.length);
+      if (aboveAt(door, fr, ctx.verticals)) continue;
+    }
     const landing = doorLandingRect(door, ctx.rules.doorwayLandingMm);
     if (landing) obstacles.push(landing);
     for (const sw of doorLeaves(door)) {

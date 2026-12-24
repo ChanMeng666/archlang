@@ -8,14 +8,15 @@ import { rectOf } from "../../analyze.js";
 import { CLI_NAME } from "../../command-name.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { fixesFrom } from "../../fix-producers.js";
-import { DOORWAY_WIDTH_MM, openingBlock } from "../../geometry/rect.js";
-import type { RFurniture, ROpening } from "../../ir.js";
-import { blockedApproach, isServiceCounter } from "../clearance-measure.js";
+import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../../geometry/rect.js";
+import type { RColumn, RDoor, RFurniture, ROpening } from "../../ir.js";
+import { type ApproachBlock, blockedApproach, isServiceCounter } from "../clearance-measure.js";
 import type { LintContext, LintRule } from "../context.js";
 import { doorwayMoveFix, doorwayMoves } from "../doorway-move.js";
 import { openingName } from "../element-phrases.js";
 import { mm, shortfall } from "../measure.js";
 import { cite } from "../rule-ref.js";
+import { approachColumns } from "../standing-columns.js";
 
 /**
  * Furniture parked in a doorway's straight approach (the clear landing on each side of the
@@ -42,6 +43,9 @@ import { cite } from "../rule-ref.js";
  * doorway, and the car parked in its approach is the one it exists for (the 2026-10-18
  * first-contact house's 2400 mm door and its "Car"), as `W_LEAF_TOO_WIDE` leaves out the kinds
  * with no swinging leaf.
+ *
+ * A column is read as a piece is (RM9.491), by the part of it clear of the walls, and at a door on a stair
+ * landing too, since it goes on up past the landing; the furniture on the floor is below that door.
  */
 export const doorwayBlocked: LintRule = {
   name: "doorway-blocked",
@@ -57,6 +61,10 @@ export const doorwayBlocked: LintRule = {
       const hit = blockedApproach(d, ctx);
       if (!hit) continue;
       const { blocker, depth, gap, short } = hit;
+      if (blocker.kind === "column") {
+        out.push(columnBlocks(ctx, d, blocker, hit, () => true));
+        continue;
+      }
       const gn = blocker.label ?? blocker.category;
       out.push(
         cite(ctx.rules, "doorwayLandingMm", {
@@ -73,7 +81,7 @@ export const doorwayBlocked: LintRule = {
             doorwayMoveFix(
               doorwayMoves(ctx, d, (x) => blockedApproach(x, ctx) !== null),
               "door",
-              gn,
+              `"${gn}"`,
             ),
           ),
         }),
@@ -90,6 +98,10 @@ export const doorwayBlocked: LintRule = {
       const hit = blockedApproach(o, ctx, counts);
       if (!hit) continue;
       const { blocker, depth, gap, short } = hit;
+      if (blocker.kind === "column") {
+        out.push(columnBlocks(ctx, o, blocker, hit, counts));
+        continue;
+      }
       const gn = blocker.label ?? blocker.category;
       const ref = blocker._idAuthored === true ? `"${blocker.id}"` : `"${gn}"`;
       const name = openingName(ctx, o);
@@ -110,45 +122,116 @@ export const doorwayBlocked: LintRule = {
             doorwayMoveFix(
               doorwayMoves(ctx, o, (x) => blockedApproach(x, ctx, counts) !== null, counts),
               "opening",
-              gn,
+              `"${gn}"`,
             ),
           ),
         }),
       );
     }
+    approachColumns(ctx).file();
     return out;
   },
 };
 
+/** A door, or a cased opening judged as one, with a column in its approach (RM9.491). Whether a column can
+ *  move is not in the plan, so only the door or opening is offered. */
+function columnBlocks(
+  ctx: LintContext,
+  c: RDoor | ROpening,
+  column: RColumn,
+  { depth, gap, short, piece }: ApproachBlock,
+  counts: (f: RFurniture) => boolean,
+): Diagnostic {
+  const what = c.kind === "door" ? "door" : "opening";
+  const name = c.kind === "door" ? "Doorway" : capitalise(openingName(ctx, c));
+  const derived = c.kind === "opening" && c._derived;
+  return cite(ctx.rules, "doorwayLandingMm", {
+    severity: "warning",
+    code: "W_DOORWAY_BLOCKED",
+    ...ctx.at(c),
+    message: `${name} is blocked — the approach needs ${mm(depth)} mm clear on each side but a column leaves ${mm(gap)} mm (${mm(short)} mm short).`,
+    hints: [
+      `Column "${column.id}" stands in it: whether a column can move is not in the plan.`,
+      derived
+        ? `The opening is derived by \`open between\` and spans the rooms' shared edge: write \`width\` and \`at\` on it, or a \`door\` in its place, where it misses the column.`
+        : `Move the ${what} along its wall (\`on <wall> at <pos>\`)${c.kind === "door" && c.on ? ", within the edge of the landing it stands on," : ""} so its landing misses the column.`,
+      ...(piece ? [`"${piece.label ?? piece.category}" stands in the approach too.`] : []),
+    ],
+    ...fixesFrom(
+      doorwayMoveFix(
+        doorwayMoves(ctx, c, (x) => blockedApproach(x, ctx, counts) !== null, counts),
+        what,
+        "the column",
+      ),
+    ),
+  });
+}
+
 /**
  * A cased opening wider than a doorway ({@link DOORWAY_WIDTH_MM}) whose approach keeps no doorway's
- * width clear ({@link openingBlock}), or `null`. The piece named is the first in its approach, in
+ * width clear ({@link openingBlock}), or `null`. Columns that close it by themselves are named alone
+ * ({@link wideColumnBlocks}). Else the piece named is the first in its approach, in
  * source order; a service counter is not read, as for a narrow opening.
  */
 function wideOpeningBlocked(o: ROpening, ctx: LintContext): Diagnostic | null {
+  const depth = ctx.rules.doorwayLandingMm;
   const pieces = ctx.furniture.filter((f) => !isServiceCounter(f.category));
-  const block = openingBlock(o, ctx.rules.doorwayLandingMm, pieces.map(rectOf));
-  if (block === null) {
+  const landing = doorLandingRect(o, depth);
+  if (landing === null) {
     if (o.host) ctx.skip("unsupported-host-geometry");
     return null;
   }
+  const parts = approachColumns(ctx).inside(landing) ?? [];
+  const block = openingBlock(o, depth, [...pieces.map(rectOf), ...parts.map((p) => p.rect)])!;
   if (!block.blocked) return null;
+  const columns = [...new Set(parts.map((p) => p.column))];
+  const stands = openingBlock(
+    o,
+    depth,
+    parts.map((p) => p.rect),
+  )!;
+  if (stands.blocked) return wideColumnBlocks(ctx, o, columns, stands.stretch);
   const blocker = pieces[block.inside[0]!]!;
   const gn = blocker.label ?? blocker.category;
   const ref = blocker._idAuthored === true ? `"${blocker.id}"` : `"${gn}"`;
-  const others = block.inside.length - 1;
+  const others = block.inside.filter((i) => i < pieces.length).length - 1;
+  const more = [
+    ...(others > 0 ? [`${others} other piece${others > 1 ? "s" : ""}`] : []),
+    ...(columns.length > 0 ? [columnsPhrase(columns.length)] : []),
+  ];
   const name = openingName(ctx, o);
   const short = shortfall(DOORWAY_WIDTH_MM, block.stretch);
   return cite(ctx.rules, "doorwayLandingMm", {
     severity: "warning",
     code: "W_DOORWAY_BLOCKED",
     ...ctx.at(o),
-    message: `${name[0]!.toUpperCase()}${name.slice(1)} is blocked — "${gn}"${others > 0 ? ` and ${others} other piece${others > 1 ? "s" : ""}` : ""} in its ${mm(ctx.rules.doorwayLandingMm)} mm approach leave${others > 0 ? "" : "s"} ${mm(block.stretch)} mm of its ${mm(o.width)} mm clear, under the ${mm(DOORWAY_WIDTH_MM)} mm a doorway needs (${mm(short)} mm short).`,
+    message: `${name[0]!.toUpperCase()}${name.slice(1)} is blocked — "${gn}"${more.length > 1 ? `, ${more[0]} and ${more[1]}` : more.length > 0 ? ` and ${more[0]}` : ""} in its ${mm(depth)} mm approach leave${more.length > 0 ? "" : "s"} ${mm(block.stretch)} mm of its ${mm(o.width)} mm clear, under the ${mm(DOORWAY_WIDTH_MM)} mm a doorway needs (${mm(short)} mm short).`,
     hints: [
-      `Move ${ref} out of the opening's approach (${mm(ctx.rules.doorwayLandingMm)} mm past each face of the wall) or along it, so ${mm(DOORWAY_WIDTH_MM)} mm of the opening stays clear — \`${CLI_NAME} repair\` clears the whole approach.`,
+      `Move ${ref} out of the opening's approach (${mm(depth)} mm past each face of the wall) or along it, so ${mm(DOORWAY_WIDTH_MM)} mm of the opening stays clear — \`${CLI_NAME} repair\` clears the whole approach.`,
       o._derived
         ? "The opening is derived by `open between` and spans the rooms' shared edge, so the pieces are what move."
         : `Or widen the opening, or move it along its wall (\`on <wall> at <pos>\`), so a ${mm(DOORWAY_WIDTH_MM)} mm stretch of it misses ${ref}.`,
+    ],
+  });
+}
+
+const capitalise = (s: string): string => `${s[0]!.toUpperCase()}${s.slice(1)}`;
+const columnsPhrase = (n: number): string => (n === 1 ? "a column" : `${n} columns`);
+
+/** A wide cased opening its columns alone leave no doorway's width of (RM9.491). */
+function wideColumnBlocks(ctx: LintContext, o: ROpening, columns: readonly RColumn[], stretch: number): Diagnostic {
+  const n = columns.length;
+  const need = mm(DOORWAY_WIDTH_MM);
+  return cite(ctx.rules, "doorwayLandingMm", {
+    severity: "warning",
+    code: "W_DOORWAY_BLOCKED",
+    ...ctx.at(o),
+    message: `${capitalise(openingName(ctx, o))} is blocked — ${columnsPhrase(n)} in its ${mm(ctx.rules.doorwayLandingMm)} mm approach leave${n > 1 ? "" : "s"} ${mm(stretch)} mm of its ${mm(o.width)} mm clear, under the ${need} mm a doorway needs (${mm(shortfall(DOORWAY_WIDTH_MM, stretch))} mm short).`,
+    hints: [
+      `Column${n > 1 ? "s" : ""} ${columns.map((c) => `"${c.id}"`).join(", ")} stand${n > 1 ? "" : "s"} in it: whether a column can move is not in the plan.`,
+      o._derived
+        ? `The opening is derived by \`open between\` and spans the rooms' shared edge: a wider shared edge leaves more of it clear.`
+        : `Widen the opening, or move it along its wall (\`on <wall> at <pos>\`), so a ${need} mm stretch of it misses the column${n > 1 ? "s" : ""}.`,
     ],
   });
 }

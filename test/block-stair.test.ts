@@ -747,7 +747,10 @@ describe("every reader of the footprint reads the pieces, not the box", () => {
     const on = (src: string) => lint(src).filter((d) => d.code === "W_FURNITURE_ON_STAIR").length;
     expect(on(with_("sofa", "(1500,1500)"))).toBe(0);
     expect(on(with_("sofa", "(200,200)"))).toBe(1);
-    expect(on(with_("sofa", "(1800,200)"))).toBe(1);
+    // At 2000 mm of the 3000 mm rise, the 6 + 7 risers put the cutoff on the second flight
+    // at x = 1100 + 1800 × (13 × 2/3 − 6) / 7 ≈ 1786 mm. The sofa at x 1800 clears it.
+    expect(on(with_("sofa", "(1700,200)"))).toBe(1);
+    expect(on(with_("sofa", "(1800,200)"))).toBe(0);
     expect(on(with_("sofa", "(200,1400)"))).toBe(1);
   });
 

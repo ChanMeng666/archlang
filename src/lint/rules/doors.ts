@@ -42,6 +42,11 @@ import { tightestCorner } from "../corner-nib.js";
 import { inLineRunOf } from "../in-line-run.js";
 import { type ColumnHit, leafColumns } from "../standing-columns.js";
 import { sameStanding } from "../../vertical.js";
+import { pairAllowance } from "../plan-steps.js";
+
+/** A second cause on the same door shares the first report's remedy. Keep this beside
+ *  the diagnostic so it survives lint's copies without changing the public JSON. */
+export const additionalSwingFindings = new WeakSet<Diagnostic>();
 
 /**
  * A door whose swing arc is blocked by furniture, a column or another door's swing.
@@ -75,7 +80,7 @@ export const swingObstructed: LintRule = {
   check(ctx: LintContext): Diagnostic[] {
     const { ir, doors, furniture, rules, at, frameOf } = ctx;
     const out: Diagnostic[] = [];
-    // Every leaf, a `double` door's two in order: one warning per door, on its first obstructed leaf.
+    // Keep the first obstruction per door, and the first pair a column would otherwise hide.
     const swings: Array<{ d: RDoor; s: DoorSwing }> = [];
     for (const d of doors) for (const s of doorLeaves(d)) swings.push({ d, s });
     const clr = rules.swingClearanceMm;
@@ -85,6 +90,27 @@ export const swingObstructed: LintRule = {
     const min = passableDoorWidthMm(rules);
     const warned = new Set<RDoor>();
     const standing = leafColumns(ctx);
+    const extra = pairAllowance(ctx.building.planSteps);
+    // The earlier door owns the pair. When its first leaf meets a column, check its other
+    // leaf too, since the ordinary first-obstruction pass will not reach that leaf.
+    const collision = (i: number, behindColumn: boolean) => {
+      const { d, s } = swings[i]!;
+      for (let j = i + 1; j < swings.length; j++) {
+        if (behindColumn && !extra.take(1)) {
+          ctx.skip(extra.stop === "budget" ? "column-budget" : "plan-budget");
+          return null;
+        }
+        const o = swings[j]!;
+        if (o.d === d || !sameStanding(d, o.d) || !swingsCollide(s, o.s, clr)) continue;
+        const gap = Math.hypot(s.hinge.x - o.s.hinge.x, s.hinge.y - o.s.hinge.y);
+        const m = deficitMm(s.radius + o.s.radius + clr, gap);
+        return {
+          door: o.d,
+          cause: `the swing of ${openingName(ctx, o.d)} overlaps it — the hinges are ${m.available} mm apart where the two leaves need ${m.required} mm (${m.short} mm short)`,
+        };
+      }
+      return null;
+    };
     for (let i = 0; i < swings.length; i++) {
       const { d, s } = swings[i]!;
       if (warned.has(d)) continue;
@@ -142,16 +168,10 @@ export const swingObstructed: LintRule = {
         cause = first + more;
         if (missedPiece || missedColumn) cause += `. The profile requires ${fmtMessage(clr)} mm of clearance`;
       } else {
-        // Pairwise, and only against LATER doors — one warning per colliding pair, on
-        // the earlier door. (Unchanged: the raise set must stay exactly what it was.)
-        for (let j = i + 1; j < swings.length; j++) {
-          const o = swings[j]!;
-          if (o.d === d || !sameStanding(d, o.d) || !swingsCollide(s, o.s, clr)) continue;
-          const gap = Math.hypot(s.hinge.x - o.s.hinge.x, s.hinge.y - o.s.hinge.y);
-          const m = deficitMm(s.radius + o.s.radius + clr, gap);
-          otherDoor = o.d;
-          cause = `the swing of ${openingName(ctx, o.d)} overlaps it — the hinges are ${m.available} mm apart where the two leaves need ${m.required} mm (${m.short} mm short)`;
-          break;
+        const pair = collision(i, false);
+        if (pair) {
+          otherDoor = pair.door;
+          cause = pair.cause;
         }
       }
       if (!cause) continue;
@@ -228,6 +248,20 @@ export const swingObstructed: LintRule = {
       };
       // RM1.6b: a clearance of 0 asks nothing of the ruleset: the leaf meets the piece itself.
       out.push(clr > 0 ? cite(rules, "swingClearanceMm", diag) : diag);
+      if (posts.length === 0 || extra.stop) continue;
+      const pair = collision(i, true) ?? (swings[i + 1]?.d === d && !extra.stop ? collision(i + 1, true) : null);
+      if (pair) {
+        // The remedies above were checked against both causes. Never offer the same edit twice.
+        const clash: Diagnostic = {
+          severity: "warning",
+          code: "W_SWING_OBSTRUCTED",
+          ...at(d),
+          message: `Door swing is obstructed — ${pair.cause}.`,
+          hints: [`Move one door or change its swing. The door whose swing it meets is \`${pair.door.id}\`.`],
+        };
+        additionalSwingFindings.add(clash);
+        out.push(clr > 0 ? cite(rules, "swingClearanceMm", clash) : clash);
+      }
     }
     if (swings.length > 0) standing.file();
     return out;

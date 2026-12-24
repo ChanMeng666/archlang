@@ -739,7 +739,7 @@ Totals: 763 exports (253 values, 510 types), 475 flagged (75 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `clearCache` | value | `test` |
-| `parse` | value | `docs-site`, `packages/archlang-3d`, `packages/mcp`, `playground`, `test` |
+| `parse` | value | `docs-site`, `packages/archlang-3d`, `packages/mcp`, `playground`, `test`, `tools` |
 
 ## `src/input-limit.ts`
 

@@ -14,7 +14,7 @@
  */
 import { describe as suite, expect, it } from "vitest";
 import fc from "fast-check";
-import { compile, describe, ERROR_CATALOG, format, lint, resolve } from "../src/index.js";
+import { compile, describe, ERROR_CATALOG, format, lint, planToJson, resolve } from "../src/index.js";
 import { fmtSource, MAX_ANGLE_DEG, MODEL_RANGE_MM, maxScaleDenominator } from "../src/num-format.js";
 import { lex } from "../src/lexer.js";
 import { scaleDenominator } from "../src/sheet.js";
@@ -180,6 +180,20 @@ suite("the boundary itself", () => {
     expect(surfaces(plan(`room id=a at (-${L1},0) size 3000x3000`)).codes).toEqual(["E_OUT_OF_RANGE"]);
     const wall = plan(`wall id=w exterior thickness 200 { (0,0) (${MODEL_RANGE_MM - 99},0) }`);
     expect(surfaces(wall).codes).toEqual(["E_OUT_OF_RANGE"]);
+  });
+
+  it("P3 preserves negative coordinates in Plan JSON and locates a refused room instead of clipping it", () => {
+    const room = (x: string) => `room id=a at (-${x},-3000) size 3000x3000`;
+    expect(planToJson(plan(room(L))).json!.rooms[0]).toMatchObject({ id: "a", x: -MODEL_RANGE_MM, y: -3000 });
+    const src = plan(room(L1));
+    const projected = planToJson(src);
+    expect(projected.json).toBeUndefined();
+    const span = { start: src.indexOf("room"), end: src.indexOf("room") + room(L1).length };
+    const refusal = { code: "E_OUT_OF_RANGE", severity: "error", span };
+    expect(projected.diagnostics).toMatchObject([refusal]);
+    const result = compile(src);
+    expect(result.diagnostics).toMatchObject([refusal]);
+    expect(result.svg).toBe("");
   });
 
   it("the catalogue and the language reference quote the constant", () => {
