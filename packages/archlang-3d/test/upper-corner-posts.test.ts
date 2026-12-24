@@ -68,7 +68,7 @@ describe("a lower wall round the corner of the storey above", () => {
     [280, 100],
     [100, 280],
   ] as const;
-  for (const angle of [45, 60, 75, 90, 105, 120, 135, 150, 170])
+  for (const angle of [30, 45, 60, 75, 90, 105, 120, 135, 150, 170])
     it(`sends no post up at ${angle}°, whichever wall is thicker, mirrored too`, () => {
       for (const lower of [300, 400])
         for (const pair of PAIRS)
