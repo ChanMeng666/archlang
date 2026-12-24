@@ -499,6 +499,10 @@ export interface DoorNode extends NodeBase {
   /** `hinge near start|end` — hinge at the door-segment end nearer the wall's
    *  start/end point, independent of traversal wording. Exclusive with `hinge`. */
   hingeNear?: DoorHingeNear;
+  /** `on <stair>.landing [<n>]` — the door stands on that landing of a turning stair, not on the
+   *  floor (card RM9.478). `n` as written, counted from 1 as a person climbs; `span` is the
+   *  clause's (`E_DOOR_LANDING`). */
+  landing?: { stair: string; n?: number; span: Span };
   /** `slide left|right` — which way the panel travels to open, measured along the
    *  host wall's traversal direction exactly as `hinge` is. Sliding family only. */
   slide?: DoorSlideDir;

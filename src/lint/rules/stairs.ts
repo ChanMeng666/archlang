@@ -54,6 +54,7 @@
  * nothing.
  */
 
+import { atMicron } from "../../datum.js";
 import type { Point } from "../../ast.js";
 import { onFootprint } from "../../analyze.js";
 import { det, oppositeSide, type Side } from "../../algebra/d4.js";
@@ -258,7 +259,7 @@ function swingHit(s: DoorSwing, head: number, f: StairFacts, ctx: LintContext): 
 /**
  * `W_SWING_OVER_STAIR`: a hinged leaf's quarter-disc over the flight, the head landing, or the foot's
  * 400 mm strip (a dwelling) or whole foot landing (elsewhere). On a storey the flight RISES from, only
- * the part of it lower than the door's `head` counts ({@link lowParts}), read against `ir.storeyHeight`,
+ * the part of it lower than the door is tall counts ({@link lowParts}), read against `ir.storeyHeight`,
  * which is 3000 mm (`STOREY_HEIGHT`) when the plan authors no height: a default used only to decide
  * which treads a leaf passes under, so it can only make this rule quieter, never louder.
  */
@@ -288,12 +289,14 @@ export const swingOverStair: LintRule = {
     const dwelling = judgesAsDwelling(ctx);
     for (const { d, leaves } of swings) {
       const double = d.doorKind === "double";
+      // The doorway's own height. A door on a landing is still read as if on the floor (card RM9.480).
+      const tall = d.sill === undefined ? d.head : atMicron(d.head - d.sill);
       for (const sf of f.stairs) {
         const v = sf.v;
         // The first leaf that sweeps the stair names where: one warning per door.
         let hit: ReturnType<typeof swingHit> = null;
         for (const s of leaves) {
-          hit = swingHit(s, d.head, sf, ctx);
+          hit = swingHit(s, tall, sf, ctx);
           if (hit !== null) break;
         }
         if (hit === null) continue;
@@ -310,7 +313,7 @@ export const swingOverStair: LintRule = {
                   : "its open leaf sweeps the landing at the foot of the flight, which no door of a building other than a dwelling may swing across";
         const clears = (alt: RDoor): boolean => {
           const sws = doorLeaves(alt);
-          return sws.length > 0 && sws.every((sw) => swingHit(sw, d.head, sf, ctx) === null);
+          return sws.length > 0 && sws.every((sw) => swingHit(sw, tall, sf, ctx) === null);
         };
         // A `double` door has a leaf on each jamb, so it has no other jamb to hang one on.
         const hingeClears = !double && clears({ ...d, hinge: d.hinge === "left" ? "right" : "left" });

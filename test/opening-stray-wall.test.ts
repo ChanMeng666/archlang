@@ -39,6 +39,42 @@ describe("a `wall` clause on an opening whose placement names the wall", () => {
     expect(errors(plan(body.replace(` ${at}`, ""))).filter((e) => e.code === "E_PARSE")).toEqual([]);
   });
 
+  it("beside a door's `on <stair>.landing`, says what to write, and the plan then compiles", () => {
+    const at = (door: string): string => `plan "L" {
+  height 2350
+  wall id=w1 exterior thickness 300 { (7000,150) (11000,150) }
+  room id=r at (7000,300) size 4000x6000
+  stair id=st6 dir up width 1000 {
+    flight at (8300,2000) size 1000x1300
+    landing at (8300,300) size 2260x1700
+    flight at (9560,2000) size 1000x1560
+  }
+  ${door}
+}
+`;
+    const fixed = "door on w1 at 2430 width 1010 on st6.landing swing inward";
+    expect(errors(at(fixed))).toEqual([]);
+    // The landing in the wall's place: the wall goes there, the landing after the width.
+    const [first, ...rest] = errors(at("door on st6.landing at 2430 width 1010 wall w1 swing inward"));
+    expect(first).toEqual({
+      code: "E_PARSE",
+      message:
+        "`on st6.landing` names no wall: write `on w1` in its place, `on st6.landing` after `width`, and delete `wall w1`",
+      at: "wall w1",
+    });
+    expect(rest.map((e) => e.code)).toEqual(["E_ATTACH_WALL_REF"]);
+    // The landing where it belongs, on either side of the extra clause: that clause is what to delete.
+    for (const door of [
+      "door on w1 at 2430 width 1010 on st6.landing wall w1 swing inward",
+      "door on w1 at 2430 width 1010 wall w1 on st6.landing swing inward",
+    ]) {
+      expect(errors(at(door)).map((e) => e.message)).toEqual([
+        "`on w1` already says which wall this door stands in, so it takes no `wall` clause: delete `wall w1` (`wall <id>` goes with `at (x,y)`)",
+      ]);
+      expect(door.replace(" wall w1", "")).toBe(fixed);
+    }
+  });
+
   it("leaves a `wall` statement after the opening a statement, sound or not", () => {
     const door = "door on w1 at 10% width 800";
     const stub = "wall id=s partition thickness 100 { (4000,0) (4000,3000) }";

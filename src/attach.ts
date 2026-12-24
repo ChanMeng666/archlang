@@ -285,10 +285,14 @@ export function strayWallClause(
     read() {
       const { start } = ctx.next();
       const name = ctx.next();
+      // `door on <stair>.landing at …`: the landing stands where the wall goes (RM9.478).
+      const onLanding = what === "door" && by.endsWith(".landing");
       ctx.diag({
         severity: "error",
         code: "E_PARSE",
-        message: `\`${by}\` already says which wall this ${what} stands in, so it takes no \`wall\` clause: delete \`wall ${name.value}\` (\`wall <id>\` goes with \`at (x,y)\`)`,
+        message: onLanding
+          ? `\`${by}\` names no wall: write \`on ${name.value}\` in its place, \`${by}\` after \`width\`, and delete \`wall ${name.value}\``
+          : `\`${by}\` already says which wall this ${what} stands in, so it takes no \`wall\` clause: delete \`wall ${name.value}\` (\`wall <id>\` goes with \`at (x,y)\`)`,
         span: { start, end: name.end },
       });
     },
@@ -425,6 +429,8 @@ export function resolveAttachment(
   rel?: RelationCtx,
   /** Is the name a pairwise wall the rooms refused (`ResolveCtx.unplacedWall`)? */
   unplacedWall?: (ref: string) => boolean,
+  /** Can the statement stand on a stair landing (a `door`)? The hint then says where that goes. */
+  onLanding = false,
 ): { at: Point; host: WallSegment } | null {
   const matches = wallsNamed(walls, attach.wall);
   if (matches.length === 0) {
@@ -435,6 +441,11 @@ export function resolveAttachment(
         : `${what} is attached \`on ${attach.wall}\` but no wall has that id or category`,
       code: "E_ATTACH_WALL_REF",
       span: attach.span,
+      ...(onLanding && attach.wall.endsWith(".landing")
+        ? {
+            hints: [`Write \`on ${attach.wall}\` after \`width\`: before it, \`on\` names the wall.`],
+          }
+        : {}),
     });
     return null;
   }
@@ -631,6 +642,7 @@ export function resolveOpeningLead(
     (e) => evaluateIn(ctx, e),
     rel,
     ctx.unplacedWall,
+    kind === "door",
   );
   return a ?? none;
 }

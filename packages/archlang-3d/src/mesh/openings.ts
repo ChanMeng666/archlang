@@ -7,7 +7,7 @@
  *   0.1 t in [12, 25] thick along the wall; a door's in two halves across the wall, a 40 mm slot
  *   between them for the leaf (which keeps its length and place, so it stays the core's `doorLeaves`
  *   leaf); and a casing (architrave) on each wall face, `c` = 0.35 t in [50, 90] wide and `p` =
- *   0.1 t in [10, 20] proud, its legs from the floor to the head, its head piece over the full width,
+ *   0.1 t in [10, 20] proud, its legs from its threshold to the head, its head piece over the full width,
  *   cut at the wall's top (none when the head is at the top). A barn door has no casing on the face
  *   its panel hangs on (the core's `swing`), a garage door none at all, a door on a curved host no
  *   trim (its closed leaf is the chord between its jambs; a cased opening there keeps its lining,
@@ -610,8 +610,8 @@ function planDoor(
       v0,
       v1,
       legs: [
-        { poly: f.quad(-c, 0, v0, v1), z0: 0, z1: legTop[0] },
-        { poly: f.quad(f.w, f.w + c, v0, v1), z0: 0, z1: legTop[1] },
+        { poly: f.quad(-c, 0, v0, v1), z0: o.sill, z1: legTop[0] },
+        { poly: f.quad(f.w, f.w + c, v0, v1), z0: o.sill, z1: legTop[1] },
       ],
       keep: [true, true],
       ends: bar
@@ -637,7 +637,7 @@ function finishDoor(d: DoorPlan, casings: Obstacles, e: number, prism: Prism): v
   for (const face of d.faces) {
     face.legs.forEach((leg, k) => {
       if (!face.keep[k]) return;
-      shells.push(prism(leg.poly, e, e + leg.z1));
+      shells.push(prism(leg.poly, e + leg.z0, e + leg.z1));
       casings.add("trim", `casing ${id}`, leg, id);
     });
     if (face.ends && face.midKeep) {
