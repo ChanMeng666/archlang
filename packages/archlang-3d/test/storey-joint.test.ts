@@ -650,7 +650,8 @@ describe("a wall partly under the slab above (card RM9.206)", () => {
 
   it("uses the scene's chord tolerance for a narrow clear strip", () => {
     // A strip is a separate clear piece only if the slab covers the far end too.
-    const src = wing("").replace("grid 10", "grid 1")
+    const src = wing("")
+      .replace("grid 10", "grid 1")
       .replace("(0,0) (6000,0) (6000,6000)", "(0,6) (12000,6) (12000,6000)");
     const high = (tol: number) =>
       wallSolids(built(src, tol).mesh).shells.some((s) => inside(s, [3000000, 2600000, -97000]));
