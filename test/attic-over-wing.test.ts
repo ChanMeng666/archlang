@@ -624,6 +624,28 @@ ${wings}
     expect(attic(row(400))).toEqual({ id: "attic", omitted: "budget" });
   });
 
+  /** `n` rooms, each from its own wing on under the main roof (RM9.485). */
+  const comb = (n: number): string =>
+    row(n)
+      .replaceAll("eaves 2500", "eaves 2900")
+      .replace(
+        /room id=attic .*(?= \}\n)/,
+        Array.from({ length: n }, (_, i) => `room id=r${i} at (${500 + 1500 * i},0) size 1000x7000 uses living`).join(
+          "\n    ",
+        ),
+      );
+
+  it("reads a room under two roofs along the line they share, not every side of both", { timeout: 30_000 }, () => {
+    const [few, many] = [4, 96].map((n) => facts(comb(n), { facts: ["headroom"] }).levels![1]!.headroom!.rooms);
+    // The same room over and over: every one has the first one's floor and as many lines.
+    expect(few![0]!.lines!.length).toBeGreaterThan(0);
+    expect(many).toHaveLength(96);
+    for (const r of many!) {
+      expect(r.omitted).toBeUndefined();
+      expect([r.bands, r.lines!.length]).toEqual([few![0]!.bands, few![0]!.lines!.length]);
+    }
+  });
+
   it("costs an attic with no wing nothing", () => {
     const alone = plan({ ...SUNBOX, wings: [] });
     expect(joinedIn(alone).map((j) => j.joined)).toEqual([undefined]);

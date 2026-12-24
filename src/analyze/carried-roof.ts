@@ -663,6 +663,44 @@ function floorLines(
 }
 
 /**
+ * The pairs of `sides` that face each other over some of one line: the one open to the greater coordinate, then the one
+ * open to the lesser. In the order given, of the first and then of the second. Each is held only against those of its own
+ * line, along it, never against every other.
+ */
+function facing<S extends Side>(sides: readonly S[]): [S, S][] {
+  const n = sides.length;
+  charge(2 * n * Math.ceil(Math.log2(n + 1)));
+  const place = new Map(sides.map((s, i) => [s, i]));
+  const alongs = [...sides].sort((p, q) => (p.axis === q.axis ? p.at - q.at : p.axis < q.axis ? -1 : 1));
+  const windows: { a: S; downs: S[]; from: number; to: number }[] = [];
+  for (let i = 0, j = 0; i < n; i = j) {
+    // Lines nearer than a rounding are one here, and asked again of each pair.
+    for (j = i + 1; j < n && alongs[j]!.axis === alongs[i]!.axis && alongs[j]!.at - alongs[j - 1]!.at <= LEVEL; ) j++;
+    const on = alongs.slice(i, j).sort((p, q) => p.run[0] - q.run[0]);
+    const downs = on.filter((s) => s.up < 0);
+    let [from, to] = [0, 0];
+    for (const a of on) {
+      if (a.up < 0) continue;
+      while (from < downs.length && downs[from]!.run[1] <= a.run[0]) from++;
+      to = Math.max(from, to);
+      while (to < downs.length && downs[to]!.run[0] < a.run[1]) to++;
+      windows.push({ a, downs, from, to });
+    }
+  }
+  charge(4 * windows.reduce((t, w) => t + w.to - w.from, 0));
+  return windows
+    .flatMap(({ a, downs, from, to }) =>
+      downs
+        .slice(from, to)
+        .filter(
+          (b) => Math.abs(a.at - b.at) <= LEVEL && Math.min(a.run[1], b.run[1]) - Math.max(a.run[0], b.run[0]) > LEVEL,
+        )
+        .map((b): [S, S] => [a, b]),
+    )
+    .sort(([a, b], [c, d]) => place.get(a)! - place.get(c)! || place.get(b)! - place.get(d)!);
+}
+
+/**
  * Between the carried roofs `over` one floor that stand side by side, one of them with wings run in: the lines along an
  * axis they share, with the height on each side, as `RoofSeam` has it. Two records of rectangles find theirs without it.
  */
@@ -673,44 +711,40 @@ export function seamsBetween(over: readonly CarriedRoof[]): RoofSeam[] {
   const sides = over.flatMap((c, i) => {
     // `planeOf` reads a ring and its heights, which is all a record's rectangle has.
     const faces = joined[i]?.faces.map((f) => f.face) ?? (c.surfaces as unknown as RRoofSurface[]);
-    charge(24 * faces.length);
-    return faces.flatMap((face) => {
-      const plane = planeOf(face);
-      if (!plane) return [];
-      return sidesOf(face.ring).map((side) => {
-        const [k, j] = side.axis === "x" ? (["x", "y"] as const) : (["y", "x"] as const);
-        const end = (v: number): number =>
-          face.z[face.ring.findIndex((p) => p[j] === v && Math.abs(p[k] - side.at) <= LEVEL)]!;
-        return { ...side, plane, of: i, z: [end(side.run[0]), end(side.run[1])] as const };
-      });
-    });
+    charge(2 * faces.length);
+    return faces.flatMap((face) => sidesOf(face.ring).map((side) => ({ ...side, face, of: i })));
   });
-  charge(sides.length * sides.length);
   const out: RoofSeam[] = [];
-  for (const a of sides) {
-    if (a.up < 0) continue;
-    for (const b of sides) {
-      if (b.up > 0 || a.of === b.of || a.axis !== b.axis || Math.abs(a.at - b.at) > LEVEL) continue;
-      if (!joined[a.of] && !joined[b.of]) continue;
-      const [from, to] = [Math.max(a.run[0], b.run[0]), Math.min(a.run[1], b.run[1])];
-      if (to - from <= LEVEL) continue;
-      // On the right of the way along the line, y down: the greater y, or the lesser x.
-      const [wing, main] = a.axis === "y" ? [a, b] : [b, a];
-      const point = (v: number): Point => (a.axis === "y" ? { x: v, y: a.at } : { x: a.at, y: v });
-      const line: RoofSeam["line"] = [point(from), point(to)];
-      // As its own face has them, unrounded: a height a hair over a threshold has its line in that face already.
-      const heights = ({ run: [u, v], z: [zu, zv] }: typeof a): [number, number] => {
-        const z = (w: number): number =>
-          zu === zv || w === u ? zu : w === v ? zv : zu + ((zv - zu) * (w - u)) / (v - u);
-        return [z(from), z(to)];
-      };
-      const [p, q] = line;
-      const rise = ({ plane, up }: typeof a): number => {
-        const off = a.axis === "y" ? { x: p.x, y: p.y + up } : { x: p.x + up, y: p.y };
-        return atDblDig(zAt(plane, off) - zAt(plane, p));
-      };
-      out.push({ line: [p, q], wing: heights(wing), main: heights(main), rise: [rise(wing), rise(main)] });
-    }
+  for (const [up, down] of facing(sides)) {
+    if (up.of === down.of || (!joined[up.of] && !joined[down.of])) continue;
+    const [from, to] = [Math.max(up.run[0], down.run[0]), Math.min(up.run[1], down.run[1])];
+    // Only a side on a shared line has its heights read.
+    charge(8 * (up.face.ring.length + down.face.ring.length));
+    const read = ({ face, ...side }: (typeof sides)[number]) => {
+      const [k, j] = side.axis === "x" ? (["x", "y"] as const) : (["y", "x"] as const);
+      const end = (v: number): number =>
+        face.z[face.ring.findIndex((p) => p[j] === v && Math.abs(p[k] - side.at) <= LEVEL)]!;
+      const plane = planeOf(face);
+      return plane && { ...side, plane, z: [end(side.run[0]), end(side.run[1])] as const };
+    };
+    const [a, b] = [read(up), read(down)];
+    if (!a || !b) continue;
+    // On the right of the way along the line, y down: the greater y, or the lesser x.
+    const [wing, main] = a.axis === "y" ? [a, b] : [b, a];
+    const point = (v: number): Point => (a.axis === "y" ? { x: v, y: a.at } : { x: a.at, y: v });
+    const line: RoofSeam["line"] = [point(from), point(to)];
+    // As its own face has them, unrounded: a height a hair over a threshold has its line in that face already.
+    const heights = ({ run: [u, v], z: [zu, zv] }: typeof a): [number, number] => {
+      const z = (w: number): number =>
+        zu === zv || w === u ? zu : w === v ? zv : zu + ((zv - zu) * (w - u)) / (v - u);
+      return [z(from), z(to)];
+    };
+    const [p, q] = line;
+    const rise = ({ plane, up }: typeof a): number => {
+      const off = a.axis === "y" ? { x: p.x, y: p.y + up } : { x: p.x + up, y: p.y };
+      return atDblDig(zAt(plane, off) - zAt(plane, p));
+    };
+    out.push({ line: [p, q], wing: heights(wing), main: heights(main), rise: [rise(wing), rise(main)] });
   }
   return out;
 }
