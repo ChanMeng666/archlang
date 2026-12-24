@@ -262,27 +262,29 @@ suite("the walk measured again with a wider stair (RM9.491)", () => {
 
   it("nothing is promised for a stair whose second flight runs across the first", () => {
     // Widened, the second flight pushes the landing and the foot 100 mm out, toward the shelf at y 3000.
-    const corner = (w: number) => `stair id=st6 dir up width ${w} {
-      flight at (8300,${300 + w}) size ${w}x1300
-      landing at (8300,300) size ${w}x${w}
-      flight at (${8300 + w},300) size 1560x${w}
-    }`;
-    const plan = (w: number) =>
+    const plan = (...more: string[]) =>
       lint(
         ok(
           one(
             WALLS,
-            HALL,
-            corner(w),
-            "door id=front at (8700,150) width 700 wall n on st6.landing",
-            "furniture shelf at (4150,3000) size 6700x600",
+            rooms,
+            `stair id=st6 dir up width 800 {
+              flight at (8300,1100) size 800x1300
+              landing at (8300,300) size 1200x800
+              flight at (9500,300) size 1300x800
+            }`,
+            "door id=front at (8900,150) width 1010 wall n on st6.landing",
+            ...more,
+            "furniture shelf at (6050,3000) size 4800x600",
           ),
         ),
         { ruleset: { minPathClearWidthMm: 900 } },
       ).filter((d) => d.code === "W_PATH_TOO_NARROW");
-    expect(plan(800)).toHaveLength(1);
-    expect(plan(800)[0]!.hints).not.toContain(PROMISE);
-    expect(plan(900)).toHaveLength(1);
+    // Nor together with another door: only that one was measured wider.
+    for (const found of [plan(), plan("door id=side on w at 3000 width 860")]) {
+      expect(found.length).toBeGreaterThan(0);
+      expect(found.flatMap((d) => d.hints!).join("\n")).not.toMatch(/widened the walk clears|widened together/);
+    }
   });
 
   it.each(["", "rotate 90", "mirror x"])("no route crosses the flight, %s", (how) => {

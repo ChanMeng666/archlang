@@ -652,6 +652,7 @@ function attributeBottlenecks(
   // second number is a lower bound on the room's reading with only its own set widened: the
   // cells it walks are free with the same clearance there (clearance comes from furniture; the
   // stamps on its own doors and on unwidened ones are the same).
+  const unproved = new Set<string>();
   type Measured = { readings: ReadonlyMap<string, number>; own: ReadonlyMap<string, number> };
   const measure = (wider: ReadonlyMap<string, number>, own: ReadonlyMap<string, readonly AccessEdge[]>): Measured => {
     // A stair widened with a door on its landing takes the floor of its new width (RM9.491).
@@ -663,7 +664,10 @@ function attributeBottlenecks(
       if (!d._foot || !d.on) return { ...d, width };
       const v = ctx.verticals.find((x): x is RStair => x.kind === "stair" && x.id === d.on!.stair);
       const grown = v && widenedStair(v, d._foot, want);
-      if (grown === "unproved") return d; // read as drawn, which proves nothing for it
+      if (grown === "unproved") {
+        unproved.add(d.id); // read as drawn, and no set that holds it is named
+        return d;
+      }
       if (grown) stairs.set(v.id, grown);
       return { ...d, width, _foot: { ...(grown?.foot ?? d._foot), width: Math.max(d._foot.width, want) } };
     });
@@ -726,7 +730,7 @@ function attributeBottlenecks(
       const model = measure(widen(new Set(group.flatMap((roomId) => sets.get(roomId)!))), own);
       const unproven: string[] = [];
       for (const roomId of group) {
-        if (!clearsIn(model, roomId)) continue;
+        if (!clearsIn(model, roomId) || sets.get(roomId)!.some((e) => unproved.has(e.doorId))) continue;
         if (clearsAlone(model, roomId)) named.set(roomId, sets.get(roomId)!);
         else unproven.push(roomId);
       }
