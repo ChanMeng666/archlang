@@ -11,6 +11,7 @@ import { fmt2, fmtWritten, plainDigits } from "../num-format.js";
 import {
   describe,
   describeLevel,
+  describeRooms,
   DESCRIBE_FACTS,
   lint,
   LINT_PROFILE_NAMES,
@@ -42,8 +43,6 @@ import type {
   IntentScope,
   GraphCheck,
   SceneSummary,
-  FreedomElement,
-  FreedomReport,
   LintCoverage,
   TasteReport,
   NextInput,
@@ -112,9 +111,9 @@ import {
 // Bounded output — the narrowing filters behind `describe --room/--select`
 // and `lint`/`validate` `--code/--severity`.
 //
-// These live in the CLI layer on purpose: `describe()` and `lint()` stay pure,
-// whole-plan fact producers, and the narrowing is a presentation concern of the one
-// consumer that has a context budget. The library is never asked to know less.
+// These live beside the commands on purpose: `describe()` and `lint()` stay pure, whole-plan fact
+// producers, and narrowing is a display filter over what they return. The two `describe` filters the
+// MCP `describe` tool shares, `describeLevel` and `describeRooms`, live in the core.
 // ---------------------------------------------------------------------------
 
 /** Split a `a,b , c` flag value into trimmed, non-empty parts. */
@@ -225,89 +224,6 @@ function wasteError(w: number): string | null {
     : `--waste takes a percentage from 0 to ${MAX_WASTE_PCT} (e.g. --waste 10)`;
 }
 
-/** Tally a {@link FreedomReport} bucket without fighting the placement unions. */
-const bump = (bucket: object, key: string): void => {
-  const b = bucket as Record<string, number>;
-  b.total = (b.total ?? 0) + 1;
-  b[key] = (b[key] ?? 0) + 1;
-};
-
-/** Re-tally a {@link FreedomReport} over just the surviving elements, so a narrowed
- *  summary's counts describe what it actually lists (never the whole plan). */
-function recountFreedom(elements: FreedomElement[]): FreedomReport {
-  const f: FreedomReport = {
-    rooms: { total: 0, absolute: 0, relational: 0, strip: 0 },
-    openings: { total: 0, attached: 0, absolute: 0 },
-    furniture: { total: 0, anchored: 0, againstWall: 0, absolute: 0 },
-    elements,
-  };
-  for (const el of elements) {
-    if (el.kind === "room") bump(f.rooms, el.placement);
-    else if (el.kind === "furniture") bump(f.furniture, el.placement === "against-wall" ? "againstWall" : el.placement);
-    else bump(f.openings, el.placement);
-  }
-  return f;
-}
-
-/**
- * `describe --room a,b` — keep only the named rooms and the elements that TOUCH them
- * (a door/opening whose `between` names a kept room, a window/furniture whose host room
- * is kept), plus the access/circulation/freedom rows for those elements.
- *
- * Deliberately NOT narrowed: `bbox`/`bbox_outer`, `totals`, `caption` and each room's `adjacent`
- * list. Those are facts about the whole plan, and an agent reading one room still needs
- * to know the plan is 8 rooms wide and what its neighbours are called — silently
- * rewriting them to the selection would make a narrowed read lie about the building.
- * The `filtered`/`selected_rooms` markers say which lists were cut.
- */
-function narrowToRooms(s: SceneSummary, ids: string[]): SceneSummary {
-  const keep = new Set(ids);
-  const touches = (spaces: readonly string[]): boolean => spaces.some((x) => keep.has(x));
-
-  const rooms = s.rooms.filter((r) => keep.has(r.id));
-  const doors = s.doors.filter((d) => touches(d.between));
-  const windows = s.windows.filter((w) => w.room !== null && keep.has(w.room));
-  const openings = s.openings.filter((o) => touches(o.between));
-  // Furniture is attributed by its declared `in <room>` clause — describe() carries no
-  // position for it, so a fixture with no owning room cannot be tied to a kept room.
-  const furniture = s.furniture.filter((f) => f.room !== undefined && keep.has(f.room));
-
-  // A freedom row survives iff its element did (kind+id — ids are unique per kind).
-  const kept = new Set<string>([
-    ...rooms.map((r) => `room:${r.id}`),
-    ...doors.map((d) => `door:${d.id}`),
-    ...windows.map((w) => `window:${w.id}`),
-    ...openings.map((o) => `opening:${o.id}`),
-    ...furniture.map((f) => `furniture:${f.id}`),
-  ]);
-  const connectorIds = new Set<string>([...doors.map((d) => d.id), ...openings.map((o) => o.id)]);
-
-  return {
-    ...s,
-    rooms,
-    doors,
-    windows,
-    openings,
-    furniture,
-    access: {
-      ...s.access,
-      entrances: s.access.entrances.filter((id) => connectorIds.has(id)),
-      edges: s.access.edges.filter((e) => touches(e.between)),
-      rooms: s.access.rooms.filter((r) => keep.has(r.id)),
-    },
-    circulation:
-      s.circulation === null
-        ? null
-        : {
-            ...s.circulation,
-            rooms: s.circulation.rooms.filter((r) => keep.has(r.roomId)),
-            routes: s.circulation.routes.filter((r) => keep.has(r.fromRoomId) || keep.has(r.toRoomId)),
-          },
-    input_graph: Object.fromEntries(Object.entries(s.input_graph).filter(([id]) => keep.has(id))),
-    freedom: recountFreedom(s.freedom.elements.filter((el) => kept.has(`${el.kind}:${el.id}`))),
-  };
-}
-
 /**
  * `describe --zone west,east` — read one wing/department of a zoned plan.
  *
@@ -324,7 +240,7 @@ function narrowToZones(s: SceneSummary, paths: string[]): SceneSummary {
   const want = new Set(paths);
   const inSelection = (p: string): boolean => want.has(p) || paths.some((sel) => p.startsWith(`${sel}.`));
   const roomIds = [...new Set((s.zones ?? []).filter((z) => want.has(z.path)).flatMap((z) => z.rooms))];
-  return { ...narrowToRooms(s, roomIds), zones: (s.zones ?? []).filter((z) => inSelection(z.path)) };
+  return { ...describeRooms(s, roomIds), zones: (s.zones ?? []).filter((z) => inSelection(z.path)) };
 }
 
 /** `--select k1,k2` — keep the envelope plus the named keys, in the summary's own key
@@ -435,7 +351,7 @@ export function cmdDescribe(args: Args, io: CliIo): number {
           );
         }
       }
-      summary = narrowToRooms(summary, wantRooms);
+      summary = describeRooms(summary, wantRooms);
       filtered = true;
     }
 

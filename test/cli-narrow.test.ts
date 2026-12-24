@@ -280,7 +280,7 @@ suite("describe --room", () => {
     // and the result says it is narrowed
     expect(o.filtered).toBe(true);
     expect(o.selected_rooms).toEqual(["liv"]);
-    // plan-level facts stay whole-plan on purpose (see narrowToRooms' doc comment)
+    // plan-level facts stay whole-plan on purpose (see describeRooms' doc comment)
     expect(o.totals.rooms).toBe(2);
   }, 30000);
 
