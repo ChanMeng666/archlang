@@ -537,7 +537,7 @@ Totals: 763 exports (253 values, 510 types), 475 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `toDxf` | value | `playground`, `scripts`, `src/cli`, `test` |
+| `toDxf` | value | `packages/web-component`, `playground`, `scripts`, `src/cli`, `test` |
 
 ## `src/export/pdf.ts`
 

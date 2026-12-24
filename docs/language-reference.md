@@ -2167,14 +2167,18 @@ doorway itself, counted from the landing.
   out, so the door is not compared with either. Where the storey has another stair, or the two doors
   meet on the plan, the [coverage report](analysis.md#coverage-what-lint-did-not-check) gives `landing-door`.
 
-The 3D preview hangs one leaf and frame at the landing. Where the door continues into the storey
-above, it needs one straight wall segment on the same centreline spanning both jambs. If the preview
-cannot cut that segment, for example because a window occupies the same spot, the door stops at the
-lower wall and the ledger gives the reason (`landing-door-stops-at-storey-top`). A section or elevation
-also reports doors drawn too low.
+The 3D preview hangs one leaf and frame at the landing. Where the door continues into the wall
+above, one straight run must span both jambs. The two walls can share a centreline or a face.
+Extra points along the same straight line are fine. If a second wall crosses the threshold, a
+window occupies the same spot or the preview cannot cut the run, the door stops at the lower
+wall and the ledger gives the reason
+(`landing-door-stops-at-storey-top`). A section or elevation also reports doors drawn too low.
+If the slab of a third storey reaches the doorway, the leaf and frame stop at its underside.
 
-Leave a `void` over the whole landing. Where the slab still covers part of it, the preview keeps the
-slab, reports `landing-door-slab-crosses` and blocks the walk through the door.
+Leave a `void` over the whole landing. At an internal door, extend it at least 150 mm past the far
+face of the doorway so the visitor can step through. Where the slab still covers part of the landing
+or that step, the preview keeps the slab, reports `landing-door-slab-crosses` and blocks the walk
+through the door.
 
 #### Door kinds (v1.25)
 
@@ -5686,7 +5690,11 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   2.00 m line in short dashes, so an unlabelled line still says its height, and both apart from the
   eaves line's longer dashes. The ridge of a `ridge x|y` roof is drawn with them, with or without a
   lining, on `A-ROOF` in the eaves line's own dashes, as the ridge of an `edges` roof always is; on a
-  storey above that the roof covers, over the rooms read under it, with the ridge of a wing whose roof runs into it. Each
+  storey above that the roof covers, over the rooms read under it, with the ridge of a wing whose roof runs into it. The ridge
+  stops at the inner face of the walls it crosses at its ends and leaves a gap for each text and stair; a wall running
+  along it takes nothing from it. An end where a wing's roof runs into another roof stays there.
+  A `polygon` roof names no wall ring, so an end in the open stays too, unless an exterior wall crosses the ridge within
+  1500 mm of it and a second one before the ridge's far end, and no room or other roof reaches that end. Each
   clear-height line is labelled with its height beside it ("1.00 m", with the plan's
   decimal mark), a 0.00 m line on the side with headroom, inside its room and clear of the walls, the
   text on the page, furniture and fixture

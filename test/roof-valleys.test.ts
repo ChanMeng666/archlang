@@ -503,8 +503,13 @@ describe("the opening heads and the drawn ridge", () => {
     const ends = on.scene!.nodes.flatMap((n) =>
       n.overlay && n.layerName === "A-ROOF" && n.prim.t === "line" ? [[n.prim.a, n.prim.b]] : [],
     );
-    expect(ends).toHaveLength(2);
-    near(ends[1]![1]!, 8700, 4190 + (2600 + 3010 * tan(22) - 1250) / tan(37));
+    // Each roof's ridge is every piece on its line, however many texts break it (RM9.344).
+    const wing = ends.filter(([a, b]) => a!.x === 8700 && b!.x === 8700);
+    expect(wing.length).toBeGreaterThan(0);
+    const main = ends.filter((e) => !wing.includes(e));
+    expect(main.length).toBeGreaterThan(0);
+    expect(main.every(([a, b]) => a!.y === 8170 && b!.y === 8170)).toBe(true);
+    near(wing.at(-1)![1]!, 8700, 4190 + (2600 + 3010 * tan(22) - 1250) / tan(37));
     // The outline is still each roof's own: no line is drawn for a valley.
     const outlines = compile(src(2100), { noCache: true }).scene!.nodes.filter((n) => n.layerName === "A-ROOF");
     expect(outlines.map((n) => n.prim.t)).toEqual(["polygon", "polygon"]);

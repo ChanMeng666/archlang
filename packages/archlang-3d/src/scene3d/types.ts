@@ -134,7 +134,7 @@ export interface Opening {
   kind: "door" | "window" | "opening";
   doorKind?: DoorKind;
   /** The landing the door stands on. For a door continued in the next wall, top is the combined
-   * wall top above this floor. slab means the landing is covered there and the slab stays whole. */
+   * wall top above this floor. slab means the slab obstructs the landing or the far side of the door. */
   on?: { stair: string; landing: number; top?: Um; slab?: true };
   /** The host wall's id. */
   host: string;

@@ -789,6 +789,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | --- | --- | --- |
 | `circulation.ts` | The opt-in circulation render overlay (ADR 0008): draws, on the `annotations` layer, the entrance→room walk for each reachable room, a marker + clear-width label at each room's bottleneck pinch, and the key functional routes in a muted… | none |
 | `headroom.ts` | The opt-in headroom lines (card RM9.74, owner rulings RM-D188, RM-D241, RM-D242): `compile(src, { overlays: ["headroom"] })` draws, on each storey's page, the boundaries between clear-height bands under a declared roof lining, each a thin… | charges the step meter |
+| `ridge-line.ts` | What the `headroom` overlay draws of one ridge (cards RM9.305 and RM9.344, owner ruling RM-D362): the line from inner wall face to inner wall face, broken where a text or a stair's drawing stands. `src/overlays/headroom.ts` finds the… | none |
 | `woflv-table.ts` | The opt-in WoFlV area table (card RM9.75; RM-D189, and RM-D250, a ruling the owner delegated to the coordinator): `compile(src, { overlays: ["woflv"] })` prints, on each storey's page, a separate table "WoFlV AREAS" at the end of the… | none |
 
 ## `src/plan-json/`

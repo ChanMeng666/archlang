@@ -814,6 +814,7 @@ export function mountPreview3d(
         keep?.camera === "walk",
         isolated ? level : null,
         source,
+        mesh,
       );
     } catch (e) {
       refuse((e as { message?: string })?.message ?? String(e));
