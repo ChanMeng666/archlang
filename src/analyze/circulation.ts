@@ -169,6 +169,9 @@ export interface CirculationModel {
    * reason to, and `W_NO_ENTRANCE` is the fact.)
    */
   unmeasured?: UnmeasuredRoom[];
+  /** Present only when the storey's columns were not read, so a walk may cross one: `budget` means the
+   *  storey's step budget ran short, `plan-budget` the total across storeys, lowest first. */
+  columns_omitted?: "budget" | "plan-budget";
 }
 
 /**

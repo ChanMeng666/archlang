@@ -58,6 +58,7 @@ import {
   WALL_COLLISION_SLACK_MM,
 } from "../fixture-paste.js";
 import { deficitMm, frontGapMm, mm } from "../measure.js";
+import { onColumn } from "../standing-columns.js";
 import { PAIR_WARNING_STEPS, pairAllowance, pairReads, type StoreyAllowance, storeyAllowance } from "../plan-steps.js";
 
 /** File why {@link pairAllowance} stopped a rule, if it did. */
@@ -87,6 +88,9 @@ function furnitureCollides(a: RFurniture, b: RFurniture): boolean {
  *  already draws a television: the plan would show two, and the hint says which word draws the
  *  console without one.
  *
+ *  A piece drawn into a `column` overlaps it too (card RM9.469), whatever height it hangs at, since a
+ *  column stands the height of the storey; a rug laid round one does not. One warning a piece and column.
+ *
  *  The pairs and the warnings are counted ({@link pairAllowance}): past the budget the pairs found
  *  so far stand and the coverage report files `furniture-budget`. */
 export const furnitureOverlap: LintRule = {
@@ -95,7 +99,7 @@ export const furnitureOverlap: LintRule = {
   layer: "validity",
   stage: "fixtures",
   codes: ["W_FURNITURE_OVERLAP"],
-  check({ furniture, at, building, skip }: LintContext): Diagnostic[] {
+  check({ furniture, columns, at, building, skip }: LintContext): Diagnostic[] {
     const out: Diagnostic[] = [];
     const pairs = pairAllowance(building.planSteps);
     const rects = furniture.map(rectOf);
@@ -127,6 +131,26 @@ export const furnitureOverlap: LintRule = {
         }
       }
     }
+    onColumns: for (let i = 0; i < furniture.length && columns.length > 0; i++) {
+      if (pairs.refused.size > 0 || !pairs.take(pairReads(columns.length))) break;
+      const f = furniture[i]!;
+      if (isUnderlay(f.category)) continue;
+      for (const c of columns) {
+        if (!onColumn(rects[i]!, c)) continue;
+        if (!pairs.take(PAIR_WARNING_STEPS)) break onColumns;
+        const { ox, oy } = rectOverlapAmounts(rects[i]!, rectOf(c));
+        out.push({
+          severity: "warning",
+          code: "W_FURNITURE_OVERLAP",
+          ...at(f),
+          message: `Furniture "${f.label ?? f.category}" overlaps a column by ${mm(ox)}x${mm(oy)} mm.`,
+          hints: [
+            `Move it ${mm(Math.min(ox, oy))} mm or more along the ${ox <= oy ? "x" : "y"} axis off column "${c.id}", or make it smaller: whether a column can move is not in the plan.`,
+          ],
+        });
+      }
+    }
+    if (furniture.length > 0 && columns.some((c) => !hasColumnBox(c))) skip("unsized-column");
     filePairSkips(skip, pairs);
     return out;
   },

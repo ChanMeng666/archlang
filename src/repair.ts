@@ -97,6 +97,7 @@ import {
   type BBox,
 } from "./analyze.js";
 import { computeCirculation, type CirculationModel, walkedFromShafts } from "./analyze/circulation.js";
+import { walkSolids } from "./analyze/column-parts.js";
 import { arrivalAccess, entranceInputs } from "./analyze/entrance.js";
 import { type ArrivingRun, arrivalRuns, verticalsOf } from "./vertical.js";
 import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, rectOverlapAmounts, rectsOverlap } from "./geometry/rect.js";
@@ -110,14 +111,16 @@ import { canonicalFixture } from "./elements/fixtures-glyphs.js";
 import { isLoungeSeat, seatFrontWall, wallCutsOf } from "./lint/rules/furniture-relations.js";
 import { onStairZones, type StairZone, zoneReads } from "./lint/rules/stairs.js";
 import { lintStoreys } from "./lint/storeys.js";
+import { onColumn } from "./lint/standing-columns.js";
 import {
   backsOntoWall,
   collidesInPlan,
   defaultFootprint,
   orientationMatters,
   requiresWall,
+  isUnderlay,
 } from "./fixtures-catalog.js";
-import type { ResolvedLevel, ResolvedPlan, RWall, RDoor, RRoom, ROpening, RFurniture, RVoid } from "./ir.js";
+import type { ResolvedLevel, ResolvedPlan, RWall, RColumn, RDoor, RRoom, ROpening, RFurniture, RVoid } from "./ir.js";
 import { keepResultsOf } from "./ir.js";
 import type {
   ComponentDef,
@@ -1247,6 +1250,7 @@ const isGarageDoor = (d: RDoor | ROpening): boolean => d.kind === "door" && d.do
  * so a key the input lacks is a lint warning the input lacks:
  *
  *   * `overlap|a|b` — two pieces that can collide ({@link collidesInPlan}) overlapping (`W_FURNITURE_OVERLAP`);
+ *   * `column|c|a` — a piece drawn into column `c` ({@link onColumn}; the same code);
  *   * `wall|a` — a piece into a wall solid past the slack (`W_FURNITURE_WALL_COLLISION`);
  *   * `doorway|d|a` — a piece in door or cased opening `d`'s clear landing (`W_DOORWAY_BLOCKED`;
  *     an opening wider than a doorway only while it is blocked, `openingBlock`);
@@ -1264,6 +1268,7 @@ function hardConflictsOf(
   doors: RDoor[],
   cased: ROpening[] = [],
   stairs: readonly StairZone[] = [],
+  columns: readonly RColumn[] = [],
 ): Map<string, HardConflict> {
   const out = new Map<string, HardConflict>();
   const rect = (f: RFurniture): BBox => ({ x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h });
@@ -1275,6 +1280,11 @@ function hardConflictsOf(
       const [p, q] = a.id < b.id ? [a.id, b.id] : [b.id, a.id];
       out.set(`overlap|${p}|${q}`, { refs: [p, q], would: (me) => `overlap "${me === p ? q : p}"` });
     }
+  for (const f of furniture)
+    if (!isUnderlay(f.category))
+      for (const c of columns)
+        if (onColumn(rect(f), c))
+          out.set(`column|${c.id}|${f.id}`, { refs: [f.id], would: () => `push it into column "${c.id}"` });
   const segs = walls.flatMap((w) => segmentsOfWall(w));
   const openings = walls.flatMap((w) => w.openings);
   for (const f of furniture)
@@ -1353,7 +1363,8 @@ export function sourceConflicts(source: string, opts: AnalyzeOptions = {}, withS
     for (const f of furniture) at.set(`${level}|${f.id}`, f.at);
     const doors = st.ir.elements.filter((e): e is RDoor => e.kind === "door");
     const cased = st.ir.elements.filter((e): e is ROpening => e.kind === "opening");
-    for (const [k, c] of hardConflictsOf(furniture, st.ir.walls, doors, cased, floors.get(st.level) ?? []))
+    const columns = st.ir.elements.filter((e): e is RColumn => e.kind === "column");
+    for (const [k, c] of hardConflictsOf(furniture, st.ir.walls, doors, cased, floors.get(st.level) ?? [], columns))
       conflicts.set(`${level}|${k}`, { ...c, level });
   }
   // A broken hard keep (ADR 0033, `W_KEEP_VIOLATED`) counts in the no-worse law as every
@@ -2322,6 +2333,14 @@ function repairStorey(
   // stays put; the movable pieces contribute their live position instead.
   const staticFurniture = occupants.filter((o) => !o.piece).map((o) => irFurniture[o.ord]!);
   const guardActive = access.hasEntrance || arrivals.length > 0;
+  // The columns the walk goes around, as `describe()` and lint read them. No move changes them.
+  const columnPieces = guardActive
+    ? walkSolids(
+        [],
+        ir.elements.filter((e): e is RColumn => e.kind === "column"),
+        { rooms: roomEls, walls, doors, openings: openingEls },
+      ).solids
+    : [];
   const labelOf = new Map(roomEls.map((r) => [r.id, r.label ?? r.id]));
 
   /** Circulation for the current arrangement, with piece `overrideIdx` at `pos`. */
@@ -2341,7 +2360,7 @@ function repairStorey(
       walls,
       doors,
       openingEls,
-      [...staticFurniture, ...dyn],
+      [...staticFurniture, ...columnPieces, ...dyn],
       // The storey's own arrivals, given only where no door from the ground is (PS0.3).
       walkedFromShafts(access, arrivals, roomEls, ir),
       DEFAULT_TOL,

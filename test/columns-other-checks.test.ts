@@ -1,5 +1,5 @@
 /**
- * A `column` and a door's swing (card RM9.469). RM9.377 (`test/fixture-front-column.test.ts`) read columns in front of a fixture.
+ * A `column` in two checks that did not read one (card RM9.469): a door's swing and a WC's sides. RM9.377 (`test/fixture-front-column.test.ts`) read columns in front of a fixture.
  */
 
 import { describe, expect, it } from "vitest";
@@ -45,6 +45,7 @@ const partsOf = (src: string) => {
 };
 
 const SWING = "W_SWING_OBSTRUCTED";
+const WC = "W_WC_SIDE_CLEARANCE";
 
 describe("where a column stands, less the walls", () => {
   const shell = (body: string) =>
@@ -164,6 +165,58 @@ describe("W_SWING_OBSTRUCTED and a column", () => {
   });
 });
 
+describe("W_WC_SIDE_CLEARANCE and a column", () => {
+  // The pan is x 2000..2400, its centreline 2200; the figure is read off a wall that is too near.
+  const wc = (body: string) =>
+    plan(`wall id=s exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+    room id=r at (0,0) size 6000x4000 label "WC"
+    furniture id=f wc at (2000,100) size 400x700
+    ${body}`);
+  const need = Number(/needs (\d+) mm/.exec(messages(wc("column at (2450,100) size 300x700"), WC)[0]!)![1]);
+
+  it("is quiet at the figure and warns 1 mm nearer, on either side", () => {
+    expect(messages(wc(`column at (${2200 + need},100) size 300x700`), WC)).toEqual([]);
+    expect(messages(wc(`column at (${2200 + need - 1},100) size 300x700`), WC)).toEqual([
+      `The WC in WC has its centreline ${need - 1} mm from a column beside it; a WC needs ${need} mm to each side (1 mm short).`,
+    ]);
+    expect(messages(wc(`column at (${2200 - need - 300},100) size 300x700`), WC)).toEqual([]);
+    expect(messages(wc(`column at (${2200 - need - 299},100) size 300x700`), WC)).toHaveLength(1);
+  });
+
+  it("offers to slide the pan by the shortfall, which clears it, and not to move the column", () => {
+    const src = wc(`column id=c at (${2200 + need - 60},100) size 300x700`);
+    const [hint] = hints(src, WC);
+    expect(hint).toContain('column "c"');
+    expect(hint).toContain("slide it 60 mm");
+    expect(hint).not.toContain("or move");
+    expect(messages(src.replace("wc at (2000,100)", "wc at (1940,100)"), WC)).toEqual([]);
+  });
+
+  it("measures to a wall that stands before the column, and past a column in front of the pan", () => {
+    const wall = "wall id=p partition thickness 100 { (2500,0) (2500,2000) }";
+    const behind = messages(wc(`${wall}\ncolumn at (2560,100) size 300x700`), WC);
+    expect(behind).toEqual(messages(wc(wall), WC));
+    expect(messages(wc("column at (2450,1300) size 300x300"), WC)).toEqual([]);
+  });
+
+  it("keeps every warning of a storey with thousands of columns", () => {
+    const many = wc(`column at (${2200 + need - 1},100) size 300x700
+    for i in 0..2000 { column at (3000, 3000) size 300x300 }
+    for i in 0..1000 { furniture wc at (300,3000) size 400x700 }`);
+    const { diagnostics, coverage } = lintWithCoverage(many);
+    expect(diagnostics.filter((d) => d.code === "E_STEP_LIMIT")).toEqual([]);
+    expect(diagnostics.filter((d) => d.code === WC).length).toBeGreaterThan(0);
+    expect(JSON.stringify(coverage)).not.toContain("front-budget");
+  }, 30_000);
+
+  it("is what `describe --facts clearances` reports", () => {
+    const facts = describePlan(wc(`column id=c at (${2200 + need - 60},100) size 300x700`), { facts: ["clearances"] });
+    expect(JSON.stringify(facts.clearances)).toContain(
+      `{"centreline_mm":${need - 60},"by":{"kind":"column","id":"c"}}`,
+    );
+  });
+});
+
 describe("what is not read is said", () => {
   it("files `unsized-column` for a plugin's column with no size, and does not throw", () => {
     const round = registerElement({
@@ -186,9 +239,9 @@ describe("what is not read is said", () => {
     furniture wc at (4000,100) size 400x700
     column at (1400,500)`);
     const { diagnostics, coverage } = lintWithCoverage(src, opts);
-    for (const family of ["doors"])
+    for (const family of ["doors", "furniture"])
       expect(JSON.stringify(coverage!.families.find((f) => f.family === family)), family).toContain("unsized-column");
-    expect(diagnostics.filter((d) => [SWING].includes(d.code ?? ""))).toEqual([]);
+    expect(diagnostics.filter((d) => [SWING, WC].includes(d.code ?? ""))).toEqual([]);
     expect(() => describePlan(src, opts)).not.toThrow();
   });
 
