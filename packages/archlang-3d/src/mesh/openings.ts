@@ -493,10 +493,7 @@ export function storeyTrim(
       sl.horns.forEach((h, k) => {
         if (!h) return;
         const what =
-          obstruction(h) ??
-          site.clash(id, h, NEAR) ??
-          casings.clash(id, h, TRIM) ??
-          plannedSlabs.clash(id, h, TRIM);
+          obstruction(h) ?? site.clash(id, h, NEAR) ?? casings.clash(id, h, TRIM) ?? plannedSlabs.clash(id, h, TRIM);
         if (what) {
           sl.hornKeep[k] = false;
           sl.hornWhy[k] = what;
@@ -601,8 +598,7 @@ function planDoor(
     const [v0, v1] = s > 0 ? [half, half + p] : [-half - p, -half];
     // Each leg rests on its own half of the wall and projects past that face.
     // Only the lower of this face's ends limits its single horizontal bar.
-    const over = (a: number, b: number) =>
-      input.topAt(f.quad(a, b, Math.min(0, v0), Math.max(0, v1))).height;
+    const over = (a: number, b: number) => input.topAt(f.quad(a, b, Math.min(0, v0), Math.max(0, v1))).height;
     const start = over(-c, 0);
     const end = over(f.w, f.w + c);
     const barTop = Math.min(head + c, top, start, end, over(0, f.w));
@@ -656,8 +652,8 @@ function finishDoor(d: DoorPlan, casings: Obstacles, e: number, prism: Prism): v
   if (shells.length) {
     const [first, other] = d.faces;
     const legs = (first?.legs ?? []).map((l) => l.z1 / MM);
-    const different = other && (Boolean(first?.mid) !== Boolean(other.mid) ||
-      other.legs.some((l, i) => l.z1 !== first?.legs[i]?.z1));
+    const different =
+      other && (Boolean(first?.mid) !== Boolean(other.mid) || other.legs.some((l, i) => l.z1 !== first?.legs[i]?.z1));
     parts.push({ part: "casing", shells });
     ledger.push({
       kind: o.kind,
@@ -667,13 +663,17 @@ function finishDoor(d: DoorPlan, casings: Obstacles, e: number, prism: Prism): v
         width: c / MM,
         proud: p / MM,
         head: d.faces.some((face) => face.mid !== null),
-        ...(different ? {
-          faces: d.faces.map((face) => ({
-            face: face.name,
-            legs: face.legs.map((leg) => leg.z1 / MM),
-            head: face.mid !== null,
-          })),
-        } : legs.some((z) => z < head / MM) ? { legs } : {}),
+        ...(different
+          ? {
+              faces: d.faces.map((face) => ({
+                face: face.name,
+                legs: face.legs.map((leg) => leg.z1 / MM),
+                head: face.mid !== null,
+              })),
+            }
+          : legs.some((z) => z < head / MM)
+            ? { legs }
+            : {}),
       },
       provenance: "default",
       rule: "door-casing-default",

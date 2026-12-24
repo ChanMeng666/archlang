@@ -12,8 +12,9 @@ export const fromBelow = (o: Opening): boolean => o.kind === "opening" && o.sour
 /** A low landing door needs no continuation. A taller one without a resolved
  * top was refused. Walking and proximity opening must agree on that distinction. */
 export function clearLanding(o: Opening, lower: Level, upper: Level | undefined): boolean {
-  return !!o.on && !o.on.slab && !!upper &&
-    (o.on.top !== undefined || o.head <= slabBottom(upper, lower) - lower.elevation);
+  return (
+    !!o.on && !o.on.slab && !!upper && (o.on.top !== undefined || o.head <= slabBottom(upper, lower) - lower.elevation)
+  );
 }
 
 /** Reuse the polygon, so the allowance's box table holds one entry per slot,
@@ -282,8 +283,13 @@ export function openLandingDoors(levels: Level[], storeys: readonly Storey[], le
           if (!cuts.charge(upper.openings.length)) return LIMIT;
           for (const other of upper.openings) {
             if (other.host === match?.wall.id) continue;
-            if (other.kind === "opening" && !fromBelow(other) && other.sill === 0 &&
-                other.head >= Math.min(o.head, limit) - rise) continue;
+            if (
+              other.kind === "opening" &&
+              !fromBelow(other) &&
+              other.sill === 0 &&
+              other.head >= Math.min(o.head, limit) - rise
+            )
+              continue;
             const hit = cuts.shared(passage, cuts.slot(other));
             if (hit === undefined) return LIMIT;
             if (hit > 0) return match ? "another upper wall crosses the landing threshold" : MISSING;

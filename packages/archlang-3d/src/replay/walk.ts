@@ -329,7 +329,8 @@ function floorData(level: Level, extra: Stair[], height: number, rise: number) {
     supported,
     clearPath,
     voidAt,
-    clear: (p: Pt, passage?: Ring3, landingEye?: number) => clearance2(p, RADIUS, solids, passage, landingEye) >= RADIUS ** 2,
+    clear: (p: Pt, passage?: Ring3, landingEye?: number) =>
+      clearance2(p, RADIUS, solids, passage, landingEye) >= RADIUS ** 2,
     extent,
     barriers,
     overheadLandings,

@@ -136,7 +136,10 @@ export function sharedVolumes(shells: readonly Shell[]): number[] {
         else if (above.every((p) => diff(p) >= 0)) add(above, db);
         else {
           add(clip(above, diff), db);
-          add(clip(above, (p) => -diff(p)), da);
+          add(
+            clip(above, (p) => -diff(p)),
+            da,
+          );
         }
       }
       if (plan > 1e6) out.push(volume / 1e12);

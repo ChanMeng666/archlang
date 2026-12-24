@@ -586,7 +586,7 @@ const openingCloses = (o: Level["openings"][number], tread: number): boolean =>
 
 /** A casing over less than this (µm², 1 mm²) of what stands under the slab above only touches it. */
 const TOUCH_UM2 = 1e6;
- /** Two edges this near (µm) one line are on it: each end was rounded to the micrometre. */
+/** Two edges this near (µm) one line are on it: each end was rounded to the micrometre. */
 const LEVEL_UM = 3;
 
 /** Ownership leaves the second of two joined stacks without its common side. Look
@@ -754,7 +754,7 @@ class Chimneys extends Map<Roof["ring"], Chimney[]> {
   readonly opened = new Map<Roof["ring"], Light[]>();
   /** What stands under the storey above, and its cuts (`SlabCuts`). */
   readonly atSlab: SlabCuts;
-  constructor(curveTolMm: number) {
+  constructor(curveTolMm?: number) {
     super();
     this.atSlab = new SlabCuts(curveTolMm);
   }
@@ -1140,10 +1140,11 @@ function laidSlab(lv: Level, below: Level | undefined, covering: readonly Overhe
   const proud = proudUnder(lv, covering, region, bottom - lv.elevation, cuts);
   const cut = roofCut(proud, 0);
   const split = cut.layer(pieces);
+  if (!retained.length) cut.record(lv, ledger, "slab", "slab");
   const foot = split.under.length && proud ? [...split.clear, ...proud.wedge(split.under)] : pieces;
   // A raised underside does not stop the walls below at the ordinary slab bottom.
   const overDoors = retained.map(({ bottom, parts }) => ({ bottom, ...cut.layer(parts) }));
-  cut.record(lv, ledger, "slab", "slab");
+  if (retained.length) cut.record(lv, ledger, "slab", "slab");
   return { ...split, bottom, proud, pieces, foot, ledger, clearDoors, overDoors };
 }
 
@@ -2464,7 +2465,9 @@ function levelNodes(
     // The lining and casing belong to the one door below, across both storeys.
     if (o.on?.top !== undefined) {
       const top = o.on.top;
-      return [{ o, t: host.thickness, head: Math.min(o.head, top), top, topAt: () => ({ height: top, under: "slab above" }) }];
+      return [
+        { o, t: host.thickness, head: Math.min(o.head, top), top, topAt: () => ({ height: top, under: "slab above" }) },
+      ];
     }
     const head = Math.min(o.head, hostTop(o) ?? o.head);
     const to = following.get(o.host);
@@ -4002,7 +4005,8 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   // on this storey or one above must stand clear of (card RM9.134).
   const guards: Guard[] = [];
   const top = scene.levels.length - 1;
-  const chimneys = new Chimneys(scene.params.curveTolMm);
+  const tol = scene.meta.params?.curveTolMm;
+  const chimneys = new Chimneys(typeof tol === "number" && Number.isFinite(tol) && tol > 0 ? tol : undefined);
   // Each storey's slab is asked for by the storey below too, which stops its walls at it.
   const slabCuts = new ThresholdCuts();
   const slabs = scene.levels.map((lv, i) => {

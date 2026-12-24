@@ -545,7 +545,8 @@ export function polygonsOf(rings: readonly Pt[][]): Polygon[] | null {
  * storeys can differ by the scene's curve tolerance, even at the same radius. */
 export const isSliver = (p: Polygon, curveTolMm: number): boolean =>
   2 * planArea([p]) <=
-  curveTolMm * MM *
+  curveTolMm *
+    MM *
     [p.outer, ...(p.holes ?? [])].flatMap(edgesOf).reduce((s, [a, b]) => s + Math.hypot(b[0] - a[0], b[1] - a[1]), 0);
 
 /** The plan area (µm²) of `polys`, their holes left out. */

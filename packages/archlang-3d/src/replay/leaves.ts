@@ -85,10 +85,12 @@ export function doorLeaves(mesh: Mesh3D, levels: Level[], nodes: Map<string, { g
   const ids = new Map<string, string>();
   const blocked = new Set<Opening>();
   const openings = new Map(
-    levels.flatMap((l, i) => l.openings.map((o) => {
-      if (o.on && (mesh.blockedLandings?.[l.level] || !clearLanding(o, l, levels[i + 1]))) blocked.add(o);
-      return [l.level + "/" + o.kind + "/" + o.id, o] as const;
-    })),
+    levels.flatMap((l, i) =>
+      l.openings.map((o) => {
+        if (o.on && (mesh.blockedLandings?.[l.level] || !clearLanding(o, l, levels[i + 1]))) blocked.add(o);
+        return [l.level + "/" + o.kind + "/" + o.id, o] as const;
+      }),
+    ),
   );
   for (const n of mesh.nodes) {
     if (n.kind !== "door" && n.kind !== "window") continue;
