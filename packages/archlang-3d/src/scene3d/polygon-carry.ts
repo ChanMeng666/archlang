@@ -86,17 +86,25 @@ const planeCorners = (r: Roof): number => (r.planes ?? []).reduce((n, p) => n + 
  * For that case, other outlines, holes and lap strips, pay for all crossings and stretches before cutting, as in proud.ts.
  * A cut that cannot resolve (`null`) concerns only this area. Only a refused charge (`undefined`) stops all polygon carries.
  */
-function cutArea(room: Polygon, parts: readonly Polygon[], cuts: RoofCuts): SlabSplit | null | undefined {
+function cutArea(
+  room: Polygon,
+  parts: readonly Polygon[],
+  cuts: RoofCuts,
+  local = false,
+): SlabSplit | null | undefined {
   if (parts.length > 1 && room.outer.length === 4 && !room.holes?.length) {
     const split = cuts.divide(room, parts);
     if (split) return split;
     if (cuts.refused) return undefined;
   }
-  if (!cuts.charge(parts.length + room.outer.length)) return undefined;
+  // A cheap height proof on a many-sided area must also be able to pay for the union.
+  // Stop before a refused charge in that case. Work already done stays on the meter.
+  const pay = (n: number) => (!local || n <= cuts.left) && cuts.charge(n);
+  if (!pay(parts.length + room.outer.length)) return local ? null : undefined;
   const edges = cornersOf([room]) + cornersOf(parts);
-  if (!cuts.charge(edges ** 2)) return undefined;
+  if (!pay(edges ** 2)) return local ? null : undefined;
   const crossed = crossingCount(room, parts, Math.sqrt(cuts.left) / 2);
-  if (!cuts.charge((edges + 2 * crossed) ** 2)) return undefined;
+  if (!pay((edges + 2 * crossed) ** 2)) return local ? null : undefined;
   const split = cutUnder(room, parts, "roof");
   return split?.clear.every((p) => tidyRings(p)) && split.under.every((p) => tidyRings(p)) ? split : null;
 }
@@ -119,9 +127,9 @@ function covers(room: Polygon, outlines: readonly Polygon[], cuts: RoofCuts): bo
 }
 
 /** Cut once against the union. Overlaps cannot pay for a gap elsewhere in the room. */
-function together(room: Polygon, parts: readonly Polygon[], cuts: RoofCuts): boolean | null | undefined {
+function together(room: Polygon, parts: readonly Polygon[], cuts: RoofCuts, local = false): boolean | null | undefined {
   if (parts.length < 2) return false;
-  const split = cutArea(room, parts, cuts);
+  const split = cutArea(room, parts, cuts, local);
   return split ? planArea(split.clear) <= FLOOR_OVERLAP_MIN_UM2 : split;
 }
 
@@ -255,6 +263,7 @@ function shapeTogether(
   parts: readonly Part[],
   cuts: RoofCuts,
   unresolved: Unresolved,
+  reserved: Set<Area>,
 ): boolean {
   const room = [f.polygon];
   const corners = cornersOf(room);
@@ -274,6 +283,7 @@ function shapeTogether(
     work += heightWork(s, corners);
   }
   if (work > cuts.left) {
+    reserved.add(f);
     unresolved(f, "heights");
     return true;
   }
@@ -291,8 +301,12 @@ function shapeTogether(
   }
   if (whole - sum > FLOOR_OVERLAP_MIN_UM2) return true;
   const outlines = rising.map(({ actor }) => actor.standing.outline);
-  const over = together(f.polygon, outlines, cuts);
+  // Reuse the union of the slopes checked at their corners for precedence.
+  // A proved cover and an unresolved cut both reserve the area. A gap still needs the other outlines.
+  const local = proved.size > 0;
+  const over = together(f.polygon, outlines, cuts, local);
   if (over === undefined) return false;
+  if (local && over !== false) reserved.add(f);
   if (over === null) unresolved(f, "union");
   if (!over) return true;
   for (let i = rising.length - 1; i >= 0 && rising.length > 2; i--) {
@@ -322,7 +336,13 @@ function shapeTogether(
  * polygon qualifies alone. Each part has to rise over this area, even if its ridge is higher somewhere else.
  * The candidate lists are bounded by the charged room/outline pairs. A refused height or cut aborts the building.
  */
-function shape(group: readonly Acting[], open: readonly Area[], cuts: RoofCuts, unresolved: Unresolved): boolean {
+function shape(
+  group: readonly Acting[],
+  open: readonly Area[],
+  cuts: RoofCuts,
+  unresolved: Unresolved,
+  reserved: Set<Area>,
+): boolean {
   if (!group.length) return true;
   for (const f of open) {
     const whole = planArea([f.polygon]);
@@ -350,7 +370,7 @@ function shape(group: readonly Acting[], open: readonly Area[], cuts: RoofCuts, 
     }
     // Even without overlaps these parts cannot cover the room. Avoid a height cut per part.
     if (covered || parts.length < 2 || whole - sum > FLOOR_OVERLAP_MIN_UM2) continue;
-    if (!shapeTogether(f, whole, parts, cuts, unresolved)) return false;
+    if (!shapeTogether(f, whole, parts, cuts, unresolved, reserved)) return false;
   }
   return true;
 }
@@ -435,7 +455,6 @@ function actingOn(
   const reported = new Set<Area>();
   const reserved = new Set<Area>();
   const unresolved: Unresolved = (area, step) => {
-    if (step === "heights") reserved.add(area);
     if (reported.has(area)) return;
     reported.add(area);
     ledger.push({
@@ -453,7 +472,7 @@ function actingOn(
     if (!outlines.length) return [...areas];
     const rest: T[] = [];
     for (const f of areas) {
-      // Do not retry an unaffordable joint cover for precedence or let a lower storey through.
+      // A joint cover already settled or reserved on this storey keeps lower roofs out.
       if (reserved.has(f)) continue;
       const covered = covers(f.polygon, outlines, cuts);
       if (covered === undefined) return undefined;
@@ -507,7 +526,7 @@ function actingOn(
         });
       }
     }
-    if (!shape(candidates, open, cuts, unresolved)) return undefined;
+    if (!shape(candidates, open, cuts, unresolved, reserved)) return undefined;
     // An overhang may shape only the undrawn floor, which is found after the rooms.
     const active = candidates.filter((a) => a.overhang || a.shapes.size);
     if (active.some((a) => !a.overhang)) groups.set(j, active);
@@ -525,7 +544,7 @@ function actingOn(
       if (!rest) return undefined;
       bare = rest;
     }
-    if (!shape(group, bare, cuts, unresolved)) return undefined;
+    if (!shape(group, bare, cuts, unresolved, reserved)) return undefined;
     for (const a of group) {
       if (a.shapes.size && (!lap(a, lv.floors, cuts) || !lap(a, undrawn, cuts))) return undefined;
     }

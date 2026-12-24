@@ -1098,8 +1098,8 @@ describe("which roofs are polygons, and what the comparisons cost", () => {
     expect(buildScene3D(storeys, { coreVersion: "unknown" }).levels[1]).not.toHaveProperty("carried");
   });
 
-  const corridorPlan = (width: number, mono = false, hallFirst = false) => {
-    const strips = Array.from({ length: 100 }, (_, i) => {
+  const corridorPlan = (width: number, mono = false, hallFirst = false, count = 100) => {
+    const strips = Array.from({ length: count }, (_, i) => {
       const strip = roofTo(width * i, width * (i + 1));
       return mono ? strip.replaceAll("ridge x", "rise down") : strip;
     });
@@ -1126,6 +1126,17 @@ describe("which roofs are polygons, and what the comparisons cost", () => {
     if (!r.ok) throw new Error(r.refusal.message);
     expect(r.scene.levels[1]?.carried?.map((c) => c.roof)).toEqual(Array.from({ length: 101 }, (_, i) => i));
     expect(r.scene.meta.assumptions.filter((a) => a.rule.startsWith("roof-polygon-carry"))).toEqual([]);
+  }, 30_000);
+
+  it("pays for the corridor union once and keeps the store when even one cut would cost too much", () => {
+    const once = adaptPlan(corridorPlan(60, false, false, 150), { world: WORLD });
+    const past = adaptPlan(corridorPlan(45, false, true, 200), { world: WORLD });
+    if (!once.ok || !past.ok) throw new Error("expected both corridor plans to resolve");
+    expect(once.scene.levels[1]?.carried).toHaveLength(151);
+    expect(past.scene.levels[1]?.carried?.map((c) => c.roof)).toEqual([0]);
+    expect(past.scene.meta.assumptions.filter((a) => a.rule.startsWith("roof-polygon-carry"))).toMatchObject([
+      { rule: UNRESOLVED, field: "coverage(L2)", value: { room: "hall", step: "union" } },
+    ]);
   }, 30_000);
 
   it.each([true, false])(
