@@ -4,7 +4,7 @@
  * built bundle and `wrangler dev` are exercised by `scripts/smoke.mjs --site mcp`; this suite pins
  * the contract without a build.
  */
-import { webcrypto } from "node:crypto";
+import { createHash, webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,7 +13,7 @@ import { encodePlanHash } from "../../../src/cli/share-codec.mjs";
 import { compile, ERROR_CATALOG } from "../../../src/index.js";
 import { HOSTED_REFUSAL_FIXES } from "../src/hosted-fixes.js";
 import { INSTRUCTIONS, RESOURCE_DEFS, TOOL_ANNOTATIONS } from "../../mcp/src/tools.js";
-import { connect } from "../../mcp/test/helpers.js";
+import { connect, guidePlan } from "../../mcp/test/helpers.js";
 import { resourcePaths } from "../scripts/resource-paths.mjs";
 import {
   FRESH,
@@ -81,6 +81,8 @@ async function rpc(method: string, params: unknown = {}): Promise<Record<string,
   return msg.result;
 }
 const toolText = (result: Record<string, any>) => JSON.parse(result.content.find((c: any) => c.type === "text").text);
+
+const sha256 = (text: string) => createHash("sha256").update(text, "utf8").digest("hex");
 
 const STUDIO = read("examples/studio.arch");
 const TINY = 'plan "Smoke" {\n  room at (0,0) size 4000x3000 label "Room"\n}\n';
@@ -267,6 +269,55 @@ describe("hosted MCP over Streamable HTTP", () => {
     expect(wrong).toMatchObject({ ok: false, error_kind: "arguments", reason: "unknown" });
   });
 
+  it("edit answers as the stdio server does, a widening and each refusal (card AF13)", async () => {
+    const source = guidePlan();
+    const base = {
+      source,
+      expected_hash: sha256(source),
+      room: "r_hall",
+      set: "size.w=3200",
+      old: "3000",
+      via: "split",
+    };
+    const stdio = await connect();
+    const outs = [];
+    for (const args of [
+      { ...base, lock: ["r_main", "w_main"] },
+      { ...base, lock: ["r_main", "d_front", "door_2"] }, // one of each: unchanged, changed, unchecked
+      { ...base, lock: ["r_hall"] },
+      { ...base, old: "2900" },
+      { ...base, source: `# another draft\n${source}` },
+      { ...base, lock: ["r_main", "w_main"] }, // the refusals spent nothing
+    ]) {
+      const hosted = await rpc("tools/call", { name: "edit", arguments: args });
+      expect(hosted.content).toEqual((await stdio.callTool({ name: "edit", arguments: args })).content);
+      outs.push(toolText(hosted));
+    }
+    expect(outs.map((o) => o.reason ?? o.source)).toEqual([
+      source.replace("let split = 3000", "let split = 3200"),
+      "lock-changed",
+      "lock-changed",
+      "changed-number",
+      "changed-draft",
+      outs[0].source,
+    ]);
+    expect(outs[0].locks).toMatchObject({ unchanged: ["r_main", "w_main"], changed: [], unchecked: [] });
+    expect(outs[1].locks).toMatchObject({ unchanged: ["r_main"], changed: ["d_front"], unchecked: ["door_2"] });
+  });
+
+  it("edit returns no plan over the source cap, which the next call here would refuse", async () => {
+    const plan = 'plan "A" {\n  room id=a at (0,0) size 900x3000\n}\n#';
+    const edited = async (bytes: number) => {
+      const source = plan + "x".repeat(bytes - plan.length);
+      const args = { source, expected_hash: sha256(source), room: "a", set: "size.w=1000", old: "900" };
+      return toolText(await rpc("tools/call", { name: "edit", arguments: args }));
+    };
+    expect((await edited(SOURCE_CAP_BYTES - 1)).source.length).toBe(SOURCE_CAP_BYTES);
+    const over = await edited(SOURCE_CAP_BYTES);
+    expect(over).toMatchObject({ ok: false, error_kind: "arguments", written: false, reason: "source-too-large" });
+    expect(over).not.toHaveProperty("source");
+  });
+
   it("read_me explains the server: its caps, its images, and what it keeps", async () => {
     const text = (await rpc("tools/call", { name: "read_me", arguments: {} })).content[0].text as string;
     expect(text).toContain(`${ORIGIN}/svg/`);
@@ -354,6 +405,7 @@ describe("the input cap: a Diagnostic envelope before any compile work, never a 
       "suggest",
       "link",
       "impact",
+      "edit",
       "reroll",
       "fmt",
       "ast",
