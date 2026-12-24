@@ -266,9 +266,12 @@ export function arcTessellate(arc: Arc): Point[] {
   return out;
 }
 
-/** A concentric arc `delta` mm outward (`+` = away from the centre). */
+/**
+ * A concentric arc `delta` mm outward (`+` = away from the centre). Inward it goes no further than the
+ * centre: the inner face of a curve tighter than half its wall's thickness is that point (`r` 0).
+ */
 export function arcOffset(arc: Arc, delta: number): Arc {
-  const r = arc.r + delta;
+  const r = Math.max(0, arc.r + delta);
   const push = (p: Point): Point => {
     const vx = p.x - arc.center.x;
     const vy = p.y - arc.center.y;

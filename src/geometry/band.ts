@@ -619,10 +619,12 @@ export function wallBand(
     const a = finish(outEdges);
     const b = finish(inEdges);
     if (a.length === 0 || b.length === 0) return [a, b].filter((l) => l.length > 0);
-    // Outer = the larger area; then force outer positive and hole negative, so nonzero
-    // filling gives a wall ring a real hole however the author wound the wall.
+    // Outer = the larger area, forced positive, so nonzero filling gives a wall ring a real
+    // hole however the author wound the wall.
     const [outer, hole] = Math.abs(loopArea(a)) >= Math.abs(loopArea(b)) ? [a, b] : [b, a];
-    return [loopArea(outer) > 0 ? outer : reverseLoop(outer), loopArea(hole) < 0 ? hole : reverseLoop(hole)];
+    // Both turn over together, since the inner loop runs the other way of itself. Where the ring is so
+    // narrow that its inner face turned inside out it runs the outer's way: it is solid, not a hole.
+    return loopArea(outer) > 0 ? [outer, hole] : [reverseLoop(outer), reverseLoop(hole)];
   }
 
   // Open run: extend the two end faces by h along their own tangents (the square cap
@@ -632,8 +634,8 @@ export function wallBand(
   // run between the two calls would emit the un-extended face and lose the far cap.
   // An end another wall's end meets stops on the corner's face instead (`./corners.ts`).
   const sideRun = (side: { faces: Face[]; bevels: Map<number, boolean> }, at: "plus" | "minus"): Edge[] => {
-    const head = capEnd(side.faces, "start", h, ends?.start?.[at]);
-    const tail = capEnd(side.faces, "end", h, ends?.end?.[at]);
+    const head = capEnd(side.faces, "start", h, first.arc, ends?.start?.[at]);
+    const tail = capEnd(side.faces, "end", h, last.arc, ends?.end?.[at]);
     return [...head, ...sideRunEdges(side.faces, side.bevels), ...tail];
   };
   const plusEdges = sideRun(plus, "plus");
@@ -658,12 +660,13 @@ export function wallBand(
  * reproduces `segmentRectangle`'s four points exactly and adds no fifth edge. An ARC
  * face cannot be extended along itself, so the cap becomes a short straight tail of
  * length `h` along the end tangent: the same two cap POINTS `arcBandRing` computes, with
- * a real arc between them instead of a dragged first chord.
+ * a real arc between them instead of a dragged first chord. Where the inner face has
+ * shrunk to the centre it has no tangent, and the wall's own `curve` gives it.
  *
  * `to` is where the face runs instead when another wall's end meets this one, always on a line face
  * (`./corners.ts` joins straight ends only).
  */
-function capEnd(faces: Face[], which: "start" | "end", h: number, to?: Point): Edge[] {
+function capEnd(faces: Face[], which: "start" | "end", h: number, curve: Arc | undefined, to?: Point): Edge[] {
   const idx = which === "start" ? 0 : faces.length - 1;
   const f = faces[idx]!;
   if (f.t === "line") {
@@ -671,11 +674,12 @@ function capEnd(faces: Face[], which: "start" | "end", h: number, to?: Point): E
     else faces[idx] = { ...f, b: to ?? along(f.b, f.d, h) };
     return [];
   }
+  const own = f.arc.r > 0 || !curve ? f.arc : curve;
   if (which === "start") {
-    const t = arcTangentAt(f.arc, f.arc.a);
+    const t = arcTangentAt(own, own.a);
     return [{ t: "line", a: along(f.arc.a, t, -h), b: f.arc.a }];
   }
-  const t = arcTangentAt(f.arc, f.arc.b);
+  const t = arcTangentAt(own, own.b);
   return [{ t: "line", a: f.arc.b, b: along(f.arc.b, t, h) }];
 }
 
