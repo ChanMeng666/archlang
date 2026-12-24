@@ -1,7 +1,8 @@
 """How other CAD programs read ArchLang's DXF: `python -I dxf_readback.py <mode> <manifest.json> ...`.
 
 `scripts/check-dxf.ts` writes the manifest, one row per page: the DXF as `toDxf` writes it, the SVG the
-compiler drew, and the scale the plan is drawn at (from `describe()`). Three modes:
+compiler drew, the scale and the independent per-storey dimension, room and text expectations.
+Check the original model space before an audit can repair it. Three modes:
 
 `check <manifest> [<report-dir>]`: the file as a strict reader takes it. ezdxf reads it strictly and its
 audit finds nothing to fix; `recover` finds no error; every LAYER carries a lineweight (370) a DXF
@@ -127,6 +128,10 @@ def first(messages, n=3):
 
 def check_layers(name, path, fails):
     header, layers, used = raw_facts(path)
+    if header.get("$ACADVER") != "AC1015":
+        fails.append(f"{name}: $ACADVER must be AC1015 (AC1027+ is outside the writer contract)")
+    if header.get("$INSUNITS", "").strip() != "4":
+        fails.append(f"{name}: $INSUNITS must be 4 (mm)")
     lwdisplay = header.get("$LWDISPLAY")
     if lwdisplay is None or lwdisplay.strip() != "1":
         fails.append(f"{name}: $LWDISPLAY is {lwdisplay and lwdisplay.strip()}, not 1: a CAD program shows every line one width")
@@ -266,6 +271,134 @@ def check_hatches(name, doc, fails, row):
     return len(pattern), heaviest
 
 
+def point(p):
+    return p.x, p.y
+
+
+def check_dimensions(name, space, expected, fails):
+    """Keep repeated dimensions and zero counts. Compare stations before looking at a measurement."""
+    want = Counter()
+    spans = {}
+    for d in expected:
+        key = (tuple(d["a"]), tuple(d["b"]), tuple(d["line"]), tuple(d["text_at"]), d["angle"], d["override"])
+        want[key] += 1
+        spans[key] = d["mm"]
+    got = Counter()
+    for entity in space.query("DIMENSION"):
+        d = entity.dxf
+        if entity.dimtype != 0 or d.layer != "A-ANNO-DIMS":
+            fails.append(f"{name}: wrong DIMENSION type or layer at {d.handle}: {entity.dimtype}, {d.layer}")
+            continue
+        key = (point(d.defpoint2), point(d.defpoint3), point(d.defpoint), point(d.text_midpoint),
+               d.angle, ezdxf.decode_dxf_unicode(d.get("text", "")))
+        got[key] += 1
+        if key not in want:
+            continue
+        a, b = key[:2]
+        if a == b:
+            print(f"{name}: unchecked DIMENSION {d.handle}, stations collapse at four decimals ({spans[key]} mm)")
+            continue
+        # The facade points can lie off the baseline. ezdxf projects their separation
+        # onto group 50. Each point and the angle can move half a last place.
+        tolerance = math.sqrt(2) * 0.0001 + math.dist(a, b) * math.radians(0.00005)
+        measured = entity.get_measurement()
+        for mm in (measured, d.get("actual_measurement", measured)):
+            if not math.isclose(mm, spans[key], rel_tol=0, abs_tol=tolerance):
+                fails.append(f"{name}: wrong DIMENSION measurement at {d.handle}: {mm} vs {spans[key]} mm")
+                break
+    if want != got:
+        fails.append(f"{name}: DIMENSION multiset mismatch, missing {list((want - got).items())[:1]},"
+                     f" extra {list((got - want).items())[:1]}")
+
+
+def ring_area(points):
+    """Signed triangles relative to a local origin, plus the circular segment of each bulge."""
+    x0, y0, _ = points[0]
+    terms = []
+    for (x, y, bulge), (u, v, _) in zip(points, points[1:] + points[:1]):
+        terms.append(((x - x0) * (v - y0) - (u - x0) * (y - y0)) / 2)
+        if bulge:
+            angle = 4 * math.atan(bulge)
+            radius = ezdxf.math.bulge_radius((x, y), (u, v), bulge)
+            terms.append(radius * radius * (angle - math.sin(angle)) / 2)
+    return abs(math.fsum(terms)) / 1_000_000
+
+
+def check_loops(name, space, expected, fails):
+    rooms = {r["id"]: r for r in expected}
+    for line in space:
+        if line.dxf.layer != "A-AREA":
+            continue
+        if line.dxftype() != "LWPOLYLINE" or not line.closed or not line.has_xdata("ARCHLANG"):
+            fails.append(f"{name}: expected a closed A-AREA polyline with ARCHLANG XDATA")
+            continue
+        try:
+            data = json.loads("".join(t.value for t in line.get_xdata("ARCHLANG") if t.code == 1000))
+            if not isinstance(data, list) or len(data) != 2 or not all(isinstance(v, str) for v in data):
+                raise ValueError("expected [id, label]")
+        except ValueError as error:
+            fails.append(f"{name}: invalid A-AREA XDATA ({error})")
+            continue
+        key, label = data
+        room = rooms.pop(key, None)
+        if room is None or room.get("label", "") != label:
+            fails.append(f"{name}: unexpected, repeated or mislabelled A-AREA {key}")
+            continue
+        pts = list(line.get_points("xyb"))
+        if len(pts) < 2 or any(p[:2] == q[:2] and p[2] for p, q in zip(pts, pts[1:] + pts[:1])):
+            fails.append(f"{name}: collapsed A-AREA or arc endpoints for {key}")
+            continue
+        area = ring_area(pts)
+        target = room["area_m2"]
+        # describe rounds to 0.01 m². Also use its unrounded vertices on small straight
+        # rooms where that rounding alone could exceed the relative error bound.
+        if not math.isclose(area, target, rel_tol=0, abs_tol=0.005000001):
+            fails.append(f"{name}: wrong A-AREA for {key}: {area} vs {target} m²")
+        if not room.get("floor_circle") and not room.get("floor_arcs"):
+            source = [(p["x"], -p["y"], 0) for p in room["floor_polygon"]]
+            exact = ring_area(source)
+            if exact > 0 and (line.has_arc or not abs(area - exact) < 0.001 * exact):
+                fails.append(f"{name}: A-AREA relative error >= 0.1% for {key}: {area} vs {exact} m²")
+            if not target or abs(exact - target) >= 0.001 * target:
+                print(f"{name}: unchecked relative to rounded area for {key}, compared with describe polygon")
+            elif not abs(area - target) < 0.001 * target:
+                fails.append(f"{name}: A-AREA relative error >= 0.1% for {key}: {area} vs {target} m²")
+    if rooms:
+        fails.append(f"{name}: missing A-AREA loops {sorted(rooms)}")
+
+
+def check_area_text(name, space, expected, fails):
+    # Match the figure at the room's own fitted anchor, not an equal schedule cell or
+    # another room's label. The localized legend states the basis, the figure carries m².
+    stamps = Counter()
+    notes = []
+    for e in space.query("TEXT"):
+        text = ezdxf.decode_dxf_unicode(e.dxf.text)
+        if e.dxf.layer == "A-ANNO-TEXT":
+            stamps[(point(e.dxf.align_point), text)] += 1
+            if e.dxf.halign == 0 and (text == expected["basis"] or text.startswith("Room areas ")):
+                notes.append(text)
+    if notes != ([expected["basis"]] if expected["needsNote"] else []):
+        fails.append(f"{name}: wrong area basis note {notes}")
+    for stamp in expected["stamps"]:
+        key = (tuple(stamp["at"]), stamp["text"])
+        if not stamps[key]:
+            fails.append(f"{name}: wrong area stamp for {stamp['id']}, expected {key}")
+        else:
+            stamps[key] -= 1
+
+
+def check_model(row, doc, fails):
+    name = row["name"]
+    if doc.dxfversion != "AC1015" or doc.units != 4:
+        fails.append(f"{name}: effective version/units {doc.dxfversion}/{doc.units}, expected AC1015/4")
+    expected = row["expected"]
+    space = doc.modelspace()
+    check_dimensions(name, space, expected["dimensions"], fails)
+    check_loops(name, space, expected["rooms"] if row["roomAreas"] else [], fails)
+    check_area_text(name, space, expected, fails)
+
+
 def check_one(row, fails):
     name, path = row["name"], row["dxf"]
     try:
@@ -273,6 +406,10 @@ def check_one(row, fails):
     except Exception as e:  # noqa: BLE001 - any refusal is the finding
         fails.append(f"{name}: ezdxf refuses the file: {type(e).__name__}: {e}")
         return 0, None
+    started = time.monotonic()
+    check_model(row, doc, fails)
+    row["model_ms"] = 1000 * (time.monotonic() - started)
+    row["entities"] = len(doc.modelspace())
     patterns = check_hatches(name, doc, fails, row)
     audit = doc.audit()
     if audit.errors:
@@ -434,6 +571,9 @@ def mode_check(manifest, out_dir):
         f"ezdxf {ezdxf.__version__}: {len(rows)} drawings read strictly, audited and recovered;"
         f" {patterns} pattern HATCH ({time.monotonic() - start:.0f} s)"
     )
+    if rows:
+        largest = max(rows, key=lambda r: r["entities"])
+        print(f"Largest model space: {largest['name']}, {largest['entities']} entities checked in {largest['model_ms']:.2f} ms")
     densest = max(((h, n) for n, h in heaviest.items()), default=None)
     if densest:
         (segments, name, layer), page = densest
