@@ -323,7 +323,7 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
   //
   // The split's caps (card RM9.130) likewise: the largest storey is `offWall300` again, 337,396 units,
   // and no plan's storeys sum past it, so the whole cap is the storey's own.
-  it("each cap is at least ten times the largest count of the corpus", () => {
+  it("each cap is at least ten times the largest count of the corpus", async () => {
     let joinery = 0;
     let tags = 0;
     let split = 0;
@@ -354,12 +354,20 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
         ms.reduce((n, m) => n + m.used[1]!, 0),
       );
     };
-    for (const f of corpusFiles({ absolute: true }))
+    for (const f of corpusFiles({ absolute: true })) {
       take(storeys(readFileSync(f, "utf8"), [0, 0], worldFor(dirname(f))));
-    for (const p of workCountPlans()) take(storeys(p.src, [0, 0], p.world));
+      await yieldToEventLoop();
+    }
+    for (const p of workCountPlans()) {
+      take(storeys(p.src, [0, 0], p.world));
+      await yieldToEventLoop();
+    }
     expect(joinery, "no corpus plan joins walls").toBeGreaterThan(0);
     expect(tags, "no corpus plan tags an opening").toBeGreaterThan(0);
-    for (const src of [comb(200), offWall300(), crowded900(), tower24()]) take(storeys(src));
+    for (const src of [comb(200), offWall300(), crowded900(), tower24()]) {
+      take(storeys(src));
+      await yieldToEventLoop();
+    }
     expect(joinery).toBeGreaterThanOrEqual(2_458_404);
     expect(tags).toBeGreaterThan(200_000);
     expect(joineryTotal).toBeGreaterThanOrEqual(3_491_280);
