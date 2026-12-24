@@ -472,7 +472,9 @@ rooms. The source has to agree too: all of the edit has to stand inside the one 
 its position included. `impact()` gives the lock, the new findings and what it could not tell; its
 `ok` says that the comparison ran, not that a lock held.
 
-**What a lock protects.** The one element it names, not what stands in it.
+**What a lock protects.** The one element it names, not what stands in it. The host holds a locked id
+to more than `impact()`'s lock does: every resolved field on every storey, so a new label or a deleted
+`clear` on a locked bed is refused as well.
 
 - With only the room `r_bed2` locked, and both sets granted, the shared edit passes: the room is as it
   was and its bed is wider. Lock the bed and the nightstands.
@@ -480,15 +482,23 @@ its position included. `impact()` gives the lock, the new findings and what it c
   host answers `unknown`: it does not take the second piece before for the second piece after. The
   walk writes `near`, `bed` and `far` on them in memory; the example's files stay as they are.
 - `impact()` checks a lock on the lowest storey only. A locked id that also stands on another storey
-  is held there by the comparison above. An id that stands only above the lowest storey is refused.
+  is held there by the host's own comparison. An id that stands only above the lowest storey is refused.
 
 **Old text and writing.** An edit names the text it replaces. Text that is gone, or stands more than
 once, is refused; the host never takes the first or the nth. `commit()` reads every file the plan
 reads again and writes nothing if one of them differs, an import the edit does not touch included.
-It writes one file, once. `revert()` puts that file back, under the same check. The check and the write are
+It writes one file, once; `folderStore()` writes a temporary file beside it and renames that, so a write
+that fails leaves the plan as it was. `revert()` puts that file back, under the same check. The check and the write are
 two steps: a host with several writers has to hold its own lock around them.
 
 The compiler's `edit()` changes a room's width and refuses a plan with an `import`, so it is no way
-to do this. Not covered: a set placed inside an `if`, a `for` or another component cannot be granted
-alone (`outside-statement`), and pieces made by a `for` cannot have ids of their own, so a change to
-them stays `unknown`.
+to do this.
+
+Not covered:
+
+- A set placed inside an `if`, a `for` or another component cannot be granted alone
+  (`outside-statement`). One inside a `zone` can.
+- Pieces made by a `for` cannot have ids of their own, so a change to them may stay `unknown`.
+- A wall that `walls from rooms` draws between a room of a granted set and one of the plan's own rooms,
+  or around the whole plan, belongs to neither: a grant for the set does not cover it
+  (`outside-scope`).

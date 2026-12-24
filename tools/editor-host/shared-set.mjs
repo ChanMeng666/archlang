@@ -1,7 +1,8 @@
 // Widen one placed set, or the shared component behind it. Run with node shared-set.mjs.
 // The host issues the grant and applies the edit. What an edit reached is read from the resolved plans, on
 // every storey, never from the number of source lines it touched. The command itself writes nothing.
-import { readFileSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual as same } from "node:util";
@@ -21,7 +22,18 @@ export function folderStore(dir) {
       if (!Buffer.from(text, "utf8").equals(bytes)) throw new Error(`${path} is not UTF-8`);
       return text;
     },
-    write: (path, text) => writeFileSync(join(dir, path), text),
+    /** The whole file or none of it: a write that stops part way never reaches the plan. */
+    write(path, text) {
+      const target = realpathSync(join(dir, path));
+      const draft = `${target}.${randomUUID()}.tmp`;
+      try {
+        writeFileSync(draft, text, { flag: "wx", mode: statSync(target).mode });
+        renameSync(draft, target);
+      } catch (error) {
+        rmSync(draft, { force: true });
+        throw error;
+      }
+    },
   };
 }
 
@@ -101,7 +113,8 @@ function statement({ entry, files }, scope) {
   const bodies = storeys.length
     ? storeys.filter((s) => s.level === scope.level).map((s) => s.body)
     : [plan?.body ?? []];
-  const found = bodies.flat().filter((s) => s.kind === "place" && s.alias === scope.instance);
+  const zoned = (body) => body.flatMap((s) => (s.kind === "zone" ? zoned(s.body) : [s]));
+  const found = bodies.flatMap(zoned).filter((s) => s.kind === "place" && s.alias === scope.instance);
   return found.length === 1 && found[0].span ? { file: entry, span: found[0].span } : undefined;
 }
 
@@ -118,14 +131,17 @@ function onlyThatStatement(parent, candidate, scope) {
 
 const isSpan = (v) => typeof v?.start === "number" && typeof v.end === "number";
 
-/** A value of the resolved plan without its places in the source text: those shift with every edit. */
-function bare(value) {
+/** A value of the resolved plan without its places in the source text: those shift with every edit. A
+ *  `line` that is not a number is geometry (a roof's datum, a dormer's cheek) and stays. */
+export function bare(value) {
   if (Array.isArray(value)) return value.map(bare);
   if (value === null || typeof value !== "object") return value;
   return Object.fromEntries(
     Object.entries(value)
       .filter(
-        ([key, v]) => key !== "line" && !(/spans?$/i.test(key) && (Array.isArray(v) ? v.every(isSpan) : isSpan(v))),
+        ([key, v]) =>
+          !(key === "line" && typeof v === "number") &&
+          !(/spans?$/i.test(key) && (Array.isArray(v) ? v.every(isSpan) : isSpan(v))),
       )
       .map(([key, v]) => [key, bare(v)]),
   );
@@ -152,12 +168,10 @@ function differences(before, after) {
   const rows = [];
   for (const level of new Set([...before.storeys, ...after.storeys].map((s) => s.level))) {
     const [was, now] = [before, after].map((side) => {
-      const {
-        elements = [],
-        walls = [],
-        instances = [],
-        ...rest
-      } = side.storeys.find((s) => s.level === level)?.ir ?? {};
+      const { drawn, ...ir } = side.storeys.find((s) => s.level === level)?.ir ?? {};
+      const { elements: standing, walls: up, instances = [], ...rest } = ir;
+      // Only a storey with a wall to demolish has `drawn`. It lists that wall as well as all the others.
+      const { elements = [], walls = [] } = drawn ?? { elements: standing, walls: up };
       const items = new Map();
       for (const [kind, list] of [
         ["", elements],
@@ -177,10 +191,13 @@ function differences(before, after) {
   return rows;
 }
 
+/** The id a row stands for, without the word that tells a wall or a placed set from an element. */
+const named = (row) => row.id.replace(/^(wall|instance) /, "");
+
 const UNKNOWN = new Set(["cannot-resolve", "lock-unchecked", "lock-refused", "unattributed", "ids-not-compared"]);
 
 /** Everything one edit does, against one scope and the ids that must not change. */
-function inspect(parent, edits, scope, protect) {
+function inspect(parent, edits, scope, protect, compare) {
   const { candidate, writes, reasons } = applyEdits(parent, edits);
   const done = (data = {}) => ({
     answer: reasons.length === 0 ? "in-scope" : reasons.every((r) => UNKNOWN.has(r.code)) ? "unknown" : "refused",
@@ -204,24 +221,24 @@ function inspect(parent, edits, scope, protect) {
 
   const changed = differences(before, after);
   const allowed = reaches(scope);
-  const outside = changed.filter(
-    (row) =>
-      !allowed.some(
-        ({ level, instance }) =>
-          level === row.level && (row.id.startsWith(`${instance}.`) || row.id === `instance ${instance}`),
-      ),
-  );
+  // A wall drawn from two rooms is named by both, `a|b`: it is in scope only when both rooms are.
+  const outside = changed.filter((row) => {
+    const sets = allowed.filter((a) => a.level === row.level).map((a) => a.instance);
+    const within = (id) => sets.some((set) => id.startsWith(`${set}.`));
+    return !sets.some((set) => row.id === `instance ${set}`) && !named(row).split("|").every(within);
+  });
   if (outside.length) reasons.push({ code: "outside-scope", rows: outside });
 
-  const report = impact(parent.files[parent.entry], candidate.files[candidate.entry], {
+  const report = compare(parent.files[parent.entry], candidate.files[candidate.entry], {
     beforeWorld: before.world,
     world: after.world,
     lock: protect,
   });
   const { lock } = report;
-  // The compiler's lock reads the lowest storey. The rows above hold the others.
+  // The compiler's lock lets a new label pass and reads the lowest storey only. A protected id is held to
+  // more here: every resolved field, on every storey.
   const failed = new Set(lock.violations.map((v) => v.id));
-  for (const { id } of changed) if (lock.lowest_only?.includes(id)) failed.add(id);
+  for (const row of changed) if (protect.includes(named(row))) failed.add(named(row));
   if (failed.size) reasons.push({ code: "lock-changed", ids: [...failed] });
   if (lock.refused.length) reasons.push({ code: "lock-refused", ids: lock.refused.map((r) => r.id) });
   if (!lock.checked) reasons.push({ code: "lock-unchecked" });
@@ -252,8 +269,9 @@ function inspect(parent, edits, scope, protect) {
  * - `protect`: ids that must not change, checked on every storey.
  * - `choose`: whether the host may take a draft that passes as the next one. Without it every draft is a trial.
  * - `write`: whether a chosen draft may go into the store.
+ * - `compare`: the package's `impact()`, or a stand-in for a comparison that did not finish.
  */
-export function openGrant(original, { scope, protect = [], choose = false, write = false }) {
+export function openGrant(original, { scope, protect = [], choose = false, write = false, compare = impact }) {
   const parent = structuredClone(original);
   const kept = structuredClone({ scope, protect, choose, write });
   const made = new WeakMap();
@@ -262,10 +280,10 @@ export function openGrant(original, { scope, protect = [], choose = false, write
 
   /** `local` is another way to do the same, `{ scope, edits }`: offered when this one goes too far, never chosen. */
   function propose(edits, local) {
-    const result = inspect(parent, structuredClone(edits), kept.scope, kept.protect);
+    const result = inspect(parent, structuredClone(edits), kept.scope, kept.protect, compare);
     if (result.answer === "in-scope") result.answer = kept.choose === true ? "next-draft" : "try-only";
     else if (local) {
-      const other = inspect(parent, structuredClone(local.edits), local.scope, kept.protect);
+      const other = inspect(parent, structuredClone(local.edits), local.scope, kept.protect, compare);
       result.alternative = other.answer === "in-scope" ? { needs: structuredClone(local.scope), ...other } : null;
     }
     // Kept apart from what is handed out, which the caller can change.

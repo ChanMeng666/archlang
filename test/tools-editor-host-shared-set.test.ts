@@ -3,13 +3,14 @@
  * edit reached is read from the resolved plans on every storey. Each proposal resolves each side once more
  * than `impact()` does.
  */
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
 import { edit, impact, makeVirtualWorld } from "../src/index.js";
 import {
+  bare,
   folderStore,
   localEdit,
   localScope,
@@ -122,6 +123,39 @@ suite("what a lock protects", () => {
     expect(ids(reason(result, "unattributed")!.rows!)).toEqual(["3 main_set.double_bed_2", "3 main_set.nightstand_3"]);
     // Without the lock it is still unknown which piece is which.
     expect(codes(openGrant(shipped, { scope: localScope }).propose(localEdit))).toEqual(["unattributed"]);
+  }, 30_000);
+
+  it("a locked piece is held to every field, also where the compiler's lock passes", () => {
+    const grant = openGrant(kit, { scope: sharedScope, protect: ["bed2_set.bed"], choose: true });
+    const bed = "size 2000 x bw rotate 270";
+    const label = grant.propose([{ file: SETS, old: bed, new: `${bed} label "King"` }]);
+    expect(label.lock.ok).toBe(true);
+    expect(label).toMatchObject({ answer: "refused", reasons: [{ code: "lock-changed", ids: ["bed2_set.bed"] }] });
+    const roomy = withText(kit, SETS, (t) => t.replace(bed, `${bed} clear front 600`));
+    const clear = openGrant(roomy, { scope: sharedScope, protect: ["bed2_set.bed"], choose: true }).propose([
+      { file: SETS, old: " clear front 600", new: "" },
+    ]);
+    expect(clear.lock.ok).toBe(true);
+    expect(clear).toMatchObject({ answer: "refused", reasons: [{ code: "lock-changed", ids: ["bed2_set.bed"] }] });
+  }, 30_000);
+
+  it("a comparison that did not finish is no pass", () => {
+    const partial = (change: (report: ReturnType<typeof impact>) => object) =>
+      openGrant(kit, {
+        scope: localScope,
+        protect: secondBedroom,
+        choose: true,
+        compare: (...args: Parameters<typeof impact>) => change(impact(...args)),
+      }).propose(localEdit);
+    expect(partial((report) => report).answer).toBe("next-draft");
+    expect(partial((report) => ({ ...report, lock: { ...report.lock, ok: false, checked: false } }))).toMatchObject({
+      answer: "unknown",
+      reasons: [{ code: "lock-unchecked" }],
+    });
+    expect(partial((report) => ({ ...report, id_deltas: { status: "undecided", reason: "budget" } }))).toMatchObject({
+      answer: "unknown",
+      reasons: [{ code: "ids-not-compared" }],
+    });
   }, 30_000);
 
   it("the ids are all that the named plan adds", () => {
@@ -282,6 +316,77 @@ suite("a scope is read from the resolved plan", () => {
       expect(all.reasons).toEqual([{ code: "lock-changed", ids: ["two.bed"] }]);
     }, 30_000);
 
+  const small = (body: string): Kit => ({
+    entry: "a.arch",
+    files: { "a.arch": `plan "Small" {\n  units mm\n${body}\n}\n` },
+  });
+  const one = { kind: "instance", level: null, instance: "s" };
+  const table = "  component c(w) { furniture table id=t at (0,0) size w x 900 }";
+  const hall = `  room id=a at (0,0) size 14000x14000 label "A"`;
+  for (const [name, body, rows] of [
+    [
+      "a wall of the set",
+      `  component c(w) { wall partition id=w thickness 100 { (0,0) (w,0) } }\n${hall}\n  place c(2000) as s at (3000,3000)`,
+      ["null s.w", "null wall s.w"],
+    ],
+    [
+      "a set inside the set",
+      `${table.replace(" c(", " d(")}\n  component c(w) { place d(w) as n at (w,0) }\n${hall}\n  place c(2000) as s at (3000,3000)`,
+      ["null instance s.n", "null s.n.t"],
+    ],
+    [
+      "a storey with a wall to demolish",
+      `${table}\n${hall}\n  place c(2000) as s at (3000,3000)\n  wall partition id=old thickness 100 status demolish { (9000,9000) (12000,9000) }`,
+      ["null s.t"],
+    ],
+    ["a set in a zone", `${table}\n${hall}\n  zone z {\n    place c(2000) as s at (3000,3000)\n  }`, ["null s.t"]],
+  ] as const)
+    it(`a grant for one set covers ${name}`, () => {
+      const result = openGrant(small(body), { scope: one, choose: true }).propose([
+        { file: "a.arch", old: "c(2000)", new: "c(2500)" },
+      ]);
+      expect(result).toMatchObject({ answer: "next-draft", reasons: [] });
+      expect(ids(result.changed)).toEqual(rows);
+    }, 30_000);
+
+  it("a wall between two sets is in no one set's grant, and a demolished one is compared", () => {
+    const rooms = small(`  component c(d) { room id=r at (0,0) size 3000 x d label "R" }
+  place c(3000) as s at (0,0)
+  place c(4000) as u at (3000,0)
+  walls from rooms exterior 200 partition 100`);
+    const edits = [{ file: "a.arch", old: "c(3000) as s", new: "c(2500) as s" }];
+    const result = openGrant(rooms, { scope: one, choose: true }).propose(edits);
+    expect(ids(reason(result, "outside-scope")!.rows!).some((id) => id.includes("s.r|u.r"))).toBe(true);
+    const old = small(
+      `${table}\n${hall}\n  place c(2000) as s at (3000,3000)\n  wall partition id=old thickness 100 status demolish { (9000,9000) (12000,9000) }`,
+    );
+    const moved = openGrant(old, { scope: one, choose: true }).propose([
+      { file: "a.arch", old: "(12000,9000)", new: "(12500,9000)" },
+    ]);
+    expect(ids(reason(moved, "outside-scope")!.rows!)).toEqual(["null old", "null wall old"]);
+  }, 30_000);
+
+  it("a keep that breaks stops the draft, though no diagnostic says so", () => {
+    const plan = small(`  component c(w) { room id=r at (0,0) size w x 3000 label "R" }
+  place c(3000) as s at (0,0)
+  place c(3000) as u at (9000,0)
+  keep equal width s.r u.r`);
+    const result = openGrant(plan, { scope: one, choose: true }).propose([
+      { file: "a.arch", old: "c(3000) as s", new: "c(2500) as s" },
+    ]);
+    expect(result.impact.diagnostics.broke).toEqual([]);
+    expect(result).toMatchObject({
+      answer: "refused",
+      reasons: [{ code: "new-findings", broke: ["equal width s.r u.r"] }],
+    });
+  }, 30_000);
+
+  it("leaves out where a value stands in the text, never a line that is drawn", () => {
+    const span = { start: 1, end: 2 };
+    const drawn = { datum: { line: [{ x: 0, y: 0 }] }, clearSpan: 400, arc: { start: 0, end: 90 } };
+    expect(bare({ line: 7, span, _rotateSpan: span, spans: [span], ...drawn })).toEqual(drawn);
+  });
+
   it("a draft that does not resolve, or that brings a new finding, is not the next one", () => {
     const grant = openGrant(kit, { scope: localScope, protect: secondBedroom, choose: true });
     const to = (next: string) => grant.propose([{ ...localEdit[0], new: next }]);
@@ -345,6 +450,7 @@ suite("old text and files", () => {
       draft.candidate.files[ENTRY] = "gone";
       expect(grant.commit(store, draft)).toEqual({ written: true, file: ENTRY });
       const after = bytes(dir);
+      expect(readdirSync(dir).sort()).toEqual([ENTRY, "lib"]);
       expect(names.filter((n) => after[n] !== before[n])).toEqual([ENTRY]);
       expect(readFileSync(join(dir, ENTRY), "utf8")).toBe(
         kit.files[ENTRY]!.replace("bedroom_set(1600)", "bedroom_set(1800)"),
@@ -363,6 +469,32 @@ suite("old text and files", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  }, 30_000);
+
+  it("a write that fails leaves the folder as it was", () => {
+    const dir = mkdtempSync(join(tmpdir(), "shared-set-"));
+    try {
+      // A folder where the plan should be: the temporary file is written, and the rename onto it fails.
+      mkdirSync(join(dir, "plan.arch", "kept"), { recursive: true });
+      expect(() => folderStore(dir).write("plan.arch", "text")).toThrow();
+      expect(readdirSync(dir)).toEqual(["plan.arch"]);
+      expect(readdirSync(join(dir, "plan.arch"))).toEqual(["kept"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    // A store that throws has written nothing, so there is nothing to take back and the draft can go in later.
+    const grant = openGrant(kit, { scope: localScope, choose: true, write: true });
+    const draft = grant.propose(localEdit);
+    const read = (path: string) => kit.files[path];
+    const broken = {
+      read,
+      write: () => {
+        throw new Error("disk full");
+      },
+    };
+    expect(() => grant.commit(broken, draft)).toThrow("disk full");
+    expect(grant.revert(broken)).toEqual({ written: false, code: "nothing-to-revert" });
+    expect(grant.commit({ read, write: () => {} }, draft)).toEqual({ written: true, file: ENTRY });
   }, 30_000);
 
   it("keeps CRLF, a byte order mark and what stands beside the number", () => {
