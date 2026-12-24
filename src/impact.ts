@@ -72,7 +72,8 @@
  *
  * **unknown** (AF27), present only when both sides resolve and either has one: the elements of
  * the lowest storey whose dependencies nothing proves (`depends.unknown`: a plugin's element
- * with no `ElementDef.reads`, a malformed one, or no statement found), each with the `side` its
+ * with no `ElementDef.reads`, a malformed one, or no statement found; or, as reason `budget`, a
+ * row `depends` lists as `omitted`, a derived wall's included, RM9.506), each with the `side` its
  * entry comes from, the after side's for an id on both. Furniture with no written id is one
  * entry per piece as {@link alignFurniture} paired it: a removed piece is listed under its old
  * id from the before side, never confused with the piece that took its number. Its own statement gives it no edge,
@@ -144,7 +145,13 @@ import type { DependsEntry, DependsUnknown, DerivedWallDepends } from "./analyze
 /** One `ImpactReport.unknown` entry (AF27): `depends.unknown`'s, and the side it was read on.
  *  One entry per element: for one unknown on both sides, the after side's wins. Unnamed
  *  furniture is paired first, so a removed piece keeps its own entry under its old id. */
-export interface ImpactUnknown extends DependsUnknown {
+export interface ImpactUnknown extends Omit<DependsUnknown, "reason"> {
+  /** `depends.unknown`'s reasons, or `budget`: `describe` lists the element's row with
+   *  `omitted: "budget"`, so what it depends on was not read (no `span` then). */
+  reason: DependsUnknown["reason"] | "budget";
+  /** A derived wall (`reason: "budget"` only): it has no id an author can type, so `id` is its room
+   *  phrase as {@link ImpactChange.name} gives it. */
+  derived?: true;
   side: "before" | "after";
 }
 import { dependsFacts, indexStatements } from "./analyze/depends.js";
@@ -419,8 +426,9 @@ interface Side {
   diagnostics: Array<{ d: Diagnostic; channel: ImpactDiagnostic["channel"] }>;
   rows: Map<string, DependsEntry>;
   derivedRows: Map<string, DerivedWallDepends>;
-  /** The lowest storey's `depends.unknown` (AF27); {@link alignFurniture} re-keys its ids. */
-  unknown: DependsUnknown[];
+  /** The lowest storey's `depends.unknown` (AF27), and its rows whose lists were omitted (RM9.506);
+   *  {@link alignFurniture} re-keys its ids. */
+  unknown: Omit<ImpactUnknown, "side">[];
   /** The kinds a plugin resolves on this side (AF27): their fingerprints keep every own field. */
   pluginKinds: Set<string>;
   /** Element (and wall) fingerprints by id: the resolved fields, without spans or internals. */
@@ -669,9 +677,15 @@ function readSide(source: string, opts: ImpactOptions, compiled?: readonly Diagn
   const index = plan ? indexStatements(plan, opts.plugins) : undefined;
   side.index = index;
   const deps = index ? dependsFacts(ir, index) : undefined;
-  for (const r of deps?.elements ?? []) side.rows.set(r.id, r);
-  side.unknown = deps?.unknown ?? [];
-  for (const r of deps?.derived_walls ?? []) side.derivedRows.set(r.name, r);
+  side.unknown = [...(deps?.unknown ?? [])];
+  // A row whose lists the step budget left out proves nothing (RM9.506): it is unknown, not a row
+  // with no dependency.
+  for (const r of deps?.elements ?? [])
+    if (r.omitted) side.unknown.push({ id: r.id, kind: r.kind, reason: r.omitted });
+    else side.rows.set(r.id, r);
+  for (const r of deps?.derived_walls ?? [])
+    if (r.omitted) side.unknown.push({ id: r.name, kind: "wall", reason: r.omitted, derived: true });
+    else side.derivedRows.set(r.name, r);
   side.contactsTruncated = deps?.contacts_truncated === true;
   for (const a of ir.axes ?? []) side.axes.set(a.label, `${a.axis}:${a.pos}`);
   return side;
@@ -890,8 +904,12 @@ export function impactOf(
     ] as const)
       for (const u of us) unknown.set(u.id, { ...u, side });
   // A re-keyed id (a removed or colliding unnamed piece) prints as it was spelled.
+  // A derived wall prints as its room phrase, never its internal name.
   const shown = [...unknown.values()]
-    .map((u) => ({ ...u, id: displayIds.get(u.id) ?? u.id }))
+    .map((u) => {
+      const name = u.derived ? (u.side === "after" ? B : A).name.get(u.id) : undefined;
+      return { ...u, id: name ?? displayIds.get(u.id) ?? u.id };
+    })
     .sort((x, y) => cmp(x.id, y.id) || cmp(x.side, y.side));
   const roofs = areas.roofs;
   const deltas = ok ? idDeltas(A, B, match?.pairs ?? null, areas.roofs) : undefined;
@@ -1300,7 +1318,7 @@ function buildChanges(
     // The before side's row only for an element the after side does not list as unknown (AF27):
     // an unknown element has no proven edge, so nothing it once read can hold it.
     const row = B.rows.get(key) ?? (unknownAfter.has(key) ? undefined : A.rows.get(key));
-    const drow = B.derivedRows.get(key) ?? A.derivedRows.get(key);
+    const drow = B.derivedRows.get(key) ?? (unknownAfter.has(key) ? undefined : A.derivedRows.get(key));
     for (const id of row?.on ?? drow?.on ?? []) if (id !== row?.hostWallId) out.push({ via: "on", key: id });
     if (row?.hostWallId !== undefined) out.push({ via: "host", key: row.hostWallId });
     for (const a of row?.axes ?? []) out.push({ via: "axis", key: `axis\u0000${a}` });
@@ -1829,6 +1847,11 @@ function heldPhrase(h: ImpactHeld): string {
 /** `room a`, or a derived element's phrase alone (it already says what it is). */
 const who = (x: { kind: string; name: string; derived?: true }): string => (x.derived ? x.name : `${x.kind} ${x.name}`);
 
+/** The reasons the text says in words. */
+const UNKNOWN_WORD: Partial<Record<ImpactUnknown["reason"], string>> = {
+  budget: "not listed (step budget exhausted)",
+};
+
 function summaryOf(r: ImpactReport, roofs?: RoofDiff): string[] {
   const out: string[] = [];
   if (!r.ok)
@@ -1886,7 +1909,9 @@ function summaryOf(r: ImpactReport, roofs?: RoofDiff): string[] {
   if (r.unknown) {
     head("Unknown dependencies", r.unknown.length);
     for (const u of r.unknown)
-      out.push(`  ${u.id} (${u.kind}, ${u.side}): ${u.reason}, so what it depends on is unknown`);
+      out.push(
+        `  ${u.id} (${u.kind}, ${u.side}): ${UNKNOWN_WORD[u.reason] ?? u.reason}, so what it depends on is unknown`,
+      );
   }
   const ids = r.id_deltas;
   if (ids) {

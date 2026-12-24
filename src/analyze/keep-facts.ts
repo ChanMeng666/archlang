@@ -14,6 +14,8 @@
  *   chain (`let W = W0 + 50` adds `W0`). Sorted. **`locked: true`** when that set is empty.
  *   Read per element, not per edge (a room sized by `W` constrains every keep on it), and only
  *   through the edges the depends rows record: a position found by search (`flush`) is not one.
+ *   Where the closure reaches a row whose lists the step budget left out (`omitted`, `depends.ts`),
+ *   the row says `constrains_omitted: "budget"` and never `locked`.
  * - **`equations`** (`align`, `equal`: targets − 1; `offset`, `on axis`, `fixed`: 1; `stacked`:
  *   4 × (levels − 1)) and **`bounds`** (`min clear`: 1).
  * - **`implied`**, **`redundant`**, **`conflicts`**: every equality is a difference constraint
@@ -88,6 +90,9 @@ export interface KeepFact {
   level?: number;
   targets: string[];
   constrains: string[];
+  /** A row the closure reached has `omitted` lists: `constrains` may miss names, and `locked` is
+   *  not claimed. */
+  constrains_omitted?: "budget";
   equations?: number;
   bounds?: number;
   locked?: true;
@@ -447,7 +452,7 @@ export function keepFacts(
     return names;
   };
   interface StoreyIndex {
-    closure: (ids: readonly string[]) => Set<string>;
+    closure: (ids: readonly string[]) => { names: Set<string>; omitted: boolean };
     walls: ReadonlySet<string>;
     others: ReadonlySet<string>;
   }
@@ -473,8 +478,9 @@ export function keepFacts(
       const k = spanKey(w.span, w._file);
       if (k && !keyOf.has(w.id)) keyOf.set(w.id, k);
     }
-    const closure = (ids: readonly string[]): Set<string> => {
+    const closure: StoreyIndex["closure"] = (ids) => {
       const names = new Set<string>();
+      let omitted = false;
       const seen = new Set<string>();
       const queue = [...ids];
       for (let i = 0; i < queue.length; i++) {
@@ -487,12 +493,13 @@ export function keepFacts(
         for (const n of (k && conditions.get(k)) || []) names.add(n);
         const row = rows.get(id);
         const drow = derived.get(id);
+        if ((row ?? drow)?.omitted) omitted = true;
         for (const n of row?.params ?? drow?.params ?? []) names.add(n);
         for (const a of row?.axes ?? []) for (const n of axisNamesOf(a)) names.add(n);
         queue.push(...(row?.on ?? drow?.on ?? []));
         if (row?.hostWallId !== undefined) queue.push(row.hostWallId);
       }
-      return names;
+      return { names, omitted };
     };
     const ix = { closure, walls, others };
     indexes.set(st, ix);
@@ -532,7 +539,13 @@ export function keepFacts(
     for (const ref of refs) if (ref.t === "axis") for (const n of axisNamesOf(ref.label)) names.add(n);
     const targetIds = refs.flatMap(idsOf);
     const onStoreys = node.form === "stacked" ? (r.levels ?? []).map((l) => storeyOf(l)) : [st];
-    for (const s of onStoreys) if (s) for (const n of indexOn(s).closure(targetIds)) names.add(n);
+    let constrainsOmitted = false;
+    for (const s of onStoreys) {
+      if (!s) continue;
+      const reached = indexOn(s).closure(targetIds);
+      for (const n of reached.names) names.add(n);
+      if (reached.omitted) constrainsOmitted = true;
+    }
     const constrains = sorted(withChains(names));
 
     // the equalities
@@ -622,9 +635,10 @@ export function keepFacts(
       ...(r.level !== undefined ? { level: r.level } : {}),
       targets: r.targets,
       constrains,
+      ...(constrainsOmitted ? { constrains_omitted: "budget" as const } : {}),
       ...(count > 0 ? { equations: count } : {}),
       ...(bounds !== undefined ? { bounds } : {}),
-      ...(constrains.length === 0 ? { locked: true as const } : {}),
+      ...(constrains.length === 0 && !constrainsOmitted ? { locked: true as const } : {}),
     };
     const implied: NonNullable<KeepFact["implied"]> = [];
     const conflicts: NonNullable<KeepFact["conflicts"]> = [];
@@ -704,6 +718,7 @@ function ordered(r: KeepFact): KeepFact {
     level,
     targets,
     constrains,
+    constrains_omitted,
     equations,
     bounds,
     locked,
@@ -719,6 +734,7 @@ function ordered(r: KeepFact): KeepFact {
     ...(level !== undefined ? { level } : {}),
     targets,
     constrains,
+    ...(constrains_omitted ? { constrains_omitted } : {}),
     ...(equations !== undefined ? { equations } : {}),
     ...(bounds !== undefined ? { bounds } : {}),
     ...(locked ? { locked } : {}),
