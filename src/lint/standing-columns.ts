@@ -26,8 +26,10 @@ const LEAF_STEPS = 28;
 
 /** Of the exposed parts hit, keep the rectangle nearest the leaf for clearance
  *  and the minimum hinge distance for the original contact message. */
-export interface ColumnHit extends ColumnPart {
+export interface ColumnHit {
+  column: RColumn;
   distance: number;
+  rect: ColumnPart["rect"];
 }
 
 /** The columns as a door's leaf meets them. */
