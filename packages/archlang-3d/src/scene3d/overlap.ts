@@ -107,6 +107,34 @@ export function trianglesOverlap(p: readonly Tri[], q: readonly Tri[]): number {
   return s;
 }
 
+/**
+ * Whether two polygons share more than {@link FLOOR_OVERLAP_MIN_UM2}, for polygons asked about many times over: each is
+ * cut into triangles once, and the sum stops as soon as it is past that (every term is positive).
+ */
+export function overlapTest(): (p: Polygon, q: Polygon) => boolean {
+  const known = new Map<Polygon, { box: BBox; tris?: Array<readonly [Tri, BBox]> }>();
+  const read = (p: Polygon) => {
+    const at = known.get(p) ?? { box: bboxOf(p.outer) };
+    known.set(p, at);
+    return at;
+  };
+  const cutUp = (p: Polygon) => {
+    const at = read(p);
+    at.tris ??= triangles(p).map((t) => [t, bboxOf(t)] as const);
+    return at.tris;
+  };
+  return (p, q) => {
+    if (apart(read(p).box, read(q).box)) return false;
+    let s = 0;
+    for (const [t, bt] of cutUp(p))
+      for (const [u, bu] of cutUp(q)) {
+        if (!apart(bt, bu)) s += triOverlap(t, u);
+        if (s > FLOOR_OVERLAP_MIN_UM2) return true;
+      }
+    return false;
+  };
+}
+
 /** Every pair of a storey's floors overlapping by more than 1 cm², in declaration order. */
 export function floorOverlaps(floors: readonly Floor[]): FloorOverlap[] {
   const out: FloorOverlap[] = [];
