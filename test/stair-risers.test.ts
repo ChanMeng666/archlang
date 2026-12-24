@@ -84,7 +84,7 @@ const stairsOf = (src: string, level = 0) => {
 const STEEP = "W_STAIR_TOO_STEEP";
 const HIGH = "W_STAIR_RISER_TOO_HIGH";
 const SHAFT = "W_SHAFT_FOOTPRINT_MISMATCH";
-const of = (src: string, ...codes: string[]): Diagnostic[] => lint(src).filter((d) => codes.includes(d.code));
+const of = (src: string, ...codes: string[]): Diagnostic[] => lint(src).filter((d) => codes.includes(d.code!));
 /** Apply a hint's every "from `x` to `y`" to the source, both storeys. */
 const paste = (src: string, hint: string): string => {
   let out = src;
@@ -102,7 +102,7 @@ const paste = (src: string, hint: string): string => {
 group("a flight's written risers", () => {
   it("11 + 2 + 2 compiles, draws no error and no warning of a stair rule, and shares 2745 mm by 15", () => {
     expect(errors(CORNERS)).toEqual([]);
-    expect(lint(CORNERS).filter((d) => d.code.includes("STAIR") || d.code.includes("SHAFT"))).toEqual([]);
+    expect(lint(CORNERS).filter((d) => /STAIR|SHAFT/.test(d.code ?? ""))).toEqual([]);
     const up = stairsOf(CORNERS);
     expect(up).toMatchObject({ treads: 12, risers: 15, riser_mm: 183 });
     expect(up.flights).toEqual([
