@@ -65,6 +65,23 @@ const flatOver = (m: Mesh3D): boolean => m.nodes.some((n) => n.key === "L2/roof:
 const rows = (m: Mesh3D, rule: string) => m.assumptions.filter((a) => a.rule === rule).map((a) => [a.id, a.field]);
 const READ = "roof-over-storey-above";
 const UNREAD = "roof-over-storey-above-not-read";
+const UNRESOLVED = "roof-polygon-carry-unresolved";
+
+/** Refuse just the two-outline cut, including its general fallback. */
+function unresolvedPair(src: string) {
+  const original = slab.cutUnder;
+  const cut = vi.spyOn(slab, "cutUnder").mockImplementation((area, roofs, mode) => {
+    if (roofs.length === 2 && (mode === "roof" || mode === "roof-opening")) return null;
+    return original(area, roofs, mode);
+  });
+  try {
+    const r = adaptPlan(src, { world: WORLD });
+    if (!r.ok) throw new Error(r.refusal.message);
+    return r.scene;
+  } finally {
+    cut.mockRestore();
+  }
+}
 
 describe("the reporter's attic under a polygon", () => {
   it("cuts both gables to the planes, lays no flat roof and says which roof it read", () => {
@@ -387,6 +404,9 @@ describe("floor the plan draws no room for", () => {
       const r = adaptPlan(landing(wc), { world: WORLD });
       if (!r.ok) throw new Error(r.refusal.message);
       expect(r.scene.levels[1]?.carried?.map((c) => c.outlinedAreas)).toEqual([[0], [0]]);
+      expect(r.scene.meta.assumptions.filter((a) => a.rule === UNRESOLVED)).toMatchObject([
+        { field: "coverage(L2)", value: { undrawn: 0, step: "union" } },
+      ]);
       expect(r.scene.meta.assumptions.some((a) => a.rule === "roof-polygon-carry-allowance")).toBe(false);
     } finally {
       cut.mockRestore();
@@ -401,6 +421,33 @@ describe("floor the plan draws no room for", () => {
     expect(range(mesh, "L2/roof:roof", 2)).toEqual(FLAT);
     for (const x of [3200, 4500, 5900, 6100, 8800]) expect(slabAt(mesh, x, 3500), `x ${x}`).toBe(true);
     for (const x of [500, 1500, 2900]) expect(slabAt(mesh, x, 3500), `x ${x}`).toBe(false);
+  });
+
+  it("keeps the undrawn floor between opposite knee walls even when they are longer than the gables", () => {
+    const knees = `wall id=north exterior thickness 300 height 900 { (0,1500) (9000,1500) }
+    wall id=south exterior thickness 300 height 900 { (9000,5500) (0,5500) }`;
+    const src = house(roofTo(-650, 3200), `${GABLES}\n${knees}\n${STORE}`);
+    const { scene, mesh } = built(src);
+    expect(scene.levels[1]?.carried?.[0]?.outlinedAreas).toEqual([0]);
+    expect(slabAt(mesh, 7000, 3500)).toBe(true);
+    expect(slabAt(mesh, 1500, 3500)).toBe(false);
+    for (const id of ["north", "south"]) expect(top(mesh, `L2/wall:${id}`)).toBe(3500);
+  });
+
+  it("recognises an unlabelled terrace where the low parapet turns round the end", () => {
+    const bare = fixture("polygon-terrace")
+      .split("\n")
+      .filter((line) => !line.includes("outdoor deck"))
+      .join("\n");
+    const joined = change(bare, [
+      "(7300,0) (9000,0) (9000,7000) (7300,7000)",
+      "(6500,1500) (9000,1500) (9000,5500) (6500,5500)",
+    ]);
+    for (const src of [bare, joined]) {
+      const { mesh } = built(src);
+      expect(top(mesh, "L2/wall:parapet")).toBe(3500);
+      expect(flatOver(mesh)).toBe(false);
+    }
   });
 
   it("keeps it over a low rail inside, and has none where lower walls close it off", () => {
@@ -508,6 +555,25 @@ describe("a room the roof only laps", () => {
     for (const y of [1600, 3500])
       expect(Math.max(...mid.filter((p) => p[1] === y).map((p) => p[2])), `y ${y}`).toBeCloseTo(under(y, high), 2);
     expect(flatOver(mesh)).toBe(false);
+  });
+
+  it.each([true, false])("closes the wall up to the higher neighbour with the overhang first: %s", (first) => {
+    const overhang = "roof overhang 500 wall shell ridge x pitch 40 eaves 1720";
+    for (const eaves of [900, 2050]) {
+      const polygon = roofTo(-650, 4800, eaves);
+      const roofs = first ? [overhang, polygon] : [polygon, overhang];
+      const src = change(
+        house(roofs.join("\n"), ROOMS),
+        ["(0,0) (9000,0) (9000,7000) (0,7000)", "(4500,0) (9000,0) (9000,7000) (4500,7000)"],
+        ["at (0,0) size 9000x7000", "at (4500,0) size 4500x7000"],
+      );
+      const { mesh } = built(src);
+      const ridge = Math.max(under(3500, eaves), 1720 + 3650 * T40 - 150);
+      expect(top(mesh, "L2/wall:mid")).toBeCloseTo(ridge, 2);
+      expect(top(mesh, "L2/wall:west")).toBeCloseTo(under(3500, eaves), 2);
+      expect(top(mesh, "L2/wall:east")).toBeCloseTo(1720 + 3650 * T40 - 150, 2);
+      expect(flatOver(mesh)).toBe(false);
+    }
   });
 
   it("the sheet says why part of the flat roof is assumed, in both languages", () => {
@@ -630,6 +696,15 @@ describe("several roof polygons over one room (RM9.465)", () => {
     expect(flatOver(mesh)).toBe(false);
   });
 
+  it("retains a proven union when removing a part cannot be verified", () => {
+    const scene = unresolvedPair(underRoofs(left, right, left));
+    expect(scene.levels[1]?.carried?.map((c) => c.roof)).toEqual([0, 1, 2]);
+    expect(scene.meta.assumptions.filter((a) => a.rule === UNRESOLVED)).toMatchObject([
+      { field: "coverage(L2)", value: { room: "attic", step: "removal" } },
+    ]);
+    expect(scene.meta.assumptions.some((a) => a.rule === "roof-polygon-carry-allowance")).toBe(false);
+  });
+
   it("checks each part over the room at the height threshold, even with a higher peak outside", () => {
     // The underside rises 2000 mm from the eave to x 0. The last 650 mm are outside the room.
     const side = "roof polygon (-650,-650) (2000,-650) (2000,7650) (-650,7650)";
@@ -644,6 +719,13 @@ describe("several roof polygons over one room (RM9.465)", () => {
     const cupboard = 'room id=cupboard at (0,200) size 1000x1300 label "C" uses storage';
     return change(underRoofs(porch, ...roofs), ["room id=attic", `${cupboard}\n    room id=attic`]);
   };
+
+  it.each([true, false])("prefers a whole carried overhang to two partial polygons, overhang first: %s", (first) => {
+    const overhang = "roof overhang 500 wall shell ridge x pitch 40 eaves 1720";
+    const { scene, mesh } = built(first ? underRoofs(overhang, left, right) : underRoofs(left, right, overhang));
+    expect(scene.levels[1]?.carried?.map((c) => c.roof)).toEqual([first ? 0 : 2]);
+    expect(top(mesh, "L2/wall:west")).toBeCloseTo(1720 + 3650 * T40 - 150, 2);
+  });
 
   it("cuts the porch strip only once for both halves of the attic", () => {
     const cut = vi.spyOn(slab, "cutUnder");
@@ -806,6 +888,20 @@ describe("more roofs than one", () => {
     ]);
     const apart = change(one(east), [west.replaceAll("4000", "8100"), west]);
     expect(built(apart).scene.levels[2]?.carried).toBeUndefined();
+  });
+
+  it("reserves an unresolved nearer cover from below without reserving the neighbouring room", () => {
+    const near = `roof polygon (0,500) (2000,500) (2000,5500) (0,5500)
+    roof polygon (2000,500) (4000,500) (4000,5500) (2000,5500)`;
+    const src = storeys("", near);
+    const scene = unresolvedPair(src);
+    expect(scene.levels[2]?.carried?.map((c) => [c.level, c.outlinedRooms])).toEqual([[1, ["a"]]]);
+    const mesh = buildMesh(scene);
+    expect(mesh.assumptions.filter((a) => a.rule === UNRESOLVED)).toMatchObject([
+      { field: "coverage(L3)", value: { room: "a", step: "precedence" } },
+    ]);
+    expect(rows(mesh, "roof-polygon-carry-allowance")).toEqual([]);
+    expect(rows(built(src).mesh, UNRESOLVED)).toEqual([]);
   });
 
   it("the nearer storey's polygon takes the rooms it covers", () => {

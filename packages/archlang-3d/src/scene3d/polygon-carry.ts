@@ -27,7 +27,7 @@ import { ROOF_BUILDUP_MM, RoofCuts, roofField } from "../mesh/roof.js";
 import { cornersOf, crossingCount, cutUnder, planArea, type SlabSplit } from "../mesh/slab.js";
 import { SlabCuts } from "../mesh/slab-cuts.js";
 import { FLOOR_OVERLAP_MIN_UM2 } from "./overlap.js";
-import type { CarriedRoof, Floor, Level, Polygon, Roof } from "./types.js";
+import type { Assumption, CarriedRoof, Floor, Level, Polygon, Roof } from "./types.js";
 import { type Edged, edged, undrawnOf } from "./undrawn.js";
 
 /** What the parsed plan says that the resolved one keeps in underscore fields (ADR 0031). */
@@ -131,12 +131,15 @@ function highOver(
 }
 
 /** A room, or an area of `Level.undrawn`. */
-type Area = Pick<Floor, "polygon">;
+type Area = Pick<Floor, "polygon" | "id"> | { polygon: Polygon; index: number };
+type Unresolved = (area: Area, step: "union" | "removal" | "precedence" | "lap") => void;
 
 /** What acts on a storey, and the storey's undrawn floor. */
 interface Found {
   acting: Array<{ from: number; record: CarriedRoof }>;
   undrawn: Polygon[];
+  /** Additional room screens for existing overhangs, committed only after the building fits. */
+  screens?: Map<CarriedRoof, string[]>;
 }
 
 /** A polygon that acts on a storey: the areas it shapes, and those it lies over but does not. */
@@ -147,16 +150,25 @@ interface Acting {
   least: number;
   shapes: Set<Area>;
   laps: Area[];
+  /** An overhang already carried by the core. It may win alone but never joins a polygon union. */
+  overhang?: { record: CarriedRoof; excluded: Set<string>; partial: Set<Area>; screens: Set<string> };
 }
 
 /**
  * Whether `a` gives way in `room`, which it only laps. It does, but where `room` stands under another acting polygon
  * and `a` is no lower than that one over the strip: no flat roof is there, and the wall between the two is `a`'s.
  */
-function givesWay(a: Acting, room: Area, shapers: readonly Acting[], cuts: RoofCuts): boolean | undefined {
+function givesWay(
+  a: Acting,
+  room: Area,
+  shapers: readonly Acting[],
+  cuts: RoofCuts,
+  unresolved: Unresolved,
+): boolean | undefined {
   if (!shapers.length) return true;
   const split = cutArea(room.polygon, [a.standing.outline], cuts);
   if (split === undefined) return undefined;
+  if (split === null) unresolved(room, "lap");
   if (!split?.under.length) return true;
   const corners = cornersOf(split.under);
   const own = highOver(a.standing, split.under, corners, cuts);
@@ -170,7 +182,16 @@ function givesWay(a: Acting, room: Area, shapers: readonly Acting[], cuts: RoofC
     const [x, y] = [own - a.drop, other - b.drop];
     // Of two alike the first in the list is the one a wall under both follows.
     const first = a.from > b.from || (a.from === b.from && a.standing.index < b.standing.index);
-    if (x > y || (x === y && first)) return false;
+    if (x > y || (x === y && first)) {
+      // If the overhang was written first, it too must yield on the other side of this wall.
+      // Only screen a room the polygon shapes and this overhang merely laps.
+      if (b.overhang && first === false) {
+        if (!cuts.charge(a.shapes.size)) return undefined;
+        for (const f of a.shapes)
+          if ("id" in f && b.overhang.partial.has(f)) b.overhang.screens.add(f.id);
+      }
+      return false;
+    }
   }
   return true;
 }
@@ -186,7 +207,13 @@ interface Part {
  * A dormer or a porch wholly over the other roofs must not shape the room. Drop dispensable parts last-written
  * first, so coincident alternatives cannot both drop out. The sum only rules out an omission. A cut proves it.
  */
-function shapeTogether(f: Area, whole: number, parts: readonly Part[], cuts: RoofCuts): boolean {
+function shapeTogether(
+  f: Area,
+  whole: number,
+  parts: readonly Part[],
+  cuts: RoofCuts,
+  unresolved: Unresolved,
+): boolean {
   const room = [f.polygon];
   const corners = cornersOf(room);
   const rising: Part[] = [];
@@ -200,9 +227,11 @@ function shapeTogether(f: Area, whole: number, parts: readonly Part[], cuts: Roo
       sum += part.area;
     }
   }
+  if (whole - sum > FLOOR_OVERLAP_MIN_UM2) return true;
   const outlines = rising.map(({ actor }) => actor.standing.outline);
   const over = together(f.polygon, outlines, cuts);
   if (over === undefined) return false;
+  if (over === null) unresolved(f, "union");
   if (!over) return true;
   for (let i = rising.length - 1; i >= 0 && rising.length > 2; i--) {
     const part = rising[i] as Part;
@@ -214,7 +243,8 @@ function shapeTogether(f: Area, whole: number, parts: readonly Part[], cuts: Roo
       cuts,
     );
     if (rest === undefined) return false;
-    if (rest === null) return true;
+    // A failed trial says nothing about the union already proved. Keep this part and try the next.
+    if (rest === null) unresolved(f, "removal");
     if (rest) {
       rising.splice(i, 1);
       outlines.splice(i, 1);
@@ -230,17 +260,24 @@ function shapeTogether(f: Area, whole: number, parts: readonly Part[], cuts: Roo
  * polygon qualifies alone. Each part has to rise over this area, even if its ridge is higher somewhere else.
  * The candidate lists are bounded by the charged room/outline pairs. A refused height or cut aborts the building.
  */
-function shape(group: readonly Acting[], open: readonly Area[], cuts: RoofCuts): boolean {
+function shape(group: readonly Acting[], open: readonly Area[], cuts: RoofCuts, unresolved: Unresolved): boolean {
   if (!group.length) return true;
   for (const f of open) {
     const whole = planArea([f.polygon]);
     const parts: Part[] = [];
+    let sum = 0;
     let covered = false;
     for (const a of group) {
+      if (a.overhang && "id" in f && a.overhang.excluded.has(f.id)) continue;
       const area = cuts.shared(f.polygon, a.standing.outline);
       if (area === undefined) return false;
       if (whole - area > FLOOR_OVERLAP_MIN_UM2) {
-        if (!covered && area > FLOOR_OVERLAP_MIN_UM2) parts.push({ actor: a, area });
+        if (a.overhang) {
+          if (area > FLOOR_OVERLAP_MIN_UM2) a.overhang.partial.add(f);
+        } else if (!covered && area > FLOOR_OVERLAP_MIN_UM2) {
+          parts.push({ actor: a, area });
+          sum += area;
+        }
         continue;
       }
       // Keep the original outer-ring charge when a single polygon covers the room.
@@ -251,7 +288,9 @@ function shape(group: readonly Acting[], open: readonly Area[], cuts: RoofCuts):
         covered = true;
       }
     }
-    if (!covered && parts.length >= 2 && !shapeTogether(f, whole, parts, cuts)) return false;
+    // Even without overlaps these parts cannot cover the room. Avoid a height cut per part.
+    if (covered || parts.length < 2 || whole - sum > FLOOR_OVERLAP_MIN_UM2) continue;
+    if (!shapeTogether(f, whole, parts, cuts, unresolved)) return false;
   }
   return true;
 }
@@ -308,8 +347,22 @@ function actingOn(
   polygons: readonly (readonly Standing[])[],
   written: WrittenRoofs,
   cuts: RoofCuts,
+  ledger: Assumption[],
 ): Found | undefined {
   const lv = levels[onto] as Level;
+  // A roof can still act elsewhere on this level. Its per-roof ledger row cannot name a missed area.
+  const reported = new Set<Area>();
+  const unresolved: Unresolved = (area, step) => {
+    if (reported.has(area)) return;
+    reported.add(area);
+    ledger.push({
+      kind: "roof",
+      field: `coverage(L${lv.level})`,
+      value: "id" in area ? { room: area.id, step } : { undrawn: area.index, step },
+      provenance: "derived",
+      rule: "roof-polygon-carry-unresolved",
+    });
+  };
   const groups = new Map<number, Acting[]>();
   /** Those of `areas` that the roofs of storey `j` leave uncovered; `undefined` when that cannot be told. */
   const uncovered = <T extends Area>(areas: readonly T[], j: number): T[] | undefined => {
@@ -319,6 +372,7 @@ function actingOn(
     for (const f of areas) {
       const covered = covers(f.polygon, outlines, cuts);
       if (covered === undefined) return undefined;
+      if (covered === null) unresolved(f, "precedence");
       if (covered === false) rest.push(f);
     }
     return rest;
@@ -336,6 +390,13 @@ function actingOn(
   for (let j = onto - 1; j >= 0 && written.heights[j]; j--) if (polygons[j]?.length) lowest = j;
   if (lowest === onto) return NONE;
   if (!settle(onto)) return undefined;
+  const carried = new Map<number, CarriedRoof[]>();
+  for (const record of lv.carried ?? []) {
+    if (record.polygon) continue;
+    const group = carried.get(record.level);
+    if (group) group.push(record);
+    else carried.set(record.level, [record]);
+  }
   for (let j = onto - 1; j >= lowest && open.length > 0; j--) {
     const drop = lv.elevation - (levels[j] as Level).elevation;
     const candidates: Acting[] = [];
@@ -344,15 +405,31 @@ function actingOn(
       if (Math.max(...(s.roof.planes ?? []).flatMap((p) => p.z)) - ROOF_BUILDUP_MM * MM < least) continue;
       candidates.push({ from: j, drop, standing: s, least, shapes: new Set(), laps: [] });
     }
-    if (!shape(candidates, open, cuts)) return undefined;
+    if (candidates.length) {
+      for (const record of carried.get((levels[j] as Level).level) ?? []) {
+        const s = standing[j]?.[record.roof];
+        if (!s?.roof.planes) continue;
+        if (!cuts.charge(1 + (record.outlinedRooms?.length ?? 0))) return undefined;
+        candidates.push({
+          from: j,
+          drop,
+          standing: s,
+          least: drop + RISE_MIN_UM,
+          shapes: new Set(),
+          laps: [],
+          overhang: { record, excluded: new Set(record.outlinedRooms), partial: new Set(), screens: new Set() },
+        });
+      }
+    }
+    if (!shape(candidates, open, cuts, unresolved)) return undefined;
     const active = candidates.filter((a) => a.shapes.size);
-    for (const a of active) if (!lap(a, lv.floors, cuts)) return undefined;
-    if (active.length) groups.set(j, active);
+    for (const a of active) if (!a.overhang && !lap(a, lv.floors, cuts)) return undefined;
+    if (active.some((a) => !a.overhang)) groups.set(j, active);
     if (!settle(j)) return undefined;
   }
   if (!groups.size) return NONE;
   // A room makes a polygon act. Floor with no room is then read by the same rules, area by area.
-  const undrawn = undrawnOf(lv, new SlabCuts())?.map((polygon): Area => ({ polygon }));
+  const undrawn = undrawnOf(lv, new SlabCuts())?.map((polygon, index): Area => ({ polygon, index }));
   if (!undrawn) return undefined;
   let bare = undrawn;
   let settled = onto + 1;
@@ -362,8 +439,8 @@ function actingOn(
       if (!rest) return undefined;
       bare = rest;
     }
-    if (!shape(group, bare, cuts)) return undefined;
-    for (const a of group) if (!lap(a, undrawn, cuts)) return undefined;
+    if (!shape(group, bare, cuts, unresolved)) return undefined;
+    for (const a of group) if (!a.overhang && !lap(a, undrawn, cuts)) return undefined;
   }
   const acting = [...groups.values()].flat();
   // Only visit roofs that shape this area in givesWay. Each entry and each visit pays for a height.
@@ -375,18 +452,17 @@ function actingOn(
       else shapers.set(f, [a]);
     }
   }
-  const names = new Map(lv.floors.map((f): [Area, string] => [f, f.id]));
-  const places = new Map(undrawn.map((u, k) => [u, k]));
   const out: Found["acting"] = [];
   for (const a of acting) {
+    if (a.overhang) continue;
     const outlinedRooms: string[] = [];
     const outlinedAreas: number[] = [];
     for (const f of a.laps) {
-      const way = givesWay(a, f, shapers.get(f) ?? [], cuts);
+      const way = givesWay(a, f, shapers.get(f) ?? [], cuts, unresolved);
       if (way === undefined) return undefined;
-      const [name, place] = [names.get(f), places.get(f)];
-      if (way && name !== undefined) outlinedRooms.push(name);
-      if (way && place !== undefined) outlinedAreas.push(place);
+      if (!way) continue;
+      if ("id" in f) outlinedRooms.push(f.id);
+      else outlinedAreas.push(f.index);
     }
     const xs = a.standing.outline.outer.map((p) => p[0]);
     const ys = a.standing.outline.outer.map((p) => p[1]);
@@ -403,7 +479,10 @@ function actingOn(
       },
     });
   }
-  return { acting: out, undrawn: undrawn.map((u) => u.polygon) };
+  const screens = new Map<CarriedRoof, string[]>();
+  for (const { overhang } of acting)
+    if (overhang?.screens.size) screens.set(overhang.record, [...overhang.excluded, ...overhang.screens]);
+  return { acting: out, undrawn: undrawn.map((u) => u.polygon), screens };
 }
 
 /**
@@ -417,6 +496,7 @@ export function carryPolygons(
   standing: readonly (readonly RRoof[])[],
   written: WrittenRoofs,
   each: (record: CarriedRoof, roof: RRoof, from: number, onto: number) => void,
+  ledger: Assumption[] = [],
 ): boolean {
   const roofs = levels.map((lv) =>
     lv.roofs.map((roof, index): Standing => ({ roof, index, outline: { outer: roof.ring } })),
@@ -430,14 +510,15 @@ export function carryPolygons(
   const plain = levels.map((lv) => lv.roofs);
   let keep = 0;
   for (const onto of levels.keys()) {
-    const on = actingOn(levels, onto, roofs, polygons, written, cuts);
+    const on = actingOn(levels, onto, roofs, polygons, written, cuts, ledger);
     // A part of them would leave the model half cut, by an order the author does not see.
     if (!on) return false;
     keep += keepWork(levels[onto] as Level, on, plain);
     if (keep > MAX_KEEP_WORK) return false;
     found.push(on);
   }
-  found.forEach(({ acting, undrawn }, onto) => {
+  found.forEach(({ acting, undrawn, screens }, onto) => {
+    for (const [record, rooms] of screens ?? []) record.outlinedRooms = rooms;
     if (!acting.length) return;
     const lv = levels[onto] as Level;
     if (undrawn.length) lv.undrawn = undrawn;
