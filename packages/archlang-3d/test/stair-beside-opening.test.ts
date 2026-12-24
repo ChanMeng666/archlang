@@ -1,6 +1,7 @@
 /** What a stair's balustrade reads past an edge where the wall has an opening (card RM9.425, #2068). */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, type Mesh3D } from "../src/index.js";
+import { BoxIndex } from "../src/mesh/plan-index.js";
 import { checkShells } from "../src/node.js";
 
 const STEPS = "stair id=steps at (150,1100) size 900x3300 dir up width 900";
@@ -170,6 +171,40 @@ describe("a wall beside the climb, by where it ends (card RM9.440)", () => {
   const low = (y0: number, y1: number, height: number | string, what = "", stair = STEPS) =>
     built(plan(`wall id=low partition thickness 100 ${height} { (1110,${y0}) (1110,${y1}) }\n${what}`, stair));
   const RIGHT = "side(flight 1, right)";
+
+  it("reports an unread side when the obstacle query cannot be paid", () => {
+    const near = BoxIndex.prototype.near;
+    const probe = vi.spyOn(BoxIndex.prototype, "near").mockImplementation(function (this: BoxIndex<never>, box) {
+      if (box[2] - box[0] === 2 && box[3] - box[1] === 2) return undefined;
+      return near.call(this, box);
+    });
+    try {
+      expect(built(plan("")).assumptions.filter((a) => a.rule === "stair-side-unresolved")).toMatchObject([
+        { id: "steps", provenance: "default" },
+      ]);
+    } finally {
+      probe.mockRestore();
+    }
+  });
+
+  it("reads only local obstacles on the 12 treads past the middle probe (RM9.499)", () => {
+    const far = Array.from(
+      { length: 100 },
+      (_, i) => `wall id=p${i} partition thickness 100 { (${9000 + 300 * i},0) (${9000 + 300 * i},5000) }`,
+    ).join("\n");
+    const read = vi.spyOn(BoxIndex.prototype, "near");
+    try {
+      const m = low(900, 4600, "height 1600", far);
+      const points = read.mock.calls.flatMap(([b], i) =>
+        b[2] - b[0] <= 2 && b[3] - b[1] <= 2 ? [read.mock.results[i]?.value] : [],
+      );
+      expect(points.length).toBeGreaterThanOrEqual(12);
+      expect(points.every((hits) => hits && hits.length <= 2)).toBe(true);
+      expect(m.assumptions.find((a) => a.rule === "stair-balustrade-past-wall")?.value).toEqual([[7 * 275, 3300]]);
+    } finally {
+      read.mockRestore();
+    }
+  });
 
   it("a low wall the climb has passed is beside nothing, with an opening or without", () => {
     for (const [height, read] of [

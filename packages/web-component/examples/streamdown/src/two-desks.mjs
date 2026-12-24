@@ -62,7 +62,7 @@ export const AGREEMENT = {
     {
       id: "living-clear",
       words: BRIEF.confirmed[0],
-      measure: { basis: "shorter-clear-span", room: "lounge", minMm: 3600, written: true },
+      measure: { basis: "shorter-clear-span", room: "lounge", label: "Living", minMm: 3600, written: true },
     },
   ],
   open: BRIEF.open,
