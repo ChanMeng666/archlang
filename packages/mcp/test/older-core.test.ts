@@ -137,7 +137,14 @@ describe("the shim on a core older than its release", () => {
   it("edit says it needs a newer core, as data, and names no version", async () => {
     const args = { source: TWO_ROOMS, expected_hash: "", room: "a", set: "size.w=3100", old: "3000" };
     const out = await call(await connect(), "edit", args);
-    expect(out).toMatchObject({ ok: false, error_kind: "environment", written: false, error: EDIT_NEEDS_NEWER_CORE });
+    // Its description promises a `reason` on every refusal, this one included (RM9.483).
+    expect(out).toMatchObject({
+      ok: false,
+      error_kind: "environment",
+      written: false,
+      reason: "needs-newer-core",
+      error: EDIT_NEEDS_NEWER_CORE,
+    });
     expect(out).not.toHaveProperty("source");
     expect(EDIT_NEEDS_NEWER_CORE).not.toMatch(/\d+\.\d+\.\d+/);
   });
