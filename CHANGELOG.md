@@ -66,6 +66,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The hosted viewer keeps clicks in order when the clock moves back, rejects future reminders on opening and clears outdated cancellation advice. A late ID after interrupted input no longer labels the next call. Symbol cases compare vertices at each export's precision. In the playground, selecting a 3D element inside an `if` links to the statement that drew it (RM9.494).
 - `describe --level` no longer gives a storey the lowest one's `zones`, `instances` or `roof_windows` when it has none of its own (card AF33); the library's `describeLevel` too. `describe --room` and `--zone` keep `freedom.walls`, whose absence says that no wall is derived, and `describe --select keeps` is accepted.
 - A slightly displaced second trace of a straight wall ring with matching corners and the same thickness could double its outline or lose its floor area. Plugin checks cover derived elements, transforms and fixed vocabularies. Preview publication handles competing writers, and conflicting roofs on one ring no longer hide an attic wall gap (RM9.467).
 - The [examples page](https://archlang.uk/examples) now includes the text of distant drawings when you follow a link within the docs. Going forward to the page again keeps preview images lazy (RM9.488).

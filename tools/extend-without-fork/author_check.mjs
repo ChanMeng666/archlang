@@ -86,6 +86,31 @@ const errors = (r) => r.diagnostics.filter((d) => d.severity === "error").map((d
 const list = (v) => (Array.isArray(v) ? v : [v]);
 const at = (p) => `${p.x},${p.y}`;
 
+// Mirror the writers' Math.round ties without importing compiler internals.
+// DXF flips Y before printing it. edges() flips the printed value back.
+function exportVertices(points) {
+  // These counts come from the author's local expectations, never from the plugin's output.
+  const svg = new Array(points.length);
+  const dxf = [];
+  for (let i = 0; i < svg.length; i++) {
+    const vertices = points[i].split(" ");
+    const mark = new Array(vertices.length);
+    let first;
+    let previous;
+    for (let j = 0; j < mark.length; j++) {
+      const [x, y] = vertices[j].split(",");
+      mark[j] = `${Math.round(x * 100) / 100},${Math.round(y * 100) / 100}`;
+      const point = `${Math.round(x * 1e4) / 1e4},${-Math.round(-y * 1e4) / 1e4}`;
+      if (previous) dxf.push(previous + ">" + point);
+      else first = point;
+      previous = point;
+    }
+    if (mark.length !== 2) dxf.push(previous + ">" + first);
+    svg[i] = mark.join(" ");
+  }
+  return { svg, dxf };
+}
+
 // Missing public evidence is different from an observed mismatch or a hook that threw.
 class Unobserved extends Error {}
 
@@ -362,17 +387,14 @@ export function check(host, sample, { measure = false } = {}) {
     const loss = a.dropped?.find((d) => d.clause === "extension" && d.text === element.keyword && d.ids?.includes(id));
     return [same(a.json, b.json) ? "same document" : "different", loss ? id : "unreported"];
   }
+  const noPoints = (!points || !list(points).length) && "no expected vertices";
+  const vertices = exportVertices(noPoints ? [] : list(points));
   function svg() {
     const tags = host.compile(success, tagged).svg;
-    const found = list(points).map((p) => inSvg(result.svg, tags, p, id, element.kind));
+    const found = vertices.svg.map((p) => inSvg(result.svg, tags, p, id, element.kind));
     return several ? found : found[0];
   }
   const dxf = () => edges(host.toDxf(result.scene));
-  const noPoints = (!points || !list(points).length) && "no expected vertices";
-  const loop = (noPoints ? [] : list(points)).flatMap((shape) => {
-    const vs = shape.split(" ");
-    return vs.length === 2 ? [vs.join(">")] : vs.map((v, i) => v + ">" + vs[(i + 1) % vs.length]);
-  });
   const lint = () => host.lint(success, opts).map((d) => d.code);
   function without() {
     if (builtin)
@@ -472,8 +494,8 @@ export function check(host, sample, { measure = false } = {}) {
     }
   }
   const noOutline = stop || noPoints || unsupportedOutline;
-  probe("SVG", "compile", !!points, points ?? null, svg, noOutline);
-  probe("DXF", "toDxf", !!points, loop, dxf, noOutline);
+  probe("SVG", "compile", !!points, several ? vertices.svg : (vertices.svg[0] ?? null), svg, noOutline);
+  probe("DXF", "toDxf", !!points, vertices.dxf, dxf, noOutline);
   const noTwin = stop || (!plain && "no plain twin");
   probe(
     "projection loss",

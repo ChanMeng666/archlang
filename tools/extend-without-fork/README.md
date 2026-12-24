@@ -111,10 +111,11 @@ process.exitCode = report.ok ? 0 : 1;
 Use the [author check](#check-your-element) fields above. Keep one symbol on a flat plan.
 Only furniture polygons and lines can be measured. A circle, path, arc or text mark
 makes the drawing check `not supported`. Bounds and cost are then `not run`.
-Write the vertices by hand in millimetres, including each line end. Use examples whose
-coordinates have at most two decimal places. The scene keeps full precision, SVG rounds
-to two places and DXF to four. All three checks use the same expected coordinates, so
-a more precise vertex can fail an export check even when the drawing is correct.
+Write the vertices by hand in millimetres, including each line end. Give the full
+coordinates you expect in the scene. The drawing check compares them exactly. The SVG
+check rounds the expected vertices to two decimal places and the DXF check to four,
+after reversing the Y axis. A small drawing error can fail the scene check even when
+both exports round to the expected values.
 
 Supply the placed object's `placedId` and the unique statement `refusedText` that
 the error must cover.
