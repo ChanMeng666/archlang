@@ -201,7 +201,7 @@ export type Side = "top" | "bottom" | "left" | "right";
 /**
  * One straight flight of a stair, as the core resolves it: its rectangle, the edge a person
  * CLIMBING it starts from (`foot`, the same on every storey whatever `dir` that storey draws), and
- * the tread divisions the plan draws on it (the core's `treadCount` of its run).
+ * the tread divisions the plan draws on it (the core's `treadCount` of its run, or of the `risers` it writes).
  */
 export interface StairFlight {
   at: Pt;

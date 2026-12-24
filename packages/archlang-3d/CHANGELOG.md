@@ -4,6 +4,9 @@
 
 ### Added
 
+- A flight that writes its `risers` (`flight … risers <n>`, card RM9.501, #2262) is built with that many, the one
+  onto the landing or floor at its head included, so a flight can have a single tread. Stairs without the word build
+  as before.
 - `archlang3d section` and `elevation` draw the sides of a dormer, the sloping edge of a floor slab under a pitched
   roof, and roof windows (card RM9.453, #1973). A view with too many sloping parts for them is drawn without them, as
   before, and the sheet names them. The boards that close the sides of a wing's eaves are still not drawn.

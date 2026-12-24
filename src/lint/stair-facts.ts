@@ -29,6 +29,7 @@ import {
   type RBlockStair,
   runAxis,
   tailEdge,
+  writesRisers,
 } from "../vertical.js";
 import { rectToArc } from "./clearance-measure.js";
 import { type BuildingContext, judgesAsDwelling, type LintContext } from "./context.js";
@@ -784,11 +785,45 @@ export function flightsShort(
   return "undecided";
 }
 
+/** A flight whose treads are shallower than the ruleset's least going. */
+export interface TightFlight {
+  /** Its number, from 1 in climbing order. */
+  flight: number;
+  risers: number;
+  run: number;
+  /** The run its treads need at the least going. */
+  need: number;
+}
+
+/**
+ * The flights of `v` that write more `risers` than their run holds treads of `stairMinGoingMm`
+ * (card RM9.501): a count written past that would otherwise clear `W_STAIR_RISER_TOO_HIGH` on treads
+ * no foot fits. A flight that writes none draws treads of its own going and is never here. Judged
+ * under valid limits only ({@link stairLimitsValid}).
+ */
+export function tightFlights(v: RStair, rules: StairLimits): TightFlight[] {
+  if (!writesRisers(v) || !stairLimitsValid(rules)) return [];
+  return flightsOf(v).flatMap((f, i) => {
+    if (f._risers === undefined) return [];
+    const run = flightRun(f);
+    const need = (f._risers - 1) * rules.stairMinGoingMm;
+    return run + VERTEX_EPS < need ? [{ flight: i + 1, risers: f._risers, run, need }] : [];
+  });
+}
+
 /**
  * The run `clearances` quotes against `v`: {@link minimumRun}'s, or, where {@link flightsShort}
- * reports, what the flights come to once lengthened, so a run under it is the warning's reading.
+ * reports, what the flights come to once lengthened, so a run under it is the warning's reading. Where
+ * a flight's written `risers` do not fit it ({@link tightFlights}), no less than the flights come to
+ * with room for them.
  */
 export function leastRun(v: RStair, rise: number, rules: StairLimits, need: RunNeed): number {
+  const tight = tightFlights(v, rules);
+  const roomy = tight.length > 0 ? tight.reduce((n, t) => n + (t.need - t.run), runLength(v)) : 0;
+  return Math.max(roomy, runNeeded(v, rise, rules, need));
+}
+
+function runNeeded(v: RStair, rise: number, rules: StairLimits, need: RunNeed): number {
   const short = flightsShort(v, rise, rules, need);
   if (short === null || short === "undecided") return need.run;
   return short.lengthen.reduce((n, l) => n + (l.to - l.from), runLength(v));

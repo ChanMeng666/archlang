@@ -1,25 +1,345 @@
-/** `flight … risers <n>` (card RM9.501, #2262, #2261): the risers of one flight, written down. */
+/**
+ * `flight … risers <n>` (card RM9.501, #2262, #2261): the risers of one flight, written down, and the
+ * flight of a single tread it allows. The numbers are worked by hand from the two stairs reported:
+ * 11 + 2 + 2 = 15 risers of 183 mm (#2262), and 6 + 7 = 13 up 2350 mm (#2261, the design note's table).
+ */
 import { describe as group, expect, it } from "vitest";
-import { compile, describe } from "../src/index.js";
+import { compile, describe, type Diagnostic, format, lint, resolvePlan, treadCount } from "../src/index.js";
+import type { RStair } from "../src/ir.js";
+import { MAX_FLIGHT_RISERS } from "../src/elements/vertical-glyphs.js";
+import { drawnRisers, drawnTreads } from "../src/stair-rise.js";
+import { D4_ELEMENTS, canonPrim, frameFor, sceneOf, transformPrim, witnessPair } from "./helpers/d4-oracle.js";
+import { hallBody } from "./tables/block-stair-plans.js";
+import { verticalsOf } from "../src/vertical.js";
 
-/** 11 + 2 + 2 risers over 2745 mm (#2262): two level corner landings, a single tread after each. */
-export const CORNERS = `plan "Corners" {
-  units mm
-  level 0 "Ground floor" height 2745 {
-    room id=hall at (0,0) size 5000x6000 label "Hall" uses circulation
-    stair id=st dir up width 1000 {
-      flight at (1000,2000) size 1000x2600 risers 11
+/** 11 + 2 + 2: two level corner landings, a single tread after each; `counts` are written per flight. */
+const block = (
+  dir: "up" | "down",
+  counts = [11, 2, 2] as readonly (number | string | null)[],
+  runs = [2600, 260, 260],
+) => {
+  const n = (i: number) => (counts[i] === null ? "" : ` risers ${counts[i]}`);
+  const x = 2000 + runs[1]!;
+  return `stair id=st dir ${dir} width 1000 {
+      flight at (1000,2000) size 1000x${runs[0]}${n(0)}
       landing at (1000,1000) size 1000x1000
-      flight at (2000,1000) size 260x1000 risers 2
-      landing at (2260,1000) size 1000x1000
-      flight at (2260,2000) size 1000x260 risers 2
+      flight at (2000,1000) size ${runs[1]}x1000${n(1)}
+      landing at (${x},1000) size 1000x1000
+      flight at (${x},2000) size 1000x${runs[2]}${n(2)}
+    }`;
+};
+const hall = (id: string) =>
+  `wall id=w${id} exterior thickness 200 { (0,0) (7000,0) (7000,8000) (0,8000) close }
+    room id=r${id} at (0,0) size 7000x8000 label "Hall ${id}" uses hall`;
+/** Two storeys with the stair on both. `height` null: the plan writes none. */
+const house = (up: string, down: string, height: number | null = 2745) => `plan "House" {
+  units mm
+  level 1 "G" ${height === null ? "" : `height ${height} `}{
+    ${hall("1")}
+    door id=d at (6000,8000) width 900 wall w1
+    ${up}
+  }
+  level 2 "U" {
+    ${hall("2")}
+    void id=v at (1000,1000) size 3260x3600
+    ${down}
+  }
+}
+`;
+const CORNERS = house(block("up"), block("down"));
+
+/** #2261's apartment house: the front door on the landing, 6 + 7 risers up 2350 mm. */
+const REPORTED = `plan "Reported" {
+  units mm
+  datum level 0
+  level -1 "Basement" height 2350 {
+    wall id=n exterior thickness 300 { (8000,150) (11000,150) }
+    room id=b at (8000,150) size 3000x5000 label "Cellar" uses circulation
+    stair id=st6 dir up width 1000 {
+      flight at (8300,2000) size 1000x1560 risers 6
+      landing at (8300,300) size 2260x1700
+      flight at (9560,2000) size 1000x1560 risers 7
+    }
+    door id=front at (9430,150) width 1010 wall n on st6.landing swing inward
+  }
+  level 0 "Ground" height 2750 {
+    room id=g at (8000,150) size 3000x5000 label "Hall" uses circulation
+    stair id=st6 dir down width 1000 {
+      flight at (8300,2000) size 1000x1560 risers 6
+      landing at (8300,300) size 2260x1700
+      flight at (9560,2000) size 1000x1560 risers 7
     }
   }
-}`;
+}
+`;
 
-group("flight … risers <n>", () => {
-  it("compiles 11 + 2 + 2, the last two flights of a single tread", () => {
-    expect(compile(CORNERS).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-    expect(describe(CORNERS).ok).toBe(true);
+const errors = (src: string) => compile(src).diagnostics.filter((d) => d.severity === "error");
+const stairsOf = (src: string, level = 0) => {
+  const s = describe(src, { facts: ["stairs"] }) as unknown as {
+    stairs: Record<string, unknown>[];
+    levels?: { stairs: Record<string, unknown>[] }[];
+  };
+  return (s.levels?.[level]?.stairs ?? s.stairs)[0]!;
+};
+const STEEP = "W_STAIR_TOO_STEEP";
+const HIGH = "W_STAIR_RISER_TOO_HIGH";
+const SHAFT = "W_SHAFT_FOOTPRINT_MISMATCH";
+const of = (src: string, ...codes: string[]): Diagnostic[] => lint(src).filter((d) => codes.includes(d.code));
+/** Apply a hint's every "from `x` to `y`" to the source, both storeys. */
+const paste = (src: string, hint: string): string => {
+  let out = src;
+  let n = 0;
+  for (const part of hint.split("from `").slice(1)) {
+    const [a, , b] = part.split("`");
+    expect(out).toContain(a!);
+    out = out.replaceAll(a!, b!);
+    n++;
+  }
+  expect(n).toBeGreaterThan(0);
+  return out;
+};
+
+group("a flight's written risers", () => {
+  it("11 + 2 + 2 compiles, draws no error and no warning of a stair rule, and shares 2745 mm by 15", () => {
+    expect(errors(CORNERS)).toEqual([]);
+    expect(lint(CORNERS).filter((d) => d.code.includes("STAIR") || d.code.includes("SHAFT"))).toEqual([]);
+    const up = stairsOf(CORNERS);
+    expect(up).toMatchObject({ treads: 12, risers: 15, riser_mm: 183 });
+    expect(up.flights).toEqual([
+      { treads: 10, risers: 11 },
+      { treads: 1, risers: 2 },
+      { treads: 1, risers: 2 },
+    ]);
+    expect(up.landings).toEqual([
+      { risers: 0, after_riser: 11, level_mm: 2013 },
+      { risers: 0, after_riser: 13, level_mm: 2379 },
+    ]);
   });
+
+  it("the stop coming down counts in climbing order too", () => {
+    const down = stairsOf(CORNERS, 1);
+    expect(down).toMatchObject({ dir: "down", treads: 12, risers: 15 });
+    expect(down.landings).toMatchObject([{ after_riser: 11 }, { after_riser: 13 }]);
+  });
+
+  it("without the clause the same flights draw 9 + 2 + 2 treads, as before", () => {
+    const up = stairsOf(house(block("up", [null, null, null]), block("down", [null, null, null])));
+    expect((up.flights as { treads: number }[]).map((f) => f.treads)).toEqual([9, 2, 2]);
+  });
+
+  it("one flight may write it and the others leave it to their run", () => {
+    const up = stairsOf(house(block("up", [null, 2, null]), block("down", [null, 2, null])));
+    expect((up.flights as { treads: number }[]).map((f) => f.treads)).toEqual([9, 1, 2]);
+  });
+
+  it("6 + 7 up 2350 mm: the landing, and the door on it, stand 1084.615 above the floor (#2261)", () => {
+    expect(errors(REPORTED)).toEqual([]);
+    const s = describe(REPORTED, { facts: ["stairs"] }) as unknown as {
+      levels: { stairs: { risers: number; landings: object[] }[]; doors: object[] }[];
+    };
+    const [cellar] = s.levels;
+    expect(cellar!.stairs[0]!.risers).toBe(13);
+    expect(cellar!.stairs[0]!.landings).toEqual([{ risers: 0, after_riser: 6, level_mm: -1265.385 }]);
+    expect(cellar!.doors[0]).toMatchObject({
+      on: { stair: "st6", landing: 1 },
+      sill: 1084.615,
+      head: 3184.615,
+      level: -1265.385,
+    });
+    // The count moves the door: 7 + 7, what the run alone draws, puts it at 1175.
+    const drawn = describe(REPORTED.replaceAll(" risers 6", "").replaceAll(" risers 7", "")) as typeof s;
+    expect(drawn.levels[0]!.doors[0]).toMatchObject({ sill: 1175 });
+  });
+
+  it("a count may be an expression, and `format` keeps it", () => {
+    const src = CORNERS.replace("units mm", "units mm\n  let n = 10").replaceAll("risers 11", "risers n + 1");
+    expect(errors(src)).toEqual([]);
+    expect(stairsOf(src).risers).toBe(15);
+    const f = format(src);
+    expect(f).toContain("risers n + 1");
+    expect(f).toContain("size 260x1000 risers 2");
+    expect(format(f)).toBe(f);
+    expect(compile(f).svg).toBe(compile(src).svg);
+  });
+
+  it("the tread lines are the count: 9 inside the first flight, none inside a single tread", () => {
+    const one = `plan "P" {\n  ${block("up")}\n}`;
+    const lines = (y0: number, y1: number, x0: number, x1: number) =>
+      sceneOf(one).nodes.filter(
+        ({ prim: p, elementKind }) =>
+          elementKind === "stair" &&
+          p.t === "line" &&
+          p.a.y === p.b.y &&
+          p.a.y > y0 &&
+          p.a.y < y1 &&
+          p.a.x === x0 &&
+          p.b.x === x1,
+      );
+    const ys = lines(2000, 4600, 1000, 2000).map(({ prim: p }) => (p.t === "line" ? p.a.y : 0));
+    // 260 mm apart from the foot; the break line's band omits those nearest the middle (3300).
+    expect(ys.length).toBeGreaterThan(0);
+    for (const y of ys) expect((4600 - y) % 260).toBeCloseTo(0, 6);
+    expect(lines(2000, 2260, 2260, 3260)).toEqual([]);
+  });
+
+  for (const dir of ["up", "down"] as const)
+    for (const g of D4_ELEMENTS)
+      it(`dir ${dir} × ${g.name}: a placed stair keeps its counts and draws the image`, () => {
+        const f = frameFor(g, 50);
+        const { p0: plain, gP: placed } = witnessPair(hallBody(`    ${block(dir)}`), g, { fixedSheet: true });
+        const stair = verticalsOf(resolvePlan(placed).ir!)[0] as RStair;
+        expect([drawnTreads(stair), drawnRisers(stair)]).toEqual([[10, 1, 1], 15]);
+        const prims = (src: string, through = false) =>
+          sceneOf(src)
+            .nodes.filter((n) => n.elementKind === "stair" && n.prim.t === "line")
+            .map((n) => canonPrim(through ? transformPrim(f, n.prim) : n.prim))
+            .sort();
+        expect(prims(placed)).toEqual(prims(plain, true));
+      });
+});
+
+group("what is refused", () => {
+  const one = (n: string) => `plan "P" {\n  ${block("up", [11, n, 2])}\n}`;
+  it.each([["1"], ["0"], ["-3"], ["2.5"], [String(MAX_FLIGHT_RISERS + 1)], ["1e300"]])("risers %s", (n) => {
+    const [d, ...more] = errors(one(n.startsWith("-") ? `(${n})` : n));
+    expect(more).toEqual([]);
+    expect(d!.code).toBe("E_STAIR_PIECES");
+    expect(d!.message).toContain("flight 2 takes `risers` 2 to 1101");
+  });
+
+  it("the most a flight may write is accepted", () => {
+    expect(MAX_FLIGHT_RISERS).toBe(1101);
+    expect(errors(one("1101"))).toEqual([]);
+    expect(treadCount(260, 1101)).toBe(1100);
+  });
+
+  it("on a landing it is a parse error that says why, and two landings in a row stay refused", () => {
+    const [p] = errors(
+      one("2").replace("landing at (1000,1000) size 1000x1000", "landing at (1000,1000) size 1000x1000 risers 2"),
+    );
+    expect(p!.code).toBe("E_PARSE");
+    expect(p!.message).toContain("a landing takes none");
+    const [q] = errors(
+      `plan "P" {\n  stair id=s dir up width 1000 {\n    flight at (0,1000) size 1000x2600 risers 11\n    landing at (0,0) size 1000x1000\n    landing at (1000,0) size 1000x1000\n    flight at (2000,0) size 260x1000 risers 2\n  }\n}`,
+    );
+    expect(q!.code).toBe("E_STAIR_PIECES");
+    expect(q!.message).toContain("must alternate flights and landings");
+  });
+});
+
+group("lint reads the written count", () => {
+  const both = (counts: readonly number[], runs?: number[], height = 2745) =>
+    house(block("up", counts, runs), block("down", counts, runs), height);
+
+  it("too few risers: the hint writes more, asks no length the run already has, and clears it", () => {
+    // 9 + 2 + 2 = 13 risers of 211; at 3000 mm they are 231, and 14 are needed.
+    const src = both([9, 2, 2], undefined, 3000);
+    const [d, ...more] = of(src, HIGH, STEEP);
+    expect(more).toEqual([]);
+    expect(d!.code).toBe(HIGH);
+    expect(d!.message).toContain("the count written on each flight");
+    expect(d!.message).not.toContain("280");
+    expect(d!.hints![0]).toContain(
+      "`flight at (1000,2000) size 1000x2600 risers 9` to `flight at (1000,2000) size 1000x2600 risers 10`",
+    );
+    expect(of(paste(src, d!.hints![0]!), HIGH, STEEP, SHAFT)).toEqual([]);
+  });
+
+  it("too few risers on a full run: the flight that can grow is lengthened with its count", () => {
+    const src = both([11, 2, 2], [2200, 220, 220], 3500); // 15 of 233; 16 needed
+    const [d] = of(src, HIGH, STEEP);
+    expect(d!.hints![0]).toContain("size 1000x2420 risers 12`");
+    expect(of(paste(src, d!.hints![0]!), HIGH, STEEP, SHAFT)).toEqual([]);
+  });
+
+  it("a count its run cannot hold is too steep, though the riser is low, and the hint clears it", () => {
+    const src = both([20, 2, 2]);
+    const [d, ...more] = of(src, HIGH, STEEP);
+    expect(more).toEqual([]);
+    expect(d!.code).toBe(STEEP);
+    expect(d!.message).toContain("flight 1 climbs 20 risers on its 2600 mm run, 19 treads of 136.84 mm");
+    expect(d!.hints!.at(-1)).toContain("from 2600 mm to at least 4180 mm");
+    expect(of(paste(src, d!.hints![0]!), HIGH, STEEP, SHAFT)).toEqual([]);
+    // The other hint: the length that keeps the count.
+    const kept = src
+      .replaceAll("1000x2600", "1000x4180")
+      .replaceAll("8000", "9000")
+      .replaceAll("1000x3600", "1000x5180");
+    expect(of(kept, HIGH, STEEP)).toEqual([]);
+  });
+
+  it("a going of exactly the least passes, a millimetre under does not", () => {
+    expect(of(both([11, 2, 2], [2200, 220, 220]), HIGH, STEEP)).toEqual([]);
+    expect(of(both([11, 2, 2], [2199, 220, 220]), STEEP)).toHaveLength(1);
+    const [d] = of(both([11, 2, 2], [2600, 219, 260]), STEEP);
+    expect(d!.message).toContain("flight 2 climbs 2 risers on its 219 mm run, one tread of 219 mm");
+    // Between two landings it cannot grow alone, so only the length is named.
+    expect(d!.hints).toHaveLength(1);
+    expect(d!.hints![0]).toContain("Lengthen flight 2 of `st` from 219 mm to at least 220 mm");
+  });
+
+  it("no storey height: neither rule judges it", () => {
+    expect(of(house(block("up", [20, 2, 2]), block("down", [20, 2, 2]), null), HIGH, STEEP)).toEqual([]);
+  });
+
+  it("in a component the hint names the count, not a statement it cannot quote", () => {
+    const src = `plan "P" {\n  height 3000\n  component c() {\n    ${block("up", [9, 2, 2])}\n  }\n  room id=r at (0,0) size 7000x8000 label "Hall"\n  place c() as a at (500,500)\n}`;
+    const [d] = of(src, HIGH);
+    expect(d!.hints![0]).toContain("On flight 1 of `a.st` write `risers 10` for `risers 9`");
+  });
+
+  it("two storeys that draw a flight with other counts are a mismatch; copying the count clears it", () => {
+    const [d, ...more] = of(house(block("up"), block("down", [10, 2, 2])), SHAFT);
+    expect(more).toEqual([]);
+    expect(d!.message).toContain("flight 1 has 11 risers there and 10 here");
+    expect(d!.hints![0]).toContain("Write the same `risers` on flight 1 of `st`");
+    expect(of(house(block("up"), block("down", [null, null, null])), SHAFT)).toHaveLength(1);
+    // A written count and the same count drawn from the run are one stair.
+    expect(of(house(block("up", [null, 2, 2]), block("down", [10, 2, 2])), SHAFT)).toEqual([]);
+  });
+
+  it("what stands under the stair is read at the risers' height, not along the run", () => {
+    // 15 risers of 183: 2 m is reached 10.93 risers up, so landing 1 (after riser 11, 2013 mm) is passed
+    // under. By run alone 2 m came 2273 mm along the first flight, on its 9th riser's tread.
+    const at = (y: number) =>
+      of(
+        house(`${block("up")}\n    furniture wardrobe id=f at (1100,${y}) size 700x600`, block("down")),
+        "W_FURNITURE_ON_STAIR",
+      ).length;
+    expect(at(1200)).toBe(0); // under the landing
+    expect(at(2050)).toBe(1); // under the head of flight 1, below 2 m from y 2017 down
+    expect(at(1410)).toBe(0); // y 2010 at its lower edge, just past the line
+    // With 9 + 3 + 3 landing 1 stands after riser 9, 1647 mm: in the way whole.
+    const low = house(
+      `${block("up", [9, 3, 3], [2600, 520, 520])}\n    furniture wardrobe id=f at (1100,1200) size 700x600`,
+      block("down", [9, 3, 3], [2600, 520, 520]),
+    );
+    expect(of(low, "W_FURNITURE_ON_STAIR")).toHaveLength(1);
+  });
+
+  it("`clearances` asks the run the written treads need", () => {
+    const min = (src: string) =>
+      (
+        describe(src, { facts: ["clearances"] }) as unknown as {
+          levels: { clearances: { stairs: { run_mm: number; min_run_mm: number }[] } }[];
+        }
+      ).levels[0]!.clearances.stairs[0]!;
+    const steep = min(both([20, 2, 2]));
+    expect(steep.min_run_mm).toBe(4180 + 260 + 260);
+    const fine = min(both([11, 2, 2]));
+    expect(fine.min_run_mm).toBeLessThanOrEqual(fine.run_mm);
+  });
+});
+
+group("the work a count may ask for", () => {
+  it("many flights at the most risers stay inside the drawing budget, and lint ends", () => {
+    const stair = (i: number) => `stair id=s${i} dir up width 1000 {
+      flight at (${i * 4000},2000) size 1000x2600 risers 1101
+      landing at (${i * 4000},1000) size 1000x1000
+      flight at (${i * 4000 + 1000},1000) size 260x1000 risers 1101
+    }`;
+    const src = `plan "Many" {\n  height 3000\n  ${Array.from({ length: 1000 }, (_, i) => stair(i)).join("\n  ")}\n}`;
+    expect(errors(src).map((d) => d.code)).toEqual(["E_DRAWING_LIMIT"]);
+    expect(of(src, STEEP)).toHaveLength(1000);
+  }, 30_000);
 });
