@@ -198,7 +198,7 @@ const ELEMENT_DOCS: Readonly<Record<ElementKind, Required<Pick<ElementDef, "doc"
     ],
   },
   stair: {
-    doc: "A straight flight of stairs: treads, a break line and an UP/DN direction arrow. Or one turning stair, written `stair dir up width 1000 { flight … landing … flight … }`: each `flight` and `landing` takes its own `at` and `size`, in climbing order on every storey, and each touches the next. A quarter-turn landing `width` × `width` may take `winders <n>` (2–8): tapered steps fanning from its inner corner instead of a level landing. A stair may end on one, written `winders <n> turn left|right`, as a person climbing turns: the last winder's back edge is then where it meets the floor above.",
+    doc: "A straight flight of stairs: treads, a break line and an UP/DN direction arrow. Or one turning stair, written `stair dir up width 1000 { flight … landing … flight … }`: each `flight` and `landing` takes its own `at` and `size`, in climbing order on every storey, and each touches the next. A `flight` may write `risers <n>`, its steps with the one onto the landing or floor at its head, so n - 1 treads; otherwise they are drawn from its run. A quarter-turn landing `width` × `width` may take `winders <n>` (2–8): tapered steps fanning from its inner corner instead of a level landing. A stair may end on one, written `winders <n> turn left|right`, as a person climbing turns: the last winder's back edge is then where it meets the floor above.",
     params: [
       {
         name: "at",

@@ -322,22 +322,22 @@ const OPPOSITE: Readonly<Record<Side, Side>> = { top: "bottom", bottom: "top", l
  * stair's own rectangle and `entryEdges` (the core's tail, which a `place` frame has carried). On a
  * `dir down` stop the tail is the flight's head, so the climb's foot is the opposite edge. The
  * count is the core's `treadCount` of the run (the side the tail runs along, as the drawing reads
- * it), so the treads stand on the drawing's tread lines. `undefined` when the core does not export
+ * it) and of the `risers` the flight writes, if any, so the treads stand on the drawing's tread lines. `undefined` when the core does not export
  * `treadCount` (a core before the amendment of 2026-11-06 to ADR 0031): no stair is built then.
  */
 function stairPieces(s: RStair, ledger: Assumption[]): Pick<Stair, "flights" | "landings"> | undefined {
   const treadCount = (core as Partial<typeof core>).treadCount;
   if (typeof treadCount !== "function") return undefined;
-  const flight = (at: Point, size: { w: number; h: number }, tail: Side): StairFlight => ({
+  const flight = (at: Point, size: { w: number; h: number }, tail: Side, risers?: number): StairFlight => ({
     at: umPoint(at),
     size: { w: um(size.w), h: um(size.h) },
     foot: s.dir === "up" ? tail : OPPOSITE[tail],
-    treads: treadCount(tail === "top" || tail === "bottom" ? size.h : size.w),
+    treads: treadCount(tail === "top" || tail === "bottom" ? size.h : size.w, risers),
   });
   if (s.flights && s.landings) {
     const flights = s.flights;
     return {
-      flights: flights.map((f) => flight(f.at, f.size, f.tail)),
+      flights: flights.map((f) => flight(f.at, f.size, f.tail, f.risers)),
       landings: s.landings.map((l, i) => {
         const winders = winderRings(s.id, i, l, flights[i], flights[i + 1], ledger);
         return {

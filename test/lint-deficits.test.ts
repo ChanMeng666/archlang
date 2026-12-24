@@ -120,17 +120,19 @@ describe("W_SWING_OBSTRUCTED states the measured deficit", () => {
     expect(lint(plan(1200, offered), a11y).map((x) => x.code)).toContain("W_EXIT_APPROACH_BLOCKED");
     expect(lint(plan(quoted(d), offered), a11y).map((x) => x.code)).toEqual(["W_EXIT_APPROACH_BLOCKED"]);
     expect(lint(plan(quoted(d), offered), { ...a11y, ruleset: { exitApproachMm: null } })).toEqual([]);
-    // Refused (the imports-like case): the widest clearing leaf, 949 mm, is under 960 — and
+    // Refused (the imports-like case): the widest clearing leaf, 1100 − 150 = 950 mm, is under 960 — and
     // applying it really would raise W_PATH_TOO_NARROW, which is why it is not offered.
     const refused = `furniture box at (3300,2800) size 200x100 label "X"`;
     const r = lint(plan(1000, refused), a11y).find((x) => x.code === "W_SWING_OBSTRUCTED")!;
-    expect(r.hints!.join("\n")).toMatch(/drop to 949 mm, under the 960 mm minimum passable width/);
+    expect(r.hints!.join("\n")).toMatch(/drop to 950 mm, under the 960 mm minimum passable width/);
     // (The box's exit-approach finding stands before and after, as above.)
     expect(lint(plan(1000, refused), a11y).map((x) => x.code)).toContain("W_EXIT_APPROACH_BLOCKED");
     expect(lint(plan(949, refused), a11y).map((x) => x.code)).toEqual(["W_PATH_TOO_NARROW", "W_EXIT_APPROACH_BLOCKED"]);
     expect(lint(plan(949, refused), { ...a11y, ruleset: { exitApproachMm: null } }).map((x) => x.code)).toEqual([
       "W_PATH_TOO_NARROW",
     ]);
+    expect(lint(plan(950, refused), a11y).map((x) => x.code)).toEqual(["W_PATH_TOO_NARROW", "W_EXIT_APPROACH_BLOCKED"]);
+    expect(swingCodes(plan(951, refused), a11y)[0]?.message).toContain("closest gap 149 mm");
   });
 
   // Backlog 6.9. The leaf is hinged at (3500,4000) and opens up to (3500,3000); a box whose
@@ -196,6 +198,118 @@ const narrow = (src: string, lead: string, w: number): string => {
 
 const swingCodes = (src: string, opts?: { profile: string }) =>
   lint(src, opts).filter((x) => x.code === "W_SWING_OBSTRUCTED");
+
+describe("W_SWING_OBSTRUCTED distinguishes contact from a clearance check (#2314)", () => {
+  const profile = { profile: "accessibility-advisory" };
+  const body = (x: number, y = 110) => `wall id=n exterior thickness 200 { (0,0) (4000,0) }
+    wall id=e exterior thickness 200 { (4000,0) (4000,4000) }
+    wall id=s exterior thickness 200 { (4000,4000) (0,4000) }
+    wall id=w exterior thickness 200 { (0,4000) (0,0) }
+    room id=bed at (0,0) size 4000x4000 label "Bedroom" uses bedroom
+    door id=d on n at 1500 width 900 hinge near start swing into bed
+    furniture nightstand at (${x},${y}) size 450x400 in bed`;
+  const plan = (items: string) => `plan "Behind the hinge" { units mm\n${items}\n}`;
+  const gapText = (name: string, gap: number) =>
+    `Door swing clearance — the leaf does not touch ${name} (closest gap ${gap} mm). The profile requires 150 mm of clearance.`;
+
+  it.each([
+    [540, 60],
+    [480, 120],
+    [451, 149],
+  ])("measures from the open leaf for x = %i inside the clearance", (x, gap) => {
+    const src = plan(body(x));
+    expect(swingCodes(src)).toEqual([]);
+    const [d] = swingCodes(src, profile);
+    expect(d?.message).toBe(gapText('"nightstand"', gap));
+    expect(d?.hints?.join(" ")).toContain("move the furniture at least 150 mm from the swing");
+    expect(d?.hints?.join(" ")).not.toContain("repair");
+  });
+
+  it.each([150, 151, 170])("clears the warning %i mm behind the hinge", (gap) => {
+    const src = plan(body(600 - gap));
+    expect(swingCodes(src, profile)).toEqual([]);
+    expect(swingCodes(src)).toEqual([]);
+  });
+
+  it("does not round a small gap to contact or a short clearance to the limit", () => {
+    expect(swingCodes(plan(body(599.999)), profile)[0]?.message).toContain("closest gap less than 0.01 mm");
+    expect(swingCodes(plan(body(450.001)), profile)[0]?.message).toContain("closest gap less than 150 mm");
+  });
+
+  it("clears a 90 by 120 mm offset from the open tip but warns a millimetre closer", () => {
+    const tip = (x: number) => plan(body(x, 1020));
+    expect(swingCodes(tip(510), profile)).toEqual([]);
+    expect(swingCodes(tip(511), profile)[0]?.message).toBe(gapText('"nightstand"', 149.4));
+  });
+
+  it.each(["rotate 90", "mirror x"])("measures the same gap under %s", (turn) => {
+    const src = plan(`component c() {\n${body(540)}\n}\nplace c() as a at (4000,4000) ${turn}`);
+    expect(swingCodes(src, profile).map((d) => d.message)).toEqual([gapText('"nightstand"', 60)]);
+  });
+
+  it("reads the second leaf of a double door, on its own storey", () => {
+    const pair = body(2010).replace("door id=d", "door double id=d").replace(" hinge near start", "");
+    const src = plan(`level 0 { room at (0,0) size 4000x4000 }\nlevel 1 {\n${pair}\n}`);
+    expect(swingCodes(src, profile).map((d) => d.message)).toEqual([gapText('"nightstand"', 60)]);
+    expect(swingCodes(src)).toEqual([]);
+  });
+
+  it("keeps direct hits verbatim and gives a separate distance for a miss in either order", () => {
+    const hit = 'furniture box at (1350,400) size 100x100 label "Box" in bed';
+    const both = body(540);
+    const direct = both.slice(0, both.indexOf("furniture")) + hit;
+    const cause = 'the swing needs 1050 mm of clear radius but "Box" is 500 mm from the hinge (550 mm short)';
+    expect(swingCodes(plan(direct), profile)[0]?.message).toBe(`Door swing is obstructed — ${cause}.`);
+    const miss = 'the leaf does not touch "nightstand" (closest gap 60 mm)';
+    const piece = both.slice(both.indexOf("furniture"));
+    expect(swingCodes(plan(`${both}\n${hit}`), profile)[0]?.message).toContain(`${miss} and ${cause}`);
+    expect(swingCodes(plan(`${direct}\n${piece}`), profile)[0]?.message).toContain(`${cause} and ${miss}`);
+  });
+
+  it.each([149, 150, 151])("reads a column %i mm beyond the open tip", (gap) => {
+    const shell = body(540).split("furniture")[0]!;
+    const src = plan(`${shell}column at (1000,${900 + gap}) size 200x200`);
+    expect(swingCodes(src, profile).map((d) => d.message)).toEqual(gap < 150 ? [gapText("a column", gap)] : []);
+    expect(swingCodes(src)).toEqual([]);
+  });
+
+  it("measures a column from the closed tip on a slanted wall, even inside the hinge radius", () => {
+    const at = (x: number, y: number) =>
+      plan(`wall id=n exterior thickness 200 { (0,0) (3000,4000) }
+        door id=d at (600,800) width 1000 wall n hinge left swing in
+        column at (${x},${y}) size 200x300`);
+    // The closed tip (900,1200) is the rightmost point of the swept sector.
+    const src = at(910, 1000);
+    expect(swingCodes(src)).toEqual([]);
+    expect(swingCodes(src, profile).map((d) => d.message)).toEqual([gapText("a column", 10)]);
+    expect(swingCodes(at(900.004, 1200), profile)[0]?.message).toContain("closest gap less than 0.01 mm");
+    expect(swingCodes(at(890, 1000), profile)[0]?.message).toContain("a column is 841 mm from the hinge");
+  });
+
+  it("uses the nearer of two exposed parts of one column and names it once", () => {
+    // Turn the slanted door around. The first part ends at y = 2699, the next spans the tip at y = 2800.
+    const src = plan(`wall id=n exterior thickness 200 { (3000,4000) (0,0) }
+      wall id=t partition thickness 40 { (1600,2720) (2400,2720) }
+      door id=d at (2400,3200) width 1000 wall n hinge left swing in
+      column at (1890,2550) size 200x450`);
+    expect(swingCodes(src, profile).map((d) => d.message)).toEqual([gapText("a column", 10)]);
+    expect(swingCodes(src)).toEqual([]);
+  });
+
+  it("measures from the exposed column at the latch jamb, with the wall split out", () => {
+    const shell = body(540).split("furniture")[0]!.replace("at 1500", "at 1450");
+    const src = plan(`${shell}column id=post at (1900,-200) size 400x400`);
+    // Hinge (1000,0), exposed corner (1900,101). The wall hides the middle 202 mm.
+    const [d] = swingCodes(src, profile);
+    expect(d?.message).toBe(gapText("a column", 5.65));
+    expect(d?.hints?.join(" ")).toContain("Check the clearance around column `post`");
+    expect(d?.hints?.join(" ")).not.toMatch(/leaf meets|repair/);
+    expect(swingCodes(src)).toEqual([]);
+    expect(d?.fixes?.[0]?.fixId).toBe("door-swing-obstructed");
+    expect(swingCodes(applyFixes(src, d!.fixes!).output, profile)).toEqual([]);
+    expect(swingCodes(plan(`${shell}column at (1900,-100) size 400x200`), profile)).toEqual([]);
+  });
+});
 
 describe("W_SWING_OBSTRUCTED on a double door (backlog 6.8)", () => {
   /** Two leaves on the south wall meeting at x=3000, hinged on their outer jambs. */
