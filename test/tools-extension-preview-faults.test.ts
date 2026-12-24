@@ -13,6 +13,7 @@ import { withTmpDir } from "./helpers/tmp.js";
 
 /** What the disk refuses, per call: a hook that throws, or runs before the real call. */
 const disk = vi.hoisted(() => ({
+  copy: undefined as undefined | (() => void),
   rename: undefined as undefined | ((from: string, to: string) => void),
   unlink: undefined as undefined | ((file: string) => void),
   rmdir: undefined as undefined | ((dir: string) => void),
@@ -26,6 +27,10 @@ vi.mock("node:fs", async (original) => {
     readFileSync: (file: any, options?: any) => {
       disk.read?.(file);
       return fs.readFileSync(file, options);
+    },
+    copyFileSync: (from: string, to: string, flags?: number) => {
+      disk.copy?.();
+      fs.copyFileSync(from, to, flags);
     },
     renameSync: (from: string, to: string) => {
       disk.rename?.(from, to);
@@ -49,7 +54,7 @@ vi.mock("node:fs", async (original) => {
 const { preview } = await import("../tools/extend-without-fork/preview.mjs");
 
 beforeEach(() => {
-  disk.rename = disk.unlink = disk.rmdir = disk.stat = disk.read = undefined;
+  disk.copy = disk.rename = disk.unlink = disk.rmdir = disk.stat = disk.read = undefined;
 });
 
 const refuse = (code: string) => () => {
@@ -148,6 +153,77 @@ it("gives back a card that arrives between looking at the old drawing and taking
     expect(await run()).toBe(1);
     expect(svg()).toBe(card);
     expect(rest()).toEqual(["plot.arch.preview.svg.lock"]);
+  });
+}, 15000);
+
+it("restores a racing card even if copying it back fails", async () => {
+  await withTmpDir(async (dir) => {
+    const { output, lock, run, svg, rest } = project(dir);
+    mkdirSync(lock);
+    const card = "<svg>other claim</svg>";
+    disk.rename = (from) => {
+      if (from === output) writeFileSync(output, card);
+    };
+    disk.copy = refuse("EPERM");
+    expect(await run()).toBe(1);
+    expect(svg()).toBe(card);
+    expect(rest()).toEqual(["plot.arch.preview.svg.lock"]);
+  });
+}, 15000);
+
+it("reports a stuck lock after publication without retracting success", async () => {
+  await withTmpDir(async (dir) => {
+    const { lock, errors, run, drawing, svg } = project(dir);
+    expect(await run((source) => {
+      disk.rmdir = refuse("EPERM");
+      return drawing(source);
+    })).toBe(0);
+    expect(svg()).toContain("<svg>plan A</svg>");
+    expect(errors.at(-1)).toContain(`${lock} could not be removed (EPERM)`);
+    expect(errors.at(-1)).not.toContain("Disregard");
+  });
+}, 15000);
+
+it("retries a transient Windows refusal on claim and publish, and checks the ticket again", async () => {
+  await withTmpDir(async (dir) => {
+    const { output, errors, run, drawing, svg, rest } = project(dir);
+    let attempts = 0;
+    disk.rename = () => {
+      if (++attempts % 2) refuse("EPERM")();
+    };
+    expect(await run()).toBe(0);
+    expect(attempts).toBe(4);
+    expect(svg()).toContain("<svg>plan A</svg>");
+    const card = "<svg>newer ticket</svg>";
+    expect(await run((source) => {
+      disk.rename = () => {
+        writeFileSync(output, card);
+        refuse("EPERM")();
+      };
+      return drawing(source);
+    })).toBe(1);
+    expect(errors.at(-1)).toContain("Superseded");
+    expect(svg()).toBe(card);
+    expect(rest()).toEqual([]);
+  });
+}, 15000);
+
+it("keeps a real publication failure after a bounded retry", async () => {
+  await withTmpDir(async (dir) => {
+    const { errors, run, drawing, svg, rest } = project(dir);
+    let attempts = 0;
+    expect(await run((source) => {
+      disk.rename = () => {
+        attempts++;
+        refuse("EPERM")();
+      };
+      return drawing(source);
+    })).toBe(1);
+    expect(attempts).toBeGreaterThan(1);
+    expect(attempts).toBeLessThanOrEqual(21);
+    expect(errors.at(-1)).toContain("EPERM");
+    expect(svg()).toContain("No current preview");
+    expect(rest()).toEqual([]);
   });
 }, 15000);
 

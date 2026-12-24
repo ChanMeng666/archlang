@@ -121,6 +121,23 @@ suite("a refused room is refused, never unknown", () => {
     }
   });
 
+  it("carries a refused room id to its ancestors when the inherited transform fails", () => {
+    const src = plan(`  component inner() {
+    room id=r at (0,0) size 3000x3000
+  }
+  component outer() {
+    place inner() as j at (0,0) mirror x
+    furniture bed in j.r centered size 1000x1000
+  }
+  place outer() as g at (0,0) rotate 90
+  column at (g.j.r.right,0) size 300x300`);
+    // A replacement with its own boards data cannot inherit the built-in transform.
+    const plugin = altered("room", (r) => ({ ...r, boards: {} }), { transform: undefined });
+    expect(reports(src, [plugin])).toEqual(["E_INSTANCE_NO_TRANSFORM"]);
+    expect(errors(src.replace("g.j.r.right", "g.j.typo.right"), [plugin]).length).toBeGreaterThan(1);
+    expect(errors(src, [])).toEqual([]);
+  });
+
   it("on each storey of a multi-storey plan, one report per storey", () => {
     const level = (n: number): string => `  level ${n} {
     room id=a at (0,0) size 3000x3000
@@ -432,6 +449,19 @@ ${line}`);
   });
 });
 
+it("rejects words outside the resolved vocabularies without closing free-form fields", () => {
+  for (const [kind, field] of [
+    ["door", "hinge"], ["door", "swing"], ["stair", "dir"], ["escalator", "dir"],
+    ["section", "look"], ["fence", "style"], ["outdoor", "surface"],
+  ] as const) {
+    const gaps = pluginShapeGaps({ kind, id: "a", [field]: "sideways" }, kind, () => {});
+    expect(gaps?.map((g) => g.field), kind).toContain(field);
+  }
+  const src = plan("  wall id=w exterior thickness 200 { (0,0) (4000,0) }\n  door on w at 50% width 900");
+  expect(errors(src, [altered("door", (r) => ({ ...r, hinge: "sideways" }))])).toEqual(["E_PLUGIN_SHAPE"]);
+  expect(errors(src, [altered("wall", (r) => ({ ...r, material: "custom" }))])).toEqual([]);
+});
+
 suite("an element the plugin froze is carried like any other", () => {
   const thing = (make: (id: string, at: any, span: any) => any, extra: Partial<ElementDef> = {}): ElementDef =>
     registerElement({
@@ -451,6 +481,35 @@ suite("an element the plugin froze is carried like any other", () => {
   const PLACED = plan(
     "  component k() {\n    zone z {\n      thing (0,0)\n    }\n  }\n  place k() as g at (1000,0) rotate 90",
   );
+
+  it("checks the results of extension hooks before a consumer can read them", () => {
+    const make = (id: string, at: any) => ({ kind: "thing", id, at });
+    for (const hook of ["yieldsWalls", "yieldsElements"] as const) {
+      for (const bad of [null, {}, [null], [{ kind: "wall", id: "w" }], new Array(1)]) {
+        const plugin = thing(make, { [hook]: () => bad });
+        const diags = run(ZONED, [plugin]);
+        expect(diags.map((d) => d.code), hook).toEqual(["E_PLUGIN_SHAPE"]);
+        expect(diags[0]!.message).toContain(hook);
+      }
+      expect(errors(ZONED, [thing(make, { [hook]: () => [] })])).toEqual([]);
+    }
+    for (const bad of [null, "none", {}, { kind: "room", id: "r" }]) {
+      const plugin = thing(make, { transform: () => bad as any });
+      expect(errors(PLACED, [plugin])).toEqual(["E_PLUGIN_SHAPE"]);
+    }
+    const placedWalls = thing(make, {
+      transform: (el, t) => ({ ...el, id: t.id }),
+      yieldsWalls: (el) => (el._instance ? [null as any] : []),
+    });
+    expect(errors(PLACED, [placedWalls])).toEqual(["E_PLUGIN_SHAPE"]);
+  });
+
+  it("charges the returned list before walking it", () => {
+    const plugin = thing((id, at) => ({ kind: "thing", id, at }), {
+      yieldsElements: () => new Array(5_000_001),
+    });
+    expect(compile(ZONED, { plugins: [plugin] }).diagnostics.map((d) => d.code)).toEqual(["E_STEP_LIMIT"]);
+  }, 30000);
 
   it("in a zone, and in a zone of a turned instance, as each kind the core writes on", () => {
     for (const kind of ["column", "furniture", "room"]) {

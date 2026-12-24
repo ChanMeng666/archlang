@@ -35,7 +35,7 @@ import {
   settle,
 } from "../src/geometry/joinery-settle.js";
 import { distPointToSegment } from "../src/geometry.js";
-import { compile } from "../src/index.js";
+import { compile, describe as describePlan } from "../src/index.js";
 import { joinWallSet } from "../src/wall-lowering.js";
 import { type WallSpec, renderWalls } from "./helpers/arbitrary-joinery.js";
 
@@ -251,6 +251,25 @@ describe("a wall running almost along another boundary", () => {
     const outline = joinWallSet(scene!.walls!, [])!.result.outline;
     expect(outline.length).toBeGreaterThan(0);
     expect(opened(outline)).toBe(0);
+  });
+
+  it("keeps a single skin and the floor of a retraced ring", () => {
+    const ring = (d: number, e: number, reversed: boolean) => {
+      const points = [`(${d},${e})`, `(${5000 + d},${e})`, `(${5000 + d},${4000 + e})`, `(${d},${4000 + e})`];
+      return `wall exterior thickness 200 { ${(reversed ? points.reverse() : points).join(" ")} close }`;
+    };
+    for (const [x, y] of [[0.012, 0.012], [-0.012, 0.012], [0.04, 0.01], [0.01, -0.04], [0, 0]] as const) {
+      for (const reverse of [false, true]) {
+        const src = `plan "Double" { units mm\n grid 0\n ${ring(0, 0, false)}\n ${ring(x, y, reverse)}\n}`;
+        expect(describePlan(src).totals.gross_internal_area_m2, src).toBe(18.24);
+        const scene = compile(src).scene!;
+        const { outline } = joinWallSet(scene.walls!, [])!.result;
+        expect(opened(outline)).toBe(0);
+        expect(outline).toHaveLength(2);
+        for (const p of [P(2500, 0), P(0, 2000), P(2500, 4000), P(5000, 2000)]) expect(turns(outline, p)).toBe(1);
+        expect(turns(outline, P(2500, 2000))).toBe(0);
+      }
+    }
   });
 
   it("draws a wall once where its double's caps are clear of it and its faces are not", () => {
