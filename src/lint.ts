@@ -25,6 +25,7 @@ import type { Diagnostic, Span } from "./diagnostics.js";
 import { type BuildingContext, buildLintContext, type LintLayer, type LintStage } from "./lint/context.js";
 import { foldCoverage, type LintCoverage, type LintUnclassifiedRoom, type SkipNote } from "./lint/coverage.js";
 import { ONCE_PER_PLACEMENT_CODES } from "./lint/rules/dims.js";
+import { additionalSwingFindings } from "./lint/rules/doors.js";
 import { LINT_RULES } from "./lint/rules/index.js";
 import { carryOverprint } from "./lint/overprint-ref.js";
 import { carryRule, stampRuleProfile } from "./lint/rule-ref.js";
@@ -288,7 +289,9 @@ export function reconcileSharedFixes(diags: Diagnostic[], storeys: readonly Lint
   // Diagnostics of one code on one shared statement, in output order.
   const groups = new Map<string, number[]>();
   diags.forEach((d, i) => {
-    if (!d.span || d.code === undefined) return;
+    // The column report already represents this door, including the proof against both causes.
+    // Its additional pair warning stays in the output without a second vote on the shared edit.
+    if (!d.span || d.code === undefined || additionalSwingFindings.has(d)) return;
     const s = drawn.get(statementKey(d.file, d.span));
     if (!s?.placed || s.placements.size < 2) return;
     const k = `${d.code}|${statementKey(d.file, d.span)}`;
@@ -304,7 +307,7 @@ export function reconcileSharedFixes(diags: Diagnostic[], storeys: readonly Lint
     const s = drawn.get(statementKey(first.file, first.span!))!;
     const editsOf = (d: Diagnostic): string =>
       JSON.stringify((d.fixes ?? []).map((f) => [f.applicability, f.fixId ?? null, f.file ?? null, f.edits]));
-    // Each raiser raises a code at most once, so equal counts mean every raiser raised it.
+    // One primary report per raiser, so equal counts mean every raiser raised the code.
     const perPlacement = ONCE_PER_PLACEMENT_CODES.has(first.code!);
     const raisers = perPlacement ? s.placements.size : s.ids.length;
     const allRaise = idx.length === raisers;
@@ -389,8 +392,9 @@ function withFixProvenance(d: Diagnostic): Diagnostic {
   return carry(d, { ...d, fixes: d.fixes.map((f) => ({ ...f, file: d.file })) });
 }
 
-/** `to`, a copy of `from`, carrying what is kept beside `from`: its ruleset reference (RM1.6b)
- *  and its overprint detail (AL6). Returns `to`. */
+/** `to`, a copy of `from`, carrying what is kept beside `from`: its ruleset reference (RM1.6b),
+ *  its overprint detail (AL6) and whether it is a second swing report. Returns `to`. */
 function carry<D extends Diagnostic>(from: Diagnostic, to: D): D {
+  if (additionalSwingFindings.has(from)) additionalSwingFindings.add(to);
   return carryOverprint(from, carryRule(from, to));
 }
