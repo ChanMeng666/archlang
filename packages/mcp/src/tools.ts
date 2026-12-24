@@ -1543,7 +1543,12 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       },
     },
     hashingGuarded(async ({ source, expected_hash, room, set, old, via, lock }) => {
-      if (!editRoom) return failedCompact("environment", { written: false, error: EDIT_NEEDS_NEWER_CORE });
+      if (!editRoom)
+        return failedCompact("environment", {
+          written: false,
+          reason: "needs-newer-core",
+          error: EDIT_NEEDS_NEWER_CORE,
+        });
       const request = { room, set, old, ...(via !== undefined ? { via } : {}), ...(lock ? { lock } : {}) };
       // The caller holds a hash, not the text it names. On a match `source` is that text; on a mismatch
       // the core is handed some other text, so the refusal, its lock columns included, is the core's own.

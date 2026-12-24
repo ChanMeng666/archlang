@@ -8,7 +8,17 @@
 
 import { describe as suite, expect, it } from "vitest";
 import { resolvePlan } from "../src/analyze.js";
-import { compile, describe, format, impact, lint, planToJson } from "../src/index.js";
+import {
+  BUILTIN_REGISTRY,
+  compile,
+  completion,
+  describe,
+  format,
+  impact,
+  lint,
+  planToJson,
+  type ResolvedElement,
+} from "../src/index.js";
 import { MAX_ELEMENTS } from "../src/ir/expand.js";
 
 /** 6 of 13 risers up 2350. */
@@ -89,7 +99,10 @@ suite("a door on a stair landing: the reported entrance", () => {
   it("follows the stair when the stair changes, and `impact` says so", () => {
     const longer = REPORTED.replaceAll("1000x1300", "1000x1600");
     expect(doorOf(longer).sill).not.toBe(doorOf(REPORTED).sill);
-    expect(JSON.stringify(impact(REPORTED, longer))).toContain("front");
+    expect(impact(REPORTED, longer).changed.find((c) => c.id === "front")).toMatchObject({
+      kind: "door",
+      why: [{ via: "on", name: "st6", change: "resized" }],
+    });
   });
 });
 
@@ -132,8 +145,19 @@ suite("a door on a stair landing: frames, storeys and landings", () => {
       [1, rows[0]!.level_mm],
       [2, rows[1]!.level_mm],
     ]);
-    expect(refused(two(""))).toBe(
-      'Door "d" on "st6.landing": the stair\'s landings are numbered 1 to 2 | Write which, counted as you climb: `on st6.landing 2`.',
+    // The door stands at landing 1, then at landing 2: the hint names where it is, and following it compiles.
+    const atTwo = (n: string) => two(n).replaceAll("at (500,900)", "at (2900,900)");
+    for (const [src, n] of [
+      [two(""), 1],
+      [atTwo(""), 2],
+    ] as const) {
+      expect(refused(src)).toBe(
+        `Door "d" on "st6.landing": the stair's landings are numbered 1 to 2 | Write \`on st6.landing ${n}\`, the landing the door is at.`,
+      );
+      expect(errorsOf(src.replaceAll("on st6.landing", `on st6.landing ${n}`))).toEqual([]);
+    }
+    expect(refused(two("").replaceAll("at (500,900)", "at (1700,900)"))).toContain(
+      "Write the number of a level landing, from 1 to 2 as you climb, and put the door at it.",
     );
     for (const n of [" 3", " 0", " 1.5"]) expect(refused(two(n))).toContain("numbered 1 to 2");
   });
@@ -196,7 +220,41 @@ suite("a door on a stair landing: refused", () => {
           "wall exterior thickness 200 { (0,900) (3000,900) }",
         ),
       ),
-    ).toBe('Door "d" on "st6.landing": that landing is `winders` | Name a level landing.');
+    ).toBe(
+      'Door "d" on "st6.landing": that landing is `winders` | This stair has no level landing: take the clause off, or give the stair one.',
+    );
+    // With a level landing beside it, the hint names the one the door is at.
+    const mixed = two(" 2")
+      .replaceAll("landing at (2400,1000) size 1000x1000", "landing at (2400,1000) size 1000x1000 winders 3")
+      .replaceAll("at (2900,900)", "at (500,900)");
+    expect(refused(mixed)).toBe(
+      'Door "d" on "st6.landing": that landing is `winders` | Write `on st6.landing 1`, the landing the door is at.',
+    );
+    expect(errorsOf(mixed.replaceAll("st6.landing 2", "st6.landing 1"))).toEqual([]);
+  });
+
+  it("a plugin that rebuilds the door keeps its landing, and one that freezes it is told", () => {
+    const door = BUILTIN_REGISTRY.byKind.get("door")!;
+    const run = (keep: (d: ResolvedElement) => ResolvedElement) =>
+      compile(on(DOOR), {
+        noCache: true,
+        plugins: [{ ...door, resolve: (n, c) => keep(door.resolve(n, c)) }],
+      }).diagnostics.filter((d) => d.severity === "error");
+    expect(run((d) => ({ ...d }))).toEqual([]);
+    const s = describe(on(DOOR), { plugins: [{ ...door, resolve: (n, c) => ({ ...door.resolve(n, c) }) }] });
+    expect(s.doors![0]).toMatchObject({ on: { stair: "st6", landing: 1 }, sill: 1084.615 });
+    expect(run((d) => Object.freeze({ ...d })).map((d) => [d.code, d.message])).toEqual([
+      ["E_DOOR_LANDING", 'Door "front" on "st6.landing": a plugin froze the door before it could stand there'],
+    ]);
+  });
+
+  it("a `window` and an `opening`, which stand on no landing, get no hint to", () => {
+    const hints = (kind: string) =>
+      errorsOf(on(`${kind} on st6.landing at 2430 width 1010`)).map((d) => [d.code, d.hints ?? []]);
+    expect(hints("door")).toEqual([
+      ["E_ATTACH_WALL_REF", ["Write `on st6.landing` after `width`: before it, `on` names the wall."]],
+    ]);
+    for (const kind of ["window", "opening"]) expect(hints(kind)).toEqual([["E_ATTACH_WALL_REF", []]]);
   });
 
   // The landing runs x 8300 to 10560; the doorway is 1010 wide.
@@ -265,6 +323,9 @@ suite("a door on a stair landing: refused", () => {
       'Door "front" on "st6.landing": its head is at 3184.615 mm but its host wall is only 2000 mm tall',
     );
     expect(errorsOf(low(2350))).toEqual([]);
+    expect(d!.hints).toEqual(["Raise the host wall's own `height`, or lower this `head`."]);
+    // No `head` fits under a wall that ends below the landing.
+    expect(errorsOf(low(1000))[0]!.hints).toEqual(["Raise the host wall's own `height`."]);
     // The hint's `head`, taken: 900 above the landing is under the wall's top.
     expect(errorsOf(low(2000).replaceAll("swing inward", "head 900"))).toEqual([]);
   });
@@ -321,6 +382,27 @@ suite("a door on a stair landing: the other readers", () => {
     );
   });
 
+  it("Plan JSON gives no `head` above the wall the document puts the door in", () => {
+    const src = flat(`${WALL}\n  ${STAIR()}\n  ${DOOR} head 2400`);
+    expect(errorsOf(src)).toEqual([]);
+    expect(doorOf(src).head).toBe(3484.615);
+    expect(planToJson(src).json!.openings[0]!.head).toBe(2350);
+  });
+
+  it("completion offers the landings of the turning stairs here, and only them", () => {
+    const at = (body: string) => {
+      const src = flat(
+        `${WALL}\n  ${STAIR()}\n  ${STAIR("down", "low")}\n  stair id=s2 at (0,0) size 1000x3000 dir up\n  ${body}`,
+      );
+      return completion(src, src.indexOf(body) + body.length).map((i) => i.label);
+    };
+    expect(at("door at (9430,150) width 1010 on ")).toEqual(["st6.landing"]);
+    expect(at("door on n at 2430 on ")).toEqual(["st6.landing"]);
+    for (const body of ["door on ", "door id=at on "]) expect(at(body)).toContain("n");
+    expect(at("door on ")).not.toContain("st6.landing");
+    expect(at("window at (9430,150) width 1010 on ")).toContain("n");
+  });
+
   it("`describe --facts depends` lists the stair the door reads", () => {
     const s = describe(flat(`${WALL}\n  ${STAIR()}\n  ${DOOR}`), { facts: ["depends"] });
     expect(s.depends!.elements.find((e) => e.id === "front")!.on).toContain("st6");
@@ -329,7 +411,18 @@ suite("a door on a stair landing: the other readers", () => {
   it("lint reads no height of the door: the same findings as on the floor", () => {
     // Which of the stair and access checks should read the landing is cards RM9.479 and RM9.480.
     const said = (src: string) => lint(src).map((d) => [d.code, d.message]);
-    expect(said(REPORTED)).toEqual(said(REPORTED.replaceAll(" on st6.landing", "")));
+    const same = (src: string) => expect(said(src)).toEqual(said(src.replaceAll(" on st6.landing", "")));
+    same(REPORTED);
+    // The leaf sweeps the high end of a second, straight stair, which a 2100 doorway passes under and
+    // one whose head is 3184.615 above the floor would not.
+    const second =
+      "component up() { stair id=s2 at (0,0) size 1000x3200 dir up }\n  place up() as u at (8900,-600) mirror y";
+    const src = flat(
+      `${WALL}\n  room id=q at (7000,-6000) size 4000x6000\n  ${second}\n  ${STAIR()}\n  ${DOOR.replaceAll("inward", "out")}`,
+    );
+    expect(errorsOf(src)).toEqual([]);
+    expect(said(src).map(([code]) => code)).not.toContain("W_SWING_OVER_STAIR");
+    same(src);
   });
 });
 

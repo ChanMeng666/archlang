@@ -488,6 +488,13 @@ Totals: 760 exports (250 values, 510 types), 474 flagged (75 values).
 | `EditResult` | type | `test` |
 | `edit` | value | `packages/mcp`, `test` |
 
+## `src/element-docs.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `BUILTIN_REGISTRY` | value | `test` |
+| `createRegistry` | value | `test` |
+
 ## `src/elements/fixtures-glyphs.ts`
 
 | Export | Kind | In-repo consumers |
@@ -1061,7 +1068,6 @@ Totals: 760 exports (250 values, 510 types), 474 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `BUILTIN_REGISTRY` | value | `test` |
 | `ElementDef` | type | `test`, `tools` |
 | `ElementReads` | type | `test` |
 | `HatchMetaInput` | type | none |
@@ -1073,7 +1079,6 @@ Totals: 760 exports (250 values, 510 types), 474 flagged (75 values).
 | `Runtime` | type | none |
 | `ThemePlugin` | type | none |
 | `TransformCtx` | type | `test`, `tools` |
-| `createRegistry` | value | `test` |
 | `registerBackend` | value | none |
 | `registerElement` | value | `test`, `tools` |
 | `registerHatch` | value | none |

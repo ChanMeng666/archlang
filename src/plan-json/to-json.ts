@@ -38,7 +38,7 @@ import {
   type AccessGraph,
   type AnalyzeOptions,
 } from "../analyze.js";
-import { atMicron } from "../datum.js";
+import { atMicron, hostWallHeight } from "../datum.js";
 import { SHEET_DECIMAL_KEY } from "../sheet-text.js";
 import { DEFAULT_MATERIAL } from "../hatches.js";
 import { openRunsOf } from "../analyze.js";
@@ -274,8 +274,12 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
       // (`_sillAuthored`, which a lint rule reads), while left out it is the same default again.
       if (heights) {
         if (e.kind === "window" && e._sillAuthored) base.sill = e.sill;
-        // A door on a landing keeps its own height: the document stands it on the floor.
-        base.head = e.kind === "door" && e.sill !== undefined ? atMicron(e.head - e.sill) : e.head;
+        // The document stands a door on a landing on the floor, so it keeps its own height, up to the
+        // host wall's: a `head` may pass its wall only from a landing.
+        base.head =
+          e.kind === "door" && e.sill !== undefined
+            ? Math.min(atMicron(e.head - e.sill), hostWallHeight(e.host, ir.walls, ir.storeyHeight))
+            : e.head;
       }
       return { ...base, ...mark(e) };
     });

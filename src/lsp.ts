@@ -7,7 +7,7 @@
  * adapter that converts byte offsets ↔ LSP ranges and these results ↔ LSP types.
  *
  * It is built on `parse()` + `lex()` (both memoized), the AST cursor
- * ({@link import("./cursor.js")}), the registry's parameter schemas, and a
+ * ({@link import("./cursor.js")}), the registry's parameter schemas (`src/element-docs.ts`), and a
  * lexical-scope walk that mirrors `ir.ts`. Hover, completion, go-to-definition,
  * rename, and signature help are all derived from the same symbol model.
  */
@@ -16,7 +16,8 @@ import type { PlanNode, Statement } from "./ast.js";
 import type { FixEdit, Span } from "./diagnostics.js";
 import { type Expr, exprSpan } from "./expr.js";
 import type { ParamDoc, Registry } from "./registry.js";
-import { BUILTIN_REGISTRY, pluginDefOf } from "./registry.js";
+import { BUILTIN_REGISTRY } from "./element-docs.js";
+import { pluginDefOf } from "./registry.js";
 import { lex, type Token } from "./lexer.js";
 import { parse } from "./parser.js";
 import { eachExpr, eachStatement, exprChildren, statementBodies, statementExprs, statementReads } from "./cursor.js";
@@ -506,14 +507,15 @@ function stairBlockPlace(tokens: Token[], offset: number): "piece" | "clause" | 
 
 // ---- reference slots: the room and wall ids a position names (RM9.53) ----
 
-/** An authored room or wall id, or a wall category word, read off the tokens. */
+/** An authored room or wall id, a wall category word, or the id of a stair a door can stand on a
+ *  landing of (a turning one, not `dir down` here), read off the tokens. */
 interface Declared {
   name: string;
-  what: "room" | "wall" | "category";
+  what: "room" | "wall" | "category" | "stair";
   line: number;
   /** Index of the `{` opening the `component` or `level` body it is declared in; -1 at plan level. */
   scope: number;
-  /** Index of its statement's `room`/`wall`/`walls` token. */
+  /** Index of its statement's `room`/`wall`/`walls`/`landing` token. */
   at: number;
 }
 
@@ -539,6 +541,7 @@ function declaredNames(tokens: Token[], offset: number): { names: Declared[]; sc
   const names: Declared[] = [];
   const stack: number[] = []; // per open `{`: the body it belongs to, or -1
   const heads: number[] = []; // per token: the first token of its line
+  let stair = -1; // the id of the last stair statement a door may name a landing of, until one is seen
   const parens: number[] = []; // open `(`
   const opener = new Map<number, number>(); // `)` → its `(`
   let scope = -1;
@@ -558,7 +561,14 @@ function declaredNames(tokens: Token[], offset: number): { names: Declared[]; sc
       const opens = owner >= 0 && (isIdentTok(tokens[owner], "component") || isIdentTok(tokens[owner], "level"));
       stack.push(opens ? i : current);
     } else if (t.type === "rcurly") stack.pop();
-    else if (
+    else if (heads[i] === i && isIdentTok(t, "stair")) {
+      stair = idAt(tokens, i + 1);
+    } else if (isIdentTok(t, "down") && isIdentTok(prev, "dir")) stair = -1;
+    else if (stair >= 0 && isIdentTok(t, "landing") && tokens[i + 1]?.type === "ident") {
+      const { value: name, line } = tokens[stair]!;
+      names.push({ name, what: "stair", line, scope: current, at: i });
+      stair = -1;
+    } else if (
       (isIdentTok(t, "room") || isIdentTok(t, "wall")) &&
       !isIdentTok(prev, "set") &&
       !isIdentTok(prev, "against")
@@ -593,7 +603,7 @@ function lineHead(tokens: Token[], i: number): number {
 /**
  * What the word at `offset` names when it is a reference to a room or a wall of this file, or null:
  * `rooms`; `walls` (a wall id or a category, the `wall <id|category>` clause); `on` (a wall, or a
- * room for `<room>.<edge>`); or `against` (the `wall` keyword, then the rooms). `anchor` is the last
+ * room for `<room>.<edge>`); `landings` (a door's `on <stair>.landing`); or `against` (the `wall` keyword, then the rooms). `anchor` is the last
  * token closed before the cursor, which must stand on the cursor's line: a word that ended the
  * line before is a finished statement, not a slot.
  */
@@ -602,7 +612,7 @@ function referenceSlot(
   tokens: Token[],
   anchor: number,
   offset: number,
-): "rooms" | "walls" | "on" | "against" | null {
+): "rooms" | "walls" | "on" | "landings" | "against" | null {
   const t = tokens[anchor];
   if (!t || t.type !== "ident" || source.slice(t.end, offset).includes("\n")) return null;
   const head = tokens[lineHead(tokens, anchor)]!;
@@ -618,6 +628,14 @@ function referenceSlot(
     case "into":
       return isIdentTok(tokens[anchor - 1], "swing") ? "rooms" : null;
     case "on":
+      // A door's `on` after its placement names a stair landing, not the wall it is in.
+      if (isIdentTok(head, "door"))
+        for (let i = anchor - 1; i > 0 && tokens[i]!.line === t.line; i--)
+          if (
+            ["on", "at", "between", "width"].some((w) => isIdentTok(tokens[i], w)) &&
+            tokens[i - 1]!.type !== "equals"
+          )
+            return "landings";
       return opening ? "on" : null;
     case "wall":
       return isIdentTok(tokens[anchor - 1], "against") || (opening && head !== t) ? "walls" : null;
@@ -665,12 +683,14 @@ function referenceItems(source: string, tokens: Token[], anchor: number, offset:
       ? of("room")
       : slot === "walls"
         ? [...of("wall"), ...of("category")]
-        : slot === "on"
-          ? [...of("wall"), ...of("room")]
-          : [
-              { label: "wall", kind: "keyword" as const, doc: "`against wall <id|category>`: back onto a wall." },
-              ...of("room"),
-            ];
+        : slot === "landings"
+          ? of("stair").map((i) => ({ ...i, label: `${i.label}.landing` }))
+          : slot === "on"
+            ? [...of("wall"), ...of("room")]
+            : [
+                { label: "wall", kind: "keyword" as const, doc: "`against wall <id|category>`: back onto a wall." },
+                ...of("room"),
+              ];
   const seen = new Set<string>();
   return items.filter((i) => !seen.has(i.label) && seen.add(i.label));
 }

@@ -499,6 +499,11 @@ export interface RDoor extends RBase {
   /** The landing of a turning stair the door stands on (`on <stair>.landing [<n>]`), counted from 1
    *  as a person climbs. Present with {@link RDoor.sill}. */
   on?: { stair: string; landing: number };
+  /** The `on <stair>.landing [<n>]` clause until the group's stairs have resolved (`settleLanding`,
+   *  `src/elements/door-landing.ts`), which reads it and takes it off: the clause, the storey's
+   *  height, how far the wall's face may stand off the landing, and the height its host wall itself
+   *  writes, if below the storey's. */
+  _landing?: { stair: string; n?: number; span: Span; rise: number; slack: number; wall?: number };
   /** The `head` clause's height as written, before the host wall's height clamps {@link RDoor.head}.
    *  Absent when the statement writes none. Internal: the lint rule comparing heads with roof slopes
    *  reads it. */

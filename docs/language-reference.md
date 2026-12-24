@@ -2142,6 +2142,9 @@ doorway itself, counted from the landing.
   whole doorway between the ends of that edge. This, a stair that is `dir down` here, a missing
   number and a `winders` landing are [`E_DOOR_LANDING`](error-codes.md#e_door_landing).
 - Before `width`, `on` still names the wall the door is in (`door on n at 50% width 1010 on st6.landing`).
+- The clause stands on the same line as the word before it; it cannot start a new line.
+- The stair is one of the door's own storey and body: a door outside a placed component cannot name a
+  stair inside it, so write the door in the component.
 
 Entrances, walking distances and the checks on what a leaf sweeps still read the door as one on the
 floor below the landing. The 3D preview, its sections and its elevations draw it too low, stopping

@@ -61,7 +61,7 @@ import {
 import { idAfterKind, kindClause, missingClause, parseIdWithSpan, readClauses } from "../clause-order.js";
 import { noteSnap, noteSquare } from "../ir/silent-accepts.js";
 import { fmtMessage } from "../num-format.js";
-import { landingClause, noteLanding, settleLanding } from "./door-landing.js";
+import { landingClause, landingNote, settleLanding } from "./door-landing.js";
 import { reprint } from "./reprint.js";
 
 /**
@@ -389,38 +389,7 @@ function drawDoor(dr: RDoor, ctx: RenderCtx, curved: boolean): SceneNode[] {
 export const door: ElementDef = {
   kind: "door",
   keyword: "door",
-  doc: "A door: an opening in its host wall with a leaf and swing arc.",
   setWords: DOOR_SET_WORDS,
-  params: [
-    { name: "at", type: "point", doc: "Hinge/center position (x, y) in mm." },
-    { name: "width", type: "number", doc: "Door width (leaf length) in mm." },
-    { name: "wall", type: "name", optional: true, doc: "Host wall by id or category (else nearest)." },
-    {
-      name: "hinge",
-      type: DOOR_ENUMS.hinge.join("|"),
-      optional: true,
-      doc: "Hinge side relative to wall direction.",
-    },
-    {
-      name: "swing",
-      type: DOOR_ENUMS.swing.join("|"),
-      optional: true,
-      doc: "Hinged: which side the leaf sweeps to. Barn/bifold: which face the panel hangs on or folds toward.",
-    },
-    {
-      name: "slide",
-      type: DOOR_ENUMS.slide.join("|"),
-      optional: true,
-      doc: "Which way the panel travels to open (sliding family only), along the wall's direction.",
-    },
-    { name: "open", type: "number", optional: true, doc: "How far the panel is drawn open, 0–1 (default 0.5)." },
-    {
-      name: "on",
-      type: "<stair>.landing [n]",
-      optional: true,
-      doc: "Stand on that landing of a turning stair, not on the floor.",
-    },
-  ],
 
   parse(ctx: ParseCtx): DoorNode {
     const kw = ctx.eatKeyword("door");
@@ -781,9 +750,9 @@ export const door: ElementDef = {
               ...(n.slideSpan ? { _slideSpan: n.slideSpan } : {}),
             }
           : {}),
+      // A refused placement has said why; the door then stands nowhere.
+      ...(n.landing && lead?.host !== null ? { _landing: landingNote(n.landing, host, ctx) } : {}),
     };
-    // A refused placement has said why; the door then stands nowhere.
-    if (n.landing && lead?.host !== null) noteLanding(door, n.landing, ctx);
     return door;
   },
 

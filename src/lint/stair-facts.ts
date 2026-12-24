@@ -29,7 +29,6 @@ import {
   type RBlockStair,
   runAxis,
   tailEdge,
-  winderTreads,
 } from "../vertical.js";
 import { rectToArc } from "./clearance-measure.js";
 import { type BuildingContext, judgesAsDwelling, type LintContext } from "./context.js";
@@ -810,7 +809,7 @@ export function winderGoings(winders: number, width: number, going: number): num
 
 /** The walking line across a winder landing of a stair `width` wide: the quarter arc of radius
  *  `width / 2` round its inner corner (mm). The landing's tread lines fan from that corner at
- *  equal angles ({@link winderTreads}), so each of its `n` winders takes `arc / n` of it. */
+ *  equal angles (`winderTreads`), so each of its `n` winders takes `arc / n` of it. */
 export function walkingLineArc(width: number): number {
   return (Math.PI / 2) * (width / 2);
 }
