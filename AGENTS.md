@@ -51,6 +51,8 @@ also runs in browsers. Executor sessions run in the cloud: set up with `bash scr
   never a holdout; dataset canary never regenerated.
 - Sites are light-only. Keep `brand/archlang-logo-master.svg` byte-identical. For docs loading and
   first use, read `.claude/rules/sites.md`.
+- The docs Worker runs only as an asset fallback. Its sole change is `Cache-Control: no-store`
+  on GET/HEAD 404s for paths under `/assets/` ending in `.js` (ADR 0034).
 - No secrets in this public repo. Versions come from npm/tags/`gh release`, never a doc; release
   narrative lives only in `CHANGELOG.md`.
 
