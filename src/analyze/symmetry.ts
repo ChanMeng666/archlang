@@ -98,7 +98,16 @@ import { marksEqual, mirrorNode } from "../elements/glyph-chirality.js";
 import { stepsBox } from "../elements/outdoor-steps.js";
 import type { RenderSizes } from "../scene.js";
 import { DEFAULT_THEME } from "../theme.js";
-import { flightsOf, isBlockStair, type RVertical, tailEdge, travelVector, verticalsOf } from "../vertical.js";
+import { treadCount } from "../elements/vertical-glyphs.js";
+import {
+  flightRun,
+  flightsOf,
+  isBlockStair,
+  type RVertical,
+  tailEdge,
+  travelVector,
+  verticalsOf,
+} from "../vertical.js";
 import { hasColumnBox } from "../plugin-shape.js";
 
 // ---------------------------------------------------------------------------
@@ -710,10 +719,14 @@ function verticalRec(v: RVertical): Rec<Point> {
       : v.kind === "escalator"
         ? `escalator ${v.dir}`
         : "elevator";
+  // A flight whose written `risers` draw other treads than its run would is no image of one that differs.
+  const run = flightRun(v);
+  const counted = v.kind === "stair" && v._risers !== undefined ? treadCount(run, v._risers) : undefined;
+  const treads = counted === undefined || counted === treadCount(run) ? "" : ` treads=${counted}`;
   const vec = v.kind === "elevator" ? SIDE_NORMAL[tailEdge(v)] : travelVector(v);
   return {
     form: "set",
-    label,
+    label: label + treads,
     pts: rectRing({ x, y, w, h }),
     vec: { x: vec.x, y: vec.y },
     ...(v.kind === "stair" ? { hand: v._mirror ? -1 : 1 } : {}),

@@ -86,7 +86,7 @@ export function isBlockStair(v: RVertical): v is RBlockStair {
  *  and a square one included. */
 function asFlight(v: RBlockStair, f: RStairFlight): RStair {
   const { flights: _flights, landings: _landings, ...base } = v;
-  return { ...base, at: f.at, size: f.size, _tail: f.tail };
+  return { ...base, at: f.at, size: f.size, _tail: f.tail, ...(f.risers === undefined ? {} : { _risers: f.risers }) };
 }
 
 /**
@@ -132,6 +132,9 @@ export function flightsOf(v: RVertical): RVertical[] {
   if (!isBlockStair(v)) return [v];
   return v.flights.map((f) => asFlight(v, f));
 }
+
+/** Does a flight of `v` write its `risers`? False on every stair that leaves them to its run. */
+export const writesRisers = (v: RVertical): boolean => isBlockStair(v) && v.flights.some((f) => f.risers !== undefined);
 
 /**
  * The flight a person boards on this storey: the first of a `dir up` block, the last of a `dir

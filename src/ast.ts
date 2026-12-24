@@ -840,11 +840,15 @@ export interface StairNode extends NodeBase {
 /** The word of a last winder landing's `turn` clause: the sense of `describe`'s `turn`. */
 export type StairTurnWord = "left" | "right";
 
-/** One rectangle of a block `stair`: `flight|landing at (x,y) size WxH [winders <n> [turn left|right]]`. */
+/** One rectangle of a block `stair`: `flight at (x,y) size WxH [risers <n>]` or
+ *  `landing at (x,y) size WxH [winders <n> [turn left|right]]`. */
 export interface StairPiece {
   kind: "flight" | "landing";
   at: ExprPoint;
   size: { w: Expr; h: Expr };
+  /** On a flight only: its risers, the one onto the landing or floor at its head included, so it has
+   *  one tread fewer. Absent, its treads are drawn from its run. */
+  risers?: Expr;
   /** On a landing only: the tapered steps (winders) it is divided into, instead of a level
    *  landing. A quarter turn of `width` × `width`; a winder is never a true helix. */
   winders?: Expr;

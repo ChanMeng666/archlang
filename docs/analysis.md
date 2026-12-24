@@ -1334,7 +1334,7 @@ archlang takeoff plan.arch --format csv > takeoff.csv
 adds `stairs`: per storey (the top-level list is the lowest storey's, and each `levels[]` entry
 carries its own), every stair in source order with the treads and risers its drawing climbs on.
 These are the counts the plan already draws: one tread per 280 mm of a flight's run, rounded, at
-least two, whatever the storey height. The 3D preview builds its steps on the same counts, and
+least two, whatever the storey height, or one fewer than the [`risers` the flight writes](language-reference.md#vertical-circulation--stair-elevator-escalator-v121). The 3D preview builds its steps on the same counts, and
 `W_STAIR_RISER_TOO_HIGH` judges the same riser, so a figure here is never a second count. Opt-in
 like `quantities`; without `--facts` the key is absent and every other byte of the summary is
 unchanged. A storey with no stair reports `[]`.
@@ -1383,7 +1383,7 @@ draws 6 + 5 treads, 7 + 6 risers and 13 risers of 211.538 mm up its 2750 mm stor
 wide stair with a `winders 4` landing gives `walking_line_going_mm: 196.35`.
 
 `after_riser` and `level_mm` say where a landing between storeys is. The rise is shared by the risers
-drawn, and those follow from each flight's run, so two flights of 1560 mm up a 2350 mm storey draw
+drawn, and those follow from each flight's run where it writes no `risers`, so two flights of 1560 mm up a 2350 mm storey draw
 7 + 7 risers and put the landing after riser 7, 1175 mm above the lower floor, whatever the building
 has (issue #2261); with `datum level` on the storey above, that is −1175. `level_mm` is measured as
 `heights.elevation` is, so on a raised storey it is not the height above that storey's floor. A
@@ -1397,10 +1397,10 @@ no lower storey. On a `dir up` stair with the same runs and a 2750 mm rise, the 
 5 × 2750 / 11 = 1250 mm above its floor. A wall ending at that height leaves the landing clear.
 A wall extending above it can obstruct the landing.
 
-`W_STAIR_TOO_STEEP` judges a run against the shortest run that climbs the storey and never counts
-the treads drawn, so its verdict and these counts can disagree: a 2900 mm flight up a 2700 mm
-storey passes it and draws 10 treads and 11 risers of about 245 mm. The tread counts cannot be
-set by the author; they follow from the drawing. The smallest going at a winder's inner stringer,
+`W_STAIR_TOO_STEEP` judges a run against the shortest run that climbs the storey and counts treads
+only on a flight that writes `risers`, so its verdict and these counts can disagree: a 2900 mm flight up a 2700 mm
+storey passes it and draws 10 treads and 11 risers of about 245 mm. On a turning stair the
+count of a flight can be written (`flight … risers <n>`); otherwise it follows from the drawing. The smallest going at a winder's inner stringer,
 and the 2h + a rule, which needs a code's figures, stay with downstream checks such as
 `stair_check.py` (§ Tools built on `describe`).
 
