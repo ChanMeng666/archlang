@@ -124,7 +124,9 @@ describe.each(SITES)("$job", ({ job, site }) => {
     // A case that reads the browser's long tasks is judged by the clock, so its own tag says `@alone`;
     // the reading stays in the case, not in a helper, where this could not see it.
     let clocked = 0;
-    for (const file of readdirSync(resolve(ROOT, site, "e2e")).filter((f) => f.endsWith(".ts"))) {
+    for (const file of readdirSync(resolve(ROOT, site, "e2e"), { recursive: true, encoding: "utf8" }).filter((f) =>
+      f.endsWith(".ts"),
+    )) {
       const src = readFileSync(resolve(ROOT, site, "e2e", file), "utf8");
       for (const c of src
         .split(/\n(?= *test(?:\.(?:only|skip|fixme|fail))?\()/)

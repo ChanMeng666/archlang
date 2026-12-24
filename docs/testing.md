@@ -186,8 +186,8 @@ table literal. Record the measured tree and the patch in the baseline's header.
   that depends on a third party (the real jsDelivr core in `docs-site/e2e/arch-plan.spec.ts`) also
   skips unless `E2E_PROD=1`, which the nightly e2e-prod job sets; run it by hand after a release.
 - **`@alone`** for a playground case judged by the clock (long tasks): CI runs those after the shard, one at a
-  time. Locally, run one the same way: `npx playwright test -c playground --grep=@alone --workers=1`; beside other
-  workers it goes red with no fault.
+  time, because beside other workers they can go red with no fault. A run by hand, where one is allowed, needs the
+  same: `--grep=@alone --workers=1`.
 - **A new Playwright spec** (playground or docs site) goes in exactly one shard's `specs` list in
   `ci.yml`; `test/e2e-shards.test.ts` fails otherwise.
 - **Docs are scanned too**: every tracked `.md` by `docs-table-pipes`; published pages by

@@ -21,7 +21,7 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| Claude 云端 | 线程数见 `cloud.md` § Usage | 停派。再开时先做 [DE.2](../../backlog.md#de2--cut-the-examples-pages-cost-so-its-sheet-tests-fit-the-default-timeout--todo)（`/examples` 页太重，拖慢五条浏览器测试），再取 [RM-D410](rulings.md#rm-d410) 至 414、416 已批准的，再 [RM9.460](cards.md#rm9-460)、465、458、467，AF32；EMB.3 等外部触发 | `src/elements/`；`src/lint/rules/` | `cloud.md` § Merging |
+| Claude 云端 | 线程数见 `cloud.md` § Usage | 停派。再开时先做 [DE.2](../../backlog.md#de2--cut-the-examples-pages-cost-so-its-sheet-tests-fit-the-default-timeout--todo)（`/examples` 页太重，拖慢七条浏览器测试），再取 [RM-D410](rulings.md#rm-d410) 至 414、416 已批准的，再 [RM9.460](cards.md#rm9-460)、465、458、467，AF32；EMB.3 等外部触发 | `src/elements/`；`src/lint/rules/` | `cloud.md` § Merging |
 | 本机 Claude Code（[RM-D392](rulings.md#rm-d392)） | 一个总指挥会话（[RM-D400](rulings.md#rm-d400)），另有一个审查与合并会话 | 派工与答复；合并与记录 | — | 同上 |
 | Codex 云端 | 停派 | 再开时 [RM9.448](cards.md#rm9-448) | 3D `mesh/build.ts` | 同上，不自己合并 |
 | Grok Build | 一张小卡 | 停派 | — | 同上，不自己合并 |
