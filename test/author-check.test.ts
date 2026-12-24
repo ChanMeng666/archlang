@@ -445,6 +445,45 @@ function oneCase(sample: object, api: object = host) {
   return runCases(api, [sample]).results[0];
 }
 
+it("keeps exact scene vertices and compares a polygon and line at each export's precision", () => {
+  const element = {
+    ...marker.element,
+    render(e: { at: { x: number } }) {
+      const marks = marker.element.render(e);
+      // The top point is also the start of the cross. Both coordinates are exact half ties in DXF.
+      const tip = marks[0].prim.pts[0];
+      tip.x += 0.15625;
+      tip.y += 0.03125;
+      return marks;
+    },
+  };
+  const sample = {
+    ...marker,
+    element,
+    points: ["1000.15625,300.03125 1200,500 1000,700 800,500", "1000.15625,300.03125 1000,700", "1200,500 800,500"],
+    turned: ["4000.15625,300.03125 4200,500 4000,700 3800,500", "4000.15625,300.03125 4000,700", "4200,500 3800,500"],
+  };
+  const { rows, ok } = oneCase(sample);
+  expect(get(rows, "draw").actual).toEqual(sample.points);
+  expect(get(rows, "SVG")).toMatchObject({
+    status: "verified",
+    actual: ["1000.16,300.03 1200,500 1000,700 800,500", "1000.16,300.03 1000,700", "1200,500 800,500"],
+  });
+  expect(get(rows, "DXF").actual).toContain("1000.1563,300.0312>1000,700");
+  expect(ok).toBe(true);
+  const wrong = (tip: string) =>
+    oneCase({ ...sample, points: sample.points.map((s) => s.replace("300.03125", tip)) });
+  const hidden = wrong("300.03124");
+  expect(get(hidden.rows, "draw").status).toBe("failed");
+  expect(get(hidden.rows, "SVG").status).toBe("verified");
+  expect(get(hidden.rows, "DXF").status).toBe("verified");
+  expect(hidden.ok).toBe(false);
+  const fine = wrong("300.03126");
+  expect(get(fine.rows, "SVG").status).toBe("verified");
+  expect(get(fine.rows, "DXF").status).toBe("failed");
+  expect(get(wrong("300.04").rows, "SVG").status).toBe("failed");
+}, 15000);
+
 it("checks both sides and the impact chain independently of the lock", () => {
   const describe = (...args: Parameters<typeof host.describe>) => {
     const r = host.describe(...args);

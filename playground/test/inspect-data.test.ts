@@ -37,6 +37,19 @@ describe("inspection of the assembled building", () => {
     expect(byKey.get("L1/roof:roof_1:plane-0")).toMatchObject({ title: "Roof", kindLabel: "Roof" });
     expect(inspect(rotated).byKey.get("L1/roof:light:frame")?.title).toBe("Roof window");
   });
+  it("links only the executed statements inside nested then and else blocks", () => {
+    const source = lights
+      .replace(/roof_window id=northLight.*/, (w) => `if 1 == 1 {\n    if 1 == 0 {\n      ${w}\n    } else {\n      ${w}\n    }\n  }`)
+      .replace(/roof_window id=southLight.*/, (w) => `if 1 == 1 {\n    ${w}\n  }`);
+    const { byKey, elements } = inspect(source);
+    const north = byKey.get("L1/roof:northLight:glass")!;
+    const south = byKey.get("L1/roof:southLight:frame")!;
+    expect(atSource(elements, source, source.indexOf("northLight"))).toEqual([]);
+    expect(atSource(elements, source, source.lastIndexOf("northLight"))).toEqual([north]);
+    expect(atSource(elements, source, source.indexOf("southLight"))).toEqual([south]);
+    expect(source.slice(...north.span!)).toMatch(/^roof_window id=northLight/);
+    expect(source.slice(...south.span!)).toMatch(/^roof_window id=southLight/);
+  });
   it("reports authored slab depths and distinguishes roof build-up from overall height", () => {
     const roof = inspect(gable).elements.find((e) => e.kind === "roof")!;
     expect(roof.rows).toContainEqual({ name: "Form", value: "gable", origin: "Plan" });

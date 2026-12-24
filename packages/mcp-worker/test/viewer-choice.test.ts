@@ -233,6 +233,100 @@ const planIn = (text: string) => /^(`{3,})arch\n([\s\S]*?)^\1$/m.exec(text)?.[2]
 const movePartition = (text: string, x: number) => (planIn(text) ?? "").replace(/wall_x = \d+/, `wall_x = ${x}`);
 
 describe("a viewer reused across calls and chats (RM9.487)", () => {
+  it("orders renewals, cancellations and new choices even when the clock steps back or stalls", async () => {
+    const tab = openTab();
+    let time = tab.now();
+    tab.now = () => time;
+    const c = card(tab);
+    await c.show({ source: A });
+    await c.click("use");
+    const first = c.page.choice!.at;
+    time -= 60_000;
+    await c.click("use");
+    const second = c.page.choice!.at;
+    expect(second).toBeGreaterThan(first);
+    await c.click("unuse");
+    const cancelled = readRemembered(tab.data.get(KEY))!.at;
+    expect(cancelled).toBeGreaterThan(second);
+    expect(c.notes[2]).toContain(`Cancelled: ${new Date(cancelled).toISOString()}`);
+    await c.click("use");
+    expect(c.page.choice!.at).toBeGreaterThan(cancelled);
+    expect(c.notes[3]).toContain(new Date(c.page.choice!.at).toISOString());
+  });
+
+  it("ignores future reminders on open, on notification and when deciding whether to record a cancellation", async () => {
+    const tab = openTab();
+    const a = card(tab);
+    await a.show({ source: A });
+    await a.click("use");
+    const future = a.page.choice!.at + 86_400_000;
+    tab.data.set(KEY, JSON.stringify({ v: 1, ref: a.page.choice!.ref, at: future }));
+    const b = card(tab);
+    await b.show({ source: A });
+    expect(from(b)).toBe(NONE);
+    tab.changed(undefined, KEY);
+    expect(elsewhere(a)).toBe("");
+    await a.click("unuse");
+    const cancelled = readRemembered(tab.data.get(KEY))!;
+    expect(cancelled.ref).toBeUndefined();
+    expect(cancelled.at).toBeLessThan(future);
+    expect(says(a)).toBe("Choice cancelled on this card.");
+  });
+
+  it("a changed id after anonymous input cannot clear that input or label its successor", async () => {
+    const c = card();
+    c.page.context({ toolInfo: { id: "first" } });
+    await c.show({ source: B });
+    c.page.input({ source: A });
+    c.page.context({ toolInfo: { id: "late-a" } });
+    await c.page.result(await call("compile", { source: A }));
+    expect(c.page.shown?.text).toBe(A);
+    await c.show({ source: B });
+    await c.click("use");
+    expect(c.notes[0]).not.toContain("Tool call:");
+  });
+
+  it.each(["cancelled", "partialInput"] as const)("drops an anonymous input's late id after %s", async (end) => {
+    const c = card();
+    c.page.input({ source: A });
+    c.page[end]();
+    c.page.context({ toolInfo: { id: "late-a" } });
+    await c.show({ source: B });
+    await c.click("use");
+    await c.click("copy-request");
+    expect(planIn(c.notes[0]!)).toBe(B);
+    expect(c.notes[0]).not.toContain("Tool call:");
+    expect(c.copied[0]).not.toContain("Tool call:");
+  });
+
+  it("withdraws advice about a cancellation when another choice follows, even before the host replies", async () => {
+    const tab = openTab();
+    const a = card(tab, { context: "hold" });
+    const b = card(tab);
+    await a.show({ source: A });
+    await b.show({ source: B });
+    await a.click("use");
+    a.answers[0]!.take();
+    await settle();
+    await b.click("use");
+    await a.click("unuse");
+    a.answers[1]!.take();
+    await settle();
+    expect(says(a)).toContain("cancelled there too");
+    await b.click("use");
+    expect(says(a)).toBe("Choice cancelled on this card.");
+    await a.click("use");
+    a.answers[2]!.take();
+    await settle();
+    await b.click("use");
+    await a.click("unuse");
+    await b.click("use");
+    a.answers[3]!.take();
+    await settle();
+    expect(says(a)).toBe("Choice cancelled on this card.");
+    expect(b.page.choice?.source).toBe(B);
+  });
+
   it("an unrelated card sees no banner on a storage event or on opening, and cannot cancel the choice", async () => {
     const tab = openTab();
     const owner = card(tab);
