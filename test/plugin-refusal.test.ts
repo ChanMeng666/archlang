@@ -557,6 +557,15 @@ suite("an element the plugin froze is carried like any other", () => {
     expect(errors(ZONED, [alias])).toEqual(["E_PLUGIN_SHAPE"]);
   });
 
+  it("drops a wall and its hosted door when the final child list is invalid", () => {
+    const src = plan("  wall id=w exterior thickness 200 { (0,0) (4000,0) }\n  door on w at 50% width 900");
+    const plugin = altered("wall", (r) => r, { yieldsElements: () => [null as any] });
+    expect(reports(src, [plugin])).toEqual(["E_PLUGIN_SHAPE"]);
+    const ir = resolvePlan(src, { plugins: [plugin] }).ir!;
+    expect(ir.walls).toEqual([]);
+    expect(ir.elements).toEqual([]);
+  });
+
   it("checks a transform and the walls derived from a placed element", () => {
     const make = (id: string, at: any) => ({ kind: "thing", id, at });
     for (const bad of [null, "none", {}, { kind: "room", id: "r" }, { kind: "missing", id: "r" }]) {

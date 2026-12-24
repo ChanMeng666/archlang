@@ -2223,8 +2223,7 @@ function resolveBody(
         if (gaps) return [];
       }
       // What a plugin def yields is the plugin's shape too (RM9.287).
-      if (kids.length > 0 && pluginDefOf(registry, el.kind) !== undefined)
-        for (const k of kids) markedPlugin(k);
+      if (kids.length > 0 && pluginDefOf(registry, el.kind) !== undefined) for (const k of kids) markedPlugin(k);
       return kids.length === 0 ? [el] : [el, ...kids];
     });
 

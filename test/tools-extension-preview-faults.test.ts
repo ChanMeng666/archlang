@@ -207,6 +207,21 @@ it("keeps the Windows retry allowance after waiting for another writer", async (
   });
 }, 15000);
 
+it("stops on a persistent Windows refusal even after the last allowed wait", async () => {
+  await withTmpDir(async (dir) => {
+    const { lock, run, errors } = project(dir);
+    let attempts = 0;
+    disk.mkdir = (path) => {
+      if (path !== lock) return;
+      if (++attempts <= 200) refuse("EEXIST")();
+      refuse("EPERM")();
+    };
+    expect(await run()).toBe(1);
+    expect(attempts).toBe(221);
+    expect(errors.at(-1)).toContain("EPERM");
+  });
+}, 15000);
+
 it("retries a transient Windows refusal on claim and publish, and checks the ticket again", async () => {
   await withTmpDir(async (dir) => {
     const { output, errors, run, drawing, svg, rest } = project(dir);
