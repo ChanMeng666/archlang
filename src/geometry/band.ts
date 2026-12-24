@@ -475,17 +475,20 @@ function faceMeetCandidates(prev: Face, next: Face): Point[] {
   return [];
 }
 
+/** Can an arc face be re-cut to `t` of its sweep? Not to a full turn or more: it would run over itself. */
+const canRecut = (arc: Arc, t: number): boolean => t > -0.5 && t < 1.5 && Math.abs(arc.sweep * t) < 2 * Math.PI;
+
 /** An arc face re-cut so it ENDS at `M` (which must lie on its circle). */
 function retargetArcEnd(arc: Arc, M: Point): Arc | null {
-  const t = arcParamSigned(arc, M);
-  if (!(t > -0.5 && t < 1.5)) return null;
+  const t = arcParamSigned(arc, M, 1);
+  if (!canRecut(arc, t)) return null;
   return { center: arc.center, r: arc.r, a: arc.a, b: M, sweep: arc.sweep * t, start: arc.start };
 }
 
 /** An arc face re-cut so it STARTS at `M` (which must lie on its circle). */
 function retargetArcStart(arc: Arc, M: Point): Arc | null {
-  const t = arcParamSigned(arc, M);
-  if (!(t > -0.5 && t < 1.5)) return null;
+  const t = arcParamSigned(arc, M, 0);
+  if (!canRecut(arc, 1 - t)) return null;
   return { center: arc.center, r: arc.r, a: M, b: arc.b, sweep: arc.sweep * (1 - t), start: arc.start + arc.sweep * t };
 }
 
