@@ -193,7 +193,7 @@ export const swingObstructed: LintRule = {
       // RM1.6b: a clearance of 0 asks nothing of the ruleset: the leaf meets the piece itself.
       out.push(clr > 0 ? cite(rules, "swingClearanceMm", diag) : diag);
     }
-    standing.file();
+    if (swings.length > 0) standing.file();
     return out;
   },
 };
