@@ -2961,8 +2961,8 @@ plan "Two-storey" {
 ### Roof — the eaves projection line (v1.29)
 
 ```
-roof overhang <mm> [wall <id>]
-roof polygon (x,y) (x,y) (x,y) …
+roof overhang <mm> [wall <id>] [eaves <mm>]
+roof polygon (x,y) (x,y) (x,y) … [eaves <mm>]
 ```
 
 One dashed outline of what oversails the plan, on the `A-ROOF` CAD layer. Two spellings of
@@ -2988,6 +2988,31 @@ state the outline yourself.
 **`roof polygon` takes the ring verbatim**, implicitly closed (no repeated last vertex), for
 the roof whose edge is not the building's — a hip cut back over a terrace, a porch canopy, a
 monopitch that oversails one facade only.
+
+**A flat roof can state its height.** `eaves <mm>` after either outline, with no pitch, is the height
+of the roof's **top** above its storey's finished floor, as `eaves` is on a pitched roof. It is for a flat
+roof behind a parapet, or one that is not at the top of its storey's walls. The parapet is the wall's own `height`:
+
+```arch
+plan "Garage" {
+  units mm
+  wall id=garage exterior thickness 300 height 4000 { (0,0) (6000,0) (6000,5000) (0,5000) close }
+  room id=g at (0,0) size 6000x5000 label "Garage" uses garage
+  door on garage at 3000 width 2500
+  roof polygon (150,150) (5850,150) (5850,4850) (150,4850) eaves 3700
+}
+```
+
+- It is data. The plan draws the same outline, and `describe()` and `lint()` read the same. `resolvePlan()`
+  gives it as `RRoof.eaves`, `diff` and `impact` report a change of it, and the 3D preview, its sections and
+  its elevations lay the roof there. Without it a flat roof lies on what carries it, as before.
+- `eaves` says level. For a fall, write a pitch before it: `rise up pitch 1 eaves 3700`. No other roof
+  clause but `status` follows it: a level ceiling is the storey's [`clear`](#slab-and-clear-height).
+- Walls and columns keep their own height, where a pitched roof takes those without a written `height`
+  up or down to it. So give the walls under a roof higher than the storey a `height`, or there is a gap
+  between them, which the 3D preview's `assumptions` (`roof-flat-gap`) and a note on its sections and
+  elevations report. A higher wall goes through the roof. A `column` always stands to the storey height.
+- 0, less, or over 100 m is [`E_HEIGHT_RANGE`](error-codes.md#e_height_range).
 
 **It refuses rather than approximating.** An `arc` edge on the ring is
 [`E_ROOF_CURVED`](error-codes.md#e_roof_curved): offsetting a curve is a different
@@ -5338,7 +5363,7 @@ The returned `PlanDiff` reports:
   line on each side) / `moved` (with its `offset`) / `changed` (the same outline under other
   planes). Whichever of these differ come as before/after pairs: `fallsBeforeDeg`/`fallsAfterDeg`
   (the directions the planes fall in, clockwise from up the page), `pitch…Deg`, `eaves…Mm` (the stated
-  eaves height) and `ridge…Mm` (the highest point), both above that storey's finished floor. When a
+  eaves height, or the top of a flat roof that writes one) and `ridge…Mm` (the highest point), both above that storey's finished floor. When a
   gable's sides are [unlike](#roof--the-eaves-projection-line-v129) in either plan, `sidesBefore`/`sidesAfter` stand in for the
   pitch and eaves pairs, with each side's `fallDeg`, `pitchDeg` and `eavesMm`. `dormersBefore`/`dormersAfter` list the wall
   dormers, all of them, when any differs, each with `fallDeg`, `pitchDeg`, `eavesMm`, `widthMm` and `atMm`, its distance

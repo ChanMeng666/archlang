@@ -902,6 +902,11 @@
         "provenance": {
           "$ref": "#/$defs/provenance"
         },
+        "top": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The written height of a flat roof's top above its storey's floor (roof ... eaves <mm> with no pitch). Absent on a flat roof without one, which lies on what carries it, and on every pitched roof."
+        },
         "planes": {
           "type": "array",
           "items": {
