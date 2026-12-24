@@ -880,7 +880,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/setup/fast-check.ts` — imports `test/setup/yield-between-tests.ts`.
 - `test/setup/yield-between-tests.ts` — imports `test/helpers/event-loop.ts`.
 - `test/tables/arc-openings-plans.ts` — imports `test/helpers/law-digest.ts`.
-- `test/tables/cli-contract-cases.ts` — imports `src/cli/io.ts`.
+- `test/tables/cli-contract-cases.ts` — imports `src/cli/io.ts`, `src/cli/source-hash.ts`.
 - `test/tables/corner-window-plans.ts` — imports `test/helpers/rectilinear-rooms-law.ts`.
 - `test/tables/datum-ground-plans.ts` — imports `test/helpers/rectilinear-rooms-law.ts`.
 - `test/tables/equivariance-known.ts` — imports `test/helpers/d4-oracle.ts`.

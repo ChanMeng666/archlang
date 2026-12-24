@@ -123,7 +123,7 @@ keep (align <d>… | equal width|depth <id>… | offset <d|id> from <d> <mm> | m
 ## CLI loop
 
 Every command takes `--json` (structured result on **stdout**, human messages on **stderr**) and
-reads source from a file or stdin (`-`). Exit codes: `0` ok · `1` internal / IO error · `2` user-source error (deterministic — fix it, don't blindly retry) · `3` bad usage · `4` stale source: the file is not the revision --expected-hash names (re-read it, redo the edit).
+reads a file or, except `edit`, stdin (`-`). Exit codes: `0` ok · `1` internal / IO error · `2` user-source error (deterministic — fix it, don't blindly retry) · `3` bad usage · `4` stale source: the file is not the revision --expected-hash names (re-read it, redo the edit).
 Every `arch` in this spec means the `archlang` CLI: coreutils owns `arch` on Linux, macOS and Git Bash.
 
 ```text
@@ -142,9 +142,9 @@ arch import  # convert an OpenPlan3D plan (JSON) to .arch source, reporting what
 arch explain  # look up an error code (cause / fix / example / fixed)
 ```
 
-Also `batch`, `md`, `preview`, `link`, `takeoff`, `ast`, `complete`, `fmt`, `reroll`, `manifest`, `spec`, `new`: each in `archlang context --section cli` (MCP: `archlang://capabilities`).
+Also `batch`, `md`, `preview`, `link`, `takeoff`, `ast`, `complete`, `fmt`, `reroll`, `edit`, `manifest`, `spec`, `new`: each in `archlang context --section cli` (MCP: `archlang://capabilities`).
 
-The flags that matter:
+Key flags:
 
 ```text
 arch compile plan.arch -o out.svg --json  # JSON: { ok, diagnostics, summary }. -f txt = zero-dep ASCII plan, dxf = blocks
