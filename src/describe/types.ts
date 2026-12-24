@@ -373,6 +373,9 @@ export interface FurnitureSummary {
 export interface ClearFact {
   declared: number;
   measured: number;
+  /** Present only when the plan's columns were too many to read: `measured` is then the depth to
+   *  everything but the columns, and one may stand nearer. */
+  columns_omitted?: true;
 }
 
 /**

@@ -20,7 +20,8 @@ import { doorLeaves, segmentsOfWall, type DoorSwing, type WallSegment } from "./
 import type { RColumn, RDoor, RFurniture, RWall } from "./ir.js";
 import { solidFurniture } from "./fixtures-catalog.js";
 import type { BBox } from "./geometry/rect.js";
-import { polygonSignedArea2, rectRing } from "./geometry/polygon.js";
+import { polygonSignedArea2, rectRing, RING_READS_PER_STEP } from "./geometry/polygon.js";
+import type { StoreyAllowance } from "./lint/plan-steps.js";
 import type { RectEdge } from "./fixture-orientation.js";
 import { hasColumnBox } from "./plugin-shape.js";
 
@@ -379,27 +380,56 @@ export function measureStripWithNext(s: Strip, world: ClearWorld, self: RFurnitu
   return { measured: best, by, next };
 }
 
+/** The nearest column inside the strip and nearer than `than`, with how far it stands from the strip's
+ *  face: what {@link polygonStandoff} gives for its rectangle, by plain comparisons and no polygon. */
+function nearestColumn(
+  s: Strip,
+  columns: readonly RColumn[],
+  than: number,
+): { measured: number; column: RColumn } | null {
+  const { face, lo, hi, depth, u } = s;
+  const x = u.x !== 0;
+  const sign = x ? u.x : u.y;
+  let measured = than;
+  let found: RColumn | null = null;
+  for (const column of columns) {
+    const { at, size } = column;
+    const from = x ? at.x : at.y;
+    const to = from + (x ? size.w : size.h);
+    const near = Math.max(0, sign > 0 ? from - face : face - to);
+    if (near >= measured) continue;
+    const across = x ? at.y : at.x;
+    const w = Math.min(across + (x ? size.h : size.w), hi) - Math.max(across, lo);
+    const d = Math.min(sign > 0 ? to - face : face - from, depth) - near;
+    if (w <= 0 || d <= 0 || 2 * w * d <= 1e-9) continue;
+    measured = near;
+    found = column;
+  }
+  return found && { measured, column: found };
+}
+
 /** The measured clear depth of a declared zone of `f`: the smallest of its strips (both
- *  sides for `sides`), and what set it. */
+ *  sides for `sides`), and what set it. The columns are read only when `allowance` has the steps for
+ *  them; when it is short `columnsOmitted` says so, and the depth is the one to everything else. */
 export function measureClear(
   f: RFurniture,
   zone: "front" | "sides",
   depth: number,
   world: DeclaredWorld,
-): { measured: number; by: DeclaredObstacle | null } {
+  allowance: Pick<StoreyAllowance, "take">,
+): { measured: number; by: DeclaredObstacle | null; columnsOmitted?: true } {
   const rect = { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h };
   let out: { measured: number; by: DeclaredObstacle | null } | undefined;
-  for (const s of clearStrips(rect, f.rotate, zone, depth)) {
+  const strips = clearStrips(rect, f.rotate, zone, depth);
+  const reads = strips.length * world.columns.length;
+  const readable = reads === 0 || allowance.take(Math.ceil(reads / RING_READS_PER_STEP));
+  for (const s of strips) {
     let m: { measured: number; by: DeclaredObstacle | null } = measureStrip(s, world, f);
-    const r = stripRect(s);
-    for (const column of world.columns) {
-      const { at, size } = column;
-      if (at.x > r.x + r.w || at.y > r.y + r.h || at.x + size.w < r.x || at.y + size.h < r.y) continue;
-      const measured = polygonStandoff(s, rectRing({ x: at.x, y: at.y, w: size.w, h: size.h }));
-      // At the same depth as another obstacle, that one is named.
-      if (measured !== null && measured < m.measured) m = { measured, by: { kind: "column", column } };
-    }
-    if (out === undefined || m.measured < out.measured) out = m;
+    const nearer = readable ? nearestColumn(s, world.columns, m.measured) : null;
+    if (nearer) m = { measured: nearer.measured, by: { kind: "column", column: nearer.column } };
+    // A column is named only when it stands nearer than everything else, on this side and the other.
+    const tie = m.measured === out?.measured && out.by?.kind === "column" && m.by !== null && m.by.kind !== "column";
+    if (out === undefined || m.measured < out.measured || tie) out = m;
   }
-  return out!;
+  return readable ? out! : { ...out!, columnsOmitted: true };
 }

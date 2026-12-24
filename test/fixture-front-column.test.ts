@@ -7,9 +7,13 @@
 import { describe, expect, it } from "vitest";
 import { resolvePlan } from "../src/analyze.js";
 import { compile, describe as describePlan, finish, lint, lintWithCoverage, type ElementDef } from "../src/index.js";
-import { buildLintContext } from "../src/lint/context.js";
+import { furnitureSummaries } from "../src/describe/furniture.js";
+import { buildLintContext, type LintRule } from "../src/lint/context.js";
 import { MAX_SCREEN_WALLS, blocksFrontAt, frontBlockers, placementClear } from "../src/lint/fixture-paste.js";
+import { MAX_LINT_PLAN_STEPS } from "../src/lint/plan-steps.js";
+import { LINT_RULES } from "../src/lint/rules/index.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
+import { lintStoreys } from "../src/lint/storeys.js";
 import { registerElement } from "../src/registry.js";
 
 const plan = (body: string) => `plan "Front" { units mm
@@ -124,10 +128,70 @@ describe("a column in front of a fixture (design § 1, row by row)", () => {
     const counter = "furniture counter at (1800,900) size 600x600 rotate 180";
     expect(front(room(`${sink}\n${counter}`))).toEqual([]);
     expect(front(room(`${sink}\n${sinkCol(200, 2400)}`))).toEqual([]);
+    // At equal depths the piece is named, as it was before columns counted.
     expect(front(room(`${sink}\n${counter}\n${sinkCol(200, 2400)}`))).toMatchObject([
-      clearance("kitchen_sink", 550, 200),
+      clearance("kitchen_sink", 550, 200, '"counter"'),
     ]);
     expect(front(room(`${sink}\n${counter}\n${sinkCol(200, 2402)}`))).toEqual([]);
+  });
+
+  it("offers to move the piece where it and a column close the front only together", () => {
+    const counter = (y: number) => `furniture counter at (1800,${y}) size 600x600 rotate 180`;
+    const col = sinkCol(150, 2400);
+    const [d] = front(room(`${sink}\n${counter(950)}\n${col}`));
+    expect(d).toMatchObject(clearance("kitchen_sink", 550, 150));
+    expect(d!.hints![0]).toContain('Move "counter" 80 mm further from the front of "kitchen_sink"');
+    expect(front(room(`${sink}\n${counter(1030)}\n${col}`))).toEqual([]);
+    // Not where the column closes it alone, nor where another piece would still close it with the column.
+    for (const more of [sinkCol(100, 2300, 300, "d"), "furniture bidet at (2000,980) size 400x400"]) {
+      const hints = front(room([sink, counter(950), col, more].join("\n")))[0]!.hints!.join("\n");
+      expect(hints, more).not.toContain('Move "counter"');
+    }
+  });
+
+  it("keeps the old name at equal depths: a piece on one side, a column on the other", () => {
+    const bed = "furniture id=f double_bed at (2000,100) size 1500x2000 clear sides 600";
+    const left = "column id=c at (1500,600) size 300x300";
+    const right = "furniture chair at (3700,600) size 400x400";
+    const says = (...body: string[]) => front(room([bed, ...body].join("\n")))[0]!.message;
+    expect(says(right)).toContain("chair leaves 200 mm");
+    expect(says(left, right)).toBe(says(right));
+    // Mirrored, and on one side.
+    expect(says("column at (3700,600) size 300x300", "furniture chair at (1400,600) size 400x400")).toBe(says(right));
+    expect(says(right, "column at (3700,1200) size 300x300")).toBe(says(right));
+    const ahead = "furniture chair at (2000,900) size 300x300";
+    expect(front(room(`${sink} clear front 550\n${ahead}\n${sinkCol(200, 2400)}`))[0]!.message).toContain(
+      "chair leaves",
+    );
+  });
+
+  it("counts a column flush round the end of a partition that runs toward the sink", () => {
+    // The partition's end and the column's face are both 200 mm from the sink; the wall is 100 mm wide.
+    const end = "wall id=w partition thickness 100 { (2400,900) (2400,3000) }";
+    expect(front(room(`${sink}\n${end}`))).toEqual([]);
+    expect(front(room(`${sink}\n${end}\n${sinkCol(200)}`))).toMatchObject([clearance("kitchen_sink", 550, 200)]);
+    // Covered over its whole width, it is not.
+    expect(front(room(`${sink}\n${end.replace("thickness 100", "thickness 300")}\n${sinkCol(200)}`))).toEqual([]);
+  });
+
+  it("gives the same warning whatever order many columns are written in", () => {
+    const seen = new Set<number>();
+    let seed = 7;
+    const next = (n: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % n;
+    };
+    for (let t = 0; t < 60; t++) {
+      const cols = Array.from({ length: 5 }, (_, i) =>
+        sinkCol(100 + 20 * next(12), 1900 + next(900), 40 + next(300), `c${i}`),
+      );
+      const says = (body: string[]) => front(room([sink, ...body].join("\n"))).map((d) => d.message);
+      const one = says(cols);
+      expect(says([...cols].reverse()), cols.join("\n")).toEqual(one);
+      expect(says([cols[2]!, cols[4]!, cols[0]!, cols[3]!, cols[1]!]), cols.join("\n")).toEqual(one);
+      seen.add(one.length);
+    }
+    expect([...seen].sort()).toEqual([0, 1]);
   });
 
   it("does not look through a partition, nor count a column flush inside the wall ahead", () => {
@@ -386,6 +450,19 @@ describe("a wall between a fixture and an appliance (RM9.470 (1))", () => {
     expect(JSON.stringify(lintWithCoverage(src).coverage)).toContain('"curved-front-wall"');
     const ctx = buildLintContext(resolvePlan(room(`${arc}\n${fridge}`)).ir!, DEFAULT_RULESET, []);
     expect(placementClear(ctx, { x: 2000, y: 100, w: 800, h: 600 }, "kitchen_sink", 0)).toBe(false);
+    // Clipping one edge of the stretch (10 mm of 700), it could not hide the fridge: still reported.
+    const clip = (b: string) => room(`${sink}\nwall partition thickness 100 { ${b} }\n${fridge}`);
+    expect(front(clip("(1200,900) arc (2010,900) radius 3000"))).toMatchObject(at350);
+    expect(front(clip("(2690,900) arc (3500,900) radius 3000"))).toMatchObject(at350);
+    // With a straight wall over the rest, the two could.
+    const rest = `${wall(1990, 2700)}\nwall partition thickness 100 { (1200,900) arc (2010,900) radius 3000 }`;
+    expect(front(room(`${sink}\n${rest}\n${fridge}`))).toEqual([]);
+    const split = rest.replace("(1990,850)", "(2005,850)");
+    const both = room(`${sink}\n${split}\n${fridge}`);
+    expect(front(both)).toEqual([]);
+    expect(JSON.stringify(lintWithCoverage(both).coverage)).toContain('"curved-front-wall"');
+    // An arch over the fridge, its legs at each side, stands between nothing.
+    expect(front(clip("(1800,1000) arc (2900,1000) radius 560"))).toMatchObject(at350);
     // A curved wall clear of the stretch between the two changes nothing.
     const far = room(`${sink}\nwall partition thickness 100 { (1900,2500) arc (2900,2500) radius 3000 }\n${fridge}`);
     expect(front(far)).toMatchObject(at350);
@@ -419,5 +496,152 @@ describe("a wall between a fixture and an appliance (RM9.470 (1))", () => {
     const src = (n: number) => room([sink, ...slats(n), fridge].join("\n"));
     expect(front(src(MAX_SCREEN_WALLS))).toEqual([]);
     expect(front(src(MAX_SCREEN_WALLS + 1))).toMatchObject(at350);
+  });
+});
+
+describe("the work, as counts", () => {
+  const { furnClearance, furnClearDeclared, wcRule } = Object.fromEntries(
+    [
+      ["furnClearance", "furn-clearance"],
+      ["furnClearDeclared", "furn-clear-declared"],
+    ]
+      .map(([k, name]) => [k!, LINT_RULES.find((r) => r.name === name)!] as const)
+      .concat([["wcRule", LINT_RULES.find((r) => r.codes?.includes("W_WC_SIDE_CLEARANCE"))!]]),
+  );
+  const times = (n: number, f: (i: number) => string) => Array.from({ length: n }, (_, i) => f(i)).join("\n");
+  const storeys = (n: number, body: string) => plan(times(n, (k) => `level ${k} {\n${body}\n}`));
+
+  /** Run `rules` over every storey, the plan's total at `left`: the steps, the column reads, what each filed. */
+  function work(src: string, rules: LintRule[], left = MAX_LINT_PLAN_STEPS) {
+    const { ir, levels } = resolvePlan(src);
+    const read = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm);
+    const total = read[0]!.building!.planSteps!;
+    total.left = left;
+    let reads = 0;
+    const found: number[] = [];
+    const skips: string[][] = [];
+    for (const s of read) {
+      const filed = new Set<string>();
+      const ctx = buildLintContext(s.ir, DEFAULT_RULESET, [], s.building, (reason) => filed.add(reason));
+      for (const c of ctx.columns) {
+        const { at } = c;
+        Object.defineProperty(c, "at", {
+          get: () => {
+            reads++;
+            return at;
+          },
+        });
+      }
+      found.push(rules.flatMap((r) => r.check(ctx)).length);
+      skips.push([...filed]);
+    }
+    return { spent: left - total.left, reads, found, skips };
+  }
+
+  it("charges the columns of every zone and front to the total of all storeys", () => {
+    const rows = [
+      [furnClearDeclared!, " clear front 550"],
+      [furnClearance!, ""],
+    ] as const;
+    for (const [rule, declared] of rows) {
+      const src = (levels: number, fronts: number, columns: number) =>
+        storeys(
+          levels,
+          `${times(fronts, () => sink.replace("id=f ", "") + declared)}\n${times(columns, () => sinkCol(200).replace("id=c ", ""))}`,
+        );
+      const one = work(src(2, 20, 140), [rule]);
+      expect(one.found).toEqual([20, 20]);
+      expect(one.spent).toBeGreaterThanOrEqual(2 * 20 * 10);
+      expect(work(src(6, 20, 140), [rule]).spent).toBe(3 * one.spent);
+      // Never more than a few reads of a column for the 14 a step stands for.
+      expect(one.reads).toBeLessThanOrEqual(5 * 14 * one.spent);
+      expect(work(src(2, 20, 280), [rule]).spent).toBeLessThanOrEqual(2 * one.spent);
+      // With one storey's steps left, the others read no column, and say so.
+      const short = work(src(3, 20, 140), [rule], one.spent / 2);
+      expect(short.found).toEqual([20, 0, 0]);
+      expect(short.skips).toEqual([[], ["plan-budget"], ["plan-budget"]]);
+      expect(short.spent).toBe(one.spent / 2);
+    }
+  });
+
+  it("describe() holds the same total, and says where it read no column", () => {
+    const { ir } = resolvePlan(
+      room(`${sink} clear front 550 clear sides 100\n${times(28, () => sinkCol(200).replace("id=c ", ""))}`),
+    );
+    const of = <T>(kind: string) => ir!.elements.filter((e) => e.kind === kind) as T[];
+    const facts = (left: number) => {
+      const total = { left };
+      return furnitureSummaries(of("furniture"), ir!.walls, [], of("column"), total)[0]!.clear;
+    };
+    const sides = { declared: 100, measured: 100 };
+    expect(facts(6)).toEqual({ front: { declared: 550, measured: 200 }, sides });
+    expect(facts(5)).toEqual({ front: { declared: 550, measured: 200 }, sides: { ...sides, columns_omitted: true } });
+    expect(facts(1).front).toEqual({ declared: 550, measured: 550, columns_omitted: true });
+    // A plan inside the total carries no new key, on any storey.
+    const two = storeys(2, `${sink} clear front 550\n${sinkCol(300)}`);
+    const { levels, furniture } = describePlan(two);
+    for (const rows of [furniture, ...levels!.map((l) => l.furniture)])
+      expect(rows[0]!.clear).toEqual({ front: { declared: 550, measured: 300 } });
+  });
+
+  it("charges the walls read for a front, once, and each wall an appliance is compared with", () => {
+    const src = (n: number, fridges: number, walls: number, levels = 2) =>
+      storeys(
+        levels,
+        `${times(n, () => "furniture kitchen_sink at (2000,100) size 800x600")}
+        ${times(walls, (i) => `wall partition thickness 4 { (0,${710 + i * 8}) (6000,${710 + i * 8}) }`)}
+        ${times(140, (i) => `wall partition thickness 4 { (0,${9000 + i * 8}) (6000,${9000 + i * 8}) }`)}
+        ${times(fridges, () => "furniture fridge at (2000,1050) size 700x700 rotate 180")}`,
+      );
+    const spent = (...a: Parameters<typeof src>) => work(src(...a), [furnClearance!]).spent;
+    // One more fridge: one more comparison with each of the four walls, for each sink of each storey.
+    expect(spent(5, 9, 4) - spent(5, 8, 4)).toBe(2 * 5 * 4);
+    // One more sink: the storey's walls once (288 reads, 14 to a step), its four walls, eight comparisons.
+    expect(spent(6, 8, 4) - spent(5, 8, 4)).toBe(2 * (Math.ceil(288 / 14) + 4 + 8 * 4));
+    expect(spent(5, 8, 4, 6)).toBe(3 * spent(5, 8, 4));
+    const short = work(src(5, 8, 4), [furnClearance!], 10);
+    expect(short.found).toEqual([5, 5]);
+    expect(short.skips).toEqual([["plan-budget"], ["plan-budget"]]);
+  });
+
+  it("holds one storey to its own budget: past it an appliance is reported as if no wall hid it", () => {
+    const n = 830; // 830 × 830 pairs × 8 walls > MAX_EVAL_STEPS
+    const src = room(
+      `${times(n, () => "furniture kitchen_sink at (2000,100) size 800x600")}
+      ${times(8, (i) => `wall partition thickness 4 { (0,${710 + i * 8}) (6000,${710 + i * 8}) }`)}
+      ${times(n, () => "furniture fridge at (2000,1050) size 700x700 rotate 180")}`,
+    );
+    const filed = new Set<string>();
+    const ctx = buildLintContext(resolvePlan(src).ir!, DEFAULT_RULESET, [], undefined, (r) => filed.add(r));
+    const { length } = furnClearance!.check(ctx);
+    expect(length).toBeGreaterThan(0);
+    expect(length).toBeLessThan(n / 2);
+    expect([...filed]).toEqual(["front-budget"]);
+  }, 60_000);
+
+  it("leaves the wall cut paid for by whichever rule asks first", () => {
+    const src = storeys(
+      2,
+      `wall id=w partition thickness 100 { (0,850) (6000,850) }\ndoor on w at 4500 width 800\n${sink}
+      furniture fridge at (2000,1050) size 700x700 rotate 180\nfurniture wc at (5000,100) size 400x700`,
+    );
+    const a = work(src, [furnClearance!, wcRule!]);
+    expect(a.spent).toBeGreaterThan(0);
+    expect(work(src, [wcRule!, furnClearance!]).spent).toBe(a.spent);
+    expect(work(src, [furnClearance!]).spent + work(src, [wcRule!]).spent).toBeGreaterThan(a.spent);
+  });
+
+  it("refuses a suggested place once the columns could not be read", () => {
+    const { ir, levels } = resolvePlan(storeys(2, sinkCol(400)));
+    const [s] = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm);
+    const place = (left: number) => {
+      s!.building!.planSteps!.left = left;
+      const filed: string[] = [];
+      const ctx = buildLintContext(s!.ir, DEFAULT_RULESET, [], s!.building, (r) => filed.push(r));
+      return { ok: placementClear(ctx, { x: 2000, y: 100, w: 800, h: 600 }, "kitchen_sink", 0), filed };
+    };
+    expect(place(2)).toEqual({ ok: true, filed: [] });
+    expect(place(1)).toEqual({ ok: false, filed: ["hint-budget"] });
+    expect(place(0)).toEqual({ ok: false, filed: ["hint-budget"] });
   });
 });
