@@ -176,6 +176,7 @@ import {
 } from "./slab.js";
 import { BYPASS_LEAF_MM, glazedPanel, slidLeaves } from "./door-slide.js";
 import { storeyTrim, type TrimInput } from "./openings.js";
+import { slabOver } from "./stair-rail-slab.js";
 import { railObstacles, STAIR_DETAIL, stairDetail, stairParts, winderSlabDepth } from "./stair.js";
 import { assumedHeight, flatHeight, type FlatHeight, gapUnder, ROOF_MM } from "./flat-roof.js";
 import {
@@ -762,6 +763,8 @@ class Chimneys extends Map<Roof["ring"], Chimney[]> {
   readonly opened = new Map<Roof["ring"], Light[]>();
   /** What stands under the storey above, and its cuts (`SlabCuts`). */
   readonly atSlab = new SlabCuts();
+  /** What a stair's railing may spend reading the slab above (card RM9.288), apart, so no wall's cut runs short of it. */
+  readonly atRail = new SlabCuts();
 }
 
 const FRAME_RULE = "roof-window-frame-default";
@@ -1476,7 +1479,7 @@ function levelNodes(
   const filled = above !== undefined && slabTooThick(above, lv);
   const laidAbove = above && (ceiling > 0 || filled) ? (slabs[at + 1] as () => LaidSlab)() : undefined;
   const slabAbove = laidAbove?.foot ?? [];
-  const { atSlab } = chimneys;
+  const { atSlab, atRail } = chimneys;
   /**
    * A closed stack that the slab above was declared over and the roof left a part of: it stops whole. One side of it
    * alone would go up through the roof, open on the slab's side.
@@ -1822,6 +1825,14 @@ function levelNodes(
   const hostOf = new Map(lv.walls.map((w) => [w.id, w] as const));
   const obstacles = climbs.length ? railObstacles(lv, (n) => atSlab.charge(n)) : undefined;
   const stairFloor = e + FLOOR_FINISH_MM * MM;
+  // The slab above and its finish, which a stair's railing stands clear of (card RM9.288).
+  const overRails =
+    climbs.length && above && laidAbove
+      ? [
+          { foot: slabAbove, bottom: laidAbove.bottom },
+          ...laidAbove.overDoors.map((x) => ({ foot: [...x.clear, ...x.under], bottom: x.bottom })),
+        ].map((x) => slabOver(x.foot, x.bottom, above.elevation + FLOOR_FINISH_MM * MM, (n) => atRail.charge(n)))
+      : [];
   // The probe a stair's balustrade asks (card RM8.6): is this plan point inside a wall's body or a
   // column of the storey, or in an opening that closes the wall beside the tread there (`openingCloses`)?
   // A wall that ends lower than the tread is beside nothing: a low one, or one the roof cuts.
@@ -1901,7 +1912,17 @@ function levelNodes(
         });
       return closes;
     };
-    const solid = stairDetail(s, stairFloor, rise, solidAt);
+    const unread = atRail.refused;
+    const solid = stairDetail(s, stairFloor, rise, solidAt, overRails);
+    if (atRail.refused !== unread)
+      ledger.push({
+        kind: "stair",
+        id: s.id,
+        field: "balustrade_at_slab",
+        provenance: "default",
+        value: "not moved clear of the slab above: exceeds the geometry budget",
+        rule: "stair-rail-slab-unread",
+      });
     if (probeLimit)
       ledger.push({
         kind: "stair",
