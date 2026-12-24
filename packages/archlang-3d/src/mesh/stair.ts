@@ -26,6 +26,7 @@ import { clipToConvex, prism, rect } from "./extrude.js";
 import { BoxIndex } from "./plan-index.js";
 import { boxOf, cornersOf, inRing, type Rect } from "./slab.js";
 import type { Foot } from "./solids.js";
+import type { SlabOver } from "./stair-rail-slab.js";
 import type { Shell } from "./types.js";
 
 type Obstacle = { box: Rect } & (
@@ -364,6 +365,12 @@ export const STAIR_DETAIL = {
   /** A newel at each end of a flight, 0.06 W in [60, 90] square, this far over the handrail. */
   newel: (W: number): number => clampMm(Math.round(0.06 * W), 60, 90),
   newelAbove: 100,
+  /**
+   * Beside the slab above, how far inside the stringer's outer face and end a newel stands, and how far inside that
+   * face the handrail does: no two of the three share a plane.
+   */
+  newelInset: 1,
+  railInset: 2,
   /** A landing's open edge: its handrail's top over the landing; balusters a going apart. */
   landingRailHeight: 1000,
   /** How far past an edge the wall probe looks. */
@@ -405,6 +412,8 @@ export interface StairDetail {
   dropped: number;
   /** Every edge the probe looked past, in climbing order. */
   sides: StairSide[];
+  /** The slab above could not be read to the end: the whole railing stands where it would with no slab. */
+  slabUnread?: true;
   /** The sizes used (mm). */
   dims: {
     tread: number;
@@ -422,6 +431,9 @@ export interface StairDetail {
     };
   };
 }
+
+/** Whether something closes the plan point beside a tread or landing at height `z`, asked for that side of it. */
+type SolidAt = (p: Pt, z: number, side: string, alone?: "wall") => boolean;
 
 /** `[x0, y0, x1, y1]`, µm, plan axes. */
 type Box2 = [number, number, number, number];
@@ -479,6 +491,11 @@ function freeRuns(
  *   earlier rail already stands. Where the plan's `rail` clause does not name the side
  *   (`Stair.rail`, card RM9.421) an open edge carries none (`omitted`); a named side with a wall
  *   past it carries none either, for the clause only takes away.
+ *   Where a newel or the handrail would stand in the slab above (`over`, card RM9.288) it stands at the edge of the
+ *   opening instead: that newel wholly on its flight's run, or, where the slab is beside the flight, that long edge's
+ *   newels and handrail wholly within the flight's band. The railing still reaches the end of the flight. What neither
+ *   clears stays where it was: the opening is then smaller than the stair, and its treads pass through the slab too.
+ *   One read of the slab that could not be paid for (`slabUnread`) leaves the stair's whole railing where it was.
  *
  * Square to the plan, integer micrometres, every shell closed and wound outward (`prism`,
  * `sideways`). Read from the shape alone: a mirrored plan probes the mirrored edges and builds the
@@ -488,7 +505,36 @@ export function stairDetail(
   stair: Stair,
   z0: number,
   rise: number,
-  solidAt: (p: Pt, z: number, side: string, alone?: "wall") => boolean,
+  solidAt: SolidAt,
+  over: readonly SlabOver[] = [],
+): StairDetail | null {
+  if (over.length === 0) return detailOf(stair, z0, rise, solidAt, over);
+  // A second making asks the probe what the first did, in the same order: it is not asked, or paid for, twice.
+  const answers: boolean[] = [];
+  const made = detailOf(
+    stair,
+    z0,
+    rise,
+    (...q) => {
+      const a = solidAt(...q);
+      answers.push(a);
+      return a;
+    },
+    over,
+  );
+  if (!made?.slabUnread) return made;
+  let k = 0;
+  const plain = detailOf(stair, z0, rise, () => answers[k++] as boolean, []);
+  return plain && { ...plain, slabUnread: true };
+}
+
+/** {@link stairDetail}, once: `slabUnread` where a read of `over` was refused. */
+function detailOf(
+  stair: Stair,
+  z0: number,
+  rise: number,
+  solidAt: SolidAt,
+  over: readonly SlabOver[],
 ): StairDetail | null {
   const flights = stair.flights;
   if (!flights?.length || !(rise > 0)) return null;
@@ -511,6 +557,12 @@ export function stairDetail(
   const keep = (into: Shell[], s: Shell | null): void => {
     if (s) into.push(s);
     else out.dropped++;
+  };
+  let slabUnread = false;
+  const inPlan = (s: SlabOver, b: Box2): boolean => {
+    const covered = s.covers(b);
+    if (covered === undefined) slabUnread = true;
+    return covered ?? false;
   };
   const nosings: number[] = [];
   /** Whether the plan lets this side of the page carry a balustrade: every side where it does not say. */
@@ -657,20 +709,68 @@ export function stairDetail(
       const past = railed(side) && bare.length > 0 ? { past: bare } : {};
       out.sides.push({ of: `flight ${i + 1}`, side, against, ...past });
       if (!railed(side)) continue;
-      const ra = Math.round(cc - railW / 2);
       const lean = Math.ceil((slope * bb) / 2) + MM;
       const ba = Math.round(cc - bb / 2);
-      const na = Math.round(cc - np / 2);
-      for (const [da, db] of open) {
+      /**
+       * This edge's railing with its line where it is, or (`within`) inside the flight's band; `left` counts what
+       * still stands in the slab above.
+       */
+      const lineUp = (within: boolean) => {
+        const inBand = (a: number, size: number, inset: number): number =>
+          within ? Math.max(c0 + inset, Math.min(c1 - inset - size, a)) : a;
+        const ra = inBand(Math.round(cc - railW / 2), railW, D.railInset * MM);
+        const na = inBand(Math.round(cc - np / 2), np, D.newelInset * MM);
+        let left = 0;
+        const stretches = open.map(([da, db]) => {
+          // A newel centred on each end of the flight the stretch reaches: from the floor (or landing)
+          // the flight starts on, and from its last tread at the head, to `newelAbove` over the
+          // handrail there.
+          const ends = (
+            [
+              [0, base],
+              [run, riserTop(climbed + n)],
+            ] as const
+          )
+            .filter(([d]) => d === da || d === db)
+            .map(([d, za]) => {
+              const zb = Math.round(h(d) + railH + D.newelAbove * MM);
+              const boxAt = (at: number): Box2 => planBox(f, at - np / 2, at + np / 2, na, na + np);
+              const inSlab = (at: number): boolean => over.some((s) => za < s.z1 && zb > s.z0 && inPlan(s, boxAt(at)));
+              const reach = np / 2 + D.newelInset * MM;
+              const onRun = Math.max(reach, Math.min(run - reach, d));
+              const at = !inSlab(d) ? d : !inSlab(onRun) ? onRun : undefined;
+              if (at === undefined) left++;
+              return { d, at: at ?? d, box: boxAt(at ?? d), za, zb };
+            });
+          // The handrail ends in the middle of its newel, wherever that stands.
+          const to = (d: number): number => ends.find((e) => e.d === d)?.at ?? d;
+          const [ea, eb] = [to(da), to(db)];
+          // Only the run over which the sloping rail is as high as the slab counts.
+          if (
+            over.some((s) => {
+              const d0 = Math.max(ea, Math.floor((s.z0 - railH - first) / slope));
+              const d1 = Math.min(eb, Math.ceil((s.z1 - railH + railW - first) / slope));
+              return d1 > d0 && inPlan(s, planBox(f, d0, d1, ra, ra + railW));
+            })
+          )
+            left++;
+          return { da, db, ea, eb, ends };
+        });
+        return { ra, left, stretches };
+      };
+      const centred = lineUp(false);
+      const within = centred.left > 0 ? lineUp(true) : centred;
+      const { ra, stretches } = within.left < centred.left ? within : centred;
+      for (const { da, db, ea, eb, ends } of stretches) {
         keep(
           out.rails,
           section(
             f,
             [
-              [da, Math.round(h(da) + railH - railW)],
-              [db, Math.round(h(db) + railH - railW)],
-              [db, Math.round(h(db) + railH)],
-              [da, Math.round(h(da) + railH)],
+              [ea, Math.round(h(ea) + railH - railW)],
+              [eb, Math.round(h(eb) + railH - railW)],
+              [eb, Math.round(h(eb) + railH)],
+              [ea, Math.round(h(ea) + railH)],
             ],
             ra,
             ra + railW,
@@ -691,17 +791,9 @@ export function stairDetail(
             ),
           );
         }
-        // A newel centred on each end of the flight the stretch reaches: from the floor (or landing)
-        // the flight starts on, and from its last tread at the head, to `newelAbove` over the
-        // handrail there.
-        for (const [d, za] of [
-          [0, base],
-          [run, riserTop(climbed + n)],
-        ] as const) {
-          if (d !== da && d !== db) continue;
-          const nb = planBox(f, d - np / 2, d + np / 2, na, na + np);
-          keep(out.rails, solid(nb, za, Math.round(h(d) + railH + D.newelAbove * MM)));
-          newels.push(nb);
+        for (const { box, za, zb } of ends) {
+          keep(out.rails, solid(box, za, zb));
+          newels.push(box);
         }
       }
     }
@@ -810,7 +902,12 @@ export function stairDetail(
           .filter((b) => (horizontal ? b[1] < across[1] && b[3] > across[0] : b[0] < across[1] && b[2] > across[0]))
           .map((b): [number, number] => (horizontal ? [b[0], b[2]] : [b[1], b[3]]));
         for (const [f0, f1] of freeRuns(r0, r1, held, np))
-          for (const [q0, q1, under] of piecesAlong(f0, f1)) {
+          for (const [p0, p1, under] of piecesAlong(f0, f1)) {
+            // A newel moved in from the slab above leaves its inset between it and the rail beside its flight: the
+            // rail goes on to it.
+            const inset = D.newelInset * MM;
+            const q0 = held.find(([, v]) => v < p0 && p0 - v <= inset)?.[1] ?? p0;
+            const q1 = held.find(([u]) => u > p1 && u - p1 <= inset)?.[0] ?? p1;
             const railTop = under + D.landingRailHeight * MM;
             const b: Box2 = horizontal ? [q0, across[0], q1, across[1]] : [across[0], q0, across[1], q1];
             keep(out.rails, solid(b, railTop - railW, railTop));
@@ -837,6 +934,7 @@ export function stairDetail(
     risers: R,
     dropped: out.dropped,
     sides: out.sides,
+    ...(slabUnread ? { slabUnread: true as const } : {}),
     dims: {
       tread: T / MM,
       nosing: nosings,

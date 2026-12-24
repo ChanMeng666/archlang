@@ -120,6 +120,11 @@
 
 ### Fixed
 
+- A stair's handrail and newels no longer run into the slab of the storey above where its opening is as large as the
+  stair (card RM9.288). They stand inside the edge of the opening, so the last steps up to the floor keep their
+  railing. Where the opening is missing or smaller than the stair, the railing still passes through the slab, as the
+  steps do. If the slab is too large to read, the railing is not moved and the ledger says so
+  (`stair-rail-slab-unread`).
 - A slab grazing a jamb no longer lowers the whole opening or removes its sill and board. Only strips
   along arc chords use the selected curve tolerance. Scene3D v1 records optional `Level.wallArcPoints`
   for such cuts at non-default tolerances. Each face of a doorway fits its casing to the slab and roof
