@@ -40,13 +40,21 @@ describe("scripts/risk-tier.mjs", () => {
     expect(tier("vitest.config.ts")).toBe("high");
     expect(tier("scripts/check-test-wiring.mjs")).toBe("high");
     expect(tier("scripts/check-drift.ts")).toBe("high");
-    expect(tier("test/helpers/partition-areas.ts")).toBe("high");
-    expect(tier("test/helpers/partition-areas.ts.bak")).toBe("medium");
-    expect(tier("test/area-partition.test.ts")).toBe("medium");
     expect(tier("bench/baseline.json")).toBe("high");
     expect(tier("playground/e2e/startup-chunks.baseline.json")).toBe("high");
     expect(tier(".gitleaksignore")).toBe("high");
     expect(tier(".gitleaks.toml")).toBe("high");
+  });
+
+  it("rates the DXF gate's expected values and verdicts high by exact path", () => {
+    expect(tier("test/helpers/partition-areas.ts")).toBe("high");
+    expect(tier("scripts/dxf-expectations.ts")).toBe("high");
+    expect(tier("e2e/dxf_readback.py")).toBe("high");
+    expect(tier("e2e/dxf_check.py")).toBe("high");
+    expect(tier("test/helpers/partition-areas.ts.bak")).toBe("medium");
+    expect(tier("test/area-partition.test.ts")).toBe("medium");
+    expect(tier("scripts/dxf-expectations.test.ts")).toBe("medium");
+    expect(tier("e2e/dxf_check_extra.py")).toBe("medium");
   });
 
   it("rates generator, CI, nightly and release gates high by exact path", () => {
