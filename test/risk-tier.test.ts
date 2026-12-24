@@ -40,6 +40,9 @@ describe("scripts/risk-tier.mjs", () => {
     expect(tier("vitest.config.ts")).toBe("high");
     expect(tier("scripts/check-test-wiring.mjs")).toBe("high");
     expect(tier("scripts/check-drift.ts")).toBe("high");
+    expect(tier("test/helpers/partition-areas.ts")).toBe("high");
+    expect(tier("test/helpers/partition-areas.ts.bak")).toBe("medium");
+    expect(tier("test/area-partition.test.ts")).toBe("medium");
     expect(tier("bench/baseline.json")).toBe("high");
     expect(tier("playground/e2e/startup-chunks.baseline.json")).toBe("high");
     expect(tier(".gitleaksignore")).toBe("high");

@@ -21,6 +21,7 @@ export const RULES = [
     "CI, release or ownership",
   ],
   ["high", /^(package\.json|vitest\.config\.ts|scripts\/check-[^/]+)$/, "what CI runs and checks"],
+  ["high", /^test\/helpers\/partition-areas\.ts$/, "partition verdicts shared with the DXF gate"],
   [
     "high",
     /^scripts\/(direct-run\.ts|release-guard\.sh|(ci-push-range|docs-leg|playwright-flaky|release-ci-run)\.mjs)$/,
