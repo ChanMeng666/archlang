@@ -214,6 +214,22 @@ describe("boards where a verge runs on from a wall edge", () => {
 });
 
 describe("where a roof and what stands under it disagree", () => {
+  it("fits the two 70 mm casing legs independently on the gable", () => {
+    const mesh = meshOf(house("roof overhang 500 wall shell ridge y pitch 45 eaves 600"));
+    const casing = nodeOf(mesh, "L1/door:front:casing");
+    // 600 - 150 at x = -100. The low leg starts at x = 1480, the high one ends at the head.
+    expect(casing.shells.map((s) => Math.max(...s.positions.filter((_, i) => i % 3 === 1))).sort()).toEqual([
+      2030000, 2030000, 2100000, 2100000,
+    ]);
+  });
+
+  it("names the mono roof over just the downhill sill horn", () => {
+    const mesh = meshOf(house(`window id=w on shell at 950 width 900 sill 1800 head 2300
+      roof polygon (-100,-500) (8500,-500) (8500,6500) (-100,6500) rise right pitch 60 eaves 1000`));
+    expect(rules(mesh, "window-sill-horn-omitted").map((a) => a.value)).toEqual([["start:roof"]]);
+    expect(nodeOf(mesh, "L1/window:w:sill").shells).toHaveLength(1);
+  });
+
   it("eaves below the storey: the walls come down to it, and the heads under them too", () => {
     const mesh = meshOf(
       house(`window id=south on shell at 18000 width 1200 sill 900 head 2200
