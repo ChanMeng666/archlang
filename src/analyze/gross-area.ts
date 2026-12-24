@@ -57,7 +57,7 @@
  */
 
 import type { Point } from "../ast.js";
-import { segmentsOfWall } from "../geometry.js";
+import { hasClosingSegment, segmentsOfWall } from "../geometry.js";
 import { arcPointAt } from "../geometry/arc.js";
 import { type EdgeLoop, edgeMid, loopArea, loopBBox, loopWinding } from "../geometry/band.js";
 import type { GridBox } from "../geometry/grid-index.js";
@@ -92,7 +92,7 @@ export type GrossArea = { ok: true; mm2: number; buildings: number } | { ok: fal
 export const MAX_GROSS_AREA_TESTS = 4_000_000;
 
 const segmentCount = (walls: readonly RWall[]): number =>
-  walls.reduce((n, w) => n + (w.closed && w.points.length > 2 ? w.points.length : Math.max(0, w.points.length - 1)), 0);
+  walls.reduce((n, w) => n + (hasClosingSegment(w) ? w.points.length : Math.max(0, w.points.length - 1)), 0);
 
 /** The storey's exterior walls joined into nesting loops: one reading, two readers. */
 interface ExteriorTree {
@@ -249,7 +249,7 @@ export function exteriorRuns(walls: readonly RWall[]): ExteriorRuns | "too-much-
   if (tree === "too-much-work") return tree;
   const { shell, outline, signed, boxes, parent, children, edges } = tree;
   const outer = outline.flatMap((_, i) => (parent[i] === -1 && signed[i]! > 0 ? [i] : []));
-  if (outer.length === 0 || shell.every((w) => w.closed)) return none;
+  if (outer.length === 0 || shell.every(hasClosingSegment)) return none;
   // Charged before the walk: a wall is tested against each loop until one holds it.
   if (shell.length * edges > MAX_GROSS_AREA_TESTS) return "too-much-work";
   const runs = new Map<number, RWall[]>(outer.map((i) => [i, []]));

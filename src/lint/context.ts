@@ -152,13 +152,24 @@ export type RoofReader = (
   plan?: PlanSteps,
 ) => (i: number) => RoofsAbove | StepStop | undefined;
 
-/** The roofs carried onto one storey ({@link BuildingContext.roofs}). */
-export interface RoofsAbove {
+/** What `W_ROOM_PAST_ROOF` and `W_FLOOR_UNASSIGNED` read of the roofs carried onto a storey. */
+export interface FloorUnderRoofs {
+  /** {@link RoofsAbove.layers} with the wings run in (`withWings`). */
   layers: RoofLayers;
   /** The floor past their lines with no headroom for certain (`floorPastRoofs`). */
   past: ReadonlyMap<PlanBox, StripCover>;
   /** The floor beside a wing too low to stand under there (`lowJunctions`): for `W_FLOOR_UNASSIGNED` alone. */
   low: ReadonlyMap<PlanBox, StripCover>;
+  /** The wings did not fit in the steps: all of it is then the main roofs' own records. Where a wing stands `W_ROOM_PAST_ROOF`
+   *  then says nothing, and `W_FLOOR_UNASSIGNED` counts the floor there as in no room, as beside any other roof. */
+  stop?: StepStop;
+}
+
+/** The roofs carried onto one storey ({@link BuildingContext.roofs}). */
+export interface RoofsAbove {
+  layers: RoofLayers;
+  /** The floor they leave with no headroom: read once, at the first call, under a step meter of its own. */
+  floor: () => FloorUnderRoofs;
   /** The number of the storey a carried roof is written on. */
   levelOf: (c: CarriedRoof) => number;
   /**

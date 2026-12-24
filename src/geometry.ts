@@ -373,6 +373,9 @@ export interface WallLike {
   arcs?: ReadonlyArray<Arc | undefined>;
 }
 
+/** With only two points, `close` adds no return segment. The wall still has two ends. */
+export const hasClosingSegment = (w: WallLike): boolean => w.closed && w.points.length > 2;
+
 /** Flatten a single wall into its individual segments. */
 export function segmentsOfWall(w: WallLike): WallSegment[] {
   const segs: WallSegment[] = [];
@@ -391,7 +394,7 @@ export function segmentsOfWall(w: WallLike): WallSegment[] {
       ...(curved ? { arcWall: true } : {}),
     });
   }
-  if (w.closed && w.points.length > 2) {
+  if (hasClosingSegment(w)) {
     const k = w.points.length - 1;
     const arc = arcAt(k);
     segs.push({
