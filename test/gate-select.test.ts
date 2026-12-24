@@ -600,10 +600,10 @@ describe("namedTests", () => {
       expect(got.find((g) => g.file === "test/widget-c.test.ts")?.secs).toBe(3);
     });
 
-    it("defaults to 5 files and 35 seconds", () => {
-      expect(NAMED_MAX_SECS).toBe(35);
-      const heavy = Object.fromEntries(fake.map((f) => [f, 8]));
-      expect(namedTests(["src/widget.ts"], fake, heavy)).toHaveLength(4); // 8 x 4 = 32; a fifth (40) does not fit
+    it("defaults to 5 files and 50 seconds", () => {
+      expect(NAMED_MAX_SECS).toBe(50);
+      const heavy = Object.fromEntries(fake.map((f) => [f, 12]));
+      expect(namedTests(["src/widget.ts"], fake, heavy)).toHaveLength(4); // 12 x 4 = 48; a fifth (60) does not fit
       const light = Object.fromEntries(fake.map((f) => [f, 0.1]));
       expect(namedTests(["src/widget.ts"], fake, light)).toHaveLength(5);
     });

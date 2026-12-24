@@ -416,6 +416,8 @@
     {"id":"RM-D413","question":"文档站取不到脚本的 404 会被浏览器保存一年（RM9.459）","ruling":"所有者同意：","section":"§6.161","anchor":"rm-d413","supersedes":[],"supersededBy":[]},
     {"id":"RM-D414","question":"MCP 要不要加“改一间房宽度”的工具，工具说明的字节上限抬多少（AF13，#2219）","ruling":"所有者同意加。","section":"§6.161","anchor":"rm-d414","supersedes":[],"supersededBy":[]},
     {"id":"RM-D415","question":"`strip` 里的房间补上漏报的依赖后，六行锁定摘要能否更新（RM9.458，#2231）","ruling":"所有者同意：","section":"§6.161","anchor":"rm-d415","supersedes":[],"supersededBy":[]},
-    {"id":"RM-D416","question":"平屋面要不要能写自己的高度（RM9.464，设计稿，#2062）","ruling":"所有者同意做（2026-12-24）：","section":"§6.161","anchor":"rm-d416","supersedes":[],"supersededBy":[]}
+    {"id":"RM-D416","question":"平屋面要不要能写自己的高度（RM9.464，设计稿，#2062）","ruling":"所有者同意做（2026-12-24）：","section":"§6.161","anchor":"rm-d416","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D417","question":"`check:quick` 的两个秒数上限能否抬高，好写入新的测试耗时表（TR48）","ruling":"所有者同意（2026-12-24）：","section":"§6.162","anchor":"rm-d417","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D418","question":"GitHub 上的 issue、PR 与讨论，回复要不要先给所有者看原文","ruling":"所有者决定（2026-12-24）：","section":"§6.162","anchor":"rm-d418","supersedes":[],"supersededBy":[]}
   ]
 }

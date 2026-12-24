@@ -258,9 +258,9 @@ const NAMED_MAX = 6;
 export const NAMED_MAX_FILES = 5;
 /**
  * Covers, times 1.3, the costliest picks the test-time table's 10 s used to make for any `src/` module, now
- * that the table counts collect time (`clause-order-byte-identity`, 24.3 s; `test/gate-select.test.ts`).
+ * that the table counts collect time (`clause-order-byte-identity`, 36.1 s; `test/gate-select.test.ts`).
  */
-export const NAMED_MAX_SECS = 35;
+export const NAMED_MAX_SECS = 50;
 
 /** The median of the recorded seconds (what a test the record does not list yet is costed at). */
 export function medianSecs(durations) {
@@ -501,9 +501,10 @@ export function textGuards(ROOT, changed, files, gone = []) {
 export const UNKNOWN_SECS = 3;
 /**
  * The default recorded-seconds budget of the corpus pins (`--pins`): the ten the test-time table's 5 s used to
- * pick (`keep-digests` among them), collect included, cost 21.3 s; 30 keeps them on a table 1.3 times costlier.
+ * pick (`keep-digests` among them), collect included; 35 keeps them on a table 1.3 times costlier (30 would cut
+ * `nav-grid-residual` there).
  */
-export const PIN_SECS = 30;
+export const PIN_SECS = 35;
 
 /**
  * Of the tests a code change reaches (`related`), the ones that pin their output over the examples corpus
