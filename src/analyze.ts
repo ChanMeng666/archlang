@@ -29,7 +29,7 @@ import { capDiagnostics } from "./diagnostics.js";
 import { withoutTerrainMissOnError } from "./terrain.js";
 import type { Point } from "./ast.js";
 import type { CompileOptions } from "./types.js";
-import { segmentsOfWall, type WallLike, type WallSegment } from "./geometry.js";
+import { hasClosingSegment, segmentsOfWall, type WallLike, type WallSegment } from "./geometry.js";
 import { mergedLength, overlap1d, type BBox } from "./geometry/rect.js";
 import {
   collinearOverlapLength,
@@ -907,7 +907,7 @@ export function onFootprint(p: Point, ir: ResolvedPlan): boolean {
   for (const e of ir.elements) if (e.kind === "room" && pointInRoomBox(p, roomBox(e as RRoom))) return true;
   let inside = false;
   for (const w of ir.walls)
-    if (w.category === "exterior" && w.closed && !(w.arcs ?? []).some((a) => a !== undefined))
+    if (w.category === "exterior" && hasClosingSegment(w) && !(w.arcs ?? []).some((a) => a !== undefined))
       if (pointInPolygon(p.x, p.y, w.points)) inside = !inside;
   return inside;
 }
