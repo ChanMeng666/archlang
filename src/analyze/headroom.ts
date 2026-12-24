@@ -278,7 +278,7 @@ interface Cutter {
   rings: Point[][];
   box: PlanBox;
   curved: boolean;
-  enclosure?: { owner?: RRoom; wall: RWall };
+  enclosure?: { owner?: RRoom; wall: RWall; areaMm2: number };
 }
 
 interface Enclosure {
@@ -307,6 +307,18 @@ function contains(container: readonly Point[], subject: readonly Point[]): boole
   return outside[0]! <= VERTEX_EPS * perimeter;
 }
 
+/** The area (mm²) a wall's outer face encloses. Where the face passes through a corner's vertex the loop laps
+ * over itself (`overrun` in `src/geometry/band.ts`) and the shoelace counts the lap twice, so it is read by winding.
+ * Only a loop with more points than the wall has can do that; any other keeps the shoelace's own figure. */
+function enclosedMm2(outer: readonly Point[], wall: RWall, [x0, , x1]: PlanBox): number {
+  const whole = Math.abs(ringArea2(outer)) / 2;
+  if (outer.length <= wall.points.length) return whole;
+  const solid = [0];
+  area(edges(outer, [], false), 1, x0, x1, [], () => 0, solid);
+  // Without a lap the two agree but for rounding.
+  return whole - solid[0]! > VERTEX_EPS ? solid[0]! : whole;
+}
+
 /** A shell or a wall around a room is not a flue. Otherwise only one room may
  * overlap the outside, and must contain it all. Contact alone never disqualifies it.
  * A ring that takes more than half of its room (a lining, a kneewall) is no flue either:
@@ -331,6 +343,7 @@ function enclosureOf(
     if (contains(outer, bearing)) return;
   }
   charge(ir.elements.length);
+  const areaMm2 = enclosedMm2(outer, wall, [x0, y0, x1, y1]);
   let owner: RRoom | undefined;
   let split = false;
   for (const room of ir.elements) {
@@ -353,16 +366,16 @@ function enclosureOf(
     )
       return;
     charge(outer.length + ring.length);
-    if (owner || 2 * Math.abs(ringArea2(outer)) > Math.abs(ringArea2(ring)) || !contains(ring, outer)) split = true;
+    if (owner || 4 * areaMm2 > Math.abs(ringArea2(ring)) || !contains(ring, outer)) split = true;
     owner = room;
   }
-  return owner ? { wall, owner: split ? undefined : owner } : undefined;
+  return owner ? { wall, owner: split ? undefined : owner, areaMm2 } : undefined;
 }
 
 /** An unwritten wall stops at the lining. Each clipped patch is affine, so its
  * lowest point over the footprint is at a vertex, including at a patch seam. */
 function enclosure(c: Cutter, st: Storey): Enclosure {
-  const { wall, owner } = c.enclosure!;
+  const { wall, owner, areaMm2 } = c.enclosure!;
   const outer = c.rings[0]!;
   charge(outer.length);
   let height = wall.height;
@@ -386,7 +399,7 @@ function enclosure(c: Cutter, st: Storey): Enclosure {
       for (const v of part) height = Math.min(height, heightAt(p, p.swap ? v.y : v.x));
     }
   }
-  return { id: wall.id, sealed: !!owner, height, areaMm2: Math.abs(ringArea2(outer)) / 2 };
+  return { id: wall.id, sealed: !!owner, height, areaMm2 };
 }
 
 type Overlap = { box: PlanBox; ring?: Point[] };
