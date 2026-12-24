@@ -62,11 +62,20 @@ suite("a stair landing door in --view", () => {
 
   it("keeps a return flush with the jamb, and uses the upper wall's own thickness", () => {
     const src = house(WALL.replaceAll("300", "400")).replaceAll("5430", "6295").replaceAll("2260", "2500");
-    const ps = points(facesOf(storeys(src)), "L1:high.n#0h");
+    const fs = facesOf(storeys(src));
+    const ps = points(fs, "L1:high.n#0h");
     expect(new Set(ps.map((p) => p.x))).toEqual(new Set([9790, 10800]));
     expect(new Set(ps.map((p) => p.y))).toEqual(new Set([-50, 350]));
-    const wall = points(facesOf(storeys(src)), "L1:walls@2800");
-    expect(wall).toContainEqual({ x: 10800, y: 350, z: 2350 });
+    // The inner jamb meets the return along its unbroken side. Check
+    // both the lintel corner and the entire side through that point.
+    expect(ps).toContainEqual({ x: 10800, y: 350, z: 3184.615 });
+    const sides = fs.filter((f) => f.elementId === "L1:walls@2800" && f.cullable);
+    expect(sides.map((f) => f.loops[0])).toContainEqual([
+      { x: 10800, y: 7800, z: 2350 },
+      { x: 10800, y: -50, z: 2350 },
+      { x: 10800, y: -50, z: 5150 },
+      { x: 10800, y: 7800, z: 5150 },
+    ]);
   });
 
   it("stops at a missing, short or misaligned wall, and respects an existing window's whole slot", () => {
