@@ -11,8 +11,8 @@
  * (the outline, an earlier room's rectangles, a room added whole) adds itself whole, the solids
  * overlapping, and the ledger says so (no boolean is guessed).
  */
-import type { Assumption, Floor, Polygon, Pt, Ring3 } from "../scene3d/types.js";
-import { tidyRings, where } from "./extrude.js";
+import type { Assumption, Floor, Level, Polygon, Pt, Ring3 } from "../scene3d/types.js";
+import { rect, tidyRings, where } from "./extrude.js";
 import { BoxIndex, rectReader, ringReader, SnapPoints } from "./plan-index.js";
 import { DEFAULT_CURVE_TOL_MM } from "../curves.js";
 
@@ -1097,4 +1097,170 @@ export function isPost(piece: Polygon, walls: readonly ClearWall[], pay: (n: num
     pay,
   );
   return corners.some((c) => [...group].every((p) => p.outer.every((q) => inCorner(c, q))));
+}
+
+export const inRing = (p: Pt, r: readonly Pt[]): boolean => {
+  let c = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const a = r[i] as Pt;
+    const b = r[j] as Pt;
+    if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) c = !c;
+  }
+  return c;
+};
+
+/** `ring` as a Rect when it is exactly an axis-aligned rectangle, else null. */
+function asRect(ring: readonly Pt[]): Rect | null {
+  if (ring.length !== 4) return null;
+  const xs = [...new Set(ring.map((p) => p[0]))];
+  const ys = [...new Set(ring.map((p) => p[1]))];
+  if (xs.length !== 2 || ys.length !== 2) return null;
+  const axis = ring.every((p, i) => {
+    const q = ring[(i + 1) % 4] as Pt;
+    return p[0] === q[0] || p[1] === q[1];
+  });
+  return axis ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] : null;
+}
+
+/** Whether the closed rectangle `r` overlaps `ring`'s interior at all (a corner inside, or crossing). */
+function rectTouches(r: Rect, ring: readonly Pt[]): boolean {
+  const corners: Pt[] = [
+    [r[0], r[1]],
+    [r[2], r[1]],
+    [r[2], r[3]],
+    [r[0], r[3]],
+  ];
+  if (corners.some((c) => inRing(c, ring))) return true;
+  return ring.some((p) => p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3]);
+}
+
+/**
+ * A plan region less this storey's voids, as prism-ready polygons. An axis-aligned rectangle (most
+ * rooms, many footprints) is cut exactly, so a void flush with a wall or straddling two rooms cuts
+ * each one. Any other shape keeps a void as a hole only when it lies strictly inside, apart from
+ * every other hole; otherwise the void is not cut there and the ledger says so (never silently).
+ */
+export function lessVoids(outer: readonly Pt[], voids: Level["voids"], where: string, ledger: Assumption[]): Polygon[] {
+  return voidPieces(outer, voids, where, ledger)!;
+}
+
+/** Only the extra scene-side read can refuse work. Charge the cells and current
+ * pieces before each pass. A refusal discards the entire preview of the slab. */
+function voidPieces(
+  outer: readonly Pt[],
+  voids: Level["voids"],
+  where: string,
+  ledger: Assumption[],
+  pay?: (n: number) => boolean,
+): Polygon[] | null {
+  if (pay && !pay(outer.length + voids.length)) return null;
+  const rects = voids.map((v) => ({ id: v.id, r: [v.at[0], v.at[1], v.at[0] + v.size.w, v.at[1] + v.size.h] as Rect }));
+  const box = asRect(outer);
+  if (box) {
+    let pieces: Rect[] = [box];
+    for (const v of rects) {
+      if (pay && !pay(pieces.length)) return null;
+      pieces = pieces.flatMap((p) => rectMinus(p, v.r));
+    }
+    return pieces.map((p) => rect(p[0], p[1], p[2], p[3]));
+  }
+  // Each cell can scan the outline and all earlier holes. A group of k
+  // cells spans at most (2k)² grid boxes for unionRing.
+  if (pay && !pay(rects.length * (outer.length + rects.length))) return null;
+  const holes: Pt[][] = [];
+  const taken: Rect[] = [];
+  const apart = (r: Rect): boolean => taken.every((t) => t[2] < r[0] || r[2] < t[0] || t[3] < r[1] || r[3] < t[1]);
+  const cutCell = (v: { id: string; r: Rect }): void => {
+    if (!rectTouches(v.r, outer)) return;
+    const corners = rect(v.r[0], v.r[1], v.r[2], v.r[3]).outer;
+    const strict =
+      corners.every((c) => inRing(c, outer)) &&
+      !outer.some((p) => p[0] >= v.r[0] && p[0] <= v.r[2] && p[1] >= v.r[1] && p[1] <= v.r[3]) &&
+      apart(v.r);
+    if (strict) {
+      holes.push(corners);
+      taken.push(v.r);
+    } else {
+      ledger.push({
+        kind: "void",
+        id: v.id,
+        field: "cut",
+        value: where,
+        provenance: "default",
+        rule: "void-not-cut-non-rect",
+      });
+    }
+  };
+  // A `void … polygon` arrives as its grid cells, consecutive and naming it as their `source` (card
+  // SR8.1, findings SR7.28/SR7.29). Cells touching one another are no holes apart, so a cross cut
+  // cell by cell lost its middle and its arms, and a stepped well cut in alternate cells left the
+  // floor open. A void of several cells is cut as ONE hole, its outline (`unionRing`), when that
+  // lies strictly inside, crosses no edge and stands apart from every other hole; otherwise each
+  // cell is taken alone, as before. A void of one cell is taken alone.
+  for (let k = 0; k < rects.length; ) {
+    let end = k + 1;
+    while (end < rects.length && voids[end]!.source.id === voids[k]!.source.id) end++;
+    const group = rects.slice(k, end);
+    k = end;
+    if (pay && group.length > 1 && !pay((2 * group.length) ** 2)) return null;
+    const ring = group.length > 1 ? unionRing(group.map((v) => v.r)) : null;
+    if (ring) {
+      if (pay && !pay(ring.length * outer.length)) return null;
+      const box: Rect = [
+        Math.min(...ring.map((p) => p[0])),
+        Math.min(...ring.map((p) => p[1])),
+        Math.max(...ring.map((p) => p[0])),
+        Math.max(...ring.map((p) => p[1])),
+      ];
+      if (holeInside(ring, outer) && apart(box)) {
+        holes.push(ring);
+        taken.push(box);
+        continue;
+      }
+    }
+    for (const v of group) cutCell(v);
+  }
+  return [{ outer: [...outer], ...(holes.length ? { holes } : {}) }];
+}
+
+/** Whether ring `hole` lies strictly inside ring `outer`: every vertex strictly in, no vertex of `outer` in or on it, no edges meeting. */
+function holeInside(hole: readonly Pt[], outer: readonly Pt[]): boolean {
+  if (!hole.every((p) => where(p, outer) === true)) return false;
+  if (!outer.every((p) => where(p, hole) === false)) return false;
+  for (let i = 0; i < hole.length; i++) {
+    const a = hole[i] as Pt;
+    const b = hole[(i + 1) % hole.length] as Pt;
+    for (let j = 0; j < outer.length; j++) {
+      if (segmentsMeet(a, b, outer[j] as Pt, outer[(j + 1) % outer.length] as Pt)) return false;
+    }
+  }
+  return true;
+}
+
+/** Whether closed segments `ab` and `cd` share a point. */
+function segmentsMeet(a: Pt, b: Pt, c: Pt, d: Pt): boolean {
+  const o = (p: Pt, q: Pt, r: Pt): number => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  const on = (p: Pt, q: Pt, r: Pt): boolean =>
+    Math.min(p[0], q[0]) <= r[0] &&
+    r[0] <= Math.max(p[0], q[0]) &&
+    Math.min(p[1], q[1]) <= r[1] &&
+    r[1] <= Math.max(p[1], q[1]);
+  const [o1, o2, o3, o4] = [o(a, b, c), o(a, b, d), o(c, d, a), o(c, d, b)];
+  if (o1 !== o2 && o3 !== o4) return true;
+  return (
+    (o1 === 0 && on(a, b, c)) || (o2 === 0 && on(a, b, d)) || (o3 === 0 && on(c, d, a)) || (o4 === 0 && on(c, d, b))
+  );
+}
+
+/** Use the same accepted holes in the model and the slab mesh. In particular, two
+ * touching rectangular voids need not both be cut from a non-rectangular outline. */
+export function slabPlan(lv: Level, ledger: Assumption[], pay?: (n: number) => boolean) {
+  const region = slabRegion(lv.footprint, lv.floors, ledger);
+  const pieces: Polygon[] = [];
+  for (const r of region) {
+    const cut = voidPieces(r.outer, lv.voids, "slab", ledger, pay);
+    if (!cut) return null;
+    for (const part of cut) pieces.push(part);
+  }
+  return { region, pieces };
 }

@@ -7,7 +7,7 @@ import { slabBottom } from "../mesh/build.js";
 import { where } from "../mesh/extrude.js";
 import { rectPolygon } from "../mesh/slab.js";
 import { STAIR_DETAIL, stairRisers, winderSlabDepth } from "../mesh/stair.js";
-import { fromBelow } from "../scene3d/landing-doors.js";
+import { fromBelow, threshold } from "../scene3d/landing-doors.js";
 import type { Level, Opening, Polygon, Pt, Ring3, Stair } from "../scene3d/types.js";
 import type { Vec3 } from "./camera.js";
 import { stairPath } from "./walk-stair.js";
@@ -346,20 +346,17 @@ function passages(lower: Level, upper: Level) {
       on,
       jambs: [a, b],
     } = door;
-    if (!on || on.slab || (door.head > upper.elevation - lower.elevation && !above.has(door.id))) continue;
+    if (!on || on.slab || (door.head > upper.elevation - lower.elevation && on.top === undefined)) continue;
     const landing = stairs.get(on.stair)?.landings?.[on.landing - 1];
     if (!landing) continue;
     const along = a[0] === b[0] ? 1 : 0;
     const across = along === 0 ? 1 : 0;
     const lo = Math.min(a[along], b[along]) + RADIUS;
     const hi = Math.max(a[along], b[along]) - RADIUS;
-    const start = landing.at[across];
-    const end = start + (across === 0 ? landing.size.w : landing.size.h);
-    const near = a[across] < (start + end) / 2;
     const slot = above.get(door.id);
-    const band = bounds(slot ? [...door.cut, ...slot] : door.cut);
-    const left = Math.min(across === 0 ? band.left : band.top, near ? start : end) - RADIUS;
-    const right = Math.max(across === 0 ? band.right : band.bottom, near ? start : end) + RADIUS;
+    const band = threshold(door, landing, slot);
+    const left = band[across] - RADIUS;
+    const right = band[across === 0 ? 2 : 3] + RADIUS;
     const admits = (p: Pt) => p[along] >= lo && p[along] <= hi && p[across] >= left && p[across] <= right;
     const list = byStair.get(on.stair) ?? [];
     list.push({ door, above: slot, admits });

@@ -1,6 +1,6 @@
 /** A single door across two storeys. Design §3.5, RM9.481, issue #2261. */
 import { Group, Object3D } from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   adaptPlan,
   type Assumption,
@@ -11,6 +11,7 @@ import {
   validateScene3D,
   walkBuilding,
 } from "../src/index.js";
+import { RoofCuts } from "../src/mesh/roof.js";
 import { checkShells } from "../src/node.js";
 import { doorLeaves } from "../src/replay/leaves.js";
 import { inside } from "./probe.js";
@@ -88,7 +89,7 @@ describe("a door on a stair landing", () => {
           sill_mm: 1084.615,
           head_mm: 3184.615,
           wall_mm: 2350,
-          reason: "no wall above spans both jambs",
+          reason: "could not cut both jambs in one aligned upper wall segment",
         },
         provenance: "derived",
         rule: RULE,
@@ -178,9 +179,49 @@ describe("one door through both walls", () => {
   it("does not invent a wall when the upper storey has none", () => {
     const scene = sceneOf(house(DOOR).replace(CORE("down"), CORE("down").slice(CORE("down").indexOf("room"))));
     expect(scene.levels[1]!.walls).toEqual([]);
-    expect(rows(scene.meta.assumptions)).toMatchObject([{ value: { reason: "no wall above spans both jambs" } }]);
+    expect(rows(scene.meta.assumptions)).toMatchObject([
+      { value: { reason: "could not cut both jambs in one aligned upper wall segment" } },
+    ]);
     expect(span(checked(scene))).toEqual([1084615, 2350000]);
   });
+
+  it("reports a segment mismatch even when an upper wall is present", () => {
+    const upper = CORE("down");
+    for (const wall of [
+      upper.replace("thickness 300", "thickness 200").replaceAll(",150)", ",100)"),
+      upper.replace("(4000,150)", "(4000,150) (9430,150)"),
+    ]) {
+      const scene = sceneOf(house(DOOR).replace(upper, wall));
+      expect(scene.levels[1]!.walls).toHaveLength(1);
+      expect(rows(scene.meta.assumptions)).toMatchObject([
+        { value: { reason: "could not cut both jambs in one aligned upper wall segment" } },
+      ]);
+      expect(solid(checked(scene), "wall", 2600000)).toBe(true);
+    }
+  });
+
+  it("leaves the upper wall intact and reports a refused landing cut", () => {
+    const divide = RoofCuts.prototype.divide;
+    const exhausted = vi
+      .spyOn(RoofCuts.prototype, "divide")
+      .mockImplementationOnce(function (this: RoofCuts, p, slots) {
+        this.charge(this.left);
+        return divide.call(this, p, slots);
+      });
+    try {
+      const scene = sceneOf(house(DOOR));
+      expect(exhausted).toHaveBeenCalled();
+      expect(scene.levels[1]!.openings).toEqual([]);
+      expect(scene.levels[1]!.walls[0]!.cuts).toEqual([]);
+      expect(rows(scene.meta.assumptions)).toMatchObject([
+        { id: "front", value: { reason: "exceeds the geometry budget" } },
+      ]);
+      expect(solid(checked(scene), "wall", 2600000)).toBe(true);
+      expect(through(scene)).toBeGreaterThanOrEqual(450);
+    } finally {
+      exhausted.mockRestore();
+    }
+  }, 30_000);
 
   it.each(["window", "door"])("leaves a %s above separate, even if only part of its width overlaps", (kind) => {
     const at = (x: number) => house(DOOR).replace(WELL, `${kind} id=w on n at ${x} width 900\n    ${WELL}`);

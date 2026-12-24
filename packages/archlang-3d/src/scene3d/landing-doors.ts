@@ -1,10 +1,10 @@
 /** A door belongs to the storey it is written on. Only its cut continues upstairs (RM9.481). */
 import type { RWall } from "@chanmeng666/archlang";
 import { RoofCuts, roofField, roofsOver, wallFollows } from "../mesh/roof.js";
-import { planArea, rectPolygon, SLAB_MM } from "../mesh/slab.js";
+import { boxOf, planArea, type Rect, rectPolygon, SLAB_MM, slabPlan } from "../mesh/slab.js";
 import { roundUm, um } from "../units.js";
 import type { Storey } from "./build.js";
-import type { Assumption, Level, Opening, Polygon, StairLanding, Wall } from "./types.js";
+import type { Assumption, Level, Opening, Polygon, Ring3, StairLanding, Wall } from "./types.js";
 
 /** A cut without a second set of trim, leaf or floor-level passage. */
 export const fromBelow = (o: Opening): boolean => o.kind === "opening" && o.source.kind === "door";
@@ -24,7 +24,7 @@ class DoorCuts extends RoofCuts {
 }
 
 const LIMIT = "exceeds the geometry budget";
-const MISSING = "no wall above spans both jambs";
+const MISSING = "could not cut both jambs in one aligned upper wall segment";
 
 /** The core admits a landing door on a straight, axis-aligned segment only. Match the actual
  * run, in either direction, including the closing segment. Wall ids need not match across levels. */
@@ -93,21 +93,29 @@ function cutWall(upper: Level, wall: Wall, o: Opening, head: number, cuts: DoorC
   });
 }
 
-/** Test the whole landing against the union of the void cells. A point on its edge, or a
- * room elsewhere on this storey, says nothing about the slab over the landing. */
-function covered(l: StairLanding, upper: Level, cuts: DoorCuts): boolean | undefined {
-  if (!cuts.charge(upper.voids.length + upper.footprint.length + upper.floors.length)) return;
-  const box = ({ at: [x, y], size: { w, h } }: StairLanding) => rectPolygon([x, y, x + w, y + h]);
-  const rest = cuts.split(box(l), upper.voids.map(box));
-  if (!rest) return;
-  if (!rest.length) return false;
-  const slab = [...upper.footprint.map((outer) => ({ outer })), ...upper.floors.map((f) => f.polygon)];
-  for (const piece of rest)
-    for (const p of slab) {
-      const area = cuts.shared(piece, p);
-      if (area === undefined) return;
-      if (area > 0) return true;
-    }
+/** The slab and the walker must agree on the whole threshold. Either wall
+ * may be thicker. The core also accepts a gap of half a grid to the landing. */
+export function threshold(o: Opening, landing: StairLanding | undefined, above?: Ring3): Rect {
+  const band = boxOf(above ? [...o.cut, ...above] : o.cut);
+  if (!landing) return band;
+  const [a, b] = o.jambs;
+  const across = a[0] === b[0] ? 0 : 1;
+  const far = across === 0 ? 2 : 3;
+  const start = landing.at[across];
+  const end = start + (across === 0 ? landing.size.w : landing.size.h);
+  if (a[across] < (start + end) / 2) band[far] = Math.max(band[far], start);
+  else band[across] = Math.min(band[across], end);
+  return band;
+}
+
+/** Read the slab as laid, including holes the slab builder had to refuse. */
+function covered(area: Polygon, pieces: Polygon[], cuts: DoorCuts): boolean | undefined {
+  if (!cuts.charge(pieces.length)) return;
+  for (const p of pieces) {
+    const overlap = cuts.shared(area, p);
+    if (overlap === undefined) return;
+    if (overlap > 0) return true;
+  }
   return false;
 }
 
@@ -140,6 +148,7 @@ export function openLandingDoors(levels: Level[], storeys: readonly Storey[], le
     const walls = storeys[i + 1]?.ir.walls;
     const tops = new Map(lv.walls.map((w) => [w.id, w.height]));
     const stairs = new Map(lv.stairs.map((s) => [s.id, s]));
+    let pieces: Polygon[] | null | undefined;
     for (const o of lv.openings) {
       const top = tops.get(o.host);
       if (!o.on || top === undefined) continue;
@@ -147,14 +156,32 @@ export function openLandingDoors(levels: Level[], storeys: readonly Storey[], le
       const head = o.head - rise;
       if (head <= 0 && (!upper || head <= -(upper.slab ?? SLAB_MM * 1000))) continue;
       const landing = stairs.get(o.on.stair)?.landings?.[o.on.landing - 1];
-      const slab = upper && landing && covered(landing, upper, cuts);
-      function continuation(): number | string {
+      let slab = false;
+      const continuation = (): number | string => {
         if (!upper || !walls) return MISSING;
-        if (slab === undefined) return LIMIT;
-        // Only the slab edge, no opening in the wall above.
-        if (head <= 0) return 0;
+        if (!landing) return LIMIT;
+        if (pieces === undefined) {
+          if (!cuts.charge(upper.voids.length + upper.footprint.length + upper.floors.length)) return LIMIT;
+          pieces = slabPlan(upper, [], (n) => cuts.charge(n))?.pieces ?? null;
+        }
+        if (!pieces) return LIMIT;
+        const {
+          at: [x, y],
+          size: { w, h },
+        } = landing;
+        const cover = covered(rectPolygon([x, y, x + w, y + h]), pieces, cuts);
+        if (cover === undefined) return LIMIT;
+        slab = cover;
+        // A tall projecting host may already contain the whole opening. A
+        // second wall standing over the door would still need its own cut.
+        if (head <= 0) return Math.max(0, top - rise);
+        if (o.head <= top) {
+          const overDoor = covered(cuts.slot(o), pieces, cuts);
+          if (overDoor === undefined) return LIMIT;
+          if (!overDoor) return top - rise;
+        }
         return continueAbove(o, upper, walls, head, cuts);
-      }
+      };
       const result = continuation();
       if (typeof result === "string") {
         ledger.push({
