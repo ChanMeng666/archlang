@@ -43,5 +43,7 @@ The resolved roof gains one optional number and no `surfaces`, so a reader that 
 
 ## For the owner
 
+Answered 2026-12-24 ([RM-D416](../rulings.md#rm-d416)): form **A**, and the height is the slab's **top**.
+
 1. Which form? Recommended: **A**.
 2. Is the height the slab's top or its underside? Recommended: the **top**, as on a pitched roof. The underside matches where an unwritten flat roof lies, but then `eaves 3700` would differ by 150 mm with and without a pitch.

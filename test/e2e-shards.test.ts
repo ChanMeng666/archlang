@@ -97,6 +97,47 @@ describe.each(SITES)("$job", ({ job, site }) => {
     expect(block).toContain(["/", shards.size, "\n"].join(""));
   });
 
+  it("leaves out no tagged case but the playground's `@alone`, which one shard runs whole, one at a time", () => {
+    const run = block.split("\n").find((l) => /^ {8}run: npx playwright test\b/.test(l)) ?? "";
+    const left = [...run.matchAll(/--grep(?:-invert)?=(\S+)/g)].map((m) => m[0]);
+    if (site !== "playground") {
+      expect(left).toEqual([]);
+      expect(block).not.toContain("@alone");
+      return;
+    }
+    expect(left).toEqual(["--grep-invert=@alone"]);
+    const step = /- name: Run the @alone specs[^\n]*\n([\s\S]*?)\n\n/.exec(block)?.[1] ?? "";
+    const cond =
+      / if: \$\{\{ !cancelled\(\) && env\.FULL_CI == 'true' && steps\.specs\.outcome != 'skipped' && matrix\.shard == (\d+) \}\}\n/;
+    const shard = Number(cond.exec(step)?.[1]);
+    expect(shards.has(shard)).toBe(true);
+    // The whole command: a spec list or a second worker here would lose a case, or the quiet it needs.
+    expect(/run: >-\n([\s\S]*)$/.exec(step)?.[1]?.trim().split(/\s+/).join(" ").replace("$", "")).toBe(
+      "npx playwright test -c playground --project=chromium --grep=@alone --workers=1 " +
+        "--output={{ github.workspace }}/playground/test-results-alone",
+    );
+    // Its failures are seen: nothing swallows them, and the flaky reader and the upload know its folders.
+    expect(block).not.toContain("continue-on-error");
+    expect(block).toContain(`matrix.shard == ${shard} && 'playground/test-results-alone/results.json'`);
+    for (const dir of ["test-results-alone", "playwright-report-alone"])
+      expect(block).toContain(`\n            playground/${dir}\n`);
+    // A case that reads the browser's long tasks is judged by the clock, so its own tag says `@alone`;
+    // the reading stays in the case, not in a helper, where this could not see it.
+    let clocked = 0;
+    for (const file of readdirSync(resolve(ROOT, site, "e2e"), { recursive: true, encoding: "utf8" }).filter((f) =>
+      f.endsWith(".ts"),
+    )) {
+      const src = readFileSync(resolve(ROOT, site, "e2e", file), "utf8");
+      for (const c of src
+        .split(/\n(?= *test(?:\.(?:only|skip|fixme|fail))?\()/)
+        .filter((c) => /longtask/i.test(c) && c.includes("observe("))) {
+        clocked++;
+        expect(c.split("async (")[0], `${file}: a long-task case without its own @alone tag`).toMatch(/tag: "@alone"/);
+      }
+    }
+    expect(clocked).toBeGreaterThanOrEqual(2);
+  });
+
   it("no listed path is a substring of another's (a filter matches by substring)", () => {
     for (const a of specs) for (const b of specs) if (a !== b) expect(b.includes(a), `${a} in ${b}`).toBe(false);
   });
