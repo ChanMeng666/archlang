@@ -85,6 +85,7 @@ type CellGrid = { x: number; y: number; nx: number; ny: number; w: number; h: nu
  * The cells a person coming down a stair steps onto: the row whose centres are the first past the
  * edge the flight is stepped off across, along that edge (at least one cell wide). Where no floor of
  * the room lies past it (a stairwell drawn tight round the flight), the flight's own last row.
+ * None where that is outside the room too: the flight runs out past it, and nothing can be measured.
  */
 function footCells({ at, size, edge }: NonNullable<RDoor["_foot"]>, g: CellGrid, poly: RRoom["poly"]): number[] {
   const flat = edge === "top" || edge === "bottom";
@@ -228,8 +229,11 @@ export function computeRoomClearances(
         queue.push(k);
       }
     };
-    for (const foot of climbed.values())
-      for (const k of footCells(foot, { x: rb.x, y: rb.y, nx, ny, w: cellW, h: cellH }, r.poly)) if (free[k]) seed(k);
+    const grid = { x: rb.x, y: rb.y, nx, ny, w: cellW, h: cellH };
+    const feet = [...climbed.values()].flatMap((foot) => footCells(foot, grid, r.poly));
+    if (onPerim.length === 0 && feet.length === 0)
+      return { roomId: r.id, hasConnector: false, reachableClearAreaM2: 0, totalClearAreaM2: 0 };
+    for (const k of feet) if (free[k]) seed(k);
     for (const c of onPerim) {
       // Every cell whose CLOSED span holds the connector, per axis: one, or the two either
       // side of a cell line the connector sits on. Flooring alone put a doorway on a line on

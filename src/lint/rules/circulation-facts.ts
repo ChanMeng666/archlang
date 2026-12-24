@@ -212,13 +212,14 @@ const doorOf = (e: AccessEdge, ctx: LintContext): RDoor | undefined => ctx.doors
 const flightWidth = (min: number, ctx: LintContext): number =>
   ctx.ir.grid > 0 ? Math.ceil(min / ctx.ir.grid) * ctx.ir.grid : Math.ceil(min);
 
-/** For a door on a stair landing, how to widen the stair's first flight where that is under `min`:
- *  a wider door there is no wider a way in. */
+/** For a door on a stair landing, how to widen the stair where its flights are under `min`: a wider
+ *  door there is no wider a way in. A turning stair writes one `width` for every flight, and no flight
+ *  may be narrower across than it (`E_STAIR_WIDTH`), so the sizes alone or the clause alone will not do. */
 function flightHint(e: AccessEdge, min: number, ctx: LintContext): string[] {
   const now = e.on && doorOf(e, ctx)?._foot?.width;
   return e.on && now !== undefined && now < min
     ? [
-        `Widen the first flight of stair \`${e.on.stair}\` (now ${mm(now)} mm) to at least ${mm(flightWidth(min, ctx))} mm: the way in from its landing is no wider than the flight.`,
+        `Write \`width ${fmt2(flightWidth(min, ctx))}\` on stair \`${e.on.stair}\` (now ${fmt2(now)}) on every storey it stands on, with each flight, and each landing where a flight meets it, at least ${mm(flightWidth(min, ctx))} mm across: the way in from its landing is no wider than its flights.`,
       ]
     : [];
 }

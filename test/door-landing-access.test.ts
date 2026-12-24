@@ -260,16 +260,23 @@ suite("a door on a stair landing: what it does not do", () => {
     expect(w!.message).toContain("squeezes to 800 mm");
     expect(w!.message).toContain("the bottleneck is the stair to the door from outside into");
     expect(w!.hints!.slice(0, 2)).toEqual([
-      "Widen the first flight of stair `st6` (now 800 mm) to at least 900 mm: the way in from its landing is no wider than the flight.",
+      "Write `width 900` on stair `st6` (now 800) on every storey it stands on, with each flight, and each landing where a flight meets it, at least 900 mm across: the way in from its landing is no wider than its flights.",
       "With it widened the walk clears the 900 mm minimum.",
     ]);
     expect(w!.hints!.join(" ")).not.toContain("door/opening");
     expect(w!.hints!.join(" ")).not.toContain('door "front"');
-    expect(narrow(flight(900))).toEqual([]);
+    // The edit the hint quotes clears it; the flight's size alone changes nothing, the clause alone is refused.
+    const written = flight(800);
+    const clause = (s: string) => s.replaceAll("width 800", "width 900");
+    const size = (s: string) => s.replaceAll("size 800x1300", "size 900x1300");
+    expect(narrow(size(clause(written)))).toEqual([]);
+    expect(narrow(size(written))[0]!.hints).toEqual(w!.hints);
+    const refused = compile(one(WALLS, HALL, clause(written), DOOR), { noCache: true }).diagnostics;
+    expect(refused.map((d) => d.code)).toContain("E_STAIR_WIDTH");
     // Both too narrow: both are named, and either one alone does not clear it.
     const small = DOOR.replaceAll("1010", "800");
     const both = narrow(flight(800), small)[0]!.hints!;
-    expect(both[0]).toContain("Widen the first flight of stair `st6`");
+    expect(both[0]).toContain("Write `width 900` on stair `st6`");
     expect(both[1]).toBe('Widen door "front" to `width 960` (now 800).');
     expect(narrow(flight(900), small)[0]!.hints![0]).toContain("which lets the walk clear");
     expect(narrow(flight(900), DOOR.replaceAll("1010", "960"))).toEqual([]);
@@ -289,6 +296,9 @@ suite("a door on a stair landing: what it does not do", () => {
       expect(at("furniture sofa at (8000,4500) size 1500x900")).not.toContain("W_ROOM_NO_CLEAR_PATH");
     }
     // A stairwell drawn tight round its flight has no floor past the foot, and is not called blocked.
+    // Nor is one the flight runs out past: there is no floor to start from.
+    const past = "room id=kg at (4150,300) size 6700x2600";
+    expect(codes(one(WALLS, past, STAIR(), DOOR))).not.toContain("W_ROOM_NO_CLEAR_PATH");
     const tight = "room id=kg at (8250,300) size 2360x3000";
     expect(codes(one(WALLS, tight, STAIR(), DOOR))).not.toContain("W_ROOM_NO_CLEAR_PATH");
   });
