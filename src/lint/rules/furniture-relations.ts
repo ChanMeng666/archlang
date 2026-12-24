@@ -10,7 +10,7 @@
 import { actOnQuarterTurn, inverse } from "../../algebra/d4.js";
 import { pointInRoomBox, rectInRoomBox, rectOf } from "../../analyze.js";
 import type { Diagnostic } from "../../diagnostics.js";
-import { canonicalFixture } from "../../elements/fixtures-glyphs.js";
+import { canonicalFixture, seatDrawingFamilies } from "../../elements/fixtures-glyphs.js";
 import { drawnSeatLanes } from "../../elements/furniture.js";
 import { sofaLRunDepth } from "../../elements/glyphs-living.js";
 import type { WallSegment } from "../../geometry.js";
@@ -243,6 +243,8 @@ export const seatFacingAway: LintRule = {
 /** The separate seats `W_SEAT_DRAWN_TWICE` judges, by family (aliases included: `barstool` is a
  *  `stool`): the chairs {@link SEATS} and a stool. */
 const SEPARATE_SEATS: ReadonlySet<string> = new Set([...SEATS, "stool"]);
+/** Read the same catalogue as the drawer before looking for nearby seats. */
+const SEAT_HOSTS: ReadonlySet<string> = new Set(seatDrawingFamilies());
 
 /** A piece that draws the same place without its own seats, named in `W_SEAT_DRAWN_TWICE`'s hint. */
 const SEATLESS: Readonly<Record<string, string>> = {
@@ -294,7 +296,7 @@ export const seatDrawnTwice: LintRule = {
     const hosts: { piece: RFurniture; lanes: BBox[]; room: string | null }[] = [];
     let laneReads = 0;
     for (const f of furniture) {
-      if (SEPARATE_SEATS.has(canonicalFixture(f.category) ?? "")) continue;
+      if (!SEAT_HOSTS.has(canonicalFixture(f.category) ?? "")) continue;
       // A near seat usually ends this scan at once. Only pay for the seats reached.
       const near = seats.some((s) => !pairs.take(1) || gapMm(s, f) <= reach);
       if (pairs.stop) break;

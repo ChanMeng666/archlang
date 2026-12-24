@@ -122,6 +122,19 @@ describe("the pair-by-pair loops, as counts", () => {
     expect(run(rule, src, 0)).toEqual(whole);
   });
 
+  it("never searches for duplicate seats beside pieces whose symbols draw none", () => {
+    const src = storeys(
+      2,
+      times(130, () => `${chair}\nfurniture table at (3000,2000) size 1600x1000`),
+    );
+    const { spent, rows } = run("seat-drawn-twice", src, 0);
+    expect(spent).toBe(0);
+    expect(rows).toEqual([
+      { found: 0, filed: [] },
+      { found: 0, filed: [] },
+    ]);
+  });
+
   it("takes nothing it was refused, and only the part past the free steps", () => {
     const total = { left: 10 };
     const pairs = pairAllowance(total);
