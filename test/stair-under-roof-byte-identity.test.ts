@@ -95,11 +95,13 @@ const BASELINE: [string, string][] = [
   ["examples/two-bed.arch", "e0ab97d3030f9eaf939b5bfb5f62ed7dd63cfa96a45d900c48b9bc08b80c0aa4"],
   // RM9.299: fridge redrawn (was 6a0a81f6) — lint work on the new marks 4091 → 4110
   ["examples/two-storey.arch", "724cc795e8cea19bc10eff0e37609eafe8100319300cdab57419c3903bc51caa"], // RM9.438: example source edited (was 9b616634)
-  ["inline:gable-attic", "1bd6df5d3c2f9eb2215561eafcdcb683091a04c822f284e1305d5cfa668ca11f"],
+  // RM9.290 (decision on #2360): only the analysis steps `lint()` notes, 321 to 879, for comparing the attic window with the roof below (was 1bd6df5d)
+  ["inline:gable-attic", "d56acd42f5d09e22f6a6b78a450694b84858c0fe424afb969804cdbe188952e1"],
   // RM9.208: the roof conflict check reads both roofs of the wing (was 7c1a0e73) — lint work 955 → 1041, no drawn byte moved. Owner ruling RM-D361.
   // RM9.314: the opening-head check joins the wing's roof to the main roof (was 3ab8bdbe) — lint work 1041 → 1307, no drawn byte, fact or warning moved. Owner ruling RM-D343.
   // RM9.485 (decision on #2299): only the analysis steps `lint()` notes, 1307 to 1757, for joining the two roofs (was 55d77ca2)
-  ["inline:wing-attic", "7e4278a2dcc45b5e8b499c563ffa1671f0ea047f60e99ff10a2d1b3216a68bbf"],
+  // RM9.290 (decision on #2360): only the analysis steps `lint()` notes, 1757 to 2335, for the same comparison (was 7e4278a2)
+  ["inline:wing-attic", "54713ebccb5da4004aa60a3043b320516b276816ff090f012f2a1d314399ddb0"],
   ["inline:section-attic", "46da5eaaf750b3ae8647c20dece00904e44efb702974ba5c6201338b712c9bdb"],
   ["inline:low-attic", "f60d68e306cd4e5a0fa614fc888a6375ced2006686303c04144bdbb0d04ab4d3"],
   ["inline:two-own-roofs", "6d6b27a3e3861c6ee7b760a50aaaf644f0c9fd0dab6169f6e03ec7c6077c8a3d"],
@@ -137,8 +139,8 @@ suite("a stair under the roof of a storey below — the byte-identity law", () =
     expect(arriving, "storeys a stair arrives on").toBeGreaterThan(0);
   }, 60_000);
 
-  it("an attic with no stair costs `lint()` the analysis steps it did: 321, measured on `main` before the change", () => {
-    expect(countAnalysisSteps(() => lint(GABLE_ATTIC)).steps).toBe(321);
+  it("an attic with no stair costs `lint()` the analysis steps it did: 879, of which 558 compare its window with the roof below (RM9.290)", () => {
+    expect(countAnalysisSteps(() => lint(GABLE_ATTIC)).steps).toBe(879);
   });
 
   it.each(BASELINE)(
