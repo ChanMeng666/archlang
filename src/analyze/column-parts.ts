@@ -52,8 +52,10 @@ function orShort<T>(read: () => T): T | null {
 
 /** The bodies of the straight walls square to the page, grown by {@link FLUSH_MM} at their faces and by
  *  half their thickness at their ends (a drawn wall end is square, and two walls meet in a full corner),
- *  less the span of every door and cased opening they host. */
+ *  less the span of every door and cased opening they host. A wall that misses `about`, the box round
+ *  every column, is passed over. */
 function solidBodies(
+  about: BBox,
   walls: readonly RWall[],
   passages: readonly (RDoor | ROpening)[],
   pay: (reads: number) => void,
@@ -75,6 +77,9 @@ function solidBodies(
       if (s.arc || (!alongX && s.a.x !== s.b.x)) continue;
       const half = s.thickness / 2;
       const [p, q] = alongX ? [s.a.x, s.b.x] : [s.a.y, s.b.y];
+      const reach = half + FLUSH_MM;
+      if (Math.min(s.a.x, s.b.x) - reach > about.x + about.w || Math.max(s.a.x, s.b.x) + reach < about.x) continue;
+      if (Math.min(s.a.y, s.b.y) - reach > about.y + about.h || Math.max(s.a.y, s.b.y) + reach < about.y) continue;
       const cuts = (hosted.get(keyOf(s)) ?? []).map((o): [number, number] => {
         const at = alongX ? o.at.x : o.at.y;
         return [at - o.width / 2, at + o.width / 2];
@@ -95,6 +100,19 @@ function solidBodies(
       piece(from, Math.max(p, q) + half);
     }
   return out;
+}
+
+/** The box round every column that has a size. */
+function boxRound(columns: readonly RColumn[]): BBox {
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const c of columns) {
+    if (!hasColumnBox(c)) continue;
+    x0 = Math.min(x0, c.at.x);
+    y0 = Math.min(y0, c.at.y);
+    x1 = Math.max(x1, c.at.x + c.size.w);
+    y1 = Math.max(y1, c.at.y + c.size.h);
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
 /** `r` less `cut`: up to four rectangles that do not overlap. */
@@ -127,7 +145,7 @@ export function columnParts(
   return orShort(() => {
     const pay = payFrom(take);
     pay(columns.length);
-    const bodies = solidBodies(walls, passages, pay);
+    const bodies = solidBodies(boxRound(columns), walls, passages, pay);
     const near = costedOverlapIndex(
       bodies.map((b) => ({ minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h })),
       pay,
