@@ -299,9 +299,10 @@ function faceConnection(
 }
 
 /**
- * What a door on a stair landing joins: the room the stair climbs from ({@link footRoom}) and the space on the wall's far side. The room drawn under the landing is
- * a storey's floor below the threshold and is not entered by it, so neither that face's rooms nor a
- * partition under it count. A stair that climbs from no room leaves the far side alone.
+ * What a door on a stair landing joins: the room the stair climbs from ({@link footRoom}) and the
+ * space on the wall's far side. The room drawn under the landing lies below the threshold and is not
+ * entered by it, so neither that face's rooms nor a partition under it count. A stair that climbs from
+ * no room leaves the far side alone.
  */
 function landingConnection(
   c: Pick<AccessConnector, "at" | "host"> & { width?: number },
