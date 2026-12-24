@@ -4,6 +4,7 @@ import {
   constants,
   copyFileSync,
   existsSync,
+  linkSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -31,23 +32,32 @@ function installedHost() {
 
 // Both claiming and publishing take the same short lock. Checking a ticket and
 // then renaming without it lets a newer claim slip between the two operations.
-async function locked(output, act) {
+async function locked(output, act, publishedWarning) {
   const lock = `${output}.lock`;
-  for (let i = 0; ; i++) {
+  // Waiting for a writer does not spend the retries for a transient Windows refusal.
+  let waits = 0;
+  let refusals = 0;
+  for (;;) {
     try {
       mkdirSync(lock);
       break;
     } catch (e) {
+      if (e.code === "EPERM" && refusals < 20) {
+        refusals++;
+        await delay(10);
+        continue;
+      }
       if (e.code !== "EEXIST") throw e;
       // A killed run, or one that could not remove it, leaves the lock. Name it rather than wait forever.
-      if (i === 200) throw new Error(`${lock} is still there. If no other preview is running, remove it.`);
+      if (waits === 200) throw new Error(`${lock} is still there. If no other preview is running, remove it.`);
+      waits++;
       await delay(10);
     }
   }
   let result;
   let failed;
   try {
-    result = act();
+    result = await act();
   } catch (e) {
     failed = e;
   }
@@ -59,7 +69,9 @@ async function locked(output, act) {
     } catch (e) {
       if (e.code === "ENOENT") break;
       if (i === 20) {
-        failed ??= new Error(`${lock} could not be removed (${e.code}). Remove it before the next run.`);
+        const warning = `${lock} could not be removed (${e.code}). Remove it before the next run.`;
+        if (result === true && publishedWarning) publishedWarning(warning);
+        else failed ??= new Error(warning);
         break;
       }
       await delay(10);
@@ -70,8 +82,9 @@ async function locked(output, act) {
 }
 
 // Call it under the lock. The file is written there too, so any other one like it belongs to a run that was killed.
-function put(output, svg) {
+async function put(output, svg, current) {
   const name = basename(output);
+  if (current && !current()) throw new Error("Superseded or input changed");
   for (const f of readdirSync(dirname(output))) {
     if (!f.startsWith(name + ".") || !/^[0-9a-f-]{36}\.tmp$/.test(f.slice(name.length + 1))) continue;
     try {
@@ -81,7 +94,20 @@ function put(output, svg) {
   const temp = `${output}.${randomUUID()}.tmp`;
   try {
     writeFileSync(temp, svg, { flag: "wx" });
-    renameSync(temp, output);
+    // On Windows even a reader can briefly prevent replacement. Keep the lock
+    // throughout and never install a drawing after the ticket or input changed.
+    for (let i = 0; ; i++) {
+      if (current && !current()) throw new Error("Superseded or input changed");
+      try {
+        renameSync(temp, output);
+        return true;
+      } catch (e) {
+        if (e.code !== "EPERM") throw e;
+        if (current && !current()) throw new Error("Superseded or input changed");
+        if (i === 20) throw e;
+        await delay(10);
+      }
+    }
   } catch (e) {
     try {
       unlinkSync(temp);
@@ -105,9 +131,17 @@ function retire(output, old) {
   const aside = `${output}.${randomUUID()}.aside`;
   renameSync(output, aside);
   try {
-    if (text(aside) !== old) copyFileSync(aside, output, constants.COPYFILE_EXCL);
+    if (text(aside) !== old) {
+      // Neither restore may overwrite a still newer ticket. Prefer an atomic
+      // link on the same volume, with an exclusive copy on filesystems without links.
+      try {
+        linkSync(aside, output);
+      } catch (e) {
+        if (e.code !== "EEXIST") copyFileSync(aside, output, constants.COPYFILE_EXCL);
+      }
+    }
   } catch (e) {
-    if (e.code !== "EEXIST") throw e; // a still newer one is there
+    if (e.code !== "EEXIST") throw new Error(`Could not restore another run's preview from ${aside}: ${e.code}`);
   }
   unlinkSync(aside);
 }
@@ -126,19 +160,22 @@ async function claim(output, card) {
   const was = existing(output);
   let entered = false;
   try {
-    await locked(output, () => {
+    await locked(output, async () => {
       entered = true;
       try {
-        put(output, card);
+        await put(output, card);
       } catch (e) {
         if (existsSync(output)) unlinkSync(output);
         throw e;
       }
     });
-  } catch (e) {
+  } catch (error) {
+    let e = error;
     try {
       if (!entered) retire(output, old);
-    } catch {}
+    } catch (recovery) {
+      e = new Error(`${String(e)} ${String(recovery)}`);
+    }
     // The same file, whether or not this run may read it.
     const left = was !== undefined && existing(output) === was && text(output) === old;
     throw left ? new Error(`${String(e)} The previous drawing is STILL in ${output}. Delete it by hand.`) : e;
@@ -184,12 +221,11 @@ export async function preview(file, { host = installedHost, compile = draw, io =
     // The bytes too: a FAT drive counts time in steps of 2 seconds, so a save of the same length can keep the revision.
     const current = () =>
       text(output) === pending && revision(input) === start && digest(readFileSync(input)) === sha256;
-    const published = await locked(output, () => {
-      if (!current()) return false;
-      put(output, stamped);
-      return true;
-    });
-    if (!published) throw new Error("Superseded or input changed");
+    await locked(
+      output,
+      () => put(output, stamped, current),
+      (warning) => io.error(`${run} published, but ${warning}`),
+    );
     io.log(`${run} wrote ${output}`);
     return 0;
   } catch (e) {
