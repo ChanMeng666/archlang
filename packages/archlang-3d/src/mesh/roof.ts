@@ -81,7 +81,13 @@ interface Rooms {
  * there, lowered: the roof itself, and the wings joined to it that the core does not carry. `level`: the storey a
  * carried roof is written on. `polygon`: a carried `roof polygon` (`CarriedRoof.polygon`).
  */
-export type Overhead = Roof & { rooms?: Rooms; built?: Roof[]; level?: number; polygon?: true };
+export type Overhead = Roof & {
+  rooms?: Rooms;
+  built?: Roof[];
+  level?: number;
+  polygon?: true;
+  higherWith?: ReadonlySet<string>;
+};
 
 const valleysOf = (r: Roof): string[] =>
   (r.planes ?? []).flatMap((p) =>
@@ -112,7 +118,11 @@ export function roofsOver(lv: Level, levels: readonly Level[]): Overhead[] {
         !lv.carried?.some((d) => d.level === c.level && d.roof === k) && valleysOf(o).some((key) => seams.has(key)),
     );
     const built = c.planes ? { built: [r, ...wings].map((o) => ({ ...o, planes: lower(o.planes ?? []) })) } : {};
-    const from = { level: c.level, ...(c.polygon ? { polygon: c.polygon } : {}) };
+    const from = {
+      level: c.level,
+      ...(c.polygon ? { polygon: c.polygon } : {}),
+      ...(c.higherWith ? { higherWith: new Set(c.higherWith.map((i) => (roofs[i] as Roof).id)) } : {}),
+    };
     if (!c.outlinedRooms && !c.outlinedAreas) return [{ ...r, planes, ...from, ...built }];
     const ids = new Set(c.outlinedRooms);
     const undrawn = c.polygon ? (lv.undrawn ?? []) : [];
@@ -1215,7 +1225,9 @@ export function areaUnder(poly: Polygon, rings: ReadonlyArray<readonly Pt[]>): n
  * each plane ends there, RM9.314).
  */
 export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
+  let competingRoofs = false;
   const covers: Cover[] = roofs.flatMap((r, roof) => {
+    if (r.higherWith) competingRoofs = true;
     const faces = (r.planes ?? []).map((p, k): Face => {
       const top = heightOf(p.ring, p.z);
       return { roof, ...(p.dormer ? { part: k } : {}), ring: p.ring, under: (q) => top(q) - ROOF_BUILDUP_MM * MM };
@@ -1339,6 +1351,49 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
     const free = among.some((c, k) => !kept[k] && faceAt(p, [c]) !== undefined);
     return among.filter((c, k) => !kept[k] || (!free && risen(c)));
   };
+  // Ordinary overlapping roofs keep declaration order. Only neighbours sharing a wall
+  // compete for it. Each cell lies inside a single face of each participating roof.
+  const rivals = (c: Cover) => roofs[(c.faces[0] as Face).roof]?.higherWith;
+  const competing = (a: Face, b: Face): boolean => {
+    const x = roofs[a.roof] as Overhead;
+    const y = roofs[b.roof] as Overhead;
+    return x.level === y.level && (x.higherWith?.has(y.id) === true || y.higherWith?.has(x.id) === true);
+  };
+  const ranked = (among: readonly Cover[], at: Pt): readonly Cover[] => {
+    if (!competingRoofs || among.length < 2) return among;
+    let best: Face | undefined;
+    let winner: Cover | undefined;
+    for (const c of among) {
+      const f = faceAt(at, [c]);
+      if (f && (!best || (competing(best, f) && f.under(at) > best.under(at)))) {
+        best = f;
+        winner = c;
+      }
+    }
+    return winner && winner !== among[0] ? [winner, ...among.filter((c) => c !== winner)] : among;
+  };
+  /** Split a wall where two planes exchange height. Apply each cut across adjacent
+   * cells too, so the two sides share their vertices. */
+  const crossings = (cells: Cell[], among: readonly Cover[], pts: Points): Cell[] => {
+    if (!competingRoofs || among.length < 2 || !among.some(rivals)) return cells;
+    const lines: Line[] = [];
+    for (const cell of cells) {
+      const at = centreOf(cell, pts);
+      const available = shaping(among, at);
+      const first = faceAt(at, available);
+      if (!first) continue;
+      for (const c of available) {
+        const other = faceAt(at, [c]);
+        if (!other || !competing(first, other)) continue;
+        const diff: Face = { ...first, under: (p) => first.under(p) - other.under(p) };
+        const line = contour(diff, 0, [cell], pts);
+        if (line) lines.push(line);
+      }
+    }
+    let out = cells;
+    for (const line of distinct(lines)) out = cutCells(out, line, pts);
+    return out;
+  };
   /** The cells cut where the planes pass the height a wall under them keeps. */
   const levelled = (cells: Cell[], among: readonly Cover[], pts: Points): Cell[] => {
     let out = cells;
@@ -1355,7 +1410,7 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
         const l = contour(f, c.keep as number, here, pts);
         if (l) out = cutCells(out, l, pts);
       }
-    return out;
+    return crossings(out, among, pts);
   };
   const screened = ({ rooms, partitionMask }: Cover, p: Pt): boolean => {
     if (partitionMask) return partitionMask(p);
@@ -1377,7 +1432,7 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
    * many roofs few of them do, and only those cut the wall. A roof that shapes nothing leaves the cells as they are.
    */
   const shapers = (poly: Polygon, here: readonly Cover[]): readonly Cover[] => {
-    if (here.length < 2 || !here.some((c) => c.keep !== undefined)) return here;
+    if (here.length < 2 || !here.some((c) => c.keep !== undefined) || (competingRoofs && here.some(rivals))) return here;
     const known = seen.get(here);
     if (known) return known;
     const pts = new Points();
@@ -1452,7 +1507,7 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
         for (const c of levelled(whole, here, pts)) {
           const at = centreOf(c, pts);
           let counted = false;
-          for (const cover of shaping(here, at)) {
+          for (const cover of ranked(shaping(here, at), at)) {
             const f = cover.faces.find((face) => where(at, face.ring) !== false);
             if (!f) continue;
             const roof = roofs[f.roof] as Roof;
@@ -1507,7 +1562,7 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
         // A screened cell can still lie under a local plane. Beyond that plane's
         // edge it keeps the outside height, never an extrapolated canopy.
         return (
-          faceAt(at, available) ??
+          faceAt(at, ranked(available, at)) ??
           (whole && available.length > 0 && available.length === roofsOver.length ? nearest(at, available) : undefined)
         );
       };

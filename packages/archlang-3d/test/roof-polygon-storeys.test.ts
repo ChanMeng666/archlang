@@ -590,6 +590,30 @@ describe("a room the roof only laps", () => {
     }
   });
 
+  it("changes slopes along a shared wall where perpendicular ridges trade height", () => {
+    const across = roofTo(-650, 5000);
+    const along = roofTo(4000, 9650, 3300).replaceAll("ridge x", "ridge y");
+    for (const pair of [[across, along], [along, across]]) {
+      const { scene, mesh } = built(house(pair.join("\n"), ROOMS));
+      const level = scene.levels[1] as Level;
+      expect(level.carried?.[0]?.higherWith).toEqual([1]);
+      const bad = structuredClone(scene);
+      const record = bad.levels[1]?.carried?.[0];
+      if (!record) throw new Error("missing carried roof");
+      record.higherWith = [record.roof];
+      expect(validateScene3D(bad).map((e) => e.path)).toEqual(["/levels/1/carried/0/higherWith/0"]);
+      const mid = pointsOf(mesh, "L2/wall:mid").filter((p) => p[2] > 2600);
+      expect(top(mesh, "L2/wall:mid")).toBeCloseTo(PEAK, 2);
+      for (const x of [4450, 4550]) {
+        const other = 3300 + (x - 4000) * T40 - 150;
+        const changeAt = (other - 1300 + 150) / T40 - 650;
+        const side = mid.filter(([u]) => u === x);
+        for (const y of [1600, changeAt, 7000 - changeAt, 5400])
+          expect(side.some(([, v, z]) => Math.abs(v - y) < 0.01 && Math.abs(z - other) < 0.01)).toBe(true);
+      }
+    }
+  });
+
   it("the sheet says why part of the flat roof is assumed, in both languages", () => {
     const src = change(house(roofTo(-650, 4800), ROOMS), [
       "units mm\n",
@@ -769,6 +793,22 @@ describe("several roof polygons over one room (RM9.465)", () => {
       );
     expect(end(mesh)).toBeCloseTo(under(1350), 2);
     expect(end(mesh)).toBe(end(built(porchPlan(ROOF)).mesh));
+  });
+
+  it("follows a porch only along the lower half of a joint cover", () => {
+    const cupboard = 'room id=cupboard at (0,200) size 2000x1300 label "Cupboard" uses storage';
+    const room = 'room id=attic at (0,1500) size 9000x4000 label "Attic" uses storage';
+    const wall = "wall id=front exterior thickness 300 { (0,1500) (9000,1500) }";
+    const high = roofTo(4500, 9650, 2300);
+    for (const order of [[PORCH, left, high], [high, left, PORCH]]) {
+      const { mesh } = built(house(order.join("\n"), [cupboard, room, wall].join("\n")));
+      const front = pointsOf(mesh, "L2/wall:front");
+      const at = (x: number, y: number) => Math.max(...front.filter(([u, v]) => u === x && v === y).map((p) => p[2]));
+      for (const y of [1350, 1650]) {
+        expect(at(-150, y)).toBeCloseTo(2500 + (y + 2000) * Math.tan(Math.PI / 9) - 150, 2);
+        expect(at(9150, y)).toBeCloseTo(under(y, 2300), 2);
+      }
+    }
   });
 
   it("keeps a neighbouring room under its slab when both roofs only lap it", () => {
