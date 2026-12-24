@@ -647,6 +647,17 @@ describe("a room the roof only laps", () => {
       }
   });
 
+  it("compares a shorter roof ending exactly on the room line with the roof spanning both rooms (RM9.499)", () => {
+    for (const end of [4500, 4501]) {
+      const pair = [roofTo(-650, end), roofTo(-650, 9650, 2980)];
+      for (const roofs of [pair, [...pair].reverse()]) {
+        const { mesh } = built(house(roofs.join("\n"), ROOMS));
+        for (const id of ["west", "mid", "east"])
+          expect(top(mesh, `L2/wall:${id}`), `${id} ${end}`).toBeCloseTo(under(3500, 2980), 2);
+      }
+    }
+  });
+
   it("a wall both roofs cover does not drop where their heights part (RM9.493)", () => {
     // The strip over B spans 1.67 m of height: at 2970 the two ranges still meet there, at 2980 they no longer do.
     for (const eaves of [1310, 2970, 2980, 3500])
