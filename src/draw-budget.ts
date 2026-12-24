@@ -89,6 +89,11 @@ export const DEFAULT_DRAW_COST = 72;
  */
 export const MAX_DRAW_UNITS = 300_000;
 
+/** What a drawing's estimate leaves of {@link MAX_DRAW_UNITS}, for an overlay whose strokes only the drawn page decides. */
+export interface DrawRoom {
+  units: number;
+}
+
 /** One element's drawing estimate: its kind's `drawCost` plus one unit per `bounds()` point. */
 export function drawUnits(el: ResolvedElement, registry: Registry): number {
   const def = registry.byKind.get(el.kind);
@@ -178,13 +183,14 @@ export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number 
  * at the element whose estimate crosses it (tagged with its storey's level), or at the plan
  * header when a plan-wide pass crosses it. `overlay`, last, is what an opt-in overlay draws over
  * every storey (`compileUncached`'s headroom lines), at the plan header too. Undefined within the
- * budget.
+ * budget, and `room`, when given, then holds what is left of it.
  */
 export function drawBudgetDiagnostic(
   storeys: readonly { ir: ResolvedPlan; level?: number }[],
   registry: Registry,
   headerSpan: Span | undefined,
   overlay = 0,
+  room?: DrawRoom,
 ): Diagnostic | undefined {
   // The NOTES table's own bound, checked first: its width is fixed and each note wraps to it,
   // so authored text grows it only downward — and that is capped here, so a pasted essay is
@@ -212,6 +218,7 @@ export function drawBudgetDiagnostic(
     if (over === undefined && total > MAX_DRAW_UNITS) over = { level: s.level };
   }
   total += overlay;
+  if (room) room.units = MAX_DRAW_UNITS - total;
   if (over === undefined && total > MAX_DRAW_UNITS) over = { overlay: true };
   if (over === undefined) return undefined;
   const { el, level } = over;
