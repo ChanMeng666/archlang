@@ -14,7 +14,7 @@ import {
 } from "../analyze/column-parts.js";
 import { swingStandoff } from "../furniture-relation.js";
 import type { DoorSwing } from "../geometry.js";
-import { inflateSwing } from "../geometry/swing-overlap.js";
+import { inflateSwing, swingGap } from "../geometry/swing-overlap.js";
 import type { RColumn, RDoor, ROpening } from "../ir.js";
 import { hasColumnBox } from "../plugin-shape.js";
 import type { LintContext } from "./context.js";
@@ -68,10 +68,12 @@ export function walkOf(ctx: LintContext): WalkSolids {
  *  measured, against the 140 ns a step is calibrated to (14 reads of 10 ns). A count. */
 const LEAF_STEPS = 28;
 
-/** A column a leaf meets, and how far the nearest part it meets stands from the hinge. */
+/** Of the exposed parts hit, keep the rectangle nearest the leaf for clearance
+ *  and the minimum hinge distance for the original contact message. */
 export interface ColumnHit {
   column: RColumn;
   distance: number;
+  rect: ColumnPart["rect"];
 }
 
 /** The columns as a door's leaf meets them. */
@@ -128,8 +130,11 @@ function readColumns(ctx: LintContext): LeafColumns {
         if (!meets(s, p)) continue;
         const distance = distPointToRect(s.hinge, p.rect);
         const last = out[out.length - 1];
-        if (last?.column === p.column) last.distance = Math.min(last.distance, distance);
-        else out.push({ column: p.column, distance });
+        if (last?.column === p.column) {
+          last.distance = Math.min(last.distance, distance);
+          // On a slanted wall the closest part to the hinge can miss the leaf.
+          if (clr > 0 && swingGap(s, p.rect) < swingGap(s, last.rect)) last.rect = p.rect;
+        } else out.push({ ...p, distance });
       }
       return out;
     },

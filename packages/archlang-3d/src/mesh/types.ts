@@ -59,6 +59,9 @@ export interface Mesh3D {
   name: string;
   /** The Scene3D ledger plus every default the mesh stage added. */
   assumptions: Assumption[];
+  /** Lower levels whose batch of landing thresholds could not be cleared
+   * in this build. Omitted when all requested cuts succeeded. */
+  blockedLandings?: Record<number, true>;
   /**
    * The declared outdoor ground (card RM9.427), only for a plan that writes `site { ground <mm> }`: its height
    * (µm, the shells' Y). No node is built of it: the viewer's ground plane lies there. Where something is

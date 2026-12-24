@@ -11,8 +11,8 @@
  * All of it shares one `SlabCuts` allowance. Past it a piece is left out and ledgered.
  */
 import type { Assumption, Level, Polygon, Pt, Wall } from "../scene3d/types.js";
-import { contact, type Edged, edged } from "../scene3d/undrawn.js";
-import { tidyRings } from "./extrude.js";
+import { type Contact, contact, type Edged, edged } from "../scene3d/undrawn.js";
+import { passes, tidyRings } from "./extrude.js";
 import { assumedHeight } from "./flat-roof.js";
 import { planeBands } from "./proud.js";
 import {
@@ -24,7 +24,8 @@ import {
   thinStrip,
   type WallPart,
 } from "./roof.js";
-import { planArea } from "./slab.js";
+import { BoxIndex } from "./plan-index.js";
+import { boxOf, planArea } from "./slab.js";
 import { SlabCuts } from "./slab-cuts.js";
 
 const MM = 1000;
@@ -136,6 +137,46 @@ const stripsOf = (areas: readonly Edged[], reach: number): Polygon[] =>
     }),
   );
 
+type Footprint = { plan: Polygon; box: Edged["box"] };
+
+/** Can a stretch reach the room across the gap? A wall along the gap bars it.
+ * A perpendicular wall merely divides it into stretches that still reach both sides. */
+function reachesRoom(p: Polygon, run: Contact, walls: BoxIndex<Footprint>, cuts: SlabCuts): boolean | undefined {
+  const { dx, dy, origin, from, span } = run;
+  const at = (t: number, d: number): Pt => [
+    Math.round(origin[0] + t * dx - d * dy),
+    Math.round(origin[1] + t * dy + d * dx),
+  ];
+  if (run.distance > CLEAR_UM && Math.abs(run.offset) <= CLEAR_UM) return true; // The edges cross.
+  // Look towards the room's interior even if its edge is on the wall face or just past it.
+  // Otherwise the gap can lie entirely inside a flush garden wall.
+  if (!cuts.charge(run.other.edges.length)) return;
+  const depth = 2 * CLEAR_UM;
+  const point = at(from + span / 2, run.offset + depth);
+  let inside = false;
+  for (const [a, b] of run.other.edges) if (passes(point, a, b)) inside = !inside;
+  const offset = inside ? Math.max(depth, run.offset) : Math.min(-depth, run.offset);
+  const strip = { outer: [at(from, 0), at(from + span, 0), at(from + span, offset), at(from, offset)] };
+  const near = walls.near(boxOf(strip.outer));
+  if (!near) return;
+  const others = near.flatMap(({ plan }) => (plan === p ? [] : [plan]));
+  if (!others.length) return true;
+  const cut = cuts.cut(strip, others, "roof");
+  if (!cut || !cuts.charge(cut.clear.length)) return;
+  for (const piece of cut.clear) {
+    if (!cuts.charge(piece.outer.length)) return;
+    let wall = false;
+    let room = false;
+    for (const [x, y] of piece.outer) {
+      const d = (y - origin[1]) * dx - (x - origin[0]) * dy;
+      wall ||= Math.abs(d) <= CLEAR_UM;
+      room ||= Math.abs(d - offset) <= CLEAR_UM;
+    }
+    if (wall && room) return true;
+  }
+  return false;
+}
+
 /**
  * What of each wall carries the slab over `areas`: its stretch along them. A wall that only ends at one, as a garden
  * wall may, carries it as far as the walls along it are thick, for the corner that the two share may be its own.
@@ -154,24 +195,56 @@ function besideOpen(
   };
   const strips = new Map<number, Polygon[]>();
   const ends: Array<[Wall, Polygon]> = [];
+  // End strips may be as wide as another wall. Include thinner runs behind it in
+  // the same visibility check, regardless of the order of the walls.
+  const index = new BoxIndex<Footprint>((n) => cuts.charge(n));
+  let widest = 0;
+  const file = () => {
+    if (!cuts.charge(walls.length)) return false;
+    for (const w of walls) {
+      widest = Math.max(widest, w.thickness);
+      if (!cuts.charge(w.footprint.length)) return false;
+      for (const plan of w.footprint) {
+        if (!cuts.charge(plan.outer.length)) return false;
+        index.add({ plan, box: boxOf(plan.outer) });
+      }
+    }
+    return true;
+  };
+  const ready = file();
   let reach = 0;
   for (const w of walls)
     for (const p of w.footprint) {
-      const read = edged(p);
-      /** Whether more than an end of it runs along an area, no further off than `off`; `undefined` past the allowance. */
-      const runs = (off: number): boolean | undefined => {
-        let longest = 0;
-        const met = contact(read, areas, cuts, off, (_x, _y, span) => {
-          longest = Math.max(longest, span);
+      const runs: Contact[] = [];
+      const met =
+        ready &&
+        contact(edged(p), areas, cuts, widest + CLEAR_UM, (hit) => {
+          if (hit.span > w.thickness + CLEAR_UM) runs.push(hit);
         });
-        return met === undefined ? undefined : longest > w.thickness + CLEAR_UM;
-      };
-      const along = runs(w.thickness / 2 + CLEAR_UM);
-      if (along === undefined) unread(p);
-      else if (!along) ends.push([w, p]);
-      else {
-        // The room is drawn to the wall's face, or to its middle.
-        reach = Math.max(reach, runs(CLEAR_UM) ? w.thickness : w.thickness / 2);
+      // A nearer room may be behind a second wall. Try the remaining stretches in distance order.
+      const n = runs.length;
+      if (met === false || met === undefined || (n > 1 && !cuts.charge(n * Math.ceil(Math.log2(n))))) {
+        unread(p);
+        continue;
+      }
+      let run: Contact | undefined;
+      for (const hit of runs.sort((a, b) => a.distance - b.distance)) {
+        const clear = cuts.charge(1) ? reachesRoom(p, hit, index, cuts) : undefined;
+        if (clear === undefined) {
+          unread(p);
+          break;
+        }
+        if (clear) {
+          run = hit;
+          break;
+        }
+      }
+      if (n && !run) continue;
+      const limit = w.thickness / 2 + CLEAR_UM;
+      // A blocked near face cannot turn into a corner through the wall's far face.
+      if (!runs[0] || runs[0].distance > limit) ends.push([w, p]);
+      else if (run && run.distance <= limit) {
+        reach = Math.max(reach, run.distance <= CLEAR_UM ? w.thickness : w.thickness / 2);
         const at = strips.get(w.thickness) ?? stripsOf(areas, w.thickness + CLEAR_UM);
         strips.set(w.thickness, at);
         take(w, p, at);

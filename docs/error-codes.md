@@ -312,7 +312,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_STAIR_SIDE_ENTRY`](#w_stair_side_entry) | warning | A doorway opens onto the side of a flight. |
 | [`W_STAIR_TOO_STEEP`](#w_stair_too_steep) | warning | A stair is too short to climb its storey. |
 | [`W_STAIR_UNMATCHED`](#w_stair_unmatched) | warning | A run of vertical circulation appears on only one storey. |
-| [`W_SWING_OBSTRUCTED`](#w_swing_obstructed) | warning | Door swing is obstructed. |
+| [`W_SWING_OBSTRUCTED`](#w_swing_obstructed) | warning | A door swing is obstructed or lacks clearance. |
 | [`W_SWING_OVER_STAIR`](#w_swing_over_stair) | warning | A door's swing sweeps a stair or the landing at its end. |
 | [`W_SWING_ROOM_NOT_ADJACENT`](#w_swing_room_not_adjacent) | warning | `swing into <room>` names a room the door does not border. |
 | [`W_TABLE_NO_SEAT`](#w_table_no_seat) | warning | A dining table stands in a home's day room with no seat lint counts for it. |
@@ -6097,9 +6097,9 @@ level 2 "1" { stair id=s at (0,0) size 900x2600 dir down }   # fixed: "s" on bot
 
 ## W_SWING_OBSTRUCTED
 
-*warning* — Door swing is obstructed.
+*warning* — A door swing is obstructed or lacks clearance.
 
-**Cause.** The quarter-circle a door leaf sweeps overlaps a piece of furniture/fixture, a `column` or another door's swing, so the door cannot open fully. A column counts by the part of it that stands clear of the walls or in a doorway (a slanted or curved wall takes nothing off it). One the open leaf only touches is clear, unless the ruleset asks for a clearance round the swing (`accessibility-advisory` does). Two swings that meet in a single point are clear: a double door's leaves, meeting only at their shared closed jamb, do not obstruct each other. The warning states the clear radius the swing needs, what it actually has, and the shortfall; when the leaf meets more than one piece it names every one, in source order, each with its distance from the hinge and its shortfall. A door on a stair landing (`on <stair>.landing`) swings above the floor, so it is compared with no furniture, and only with the columns and the other doors on its landing.
+**Cause.** If the leaf hits furniture, a fixture or a `column`, the warning gives the required radius, the distance from the hinge and the shortfall. If the leaf misses a piece or column but comes too close, the warning says the leaf does not touch it and gives the closest gap and the required clearance. A gap equal to the requirement is enough. For example, a 60 mm gap falls short of the 150 mm required by `accessibility-advisory`. The warning names each piece in source order. A column counts only where it stands clear of walls or in a doorway. A slanted or curved wall hides none of it. With no clearance required, a leaf that only touches a column is clear. Two door swings can also obstruct each other. A double door's leaves may meet at their shared closed jamb. A door on a stair landing (`on <stair>.landing`) is checked against columns on its storey and other doors on its landing, but no furniture.
 
 **Fix.** Hang the leaf on the other jamb (`hinge left|right`) — a machine-applicable fix when the flipped swing is proved clear; or open it the other way (`swing in|out`), move the door along its wall, move the obstruction (`archlang repair`), narrow the leaf to the width the warning quotes (never below the minimum passable width — that relocates the problem into `W_DOOR_CLEARANCE`), hang no swinging leaf at all (a `sliding`, `pocket` or `barn` door sweeps nothing, so this rule cannot apply to it), or make it a leafless `opening`.
 

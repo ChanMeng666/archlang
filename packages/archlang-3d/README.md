@@ -161,7 +161,9 @@ has qualified the roofs. Write `outdoor` for a terrace between two low parapets 
 compare). An area whose cover could not be settled has a `roof-polygon-carry-unresolved` row naming the room and
 the step, and the other areas keep their roofs. Where one of two roofs
 of the same storey, polygon or `roof overhang`, laps a room that the other shapes, the walls they share follow the
-higher, in either order. Two that end exactly at the line between their rooms are not compared. The core's clear
+higher, in either order. This also applies when both shape one room and a polygon stops at the boundary
+of a second room that the other shapes. Where two roofs each cover a separate room and meet exactly
+at the room line, their heights are not compared. Two roofs over exactly the same rooms keep declaration order. The core's clear
 heights read a `roof overhang` alone.
 Under a declared plane, including one carried from below, the flat roof leaves rooms, walls cut by the
 slope and walls with a written height clear, except in a room covered less than half, which is roofed up to the plane. Any other part with no written roof and no storey over it
@@ -259,6 +261,9 @@ const result = adaptPlan(readFileSync("plan.arch", "utf8"), { world: makeNodeWor
 if (!result.ok) throw new Error(result.refusal.code); // E3D_PLAN_ERRORS, E3D_NO_WALLS, E3D_CORE_TOO_OLD
 writeFileSync("plan.glb", await writeGlb(buildMesh(result.scene)));
 ```
+
+Pass the displayed mesh to `walkBuilding(levels, height, mesh)` so the walk stops at a landing
+door when the mesh could not cut its threshold through the slab or floor finish.
 
 In a browser, `writeGlb` comes from `./glb` and returns the same bytes, with no file system
 (`./glb` is new in 0.9.0):
