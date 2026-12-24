@@ -507,3 +507,46 @@ describe("repair — the postcondition: nothing flagged is left silent", () => {
     expect(r.unresolved.map((u) => u.reason).join(" ")).toContain("does not resolve");
   });
 });
+
+// ---------------------------------------------------------------------------
+// a piece drawn into a column (RM9.469): never moved off it, always named
+// ---------------------------------------------------------------------------
+
+describe("repair — a piece drawn into a column is reported", () => {
+  const room = (body: string) => `plan "Column" {
+  units mm
+  grid 50
+  wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  room id=r at (0,0) size 6000x4000 label "Office"
+  column id=c at (2000,1000) size 400x400
+  ${body}
+}`;
+
+  it("names the column, moves nothing, and is quiet at contact, for a rug and inside a wall", () => {
+    const src = room("furniture desk at (1250,1000) size 800x800");
+    expect(codes(src)).toContain("W_FURNITURE_OVERLAP");
+    const r = repair(src);
+    expect(r.changed).toBe(false);
+    expect(r.unresolved.map((u) => u.reason)).toEqual([
+      'overlaps column "c" — repair moves no piece off a column; move it clear of the column, or make it smaller',
+    ]);
+    expect(reportedSpans(src).size).toBe(1);
+    for (const quiet of [
+      "furniture desk at (1200,1000) size 800x800",
+      "furniture rug at (1250,1000) size 1600x800",
+      "column id=w at (4000,-100) size 200x200\n  furniture sideboard at (3500,100) size 1200x400",
+    ])
+      expect(repair(room(quiet)).unresolved).toEqual([]);
+  });
+
+  it("says why for a scripted piece, and says it of a piece it did move", () => {
+    const loop = repair(room("for i in 0..2 { furniture desk at (1250, 1000 + i * 1500) size 800x800 }"));
+    expect(loop.unresolved).toHaveLength(1);
+    expect(loop.unresolved[0]!.reason).toMatch(/^overlaps column "c" — its placement is scripted/);
+    const moved = repair(
+      room("furniture sofa at (1200,1000) size 500x400\n  furniture desk at (1450,1000) size 800x400"),
+    );
+    expect(moved.changes).toHaveLength(1);
+    expect(moved.unresolved.map((u) => u.reason).join()).toContain('overlaps column "c"');
+  });
+});

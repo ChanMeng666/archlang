@@ -97,7 +97,14 @@ import {
   type BBox,
 } from "./analyze.js";
 import { computeCirculation, type CirculationModel, walkedFromShafts } from "./analyze/circulation.js";
-import { walkSolids } from "./analyze/column-parts.js";
+import {
+  type ColumnPart,
+  columnParts,
+  intoColumn,
+  ownAllowance,
+  walkSolids,
+  wholeColumns,
+} from "./analyze/column-parts.js";
 import { arrivalAccess, entranceInputs } from "./analyze/entrance.js";
 import { type ArrivingRun, arrivalRuns, verticalsOf } from "./vertical.js";
 import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, rectOverlapAmounts, rectsOverlap } from "./geometry/rect.js";
@@ -111,7 +118,6 @@ import { canonicalFixture } from "./elements/fixtures-glyphs.js";
 import { isLoungeSeat, seatFrontWall, wallCutsOf } from "./lint/rules/furniture-relations.js";
 import { onStairZones, type StairZone, zoneReads } from "./lint/rules/stairs.js";
 import { lintStoreys } from "./lint/storeys.js";
-import { onColumn } from "./lint/standing-columns.js";
 import {
   backsOntoWall,
   collidesInPlan,
@@ -1250,7 +1256,7 @@ const isGarageDoor = (d: RDoor | ROpening): boolean => d.kind === "door" && d.do
  * so a key the input lacks is a lint warning the input lacks:
  *
  *   * `overlap|a|b` — two pieces that can collide ({@link collidesInPlan}) overlapping (`W_FURNITURE_OVERLAP`);
- *   * `column|c|a` — a piece drawn into column `c` ({@link onColumn}; the same code);
+ *   * `column|c|a` — a piece drawn into column `c` ({@link intoColumn}; the same code);
  *   * `wall|a` — a piece into a wall solid past the slack (`W_FURNITURE_WALL_COLLISION`);
  *   * `doorway|d|a` — a piece in door or cased opening `d`'s clear landing (`W_DOORWAY_BLOCKED`;
  *     an opening wider than a doorway only while it is blocked, `openingBlock`);
@@ -1268,7 +1274,7 @@ function hardConflictsOf(
   doors: RDoor[],
   cased: ROpening[] = [],
   stairs: readonly StairZone[] = [],
-  columns: readonly RColumn[] = [],
+  columns: readonly ColumnPart[] = [],
 ): Map<string, HardConflict> {
   const out = new Map<string, HardConflict>();
   const rect = (f: RFurniture): BBox => ({ x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h });
@@ -1283,8 +1289,11 @@ function hardConflictsOf(
   for (const f of furniture)
     if (!isUnderlay(f.category))
       for (const c of columns)
-        if (onColumn(rect(f), c))
-          out.set(`column|${c.id}|${f.id}`, { refs: [f.id], would: () => `push it into column "${c.id}"` });
+        if (intoColumn(rect(f), c))
+          out.set(`column|${c.column.id}|${f.id}`, {
+            refs: [f.id],
+            would: () => `push it into column "${c.column.id}"`,
+          });
   const segs = walls.flatMap((w) => segmentsOfWall(w));
   const openings = walls.flatMap((w) => w.openings);
   for (const f of furniture)
@@ -1363,7 +1372,8 @@ export function sourceConflicts(source: string, opts: AnalyzeOptions = {}, withS
     for (const f of furniture) at.set(`${level}|${f.id}`, f.at);
     const doors = st.ir.elements.filter((e): e is RDoor => e.kind === "door");
     const cased = st.ir.elements.filter((e): e is ROpening => e.kind === "opening");
-    const columns = st.ir.elements.filter((e): e is RColumn => e.kind === "column");
+    const all = st.ir.elements.filter((e): e is RColumn => e.kind === "column");
+    const columns = columnParts(all, st.ir.walls, [...doors, ...cased], ownAllowance()) ?? wholeColumns(all);
     for (const [k, c] of hardConflictsOf(furniture, st.ir.walls, doors, cased, floors.get(st.level) ?? [], columns))
       conflicts.set(`${level}|${k}`, { ...c, level });
   }
@@ -2681,6 +2691,24 @@ function repairStorey(
     );
     if (verdict === null) continue;
     note(o.id, say(verdict), spanOf(o.id, o.span));
+  }
+  // No pass moves a piece off a column, so each one drawn into a column is reported, moved or not.
+  const standing =
+    columnParts(
+      ir.elements.filter((e): e is RColumn => e.kind === "column"),
+      walls,
+      [...doors, ...openingEls],
+      ownAllowance(),
+    ) ?? [];
+  for (const o of standing.length > 0 ? occupants : []) {
+    if (isUnderlay(o.category)) continue;
+    const r = rectOfOccupant(o);
+    for (const id of new Set(standing.filter((p) => intoColumn(r, p)).map((p) => p.column.id)))
+      note(
+        o.id,
+        `overlaps column "${id}" — ${o.blocked ?? "repair moves no piece off a column; move it clear of the column, or make it smaller"}`,
+        spanOf(o.id, o.span),
+      );
   }
 
   return edits;

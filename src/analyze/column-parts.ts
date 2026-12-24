@@ -1,6 +1,6 @@
 /**
  * Where a storey's columns stand on the floor, for the checks that ask what is in the way: a door's
- * leaf and the walking grid (card RM9.469).
+ * leaf, the walking grid and a piece of furniture (card RM9.469).
  *
  * A column is often built into a wall, and the part of it inside the wall takes no floor the wall had
  * left. So each column is read as its rectangle less the straight wall bodies square to the page. The
@@ -14,8 +14,8 @@
 import { MAX_EVAL_STEPS } from "../expr.js";
 import { segmentsOfWall, type WallSegment } from "../geometry.js";
 import { costedOverlapIndex } from "../geometry/grid-index.js";
-import { RING_READS_PER_STEP } from "../geometry/polygon.js";
-import type { BBox } from "../geometry/rect.js";
+import { RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
+import { type BBox, rectOverlapAmounts } from "../geometry/rect.js";
 import type { RColumn, RDoor, RFurniture, ROpening, RRoom, RWall } from "../ir.js";
 import { hasColumnBox } from "../plugin-shape.js";
 import { DEFAULT_BODY_RADIUS_MM, navExtent } from "./nav-grid.js";
@@ -173,6 +173,25 @@ export function columnParts(
   });
 }
 
+/** Every column that has a size, whole: what a caller that must not miss one reads when {@link columnParts}
+ *  is short. */
+export const wholeColumns = (columns: readonly RColumn[]): ColumnPart[] =>
+  columns.flatMap((column) =>
+    hasColumnBox(column)
+      ? [{ column, rect: { x: column.at.x, y: column.at.y, w: column.size.w, h: column.size.h } }]
+      : [],
+  );
+
+/** The least a piece is drawn into a column, on both axes, to overlap it (mm): touching is contact. */
+const INTO_COLUMN_MM = 1;
+
+/** Is a footprint drawn into this part of a column? The one test behind `W_FURNITURE_OVERLAP`'s columns, the
+ *  suggested positions and repair's census. */
+export function intoColumn(r: BBox, part: ColumnPart): boolean {
+  const { ox, oy } = rectOverlapAmounts(r, part.rect);
+  return Math.min(ox, oy) >= INTO_COLUMN_MM - VERTEX_EPS;
+}
+
 /** What {@link walkSolids} gives the walking grid. */
 export interface WalkSolids {
   /** The furniture and, as pieces of their own, the parts of the columns that stand clear of the walls.
@@ -225,7 +244,7 @@ export function walkSolids(
 }
 
 /** One storey's own allowance, for a caller with no total over the storeys to draw on. */
-function ownAllowance(): TakeSteps {
+export function ownAllowance(): TakeSteps {
   let left = MAX_EVAL_STEPS;
   return (steps) => {
     if (steps > left) return false;

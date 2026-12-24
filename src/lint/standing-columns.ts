@@ -4,17 +4,22 @@
  * that bound the reads.
  */
 
-import { type ColumnPart, columnParts, doorwayBox, type WalkSolids, walkSolids } from "../analyze/column-parts.js";
+import {
+  type ColumnPart,
+  columnParts,
+  doorwayBox,
+  type WalkSolids,
+  walkSolids,
+  wholeColumns,
+} from "../analyze/column-parts.js";
 import { swingStandoff } from "../furniture-relation.js";
 import type { DoorSwing } from "../geometry.js";
-import { VERTEX_EPS } from "../geometry/polygon.js";
-import { type BBox, rectOverlapAmounts } from "../geometry/rect.js";
 import { inflateSwing } from "../geometry/swing-overlap.js";
 import type { RColumn, RDoor, ROpening } from "../ir.js";
 import { hasColumnBox } from "../plugin-shape.js";
 import type { LintContext } from "./context.js";
 import { distPointToRect } from "./measure.js";
-import { pairAllowance, pairReads, type StoreyAllowance } from "./plan-steps.js";
+import { pairAllowance, pairReads, type StepStop, type StoreyAllowance } from "./plan-steps.js";
 
 /** File why columns went unread: one with no size, or an allowance that ran short. */
 function fileSkips(ctx: LintContext, allowance: StoreyAllowance): void {
@@ -22,15 +27,27 @@ function fileSkips(ctx: LintContext, allowance: StoreyAllowance): void {
   for (const stop of allowance.refused) ctx.skip(stop === "budget" ? "column-budget" : stop);
 }
 
-/** The least a piece is drawn into a column, on both axes, to overlap it (mm): touching is contact. */
-const INTO_COLUMN_MM = 1;
+/** The columns of a storey as a piece of furniture meets them. */
+export interface FloorColumns {
+  /** The parts that stand clear of the walls, a column's own next to each other; the whole columns when
+   *  the walls were too many to read, so a suggested position still keeps off every one. */
+  parts: readonly ColumnPart[];
+  /** Which count ran short, when the walls were not read. */
+  stop?: StepStop;
+}
 
-/** Is a footprint drawn into this column? One a plugin draws with no size holds nothing. The one test
- *  behind `W_FURNITURE_OVERLAP`'s columns, the suggested positions and repair's census. */
-export function onColumn(r: BBox, c: RColumn): boolean {
-  if (!hasColumnBox(c)) return false;
-  const { ox, oy } = rectOverlapAmounts(r, { x: c.at.x, y: c.at.y, w: c.size.w, h: c.size.h });
-  return Math.min(ox, oy) >= INTO_COLUMN_MM - VERTEX_EPS;
+/** Kept by the storey's column list, which every copy of its context shares. */
+const FLOOR = new WeakMap<readonly RColumn[], FloorColumns>();
+
+export function floorColumns(ctx: LintContext): FloorColumns {
+  let floor = FLOOR.get(ctx.columns);
+  if (!floor) {
+    const allowance = pairAllowance(ctx.building.planSteps);
+    const parts = columnParts(ctx.columns, ctx.ir.walls, [...ctx.doors, ...ctx.openings], (n) => allowance.take(n));
+    floor = parts ? { parts } : { parts: wholeColumns(ctx.columns), stop: allowance.stop };
+    FLOOR.set(ctx.columns, floor);
+  }
+  return floor;
 }
 
 const WALKS = new WeakMap<LintContext, WalkSolids>();
@@ -88,11 +105,7 @@ export function leafColumns(ctx: LintContext): LeafColumns {
 function readColumns(ctx: LintContext): LeafColumns {
   const clr = ctx.rules.swingClearanceMm;
   const allowance = pairAllowance(ctx.building.planSteps);
-  const whole = ctx.columns.flatMap((column): ColumnPart[] =>
-    hasColumnBox(column)
-      ? [{ column, rect: { x: column.at.x, y: column.at.y, w: column.size.w, h: column.size.h } }]
-      : [],
-  );
+  const whole = wholeColumns(ctx.columns);
   let parts: ColumnPart[] | null | undefined;
   /** The parts whose rectangle comes within `reach` of `at` along both axes; `null` when short. The walls
    *  are read only once a leaf has a column beside it. */
