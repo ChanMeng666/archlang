@@ -93,7 +93,10 @@ export function attachSceneWalls(scene: Scene, walls: readonly RWall[]): void {
     const note = scene[AREA_BASIS_NOTE];
     if (note !== undefined) Object.assign(projection, { areaBasisNote: note });
   };
-  if (walls.length === 0) return keepNote(scene.hatches);
+  if (walls.length === 0) {
+    keepNote(scene.hatches);
+    return;
+  }
   let projected: SceneWall[] | undefined;
   Object.defineProperty(scene, "walls", {
     enumerable: true,
