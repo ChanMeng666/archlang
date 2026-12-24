@@ -398,7 +398,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `furnish-table.ts` | The furnish table and the family reading of a held piece, shared by `src/furnish.ts` (the `finish` stage that writes the pieces) and the `W_ROOM_MISSING_DEFINING` lint rule (`src/lint/rules/room-contents.ts`, which reads the piece that… | none |
 | `furnish.ts` | The `furnish` stage of `finish()` — furniture by room use, in rooms that hold none (`docs/adr/0025-furnish-as-explicit-transform.md`). | none |
 | `furniture-facing.ts` | `facing <id>`'s quarter-turn and an opening's body on its host (ADR 0029): what resolving a furniture piece reads. Apart from `furniture-relation.ts` (card RM9.500), whose clear-zone measures only lint, `describe()` and the furnisher run… | none |
-| `furniture-relation.ts` | Furniture relations (ADR 0029): the closed-form geometry behind `facing <id>`, `against <room>.<edge>` and `clear front\|sides <mm>`. | none |
+| `furniture-relation.ts` | Furniture clear zones (ADR 0029 §4): the closed-form geometry behind `clear front\|sides <mm>`. | none |
 | `geometry.ts` | Pure geometry helpers. All coordinates in millimetres. Deterministic. | none |
 | `hash.ts` | FNV-1a — a tiny, fast, deterministic non-cryptographic string hash, used to key the per-stage memo caches (lex → tokens, parse → ast). The length is appended to make accidental collisions vanishingly unlikely; callers that need certainty… | none |
 | `hatches.ts` | Material hatch patterns — a small named hatch *library*. Each material maps to an SVG `<pattern>` builder (for the SVG backend), a natural rotation, and a predefined DXF HATCH pattern name (so the hatch survives to CAD as a real `HATCH`… | none |

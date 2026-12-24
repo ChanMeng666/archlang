@@ -1118,7 +1118,7 @@ export interface WallBodyTest {
  * The runs of the edge `a`→`b` that a wall backs: every segment of `segs` parallel to the edge
  * with its line within `tol` ({@link collinearOverlapLength}), clipped to the edge, as
  * intervals in mm from `a` (unmerged, in `segs` order). The measure behind
- * {@link largestPerimeterGapRing} for one edge, byte for byte. With `body`
+ * `largestPerimeterGapRing` (`analyze/perimeter-gap.ts`) for one edge, byte for byte. With `body`
  * ({@link WallBodyTest}, `W_BOUNDARY_NO_WALL`'s reading of the run two rooms share) a segment
  * counts by its body instead, and `tol` is not read; that caller passes only straight
  * segments, since an arc's chord is not a wall.
@@ -1154,9 +1154,9 @@ export function edgeWallCover(
 }
 
 /**
- * {@link largestPerimeterGapRing} for an arc-edged room ring (card ARC2), on its EXACT `edges`:
+ * `largestPerimeterGapRing` (`analyze/perimeter-gap.ts`) for an arc-edged room ring (card ARC2), on its EXACT `edges`:
  * a straight edge is measured as the ring path measures it (byte for byte, `edgeWallCover`), and
- * an arc edge as {@link largestPerimeterGapCircle} measures a circle, by angle against the arc
+ * an arc edge as `largestPerimeterGapCircle` measures a circle, by angle against the arc
  * walls concentric with it (centre and radius within `tol`), never by its tessellation's facets,
  * which no wall centreline is parallel to. An admitted wall arc covers the angles between its two
  * endpoints along the room's arc (from the room arc's start, in its direction; either way round,

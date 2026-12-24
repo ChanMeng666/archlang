@@ -1,17 +1,9 @@
 /**
- * Furniture relations (ADR 0029): the closed-form geometry behind `facing <id>`,
- * `against <room>.<edge>` and `clear front|sides <mm>`.
+ * Furniture clear zones (ADR 0029 §4): the closed-form geometry behind `clear front|sides <mm>`.
  *
- * Everything here is pure arithmetic on resolved rectangles and wall segments. Nothing
- * searches and nothing chooses: `facing` evaluates its four quarter-turns and refuses a miss or
- * a tie, `against <room>.<edge>` refuses every backing it cannot state exactly, and the `clear`
- * measure is a distance, never a verdict (lint judges it).
- *
- * **The front.** A symbol is drawn with its back on the TOP edge of its footprint at `rotate 0`
- * (`src/fixture-orientation.ts`), so at turn `r` the back is `top`/`right`/`bottom`/`left` for
- * `r` = 0/90/180/270 and the front is the opposite edge. The footprint is the plan `w x h` at
- * every turn. The front ray starts at the front edge's midpoint and runs along its outward
- * normal.
+ * Everything here is pure arithmetic on resolved rectangles and wall segments. The measure is a
+ * distance, never a verdict (lint judges it). The geometry of `facing <id>`, and which edge is a
+ * piece's front, are in `src/furniture-facing.ts`, re-exported from here.
  */
 
 import type { Point } from "./ast.js";

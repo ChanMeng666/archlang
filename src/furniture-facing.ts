@@ -1,8 +1,16 @@
 /**
  * `facing <id>`'s quarter-turn and an opening's body on its host (ADR 0029): what resolving a
  * furniture piece reads. Apart from `furniture-relation.ts` (card RM9.500), whose clear-zone
- * measures only lint, `describe()` and the furnisher run, so no compile loads those. The front is
- * defined in that file's header.
+ * measures only lint, `describe()` and the furnisher run, so no compile loads those.
+ *
+ * Pure arithmetic; nothing searches and nothing chooses: `facing` evaluates its four quarter-turns
+ * and refuses a miss or a tie.
+ *
+ * **The front.** A symbol is drawn with its back on the TOP edge of its footprint at `rotate 0`
+ * (`src/fixture-orientation.ts`), so at turn `r` the back is `top`/`right`/`bottom`/`left` for
+ * `r` = 0/90/180/270 and the front is the opposite edge. The footprint is the plan `w x h` at
+ * every turn. The front ray starts at the front edge's midpoint and runs along its outward
+ * normal.
  */
 
 import type { Point } from "./ast.js";

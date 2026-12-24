@@ -30,7 +30,7 @@ export const PROPERTY_LAYER = "C-PROP";
  * PDF gets the closest two-number rendering of the same intent, and the two exports agree
  * about what kind of line this is even though one of them cannot draw a dot.
  *
- * Lives here, beside the rest of the site layer, for the same reason `axesNodes` lives in
+ * Has a module of its own for the same reason `axesNodes` lives in
  * `axes.ts`: a plan-level datum is not an element, so it has no `ElementDef` to render it,
  * and `scene-build.ts` should not be where a second drawing convention is written down.
  */
