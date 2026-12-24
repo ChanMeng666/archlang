@@ -85,7 +85,8 @@ suite("describe --facts stairs: real stairs", () => {
           { treads: 6, risers: 7 },
           { treads: 5, risers: 6 },
         ],
-        landings: [{ risers: 0 }],
+        // On the landing after the 7 risers of the first flight: 7 × 2750 / 13.
+        landings: [{ risers: 0, after_riser: 7, level: 1480.769 }],
       },
     ]);
   });
@@ -104,7 +105,8 @@ suite("describe --facts stairs: real stairs", () => {
           { treads: 7, risers: 8 },
           { treads: 7, risers: 8 },
         ],
-        landings: [{ risers: 0 }],
+        // The half landing after riser 8 of 16: half the storey, 1375.
+        landings: [{ risers: 0, after_riser: 8, level: 1375 }],
       },
     ]);
   });
@@ -125,11 +127,13 @@ suite("describe --facts stairs: real stairs", () => {
           { treads: 4, risers: 5 },
           { treads: 3, risers: 4 },
         ],
-        landings: [{ winders: 4, risers: 3, walking_line_going_mm: 196.35 }],
+        // Its first winder after the 5 risers of the first flight: 5 × 2750 / 12.
+        landings: [{ winders: 4, risers: 3, walking_line_going_mm: 196.35, after_riser: 5, level: 1145.833 }],
       },
     ]);
+    // 5 + 4 + 4 = 13 risers: the first winder at 5 × 2750 / 13.
     expect(stairsOf(lStair(1100, 880, 2750, " winders 5")).stairs![0]!.landings).toEqual([
-      { winders: 5, risers: 4, walking_line_going_mm: 157.08 },
+      { winders: 5, risers: 4, walking_line_going_mm: 157.08, after_riser: 5, level: 1057.692 },
     ]);
   });
 
@@ -138,7 +142,9 @@ suite("describe --facts stairs: real stairs", () => {
     expect(s.ok).toBe(true);
     // A 2700 mm and a 560 mm flight: 9.6 → 10 and 2.0 → 2 treads; `winders 4` on a 1000 mm stair.
     // 11 + 3 + 3 = 17 risers; the storeys are 2190 + 320 and 2340 + 320 mm floor to floor.
-    const tr = (riser_mm: number) => [
+    // The first winder after the 11 risers of the long flight, from each storey's floor: storeys at
+    // 0, 2510 and 5170.
+    const tr = (riser_mm: number, level: number) => [
       {
         id: "tr",
         dir: "up",
@@ -149,13 +155,13 @@ suite("describe --facts stairs: real stairs", () => {
           { treads: 10, risers: 11 },
           { treads: 2, risers: 3 },
         ],
-        landings: [{ winders: 4, risers: 3, walking_line_going_mm: 196.35 }],
+        landings: [{ winders: 4, risers: 3, walking_line_going_mm: 196.35, after_riser: 11, level }],
       },
     ];
     expect(s.levels!.map((l) => [l.level, l.heights?.storey_height, l.stairs])).toEqual([
-      [-1, 2510, tr(147.647)],
-      [0, 2660, tr(156.471)],
-      [1, 2660, tr(156.471)],
+      [-1, 2510, tr(147.647, 1624.118)],
+      [0, 2660, tr(156.471, 4231.176)],
+      [1, 2660, tr(156.471, 6891.176)],
     ]);
   });
 
@@ -163,6 +169,8 @@ suite("describe --facts stairs: real stairs", () => {
     const [st] = stairsOf(lStair(1100, 880, null, " winders 4")).stairs!;
     expect(st).not.toHaveProperty("riser_mm");
     expect([st!.treads, st!.risers]).toEqual([7, 12]);
+    // The riser a landing comes after is a count of the drawing; its level needs a height.
+    expect(st!.landings).toEqual([{ winders: 4, risers: 3, walking_line_going_mm: 196.35, after_riser: 5 }]);
   });
 
   it("a storey with no stair reports an empty list", () => {
