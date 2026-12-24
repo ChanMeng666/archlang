@@ -42,14 +42,17 @@ with its own message.
 **DXF measurements.** The reader checks each storey's model space before audit. Both the file and
 ezdxf must report AC1015 and millimetres (`$INSUNITS` 4). The AC1027 test changes the header to
 detect a version change. It makes no claim about opening or saving newer drawings in a CAD program.
-`scripts/dxf-expectations.ts` takes written dimensions from the resolved plan and automatic ones
-from the final drawing layout. The reader matches repeated dimensions at their stations and measures
+`scripts/dxf-expectations.ts` takes written dimensions from the resolved plan. It reads automatic
+dimensions from the final strokes and text, then checks the layout that supplies the CAD parts
+against those marks. The reader matches repeated dimensions at their stations and measures
 along the dimension line. A positive span whose endpoints coincide at four decimals is counted
 but reported as unchecked for length.
 
-With `roomAreas`, compare each closed `A-AREA` loop with the same room in `describe()` by id and label.
-Divide the area in mm² by 1,000,000 for `area_m2`. Include the circular segments of curved edges.
-Straight rooms must agree within 0.1% of the unrounded polygon area. Check the rounded figure too.
+With `roomAreas`, match each closed `A-AREA` loop to its room in `describe()` by id and label.
+Compare the vertices in order, reversing Y for CAD. Check each arc's radius and signed sweep.
+A circle has two semicircles. The loop area must differ by less than 0.1% from the unrounded
+area, including the circular segments or the full circle. Divide mm² by 1,000,000 for the
+separate check against the rounded `area_m2`.
 The stamp has its own precision and basis. In `scripts/dxf-receiver/partition.arch`, the left outline
 is 36 m², its net area is 33.93 m² and the stamp reads 33.9 m². A star marks an outline fallback.
 

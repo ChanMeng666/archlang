@@ -4,7 +4,7 @@
  * Every example, every storey, and a plan that holds each door and window kind, are written three
  * times: as the file `toDxf` writes, with no blocks, which is what a Scene with no `parts` writes, and
  * with the room loops the CLI and the playground add. ezdxf has to explode the first into the second, and
- * each loop in the third has to enclose its room's area. What the plan holds comes from
+ * each loop in the third has to match its room's position, edges and area. What the plan holds comes from
  * `describe()`, resolved statements and the drawing layout, independently of the CAD writer.
  *
  * Before anything else it proves it can fail: a file with one INSERT removed or moved, and an audit
@@ -423,7 +423,7 @@ function main(): number {
       blocks: boolean,
       nameOnly?: string[],
     ) {
-      // Annotate solely to locate the room stamps after label fitting.
+      // Separate written dimensions from automatic ink and locate stamps after label fitting.
       const c = compile(src, { noCache: true, world, annotate: true });
       if (!c.scene || c.errors.length) throw new Error(`${name}: ${JSON.stringify(c.errors)}`);
       expectPages(name, c);
@@ -508,6 +508,15 @@ function main(): number {
       ...partitionCases.map(({ name, src }) => ({ name, src })),
       { name: "zero", src: 'plan "Zero" { room at (0,0) size 1000x1000 }' },
       { name: "zero-with-dim", src: 'plan "Zero" { room at (0,0) size 1000x1000 dim (0,0)->(1000,0) offset -100 }' },
+      {
+        name: "small-curves",
+        src: `plan "Small curves" {
+  units mm
+  grid 0
+  room id=bow polygon (0,0) (100,0) arc (100,100) radius 62.5 cw (0,100)
+  room id=disk circle at (300,50) radius 50
+}`,
+      },
       {
         name: "stamp-fallback",
         src: `plan "Over stamp allowance" {
@@ -701,6 +710,7 @@ function main(): number {
     const base = pageOf("partition");
     const data = linesOf(base);
     const dim = firstRecord(data, "ENTITIES", "DIMENSION");
+    const override = recordsOf(data, "ENTITIES", "DIMENSION").find((i) => groupIn(data, i, "1")?.value === "100")!;
     const end = nextEntity(data, dim);
     const type = groupIn(data, dim, "70")!.line;
     const ring = firstRecord(data, "ENTITIES", "LWPOLYLINE");
@@ -720,6 +730,31 @@ function main(): number {
     const arcPage = pageOf("precision");
     const arcData = linesOf(arcPage);
     const arcRing = firstRecord(arcData, "ENTITIES", "LWPOLYLINE");
+    const secondArc = recordsOf(arcData, "ENTITIES", "LWPOLYLINE")[1]!;
+    const swappedBows = setGroup(
+      setGroup(arcData, arcRing, "1000", groupIn(arcData, secondArc, "1000")!.value),
+      secondArc,
+      "1000",
+      groupIn(arcData, arcRing, "1000")!.value,
+    );
+    const bulge = groupIn(arcData, arcRing, "42")!.line;
+    // Only the vertices change. The square keeps its area and XDATA in all three files.
+    const square = (vertices: string) => [
+      ...small.slice(0, groupIn(small, smallRing, "10")!.line),
+      ...vertices.split(" "),
+      ...small.slice(groupIn(small, smallRing, "1001")!.line),
+    ];
+    const extraCorner = square("10 0 20 0 10 500 20 0 10 1000 20 0 10 1000 20 -1000 10 0 20 -1000");
+    const smallCurves = pageOf("small-curves");
+    const curves = linesOf(smallCurves);
+    const [bow, disk] = recordsOf(curves, "ENTITIES", "LWPOLYLINE");
+    const firstHalf = groupIn(curves, disk!, "42")!.line;
+    const reverseDisk = setGroup(setGroup(curves, disk!, "42", "1"), firstHalf, "42", "1");
+    const fallback = pageOf("stamp-fallback");
+    const fallbackData = linesOf(fallback);
+    const starred = recordsOf(fallbackData, "ENTITIES", "TEXT").find(
+      (i) => groupIn(fallbackData, i, "1")?.value === "150.0 m\\U+00B2*",
+    )!;
     // Move just one T1 loop or figure into T2. Keep the T2 handle, text anchor and all dimensions.
     const upper = pageOf("stacked-partition L2");
     const fresh = linesOf(upper);
@@ -753,6 +788,9 @@ function main(): number {
       ["wrong-kind", base, setGroup(data, dim, "70", "161"), "wrong DIMENSION type or layer"],
       ["wrong-line", base, setGroup(data, dim, "10", "-987"), mismatch],
       ["wrong-station", base, setGroup(data, dim, "13", "-987"), mismatch],
+      ["wrong-second-station", base, setGroup(data, dim, "14", "-987"), mismatch],
+      ["wrong-text-anchor", base, setGroup(data, dim, "11", "-987"), mismatch],
+      ["wrong-override", base, setGroup(data, override, "1", "101"), mismatch],
       ["wrong-angle", base, setGroup(data, dim, "50", "15"), mismatch],
       [
         "wrong-measure",
@@ -762,8 +800,23 @@ function main(): number {
       ],
       ["inches", base, setHeader(data, "$INSUNITS", "1"), "$INSUNITS must be 4"],
       ["new-version", base, setHeader(data, "$ACADVER", "AC1027"), "$ACADVER must be AC1015"],
+      ["effective-units", base, setHeader(data, "$INSUNITS", "6"), "effective version/units AC1015/6"],
+      ["effective-version", base, setHeader(data, "$ACADVER", "AC1024"), "effective version/units AC1024/4"],
       ["no-ring", base, [...data.slice(0, ring), ...data.slice(nextEntity(data, ring))], "missing A-AREA loops"],
+      ["invalid-json", base, setGroup(data, ring, "1000", "["), "invalid A-AREA XDATA"],
+      ["invalid-pair", base, setGroup(data, ring, "1000", '["left",1]'), "invalid A-AREA XDATA (expected [id, label])"],
+      ["shifted", zero, square("10 1000 20 0 10 2000 20 0 10 2000 20 -1000 10 1000 20 -1000"), "wrong A-AREA vertex for"],
+      ["mirrored", zero, square("10 0 20 0 10 1000 20 0 10 1000 20 1000 10 0 20 1000"), "wrong A-AREA vertex for"],
+      ["extra-corner", zero, setGroup(extraCorner, smallRing, "90", "5"), "wrong A-AREA vertex count"],
+      ["equal-area-swap", arcPage, swappedBows, "wrong A-AREA vertex for b.bow"],
+      ["collapsed-arc", arcPage, setGroup(arcData, bulge, "20", "0"), "collapsed A-AREA or arc endpoints"],
       ["wrong-arc", arcPage, setGroup(arcData, arcRing, "42", "0"), "wrong A-AREA"],
+      ["lost-curve", smallCurves, setGroup(curves, bow!, "42", "0"), "wrong A-AREA edge type for bow"],
+      // The 100 mm chord at R62.5 has bulge -0.5. Both changes still round to 0.01 m².
+      ["wrong-radius", smallCurves, setGroup(curves, bow!, "42", "-0.49999"), "wrong A-AREA radius for bow"],
+      ["small-segment", smallCurves, setGroup(curves, bow!, "42", "-0.49"), "A-AREA relative error >= 0.1% for bow"],
+      ["reversed-circle", smallCurves, reverseDisk, "wrong A-AREA sweep for disk"],
+      ["small-circle", smallCurves, setGroup(curves, disk!, "42", "-0.99"), "A-AREA relative error >= 0.1% for disk"],
       [
         "bad-caret",
         arcPage,
@@ -778,6 +831,7 @@ function main(): number {
       ["stale-basis", base, setGroup(data, note, "1", "Room areas on outlines"), "wrong area basis note"],
       ["stamp-units", base, setGroup(data, stamp, "1", "33.9 ft\\U+00B2"), "wrong area stamp for left"],
       ["stamp-outline", base, setGroup(data, stamp, "1", "36.0 m\\U+00B2"), "wrong area stamp for left"],
+      ["missing-star", fallback, setGroup(fallbackData, starred, "1", "150.0 m\\U+00B2"), "wrong area stamp for"],
     ];
     const damaged = faults.map(([name, page, text]) => ({ ...page, name, dxf: plantFile(name, text) }));
     const damagedList = join(dir, "damaged.json");

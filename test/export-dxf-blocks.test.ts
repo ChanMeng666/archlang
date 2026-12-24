@@ -1,13 +1,15 @@
 /** the Scene is the Scene it was; a Scene with no parts is the flat file; over the corpus; a block; a dimension; the drawing budget; the wiring. */
 
-import { partition } from "../scripts/dxf-receiver/example.js";
+import { expectedPage } from "../scripts/dxf-expectations.js";
+import { partition, source as partitionSource } from "../scripts/dxf-receiver/example.js";
 import { readTags, reconcile, sha256 } from "../scripts/dxf-receiver/receiver.js";
 import { corpusFiles, exampleNames } from "./helpers/corpus.js";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe, type Scene, toDxf } from "../src/index.js";
+import { compile, describe, resolvePlan, type Scene, toDxf } from "../src/index.js";
+import { carryDrawnAutoDims } from "../src/scene-build.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import type { World } from "../src/world.js";
 import { CATALOG_CATEGORIES } from "../src/fixtures-catalog.js";
@@ -398,6 +400,18 @@ suite("a block", () => {
 
 suite("a dimension", () => {
   const W = "wall id=w exterior thickness 200 { (0,0) (4000,0) }";
+
+  it("detects the same automatic dimension lost from both the layout and CAD parts", () => {
+    const scene = compile(partitionSource, { annotate: true, noCache: true }).scene!;
+    const ir = resolvePlan(partitionSource).ir!;
+    const { rooms } = describe(partitionSource);
+    expect(expectedPage(scene, ir, rooms).dimensions).toHaveLength(18);
+    const lost = scene.parts!.find((part) => part.t === "dimension")!;
+    const damaged = { ...scene, parts: scene.parts!.filter((part) => part !== lost) };
+    carryDrawnAutoDims(scene, damaged, (layout) => ({ ...layout, dims: layout.dims.slice(1) }));
+    expect(dims(toDxf(damaged))).toHaveLength(17);
+    expect(() => expectedPage(damaged, ir, rooms)).toThrow("Automatic dimension layout disagrees");
+  });
 
   it("is a rotated DIMENSION on its layer, measured by its two points", () => {
     const dxf = dxfOf(plan(`${W}\n  dim (0,0)->(4000,0) offset -600`));
