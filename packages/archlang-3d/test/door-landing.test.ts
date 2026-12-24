@@ -202,12 +202,14 @@ describe("one door through both walls", () => {
 
   it("leaves the upper wall intact and reports a refused landing cut", () => {
     const divide = RoofCuts.prototype.divide;
-    const exhausted = vi
-      .spyOn(RoofCuts.prototype, "divide")
-      .mockImplementationOnce(function (this: RoofCuts, p, slots) {
-        this.charge(this.left);
-        return divide.call(this, p, slots);
-      });
+    const exhausted = vi.spyOn(RoofCuts.prototype, "divide").mockImplementationOnce(function (
+      this: RoofCuts,
+      p,
+      slots,
+    ) {
+      this.charge(this.left);
+      return divide.call(this, p, slots);
+    });
     try {
       const scene = sceneOf(house(DOOR));
       expect(exhausted).toHaveBeenCalled();
