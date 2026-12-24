@@ -24,7 +24,7 @@ import { buildingArrivals } from "./analyze/building-arrivals.js";
 import { DEFAULT_TOL } from "./analyze/rooms.js";
 import { type CompileWork, newCompileWork } from "./compile-work.js";
 import { offerScene } from "./scene-memo.js";
-import { drawBudgetDiagnostic } from "./draw-budget.js";
+import { type DrawRoom, drawBudgetDiagnostic } from "./draw-budget.js";
 import {
   drawStorey,
   labelSteps,
@@ -140,7 +140,8 @@ export function compileWork(source: string, opts: CompileOptions = {}): CompileW
  * an error, what draws it on storey `i`'s Scene (appended after every node, so the Scene `lint()`
  * reads, offered before it draws, never holds it). `compileUncached` alone hands one, so the
  * playground's compiler chunk (`src/compile-path.ts`) does not carry the layer. A placement
- * error that only the finished Scene reveals is reported by `draw` and blocks the whole drawing.
+ * error that only the finished Scene reveals is reported by `draw` and blocks the whole drawing. `room` is
+ * what the estimate left of the drawing budget: a stroke past `units` is drawn only out of it.
  */
 export type StoreyLayer = (
   storeys: readonly { ir: ResolvedPlan; level?: number }[],
@@ -148,7 +149,7 @@ export type StoreyLayer = (
 ) => {
   units: number;
   diagnostics: Diagnostic[];
-  draw?: (i: number, scene: Scene, onError?: (error: Diagnostic) => void) => void;
+  draw?: (i: number, scene: Scene, onError?: (error: Diagnostic) => void, room?: DrawRoom) => void;
 };
 
 /**
@@ -199,12 +200,13 @@ export function compileUncachedWithoutErrorCard(
   if (themeWord) all.push(themeWord);
   const hasError = () => all.some((d) => d.severity === "error");
   let draw: ReturnType<StoreyLayer>["draw"];
+  const room: DrawRoom = { units: 0 };
   // The drawing budget, before anything is drawn: estimated over every storey, and only for a
   // plan that would otherwise be drawn (an error already draws nothing).
   if (plan && resolved && !hasError()) {
     const storeys = resolved.levels.length > 0 ? resolved.levels : [{ ir: resolved.ir }];
     const extra = layer?.(storeys, plan.headerSpan);
-    const over = drawBudgetDiagnostic(storeys, registry, plan.headerSpan, extra?.units);
+    const over = drawBudgetDiagnostic(storeys, registry, plan.headerSpan, extra?.units, room);
     if (over) all.push(over);
     else if (extra) {
       all.push(...extra.diagnostics);
@@ -222,9 +224,14 @@ export function compileUncachedWithoutErrorCard(
   let layerError: Diagnostic | undefined;
   function renderPage(i: number, page: Scene): string {
     if (layerError) return "";
-    draw?.(i, page, (error) => {
-      layerError ??= error;
-    });
+    draw?.(
+      i,
+      page,
+      (error) => {
+        layerError ??= error;
+      },
+      room,
+    );
     return layerError ? "" : renderSvg(page, opts);
   }
   // The drawing's meter counts each storey against its own caps (`src/draw-meter.ts`).
