@@ -798,7 +798,8 @@ export interface TightFlight {
 /**
  * The flights of `v` that write more `risers` than their run holds treads of `stairMinGoingMm`
  * (card RM9.501): a count written past that would otherwise clear `W_STAIR_RISER_TOO_HIGH` on treads
- * no foot fits. A flight that writes none draws treads of its own going and is never here. Judged
+ * no foot fits. A flight that writes none is never here: it draws one tread per nominal going, but two at least,
+ * so on a very short run those are shallower than the least too, and only the whole climb is judged. Judged
  * under valid limits only ({@link stairLimitsValid}).
  */
 export function tightFlights(v: RStair, rules: StairLimits): TightFlight[] {

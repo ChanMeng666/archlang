@@ -1397,8 +1397,8 @@ no lower storey. On a `dir up` stair with the same runs and a 2750 mm rise, the 
 5 × 2750 / 11 = 1250 mm above its floor. A wall ending at that height leaves the landing clear.
 A wall extending above it can obstruct the landing.
 
-`W_STAIR_TOO_STEEP` judges a run against the shortest run that climbs the storey and never counts
-the treads drawn, so its verdict and these counts can disagree: a 2900 mm flight up a 2700 mm
+`W_STAIR_TOO_STEEP` judges a run against the shortest run that climbs the storey and counts treads
+only on a flight that writes `risers`, so its verdict and these counts can disagree: a 2900 mm flight up a 2700 mm
 storey passes it and draws 10 treads and 11 risers of about 245 mm. On a turning stair the
 count of a flight can be written (`flight … risers <n>`); otherwise it follows from the drawing. The smallest going at a winder's inner stringer,
 and the 2h + a rule, which needs a code's figures, stay with downstream checks such as

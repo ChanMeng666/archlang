@@ -48,8 +48,10 @@ export function blockDiffers(v: RBlockStair, b: RBlockStair, level: number): { w
     return [r.x - o.x, r.y - o.y, r.w - o.w, r.h - o.h].some((d) => Math.abs(d) > VERTEX_EPS);
   });
   if (at < 0) {
-    // The same rectangles are two stairs where a written `risers` draws other treads on one of them.
-    if (writesRisers(v) || writesRisers(b)) {
+    // The same rectangles are two stairs where a written `risers` draws other treads on one of them. Only the
+    // two stops of one climb owe each other the count: a stair that climbs on from here (`dir up`) starts
+    // another climb, of another storey height.
+    if (b.dir === "up" && v.dir === "down" && (writesRisers(v) || writesRisers(b))) {
       const [mine, theirs] = [drawnTreads(v), drawnTreads(b)];
       const k = mine.findIndex((t, i) => t !== theirs[i]);
       if (k >= 0)
@@ -85,7 +87,7 @@ export function blockDiffers(v: RBlockStair, b: RBlockStair, level: number): { w
   };
 }
 
-/** Do `a` and `b`, two stops of a shaft, draw one block stair? This rule's own test, so what reads
+/** Do `a`, here, and `b`, the stop below it, draw one block stair? This rule's own test, so what reads
  *  across a shaft cannot disagree with what it reports. The level only words a hint. */
 export const sameBlock = (a: RVertical, b: RVertical): boolean =>
   isBlockStair(a) && isBlockStair(b) && blockDiffers(a, b, 0) === null;

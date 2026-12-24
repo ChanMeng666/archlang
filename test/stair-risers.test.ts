@@ -351,6 +351,104 @@ group("lint reads the written count", () => {
   });
 });
 
+/** A stair of two climbs, 6 + 7 up 2350 mm and then `on` up 2750 mm: the middle storey climbs on. */
+const threeStoreys = (on: readonly [number, number], top: readonly [number, number] = on, middleHall = 5000) => {
+  const st = (dir: string, [a, b]: readonly number[]) => `stair id=st dir ${dir} width 1000 {
+      flight at (1000,2400) size 1000x1960 risers ${a}
+      landing at (1000,1400) size 2200x1000
+      flight at (2200,2400) size 1000x1960 risers ${b}
+    }`;
+  const level = (n: number, height: number, depth: number, stair: string) => `level ${n} "L${n}" height ${height} {
+    wall id=w${n + 1} exterior thickness 200 { (0,0) (7000,0) (7000,${depth}) (0,${depth}) close }
+    room id=r${n + 1} at (0,0) size 7000x${depth} label "Hall ${n}" uses hall
+    ${n > -1 ? `void id=v${n + 1} at (1000,1400) size 2200x2960` : ""}
+    ${stair}
+  }`;
+  return `plan "Three" {
+  datum level 0
+  ${level(-1, 2350, 8000, st("up", [6, 7]))}
+  ${level(0, 2750, middleHall, st("up", on))}
+  ${level(1, 2600, 8000, st("down", top))}
+}
+`;
+};
+
+group("a stair that climbs on through a middle storey", () => {
+  it("two climbs may count their steps differently: no mismatch, and no warning asks one to copy the other", () => {
+    const src = threeStoreys([8, 8], [8, 8], 8000);
+    expect(errors(src)).toEqual([]);
+    expect(of(src, SHAFT, HIGH, STEEP)).toEqual([]);
+    expect([0, 1].map((l) => stairsOf(src, l)).map((s) => [s.risers, s.riser_mm])).toEqual([
+      [13, 180.769],
+      [16, 171.875],
+    ]);
+  });
+
+  it("the head of the climb below is still measured on the middle storey", () => {
+    // Flight 2 ends at y 4360; a hall 5000 deep leaves 540 mm to its wall's face, of the 1000 needed.
+    const heads = (src: string) =>
+      lint(src).filter((d) => d.code === "W_STAIR_NO_LANDING" && d.level === 0 && d.message.includes("540 mm"));
+    const same = heads(threeStoreys([6, 7]));
+    expect(same.length).toBeGreaterThan(0);
+    expect(heads(threeStoreys([8, 8])).map((d) => d.message)).toEqual(same.map((d) => d.message));
+  });
+
+  it("the two stops of the upper climb still owe each other the count", () => {
+    const [d, ...more] = of(threeStoreys([8, 8], [8, 7], 8000), SHAFT);
+    expect(more).toEqual([]);
+    expect(d!.level).toBe(1);
+    expect(d!.message).toContain("flight 2 has 8 risers there and 7 here");
+  });
+
+  it("a hint to write more risers keeps to the climb it is about", () => {
+    const [d, ...more] = of(threeStoreys([6, 6], [6, 6], 8000), HIGH); // 12 of 229; 13 needed
+    expect(more).toEqual([]);
+    expect(d!.level).toBe(0);
+    expect(d!.hints![0]).toContain("the `risers` only on the two storeys this climb joins");
+    expect(of(threeStoreys([7, 6], [7, 6], 8000), HIGH, STEEP, SHAFT)).toEqual([]);
+  });
+});
+
+group("the length that keeps a count is offered only where that count climbs the storey", () => {
+  const both = (counts: readonly number[], runs: number[], height: number) =>
+    house(block("up", counts, runs), block("down", counts, runs), height);
+
+  it.each([
+    [
+      "15 risers up 3400 mm",
+      [11, 2, 2],
+      [2600, 219, 260],
+      3400,
+      "the 15 risers drawn climb the 3400 mm storey at about 227 mm each, and it takes at least 16",
+    ],
+    [
+      "8 risers up 2745 mm",
+      [4, 2, 2],
+      [600, 260, 260],
+      2745,
+      "the 8 risers drawn climb the 2745 mm storey at about 343 mm each, and it takes at least 13",
+    ],
+  ] as const)("%s: the hint says more risers are needed", (_name, counts, runs, height, says) => {
+    const src = both(counts, [...runs], height);
+    const [d, ...more] = of(src, HIGH, STEEP);
+    expect(more).toEqual([]);
+    expect(d!.code).toBe(STEEP);
+    expect(d!.hints!.join("\n")).toContain(says);
+    expect(d!.hints!.join("\n")).not.toContain("if the risers were counted");
+    if (d!.hints!.length > 1) expect(of(paste(src, d!.hints![0]!), HIGH, STEEP, SHAFT)).toEqual([]);
+  });
+
+  it("under a pitch cap it says the storey asks a longer run still, and only then", () => {
+    const src = both([13, 2, 2], [2600, 260, 260], 3000);
+    const second = (rules: object) => {
+      const d = lint(src, { ruleset: rules }).find((x) => x.code === STEEP)!;
+      return d.hints!.at(-1)!;
+    };
+    expect(second({})).not.toContain("longer run still");
+    expect(second({ stairMaxPitchRatio: 0.6 })).toContain("the storey's own limits then ask for a longer run still");
+  });
+});
+
 group("the work a count may ask for", () => {
   it("many flights at the most risers stay inside the drawing budget, and lint ends", () => {
     const stair = (i: number) => `stair id=s${i} dir up width 1000 {
