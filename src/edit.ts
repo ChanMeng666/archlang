@@ -11,7 +11,7 @@ import { chargeSteps, type Expr, withoutStepMeter, withStepMeter } from "./expr.
 import { Data } from "./fix-apply.js";
 import { idSpanOf } from "./id-spans.js";
 import { compileForLint, impactOf, type ImpactReport } from "./impact.js";
-import { geometryChange } from "./impact-geometry.js";
+import { geometryChange, hatchDetail } from "./impact-geometry.js";
 import { utf8ByteLength } from "./input-limit.js";
 import { drawnView, resolve, type ResolvedPlan, type RRoom, type RWall } from "./ir.js";
 import { lex, type Token } from "./lexer.js";
@@ -658,7 +658,7 @@ function unreportedWalls(before: ResolvedPlan, after: ResolvedPlan, report: Impa
     if (a._derived) continue;
     const b = next.get(a.id);
     // A row says neither, though a lock reads both.
-    const unsaid = b && (a.height !== b.height || a.hatchScale !== b.hatchScale || a.hatchAngle !== b.hatchAngle);
+    const unsaid = b && (a.height !== b.height || hatchDetail(a, b) !== "");
     if (unsaid || (!rows.has(a.id) && (!b || geometryChange(a, b)))) out.set(a.id, a);
   }
   return out;

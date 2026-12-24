@@ -376,9 +376,10 @@ function renamedWalls(before: readonly DiffWallFact[], after: readonly DiffWallF
 /**
  * The before-side walls written without an `id=` whose number says nothing, because one was written
  * ahead of them or taken away (RM9.470): before id to after id, or to `null` for one that is gone.
- * Read only where the two sides number unlike counts of a category (within one instance), and only
+ * Read only where the two sides use other numbers for a category (within one instance), and only
  * when every wall of the smaller side stands exactly where one alone stands on the other: a row moved
- * by its own pitch while it grew overlaps in part, and keeps pairing by number. Linear in the points.
+ * by its own pitch while it grew overlaps in part, and keeps pairing by number. A wall whose written
+ * id one of them took (`id=partition_1` deleted) is gone too. Linear in the points.
  */
 function renumberedWalls(before: readonly DiffWallFact[], after: readonly DiffWallFact[]): Map<string, string | null> {
   const groups = new Map<string, [DiffWallFact[], DiffWallFact[]]>();
@@ -390,16 +391,19 @@ function renumberedWalls(before: readonly DiffWallFact[], after: readonly DiffWa
       groups.set(series, g);
       g[k]!.push(w);
     }
-  // As written: a number shifts without turning the wall round.
+  // As written: a number shifts without turning the wall round. An arc by its radius and signed length: `cw`
+  // and `cw major` share both ends and the radius.
   const at = (w: DiffWallFact): string =>
     JSON.stringify([
       w.closed,
       w.points.map((p) => [keepHalfOf(p.x), keepHalfOf(p.y)]),
-      w.arcs.map((a) => a && [keepHalfOf(a.r), Math.sign(a.sweep)]),
+      w.arcs.map((a) => a && [keepHalfOf(a.r), keepHalfOf(a.r * a.sweep)]),
     ]);
   const out = new Map<string, string | null>();
   for (const [a, b] of groups.values()) {
-    if (a.length === b.length || a.length === 0 || b.length === 0) continue;
+    if (a.length === 0 || b.length === 0) continue;
+    const numbers = new Set(b.map((w) => w.key));
+    if (a.length === b.length && a.every((w) => numbers.has(w.key))) continue;
     const fewer = new Map((a.length < b.length ? a : b).map((w) => [at(w), w]));
     const more = new Map((a.length < b.length ? b : a).map((w) => [at(w), w]));
     if (fewer.size < Math.min(a.length, b.length) || more.size < Math.max(a.length, b.length)) continue;
@@ -407,6 +411,8 @@ function renumberedWalls(before: readonly DiffWallFact[], after: readonly DiffWa
     const now = a.length < b.length ? more : fewer;
     for (const w of a) out.set(w.key, now.get(at(w))?.key ?? null);
   }
+  const taken = new Set(out.values());
+  for (const w of before) if (!out.has(w.key) && taken.has(w.key)) out.set(w.key, null);
   return out;
 }
 
@@ -639,7 +645,8 @@ export interface AreaFact {
  * (rounded to 0.01 m²) off the lowest storey, as `changed[]` reads it:
  * - `pairs`: for each {@link RoomChange} this diff reports (by the object itself), the two rooms
  *   {@link matchRooms} paired for it. A room row `impact` takes from the diff reads these, so its
- *   areas are the very rooms its `detail` describes, however assigned ids shifted.
+ *   areas are the very rooms its `detail` describes, however assigned ids shifted. `relabeled` when
+ *   those two rooms have different labels.
  * - `rooms`: each side's rooms by id (the first of a repeated id, as `impact` reads elements), for
  *   a room row `impact` classifies itself (added or removed by id, or changed in another field).
  * - `totals`: each side's floor area and net floor area.
@@ -650,7 +657,7 @@ export interface AreaFact {
  * - `roofs`: the roof comparison behind `roofs` and `roofWindows` (RM9.308), with its pairs.
  */
 export interface DiffAreas {
-  pairs: Map<RoomChange, { before?: AreaFact; after?: AreaFact }>;
+  pairs: Map<RoomChange, { before?: AreaFact; after?: AreaFact; relabeled?: true }>;
   rooms: { before: Map<string, AreaFact>; after: Map<string, AreaFact> };
   totals: { before: AreaFact; after: AreaFact };
   wallRows: Map<string, WallChange>;
@@ -722,6 +729,7 @@ export function diffSides(
       areas.pairs.set(base.rooms[pushed]!, {
         ...(a ? { before: roomArea(a) } : {}),
         ...(b ? { after: roomArea(b) } : {}),
+        ...(a && b && (a.label ?? "") !== (b.label ?? "") ? { relabeled: true as const } : {}),
       });
   }
   function pushRoomChange(a: RoomSummary | null, b: RoomSummary | null): void {

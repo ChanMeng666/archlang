@@ -1209,11 +1209,9 @@ function buildChanges(
       const also = r.change === "relabeled" && unlabeled(A, id) !== unlabeled(B, id);
       if (also) alsoChanged.add(id);
       // Nor does a move or a new size say that the label changed with it (RM9.458).
-      const was = A.rooms.get(id);
-      const now = B.rooms.get(id);
-      const renamed =
-        (r.change === "moved" || r.change === "resized") && was && now && (was.label ?? "") !== (now.label ?? "");
-      const d = renamed ? `${roomDetail(r)}; relabeled "${now.label ?? ""}"` : roomDetail(r, also);
+      // Read from the diff's own two rooms: under a shifted number this id was another room's.
+      const renamed = (r.change === "moved" || r.change === "resized") && pairOf(id)?.relabeled;
+      const d = renamed ? `${roomDetail(r)}; relabeled "${r.label ?? ""}"` : roomDetail(r, also);
       set(r.change, d, r.change === "moved" ? roomDetail(r) : also ? "changed" : r.change);
       continue;
     }

@@ -742,7 +742,10 @@ function buckets(facts: Iterable<Fact>, key: "shape" | "scope" | "statement" | "
  * Check that the edit preserves selection and every slot. An input that
  * can change selection or a changed instance blocks even equal bodies.
  * Otherwise require a unique equal body, with no competing declaration or
- * parameter move. Furniture must also agree with the existing impact pairs. */
+ * parameter move. Furniture must also agree with the existing impact pairs.
+ *
+ * A roof or roof window with another outline has no equal body. `roofs`, the diff's pairs that
+ * share area, match those under the same conditions: no refused input, no parameter move. */
 function compareLevel(
   level: Level,
   a: Inventory,
@@ -864,10 +867,11 @@ function compareLevel(
     }
   }
 
-  // A roof given another outline has no equal body, but the diff paired it by the area the two share, one
-  // to one (`src/diff-roofs.ts`), and its row says so. The translation must not call that undecided.
-  for (let k = pending.length - 1; k >= 0; k--) {
+  // The diff paired a reshaped roof by the area the two share, one to one, and its row says so. That is
+  // evidence only where the edit cannot have chosen other roofs or moved them all.
+  for (let k = edit.parameters ? -1 : pending.length - 1; k >= 0; k--) {
     const { e, written } = pending[k]!;
+    if (refused(pending[k]!)) continue;
     const id = roofs.get(`${e.kind}:${e.id}`);
     const t = id === undefined || written ? undefined : b.byId.get(id);
     if (!t || t.e.kind !== e.kind || claimed.has(t)) continue;
@@ -932,7 +936,7 @@ function compact(out: Delta[]) {
 /** One building-wide meter, including every upper floor. Reuse the primary pairs when
  * both primaries are this level, and the same loop index for every other storey.
  * Omit primary for a standalone comparison. Null records that pairing ran out of steps. `roofs` is the
- * diff's comparison of them, whose changed rows pair the roofs and roof windows no equal body does. */
+ * diff's comparison of them, whose rows pair the reshaped roofs and roof windows no equal body does. */
 export function idDeltas(a: Draft, b: Draft, primary?: Pairs | null, roofs?: RoofDiff): IdDeltas | undefined {
   const exhausted = { status: "undecided", reason: "budget" } as const;
   if (!a.ir || !b.ir) return undefined;
@@ -946,7 +950,9 @@ export function idDeltas(a: Draft, b: Draft, primary?: Pairs | null, roofs?: Roo
     const before = floors(a);
     const after = floors(b);
     const out: Delta[] = [];
-    // Per storey, `<kind>:<before id>` to the after id, of each roof and roof window the diff says changed.
+    // Per storey, `<kind>:<before id>` to the after id, of each roof and roof window the diff paired by the
+    // area the two share. `moved` may be a pair that shares none (`far` in `src/diff-roofs.ts`): any roof of
+    // that shape, so no evidence of which one it was.
     const paired = new Map<Level, Map<string, string>>();
     for (const [kind, rows] of [
       ["roof", roofs?.roofs ?? []],
@@ -954,7 +960,7 @@ export function idDeltas(a: Draft, b: Draft, primary?: Pairs | null, roofs?: Roo
     ] as const) {
       chargeSteps(rows.length);
       for (const r of rows) {
-        if (r.change === "added" || r.change === "removed") continue;
+        if (r.change === "added" || r.change === "removed" || r.change === "moved") continue;
         const on = paired.get(r.level ?? null) ?? new Map<string, string>();
         paired.set(r.level ?? null, on.set(`${kind}:${r.idBefore ?? r.id}`, r.id));
       }

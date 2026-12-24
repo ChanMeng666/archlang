@@ -8,7 +8,7 @@ import { roomCurveCount, roomEdges } from "./geometry/room-ring.js";
 import type { ResolvedElement, RRoom, RWall } from "./ir.js";
 import { keepHalfOf, mmNumber } from "./keep.js";
 import type { LockViolation } from "./lock.js";
-import { fmtHalfLattice } from "./num-format.js";
+import { fmtHalfLattice, fmtMessage } from "./num-format.js";
 import { tailEdge } from "./vertical.js";
 import { jambs } from "./analyze/symmetry.js";
 
@@ -88,9 +88,13 @@ function shapeDetail(a: Segment[], b: Segment[]): string {
   return "curvature changed";
 }
 
-/** What a wall is drawn as, where it changed: its material, and the scale and angle of its hatch. */
-function hatchDetail(a: RWall, b: RWall): string {
-  const said = (what: string, p: string | number, q: string | number) => (p === q ? [] : [`${what} ${p} → ${q}`]);
+/** What a wall is drawn as, where it changed: its material, and the scale and angle of its hatch, each number
+ *  compared as it prints, so the last bit of a sum is no change. Empty when nothing did. */
+export function hatchDetail(a: RWall, b: RWall): string {
+  const said = (what: string, p: string | number, q: string | number) => {
+    const [was, now] = [p, q].map((v) => (typeof v === "number" ? fmtMessage(v) : v));
+    return was === now ? [] : [`${what} ${was} → ${now}`];
+  };
   return [
     ...said("material", a.material, b.material),
     ...said("hatch scale", a.hatchScale, b.hatchScale),

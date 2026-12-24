@@ -1730,7 +1730,7 @@ A `why` chain lists at most 32 steps. When the chains of one report come to more
 together, as in a row of a hundred and fifty rooms each `right-of` the last, each lists at most 4. A cut
 chain says so: the row has `truncated: true` and `omitted`, with the number of `steps` left out and the
 `last` one, what changed first. `root` is still how the whole chain ends. To read across the gap, go on
-from the row of the last element listed. The text prints the same:
+from the row of the last listed step that is an element (a `let` or an axis has none). The text prints the same:
 
 ```text
   room r9 moved 200 mm right
