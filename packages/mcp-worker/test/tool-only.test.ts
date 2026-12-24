@@ -75,7 +75,7 @@ describe("a host that only calls tools", () => {
     const known = new Set<string>(tools.map((t: { name: string }) => t.name));
     for (const t of tools) for (const arg of Object.keys(t.inputSchema.properties ?? {})) known.add(arg);
     // Reply fields and statements of the language it also names.
-    for (const field of ["source_hash", "keeps", "holds", "notes"]) known.add(field);
+    for (const field of ["source_hash", "keeps", "holds", "notes", "scope", "diagnostics"]) known.add(field);
     const named = spans(section(await text("read_me")));
     expect(named).toEqual(expect.arrayContaining(["reference", "validate", "impact", "edit", "describe"]));
     expect(named.filter((n) => !known.has(n))).toEqual([]);
@@ -125,6 +125,24 @@ describe("a host that only calls tools", () => {
     expect(short.intent.total).toBeGreaterThan(1);
     const unknown = await call("validate", { source: await starter(), intent: { nope: 1 } });
     expect(unknown.intentErrors.join()).toContain("nope");
+  });
+
+  it("reads one room as read_me says, and gets the rest from the call it names (AF33)", async () => {
+    const page = section(await text("read_me"));
+    expect(page).toMatch(/`describe` with its id as `room`/);
+    const source = await starter();
+    const whole = await call("describe", { source });
+    const one = await call("describe", { source, room: "bedroom" });
+    expect(one.rooms).toEqual(whole.rooms.filter((r: { id: string }) => r.id === "bedroom"));
+    expect(one.scope.omitted.rooms).toBe(whole.rooms.length - 1);
+    expect(one.scope.more).toContain("without `room`");
+    const field = await call("describe", { source, select: "totals" });
+    expect(field.totals).toEqual(whole.totals);
+    expect(field).not.toHaveProperty("rooms");
+    // "a wrong name is answered with the list"
+    const wrong = await call("describe", { source, select: "nope" });
+    expect(wrong).toMatchObject({ ok: false, error_kind: "arguments" });
+    expect(wrong.error).toContain("circulation");
   });
 
   it("the plan itself answers which measure was agreed, before anyone is asked", async () => {
