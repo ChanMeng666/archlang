@@ -27,10 +27,11 @@
  * cannot move.
  */
 
-import { ROUTE_KINDS } from "./ast.js";
+import { COMPASS_DIRECTIONS, FENCE_STYLES, OUTDOOR_KINDS, ROUTE_KINDS, VERTICAL_DIRS } from "./ast.js";
+import { DOOR_ENUMS } from "./grammar/tokens.js";
+import { KNOWN_MATERIALS } from "./hatches.js";
 
-/** What one field must hold. */
-export type ShapeTest =
+type FieldType =
   | "number"
   | "string"
   | "boolean"
@@ -42,9 +43,11 @@ export type ShapeTest =
   | "walls"
   | "rows"
   | "openings"
-  | "route-kind"
   | "host"
   | "point-or-null";
+
+/** A field type or the exact words the language admits for it. */
+export type ShapeTest = FieldType | readonly string[];
 
 /** A required field per checked built-in kind (`id` and `kind` included), with its value test. */
 export const PLUGIN_SHAPES: Readonly<Record<string, Readonly<Record<string, ShapeTest>>>> = {
@@ -52,7 +55,7 @@ export const PLUGIN_SHAPES: Readonly<Record<string, Readonly<Record<string, Shap
     id: "string",
     category: "string",
     thickness: "number",
-    material: "string",
+    material: KNOWN_MATERIALS,
     hatchScale: "number",
     hatchAngle: "number",
     points: "points",
@@ -70,18 +73,33 @@ export const PLUGIN_SHAPES: Readonly<Record<string, Readonly<Record<string, Shap
     _derivedOpenings: "openings",
   },
   room: { id: "string", at: "point", size: "size" },
-  door: { id: "string", at: "point", width: "number", hinge: "string", swing: "string", host: "host", head: "number" },
+  door: {
+    id: "string",
+    at: "point",
+    width: "number",
+    hinge: DOOR_ENUMS.hinge,
+    swing: DOOR_ENUMS.swing,
+    host: "host",
+    head: "number",
+  },
   window: { id: "string", at: "point", width: "number", host: "host", sill: "number", head: "number" },
   opening: { id: "string", at: "point", width: "number", host: "host", head: "number" },
   furniture: { id: "string", category: "string", at: "point", size: "size" },
-  stair: { id: "string", at: "point", size: "size", dir: "string", width: "number" },
+  stair: { id: "string", at: "point", size: "size", dir: VERTICAL_DIRS, width: "number" },
   roof: { id: "string", ring: "points" },
   void: { id: "string", at: "point", size: "size" },
-  outdoor: { id: "string", surface: "string", at: "point", size: "size" },
-  fence: { id: "string", style: "string", points: "points", closed: "boolean" },
-  section: { id: "string", name: "string", from: "point", to: "point", look: "string", toward: "point-or-null" },
+  outdoor: { id: "string", surface: OUTDOOR_KINDS, at: "point", size: "size" },
+  fence: { id: "string", style: FENCE_STYLES, points: "points", closed: "boolean" },
+  section: {
+    id: "string",
+    name: "string",
+    from: "point",
+    to: "point",
+    look: COMPASS_DIRECTIONS,
+    toward: "point-or-null",
+  },
   elevator: { id: "string", at: "point", size: "size" },
-  escalator: { id: "string", at: "point", size: "size", dir: "string" },
+  escalator: { id: "string", at: "point", size: "size", dir: VERTICAL_DIRS },
 };
 
 /**
@@ -91,7 +109,7 @@ export const PLUGIN_SHAPES: Readonly<Record<string, Readonly<Record<string, Shap
 export const MEASURED_SHAPES: Readonly<Record<string, Readonly<Record<string, ShapeTest>>>> = {
   column: { id: "string", at: "point", size: "size" },
   dim: { id: "string", from: "point", to: "point", offset: "number" },
-  route: { id: "string", routeKind: "route-kind", points: "points" },
+  route: { id: "string", routeKind: ROUTE_KINDS, points: "points" },
   roof_window: {
     id: "string",
     at: "point",
@@ -129,7 +147,7 @@ const HOST: Readonly<Record<string, ShapeTest>> = {
   wallId: "string",
   index: "number",
 };
-const ENTRY: Readonly<Partial<Record<ShapeTest, Readonly<Record<string, ShapeTest>>>>> = {
+const ENTRY: Readonly<Partial<Record<FieldType, Readonly<Record<string, ShapeTest>>>>> = {
   holes: { at: "point", width: "number" },
   walls: PLUGIN_SHAPES.wall!,
   rows: { from: "string", name: "string" },
@@ -137,7 +155,7 @@ const ENTRY: Readonly<Partial<Record<ShapeTest, Readonly<Record<string, ShapeTes
 };
 
 /** The words a field's test is named by in the message. */
-const WANTS: Readonly<Record<ShapeTest, string>> = {
+const WANTS: Readonly<Record<FieldType, string>> = {
   number: "a number",
   string: "a string",
   boolean: "a boolean",
@@ -149,7 +167,6 @@ const WANTS: Readonly<Record<ShapeTest, string>> = {
   walls: "an array of resolved walls",
   rows: "an array of rows `{ from, name }`",
   openings: "an array of resolved openings",
-  "route-kind": ROUTE_KINDS.map((k) => `"${k}"`).join(", "),
   host: "a wall segment or `null`",
   "point-or-null": "a point `{ x, y }` or `null`",
 };
@@ -166,9 +183,13 @@ const isSize = (v: unknown): boolean => isObject(v) && typeof v.w === "number" &
  * a derived opening's `host` are the deepest.
  */
 function firstGap(v: unknown, field: string, test: ShapeTest, charge: (n: number) => void): ShapeGap | null {
+  if (typeof test !== "string") {
+    return (test as readonly unknown[]).includes(v) ? null : { field, wants: `"${test.join('", "')}"` };
+  }
   const entry = test === "host" ? undefined : ENTRY[test];
   if (entry !== undefined) {
     if (!Array.isArray(v)) return { field, wants: WANTS[test] };
+    charge(v.length);
     for (let i = 0; i < v.length; i++) {
       const at = `${field}[${i}]`;
       const gap = isObject(v[i]) ? fieldGap(v[i], at, entry, charge) : { field: at, wants: "an object" };
@@ -197,14 +218,12 @@ function fieldGap(
 }
 
 /** Does `v` pass `test`, one level deep? The array tests of {@link ENTRY} are {@link firstGap}'s. */
-function passes(v: unknown, test: ShapeTest, charge: (n: number) => void): boolean {
+function passes(v: unknown, test: FieldType, charge: (n: number) => void): boolean {
   switch (test) {
     case "number":
-      return typeof v === "number";
     case "string":
-      return typeof v === "string";
     case "boolean":
-      return typeof v === "boolean";
+      return typeof v === test;
     case "point":
       return isPoint(v);
     case "point-or-null":
@@ -213,16 +232,12 @@ function passes(v: unknown, test: ShapeTest, charge: (n: number) => void): boole
       return isSize(v);
     case "host":
       return v === null || isObject(v);
-    case "route-kind":
-      return (ROUTE_KINDS as readonly unknown[]).includes(v);
     case "points":
-      if (!Array.isArray(v)) return false;
-      charge(v.length);
-      return v.every(isPoint);
     case "strings":
       if (!Array.isArray(v)) return false;
       charge(v.length);
-      return v.every((s) => typeof s === "string");
+      for (const item of v) if (test === "points" ? !isPoint(item) : typeof item !== "string") return false;
+      return true;
     default:
       return false;
   }
@@ -261,6 +276,32 @@ export function pluginShapeGaps(
     if (gap !== null) gaps.push(gap);
   }
   return gaps.length === 0 ? null : gaps;
+}
+
+/** Check a hook before stamping or iterating its result. Stop at the first
+ * malformed child. Even sparse arrays pay for their length before any read. */
+export function hookGaps(
+  hook: "yieldsWalls" | "yieldsElements" | "transform",
+  value: unknown,
+  charge: (n: number) => void,
+  builtinBounds: (kind: string) => boolean,
+  registered: (kind: string) => boolean,
+): ShapeGap[] | null {
+  const single = hook === "transform";
+  const list = single ? [value] : value;
+  if (!Array.isArray(list)) return [{ field: hook, wants: "an array" }];
+  charge(list.length);
+  for (let i = 0; i < list.length; i++) {
+    const v: unknown = list[i];
+    const field = single ? hook : `${hook}[${i}]`;
+    if (!isObject(v) || typeof v.kind !== "string" || typeof v.id !== "string")
+      return [{ field, wants: "an element with a kind and id" }];
+    if (!registered(v.kind)) return [{ field, wants: "a registered element kind" }];
+    if (hook === "yieldsWalls" && v.kind !== "wall") return [{ field, wants: "a wall" }];
+    const gaps = pluginShapeGaps(v, v.kind, charge, builtinBounds);
+    if (gaps) return gaps.map((g) => ({ ...g, field: `${field}.${g.field}` }));
+  }
+  return null;
 }
 
 /** The message `E_PLUGIN_SHAPE` gives, naming the kind and every field that is wrong. */

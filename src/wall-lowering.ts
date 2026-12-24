@@ -26,22 +26,24 @@
  * `emitRegion` produced.
  */
 
+import { chargeDraw } from "./draw-meter.js";
 import type { Point } from "./ast.js";
 import type { CompileWork } from "./compile-work.js";
 import type { Opening, RWall } from "./ir.js";
 import type { RenderCtx } from "./registry.js";
 import type { LineType, PathLoop, Scene, SceneNode, ScenePrim, SceneWall } from "./scene.js";
-import { MITER_LIMIT } from "./scene.js";
+import { hasClosingSegment } from "./geometry.js";
+import { AREA_BASIS_NOTE, MITER_LIMIT } from "./scene.js";
 import type { HatchSpec } from "./hatches.js";
 import { hatchedWalls, hatchesUsed, hatchKey, hatchOf, isNewWork, NEW_WORK_FILL, patternId } from "./hatches.js";
 import { PointInterner, SNAP_MM, loopBBox, loopWinding, openingCut, wallBand } from "./geometry/band.js";
-import { overlapIndex } from "./geometry/grid-index.js";
+import { costedOverlapIndex, overlapIndex } from "./geometry/grid-index.js";
 import type { EdgeLoop } from "./geometry/band.js";
 import { wallCorners } from "./geometry/corners.js";
 import { carryWallEnds, wallEndsOf } from "./ir/side-tables.js";
 import type { GridBox } from "./geometry/grid-index.js";
 import type { JoineryCut, JoineryResult, JoineryWall } from "./geometry/joinery.js";
-import { bandBBox, emitLoops, joinWalls, loopsToPolygons, toPathLoop } from "./geometry/joinery.js";
+import { RETRACE_PRECISION, bandBBox, emitLoops, joinWalls, loopsToPolygons, toPathLoop } from "./geometry/joinery.js";
 
 /** What the joinery reads of a wall: its band, its hatch and the openings cut through it.
  *  `id` is optional because the joinery only ever prints it in a diagnostic. */
@@ -84,13 +86,26 @@ function sceneWall(w: RWall): SceneWall {
  * data property holding the new value. `delete scene.walls` works too.
  */
 export function attachSceneWalls(scene: Scene, walls: readonly RWall[]): void {
-  if (walls.length === 0) return;
+  // Structured cloning drops symbols. A named array property survives node
+  // edits and is absent from JSON. A wall-free page can still need the note
+  // when lower levels used up the stamp allowance. Its hatch list is page-local.
+  const keepNote = (projection: unknown[]): void => {
+    const note = scene[AREA_BASIS_NOTE];
+    if (note !== undefined) Object.assign(projection, { areaBasisNote: note });
+  };
+  if (walls.length === 0) {
+    keepNote(scene.hatches);
+    return;
+  }
   let projected: SceneWall[] | undefined;
   Object.defineProperty(scene, "walls", {
     enumerable: true,
     configurable: true,
     get: (): SceneWall[] => {
-      projected ??= walls.map(sceneWall);
+      if (!projected) {
+        projected = walls.map(sceneWall);
+        keepNote(projected);
+      }
       return projected;
     },
     set: (value: readonly SceneWall[] | undefined): void => {
@@ -309,9 +324,11 @@ export function remodelJoints<W extends JoinableWall & { status?: string }>(wall
     b: Point;
   }
   const segs: Seg[] = [];
+  let extraEnds = false;
   walls.forEach((w, i) => {
     const n = w.points.length;
-    const count = w.closed && n > 2 ? n : n - 1;
+    extraEnds ||= w.closed && n === 2;
+    const count = hasClosingSegment(w) ? n : n - 1;
     for (let k = 0; k < count; k++) {
       if (w.arcs?.[k]) continue;
       const a = w.points[k]!;
@@ -319,17 +336,17 @@ export function remodelJoints<W extends JoinableWall & { status?: string }>(wall
       if (a.x !== b.x || a.y !== b.y) segs.push({ wall: i, a, b });
     }
   });
-  const near = overlapIndex(
-    segs.map((s) => ({
-      minX: Math.min(s.a.x, s.b.x),
-      minY: Math.min(s.a.y, s.b.y),
-      maxX: Math.max(s.a.x, s.b.x),
-      maxY: Math.max(s.a.y, s.b.y),
-    })),
-  );
+  const boxes = segs.map((s) => ({
+    minX: Math.min(s.a.x, s.b.x),
+    minY: Math.min(s.a.y, s.b.y),
+    maxX: Math.max(s.a.x, s.b.x),
+    maxY: Math.max(s.a.y, s.b.y),
+  }));
+  const near = extraEnds ? costedOverlapIndex(boxes, (reads) => chargeDraw(0, reads)) : overlapIndex(boxes);
   const out = [...walls];
   walls.forEach((w, i) => {
-    if (w.closed || w.points.length < 2 || w._derived?.open) return;
+    if (hasClosingSegment(w) || w.points.length < 2 || w._derived?.open) return;
+    if (w.closed) chargeDraw(0, 2 * (1 + w.openings.length));
     const h = w.thickness / 2;
     if (!(h > 0)) return;
     const last = w.points.length - 1;
@@ -343,7 +360,10 @@ export function remodelJoints<W extends JoinableWall & { status?: string }>(wall
       if (!(len > 0)) continue;
       // `d`: the unit direction of the run arriving at the end.
       const d = { x: (e.x - from.x) / len, y: (e.y - from.y) / len };
-      const others = near({ minX: e.x - SNAP_MM, minY: e.y - SNAP_MM, maxX: e.x + SNAP_MM, maxY: e.y + SNAP_MM })
+      const hits = near({ minX: e.x - SNAP_MM, minY: e.y - SNAP_MM, maxX: e.x + SNAP_MM, maxY: e.y + SNAP_MM });
+      // At both newly visited ends pay for filtering, testing and sorting the runs.
+      if (w.closed) chargeDraw(0, hits.length * (6 + Math.ceil(Math.log2(hits.length + 1))));
+      const others = hits
         .map((j) => segs[j]!)
         .filter((s) => {
           const v = walls[s.wall]!;
@@ -412,7 +432,7 @@ function inLineAt(
 ): boolean {
   return others.some((s) => {
     const v = walls[s.wall]!;
-    if (v.closed) return false;
+    if (hasClosingSegment(v)) return false;
     const first = v.points[0]!;
     const last = v.points[v.points.length - 1]!;
     // The segment must be the wall's end segment, ending on `e`, and point away from it along `d`.
@@ -424,6 +444,104 @@ function inLineAt(
     const len = Math.hypot(away.x, away.y);
     return Math.abs(away.x * d.y - away.y * d.x) / len < 1e-9 && (away.x * d.x + away.y * d.y) / len > 0;
   });
+}
+
+/**
+ * A second trace can give two closed outlines, which repairing open chains
+ * cannot fix. Recognise a circuit of repeated straight sides, whether written
+ * as rings or as individual walls. Keep both bands and every opening.
+ *
+ * Pair endpoints within a probe's reach (four snaps), irrespective of
+ * direction. Join paired edges by component size. A second path between
+ * connected ends closes a circuit. Exact copies alone need no finer split.
+ */
+function retracedRing(walls: readonly JoinableWall[]): boolean {
+  interface Vertex {
+    id: number;
+    parent?: Vertex;
+    size: number;
+    distinct: boolean;
+    closed: boolean;
+  }
+  const points = new PointInterner(1 / 4);
+  const vertices = new Map<Point, Vertex>();
+  const vertex = (p: Point): Vertex => {
+    const at = points.get(p);
+    const held = vertices.get(at);
+    if (held) return held;
+    const v = { id: vertices.size, size: 1, distinct: false, closed: false };
+    vertices.set(at, v);
+    return v;
+  };
+  const root = (v: Vertex): Vertex => {
+    while (v.parent) {
+      chargeDraw(0, 1);
+      v = v.parent;
+    }
+    return v;
+  };
+  // Compare the span of *all* copies in each coordinate. A last-bit difference
+  // below even the finer snap must not switch an unrelated arc to finer keys.
+  const fineSnap = SNAP_MM / RETRACE_PRECISION;
+  const range = (p: Point) => ({ minX: p.x, maxX: p.x, minY: p.y, maxY: p.y });
+  type Range = ReturnType<typeof range>;
+  const displaced = (r: Range, p: Point): boolean => {
+    r.minX = Math.min(r.minX, p.x);
+    r.maxX = Math.max(r.maxX, p.x);
+    r.minY = Math.min(r.minY, p.y);
+    r.maxY = Math.max(r.maxY, p.y);
+    return r.maxX - r.minX > fineSnap || r.maxY - r.minY > fineSnap;
+  };
+  const edges = new Map<string, { a: Range; b: Range }>();
+  const paired = new Map<string, { x: Vertex; y: Vertex; distinct: boolean }>();
+  chargeDraw(0, walls.length);
+  for (const w of walls) {
+    const ps = w.points;
+    const n = hasClosingSegment(w) ? ps.length : ps.length - 1;
+    chargeDraw(0, n);
+    let u = vertex(ps[0]!);
+    for (let i = 0; i < n; i++) {
+      let a = ps[i]!;
+      let b = ps[(i + 1) % ps.length]!;
+      let x = u;
+      let y = vertex(b);
+      u = y;
+      if (x === y) continue;
+      if (x.id > y.id) {
+        [x, y] = [y, x];
+        [a, b] = [b, a];
+      }
+      // Match thickness within a pair. Several such pairs on the same
+      // segment still contribute only one edge to the circuit.
+      const side = `${x.id}|${y.id}`;
+      const key = `${side}|${w.thickness}`;
+      const prev = edges.get(key);
+      if (!prev) {
+        edges.set(key, { a: range(a), b: range(b) });
+        continue;
+      }
+      const pair = paired.get(side) ?? { x, y, distinct: false };
+      pair.distinct ||= displaced(prev.a, a) || displaced(prev.b, b);
+      paired.set(side, pair);
+    }
+  }
+
+  // The displaced copy may arrive after two identical rings have closed.
+  // Join each repeated side once, carrying both facts across component joins.
+  chargeDraw(0, paired.size);
+  for (const pair of paired.values()) {
+    let x = root(pair.x);
+    let y = root(pair.y);
+    if (x.size < y.size) [x, y] = [y, x];
+    x.distinct ||= y.distinct || pair.distinct;
+    x.closed ||= y.closed || x === y;
+    if (x.closed && x.distinct) return true;
+    if (x !== y) {
+      y.parent = x;
+      x.size += y.size;
+    }
+  }
+  return false;
 }
 
 /** {@link joinWallSet}, counting the joinery's work into `work` when given (`src/compile-work.ts`). */
@@ -440,10 +558,29 @@ function joinCounted<W extends JoinableWall>(
   const jwalls: JoineryWall[] = [];
   const cuts: JoineryCut[] = [];
   const joined: JoinedCut[] = [];
+  const straight: W[] = [];
+  let heading: Point | undefined;
+  let turns = false;
   for (let i = 0; i < walls.length; i++) {
     const w = walls[i]!;
     const loops = wallBand(w, intern, undefined, corners ? corners[i] : wallEndsOf(w));
     if (loops.length > 0) {
+      // Parallel runs cannot enclose anything. Check the first two
+      // directions here and leave longer polylines to the metered scan.
+      if (!w.arcs && w.points.length >= 2) {
+        straight.push(w);
+        if (!turns) {
+          const [a, b, c] = w.points as [Point, Point, Point?];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          heading ??= { x: dx, y: dy };
+          turns =
+            w.points.length > 3 ||
+            (dx === 0 && dy === 0) ||
+            dx * heading.y !== dy * heading.x ||
+            (!!c && dx * (c.y - a.y) !== dy * (c.x - a.x));
+        }
+      }
       jwalls.push({
         index: i,
         id: w.id ?? "",
@@ -470,7 +607,8 @@ function joinCounted<W extends JoinableWall>(
   for (const loop of freeCrossingCuts(walls, jwalls, intern)) {
     cuts.push({ index: cuts.length, loop, bbox: loopBBox(loop) });
   }
-  return { result: joinWalls(jwalls, cuts, groupKeys, split?.faces, work), cuts: joined };
+  const retraced = turns && straight.length > 1 && retracedRing(straight);
+  return { result: joinWalls(jwalls, cuts, groupKeys, split?.faces, work, retraced), cuts: joined };
 }
 
 /**

@@ -137,6 +137,8 @@ export interface GroundPart {
   past?: Polygon[];
   /** At the floor: on a deck, or on another surface that stays there, written before it (on a terrain). */
   raised?: Polygon[];
+  /** Already cut at a landing or flight, before StepsPlace opens the remaining flat pieces. */
+  openedOverSteps?: boolean;
   off?: Polygon[];
 }
 

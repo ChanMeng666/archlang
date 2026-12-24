@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, drawView, type Mesh3D, type MeshNode, validateScene3D } from "../src/index.js";
 import * as slab from "../src/mesh/slab.js";
+import { SlabCuts } from "../src/mesh/slab-cuts.js";
 import { checkShells, openEdges } from "../src/node.js";
 import { attic, house as storeyHouse, inset, orientations, strip, wing } from "./attic-plans.js";
 import { area, facing, inside } from "./probe.js";
@@ -315,5 +316,268 @@ describe("wall joints after the roof cut", () => {
     expect(areas(node(mesh, "L3/wall:live"))).toEqual([(1060 - 200) * 120]);
     expect(areas(node(mesh, "L3/wall:gone"))).toEqual([(1060 + 60) * 120]);
     expect(warnings).toMatchObject([{ owner: { id: "gw" }, notched: { id: "live" }, lostMm2: 260 * 120 }]);
+  });
+});
+
+describe("local roof probes in a row of houses (RM9.499)", () => {
+  const rowOf = (n: number, stairs: boolean) => {
+    const houses = Array.from({ length: n }, (_, i) => {
+      const x = 6000 * i;
+      const inside = stairs
+        ? `stair id=s${i} at (${x + 150},1100) size 900x3300 dir up width 900`
+        : Array.from(
+            { length: 6 },
+            (_, k) => `door id=d${i}_${k} at (${x},${600 + k * 1150}) width 800 wall p${i}`,
+          ).join("\n");
+      return `wall id=p${i} partition thickness 300 { (${x},0) (${x},7000) }
+      roof polygon (${x - 500},-500) (${x + 5500},-500) (${x + 5500},7500) (${x - 500},7500) ridge ${stairs ? "y" : "x"} pitch 30 eaves 1300
+      ${inside}`;
+    });
+    return `plan "Row" { units mm height 2600\n${houses.join("\n")}\n}`;
+  };
+  // Move the last unit back onto the first. Compare every triangle and height with a single unit.
+  const local = (mesh: Mesh3D, key: string, i: number) =>
+    node(mesh, key).shells.map((s) => ({
+      ...s,
+      positions: s.positions.map((v, k) => (k % 3 === 0 ? v - 6_000_000 * i : v)),
+    }));
+
+  it("keeps the last rail where the treads rise past the party wall under 62 gables", () => {
+    const { mesh } = built(rowOf(62, true));
+    expect(mesh.nodes.filter((n) => n.part === "rail")).toHaveLength(62);
+    expect(local(mesh, "L1/stair:s61:rail", 61)).toEqual(node(built(rowOf(1, true)).mesh, "L1/stair:s0:rail").shells);
+    expect(mesh.assumptions.find((a) => a.id === "s61" && a.rule === "stair-balustrade-past-wall")?.value).toEqual([
+      [1925, 3300],
+    ]);
+    expect(mesh.assumptions.filter((a) => a.rule.endsWith("-unresolved"))).toEqual([]);
+  }, 30_000);
+
+  it("omits unmeasured sloping trim instead of using the highest point of its wall", () => {
+    const pay = SlabCuts.prototype.charge;
+    const meter = vi.spyOn(SlabCuts.prototype, "charge").mockImplementation(function (this: SlabCuts, n) {
+      // Four corners of trim and eight on the gable. Refuse only the first such probe.
+      if (n === (4 + 8) ** 2 && !this.refused) {
+        this.refused++;
+        return false;
+      }
+      return pay.call(this, n);
+    });
+    try {
+      const { mesh } = built(rowOf(1, false));
+      expect(mesh.assumptions.filter((a) => a.rule === "trim-top-unresolved").map((a) => a.id)).toEqual(["d0_0"]);
+      expect(mesh.nodes.some((n) => n.key === "L1/door:d0_0:casing")).toBe(false);
+      expect(node(mesh, "L1/door:d0_1:casing")).toBeDefined();
+    } finally {
+      meter.mockRestore();
+    }
+  });
+
+  it("keeps all six casings under the local slope at the end of 81 gables", () => {
+    const { mesh } = built(rowOf(81, false));
+    const single = built(rowOf(1, false)).mesh;
+    expect(mesh.nodes.filter((n) => n.part === "casing")).toHaveLength(486);
+    for (let k = 0; k < 6; k++)
+      expect(local(mesh, `L1/door:d80_${k}:casing`, 80)).toEqual(node(single, `L1/door:d0_${k}:casing`).shells);
+    expect(mesh.assumptions.filter((a) => a.rule.endsWith("-unresolved"))).toEqual([]);
+  }, 30_000);
+});
+
+describe("rooms beside a roof over part of a storey (card RM9.471)", () => {
+  /** An 8 × 6 m house under its own gable, 48 of 64 m² of the storey, and what is built on to it. */
+  const beside = (rest: string, roof = "roof overhang 400 wall main ridge x pitch 35 eaves 2600", floors = HALL) =>
+    `plan "Beside" { units mm
+      level 1 "Ground" height 2600 {
+        wall id=main exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+        ${floors}
+        ${rest}
+        ${roof}
+      }
+    }`;
+  const HALL = "room id=hall at (0,0) size 8000x6000";
+  const ANNEXE = `wall id=annex exterior thickness 200 { (8000,1000) (12000,1000) (12000,5000) (8000,5000) }
+    room id=store at (8000,1000) size 4000x4000`;
+  const flatOf = (mesh: Mesh3D) => mesh.nodes.find((n) => n.key === "L1/roof:roof");
+  const over = (mesh: Mesh3D, x: number, y: number) =>
+    flatOf(mesh)?.shells.some((s) => inside(s, [x * 1000, 2_700_000, y * 1000])) ?? false;
+
+  it("an annexe the main roof does not cover keeps its flat roof up to the eaves, and the sheet says so", () => {
+    for (const roof of [
+      undefined,
+      "roof polygon (-500,-500) (8500,-500) (8500,6500) (-500,6500) ridge x pitch 35 eaves 2250",
+    ]) {
+      const { mesh } = built(beside(ANNEXE, roof));
+      expect(over(mesh, 10_000, 3000)).toBe(true);
+      // Its outer wall's far face, and the edge of the gable's outline, 400 out from the wall's face at 8100.
+      expect(over(mesh, 12_099, 3000)).toBe(true);
+      expect(over(mesh, 8501, 3000)).toBe(true);
+      expect(over(mesh, 8499, 3000)).toBe(false);
+      expect(over(mesh, 4000, 3000)).toBe(false);
+      const row = mesh.assumptions.filter((a) => a.rule === "roof-default-footprint");
+      expect(row.map((a) => a.value)).toEqual(["rooms mostly outside declared planes and exposed wall footprint"]);
+    }
+    const drawn = drawView(beside(ANNEXE), { kind: "elevation", side: "south" });
+    if (!drawn.ok) throw new Error(drawn.refusal.message);
+    const notes = drawn.notes.map((n) => n.en).join(" ");
+    expect(notes).toContain("the declared roofs cover less than half of");
+    expect(notes).not.toMatch(/store.*no roof/i);
+  });
+
+  it("keeps the annexe walls when the room stops short of their inner faces (RM9.499)", () => {
+    for (const gap of [10, 2, 99, 100]) {
+      const width = 3800 - 2 * gap;
+      const source = ANNEXE.replace(
+        "(8000,1000) size 4000x4000",
+        `(${8100 + gap},${1100 + gap}) size ${width}x${width}`,
+      );
+      const { mesh } = built(beside(source));
+      // The same 201 mm strip as a room drawn right to the inner face.
+      expect(over(mesh, 12_060 - gap, 3000), String(gap)).toBe(true);
+      expect(over(mesh, 10_000, 940 + gap)).toBe(true);
+      expect(over(mesh, 10_000, 5060 - gap)).toBe(true);
+      expect(over(mesh, 12_102 - gap, 3000)).toBe(false);
+    }
+  });
+
+  for (const thickness of [200, 100])
+    for (const first of ["store", "shed"])
+      it(`keeps both back-to-back annexes roofed with ${thickness} mm walls and ${first} first (RM9.499)`, () => {
+        const x = 12_100 + thickness / 2;
+        const wall = `wall id=b exterior thickness ${thickness} { (${x},1000) (${x + 4000},1000) (${x + 4000},5000) (${x},5000) close }`;
+        const shed = `room id=shed at (${x},1000) size 4000x4000`;
+        const rest = `${ANNEXE}\n${wall}`;
+        const { mesh } = built(beside(first === "store" ? `${rest}\n${shed}` : `${shed}\n${rest}`));
+        const d = thickness / 4;
+        expect([
+          over(mesh, x + 4000 + d, 3000),
+          over(mesh, 14_000, 1000 - d),
+          over(mesh, x - d, 3000),
+          over(mesh, 12_050, 3000),
+        ]).toEqual([true, true, true, true]);
+      });
+
+  it("keeps the annexe roof when the room ends 5 mm into a full-length garden wall (RM9.499)", () => {
+    const store = ANNEXE.replace("size 4000x4000", "size 4105x4000");
+    const garden = "wall id=g exterior thickness 200 { (12200,1000) (12200,5000) }";
+    const { mesh } = built(beside(`${store}\n${garden}`));
+    expect(over(mesh, 10_000, 950)).toBe(true);
+    expect(over(mesh, 10_000, 5050)).toBe(true);
+    expect(over(mesh, 12_099, 3000)).toBe(true);
+    expect(over(mesh, 12_150, 3000)).toBe(false);
+  });
+
+  it("a wider strip from another edge does not carry a thin garden wall (RM9.499)", () => {
+    const store = ANNEXE.replace("(8000,1000) size 4000x4000", "(8000,1100) size 4000x3800");
+    const garden = "wall id=g exterior thickness 100 { (12150,1500) (12150,4500) }";
+    for (const source of [`${store}\n${garden}`, `${garden}\n${store}`]) {
+      const { mesh } = built(beside(source));
+      expect(over(mesh, 12_099, 3000)).toBe(true);
+      expect(over(mesh, 12_150, 3000)).toBe(false);
+    }
+  });
+
+  it("leaves a garden wall open when the room reaches the shared face (RM9.499)", () => {
+    const store = ANNEXE.replace("size 4000x4000", "size 4100x4000");
+    for (const path of ["(12150,1500) (12150,4500)", "(12150,4500) (12150,1500)"]) {
+      const { mesh } = built(beside(`${store}\nwall id=g exterior thickness 100 { ${path} }`));
+      expect(over(mesh, 12_099, 3000)).toBe(true);
+      expect(over(mesh, 12_150, 3000)).toBe(false);
+    }
+  });
+
+  it("lays the slab on the walls along the open room alone, not on a garden wall beside it", () => {
+    const wall = (id: string, points: string) => `wall id=${id} exterior thickness 200 { ${points} }`;
+    const room = "room id=store at (8000,1000) size 4000x4000";
+    for (const [name, rest, x, y] of [
+      ["flush", `${ANNEXE}\n${wall("g", "(12200,1500) (12200,4500)")}`, 12_101, 3000],
+      [
+        "flush, thicker and reversed",
+        `${ANNEXE}\n${wall("g", "(12250,4500) (12250,1500)").replace("200", "300")}`,
+        12_150,
+        3000,
+      ],
+      ["apart", `${ANNEXE}\n${wall("g", "(14000,0) (14000,6000)")}`, 14_000, 3000],
+      ["square to it", `${ANNEXE}\n${wall("g", "(12000,3000) (16000,3000)")}`, 14_000, 3000],
+      [
+        "square to it, thicker",
+        `${ANNEXE}\n${wall("g", "(12000,3000) (16000,3000)").replace("200", "300")}`,
+        14_000,
+        3000,
+      ],
+      ["in line with it", `${ANNEXE}\n${wall("g", "(12000,1000) (16000,1000)")}`, 14_000, 1000],
+      [
+        "one run with it",
+        `${wall("l", "(8000,1000) (16000,1000)")}
+        ${wall("u", "(12000,1000) (12000,5000) (8000,5000)")}\n${room}`,
+        14_000,
+        1000,
+      ],
+    ] as const) {
+      const { mesh } = built(beside(rest));
+      expect(over(mesh, x, y), name).toBe(false);
+      // The annexe keeps its own to the far faces of its walls.
+      for (const [u, v] of [
+        [10_000, 3000],
+        [12_099, 3000],
+        [10_000, 901],
+        [10_000, 5099],
+      ] as const)
+        expect(over(mesh, u, v), `${name} ${u},${v}`).toBe(true);
+    }
+  });
+
+  it("says so where the allowance or a cut does not let it tell", () => {
+    const rowsOf = (src: string) => {
+      const r = adaptPlan(src);
+      if (!r.ok) throw new Error(r.refusal.message);
+      return buildMesh(r.scene)
+        .assumptions.filter((a) => a.rule === "roof-beside-rooms-unresolved")
+        .map((a) => [a.id, a.value]);
+    };
+    const halves = `roof polygon (-500,-500) (6600,-500) (6600,6500) (-500,6500) ridge x pitch 35 eaves 2250
+      roof polygon (7600,-500) (8500,-500) (8500,6500) (7600,6500) ridge x pitch 35 eaves 2250`;
+    const rooms = "room id=west at (0,0) size 6000x6000\nroom id=east at (6000,0) size 2000x6000";
+    expect(rowsOf(beside("", halves, rooms))).toEqual([]);
+    expect(rowsOf(beside(ANNEXE))).toEqual([]);
+    const cut = vi.spyOn(SlabCuts.prototype, "cut").mockReturnValue(null);
+    try {
+      expect(rowsOf(beside("", halves, rooms))).toEqual([
+        ["L1", { rooms: ["east"], reason: "a cut does not resolve" }],
+      ]);
+    } finally {
+      cut.mockRestore();
+    }
+    const shared = vi.spyOn(SlabCuts.prototype, "shared").mockReturnValue(undefined);
+    try {
+      expect(rowsOf(beside(ANNEXE))).toEqual([["L1", { reason: "exceeds the geometry budget" }]]);
+    } finally {
+      shared.mockRestore();
+    }
+  });
+
+  it("a room at least half covered, and a court outside the walls, get none", () => {
+    // The outline ends in the middle of the east room, or a millimetre short of it.
+    const split = (x: number) =>
+      flatOf(
+        built(
+          beside(
+            "",
+            `roof polygon (-500,-500) (${x},-500) (${x},6500) (-500,6500) ridge x pitch 35 eaves 2250`,
+            "room id=west at (0,0) size 4000x6000\\nroom id=east at (4000,0) size 4000x6000".replace("\\n", "\n"),
+          ),
+        ).mesh,
+      );
+    expect(split(6000)).toBeUndefined();
+    expect(split(5999)).toBeDefined();
+    expect(flatOf(built(beside("outdoor paving id=court at (8100,1000) size 4000x4000")).mesh)).toBeUndefined();
+    expect(flatOf(built(beside("")).mesh)).toBeUndefined();
+  });
+
+  it("two roofs that share a room are taken together", () => {
+    const two = (x: number) => `roof polygon (-500,-500) (6600,-500) (6600,6500) (-500,6500) ridge x pitch 35 eaves 2250
+      roof polygon (${x},-500) (8500,-500) (8500,6500) (${x},6500) ridge x pitch 35 eaves 2250`;
+    // The room from 6000 to 8000: 600 under the first, and from `x` on under the second.
+    const rooms = "room id=west at (0,0) size 6000x6000\nroom id=east at (6000,0) size 2000x6000";
+    expect(flatOf(built(beside("", two(7600), rooms)).mesh)).toBeUndefined();
+    expect(flatOf(built(beside("", two(7601), rooms)).mesh)).toBeDefined();
   });
 });

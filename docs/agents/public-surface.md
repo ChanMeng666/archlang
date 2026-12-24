@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 760 exports (250 values, 510 types), 474 flagged (75 values).
+Totals: 763 exports (253 values, 510 types), 475 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -384,13 +384,26 @@ Totals: 760 exports (250 values, 510 types), 474 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `DESCRIBE_FACTS` | value | `src/cli`, `test` |
+| `DESCRIBE_FACTS` | value | `packages/mcp`, `src/cli`, `test` |
 | `DescribeFact` | type | `src/cli`, `test` |
 | `DescribeOptions` | type | `playground` |
 | `MAX_WASTE_PCT` | value | `playground` |
 | `PER_STOREY_OPTIONAL_KEYS` | value | `test` |
-| `describeLevel` | value | `packages/archlang-3d`, `playground`, `src/cli`, `test` |
+| `describeLevel` | value | `packages/archlang-3d`, `packages/mcp`, `playground`, `src/cli`, `test` |
 | `instanceTransform` | value | `test` |
+
+## `src/describe/select-keys.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `describeKeys` | value | `src/cli` |
+| `unknownDescribeKey` | value | `src/cli` |
+
+## `src/describe/select-rooms.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `describeRooms` | value | `src/cli` |
 
 ## `src/describe/types.ts`
 
@@ -402,8 +415,8 @@ Totals: 760 exports (250 values, 510 types), 474 flagged (75 values).
 | `DoorSummary` | type | none |
 | `FenceSummary` | type | none |
 | `FloorArcSummary` | type | none |
-| `FreedomElement` | type | `src/cli` |
-| `FreedomReport` | type | `src/cli`, `test` |
+| `FreedomElement` | type | none |
+| `FreedomReport` | type | `test` |
 | `FurnitureSummary` | type | none |
 | `HeightFacts` | type | none |
 | `InstanceSummary` | type | none |
@@ -415,7 +428,7 @@ Totals: 760 exports (250 values, 510 types), 474 flagged (75 values).
 | `RoofWindowSummary` | type | none |
 | `RoomSummary` | type | `eval`, `playground`, `test` |
 | `RouteSummary` | type | none |
-| `SceneSummary` | type | `eval`, `playground`, `src/cli`, `test` |
+| `SceneSummary` | type | `eval`, `packages/mcp`, `playground`, `src/cli`, `test` |
 | `SectionSummary` | type | `packages/archlang-3d` |
 | `SheetSummary` | type | none |
 | `StairFlightSummary` | type | none |
@@ -484,9 +497,9 @@ Totals: 760 exports (250 values, 510 types), 474 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `EditRequest` | type | `test` |
-| `EditResult` | type | `test` |
-| `edit` | value | `packages/mcp`, `test` |
+| `EditRequest` | type | `src/cli`, `test` |
+| `EditResult` | type | `src/cli`, `test` |
+| `edit` | value | `packages/mcp`, `src/cli`, `test` |
 
 ## `src/element-docs.ts`
 
@@ -509,7 +522,7 @@ Totals: 760 exports (250 values, 510 types), 474 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `treadCount` | value | `packages/archlang-3d` |
+| `treadCount` | value | `packages/archlang-3d`, `test` |
 
 ## `src/error-catalog.ts`
 
@@ -524,7 +537,7 @@ Totals: 760 exports (250 values, 510 types), 474 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `toDxf` | value | `playground`, `scripts`, `src/cli`, `test` |
+| `toDxf` | value | `packages/web-component`, `playground`, `scripts`, `src/cli`, `test` |
 
 ## `src/export/pdf.ts`
 
@@ -700,7 +713,7 @@ Totals: 760 exports (250 values, 510 types), 474 flagged (75 values).
 | `LetOverride` | type | none |
 | `MAX_WHY_DEPTH` | value | `test` |
 | `applyLetOverride` | value | `packages/mcp`, `playground`, `src/cli`, `test`, `tools` |
-| `impact` | value | `packages/mcp`, `playground`, `src/cli`, `test`, `tools` |
+| `impact` | value | `packages/mcp`, `packages/web-component`, `playground`, `src/cli`, `test`, `tools` |
 
 ## `src/import/openplan3d-model.ts`
 
@@ -774,7 +787,7 @@ Totals: 760 exports (250 values, 510 types), 474 flagged (75 values).
 | `intentFromJson` | value | `packages/mcp`, `playground`, `src/cli`, `test` |
 | `intentScope` | value | `packages/mcp`, `src/cli`, `test` |
 | `projectSubscores` | value | none |
-| `validateIntent` | value | `dataset`, `packages/mcp`, `playground`, `src/cli`, `test`, `tools` |
+| `validateIntent` | value | `dataset`, `packages/mcp`, `packages/web-component`, `playground`, `src/cli`, `test`, `tools` |
 
 ## `src/ir.ts`
 

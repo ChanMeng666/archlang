@@ -1,6 +1,7 @@
 /** What a stair's balustrade reads past an edge where the wall has an opening (card RM9.425, #2068). */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, type Mesh3D } from "../src/index.js";
+import { BoxIndex } from "../src/mesh/plan-index.js";
 import { checkShells } from "../src/node.js";
 
 const STEPS = "stair id=steps at (150,1100) size 900x3300 dir up width 900";
@@ -171,6 +172,40 @@ describe("a wall beside the climb, by where it ends (card RM9.440)", () => {
     built(plan(`wall id=low partition thickness 100 ${height} { (1110,${y0}) (1110,${y1}) }\n${what}`, stair));
   const RIGHT = "side(flight 1, right)";
 
+  it("reports an unread side when the obstacle query cannot be paid", () => {
+    const near = BoxIndex.prototype.near;
+    const probe = vi.spyOn(BoxIndex.prototype, "near").mockImplementation(function (this: BoxIndex<never>, box) {
+      if (box[2] - box[0] === 2 && box[3] - box[1] === 2) return undefined;
+      return near.call(this, box);
+    });
+    try {
+      expect(built(plan("")).assumptions.filter((a) => a.rule === "stair-side-unresolved")).toMatchObject([
+        { id: "steps", provenance: "default" },
+      ]);
+    } finally {
+      probe.mockRestore();
+    }
+  });
+
+  it("reads only local obstacles on the 12 treads past the middle probe (RM9.499)", () => {
+    const far = Array.from(
+      { length: 100 },
+      (_, i) => `wall id=p${i} partition thickness 100 { (${9000 + 300 * i},0) (${9000 + 300 * i},5000) }`,
+    ).join("\n");
+    const read = vi.spyOn(BoxIndex.prototype, "near");
+    try {
+      const m = low(900, 4600, "height 1600", far);
+      const points = read.mock.calls.flatMap(([b], i) =>
+        b[2] - b[0] <= 2 && b[3] - b[1] <= 2 ? [read.mock.results[i]?.value] : [],
+      );
+      expect(points.length).toBeGreaterThanOrEqual(12);
+      expect(points.every((hits) => hits && hits.length <= 2)).toBe(true);
+      expect(m.assumptions.find((a) => a.rule === "stair-balustrade-past-wall")?.value).toEqual([[7 * 275, 3300]]);
+    } finally {
+      read.mockRestore();
+    }
+  });
+
   it("a low wall the climb has passed is beside nothing, with an opening or without", () => {
     for (const [height, read] of [
       [1200, "open"],
@@ -182,6 +217,27 @@ describe("a wall beside the climb, by where it ends (card RM9.440)", () => {
       const gap = `opening id=gap at (1110,${MIDDLE}) wall low width 1200 head 1000`;
       expect(sides(low(900, 4600, `height ${height}`, gap))[RIGHT], `${height}, an opening`).toBe(read);
     }
+  });
+
+  it("the treads over a wall that ends past the middle one carry the balustrade (card RM9.471)", () => {
+    const runs = (m: Mesh3D) => m.assumptions.find((a) => a.rule === "stair-balustrade-past-wall")?.value;
+    const over = (height: number, y0 = 900, y1 = 4600, what = "", stair = STEPS) => {
+      const m = low(y0, y1, `height ${height}`, what, stair);
+      return { rails: rails(m)?.length ?? 0, runs: runs(m), side: sides(m)[RIGHT] };
+    };
+    expect(over(1400)).toMatchObject({ side: "open", runs: undefined, rails: 15 });
+    // 13 risers of 200 mm over a 5 mm finish, 12 treads of 275 mm: the eighth, at 1605, is the first over 1600.
+    for (const height of [1410, 1600])
+      expect(over(height)).toEqual({ side: "wall", runs: [[7 * 275, 3300]], rails: 7 });
+    // Over a wall of 2000 the tenth, at 2005.
+    expect(over(2000)).toEqual({ side: "wall", runs: [[9 * 275, 3300]], rails: 5 });
+    // A wall of the storey's height that stops short of the flight's head, and one along the head alone.
+    expect(over(2600, 2300).runs).toEqual([[8 * 275, 3300]]);
+    expect(over(2600, 900, 3000).runs).toEqual([[0, 5 * 275]]);
+    expect(over(2600)).toMatchObject({ rails: 0, runs: undefined, side: "wall" });
+    // An opening in the wall is the wall here, and `rail` still only takes away.
+    expect(over(2600, 900, 4600, `opening id=gap at (1110,1500) wall low width 700`).runs).toBeUndefined();
+    expect(over(1410, 900, 4600, "", `${STEPS} rail left`)).toMatchObject({ rails: 0, runs: undefined });
   });
 
   it("a wall whose written height is the storey's is beside the last treads too", () => {

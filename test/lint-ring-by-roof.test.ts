@@ -69,6 +69,38 @@ function atticContext(src: string, skips: string[] = [], building: Partial<Build
   );
 }
 
+// probe-ring-by-roof, seed 20007, trial 459. The shallower roof ends well before
+// the steeper one's floor line, so looking for another roof only at that line misses it.
+it("keeps the gap when two mono-pitches on the same ring give different floor lines", () => {
+  const src = `plan "F" {
+  units mm
+  level 1 "Lower" height 2570 slab 250 {
+    wall id=main exterior thickness 200 { (0,0) (7500,0) (7500,8500) (0,8500) close }
+    room id=z at (0,0) size 7500x8500
+    roof overhang 400 wall main rise up pitch 37 eaves 1250
+    roof overhang 400 wall main rise up pitch 30 eaves 1250
+  }
+  level 2 "Attic" height 2100 {
+    wall exterior thickness 400 { (0,1) (0,6701) }
+    wall exterior thickness 400 { (0,7601) (0,8500) }
+    wall exterior thickness 400 { (7000,0) (7000,6800) }
+    wall exterior thickness 400 { (0,0) (7500,0) }
+    room id=a at (0,0) size 7000x6848 label "a" uses storage
+  }
+}`;
+  expect(of(src)).toHaveLength(1);
+  expect(of(src.replace("height 2570 slab", "slab"))).toHaveLength(1);
+  // At 8° the second plane never rises to this floor. Both declaration orders still conflict.
+  expect(of(src.replace("pitch 30", "pitch 8"))).toHaveLength(1);
+  expect(of(src.replace("pitch 37", "pitch 8").replace("pitch 30", "pitch 37"))).toHaveLength(1);
+  expect(of(src.replace("    roof overhang 400 wall main rise up pitch 30 eaves 1250", ""))).toEqual([]);
+  expect(of(src.replace("pitch 37", "pitch 29").replace("pitch 30", "pitch 37"))).toHaveLength(1);
+  for (const turn of [90, 180, 270] as const) {
+    const frame = placed(src, turn, true);
+    expect(of(frame.src, frame.modules)).toHaveLength(1);
+  }
+});
+
 suite("the ring closed by the roof", () => {
   it.each(ROWS.map((r) => [r.name, r] as const))("%s", (_name, { src, open, bare }) => {
     expect(of(src)).toHaveLength(open);

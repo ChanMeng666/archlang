@@ -12,7 +12,7 @@
 
 import type { AstElement, DoorNode, FurnitureNode, OpeningNode, WindowNode } from "../ast.js";
 import type { Frame } from "../frame.js";
-import { composeFrame, nsId, tryTransformElement } from "../frame.js";
+import { composeFrame, nsId, type TransformRefusal } from "../frame.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import { fmt3 } from "../num-format.js";
 import type { Registry } from "../registry.js";
@@ -124,6 +124,7 @@ export function descendantView(
   groups: readonly ResolveGroup[],
   placed: ReadonlyMap<ResolveGroup, PlacedGroup>,
   registry: Registry,
+  carry: (f: Frame, el: ResolvedElement, e: Entry) => ResolvedElement | TransformRefusal,
   /** The rooms that went only for a refused plugin result: their carried copies join it. */
   roomsOfRefusal: WeakSet<RRoom>,
 ): { walls: RWall[]; rooms: RRoom[]; refusedWalls: string[] } {
@@ -136,15 +137,23 @@ export function descendantView(
     const rel = relativeFrame(grp.frame!, d.frame);
     if (!rel) continue;
     const derived: RWall[] = [];
-    for (const local of done.local) {
+    for (const [i, local] of done.local.entries()) {
       // Refused at resolve (`E_PLUGIN_SHAPE`): the descendant's own pass reported it.
       if (local === undefined) continue;
       const def = registry.byKind.get(local.kind);
       if (local.kind !== "wall" && local.kind !== "room" && !def?.yieldsWalls) continue;
-      const v = tryTransformElement(rel, local, def);
-      // A refusal is neither a wall nor a room: the descendant's own pass already dropped
-      // and reported it.
-      if (typeof v === "string") continue;
+      const v = carry(rel, local, d.entries[i]!);
+      // A plugin can refuse this relative frame after accepting the plan frame.
+      // Preserve the name for references here and in every enclosing group.
+      if (typeof v === "string") {
+        if (local.kind === "wall") refusedWalls.push(nsId(rel, local.id));
+        if (local.kind === "room") {
+          const gone = refusedRoom(nsId(rel, local.id), local, roomsOfRefusal, rel.prefix);
+          roomsOfRefusal.add(gone);
+          rooms.push(gone);
+        }
+        continue;
+      }
       // A budget crossed while this instance reads the copy (a plugin measuring a wall's bounds)
       // names the descendant it came from, as its copy in plan coordinates does (RM9.122 (2)).
       elementFrames.set(v, d.frame);

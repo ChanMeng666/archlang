@@ -2,8 +2,8 @@
 
 import { describe, expect, it } from "vitest";
 import { doorSwing } from "../src/geometry.js";
-import { isDoubleDoorPair, sectorIntersectsRect, swingsCollide } from "../src/geometry/swing-overlap.js";
-import { largestPerimeterGap } from "../src/analyze.js";
+import { isDoubleDoorPair, sectorIntersectsRect, swingGap, swingsCollide } from "../src/geometry/swing-overlap.js";
+import { largestPerimeterGap } from "../src/analyze/perimeter-gap.js";
 
 /**
  * Geometry shared by the renderer and the architectural lint rules:
@@ -88,6 +88,42 @@ describe("sectorIntersectsRect", () => {
   });
   it("clears a rectangle outside the radius", () => {
     expect(sectorIntersectsRect(s, { x: 3000, y: 1000, w: 500, h: 500 }, 0)).toBe(false);
+  });
+});
+
+describe("the distance from a rectangle to the swept leaf", () => {
+  const s = doorSwing(door)!; // hinge (500,0), open tip (500,1000)
+  it("uses the closest point on an edge, the arc or an endpoint", () => {
+    expect(swingGap(s, { x: 340, y: 110, w: 100, h: 400 })).toBe(60);
+    expect(swingGap(s, { x: 600, y: -160, w: 100, h: 100 })).toBe(60);
+    expect(swingGap(s, { x: 1160, y: 880, w: 100, h: 100 })).toBeCloseTo(100);
+    expect(swingGap(s, { x: 310, y: 1120, w: 100, h: 100 })).toBeCloseTo(150);
+    expect(swingGap(s, { x: 310, y: -220, w: 100, h: 100 })).toBeCloseTo(150);
+    expect(swingGap(s, { x: 400, y: 1000, w: 100, h: 100 })).toBe(0);
+  });
+
+  it.each([149, 150, 151])("checks a %i mm gap at the side, arc and open tip", (gap) => {
+    const box = (x: number, y: number) => ({ x, y, w: 100, h: 100 });
+    const side = box(400 - gap, 110);
+    // A 3:4:5 triangle gives the same Euclidean gap along the arc and beyond the open tip.
+    const arc = box(500 + 0.6 * (1000 + gap), 0.8 * (1000 + gap));
+    const corner = box(400 - 0.6 * gap, 1000 + 0.8 * gap);
+    expect(sectorIntersectsRect(s, side, 150)).toBe(gap < 150);
+    expect(sectorIntersectsRect(s, arc, 150)).toBe(gap < 150);
+    expect(sectorIntersectsRect(s, corner, 150)).toBe(gap < 150);
+  });
+
+  it("allows rounding noise at the limit and clears a corner outside the circular buffer", () => {
+    expect(sectorIntersectsRect(s, { x: 250.0000005, y: 110, w: 100, h: 100 }, 150)).toBe(false);
+    expect(sectorIntersectsRect(s, { x: 250, y: -200, w: 100, h: 100 }, 150)).toBe(false);
+  });
+
+  it("projects onto a slanted radius, including a crossing with the nearest corner outside the wedge", () => {
+    const host = { ...wallSeg, b: { x: 2400, y: 3200 } };
+    const leaf = doorSwing({ ...door, at: { x: 300, y: 400 }, host })!;
+    // The closed leaf follows (3,4). At (380,340) the perpendicular distance is (4×380 − 3×340)/5.
+    expect(swingGap(leaf, { x: 380, y: 240, w: 100, h: 100 })).toBeCloseTo(100);
+    expect(swingGap(leaf, { x: 380, y: 240, w: 100, h: 300 })).toBe(0);
   });
 });
 

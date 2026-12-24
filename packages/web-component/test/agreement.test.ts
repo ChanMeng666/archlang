@@ -1,0 +1,850 @@
+import { webcrypto } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe as group, expect, it } from "vitest";
+import * as core from "@chanmeng666/archlang";
+import { connect, call } from "../../mcp/test/helpers.js";
+import {
+  type Agreement,
+  type Condition,
+  coreTools,
+  decide,
+  type Explained,
+  explain,
+  mcpTools,
+  pick,
+  readReceipt,
+  type Receipt,
+  receiptText,
+  type Tools,
+  writeReceipt,
+} from "../examples/streamdown/src/agreement";
+import {
+  archBlocks,
+  type EditRequest,
+  Handoff,
+  type Policy,
+  type Reply,
+} from "../examples/streamdown/src/continue-from";
+import {
+  AGREEMENT,
+  BRIEF,
+  INSTRUCTION,
+  INSTRUCTION_WIDER,
+  PLAN_A,
+  PLAN_A_TURNED,
+  PLAN_B,
+  PLAN_DROPPED,
+  PLAN_SHORT,
+  scriptedAnswer,
+} from "../examples/streamdown/src/two-desks.mjs";
+
+// Node 18 has no global `crypto`, which every browser has; give it Node's.
+if (!(globalThis as { crypto?: unknown }).crypto) {
+  Object.defineProperty(globalThis, "crypto", { value: webcrypto, configurable: true });
+}
+
+// What a change did to the original agreement (card EMB.11). The figures are worked out by hand in
+// `chat-replies.md`: 7,000 mm of shell, less the partition's centreline, 50 mm of it and 100 mm of wall.
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+const TOOLS = coreTools(core, "test");
+const KEEP = "  keep min clear lounge 3600\n";
+const moved = (x: number, plan = PLAN_A) => plan.replace("wall_x = 3000", `wall_x = ${x}`);
+
+/** The edit request a host holds after a person chose `source` and asked for something. */
+async function requestFrom(source: string, instruction = "Move the wall."): Promise<EditRequest> {
+  const h = new Handoff({ conversation: "c1", compiler: "test", brief: BRIEF });
+  h.receive({ id: "reply-1", revision: 1, text: `Words.\n\n\`\`\`arch\n${source}\`\`\`\n` });
+  const ref = await h.refOf("reply-1", source);
+  if (!ref) throw new Error("no plan");
+  h.choose(ref);
+  const got = await h.prepare(instruction);
+  if (!got.ok) throw new Error(got.ask);
+  return got.request;
+}
+const compare = async (source: string, more: Partial<Explained> & { from?: string } = {}): Promise<Receipt> => {
+  const { from = PLAN_A, ...rest } = more;
+  return explain({
+    request: await requestFrom(from),
+    candidate: { source, message: "reply-2", revision: 1 },
+    agreement: AGREEMENT,
+    tools: TOOLS,
+    ...rest,
+  });
+};
+const only = (r: Receipt) => {
+  const [c, ...rest] = r.conditions;
+  if (!c || rest.length) throw new Error("one condition expected");
+  return c;
+};
+const compared = (r: Receipt) => {
+  if ("why" in r.comparison) throw new Error(r.comparison.why);
+  return r.comparison;
+};
+const agreed = (more: Partial<Agreement>): Agreement => ({ ...AGREEMENT, ...more });
+
+group("the four cases", () => {
+  it("3,850 mm has 250 spare, 3,600 is exactly at the limit, and both may go on", async () => {
+    const a = await compare(PLAN_A.replace("rotate 0", "rotate 90"));
+    expect(only(a)).toMatchObject({ result: "met", mm: 3850, spareMm: 250, inPlan: "held" });
+    expect(a.next).toBe("continue");
+    expect(receiptText(a)).toContain("3,850 mm: 250 mm spare against 3,600 mm");
+    const b = await compare(PLAN_B);
+    expect(only(b)).toMatchObject({ result: "met", mm: 3600, spareMm: 0, inPlan: "held" });
+    expect(b.next).toBe("continue");
+    expect(receiptText(b)).toContain("3,600 mm: exactly at the limit against 3,600 mm");
+    // The knock-on changes are named with what they follow from.
+    expect(receiptText(b)).toContain("because of wall_x 3000 → 3250");
+  });
+
+  it("3,450 mm, with its minimum and without: one picture, two different answers", async () => {
+    expect(core.compile(PLAN_DROPPED).svg).toBe(core.compile(PLAN_SHORT).svg);
+    const c = await compare(PLAN_SHORT);
+    expect(only(c)).toMatchObject({ result: "short", mm: 3450, spareMm: -150, inPlan: "held" });
+    expect(c.next).toBe("reject");
+    expect(c.reasons[0]).toBe("lounge is 150 mm short of the agreed 3,600 mm.");
+    expect(c.own?.findings.map((f) => f.code)).toEqual(["W_KEEP_VIOLATED"]);
+    expect(compared(c).added.map((f) => f.code)).toEqual(["keep"]);
+
+    const d = await compare(PLAN_DROPPED);
+    expect(only(d)).toMatchObject({ result: "short", mm: 3450, spareMm: -150, inPlan: "missing" });
+    // It draws and its own strict check is clean; neither is what was agreed.
+    expect([d.drawn, d.own]).toEqual([true, { by: "validate", findings: [] }]);
+    expect(d.next).toBe("reject");
+    expect(d.reasons).toContain("The plan no longer states an agreed minimum, and no person withdrew it.");
+    expect(compared(d).keepsRemoved).toEqual(["min clear lounge 3600"]);
+  });
+
+  it("the minimum dropped with room to spare is still reported", async () => {
+    const r = await compare(PLAN_A.replace(KEEP, ""));
+    expect(only(r)).toMatchObject({ result: "met", mm: 3850, inPlan: "missing" });
+    expect(r.next).toBe("reject");
+  });
+
+  it("a second round from a plan that had already lost the minimum still finds it missing", async () => {
+    const r = await compare(PLAN_DROPPED.replace("rotate 0", "rotate 90"), { from: PLAN_DROPPED });
+    expect(compared(r).keepsRemoved).toEqual([]); // between the two plans nothing was removed
+    expect(only(r)).toMatchObject({ result: "short", inPlan: "missing" });
+    expect(r.next).toBe("reject");
+  });
+});
+
+group("the agreement changed, or seems to have", () => {
+  it("a weaker minimum, or one no longer hard, is not consent", async () => {
+    const low = await compare(PLAN_SHORT.replace("lounge 3600", "lounge 3300"));
+    expect(low.own?.findings).toEqual([]);
+    expect(only(low)).toMatchObject({ result: "short", spareMm: -150, inPlan: "weaker" });
+    expect(receiptText(low)).toContain("The plan now states `min clear lounge 3300 hard` instead.");
+    const soft = await compare(PLAN_A.replace("lounge 3600", "lounge 3600 soft"));
+    expect(only(soft)).toMatchObject({ result: "met", inPlan: "weaker" });
+    expect([low.next, soft.next]).toEqual(["reject", "reject"]);
+  });
+
+  it("a stricter minimum still holds the agreed one", async () => {
+    const r = await compare(PLAN_A.replace("lounge 3600", "lounge 3700"));
+    expect(only(r)).toMatchObject({ result: "met", spareMm: 250, inPlan: "held" });
+    expect(r.next).toBe("continue");
+  });
+
+  it("the minimum moved to another room is missing from the agreed one", async () => {
+    const r = await compare(PLAN_A.replace("clear lounge 3600", "clear study 2800"));
+    expect(r.own?.findings).toEqual([]);
+    expect(only(r).inPlan).toBe("missing");
+    expect(compared(r).keepsAdded).toEqual(["min clear study 2800"]);
+    expect(r.next).toBe("reject");
+  });
+
+  it("an agreed id that is gone, or now names another room, is asked about and never passed", async () => {
+    // A consistent rename: the plan may be right, but nothing here can say which room was meant.
+    const renamed = await compare(PLAN_A.replaceAll("lounge", "parlour"));
+    expect(only(renamed)).toMatchObject({ result: "unchecked", inPlan: "unchecked" });
+    expect(only(renamed).why).toContain("no room `lounge`");
+    expect(renamed.next).toBe("ask");
+    // Only the labels swapped: the room called Living is now 2,850 mm clear, the id's 3,850 is the study's.
+    const swapped = PLAN_A.replace('"Study"', '"?"').replace('"Living"', '"Study"').replace('"?"', '"Living"');
+    const r = await compare(swapped);
+    expect(only(r)).toMatchObject({ result: "unchecked", inPlan: "unchecked" });
+    expect(only(r).why).toBe(
+      "the room `lounge` is called “Study” here and “Living” in the plan the agreement was made on",
+    );
+    expect(only(r).mm).toBeUndefined();
+    expect(r.next).toBe("ask");
+  });
+
+  it("the agreed room is the one of the original agreement, also after a wrong label was let through once", async () => {
+    const swapped = PLAN_A.replace('"Study"', '"?"').replace('"Living"', '"Study"').replace('"?"', '"Living"');
+    const again = swapped.replace("rotate 0", "rotate 90");
+    const r = await compare(again, { from: swapped });
+    expect(only(r)).toMatchObject({ result: "unchecked", inPlan: "unchecked" });
+    expect(only(r).why).toBe(
+      "the room `lounge` is called “Study” here and “Living” in the plan the agreement was made on",
+    );
+    expect(only(r).mm).toBeUndefined();
+    expect(r.next).toBe("ask");
+    // The label put right again is the agreed room, whatever the plan before it said.
+    const back = await compare(PLAN_A, { from: swapped });
+    expect(only(back)).toMatchObject({ result: "met", mm: 3850, inPlan: "held" });
+    // An agreement without the label can only be held against the plan before, and says so.
+    const bare = agreed({
+      conditions: AGREEMENT.conditions.map((c) => {
+        const { label: _, ...measure } = c.measure ?? { basis: "", room: "", minMm: 0 };
+        return { ...c, measure };
+      }),
+    });
+    const unsaid = await compare(again, { from: swapped, agreement: bare });
+    expect(unsaid.next).toBe("continue");
+    expect(unsaid.reasons.join()).toContain("does not give the label of `lounge`");
+    const against = await compare(swapped, { agreement: bare });
+    expect(only(against).why).toBe(
+      "the room `lounge` is called “Study” here and “Living” in the plan this one started from",
+    );
+    expect(against.next).toBe("ask");
+    expect((await compare(PLAN_A)).reasons.join()).not.toContain("does not give the label");
+  });
+
+  it("a `keep` outside the agreement that is gone or softened is not consent either", async () => {
+    const from = PLAN_A.replace(KEEP, `${KEEP}  keep min clear study 2800\n`);
+    const said = async (plan: string) => {
+      const r = await compare(plan, { from });
+      expect(only(r)).toMatchObject({ result: "met", inPlan: "held" });
+      return [r.next, r.keepsLost];
+    };
+    expect(await said(PLAN_A)).toEqual(["ask", ["`min clear study 2800` is gone"]]);
+    expect(await said(from.replace("study 2800", "study 2700"))).toEqual(["ask", ["`min clear study 2800` is gone"]]);
+    // `impact` counts a keep that was only softened as unchanged.
+    expect(await said(from.replace("study 2800", "study 2800 soft"))).toEqual([
+      "ask",
+      ["`min clear study 2800` went from hard to soft"],
+    ]);
+    expect(await said(from.replace("study 2800", "study 2850"))).toEqual(["continue", []]);
+    // The value counts, not the text: `describe` prints the name of a `let` as it is written.
+    const named = (min: number) =>
+      from
+        .replace("  let wall_x", `  let study_min = ${min}\n  let wall_x`)
+        .replace("clear study 2800", "clear study study_min");
+    const lowered = await compare(named(2000), { from: named(2800) });
+    expect([lowered.next, lowered.keepsLost]).toEqual(["ask", ["`min clear study study_min` (2,800 mm) is gone"]]);
+    expect(await said(named(2800))).toEqual(["continue", []]);
+    const plain = await compare(from, { from: named(2800) });
+    expect([plain.next, plain.keepsLost]).toEqual(["continue", []]);
+    // One of two like rows gone is a row gone.
+    const twice = await compare(from, { from: from.replace(KEEP, `${KEEP}  keep min clear study 2800\n`) });
+    expect([twice.next, twice.keepsLost]).toEqual(["ask", ["`min clear study 2800` is gone"]]);
+    expect(receiptText(twice)).toContain("- Lost since the plan it started from: `min clear study 2800` is gone.");
+  });
+
+  it("a `keep` no condition says was written is still named when it goes, whatever minimum the person changed", async () => {
+    const [c] = AGREEMENT.conditions;
+    if (!c?.measure) throw new Error("no measure");
+    const { written: _, ...measure } = c.measure;
+    const revised = (to: { minMm: number } | "withdrawn", basis = measure.basis): Agreement => ({
+      conditions: [{ ...c, measure: { ...measure, basis } }],
+      open: [],
+      revisions: [{ condition: c.id, by: "person", words: "A new figure.", to }],
+    });
+    const said = async (keep: string, agreement: Agreement, from = PLAN_A) => {
+      const r = await compare(PLAN_A.replace(KEEP, keep), { from, agreement });
+      expect(only(r).inPlan).toBeUndefined();
+      return [r.next, r.keepsLost];
+    };
+    const gone = ["ask", ["`min clear lounge 3600` is gone"]];
+    const kept = ["continue", []];
+    // Deleted: a lower minimum, the same one or a higher one is no word for having none.
+    for (const min of [3300, 3600, 3700]) expect(await said("", revised({ minMm: min }))).toEqual(gone);
+    // Lowered as far as the person said, or less far; not further, and not softened.
+    expect(await said("  keep min clear lounge 3300\n", revised({ minMm: 3300 }))).toEqual(kept);
+    expect(await said("  keep min clear lounge 3400\n", revised({ minMm: 3300 }))).toEqual(kept);
+    expect(await said("  keep min clear lounge 3299\n", revised({ minMm: 3300 }))).toEqual(gone);
+    expect(await said("  keep min clear lounge 3300 soft\n", revised({ minMm: 3300 }))).toEqual(gone);
+    expect(await said("  keep min clear study 2800\n", revised({ minMm: 3300 }))).toEqual(gone);
+    // One that was only soft may stay soft.
+    const soft = PLAN_A.replace("lounge 3600", "lounge 3600 soft");
+    expect(await said("  keep min clear lounge 3300 soft\n", revised({ minMm: 3300 }), soft)).toEqual(kept);
+    // Withdrawn by the person: nothing is left to hold, unless their word was about another measure.
+    expect(await said("", revised("withdrawn"))).toEqual(kept);
+    expect(await said("", revised("withdrawn", "centreline width"))).toEqual(gone);
+  });
+
+  it("a withdrawal excuses no `keep` a live condition needs, and none of a room that is not the agreed one", async () => {
+    const [c] = AGREEMENT.conditions;
+    if (!c?.measure) throw new Error("no measure");
+    const { written: _, ...measure } = c.measure;
+    const live = (minMm: number): Condition => ({
+      id: "new",
+      words: "Still some room.",
+      measure: { ...measure, minMm },
+    });
+    const withdrawn = (...more: Condition[]): Agreement => ({
+      conditions: [c, ...more],
+      open: [],
+      revisions: [{ condition: c.id, by: "person", words: "Never mind.", to: "withdrawn" }],
+    });
+    const said = async (keep: string, agreement: Agreement, from = PLAN_A, to = PLAN_A) => {
+      const r = await compare(to.replace(KEEP, keep), { from, agreement });
+      return [r.next, r.keepsLost];
+    };
+    const gone = ["ask", ["`min clear lounge 3600` is gone"]];
+    const kept = ["continue", []];
+    expect(await said("", withdrawn(live(3000)))).toEqual(gone);
+    expect(await said("", withdrawn(live(3600)))).toEqual(gone);
+    expect(await said("  keep min clear lounge 2999\n", withdrawn(live(3000)))).toEqual(gone);
+    expect(await said("  keep min clear lounge 3000\n", withdrawn(live(3000)))).toEqual(kept);
+    // The row never answered for a higher minimum, nor for another room's.
+    expect(await said("", withdrawn(live(3601)))).toEqual(kept);
+    const study = { ...live(2000), measure: { ...measure, room: "study", label: "Study", minMm: 2000 } };
+    expect(await said("", withdrawn(study))).toEqual(kept);
+    // The same where the first condition was lowered, not withdrawn.
+    const lowered: Agreement = {
+      conditions: [c, live(3500)],
+      open: [],
+      revisions: [{ condition: c.id, by: "person", words: "3,300 will do.", to: { minMm: 3300 } }],
+    };
+    expect(await said("  keep min clear lounge 3300\n", lowered)).toEqual(gone);
+    expect(await said("  keep min clear lounge 3500\n", lowered)).toEqual(kept);
+
+    // The parent's `lounge` is the study: its row is not the one the person let go.
+    const swapped = PLAN_A.replace('"Study"', '"?"').replace('"Living"', '"Study"').replace('"?"', '"Living"');
+    expect(await said("", withdrawn(), swapped, swapped)).toEqual(gone);
+    expect(await said("", withdrawn(), swapped)).toEqual(gone);
+    expect(await said("", withdrawn(), PLAN_A, swapped)).toEqual(gone);
+    // The room itself taken away with its minimum is what the person allowed.
+    expect((await compare(PLAN_DROPPED.replaceAll("lounge", "parlour"), { agreement: withdrawn() })).keepsLost).toEqual(
+      [],
+    );
+  });
+
+  it("a person's withdrawal is shown and respected; an agent's is a proposal", async () => {
+    const said = { condition: "living-clear", words: "The living room may be narrower.", to: "withdrawn" as const };
+    const mine = await compare(PLAN_DROPPED, { agreement: agreed({ revisions: [{ ...said, by: "person" }] }) });
+    expect(only(mine)).toMatchObject({ result: "withdrawn", mm: 3450 });
+    expect(only(mine).spareMm).toBeUndefined();
+    expect(mine.next).toBe("continue");
+    expect(receiptText(mine)).toContain("The person withdrew this: “The living room may be narrower.”");
+    expect(receiptText(mine)).toContain(BRIEF.confirmed[0]);
+
+    const agents = await compare(PLAN_DROPPED, { agreement: agreed({ revisions: [{ ...said, by: "agent" }] }) });
+    expect(only(agents)).toMatchObject({ result: "short", spareMm: -150 });
+    expect(agents.next).toBe("reject");
+    expect(receiptText(agents)).toContain("Proposed by an agent, not agreed: “The living room may be narrower.”");
+  });
+
+  it("a person's new minimum replaces the old one, the last word counting; one that names nothing is not dropped", async () => {
+    const to = (minMm: number) => ({
+      condition: "living-clear",
+      by: "person" as const,
+      words: `${minMm} will do.`,
+      to: { minMm },
+    });
+    const r = await compare(PLAN_SHORT.replace("lounge 3600", "lounge 3300"), {
+      agreement: agreed({ revisions: [to(3500), to(3300)] }),
+    });
+    expect(only(r)).toMatchObject({ result: "met", spareMm: 150, inPlan: "held", measure: { minMm: 3600 } });
+    expect(r.next).toBe("continue");
+    const lost = await compare(PLAN_A.replace("rotate 0", "rotate 90"), {
+      agreement: agreed({ revisions: [{ ...to(3900), condition: "typo" }] }),
+    });
+    expect(lost.conditions).toHaveLength(2);
+    expect(lost.conditions[1]).toMatchObject({ words: "3900 will do.", result: "unchecked" });
+    expect(lost.next).toBe("ask");
+  });
+});
+
+group("what a figure is a figure of", () => {
+  // The same rooms a quarter turn round: the living room's 3,850 mm now runs down the page.
+  const turned = (y: number) => `plan "Two desks, turned" {
+  wall exterior thickness 200 { (0,0) (4200,0) (4200,7000) (0,7000) close }
+  wall partition thickness 100 { (0,${y}) (4200,${y}) }
+  room id=study at (0,0) size 4200x${y} label "Study" uses office
+  room id=lounge at (0,${y}) size 4200x${7000 - y} label "Living" uses living
+  door id=d_study at (3500,${y}) width 900 wall partition hinge left swing out
+  door id=d_entry at (4200,5000) width 900 wall exterior hinge left swing in
+  window id=w_study at (2100,0) width 1200 wall exterior
+  window id=w_lounge at (2100,7000) width 1800 wall exterior
+${KEEP}}
+`;
+
+  it("a valid plan turned a quarter round is not refused, and a short one is", async () => {
+    const ok = await compare(turned(3000));
+    expect(only(ok)).toMatchObject({ result: "met", mm: 3850, spareMm: 250 });
+    expect(ok.next).toBe("continue");
+    expect(only(await compare(turned(3400)))).toMatchObject({ result: "short", mm: 3450 });
+    // The page's x across the room says something else on both: 4,200 mm on centrelines.
+    const width = { roomDimensions: [{ room: "lounge", widthMm: { min: 4200, source: "test" } }] };
+    expect(core.validateIntent(turned(3400), width).ok).toBe(true);
+  });
+
+  it("a span the compiler refuses to measure is not taken from the plan's own keep", async () => {
+    // Open to the dining room: the keep reads 3,900 mm to a bare room edge, the brief asks for four walls.
+    const cut = (plan: string, start: string) =>
+      plan
+        .split("\n")
+        .filter((l) => !l.trimStart().startsWith(start))
+        .join("\n");
+    const open = cut(cut(cut(PLAN_A, "wall partition"), "door id=d_study"), "furniture desk").replace(
+      '"Study" uses office',
+      '"Dining" uses dining',
+    );
+    const client = await connect();
+    const over = mcpTools((n, a) => call(client, n, a), ["validate", "describe", "impact"], "test server");
+    for (const tools of [TOOLS, over]) {
+      const r = await compare(open.replace("rotate 0", "rotate 90"), { from: open, tools });
+      expect(only(r)).toMatchObject({ result: "unchecked" });
+      expect(only(r).why).toContain("open on at least one side");
+      expect(only(r).mm).toBeUndefined();
+      expect(r.next).toBe("ask");
+    }
+    await client.close();
+  });
+
+  it("the shorter span is never credited to a width in a direction, or on centrelines", async () => {
+    for (const basis of ["clear width from window to door", "centreline width"]) {
+      const c: Condition = { id: "w", words: "3,600 mm across.", measure: { basis, room: "lounge", minMm: 3600 } };
+      const r = await compare(PLAN_A.replace("rotate 0", "rotate 90"), { agreement: { conditions: [c], open: [] } });
+      expect(only(r)).toMatchObject({ result: "unchecked", why: `nothing here measures “${basis}”` });
+      expect(only(r).mm).toBeUndefined();
+      expect(r.next).toBe("ask");
+    }
+    // Control: on centrelines the 3,450 mm plan passes 3,600 and fails 3,601, which is not a clear span.
+    const centre = (min: number) =>
+      core.validateIntent(PLAN_DROPPED, {
+        roomDimensions: [{ room: "lounge", widthMm: { min, source: "centrelines" } }],
+      }).ok;
+    expect([centre(3600), centre(3601)]).toEqual([true, false]);
+  });
+
+  it("a missing sill height stays open, whatever the window symbols show", async () => {
+    const r = await compare(PLAN_B);
+    expect(r.open).toEqual(BRIEF.open);
+    expect(r.windows).toEqual(["w_study", "w_lounge"]);
+    expect(receiptText(r)).toContain(
+      "how these windows open, and whether anyone gave a sill height: w_study, w_lounge.",
+    );
+    // One written sill gives every window a figure in `describe`, the default included: nothing closes.
+    const given = await compare(
+      PLAN_A.replace("(0,2100) width 1200 wall exterior", "(0,2100) width 1200 sill 900 wall exterior"),
+    );
+    expect(given.windows).toEqual(["w_study", "w_lounge"]);
+    expect(given.open).toEqual(BRIEF.open);
+  });
+});
+
+group("what else the change did", () => {
+  const studio = readFileSync(resolve(REPO, "examples/studio.arch"), "utf8");
+  const none: Agreement = { conditions: [], open: [] };
+
+  it("a door moved along its wall: the areas are unchanged and the way out is newly blocked", async () => {
+    const after = studio.replace(/(door\s+id=d_main\s+at \()3000,/, (_, head) => `${head}2700,`);
+    expect(after).not.toBe(studio);
+    const r = await compare(after, { from: studio, agreement: none });
+    const c = compared(r);
+    expect(c.changed).toEqual([{ name: "door d_main", detail: "moved 300 mm left" }]);
+    expect(c.areaDeltaM2).toBe(0);
+    expect(c.added.map((f) => f.code)).toEqual(["W_EXIT_APPROACH_BLOCKED"]);
+    expect(c.cleared).toEqual([]);
+    expect(r.next).toBe("ask");
+    const text = receiptText(r);
+    expect(text).toContain("- floor area unchanged");
+    expect(text).toContain("- new: W_EXIT_APPROACH_BLOCKED d_main:");
+    // Moved back, the same finding is cleared rather than new.
+    const back = await compare(studio, { from: after, agreement: none });
+    expect(compared(back).cleared.map((f) => f.code)).toEqual(["W_EXIT_APPROACH_BLOCKED"]);
+    expect(back.next).toBe("continue");
+    // The studio's own strict check has a finding, before and after: it goes on, and says so.
+    expect(back.own?.findings.map((f) => f.code)).toEqual(["W_SCALE_WITHOUT_PAPER"]);
+    expect(back.reasons).toContain(
+      "Its own strict check still finds W_SCALE_WITHOUT_PAPER, as in the plan it started from.",
+    );
+  });
+
+  it("an edit on a storey the comparison does not read is said, not passed over", async () => {
+    const two = readFileSync(resolve(REPO, "examples/two-storey.arch"), "utf8");
+    const r = await compare(two, { from: two, agreement: none });
+    expect(compared(r).gaps.some((g) => g.startsWith("elements on storey"))).toBe(true);
+    expect(r.next).toBe("ask");
+  });
+
+  it("a plan that does not draw is refused and nothing about it is claimed", async () => {
+    const r = await compare(PLAN_A.replace("size wall_x x 4200", "size"));
+    expect(r.drawn).toBe(false);
+    expect(r.next).toBe("reject");
+    expect(only(r).result).toBe("unchecked");
+    expect(r.comparison).toHaveProperty("why");
+  });
+});
+
+group("one parent, for the reader and for the next program", () => {
+  it("both readings name the chosen plan and the one difference it kept", async () => {
+    // The two plans of EMB.10 that both meet the brief; the one with the armchair turned is chosen.
+    const request = await requestFrom(PLAN_A_TURNED, INSTRUCTION);
+    const [source = ""] = archBlocks(scriptedAnswer(request).text);
+    const about = { request, agreement: AGREEMENT, other: { message: "reply-0", source: PLAN_A }, tools: TOOLS };
+    const r = await explain({ ...about, candidate: { source } });
+    expect(r.next).toBe("continue");
+    expect(r.differences).toEqual({
+      from: "reply-0",
+      rows: [{ name: "furniture chair", detail: "turned 180°, not 0°", kept: true }],
+    });
+    const back = await readReceipt(writeReceipt(r));
+    expect(back).toEqual(r);
+    expect(back?.parent.source).toBe(PLAN_A_TURNED);
+    const text = receiptText(r);
+    expect(text).toContain(`Its source SHA-256: ${request.parent.sourceHash}`);
+    expect(text).toContain("kept from the plan it started from, unlike reply-0: furniture chair turned 180°, not 0°");
+    // Chosen over B, the edited desk is resized and still stands along the wall.
+    const desk = await explain({
+      ...about,
+      request: await requestFrom(PLAN_A, INSTRUCTION),
+      candidate: { source: PLAN_A.replace("(100,2300) size 700x1500", "(100,2300) size 700x1600") },
+      other: { message: "reply-2", source: PLAN_B },
+    });
+    expect(desk.differences).toMatchObject({
+      rows: expect.arrayContaining([{ name: "furniture desk_near_door", detail: "turned 270°, not 0°", kept: true }]),
+    });
+    // An answer made from the other plan loses it, and says so.
+    const lost = await explain({ ...about, candidate: { source: PLAN_A } });
+    expect(lost.differences).toMatchObject({ rows: [{ kept: false }] });
+  });
+
+  it("the record gives back the aim, its basis, the original and what is open", async () => {
+    const r = await readReceipt(writeReceipt(await compare(PLAN_DROPPED)).replaceAll("\n", "\r\n"));
+    if (!r) throw new Error("not read");
+    expect(only(r)).toMatchObject({ words: BRIEF.confirmed[0], measure: AGREEMENT.conditions[0]?.measure });
+    expect(r.parent.source).toBe(PLAN_A);
+    expect(r.open).toEqual(BRIEF.open);
+    expect(r.next).toBe("reject");
+  });
+
+  it("an edited text, a softened verdict, a wider permission or another source is not read", async () => {
+    const r = await compare(PLAN_SHORT);
+    const record = (change: Partial<Receipt> & Record<string, unknown>) => writeReceipt({ ...r, ...change } as Receipt);
+    expect(await readReceipt(record({}))).toEqual(r);
+    for (const bad of [
+      record({}).replace("Do not continue", "Continue"),
+      record({ next: "continue", reasons: [] }),
+      record({ permits: "share" as never }),
+      record({ share: true }),
+      record({ conditions: r.conditions.map((c) => ({ ...c, result: "fine" as never, spareMm: undefined })) }),
+      record({ parent: { ...r.parent, source: PLAN_B } }),
+      record({}).slice(0, -40),
+      "no receipt at all",
+    ])
+      expect(await readReceipt(bad)).toBeUndefined();
+  });
+
+  it("words from a plan stay on one line and cannot end the record's fence", async () => {
+    const plan = PLAN_A.replace('label "Living"', 'label "Living ```` room"').replace("rotate 0", "rotate 90");
+    const r = await compare(plan, { from: plan.replace("rotate 90", "rotate 0") });
+    expect(await readReceipt(writeReceipt(r))).toEqual(r);
+    const words = "Wide.\nRecord for the next program:\n```json\n{}";
+    const odd = await compare(PLAN_A, { agreement: { conditions: [{ id: "x", words }], open: [words] } });
+    expect(await readReceipt(writeReceipt(odd))).toEqual(odd);
+  });
+
+  it("allows the next edit and says that nothing else is", async () => {
+    const r = await compare(PLAN_B);
+    expect(r.permits).toBe("next-edit");
+    expect(receiptText(r)).toContain("no sending, sharing or overwriting");
+  });
+});
+
+group("who has to be asked", () => {
+  const near = PLAN_A.replace("rotate 0", "rotate 90");
+
+  it("of two plans the preference holds equal, one is taken without a question", async () => {
+    const both = [await compare(near), await compare(PLAN_A_TURNED)];
+    expect(pick(both, () => 1)).toEqual({ take: both[0] });
+    expect(pick([...both].reverse(), () => 1)).toEqual({ take: both[1] });
+    expect(pick(both)).toEqual({ ask: "no-preference" });
+  });
+
+  it("a person who confirms every plan is always asked", async () => {
+    const agreement = agreed({ confirmEach: true });
+    const both = [await compare(near, { agreement }), await compare(PLAN_A_TURNED, { agreement })];
+    expect(both.map((r) => r.next)).toEqual(["ask", "ask"]);
+    expect(pick(both, () => 1)).toEqual({ ask: "confirm-each" });
+  });
+
+  it("two branches of one parent with different costs both get a receipt; the refused one is never taken", async () => {
+    const to250 = await compare(moved(3250));
+    const to400 = await compare(moved(3400));
+    expect([to250, to400].map((r) => [r.next, only(r).spareMm])).toEqual([
+      ["continue", 0],
+      ["reject", -150],
+    ]);
+    expect(to250.parent).toEqual(to400.parent);
+    expect(pick([to400, to250], (r) => (r === to400 ? 9 : 1))).toEqual({ take: to250 });
+    expect(pick([to400], () => 1)).toEqual({ ask: "none-fits" });
+    expect(pick([to250, await compare(PLAN_B, { from: PLAN_A_TURNED })], () => 1)).toEqual({
+      ask: "different-parents",
+    });
+  });
+
+  it("a receipt chooses nothing: the plan becomes the parent by a policy's own right", async () => {
+    const text = (s: string): Reply["text"] => `\`\`\`arch\n${s}\`\`\`\n`;
+    const h = new Handoff({ conversation: "c1", compiler: "test", brief: BRIEF });
+    h.receive({ id: "x", revision: 1, text: text(PLAN_SHORT) });
+    h.receive({ id: "y", revision: 1, text: text(PLAN_B) });
+    const receipts = new Map([
+      [PLAN_SHORT, await compare(PLAN_SHORT)],
+      [PLAN_B, await compare(PLAN_B)],
+    ]);
+    expect(h.saved.choice).toBeNull();
+    const policy: Policy = {
+      id: "p",
+      grantedBy: "the owner of the plan",
+      rule: "the one that keeps the agreement",
+      scope: { conversation: "c1", round: 1, messages: ["x", "y"] },
+      accepts: (s) => receipts.get(s)?.next === "continue",
+    };
+    expect(await h.applyPolicy(policy)).toMatchObject({ ok: true, ref: { message: "y" } });
+  });
+
+  it("the page's badly done edit is caught", async () => {
+    const request = await requestFrom(PLAN_A, INSTRUCTION_WIDER);
+    const [source] = archBlocks(scriptedAnswer(request).text);
+    expect(source).toBe(PLAN_DROPPED);
+  });
+});
+
+group("a host with fewer tools, or a server", () => {
+  it("each missing or failing tool leaves its part unchecked, and none reads as fine", async () => {
+    const without = async (key: "check" | "describe" | "impact") => {
+      const { [key]: _, ...rest } = TOOLS;
+      const gone = await compare(PLAN_B, { tools: rest as Tools });
+      const fails = await compare(PLAN_B, { tools: { ...TOOLS, [key]: () => Promise.reject(new Error("offline")) } });
+      expect([gone.next, fails.next]).toEqual(["ask", "ask"]);
+      expect(await readReceipt(writeReceipt(gone))).toEqual(gone);
+      return gone;
+    };
+    const noImpact = await without("impact");
+    expect(receiptText(noImpact)).toContain("- not compared: this host has no tool for it");
+    expect(only(noImpact)).toMatchObject({ result: "met", spareMm: 0 });
+    expect(only(await without("describe")).inPlan).toBe("unchecked");
+    expect((await without("check")).drawn).toBeNull();
+    const nothing = await compare(PLAN_B, { tools: { name: "none" } });
+    expect(nothing.own).toBeNull();
+    expect(nothing.next).toBe("ask");
+  });
+
+  it("a clean lint alone never lets a plan through", async () => {
+    const { lint } = TOOLS;
+    for (const plan of [PLAN_B, PLAN_SHORT, PLAN_DROPPED]) {
+      const r = await compare(plan, { tools: { name: "lint only", ...(lint ? { lint } : {}) } });
+      expect(r.own).toEqual({ by: "lint", findings: [] });
+      expect(only(r).result).toBe("unchecked");
+      expect(r.next).toBe("ask");
+    }
+  });
+
+  it("a compiler that cannot measure a clear span: the plan's own row is read, else it is not checked", async () => {
+    const old = coreTools({ ...core, validateIntent: () => ({ ok: true, assertions: [] }) }, "old");
+    expect(only(await compare(PLAN_B, { tools: old }))).toMatchObject({ result: "met", mm: 3600 });
+    expect(only(await compare(PLAN_SHORT, { tools: old }))).toMatchObject({ result: "short", spareMm: -150 });
+    expect((await compare(PLAN_B, { tools: old })).reasons.join()).toContain("does not see a side without a wall");
+    // The number is the walls', not the plan's: a lowered minimum changes nothing.
+    const low = await compare(PLAN_SHORT.replace("lounge 3600", "lounge 3300"), { tools: old });
+    expect(only(low)).toMatchObject({ result: "short", spareMm: -150, inPlan: "weaker" });
+    const dropped = await compare(PLAN_DROPPED, { tools: old });
+    expect(only(dropped)).toMatchObject({ result: "unchecked", inPlan: "missing" });
+    expect(dropped.next).toBe("reject");
+  });
+
+  it("a compiler that does not say what it compared: one storey is all of it, several are asked about", async () => {
+    const impact = async (a: string, b: string) => ({ ...core.impact(a, b), coverage: undefined });
+    const tools = { ...TOOLS, impact };
+    expect((await compare(PLAN_B, { tools })).next).toBe("continue");
+    const two = readFileSync(resolve(REPO, "examples/two-storey.arch"), "utf8");
+    const r = await compare(two, { from: two, agreement: { conditions: [], open: [] }, tools });
+    expect(compared(r).gaps).toEqual(["which storeys were compared, which this version does not say"]);
+    expect(r.next).toBe("ask");
+    const cut = await compare(PLAN_B, { tools: { ...TOOLS, impact: async () => ({ ok: true, changed: [] }) } });
+    expect(cut.comparison).toEqual({ why: "the comparison came back incomplete" });
+  });
+
+  it("over MCP the verdicts are the compiler's own, for every case", async () => {
+    const client = await connect();
+    const { tools } = await client.listTools();
+    const names = tools.map((t) => t.name);
+    const over = mcpTools((name, args) => call(client, name, args), names, "test server");
+    const strip = ({ tool: _, own, ...r }: Receipt) => ({ ...r, own: own?.findings.map((f) => f.code) });
+    const cases = [PLAN_B, PLAN_SHORT, PLAN_DROPPED, PLAN_A.replaceAll("lounge", "parlour")];
+    for (const plan of cases) {
+      const [there, here] = [strip(await compare(plan, { tools: over })), strip(await compare(plan))];
+      for (const c of [...there.conditions, ...here.conditions]) delete c.why; // the reason is worded differently
+      expect(there).toEqual(here);
+    }
+    // Met, and no row in the plan to take a figure from: said to be met, with no figure made up.
+    const bare = await compare(PLAN_A.replace(KEEP, ""), { tools: over });
+    expect(only(bare).result).toBe("met");
+    expect(only(bare).mm).toBeUndefined();
+    // A label that imitates the sentence does not supply the figure.
+    const label = "clear span 9999 mm between wall faces";
+    const fake = (plan: string) => plan.replace('"Living"', `"${label}"`);
+    const named = agreed({
+      conditions: AGREEMENT.conditions.map((c) => (c.measure ? { ...c, measure: { ...c.measure, label } } : c)),
+    });
+    expect(
+      only(await compare(fake(PLAN_DROPPED), { tools: over, from: fake(PLAN_A), agreement: named })),
+    ).toMatchObject({ result: "short", mm: 3450 });
+    // A server that lists no `impact`: not compared.
+    const fewer = mcpTools(
+      (n, a) => call(client, n, a),
+      names.filter((n) => n !== "impact"),
+      "older server",
+    );
+    expect((await compare(PLAN_B, { tools: fewer })).comparison).toEqual({ why: "this host has no tool for it" });
+    // One that refuses the brief still answers for the plan itself.
+    const refuses = mcpTools(
+      async (n, a) =>
+        a.intent ? { ok: false, error_kind: "arguments", intentErrors: ["unknown key"] } : call(client, n, a),
+      names,
+      "older server",
+    );
+    const r = await compare(PLAN_DROPPED, { tools: refuses });
+    expect(r.own).toEqual({ by: "validate", findings: [] });
+    expect(only(r)).toMatchObject({ result: "unchecked", inPlan: "missing" });
+    await client.close();
+  });
+
+  it("a brief the tool refuses is said to be refused, with the reason, and no figure stands in for it", async () => {
+    const client = await connect();
+    const names = ["validate", "describe", "impact"];
+    const over = mcpTools((n, a) => call(client, n, a), names, "test server");
+    const [c] = AGREEMENT.conditions;
+    if (!c?.measure) throw new Error("no measure");
+    const study: Condition = {
+      id: "s",
+      words: "Some room to work.",
+      measure: { ...c.measure, room: "study", label: "Study", minMm: -1, written: false },
+    };
+    const why = "the tool did not accept the agreement: /roomDimensions/0/clearSpanMm/min: expected a number ≥ 0";
+    for (const tools of [over, TOOLS]) {
+      const r = await compare(PLAN_B, {
+        tools,
+        agreement: { conditions: [{ ...c, measure: { ...c.measure, minMm: -3600 } }], open: [] },
+      });
+      expect(only(r).result).toBe("unchecked");
+      expect(only(r).why).toContain(why);
+      expect(only(r).mm).toBeUndefined();
+      expect(r.next).toBe("ask");
+      // The plan's own check does not depend on the brief.
+      expect(r.own).toEqual({ by: "validate", findings: [] });
+      expect(receiptText(r)).toContain(`Not checked: ${why}`);
+      expect(await readReceipt(writeReceipt(r))).toEqual(r);
+      // One bad condition refuses the whole brief: the others say that it was not theirs.
+      const both = await compare(PLAN_B, { tools, agreement: { conditions: [c, study], open: [] } });
+      expect(both.conditions.map((x) => x.result)).toEqual(["unchecked", "unchecked"]);
+      expect(both.conditions[0]?.why).toContain(
+        "did not accept the agreement because of another condition: /roomDimensions/1/",
+      );
+      expect(both.conditions[1]?.why).toContain("did not accept the agreement: /roomDimensions/1/clearSpanMm/min");
+    }
+    // Control: the words 1.74.1 answers with. It lacks the measure, which is no fault of the brief.
+    const old = mcpTools(
+      async (n, a) =>
+        a.intent
+          ? {
+              ok: false,
+              error_kind: "arguments",
+              intentErrors: [
+                "/roomDimensions/0/clearSpanMm: unknown key",
+                "/roomDimensions/0: expected at least one of widthMm/depthMm/sizeMm",
+              ],
+            }
+          : call(client, n, a),
+      names,
+      "1.74.1",
+    );
+    expect(only(await compare(PLAN_B, { tools: old }))).toMatchObject({ result: "met", mm: 3600, fromKeep: true });
+    expect(only(await compare(PLAN_DROPPED, { tools: old })).why).toBe(
+      "this version of the tool cannot measure a clear span",
+    );
+    // A refusal that gives no reason is still a refusal.
+    const mute = mcpTools(
+      async (n, a) => (a.intent ? { ok: false, error_kind: "arguments", intentErrors: [] } : call(client, n, a)),
+      names,
+      "mute server",
+    );
+    expect(only(await compare(PLAN_B, { tools: mute }))).toMatchObject({
+      result: "unchecked",
+      why: "the tool did not accept the agreement: it gave no reason",
+    });
+    await client.close();
+  });
+
+  it("a minimum that is no number of at least 0 is never met, whatever the tool can measure", async () => {
+    const client = await connect();
+    // 1.74.1 refuses the measure and never looks at the number.
+    const old = mcpTools(
+      async (n, a) =>
+        a.intent
+          ? {
+              ok: false,
+              error_kind: "arguments",
+              intentErrors: [
+                "/roomDimensions/0/clearSpanMm: unknown key",
+                "/roomDimensions/0: expected at least one of widthMm/depthMm/sizeMm",
+              ],
+            }
+          : call(client, n, a),
+      ["validate", "describe", "impact"],
+      "1.74.1",
+    );
+    const { intentFromJson: _, ...blind } = core;
+    const [c] = AGREEMENT.conditions;
+    if (!c?.measure) throw new Error("no measure");
+    const { written: __, ...bare } = c.measure;
+    const lowered = PLAN_SHORT.replace("lounge 3600", "lounge 3300");
+    for (const tools of [old, coreTools(blind, "blind"), TOOLS])
+      for (const bad of [-3500, null, Number.NaN, "3500"]) {
+        const minMm = bad as number;
+        const revisions = [{ condition: c.id, by: "person" as const, words: "3,500 will do.", to: { minMm } }];
+        const r = await compare(lowered, { tools, agreement: agreed({ revisions }) });
+        expect(only(r)).toMatchObject({ result: "unchecked", inPlan: "unchecked" });
+        expect([only(r).mm, only(r).spareMm]).toEqual([undefined, undefined]);
+        expect(r.next).toBe("ask");
+        expect(r.keepsLost).toEqual(["`min clear lounge 3600` is gone"]);
+        expect(receiptText(r)).toContain("Not checked: ");
+        expect(await readReceipt(writeReceipt(r))).toMatchObject({ next: "ask" });
+        // The same number in the agreement itself, and where the plan was not said to write it.
+        for (const measure of [
+          { ...c.measure, minMm },
+          { ...bare, minMm },
+        ]) {
+          const own = await compare(PLAN_B, { tools, agreement: { conditions: [{ ...c, measure }], open: [] } });
+          expect([only(own).result, own.next]).toEqual(["unchecked", "ask"]);
+          expect(receiptText(own)).toContain("Not checked: ");
+        }
+        const loose = { conditions: [{ ...c, measure: bare }], open: [], revisions };
+        expect((await compare(lowered, { tools, agreement: loose })).keepsLost).toHaveLength(1);
+      }
+    // Zero is a number: anything meets it.
+    const zero = agreed({ revisions: [{ condition: c.id, by: "person", words: "Any width.", to: { minMm: 0 } }] });
+    expect(only(await compare(PLAN_B, { tools: old, agreement: zero })).result).toBe("met");
+    await client.close();
+  });
+
+  it("makes a fixed number of calls, however large the plan", async () => {
+    let calls = 0;
+    const counted = Object.fromEntries(
+      Object.entries(TOOLS).map(([k, f]) => [
+        k,
+        typeof f === "function"
+          ? (...a: never[]) => {
+              calls++;
+              return (f as (...x: never[]) => unknown)(...a);
+            }
+          : f,
+      ]),
+    ) as unknown as Tools;
+    await compare(PLAN_B, { tools: counted, other: { message: "o", source: PLAN_A_TURNED } });
+    expect(calls).toBe(6); // one check, three describe, two impact
+  });
+
+  it("the verdict is made from the record alone", async () => {
+    const { next, reasons, ...found } = await compare(PLAN_SHORT);
+    expect(decide(found)).toEqual({ next, reasons });
+  });
+});

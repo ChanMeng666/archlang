@@ -53,13 +53,13 @@ export function thawed<T extends ResolvedElement>(el: T): T {
 /** What derives walls: an element's def (`ElementDef.yieldsWalls`). */
 type Deriver = { yieldsWalls?(el: ResolvedElement): readonly RWall[] } | undefined;
 
-/** The stamped copies of a plugin's frozen derived walls, by the element that derived them. */
-const thawedWalls = new WeakMap<ResolvedElement, readonly RWall[]>();
+/** A plugin's checked wall list, replaced by stamped copies if its walls were frozen. */
+export const checkedWalls = new WeakMap<ResolvedElement, readonly RWall[]>();
 
 /** The walls `el` derives, as the resolver holds them: the hook's own, or the copies
  *  {@link stampDerived} made, so a wall is the same object each time it is asked for. */
 export function yieldedWalls(def: Deriver, el: ResolvedElement): readonly RWall[] {
-  return thawedWalls.get(el) ?? def?.yieldsWalls?.(el) ?? [];
+  return checkedWalls.get(el) ?? def?.yieldsWalls?.(el) ?? [];
 }
 
 /** The zone and the file of a statement, on the walls its element `el` derived; a frozen one is
@@ -69,7 +69,7 @@ export function stampDerived(def: Deriver, el: ResolvedElement, e: { zone?: stri
   let kids = yieldedWalls(def, el);
   if (!kids.every(Object.isExtensible)) {
     kids = kids.map(thawed);
-    thawedWalls.set(el, kids);
+    checkedWalls.set(el, kids);
   }
   for (const w of kids) {
     if (e.zone !== undefined) w._zone = e.zone;

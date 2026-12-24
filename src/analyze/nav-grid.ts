@@ -19,6 +19,7 @@
 import type { RRoom, RDoor, ROpening, RFurniture, RVoid, RWall } from "../ir.js";
 import type { Point } from "../ast.js";
 import type { Edge } from "../geometry/band.js";
+import { hasClosingSegment } from "../geometry.js";
 import type { RectEdge } from "../fixture-orientation.js";
 import {
   type ArrivingRun,
@@ -329,7 +330,7 @@ function landingCells(
   roomIndex: number,
   bodyRadius: number,
   /** Is there floor a body can stand on at this plan point (see {@link landingProbe})? */
-  open: (p: Point) => boolean,
+  open: (p: Point, edge: Point) => boolean,
 ): number[] {
   const r = verticalRect(flight);
   const x0 = r.x;
@@ -356,7 +357,7 @@ function landingCells(
     for (let i = 0; i <= 8 && !landing; i++) {
       const q = a0 + ((a1 - a0) * i) / 8;
       const p = at + sign * LANDING_PROBE_MM;
-      landing = open(horizontal ? { x: q, y: p } : { x: p, y: q });
+      landing = open(horizontal ? { x: q, y: p } : { x: p, y: q }, horizontal ? { x: q, y: at } : { x: at, y: q });
     }
     if (!landing) continue; // sealed
     const [pOrigin, pN, qOrigin, qN] = horizontal ? [g.minY, g.ny, g.minX, g.nx] : [g.minX, g.nx, g.minY, g.ny];
@@ -441,16 +442,19 @@ function landingProbe(
   voids: readonly RVoid[],
   runs: readonly VerticalObstacle[],
   bodyRadius: number,
-): (p: Point) => boolean {
+  atFoot: boolean,
+): (p: Point, edge: Point) => boolean {
   const solid = solidFurniture(furniture as RFurniture[]).map((f) => rectOf(f));
   const holes = voids.map((v) => rectOf(v));
   const inBox = (p: Point, rb: RoomBox): boolean =>
     rb.poly ? pointInPolygon(p.x, p.y, rb.poly) : pointInRect(p.x, p.y, rb);
-  return (p) => {
-    if (rects.findIndex((rb) => inBox(p, rb)) !== roomIndex) return false;
+  return (p, edge) => {
+    // A stairwell may end exactly on the last riser. Test its own boundary
+    // there and keep probing beyond it for walls, furniture and voids.
+    if (atFoot ? !inBox(edge, rects[roomIndex]!) : rects.findIndex((rb) => inBox(p, rb)) !== roomIndex) return false;
     for (const w of walls) {
       const half = w.thickness / 2;
-      const segs = w.closed ? w.points.length : w.points.length - 1;
+      const segs = hasClosingSegment(w) ? w.points.length : w.points.length - 1;
       for (let s = 0; s < segs; s++) {
         const a = w.points[s]!;
         const b = w.points[(s + 1) % w.points.length]!;
@@ -1049,7 +1053,7 @@ export function rasteriseWallSegments(ex: NavExtent, walls: readonly RWall[], bl
     // centre test alone, exactly as it always has.
     const thin = half < cell * Math.SQRT1_2;
     const pts = w.points;
-    const segCount = w.closed ? pts.length : pts.length - 1;
+    const segCount = hasClosingSegment(w) ? pts.length : pts.length - 1;
     for (let i = 0; i < segCount; i++) {
       const a = pts[i]!;
       const b = pts[(i + 1) % pts.length]!;
@@ -1161,6 +1165,7 @@ function buildGrid(
   roomIndexById: Map<string, number>,
   tol: number,
   bodyRadius: number,
+  entranceStairs: ReadonlyMap<string, number>,
   /** On a storey walked from a shaft, the arriving runs: each also has its halo lifted
    *  outside its arrival edge(s), where a person steps off. Empty otherwise. */
   arrivals: readonly ShaftArrival[] = [],
@@ -1224,6 +1229,8 @@ function buildGrid(
   // rather than per cell over every piece — the same predicate on the same cells.
   for (const ob of obstacles) {
     const fr = ob.rect;
+    const entryRoom = ob.run ? entranceStairs.get(ob.run) : undefined;
+    const foot = ob.open[0];
     const [ix0, ix1] = window(fr.x - bodyRadius, fr.x + fr.w + bodyRadius, minX, nx);
     const [iy0, iy1] = window(fr.y - bodyRadius, fr.y + fr.h + bodyRadius, minY, ny);
     for (let iy = iy0; iy <= iy1; iy++) {
@@ -1234,6 +1241,22 @@ function buildGrid(
         const cx = minX + (ix + 0.5) * cell;
         // The halo (but never the footprint itself) is lifted on an entry side.
         if (ob.open.length > 0 && outsideOpenEdge(cx, cy, fr, ob.open)) continue;
+        // As in occupancy.footCells, when the stairwell has no row past
+        // the foot, stand on its last row. Only this flight yields it.
+        // Walls, voids, furniture and other flights still erode those cells.
+        if (foot && entryRoom === roomIdx[k]) {
+          const horizontal = foot === "top" || foot === "bottom";
+          const last = foot === "bottom" || foot === "right";
+          const i = horizontal ? iy : ix;
+          const n = horizontal ? ny : nx;
+          const step = (horizontal ? nx : 1) * (last ? 1 : -1);
+          const end = horizontal ? fr.y + (last ? fr.h : 0) : fr.x + (last ? fr.w : 0);
+          if (
+            Math.abs((horizontal ? cy : cx) - end) < cell &&
+            (i === (last ? n - 1 : 0) || roomIdx[k + step] !== roomIdx[k])
+          )
+            continue;
+        }
         if (distPointToRect(cx, cy, fr) <= bodyRadius) {
           eroded[k] = 1;
           free[k] = 0;
@@ -1563,10 +1586,16 @@ export function buildNav(
   const bandOf = (wallId: string | undefined): number =>
     (wallId !== undefined ? halfThicknessById.get(wallId) : undefined) ?? 0;
 
+  const entranceStairs = new Map<string, number>();
   const connectors = access.edges
-    // A door on a stair landing opens onto no floor here, so it carves none: the floor beside it is
-    // under the landing.
-    .filter((e) => !e.on && !e.ambiguous && roomIndexById.has(e.between[0]) && roomIndexById.has(e.between[1]))
+    .filter((e) => {
+      // A landing door carves no floor here. Its entrance is the foot of its stair.
+      if (e.on && e.exterior) {
+        const ri = roomIndexById.get(e.between[0] === EXTERIOR_NODE ? e.between[1] : e.between[0]);
+        if (ri !== undefined) entranceStairs.set(e.on.stair, ri);
+      }
+      return !e.on && !e.ambiguous && roomIndexById.has(e.between[0]) && roomIndexById.has(e.between[1]);
+    })
     .map((e) => ({
       at: atById.get(e.doorId)!,
       between: e.between,
@@ -1590,6 +1619,7 @@ export function buildNav(
       roomIndexById,
       tol,
       bodyRadius,
+      entranceStairs,
       viaShaft ? arrivals : [],
     );
     if (cache) cache.grid = built;
@@ -1651,7 +1681,7 @@ export function buildNav(
   ): number[] => {
     obstacles ??= verticalObstacles(verticals);
     const runs = obstacles.filter((o) => !own(o));
-    const open = landingProbe(ri, rects, walls, [...doors, ...openings], furniture, voids, runs, bodyRadius);
+    const open = landingProbe(ri, rects, walls, [...doors, ...openings], furniture, voids, runs, bodyRadius, !viaShaft);
     return landingCells(g, f, edges, ri, bodyRadius, open);
   };
   for (const a of viaShaft ? arrivals : []) {

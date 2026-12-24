@@ -5,7 +5,7 @@ import { compile, lint } from "../src/index.js";
 import { parse } from "../src/parser.js";
 import { resolve } from "../src/ir.js";
 import { segmentsOfWall, type WallSegment } from "../src/geometry.js";
-import { largestPerimeterGapCircle, largestPerimeterGapRing } from "../src/analyze.js";
+import { largestPerimeterGapCircle, largestPerimeterGapRing } from "../src/analyze/perimeter-gap.js";
 import { arcFromChord } from "../src/geometry/arc.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import type { RRoom } from "../src/ir.js";

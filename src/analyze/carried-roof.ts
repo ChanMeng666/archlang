@@ -581,17 +581,24 @@ export interface JoinedRoof {
 }
 
 /** How to work out each carried roof's {@link JoinedRoof}, kept once it is; none for a roof no other of its storey can join. */
-const JOINS = new WeakMap<CarriedRoof, { join: () => JoinedRoof | undefined } | { read: JoinedRoof | undefined }>();
+const JOINS = new WeakMap<
+  CarriedRoof,
+  { join: (checkPending?: (reads: number) => void) => JoinedRoof | undefined } | { read: JoinedRoof | undefined }
+>();
 
 /**
  * `c`'s surface with the wings of its storey run in, or undefined when none does: the record itself is then the whole
  * reading. Worked out at the first call for this record and charged to that caller's meter.
  */
 export function joinedOf(c: CarriedRoof): JoinedRoof | undefined {
+  return readJoin(c);
+}
+
+function readJoin(c: CarriedRoof, checkPending?: (reads: number) => void): JoinedRoof | undefined {
   const held = JOINS.get(c);
   if (!held) return undefined;
   if ("read" in held) return held.read;
-  const read = held.join();
+  const read = held.join(checkPending);
   JOINS.set(c, { read });
   return read;
 }
@@ -784,14 +791,14 @@ export function underOf(c: CarriedRoof, joined: JoinedRoof | undefined): Point[]
  * over them and the wing's own are added, each with the floor past it as {@link CarriedRoof.strips}, and only what is
  * still not known is a junction. The same `layers` where no wing runs in.
  */
-export function withWings(layers: RoofLayers): RoofLayers {
+export function withWings(layers: RoofLayers, checkPending?: (reads: number) => void): RoofLayers {
   // Nothing is charged where no other roof of the storey could join one.
   if (!layers.some((layer) => layer.some((s) => s.carried && JOINS.has(s.carried)))) return layers;
   let any = false;
   const out = layers.map((layer) => {
     charge(layer.length);
     return layer.map((s) => {
-      const joined = s.carried && joinedOf(s.carried);
+      const joined = s.carried && readJoin(s.carried, checkPending);
       if (!joined) return s;
       any = true;
       return { ...s, carried: wingedOf(s.carried!, joined) };
@@ -875,6 +882,7 @@ function joinWings(
   self: Standing,
   on: readonly Standing[],
   ends: readonly Found[],
+  checkPending?: (reads: number) => void,
 ): JoinedRoof | undefined {
   if (!ends.some((f) => f.meeting.main === c.roof)) return undefined;
   const { roof, drop, box } = c;
@@ -901,7 +909,7 @@ function joinWings(
   const bare = dormers
     .filter((d) => d.lining && kind === "ceiling" && d.surfaces.every((s) => s.kind === "roof"))
     .map((d) => ({ ...d, lining: { ...d.lining!, ring: corners(intoRing(boxOf(d.lining!.ring), all, box)) } }));
-  const joined = joinCarried(roof, kind, patches, bare, ends, drop);
+  const joined = joinCarried(roof, kind, patches, bare, ends, drop, checkPending);
   if (!joined) return undefined;
   // The junctions that stay are those the roof would have without the wings that ran in.
   const rest = carry(
@@ -995,7 +1003,8 @@ export function carrier(
             return { ...s, drop, refused: true as const, notCarried: true as const };
           }
           any ||= carried !== undefined;
-          if (carried && on.length > 1) JOINS.set(carried, { join: () => joinWings(carried, s, on, wings()) });
+          if (carried && on.length > 1)
+            JOINS.set(carried, { join: (check) => joinWings(carried, s, on, wings(), check) });
           return carried ? { ...s, drop, carried } : { ...s, drop };
         }),
       );

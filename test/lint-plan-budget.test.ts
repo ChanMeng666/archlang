@@ -340,6 +340,26 @@ describe("storeys above the ones that spent the total", () => {
     expect(faceWork(work(0))).not.toBe(whole);
   });
 
+  it("does not reuse a face reading when only the wing pass ran out of steps", () => {
+    const { ir, levels, plan } = resolvePlan(WING_ATTIC);
+    const work = (cut: boolean) => {
+      const [ground, attic] = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm, { plan, roofs: roofsAbove });
+      const building = attic!.building!;
+      const roofs = building.roofs!();
+      if (!roofs || typeof roofs === "string") throw new Error("missing roof record");
+      if (cut) building.planSteps!.left = 0;
+      const ctx = buildLintContext(ground!.ir, DEFAULT_RULESET, LINT_RULES, building);
+      const held = faceWork(ctx);
+      expect(roofs.floor().stop).toBe(cut ? "plan-budget" : undefined);
+      expect(faceWork(ctx)).toBe(held);
+      return held;
+    };
+    const whole = work(false);
+    expect(whole).not.toBeNull();
+    expect(work(true)).not.toBe(whole);
+    expect(work(false)).toBe(whole);
+  });
+
   it("offer no fix whose check the total has no room for, and keep its warning", () => {
     const src = ringed("at (0,0) size 9000x7000");
     const past = (left: number) => {

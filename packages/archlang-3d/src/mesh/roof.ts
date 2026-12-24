@@ -122,10 +122,12 @@ export function roofsOver(lv: Level, levels: readonly Level[]): Overhead[] {
     const lower = (ps: readonly RoofPlane[]) => ps.map((p) => ({ ...p, z: p.z.map((z) => z - c.drop) }));
     const planes = lower(c.planes ?? r.planes);
     const seams = new Set(c.planes ? valleysOf(r) : []);
-    const wings = roofs.filter(
-      (o, k) =>
-        !lv.carried?.some((d) => d.level === c.level && d.roof === k) && valleysOf(o).some((key) => seams.has(key)),
-    );
+    const wings = !seams.size
+      ? []
+      : roofs.filter(
+          (o, k) =>
+            !lv.carried?.some((d) => d.level === c.level && d.roof === k) && valleysOf(o).some((key) => seams.has(key)),
+        );
     const built = c.planes ? { built: [r, ...wings].map((o) => ({ ...o, planes: lower(o.planes ?? []) })) } : {};
     const from = {
       level: c.level,
@@ -544,6 +546,13 @@ export class RoofCuts {
     if (!(a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1)) return 0;
     const [s, t] = [this.triangles(p), this.triangles(q)];
     return s && t && this.charge(cornersOf(p) * cornersOf(q)) ? trianglesOverlap(s, t) : undefined;
+  }
+
+  /** Broad phase after shared() has already paid for both boxes. */
+  touches(p: Polygon, q: Polygon, seam: number): boolean {
+    const a = this.boxes.get(p);
+    const b = this.boxes.get(q);
+    return !!a && !!b && a.x0 <= b.x1 + seam && b.x0 <= a.x1 + seam && a.y0 <= b.y1 + seam && b.y0 <= a.y1 + seam;
   }
 
   /** `p` in triangles, made once, and charged as every corner looked at for every corner, the joins of its holes included. */
@@ -1052,6 +1061,8 @@ export interface Follow {
   parts?: WallPart[];
   /** The top in convex pieces, each under one plane, for a section to draw (card RM9.452): the cells the shells are built of. */
   tops?: TopPiece[];
+  /** The full wall band behind protruding trim, used only to decide which rooms screen a carried roof. */
+  wallBand?: () => Polygon;
   /** Distance between the faces of a wall, including over an opening. */
   thickness?: number;
   /** Collect the cells with no height for joint ownership, without triangulating shells. */
@@ -1346,14 +1357,19 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
     return found;
   };
   const asked = new WeakMap<Polygon, Map<number | undefined, Cover[]>>();
-  const overAt = (poly: Polygon, thickness?: number): Cover[] => {
+  const overAt = (poly: Polygon, thickness?: number, wallBand?: () => Polygon): Cover[] => {
+    let contact: Polygon | undefined;
     /** Whether the piece meets a room, asked once however many roofs lie over it. */
     const met = new Map<Polygon, boolean>();
     return covers.flatMap((c): Cover[] => {
       if (c.faces.reduce((s, f) => s + overlapArea(poly, { outer: [...f.ring] }), 0) <= OVERLAP_MIN_UM2) return [];
       if (!c.rooms) return [c];
       // Keep face contacts within the same rounding tolerance as sharesFace.
-      const wall = box(poly.outer);
+      // A proud sill can miss the room that owns the wall. Use the wall for the room mask
+      // and keep using the actual piece for the plane intersection and underside.
+      contact ??= wallBand?.() ?? poly;
+      const band = contact;
+      const wall = box(band.outer);
       const nearby = (room: Polygon) => {
         const b = boxOf(room);
         return (
@@ -1369,8 +1385,8 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
       // A long contact can clear the area threshold yet be too narrow to stand.
       // Keep the wall together on the side with real contact in that case.
       const meet = (p: Polygon) => {
-        if (overlapArea(poly, p) <= OVERLAP_MIN_UM2) return sharesFace(poly, p);
-        const split = cutUnder(poly, [p], "roof");
+        if (overlapArea(band, p) <= OVERLAP_MIN_UM2) return sharesFace(band, p);
+        const split = cutUnder(band, [p], "roof");
         return !split || split.under.some((q) => areaOf(q) > OVERLAP_MIN_UM2 && !thinStrip(q));
       };
       const meets = (p: Polygon) => {
@@ -1383,7 +1399,7 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
       if (!outlined.length) return [{ ...c, rooms: undefined }];
       if (!other.length) return [];
       const { keep, corner = 0 } = c.rooms;
-      const run = thickness && partition(poly, thickness, outlined, other, keep === undefined ? undefined : corner);
+      const run = thickness && partition(band, thickness, outlined, other, keep === undefined ? undefined : corner);
       if (keep !== undefined) {
         const mask = run
           ? { partitionMask: run.sheltered, bends: [...c.bends, ...run.cuts] }
@@ -1404,6 +1420,36 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
       return [{ ...c, rooms: { outlined, other }, bends: [...c.bends, ...outlined.flatMap((p) => edgesOf(p.outer))] }];
     });
   };
+  // The carry's keepWork pays for one walk of the covers and their links per cell.
+  // Index both directions once. Visiting roofs in source order keeps the old order of cuts
+  // even when a link is recorded only on the later roof.
+  const neighbours = new Map<number, Set<number>>();
+  const later = new Map<number, number[]>();
+  if (competingRoofs) {
+    const ids = new Map<string, number>();
+    const link = (i: number, j: number) => {
+      const set = neighbours.get(i) ?? new Set<number>();
+      set.add(j);
+      neighbours.set(i, set);
+    };
+    for (const [i, r] of roofs.entries()) ids.set(`${r.level}/${r.id}`, i);
+    roofs.forEach((r, i) => {
+      for (const id of r.higherWith ?? []) {
+        const j = ids.get(`${r.level}/${id}`);
+        if (j === undefined) continue;
+        link(i, j);
+        link(j, i);
+      }
+    });
+    for (const j of roofs.keys())
+      for (const i of neighbours.get(j) ?? []) {
+        if (i >= j) continue;
+        const list = later.get(i) ?? [];
+        list.push(j);
+        later.set(i, list);
+      }
+  }
+
   /** Those of `among` that shape `p`: each is asked once whether it is screened there. */
   const shaping = (among: readonly Cover[], p: Pt): readonly Cover[] => {
     if (!among.some((c) => c.rooms || c.partitionMask)) return among;
@@ -1414,7 +1460,15 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
       return f !== undefined && f.under(p) > (c.keep as number);
     };
     const free = among.some((c, k) => !kept[k] && faceAt(p, [c]) !== undefined);
-    return among.filter((c, k) => !kept[k] || (!free && risen(c)));
+    // Nor where it shares the wall with that other: the higher has it (card RM9.493).
+    const open = new Set<number>();
+    if (competingRoofs && free)
+      among.forEach((c, k) => {
+        if (kept[k] || !faceAt(p, [c])) return;
+        for (const other of neighbours.get((c.faces[0] as Face).roof) ?? []) open.add(other);
+      });
+    const shares = (c: Cover): boolean => open.has((c.faces[0] as Face).roof);
+    return among.filter((c, k) => !kept[k] || (risen(c) && (!free || shares(c))));
   };
   // Ordinary overlapping roofs keep declaration order. Only neighbours sharing a wall
   // compete for it. Each cell lies inside a single face of each participating roof.
@@ -1444,15 +1498,19 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
     const lines: Line[] = [];
     for (const cell of cells) {
       const at = centreOf(cell, pts);
-      const available = shaping(among, at);
-      const first = faceAt(at, available);
-      if (!first) continue;
-      for (const c of available) {
-        const other = faceAt(at, [c]);
-        if (!other || !competing(first, other)) continue;
-        const diff: Face = { ...first, under: (p) => first.under(p) - other.under(p) };
-        const line = contour(diff, 0, [cell], pts);
-        if (line) lines.push(line);
+      const faces = new Map<number, Face>();
+      for (const c of shaping(among, at)) {
+        const f = faceAt(at, [c]);
+        if (f) faces.set(f.roof, f);
+      }
+      for (const first of faces.values()) {
+        for (const j of later.get(first.roof) ?? []) {
+          const other = faces.get(j);
+          if (!other) continue;
+          const diff: Face = { ...first, under: (p) => first.under(p) - other.under(p) };
+          const line = contour(diff, 0, [cell], pts);
+          if (line) lines.push(line);
+        }
       }
     }
     let out = cells;
@@ -1605,11 +1663,11 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
     },
     solid: (poly, bottom, e, to, splits) => {
       const pts = new Points();
-      const all = over(poly, to.thickness);
+      const all = to.wallBand ? overAt(poly, to.thickness, to.wallBand) : over(poly, to.thickness);
       const here = to.outside === undefined ? all : shapers(poly, all);
       const roofsOver = here.length > 0 || to.outside !== undefined ? here : covers;
       // Wholly under the roofs: their rounded outer edge is followed past.
-      const whole = to.outside === undefined || share([poly], to.thickness) === 1;
+      const whole = to.outside === undefined || areaOf(poly) - underOf(poly, all) <= OVERLAP_MIN_UM2;
       // Under one roof only its bends matter; two are told apart where each of them ends.
       const lone = whole && roofsOver.length === 1;
       let cells = cut(

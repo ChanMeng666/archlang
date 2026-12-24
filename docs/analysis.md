@@ -331,7 +331,7 @@ This is what makes a sealed-off room or a wheelchair-impassable corridor visible
 Where the access graph counts *connectors*, `describe().circulation` measures the
 actual **walk**. It floods a nav grid whose free cells are eroded by a body radius,
 so a route only passes where a person really fits — through doors and cased openings,
-never through a furniture pinch. It is `null` when the plan has no modelled exterior
+never through a pinch between furniture or columns. It is `null` when the plan has no modelled exterior
 entrance. For the studio:
 
 ```json
@@ -359,10 +359,11 @@ tie rules too: `r_bath` and the route were already 4600 mm / 740 mm / 2.27 and 5
 | `entranceId` | the first entrance in source order. With one entrance every walk starts there; with several, each room names its own |
 | `cellSizeMm` / `bodyRadiusMm` | the nav-grid quantum (distances are rounded to it, so they're coarse) and the radius obstacles were inflated by |
 | `rooms[].walkDistanceMm` | walking distance to the room from its **nearest** entrance, over the eroded grid |
-| `rooms[].bottleneckClearWidthMm` | the narrowest unavoidable clear width on the widest way in from **any** entrance (a door width, or a furniture pinch) |
+| `rooms[].bottleneckClearWidthMm` | the narrowest unavoidable clear width on the widest way in from **any** entrance (a door width, or a pinch at furniture or a column) |
 | `rooms[].detourRatio` | `walkDistance ÷ straight-line` from the room's own entrance (the walk-nearest one, not the straightest) — how far the route wanders from a beeline (`≥ ~1`) |
 | `rooms[].entranceId` | the entrance this room's walk starts at: its nearest, ties to the one written first. **Present only when the walk has more than one entrance** |
 | `routes[]` | key functional routes (kitchen → nearest living/dining, bedroom → nearest bath), same three metrics |
+| `columns_omitted` | present only when the storey's columns were too many to read, so a walk may cross one: `budget` for the storey's own step budget, `plan-budget` for the total across storeys |
 
 The entrances here are the ways a person **arrives** by. A door onto an `outdoor balcony` is
 not one for a room a door from the ground reaches without going outside: nobody arrives in the
@@ -424,8 +425,10 @@ grid blocks every cell its **centreline** passes through, so an 80 mm partition 
 cannot be walked through. A wall of about 142 mm or more (`cell·√2`) already blocks every such
 cell by its centre, so this changes nothing for it.
 
-A room the grid cannot reach at all is simply **absent** from `rooms[]`. Three things
+A room the grid cannot reach at all is simply **absent** from `rooms[]`. Four things
 obstruct it: furniture (halo on every side), a
+[`column`](language-reference.md#column) (halo on every side of the part that stands clear of the
+walls; the walls square to the page are cut out of it), a
 [vertical run](#vertical-circulation--the-building-graph-v121) (halo lifted outside its entry
 edges) and a [`void`](language-reference.md#void--a-hole-in-the-floor-v1-29) (halo lifted on
 **all four** — you cannot walk across a hole, but you can stand at the railing). Walls block
@@ -995,7 +998,14 @@ Each layer reports:
 | `elements` | every group element, identity first, in `place`'s spelling (`{ rotate, mirror? }`, reflect in x then turn) |
 | `exact` | integer-exact comparison, or 4-decimal |
 
-A layer holding nothing (no walls, say) is `null`. A furniture piece is compared on its
+**Step budgets.** Symmetry, space syntax and stair headroom under a roof each have their
+own budget of 5,000,000 steps. All storeys share each budget in level order, lowest first.
+If an analysis runs out of steps, `describe` marks the missing results with `omitted: "budget"`
+and continues with the other facts. With `--level N`, the selected storey gets the full
+budget for each analysis, so it can return a figure the whole-plan report omitted.
+
+When `symmetry.omitted` is `"budget"`, all three layers are `null` and `repeats` is empty.
+Otherwise a `null` layer holds nothing (no walls, say). A furniture piece is compared on its
 attributes rather than its drawn marks, so a symbol with more symmetry than they record
 can only make the group smaller, never larger. Dimensions are in no layer: a dimension is
 annotation about the building, not part of it.
@@ -1086,6 +1096,11 @@ are all-pairs shortest paths at unit cost.
 | `rooms[].rra` | real relative asymmetry RRA = RA / D_k, where D_k = 2(k(log₂((k + 2) / 3) − 1) + 1) / ((k − 1)(k − 2)) is the RA of the root of a k-node **diamond**, the reference graph Hillier and Hanson normalise by (the definition depthmapX uses). It makes systems of different sizes comparable; `null` when RA is |
 | `rooms[].integration` | Hillier and Hanson's integration value **1 / RRA** — higher is more integrated. `null` when RRA is `null`, or when RA is `0` (the reciprocal is unbounded; `ra: 0` beside it says which) |
 | `rooms[].control` | Σ over the room's neighbours of 1 / (the neighbour's degree): how much of its neighbours' access it commands |
+
+When `syntax.omitted` is `"budget"`, `k` and `cycleRank` are both `0` and `rooms` is empty.
+These are placeholders. A measured system always has at least one node (`exterior`).
+The step budget is shared across storeys in level order. Use `--level N` to give one
+storey the full budget.
 
 A room the system does not reach has every metric `null`, never `NaN`. Ratios are rounded
 to 4 decimals. D_k is the one non-rational step (a base-2 logarithm); it is rounded with
@@ -1194,7 +1209,7 @@ the key is absent. Lengths are whole millimetres, rounded as the messages round 
 
 | Key | Rule | What each row holds |
 |-----|------|---------------------|
-| `wcs[]` | `W_WC_SIDE_CLEARANCE` | `need_mm`; per side, `centreline_mm` to what stands there and `by` (a piece, wall or swing; `null`: clear to the figure); `sides: null` with `unmeasured` (`wide`, `curved-wall`) when the rule does not measure the pan |
+| `wcs[]` | `W_WC_SIDE_CLEARANCE` | `need_mm`; per side, `centreline_mm` to what stands there and `by` (a piece, wall or `column`; `null`: clear to the figure); `sides: null` with `unmeasured` (`wide`, `curved-wall`) when the rule does not measure the pan |
 | `tall_units[]` | `W_FURNITURE_OVER_WINDOW` | per window the unit stands in front of: `covered_mm` along the span, `across_mm` into the band |
 | `low_units[]` | `W_FURNITURE_OVER_WINDOW` | the pieces standing against a `sill 0` window, with the same rows as `tall_units[]` (a cooking surface is not one; a long `island` is, measured on its whole outline, while `hobs[]` lists it with that window marked `under` when its hob plate stands in front of it); the key is absent when there are none |
 | `hobs[]` | `W_HOB_UNDER_WINDOW`, `W_HOB_FRIDGE_GAP` | each cooking surface, and each long `island` (its drawn hob plate): per window band the hob reaches, `covered_mm`, `across_mm`, `off_face_mm` (the piece's side nearest the host, past the wall's face) and `under` (the rule's reading); `tall_unit_gap`, the nearest tall unit inside a side's landing |
@@ -1322,7 +1337,7 @@ archlang takeoff plan.arch --format csv > takeoff.csv
 adds `stairs`: per storey (the top-level list is the lowest storey's, and each `levels[]` entry
 carries its own), every stair in source order with the treads and risers its drawing climbs on.
 These are the counts the plan already draws: one tread per 280 mm of a flight's run, rounded, at
-least two, whatever the storey height. The 3D preview builds its steps on the same counts, and
+least two, whatever the storey height, or one fewer than the [`risers` the flight writes](language-reference.md#vertical-circulation--stair-elevator-escalator-v121). The 3D preview builds its steps on the same counts, and
 `W_STAIR_RISER_TOO_HIGH` judges the same riser, so a figure here is never a second count. Opt-in
 like `quantities`; without `--facts` the key is absent and every other byte of the summary is
 unchanged. A storey with no stair reports `[]`.
@@ -1352,8 +1367,12 @@ main roof with none, the keys and `unlined` stay the main roof's, and under the 
 finished lining. A stair under a roof with no planes (an eaves outline), of its storey or one between, that
 keeps a lower storey's roof from it has no `under_roof` but `"under_roof_omitted": "roof-outline"`, the reason
 the headroom fact gives a room there. A stair two roofs stand over, or one some of which no single roof covers, reads
-`{ "omitted": "overlapping-ceilings" }` or `{ "omitted": "partly-uncovered" }`, and past the step budget
-`{ "omitted": "budget" }`. At that budget's edge `lint` and `describe` can part: `lint` reads the roofs and the
+`{ "omitted": "overlapping-ceilings" }` or `{ "omitted": "partly-uncovered" }`.
+
+When the step budget runs out, each unread arrival has `under_roof: { "omitted": "budget" }`.
+The tread and riser counts remain available. Storeys share the roof measurement budget in
+level order. With `--level N`, only that storey's arrivals are measured, still using the roofs
+and stair stops below it. At the budget's edge `lint` and `describe` can differ. `lint` reads the roofs and the
 stairs under a meter each, `describe` both under one, so one can finish where the other stops. The head figure is
 capped at the storey's clear height; `W_STAIR_HEADROOM_LOW` judges the roof before that cap (below). On the plan of issue #1878 the stair at y 5000 to 5900 under a 50° gable reads
 `{ "roof_level": 2, "unlined": true, "head_at_most_mm": 229.28, "flight_at_most_mm": 229.28 }`. The playground's
@@ -1367,7 +1386,7 @@ draws 6 + 5 treads, 7 + 6 risers and 13 risers of 211.538 mm up its 2750 mm stor
 wide stair with a `winders 4` landing gives `walking_line_going_mm: 196.35`.
 
 `after_riser` and `level_mm` say where a landing between storeys is. The rise is shared by the risers
-drawn, and those follow from each flight's run, so two flights of 1560 mm up a 2350 mm storey draw
+drawn, and those follow from each flight's run where it writes no `risers`, so two flights of 1560 mm up a 2350 mm storey draw
 7 + 7 risers and put the landing after riser 7, 1175 mm above the lower floor, whatever the building
 has (issue #2261); with `datum level` on the storey above, that is −1175. `level_mm` is measured as
 `heights.elevation` is, so on a raised storey it is not the height above that storey's floor. A
@@ -1381,10 +1400,10 @@ no lower storey. On a `dir up` stair with the same runs and a 2750 mm rise, the 
 5 × 2750 / 11 = 1250 mm above its floor. A wall ending at that height leaves the landing clear.
 A wall extending above it can obstruct the landing.
 
-`W_STAIR_TOO_STEEP` judges a run against the shortest run that climbs the storey and never counts
-the treads drawn, so its verdict and these counts can disagree: a 2900 mm flight up a 2700 mm
-storey passes it and draws 10 treads and 11 risers of about 245 mm. The tread counts cannot be
-set by the author; they follow from the drawing. The smallest going at a winder's inner stringer,
+`W_STAIR_TOO_STEEP` judges a run against the shortest run that climbs the storey and counts treads
+only on a flight that writes `risers`, so its verdict and these counts can disagree: a 2900 mm flight up a 2700 mm
+storey passes it and draws 10 treads and 11 risers of about 245 mm. On a turning stair the
+count of a flight can be written (`flight … risers <n>`); otherwise it follows from the drawing. The smallest going at a winder's inner stringer,
 and the 2h + a rule, which needs a code's figures, stay with downstream checks such as
 `stair_check.py` (§ Tools built on `describe`).
 
@@ -2147,7 +2166,7 @@ judged under that block's roof, even where it leads into a link.
 
 Two clearance rules read furniture against its surroundings, from the drawn shapes.
 `W_WC_SIDE_CLEARANCE` fires when a WC's centreline is nearer than the ruleset's
-`wcSideClearanceMm` (400 mm by default) to a wall face or a piece standing beside the pan, measured
+`wcSideClearanceMm` (400 mm by default) to a wall face, a `column` or a piece standing beside the pan, measured
 square to the centreline over the pan's depth; a mirror above it, a rug under it and a door's
 swing do not count. `W_FURNITURE_OVER_WINDOW` fires when a tall unit (a fridge, wardrobe,
 bookcase or locker) stands against a window's wall across part of its span, on either side of
@@ -2281,14 +2300,15 @@ label, as in every lint message. The reasons:
 | `roof-outline` | stair checks | a stair arrives under a roof with no planes (an eaves outline), of its storey or one between, that keeps a lower storey's roof from it: `W_STAIR_PAST_ROOF` and `W_STAIR_HEADROOM_LOW` do not judge it. `describe --facts stairs` and `--facts headroom` give the same reason |
 | `roof-conflict-budget` | enclosure checks | the step budget ran out while comparing roofs on this storey. Warnings already proved stand and the remaining pairs are unchecked |
 | `curved-front-wall` | furniture checks | a curved wall crosses the space in front of a sink, basin or WC, so a sanitary fixture or worktop near that front is not judged, nor an appliance or a column whose whole width the wall could hide |
-| `unsized-column` | furniture checks | a plugin draws a `column` with no `size`, so neither the front of a sink, basin or WC nor a declared `clear` zone is measured to it; `describe().furniture[].clear` then gives the depth to everything else |
+| `unsized-column` | furniture checks, door checks, circulation walk | a plugin draws a `column` with no `size`, so neither a door's swing, a walk, a piece drawn into it, the front of a sink, basin or WC, the sides of a WC nor a declared `clear` zone is measured to it; `describe().furniture[].clear` then gives the depth to everything else |
 | `front-budget` | furniture checks | the storey has too many fixtures, columns and walls to read within the step budget. A declared `clear` zone or a fixture's front not yet read is measured to no column, and an appliance is reported as if no wall hid it. In `describe()`, such a zone carries `columns_omitted` in `furniture[].clear` |
-| `furniture-budget` | furniture checks | comparing the storey's pieces with one another, or with its walls and polygon rooms, passed the step budget. What `W_FURNITURE_OVERLAP`, `W_FURN_CLEARANCE`, `W_FIXTURE_FLOATING`, `W_FIXTURE_BACK_TO_ROOM` or a declared `clear` check had found stands; the pieces it had not reached are not judged. About 250,000 overlap warnings on one storey reach it |
+| `furniture-budget` | furniture checks | comparing the storey's pieces with one another, or with its walls, columns and polygon rooms, passed the step budget. What `W_FURNITURE_OVERLAP`, `W_FURN_CLEARANCE`, `W_FIXTURE_FLOATING`, `W_FIXTURE_BACK_TO_ROOM` or a declared `clear` check had found stands; the pieces it had not reached are not judged. About 250,000 overlap warnings on one storey reach it |
 | `curved-room-under-roof` | enclosure checks | a round room, or one with a curved edge, stands under the roof of a storey below that meets its floor: `W_ROOM_PAST_ROOF` does not measure how far past the line it goes |
 | `overlapping-roofs` | enclosure checks | two roofs of one storey below stand over the same floor of a room, so which of them is its ceiling is not known and `W_ROOM_PAST_ROOF` judges neither |
 | `roof-line-budget` | enclosure checks | reading the roofs of the storeys below against this floor, or the rooms against their lines, passed the step budget: `W_ROOM_PAST_ROOF` does not judge the rooms not yet read, `W_FLOOR_UNASSIGNED` nothing on the storey when the roofs themselves passed it, and where only the wings' roofs run into a main one did not fit, both go on by the main roof's own lines; `W_EXTERIOR_RING_OPEN` drops no warning; filed by the stair checks too, when the stairs under those roofs were not read |
-| `plan-budget` | enclosure, furniture, opening, outdoor and stair checks | the storeys of the plan together took the steps one `lint()` run may spend, so the rule that raises the listed `codes` did not finish the listed `levels`. What it had found stands, except that `W_WC_SIDE_CLEARANCE` and `W_FURNITURE_WALL_COLLISION` report nothing on a storey they did not finish, and `W_FURN_CLEARANCE` and the declared `clear` checks go on without the columns and walls they could not read, as under `front-budget`, until the pieces themselves are too many (`furniture-budget`); these and the overlap, floating and back-to-room checks still judge a storey of few pieces whatever the storeys below spent. A storey that a lower storey's roof could close gets no `W_EXTERIOR_RING_OPEN` when that roof was not read. Not the `plan-budget` of `faces_omitted`, which is a storey's net-area total |
+| `plan-budget` | enclosure, furniture, door, opening, outdoor and stair checks | the storeys of the plan together took the steps one `lint()` run may spend, so the rule that raises the listed `codes` did not finish the listed `levels`. What it had found stands, except that `W_WC_SIDE_CLEARANCE` and `W_FURNITURE_WALL_COLLISION` report nothing on a storey they did not finish, and `W_FURN_CLEARANCE` and the declared `clear` checks go on without the columns and walls they could not read, as under `front-budget`, until the pieces themselves are too many (`furniture-budget`); these and the overlap, floating and back-to-room checks still judge a storey of few pieces whatever the storeys below spent. A storey that a lower storey's roof could close gets no `W_EXTERIOR_RING_OPEN` when that roof was not read. Not the `plan-budget` of `faces_omitted`, which is a storey's net-area total |
 | `landing-door` | stair checks, door checks | a [door on a stair landing](language-reference.md#a-door-on-a-stair-landing) shares its storey with another stair, whose height against the landing is not worked out: `W_SWING_OVER_STAIR` and `W_STAIR_SIDE_ENTRY` do not compare the two. Or its leaf meets that of a door at another level on the plan, or one of the two parks across the other's doorway: `W_SWING_OBSTRUCTED` and `W_LEAF_ACROSS_DOORWAY` do not compare them |
+| `column-budget` | door checks, furniture checks, circulation walk | the storey has too many doors, walls and columns to read within the step budget. `W_FURNITURE_OVERLAP` then compares no piece with a column. Every walk is then measured as if no column stood on the storey. What `W_SWING_OBSTRUCTED` had found stands; the leaves not yet read are compared with no column, and no hinge flip, narrower leaf or slid door is offered as clear of them |
 | `stair-roof-unclear` | stair checks | a stair arrives where two roofs of the storeys below stand over it, or some of it has no single roof over it (outside the roof's ring, by another roof's eaves, or under another roof): `W_STAIR_PAST_ROOF` and `W_STAIR_HEADROOM_LOW` do not judge it |
 
 Two more reasons are reserved for families that do not exist yet: `no-brief` and

@@ -2167,14 +2167,18 @@ doorway itself, counted from the landing.
   out, so the door is not compared with either. Where the storey has another stair, or the two doors
   meet on the plan, the [coverage report](analysis.md#coverage-what-lint-did-not-check) gives `landing-door`.
 
-The 3D preview hangs one leaf and frame at the landing. Where the door continues into the storey
-above, it needs one straight wall segment on the same centreline spanning both jambs. If the preview
-cannot cut that segment, for example because a window occupies the same spot, the door stops at the
-lower wall and the ledger gives the reason (`landing-door-stops-at-storey-top`). A section or elevation
-also reports doors drawn too low.
+The 3D preview hangs one leaf and frame at the landing. Where the door continues into the wall
+above, one straight run must span both jambs. The two walls can share a centreline or a face.
+Extra points along the same straight line are fine. If a second wall crosses the threshold, a
+window occupies the same spot or the preview cannot cut the run, the door stops at the lower
+wall and the ledger gives the reason
+(`landing-door-stops-at-storey-top`). A section or elevation also reports doors drawn too low.
+If the slab of a third storey reaches the doorway, the leaf and frame stop at its underside.
 
-Leave a `void` over the whole landing. Where the slab still covers part of it, the preview keeps the
-slab, reports `landing-door-slab-crosses` and blocks the walk through the door.
+Leave a `void` over the whole landing. At an internal door, extend it at least 150 mm past the far
+face of the doorway so the visitor can step through. Where the slab still covers part of the landing
+or that step, the preview keeps the slab, reports `landing-door-slab-crosses` and blocks the walk
+through the door.
 
 #### Door kinds (v1.25)
 
@@ -2834,9 +2838,41 @@ A flight's direction comes from what it touches, never from its long side, so a 
 one running along its short side reads correctly. `flight` and `landing` mean something only
 inside the block, so `room id=landing` is still a room.
 
+**`risers` on a flight.** A flight draws one tread per 280 mm of its run, rounded, at least two. Where
+you know how many steps it has, write them after its `size`:
+
+```arch static
+stair id=s dir up width 1000 {
+  flight at (1000,2000) size 1000x2600 risers 11
+  landing at (1000,1000) size 1000x1000
+  flight at (2000,1000) size 260x1000 risers 2
+  landing at (2260,1000) size 1000x1000
+  flight at (2260,2000) size 1000x260 risers 2
+}
+```
+
+The number counts every step up, the one onto the landing or floor at the flight's head included,
+as the `risers` of outside [steps](#outdoor--ground-outside-the-building-v131) do, so the flight
+has one tread fewer. It is a whole number from 2 to 1101. `risers 2` is a flight of a single
+tread, which only a written count gives; two landings still need a flight between them. You can
+write it on some flights and leave the others to their run. The plan, `describe --facts stairs`
+and the 3D preview all take it.
+
+The landings' heights follow from the counts and are never written: the storey height is shared
+equally by all the risers, so with `height 2745` the stair above has 15 of 183 mm, and its
+landings stand 2013 and 2379 mm above the floor. A [door on a landing](#a-door-on-a-stair-landing)
+moves with its landing.
+
+`lint` holds the count to the run and to the storey: a flight whose treads come out shallower than
+`stairMinGoingMm` (its run over its risers less one) is
+[`W_STAIR_TOO_STEEP`](error-codes.md#w_stair_too_steep), too few risers for the storey are
+[`W_STAIR_RISER_TOO_HIGH`](error-codes.md#w_stair_riser_too_high), and the storey above must draw the
+same number on each flight ([`W_SHAFT_FOOTPRINT_MISMATCH`](error-codes.md#w_shaft_footprint_mismatch)).
+A straight stair, `stair at … size …`, takes no `risers`.
+
 It draws one `UP` or `DN`, one walking line through every piece, one arrowhead and one break
 line, and the floor it wraps round stays floor: every reader takes the pieces, never the bounding
-box. A storey height moves none of this: treads stay at the nominal going. `describe()` adds
+box. A storey height moves none of this: treads stay at the nominal going, or at the count written. `describe()` adds
 `flights[]`, `landings[]` and `turn`, and lint reads the run as the sum of the flights, with **one
 going fewer per landing**, because a flight ends on its landing as the top flight ends on the
 floor above. So at 2750 mm, under the default limits, one landing needs 11 goings of 220 mm:
@@ -2852,8 +2888,9 @@ each flight that meets it ([`W_STAIR_NO_LANDING`](error-codes.md#w_stair_no_land
 length of the walking line, on the stop the climb starts from, so a shaft reports it once. At a
 corner the landing cannot be shorter than `width`, because each flight meets it whole, so only a
 wall across it or that 1200 mm can report there. On a storey a block rises from, the climb spreads
-over the flights with the landings level, so its high end is passed under as a flight's is, and a
-landing with less than 2 m beneath it stands in the way whole.
+over the flights with the landings level (over their run, or by riser where a flight writes
+`risers`), so its high end is passed under as a flight's is, and a landing with less than 2 m
+beneath it stands in the way whole.
 
 Where a block's stops do not match, the mismatch is the report
 ([`W_SHAFT_FOOTPRINT_MISMATCH`](error-codes.md#w_shaft_footprint_mismatch)): that head is not read,
@@ -5111,7 +5148,7 @@ graph, and the complete rule list are documented on the
 `describe(source).circulation` models how a person actually **walks** the plan.
 Distances are measured on a nav grid whose free cells are eroded by a body radius,
 so a walk only passes where a person really fits (through doors and cased openings,
-not through furniture pinches). It is `null` when the plan has no modelled exterior
+not through a pinch between furniture or columns). It is `null` when the plan has no modelled exterior
 entrance — there is nothing to measure a walk from — otherwise a `CirculationModel`. A
 storey with no exterior door that a `stair`/`elevator`/`escalator` reaches from a reachable
 storey is walked from that run instead: its walks start at the landing at the head of the
@@ -5135,6 +5172,7 @@ interface CirculationModel {
     fromRoomId: string; toRoomId: string;
     walkDistanceMm: number; bottleneckClearWidthMm: number; detourRatio: number;
   }[];
+  columns_omitted?: "budget" | "plan-budget"; // too many columns to read: a walk may cross one
 }
 ```
 
@@ -5237,7 +5275,9 @@ it; a piece whose `size` runs the wrong way for its wall is reported with "swap 
 piece whose turn is stated by `facing` is reported, never given a `rotate`. A piece on a stair's
 flight or landing (`W_FURNITURE_ON_STAIR`) is moved off it by the shortest move that clears the
 whole stair without running into a wall, so the stair joins its storeys again; two equally short
-moves, no such move, or a move a later fix undoes is reported instead. Rooms a missing door cuts
+moves, no such move, or a move a later fix undoes is reported instead. No piece is moved off a
+`column`: one drawn into the part of it that stands clear of the walls is named in `unresolved` with
+the column. Rooms a missing door cuts
 off are `archlang suggest`'s.
 
 **A seat repair moves is not left facing a wall.** When any of repair's moves (a push out of a
@@ -5653,7 +5693,11 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   2.00 m line in short dashes, so an unlabelled line still says its height, and both apart from the
   eaves line's longer dashes. The ridge of a `ridge x|y` roof is drawn with them, with or without a
   lining, on `A-ROOF` in the eaves line's own dashes, as the ridge of an `edges` roof always is; on a
-  storey above that the roof covers, over the rooms read under it, with the ridge of a wing whose roof runs into it. Each
+  storey above that the roof covers, over the rooms read under it, with the ridge of a wing whose roof runs into it. The ridge
+  stops at the inner face of the walls it crosses at its ends and leaves a gap for each text and stair; a wall running
+  along it takes nothing from it. An end where a wing's roof runs into another roof stays there.
+  A `polygon` roof names no wall ring, so an end in the open stays too, unless an exterior wall crosses the ridge within
+  1500 mm of it and a second one before the ridge's far end, and no room or other roof reaches that end. Each
   clear-height line is labelled with its height beside it ("1.00 m", with the plan's
   decimal mark), a 0.00 m line on the side with headroom, inside its room and clear of the walls, the
   text on the page, furniture and fixture

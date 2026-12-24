@@ -168,7 +168,7 @@ function openAirOver(air: readonly Point[][], roof: CarriedRoof, line: FloorLine
 
 /** The carried roofs that are the ceiling of every room left outside over their ring, each with half the
  *  thickness of the wall it covers. */
-function ceilings({ layers }: RoofsAbove, rooms: readonly RRoom[]): { roof: CarriedRoof; half: number }[] {
+function ceilings({ layers }: RoofsAbove, rooms: readonly RRoom[]) {
   const read = rooms.map((r) => {
     charge(3 * (r.poly?.length ?? 4));
     const ring = roomRing(r);
@@ -176,14 +176,28 @@ function ceilings({ layers }: RoofsAbove, rooms: readonly RRoom[]): { roof: Carr
   });
   return layers.flatMap((layer) => {
     charge(layer.length * (1 + read.length));
-    return layer.flatMap(({ carried: roof, half }) => {
+    // Two roofs on one ring can disagree without overlapping at the steeper
+    // roof's floor line. Mark the first candidate during the charged visit to
+    // the second. No extra scan of ordinary wings on separate rings.
+    const first = new Map<RWall, { shared: boolean }>();
+    return layer.flatMap(({ carried: roof, half, wall }) => {
+      // Even a shallow plane wholly below this floor still claims its ring.
+      const candidate = { shared: false };
+      if (wall) {
+        const prior = first.get(wall);
+        if (prior) {
+          prior.shared = true;
+          return [];
+        }
+        first.set(wall, candidate);
+      }
       if (!roof || !read.some((r) => r.over.includes(roof))) return [];
       const other = read.some(({ ring, over }) => {
         if (over.includes(roof)) return false;
         charge(4 * (ring.length + 4));
         return Math.abs(ringArea2(clipToBox(ring, ...roof.box))) > 1;
       });
-      return other ? [] : [{ roof, half }];
+      return other ? [] : [{ roof, half, candidate }];
     });
   });
 }
@@ -250,7 +264,8 @@ function piecesOfRoof(
     const { arcs: _arcs, _derived: _from, ...wall } = of;
     out.push({ ...wall, id: `roof|${out.length}`, thickness, points: [a, b], closed: false, openings: [] });
   };
-  for (const { roof, half } of ceilings(roofs, open.rooms)) {
+  for (const { roof, half, candidate } of ceilings(roofs, open.rooms)) {
+    if (candidate.shared) continue;
     for (const line of roof.lines) {
       // A dormer's own line bounds its bay, which the main roof's line goes round ({@link closing}).
       if (line.dormer) continue;

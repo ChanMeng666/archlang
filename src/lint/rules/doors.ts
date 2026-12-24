@@ -22,7 +22,13 @@ import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { doorHingeFlipFix, fixesFrom, pocketRunFix } from "../../fix-producers.js";
 import { doorLeaves, doorSwing, type DoorLike, type DoorSwing, wallFaceProbes } from "../../geometry.js";
-import { sectorIntersectsRect, swingsCollide, swingsCollideAsIndependent } from "../../geometry/swing-overlap.js";
+import { VERTEX_EPS } from "../../geometry/polygon.js";
+import {
+  sectorIntersectsRect,
+  swingGap,
+  swingsCollide,
+  swingsCollideAsIndependent,
+} from "../../geometry/swing-overlap.js";
 import { type GridBox, overlapIndex } from "../../geometry/grid-index.js";
 import { type BBox, DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, rectsOverlap } from "../../geometry/rect.js";
 import type { RDoor } from "../../ir.js";
@@ -30,16 +36,18 @@ import type { LintContext, LintRule } from "../context.js";
 import { entranceInputs, entranceWays } from "../../analyze/entrance.js";
 import { solidFurniture } from "../../fixtures-catalog.js";
 import { approachGapMm, deficitMm, distPointToRect, mm, shortfall } from "../measure.js";
-import { fmtMessage } from "../../num-format.js";
+import { fmt2, fmtMessage } from "../../num-format.js";
 import { cite } from "../rule-ref.js";
 import { tightestCorner } from "../corner-nib.js";
 import { inLineRunOf } from "../in-line-run.js";
+import { type ColumnHit, leafColumns } from "../standing-columns.js";
 import { sameStanding } from "../../vertical.js";
 
 /**
- * A door whose swing arc is blocked by furniture or another door's swing.
+ * A door whose swing arc is blocked by furniture, a column or another door's swing.
  *
- * The message states the clear radius the swing needs, what it actually has, and the
+ * A clearance-only warning gives the gap to the swept leaf and the clearance requested.
+ * For contact, the message states the clear radius the swing needs, what it actually has, and the
  * shortfall ({@link deficitMm}: rounded so the three numbers agree); the hints enumerate the
  * closed remedy set. Only the hinge flip is carried as a machine-applicable
  * {@link doorHingeFlipFix} — and only when the flipped swing is recomputed and proved clear
@@ -52,7 +60,11 @@ import { sameStanding } from "../../vertical.js";
  *
  * A door on a stair landing (`door … on <stair>.landing`) swings above the floor: it is compared with no
  * furniture, and only with the doors of its own landing. A leaf that meets its in plan at another level is a
- * `landing-door` skip.
+ * `landing-door` skip. A column stands the height of its storey, so such a leaf is compared with those.
+ *
+ * A column counts by its part outside the walls, and only where the leaf shares area with it: one
+ * beside the hinge, flush with the open leaf, is clear ({@link leafColumns}, card RM9.469). A plan
+ * does not say whether it can move, so no hint offers that.
  */
 export const swingObstructed: LintRule = {
   name: "swing-obstructed",
@@ -72,6 +84,7 @@ export const swingObstructed: LintRule = {
     if (swings.some((a) => a.d.on && swings.some((b) => apart(a, b)))) ctx.skip("landing-door");
     const min = passableDoorWidthMm(rules);
     const warned = new Set<RDoor>();
+    const standing = leafColumns(ctx);
     for (let i = 0; i < swings.length; i++) {
       const { d, s } = swings[i]!;
       if (warned.has(d)) continue;
@@ -84,20 +97,50 @@ export const swingObstructed: LintRule = {
       // follow it, so a host can see the problem grow when the leaf meets one more piece.
       const near = d.on ? [] : furniture;
       const hits = near.filter((f) => sectorIntersectsRect(s, rectOf(f), clr));
-      if (hits.length > 0) {
-        const each = hits.map((f) => ({
-          m: deficitMm(s.radius + clr, distPointToRect(s.hinge, rectOf(f))),
-          gn: f.label ?? f.category,
-        }));
-        const { m, gn } = each[0]!;
-        const rest = each.slice(1).map((e) => `"${e.gn}" is ${e.m.available} mm (${e.m.short} mm short)`);
+      const posts: ColumnHit[] = standing.hits(s);
+      let missedPiece = false;
+      let missedColumn = false;
+      let clearanceOnly = false;
+      if (hits.length + posts.length > 0) {
+        // Keep the original list verbatim for contact. In a mixed list each
+        // entry needs its own datum, since a gap is measured from the leaf.
+        const each = [
+          ...hits.map((f) => {
+            const r = rectOf(f);
+            const gap = clr > 0 ? swingGap(s, r) : 0;
+            if (gap > VERTEX_EPS) missedPiece = true;
+            return { name: `"${f.label ?? f.category}"`, distance: distPointToRect(s.hinge, r), gap };
+          }),
+          ...posts.map((p, k) => {
+            const gap = clr > 0 ? swingGap(s, p.rect) : 0;
+            if (gap > VERTEX_EPS) missedColumn = true;
+            return { name: k === 0 ? "a column" : "another column", distance: p.distance, gap };
+          }),
+        ];
+        clearanceOnly = true;
+        const describe = ({ name, distance, gap }: (typeof each)[number], first: boolean): string => {
+          if (gap > VERTEX_EPS) {
+            const have = gap < 0.01 ? "less than 0.01" : fmt2(gap);
+            // A rounded gap must not read as if it met the requirement.
+            const shown = Number(have) >= clr ? `less than ${fmtMessage(clr)}` : have;
+            return `the leaf does not touch ${name} (closest gap ${shown} mm)`;
+          }
+          clearanceOnly = false;
+          const m = deficitMm(s.radius + clr, distance);
+          return first || missedPiece || missedColumn
+            ? `the swing needs ${m.required} mm of clear radius but ${name} is ${m.available} mm from the hinge (${m.short} mm short)`
+            : `${name} is ${m.available} mm (${m.short} mm short)`;
+        };
+        const first = describe(each[0]!, true);
+        const rest = each.slice(1).map((e) => describe(e, false));
         const more =
           rest.length === 0
             ? ""
             : rest.length === 1
               ? ` and ${rest[0]}`
               : `, ${rest.slice(0, -1).join(", ")} and ${rest[rest.length - 1]}`;
-        cause = `the swing needs ${m.required} mm of clear radius but "${gn}" is ${m.available} mm from the hinge (${m.short} mm short)${more}`;
+        cause = first + more;
+        if (missedPiece || missedColumn) cause += `. The profile requires ${fmtMessage(clr)} mm of clearance`;
       } else {
         // Pairwise, and only against LATER doors — one warning per colliding pair, on
         // the earlier door. (Unchanged: the raise set must stay exactly what it was.)
@@ -121,11 +164,13 @@ export const swingObstructed: LintRule = {
        *  independent door ({@link swingsCollideAsIndependent}): it has left any latch it
        *  shared, and a double door it would form with a third door at one exact width is a
        *  coincidence the bisection must not land on. */
+      const offColumns = standing.clears(d.at, 2 * d.width, 2 + Math.ceil(Math.log2(Math.max(2, d.width))));
       const clearOf =
         (collide: typeof swingsCollide) =>
         (sw: DoorSwing | null): boolean =>
           sw !== null &&
           !near.some((f) => sectorIntersectsRect(sw, rectOf(f), clr)) &&
+          offColumns(sw) &&
           swings.every((o) => o.d === d || !sameStanding(d, o.d) || !collide(sw, o.s, clr));
       // A `double` door has a leaf on each jamb, so it has no other jamb to hang one on, and its
       // narrowing is not the single leaf's bisection: both remedies are a hinged door's alone.
@@ -140,17 +185,23 @@ export const swingObstructed: LintRule = {
       const derived = d.host !== null && isDerivedWall(ir.walls, d.host);
       const place = d._relation ? relationText(d._relation) : derived ? "at (x,y)" : "on <wall> at <pos>";
       const placeWidth = d._relation ? mm(d.width) : "<mm>";
+      // Repair runs with zero swing clearance. It cannot promise a shift for a near miss.
+      const movePiece = missedPiece
+        ? `, or move the furniture at least ${fmtMessage(clr)} mm from the swing`
+        : posts.length > 0 && hits.length === 0
+          ? ""
+          : `, or the obstruction — \`${CLI_NAME} repair\` computes the smallest clearing shift`;
       const diag: Diagnostic = {
         severity: "warning",
         code: "W_SWING_OBSTRUCTED",
         ...at(d),
-        message: `Door swing is obstructed — ${cause}.`,
+        message: `${clearanceOnly ? "Door swing clearance" : "Door swing is obstructed"} — ${cause}.`,
         hints: [
           ...(double
             ? []
             : [`Hang the leaf on the other jamb — \`hinge ${flipped}\`${flipClears ? " (this clears it)" : ""}.`]),
           `Open it to the other side of the wall — \`swing ${writtenSwing === "in" ? "out" : "in"}\`.`,
-          `Move the door along its wall (${d._relation ? "the position in " : ""}\`${place}\`), or the obstruction — \`${CLI_NAME} repair\` computes the smallest clearing shift.`,
+          `Move the door along its wall (${d._relation ? "the position in " : ""}\`${place}\`)${movePiece}.`,
           // Only a width strictly under the door's own, recomputed and proved clear, is
           // quoted; with no such width (not even 1 mm) the hint is left out.
           ...(narrowTo === null
@@ -167,12 +218,18 @@ export const swingObstructed: LintRule = {
           // The other door is named in the message by the rooms it joins; two doors between the
           // same rooms are told apart here, by id.
           ...(otherDoor === null ? [] : [`The door whose swing it meets is \`${otherDoor.id}\`.`]),
+          ...(posts.length === 0
+            ? []
+            : [
+                `${missedColumn ? "Check the clearance around" : "The leaf meets"} ${posts.length === 1 ? "column" : "columns"} ${posts.map((p) => `\`${p.column.id}\``).join(", ")}: whether a column can move is not in the plan.`,
+              ]),
         ],
         ...(flipClears ? fixesFrom(doorHingeFlipFix(d, flipped)) : {}),
       };
       // RM1.6b: a clearance of 0 asks nothing of the ruleset: the leaf meets the piece itself.
       out.push(clr > 0 ? cite(rules, "swingClearanceMm", diag) : diag);
     }
+    if (swings.length > 0) standing.file();
     return out;
   },
 };
@@ -213,8 +270,9 @@ export function passableDoorWidthMm(rules: LintContext["rules"]): number {
  * checks it against every width). That is why the caller does not grant the double-door
  * exemption here: with it, a narrowed leaf that happens to share a latch with a third door
  * is clear at that one width while the widths around it collide, and the bisection could
- * quote it. (The furniture half, `sectorIntersectsRect`, is a conservative heuristic, not an
- * exact test; this argument does not cover it.) The width returned is one that was TESTED,
+ * quote it. With positive clearance, the gap from a piece to the sector cannot decrease
+ * as the sector shrinks. The zero-clearance furniture test retains its original heuristic.
+ * The width returned is one that was TESTED,
  * never an extrapolation, and every narrower one is nested inside it — which is what the
  * hint's "or less" rests on.
  */

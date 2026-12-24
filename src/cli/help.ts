@@ -136,7 +136,7 @@ export function renderTopHelp(m: Manifest): string {
     "Global flags:",
     ...flagTable(m.globalFlags),
     "",
-    "Input '-' reads source from stdin.   Output '-' writes the artifact to stdout.",
+    "Where a command's input shows '-', it reads stdin.   Output '-' writes the artifact to stdout.",
     "Every command takes --json: the result on stdout, human messages on stderr — so an agent",
     "pipes stdout straight into a parser. Every JSON diagnostic carries its catalog `fix`.",
     exitCodeLine(m),
