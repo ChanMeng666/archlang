@@ -188,6 +188,12 @@ export { describe } from "./describe-full.js";
 // switcher must not each own a copy (a second copy is a second place to forget a
 // per-storey key, and that failure is silent — it reports the wrong floor's facts).
 export { describeLevel, PER_STOREY_OPTIONAL_KEYS } from "./describe.js";
+// `describeRooms(summary, ids)` narrows a summary to the named rooms and what touches them, the
+// filter behind `archlang describe --room` and the MCP `describe` tool's `room`.
+export { describeRooms } from "./describe/select-rooms.js";
+// `describeKeys(summary, keys)` keeps the named top-level fields and the envelope, the filter behind
+// `--select` and the tool's `select`; `unknownDescribeKey(keys)` finds a name no summary has.
+export { describeKeys, unknownDescribeKey } from "./describe/select-keys.js";
 // The opt-in derived facts `describe(src, { facts })` can add (`symmetry`, `syntax`).
 export { DESCRIBE_FACTS, MAX_WASTE_PCT } from "./describe.js";
 // The CLI and Playground use the same takeoff summary and CSV, including demolition rows.

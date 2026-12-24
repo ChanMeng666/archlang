@@ -68,6 +68,11 @@ const ASK: Record<Ask, string> = {
   "moved-on": "The choice changed meanwhile. Check it and try again.",
 };
 
+/** In place of a receipt that could not be made, or whose panel did not load. */
+export function NotCompared() {
+  return <p className="receipt">The comparison did not run here. Whether the agreement holds is not checked.</p>;
+}
+
 /**
  * What the next edit starts from. `send` hands the request to a host that takes context and says
  * whether it did; without it, or when it says no, the request is shown to copy instead.
