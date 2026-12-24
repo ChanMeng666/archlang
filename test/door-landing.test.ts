@@ -13,6 +13,7 @@ import {
   compile,
   completion,
   describe,
+  type ElementDef,
   format,
   impact,
   lint,
@@ -234,19 +235,16 @@ suite("a door on a stair landing: refused", () => {
     expect(errorsOf(mixed.replaceAll("st6.landing 2", "st6.landing 1"))).toEqual([]);
   });
 
-  it("a plugin that rebuilds the door keeps its landing, and one that freezes it is told", () => {
+  it("a plugin that rebuilds the door, frozen or not, keeps its landing", () => {
     const door = BUILTIN_REGISTRY.byKind.get("door")!;
-    const run = (keep: (d: ResolvedElement) => ResolvedElement) =>
-      compile(on(DOOR), {
-        noCache: true,
-        plugins: [{ ...door, resolve: (n, c) => keep(door.resolve(n, c)) }],
-      }).diagnostics.filter((d) => d.severity === "error");
-    expect(run((d) => ({ ...d }))).toEqual([]);
-    const s = describe(on(DOOR), { plugins: [{ ...door, resolve: (n, c) => ({ ...door.resolve(n, c) }) }] });
-    expect(s.doors![0]).toMatchObject({ on: { stair: "st6", landing: 1 }, sill: 1084.615 });
-    expect(run((d) => Object.freeze({ ...d })).map((d) => [d.code, d.message])).toEqual([
-      ["E_DOOR_LANDING", 'Door "front" on "st6.landing": a plugin froze the door before it could stand there'],
-    ]);
+    for (const keep of [(d: ResolvedElement) => ({ ...d }), (d: ResolvedElement) => Object.freeze({ ...d })]) {
+      const plugins = [{ ...door, resolve: (n, c) => keep(door.resolve(n, c)) } satisfies ElementDef];
+      expect(compile(on(DOOR), { noCache: true, plugins }).diagnostics).toEqual([]);
+      expect(describe(on(DOOR), { plugins }).doors![0]).toMatchObject({
+        on: { stair: "st6", landing: 1 },
+        sill: 1084.615,
+      });
+    }
   });
 
   it("a `window` and an `opening`, which stand on no landing, get no hint to", () => {

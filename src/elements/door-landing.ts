@@ -98,8 +98,6 @@ export const settleLanding: NonNullable<ElementDef["settle"]> = (el, own, diag) 
     hints: [hint],
   });
   const refuse = (why: string, hint: string): void => diag({ code: "E_DOOR_LANDING", ...say(why, hint) });
-  if (!Object.isExtensible(d))
-    return refuse("a plugin froze the door before it could stand there", "Return the door unfrozen from the plugin.");
   delete d._landing;
   const v = own.find((e): e is RStair => e.kind === "stair" && e.id === id);
   if (!v || !isBlockStair(v)) {

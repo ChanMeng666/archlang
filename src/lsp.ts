@@ -268,7 +268,9 @@ const within = (e: Expr, sp: Span, source: string): boolean => {
 };
 
 function analyze(source: string, registry: Registry): Analysis | undefined {
-  const { plan } = parse(source, registry);
+  // The parse memo is keyed by registry, and `compile()` uses the core's own built-in one: passing the
+  // documented copy would parse every version of the text twice.
+  const { plan } = registry === BUILTIN_REGISTRY ? parse(source) : parse(source, registry);
   if (!plan) return undefined;
   const tokens = lex(source).tokens;
   const ids = new Set<unknown>();
