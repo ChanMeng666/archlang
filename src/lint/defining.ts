@@ -17,7 +17,7 @@ import type { RFurniture, RRoom } from "../ir.js";
 import { verticalObstacles } from "../vertical.js";
 import type { LintContext, LintRule } from "./context.js";
 import { isCookingSurface, isWc } from "./clearance-measure.js";
-import { type PasteFailure, pasteFixture, pasteLandingRun, runRoom } from "./fixture-paste.js";
+import { type PasteFailure, pasteFixture, pasteLandingRun, placementsSpent, runRoom } from "./fixture-paste.js";
 import { distPointToRect } from "./measure.js";
 
 /**
@@ -165,7 +165,7 @@ export function withClearances(
   // the words `main` places; otherwise the failure says which of the three refused it.
   if (!("stmts" in main) && main.failure === "no-landing") {
     const run = landingRun(ctx, room, items);
-    if (!run) return main;
+    if (!run) return placementsSpent(ctx) ? { ...main, failure: "landing-unverified" } : main;
     const zone = items.some((i) => itemWords(i).some(isWc)) || ctx.furniture.some((f) => isWc(f.category));
     const was = pasteSetOf(ctx, room, items, null, false, true, false);
     const got = pasteSetOf(ctx, room, items, run, zone, true);
@@ -241,7 +241,9 @@ function pasteSetOf(
         placed = true;
         break;
       }
-      first ??= { footprint: fp, failure: paste.failure };
+      // A place left unchecked for a later word outweighs "no room" for an earlier one.
+      if (!first || (first.failure === "no-room" && paste.failure === "unverified"))
+        first = { footprint: fp, failure: paste.failure };
     }
     if (!placed)
       return {

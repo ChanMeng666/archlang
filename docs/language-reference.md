@@ -2504,7 +2504,7 @@ checks the rest in closed form; it never searches for a layout.
   `E_FACING_TRANSPOSED`. `facing` never moves the piece.
 - `clear front <mm>` and `clear sides <mm>` declare a depth to keep free in front, or along both
   edges beside the back. They draw nothing; `describe()` reports the measured free depth and lint
-  warns when a solid piece, a wall body or a door swing stands inside it
+  warns when a solid piece, a wall body, a door swing or a column stands inside it
   (`W_FURN_CLEAR_FRONT`, `W_FURN_CLEAR_SIDES`). Nothing has a default, and a catalogued
   clearance is a floor: a `clear front` shallower than it does not silence `W_FURN_CLEARANCE`.
 

@@ -17,6 +17,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
 import { controlContrast } from "../../e2e/control-contrast.js";
 // The playground's canonical decoder, run here in Node (Node ≥ 21.2 for deflate-raw; the
@@ -102,7 +103,16 @@ test("a plain page does not preload the galleries' unrelated permalinks", async 
     .split("\n")
     .find((line) => line.length > 45 && !/["\\]/.test(line))!;
   expect(marker).toBeTruthy();
-  expect((await initialScripts(examples)).some(({ text }) => text.includes(marker))).toBe(true);
+  const scripts = await initialScripts(examples);
+  expect(scripts.some(({ text }) => text.includes(marker))).toBe(true);
+  // A direct visit uses the lean module. Visible links prefetch the full one.
+  // Before DE.2 these were 111 KB and 128 KB gzip, respectively.
+  const lean = scripts.find(({ path }) => path.startsWith("/assets/examples.md.") && path.endsWith(".lean.js"));
+  expect(lean).toBeDefined();
+  const full = await body(lean!.path.replace(".lean.js", ".js"));
+  expect(gzipSync(lean!.text).length).toBeLessThan(120_000);
+  expect(gzipSync(full).length).toBeLessThan(140_000);
+  expect(fragments(full).size).toBe(0);
   const start = await body("/start");
   for (const { path, text } of await initialScripts(start)) {
     expect(text.includes(marker), path).toBe(false);
@@ -426,14 +436,7 @@ test.describe("the feature sheets on /examples", () => {
     0,
   );
 
-  // The /examples page hydrates 35 live compiles (docs-site/examples.md mounts that many <ArchLive>
-  // widgets), so each of the two tests below took 29 to 32 s in CI against Playwright's 30 s
-  // default, whether or not it waits on an image. A fixed budget, not a per-image formula (card
-  // DE.2 cuts the page's cost so the default fits again).
-  const SHEET_TEST_TIMEOUT_MS = 60_000;
-
   test("a sheet shows and opens the SAME plan", async ({ page }) => {
-    test.setTimeout(SHEET_TEST_TIMEOUT_MS);
     await page.goto("/examples");
     const cards = await page.locator(".card").all();
     expect(cards.length, "the sheet gallery must render every SheetGrid card").toBe(CARDS);
@@ -451,7 +454,6 @@ test.describe("the feature sheets on /examples", () => {
   });
 
   test("every sheet drawing renders", async ({ page }) => {
-    test.setTimeout(SHEET_TEST_TIMEOUT_MS);
     await page.goto("/examples");
     const imgs = page.locator(".card__art img");
     // one image per card, plus the extra storeys of each multi-storey card
@@ -471,7 +473,7 @@ test.describe("the feature sheets on /examples", () => {
             }
             return { total: els.length, blank };
           }),
-        { timeout: 45_000, message: "sheet images still without a drawing" },
+        { message: "sheet images still without a drawing" },
       )
       .toEqual({ total: CARDS + LEVEL_ART, blank: 0 });
   });
@@ -513,7 +515,6 @@ test.describe("the feature sheets on /examples", () => {
   test("each band of three lays out 3 across on desktop, 1 a row on a phone, and names wrap only at a dot", async ({
     page,
   }) => {
-    test.setTimeout(SHEET_TEST_TIMEOUT_MS);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/examples");
     const rows = page.locator(".sheets__row");
