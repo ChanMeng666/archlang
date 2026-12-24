@@ -18,7 +18,8 @@ import {
  * Knobs (card P4): a slider per top-level numeric `let` of the plan on screen, in the drawing's
  * lower-left corner. Moving one rewrites that one literal, recompiles, and keeps the result like an
  * edit (the drawing, the facts line, the `#z=` hash); a value that does not compile snaps back and
- * leaves the last good drawing. Untagged (no `@prod`): a deploy lag on the live site is no bug.
+ * leaves the last good drawing. Not `@prod`: a deploy lag on the live site is no bug. The case judged
+ * by the clock is `@alone` (ci.yml runs those one at a time).
  */
 
 const example = (name: string) =>
@@ -197,10 +198,9 @@ test.describe("knobs", () => {
     await expect(page.locator(".cm-content")).toContainText("let LIVING = 5000");
   });
 
-  test("dragging a knob on Hillside Villa at 4× CPU holds the page for no task over 100 ms, and the last value's drawing wins", async ({
-    page,
-    browser,
-  }) => {
+  test("dragging a knob on Hillside Villa at 4× CPU holds the page for no task over 100 ms, and the last value's drawing wins", {
+    tag: "@alone",
+  }, async ({ page, browser }) => {
     // Card MP8: a moving knob's compile runs in the worker, as an edit's does (card MP6).
     test.setTimeout(180_000);
     // Hillside Villa names no number of its own: one `let` for its front door's width makes a knob

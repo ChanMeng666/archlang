@@ -1091,13 +1091,28 @@ jobs:
       - name: Run E2E specs
         if: env.FULL_CI == 'true'
         # The specs come before `--project=`: `--project` is variadic and would read them as project names.
-        run: npx playwright test -c playground ${{ matrix.specs }} --project=chromium
+        run: npx playwright test -c playground ${{ matrix.specs }} --project=chromium --grep-invert=@alone
+
+      # The cases that judge the page by the clock are tagged `@alone`: beside the step above's second
+      # worker they read 101 to 123 ms against 100 with no change behind it. Here one browser runs at a
+      # time, under the same limit. No spec list, so a tagged case in any shard's spec runs here.
+      - name: Run the @alone specs, one at a time
+        if: env.FULL_CI == 'true' && matrix.shard == 2
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: ${{ github.workspace }}/playground/playwright-report-alone
+          PLAYWRIGHT_HTML_REPORT: ${{ github.workspace }}/playground/playwright-report-alone
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ github.workspace }}/playground/test-results-alone/results.json
+        run: >-
+          npx playwright test -c playground --project=chromium --grep=@alone --workers=1
+          --output=${{ github.workspace }}/playground/test-results-alone
 
       # A retry keeps the step above green; this one reads its JSON report and annotates every case
       # that passed only on the retry. Warning only here; nightly's e2e-prod fails on one.
       - name: Flaky tests
         if: ${{ always() && env.FULL_CI == 'true' }}
-        run: node scripts/playwright-flaky.mjs playground/test-results/results.json
+        run: >-
+          node scripts/playwright-flaky.mjs playground/test-results/results.json
+          ${{ matrix.shard == 2 && 'playground/test-results-alone/results.json' || '' }}
 
       - name: Upload Playwright report
         if: failure()
@@ -1106,7 +1121,9 @@ jobs:
           name: playwright-report-chromium-${{ matrix.shard }}
           path: |
             playground/playwright-report
+            playground/playwright-report-alone
             playground/test-results
+            playground/test-results-alone
           retention-days: 7
           if-no-files-found: ignore
 

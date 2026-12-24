@@ -97,6 +97,31 @@ describe.each(SITES)("$job", ({ job, site }) => {
     expect(block).toContain(["/", shards.size, "\n"].join(""));
   });
 
+  it("leaves out no tagged case but the playground's `@alone`, which one shard runs whole, one at a time", () => {
+    const run = block.split("\n").find((l) => /^ {8}run: npx playwright test\b/.test(l)) ?? "";
+    const left = [...run.matchAll(/--grep(?:-invert)?=(\S+)/g)].map((m) => m[0]);
+    if (site !== "playground") {
+      expect(left).toEqual([]);
+      expect(block).not.toContain("@alone");
+      return;
+    }
+    expect(left).toEqual(["--grep-invert=@alone"]);
+    const step = /- name: Run the @alone specs[^\n]*\n([\s\S]*?)\n\n/.exec(block)?.[1] ?? "";
+    const shard = Number(/ if: env\.FULL_CI == 'true' && matrix\.shard == (\d+)\n/.exec(step)?.[1]);
+    expect(shards.has(shard)).toBe(true);
+    // The whole command: a spec list or a second worker here would lose a case, or the quiet it needs.
+    expect(/run: >-\n([\s\S]*)$/.exec(step)?.[1]?.trim().split(/\s+/).join(" ").replace("$", "")).toBe(
+      "npx playwright test -c playground --project=chromium --grep=@alone --workers=1 " +
+        "--output={{ github.workspace }}/playground/test-results-alone",
+    );
+    // A case that reads the browser's long tasks is judged by the clock, so it carries the tag.
+    for (const spec of specs) {
+      const src = readFileSync(resolve(ROOT, site, spec), "utf8");
+      const clocked = src.split(/\n(?= *test\()/).filter((c) => c.includes('type: "longtask"'));
+      for (const c of clocked) expect(c.slice(0, 300), `${spec}: a long-task case without @alone`).toContain("@alone");
+    }
+  });
+
   it("no listed path is a substring of another's (a filter matches by substring)", () => {
     for (const a of specs) for (const b of specs) if (a !== b) expect(b.includes(a), `${a} in ${b}`).toBe(false);
   });

@@ -4717,11 +4717,13 @@ plan "E" {
 
 <a id="rm9-464"></a>
 
-### RM9.464 · 平屋面写不了高度，整层平顶的写法被拒（#2062、#1732） — `parked`（整层平顶已合，#2247；平屋面高度只有设计稿，要不要做等所有者） · P3 · 先出设计稿，0.5 日 · opus · 依赖无；`[语法]`
+### RM9.464 · 平屋面写不了高度，整层平顶的写法被拒（#2062、#1732） — `todo`（整层平顶已合，#2247；平屋面高度按 RM-D416 做，未开工） · P3 · 0.5 日 · opus · 依赖无；`[语法]`
 
 SunboX 复测时提的两处。(1) [#2062](https://github.com/ChanMeng666/archlang/issues/2062#issuecomment-8007600893)：女儿墙后的平屋面落在层高处，写不了别的高度；对方现在用 `rise up pitch 1 eaves 3700`。这是文档写明的行为，不是缺陷。(2) [#1732](https://github.com/ChanMeng666/archlang/issues/1732)：`ceiling 2240 flat 2240` 被 `E_ROOF_CEILING` 拒绝，写 2239 就可以；对方说这条不重要。
 
 **要做。** 设计稿比较写法，算好 `spec.llm.md` 的字数；第 (2) 处若只是放宽相等，可单独先做。新语法等所有者看过再实施。
+
+**所有者已定（[RM-D416](rulings.md#rm-d416)）。** 写法 A：`roof polygon … eaves <mm>`，高度是屋面板的顶面。实施照设计稿的 “Who must change”，并去掉设计稿里 “For the owner” 的两问。
 
 <a id="rm9-465"></a>
 

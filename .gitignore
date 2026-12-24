@@ -12,6 +12,8 @@ playground/test-results/
 playground/playwright-report/
 playground/test-results-engines/
 playground/playwright-report-engines/
+playground/test-results-alone/
+playground/playwright-report-alone/
 playground/blob-report/
 docs-site/test-results/
 docs-site/playwright-report/

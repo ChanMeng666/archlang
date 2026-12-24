@@ -751,7 +751,9 @@ the owner's decision.
 
 ### DE.2 · Cut the /examples page's cost so its sheet tests fit the default timeout — `todo`
 
-DE.1 only gives the two sheet tests a 60 s budget. The page still hydrates 35 live `<ArchLive>` compiles before a test can act. Lazy-hydrate the widgets (on visible) or give the sheet grid a lighter page, then remove `SHEET_TEST_TIMEOUT_MS` from `docs-site/e2e/homepage-links.spec.ts`. **Gate:** both tests pass at the default 30 s with the same assertions.
+DE.1 only gives the two sheet tests a 60 s budget. The page still hydrates 35 live `<ArchLive>` compiles before a test can act. Lazy-hydrate the widgets (on visible) or give the sheet grid a lighter page, then remove `SHEET_TEST_TIMEOUT_MS` from `docs-site/e2e/homepage-links.spec.ts` and `HEAVY_TIMEOUT_MS` from `page-pictures.spec.ts`. **Gate:** those tests pass at the default 30 s with the same assertions.
+
+**Measured 2026-12-24.** The widgets now hydrate near the viewport, and the page is still slow: the served HTML itself is 7.3 MB (76,000 elements, 40,000 of them highlighter spans, plus 0.6 MB of `#z=` links) and makes about 207,000 nodes. In Chrome at 4x CPU it takes 14 s before a test can act (layout 4.6 s, style 3.1 s, script 0.8 s); `content-visibility: auto` on the widgets brings 11 s, so the markup has to shrink. Five CI cases on this page have a median of 20 to 31 s each, over two minutes of every docs-site run, and `page-pictures` went red on it with no change behind it (#2257).
 
 ## Found while redrawing the showcase
 

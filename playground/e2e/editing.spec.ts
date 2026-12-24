@@ -166,9 +166,9 @@ test.describe("compiling in a worker", () => {
   const firstSpan = async (page: Page) =>
     Number(((await page.locator(".pz-stage svg [data-span]").first().getAttribute("data-span")) ?? "").split(":")[0]);
 
-  test("typing 20 characters into Hillside Villa holds the page for no task over 100 ms, and the last edit's drawing wins", async ({
-    page,
-  }) => {
+  test("typing 20 characters into Hillside Villa holds the page for no task over 100 ms, and the last edit's drawing wins", {
+    tag: "@alone",
+  }, async ({ page }) => {
     test.setTimeout(120_000);
     const villa = example("hillside-villa");
     await gotoEdit(page);
