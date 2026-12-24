@@ -10,6 +10,9 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
+ * Taken: RM9.460 on d62fe01a2, same 351 inputs. Resolution steps are unchanged.
+ * examples/materials.arch — RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 78bd9794)
+ * test/plans/plan-soundness/audits/first-contact-plans/4-cafe.arch — RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was b2be6f0f)
  * Taken: RM9.424 on main 7edd65b6, same 351 inputs. Checked again by the generator with trains to #2254 and #2207 merged: these two rows and no other. The corner of two walls is mitred: only the drawings move. Resolution steps are unchanged.
  * examples/materials.arch (was f32605a2)
  * test/plans/plan-soundness/audits/first-contact-plans/4-cafe.arch (was cf485d64)
@@ -305,7 +308,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/materials.arch",
-    "78bd97946b3d62bdbc3e45e714c60c8a9abfcdd3e2977a138b6cf19515e4a419",
+    "e1402ca03c1d43e96cc4dc954ee6b73eca3e41a08ea29262051b848ae407a9cc",
     687,
   ],
   [
@@ -1920,7 +1923,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/4-cafe.arch",
-    "b2be6f0f0fc61013437dd3ec7b6c0f31ea13ee4959aebd0840f4ba4ad50888dc",
+    "510a98d54828f2ef6c9970d4310786021b43d09c762402258552b6504b051df6",
     1813,
   ],
   [

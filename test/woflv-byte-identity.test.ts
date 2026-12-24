@@ -60,7 +60,7 @@ const BASELINE: [string, string][] = [
   ["e9d442943f8de96020fe850f0a18273c313fe413d04fe47e39e0adad7ba1f055", "examples/laneway-house.arch"],
   // RM9.299: fridge redrawn (was 32ab5139)
   ["696f1722432bcbc174862cb04eefa0e3cb99e2bf4edbe67a2c83912777bb55cb", "examples/library.arch"], // RM9.367: remove duplicate R8000 and φ16000 (was 8e87a154)
-  ["8b0d689b0fa943c581c5eff53c7ee7dcbad27426a871890c95bc0c1df247ed5e", "examples/materials.arch"], // RM9.424: the corner of two walls is mitred (was 6683dfe6)
+  ["dc9ab6b35dfcf3cbb45ce5c8afdf868c9d7fefde338ca34ff606706af7455774", "examples/materials.arch"], // RM9.424: the corner of two walls is mitred (was 6683dfe6); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 8b0d689b)
   ["71f6e729f30fc682ac207b59f2cc05e7082e75ec1d2105721eb6d4c1f6d8a6fb", "examples/museum-wing.arch"],
   ["fa23c2224b1946a3a2131b8aa3dd1b50e8812f7e6c59faaef342eeb56c3de85a", "examples/museum-wings.arch"],
   ["a2dd4459624f5c28cab0b5330d9d80d751fdde7497965cf519d1e28055ec6036", "examples/museum.arch"],
