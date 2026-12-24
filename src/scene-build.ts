@@ -112,7 +112,7 @@ import {
   sheetTableNodes,
 } from "./sheet-tables.js";
 import { openingRows, openingTagNodes } from "./opening-schedule.js";
-import type { circulationOverlayNodes } from "./overlays/circulation.js";
+import { circulationOverlayNodes } from "./overlays/circulation.js";
 import { captionForPlan } from "./describe/caption.js";
 import type { RoomBox } from "./analyze.js";
 import { pointInRoomBox, roomBox } from "./analyze.js";
@@ -1296,15 +1296,8 @@ export function planTheme(ir: ResolvedPlan, opts: CompileOptions, runtime: Runti
  * `--overlay circulation` is walked as a storey no shaft reaches; `compile().pages` passes each
  * page the building's arriving runs (M.4), and is the page `describe()` measures.
  */
-export function toScene(
-  plan: ResolvedPlan,
-  opts: CompileOptions = {},
-  runtime: Runtime = BUILTIN_RUNTIME,
-  /** What draws `overlays: ["circulation"]` ({@link drawScene}); the package's `toScene`
-   *  (`src/to-scene.ts`) hands it in, and `lint()`'s own drawing asks for no overlay. */
-  walks?: typeof circulationOverlayNodes,
-): Scene {
-  return drawScene(plan, opts, runtime, undefined, undefined, undefined, walks);
+export function toScene(plan: ResolvedPlan, opts: CompileOptions = {}, runtime: Runtime = BUILTIN_RUNTIME): Scene {
+  return drawScene(plan, opts, runtime, undefined);
 }
 
 /**
@@ -1325,9 +1318,6 @@ export function drawScene(
   /** An accessible page's `<desc>` on a plan of two or more storeys, which reads the whole
    *  building (`levelCaptions`, RM9.2); absent, the storey's own caption. */
   caption?: string,
-  /** What draws `overlays: ["circulation"]` (`src/overlays/circulation.ts`); without it the overlay is
-   *  not drawn. Handed in, so the playground's compiler chunk does not carry it (RM9.469). */
-  walks?: typeof circulationOverlayNodes,
 ): Scene {
   // The storey as drawn (B3a): every wall, a `status demolish` one included, which is lowered in
   // a call of its own and drawn dashed (B3b). What the sheet MEASURES (the room schedule's net
@@ -1875,9 +1865,9 @@ export function drawScene(
   // Opt-in diagnostic overlays (ADR 0008): appended AFTER all nodes and after chrome
   // layout, so the default Scene (no overlays) is byte-identical and the overlay never
   // shifts the page or chrome. Off by default — never on the shipped-SVG path.
-  if (walks && opts.overlays?.includes("circulation")) {
+  if (opts.overlays?.includes("circulation")) {
     // The walks describe() measures: the plan after the demolition (B3b).
-    for (const pushed of walks(plan, theme, sizes, arrivals)) nodes.push(pushed);
+    for (const pushed of circulationOverlayNodes(plan, theme, sizes, arrivals)) nodes.push(pushed);
   }
 
   const scene: Scene = {

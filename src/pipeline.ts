@@ -23,7 +23,6 @@ import { levelCaptions } from "./describe/caption.js";
 import { buildingArrivals } from "./describe/verticals.js";
 import { DEFAULT_TOL } from "./analyze/rooms.js";
 import { type CompileWork, newCompileWork } from "./compile-work.js";
-import type { circulationOverlayNodes } from "./overlays/circulation.js";
 import { offerScene } from "./scene-memo.js";
 import { drawBudgetDiagnostic } from "./draw-budget.js";
 import {
@@ -155,8 +154,7 @@ export type StoreyLayer = (
 /**
  * One compile, uncached, without the error card; `work`, when given, counts the drawing's work
  * (see {@link compileWork}); `layer`, when given, draws over every storey ({@link StoreyLayer}); `iso`, when
- * given, draws `opts.view`'s axonometric, and without it `opts.view` is ignored (RM9.447); `walks`, when given,
- * draws the circulation overlay, and without it that overlay is ignored (RM9.469). `opts.onError` is not read here: a plan with an error has
+ * given, draws `opts.view`'s axonometric, and without it `opts.view` is ignored (RM9.447). `opts.onError` is not read here: a plan with an error has
  * `svg === ""`, as it has when `onError` is unset. `compileUncached` (`compile-uncached.ts`) is
  * this result with `onError: "svg"`'s card drawn into `svg` (card 3.19: in a module of its own, so
  * a bundle which never asks for the card, the playground's compiler chunk, `src/compile-path.ts`,
@@ -168,7 +166,6 @@ export function compileUncachedWithoutErrorCard(
   work?: CompileWork,
   layer?: StoreyLayer,
   iso?: typeof toIso,
-  walks?: typeof circulationOverlayNodes,
 ): CompileResult {
   // Per-call registry (built-ins + plugins) and runtime — fresh each compile, no
   // global mutation. Absent plugins/backend collapse to the built-in behavior.
@@ -248,8 +245,7 @@ export function compileUncachedWithoutErrorCard(
     } else if (resolved.levels.length > 0) {
       // The circulation overlay walks a storey a shaft reaches from the runs that arrive on it, as
       // `describe()` does (M.4): a building fact, read only when that overlay is asked for.
-      const arrivals =
-        walks && opts.overlays?.includes("circulation") ? buildingArrivals(resolved.levels, DEFAULT_TOL) : null;
+      const arrivals = opts.overlays?.includes("circulation") ? buildingArrivals(resolved.levels, DEFAULT_TOL) : null;
       // An accessible page's `<desc>` states the building's figures (RM9.2), so it reads every
       // storey: one storey summary each, as each page's own caption ran. Such a Scene is not a
       // function of its storey alone, so it is never offered to the Scene memo.
@@ -259,14 +255,14 @@ export function compileUncachedWithoutErrorCard(
           : undefined;
       pages = resolved.levels.map((l, i) => {
         drawStorey(l.level);
-        const s = drawScene(l.ir, opts, runtime, work, arrivals?.get(l.level) ?? [], captions?.[i], walks);
+        const s = drawScene(l.ir, opts, runtime, work, arrivals?.get(l.level) ?? [], captions?.[i]);
         if (!captions) offerScene(l.ir, opts, runtime, s);
         return { level: l.level, ...(l.name !== undefined ? { name: l.name } : {}), svg: renderPage(i, s), scene: s };
       });
       scene = pages[0]!.scene;
       svg = pages[0]!.svg;
     } else {
-      scene = drawScene(resolved.ir, opts, runtime, work, undefined, undefined, walks);
+      scene = drawScene(resolved.ir, opts, runtime, work);
       // `lint()` reads this storey's annotated Scene; it keeps a copy when it has asked for one.
       offerScene(resolved.ir, opts, runtime, scene);
       svg = renderPage(0, scene);
