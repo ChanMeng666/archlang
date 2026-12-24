@@ -569,7 +569,7 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   let remembered: Remembered | undefined;
   /** The tab holds the record of the current choice, so its other cards can see it. */
   let kept = false;
-  /** The host was handed a note from this card, or the tab remembers one: it may hold it still. */
+  /** The host was handed a note from this card, or the tab remembers a click in one: it may hold an earlier choice still. */
   let mayHold = false;
   /** Bumped by every click that changes the choice: an answer for an older one says nothing. */
   let turn = 0;
@@ -615,7 +615,9 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     const on = versionOnShow();
     const chosen = on !== undefined && choice !== undefined && sameVersion(on.ref, choice.ref);
     use.hidden = !on;
-    use.setAttribute("aria-pressed", String(chosen));
+    // Not a toggle: pressing it again renews the choice, and only "Cancel the choice" takes it back.
+    if (chosen) use.setAttribute("aria-current", "true");
+    else use.removeAttribute("aria-current");
     unuse.hidden = !choice && !remembered?.ref;
     nextCopy.hidden = !choice;
     let from = "No version is chosen in this viewer for the next edit.";
@@ -634,7 +636,8 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
           : `Another version was chosen in this browser tab (${when}). It is not in this card. Which version should the next edit start from?`;
     }
     nextFrom.textContent = from;
-    next.hidden = !on && !choice && !remembered?.ref;
+    // What was last said (a cancellation the chat may not have taken) stays readable with nothing to choose.
+    next.hidden = !on && !choice && !remembered?.ref && nextSays.textContent === "";
   }
 
   /** Hand the host one note, on a click. "none" when it takes none, "failed" when it refused or did not answer. */
@@ -751,12 +754,12 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     telling = false;
     choice = undefined;
     remembered = latest;
-    if (latest.ref) mayHold = true;
+    mayHold = true;
     showRequest();
     refreshNext();
   });
   remembered = recall();
-  mayHold = remembered?.ref !== undefined;
+  mayHold = remembered !== undefined; // a cancellation too: the chat may have refused it
   refreshNext();
 
   return {

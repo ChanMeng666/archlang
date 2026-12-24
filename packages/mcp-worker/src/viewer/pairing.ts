@@ -25,7 +25,8 @@
  *
  * A result is confirmed here and nowhere else. The hash identifies bytes and grants nothing. It leaves
  * the page only with a choice the person made (`choice.ts`): in the note to the host, in the request
- * they copy, and in the tab's own record. The text the viewer offers is always the input's own (never anything read
+ * they copy, and in the tab's own record; its first 8 characters also name a saved `.arch` file
+ * (`download.ts`). The text the viewer offers is always the input's own (never anything read
  * back from the drawing).
  */
 
