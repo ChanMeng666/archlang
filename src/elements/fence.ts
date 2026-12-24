@@ -99,16 +99,6 @@ export const fence: ElementDef = {
   keyword: "fence",
   // `set` applies no bare word to this kind: its resolver reads nothing from `ctx.defaults`.
   setWords: {},
-  doc: "A boundary fence: a posted line on the ground. Not a wall — it hosts nothing.",
-  params: [
-    {
-      name: "style",
-      type: FENCE_STYLES.join("|"),
-      optional: true,
-      default: FENCE_STYLES[0],
-      doc: "How it draws: dense ticks, a double line, or posts on a single rail.",
-    },
-  ],
 
   parse(ctx: ParseCtx): FenceNode {
     const kw = ctx.eatKeyword("fence");

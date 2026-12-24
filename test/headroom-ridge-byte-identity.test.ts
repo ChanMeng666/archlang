@@ -46,7 +46,8 @@ const ATTIC = 3;
 const ON: [string, string][] = [
   ["inline:gable-attic", "febf7909045a4a26acb56c2e2a005b2e0afbe08d4c0c023dce7c26e44d65a40d"],
   // RM9.314 (owner ruling RM-D343): the hall's floor under the wing's lining goes to the 2 m band (11.93 to 7.21 m² under it), the 2.00 m line turns at the wing, the wing's ridge ends at its valleys (was 3a0657aa)
-  ["inline:wing-attic", "d2b527f82f4c0045132ef833b9e08d9b8bcff711c72ab5881e60b617046a38fc"],
+  // RM9.475 (owner decision on #2270): the attic reads the wing's roof too, so 0.44 m² of it goes to the 1 m band (19.97 to 20.42 m²) and its 1 m line turns at the wing; nothing else moves (was d2b527f8)
+  ["inline:wing-attic", "ecb7230f5211b34f2ecaa51235976f1ecf82ac5ea3d86780c27f26d4ae810b60"],
   ["inline:section-attic", "89c9e5e282c6452c13723b3d31ff452ff9162334e40b18a486a76a9f9e0233ec"],
   ["inline:low-attic", "7db56388b0a6cc392b03ec6e398bc55a581c6a6f17fa475b1e21c013bd7b63bf"],
   // RM9.200 wide rule: each room with no lining on a storey with no measured headroom is named (was f0da9476)
@@ -58,7 +59,8 @@ const ON: [string, string][] = [
 const WITHOUT_RIDGES: [string, string][] = [
   ["inline:gable-attic", "c511c50dc302a6d2264d4d54ee8eac2b1a9d4767809faff38508db55ac3c2a10"],
   // RM9.314: the lower storey's page and facts, as above; the attic's own do not move (was 9c3dd931)
-  ["inline:wing-attic", "3b7322522610003dc3ac53a82d35b98c0f4153721b18a6332b285f8febae3712"],
+  // RM9.475 (owner decision on #2270): the attic reads the wing's roof too, so 0.44 m² of it goes to the 1 m band (19.97 to 20.42 m²) and its 1 m line turns at the wing; nothing else moves (was 3b732252)
+  ["inline:wing-attic", "b4bfea641fecf131c3667a6dc5ea3a09147b5987e72c77f6073eed9252996261"],
   ["inline:section-attic", "9b0231e5a4777bd4d0358f2864f52f0d1421458f960cd15f225ea5f9ef7d184a"],
   ["inline:low-attic", "bb354cd2f5174242c609b58b2dab3cf26ecf4d297a5e10822b51663071e49a50"],
   // RM9.200 wide rule: each room with no lining on a storey with no measured headroom is named (was af0af36d)

@@ -1,16 +1,17 @@
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
 
-  // The VitePress docs site, served as static assets by a Worker with NO script.
-  // `main` is deliberately absent: with no code to invoke, every request is a
-  // static-asset request, which Cloudflare bills at zero and exempts from the
-  // free plan's 100,000-requests/day Worker cap.
+  // Serve VitePress assets first. No worker-first routes or navigation override:
+  // hits and browser navigations stay free. Other misses can invoke the script
+  // (metered). Only a missing script's Cache-Control may change (ADR 0034).
   //
   // The NAME is the npm workspace / historical project identifier, NOT the URL —
   // the custom domain is attached on top of it and is fully decoupled from it.
   // See docs/hosting-and-domains.md; never rename this to match the domain.
   "name": "archlang-docs",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-09-05",
+  "observability": { "enabled": false },
 
   // The apex is the only public host. workers.dev is off so the site is not also
   // reachable — and indexable, robots.txt says `Allow: /` — at a second origin.
@@ -20,6 +21,7 @@
     // Built by `npm run docs:build` from the repo root (core first, then the
     // site — sync-docs.mjs hard-exits if dist/ is missing).
     "directory": ".vitepress/dist",
+    "binding": "ASSETS",
 
     // The equivalent of Vercel's `cleanUrls: true` + `trailingSlash: false`:
     // VitePress emits `guide.html` and links to `/guide`, so `/guide` must serve
