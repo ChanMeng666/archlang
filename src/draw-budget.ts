@@ -44,7 +44,7 @@ import {
   roomScheduleFromAreas,
 } from "./sheet-tables.js";
 import { openingCount, TAG_PRIMITIVES } from "./opening-schedule.js";
-import { siteBoundaryNodes } from "./site.js";
+import { siteBoundaryNodes } from "./site-boundary.js";
 import { netAreaWorkUnits } from "./analyze/net-area.js";
 import { boardsLegendFields, floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { PLAIN_SHEET_TEXT } from "./sheet-text.js";

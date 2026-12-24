@@ -11,6 +11,8 @@ import {
   validateScene3D,
   walkBuilding,
 } from "../src/index.js";
+import { collectMesh } from "../src/mesh/build.js";
+import { sectionView } from "../src/section/view.js";
 import { RoofCuts } from "../src/mesh/roof.js";
 import { checkShells } from "../src/node.js";
 import { doorLeaves } from "../src/replay/leaves.js";
@@ -465,5 +467,70 @@ describe("walking through the threshold", () => {
     expect(out.position[2]).toBeCloseTo(-100);
     expect(out.position[1]).toBe(3912.5);
     expect(controls.update(climbing, true, true, 210).moving).toBe(true);
+  });
+});
+
+// Design §3.5 (RM9.482). Read the solids already cut by the adapter and the slab
+// builder, including the part of the threshold between the void and the outside.
+describe("a section and an elevation through the landing door", () => {
+  const front = house(DOOR).replaceAll(
+    "datum level 0",
+    "datum level 0\n  site { ground -1350 }\n  section A (9430,-1000)->(9430,9000) look east",
+  );
+  const sill = 1_084_615;
+  const floor = 2_350_000;
+  const head = 3_184_615;
+  const section = { kind: "section", look: "right", at: 9430000 } as const;
+  const north = { kind: "elevation", look: "down" } as const;
+
+  it("cuts wall, then one door, then wall without a slab or a line at either slab face", () => {
+    const view = sectionView(collectMesh(sceneOf(front)), section);
+    const across = (z: number) =>
+      view.bands.find((b) => b.z0 <= z && z < b.z1)?.cells.find((c) => c.u0 < 150000 && c.u1 > 150000);
+    expect(sill - floor).toBe(-1265385);
+    expect(head - floor).toBe(834615);
+    expect(across(sill - 1)).toMatchObject({ key: "L-1/wall:n", cut: true });
+    for (const z of [sill, floor - 200000, floor - 1, floor, head - 1]) {
+      expect(across(z)).toMatchObject({ key: "L-1/door:front", cls: "secondary", cut: true });
+    }
+    expect(across(head)).toMatchObject({ key: "L0/wall:n", cut: true });
+    const through = view.lines.filter((l) => l.u0 < 150000 && l.u1 > 150000 && l.z0 >= sill && l.z0 <= head);
+    expect(through.map((l) => l.z0)).toEqual([sill, head]);
+    expect(drawView(front, { kind: "section", at: "A" }, { world: WORLD }).ok).toBe(true);
+  });
+
+  it("shows one leaf and lining above the street without a storey line across the door", () => {
+    const view = sectionView(collectMesh(sceneOf(front)), north);
+    const middle = view.bands.flatMap((b) =>
+      b.cells.filter((c) => c.u0 < -9430000 && c.u1 > -9430000 && b.z0 >= sill && b.z1 <= head),
+    );
+    expect(new Set(middle.map((c) => c.key))).toEqual(new Set(["L-1/door:front", "L-1/door:front:lining"]));
+    expect(
+      view.lines.filter(
+        (l) => l.u0 < -8925000 && l.u1 > -9935000 && l.z0 === l.z1 && (l.z0 === floor || l.z0 === floor - 200000),
+      ),
+    ).toEqual([]);
+    const sheet = drawView(front, { kind: "elevation", side: "top" }, { world: WORLD });
+    if (!sheet.ok) throw new Error(sheet.refusal.message);
+    expect(sheet.svg).toContain("±0.000 EG");
+    expect(sheet.notes.some((n) => n.en.includes("drawn too low"))).toBe(false);
+  });
+
+  it.each([
+    { name: "no well", well: "", blocked: true },
+    { name: "a 1 mm strip of slab", well: WELL.replaceAll("2260x3260", "2259x3260"), blocked: true },
+    { name: "one full well", well: WELL, blocked: false },
+    {
+      name: "two adjacent voids",
+      well: "void id=v at (8300,300) size 1000x3260\n    void id=q at (9300,300) size 1260x3260",
+      blocked: false,
+    },
+  ])("shows the actual slab and its warning in section A with $name", ({ well, blocked }) => {
+    const src = front.replaceAll(WELL, well);
+    const v = sectionView(collectMesh(sceneOf(src)), section);
+    const band = v.bands.find((b) => b.z0 <= floor - 1 && floor - 1 < b.z1)!;
+    const cell = band.cells.find((c) => c.u0 < 150000 && c.u1 > 150000);
+    expect(cell?.key).toBe(blocked ? "L0/slab:slab" : "L-1/door:front");
+    expect(v.assumptions.some((a) => a.rule === "landing-door-slab-crosses")).toBe(blocked);
   });
 });
