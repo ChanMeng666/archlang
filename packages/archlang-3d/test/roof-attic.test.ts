@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, drawView, type Mesh3D, type MeshNode, validateScene3D } from "../src/index.js";
 import * as slab from "../src/mesh/slab.js";
-import { wideParts } from "../src/mesh/flat-roof.js";
+import * as flatRoof from "../src/mesh/flat-roof.js";
 import { roofPlan, roofPlanLooks } from "../src/roofplan/plan.js";
 import { overlapArea } from "../src/scene3d/overlap.js";
 import type { Assumption } from "../src/scene3d/types.js";
@@ -133,7 +133,7 @@ describe("the assumed slab stays over walls keeping storey height", () => {
     const cuts = new SlabCuts();
     const omit = vi.fn();
     const charge = vi.spyOn(cuts, "charge").mockImplementation((n) => n !== (outer.length + inner.length) ** 2);
-    expect(wideParts({ outer, holes: [inner] }, cuts, omit)).toBeNull();
+    expect(flatRoof.wideParts({ outer, holes: [inner] }, cuts, omit)).toBeNull();
     expect(charge).toHaveBeenLastCalledWith(64);
     expect(omit).not.toHaveBeenCalled();
   });
@@ -354,18 +354,27 @@ describe("wall joints after the roof cut", () => {
     expect(areas(node(mesh, "L3/wall:ch"))).toEqual([187200]);
   });
 
-  it("does not start the next joint on an exhausted scene allowance", () => {
-    const result = adaptPlan(attic(plain, gables + south + chimney));
+  it("keeps the plan join if the allowance runs out after the footprint cut", () => {
+    const walls = gables + south + chimney;
+    const result = adaptPlan(attic(plain, walls));
     if (!result.ok) throw new Error(result.refusal.message);
     const levels = result.scene.levels;
+    // Put back the uncut plan walls so a partial write would be visible.
+    const uncut = built(attic(plain, walls, 2620)).scene.levels[1]!.walls;
+    expect(levels[1]!.walls).not.toEqual(uncut);
+    levels[1]!.walls = uncut;
     const before = structuredClone(levels);
     const cuts = new SlabCuts();
-    cuts.charge(MAX_SLAB_CUT_WORK);
+    // Enough for the footprint, short of the body. Neither can be committed alone.
+    cuts.charge(MAX_SLAB_CUT_WORK - 4_500);
+    const cut = vi.spyOn(cuts, "cut");
     const ledger: Assumption[] = [];
     expect(roofJoints(levels[1]!, levels, result.storeys[1]!.ir.walls, 1, ledger, cuts)).toBeUndefined();
+    expect(cut.mock.results.map((r) => r.value)).toEqual([expect.objectContaining({ under: expect.any(Array) }), null]);
+    expect(cuts.refused).toBeGreaterThan(0);
     expect(levels).toEqual(before);
     expect(ledger).toMatchObject([{ rule: "roof-joint-cut-unresolved", value: "joint check exceeds geometry budget" }]);
-  }, 30_000);
+  });
 
   for (const run of [south, south.replace("(0,7000)", "(0,7000) arc (4500,7000) radius 50000")])
     it(`a third owner cannot make a zero-height ${run.includes("arc") ? "curved" : "straight"} wall warn`, () => {
@@ -508,6 +517,34 @@ describe("rooms beside a roof over part of a storey (card RM9.471)", () => {
   const flatOf = (mesh: Mesh3D) => mesh.nodes.find((n) => n.key === "L1/roof:roof");
   const over = (mesh: Mesh3D, x: number, y: number) =>
     flatOf(mesh)?.shells.some((s) => inside(s, [x * 1000, 2_700_000, y * 1000])) ?? false;
+
+  for (const [name, source, kept] of [
+    ["default", storeyHouse(inset), [10200 * 6200 - 2000 * 4000]],
+    ["beside", beside(ANNEXE), [3500 * 4000, 1_280_000]],
+  ] as const)
+    it(`keeps the cut ${name} slab when checking its width runs out of work`, () => {
+      const control = node(built(source).mesh, "L1/roof:roof");
+      const width = flatRoof.wideParts;
+      const deny = vi.spyOn(flatRoof, "wideParts").mockImplementation((p, cuts, omit) => {
+        // Refuse the width reservation alone. The main cut already succeeded.
+        const pay = cuts.charge.bind(cuts);
+        const charge = vi.spyOn(cuts, "charge").mockImplementationOnce(() => pay(MAX_SLAB_CUT_WORK + 1));
+        try {
+          return width(p, cuts, omit);
+        } finally {
+          charge.mockRestore();
+        }
+      });
+      try {
+        const { mesh } = built(source);
+        expect(node(mesh, "L1/roof:roof").shells).toEqual(control.shells);
+        expect(mesh.assumptions.filter((a) => a.rule === "roof-default-cut-unresolved")).toMatchObject(
+          kept.map((value) => ({ field: "uncut_mm2", value })),
+        );
+      } finally {
+        deny.mockRestore();
+      }
+    });
 
   it("an annexe the main roof does not cover keeps its flat roof up to the eaves, and the sheet says so", () => {
     for (const roof of [

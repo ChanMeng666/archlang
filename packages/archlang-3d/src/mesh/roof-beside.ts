@@ -8,7 +8,8 @@
  * - by the same rule the floor the plan draws no `room` for (`Level.undrawn`, `scene3d/undrawn.ts`);
  * - the walls that reach the storey's height, outside the planes.
  *
- * All of it shares one `SlabCuts` allowance. Past it a piece is left out and ledgered.
+ * All of it shares one `SlabCuts` allowance. A refused cut omits the piece. A refused width check
+ * keeps the already cut piece untrimmed. The ledger distinguishes the two.
  */
 import type { Assumption, Level, Polygon, Pt, Wall } from "../scene3d/types.js";
 import { type Contact, contact, type Edged, edged } from "../scene3d/undrawn.js";
@@ -255,6 +256,35 @@ function besideOpen(
   return out;
 }
 
+/** Both assumed-roof paths start the width check with a valid piece.
+ * If its allowance runs out, the cut already made is still usable. */
+export function defaultRoofPieces(lv: Level, cuts: SlabCuts, ledger: Assumption[]) {
+  const record = (rule: string, p: Polygon, field: string): void => {
+    ledger.push({
+      kind: "roof",
+      id: `L${lv.level}`,
+      field,
+      value: planArea([p]) / (MM * MM),
+      provenance: "derived",
+      rule,
+    });
+  };
+  const omit = (p: Polygon): void => record("roof-default-cut-unresolved", p, "omitted_mm2");
+  const uncut = (p: Polygon): void => record("roof-default-cut-unresolved", p, "uncut_mm2");
+  const keep = (p: Polygon): Polygon[] => {
+    const before = cuts.refused;
+    const parts = tidyRings(p) && wideParts(p, cuts, (s) => record("roof-default-sliver", s, "omitted_mm2"));
+    if (parts) return parts;
+    if (cuts.refused !== before) {
+      uncut(p);
+      return [p];
+    }
+    omit(p);
+    return [];
+  };
+  return { omit, uncut, keep };
+}
+
 /** The slab's pieces over {@link besideRoof}'s areas and the walls there. `follows`: the walls whose top the roofs give. */
 export function layBeside(
   lv: Level,
@@ -264,27 +294,7 @@ export function layBeside(
   ledger: Assumption[],
   slabDepth: number,
 ): Polygon[] {
-  const omit = (rule: string, p: Polygon): void => {
-    ledger.push({
-      kind: "roof",
-      id: `L${lv.level}`,
-      field: "omitted_mm2",
-      value: planArea([p]) / (MM * MM),
-      provenance: "derived",
-      rule,
-    });
-  };
-  /** The slab is laid whole there and the slope passes through it: nothing is left out. */
-  const uncut = (plane: { ring: Pt[] }): void => {
-    ledger.push({
-      kind: "roof",
-      id: `L${lv.level}`,
-      field: "uncut_mm2",
-      value: planArea([ringOf(plane)]) / (MM * MM),
-      provenance: "derived",
-      rule: "roof-default-cut-unresolved",
-    });
-  };
+  const { omit, uncut, keep } = defaultRoofPieces(lv, cuts, ledger);
   // The sloping top must be above the slab's underside and its underside below
   // the slab's top for their volumes to overlap.
   const { z } = assumedHeight(lv, "roof");
@@ -294,13 +304,13 @@ export function layBeside(
     if (!r.polygon || !r.rooms) continue;
     for (const plane of r.planes ?? []) {
       if (!cuts.charge(plane.z.length)) {
-        uncut(plane);
+        uncut(ringOf(plane));
         continue;
       }
       if (!plane.z.some((h) => h > z) || !plane.z.some((h) => h < clear)) continue;
       const bands = planeBands(plane, z, clear, cuts);
       if (bands) crossing.push(...bands.body);
-      else uncut(plane);
+      else uncut(ringOf(plane));
     }
   }
   const pieces: Polygon[] = [];
@@ -309,14 +319,10 @@ export function layBeside(
     const split =
       cuts.charge(crossing.length) && cuts.cut(p, crossing.length ? [...region, ...crossing] : region, "roof");
     if (!split) {
-      omit("roof-default-cut-unresolved", p);
+      omit(p);
       return;
     }
-    for (const q of split.under.length ? split.clear : [p]) {
-      const parts = tidyRings(q) && wideParts(q, cuts, (s) => omit("roof-default-sliver", s));
-      if (parts) pieces.push(...parts);
-      else omit("roof-default-cut-unresolved", q);
-    }
+    for (const q of split.under.length ? split.clear : [p]) pieces.push(...keep(q));
   };
   const outlines = new Map(roofs.map((r) => [r, ringOf(r)]));
   for (const p of gaps)
@@ -330,8 +336,7 @@ export function layBeside(
     const field = roofField(roofs);
     const corners = planes.reduce((n, p) => n + p.outer.length, 0);
     const standing = lv.walls.filter((w) => !w.heightAuthored || w.height >= lv.storeyHeight);
-    const unread = (p: Polygon): void => omit("roof-default-cut-unresolved", p);
-    const stretches = partial ? besideOpen(standing, areas, cuts, unread) : undefined;
+    const stretches = partial ? besideOpen(standing, areas, cuts, omit) : undefined;
     for (const w of standing) {
       for (const p of stretches?.get(w) ?? (partial ? [] : w.footprint)) {
         // A wall along an area laid carries the slab's edge over its whole thickness, a covered room behind it or not.
@@ -341,7 +346,7 @@ export function layBeside(
         let past = w.heightAuthored ? planes : [];
         if (field && follows.has(w.id)) {
           if (!cuts.charge(p.outer.length * corners)) {
-            omit("roof-default-cut-unresolved", p);
+            omit(p);
             continue;
           }
           const parts: WallPart[] = [];

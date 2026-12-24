@@ -312,6 +312,66 @@ describe("chimney openings in the built roof", () => {
     expect(openings(built(through(gap, roof, Math.ceil(limit))).mesh)).toHaveLength(1);
   });
 
+  it("leaves the chimney allowance available after 360 distant low partitions", () => {
+    const low = Array.from({ length: 360 }, (_, i) => {
+      const x = 3400 + 190 * (i % 20);
+      const y = 900 + 240 * Math.floor(i / 20);
+      return `wall id=p${i} partition thickness 60 height 1100 { (${x},${y}) (${x},${y + 100}) }`;
+    });
+    const { mesh, area, hit } = built(plan([...low, ring(2300, 1500)].join("\n")));
+    expect(whole - area).toBeCloseTo(outside, 3);
+    expect(hit(2300, 1500)).toBeUndefined();
+    expect(openings(mesh)).toMatchObject([{ value: { wall: "ch" } }]);
+    expect(closed(mesh)).toEqual([]);
+  });
+
+  const pair = `${ring(2300, 1500)}\n${ring(2900, 1500, "twin")}`;
+  const flatPair = "roof polygon (1700,1000) (3500,1000) (3500,2000) (1700,2000)";
+
+  for (const [name, cover] of [
+    ["pitched", roof],
+    ["flat", flatPair],
+  ] as const) {
+    it(`keeps both exterior flues closed under a ${name} roof at its own height`, () => {
+      const { mesh, hit } = built(plan(pair.replaceAll("partition", "exterior"), cover));
+      expect(openings(mesh)).toEqual([]);
+      expect(closed(mesh)).toMatchObject([
+        { value: { wall: "ch", reason: "exterior wall" } },
+        { value: { wall: "twin", reason: "shared wall leaves no independent loop" } },
+      ]);
+      expect(hit(1800, 1500)).toBeCloseTo(name === "flat" ? 2700 + 150 : height(1500), 2);
+      if (name === "flat")
+        expect(mesh.assumptions.filter((a) => a.rule === "roof-flat-height")).toMatchObject([
+          { value: { bottom: 2700, from: "storey height" } },
+        ]);
+    });
+
+    it(`names the refused room check for the second flue under a ${name} roof`, () => {
+      const { scene } = built(plan(`${pair}\nroom id=h at (3400,3400) size 1200x1200`, cover));
+      // The room alone costs more than the 8M edge-pair allowance.
+      scene.levels[0]!.floors[0]!.polygon.outer = Array.from({ length: 3000 }, (_, i) => {
+        const a = (i * 2 * Math.PI) / 3000;
+        return [Math.round(4000000 + 600000 * Math.cos(a)), Math.round(4000000 + 600000 * Math.sin(a))];
+      });
+      const mesh = buildMesh(scene);
+      expect(checkShells(mesh).failures).toEqual([]);
+      expect(openings(mesh)).toEqual([]);
+      expect(closed(mesh)).toContainEqual(
+        expect.objectContaining({
+          value: expect.objectContaining({ wall: "twin", reason: "room check exceeds geometry budget" }),
+        }),
+      );
+    });
+  }
+  it("does not count the building shell as an exterior flue", () => {
+    const source = plan(ring(7700, 1500)).replace("thickness 200 {", "thickness 200 height 5000 {");
+    const { mesh, area } = built(source);
+    expect(area).toBeCloseTo(whole, 3);
+    expect(openings(mesh)).toEqual([]);
+    expect(closed(mesh)).toEqual([]);
+    expect(mesh.assumptions.some((a) => a.rule === "wall-through-roof" && a.id === "ch")).toBe(true);
+  });
+
   it("explains the second flue closed by a shared side", () => {
     const { hit, mesh, area } = built(plan(`${ring(2300, 1500)}\n${ring(2900, 1500, "twin")}`));
     expect(whole - area).toBeCloseTo(outside, 3);

@@ -132,11 +132,10 @@ import {
   rect,
   sectorBand,
   slab2d,
-  tidyRings,
   where as ringWhere,
 } from "./extrude.js";
 import { capsOf } from "./caps.js";
-import { besidePlanes, type BesideRoof, besideRoof, layBeside } from "./roof-beside.js";
+import { besidePlanes, type BesideRoof, besideRoof, defaultRoofPieces, layBeside } from "./roof-beside.js";
 import { BoxIndex } from "./plan-index.js";
 import { SlabCuts } from "./slab-cuts.js";
 import { heightsMm, layOn, layTerrain, leaning, outsideTerrain, type TerrainField } from "./terrain.js";
@@ -164,6 +163,7 @@ import {
   isSliver,
   overWall,
   planArea,
+  nestedExterior,
   outsideChain,
   sharedStack,
   stackCovers,
@@ -180,7 +180,7 @@ import { BYPASS_LEAF_MM, glazedPanel, slidLeaves } from "./door-slide.js";
 import { storeyTrim, type TrimInput } from "./openings.js";
 import { slabOver } from "./stair-rail-slab.js";
 import { railObstacles, STAIR_DETAIL, stairDetail, stairParts, winderSlabDepth } from "./stair.js";
-import { assumedHeight, wideParts, flatHeight, type FlatHeight, gapUnder, ROOF_MM } from "./flat-roof.js";
+import { assumedHeight, flatHeight, type FlatHeight, gapUnder, ROOF_MM } from "./flat-roof.js";
 import {
   CORE_POST_PITCH_MM,
   BALCONY_RAIL_HEIGHT_MM,
@@ -510,28 +510,14 @@ function defaultRoof(
     ? lv.walls.flatMap((w) => (!w.heightAuthored && !following.has(w.id) ? w.footprint : []))
     : [];
   let partial = false;
-  const omit = (rule: string, p: Polygon): void => {
-    ledger.push({
-      kind: "roof",
-      id: `L${lv.level}`,
-      field: "omitted_mm2",
-      value: planArea([p]) / (MM * MM),
-      provenance: "derived",
-      rule,
-    });
-  };
+  const { omit, keep: checked } = defaultRoofPieces(lv, widths, ledger);
   const pieces: Polygon[] = [];
   const keep = (p: Polygon, clear: Polygon[] | null): Polygon[] => {
     if (!clear) {
-      omit("roof-default-cut-unresolved", p);
+      omit(p);
       return [];
     }
-    return clear.flatMap((q) => {
-      const parts = tidyRings(q) && wideParts(q, widths, (s) => omit("roof-default-sliver", s));
-      if (parts) return parts;
-      omit("roof-default-cut-unresolved", q);
-      return [];
-    });
+    return clear.flatMap(checked);
   };
   // Open wall runs need not enclose the floor. Lay each uncovered room first,
   // then trim wall caps against it, so even a narrow lap cannot stand twice.
@@ -554,7 +540,7 @@ function defaultRoof(
     if (!laid.length && clear?.[0] === p) pieces.push(p);
     else {
       partial = true;
-      if (!clear) omit("roof-default-cut-unresolved", p);
+      if (!clear) omit(p);
       for (const q of clear ?? []) {
         const kept = keep(q, laid.length ? (cutUnder(q, laid, "roof")?.clear ?? null) : [q]);
         pieces.push(...kept);
@@ -608,17 +594,8 @@ function flue(w: Level["walls"][number], lv: Level, cuts: Pick<RoofCuts, "charge
   const plan: Polygon = { outer: piece.outer };
   let reason: string | undefined;
   if (w.category === "exterior") {
-    if (!cuts.charge(lv.walls.length)) return;
-    for (const other of lv.walls) {
-      const p = other.footprint[0];
-      if (other === w || other.category !== "exterior" || !p || p.holes?.length !== 1) continue;
-      const nested = stackCovers(piece.outer, { outer: p.holes[0] as Pt[] }, cuts);
-      if (nested === undefined) return;
-      if (!nested) continue;
-      reason = "exterior wall";
-      break;
-    }
-    if (!reason) return;
+    if (!nestedExterior(w, lv, cuts)) return;
+    reason = "exterior wall";
   }
   for (const f of lv.floors) {
     const room = stackCovers(f.polygon.outer, plan, cuts);
@@ -2995,12 +2972,17 @@ function levelNodes(
   });
 
   const flues = new Map<string, Stack | null | undefined>();
+  // A refused room probe leaves the height unresolved, but the owner
+  // of a shared side is already known. Keep its specific explanation.
+  const unreadShared = new Map<string, string>();
   /** A wall as a chimney, `null` when the allowance does not reach to tell whether it is one. */
   const flueOf = (w: Level["walls"][number]): Stack | null | undefined => {
     if (!flues.has(w.id)) {
       const refused = chimneys.flat.refused;
       const stack = flue(w, lv, chimneys.flat);
-      flues.set(w.id, chimneys.flat.refused > refused ? null : stack);
+      const unread = chimneys.flat.refused > refused;
+      if (unread && stack?.on && stack.reason) unreadShared.set(w.id, stack.reason);
+      flues.set(w.id, unread ? null : stack);
     }
     return flues.get(w.id);
   };
@@ -3118,7 +3100,7 @@ function levelNodes(
       if (stack !== undefined && !covered) {
         const reason =
           stack === null
-            ? "chimney check exceeds geometry budget"
+            ? (unreadShared.get(w.id) ?? "chimney check exceeds geometry budget")
             : (stack.reason ?? (built <= top ? "top does not clear the entire roof thickness" : undefined));
         if (stack && !reason) {
           holes.push({ plan: stack.plan, wall: w.id, level: lv.level });

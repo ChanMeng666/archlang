@@ -129,7 +129,7 @@
   wall's centreline no longer gets that message (RM9.321).
 - A failed roof cut at one attic wall joint leaves independent joints intact. The notch warning
   counts only the part the lower wall owns. Tiny pieces under a slope follow it, and the assumed
-  flat roof drops returns and rings narrower than 1 mm (RM9.326).
+  flat roof drops returns and rings narrower than 1 mm along axis-aligned edges (RM9.326).
 - Two clarifications to the earlier roof notes. The half-coverage test for the assumed flat roof
   measures the area of the wall footprint (RM9.77). The roof plan draws a downhill arrow only
   where it fits and reports omitted arrows (DS23).
