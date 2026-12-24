@@ -112,10 +112,18 @@
 .atlas-room[data-current] {
   fill: color-mix(in srgb, var(--redline) 21%, var(--paper-panel));
 }
-.atlas-treads {
-  stroke: var(--paper-panel);
+.atlas-treads,
+.atlas-overhead {
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
+}
+.atlas-treads {
+  stroke: var(--paper-panel);
+}
+.atlas-overhead {
+  fill: none;
+  stroke: var(--ink-muted);
+  stroke-dasharray: 3 2;
 }
 .atlas-field {
   fill: var(--redline);
