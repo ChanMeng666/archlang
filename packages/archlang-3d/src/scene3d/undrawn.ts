@@ -12,6 +12,12 @@ import type { Level, Polygon, Pt } from "./types.js";
 /** Two edges this near (µm) run along one another. */
 const ALONG_UM = 1000;
 
+/**
+ * A parapet turns where its next length leaves the direction of the first by more than this: the sine of 15°. Two knee
+ * walls drawn a few millimetres out of parallel do not (card RM9.493).
+ */
+const TURN_SINE = 0.2588;
+
 /** A polygon's edges and the box round them. */
 export interface Edged {
   edges: Array<readonly [Pt, Pt]>;
@@ -100,7 +106,8 @@ export function undrawnOf(lv: Level, cuts: SlabCuts): Polygon[] | undefined {
       let turns = false;
       const low = contact(read, rim.low, cuts, ALONG_UM, (dx, dy, span) => {
         first ??= [dx, dy];
-        if (Math.abs(first[0] * dy - first[1] * dx) * span > ALONG_UM) turns = true;
+        const sine = Math.abs(first[0] * dy - first[1] * dx);
+        if (sine > TURN_SINE && sine * span > ALONG_UM) turns = true;
         else if (first[0] * dx + first[1] * dy < 0) opposite = true;
       });
       const high = contact(read, rim.high, cuts);

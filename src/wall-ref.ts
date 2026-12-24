@@ -16,6 +16,8 @@
 
 import type { Point } from "./ast.js";
 import type { RWall } from "./ir.js";
+import { wallPhraseOf } from "./wall-phrase.js";
+export { edgeOfPair, wallPhraseOf, openBoundaryPhraseOf } from "./wall-phrase.js";
 
 /** A wall reference as a hosted segment carries it: its id, and its endpoints when known. */
 export interface WallKey {
@@ -50,33 +52,6 @@ export function wallOf(walls: readonly RWall[], key: WallKey): RWall | undefined
 /** True when the wall a key names was derived by `walls from rooms`. */
 export function isDerivedWall(walls: readonly RWall[], key: WallKey): boolean {
   return wallOf(walls, key)?._derived !== undefined;
-}
-
-/**
- * ` (edge 2)` on a later run of a pair that shares several (`A|B#2`, ADR 0028 §3), else nothing:
- * the relation alone would give two runs one name. Read only on a partition, so a courtyard ring's
- * `exterior#2` stays as it is, and it holds on a run coexistence split (`A|B#2~2`).
- */
-export function edgeOfPair(w: { id: string; _derived?: RWall["_derived"] }): string {
-  const k = w._derived?.between ? /#(\d+)(?:~\d+)?$/.exec(w.id) : null;
-  return k ? ` (edge ${k[1]})` : "";
-}
-
-/**
- * The phrase that names one wall in prose: `wall "<id>"` for an authored wall (byte for byte
- * the text every rule wrote before derived walls existed), its relation for a derived one.
- */
-export function wallPhraseOf(w: { id: string; _derived?: RWall["_derived"] }): string {
-  const d = w._derived;
-  if (d === undefined) return `wall "${w.id}"`;
-  if (d.between) return `the partition between "${d.between[0]}" and "${d.between[1]}"${edgeOfPair(w)}`;
-  return d.ring === "inner" ? "the courtyard wall derived from the rooms" : "the exterior wall derived from the rooms";
-}
-
-/** The phrase that names an `open between` boundary: nothing is built along it, so not a wall. */
-export function openBoundaryPhraseOf(w: { id: string; _derived?: RWall["_derived"] }): string {
-  const between = w._derived?.between;
-  return between ? `the open boundary between "${between[0]}" and "${between[1]}"` : wallPhraseOf(w);
 }
 
 /** {@link wallPhraseOf} for the wall a key names, over the walls the plan resolved. */

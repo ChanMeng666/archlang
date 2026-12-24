@@ -26,6 +26,7 @@ import {
   verticalReach,
 } from "../vertical.js";
 import type { VerticalSummary, VerticalReport } from "./types.js";
+export { buildingArrivals } from "../analyze/building-arrivals.js";
 
 /** Spreadable instance stamp for a resolved element — nothing at all at plan level. */
 /** What only a block stair reports (`VerticalSummary`): the pieces its `bbox` cannot say. */
@@ -40,22 +41,6 @@ export function blockStairFacts(v: RBlockStair): Pick<VerticalSummary, "flights"
     ),
     turn: turns.whole,
   };
-}
-
-/**
- * Per storey a shaft reaches and no door from the ground does, the runs a person arrives by
- * ({@link arrivalRuns}, on the same `buildingGround` and `buildingRoomReach` predicates
- * {@link buildVerticalReport} hands it): what `compile()` gives the circulation overlay of each
- * page, so the drawing walks a storey from where `describe().circulation` measures it (M.4).
- */
-export function buildingArrivals(
-  levels: readonly ResolvedLevel[],
-  tol: number,
-): ReadonlyMap<number, readonly ArrivingRun[]> {
-  const inputs = levels.map((l) => ({ level: l.level, ir: l.ir }));
-  if (verticalConnections(inputs).length === 0) return new Map();
-  const { grounded, roomReach } = buildingGround(inputs, tol);
-  return arrivalRuns(inputs, grounded, roomReach);
 }
 
 /**

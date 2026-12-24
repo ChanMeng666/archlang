@@ -23,7 +23,7 @@ import type { Point } from "../src/ast.js";
 import { anchoredAt, anchorRuns } from "../src/fixture-orientation.js";
 import { clearResolveCache, evaluationSteps, resolveAll } from "../src/ir.js";
 import { link } from "../src/import.js";
-import { relationalClause } from "../src/opening-relation.js";
+import { relationalClause } from "../src/lint/relational-clause.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { extremeRuns, rectInRing } from "../src/room-tiling.js";

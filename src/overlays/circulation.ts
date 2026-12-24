@@ -12,9 +12,9 @@
  */
 
 import { buildDoorAccessGraph, DEFAULT_TOL, openRunsOf, outdoorsOf, roomBox } from "../analyze.js";
-import { arrivalAccess, entranceInputs } from "../analyze/entrance.js";
+import { arrivalAccess, entranceInputs } from "../analyze/arrival-ways.js";
 import { computeCirculationOverlay } from "../analyze/circulation-overlay.js";
-import { walkedFromShafts } from "../analyze/circulation.js";
+import { walkedFromShafts } from "../analyze/shaft-walk.js";
 import { type ArrivingRun, verticalsOf } from "../vertical.js";
 import type { Point } from "../ast.js";
 import type { RDoor, RFurniture, ROpening, RRoom, RVoid, ResolvedPlan } from "../ir.js";
