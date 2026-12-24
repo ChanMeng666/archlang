@@ -52,7 +52,7 @@ describe("a winder landing on a core without `winderTreads` (card RM1.2g)", () =
     expect(stair?.extras.risers).toBe(9);
     expect(stair?.shells).toHaveLength(4 + 1 + 3);
     expect(
-      mesh.assumptions.filter((a) => a.rule === "stair-winders-from-drawing" || a.rule === "stair-winders-solid"),
+      mesh.assumptions.filter((a) => a.rule === "stair-winders-from-drawing" || a.rule === "stair-winders-slab"),
     ).toEqual([]);
   });
 });
