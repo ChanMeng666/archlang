@@ -1568,17 +1568,20 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
             }
         }
         if (to.tops) {
-          // By the plane over them; level ones (at the cap, or past the roof's edge) by their height.
+          // By the plane over them; level ones (at the cap) by their height. So is one past the roof's edge, at the
+          // outside height, also where a corner of it took the height the roof has there, a few µm off (`meet`).
           const alike = new Map<Face | number, Cell[]>();
           for (const cell of g.cells) {
             const zs = cell.map((i) => g.top.get(i) as number);
-            const of = zs.every((z) => z === zs[0]) ? (zs[0] as number) : (owner(cell) as Face);
+            const level = zs.every((z) => z === zs[0]) ? (zs[0] as number) : Math.max(bottom, to.outside ?? bottom);
+            const of = zs.every((z) => z === level) ? level : (owner(cell) ?? level);
             if (of !== bottom) alike.set(of, [...(alike.get(of) ?? []), cell]);
           }
           for (const [of, those] of alike)
             for (const ring of joinConvex(those, pts)) {
               const head = typeof of === "number" ? undefined : slopeOf(of.ring, of.under, e);
-              const highest = Math.max(...ring.map((p) => g.top.get(pts.of(p)) as number));
+              const highest =
+                typeof of === "number" ? of : Math.max(...ring.map((p) => g.top.get(pts.of(p)) as number));
               to.tops.push({ ring, z1: e + highest, ...(head ? { head } : {}) });
             }
         }

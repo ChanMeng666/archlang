@@ -616,6 +616,19 @@ function notesOf(
       zh: `坡屋面或上层楼板下截短或未画的门窗洞口：${openings} 个。`,
       en: `Doors, windows and openings cut short or left out under a pitched roof or the slab above: ${openings}.`,
     });
+  // A wall or a post a piece of which breaks a condition of a sloping top (`footFault`) is drawn without that piece.
+  const said = new Set<string>();
+  for (const a of of("section-omits-not-collected")) {
+    const why = (a.value as { omitted?: string }).omitted;
+    const k = `${a.kind} ${a.id ?? ""} ${a.field} ${why}`;
+    if (!why || (a.kind !== "wall" && a.kind !== "column") || said.has(k)) continue;
+    said.add(k);
+    const [zh, en] = a.kind === "wall" ? ["墙", "Wall"] : ["柱", "Post"];
+    out.push({
+      zh: `${zh} ${a.id ?? ""} 未画全：${FAULT_ZH[why] ?? why}。`,
+      en: `${en} ${a.id ?? ""} is not drawn in full: ${why}.`,
+    });
+  }
   // A slab that stops under the roof carried onto its storey ends there in a wedge no view collects (card RM9.380).
   const wedges = of("section-omits-not-collected").filter((a) => a.kind === "slab").length;
   if (wedges > 0)

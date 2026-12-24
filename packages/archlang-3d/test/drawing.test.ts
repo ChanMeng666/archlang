@@ -21,11 +21,14 @@ import { crowded, framedAt, leftEnd, levelMarks, readSheet } from "./drawing-ora
  * the rest of a test (`section-roof.test.ts` takes it with a plan over the limit).
  */
 const fallback = vi.hoisted(() => ({ on: false }));
+/** The ids whose sloping tops are given a fault (`footFault`): no plan is known to make one. */
+const faulty = vi.hoisted(() => ({ ids: [] as string[] }));
 const withoutRoofs = (): void => {
   fallback.on = true;
 };
 afterEach(() => {
   fallback.on = false;
+  faulty.ids = [];
 });
 // The view's work, counted: a refusal for size must come before any of it.
 vi.mock("../src/section/view.js", async (original) => {
@@ -33,7 +36,13 @@ vi.mock("../src/section/view.js", async (original) => {
   return {
     ...real,
     sectionView: vi.fn(real.sectionView),
-    withRoofs: (...a: Parameters<typeof real.withRoofs>) => (fallback.on ? undefined : real.withRoofs(...a)),
+    withRoofs: (...a: Parameters<typeof real.withRoofs>) => {
+      const of = fallback.on ? undefined : real.withRoofs(...a);
+      if (!of || faulty.ids.length === 0) return of;
+      const spoil = (s: (typeof of.solids)[number]) =>
+        s.head && faulty.ids.includes(s.id) ? { ...s, head: { ...s.head, to: s.head.from } } : s;
+      return { ...of, solids: of.solids.map(spoil) };
+    },
   };
 });
 
@@ -958,5 +967,22 @@ describe("one digest on every machine", { timeout: 30_000 }, () => {
     for (const ask of [elevation("south"), elevation("west"), { kind: "section" } as const])
       parts.push(draw(src, ask).svg);
     expect(sha256(parts.join(""))).toBe(want);
+  });
+});
+
+describe("a sloping top that cannot be drawn", () => {
+  it("is said of the wall or the post it is of, once", () => {
+    const said = (name: string): string[] =>
+      draw(sourceOf(name), elevation("left"))
+        .notes.map((n) => n.en)
+        .filter((n) => n.includes("not drawn in full"));
+    const why = "a plane head whose from is its to";
+    expect(said("gable-cottage")).toEqual([]);
+    faulty.ids = ["shell", "vp1"];
+    expect(said("gable-cottage")).toEqual([`Wall shell is not drawn in full: ${why}.`]);
+    expect(said("veranda")).toContain(`Post vp1 is not drawn in full: ${why}.`);
+    expect(draw(sourceOf("gable-cottage"), elevation("left")).notes.map((n) => n.zh)).toContain(
+      "墙 shell 未画全：斜顶的起点与终点重合。",
+    );
   });
 });

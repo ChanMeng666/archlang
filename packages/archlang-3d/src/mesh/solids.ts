@@ -419,7 +419,10 @@ export class SolidSink {
               rings: [ring],
               z0: m.z0,
               z1,
-              ...(head ? { head: { ...head, stair: key } } : {}),
+              // Named for its plane: a top that folds under two is two surfaces.
+              ...(head
+                ? { head: { ...head, stair: [key, ...head.from, ...head.to, head.z0, head.z1].join(" ") } }
+                : {}),
             });
         continue;
       }

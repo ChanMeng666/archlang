@@ -91,10 +91,15 @@ function viewLedger(
       row("roof", r.roof, `storey${at}`, { omitted: "what ends at the roof" }, "section-storey-inside-roof");
   }
   const cut = underSlope(leftOut);
-  // A roof whose planes are left out is left out whole, its cheeks with it.
-  const undrawn = new Set(
-    leftOut.flatMap((l) => (l.kind === "roof" && l.part !== CHEEK && !isRoofWindow(l) ? [`${l.id}(L${l.level})`] : [])),
-  );
+  // A roof whose planes are left out is left out whole, its cheeks with it; where the view leaves it out, by the row
+  // that says why.
+  const crossed = new Set(left.flatMap((l) => (l.kind === "roof" ? [`${l.id}(L${l.level})`] : [])));
+  const undrawn = new Set([
+    ...crossed,
+    ...leftOut
+      .filter((l) => l.kind === "roof" && l.part !== CHEEK && !isRoofWindow(l))
+      .map((l) => `${l.id}(L${l.level})`),
+  ]);
   for (const l of leftOut) {
     const at = `(L${l.level})`;
     if (l.why === "demolished") once(l.kind, l.id, `demolished${at}`, "section-omits-demolished");
@@ -114,6 +119,7 @@ function viewLedger(
     else if (isRoofWindow(l)) once("roof_window", l.id, `geometry${at}`, "section-omits-roof-window");
     else if (l.kind === "roof" && l.part === CHEEK && !undrawn.has(`${l.id}${at}`))
       once("roof", l.id, `cheeks${at}`, "section-omits-roof-cheek");
+    else if (l.kind === "roof" && crossed.has(`${l.id}${at}`)) continue;
     else if (l.kind === "roof") once("roof", l.id, `planes${at}`, "section-omits-sloped-roof");
     else if (classOf(l.kind) !== null) once(l.kind, l.id, `shape${at}`, "section-omits-not-collected");
   }

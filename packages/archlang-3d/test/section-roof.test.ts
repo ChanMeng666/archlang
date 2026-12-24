@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { adaptPlan, drawView, type DrawnView, MAX_VIEW_LOOKS, type ViewAsk } from "../src/index.js";
 import { type CollectedMesh, collectMesh } from "../src/mesh/build.js";
 import type { Solid } from "../src/mesh/solids.js";
-import { type Look, type View, viewLooks } from "../src/section/envelope.js";
+import { type Band, type Look, type View, viewLooks } from "../src/section/envelope.js";
 import type { ViewLine } from "../src/section/lines.js";
 import { footedLooks, type Meter } from "../src/section/sloped.js";
 import { sectionView, withRoofs } from "../src/section/view.js";
@@ -55,6 +55,28 @@ function off(lines: readonly ViewLine[], u: number, z: number): number {
     const at = l.z0 + ((l.z1 - l.z0) * (u * MM - l.u0)) / (l.u1 - l.u0);
     best = Math.min(best, Math.abs(at / MM - z));
   }
+  return best;
+}
+
+/** The highest `z` (mm) at `u` that the solids of nodes `of` (`Cell.key`) are seen at, whatever else is drawn there. */
+function topOf(bands: readonly Band[], u: number, of: RegExp): number {
+  let best = Number.NEGATIVE_INFINITY;
+  for (const { z0, z1, cells } of bands)
+    for (const c of cells) {
+      if (!of.test(c.key)) continue;
+      const top = c.top ?? c;
+      // Where its two sides, straight from z0 to z1, still have `u` between them, to 2 µm.
+      let [from, to] = [0, 1];
+      for (const [a, b] of [
+        [u * MM - c.u0 + 2, u * MM - top.u0 + 2],
+        [c.u1 - u * MM + 2, top.u1 - u * MM + 2],
+      ] as const) {
+        if (a < 0 && b < 0) to = -1;
+        else if (b < 0) to = Math.min(to, a / (a - b));
+        else if (a < 0) from = Math.max(from, a / (a - b));
+      }
+      if (from <= to) best = Math.max(best, (z0 + (z1 - z0) * to) / MM);
+    }
   return best;
 }
 
@@ -140,7 +162,8 @@ const wWing = (x: number): number => 2550 + Math.min(x - 5690, 11710 - x) * tan(
 /** Where the wing's ridge runs into the main roof. */
 const VALLEYS_TOP = 4190 + (wWing(8700) - 1250) / tan(37);
 
-type Row = readonly [what: string, u: number, z: number];
+/** `of`: the nodes whose own top is at `z`, where the roof's underside runs through the same point. */
+type Row = readonly [what: string, u: number, z: number, of?: RegExp];
 const TABLES: ReadonlyArray<readonly [name: string, plan: string, view: View, rows: readonly Row[]]> = [
   [
     "H across the ridge",
@@ -151,8 +174,8 @@ const TABLES: ReadonlyArray<readonly [name: string, plan: string, view: View, ro
       ["roof top at the outer wall face", 200, 1250],
       ["roof top at the ridge", -3500, 4038.15],
       ["roof underside at the ridge", -3500, 3888.15],
-      ["south wall's top at its outer face", 200, 1100],
-      ["south wall's top at its inner face", -200, 1401.42],
+      ["south wall's top at its outer face", 200, 1100, /^L2\/wall:main/],
+      ["south wall's top at its inner face", -200, 1401.42, /^L2\/wall:main/],
       ["attic floor", -3500, 2570],
       ["attic slab's underside", -3500, 2350],
     ],
@@ -165,8 +188,8 @@ const TABLES: ReadonlyArray<readonly [name: string, plan: string, view: View, ro
       ["roof top at its left end", -600, 2154.26],
       ["roof top in the middle", 4500, 2154.26],
       ["roof top at its right end", 9600, 2154.26],
-      ["roof underside, and the left gable's top", 200, 2004.26],
-      ["roof underside, and the right gable's top", 8800, 2004.26],
+      ["roof underside, and the left gable's top", 200, 2004.26, /^L2\/wall:main/],
+      ["roof underside, and the right gable's top", 8800, 2004.26, /^L2\/wall:main/],
     ],
   ],
   [
@@ -202,10 +225,10 @@ const TABLES: ReadonlyArray<readonly [name: string, plan: string, view: View, ro
       ["dormer roof's top at its eave", 650, 2511.84],
       ["where it meets the main roof", -1177.75, 2834.12],
       ["ridge", -3500, 4782.71],
-      ["dormer front's top at its outer face", 150, 2450],
-      ["dormer front's top at its inner face", -150, 2502.9],
-      ["opposite wall's top at its outer face", -7150, 1570],
-      ["opposite wall's top at its inner face", -6850, 1821.73],
+      ["dormer front's top at its outer face", 150, 2450, /^L1\/wall:shell/],
+      ["dormer front's top at its inner face", -150, 2502.9, /^L1\/wall:shell/],
+      ["opposite wall's top at its outer face", -7150, 1570, /^L1\/wall:shell/],
+      ["opposite wall's top at its inner face", -6850, 1821.73, /^L1\/wall:shell/],
     ],
   ],
   [
@@ -216,7 +239,7 @@ const TABLES: ReadonlyArray<readonly [name: string, plan: string, view: View, ro
       ["wing's ridge", 0, 3645.55],
       ["its end at the valleys' top", -7369, 3645.55],
       ["main ridge", -8170, 4249.15],
-      ["wing's gable, its top at its inner face", -210, 3495.55],
+      ["wing's gable, its top at its inner face", -210, 3495.55, /^L[23]\/wall:/],
     ],
   ],
   [
@@ -226,8 +249,8 @@ const TABLES: ReadonlyArray<readonly [name: string, plan: string, view: View, ro
     [
       ["wing's eave end", 5340, 2422.61],
       ["main roof beside it", 3000, 1860.38],
-      ["main partition's top", 4320, 1710.38],
-      ["outer wall's top at its outer face", 11710, 2400],
+      ["main partition's top", 4320, 1710.38, /^L2\/wall:mid/],
+      ["outer wall's top at its outer face", 11710, 2400, /^L2\/wall:main/],
     ],
   ],
 ];
@@ -256,8 +279,11 @@ describe("the design's tables, to 0.02 mm", () => {
 
   for (const [how, move] of Object.entries(MOVES))
     it.each(TABLES)(`${how}: %s`, (_, plan, view, rows) => {
-      const { lines } = sectionView(roofed(move.source(plan)).of, move.view(view));
-      for (const [what, u, z] of rows) expect(off(lines, move.u(u, view.look), z), what).toBeLessThanOrEqual(0.02);
+      const { lines, bands } = sectionView(roofed(move.source(plan)).of, move.view(view));
+      for (const [what, u, z, of] of rows) {
+        expect(off(lines, move.u(u, view.look), z), what).toBeLessThanOrEqual(0.02);
+        if (of) expect(Math.abs(topOf(bands, move.u(u, view.look), of) - z), what).toBeLessThanOrEqual(0.02);
+      }
     });
 
   it("the attic slab's edge draws no line on the gable, and no line is broken along a slope", () => {
@@ -406,15 +432,74 @@ describe("a cut exactly on the ridge, the eave and the wall's face", () => {
       // On the ridge: the roof is cut at its full height, level from verge to verge.
       for (const u of [-600, 4000, 9600])
         expect(off(at(3500), move.u(u, "up"), hTop(3500)), `ridge ${u}`).toBeLessThanOrEqual(0.02);
-      // On the eave's edge, looking at the house: the board at the eave, 150 high.
-      for (const z of [hTop(-600), hTop(-600) - 150])
-        expect(off(at(-600), move.u(4000, "up"), z), `eave ${z}`).toBeLessThanOrEqual(0.02);
+      // On each eave's edge, looking at the house (`up` looks to lower y): the board at the eave, 150 high.
+      const down = sectionView(of, move.view(section("down", -600))).lines;
+      for (const z of [hTop(-600), hTop(-600) - 150]) {
+        expect(off(down, move.u(-4000, "down"), z), `eave ${z}`).toBeLessThanOrEqual(0.02);
+        expect(off(at(7600), move.u(4000, "up"), z), `far eave ${z}`).toBeLessThanOrEqual(0.02);
+      }
+      // The house stands behind it: its ridge is seen over the eave.
+      expect(off(down, move.u(-4000, "down"), hTop(3500)), "the ridge, behind").toBeLessThanOrEqual(0.02);
+      expect(off(at(7600), move.u(4000, "up"), hTop(3500)), "the ridge, behind").toBeLessThanOrEqual(0.02);
       // On the outer face of the wall.
       expect(off(at(-200), move.u(4000, "up"), 1250)).toBeLessThanOrEqual(0.02);
       // A micrometre-scale step to either side is the same drawing to 0.02 mm.
       for (const d of [-0.01, 0.01])
         expect(off(at(3500 + d), move.u(4000, "up"), hTop(3500)), `ridge ${d}`).toBeLessThanOrEqual(0.02);
     });
+});
+
+// ── past a turned eave ───────────────────────────────────────────────────────────────────────────────────────────
+const TURNED_ROOF = (pitch: number, eaves: number): string =>
+  `roof polygon (0,0) (10876,5071) (7495,12322) (-3381,7250) edges eave eave eave eave pitch ${pitch} eaves ${eaves}`;
+/** `hip-25`'s roof over a storey 2600 high, and a wall `w` with no height of its own. */
+const TURNED = (pitch: number, eaves: number, w: string): string => `plan "Turned" { units mm
+  level 0 "G" height 2600 {
+    wall id=shell exterior thickness 200 { (2000,4000) (5000,4000) (5000,7000) (2000,7000) close }
+    wall id=w partition thickness 200 { ${w} }
+    ${TURNED_ROOF(pitch, eaves)}
+  }
+}`;
+describe("a wall that runs out past a turned eave whose underside is at the storey's top", () => {
+  const RING = [
+    [0, 0],
+    [10876, 5071],
+    [7495, 12322],
+    [-3381, 7250],
+  ] as const;
+  // A corner past the eave takes the height the roof has there, a few µm off the storey's: the piece is level all the same.
+  it.each([45, 60])("pitch %d: it is drawn, level past the eave, whichever way it is written", (pitch) => {
+    let walls = 0;
+    RING.forEach((a, k) => {
+      const b = RING[(k + 1) % 4] as readonly [number, number];
+      const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const [x, y] = [(b[0] - a[0]) / long, (b[1] - a[1]) / long];
+      for (const share of [0.2, 0.35, 0.5, 0.65]) {
+        const at = (s: number): string =>
+          `(${Math.round(a[0] + (b[0] - a[0]) * share + y * s)},${Math.round(a[1] + (b[1] - a[1]) * share - x * s)})`;
+        for (const w of [`${at(500)} ${at(-1500)}`, `${at(-1500)} ${at(500)}`]) {
+          const { of } = roofed(TURNED(pitch, 2750, w));
+          const own = of.solids.filter((s) => s.key === "L0/wall:w");
+          expect(own.length).toBeGreaterThan(1);
+          // What is past the eave: level, at the storey's top.
+          const past = own.filter((s) =>
+            s.rings.flat().every((p) => (p[0] / MM - a[0]) * y - (p[1] / MM - a[1]) * x > -0.01),
+          );
+          expect(past.length, w).toBeGreaterThan(0);
+          for (const s of past) {
+            expect(s.head, w).toBeUndefined();
+            expect(Math.abs(s.z1 / MM - 2600), w).toBeLessThanOrEqual(0.01);
+          }
+          walls++;
+        }
+      }
+    });
+    expect(walls).toBe(32);
+  });
+  it("and its section is drawn", () => {
+    const src = TURNED(60, 2750, "(2260,833) (1541,2374)");
+    expect(draw(src, { kind: "elevation", side: "bottom" }).svg).toContain("<svg");
+  });
 });
 
 // ── what shares the roof's heights ───────────────────────────────────────────────────────────────────────────────
@@ -455,6 +540,68 @@ describe("sloping parts that meet", () => {
     const { of } = roofed(fixture("polygon-wing"));
     const { bands } = sectionView(of, elevation("up"));
     expect(bands.flatMap((b) => b.cells).filter((c) => c.key.includes("/roof:roof_"))).toEqual([]);
+  });
+
+  it("a roof not drawn for crossing another is not also said to miss its dormer's sides", () => {
+    const said = english(
+      draw(
+        `plan "Dormer on a crossed roof" { units mm
+  level 0 "G" height 2600 {
+    wall id=shell exterior thickness 300 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+    room id=main at (0,0) size 9000x7000
+    roof overhang 500 wall shell ridge x pitch 40 eaves 1720 dormer up 1500 3000 eaves 2600 pitch 10
+    roof polygon (5000,3900) (8000,3900) (8000,11650) (5000,11650) ridge y pitch 45 eaves 1500
+  }
+}`,
+        { kind: "elevation", side: "left" },
+      ),
+    );
+    for (const id of ["roof_1", "roof_2"])
+      expect(said.filter((n) => n.startsWith(`Pitched roof ${id} is not drawn: it crosses`))).toHaveLength(1);
+    expect(said.filter((n) => n.includes("sides of a dormer"))).toEqual([]);
+    expect(said.filter((n) => n.includes("pitched roofs ("))).toEqual([]);
+  });
+
+  it("a wall's top that folds under a hip keeps its line where the roof is not drawn", () => {
+    // The hip from (0,0) runs at 25 + 45 degrees. The wall's faces are at y 2500 and 2700.
+    const { of } = roofed(
+      TURNED(45, 2500, "(600,2600) (6500,2600)").replace(
+        "roof polygon",
+        `roof polygon (2500,3000) (6500,3000) (6500,9000) (2500,9000) edges eave eave eave eave pitch 30 eaves 3300
+    roof polygon`,
+      ),
+    );
+    const { bands, lines } = sectionView(of, elevation("down"));
+    expect(bands.flatMap((b) => b.cells).filter((c) => c.key.includes("/roof:"))).toEqual([]);
+    const at = (y: number): [number, number] => {
+      const x = y / tan(70);
+      const a = (25 * Math.PI) / 180;
+      return [-x, 2350 + y * Math.cos(a) - x * Math.sin(a)];
+    };
+    const [[u0, z0], [u1, z1]] = [at(2500), at(2700)];
+    const fold = lines.filter(
+      (l) =>
+        l.kind === "edge" &&
+        Math.hypot(l.u0 / MM - u0, l.z0 / MM - z0) < 0.2 &&
+        Math.hypot(l.u1 / MM - u1, l.z1 / MM - z1) < 0.2,
+    );
+    expect(fold).toHaveLength(1);
+  });
+
+  it("a cut through a stair that comes out through a turned roof is split at nothing the two do not do", () => {
+    // Where an edge of the stair crosses one of the roof is on both all the way: looking for the point on its own two
+    // edges finds only the rounding, a band more here.
+    const { of } = roofed(`plan "Stair through a roof" { units mm
+  level 0 "G" height 2600 {
+    wall id=shell exterior thickness 200 { (0,3000) (6000,3000) (6000,8000) (0,8000) close }
+    room id=r at (0,3000) size 6000x5000
+    door id=d on shell at 800 width 900
+    stair id=s at (4500,4300) size 900x3600 dir up
+    ${TURNED_ROOF(30, 900)}
+  }
+  level 1 "A" height 2400 { room id=q at (1000,4000) size 3000x3000 }
+}`);
+    expect(sectionView(of, section("up", 3000)).bands).toHaveLength(409);
   });
 
   it("a dormer's cheeks, the slab's wedge and the roof window are said not drawn; the thickness is said assumed", () => {

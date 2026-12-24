@@ -310,16 +310,23 @@ function onLine(e0: Track, e1: Track, q: Track, ok: (t: number) => boolean, out:
 
 const still = (p: Pt): Track => ({ p0: p, p1: p });
 
+/** A point where two edges cross, and the two: each its polygon's place in the band and its own place round it. */
+interface Crossing {
+  t: Track;
+  of: [[k: number, i: number], [k: number, i: number]];
+}
+
 /**
  * Where the edges of two solids that share a volume cross (`LeftOut.crossed`, card RM9.452), as tracks: two edges that
  * each go straight without turning meet at a point that does too. Each is looked for as a corner is (`events`). Two
  * edges in line, or that meet beyond both of them at the band's foot and top alike, give none; `charge` is asked first,
  * an edge against an edge.
  */
-function crossingsOf(plan: Plan, polys: readonly Poly[], charge: (n: number) => boolean): Track[] | undefined {
+function crossingsOf(plan: Plan, polys: readonly Poly[], charge: (n: number) => boolean): Crossing[] | undefined {
   if (plan.crossed.size === 0) return [];
   if (!charge(polys.length)) return undefined;
-  const bySolid = new Map(polys.map((p) => [p.m.solid, p] as const));
+  const bySolid = new Map(polys.map((p, k) => [p.m.solid, k] as const));
+  const long = (p: Pt): number => Math.sqrt(p[0] * p[0] + p[1] * p[1]);
   const meet = (a: Pt, b: Pt, c: Pt, d: Pt): { at: Pt; on: boolean } | undefined => {
     const [r, s]: [Pt, Pt] = [
       [b[0] - a[0], b[1] - a[1]],
@@ -327,17 +334,18 @@ function crossingsOf(plan: Plan, polys: readonly Poly[], charge: (n: number) => 
     ];
     const den = r[0] * s[1] - r[1] * s[0];
     // Turned by less than about a thousandth: where they meet is not worth looking for.
-    if (Math.abs(den) <= 1e-3 * Math.hypot(...r) * Math.hypot(...s)) return undefined;
+    if (Math.abs(den) <= 1e-3 * long(r) * long(s)) return undefined;
     const w: Pt = [c[0] - a[0], c[1] - a[1]];
     const [t, v] = [(w[0] * s[1] - w[1] * s[0]) / den, (w[0] * r[1] - w[1] * r[0]) / den];
     return { at: [a[0] + r[0] * t, a[1] + r[1] * t], on: t >= 0 && t <= 1 && v >= 0 && v <= 1 };
   };
-  const out: Track[] = [];
-  for (const p of polys)
+  const out: Crossing[] = [];
+  for (const [kp, p] of polys.entries())
     for (const other of plan.crossed.get(p.m.solid) ?? []) {
       if (!charge(1)) return undefined;
-      const q = bySolid.get(other);
-      if (!q) continue;
+      const kq = bySolid.get(other);
+      if (kq === undefined) continue;
+      const q = polys[kq] as Poly;
       if (!charge(p.at.length * q.at.length)) return undefined;
       p.at.forEach((a, i) => {
         const b = p.at[(i + 1) % p.at.length] as Track;
@@ -346,7 +354,13 @@ function crossingsOf(plan: Plan, polys: readonly Poly[], charge: (n: number) => 
           const lo = meet(a.p0, b.p0, c.p0, d.p0) ?? meet(at(a, 1e-3), at(b, 1e-3), at(c, 1e-3), at(d, 1e-3));
           const hi = meet(a.p1, b.p1, c.p1, d.p1) ?? meet(at(a, 0.999), at(b, 0.999), at(c, 0.999), at(d, 0.999));
           const mid = meet(at(a, 0.5), at(b, 0.5), at(c, 0.5), at(d, 0.5));
-          if (lo && hi && (lo.on || hi.on || mid?.on)) out.push({ p0: lo.at, p1: hi.at });
+          if (lo && hi && (lo.on || hi.on || mid?.on)) {
+            const of: Crossing["of"] = [
+              [kp, i],
+              [kq, j],
+            ];
+            out.push({ t: { p0: lo.at, p1: hi.at }, of });
+          }
         });
       });
     }
@@ -354,8 +368,8 @@ function crossingsOf(plan: Plan, polys: readonly Poly[], charge: (n: number) => 
 }
 
 /** The pairs the split heights of a band are looked for in, counted without looking (`events` looks at each). */
-function pairsOf(ctx: Context, polys: readonly Poly[], section: boolean, crossings: readonly Track[] = []): number {
-  const all = [...polys.flatMap((p) => p.at), ...crossings];
+function pairsOf(ctx: Context, polys: readonly Poly[], section: boolean, crossings: readonly Crossing[] = []): number {
+  const all = [...polys.flatMap((p) => p.at), ...crossings.map((c) => c.t)];
   let n = all.length * (all.length - 1) + all.length;
   const edges = polys.flatMap((p) => p.at.map((t, i) => [t, p.at[(i + 1) % p.at.length] as Track] as const));
   const movingEdges = edges.filter(([a, b]) => moves(a) || moves(b));
@@ -381,16 +395,16 @@ function events(
   polys: readonly Poly[],
   section: boolean,
   tally: Meter,
-  crossings: readonly Track[] = [],
+  crossings: readonly Crossing[] = [],
 ): number[] {
   const out = new Set<number>();
   const put = (t: number): void => {
     const z = Math.round(z0 + (z1 - z0) * t);
     if (z > z0 && z < z1) out.add(z);
   };
-  const tracks = [
+  const tracks: Array<{ t: Track; k: number; i: number; of?: Crossing["of"] }> = [
     ...polys.flatMap((p, k) => p.at.map((t, i) => ({ t, k, i }))),
-    ...crossings.map((t, i) => ({ t, k: polys.length, i })),
+    ...crossings.map(({ t, of }, i) => ({ t, k: polys.length, i, of })),
   ];
   const edges = polys.flatMap((p, k) =>
     p.at.map((t, i) => ({ a: t, b: p.at[(i + 1) % p.at.length] as Track, k, i, j: (i + 1) % p.at.length })),
@@ -480,10 +494,12 @@ function events(
       }
     }
     // Every corner of the footed solids on this edge, and (in a section) under its crossing of the plane.
-    for (const { t: p, k, i } of tracks) {
+    for (const { t: p, k, i, of } of tracks) {
       tally.work += section ? 2 : 1;
       if (!moving && !moves(p)) continue;
       if (k === e.k && (i === e.i || i === e.j)) continue;
+      // Nor the point where two edges cross on either of the two: it is on them all the way.
+      if (of?.some(([ek, ei]) => ek === e.k && ei === e.i)) continue;
       if (k !== e.k)
         onLine(
           e.a,
