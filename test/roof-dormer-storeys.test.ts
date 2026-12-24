@@ -491,9 +491,11 @@ describe("a dormer that ends under a wing's roof, below an attic", () => {
     const line = 880 / tan(40) - 150;
     const room = attic(src);
     expect(room.omitted).toBeUndefined();
-    expect(room.uncovered_reason).toBe("roof-junction");
-    expect(room.uncovered_m2).toBeCloseTo((4.15 * line) / 1000, 2);
+    // The room reads the wing's roof where the record has its junction (RM9.475): its eaves are 200 over the floor, so
+    // there is headroom there, all 4.15 m of the line.
+    expect(room.uncovered_m2).toBeUndefined();
     expect(room.no_headroom_m2).toBeCloseTo(((1 + 9) * line) / 1000, 2);
+    expect(room.floor_m2).toBeCloseTo(9 * 7 - ((1 + 9) * line) / 1000, 2);
   });
 
   it("leaves the storey below as it is without the attic", () => {

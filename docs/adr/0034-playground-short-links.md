@@ -12,7 +12,7 @@
 - **Scope:** the playground Worker (`playground/wrangler.jsonc`, `playground/worker/`), the
   playground's Share control and `embed.html`, and `scripts/smoke.mjs --site playground`. No
   language change, no core change, no change to `compile()`, `describe()` or `lint()`. The docs
-  Worker is untouched.
+  Worker has only the exception in decisions 2–3 (owner amendment, 2026-12-24).
 
 ## Context
 
@@ -52,12 +52,14 @@ other request is served by the asset layer as before.
    change to the Worker or its config (a manual tool, not CI; it needs a built playground):
    `node scripts/playground-static-sweep.mjs` compares `origin/main`'s config against the working
    tree's over the same `playground/dist`, and `--base <ref>` picks another base.
-2. **The docs Worker stays script-less.** Its routing (`drop-trailing-slash`, VitePress's 404) has
-   no request a script would serve.
-3. **A site script is allowed only behind an explicit route list.** `run_worker_first: true` would
+2. **The docs Worker may run only as an asset fallback.** Matching files and navigations bypass
+   it. Other misses can invoke it, metered. It returns the asset layer's response, including
+   VitePress's 404, changing only `Cache-Control` to `no-store` on GET or HEAD 404s for paths
+   under `/assets/` ending in `.js`.
+3. **Only the playground may run a script first, on its explicit route list.** `run_worker_first: true` would
    run it, metered, for every request. `playground/test/share-worker.test.ts` holds the list to
    exactly `["/s/*", "/api/*"]`, and `packages/mcp-worker/test/worker.test.ts` holds the docs
-   Worker to no `main`.
+   Worker to asset-first routing with no navigation override.
 
 ### Content-addressed ids
 
@@ -218,4 +220,4 @@ The owner decided on 2026-12-23 that this 404 must not be stored.
   `["/s/*", "/api/*"]`.
 - **No new invocations.** A missing file already reached the script; a file that exists never does.
   Checked on `wrangler dev` with a script that marks whatever passes through it.
-- **The docs Worker** has the same 404 header and stays script-less (decision 2), so it is unchanged.
+- **The docs Worker** has the narrower exception for missing scripts in decision 2.

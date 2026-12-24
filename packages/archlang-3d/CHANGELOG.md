@@ -8,6 +8,10 @@
   Where its head is above its own storey's wall it is not built through the floor above yet: the opening and the
   leaf stop under that storey, the wall of the storey above stays closed, and the ledger says so for each such
   door (`landing-door-stops-at-storey-top`), as does the sheet of a section or an elevation.
+- `archlang3d section` and `elevation` draw pitched roofs, and the walls and posts under them up to the roof (card
+  RM9.452, #1973). The roof's thickness is the preview's assumed 150 mm, measured upright, and the sheet says so. A
+  view with too many sloping parts is drawn without its pitched roofs, as before, and says that. Two pitched roofs
+  that cross with no valley are named and not drawn. A plan without a pitched roof gives the same sheets as before.
 - A stair that ends on winders (`winders <n> turn left|right`, card ST.4, #532) is built: its last winder stands one
   riser under the floor above, the side it is left by carries no balustrade, sections draw it on the same waist, and
   the walk goes off it there. Scene3D v1 gains the optional `StairLanding.exit`. Stairs without winders build as before.
@@ -27,14 +31,15 @@
   optional `Outdoor.steps`. A plan without the clause builds the same Mesh3D and GLB as before.
 - A `roof polygon` with planes now shapes the storeys above it, as a `roof overhang` does (card RM9.420, #2065,
   reported by SunboX). Inside its outline their walls without a `height` end at its underside, and no flat roof is
-  assumed under it. It acts when its outline covers a whole room there that no nearer roof covers, its underside
-  rises at least 150 mm above that room's floor, and every storey from its own up to the one below has a written
-  `height`. Of two polygons over one room the first written gives the wall tops. A room it only laps, or is too low
-  over, keeps its walls and its assumed flat roof, and floor that no `room` is drawn for goes by the same rule; a
-  terrace gets none. The sheet of a section says so. The ledger says `roof-over-storey-above` in place of
+  assumed under it. It can cover a whole room alone or with other polygons on its storey. No nearer roof may cover
+  the room. Its underside must rise at least 150 mm above that room's floor, and every storey from its own up to
+  the one below needs a written `height`. Of two polygons that each cover the room the first written gives the
+  wall tops. A room left partly open or under roofs too low to qualify keeps its walls and its assumed flat roof.
+  Floor that no `room` is drawn for goes by the same rule. A terrace gets none. The sheet of a section says so.
+  The ledger says `roof-over-storey-above` in place of
   `roof-over-storey-above-not-read`. Scene3D v1 gains the optional `carried[].polygon`, `carried[].outlinedAreas` and
-  `undrawn`. A flat canopy, a porch and a polygon over part of a room change nothing, and a
-  plan without such a polygon builds the same Mesh3D as before.
+  `undrawn`. A flat canopy or a lone polygon over part of a room changes nothing. A plan without a pitched
+  `roof polygon` builds the same Mesh3D as before.
 - Wall dormers (`roof … dormer`, card RM9.430, #2067, reported by SunboX) are built: the dormer's roof, the main roof
   open under it, a board on each side between the two (`roof:<id>:cheek`), and the outer wall up to the dormer's
   underside, so a window stands in it at its written height. The roof plan draws the dormer's edges, its valley, its
@@ -102,6 +107,7 @@
 
 ### Fixed
 
+- Several pitched `roof polygon` outlines on one storey can now cover an attic room together, so its gables follow the slopes and it needs no extra flat roof (RM9.465 and RM9.448 item 5, #2065, reported by SunboX).
 - Each winder is now a tapered slab, so a door below the turn is visible in the 3D preview (#2262, reported by
   SunboX, RM9.476). Its depth is the greater of the stringer's depth below the nosing line and one riser rounded
   up to a whole micrometre. The slab never extends below the finished floor. The walk still blocks the whole

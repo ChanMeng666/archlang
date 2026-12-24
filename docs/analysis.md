@@ -1341,7 +1341,10 @@ roof's outer surface, so it is an upper limit: the keys are `head_at_most_mm` an
 `unlined: true`, and the clear height is less by the roof's build-up. A declared lining gives `head_mm` and
 `flight_mm`. `past_line: true` says the stair or the void over it goes more than 1 mm past that line
 (`W_STAIR_PAST_ROOF`), and `past_mm` how far the farther of the two goes, to 0.001 mm (past two lines, the
-greater distance). A stair under a roof with no planes (an eaves outline), of its storey or one between, that
+greater distance). Where a [wing's roof](#a-wings-roof-against-the-main-roof) runs into the roof over the stair, the
+height is of the higher of the two, as in the headroom fact. Where that wing's roof is read by a lining of its own beside a
+main roof with none, the keys and `unlined` stay the main roof's, and under the wing the height is already to the
+finished lining. A stair under a roof with no planes (an eaves outline), of its storey or one between, that
 keeps a lower storey's roof from it has no `under_roof` but `"under_roof_omitted": "roof-outline"`, the reason
 the headroom fact gives a room there. A stair two roofs stand over, or one some of which no single roof covers, reads
 `{ "omitted": "overlapping-ceilings" }` or `{ "omitted": "partly-uncovered" }`, and past the step budget
@@ -1503,7 +1506,8 @@ highest point passes the top of the main lining. To join them, lower the wing's 
 `flat`. Where an opening's head stands above the main lining there and a mono-pitch wing's lower lining would clear it,
 the hint of `W_OPENING_ABOVE_LINING` gives the `ceiling` to write.
 
-A roof carried up to an attic is still read without valleys. `roofValleys(ir)` gives the lines and both roofs'
+An attic above reads the two roofs joined in the same way ([An attic under a lower storey's roof](#an-attic-under-a-lower-storeys-roof)).
+`roofValleys(ir)` gives the lines and both roofs'
 surfaces for one storey of `resolvePlan()`; `RRoof.surfaces` stays as declared. If the storey runs out of steps, the
 result has `budget: true` and no meeting.
 
@@ -1547,11 +1551,25 @@ the room writes its `height` (its own, or the plan's); over the 3000 mm default 
   eaves wall and rises above the upper floor (or has no planes to tell), the space past the line may be
   open into it. That stretch has no line, and its floor is `uncovered_m2` with the reason
   `roof-junction`.
+- **A wing's roof that runs into it.** Where that other roof is a wing's and the two
+  [meet at valleys](#a-wings-roof-against-the-main-roof), the stretch is no junction: the ceiling is the higher of the
+  two roofs, also further in, up to where the valleys end. The wing is read by its lining, between its wall centrelines,
+  where that rises above this floor, and by its outer planes, between its outer wall faces, where the main roof is read by
+  its own and the wing has no such lining. The 0 m line then follows the wing. Under the wing's overhang, outside those
+  faces, the main roof is read, so the height given there can be too low and is never too high. `headroom`, `woflv` and the `under_roof` of a stair read this
+  surface. The stretch stays a `roof-junction` in the cases listed there, and where the main roof is read by its lining
+  and the wing's lining does not rise above this floor. The wing's outer roof may do so, but how high the ceiling under
+  it is, nobody has said. Lint's floor rules (`W_ROOM_PAST_ROOF`, `W_FLOOR_UNASSIGNED`) say nothing about the stretch
+  either way.
+  On a main house 10 m × 8 m with 300 mm walls, both roofs at 45°, `eaves 1500` for the main one and `eaves 2600` for
+  a wing 5 m wide, the storey `height 2600`, the attic has 24.01 m² from 2 m, 21.70 m² from 1 to 2 m and 17.70 m²
+  under 1 m.
 
 A `clear` on the upper storey, written or derived, caps the surface, as it does a lining. On a
 9 m × 7 m house with 400 mm walls, a 37° gable with `eaves 1250` and a storey `height 2570`, the attic
 floor meets the roof at y 1551.70 and 5448.30: 1320 / tan 37° in from each outer wall face.
-`carriedRoofs()` gives the same surfaces, lines and junctions for the storeys of `resolvePlan()`.
+`carriedRoofs()` gives the surfaces, lines and junctions of each roof by itself for the storeys of `resolvePlan()`: a
+wing's stretch is a junction there.
 Pass an optional callback as `carriedRoofs(storeys, onBudget)` to distinguish a skipped storey from
 one with no carried roof. For each storey that runs out of steps, the function returns no records
 for that storey and calls `onBudget` once with its zero-based index in `storeys`, in ascending order.

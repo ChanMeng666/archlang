@@ -745,6 +745,48 @@ describe("docs smoke during a deploy", () => {
     vi.restoreAllMocks();
   });
 
+  it("requires a direct 404 with only no-store for a missing docs module", async () => {
+    const path = "/assets/__no-such-module__.js";
+    const check = () => run(`${path} (404, no-store)`);
+    const reply = (status: number, cache: string) => new Response("", { status, headers: { "cache-control": cache } });
+    const get = vi.fn(async () => reply(404, "no-store"));
+    vi.stubGlobal("fetch", get);
+    expect(await check()).toEqual(["404 no-store"]);
+    expect(get).toHaveBeenCalledWith(base + path, expect.objectContaining({ redirect: "manual" }));
+    get.mockResolvedValueOnce(reply(200, "no-store"));
+    await expect(check()).rejects.toThrow("HTTP 200, expected 404");
+    get.mockResolvedValueOnce(reply(404, "public, max-age=31536000, immutable"));
+    await expect(check()).rejects.toThrow("expected no-store");
+    get.mockResolvedValueOnce(reply(404, "no-store, immutable"));
+    await expect(check()).rejects.toThrow("expected no-store");
+    get.mockResolvedValueOnce(missing());
+    await expect(check()).rejects.toThrow("expected no-store");
+    expect(get).toHaveBeenCalledTimes(5);
+  });
+
+  it("bounds retries on a network failure while probing the missing module", async () => {
+    const get = vi.fn(async () => missing());
+    vi.stubGlobal("fetch", get);
+    get.mockRejectedValue(new Error("offline"));
+    const start = performance.now();
+    const result = run("/assets/__no-such-module__.js (404, no-store)");
+    const failure = expect(result).rejects.toThrow("network error: offline");
+    await vi.advanceTimersByTimeAsync(25_000);
+    await failure;
+    expect(get).toHaveBeenCalledTimes(6);
+    console.info(`Missing module, six failed GETs (fake timers): ${(performance.now() - start).toFixed(1)} ms`);
+  });
+
+  it("still rejects a missing markdown page labelled as markdown", async () => {
+    const get = vi.fn(async () => missing());
+    vi.stubGlobal("fetch", get);
+    const markdown = "/__no-such-page__.md (404, not markdown)";
+    get.mockResolvedValueOnce(new Response("", { status: 404, headers: { "content-type": "text/markdown" } }));
+    await expect(run(markdown)).rejects.toThrow("labelled");
+    get.mockResolvedValueOnce(new Response("", { status: 404, headers: { "content-type": "text/html" } }));
+    expect(await run(markdown)).toEqual(["404 text/html"]);
+  });
+
   it.each(["/", "/showcase"])("reads %s once and logs a script miss even on eventual success", async (path) => {
     let first = true;
     const html = module + preload + preload + '<script src="https://other.example/assets/a.js"></script>';
