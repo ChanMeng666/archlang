@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // PreToolUse hook (Bash | PowerShell): the local gate is `check:quick` (+ `docs:build`).
-// Heavy suites are CI's. A command that must run one locally (a release gate) carries the
+// Heavy suites are CI's. A local exception under docs/agents/cloud.md carries the
 // comment token `#allow-local-heavy` with a reason; it is a comment in both shells.
 // The gate covers THIS repository only: a command that runs in another repository (a leading
 // `cd`, `Set-Location` or `pushd`, or `npm --prefix`) is that repository's business.
@@ -907,7 +907,8 @@ async function main() {
   process.stderr.write(
     `Blocked by .claude/hooks/local-gate.mjs: ${reason} is CI's job, not a local gate.\n` +
       "Run `npm run check:quick` (+ `npm run docs:build` for docs), push, and read the PR's CI.\n" +
-      "Only for an owner-sanctioned local run (release gates), append `#allow-local-heavy <reason>`.\n",
+      "Use `#allow-local-heavy <reason>` only as docs/agents/cloud.md allows: the marked release gates and live " +
+      "@prod check for an approved release, or one scoped golden update with a decision link in the brief.\n",
   );
   process.exit(2);
 }
