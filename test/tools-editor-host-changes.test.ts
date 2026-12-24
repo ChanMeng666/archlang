@@ -311,6 +311,7 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
       "curved-front-wall",
       "unsized-column",
       "front-budget",
+      "furniture-budget",
       "plan-budget",
       "landing-door",
     ]);

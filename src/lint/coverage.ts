@@ -198,6 +198,9 @@ export type LintSkipReason =
    *  `clear` zone or a front not yet read is measured to no column, and an appliance is reported as if
    *  no wall hid it (`furn-clear-declared`, `furn-clearance`). */
   | "front-budget"
+  /** Comparing the storey's pieces with one another or with its walls and polygon rooms passed the step
+   *  budget (`pairAllowance`, `src/lint/plan-steps.ts`): the pieces the rule had not reached are not judged. */
+  | "furniture-budget"
   /** The step-metered rules spent what one `lint()` run may over the storeys of a plan
    *  (`MAX_LINT_PLAN_STEPS`, `src/lint/plan-steps.ts`): what the rule had not yet read on the storey is not
    *  judged. Each rule it stopped has an entry of its own, which names the rule's `codes`. */
@@ -285,6 +288,8 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "curved-front-wall": "a curved wall crosses the space in front of a sink, basin or WC",
   "unsized-column": "a column drawn by a plugin has no size to measure to",
   "front-budget": "too many fixtures, columns and walls on the storey to read what stands in front of each",
+  "furniture-budget":
+    "too many pieces of furniture on the storey to compare each with the others and the walls, so those not yet reached are not judged",
   "plan-budget":
     "the plan's storeys together take more steps to check than one run may, so what was not yet read there is not judged",
   "landing-door":
