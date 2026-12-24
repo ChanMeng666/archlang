@@ -114,36 +114,50 @@ Have an idea? [Open a feature request](https://github.com/chanmeng666/archlang/i
 
 Read the [listing criteria](https://archlang.uk/reference#community-packages) for your tier.
 To suggest a listing, [open a feature request](https://github.com/chanmeng666/archlang/issues/new/choose).
-Name the project and author, link the source and licence, and show what it does with a plan or
-export and how to start it. Include a picture of the result or an example we can run to make one.
-For a package, link the npm release and the README statements in the criteria.
+Name the project and author, identify the licence and show how to start the project and what
+it does with a plan or export. Include a picture of the result or an example we can run to make one.
+
+- **Tool.** Link its public source repository.
+- **Package.** Link the npm release and the README statements in the criteria. The list has a
+  source column. If your package has no public repository, say so in the request.
 
 **To change an entry**, reply on the original issue or [open an issue](https://github.com/chanmeng666/archlang/issues/new/choose).
-Quote the listed name and link. For a correction, point to the right value in the source. For a
-rename, give both names and a link that shows the move. Check the start instructions and
-picture credit for the old name too. To request removal, say whether you mean the picture or
-the whole listing.
+Quote the listed name and link. For a correction, point to the right value in the project files
+or release. For a rename, give both names and a link that shows the move. Check the start
+instructions and picture credit for the old name too. To request removal, say whether you mean
+the picture or the whole listing.
 
-**Optional details for users** belong in your project. Tell them where to report problems and,
-if maintenance stops, which release was last supported and what still works. For a compatibility
-claim, record the exact builds of your project and ArchLang, runtime, input, command and result.
-A dependency range says what you allow. A picture records one run. Neither proves compatibility
-with another build. You can request a listing without a compatibility report.
+**Optional details for users** belong in your project. Tell people where to report problems.
+If you stop maintaining the project, say which release you last supported and what still works.
+You can request a listing without a compatibility report. If you share one, name the exact
+builds of your project and ArchLang, the software you ran them with, the input, the command
+and the result. A list of allowed versions or a screenshot cannot tell people which other
+versions you tested.
 
-**For maintainers**, compare the request with the source, licence, example and tier criteria.
-Check the published package's imports and README for the package tier. If a source link fails,
-look for evidence of a move. A failed lookup alone cannot establish that a repository is gone.
+**For maintainers**, compare the request with the licence, example and tier criteria. Check a
+tool's public repository or a published package's imports and README. If a source link fails,
+look for evidence of a move. One failed lookup cannot tell you whether the repository is gone.
 Ask for missing evidence before adding a project. Remove entries that no longer qualify.
-Check a change or withdrawal against the original project and request, then update
-`site-shared/community.json` and run `npm run gen:doors`. Inspect the README, `/extend`, `llms.txt`
-and served JSON, plus any separate mentions and pictures. The generator formats the data.
-It cannot verify a licence or an author's identity.
 
-**To reopen an old project**, keep the original plan, lockfile, settings, trusted tools and their
-dependencies with a known result. Restore those exact copies in your own host and compare the
-result before editing. A renamed or removed listing leaves local files alone. If a dependency
-is missing, preserve the source and use the saved output for reference until you can verify a
-replacement. A matching name alone is insufficient.
+Before acting on a change or removal request, check that it comes from someone who runs
+the project, for example through the project's own account or repository.
+
+1. Edit `site-shared/community.json`. For a withdrawal, note any picture path before removing
+   the entry. If the author wants only the picture removed, keep the entry and set `picture` to `null`.
+2. In either case, if the entry had a picture, delete its file from `docs-site/public/community/`
+   and any public copies, including those in `playground/public/community/`. Removing the link
+   alone leaves the picture available at its old address.
+3. Update hand-written mentions in places such as `scripts/templates/extend.md` and
+   `playground/index.html`. Update tests that name the project or depend on the pictures or
+   their order, including `test/site-community.test.ts` and `test/site-markdown.test.ts`.
+4. Run `npm run gen:doors`. Check the README, `/extend`, `llms.txt` and served JSON for stale
+   names, links and picture credits. The generator cannot verify a licence or an author's identity.
+
+**To reopen an old project**, save the original plan, settings, lockfile, copies of the tools
+and libraries you used, and a sample result. A rename or withdrawal leaves your local files
+alone. Run those same copies and compare the result with the one you saved before editing.
+If a tool is missing, keep the original plan and use the saved result for reference. Check who
+published any replacement and what it does before using it, even if it has the same name.
 
 [Rehearse both tiers offline](test/fixtures/community-entry/README.md) without filing anything.
 

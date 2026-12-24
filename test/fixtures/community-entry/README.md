@@ -1,9 +1,12 @@
 # Rehearse a community listing offline
 
 Follow the [contributor guide](../../../CONTRIBUTING.md#list-correct-or-withdraw-a-community-project)
-with two fictional requests. The project URLs and releases are invented. Do not visit those
-URLs or run anything from them. The [two rows](community.json) contain just the listings.
-The evidence below stays with each request.
+with two fictional requests. The project URLs use the reserved `.invalid` domain. The space
+in `Pane Slip` makes it impossible to publish under that name on npm. The [two rows](community.json)
+contain just the listings. The evidence below stays with each request.
+
+Run both blocks from the repository root in Bash (Git Bash on Windows) with the repository
+dependencies installed. Neither block contacts a project or runs its code.
 
 ## Read the requests
 
@@ -18,22 +21,22 @@ The evidence below stays with each request.
   with tag `pane-final`. An optional author note pairs that tag with the exact ArchLang build in
   the project's lockfile and Node 22 for this example only. It says nothing about newer builds.
 
-From the repository root, inspect the [example plan](../../../tools/extend-without-fork/example/flat.arch)
+Inspect the [example plan](../../../tools/extend-without-fork/example/flat.arch)
 with the local CLI. The room IDs are `living`, `bed`, `bath` and `hall`. The window widths are
 1800 and 1200 mm. This checks the inputs to both examples without running either project.
 
-```sh
-timeout 30s npm run cli -- describe tools/extend-without-fork/example/flat.arch --json --select rooms,windows
+```bash
+npm run cli -- describe tools/extend-without-fork/example/flat.arch --json --select rooms,windows
 ```
 
 ## Preview the changes
 
-With the repository dependencies installed, run this block from the root. It uses the JSON
-formatter behind `npm run gen:doors` on an in-memory copy with only the two fictional rows.
-The map stands in for the public sources. A missing key simulates a failed lookup.
+This block uses the JSON formatter behind `npm run gen:doors` on an in-memory copy with only
+the two fictional rows. The map stands in for the public sources. A missing key simulates a
+failed lookup.
 
-```sh
-timeout 20s node --import tsx --input-type=module <<'JS'
+```bash
+node --import tsx --input-type=module <<'JS'
 import { readFileSync } from "node:fs";
 import { loadCommunity, servedJson } from "./scripts/community-list.ts";
 
@@ -42,8 +45,8 @@ const copy = { ...loadCommunity(), official: [], community: [] };
 const preview = (...community) => JSON.parse(servedJson(JSON.stringify({ ...copy, community }))).community;
 const old = { ...tool, page: tool.page + "-old", source: tool.source + "-old" };
 const sources = new Map([
-  ["https://github.com/af88-fictional/room-slip", { author: "Tess Example", licence: "CC0-1.0" }],
-  ["https://github.com/af88-fictional/pane-slip", { author: "Perry Example", licence: "MIT" }]
+  ["https://github.invalid/example/room-slip", { author: "Tess Example", licence: "CC0-1.0" }],
+  ["https://github.invalid/example/pane-slip", { author: "Perry Example", licence: "MIT" }]
 ]);
 const [stale, incomplete] = preview(old, { ...pkg, licence: undefined });
 const [first, second] = preview(tool, pkg);
@@ -66,8 +69,11 @@ author there before correcting the link. Without that evidence, leave the reques
 Perry supplies the missing MIT licence before listing. Check it against the source.
 
 Tess then changes the display name to Room Ticket at the same address. Update both the name
-and start instructions. Perry points out that the report shows widths, as the example confirms. Correct the
-description. Finally each author requests withdrawal. After the first request only Pane Slip
-should remain, then neither project. The saved entries still identify the old projects.
-To reproduce old work, use the archived builds and inputs from the project, never the listing
-alone. Without those builds the earlier result remains unverified.
+and start instructions. Perry points out that the report shows widths, as the example confirms.
+Correct the description.
+
+Finally each author requests withdrawal. Check that the requests came from the projects' own
+accounts. After the first request only Pane Slip should remain, then neither project. Both
+entries had no picture, so there is no image file to remove. The saved entries still identify
+the old projects. To reproduce old work, use the archived builds and inputs. Without those
+builds the earlier result remains unverified.
