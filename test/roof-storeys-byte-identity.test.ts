@@ -303,7 +303,8 @@ const CLEAR_HEIGHT: [string, string][] = [
   ["inline:attic-partition-void", "4049aaa038e0f107a0daada0f2b993e2815bcca3f8377b97f005fcb0ebf997c7"],
   ["inline:attic-partly-covered", "688f3768b2586cb3c1d72b8453e79a065458a9482604393394caf2d8c30f7e7d"],
   // RM9.314 (owner ruling RM-D343): the hall's floor under the wing's lining goes to the 2 m band (11.93 to 7.21 m² under it), the 2.00 m line turns at the wing, the wing's ridge ends at its valleys (was 3a0657aa)
-  ["inline:wing-attic", "d2b527f82f4c0045132ef833b9e08d9b8bcff711c72ab5881e60b617046a38fc"],
+  // RM9.475 (owner decision on #2270): the attic reads the wing's roof too, so 0.44 m² of it goes to the 1 m band (19.97 to 20.42 m²) and its 1 m line turns at the wing; nothing else moves (was d2b527f8)
+  ["inline:wing-attic", "ecb7230f5211b34f2ecaa51235976f1ecf82ac5ea3d86780c27f26d4ae810b60"],
   ["inline:section-attic", "89c9e5e282c6452c13723b3d31ff452ff9162334e40b18a486a76a9f9e0233ec"],
   ["inline:low-attic", "7db56388b0a6cc392b03ec6e398bc55a581c6a6f17fa475b1e21c013bd7b63bf"],
   ["inline:two-own-roofs", "dfec8032d704d879ea9d5eee79f257e7819143ac87313a19440b0f260998264d"],

@@ -168,6 +168,8 @@ Only the warning changes. `describe()` still says `no-closed-exterior-ring` and 
 | **Today**: ring warnings | 0 (its gables are 1500 high) | 2 | 2 | 2 |
 | **Prototype** | every figure above; ring 0 | every figure above; ring 0 | every figure above; ring 0 | every figure above; ring 0 |
 
+Since RM9.475 the attic of ex. 2 also reads the wing's roof where it runs into the main one: its bands are 20.42 / 23.24 m², not 19.97 / 23.68. The wing is over 1 m on 415.14 mm of width for 1068.74 mm, which is 0.44 m². The table keeps the figures of the main roof alone.
+
 The net area of ex. 1 leaves out its chimney. The #1370 house is built from the reporter's section: 37°, walls 0.42 m, 7.12 m between them, eaves 1250, and his floors at +2.75 m and +5.32 m, which give `D` = 2570, the roof 1.32 m below the attic floor at the outer wall. Its length, 9000, is ours. The heights come from photographs. This column first had `D` 2550; it is worked again at 2570, with the room cut at 1542 and 5998. The prototype measured it at 2550, every figure as worked then; at 2570, `main` gives every figure above, ring 0. The test plan of that house (`test/tables/roof-storeys-plans.ts`) is still written at 2550.
 
 A room written at the lower storey's size in ex. 1 is warned once, and the fix gives `at (0,1552) size 9000x3896`, the reporter's own numbers.
