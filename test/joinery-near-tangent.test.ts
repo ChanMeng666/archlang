@@ -294,7 +294,11 @@ describe("a wall running almost along another boundary", () => {
     const arc = `wall partition thickness 100 { (8400,0) (8400,3600) }
   wall partition thickness 100 { (8400,2300) arc (9700,2308.125) radius 650.013 ccw }
   wall partition thickness 100 { (8400,2361) (9000,2361) }`;
-    for (const rings of [[a, a, b], [a, b, a], [b, a, a]]) {
+    for (const rings of [
+      [a, a, b],
+      [a, b, a],
+      [b, a, a],
+    ]) {
       const src = `plan "Three" { units mm\n grid 0\n ${rings.join("\n")}\n ${arc}\n}`;
       expect(describePlan(src).totals.gross_internal_area_m2, src).toBe(18.24);
       const { outline } = joinWallSet(compile(src).scene!.walls!, [])!.result;

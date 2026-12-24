@@ -34,18 +34,23 @@ function installedHost() {
 // then renaming without it lets a newer claim slip between the two operations.
 async function locked(output, act, publishedWarning) {
   const lock = `${output}.lock`;
-  for (let i = 0; ; i++) {
+  // Waiting for a writer does not spend the retries for a transient Windows refusal.
+  let waits = 0;
+  let refusals = 0;
+  for (;;) {
     try {
       mkdirSync(lock);
       break;
     } catch (e) {
-      if (e.code === "EPERM" && i < 20) {
+      if (e.code === "EPERM" && refusals < 20) {
+        refusals++;
         await delay(10);
         continue;
       }
       if (e.code !== "EEXIST") throw e;
       // A killed run, or one that could not remove it, leaves the lock. Name it rather than wait forever.
-      if (i === 200) throw new Error(`${lock} is still there. If no other preview is running, remove it.`);
+      if (waits === 200) throw new Error(`${lock} is still there. If no other preview is running, remove it.`);
+      waits++;
       await delay(10);
     }
   }

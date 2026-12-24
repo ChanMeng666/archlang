@@ -96,8 +96,6 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was 6a0a81f6) — lint work on the new marks 4091 → 4110
   ["examples/two-storey.arch", "724cc795e8cea19bc10eff0e37609eafe8100319300cdab57419c3903bc51caa"], // RM9.438: example source edited (was 9b616634)
   ["inline:gable-attic", "1bd6df5d3c2f9eb2215561eafcdcb683091a04c822f284e1305d5cfa668ca11f"],
-  // RM9.467: these roofs follow separate wall rings. Scanning the layer again just to find
-  // a repeated ring added two lint steps here, even though no warning or drawn byte changed.
   // RM9.208: the roof conflict check reads both roofs of the wing (was 7c1a0e73) — lint work 955 → 1041, no drawn byte moved. Owner ruling RM-D361.
   // RM9.314: the opening-head check joins the wing's roof to the main roof (was 3ab8bdbe) — lint work 1041 → 1307, no drawn byte, fact or warning moved. Owner ruling RM-D343.
   // RM9.485 (decision on #2299): only the analysis steps `lint()` notes, 1307 to 1757, for joining the two roofs (was 55d77ca2)

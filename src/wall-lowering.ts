@@ -42,7 +42,7 @@ import { wallCorners } from "./geometry/corners.js";
 import { carryWallEnds, wallEndsOf } from "./ir/side-tables.js";
 import type { GridBox } from "./geometry/grid-index.js";
 import type { JoineryCut, JoineryResult, JoineryWall } from "./geometry/joinery.js";
-import { bandBBox, emitLoops, joinWalls, loopsToPolygons, toPathLoop } from "./geometry/joinery.js";
+import { RETRACE_PRECISION, bandBBox, emitLoops, joinWalls, loopsToPolygons, toPathLoop } from "./geometry/joinery.js";
 
 /** What the joinery reads of a wall: its band, its hatch and the openings cut through it.
  *  `id` is optional because the joinery only ever prints it in a diagnostic. */
@@ -442,6 +442,7 @@ function retracedRing(walls: readonly JoinableWall[]): boolean {
     parent?: Vertex;
     size: number;
     distinct: boolean;
+    closed: boolean;
   }
   const points = new PointInterner(1 / 4);
   const vertices = new Map<Point, Vertex>();
@@ -449,7 +450,7 @@ function retracedRing(walls: readonly JoinableWall[]): boolean {
     const at = points.get(p);
     const held = vertices.get(at);
     if (held) return held;
-    const v = { id: vertices.size, size: 1, distinct: false };
+    const v = { id: vertices.size, size: 1, distinct: false, closed: false };
     vertices.set(at, v);
     return v;
   };
@@ -460,7 +461,20 @@ function retracedRing(walls: readonly JoinableWall[]): boolean {
     }
     return v;
   };
-  const edges = new Map<string, { a: Point; b: Point; paired: boolean }>();
+  // Compare the span of *all* copies in each coordinate. A last-bit difference
+  // below even the finer snap must not switch an unrelated arc to finer keys.
+  const fineSnap = SNAP_MM / RETRACE_PRECISION;
+  const range = (p: Point) => ({ minX: p.x, maxX: p.x, minY: p.y, maxY: p.y });
+  type Range = ReturnType<typeof range>;
+  const displaced = (r: Range, p: Point): boolean => {
+    r.minX = Math.min(r.minX, p.x);
+    r.maxX = Math.max(r.maxX, p.x);
+    r.minY = Math.min(r.minY, p.y);
+    r.maxY = Math.max(r.maxY, p.y);
+    return r.maxX - r.minX > fineSnap || r.maxY - r.minY > fineSnap;
+  };
+  const edges = new Map<string, { a: Range; b: Range }>();
+  const paired = new Map<string, { x: Vertex; y: Vertex; distinct: boolean }>();
   chargeDraw(0, walls.length);
   for (const w of walls) {
     const ps = w.points;
@@ -478,22 +492,32 @@ function retracedRing(walls: readonly JoinableWall[]): boolean {
         [x, y] = [y, x];
         [a, b] = [b, a];
       }
-      const key = `${x.id}|${y.id}|${w.thickness}`;
+      // Match thickness within a pair. Several such pairs on the same
+      // segment still contribute only one edge to the circuit.
+      const side = `${x.id}|${y.id}`;
+      const key = `${side}|${w.thickness}`;
       const prev = edges.get(key);
       if (!prev) {
-        edges.set(key, { a, b, paired: false });
+        edges.set(key, { a: range(a), b: range(b) });
         continue;
       }
-      if (prev.paired) continue;
-      prev.paired = true;
-      x = root(x);
-      y = root(y);
-      if (x.size < y.size) [x, y] = [y, x];
-      x.distinct ||= y.distinct || a.x !== prev.a.x || a.y !== prev.a.y || b.x !== prev.b.x || b.y !== prev.b.y;
-      if (x === y) {
-        if (x.distinct) return true;
-        continue;
-      }
+      const pair = paired.get(side) ?? { x, y, distinct: false };
+      pair.distinct ||= displaced(prev.a, a) || displaced(prev.b, b);
+      paired.set(side, pair);
+    }
+  }
+
+  // The displaced copy may arrive after two identical rings have closed.
+  // Join each repeated side once, carrying both facts across component joins.
+  chargeDraw(0, paired.size);
+  for (const pair of paired.values()) {
+    let x = root(pair.x);
+    let y = root(pair.y);
+    if (x.size < y.size) [x, y] = [y, x];
+    x.distinct ||= y.distinct || pair.distinct;
+    x.closed ||= y.closed || x === y;
+    if (x.closed && x.distinct) return true;
+    if (x !== y) {
       y.parent = x;
       x.size += y.size;
     }

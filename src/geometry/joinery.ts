@@ -847,6 +847,9 @@ function finishLoops(chains: Chain[], key: KeyOf): EdgeLoop[] {
  * The join
  * ------------------------------------------------------------------------- */
 
+/** Scale for separating intersections of nearly coincident retraced faces. */
+export const RETRACE_PRECISION = 10_000;
+
 /**
  * Join a set of wall bands into one outline plus one fill region per material group.
  *
@@ -869,7 +872,7 @@ export function joinWalls(
   // Intersections between distinct retraced faces can sit within a normal
   // snap of a corner. Keep them distinct to a millionth of a millimetre,
   // with matching keys and probe distances throughout the join.
-  const intern = new PointInterner(retraced ? 10_000 : 1);
+  const intern = new PointInterner(retraced ? RETRACE_PRECISION : 1);
 
   /**
    * Re-intern an incoming edge's endpoints through THIS call's interner.
