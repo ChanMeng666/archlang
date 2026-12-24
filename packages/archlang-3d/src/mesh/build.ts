@@ -1100,15 +1100,18 @@ function laidSlab(lv: Level, below: Level | undefined, covering: readonly Overhe
   let pieces = region.flatMap((r) => lessVoids(r.outer, lv.voids, "slab", ledger));
   // A stair well ends at the wall face. Carry it through the doorway in the wall band only.
   // A slab covering the landing stays as written, with its own row in the scene.
-  const slots = below?.openings.flatMap((o) => (o.on?.top !== undefined && !o.on.slab ? [{ outer: o.cut }] : []));
-  if (slots?.length) {
-    const opened = pieces.map((p) => cuts.split(p, slots));
-    if (opened.every((ps) => ps !== null)) pieces = opened.flat();
+  for (const o of below?.openings ?? []) {
+    if (o.on?.top === undefined || o.on.slab) continue;
+    // Only one slot at a time. A single cut with all the slots would pay the square
+    // of all their corners, even along an otherwise straight gallery.
+    const slot = { outer: o.cut };
+    const opened = cuts.charge(pieces.length) && pieces.map((p) => cuts.split(p, [slot]));
+    if (opened && opened.every((ps) => ps !== null)) pieces = opened.flat();
     else
       ledger.push({
-        kind: "slab",
-        id: "slab",
-        field: `landing(L${lv.level})`,
+        kind: "door",
+        id: o.id,
+        field: `slab(L${lv.level})`,
         value: "The slab edge could not be cut clear of the landing door.",
         provenance: "derived",
         rule: "landing-door-slab-crosses",

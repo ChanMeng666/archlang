@@ -2,7 +2,7 @@
 import type { RWall } from "@chanmeng666/archlang";
 import { RoofCuts } from "../mesh/roof.js";
 import { planArea, rectPolygon, SLAB_MM } from "../mesh/slab.js";
-import { um } from "../units.js";
+import { roundUm, um } from "../units.js";
 import type { Storey } from "./build.js";
 import type { Assumption, Level, Opening, Polygon, StairLanding, Wall } from "./types.js";
 
@@ -42,10 +42,10 @@ function cutWall(upper: Level, wall: Wall, o: Opening, head: number, cuts: RoofC
   const dx = p[0] === q[0] ? wall.thickness / 2 : 0;
   const dy = p[1] === q[1] ? wall.thickness / 2 : 0;
   const slot = rectPolygon([
-    Math.round(Math.min(p[0], q[0]) - dx),
-    Math.round(Math.min(p[1], q[1]) - dy),
-    Math.round(Math.max(p[0], q[0]) + dx),
-    Math.round(Math.max(p[1], q[1]) + dy),
+    roundUm(Math.min(p[0], q[0]) - dx),
+    roundUm(Math.min(p[1], q[1]) - dy),
+    roundUm(Math.max(p[0], q[0]) + dx),
+    roundUm(Math.max(p[1], q[1]) + dy),
   ]);
   if (!cuts.charge(upper.openings.length + wall.body.length)) return LIMIT;
   for (const other of upper.openings) {

@@ -864,6 +864,8 @@ export function assembleScene(
       opts.steps?.[i],
     ),
   );
+  // The roof allowances must see the additional wall pieces and upper slots too.
+  openLandingDoors(levels, storeys, ledger);
   let headroom = opts.headroom;
   const carriedOf = new Map<CarriedRoof, CarriedRoofFact>();
   // The core settles rooms before it rounds heights for print. Use that verdict, never
@@ -984,7 +986,6 @@ export function assembleScene(
     if (joints)
       for (const joint of measureJoints(wallOwnership(walls), measure)) joints.push({ ...joint, level: lv.level });
   });
-  openLandingDoors(levels, storeys, ledger);
   const groundZ = groundZOf(first.ir, levels, opts.datumLevel, ledger);
   const groundLevels = groundLevelsOf(first.ir, levels, opts.datumLevel, groundZ);
   const heights = { zero: zeroOf(levels, opts.datumLevel), ground: groundZ, written: groundLevels !== undefined };
