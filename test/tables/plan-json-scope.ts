@@ -123,6 +123,12 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
     note: "the clauses its kind accepts (`hinge`, `swing`, `swing inward|outward`, `slide`, `open`), `door_kind`, the host `wall`",
   },
   {
+    form: "door … on <stair>.landing [<n>]",
+    status: "partial",
+    dropped: ["door landing"],
+    note: "RM9.478: the door travels at its own height, on the floor; the document has no stair to stand it on",
+  },
+  {
     form: "window at (x,y)",
     status: "round-trips",
     note: "`window_kind`, `hinge`; `sill` only when the statement wrote it (J16): a default sill comes back a default",

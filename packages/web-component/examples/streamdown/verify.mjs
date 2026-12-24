@@ -381,6 +381,25 @@ try {
       "continue: a late reply leaves A chosen",
       (await pressed()) === 1 && (await a.locator('.arch-use[aria-pressed="true"]').count()) === 1,
     );
+    // The reply carries no library. Wait for the actual import diagnostic and for the choice
+    // button's async reference, so a pending render or a missing button cannot pass this check.
+    await page.evaluate((reply) => window.__chat.deliver(reply), {
+      id: "needs-library",
+      revision: 1,
+      text: '```arch\nplan "Bedroom" {\n  import "lib/furniture.arch": bed\n  bed(300, 300)\n}\n```\n',
+    });
+    const imported = page.locator('[data-message="needs-library"]');
+    await imported.locator('.arch-block[data-status="error"] arch-plan pre').waitFor();
+    const use = imported.getByRole("button", { name: "Use this version" });
+    await use.waitFor();
+    check(
+      "continue: a plan missing its imported file cannot be chosen and leaves A selected",
+      (await imported.locator("arch-plan pre").innerText()).includes("E_IMPORT_NOT_FOUND") &&
+        (await use.isDisabled()) &&
+        (await pressed()) === 1 &&
+        (await a.locator('.arch-use[aria-pressed="true"]').count()) === 1 &&
+        (await sent()).length === 0,
+    );
     await page.reload();
     await allDrawn(2);
     await a.locator('.arch-use[aria-pressed="true"]').waitFor();

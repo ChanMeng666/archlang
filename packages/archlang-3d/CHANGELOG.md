@@ -4,6 +4,10 @@
 
 ### Added
 
+- A door on a stair landing (core card RM9.478, `door … on <stair>.landing`, #2261) stands at the landing's height.
+  Where its head is above its own storey's wall it is not built through the floor above yet: the opening and the
+  leaf stop under that storey, the wall of the storey above stays closed, and the ledger says so for each such
+  door (`landing-door-stops-at-storey-top`), as does the sheet of a section or an elevation.
 - `archlang3d section` and `elevation` draw pitched roofs, and the walls and posts under them up to the roof (card
   RM9.452, #1973). The roof's thickness is the preview's assumed 150 mm, measured upright, and the sheet says so. A
   view with too many sloping parts is drawn without its pitched roofs, as before, and says that. Two pitched roofs

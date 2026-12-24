@@ -240,7 +240,7 @@ export function hostWallHeight(host: WallSegment | null, walls: readonly RWall[]
  * the cheap half of the fix: the diagnostics still fan out, but each one says where the
  * wall's height really came from instead of implying the opening is at fault.
  */
-function hostHeightAuthored(host: WallSegment | null, walls: readonly RWall[]): boolean {
+export function hostHeightAuthored(host: WallSegment | null, walls: readonly RWall[]): boolean {
   if (!host) return false;
   return walls.find((w) => w.id === host.wallId)?._heightAuthored === true;
 }
@@ -255,6 +255,9 @@ function hostHeightAuthored(host: WallSegment | null, walls: readonly RWall[]): 
  * to its default — so a downstream consumer never meets a nonsense datum even on a plan
  * that failed to compile. `_head` is the head as written, before the host wall's height clamps it,
  * and is absent when the statement writes none (or a refused one).
+ *
+ * A door `onLanding` starts above the floor, by a height known only once its stair has resolved: its
+ * head is not held to the wall here but by `settleLanding` (`src/elements/door-landing.ts`).
  */
 export function resolveOpeningHeights(
   ctx: ResolveCtx,
@@ -263,6 +266,7 @@ export function resolveOpeningHeights(
   defaults: { sill: number; head: number },
   host: WallSegment | null,
   stmtSpan?: Span,
+  onLanding = false,
 ): { sill: number; head: number; _head?: number } {
   const wallHeight = hostWallHeight(host, ctx.walls, ctx.storeyHeight);
 
@@ -308,7 +312,7 @@ export function resolveOpeningHeights(
 
   // The head is measured against the wall the opening is actually cut in, not against the
   // storey: a 2400 head in a 2200 parapet is wrong even in a 3000 storey.
-  if (head > wallHeight) {
+  if (!onLanding && head > wallHeight) {
     const span = clauses.headSpan ?? stmtSpan;
     const authoredHere = hostHeightAuthored(host, ctx.walls);
     const inheritedNote = authoredHere

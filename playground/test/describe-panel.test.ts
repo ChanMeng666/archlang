@@ -6,7 +6,7 @@ import { overlappingCircles, upperCircles } from "../../test/helpers/analysis-me
 describe("adjacencyOmittedNote", () => {
   it("states that adjacency was left out when the budget ran out", () => {
     const facts = describePlan(overlappingCircles(300));
-    expect(adjacencyOmittedNote(facts)).toMatch(
+    expect(adjacencyOmittedNote(facts, "playground")).toMatch(
       /^adjacency left out for \d+ of 300 room\(s\): the plan is too large to measure every pair\. Simplify the plan to measure more pairs\.$/,
     );
   }, 120_000);
@@ -14,17 +14,34 @@ describe("adjacencyOmittedNote", () => {
   it("shows omissions on another storey even when the panel displays only the lowest", () => {
     const whole = describePlan(upperCircles);
     const lowest = describeLevel(whole, 0);
-    expect(adjacencyOmittedNote(lowest)).toBe("");
+    expect(adjacencyOmittedNote(lowest, "playground")).toBe("");
     const panel = { innerHTML: "" } as HTMLElement;
     renderDescribe(panel, lowest, true, whole);
-    expect(panel.innerHTML).toContain(adjacencyOmittedNote(whole));
+    expect(panel.innerHTML).toContain(adjacencyOmittedNote(whole, "playground"));
     expect(panel.innerHTML).toContain("on level 2:");
-    expect(panel.innerHTML).toContain("Select level 2 in the playground or use --level 2");
+    // Each reader is told what it can do, and nothing of the other (RM9.458).
+    expect(panel.innerHTML).toContain("Select level 2 to inspect it.");
+    expect(panel.innerHTML).not.toContain("--level");
+    expect(adjacencyOmittedNote(whole, "cli")).toContain("Use --level 2 to inspect it.");
     expect(panel.innerHTML).not.toContain("on level 0:");
   }, 30_000);
 
+  it("sends nobody to a storey the whole plan's total left out, which reads the same there (RM9.458)", () => {
+    const rooms = (...omitted: Array<"budget" | "plan-budget" | undefined>) =>
+      omitted.map((adjacent_omitted) => (adjacent_omitted ? { adjacent_omitted } : {}));
+    for (const reader of ["cli", "playground"] as const) {
+      const note = (...o: Parameters<typeof rooms>) =>
+        adjacencyOmittedNote({ rooms: [], levels: [{ level: 3, rooms: rooms(...o) }] }, reader);
+      expect(note("plan-budget", undefined)).toBe(
+        "adjacency left out for 1 of 2 room(s) on level 3: the storeys together are too large to measure every pair. Simplify the plan to measure more pairs.",
+      );
+      // One room its own storey's budget left out is still measured further there.
+      expect(note("plan-budget", "budget")).toMatch(/(Use --level|Select level) 3 to inspect it\./);
+    }
+  });
+
   it("is empty on a normal plan", () => {
     const facts = describePlan('plan "T" { units mm room id=a at (0,0) size 4000x3000 }');
-    expect(adjacencyOmittedNote(facts)).toBe("");
+    expect(adjacencyOmittedNote(facts, "playground")).toBe("");
   });
 });
