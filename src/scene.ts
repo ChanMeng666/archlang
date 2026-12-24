@@ -393,19 +393,6 @@ export function layerOf(node: SceneNode): string {
 /** Sheet export metadata: a spread keeps it, while the serialized drawing stays byte-identical. */
 export const AREA_BASIS_NOTE = Symbol("area basis note");
 
-/** A spread keeps the symbol. A structured clone drops it but keeps named
- * properties on the list of drawing nodes. JSON writes only array entries,
- * so the wire format of a scene, a spread and a clone stays the same. */
-export function attachAreaBasis(scene: Scene, value: string): void {
-  scene[AREA_BASIS_NOTE] = value;
-  Object.assign(scene.nodes, { areaBasisNote: value });
-}
-
-export function areaBasisOf(scene: Scene): string | undefined {
-  const nodes = scene.nodes as SceneNode[] & { areaBasisNote?: string };
-  return scene[AREA_BASIS_NOTE] ?? nodes.areaBasisNote;
-}
-
 /**
  * A complete, backend-neutral drawing. `nodes` is the geometry; the remaining
  * fields are the page-level context backends need (viewBox sizing, theme colours

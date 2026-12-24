@@ -12,7 +12,7 @@
 import type { NorthDir, Point } from "../ast.js";
 import type { CompileOptions } from "../types.js";
 import type { LineType, Paint, PathLoop, RenderSizes, Scene, SceneNode } from "../scene.js";
-import { areaBasisOf, RENDER_PASSES, layerOf, weightWidth } from "../scene.js";
+import { AREA_BASIS_NOTE, RENDER_PASSES, layerOf, weightWidth } from "../scene.js";
 import { boardsPattern, hatchPattern } from "../hatches.js";
 import type { Theme } from "../theme.js";
 import {
@@ -446,7 +446,7 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}): string {
       title: scene.title,
       scale: scene.scale,
       hasPaper: !!scene.sheet,
-      areaNote: areaBasisOf(scene) !== undefined,
+      areaNote: scene[AREA_BASIS_NOTE] !== undefined,
     });
   const m = chrome.margin;
   // The viewBox is always the PAGE in plan mm. Without a sheet that is the drawing plus

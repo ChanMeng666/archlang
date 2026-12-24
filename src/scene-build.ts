@@ -31,7 +31,7 @@ import {
 import type { RenderCtx, Registry, Runtime } from "./registry.js";
 import { BUILTIN_RUNTIME } from "./registry.js";
 import {
-  attachAreaBasis,
+  AREA_BASIS_NOTE,
   type RenderSizes,
   type Scene,
   type SceneNode,
@@ -1876,6 +1876,7 @@ export function drawScene(
     height: sheet ? sheet.page.h : content.h,
     bounds: b,
     nodes,
+    ...(areaNote ? { [AREA_BASIS_NOTE]: wording.word("area_basis") } : {}),
     theme,
     sizes,
     north: ir.north,
@@ -1899,7 +1900,6 @@ export function drawScene(
       ? { name: ir.accTitle ?? ir.name, caption: ir.accDescr ?? caption ?? captionForPlan(plan) }
       : {}),
   };
-  if (areaNote) attachAreaBasis(scene, wording.word("area_basis"));
   // Export metadata for the DXF wall-layer split (`Scene.walls`): the walls each lowering call
   // above was handed, in its order (the standing walls, then the demolished ones), projected
   // lazily. No backend draws it.

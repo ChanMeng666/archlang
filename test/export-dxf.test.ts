@@ -82,21 +82,6 @@ describe("DXF export", () => {
     expect(texts("schedule rooms net")).toEqual([area, "33.5 m\\U+00B2 net", SHEET_WORDS.area_basis]);
   });
 
-  it("preserves the exact area basis through structured cloning, including custom wording", () => {
-    const src = (settings: string) =>
-      `plan "Copy" { ${settings}\n wall partition thickness 200 { (0,0) (900,0) } room at (0,0) size 3000x3000 }`;
-    for (const settings of ["", 'sheet text { area_basis "Inside faces" }']) {
-      const scene = compile(src(settings)).scene!;
-      const clone = structuredClone(scene);
-      expect(JSON.stringify(clone)).toBe(JSON.stringify(scene));
-      expect(JSON.stringify({ ...scene })).toBe(JSON.stringify(scene));
-      expect(toDxf(clone)).toBe(toDxf(scene));
-      checkAreaNote(clone, toDxf(clone), settings ? "Inside faces" : SHEET_WORDS.area_basis);
-    }
-    const bare = compile(src(""), { drawingOnly: true }).scene!;
-    expect(toDxf(structuredClone(bare))).not.toContain(SHEET_WORDS.area_basis);
-  });
-
   it("keeps one translated note inside the sheet and clear of fitted labels, dimensions and tables", () => {
     const note = "W".repeat(40);
     const plans = ["terrace-row", "classroom-block"].map((name) =>

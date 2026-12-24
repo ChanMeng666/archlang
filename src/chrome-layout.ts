@@ -15,7 +15,7 @@ import type { ChromeHide, Point, TitleNode } from "./ast.js";
 import type { Bounds } from "./geometry.js";
 import type { BBox } from "./geometry/rect.js";
 import { primBBox } from "./label-placement.js";
-import { areaBasisOf, type Scene, type SceneNode } from "./scene.js";
+import { AREA_BASIS_NOTE, type Scene, type SceneNode } from "./scene.js";
 import type { LegendEntry, RoomSchedule, SheetTables } from "./sheet-tables.js";
 import { layoutSheetTables, tableRowsHeight, translateSheetTables } from "./sheet-tables.js";
 import type { OpeningRow } from "./opening-schedule.js";
@@ -352,7 +352,7 @@ export function textInkPoints(p: Extract<SceneNode["prim"], { t: "text" }>, ext:
 
 /** The bottom gutter below the plan sheet's scale, title and tables. */
 export function areaNoteFooter(scene: Scene, margin = scene.chrome?.margin) {
-  const value = areaBasisOf(scene);
+  const value = scene[AREA_BASIS_NOTE];
   if (!value) return undefined;
   const page = scene.sheet?.page ?? {
     x: scene.bounds.minX - (margin?.left ?? scene.sizes.margin),

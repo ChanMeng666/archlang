@@ -65,7 +65,7 @@
 
 import type { Point } from "../ast.js";
 import type { LineType, LineWeight, PathLoop, CadTurn, Scene, SceneNode, ScenePart, SceneWall } from "../scene.js";
-import { areaBasisOf, DIM_TICK, doorLeafPen, layerOf, weightWidth } from "../scene.js";
+import { AREA_BASIS_NOTE, DIM_TICK, doorLeafPen, layerOf, weightWidth } from "../scene.js";
 import { sizesAtScale } from "../sheet.js";
 import { VIEW_LAYER_NAMES } from "../view/paint.js";
 import { VOID_RAIL_LAYER } from "../elements/void.js";
@@ -1674,7 +1674,7 @@ export function toDxf(scene: Scene, options: { roomAreas?: boolean } = {}): stri
   const layers = layerRows(b.used).map((layer) => ({ layer, handle: h.next() }));
   // Allocate the optional note last, so existing entity and table handles keep their identities.
   const footer = new DxfBuilder(b.used, undefined, scene.sizes.hatchGap);
-  const note = areaBasisOf(scene);
+  const note = scene[AREA_BASIS_NOTE];
   const sheet = note ? writeAreaNote(footer, scene, note) : undefined;
   footer.pair(0, "ENDSEC");
   const endEntities = placeEntities(footer.toString(), ids.modelRecord, h);
