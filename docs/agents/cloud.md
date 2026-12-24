@@ -222,7 +222,8 @@ Cloud work counts against the plan's model usage. These limits are owner rulings
 `rulings.md`, cloud-first split; the review-model rule, RM-D171):
 
 - Claude threads may exceed 3 at once, and the old total of 5 executors is relaxed (owner, RM-D392). The
-  coordinator's working total across platforms is 8. At most 4 of them Codex (RM-D420); one thread per card.
+  coordinator's working total across platforms is 8, at most 4 of them Codex (the coordinator's
+  numbers, on the owner's words in RM-D420); one thread per card.
 - New work after a thread has sat idle for more than an hour goes to a fresh thread with a short
   handoff: resuming an old thread re-reads its whole conversation.
 - Attach only the repositories a task needs. Every attached repository's `CLAUDE.md`, rules, skills and

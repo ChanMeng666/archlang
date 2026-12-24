@@ -4711,7 +4711,7 @@ plan "E" {
 
 <a id="rm9-464"></a>
 
-### RM9.464 · 平屋面写不了高度，整层平顶的写法被拒（#2062、#1732） — `todo`（整层平顶已合，#2247；平屋面高度已批准，未开工：按 RM-D409 等所有者说开工） · P3 · 1–2 日 · opus · 依赖无；`[语法]`
+### RM9.464 · 平屋面写不了高度，整层平顶的写法被拒（#2062、#1732） — `todo`（整层平顶已合，#2247；平屋面高度已批准，排在 [RM-D420](rulings.md#rm-d420) 的下一阶段） · P3 · 1–2 日 · opus · 依赖无；`[语法]`
 
 SunboX 复测时提的两处。(1) [#2062](https://github.com/ChanMeng666/archlang/issues/2062#issuecomment-8007600893)：女儿墙后的平屋面落在层高处，写不了别的高度；对方现在用 `rise up pitch 1 eaves 3700`。这是文档写明的行为，不是缺陷。(2) [#1732](https://github.com/ChanMeng666/archlang/issues/1732)：`ceiling 2240 flat 2240` 被 `E_ROOF_CEILING` 拒绝，写 2239 就可以；对方说这条不重要。
 
@@ -4830,17 +4830,17 @@ SunboX 复测时提的两处。(1) [#2062](https://github.com/ChanMeng666/archla
 
 <a id="rm9-473"></a>
 
-### RM9.473 · `describe` 说出楼梯平台的标高（#2261 第一部分） — `todo`（可由报告人提 PR：12-24 已问，两天没有认领就由我们做） · P2 · 0.5 日 · sonnet · 依赖无
+### RM9.473 · `describe` 说出楼梯平台的标高（#2261 第一部分） — `todo`（12-24 已请报告人提 PR；按 [RM-D393](rulings.md#rm-d393) 到 2026-12-31 没有动静就由我们做） · P2 · 0.25 日 · sonnet · 依赖无
 
-[gerontec](https://github.com/ChanMeng666/archlang/issues/2261) 看不出平台落在第几级之后。`verticals[].flights` 今天只有轮廓、长度和入口，没有级数，也没有平台。3D 按画出的踏步算（`packages/archlang-3d/src/mesh/stair.ts` 的 `stairRisers`），核心没有说。
+[gerontec](https://github.com/ChanMeng666/archlang/issues/2261) 看不出平台落在第几级之后。`describe --facts stairs` 已给出每段的踏步数、级数和总级数（`src/lint/stair-step-facts.ts`，与 3D 同一算法），只缺平台的标高和它下面有几级。
 
-**做法。** 每个平台给出标高和它前面有几级，每段给出级数；与 3D 用同一条算法，不另写一份。没有楼层高度时写明省略的原因。不加语法，不移动已有字段。
+**做法。** 在这份 `stairs` 事实里，给 `landings[]` 每项追加这两个值；不在 `verticals[]` 里另算一份。没有楼层高度时写明省略的原因。不加语法。
 
-**验收。** 该 issue 的楼梯（两段各长 1560 mm、层高 2350）读出两段各 7 级、平台比下层楼面高 1175 mm，与 3D 相同；旋转踏步、没有平台、`dir down` 各一例；字段追加，已有的值逐字节不变。
+**验收。** 该 issue 的楼梯（两段各长 1560 mm、层高 2350）读出平台下 7 级、比下层楼面高 1175 mm，与 3D 相同；旋转踏步、`dir down` 各一例；已有的值逐字节不变。
 
 <a id="rm9-474"></a>
 
-### RM9.474 · 设计稿：门开在两层之间的楼梯平台上（#2261 第二部分） — `todo` · P2 · 设计 1 日 · opus · 依赖 RM9.473；`[语法]`
+### RM9.474 · 设计稿：门开在两层之间的楼梯平台上（#2261 第二部分） — `todo` · P2 · 设计 1 日 · opus · 依赖无；`[语法]`
 
 德国常见的错层入口：前门开在地下室与一层之间的平台上，真实标高 −1270。今天门只能写在某一层的楼面，写在一层会高出 1270 mm，`W_SWING_OVER_STAIR` 还会误报扫到上一跑的平台，进出关系也从错的楼层算起。
 
@@ -4848,7 +4848,7 @@ SunboX 复测时提的两处。(1) [#2062](https://github.com/ChanMeng666/archla
 
 **稿里要定。** 两样写法各怎么写，`spec.llm.md` 腾哪几个字节；门的标高在平面、3D、剖面、立面、`describe` 里怎么读；平台算不算入口（`access`、通行、`W_NO_ENTRANCE`）；门画在哪一层的平面上；哪些楼梯检查要跟着改；能否与 [RM9.454](#rm9-454)（室外平台的标高）共用写法。
 
-**验收。** 以报告人的楼梯（6 + 7 级，平台 −1270）为例，手算每个数；稿贴到 issue 请他按真楼梯核对；不写新词的方案逐字节不变。
+**验收。** 以报告人的楼梯为例，手算每个数。注意 13 级平分 2350 mm 时，第 6 级在 −1265.4；他的 −1270 是下段每级 180、上段约 181 得来的，稿里要定标高由级数推出还是可以直接写；稿贴到 issue 请他按真楼梯核对；不写新词的方案逐字节不变。
 
 <a id="rm9-475"></a>
 
@@ -4871,7 +4871,9 @@ SunboX 复测时提的两处。(1) [#2062](https://github.com/ChanMeng666/archla
 
 旋转踏步在 3D 里是从地面到踏面的实心块，会挡住上段踏步下面的门；平的平台自 #1583 起已是板，剖面也早有底面。[SunboX](https://github.com/ChanMeng666/archlang/issues/2262) 试过一行改法：每块的底面取 `max(z0, 踏面 − STAIR_DETAIL.below)`（`packages/archlang-3d/src/mesh/stair.ts`），两张自家房子只有楼梯变。
 
-**验收。** 他的 `winder-door.arch`：门前两块踏步的底面在 2108、2260 mm，2100 mm 高的门完全露出；实体都封闭；每级高于 250 mm 时相邻两块之间不漏缝，漏就加厚；`stair-landing-solid` 的说明改对，`design/visual-language.md` §2.3 同步。会动的是“旋转踏步实心”的测试和五张带旋转踏步方案的锁定值：受托同意更新（协调者，RM-D400），逐项写旧值、新值与原因，别的图变了就停。
+**验收。** 他的 `winder-door.arch`：门前两块踏步的底面在 2108、2260 mm，2100 mm 高的门完全露出；实体都封闭；每级高于 250 mm 时相邻两块之间不漏缝，漏就加厚；`stair-landing-solid` 与每个平台一行的 `stair-winders-solid` 的说明改对，`design/visual-language.md` §2.3 同步。`riverside-house` 与 `row-houses` 的 GLB、海报和前者的影片会变，用 `gen-3d-assets.ts` 重新生成并逐张看过。
+
+**锁定值要所有者的话。** `roof-polygon-identity.test.ts` 里五张带旋转踏步的图会变，它们是写死的摘要（`.claude/rules/tests.md`；RM-D400 把这类留给所有者）。执行者先列出旧值、新值与原因，写 `NEED-DECISION`；所有者同意前不改、不合并。别的图变了就停。
 
 <a id="rm9-414"></a>
 ### RM9.414 · 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） — `todo` · P3 · 设计 1 日 · opus · 依赖无

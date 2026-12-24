@@ -17,20 +17,19 @@
 
 核主线和 PR。[取卡与分工](v3.md#scope-work) · [AI 本位](design/ai-native.md) · [AF52–63](v3.md#agent-design) · [AF64–79](design/extension-scope.md) · [第三方模组开发 AF80–88](design/extension-author.md)。已完成只另开卡。
 
-**下一阶段等所有者贴出提示词即开工（[RM-D420](rulings.md#rm-d420)）。** 先查开着的 PR 排重（草稿 PR 即认领），同一行内排队，各行可同时做（RM-D194）。
+**下一阶段等所有者贴出提示词即开工（[RM-D420](rulings.md#rm-d420)），先按下表。** 先查开着的 PR 排重（草稿 PR 即认领）。同一行排队，各行同时做（RM-D194）。合并见 `cloud.md` § Merging。
 
-| 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
-|---|---|---|---|---|
-| 发版准备 | 总指挥 | 版本 PR，停在“可以发”；外部用户在等 | 版本、CHANGELOG | `cloud.md` § Releases |
-| 检查 | Claude | [RM9.377](cards.md#rm9-377) 连同 470 (1)、469；470 余下 | `src/lint/` | `cloud.md` § Merging |
-| 屋面 | Claude | [RM9.475](cards.md#rm9-475) → 464 | `src/analyze/`、`src/elements/roof.ts` | 同上 |
-| 剖面 | Claude | [RM9.451](cards.md#rm9-451) → 452 → 453 | 3D 包的剖面 | 同上 |
-| 锁与改图 | Claude | AF13 D；RM9.458 连同 470 (2) | `src/lock.ts`、`packages/mcp/` | 同上 |
-| 3D 网格 | Codex | [RM9.476](cards.md#rm9-476) → 465 → 448 → 471、467 | `mesh/` | 同上 |
-| 文档站 | Codex | [DE.2](../../backlog.md#de2--cut-the-examples-pages-cost-so-its-sheet-tests-fit-the-default-timeout--todo) → RM9.459 | `docs-site/` | 同上 |
-| 小卡 | Codex | [RM9.460](cards.md#rm9-460)、473（先等报告人）、472、468 | 各卡 | 同上 |
-| 设计稿 | Claude | [RM9.474](cards.md#rm9-474)、EMB.10 余下、AF32 | `design/`、查看器 | 同上 |
-| 视觉（[RM-D330](rulings.md#rm-d330)） | 云端已停（[RM-D370](rulings.md#rm-d370)） | 3D 四卡已合，RM9.301、RM9.323 暂缓。2D 已合 10/24，[余下 14 项与候选图](cards.md#rm9-299)暂缓。 | `mesh/t0*.ts`、`materials.ts`、查看器、`src/elements/glyphs-*.ts` | 同上 |
+| 车道 | 在哪做 | 卡（按序） | 主要文件 |
+|---|---|---|---|
+| 检查 | Claude | [RM9.377](cards.md#rm9-377) 连同 470 (1) → 469 → 470 (3)–(5)、(7) | `src/lint/` |
+| 净高 | Claude | [RM9.475](cards.md#rm9-475) | `src/analyze/` |
+| 剖面说明 | Claude | [RM9.451](cards.md#rm9-451) | 剖面绘图 |
+| MCP、锁与 `impact` | Claude | AF13 D → RM9.458 连同 470 (2)(6) → AF32（字节上限不抬） | `packages/mcp/`、`src/lock.ts`、`src/impact.ts` |
+| 3D 网格 | Codex；464、452 归 Claude | [RM9.476](cards.md#rm9-476) → 465 → 448 → 464（等 458）→ 452 → 453 → 471、467 | `mesh/`、`scene3d/` |
+| 文档站 | Codex | [DE.2](../../backlog.md#de2--cut-the-examples-pages-cost-so-its-sheet-tests-fit-the-default-timeout--todo) → RM9.459 | `docs-site/` |
+| 小卡 | Codex | [RM9.460](cards.md#rm9-460) → 472 → 468；473 从 12-31 | 各卡 |
+| 设计稿、查看器 | Claude | [RM9.474](cards.md#rm9-474) → EMB.10 余下 | `design/`、查看器 |
+| 视觉（[RM-D330](rulings.md#rm-d330)） | 云端已停（[RM-D370](rulings.md#rm-d370)） | 3D 四卡已合，RM9.301、RM9.323 暂缓。2D 已合 10/24，[余下 14 项与候选图](cards.md#rm9-299)暂缓。 | `mesh/t0*.ts`、`materials.ts`、查看器、`src/elements/glyphs-*.ts` |
 
 **协调者：** Claude 插件审查被拒，已申诉（RM-D322，CASE-341598A0）：由 Grok Bot 或所有者在浏览器查看；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。镜像工作流 `plugin-branch-mirror.yml` 已停用（RM-D387），结案后 `gh workflow enable` 恢复。
 
@@ -40,7 +39,7 @@
 
 **演练场**　依次 RM9.240 (4)–(11)、RM9.236、RM9.270、RM9.247，懒加载，不抬上限（RM-D373，`compilerPath` 余 29 B）。
 
-**视觉车道（停派；独占 `packages/mcp-worker/src/viewer/`）：** 再开时 EMB.8、EMB.10–12 与 RM9.163–166 按依赖开，EMB.13 只按触发；合并即部署托管 worker。
+**查看器（独占 `packages/mcp-worker/src/viewer/`）：** 先 EMB.10 余下，再 EMB.8、EMB.11–12 与 RM9.163–166 按依赖开，EMB.13 只按触发；合并即部署托管 worker。
 
 **开着的技术余项（按 v3 §3 取，卡内有验收）：**
 - **测量**　已到期：按 [RM9.223](cards.md#rm9-223) 在 growth `data/metrics-log-notes.md` 记录 RM-D216 的 L4 加载比与 L5 分享编辑代理，不等 PS-F1。真人研究另列。RM9.118 沿用白名单，RM9.119 依触发。
