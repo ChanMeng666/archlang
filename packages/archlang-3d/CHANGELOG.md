@@ -4,6 +4,10 @@
 
 ### Added
 
+- `assumptions` says when a narrow gap is why roof polygons were not read over a room (card RM9.505, #2065, reported by
+  SunboX): `roof-polygon-gap` names the room, the storey of the roofs, the roofs beside the gap, its width and where it
+  is widest. It covers gaps of at most 20 mm, such as a valley leaves whose corners were rounded, when closing them
+  would be enough for the roofs to cover the room. The model does not change.
 - A flight that writes its `risers` (`flight … risers <n>`, card RM9.501, #2262) is built with that many, the one
   onto the landing or floor at its head included, so a flight can have a single tread. Stairs without the word build
   as before.

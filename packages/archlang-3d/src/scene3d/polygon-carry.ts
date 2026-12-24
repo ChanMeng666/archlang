@@ -20,6 +20,7 @@
  * All the comparisons of one building share one `RoofCuts` allowance. If the heights or union of a joint cover
  * cost too much, reserve that area alone. If testing an omission costs too much, keep the cover already proved.
  * A refusal elsewhere aborts the carry for the building (`roof-polygon-carry-allowance`).
+ * Where a narrow gap is all that keeps polygons from covering a room together, `polygon-gaps.ts` says so (RM9.505).
  */
 import type { PlanNode, RRoof } from "@chanmeng666/archlang";
 import { tidyRings, where } from "../mesh/extrude.js";
@@ -27,6 +28,7 @@ import { heightOf, ROOF_BUILDUP_MM, RoofCuts, roofField } from "../mesh/roof.js"
 import { boxOf, cornersOf, crossingCount, cutUnder, planArea, rectilinear, type SlabSplit } from "../mesh/slab.js";
 import { SlabCuts } from "../mesh/slab-cuts.js";
 import { FLOOR_OVERLAP_MIN_UM2 } from "./overlap.js";
+import { type PartlyCovered, tellGaps } from "./polygon-gaps.js";
 import type { Assumption, CarriedRoof, Floor, Level, Polygon, Pt, Roof } from "./types.js";
 import { contact, type Edged, edged, undrawnOf } from "./undrawn.js";
 
@@ -393,6 +395,7 @@ function shape(
   cuts: RoofCuts,
   unresolved: Unresolved,
   reserved: Set<Area>,
+  partly: PartlyCovered[],
 ): boolean {
   if (!group.length) return true;
   for (const f of open) {
@@ -422,13 +425,25 @@ function shape(
     // Even without overlaps these parts cannot cover the room. Avoid a height cut per part.
     if (covered || parts.length < 2) continue;
     if (
-      short(
+      !short(
         whole - sum,
         parts.map(({ actor }) => actor.standing.outline),
       )
-    )
-      continue;
-    if (!shapeTogether(f, whole, parts, cuts, unresolved, reserved)) return false;
+    ) {
+      if (!shapeTogether(f, whole, parts, cuts, unresolved, reserved)) return false;
+      if (reserved.has(f) || parts.some(({ actor }) => actor.shapes.has(f))) continue;
+    }
+    partly.push({
+      area: f,
+      from: group[0]!.from,
+      parts: parts.map(({ actor: { standing: s, least }, area }) => ({
+        roof: s.roof,
+        outline: s.outline,
+        corners: s.corners,
+        least,
+        area,
+      })),
+    });
   }
   return true;
 }
@@ -600,6 +615,7 @@ function actingOn(
   written: WrittenRoofs,
   cuts: RoofCuts,
   ledger: Assumption[],
+  partly: PartlyCovered[],
 ): Found | undefined {
   const lv = levels[onto] as Level;
   // A roof can still act elsewhere on this level. Its per-roof ledger row cannot name a missed area.
@@ -677,7 +693,7 @@ function actingOn(
         });
       }
     }
-    if (!shape(candidates, open, cuts, unresolved, reserved)) return undefined;
+    if (!shape(candidates, open, cuts, unresolved, reserved, partly)) return undefined;
     // An overhang may shape only the undrawn floor, which is found after the rooms.
     const active = candidates.filter((a) => a.overhang || a.shapes.size);
     if (active.some((a) => !a.overhang)) groups.set(j, active);
@@ -695,7 +711,7 @@ function actingOn(
       if (!rest) return undefined;
       bare = rest;
     }
-    if (!shape(group, bare, cuts, unresolved, reserved)) return undefined;
+    if (!shape(group, bare, cuts, unresolved, reserved, partly)) return undefined;
     for (const a of group) {
       // An overhang stands over the storey whether it shapes an area or not (card RM9.493).
       if (!a.overhang && !a.shapes.size) continue;
@@ -777,9 +793,11 @@ export function carryPolygons(
   // Said only of polygons that act: past the allowance none does, and one row says that.
   const unresolved: Assumption[] = [];
   const plain = new Map(levels.map((lv) => [lv.level, lv.roofs]));
+  /** Per storey, what polygons lie over together and leave partly open. */
+  const partly: PartlyCovered[][] = levels.map(() => []);
   let keep = 0;
   for (const onto of levels.keys()) {
-    const on = actingOn(levels, onto, roofs, polygons, written, cuts, unresolved);
+    const on = actingOn(levels, onto, roofs, polygons, written, cuts, unresolved, partly[onto]!);
     // A part of them would leave the model half cut, by an order the author does not see.
     if (!on) return false;
     keep += keepWork(levels[onto] as Level, on, plain);
@@ -787,6 +805,8 @@ export function carryPolygons(
     found.push(on);
   }
   ledger.push(...unresolved);
+  const looking = new RoofCuts();
+  partly.every((areas, onto) => tellGaps(levels[onto] as Level, levels, areas, looking, cutArea, ledger));
   found.forEach(({ acting, undrawn }, onto) => {
     if (!acting.length) return;
     const lv = levels[onto] as Level;

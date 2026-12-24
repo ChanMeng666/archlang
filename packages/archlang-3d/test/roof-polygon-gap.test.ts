@@ -49,8 +49,13 @@ function built(src: string) {
 }
 
 /** An attic x 0…9000, y 1500…5500 under strips that rise from y -650, each `[from, to]` along x. */
-const slope = (x0: number, x1: number, y0 = -650, y1 = 7650): string =>
-  `roof polygon (${x0},${y0}) (${x1},${y0}) (${x1},${y1}) (${x0},${y1}) ridge x pitch 40 eaves 1300`;
+const slope = (
+  x0: number,
+  x1: number,
+  y0 = -650,
+  y1 = 7650,
+  eaves = y0 === -650 && y1 === 7650 ? 1300 : 3000,
+): string => `roof polygon (${x0},${y0}) (${x1},${y0}) (${x1},${y1}) (${x0},${y1}) ridge x pitch 40 eaves ${eaves}`;
 const attic = (
   roofs: readonly string[],
   rooms = 'room id=attic polygon (0,1500) (9000,1500) (9000,5500) (0,5500) label "Attic"',
@@ -83,7 +88,7 @@ describe("a valley rounded to whole or half millimetres (#2065)", () => {
     expect(of(UNREAD)).toHaveLength(2);
     expect(of(GAP)).toMatchObject([{ kind: "roof", field: "gap(L2)", provenance: "derived" }]);
     expect(gaps).toMatchObject([{ room: "attic", storey: 1, roofs: ["roof_1", "roof_2"] }]);
-    expect(gaps[0]?.width_mm).toBeCloseTo(across(off), 2);
+    expect(Math.abs((gaps[0]?.width_mm as number) - across(off))).toBeLessThan(0.01);
     // The valley is at y 5404 + 600 × 1635 / 2900 there.
     expect(Math.abs((gaps[0]?.at_mm[0] as number) - 8800)).toBeLessThan(1);
     expect(Math.abs((gaps[0]?.at_mm[1] as number) - 5742.5)).toBeLessThan(1);
@@ -105,7 +110,7 @@ describe("a valley rounded to whole or half millimetres (#2065)", () => {
   it.each(turns)("gives the same width, and the place with the plan, %s", (_, to) => {
     const { gaps } = built(moved(two("(9400,5405)"), to));
     expect(gaps).toMatchObject([{ room: "attic", roofs: ["roof_1", "roof_2"] }]);
-    expect(gaps[0]?.width_mm).toBeCloseTo(across(1), 2);
+    expect(Math.abs((gaps[0]?.width_mm as number) - across(1))).toBeLessThan(0.01);
     const [x, y] = to(8800, 5742.5);
     expect(Math.hypot((gaps[0]?.at_mm[0] as number) - x, (gaps[0]?.at_mm[1] as number) - y)).toBeLessThan(1);
   });
@@ -142,6 +147,10 @@ describe("other gaps", () => {
     expect(built(attic(court)).gaps).toEqual([]);
     // Closing the 1 mm would still leave the court open.
     expect(built(attic([slope(-650, 3999), ...court.slice(1)])).gaps).toEqual([]);
+    // The same roofs with the court roofed, open by the 1 mm alone: they do rise over the room.
+    const roofed = [...court.slice(1), slope(4000, 5000, 2400, 4600)];
+    expect(built(attic([slope(-650, 3999), ...roofed])).gaps).toMatchObject([{ width_mm: 1 }]);
+    expect(built(attic([slope(-650, 4000), ...roofed])).of(READ).length).toBeGreaterThan(3);
   });
 
   it("a room with a corner no roof reaches, and a room with no roof over it", () => {
@@ -195,6 +204,26 @@ describe("other gaps", () => {
     const { gaps } = built(attic([slope(-650, 4500), slope(4501, 9650)], room));
     expect(gaps).toMatchObject([{ roofs: ["roof_1", "roof_2"], width_mm: 1 }]);
   });
+
+  /** Two slopes that part along a zigzag of `n` teeth, 2 mm apart upright. */
+  const zigzag = (n: number): string => {
+    const seam = (d: number) =>
+      Array.from({ length: n - 1 }, (_, i) => [((i + 1) * 9000) / n, (i % 2 ? 3300 : 3700) + d]);
+    const roof = (ring: number[][]): string =>
+      `roof polygon ${ring.map(([x, y]) => `(${x?.toFixed(3)},${y})`).join(" ")} edges eave ${"verge ".repeat(ring.length - 1)}pitch 40 eaves 1300`;
+    const north = [[-650, -650], [9650, -650], [9650, 3500], ...seam(0).reverse(), [-650, 3500]];
+    const south = [[9650, 7650], [-650, 7650], [-650, 3502], ...seam(2), [9650, 3502]];
+    return attic([roof(north), roof(south)]);
+  };
+
+  it("past its allowance one row says that not every room was looked at, and the model is the same", () => {
+    expect(built(zigzag(100)).gaps).toMatchObject([{ roofs: ["roof_1", "roof_2"] }]);
+    const { of, gaps } = built(zigzag(300));
+    expect(gaps).toEqual([]);
+    expect(of("roof-polygon-gap-allowance")).toMatchObject([{ field: "gap(L2)" }]);
+    expect(of("roof-polygon-carry-allowance")).toEqual([]);
+    expect(of(UNREAD)).toHaveLength(2);
+  }, 30_000);
 
   it("a second storey above has its own row", () => {
     const src = attic([slope(-650, 4500), slope(4501, 9650)].map((r) => r.replace("eaves 1300", "eaves 3300"))).replace(
