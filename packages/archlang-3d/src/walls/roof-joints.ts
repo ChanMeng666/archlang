@@ -114,8 +114,10 @@ export function roofJoints(
       const restored = new Map<Wall, Parts>();
       // One transaction per recipient. Stage the donor cuts locally so a
       // failed release cannot roll back a different joint on the same wall.
-      const restore = (pieces: Piece[], old: Polygon[]): Polygon[] | undefined => {
-        const out: Polygon[] = [];
+      const restore = (w: Wall, pieces: Piece[], old: Polygon[]) => {
+        const claimed: Polygon[] = [];
+        const full: Polygon[] = [];
+        let gap = false;
         pay(pieces.length);
         for (const piece of pieces) {
           const p = polygon(piece);
@@ -123,9 +125,29 @@ export function roofJoints(
           const region = [...old, ...vacant].filter((q) => overlap(p, q));
           const s = split(p, region);
           if (!s) return;
-          out.push(...(s.clear.length ? s.under : [p]));
+          // Different chords on the two sides of a curved joint can leave
+          // a gap. Release only the actual intersection. Take the unbroken
+          // piece if the gap is entirely below the roof cut and no donor
+          // still owns it after the release.
+          pay(s.clear.length + s.under.length);
+          if (!s.clear.length) {
+            claimed.push(p);
+            full.push(p);
+            continue;
+          }
+          claimed.push(...s.under);
+          if (
+            s.under.length &&
+            s.clear.every((q) => {
+              probe([q]);
+              return field.solid(q, 0, 0, { outside: w.height, thickness: w.thickness }).high === 0;
+            })
+          ) {
+            gap = true;
+            full.push(p);
+          } else full.push(...s.under);
         }
-        return out;
+        return { claimed, full, gap };
       };
       const release = (polys: Polygon[], claimed: Polygon[]): Polygon[] | undefined => {
         const out: Polygon[] = [];
@@ -154,31 +176,43 @@ export function roofJoints(
           })
         )
           continue;
-        const footprint = restore(o.pieces, w.footprint);
-        const body = restore(o.body, w.body);
+        const footprint = restore(w, o.pieces, w.footprint);
+        const body = restore(w, o.body, w.body);
         if (!footprint || !body) {
           unresolved(w.id);
           continue;
         }
+        let fill = footprint.gap || body.gap;
         const staged = new Map<Wall, Parts>();
         let failed = false;
         pay(following.size);
         for (const i of following) {
           const donor = lv.walls[i] as Wall;
           const before = restored.get(donor) ?? donor;
-          pay(before.footprint.length * footprint.length);
-          if (!before.footprint.some((p) => footprint.some((q) => overlap(p, q)))) continue;
-          const left = release(before.footprint, footprint);
-          const solid = release(before.body, footprint);
+          pay(before.footprint.length * footprint.full.length);
+          if (!before.footprint.some((p) => footprint.full.some((q) => overlap(p, q)))) continue;
+          const left = release(before.footprint, footprint.claimed);
+          const solid = release(before.body, footprint.claimed);
           if (!left || !solid) {
             unresolved(donor.id, { recipient: w.id, retained: "plan ownership" });
             failed = true;
             break;
           }
+          if (fill) {
+            pay(left.length * (1 + footprint.full.length) + solid.length * (1 + body.full.length));
+            if (
+              left.some((p) => footprint.full.some((q) => overlap(p, q))) ||
+              solid.some((p) => body.full.some((q) => overlap(p, q)))
+            )
+              fill = false;
+          }
           staged.set(donor, { footprint: left, body: solid });
         }
         if (failed) continue;
-        restored.set(w, { footprint, body });
+        restored.set(w, {
+          footprint: fill ? footprint.full : footprint.claimed,
+          body: fill ? body.full : body.claimed,
+        });
         pay(staged.size);
         for (const [wall, parts] of staged) restored.set(wall, parts);
       }

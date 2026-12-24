@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, type Mesh3D } from "../src/index.js";
 import { checkShells } from "../src/node.js";
 import { collectMesh } from "../src/mesh/build.js";
-import { cutUnder, rectPolygon } from "../src/mesh/slab.js";
+import { cutUnder, rectPolygon, sharedStack } from "../src/mesh/slab.js";
 import { RoofCuts, roofParts } from "../src/mesh/roof.js";
 import { measureRoof } from "./roof-opening-probe.js";
 
@@ -214,7 +214,8 @@ describe("chimney openings in the built roof", () => {
     const stack = (x: number, id: string) =>
       `wall id=${id} partition thickness 120 height 5000 { (${x},1200) (${x + 700},1200) (${x + 700},1800) (${x},1800) close }`;
     const pair = [stack(2600 - dir * 700, "ch"), stack(2600, "twin")].join("\n");
-    const row = built(plan(`${pair}\n${stack(2600 + dir * 700, "last")}`));
+    const three = `${pair}\n${stack(2600 + dir * 700, "last")}`;
+    const row = built(plan(three));
     expect(whole - row.area).toBeCloseTo(820 * 720, 3);
     expect(closed(row.mesh).map((a) => a.value)).toEqual(
       ["twin", "last"].map((wall) => ({
@@ -226,10 +227,33 @@ describe("chimney openings in the built roof", () => {
     // The 580 × 480 inside is larger than the remaining masonry.
     // Test a room to the centreline and one lying between the two faces.
     for (const room of ["at (2600,1200) size 700x600", "at (2650,1240) size 600x520"]) {
-      const cabin = built(plan(`${pair}\nroom id=cabin ${room} label "Cabin" uses storage`));
-      expect(closed(cabin.mesh)).toEqual([]);
-      expect(whole - cabin.area).toBeCloseTo(820 * 720, 3);
+      for (const walls of [pair, three]) {
+        const cabin = built(plan(`${walls}\nroom id=cabin ${room} label "Cabin" uses storage`));
+        expect(closed(cabin.mesh)).toEqual([]);
+        expect(whole - cabin.area).toBeCloseTo(820 * 720, 3);
+      }
     }
+  });
+
+  it("reserves each neighbour scan and its edge pairs before walking the row", () => {
+    const source = [2000, 2600, 3200].map((x, i) => ring(x, 1500, `stack${i}`)).join("\n");
+    const lv = built(plan(source)).scene.levels[0]!;
+    const last = lv.walls.find((w) => w.id === "stack2")!;
+    const costs: number[] = [];
+    const charge = (n: number) => {
+      costs.push(n);
+      return true;
+    };
+    expect(sharedStack(last, lv, { charge })?.on).toBe("stack1");
+    const scan = 1 + lv.walls.length;
+    expect(costs[0]).toBe(scan);
+    expect(costs.filter((n) => n === scan).length).toBeGreaterThanOrEqual(2);
+    const edgePair =
+      (last.footprint[0]!.outer.length + lv.walls.find((w) => w.id === "stack1")!.footprint[0]!.outer.length) ** 2;
+    expect(costs).toContain(edgePair);
+    const denied = vi.fn((n: number) => n !== edgePair);
+    expect(sharedStack(last, lv, { charge: denied })).toBeUndefined();
+    expect(denied).toHaveBeenLastCalledWith(edgePair);
   });
 
   it("accepts exactly two crossings per opening edge and rejects the next grid", () => {

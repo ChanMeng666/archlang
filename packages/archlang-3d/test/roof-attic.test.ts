@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, drawView, type Mesh3D, type MeshNode, validateScene3D } from "../src/index.js";
 import * as slab from "../src/mesh/slab.js";
+import { wideParts } from "../src/mesh/flat-roof.js";
 import { roofPlan, roofPlanLooks } from "../src/roofplan/plan.js";
 import { overlapArea } from "../src/scene3d/overlap.js";
 import type { Assumption } from "../src/scene3d/types.js";
@@ -124,6 +125,17 @@ describe("the assumed slab stays over walls keeping storey height", () => {
     const lost = mesh.assumptions.filter((a) => a.rule === "roof-default-sliver");
     expect(lost.reduce((n, a) => n + Number(a.value), 0)).toBe(0.5 * (2100 + 6200 - 0.5));
     expect(areas(flat(run(1)))).toEqual([8100 * 6200 + 2100 + 6200 - 1]);
+  });
+
+  it("charges both rims before comparing a thin ring's edges", () => {
+    const outer = slab.rectPolygon([0, 0, 1000000, 1000000]).outer;
+    const inner = slab.rectPolygon([500, 500, 999500, 999500]).outer.reverse();
+    const cuts = new SlabCuts();
+    const omit = vi.fn();
+    const charge = vi.spyOn(cuts, "charge").mockImplementation((n) => n !== (outer.length + inner.length) ** 2);
+    expect(wideParts({ outer, holes: [inner] }, cuts, omit)).toBeNull();
+    expect(charge).toHaveBeenLastCalledWith(64);
+    expect(omit).not.toHaveBeenCalled();
   });
 
   it("applies the same limit across the hole of a thin ring", () => {
@@ -289,25 +301,27 @@ describe("wall joints after the roof cut", () => {
   for (const [name, turn] of orientations) {
     // Reflect the sweep too. Reflecting the endpoints alone bows the wall the other way.
     const mirror = name === "mirrored";
-    it(`keeps the independent release on a curved wall, ${name}`, () => {
-      const { mesh, scene } = built(attic(turn, gables + bowed(100000, mirror) + chimney + third));
-      // The third wall reaches x 4400 and y 6700. It owns 360 mm of one leg.
-      expect(areas(node(mesh, "L3/wall:ch"))).toEqual([230400 - 360 * 120]);
-      const walls = scene.levels[1]!.walls;
-      for (const key of ["body", "footprint"] as const) {
-        const taken = walls.find((w) => w.id === "ch")![key];
-        for (const p of walls.find((w) => w.id === "s")![key])
-          for (const q of taken) expect(overlapArea(p, q)).toBeLessThan(1);
-      }
-      expect(buildMesh(JSON.parse(JSON.stringify(scene)))).toEqual(mesh);
-    });
+    for (const reverse of [false, true]) {
+      const sweep = reverse ? "reversed" : "original";
+      it(`keeps the independent release on a curved wall, ${name}, ${sweep} bow`, () => {
+        const { mesh, scene } = built(attic(turn, gables + bowed(100000, mirror !== reverse) + chimney + third));
+        // The third wall reaches x 4400 and y 6700. It owns 360 mm of one leg.
+        expect(areas(node(mesh, "L3/wall:ch"))).toEqual([230400 - 360 * 120]);
+        const walls = scene.levels[1]!.walls;
+        for (const key of ["body", "footprint"] as const) {
+          const taken = walls.find((w) => w.id === "ch")![key];
+          for (const p of walls.find((w) => w.id === "s")![key])
+            for (const q of taken) expect(overlapArea(p, q)).toBeLessThan(1);
+        }
+        expect(buildMesh(JSON.parse(JSON.stringify(scene)))).toEqual(mesh);
+      });
 
-    it(`removes tiny pieces under the slope without removing the flue, ${name}`, () => {
-      const { mesh } = built(attic(turn, gables + bowed(1000000, mirror) + chimney + third));
-      expect(mesh.nodes.some((n) => n.key === "L3/wall:s")).toBe(false);
-      expect(areas(node(mesh, "L3/wall:ch"))).toEqual([187200]);
-    });
-
+      it(`removes tiny pieces under the slope without removing the flue, ${name}, ${sweep} bow`, () => {
+        const { mesh } = built(attic(turn, gables + bowed(1000000, mirror !== reverse) + chimney + third));
+        expect(mesh.nodes.some((n) => n.key === "L3/wall:s")).toBe(false);
+        expect(areas(node(mesh, "L3/wall:ch"))).toEqual([187200]);
+      });
+    }
     it(`charges the low wall for only the one leg it owns, ${name}`, () => {
       const { warnings } = built(attic(turn, gables + south + chimney + third, 2420));
       expect(warnings).toMatchObject([{ owner: { id: "s", height: 100 }, notched: { id: "ch" }, lostMm2: 120 * 100 }]);
