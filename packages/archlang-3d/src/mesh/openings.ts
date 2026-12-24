@@ -367,6 +367,20 @@ interface DoorPlan {
   p: number;
 }
 
+/** A leg or horn can meet its room at just the inside corner. Ask which rooms
+ * screen a carried roof over the opening and both ends together.
+ * A mitred end stops at the mitre. Heights still use each piece's own footprint. */
+function trimBand(f: JambFrame, half: number, past: number, ends?: ReturnType<typeof cutEnds>): () => Polygon {
+  let band: Polygon | undefined;
+  return () => {
+    if (band) return band;
+    const start = (v: number) => f.at(ends?.mitred[0] ? ends.u(0, v) : -past, v);
+    const end = (v: number) => f.at(ends?.mitred[1] ? ends.u(1, v) : f.w + past, v);
+    band = { outer: [start(-half), end(-half), end(half), start(half)] };
+    return band;
+  };
+}
+
 /** A window's sill or board, as planned: its span between the jambs, and its horn past each. */
 interface Slab {
   part: "sill" | "board";
@@ -384,7 +398,7 @@ interface Slab {
 interface WindowPlan {
   kind: "window";
   input: TrimInput;
-  f: JambFrame;
+  wallBand: () => Polygon;
   result: TrimResult;
   slabs: Slab[];
   /** Builds the window's trim as decided (the reveal's foot is the board's top, if it stands). */
@@ -485,14 +499,8 @@ export function storeyTrim(
   const NEAR: readonly ObstacleClass[] = ["jamb"];
   for (const w of windows) {
     const id = w.input.o.id;
-    const obstruction = (piece: Piece, core = false) => {
-      const { height, under } = w.input.topAt(piece.poly, () => {
-        // The span uses the actual cut, including a mitre. A horn stands beside it.
-        if (core) return { outer: w.input.o.cut };
-        const [a, b] = piece.poly.outer;
-        const t = w.input.t / 2;
-        return w.f.quad(toFrame(w.input.o, a!)[0], toFrame(w.input.o, b!)[0], -t, t);
-      });
+    const obstruction = (piece: Piece) => {
+      const { height, under } = w.input.topAt(piece.poly, w.wallBand);
       return height < piece.z1 ? under : null;
     };
     for (const sl of w.slabs) {
@@ -506,7 +514,7 @@ export function storeyTrim(
         }
       });
       const what =
-        obstruction(sl.core, true) ??
+        obstruction(sl.core) ??
         site.clash(id, sl.core, ["doorway"]) ??
         casings.clash(id, sl.core, TRIM) ??
         plannedCores.clash(id, sl.core, TRIM);
@@ -595,6 +603,7 @@ function planDoor(
   const panel = o.doorKind === "barn" ? (o.swing === "out" ? -1 : 1) : 0;
   const omitted: string[] = [];
   const faces: Face[] = [];
+  const wallBand = trimBand(f, half, c);
   for (const s of [1, -1] as const) {
     const name: Face["name"] = s > 0 ? "+face" : "-face";
     if (s === panel) {
@@ -605,7 +614,7 @@ function planDoor(
     // Each leg rests on its own half of the wall and projects past that face.
     // Only the lower of this face's ends limits its single horizontal bar.
     const over = (a: number, b: number) =>
-      input.topAt(f.quad(a, b, Math.min(0, v0), Math.max(0, v1)), () => f.quad(a, b, -half, half)).height;
+      input.topAt(f.quad(a, b, Math.min(0, v0), Math.max(0, v1)), wallBand).height;
     const start = over(-c, 0);
     const end = over(f.w, f.w + c);
     const barTop = Math.min(head + c, top, start, end, over(0, f.w));
@@ -906,7 +915,7 @@ function planWindow(
   return {
     kind: "window",
     input,
-    f,
+    wallBand: trimBand(f, half, Math.max(horn, over), ends),
     result,
     slabs,
     finish: () => {

@@ -511,13 +511,18 @@ describe("an outline settles whole rooms", () => {
       for (const partition of [false, true]) {
         const start = partition ? 1000 : 600;
         const wall = partition
-          ? outline.replace(/room id=a .* label/, coords(
-              "wall id=return partition thickness 200 { (100,900) (4000,900) }\n" +
-              "      room id=a polygon (100,1000) (4000,1000) (4000,5400) (100,5400) label",
-            ))
+          ? outline.replace(
+              /room id=a .* label/,
+              coords(
+                "wall id=return partition thickness 200 { (100,900) (4000,900) }\n" +
+                  "      room id=a polygon (100,1000) (4000,1000) (4000,5400) (100,5400) label",
+              ),
+            )
           : outline;
         it(`${orientation}, casing flush with ${partition ? "a partition" : "an inside corner"} keeps the outside leg and both heads`, () => {
-          const { mesh } = built(wall.replace(/window id=west .*/, `door id=west on tw at ${start - 100} width 800 head 1900`));
+          const { mesh } = built(
+            wall.replace(/window id=west .*/, `door id=west on tw at ${start - 100} width 800 head 1900`),
+          );
           const casing = nodeOf(mesh, "L2/door:west:casing");
           // The return physically blocks the inside start leg only. The outside leg and both bars stand.
           const tops = casing.shells.map((s) => Math.max(...s.positions.filter((_, k) => k % 3 === 1)) / 1000 - 2400);
