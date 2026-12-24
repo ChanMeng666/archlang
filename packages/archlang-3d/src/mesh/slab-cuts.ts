@@ -34,6 +34,12 @@ interface Read {
 export class SlabCuts {
   constructor(readonly curveTolMm = DEFAULT_CURVE_TOL_MM) {}
 
+  private arcPoints?: Set<string>;
+  /** Rebuild the index once per storey. Another floor can have a straight edge at the same coordinates. */
+  wallArcs(points?: readonly Pt[]): void {
+    this.arcPoints = points && this.charge(points.length) ? new Set(points.map((p) => p.join(","))) : undefined;
+  }
+
   /** How often {@link charge} has refused. */
   refused = 0;
   private remaining = MAX_SLAB_CUT_WORK;
@@ -122,6 +128,6 @@ export class SlabCuts {
     const count = crossingCount(poly, near.polys, most, (pairs) => this.charge(PAIR_WORK * pairs));
     const stretches = edges + 2 * count;
     if (!this.charge(stretches * (edges + Math.ceil(Math.sqrt(stretches))))) return null;
-    return cutUnder(poly, near.polys, mode, this.curveTolMm);
+    return cutUnder(poly, near.polys, mode, this.curveTolMm, this.arcPoints);
   }
 }

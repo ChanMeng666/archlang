@@ -410,6 +410,8 @@ const SIDE_UM = 0.01;
 export interface SlabSplit {
   under: Polygon[];
   clear: Polygon[];
+  /** Pieces under a slab whose wall boundary includes a tessellated chord. */
+  arcUnder?: ReadonlySet<Polygon>;
 }
 
 /** The plan point where `ab` crosses `cd` at a point inside both, whichever way either is written. */
@@ -543,7 +545,7 @@ export function polygonsOf(rings: readonly Pt[][]): Polygon[] | null {
 
 /** A strip's area is half its outline times its width. Chords of the same arc on two
  * storeys can differ by the scene's curve tolerance, even at the same radius. */
-export const isSliver = (p: Polygon, curveTolMm: number): boolean =>
+export const isSliver = (p: Polygon, curveTolMm = DEFAULT_CURVE_TOL_MM): boolean =>
   2 * planArea([p]) <=
   curveTolMm *
     MM *
@@ -611,7 +613,7 @@ export function crossingCount(
  * meet, where an edge of the region ran along one of `poly`'s) is left out when it is within
  * {@link SNAP_UM} of the straight line, as a point rounded to the micrometre on a slanted wall is.
  * Both outlines are first split at one set of points, and a side is read off the outlines so split,
- * so no gap between them is ever read two ways. A clear piece no wider than the curve tolerance goes
+ * so no gap between them is ever read two ways. A clear piece no wider than 2 mm (the selected tolerance on chords) goes
  * with the part under the slab. Roof cuts keep even narrow strips. For a chimney opening
  * also bound the crossings before stretching the edges.
  * `null` when the pieces do not add up to `poly` (never a guess: the
@@ -622,6 +624,7 @@ export function cutUnder(
   region: readonly Polygon[],
   mode: "slab" | "roof" | "roof-opening" = "slab",
   curveTolMm = DEFAULT_CURVE_TOL_MM,
+  arcPoints?: ReadonlySet<string>,
 ): SlabSplit | null {
   const rings = tidyRings(poly);
   if (!rings) return null;
@@ -672,7 +675,8 @@ export function cutUnder(
       for (const x of [d, e]) crossed.get(x)?.add(at);
     }
   /** An edge in its stretches between the points that lie on it. */
-  const stretched = (e: readonly [Pt, Pt]): Array<readonly [Pt, Pt]> => {
+  const chords = mode === "slab" && arcPoints ? new Map<Pt, Pt>() : undefined;
+  const stretched = (e: readonly [Pt, Pt], wall = false): Array<readonly [Pt, Pt]> => {
     const [a, b] = e;
     // No point {@link onEdge} finds is farther from the edge than twice {@link SNAP_UM}.
     const on = points.near(a, b, 3 * SNAP_UM).flatMap((p) => {
@@ -680,9 +684,15 @@ export function cutUnder(
       return t === undefined ? [] : [[t, p] as const];
     });
     const at = [a, ...on.sort((p, q) => p[0] - q[0]).map(([, p]) => p), b];
-    return at.slice(1).map((p, k) => [at[k] as Pt, p] as const);
+    // Keep the provenance of every stretch, even one between two crossings.
+    const chord = wall && chords && (arcPoints?.has(keyOf(a)) || arcPoints?.has(keyOf(b)));
+    return at.slice(1).map((p, k) => {
+      const start = at[k] as Pt;
+      if (chord) chords.set(start, p);
+      return [start, p] as const;
+    });
   };
-  const ownSplit = ownRings.map((r) => r.flatMap(stretched));
+  const ownSplit = ownRings.map((r) => r.flatMap((edge) => stretched(edge, true)));
   const slabSplit = slab.map((s) => s.map((r) => r.flatMap((x) => (x.near ? stretched(x.e) : [x.e]))));
   const ringOf = (es: ReadonlyArray<readonly [Pt, Pt]>): Pt[] => es.map(([a]) => a);
   const slabRings = slabSplit.map((s) => {
@@ -722,7 +732,8 @@ export function cutUnder(
   };
   let [u, c] = [pieces(under), pieces(clear)];
   if (!u || !c) return null;
-  const slivers = mode === "slab" ? c.filter((p) => isSliver(p, curveTolMm)) : [];
+  const curved = (p: Polygon) => chords?.size && p.outer.some((a, i, r) => chords.get(a) === r[(i + 1) % r.length]);
+  const slivers = mode === "slab" ? c.filter((p) => isSliver(p, curved(p) ? curveTolMm : DEFAULT_CURVE_TOL_MM)) : [];
   if (u.length > 0 && slivers.length > 0) {
     // Joined to the part under the slab: the edges the two share, written once each way, go.
     const edges = [...u, ...slivers].flatMap((p) => [p.outer, ...(p.holes ?? [])].flatMap(edgesOf));
@@ -742,7 +753,8 @@ export function cutUnder(
     const at = (r: readonly Pt[]): Pt[] => r.filter((p) => corners.has(keyOf(p)));
     return ps.map((p) => ({ outer: at(p.outer), ...(p.holes ? { holes: p.holes.map(at) } : {}) }));
   };
-  const split = { under: tidy(u), clear: tidy(c) };
+  const split: SlabSplit = { under: tidy(u), clear: tidy(c) };
+  if (chords?.size) split.arcUnder = new Set(split.under.filter((_, i) => curved(u![i]!)));
   // Off by no more than its own edges can have moved to the points on them.
   const round = own.reduce((s, [a, b]) => s + Math.hypot(b[0] - a[0], b[1] - a[1]), 0) * SNAP_UM;
   return Math.abs(planArea(split.under) + planArea(split.clear) - planArea([poly])) <= round ? split : null;

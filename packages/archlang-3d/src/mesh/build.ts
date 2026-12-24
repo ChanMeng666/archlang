@@ -1477,6 +1477,7 @@ function levelNodes(
   const laidAbove = above && (ceiling > 0 || filled) ? (slabs[at + 1] as () => LaidSlab)() : undefined;
   const slabAbove = laidAbove?.foot ?? [];
   const { atSlab } = chimneys;
+  atSlab.wallArcs(lv.wallArcPoints);
   /**
    * A closed stack that the slab above was declared over and the roof left a part of: it stops whole. One side of it
    * alone would go up through the roof, open on the slab's side.
@@ -1514,8 +1515,8 @@ function levelNodes(
   // A narrow contact stops its own wall solid, but cannot lower the whole opening.
   const stopsHead = (x: Piece): boolean => x.stop && !x.graze;
   /** A plan cut along the slab's edge, `null` when it cannot be. */
-  const cutAtSlab = (p: Polygon, opening = false): Piece[] | null => {
-    const s = atSlab.cut(p, slabAbove);
+  const cutAtSlab = (p: Polygon, opening = false, region: readonly Polygon[] = slabAbove): Piece[] | null => {
+    const s = atSlab.cut(p, region);
     if (!s) return null;
     const partial = opening && s.clear.length > 0 && s.under.length > 0;
     if (partial && !atSlab.charge(s.under.length)) return null;
@@ -1523,7 +1524,7 @@ function levelNodes(
     for (const poly of s.under) {
       if (partial && !atSlab.charge(poly.outer.length + (poly.holes?.length ?? 0))) return null;
       if (partial && !atSlab.charge(cornersOf([poly]))) return null;
-      const graze = partial && (planArea([poly]) <= FLOOR_OVERLAP_MIN_UM2 || isSliver(poly, atSlab.curveTolMm));
+      const graze = partial && (planArea([poly]) <= FLOOR_OVERLAP_MIN_UM2 || isSliver(poly, s.arcUnder?.has(poly) ? atSlab.curveTolMm : undefined));
       down.push({ poly, stop: true, graze });
     }
     return [...s.clear.map((poly) => ({ poly, stop: false })), ...down];
@@ -2487,20 +2488,28 @@ function levelNodes(
       unreadTrim.add(o.id);
       return head;
     };
-    const lowest = (p: Polygon): number | undefined => {
+    const lowest = (p: Polygon, wallBand: () => Polygon): number | undefined => {
       if (!field || !to) return;
       const local = probe?.([p]);
       if (local === undefined) return fallback();
-      return local ? local.solid(p, 0, e, { ...kept, thickness: to.thickness }).low : kept?.outside;
+      return local ? local.solid(p, 0, e, { ...kept, thickness: to.thickness, wallBand }).low : kept?.outside;
     };
-    const meets = (p: Polygon, region: readonly Polygon[]): boolean => {
+    const meets = (p: Polygon, region: readonly Polygon[], slab = false): boolean => {
       for (const q of region) {
         const area = atSlab.shared(p, q);
         if (area === undefined) {
           fallback();
           return true;
         }
-        if (area > TOUCH_UM2) return true;
+        if (area <= TOUCH_UM2) continue;
+        if (!slab) return true;
+        // Measure the union so adjacent fragments of one real contact stay together.
+        const pieces = cutAtSlab(p, true, region);
+        if (!pieces) {
+          fallback();
+          return true;
+        }
+        return pieces.some(stopsHead);
       }
       return false;
     };
@@ -2510,10 +2519,10 @@ function levelNodes(
     if (!atSlab.charge(body.length)) fallback();
     if (unreadTrim.has(o.id)) return [];
     const ledges = body.some((x) => x.free) ? overhead : [];
-    const topAt = (p: Polygon) => {
-      const slab = plan && (meets(p, plan) || meets(p, slabAbove));
+    const topAt = (p: Polygon, wallBand: () => Polygon) => {
+      const slab = plan && (meets(p, plan, true) || meets(p, slabAbove, true));
       const limit = slab ? ceiling : meets(p, ledges) ? host.height : Infinity;
-      const roof = lowest(p);
+      const roof = lowest(p, wallBand);
       return {
         height: Math.min(limit, roof ?? top),
         under: roof !== undefined && roof < limit ? "roof" : "slab above",

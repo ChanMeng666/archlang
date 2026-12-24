@@ -329,7 +329,7 @@ export interface TrimInput {
   /** The host's built top over the opening (µm over `e`). */
   top: number;
   /** The local limit over one piece of trim and what set it, from the same probe. */
-  topAt: (poly: Polygon) => { height: number; under: string };
+  topAt: (poly: Polygon, wallBand: () => Polygon) => { height: number; under: string };
 }
 
 /** An opening's trim: its parts (each a part of its node) and the ledger rows that say what was assumed. */
@@ -485,8 +485,14 @@ export function storeyTrim(
   const NEAR: readonly ObstacleClass[] = ["jamb"];
   for (const w of windows) {
     const id = w.input.o.id;
-    const obstruction = (piece: Piece) => {
-      const { height, under } = w.input.topAt(piece.poly);
+    const obstruction = (piece: Piece, core = false) => {
+      const { height, under } = w.input.topAt(piece.poly, () => {
+        // The span uses the actual cut, including a mitre. A horn stands beside it.
+        if (core) return { outer: w.input.o.cut };
+        const [a, b] = piece.poly.outer;
+        const t = w.input.t / 2;
+        return w.f.quad(toFrame(w.input.o, a!)[0], toFrame(w.input.o, b!)[0], -t, t);
+      });
       return height < piece.z1 ? under : null;
     };
     for (const sl of w.slabs) {
@@ -500,7 +506,7 @@ export function storeyTrim(
         }
       });
       const what =
-        obstruction(sl.core) ??
+        obstruction(sl.core, true) ??
         site.clash(id, sl.core, ["doorway"]) ??
         casings.clash(id, sl.core, TRIM) ??
         plannedCores.clash(id, sl.core, TRIM);
@@ -598,7 +604,7 @@ function planDoor(
     const [v0, v1] = s > 0 ? [half, half + p] : [-half - p, -half];
     // Each leg rests on its own half of the wall and projects past that face.
     // Only the lower of this face's ends limits its single horizontal bar.
-    const over = (a: number, b: number) => input.topAt(f.quad(a, b, Math.min(0, v0), Math.max(0, v1))).height;
+    const over = (a: number, b: number) => input.topAt(f.quad(a, b, Math.min(0, v0), Math.max(0, v1)), () => f.quad(a,b,-half,half)).height;
     const start = over(-c, 0);
     const end = over(f.w, f.w + c);
     const barTop = Math.min(head + c, top, start, end, over(0, f.w));

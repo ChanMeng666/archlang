@@ -512,7 +512,7 @@ describe("a wall partly under the slab above (card RM9.206)", () => {
     const frame = partsOf(mesh, "high").find((n) => n.part === "frame");
     expect(frame && topOf(frame), `${at} ${sill}`).toBe(top * 1000);
     if (sill === 2550) {
-      const parts=partsOf(mesh,"high").map(n=>n.part);
+      const parts = partsOf(mesh, "high").map((n) => n.part);
       expect(parts).toContain("board");
       expect(parts).toContain("sill");
     }
@@ -654,24 +654,24 @@ describe("a wall partly under the slab above (card RM9.206)", () => {
   });
 
   // The upper slab starts at y = 100 − bite, all along the 200 mm partition.
-  it.each([1,2,3,40])("keeps the actual %i mm bite across a straight wall at every tolerance", (bite) => {
+  it.each([1, 2, 3, 40])("keeps the actual %i mm bite across a straight wall at every tolerance", (bite) => {
     const src = `plan "Partition" { units mm grid 1 height 2700
       level 1 "Ground" {
         wall id=shell partition thickness 200 { (0,0) (12000,0) }
         window id=high on shell at 6000 width 1200 sill 2300 head 2650
       }
-      level 2 "Upper" { room id=r at (-500,${100-bite}) size 13000x6000 }
+      level 2 "Upper" { room id=r at (-500,${100 - bite}) size 13000x6000 }
     }`;
-    for (const tol of [2,50]) {
-      const {mesh}=built(src,tol);
-      expect(standing(mesh,3000,100-bite/2)).toEqual([[0,2500]]);
-      expect(standing(mesh,3000,99-bite)).toEqual([[0,2700]]);
-      const frame=partsOf(mesh,"high").find(n=>n.part==="frame")!;
-      expect(topOf(frame)).toBe(bite<=2?2650000:2500000);
+    for (const tol of [2, 50]) {
+      const { mesh } = built(src, tol);
+      expect(standing(mesh, 3000, 100 - bite / 2)).toEqual([[0, 2500]]);
+      expect(standing(mesh, 3000, 99 - bite)).toEqual([[0, 2700]]);
+      const frame = partsOf(mesh, "high").find((n) => n.part === "frame")!;
+      expect(topOf(frame)).toBe(bite <= 2 ? 2650000 : 2500000);
     }
   });
 
-  it.each([6,40])("keeps a straight %i mm strip clear even at a coarser chord tolerance", (width) => {
+  it.each([6, 40])("keeps a straight %i mm strip clear even at a coarser chord tolerance", (width) => {
     // A strip is a separate clear piece only if the slab covers the far end too.
     const src = wing("")
       .replace("grid 10", "grid 1")

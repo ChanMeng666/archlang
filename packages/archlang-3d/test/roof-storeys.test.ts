@@ -467,24 +467,34 @@ describe("an outline settles whole rooms", () => {
         }
     });
 
-    for (const faces of [false,true]) {
+    for (const faces of [false, true]) {
       const outline = faces
         ? wrapped(transform)
-            .replace(/room id=a .* label/,coords("room id=a polygon (100,600) (4000,600) (4000,5400) (100,5400) label"))
-            .replace(/room id=b .* label/,coords("room id=b polygon (4000,600) (7900,600) (7900,5400) (4000,5400) label"))
+            .replace(
+              /room id=a .* label/,
+              coords("room id=a polygon (100,600) (4000,600) (4000,5400) (100,5400) label"),
+            )
+            .replace(
+              /room id=b .* label/,
+              coords("room id=b polygon (4000,600) (7900,600) (7900,5400) (4000,5400) label"),
+            )
         : wrapped(transform);
       const at = faces ? "inner faces" : "centrelines";
       it(`${orientation}, a sill above the carried roof stays on the protected wall at the ${at}`, () => {
         // Even past the high jamb, the 45° roof's top reaches only 500 + 400 + 150 + 40 + 100 = 1190.
-        const {mesh}=built(outline.replace(/window id=west .*/, "window id=west on tw at 400 width 300 sill 1300 head 1900"));
-        expect(span(nodeOf(mesh,"L2/window:west:sill"),2400)).toEqual([1300,1330]);
-        expect(nodeOf(mesh,"L2/window:west:board").shells).toHaveLength(1);
-        expect(mesh.assumptions.filter(a=>a.id==="west" && a.rule.endsWith("-omitted"))).toEqual([]);
+        const { mesh } = built(
+          outline.replace(/window id=west .*/, "window id=west on tw at 400 width 300 sill 1300 head 1900"),
+        );
+        expect(span(nodeOf(mesh, "L2/window:west:sill"), 2400)).toEqual([1300, 1330]);
+        expect(nodeOf(mesh, "L2/window:west:board").shells).toHaveLength(1);
+        expect(mesh.assumptions.filter((a) => a.id === "west" && a.rule.endsWith("-omitted"))).toEqual([]);
       });
       it(`${orientation}, the protected door keeps both casing faces at the ${at}`, () => {
-        const {mesh}=built(outline.replace(/window id=west .*/, "door id=west on tw at 600 width 800 head 1900"));
-        const casing=nodeOf(mesh,"L2/door:west:casing");
-        expect(casing.shells.map(s=>Math.max(...s.positions.filter((_,k)=>k%3===1))/1000-2400)).toEqual([1900,1900,1970,1900,1900,1970]);
+        const { mesh } = built(outline.replace(/window id=west .*/, "door id=west on tw at 600 width 800 head 1900"));
+        const casing = nodeOf(mesh, "L2/door:west:casing");
+        expect(casing.shells.map((s) => Math.max(...s.positions.filter((_, k) => k % 3 === 1)) / 1000 - 2400)).toEqual([
+          1900, 1900, 1970, 1900, 1900, 1970,
+        ]);
       });
     }
 
