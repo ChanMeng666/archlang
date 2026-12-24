@@ -964,9 +964,16 @@ interface LaidSlab extends SlabSplit {
   ledger: Assumption[];
 }
 
+/** The slab and finishes share their allowance. A failed cut belongs only
+ * to this build, so record it here without mutating the scene or scanning
+ * the ledger in either of the two replay consumers. */
+class ThresholdCuts extends RoofCuts {
+  blocked?: Record<number, true>;
+}
+
 /** Carry a clear well through the threshold, including any gap to the wall face.
  * Leave a slab that covers the landing as written. */
-function landingSlots(lv: Level, below: Level | undefined, cuts: RoofCuts): LaidSlab["clearDoors"] {
+function landingSlots(lv: Level, below: Level | undefined, cuts: ThresholdCuts): LaidSlab["clearDoors"] {
   if (!below) return;
   const doors = below.openings.filter((o) => o.on?.top !== undefined && !o.on.slab);
   if (!doors.length) return;
@@ -981,6 +988,7 @@ function landingSlots(lv: Level, below: Level | undefined, cuts: RoofCuts): Laid
     // Charge each local cut. Cutting all slots at once would pay the square of
     // all their corners even along an otherwise straight gallery.
     const blocked = () => {
+      (cuts.blocked ??= {})[below.level] = true;
       rows.push({
         kind: "slab",
         id: "slab",
@@ -1002,7 +1010,7 @@ function landingSlots(lv: Level, below: Level | undefined, cuts: RoofCuts): Laid
   };
 }
 
-function laidSlab(lv: Level, below: Level | undefined, covering: readonly Overhead[], cuts: RoofCuts): LaidSlab {
+function laidSlab(lv: Level, below: Level | undefined, covering: readonly Overhead[], cuts: ThresholdCuts): LaidSlab {
   const ledger: Assumption[] = [];
   const bottom = slabBottom(lv, below);
   const { region, pieces: initial } = slabPlan(lv, ledger)!;
@@ -3794,7 +3802,7 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   const top = scene.levels.length - 1;
   const chimneys = new Chimneys();
   // Each storey's slab is asked for by the storey below too, which stops its walls at it.
-  const slabCuts = new RoofCuts();
+  const slabCuts = new ThresholdCuts();
   const slabs = scene.levels.map((lv, i) => {
     let laid: LaidSlab | undefined;
     return () => (laid ??= laidSlab(lv, scene.levels[i - 1], roofsOver(lv, scene.levels), slabCuts));
@@ -3876,5 +3884,13 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   const assumptions = nodes.some((n) => n.kind === "roof")
     ? ledger
     : ledger.filter((a) => a.rule !== ROOF_VIEW_SHOWN_RULE);
-  return { version: 0, kind: "mesh3d", name: scene.meta.name, assumptions, ...ground, nodes };
+  return {
+    version: 0,
+    kind: "mesh3d",
+    name: scene.meta.name,
+    assumptions,
+    ...ground,
+    nodes,
+    ...(slabCuts.blocked ? { blockedLandings: slabCuts.blocked } : {}),
+  };
 }

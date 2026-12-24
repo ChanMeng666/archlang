@@ -7,7 +7,7 @@ import type { Mesh3D } from "../mesh/types.js";
 import { where } from "../mesh/extrude.js";
 import { rectPolygon, slabBottom } from "../mesh/slab.js";
 import { STAIR_DETAIL, stairRisers, winderSlabDepth } from "../mesh/stair.js";
-import { fromBelow, refusedPassages, threshold, WALK_RADIUS_UM as RADIUS } from "../scene3d/landing-doors.js";
+import { fromBelow, threshold, WALK_RADIUS_UM as RADIUS } from "../scene3d/landing-doors.js";
 import type { Level, Opening, Polygon, Pt, Ring3, Stair } from "../scene3d/types.js";
 import type { Vec3 } from "./camera.js";
 import { stairPath } from "./walk-stair.js";
@@ -368,14 +368,13 @@ function passages(lower: Level, upper: Level) {
  * on the storey above without a matching lower declaration. Pass the displayed
  * mesh to respect threshold cuts refused while building its slabs or finishes. */
 export function walkBuilding(levels: readonly Level[], height = 1600, mesh?: Mesh3D): WalkFloor[] {
-  const closed = refusedPassages(mesh?.assumptions);
   const ordered = [...levels].sort((a, b) => a.elevation - b.elevation);
   const links = ordered.flatMap((lower, i) => {
     const upper = ordered[i + 1];
     if (!upper || upper.elevation <= lower.elevation) return [];
     const up = lower.stairs.filter((s) => s.dir === "up");
     const down = upper.stairs.filter((s) => s.dir === "down" && !up.some((t) => t.id === s.id));
-    const doors = closed(upper.level) ? undefined : passages(lower, upper);
+    const doors = mesh?.blockedLandings?.[lower.level] ? undefined : passages(lower, upper);
     return [...up, ...down].flatMap((s) =>
       s.flights?.length
         ? [

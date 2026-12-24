@@ -1164,7 +1164,7 @@ function buildGrid(
   roomIndexById: Map<string, number>,
   tol: number,
   bodyRadius: number,
-  entranceStairs: ReadonlySet<string>,
+  entranceStairs: ReadonlyMap<string, number>,
   /** On a storey walked from a shaft, the arriving runs: each also has its halo lifted
    *  outside its arrival edge(s), where a person steps off. Empty otherwise. */
   arrivals: readonly ShaftArrival[] = [],
@@ -1228,7 +1228,8 @@ function buildGrid(
   // rather than per cell over every piece — the same predicate on the same cells.
   for (const ob of obstacles) {
     const fr = ob.rect;
-    const foot = ob.run && entranceStairs.has(ob.run) ? ob.open[0] : undefined;
+    const entryRoom = ob.run ? entranceStairs.get(ob.run) : undefined;
+    const foot = ob.open[0];
     const [ix0, ix1] = window(fr.x - bodyRadius, fr.x + fr.w + bodyRadius, minX, nx);
     const [iy0, iy1] = window(fr.y - bodyRadius, fr.y + fr.h + bodyRadius, minY, ny);
     for (let iy = iy0; iy <= iy1; iy++) {
@@ -1242,7 +1243,7 @@ function buildGrid(
         // As in occupancy.footCells, when the stairwell has no row past
         // the foot, stand on its last row. Only this flight yields it.
         // Walls, voids, furniture and other flights still erode those cells.
-        if (foot) {
+        if (foot && entryRoom === roomIdx[k]) {
           const horizontal = foot === "top" || foot === "bottom";
           const last = foot === "bottom" || foot === "right";
           const i = horizontal ? iy : ix;
@@ -1584,11 +1585,14 @@ export function buildNav(
   const bandOf = (wallId: string | undefined): number =>
     (wallId !== undefined ? halfThicknessById.get(wallId) : undefined) ?? 0;
 
-  const entranceStairs = new Set<string>();
+  const entranceStairs = new Map<string, number>();
   const connectors = access.edges
     .filter((e) => {
       // A landing door carves no floor here. Its entrance is the foot of its stair.
-      if (e.on?.stair && e.exterior) entranceStairs.add(e.on.stair);
+      if (e.on && e.exterior) {
+        const ri = roomIndexById.get(e.between[0] === EXTERIOR_NODE ? e.between[1] : e.between[0]);
+        if (ri !== undefined) entranceStairs.set(e.on.stair, ri);
+      }
       return !e.on && !e.ambiguous && roomIndexById.has(e.between[0]) && roomIndexById.has(e.between[1]);
     })
     .map((e) => ({

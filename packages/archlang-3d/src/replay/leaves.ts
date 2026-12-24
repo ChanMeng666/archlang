@@ -1,6 +1,5 @@
 /** Articulate the settled preview only. The authored cuts, trim, replay and export mesh stay fixed. */
 import { type Group, type Object3D, Vector3 } from "three";
-import { refusedPassages } from "../scene3d/landing-doors.js";
 import type { Storey } from "../scene3d/build.js";
 import type { Level, Opening, Pt } from "../scene3d/types.js";
 import type { Mesh3D } from "../mesh/types.js";
@@ -65,7 +64,6 @@ function atDoor(pose: WalkPose, level: number, o: Opening): boolean {
 }
 
 export function doorLeaves(mesh: Mesh3D, levels: Level[], nodes: Map<string, { g: Group }>, storeys: Storey[] = []) {
-  const closed = refusedPassages(mesh.assumptions);
   const sashes = new Map<string, Sash>();
   for (const { ir, level } of storeys) {
     for (const el of ir.elements) if (el.kind === "window") sashes.set(level + "/window/" + el.id, el);
@@ -118,7 +116,7 @@ export function doorLeaves(mesh: Mesh3D, levels: Level[], nodes: Map<string, { g
       if (pose && p.o.kind === "door") {
         const near =
           atDoor(pose, p.level, p.o) &&
-          (!p.o.on || (!p.o.on.slab && !!pose.stair && !closed(pose.stair.to))) &&
+          (!p.o.on || (!p.o.on.slab && !mesh.blockedLandings?.[p.level])) &&
           p.distance(pose.position[0], pose.position[2]) < (p.near ? 2050 : 1550);
         if (p.near && !near && auto) p.manual = undefined;
         p.near = near;

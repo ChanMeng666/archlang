@@ -120,7 +120,8 @@
 - A landing door cuts a straight upper wall even across an extra vertex, at a flush face or over a void
   reaching into the wall. The leaf and frame stay under a third storey's slab, and a short host keeps its
   own lintel height. A slab across the far side blocks the passage. Pass the displayed mesh as the third
-  argument to `walkBuilding(levels, height, mesh)` to respect refused threshold cuts too.
+  argument to `walkBuilding(levels, height, mesh)` to respect refused threshold cuts too. On refusal,
+  the mesh records the affected lower levels in the optional `blockedLandings` map.
   `validateScene3D` checks a door's `on` against the stair and landing on its own level (RM9.492).
 - Leftovers of roofs, walls and surfaces in the preview (cards RM9.471 and RM9.493). A lawn or paving on a ground above
   the floor is open over a deck, a balcony or a yard that stays below it. The treads of a flight past the end of a wall

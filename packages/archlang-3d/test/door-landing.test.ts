@@ -14,7 +14,7 @@ import {
 import { collectMesh } from "../src/mesh/build.js";
 import { sectionView } from "../src/section/view.js";
 import { RoofCuts } from "../src/mesh/roof.js";
-import { refusedPassages } from "../src/scene3d/landing-doors.js";
+import { openLandingDoors } from "../src/scene3d/landing-doors.js";
 import { checkShells } from "../src/node.js";
 import { doorLeaves } from "../src/replay/leaves.js";
 import { inside } from "./probe.js";
@@ -387,7 +387,8 @@ describe("one door through both walls", () => {
       expect(mesh.assumptions).toContainEqual(
         expect.objectContaining({ rule: "landing-door-slab-crosses", kind: "slab" }),
       );
-      expect(through(scene, mesh)).toBeGreaterThanOrEqual(450);
+      expect(mesh.blockedLandings).toEqual({ "-1": true });
+      expect(through(scene, JSON.parse(JSON.stringify(mesh)))).toBeGreaterThanOrEqual(450);
       const low = walkBuilding(scene.levels, 1600, mesh)[0]!;
       const landing = low.move(low.place(8800, 3700, 0, 0)!, 2600, 0);
       const groups = new Map(mesh.nodes.map((n) => [n.key, { g: new Group().add(new Object3D()) }]));
@@ -398,22 +399,62 @@ describe("one door through both walls", () => {
     expect(through(scene, checked(scene))).toBeLessThan(0);
   }, 30_000);
 
-  it("reads up to the ledger allowance once and refuses a larger batch before reading it", () => {
-    const row: Assumption = {
-      kind: "slab",
-      field: "landing(L0)",
-      rule: "landing-door-slab-crosses",
-      provenance: "derived",
-      value: "",
+  it("pays for all the extra vertices before reading a long upper run", () => {
+    const r = adaptPlan(offset(DOOR), { world: WORLD });
+    if (!r.ok) throw new Error(r.refusal.message);
+    const lower = r.scene.levels[0]!;
+    const door = lower.openings[0]!;
+    // Exercise the geometry allowance directly. Spread the charge over
+    // many searches so the last ones have to refuse even a straight run.
+    const segments = 8000;
+    const count = Math.ceil(new RoofCuts().left / segments) + 1;
+    lower.openings = Array.from({ length: count }, (_, i) => ({ ...door, id: `d${i}` }));
+    const upstairs = r.storeys[1]!;
+    const wall = {
+      ...upstairs.ir.walls[0]!,
+      closed: false,
+      points: Array.from({ length: segments + 1 }, (_, x) => ({ x, y: -300 })),
     };
-    const n = new RoofCuts().left;
-    const ledger = new Array<Assumption>(n).fill({ ...row, kind: "door" });
-    ledger[n - 1] = row;
-    const closed = refusedPassages(ledger);
-    expect(closed(0)).toBe(true);
-    expect(closed(1)).toBe(false);
-    const tooMany = new Array<Assumption>(n + 1);
-    expect(refusedPassages(tooMany)(1)).toBe(true);
+    const storeys = [r.storeys[0]!, { ...upstairs, ir: { ...upstairs.ir, walls: [wall] } }];
+    const ledger: Assumption[] = [];
+    const start = performance.now();
+    openLandingDoors(r.scene.levels, storeys, ledger);
+    console.info(`${count} doors, ${segments} segments: ${Math.round(performance.now() - start)} ms`);
+    expect(ledger).toHaveLength(count);
+    expect(ledger[0]!.value).toMatchObject({ reason: "could not cut both jambs in one aligned upper wall segment" });
+    expect(ledger.at(-1)!.value).toMatchObject({ reason: "exceeds the geometry budget" });
+    expect(r.scene.levels[1]!.openings).toEqual([]);
+  }, 30_000);
+
+  it("charges for the far side across a slab cut into many pieces", () => {
+    const upper = CORE("down");
+    const r = adaptPlan(house(DOOR).replace(upper, upper.replace("thickness 300", "thickness 300 height 500")), {
+      world: WORLD,
+    });
+    if (!r.ok) throw new Error(r.refusal.message);
+    const [low, high] = r.scene.levels;
+    // One thousand slots across the whole depth, all beside the stair.
+    // Each search must see the clear well and also check the far face.
+    const well = high!.voids[0]!;
+    const door = low!.openings[0]!;
+    const strips = 1000;
+    high!.voids.push(
+      ...Array.from({ length: strips }, (_, i) => ({
+        ...well,
+        id: `v${i}`,
+        at: [4200000 + i * 3000, -1000000] as [number, number],
+        size: { w: 1000, h: 12000000 },
+      })),
+    );
+    const count = Math.ceil(new RoofCuts().left / (4 * strips));
+    low!.openings = Array.from({ length: count }, (_, i) => ({ ...door, id: `d${i}` }));
+    const ledger: Assumption[] = [];
+    const start = performance.now();
+    openLandingDoors(r.scene.levels, r.storeys, ledger);
+    console.info(`${count} doors, ${strips} slab strips: ${Math.round(performance.now() - start)} ms`);
+    expect(ledger[0]!.value).toMatchObject({ reason: "the upper wall does not reach the head" });
+    expect(ledger.at(-1)!.value).toMatchObject({ reason: "exceeds the geometry budget" });
+    expect(high!.openings).toEqual([]);
   }, 30_000);
 
   it("does not hang the last 50 mm of a lintel above a short lower wall", () => {

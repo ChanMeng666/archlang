@@ -153,18 +153,6 @@ function laidSlabs(cuts: DoorCuts) {
 /** The walker can step this far beyond either face of an open threshold. */
 export const WALK_RADIUS_UM = 150_000;
 
-/** A refusal while cutting the slab or a finish belongs to this mesh only.
- * The original scene can still be used for another build. The mesh ledger
- * reports the whole batch on the upper level, so close just that batch. */
-export function refusedPassages(rows: readonly Assumption[] = []): (upper: number) => boolean {
-  const closed = new Set<string>();
-  if (!new RoofCuts().charge(rows.length)) return () => true;
-  for (const row of rows) {
-    if (row.kind === "slab" && row.rule === "landing-door-slab-crosses") closed.add(row.field);
-  }
-  return (upper) => closed.has(`landing(L${upper})`);
-}
-
 /** The threshold cut must never remove floor beyond the far face. */
 function beyond(band: Rect, o: Opening, l: StairLanding): Polygon {
   const v = o.jambs[0][0] === o.jambs[1][0] ? 0 : 1;
