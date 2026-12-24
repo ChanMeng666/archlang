@@ -39,7 +39,10 @@ describe("inspection of the assembled building", () => {
   });
   it("links only the executed statements inside nested then and else blocks", () => {
     const source = lights
-      .replace(/roof_window id=northLight.*/, (w) => `if 1 == 1 {\n    if 1 == 0 {\n      ${w}\n    } else {\n      ${w}\n    }\n  }`)
+      .replace(
+        /roof_window id=northLight.*/,
+        (w) => `if 1 == 1 {\n    if 1 == 0 {\n      ${w}\n    } else {\n      ${w}\n    }\n  }`,
+      )
       .replace(/roof_window id=southLight.*/, (w) => `if 1 == 1 {\n    ${w}\n  }`);
     const { byKey, elements } = inspect(source);
     const north = byKey.get("L1/roof:northLight:glass")!;

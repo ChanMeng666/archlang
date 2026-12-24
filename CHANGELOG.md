@@ -63,6 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The hosted viewer keeps clicks in order on a card when the clock moves back, ignores future reminders and late call IDs, and retires cancellation advice after a new choice. Symbol cases compare vertices at each export's precision. In the playground, selecting a 3D element inside an `if` links to the statement that drew it (RM9.494).
 - The [examples page](https://archlang.uk/examples) now includes the text of distant drawings when you follow a link within the docs. Going forward to the page again keeps preview images lazy (RM9.488).
 - Card RM9.470: `lint()` stops comparing furniture piece by piece at a counted limit and says so in the coverage report (`furniture-budget`); 5,000 pieces stacked on one spot gave 12.5 million overlap warnings. Declared `clear` zones are measured much faster in crowded plans. In a room with an outline of its own, a suggested fixture that would block a basin, sink or WC is moved along its wall, as in a rectangular room. `door on w1 at 10% width 800 wall w1` is told that `on w1` already names the wall.
 - The hosted MCP viewer offers "Cancel the choice" only on the card where you pressed "Use this version". Opening a different plan in another chat in the same tab no longer shows a choice from the first chat. When a chat reuses a card without a new call ID, the note and copied request omit the old ID (RM9.487).

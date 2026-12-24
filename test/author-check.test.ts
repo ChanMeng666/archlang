@@ -472,7 +472,7 @@ it("keeps exact scene vertices and compares a polygon and line at each export's 
   expect(get(rows, "DXF").actual).toContain("1000.1563,300.0312>1000,700");
   expect(ok).toBe(true);
   const wrong = (tip: string) =>
-    oneCase({ ...sample, points: sample.points.map((s) => s.replace("300.03125", tip)) });
+    oneCase({ ...sample, points: sample.points.map((s: string) => s.replace("300.03125", tip)) });
   const hidden = wrong("300.03124");
   expect(get(hidden.rows, "draw").status).toBe("failed");
   expect(get(hidden.rows, "SVG").status).toBe("verified");
