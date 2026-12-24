@@ -13,6 +13,42 @@ import type { Point } from "../ast.js";
 import { add, type DoorSwing, length, mul, normal, type RectXYWH, sub, unit, type Vec } from "../geometry.js";
 import { VERTEX_EPS } from "./polygon.js";
 
+/** Vector from p to its nearest point on the closed rectangle. */
+function toRect(p: Point, r: RectXYWH): Vec {
+  return {
+    x: Math.max(r.x, Math.min(p.x, r.x + r.w)) - p.x,
+    y: Math.max(r.y, Math.min(p.y, r.y + r.h)) - p.y,
+  };
+}
+
+/**
+ * Minimum gap between a rectangle and the closed sector swept by a leaf, in mm.
+ * If the rectangle's point nearest the hinge is in the wedge, the disc's
+ * nearest point is in the sector too. Otherwise a closest pair can be taken
+ * on a radius: an interior arc normal would point at that same nearest point,
+ * and any overlap crosses a radius on the way there inside the rectangle.
+ */
+export function swingGap(s: DoorSwing, r: RectXYWH): number {
+  const h = s.hinge;
+  const near = toRect(h, r);
+  if (vecInCone(near, sub(s.farJamb, h), sub(s.leafEnd, h))) return Math.max(0, length(near) - s.radius);
+
+  // Squared distance to the box is convex along a radius. Its derivative at
+  // either end tells us if that end is closest. Otherwise the minimum is the
+  // distance to the infinite line, given by the box's projection on its normal.
+  const radiusGap = (tip: Point): number => {
+    const d = sub(tip, h);
+    if (near.x * d.x + near.y * d.y <= 0) return length(near);
+    const far = toRect(tip, r);
+    if (far.x * d.x + far.y * d.y >= 0) return length(far);
+    const n = normal(d);
+    const mid = (r.x - h.x + r.w / 2) * n.x + (r.y - h.y + r.h / 2) * n.y;
+    const half = (r.w * Math.abs(n.x) + r.h * Math.abs(n.y)) / 2;
+    return Math.max(0, Math.abs(mid) - half) / s.radius;
+  };
+  return Math.min(radiusGap(s.leafEnd), radiusGap(s.farJamb));
+}
+
 /** Is point `p` inside (or on) the axis-aligned rect, with an optional inflate? */
 function pointInRect(p: Point, r: RectXYWH, pad: number): boolean {
   return p.x >= r.x - pad && p.x <= r.x + r.w + pad && p.y >= r.y - pad && p.y <= r.y + r.h + pad;

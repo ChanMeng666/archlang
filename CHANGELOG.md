@@ -67,6 +67,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- When a door leaf misses furniture but comes within the clearance a profile asks for, `W_SWING_OBSTRUCTED` now says how close the leaf comes and how much clearance is required (#2314, RM9.496). A nightstand 60 mm behind the hinge is 60 mm from the open leaf. The same warning distinguishes a column just beyond the arc from one the leaf hits. Direct hits and the default profile keep their wording.
 - `describe --facts symmetry,syntax,stairs` reports `omitted: "budget"` when an analysis runs out of steps across storeys. `--level N` can still give the missing figure. Symmetry now handles rooms with thousands of corners without building a string for every starting corner (RM9.497).
 - The hosted viewer keeps clicks in order when the clock moves back, rejects future reminders on opening and clears outdated cancellation advice. A late ID after interrupted input no longer labels the next call. Symbol cases compare vertices at each export's precision. In the playground, selecting a 3D element inside an `if` links to the statement that drew it (RM9.494).
 - `describe --level` no longer gives a storey the lowest one's `zones`, `instances` or `roof_windows` when it has none of its own (card AF33); the library's `describeLevel` too. `describe --room` and `--zone` keep `freedom.walls`, whose absence says that no wall is derived, and `describe --select keeps` is accepted.

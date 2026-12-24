@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { doorSwing } from "../src/geometry.js";
-import { isDoubleDoorPair, sectorIntersectsRect, swingsCollide } from "../src/geometry/swing-overlap.js";
+import { isDoubleDoorPair, sectorIntersectsRect, swingGap, swingsCollide } from "../src/geometry/swing-overlap.js";
 import { largestPerimeterGap } from "../src/analyze.js";
 
 /**
@@ -88,6 +88,26 @@ describe("sectorIntersectsRect", () => {
   });
   it("clears a rectangle outside the radius", () => {
     expect(sectorIntersectsRect(s, { x: 3000, y: 1000, w: 500, h: 500 }, 0)).toBe(false);
+  });
+});
+
+describe("the distance from a rectangle to the swept leaf", () => {
+  const s = doorSwing(door)!; // hinge (500,0), open tip (500,1000)
+  it("uses the closest point on an edge, the arc or an endpoint", () => {
+    expect(swingGap(s, { x: 340, y: 110, w: 100, h: 400 })).toBe(60);
+    expect(swingGap(s, { x: 600, y: -160, w: 100, h: 100 })).toBe(60);
+    expect(swingGap(s, { x: 1160, y: 880, w: 100, h: 100 })).toBeCloseTo(100);
+    expect(swingGap(s, { x: 310, y: 1120, w: 100, h: 100 })).toBeCloseTo(150);
+    expect(swingGap(s, { x: 310, y: -220, w: 100, h: 100 })).toBeCloseTo(150);
+    expect(swingGap(s, { x: 400, y: 1000, w: 100, h: 100 })).toBe(0);
+  });
+
+  it("projects onto a slanted radius, including a crossing with the nearest corner outside the wedge", () => {
+    const host = { ...wallSeg, b: { x: 2400, y: 3200 } };
+    const leaf = doorSwing({ ...door, at: { x: 300, y: 400 }, host })!;
+    // The closed leaf follows (3,4). At (380,340) the perpendicular distance is (4×380 − 3×340)/5.
+    expect(swingGap(leaf, { x: 380, y: 240, w: 100, h: 100 })).toBeCloseTo(100);
+    expect(swingGap(leaf, { x: 380, y: 240, w: 100, h: 300 })).toBe(0);
   });
 });
 
