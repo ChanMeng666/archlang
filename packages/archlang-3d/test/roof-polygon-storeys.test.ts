@@ -603,7 +603,12 @@ describe("several roof polygons over one room (RM9.465)", () => {
       built(change(underRoofs(porch, ...roofs), ["room id=attic", `${cupboard}\n    room id=attic`]));
     const { mesh, scene } = withPorch(left, right);
     expect(scene.levels[1]?.carried?.[0]?.outlinedRooms).toEqual(["attic"]);
-    const end = (m: Mesh3D) => Math.max(...pointsOf(m, "L2/wall:west").filter((p) => p[1] === 1350).map((p) => p[2]));
+    const end = (m: Mesh3D) =>
+      Math.max(
+        ...pointsOf(m, "L2/wall:west")
+          .filter((p) => p[1] === 1350)
+          .map((p) => p[2]),
+      );
     expect(end(mesh)).toBeCloseTo(under(1350), 2);
     expect(end(mesh)).toBe(end(withPorch(ROOF).mesh));
   });
