@@ -415,7 +415,7 @@ function freeRuns(
  *   top, never lower than `z0`: a box down to the floor would stand in the headroom over the flight
  *   and landing under it once the slab between them is opened for the stair (a `void`);
  * - each winder a tapered slab at least one riser deep, also clipped at the floor. The stepped
- *   underside leaves the space under the turn clear for a passage or door (RM9.476, #2262).
+ *   underside follows the climb, leaving space for a passage or door under the turn.
  * - a balustrade on each long edge the probe finds open (`solidAt` false 100 mm past it at mid-run,
  *   told the top of the tread or landing there and which side of what it is; the caller answers from the storey's walls, their openings
  *   and its columns): a sloping handrail centred on the
