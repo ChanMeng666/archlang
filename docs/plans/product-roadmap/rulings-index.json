@@ -424,6 +424,11 @@
     {"id":"RM-D421","question":"四个 PR 因行为有意改变而移动写死的摘要，能否更新","ruling":"所有者同意，各只限那一个 PR：","section":"§6.164","anchor":"rm-d421","supersedes":[],"supersededBy":[]},
     {"id":"RM-D422","question":"密钥扫描把 3D 摘要的一行当成密钥，能否放行","ruling":"所有者同意（2026-12-24）：","section":"§6.164","anchor":"rm-d422","supersedes":[],"supersededBy":[]},
     {"id":"RM-D423","question":"坏掉的 `keep` 要不要让 `edit` 拒绝；#2261 第二部分先做哪些","ruling":"受托（协调者，2026-12-24）：","section":"§6.164","anchor":"rm-d423","supersedes":[],"supersededBy":[]},
-    {"id":"RM-D424","question":"柱子太多、超出计算上限时，`describe` 能不能加一个字段注明净空没有算柱子（RM9.377；设计稿原写不加字段）","ruling":"所有者同意（2026-12-25）：","section":"§6.164","anchor":"rm-d424","supersedes":[],"supersededBy":[]}
+    {"id":"RM-D424","question":"柱子太多、超出计算上限时，`describe` 能不能加一个字段注明净空没有算柱子（RM9.377；设计稿原写不加字段）","ruling":"所有者同意（2026-12-25）：","section":"§6.164","anchor":"rm-d424","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D425","question":"文档站处理脚本 404 时，哪些请求可以经过那段脚本（RM9.459，#2287）","ruling":"受托：","section":"§6.165","anchor":"rm-d425","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D426","question":"嵌入页余量不够放平台上的门（RM9.478，#2279）","ruling":"受托：","section":"§6.165","anchor":"rm-d426","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D427","question":"`impact` 的回复要不要设大小上限（RM9.458，#2286）","ruling":"受托：","section":"§6.165","anchor":"rm-d427","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D428","question":"两个 PR 要改写死的期望值","ruling":"受托，各只限那一个 PR，数字由协调者重算过：","section":"§6.165","anchor":"rm-d428","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D429","question":"多边形房间另找摆放位置，计数怎么算（RM9.470，#2292）","ruling":"受托：","section":"§6.165","anchor":"rm-d429","supersedes":[],"supersededBy":[]}
   ]
 }

@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sha256 } from "../../../test/helpers/digest.js";
+import { yieldToEventLoop } from "../../../test/helpers/event-loop.js";
 import { drawView, type DrawnView, MAX_VIEW_LOOKS, SIDES, type ViewAsk } from "../src/index.js";
 import { num, xml } from "../src/drawing/svg.js";
 import { viewLooks } from "../src/section/envelope.js";
@@ -330,7 +331,7 @@ describe("heights", () => {
 describe("what the sheet says", () => {
   const LAYERS = ["projection", "cut", "ground", "annotation"];
 
-  it("every plan, all four sides and a section: the layers, the fixed words, no text on another", () => {
+  it("every plan, all four sides and a section: the layers, the fixed words, no text on another", async () => {
     for (const [name, source] of PLANS) {
       const src = marked(source);
       const square = refusal(src, elevation("north"))?.code !== "E3D_SIDE_NOT_SQUARE";
@@ -354,6 +355,7 @@ describe("what the sheet says", () => {
         const all = said.join("").replace(/\s/g, "");
         for (const n of notes) expect(all, at).toContain(`${n.zh}${n.en}`.replace(/\s/g, ""));
         expect(crowded(s), at).toEqual([]);
+        await yieldToEventLoop();
       }
     }
   }, 120_000);

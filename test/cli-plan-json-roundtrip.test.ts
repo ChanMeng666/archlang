@@ -8,6 +8,7 @@ import { type Diagnostic, describe as describePlan, lint, planToJson } from "../
 import { type Args, makeNodeWorld, sourceFromJson } from "../src/cli/io.js";
 import { renderArtifact } from "../src/cli/serialize.js";
 import { runArch, spawnArch } from "./helpers/cli.js";
+import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { CANNOT_ROUND_TRIP, CLI_CLOSES, UNRESOLVED_WAY_BACK } from "./tables/plan-json-gaps.js";
 
 /**
@@ -64,6 +65,8 @@ type Outcome = { level?: number } & (
 
 /** Run one example through `-f json`, then `--from-json`, page by page, against the direct plan. */
 async function roundTrip(name: string): Promise<Outcome[]> {
+  // The in-process renders can resolve in microtasks. Give worker replies a turn between examples.
+  await yieldToEventLoop();
   const src = readFileSync(`examples/${name}`, "utf8");
   const world = makeNodeWorld("examples");
   const direct = await renderArtifact(src, "svg", ARGS, "examples", "all");

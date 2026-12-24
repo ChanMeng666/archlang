@@ -120,10 +120,11 @@ part that breaks that part's conditions, or two stairs that overlap in plan wher
 and the sheet names each and why.
 
 Pitched roofs are drawn at an assumed thickness of 150 mm, taken upright, and the walls and posts under one go up
-to it; the sheet says so. Not drawn yet: the frame and glass of a roof window, the boards that close a dormer's sides,
-and the sloping edge of a floor slab under a roof; the sheet names each. Two pitched roofs that cross with no valley
-between them are not drawn, and the sheet names both. A view with too many sloping parts is drawn without its pitched
-roofs, and says so. Under a roof that is not drawn for that reason
+to it; the sheet says so. Drawn with them are the boards that close a dormer's sides, the sloping edge of a floor
+slab under a roof, and the frame and glass of a roof window, cut or seen as a wall's window is. Not drawn yet: the
+boards that close the sides of a wing's eaves; the sheet says so. Two pitched roofs that cross with no valley
+between them are not drawn, and the sheet names both. A view with too many sloping parts is drawn without those three,
+which the sheet then names (`section-roof-details-over-limit` in the ledger), and one with too many still is drawn without its pitched roofs, and says so. Under a roof that is not drawn for that reason
 the walls, posts, doors and windows stop at one height, the lowest the roof comes over the outer walls,
 so a gable is drawn without its triangle, and an inner wall that goes up to the floor above stops there too. Where that
 height is the storey's own floor nothing that ends at the roof is drawn, and the sheet names the storey. A
@@ -215,7 +216,7 @@ The 3D preview opens the roof at each `roof_window`, straight down through the s
 40 mm frame and a pane in the slope (`roof:<id>:frame` and `roof:<id>:glass` in the GLB). Both
 hide and show with the roof. The frame's size is a default (`roof-window-frame-default`), and the
 lining below the window is not modelled. The replay page shows the opening and its frame without
-the glass. Sections and elevations draw the opening in the roof, and leave out the frame and the glass.
+the glass. Sections and elevations draw the opening, the frame and the glass.
 
 A window is left out, and the roof stays closed where it was, in these cases. Each has a row in the ledger
 (`roof-window-omitted`, with the reason) unless another rule is named:
@@ -229,9 +230,9 @@ A window is left out, and the roof stays closed where it was, in these cases. Ea
 
 The roof plan, section and elevation leave out roofs marked `status demolish` and their skylights.
 Each sheet and stderr report the omission once. The JSON ledger lists each omitted roof separately.
-A `roof_window` marked `status demolish` in a roof that stays is left out of the 3D preview, the GLB and
-the roof plan, and the roof is closed where it was: they show the building after the work. Each such window
-has a `roof-window-demolish-omitted` row, and the roof plan says it once. A new window or chimney in its
+A `roof_window` marked `status demolish` in a roof that stays is left out of the 3D preview, the GLB, the
+roof plan, and every section and elevation, and the roof is closed where it was: they show the building after the
+work. Each such window has a `roof-window-demolish-omitted` row, and each of these sheets says it once. A new window or chimney in its
 place opens the roof as usual.
 
 A plan without roof planes is refused (`E3D_NO_ROOF`, exit 2). If no roof planes remain after
