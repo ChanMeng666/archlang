@@ -143,9 +143,17 @@ export function descendantView(
       const def = registry.byKind.get(local.kind);
       if (local.kind !== "wall" && local.kind !== "room" && !def?.yieldsWalls) continue;
       const v = carry(rel, local, d.entries[i]!);
-      // A refusal is neither a wall nor a room: the descendant's own pass already dropped
-      // and reported it.
-      if (typeof v === "string") continue;
+      // A plugin can refuse this relative frame after accepting the plan frame.
+      // Preserve the name for references here and in every enclosing group.
+      if (typeof v === "string") {
+        if (local.kind === "wall") refusedWalls.push(nsId(rel, local.id));
+        if (local.kind === "room") {
+          const gone = refusedRoom(nsId(rel, local.id), local, roomsOfRefusal, rel.prefix);
+          roomsOfRefusal.add(gone);
+          rooms.push(gone);
+        }
+        continue;
+      }
       // A budget crossed while this instance reads the copy (a plugin measuring a wall's bounds)
       // names the descendant it came from, as its copy in plan coordinates does (RM9.122 (2)).
       elementFrames.set(v, d.frame);

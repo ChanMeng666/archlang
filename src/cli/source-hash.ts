@@ -90,6 +90,7 @@ function staleSource(
   actual: string,
   read: string,
   when: "read" | "write",
+  more: Record<string, unknown> = {},
 ): number {
   const name = input === "-" ? "stdin" : input;
   const message =
@@ -104,6 +105,7 @@ function staleSource(
         ok: false,
         code: "E_STALE_SOURCE",
         error: message,
+        ...more,
         expected_hash: expected,
         actual_hash: actual,
         source_hash: read,
@@ -120,9 +122,16 @@ function staleSource(
  * `--expected-hash` when it was given. Returns the source, or `{ code }` to exit with: a malformed
  * hash, or one given with stdin input, is bad usage (exit 3, before anything is read), an
  * unreadable input is an IO error (exit 1, the message `withSource` gives), and a mismatch is
- * `E_STALE_SOURCE` (exit 4).
+ * `E_STALE_SOURCE` (exit 4). `more` is added to that refusal's `--json` envelope when the mismatch is
+ * found on this read (`edit` says there what its other refusals say).
  */
-export function readGuarded(io: CliIo, args: Args, command: string, input: string): GuardedSource | { code: number } {
+export function readGuarded(
+  io: CliIo,
+  args: Args,
+  command: string,
+  input: string,
+  more?: Record<string, unknown>,
+): GuardedSource | { code: number } {
   let expected: string | undefined;
   // `--expected-hash` with no value after it parses to an own `undefined`; refusing it keeps a
   // guard the caller asked for from silently not running.
@@ -156,7 +165,7 @@ export function readGuarded(io: CliIo, args: Args, command: string, input: strin
   }
   const hash = sha256Hex(bytes);
   if (expected !== undefined && expected !== hash)
-    return { code: staleSource(io, args, input, expected, hash, hash, "read") };
+    return { code: staleSource(io, args, input, expected, hash, hash, "read", more) };
   const recheck = (): number | undefined => {
     if (expected === undefined || input === "-") return undefined;
     const path = resolvePath(input);

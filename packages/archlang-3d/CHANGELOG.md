@@ -120,6 +120,18 @@
 
 ### Fixed
 
+- A slab grazing a jamb no longer lowers the whole opening or removes its sill and board. Only strips
+  along arc chords use the selected curve tolerance. Scene3D v1 records optional `Level.wallArcPoints`
+  for such cuts at non-default tolerances. Each face of a doorway fits its casing to the slab and roof
+  above. A lower roof outside the room leaves the trim intact even at a flush inside corner.
+  Window sills and boards check their spans as well as their ends, and name an obstructing roof.
+  A landing door can use a clear passage through a second upper wall. A refused continuation no longer
+  opens automatically. A slab cut by a carried roof gets one cut area including the part over a short
+  landing door (RM9.291).
+- When a section or elevation omits a pitched roof, the opening count includes a passage named after its
+  rooms if its entire wall disappears. A door that loses only the casing above its head no longer counts
+  as cut short. Where the assumed flat roof follows a convex curved wall, different divisions of the
+  same arc no longer draw a seam at the eave (RM9.297).
 - A landing door cuts a straight upper wall even across an extra vertex, at a flush face or over a void
   reaching into the wall. The leaf and frame stay under a third storey's slab, and a short host keeps its
   own lintel height. A slab across the far side blocks the passage. Pass the displayed mesh as the third
