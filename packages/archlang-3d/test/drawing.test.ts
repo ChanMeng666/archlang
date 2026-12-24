@@ -417,6 +417,11 @@ describe("what the sheet says", () => {
       expect([lost(under(2000, passage(at))), rules(under(2000, passage(at)))]).toEqual([0, [rule]]);
       expect(lost(under(2000, passage(at, "head 2300")))).toBe(1);
     }
+    // The fallback cuts the casing up to 70 mm above this gable door's 2100 mm head.
+    // At 2250 the roof underside meets the head exactly. The casing still has a ledger row.
+    const door = "door id=d at (0,3000) wall w width 900";
+    expect(rules(under(2250, door))).toEqual(["section-omits-opening-under-slope"]);
+    expect([2249, 2250, 2251, 2320].map((e) => lost(under(e, door)))).toEqual([1, 0, 0, 0]);
     // Under the storey above's slab, its underside at 2400.
     const slab = (head: number, sill = 900): string => `plan "S" { units mm
       level 0 "Low" height 2600 {
