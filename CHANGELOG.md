@@ -72,6 +72,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Lint now counts the work of checking seats, room assignments and opening moves. A blocked doorway reports a skipped move check when its steps run out. A column no longer hides a collision between door swings. Furniture under a turning stair is checked against the risers drawn, including written counts. `describe` keeps a declared clearance and gives the reason when it cannot finish measuring it. Repairing open wall outlines also counts the search and the second pass over the edges (RM9.491a).
 - A two-point wall marked `close` has two ends for walking routes and remodel joints and cannot support a roof ring. Two roofs on one ring no longer hide an attic wall gap when one roof stays below the floor.
 - A roof line facing different strip ends is named once, with a single room edit when safe. Dormer advice excludes edges of the adjoining house. The wing check can fall back before exhausting its steps, and a partial reading no longer supplies floor coverage to another run.
 - Placed plugin elements refused in a parent frame leave no walls behind. Aliases that derive walls can use their settled fields. DXF export retains the area note when a structured clone's nodes are filtered. The headroom overlay omits tiny ridge ends beside text while keeping a visible part of a short ridge.

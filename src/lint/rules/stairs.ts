@@ -40,7 +40,7 @@
  * on one axis, and nothing else holds the length.
  *
  * The rise of a block spreads over its flights, its landings level ({@link lowParts}): over their run, or,
- * where a flight writes its `risers`, over the risers each one climbs.
+ * for furniture or where a flight writes its `risers`, over the risers each one climbs.
  *
  * That head is read only between stops of one stair. Where a block stair's stops do not match, the
  * mismatch is the report (`W_SHAFT_FOOTPRINT_MISMATCH`), and a head measured against pieces it does
@@ -189,16 +189,18 @@ function factsFor(ctx: LintContext): StoreyStairs | null {
  * all in the way, and the last flight's high end is passed under. The winders a stair ends on climb too,
  * along their walking line ({@link climbLength}), so the reach that runs past the last flight is on them.
  *
- * Where a flight writes its `risers` the climb is not even along the run, so the reach is counted in risers
+ * For furniture, and whenever a flight writes its `risers`, the reach is counted in drawn risers
  * ({@link lowByRisers}), and a landing stands at the height `describe --facts stairs` gives it.
  */
-export function lowParts(f: StairFacts, height: number, ctx: LintContext): Array<BBox | null> {
+export function lowParts(f: StairFacts, height: number, ctx: LintContext, furniture = false): Array<BBox | null> {
   const v = f.v;
   if (f.well) return piecesOf(v);
+  if (isBlockStair(v) && (furniture || writesRisers(v))) {
+    return lowByRisers(v, (height * drawnRisers(v)) / ctx.ir.storeyHeight);
+  }
   const len = climbLength(v);
   const reach = Math.min(len, (len * height) / ctx.ir.storeyHeight);
   if (!isBlockStair(v)) return [lowEnd(rectOf(v), tailEdge(v), reach)];
-  if (writesRisers(v)) return lowByRisers(v, (height * drawnRisers(v)) / ctx.ir.storeyHeight);
   const pieces = piecesOf(v);
   let walked = 0;
   return flightsOf(v).flatMap((flight, i) => {
@@ -1279,7 +1281,16 @@ export function stairZones(f: StoreyStairs): StairZone[] {
 export function onStairZones(ctx: LintContext): { f: StoreyStairs; zones: StairZone[] } | null {
   const f = factsFor(ctx);
   if (f === null) return null;
-  const low = new Map(f.stairs.map((sf) => [sf, lowParts(sf, STAIR_HEADROOM_MM, ctx)]));
+  const low = new Map<StairFacts, Array<BBox | null>>();
+  for (const sf of f.stairs) {
+    const { v, well } = sf;
+    // The total, the count below each turn and the individual counts each read the pieces.
+    if (!well && isBlockStair(v) && !charge(f, 3 * (v.flights.length + v.landings.length))) {
+      ctx.skip("stair-budget");
+      return null;
+    }
+    low.set(sf, lowParts(sf, STAIR_HEADROOM_MM, ctx, true));
+  }
   const zones = stairZones(f).flatMap((z): StairZone[] => {
     if (z.piece === undefined) return [z];
     const rect = low.get(z.sf)![z.piece];
@@ -1299,9 +1310,9 @@ export function zoneReads(z: StairZone, category: string): boolean {
  * flight owes (Approved Document K 1.21b: landings are kept clear of permanent obstructions [V]).
  *
  * On a storey the flight rises from, only the part with less than {@link STAIR_HEADROOM_MM} over
- * the floor is read ({@link lowParts}, as `W_STAIR_SIDE_ENTRY` reads it): a wardrobe under the high
- * end of a flight is a normal drawing, and lint has no way to clear a warning on one statement. The
- * height is `ir.storeyHeight`, 3000 mm (`STOREY_HEIGHT`) when the plan authors none, a default that
+ * the floor is read. On a rising block, {@link lowParts} counts drawn risers for furniture.
+ * Door swings and side entry use run lengths unless a flight writes its riser count. The
+ * storey height is `ir.storeyHeight`, 3000 mm (`STOREY_HEIGHT`) when the plan authors none, a default that
  * can only narrow what is judged. A stairwell (a flight coming down, or arriving from below) is a
  * hole, so all of its footprint is read. Any landing, between the flights or at either end, reads
  * only a piece at the cut plane's body layer: a rug on it is walked on, a wall cabinet beside it
