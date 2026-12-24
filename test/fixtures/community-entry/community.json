@@ -1,0 +1,28 @@
+{
+  "community": [
+    {
+      "name": "Room Slip",
+      "tier": "tool",
+      "author": "Tess Example",
+      "what": "Prints room IDs from an ArchLang JSON export.",
+      "use": "Open the export in Room Slip",
+      "page": "https://github.com/af88-fictional/room-slip",
+      "source": "https://github.com/af88-fictional/room-slip",
+      "licence": "CC0-1.0",
+      "on": "GitHub",
+      "picture": null
+    },
+    {
+      "name": "@af88-fictional/pane-slip",
+      "tier": "package",
+      "author": "Perry Example",
+      "what": "Reports window widths from an ArchLang plan.",
+      "use": "Run the window report in the package README",
+      "page": "https://www.npmjs.com/package/@af88-fictional/pane-slip",
+      "source": "https://github.com/af88-fictional/pane-slip",
+      "licence": "MIT",
+      "on": "npm",
+      "picture": null
+    }
+  ]
+}

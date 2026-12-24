@@ -110,6 +110,42 @@ first contribution's CI waits for a maintainer's approval, and that wait is not 
 
 Have an idea? [Open a feature request](https://github.com/chanmeng666/archlang/issues/new/choose) describing the problem you want to solve and your proposed solution.
 
+### List, correct or withdraw a community project
+
+Read the [listing criteria](https://archlang.uk/reference#community-packages) for your tier.
+To suggest a listing, [open a feature request](https://github.com/chanmeng666/archlang/issues/new/choose).
+Name the project and author, link the source and licence, and show what it does with a plan or
+export and how to start it. Include a picture of the result or an example we can run to make one.
+For a package, link the npm release and the README statements in the criteria.
+
+**To change an entry**, reply on the original issue or [open an issue](https://github.com/chanmeng666/archlang/issues/new/choose).
+Quote the listed name and link. For a correction, point to the right value in the source. For a
+rename, give both names and a link that shows the move. To request removal, say whether you mean
+the picture or the whole listing.
+
+**Optional details for users** belong in your project. Tell them where to report problems and,
+if maintenance stops, which release was last supported and what still works. For a compatibility
+claim, record the exact builds of your project and ArchLang, runtime, input, command and result.
+A dependency range says what you allow. A picture records one run. Neither proves compatibility
+with another build. You can request a listing without a compatibility report.
+
+**For maintainers**, compare the request with the source, licence, example and tier criteria.
+Check the published package's imports and README for the package tier. If a source link fails,
+look for evidence of a move. A failed lookup alone cannot establish that a repository is gone.
+Ask for missing evidence before adding a project. Remove entries that no longer qualify.
+Check a change or withdrawal against the original project and request, then update
+`site-shared/community.json` and run `npm run gen:doors`. Inspect the README, `/extend`, `llms.txt`
+and served JSON, plus any separate mentions and pictures. The generator formats the data.
+It cannot verify a licence or an author's identity.
+
+**To reopen an old project**, keep the original plan, lockfile, settings, trusted tools and their
+dependencies with a known result. Restore those exact copies in your own host and compare the
+result before editing. A renamed or removed listing leaves local files alone. If a dependency
+is missing, preserve the source and use the saved output for reference until you can verify a
+replacement. A matching name alone is insufficient.
+
+[Rehearse both tiers offline](test/fixtures/community-entry/README.md) without filing anything.
+
 ### Submitting Changes
 
 1. **Fork** the repository and **clone** your fork:
