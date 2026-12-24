@@ -26,6 +26,7 @@ import type { GridBox } from "./geometry/grid-index.js";
 import { GridIndex } from "./geometry/grid-index.js";
 import { distPointToSegment } from "./geometry/polygon.js";
 import { rectRing } from "./geometry/polygon.js";
+import { wallEndsOf } from "./ir/side-tables.js";
 
 export { distPointToSegment };
 
@@ -702,21 +703,38 @@ export class WallGrid {
 }
 
 /**
- * Outer-face extent of a building: the union of every wall's **offset rectangle**
- * (so the box lands on the wall faces, half a thickness outside each centerline)
- * and any sized-element rectangles passed in. Every end is read with a square cap of its
- * own half thickness, so it can stand further out than the drawn corner of two walls of
- * unequal thickness (ADR 0027). This is what `describe().bbox_outer` reports — distinct from the
- * centerline extent (`describe().bbox`, the union of raw wall points + room rects).
- *
- * Falls back to the supplied rectangles when there are no walls, and to a
- * degenerate empty box when there is nothing at all (never throws).
+ * Outer wall faces and the supplied rectangles. Sheet fit keeps its square caps.
+ * For `describe().bbox_outer`, use the resolved faces at two-wall corners only.
+ * Bends within a wall and the analytic extrema of arcs keep their own measurements.
  */
-export function outerFaceBounds(walls: readonly WallLike[], rects: readonly RectXYWH[] = []): Bounds {
+export function outerFaceBounds(
+  walls: readonly WallLike[],
+  rects: readonly RectXYWH[] = [],
+  caps: "square" | "drawn" = "square",
+): Bounds {
   const b = emptyBounds();
   for (const w of walls) {
+    const ends = caps === "drawn" && !w.closed ? wallEndsOf(w) : undefined;
     for (const s of segmentsOfWall(w)) {
-      for (const c of segmentFaceExtremes(s, s.thickness)) extendBounds(b, c.x, c.y);
+      const points = segmentFaceExtremes(s, s.thickness);
+      if (ends && !s.arc) {
+        // segmentRectangle visits start+, end+, end−, start−. Replace the cap,
+        // since a mitre can shorten the wall as well as extend it. Match positions
+        // so repeated points at an end do not hide the first or last real segment.
+        const first = w.points[0]!;
+        const last = w.points[w.points.length - 1]!;
+        if (ends.start && s.a.x === first.x && s.a.y === first.y) {
+          points[0] = ends.start.plus;
+          points[3] = ends.start.minus;
+        }
+        if (ends.end && s.b.x === last.x && s.b.y === last.y) {
+          points[1] = ends.end.plus;
+          points[2] = ends.end.minus;
+        }
+        // A bevel's via points are the other wall's tip and the midpoint of
+        // this end. Both are already inside the two faces' combined bounds.
+      }
+      for (const c of points) extendBounds(b, c.x, c.y);
     }
   }
   for (const r of rects) {
