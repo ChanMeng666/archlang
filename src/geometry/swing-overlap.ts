@@ -75,14 +75,15 @@ function vecInCone(pv: Vec, closed: Vec, open: Vec): boolean {
 }
 
 /**
- * Conservative test: does the 90° quarter-disc the door leaf sweeps overlap the
- * axis-aligned rectangle `r` (inflated by `clearance`)? True when the hinge is in
- * the rect, when any rect corner falls inside the swept wedge within the radius,
- * or when the rect spans the hinge's row/column inside the radius. Used by the
- * `W_SWING_OBSTRUCTED` lint rule — biased to flag (a clearance heuristic), so a
- * door leaf that grazes a bed or fixture is reported.
+ * A positive clearance is the minimum gap to the swept sector. At the
+ * boundary the gap suffices, within the usual vertex tolerance. At zero
+ * keep the original contact test, including a piece that grazes the leaf.
  */
 export function sectorIntersectsRect(s: DoorSwing, r: RectXYWH, clearance: number): boolean {
+  if (clearance > 0) {
+    const gap = swingGap(s, r);
+    return gap === 0 || gap + VERTEX_EPS < clearance;
+  }
   const R = s.radius + clearance;
   if (pointInRect(s.hinge, r, clearance)) return true;
   // Nearest point of the rect to the hinge — if it is beyond the radius, no overlap.

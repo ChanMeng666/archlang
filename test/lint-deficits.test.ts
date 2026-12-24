@@ -213,18 +213,18 @@ describe("W_SWING_OBSTRUCTED distinguishes contact from a clearance check (#2314
   it.each([
     [540, 60],
     [480, 120],
-    [450, 150],
-  ])("measures from the open leaf for x = %i, including the clearance boundary", (x, gap) => {
+    [451, 149],
+  ])("measures from the open leaf for x = %i inside the clearance", (x, gap) => {
     const src = plan(body(x));
     expect(swingCodes(src)).toEqual([]);
     const [d] = swingCodes(src, profile);
     expect(d?.message).toBe(gapText('"nightstand"', gap));
-    expect(d?.hints?.join(" ")).toContain("move the furniture beyond the 150 mm clearance");
+    expect(d?.hints?.join(" ")).toContain("move the furniture at least 150 mm from the swing");
     expect(d?.hints?.join(" ")).not.toContain("repair");
   });
 
-  it("clears the warning when the piece moves 170 mm behind the hinge", () => {
-    const src = plan(body(430));
+  it.each([150, 151, 170])("clears the warning %i mm behind the hinge", (gap) => {
+    const src = plan(body(600 - gap));
     expect(swingCodes(src, profile)).toEqual([]);
     expect(swingCodes(src)).toEqual([]);
   });
@@ -251,6 +251,13 @@ describe("W_SWING_OBSTRUCTED distinguishes contact from a clearance check (#2314
     const piece = both.slice(both.indexOf("furniture"));
     expect(swingCodes(plan(`${both}\n${hit}`), profile)[0]?.message).toContain(`${miss} and ${cause}`);
     expect(swingCodes(plan(`${direct}\n${piece}`), profile)[0]?.message).toContain(`${cause} and ${miss}`);
+  });
+
+  it.each([149, 150, 151])("reads a column %i mm beyond the open tip", (gap) => {
+    const shell = body(540).split("furniture")[0]!;
+    const src = plan(`${shell}column at (1000,${900 + gap}) size 200x200`);
+    expect(swingCodes(src, profile).map((d) => d.message)).toEqual(gap < 150 ? [gapText("a column", gap)] : []);
+    expect(swingCodes(src)).toEqual([]);
   });
 
   it("measures from the exposed column at the latch jamb, with the wall split out", () => {

@@ -134,8 +134,9 @@ export const swingObstructed: LintRule = {
               : gap < 0.01
                 ? "less than 0.01"
                 : fmt2(gap);
-            const corner = gap > clr + VERTEX_EPS ? ", flagged because the check squares off corners" : "";
-            return `the leaf does not touch ${name} (closest gap ${have} mm${corner})`;
+            // A rounded gap must not read as if it met the requirement.
+            const shown = Number(have) >= clr ? `less than ${fmtMessage(clr)}` : have;
+            return `the leaf does not touch ${name} (closest gap ${shown} mm)`;
           }
           clearanceOnly = false;
           const m = deficitMm(s.radius + clr, distance);
@@ -199,7 +200,7 @@ export const swingObstructed: LintRule = {
       const placeWidth = d._relation ? mm(d.width) : "<mm>";
       // Repair runs with zero swing clearance. It cannot promise a shift for a near miss.
       const movePiece = missedPiece
-        ? `, or move the furniture beyond the ${fmtMessage(clr)} mm clearance around the swing`
+        ? `, or move the furniture at least ${fmtMessage(clr)} mm from the swing`
         : posts.length > 0 && hits.length === 0
           ? ""
           : `, or the obstruction — \`${CLI_NAME} repair\` computes the smallest clearing shift`;
@@ -282,8 +283,9 @@ export function passableDoorWidthMm(rules: LintContext["rules"]): number {
  * checks it against every width). That is why the caller does not grant the double-door
  * exemption here: with it, a narrowed leaf that happens to share a latch with a third door
  * is clear at that one width while the widths around it collide, and the bisection could
- * quote it. (The furniture half, `sectorIntersectsRect`, is a conservative heuristic, not an
- * exact test; this argument does not cover it.) The width returned is one that was TESTED,
+ * quote it. With positive clearance, the gap from a piece to the sector cannot decrease
+ * as the sector shrinks. The zero-clearance furniture test retains its original heuristic.
+ * The width returned is one that was TESTED,
  * never an extrapolation, and every narrower one is nested inside it — which is what the
  * hint's "or less" rests on.
  */
