@@ -250,9 +250,11 @@ describe("other gaps", () => {
   });
 
   it("names floor with no room drawn by its number", () => {
-    const west = 'room id=attic polygon (0,1500) (3000,1500) (3000,5500) (0,5500) label "Attic"';
+    // Each roof shapes a room of its own, and the floor between the two rooms lies under both.
+    const west = 'room id=west_room polygon (0,1500) (3000,1500) (3000,5500) (0,5500) label "West"';
+    const east = 'room id=east_room polygon (6000,1500) (9000,1500) (9000,5500) (6000,5500) label "East"';
     const ring = "wall id=ring exterior thickness 300 { (0,1500) (9000,1500) (9000,5500) (0,5500) close }";
-    const { gaps } = built(attic([slope(-650, 4500), slope(4501, 9650)], `${west}\n    ${ring}`));
+    const { gaps } = built(attic([slope(-650, 4500), slope(4501, 9650)], [west, east, ring].join("\n    ")));
     expect(gaps).toMatchObject([{ undrawn: 0, width_mm: 1 }]);
     expect(gaps[0]).not.toHaveProperty("room");
   });
