@@ -250,7 +250,8 @@ suite("a door on a stair landing: refused", () => {
   it("a frozen door a plugin puts on a room edge, with no id, is settled on a copy", () => {
     const door = BUILTIN_REGISTRY.byKind.get("door")!;
     const plugins = [{ ...door, resolve: (n, c) => Object.freeze({ ...door.resolve(n, c) }) } satisfies ElementDef];
-    const src = on("door on r.top at 2430 from start width 1010 on st6.landing");
+    const onEdge = WALL.replaceAll("at (7000,300)", "at (7000,150)");
+    const src = on("door on r.top at 2430 from start width 1010 on st6.landing", STAIR(), onEdge);
     expect(compile(src, { noCache: true, plugins }).diagnostics).toEqual([]);
     expect(describe(src, { plugins }).doors![0]).toMatchObject({ on: { stair: "st6", landing: 1 }, sill: 1084.615 });
   });
