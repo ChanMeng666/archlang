@@ -403,6 +403,24 @@ export function landingDoorSlot(w: RWall, p: Point, q: Point): [number, number, 
   }
 }
 
+/** Extend the union of both wall cuts to the landing edge across any allowed
+ * gap. All coordinates use the caller's one unit (mm or integer micrometres). */
+export function landingDoorThreshold(
+  band: readonly [number, number, number, number],
+  a: readonly [number, number],
+  b: readonly [number, number],
+  landing: { at: readonly [number, number]; size: { w: number; h: number } },
+): [number, number, number, number] {
+  const out: [number, number, number, number] = [...band];
+  const across = a[0] === b[0] ? 0 : 1;
+  const far = across === 0 ? 2 : 3;
+  const start = landing.at[across];
+  const end = start + (across === 0 ? landing.size.w : landing.size.h);
+  if (a[across] < (start + end) / 2) out[far] = Math.max(band[far], start);
+  else out[across] = Math.min(band[across], end);
+  return out;
+}
+
 /** With only two points, `close` adds no return segment. The wall still has two ends. */
 export const hasClosingSegment = (w: WallLike): boolean => w.closed && w.points.length > 2;
 

@@ -73,15 +73,8 @@ function cutWall(
  * may be thicker. The core also accepts a gap of half a grid to the landing. */
 export function threshold(o: Opening, landing: StairLanding | undefined, above?: Ring3): Rect {
   const band = boxOf(above ? [...o.cut, ...above] : o.cut);
-  if (!landing) return band;
-  const [a, b] = o.jambs;
-  const across = a[0] === b[0] ? 0 : 1;
-  const far = across === 0 ? 2 : 3;
-  const start = landing.at[across];
-  const end = start + (across === 0 ? landing.size.w : landing.size.h);
-  if (a[across] < (start + end) / 2) band[far] = Math.max(band[far], start);
-  else band[across] = Math.min(band[across], end);
-  return band;
+  const extend = (core as Partial<typeof core>).landingDoorThreshold;
+  return landing && extend ? extend(band, ...o.jambs, landing) : band;
 }
 
 /** Read the slab as laid, including holes the slab builder had to refuse. */

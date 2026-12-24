@@ -50,6 +50,7 @@ const SEAM_VALUES: ReadonlyArray<readonly [name: string, module: string]> = [
   ["doorSwing", "geometry.ts"],
   ["doorLeaves", "geometry.ts"],
   ["landingDoorSlot", "geometry.ts"],
+  ["landingDoorThreshold", "geometry.ts"],
   ["hatchKey", "hatches.ts"],
   ["hatchOf", "hatches.ts"],
   ["treadCount", "elements/vertical-glyphs.ts"],
