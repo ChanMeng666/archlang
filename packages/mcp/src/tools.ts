@@ -455,7 +455,9 @@ function selectRefusal(core: NarrowingCore, keys: readonly string[], cutsStoreys
   const optIn: readonly string[] = DESCRIBE_FACTS;
   const bad = core.unknownDescribeKey(keys);
   if (bad) {
-    const hint = bad.suggestion === undefined ? "" : ` (did you mean "${bad.suggestion}"?)`;
+    // No hint towards a fact this tool would then refuse.
+    const hint =
+      bad.suggestion === undefined || optIn.includes(bad.suggestion) ? "" : ` (did you mean "${bad.suggestion}"?)`;
     return `unknown field "${echoName(bad.key)}"${hint} (available: ${bad.available.filter((k) => !optIn.includes(k)).join(", ")})`;
   }
   const fact = keys.find((k) => optIn.includes(k));
@@ -566,7 +568,7 @@ function narrowed(
           ? { narrowed: blocks, not_narrowed: [...inReply.filter((k) => !cutHere.includes(k)), ...wholeMembers] }
           : {}),
         unchecked: ["lint"],
-        more: `The same call without ${used.join(" and ")} returns the rest. \`describe\` raises no warning about clearances, doorways or labels: \`lint\` does.`,
+        more: `The same call without ${used.join(" and ")} returns the rest. \`describe\` does not run \`lint\`, which checks clearances, blocked doorways and printed text.`,
       },
     },
   };

@@ -183,7 +183,9 @@ describe("describe with `room`", () => {
       const one = await ask({ source: TWO_FAULTS, room });
       expect(codes(one)).toEqual([]);
       expect(one.scope.unchecked).toEqual(["lint"]);
-      expect(one.scope.more).toMatch(/`describe` raises no warning about clearances, doorways or labels: `lint` does/);
+      expect(one.scope.more).toMatch(
+        /`describe` does not run `lint`, which checks clearances, blocked doorways and printed text/,
+      );
       // The shared doorway is read from either side.
       expect(one.doors.map((d: Row) => d.id)).toContain("inner");
     }
@@ -282,6 +284,10 @@ describe("describe with `select`", () => {
     };
     const unknown = await refusal({ select: "romes" });
     expect(unknown).toContain('unknown field "romes" (did you mean "rooms"?)');
+    // `stairs` is the nearest name, and an extra fact this tool refuses: no hint sends the reader there.
+    const nearFact = await refusal({ select: "stair" });
+    expect(nearFact).toContain('unknown field "stair" (available: ');
+    expect(nearFact).not.toContain("did you mean");
     const real = /available: (.*)\)$/.exec(unknown)![1]!.split(", ");
     for (const k of Object.keys(await ask({ source: REPEATED })).filter((k) => k !== "source_hash"))
       expect(real).toContain(k);
