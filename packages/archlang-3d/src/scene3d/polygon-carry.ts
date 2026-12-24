@@ -127,16 +127,16 @@ interface Acting {
  * Whether `a` gives way in `room`, which it only laps. It does, but where `room` stands under another acting polygon
  * and `a` is no lower than that one over the strip: no flat roof is there, and the wall between the two is `a`'s.
  */
-function givesWay(a: Acting, room: Area, acting: readonly Acting[], cuts: RoofCuts): boolean | undefined {
-  for (const b of acting) {
-    if (b === a || !b.shapes.has(room)) continue;
+function givesWay(a: Acting, room: Area, shapers: readonly Acting[], cuts: RoofCuts): boolean | undefined {
+  for (const b of shapers) {
     const strip = cuts.divide(room.polygon, [a.standing.outline])?.under;
     if (!strip) return undefined;
     const [own, other] = [highOver(a.standing, strip, cuts), highOver(b.standing, strip, cuts)];
     if (own === undefined || other === undefined) return undefined;
     const [x, y] = [own - a.drop, other - b.drop];
     // Of two alike the first in the list is the one a wall under both follows.
-    if (x > y || (x === y && acting.indexOf(a) < acting.indexOf(b))) return false;
+    const first = a.from > b.from || (a.from === b.from && a.standing.index < b.standing.index);
+    if (x > y || (x === y && first)) return false;
   }
   return true;
 }
@@ -152,7 +152,7 @@ interface Part {
  * A dormer or a porch wholly over the other roofs must not shape the room. Drop dispensable parts last-written
  * first, so coincident alternatives cannot both drop out. The sum only rules out an omission. A cut proves it.
  */
-function join(f: Area, whole: number, parts: readonly Part[], cuts: RoofCuts): boolean {
+function shapeTogether(f: Area, whole: number, parts: readonly Part[], cuts: RoofCuts): boolean {
   const rising: Part[] = [];
   let sum = 0;
   for (const part of parts) {
@@ -166,7 +166,8 @@ function join(f: Area, whole: number, parts: readonly Part[], cuts: RoofCuts): b
   }
   const outlines = rising.map(({ actor }) => actor.standing.outline);
   const over = together(f.polygon, outlines, cuts);
-  if (!over) return over !== undefined;
+  if (over === undefined) return false;
+  if (!over) return true;
   for (let i = rising.length - 1; i >= 0 && rising.length > 2; i--) {
     const part = rising[i] as Part;
     if (whole - (sum - part.area) > FLOOR_OVERLAP_MIN_UM2) continue;
@@ -208,7 +209,7 @@ function shape(group: readonly Acting[], open: readonly Area[], cuts: RoofCuts):
         covered = true;
       }
     }
-    if (!covered && parts.length >= 2 && !join(f, whole, parts, cuts)) return false;
+    if (!covered && parts.length >= 2 && !shapeTogether(f, whole, parts, cuts)) return false;
   }
   return true;
 }
@@ -323,6 +324,15 @@ function actingOn(
     for (const a of group) if (!lap(a, undrawn, cuts)) return undefined;
   }
   const acting = [...groups.values()].flat();
+  // Only visit roofs that shape this area in givesWay. Each entry paid for a height, each visit pays for a cut.
+  const shapers = new Map<Area, Acting[]>();
+  for (const a of acting) {
+    for (const f of a.shapes) {
+      const list = shapers.get(f);
+      if (list) list.push(a);
+      else shapers.set(f, [a]);
+    }
+  }
   const names = new Map(lv.floors.map((f): [Area, string] => [f, f.id]));
   const places = new Map(undrawn.map((u, k) => [u, k]));
   const out: Found["acting"] = [];
@@ -330,7 +340,7 @@ function actingOn(
     const outlinedRooms: string[] = [];
     const outlinedAreas: number[] = [];
     for (const f of a.laps) {
-      const way = givesWay(a, f, acting, cuts);
+      const way = givesWay(a, f, shapers.get(f) ?? [], cuts);
       if (way === undefined) return undefined;
       const [name, place] = [names.get(f), places.get(f)];
       if (way && name !== undefined) outlinedRooms.push(name);
