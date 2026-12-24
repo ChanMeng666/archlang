@@ -21,25 +21,23 @@
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 |
 |---|---|---|---|
-| 检查 | Claude | [RM9.377](cards.md#rm9-377) 连同 470 (1) → 469 → 470 (3)–(5)、(7) | `src/lint/` |
-| 净高 | Claude | [RM9.475](cards.md#rm9-475) → 485 | `src/analyze/` |
-| 门站在楼梯平台上（#2261） | Claude | [RM9.478](cards.md#rm9-478) → 479、480 → 481 → 482 | `src/elements/door.ts`、`src/analyze/`、`mesh/openings.ts` |
-| MCP、锁与 `impact` | Claude | [RM9.483](cards.md#rm9-483) → RM9.458 连同 470 (2)(6) → AF32（字节上限不抬） | `packages/mcp/`、`src/lock.ts`、`src/impact.ts` |
-| 3D 网格 | Codex；464、452 归 Claude | [RM9.465](cards.md#rm9-465) → 448 → 464（等 458）→ 452 → 453 → 471、467、484 | `mesh/`、`scene3d/` |
-| 文档站 | Codex | [DE.2](../../backlog.md#de2--cut-the-examples-pages-cost-so-its-sheet-tests-fit-the-default-timeout--todo) → RM9.459 → 488 | `docs-site/` |
-| 小卡 | Codex | [RM9.460](cards.md#rm9-460) → [477](cards.md#rm9-477) → 472 → 468、486 | 各卡 |
-| 查看器 | Claude | EMB.10 余下 → [RM9.487](cards.md#rm9-487) | 查看器 |
+| 检查 | Claude | [RM9.469](cards.md#rm9-469) → 496 → 491 | `src/lint/` |
+| 门站在楼梯平台上（#2261） | Codex | [RM9.481](cards.md#rm9-481) → 482 → 492 | `scene3d/`、`mesh/`、`section/` |
+| 剖面与 3D 屋面 | Claude | [RM9.453](cards.md#rm9-453) → 471 与 493 → 315 | `section/`、`mesh/` |
+| 核心与工具余项 | Codex | [RM9.467](cards.md#rm9-467) → 495；494 | `src/geometry/`、`tools/` |
+| 测试耗时 | Codex | [RM9.490](cards.md#rm9-490) | `test/` |
+| 改图主线 | Claude | [AF33](cards.md#af33)；EMB.11 | `packages/mcp/`、查看器 |
 | 视觉（[RM-D330](rulings.md#rm-d330)） | 云端已停（[RM-D370](rulings.md#rm-d370)） | 3D 四卡已合，RM9.301、RM9.323 暂缓。2D 已合 10/24，[余下 14 项与候选图](cards.md#rm9-299)暂缓。 | `mesh/t0*.ts`、`materials.ts`、查看器、`src/elements/glyphs-*.ts` |
 
 **协调者：** Claude 插件审查被拒，已申诉（RM-D322，CASE-341598A0）：由 Grok Bot 或所有者在浏览器查看；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。镜像工作流 `plugin-branch-mirror.yml` 已停用（RM-D387），结案后 `gh workflow enable` 恢复。
 
-**核心车道（云端）**　先看开着的 PR。依次：上表各卡 → 问所有者 [RM-D335](rulings.md#rm-d335) 第三项（带翼的图能否公开）；[RM9.344](cards.md#rm9-344)（RM9.305 收尾）；AF84（AF39 已合）；AF87 → AF88（AF86 已合）；AF13 E 步按 [RM-D369](rulings.md#rm-d369)；[RM9.343](cards.md#rm9-343)（共享的 vitest 2.1.9，锁文件 3.2.7）。已到期：growth 需求读数、测量、插件申诉。评审余项见 v3 的分组表。`spec.llm.md` 余量很小，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
+**核心车道（云端）**　先看开着的 PR。依次：上表各卡 → 问所有者 [RM-D335](rulings.md#rm-d335) 第三项（带翼的图能否公开）；[RM9.344](cards.md#rm9-344)（RM9.305 收尾）；AF87 → AF88（AF86 已合）；AF13 E 步按 [RM-D369](rulings.md#rm-d369)；[RM9.343](cards.md#rm9-343)（共享的 vitest 2.1.9，锁文件 3.2.7）。已到期：growth 需求读数、测量、插件申诉。评审余项见 v3 的分组表。`spec.llm.md` 余量很小，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
 
 **剖面车道（云端）**　DS13、DS15、RM9.77 已合。[DS23](../drawing-set/design/roof-plan.md) 已合；BW12 另出稿（RM-D286、RM-D293）。楼梯画好前不在公共页面宣传剖面立面。余项 RM9.288、RM9.291、RM9.297。
 
 **演练场**　依次 RM9.240 (4)–(11)、RM9.236、RM9.270、RM9.247，懒加载，不抬上限（RM-D373，`compilerPath` 余 29 B）。
 
-**查看器（独占 `packages/mcp-worker/src/viewer/`）：** 先 EMB.10 余下，再 EMB.8、EMB.11–12 与 RM9.163–166 按依赖开，EMB.13 只按触发；合并即部署托管 worker。
+**查看器（独占 `packages/mcp-worker/src/viewer/`）：** 先 EMB.8、EMB.11–12 与 RM9.163–166 按依赖开，EMB.13 只按触发；合并即部署托管 worker。
 
 **开着的技术余项（按 v3 §3 取，卡内有验收）：**
 - **测量**　已到期：按 [RM9.223](cards.md#rm9-223) 在 growth `data/metrics-log-notes.md` 记录 RM-D216 的 L4 加载比与 L5 分享编辑代理，不等 PS-F1。真人研究另列。RM9.118 沿用白名单，RM9.119 依触发。

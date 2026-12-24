@@ -25,12 +25,14 @@ paths:
   shard on a PR that touched neither file). Write to a `mkdtemp` directory.
 - CodeQL `js/polynomial-redos` fires on regexes in `test/` too, and the `analyze` job gates: slice
   a block with `indexOf` rather than a lazy `[\s\S]*?` match over compiler output.
-- **vitest 3 times out synchronous tests** (5 s default, checked after the body returns), and a
-  synchronous stretch over 60 s fails the run with `Timeout calling "onTaskUpdate"`. A test that can
+- **Vitest 3 times out synchronous tests** (5 s default, checked after the body returns). Blocking a
+  worker with a pending reply for 60 s can also cause `Timeout calling "onTaskUpdate"`. A test that can
   pass 2 s on Windows gets a literal per-test timeout (≤ 120 s; more needs a `SLOW_ALLOWED` row in
-  `test/no-clock-assertions.test.ts`, owner's call); one that can run 60 s synchronously starts with
-  `await settleWorkerRpc()` (`test/helpers/event-loop.ts`). PR CI skips the Windows and Node 18/20
-  shards: a train is where these first show (RM-D308).
+  `test/no-clock-assertions.test.ts`, owner's call). Use `await yieldToEventLoop()` between inputs.
+  A test that can run 60 s synchronously starts with `await settleWorkerRpc()` (`test/helpers/event-loop.ts`).
+  Its fixed wait can miss a slow reply. Immediately before an indivisible call that long, use the
+  test context's `await annotate(message)` to flush and await task updates (`test/sheet-annotations.test.ts`).
+  PR CI skips the Windows and Node 18/20 shards. A train is where these first show (RM-D308).
 - **Under heavy machine load the visual and sheet tests can time out.** Suspect the load before the
   code; never raise the global `testTimeout` (only `test:coverage` sets its own, RM-D308).
 - **`npx tsx test/keep-weak-law-gen.ts` needs a reason argument** and prints only a usage line without one, so a
