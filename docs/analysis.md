@@ -1272,11 +1272,21 @@ The definitions:
   `t: "arc"` and an `arc` with those endpoints, `center`, radius `r`, and `start` and `sweep`
   in radians. On the page, clockwise rings enclose floor and counterclockwise rings enclose
   holes. Sum the signed areas of all rings, including circular segments, before converting
-  mm² to m² and rounding. A wall crossing a room can leave several separate floors.
-  A straight side is cut into several edges where another wall band meets it, so edges are not a
-  count of sides. An empty list means no floor remains. When rings are unavailable, `net_floor_rings_omitted`
-  reports `net-area` for a missing net measurement, `budget` for a work limit, or
-  `inconsistent` if the pieces fail to close or disagree with the measured area.
+  mm² to m² and rounding. A full circle can be one arc whose endpoints coincide and whose
+  sweep is 2π. A wall can leave a thin circular segment bounded by several short arcs and a chord.
+  A wall crossing a room can leave several separate floors. Where a hole touches the outer
+  boundary at a point, a single walk can visit that point twice. Keep walking to the end of the list.
+
+  The walk joins endpoints up to and including 0.015 mm apart, using the first matching point.
+  A line or short arc whose ends merge drops out. A straight side can still span several
+  edges where wall bands meet it, so counting edges can overcount sides.
+
+  An empty list means no floor remains. When the list is absent, check `net_floor_rings_omitted`.
+  The value `net-area` means the net measurement is missing. With `budget`, a work limit
+  stops the boundary calculation. The reader measures areas, perimeters and wall faces first.
+  With `inconsistent`, the pieces fail to close or their signed area disagrees with the measured
+  floor before rounding. Joining nearby endpoints can cause this even when both figures round
+  to the same hundredth of a square metre. In both cases the measured net area remains available.
 - **`floor_area_with_waste_m2`** is `floor_area_net_m2 × (1 + waste_pct / 100)`, taken on the
   printed hundredths, so `45.05` with `--waste 10` gives `49.56` (4505 × 110 / 100 = 4955.5,
   rounded half up).

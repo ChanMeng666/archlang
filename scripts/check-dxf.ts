@@ -45,7 +45,8 @@ import { MODEL_RANGE_MM } from "../src/num-format.js";
 import { CATALOG_CATEGORIES } from "../src/fixtures-catalog.js";
 import { DOOR_KINDS, WINDOW_KINDS } from "../src/grammar/tokens.js";
 import { expectedPage } from "./dxf-expectations.js";
-import { crossCheck, partition, source as twoRooms } from "./dxf-receiver/example.js";
+import { crossCheck, partition } from "./dxf-receiver/example.js";
+import { checkPartition, jsonSheets, partitionCases } from "../test/helpers/partition-areas.js";
 import { everyWord } from "../test/tables/sheet-text-plans.js";
 
 const CHECK = "e2e/dxf_check.py";
@@ -378,6 +379,7 @@ function main(): number {
   try {
     const rows: Row[] = [];
     const pages: Page[] = [];
+    const edits = new Map<string, (typeof partitionCases)[number]>(partitionCases.map((p) => [p.name, p]));
     // Count from the compiler, independently of the calls that enqueue either file for reading.
     const expectedPages: string[] = [];
     const expectPages = (name: string, c: CompileResult): void => {
@@ -425,6 +427,8 @@ function main(): number {
       const c = compile(src, { noCache: true, world, annotate: true });
       if (!c.scene || c.errors.length) throw new Error(`${name}: ${JSON.stringify(c.errors)}`);
       expectPages(name, c);
+      const edit = edits.get(name);
+      const plans = edit && jsonSheets(src);
       const facts = describe(src, { world });
       const resolved = resolvePlan(src, { world });
       if (!facts.ok || !resolved.ir) throw new Error(`${name}: missing independent facts`);
@@ -441,21 +445,30 @@ function main(): number {
             summary: `${page}, ${ir.elements.length} elements, ${scene.nodes.length} nodes, ${expected.dimensions.length} dimensions, ${storey.rooms.length} rooms in ${(performance.now() - start).toFixed(2)} ms`,
           };
         }
-        if (name === "partition" || name === "moved-partition") {
-          // The divider moved 500 mm. The total stayed 96 m², but neither room stayed the same.
+        if (edit && plans) {
+          const sheet = edit.sheets.find((s) => s.level === level);
+          const plan = plans.find((p) => p.level === level);
+          if (!sheet || !plan) throw new Error(`${page}: missing partition page`);
+          checkPartition(sheet, storey.rooms, plan.json, svg);
+          // Hold the existing ezdxf expectations to the same hand figures before reading either DXF.
           deepStrictEqual(
             expected.rooms.map((r, i) => [r.id, r.area_m2, r.net_area_m2, expected.stamps[i]!.text]),
-            name === "partition"
-              ? [
-                  ["left", 36, 33.93, "33.9 m²"],
-                  ["right", 60, 57.33, "57.3 m²"],
-                ]
-              : [
-                  ["left", 40, 37.83, "37.8 m²"],
-                  ["right", 56, 53.43, "53.4 m²"],
-                ],
+            sheet.rows,
+            page,
+          );
+          deepStrictEqual(
+            expected.stamps.map((s) => s.id),
+            ["left", "right"],
+            page,
           );
           deepStrictEqual([expected.needsNote, expected.basis], [true, "Room areas net of walls (* room outline)"]);
+        }
+        if (name === "stamp-fallback") {
+          // 220 partitions remove 220 × 0.1 × 3 m². Only the separate stamp allowance runs out.
+          const [room] = storey.rooms;
+          deepStrictEqual([room!.area_m2, room!.net_area_m2, expected.stamps[0]!.text], [150, 84, "150.0 m²*"]);
+          deepStrictEqual([expected.needsNote, expected.basis], [true, "Net room areas (* outline)"]);
+          deepStrictEqual([svg.includes(">150.0 m²*</text>"), svg.includes(`>${expected.basis}</text>`)], [true, true]);
         }
         const dxf = join(dir, `page-${pages.length}.default.dxf`);
         const areas = join(dir, `page-${pages.length}.areas.dxf`);
@@ -492,8 +505,7 @@ function main(): number {
     // What the examples may not hold: every door and window kind, a corner window, and a sheet with a
     // decimal comma, which belongs in a TEXT and a DIMENSION's text and never in a number.
     const cases = [
-      { name: "partition", src: twoRooms },
-      { name: "moved-partition", src: twoRooms.replaceAll("4500", "5000").replaceAll("7500", "7000") },
+      ...partitionCases.map(({ name, src }) => ({ name, src })),
       { name: "zero", src: 'plan "Zero" { room at (0,0) size 1000x1000 }' },
       { name: "zero-with-dim", src: 'plan "Zero" { room at (0,0) size 1000x1000 dim (0,0)->(1000,0) offset -100 }' },
       {
@@ -708,7 +720,30 @@ function main(): number {
     const arcPage = pageOf("precision");
     const arcData = linesOf(arcPage);
     const arcRing = firstRecord(arcData, "ENTITIES", "LWPOLYLINE");
+    // Move just one T1 loop or figure into T2. Keep the T2 handle, text anchor and all dimensions.
+    const upper = pageOf("stacked-partition L2");
+    const fresh = linesOf(upper);
+    const loopFor = (lines: string[], tag: string) =>
+      recordsOf(lines, "ENTITIES", "LWPOLYLINE").find((i) => groupIn(lines, i, "1000")?.value === tag)!;
+    const left = '["left","Living"]';
+    const right = '["right","Study"]';
+    const oldLoop = loopFor(data, left);
+    const newLoop = loopFor(fresh, left);
+    const oldRecord = setGroup(data, oldLoop, "5", groupIn(fresh, newLoop, "5")!.value);
+    const staleLoop = [
+      ...fresh.slice(0, newLoop),
+      ...oldRecord.slice(oldLoop, nextEntity(data, oldLoop)),
+      ...fresh.slice(nextEntity(fresh, newLoop)),
+    ];
+    const freshStamp = recordsOf(fresh, "ENTITIES", "TEXT").find(
+      (i) => groupIn(fresh, i, "1")?.value === "37.8 m\\U+00B2",
+    )!;
+    const staleStamp = setGroup(fresh, freshStamp, "1", groupIn(data, stamp, "1")!.value);
+    const swapped = setGroup(setGroup(fresh, newLoop, "1000", right), loopFor(fresh, right), "1000", left);
     const faults: Array<[string, Page, string[], string]> = [
+      ["T2 L2 stale loop", upper, staleLoop, "wrong A-AREA for left: 36.0 vs 40"],
+      ["T2 L2 stale stamp", upper, staleStamp, "wrong area stamp for left"],
+      ["T2 L2 swapped rooms", upper, swapped, "wrong A-AREA for right: 40.0 vs 56"],
       ["missing-dim", base, [...data.slice(0, dim), ...data.slice(end)], mismatch],
       ["extra-dim", base, [...data.slice(0, end), ...duplicate, ...data.slice(end)], mismatch],
       ["replaced-dim", base, [...data.slice(0, end), ...replaced, ...data.slice(nextEntity(data, end))], mismatch],
