@@ -56,7 +56,7 @@ import { NULL_WORLD } from "../src/world.js";
 import { corpusFiles } from "./helpers/corpus.js";
 import { workCountPlans } from "./helpers/work-counts.js";
 import { worldFor } from "./helpers/world.js";
-import { settleWorkerRpc } from "./helpers/event-loop.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 
 /** `n` zig-zag walls of `points` points, a millimetre apart and 100 mm thick: every band over every other. */
 const pile = (n: number, points: number): string => {
@@ -425,8 +425,10 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
     const each = most(levels(zigzag(3500)), 0);
     expect(2 * each).toBeGreaterThan(MAX_JOINERY_WORK);
     expect(each).toBeLessThan(MAX_JOINERY_WORK);
+    await yieldToEventLoop();
     expect(refusals(levels(zigzag(3500), zigzag(3500)))).toEqual([]);
 
+    await yieldToEventLoop();
     const src = levels(zigzag(10), zigzag(5000));
     const over = refusals(src);
     expect(over).toHaveLength(1);
@@ -469,15 +471,18 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
     const tags = tagLevels(2, 240);
     const tagged = storeys(tags).map((m) => m.used[1]!);
     expect(Math.max(...tagged)).toBeLessThan(MAX_TAG_TESTS);
+    await yieldToEventLoop();
     const t = refusals(tags);
     expect(t.map((d) => d.message)).toEqual([
       `Placing the opening tags of level 1 takes the plan past ${MAX_TAG_TESTS_TOTAL} tests, the most one plan may take (the storeys before it took ${tagged[0]}); draw fewer storeys, or split this one or draw fewer tagged openings over one another in it`,
     ]);
     expect(t[0]!.level).toBe(1);
     expect(t[0]!.span).toEqual(parse(tags, BUILTIN_REGISTRY).plan!.headerSpan);
+    await yieldToEventLoop();
     const walls = levels(zigzag(3500), zigzag(3500), zigzag(3500));
     const joined = storeys(walls).map((m) => m.used[0]!);
     for (const opts of [{}, { view: "iso" }]) {
+      await yieldToEventLoop();
       const w = refusals(walls, opts);
       expect(w.map((d) => d.level)).toEqual([2]);
       expect(w[0]!.message).toBe(
@@ -546,15 +551,18 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
     );
   });
 
-  it("compile() refuses a storey past a cap at the plan header, in the plan and in the view, and draws and counts nothing", () => {
+  it("compile() refuses a storey past a cap at the plan header, in the plan and in the view, and draws and counts nothing", async () => {
+    await settleWorkerRpc();
     const tags = stacked(300);
     const t = compile(tags, { noCache: true });
+    await yieldToEventLoop();
     expect(refusals(tags).map((d) => d.message)).toEqual([
       `Placing the opening tags takes more than ${MAX_TAG_TESTS} tests, the most one storey may take; split the storey, or draw fewer tagged openings over one another`,
     ]);
     expect(t.svg).toBe("");
     expect(t.scene).toBeUndefined();
 
+    await yieldToEventLoop();
     const walls = `plan "Zigzag" {\n  units mm\n${zigzag(5000)}\n}`;
     expect(refusals(walls, { view: "iso" }).map((d) => d.code)).toEqual(["E_DRAWING_LIMIT"]);
   }, 120_000);
@@ -795,10 +803,12 @@ suite("the joinery's split phase and lint()'s own drawing (card RM9.130)", () =>
     const drawn = lintWithCoverage(src);
     expect(annotationSkips(drawn.coverage).map((s) => s.levels)).toEqual([[1]]);
     clearCache();
+    await yieldToEventLoop();
     // Any annotated lint asks the memo for annotated Scenes, so the compile below offers what it draws.
     lint(stackedRoom(1));
     expect(refusals(src, { annotate: true, noCache: false }).map((d) => d.level)).toEqual([1]);
     const before = sceneMemoStats().hits;
+    await yieldToEventLoop();
     const handed = lintWithCoverage(src);
     expect(sceneMemoStats().hits).toBeGreaterThan(before);
     expect(handed).toEqual(drawn);
@@ -862,13 +872,15 @@ suite("the room-label relocation on the drawing's meter (card RM9.152)", () => {
   // `compile()` relocates them all (about 470,000,000 reads, 4 to 5 s on one machine); `lint()` stops
   // at the cap (about 1.5 s of it) and skips its annotation rules, so it reports no
   // `W_ANNOTATION_OVERLAP`, where a smaller crowd it draws whole reports some.
-  it("lint() stops at the cap and skips its annotation rules", () => {
+  it("lint() stops at the cap and skips its annotation rules", async () => {
+    await settleWorkerRpc();
     const card = withStores(crowd(40, 50));
     clearCache();
     const over = lintWithCoverage(card);
     expect(annotationSkips(over.coverage)).toHaveLength(1);
     expect(over.diagnostics.map((d) => d.code)).not.toContain("W_ANNOTATION_OVERLAP");
     expect(over.diagnostics.map((d) => d.code)).not.toContain("E_DRAWING_LIMIT");
+    await yieldToEventLoop();
     // What it counted is noted, to the cap, so `reroll()` charges it: the cap's steps and no more.
     clearCache();
     expect(countAnalysisSteps(() => lint(card)).steps).toBeGreaterThanOrEqual(labelSteps(MAX_LABEL_WORK));
@@ -979,11 +991,13 @@ suite("the room-label relocation on the drawing's meter (card RM9.152)", () => {
     clearCache();
     const alone = lintWithCoverage(card);
     clearCache();
+    await yieldToEventLoop();
     // Any annotated lint asks the memo for annotated Scenes, so the compile below would offer what it draws.
     lint(stackedRoom(1));
     const before = sceneMemoStats().size;
     expect(compile(card, { annotate: true, noCache: false }).diagnostics.map((d) => d.code)).toContain("W_LABEL_LIMIT");
     expect(sceneMemoStats().size).toBe(before);
+    await yieldToEventLoop();
     const hits = sceneMemoStats().hits;
     expect(lintWithCoverage(card)).toEqual(alone);
     expect(sceneMemoStats().hits).toBe(hits);

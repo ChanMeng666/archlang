@@ -279,21 +279,6 @@ export const route: ElementDef = {
   keyword: "route",
   // `set` applies no bare word to this kind: its resolver reads nothing from `ctx.defaults`.
   setWords: {},
-  doc: "A route across the plan (pedestrian, vehicle, fire access or service). Drawn only when the plan writes `show route <kind>`.",
-  params: [
-    {
-      name: "kind",
-      type: ROUTE_KINDS.join("|"),
-      doc: "What the route is: it picks the line, the CAD layer and the legend row.",
-    },
-    { name: "points", type: "point…", doc: "The polyline's vertices (x, y) in mm, at least two, in travel order." },
-    {
-      name: "label",
-      type: "string",
-      optional: true,
-      doc: "Printed along the longest segment when the route is shown.",
-    },
-  ],
 
   /**
    * `route` starts a statement only before a kind word, or before `id=`: `room id=route`,
