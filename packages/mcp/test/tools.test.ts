@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  edit as coreEdit,
   ERROR_CATALOG,
   type FixSuggestion,
   PLAN_JSON_SCHEMA,
@@ -49,6 +50,7 @@ import {
   TINY,
   TWO_ROOMS,
   TWO_STOREY,
+  withheldPositions,
 } from "./helpers.js";
 
 /**
@@ -1711,6 +1713,7 @@ describe("edit tool (AF13)", () => {
   const refused = (out: Record<string, unknown>, reason: string, error_kind = "arguments") => {
     expect(out, reason).toMatchObject({ ok: false, error_kind, written: false, reason });
     for (const key of PATCH) expect(out, reason).not.toHaveProperty(key);
+    expect(withheldPositions(out), `${reason}: positions in the withheld text`).toEqual([]);
   };
   const widths = async (client: Client, source: string) =>
     Object.fromEntries(
@@ -1949,6 +1952,48 @@ describe("edit tool (AF13)", () => {
     const { source: next, impact } = await call(client, "edit", args(source, request));
     const span = (impact as { keeps: { broke: Array<{ span: [number, number] }> } }).keeps.broke[0]!.span;
     expect((next as string).slice(...span)).toBe("keep fixed a.right at 900");
+    // The check `refused` makes does see them: the core's own answer, before the tool strips it, fails it.
+    const raw = coreEdit(source, source, { ...request, lock: ["b", "room_2"] });
+    expect(withheldPositions({ ...raw })).toEqual([
+      "impact.keeps.broke[].span[]",
+      "impact.keeps.healed[].span[]",
+      "impact.keeps.held[].span[]",
+      "impact.lock.refused[].after.span[]",
+      "impact.lock.violations[].after.span[]",
+    ]);
+  });
+
+  it("the check on refusals takes a field it does not know for a position", () => {
+    const span = [3, 9];
+    // The caller's own text, and measures.
+    const fine = {
+      line: 3,
+      reads: [{ line: 3, span: { start: 3, end: 9 } }],
+      diagnostics: [{ line: 1, col: 2, span, related: [{ line: 1, col: 2, span }], fixes: [{ edits: [{ span }] }] }],
+    };
+    const keeps = { removed: [{ occurrence: 1, span }], unchanged_count: 2 };
+    expect(withheldPositions({ side: "parent", ...fine, impact: { keeps } })).toEqual([]);
+    // The same errors are positions in the edited text when that is the text they are about.
+    expect(withheldPositions({ side: "candidate", ...fine })).toEqual([
+      "diagnostics[].col",
+      "diagnostics[].fixes[].edits[].span[]",
+      "diagnostics[].line",
+      "diagnostics[].related[].col",
+      "diagnostics[].related[].line",
+      "diagnostics[].related[].span[]",
+      "diagnostics[].span[]",
+    ]);
+    const added = { next: { at: 41 }, impact: { changed: [{ where: span }], summary: ["ok", "see line 4, column 2"] } };
+    expect(withheldPositions(added)).toEqual(["impact.changed[].where[]", "impact.summary[]", "next.at"]);
+  });
+
+  it("its description sends the reader to `impact.keeps`, and the README names the two refusals it left out (RM9.483)", async () => {
+    const text = (await (await connect()).listTools()).tools.find((t) => t.name === "edit")?.description ?? "";
+    expect(text).toMatch(/a broken `keep` won't stop it: read `impact\.keeps`/);
+    const readme = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../README.md"), "utf8");
+    const row = readme.split(/\r?\n/).find((l) => l.startsWith("| `edit` |")) ?? "";
+    expect(row).toMatch(/does not compile before or after the edit \(`compile-error`\)/);
+    expect(row).toMatch(/hosted server also refuses .*\(`source-too-large`\)/);
   });
 
   it("the example in its description runs, and answers compact JSON", async () => {
