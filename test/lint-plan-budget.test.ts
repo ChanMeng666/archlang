@@ -254,21 +254,31 @@ const overRows = (src: string): string => {
 };
 
 describe("storeys above the ones that spent the total", () => {
+  // Both cases need the same first reading. Keep it lazy so either can run alone.
+  const atticPlan = overRows(LOW_ATTIC);
+  let initial: ReturnType<typeof lintWithCoverage> | undefined;
+  const firstReading = () => (initial ??= lintWithCoverage(atticPlan));
+
   it("call no exterior ring open that the roof below may close", () => {
     for (const attic of [LOW_ATTIC, SECTION_ATTIC, STAIRS_ATTIC, WING_ATTIC]) {
       expect(run(attic, NULL_WORLD, 0).stopped).toContain("exterior-ring-open");
       for (const left of [0, 1, 5, 20, 60, 200, MAX_LINT_PLAN_STEPS])
         expect(run(attic, NULL_WORLD, left).found.filter((d) => d.code === "W_EXTERIOR_RING_OPEN")).toEqual([]);
     }
-    const src = overRows(LOW_ATTIC);
-    const first = lintWithCoverage(src);
+    const first = firstReading();
     expect(first.diagnostics.filter((d) => d.code === "W_EXTERIOR_RING_OPEN")).toEqual([]);
     expect(first.diagnostics.some((d) => d.level === 13)).toBe(true);
     const cut = first.coverage!.families.flatMap((f) => f.skipped ?? []).filter((s) => s.reason === "plan-budget");
     expect(cut.flatMap((s) => s.codes!)).toContain("W_BOUNDARY_NO_WALL");
-    // Linted again, also after another ruleset has read the same resolved plan: the same answer.
-    lint(src, { profile: "accessibility-advisory" });
-    const again = lintWithCoverage(src);
+  }, 30_000);
+
+  it("preserve the same diagnostics and coverage after another ruleset reads the resolved plan", async () => {
+    await settleWorkerRpc();
+    const first = firstReading();
+    await yieldToEventLoop();
+    lint(atticPlan, { profile: "accessibility-advisory" });
+    await yieldToEventLoop();
+    const again = lintWithCoverage(atticPlan);
     expect(again.diagnostics).toEqual(first.diagnostics);
     expect(again.coverage).toEqual(first.coverage);
   }, 60_000);
@@ -374,15 +384,18 @@ const refusedTower = (): string => {
 };
 
 describe("reroll()'s stop at the first note past its room (RM9.181)", () => {
-  it("unwinds a lint() that is past the plan's total, and leaves nothing behind", () => {
+  it("unwinds a lint() that is past the plan's total, and leaves nothing behind", async () => {
+    await settleWorkerRpc();
     const src = levels(6, () => rows(300));
     const whole = countAnalysisSteps(() => lint(src));
     // Stopped by the storey's meter, then by the plan's total, then nowhere.
     for (const limit of [MAX_EVAL_STEPS / 2, MAX_LINT_PLAN_STEPS - 1, whole.steps]) {
+      await yieldToEventLoop();
       const run = countAnalysisWithin(limit, () => lint(src));
       expect(run.stopped).toBe(limit < whole.steps);
       expect(run.steps).toBeLessThanOrEqual(limit + MAX_EVAL_STEPS);
     }
+    await yieldToEventLoop();
     expect(countAnalysisSteps(() => lint(src))).toEqual(whole);
   }, 60_000);
 
