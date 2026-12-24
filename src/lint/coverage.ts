@@ -191,8 +191,8 @@ export type LintSkipReason =
   /** A curved wall crosses the space in front of a sink, basin or WC, so which side of it a fixed piece
    *  or an appliance near that front stands on is not measured (`W_FURN_CLEARANCE`, RM9.438): it is not judged. */
   | "curved-front-wall"
-  /** A plugin draws a `column` with no `size`, so there is no rectangle to measure a fixture's front or a
-   *  declared `clear` zone to (RM9.377). */
+  /** A plugin draws a `column` with no `size`, so there is no rectangle to measure a fixture's front, a
+   *  declared `clear` zone (RM9.377), or a door's swing to (RM9.469). */
   | "unsized-column"
   /** Reading the columns and walls in front of the storey's fixtures passed the step budget: a declared
    *  `clear` zone or a front not yet read is measured to no column, and an appliance is reported as if
@@ -210,7 +210,10 @@ export type LintSkipReason =
    *  (`swing-over-stair`, `stair-side-entry`; RM9.480). Or its leaf meets, in plan, that of a door which
    *  stands at another level, or one parks across the other's doorway: the two may share part of their
    *  height, which is not worked out either (`swing-obstructed`, `leaf-across-doorway`). */
-  | "landing-door";
+  | "landing-door"
+  /** Reading where the storey's columns stand, clear of its walls, passed the step budget: a door's leaf
+   *  not yet read is compared with no column (`swing-obstructed`; RM9.469). */
+  | "column-budget";
 
 /** What each family checks, as the human coverage line names it. */
 export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
@@ -294,6 +297,7 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
     "the plan's storeys together take more steps to check than one run may, so what was not yet read there is not judged",
   "landing-door":
     "a door on a stair landing is not compared with the storey's other stairs or with a door at another level",
+  "column-budget": "too many columns, walls and doors on the storey to read which columns stand in the way",
 };
 
 /**
