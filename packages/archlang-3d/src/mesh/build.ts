@@ -122,7 +122,7 @@ import {
 } from "../materials.js";
 import { CASING_REACH_UM } from "../scene3d/dormers.js";
 import { GROUND_Z_RULES } from "../scene3d/ground.js";
-import { FLOOR_LIFT_UM, FLOOR_OVERLAP_MIN_UM2, overlapArea } from "../scene3d/overlap.js";
+import { FLOOR_LIFT_UM, FLOOR_OVERLAP_MIN_UM2, overlapArea, overlapTest } from "../scene3d/overlap.js";
 import type { Assumption, Level, Polygon, Pt, Roof, Scene3D, Stair, Um } from "../scene3d/types.js";
 import {
   cutSector,
@@ -136,10 +136,11 @@ import {
   where as ringWhere,
 } from "./extrude.js";
 import { capsOf } from "./caps.js";
-import { type BesideRoof, besideRoof, layBeside } from "./roof-beside.js";
+import { besidePlanes, type BesideRoof, besideRoof, layBeside } from "./roof-beside.js";
 import { SlabCuts } from "./slab-cuts.js";
 import { heightsMm, layOn, layTerrain, leaning, outsideTerrain, type TerrainField } from "./terrain.js";
 import { StepsPlace } from "./steps-place.js";
+import { openOverFloor } from "./open-over-floor.js";
 import { flightFoot, lowestFoot, openedFlights, settleSteps, solidSteps, treadsOf } from "./steps.js";
 import {
   declaredPlane,
@@ -434,13 +435,13 @@ export { roofsOver } from "./roof.js";
 interface FlatRoofPlan {
   gaps: Polygon[];
   coverFootprint: boolean;
-  /** Beside a carried `roof polygon`, areas settle what is laid (card RM9.420). */
+  /** Beside a carried `roof polygon` (card RM9.420), and beside planes over half the storey, areas settle what is laid. */
   beside?: BesideRoof;
 }
 
 /** A room screened from a carry can need its own slab regardless of the
  * half-footprint test. Keep both decisions for the cut around that slab. */
-function flatRoofPlan(lv: Level, roofs: readonly Overhead[]): FlatRoofPlan | undefined {
+function flatRoofPlan(lv: Level, roofs: readonly Overhead[], ledger: Assumption[]): FlatRoofPlan | undefined {
   const { footprint, floors } = lv;
   if (roofs.length === 0) return { gaps: [], coverFootprint: true };
   if (!roofs.some((r) => r.planes)) return undefined;
@@ -461,8 +462,29 @@ function flatRoofPlan(lv: Level, roofs: readonly Overhead[]): FlatRoofPlan | und
   }
   const rings = roofs.map((r) => r.ring);
   const whole = footprint.reduce((s, f) => s + overlapArea({ outer: f }, { outer: f }), 0);
-  const coverFootprint = footprint.reduce((s, f) => s + areaUnder({ outer: f }, rings), 0) < whole * ROOF_COVERS;
+  const coverFootprint = !coversShare(footprint, rings, whole * ROOF_COVERS);
+  // Half the storey is no word on the rooms of the other half (card RM9.471).
+  const beside = coverFootprint ? undefined : besidePlanes(lv, roofs, gaps, ROOF_COVERS, ledger);
+  if (beside) return { gaps: beside.gaps, coverFootprint, beside };
   return coverFootprint || gaps.length ? { gaps, coverFootprint } : undefined;
+}
+
+/**
+ * Whether `rings` together lie over at least `least` (µm²) of `footprint`. The union cuts the footprint by every edge
+ * of every ring, so it is only asked where neither the largest single ring nor the sum of all settles it.
+ */
+function coversShare(footprint: readonly Pt[][], rings: readonly Pt[][], least: number): boolean {
+  const [most, sum] = rings.reduce(
+    ([m, n], ring) => {
+      const area = footprint.reduce((s, f) => s + overlapArea({ outer: f }, { outer: ring }), 0);
+      return [Math.max(m, area), n + area];
+    },
+    [0, 0],
+  );
+  const margin = least * 1e-6;
+  if (most > least + margin) return true;
+  if (sum < least - margin) return false;
+  return footprint.reduce((s, f) => s + areaUnder({ outer: f }, rings), 0) >= least;
 }
 
 export const OUTLINED_ROOF = "uncovered rooms above a lower outline and exposed wall footprint";
@@ -1711,12 +1733,14 @@ function levelNodes(
   for (const { s, order, rise, from } of climbs) {
     /** The openings the balustrade's probe met, by the field of their row in the ledger. */
     const beside = new Map<string, Assumption>();
-    const solidAt = (p: Pt, z: number, at: string): boolean => {
+    const solidAt = (p: Pt, z: number, at: string, alone?: "wall"): boolean => {
       // Over the storey's floor, as a sill and a head are.
       const tread = z - e;
       if (inSolid(p, tread)) return true;
       const o = lv.openings.find((x) => inRing(p, x.cut));
       if (!o) return false;
+      // `alone`: the wall itself is asked about, with its openings as part of it and no row for them.
+      if (alone) return lv.walls.some((w) => w.id === o.host && besideTread(w, p, tread));
       // The door guards its own landing edge. A rail here would run across the threshold.
       if (o.on?.stair === s.id && at.startsWith(`landing ${o.on.landing},`)) return true;
       const host = lv.walls.find((w) => w.id === o.host);
@@ -1876,6 +1900,21 @@ function levelNodes(
         provenance: x.against === "omitted" ? ("authored" as const) : ("derived" as const),
         rule: x.against === "omitted" ? "stair-rail-omitted-by-plan" : "stair-balustrade-side",
       })),
+      // Where the wall of a side ends below the treads, or before them: from the flight's foot, along its run.
+      ...solid.sides.flatMap((x) =>
+        x.past
+          ? [
+              {
+                kind: "stair",
+                id: s.id,
+                field: `balustrade_run_mm(${x.of}, ${x.side})`,
+                value: x.past.map((q) => q.map((v) => v / MM)),
+                provenance: "derived" as const,
+                rule: "stair-balustrade-past-wall",
+              },
+            ]
+          : [],
+      ),
       ...beside.values(),
       // The stair builds no guard of its own round the void of the storey above; a railing the plan
       // draws round that void is the void's (`void-rail-*`, card RM9.134), built with the storey above.
@@ -2963,6 +3002,16 @@ function levelNodes(
         r.form,
       );
       if (r.top === undefined) return;
+      // The slab is where the plan writes it: in the floor it is over, or under that (card RM9.493).
+      if (r.top < ROOF_MM * MM)
+        ledger.push({
+          kind: "roof",
+          id: r.id,
+          field: "underside_below_floor_mm",
+          value: ROOF_MM - r.top / MM,
+          provenance: "authored",
+          rule: "roof-flat-below-floor",
+        });
       const gap = gapUnder(
         lv,
         r,
@@ -3129,21 +3178,22 @@ function levelNodes(
   // (0.5 mm, V-GEO-05's) above the slab's top; over an earlier surface one step above that one's
   // top; and it climbs a step more while its top would still meet the top of the slab, or the
   // bottom or the top of a floor, that it overlaps (> 1 cm²). Each lift is ledgered.
-  const over = (p: Polygon, q: Polygon): boolean => overlapArea(p, q) > FLOOR_OVERLAP_MIN_UM2;
-  const steps = new Map<string, number>();
+  const over = overlapTest();
+  /** The surfaces already laid, the highest first: the first one met is the one to stand over (card RM9.471). */
+  const steps: Array<{ polygon: Polygon; step: number }> = [];
   lv.outdoor.forEach((o, i) => {
-    const earlier = lv.outdoor.slice(0, i).filter((p) => over(p.polygon, o.polygon));
+    const under = steps.find((p) => over(p.polygon, o.polygon))?.step;
     const onSlab = laid.clear.some((s) => over(s, o.polygon));
     const floorsUnder = lv.floors.filter((f) => finishes.get(f)?.some((p) => over(p, o.polygon)));
     // Heights (µm above e) its top must not take.
     const taken = new Set<number>([
       ...(onSlab ? [0] : []),
       ...floorsUnder.flatMap((f) => [f.lift ?? 0, (f.lift ?? 0) + FLOOR_FINISH_MM * MM]),
-      ...earlier.map((p) => (steps.get(p.id) ?? 0) * FLOOR_LIFT_UM),
     ]);
-    let step = Math.max(onSlab ? 1 : 0, ...earlier.map((p) => 1 + (steps.get(p.id) ?? 0)));
+    let step = Math.max(onSlab ? 1 : 0, under === undefined ? 0 : 1 + under);
     while (taken.has(step * FLOOR_LIFT_UM)) step++;
-    steps.set(o.id, step);
+    const lower = steps.findIndex((p) => p.step < step);
+    steps.splice(lower < 0 ? steps.length : lower, 0, { polygon: o.polygon, step });
     const down = ground?.parts.get(o.id);
     // On the ground there are only the other surfaces to stay clear of, a lower storey's among them.
     const groundStep = down
@@ -3630,6 +3680,7 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   const laidLand = terrain && layTerrain(terrain, scene.levels, footOf, flatAt);
   const land = laidLand && "field" in laidLand ? laidLand : undefined;
   const grounds = land?.grounds ?? scene.levels.map((lv, i) => storeyGround(lv, scene.levels.slice(0, i), flatAt(i)));
+  const overFloor = openOverFloor(scene.levels, grounds);
   // Only a plan with steps that have a height asks where they stand.
   const place = scene.levels.some((lv) => lv.outdoor.some((o) => solidSteps(o)))
     ? new StepsPlace(scene.levels)
@@ -3645,7 +3696,8 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   const rows = scene.meta.assumptions.filter((a) => !GROUND_Z_RULES.has(a.rule));
   const pitched = scene.levels.some((l) => l.roofs.some((r) => r.planes));
   const last = scene.levels[scene.levels.length - 1];
-  const flatRoof = last && flatRoofPlan(last, roofsOver(last, scene.levels));
+  const besideRows: Assumption[] = [];
+  const flatRoof = last && flatRoofPlan(last, roofsOver(last, scene.levels), besideRows);
   const flat = scene.levels.some((l) => l.roofs.some((r) => !r.planes)) || flatRoof !== undefined;
   const ledger: Assumption[] = [
     ...(doors === "closed" ? rows : rows.map((a) => (a.rule === "door-pose-closed" ? asked : a))),
@@ -3731,6 +3783,8 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
       rule: "ground-plane-viewer-only",
     },
     ...settled.ledger,
+    ...besideRows,
+    ...overFloor,
     ...overSteps,
     ...(opened?.ledger ?? []),
     ...(laidLand?.ledger ?? []),
@@ -3811,10 +3865,6 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
     const row = ledger.findIndex((a) => a.rule === "roof-flat-150");
     if (row >= 0) ledger.splice(row, 1);
   }
-  // Asked for, but the plan builds no roof: nothing is shown, so nothing is ledgered as shown.
-  const assumptions = nodes.some((n) => n.kind === "roof")
-    ? ledger
-    : ledger.filter((a) => a.rule !== ROOF_VIEW_SHOWN_RULE);
   const ground =
     declared === undefined
       ? land
@@ -3832,5 +3882,18 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
             land && capsOf,
           ),
         };
+  // An empty area is not drawn, and a house over no ground looks like one without a `ground` (card RM9.471).
+  if (declared !== undefined && ground.ground?.area?.indices.length === 0)
+    ledger.push({
+      kind: "site",
+      field: "ground_plane",
+      value: "not drawn: it could not be opened over what is below the ground",
+      provenance: "derived",
+      rule: "ground-plane-cut-unresolved",
+    });
+  // Asked for, but the plan builds no roof: nothing is shown, so nothing is ledgered as shown.
+  const assumptions = nodes.some((n) => n.kind === "roof")
+    ? ledger
+    : ledger.filter((a) => a.rule !== ROOF_VIEW_SHOWN_RULE);
   return { version: 0, kind: "mesh3d", name: scene.meta.name, assumptions, ...ground, nodes };
 }
