@@ -51,6 +51,7 @@ import {
   chargeFixtureReads,
   checksAppliances,
   frontBlockers,
+  lowStairs,
   opensWithout,
   meteredFixtureCheck,
   nearbyFurniture,
@@ -803,7 +804,12 @@ function collisionHint(
     const landing = doorLandingRect(o, ctx.rules.doorwayLandingMm);
     if (landing) obstacles.push(landing);
   }
+  // A door on a stair landing stands above the piece: the low parts of the stairs do not (RM9.491).
+  const low = lowStairs(ctx);
+  chargeSteps(low.length);
+  for (const z of low) obstacles.push(z);
   for (const door of ctx.doors) {
+    if (door.on) continue;
     const landing = doorLandingRect(door, ctx.rules.doorwayLandingMm);
     if (landing) obstacles.push(landing);
     for (const sw of doorLeaves(door)) {

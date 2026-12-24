@@ -14,6 +14,7 @@ import {
 } from "../analyze/column-parts.js";
 import { swingStandoff } from "../furniture-relation.js";
 import type { DoorSwing } from "../geometry.js";
+import { type BBox, rectsOverlap } from "../geometry/rect.js";
 import { inflateSwing, swingGap } from "../geometry/swing-overlap.js";
 import type { RColumn, RDoor, ROpening } from "../ir.js";
 import { hasColumnBox } from "../plugin-shape.js";
@@ -152,4 +153,46 @@ function readColumns(ctx: LintContext): LeafColumns {
     },
     file: () => fileSkips(ctx, allowance),
   };
+}
+
+/** The columns as a doorway's approach meets them (card RM9.491). */
+export interface ApproachColumns {
+  /** The parts clear of the walls that stand in this landing, in source order; `null` when they could not
+   *  all be read. A part that only touches it is clear of it. */
+  inside(landing: BBox): ColumnPart[] | null;
+  /** Every column whole, for a doorway moved along its wall: the walls are cut at the openings' present
+   *  places, so a column inside the wall has no part there yet. `null` when the allowance is short. */
+  whole(): readonly ColumnPart[] | null;
+  /** File what went unread. Call it when the rule is done. */
+  file(): void;
+}
+
+const CLEAR: ApproachColumns = { inside: () => [], whole: () => [], file: () => {} };
+
+const APPROACH = new WeakMap<LintContext, ApproachColumns>();
+
+/** The storey's columns, for every doorway its rules ask about: one allowance, and the walls read once. */
+export function approachColumns(ctx: LintContext): ApproachColumns {
+  if (ctx.columns.length === 0) return CLEAR;
+  let read = APPROACH.get(ctx);
+  if (!read) {
+    const allowance = pairAllowance(ctx.building.planSteps);
+    const all = wholeColumns(ctx.columns);
+    const paid = <T>(from: readonly T[]): readonly T[] | null =>
+      allowance.refused.size === 0 && allowance.take(pairReads(from.length)) ? from : null;
+    read = {
+      inside: (landing) => {
+        const { parts, stop } = floorColumns(ctx);
+        return stop ? null : (paid(parts)?.filter((p) => rectsOverlap(landing, p.rect)) ?? null);
+      },
+      whole: () => paid(all),
+      file: () => {
+        fileSkips(ctx, allowance);
+        const { stop } = floorColumns(ctx);
+        if (stop) ctx.skip(stop === "budget" ? "column-budget" : stop);
+      },
+    };
+    APPROACH.set(ctx, read);
+  }
+  return read;
 }

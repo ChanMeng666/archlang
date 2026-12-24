@@ -62,6 +62,7 @@ import {
   type RectEdge,
   rotateForBackEdge,
 } from "./fixture-orientation.js";
+import { intoColumn, ownAllowance } from "./analyze/column-parts.js";
 import { defaultFootprint, frontClearanceMm } from "./fixtures-catalog.js";
 import { FURNISH_TABLE, type FurnishItem, familyOf, servedBy, servedByPiece } from "./furnish-table.js";
 import { doorLeaves, normal, segmentsOfWall, sub, unit, type WallSegment } from "./geometry.js";
@@ -81,6 +82,9 @@ import {
   wcWorld,
 } from "./lint/clearance-measure.js";
 import { type BuildingContext, buildLintContext } from "./lint/context.js";
+import { frontBlockers } from "./lint/fixture-paste.js";
+import { pairReads } from "./lint/plan-steps.js";
+import { floorColumns } from "./lint/standing-columns.js";
 import { wcZoneClear } from "./lint/wc-front-zone.js";
 import type { ClearWorld } from "./furniture-relation.js";
 import { definingItems, pasteSet, useNoun } from "./lint/defining.js";
@@ -501,7 +505,6 @@ export function furnishStage(
     const segs = walls.flatMap((w) => segmentsOfWall(w));
     const doors = ir.elements.filter((e): e is RDoor => e.kind === "door");
     const openings = ir.elements.filter((e): e is ROpening => e.kind === "opening");
-    const passages = [...doors, ...openings];
     /** The walls and doorways a WC's sides are measured against, as `W_WC_SIDE_CLEARANCE` reads them. */
     const columns = ir.elements.filter((e): e is RColumn => e.kind === "column");
     const wcSrc: WcWorldSource = { wallSegs: segs, doors, openings, columns };
@@ -519,6 +522,20 @@ export function furnishStage(
       ...flightsThrough(storeys, i),
     ];
     const gaps = floorGaps(st);
+    // A door on a stair landing stands above what is put on the floor (RM9.491).
+    const floorDoors = doors.filter((d) => !d.on);
+    const floorPassages = [...floorDoors, ...openings];
+    const { parts } = floorColumns(lintCtx);
+    const take = ownAllowance();
+    /** Is the piece off every column, and its front not closed by one, as `W_FURNITURE_OVERLAP` and
+     *  `W_FURN_CLEARANCE` read them (RM9.491)? Past the storey's allowance the compile check alone judges it. */
+    const offColumns = (p: Placed): boolean => {
+      if (parts.length === 0 || !take(1 + pairReads(parts.length))) return true;
+      if (parts.some((c) => intoColumn(p.rect, c))) return false;
+      const f = pieceOf(p);
+      const depth = frontClearanceMm(f.category);
+      return depth <= 0 || frontBlockers(lintCtx, f, depth, []).length === 0;
+    };
     const ids = new Map<string, number>();
     for (const e of ir.elements) if (e.kind === "room") ids.set(e.id, (ids.get(e.id) ?? 0) + 1);
 
@@ -556,8 +573,9 @@ export function furnishStage(
           room,
           walls,
           segs,
-          passages,
-          doors,
+          floorPassages,
+          floorDoors,
+          offColumns,
           exits.filter((x) => x.room === room.id),
           stairs,
           gaps,
@@ -1433,6 +1451,8 @@ class Site {
     segs: WallSegment[],
     private readonly passages: ReadonlyArray<RDoor | ROpening>,
     private readonly doors: readonly RDoor[],
+    /** Is a piece off the storey's columns, and its front open past them? */
+    private readonly offColumns: (p: Placed) => boolean,
     /** The clear floor inside this room's exterior exits. */
     private readonly exits: readonly ExitApproachStrip[],
     /** The flights and landings on this storey. */
@@ -1834,7 +1854,7 @@ class Site {
     return { item, text, rect, strip, edge, middle, against, lo, hi: lo + along, depth };
   }
 
-  /** Is the piece on the room's clear floor, off every door's approach and swing, off every flight
+  /** Is the piece on the room's clear floor, off every column, off every door's approach and swing, off every flight
    *  and landing (its front strip as well: that is floor it is used from), and clear of `placed`?
    *  Inside an exterior exit it may stand only where the clear stretch `W_EXIT_APPROACH_BLOCKED`
    *  asks is left with every piece placed (counting a rug, which the rule does not: stricter). */
@@ -1847,7 +1867,7 @@ class Site {
         : r.x >= c.x0 - EPS && r.y >= c.y0 - EPS && r.x + r.w <= c.x1 + EPS && r.y + r.h <= c.y1 + EPS;
     if (p.rect.w <= 0 || p.rect.h <= 0 || !inside(p.rect) || (p.strip && !inside(p.strip))) return false;
     const taken = (z: BBox): boolean => rectsOverlap(z, p.rect) || (p.strip !== null && rectsOverlap(z, p.strip));
-    if (this.stairs.some(taken) || this.gaps.some(taken)) return false;
+    if (this.stairs.some(taken) || this.gaps.some(taken) || !this.offColumns(p)) return false;
     const behind = p.item.place === "front" ? placed[placed.length - 1] : undefined;
     for (const q of placed) {
       if (rectsOverlap(p.rect, q.rect)) return false;
