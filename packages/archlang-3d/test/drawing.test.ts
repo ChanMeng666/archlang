@@ -616,7 +616,7 @@ describe("what the sheet says", () => {
   const MID = "wall id=mid partition thickness 120 { (200,3500) (8800,3500) }";
   const GABLE = "wall id=g exterior thickness 400 { (0,1552) (0,5448) }";
   const AT_FLOOR = (at: string): string =>
-    `Not drawn: pitched roofs (1). Under one, walls and posts that end at it or at the floor above, and the doors and windows in them, are drawn only up to ${at}.`;
+    `Not drawn: pitched roofs (1). Walls and posts cut short under one, and the doors and windows in them, are drawn only up to ${at}; they go up to the roof or to the floor above.`;
   const GONE = (storey: string, what: string): string =>
     `Not drawn on the storey "${storey}": ${what} that end at a pitched roof, and their doors and windows.`;
   const AT_ROOF = (at: string): string =>
@@ -653,10 +653,21 @@ describe("what the sheet says", () => {
       ]);
       expect(english(d)[0]).toBe(AT_FLOOR("+1.101"));
       expect(d.notes[0]?.zh).toBe(
-        "未画坡屋面（1 处）；其下止于坡屋面或上层楼板的墙、柱，连同其中的门窗，只画到 +1.101。",
+        "未画坡屋面（1 处）；其下被截短的墙、柱，连同其中的门窗，只画到 +1.101；它们实际到坡屋面或上层楼板为止。",
       );
     }
     expect(english(draw(inside(), elevation("left")))[0]).toBe(AT_ROOF("+1.101"));
+  });
+
+  it("a wall under the roof with a height of its own is drawn whole, and is not said to be cut", () => {
+    const lines = `wall id=mid partition thickness 120 { (3000,3500) (6000,3500) }
+      wall id=own partition thickness 120 height 2570 { (3000,3000) (6000,3000) }`;
+    const d = draw(inside(lines), elevation("left"));
+    // Both go up to the slab; the view cuts `mid` alone, and speaks of what it cuts.
+    expect(rowsOf(d, "own")).toContainEqual(["stops-under-slab-above", 2350]);
+    expect(rowsOf(d, "own").map(([rule]) => rule)).not.toContain("section-omits-top-under-slope");
+    expect(rowsOf(d, "mid").map(([rule]) => rule)).toContain("section-omits-top-under-slope");
+    expect(english(d)[0]).toBe(AT_FLOOR("+1.101"));
   });
 
   it("nor is a wall under an opening of the slab, which goes up to the floor itself", () => {
@@ -755,7 +766,7 @@ describe("what the sheet says", () => {
     const said = (src: string) => draw(src, elevation("left")).notes[1];
     const outline = "polygon (-200,-200) (8200,-200) (8200,6200) (-200,6200)";
     const [all, plain] = ["walls, gables included, and posts", "walls and posts"];
-    for (const [roof, what, wall] of [
+    const cases: ReadonlyArray<readonly [roof: string, what: string, wall?: string]> = [
       ["overhang 500 wall w ridge x pitch 45 eaves 100", all],
       ["overhang 500 wall w ridge y pitch 45 eaves 100", all],
       ["overhang 1 wall w ridge x pitch 45 eaves 100", all],
@@ -763,22 +774,33 @@ describe("what the sheet says", () => {
       [`${outline} edges eave eave eave eave pitch 45 eaves 10`, plain],
       // Along the eaves alone.
       [`${outline} ridge x pitch 45 eaves 10`, plain, "(0,0) (8000,0)"],
-    ] as const)
+    ];
+    for (const [roof, what, wall] of cases)
       expect(said(loft(roof, wall)), roof).toEqual({
         zh: `“Loft”层止于坡屋面的墙${what === all ? "（含山墙）" : ""}、柱及其中的门窗未画。`,
         en: GONE("Loft", what),
       });
-    // A third storey that one of the walls left out goes up to.
-    const top = loft(
-      "overhang 500 wall w ridge x pitch 45 eaves 100",
-      RING,
-      "wall id=m partition thickness 100 { (3500,3000) (4500,3000) }",
-      'level 2 "Top" height 900 slab 200 { room id=t at (3000,2500) size 2000x1000 }',
-    );
-    expect(said(top)).toEqual({
-      zh: "“Loft”层坡屋面下止于屋面或上层楼板的墙（含山墙）、柱及其中的门窗未画。",
-      en: 'Not drawn on the storey "Loft": walls, gables included, and posts under a pitched roof that end at it or at the floor above, and their doors and windows.',
-    });
+    // A third storey that one of the walls left out goes up to; one there with a height of its own is drawn.
+    const top = (more = ""): string =>
+      loft(
+        "overhang 500 wall w ridge x pitch 45 eaves 100",
+        RING,
+        `wall id=m partition thickness 100 { (3500,3000) (4500,3000) }\n${more}`,
+        'level 2 "Top" height 900 slab 200 { room id=t at (3000,2500) size 2000x1000 }',
+      );
+    const cutAway = {
+      zh: "“Loft”层坡屋面下被略去的墙（含山墙）、柱及其中的门窗未画；它们实际到坡屋面或上层楼板为止。",
+      en: 'Not drawn on the storey "Loft": walls, gables included, and posts cut away under a pitched roof, and their doors and windows; they go up to the roof or to the floor above.',
+    };
+    expect(said(top())).toEqual(cutAway);
+    const own = top("wall id=k partition thickness 100 height 2500 { (3500,3200) (4500,3200) }");
+    const d = draw(own, elevation("left"));
+    expect(d.notes[1]).toEqual(cutAway);
+    expect(rowsOf(d, "k")).toContainEqual(["stops-under-slab-above", 2300]);
+    expect(rowsOf(d, "k").map(([rule]) => rule)).not.toContain("section-omits-top-under-slope");
+    expect(rowsOf(d, "m").map(([rule]) => rule)).toContain("section-omits-top-under-slope");
+    // Its top stands on the sheet: 2300 above the loft's floor.
+    expect(levelMarks(readSheet(d.svg)).map(([f]) => f)).toContain("+5.100 Top");
   });
 
   it("where one roof of a storey leaves nothing standing and another does, the sheet says some is not drawn", () => {

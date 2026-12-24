@@ -438,7 +438,7 @@ const AT_SLAB_RULES: ReadonlySet<string> = new Set(["stops-under-slab-above", "p
 
 /** What a view cuts short under the pitched roofs of a storey. */
 interface CutHere {
-  /** A wall or a post goes up to the storey above, not to the roof. */
+  /** A wall or a post goes up to the storey above, not to the roof, or may (`cutUnderRoofs`). */
   floor: boolean;
   /** The same of one that is gone from the storey's floor up. */
   floorGone: boolean;
@@ -448,7 +448,9 @@ interface CutHere {
 
 /**
  * The walls and posts a view cuts short, by storey. One goes up to the storey above where the mesh stops it at the
- * slab, or, under no slab (a `void`), where its highest top is the storey's height.
+ * slab. Under no slab (a `void`) there is no row for it: one whose highest top is the storey's height is taken to go up
+ * too. That can be one that runs out past the roof's edge and keeps the height there with nothing above it, or a gable
+ * just as high: the notes then say "to the roof or to the floor above" of walls that all go up to the roof.
  */
 function cutUnderRoofs(
   c: CollectedMesh,
@@ -535,8 +537,8 @@ function notesOf(
         ? { zh: `未画坡屋面（${roofs} 处）。`, en: `Not drawn: pitched roofs (${roofs}).` }
         : [...cut.values()].some((h) => h.floor)
           ? {
-              zh: `未画坡屋面（${roofs} 处）；其下止于坡屋面或上层楼板的墙、柱，连同其中的门窗，只画到 ${zhAt}。`,
-              en: `Not drawn: pitched roofs (${roofs}). Under one, walls and posts that end at it or at the floor above, and the doors and windows in them, are drawn only up to ${enAt}.`,
+              zh: `未画坡屋面（${roofs} 处）；其下被截短的墙、柱，连同其中的门窗，只画到 ${zhAt}；它们实际到坡屋面或上层楼板为止。`,
+              en: `Not drawn: pitched roofs (${roofs}). Walls and posts cut short under one, and the doors and windows in them, are drawn only up to ${enAt}; they go up to the roof or to the floor above.`,
             }
           : {
               zh: `未画坡屋面（${roofs} 处）；墙、柱止于坡屋面之处，连同其中的门窗，只画到 ${zhAt}。`,
@@ -568,13 +570,20 @@ function notesOf(
         here.walls,
         roofsOver(lv, storeys).filter((r) => ids.has(r.id)),
       );
-    const [zhEnd, enEnd] = here?.floorGone
-      ? ["坡屋面下止于屋面或上层楼板", "under a pitched roof that end at it or at the floor above"]
-      : ["止于坡屋面", "that end at a pitched roof"];
-    out.push({
-      zh: `“${lv.name ?? level}”层${some ? "部分" : ""}${zhEnd}的墙${gable ? "（含山墙）" : ""}、柱及其中的门窗未画。`,
-      en: `Not drawn on the storey "${lv.name ?? level}": ${some ? "some " : ""}walls${gable ? ", gables included," : ""} and posts ${enEnd}, and their doors and windows.`,
-    });
+    const name = lv.name ?? level;
+    const [zhGable, enGable] = gable ? ["（含山墙）", ", gables included,"] : ["", ""];
+    // Of what goes up to the floor above, some can stand there with a height of its own: only what is cut is named.
+    out.push(
+      here?.floorGone
+        ? {
+            zh: `“${name}”层坡屋面下被略去的墙${zhGable}、柱及其中的门窗未画；它们实际到坡屋面或上层楼板为止。`,
+            en: `Not drawn on the storey "${name}": walls${enGable} and posts cut away under a pitched roof, and their doors and windows; they go up to the roof or to the floor above.`,
+          }
+        : {
+            zh: `“${name}”层${some ? "部分" : ""}止于坡屋面的墙${zhGable}、柱及其中的门窗未画。`,
+            en: `Not drawn on the storey "${name}": ${some ? "some " : ""}walls${enGable} and posts that end at a pitched roof, and their doors and windows.`,
+          },
+    );
   }
   // One opening may have a row for the mesh's cut and one for the view's; its storey is in the field.
   const openings = new Set(
