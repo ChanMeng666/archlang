@@ -5,6 +5,7 @@
  */
 import { useEffect, useState } from "react";
 import { type Explained, OWN_CHECK, type Receipt, receiptText, writeReceipt } from "./agreement";
+import { NotCompared } from "./continue-ui";
 import { copyText } from "./copy-text";
 
 /** One worker per answer: it ends with its receipt, so nothing is left running. */
@@ -32,8 +33,7 @@ export function AgreementReceipt({ about }: { about: Omit<Explained, "tools"> })
   }, [about]);
 
   if (receipt === undefined) return <p className="receipt">Comparing with the agreement…</p>;
-  if (receipt === null)
-    return <p className="receipt">The comparison did not run here. Whether the agreement holds is not checked.</p>;
+  if (receipt === null) return <NotCompared />;
   const [verdict = "", ...rest] = receiptText(receipt).split("\n");
   const origin = rest.indexOf(OWN_CHECK);
   const whole = writeReceipt(receipt);

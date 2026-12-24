@@ -484,6 +484,24 @@ try {
     await page.getByRole("button", { name: "Cancel the choice" }).click();
     check("continue: cancelling leaves nothing chosen", (await pressed()) === 0);
     await context.close();
+
+    // The panel's own file does not load: its place says so, and the conversation stays.
+    const offline = await newContext();
+    const cut = await offline.newPage();
+    let refused = 0;
+    await cut.route(/receipt-ui/, (route) => {
+      refused++;
+      return route.abort();
+    });
+    await cut.goto(`${BASE}#continue`);
+    await cut.locator('[data-message="reply-1"]').getByRole("button", { name: "Use this version" }).click();
+    await cut.getByRole("button", { name: "Send this edit" }).click();
+    await cut.locator(".receipt", { hasText: "is not checked" }).waitFor();
+    check(
+      "continue: a receipt panel that does not load says it is not checked, and the page stays",
+      refused > 0 && (await cut.locator(".reply").count()) === 3,
+    );
+    await offline.close();
   }
 
   // 7. The dev server draws too (the core's optional clipper2-wasm import is aliased away).

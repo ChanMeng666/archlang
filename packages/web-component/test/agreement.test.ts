@@ -186,6 +186,16 @@ group("the agreement changed, or seems to have", () => {
       ["`min clear study 2800` went from hard to soft"],
     ]);
     expect(await said(from.replace("study 2800", "study 2850"))).toEqual(["continue", []]);
+    // The value counts, not the text: `describe` prints the name of a `let` as it is written.
+    const named = (min: number) =>
+      from
+        .replace("  let wall_x", `  let study_min = ${min}\n  let wall_x`)
+        .replace("clear study 2800", "clear study study_min");
+    const lowered = await compare(named(2000), { from: named(2800) });
+    expect([lowered.next, lowered.keepsLost]).toEqual(["ask", ["`min clear study study_min` (2,800 mm) is gone"]]);
+    expect(await said(named(2800))).toEqual(["continue", []]);
+    const plain = await compare(from, { from: named(2800) });
+    expect([plain.next, plain.keepsLost]).toEqual(["continue", []]);
     // One of two like rows gone is a row gone.
     const twice = await compare(from, { from: from.replace(KEEP, `${KEEP}  keep min clear study 2800\n`) });
     expect([twice.next, twice.keepsLost]).toEqual(["ask", ["`min clear study 2800` is gone"]]);

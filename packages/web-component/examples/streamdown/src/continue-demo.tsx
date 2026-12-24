@@ -9,11 +9,17 @@ import own from "../package.json";
 import { ArchBlock } from "./arch-block";
 import type { Explained } from "./agreement";
 import { archBlocks, type EditRequest, Handoff, type Reply, type Saved } from "./continue-from";
-import { HandoffContext, MessageContext, NextEdit } from "./continue-ui";
+import { HandoffContext, MessageContext, NextEdit, NotCompared } from "./continue-ui";
 import { AGREEMENT, BRIEF, INSTRUCTION, REPLY_A, REPLY_B, REPLY_TURNED, scriptedAnswer } from "./two-desks.mjs";
 
-/** Fetched with the first answer, like the worker behind it: a page without one does not pay for it. */
-const AgreementReceipt = lazy(() => import("./receipt-ui").then((m) => ({ default: m.AgreementReceipt })));
+/** Fetched with the first answer, like the worker behind it: a page without one does not
+ * pay for it. A panel that does not load says so in its own place instead of taking the page with it. */
+const AgreementReceipt = lazy(() =>
+  import("./receipt-ui").then(
+    (m) => ({ default: m.AgreementReceipt }),
+    () => ({ default: NotCompared }),
+  ),
+);
 
 const renderers = [{ language: "arch", component: ArchBlock }];
 const CONVERSATION = "two-desks";

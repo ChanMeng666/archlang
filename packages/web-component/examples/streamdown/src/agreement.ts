@@ -379,13 +379,18 @@ const GRADES = ["advisory", "soft", "hard"];
 /**
  * The parent's `keep`s the plan no longer holds as strictly: gone, or of a weaker grade. A `min clear`
  * replaced by a stricter one is held. `answered` leaves out a row a condition already reports on.
- * One pass over each plan's rows.
+ * An `offset` or `fixed` row has no value in `describe`, so it is known by its text alone: a distance
+ * given by a `let` whose value changed is not noticed. One pass over each plan's rows.
  */
 function lostKeeps(before: unknown, after: unknown, answered: (k: Record<string, unknown>) => boolean): string[] {
   const rank = (k: Record<string, unknown>) => GRADES.indexOf(String(k.grade));
-  const same = (k: Record<string, unknown>) => JSON.stringify([k.level ?? null, k.keep]);
   const room = (k: Record<string, unknown>) => JSON.stringify([k.level ?? null, texts(k.targets)[0]]);
-  // How many rows of one text the plan has at each grade, and the highest minimum per room from each grade up.
+  // A `min clear` is its room and its minimum: its text may name a `let` whose value changed.
+  const same = (k: Record<string, unknown>) => {
+    const min = k.form === "min clear" ? written(k) : undefined;
+    return min === undefined ? JSON.stringify([k.level ?? null, k.keep]) : `${room(k)} ${min}`;
+  };
+  // How many like rows the plan has at each grade, and the highest minimum per room from each grade up.
   const left = new Map<string, number[]>();
   const strictest = new Map<string, number[]>();
   for (const k of rows(at(after, "keeps"))) {
@@ -402,7 +407,7 @@ function lostKeeps(before: unknown, after: unknown, answered: (k: Record<string,
     );
   }
   const lost: string[] = [];
-  // The strictest first, so that a soft row does not use up the hard one of the same text.
+  // The strictest first, so that a soft row does not use up the hard one like it.
   for (const k of rows(at(before, "keeps")).sort((a, b) => rank(b) - rank(a))) {
     const [g, counts, min] = [rank(k), left.get(same(k)) ?? [], written(k)];
     const has = GRADES.map((_, i) => i)
@@ -412,7 +417,10 @@ function lostKeeps(before: unknown, after: unknown, answered: (k: Record<string,
     if ((has !== undefined && has >= g) || answered(k)) continue;
     // Strictly more: a like row that is left over holds its own place, not this one's.
     if (k.form === "min clear" && min !== undefined && (strictest.get(room(k))?.[g] ?? -1) > min) continue;
-    const name = `\`${line(k.keep)}\``;
+    const text = line(k.keep);
+    // The minimum in figures where the text gives it by a name.
+    const value = k.form === "min clear" && min !== undefined && !/ [\d.]+$/.test(text) ? ` (${mm(min / 1000)})` : "";
+    const name = `\`${text}\`${value}`;
     lost.push(has === undefined ? `${name} is gone` : `${name} went from ${GRADES[g]} to ${GRADES[has]}`);
   }
   return lost;

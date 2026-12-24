@@ -153,7 +153,8 @@ byte, as with the minimum, and nothing complains. So the agreement (`AGREEMENT` 
 - **The verdict** is `continue`, `reject` (the agreement is broken: go back to the parent, nobody has
   to be asked) or `ask` (only a person can settle it: a new finding, a `keep` dropped or softened that
   nobody agreed on, an agreed room whose id is gone or now carries another label, something not checked,
-  or a person who confirms every plan). Its reasons come first.
+  or a person who confirms every plan). Its reasons come first. A `keep offset` or `keep fixed` is known
+  by its text only: when a `let` in it changes value, that is not noticed.
 - **Only a person's words change the agreement.** A lower, softer, moved or missing minimum is
   reported. A person's revision or withdrawal is shown beside the original words and respected; an
   agent's stays a proposal.
@@ -220,8 +221,8 @@ budget for ArchLang.
 
 | Page state | Scripts requested | Raw | Gzip |
 |---|---|---:|---:|
-| A reply with no plan | the app (React, Streamdown, the `#continue` page), Streamdown's code highlighter | 857,159 B | 259,421 B |
-| Added by the first plan | `arch-plan` (the element), the ArchLang compiler (`slim-core`) | 1,166,362 B | 398,375 B |
+| A reply with no plan | the app (React, Streamdown, the `#continue` page), Streamdown's code highlighter | 857,331 B | 259,474 B |
+| Added by the first plan | `arch-plan` (the element), the ArchLang compiler (`slim-core`) | 1,166,362 B | 398,378 B |
 
 The compiler arrives once per page, with the first complete plan; later plans add no request. The receipt's
 panel (6 kB raw) and the worker that makes it (about 2.0 MB raw, 674 kB gzip) are requested only after
