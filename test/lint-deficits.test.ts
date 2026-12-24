@@ -120,17 +120,19 @@ describe("W_SWING_OBSTRUCTED states the measured deficit", () => {
     expect(lint(plan(1200, offered), a11y).map((x) => x.code)).toContain("W_EXIT_APPROACH_BLOCKED");
     expect(lint(plan(quoted(d), offered), a11y).map((x) => x.code)).toEqual(["W_EXIT_APPROACH_BLOCKED"]);
     expect(lint(plan(quoted(d), offered), { ...a11y, ruleset: { exitApproachMm: null } })).toEqual([]);
-    // Refused (the imports-like case): the widest clearing leaf, 949 mm, is under 960 — and
+    // Refused (the imports-like case): the widest clearing leaf, 1100 − 150 = 950 mm, is under 960 — and
     // applying it really would raise W_PATH_TOO_NARROW, which is why it is not offered.
     const refused = `furniture box at (3300,2800) size 200x100 label "X"`;
     const r = lint(plan(1000, refused), a11y).find((x) => x.code === "W_SWING_OBSTRUCTED")!;
-    expect(r.hints!.join("\n")).toMatch(/drop to 949 mm, under the 960 mm minimum passable width/);
+    expect(r.hints!.join("\n")).toMatch(/drop to 950 mm, under the 960 mm minimum passable width/);
     // (The box's exit-approach finding stands before and after, as above.)
     expect(lint(plan(1000, refused), a11y).map((x) => x.code)).toContain("W_EXIT_APPROACH_BLOCKED");
     expect(lint(plan(949, refused), a11y).map((x) => x.code)).toEqual(["W_PATH_TOO_NARROW", "W_EXIT_APPROACH_BLOCKED"]);
     expect(lint(plan(949, refused), { ...a11y, ruleset: { exitApproachMm: null } }).map((x) => x.code)).toEqual([
       "W_PATH_TOO_NARROW",
     ]);
+    expect(lint(plan(950, refused), a11y).map((x) => x.code)).toEqual(["W_PATH_TOO_NARROW", "W_EXIT_APPROACH_BLOCKED"]);
+    expect(swingCodes(plan(951, refused), a11y)[0]?.message).toContain("closest gap 149 mm");
   });
 
   // Backlog 6.9. The leaf is hinged at (3500,4000) and opens up to (3500,3000); a box whose
