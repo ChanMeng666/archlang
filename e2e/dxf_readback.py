@@ -399,6 +399,10 @@ def check_loops(name, space, expected, fails):
         if room is None or room.get("label", "") != label:
             fails.append(f"{name}: unexpected, repeated or mislabelled A-AREA {key}")
             continue
+        # get_points returns object coordinates. They coincide with model XY only
+        # in the writer's plane, even if every stored vertex matches the manifest.
+        if line.dxf.elevation != 0 or tuple(line.dxf.extrusion) != (0, 0, 1):
+            fails.append(f"{name}: wrong A-AREA plane for {key}")
         pts = list(line.get_points("xyb"))
         if len(pts) < 2 or any(p[:2] == q[:2] and p[2] for p, q in zip(pts, pts[1:] + pts[:1])):
             fails.append(f"{name}: collapsed A-AREA or arc endpoints for {key}")

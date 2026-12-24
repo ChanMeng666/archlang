@@ -49,7 +49,8 @@ along the dimension line. A positive span whose endpoints coincide at four decim
 but reported as unchecked for length.
 
 With `roomAreas`, match each closed `A-AREA` loop to its room in `describe()` by id and label.
-Compare the vertices in order, reversing Y for CAD. Check each arc's radius and signed sweep.
+Check that the loop lies in the model XY plane with the normal pointing up. Compare the vertices
+in order, reversing Y for CAD. Check each arc's radius and signed sweep.
 A circle has two semicircles. The loop area must differ by less than 0.1% from the unrounded
 area, including the circular segments or the full circle. Divide mm² by 1,000,000 for the
 separate check against the rounded `area_m2`.

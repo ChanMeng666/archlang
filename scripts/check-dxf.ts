@@ -745,6 +745,8 @@ function main(): number {
       ...small.slice(groupIn(small, smallRing, "1001")!.line),
     ];
     const extraCorner = square("10 0 20 0 10 500 20 0 10 1000 20 0 10 1000 20 -1000 10 0 20 -1000");
+    const firstVertex = groupIn(small, smallRing, "10")!.line;
+    const inPlane = (...tags: string[]) => [...small.slice(0, firstVertex), ...tags, ...small.slice(firstVertex)];
     const smallCurves = pageOf("small-curves");
     const curves = linesOf(smallCurves);
     const [bow, disk] = recordsOf(curves, "ENTITIES", "LWPOLYLINE");
@@ -812,10 +814,12 @@ function main(): number {
         "wrong A-AREA vertex for",
       ],
       ["mirrored", zero, square("10 0 20 0 10 1000 20 0 10 1000 20 1000 10 0 20 1000"), "wrong A-AREA vertex for"],
+      ["raised", zero, inPlane("38", "1000"), "wrong A-AREA plane for"],
+      ["flipped-normal", zero, inPlane("210", "0", "220", "0", "230", "-1"), "wrong A-AREA plane for"],
       ["extra-corner", zero, setGroup(extraCorner, smallRing, "90", "5"), "wrong A-AREA vertex count"],
       ["equal-area-swap", arcPage, swappedBows, "wrong A-AREA vertex for b.bow"],
       ["collapsed-arc", arcPage, setGroup(arcData, bulge, "20", "0"), "collapsed A-AREA or arc endpoints"],
-      ["wrong-arc", arcPage, setGroup(arcData, arcRing, "42", "0"), "wrong A-AREA"],
+      ["wrong-arc", arcPage, setGroup(arcData, arcRing, "42", "0"), "wrong A-AREA for a.bow"],
       ["lost-curve", smallCurves, setGroup(curves, bow!, "42", "0"), "wrong A-AREA edge type for bow"],
       // The 100 mm chord at R62.5 has bulge -0.5. Both changes still round to 0.01 m².
       ["wrong-radius", smallCurves, setGroup(curves, bow!, "42", "-0.49999"), "wrong A-AREA radius for bow"],
