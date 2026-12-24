@@ -560,18 +560,6 @@ export const windowEl: ElementDef = {
   keyword: "window",
   // `set` applies no bare word to this kind: its resolver reads nothing from `ctx.defaults`.
   setWords: {},
-  doc: "A window: a glazed opening in its host wall.",
-  params: [
-    { name: "at", type: "point", doc: "Center position (x, y) in mm." },
-    { name: "width", type: "number", doc: "Window width in mm." },
-    { name: "wall", type: "name", optional: true, doc: "Host wall by id or category (else nearest)." },
-    {
-      name: "hinge",
-      type: DOOR_ENUMS.hinge.join("|"),
-      optional: true,
-      doc: "Hinged jamb of a casement or tilt_turn window, relative to wall direction.",
-    },
-  ],
 
   setRefuses: {
     hinge: "`set` cannot supply a window's `hinge`: a side is stated on the window itself, or left unstated",

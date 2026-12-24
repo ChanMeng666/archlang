@@ -421,7 +421,8 @@ export interface ElementDef {
    */
   cadPart?(resolved: ResolvedElement): CadPart | undefined;
   /** Parameter schema — one source for the LSP (hover/completion/signature) and
-   *  the docs. Optional so third-party plugins need not provide it. */
+   *  the docs. Optional so third-party plugins need not provide it. A built-in's is
+   *  written in `src/element-docs.ts`, off the path every compile loads. */
   params?: readonly ParamDoc[];
   /** Keys `set <kind>(…)` refuses, each with why: a fact only the element's own statement may
    *  state. Every other key parses, whether or not anything reads it. */
@@ -432,7 +433,7 @@ export interface ElementDef {
    *  reads no bare word from `ctx.defaults`). Absent: a plugin kind, which may read any word, so
    *  its bare words are not checked. */
   setWords?: Readonly<Record<string, readonly string[]>>;
-  /** One-line summary of what the element draws (for hover). */
+  /** One-line summary of what the element draws (for hover). A built-in's is with its {@link params}. */
   doc?: string;
   /**
    * What a statement of this kind reads (AF27): its expressions and the ids it names. A plugin's
@@ -540,6 +541,9 @@ export interface Registry {
  * (so wall-first ordering is preserved and a kind is never resolved twice); a
  * plugin with a new kind appends after the built-ins. Always returns new objects
  * cloned from the frozen `BUILTIN_DEFS` — there is no global mutation.
+ *
+ * The core's own: its built-ins carry no `doc` or `params`. The library exports the one in
+ * `src/element-docs.ts`, whose built-ins do.
  */
 export function createRegistry(plugins: readonly ElementDef[] = []): Registry {
   const order: ElementDef[] = [...BUILTIN_DEFS];

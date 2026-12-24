@@ -237,37 +237,6 @@ export const dim: ElementDef = {
   keyword: "dim",
   // `set` applies no bare word to this kind: its resolver reads nothing from `ctx.defaults`.
   setWords: {},
-  doc: "A dimension: a measured line with ticks; text defaults to the length.",
-  params: [
-    {
-      name: "ref",
-      type: "faces|clear",
-      optional: true,
-      doc: "Reference each endpoint to the wall it touches: `faces` = outer faces (outside-to-outside), `clear` = inner faces (clear width).",
-    },
-    { name: "from", type: "point", doc: "Start point (x, y); written before ->." },
-    { name: "to", type: "point", doc: "End point (x, y); written after ->." },
-    {
-      name: "offset",
-      type: "number",
-      optional: true,
-      default: "300",
-      doc: "Perpendicular offset of the dimension line, mm.",
-    },
-    { name: "text", type: "string", optional: true, doc: "Override text; defaults to the measured length." },
-    {
-      name: "radius|diameter",
-      type: "ref",
-      optional: true,
-      doc: "Curve call-out: `radius <wallId>` (R<r> leader on an arc edge) or `diameter <roomId>` (φ<d> across a circular room), instead of two points.",
-    },
-    {
-      name: "segment",
-      type: "number",
-      optional: true,
-      doc: "Which arc edge of a multi-segment wall `dim radius` measures (required when it has more than one).",
-    },
-  ],
 
   parse(ctx: ParseCtx): DimNode {
     const kw = ctx.eatKeyword("dim");

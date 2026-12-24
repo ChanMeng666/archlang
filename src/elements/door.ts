@@ -396,32 +396,7 @@ function drawDoor(dr: RDoor, ctx: RenderCtx, curved: boolean): SceneNode[] {
 export const door: ElementDef = {
   kind: "door",
   keyword: "door",
-  doc: "A door: an opening in its host wall with a leaf and swing arc.",
   setWords: DOOR_SET_WORDS,
-  params: [
-    { name: "at", type: "point", doc: "Hinge/center position (x, y) in mm." },
-    { name: "width", type: "number", doc: "Door width (leaf length) in mm." },
-    { name: "wall", type: "name", optional: true, doc: "Host wall by id or category (else nearest)." },
-    {
-      name: "hinge",
-      type: DOOR_ENUMS.hinge.join("|"),
-      optional: true,
-      doc: "Hinge side relative to wall direction.",
-    },
-    {
-      name: "swing",
-      type: DOOR_ENUMS.swing.join("|"),
-      optional: true,
-      doc: "Hinged: which side the leaf sweeps to. Barn/bifold: which face the panel hangs on or folds toward.",
-    },
-    {
-      name: "slide",
-      type: DOOR_ENUMS.slide.join("|"),
-      optional: true,
-      doc: "Which way the panel travels to open (sliding family only), along the wall's direction.",
-    },
-    { name: "open", type: "number", optional: true, doc: "How far the panel is drawn open, 0–1 (default 0.5)." },
-  ],
 
   parse(ctx: ParseCtx): DoorNode {
     const kw = ctx.eatKeyword("door");

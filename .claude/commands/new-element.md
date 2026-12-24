@@ -48,6 +48,7 @@ check is a gap: say so in the PR.
 | --- | --- | --- |
 | `src/elements/<name>.ts` | the `ElementDef`: parse, resolve, render, `bounds()`, `measures()`, `drawCost`, `transform` | `test/transform-seam.test.ts` (a `transform` on every built-in), `test/drawing-budget.test.ts` (estimate ≥ drawn), `test/model-range.test.ts` |
 | `src/elements/defs.ts` `BUILTIN_DEFS` | the def, appended at the end (order is id assignment and resolve order) | `test/element-keyword-drift.test.ts`, `test/element-facets.test.ts` |
+| `src/element-docs.ts` `ELEMENT_DOCS` | the `doc` and `params` hover and completion show; never on the element module, which every compile loads | `tsc` (a kind with no row), `test/element-docs.test.ts` |
 | `src/grammar/tokens.ts` `KEYWORDS.element` | the keyword, at the end, in `BUILTIN_DEFS` order | `test/element-keyword-drift.test.ts`, `test/element-facets.test.ts` |
 
 ### The types

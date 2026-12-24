@@ -388,8 +388,8 @@ export interface Roof {
 /**
  * A pitched roof of a storey below that is this storey's roof too (card RM9.77): the core's
  * record of a roof carried onto the storey above its own (`carriedRoofs`, the clear-height reading's), or a `roof
- * polygon` over a whole room of this storey, which the core does not carry (`polygon`, card RM9.420). The roof's planes are its own storey's (`Level.roofs`), lowered by `drop` to stand over
- * this storey's floor.
+ * polygon` covering a whole room here alone or with others from its storey (`polygon`, cards RM9.420 and RM9.465).
+ * The roof's planes are its own storey's (`Level.roofs`), lowered by `drop` to stand over this storey's floor.
  */
 export interface CarriedRoof {
   /** The storey that writes the roof (its `Level.level`). */

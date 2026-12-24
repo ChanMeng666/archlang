@@ -71,12 +71,6 @@ export const opening: ElementDef = {
   keyword: "opening",
   // `set` applies no bare word to this kind: its resolver reads nothing from `ctx.defaults`.
   setWords: {},
-  doc: "A cased opening: a leaf-less gap in a wall that connects two spaces.",
-  params: [
-    { name: "at", type: "point", doc: "Center position (x, y) in mm." },
-    { name: "width", type: "number", doc: "Opening width in mm." },
-    { name: "wall", type: "name", optional: true, doc: "Host wall by id or category (else nearest)." },
-  ],
 
   parse(ctx: ParseCtx): OpeningNode {
     const kw = ctx.eatKeyword("opening");

@@ -21,11 +21,6 @@ export const elevator: ElementDef = {
   keyword: "elevator",
   // `set` applies no bare word to this kind: its resolver reads nothing from `ctx.defaults`.
   setWords: {},
-  doc: "A lift shaft: the car rectangle with crossed diagonals.",
-  params: [
-    { name: "at", type: "point", doc: "Top-left corner (x, y) of the shaft, in mm." },
-    { name: "size", type: "WxH", doc: "Car width × height in mm." },
-  ],
 
   parse(ctx: ParseCtx): ElevatorNode {
     const kw = ctx.eatKeyword("elevator");

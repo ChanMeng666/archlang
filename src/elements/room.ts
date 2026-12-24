@@ -584,49 +584,6 @@ export const room: ElementDef = {
   keyword: "room",
   // `set` applies no bare word to this kind: its resolver reads nothing from `ctx.defaults`.
   setWords: {},
-  doc: "A room: a filled rectangle with a centered label and computed area.",
-  params: [
-    { name: "at", type: "point", optional: true, doc: "Absolute top-left corner (x, y) in mm." },
-    {
-      name: REL_DIR_LIST.join("|"),
-      type: "ref",
-      optional: true,
-      doc: "Place relative to another room by id (instead of `at`).",
-    },
-    {
-      name: "align",
-      type: REL_ALIGNS.join("|"),
-      optional: true,
-      doc: "Edge to align with the reference room.",
-    },
-    {
-      name: "gap",
-      type: "number",
-      optional: true,
-      default: "0",
-      doc: "Spacing (mm) from the reference room along the placement axis.",
-    },
-    {
-      name: "polygon",
-      type: "(x,y) (x,y) (x,y) …",
-      optional: true,
-      doc: "An implicitly-closed simple polygon of ≥3 vertices, instead of `at` + `size`.",
-    },
-    {
-      name: "circle at … radius",
-      type: "point + number",
-      optional: true,
-      doc: "A circular floor: centre (cx,cy) and radius R in mm, instead of `at` + `size`.",
-    },
-    { name: "size", type: "WxH", doc: "Width × height in mm (e.g. 4000x3000)." },
-    { name: "label", type: "string", optional: true, doc: "Room label (supports {interpolation})." },
-    {
-      name: "label … at",
-      type: "point",
-      optional: true,
-      doc: "Explicit label/area anchor — overrides the automatic centroid/pole placement.",
-    },
-  ],
 
   parse(ctx: ParseCtx): RoomNode {
     const kw = ctx.eatKeyword("room");
