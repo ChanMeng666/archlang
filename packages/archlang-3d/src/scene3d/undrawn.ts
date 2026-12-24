@@ -39,9 +39,9 @@ export function edged(p: Polygon): Edged {
 export function contact(
   p: Edged,
   others: readonly Edged[],
-  cuts: SlabCuts,
+  cuts: Pick<SlabCuts, "charge">,
   off = ALONG_UM,
-  along?: (dx: number, dy: number, span: number) => void,
+  along?: (dx: number, dy: number, span: number, start?: Pt, end?: Pt) => void,
 ): number | undefined {
   let sum = 0;
   if (!cuts.charge(1 + (others.length >> 3))) return undefined;
@@ -60,7 +60,8 @@ export function contact(
         const to = (d[0] - a[0]) * dx + (d[1] - a[1]) * dy;
         const span = Math.max(0, Math.min(length, Math.max(from, to)) - Math.max(0, Math.min(from, to)));
         sum += span;
-        if (span > ALONG_UM) along?.(dx, dy, span);
+        if (span > ALONG_UM)
+          along?.(dx, dy, span, Math.min(from, to) <= off ? a : undefined, Math.max(from, to) >= length - off ? b : undefined);
       }
     }
   }
@@ -104,7 +105,19 @@ export function undrawnOf(lv: Level, cuts: SlabCuts): Polygon[] | undefined {
       let first: Pt | undefined;
       let opposite = false;
       let turns = false;
-      const low = contact(read, rim.low, cuts, ALONG_UM, (dx, dy, span) => {
+      // A pair of low runs that actually meet at a vertex close even a very acute terrace.
+      // Opposing knee walls have a gable between them. The charged edge walk pays for the two lookups.
+      const starts = new Set<Pt>();
+      const ends = new Set<Pt>();
+      const low = contact(read, rim.low, cuts, ALONG_UM, (dx, dy, span, start, end) => {
+        if (start) {
+          if (ends.has(start)) turns = true;
+          starts.add(start);
+        }
+        if (end) {
+          if (starts.has(end)) turns = true;
+          ends.add(end);
+        }
         first ??= [dx, dy];
         const sine = Math.abs(first[0] * dy - first[1] * dx);
         if (sine > TURN_SINE && sine * span > ALONG_UM) turns = true;

@@ -21,10 +21,58 @@
  * A section draws a stair as other solids (card DS15, `stairParts`): closed steps over an assumed waist, on the
  * same risers, each part with a foot naming its stair.
  */
-import type { Pt, Side, Stair, StairFlight, StairLanding } from "../scene3d/types.js";
+import type { Level, Polygon, Pt, Side, Stair, StairFlight, StairLanding, Wall } from "../scene3d/types.js";
 import { clipToConvex, prism, rect } from "./extrude.js";
+import { BoxIndex } from "./plan-index.js";
+import { boxOf, cornersOf, inRing, type Rect } from "./slab.js";
 import type { Foot } from "./solids.js";
 import type { Shell } from "./types.js";
+
+type Obstacle = { box: Rect } & (
+  | { wall: Wall; body: Polygon }
+  | { opening: Level["openings"][number] }
+  | { column: true }
+);
+
+/** Build one index per storey, keeping bodies before columns before openings. Only
+ * local candidates need the old exact tests. Undefined means the allowance ran out. */
+export function railObstacles(lv: Level, pay: (n: number) => boolean) {
+  const index = new BoxIndex<Obstacle>(pay);
+  if (!pay(lv.walls.length + lv.columns.length + lv.openings.length)) return;
+  for (const wall of lv.walls) {
+    if (!pay(wall.body.length)) return;
+    for (const body of wall.body) {
+      if (!pay(body.outer.length)) return;
+      index.add({ wall, body, box: boxOf(body.outer) });
+    }
+  }
+  for (const { at: [x, y], size } of lv.columns)
+    index.add({ column: true, box: [x, y, x + size.w, y + size.h] });
+  for (const opening of lv.openings) {
+    if (!pay(opening.cut.length)) return;
+    index.add({ opening, box: boxOf(opening.cut) });
+  }
+  return (p: Pt, stands: (w: Wall) => boolean): boolean | Level["openings"][number] | undefined => {
+    const [x, y] = p;
+    // Include points exactly on the box. The ring test, not the index, owns its boundary convention.
+    const near = index.near([x - 1, y - 1, x + 1, y + 1]);
+    if (!near) return;
+    for (const o of near) {
+      if ("wall" in o) {
+        const b = o.body;
+        if (!pay((b.holes?.length ?? 0) + 1) || !pay(cornersOf([b]))) return;
+        if (inRing(p, b.outer) && !b.holes?.some((r) => inRing(p, r)) && stands(o.wall)) return true;
+      } else if ("column" in o) {
+        const [x0, y0, x1, y1] = o.box;
+        if (x > x0 && x < x1 && y > y0 && y < y1) return true;
+      } else {
+        if (!pay(o.opening.cut.length)) return;
+        if (inRing(p, o.opening.cut)) return o.opening;
+      }
+    }
+    return false;
+  };
+}
 
 /**
  * How many risers a stair of these flights climbs: each flight's treads plus its head riser, and

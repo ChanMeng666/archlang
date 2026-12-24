@@ -690,6 +690,16 @@ describe("a lawn over the whole lot", () => {
     expect(rows(m, "outdoor-open-over-steps")).toEqual([]);
   });
 
+  it("records a raised lawn opened over just the landing, and only once over both (RM9.499)", () => {
+    for (const z of [100, 500]) {
+      const steps = "steps up left risers 3 going 300 drop 500";
+      const m = meshOf(plan(`${LAWN}\n  ${PODEST.replace(/steps .*/, steps)}`, `ground ${z}`));
+      expect(topAt(m, "L1/outdoor:lawn", ON!)).toBeUndefined();
+      expect(topAt(m, "L1/outdoor:lawn", FIRST!)).toBe(z === 100 ? z : undefined);
+      expect(rows(m, "outdoor-open-over-steps").map((a) => [a.id, a.value])).toEqual([["lawn", { opened: true }]]);
+    }
+  });
+
   it("keeps the lift it had, and says that it is open", () => {
     const m = meshOf(
       plan(`${LAWN}\n  outdoor id=path paving at (-9000,500) size 8000x3000\n  ${PODEST} drop 700`, "ground -300"),

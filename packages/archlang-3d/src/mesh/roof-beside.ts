@@ -142,7 +142,7 @@ const stripsOf = (areas: readonly Edged[], reach: number): Polygon[] =>
  */
 function besideOpen(
   walls: readonly Wall[],
-  areas: readonly Edged[],
+  areas: readonly (Edged & { plan: Polygon })[],
   cuts: SlabCuts,
   unread: (p: Polygon) => void,
 ): Map<Wall, Polygon[]> {
@@ -166,12 +166,28 @@ function besideOpen(
         });
         return met === undefined ? undefined : longest > w.thickness + CLEAR_UM;
       };
-      const along = runs(w.thickness / 2 + CLEAR_UM);
+      const face = runs(CLEAR_UM);
+      const near = face === false ? runs(w.thickness / 2 + CLEAR_UM) : face;
+      if (near === undefined) {
+        unread(p);
+        continue;
+      }
+      // A room can end on the inner face or within the wall. A parallel wall touching only
+      // its outer face can be just as close, but has no area in the room (RM9.499).
+      let along = face;
+      if (near && !face) {
+        for (const area of areas) {
+          const shared = cuts.shared(p, area.plan);
+          if (shared === undefined || shared > 0) {
+            along = shared === undefined ? undefined : true;
+            break;
+          }
+        }
+      }
       if (along === undefined) unread(p);
       else if (!along) ends.push([w, p]);
       else {
-        // The room is drawn to the wall's face, or to its middle.
-        reach = Math.max(reach, runs(CLEAR_UM) ? w.thickness : w.thickness / 2);
+        reach = Math.max(reach, face ? w.thickness : w.thickness / 2);
         const at = strips.get(w.thickness) ?? stripsOf(areas, w.thickness + CLEAR_UM);
         strips.set(w.thickness, at);
         take(w, p, at);
@@ -252,7 +268,7 @@ export function layBeside(
     const known = new Set(gaps);
     const covered = areasOf(lv).filter((p) => !known.has(p));
     const laid = [...pieces, ...roofs.filter((r) => !r.planes).map((r) => outlines.get(r) as Polygon)];
-    const areas = gaps.map(edged);
+    const areas = gaps.map((plan) => ({ ...edged(plan), plan }));
     const planes = roofs.flatMap((r) => (r.planes ?? []).map(ringOf));
     const field = roofField(roofs);
     const corners = planes.reduce((n, p) => n + p.outer.length, 0);

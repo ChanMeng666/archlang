@@ -546,6 +546,13 @@ export class RoofCuts {
     return s && t && this.charge(cornersOf(p) * cornersOf(q)) ? trianglesOverlap(s, t) : undefined;
   }
 
+  /** Broad phase after shared() has already paid for both boxes. */
+  touches(p: Polygon, q: Polygon, seam: number): boolean {
+    const a = this.boxes.get(p);
+    const b = this.boxes.get(q);
+    return !!a && !!b && a.x0 <= b.x1 + seam && b.x0 <= a.x1 + seam && a.y0 <= b.y1 + seam && b.y0 <= a.y1 + seam;
+  }
+
   /** `p` in triangles, made once, and charged as every corner looked at for every corner, the joins of its holes included. */
   private triangles(p: Polygon): Tri[] | undefined {
     const known = this.cutUp.get(p);
@@ -1404,6 +1411,36 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
       return [{ ...c, rooms: { outlined, other }, bends: [...c.bends, ...outlined.flatMap((p) => edgesOf(p.outer))] }];
     });
   };
+  // The carry's keepWork pays for one walk of the covers and their links per cell.
+  // Index both directions once. Visiting roofs in source order keeps the old order of cuts
+  // even when a link is recorded only on the later roof.
+  const neighbours = new Map<number, Set<number>>();
+  const later = new Map<number, number[]>();
+  if (competingRoofs) {
+    const ids = new Map<string, number>();
+    const link = (i: number, j: number) => {
+      const set = neighbours.get(i) ?? new Set<number>();
+      set.add(j);
+      neighbours.set(i, set);
+    };
+    roofs.forEach((r, i) => ids.set(`${r.level}/${r.id}`, i));
+    roofs.forEach((r, i) => {
+      for (const id of r.higherWith ?? []) {
+        const j = ids.get(`${r.level}/${id}`);
+        if (j === undefined) continue;
+        link(i, j);
+        link(j, i);
+      }
+    });
+    for (const j of roofs.keys())
+      for (const i of neighbours.get(j) ?? []) {
+        if (i >= j) continue;
+        const list = later.get(i) ?? [];
+        list.push(j);
+        later.set(i, list);
+      }
+  }
+
   /** Those of `among` that shape `p`: each is asked once whether it is screened there. */
   const shaping = (among: readonly Cover[], p: Pt): readonly Cover[] => {
     if (!among.some((c) => c.rooms || c.partitionMask)) return among;
@@ -1415,8 +1452,13 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
     };
     const free = among.some((c, k) => !kept[k] && faceAt(p, [c]) !== undefined);
     // Nor where it shares the wall with that other: the higher has it (card RM9.493).
-    const open = competingRoofs && free ? among.flatMap((c, k) => (kept[k] ? [] : (faceAt(p, [c]) ?? []))) : [];
-    const shares = (c: Cover): boolean => open.some((f) => competing(c.faces[0] as Face, f));
+    const open = new Set<number>();
+    if (competingRoofs && free)
+      among.forEach((c, k) => {
+        if (kept[k] || !faceAt(p, [c])) return;
+        for (const other of neighbours.get((c.faces[0] as Face).roof) ?? []) open.add(other);
+      });
+    const shares = (c: Cover): boolean => open.has((c.faces[0] as Face).roof);
     return among.filter((c, k) => !kept[k] || (risen(c) && (!free || shares(c))));
   };
   // Ordinary overlapping roofs keep declaration order. Only neighbours sharing a wall
@@ -1447,16 +1489,20 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
     const lines: Line[] = [];
     for (const cell of cells) {
       const at = centreOf(cell, pts);
-      // Every two of them: where the first is under both others, those two can still trade height (card RM9.493).
-      const faces = shaping(among, at).flatMap((c) => faceAt(at, [c]) ?? []);
-      faces.forEach((first, i) => {
-        for (const other of faces.slice(i + 1)) {
-          if (!competing(first, other)) continue;
+      const faces = new Map<number, Face>();
+      for (const c of shaping(among, at)) {
+        const f = faceAt(at, [c]);
+        if (f) faces.set(f.roof, f);
+      }
+      for (const first of faces.values()) {
+        for (const j of later.get(first.roof) ?? []) {
+          const other = faces.get(j);
+          if (!other) continue;
           const diff: Face = { ...first, under: (p) => first.under(p) - other.under(p) };
           const line = contour(diff, 0, [cell], pts);
           if (line) lines.push(line);
         }
-      });
+      }
     }
     let out = cells;
     for (const line of distinct(lines)) out = cutCells(out, line, pts);

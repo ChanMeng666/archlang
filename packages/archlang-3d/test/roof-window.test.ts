@@ -5,6 +5,7 @@ import { adaptPlan, buildMesh, drawView, KIND_PALETTE, type Mesh3D, type Pt, typ
 import { writeGlb } from "../src/glb.js";
 import { checkShells } from "../src/node.js";
 import { collectMesh } from "../src/mesh/build.js";
+import * as slab from "../src/mesh/slab.js";
 import { RoofCuts } from "../src/mesh/roof.js";
 import { replayPayload } from "../src/replay/payload.js";
 import { sectionView } from "../src/section/view.js";
@@ -228,6 +229,25 @@ describe("roof windows in the built roof", () => {
     const low = built(more(fixture("gable"), stack(2800, 1900, 4900))).mesh;
     expect(omitted(low)).toEqual([]);
     expect(roofs(low)).toEqual(roofs(built(fixture("gable")).mesh));
+  });
+
+  it("pays for the flue coverage and window cut before testing the stack top (RM9.499)", () => {
+    const src = more(fixture("gable"), stack(2800, 1900, 5500));
+    const r = adaptPlan(src);
+    if (!r.ok) throw new Error(r.refusal.message);
+    const ring = r.scene.levels[0]!.roofs[0]!.ring;
+    const coverage = vi.spyOn(slab, "coveredBy");
+    const split = vi.spyOn(RoofCuts.prototype, "divide");
+    try {
+      const m = buildMesh(r.scene);
+      expect(coverage.mock.calls.some(([p, , pay]) => p === ring && !!pay)).toBe(true);
+      expect(split.mock.calls.some(([p, holes]) => holes.length === 1 && p.outer.length === 4 &&
+        p.outer.some(([x]) => x === 2300 * MM) && holes[0]!.outer.some(([x]) => x === 2440 * MM))).toBe(true);
+      expect(omitted(m)).toEqual([["northLight", { omitted: "a chimney stands in it" }]]);
+    } finally {
+      coverage.mockRestore();
+      split.mockRestore();
+    }
   });
 
   it("says so where the roof with a closed chimney in its window cannot be built again", () => {

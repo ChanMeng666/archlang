@@ -5,6 +5,7 @@ import type { Assumption, Level, Polygon } from "../scene3d/types.js";
 import { prism } from "./extrude.js";
 import type { StoreyGround } from "./site-ground.js";
 import { SlabCuts } from "./slab-cuts.js";
+import { solidSteps } from "./steps.js";
 import { isNothing } from "./terrain.js";
 
 /**
@@ -21,7 +22,9 @@ export function openOverFloor(
   const ledger: Assumption[] = [];
   // Settled before any part is changed.
   const stays = levels.flatMap((lv, i) =>
-    lv.outdoor.flatMap((o) => (grounds[i]?.parts.has(o.id) ? [] : [{ e: lv.elevation, polygon: o.polygon }])),
+    // StepsPlace cuts the landing along with its flight and records one row for the two.
+    // Cutting it here first would hide an opening over only the landing from that ledger.
+    lv.outdoor.flatMap((o) => (grounds[i]?.parts.has(o.id) || solidSteps(o) ? [] : [{ e: lv.elevation, polygon: o.polygon }])),
   );
   for (const [i, lv] of levels.entries()) {
     const ground = grounds[i];

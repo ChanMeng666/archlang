@@ -12,7 +12,7 @@ import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, buildScene3D, drawView, type Mesh3D, validateScene3D } from "../src/index.js";
 import { collectMesh } from "../src/mesh/build.js";
 import * as proud from "../src/mesh/proud.js";
-import { RoofCuts } from "../src/mesh/roof.js";
+import { RoofCuts, roofField, roofsOver } from "../src/mesh/roof.js";
 import * as slab from "../src/mesh/slab.js";
 import { checkShells } from "../src/node.js";
 import { carryPolygons, writtenPolygons } from "../src/scene3d/polygon-carry.js";
@@ -453,6 +453,17 @@ describe("floor the plan draws no room for", () => {
     expect(slabAt(mesh, 7000, 3500)).toBe(true);
   });
 
+  it.each([16_000, 20_000, 33_000])("leaves a pointed parapet open with its tip at x %i (RM9.499)", (x) => {
+    // Two sides meeting at the tip, 2 atan(2000 / (x - 3000)), on both sides of 15 degrees.
+    const walls = `wall id=gable exterior thickness 300 { (3000,1500) (3000,5500) }
+      wall id=west exterior thickness 300 { (0,1500) (0,5500) }
+      wall id=parapet exterior thickness 300 height 900 { (3000,1500) (${x},3500) (3000,5500) }`;
+    const { scene, mesh } = built(house(roofTo(-650, 3650), `${walls}\n${STORE}`));
+    expect(scene.levels[1]?.carried).toHaveLength(1);
+    expect(flatOver(mesh)).toBe(false);
+    expect(top(mesh, "L2/wall:parapet")).toBe(3500);
+  });
+
   it("recognises an unlabelled terrace where the low parapet turns round the end", () => {
     const bare = fixture("polygon-terrace")
       .split("\n")
@@ -688,6 +699,26 @@ describe("a room the roof only laps", () => {
     const bend = pointsOf(mesh, "L2/wall:mid").filter((p) => Math.abs(p[1] - y) < 0.01 && p[2] > 2600);
     expect(bend.length).toBeGreaterThan(0);
     for (const p of bend) expect(p[2]).toBeCloseTo(2000 + (y + 650) * t - 150, 1);
+  });
+
+  it("tests only linked roof pairs for a crossing, even with many coincident alternatives (RM9.499)", () => {
+    const roofs = Array.from({ length: 30 }, () => roofTo(-650, 9650, 2980));
+    const r = adaptPlan(house([roofTo(-650, 4800), ...roofs].join("\n"), ROOMS), { world: WORLD });
+    if (!r.ok) throw new Error(r.refusal.message);
+    const level = r.scene.levels[1]!;
+    // One link on the first roof. A cell with all 31 faces must not ask after all 465 pairs.
+    const carried = level.carried!;
+    carried[0]!.higherWith = [1];
+    const over = roofsOver(level, r.scene.levels);
+    const links = over[0]!.higherWith!;
+    const asked = vi.spyOn(links, "has");
+    try {
+      const field = roofField(over)!;
+      expect(field.underside(level.walls.find((w) => w.id === "west")!.body)).toBeDefined();
+      expect(asked.mock.calls.every(([id]) => id === over[1]!.id)).toBe(true);
+    } finally {
+      asked.mockRestore();
+    }
   });
 
   it("changes slopes along a shared wall where perpendicular ridges trade height", () => {
@@ -1378,6 +1409,22 @@ describe("which roofs are polygons, and what the comparisons cost", () => {
     const refused = r.scene.meta.assumptions.filter((a) => a.rule === "roof-polygon-carry-allowance");
     return [r.scene.levels[1]?.carried?.length, refused.length];
   };
+
+  it("keeps 275 adjoining gables on a continuous wall within the allowance (RM9.499)", () => {
+    const n = 275;
+    const row = (at: (x: number, i: number) => string) =>
+      Array.from({ length: n }, (_, i) => at(3000 * i, i)).join("\n");
+    const src = house(
+      row((x, i) => roofTo(x - 200, x + 3200, 1300 + (i % 2) * 100)),
+      `wall id=long exterior thickness 200 { (0,1500) (${n * 3000},1500) }\n${row(
+        (x, i) => `room id=a${i} at (${x},1500) size 3000x4000`,
+      )}`,
+    );
+    const r = adaptPlan(src, { world: WORLD });
+    if (!r.ok) throw new Error(r.refusal.message);
+    expect(r.scene.meta.assumptions.filter((a) => a.rule === "roof-polygon-carry-allowance")).toEqual([]);
+    expect(r.scene.levels[1]?.carried).toHaveLength(n);
+  }, 30_000);
 
   it("counts every cover in both wall factors where the lower roof laps the far room", () => {
     expect(verges(58, "here")).toEqual([117, 0]);

@@ -363,6 +363,13 @@ describe("rooms beside a roof over part of a storey (card RM9.471)", () => {
     const wall = (id: string, points: string) => `wall id=${id} exterior thickness 200 { ${points} }`;
     const room = "room id=store at (8000,1000) size 4000x4000";
     for (const [name, rest, x, y] of [
+      ["flush", `${ANNEXE}\n${wall("g", "(12200,1500) (12200,4500)")}`, 12_101, 3000],
+      [
+        "flush, thicker and reversed",
+        `${ANNEXE}\n${wall("g", "(12250,4500) (12250,1500)").replace("200", "300")}`,
+        12_150,
+        3000,
+      ],
       ["apart", `${ANNEXE}\n${wall("g", "(14000,0) (14000,6000)")}`, 14_000, 3000],
       ["square to it", `${ANNEXE}\n${wall("g", "(12000,3000) (16000,3000)")}`, 14_000, 3000],
       [
