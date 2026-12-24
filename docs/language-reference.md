@@ -5653,7 +5653,7 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   2.00 m line in short dashes, so an unlabelled line still says its height, and both apart from the
   eaves line's longer dashes. The ridge of a `ridge x|y` roof is drawn with them, with or without a
   lining, on `A-ROOF` in the eaves line's own dashes, as the ridge of an `edges` roof always is; on a
-  storey above that the roof covers, over the rooms read under it. Each
+  storey above that the roof covers, over the rooms read under it, with the ridge of a wing whose roof runs into it. Each
   clear-height line is labelled with its height beside it ("1.00 m", with the plan's
   decimal mark), a 0.00 m line on the side with headroom, inside its room and clear of the walls, the
   text on the page, furniture and fixture

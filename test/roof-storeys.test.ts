@@ -974,7 +974,12 @@ suite("#1734: the ridge on every storey the roof covers", () => {
     expect(main).toEqual([-610, 8170, 12110, 8170]);
     expect(wing!.slice(0, 3)).toEqual([8700, -560, 8700]);
     expect(wing![3]).toBeCloseTo(4190 + (1300 + 3010 * tan(20)) / tan(37), 6);
-    expect(ridgesOn(WING_ATTIC)).toEqual([[0, 8170, 11500, 8170]]);
+    // The wing's roof runs into the main one, so its ridge is drawn on the attic too (RM9.485, decision on #2299): from
+    // the room's edge, y 6200, to that same end, 4190 + (1300 + 3010 · tan 20°) / tan 37° = 7369.00.
+    const [over, run, ...more] = ridgesOn(WING_ATTIC);
+    expect([over, more]).toEqual([[0, 8170, 11500, 8170], []]);
+    expect(run!.slice(0, 3)).toEqual([8700, 6200, 8700]);
+    expect(run![3]).toBeCloseTo(4190 + (1300 + 3010 * tan(20)) / tan(37), 6);
   });
 
   it("no further than the carried surface: a room written past the gables' centreline", () => {
@@ -984,12 +989,15 @@ suite("#1734: the ridge on every storey the roof covers", () => {
     expect(roomOf(wide).uncovered_reason).toBe("no-lining");
   });
 
-  it("not where no room of the storey is under it: the wing's roof reaches the attic, but no attic room stands under it", () => {
+  it("not where no room of the storey is under it: the wing's ridge starts at the attic room's edge, though its roof reaches further", () => {
     expect(carriedRoofs(irsOf(WING_ATTIC)).map((c) => [c.roof._follows, c.onto])).toEqual([
       ["main", 1],
       ["wing", 1],
     ]);
-    expect(ridgesOn(WING_ATTIC).some(([ax, , bx]) => ax === 8700 && bx === 8700)).toBe(false);
+    const wing = ridgesOn(WING_ATTIC).filter(([ax, , bx]) => ax === 8700 && bx === 8700);
+    // The attic room starts at y 6200, and the wing's roof at y 0: one ridge, and none of it outside the room.
+    expect(wing).toHaveLength(1);
+    expect(Math.min(wing[0]![1]!, wing[0]![3]!)).toBe(6200);
   });
 
   it("drawn once where two rooms meet on it, and joined where they meet across it", () => {
