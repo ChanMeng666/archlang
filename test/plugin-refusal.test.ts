@@ -569,6 +569,42 @@ suite("an element the plugin froze is carried like any other", () => {
     expect(ir.elements).toEqual([]);
   });
 
+  it("checks an alias's derived walls only after the alias has settled", () => {
+    const alias = thing((id, at) => ({ kind: "column", id, at, size: { w: 300, h: 300 } }), {
+      settle: (el: any) => {
+        el.anchor = el.at;
+      },
+      yieldsWalls: (el: any) => {
+        // Reading a field set by settle used to throw here.
+        const x = el.anchor.x;
+        return x === 0 ? [] : [null as any];
+      },
+    });
+    expect(errors(ZONED, [alias])).toEqual([]);
+    expect(errors(ZONED.replace("(0,0)", "(100,0)"), [alias])).toEqual(["E_PLUGIN_SHAPE"]);
+    expect(errors(PLACED, [alias])).toEqual([]);
+  });
+
+  it("leaves no plan wall when a descendant is refused only in the relative frame", () => {
+    const src = plan(`  component leaf() {
+    wall id=w partition thickness 100 { (0,0) (3000,0) }
+  }
+  component pair() {
+    place leaf() as inner at (0,0)
+    wall id=other partition thickness 100 { (0,900) (3000,900) }
+  }
+  place pair() as outer at (1000,0) rotate 90`);
+    const plugin = altered("wall", (r) => r, {
+      transform: (el: any, t) => (t.id === "inner.w" ? null : { ...el, id: t.id, points: el.points.map(t.point) }),
+    });
+    expect(errors(src, [plugin])).toEqual(["E_PLUGIN_SHAPE"]);
+    const registry = createRegistry([plugin]);
+    const linked = link(parse(src, registry).plan!, NULL_WORLD, registry);
+    const { ir } = resolveAll(linked.plan, registry, NULL_WORLD);
+    expect(ir.elements.map((e) => e.id)).toEqual(["outer.other"]);
+    expect(ir.walls.map((w) => w.id)).toEqual(["outer.other"]);
+  });
+
   it("checks a transform and the walls derived from a placed element", () => {
     const make = (id: string, at: any) => ({ kind: "thing", id, at });
     for (const bad of [null, "none", {}, { kind: "room", id: "r" }, { kind: "missing", id: "r" }]) {

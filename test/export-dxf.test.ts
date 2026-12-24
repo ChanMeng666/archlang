@@ -32,6 +32,23 @@ import {
 } from "./helpers/dxf.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
+it("keeps each page's area basis when a structured clone has its nodes mapped and filtered", () => {
+  const page = (note: string) =>
+    compile(
+      `plan "P" { sheet text { area_basis "${note}" } wall partition thickness 200 { (0,0) (900,0) } room at (0,0) size 3000x3000 }`,
+    ).scene!;
+  const a = page("Room outlines");
+  const b = page("Measured area");
+  for (const scene of [a, b]) {
+    const copy = structuredClone(scene);
+    copy.nodes = copy.nodes.map((n) => ({ ...n })).filter((n) => n.prim.t !== "text");
+    expect(copy.nodes.length).toBeLessThan(scene.nodes.length);
+    expect(JSON.stringify(copy)).toEqual(JSON.stringify({ ...scene, nodes: copy.nodes }));
+    const note = scene === a ? "Room outlines" : "Measured area";
+    expect(toDxf(copy).split(note)).toHaveLength(2);
+  }
+});
+
 const studio = readFileSync(join(__dirname, "..", "examples", "studio.arch"), "utf8");
 const dxfSource = readFileSync(join(__dirname, "..", "src", "export", "dxf.ts"), "utf8");
 

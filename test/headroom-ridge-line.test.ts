@@ -72,6 +72,24 @@ suite("a roof that follows a ring, on its own storey and on the attic above", ()
       ]);
   });
 
+  it("omits tiny text-side remnants but keeps the longest visible part of a short ridge", () => {
+    const src = 'plan "Short" { room at (0,0) size 3000x3000 label "Room" }';
+    const ir = resolvePlan(src).ir!;
+    const nodes = pageOf(src, 0).nodes.filter((n) => n.prim.t === "text" && n.prim.value === "Room");
+    const b = box(src, 0, "Room");
+    const point = (x: number) => ({ x, y: (b.minY + b.maxY) / 2 });
+    const cut = ridgeCutter(ir, nodes, 100, () => true);
+    const a = point(b.minX - 4);
+    const end = point(b.maxX + 1000);
+    const right = point(b.maxX);
+    expect(cut({ a, b: end })).toEqual([[right, end]]);
+    expect(cut({ a: end, b: a })).toEqual([[end, right]]);
+    const short = point(b.maxX + 7);
+    expect(cut({ a, b: short })).toEqual([[right, short]]);
+    expect(cut({ a, b: point(b.minX - 1) })).toEqual([[a, point(b.minX - 1)]]);
+    expect(cut({ a: point(b.minX), b: right })).toEqual([]);
+  });
+
   it("a wing's ridge keeps the end where it meets the main roof, past its own ring, and drops a stray mark", () => {
     const [name, area] = ["Bedroom", "20.6 m²"].map((v) => box(WING_ATTIC, 2, v));
     // The 92 mm between the name and the area is less than one dash.
