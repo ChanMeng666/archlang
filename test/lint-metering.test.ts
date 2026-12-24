@@ -98,6 +98,13 @@ it("a column does not hide the later swing pair or duplicate the hinge edit", ()
   expect(ds.flatMap((d) => d.fixes ?? []).length).toBeLessThanOrEqual(1);
   expect(read(both.replace("swing out", "swing in"))).toHaveLength(1);
   expect(read(body.replace("swing out", "swing in"))).toEqual([]);
+  for (const frame of ["rotate 90", "mirror x", "rotate 270 mirror y"]) {
+    const placed = `component clash() {
+${both}
+}
+place clash() as p at (9000,9000) ${frame}`;
+    expect(read(placed), frame).toHaveLength(2);
+  }
 });
 
 describe("the landing and the floor under it", () => {
