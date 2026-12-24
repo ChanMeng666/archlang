@@ -33,9 +33,12 @@
   reported by SunboX). Inside its outline their walls without a `height` end at its underside, and no flat roof is
   assumed under it. It can cover a whole room alone or with other polygons on its storey. No nearer roof may cover
   the room. Its underside must rise at least 150 mm above that room's floor, and every storey from its own up to
-  the one below needs a written `height`. Of two polygons that each cover the room the first written gives the
-  wall tops. A room left partly open or under roofs too low to qualify keeps its walls and its assumed flat roof.
-  Floor that no `room` is drawn for goes by the same rule. A terrace gets none. The sheet of a section says so.
+  the one below needs a written `height`. Where two polygons each cover the room, the first written gives the
+  wall tops unless one laps a neighbouring area the other covers and their underside height ranges overlap
+  over that strip. In that case the higher underside wins wherever both act on that storey. A room left partly
+  open or under roofs too low to qualify keeps its walls and its assumed flat roof.
+  Floor that no `room` is drawn for goes by the same rule. A terrace marked `outdoor` gets no assumed flat roof.
+  The sheet of a section says so.
   The ledger says `roof-over-storey-above` in place of
   `roof-over-storey-above-not-read`. Scene3D v1 gains the optional `carried[].polygon`, `carried[].outlinedAreas` and
   `undrawn`. A flat canopy or a lone polygon over part of a room changes nothing. A plan without a pitched
@@ -110,6 +113,7 @@
 
 ### Fixed
 
+- Attic walls follow the higher slope where neighbouring roof polygons or a carried overhang meet. Opposite knee walls keep the floor between them, the flat slab clears crossing slopes, and the ledger identifies unresolved coverage without discarding a proven cover (RM9.448).
 - Several pitched `roof polygon` outlines on one storey can now cover an attic room together, so its gables follow the slopes and it needs no extra flat roof (RM9.465 and RM9.448 item 5, #2065, reported by SunboX).
 - Each winder is now a tapered slab, so a door below the turn is visible in the 3D preview (#2262, reported by
   SunboX, RM9.476). Its depth is the greater of the stringer's depth below the nosing line and one riser rounded

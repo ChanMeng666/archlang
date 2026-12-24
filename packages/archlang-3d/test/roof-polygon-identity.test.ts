@@ -109,19 +109,30 @@ const MOVED: Readonly<Record<string, string>> = {
     "d8f0aa0de8b1bb5586e6d3ea4486de7f52e77b45b7ef7826c0b6eed5f8c3c9e6",
 };
 
-function digest(file: string): string {
+function build(file: string) {
   const r = adaptPlan(readFileSync(join(REPO, file), "utf8"), { world: WORLD });
   if (!r.ok) throw new Error(`${file}: ${r.refusal.message}`);
   const scene = { ...r.scene, meta: { ...r.scene.meta, tool: PIN_TOOL } };
-  return sha256(JSON.stringify([scene, buildMesh(r.scene)]));
+  const mesh = buildMesh(r.scene);
+  return { scene, mesh, digest: sha256(JSON.stringify([scene, mesh])) };
 }
 
 describe("the storeys of every plan without such a polygon", () => {
   it("are built as they were", () => {
-    expect(Object.fromEntries(Object.keys(BEFORE).map((f) => [f, digest(f)]))).toEqual(BEFORE);
+    expect(Object.fromEntries(Object.keys(BEFORE).map((f) => [f, build(f).digest]))).toEqual(BEFORE);
   }, 60_000);
 
-  it.each(Object.entries(MOVED))("%s is not", (file, before) => {
-    expect(digest(file)).not.toBe(before);
+  it.each(Object.entries(MOVED))("%s carries the polygon to the attic gable", (file, before) => {
+    const { scene, mesh, digest } = build(file);
+    expect(digest).not.toBe(before);
+    const wing = file.endsWith("polygon-wing.arch");
+    const carried = scene.levels[1]?.carried?.filter((c) => c.polygon);
+    expect(carried).toMatchObject([{ level: 1, roof: wing ? 1 : 0, drop: 2_600_000 }]);
+    expect(mesh.nodes.some((n) => n.key === "L2/roof:roof")).toBe(false);
+    // 150 mm below the ridge. The wing rises 2650 mm at 45°, the other gables rise over 4150 mm at 40°.
+    const ridge = wing ? 1500 + 2650 : 1300 + 4150 * Math.tan((40 * Math.PI) / 180);
+    const wall = mesh.nodes.find((n) => n.key === (wing ? "L2/wall:south" : "L2/wall:east"));
+    const z = wall?.shells.flatMap((s) => s.positions.filter((_, k) => k % 3 === 1)) ?? [];
+    expect(Math.max(...z) / 1000).toBeCloseTo(ridge - 150, 2);
   });
 });

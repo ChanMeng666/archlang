@@ -144,6 +144,37 @@ function abut(a: Polygon, b: Polygon): boolean {
   });
 }
 
+/** Split a pitched plane by two horizontal levels. Its body band also gives the part
+ * that cuts through an assumed flat roof beside a carried polygon. */
+export function planeBands(p: RoofPlane, bottom: Um, clear: Um, cuts: Pick<RoofCuts, "charge">): Bands | null {
+  if (!cuts.charge(4 * p.ring.length ** 2)) return null;
+  const top = heightOf(p.ring, p.z);
+  const face: Face = { roof: 0, ring: p.ring, under: top };
+  const pts = new Points();
+  let cells: Cell[] = cellsOf({ outer: p.ring }, pts);
+  for (const z of [clear, bottom]) {
+    const line = contour(face, z, cells, pts);
+    if (line) cells = cutCells(cells, line, pts);
+  }
+  const [x, y] = p.ring[0] as Pt;
+  const grade: Pt = [top([x + 1e6, y]) - top([x, y]), top([x, y + 1e6]) - top([x, y])];
+  const g = Math.hypot(...grade);
+  const out: Bands = {
+    ring: p.ring,
+    top,
+    ...(g > 1 ? { down: [-grade[0] / g, -grade[1] / g] } : {}),
+    body: [],
+    beneath: [],
+    over: [],
+  };
+  for (const c of cells) {
+    const at = top(centreOf(c, pts));
+    const low = Math.min(...c.map((i) => top(pts.at[i] as Pt))) < clear - SAME_Z_UM && at < clear;
+    (low ? (at < bottom ? out.beneath : out.body) : out.over).push({ outer: c.map((i) => pts.at[i] as Pt) });
+  }
+  return out;
+}
+
 /**
  * `carried` are the roofs carried onto the storey, `own` its own; `stands` gives what stands on the slab over a
  * region, `null` when it could not be asked. `slab` is the storey's whole slab before its voids are cut, `bottom` its underside (µm over the
@@ -160,35 +191,7 @@ export function proudOf(
   const field = roofField(carried.map(({ rooms: _, ...r }) => r));
   if (!field) return undefined;
 
-  const bandsOf = (p: RoofPlane, clear: number): Bands | null => {
-    if (!cuts.charge(4 * p.ring.length ** 2)) return null;
-    const top = heightOf(p.ring, p.z);
-    const face: Face = { roof: 0, ring: p.ring, under: top };
-    const pts = new Points();
-    let cells: Cell[] = cellsOf({ outer: p.ring }, pts);
-    for (const z of [clear, bottom]) {
-      const line = contour(face, z, cells, pts);
-      if (line) cells = cutCells(cells, line, pts);
-    }
-    const [x, y] = p.ring[0] as Pt;
-    const grade: Pt = [top([x + 1e6, y]) - top([x, y]), top([x, y + 1e6]) - top([x, y])];
-    const g = Math.hypot(...grade);
-    const out: Bands = {
-      ring: p.ring,
-      top,
-      ...(g > 1 ? { down: [-grade[0] / g, -grade[1] / g] } : {}),
-      body: [],
-      beneath: [],
-      over: [],
-    };
-    for (const c of cells) {
-      const at = top(centreOf(c, pts));
-      const low = Math.min(...c.map((i) => top(pts.at[i] as Pt))) < clear - SAME_Z_UM && at < clear;
-      (low ? (at < bottom ? out.beneath : out.body) : out.over).push({ outer: c.map((i) => pts.at[i] as Pt) });
-    }
-    return out;
-  };
-
+  const bandsOf = (p: RoofPlane, clear: number) => planeBands(p, bottom, clear, cuts);
   /** The parts of `roofs`' planes that are over a slab whose cover ends at `clear`. */
   const oversOf = (roofs: readonly { planes?: readonly RoofPlane[] }[], clear: number): Polygon[] | null => {
     const bands = roofs.flatMap((r) => (r.planes ?? []).map((p) => bandsOf(p, clear)));

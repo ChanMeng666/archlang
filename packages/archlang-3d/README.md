@@ -151,7 +151,8 @@ Each contributing polygon needs planes (`pitch` with `ridge`, `rise` or `edges`)
 at least 150 mm above the floor somewhere over that room. Every storey from its own up to the one below
 the room needs a written `height`. A room left partly open or under roofs too low to qualify keeps its
 walls and assumed flat roof. The same coverage rule applies to floor with no `room` drawn once a room
-has qualified the roofs. `assumptions` says which roof was read (`roof-over-storey-above`) and which was not
+has qualified the roofs. Write `outdoor` for a terrace between two low parapets to leave it open.
+`assumptions` says which roof was read (`roof-over-storey-above`) and which was not
 (`roof-over-storey-above-not-read`, and `roof-polygon-carry-allowance` where a plan has too many roofs and rooms to
 compare). The core's clear heights read a `roof overhang` alone.
 Under a declared plane, including one carried from below, the flat roof leaves rooms, walls cut by the
