@@ -106,6 +106,19 @@ suite("a door on a stair landing: the reported entrance", () => {
   });
 });
 
+const TWO = `stair id=st6 dir up width 1000 {
+      flight at (0,2000) size 1000x1400
+      landing at (0,1000) size 1000x1000
+      flight at (1000,1000) size 1400x1000
+      landing at (2400,1000) size 1000x1000
+      flight at (2400,2000) size 1000x1400
+    }`;
+const two = (n: string): string =>
+  flat(
+    `wall id=n exterior thickness 200 { (-500,900) (4000,900) }\n  ${TWO}\n  door id=d at (${n.includes("2") ? 2900 : 500},900) width 900 on st6.landing${n}`,
+    "  height 3000\n",
+  );
+
 suite("a door on a stair landing: frames, storeys and landings", () => {
   it.each(["", " rotate 90", " rotate 180", " rotate 270", " mirror x", " mirror y", " rotate 90 mirror x"])(
     "in a component placed%s",
@@ -124,18 +137,6 @@ suite("a door on a stair landing: frames, storeys and landings", () => {
     },
   );
 
-  const TWO = `stair id=st6 dir up width 1000 {
-      flight at (0,2000) size 1000x1400
-      landing at (0,1000) size 1000x1000
-      flight at (1000,1000) size 1400x1000
-      landing at (2400,1000) size 1000x1000
-      flight at (2400,2000) size 1000x1400
-    }`;
-  const two = (n: string): string =>
-    flat(
-      `wall id=n exterior thickness 200 { (-500,900) (4000,900) }\n  ${TWO}\n  door id=d at (${n.includes("2") ? 2900 : 500},900) width 900 on st6.landing${n}`,
-      "  height 3000\n",
-    );
   it("two landings: 1 and 2 as a person climbs, and the number is required", () => {
     expect(errorsOf(two(" 1"))).toEqual([]);
     expect(errorsOf(two(" 2"))).toEqual([]);
