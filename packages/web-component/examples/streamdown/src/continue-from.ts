@@ -393,11 +393,16 @@ export class Handoff {
   }
 }
 
+/** `text` in a code block whose fence is longer than any run of backticks inside it. */
+export function fenced(language: string, text: string): string {
+  let longest = 2;
+  for (const run of text.matchAll(/`+/g)) longest = Math.max(longest, run[0].length);
+  const ticks = "`".repeat(longest + 1);
+  return `${ticks}${language}\n${text.endsWith("\n") ? text : `${text}\n`}${ticks}\n`;
+}
+
 /** The request as text for a host that takes no context: everything the next editor needs, source included. */
 export function requestText(r: EditRequest): string {
-  let longest = 2;
-  for (const run of r.source.matchAll(/`+/g)) longest = Math.max(longest, run[0].length);
-  const ticks = "`".repeat(longest + 1);
   const list = (items: readonly string[], none: string) => (items.length ? items.map((i) => `- ${i}`) : [`- ${none}`]);
   const by = r.by.kind === "person" ? "a person" : `policy ${r.by.id} (${r.by.rule}; allowed by ${r.by.grantedBy})`;
   const { level, theme } = r.parent.options;
@@ -417,8 +422,6 @@ export function requestText(r: EditRequest): string {
     `Drawn with: ArchLang ${r.parent.compiler}${level === undefined ? "" : `, level ${level}`}${theme === undefined ? "" : `, theme ${theme}`}`,
     `Request: ${r.id}`,
     "",
-    `${ticks}arch`,
-    `${r.source.endsWith("\n") ? r.source : `${r.source}\n`}${ticks}`,
-    "",
+    fenced("arch", r.source),
   ].join("\n");
 }

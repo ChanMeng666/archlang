@@ -3,7 +3,7 @@
  * the calls that need something newer say so as data.
  *
  * The mock is the real core minus what this shim's release added to it: no `PNG_PREVIEW_WIDTH`,
- * no `isOptionalDepError`, no `diagnosticRule`, no reference by topic (`lookupReference`, `withSee`, AF43), no `edit` (AF13), no `diagnosticOverprint`, no `strictDiagnostics`, no `explainUnfixed`, no `intentScope` (AF31), a `planToJson` without
+ * no `isOptionalDepError`, no `diagnosticRule`, no reference by topic (`lookupReference`, `withSee`, AF43), no `edit` (AF13), no `describeRooms` or `describeKeys` (AF33), no `diagnosticOverprint`, no `strictDiagnostics`, no `explainUnfixed`, no `intentScope` (AF31), a `planToJson` without
  * per-storey `pages`, and an `ERROR_CATALOG` whose entries have no `fixed`. The removed exports are present as `undefined`, which is what an ESM namespace
  * yields for an export a module lacks (vitest would otherwise throw on reading a key its mock
  * factory did not return).
@@ -15,6 +15,7 @@ import { describe, expect, it, vi } from "vitest";
 import { JSON_PAGES_NEED_NEWER_CORE, PNG_NEEDS_NEWER_CORE } from "../src/server.js";
 import {
   EDIT_NEEDS_NEWER_CORE,
+  NARROWING_NEEDS_NEWER_CORE,
   PARSE_NEEDS_NEWER_CORE,
   REFERENCE_NEEDS_NEWER_CORE,
   REROLL_NEEDS_NEWER_CORE,
@@ -60,6 +61,9 @@ vi.mock("@chanmeng666/archlang", async (importOriginal) => {
     formatChecked: undefined,
     rerollChecked: undefined,
     edit: undefined,
+    describeRooms: undefined,
+    describeKeys: undefined,
+    unknownDescribeKey: undefined,
     lookupReference: undefined,
     REFERENCE_TOPICS: undefined,
     MAX_REFERENCE_TOPICS: undefined,
@@ -147,6 +151,18 @@ describe("the shim on a core older than its release", () => {
     });
     expect(out).not.toHaveProperty("source");
     expect(EDIT_NEEDS_NEWER_CORE).not.toMatch(/\d+\.\d+\.\d+/);
+  });
+
+  it("a narrowed describe says it needs a newer core; the whole one still works (AF33)", async () => {
+    const client = await connect();
+    // `level` too: this core's `describeLevel` can leave the lowest storey's zones on another.
+    for (const narrow of [{ room: "a" }, { level: 2 }, { select: "rooms" }])
+      expect(await call(client, "describe", { source: TWO_STOREY, ...narrow })).toMatchObject({
+        ok: false,
+        error_kind: "environment",
+        error: NARROWING_NEEDS_NEWER_CORE,
+      });
+    expect(NARROWING_NEEDS_NEWER_CORE).not.toMatch(/\d+\.\d+\.\d+/);
   });
 
   it("reroll says it needs a newer core, as data, and names no version", async () => {
