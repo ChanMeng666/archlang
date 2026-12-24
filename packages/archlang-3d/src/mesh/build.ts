@@ -3863,10 +3863,6 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
     const row = ledger.findIndex((a) => a.rule === "roof-flat-150");
     if (row >= 0) ledger.splice(row, 1);
   }
-  // Asked for, but the plan builds no roof: nothing is shown, so nothing is ledgered as shown.
-  const assumptions = nodes.some((n) => n.kind === "roof")
-    ? ledger
-    : ledger.filter((a) => a.rule !== ROOF_VIEW_SHOWN_RULE);
   const ground =
     declared === undefined
       ? land
@@ -3884,5 +3880,18 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
             land && capsOf,
           ),
         };
+  // An empty area is not drawn, and a house over no ground looks like one without a `ground` (card RM9.471).
+  if (declared !== undefined && ground.ground?.area?.indices.length === 0)
+    ledger.push({
+      kind: "site",
+      field: "ground_plane",
+      value: "not drawn: it could not be opened over what is below the ground",
+      provenance: "derived",
+      rule: "ground-plane-cut-unresolved",
+    });
+  // Asked for, but the plan builds no roof: nothing is shown, so nothing is ledgered as shown.
+  const assumptions = nodes.some((n) => n.kind === "roof")
+    ? ledger
+    : ledger.filter((a) => a.rule !== ROOF_VIEW_SHOWN_RULE);
   return { version: 0, kind: "mesh3d", name: scene.meta.name, assumptions, ...ground, nodes };
 }
