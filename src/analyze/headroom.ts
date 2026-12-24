@@ -78,13 +78,15 @@ import {
   dormered,
   joinedOf,
   seamsBetween,
+  type SharedSeam,
   type Outline,
   type PlanBox,
   type RoofLayers,
   settledOver,
+  underOf,
 } from "./carried-roof.js";
 import { area, charge, edges } from "./charged-slabs.js";
-import { dormerSeams, joinRoofs, type RoofMeeting, type RoofSeam } from "./roof-valleys.js";
+import { dormerSeams, joinRoofs, type RoofMeeting } from "./roof-valleys.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
 import { rectOf } from "./rooms.js";
 
@@ -261,12 +263,14 @@ interface Storey {
   patches: Patch[];
   /** Regions two patches share with positive area. */
   overlaps: Overlap[];
-  /** Where a wing's lining and the main roof's meet, or stand one above the other. */
-  seams: RoofSeam[];
+  /** Where a wing's lining and the main roof's meet, or stand one above the other; or one ends beside floor with no headroom. */
+  seams: SharedSeam[];
   /** Each wall's band as rings, with its box and whether it curves; then each void's rectangles. */
   cutters: Cutter[];
   /** Under carried roofs with a wing run in: the floor their surface is below, convex rings. */
   under?: Point[][];
+  /** That floor under the other carried roofs, where a seam of it is read. */
+  beside?: Point[][];
 }
 
 interface Cutter {
@@ -566,7 +570,9 @@ function carriedStorey(st: Storey, ir: ResolvedPlan, over: readonly CarriedRoof[
   charge(over.length);
   const patches: Patch[] = [];
   const under: Point[][] = [];
-  const seams: RoofSeam[] = [];
+  const seams: SharedSeam[] = [];
+  const shared = seamsBetween(over);
+  const beside = shared.some((s) => s.up) ? over.flatMap((c) => (joinedOf(c) ? [] : underOf(c, undefined))) : [];
   for (const c of over) {
     const joined = joinedOf(c);
     if (joined) {
@@ -584,9 +590,10 @@ function carriedStorey(st: Storey, ir: ResolvedPlan, over: readonly CarriedRoof[
     patches,
     // Two roofs over one floor, whichever part of either is over it.
     overlaps: sharedBoxes(over.map(({ box: [x0, y0, x1, y1] }) => ({ x0, y0, x1, y1 }))),
-    seams: [...seams, ...seamsBetween(over)],
+    seams: [...seams, ...shared],
     cutters: st.cutters,
     under,
+    beside,
   };
 }
 
@@ -713,7 +720,7 @@ function seamLines(
   lines: NonNullable<HeadroomMeasure["lines"]>,
 ) {
   charge(st.seams.length);
-  for (const { line, wing, main, rise } of st.seams) {
+  for (const { line, wing, main, rise, up } of st.seams) {
     const [a, b] = line;
     if (!meets([Math.min(a.x, b.x), Math.min(a.y, b.y), Math.max(a.x, b.x), Math.max(a.y, b.y)], box)) continue;
     const len = Math.hypot(b.x - a.x, b.y - a.y);
@@ -734,7 +741,7 @@ function seamLines(
       const [bw, bm] = [band(wing, rise[0], v), band(main, rise[1], v)];
       if (bw !== bm) differ.push([cuts[i]!, cuts[i + 1]!, Math.min(bw, bm), Math.max(bw, bm)]);
     }
-    if (differ.length === 0) continue;
+    if (differ.length === 0 && !up) continue;
     charge(5 * subs.reduce((n, { s }) => n + s.length, 0));
     const e = subs
       .flatMap(({ s }, i) => edges(s, i ? [] : cut, false))
@@ -749,6 +756,9 @@ function seamLines(
       });
     const cover = bothSides(e, e, cut.length + 1, 0);
     const point = (v: number): Point => ({ x: atDblDig(a.x + d.x * v), y: atDblDig(a.y + d.y * v) });
+    // Along an axis, from the lesser end: the headroom begins here.
+    if (up)
+      for (const [v0, v1] of meetIntervals(cover, [[0, len]])) lines.push({ t: 0, a: point(v0), b: point(v1), up });
     for (const [lo, hi, from, to] of differ)
       for (let i = from; i < to; i++)
         for (const [v0, v1] of meetIntervals(cover, [[lo, hi]])) {
@@ -911,11 +921,14 @@ function measureRoom(room: RRoom, st: Storey, over: readonly CarriedRoof[]): Hea
 
   // The floor a joined surface is below, which its seams have on one side too.
   charge(st.under?.length ?? 0);
-  const under = (st.under ?? []).flatMap((u) => {
-    const s = clipToConvex(ring, u, charge);
-    return s.length >= 3 && ringArea2(s) !== 0 ? [{ s }] : [];
-  });
-  seamLines(st, box, cut, [...subs, ...under], lines);
+  const inRoom = (rings: readonly Point[][] = []) =>
+    rings.flatMap((u) => {
+      const s = clipToConvex(ring, u, charge);
+      return s.length >= 3 && ringArea2(s) !== 0 ? [{ s }] : [];
+    });
+  const under = inRoom(st.under);
+  charge(st.beside?.length ?? 0);
+  seamLines(st, box, cut, [...subs, ...under, ...inRoom(st.beside)], lines);
   for (const [i, c] of over.entries()) if (c.bays && !joins[i]) baySides(c, ring, cut, cap, lines);
 
   // Under a carried roof: the floor of the boxes past its lines, and the lines, each read 1 mm inside the

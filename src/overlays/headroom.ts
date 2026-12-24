@@ -53,6 +53,7 @@ import { type Diagnostic, MAX_DIAGNOSTICS } from "../diagnostics.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
 import { headroomCaps, measureHeadroom, type HeadroomMeasure, type HeadroomOmitted } from "../analyze/headroom.js";
 import type { ResolvedPlan, RRoof, RRoom } from "../ir.js";
+import { type CarriedRoof, joinedOf } from "../analyze/carried-roof.js";
 import { roofValleys } from "../analyze/roof-valleys.js";
 import { isOpenAirForHeadroom } from "../analyze/rooms.js";
 import { ceilingOf } from "../ir/side-tables.js";
@@ -261,11 +262,19 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
     });
   });
   const share = MAX_HEADROOM_LABEL_WORK / storeys.length;
+  // Each storey's roofs as their wings leave them, read once.
+  const read = new Map<number, ReturnType<typeof roofValleys>["surfaces"]>();
+  const surfacesOn = (i: number): ReturnType<typeof roofValleys>["surfaces"] => {
+    const held = read.get(i) ?? roofValleys(irs[i]!).surfaces;
+    read.set(i, held);
+    return held;
+  };
   const ridges = irs.map((ir, i) => [
-    ...ridgesOf(ir),
+    ...ridgesOf(ir, surfacesOn(i)),
     ...carriedRidges(
       measured[i]!,
       ir.elements.filter((e): e is RRoom => e.kind === "room"),
+      surfacesOn,
     ),
   ]);
   return {
@@ -419,8 +428,7 @@ const ridgeOf = (surfaces: RRoof["surfaces"]): [Point, Point] | undefined =>
  * The ridge of every `ridge x|y` roof drawn on its own storey, including demolition work. A wing's ends at the
  * main roof, where its two valleys meet (`src/analyze/roof-valleys.ts`).
  */
-function ridgesOf(ir: ResolvedPlan): { a: Point; b: Point }[] {
-  const joined = roofValleys(ir).surfaces;
+function ridgesOf(ir: ResolvedPlan, joined: ReturnType<typeof roofValleys>["surfaces"]): { a: Point; b: Point }[] {
   return ir.elements.flatMap((e) => {
     const ridge =
       e.kind === "roof" && !(e as RRoof).hips ? ridgeOf(joined.get(e as RRoof) ?? (e as RRoof).surfaces) : undefined;
@@ -435,24 +443,37 @@ function ridgesOf(ir: ResolvedPlan): { a: Point; b: Point }[] {
  * covers its line by the even-odd rule, an edge on the line counting for the room on its greater side, so a
  * ridge along two rooms' shared edge is drawn once. It stops where the carried surface does, at the ring's
  * centreline box, not at the eaves outline its own storey draws it to: past that box the measurement has no surface.
+ * Over that box the ridge of each wing run into the roof (`joinedOf`) goes on to where its own storey ends it, at the
+ * main roof (`joined`, by storey).
  * A room past the measurement's budget is not read under a roof, so the work here is that of rooms the
- * measurement charged, one pass over each ring.
+ * measurement charged, one pass over each ring for the roof and one for each wing whose ridge reaches the room's box.
  */
-function carriedRidges(measured: readonly HeadroomMeasure[], rooms: readonly RRoom[]): { a: Point; b: Point }[] {
+function carriedRidges(
+  measured: readonly HeadroomMeasure[],
+  rooms: readonly RRoom[],
+  surfacesOn: (storey: number) => ReturnType<typeof roofValleys>["surfaces"],
+): { a: Point; b: Point }[] {
   const by = new Map<RRoof, { along: "x" | "y"; at: number; spans: [number, number][] }>();
   measured.forEach((m, k) => {
-    for (const { roof, box } of m.under ?? []) {
-      const ridge = ridgeOf(roof.surfaces);
+    const ring = roomRing(rooms[k]!);
+    const extent = boxOf(ring);
+    const over = (m.under ?? []).flatMap((c) => [
+      { roof: c.roof, box: c.box, ridge: ridgeOf(c.roof.surfaces) },
+      ...wingsIn(c).map((roof) => ({ roof, box: c.box, ridge: ridgeOf(surfacesOn(c.from).get(roof)) })),
+    ]);
+    for (const { roof, box, ridge } of over) {
       if (!ridge) continue;
       const [a, b] = ridge;
       const along = a.y === b.y ? "x" : a.x === b.x ? "y" : undefined;
       if (!along) continue;
       const across = along === "x" ? "y" : "x";
       const at = a[across];
+      // On the room's edge it may still be the room's.
+      if (at < (along === "x" ? extent.minY : extent.minX) || at > (along === "x" ? extent.maxY : extent.maxX))
+        continue;
       const ax = along === "x" ? 0 : 1;
       const lo = Math.max(Math.min(a[along], b[along]), box[ax]!);
       const hi = Math.min(Math.max(a[along], b[along]), box[ax + 2]!);
-      const ring = roomRing(rooms[k]!);
       const cuts: number[] = [];
       ring.forEach((p, i) => {
         const q = ring[(i + 1) % ring.length]!;
@@ -485,6 +506,11 @@ function carriedRidges(measured: readonly HeadroomMeasure[], rooms: readonly RRo
   }
   return out;
 }
+
+/** The wings run into a carried roof, as the measurement read them. */
+const wingsIn = (c: CarriedRoof): RRoof[] => [
+  ...new Set((joinedOf(c)?.faces ?? []).flatMap(({ of }) => (of === c.roof ? [] : [of]))),
+];
 
 /** The boxes of the ceiling linings that stay on the storey. */
 function ceilingBoxes(ir: ResolvedPlan): Box[] {

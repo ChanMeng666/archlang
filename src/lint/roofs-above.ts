@@ -5,10 +5,10 @@
  * import it.
  */
 
-import { carrier, floorPastRoofs, lowJunctions, type RoofLayers } from "../analyze/carried-roof.js";
+import { carrier, floorPastRoofs, lowJunctions, type RoofLayers, withWings } from "../analyze/carried-roof.js";
 import { type StairArrival, stairsUnderRoof } from "../analyze/stair-headroom.js";
 import { standingRoof } from "../elements/roof.js";
-import type { RoofReader, RoofsAbove } from "./context.js";
+import type { FloorUnderRoofs, RoofReader, RoofsAbove } from "./context.js";
 import { meterStorey, type StepStop } from "./plan-steps.js";
 
 export const roofsAbove: RoofReader = (levels, plan) => {
@@ -43,19 +43,32 @@ export const roofsAbove: RoofReader = (levels, plan) => {
       return result;
     };
   };
+  const floorOf = (record: FloorUnderRoofs): RoofsAbove["floor"] => {
+    let floor: FloorUnderRoofs | undefined;
+    const winged = (): FloorUnderRoofs => {
+      const layers = withWings(record.layers);
+      return layers === record.layers ? record : { layers, past: floorPastRoofs(layers), low: lowJunctions(layers) };
+    };
+    return () => {
+      if (!floor) {
+        const run = metered(winged);
+        floor = typeof run === "string" ? { ...record, stop: run } : run;
+      }
+      return floor;
+    };
+  };
   return (i) => {
     if (!read.has(i)) {
       const roofs = metered((): RoofsAbove | undefined => {
         const layers = onto(i);
-        return (
-          layers && {
-            layers,
-            past: floorPastRoofs(layers),
-            low: lowJunctions(layers),
-            levelOf: (c) => levels[c.from]!.level,
-            stairs: stairsOn(i, layers),
-          }
-        );
+        if (!layers) return undefined;
+        const record: FloorUnderRoofs = { layers, past: floorPastRoofs(layers), low: lowJunctions(layers) };
+        return {
+          layers,
+          floor: floorOf(record),
+          levelOf: (c) => levels[c.from]!.level,
+          stairs: stairsOn(i, layers),
+        };
       });
       read.set(i, roofs === "plan-budget" && !mayCarry(i) ? undefined : roofs);
     }
