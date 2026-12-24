@@ -81,7 +81,8 @@ const BASELINE: [string, string][] = [
   ["2529c5a94b356292bbe3b5f77fbd94631b0765561cc017743434e7058082a298", "examples/townhouse.arch"],
   // RM9.458: `depends` lists what a room in a `strip` reads (`on`, `params`); owner agreed 2026-12-24 (was adec7405)
   ["f04a006fb8fdc282128dbde843987d0b833d5a529344707690ad203954024109", "examples/transit-hall.arch"],
-  ["6d5968b404385c056178aad476d810dfaac95a69263663ef52f4b21b44826239", "examples/turning-stair.arch"],
+  // #2264: `stairs` landings gain `after_riser`, `level_mm`, `level_omitted`; owner agreed 2026-12-24 (was 6d5968b4)
+  ["c3d992e117cabdef9f4f27479af8c9ff8aa3da24f02daf362101d88f9ff56902", "examples/turning-stair.arch"],
   // RM9.299: fridge redrawn (was 2f57a225)
   ["b820e6b5dfc92957cdfae950be2447f894898326332fe6315d11eda29d89a106", "examples/two-bed.arch"],
   // RM9.299: fridge redrawn (was bb2b156a)
