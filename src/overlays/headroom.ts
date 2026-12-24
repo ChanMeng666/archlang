@@ -15,7 +15,8 @@
  * pen on `A-ROOF`, as an `edges` roof draws its hips without the option. It is a fact of the declared heights, so it
  * waits for the same opt-in (RM-D188), lining or no lining; no headroom label stands across it. On a storey above
  * that the roof is carried up to, it is drawn too, over the rooms read under that roof, and so is the ridge of a wing
- * whose roof runs into it, up to where its own storey ends it.
+ * whose roof runs into it, up to where its own storey ends it. It is drawn from inner wall face to inner wall face, and
+ * broken at every text and stair on the page (`src/overlays/ridge-line.ts`).
  *
  * Only the headroom lines, their labels and the ridges are drawn; nothing else moves. They are appended after every node
  * of a storey's Scene, once its page is laid out, so the page, the chrome and every other label stand
@@ -41,10 +42,13 @@
  * Bounded: the lines are what the measurement's step meter allowed (`src/analyze/headroom.ts`); more
  * than {@link MAX_HEADROOM_LINES} over the plan is one `E_DRAWING_LIMIT` before anything is drawn,
  * and the strokes and labels (at most one each per line, and one ridge per roof) join the drawing budget's estimate
- * (`drawBudgetDiagnostic`). Each label place tested is charged its reads against
+ * (`drawBudgetDiagnostic`). The pieces a text breaks a ridge into are known only once the page is drawn, so each past
+ * the first is taken from what the estimate left of the budget; a ridge with too little left is drawn whole, so no
+ * plan is refused for them. Each label place tested is charged its reads against
  * {@link MAX_HEADROOM_LABEL_WORK} (shared out by storey) before it is tested, as are the obstacles
  * gathered first (each wall band piece, an arc's tessellation piece by piece, and each node on the
- * page); past it the storey's later lines are drawn unlabelled. Every drawn point lies inside a room, at most
+ * page); past it the storey's later lines are drawn unlabelled. The ridges are cut last, with the reads the labels
+ * left, and past those drawn whole. Every drawn point lies inside a room, at most
  * 1 mm outside one (a 0.00 m line, drawn at its true place where the room stops that near it) or on a ridge
  * inside its roof's outline on its own storey, so inside the drawing's bounds and their margin.
  */
@@ -67,6 +71,7 @@ import { LABEL_CLEAR, labelPrim } from "../elements/route.js";
 import { primBBox, wallBands } from "../label-placement.js";
 import { segmentEntersRing } from "../label-fit.js";
 import { boxesMeet, symbolExtent, textBox, type Box } from "../text-layout.js";
+import { type Ridge, ridgeCutter } from "./ridge-line.js";
 import { inkWidth } from "../text-metrics.js";
 import { weightWidth, type LineType, type RenderSizes, type SceneNode } from "../scene.js";
 import { sheetText } from "../sheet-text.js";
@@ -279,10 +284,10 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
     ),
   ]);
   return {
-    // A stroke and at most one label per line; one stroke per ridge.
+    // A stroke and at most one label per line; one stroke per ridge, its further pieces out of `room`.
     units: ridges.reduce((n, r) => n + r.length, 2 * count),
     diagnostics,
-    draw: (i, scene) => {
+    draw: (i, scene, _onError, room) => {
       const ir = irs[i]!;
       const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
       const { theme, sizes } = scene;
@@ -354,8 +359,15 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
           });
         }
       });
-      for (const { a, b } of ridges[i]!)
-        nodes.push({ ...roofLine({ t: "line", a: { ...a }, b: { ...b } }, theme, sizes), overlay: true });
+      const cut = ridgeCutter(ir, scene.nodes, spend);
+      for (const ridge of ridges[i]!) {
+        let pieces = cut(ridge);
+        const more = (pieces?.length ?? 0) - 1;
+        if (more > 0 && !(room && room.units >= more)) pieces = undefined;
+        else if (more > 0) room!.units -= more;
+        for (const [a, b] of pieces ?? [[{ ...ridge.a }, { ...ridge.b }]])
+          nodes.push({ ...roofLine({ t: "line", a: a!, b: b! }, theme, sizes), overlay: true });
+      }
       for (const n of nodes) scene.nodes.push(n);
     },
   };
@@ -429,11 +441,25 @@ const ridgeOf = (surfaces: RRoof["surfaces"]): [Point, Point] | undefined =>
  * The ridge of every `ridge x|y` roof drawn on its own storey, including demolition work. A wing's ends at the
  * main roof, where its two valleys meet (`src/analyze/roof-valleys.ts`).
  */
-function ridgesOf(ir: ResolvedPlan, joined: ReturnType<typeof roofValleys>["surfaces"]): { a: Point; b: Point }[] {
+function ridgesOf(ir: ResolvedPlan, joined: ReturnType<typeof roofValleys>["surfaces"]): Ridge[] {
   return ir.elements.flatMap((e) => {
-    const ridge =
-      e.kind === "roof" && !(e as RRoof).hips ? ridgeOf(joined.get(e as RRoof) ?? (e as RRoof).surfaces) : undefined;
-    return ridge ? [{ a: ridge[0], b: ridge[1] }] : [];
+    if (e.kind !== "roof" || (e as RRoof).hips) return [];
+    const roof = e as RRoof;
+    const ridge = ridgeOf(joined.get(roof) ?? roof.surfaces);
+    if (!ridge) return [];
+    const [a, b] = ridge;
+    // The end a meeting moved is where the wing runs into the main roof.
+    const whole = ridgeOf(roof.surfaces)!;
+    const kept = (p: Point): boolean => whole.some((q) => q.x === p.x && q.y === p.y);
+    const meets = !kept(a) ? "a" : !kept(b) ? "b" : undefined;
+    return [
+      {
+        a,
+        b,
+        own: roof._follows === undefined ? {} : { follows: roof._follows },
+        ...(meets ? { meets } : {}),
+      },
+    ];
   });
 }
 

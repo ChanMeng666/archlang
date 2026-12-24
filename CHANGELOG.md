@@ -64,6 +64,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- With `--overlay headroom`, a roof's ridge now stops at the inner wall faces and leaves a gap for each text and stair it would cross, on the roof's own storey and in the attic above (card RM9.344). It used to run to the eaves or the wall centreline and through room names. A wall running along the ridge takes nothing from it.
 - The [examples page](https://archlang.uk/examples) now includes the text of distant drawings when you follow a link within the docs. Going forward to the page again keeps preview images lazy (RM9.488).
 - Card RM9.470: `lint()` stops comparing furniture piece by piece at a counted limit and says so in the coverage report (`furniture-budget`); 5,000 pieces stacked on one spot gave 12.5 million overlap warnings. Declared `clear` zones are measured much faster in crowded plans. In a room with an outline of its own, a suggested fixture that would block a basin, sink or WC is moved along its wall, as in a rectangular room. `door on w1 at 10% width 800 wall w1` is told that `on w1` already names the wall.
 - The hosted MCP viewer offers "Cancel the choice" only on the card where you pressed "Use this version". Opening a different plan in another chat in the same tab no longer shows a choice from the first chat. When a chat reuses a card without a new call ID, the note and copied request omit the old ID (RM9.487).
