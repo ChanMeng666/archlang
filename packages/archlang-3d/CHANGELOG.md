@@ -123,6 +123,12 @@
   argument to `walkBuilding(levels, height, mesh)` to respect refused threshold cuts too. On refusal,
   the mesh records the affected lower levels in the optional `blockedLandings` map.
   `validateScene3D` checks a door's `on` against the stair and landing on its own level (RM9.492).
+- A polygon roof that ends on a room boundary now competes with one spanning both rooms. The shared wall tops
+  follow the higher slope in either order. A pointed parapet leaves its terrace open. The flat roof stays
+  over the annexe walls when the room stops just short of them, without extending onto a parallel garden
+  wall behind them. The ledger records a lawn opened over just a stair landing. Stair and trim probes
+  read nearby gables in a row of houses. Stair sides, roof crossings,
+  chimney openings and local trim heights count their geometry work (RM9.499).
 - Leftovers of roofs, walls and surfaces in the preview (cards RM9.471 and RM9.493). A lawn or paving on a ground above
   the floor is open over a deck, a balcony or a yard that stays below it. The treads of a flight past the end of a wall
   carry the balustrade, also above the middle tread, where they had none. A wall that the wall above only laps goes up to
