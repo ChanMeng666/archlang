@@ -5,9 +5,10 @@
 import { DEFAULT_RULESET } from "@chanmeng666/archlang";
 import type { Mesh3D } from "../mesh/types.js";
 import { where } from "../mesh/extrude.js";
-import { rectPolygon, slabBottom } from "../mesh/slab.js";
+import { rectPolygon } from "../mesh/slab.js";
+import { clearLanding, slabBottom } from "../scene3d/slab-height.js";
 import { STAIR_DETAIL, stairRisers, winderSlabDepth } from "../mesh/stair.js";
-import { clearLanding, fromBelow, threshold, WALK_RADIUS_UM as RADIUS } from "../scene3d/landing-doors.js";
+import { fromBelow, threshold, WALK_RADIUS_UM as RADIUS } from "../scene3d/landing-doors.js";
 import type { Level, Opening, Polygon, Pt, Ring3, Stair } from "../scene3d/types.js";
 import type { Vec3 } from "./camera.js";
 import { stairPath } from "./walk-stair.js";

@@ -34,11 +34,8 @@ interface Read {
 export class SlabCuts {
   constructor(readonly curveTolMm = DEFAULT_CURVE_TOL_MM) {}
 
-  private arcPoints?: Set<string>;
-  /** Rebuild the index once per storey. Another floor can have a straight edge at the same coordinates. */
-  wallArcs(points?: readonly Pt[]): void {
-    this.arcPoints = points && this.charge(points.length) ? new Set(points.map((p) => p.join(","))) : undefined;
-  }
+  /** The current storey's wall samples, indexed lazily on its first partial cut. */
+  private arcIndex?: { samples: readonly Pt[]; points: Set<string> };
 
   /** How often {@link charge} has refused. */
   refused = 0;
@@ -117,7 +114,13 @@ export class SlabCuts {
    * charged first: every edge is read against every other to find the crossings, most of them by their boxes alone (so
    * eight count as one) and the rest in full ({@link PAIR_WORK}), then every stretch between crossings is read against the edges at its height.
    */
-  cut(poly: Polygon, region: readonly Polygon[], mode: "slab" | "roof" = "slab"): SlabSplit | null {
+  cut(poly: Polygon, region: readonly Polygon[], mode: "slab" | "roof" = "slab", samples?: readonly Pt[]): SlabSplit | null {
+    if (samples && samples !== this.arcIndex?.samples) {
+      if (!this.charge(samples.length)) return null;
+      const points = new Set<string>();
+      for (const p of samples) points.add(p.join(","));
+      this.arcIndex = { samples, points };
+    }
     const own = this.read(poly);
     const near = own && this.near(own, region);
     if (!near) return null;
@@ -128,6 +131,6 @@ export class SlabCuts {
     const count = crossingCount(poly, near.polys, most, (pairs) => this.charge(PAIR_WORK * pairs));
     const stretches = edges + 2 * count;
     if (!this.charge(stretches * (edges + Math.ceil(Math.sqrt(stretches))))) return null;
-    return cutUnder(poly, near.polys, mode, this.curveTolMm, this.arcPoints);
+    return cutUnder(poly, near.polys, mode, this.curveTolMm, samples && this.arcIndex?.points);
   }
 }

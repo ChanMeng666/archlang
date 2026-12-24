@@ -1,6 +1,6 @@
 /** Articulate the settled preview only. The authored cuts, trim, replay and export mesh stay fixed. */
 import { type Group, type Object3D, Vector3 } from "three";
-import { clearLanding } from "../scene3d/landing-doors.js";
+import { clearLanding } from "../scene3d/slab-height.js";
 import type { Storey } from "../scene3d/build.js";
 import type { Level, Opening, Pt } from "../scene3d/types.js";
 import type { Mesh3D } from "../mesh/types.js";

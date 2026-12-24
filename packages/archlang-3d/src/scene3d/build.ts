@@ -675,12 +675,16 @@ function levelOf(
     ownHeight(w, ir.storeyHeight) ? { heightAuthored: true } : {};
   // Save only the interior chord samples, never the endpoints shared with a straight run.
   // Every chord has one such point. Ownership visits the same arc on several rings.
-  const samples = new Map<string, Pt>();
+  const samples: Pt[] = [];
+  const seen = new Set<string>();
   const sample =
     hasAbove && tol !== DEFAULT_CURVE_TOL_MM
       ? (p: Point) => {
           const q = umPoint(p);
-          samples.set(q.join(","), q);
+          const key = q.join(",");
+          if (seen.has(key)) return;
+          seen.add(key);
+          samples.push(q);
         }
       : undefined;
   const { walls, openings, footprint } = wallsAndOpenings(ir, byId, tol, authored, mirroredDoors, sample);
@@ -790,7 +794,7 @@ function levelOf(
     // The storey's own `level … slab` (card RM6.1b); not written, no key.
     ...(slab !== undefined ? { slab: slabOf(s.level, slab, ledger) } : {}),
     footprint,
-    ...(samples.size ? { wallArcPoints: [...samples.values()] } : {}),
+    ...(samples.length ? { wallArcPoints: samples } : {}),
     floors,
     walls,
     ...(demolished.length > 0 ? { demolished } : {}),

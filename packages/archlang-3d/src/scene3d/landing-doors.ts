@@ -1,21 +1,14 @@
 /** A door belongs to the storey it is written on. Only its cut continues upstairs (RM9.481). */
 import type { RWall } from "@chanmeng666/archlang";
 import { RoofCuts, roofField, roofsOver, wallFollows } from "../mesh/roof.js";
-import { boxOf, planArea, type Rect, rectPolygon, slabBottom, slabPlan } from "../mesh/slab.js";
+import { boxOf, planArea, type Rect, rectPolygon, slabPlan } from "../mesh/slab.js";
+import { slabBottom } from "./slab-height.js";
 import { roundUm, um } from "../units.js";
 import type { Storey } from "./build.js";
 import type { Assumption, Level, Opening, Polygon, Pt, Ring3, StairLanding, Wall } from "./types.js";
 
 /** A cut without a second set of trim, leaf or floor-level passage. */
 export const fromBelow = (o: Opening): boolean => o.kind === "opening" && o.source.kind === "door";
-
-/** A low landing door needs no continuation. A taller one without a resolved
- * top was refused. Walking and proximity opening must agree on that distinction. */
-export function clearLanding(o: Opening, lower: Level, upper: Level | undefined): boolean {
-  return (
-    !!o.on && !o.on.slab && !!upper && (o.on.top !== undefined || o.head <= slabBottom(upper, lower) - lower.elevation)
-  );
-}
 
 /** Reuse the polygon, so the allowance's box table holds one entry per slot,
  * not one for every pair of doors along the wall. */

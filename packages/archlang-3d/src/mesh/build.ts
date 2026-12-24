@@ -108,6 +108,7 @@
  * The ground round the building is the viewer's, never a node (`GROUND_PLANE`, `materials.ts`); the
  * ledger says so.
  */
+import { SLAB_MM, slabBottom, slabTooThick } from "../scene3d/slab-height.js";
 import { fromBelow, threshold } from "../scene3d/landing-doors.js";
 import { outdoorReach } from "../scene3d/steps.js";
 import {
@@ -167,9 +168,6 @@ import {
   inRing,
   lessVoids,
   rectPolygon,
-  SLAB_MM,
-  slabBottom,
-  slabTooThick,
   type SlabSplit,
   slabRegion,
   slabPlan,
@@ -1477,7 +1475,6 @@ function levelNodes(
   const laidAbove = above && (ceiling > 0 || filled) ? (slabs[at + 1] as () => LaidSlab)() : undefined;
   const slabAbove = laidAbove?.foot ?? [];
   const { atSlab } = chimneys;
-  atSlab.wallArcs(lv.wallArcPoints);
   /**
    * A closed stack that the slab above was declared over and the roof left a part of: it stops whole. One side of it
    * alone would go up through the roof, open on the slab's side.
@@ -1515,10 +1512,15 @@ function levelNodes(
   // A narrow contact stops its own wall solid, but cannot lower the whole opening.
   const stopsHead = (x: Piece): boolean => x.stop && !x.graze;
   /** A plan cut along the slab's edge, `null` when it cannot be. */
-  const cutAtSlab = (p: Polygon, opening = false, region: readonly Polygon[] = slabAbove): Piece[] | null => {
-    const s = atSlab.cut(p, region);
+  const cutAtSlab = (
+    p: Polygon,
+    kind: "wall" | "column" | "opening" | "trim" = "wall",
+    region: readonly Polygon[] = slabAbove,
+  ): Piece[] | null => {
+    const samples = kind === "wall" || kind === "opening" ? lv.wallArcPoints : undefined;
+    const s = atSlab.cut(p, region, "slab", samples);
     if (!s) return null;
-    const partial = opening && s.clear.length > 0 && s.under.length > 0;
+    const partial = (kind === "opening" || kind === "trim") && s.clear.length > 0 && s.under.length > 0;
     if (partial && !atSlab.charge(s.under.length)) return null;
     const down: Piece[] = [];
     for (const poly of s.under) {
@@ -1535,7 +1537,7 @@ function levelNodes(
   /** {@link cutAtSlab} for the column `id`: whole when nothing reaches the slab, and, with a row, when it is not cut. */
   const splitAtSlab = (id: string, poly: Polygon): Piece[] => {
     const before = atSlab.refused;
-    const cut = ceiling <= 0 ? undefined : cutAtSlab(poly);
+    const cut = ceiling <= 0 ? undefined : cutAtSlab(poly, "column");
     if (cut === null) notCut("column", id, "slab", atSlab.refused !== before);
     return cut ?? [{ poly, stop: false }];
   };
@@ -1559,7 +1561,7 @@ function levelNodes(
     }
     if (!(under > FLOOR_OVERLAP_MIN_UM2)) return undefined;
     const body = w.body.map((p) => cutAtSlab(p));
-    const cuts = cut.map((o) => cutAtSlab({ outer: o.cut }, true));
+    const cuts = cut.map((o) => cutAtSlab({ outer: o.cut }, "opening"));
     const plan = w.footprint.map((p) => cutAtSlab(p));
     if ([...body, ...cuts, ...plan].some((p) => p === null)) return null;
     const stands = (ps: Array<Piece[] | null>): Piece[] => ps.flatMap((p) => p ?? []);
@@ -2507,7 +2509,7 @@ function levelNodes(
         if (area <= TOUCH_UM2) continue;
         if (!slab) return true;
         // Measure the union so adjacent fragments of one real contact stay together.
-        const pieces = cutAtSlab(p, true, region);
+        const pieces = cutAtSlab(p, "trim", region);
         if (!pieces) {
           fallback();
           return true;

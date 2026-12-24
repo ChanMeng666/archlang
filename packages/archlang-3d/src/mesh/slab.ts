@@ -18,31 +18,6 @@ import { DEFAULT_CURVE_TOL_MM } from "../curves.js";
 
 /** Micrometres in a millimetre. */
 const MM = 1000;
-export const SLAB_MM = 200;
-
-/**
- * A storey's slab thickness (µm): its own `level … slab` when the plan writes one (`Level.slab`,
- * card RM6.1b), else {@link SLAB_MM}, ledgered `slab-default-200`. Never guessed from anything else.
- */
-const slabUm = (lv: Pick<Level, "slab">): number => lv.slab ?? SLAB_MM * MM;
-
-type SlabLevel = Pick<Level, "slab" | "elevation">;
-
-/**
- * Whether a storey's authored slab reaches the floor of the storey below it (the core's
- * `slab-above-too-thick`: the storey below's height less this slab is not positive). Only an
- * authored slab: the default's 200 mm keeps the build it always had.
- */
-export const slabTooThick = (lv: SlabLevel, below: SlabLevel | undefined): boolean =>
-  below !== undefined && lv.slab !== undefined && lv.elevation - lv.slab - below.elevation <= 0;
-
-/**
- * A storey's slab underside (µm): `elevation − thickness`, except an authored slab that reaches the
- * storey below's floor ({@link slabTooThick}), which is laid down to that floor and no further
- * (ledgered `slab-above-too-thick`), so it never passes into the slab and storey below.
- */
-export const slabBottom = (lv: SlabLevel, below: SlabLevel | undefined): number =>
-  slabTooThick(lv, below) ? (below as SlabLevel).elevation : lv.elevation - slabUm(lv);
 
 /** An axis-aligned plan rectangle `[x0, y0, x1, y1]` (µm), x0 < x1, y0 < y1. */
 export type Rect = [number, number, number, number];
