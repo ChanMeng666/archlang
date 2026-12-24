@@ -602,6 +602,9 @@ function lineHead(tokens: Token[], i: number): number {
   return j;
 }
 
+/** The words of an opening's statement that a room's, a wall's or a category's name follows. */
+const NAMING = ["wall", "into", "between", "and"];
+
 /**
  * What the word at `offset` names when it is a reference to a room or a wall of this file, or null:
  * `rooms`; `walls` (a wall id or a category, the `wall <id|category>` clause); `on` (a wall, or a
@@ -630,14 +633,17 @@ function referenceSlot(
     case "into":
       return isIdentTok(tokens[anchor - 1], "swing") ? "rooms" : null;
     case "on":
-      // A door's `on` after its placement names a stair landing, not the wall it is in.
-      if (isIdentTok(head, "door"))
-        for (let i = anchor - 1; i > 0 && tokens[i]!.line === t.line; i--)
-          if (
-            ["on", "at", "between", "width"].some((w) => isIdentTok(tokens[i], w)) &&
-            tokens[i - 1]!.type !== "equals"
-          )
-            return "landings";
+      // A door's `on` after its placement names a stair landing, not the wall it is in. The walk back
+      // ends at the statement's own word: a line may hold several.
+      if (opening)
+        for (let i = anchor - 1, placed = false; i >= 0 && tokens[i]!.line === t.line; i--) {
+          const before = tokens[i - 1];
+          // A room, wall or category of such a name is a value, not a clause or a statement.
+          if (before?.type === "equals" || NAMING.some((w) => isIdentTok(before, w))) continue;
+          if (["door", "window", "opening"].some((w) => isIdentTok(tokens[i], w)))
+            return placed && isIdentTok(tokens[i], "door") ? "landings" : "on";
+          placed ||= ["on", "at", "between", "width"].some((w) => isIdentTok(tokens[i], w));
+        }
       return opening ? "on" : null;
     case "wall":
       return isIdentTok(tokens[anchor - 1], "against") || (opening && head !== t) ? "walls" : null;

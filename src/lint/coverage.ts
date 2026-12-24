@@ -201,7 +201,11 @@ export type LintSkipReason =
   /** The step-metered rules spent what one `lint()` run may over the storeys of a plan
    *  (`MAX_LINT_PLAN_STEPS`, `src/lint/plan-steps.ts`): what the rule had not yet read on the storey is not
    *  judged. Each rule it stopped has an entry of its own, which names the rule's `codes`. */
-  | "plan-budget";
+  | "plan-budget"
+  /** A door stands on a landing of one stair and another stair is on the storey: how high that one
+   *  stands against the landing is not worked out, so the door is judged against its own stair only
+   *  (`swing-over-stair`, `stair-side-entry`; RM9.480). */
+  | "landing-door";
 
 /** What each family checks, as the human coverage line names it. */
 export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
@@ -281,6 +285,7 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "front-budget": "too many fixtures, columns and walls on the storey to read what stands in front of each",
   "plan-budget":
     "the plan's storeys together take more steps to check than one run may, so what was not yet read there is not judged",
+  "landing-door": "a door on a stair landing is not compared with the storey's other stairs",
 };
 
 /**

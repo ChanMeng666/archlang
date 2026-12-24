@@ -2150,11 +2150,24 @@ doorway itself, counted from the landing.
   flight stands in, never into a store drawn under the landing, and the storey above is reached up the
   rest of the stair. `access.edges[]` repeats `on`. A walk through it starts at the foot of the first
   flight and leaves the steps out, as a walk from a stair on any storey does. No fact calls it step-free.
+  The way in is no wider than that flight: where the flight is the limit,
+  [`W_PATH_TOO_NARROW`](error-codes.md#w_path_too_narrow) names the stair.
 - A door from the landing into a room behind the wall joins that room to the stair's, but no walk is
   measured through it (`unmeasured`, `no_threshold`).
 
-The checks on what a leaf sweeps still read the door as one on the floor below the landing. The 3D preview, its sections and its elevations draw it too low, stopping
-under the storey above, and say so (`landing-door-stops-at-storey-top` in the ledger).
+`lint` reads the door on its landing:
+
+- [`W_SWING_OVER_STAIR`](error-codes.md#w_swing_over_stair) reports a leaf that sweeps a flight that
+  meets the landing, never the landing itself.
+- Furniture stands on the floor below, so no check compares it with the door. The door's leaf is compared
+  with the other doors on the same landing.
+- A written `head` is compared with a sloped roof and ceiling at the landing's height plus the `head`.
+- How another stair on the storey stands against the landing is not worked out, so the door is not
+  compared with it, and the [coverage report](analysis.md#coverage-what-lint-did-not-check) gives `landing-door`.
+
+Where the door's head passes the top of its own wall, the 3D preview, its sections and its elevations
+draw the door too low, stopping under the storey above, and say so (`landing-door-stops-at-storey-top`
+in the ledger).
 
 #### Door kinds (v1.25)
 

@@ -31,6 +31,7 @@
 
 import type { ElementKind, Point, VerticalDir } from "./ast.js";
 import type {
+  RDoor,
   RElevator,
   REscalator,
   ResolvedElement,
@@ -997,3 +998,9 @@ export function winderTreads(landing: RStairPiece, before: BBox, after: BBox): A
   }
   return out;
 }
+
+/** Do two doors stand on one level: both on the storey's floor, or both on one landing of one stair
+ *  (`door … on <stair>.landing`)? Leaves on different levels are not compared, nor is what stands on
+ *  the floor with a door that has an `on`. */
+export const sameStanding = (a: Pick<RDoor, "on">, b: Pick<RDoor, "on">): boolean =>
+  a.on?.stair === b.on?.stair && a.on?.landing === b.on?.landing;
