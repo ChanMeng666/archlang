@@ -161,7 +161,7 @@ number.
    by storey, text and occurrence, and lists keeps that broke, held while a target moved, healed,
    were added or were removed, each with its residual before and after (as built by the second change, a keep's
    targets are compared on its own storey, so an upper-storey keep is read like a ground-floor one;
-   `impact`'s `changed` and `held` are the lowest storey's, and `other_storeys` gives the others' since RM9.504); it reports
+   `impact`'s `changed` and `held` are the lowest storey's, and `other_storeys` gives those of the storeys above it); it reports
    `W_KEEP_VIOLATED` there rather than twice. The solver that would
    act on these facts stays an explicit transform (ADR 0006).
 

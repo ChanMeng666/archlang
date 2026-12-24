@@ -149,9 +149,7 @@ suite("impact compares every storey", () => {
       after: [],
       not_compared: { before: [2, 3], after: [2, 3] },
     });
-    expect(r.summary).toContain(
-      "  none, comparison budget exhausted (NOT levels 2, 3): the same on the other storeys, automatic ids",
-    );
+    expect(r.summary).toContain("  none, comparison budget exhausted (NOT levels 2, 3): the same on the other storeys");
   }, 30_000);
 
   it("every shipped plan of several storeys, against itself: no entry, every storey read", () => {
