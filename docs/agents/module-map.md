@@ -358,6 +358,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `compile-memo.ts` | `compile()`'s result memo, and `compileWithoutErrorCard`, the compile the playground's compiler chunk serves. Split out of `compile.ts` (card 3.19) so that `src/compile-path.ts` reaches the memo and the pipeline without the `onError… | none |
 | `compile-path.ts` | A build entry, not a package export (card RM0.7f): the values the playground's compiler chunk serves, `compileWithoutErrorCard` and `THEMES` (`playground/src/compiler.ts`, the compile worker's and the page's door, and the embed page's… | none |
 | `compile-uncached.ts` | `compileUncached`: one compile, uncached, with `onError: "svg"`'s error card: the pipeline's result ({@link compileUncachedWithoutErrorCard}, `pipeline.ts`), with the card drawn into `svg` when there is an error. `compile()`… | none |
+| `compile-walks.ts` | `compileWithWalks`, the playground's Paths layer (RM9.469): `compile(source, { overlays: ["circulation"] })` without the error card and `view`, as {@link compileWithoutErrorCard} is `compile()` without them. `src/describe-path.ts` serves… | none |
 | `compile-work.ts` | Work counters for one `compile()` drawing: how many geometric tests the costliest drawing loops made, as COUNTS (engineering-health EH2.14). The compile-side sibling of `LintWork` (`src/lint/work.ts`): an out-parameter handed down the one… | none |
 | `compile.ts` | `compile()`, the public entry point. Moved out of `src/index.ts` (card RM0.7f); its memo moved on to `compile-memo.ts` (card 3.19), beside `compileWithoutErrorCard`, the compile the playground's compiler chunk serves… | none |
 | `context-levels.ts` | The `archlang context --level` words and the starter's size cap. A leaf module (no imports) so the manifest can state the cap without importing the CLI; `src/cli/context-starter.ts` re-exports both. | none |
@@ -468,6 +469,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `text-metrics.ts` | The closed-form text widths in the tree: {@link textWidth}, the one shared estimate, and {@link inkWidth}, from the advances of the two faces a label is drawn in, for a test a label stands right up against. | none |
 | `text-safe.ts` | Output-text safety — the single place a string that came from user source is made safe to embed in a **container format**. | none |
 | `theme.ts` | Theme: colours, line-weight, and font for the rendered drawing. | none |
+| `to-scene.ts` | The package's `toScene`: {@link drawToScene} (`src/scene-build.ts`) with the circulation overlay's drawer handed in. A module of its own, so that a build entry which never draws the overlay (the playground's compiler chunk… | none |
 | `types.ts` | Public types for the ArchLang compiler. | none |
 | `unified-diff.ts` | A tiny, zero-dependency line-based unified diff (LCS backtrack + hunk grouping). | none |
 | `vertical.ts` | **Vertical circulation** as facts: the one place the shared semantics of `stair`, `elevator` and `escalator` live, so the three element modules, the nav grid, `lint` and `describe()` can never disagree about them. | none |

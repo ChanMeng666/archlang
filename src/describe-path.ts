@@ -6,6 +6,8 @@
  * 3D preview import) and the embed page never does. Each is imported from its declaring module, never
  * through `index.ts`.
  *
+ * `compileWithWalks` (RM9.469) draws the Paths layer, which only that page has.
+ *
  * As an entry of its own it gives `describe()`'s code chunks apart from what `compile()` reaches
  * (`src/compile-path.ts`), so the embed page, which only draws, loads none of it (`embedPathBudget`,
  * `playground/e2e/startup-chunks.baseline.json`). The page loads both on its first use, so
@@ -17,4 +19,5 @@
  * tarball (`files` in package.json). Nothing changes for a consumer of `dist/index.js`, which exports
  * the same values from the same code.
  */
+export { compileWithWalks } from "./compile-walks.js";
 export { describeLevel, describeWithoutClearHeights } from "./describe.js";

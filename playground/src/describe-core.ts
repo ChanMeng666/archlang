@@ -10,4 +10,4 @@
  * type refuses them). Read from the build entry itself (`archlang/describe-path`, vite.config.js),
  * since `dist/index.js` does not export it.
  */
-export { describeLevel, describeWithoutClearHeights as describe } from "archlang/describe-path";
+export { compileWithWalks, describeLevel, describeWithoutClearHeights as describe } from "archlang/describe-path";

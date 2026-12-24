@@ -17,9 +17,9 @@ const CACHE_MAX = 64;
 
 /**
  * `compile()` without the error card (card 3.19): `opts.onError` is ignored, so a plan with an
- * error has `svg === ""`; and without the headroom lines (RM9.74) or the WoFlV table (RM9.75): a
- * `"headroom"` or `"woflv"` overlay is dropped, as no page of the playground asks for either; and without the
- * deprecated axonometric (RM9.447): `opts.view` is dropped for the same reason, so the floor plan is
+ * error has `svg === ""`; and without `opts.overlays`, which are dropped: no page of the playground asks
+ * for the headroom lines (RM9.74) or the WoFlV table (RM9.75), and the Paths layer's circulation walks
+ * are `compileWithWalks`'s (`src/compile-walks.ts`, RM9.469); and without the deprecated axonometric (RM9.447): `opts.view` is dropped for the same reason, so the floor plan is
  * drawn. Every other field, and every result of a plan without an error, that overlay or `view`, is `compile()`'s. Not part of the package surface (`src/index.ts` does not export it): the
  * playground's compiler chunk serves it (`src/compile-path.ts`) so that chunk does not carry the
  * card's renderer and the catalogue's fix column, and the playground's embed, the one caller that
@@ -31,16 +31,9 @@ const CACHE_MAX = 64;
  */
 export function compileWithoutErrorCard(source: string, opts: CompileOptions = {}): CompileResult {
   const cardless =
-    opts.onError === undefined &&
-    opts.view === undefined &&
-    !opts.overlays?.some((o) => o === "headroom" || o === "woflv")
+    opts.onError === undefined && opts.view === undefined && opts.overlays === undefined
       ? opts
-      : {
-          ...opts,
-          onError: undefined,
-          view: undefined,
-          overlays: opts.overlays?.filter((o) => o !== "headroom" && o !== "woflv"),
-        };
+      : { ...opts, onError: undefined, view: undefined, overlays: undefined };
   return memoised(source, cardless, compileUncachedWithoutErrorCard);
 }
 

@@ -9,6 +9,7 @@
  * functions it calls.
  */
 import { renderCompileErrorSvg } from "./backends/error-svg.js";
+import { circulationOverlayNodes } from "./overlays/circulation.js";
 import { headroomLayer } from "./overlays/headroom.js";
 import { woflvTableLayer } from "./overlays/woflv-table.js";
 import type { CompileWork } from "./compile-work.js";
@@ -23,8 +24,8 @@ import { toIso } from "./view/iso.js";
  * `overlays: ["headroom"]`'s lines drawn over each storey's plan (RM9.74, `src/overlays/headroom.ts`;
  * drawn nowhere else either, and never over the deprecated `view`), and `overlays: ["woflv"]`'s table
  * after them (RM9.75, `src/overlays/woflv-table.ts`; likewise, and not with `drawingOnly`, which draws
- * no table). The deprecated `view`'s drawer is handed in from here too (RM9.447), so the compiler
- * chunk does not carry it.
+ * no table). The deprecated `view`'s drawer (RM9.447) and the circulation overlay's (RM9.469) are handed
+ * in from here too, so the compiler chunk carries neither.
  */
 export function compileUncached(source: string, opts: CompileOptions, work?: CompileWork): CompileResult {
   const layers = opts.view
@@ -35,7 +36,7 @@ export function compileUncached(source: string, opts: CompileOptions, work?: Com
         ...(opts.overlays?.includes("woflv") && !opts.drawingOnly ? [woflvTableLayer] : []),
       ];
   const layer = layers.length > 1 ? both(layers) : layers[0];
-  const result = compileUncachedWithoutErrorCard(source, opts, work, layer, toIso);
+  const result = compileUncachedWithoutErrorCard(source, opts, work, layer, toIso, circulationOverlayNodes);
   if (result.errors.length > 0 && opts.onError === "svg") {
     // Opt-in only: a broken plan yields a self-describing error card instead of
     // a blank. Default (no `onError`) leaves `svg === ""`, byte-identical to the

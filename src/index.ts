@@ -686,7 +686,7 @@ export type {
 // Scene IR (the backend-neutral drawing target) + its builder. Backends consume
 // a Scene: `toDxf(scene)` / `toPdf(scene)`; build one with `toScene(ir)` or read
 // `compile().scene`.
-export { toScene } from "./scene-build.js";
+export { toScene } from "./to-scene.js";
 // A dimension tick's half-length as a fraction of `scene.sizes.refDim`: an editor drawing over the
 // plan gives its own dimensions the drawing's ticks (ADR 0031, amendment 2026-12-04).
 export { DIM_TICK } from "./scene.js";

@@ -111,7 +111,8 @@ function keep(ir: ResolvedPlan, key: DrawKey, scene: SharedScene, used?: readonl
 
 /**
  * `toScene(ir, opts, runtime)`, drawn once per key. The result is the memo's own: read it, never
- * mutate it, never return it to a caller.
+ * mutate it, never return it to a caller. It is `scene-build.ts`'s `toScene`, which draws no
+ * circulation overlay: `lint()` asks for none.
  */
 export function memoScene(
   ir: ResolvedPlan,

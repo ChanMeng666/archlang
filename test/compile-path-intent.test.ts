@@ -58,6 +58,19 @@ describe("The opt-in fact readers stay off the compiler path", () => {
   });
 });
 
+describe("RM9.469: only the page's Paths layer draws the circulation overlay", () => {
+  // The embed page draws no walk, so its chunk, built from the compile path, holds neither the overlay's
+  // drawer nor the columns it goes round; the page takes both from the describe path.
+  const WALKS = ["src/overlays/circulation.ts", "src/analyze/circulation-overlay.ts", "src/analyze/column-parts.ts"];
+
+  it("the describe path reaches the overlay and the compile path does not", () => {
+    for (const f of WALKS) {
+      expect(reach("src/describe-path.ts"), f).toContain(f);
+      expect(reach("src/compile-path.ts"), f).not.toContain(f);
+    }
+  });
+});
+
 describe("RM9.285: compile() reaches the caption, never describe()", () => {
   // What only `describe()` runs: its assembly, and the analyses nothing else on the path reads.
   // The embed page draws and never describes, so its chunk, built from this path, holds none.
