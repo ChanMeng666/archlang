@@ -3,8 +3,8 @@
  * read on the storey where it arrives.
  *
  *  - `W_STAIR_PAST_ROOF`: the stair, or the void over it, goes more than 1 mm past a line where that roof meets
- *    this floor, the line `describe --facts headroom` names (and `W_ROOM_PAST_ROOF`, but where a wing's roof runs into
- *    that one, which only the other two read): there is no headroom there at all. The message says how far past. A stair and its void are one finding, and no fix is offered (where a stair goes is the author's).
+ *    this floor, the line `describe --facts headroom` names (and `W_ROOM_PAST_ROOF`), a wing's roof that
+ *    runs into that one included: there is no headroom there at all. The message says how far past. A stair and its void are one finding, and no fix is offered (where a stair goes is the author's).
  *  - `W_STAIR_HEADROOM_LOW`: otherwise, the roof's own height at its head, where the top step meets this floor,
  *    is below the ruleset's `stairHeadroomMm`. Under a roof that declares no lining the height is read to its
  *    outer surface, an upper limit, so a figure under the limit is under it for certain; a figure over it says

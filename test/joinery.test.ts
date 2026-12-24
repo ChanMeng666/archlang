@@ -467,6 +467,34 @@ describe("a curve tighter than half its wall is thick", () => {
     }
   });
 
+  it("does not cut a hole when both pairs of inner faces have crossed", () => {
+    for (const [w, h] of [
+      [180, 200],
+      [200, 180],
+      [300, 300],
+      [301, 301],
+    ] as const) {
+      const points = [P(0, 0), P(w, 0), P(w, h), P(0, h), P(0, 0)];
+      for (const pts of [points, [...points].reverse()]) {
+        const { outline } = join([{ thickness: 300, points: pts }]);
+        const hole = Math.max(0, w - 300) * Math.max(0, h - 300);
+        expect(outline).toHaveLength(hole ? 2 : 1);
+        expect(outline.reduce((n, l) => n + loopArea(l), 0)).toBe((w + 300) * (h + 300) - hole);
+      }
+    }
+  });
+
+  it("keeps a hole when only the arcs reach beyond the thickness", () => {
+    // The endpoints span 180 by 240, but the circle is 300 mm across.
+    const a = P(0, 0);
+    const b = P(180, 240);
+    const arc = arcFromChord(a, b, 150, "cw", false)!;
+    const back = arcFromChord(b, a, 150, "cw", false)!;
+    const { outline } = join([{ thickness: 250, points: [a, b, a], arcs: [arc, back] }]);
+    expect(outline).toHaveLength(2);
+    expect(insideAny(outline, P(90, 120))).toBe(false);
+  });
+
   it("and so does a straight ring narrower than its wall is thick", () => {
     const points = [P(0, 0), P(3000, 0), P(3000, 150), P(0, 150), P(0, 0)];
     for (const pts of [points, [...points].reverse()]) {

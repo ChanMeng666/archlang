@@ -44,6 +44,27 @@ suite("the reported plan (issue #370, a)", () => {
     expect(totals(REPRO).gross_internal_area_omitted).toBe("no-closed-exterior-ring");
   });
 
+  it("two points and close leave the same free ends, even when every wall says close", () => {
+    const split = (gap: number, close: string) =>
+      plan(`  wall exterior thickness 200 { (0,0) (6000,0) ${close} }
+  wall exterior thickness 200 { (6000,0) (6000,2000) ${close} }
+  wall exterior thickness 200 { (6000,${2000 + gap}) (6000,4000) ${close} }
+  wall exterior thickness 200 { (6000,4000) (0,4000) ${close} }
+  wall exterior thickness 200 { (0,4000) (0,0) ${close} }
+${ROOM}`);
+    for (const close of ["", "close"]) {
+      const open = split(1000, close);
+      const [d] = found(open);
+      expect(d?.message).toContain("1000 mm apart");
+      const bridge = /`(wall exterior [^`]+)`/.exec(d!.hints![0]!)![1]!;
+      expect(found(open.replace(ROOM, `${bridge}\n${ROOM}`))).toEqual([]);
+      expect(count(split(300, close), "W_WALL_END_SHORT")).toBe(1);
+      expect(found(split(300, close))).toEqual([]);
+      expect(found(split(301, close))).toHaveLength(1);
+      expect(found(split(200, close))).toEqual([]);
+    }
+  });
+
   it("the closed twin is silent and reports the area", () => {
     const src = plan(`${CLOSED}\n${ROOM}\n  door on w at 3000 width 900 swing inward`);
     expect(found(src)).toEqual([]);

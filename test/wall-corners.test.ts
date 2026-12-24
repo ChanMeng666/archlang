@@ -680,14 +680,23 @@ describe("the sheet and the warnings read the same corner", () => {
     }
   });
 
-  it("a slit beside a corner is named by its drawn width", () => {
-    const src = (x: number): string =>
-      `plan "slit" {\n  units mm\n  wall id=h exterior thickness 300 { (0,0) (4000,0) }\n  wall id=v exterior thickness 100 { (4000,0) (4000,3000) }\n  wall id=c exterior thickness 100 { (${x},0) (8000,0) (8000,3000) (4000,3000) }\n}\n`;
+  it.each([
+    ["without close", ""],
+    ["with close", " close"],
+  ] as const)("a slit beside unequal walls %s is named by its drawn width", (_name, close) => {
+    const src = (x: number): string => `plan "slit" {
+  units mm
+  wall id=h exterior thickness 300 { (0,0) (4000,0)${close} }
+  wall id=v exterior thickness 100 { (4000,0) (4000,3000)${close} }
+  wall id=c exterior thickness 100 { (${x},0) (8000,0) (8000,3000) (4000,3000) }
+}
+`;
     const short = (x: number): string[] =>
       lint(src(x))
         .filter((d) => d.code === "W_WALL_END_SHORT")
         .map((d) => d.message);
-    // The thick wall's drawn end stands at 4050 and the third wall's at x - 50.
+    // The mitre ends at 4000 + 50. The third wall's cap starts at x - 50.
+    // A square cap on the thick wall would reach 4150 and hide the 80 mm slit.
     expect(short(4180)).toEqual([expect.stringContaining("ends 80 mm short")]);
     expect(short(4100)).toEqual([]);
   });

@@ -34,7 +34,7 @@
  * and no room bordering its empty floor is a sealed pocket (a duct, a spandrel behind a curved
  * wall), not floor anyone forgot: it is not reported. Floor under an `outdoor` surface, a `void`
  * or a stair, lift or escalator is assigned, though it is no room; so is the floor past the line where the
- * roof of a storey below meets this one, which has no headroom (`floorPastRoofs`,
+ * roof of a storey below meets this one, a wing's that runs into it included, which has no headroom (`floorPastRoofs`,
  * `src/analyze/carried-roof.ts`). `W_ROOM_OUTSIDE_SHELL` judges
  * only a room most of whose floor (an exact area) lies inside walled faces: anything else (no
  * closed face at all, a column ring or a closed WC box beside the room, a shell left open at its
@@ -845,10 +845,12 @@ function nonRoomCover(ctx: LintContext): FaceRoom[] {
   }
   // Floor past the line where the roof of a storey below meets this one: no headroom, so no room's to claim.
   const roofs = ctx.building.roofs?.();
-  if (roofs && typeof roofs !== "string")
+  if (roofs && typeof roofs !== "string") {
+    const { past, low } = roofs.floor();
     // Another roof over all of it: a room's to claim, like any floor.
-    for (const [[x0, y0, x1, y1], except] of [...roofs.past, ...roofs.low])
+    for (const [[x0, y0, x1, y1], except] of [...past, ...low])
       if (except !== "covered") out.push({ id: "", at: { x: x0, y: y0 }, size: { w: x1 - x0, h: y1 - y0 }, except });
+  }
   return out;
 }
 
@@ -979,6 +981,8 @@ export const floorUnassigned: LintRule = {
       ctx.skip(roofs === "budget" ? "roof-line-budget" : roofs);
       return [];
     }
+    const stop = roofs?.floor().stop;
+    if (stop) ctx.skip(stop === "budget" ? "roof-line-budget" : stop);
     // Reported in SOURCE order of the element each warning sits on (a bordering room, else a
     // wall round the face), never the outline's order, which follows coordinates and so moves
     // under a turn or a mirror of the plan. Ties keep the measured areas' order.
