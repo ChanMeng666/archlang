@@ -45,7 +45,8 @@ import { RING_READS_PER_STEP, pointInPolygon, polygonsOverlap } from "../geometr
 import { atDblDig, fmtMessage } from "../num-format.js";
 import { dashedPattern } from "./glyph-lib.js";
 import { planeOf, zAt } from "../geometry/roof-plane.js";
-import { ROOF_LAYER, isClause } from "./roof.js";
+import { isClause } from "../clause-order.js";
+import { ROOF_LAYER } from "./roof.js";
 import { parseWallStatus } from "./wall.js";
 
 /** How often a window reads a ring at most: its host and face found, the plane's two passes, the fit. */

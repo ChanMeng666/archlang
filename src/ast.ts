@@ -903,6 +903,10 @@ export interface RoofNode extends NodeBase {
    * side. Absent = the outline alone, as before. Data only: they draw nothing.
    */
   slope?: RoofSlope;
+  /** `eaves <mm>` after the outline, with neither {@link slope} nor {@link edges}: a flat roof's top (card RM9.464). */
+  eaves?: Expr;
+  /** The `eaves` clause, word to value, for its `E_HEIGHT_RANGE`. */
+  eavesSpan?: Span;
   /**
    * The faces of a roof by edge (card RM9.140, `edges eave|verge|wall … pitch <deg>
    * [eaves <mm>]`): one word per written point, edge `i` running from point `i` to `i + 1`. Absent =

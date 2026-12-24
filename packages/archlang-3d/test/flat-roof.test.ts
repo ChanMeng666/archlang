@@ -83,6 +83,230 @@ const plan = (body: string, upper = "") =>
   `plan "Flat" { units mm\n level 1 "Ground floor" height 2600 {\n ${body}\n }\n ${upper} }`;
 const hole = 720 * 720;
 
+describe("a flat roof with a written height (RM9.464)", () => {
+  const ring = (id: string, x: number, h = "") =>
+    `wall id=${id} exterior thickness 300 ${h} { (${x},0) (${x + 6000},0) (${x + 6000},5000) (${x},5000) close }
+    room id=r_${id} at (${x},0) size 6000x5000 label "R ${id}" uses garage`;
+  const inside = (x: number, tail = "") =>
+    `roof polygon (${x + 150},150) (${x + 5850},150) (${x + 5850},4850) (${x + 150},4850) ${tail}`;
+  const walls = ring("g", 0, "height 4000");
+  /** The roof's nodes without what names their height in the ledger. */
+  const nodes = (source: string) => built(source).mesh.nodes;
+  const roofSpan = (body: string) => span(built(plan(body)).mesh, "L1/roof:roof_1");
+
+  it("has its top there behind a parapet, which keeps the wall's own height (#2062)", () => {
+    const { mesh, scene, area } = built(plan(`${walls}\n${inside(0, "eaves 3700")}`));
+    expect(scene.levels[0]?.roofs[0]).toMatchObject({ form: "flat", top: 3_700_000 });
+    expect(span(mesh, "L1/roof:roof_1")).toEqual([3550, 3700]);
+    expect(span(mesh, "L1/wall:g")).toEqual([0, 4000]);
+    expect(area).toBeCloseTo(5700 * 4700, 3);
+    expect(flush(mesh)).toBe(0);
+    expect(rows(mesh, "roof-flat-height")).toMatchObject([
+      { id: "roof_1", value: { bottom: 3550, from: "written top", top: 3700, slab: 150 } },
+    ]);
+    // Without the clause it lies at the storey height, as before.
+    const bare = built(plan(`${walls}\n${inside(0)}`));
+    expect(bare.scene.levels[0]?.roofs[0]).not.toHaveProperty("top");
+    expect(span(bare.mesh, "L1/roof:roof_1")).toEqual([2600, 2750]);
+  });
+
+  it("the height an unwritten roof has, written, builds the same roof; and it is the low side of a pitch 1", () => {
+    for (const roof of ["roof overhang 500", inside(0)])
+      expect(nodes(plan(`${ring("g", 0)}\n${roof} eaves 2750`))).toEqual(nodes(plan(`${ring("g", 0)}\n${roof}`)));
+    const mono = built(plan(`${walls}\n${inside(0, "rise up pitch 1 eaves 3700")}`));
+    expect(mono.hit(3000, 4849)).toBeCloseTo(3700, 0);
+  });
+
+  it("follows every written number: above, at and below the walls' top and the storey height", () => {
+    for (const top of [100, 2000, 2600, 2750, 3999.5, 4000, 4000.5, 4150, 4500, 100000]) {
+      expect(roofSpan(`${walls}\n${inside(0, `eaves ${top}`)}`)).toEqual([top - 150, top]);
+      expect(roofSpan(`${walls}\nroof overhang 500 eaves ${top}`)[1]).toBe(top);
+    }
+  });
+
+  it("a higher wall goes through it, and walls and posts keep their own height under or over it", () => {
+    const through = (body: string) => {
+      const { mesh } = built(plan(body));
+      return [span(mesh, "L1/wall:g")[1], rows(mesh, "wall-through-roof").length];
+    };
+    expect(through(`${walls}\nroof overhang 500 eaves 3700`)).toEqual([4000, 1]);
+    expect(through(`${walls}\nroof overhang 500 eaves 4150`)).toEqual([4000, 0]);
+    // Without a height of its own a wall stands to its storey's, where a pitched roof would take it along.
+    expect(through(`${ring("g", 0)}\nroof overhang 500 eaves 3000`)).toEqual([2600, 0]);
+    expect(through(`${ring("g", 0)}\nroof overhang 500 eaves 2400`)).toEqual([2600, 1]);
+    const post = built(
+      plan(`${ring("g", 0)}\ncolumn id=p at (8000,500) size 120x120
+      roof polygon (6150,0) (8650,0) (8650,5000) (6150,5000) eaves 2400`),
+    );
+    expect(span(post.mesh, "L1/column:p")).toEqual([0, 2600]);
+    expect(span(post.mesh, "L1/roof:roof_1")).toEqual([2250, 2400]);
+  });
+
+  it("is opened by a chimney, and keeps an outline that turns in and a ring left open", () => {
+    const stack =
+      "wall id=c partition thickness 120 height 5000 { (3000,2000) (3600,2000) (3600,2600) (3000,2600) close }";
+    const { mesh, hit } = built(plan(`${walls}\n${stack}\n${inside(0, "eaves 3700")}`));
+    expect(rows(mesh, "roof-opened-for-chimney")).toHaveLength(1);
+    expect(hit(3300, 2300)).toBeUndefined();
+    expect(hit(1000, 1000)).toBeCloseTo(3700, 3);
+    const bent = `wall id=g exterior thickness 300 height 4000 { (0,0) (6000,0) (6000,5000) (3000,5000) (3000,3000) (0,3000) close }
+      room id=a at (0,0) size 6000x3000 label "A" uses garage
+      roof polygon (150,150) (5850,150) (5850,4850) (3150,4850) (3150,2850) (150,2850) eaves 3700`;
+    expect(roofSpan(bent)).toEqual([3550, 3700]);
+    expect(built(plan(bent)).hit(1000, 4000)).toBeUndefined();
+    const open = `wall id=g exterior thickness 300 height 4000 { (6000,5000) (0,5000) (0,0) (6000,0) }
+      room id=a at (0,0) size 6000x5000 label "A" uses garage\n${inside(0, "eaves 3700")}`;
+    expect(roofSpan(open)).toEqual([3550, 3700]);
+  });
+
+  it("stands beside a pitched roof, and each storey's is measured from its own floor", () => {
+    const wing = ring("w", 6000);
+    const beside = built(
+      plan(`${ring("g", 0)}\n${wing}\nroof overhang 400 wall g ridge y pitch 30 eaves 2600
+      roof polygon (6550,150) (11850,150) (11850,4850) (6550,4850) eaves 2900`),
+    );
+    expect(span(beside.mesh, "L1/roof:roof_2")).toEqual([2750, 2900]);
+    expect(beside.scene.levels[0]?.roofs[0]).not.toHaveProperty("top");
+    const two = built(
+      plan(
+        `${ring("g", 0)}\n${wing}\n${inside(6000, "eaves 2500")}`,
+        `level 2 "Upper" height 2700 {\n${ring("u", 0, "height 3300")}\n${inside(0, "eaves 3000")}\n}`,
+      ),
+    );
+    expect(span(two.mesh, "L1/roof:roof_1")).toEqual([2350, 2500]);
+    expect(span(two.mesh, "L2/roof:roof_1")).toEqual([2600 + 2850, 2600 + 3000]);
+  });
+
+  it("is as high turned and mirrored", () => {
+    const source = plan(`${walls}\n${inside(0, "eaves 3700")}`).replace(/ room [^\n]*/g, "");
+    for (const turn of [
+      (x: number, y: number) => [-x, y] as const,
+      (x: number, y: number) => [x, -y] as const,
+      (x: number, y: number) => [-y, x] as const,
+    ])
+      expect(span(built(turnedBy(source, turn)).mesh, "L1/roof:roof_1")).toEqual([3550, 3700]);
+  });
+
+  it("section, elevation and roof plan have the new height", async () => {
+    const cut = (tail: string) =>
+      plan(`${ring("g", 0)}\nroof overhang 500 ${tail}`, "section A (3000,-1500)->(3000,6500) look east");
+    const texts = async (source: string, ask: Parameters<typeof drawView>[1]) => {
+      const view = await drawView(source, ask);
+      if (!view.ok) throw new Error(view.refusal.message);
+      return view.svg;
+    };
+    for (const ask of [{ kind: "section" }, { kind: "elevation", side: "bottom" }] as const) {
+      expect(await texts(cut(""), ask)).toContain("+2.750");
+      const high = await texts(cut("eaves 3100"), ask);
+      expect(high).toContain("+3.100");
+      expect(high).not.toContain("+2.750");
+      expect(await texts(cut("eaves 2750"), ask)).toBe(await texts(cut(""), ask));
+    }
+    // A roof plan needs a pitched roof somewhere. The flat one is an outline there, and its note gives the level.
+    const roofs = (tail: string) =>
+      plan(
+        `${ring("g", 0)}`,
+        `level 2 "Upper" height 2700 {\n${ring("g", 0)}\n${ring("w", 6000)}
+        roof overhang 400 wall g ridge y pitch 30 eaves 2600\n${inside(6400, tail)}\n}`,
+      );
+    const says = "Roof roof_2 is flat, its top at +5.500: its outline only, and it hides nothing.";
+    const declared = "Roof roof_2 declares no planes: its outline only, with no fall or level, and it hides nothing.";
+    const [bare, high] = [
+      await texts(roofs(""), { kind: "roof-plan" }),
+      await texts(roofs("eaves 2900"), { kind: "roof-plan" }),
+    ];
+    expect(high).toContain(says);
+    expect(high).not.toContain(declared);
+    expect(bare).toContain(declared);
+  });
+
+  it("says it is written, not assumed", () => {
+    const flat = (tail: string) => {
+      const { levels, meta } = sceneOf(plan(`${walls}\n${inside(0, tail)}`));
+      return [levels[0]?.roofs[0]?.provenance, meta.assumptions.filter((a) => a.kind === "roof")];
+    };
+    expect(flat("eaves 3700")).toEqual([
+      "authored",
+      [
+        {
+          kind: "roof",
+          id: "roof_1",
+          field: "form",
+          value: { form: "flat", top_mm: 3700 },
+          provenance: "authored",
+          rule: "roof-flat-written",
+        },
+      ],
+    ]);
+    expect(flat("")).toMatchObject(["default", [{ provenance: "default", rule: "roof-default-flat" }]]);
+  });
+
+  it("a row names the walls and posts that end below it, and the sheet says so", async () => {
+    const gap = (body: string, upper = "") =>
+      rows(built(plan(body, upper && `level 2 "Upper" height 2700 {\n${upper}\n}`)).mesh, "roof-flat-gap").map(
+        (a) => a.value,
+      );
+    const low = ring("g", 0);
+    const over = (top: number) => `${low}\nroof overhang 500 eaves ${top}`;
+    expect(gap(over(3700))).toEqual([{ gap: 950, walls: ["g"] }]);
+    expect(gap(`${low}\n${inside(0, "eaves 3700")}`)).toEqual([{ gap: 950, walls: ["g"] }]); // along its inner faces
+    expect(gap(over(2752))).toEqual([{ gap: 2, walls: ["g"] }]);
+    for (const top of [2400, 2750, 2751]) expect(gap(over(top))).toEqual([]);
+    expect(gap(`${low}\nroof overhang 500`)).toEqual([]);
+    // Behind a parapet: a partition as low as the plan writes it is no gap, one left to the storey is.
+    const inner = (h: string) =>
+      `${walls}\nwall id=p partition thickness 100 ${h} { (3000,150) (3000,4850) }\n${inside(0, "eaves 3700")}`;
+    expect(gap(inner("height 2100"))).toEqual([]);
+    expect(gap(inner(""))).toEqual([{ gap: 950, walls: ["p"] }]);
+    const post = `${low}\ncolumn id=c at (8000,500) size 120x120
+      roof polygon (6150,0) (8650,0) (8650,5000) (6150,5000) eaves 3000`;
+    expect(gap(post)).toEqual([{ gap: 250, walls: ["g"], columns: ["c"] }]);
+    // The wall beside it has a storey on it: the house goes on there.
+    const beside = `${low}\n${ring("w", 6000, "height 4850")}\n${inside(6000, "eaves 5000")}`;
+    expect(gap(beside, low)).toEqual([]);
+    expect(gap(beside)).toEqual([{ gap: 2250, walls: ["g"] }]);
+    const note = async (body: string) => {
+      const view = await drawView(plan(body), { kind: "elevation", side: "bottom" });
+      if (!view.ok) throw new Error(view.refusal.message);
+      return view.svg.includes("stands clear of walls or posts under it, by up to 950 mm (roofs: 1).");
+    };
+    expect(await note(over(3700))).toBe(true);
+    expect(await note(over(2750))).toBe(false);
+  });
+
+  it("a row says where it lies in a storey above", () => {
+    const into = (top: number, x = 0) =>
+      rows(
+        built(
+          plan(
+            `${ring("g", 0, "height 4850")}\n${ring("w", 6000, "height 4850")}\n${inside(x, `eaves ${top}`)}`,
+            `level 2 "Upper" height 2700 {\n${ring("u", 0)}\n}\nlevel 3 "Top" height 2700 {\n${ring("t", 0)}\n}`,
+          ),
+        ).mesh,
+        "roof-over-storey-above-not-read",
+      ).map((a) => [a.id, a.field]);
+    expect(into(5000)).toEqual([["roof_1", "over(L2)"]]);
+    expect(into(5500)).toEqual([
+      ["roof_1", "over(L2)"],
+      ["roof_1", "over(L3)"],
+    ]);
+    expect(into(2600)).toEqual([]); // flush with the floor above
+    expect(into(2601)).toHaveLength(1);
+    expect(into(5000, 6000)).toEqual([]); // beside it
+  });
+
+  it("the scene refuses a written top on a pitched roof, and one that is no height", () => {
+    const scene = sceneOf(plan(`${walls}\n${inside(0, "rise up pitch 1 eaves 3700")}`));
+    const withTop = (top: number) => {
+      const copy = structuredClone(scene);
+      copy.levels[0]!.roofs[0]!.top = top;
+      return validateScene3D(copy).map((i) => i.path);
+    };
+    expect(withTop(3_700_000)).toEqual(["/levels/0/roofs/0/top"]);
+    expect(withTop(0)).toContain("/levels/0/roofs/0/top");
+  });
+});
+
 describe("a flat roof lies on what carries it", () => {
   it("lays `roof overhang` on its wall ring, the chimney going through (#2062)", () => {
     const { mesh, scene, hit, area } = built(plan(`${house}\n${chimney}\nroof overhang 500 wall shell`));

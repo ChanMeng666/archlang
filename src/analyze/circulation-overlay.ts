@@ -134,7 +134,9 @@ export function computeCirculationOverlay(
   const landed = access.hasEntrance ? [] : landedOn(arrivals, rooms);
   if (rooms.length === 0 || (!access.hasEntrance && landed.length === 0)) return null; // buildNav's "none", before any copy
   const o = extentOrigin(rooms);
-  const doorAt = access.hasEntrance ? [...doors, ...openings].find((d) => d.id === access.entrances[0])?.at : null;
+  const first = access.hasEntrance ? [...doors, ...openings].find((d) => d.id === access.entrances[0]) : null;
+  // From a door on a stair landing the walk starts at the foot of the stair, as it does from a shaft.
+  const doorAt = first === null || (first?.kind === "door" && first._foot) ? null : first?.at;
   ({ rooms, walls, doors, openings, furniture, verticals, voids } = toExtentFrame(o, {
     rooms,
     walls,

@@ -685,6 +685,13 @@ function notesOf(
       zh: `未画室外地面线及以下的室外踏步（${flights} 处）。`,
       en: `Not drawn: treads of outside steps at or below the ground line (flights: ${flights}).`,
     });
+  const gaps = of("roof-flat-gap").map((a) => (a.value as { gap: number }).gap);
+  const most = Math.max(0, ...gaps);
+  if (most > 0)
+    out.push({
+      zh: `写了高度的平屋面高出其下的墙或柱，最多空 ${Math.round(most)} mm（${gaps.length} 处）。`,
+      en: `A flat roof with a written height stands clear of walls or posts under it, by up to ${Math.round(most)} mm (roofs: ${gaps.length}).`,
+    });
   const assumed = of("roof-default-footprint")[0];
   if (assumed?.value === OUTLINED_ROOF)
     out.push({

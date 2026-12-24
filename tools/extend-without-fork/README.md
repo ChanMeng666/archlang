@@ -1,8 +1,7 @@
 # extend-without-fork
 
-Small programs that build on ArchLang from outside the repository: no fork, no edit to the
-compiler, and no import from anywhere but the package root (`author_check.mjs` also imports its
-sibling `installed_proof.mjs`, and `preview.mjs` its sibling `survey_marker.mjs`). The page that walks through them is
+These programs use ArchLang from outside the repository. They import the package root,
+Node modules and the companion files named below. The page that walks through them is
 [Packages built on ArchLang](../../docs-site/extend.md) (published at https://archlang.uk/extend).
 
 For strict TypeScript, [build the desk and hand it to a separate receiver](strict/README.md).
@@ -28,6 +27,7 @@ node installed_proof.mjs
 | `engine_facts.mjs` | The facts a layout engine reads, per storey, as JSON: rooms, walls, doors with their swing, windows with their sill, furniture footprints and the fixed points the language has, from `describe()` and `resolvePlan()` |
 | `installed_proof.mjs` | A local check of a plugin's error, vertices, structural diff, impact, unknown reads, lock and Plan JSON loss |
 | `author_check.mjs` | [Check your element](#check-your-element) using your own plans and `installed_proof.mjs` |
+| `symbol_cases.mjs` | [Test a symbol](#test-a-symbol) with the same checks, independent vertices and a parameter edit |
 | `receiver_install.mjs` | [Check a tarball](#check-a-tarball) the way a receiver installs it, offline |
 | `example/flat.arch` | the plan `room_stats.mjs` reads |
 | `example/flat.txt` | what `room_stats.mjs` prints for it |
@@ -81,6 +81,66 @@ gives `W_UNKNOWN_MATERIAL`. On npm 1.74.1 dependency and lock calls throw and Pl
 both elements silently. The development build names both losses, reports the desk's unknown
 reads and the tree's dependency on P, and rejects both edits under lock. Keep the original
 and defer any decision that needs missing evidence.
+
+## Test a symbol
+
+Copy `symbol_cases.mjs`, `author_check.mjs`, `installed_proof.mjs` and `survey_marker.mjs` beside
+your local install. The symbol cases are tested against the development build. Run
+`node symbol_cases.mjs` for the survey marker and rectangle. Add
+`--negative` to include three faulty width declarations. Read stdout as JSON. Exit 0 means
+every requested row was verified, 1 means a failure or missing evidence, and 2 means the
+runner caught an error outside the cases. A malformed case gets its own failure and
+the remaining cases still run. The command reports the installed version and resolved
+entry path. If the local install cannot be verified, the version is null and the report
+gives the installation status. Node itself stops if it cannot load a required file.
+
+For your own test, import the function and replace a case's definition, plans and expectations.
+For example, save this as `short.mjs` beside the four files. Run `node short.mjs`. It should exit 1 because
+the marker draws a diamond and two lines.
+
+```js
+import * as host from "@chanmeng666/archlang";
+import { marker, runCases } from "./symbol_cases.mjs";
+
+const short = { ...marker, element: { ...marker.element, drawCost: () => 2 } };
+const report = runCases(host, [short]);
+console.log(JSON.stringify(report));
+process.exitCode = report.ok ? 0 : 1;
+```
+
+Use the [author check](#check-your-element) fields above. Keep one symbol on a flat plan.
+Only furniture polygons and lines can be measured. A circle, path, arc or text mark
+makes the drawing check `not supported`. Bounds and cost are then `not run`.
+Write the vertices by hand in millimetres, including each line end. Use examples whose
+coordinates have at most two decimal places. The scene keeps full precision, SVG rounds
+to two places and DXF to four. All three checks use the same expected coordinates, so
+a more precise vertex can fail an export check even when the drawing is correct.
+
+Supply the placed object's `placedId` and the unique statement `refusedText` that
+the error must cover.
+The location row compares the half-open UTF-16 offsets and the slice, including after Chinese text.
+For each verified outline, the declared bounds must cover the observed vertices and
+`drawCost` must cover the number of tagged primitives. Larger estimates pass.
+These checks cover only the supplied examples. They cannot bound arbitrary JavaScript
+or tell how much of the compiler's budget was charged.
+
+For a direct dependency, set `changedParam` to the one top-level name you change.
+List any additional names in `param`. The check takes the union, so including the changed
+name there too is harmless. The rectangle changes only P from 1.4 m to 1.6 m.
+Its right edge moves from 2000 to 2200 mm and the lock catches
+the edit in all four cases. Only the complete declaration explains the move through P.
+Compare both `reads` rows and the `explanation` row. An omitted P gives an empty parameter
+list, a malformed declaration gives `reads-invalid`, and no declaration gives
+`reads-undeclared`. The automatic marker id cannot be locked, so its case explicitly
+sets `edit: null` to request drawing and refusal checks without an edit. Its `omitted`
+record lists the checks outside that request. To test an edit on an automatically
+numbered symbol, supply the edit and set `expectUnnamedLock: true`. Both comparisons
+must then refuse the lock on that id with `E_LOCK_UNNAMED` and locate the object on
+both sides. This verifies the refusal. The reads and explanation checks still run.
+
+A `failed` row records a mismatch or exception. A missing observation is `not supported`
+and a blocked check is `not run`, each with a reason. For example, a failed success plan
+blocks lint. Only a lint run can report zero findings.
 
 ## Check a tarball
 

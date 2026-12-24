@@ -386,6 +386,12 @@
             "$ref": "#/$defs/id"
           }
         },
+        "higherWith": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Indices of roofs on the source level that share a wall with this polygon. Where both act the wall meets the higher underside.",
+          "items": { "type": "integer", "minimum": 0 }
+        },
         "outlinedAreas": {
           "type": "array",
           "minItems": 1,
@@ -895,6 +901,11 @@
         },
         "provenance": {
           "$ref": "#/$defs/provenance"
+        },
+        "top": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The written height of a flat roof's top above its storey's floor (roof ... eaves <mm> with no pitch). Absent on a flat roof without one, which lies on what carries it, and on every pitched roof."
         },
         "planes": {
           "type": "array",
