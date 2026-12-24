@@ -20,21 +20,25 @@ const PLAN_REASONS: ReadonlySet<Refusal["reason"]> = new Set(["compile-error", "
 const SAID: Record<Refusal["reason"], string | ((r: Refusal) => string)> = {
   "changed-draft": "the text is not the one this change was chosen from: read the plan again",
   "invalid-text": "the text is not valid UTF-8, so its positions could not be reported",
-  "unsupported-field": "--set takes `size.w=` and the new width, e.g. `--set size.w=3200`; no other field can be edited",
+  "unsupported-field":
+    "--set takes `size.w=` and the new width, e.g. `--set size.w=3200`; no other field can be edited",
   "room-id": "no single room is written with this `id=`: write a unique `id=` on the room first",
-  "not-root": "the room is written inside a component, a loop, a branch or a zone; only one directly in the plan can be edited",
+  "not-root":
+    "the room is written inside a component, a loop, a branch or a zone; only one directly in the plan can be edited",
   imports: "a plan with an `import` cannot be edited: the hash of this file does not cover the imported one",
   levels: "a plan with `level` blocks cannot be edited: locks are checked on the lowest storey only",
   "unsupported-shape": "only a rectangle with its own `at` and `size` can be edited",
   "duplicate-clause": "a clause is written twice on the room: remove one first",
   parameter: (r) =>
     `the width reads the name \`${r.parameter ?? ""}\`: pass \`--via ${r.parameter ?? ""}\` if everything that reads it may move`,
-  "via-mismatch": (r) => `the width does not read the name given as --via${r.parameter ? `, but \`${r.parameter}\`` : ""}`,
-  "ambiguous-parameter": "the name given as --via is not exactly one top-level `let` of a whole number written before the room",
+  "via-mismatch": (r) =>
+    `the width does not read the name given as --via${r.parameter ? `, but \`${r.parameter}\`` : ""}`,
+  "ambiguous-parameter": "the parameter is also assigned or shadowed elsewhere, so what reads it is not certain",
   "diagnostic-limit": "the plan has more warnings than the compiler lists, so a read of the parameter could be hidden",
   "unreported-read": "the parameter also decides something the comparison has no row for",
   "unread-word": (r) => `\`${r.word ?? ""}\` is also written where nothing proves that it does not read the parameter`,
-  expression: "the width is calculated: there is no single number to replace",
+  expression:
+    "the width, or the `let` it reads, is not one plain whole number written before it is used: there is no single number to replace",
   "unexpected-via": "the width is written as a number: leave out --via",
   "changed-number": "--old is not the number written now: read the plan again",
   "invalid-literal": "widths are whole millimetres above zero, in digits only",
@@ -89,8 +93,12 @@ function comparison(r: EditResult): string[] {
     }
   }
   const via = r.ok ? r.target.via : r.parameter;
-  for (const read of r.reads ?? []) lines.push(`  ${via ?? "the parameter"} is read on line ${read.line} (${read.kind})`);
-  if (r.impact) lines.push(...r.impact.summary.map((line) => `  ${line}`));
+  // A statement that reads it twice is listed once.
+  const reads = (r.reads ?? []).map(
+    (read) => `  ${via ?? "the parameter"} is read on line ${read.line} (${read.kind})`,
+  );
+  for (const line of new Set(reads)) lines.push(line);
+  for (const line of r.impact?.summary ?? []) lines.push(`  ${line}`);
   return lines;
 }
 

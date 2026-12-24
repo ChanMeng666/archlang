@@ -1096,8 +1096,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       {
         flag: "--room",
         arg: "<id>",
-        description:
-          "the room, by its written `id=`: a rectangle with its own `at` and `size`, directly in the plan",
+        description: "the room, by its written `id=`: a rectangle with its own `at` and `size`, directly in the plan",
       },
       {
         flag: "--set",
