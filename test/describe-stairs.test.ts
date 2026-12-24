@@ -85,7 +85,8 @@ suite("describe --facts stairs: real stairs", () => {
           { treads: 6, risers: 7 },
           { treads: 5, risers: 6 },
         ],
-        landings: [{ risers: 0 }],
+        // On the landing after the 7 risers of the first flight: 7 × 2750 / 13.
+        landings: [{ risers: 0, after_riser: 7, level_mm: 1480.769 }],
       },
     ]);
   });
@@ -104,7 +105,8 @@ suite("describe --facts stairs: real stairs", () => {
           { treads: 7, risers: 8 },
           { treads: 7, risers: 8 },
         ],
-        landings: [{ risers: 0 }],
+        // The half landing after riser 8 of 16: half the storey, 1375.
+        landings: [{ risers: 0, after_riser: 8, level_mm: 1375 }],
       },
     ]);
   });
@@ -125,11 +127,13 @@ suite("describe --facts stairs: real stairs", () => {
           { treads: 4, risers: 5 },
           { treads: 3, risers: 4 },
         ],
-        landings: [{ winders: 4, risers: 3, walking_line_going_mm: 196.35 }],
+        // Its first winder after the 5 risers of the first flight: 5 × 2750 / 12.
+        landings: [{ winders: 4, risers: 3, walking_line_going_mm: 196.35, after_riser: 5, level_mm: 1145.833 }],
       },
     ]);
+    // 5 + 4 + 4 = 13 risers: the first winder at 5 × 2750 / 13.
     expect(stairsOf(lStair(1100, 880, 2750, " winders 5")).stairs![0]!.landings).toEqual([
-      { winders: 5, risers: 4, walking_line_going_mm: 157.08 },
+      { winders: 5, risers: 4, walking_line_going_mm: 157.08, after_riser: 5, level_mm: 1057.692 },
     ]);
   });
 
@@ -138,7 +142,9 @@ suite("describe --facts stairs: real stairs", () => {
     expect(s.ok).toBe(true);
     // A 2700 mm and a 560 mm flight: 9.6 → 10 and 2.0 → 2 treads; `winders 4` on a 1000 mm stair.
     // 11 + 3 + 3 = 17 risers; the storeys are 2190 + 320 and 2340 + 320 mm floor to floor.
-    const tr = (riser_mm: number) => [
+    // The first winder after the 11 risers of the long flight, from each storey's floor: storeys at
+    // 0, 2510 and 5170.
+    const tr = (riser_mm: number, level_mm: number) => [
       {
         id: "tr",
         dir: "up",
@@ -149,13 +155,13 @@ suite("describe --facts stairs: real stairs", () => {
           { treads: 10, risers: 11 },
           { treads: 2, risers: 3 },
         ],
-        landings: [{ winders: 4, risers: 3, walking_line_going_mm: 196.35 }],
+        landings: [{ winders: 4, risers: 3, walking_line_going_mm: 196.35, after_riser: 11, level_mm }],
       },
     ];
     expect(s.levels!.map((l) => [l.level, l.heights?.storey_height, l.stairs])).toEqual([
-      [-1, 2510, tr(147.647)],
-      [0, 2660, tr(156.471)],
-      [1, 2660, tr(156.471)],
+      [-1, 2510, tr(147.647, 1624.118)],
+      [0, 2660, tr(156.471, 4231.176)],
+      [1, 2660, tr(156.471, 6891.176)],
     ]);
   });
 
@@ -163,6 +169,98 @@ suite("describe --facts stairs: real stairs", () => {
     const [st] = stairsOf(lStair(1100, 880, null, " winders 4")).stairs!;
     expect(st).not.toHaveProperty("riser_mm");
     expect([st!.treads, st!.risers]).toEqual([7, 12]);
+    // The riser a landing comes after is a count of the drawing; its level needs a height.
+    expect(st!.landings).toEqual([
+      { winders: 4, risers: 3, walking_line_going_mm: 196.35, after_riser: 5, level_omitted: "no-height" },
+    ]);
+  });
+
+  /** Issue #2261's stair: two 1560 mm flights round a half landing, up a 2350 mm basement to the
+   *  ground floor, which comes down it as a `dir down` stop. `head` is written before the levels. */
+  const entrance = (head = ""): string => {
+    const storey = (dir: string, extra: string) => `
+    wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,6000) (0,6000) close }
+    room id=hall at (0,0) size 6000x6000 label "Hall" uses hall
+    door at (4500,6000) width 900 wall shell
+    stair id=st6 dir ${dir} width 1000 {
+      flight at (1000,2000) size 1000x1560
+      landing at (1000,300) size 2260x1700
+      flight at (2260,2000) size 1000x1560
+    }${extra}`;
+    return `plan "Entrance" {
+  units mm
+${head}  level -1 "Basement" height 2350 {${storey("up", "")}
+  }
+  level 0 "Ground floor" height 2700 {${storey("down", "\n    void id=well at (1000,300) size 2260x3260")}
+  }
+}`;
+  };
+
+  it("issue #2261's stair: two 1560 mm flights put the landing after riser 7 of 14, at 1175", () => {
+    // 1560 / 280 = 5.6: 6 treads and 7 risers a flight, 14 up the 2350 mm storey; the landing after
+    // riser 7 is at 7 × 2350 / 14 = 1175 above the basement floor, the lowest floor and so ±0.
+    const s = stairsOf(entrance());
+    expect(s.ok).toBe(true);
+    const [up] = s.levels![0]!.stairs!;
+    expect([up!.dir, up!.risers, up!.riser_mm]).toEqual(["up", 14, 167.857]);
+    expect(up!.landings).toEqual([{ risers: 0, after_riser: 7, level_mm: 1175 }]);
+    // With the datum on the storey above, the basement floor is −2350, and the landing −1175.
+    const d = stairsOf(entrance("  datum level 0\n"));
+    expect(d.levels![0]!.stairs![0]!.landings).toEqual([{ risers: 0, after_riser: 7, level_mm: -1175 }]);
+  });
+
+  it("a `dir down` stop: the same count from the floor below, its level reported where the stair climbs", () => {
+    const [down] = stairsOf(entrance()).levels![1]!.stairs!;
+    expect(down!.dir).toBe("down");
+    expect(down).not.toHaveProperty("riser_mm");
+    expect(down!.landings).toEqual([{ risers: 0, after_riser: 7, level_omitted: "dir-down" }]);
+  });
+
+  it("two landings, the first with winders: the count carries on across its winders", () => {
+    // 1800 / 280 = 6.4: each flight 6 treads and 7 risers; `winders 4` draws 3 risers across the
+    // first landing, the second is level: 7 + 3 + 7 + 7 = 24 risers up 2750 mm. The first winder
+    // after riser 7; the second landing after 7 + 3 + 7 = 17.
+    const src = `plan "Three" {
+  units mm
+  height 2750
+  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,6000) (0,6000) close }
+  room id=hall at (0,0) size 6000x6000 label "Hall" uses hall
+  door at (4500,6000) width 900 wall shell
+  stair id=s dir up width 900 {
+    flight at (100,2100) size 900x1800
+    landing at (100,1200) size 900x900 winders 4
+    flight at (1000,1200) size 1800x900
+    landing at (2800,1200) size 900x900
+    flight at (2800,2100) size 900x1800
+  }
+}`;
+    const [st] = stairsOf(src).stairs!;
+    expect([st!.risers, st!.flights.map((f) => f.risers)]).toEqual([24, [7, 7, 7]]);
+    expect(st!.landings).toEqual([
+      { winders: 4, risers: 3, walking_line_going_mm: 176.715, after_riser: 7, level_mm: 802.083 },
+      { risers: 0, after_riser: 17, level_mm: 1947.917 },
+    ]);
+  });
+
+  it("a stair that ends on winders: no flight after them, the last winder's riser onto the floor above", () => {
+    // 2000 / 280 = 7.1: 7 treads and 8 risers, then 4 winders with 4 risers, the last off them:
+    // 12 up 2750 mm. The first winder after riser 8, at 8 × 2750 / 12.
+    const src = `plan "End" {
+  units mm
+  height 2750
+  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,6000) (0,6000) close }
+  room id=hall at (0,0) size 6000x6000 label "Hall" uses hall
+  door at (4500,6000) width 900 wall shell
+  stair id=s dir up width 1000 {
+    flight at (1000,2000) size 1000x2000
+    landing at (1000,1000) size 1000x1000 winders 4 turn right
+  }
+}`;
+    const [st] = stairsOf(src).stairs!;
+    expect([st!.risers, st!.flights.map((f) => f.risers)]).toEqual([12, [8]]);
+    expect(st!.landings).toEqual([
+      { winders: 4, risers: 4, walking_line_going_mm: 196.35, after_riser: 8, level_mm: 1833.333 },
+    ]);
   });
 
   it("a storey with no stair reports an empty list", () => {
