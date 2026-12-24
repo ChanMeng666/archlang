@@ -76,7 +76,7 @@
  * pitch and no height. A roof without `edges` draws byte for byte as before.
  */
 
-import { wallPhraseOf } from "../wall-ref.js";
+import { wallPhraseOf } from "../wall-phrase.js";
 import { wallClauseAt } from "../attach.js";
 import { isClause } from "../clause-order.js";
 import type { ExprPoint, Point, RoofDormer, RoofEdges, RoofNode, RoofSide, RoofSlope } from "../ast.js";

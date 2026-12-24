@@ -17,10 +17,7 @@ import {
   isGarage,
   isKitchen,
   isWetRoom,
-  largestPerimeterGap,
-  largestPerimeterGapCircle,
   largestPerimeterGapEdges,
-  largestPerimeterGapRing,
   pointInRoomBox,
   pointOnRoomEdge,
   rectOf,
@@ -28,6 +25,11 @@ import {
   roomUses,
   windowServesRoom,
 } from "../../analyze.js";
+import {
+  largestPerimeterGap,
+  largestPerimeterGapCircle,
+  largestPerimeterGapRing,
+} from "../../analyze/perimeter-gap.js";
 import type { WallSegment } from "../../geometry.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { zoneFixtureCategories } from "../../fixtures-catalog.js";

@@ -65,7 +65,7 @@ one, not by sampling and not by a tolerance chosen after the fact.
   tolerance that already existed. Pinned by `test/swing-exact.test.ts` (the counterexample, a
   superset law against the frozen old predicate, an independent clipping oracle).
 - **Circle rooms**: enclosure is the angular coverage of concentric `arc` walls
-  (`largestPerimeterGapCircle`, `src/analyze.ts`), so the answer does not depend on the
+  (`largestPerimeterGapCircle`, `src/analyze/perimeter-gap.ts`), so the answer does not depend on the
   tessellation step. It is not an integer predicate: two `atan2` calls per arc are made and
   documented, and the result is compared with a whole-millimetre threshold. Pinned by
   `test/circle-enclosure.test.ts`.
