@@ -165,6 +165,29 @@ suite("describe --facts stairs: real stairs", () => {
     ]);
   });
 
+  it("any authored height enables the default storey rise", () => {
+    const bare = lStair(1000, 1400, null);
+    // Five and six risers. The landing is 5 × 3000 / 11, even without a storey height.
+    for (const src of [
+      bare.replace("thickness 200", "thickness 200 height 2300"),
+      bare.replace("width 900", "width 900 head 2050"),
+      bare.replace("  stair id=s", "  window at (1200,0) width 800 sill 900 wall shell\n  stair id=s"),
+    ]) {
+      const summary = stairsOf(src);
+      expect(summary.heights?.storey_height).toBe(3000);
+      expect(summary.stairs![0]!.landings).toEqual([{ risers: 0, after_riser: 5, level_mm: 1363.636 }]);
+    }
+  });
+
+  it("a lowest-storey down stop counts unequal flights in climbing order even without a lower level", () => {
+    const [down] = stairsOf(lStair(1000, 1400, null).replace("dir up", "dir down")).stairs!;
+    expect(down!.flights).toEqual([
+      { treads: 4, risers: 5 },
+      { treads: 5, risers: 6 },
+    ]);
+    expect(down!.landings).toEqual([{ risers: 0, after_riser: 5, level_omitted: "dir-down" }]);
+  });
+
   it("no authored height, no riser: the counts stand alone", () => {
     const [st] = stairsOf(lStair(1100, 880, null, " winders 4")).stairs!;
     expect(st).not.toHaveProperty("riser_mm");
