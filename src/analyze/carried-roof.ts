@@ -1247,7 +1247,8 @@ export function ringWithin(ring: readonly Point[], box: PlanBox): Point[] {
  * Whether the floor `ring` runs more than {@link PAST_REACH} mm past `line` of `c`, along one of its runs (a
  * stretch another roof stands against is no run). Rooms pass the floor rule's strips so only floor
  * outside the union of other roofs counts. Stairs and their voids read the crossing alone. The run of a
- * {@link FloorLine.winged} line is let go by as much at its ends, where another line stands.
+ * {@link FloorLine.winged} line is let go by as much at its ends and at its {@link FloorLine.far} side, where another
+ * line stands.
  */
 export function runsPast(
   c: CarriedRoof,
@@ -1256,8 +1257,9 @@ export function runsPast(
   past?: ReadonlyMap<PlanBox, StripCover>,
 ): boolean {
   const slack = line.winged ? PAST_REACH + NOISE : 0;
+  const near = line.far === undefined ? line : { ...line, far: line.far + line.up * slack };
   return line.runs.some((r) => {
-    const box = stripUpTo(c, line, [r[0] + slack, r[1] - slack], line.at - line.up * (PAST_REACH + NOISE));
+    const box = stripUpTo(c, near, [r[0] + slack, r[1] - slack], line.at - line.up * (PAST_REACH + NOISE));
     const floor = ringWithin(ring, box);
     const size = Math.abs(ringArea2(floor)) / 2;
     if (size <= SLIVER) return false;

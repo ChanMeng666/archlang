@@ -76,6 +76,7 @@ import {
   type CarriedRoof,
   carrier,
   dormered,
+  type FloorLine,
   joinedOf,
   seamsBetween,
   type SharedSeam,
@@ -717,6 +718,7 @@ function seamLines(
   box: PlanBox,
   cut: Point[][][],
   subs: readonly Pick<Subject, "s">[],
+  floor: readonly FloorLine[],
   lines: NonNullable<HeadroomMeasure["lines"]>,
 ) {
   charge(st.seams.length);
@@ -756,9 +758,26 @@ function seamLines(
       });
     const cover = bothSides(e, e, cut.length + 1, 0);
     const point = (v: number): Point => ({ x: atDblDig(a.x + d.x * v), y: atDblDig(a.y + d.y * v) });
-    // Along an axis, from the lesser end: the headroom begins here.
-    if (up)
-      for (const [v0, v1] of meetIntervals(cover, [[0, len]])) lines.push({ t: 0, a: point(v0), b: point(v1), up });
+    // Along an axis, from the lesser end: the headroom begins here. Where a roof meets the floor on the seam itself the
+    // line is the roof's own already.
+    if (up) {
+      charge(floor.length);
+      const [axis, along] = a.y === b.y ? (["y", "x"] as const) : (["x", "y"] as const);
+      const same = floor.filter((l) => l.axis === axis && l.up === up && Math.abs(l.at - a[axis]) < VERTEX_EPS);
+      charge(same.reduce((n, l) => n + l.runs.length, 0));
+      let left: [number, number][] = [[0, len]];
+      for (const [r0, r1] of same.flatMap((l) => l.runs)) {
+        const [u, w] = [r0 - a[along], r1 - a[along]];
+        charge(left.length);
+        left = left
+          .flatMap(([p, q]): [number, number][] => [
+            [p, Math.min(q, u)],
+            [Math.max(p, w), q],
+          ])
+          .filter(([p, q]) => q > p);
+      }
+      for (const [v0, v1] of meetIntervals(cover, left)) lines.push({ t: 0, a: point(v0), b: point(v1), up });
+    }
     for (const [lo, hi, from, to] of differ)
       for (let i = from; i < to; i++)
         for (const [v0, v1] of meetIntervals(cover, [[lo, hi]])) {
@@ -928,7 +947,8 @@ function measureRoom(room: RRoom, st: Storey, over: readonly CarriedRoof[]): Hea
     });
   const under = inRoom(st.under);
   charge(st.beside?.length ?? 0);
-  seamLines(st, box, cut, [...subs, ...under, ...inRoom(st.beside)], lines);
+  const floor = over.flatMap((r, i) => (joins[i] ?? r).lines);
+  seamLines(st, box, cut, [...subs, ...under, ...inRoom(st.beside)], floor, lines);
   for (const [i, c] of over.entries()) if (c.bays && !joins[i]) baySides(c, ring, cut, cap, lines);
 
   // Under a carried roof: the floor of the boxes past its lines, and the lines, each read 1 mm inside the
@@ -960,7 +980,7 @@ function measureRoom(room: RRoom, st: Storey, over: readonly CarriedRoof[]): Hea
     alone.flatMap((c) => c.junctions),
     open,
   );
-  for (const { axis, at: c, up, runs } of over.flatMap((r, i) => (joins[i] ?? r).lines)) {
+  for (const { axis, at: c, up, runs } of floor) {
     const swap = axis === "y";
     const e = edges(ring, cut, swap);
     charge(2 * e.length);

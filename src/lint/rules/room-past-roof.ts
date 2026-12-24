@@ -391,7 +391,8 @@ interface Offer {
 
 /**
  * The advice to a room whose floor with headroom is mostly under wall dormers of these roofs, past the main roof's line:
- * ending it at that line would take that floor away. Undefined where the floor `left` past the lines is the larger.
+ * ending it at that line would take that floor away. Undefined where the floor `left` past the lines is the larger; where
+ * a wing runs in, `left` has the floor under the dormers in it too.
  */
 function underDormers(ring: readonly Point[], past: readonly Past[], left: number, step: number): string | undefined {
   const all = boxOf(ring);
@@ -414,6 +415,7 @@ function underDormers(ring: readonly Point[], past: readonly Past[], left: numbe
     }
   }
   const [first] = stretches;
+  if (past.some((p) => p.line.winged)) left -= floor;
   if (!first || floor <= left) return undefined;
   const have = sure ? "has headroom" : "can have headroom";
   const which = left > SLIVER ? `Most of the room's floor that ${have}` : `The only floor of the room that ${have}`;
@@ -426,21 +428,24 @@ function underDormers(ring: readonly Point[], past: readonly Past[], left: numbe
   const ends: string[] = [];
   if (all[j]! < a - NOISE) ends.push(`${o} ${fmt3(roundedIn({ at: a, up: 1 }, step))}`);
   if (all[j + 2]! > b + NOISE) ends.push(`${o} ${fmt3(roundedIn({ at: b, up: -1 }, step))}`);
-  // A line that crosses the dormer's own stretch, as its own or the far eave's, is still one to end at.
-  const lines = past.filter(
-    ({ line }) => line.axis !== axis || line.up !== up || line.runs.some(([u, v]) => u < b && a < v),
+  // A line that crosses the dormer's own stretch, as its own or the far eave's, is still one to end at. A wing's lines
+  // are its sides too, so one along the slope counts only between the dormer's.
+  const lines = past.filter(({ line }) =>
+    line.axis !== axis
+      ? !line.winged || (line.at > a + NOISE && line.at < b - NOISE)
+      : (line.up !== up && !line.winged) || line.runs.some(([u, v]) => u < b && a < v),
   );
   const at = listOf([...ends, ...lines.map(({ line, to }) => `${line.axis} ${fmt3(to)}`)]);
   return `${under}: end the room at ${at}.`;
 }
 
-/** The floor of the room in none of the strips past the lines of `over`: what cutting back to every line at once would miss. */
-function floorKept(ring: readonly Point[], over: readonly CarriedRoof[]): number {
+/** The floor of `ring` in none of `boxes`. */
+function floorOutside(ring: readonly Point[], boxes: readonly PlanBox[]): number {
   const all = boxOf(ring);
-  charge(4 * over.reduce((n, c) => n + c.strips.length, 0));
-  const strips = over.flatMap((c) =>
-    c.strips.filter((b) => touch(all, b)).map((b) => rectRing({ x: b[0], y: b[1], w: b[2] - b[0], h: b[3] - b[1] })),
-  );
+  charge(4 * boxes.length);
+  const strips = boxes
+    .filter((b) => touch(all, b))
+    .map((b) => rectRing({ x: b[0], y: b[1], w: b[2] - b[0], h: b[3] - b[1] }));
   const left = [0];
   area(
     edges(
@@ -460,7 +465,8 @@ function floorKept(ring: readonly Point[], over: readonly CarriedRoof[]): number
 
 /**
  * Of the lines a room runs past, those to name. Several bound one strip where a wing runs in, and a room need not
- * reach them all: one it has no floor on the headroom's side of is left out where one it does cross bounds the same strip.
+ * reach them all: one it has no floor on the headroom's side of is left out where those it does cross bound all the floor
+ * it has past that one.
  */
 function crossed(ring: readonly Point[], past: Past[]): Past[] {
   if (past.length < 2 || !past.some((p) => p.line.winged)) return past;
@@ -472,15 +478,19 @@ function crossed(ring: readonly Point[], past: Past[]): Past[] {
       return [p, !winged || runs.some((r) => areaOf(within(ring, beside(r))) > SLIVER)] as const;
     }),
   );
-  const stripsOf = ({ roof, line }: Past): string[] => {
+  const stripsOf = ({ roof, line }: Past): PlanBox[] => {
     charge(4 * line.runs.length);
-    return line.runs
-      .map((r) => beyond(roof, line, r, line.at))
-      .filter((b) => areaOf(within(ring, b)) > SLIVER)
-      .map((b) => b.join());
+    return line.runs.map((r) => beyond(roof, line, r, line.at));
   };
-  const bounded = new Set(past.flatMap((p) => (across.get(p) && p.line.winged ? stripsOf(p) : [])));
-  return past.filter((p) => across.get(p) || !stripsOf(p).every((b) => bounded.has(b)));
+  const bounded = past.flatMap((p) => (across.get(p) ? stripsOf(p) : []));
+  return past.filter(
+    (p) =>
+      across.get(p) ||
+      stripsOf(p).some((b) => {
+        const floor = within(ring, b);
+        return areaOf(floor) > SLIVER && floorOutside(floor, bounded) > SLIVER;
+      }),
+  );
 }
 
 /** Expand the first finding with all lines and advice, then try its fix. Each can exhaust the meter. */
@@ -499,7 +509,8 @@ function report(
   const several = past.length > 1;
   charge(4 * ring.length);
   const winged = past.some((p) => p.line.winged);
-  const kept = winged ? floorKept(ring, over) : polygonArea(cutBack(ring, past));
+  const strips = (): PlanBox[] => over.flatMap((c) => c.strips);
+  const kept = winged ? floorOutside(ring, strips()) : polygonArea(cutBack(ring, past));
   const some = kept > SLIVER;
   const all = boxOf(ring);
   // Floor past a line that another roof covers may have headroom: then no line of the message says it has none.

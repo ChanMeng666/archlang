@@ -160,7 +160,8 @@ export interface FloorUnderRoofs {
   past: ReadonlyMap<PlanBox, StripCover>;
   /** The floor beside a wing too low to stand under there (`lowJunctions`): for `W_FLOOR_UNASSIGNED` alone. */
   low: ReadonlyMap<PlanBox, StripCover>;
-  /** The wings did not fit in the steps: all of it is then the roofs without them, silent where a wing stands. */
+  /** The wings did not fit in the steps: all of it is then the main roofs' own records. Where a wing stands `W_ROOM_PAST_ROOF`
+   *  then says nothing, and `W_FLOOR_UNASSIGNED` counts the floor there as in no room, as beside any other roof. */
   stop?: StepStop;
 }
 

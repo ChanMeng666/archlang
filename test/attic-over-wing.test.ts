@@ -368,6 +368,40 @@ suite("one room over the main house and the wing", () => {
     expect(lines).toContainEqual([1000, 3000, 3496.41]);
   });
 
+  it.each(TURNS)(
+    "has the 0 m line once where the main roof meets the floor on the wall's centreline: %s",
+    (_n, turn) => {
+      // The main plane is 1500 + 150 · tan 45° = 1650 there, the floor. The wing's meets it (150 / tan 20° - 150) in.
+      const house: House = { floor: 1650, main: SUNBOX.main, wings: [{ ...W, pitch: 20, eaves: 1500 }] };
+      const src = turnedPlan(plan(house, "", across([3000, 8000])), turn);
+      const inwards = 150 / tan(20) - 150;
+      const want = [
+        [3000, 3000 + inwards],
+        [8000 - inwards, 8000],
+      ];
+      const zero = attic(src).lines!.filter((l) => l.threshold_mm === 0);
+      const drawn = compile(src, { overlays: ["headroom"], noCache: true })
+        .pages!.find((p) => p.level === 2)!
+        .scene.nodes.flatMap((n) =>
+          n.layerName === HEADROOM_LAYER && n.prim.t === "line" ? [{ from: n.prim.a, to: n.prim.b }] : [],
+        );
+      for (const lines of [zero, drawn])
+        for (const [a, b] of want) {
+          const [x, y] = turn((a! + b!) / 2, 3000);
+          const on = lines.filter(
+            ({ from: p, to: q }) =>
+              Math.min(p.x, q.x) <= x + 0.1 &&
+              x - 0.1 <= Math.max(p.x, q.x) &&
+              Math.min(p.y, q.y) <= y + 0.1 &&
+              y - 0.1 <= Math.max(p.y, q.y),
+          );
+          expect(on.length, `${x},${y}`).toBe(1);
+          // The main roof's own, on from the wall's end 3000 away.
+          expect(Math.hypot(on[0]!.to.x - on[0]!.from.x, on[0]!.to.y - on[0]!.from.y)).toBeCloseTo(3000 + inwards, 1);
+        }
+    },
+  );
+
   const over: [string, House][] = [
     ["the reviewed one", LINED],
     ["a wing exactly 1000 high all along the wall", LEVEL],
@@ -483,6 +517,29 @@ suite("the ridges of an attic with a wing run in", () => {
     expect(got).toContainEqual(ends);
   });
 
+  it("with no wing they stand in the order the rooms first name their roofs, one a room does not reach included", () => {
+    const house = (id: string, x: number): string =>
+      `wall id=${id} exterior thickness 300 { (${x},0) (${x + 8000},0) (${x + 8000},8000) (${x},8000) close }
+    roof overhang 400 wall ${id} ridge x pitch 45 eaves 1500`;
+    const src = `plan "Two houses" {
+  units mm
+  level 1 "Upper floor" height 2600 {
+    ${house("a", 0)}
+    ${house("b", 20000)}
+  }
+  level 2 "Attic" height 6000 {
+    room id=r1 at (1000,1500) size 2000x2000
+    room id=r2 at (21000,3000) size 2000x2000
+    room id=r3 at (4000,3000) size 2000x2000
+  }
+}
+`;
+    expect(ridges(src, 2)).toEqual([
+      [4000, 4000, 6000, 4000],
+      [21000, 4000, 23000, 4000],
+    ]);
+  });
+
   it("a mono-pitch has none, and one that does not run in is not drawn there", () => {
     const main = [[0, 7000, 10000, 7000]];
     expect(ridges(plan(HOUSES["a mono-pitch wing over the floor"]!), 2)).toEqual(main);
@@ -595,6 +652,46 @@ suite("the floor lint calls past the roof", () => {
       .reduce((s, e) => s.slice(0, e.span.start) + e.newText + s.slice(e.span.end), src);
     expect(fixed).toContain("(3650,3000) (7350,3000) (7350,4900) (3650,4900)");
     expect(past(fixed)).toEqual([]);
+  });
+
+  /** `src` with the one fix its one finding offers. */
+  const fixed = (src: string): string =>
+    [...past(src)[0]!.fixes![0]!.edits]
+      .sort((p, q) => q.span.start - p.span.start)
+      .reduce((s, e) => s.slice(0, e.span.start) + e.newText + s.slice(e.span.end), src);
+
+  it("does not name a line of the wing that the room never reaches", () => {
+    // The wing stands from x 3000, its outer face 2850: a room up to x 2000 meets the main roof's line alone.
+    const src = ringed("a mono-pitch wing that crosses it", "(0,3000) (2000,3000) (2000,9000) (0,9000)");
+    const [d, ...more] = past(src);
+    expect(more).toEqual([]);
+    expect(d!.message).toMatch(/on the line y 3950 \(x [^)]*\),/);
+    expect(d!.hints![0]).toMatch(/^End the room at y 3950, /);
+    expect(fixed(src)).toContain("(0,3950) (2000,3950) (2000,9000) (0,9000)");
+    expect(past(fixed(src))).toEqual([]);
+  });
+
+  it("lets a room go 1 mm past the wing's line, and names no line on the far side of the gap between two wings", () => {
+    // The first wing's plane is on the floor at its outer face, x 4150; the second's line is x 6250.
+    const to = (x: number) =>
+      past(ringed("three roofs, both wings on one side", `(1000,3000) (${x},3000) (${x},3900) (1000,3900)`));
+    expect(to(4150)).toEqual([]);
+    expect(to(4151)).toEqual([]);
+    const [d, ...more] = to(4152);
+    expect(more).toEqual([]);
+    expect(d!.message).toMatch(/on the line x 4150 \(y [^)]*\),/);
+  });
+
+  it("a room mostly under a dormer is told to end at the dormer's sides, beside a wing as without one", () => {
+    // The main line is y 3950. The dormer gives 2000 × 900 of the room headroom, and the wing 150 × 900 from x 5450.
+    const room = "(300,3000) (5600,3000) (5600,3900) (300,3900)";
+    const house = (wings: Wing[]) =>
+      plan({ ...SUNBOX, wings }, "", room).replace("eaves 1500", "eaves 1500 dormer up 500 2500 eaves 3500 pitch 5");
+    const want = /is under a dormer of that roof, x 500 to 2500: end the room at x 500 and x 2500\.$/;
+    expect(past(house([]))[0]!.hints![0]).toMatch(want);
+    const [d] = past(house([{ ...W, x: [5000, 9000], eaves: 2000 }]));
+    expect(d!.message).toContain("x 5450");
+    expect(d!.hints![0]).toMatch(want);
   });
 
   it("asks no room for the floor beside the wing that has no headroom, and does for what the wing covers", () => {

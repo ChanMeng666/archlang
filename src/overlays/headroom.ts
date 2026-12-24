@@ -14,8 +14,8 @@
  * The ridge of a `ridge x|y` roof is drawn with them: the line its two planes share, in the roof's own
  * pen on `A-ROOF`, as an `edges` roof draws its hips without the option. It is a fact of the declared heights, so it
  * waits for the same opt-in (RM-D188), lining or no lining; no headroom label stands across it. On a storey above
- * that the roof is carried up to, it is drawn too, over the rooms read under that roof, and so is the ridge of a wing whose roof runs into it, up to
- * where its own storey ends it.
+ * that the roof is carried up to, it is drawn too, over the rooms read under that roof, and so is the ridge of a wing
+ * whose roof runs into it, up to where its own storey ends it.
  *
  * Only the headroom lines, their labels and the ridges are drawn; nothing else moves. They are appended after every node
  * of a storey's Scene, once its page is laid out, so the page, the chrome and every other label stand
@@ -469,6 +469,9 @@ function carriedRidges(
       if (!along) continue;
       const across = along === "x" ? "y" : "x";
       const at = a[across];
+      // Kept before a room its ridge misses is passed over: the ridges are drawn in the order their roofs are first read.
+      const held = by.get(roof) ?? { along, at, spans: [] };
+      by.set(roof, held);
       // On the room's edge it may still be the room's.
       if (at < (along === "x" ? extent.minY : extent.minX) || at > (along === "x" ? extent.maxY : extent.maxX))
         continue;
@@ -482,8 +485,6 @@ function carriedRidges(
           cuts.push(p[along] + ((at - p[across]) * (q[along] - p[along])) / (q[across] - p[across]));
       });
       cuts.sort((u, v) => u - v);
-      const held = by.get(roof) ?? { along, at, spans: [] };
-      by.set(roof, held);
       for (let j = 0; j + 1 < cuts.length; j += 2) {
         const [u, v] = [Math.max(cuts[j]!, lo), Math.min(cuts[j + 1]!, hi)];
         if (v > u) held.spans.push([u, v]);
