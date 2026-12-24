@@ -72,6 +72,7 @@ public/page-pictures/
 public/examples/
 .vitepress/theme/examples-data.js
 .vitepress/theme/examples-sources.js
+.vitepress/theme/examples-labels.js
 
 # The playground's static example page of each example that has one (EXAMPLE_ROWS in
 # playground/src/examples.ts), the links the home gallery and /3d render, from sync-docs.mjs.

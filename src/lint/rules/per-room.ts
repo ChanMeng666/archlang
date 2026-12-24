@@ -44,6 +44,21 @@ import { memoRoomNetAreaMm2, netAreaOmission, storeyNetAreaBands } from "../../a
 import { itemWords, pasteSet, roomDefiningItems, withClearances } from "../defining.js";
 import type { PasteFailure } from "../fixture-paste.js";
 
+/** A door on a stair landing. */
+const onLanding = (c: LintContext["connectors"][number]): boolean => c.kind === "door" && c._foot !== undefined;
+
+/**
+ * Is there a way into the room: a door, a cased opening or a run a demolished wall leaves open, on
+ * its edge? A door on a stair landing is one into the room its stair climbs from and the one behind
+ * its wall, as the access graph joins them, and not into a room drawn under the landing.
+ */
+export function hasWayIn(ctx: LintContext, r: RRoom): boolean {
+  const rect = ctx.roomRects.get(r.id)!;
+  const onEdge = (c: { at: { x: number; y: number } }): boolean => pointOnRoomEdge(c.at, rect, ctx.rules.tolMm);
+  if (ctx.connectors.some((c) => !onLanding(c) && onEdge(c)) || ctx.openRuns.some(onEdge)) return true;
+  return ctx.connectors.some(onLanding) && ctx.access().edges.some((e) => e.on && e.between.includes(r.id));
+}
+
 /** Furniture categories that count as a plumbing fixture for a wet room — derived
  *  from the catalog's `zones` data (single source; membership drift-tested). */
 export const WET_FIX = zoneFixtureCategories("wet");
@@ -578,13 +593,17 @@ export const perRoomRules: LintRule = {
 
       // No door or opening on its perimeter, so it can't be entered (a run a demolished wall
       // leaves open is a way in, B3a).
-      if (!connectors.some((c) => onEdge(c.at)) && !ctx.openRuns.some((c) => onEdge(c.at))) {
+      if (!hasWayIn(ctx, r)) {
+        const above = connectors.filter((c) => onLanding(c) && onEdge(c.at));
         out.push({
           severity: "warning",
           code: "W_ROOM_DISCONNECTED",
           ...at(r),
           message: `${capFirst(nameOf(r, "room"))} has no door or opening — it can't be entered.`,
-          hints: ["Add a `door` or a cased `opening` on one of its walls."],
+          hints: [
+            "Add a `door` or a cased `opening` on one of its walls.",
+            ...above.map((c) => `\`${c.id}\` on its wall stands on a stair landing above it, so it does not lead in.`),
+          ],
         });
       }
 

@@ -12,7 +12,8 @@
  *
  * What the viewer cannot know, and so never claims: MCP Apps gives a card no conversation id. The
  * remembered record ({@link Remembered}) is therefore not a choice when a card is opened again: the
- * page says what was chosen and when, and asks for a click. The record holds a hash, never the plan.
+ * page asks for confirmation only on a matching drawing. Only a choice made here can be cancelled.
+ * The record holds a hash, never the plan.
  *
  * Several cards of one conversation can each have a note at the host. Each note carries the time of
  * its click and says that the latest one holds; a cancellation is such a note too, so an older note
@@ -22,7 +23,7 @@
  * viewer never sees an answer, so the note, the request and the card each say that the choice is for
  * one edit, and what to do once that edit has come back.
  */
-import type { CallInput } from "./pairing.js";
+import { type CallInput, OVERLAY_ORDER } from "./pairing.js";
 
 /** Names one version: its source by hash, and the options it was drawn with. It holds no part of the plan. */
 export interface VersionRef {
@@ -49,7 +50,7 @@ export interface Remembered {
   at: number;
 }
 
-/** The one record's key: a later choice, in any card this storage reaches, replaces an earlier one. */
+/** A tab shares one reminder. Replacing it never withdraws a card's own choice. */
 export const KEY = "archlang-viewer.next-edit";
 
 export const refOf = (input: CallInput, hash: string): VersionRef => ({
@@ -77,8 +78,15 @@ export function readRemembered(text: string | null | undefined): Remembered | un
     const { hash, level, overlays } = x.ref;
     if (typeof hash !== "string" || !/^[0-9a-f]{64}$/.test(hash)) return undefined;
     if (level !== undefined && !Number.isSafeInteger(level)) return undefined;
-    if (!Array.isArray(overlays) || !overlays.every((o) => typeof o === "string" && /^[a-z]+$/.test(o)))
-      return undefined;
+    // Only a subsequence of the tool's draw order can be a stored reference. In particular,
+    // a bogus newer record must not block cancellation. Each known overlay is visited at most once.
+    if (!Array.isArray(overlays) || overlays.length > OVERLAY_ORDER.length) return undefined;
+    let start = 0;
+    for (const name of overlays) {
+      const index = OVERLAY_ORDER.indexOf(name, start);
+      if (index < 0) return undefined;
+      start = index + 1;
+    }
     return { ref: { hash, ...(level !== undefined ? { level } : {}), overlays }, at: x.at };
   } catch {
     return undefined;

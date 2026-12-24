@@ -69,7 +69,7 @@ import {
   roomUses,
 } from "../analyze.js";
 import type { UseKind } from "../ast.js";
-import { wallFaceProbes } from "../geometry.js";
+import { outwardProbe } from "./connectors.js";
 import type { RDoor, ROpening, ROutdoor, RRoom, ResolvedPlan } from "../ir.js";
 import { type CompassLetter, deriveSite, toCompass } from "../site.js";
 import { openRunsOf } from "../analyze.js";
@@ -134,17 +134,12 @@ export function entranceWays(graph: AccessGraph, inp: EntranceInputs): EntranceW
 /** The compass side a door's wall faces outward, from the shape, or `null` when both faces or
  *  neither are on a room's floor. */
 function doorFacing(d: RDoor, roomRects: ReadonlyMap<string, RoomBox>, turns: 0 | 1 | 2 | 3): CompassLetter | null {
-  if (!d.host) return null;
-  const { n, plus, minus } = wallFaceProbes(d.host, d.at, Math.max(d.host.thickness, 1));
-  const on = (p: { x: number; y: number }): boolean => {
+  const out = outwardProbe(d, (p) => {
     for (const b of roomRects.values()) if (pointInRoomBox(p, b)) return true;
     return false;
-  };
-  const onPlus = on(plus);
-  if (onPlus === on(minus)) return null;
-  // Outward is the side with no floor on it.
-  const ox = (onPlus ? -1 : 1) * n.x;
-  const oy = (onPlus ? -1 : 1) * n.y;
+  });
+  if (!out) return null;
+  const { x: ox, y: oy } = out.n;
   // A wall at 45° to the compass faces two sides equally: no single side, so it is never the
   // street door on its own (a tie broken toward N/S would flip under a quarter turn).
   if (Math.abs(Math.abs(ox) - Math.abs(oy)) <= DIAGONAL_TOL) return null;

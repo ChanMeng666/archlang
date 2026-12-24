@@ -8,7 +8,8 @@
  *
  * Stairs resolve after doors, so the clause is noted at resolve ({@link landingNote}) and settled
  * after the group's last pass ({@link settleLanding}), in the frame it is written in. The settled door
- * carries `on`, `sill` and `head`; one that is refused (`E_DOOR_LANDING`) stays a door on the floor.
+ * carries `on`, `sill`, `head` and the foot of the stair (`_foot`), where whoever comes in by it reaches
+ * this storey's floor; one that is refused (`E_DOOR_LANDING`) stays a door on the floor.
  *
  * Settling charges the step meter one step per element of the door's group, before it looks at them, and one per landing
  * when a hint has to find the one the door is at.
@@ -23,7 +24,7 @@ import type { RDoor, RStair, RStairPiece } from "../ir.js";
 import { fmt3, fmtMessage } from "../num-format.js";
 import type { ElementDef, ParseCtx, ResolveCtx } from "../registry.js";
 import { drawnRisers, landingRise, rectOfPiece, risersBelow } from "../stair-rise.js";
-import { isBlockStair } from "../vertical.js";
+import { flightEnd, isBlockStair } from "../vertical.js";
 
 type OnLanding = NonNullable<DoorNode["landing"]>;
 
@@ -114,25 +115,25 @@ export const settleLanding: NonNullable<ElementDef["settle"]> = (el, own, diag) 
   const { landings } = v;
   const n = note.n ?? (landings.length === 1 ? 1 : 0);
   const landing = landings[n - 1];
-  if (!landing || landing.winders !== undefined) {
+  const level = landing?.winders === undefined ? landing : undefined;
+  if (!level || !against(d, level, slack)) {
     chargeSteps(landings.length);
     // The landing the door already stands at, if any: following the hint must not move the door.
     const fits = 1 + landings.findIndex((l) => l.winders === undefined && against(d, l, slack));
-    const level = landings.some((l) => l.winders === undefined);
-    return refuse(
-      landing ? "that landing is `winders`" : `the stair's landings are numbered 1 to ${landings.length}`,
-      fits
-        ? `Write \`on ${id}${SUFFIX} ${fits}\`, the landing the door is at.`
-        : level
-          ? `Write the number of a level landing, from 1 to ${landings.length} as you climb, and put the door at it.`
-          : "This stair has no level landing: take the clause off, or give the stair one.",
-    );
-  }
-  if (!against(d, landing, slack)) {
-    const { at, size } = landing;
+    const here = fits ? `Write \`on ${id}${SUFFIX} ${fits}\`, the landing the door is at.` : undefined;
+    if (!level)
+      return refuse(
+        landing ? "that landing is `winders`" : `the stair's landings are numbered 1 to ${landings.length}`,
+        here ??
+          (landings.some((l) => l.winders === undefined)
+            ? `Write the number of a level landing, from 1 to ${landings.length} as you climb, and put the door at it.`
+            : "This stair has no level landing: take the clause off, or give the stair one."),
+      );
+    const { at, size } = level;
     return refuse(
       "the wall does not touch the landing along the whole doorway",
-      `The landing is \`at (${fmtMessage(at.x)},${fmtMessage(at.y)}) size ${fmtMessage(size.w)}x${fmtMessage(size.h)}\`: put a face of the wall on its edge, and the doorway between the edge's ends.`,
+      here ??
+        `The landing is \`at (${fmtMessage(at.x)},${fmtMessage(at.y)}) size ${fmtMessage(size.w)}x${fmtMessage(size.h)}\`: put a face of the wall on its edge, and the doorway between the edge's ends.`,
     );
   }
   const sill = landingRise(risersBelow(v)[n - 1]!, rise, drawnRisers(v));
@@ -145,7 +146,18 @@ export const settleLanding: NonNullable<ElementDef["settle"]> = (el, own, diag) 
         `Raise the host wall's own \`height\`${wall > sill ? ", or lower this `head`" : ""}.`,
       ),
     });
+  const { flight, edge } = flightEnd(v, false);
+  const { at, size } = flight;
+  const across = edge === "top" || edge === "bottom" ? size.w : size.h;
+  const l = rectOfPiece(level);
   d.on = { stair: id, landing: n };
+  d._foot = {
+    at,
+    size,
+    edge,
+    width: Math.min(across, v.width || across),
+    landing: { x: l.x + l.w / 2, y: l.y + l.h / 2 },
+  };
   d.sill = sill;
   d.head = head;
 };

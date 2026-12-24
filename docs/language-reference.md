@@ -2146,6 +2146,15 @@ doorway itself, counted from the landing.
 - The stair is one of the door's own storey and body: a door outside a placed component cannot name a
   stair inside it, so write the door in the component.
 
+- The door is a way into the storey it is written on, by the stair: it opens into the room the first
+  flight stands in, never into a store drawn under the landing, and the storey above is reached up the
+  rest of the stair. `access.edges[]` repeats `on`. A walk through it starts at the foot of the first
+  flight and leaves the steps out, as a walk from a stair on any storey does. No fact calls it step-free.
+  The way in is no wider than that flight: where the flight is the limit,
+  [`W_PATH_TOO_NARROW`](error-codes.md#w_path_too_narrow) names the stair.
+- A door from the landing into a room behind the wall joins that room to the stair's, but no walk is
+  measured through it (`unmeasured`, `no_threshold`).
+
 `lint` reads the door on its landing:
 
 - [`W_SWING_OVER_STAIR`](error-codes.md#w_swing_over_stair) reports a leaf that sweeps a flight that
@@ -2158,9 +2167,9 @@ doorway itself, counted from the landing.
   out, so the door is not compared with either. Where the storey has another stair, or the two doors
   meet on the plan, the [coverage report](analysis.md#coverage-what-lint-did-not-check) gives `landing-door`.
 
-Entrances and walking distances still read the door as one on the floor below the landing. Where the
-door's head passes the top of its own wall, the 3D preview, its sections and its elevations draw the door
-too low, stopping under the storey above, and say so (`landing-door-stops-at-storey-top` in the ledger).
+Where the door's head passes the top of its own wall, the 3D preview, its sections and its elevations
+draw the door too low, stopping under the storey above, and say so (`landing-door-stops-at-storey-top`
+in the ledger).
 
 #### Door kinds (v1.25)
 
