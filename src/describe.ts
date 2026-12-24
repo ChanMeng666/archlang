@@ -30,6 +30,7 @@
 
 import type {
   ResolvedPlan,
+  RColumn,
   RRoom,
   RDoor,
   RWindow,
@@ -704,7 +705,8 @@ function summarizeStorey(
 
   const openings: OpeningSummary[] = openingSummaries(openingEls, roomRects, tol, heights);
 
-  const furniture: FurnitureSummary[] = furnitureSummaries(furnEls, ir.walls, doorEls);
+  const columnEls = ir.elements.filter((e): e is RColumn => e.kind === "column");
+  const furniture: FurnitureSummary[] = furnitureSummaries(furnEls, ir.walls, doorEls, columnEls);
 
   const verticals: VerticalSummary[] = verticalEls.map((v) => ({
     id: v.id,

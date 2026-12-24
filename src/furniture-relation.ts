@@ -17,11 +17,12 @@
 import type { Point } from "./ast.js";
 import { backEdgeOfDeg } from "./algebra/d4.js";
 import { doorLeaves, segmentsOfWall, type DoorSwing, type WallSegment } from "./geometry.js";
-import type { RDoor, RFurniture, RWall } from "./ir.js";
+import type { RColumn, RDoor, RFurniture, RWall } from "./ir.js";
 import { solidFurniture } from "./fixtures-catalog.js";
 import type { BBox } from "./geometry/rect.js";
 import { polygonSignedArea2, rectRing } from "./geometry/polygon.js";
 import type { RectEdge } from "./fixture-orientation.js";
+import { hasColumnBox } from "./plugin-shape.js";
 
 /** The four quarter-turns, the only output `facing` has (D4's rotations). */
 export const TURNS = [0, 90, 180, 270] as const;
@@ -313,15 +314,31 @@ export interface ClearWorld {
   swings: readonly { door: RDoor; swing: DoorSwing }[];
 }
 
-/** The obstacle world of one storey's IR. */
+/** What a DECLARED zone is measured against: a {@link ClearWorld} and the storey's columns. The
+ *  rules that build a plain `ClearWorld` (a WC's sides, a hob's landing) read no column. */
+export interface DeclaredWorld extends ClearWorld {
+  columns: readonly RColumn[];
+}
+
+/** A thing that can stand in a declared zone. */
+export type DeclaredObstacle = Obstacle | { kind: "column"; column: RColumn };
+
+/** The obstacle world of one storey's IR. A column a plugin draws with no `size` is left out: there
+ *  is no rectangle to measure, and lint files `unsized-column`. */
 export function clearWorldOf(
   furniture: readonly RFurniture[],
   walls: readonly RWall[],
   doors: readonly RDoor[],
-): ClearWorld {
+  columns: readonly RColumn[],
+): DeclaredWorld {
   const swings: { door: RDoor; swing: DoorSwing }[] = [];
   for (const d of doors) for (const s of doorLeaves(d)) swings.push({ door: d, swing: s });
-  return { furniture: solidFurniture(furniture), segments: walls.flatMap((w) => segmentsOfWall(w)), swings };
+  return {
+    furniture: solidFurniture(furniture),
+    segments: walls.flatMap((w) => segmentsOfWall(w)),
+    swings,
+    columns: columns.filter(hasColumnBox),
+  };
 }
 
 /** The clear depth of one strip, capped at its declared depth and floored at 0. */
@@ -364,11 +381,24 @@ export function measureStripWithNext(s: Strip, world: ClearWorld, self: RFurnitu
 
 /** The measured clear depth of a declared zone of `f`: the smallest of its strips (both
  *  sides for `sides`), and what set it. */
-export function measureClear(f: RFurniture, zone: "front" | "sides", depth: number, world: ClearWorld): ClearMeasure {
+export function measureClear(
+  f: RFurniture,
+  zone: "front" | "sides",
+  depth: number,
+  world: DeclaredWorld,
+): { measured: number; by: DeclaredObstacle | null } {
   const rect = { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h };
-  let out: ClearMeasure | undefined;
+  let out: { measured: number; by: DeclaredObstacle | null } | undefined;
   for (const s of clearStrips(rect, f.rotate, zone, depth)) {
-    const m = measureStrip(s, world, f);
+    let m: { measured: number; by: DeclaredObstacle | null } = measureStrip(s, world, f);
+    const r = stripRect(s);
+    for (const column of world.columns) {
+      const { at, size } = column;
+      if (at.x > r.x + r.w || at.y > r.y + r.h || at.x + size.w < r.x || at.y + size.h < r.y) continue;
+      const measured = polygonStandoff(s, rectRing({ x: at.x, y: at.y, w: size.w, h: size.h }));
+      // At the same depth as another obstacle, that one is named.
+      if (measured !== null && measured < m.measured) m = { measured, by: { kind: "column", column } };
+    }
     if (out === undefined || m.measured < out.measured) out = m;
   }
   return out!;

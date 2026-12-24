@@ -4648,9 +4648,9 @@ furniture sofa at (350,2300) size 2000x900   # lint: crosses the partition at y3
 
 *warning* — A fixture's use-space is blocked.
 
-**Cause.** Furniture blocks the space needed to use a fixture. In front of a kitchen sink, basin or WC, a washer, dryer, dishwasher, fridge or stove also counts as an obstruction. Another sanitary fixture (a WC, basin, bidet, urinal, shower, bath or sink) or a worktop counts only where nobody could get in front: it stands at the middle of the front and leaves less than 330 mm there (`frontBodyDepthMm`, ArchLang's own figure for a body's depth), with no wall between. Pieces that touch are read as one. At a WC, a piece whose edge is on the pan's centreline counts; at a sink or basin it must pass the middle. A tighter layout than the catalogue depth that still leaves that much, or that leaves the middle free, is a compact room and is not reported. Where a curved wall crosses that space, such a piece is not judged and the coverage report files `curved-front-wall`. The warning gives the catalogue depth, the space left and the shortfall.
+**Cause.** Furniture blocks the space needed to use a fixture. In front of a kitchen sink, basin or WC, a washer, dryer, dishwasher, fridge or stove also counts as an obstruction, unless a wall stands between the two. Another sanitary fixture (a WC, basin, bidet, urinal, shower, bath or sink), a worktop or a `column` counts only where nobody could get in front: it stands at the middle of the front and leaves less than 330 mm there (`frontBodyDepthMm`, ArchLang's own figure for a body's depth), with no wall between. Pieces and columns that touch are read as one. At a WC, a piece whose edge is on the pan's centreline counts; at a sink or basin it must pass the middle. A tighter layout than the catalogue depth that still leaves that much, or that leaves the middle free, is a compact room and is not reported. Where a curved wall crosses that space, what stands behind it is not judged and the coverage report files `curved-front-wall`; a column a plugin draws with no size files `unsized-column`. The warning gives the catalogue depth, the space left and the shortfall.
 
-**Fix.** Move or shrink the obstructing furniture by the shortfall the warning quotes, turn the fixture so its front faces clear floor (its back must stay on a wall), or move the fixture to a wall run with the clearance free in front of it.
+**Fix.** Move or shrink the obstructing furniture by the shortfall the warning quotes (a plan does not say whether a column can move, so leave it), turn the fixture so its front faces clear floor (its back must stay on a wall), or move the fixture to a wall run with the clearance free in front of it.
 
 ```arch static
 furniture stove at (0,0) size 600x600
@@ -4668,7 +4668,7 @@ furniture sofa at (0,1500) size 2000x900   # fixed: the stove front is clear
 
 *warning* — A declared `clear front` is not free.
 
-**Cause.** The piece declares `clear front <mm>` (ADR 0029 §4) and something stands inside that depth in front of it: a solid piece of furniture, a wall body, or a hinged door's swing. The warning states the declared depth, the depth measured free and what stands there. Only a piece that declares the zone is judged, never by a catalogue default. An obstacle that only touches the zone at a point or along a line leaves it clear. A catalogued clearance is a floor: a shallower declared `clear front` does not silence `W_FURN_CLEARANCE`, and both are measured.
+**Cause.** The piece declares `clear front <mm>` (ADR 0029 §4) and something stands inside that depth in front of it: a solid piece of furniture, a wall body, a hinged door's swing or a `column`. The warning states the declared depth, the depth measured free and what stands there. Only a piece that declares the zone is judged, never by a catalogue default. An obstacle that only touches the zone at a point or along a line leaves it clear. A catalogued clearance is a floor: a shallower declared `clear front` does not silence `W_FURN_CLEARANCE`, and both are measured.
 
 **Fix.** Move the obstruction or the piece apart by the shortfall the warning quotes, or lower the declared depth if less will do.
 
@@ -4688,7 +4688,7 @@ furniture bed at (0,1200) size 1500x2000   # fixed: the bed leaves 600 mm
 
 *warning* — A declared `clear sides` is not free.
 
-**Cause.** The piece declares `clear sides <mm>` (ADR 0029 §4): that depth must be free along both edges beside its back (a bed's long sides). A solid piece, a wall body or a door swing stands inside it on at least one side. The warning names the narrower side's free depth.
+**Cause.** The piece declares `clear sides <mm>` (ADR 0029 §4): that depth must be free along both edges beside its back (a bed's long sides). A solid piece, a wall body, a door swing or a `column` stands inside it on at least one side. The warning names the narrower side's free depth.
 
 **Fix.** Move the obstruction or the piece apart by the shortfall, or declare only the zones the piece needs.
 

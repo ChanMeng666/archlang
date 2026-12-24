@@ -181,8 +181,9 @@ nearest obstacle inside the strip, capped at the declared depth and floored at 0
 - every **wall body**: a straight segment's body quadrilateral (centreline +/- half thickness),
   clipped to the strip; an arc segment is not measured in this work (as `backingScan` skips arcs),
   a stated limit;
-- every **column** on the same storey, by its drawn rectangle (*amended 2026-12-24, RM-D410*;
-  nothing is read from one about load);
+- every **column** on the same storey, by its drawn rectangle (*amended 2026-12-24,
+  owner ruling*; nothing is read from one about load, and one a plugin draws without a `size` is
+  not measured, which the coverage report says);
 - every hinged door's **swing** (`doorSwing`, shared with `W_SWING_OBSTRUCTED`): the quarter-disc
   clipped to the strip, its nearest point found in closed form (the disc's vertices, the strip
   corners inside it, the strip edges' crossings with its radii and its arc, and the arc's extreme

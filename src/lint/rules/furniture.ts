@@ -28,7 +28,8 @@ import { type BBox, doorLandingRect, rectsOverlap } from "../../geometry/rect.js
 import { wallIntrusionDepth } from "../../geometry/wall-intrusion.js";
 import { doorLeaves } from "../../geometry.js";
 import type { WallSegment } from "../../geometry.js";
-import type { RFurniture } from "../../ir.js";
+import type { RColumn, RFurniture } from "../../ir.js";
+import { hasColumnBox } from "../../plugin-shape.js";
 import { pointInPolygon, VERTEX_EPS } from "../../geometry/polygon.js";
 import { fmt2 } from "../../num-format.js";
 import { fixesFrom, fixtureRotateFix } from "../../fix-producers.js";
@@ -117,7 +118,7 @@ export const furnitureOverlap: LintRule = {
 
 /**
  * A wall-backed appliance can block the front of a sink, basin or WC, and so can a sanitary
- * fixture or worktop that leaves nobody room to get there ({@link frontBlockers}). Other fixtures
+ * fixture, a worktop or a column that leaves nobody room to get there ({@link frontBlockers}). Other fixtures
  * retain the free-standing check.
  *
  * The message states the catalogued clearance, the depth actually left, and the
@@ -135,8 +136,9 @@ export const furnClearance: LintRule = {
   stage: "fixtures",
   codes: ["W_FURN_CLEARANCE"],
   check(ctx: LintContext): Diagnostic[] {
-    const { furniture, at } = ctx;
+    const { furniture, columns, at } = ctx;
     const out: Diagnostic[] = [];
+    const unsized = columns.some((c) => !hasColumnBox(c));
     const curved = () => ctx.skip("curved-front-wall");
     for (const f of furniture) {
       const clear = frontClearanceMm(f.category);
@@ -147,20 +149,23 @@ export const furnClearance: LintRule = {
       if (f._clear?.front !== undefined && f._clear.front >= clear) continue;
       const zone = frontClearanceRect(f, clear);
       const appliances = checksAppliances(f.category);
+      if (unsized && appliances && ctx.rules.frontBodyDepthMm !== null) ctx.skip("unsized-column");
       let gap = clear;
       let gn: string | undefined;
+      let column: RColumn | undefined;
       const others = furniture.filter((g) => g !== f && !isUnderlay(g.category));
       for (const g of frontBlockers(ctx, f, clear, others, curved)) {
         const rect = rectOf(g);
         // W_FURNITURE_OVERLAP already names this pair. Keep looking for a separate
         // obstruction, and leave placementClear's checks on both footprints intact.
-        if (appliances && furnitureCollides(f, g)) continue;
+        if (appliances && g.kind === "furniture" && furnitureCollides(f, g)) continue;
         const distance = frontGapMm(rectOf(f), zone, rect, clear);
-        const name = g.label ?? g.category;
+        const name = g.kind === "column" ? "column" : (g.label ?? g.category);
         // At equal depths choose by the printed name, independent of declaration order.
         if (gn === undefined || distance < gap || (distance === gap && name < gn)) {
           gap = distance;
           gn = name;
+          column = g.kind === "column" ? g : undefined;
         }
         if (!appliances) break; // Preserve the first match for other categories.
       }
@@ -171,12 +176,17 @@ export const furnClearance: LintRule = {
         severity: "warning",
         code: "W_FURN_CLEARANCE",
         ...at(f),
-        message: `Fixture "${fn}" needs ${required} mm of clear space in front but "${gn}" leaves ${available} mm (${short} mm short).`,
+        message: `Fixture "${fn}" needs ${required} mm of clear space in front but ${column ? "a column" : `"${gn}"`} leaves ${available} mm (${short} mm short).`,
         hints: [
-          `Move "${gn}" ${short} mm further from the front of "${fn}".`,
-          `Or shrink "${gn}" by ${short} mm on the axis facing "${fn}".`,
-          `Or turn "${fn}" (\`rotate 0|90|180|270\`) so its front faces clear floor — its back must stay on a wall.`,
-          `Or move "${fn}" to a wall run with ${required} mm of free floor in front of it.`,
+          // Whether a column can move or shrink is not in the plan, so only the fixture is offered.
+          ...(column
+            ? []
+            : [
+                `Move "${gn}" ${short} mm further from the front of "${fn}".`,
+                `Or shrink "${gn}" by ${short} mm on the axis facing "${fn}".`,
+              ]),
+          `${column ? "Turn" : "Or turn"} "${fn}" (\`rotate 0|90|180|270\`) so its front faces clear floor — its back must stay on a wall.`,
+          `Or move "${fn}" to a wall run with ${required} mm of free floor in front of it${column ? `, clear of column "${column.id}"` : ""}.`,
         ],
       });
     }

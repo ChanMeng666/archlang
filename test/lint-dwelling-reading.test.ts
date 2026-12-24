@@ -227,8 +227,8 @@ describe("the non-dwelling reason", () => {
     // SR7.74g `chain-line-budget`, RM9.76 `no-roof-plane`, `roof-junction`, `curved-opening-host` and `slope-budget`,
     // RM9.199 `curved-room-under-roof`, `overlapping-roofs` and `roof-line-budget`, RM9.298 `stair-roof-unclear`,
     // RM9.355 `roof-outline`.
-    // The roof pair comparison adds roof-conflict-budget, RM9.438 `curved-front-wall`, RM9.151 `plan-budget`.
-    expect(reasons.slice(-27)).toEqual([
+    // The roof pair comparison adds roof-conflict-budget, RM9.438 `curved-front-wall`, RM9.377 `unsized-column`, RM9.151 `plan-budget`.
+    expect(reasons.slice(-28)).toEqual([
       "non-dwelling",
       "annotation-budget",
       "no-bed",
@@ -255,6 +255,7 @@ describe("the non-dwelling reason", () => {
       "roof-outline",
       "roof-conflict-budget",
       "curved-front-wall",
+      "unsized-column",
       "plan-budget",
     ]);
     expect(reasons).toContain("no-dwelling"); // PS2.14's reserved reason, still distinct

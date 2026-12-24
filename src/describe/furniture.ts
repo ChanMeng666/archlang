@@ -6,20 +6,21 @@
  * Pure; charges nothing to the step meter.
  */
 
-import type { RDoor, RFurniture, RWall as RWallFact } from "../ir.js";
-import { type ClearWorld, clearWorldOf, measureClear } from "../furniture-relation.js";
+import type { RColumn, RDoor, RFurniture, RWall as RWallFact } from "../ir.js";
+import { type DeclaredWorld, clearWorldOf, measureClear } from "../furniture-relation.js";
 import type { ClearFact, FurnitureSummary } from "./types.js";
 import { instanceOf } from "./shared.js";
 
-/** One summary per piece, in element order; `walls` and `doorEls` are the obstacles of the `clear` world. */
+/** One summary per piece, in element order; `walls`, `doorEls` and `columns` are the obstacles of the `clear` world. */
 export function furnitureSummaries(
   furnEls: readonly RFurniture[],
   walls: readonly RWallFact[],
   doorEls: readonly RDoor[],
+  columns: readonly RColumn[],
 ): FurnitureSummary[] {
   // The `clear` measure's obstacle world, built only when a piece declares a zone, so a plan
   // without one does no new work.
-  const clearWorld = furnEls.some((f) => f._clear) ? clearWorldOf(furnEls, walls, doorEls) : undefined;
+  const clearWorld = furnEls.some((f) => f._clear) ? clearWorldOf(furnEls, walls, doorEls, columns) : undefined;
   const furniture: FurnitureSummary[] = furnEls.map((f) => ({
     id: f.id,
     category: f.category,
@@ -38,7 +39,7 @@ export function furnitureSummaries(
 function clearFacts(
   f: RFurniture,
   c: { front?: number; sides?: number },
-  world: ClearWorld,
+  world: DeclaredWorld,
 ): { front?: ClearFact; sides?: ClearFact } {
   const out: { front?: ClearFact; sides?: ClearFact } = {};
   if (c.front !== undefined)

@@ -189,8 +189,11 @@ export type LintSkipReason =
   /** The storey's roof pairs still to compare when the step meter ran out. */
   | "roof-conflict-budget"
   /** A curved wall crosses the space in front of a sink, basin or WC, so which side of it a fixed piece
-   *  near that front stands on is not measured (`W_FURN_CLEARANCE`, RM9.438): that piece is not judged. */
+   *  or an appliance near that front stands on is not measured (`W_FURN_CLEARANCE`, RM9.438): it is not judged. */
   | "curved-front-wall"
+  /** A plugin draws a `column` with no `size`, so there is no rectangle to measure a fixture's front or a
+   *  declared `clear` zone to (RM9.377). */
+  | "unsized-column"
   /** The step-metered rules spent what one `lint()` run may over the storeys of a plan
    *  (`MAX_LINT_PLAN_STEPS`, `src/lint/plan-steps.ts`): what the rule had not yet read on the storey is not
    *  judged. Each rule it stopped has an entry of its own, which names the rule's `codes`. */
@@ -270,6 +273,7 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
     "a stair arrives under a roof outline with no planes, which keeps the roof of the storeys below from it, so the headroom over it is not measured",
   "roof-conflict-budget": "too many roof faces or pairs to compare on this storey",
   "curved-front-wall": "a curved wall crosses the space in front of a sink, basin or WC",
+  "unsized-column": "a column drawn by a plugin has no size to measure to",
   "plan-budget":
     "the plan's storeys together take more steps to check than one run may, so what was not yet read there is not judged",
 };
