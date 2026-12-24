@@ -3,6 +3,7 @@
  * and `clearOf` in `build.ts`), and for the boards of a wing's cheeks, one for the whole build. It stands apart from the roof's `RoofCuts`, which charges a cut the square of its crossings: `cutUnder` reads its
  * points through `plan-index.ts`, so a cut costs little more than its crossings times the edges it was given.
  */
+import { DEFAULT_CURVE_TOL_MM } from "../curves.js";
 import { type Tri, triangles, trianglesOverlap } from "../scene3d/overlap.js";
 import type { Polygon, Pt } from "../scene3d/types.js";
 import { coveredBy, crossingCount, cutUnder, type SlabSplit } from "./slab.js";
@@ -31,6 +32,8 @@ interface Read {
 }
 
 export class SlabCuts {
+  constructor(readonly curveTolMm = DEFAULT_CURVE_TOL_MM) {}
+
   /** How often {@link charge} has refused. */
   refused = 0;
   private remaining = MAX_SLAB_CUT_WORK;
@@ -119,6 +122,6 @@ export class SlabCuts {
     const count = crossingCount(poly, near.polys, most, (pairs) => this.charge(PAIR_WORK * pairs));
     const stretches = edges + 2 * count;
     if (!this.charge(stretches * (edges + Math.ceil(Math.sqrt(stretches))))) return null;
-    return cutUnder(poly, near.polys, mode);
+    return cutUnder(poly, near.polys, mode, this.curveTolMm);
   }
 }

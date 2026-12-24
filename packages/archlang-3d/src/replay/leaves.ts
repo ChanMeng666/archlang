@@ -1,5 +1,6 @@
 /** Articulate the settled preview only. The authored cuts, trim, replay and export mesh stay fixed. */
 import { type Group, type Object3D, Vector3 } from "three";
+import { clearLanding } from "../scene3d/landing-doors.js";
 import type { Storey } from "../scene3d/build.js";
 import type { Level, Opening, Pt } from "../scene3d/types.js";
 import type { Mesh3D } from "../mesh/types.js";
@@ -82,8 +83,12 @@ export function doorLeaves(mesh: Mesh3D, levels: Level[], nodes: Map<string, { g
     }
   >();
   const ids = new Map<string, string>();
+  const blocked = new Set<Opening>();
   const openings = new Map(
-    levels.flatMap((l) => l.openings.map((o) => [l.level + "/" + o.kind + "/" + o.id, o] as const)),
+    levels.flatMap((l, i) => l.openings.map((o) => {
+      if (o.on && (mesh.blockedLandings?.[l.level] || !clearLanding(o, l, levels[i + 1]))) blocked.add(o);
+      return [l.level + "/" + o.kind + "/" + o.id, o] as const;
+    })),
   );
   for (const n of mesh.nodes) {
     if (n.kind !== "door" && n.kind !== "window") continue;
@@ -116,7 +121,7 @@ export function doorLeaves(mesh: Mesh3D, levels: Level[], nodes: Map<string, { g
       if (pose && p.o.kind === "door") {
         const near =
           atDoor(pose, p.level, p.o) &&
-          (!p.o.on || (!p.o.on.slab && !mesh.blockedLandings?.[p.level])) &&
+          !blocked.has(p.o) &&
           p.distance(pose.position[0], pose.position[2]) < (p.near ? 2050 : 1550);
         if (p.near && !near && auto) p.manual = undefined;
         p.near = near;

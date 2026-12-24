@@ -405,11 +405,6 @@ export function coveredBy(
 const SNAP_UM = 2;
 /** How far off an edge (µm) a side is looked at: only its own points bound it there, so a hair will do. */
 const SIDE_UM = 0.01;
-/**
- * A part clear of the slab no wider than this (µm) is the two storeys' chords of one curve: each is
- * within the curve tolerance of it, so the lower wall shows past the slab by at most that much.
- */
-const SLIVER_UM = DEFAULT_CURVE_TOL_MM * 1000;
 
 /** A plan region as the slab above divides it: the part under the slab and the part clear of it. */
 export interface SlabSplit {
@@ -546,10 +541,11 @@ export function polygonsOf(rings: readonly Pt[][]): Polygon[] | null {
   return out;
 }
 
-/** Whether a piece is no wider than {@link SLIVER_UM}: a strip's area is half its outline times its width. */
-const isSliver = (p: Polygon): boolean =>
+/** A strip's area is half its outline times its width. Chords of the same arc on two
+ * storeys can differ by the scene's curve tolerance, even at the same radius. */
+export const isSliver = (p: Polygon, curveTolMm: number): boolean =>
   2 * planArea([p]) <=
-  SLIVER_UM *
+  curveTolMm * MM *
     [p.outer, ...(p.holes ?? [])].flatMap(edgesOf).reduce((s, [a, b]) => s + Math.hypot(b[0] - a[0], b[1] - a[1]), 0);
 
 /** The plan area (µm²) of `polys`, their holes left out. */
@@ -614,7 +610,7 @@ export function crossingCount(
  * meet, where an edge of the region ran along one of `poly`'s) is left out when it is within
  * {@link SNAP_UM} of the straight line, as a point rounded to the micrometre on a slanted wall is.
  * Both outlines are first split at one set of points, and a side is read off the outlines so split,
- * so no gap between them is ever read two ways. A clear piece no wider than {@link SLIVER_UM} goes
+ * so no gap between them is ever read two ways. A clear piece no wider than the curve tolerance goes
  * with the part under the slab. Roof cuts keep even narrow strips. For a chimney opening
  * also bound the crossings before stretching the edges.
  * `null` when the pieces do not add up to `poly` (never a guess: the
@@ -624,6 +620,7 @@ export function cutUnder(
   poly: Polygon,
   region: readonly Polygon[],
   mode: "slab" | "roof" | "roof-opening" = "slab",
+  curveTolMm = DEFAULT_CURVE_TOL_MM,
 ): SlabSplit | null {
   const rings = tidyRings(poly);
   if (!rings) return null;
@@ -724,7 +721,7 @@ export function cutUnder(
   };
   let [u, c] = [pieces(under), pieces(clear)];
   if (!u || !c) return null;
-  const slivers = mode === "slab" ? c.filter(isSliver) : [];
+  const slivers = mode === "slab" ? c.filter((p) => isSliver(p, curveTolMm)) : [];
   if (u.length > 0 && slivers.length > 0) {
     // Joined to the part under the slab: the edges the two share, written once each way, go.
     const edges = [...u, ...slivers].flatMap((p) => [p.outer, ...(p.holes ?? [])].flatMap(edgesOf));
