@@ -14,13 +14,7 @@ import { rectInRoomBox, rectOf } from "../../analyze.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { chargeSteps, elementSite } from "../../expr.js";
 import { isTallUnit } from "../../fixtures-catalog.js";
-import {
-  type DeclaredObstacle,
-  type DeclaredWorld,
-  measureStrip,
-  measureStripToColumns,
-  type Obstacle,
-} from "../../furniture-relation.js";
+import { type ClearWorld, measureStrip, type Obstacle } from "../../furniture-relation.js";
 import type { BBox } from "../../geometry/rect.js";
 import type { RFurniture } from "../../ir.js";
 import { capFirst } from "../../naming.js";
@@ -58,7 +52,6 @@ import {
   sameFootprint,
 } from "../fixture-paste.js";
 import { deficitMm, mm } from "../measure.js";
-import { pairReads } from "../plan-steps.js";
 import { VERTEX_EPS } from "../../geometry/polygon.js";
 import { cite } from "../rule-ref.js";
 
@@ -77,7 +70,7 @@ function subject(f: RFurniture, name: string, ctx: LintContext): string {
 const wcName = (f: RFurniture): string => f.label ?? (f.category === "toilet" ? "toilet" : "WC");
 
 /** What stands beside a WC, in prose (no id) and in a hint (with one). */
-function obstaclePhrase(o: DeclaredObstacle, ctx: LintContext): { prose: string; hint: string } {
+function obstaclePhrase(o: Obstacle, ctx: LintContext): { prose: string; hint: string } {
   switch (o.kind) {
     case "furniture":
       return { prose: `the ${o.piece.label ?? o.piece.category}`, hint: `"${o.piece.id}"` };
@@ -88,8 +81,6 @@ function obstaclePhrase(o: DeclaredObstacle, ctx: LintContext): { prose: string;
           return wallRef(ctx.ir.walls, o.seg);
         },
       };
-    case "column":
-      return { prose: "a column", hint: `column "${o.column.id}"` };
     case "swing":
       return { prose: "a door's swing", hint: `the swing of door "${o.door.id}"` };
   }
@@ -97,7 +88,7 @@ function obstaclePhrase(o: DeclaredObstacle, ctx: LintContext): { prose: string;
 
 /**
  * A WC whose centreline is closer than {@link LintRuleset.wcSideClearanceMm} to a side
- * obstacle (plan-soundness PS2.11a): the face of a straight wall, a column, or a fixture or piece of
+ * obstacle (plan-soundness PS2.11a): the face of a straight wall, or a fixture or piece of
  * furniture standing at the cut plane beside the pan (an overhead piece such as a mirror, and a
  * rug, are not obstacles; nor is a door's swing, which the door clears by closing and
  * `W_SWING_OBSTRUCTED` judges). The pan's sides are the two edges beside its back (its
@@ -120,7 +111,6 @@ export const wcSideClearance: LintRule = {
     if (wcs.length === 0) return [];
     elementSite(wcs[0]!);
     const all = wcWorld(ctx.furniture, ctx, chargeSteps);
-    if (all.columns.length < ctx.columns.length) ctx.skip("unsized-column");
     const nearby = nearbyFurniture(all.furniture);
     chargeSteps(ctx.rooms.length);
     const roomReads = ctx.rooms.reduce((n, r) => n + (r.poly?.length ?? 4), 0);
@@ -299,7 +289,7 @@ function wcHint(
   m: WcSides,
   near: WcSide,
   need: number,
-  world: DeclaredWorld,
+  world: ClearWorld,
   ctx: LintContext,
   obstacle: string,
   movable: boolean,
@@ -308,8 +298,8 @@ function wcHint(
   const shift = m.depth - near.m.measured;
   const farSide = m.sides[0] === near ? m.sides[1] : m.sides[0];
   const reach = m.depth + shift;
-  chargeSteps(world.furniture.length + world.segments.length + pairReads(world.columns.length));
-  const far = measureStripToColumns({ ...farSide.strip, depth: reach }, world, f);
+  chargeSteps(world.furniture.length + world.segments.length);
+  const far = measureStrip({ ...farSide.strip, depth: reach }, world, f);
   const figure = `the ruleset's \`wcSideClearanceMm\` is ${d.required} mm, centreline to a side wall or fixture`;
   const orMove = movable ? `; or move ${obstacle}` : "";
   if (far.measured >= reach)

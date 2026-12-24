@@ -69,7 +69,7 @@ import { sectorIntersectsRect } from "./geometry/swing-overlap.js";
 import { distToPolygonEdge, pointInPolygon, polygonsOverlap, rectRing } from "./geometry/polygon.js";
 import { roomRing } from "./geometry/room-ring.js";
 import { type BBox, DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, rectsOverlap } from "./geometry/rect.js";
-import type { RColumn, RDoor, RFurniture, ROpening, ResolvedLevel, ResolvedPlan, RRoom, RWall, RWindow } from "./ir.js";
+import type { RDoor, RFurniture, ROpening, ResolvedLevel, ResolvedPlan, RRoom, RWall, RWindow } from "./ir.js";
 import { lex } from "./lexer.js";
 import { ADVISORY_CODE_PROFILES, DEFAULT_RULESET, LINT_CODE_LAYERS, LINT_PROFILES, LINT_RULES } from "./lint.js";
 import {
@@ -503,8 +503,7 @@ export function furnishStage(
     const openings = ir.elements.filter((e): e is ROpening => e.kind === "opening");
     const passages = [...doors, ...openings];
     /** The walls and doorways a WC's sides are measured against, as `W_WC_SIDE_CLEARANCE` reads them. */
-    const columns = ir.elements.filter((e): e is RColumn => e.kind === "column");
-    const wcSrc: WcWorldSource = { wallSegs: segs, doors, openings, columns };
+    const wcSrc: WcWorldSource = { wallSegs: segs, doors, openings };
     const windows = ir.elements.filter((e): e is RWindow => e.kind === "window");
     const lintCtx = buildLintContext(ir, DEFAULT_RULESET, LINT_RULES, st.building);
     /** The exterior exits' clear floor, as `W_EXIT_APPROACH_BLOCKED` measures it (PS2.69). */

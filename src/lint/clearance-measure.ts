@@ -15,17 +15,15 @@ import { backEdgeOfDeg } from "../algebra/d4.js";
 import type { Point } from "../ast.js";
 import { DOOR_HEAD } from "../datum.js";
 import { canonicalFixture } from "../elements/fixtures-glyphs.js";
-import { hasColumnBox } from "../plugin-shape.js";
 import { drawnHobPlate } from "../elements/furniture.js";
 import { cutPlaneLayer, isTallUnit } from "../fixtures-catalog.js";
 import {
   area2,
   type ClearWorld,
   clearStrips,
-  type DeclaredWorld,
   clipToRect,
   measureStrip,
-  measureStripToColumns,
+  measureStripWithNext,
   type Strip,
 } from "../furniture-relation.js";
 import type { WallSegment } from "../geometry.js";
@@ -36,7 +34,6 @@ import { pointInRoomBox, rectOf } from "../analyze.js";
 import type { RDoor, RFurniture, ROpening, RRoom, RWindow } from "../ir.js";
 import type { LintContext } from "./context.js";
 import { approachGapMm, shortfall, WALL_COLLISION_SLACK_MM } from "./measure.js";
-import { pairReads } from "./plan-steps.js";
 import { RING_READS_PER_STEP, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
 
 /** What stands in a doorway's approach: the first piece whose footprint overlaps the landing,
@@ -122,7 +119,7 @@ export function roomOf(f: RFurniture, ctx: Pick<LintContext, "rooms" | "roomRect
 }
 
 /** What {@link wcWorld} reads off a lint context. */
-export type WcWorldSource = Pick<LintContext, "wallSegs" | "doors" | "openings" | "columns">;
+export type WcWorldSource = Pick<LintContext, "wallSegs" | "doors" | "openings">;
 type Pay = (steps: number) => void;
 
 /**
@@ -218,15 +215,14 @@ const CUT = new WeakMap<
 
 /** The obstacles a WC's sides are measured against: the pieces at the cut plane (a mirror or a
  *  wall cabinet above, a rug below, are not beside the pan), every straight wall body with its
- *  doorways cut out ({@link cutSegments}), every column with a size, and no door swing (a door clears
- *  by closing; `W_SWING_OBSTRUCTED` judges the leaf). */
-export function wcWorld(furniture: readonly RFurniture[], src: WcWorldSource, pay?: Pay): DeclaredWorld {
-  pay?.(furniture.length + pairReads(src.columns.length));
+ *  doorways cut out ({@link cutSegments}), and no door swing (a door clears by closing;
+ *  `W_SWING_OBSTRUCTED` judges the leaf). */
+export function wcWorld(furniture: readonly RFurniture[], src: WcWorldSource, pay?: Pay): ClearWorld {
+  pay?.(furniture.length);
   return {
     furniture: furniture.filter((f) => cutPlaneLayer(f.category) === "body"),
     segments: cutSegments(src, pay),
     swings: [],
-    columns: src.columns.filter(hasColumnBox),
   };
 }
 
@@ -302,7 +298,7 @@ function stripBox(s: Strip): BBox {
 /** One side of a WC as measured: its strip and what stands in it (`by: null`: nothing within). */
 export interface WcSide {
   strip: Strip;
-  m: ReturnType<typeof measureStripToColumns>;
+  m: ReturnType<typeof measureStripWithNext>;
 }
 
 /** A WC's two sides, measured `need − half` deep, or `null` when the pan is at least twice the
@@ -341,22 +337,21 @@ export function measureWcSides(
   rect: BBox,
   turn: number | undefined,
   need: number,
-  world: DeclaredWorld,
+  world: ClearWorld,
   self: RFurniture,
   pay?: Pay,
 ): WcSides | null {
   const half = wcHalf(rect, turn);
   const depth = need - half;
   if (depth <= 0) return null;
-  // A column is read by plain comparisons, so many of them cost a step together.
-  pay?.(2 * (world.furniture.length + world.segments.length + pairReads(world.columns.length)));
+  pay?.(2 * (world.furniture.length + world.segments.length));
   const [a, b] = wcStrips(rect, turn, depth);
   return {
     half,
     depth,
     sides: [
-      { strip: a, m: measureStripToColumns(a, world, self) },
-      { strip: b, m: measureStripToColumns(b, world, self) },
+      { strip: a, m: measureStripWithNext(a, world, self) },
+      { strip: b, m: measureStripWithNext(b, world, self) },
     ],
   };
 }
@@ -497,7 +492,7 @@ export function hobNearHost(band: WindowBand, r: BBox): number {
 // Like standingBefore for fronts, keep the two closest obstacles on each side of a standing
 // pan. The context fixes the furniture list, cut walls and rules. A paste with another piece
 // or another ruleset has its own context. Moving self then costs no scan of the other pieces.
-const STANDING_WCS = new WeakMap<LintContext, { world: DeclaredWorld; sides: Map<RFurniture, WcSides | null> }>();
+const STANDING_WCS = new WeakMap<LintContext, { world: ClearWorld; sides: Map<RFurniture, WcSides | null> }>();
 
 function standingWc(ctx: LintContext, wc: RFurniture, need: number, pay?: Pay): WcSides | null {
   let standing = STANDING_WCS.get(ctx);
