@@ -54,7 +54,18 @@ interface Body {
   inexact?: Array<[number, number]>;
 }
 
-function bodiesOf({ mesh, leftOut }: Pick<CollectedMesh, "mesh" | "leftOut">, view: View): Body[] {
+/** The parts of a pitched roof no section draws: its cheeks, and a roof window's frame and pane. */
+const NOT_PITCHED = new Set(["cheek", "frame", "glass"]);
+
+/**
+ * `pitched` (card RM9.295, RM9.452): the pitched roofs are bodies too, off their own triangles, but those whose keys are
+ * in it; without it, as of a view that draws none, none is.
+ */
+function bodiesOf(
+  { mesh, leftOut }: Pick<CollectedMesh, "mesh" | "leftOut">,
+  view: View,
+  pitched?: ReadonlySet<string>,
+): Body[] {
   const right = RIGHT_OF[view.look];
   const plane = view.kind === "elevation" ? 0 : toward(view.look, view.at, view.at);
   return mesh.nodes.flatMap((n) => {
@@ -62,9 +73,12 @@ function bodiesOf({ mesh, leftOut }: Pick<CollectedMesh, "mesh" | "leftOut">, vi
     // own closed stairs (`stairBodies`).
     if (n.kind === "stair") return [];
     const cls = CLASS[n.kind];
-    if (!cls || n.extras.status === "demolish" || (n.kind === "roof" && n.extras.form !== "flat")) return [];
+    if (!cls || n.extras.status === "demolish") return [];
+    const slopes = n.kind === "roof" && n.extras.form !== "flat";
+    const key = slopes ? `L${n.level}/roof:${n.id}` : n.key;
+    if (slopes && (!pitched || pitched.has(key) || NOT_PITCHED.has(n.part ?? ""))) return [];
     const stop = leftOut.find((l) => l.key === n.key && l.why === "under-slope")?.from ?? Infinity;
-    return n.shells.map((s): Body => {
+    return n.shells.flatMap((s): Body[] => {
       const at = (i: number): [number, number, number] => {
         const x = s.positions[3 * i] as number;
         const up = s.positions[3 * i + 1] as number;
@@ -90,7 +104,15 @@ function bodiesOf({ mesh, leftOut }: Pick<CollectedMesh, "mesh" | "leftOut">, vi
           z[1] = Math.max(z[1], tri[k + 1] as number);
         }
       }
-      return { key: n.key, cls, tris, u, z, stop };
+      const level = (t: number[]): boolean => t[1] === t[4] && t[1] === t[7];
+      const upright = (t: number[]): boolean => {
+        const [ax, ay, bx, by] = [t[3]! - t[0]!, t[5]! - t[2]!, t[6]! - t[0]!, t[8]! - t[2]!];
+        return ax * by === ay * bx;
+      };
+      // The wedge of a slab under a carried roof is left out (card RM9.453).
+      if (n.kind === "slab" && tris.some((t) => !level(t) && !upright(t))) return [];
+      const sloping = slopes ? { sloping: tris.filter((t) => !level(t) && !upright(t)) } : {};
+      return [{ key, cls, tris, u, z, stop, ...sloping }];
     });
   });
 }
@@ -293,7 +315,9 @@ function ask(
     say(`a face at ${nearest}`);
     return;
   }
-  const { depth, off } = depthOf(got, u);
+  const { depth, off: rounding } = depthOf(got, u);
+  // A sloping top moves along the sight line by more than the micrometre its height is rounded by: 0.02 mm for a roof.
+  const off = seen.some((s) => s.b.key === got.key && s.b.sloping) ? Math.max(rounding, 20) : rounding;
   if (Math.abs(depth - nearest) > off) say(`nearest at ${nearest}, not ${depth}`);
   else if (!seen.some((s) => s.d <= nearest + 2 * off && s.b.key === got.key && s.b.cls === got.cls))
     say(`nearest is ${seen.find((s) => s.d === nearest)?.b.key}`);
@@ -366,9 +390,10 @@ export function check(
   count: number,
   seed = 1,
   scene?: Scene3D,
+  pitched?: ReadonlySet<string>,
 ): Checked {
   const stairs = scene ? stairBodies(scene, of.mesh, view) : [];
-  return run([...bodiesOf(of, view), ...stairs], view, bands, count, seed);
+  return run([...bodiesOf(of, view, pitched), ...stairs], view, bands, count, seed);
 }
 
 /** A stair's waist, from a step's inner corner straight down to its soffit (µm): the design's (§ 9.4), retyped. */

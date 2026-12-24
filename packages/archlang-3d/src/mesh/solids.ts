@@ -16,8 +16,18 @@
  */
 import type { Level, Polygon, Pt, Roof, Um } from "../scene3d/types.js";
 import { tidyRings } from "./extrude.js";
-import { areaUnder, type Overhead, OVERLAP_MIN_UM2, type RoofField, roofField, type WallPart } from "./roof.js";
+import {
+  areaUnder,
+  isRoofWindow,
+  type Overhead,
+  OVERLAP_MIN_UM2,
+  RoofCuts,
+  type RoofField,
+  roofField,
+  type WallPart,
+} from "./roof.js";
 import { cutUnder, planArea } from "./slab.js";
+import { planePieces, type TopPiece } from "./sloped-pieces.js";
 import type { StairPart } from "./stair.js";
 import type { MeshNode, NodeKind, Shell } from "./types.js";
 
@@ -26,7 +36,8 @@ import type { MeshNode, NodeKind, Shell } from "./types.js";
  * `docs/plans/drawing-set/design/section.md` § 9). `plane`: level across the line from `from` to `to`, at
  * `z0` through `from` and `z1` through `to`. `fan`: swept by level lines through `apex`, at `z0` along the
  * line to `from` and `z1` along the one to `to`; between them a line's height goes with its share of the two
- * unit directions (`section/foot.ts`). Feet that name one `stair` are one soffit: no line is drawn between them.
+ * unit directions (`section/foot.ts`). Feet that name one `stair` are one soffit: no line is drawn between them. A {@link Solid.head}'s name does the same
+ * for the tops of one plane.
  *
  * Its conditions (`footFault`, `section/foot.ts`, says which one a solid breaks): every number finite; the
  * ring convex, going round once, with no holes; a plane's `from` not its `to`; a fan's `from` and `to` not its
@@ -60,6 +71,8 @@ export interface Solid {
    * over the ring or a level top that cuts it. A solid with a sloping foot too, a piece of roof, has the two parallel.
    */
   head?: Extract<Foot, { kind: "plane" }>;
+  /** What is left out with it, where a view leaves it out: a roof goes with all its planes. Without it, its stair, or itself. */
+  whole?: string;
 }
 
 export type LeftOutWhy = "not-collected" | "under-slope" | "demolished";
@@ -92,6 +105,12 @@ export interface RoofStop {
   inside: boolean;
 }
 
+/** What stands under the roofs and the roofs themselves, none of it cut to one height, and what is in no solid. */
+export interface Standing {
+  solids: Solid[];
+  leftOut: LeftOut[];
+}
+
 interface Made {
   poly: Polygon;
   z0: Um;
@@ -102,6 +121,8 @@ interface Made {
     outside: Um | undefined;
     /** The part of a post that the storey above stops, while another part of it goes up to the roof (card RM9.418). */
     capped: boolean;
+    /** Its top in convex pieces, as the mesh cut it. */
+    pieces?: readonly TopPiece[];
   };
 }
 
@@ -120,6 +141,8 @@ interface Cover {
   region: Polygon[];
 }
 
+/** The part of a roof's node that closes a dormer's sides, and a wing's eaves over a lower roof (`cheekBoards`). */
+export const CHEEK = "cheek";
 const OPENINGS: ReadonlySet<NodeKind> = new Set<NodeKind>(["door", "window", "opening"]);
 /** The core's word for a wall on the building's outside. */
 const OUTER = "exterior";
@@ -134,6 +157,9 @@ export class SolidSink {
   readonly solids: Solid[] = [];
   readonly leftOut: LeftOut[] = [];
   readonly roofStops: RoofStop[] = [];
+  /** Everything as the mesh has it (card RM9.452); the roofs join it last (`withRoofs`). */
+  readonly standing: Standing = { solids: [], leftOut: [] };
+  private readonly roofs = new Map<string, { level: number; roof: Roof; e: Um; openings: readonly Polygon[] }>();
   private readonly made = new WeakMap<Shell, Made | "with-the-first">();
   /** The keys of the stair nodes a section draws as their own solids (`stair`). */
   private readonly stairs = new Set<string>();
@@ -173,13 +199,18 @@ export class SolidSink {
     shells: ReadonlyArray<Shell | null>,
     poly: Polygon,
     z0: Um,
-    { low, high, capped }: { low: Um; high: Um; capped: boolean },
+    { low, high, capped, pieces }: { low: Um; high: Um; capped: boolean; pieces?: readonly TopPiece[] },
     outside?: Um,
   ): void {
     let first = true;
     for (const s of shells) {
       if (!s) continue;
-      this.made.set(s, first ? { poly, z0, z1: high, follows: { low, outside, capped } } : "with-the-first");
+      this.made.set(
+        s,
+        first
+          ? { poly, z0, z1: high, follows: { low, outside, capped, ...(pieces ? { pieces } : {}) } }
+          : "with-the-first",
+      );
       first = false;
     }
   }
@@ -189,13 +220,46 @@ export class SolidSink {
    * stringers and a balustrade no section draws. Told before its nodes, none of whose shells is then left out.
    */
   stair(key: string, level: number, id: string, parts: readonly StairPart[]): void {
-    for (const p of parts)
-      this.solids.push({ key, level, kind: "stair", id, rings: [p.ring], z0: p.z0, z1: p.z1, foot: p.foot });
+    for (const p of parts) {
+      const s: Solid = { key, level, kind: "stair", id, rings: [p.ring], z0: p.z0, z1: p.z1, foot: p.foot };
+      this.solids.push(s);
+      this.standing.solids.push(s);
+    }
     if (parts.length > 0) this.stairs.add(key);
+  }
+
+  /** The pitched roof whose nodes are `key`, cut by `openings`: the last told of one roof is how it is built. */
+  roof(key: string, level: number, roof: Roof, e: Um, openings: readonly Polygon[]): void {
+    this.roofs.set(key, { level, roof, e, openings });
+  }
+
+  /**
+   * {@link standing} with the pitched roofs in it, `undefined` where the mesh has none. Each plane is its whole
+   * outline, boards and all, less the openings the mesh cut in it. The cuts are charged to an allowance of their own,
+   * as large as the mesh's; a roof it does not reach to stays left out.
+   */
+  withRoofs(): Standing | undefined {
+    if (this.roofs.size === 0) return undefined;
+    const cuts = new RoofCuts();
+    const drawn = new Set<string>();
+    for (const [key, { level, roof, e, openings }] of this.roofs) {
+      const planes = (roof.planes ?? []).map((p, k) => {
+        const polys = cuts.split({ outer: p.ring }, openings);
+        return polys && planePieces(p, polys, e, `${key}:plane-${k}`);
+      });
+      if (planes.some((p) => p === null)) continue;
+      drawn.add(key);
+      for (const { ring, ...of } of planes.flatMap((p) => p ?? []))
+        this.standing.solids.push({ key, level, kind: "roof", id: roof.id, rings: [ring], ...of, whole: key });
+    }
+    const inRoof = (l: LeftOut): boolean =>
+      l.kind === "roof" && l.part !== CHEEK && !isRoofWindow(l) && drawn.has(`L${l.level}/roof:${l.id}`);
+    return { solids: this.standing.solids, leftOut: this.standing.leftOut.filter((l) => !inRoof(l)) };
   }
 
   /** `n` is in the mesh: its prisms are kept, and what of it is none is counted. */
   node(n: MeshNode): void {
+    this.stand(n);
     if (this.sloped) this.held.push(n);
     else this.keep(n, () => []);
   }
@@ -330,6 +394,40 @@ export class SolidSink {
       const m = this.made.get(s);
       return m === undefined || m === "with-the-first" ? [] : [m];
     });
+  }
+
+  /** `n` as the mesh has it, into {@link standing}. */
+  private stand(n: MeshNode): void {
+    const { key, level, kind, id, part } = n;
+    const left = (why: LeftOutWhy, shells: number): void => {
+      this.standing.leftOut.push({ key, level, kind, id, ...(part ? { part } : {}), why, shells });
+    };
+    if (n.extras.status === "demolish") {
+      left("demolished", n.shells.length);
+      return;
+    }
+    if (kind === "stair" && this.stairs.has(`L${level}/stair:${id}`)) return;
+    for (const m of this.known(n)) {
+      if (m.follows?.pieces) {
+        for (const { ring, z1, head } of m.follows.pieces)
+          if (z1 > m.z0)
+            this.standing.solids.push({
+              key,
+              level,
+              kind,
+              id,
+              rings: [ring],
+              z0: m.z0,
+              z1,
+              ...(head ? { head: { ...head, stair: key } } : {}),
+            });
+        continue;
+      }
+      const rings = m.z1 > m.z0 ? tidyRings(m.poly) : null;
+      if (rings) this.standing.solids.push({ key, level, kind, id, rings, z0: m.z0, z1: m.z1 });
+    }
+    const unknown = n.shells.filter((s) => !this.made.has(s)).length;
+    if (unknown > 0) left("not-collected", unknown);
   }
 
   /**

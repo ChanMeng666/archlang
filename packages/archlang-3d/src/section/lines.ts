@@ -183,6 +183,9 @@ export function linesOf(raw: RawEnvelope): ViewLine[] {
 /** Two faces that are both soffit of one stair (`Foot.stair`): one surface, whatever they turn by. */
 const oneSoffit = (f: Face, g: Face): boolean => f.soffit?.stair !== undefined && f.soffit.stair === g.soffit?.stair;
 
+/** Two faces that are both the sloping top of one named plane (`Foot.stair` of a `Solid.head`, card RM9.452). */
+const oneSlope = (f: Face, g: Face): boolean => f.slope?.of !== undefined && f.slope.of === g.slope?.of;
+
 /**
  * Whether two cells are of one solid, or of solids whose feet name one stair. Only a foot names a stair: a solid
  * with no foot is of none, and two footed solids whose feet name none (`stair` undefined) are of two different
@@ -200,9 +203,14 @@ function oneStair(raw: RawEnvelope, p: Piece, q: Piece): boolean {
  * DS15): a soffit that slopes and a face that stands or lies level are two surfaces even in one plane, so
  * between a stair and anything that is not of it a line is drawn; within one stair the rules of one solid's
  * faces hold. `true`: draw the edge; `false`: leave it to those rules.
+ *
+ * A sloping top (`Face.slope`, card RM9.452) is one surface with the same plane alone, not with its own solid's upright
+ * sides: a roof's eave, verge, ridge and hip are edges.
  */
-const soffitEdge = (raw: RawEnvelope, p: Piece, q: Piece, faces: ReadonlyArray<Face | null | undefined>): boolean =>
-  faces.some((f) => f?.soffit) && !oneStair(raw, p, q);
+function soffitEdge(raw: RawEnvelope, p: Piece, q: Piece, [f, g]: readonly [Face, Face]): boolean {
+  if (f.slope || g.slope) return !oneSlope(f, g);
+  return (f.soffit !== undefined || g.soffit !== undefined) && !oneStair(raw, p, q);
+}
 
 /** `between`, and a line where a soffit meets what is not of its stair (`soffitEdge`). */
 function footedBetween(raw: RawEnvelope, p: Piece | undefined, q: Piece | undefined, a: Um, b: Um): Found | null {
@@ -250,8 +258,12 @@ function side(
   if (Math.abs(f0 - g0) <= FLUSH_UM && Math.abs(f1 - g1) <= FLUSH_UM) {
     const [fKey, gKey] = [p, q].map((x) => (raw.solids[x.solid] as RawEnvelope["solids"][number]).s.key);
     const tan = fKey === gKey ? SMOOTH_TAN : FLAT_TAN;
-    const rules = !soffitEdge(raw, p, q, [f, g, F, G]);
-    if (rules && order(p) === order(q) && (oneSoffit(f, g) || (turnsLess(f, g, tan) && turnsLess(F, G, tan))))
+    const rules = !soffitEdge(raw, p, q, [f, g]);
+    if (
+      rules &&
+      order(p) === order(q) &&
+      (oneSoffit(f, g) || oneSlope(f, g) || (turnsLess(f, g, tan) && turnsLess(F, G, tan)))
+    )
       return null;
     return line("edge", Math.max(order(p), order(q)), Math.min(f0, g0), Math.min(f1, g1));
   }
@@ -279,6 +291,10 @@ export function footedLines(raw: RawEnvelope): ViewLine[] {
   const level: ViewLine[] = [];
   const upright: ViewLine[] = [];
   const sloped: ViewLine[] = [];
+  // A roof plane is drawn in pieces (card RM9.452): one's line can end a few micrometres along the view from where the
+  // next one's starts, by a jog that is no line (`JOG_UM`), and a band a few micrometres high, between two that a
+  // sloping line runs through, can have it upright.
+  const pieced = raw.solids.some(({ s }) => s.head);
   for (const { z0, z1, pieces, top } of raw.bands) {
     const hi = top ?? pieces;
     for (let i = 0; i <= pieces.length; i++) {
@@ -290,7 +306,8 @@ export function footedLines(raw: RawEnvelope): ViewLine[] {
         const l = side(raw, foot, head);
         if (!l) return;
         const [uB, uT] = [foot[2], head[2]];
-        (uB === uT ? upright : sloped).push({ ...l, near: Math.min(l.d0, l.d1), u0: uB, z0, u1: uT, z1 });
+        const stands = uB === uT && !(pieced && top && z1 - z0 <= JOG_UM);
+        (stands ? upright : sloped).push({ ...l, near: Math.min(l.d0, l.d1), u0: uB, z0, u1: uT, z1 });
       };
       if (p && q && P && Q && p.u1 === q.u0 && P.u1 === Q.u0) add([p, q, q.u0], [P, Q, Q.u0]);
       else {
@@ -345,7 +362,6 @@ export function footedLines(raw: RawEnvelope): ViewLine[] {
     LINE_KINDS.indexOf(a.kind) - LINE_KINDS.indexOf(b.kind) ||
     SOLID_CLASSES.indexOf(a.cls) - SOLID_CLASSES.indexOf(b.cls);
   level.sort((a, b) => a.z0 - b.z0 || what(a, b) || a.u0 - b.u0);
-  upright.sort((a, b) => a.u0 - b.u0 || what(a, b) || a.z0 - b.z0);
   const joined = (lines: readonly ViewLine[]): ViewLine[] => {
     const out: ViewLine[] = [];
     for (const l of lines) {
@@ -364,25 +380,62 @@ export function footedLines(raw: RawEnvelope): ViewLine[] {
   };
   // A sloping line runs on into the one that starts where it ends, if the point they share is on the line they make.
   sloped.sort((a, b) => a.z0 - b.z0 || a.u0 - b.u0 || what(a, b) || a.z1 - b.z1 || a.u1 - b.u1);
-  const open = new Map<string, ViewLine>();
+  // Where a roof plane is drawn in pieces, the nearest end within a jog is taken.
+  const [reach, off1] = pieced ? [JOG_UM, JOG_UM] : [0, ON_LINE_UM];
+  const open = new Map<string, ViewLine[]>();
   const slopes: ViewLine[] = [];
-  const at = (l: ViewLine, u: Um, z: Um): string => `${l.kind} ${l.cls} ${u} ${z}`;
+  const at = (l: ViewLine, z: Um): string => `${l.kind} ${l.cls} ${z}`;
+  const close = (m: ViewLine): void => {
+    const those = open.get(at(m, m.z1)) as ViewLine[];
+    those.splice(those.indexOf(m), 1);
+  };
+  const leave = (m: ViewLine): void => {
+    const those = open.get(at(m, m.z1));
+    if (!those) open.set(at(m, m.z1), [m]);
+    // Of two that end at one point the later goes on.
+    else {
+      const same = pieced ? -1 : those.findIndex((x) => x.u1 === m.u1);
+      if (same >= 0) those.splice(same, 1);
+      those.push(m);
+    }
+  };
+  // Both lean one way; which way one no longer than a jog leans is its rounding.
+  const oneWay = (a: ViewLine, b: ViewLine): boolean => {
+    const [along, on] = [a.u1 - a.u0, b.u1 - b.u0];
+    return along * on >= 0 || Math.min(Math.abs(along), Math.abs(on)) <= JOG_UM;
+  };
   for (const l of sloped) {
-    const m = open.get(at(l, l.u0, l.z0));
+    let m: ViewLine | undefined;
+    // A band a micrometre or two high can hide the line that runs through it: the one below that band goes on.
+    const ends = [0, ...(pieced ? [1, 2] : [])].flatMap((under) => open.get(at(l, l.z0 - under)) ?? []);
+    for (const x of ends)
+      if (
+        Math.abs(x.u1 - l.u0) <= reach &&
+        (!pieced || (oneWay(x, l) && Math.abs(x.d1 - l.d0) <= FLUSH_UM)) &&
+        (!m || Math.abs(x.u1 - l.u0) < Math.abs(m.u1 - l.u0))
+      )
+        m = x;
     const [su, sz, eu, ez] = m ? [m.u0 - l.u0, m.z0 - l.z0, l.u1 - l.u0, l.z1 - l.z0] : [0, 0, 0, 0];
     // The shared point is l's first end: its distance from the line from m's first end to l's last.
     const off = m ? Math.abs(su * ez - sz * eu) / Math.sqrt((eu - su) ** 2 + (ez - sz) ** 2) : 0;
-    if (m && Math.abs(m.d1 - l.d0) <= FLUSH_UM && off <= ON_LINE_UM) {
-      open.delete(at(m, m.u1, m.z1));
+    if (m && Math.abs(m.d1 - l.d0) <= FLUSH_UM && off <= off1) {
+      close(m);
       [m.u1, m.z1, m.d1, m.near] = [l.u1, l.z1, l.d1, Math.min(m.near, l.near)];
-      open.set(at(m, m.u1, m.z1), m);
+      leave(m);
     } else {
       const n = { ...l };
       slopes.push(n);
-      open.set(at(n, n.u1, n.z1), n);
+      leave(n);
     }
   }
-  return [...joined(level), ...joined(upright), ...slopes].sort(
+  // What stands alone goes back to the upright ones, and one no longer than a jog either way is no line.
+  const kept = slopes.filter((l) => {
+    if (!pieced || l.z1 - l.z0 > JOG_UM) return true;
+    if (l.u0 === l.u1) upright.push(l);
+    return l.u0 !== l.u1 && Math.abs(l.u1 - l.u0) > JOG_UM;
+  });
+  upright.sort((a, b) => a.u0 - b.u0 || what(a, b) || a.z0 - b.z0);
+  return [...joined(level), ...joined(upright), ...kept].sort(
     (a, b) => what(a, b) || a.z0 - b.z0 || a.u0 - b.u0 || a.z1 - b.z1 || a.u1 - b.u1,
   );
 }
