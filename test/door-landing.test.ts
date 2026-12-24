@@ -293,6 +293,12 @@ suite("a door on a stair landing: the clause", () => {
     expect(door._flipHingeText).toContain(" on st6.landing hinge right");
   });
 
+  it("adds nothing to what a syntax error after a door says it expected, and takes no quoted word", () => {
+    const after = (tail: string) => errorsOf(flat(`${WALL}\n  ${STAIR()}\n  door on n at 2430 width 1010 ${tail}`))[0]!;
+    expect(after("onn").expected ?? []).not.toContain("on");
+    expect(after('"on" st6.landing').code).toBe("E_PARSE");
+  });
+
   it("is a `door`'s alone, on its own line", () => {
     for (const kind of ["window", "opening"])
       expect(

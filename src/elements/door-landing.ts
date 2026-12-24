@@ -28,7 +28,8 @@ type OnLanding = NonNullable<DoorNode["landing"]>;
 const SUFFIX = ".landing";
 
 /** The clause, read only as `on <name>.landing` on the statement's own line, so a binding or a
- *  component named `on` or `landing` parses as it did. */
+ *  component named `on` or `landing` parses as it did. It looks at the tokens, not through
+ *  `isKeyword`, which would add `on` to what a syntax error after any door says it expected. */
 export function landingClause(ctx: ParseCtx, rank: number, keep: (on: OnLanding) => void): TailClause {
   return {
     word: "on",
@@ -36,7 +37,11 @@ export function landingClause(ctx: ParseCtx, rank: number, keep: (on: OnLanding)
     at: () => {
       const name = ctx.peek(1);
       return (
-        ctx.isKeyword("on") && name.type === "ident" && name.value.endsWith(SUFFIX) && name.line === ctx.peek(-1).line
+        ctx.peek().type === "ident" &&
+        ctx.peek().value === "on" &&
+        name.type === "ident" &&
+        name.value.endsWith(SUFFIX) &&
+        name.line === ctx.peek(-1).line
       );
     },
     read(first) {
