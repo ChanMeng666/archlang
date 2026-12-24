@@ -557,6 +557,20 @@ describe("a room the roof only laps", () => {
     expect(flatOver(mesh)).toBe(false);
   });
 
+  it("cuts only the depth where the sloping roof enters the neighbouring flat slab", () => {
+    // The slope is 150 mm thick, and the flat slab runs from 4500 to 4650. The roof top
+    // crosses that solid between 4500 and 4800 mm. The bottom of the attic is at 2600.
+    const { mesh } = built(house(roofTo(-650, 4800, 2200), ROOMS));
+    const yAt = (z: number) => (z - 2200) / T40 - 650;
+    for (const z of [4450, 4550, 4750, 4850]) {
+      for (const y of [yAt(z), 7000 - yAt(z)]) {
+        expect(slabAt(mesh, 4700, y), `lap at ${z}`).toBe(z < 4500 || z > 4800);
+        expect(slabAt(mesh, 4900, y), `past the verge at ${z}`).toBe(true);
+      }
+    }
+    expect(rows(mesh, "roof-default-cut-unresolved")).toEqual([]);
+  });
+
   it.each([true, false])("closes the wall up to the higher neighbour with the overhang first: %s", (first) => {
     const overhang = "roof overhang 500 wall shell ridge x pitch 40 eaves 1720";
     for (const eaves of [900, 2050]) {
