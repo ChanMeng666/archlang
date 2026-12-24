@@ -72,6 +72,8 @@ const liveWidgets = (source: string | null): number => {
 };
 const HEAVY_WIDGETS = 10;
 const HEAVY_TIMEOUT_MS = 90_000;
+const needsHeavyBudget = ({ route, source }: (typeof DOC_PAGES)[number]) =>
+  route !== "/examples" && liveWidgets(source) >= HEAVY_WIDGETS;
 
 /**
  * How far outside the viewport a live widget hydrates (`hydrateOnVisible({ rootMargin })` in the
@@ -236,6 +238,9 @@ test("the sweep covers every page the site publishes", () => {
     DOC_PAGES.filter((p) => liveWidgets(p.source) >= HEAVY_WIDGETS).map((p) => p.route),
     "the widget count must still cover the large /examples gallery at the default timeout",
   ).toContain("/examples");
+  const heavy = DOC_PAGES.filter(needsHeavyBudget).map((p) => p.route);
+  expect(heavy).toContain("/reference");
+  expect(heavy).not.toContain("/examples");
 });
 
 test("a route the site does not publish trips both of the sweep's page checks", async ({ page }) => {
@@ -309,11 +314,24 @@ test("/furniture: the catalogue tables scroll in their column at 1024px and 1440
   }
 });
 
-for (const { route, source } of DOC_PAGES) {
+// Longest lines of source, widest sheet proportions, largest viewBox and the
+// last plan. Focus without scrolling through (and compiling) all their neighbours.
+async function activateWideExamples(page: Page) {
+  for (const name of ["health-centre", "cafe-bakery", "tiny-house", "attached", "museum", "materials"]) {
+    const widget = page.locator(`#example-${name}`);
+    await widget.evaluate((el) => el.querySelector<HTMLElement>(".archlive-plain")?.focus({ preventScroll: true }));
+    await expect(widget.locator("textarea")).toBeVisible();
+    await expect(widget.locator(".archlive-svg svg")).toBeVisible();
+  }
+}
+
+for (const entry of DOC_PAGES) {
+  const { route } = entry;
   test(`${route}: readable controls and contained code at 390px and 1440px`, async ({ page }) => {
-    if (route !== "/examples" && liveWidgets(source) >= HEAVY_WIDGETS) test.setTimeout(HEAVY_TIMEOUT_MS);
+    if (needsHeavyBudget(entry)) test.setTimeout(HEAVY_TIMEOUT_MS);
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await openUnpublished(page, route), `${route} is not a published page`).toEqual([]);
+    if (route === "/examples") await activateWideExamples(page);
     const phone = await page.evaluate(sideways);
     expect(phone.over, `${route} is ${phone.over}px wider than a 390px phone`).toBeLessThanOrEqual(0);
     expect(phone.escaped, `${route} at 390px`).toEqual([]);

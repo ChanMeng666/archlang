@@ -19,10 +19,9 @@ import { factsText } from "../facts-text.js";
 // to that page's bundle, not this shared component.
 interface ExamplePreview {
   source: string;
-  href: string;
-  width: number;
-  height: number;
-  labels: string;
+  href?: string;
+  aspectRatio: string;
+  labels?: string;
   totals: Parameters<typeof factsText>[0];
 }
 
@@ -48,6 +47,11 @@ function decodeB64(b64: string): string {
 }
 
 const example = !props.b64 && typeof props.src === "object" ? props.src : null;
+// During hydration reuse the server's text and edit link. An in-site visit has
+// no server markup. Its drawing and compressed link are made on activation.
+const galleryId = example ? `example-${props.page}` : undefined;
+const served = galleryId && typeof document !== "undefined" ? document.getElementById(galleryId) : null;
+const labels = example?.labels ?? served?.querySelector(".archlive-svg span")?.textContent;
 const initial = typeof props.src === "string" ? props.src : props.src?.source ?? "";
 const source = ref((props.b64 ? decodeB64(props.b64) : initial).trim());
 // What the drawing is compiled from: the source, 150 ms after the last keystroke (U11), so typing
@@ -74,17 +78,42 @@ const mounted = ref(false);
 // /examples uses this component directly. Vue's lazy hydration only covers a
 // document load, whereas the gallery also needs to stay light on in-site navigation.
 const widget = ref<HTMLElement | null>(null);
+const plainEl = ref<HTMLElement | null>(null);
 const preview = shallowRef(example);
 let observer: IntersectionObserver | undefined;
-function activate(): void {
-  if (!preview.value) return;
+function stopObserving(): void {
   observer?.disconnect();
+  document.removeEventListener("selectionchange", activate);
+}
+function activate(): void {
+  const pane = plainEl.value;
+  if (!preview.value || !pane) return;
+  // A find-in-page match or a selection being copied belongs to the original
+  // text node. Retry once the selection leaves, even without a new crossing.
+  const selection = window.getSelection();
+  if (selection && !selection.isCollapsed && selection.containsNode(pane, true)) {
+    document.addEventListener("selectionchange", activate);
+    return;
+  }
+  stopObserving();
+  const focused = document.activeElement === pane;
+  const { scrollTop, scrollLeft } = pane;
   preview.value = null;
+  if (!initialHref) void refreshHref();
+  void nextTick(() => {
+    const editor = taEl.value;
+    if (!editor) return;
+    if (focused) editor.focus({ preventScroll: true });
+    editor.scrollTop = scrollTop;
+    editor.scrollLeft = scrollLeft;
+    syncScroll();
+  });
 }
 onMounted(() => {
   mounted.value = true;
   if (!preview.value || !widget.value) return;
-  if (typeof IntersectionObserver === "undefined") return activate();
+  // Tab may have landed before Vue installed the focus listener.
+  if (document.activeElement === plainEl.value || typeof IntersectionObserver === "undefined") return activate();
   observer = new IntersectionObserver(
     (entries) => {
       // A fast scroll can queue multiple crossings before delivery.
@@ -94,15 +123,7 @@ onMounted(() => {
   );
   observer.observe(widget.value);
 });
-onBeforeUnmount(() => observer?.disconnect());
-
-// Tab can reach the plain source before the observer fires. Keep focus when it
-// becomes the two-layer editor, including when arriving at a deep link.
-async function focusEditor(): Promise<void> {
-  activate();
-  await nextTick();
-  taEl.value?.focus({ preventScroll: true });
-}
+onBeforeUnmount(stopObserving);
 
 // "Rendered colours" restyles THIS drawing only (one image's colour scheme, not a site mode): the
 // same `compile()` with `CompileOptions.theme`, the path `arch compile --theme rendered` takes.
@@ -151,6 +172,15 @@ const svgDataUri = (markup: string) => `data:image/svg+xml;charset=utf-8,${encod
 const otherSrc = computed(() => (otherGood.value ? svgDataUri(otherGood.value.svg) : ""));
 const stale = computed(() => !preview.value && !good.value);
 const svg = computed(() => shownGood.value?.svg ?? "");
+// SVG paint servers are document-wide. Scope the compiler's double-quoted
+// definitions and fragment references together, leaving label text untouched.
+const inlineSvg = computed(() =>
+  galleryId
+    ? svg.value
+        .replaceAll('<pattern id="', `<pattern id="${galleryId}-`)
+        .replaceAll(' fill="url(#', ` fill="url(#${galleryId}-`)
+    : svg.value,
+);
 // The rendered drawing is shown as an <img> over a data URI: every plan's SVG defines `id="poche"`
 // and the rendered one defines it differently, so inlined beside default widgets the first
 // definition in the page would win and restyle the walls. An <img> is its own document.
@@ -221,12 +251,15 @@ async function playgroundUrl(): Promise<string> {
 
 // "Open in Playground" is a real link (U26): it opens in a new tab with no await between the press
 // and the tab (Safari refuses a window opened after one), and it can be middle-clicked or copied.
-// Named examples already have the compressed edit link for the exact starting text.
+// Direct loads reuse the compressed edit links in the document. On an in-site
+// visit the synchronous link stays usable until the pane is near enough to compress.
 // An edit gets a synchronous `#src=` at once, then `#z=` after 200 ms, pointerenter or focus.
 function srcUrl(): string {
   return `https://playground.archlang.uk/#src=${toBase64Url(new TextEncoder().encode(source.value))}&${PLAYGROUND_EDIT_FLAG}`;
 }
-const initialHref = example ? `${example.href}&${PLAYGROUND_EDIT_FLAG}` : null;
+const initialHref = example?.href
+  ? `${example.href}&${PLAYGROUND_EDIT_FLAG}`
+  : served?.querySelector(".archlive-open")?.getAttribute("href");
 const openHref = ref(initialHref ?? srcUrl());
 let hrefTimer: ReturnType<typeof setTimeout> | undefined;
 let hrefTicket = 0;
@@ -247,7 +280,7 @@ watch(source, () => {
   hrefTimer = setTimeout(() => void refreshHref(), 200);
 });
 onMounted(() => {
-  if (!initialHref) void refreshHref();
+  if (!example) void refreshHref();
 });
 onBeforeUnmount(() => clearTimeout(hrefTimer));
 </script>
@@ -257,7 +290,7 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
        editor on mount. The fence rule wraps the slot content in its own `v-pre`
        div so Vue never interpolates the raw Shiki HTML. -->
   <div v-if="hasFallback && !mounted" class="archlive-fallback"><slot name="fallback" /></div>
-  <div v-else ref="widget" class="archlive" @focusin="activate">
+  <div v-else :id="galleryId" ref="widget" class="archlive" @focusin="activate">
     <div class="archlive-editor">
       <!-- Header strip (RM9.354): the label lives outside the scrollable code, so it never
            covers the first line when the reader scrolls in a narrow pane. -->
@@ -265,7 +298,7 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
       <!-- One scrollable, searchable text block with no JS. The live editor uses
            the same font, row count and padding when it comes into view. -->
       <div v-if="preview" class="archlive-code">
-        <pre class="archlive-plain" tabindex="0" :style="{ '--rows': rows ?? 12 }" @focus="focusEditor"><code>{{ source }}</code></pre>
+        <pre ref="plainEl" class="archlive-plain" tabindex="0" :style="{ '--rows': rows ?? 12 }"><code>{{ source }}</code></pre>
       </div>
       <div v-else class="archlive-code">
         <!-- The colour layer. aria-hidden because the textarea beside it exposes the
@@ -288,12 +321,12 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
       <div v-if="preview" class="archlive-svg">
         <img
           :src="`/examples/${page}.svg`"
-          :width="preview.width"
-          :height="preview.height"
+          width="800"
+          :style="{ aspectRatio: preview.aspectRatio }"
           :alt="`Floor plan (${facts})`"
           loading="lazy"
         />
-        <span class="visually-hidden">{{ preview.labels }}</span>
+        <span v-if="labels" class="visually-hidden">{{ labels }}</span>
       </div>
       <!-- eslint-disable-next-line vue/no-v-html -->
       <div v-else-if="renderedSrc" class="archlive-svg" :class="{ 'is-stale': stale }">
@@ -303,7 +336,7 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
         />
       </div>
       <!-- eslint-disable-next-line vue/no-v-html -->
-      <div v-else-if="svg" class="archlive-svg" :class="{ 'is-stale': stale }" v-html="svg"></div>
+      <div v-else-if="svg" class="archlive-svg" :class="{ 'is-stale': stale }" v-html="inlineSvg"></div>
       <div v-else-if="otherSrc" class="archlive-svg is-stale">
         <img :src="otherSrc" :alt="`Floor plan${facts ? ` (${facts})` : ''}, the last drawing that compiled`" />
       </div>
@@ -433,7 +466,12 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
   word-break: normal;
   background: transparent;
 }
+.archlive-code:has(> pre.archlive-plain) {
+  display: flex;
+  flex-direction: column;
+}
 .archlive-code > pre.archlive-plain {
+  flex-grow: 1;
   height: calc(var(--rows) * 1.6em + 24px);
   min-height: 220px;
   overflow: auto;

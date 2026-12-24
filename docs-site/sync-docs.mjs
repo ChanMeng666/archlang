@@ -501,10 +501,10 @@ if (compile) {
         const source = sources[name].trim();
         previews[name] = {
           source,
-          href: `${PLAYGROUND}/#z=${encodePlanHash(source)}`,
-          width: 800,
-          height: Math.round((800 * Number(box[3])) / Number(box[2])),
+          // Exact viewBox ratio even before the lazy image loads. Integer heights move the editor.
+          aspectRatio: `auto ${box[2]} / ${box[3]}`,
           labels: drawingText(svg),
+          href: `${PLAYGROUND}/#z=${encodePlanHash(source)}`,
         };
       }
       // The source beside its drawing, so `<arch-plan src="https://archlang.uk/examples/<name>.arch">`
@@ -961,9 +961,15 @@ for (const name of published) {
   exampleFacts[name] = { rooms: t.rooms, floor_area_m2: t.floor_area_m2, net_floor_area_m2: t.net_floor_area_m2 };
   if (previews[name]) previews[name].totals = { ...exampleFacts[name], doors: t.doors, windows: t.windows };
 }
+// The static document already carries the drawing text and compressed edit links.
+// Keep them out of both page modules (including the one VitePress prefetches).
+const galleryPreviews = subset(previews, planRows);
+const clientPreviews = JSON.stringify(galleryPreviews, (key, value) =>
+  key === "href" || key === "labels" ? undefined : value,
+);
 writeFileSync(
   join(themeDir, "examples-sources.js"),
-  generated + `export const EXAMPLES = ${JSON.stringify(subset(previews, planRows), null, 2)};\n`,
+  generated + `export const EXAMPLES = import.meta.env.SSR ? ${JSON.stringify(galleryPreviews)} : ${clientPreviews};\n`,
 );
 console.log(`  ${planCount} example sources and previews for /examples`);
 writeFileSync(

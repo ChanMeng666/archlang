@@ -17,6 +17,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
 import { controlContrast } from "../../e2e/control-contrast.js";
 // The playground's canonical decoder, run here in Node (Node ≥ 21.2 for deflate-raw; the
@@ -102,7 +103,16 @@ test("a plain page does not preload the galleries' unrelated permalinks", async 
     .split("\n")
     .find((line) => line.length > 45 && !/["\\]/.test(line))!;
   expect(marker).toBeTruthy();
-  expect((await initialScripts(examples)).some(({ text }) => text.includes(marker))).toBe(true);
+  const scripts = await initialScripts(examples);
+  expect(scripts.some(({ text }) => text.includes(marker))).toBe(true);
+  // A direct visit uses the lean module. Visible links prefetch the full one.
+  // Before DE.2 these were 111 KB and 128 KB gzip, respectively.
+  const lean = scripts.find(({ path }) => path.startsWith("/assets/examples.md.") && path.endsWith(".lean.js"));
+  expect(lean).toBeDefined();
+  const full = await body(lean!.path.replace(".lean.js", ".js"));
+  expect(gzipSync(lean!.text).length).toBeLessThan(120_000);
+  expect(gzipSync(full).length).toBeLessThan(140_000);
+  expect(fragments(full).size).toBe(0);
   const start = await body("/start");
   for (const { path, text } of await initialScripts(start)) {
     expect(text.includes(marker), path).toBe(false);

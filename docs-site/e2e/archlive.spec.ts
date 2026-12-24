@@ -23,7 +23,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 // The PLAYGROUND's canonical decoder, run here in Node: whatever the docs button mints must
 // come back through it. Requires Node ≥21.2 for `DecompressionStream("deflate-raw")`; the
 // e2e-docs CI job pins Node 22.
@@ -98,16 +98,28 @@ test.describe("the /examples gallery without JavaScript", () => {
         edit: el.querySelector(".archlive-open")?.getAttribute("href") ?? "",
       })),
     );
+    // Compare against every compiled sheet, independently of the build's text extraction.
+    const drawings = await widgets.locator(".archlive-svg img").evaluateAll((images) =>
+      Promise.all(
+        images.map(async (image) => {
+          const xml = await (await fetch((image as HTMLImageElement).src)).text();
+          const svg = new DOMParser().parseFromString(xml, "image/svg+xml");
+          return svg.documentElement.textContent?.trim().replace(/\s+/g, " ");
+        }),
+      ),
+    );
     const names = readExampleRows(ROOT).map(({ name }) => name);
     expect(names.length).toBeGreaterThan(0);
     expect(plans.map((p) => p.page).sort()).toEqual(names.map(examplePageUrl).sort());
-    for (const plan of plans) {
+    for (const [i, plan] of plans.entries()) {
       const name = /^\/examples\/([\w-]+)\.svg$/.exec(plan.image ?? "")?.[1];
       expect(name, plan.page ?? "missing static page link").toBeTruthy();
       const source = readFileSync(join(ROOT, standaloneFile(ROOT, name!)), "utf8").trim();
       expect(plan.page).toBe(examplePageUrl(name!));
       expect(plan.source, name).toBe(source);
       expect(plan.labels, name).toBeTruthy();
+      expect(plan.labels, name).toBe(drawings[i]);
+      expect(plan.facts, name).toBe(factsText(describe(source).totals));
       expect(plan.facts, name).toMatch(/^\d+ rooms? · /);
       expect(plan.edit, name).toMatch(/^https:\/\/playground\.archlang\.uk\/#z=/);
       const hash = new URL(plan.edit).hash;
@@ -116,6 +128,115 @@ test.describe("the /examples gallery without JavaScript", () => {
     }
   });
 });
+
+// Hold the entry module so the assertions see the actual document before any
+// intersection or focus handler can replace the source node.
+async function beforeHydration<T>(page: Page, path: string, inspect: () => Promise<T>) {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/assets/app.*.js", async (route) => {
+    await gate;
+    await route.continue();
+  });
+  let result: T;
+  try {
+    await page.goto(path, { waitUntil: "commit" });
+    await expect(page.locator(".archlive-plain").first()).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => true));
+    result = await inspect();
+  } finally {
+    release();
+  }
+  await hydrated(page);
+  return result;
+}
+
+test("Tab and scrolling before hydration survive the first swap", async ({ page }) => {
+  const first = page.locator(".archlive").first();
+  const top = await beforeHydration(page, "/examples", async () => {
+    await page.locator("#first-room .header-anchor").focus();
+    await page.keyboard.press("Tab");
+    const plain = first.locator(".archlive-plain");
+    await expect(plain).toBeFocused();
+    const offset = await plain.evaluate((pre) => {
+      pre.scrollTop = 80;
+      return pre.scrollTop;
+    });
+    expect(offset).toBeGreaterThan(0);
+    return offset;
+  });
+  await expect(first.locator("textarea")).toBeFocused();
+  await expect(first.locator("textarea")).toHaveJSProperty("scrollTop", top);
+  await expect(first.locator(".archlive-hl")).toHaveJSProperty("scrollTop", top);
+});
+
+test("a source selection survives entry until the reader clears it", async ({ page }) => {
+  await page.goto("/examples");
+  await hydrated(page);
+  const last = page.locator(".archlive").last();
+  const plain = last.locator(".archlive-plain");
+  const selection = await plain.evaluate((pre) => {
+    const range = document.createRange();
+    range.selectNodeContents(pre.querySelector("code")!);
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(range);
+    pre.focus();
+    return sel.toString();
+  });
+  expect(selection.length).toBeGreaterThan(0);
+  await expect(plain).toBeFocused();
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(selection);
+  await page.evaluate(() => window.getSelection()?.removeAllRanges());
+  await expect(last.locator("textarea")).toBeFocused();
+});
+
+for (const width of [1440, 390]) {
+  test(`a deep-linked blueprint keeps its walls and box through activation at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const plan = page.locator("#example-terrace-row");
+    const box = () =>
+      plan.evaluate((widget) => {
+        const { width, height } = widget.getBoundingClientRect();
+        return { width, height };
+      });
+    const { wall, labels, before } = await beforeHydration(page, "/examples#terrace-row", async () => {
+      const image = plan.locator(".archlive-svg img");
+      const before = await box();
+      await image.scrollIntoViewIfNeeded();
+      const wall = await image.evaluate(async (img: HTMLImageElement) => {
+        await img.decode();
+        const xml = await (await fetch(img.src)).text();
+        const drawing = new DOMParser().parseFromString(xml, "image/svg+xml");
+        return drawing.querySelector("pattern#poche rect")?.getAttribute("fill");
+      });
+      expect(wall).toBe("#0e4a82");
+      const labels = await plan.locator(".archlive-svg").textContent();
+      expect(await box()).toEqual(before);
+      const gaps = await page
+        .locator(".archlive-plain")
+        .evaluateAll((panes) => panes.filter((pre) => pre.clientHeight !== pre.parentElement!.clientHeight).length);
+      expect(gaps).toBe(0);
+      return { wall, labels, before };
+    });
+    await expect(plan.locator(".archlive-svg svg")).toHaveText(labels!);
+    expect(await box()).toEqual(before);
+    const wallFill = () =>
+      plan.locator(".archlive-svg svg").evaluate((svg) => {
+        const fill = svg.querySelector('[fill^="url(#"]')!.getAttribute("fill")!;
+        const pattern = document.getElementById(fill.slice(5, -1));
+        return svg.contains(pattern) && pattern?.querySelector("rect")?.getAttribute("fill");
+      });
+    expect(await wallFill()).toBe(wall);
+    const first = page.locator(".archlive").first();
+    await first.scrollIntoViewIfNeeded();
+    await expect(first.locator(".archlive-svg svg")).toBeVisible();
+    expect(await wallFill()).toBe(wall);
+    expect(await box()).toEqual(before);
+  });
+}
 
 test("in-site navigation keeps distant plans light and editing replaces the preview and link", async ({ page }) => {
   const problems = watchForProblems(page);
@@ -130,7 +251,10 @@ test("in-site navigation keeps distant plans light and editing replaces the prev
   await expect(first.locator(".archlive-svg svg")).toBeVisible();
   const last = widgets.last();
   await expect(last.locator(".archlive-plain")).toHaveCount(1);
-  const labels = await last.locator(".archlive-svg").textContent();
+  const labels = await last.locator(".archlive-svg img").evaluate(async (img: HTMLImageElement) => {
+    const xml = await (await fetch(img.src)).text();
+    return new DOMParser().parseFromString(xml, "image/svg+xml").documentElement.textContent;
+  });
   const facts = await last.locator(".archlive-facts").textContent();
   await last.locator(".archlive-plain").focus();
   await expect(last.locator("textarea")).toBeFocused();
@@ -142,6 +266,7 @@ test("in-site navigation keeps distant plans light and editing replaces the prev
   const wider = original.replace("4200x3600", "4600x3600");
   expect(wider).not.toBe(original);
   const open = first.locator(".archlive-open");
+  await expect(open).toHaveAttribute("href", /^https:\/\/playground\.archlang\.uk\/#z=/);
   const link = await open.getAttribute("href");
   const before = factsText(describe(original).totals);
   const after = factsText(describe(wider).totals);
