@@ -49,6 +49,28 @@ it("keeps each page's area basis when a structured clone has its nodes mapped an
   }
 });
 
+it("keeps a wall-free page's note after a lower level exhausted the stamp allowance", () => {
+  const src = `plan "Stamps" {
+  units mm
+  sheet text { area_basis "Room outlines" }
+  level 1 {
+    room at (0,0) size 50000x3000
+    for i in 0..220 {
+      wall partition thickness 100 { (100 + i * 200,0) (100 + i * 200,3000) }
+    }
+  }
+  level 2 {
+    room at (0,0) size 3000x3000 label "Study"
+  }
+}`;
+  const page = compile(src).pages!.find((p) => p.level === 2)!.scene;
+  expect(page.walls).toBeUndefined();
+  expect(toDxf(page).split("Room outlines")).toHaveLength(2);
+  const copy = structuredClone(page);
+  copy.nodes = copy.nodes.filter((n) => n.prim.t !== "text");
+  expect(toDxf(copy).split("Room outlines")).toHaveLength(2);
+}, 30_000);
+
 const studio = readFileSync(join(__dirname, "..", "examples", "studio.arch"), "utf8");
 const dxfSource = readFileSync(join(__dirname, "..", "src", "export", "dxf.ts"), "utf8");
 

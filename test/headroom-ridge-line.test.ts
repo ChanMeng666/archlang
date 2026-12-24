@@ -14,6 +14,7 @@ import { headroomLayer, MAX_HEADROOM_LABEL_WORK } from "../src/overlays/headroom
 import { MAX_EAVES_MM, ridgeCutter } from "../src/overlays/ridge-line.js";
 import type { RRoof, RRoom } from "../src/ir.js";
 import type { Scene, SceneNode } from "../src/scene.js";
+import { STAIR_LAYER } from "../src/elements/vertical-glyphs.js";
 import { symbolExtent, textBox } from "../src/text-layout.js";
 import { makeVirtualWorld } from "../src/world.js";
 import { isRidge } from "./helpers/roof-storeys-law.js";
@@ -78,6 +79,24 @@ suite("a roof that follows a ring, on its own storey and on the attic above", ()
     const cut = ridgeCutter(ir, page.nodes, 100, () => true);
     const a = { x: 2946, y: 3500 };
     expect(cut({ a, b: { x: 8800, y: 3500 } })?.[0]).toEqual([a, { x: 2950, y: 3500 }]);
+  });
+
+  it("never restores a sub-dash between text and a stair, even with both ends hidden", () => {
+    const src = 'plan "Gap" { room at (0,0) size 3000x3000 label "Room" }';
+    const ir = resolvePlan(src).ir!;
+    const node = pageOf(src, 0).nodes.find((n) => n.prim.t === "text" && n.prim.value === "Room")!;
+    const boxOfText = box(src, 0, "Room");
+    const x = boxOfText.maxX;
+    const point = (u: number, dy = 0) => ({ x: u, y: (boxOfText.minY + boxOfText.maxY) / 2 + dy });
+    const a = point(boxOfText.minX + 1);
+    const b = point(x + 6800);
+    for (const gap of [60, 100]) {
+      const pts = [point(x + gap, -50), point(b.x + 200, -50), point(b.x + 200, 50), point(x + gap, 50)];
+      const stair: SceneNode = { ...node, layerName: STAIR_LAYER, prim: { t: "polygon", pts } };
+      const cut = ridgeCutter(ir, [node, stair], 100, () => true);
+      expect(cut({ a, b })).toEqual(gap < 100 ? [] : [[point(x), point(x + gap)]]);
+      expect(cut({ a: b, b: a })).toEqual(gap < 100 ? [] : [[point(x + gap), point(x)]]);
+    }
   });
 
   it("omits tiny text-side remnants but keeps the longest visible part of a short ridge", () => {

@@ -612,16 +612,60 @@ suite("an element the plugin froze is carried like any other", () => {
     expect(resolvePlan(src, { plugins: [alias] }).ir!.walls.map((w) => w.id)).toEqual(["w"]);
   });
 
-  it("precharges each group read by a wall-deriving alias", () => {
+  it("settles an alias against later furniture and reports only from the complete group", () => {
+    const alias = thing((id, at) => ({ kind: "column", id, at, size: { w: 300, h: 300 } }), {
+      settle(el: any, own, diag) {
+        const target = own.find((x) => x.id === "bed1");
+        if (!target) diag({ severity: "error", code: "E_PLUGIN_SHAPE", message: "Missing bed" });
+        el.target = target?.id;
+      },
+      yieldsWalls: () => [],
+    });
+    const src = plan("  thing (0,0)\n  furniture bed id=bed1 at (700,0) size 1000x2000");
+    const result = resolvePlan(src, { plugins: [alias] });
+    expect(result.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(result.ir!.elements[0]).toMatchObject({ target: "bed1" });
+    expect(errors(ZONED, [alias])).toEqual(["E_PLUGIN_SHAPE"]);
+  });
+
+  it("binds settlement to the definition while preparing and finishing an alias", () => {
+    const alias = thing((id, at) => ({ kind: "column", id, at, size: { w: 300, h: 300 } }), {
+      settle(el: any) {
+        el.provider = this.kind;
+      },
+      yieldsWalls: (el: any) => (el.provider === "thing" ? [] : [null as any]),
+    });
+    expect(errors(ZONED, [alias])).toEqual([]);
+    expect(resolvePlan(ZONED, { plugins: [alias] }).ir!.elements[0]).toMatchObject({ provider: "thing" });
+  });
+
+  it("shares the wall preparation list across a full storey of aliases", () => {
     const alias = thing((id, at) => ({ kind: "column", id, at, size: { w: 300, h: 300 } }), {
       settle: (el: any, own) => {
-        el.anchor = own[0];
+        el.anchor = own[0]?.id;
       },
       yieldsWalls: () => [],
     });
     const src = plan("  thing (0,0)\n".repeat(5000));
-    expect(compile(src, { plugins: [alias] }).diagnostics.map((d) => d.code)).toEqual(["E_STEP_LIMIT"]);
+    expect(compile(src, { plugins: [alias] }).diagnostics.map((d) => d.code)).toEqual([]);
   }, 30_000);
+
+  it("keeps a room refused only in a relative frame known by name in each ancestor", () => {
+    const src = plan(`  component leaf() {
+    room id=r at (0,0) size 3000x3000
+  }
+  component pair() {
+    place leaf() as inner at (0,0) mirror x
+    furniture bed in inner.r centered size 1000x1000
+  }
+  place pair() as outer at (1000,0) rotate 90
+  furniture bed in outer.inner.r centered size 1000x1000`);
+    const room = def("room");
+    const plugin = altered("room", (r) => r, {
+      transform: (el, t) => (t.id === "inner.r" ? (null as any) : room.transform!(el, t)),
+    });
+    expect(errors(src, [plugin])).toEqual(["E_PLUGIN_SHAPE"]);
+  });
 
   it("leaves no plan wall when a descendant is refused only in the relative frame", () => {
     const src = plan(`  component leaf() {
@@ -642,6 +686,12 @@ suite("an element the plugin froze is carried like any other", () => {
     const { ir } = resolveAll(linked.plan, registry, NULL_WORLD);
     expect(ir.elements.map((e) => e.id)).toEqual(["outer.other"]);
     expect(ir.walls.map((w) => w.id)).toEqual(["outer.other"]);
+    const named = src
+      .replace("    wall id=other", "    door on inner.w at 50% width 900\n    wall id=other")
+      .replace("rotate 90", "rotate 90\n  door on outer.inner.w at 50% width 900");
+    const attached = run(named, [plugin]).filter((d) => d.code === "E_ATTACH_WALL_REF");
+    expect(attached).toHaveLength(2);
+    for (const d of attached) expect(d.message).toContain("could not be placed");
   });
 
   it("checks a transform and the walls derived from a placed element", () => {

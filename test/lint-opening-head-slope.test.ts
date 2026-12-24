@@ -467,6 +467,16 @@ ${GABLE}`);
     const WINDOW = "  window id=v1 at (6800,1000) width 1000 sill 300 head 2100";
     const DOOR = "  door id=d1 at (6100,2000) width 900 head 2100";
 
+    it("a two-point run does not assign the polygon roof to another block", () => {
+      const base = blocks("polygon", "polygon", WINDOW, false);
+      const run = "  wall id=a exterior thickness 200 { (0,0) (3000,0) }";
+      const open = base.replace(ring("a", 0), run);
+      const expected = read(open);
+      expect(expected.found).toHaveLength(1);
+      expect(read(open.replace("(3000,0) }", "(3000,0) close }"))).toEqual(expected);
+      expect(read(base).found).toHaveLength(0);
+    });
+
     for (const [a, b] of [
       ["polygon", "polygon"],
       ["polygon", "overhang"],
