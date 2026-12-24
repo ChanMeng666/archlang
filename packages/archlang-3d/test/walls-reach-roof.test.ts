@@ -616,3 +616,67 @@ describe("a gable that rises past a flat roof beside it (RM9.440)", () => {
     expect(Math.min(...flat(under).shells.flatMap((s) => s.positions.filter((_, i) => i % 3 === 0)))).toBe(8_000_000);
   });
 });
+
+describe("a wall that the wall above only laps (card RM9.471)", () => {
+  /** The lower wall's top 2 mm in from its outer face, `to` mm of its thickness under the loft's wall. */
+  const lapped = (to: number, [lower, upper]: readonly [number, number], turn: (x: number, y: number) => string) => {
+    const y = lower / 2 + upper / 2 - to;
+    const ring = (pts: ReadonlyArray<readonly [number, number]>) => pts.map(([a, b]) => turn(a, b)).join(" ");
+    const house = ring([
+      [0, 0],
+      [8000, 0],
+      [8000, 6000],
+      [0, 6000],
+    ]);
+    const loft = ring([
+      [2000, y],
+      [6000, y],
+      [6000, 4000],
+      [2000, 4000],
+    ]);
+    const roof = ring([
+      [-600, -600],
+      [8600, -600],
+      [8600, 6600],
+      [-600, 6600],
+    ]);
+    const r = adaptPlan(`plan "Lap" { units mm
+      level 1 "Ground" height 2600 {
+        wall id=shell exterior thickness ${lower} { ${house} close }
+        room id=hall polygon ${house}
+        roof polygon ${roof} edges verge eave verge eave pitch 35 eaves 3400
+      }
+      level 2 "Loft" height 2400 {
+        room id=loft polygon ${loft}
+        wall id=a exterior thickness ${upper} { ${loft} close }
+      }
+    }`);
+    if (!r.ok) throw new Error(r.refusal.message);
+    const mesh = buildMesh(r.scene);
+    expect(checkShells(mesh).failures).toEqual([]);
+    const faces = mesh.nodes
+      .filter((n) => n.key === "L1/wall:shell")
+      .flatMap((n) => n.shells.flatMap((q) => facing(q, true)));
+    const [px, py] = (turn(4000, 2 - lower / 2).match(/-?\d+/g) as string[]).map(Number) as [number, number];
+    return Math.round(Math.max(...faces.map((f) => heightAt(f, [px * 1000 + 3, py * 1000 + 7], true))) / 1000);
+  };
+  const turns = [
+    (x: number, y: number) => `(${x},${y})`,
+    (x: number, y: number) => `(${-x},${y})`,
+    (x: number, y: number) => `(${-y},${x})`,
+  ];
+
+  it("goes up to the roof beside it, and stays a ledge where that wall stands on it by half of the thinner", () => {
+    for (const turn of turns)
+      for (const pair of [
+        [200, 200],
+        [300, 100],
+      ] as const) {
+        const half = Math.min(...pair) / 2;
+        expect(lapped(half, pair, turn), `${pair}`).toBe(2600);
+        // At the ridge: 4600 mm in from the eaves at 3400, up 35°, less the 150 mm of the roof.
+        const top = Math.round(3400 + 4600 * Math.tan((35 * Math.PI) / 180) - 150);
+        for (const to of [1, half - 1]) expect(lapped(to, pair, turn), `${pair}, ${to}`).toBe(top);
+      }
+  }, 30_000);
+});

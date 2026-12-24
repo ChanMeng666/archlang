@@ -117,6 +117,19 @@
 
 ### Fixed
 
+- Leftovers of roofs, walls and surfaces in the preview (cards RM9.471 and RM9.493). A lawn or paving on a ground above
+  the floor is open over a deck, a balcony or a yard that stays below it. The treads of a flight past the end of a wall
+  carry the balustrade, also above the middle tread, where they had none. A wall that the wall above only laps goes up to
+  the roof, and no thin post stands at a sharp corner of unequal walls. A top-storey room that the written roofs cover
+  less than half of keeps an assumed flat roof, with the walls along it, and the sheet says so; a terrace drawn as a
+  `room` gets one too, one drawn as `outdoor` does not. Two roofs up to 2 µm apart cover a room together,
+  knee walls a little out of parallel are no parapet. Where one of two roofs laps a room that the other shapes, the
+  higher sets the walls they share however far apart their heights are, a `roof overhang` that covers no whole room
+  included; two that end exactly at the line between their rooms are still not compared. New ledger rows:
+  `balustrade_run_mm`, a flat roof written lower than its own thickness (`roof-flat-below-floor`, also a note on the
+  sheet), a ground plane that could not be opened (`ground-plane-cut-unresolved`) and rooms beside a roof whose cover
+  could not be told (`roof-beside-rooms-unresolved`). A slope left uncut by the assumed slab reads `uncut_mm2`. A plan with
+  2,000 stacked lawns or 200 wings builds several times faster, with the same result.
 - Attic walls follow the higher slope where neighbouring roof polygons or a carried overhang meet. Opposite knee walls keep the floor between them, the flat slab clears crossing slopes, and the ledger identifies unresolved coverage without discarding a proven cover (RM9.448).
 - Several pitched `roof polygon` outlines on one storey can now cover an attic room together, so its gables follow the slopes and it needs no extra flat roof (RM9.465 and RM9.448 item 5, #2065, reported by SunboX).
 - Each winder is now a tapered slab, so a door below the turn is visible in the 3D preview (#2262, reported by

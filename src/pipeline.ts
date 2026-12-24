@@ -20,7 +20,7 @@ import { drawnView, lineWeightOutOfRange, resolveAll } from "./ir.js";
 import type { PlanResolution, ResolvedPlan } from "./ir.js";
 import { drawScene, planTheme } from "./scene-build.js";
 import { levelCaptions } from "./describe/caption.js";
-import { buildingArrivals } from "./describe/verticals.js";
+import { buildingArrivals } from "./analyze/building-arrivals.js";
 import { DEFAULT_TOL } from "./analyze/rooms.js";
 import { type CompileWork, newCompileWork } from "./compile-work.js";
 import { offerScene } from "./scene-memo.js";
