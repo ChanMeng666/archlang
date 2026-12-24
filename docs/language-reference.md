@@ -2146,6 +2146,15 @@ doorway itself, counted from the landing.
 - The stair is one of the door's own storey and body: a door outside a placed component cannot name a
   stair inside it, so write the door in the component.
 
+- The door is a way into the storey it is written on, by the stair: it opens into the room the first
+  flight stands in, never into a store drawn under the landing, and the storey above is reached up the
+  rest of the stair. `access.edges[]` repeats `on`. A walk through it starts at the foot of the first
+  flight and leaves the steps out, as a walk from a stair on any storey does. No fact calls it step-free.
+  The way in is no wider than that flight: where the flight is the limit,
+  [`W_PATH_TOO_NARROW`](error-codes.md#w_path_too_narrow) names the stair.
+- A door from the landing into a room behind the wall joins that room to the stair's, but no walk is
+  measured through it (`unmeasured`, `no_threshold`).
+
 `lint` reads the door on its landing:
 
 - [`W_SWING_OVER_STAIR`](error-codes.md#w_swing_over_stair) reports a leaf that sweeps a flight that
@@ -2158,9 +2167,9 @@ doorway itself, counted from the landing.
   out, so the door is not compared with either. Where the storey has another stair, or the two doors
   meet on the plan, the [coverage report](analysis.md#coverage-what-lint-did-not-check) gives `landing-door`.
 
-Entrances and walking distances still read the door as one on the floor below the landing. Where the
-door's head passes the top of its own wall, the 3D preview, its sections and its elevations draw the door
-too low, stopping under the storey above, and say so (`landing-door-stops-at-storey-top` in the ledger).
+Where the door's head passes the top of its own wall, the 3D preview, its sections and its elevations
+draw the door too low, stopping under the storey above, and say so (`landing-door-stops-at-storey-top`
+in the ledger).
 
 #### Door kinds (v1.25)
 
@@ -2952,8 +2961,8 @@ plan "Two-storey" {
 ### Roof — the eaves projection line (v1.29)
 
 ```
-roof overhang <mm> [wall <id>]
-roof polygon (x,y) (x,y) (x,y) …
+roof overhang <mm> [wall <id>] [eaves <mm>]
+roof polygon (x,y) (x,y) (x,y) … [eaves <mm>]
 ```
 
 One dashed outline of what oversails the plan, on the `A-ROOF` CAD layer. Two spellings of
@@ -2979,6 +2988,31 @@ state the outline yourself.
 **`roof polygon` takes the ring verbatim**, implicitly closed (no repeated last vertex), for
 the roof whose edge is not the building's — a hip cut back over a terrace, a porch canopy, a
 monopitch that oversails one facade only.
+
+**A flat roof can state its height.** `eaves <mm>` after either outline, with no pitch, is the height
+of the roof's **top** above its storey's finished floor, as `eaves` is on a pitched roof. It is for a flat
+roof behind a parapet, or one that is not at the top of its storey's walls. The parapet is the wall's own `height`:
+
+```arch
+plan "Garage" {
+  units mm
+  wall id=garage exterior thickness 300 height 4000 { (0,0) (6000,0) (6000,5000) (0,5000) close }
+  room id=g at (0,0) size 6000x5000 label "Garage" uses garage
+  door on garage at 3000 width 2500
+  roof polygon (150,150) (5850,150) (5850,4850) (150,4850) eaves 3700
+}
+```
+
+- It is data. The plan draws the same outline, and `describe()` and `lint()` read the same. `resolvePlan()`
+  gives it as `RRoof.eaves`, `diff` and `impact` report a change of it, and the 3D preview, its sections and
+  its elevations lay the roof there. Without it a flat roof lies on what carries it, as before.
+- `eaves` says level. For a fall, write a pitch before it: `rise up pitch 1 eaves 3700`. No other roof
+  clause but `status` follows it: a level ceiling is the storey's [`clear`](#slab-and-clear-height).
+- Walls and columns keep their own height, where a pitched roof takes those without a written `height`
+  up or down to it. So give the walls under a roof higher than the storey a `height`, or there is a gap
+  between them, which the 3D preview's `assumptions` (`roof-flat-gap`) and a note on its sections and
+  elevations report. A higher wall goes through the roof. A `column` always stands to the storey height.
+- 0, less, or over 100 m is [`E_HEIGHT_RANGE`](error-codes.md#e_height_range).
 
 **It refuses rather than approximating.** An `arc` edge on the ring is
 [`E_ROOF_CURVED`](error-codes.md#e_roof_curved): offsetting a curve is a different
@@ -5329,7 +5363,7 @@ The returned `PlanDiff` reports:
   line on each side) / `moved` (with its `offset`) / `changed` (the same outline under other
   planes). Whichever of these differ come as before/after pairs: `fallsBeforeDeg`/`fallsAfterDeg`
   (the directions the planes fall in, clockwise from up the page), `pitch…Deg`, `eaves…Mm` (the stated
-  eaves height) and `ridge…Mm` (the highest point), both above that storey's finished floor. When a
+  eaves height, or the top of a flat roof that writes one) and `ridge…Mm` (the highest point), both above that storey's finished floor. When a
   gable's sides are [unlike](#roof--the-eaves-projection-line-v129) in either plan, `sidesBefore`/`sidesAfter` stand in for the
   pitch and eaves pairs, with each side's `fallDeg`, `pitchDeg` and `eavesMm`. `dormersBefore`/`dormersAfter` list the wall
   dormers, all of them, when any differs, each with `fallDeg`, `pitchDeg`, `eavesMm`, `widthMm` and `atMm`, its distance

@@ -95,7 +95,8 @@ export interface RoofChange {
   fallsAfterDeg?: number[];
   pitchBeforeDeg?: number;
   pitchAfterDeg?: number;
-  /** The stated eaves height, mm above the storey's finished floor, at the line it is measured on. */
+  /** The stated eaves height, mm above the storey's finished floor, at the line it is measured on. On a flat roof that
+   *  writes one, its top. */
   eavesBeforeMm?: number;
   eavesAfterMm?: number;
   /** The highest point of its planes, on the same datum: the ridge, or a mono-pitch's upper edge. */
@@ -187,6 +188,8 @@ interface Planes {
   sides?: Side[];
   /** Its wall dormers, only when it has any. */
   dormers?: Dormer[];
+  /** A flat roof with a written height: `eaves` alone speaks for it. */
+  level?: true;
 }
 interface Dormer extends Side {
   /** Along the eave: its nearer side's plan coordinate, that less the wall's end, and the wall's length. */
@@ -223,7 +226,7 @@ const DEG = 180 / Math.PI;
 /** Two figures of one roof this close (mm or degrees) were written as one. */
 const ROUNDING_EPS = 1e-6;
 
-/** The exterior planes' figures, or undefined for a roof that declares none. */
+/** The exterior planes' figures, or a flat roof's written height, or undefined for a roof that declares neither. */
 function planesOf(r: RRoof): Planes | undefined {
   const falls: number[] = [];
   let pitch = 0;
@@ -248,7 +251,8 @@ function planesOf(r: RRoof): Planes | undefined {
     if (planes <= 2) sides.push({ fall, pitch: steep, eaves: s.datum.z });
     chargeSteps(1 + falls.length);
   }
-  if (eaves === Infinity) return undefined;
+  if (eaves === Infinity)
+    return r.eaves === undefined ? undefined : { falls: [], pitch: 0, eaves: r.eaves, ridge: r.eaves, level: true };
   const [a, b] = sides;
   // Only what no rounding gives is alike: within the tolerances of a CHANGE the two sides still have figures of
   // their own, and reading one for both would print, or miss, a change the plan does not have.
@@ -349,13 +353,23 @@ const sameFalls = (a: readonly number[], b: readonly number[]): boolean => {
   return a.length === b.length && a.every((f) => b.some((g) => sameAngle(f, g)));
 };
 
-/** Which plane figures differ, past the tolerances; a side with no planes differs in all of them. */
+/** Which plane figures differ, past the tolerances; a side with no planes differs in all of them. Between flat roofs
+ *  only the written height can. */
 function planeChanges(a: Planes | undefined, b: Planes | undefined): Array<keyof Planes> {
-  if (!a && !b) return [];
+  const any = a ?? b;
+  if (!any) return [];
+  if (any.level && (b ?? any).level) return a && b && Math.abs(a.eaves - b.eaves) <= EDGE_EPS_MM ? [] : ["eaves"];
+  const flat = a?.level || b?.level;
   const sided = a?.sides !== undefined || b?.sides !== undefined;
   const dormers = a?.dormers || b?.dormers ? ["dormers" as const] : [];
-  if (!a || !b)
-    return ["falls", ...(sided ? ["sides" as const] : ["pitch" as const, "eaves" as const]), "ridge", ...dormers];
+  if (!a || !b || flat)
+    return [
+      "falls",
+      ...(sided ? ["sides" as const] : ["pitch" as const]),
+      ...(sided && !flat ? [] : ["eaves" as const]),
+      "ridge",
+      ...dormers,
+    ];
   return [
     ...(sameFalls(a.falls, b.falls) ? [] : ["falls" as const]),
     ...(sided
@@ -675,18 +689,21 @@ const dormerFigures = (p: Planes, before: readonly Dormer[] = []): RoofDormerFig
 
 /** The changed plane figures of the sides given, as before/after fields. */
 function planeFields(
-  a: Planes | undefined,
-  b: Planes | undefined,
+  before: Planes | undefined,
+  after: Planes | undefined,
   which: ReadonlyArray<keyof Planes>,
 ): Partial<RoofChange> {
   const has = (k: keyof Planes): boolean => which.includes(k);
+  // A flat roof has its height alone, and a gable with unlike sides no one eaves height.
+  const [a, b] = [before, after].map((p) => (p?.level ? undefined : p));
+  const [low, high] = [before, after].map((p) => (p?.sides ? undefined : p?.eaves));
   return {
     ...(has("falls") && a ? { fallsBeforeDeg: directions(a.falls) } : {}),
     ...(has("falls") && b ? { fallsAfterDeg: directions(b.falls) } : {}),
     ...(has("pitch") && a ? { pitchBeforeDeg: r2(a.pitch) } : {}),
     ...(has("pitch") && b ? { pitchAfterDeg: r2(b.pitch) } : {}),
-    ...(has("eaves") && a ? { eavesBeforeMm: r2(a.eaves) } : {}),
-    ...(has("eaves") && b ? { eavesAfterMm: r2(b.eaves) } : {}),
+    ...(has("eaves") && low !== undefined ? { eavesBeforeMm: r2(low) } : {}),
+    ...(has("eaves") && high !== undefined ? { eavesAfterMm: r2(high) } : {}),
     ...(has("sides") && a ? { sidesBefore: sideFigures(a) } : {}),
     ...(has("sides") && b ? { sidesAfter: sideFigures(b) } : {}),
     ...(has("ridge") && a ? { ridgeBeforeMm: r2(a.ridge) } : {}),

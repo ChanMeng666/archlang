@@ -22,7 +22,6 @@ import {
   accessDigraph,
   EXTERIOR_NODE,
   isBedroom,
-  pointOnRoomEdge,
   reachFrom,
   roomUses,
   storeyWalkDigraph,
@@ -32,6 +31,7 @@ import { opensOntoNoFloor } from "../../analyze/connectors.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import type { LintContext, LintRule } from "../context.js";
 import { capFirst } from "../../naming.js";
+import { hasWayIn } from "./per-room.js";
 
 export const reachability: LintRule = {
   name: "reachability",
@@ -39,19 +39,8 @@ export const reachability: LintRule = {
   layer: "validity",
   stage: "openings",
   codes: ["W_BATH_VIA_BEDROOM", "W_ROOM_UNREACHABLE"],
-  check({
-    rooms,
-    connectors,
-    openRuns,
-    roomRects,
-    rules,
-    nameOf,
-    at,
-    building,
-    access,
-    skip,
-    ir,
-  }: LintContext): Diagnostic[] {
+  check(ctx: LintContext): Diagnostic[] {
+    const { rooms, connectors, roomRects, nameOf, at, building, access, skip, ir } = ctx;
     const out: Diagnostic[] = [];
     // W_BATH_VIA_BEDROOM asks which rooms are bedrooms and which are wet rooms; a room with no
     // classified use is neither, so it is declared to the coverage report (PS2.13).
@@ -132,12 +121,10 @@ export const reachability: LintRule = {
             ],
           });
         }
-        // Has a connector on its perimeter (so not W_ROOM_DISCONNECTED) yet no path
+        // Has a way in (so not W_ROOM_DISCONNECTED) yet no path
         // back to the entrance — a sealed-off pocket. Only meaningful when an
         // entrance exists (else W_NO_ENTRANCE already covers the whole plan).
-        const rect = roomRects.get(r.id)!;
-        const hasConnector = [...connectors, ...openRuns].some((c) => pointOnRoomEdge(c.at, rect, rules.tolMm));
-        if (hasConnector && !reachAll.has(r.id)) {
+        if (hasWayIn(ctx, r) && !reachAll.has(r.id)) {
           out.push({
             severity: "warning",
             code: "W_ROOM_UNREACHABLE",

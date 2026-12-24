@@ -27,8 +27,9 @@ import { wallRef } from "../../wall-ref.js";
 import type { LintContext, LintRule } from "../context.js";
 import type { Hosted } from "../element-phrases.js";
 import { mm } from "../measure.js";
-import { storeyAllowance } from "../plan-steps.js";
+import { pairAllowance, pairReads, storeyAllowance } from "../plan-steps.js";
 import type { LintWork } from "../work.js";
+import { filePairSkips } from "./furniture.js";
 import { onRun } from "./openings.js";
 
 /** The room a piece is in, as a person names it: its declared room, else the room whose floor
@@ -79,13 +80,19 @@ export const furnClearDeclared: LintRule = {
     if (world.columns.length < columns.length) ctx.skip("unsized-column");
     const out: Diagnostic[] = [];
     const allowance = storeyAllowance(ctx.building.planSteps);
-    for (const f of furniture) {
+    // What a zone is measured against besides the columns, which `allowance` pays for.
+    const pairs = pairAllowance(ctx.building.planSteps);
+    const obstacles = world.furniture.length + world.segments.length + world.swings.length;
+    zones: for (const f of furniture) {
       const c = f._clear;
       if (!c) continue;
       for (const zone of ["front", "sides"] as const) {
         const declared = c[zone];
         if (declared === undefined) continue;
-        const m = measureClear(f, zone, declared, world, allowance);
+        if (!pairs.take(pairReads((zone === "front" ? 1 : 2) * obstacles))) break zones;
+        const tally = { steps: 0 };
+        const m = measureClear(f, zone, declared, { ...world, tally }, allowance);
+        if (!pairs.take(tally.steps)) break zones;
         if (m.measured >= declared || m.by === null) continue;
         const o = obstaclePhrase(m.by, ctx);
         const where = zone === "front" ? "in front" : "at each side";
@@ -102,6 +109,7 @@ export const furnClearDeclared: LintRule = {
       }
     }
     for (const stop of allowance.refused) ctx.skip(stop === "budget" ? "front-budget" : stop);
+    filePairSkips(ctx.skip, pairs);
     return out;
   },
 };

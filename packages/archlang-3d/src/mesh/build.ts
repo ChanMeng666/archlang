@@ -170,7 +170,7 @@ import {
 import { BYPASS_LEAF_MM, glazedPanel, slidLeaves } from "./door-slide.js";
 import { storeyTrim, type TrimInput } from "./openings.js";
 import { STAIR_DETAIL, stairDetail, stairParts, winderSlabDepth } from "./stair.js";
-import { assumedHeight, flatHeight, type FlatHeight } from "./flat-roof.js";
+import { assumedHeight, flatHeight, type FlatHeight, gapUnder, ROOF_MM } from "./flat-roof.js";
 import {
   CORE_POST_PITCH_MM,
   BALCONY_RAIL_HEIGHT_MM,
@@ -265,7 +265,6 @@ export const slabBottom = (lv: SlabLevel, below: SlabLevel | undefined): number 
  * the floor finish, a stringer's face on the edge) leaves the railing whole.
  */
 const RAIL_CLEAR_UM = 500;
-export const ROOF_MM = 150;
 export const LEAF_MM = 40;
 export const GLASS_MM = 16;
 export const FRAME_WIDTH_MM = 40;
@@ -628,7 +627,7 @@ function defaultRoof(
   following: ReadonlyMap<string, Follow>,
   ledger: Assumption[],
 ): Polygon[] {
-  if (beside) return layBeside(lv, roofs, beside, following, ledger);
+  if (beside) return layBeside(lv, roofs, beside, following, ledger, ROOF_MM * MM);
   const planes = roofs.flatMap((r) => (r.planes ?? []).map(({ ring }) => ({ outer: ring })));
   const standing = planes.length
     ? lv.walls.flatMap((w) => (!w.heightAuthored && !following.has(w.id) ? w.footprint : []))
@@ -3029,6 +3028,31 @@ function levelNodes(
         ),
         r.form,
       );
+      if (r.top === undefined) return;
+      const gap = gapUnder(
+        lv,
+        r,
+        (w) => Math.max(w.height, wallHeight.get(w.id) ?? 0),
+        chimneys.flat,
+        (above?.footprint ?? []).map((outer) => ({ outer })),
+      );
+      if (gap) ledger.push(gap);
+      // Written up past a floor above, it lies in the storey there (review of card RM9.464): said, as for planes below.
+      for (const upper of levels.slice(at + 1)) {
+        if (e + r.top <= upper.elevation) break;
+        const areas = upper.footprint.map((outer) => chimneys.flat.shared({ outer }, { outer: r.ring }));
+        const met = areas.some((a) => a !== undefined && a > FLOOR_OVERLAP_MIN_UM2);
+        if (!met && !areas.includes(undefined)) continue;
+        ledger.push({
+          kind: "roof",
+          id: r.id,
+          field: `over(L${upper.level})`,
+          value: met ? "not cut to this roof" : "not measured: past the geometry budget",
+          provenance: "default",
+          rule: "roof-over-storey-above-not-read",
+        });
+        if (!met) break; // no storey further up would be measured either
+      }
       return;
     }
     // Of the roof's kind, so that whatever hides a roof hides its windows; `element` says what it is.

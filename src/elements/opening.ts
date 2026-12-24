@@ -8,7 +8,7 @@ import type { ElementDef, ParseCtx, ResolveCtx, TransformCtx } from "../registry
 import type { SceneNode } from "../scene.js";
 import type { ROpening } from "../ir.js";
 import { add, mul, nearestWallNote, normal, segmentDirAt } from "../geometry.js";
-import { leadOf, parseAttachTarget, resolveOpeningLead, wallClause } from "../attach.js";
+import { leadOf, parseAttachTarget, placedBy, resolveOpeningLead, strayWallClause, wallClause } from "../attach.js";
 import { fixesFrom, offWallFix, openingWidthFix } from "../fix-producers.js";
 import { reprint } from "./reprint.js";
 import { openingCover } from "./glyph-lib.js";
@@ -92,7 +92,9 @@ export const opening: ElementDef = {
           if (keep) width = v;
         },
       },
-      ...(at ? [wallClause(ctx, 2, (ref) => (wall.wall = ref))] : []),
+      ...(at
+        ? [wallClause(ctx, 2, (ref) => (wall.wall = ref))]
+        : [strayWallClause(ctx, "opening", placedBy(attach, between))]),
       // The vertical datum: `head` only. A cased opening's sill is the floor.
       ...openingHeightClauses(ctx, heights, { sill: false }, 3),
     ]);

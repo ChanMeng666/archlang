@@ -5,7 +5,7 @@
  * Every result here is the hosted Worker's own answer to a real `tools/call`, as `viewer-pairing.test.ts`
  * drives it, so the bytes, the hashes and the diagnostics are the tool's, not a mock's. The page runs in
  * jsdom with a fake host that records each `ui/download-file` request and answers it as the test says
- * (held, accepted, refused, rejected); an awaited promise, never a clock, decides what has happened.
+ * (held, accepted, refused, rejected). The tests check the page and requests without timing them.
  *
  * Facts relied on, each held here against the real thing: `compile` echoes the drawing as `output`,
  * starting `<svg`; its `source_hash` is SHA-256 of the input's UTF-8 (so the original's name is the
@@ -109,9 +109,10 @@ const settle = async () => {
   for (let i = 0; i < 4; i++) await new Promise<void>((r) => setImmediate(r));
 };
 
-/** Turns of the event loop until `cond` holds, a bounded count of them: no clock, and a failure says what never happened. */
+// Under load, 1000 setImmediate turns can finish before Web Crypto's worker pool returns the SVG digest.
+// Give the worker time between checks while lint stays on hold.
 const until = async (cond: () => boolean, what: string) => {
-  for (let i = 0; i < 1000 && !cond(); i++) await new Promise<void>((r) => setImmediate(r));
+  for (let i = 0; i < 1000 && !cond(); i++) await new Promise<void>((r) => setTimeout(r, 1));
   if (!cond()) throw new Error(`never happened: ${what}`);
 };
 

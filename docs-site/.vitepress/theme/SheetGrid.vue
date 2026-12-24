@@ -162,9 +162,9 @@ const BANDS: ReadonlyArray<{ rows: Sheet[]; row: string; art: string }> = [
             <img
               v-for="a in artSrcs(s)"
               :key="a.src"
+              loading="lazy"
               :src="a.src"
               :alt="a.alt"
-              loading="lazy"
             />
           </div>
           <div class="card__meta">

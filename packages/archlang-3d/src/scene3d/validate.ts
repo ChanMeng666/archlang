@@ -223,6 +223,7 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
       { id, source, form: oneOf("flat", "gable", "mono", "edges"), ring, provenance },
       {
         wall: id,
+        top: slabUm,
         planes: roofPlanes,
         fields: object({ form: provenance, eaves: provenance, planes: provenance }),
       },
@@ -241,7 +242,13 @@ const level = object(
     carried: array(
       object(
         { level: integer, roof: index, drop: slabUm, box: array(integer, 4, 4) },
-        { polygon: oneOf(true), outlinedRooms: array(id, 1), outlinedAreas: array(index, 1), planes: roofPlanes },
+        {
+          polygon: oneOf(true),
+          outlinedRooms: array(id, 1),
+          outlinedAreas: array(index, 1),
+          higherWith: array(index, 1),
+          planes: roofPlanes,
+        },
       ),
       1,
     ),
@@ -342,6 +349,7 @@ function references(v: Obj, out: ValidationIssue[]): void {
       for (const k of ["planes", "fields"])
         if (k in r !== (r.form !== "flat"))
           fail(out, `${at}/${k}`, r.form === "flat" ? "a flat roof has none" : "is required on a pitched roof");
+      if ("top" in r && r.form !== "flat") fail(out, `${at}/top`, "a pitched roof has none");
       if ("wall" in r && r.form !== "flat" && !hasValley(r))
         fail(out, `${at}/wall`, "a pitched roof without a valley has none");
       else if ("wall" in r && !walls.has(String(r.wall)))
@@ -369,6 +377,13 @@ function references(v: Obj, out: ValidationIssue[]): void {
       const roof = isObj(from) && Array.isArray(from.roofs) ? from.roofs[c.roof as number] : undefined;
       if (!isObj(roof) || !Array.isArray(roof.planes))
         fail(out, `/levels/${li}/carried/${i}`, "names no pitched roof of a storey below");
+      if (Array.isArray(c.higherWith)) {
+        c.higherWith.forEach((k, j) => {
+          const other = isObj(from) && Array.isArray(from.roofs) ? from.roofs[k] : undefined;
+          if (!isObj(other) || !Array.isArray(other.planes) || k === c.roof)
+            fail(out, `/levels/${li}/carried/${i}/higherWith/${j}`, "names no other pitched roof on the source level");
+        });
+      }
       perVertex(c.planes, `/levels/${li}/carried/${i}`);
     });
     (Array.isArray(lv.walls) ? lv.walls : []).forEach((w, i) => {

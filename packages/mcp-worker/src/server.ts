@@ -61,14 +61,33 @@ export const HOSTED_FORMATS = `${NO_PNG_FORMATS.slice(0, -1)
   .map((f) => `"${f}"`)
   .join(", ")} or "${NO_PNG_FORMATS[NO_PNG_FORMATS.length - 1]}"`;
 
+/**
+ * What `read_me` says of this server's version: only what the build baked into it. Without it (or with
+ * an empty value) the page says unknown, never a version read from npm or a working tree.
+ */
+export type ServerVersions = Partial<Pick<HostedAssets, "version" | "renderVersion">>;
+
 /** The `read_me` tool's text: what this server is, how to use it, and what it keeps. */
-export function readMe(origin: string): string {
+export function readMe(origin: string, versions: ServerVersions = {}): string {
   return [
     "# ArchLang, hosted",
     "",
     "ArchLang is a small language for floor plans: write `.arch` text, compile it to an SVG drawing, and check it with the same tools a person would use.",
     "",
     INSTRUCTIONS,
+    "",
+    "## With tools alone",
+    "",
+    "A host that cannot read `archlang://` resources can still do all of this by calling tools.",
+    "",
+    `- Version: server ${versions.version || "unknown"}, compiler build ${versions.renderVersion || "unknown"} (the core version it was built from, then a hash of the built code). Report these as they stand. An npm release or a repository can be older or newer than this server, so neither tells you its version.`,
+    '- Create: `reference` with topics ["rules", "start"], write the plan, then `compile`, `describe`, and `validate` with `strict: true`.',
+    "- Change one room's width: `edit`, with the plan's text as `source` and the `source_hash` that any call on that text returned as `expected_hash`. It returns the new text with the comparison `impact` makes, or a refusal and no text.",
+    "- Any other change: write the new text yourself, then call `impact` with the old text as `against` and the new as `source`. In both, `lock` names the ids that must not change; without `lock` nothing is held. No tool saves anything: keep the old text until the new one is accepted, and going back is using the old text.",
+    "- A figure or a requirement is missing: look in the brief, the plan's text (its comments and `notes`) and the `keeps` that `describe` lists before you ask, and do not ask again for what they give. `edit` takes a width between wall centrelines; a clear width is smaller by half of each side wall. If nothing says which one is meant, ask.",
+    '- Check a brief: pass it to `validate` as `intent`, for example `{ "rooms": 3, "roomsInclude": [{ "concept": "bedroom", "areaM2": { "min": 12, "source": "at least 12 m²" }, "windows": { "min": 1 } }] }`. A key it does not know is refused by name in `intentErrors`. In the reply, `intent.scope` says what was checked and what could not be measured.',
+    "- A tool named here is not in your list: your host may hold an older list. Say which one is missing and what that leaves unchecked. Without `edit`, change the number in the text and use `impact`. Without `impact`, compare `describe` of both texts, and say that no lock was checked. Without `validate`, use `compile` and `lint`, and read each keep's `holds` from `describe`. With `lint` alone, do not say that the plan compiles, holds its keeps or meets the brief.",
+    "- Before you hand a plan over: on the final text, `validate` with `strict: true` (and the `intent`), `describe` for each keep's `holds`, and, after a change, `impact` against the text you started from. Then report the version above, what was checked, and what is still unknown.",
     "",
     "## This server",
     "",
@@ -77,7 +96,7 @@ export function readMe(origin: string): string {
     `- \`compile\` draws format ${HOSTED_FORMATS} here; this server has no image renderer, so for an image use the URL below.`,
     `- An image URL for a plan: call \`link\`, take the text after \`#z=\` in its \`embed\` URL, and GET ${origin}/svg/<that text>. It answers \`image/svg+xml\`, the same bytes \`compile\` returns, fresh for five minutes: when the compiler changes, the drawing at that URL follows it. Its \`Content-Location\` names the pinned copy, \`/v/<render version>/svg/<payload>\`, which keeps the same bytes and may be cached until the next release of this server; after that it redirects to the unpinned URL. Unlike a playground link, whose plan stays in the \`#\` fragment and never reaches a server, an /svg/ URL sends the plan to this server in its path.`,
     `- A plan checked without MCP: POST it to ${origin}/check, as \`{ "source": "...", "profile": "..." }\` with \`content-type: application/json\` or as the plain body (\`?profile=\` and \`?strict=1\` in the query). It answers the same JSON as the command-line tool's lint report for that plan, with the same caps, and ${CHECK_PER_PERIOD} requests in ${RATE_PERIOD_SECONDS} s per address. Imports are not read (each is \`E_IMPORT_NOT_FOUND\`). It is lint alone: its \`ok\` does not say that the plan compiles clean (the errors and warnings only compiling raises, such as overlapping rooms or the drawing budget, are not in the report), holds its \`keep\` conditions or meets a brief (no intent is read). For those, call the \`validate\` tool with \`strict: true\`, and the brief as its \`intent\`: it reports a broken hard keep (the default grade, \`W_KEEP_VIOLATED\`) but not a soft or an advisory one, so read each keep's \`holds\` from \`describe\`, for a keep of any grade. A door the brief wants between two rooms, or a room that cannot be reached, is advice only: \`validate\` can answer \`ok: true\` and still list it, so read \`intent.violations\` as well. Each report says so in its \`x-archlang-check-scope\` header.`,
-    `- Hosts that support MCP Apps show \`compile\` results in a viewer: the drawing with pan, zoom and Fit (and a Full screen button where the host offers fullscreen, or a top-level page the browser's Fullscreen API), its diagnostics, and, when the result's \`source_hash\` confirms it is that call's \`source\`, the lint findings and Copy as code and Download .arch original buttons for that source; the drawing also has a Download SVG button, where the host or page can save a file, and otherwise its text is shown to save by hand. Every other host gets the same result as text.`,
+    "- In MCP Apps, `compile` shows the drawing and diagnostics with pan, zoom, Fit, Full screen where available and Download SVG (or text to save by hand). When `source_hash` confirms the call's `source`, the viewer offers lint, Copy as code and Download .arch original. Press `Use this version` on a confirmed drawing to choose its source for the next edit only. The viewer adds the source to the chat's context if supported, without sending a message. You can also copy the request. Other hosts get the result as text.",
     "- The server keeps no source and no request body, and logs neither. It stores only the rendered SVG of each /svg/ URL, in Cloudflare's edge cache. Each MCP call is counted by its method and tool name, and each /check by its profile name, from fixed lists; a `compile`, `describe`, `lint` or `validate` call is also counted by its outcome (ok, error or refused) and the catalogued diagnostic codes its result raised (at most 20, such as `E_PARSE`), never a message, position, label or id. Nothing else is recorded.",
   ].join("\n");
 }
@@ -108,7 +127,7 @@ export function createHostedServer(origin: string, assets: HostedAssets): McpSer
       mimeType: RESOURCE_MIME_TYPE,
       title: "ArchLang plan viewer",
       description:
-        "Shows a `compile` result: the drawing with pan, zoom and Fit (full screen where the host or browser grants it), and its diagnostics; when the result's `source_hash` confirms the call's `source`, also the lint findings, Copy as code and Download .arch original; the drawing downloads as SVG. Text-only hosts read the same result as JSON.",
+        "Shows `compile` drawings with pan, zoom, Fit, optional full screen, diagnostics and SVG download. When `source_hash` confirms the call's `source`, it offers lint, Copy as code and Download .arch original. On a confirmed drawing, 'Use this version' selects that source for the next edit only. Text-only hosts get JSON.",
     },
     async () => ({
       contents: [
@@ -130,10 +149,10 @@ export function createHostedServer(origin: string, assets: HostedAssets): McpSer
       title: "How to use this server",
       annotations: { ...TOOL_ANNOTATIONS, title: "How to use this server" },
       description:
-        "Explain this hosted ArchLang server in one short page: the authoring loop, the size cap, what is unavailable here, how to get an image URL for a plan, and what the server keeps (nothing). Call it first when unsure.",
+        "Explain this hosted ArchLang server in one page: its version, how to create, change and check a plan with tools alone, the size cap, what is unavailable, image URLs, and what it keeps (nothing). Call it first when unsure.",
       inputSchema: {},
     },
-    async () => ({ content: [{ type: "text" as const, text: readMe(origin) }] }),
+    async () => ({ content: [{ type: "text" as const, text: readMe(origin, assets) }] }),
   );
 
   return server;

@@ -103,7 +103,11 @@ connector, with no authentication. In claude.ai, and other hosts that support MC
 | `fmt` | The plan in its one canonical layout, with whether anything changed; a plan that does not parse is refused and returned as it was. |
 | `ast` | The plan's syntax tree with every node's byte span, from parsing alone; scripting stays as written. |
 
-The hosted server adds `read_me`, which says what the server is and what it keeps. Both servers
+The hosted server adds `read_me`, which says what the server is, which version answers you and what it
+keeps. If your AI app can call tools but cannot read resources, ask the assistant to call `read_me`
+first: it explains how to create, change and check a plan with tools alone. The npm server has no
+`read_me`; it gives its version only in the MCP handshake, so an assistant that cannot see the
+handshake should call that version unknown. Both servers
 also expose the language as resources: `archlang://spec` (the whole language on one page),
 `archlang://reference/{topic}` (one part of it, as `reference` returns it), `archlang://context`, the Plan JSON and intent schemas, the GBNF grammar, and
 `archlang://capabilities`, which lists every tool and CLI command and the export formats.

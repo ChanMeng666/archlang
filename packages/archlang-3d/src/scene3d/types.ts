@@ -376,6 +376,11 @@ export interface Roof {
    */
   wall?: string;
   provenance: Provenance;
+  /**
+   * The written height of a flat roof's top above its storey's floor (`roof … eaves <mm>` with no pitch, card
+   * RM9.464). Absent on a flat roof without one, which lies on what carries it, and on every pitched roof.
+   */
+  top?: Um;
   /** The declared planes; present exactly when `form` is not `flat`. */
   planes?: RoofPlane[];
   /**
@@ -412,6 +417,9 @@ export interface CarriedRoof {
   outlinedRooms?: string[];
   /** For a `polygon`, the areas of `Level.undrawn` it lies over but does not shape, by index. */
   outlinedAreas?: number[];
+  /** Indices of roofs on the same source level that trade height with this one along a wall.
+   * Where both act, each piece of wall closes to the higher underside. */
+  higherWith?: number[];
   /**
    * The roof's planes as this storey reads them, heights as in its own storey: written when a wing joined to it
    * (`valley`) is not carried onto this storey too. Its own `planes` are open there, under the wing's roof, which
