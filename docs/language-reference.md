@@ -2848,7 +2848,7 @@ stair id=s dir up width 1000 {
 ```
 
 The number counts every step up, the one onto the landing or floor at the flight's head included,
-as the `risers` of outside [steps](#outdoor--ground-outside-the-building-v1-31) do, so the flight
+as the `risers` of outside [steps](#outdoor--ground-outside-the-building-v131) do, so the flight
 has one tread fewer. It is a whole number from 2 to 1101. `risers 2` is a flight of a single
 tread, which only a written count gives; two landings still need a flight between them. You can
 write it on some flights and leave the others to their run. The plan, `describe --facts stairs`

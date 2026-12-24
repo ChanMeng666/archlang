@@ -9,6 +9,8 @@ import { openEdges, signedVolume } from "../src/node.js";
 import { WORLD } from "./corpus.js";
 
 const MM = 1000;
+/** The floor's top, which the climb starts from (5 mm over the storey's datum). */
+const FLOOR = 5 * MM;
 const block = (dir: string, [a, b, c]: string[]): string => `stair id=s dir ${dir} width 1000 {
       flight at (1000,2000) size 1000x2600${a}
       landing at (1000,1000) size 1000x1000
@@ -56,7 +58,7 @@ describe("a stair of 11 + 2 + 2 written risers", () => {
   });
 
   it("builds every step and landing at its riser, closed", () => {
-    expect(treadTops(node)).toEqual(Array.from({ length: 14 }, (_, i) => (i + 1) * 183 * MM));
+    expect(treadTops(node)).toEqual(Array.from({ length: 14 }, (_, i) => (i + 1) * 183 * MM + FLOOR));
     for (const s of node.shells) {
       expect(openEdges(s)).toBe(0);
       expect(signedVolume(s)).toBeGreaterThan(0);

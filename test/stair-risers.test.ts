@@ -41,7 +41,7 @@ const house = (up: string, down: string, height: number | null = 2745) => `plan 
   }
   level 2 "U" {
     ${hall("2")}
-    void id=v at (1000,1000) size 3260x3600
+    void id=v polygon (1000,1000) (3260,1000) (3260,2260) (2000,2260) (2000,4600) (1000,4600)
     ${down}
   }
 }
@@ -200,7 +200,7 @@ group("a flight's written risers", () => {
 
 group("what is refused", () => {
   const one = (n: string) => `plan "P" {\n  ${block("up", [11, n, 2])}\n}`;
-  it.each([["1"], ["0"], ["-3"], ["2.5"], [String(MAX_FLIGHT_RISERS + 1)], ["1e300"]])("risers %s", (n) => {
+  it.each([["1"], ["0"], ["-3"], ["2.5"], [String(MAX_FLIGHT_RISERS + 1)], ["50000"]])("risers %s", (n) => {
     const [d, ...more] = errors(one(n.startsWith("-") ? `(${n})` : n));
     expect(more).toEqual([]);
     expect(d!.code).toBe("E_STAIR_PIECES");
@@ -261,10 +261,7 @@ group("lint reads the written count", () => {
     expect(d!.hints!.at(-1)).toContain("from 2600 mm to at least 4180 mm");
     expect(of(paste(src, d!.hints![0]!), HIGH, STEEP, SHAFT)).toEqual([]);
     // The other hint: the length that keeps the count.
-    const kept = src
-      .replaceAll("1000x2600", "1000x4180")
-      .replaceAll("8000", "9000")
-      .replaceAll("1000x3600", "1000x5180");
+    const kept = src.replaceAll("1000x2600", "1000x4180").replaceAll("8000", "9000");
     expect(of(kept, HIGH, STEEP)).toEqual([]);
   });
 

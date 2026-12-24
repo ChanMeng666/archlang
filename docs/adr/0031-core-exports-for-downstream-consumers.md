@@ -213,7 +213,7 @@ clear-height facts and overlays of every plan but the one with a wing.
 
 ## Amendment 2026-12-24: a flight's written risers
 
-A flight of a turning stair may write its `risers` (card RM9.501, #2262), and its treads are then one
+A flight of a turning stair may write its `risers` (`flight … risers <n>`), and its treads are then one
 fewer than that count, not a reading of its run. `treadCount` takes the count as an optional second
 argument, `(length: number, risers?: number) => number`, and `RStairFlight` carries it as `risers`, so
 the 3D preview still asks the core for the number the drawing uses and holds no rule of its own. A call
