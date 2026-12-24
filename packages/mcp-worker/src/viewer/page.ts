@@ -626,7 +626,7 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     // Even an exact match in this tab cannot identify the chat that holds the note.
     unuse.hidden = !choice;
     nextCopy.hidden = !choice;
-    let from = "No version is chosen in this viewer for the next edit.";
+    let from = "No version is chosen on this card for the next edit.";
     if (choice)
       from =
         (chosen
@@ -691,7 +691,8 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     const when = now();
     // A storage event can still be queued. Only a valid, later record might belong to a newer choice.
     const latest = recall();
-    if (!latest || latest.at <= choice.at) remember({ at: when });
+    const later = latest && latest.at > choice.at ? latest : undefined;
+    if (!later) remember({ at: when });
     choice = undefined;
     remembered = { at: when };
     nextElsewhere.textContent = "";
@@ -705,9 +706,13 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     // The button that was pressed is gone: its place goes to the one beside it, or to the sentence above.
     if (focused) (use.hidden ? nextFrom : use).focus({ preventScroll: true });
     const told = await tell(cancelText(when));
-    if (at !== turn || told === "taken" || !mayHold) return;
-    nextSays.textContent +=
-      " The chat did not confirm it and may still go by an earlier choice: say in your next message that no version is chosen.";
+    if (at !== turn || told === "none") return;
+    if (told === "failed")
+      nextSays.textContent +=
+        " The chat did not confirm it and may still go by an earlier choice: say in your next message that no version is chosen.";
+    else if (later?.ref)
+      nextSays.textContent +=
+        " If the later choice recorded in this tab was made in this chat, it is cancelled there too.";
   }
 
   /** Copy one text of the choice; refused, it is shown selected. */

@@ -223,7 +223,7 @@ function card(
   };
 }
 
-const NONE = "No version is chosen in this viewer for the next edit.";
+const NONE = "No version is chosen on this card for the next edit.";
 const from = (c: Card) => c.el("next-from").textContent ?? "";
 const says = (c: Card) => c.el("next-says").textContent ?? "";
 const elsewhere = (c: Card) => c.el("next-elsewhere").textContent ?? "";
@@ -292,6 +292,9 @@ describe("a viewer reused across calls and chats (RM9.487)", () => {
     expect(a.page.choice?.source).toBe(A);
     await a.click("unuse");
     expect(a.notes[1]).toContain("no version is chosen");
+    expect(says(a)).toContain(
+      "If the later choice recorded in this tab was made in this chat, it is cancelled there too.",
+    );
     expect(tab.data.get(KEY)).toBe(newer);
     expect(b.page.choice?.source).toBe(B);
     expect(b.notes).toHaveLength(1);
@@ -533,6 +536,7 @@ describe("choosing the version the next edit starts from", () => {
     expect(a.copied[0]).toContain("Change: Move the partition.");
     await a.click("unuse");
     expect(a.notes[1]).toContain("no version is chosen");
+    expect(says(a)).toBe("Choice cancelled on this card."); // the later record was itself a cancellation
     expect(elsewhere(a)).toBe("");
     for (const c of [a, b]) {
       expect(c.page.choice).toBeUndefined();
@@ -753,6 +757,35 @@ describe("a choice is for one edit", () => {
 });
 
 describe("a host that takes no note", () => {
+  it("a chat without note support cannot confirm a cancellation, even with another choice in the tab", async () => {
+    const tab = openTab();
+    const a = card(tab, { context: "none" });
+    const b = card(tab);
+    await a.show({ source: A });
+    await b.show({ source: B });
+    await a.click("use");
+    await b.click("use");
+    const later = tab.data.get(KEY);
+    await a.click("unuse");
+    expect(says(a)).toBe("Choice cancelled on this card.");
+    expect(from(a)).toBe(NONE);
+    expect(a.notes).toEqual([]);
+    expect(tab.data.get(KEY)).toBe(later);
+  });
+
+  it("a refusal warns without claiming that the later choice was cancelled", async () => {
+    const tab = openTab();
+    const a = card(tab, { context: "take-first" });
+    const b = card(tab);
+    await a.show({ source: A });
+    await b.show({ source: B });
+    await a.click("use");
+    await b.click("use");
+    await a.click("unuse");
+    expect(says(a)).toContain("The chat did not confirm it");
+    expect(says(a)).not.toContain("cancelled there too");
+  });
+
   for (const context of ["none", "refuse"] as const)
     it(`${context}: the choice stands, with a request and the original to copy`, async () => {
       const c = card(openTab(), { context });
