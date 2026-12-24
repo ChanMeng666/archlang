@@ -8,9 +8,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolvePlan } from "@chanmeng666/archlang";
 import type { RRoof } from "@chanmeng666/archlang";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, buildScene3D, drawView, type Mesh3D, validateScene3D } from "../src/index.js";
 import { collectMesh } from "../src/mesh/build.js";
+import * as slab from "../src/mesh/slab.js";
 import { checkShells } from "../src/node.js";
 import { carryPolygons, writtenPolygons } from "../src/scene3d/polygon-carry.js";
 import type { Level } from "../src/scene3d/types.js";
@@ -350,6 +351,48 @@ const RING = "wall id=shell2 exterior thickness 300 { (0,1500) (9000,1500) (9000
 const STORE = 'room id=store at (0,1500) size 3000x4000 label "Store" uses storage';
 
 describe("floor the plan draws no room for", () => {
+  const landing = (extra: string) =>
+    house(
+      `${roofTo(-650, 4500)}\n${roofTo(4500, 9650)}`,
+      `${RING}
+    room id=store1 at (0,1500) size 3000x4000 label "Store 1" uses storage
+    room id=store2 at (6000,1500) size 3000x4000 label "Store 2" uses storage
+    ${extra}`,
+    );
+  const wc = 'room id=wc at (4000,3000) size 1000x1000 label "WC" uses storage';
+
+  it.each([
+    ["between two stores", "", 0],
+    ["around the WC on the seam", wc, 1],
+  ] as const)("joins two acting roofs over the undrawn landing %s", (_, extra, holes) => {
+    const { scene, mesh } = built(landing(extra));
+    const attic = scene.levels[1];
+    expect(attic?.undrawn).toHaveLength(1);
+    expect(attic?.undrawn?.[0]?.holes ?? []).toHaveLength(holes);
+    expect(attic?.carried?.map((c) => c.outlinedAreas)).toEqual([undefined, undefined]);
+    expect(rows(mesh, "roof-polygon-carry-allowance")).toEqual([]);
+    expect(rows(mesh, READ)).toHaveLength(2);
+    expect(top(mesh, "L2/wall:shell2")).toBeCloseTo(PEAK, 2);
+    expect(flatOver(mesh)).toBe(false);
+  });
+
+  it("leaves an unresolved landing alone without losing the roofs over the stores or blaming the allowance", () => {
+    const original = slab.cutUnder;
+    const cut = vi
+      .spyOn(slab, "cutUnder")
+      .mockImplementation((area, roofs, mode) =>
+        area.holes?.length && roofs.length === 2 ? null : original(area, roofs, mode),
+      );
+    try {
+      const r = adaptPlan(landing(wc), { world: WORLD });
+      if (!r.ok) throw new Error(r.refusal.message);
+      expect(r.scene.levels[1]?.carried?.map((c) => c.outlinedAreas)).toEqual([[0], [0]]);
+      expect(r.scene.meta.assumptions.some((a) => a.rule === "roof-polygon-carry-allowance")).toBe(false);
+    } finally {
+      cut.mockRestore();
+    }
+  });
+
   it.each([
     ["alone", ""],
     ["beside a second, uncovered room", 'room id=far at (6000,1500) size 3000x4000 label "Far" uses storage'],
@@ -596,12 +639,31 @@ describe("several roof polygons over one room (RM9.465)", () => {
     expect(rows(at(""), READ)).toEqual([]);
   });
 
-  it("ignores the distant half when a lower porch laps the near half of a covered room", () => {
+  const porchPlan = (...roofs: string[]) => {
     const porch = "roof polygon (-650,-2000) (1500,-2000) (1500,1700) (-650,1700) rise down pitch 20 eaves 1650";
     const cupboard = 'room id=cupboard at (0,200) size 1000x1300 label "C" uses storage';
-    const withPorch = (...roofs: string[]) =>
-      built(change(underRoofs(porch, ...roofs), ["room id=attic", `${cupboard}\n    room id=attic`]));
-    const { mesh, scene } = withPorch(left, right);
+    return change(underRoofs(porch, ...roofs), ["room id=attic", `${cupboard}\n    room id=attic`]);
+  };
+
+  it("cuts the porch strip only once for both halves of the attic", () => {
+    const cut = vi.spyOn(slab, "cutUnder");
+    try {
+      const r = adaptPlan(porchPlan(left, right), { world: WORLD });
+      if (!r.ok) throw new Error(r.refusal.message);
+      const strips = cut.mock.calls.filter(
+        ([room, roofs]) =>
+          roofs.length === 1 &&
+          roofs[0]?.outer.some(([, y]) => y === -2_000_000) &&
+          slab.planArea([room]) === 9_000_000 * 4_000_000,
+      );
+      expect(strips).toHaveLength(1);
+    } finally {
+      cut.mockRestore();
+    }
+  });
+
+  it("ignores the distant half when a lower porch laps the near half of a covered room", () => {
+    const { mesh, scene } = built(porchPlan(left, right));
     expect(scene.levels[1]?.carried?.[0]?.outlinedRooms).toEqual(["attic"]);
     const end = (m: Mesh3D) =>
       Math.max(
@@ -610,7 +672,7 @@ describe("several roof polygons over one room (RM9.465)", () => {
           .map((p) => p[2]),
       );
     expect(end(mesh)).toBeCloseTo(under(1350), 2);
-    expect(end(mesh)).toBe(end(withPorch(ROOF).mesh));
+    expect(end(mesh)).toBe(end(built(porchPlan(ROOF)).mesh));
   });
 
   it("keeps a neighbouring room under its slab when both roofs only lap it", () => {
@@ -621,14 +683,62 @@ describe("several roof polygons over one room (RM9.465)", () => {
     expect(slabAt(mesh, 1500, 6600)).toBe(true);
   });
 
+  const north = "roof polygon (-650,-650) (9650,-650) (9650,3500) (-650,3500) rise down pitch 40 eaves 1300";
+  const south = "roof polygon (-650,3500) (9650,3500) (9650,7650) (-650,7650) rise up pitch 40 eaves 1300";
+
   it("reads both rise planes of a gable over one room (RM9.448 item 5)", () => {
-    const north = "roof polygon (-650,-650) (9650,-650) (9650,3500) (-650,3500) rise down pitch 40 eaves 1300";
-    const south = "roof polygon (-650,3500) (9650,3500) (9650,7650) (-650,7650) rise up pitch 40 eaves 1300";
     const { mesh } = built(change(ATTIC, [ROOF, `${north}\n    ${south}`]));
     expect(rows(mesh, READ)).toHaveLength(2);
     for (const id of ["west", "east"]) expect(top(mesh, `L2/wall:${id}`)).toBeCloseTo(PEAK, 2);
     expect(flatOver(mesh)).toBe(false);
   });
+
+  it("follows both rise planes where their seam crosses a concave room four times", () => {
+    const notch = "polygon (0,1500) (4000,1500) (4000,4000) (5000,4000) (5000,1500) (9000,1500) (9000,5500) (0,5500)";
+    const { mesh } = built(change(underRoofs(north, south), ["at (0,1500) size 9000x4000", notch]));
+    expect(rows(mesh, "roof-polygon-carry-allowance")).toEqual([]);
+    expect(rows(mesh, READ)).toHaveLength(2);
+    for (const id of ["west", "east"]) expect(top(mesh, `L2/wall:${id}`)).toBeCloseTo(PEAK, 2);
+    expect(flatOver(mesh)).toBe(false);
+  });
+
+  it("charges every re-entry along the seam before cutting a comb-shaped room", () => {
+    // Each notch adds four edges and four crossings, two on each copy of the seam.
+    const comb = (n: number) => {
+      const teeth = Array.from({ length: n }, (_, i) => {
+        const x = 50 + 60 * i;
+        return `(${x},1500) (${x},4000) (${x + 25},4000) (${x + 25},1500)`;
+      });
+      const room = `polygon (0,1500) ${teeth.join(" ")} (9000,1500) (9000,5500) (0,5500)`;
+      const src = change(underRoofs(north, south), ["at (0,1500) size 9000x4000", room]);
+      const r = adaptPlan(src, { world: WORLD });
+      if (!r.ok) throw new Error(r.refusal.message);
+      const refused = r.scene.meta.assumptions.filter((a) => a.rule === "roof-polygon-carry-allowance");
+      return [r.scene.levels[1]?.carried?.length, refused.length];
+    };
+    expect(comb(145)).toEqual([2, 0]);
+    expect(comb(146)).toEqual([undefined, 1]);
+  }, 30_000);
+
+  it.each(["before", "after"])(
+    "a dormer written %s the south slope only competes if it completes the cover",
+    (when) => {
+      const plan = (dormer: string) =>
+        when === "before" ? underRoofs(north, dormer, south) : underRoofs(north, south, dormer);
+      const small = "roof polygon (-650,-650) (1500,-650) (1500,2500) (-650,2500) ridge y pitch 30 eaves 3000";
+      const inside = built(plan(small)).scene.levels[1];
+      expect(inside?.carried?.map((c) => c.roof)).toEqual(when === "before" ? [0, 2] : [0, 1]);
+
+      // Either the dormer or the south slope covers all the floor beyond the north slope.
+      const end = "polygon (0,1500) (9000,1500) (9000,3200) (5500,3200) (5500,5500) (3500,5500) (3500,3200) (0,3200)";
+      const wide = "roof polygon (3000,3200) (6000,3200) (6000,5600) (3000,5600) ridge y pitch 30 eaves 3000";
+      const { scene, mesh } = built(change(plan(wide), ["at (0,1500) size 9000x4000", end]));
+      const carried = scene.levels[1]?.carried;
+      expect(carried?.map((c) => c.roof)).toEqual([0, 1]);
+      expect(carried?.[1]?.box[0]).toBe(when === "before" ? 3_000_000 : -650_000);
+      expect(flatOver(mesh)).toBe(false);
+    },
+  );
 });
 
 describe("more roofs than one", () => {

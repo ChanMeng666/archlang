@@ -40,8 +40,8 @@
  *   the plan writes a `height` on keeps it (ruling RM-D291), and a wall mostly outside the roof keeps
  *   its storey's: where the roof is lower it stands through it (`wall-through-roof`), where it is
  *   higher the gap stays open (`wall-below-roof`). A roof of a storey below that the core carries onto
- *   this one, or a `roof polygon` over a whole room of it (`Level.carried`), is this storey's too, by the
- *   same rule (`roofsOver`): an attic's gables
+ *   this one, or a `roof polygon` covering a whole room here alone or with others from its storey
+ *   (`Level.carried`), is this storey's too. Under the same rule (`roofsOver`), an attic's gables
  *   follow it to the slope (ledgered `roof-over-storey-above`);
  * - a demolished wall (B3a): its own pieces [e, e + h], a ghost keyed `wall:<id>:demolish` with
  *   `extras.status` "demolish", never one of the standing walls;

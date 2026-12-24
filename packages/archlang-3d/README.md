@@ -134,10 +134,12 @@ counts. Without any wall the roof lies at the storey height. `assumptions` says 
 When at least one roof has planes and the roofs together cover less than half the footprint, the assumed
 flat roof covers the footprint outside those planes and stays over walls that keep the storey height.
 A roof whose eaves are on one storey also shapes the storeys above that it rises past: their walls without a
-`height` end at its underside, and no flat roof is assumed under it. A pitched `roof polygon` acts inside its outline when it covers a whole
-room that no nearer roof covers. If no single polygon qualifies, several on the same storey can cover the
-room together. Overlaps count once. At most 1 cm² of the room may remain uncovered. The preview tries
-leaving out redundant pieces in reverse declaration order, so a porch inside the covered area can stay out.
+`height` end at its underside, and no flat roof is assumed under it. A pitched `roof polygon` can cover a
+whole room that no nearer roof covers. If no single polygon qualifies, several on the same storey can cover
+the room together. Overlaps count once. At most 1 cm² of the room may remain uncovered. The preview tries
+leaving out redundant pieces in reverse declaration order. A dormer entirely within a required slope drops
+out in either order. If a dormer and a second slope can each complete the cover, the one written earlier stays.
+Write the main slopes before the dormer in that case.
 Each contributing polygon needs planes (`pitch` with `ridge`, `rise` or `edges`). Its underside must reach
 at least 150 mm above the floor somewhere over that room. Every storey from its own up to the one below
 the room needs a written `height`. A room left partly open or under roofs too low to qualify keeps its
