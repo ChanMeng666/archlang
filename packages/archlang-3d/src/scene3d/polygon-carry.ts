@@ -6,8 +6,8 @@
  * 1. it has planes: a flat outline never acts;
  * 2. its underside rises above that storey's floor over the room of 3, by the roof's own thickness at least: under
  *    less than that no room is left, and its walls would end at its floor;
- * 3. its outline covers at least one whole room there that no nearer roof covers: a canopy, a porch or a skirt lies
- *    beside the rooms, or over a strip of one. A nearer roof is one of the storey itself or of a storey between;
+ * 3. it covers a whole room there alone or with other qualifying polygons of its storey (RM9.465). A roof of the
+ *    storey itself or one between takes precedence. A single cover keeps a porch or a dormer from joining it;
  * 4. every storey from its own up to the one below the room has a written `height`, as the core asks for a `roof
  *    overhang`: a default would be a guess about how far the roof lies below.
  *
@@ -87,6 +87,11 @@ function covers(room: Polygon, outlines: readonly Polygon[], cuts: RoofCuts): bo
     if (whole - area <= FLOOR_OVERLAP_MIN_UM2) return true;
     if (area > FLOOR_OVERLAP_MIN_UM2) parts.push(o);
   }
+  return together(room, parts, cuts);
+}
+
+/** Cut once against the union. Overlaps cannot pay for a gap elsewhere in the room. */
+function together(room: Polygon, parts: readonly Polygon[], cuts: RoofCuts): boolean | undefined {
   if (parts.length < 2) return false;
   const left = cuts.split(room, parts);
   return left ? planArea(left) <= FLOOR_OVERLAP_MIN_UM2 : undefined;
@@ -138,13 +143,41 @@ function givesWay(a: Acting, room: Area, acting: readonly Acting[], cuts: RoofCu
 
 const NONE: Found = { acting: [], undrawn: [] };
 
-/** Take into `a.shapes` those of `open` it covers and rises over; `false` past the allowance. */
-function shape(a: Acting, open: readonly Area[], cuts: RoofCuts): boolean {
+/**
+ * Shape each open area with the polygons of one storey, in declaration order. Test partial covers only where no
+ * polygon qualifies alone. Each part has to rise over this area, even if its ridge is higher somewhere else.
+ * The candidate lists are bounded by the charged room/outline pairs. A refused height or cut aborts the building.
+ */
+function shape(group: readonly Acting[], open: readonly Area[], cuts: RoofCuts): boolean {
+  if (!group.length) return true;
   for (const f of open) {
-    const over = covers(f.polygon, [a.standing.outline], cuts);
-    const high = over && highOver(a.standing, [f.polygon], cuts);
-    if (over === undefined || high === undefined) return false;
-    if (high !== false && high >= a.least) a.shapes.add(f);
+    const whole = planArea([f.polygon]);
+    const parts: Acting[] = [];
+    let covered = false;
+    for (const a of group) {
+      const area = cuts.shared(f.polygon, a.standing.outline);
+      if (area === undefined) return false;
+      if (whole - area > FLOOR_OVERLAP_MIN_UM2) {
+        if (!covered && area > FLOOR_OVERLAP_MIN_UM2) parts.push(a);
+        continue;
+      }
+      const high = highOver(a.standing, [f.polygon], cuts);
+      if (high === undefined) return false;
+      if (high >= a.least) {
+        a.shapes.add(f);
+        covered = true;
+      }
+    }
+    if (covered || parts.length < 2) continue;
+    const rising: Acting[] = [];
+    for (const a of parts) {
+      const high = highOver(a.standing, [f.polygon], cuts);
+      if (high === undefined) return false;
+      if (high >= a.least) rising.push(a);
+    }
+    const over = together(f.polygon, rising.map((a) => a.standing.outline), cuts);
+    if (over === undefined) return false;
+    if (over) for (const a of rising) a.shapes.add(f);
   }
   return true;
 }
@@ -203,7 +236,7 @@ function actingOn(
   cuts: RoofCuts,
 ): Found | undefined {
   const lv = levels[onto] as Level;
-  const acting: Acting[] = [];
+  const groups: Acting[][] = [];
   /** Those of `areas` that the roofs of storey `j` leave uncovered; `undefined` when that cannot be told. */
   const uncovered = <T extends Area>(areas: readonly T[], j: number): T[] | undefined => {
     const outlines = (standing[j] as readonly Standing[]).map((s) => s.outline);
@@ -231,31 +264,35 @@ function actingOn(
   if (!settle(onto)) return undefined;
   for (let j = onto - 1; j >= lowest && open.length > 0; j--) {
     const drop = lv.elevation - (levels[j] as Level).elevation;
+    const candidates: Acting[] = [];
     for (const s of polygons[j] as readonly Standing[]) {
       const least = drop + RISE_MIN_UM;
       if (Math.max(...(s.roof.planes ?? []).flatMap((p) => p.z)) - ROOF_BUILDUP_MM * MM < least) continue;
-      const a: Acting = { from: j, drop, standing: s, least, shapes: new Set(), laps: [] };
-      if (!shape(a, open, cuts)) return undefined;
-      if (!a.shapes.size) continue;
-      if (!lap(a, lv.floors, cuts)) return undefined;
-      acting.push(a);
+      candidates.push({ from: j, drop, standing: s, least, shapes: new Set(), laps: [] });
     }
+    if (!shape(candidates, open, cuts)) return undefined;
+    const active = candidates.filter((a) => a.shapes.size);
+    for (const a of active) if (!lap(a, lv.floors, cuts)) return undefined;
+    if (active.length) groups.push(active);
     if (!settle(j)) return undefined;
   }
-  if (!acting.length) return NONE;
+  if (!groups.length) return NONE;
   // A room makes a polygon act. Floor with no room is then read by the same rules, area by area.
   const undrawn = undrawnOf(lv, new SlabCuts())?.map((polygon): Area => ({ polygon }));
   if (!undrawn) return undefined;
   let bare = undrawn;
   let settled = onto + 1;
-  for (const a of acting) {
-    while (settled > a.from + 1) {
+  for (const group of groups) {
+    const from = (group[0] as Acting).from;
+    while (settled > from + 1) {
       const rest = uncovered(bare, --settled);
       if (!rest) return undefined;
       bare = rest;
     }
-    if (!shape(a, bare, cuts) || !lap(a, undrawn, cuts)) return undefined;
+    if (!shape(group, bare, cuts)) return undefined;
+    for (const a of group) if (!lap(a, undrawn, cuts)) return undefined;
   }
+  const acting = groups.flat();
   const names = new Map(lv.floors.map((f): [Area, string] => [f, f.id]));
   const places = new Map(undrawn.map((u, k) => [u, k]));
   const out: Found["acting"] = [];
