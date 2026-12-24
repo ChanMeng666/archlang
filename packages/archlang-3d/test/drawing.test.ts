@@ -963,6 +963,42 @@ describe("the most a view may take", () => {
     expect(viewLooks(solids, { kind: "elevation", look: "up" })).toBe(2 * 4 + 2 * 1 + 2 * 2);
   });
 
+  it("charges the missing passages, roofs and ring sides before reading them", () => {
+    // The comb gives this west view 1,999,910 looks. Changing the width of the
+    // upper storey along the line of sight leaves all its breakpoints in place.
+    const partitions = Array.from({ length: 122 }, (_, i) => {
+      const x = i * 300;
+      const h = i === 121 ? 1431 : 1000 + 5 * i;
+      const end = i === 121 ? 3112 : 3000 + 7 * i;
+      return `wall id=p${i} partition thickness 100 height ${h} { (${x},${7 * i}) (${x},${end}) }`;
+    });
+    const plan = (k: number) => {
+      const span = 4000 * (k + 1);
+      const rooms = Array.from({ length: k + 1 }, (_, i) => `room id=a${i} at (${4000 * i},0) size 4000x6000`);
+      const opens = Array.from({ length: k }, (_, i) => `open between a${i} and a${i + 1}`);
+      return `plan "Top" { units mm
+        level 0 "Ground" height 2700 {
+          wall id=low exterior thickness 200 { (-2000,-2000) (${span + 2000},-2000) (${span + 2000},9000) (-2000,9000) close }
+          room id=hall at (-2000,-2000) size ${span + 4000}x11000
+          ${partitions.join("\n")}
+        }
+        level 1 "Roof" height 2600 {
+          wall id=side exterior thickness 200 { (500000,0) (506000,0) (506000,6000) (500000,6000) close }
+          roof overhang 400 wall side ridge x pitch 35 eaves 151
+          ${rooms.join("\n")}
+          walls from rooms exterior 200 partition 100 { ${opens.join("\n")} }
+          roof polygon (-100,-100) (${span + 100},-100) (${span + 100},6100) (-100,6100) edges eave verge eave verge pitch 50 eaves 150
+        }
+      }`;
+    };
+    // Each full-width passage costs one opening, one roof and four sides.
+    const west = elevation("west");
+    expect(english(draw(plan(15), west))).toContain(
+      "Doors, windows and openings cut short or left out under a pitched roof or the slab above: 15.",
+    );
+    expect(refusal(plan(16), west)?.code).toBe("E3D_VIEW_TOO_LARGE");
+  }, 30_000);
+
   it("a plan past it is refused by name, before the view is worked out; one half way is drawn", () => {
     const worked = vi.mocked(sectionView);
     worked.mockClear();
