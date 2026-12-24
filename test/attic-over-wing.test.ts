@@ -376,8 +376,8 @@ suite("one room over the main house and the wing", () => {
       const src = turnedPlan(plan(house, "", across([3000, 8000])), turn);
       const inwards = 150 / tan(20) - 150;
       const want = [
-        [3000, 3000 + inwards],
-        [8000 - inwards, 8000],
+        [3000, 3000 + inwards, 3000 + inwards],
+        [8000 - inwards, 8000, 2000 + inwards],
       ];
       const zero = attic(src).lines!.filter((l) => l.threshold_mm === 0);
       const drawn = compile(src, { overlays: ["headroom"], noCache: true })
@@ -386,7 +386,7 @@ suite("one room over the main house and the wing", () => {
           n.layerName === HEADROOM_LAYER && n.prim.t === "line" ? [{ from: n.prim.a, to: n.prim.b }] : [],
         );
       for (const lines of [zero, drawn])
-        for (const [a, b] of want) {
+        for (const [a, b, length] of want) {
           const [x, y] = turn((a! + b!) / 2, 3000);
           const on = lines.filter(
             ({ from: p, to: q }) =>
@@ -396,8 +396,8 @@ suite("one room over the main house and the wing", () => {
               y - 0.1 <= Math.max(p.y, q.y),
           );
           expect(on.length, `${x},${y}`).toBe(1);
-          // The main roof's own, on from the wall's end 3000 away.
-          expect(Math.hypot(on[0]!.to.x - on[0]!.from.x, on[0]!.to.y - on[0]!.from.y)).toBeCloseTo(3000 + inwards, 1);
+          // The main roof's own, on from the end of its wall, 3000 or 2000 beyond the wing.
+          expect(Math.hypot(on[0]!.to.x - on[0]!.from.x, on[0]!.to.y - on[0]!.from.y)).toBeCloseTo(length!, 1);
         }
     },
   );
