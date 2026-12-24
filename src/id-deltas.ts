@@ -6,6 +6,7 @@
 import type { ComponentDef, PlanNode, Statement } from "./ast.js";
 import type { StatementIndex } from "./analyze/depends.js";
 import { statementBodies } from "./cursor.js";
+import type { RoofDiff } from "./diff-roofs.js";
 import { BUILTIN_NAMES } from "./builtins.js";
 import { moduleBindings } from "./import.js";
 import { chargeSteps, type Expr, MAX_NEST_DEPTH, StepLimitSignal, withStepMeter } from "./expr.js";
@@ -749,6 +750,7 @@ function compareLevel(
   pairs: Pairs,
   out: Delta[],
   edit: ReturnType<typeof editEvidence>,
+  roofs: ReadonlyMap<string, string>,
 ) {
   const sameSites =
     (edit.stable || edit.table) &&
@@ -862,6 +864,26 @@ function compareLevel(
     }
   }
 
+  // A roof given another outline has no equal body, but the diff paired it by the area the two share, one
+  // to one (`src/diff-roofs.ts`), and its row says so. The translation must not call that undecided.
+  for (let k = pending.length - 1; k >= 0; k--) {
+    const { e, written } = pending[k]!;
+    const id = roofs.get(`${e.kind}:${e.id}`);
+    const t = id === undefined || written ? undefined : b.byId.get(id);
+    if (!t || t.e.kind !== e.kind || claimed.has(t)) continue;
+    claimed.add(t);
+    pending.splice(k, 1);
+    if (e.id !== t.e.id)
+      out.push({
+        level,
+        kind: e.kind,
+        before: e.id,
+        status: "matched",
+        after: t.e.id,
+        ...(b.byId.has(e.id) ? { reused: true } : {}),
+      });
+  }
+
   const left = buckets(
     available.filter((f) => !claimed.has(f)),
     "scope",
@@ -909,8 +931,9 @@ function compact(out: Delta[]) {
 
 /** One building-wide meter, including every upper floor. Reuse the primary pairs when
  * both primaries are this level, and the same loop index for every other storey.
- * Omit primary for a standalone comparison. Null records that pairing ran out of steps. */
-export function idDeltas(a: Draft, b: Draft, primary?: Pairs | null): IdDeltas | undefined {
+ * Omit primary for a standalone comparison. Null records that pairing ran out of steps. `roofs` is the
+ * diff's comparison of them, whose changed rows pair the roofs and roof windows no equal body does. */
+export function idDeltas(a: Draft, b: Draft, primary?: Pairs | null, roofs?: RoofDiff): IdDeltas | undefined {
   const exhausted = { status: "undecided", reason: "budget" } as const;
   if (!a.ir || !b.ir) return undefined;
   if (primary === null || (primary && "signal" in primary.loops)) return exhausted;
@@ -923,6 +946,19 @@ export function idDeltas(a: Draft, b: Draft, primary?: Pairs | null): IdDeltas |
     const before = floors(a);
     const after = floors(b);
     const out: Delta[] = [];
+    // Per storey, `<kind>:<before id>` to the after id, of each roof and roof window the diff says changed.
+    const paired = new Map<Level, Map<string, string>>();
+    for (const [kind, rows] of [
+      ["roof", roofs?.roofs ?? []],
+      ["roof_window", roofs?.windows ?? []],
+    ] as const) {
+      chargeSteps(rows.length);
+      for (const r of rows) {
+        if (r.change === "added" || r.change === "removed") continue;
+        const on = paired.get(r.level ?? null) ?? new Map<string, string>();
+        paired.set(r.level ?? null, on.set(`${kind}:${r.idBefore ?? r.id}`, r.id));
+      }
+    }
     for (const [level, x] of before) {
       const y = after.get(level);
       const main = primary && x === a.ir && y === b.ir;
@@ -937,7 +973,7 @@ export function idDeltas(a: Draft, b: Draft, primary?: Pairs | null): IdDeltas |
       const pairs: Pairs | undefined = main ? primary : pairFurniture(old.furniture, next.furniture, loops);
       if (!pairs || "signal" in pairs.loops) return exhausted;
       loops = pairs.loops;
-      compareLevel(level, old, next, pairs, out, edit);
+      compareLevel(level, old, next, pairs, out, edit, paired.get(level) ?? new Map());
     }
     return compact(out);
   });

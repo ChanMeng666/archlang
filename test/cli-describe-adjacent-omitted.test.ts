@@ -21,6 +21,8 @@ suite("describe text: adjacency left out", () => {
     expect(all.status).toBe(0);
     const line = all.stdout.split("\n").find((s) => s.startsWith("adjacency left out"));
     expect(line).toMatch(/^adjacency left out for [1-9]\d* of 300 room\(s\) on level 2: .*--level 2 /);
+    expect(line).toContain("Use --level 2 to inspect it.");
+    expect(line).not.toMatch(/playground/);
     expect((await describe("--level", "2")).stdout).toContain(line);
     expect((await describe("--level", "0")).stdout).not.toContain("adjacency left out");
   }, 30_000);

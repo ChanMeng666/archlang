@@ -349,8 +349,9 @@ function centrelineKey(w: DiffWallFact): string {
  * The before-side walls whose partner has another key, before key to after key. A wall `walls from
  * rooms` derived is named by its rooms, so a renamed, split or merged room renames a wall that
  * stands where it stood. Those no name pairs, pair by the same centreline in the same
- * category, when it is the only one on each side. Authored walls never do: their id is written.
- * A wall both renamed and moved stays removed and added. Linear in the walls' points.
+ * category, when it is the only one on each side. A wall both renamed and moved stays removed and
+ * added. An authored wall with no `id=` is only numbered: {@link renumberedWalls}. A wall whose id
+ * is written pairs by it alone. Linear in the walls' points.
  */
 function renamedWalls(before: readonly DiffWallFact[], after: readonly DiffWallFact[]): Map<string, string> {
   const alone = (ws: readonly DiffWallFact[], others: readonly DiffWallFact[]): Map<string, string | null> => {
@@ -369,6 +370,94 @@ function renamedWalls(before: readonly DiffWallFact[], after: readonly DiffWallF
     const to = b.get(k);
     if (from !== null && to) out.set(from, to);
   }
+  return out;
+}
+
+/**
+ * The before-side walls written without an `id=` whose number says nothing, because one was written
+ * ahead of them or taken away (RM9.470): before id to after id, or to `null` for one that is gone.
+ * Read only where the two sides number unlike counts of a category (within one instance), and only
+ * when every wall of the smaller side stands exactly where one alone stands on the other: a row moved
+ * by its own pitch while it grew overlaps in part, and keeps pairing by number. Linear in the points.
+ */
+function renumberedWalls(before: readonly DiffWallFact[], after: readonly DiffWallFact[]): Map<string, string | null> {
+  const groups = new Map<string, [DiffWallFact[], DiffWallFact[]]>();
+  for (const [k, ws] of [before, after].entries())
+    for (const w of ws) {
+      if (!w.auto) continue;
+      const series = w.key.replace(/\d+$/, "");
+      const g = groups.get(series) ?? [[], []];
+      groups.set(series, g);
+      g[k]!.push(w);
+    }
+  // As written: a number shifts without turning the wall round.
+  const at = (w: DiffWallFact): string =>
+    JSON.stringify([
+      w.closed,
+      w.points.map((p) => [keepHalfOf(p.x), keepHalfOf(p.y)]),
+      w.arcs.map((a) => a && [keepHalfOf(a.r), Math.sign(a.sweep)]),
+    ]);
+  const out = new Map<string, string | null>();
+  for (const [a, b] of groups.values()) {
+    if (a.length === b.length || a.length === 0 || b.length === 0) continue;
+    const fewer = new Map((a.length < b.length ? a : b).map((w) => [at(w), w]));
+    const more = new Map((a.length < b.length ? b : a).map((w) => [at(w), w]));
+    if (fewer.size < Math.min(a.length, b.length) || more.size < Math.max(a.length, b.length)) continue;
+    if (![...fewer.keys()].every((k) => more.has(k))) continue;
+    const now = a.length < b.length ? more : fewer;
+    for (const w of a) out.set(w.key, now.get(at(w))?.key ?? null);
+  }
+  return out;
+}
+
+/** The wall key no wall has: what became of a numbered wall that is gone, whose number another took. */
+const goneWall = (key: string): string => `${key} (removed)`;
+
+/**
+ * The openings an `open between` derived whose rooms were renamed, before id to after id (RM9.470).
+ * Such an opening's id is made of its rooms' ids. One no id pairs, pairs with the one that joins the
+ * same two rooms as the room pairing reads them, else with the one alone on the same place.
+ */
+function renamedOpenings(
+  before: readonly OpeningLike[],
+  after: readonly OpeningLike[],
+  hosts: Pick<HostSides, "before" | "after" | "roomAfter">,
+): Map<string, string> {
+  const out = new Map<string, string>();
+  const alone = (
+    os: readonly OpeningLike[],
+    others: readonly OpeningLike[],
+    side: ReadonlyMap<string, DiffHostFact>,
+  ) => {
+    const ids = new Set(others.map((o) => o.id));
+    return os.filter((o) => side.get(o.id)?.name !== undefined && !ids.has(o.id));
+  };
+  let a = alone(before, after, hosts.before);
+  let b = alone(after, before, hosts.after);
+  const pair = (keyA: (o: OpeningLike) => string | undefined, keyB: (o: OpeningLike) => string | undefined): void => {
+    const index = (os: readonly OpeningLike[], key: typeof keyA): Map<string | undefined, OpeningLike | null> => {
+      const m = new Map<string | undefined, OpeningLike | null>();
+      for (const o of os) m.set(key(o), m.has(key(o)) ? null : o);
+      return m;
+    };
+    const [from, to] = [index(a, keyA), index(b, keyB)];
+    for (const [k, o] of from) {
+      const other = to.get(k);
+      if (o && other) out.set(o.id, other.id);
+    }
+    const taken = new Set(out.values());
+    a = a.filter((o) => !out.has(o.id));
+    b = b.filter((o) => !taken.has(o.id));
+  };
+  const joins = (ids: readonly string[]): string => JSON.stringify([...ids].sort());
+  pair(
+    (o) => joins(spacesOf(o).map(hosts.roomAfter)),
+    (o) => joins(spacesOf(o)),
+  );
+  pair(
+    (o) => hosts.before.get(o.id)?.place,
+    (o) => hosts.after.get(o.id)?.place,
+  );
   return out;
 }
 
@@ -460,23 +549,27 @@ function diffOpenings(
   before: OpeningLike[],
   after: OpeningLike[],
   hosts: HostSides,
+  renames: ReadonlyMap<string, string> = new Map(),
 ): OpeningChange[] {
   const out: OpeningChange[] = [];
   const afterById = new Map(after.map((o) => [o.id, o]));
   for (const a of before) {
-    const b = afterById.get(a.id);
+    const id = renames.get(a.id) ?? a.id;
+    const b = afterById.get(id);
     if (!b) {
       out.push({ id: a.id, kind, change: "removed", widthBeforeMm: a.width, between: a.between });
       continue;
     }
-    afterById.delete(a.id);
+    afterById.delete(id);
     // The host: the wall it stands in (paired by key, like the wall section) and the host
     // part of a relational placement as written; and the spaces it joins.
     const ha = hosts.before.get(a.id);
     const hb = hosts.after.get(b.id);
     const wallA = ha?.wall ?? null;
     const wallB = hb?.wall ?? null;
-    const hostMoved = (wallA === null ? null : hosts.wallAfter(wallA)) !== wallB || ha?.relation !== hb?.relation;
+    // A renamed `open between` still stands on the boundary its rooms share, which has their names.
+    const hostMoved =
+      id === a.id && ((wallA === null ? null : hosts.wallAfter(wallA)) !== wallB || ha?.relation !== hb?.relation);
     const sa = spacesOf(a);
     const sb = spacesOf(b);
     // Compared through the room pairing: under a shifted auto-id the same id names another
@@ -498,7 +591,7 @@ function diffOpenings(
     };
     if (a.width !== b.width)
       out.push({
-        id: a.id,
+        id,
         kind,
         change: "resized",
         widthBeforeMm: a.width,
@@ -508,7 +601,7 @@ function diffOpenings(
       });
     else if (hostMoved || spacesMoved)
       out.push({
-        id: a.id,
+        id,
         kind,
         change: "rehosted",
         widthBeforeMm: a.width,
@@ -552,6 +645,8 @@ export interface AreaFact {
  * - `totals`: each side's floor area and net floor area.
  * - `wallRows`: each wall row by the resolved id it stands for, the before side's when it was removed.
  *   A derived wall's name does not tell two instances of a component apart; its id does.
+ * - `renames`: the numbered walls ({@link renumberedWalls}) and the openings ({@link renamedOpenings}) paired
+ *   by something else than their id.
  * - `roofs`: the roof comparison behind `roofs` and `roofWindows` (RM9.308), with its pairs.
  */
 export interface DiffAreas {
@@ -559,6 +654,7 @@ export interface DiffAreas {
   rooms: { before: Map<string, AreaFact>; after: Map<string, AreaFact> };
   totals: { before: AreaFact; after: AreaFact };
   wallRows: Map<string, WallChange>;
+  renames?: { walls: ReadonlyMap<string, string | null>; openings: ReadonlyMap<string, string> };
   roofs?: RoofDiff;
 }
 
@@ -666,7 +762,9 @@ export function diffSides(
   // A before room with no partner maps to a name no after-side room can carry, so a door
   // into a removed room never reads as joining an added one that reused its id.
   for (const [a, b] of pairs) if (a) pairedAfter.set(a.id, b ? b.id : `${a.id} (removed)`);
+  const renumbered = renumberedWalls(fabricBefore.walls, fabricAfter.walls);
   const renames = renamedWalls(fabricBefore.walls, fabricAfter.walls);
+  for (const [from, to] of renumbered) renames.set(from, to ?? goneWall(from));
   const hosts: HostSides = {
     wallAfter: (key) => renames.get(key) ?? key,
     roomAfter: (id) => pairedAfter.get(id) ?? id,
@@ -677,10 +775,12 @@ export function diffSides(
       after: (k) => (k === null ? "no wall" : (namesAfter.get(k) ?? `wall "${k}"`)),
     },
   };
+  const openRenames = renamedOpenings(before.openings, after.openings, hosts);
+  if (areas) areas.renames = { walls: renumbered, openings: openRenames };
   base.openings = [
     ...diffOpenings("door", before.doors, after.doors, hosts),
     ...diffOpenings("window", before.windows, after.windows, hosts),
-    ...diffOpenings("opening", before.openings, after.openings, hosts),
+    ...diffOpenings("opening", before.openings, after.openings, hosts, openRenames),
   ];
 
   // Rooms whose geometry changed, by after-side id (a removed room by its before id), with
