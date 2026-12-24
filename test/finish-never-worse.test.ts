@@ -3,6 +3,7 @@
 import { describe as suite, expect, it } from "vitest";
 import { finish, LINT_PROFILES } from "../src/index.js";
 import { sourceConflicts } from "../src/repair.js";
+import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { codes, errorsOf, gainedUnderAnyProfile, NAMES, SHELL, srcOf, world } from "./helpers/finish-shared.js";
 
 suite("finish law 2 — never worse: no error and no new diagnostic code", () => {
@@ -42,8 +43,10 @@ suite("finish law 2 — never worse under every lint profile", () => {
   });
 
   for (const name of NAMES)
-    it(`${name}: no profile in LINT_PROFILES sees a code the input did not have`, () => {
+    it(`${name}: no profile in LINT_PROFILES sees a code the input did not have`, async () => {
       const src = srcOf(name);
-      expect(gainedUnderAnyProfile(src, finish(src, { world, only: "sheet" }).source)).toEqual([]);
+      const after = finish(src, { world, only: "sheet" }).source;
+      await yieldToEventLoop();
+      expect(gainedUnderAnyProfile(src, after)).toEqual([]);
     }, 120000);
 });
