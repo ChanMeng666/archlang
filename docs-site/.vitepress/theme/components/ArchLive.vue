@@ -85,9 +85,13 @@ onMounted(() => {
   mounted.value = true;
   if (!preview.value || !widget.value) return;
   if (typeof IntersectionObserver === "undefined") return activate();
-  observer = new IntersectionObserver(([entry]) => {
-    if (entry?.isIntersecting) activate();
-  }, { rootMargin: "600px" });
+  observer = new IntersectionObserver(
+    (entries) => {
+      // A fast scroll can queue multiple crossings before delivery.
+      if (entries.at(-1)?.isIntersecting) activate();
+    },
+    { rootMargin: "600px" },
+  );
   observer.observe(widget.value);
 });
 onBeforeUnmount(() => observer?.disconnect());

@@ -28,6 +28,8 @@ import { expect, test } from "@playwright/test";
 // come back through it. Requires Node ≥21.2 for `DecompressionStream("deflate-raw")`; the
 // e2e-docs CI job pins Node 22.
 import { hasEditFlag, srcFromHash } from "../../playground/src/share.js";
+import { describe } from "../../src/index.js";
+import { factsText } from "../.vitepress/theme/facts-text.js";
 import {
   archLiveSvg,
   examplePageUrl,
@@ -141,13 +143,16 @@ test("in-site navigation keeps distant plans light and editing replaces the prev
   expect(wider).not.toBe(original);
   const open = first.locator(".archlive-open");
   const link = await open.getAttribute("href");
-  const before = await first.locator(".archlive-facts").textContent();
+  const before = factsText(describe(original).totals);
+  const after = factsText(describe(wider).totals);
+  expect(after).not.toBe(before);
+  await expect(first.locator(".archlive-facts")).toHaveText(before);
   await editor.fill(wider);
-  await expect(first.locator(".archlive-facts")).not.toHaveText(before!);
+  await expect(first.locator(".archlive-facts")).toHaveText(after);
   await expect(open).toHaveAttribute("href", /^https:\/\/playground\.archlang\.uk\/#z=/);
   expect(await srcFromHash(new URL((await open.getAttribute("href"))!).hash)).toBe(wider);
   await editor.fill(original);
-  await expect(first.locator(".archlive-facts")).toHaveText(before!);
+  await expect(first.locator(".archlive-facts")).toHaveText(before);
   await expect(open).toHaveAttribute("href", link!);
   expect(problems.pageErrors).toEqual([]);
 });
