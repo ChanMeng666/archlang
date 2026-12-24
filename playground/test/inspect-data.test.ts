@@ -2,9 +2,20 @@ import { describe as summary, describeLevel, parse } from "archlang";
 import { adaptPlan, buildMesh } from "@chanmeng666/archlang-3d";
 import { describe, expect, it } from "vitest";
 import gable from "../../packages/archlang-3d/test/fixtures/roofs/gable-cottage.arch?raw";
+import lights from "../../packages/archlang-3d/test/fixtures/roofs/window-gable.arch?raw";
+import rotated from "../../packages/archlang-3d/test/fixtures/roofs/window-rotated.arch?raw";
 import slabs from "../../test/fixtures/slab-clear/levels.arch?raw";
 import riverside from "../../examples/showcase/riverside-house.arch?raw";
 import { atSource, catalogue, distance } from "../src/inspect-data.js";
+
+function inspect(source: string) {
+  const result = adaptPlan(source);
+  if (!result.ok) throw new Error(result.refusal.message);
+  const summaryOfPlan = summary(source);
+  return catalogue(buildMesh(result.scene), result.scene, result.storeys, parse(source).plan!, (n) =>
+    describeLevel(summaryOfPlan, n),
+  );
+}
 
 describe("inspection of the assembled building", () => {
   const src = riverside.replace("Riverside House", "河畔 · House");
@@ -14,15 +25,19 @@ describe("inspection of the assembled building", () => {
   const { elements, byKey } = catalogue(buildMesh(r.scene), r.scene, r.storeys, parse(src).plan!, (n) =>
     describeLevel(facts, n),
   );
+  it("names both parts of a roof window on the roof layer and links its own statement", () => {
+    const { byKey, elements } = inspect(lights);
+    const north = byKey.get("L1/roof:northLight:glass")!;
+    expect(north).toMatchObject({ kind: "roof", title: "Roof window", kindLabel: "Roof window" });
+    expect(byKey.get("L1/roof:northLight:frame")).toBe(north);
+    expect(atSource(elements, lights, lights.indexOf("northLight"))).toEqual([north]);
+    expect(north.rows).toContainEqual({ name: "Host roof", value: "roof_1", origin: "Resolved" });
+    expect(north.rows.some((r) => r.name === "Vertical build-up")).toBe(false);
+    expect(byKey.get("L1/roof:southLight:glass")?.title).toBe("Roof window");
+    expect(byKey.get("L1/roof:roof_1:plane-0")).toMatchObject({ title: "Roof", kindLabel: "Roof" });
+    expect(inspect(rotated).byKey.get("L1/roof:light:frame")?.title).toBe("Roof window");
+  });
   it("reports authored slab depths and distinguishes roof build-up from overall height", () => {
-    function inspect(source: string) {
-      const result = adaptPlan(source);
-      if (!result.ok) throw new Error(result.refusal.message);
-      const summaryOfPlan = summary(source);
-      return catalogue(buildMesh(result.scene), result.scene, result.storeys, parse(source).plan!, (n) =>
-        describeLevel(summaryOfPlan, n),
-      );
-    }
     const roof = inspect(gable).elements.find((e) => e.kind === "roof")!;
     expect(roof.rows).toContainEqual({ name: "Form", value: "gable", origin: "Plan" });
     expect(roof.rows).toContainEqual({ name: "Vertical build-up", value: "150 mm", origin: "Default" });

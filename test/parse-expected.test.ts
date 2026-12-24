@@ -298,7 +298,7 @@ suite("a long list", () => {
     const keys = sheetTextKeys();
     expect(d.expected).toEqual([...keys.slice(0, 16), "}"]);
     expect(d.expectedMore).toBe(keys.length - 16);
-    // The 267 keys cost no more than a few hundred bytes of JSON.
+    // The prefix and remaining count cost no more than a few hundred bytes of JSON.
     const src = plan('sheet text { zz "x" }');
     const { expected: _e, expectedMore: _m, ...bare } = d;
     const grew = JSON.stringify(diagnosticToJson(src, d)).length - JSON.stringify(diagnosticToJson(src, bare)).length;

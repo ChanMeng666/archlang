@@ -5295,7 +5295,9 @@ The returned `PlanDiff` reports:
   placement) or the spaces it joins changed. `hostBefore`/`hostAfter` name the wall as a
   person would (`wall "p"`, `the partition between "a" and "b"`,
   `the exterior wall derived from the rooms`, `no wall`), `relationBefore`/`relationAfter`
-  quote a relational placement as written, and `betweenBefore` gives the spaces before.
+  quote a relational placement as written, and `betweenBefore` gives the spaces before. They pair by
+  id. An `open between` with no `id=` has its rooms' ids in its own, so when one is renamed it pairs with
+  the one joining the same two rooms, else with the one in the same place and of the same width.
 - **`walls`** — every wall, authored or derived by `walls from rooms`, `added` / `removed` /
   `moved` (with its `offset`) / `resized` (centreline length before and after) /
   `rethickened` (thickness before and after; a moved or resized wall carries these too when
@@ -5303,7 +5305,9 @@ The returned `PlanDiff` reports:
   author can type, so it is named by its rooms (`name`, `derived: true`). Walls pair by
   that name first. A derived wall no name pairs, because its rooms were renamed, pairs with the one on
   the same centreline, so it has no row if it did not move; one renamed and moved is `removed` and
-  `added`. When two rooms swap names and both
+  `added`. An authored wall with no `id=` is numbered in source order, so one written ahead of it shifts
+  its number. When walls were only added or only taken away, those that stand where they stood pair by
+  their line; when others moved in the same edit, they pair by number. When two rooms swap names and both
   border the same third room, the names pair, so those walls are reported. A wall placed by
   relation (derived, or `wall … between`/`around`) that moved or resized while its rooms did
   lists those rooms in `follows`; a derived exterior ring follows every room that changed.

@@ -5,14 +5,13 @@
  * work. The compiles and the comparison run outside them, under their own budgets.
  */
 import type { LetNode, PlanNode, RoomNode, Statement, StripNode } from "./ast.js";
-import { compile } from "./compile.js";
 import { eachStatement, exprChildren, statementBodies, statementExprs } from "./cursor.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import { chargeSteps, type Expr, withoutStepMeter, withStepMeter } from "./expr.js";
 import { Data } from "./fix-apply.js";
 import { idSpanOf } from "./id-spans.js";
-import { impact, type ImpactReport } from "./impact.js";
-import { geometryChange } from "./impact-geometry.js";
+import { compileForLint, impactOf, type ImpactReport } from "./impact.js";
+import { geometryChange, hatchDetail } from "./impact-geometry.js";
 import { utf8ByteLength } from "./input-limit.js";
 import { drawnView, resolve, type ResolvedPlan, type RRoom, type RWall } from "./ir.js";
 import { lex, type Token } from "./lexer.js";
@@ -129,7 +128,8 @@ function refuse(reason: Rejection["reason"]): Rejection {
 }
 
 // As the caller's own `compile()`: drawing charges a few steps too, and they are not the edit's.
-const compiled = (source: string) => withoutStepMeter(() => compile(source, { noCache: true }));
+// `impact` is handed what it reports, and its lint reads what it drew.
+const compiled = (source: string) => withoutStepMeter(() => compileForLint(source, {}, 1));
 
 // A component need never be called and a branch need never run. Distinguish their
 // declarations from a missing id even when the resolver emitted no such room.
@@ -412,6 +412,8 @@ interface Location {
   /** For each read (by its index) of a wall that stands: the ids of the walls its statement made. */
   walls?: Map<number, string[]>;
   ir: ResolvedPlan;
+  /** What compiling this draft reported. */
+  diagnostics: Diagnostic[];
   fail: (reason: Rejection["reason"]) => Rejection;
 }
 
@@ -514,6 +516,7 @@ function locate(source: string, id: string, side: Side, via?: string): Location 
         ir,
         span: number,
         width: room.size.w,
+        diagnostics,
         fail: reject,
       };
     }
@@ -521,7 +524,7 @@ function locate(source: string, id: string, side: Side, via?: string): Location 
   }
   if (size.w.t !== "num" || t.num !== size.w.value) return fail("expression");
   if (via !== undefined) return fail("unexpected-via");
-  return { ok: true, declaration: span, span: { start, end: stop }, width: room.size.w, ir, fail };
+  return { ok: true, declaration: span, span: { start, end: stop }, width: room.size.w, ir, diagnostics, fail };
 }
 
 function sameBinding(before: Location, after: Location, byte: number, delta: number): boolean {
@@ -654,7 +657,8 @@ function unreportedWalls(before: ResolvedPlan, after: ResolvedPlan, report: Impa
   for (const a of was) {
     if (a._derived) continue;
     const b = next.get(a.id);
-    const unsaid = b && (a.height !== b.height || a.hatchScale !== b.hatchScale || a.hatchAngle !== b.hatchAngle);
+    // A row says neither, though a lock reads both.
+    const unsaid = b && (a.height !== b.height || hatchDetail(a, b) !== "");
     if (unsaid || (!rows.has(a.id) && (!b || geometryChange(a, b)))) out.set(a.id, a);
   }
   return out;
@@ -693,8 +697,12 @@ export function edit(current: string, expectedSource: string, request: EditReque
   });
   if ("signal" in paid) return none(refuse("step-limit"));
 
-  // Outside the meters above, so this is the report the same call gives on its own.
-  const report = impact(current, draft.source, ids ? { lock: ids } : {});
+  // Outside the meters above, so this is the report `impact` gives on its own. Both drafts are compiled
+  // already, and their drawings kept for its lint: it compiles and draws neither again.
+  const report = impactOf(current, draft.source, ids ? { lock: ids } : {}, {
+    before: before.diagnostics,
+    after: after.diagnostics,
+  });
   const judged = withStepMeter(0, (): EditResult => {
     const locks = lockColumns(ids, report);
     const silent = unreportedWalls(before.ir, after.ir, report);

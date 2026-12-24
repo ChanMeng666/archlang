@@ -399,6 +399,8 @@ export function foldCoverage(
     const groups = new Map<string, LintCoverageSkip>();
     const planLevels = new Map<string, Set<number>>();
     const planRuns = new Set<string>();
+    /** The rooms each group already lists: a storey can note thousands. */
+    const listed = new Set<string>();
     for (const n of mine) {
       // The plan's total can stop several rules of a family, on different storeys: one entry each.
       const whole = n.reason === "plan-budget";
@@ -421,7 +423,8 @@ export function foldCoverage(
           const ls = planLevels.get(key) ?? new Set<number>();
           planLevels.set(key, ls.add(n.level));
         }
-      } else if (!g.roomIds!.includes(n.room.id)) {
+      } else if (!listed.has(`${key}\u0000${n.room.id}`)) {
+        listed.add(`${key}\u0000${n.room.id}`);
         g.rooms!.push(n.room.label ?? n.room.id);
         g.roomIds!.push(n.room.id);
       }

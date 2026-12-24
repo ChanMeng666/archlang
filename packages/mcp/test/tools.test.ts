@@ -1885,13 +1885,13 @@ describe("edit tool (AF13)", () => {
     // Each room hangs off the one before, so widening the first moves them all, and each row's `why` names
     // several rooms of the chain. Long ids make that pass the cap with few rooms.
     const chain = (rooms: number) => {
-      const id = (i: number) => `r${i}${"x".repeat(200)}`;
+      const id = (i: number) => `r${i}${"x".repeat(900)}`;
       let body = `room id=${id(0)} at (0,0) size 3000x900\n`;
       for (let i = 1; i < rooms; i++) body += `room id=${id(i)} right-of ${id(i - 1)} size 900x900\n`;
       return args(`plan "Chain" {\n${body}}\n`, { room: id(0), set: "size.w=3200", old: "3000" });
     };
     expect((await call(client, "edit", chain(40))).ok).toBe(true);
-    const out = await call(client, "edit", chain(350));
+    const out = await call(client, "edit", chain(140));
     refused(out, "reply-too-large");
     expect(out.error).toContain(String(EDIT_RESPONSE_CAP_BYTES));
     expect(out).not.toHaveProperty("impact");
@@ -1985,6 +1985,19 @@ describe("edit tool (AF13)", () => {
     ]);
     const added = { next: { at: 41 }, impact: { changed: [{ where: span }], summary: ["ok", "see line 4, column 2"] } };
     expect(withheldPositions(added)).toEqual(["impact.changed[].where[]", "impact.summary[]", "next.at"]);
+    // Where a broken text expected something is an offset in that text. How far a contact moved, how many
+    // steps a chain leaves out and a storey's number are measures (RM9.458).
+    const hint = { diagnostics: [{ expectedAt: 12 }] };
+    expect(withheldPositions({ side: "parent", ...hint })).toEqual([]);
+    expect(withheldPositions({ side: "candidate", ...hint })).toEqual(["diagnostics[].expectedAt"]);
+    const contact = { room: "a", edge: "right", axis: "x", stayed_mm: 4000, moved_to_mm: 4500, gap_mm: 500 };
+    const impact = {
+      changed: [{ omitted: { steps: 7 } }],
+      held: [{ because: [{ contact }] }],
+      roofs: [{ level: 2 }],
+      coverage: { storeys: { before: [1, 2], after: [1, 2] } },
+    };
+    expect(withheldPositions({ impact })).toEqual([]);
   });
 
   it("its description sends the reader to `impact.keeps`, and the README names the two refusals it left out (RM9.483)", async () => {
@@ -1993,6 +2006,9 @@ describe("edit tool (AF13)", () => {
     const readme = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "../README.md"), "utf8");
     const row = readme.split(/\r?\n/).find((l) => l.startsWith("| `edit` |")) ?? "";
     expect(row).toMatch(/does not compile before or after the edit \(`compile-error`\)/);
+    // A fault in the named room itself has its own reason, and the list is of examples (RM9.458).
+    expect(row).toMatch(/because of the named room itself \(`room-id`, `not-root` or `duplicate-clause`\)/);
+    expect(row).toMatch(/for example when .* These are examples, not the full list: read the `reason`\./);
     expect(row).toMatch(/hosted server also refuses .*\(`source-too-large`\)/);
   });
 
