@@ -12,7 +12,8 @@
  * at the same heights and straight between, or the cut would bend away from the readings between them.
  *
  * A sloping top (`Solid.head`, card RM9.452) is a plane foot turned over: at a height the solid is on the side where
- * the plane is higher. One with both, a piece of roof, is at any height the strip between two parallel lines.
+ * the plane is higher. One with both, a piece of roof, is at any height the strip between two parallel lines; where the
+ * two slope apart (the board at a dormer's side, card RM9.453) the lines are not parallel, and meet nowhere inside it.
  *
  * Whole micrometres at every reading; the four operations and `Math.sqrt` between, both exact in every engine.
  */
@@ -280,9 +281,9 @@ function headHeights(s: Solid): number[] {
 }
 
 /**
- * The phases of a solid with a sloping head, its foot level or parallel to the head (`footFault`), low to high. Between
- * two readings no level line passes a corner, so the section keeps its corners: those of the ring between the two
- * lines, and where the lines meet its edges. `tally` counts its steps as `phaseWork` reckons them.
+ * The phases of a solid with a sloping head, its foot level or nowhere above the head (`footFault`), low to high.
+ * Between two readings no level line passes a corner, and the two lines cross nowhere inside the ring, so the section
+ * keeps its corners: those of the ring between the two lines, and where the lines meet its edges. `tally` counts its steps as `phaseWork` reckons them.
  */
 function headedPhases(s: Solid, tally?: { work: number }): Phase[] {
   const ring = s.rings[0] as Pt[];
@@ -296,6 +297,13 @@ function headedPhases(s: Solid, tally?: { work: number }): Phase[] {
     return { at, read: at.map(Math.round) };
   });
   step(2 * R);
+  // The two planes meet along this edge: both lines pass it at one point, whichever a rounding puts first.
+  const shut = ring.map((_, i) =>
+    [i, (i + 1) % R].every((k) => {
+      const [foot, head] = planes.map((p) => p?.at[k]);
+      return foot !== undefined && head !== undefined && Math.abs(head - foot) <= SHARED_UM;
+    }),
+  );
   type Corner = { ring: number } | { edge: number; by: 0 | 1 };
   const heights = headHeights(s);
   const out: Phase[] = [];
@@ -309,7 +317,7 @@ function headedPhases(s: Solid, tally?: { work: number }): Phase[] {
     const corners: Corner[] = [];
     /** Per corner, whether it lies on the foot's line and on the head's. */
     const on: Array<[boolean, boolean]> = [];
-    ring.forEach((_, i) => {
+    for (let i = 0; i < R; i++) {
       const j = (i + 1) % R;
       if (offs(0, i) <= 0 && offs(1, i) <= 0) {
         corners.push({ ring: i });
@@ -321,6 +329,11 @@ function headedPhases(s: Solid, tally?: { work: number }): Phase[] {
         return (a < 0 && b > 0) || (a > 0 && b < 0) ? [{ by, t: a / (a - b) }] : [];
       });
       met.sort((x, y) => x.t - y.t);
+      if (shut[i] && met[0]) {
+        corners.push({ edge: i, by: met[0].by });
+        on.push([true, true]);
+        continue;
+      }
       for (const { by, t } of met) {
         const other = by === 0 ? 1 : 0;
         const off = offs(other, i) + (offs(other, j) - offs(other, i)) * t;
@@ -328,7 +341,7 @@ function headedPhases(s: Solid, tally?: { work: number }): Phase[] {
         corners.push({ edge: i, by });
         on.push([by === 0, by === 1]);
       }
-    });
+    }
     if (corners.length < 3) continue;
     if (corners.length === R && corners.every((c) => "ring" in c)) {
       const last = out[out.length - 1];
@@ -356,6 +369,14 @@ function headedPhases(s: Solid, tally?: { work: number }): Phase[] {
   }
   return out;
 }
+
+/** Whether a foot and a head are one plane at two heights, told by their own numbers. */
+const parallel = (foot: Foot, head: Foot): boolean =>
+  foot.kind === "plane" &&
+  head.kind === "plane" &&
+  same(foot.from, head.from) &&
+  same(foot.to, head.to) &&
+  foot.z1 - foot.z0 === head.z1 - head.z0;
 
 /**
  * Why footed solid `s` breaks one of `Foot`'s conditions, or `undefined` where it keeps them all (and where it has
@@ -393,14 +414,13 @@ export function footFault(s: Solid): string | undefined {
   if (left === right || back || turnsAlong !== 2) return "a ring that is not convex";
   if (head) {
     if (same(head.from, head.to)) return "a plane head whose from is its to";
-    const alike =
-      !foot ||
-      (foot.kind === "plane" &&
-        same(foot.from, head.from) &&
-        same(foot.to, head.to) &&
-        foot.z1 - foot.z0 === head.z1 - head.z0 &&
-        foot.z0 < head.z0);
-    return alike ? undefined : "a head that is not parallel to its foot";
+    if (!foot) return undefined;
+    if (foot.kind !== "plane") return "a fan foot under a sloping head";
+    if (parallel(foot, head)) return foot.z0 < head.z0 ? undefined : "a foot that comes above its head";
+    if (same(foot.from, foot.to)) return "a plane foot whose from is its to";
+    // Two planes: one over the other at every corner is over it all through a convex ring. They may meet on its edge.
+    const under = ring.every((p) => footHeight(foot, p) <= footHeight(head, p) + SHARED_UM);
+    return under ? undefined : "a foot that comes above its head";
   }
   if (!foot) return undefined;
   if (foot.kind === "plane") return same(foot.from, foot.to) ? "a plane foot whose from is its to" : undefined;
@@ -426,7 +446,8 @@ export const FAULT_ZH: Readonly<Record<string, string>> = {
   "a ring that is not convex": "平面轮廓不是凸的",
   "a plane foot whose from is its to": "斜面的起点与终点重合",
   "a plane head whose from is its to": "斜顶的起点与终点重合",
-  "a head that is not parallel to its foot": "斜顶与斜底不平行",
+  "a fan foot under a sloping head": "扇形斜底上有斜顶",
+  "a foot that comes above its head": "斜底高出斜顶",
   "a fan foot whose from or to is its apex": "扇面的起边或止边落在内角上",
   "a fan of 180° or more, or of none": "扇面的角为零或不小于 180°",
   "a fan whose apex is not a corner of its ring": "扇面的内角不是平面轮廓的角",
@@ -446,6 +467,8 @@ export interface LeftStair {
   kind: NodeKind;
   id: string;
   why: string;
+  /** It is a part of a roof and none of its planes: a dormer's side, a roof window. The roof itself is drawn. */
+  part?: true;
 }
 
 /** Where a footed solid moves: between the lowest and highest its foot is at its corners, within its own heights. */
@@ -549,8 +572,9 @@ export interface LeftOut {
  * have two moving faces cross is so never drawn (`sloped.ts` does not look for that crossing). The order of
  * `solids` changes nothing. Where one of the two has a sloping head (card RM9.452) they must share a volume, not a plan
  * alone (`shareVolume`): a roof stands over the stair that climbs under it, and two solids that share none have no
- * edges that cross at any height. Two roofs that do are left out, each whole (`Solid.whole`): the plan says of neither
- * where it ends at the other. Any other pair, a wall that stands into a stair or comes out through a roof, is as the
+ * edges that cross at any height. Two roofs whose planes do are left out, each whole (`Solid.whole`): the plan says of
+ * neither where it ends at the other. A dormer's side or a roof window (card RM9.453) goes with its roof, but its own
+ * fault or crossing takes nothing else. Any other pair, a wall that stands into a stair or comes out through a roof, is as the
  * plan has it and is kept (`crossed`); `sloped.ts` looks for what its crossing edges do.
  *
  * Its steps are charged before they are taken (`charge`; `false`: stop, and the answer is `undefined`): each footed
@@ -560,9 +584,12 @@ export interface LeftOut {
  */
 export function leftOutOf(solids: readonly Solid[], charge: (n: number) => boolean = () => true): LeftOut | undefined {
   let reads = 0;
-  for (const s of solids) if (leans(s)) reads += (s.foot && s.head ? 3 : 2) * s.rings.reduce((k, r) => k + r.length, 1);
+  // Two planes at a corner, each read where it moves; where they are not parallel, `footFault` reads both as well.
+  const readsOf = (s: Solid): number => (s.foot && s.head ? (parallel(s.foot, s.head) ? 3 : 5) : 2);
+  for (const s of solids) if (leans(s)) reads += readsOf(s) * s.rings.reduce((k, r) => k + r.length, 1);
   if (!charge(reads)) return undefined;
-  const groupOf = (s: Solid): Solid | string => s.whole ?? s.foot?.stair ?? s;
+  const partOf = (s: Solid): boolean => s.whole !== undefined && s.whole !== s.key;
+  const groupOf = (s: Solid): Solid | string => (partOf(s) ? s : (s.whole ?? s.foot?.stair ?? s));
   const why = new Map<Solid | string, string>();
   const note = (s: Solid, reason: string): void => {
     const g = groupOf(s);
@@ -602,11 +629,11 @@ export function leftOutOf(solids: readonly Solid[], charge: (n: number) => boole
       const [ra, rb] = [m.s.rings[0] as Pt[], n.s.rings[0] as Pt[]];
       if (!charge((ra.length + rb.length) ** 2)) return undefined;
       if (!overlaps(ra, rb)) continue;
-      const headed = m.s.head !== undefined || n.s.head !== undefined;
+      const headed = [m.s, n.s].some((s) => s.head !== undefined || s.whole !== undefined);
       if (headed) {
         if (!charge(volumeWork(ra.length, rb.length))) return undefined;
         if (!shareVolume(m.s, n.s)) continue;
-        if (m.s.whole === undefined || n.s.whole === undefined || m.s.whole === n.s.whole) {
+        if (![m.s, n.s].every((s) => s.whole !== undefined && !partOf(s)) || m.s.whole === n.s.whole) {
           crossed.push([m.s, n.s]);
           continue;
         }
@@ -615,9 +642,12 @@ export function leftOutOf(solids: readonly Solid[], charge: (n: number) => boole
       note(n.s, headed ? CROSSED : OVERLAP);
     }
   }
-  const out = new Set(solids.filter((s) => (leans(s) || s.whole !== undefined ? why.has(groupOf(s)) : false)));
+  const goes = (s: Solid): boolean => why.has(groupOf(s)) || (s.whole !== undefined && why.has(s.whole));
+  const out = new Set(solids.filter((s) => (leans(s) || s.whole !== undefined ? goes(s) : false)));
   const first = new Map<Solid | string, Solid>();
   for (const s of out) {
+    // Gone with its roof, which the roof's own planes name.
+    if (partOf(s) && why.has(s.whole as string)) continue;
     const g = groupOf(s);
     const had = first.get(g);
     if (!had || s.key < had.key || (s.key === had.key && s.z1 < had.z1)) first.set(g, s);
@@ -630,6 +660,7 @@ export function leftOutOf(solids: readonly Solid[], charge: (n: number) => boole
       kind: s.kind,
       id: s.id,
       why: why.get(g) as string,
+      ...(partOf(s) ? { part: true as const } : {}),
     }),
   );
   const order = (x: string, y: string): number => (x < y ? -1 : x > y ? 1 : 0);

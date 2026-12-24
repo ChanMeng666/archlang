@@ -1,6 +1,6 @@
 # The height of a flat roof (RM9.464)
 
-A design note only: it changes no source byte. Card RM9.464 (`../cards.md`), asked for by SunboX in [#2062](https://github.com/ChanMeng666/archlang/issues/2062). Baseline `main` `b82bf61`.
+The design of card RM9.464 (`../cards.md`), built in #2247 and #2301. Asked for by SunboX in [#2062](https://github.com/ChanMeng666/archlang/issues/2062). Baseline `main` `b82bf61`.
 
 ## Today
 
