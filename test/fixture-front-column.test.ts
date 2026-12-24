@@ -303,8 +303,8 @@ describe("suggested positions and columns", () => {
     const place = { x: 2000, y: 100, w: 800, h: 600 };
     expect(placementClear(at(330), place, "kitchen_sink", 0)).toBe(true);
     expect(placementClear(at(329), place, "kitchen_sink", 0)).toBe(false);
-    expect(placementClear(at(-1), place, "sofa", 0)).toBe(true); // 1 mm, as pieces may touch
-    expect(placementClear(at(-2), place, "sofa", 0)).toBe(false);
+    expect(placementClear(at(0), place, "sofa", 0)).toBe(true); // contact
+    expect(placementClear(at(-1), place, "sofa", 0)).toBe(false); // 1 mm in, as `W_FURNITURE_OVERLAP` warns
     // A worktop that closes a front together with the column standing there.
     const worktop = { x: 1800, y: 900, w: 600, h: 600 };
     expect(placementClear(ctxOf(sink), worktop, "counter", 180)).toBe(true);
