@@ -1,3 +1,4 @@
+import { webcrypto } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -19,6 +20,11 @@ import {
   type Trial,
   trials,
 } from "../examples/takeover/walk";
+
+// Node 18 has no global `crypto`, which every browser has; give it Node's.
+if (!(globalThis as { crypto?: unknown }).crypto) {
+  Object.defineProperty(globalThis, "crypto", { value: webcrypto, configurable: true });
+}
 
 // The takeover walk (card EMB.12): a separate process that gets a folder of files and no conversation.
 // A mechanical replay. It shows what the files carry, not that a person or a model would find it.
