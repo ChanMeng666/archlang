@@ -318,7 +318,8 @@ const CLEAR_HEIGHT: [string, string][] = [
   ["inline:woflv-storage", "6eb981b6ad3024a19ccedd19e0a7e79eec2d58077fd7a82b29a641ad07cf22ae"],
   ["inline:woflv-terrace", "e9a11172cb28dc2015ec3c8fa3be5509d2f48578d8cb1db6a2e238aba0ccb2fa"],
   ["inline:woflv-stair", "28ffbc974a0ca7b78a228f51dfba0daa5c416451599f0f4344e7a1547a8bca11"],
-  ["inline:woflv-column", "b9f738a93fb8aa412f7173486c685964f81c83083fdcff26dd1f4fed5d4b7777"],
+  // RM9.469 on #2324: that PR's ridge and text gap, and the overlay's and describe()'s walk round the column (was b9f738a9)
+  ["inline:woflv-column", "925b4ac112bada2b02b54c533cb2675dce2688b7df279a6ebab6af57ccfdbf52"],
   ["inline:woflv-fireplace", "160c76cc056c91f1c7169b3210a520a46e06066cd5c677cc465889bd483d5cc6"],
   ["inline:woflv-raised", "93ffc3426784a8e9c93bd0dc36e804cd585e55c9362306b21681a504465c0a42"],
   ["inline:woflv-attic-before", "3aaa2cab96542c303e0be2ac8417257e3190312ff4554a343c8c87d0fe66e90d"],

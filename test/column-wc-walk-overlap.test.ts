@@ -95,7 +95,7 @@ describe("W_WC_SIDE_CLEARANCE and a column", () => {
         furniture id=f wc at (1000,100) size 400x700
         column at (${1200 + d},100) size 300x700
       }
-      place bath() at (6000,0)${how}`);
+      place bath() as b at (6000,0)${how}`);
     for (const how of ["", " mirror x", " rotate 90"]) {
       expect(messages(placed(need, how), WC)).toEqual([]);
       expect(messages(placed(need - 1, how), WC)).toHaveLength(1);
@@ -115,12 +115,12 @@ describe("W_WC_SIDE_CLEARANCE and a column", () => {
       room id=b at (0,0) size 2600x2400 label "Bathroom" uses bath
       door id=d at (1300,2400) width 800 wall s
       ${column}`);
-    const src = bath("column id=c at (500,100) size 200x500");
+    const src = bath("column id=c at (1500,100) size 200x500");
     const { source } = finish(src, { only: "furnish" });
     expect(source).toContain("furniture wc");
     // Where it puts the pan with no column there, the column would stand too near it.
     const blind = finish(bath(""), { only: "furnish" }).source;
-    expect(messages(blind.replace(/\}\s*$/, "column id=c at (500,100) size 200x500\n}"), WC).length).toBe(1);
+    expect(messages(blind.replace(/\}\s*$/, "column id=c at (1500,100) size 200x500\n}"), WC).length).toBe(1);
     for (const code of [WC, OVERLAP]) expect(messages(source, code)).toEqual([]);
   });
 
@@ -197,7 +197,7 @@ describe("the walk and a column", () => {
       wall id=s${n} exterior thickness 200 { (0,0) (3000,0) (3000,9000) (0,9000) close }
       room id=a${n} at (0,0) size 3000x9000 label "Hall" uses hall
       ${n === 0 ? "door id=front at (1500,9000) width 1000 wall s0" : ""}
-      stair id=st${n} at (100,7000) size 1000x1900 up
+      stair id=st${n} at (100,7000) size 1000x1900 dir up
       ${body} }`;
     const both = (up: string, down: string) => describePlan(plan(`${storeyOf(0, down)}\n${storeyOf(1, up)}`)).levels!;
     const col = "column at (1100,4000) size 800x800";
@@ -298,7 +298,7 @@ describe("a piece drawn into a column", () => {
       'Move it clear of column "c", or make it smaller: whether a column can move is not in the plan.',
     ]);
     // A basin keeps its back on the wall: down the page is shorter than along it, and leaves the wall.
-    const basin = room("furniture basin at (2050,100) size 600x450\ncolumn id=e at (2300,100) size 300x100");
+    const basin = room("furniture basin at (4050,100) size 600x450\ncolumn id=e at (4200,100) size 300x250");
     expect(hints(basin, OVERLAP)[0]).toMatch(/^Move it \d+ mm (left|right) off/);
   });
 
@@ -355,7 +355,7 @@ describe("what is not read is said", () => {
       column at (2200,300)`);
     const of = (body: string, family: string) =>
       JSON.stringify(lintWithCoverage(src(body), opts).coverage!.families.find((f) => f.family === family));
-    expect(of("furniture sofa at (2000,100)", "furniture")).toContain("unsized-column");
+    expect(of("furniture sofa at (2000,100) size 1000x800", "furniture")).toContain("unsized-column");
     expect(of("", "furniture")).not.toContain("unsized-column");
     expect(of("door at (3000,4000) width 900 wall s", "circulation")).toContain("unsized-column");
     const wc = lintWithCoverage(src("furniture wc at (2000,100) size 400x700"), opts);
@@ -379,10 +379,9 @@ describe("what is not read is said", () => {
 
   it("files `column-budget`, or `plan-budget` for the plan's total, for the walk and for a piece", () => {
     const src = (count: number) =>
-      plan(`${huge(0, count)}\nlevel 1 { room at (0,0) size 3000x3000\nfurniture desk at (100,100) }`).replace(
-        "for i in",
-        "furniture desk at (1000,1000)\nfor i in",
-      );
+      plan(
+        `${huge(0, count)}\nlevel 1 { room at (0,0) size 3000x3000\nfurniture desk at (100,100) size 1200x600 }`,
+      ).replace("for i in", "furniture desk at (1000,1000) size 1200x600\nfor i in");
     const run = (rule: string, count: number, left: number) => {
       const { ir, levels } = resolvePlan(src(count));
       const read = lintStoreys(ir!, levels, DEFAULT_RULESET.tolMm).find((r) => r.level === 0)!;
