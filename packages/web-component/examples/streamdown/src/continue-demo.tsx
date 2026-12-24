@@ -3,15 +3,17 @@
  * keeps the replies, saves the choice's reference (no plan) in `sessionStorage`, and answers a sent
  * request with a scripted edit and a receipt: what that edit did to the agreement. `window.__chat` lets verify.mjs play late and repeated replies.
  */
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Streamdown } from "streamdown";
 import own from "../package.json";
 import { ArchBlock } from "./arch-block";
 import type { Explained } from "./agreement";
 import { archBlocks, type EditRequest, Handoff, type Reply, type Saved } from "./continue-from";
 import { HandoffContext, MessageContext, NextEdit } from "./continue-ui";
-import { AgreementReceipt } from "./receipt-ui";
 import { AGREEMENT, BRIEF, INSTRUCTION, REPLY_A, REPLY_B, REPLY_TURNED, scriptedAnswer } from "./two-desks.mjs";
+
+/** Fetched with the first answer, like the worker behind it: a page without one does not pay for it. */
+const AgreementReceipt = lazy(() => import("./receipt-ui").then((m) => ({ default: m.AgreementReceipt })));
 
 const renderers = [{ language: "arch", component: ArchBlock }];
 const CONVERSATION = "two-desks";
@@ -76,8 +78,11 @@ export function ContinueDemo() {
     chat.sent.push(request);
     const answer = scriptedAnswer(request);
     const [source] = archBlocks(answer.text);
-    // The other plan of the first two is the one not chosen: the receipt follows what set them apart.
-    const other = [REPLY_A, REPLY_B].find((r) => r.id !== request.parent.message);
+    // In the first round the person chose between the first two plans, and the receipt follows what
+    // set them apart. An answer chosen later was not chosen over either, so nothing is claimed of it.
+    const first = [REPLY_A, REPLY_B];
+    const between = first.some((r) => r.id === request.parent.message);
+    const other = between ? first.find((r) => r.id !== request.parent.message) : undefined;
     const [otherSource] = other ? archBlocks(other.text) : [];
     if (source !== undefined) {
       const about = {
@@ -114,7 +119,11 @@ export function ContinueDemo() {
             <MessageContext.Provider value={r.id}>
               <Streamdown plugins={{ renderers }}>{r.text}</Streamdown>
             </MessageContext.Provider>
-            {answers[r.id] && <AgreementReceipt about={answers[r.id]} />}
+            {answers[r.id] && (
+              <Suspense fallback={<p className="receipt">Comparing with the agreement…</p>}>
+                <AgreementReceipt about={answers[r.id]} />
+              </Suspense>
+            )}
           </article>
         ))}
         <NextEdit send={takesContext ? send : null} initialInstruction={INSTRUCTION} />

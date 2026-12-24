@@ -10,7 +10,7 @@ import { copyText } from "./copy-text";
 /** One worker per answer: it ends with its receipt, so nothing is left running. */
 function ask(about: Omit<Explained, "tools">, done: (r: Receipt | null) => void): () => void {
   const worker = new Worker(new URL("./agreement-worker.ts", import.meta.url), { type: "module" });
-  worker.onmessage = ({ data }: MessageEvent<Receipt>) => {
+  worker.onmessage = ({ data }: MessageEvent<Receipt | null>) => {
     worker.terminate();
     done(data);
   };

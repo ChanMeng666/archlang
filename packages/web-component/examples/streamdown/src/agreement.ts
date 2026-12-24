@@ -70,7 +70,10 @@ export interface Finding {
 }
 
 /** A condition measured apart from what the plan itself states. */
-export type Reading = { pass: boolean; mm?: number } | { why: string };
+export type Reading =
+  | { pass: boolean; mm?: number }
+  /** `cannot`: the tool has no such measure at all. Without it, the tool looked and would not give a figure. */
+  | { why: string; cannot?: true };
 
 /** What a strict check answers: the plan's own findings, and each measured condition by its place in `ask`. */
 export interface Checked {
@@ -136,12 +139,12 @@ export function coreTools(core: Core, version: string): Tools {
         findings: [...diagnostics, ...core.lint(source)].map((d) => finding({ ...d })),
         readings: ask.map((_, i): Reading => {
           const m = byPath.get(pathOf(i));
-          if (!m) return { why: CANNOT };
-          // A room of the same id on several storeys has a figure for each; the smallest is the one that counts.
-          const mm = Array.isArray(m.measured) ? m.measured.map(num).filter((v) => v !== undefined) : [];
-          if (mm.length === 0 || typeof m.pass !== "boolean")
+          if (!m) return { why: CANNOT, cannot: true };
+          // One room, one figure: an id used twice is `room-ambiguous`, with none.
+          const [mm, ...more] = numbers(m.measured);
+          if (mm === undefined || more.length || typeof m.pass !== "boolean")
             return { why: line(m.reason ?? m.clearSpanIssue ?? "not measured") };
-          return { pass: m.pass, mm: mm.reduce((a, b) => Math.min(a, b)) };
+          return { pass: m.pass, mm };
         }),
       };
     },
@@ -170,12 +173,13 @@ export function mcpTools(
   };
   const validate = async (source: string, measures: readonly Measure[]): Promise<Checked> => {
     let out: unknown;
-    let why = CANNOT;
+    let no: Reading = { why: CANNOT, cannot: true };
     if (measures.length) {
       const got = await call("validate", { source, strict: true, intent: intentOf(measures) });
       // An older server refuses a brief it cannot read; its own check still counts.
       if (isRecord(got) && got.error_kind === undefined) out = got;
-      else if (isRecord(got) && !Array.isArray(got.intentErrors)) why = line(got.error ?? "the call was refused");
+      else if (isRecord(got) && !Array.isArray(got.intentErrors))
+        no = { why: line(got.error ?? "the call was refused") };
     }
     out ??= await ask("validate", { source, strict: true });
     if (!isRecord(out) || !Array.isArray(out.diagnostics)) throw new Error("no answer");
@@ -190,7 +194,7 @@ export function mcpTools(
       findings: found.map(finding),
       readings: measures.map((_, i): Reading => {
         const path = pathOf(i);
-        if (!read.has(path)) return { why };
+        if (!read.has(path)) return no;
         const words = said.find((s) => s.startsWith(`intent ${path}:`)) ?? "";
         if (unmeasured.has(path)) return { why: line(words.slice(`intent ${path}: `.length) || "not measured") };
         // `validate` gives the figure only in the sentence. A room's label stands before it, so the last one is ours.
@@ -231,6 +235,8 @@ export interface ConditionReport {
   result: "met" | "short" | "unchecked" | "withdrawn";
   mm?: number;
   spareMm?: number;
+  /** The figure is the plan's own `keep` row, for want of a tool that measures: it does not see an open side. */
+  fromKeep?: true;
   why?: string;
   /**
    * What the plan itself writes, for a condition the original plan wrote: `held` at the agreed
@@ -289,6 +295,11 @@ export interface Receipt {
   proposals: Revision[];
   open: string[];
   /**
+   * Each `keep` of the parent the plan no longer holds as strictly, apart from those a condition
+   * already answers for; null when it was not checked. `impact` does not say that one was softened.
+   */
+  keepsLost: string[] | null;
+  /**
    * The plan's windows, null when nothing could list them. How each opens is open on every plan: no
    * tool reads it, and a sill height `describe` gives may be the compiler's default.
    */
@@ -311,36 +322,100 @@ const mm = (v: number): string => `${v.toLocaleString("en-US", { maximumFraction
 const message = (e: unknown): string => line(e instanceof Error ? e.message : e) || "no answer";
 const LACKS = "this host has no tool for it";
 
-/** Every `keep min clear` row `describe` gives for the room. */
-const clearRows = (described: unknown, room: string) =>
-  rows(at(described, "keeps")).filter((k) => k.form === "min clear" && texts(k.targets)[0] === room);
+type Answer = { got: unknown } | { why: string };
+/** A `describe` answer about a plan that resolves, else undefined. */
+const factsOf = (d: Answer): unknown => ("got" in d && at(d.got, "ok") === true ? d.got : undefined);
+/** The top of a `describe` answer is the lowest storey; a plan of several lists each under `levels`. */
+const storeys = (facts: unknown): unknown[] =>
+  Array.isArray(at(facts, "levels")) ? rows(at(facts, "levels")) : [facts];
+
+const isClear = (k: Record<string, unknown>, room: string) => k.form === "min clear" && texts(k.targets)[0] === room;
+const clearRows = (facts: unknown, room: string) => rows(at(facts, "keeps")).filter((k) => isClear(k, room));
+/** A `min clear` row's minimum as written, in thousandths of a mm: both figures are on that lattice. */
+const written = (k: Record<string, unknown>): number | undefined => {
+  const [measured, residual] = [num(k.measured_mm), num(k.residual_mm)];
+  return measured === undefined || residual === undefined ? undefined : Math.round((measured - residual) * 1000);
+};
 
 /**
  * The room's clear span where the plan happens to state any minimum for it: `describe` measures the
- * walls, whatever number the plan asks for. For a tool that cannot measure one, or gives no figure.
+ * walls, whatever number the plan asks for. It also measures to a bare edge where a wall is missing,
+ * so it never stands in for a tool that looked and refused.
  */
-function spanIn(described: { got: unknown } | { why: string }, m: Measure): number | undefined {
-  if ("why" in described || at(described.got, "ok") !== true) return undefined;
-  const own = clearRows(described.got, m.room);
+function spanIn(facts: unknown, m: Measure): number | undefined {
+  const own = clearRows(facts, m.room);
   const read = own.flatMap((k) => (k.skipped_walls === 0 ? (num(k.measured_mm) ?? []) : []));
   return own.length > 0 && read.length === own.length ? read.reduce((a, b) => Math.min(a, b)) : undefined;
 }
 
 /** What the plan writes for the condition, by the threshold of its own rows. */
-function writtenFor(described: unknown, m: Measure): Pick<ConditionReport, "inPlan" | "writes"> {
-  if (at(described, "ok") !== true) return { inPlan: "unchecked" };
-  const own = clearRows(described, m.room);
+function writtenFor(facts: unknown, m: Measure): Pick<ConditionReport, "inPlan" | "writes"> {
+  const own = clearRows(facts, m.room);
   if (own.length === 0) return { inPlan: "missing" };
-  let unread = false;
-  for (const k of own) {
-    const [measured, residual] = [num(k.measured_mm), num(k.residual_mm)];
-    if (measured === undefined || residual === undefined) unread = true;
-    // Both figures are on the 0.001 mm lattice; their difference is the minimum as written.
-    else if (k.grade === "hard" && Math.round((measured - residual) * 1000) >= Math.round(m.minMm * 1000))
-      return { inPlan: "held" };
-  }
-  if (unread) return { inPlan: "unchecked" };
+  const atLeast = Math.round(m.minMm * 1000);
+  if (own.some((k) => k.grade === "hard" && (written(k) ?? -1) >= atLeast)) return { inPlan: "held" };
+  if (own.some((k) => written(k) === undefined)) return { inPlan: "unchecked" };
   return { inPlan: "weaker", writes: own.map((k) => line(`${k.keep} ${k.grade}`)).join("; ") };
+}
+
+/** Why the agreed id cannot be taken for the agreed room, or undefined when it can. */
+function otherRoom(before: unknown, after: unknown, id: string): string | undefined {
+  const called = (facts: unknown) =>
+    storeys(facts).flatMap((l) =>
+      rows(at(l, "rooms"))
+        .filter((r) => r.id === id)
+        .map((r) => line(r.label)),
+    );
+  const [was, is] = [called(before), called(after)];
+  const name = (all: string[]) => (all.length ? all.map((l) => `“${l}”`).join(", ") : "absent");
+  if (is.length === 0) return `the plan has no room \`${line(id)}\`; if it was renamed, say which one is meant`;
+  return JSON.stringify(was) === JSON.stringify(is)
+    ? undefined
+    : `the room \`${line(id)}\` is called ${name(is)} here and ${name(was)} in the plan this one started from`;
+}
+
+const GRADES = ["advisory", "soft", "hard"];
+
+/**
+ * The parent's `keep`s the plan no longer holds as strictly: gone, or of a weaker grade. A `min clear`
+ * replaced by a stricter one is held. `answered` leaves out a row a condition already reports on.
+ * One pass over each plan's rows.
+ */
+function lostKeeps(before: unknown, after: unknown, answered: (k: Record<string, unknown>) => boolean): string[] {
+  const rank = (k: Record<string, unknown>) => GRADES.indexOf(String(k.grade));
+  const same = (k: Record<string, unknown>) => JSON.stringify([k.level ?? null, k.keep]);
+  const room = (k: Record<string, unknown>) => JSON.stringify([k.level ?? null, texts(k.targets)[0]]);
+  // How many rows of one text the plan has at each grade, and the highest minimum per room from each grade up.
+  const left = new Map<string, number[]>();
+  const strictest = new Map<string, number[]>();
+  for (const k of rows(at(after, "keeps"))) {
+    const g = rank(k);
+    const counts = left.get(same(k)) ?? GRADES.map(() => 0);
+    counts[g] = (counts[g] ?? 0) + 1;
+    left.set(same(k), counts);
+    const min = k.form === "min clear" ? written(k) : undefined;
+    if (min === undefined) continue;
+    const tops = strictest.get(room(k)) ?? GRADES.map(() => -1);
+    strictest.set(
+      room(k),
+      tops.map((t, i) => (i <= g ? Math.max(t, min) : t)),
+    );
+  }
+  const lost: string[] = [];
+  // The strictest first, so that a soft row does not use up the hard one of the same text.
+  for (const k of rows(at(before, "keeps")).sort((a, b) => rank(b) - rank(a))) {
+    const [g, counts, min] = [rank(k), left.get(same(k)) ?? [], written(k)];
+    const has = GRADES.map((_, i) => i)
+      .reverse()
+      .find((i) => (counts[i] ?? 0) > 0);
+    if (has !== undefined) counts[has] = (counts[has] ?? 0) - 1;
+    if ((has !== undefined && has >= g) || answered(k)) continue;
+    // Strictly more: a like row that is left over holds its own place, not this one's.
+    if (k.form === "min clear" && min !== undefined && (strictest.get(room(k))?.[g] ?? -1) > min) continue;
+    const name = `\`${line(k.keep)}\``;
+    lost.push(has === undefined ? `${name} is gone` : `${name} went from ${GRADES[g]} to ${GRADES[has]}`);
+  }
+  return lost;
 }
 
 /** `oneStorey`: both plans have a single storey, so a report with no `coverage` still compared all of it. */
@@ -397,6 +472,11 @@ function comparisonOf(report: unknown, oneStorey: boolean): Comparison | { why: 
   };
 }
 
+/** The most rows of one list the text shows; the record holds them all. */
+const SHOWN = 12;
+const some = (all: readonly string[]): string =>
+  all.length > SHOWN ? `${all.slice(0, SHOWN).join(", ")} and ${all.length - SHOWN} more` : all.join(", ");
+
 /** The verdict from what the receipt records, and from nothing else. */
 export function decide(r: Omit<Receipt, "next" | "reasons">): Pick<Receipt, "next" | "reasons"> {
   const broken: string[] = [];
@@ -422,11 +502,22 @@ export function decide(r: Omit<Receipt, "next" | "reasons">): Pick<Receipt, "nex
       unsettled.push(`New since the plan it started from: ${[...new Set(added.map((f) => f.code))].join(", ")}.`);
     if (gaps.length) unsettled.push(`Not compared: ${gaps.join("; ")}.`);
   }
+  if (r.keepsLost === null) unsettled.push("Whether the plan dropped or softened a `keep` was not checked.");
+  else if (r.keepsLost.length) unsettled.push(`Lost since the plan it started from: ${some(r.keepsLost)}.`);
   if (broken.length) return { next: "reject", reasons: [...broken, ...unsettled] };
   if (r.confirmEach) unsettled.push("The person asked to confirm every plan.");
-  return unsettled.length
-    ? { next: "ask", reasons: unsettled }
-    : { next: "continue", reasons: ["Everything agreed that can be measured holds, and nothing new was found."] };
+  if (unsettled.length) return { next: "ask", reasons: unsettled };
+  const still = [...new Set(r.own?.findings.map((f) => f.code))];
+  return {
+    next: "continue",
+    reasons: [
+      "Everything agreed that can be measured holds, and nothing new was found.",
+      ...(still.length ? [`Its own strict check still finds ${some(still)}, as in the plan it started from.`] : []),
+      ...(r.conditions.some((c) => c.fromKeep)
+        ? ["A span was read from the plan's own `keep`, which does not see a side without a wall."]
+        : []),
+    ],
+  };
 }
 
 /** The minimum that holds now, in the person's last words. */
@@ -447,7 +538,7 @@ export interface Explained {
 
 /**
  * Compare a candidate with its parent and with the agreement. A fixed number of tool calls: one check
- * (and one lint when there is no check), at most four `describe` and two `impact`.
+ * (and one lint when there is no check), at most three `describe` and two `impact`.
  */
 export async function explain({ request, candidate, agreement, other, tools }: Explained): Promise<Receipt> {
   const attempt = async <T>(run: (() => Promise<T>) | undefined): Promise<{ got: T } | { why: string }> => {
@@ -473,7 +564,9 @@ export async function explain({ request, candidate, agreement, other, tools }: E
   const checked = await attempt(check && (() => check(candidate.source, ask)));
   const linted = "why" in checked ? await attempt(lint && (() => lint(candidate.source))) : undefined;
   const described = await attempt(describe && (() => describe(candidate.source)));
+  const describedParent = await attempt(describe && (() => describe(request.source)));
   const compared = await attempt(impact && (() => impact(request.source, candidate.source)));
+  const [before, after] = [factsOf(describedParent), factsOf(described)];
 
   let read = 0;
   const conditions = plans.map(({ c, said, now, reads }): ConditionReport => {
@@ -492,10 +585,18 @@ export async function explain({ request, candidate, agreement, other, tools }: E
             result: "unchecked",
             why: now ? `nothing here measures “${line(now.basis)}”` : "no tool measures it",
           };
+    const place = read++;
+    const other = before && after ? otherRoom(before, after, now.room) : undefined;
+    if (other !== undefined)
+      return {
+        ...base,
+        result: withdrawn ? "withdrawn" : "unchecked",
+        why: other,
+        ...(now.written && !withdrawn ? { inPlan: "unchecked" as const } : {}),
+      };
     const first: Reading =
-      "why" in checked ? { why: checked.why } : (checked.got.readings[read] ?? { why: "not measured" });
-    read++;
-    const span = "why" in first || first.mm === undefined ? spanIn(described, now) : undefined;
+      "why" in checked ? { why: checked.why } : (checked.got.readings[place] ?? { why: "not measured" });
+    const span = ("why" in first ? first.cannot : first.mm === undefined) ? spanIn(after, now) : undefined;
     const reading: Reading =
       span === undefined ? first : { pass: "why" in first ? span >= now.minMm : first.pass, mm: span };
     const measured =
@@ -508,28 +609,44 @@ export async function explain({ request, candidate, agreement, other, tools }: E
       result,
       ...measured,
       ...("why" in reading ? { why: reading.why } : {}),
+      ...(span !== undefined && "why" in first ? { fromKeep: true as const } : {}),
       ...(now.written && !withdrawn
-        ? "why" in described
+        ? after === undefined
           ? { inPlan: "unchecked" as const }
-          : writtenFor(described.got, now)
+          : writtenFor(after, now)
         : {}),
     };
   });
 
-  const single = (d: { got: unknown } | { why: string }) =>
-    !("why" in d) && at(d.got, "ok") === true && at(d.got, "levels") === undefined;
-  const oneStorey = async () =>
-    "got" in compared &&
-    at(compared.got, "coverage") === undefined &&
-    single(described) &&
-    single(await attempt(describe && (() => describe(request.source))));
-  const comparison = "why" in compared ? { why: compared.why } : comparisonOf(compared.got, await oneStorey());
-  // The top of a `describe` answer is the lowest storey; a plan of several lists each under `levels`.
-  const storeys = (d: unknown) => (Array.isArray(at(d, "levels")) ? rows(at(d, "levels")) : [d]);
+  // A person's word on a condition this agreement does not have: said, and held by nothing here.
+  for (const v of agreement.revisions ?? [])
+    if (v.by === "person" && !agreement.conditions.some((c) => c.id === v.condition))
+      conditions.push({
+        id: v.condition,
+        words: v.words,
+        result: "unchecked",
+        why: "it changes a condition the agreement does not have",
+      });
+
+  // A minimum a condition speaks for is judged there, up to the highest the person ever asked for.
+  const spoken = agreement.conditions.flatMap((c) => {
+    if (!c.measure || !(c.measure.written || lastWord.has(c.id))) return [];
+    const said = (agreement.revisions ?? []).filter((v) => v.by === "person" && v.condition === c.id);
+    const mins = said.flatMap((v) => (v.to === "withdrawn" ? [] : [v.to.minMm]));
+    const known = conditions.find((x) => x.id === c.id);
+    return known?.inPlan === "unchecked" ? [] : [{ room: c.measure.room, upTo: Math.max(c.measure.minMm, ...mins) }];
+  });
+  const answered = (k: Record<string, unknown>) =>
+    spoken.some((c) => isClear(k, c.room) && (written(k) ?? Number.POSITIVE_INFINITY) <= Math.round(c.upTo * 1000));
+
+  const oneStorey =
+    before !== undefined &&
+    after !== undefined &&
+    at(before, "levels") === undefined &&
+    at(after, "levels") === undefined;
+  const comparison = "why" in compared ? { why: compared.why } : comparisonOf(compared.got, oneStorey);
   const windows =
-    "why" in described || at(described.got, "ok") !== true
-      ? null
-      : storeys(described.got).flatMap((l) => rows(at(l, "windows")).map((w) => line(w.id)));
+    after === undefined ? null : storeys(after).flatMap((l) => rows(at(l, "windows")).map((w) => line(w.id)));
   const found: Omit<Receipt, "next" | "reasons"> = {
     kind: "archlang-agreement-receipt",
     v: 1,
@@ -550,16 +667,13 @@ export async function explain({ request, candidate, agreement, other, tools }: E
           : null,
     conditions,
     proposals: (agreement.revisions ?? []).filter((v) => v.by === "agent").map((v) => ({ ...v })),
-    open: [
-      ...agreement.open,
-      // A change of mind that names nothing must not vanish.
-      ...(agreement.revisions ?? [])
-        .filter((v) => !agreement.conditions.some((c) => c.id === v.condition))
-        .map((v) => `Which condition does this change? “${line(v.words)}”`),
-    ],
+    open: [...agreement.open],
+    keepsLost: before === undefined || after === undefined ? null : lostKeeps(before, after, answered),
     windows,
     comparison,
-    ...(other ? { differences: await differences(other, request.source, compared, described, attempt, tools) } : {}),
+    ...(other
+      ? { differences: await differences(other, request.source, compared, [before, after], attempt, tools) }
+      : {}),
     confirmEach: agreement.confirmEach === true,
     permits: "next-edit",
   };
@@ -570,8 +684,8 @@ export async function explain({ request, candidate, agreement, other, tools }: E
 async function differences(
   other: { message: string; source: string },
   parent: string,
-  compared: { got: unknown } | { why: string },
-  described: { got: unknown } | { why: string },
+  compared: Answer,
+  [before, after]: readonly [unknown, unknown],
   attempt: <T>(run: (() => Promise<T>) | undefined) => Promise<{ got: T } | { why: string }>,
   { impact, describe }: Tools,
 ): Promise<Receipt["differences"]> {
@@ -583,11 +697,11 @@ async function differences(
     return { from, why: "one of the plans does not resolve" };
   const moved = new Set(rows(at(compared.got, "changed")).map((c) => `${c.kind} ${c.name}`));
   // `impact` says a piece "changed" when only its direction did; `describe` has the direction.
-  const turned = (d: { got: unknown } | { why: string }) =>
-    new Map("why" in d ? [] : rows(at(d.got, "furniture")).map((f) => [String(f.id), num(f.rotate) ?? 0] as const));
-  const was = turned(await attempt(describe && (() => describe(other.source))));
-  const is = turned(await attempt(describe && (() => describe(parent))));
-  const now = turned(described);
+  const turned = (facts: unknown) =>
+    new Map(rows(at(facts, "furniture")).map((f) => [String(f.id), num(f.rotate) ?? 0] as const));
+  const was = turned(factsOf(await attempt(describe && (() => describe(other.source)))));
+  const is = turned(before);
+  const now = turned(after);
   return {
     from,
     rows: rows(at(apart.got, "changed")).map((c) => {
@@ -597,7 +711,7 @@ async function differences(
         name: line(`${c.kind} ${c.name}`),
         detail: line(turn ? `turned ${b}°, not ${a}°` : c.detail),
         // A turned piece keeps its direction though the change resized or moved it.
-        kept: turn && now.size > 0 ? now.get(String(c.id)) === b : !moved.has(`${c.kind} ${c.name}`),
+        kept: turn && after !== undefined ? now.get(String(c.id)) === b : !moved.has(`${c.kind} ${c.name}`),
       };
     }),
   };
@@ -611,15 +725,10 @@ const HEAD: Record<Receipt["next"], string> = {
   reject: "Do not continue from this plan. Go back to the one it started from.",
   ask: "A person has to answer before the next edit starts from this plan.",
 };
-/** The most rows of one list the text shows; the record holds them all. */
-const SHOWN = 12;
 const list = <T>(all: readonly T[], one: (x: T) => string): string[] => [
   ...all.slice(0, SHOWN).map((x) => `- ${one(x)}`),
   ...(all.length > SHOWN ? [`- and ${all.length - SHOWN} more, in the record`] : []),
 ];
-const some = (all: readonly string[]): string =>
-  all.length > SHOWN ? `${all.slice(0, SHOWN).join(", ")} and ${all.length - SHOWN} more` : all.join(", ");
-
 function conditionLines(c: ConditionReport): string {
   const parts = [`“${line(c.words)}”`];
   if (c.revised)
@@ -640,6 +749,7 @@ function conditionLines(c: ConditionReport): string {
     parts.push(
       `The shorter clear span ${c.result === "met" ? "meets" : "misses"} ${mm(min)}; the tool gave no figure.`,
     );
+  if (c.fromKeep) parts.push("Read from the plan's own `keep`, which does not see a side without a wall.");
   if (c.inPlan === "missing") parts.push("The plan no longer states this minimum.");
   if (c.inPlan === "weaker") parts.push(`The plan now states \`${c.writes}\` instead.`);
   if (c.inPlan === "unchecked") parts.push("Whether the plan still states it was not checked.");
@@ -729,8 +839,9 @@ export const writeReceipt = (r: Receipt): string =>
 
 /**
  * The record of a message {@link writeReceipt} wrote, or undefined. Its text and its verdict are made
- * again from the record and must be the same, and the parent's source must match its hash, so an
- * edited text, a softened verdict or a widened permission is not read.
+ * again from the record and must be the same, and the parent's source must match its hash. That
+ * catches an edit of one without the other. It is no signature: a record rewritten throughout, words
+ * included, is read, so check a receipt that crossed other hands by running `explain` again.
  */
 export async function readReceipt(text: string): Promise<Receipt | undefined> {
   const said = text.replaceAll("\r\n", "\n");
@@ -740,6 +851,7 @@ export async function readReceipt(text: string): Promise<Receipt | undefined> {
   try {
     const r = JSON.parse(block.slice(block.indexOf("\n") + 1, block.lastIndexOf("\n"))) as Receipt;
     if (r.kind !== "archlang-agreement-receipt" || r.v !== 1 || r.permits !== "next-edit") return undefined;
+    if (!isKnown(r)) return undefined;
     const { next, reasons, ...found } = r;
     if (Object.keys(found).some((k) => !KEYS.has(k))) return undefined;
     if (JSON.stringify(decide(found)) !== JSON.stringify({ next, reasons })) return undefined;
@@ -749,8 +861,19 @@ export async function readReceipt(text: string): Promise<Receipt | undefined> {
     return undefined;
   }
 }
+/** Every word the verdict turns on is one this file writes: an unknown one would pass for no objection. */
+const isKnown = (r: Receipt): boolean =>
+  [true, false, null].includes(r.drawn) &&
+  typeof r.confirmEach === "boolean" &&
+  (r.keepsLost === null || Array.isArray(r.keepsLost)) &&
+  (r.own === null || (["validate", "lint"].includes(r.own.by) && Array.isArray(r.own.findings))) &&
+  r.conditions.every(
+    (c) =>
+      ["met", "short", "unchecked", "withdrawn"].includes(c.result) &&
+      [undefined, "held", "weaker", "missing", "unchecked"].includes(c.inPlan),
+  );
 const KEYS: ReadonlySet<string> = new Set([
-  ..."kind v parent request candidate tool drawn own conditions proposals open windows".split(" "),
+  ..."kind v parent request candidate tool drawn own conditions proposals open keepsLost windows".split(" "),
   ..."comparison differences confirmEach permits".split(" "),
 ]);
 

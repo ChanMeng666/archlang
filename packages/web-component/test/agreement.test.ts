@@ -156,10 +156,40 @@ group("the agreement changed, or seems to have", () => {
     expect(r.next).toBe("reject");
   });
 
-  it("a room that is gone is not measured, never passed", async () => {
-    const r = await compare(PLAN_A.replaceAll("lounge", "parlour"));
-    expect(only(r)).toMatchObject({ result: "unchecked", why: "room-not-found", inPlan: "missing" });
-    expect(r.next).toBe("reject");
+  it("an agreed id that is gone, or now names another room, is asked about and never passed", async () => {
+    // A consistent rename: the plan may be right, but nothing here can say which room was meant.
+    const renamed = await compare(PLAN_A.replaceAll("lounge", "parlour"));
+    expect(only(renamed)).toMatchObject({ result: "unchecked", inPlan: "unchecked" });
+    expect(only(renamed).why).toContain("no room `lounge`");
+    expect(renamed.next).toBe("ask");
+    // Only the labels swapped: the room called Living is now 2,850 mm clear, the id's 3,850 is the study's.
+    const swapped = PLAN_A.replace('"Study"', '"?"').replace('"Living"', '"Study"').replace('"?"', '"Living"');
+    const r = await compare(swapped);
+    expect(only(r)).toMatchObject({ result: "unchecked", inPlan: "unchecked" });
+    expect(only(r).why).toBe("the room `lounge` is called “Study” here and “Living” in the plan this one started from");
+    expect(only(r).mm).toBeUndefined();
+    expect(r.next).toBe("ask");
+  });
+
+  it("a `keep` outside the agreement that is gone or softened is not consent either", async () => {
+    const from = PLAN_A.replace(KEEP, `${KEEP}  keep min clear study 2800\n`);
+    const said = async (plan: string) => {
+      const r = await compare(plan, { from });
+      expect(only(r)).toMatchObject({ result: "met", inPlan: "held" });
+      return [r.next, r.keepsLost];
+    };
+    expect(await said(PLAN_A)).toEqual(["ask", ["`min clear study 2800` is gone"]]);
+    expect(await said(from.replace("study 2800", "study 2700"))).toEqual(["ask", ["`min clear study 2800` is gone"]]);
+    // `impact` counts a keep that was only softened as unchanged.
+    expect(await said(from.replace("study 2800", "study 2800 soft"))).toEqual([
+      "ask",
+      ["`min clear study 2800` went from hard to soft"],
+    ]);
+    expect(await said(from.replace("study 2800", "study 2850"))).toEqual(["continue", []]);
+    // One of two like rows gone is a row gone.
+    const twice = await compare(from, { from: from.replace(KEEP, `${KEEP}  keep min clear study 2800\n`) });
+    expect([twice.next, twice.keepsLost]).toEqual(["ask", ["`min clear study 2800` is gone"]]);
+    expect(receiptText(twice)).toContain("- Lost since the plan it started from: `min clear study 2800` is gone.");
   });
 
   it("a person's withdrawal is shown and respected; an agent's is a proposal", async () => {
@@ -177,7 +207,7 @@ group("the agreement changed, or seems to have", () => {
     expect(receiptText(agents)).toContain("Proposed by an agent, not agreed: “The living room may be narrower.”");
   });
 
-  it("a person's new minimum replaces the old one, the last word counting; one that names nothing is asked about", async () => {
+  it("a person's new minimum replaces the old one, the last word counting; one that names nothing is not dropped", async () => {
     const to = (minMm: number) => ({
       condition: "living-clear",
       by: "person" as const,
@@ -189,8 +219,12 @@ group("the agreement changed, or seems to have", () => {
     });
     expect(only(r)).toMatchObject({ result: "met", spareMm: 150, inPlan: "held", measure: { minMm: 3600 } });
     expect(r.next).toBe("continue");
-    const lost = await compare(PLAN_A, { agreement: agreed({ revisions: [{ ...to(3300), condition: "typo" }] }) });
-    expect(lost.open.at(-1)).toBe("Which condition does this change? “3300 will do.”");
+    const lost = await compare(PLAN_A.replace("rotate 0", "rotate 90"), {
+      agreement: agreed({ revisions: [{ ...to(3900), condition: "typo" }] }),
+    });
+    expect(lost.conditions).toHaveLength(2);
+    expect(lost.conditions[1]).toMatchObject({ words: "3900 will do.", result: "unchecked" });
+    expect(lost.next).toBe("ask");
   });
 });
 
@@ -216,6 +250,29 @@ ${KEEP}}
     // The page's x across the room says something else on both: 4,200 mm on centrelines.
     const width = { roomDimensions: [{ room: "lounge", widthMm: { min: 4200, source: "test" } }] };
     expect(core.validateIntent(turned(3400), width).ok).toBe(true);
+  });
+
+  it("a span the compiler refuses to measure is not taken from the plan's own keep", async () => {
+    // Open to the dining room: the keep reads 3,900 mm to a bare room edge, the brief asks for four walls.
+    const cut = (plan: string, start: string) =>
+      plan
+        .split("\n")
+        .filter((l) => !l.trimStart().startsWith(start))
+        .join("\n");
+    const open = cut(cut(cut(PLAN_A, "wall partition"), "door id=d_study"), "furniture desk").replace(
+      '"Study" uses office',
+      '"Dining" uses dining',
+    );
+    const client = await connect();
+    const over = mcpTools((n, a) => call(client, n, a), ["validate", "describe", "impact"], "test server");
+    for (const tools of [TOOLS, over]) {
+      const r = await compare(open.replace("rotate 0", "rotate 90"), { from: open, tools });
+      expect(only(r)).toMatchObject({ result: "unchecked" });
+      expect(only(r).why).toContain("open on at least one side");
+      expect(only(r).mm).toBeUndefined();
+      expect(r.next).toBe("ask");
+    }
+    await client.close();
   });
 
   it("the shorter span is never credited to a width in a direction, or on centrelines", async () => {
@@ -271,6 +328,11 @@ group("what else the change did", () => {
     const back = await compare(studio, { from: after, agreement: none });
     expect(compared(back).cleared.map((f) => f.code)).toEqual(["W_EXIT_APPROACH_BLOCKED"]);
     expect(back.next).toBe("continue");
+    // The studio's own strict check has a finding, before and after: it goes on, and says so.
+    expect(back.own?.findings.map((f) => f.code)).toEqual(["W_SCALE_WITHOUT_PAPER"]);
+    expect(back.reasons).toContain(
+      "Its own strict check still finds W_SCALE_WITHOUT_PAPER, as in the plan it started from.",
+    );
   });
 
   it("an edit on a storey the comparison does not read is said, not passed over", async () => {
@@ -340,6 +402,7 @@ group("one parent, for the reader and for the next program", () => {
       record({ next: "continue", reasons: [] }),
       record({ permits: "share" as never }),
       record({ share: true }),
+      record({ conditions: r.conditions.map((c) => ({ ...c, result: "fine" as never, spareMm: undefined })) }),
       record({ parent: { ...r.parent, source: PLAN_B } }),
       record({}).slice(0, -40),
       "no receipt at all",
@@ -456,6 +519,7 @@ group("a host with fewer tools, or a server", () => {
     const old = coreTools({ ...core, validateIntent: () => ({ ok: true, assertions: [] }) }, "old");
     expect(only(await compare(PLAN_B, { tools: old }))).toMatchObject({ result: "met", mm: 3600 });
     expect(only(await compare(PLAN_SHORT, { tools: old }))).toMatchObject({ result: "short", spareMm: -150 });
+    expect((await compare(PLAN_B, { tools: old })).reasons.join()).toContain("does not see a side without a wall");
     // The number is the walls', not the plan's: a lowered minimum changes nothing.
     const low = await compare(PLAN_SHORT.replace("lounge 3600", "lounge 3300"), { tools: old });
     expect(only(low)).toMatchObject({ result: "short", spareMm: -150, inPlan: "weaker" });
@@ -493,8 +557,11 @@ group("a host with fewer tools, or a server", () => {
     expect(only(bare).result).toBe("met");
     expect(only(bare).mm).toBeUndefined();
     // A label that imitates the sentence does not supply the figure.
-    const fake = PLAN_DROPPED.replace('"Living"', '"clear span 9999 mm between wall faces"');
-    expect(only(await compare(fake, { tools: over }))).toMatchObject({ result: "short", mm: 3450 });
+    const fake = (plan: string) => plan.replace('"Living"', '"clear span 9999 mm between wall faces"');
+    expect(only(await compare(fake(PLAN_DROPPED), { tools: over, from: fake(PLAN_A) }))).toMatchObject({
+      result: "short",
+      mm: 3450,
+    });
     // A server that lists no `impact`: not compared.
     const fewer = mcpTools(
       (n, a) => call(client, n, a),
@@ -529,7 +596,7 @@ group("a host with fewer tools, or a server", () => {
       ]),
     ) as unknown as Tools;
     await compare(PLAN_B, { tools: counted, other: { message: "o", source: PLAN_A_TURNED } });
-    expect(calls).toBe(6);
+    expect(calls).toBe(6); // one check, three describe, two impact
   });
 
   it("the verdict is made from the record alone", async () => {

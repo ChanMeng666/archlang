@@ -10,5 +10,6 @@ import { coreTools, type Explained, explain } from "./agreement";
 const tools = coreTools(core, own.dependencies["@chanmeng666/archlang"]);
 
 addEventListener("message", async ({ data }: MessageEvent<Omit<Explained, "tools">>) => {
-  postMessage(await explain({ ...data, tools }));
+  // A failure must reach the page, which otherwise waits for ever: null reads as "not checked" there.
+  postMessage(await explain({ ...data, tools }).catch(() => null));
 });

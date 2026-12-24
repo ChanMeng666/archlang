@@ -151,8 +151,9 @@ byte, as with the minimum, and nothing complains. So the agreement (`AGREEMENT` 
 "Make the study 400 mm wider." to see it: the scripted answer drops the minimum on purpose.
 
 - **The verdict** is `continue`, `reject` (the agreement is broken: go back to the parent, nobody has
-  to be asked) or `ask` (only a person can settle it: a new finding, something not checked, or a person
-  who confirms every plan). Its reasons come first.
+  to be asked) or `ask` (only a person can settle it: a new finding, a `keep` dropped or softened that
+  nobody agreed on, an agreed room whose id is gone or now carries another label, something not checked,
+  or a person who confirms every plan). Its reasons come first.
 - **Only a person's words change the agreement.** A lower, softer, moved or missing minimum is
   reported. A person's revision or withdrawal is shown beside the original words and respected; an
   agent's stays a proposal.
@@ -175,7 +176,8 @@ server by the names in its `tools/list`. A tool that is absent or fails leaves i
 and lint alone never lets a plan through: it does not see a broken minimum.
 
 The pinned compiler, 1.74.1, cannot measure a clear span a plan does not state (1.75.0 can). Here the
-figure is read from the plan's own minimum while there is one; once it is dropped, the receipt says
+figure is read from the plan's own minimum while there is one, and that reading does not see a side of
+the room without a wall, so the receipt says where it comes from. Once the minimum is dropped, the receipt says
 that it is missing and that the span was not checked. The checks run in a worker with its own copy of
 the compiler, fetched after the first answer.
 
@@ -218,8 +220,9 @@ budget for ArchLang.
 
 | Page state | Scripts requested | Raw | Gzip |
 |---|---|---:|---:|
-| A reply with no plan | the app (React, Streamdown, the `#continue` page), Streamdown's code highlighter | 862,718 B | 261,373 B |
+| A reply with no plan | the app (React, Streamdown, the `#continue` page), Streamdown's code highlighter | 857,159 B | 259,421 B |
 | Added by the first plan | `arch-plan` (the element), the ArchLang compiler (`slim-core`) | 1,166,362 B | 398,375 B |
 
-The compiler arrives once per page, with the first complete plan; later plans add no request. The worker that
-makes receipts is one more file (about 2.0 MB raw, 673 kB gzip), requested only after an answer on `#continue`.
+The compiler arrives once per page, with the first complete plan; later plans add no request. The receipt's
+panel (6 kB raw) and the worker that makes it (about 2.0 MB raw, 674 kB gzip) are requested only after
+an answer on `#continue`.
