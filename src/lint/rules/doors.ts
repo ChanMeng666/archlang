@@ -51,7 +51,8 @@ import { sameStanding } from "../../vertical.js";
  * `W_PATH_TOO_NARROW`), and is left out when no narrower leaf clears.
  *
  * A door on a stair landing (`door … on <stair>.landing`) swings above the floor: it is compared with no
- * furniture, and only with the doors of its own landing.
+ * furniture, and only with the doors of its own landing. A leaf that meets its in plan at another level is a
+ * `landing-door` skip.
  */
 export const swingObstructed: LintRule = {
   name: "swing-obstructed",
@@ -66,6 +67,9 @@ export const swingObstructed: LintRule = {
     const swings: Array<{ d: RDoor; s: DoorSwing }> = [];
     for (const d of doors) for (const s of doorLeaves(d)) swings.push({ d, s });
     const clr = rules.swingClearanceMm;
+    const apart = (a: (typeof swings)[number], b: (typeof swings)[number]): boolean =>
+      !sameStanding(a.d, b.d) && swingsCollide(a.s, b.s, clr);
+    if (swings.some((a) => a.d.on && swings.some((b) => apart(a, b)))) ctx.skip("landing-door");
     const min = passableDoorWidthMm(rules);
     const warned = new Set<RDoor>();
     for (let i = 0; i < swings.length; i++) {
@@ -543,7 +547,7 @@ export const doorNearCorner: LintRule = {
  * nor an approach to one is measured, and `W_DOORWAY_BLOCKED` already files the coverage skip
  * for such doors. Leaf-less openings are not
  * judged (PS2.11e extends `W_DOORWAY_BLOCKED` to them), and a door on a stair landing is compared only
- * with the others on it. No fix: which door moves, or which way
+ * with the others on it, one at another level being a `landing-door` skip. No fix: which door moves, or which way
  * a leaf turns, is a design decision (ADR 0005).
  */
 export const leafAcrossDoorway: LintRule = {
@@ -577,7 +581,7 @@ export const leafAcrossDoorway: LintRule = {
       if (!ea || !orthogonalHost(a)) continue;
       for (const bi of approachOf(sa)) {
         const b = doors[bi]!;
-        if (b === a || !sameStanding(a, b) || warned.has(`${a.id}|${b.id}`)) continue;
+        if (b === a || warned.has(`${a.id}|${b.id}`)) continue;
         const eb = edgeOf.get(b.id);
         if (!eb) continue;
         ctx.work.leafDoorPairs++;
@@ -594,6 +598,10 @@ export const leafAcrossDoorway: LintRule = {
         });
         const room = shared === undefined ? undefined : roomById.get(shared);
         if (room === undefined) continue;
+        if (!sameStanding(a, b)) {
+          ctx.skip("landing-door", room);
+          continue;
+        }
         // A message names the room by what it is; a hint by its quoted label or id.
         const to = (e: AccessEdge, forHint = false): string => {
           const other = e.between[0] === room.id ? e.between[1] : e.between[0];

@@ -9,6 +9,7 @@
 
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint, lintWithCoverage, repair } from "../src/index.js";
+import { sourceConflicts } from "../src/repair.js";
 
 const stair = (depth = 1700, id = "st6"): string => `stair id=${id} dir up width 1000 {
     flight at (8300,${300 + depth}) size 1000x1300
@@ -28,8 +29,8 @@ function found(src: string, code: string, opts: Opts = {}) {
   return lint(src, opts).filter((d) => d.code === code);
 }
 const count = (src: string, code: string, opts?: Opts): number => found(src, code, opts).length;
-const skips = (src: string): string[] =>
-  lintWithCoverage(src).coverage!.families.flatMap((f) =>
+const skips = (src: string, opts: Opts = {}): string[] =>
+  lintWithCoverage(src, opts).coverage!.families.flatMap((f) =>
     (f.skipped ?? []).filter((s) => s.reason === "landing-door").map(() => f.family),
   );
 
@@ -108,6 +109,15 @@ suite("another stair on the storey is not compared, and the coverage says so", (
     expect(skips(onFloor(src))).toEqual([]);
   });
 
+  // A sliding door has no leaf to sweep, so the side-entry check alone files the skip.
+  it("by the side-entry check on its own", () => {
+    const sliding = src.replaceAll("door id=front", "door sliding id=front").replaceAll(" swing out", "");
+    expect(count(sliding, "W_STAIR_SIDE_ENTRY")).toBe(0);
+    expect(count(onFloor(sliding), "W_STAIR_SIDE_ENTRY")).toBe(1);
+    expect(skips(sliding)).toEqual(["stairs"]);
+    expect(skips(onFloor(sliding))).toEqual([]);
+  });
+
   it("and with one stair there is nothing to skip", () => {
     expect(skips(flat(N, ROOM, stair(), DOOR))).toEqual([]);
   });
@@ -142,7 +152,7 @@ suite("the door checks on a stair landing", () => {
   });
 
   // Two leaves whose sweeps come within 150 mm, the profile's clearance.
-  it("two doors on one landing are compared, one there and one on the floor are not", () => {
+  it("two doors on one landing are compared, one there and one on the floor are a skip", () => {
     const pair = (second: string): string =>
       flat(
         N,
@@ -155,6 +165,14 @@ suite("the door checks on a stair landing", () => {
     expect(count(pair(" on st6.landing"), "W_SWING_OBSTRUCTED", opts)).toBe(1);
     expect(count(pair(""), "W_SWING_OBSTRUCTED", opts)).toBe(0);
     expect(count(onFloor(pair("")), "W_SWING_OBSTRUCTED", opts)).toBe(1);
+    expect(skips(pair(""), opts)).toEqual(["doors"]);
+    // The order the two are written in does not matter; two that do not meet are no skip.
+    const other = pair("")
+      .replaceAll(" on st6.landing", "")
+      .replaceAll("at (9750,150) width 900 wall n", "at (9750,150) width 900 wall n on st6.landing");
+    expect(skips(other, opts)).toEqual(["doors"]);
+    for (const none of [pair(" on st6.landing"), onFloor(pair("")), pair("").replaceAll("(9750,150)", "(12000,150)")])
+      expect(skips(none, opts)).toEqual([]);
   });
 
   it("a leaf parked across a doorway likewise", () => {
@@ -172,6 +190,16 @@ suite("the door checks on a stair landing", () => {
     expect(count(pair(" on st6.landing"), "W_LEAF_ACROSS_DOORWAY")).toBe(1);
     expect(count(pair(""), "W_LEAF_ACROSS_DOORWAY")).toBe(0);
     expect(count(onFloor(pair("")), "W_LEAF_ACROSS_DOORWAY")).toBe(1);
+    expect(skips(pair(""))).toEqual(["doors"]);
+    expect(skips(pair(" on st6.landing"))).toEqual([]);
+  });
+
+  it("`repair` counts no conflict of a piece on the floor with it", () => {
+    const src = flat(N, ROOM, stair(), DOOR, "furniture bed at (9000,400) size 400x500");
+    const withDoor = (s: string): string[] =>
+      [...sourceConflicts(s).conflicts.keys()].filter((k) => k.includes("|front|")).map((k) => k.split("|")[1]!);
+    expect(withDoor(src)).toEqual([]);
+    expect(withDoor(onFloor(src)).sort()).toEqual(["doorway", "swing"]);
   });
 
   it("`repair` moves no piece for it, and `describe --facts clearances` says it is not measured", () => {
@@ -214,6 +242,16 @@ suite("the head of a door on a stair landing under a sloped roof", () => {
     expect(d!.message).toContain("down to 3000 mm");
     // On the floor the same `head` is far under both.
     expect(count(onFloor(under("eaves 3000")), ROOF)).toBe(0);
+  });
+
+  // With no `height` the storey is 3000 by convention, and the landing's 1385 is a share of that.
+  it("is not compared where the storey writes no `height`", () => {
+    const bare = (src: string): string => src.replaceAll("  height 2350\n", "");
+    expect(count(under("eaves 3000"), ROOF)).toBe(1);
+    expect(count(bare(under("eaves 3000")), ROOF)).toBe(0);
+    expect(count(bare(under("eaves 3300 ceiling 3000")), LINING)).toBe(0);
+    // A door on the floor needs no storey height: its `head` is the plan's own word.
+    expect(count(onFloor(bare(under("eaves 2000"))), ROOF)).toBe(1);
   });
 
   it("the hint's `head` is the one to write, and clears it", () => {

@@ -406,8 +406,13 @@ suite("a door on a stair landing: the other readers", () => {
     for (const body of [`${door} door on `, `${door} window on `, `${door} ${window} on `])
       expect(at(body)).toContain("n");
     for (const body of [`${window} ${door} on `, `${door} ${door} on `]) expect(at(body)).toEqual(["st6.landing"]);
-    // A name is no statement: a room or a category called `window`.
-    for (const body of ["door between r and window on ", "door at (9430,150) wall window on "])
+    // A name is no statement: a room, a wall or a category called `window`.
+    for (const body of [
+      "door between r and window on ",
+      "door at (9430,150) wall window on ",
+      "door on window at 2430 on ",
+      "door on opening at 2430 width 900 on ",
+    ])
       expect(at(body)).toEqual(["st6.landing"]);
   });
 

@@ -2152,9 +2152,11 @@ doorway itself, counted from the landing.
   meets the landing, never the landing itself.
 - Furniture stands on the floor below, so no check compares it with the door. The door's leaf is compared
   with the other doors on the same landing.
-- A written `head` is compared with a sloped roof and ceiling at the landing's height plus the `head`.
-- How another stair on the storey stands against the landing is not worked out, so the door is not
-  compared with it, and the [coverage report](analysis.md#coverage-what-lint-did-not-check) gives `landing-door`.
+- A written `head` is compared with a sloped roof and ceiling at the landing's height plus the `head`,
+  where the storey writes its `height`.
+- How another stair on the storey, or a door at another level, stands against the landing is not worked
+  out, so the door is not compared with either. Where the storey has another stair, or the two doors
+  meet on the plan, the [coverage report](analysis.md#coverage-what-lint-did-not-check) gives `landing-door`.
 
 Entrances and walking distances still read the door as one on the floor below the landing. Where the
 door's head passes the top of its own wall, the 3D preview, its sections and its elevations draw the door
