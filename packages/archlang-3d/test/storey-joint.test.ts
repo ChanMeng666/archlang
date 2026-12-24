@@ -511,6 +511,11 @@ describe("a wall partly under the slab above (card RM9.206)", () => {
     );
     const frame = partsOf(mesh, "high").find((n) => n.part === "frame");
     expect(frame && topOf(frame), `${at} ${sill}`).toBe(top * 1000);
+    if (sill === 2550) {
+      const parts=partsOf(mesh,"high").map(n=>n.part);
+      expect(parts).toContain("board");
+      expect(parts).toContain("sill");
+    }
     expect(sharedVolumes(wallSolids(mesh).shells)).toEqual([]);
     expect(checkShells(mesh).failures).toEqual([]);
   });
@@ -648,15 +653,34 @@ describe("a wall partly under the slab above (card RM9.206)", () => {
     });
   });
 
-  it("uses the scene's chord tolerance for a narrow clear strip", () => {
+  // The upper slab starts at y = 100 − bite, all along the 200 mm partition.
+  it.each([1,2,3,40])("keeps the actual %i mm bite across a straight wall at every tolerance", (bite) => {
+    const src = `plan "Partition" { units mm grid 1 height 2700
+      level 1 "Ground" {
+        wall id=shell partition thickness 200 { (0,0) (12000,0) }
+        window id=high on shell at 6000 width 1200 sill 2300 head 2650
+      }
+      level 2 "Upper" { room id=r at (-500,${100-bite}) size 13000x6000 }
+    }`;
+    for (const tol of [2,50]) {
+      const {mesh}=built(src,tol);
+      expect(standing(mesh,3000,100-bite/2)).toEqual([[0,2500]]);
+      expect(standing(mesh,3000,99-bite)).toEqual([[0,2700]]);
+      const frame=partsOf(mesh,"high").find(n=>n.part==="frame")!;
+      expect(topOf(frame)).toBe(bite<=2?2650000:2500000);
+    }
+  });
+
+  it.each([6,40])("keeps a straight %i mm strip clear even at a coarser chord tolerance", (width) => {
     // A strip is a separate clear piece only if the slab covers the far end too.
     const src = wing("")
       .replace("grid 10", "grid 1")
-      .replace("(0,0) (6000,0) (6000,6000)", "(0,6) (12000,6) (12000,6000)");
+      .replace("(0,0) (6000,0) (6000,6000)", `(0,${width}) (12000,${width}) (12000,6000)`);
     const high = (tol: number) =>
       wallSolids(built(src, tol).mesh).shells.some((s) => inside(s, [3000000, 2600000, -97000]));
     expect(high(2)).toBe(true);
-    expect(high(10)).toBe(false);
+    expect(high(10)).toBe(true);
+    expect(high(50)).toBe(true);
   });
 
   it.each([2, 10])("stops the same arc under its slab at %i mm tolerance", (tol) => {
