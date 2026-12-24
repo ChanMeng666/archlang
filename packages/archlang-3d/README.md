@@ -21,7 +21,7 @@ any other ground is the viewer's, not part of the building and not in the file; 
 npm install @chanmeng666/archlang-3d @chanmeng666/archlang
 ```
 
-Needs Node 20 or newer. The core, `@chanmeng666/archlang`, is a peer dependency at `^1.61.0`. To
+Needs Node 20 or newer. The core, `@chanmeng666/archlang`, is a peer dependency at `^1.76.0`. To
 follow along, take a plan from the examples the core ships:
 
 ```sh
