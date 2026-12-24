@@ -238,9 +238,12 @@ describe("a viewer reused across calls and chats (RM9.487)", () => {
     let time = tab.now();
     tab.now = () => time;
     const c = card(tab);
+    const sibling = card(tab);
     await c.show({ source: A });
+    await sibling.show({ source: A });
     await c.click("use");
     const first = c.page.choice!.at;
+    expect(from(sibling)).toContain("This version was chosen");
     time -= 60_000;
     await c.click("use");
     const second = c.page.choice!.at;
@@ -249,9 +252,17 @@ describe("a viewer reused across calls and chats (RM9.487)", () => {
     const cancelled = readRemembered(tab.data.get(KEY))!.at;
     expect(cancelled).toBeGreaterThan(second);
     expect(c.notes[2]).toContain(`Cancelled: ${new Date(cancelled).toISOString()}`);
+    expect(from(sibling)).toBe(NONE);
     await c.click("use");
     expect(c.page.choice!.at).toBeGreaterThan(cancelled);
     expect(c.notes[3]).toContain(new Date(c.page.choice!.at).toISOString());
+    expect(from(sibling)).toContain("This version was chosen");
+    tab.deferNext = true;
+    await sibling.click("use");
+    expect(sibling.page.choice!.at).toBeGreaterThan(c.page.choice!.at);
+    await c.click("unuse");
+    expect(readRemembered(tab.data.get(KEY))?.at).toBe(sibling.page.choice!.at);
+    expect(c.notes[4]).toContain(new Date(sibling.page.choice!.at + 1).toISOString());
   });
 
   it("ignores future reminders on open, on notification and when deciding whether to record a cancellation", async () => {

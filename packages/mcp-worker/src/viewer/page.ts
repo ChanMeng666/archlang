@@ -584,23 +584,28 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   let telling = false;
   let cancellationAdvice: Text | undefined;
 
+  // A stopped or corrected clock must not resurrect an older note. Two live cards
+  // that saw the same click can each recognise its immediate successor. A fresh
+  // card has no such history, so only the wall clock can vouch for a stored time.
+  function nextTime(time: number): number {
+    return Math.max(time, (remembered?.at ?? 0) + 1, (choice?.at ?? 0) + 1);
+  }
+
   function recall(time = now()): Remembered | undefined {
     try {
       const record = readRemembered(env.store?.getItem(KEY));
-      // A time never reached on this card cannot outrank a click or block a cancellation.
-      return record && record.at <= Math.max(time, remembered?.at ?? 0, choice?.at ?? 0) ? record : undefined;
+      return record && record.at <= nextTime(time) ? record : undefined;
     } catch {
       return undefined;
     }
   }
 
-  // Notes are ordered by time. A stopped or corrected clock must not resurrect an older note.
   function clickTime() {
     const time = now();
     const latest = recall(time); // a storage event may still be queued
-    const last = Math.max(latest?.at ?? 0, remembered?.at ?? 0, choice?.at ?? 0);
-    return { when: Math.max(time, last + 1), latest };
+    return { when: Math.max(nextTime(time), (latest?.at ?? 0) + 1), latest };
   }
+
   /** Write the record; false when this page cannot. The earlier one then goes too: it is no longer the latest click. */
   function remember(r: Remembered): boolean {
     try {
