@@ -964,6 +964,10 @@ for (const name of published) {
 // The static document already carries the drawing text and compressed edit links.
 // Keep them out of both page modules (including the one VitePress prefetches).
 const galleryPreviews = subset(previews, planRows);
+// Only an in-site visit needs the separate text. Use a hashed module so it
+// always describes the same build as the page, even across deployments.
+const labels = Object.fromEntries(planRows.map((name) => [name, galleryPreviews[name].labels]));
+writeFileSync(join(themeDir, "examples-labels.js"), generated + `export default ${JSON.stringify(labels)};\n`);
 const clientPreviews = JSON.stringify(galleryPreviews, (key, value) =>
   key === "href" || key === "labels" ? undefined : value,
 );
