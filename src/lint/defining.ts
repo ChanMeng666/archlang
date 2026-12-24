@@ -25,6 +25,7 @@ import {
   placementsSpent,
   runRoom,
 } from "./fixture-paste.js";
+import { floorColumns } from "./standing-columns.js";
 import { MAX_LINT_PLAN_STEPS, type PlanSteps } from "./plan-steps.js";
 import { distPointToRect } from "./measure.js";
 
@@ -516,7 +517,7 @@ function mayPinch(ctx: LintContext, room: RRoom, quoted: readonly RFurniture[], 
     // Near a doorway the walk starts or ends there: a piece within the minimum width of any
     // door or opening (its centre, plus half its width) runs the walk.
     if (nearDoor(p)) return true;
-    // Near a wall stub, a stair, a lift or a void standing in the room (touching one included).
+    // Near a wall stub, a stair, a lift, a void or a column standing in the room (touching one included).
     if (inside.some((o) => o(p) < tight)) return true;
     // A gap to a wall the piece is not against: only across the room (the piece flush to the
     // opposite wall, or to none) can it be a walk; a gap beside a piece flush to a wall that
@@ -565,11 +566,11 @@ function mayPinch(ctx: LintContext, room: RRoom, quoted: readonly RFurniture[], 
 
 /**
  * What the walk's nav grid blocks inside a rectangular room besides furniture (`buildGrid`,
- * `src/analyze/nav-grid.ts`, built from `ctx.ir.walls`, `ctx.verticals` and `ctx.voids`), each
+ * `src/analyze/nav-grid.ts`, built from `ctx.ir.walls`, `ctx.verticals`, `ctx.voids` and `walkOf`'s columns), each
  * as the distance from a piece's rectangle to it: every wall segment that reaches the room's
  * interior farther than `half` from its edges (a stub, a nib, a partition run into the room; a
- * wall along an edge is the edge, which {@link mayPinch} reads through its face), and every
- * vertical run or void that meets that interior. A wall's band is measured from its centreline
+ * wall along an edge is the edge, which {@link mayPinch} reads through its face), every
+ * vertical run or void, and every part of a column clear of the walls, that meets that interior. A wall's band is measured from its centreline
  * less half its thickness; a curved segment by the box of its sweep (an under-estimate, so a doubt
  * runs the walk).
  */
@@ -588,7 +589,11 @@ function interiorObstacles(ctx: LintContext, room: RRoom, half: number): ((p: BB
     if (segRectGap(s.a, s.b, core) > 0) continue;
     out.push((p) => Math.max(0, segRectGap(s.a, s.b, p) - s.thickness / 2));
   }
-  const rects = [...verticalObstacles(ctx.verticals).map((o) => o.rect), ...ctx.voids.map((v) => rectOf(v))];
+  const rects = [
+    ...verticalObstacles(ctx.verticals).map((o) => o.rect),
+    ...ctx.voids.map((v) => rectOf(v)),
+    ...floorColumns(ctx).parts.map((p) => p.rect),
+  ];
   for (const r of rects) if (rectGap(r, core) === 0) out.push((p) => rectGap(p, r));
   return out;
 }
