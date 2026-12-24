@@ -79,8 +79,8 @@ Enforced by GitHub whatever the session loads:
 
 Advisory (the session keeps them itself; the hooks enforced them on the owner's machine):
 
-- Run no heavy suite in the session (above): it costs usage and proves nothing CI does not. Two
-  exceptions allow `#allow-local-heavy`:
+- Run no heavy suite in the session (above): it costs usage and proves nothing CI does not. There
+  are two exceptions, and no other use of `#allow-local-heavy` is allowed.
   - Only the session with the owner's yes for a release may run the marked commands in
     `.claude/commands/release-check.md`. These are the `#allow-local-heavy release gate` lines and,
     after Deploy finishes, the live demo check
