@@ -15,8 +15,8 @@
  * `.github/workflows/nightly.yml` re-runs the tagged subset against the LIVE
  * https://archlang.uk (`E2E_BASE_URL` + `--grep @prod`), and hydration is the case that
  * answers the production question — "is what is deployed a live compiler, or a dead <pre>?"
- * — by loading two pages and looking. The three describes below it are deliberately
- * UNTAGGED: they all TYPE into the widget (`setArchLiveSource`), including the XSS probe,
+ * — by loading two pages and looking. The local tests below are deliberately
+ * UNTAGGED: they cover the current checkout's examples and edits, including the XSS probe,
  * and the nightly subset is meant to stay small, read-only and boringly deterministic.
  * A new describe here does NOT get the tag by default — add it only if the case is pure
  * load-and-look.
@@ -30,10 +30,14 @@ import { expect, test } from "@playwright/test";
 import { hasEditFlag, srcFromHash } from "../../playground/src/share.js";
 import {
   archLiveSvg,
+  examplePageUrl,
+  hydrated,
   labelledPlan,
+  readExampleRows,
   ROOT,
   RESIZED_PLAN,
   setArchLiveSource,
+  standaloneFile,
   waitForSvgChange,
   watchForProblems,
 } from "./fixtures.js";
@@ -72,6 +76,80 @@ test.describe("the widget hydrates into a live compiler", { tag: "@prod" }, () =
     await expect(page.locator(".archlive-facts").first()).not.toHaveText("—");
     await expect(page.locator(".archlive-facts").first()).toContainText(/^\d+ rooms? · /);
   });
+});
+
+test.describe("the /examples gallery without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("every plain source, drawing, facts line and edit link ships with its plan", async ({ page }) => {
+    await page.goto("/examples", { waitUntil: "domcontentloaded" });
+    const widgets = page.locator(".archlive");
+    await expect(widgets.locator("pre span, .archlive-svg svg")).toHaveCount(0);
+    await expect(widgets.first().locator("pre")).toHaveCSS("overflow-y", "auto");
+    const plans = await widgets.evaluateAll((els) =>
+      els.map((el) => ({
+        source: el.querySelector("pre code")?.textContent,
+        image: el.querySelector(".archlive-svg img[loading=lazy]")?.getAttribute("src"),
+        labels: el.querySelector(".archlive-svg")?.textContent?.trim(),
+        facts: el.querySelector(".archlive-facts")?.textContent,
+        page: el.querySelector(".archlive-page")?.getAttribute("href"),
+        edit: el.querySelector(".archlive-open")?.getAttribute("href") ?? "",
+      })),
+    );
+    const names = readExampleRows(ROOT).map(({ name }) => name);
+    expect(names.length).toBeGreaterThan(0);
+    expect(plans.map((p) => p.page).sort()).toEqual(names.map(examplePageUrl).sort());
+    for (const plan of plans) {
+      const name = /^\/examples\/([\w-]+)\.svg$/.exec(plan.image ?? "")?.[1];
+      expect(name, plan.page ?? "missing static page link").toBeTruthy();
+      const source = readFileSync(join(ROOT, standaloneFile(ROOT, name!)), "utf8").trim();
+      expect(plan.page).toBe(examplePageUrl(name!));
+      expect(plan.source, name).toBe(source);
+      expect(plan.labels, name).toBeTruthy();
+      expect(plan.facts, name).toMatch(/^\d+ rooms? · /);
+      expect(plan.edit, name).toMatch(/^https:\/\/playground\.archlang\.uk\/#z=/);
+      const hash = new URL(plan.edit).hash;
+      expect(hasEditFlag(hash), name).toBe(true);
+      expect(await srcFromHash(hash), name).toBe(source);
+    }
+  });
+});
+
+test("in-site navigation keeps distant plans light and editing replaces the preview and link", async ({ page }) => {
+  const problems = watchForProblems(page);
+  await page.goto(EXPLICIT_PAGE);
+  await hydrated(page);
+  await page.locator('.vp-doc a[href="/examples"]').click();
+  await expect(page).toHaveURL(/\/examples$/);
+  const widgets = page.locator(".archlive");
+  const first = widgets.first();
+  await first.scrollIntoViewIfNeeded();
+  await expect(first.locator("pre .ahl-keyword").first()).toBeVisible();
+  await expect(first.locator(".archlive-svg svg")).toBeVisible();
+  const last = widgets.last();
+  await expect(last.locator(".archlive-plain")).toHaveCount(1);
+  const labels = await last.locator(".archlive-svg").textContent();
+  const facts = await last.locator(".archlive-facts").textContent();
+  await last.locator(".archlive-plain").focus();
+  await expect(last.locator("textarea")).toBeFocused();
+  await expect(last.locator(".archlive-svg svg")).toHaveText(labels!);
+  await expect(last.locator(".archlive-facts")).toHaveText(facts!);
+
+  const editor = first.locator("textarea");
+  const original = await editor.inputValue();
+  const wider = original.replace("4200x3600", "4600x3600");
+  expect(wider).not.toBe(original);
+  const open = first.locator(".archlive-open");
+  const link = await open.getAttribute("href");
+  const before = await first.locator(".archlive-facts").textContent();
+  await editor.fill(wider);
+  await expect(first.locator(".archlive-facts")).not.toHaveText(before!);
+  await expect(open).toHaveAttribute("href", /^https:\/\/playground\.archlang\.uk\/#z=/);
+  expect(await srcFromHash(new URL((await open.getAttribute("href"))!).hash)).toBe(wider);
+  await editor.fill(original);
+  await expect(first.locator(".archlive-facts")).toHaveText(before!);
+  await expect(open).toHaveAttribute("href", link!);
+  expect(problems.pageErrors).toEqual([]);
 });
 
 test.describe("editing recompiles", () => {
@@ -323,8 +401,6 @@ test.describe("the bar's links keep their width", () => {
   // (the links take a line of their own when they do not fit beside the facts).
   for (const width of [1440, 390]) {
     test(`"Plan and source" keeps its one-line width at ${width}px`, async ({ page }) => {
-      // /examples hydrates dozens of widgets; homepage-links.spec.ts gives it the same budget.
-      test.setTimeout(60_000);
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/examples");
       const link = page.locator(".archlive-page").first();

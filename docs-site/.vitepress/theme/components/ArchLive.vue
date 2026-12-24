@@ -6,7 +6,7 @@
 // CodeMirror. The source pane is TWO layers in register: a coloured <pre> underneath and
 // a transparent-text <textarea> on top, sharing every metric that can move a glyph. That
 // is what makes the code readable AND editable without shipping an editor.
-import { ref, computed, onMounted, onBeforeUnmount, shallowRef, useSlots, watch } from "vue";
+import { ref, computed, nextTick, onMounted, onBeforeUnmount, shallowRef, useSlots, watch } from "vue";
 import { compile, describe, THEMES } from "archlang";
 import { PLAYGROUND_EDIT_FLAG, toBase64Url } from "archlang/share";
 // The tokenizer is GENERATED from src/grammar/tokens.ts by scripts/gen-grammars.ts, from
@@ -15,14 +15,25 @@ import { PLAYGROUND_EDIT_FLAG, toBase64Url } from "archlang/share";
 import { highlightArch } from "../arch-highlight.js";
 import { factsText } from "../facts-text.js";
 
-// `src` — plain-text source (explicit `<ArchLive src="…"/>` usage).
+// Only /examples passes a build-time preview alongside the source. The data belongs
+// to that page's bundle, not this shared component.
+interface ExamplePreview {
+  source: string;
+  href: string;
+  width: number;
+  height: number;
+  labels: string;
+  totals: Parameters<typeof factsText>[0];
+}
+
+// `src` — plain text or a gallery preview.
 // `b64` — base64(UTF-8) source, injected by the ```arch fence rule in
 // .vitepress/config.ts (avoids HTML-attribute / Vue-mustache escaping of raw
 // multi-line source). Exactly one is supplied; `b64` wins when present.
 // `page` — an example's basename (`examples/<page>.arch`): the bar then links to that plan's
 // static page on the playground host, a plain `<a>` in the served bytes a crawler can follow
 // (test/playground-examples-rows.test.ts asserts every example on /examples passes one).
-const props = defineProps<{ src?: string; b64?: string; rows?: number; page?: string }>();
+const props = defineProps<{ src?: string | ExamplePreview; b64?: string; rows?: number; page?: string }>();
 const staticPage = computed(() =>
   props.page ? `https://playground.archlang.uk/examples/${encodeURIComponent(props.page)}.html` : "",
 );
@@ -36,7 +47,9 @@ function decodeB64(b64: string): string {
   return new TextDecoder().decode(bytes);
 }
 
-const source = ref((props.b64 ? decodeB64(props.b64) : (props.src ?? "")).trim());
+const example = !props.b64 && typeof props.src === "object" ? props.src : null;
+const initial = typeof props.src === "string" ? props.src : props.src?.source ?? "";
+const source = ref((props.b64 ? decodeB64(props.b64) : initial).trim());
 // What the drawing is compiled from: the source, 150 ms after the last keystroke (U11), so typing
 // is the textarea's and the highlighter's alone and a compile never sits under a key. Its first
 // value is the source itself, so the server's render is unchanged.
@@ -54,14 +67,38 @@ onBeforeUnmount(() => clearTimeout(compileTimer));
 // When the fence rule injects a `#fallback` slot (the Shiki-highlighted <pre>),
 // show it during SSR and initial hydration, then swap to the live editor once
 // mounted — so the source stays readable with no JS and there is no hydration
-// mismatch. Explicit `<ArchLive src=…/>` usages have no fallback slot and keep
-// their original behaviour (live, SSR-rendered SVG) unchanged.
+// mismatch. Plain explicit sources still render the live widget during SSR.
 const slots = useSlots();
 const hasFallback = computed(() => !!slots.fallback);
 const mounted = ref(false);
+// /examples uses this component directly. Vue's lazy hydration only covers a
+// document load, whereas the gallery also needs to stay light on in-site navigation.
+const widget = ref<HTMLElement | null>(null);
+const preview = shallowRef(example);
+let observer: IntersectionObserver | undefined;
+function activate(): void {
+  if (!preview.value) return;
+  observer?.disconnect();
+  preview.value = null;
+}
 onMounted(() => {
   mounted.value = true;
+  if (!preview.value || !widget.value) return;
+  if (typeof IntersectionObserver === "undefined") return activate();
+  observer = new IntersectionObserver(([entry]) => {
+    if (entry?.isIntersecting) activate();
+  }, { rootMargin: "600px" });
+  observer.observe(widget.value);
 });
+onBeforeUnmount(() => observer?.disconnect());
+
+// Tab can reach the plain source before the observer fires. Keep focus when it
+// becomes the two-layer editor, including when arriving at a deep link.
+async function focusEditor(): Promise<void> {
+  activate();
+  await nextTick();
+  taEl.value?.focus({ preventScroll: true });
+}
 
 // "Rendered colours" restyles THIS drawing only (one image's colour scheme, not a site mode): the
 // same `compile()` with `CompileOptions.theme`, the path `arch compile --theme rendered` takes.
@@ -85,7 +122,7 @@ function factsOf(src: string): string | null {
   }
 }
 const good = computed(() =>
-  result.value.errors.length
+  preview.value || result.value.errors.length
     ? null
     : { svg: result.value.svg, facts: factsOf(compiled.value), rendered: rendered.value },
 );
@@ -108,7 +145,7 @@ const otherGood = computed(() =>
 );
 const svgDataUri = (markup: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
 const otherSrc = computed(() => (otherGood.value ? svgDataUri(otherGood.value.svg) : ""));
-const stale = computed(() => !good.value);
+const stale = computed(() => !preview.value && !good.value);
 const svg = computed(() => shownGood.value?.svg ?? "");
 // The rendered drawing is shown as an <img> over a data URI: every plan's SVG defines `id="poche"`
 // and the rendered one defines it differently, so inlined beside default widgets the first
@@ -122,7 +159,9 @@ const errorMsg = computed(() => {
   const at = e.line !== undefined ? ` ${e.line}:${e.col ?? 1}` : "";
   return `${code ? `${code} ` : ""}${e.message}${at}`;
 });
-const facts = computed(() => (shownGood.value ?? otherGood.value)?.facts ?? null);
+const facts = computed(() =>
+  preview.value ? factsText(preview.value.totals) : (shownGood.value ?? otherGood.value)?.facts ?? null,
+);
 
 // ── The colour layer ─────────────────────────────────────────────────────────
 // The <pre> under the textarea. The trailing newline keeps its last line box in step
@@ -178,26 +217,34 @@ async function playgroundUrl(): Promise<string> {
 
 // "Open in Playground" is a real link (U26): it opens in a new tab with no await between the press
 // and the tab (Safari refuses a window opened after one), and it can be middle-clicked or copied.
-// Its href is always the plan on screen: the synchronous `#src=` form at once, then the shorter
-// `#z=` form 200 ms after the last edit, and again on pointerenter and focus.
+// Named examples already have the compressed edit link for the exact starting text.
+// An edit gets a synchronous `#src=` at once, then `#z=` after 200 ms, pointerenter or focus.
 function srcUrl(): string {
   return `https://playground.archlang.uk/#src=${toBase64Url(new TextEncoder().encode(source.value))}&${PLAYGROUND_EDIT_FLAG}`;
 }
-const openHref = ref(srcUrl());
+const initialHref = example ? `${example.href}&${PLAYGROUND_EDIT_FLAG}` : null;
+const openHref = ref(initialHref ?? srcUrl());
 let hrefTimer: ReturnType<typeof setTimeout> | undefined;
 let hrefTicket = 0;
 async function refreshHref(): Promise<void> {
+  if (openHref.value === initialHref) return;
   const mine = ++hrefTicket;
   const url = await playgroundUrl();
   if (mine === hrefTicket) openHref.value = url;
 }
 watch(source, () => {
   hrefTicket++; // a slower encode of the text before must not land over this one
-  openHref.value = srcUrl();
   clearTimeout(hrefTimer);
+  if (initialHref && source.value === example?.source) {
+    openHref.value = initialHref;
+    return;
+  }
+  openHref.value = srcUrl();
   hrefTimer = setTimeout(() => void refreshHref(), 200);
 });
-onMounted(() => void refreshHref());
+onMounted(() => {
+  if (!initialHref) void refreshHref();
+});
 onBeforeUnmount(() => clearTimeout(hrefTimer));
 </script>
 
@@ -206,12 +253,17 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
        editor on mount. The fence rule wraps the slot content in its own `v-pre`
        div so Vue never interpolates the raw Shiki HTML. -->
   <div v-if="hasFallback && !mounted" class="archlive-fallback"><slot name="fallback" /></div>
-  <div v-else class="archlive">
+  <div v-else ref="widget" class="archlive" @focusin="activate">
     <div class="archlive-editor">
       <!-- Header strip (RM9.354): the label lives outside the scrollable code, so it never
            covers the first line when the reader scrolls in a narrow pane. -->
       <div class="archlive-tabbar"><span class="archlive-tab">SOURCE / .ARCH</span></div>
-      <div class="archlive-code">
+      <!-- One scrollable, searchable text block with no JS. The live editor uses
+           the same font, row count and padding when it comes into view. -->
+      <div v-if="preview" class="archlive-code">
+        <pre class="archlive-plain" tabindex="0" :style="{ '--rows': rows ?? 12 }" @focus="focusEditor"><code>{{ source }}</code></pre>
+      </div>
+      <div v-else class="archlive-code">
         <!-- The colour layer. aria-hidden because the textarea beside it exposes the
              same text — a screen reader must not read the source twice. The v-html
              goes on <code>, not <pre>, so no HTML-parsing rule can eat a leading
@@ -229,8 +281,18 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
       </div>
     </div>
     <div class="archlive-preview">
+      <div v-if="preview" class="archlive-svg">
+        <img
+          :src="`/examples/${page}.svg`"
+          :width="preview.width"
+          :height="preview.height"
+          :alt="`Floor plan (${facts})`"
+          loading="lazy"
+        />
+        <span class="visually-hidden">{{ preview.labels }}</span>
+      </div>
       <!-- eslint-disable-next-line vue/no-v-html -->
-      <div v-if="renderedSrc" class="archlive-svg" :class="{ 'is-stale': stale }">
+      <div v-else-if="renderedSrc" class="archlive-svg" :class="{ 'is-stale': stale }">
         <img
           :src="renderedSrc"
           :alt="`Floor plan${facts ? ` (${facts})` : ''}, drawn in the rendered colour scheme`"
@@ -254,7 +316,7 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
            is always rendered (the widget itself only appears on mount), so nothing shifts. -->
       <div class="archlive-themerow">
         <label class="archlive-theme">
-          <input v-model="rendered" type="checkbox" /> Rendered colours
+          <input v-model="rendered" type="checkbox" @change="activate" /> Rendered colours
         </label>
       </div>
       <div class="archlive-bar">
@@ -367,7 +429,14 @@ onBeforeUnmount(() => clearTimeout(hrefTimer));
   word-break: normal;
   background: transparent;
 }
-.archlive-code > pre {
+.archlive-code > pre.archlive-plain {
+  height: calc(var(--rows) * 1.6em + 24px);
+  min-height: 220px;
+  overflow: auto;
+  color: var(--src-fg);
+  scrollbar-width: none;
+}
+.archlive-code > pre.archlive-hl {
   position: absolute;
   inset: 0;
   z-index: 0;
