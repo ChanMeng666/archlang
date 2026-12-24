@@ -336,7 +336,8 @@ export function clearWorldOf(
   columns: readonly RColumn[],
 ): DeclaredWorld {
   const swings: { door: RDoor; swing: DoorSwing }[] = [];
-  for (const d of doors) for (const s of doorLeaves(d)) swings.push({ door: d, swing: s });
+  // A door on a stair landing swings above what stands on the floor.
+  for (const d of doors) if (!d.on) for (const s of doorLeaves(d)) swings.push({ door: d, swing: s });
   return {
     furniture: solidFurniture(furniture),
     segments: walls.flatMap((w) => segmentsOfWall(w)),

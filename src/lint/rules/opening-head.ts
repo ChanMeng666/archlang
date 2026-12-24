@@ -17,7 +17,9 @@
  * cut through the whole thickness. Heights are mm above this storey's finished floor, as the head is.
  *
  * **Which head.** The one the statement WRITES (`_head`), before the host wall's height clamps it. A
- * default head is a drafting convention, not a known height, so an opening that writes none is silent.
+ * default head is a drafting convention, not a known height, so an opening that writes none is silent. A door
+ * on a stair landing writes its `head` from the landing, so the landing's height is added to it; that height is a
+ * share of the storey's, so where the storey writes no `height` such a door is silent too.
  *
  * **Across the whole width.** A plane is straight along a straight wall, so the width is cut at both jambs,
  * at every patch edge, and wherever two heights cross; between two cuts nothing changes sides. Nothing is
@@ -425,7 +427,9 @@ function compareHeads(ctx: LintContext, out: Diagnostic[], verdicts: Verdicts): 
   for (const [at, e] of elements.entries()) {
     if (e.kind !== "door" && e.kind !== "window" && e.kind !== "opening") continue;
     const el = e as Hosted;
-    const { host, width: w, _head: head } = el;
+    const { host, width: w, _head: own } = el;
+    // A landing's height is a share of the storey's: a convention too where the storey writes none.
+    const head = own === undefined || (standsAt(el) > 0 && !ctx.ir._heightWritten) ? undefined : own + standsAt(el);
     if (head === undefined || !host || !(w > 0)) continue;
     // Off every wall: its host is only the nearest one, and it has a warning of its own.
     if (distPointToWallSegment(el.at, host) > half(host) + Math.max(host.thickness, 1)) continue;
@@ -1032,6 +1036,9 @@ function refOf(ctx: LintContext, el: Hosted): string {
   return named ? `\`${el.id}\`` : openingName(ctx, el);
 }
 
+/** How far above the storey's floor `el`'s `head` is counted from: 0 but for a door on a stair landing. */
+const standsAt = (el: Hosted): number => (el.kind === "door" ? (el.sill ?? 0) : 0);
+
 function report(
   ctx: LintContext,
   peak: number,
@@ -1053,8 +1060,8 @@ function report(
       : `${mm(Math.max(1, c.width))} mm of its ${mm(el.width)} mm width`;
   const where = `(${mm(p.x + d.x * c.u)}, ${mm(p.y + d.y * c.u)})`;
   const lining = kind === "lining";
-  // The highest whole head under every plane it conflicts with, quoted only where it leaves an opening.
-  const clears = Math.floor(c.z + VERTEX_EPS);
+  // The highest whole head, as the statement writes it, under every plane it conflicts with, quoted only where it leaves an opening.
+  const clears = Math.floor(c.z - standsAt(el) + VERTEX_EPS);
   const sill = el.kind === "window" ? el.sill : 0;
   const ref = refOf(ctx, el);
   // The width's two ends on each face the roof is too low at; the place quoted is on the lower one.
@@ -1075,7 +1082,7 @@ function report(
     ...(lining ? { code: "W_OPENING_ABOVE_LINING" } : { code: "W_OPENING_ABOVE_ROOF" }),
     ...ctx.at(el),
     message:
-      `${cap(openingName(ctx, el))} has its head above ${lining ? "the sloped ceiling" : "the roof"}: the head is at ${m.required} mm, ` +
+      `${cap(openingName(ctx, el))} has its head above ${lining ? "the sloped ceiling" : "the roof"}: the head is at ${m.required} mm${standsAt(el) > 0 ? " above the floor" : ""}, ` +
       `and over ${part} the ${lining ? "ceiling lining" : "roof plane"} is lower, down to ${m.available} mm at ${where} (${m.short} mm too high).`,
     hints: [
       ...(clears > sill ? [`Write \`head ${clears}\` or less on ${ref}, which clears this warning.`] : []),
