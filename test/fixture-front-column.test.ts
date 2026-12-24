@@ -500,14 +500,10 @@ describe("a wall between a fixture and an appliance (RM9.470 (1))", () => {
 });
 
 describe("the work, as counts", () => {
-  const { furnClearance, furnClearDeclared, wcRule } = Object.fromEntries(
-    [
-      ["furnClearance", "furn-clearance"],
-      ["furnClearDeclared", "furn-clear-declared"],
-    ]
-      .map(([k, name]) => [k!, LINT_RULES.find((r) => r.name === name)!] as const)
-      .concat([["wcRule", LINT_RULES.find((r) => r.codes?.includes("W_WC_SIDE_CLEARANCE"))!]]),
-  );
+  const rule = (code: string): LintRule => LINT_RULES.find((r) => r.codes?.includes(code))!;
+  const furnClearance = rule("W_FURN_CLEARANCE");
+  const furnClearDeclared = rule("W_FURN_CLEAR_FRONT");
+  const wcRule = rule("W_WC_SIDE_CLEARANCE");
   const times = (n: number, f: (i: number) => string) => Array.from({ length: n }, (_, i) => f(i)).join("\n");
   const storeys = (n: number, body: string) => plan(times(n, (k) => `level ${k} {\n${body}\n}`));
 
@@ -540,24 +536,24 @@ describe("the work, as counts", () => {
 
   it("charges the columns of every zone and front to the total of all storeys", () => {
     const rows = [
-      [furnClearDeclared!, " clear front 550"],
-      [furnClearance!, ""],
+      [furnClearDeclared, " clear front 550"],
+      [furnClearance, ""],
     ] as const;
-    for (const [rule, declared] of rows) {
+    for (const [judge, declared] of rows) {
       const src = (levels: number, fronts: number, columns: number) =>
         storeys(
           levels,
           `${times(fronts, () => sink.replace("id=f ", "") + declared)}\n${times(columns, () => sinkCol(200).replace("id=c ", ""))}`,
         );
-      const one = work(src(2, 20, 140), [rule]);
+      const one = work(src(2, 20, 140), [judge]);
       expect(one.found).toEqual([20, 20]);
       expect(one.spent).toBeGreaterThanOrEqual(2 * 20 * 10);
-      expect(work(src(6, 20, 140), [rule]).spent).toBe(3 * one.spent);
+      expect(work(src(6, 20, 140), [judge]).spent).toBe(3 * one.spent);
       // Never more than a few reads of a column for the 14 a step stands for.
       expect(one.reads).toBeLessThanOrEqual(5 * 14 * one.spent);
-      expect(work(src(2, 20, 280), [rule]).spent).toBeLessThanOrEqual(2 * one.spent);
+      expect(work(src(2, 20, 280), [judge]).spent).toBeLessThanOrEqual(2 * one.spent);
       // With one storey's steps left, the others read no column, and say so.
-      const short = work(src(3, 20, 140), [rule], one.spent / 2);
+      const short = work(src(3, 20, 140), [judge], one.spent / 2);
       expect(short.found).toEqual([20, 0, 0]);
       expect(short.skips).toEqual([[], ["plan-budget"], ["plan-budget"]]);
       expect(short.spent).toBe(one.spent / 2);
@@ -571,7 +567,7 @@ describe("the work, as counts", () => {
     const of = <T>(kind: string) => ir!.elements.filter((e) => e.kind === kind) as T[];
     const facts = (left: number) => {
       const total = { left };
-      return furnitureSummaries(of("furniture"), ir!.walls, [], of("column"), total)[0]!.clear;
+      return furnitureSummaries(of("furniture"), ir!.walls, [], of("column"), total)[0]!.clear!;
     };
     const sides = { declared: 100, measured: 100 };
     expect(facts(6)).toEqual({ front: { declared: 550, measured: 200 }, sides });
@@ -593,13 +589,13 @@ describe("the work, as counts", () => {
         ${times(140, (i) => `wall partition thickness 4 { (0,${9000 + i * 8}) (6000,${9000 + i * 8}) }`)}
         ${times(fridges, () => "furniture fridge at (2000,1050) size 700x700 rotate 180")}`,
       );
-    const spent = (...a: Parameters<typeof src>) => work(src(...a), [furnClearance!]).spent;
+    const spent = (...a: Parameters<typeof src>) => work(src(...a), [furnClearance]).spent;
     // One more fridge: one more comparison with each of the four walls, for each sink of each storey.
     expect(spent(5, 9, 4) - spent(5, 8, 4)).toBe(2 * 5 * 4);
     // One more sink: the storey's walls once (288 reads, 14 to a step), its four walls, eight comparisons.
     expect(spent(6, 8, 4) - spent(5, 8, 4)).toBe(2 * (Math.ceil(288 / 14) + 4 + 8 * 4));
     expect(spent(5, 8, 4, 6)).toBe(3 * spent(5, 8, 4));
-    const short = work(src(5, 8, 4), [furnClearance!], 10);
+    const short = work(src(5, 8, 4), [furnClearance], 10);
     expect(short.found).toEqual([5, 5]);
     expect(short.skips).toEqual([["plan-budget"], ["plan-budget"]]);
   });
@@ -613,7 +609,7 @@ describe("the work, as counts", () => {
     );
     const filed = new Set<string>();
     const ctx = buildLintContext(resolvePlan(src).ir!, DEFAULT_RULESET, [], undefined, (r) => filed.add(r));
-    const { length } = furnClearance!.check(ctx);
+    const { length } = furnClearance.check(ctx);
     expect(length).toBeGreaterThan(0);
     expect(length).toBeLessThan(n / 2);
     expect([...filed]).toEqual(["front-budget"]);
@@ -625,10 +621,10 @@ describe("the work, as counts", () => {
       `wall id=w partition thickness 100 { (0,850) (6000,850) }\ndoor on w at 4500 width 800\n${sink}
       furniture fridge at (2000,1050) size 700x700 rotate 180\nfurniture wc at (5000,100) size 400x700`,
     );
-    const a = work(src, [furnClearance!, wcRule!]);
+    const a = work(src, [furnClearance, wcRule]);
     expect(a.spent).toBeGreaterThan(0);
-    expect(work(src, [wcRule!, furnClearance!]).spent).toBe(a.spent);
-    expect(work(src, [furnClearance!]).spent + work(src, [wcRule!]).spent).toBeGreaterThan(a.spent);
+    expect(work(src, [wcRule, furnClearance]).spent).toBe(a.spent);
+    expect(work(src, [furnClearance]).spent + work(src, [wcRule]).spent).toBeGreaterThan(a.spent);
   });
 
   it("refuses a suggested place once the columns could not be read", () => {
