@@ -539,6 +539,15 @@ describe("repair — a piece drawn into a column is reported", () => {
       expect(repair(room(quiet)).unresolved).toEqual([]);
   });
 
+  it("writes one note for a piece in many columns", () => {
+    const many = repair(
+      room("for i in 0..50 { column at (2500,1000) size 400x400 }\n  furniture desk at (2000,1000) size 800x800"),
+    );
+    expect(many.unresolved.map((u) => u.reason)).toEqual([
+      'overlaps column "c" and 50 more — repair moves no piece off a column; move it clear of the column, or make it smaller',
+    ]);
+  });
+
   it("says why for a scripted piece, and says it of a piece it did move", () => {
     const loop = repair(room("for i in 0..2 { furniture desk at (1250, 1000 + i * 1500) size 800x800 }"));
     expect(loop.unresolved).toHaveLength(1);

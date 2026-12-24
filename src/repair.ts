@@ -117,6 +117,7 @@ import { type BuildingContext, buildLintContext } from "./lint/context.js";
 import { canonicalFixture } from "./elements/fixtures-glyphs.js";
 import { isLoungeSeat, seatFrontWall, wallCutsOf } from "./lint/rules/furniture-relations.js";
 import { onStairZones, type StairZone, zoneReads } from "./lint/rules/stairs.js";
+import { PAIR_WARNING_STEPS, pairReads } from "./lint/plan-steps.js";
 import { lintStoreys } from "./lint/storeys.js";
 import {
   backsOntoWall,
@@ -1286,14 +1287,20 @@ function hardConflictsOf(
       const [p, q] = a.id < b.id ? [a.id, b.id] : [b.id, a.id];
       out.set(`overlap|${p}|${q}`, { refs: [p, q], would: (me) => `overlap "${me === p ? q : p}"` });
     }
-  for (const f of furniture)
-    if (!isUnderlay(f.category))
-      for (const c of columns)
-        if (intoColumn(rect(f), c))
-          out.set(`column|${c.column.id}|${f.id}`, {
-            refs: [f.id],
-            would: () => `push it into column "${c.column.id}"`,
-          });
+  // Each comparison and each pair kept is counted: a storey with more pairs than its allowance holds has
+  // none of them here, as lint stops at the same count.
+  const take = ownAllowance();
+  const drawn: Array<[RFurniture, RColumn]> = [];
+  let short = false;
+  for (const f of columns.length > 0 ? furniture : []) {
+    if (isUnderlay(f.category)) continue;
+    const hit = take(pairReads(columns.length)) ? columns.filter((c) => intoColumn(rect(f), c)) : null;
+    short = hit === null || !take(PAIR_WARNING_STEPS * hit.length);
+    if (short) break;
+    for (const c of hit!) drawn.push([f, c.column]);
+  }
+  for (const [f, c] of short ? [] : drawn)
+    out.set(`column|${c.id}|${f.id}`, { refs: [f.id], would: () => `push it into column "${c.id}"` });
   const segs = walls.flatMap((w) => segmentsOfWall(w));
   const openings = walls.flatMap((w) => w.openings);
   for (const f of furniture)
@@ -2700,13 +2707,16 @@ function repairStorey(
       [...doors, ...openingEls],
       ownAllowance(),
     ) ?? [];
+  const take = ownAllowance();
   for (const o of standing.length > 0 ? occupants : []) {
     if (isUnderlay(o.category)) continue;
+    if (!take(pairReads(standing.length))) break;
     const r = rectOfOccupant(o);
-    for (const id of new Set(standing.filter((p) => intoColumn(r, p)).map((p) => p.column.id)))
+    const [first, ...more] = new Set(standing.filter((p) => intoColumn(r, p)).map((p) => p.column));
+    if (first !== undefined)
       note(
         o.id,
-        `overlaps column "${id}" — ${o.blocked ?? "repair moves no piece off a column; move it clear of the column, or make it smaller"}`,
+        `overlaps column "${first.id}"${more.length > 0 ? ` and ${more.length} more` : ""} — ${o.blocked ?? "repair moves no piece off a column; move it clear of the column, or make it smaller"}`,
         spanOf(o.id, o.span),
       );
   }
