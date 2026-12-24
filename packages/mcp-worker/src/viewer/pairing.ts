@@ -70,6 +70,9 @@ export interface ResultFields {
 /** SHA-256 of some bytes; Web Crypto's `subtle.digest("SHA-256", …)` in a browser. */
 export type Digest = (bytes: Uint8Array<ArrayBuffer>) => Promise<ArrayBuffer>;
 
+/** The tool draws overlays in this order, whatever order they were listed in. */
+export const OVERLAY_ORDER: readonly string[] = ["circulation", "headroom", "woflv"];
+
 /**
  * The `source` call input in `args`; "plan-json" for a Plan JSON call, "two-inputs" when it passed
  * both (the tool then draws `plan_json`, `resolveSource` reading it first, while `source_hash`
@@ -83,8 +86,7 @@ export function readInput(args: Record<string, unknown> | undefined): CallInput 
     const format = typeof args.format === "string" ? args.format : "svg";
     const level = typeof args.level === "number" && Number.isInteger(args.level) ? { level: args.level } : {};
     const asked = Array.isArray(args.overlays) ? args.overlays : [args.overlay];
-    // The tool draws them in this order, whatever order they were listed in.
-    const overlays = ["circulation", "headroom", "woflv"].filter((o) => asked.includes(o));
+    const overlays = OVERLAY_ORDER.filter((o) => asked.includes(o));
     return { text: args.source, format, ...level, ...(overlays.length > 0 ? { overlays } : {}) };
   }
   if (pj !== null && typeof pj === "object" && !Array.isArray(pj)) return "plan-json";

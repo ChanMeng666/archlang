@@ -109,8 +109,9 @@ that chat product, if it accepts it, the plan's text for your next edit, with th
 it, a fingerprint of the text (its SHA-256), the storey and overlays drawn, and the product's own id
 for the call. **Cancel the choice** tells the product that you cancelled, and when. The card sends
 neither to us. Your browser tab keeps a record of the choice, not the plan: the fingerprint, the
-storey and overlays, and the time. Cancelling replaces it with the time you cancelled. The record
-belongs to that tab and never reaches our server.
+storey and overlays, and the time. Cancelling replaces that record with the time you cancelled
+unless another card recorded a later choice. The record belongs to that tab and never reaches
+our server.
 
 The only personal data it handles is the sender's IP address, used transiently as a rate-limit key
 and not stored by us. Its tools accept only plan text and a few drawing options. They never ask for
