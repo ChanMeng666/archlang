@@ -68,15 +68,25 @@ const UNREAD = "roof-over-storey-above-not-read";
 const UNRESOLVED = "roof-polygon-carry-unresolved";
 
 /** Refuse just the two-outline cut, including its general fallback. */
-function unresolvedPair(src: string) {
+function unresolvedPair(src: string, seam: number) {
   const original = slab.cutUnder;
+  const failed = new Set<string>();
   const cut = vi.spyOn(slab, "cutUnder").mockImplementation((area, roofs, mode) => {
-    if (roofs.length === 2 && (mode === "roof" || mode === "roof-opening")) return null;
+    // The cut for undrawn floor can also have two outlines. Fail only this pair of roof halves.
+    if (
+      roofs.length === 2 &&
+      (mode === "roof" || mode === "roof-opening") &&
+      roofs.every((r) => r.outer.some(([x]) => x === seam * 1000))
+    ) {
+      failed.add(mode);
+      return null;
+    }
     return original(area, roofs, mode);
   });
   try {
     const r = adaptPlan(src, { world: WORLD });
     if (!r.ok) throw new Error(r.refusal.message);
+    expect(failed).toEqual(new Set(["roof-opening", "roof"]));
     return r.scene;
   } finally {
     cut.mockRestore();
@@ -738,7 +748,7 @@ describe("several roof polygons over one room (RM9.465)", () => {
   });
 
   it("retains a proven union when removing a part cannot be verified", () => {
-    const scene = unresolvedPair(underRoofs(left, right, left));
+    const scene = unresolvedPair(underRoofs(left, right, left), 4500);
     expect(scene.levels[1]?.carried?.map((c) => c.roof)).toEqual([0, 1, 2]);
     expect(scene.meta.assumptions.filter((a) => a.rule === UNRESOLVED)).toMatchObject([
       { field: "coverage(L2)", value: { room: "attic", step: "removal" } },
@@ -954,7 +964,7 @@ describe("more roofs than one", () => {
     const near = `roof polygon (0,500) (2000,500) (2000,5500) (0,5500)
     roof polygon (2000,500) (4000,500) (4000,5500) (2000,5500)`;
     const src = storeys("", near);
-    const scene = unresolvedPair(src);
+    const scene = unresolvedPair(src, 2000);
     expect(scene.levels[2]?.carried?.map((c) => [c.level, c.outlinedRooms])).toEqual([[1, ["a"]]]);
     const mesh = buildMesh(scene);
     expect(mesh.assumptions.filter((a) => a.rule === UNRESOLVED)).toMatchObject([
