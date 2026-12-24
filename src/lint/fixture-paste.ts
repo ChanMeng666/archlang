@@ -45,7 +45,7 @@ import {
 import { diag, type Diagnostic } from "../diagnostics.js";
 import { chargeSteps, MAX_EVAL_STEPS } from "../expr.js";
 import { costedOverlapIndex, type GridBox } from "../geometry/grid-index.js";
-import type { FurnitureAnchor } from "../ast.js";
+import type { FurnitureAnchor, Point } from "../ast.js";
 import { canonicalFixture } from "../elements/fixtures-glyphs.js";
 import {
   cutPlaneLayer,
@@ -55,19 +55,22 @@ import {
   requiresWall,
 } from "../fixtures-catalog.js";
 import { doorLeaves, segmentsOfWall, type WallSegment } from "../geometry.js";
+import { type Arc, arcLength, arcSteps } from "../geometry/arc.js";
+import { arcOpeningVoid } from "../geometry/arc-band.js";
 import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
 import { pointInPolygon, RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { type BBox, doorLandingRect, rectOverlapAmounts, rectsOverlap } from "../geometry/rect.js";
 import { wallIntrusionDepth } from "../geometry/wall-intrusion.js";
-import type { RFurniture, RRoom } from "../ir.js";
+import type { RColumn, RFurniture, RRoom } from "../ir.js";
 import { fmt2 } from "../num-format.js";
 import { backEdgeOfDeg } from "../algebra/d4.js";
-import { clearStrips, polygonStandoff, type Strip, wallBody } from "../furniture-relation.js";
+import { hasColumnBox } from "../plugin-shape.js";
+import { clearStrips, clipToRect, polygonStandoff, type Strip, wallBody } from "../furniture-relation.js";
 import { clearancesClear, curvedNear, isWc, roomOf, wcWorld } from "./clearance-measure.js";
 import { wcZoneClear } from "./wc-front-zone.js";
 import type { LintContext } from "./context.js";
-import { drawStorey } from "./plan-steps.js";
+import { drawStorey, type StoreyAllowance, storeyAllowance } from "./plan-steps.js";
 import { frontGapMm, WALL_COLLISION_SLACK_MM } from "./measure.js";
 
 export { WALL_COLLISION_SLACK_MM } from "./measure.js";
@@ -205,8 +208,45 @@ const FIXED_PIECES = new Set([
 type FrontOf = Pick<RFurniture, "at" | "size" | "rotate" | "category">;
 
 /** Only an offset trial supplies a meter. Its front checks can share cached wall facts
- *  with other placements on the storey, so pay for those scans on a miss. */
-type PlacementContext = LintContext & { payPlacement?: (steps: number) => void };
+ *  with other placements on the storey, so pay for those scans on a miss. `W_FURN_CLEARANCE` hands in
+ *  its own `frontAllowance` ({@link takeFront}). */
+type PlacementContext = LintContext & { payPlacement?: (steps: number) => void; frontAllowance?: StoreyAllowance };
+
+/** The allowance of the suggested positions a storey's rules try with no meter of their own, kept by the
+ *  storey's walls, which every copy of its context shares. */
+const TRIAL_ALLOWANCE = new WeakMap<readonly WallSegment[], StoreyAllowance>();
+function trialAllowance(ctx: LintContext): StoreyAllowance {
+  let allowance = TRIAL_ALLOWANCE.get(ctx.wallSegs);
+  if (!allowance) {
+    allowance = storeyAllowance(ctx.building.planSteps);
+    TRIAL_ALLOWANCE.set(ctx.wallSegs, allowance);
+  }
+  return allowance;
+}
+
+/**
+ * Take the steps the columns and walls in front of a fixture cost, before they are read: off the offset
+ * trial's meter, else off a storey's allowance, which draws on the plan's total too. False when it is
+ * short: a caller then reads no column, or no wall between a fixture and an appliance. The rule
+ * files that itself; for a suggested position `hint-budget` is filed here and {@link placementClear} refuses.
+ */
+function takeFront(ctx: PlacementContext, steps: number): boolean {
+  if (ctx.payPlacement) {
+    ctx.payPlacement(steps);
+    return true;
+  }
+  if (ctx.frontAllowance) return ctx.frontAllowance.take(steps);
+  if (trialAllowance(ctx).take(steps)) return true;
+  ctx.skip("hint-budget");
+  return false;
+}
+/** Whether that allowance has refused a read: every later one on the storey then goes unread too. */
+const frontSpent = (ctx: PlacementContext): boolean =>
+  !ctx.payPlacement && (ctx.frontAllowance ?? trialAllowance(ctx)).refused.size > 0;
+/** Whether the storey's suggested positions can no longer be checked: each is refused, and the hint must
+ *  say it was not verified, never that there is no room. */
+export const placementsSpent = (ctx: LintContext): boolean => trialAllowance(ctx).refused.size > 0;
+const readSteps = (reads: number): number => Math.ceil(reads / RING_READS_PER_STEP);
 
 /** What the walls say of one piece, read once per piece and storey: {@link inFront} asks for
  *  every pair of pieces, and a walk of the walls per pair would grow as pieces squared times walls. */
@@ -215,6 +255,21 @@ interface WallFacts {
   ahead?: number | "curved";
   backed?: ReturnType<typeof wallBackedEdges>;
   misturned?: boolean;
+  /** The walls {@link screened} reads (`"many"`: more than {@link MAX_SCREEN_WALLS}). */
+  screen?: readonly ScreenBody[] | "many";
+}
+
+/** The most walls, straight and curved, {@link screened} compares one appliance with. Past it, no wall
+ *  is read as standing between the two. */
+export const MAX_SCREEN_WALLS = 8;
+
+/** A wall body in one fixture's front, or a piece of a curved one: its corners, as distances ahead of
+ *  the face and across it, with the nearest of the first. */
+interface ScreenBody {
+  ahead: number[];
+  across: number[];
+  near: number;
+  curved: boolean;
 }
 const WALL_FACTS = new WeakMap<readonly WallSegment[], WeakMap<FrontOf, WallFacts>>();
 function wallFacts(ctx: LintContext, f: FrontOf): WallFacts {
@@ -247,6 +302,179 @@ function wallAhead(ctx: PlacementContext, f: FrontOf): number | "curved" {
   }
   facts.ahead = curvedNear(ctx.wallSegs, [line]) ? "curved" : ahead;
   return facts.ahead;
+}
+
+/** The ids of the `status demolish` walls of a storey, kept by its segments. */
+const DEMOLISHED = new WeakMap<readonly WallSegment[], ReadonlySet<string>>();
+/** Thrown inside {@link screenOf} when the allowance is short, so a half-made wall cut is never kept. */
+const UNREAD = new Error("the front allowance is short");
+
+/** The parts of a curved wall that its doorways and cased openings leave, as shares of its sweep. */
+function solidOfArc(
+  ctx: LintContext,
+  seg: WallSegment & { arc: Arc },
+  pay: (steps: number) => void,
+): [number, number][] {
+  const { arc, thickness } = seg;
+  pay(ctx.doors.length + ctx.openings.length);
+  const len = arcLength(arc);
+  const voids: [number, number][] = [];
+  for (const { at, width } of [...ctx.doors, ...ctx.openings]) {
+    const cut = arcOpeningVoid(arc, at, width, thickness);
+    if (!cut) continue;
+    const [lo, hi] = [cut[0] / len, cut[1] / len];
+    voids.push([lo, hi]);
+    // On a full circle an opening can run past the point where the sweep starts and ends.
+    if (Math.abs(arc.sweep) >= 2 * Math.PI - VERTEX_EPS) voids.push([lo - 1, hi - 1], [lo + 1, hi + 1]);
+  }
+  pay(voids.length * Math.ceil(Math.log2(voids.length + 1)));
+  voids.sort((p, q) => p[0] - q[0]);
+  const solid: [number, number][] = [];
+  let from = 0;
+  for (const [lo, hi] of voids) {
+    if (lo > from) solid.push([from, Math.min(lo, 1)]);
+    from = Math.max(from, hi);
+    if (from >= 1) return solid;
+  }
+  solid.push([from, 1]);
+  return solid;
+}
+
+/** The walls that stand in the front of `f`: doorways and cased openings cut out, as beside a WC, and
+ *  a `status demolish` wall left out, since it screens nothing once it is gone. A curved wall is read as
+ *  the chords' quads of what its doorways leave ({@link solidOfArc}), each drawn out to hold its whole
+ *  piece of the band. */
+function screenOf(ctx: PlacementContext, f: FrontOf): readonly ScreenBody[] | "many" | "unread" {
+  const pay = (steps: number): void => {
+    if (!takeFront(ctx, steps)) throw UNREAD;
+  };
+  try {
+    // With a meter, the cut reads its openings off an index. The first rule that needs the cut pays for it.
+    const { segments } = wcWorld([], ctx, pay);
+    let gone = DEMOLISHED.get(ctx.wallSegs);
+    if (!gone) {
+      pay(ctx.ir.walls.length);
+      gone = new Set(ctx.ir.walls.filter((w) => w.status === "demolish").map((w) => w.id));
+      DEMOLISHED.set(ctx.wallSegs, gone);
+    }
+    pay(readSteps(segments.length + ctx.wallSegs.length));
+    const [front] = clearStrips(rectOf(f), f.rotate, "front", frontClearanceMm(f.category));
+    const { u, face } = front!;
+    const zone = frontClearanceRect(f, front!.depth);
+    const out: ScreenBody[] = [];
+    let walls = 0;
+    const add = (body: Point[], curved: boolean): boolean => {
+      const poly = clipToRect(body, zone);
+      if (poly.length < 3) return false;
+      const ahead = poly.map((p) => (u.x !== 0 ? (p.x - face) * u.x : (p.y - face) * u.y));
+      const across = poly.map((p) => (u.x !== 0 ? p.y : p.x));
+      out.push({ ahead, across, near: Math.min(...ahead), curved });
+      return true;
+    };
+    for (const seg of segments) {
+      const { a, b, thickness: t } = seg;
+      if (Math.max(a.x, b.x) + t < zone.x || Math.min(a.x, b.x) - t > zone.x + zone.w) continue;
+      if (Math.max(a.y, b.y) + t < zone.y || Math.min(a.y, b.y) - t > zone.y + zone.h) continue;
+      if (gone.has(seg.wallId)) continue;
+      pay(1);
+      if (add(wallBody(seg) ?? [], false) && ++walls > MAX_SCREEN_WALLS) return "many";
+    }
+    for (const seg of ctx.wallSegs) {
+      if (!seg.arc || gone.has(seg.wallId)) continue;
+      const { center: c, r, start, sweep } = seg.arc;
+      const far = r + seg.thickness;
+      if (c.x + far < zone.x || c.x - far > zone.x + zone.w) continue;
+      if (c.y + far < zone.y || c.y - far > zone.y + zone.h) continue;
+      const n = arcSteps(seg.arc);
+      pay(n);
+      const inner = Math.max(0, r - seg.thickness / 2);
+      const at = (share: number, d: number): Point => {
+        const th = start + sweep * share;
+        return { x: c.x + d * Math.cos(th), y: c.y + d * Math.sin(th) };
+      };
+      let meets = false;
+      for (const [from, to] of solidOfArc(ctx, { ...seg, arc: seg.arc }, pay)) {
+        const chords = Math.ceil(n * (to - from));
+        const step = (to - from) / chords;
+        const outer = (r + seg.thickness / 2) / Math.cos((sweep * step) / 2);
+        for (let i = 0; i < chords; i++) {
+          const s = from + i * step;
+          const e = s + step;
+          if (add([at(s, outer), at(e, outer), at(e, inner), at(s, inner)], true)) meets = true;
+        }
+      }
+      if (meets && ++walls > MAX_SCREEN_WALLS) return "many";
+    }
+    return out;
+  } catch (e) {
+    if (e === UNREAD) return "unread";
+    throw e;
+  }
+}
+
+/** Whether the spans leave no more than a 1 mm seam open between `lo` and `hi`, as in {@link rectsOverlap}. */
+function spansCover(spans: [number, number][], lo: number, hi: number): boolean {
+  spans.sort((p, q) => p[0] - q[0]);
+  let reach = lo;
+  for (const [a, b] of spans) {
+    if (a > reach + 1) break;
+    reach = Math.max(reach, b);
+  }
+  return reach >= hi - 1;
+}
+
+/**
+ * Whether walls stand between the face of `f` and a thing `gap` ahead of it, over the whole stretch
+ * `lo`..`hi` of the front that it covers: then it is in another room, and leaves the fixture's front as
+ * it was. A wall that covers only part of the stretch, or one with a doorway there, leaves the rest
+ * open. `"curved"` when only curved walls, with the straight ones, could cover it all: which side of a
+ * curved wall the thing is on is not measured. `"many"` past {@link MAX_SCREEN_WALLS}, `"unread"` when
+ * the allowance is short.
+ */
+function screened(
+  ctx: PlacementContext,
+  f: FrontOf,
+  gap: number,
+  lo: number,
+  hi: number,
+): boolean | "curved" | "many" | "unread" {
+  if (gap <= VERTEX_EPS) return false;
+  if (frontSpent(ctx)) return "unread";
+  const facts = wallFacts(ctx, f);
+  if (facts.screen === undefined) {
+    const read = screenOf(ctx, f);
+    if (read === "unread") return read;
+    facts.screen = read;
+  }
+  const { screen } = facts;
+  if (screen === "many") return screen;
+  if (screen.length === 0) return false;
+  if (!takeFront(ctx, screen.length)) return "unread";
+  const straight: [number, number][] = [];
+  const curved: [number, number][] = [];
+  for (const body of screen) {
+    const { ahead, across } = body;
+    if (body.near >= gap - VERTEX_EPS) continue;
+    // Only the part of the wall nearer than the thing is between the two.
+    let from = Infinity;
+    let to = -Infinity;
+    for (let i = 0; i < ahead.length; i++) {
+      const j = (i + 1) % ahead.length;
+      const d = ahead[i]!;
+      const e = ahead[j]!;
+      if (d <= gap) {
+        from = Math.min(from, across[i]!);
+        to = Math.max(to, across[i]!);
+      }
+      if (d <= gap === e <= gap) continue;
+      const at = across[i]! + ((across[j]! - across[i]!) * (gap - d)) / (e - d);
+      from = Math.min(from, at);
+      to = Math.max(to, at);
+    }
+    if (to > lo && from < hi) (body.curved ? curved : straight).push([from, to]);
+  }
+  if (spansCover(straight, lo, hi)) return true;
+  return curved.length > 0 && spansCover([...straight, ...curved], lo, hi) ? "curved" : false;
 }
 
 /** The edges of a piece that stand on a wall. */
@@ -288,7 +516,7 @@ function unturnedRun(ctx: LintContext, f: FrontOf, g: FrontOf): boolean {
 
 /** A fixed piece standing nearer than a body's depth in front of a sink, basin or WC, and the
  *  stretch it covers across the front. Whether it blocks depends on its neighbours. */
-interface Near<T extends FrontOf> {
+interface Near<T> {
   piece: T;
   lo: number;
   hi: number;
@@ -301,7 +529,8 @@ interface Near<T extends FrontOf> {
  * Across the front, use the 1 mm tolerance of rectsOverlap so butted units stay clear. In depth,
  * even a 1 mm shortfall matters: ignore only floating-point noise there.
  *
- * In front of a sink, basin or WC an appliance blocks as soon as it enters the strip. Another
+ * In front of a sink, basin or WC an appliance blocks as soon as it enters the strip, unless walls
+ * stand between the two ({@link screened}, card RM9.470). Another
  * sanitary fixture or a worktop often does so in a compact room and leaves the fixture usable from
  * the side, so it counts only where it leaves less than a body's depth with no wall between the two
  * (card RM9.438). A piece never turned to its wall is left to its own warning ({@link misturned},
@@ -325,7 +554,15 @@ function inFront<T extends FrontOf>(
   const upright = facesUpright(f);
   if (!(upright ? ox > 1 && oy > VERTEX_EPS : oy > 1 && ox > VERTEX_EPS)) return false;
   const family = canonicalFixture(category) ?? category;
-  if (WALL_APPLIANCES.has(family)) return true;
+  if (WALL_APPLIANCES.has(family)) {
+    const gap = frontGapMm(rectOf(f), zone, rect, clear);
+    const lo = upright ? Math.max(zone.x, rect.x) : Math.max(zone.y, rect.y);
+    const between = screened(ctx, f, gap, lo, lo + (upright ? ox : oy));
+    if (between !== "curved") return between !== true;
+    onCurve?.();
+    // A suggested position has no report to file the reason in, so it is refused.
+    return onCurve === undefined;
+  }
   const body = ctx.rules.frontBodyDepthMm;
   if (body === null || !FIXED_PIECES.has(family)) return false;
   const gap = frontGapMm(rectOf(f), zone, rect, clear);
@@ -335,6 +572,63 @@ function inFront<T extends FrontOf>(
   if (wall === "curved" || wall < gap) return false;
   const lo = upright ? rect.x : rect.y;
   return { piece: g, lo, hi: lo + (upright ? rect.w : rect.h) };
+}
+
+/**
+ * The columns that stand in the front of `f` as fixed pieces do (card RM9.377): each leaves less than a
+ * body's depth, at a sink, basin or WC. One that walls cover over its whole width, or that is built into
+ * them, takes nothing the walls had left. One that reaches no further than those before it, and is
+ * no nearer at the middle, changes nothing and is passed over. None are read when the allowance is short.
+ */
+function columnsInFront(ctx: PlacementContext, f: FrontOf, clear: number, onCurve?: () => void): Near<RColumn>[] {
+  const body = ctx.rules.frontBodyDepthMm;
+  const near: Near<RColumn>[] = [];
+  if (body === null || ctx.columns.length === 0 || !checksAppliances(f.category)) return near;
+  if (!takeFront(ctx, readSteps(ctx.columns.length))) return near;
+  const [front] = clearStrips(rectOf(f), f.rotate, "front", clear);
+  const { u, face } = front!;
+  const zone = frontClearanceRect(f, clear);
+  const x = u.x !== 0;
+  const sign = x ? u.x : u.y;
+  const { lo: left, hi: right } = front!;
+  // What the columns found so far give the front: how far they reach from each side ({@link Reach}), and the
+  // nearest at its middle.
+  const middle = middleOf(f);
+  const reach: Reach = { hi: -Infinity, lo: Infinity };
+  let nearest = Infinity;
+  for (const column of ctx.columns) {
+    const { at, size } = column;
+    if (!at || !size) continue; // a plugin's column may have neither; hasColumnBox below reads them whole
+    const from = x ? at.x : at.y;
+    const to = from + (x ? size.w : size.h);
+    const ahead = Math.max(0, sign > 0 ? from - face : face - to);
+    if (!(ahead < body)) continue;
+    const lo = x ? at.y : at.x;
+    const hi = lo + (x ? size.h : size.w);
+    const further = (lo < middle.from && hi > reach.hi) || (hi > middle.to && lo < reach.lo);
+    if (!further && (ahead >= nearest || !atMiddle({ lo, hi }, middle.mid))) continue;
+    if (!(Math.min(hi, right) - Math.max(lo, left) > 1)) continue;
+    if (!(Math.min(sign > 0 ? to - face : face - from, clear) - ahead > VERTEX_EPS) || !hasColumnBox(column)) continue;
+    const gap = frontGapMm(rectOf(f), zone, rectOf(column), clear);
+    if (gap >= body - VERTEX_EPS) continue;
+    if (wallFacts(ctx, f).misturned === undefined && !ctx.payPlacement && !takeFront(ctx, ctx.wallSegs.length)) break;
+    if (misturned(ctx, f)) break;
+    // A wall at the column's own face counts: the column is built into it.
+    const hidden = screened(ctx, f, gap + 2 * VERTEX_EPS, Math.max(lo, front!.lo), Math.min(hi, front!.hi));
+    if (hidden === "curved") onCurve?.();
+    if (hidden === true || hidden === "curved" || hidden === "unread") continue;
+    if (hidden === "many") {
+      if (wallFacts(ctx, f).ahead === undefined && !ctx.payPlacement && !takeFront(ctx, 2 * ctx.wallSegs.length)) break;
+      const wall = wallAhead(ctx, f);
+      if (wall === "curved") onCurve?.();
+      if (wall === "curved" || wall <= gap + VERTEX_EPS) continue;
+    }
+    near.push({ piece: column, lo, hi });
+    if (lo < middle.from) reach.hi = Math.max(reach.hi, hi);
+    if (hi > middle.to) reach.lo = Math.min(reach.lo, lo);
+    if (atMiddle({ lo, hi }, middle.mid)) nearest = Math.min(nearest, gap);
+  }
+  return near;
 }
 
 /** Whether the front of `f` runs across the page. */
@@ -361,7 +655,7 @@ interface Reach {
   lo: number;
 }
 
-const reachOf = (near: readonly Near<FrontOf>[], { from, to }: { from: number; to: number }): Reach => {
+const reachOf = (near: readonly Near<unknown>[], { from, to }: { from: number; to: number }): Reach => {
   const reach: Reach = { hi: -Infinity, lo: Infinity };
   for (const n of near) {
     if (n.lo < from) reach.hi = Math.max(reach.hi, n.hi);
@@ -375,10 +669,10 @@ const reachOf = (near: readonly Near<FrontOf>[], { from, to }: { from: number; t
 const meets = ({ hi, lo }: Reach): boolean => lo <= hi + 1;
 
 /** Whether a piece stands at the middle, to the same 1 mm: one that does is part of what covers it. */
-const atMiddle = (n: Near<FrontOf>, mid: number): boolean => n.lo <= mid + 1 && n.hi >= mid - 1;
+const atMiddle = (n: { lo: number; hi: number }, mid: number): boolean => n.lo <= mid + 1 && n.hi >= mid - 1;
 
 /** The pieces of `near` that together cover the middle of the front of `f`. */
-function acrossMiddle<T extends FrontOf>(f: FrontOf, near: readonly Near<T>[]): T[] {
+function acrossMiddle<T>(f: FrontOf, near: readonly Near<T>[]): T[] {
   const middle = middleOf(f);
   return meets(reachOf(near, middle)) ? near.filter((n) => atMiddle(n, middle.mid)).map((n) => n.piece) : [];
 }
@@ -387,8 +681,8 @@ function acrossMiddle<T extends FrontOf>(f: FrontOf, near: readonly Near<T>[]): 
  *  furniture list. Each side keeps its two furthest pieces, so the reach without any one of them is
  *  read off, not measured again: {@link placementClear} asks for every position of a moved piece. */
 interface Standing {
-  hi: Near<FrontOf>[];
-  lo: Near<FrontOf>[];
+  hi: Near<FrontOf | RColumn>[];
+  lo: Near<FrontOf | RColumn>[];
 }
 const STANDING = new WeakMap<readonly RFurniture[], WeakMap<FrontOf, Standing>>();
 function standingBefore(ctx: PlacementContext, f: RFurniture, clear: number): Standing {
@@ -402,12 +696,15 @@ function standingBefore(ctx: PlacementContext, f: RFurniture, clear: number): St
     ctx.payPlacement?.(ctx.furniture.length);
     s = { hi: [], lo: [] };
     const { from, to } = middleOf(f);
+    const add = (n: Near<FrontOf | RColumn>, at: Standing): void => {
+      if (n.lo < from) at.hi = [...at.hi, n].sort((a, b) => b.hi - a.hi).slice(0, 2);
+      if (n.hi > to) at.lo = [...at.lo, n].sort((a, b) => a.lo - b.lo).slice(0, 2);
+    };
     for (const g of ctx.furniture) {
       const how = g !== f && inFront(ctx, f, clear, g);
-      if (typeof how === "boolean") continue;
-      if (how.lo < from) s.hi = [...s.hi, how].sort((a, b) => b.hi - a.hi).slice(0, 2);
-      if (how.hi > to) s.lo = [...s.lo, how].sort((a, b) => a.lo - b.lo).slice(0, 2);
+      if (typeof how !== "boolean") add(how, s);
     }
+    for (const n of columnsInFront(ctx, f, clear)) add(n, s);
     byFront.set(f, s);
   }
   return s;
@@ -419,7 +716,7 @@ function closesFront(ctx: LintContext, f: RFurniture, clear: number, n: Near<Fro
   const middle = middleOf(f);
   if (!atMiddle(n, middle.mid)) return false;
   const { hi, lo } = standingBefore(ctx, f, clear);
-  const stays = (m: Near<FrontOf>) => m.piece !== self;
+  const stays = (m: Near<FrontOf | RColumn>) => m.piece !== self;
   return meets(reachOf([n, ...[hi.find(stays), lo.find(stays)].filter((m) => m !== undefined)], middle));
 }
 
@@ -436,23 +733,40 @@ export function blocksFrontAt(
   return typeof how === "boolean" ? how : closesFront(ctx, f, clear, how, self);
 }
 
-/** The pieces among `others` that block the front of `f`, `clear` deep, in the order given. */
+/** The pieces among `others`, then the storey's columns, that block the front of `f`, `clear` deep,
+ *  each in the order given. A column that adds nothing to those before it ({@link columnsInFront}) is not listed. */
 export function frontBlockers<T extends FrontOf>(
-  ctx: LintContext,
+  ctx: PlacementContext,
   f: FrontOf,
   clear: number,
   others: readonly T[],
   onCurve?: () => void,
-): T[] {
-  const blocks = new Set<T>();
-  const near: Near<T>[] = [];
+): (T | RColumn)[] {
+  const blocks = new Set<T | RColumn>();
+  const near: Near<T | RColumn>[] = [];
   for (const g of others) {
     const how = inFront(ctx, f, clear, g, onCurve);
     if (how === true) blocks.add(g);
     else if (how !== false) near.push(how);
   }
+  const columns = columnsInFront(ctx, f, clear, onCurve);
+  near.push(...columns);
   for (const g of acrossMiddle(f, near)) blocks.add(g);
-  return others.filter((g) => blocks.has(g));
+  return [...others.filter((g) => blocks.has(g)), ...columns.map((n) => n.piece).filter((c) => blocks.has(c))];
+}
+
+/** Whether the front of `f` is open once `g`, one of the `pieces` {@link frontBlockers} found, is moved
+ *  out of it: neither the others nor a column close it alone. False too when the allowance is short. */
+export function opensWithout<T extends FrontOf>(
+  ctx: PlacementContext,
+  f: FrontOf,
+  clear: number,
+  pieces: readonly T[],
+  g: T,
+): boolean {
+  if (!takeFront(ctx, pieces.length)) return false;
+  const rest = pieces.filter((o) => o !== g);
+  return frontBlockers(ctx, f, clear, rest).length === 0 && !ctx.frontAllowance?.refused.size;
 }
 
 /**
@@ -460,10 +774,11 @@ export function frontBlockers<T extends FrontOf>(
  * the placement lint rules measure — the terms `W_FURNITURE_WALL_COLLISION`,
  * `W_FURNITURE_OVERLAP`, `W_SWING_OBSTRUCTED`, `W_DOORWAY_BLOCKED`, `W_FURN_CLEARANCE` (both
  * ways), `W_WC_SIDE_CLEARANCE` (both ways), `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW` and
- * `W_HOB_FRIDGE_GAP` (both ways) test? `self` is the piece being moved, left out of its own overlap test. Room
- * containment and wall backing are the caller's, because only the caller knows which room
- * and which edge it means. Shared by this module's paste and the wall-collision `offset` hint,
- * so neither quotes a position that trades its warning for another.
+ * `W_HOB_FRIDGE_GAP` (both ways) test, and off every column? `self` is the piece being moved, left
+ * out of its own overlap test. Room containment and wall backing are the caller's, because only the
+ * caller knows which room and which edge it means. Shared by this module's paste and the wall-collision
+ * `offset` hint, so neither quotes a position that trades its warning for another. False once the
+ * columns and walls in front could not all be read ({@link takeFront}).
  */
 export function placementClear(
   ctx: PlacementContext,
@@ -473,12 +788,18 @@ export function placementClear(
   self?: RFurniture,
 ): boolean {
   const pay = ctx.payPlacement;
+  if (!pay && placementsSpent(ctx)) {
+    ctx.skip("hint-budget");
+    return false;
+  }
   for (const s of ctx.wallSegs) {
     if (wallIntrusionDepth(fr, s, ctx.wallOpenings, pay) > WALL_COLLISION_SLACK_MM) return false;
   }
   pay?.(ctx.furniture.length);
   const others = ctx.furniture.filter((f) => f !== self);
   if (others.some((f) => rectsOverlap(fr, rectOf(f)))) return false;
+  if (ctx.columns.length > 0 && !takeFront(ctx, readSteps(ctx.columns.length))) return false;
+  if (ctx.columns.some((c) => hasColumnBox(c) && rectsOverlap(fr, rectOf(c)))) return false;
   for (const d of ctx.doors) {
     pay?.(1);
     if (doorLeaves(d).some((s) => sectorIntersectsRect(s, fr, ctx.rules.swingClearanceMm))) return false;
@@ -506,6 +827,7 @@ export function placementClear(
     const c = frontClearanceMm(f.category);
     if (c > 0 && blocksFrontAt(ctx, f, c, piece, self)) return false;
   }
+  if (!pay && placementsSpent(ctx)) return false; // refused just now, and filed there
   // The clearance family (PS2.11a/b/e, PS2.46): a WC's sides, a piece beside a WC, a tall unit or a
   // hob over a window, a hob with a tall unit beside it.
   return clearancesClear(ctx, fr, category, rotate, self, pay);
@@ -647,7 +969,7 @@ export function pasteFixture(
         }
       }
     }
-    return { failure: walled ? "no-room" : "no-wall" };
+    return { failure: !walled ? "no-wall" : placementsSpent(ctx) ? "unverified" : "no-room" };
   }
 
   // A ring of the room's own: its `poly` (a polygon's vertices, a circle's or an arc-edged room's
@@ -705,6 +1027,7 @@ export function pasteFixture(
       if (g > 0 && fits(exact, edge)) offGrid = true;
     }
   }
+  if (walled && placementsSpent(ctx)) return { failure: "unverified" };
   return { failure: offGrid ? "grid-offset" : walled ? "no-room" : "no-wall" };
 }
 

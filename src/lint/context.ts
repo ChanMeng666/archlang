@@ -18,7 +18,18 @@ import type { StairArrival, StairUnderRoof, StairUnderRoofOmitted } from "../ana
 import { arrivalWays, entranceInputs, mainEntranceOf, walkAccessGraph, walkWays } from "../analyze/entrance.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { segmentsOfWall, type WallSegment } from "../geometry.js";
-import type { RDoor, RFurniture, ROpening, RRoom, RStair, RVoid, RWindow, ResolvedLevel, ResolvedPlan } from "../ir.js";
+import type {
+  RColumn,
+  RDoor,
+  RFurniture,
+  ROpening,
+  RRoom,
+  RStair,
+  RVoid,
+  RWindow,
+  ResolvedLevel,
+  ResolvedPlan,
+} from "../ir.js";
 import type { Runtime } from "../registry.js";
 import { type ArrivingRun, type RVertical, type VerticalConnection, verticalsOf } from "../vertical.js";
 import type { DwellingReading } from "../analyze/dwelling.js";
@@ -195,6 +206,9 @@ export interface LintContext {
   windows: RWindow[];
   openings: ROpening[];
   furniture: RFurniture[];
+  /** Every column on this storey, in source order. One a plugin draws may have no `size`
+   *  (`hasColumnBox`): a rule that measures columns passes it over and files `unsized-column`. */
+  columns: RColumn[];
   /** Vertical-circulation runs on this storey, in source order. */
   verticals: RVertical[];
   /** Floor voids on this storey — circulation obstacles, in source order, each as the
@@ -389,6 +403,7 @@ export function buildLintContext(
   const windows = ir.elements.filter((e): e is RWindow => e.kind === "window");
   const openings = ir.elements.filter((e): e is ROpening => e.kind === "opening");
   const furniture = ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
+  const columns = ir.elements.filter((e): e is RColumn => e.kind === "column");
   let accessMemo: AccessGraph | null = null;
   let waysMemo: {
     fact: MainEntranceFact | null;
@@ -452,6 +467,7 @@ export function buildLintContext(
     windows,
     openings,
     furniture,
+    columns,
     verticals: verticalsOf(ir),
     voids: ir.elements.filter((e): e is RVoid => e.kind === "void").flatMap(voidPieces),
     building,

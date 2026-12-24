@@ -17,11 +17,13 @@
 import type { Point } from "./ast.js";
 import { backEdgeOfDeg } from "./algebra/d4.js";
 import { doorLeaves, segmentsOfWall, type DoorSwing, type WallSegment } from "./geometry.js";
-import type { RDoor, RFurniture, RWall } from "./ir.js";
+import type { RColumn, RDoor, RFurniture, RWall } from "./ir.js";
 import { solidFurniture } from "./fixtures-catalog.js";
 import type { BBox } from "./geometry/rect.js";
-import { polygonSignedArea2, rectRing } from "./geometry/polygon.js";
+import { polygonSignedArea2, rectRing, RING_READS_PER_STEP } from "./geometry/polygon.js";
+import type { StepStop, StoreyAllowance } from "./lint/plan-steps.js";
 import type { RectEdge } from "./fixture-orientation.js";
+import { hasColumnBox } from "./plugin-shape.js";
 
 /** The four quarter-turns, the only output `facing` has (D4's rotations). */
 export const TURNS = [0, 90, 180, 270] as const;
@@ -313,15 +315,31 @@ export interface ClearWorld {
   swings: readonly { door: RDoor; swing: DoorSwing }[];
 }
 
-/** The obstacle world of one storey's IR. */
+/** What a DECLARED zone is measured against: a {@link ClearWorld} and the storey's columns. The
+ *  rules that build a plain `ClearWorld` (a WC's sides, a hob's landing) read no column. */
+export interface DeclaredWorld extends ClearWorld {
+  columns: readonly RColumn[];
+}
+
+/** A thing that can stand in a declared zone. */
+export type DeclaredObstacle = Obstacle | { kind: "column"; column: RColumn };
+
+/** The obstacle world of one storey's IR. A column a plugin draws with no `size` is left out: there
+ *  is no rectangle to measure, and lint files `unsized-column`. */
 export function clearWorldOf(
   furniture: readonly RFurniture[],
   walls: readonly RWall[],
   doors: readonly RDoor[],
-): ClearWorld {
+  columns: readonly RColumn[],
+): DeclaredWorld {
   const swings: { door: RDoor; swing: DoorSwing }[] = [];
   for (const d of doors) for (const s of doorLeaves(d)) swings.push({ door: d, swing: s });
-  return { furniture: solidFurniture(furniture), segments: walls.flatMap((w) => segmentsOfWall(w)), swings };
+  return {
+    furniture: solidFurniture(furniture),
+    segments: walls.flatMap((w) => segmentsOfWall(w)),
+    swings,
+    columns: columns.filter(hasColumnBox),
+  };
 }
 
 /** The clear depth of one strip, capped at its declared depth and floored at 0. */
@@ -362,14 +380,56 @@ export function measureStripWithNext(s: Strip, world: ClearWorld, self: RFurnitu
   return { measured: best, by, next };
 }
 
-/** The measured clear depth of a declared zone of `f`: the smallest of its strips (both
- *  sides for `sides`), and what set it. */
-export function measureClear(f: RFurniture, zone: "front" | "sides", depth: number, world: ClearWorld): ClearMeasure {
-  const rect = { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h };
-  let out: ClearMeasure | undefined;
-  for (const s of clearStrips(rect, f.rotate, zone, depth)) {
-    const m = measureStrip(s, world, f);
-    if (out === undefined || m.measured < out.measured) out = m;
+/** The nearest column inside the strip and nearer than `than`, with how far it stands from the strip's
+ *  face: what {@link polygonStandoff} gives for its rectangle, by plain comparisons and no polygon. */
+function nearestColumn(
+  s: Strip,
+  columns: readonly RColumn[],
+  than: number,
+): { measured: number; column: RColumn } | null {
+  const { face, lo, hi, depth, u } = s;
+  const x = u.x !== 0;
+  const sign = x ? u.x : u.y;
+  let measured = than;
+  let found: RColumn | null = null;
+  for (const column of columns) {
+    const { at, size } = column;
+    const from = x ? at.x : at.y;
+    const to = from + (x ? size.w : size.h);
+    const near = Math.max(0, sign > 0 ? from - face : face - to);
+    if (near >= measured) continue;
+    const across = x ? at.y : at.x;
+    const w = Math.min(across + (x ? size.h : size.w), hi) - Math.max(across, lo);
+    const d = Math.min(sign > 0 ? to - face : face - from, depth) - near;
+    if (w <= 0 || d <= 0 || 2 * w * d <= 1e-9) continue;
+    measured = near;
+    found = column;
   }
-  return out!;
+  return found && { measured, column: found };
+}
+
+/** The measured clear depth of a declared zone of `f`: the smallest of its strips (both
+ *  sides for `sides`), and what set it. The columns are read only when `allowance` has the steps for
+ *  them; when it is short `columnsOmitted` says which count was, and the depth is the one to everything else. */
+export function measureClear(
+  f: RFurniture,
+  zone: "front" | "sides",
+  depth: number,
+  world: DeclaredWorld,
+  allowance: Pick<StoreyAllowance, "take" | "stop">,
+): { measured: number; by: DeclaredObstacle | null; columnsOmitted?: StepStop } {
+  const rect = { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h };
+  let out: { measured: number; by: DeclaredObstacle | null } | undefined;
+  const strips = clearStrips(rect, f.rotate, zone, depth);
+  const reads = strips.length * world.columns.length;
+  const readable = reads === 0 || allowance.take(Math.ceil(reads / RING_READS_PER_STEP));
+  for (const s of strips) {
+    let m: { measured: number; by: DeclaredObstacle | null } = measureStrip(s, world, f);
+    const nearer = readable ? nearestColumn(s, world.columns, m.measured) : null;
+    if (nearer) m = { measured: nearer.measured, by: { kind: "column", column: nearer.column } };
+    // A column is named only when it stands nearer than everything else, on this side and the other.
+    const tie = m.measured === out?.measured && out.by?.kind === "column" && m.by !== null && m.by.kind !== "column";
+    if (out === undefined || m.measured < out.measured || tie) out = m;
+  }
+  return readable ? out! : { ...out!, columnsOmitted: allowance.stop! };
 }

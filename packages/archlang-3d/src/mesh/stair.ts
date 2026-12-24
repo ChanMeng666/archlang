@@ -319,6 +319,14 @@ export const STAIR_DETAIL = {
   probe: 100,
 } as const;
 
+/**
+ * Nominal winder slab depth in µm. Adjacent rounded tops can be a full ceil(rise / risers)
+ * apart, even when the stringer's depth stops at 250 mm. Leave no gap at their shared edge.
+ */
+export function winderSlabDepth(rise: number, risers: number, below: number): number {
+  return Math.max(below, Math.ceil(rise / risers));
+}
+
 /** What a flight's long edge, or a landing's edge, has past it (the probe's answer). */
 export interface StairSide {
   /** `flight <k>` or `landing <k>`, 1-based in climbing order. */
@@ -406,6 +414,8 @@ function freeRuns(
  * - each level landing a slab `below` thick (the stringers' depth under the nosing line) under its
  *   top, never lower than `z0`: a box down to the floor would stand in the headroom over the flight
  *   and landing under it once the slab between them is opened for the stair (a `void`);
+ * - each winder a tapered slab at least one riser deep, also clipped at the floor. The stepped
+ *   underside follows the climb, leaving space for a passage or door under the turn.
  * - a balustrade on each long edge the probe finds open (`solidAt` false 100 mm past it at mid-run,
  *   told the top of the tread or landing there and which side of what it is; the caller answers from the storey's walls, their openings
  *   and its columns): a sloping handrail centred on the
@@ -628,10 +638,9 @@ export function stairDetail(
       base = top;
       const box: Box2 = [landing.at[0], landing.at[1], landing.at[0] + landing.size.w, landing.at[1] + landing.size.h];
       if (landing.winders?.length) {
-        // Card RM1.2g: each tapered tread a solid from the floor (a level landing is a slab, below),
-        // one riser above the last; the next flight starts from the last of them.
+        const depth = winderSlabDepth(rise, R, below);
         const steps = landing.winders.map((ring, j) => ({ ring, top: riserTop(climbed + j) }));
-        for (const st of steps) keep(out.treads, prism({ outer: st.ring }, z0, st.top));
+        for (const st of steps) keep(out.treads, prism({ outer: st.ring }, Math.max(z0, st.top - depth), st.top));
         climbed += steps.length - 1;
         base = riserTop(climbed);
         landings.push({ box, top, going: Math.round(g * MM), k: i + 1, steps, ...exit });

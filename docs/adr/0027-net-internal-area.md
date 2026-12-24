@@ -223,8 +223,8 @@ stop on the line between those two points.
 
 The corner is worked out once for each storey and `wallBand()` reads it, so the drawing, DXF, net
 area, gross internal area, the takeoff, the page's extent, the overall dimensions and the 3D preview
-have one solid. `bbox_outer` and the sheet fit do not: they still read a square cap on every wall end,
-so `bbox_outer` can stand further out than the drawn corner. Finding
+have one solid. `bbox_outer` follows the drawn corner where two straight wall ends meet,
+while the sheet fit still uses square caps. Finding
 corners is linear in the walls on a plan with a few of them, and charges nothing; with many, the index
 that asks whether anything else stands on each point is charged to the evaluation step meter.
 

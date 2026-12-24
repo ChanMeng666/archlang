@@ -185,6 +185,19 @@ function plansOf(reply: Reply): Map<string, string> {
 
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null;
 
+/** The words and the scope a policy's choice is shown and handed over with: all of them, or no choice. */
+function isPolicyRecord(by: Record<string, unknown>): boolean {
+  const { scope } = by;
+  return (
+    [by.id, by.grantedBy, by.rule].every((x) => typeof x === "string" && x !== "") &&
+    isRecord(scope) &&
+    typeof scope.conversation === "string" &&
+    Number.isInteger(scope.round) &&
+    Array.isArray(scope.messages) &&
+    scope.messages.every((m) => typeof m === "string")
+  );
+}
+
 /** `Saved` as this file writes it, for this conversation; anything else is treated as nothing saved. */
 function readSaved(x: unknown, conversation: string): Saved | undefined {
   if (!isRecord(x) || x.v !== 1 || x.conversation !== conversation) return undefined;
@@ -196,7 +209,7 @@ function readSaved(x: unknown, conversation: string): Saved | undefined {
     if (ref.conversation !== conversation || !isRecord(ref.options)) return undefined;
     if (typeof ref.message !== "string" || typeof ref.revision !== "number") return undefined;
     if (typeof ref.sourceHash !== "string" || typeof ref.compiler !== "string") return undefined;
-    if (by.kind !== "person" && by.kind !== "policy") return undefined;
+    if (by.kind !== "person" && !(by.kind === "policy" && isPolicyRecord(by))) return undefined;
   }
   return x as unknown as Saved;
 }

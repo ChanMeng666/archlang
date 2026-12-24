@@ -16,18 +16,18 @@ import { sofaLRunDepth } from "../../elements/glyphs-living.js";
 import type { WallSegment } from "../../geometry.js";
 import { type BBox, mergedLength, overlap1d } from "../../geometry/rect.js";
 import {
-  type ClearWorld,
+  type DeclaredObstacle,
   clearWorldOf,
   facingTurn,
   frontRayHit,
   measureClear,
-  type Obstacle,
 } from "../../furniture-relation.js";
 import type { RFurniture } from "../../ir.js";
 import { wallRef } from "../../wall-ref.js";
 import type { LintContext, LintRule } from "../context.js";
 import type { Hosted } from "../element-phrases.js";
 import { mm } from "../measure.js";
+import { storeyAllowance } from "../plan-steps.js";
 import type { LintWork } from "../work.js";
 import { onRun } from "./openings.js";
 
@@ -48,7 +48,7 @@ export function inRoomPhrase(f: RFurniture, ctx: LintContext, forHint = false): 
 const pieceName = (f: RFurniture): string => f.label ?? f.category;
 
 /** What stands in a clear zone, in prose (no id) and in a hint (with one). */
-function obstaclePhrase(o: Obstacle, ctx: LintContext): { prose: string; hint: string } {
+function obstaclePhrase(o: DeclaredObstacle, ctx: LintContext): { prose: string; hint: string } {
   switch (o.kind) {
     case "furniture":
       return { prose: `the ${pieceName(o.piece)}`, hint: `"${o.piece.id}"` };
@@ -56,12 +56,14 @@ function obstaclePhrase(o: Obstacle, ctx: LintContext): { prose: string; hint: s
       return { prose: `a ${o.seg.category} wall`, hint: wallRef(ctx.ir.walls, o.seg) };
     case "swing":
       return { prose: "a door's swing", hint: `the swing of door "${o.door.id}"` };
+    case "column":
+      return { prose: "a column", hint: `column "${o.column.id}"` };
   }
 }
 
 /**
  * A declared `clear front <mm>` or `clear sides <mm>` (ADR 0029 §4) that measures short: a
- * solid piece, a wall body or a door swing stands inside the zone the author asked to keep
+ * solid piece, a wall body, a door swing or a column stands inside the zone the author asked to keep
  * free. Fires only on a piece that declares a zone, so no plan without one can see it.
  */
 export const furnClearDeclared: LintRule = {
@@ -71,17 +73,19 @@ export const furnClearDeclared: LintRule = {
   stage: "fixtures",
   codes: ["W_FURN_CLEAR_FRONT", "W_FURN_CLEAR_SIDES"],
   check(ctx: LintContext): Diagnostic[] {
-    const { furniture, ir, doors, at } = ctx;
+    const { furniture, ir, doors, columns, at } = ctx;
     if (!furniture.some((f) => f._clear)) return [];
-    const world: ClearWorld = clearWorldOf(furniture, ir.walls, doors);
+    const world = clearWorldOf(furniture, ir.walls, doors, columns);
+    if (world.columns.length < columns.length) ctx.skip("unsized-column");
     const out: Diagnostic[] = [];
+    const allowance = storeyAllowance(ctx.building.planSteps);
     for (const f of furniture) {
       const c = f._clear;
       if (!c) continue;
       for (const zone of ["front", "sides"] as const) {
         const declared = c[zone];
         if (declared === undefined) continue;
-        const m = measureClear(f, zone, declared, world);
+        const m = measureClear(f, zone, declared, world, allowance);
         if (m.measured >= declared || m.by === null) continue;
         const o = obstaclePhrase(m.by, ctx);
         const where = zone === "front" ? "in front" : "at each side";
@@ -91,11 +95,13 @@ export const furnClearDeclared: LintRule = {
           ...at(f),
           message: `The ${pieceName(f)}${inRoomPhrase(f, ctx)} needs ${mm(declared)} mm clear ${where}, but ${o.prose} leaves ${mm(m.measured)} mm (${mm(declared - m.measured)} mm short).`,
           hints: [
-            `Move ${o.hint} or "${f.id}" ${mm(declared - m.measured)} mm apart, or lower \`clear ${zone}\` on "${f.id}" if less will do.`,
+            // Whether a column can move is not in the plan, so only the piece is offered.
+            `Move ${m.by.kind === "column" ? `"${f.id}" ${mm(declared - m.measured)} mm further from ${o.hint}` : `${o.hint} or "${f.id}" ${mm(declared - m.measured)} mm apart`}, or lower \`clear ${zone}\` on "${f.id}" if less will do.`,
           ],
         });
       }
     }
+    for (const stop of allowance.refused) ctx.skip(stop === "budget" ? "front-budget" : stop);
     return out;
   },
 };

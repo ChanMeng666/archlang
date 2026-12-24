@@ -98,6 +98,7 @@ connector, with no authentication. In claude.ai, and other hosts that support MC
 | `reference` | One part of the language spec by topic (a section, or one statement's line such as `door`), instead of the whole page. |
 | `link` | A playground URL that opens the plan in a browser. |
 | `impact` | What an edit changes before you keep it: what moved and why, what held, what broke, each changed room's area before and after, and whether locked ids stayed put. |
+| `edit` | Changes one rectangular room's width, between wall centrelines, by replacing one number, and returns the new text only if the plan is still the one you chose from, the edited plan compiles and every locked id stayed put. A broken `keep` or a new warning does not stop it: both are listed in the reply's `impact` report, under `keeps.broke` and `diagnostics.broke`. It writes nothing. |
 | `reroll` | A `for` loop, proven to draw the same plan, for each run of three or more statements that differ by a constant step; `complete:false` when a large plan ran out the core's work budget before every run was tried. |
 | `fmt` | The plan in its one canonical layout, with whether anything changed; a plan that does not parse is refused and returned as it was. |
 | `ast` | The plan's syntax tree with every node's byte span, from parsing alone; scripting stays as written. |

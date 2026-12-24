@@ -199,6 +199,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `choice.ts` | Which plan the next edit starts from, in the viewer (card EMB.10): the state behind "Use this version", what is remembered of it, and the two texts it can hand over. No DOM; `page.ts` wires it. The rules are those of… | none |
 | `display.ts` | Full screen for the viewer (card EMB.7), apart from the handshake so a test can drive it. | none |
 | `download.ts` | What the viewer saves, what the files are called, and the routes a file can take out of the page (`page.ts` wires them to the buttons). | none |
 | `page.ts` | The viewer page: a `compile` result drawn or shown as text, its diagnostics, and the call's own source to copy, apart from the MCP App handshake (`viewer.ts`) so a test can drive it. | none |
