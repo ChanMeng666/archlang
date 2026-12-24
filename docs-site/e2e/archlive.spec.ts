@@ -129,6 +129,37 @@ test.describe("the /examples gallery without JavaScript", () => {
   });
 });
 
+test("a direct /examples visit hydrates and opens an editor without errors", async ({ page }) => {
+  const problems = watchForProblems(page);
+  await page.goto("/examples");
+  await hydrated(page);
+  const first = page.locator("#example-first-room");
+  await first.scrollIntoViewIfNeeded();
+  await expect(first.locator("textarea")).toBeVisible();
+  await expect(first.locator(".archlive-svg svg")).toBeVisible();
+  await expect(page.locator(".archlive").last().locator(".archlive-svg span")).toHaveText(/\S/);
+  expect(problems.consoleErrors).toEqual([]);
+  expect(problems.pageErrors).toEqual([]);
+});
+
+test("a failed entry script leaves a readable plan and both links", async ({ page }) => {
+  let blocked = false;
+  await page.route("**/assets/app.*.js", (route) => {
+    blocked = true;
+    return route.abort();
+  });
+  await page.goto("/examples");
+  expect(blocked).toBe(true);
+  const first = page.locator("#example-first-room");
+  await first.scrollIntoViewIfNeeded();
+  await expect(first.locator(".archlive-plain")).toBeVisible();
+  const drawing = first.locator(".archlive-svg img");
+  await expect(drawing).toHaveJSProperty("complete", true);
+  expect(await drawing.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await expect(first.locator(".archlive-page")).toHaveAttribute("href", examplePageUrl("first-room"));
+  await expect(first.locator(".archlive-open")).toHaveAttribute("href", /^https:\/\/playground\.archlang\.uk\/#z=/);
+});
+
 // Hold the entry module so the assertions see the actual document before any
 // intersection or focus handler can replace the source node.
 async function beforeHydration<T>(page: Page, path: string, inspect: () => Promise<T>) {
@@ -288,6 +319,7 @@ test("in-site navigation keeps distant plans light and editing replaces the prev
     const xml = await (await fetch(img.src)).text();
     return new DOMParser().parseFromString(xml, "image/svg+xml").documentElement.textContent;
   });
+  await expect(last.locator(".archlive-svg span")).toHaveText(labels!);
   const facts = await last.locator(".archlive-facts").textContent();
   await last.locator(".archlive-plain").focus();
   await expect(last.locator("textarea")).toBeFocused();
@@ -314,6 +346,38 @@ test("in-site navigation keeps distant plans light and editing replaces the prev
   await expect(first.locator(".archlive-facts")).toHaveText(before);
   await expect(open).toHaveAttribute("href", link!);
   expect(problems.pageErrors).toEqual([]);
+});
+
+test("Forward keeps distant example drawings and style sheets lazy", async ({ page }) => {
+  await page.goto("/start");
+  await hydrated(page);
+  await page
+    .locator('a[href="/examples"]')
+    .first()
+    .evaluate((link: HTMLAnchorElement) => link.click());
+  const first = page.locator("#example-first-room");
+  await first.scrollIntoViewIfNeeded();
+  await expect(first.locator("textarea")).toBeVisible();
+  const last = page.locator(".archlive").last();
+  const drawing = last.locator(".archlive-svg img");
+  const sheet = page.locator(".sheets img").last();
+  const distant = new Set([
+    await drawing.evaluate((img: HTMLImageElement) => img.src),
+    await sheet.evaluate((img: HTMLImageElement) => img.src),
+  ]);
+  await page.goBack();
+  await expect(first).toHaveCount(0);
+  const requested: string[] = [];
+  page.on("request", (request) => {
+    if (distant.has(request.url())) requested.push(request.url());
+  });
+  await page.goForward();
+  await first.scrollIntoViewIfNeeded();
+  await expect(first.locator("textarea")).toBeVisible();
+  await expect(last.locator(".archlive-svg span")).toHaveText(/\S/);
+  await expect(drawing).toHaveJSProperty("complete", false);
+  await expect(sheet).toHaveJSProperty("complete", false);
+  expect(requested).toEqual([]);
 });
 
 test.describe("editing recompiles", () => {

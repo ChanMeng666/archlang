@@ -61,14 +61,33 @@ export const HOSTED_FORMATS = `${NO_PNG_FORMATS.slice(0, -1)
   .map((f) => `"${f}"`)
   .join(", ")} or "${NO_PNG_FORMATS[NO_PNG_FORMATS.length - 1]}"`;
 
+/**
+ * What `read_me` says of this server's version: only what the build baked into it. Without it (or with
+ * an empty value) the page says unknown, never a version read from npm or a working tree.
+ */
+export type ServerVersions = Partial<Pick<HostedAssets, "version" | "renderVersion">>;
+
 /** The `read_me` tool's text: what this server is, how to use it, and what it keeps. */
-export function readMe(origin: string): string {
+export function readMe(origin: string, versions: ServerVersions = {}): string {
   return [
     "# ArchLang, hosted",
     "",
     "ArchLang is a small language for floor plans: write `.arch` text, compile it to an SVG drawing, and check it with the same tools a person would use.",
     "",
     INSTRUCTIONS,
+    "",
+    "## With tools alone",
+    "",
+    "A host that cannot read `archlang://` resources can still do all of this by calling tools.",
+    "",
+    `- Version: server ${versions.version || "unknown"}, compiler build ${versions.renderVersion || "unknown"} (the core version it was built from, then a hash of the built code). Report these as they stand. An npm release or a repository can be older or newer than this server, so neither tells you its version.`,
+    '- Create: `reference` with topics ["rules", "start"], write the plan, then `compile`, `describe`, and `validate` with `strict: true`.',
+    "- Change one room's width: `edit`, with the plan's text as `source` and the `source_hash` that any call on that text returned as `expected_hash`. It returns the new text with the comparison `impact` makes, or a refusal and no text.",
+    "- Any other change: write the new text yourself, then call `impact` with the old text as `against` and the new as `source`. In both, `lock` names the ids that must not change; without `lock` nothing is held. No tool saves anything: keep the old text until the new one is accepted, and going back is using the old text.",
+    "- A figure or a requirement is missing: look in the brief, the plan's text (its comments and `notes`) and the `keeps` that `describe` lists before you ask, and do not ask again for what they give. `edit` takes a width between wall centrelines; a clear width is smaller by half of each side wall. If nothing says which one is meant, ask.",
+    '- Check a brief: pass it to `validate` as `intent`, for example `{ "rooms": 3, "roomsInclude": [{ "concept": "bedroom", "areaM2": { "min": 12, "source": "at least 12 m²" }, "windows": { "min": 1 } }] }`. A key it does not know is refused by name in `intentErrors`. In the reply, `intent.scope` says what was checked and what could not be measured.',
+    "- A tool named here is not in your list: your host may hold an older list. Say which one is missing and what that leaves unchecked. Without `edit`, change the number in the text and use `impact`. Without `impact`, compare `describe` of both texts, and say that no lock was checked. Without `validate`, use `compile` and `lint`, and read each keep's `holds` from `describe`. With `lint` alone, do not say that the plan compiles, holds its keeps or meets the brief.",
+    "- Before you hand a plan over: on the final text, `validate` with `strict: true` (and the `intent`), `describe` for each keep's `holds`, and, after a change, `impact` against the text you started from. Then report the version above, what was checked, and what is still unknown.",
     "",
     "## This server",
     "",
@@ -130,10 +149,10 @@ export function createHostedServer(origin: string, assets: HostedAssets): McpSer
       title: "How to use this server",
       annotations: { ...TOOL_ANNOTATIONS, title: "How to use this server" },
       description:
-        "Explain this hosted ArchLang server in one short page: the authoring loop, the size cap, what is unavailable here, how to get an image URL for a plan, and what the server keeps (nothing). Call it first when unsure.",
+        "Explain this hosted ArchLang server in one page: its version, how to create, change and check a plan with tools alone, the size cap, what is unavailable, image URLs, and what it keeps (nothing). Call it first when unsure.",
       inputSchema: {},
     },
-    async () => ({ content: [{ type: "text" as const, text: readMe(origin) }] }),
+    async () => ({ content: [{ type: "text" as const, text: readMe(origin, assets) }] }),
   );
 
   return server;

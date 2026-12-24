@@ -426,10 +426,21 @@ function drawSheet(
   }
   for (const r of rp.outlineOnly) {
     const a = named(r);
-    notes.push({
-      zh: `屋面 ${a.zh} 没有声明坡面：只画轮廓，不标坡度与标高，也不参与遮挡。`,
-      en: `Roof ${a.en} declares no planes: its outline only, with no fall or level, and it hides nothing.`,
-    });
+    const on = scene.levels.find((l) => l.level === r.level);
+    const top = on?.roofs[r.roof]?.top;
+    // A flat roof with a written height (card RM9.464) states its level in the note; it is an outline all the same.
+    const at = on && top !== undefined ? levelFigure(on.elevation + top - zero) : undefined;
+    notes.push(
+      at === undefined
+        ? {
+            zh: `屋面 ${a.zh} 没有声明坡面：只画轮廓，不标坡度与标高，也不参与遮挡。`,
+            en: `Roof ${a.en} declares no planes: its outline only, with no fall or level, and it hides nothing.`,
+          }
+        : {
+            zh: `屋面 ${a.zh} 是平屋面，顶标高 ${at}：只画轮廓，不参与遮挡。`,
+            en: `Roof ${a.en} is flat, its top at ${at}: its outline only, and it hides nothing.`,
+          },
+    );
     assume("roof-plan-outline-only", field(r), "outline only", r.id);
   }
   for (const w of rp.hiddenWindows)

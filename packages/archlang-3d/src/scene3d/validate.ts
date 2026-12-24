@@ -223,6 +223,7 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
       { id, source, form: oneOf("flat", "gable", "mono", "edges"), ring, provenance },
       {
         wall: id,
+        top: slabUm,
         planes: roofPlanes,
         fields: object({ form: provenance, eaves: provenance, planes: provenance }),
       },
@@ -348,6 +349,7 @@ function references(v: Obj, out: ValidationIssue[]): void {
       for (const k of ["planes", "fields"])
         if (k in r !== (r.form !== "flat"))
           fail(out, `${at}/${k}`, r.form === "flat" ? "a flat roof has none" : "is required on a pitched roof");
+      if ("top" in r && r.form !== "flat") fail(out, `${at}/top`, "a pitched roof has none");
       if ("wall" in r && r.form !== "flat" && !hasValley(r))
         fail(out, `${at}/wall`, "a pitched roof without a valley has none");
       else if ("wall" in r && !walls.has(String(r.wall)))
