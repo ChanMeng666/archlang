@@ -539,6 +539,21 @@ describe("repair — a piece drawn into a column is reported", () => {
       expect(repair(room(quiet)).unresolved).toEqual([]);
   });
 
+  it("keeps the other notes of an anchored piece, and says the column once", () => {
+    const src = `plan "Column" {
+  units mm
+  grid 50
+  wall id=s exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  room id=r at (0,0) size 6000x4000 label "Store" uses storage
+  column id=c at (300,700) size 300x300
+  furniture wc against wall s segment 0 offset 300 size 400x700 in r
+}`;
+    const reasons = repair(src).unresolved.map((u) => u.reason);
+    expect(reasons).toHaveLength(2);
+    expect(reasons[0]).toMatch(/^overlaps column "c" — it is anchored with `against wall s`/);
+    expect(reasons[1]).toMatch(/^W_WC_SIDE_CLEARANCE: /);
+  });
+
   it("writes one note for a piece in many columns", () => {
     const many = repair(
       room("for i in 0..50 { column at (2500,1000) size 400x400 }\n  furniture desk at (2000,1000) size 800x800"),

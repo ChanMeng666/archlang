@@ -1617,6 +1617,9 @@ export function repair(source: string): RepairResult {
   return result;
 }
 
+/** How the note of a piece that stands in a column begins. */
+const COLUMN_NOTE = 'overlaps column "';
+
 /** Report a fixed wall/edge placement when lint still flags that statement (including
  * clearance rules outside the mover), and a facing piece left behind by a moved target. */
 function noteDependentPlacements(result: RepairResult, book: SpanBook): void {
@@ -1624,7 +1627,10 @@ function noteDependentPlacements(result: RepairResult, book: SpanBook): void {
   if (!ir) return;
   const key = (level?: number, span?: Span) => `${level ?? ""}|${span?.start}|${span?.end}`;
   const moved = new Set(result.changes.filter((c) => c.kind === "moved").map((c) => key(c.level, c.span)));
-  const noted = new Set(result.unresolved.map((u) => key(u.level, u.span)));
+  // A note of a column says nothing of the piece's other faults.
+  const onColumn = new Set<string>();
+  const noted = new Set<string>();
+  for (const u of result.unresolved) (u.reason.startsWith(COLUMN_NOTE) ? onColumn : noted).add(key(u.level, u.span));
   let warnings: Map<string, ReturnType<typeof lint>> | undefined;
   for (const st of levels.length ? levels : [{ level: undefined, ir }]) {
     const pieces = st.ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
@@ -1652,7 +1658,14 @@ function noteDependentPlacements(result: RepairResult, book: SpanBook): void {
         }
       }
       for (const d of warnings.get(key(st.level, f.span)) ?? [])
-        if (!d.instance || d.instance === f._instance)
+        if (
+          (!d.instance || d.instance === f._instance) &&
+          !(
+            d.code === "W_FURNITURE_OVERLAP" &&
+            onColumn.has(key(st.level, span)) &&
+            / overlaps a column by /.test(d.message)
+          )
+        )
           note(`${d.code}: ${d.message} — anchored with \`${anchor}\`; adjust the placement manually`);
     }
   }
@@ -2716,7 +2729,7 @@ function repairStorey(
     if (first !== undefined)
       note(
         o.id,
-        `overlaps column "${first.id}"${more.length > 0 ? ` and ${more.length} more` : ""} — ${o.blocked ?? "repair moves no piece off a column; move it clear of the column, or make it smaller"}`,
+        `${COLUMN_NOTE}${first.id}"${more.length > 0 ? ` and ${more.length} more` : ""} — ${o.blocked ?? "repair moves no piece off a column; move it clear of the column, or make it smaller"}`,
         spanOf(o.id, o.span),
       );
   }

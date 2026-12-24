@@ -307,11 +307,52 @@ describe("a piece drawn into a column", () => {
       room(`column id=w at (4000,-100) size 200x${y + 100}\nfurniture sideboard at (3500,90) size 1200x400`);
     expect(messages(side(100), OVERLAP)).toEqual([]); // inside the wall
     expect(messages(side(101), OVERLAP)).toEqual([]); // flush with it
-    expect(messages(side(102), OVERLAP)).toHaveLength(1);
+    // It says how far into that part, not into the whole column.
+    expect(messages(side(102), OVERLAP)).toEqual(['Furniture "sideboard" overlaps a column by 200x1 mm.']);
     // One warning for a column a partition cuts in two.
     const cut = room(`wall id=p partition thickness 100 { (4000,1500) (4000,4000) }
       column id=w at (3800,2000) size 400x400\nfurniture table at (3700,1900) size 600x600`);
     expect(messages(cut, OVERLAP)).toHaveLength(1);
+  });
+
+  it("sends no piece off its back wall, nor onto a void, a shaft or a stair", () => {
+    const store = (body: string) =>
+      plan(`wall id=s exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+      room id=r at (0,0) size 6000x4000 label "Store" uses storage
+      door id=d at (5000,4000) width 900 wall s
+      ${body}`);
+    const desk = "column id=c at (2250,1000) size 400x400\nfurniture desk at (1500,1000) size 800x800";
+    for (const [body, move, from, to] of [
+      // 300 mm right is as short, and leaves the wall behind the washer for the one beside it.
+      [
+        "column id=c at (100,100) size 300x300\nfurniture washer at (100,100) size 600x600 rotate 270",
+        "300 mm down the page",
+        "washer at (100,100)",
+        "washer at (100,400)",
+      ],
+      [
+        "column id=c at (2400,100) size 400x400\nfurniture tv at (2000,100) size 1200x80",
+        "800 mm left",
+        "tv at (2000,100)",
+        "tv at (1200,100)",
+      ],
+      // 50 mm left would do, over the hole.
+      ...["void id=v at (200,1000) size 1300x1600", "elevator id=v at (100,1000) size 1400x1600"].map(
+        (hole) => [`${hole}\n${desk}`, "400 mm down the page", "desk at (1500,1000)", "desk at (1500,1400)"] as const,
+      ),
+      [
+        `stair id=v at (300,600) size 1200x3000 dir up\n${desk}`,
+        "400 mm down the page",
+        "desk at (1500,1000)",
+        "desk at (1500,1400)",
+      ],
+    ] as const) {
+      const src = store(body);
+      expect(hints(src, OVERLAP)[0]).toContain(`Move it ${move} off column "c"`);
+      const codes = (s: string) => lint(s).map((d) => d.code);
+      // The warning goes and none comes.
+      expect(codes(src.replace(from, to))).toEqual(codes(src).filter((c) => c !== OVERLAP));
+    }
   });
 
   it("says once that a basin stands in a column", () => {
