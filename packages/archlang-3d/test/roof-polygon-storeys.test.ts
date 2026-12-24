@@ -581,22 +581,46 @@ describe("a room the roof only laps", () => {
     expect(rows(mesh, "roof-default-cut-unresolved")).toEqual([]);
   });
 
-  it.each([true, false])("closes the wall up to the higher neighbour with the overhang first: %s", (first) => {
+  const besideOverhang = (first: boolean, end: number, eaves: number, rooms: string) => {
     const overhang = "roof overhang 500 wall shell ridge x pitch 40 eaves 1720";
+    const polygon = roofTo(-650, end, eaves);
+    const roofs = first ? [overhang, polygon] : [polygon, overhang];
+    return change(
+      house(roofs.join("\n"), rooms),
+      ["(0,0) (9000,0) (9000,7000) (0,7000)", "(4500,0) (9000,0) (9000,7000) (4500,7000)"],
+      ["at (0,0) size 9000x7000", "at (4500,0) size 4500x7000"],
+    );
+  };
+
+  it.each([true, false])("closes the wall up to the higher neighbour with the overhang first: %s", (first) => {
     for (const eaves of [900, 2050]) {
-      const polygon = roofTo(-650, 4800, eaves);
-      const roofs = first ? [overhang, polygon] : [polygon, overhang];
-      const src = change(
-        house(roofs.join("\n"), ROOMS),
-        ["(0,0) (9000,0) (9000,7000) (0,7000)", "(4500,0) (9000,0) (9000,7000) (4500,7000)"],
-        ["at (0,0) size 9000x7000", "at (4500,0) size 4500x7000"],
-      );
-      const { mesh } = built(src);
+      const { mesh } = built(besideOverhang(first, 4800, eaves, ROOMS));
       const ridge = Math.max(under(3500, eaves), 1720 + 3650 * T40 - 150);
       expect(top(mesh, "L2/wall:mid")).toBeCloseTo(ridge, 2);
       expect(top(mesh, "L2/wall:west")).toBeCloseTo(under(3500, eaves), 2);
       expect(top(mesh, "L2/wall:east")).toBeCloseTo(1720 + 3650 * T40 - 150, 2);
       expect(flatOver(mesh)).toBe(false);
+    }
+  });
+
+  it.each([true, false])("keeps the overhang over undrawn floor, overhang first: %s", (first) => {
+    const bare = change(ROOMS, ['room id=b at (4500,1500) size 4500x4000 label "B" uses storage', ""], [GABLES, RING]);
+    for (const end of [4800, 4500]) {
+      const { scene, mesh } = built(besideOverhang(first, end, 2050, bare));
+      expect(scene.levels[1]?.undrawn).toHaveLength(1);
+      expect(top(mesh, "L2/wall:mid")).toBeCloseTo(under(3500, 2050), 2);
+      expect(flatOver(mesh)).toBe(false);
+    }
+  });
+
+  it.each([true, false])("compares the overhang's lap at the polygon's verge, overhang first: %s", (first) => {
+    for (const eaves of [900, 2050]) {
+      const { scene, mesh } = built(besideOverhang(first, 4500, eaves, ROOMS));
+      const overhang = 1720 + 3650 * T40 - 150;
+      expect(scene.levels[1]?.carried?.find((c) => c.polygon)?.higherWith).toEqual([first ? 0 : 1]);
+      expect(top(mesh, "L2/wall:mid")).toBeCloseTo(Math.max(under(3500, eaves), overhang), 2);
+      expect(top(mesh, "L2/wall:west")).toBeCloseTo(under(3500, eaves), 2);
+      expect(top(mesh, "L2/wall:east")).toBeCloseTo(overhang, 2);
     }
   });
 
@@ -1074,21 +1098,48 @@ describe("which roofs are polygons, and what the comparisons cost", () => {
     expect(buildScene3D(storeys, { coreVersion: "unknown" }).levels[1]).not.toHaveProperty("carried");
   });
 
-  it("rejects a short area sum before measuring 100 gables over a 276-corner corridor", () => {
-    // The strips only reach x 3000. Charging 100 × (276 + 8)² loses the separate store too.
-    const strips = Array.from({ length: 100 }, (_, i) => roofTo(30 * i, 30 * (i + 1)));
+  const corridorPlan = (width: number, mono = false, hallFirst = false) => {
+    const strips = Array.from({ length: 100 }, (_, i) => {
+      const strip = roofTo(width * i, width * (i + 1));
+      return mono ? strip.replaceAll("ridge x", "rise down") : strip;
+    });
     const teeth = Array.from({ length: 68 }, (_, i) => {
       const x = 4000 + 60 * i;
       return `(${x},1500) (${x},2500) (${x + 25},2500) (${x + 25},1500)`;
     });
     const corridor = `room id=hall polygon (0,1500) ${teeth.join(" ")} (9000,1500) (9000,5500) (0,5500) label "Hall"`;
     const store = 'room id=store at (10000,1500) size 3000x4000 label "Store" uses storage';
-    const src = house([roofTo(9500, 13500), ...strips].join("\n"), `${store}\n${corridor}`);
-    const r = adaptPlan(src, { world: WORLD });
+    const rooms = hallFirst ? [corridor, store] : [store, corridor];
+    return house([roofTo(9500, 13500), ...strips].join("\n"), rooms.join("\n"));
+  };
+
+  it("rejects a short area sum before measuring 100 gables over a 276-corner corridor", () => {
+    // The strips only reach x 3000. Charging 100 × (276 + 8)² loses the separate store too.
+    const r = adaptPlan(corridorPlan(30), { world: WORLD });
     if (!r.ok) throw new Error(r.refusal.message);
     expect(r.scene.levels[1]?.carried?.map((c) => c.roof)).toEqual([0]);
     expect(r.scene.meta.assumptions.some((a) => a.rule === "roof-polygon-carry-allowance")).toBe(false);
   }, 30_000);
+
+  it("proves the rise of all 100 gables across the full corridor at their interior ridge ends", () => {
+    const r = adaptPlan(corridorPlan(90), { world: WORLD });
+    if (!r.ok) throw new Error(r.refusal.message);
+    expect(r.scene.levels[1]?.carried?.map((c) => c.roof)).toEqual(Array.from({ length: 101 }, (_, i) => i));
+    expect(r.scene.meta.assumptions.filter((a) => a.rule.startsWith("roof-polygon-carry"))).toEqual([]);
+  }, 30_000);
+
+  it.each([true, false])(
+    "reserves only the corridor if heights cannot be paid, hall first: %s",
+    (first) => {
+      const r = adaptPlan(corridorPlan(90, true, first), { world: WORLD });
+      if (!r.ok) throw new Error(r.refusal.message);
+      expect(r.scene.levels[1]?.carried?.map((c) => c.roof)).toEqual([0]);
+      expect(r.scene.meta.assumptions.filter((a) => a.rule.startsWith("roof-polygon-carry"))).toMatchObject([
+        { rule: UNRESOLVED, field: "coverage(L2)", value: { room: "hall", step: "heights" } },
+      ]);
+    },
+    30_000,
+  );
 
   it("either carries every strip over a room or refuses the whole group at the cut allowance", () => {
     const strips = (n: number) => {
@@ -1190,6 +1241,40 @@ describe("which roofs are polygons, and what the comparisons cost", () => {
     // The widest, written first, is the highest everywhere: the others leave no line on the wall.
     expect(points(40)).toEqual(points(1));
   });
+
+  // The nested verges cross the partition without lapping either neighbouring room.
+  // Only the lower gable links the covers, here or over two rooms away from this partition.
+  const verges = (m: number, link: "here" | "away" | "none") => {
+    const roofs = [
+      ...Array.from({ length: m }, (_, i) => roofTo(-650, 4451 + i, 1900)),
+      ...Array.from({ length: m }, (_, i) => roofTo(4549 - i, 9650, 1800)),
+    ];
+    let rooms = `room id=a at (0,1500) size 4450x4000 label "A" uses storage
+    room id=b at (4550,1500) size 4450x4000 label "B" uses storage
+    wall id=mid partition thickness 100 { (4500,1650) (4500,5350) }`;
+    if (link === "here") roofs.unshift(roofTo(-650, 4800));
+    if (link === "away") {
+      roofs.unshift(roofTo(11000, 15800), roofTo(15500, 20500, 1800));
+      rooms += `
+    room id=c at (11000,1500) size 4500x4000 label "C" uses storage
+    room id=d at (15500,1500) size 4500x4000 label "D" uses storage`;
+    }
+    const r = adaptPlan(house(roofs.join("\n"), rooms), { world: WORLD });
+    if (!r.ok) throw new Error(r.refusal.message);
+    const refused = r.scene.meta.assumptions.filter((a) => a.rule === "roof-polygon-carry-allowance");
+    return [r.scene.levels[1]?.carried?.length, refused.length];
+  };
+
+  it("counts every cover in both wall factors where the lower roof laps the far room", () => {
+    expect(verges(58, "here")).toEqual([117, 0]);
+    expect(verges(59, "here")).toEqual([undefined, 1]);
+  }, 30_000);
+
+  it("counts the same wall scans when another pair enables height comparisons elsewhere", () => {
+    expect(verges(98, "away")).toEqual([198, 0]);
+    expect(verges(99, "away")).toEqual([undefined, 1]);
+    expect(verges(99, "none")).toEqual([198, 0]);
+  }, 30_000);
 
   it("past the allowance for the walls beside lapped rooms none of them acts, and the ledger says so", () => {
     const [k, n] = [30, 200];
