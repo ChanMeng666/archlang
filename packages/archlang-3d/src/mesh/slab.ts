@@ -763,7 +763,8 @@ const BESIDE_UM = 10;
  * The storey above (`region`) as a wall below it meets it (card RM9.418): the region, and past each edge of
  * its walls' outlines (`upper`) that runs along inside the wall (`polys`, `thickness` µm), the rest of the
  * wall's thickness. A 300 mm wall under a 200 mm one is all under the storey above; the 50 mm it shows past
- * the upper wall is a ledge, not a wall that could go on up to a roof beside it. A room's edge without a wall
+ * the upper wall is a ledge, not a wall that could go on up to a roof beside it, but only where the upper wall stands
+ * on the lower one, by half of the thinner of the two at the least. A room's edge without a wall
  * on it adds nothing: the wall below goes up beside it. Nor does an edge that crosses the wall, at 25° or more, nor
  * the end of one of the storey's `walls` that meets the wall below square on, unless the wall below stays down
  * beside that end and goes up on neither side of it, as at a corner whose other wall is thinner: a post would stand
@@ -804,6 +805,23 @@ export function overWall(
         );
       });
     });
+  /**
+   * Whether the wall of the storey above behind its edge at `m`, facing `d`, stands on the wall below, which goes `on`
+   * under it so far: half of the thinner of the two. One that laps it by less stands beside it, and the
+   * wall below is no ledge there (card RM9.471). An outline with no wall behind the edge is taken to stand.
+   */
+  const standsOn = (m: Pt, d: Pt, on: number): boolean => {
+    const twice = 2 * (on + SNAP_UM);
+    if (twice >= thickness) return true;
+    const q: Pt = [m[0] - d[0] * BESIDE_UM, m[1] - d[1] * BESIDE_UM];
+    const behind = walls.filter((w) =>
+      w.footprint.some((p) => {
+        paid &&= pay(cornersOf([p]));
+        return paid && where(q, p.outer) === true && !(p.holes ?? []).some((h) => where(q, h) !== false);
+      }),
+    );
+    return behind.length === 0 || behind.some((w) => twice >= w.thickness);
+  };
   const all = upper.map(({ outer }) => {
     const turn = Math.sign(area2(outer));
     /** Each edge's outward normal, a wall's thickness long, and the stretches of it that run along the wall. */
@@ -833,7 +851,8 @@ export function overWall(
           if (wall === undefined) return false;
           // Behind an end is the whole of its own wall, so only what lies before it is asked.
           if (end) return reach(m, d, wall) <= ALONG * thickness;
-          return reach(m, d, wall) + reach(m, [-d[0], -d[1]], wall) <= ALONG * thickness;
+          const behind = reach(m, [-d[0], -d[1]], wall);
+          return reach(m, d, wall) + behind <= ALONG * thickness && standsOn(m, d, behind);
         });
         return runs ? [[p, q] as const] : [];
       });
@@ -1089,7 +1108,9 @@ export function isPost(piece: Polygon, walls: readonly ClearWall[], pay: (n: num
     pay(cutters.length) &&
     here.some((w) => w.plan.some((p) => within(q, p))) &&
     here.some((w) => w.down.some((p) => within(q, p)));
-  const beside = (e: readonly [Pt, Pt]): boolean => boxesNear(boxOf(e), box, reach);
+  // Both faces of a wall: at a sharp corner the inner ones begin a mitre further in, nearly four walls' thickness from
+  // the point (card RM9.471).
+  const beside = (e: readonly [Pt, Pt]): boolean => boxesNear(boxOf(e), box, 2 * reach);
   const corners = cornersUnder(
     here.map((w, k) => ({ ...w, thickness: walls[k]?.thickness ?? 0 })),
     beside,

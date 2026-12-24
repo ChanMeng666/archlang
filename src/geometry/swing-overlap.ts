@@ -149,7 +149,7 @@ export function isDoubleDoorPair(a: DoorSwing, b: DoorSwing): boolean {
 }
 
 /** `s` with its radius grown by `by` about the hinge (`s` itself when `by` is 0, exactly). */
-function inflateSwing(s: DoorSwing, by: number): DoorSwing {
+export function inflateSwing(s: DoorSwing, by: number): DoorSwing {
   if (by === 0) return s;
   const k = (s.radius + by) / s.radius;
   return {
