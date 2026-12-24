@@ -39,6 +39,7 @@ import { FIX_PRODUCERS, type FixStage, fixableCodes } from "../src/fixable-codes
 import { type Diagnostic, ERROR_CATALOG, compile, lint } from "../src/index.js";
 import { proveWhileFixes } from "../src/while-fix.js";
 import { corpusFiles } from "./helpers/corpus.js";
+import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { sourceProblems } from "./helpers/fixable-codes-check.js";
 import { worldFor } from "./helpers/world.js";
 import { AF9_PLANS } from "./helpers/opening-moves.js";
@@ -135,9 +136,12 @@ function emitted(where: string, source: string, world = worldFor(".")): Emitted[
 
 const wrap = (body: string): string => `plan "E" {\n  units mm\n${body}\n}\n`;
 
-function allEmitted(): Emitted[] {
+async function allEmitted(): Promise<Emitted[]> {
   const out: Emitted[] = [];
-  for (const file of corpusFiles()) out.push(...emitted(file, readFileSync(file, "utf8"), worldFor(dirname(file))));
+  for (const file of corpusFiles()) {
+    out.push(...emitted(file, readFileSync(file, "utf8"), worldFor(dirname(file))));
+    await yieldToEventLoop();
+  }
   for (const [code, entry] of Object.entries(ERROR_CATALOG)) {
     for (const [field, snippet] of [
       ["example", entry.example],
@@ -145,9 +149,13 @@ function allEmitted(): Emitted[] {
     ] as const) {
       if (snippet === undefined) continue;
       out.push(...emitted(`${code}.${field}`, /^\s*plan\b/.test(snippet) ? snippet : wrap(snippet)));
+      await yieldToEventLoop();
     }
   }
-  for (const [name, src] of Object.entries(REACH)) out.push(...emitted(`REACH ${name}`, src));
+  for (const [name, src] of Object.entries(REACH)) {
+    out.push(...emitted(`REACH ${name}`, src));
+    await yieldToEventLoop();
+  }
   return out;
 }
 
@@ -318,8 +326,8 @@ describe("FIX_PRODUCERS declares what the fix producers emit (AF8)", () => {
     expect(codes.filter((c, i) => codes.indexOf(c) !== i)).toEqual([]);
   });
 
-  it("every fix emitted over the corpus, the catalogue and the reach plans is declared, and every declaration is seen", () => {
-    const all = allEmitted();
+  it("every fix emitted over the corpus, the catalogue and the reach plans is declared, and every declaration is seen", async () => {
+    const all = await allEmitted();
     const wrong = [...new Set(all.flatMap((e) => (undeclared(e) ? [`${e.where}: ${undeclared(e)}`] : [])))];
     expect(wrong, "a producer emitted a fix its FIX_PRODUCERS row does not declare").toEqual([]);
 

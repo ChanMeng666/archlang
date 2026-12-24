@@ -417,10 +417,16 @@ describe("reroll()'s stop at the first note past its room (RM9.181)", () => {
 
   it("runs the whole lint with exactly its counted steps", () => checkLimit(original().steps), 30_000);
 
-  it("leaves the next unbounded lint's diagnostics and step count unchanged", () => {
+  it("leaves the next unbounded lint's diagnostics and step count unchanged after a stop", async () => {
+    await settleWorkerRpc();
     const whole = original();
+    await yieldToEventLoop();
+    // Exercise the unwind here too, even when this case runs alone or after the exact-limit run.
+    const run = countAnalysisWithin(MAX_EVAL_STEPS / 2, () => lint(tower));
+    expect(run.stopped).toBe(true);
+    await yieldToEventLoop();
     expect(count()).toEqual(whole);
-  }, 30_000);
+  }, 60_000);
 
   it("proves a loop on a plan past the total, and one step less of room stops in its lint()", async () => {
     await settleWorkerRpc();
