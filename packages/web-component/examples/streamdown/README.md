@@ -157,10 +157,12 @@ byte, as with the minimum, and nothing complains. So the agreement (`AGREEMENT` 
   by its text only: when a `let` in it changes value, that is not noticed.
 - **Only a person's words change the agreement.** A lower, softer, moved or missing minimum is
   reported. A person's revision or withdrawal is shown beside the original words and respected; an
-  agent's stays a proposal. A new minimum excuses an old `keep` only where the plan writes the new one.
+  agent's stays a proposal. A new minimum excuses an old `keep` only where the plan writes the new one,
+  and a withdrawal excuses none that another condition on that room still needs.
 - **The agreed room is known by its label in the original plan** (`measure.label`), not only by its id: a
   wrong label let through once is asked about again. When a person agrees to a new label, write it into
-  the agreement. Without `label` a plan is held against the one before it, and the receipt says so.
+  the agreement. Without `label` a plan is held against the one before it; a receipt says
+  so only when it is `continue` and the condition is met.
 - **One basis is measured**, the shorter clear span between wall faces, whichever way it runs. A width
   in a direction or on centrelines is "not checked", never credited to that figure. How a window opens
   stays an open question: a symbol does not say.
@@ -179,7 +181,8 @@ Give `explain` the tools the host has. `coreTools` runs the compiler; `mcpTools`
 server by the names in its `tools/list`. A tool that is absent or fails leaves its part "not checked",
 and lint alone never lets a plan through: it does not see a broken minimum. An agreement the tool refuses,
 for a minimum that is not a number say, is reported as not accepted, with the tool's reason, and no figure
-stands in for the refused one.
+stands in for the refused one. A minimum that is not a number of at least 0 is never met, also where the tool
+does not look at it.
 
 The pinned compiler, 1.74.1, cannot measure a clear span a plan does not state (1.75.0 can). Here the
 figure is read from the plan's own minimum while there is one, and that reading does not see a side of

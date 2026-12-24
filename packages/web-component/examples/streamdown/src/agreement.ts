@@ -356,7 +356,10 @@ export interface Receipt {
   permits: "next-edit";
 }
 
-const mm = (v: number): string => `${v.toLocaleString("en-US", { maximumFractionDigits: 3 })} mm`;
+/** An agreement comes from outside, as JSON: a minimum in it can be anything (`NaN` arrives as null). */
+const isMin = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
+const mm = (v: unknown): string =>
+  num(v) === undefined ? "no usable figure" : `${num(v)?.toLocaleString("en-US", { maximumFractionDigits: 3 })} mm`;
 const message = (e: unknown): string => line(e instanceof Error ? e.message : e) || "no answer";
 const LACKS = "this host has no tool for it";
 
@@ -396,26 +399,28 @@ function writtenFor(facts: unknown, m: Measure): Pick<ConditionReport, "inPlan" 
   return { inPlan: "weaker", writes: own.map((k) => line(`${k.keep} ${k.grade}`)).join("; ") };
 }
 
+/** The labels a plan gives an id, one per room that has it. */
+const labelsOf = (facts: unknown, id: string): string[] =>
+  storeys(facts).flatMap((l) =>
+    rows(at(l, "rooms"))
+      .filter((r) => r.id === id)
+      .map((r) => line(r.label)),
+  );
+
 /**
  * Why the agreed id cannot be taken for the agreed room, or undefined when it can. The agreement's own
  * label decides; the plan before stands in only where the agreement gives none, because a wrong label
  * let through once would otherwise be the right one from then on.
  */
 function otherRoom(before: unknown, after: unknown, { room: id, label }: Measure): string | undefined {
-  const called = (facts: unknown) =>
-    storeys(facts).flatMap((l) =>
-      rows(at(l, "rooms"))
-        .filter((r) => r.id === id)
-        .map((r) => line(r.label)),
-    );
-  const is = called(after);
+  const is = labelsOf(after, id);
   const name = (all: string[]) => (all.length ? all.map((l) => `“${l}”`).join(", ") : "absent");
   if (is.length === 0) return `the plan has no room \`${line(id)}\`; if it was renamed, say which one is meant`;
   if (label !== undefined)
     return is.every((l) => l === line(label))
       ? undefined
       : `the room \`${line(id)}\` is called ${name(is)} here and ${name([line(label)])} in the plan the agreement was made on`;
-  const was = called(before);
+  const was = labelsOf(before, id);
   return JSON.stringify(was) === JSON.stringify(is)
     ? undefined
     : `the room \`${line(id)}\` is called ${name(is)} here and ${name(was)} in the plan this one started from`;
@@ -658,9 +663,14 @@ export async function explain({ request, candidate, agreement, other, tools }: E
       };
     const first: Reading =
       "why" in checked ? { why: checked.why } : (checked.got.readings[place] ?? { why: "not measured" });
-    const span = ("why" in first ? first.cannot : first.mm === undefined) ? spanIn(after, now) : undefined;
-    const reading: Reading =
-      span === undefined ? first : { pass: "why" in first ? span >= now.minMm : first.pass, mm: span };
+    // Nothing can be held against such a minimum, whether or not the tool looked at it.
+    const unusable = !withdrawn && !isMin(now.minMm);
+    const span = !unusable && ("why" in first ? first.cannot : first.mm === undefined) ? spanIn(after, now) : undefined;
+    const reading: Reading = unusable
+      ? { why: "why" in first && !first.cannot ? first.why : "the agreed minimum is not a number of at least 0" }
+      : span === undefined
+        ? first
+        : { pass: "why" in first ? span >= now.minMm : first.pass, mm: span };
     const measured =
       "why" in reading || reading.mm === undefined
         ? {}
@@ -673,7 +683,7 @@ export async function explain({ request, candidate, agreement, other, tools }: E
       ...("why" in reading ? { why: reading.why } : {}),
       ...(span !== undefined && "why" in first ? { fromKeep: true as const } : {}),
       ...(now.written && !withdrawn
-        ? after === undefined
+        ? after === undefined || unusable
           ? { inPlan: "unchecked" as const }
           : writtenFor(after, now)
         : {}),
@@ -696,29 +706,44 @@ export async function explain({ request, candidate, agreement, other, tools }: E
     upTo: number;
     still?: Map<unknown, number>;
   }
+  /** The strictest grade at which the plan writes the room's minimum, by storey. */
+  const stated = (m: Measure): Map<unknown, number> => {
+    const still = new Map<unknown, number>();
+    for (const k of clearRows(after, m.room))
+      if ((written(k) ?? -1) >= Math.round(m.minMm * 1000))
+        still.set(k.level, Math.max(still.get(k.level) ?? -1, GRADES.indexOf(String(k.grade))));
+    return still;
+  };
   const spoken = plans.flatMap(({ c, said, now, reads }, i): Spoken[] => {
-    if (!now || !reads || !(now.written || said)) return [];
+    const withdrawn = said?.to === "withdrawn";
+    if (!now || !reads || !(now.written || said) || !(withdrawn || isMin(now.minMm))) return [];
     if (now.written && conditions[i]?.inPlan === "unchecked") return [];
+    // It speaks for the agreed room only, in both plans; a room taken away has no other to be mistaken for.
+    if (otherRoom(before, before, now) !== undefined) return [];
+    if (labelsOf(after, now.room).length > 0 && otherRoom(before, after, now) !== undefined) return [];
     const mins = (agreement.revisions ?? []).flatMap((v) =>
       v.by === "person" && v.condition === c.id && v.to !== "withdrawn" ? [v.to.minMm] : [],
     );
-    const upTo = Math.round(Math.max(c.measure?.minMm ?? 0, ...mins) * 1000);
-    if (now.written || said?.to === "withdrawn") return [{ room: now.room, upTo }];
-    // Nothing above says whether the plan states this one, so the person's new minimum excuses a row
-    // only where the plan writes that minimum, at the row's own grade or a stricter one.
-    const still = new Map<unknown, number>();
-    for (const k of clearRows(after, now.room))
-      if ((written(k) ?? -1) >= Math.round(now.minMm * 1000))
-        still.set(k.level, Math.max(still.get(k.level) ?? -1, GRADES.indexOf(String(k.grade))));
-    return [{ room: now.room, upTo, still }];
+    const upTo = Math.round(Math.max(0, ...[c.measure?.minMm, ...mins].filter(isMin)) * 1000);
+    // Nothing above says whether the plan states one it was not said to write, so the person's new
+    // minimum excuses a row only where the plan writes that minimum, at the row's own grade or a stricter one.
+    return [{ room: now.room, upTo, ...(now.written || withdrawn ? {} : { still: stated(now) }) }];
   });
-  const answered = (k: Record<string, unknown>) =>
-    spoken.some(
-      (c) =>
-        isClear(k, c.room) &&
-        (written(k) ?? Number.POSITIVE_INFINITY) <= c.upTo &&
-        (!c.still || (c.still.get(k.level) ?? -1) >= GRADES.indexOf(String(k.grade))),
+  // What the conditions still in force ask of a room, where no `inPlan` answers for it: no other
+  // condition's word excuses a row at or above that, unless the plan still writes it.
+  const needed = plans.flatMap(({ said, now, reads }) =>
+    now && reads && !now.written && said?.to !== "withdrawn"
+      ? [{ room: now.room, from: isMin(now.minMm) ? Math.round(now.minMm * 1000) : 0, still: stated(now) }]
+      : [],
+  );
+  const answered = (k: Record<string, unknown>) => {
+    const min = written(k) ?? Number.POSITIVE_INFINITY;
+    const holds = (still: Map<unknown, number>) => (still.get(k.level) ?? -1) >= GRADES.indexOf(String(k.grade));
+    return (
+      spoken.some((c) => isClear(k, c.room) && min <= c.upTo && (!c.still || holds(c.still))) &&
+      !needed.some((c) => isClear(k, c.room) && min >= c.from && !holds(c.still))
     );
+  };
 
   const oneStorey =
     before !== undefined &&
