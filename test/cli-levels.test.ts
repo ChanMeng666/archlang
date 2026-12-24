@@ -194,9 +194,10 @@ suite("v1.21 CLI — describe --level is a display filter", () => {
       plan,
       `plan "P" {
   units mm
+  component unit() { room id=main at (0,0) size 3000x3000 }
   level 1 {
     wall id=shell exterior thickness 200 status existing retaining left { (0,0) (8000,0) (8000,6000) (0,6000) close }
-    room id=r1 at (0,0) size 8000x6000 label "Hall" uses hall
+    zone core "Core" { room id=r1 at (0,0) size 8000x6000 label "Hall" uses hall }
     door id=front on shell at 4000 width 900
     stair id=s at (500,500) size 900x2600 dir up
     void id=well at (5000,1000) size 1200x1200
@@ -204,6 +205,9 @@ suite("v1.21 CLI — describe --level is a display filter", () => {
     outdoor id=lawn lawn at (9000,0) size 2000x2000
     fence id=edge { (9000,3000) (11000,3000) }
     route id=path ped (9000,4000) (11000,4000)
+    place unit() as west at (12000,0)
+    roof overhang 600 ridge x pitch 30
+    roof_window id=rw at (2000,1500) width 780 length 1180
   }
   level 2 {
     wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }

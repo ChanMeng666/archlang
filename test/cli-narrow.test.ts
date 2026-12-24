@@ -114,6 +114,7 @@ suite("DESCRIBE_KEYS — no drift vs the real describe() result", () => {
         roof overhang 600 ridge x pitch 30
         roof_window id=rw at (2000,1500) width 780 length 1180
       }
+      keep fixed r1.left at 0
     }`,
       { facts: DESCRIBE_FACTS },
     );
@@ -165,6 +166,8 @@ suite("DESCRIBE_KEYS — no drift vs the real describe() result", () => {
       // `status existing` and `retaining left` on `shell` (B3a, BW15.4).
       "wall_status",
       "retaining",
+      // The `keep` line above (ADR 0033).
+      "keeps",
       "symmetry",
       "syntax",
     ]) {
@@ -280,7 +283,7 @@ suite("describe --room", () => {
     // and the result says it is narrowed
     expect(o.filtered).toBe(true);
     expect(o.selected_rooms).toEqual(["liv"]);
-    // plan-level facts stay whole-plan on purpose (see narrowToRooms' doc comment)
+    // plan-level facts stay whole-plan on purpose (see describeRooms' doc comment)
     expect(o.totals.rooms).toBe(2);
   }, 30000);
 
@@ -312,6 +315,18 @@ suite("describe --room", () => {
     expect(r.stderr).toContain('did you mean "liv"');
     expect(r.stderr).toContain("plan has 2:");
     expect(r.stdout).toBe("");
+  }, 30000);
+
+  it("keeps the storey's count of derived walls, whose absence would say there are none (AF33)", async () => {
+    const source = `plan "D" {
+  room id=a at (0,0) size 3000x3000
+  room id=b at (3000,0) size 3000x3000
+  walls from rooms exterior 200 partition 100
+}`;
+    const whole = JSON.parse((await run(["describe", "-", "--json"], source)).stdout);
+    const one = JSON.parse((await run(["describe", "-", "--room", "a", "--json"], source)).stdout);
+    expect(whole.freedom.walls.derived).toBeGreaterThan(0);
+    expect(one.freedom.walls).toEqual(whole.freedom.walls);
   }, 30000);
 
   it("narrows the human summary too", async () => {
