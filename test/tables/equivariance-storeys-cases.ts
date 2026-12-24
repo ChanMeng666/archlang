@@ -38,6 +38,7 @@ import {
   toObserved,
 } from "../helpers/d4-oracle.js";
 import { KNOWN, KNOWN_CLASSES } from "./equivariance-known.js";
+import { yieldToEventLoop } from "../helpers/event-loop.js";
 import { type Building, hillside, P3, shell, townhouse } from "../helpers/shaft-equivariance-models.js";
 
 /** One multi-storey case: its pin name (`townhouse.arch`, `model:Townhouse x1`) and source. */
@@ -187,8 +188,9 @@ export function defineScaledSuite(title: string, cases: readonly StoreyCase[]): 
   describe(`${title} — T0, then T1 + T2 under the group`, () => {
     it.each(cases.map((c) => [c.name, c] as const))(
       "%s",
-      (_name, c) => {
+      async (_name, c) => {
         assertBuildingPinned(c.name, "T0", t0Runs(c));
+        await yieldToEventLoop();
         const runs = runBuildingFacts(c.name, c.src);
         expect(runs, `${c.name}: P₀ does not resolve (T0 owns that)`).not.toBeNull();
         expect(runs!.size).toBe(levelCount(c.src) + 1);
