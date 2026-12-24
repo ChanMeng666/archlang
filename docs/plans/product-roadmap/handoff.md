@@ -17,23 +17,28 @@
 
 核主线和 PR。[取卡与分工](v3.md#scope-work) · [AI 本位](design/ai-native.md) · [AF52–63](v3.md#agent-design) · [AF64–79](design/extension-scope.md) · [第三方模组开发 AF80–88](design/extension-author.md)。已完成只另开卡。
 
-**已停止派新卡（[RM-D409](rulings.md#rm-d409)）**，再派要所有者新的话。先查开着的 PR 排重（草稿 PR 即认领），文件互斥（RM-D194）。
+**下一阶段等所有者贴出提示词即开工（[RM-D420](rulings.md#rm-d420)）。** 先查开着的 PR 排重（草稿 PR 即认领），同一行内排队，各行可同时做（RM-D194）。
 
 | 车道 | 在哪做 | 卡（按序） | 主要文件 | 合并 |
 |---|---|---|---|---|
-| Claude 云端 | 线程数见 `cloud.md` § Usage | 停派。再开时先做 [DE.2](../../backlog.md#de2--cut-the-examples-pages-cost-so-its-sheet-tests-fit-the-default-timeout--todo)（`/examples` 页太重，拖慢七条浏览器测试），再取 [RM-D410](rulings.md#rm-d410) 至 414、416 已批准的，再 [RM9.460](cards.md#rm9-460)、465、458、467，AF32；EMB.3 等外部触发 | `src/elements/`；`src/lint/rules/` | `cloud.md` § Merging |
-| 本机 Claude Code（[RM-D392](rulings.md#rm-d392)） | 一个总指挥会话（[RM-D400](rulings.md#rm-d400)），另有一个审查与合并会话 | 派工与答复；合并与记录 | — | 同上 |
-| Codex 云端 | 停派 | 再开时 [RM9.448](cards.md#rm9-448) | 3D `mesh/build.ts` | 同上，不自己合并 |
-| Grok Build | 一张小卡 | 停派 | — | 同上，不自己合并 |
+| 发版准备 | 总指挥 | 版本 PR，停在“可以发”；外部用户在等 | 版本、CHANGELOG | `cloud.md` § Releases |
+| 检查 | Claude | [RM9.377](cards.md#rm9-377) 连同 470 (1)、469；470 余下 | `src/lint/` | `cloud.md` § Merging |
+| 屋面 | Claude | [RM9.475](cards.md#rm9-475) → 464 | `src/analyze/`、`src/elements/roof.ts` | 同上 |
+| 剖面 | Claude | [RM9.451](cards.md#rm9-451) → 452 → 453 | 3D 包的剖面 | 同上 |
+| 锁与改图 | Claude | AF13 D；RM9.458 连同 470 (2) | `src/lock.ts`、`packages/mcp/` | 同上 |
+| 3D 网格 | Codex | [RM9.476](cards.md#rm9-476) → 465 → 448 → 471、467 | `mesh/` | 同上 |
+| 文档站 | Codex | [DE.2](../../backlog.md#de2--cut-the-examples-pages-cost-so-its-sheet-tests-fit-the-default-timeout--todo) → RM9.459 | `docs-site/` | 同上 |
+| 小卡 | Codex | [RM9.460](cards.md#rm9-460)、473（先等报告人）、472、468 | 各卡 | 同上 |
+| 设计稿 | Claude | [RM9.474](cards.md#rm9-474)、EMB.10 余下、AF32 | `design/`、查看器 | 同上 |
 | 视觉（[RM-D330](rulings.md#rm-d330)） | 云端已停（[RM-D370](rulings.md#rm-d370)） | 3D 四卡已合，RM9.301、RM9.323 暂缓。2D 已合 10/24，[余下 14 项与候选图](cards.md#rm9-299)暂缓。 | `mesh/t0*.ts`、`materials.ts`、查看器、`src/elements/glyphs-*.ts` | 同上 |
 
 **协调者：** Claude 插件审查被拒，已申诉（RM-D322，CASE-341598A0）：由 Grok Bot 或所有者在浏览器查看；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。镜像工作流 `plugin-branch-mirror.yml` 已停用（RM-D387），结案后 `gh workflow enable` 恢复。
 
-**核心车道（云端）**　先看开着的 PR。依次：上表各卡 → 问所有者 [RM-D335](rulings.md#rm-d335) 第三项（带翼的图能否公开）；[RM9.344](cards.md#rm9-344)（RM9.305 收尾）；AF84（AF39 已合）；AF87 → AF88（AF86 已合）；AF13 D 步（RM-D414）、E 步按 [RM-D369](rulings.md#rm-d369)；[RM9.343](cards.md#rm9-343)（共享的 vitest 2.1.9，锁文件 3.2.7）。已到期：growth 需求读数、测量、插件申诉。评审余项见 v3 的分组表。`spec.llm.md` 余量很小，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
+**核心车道（云端）**　先看开着的 PR。依次：上表各卡 → 问所有者 [RM-D335](rulings.md#rm-d335) 第三项（带翼的图能否公开）；[RM9.344](cards.md#rm9-344)（RM9.305 收尾）；AF84（AF39 已合）；AF87 → AF88（AF86 已合）；AF13 E 步按 [RM-D369](rulings.md#rm-d369)；[RM9.343](cards.md#rm9-343)（共享的 vitest 2.1.9，锁文件 3.2.7）。已到期：growth 需求读数、测量、插件申诉。评审余项见 v3 的分组表。`spec.llm.md` 余量很小，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
 
-**剖面车道（云端）**　DS13、DS15、RM9.77 已合。[DS23](../drawing-set/design/roof-plan.md) 已合；BW12 另出稿（RM-D286、RM-D293）。楼梯画好前不在公共页面宣传剖面立面。坡屋面依次 [RM9.451](cards.md#rm9-451) → 452 → 453（RM-D411）。余项 RM9.288、RM9.291、RM9.297。
+**剖面车道（云端）**　DS13、DS15、RM9.77 已合。[DS23](../drawing-set/design/roof-plan.md) 已合；BW12 另出稿（RM-D286、RM-D293）。楼梯画好前不在公共页面宣传剖面立面。余项 RM9.288、RM9.291、RM9.297。
 
-**第二执行位（停派）**　再开时按[取卡顺序](v3.md#before-review)。演练场其后接 RM9.240 (4)–(11)、RM9.236、RM9.270、RM9.247，懒加载，不抬上限（RM-D373，`compilerPath` 余 29 B）。
+**演练场**　依次 RM9.240 (4)–(11)、RM9.236、RM9.270、RM9.247，懒加载，不抬上限（RM-D373，`compilerPath` 余 29 B）。
 
 **视觉车道（停派；独占 `packages/mcp-worker/src/viewer/`）：** 再开时 EMB.8、EMB.10–12 与 RM9.163–166 按依赖开，EMB.13 只按触发；合并即部署托管 worker。
 
