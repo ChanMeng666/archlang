@@ -238,6 +238,8 @@ export function walkMap(
     for (const { outer, holes } of level.walls.flatMap((w) => w.body))
       layer([outer, ...(holes ?? [])].map(ringPath).join(""), "ink");
     for (const { outer } of floor.barriers) layer(ringPath(outer), "ink-muted");
+    for (const { outer } of floor.overheadLandings ?? [])
+      layer(ringPath(outer), "ink-muted").classList.add("atlas-overhead");
     for (const stair of floor.stairs) {
       let lines = "";
       for (const {

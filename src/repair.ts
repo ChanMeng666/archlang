@@ -1280,7 +1280,8 @@ function hardConflictsOf(
   for (const f of furniture)
     if (segs.some((s) => wallIntrusionDepth(rect(f), s, openings) > SLACK_MM))
       out.set(`wall|${f.id}`, { refs: [f.id], would: () => "push it into a wall" });
-  for (const d of [...doors, ...cased]) {
+  // A door on a stair landing stands above the pieces on the floor.
+  for (const d of [...doors.filter((d) => !d.on), ...cased]) {
     // A `garage` door is a vehicle door, not a pedestrian doorway: its car is no blocker (PS2.65).
     const landing = isGarageDoor(d) ? null : doorLandingRect(d, DEFAULT_RULESET.doorwayLandingMm);
     const leaves = d.kind === "door" ? doorLeaves(d) : [];
@@ -2140,7 +2141,9 @@ function repairStorey(
     record ? own : (book.get(spanKeyFor(id)) ?? own);
   const walls = ir.walls;
   const doors = ir.elements.filter((e): e is RDoor => e.kind === "door");
-  const doorLandings = doors
+  // A door on a stair landing stands above the pieces on the floor, as lint reads it: none is moved for it.
+  const floorDoors = doors.filter((d) => !d.on);
+  const doorLandings = floorDoors
     .filter((d) => !isGarageDoor(d))
     .map((d) => doorLandingRect(d, DEFAULT_RULESET.doorwayLandingMm))
     .filter((l): l is BBox => l !== null);
@@ -2161,7 +2164,7 @@ function repairStorey(
     .filter((l): l is BBox => l !== null);
   const landingsFor = (category: string): BBox[] =>
     isServiceCounter(category) ? doorLandings : [...doorLandings, ...openingLandings];
-  const swings: DoorSwing[] = doors.flatMap((d) => doorLeaves(d));
+  const swings: DoorSwing[] = floorDoors.flatMap((d) => doorLeaves(d));
   const roomRects = new Map<string, BBox>(
     ir.elements
       .filter((e): e is RRoom => e.kind === "room")

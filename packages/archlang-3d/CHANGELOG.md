@@ -110,8 +110,10 @@
 - Several pitched `roof polygon` outlines on one storey can now cover an attic room together, so its gables follow the slopes and it needs no extra flat roof (RM9.465 and RM9.448 item 5, #2065, reported by SunboX).
 - Each winder is now a tapered slab, so a door below the turn is visible in the 3D preview (#2262, reported by
   SunboX, RM9.476). Its depth is the greater of the stringer's depth below the nosing line and one riser rounded
-  up to a whole micrometre. The slab never extends below the finished floor. The walk still blocks the whole
-  landing footprint. The ledger drops `stair-landing-solid` and `stair-winders-solid`. For a winder landing,
+  up to a whole micrometre. The slab never extends below the finished floor. The walk can pass under a landing
+  or winder with at least 2 m of clearance from the finished floor to the underside (RM9.484). On a core
+  without `stairHeadroomMm`, the whole landing still blocks the walk.
+  The ledger drops `stair-landing-solid` and `stair-winders-solid`. For a winder landing,
   `stair-winders-slab` records `risers_form(landing N)` as an object `{ form, thickness_mm }` instead of the
   string `"solid"`. The `form` is `"slab"` and `thickness_mm` is the nominal depth before clipping at the floor.
 - The notes of a section or an elevation say what is missing under a pitched roof as it is (card RM9.451). Roof windows
