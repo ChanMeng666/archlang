@@ -1,7 +1,7 @@
 /** A roof window in the mesh (card RM9.282): its hole, frame and pane against the declared slope. */
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { adaptPlan, buildMesh, KIND_PALETTE, type Mesh3D, type Pt, type RoofPlane } from "../src/index.js";
+import { adaptPlan, buildMesh, drawView, KIND_PALETTE, type Mesh3D, type Pt, type RoofPlane } from "../src/index.js";
 import { writeGlb } from "../src/glb.js";
 import { checkShells } from "../src/node.js";
 import { collectMesh } from "../src/mesh/build.js";
@@ -316,6 +316,26 @@ describe("roof windows in the built roof", () => {
     expect(mesh.assumptions.find((a) => a.rule === "roof-window-omitted")?.value).toEqual({
       omitted: "no glass between the frame's members",
     });
+  });
+
+  it("is counted on the sheet of every section and elevation, one the mesh cannot build too", () => {
+    const notes = (source: string, side: "top" | "bottom" | "left" | "right"): string[] => {
+      const r = drawView(source, { kind: "elevation", side });
+      if (!r.ok) throw new Error(r.refusal.message);
+      for (const n of r.notes) expect(r.svg).toContain(n.zh);
+      return r.notes.filter((n) => /roof window|天窗/.test(n.en + n.zh)).flatMap((n) => [n.zh, n.en]);
+    };
+    const said = (n: number): string[] => [`未画天窗（${n} 个）。`, `Not drawn: roof windows (${n}).`];
+    for (const side of ["top", "bottom", "left", "right"] as const) {
+      expect(notes(fixture("gable"), side)).toEqual(said(2));
+      expect(notes(fixture("mono"), side)).toEqual(said(1));
+      expect(notes(without(fixture("gable")), side)).toEqual([]);
+    }
+    const small = fixture("mono").replace(/width \d+ length \d+/, "width 80 length 900");
+    expect(notes(small, "bottom")).toEqual(said(1));
+    const cut = fixture("gable").replace("units mm", "units mm\n  section A (4000,-1000)->(4000,9000) look east");
+    const r = drawView(cut, { kind: "section" });
+    expect(r.ok && r.notes.map((n) => n.en)).toContain("Not drawn: roof windows (2).");
   });
 
   it("is named once in what a section leaves out", () => {

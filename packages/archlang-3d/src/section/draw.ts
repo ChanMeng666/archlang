@@ -429,6 +429,12 @@ function notesOf(
       en: `Not drawn: pitched roofs (${roofs}).${upTo ? ` Where walls and posts end at one, they and the doors and windows in them are drawn only up to ${at.join(", ")}.` : ""}`,
     });
   }
+  // No view draws a roof window (card RM9.451): every one that stays, those the scene or the mesh could not build too.
+  const windows = storeys.reduce(
+    (n, l) => n + (l.roofWindows?.length ?? 0),
+    of("roof-window-under-wing-omitted").length,
+  );
+  if (windows > 0) out.push({ zh: `未画天窗（${windows} 个）。`, en: `Not drawn: roof windows (${windows}).` });
   for (const level of new Set(c.roofStops.filter((r) => r.inside).map((r) => r.level))) {
     const name = storeys.find((l) => l.level === level)?.name ?? String(level);
     out.push({
