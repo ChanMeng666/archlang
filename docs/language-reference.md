@@ -5148,7 +5148,7 @@ graph, and the complete rule list are documented on the
 `describe(source).circulation` models how a person actually **walks** the plan.
 Distances are measured on a nav grid whose free cells are eroded by a body radius,
 so a walk only passes where a person really fits (through doors and cased openings,
-not through furniture pinches). It is `null` when the plan has no modelled exterior
+not through a pinch between furniture or columns). It is `null` when the plan has no modelled exterior
 entrance — there is nothing to measure a walk from — otherwise a `CirculationModel`. A
 storey with no exterior door that a `stair`/`elevator`/`escalator` reaches from a reachable
 storey is walked from that run instead: its walks start at the landing at the head of the
@@ -5172,6 +5172,7 @@ interface CirculationModel {
     fromRoomId: string; toRoomId: string;
     walkDistanceMm: number; bottleneckClearWidthMm: number; detourRatio: number;
   }[];
+  columns_omitted?: "budget" | "plan-budget"; // too many columns to read: a walk may cross one
 }
 ```
 
@@ -5274,7 +5275,9 @@ it; a piece whose `size` runs the wrong way for its wall is reported with "swap 
 piece whose turn is stated by `facing` is reported, never given a `rotate`. A piece on a stair's
 flight or landing (`W_FURNITURE_ON_STAIR`) is moved off it by the shortest move that clears the
 whole stair without running into a wall, so the stair joins its storeys again; two equally short
-moves, no such move, or a move a later fix undoes is reported instead. Rooms a missing door cuts
+moves, no such move, or a move a later fix undoes is reported instead. No piece is moved off a
+`column`: one drawn into the part of it that stands clear of the walls is named in `unresolved` with
+the column. Rooms a missing door cuts
 off are `archlang suggest`'s.
 
 **A seat repair moves is not left facing a wall.** When any of repair's moves (a push out of a
