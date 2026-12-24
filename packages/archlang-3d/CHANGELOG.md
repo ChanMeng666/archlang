@@ -6,7 +6,7 @@
 
 - A stair that ends on winders (`winders <n> turn left|right`, card ST.4, #532) is built: its last winder stands one
   riser under the floor above, the side it is left by carries no balustrade, sections draw it on the same waist, and
-  the walk goes off it there. Scene3D v1 gains the optional `StairLanding.exit`. Every other stair builds as before.
+  the walk goes off it there. Scene3D v1 gains the optional `StairLanding.exit`. Stairs without winders build as before.
 - The steps of an `outdoor` surface (`steps down|up …`, card RM9.432, #1587) are built. Each tread stands from the
   foot of the steps up to its own top (`outdoor:<id>:steps`), and a landing they lead down from is solid to that
   foot; treads that lead up stand on the surface's level. The height is the one the core's `describe()` reports.
@@ -98,6 +98,17 @@
 
 ### Fixed
 
+- Each winder is now a tapered slab, so a door below the turn is visible in the 3D preview (#2262, reported by
+  SunboX, RM9.476). Its depth is the greater of the stringer's depth below the nosing line and one riser rounded
+  up to a whole micrometre. The slab never extends below the finished floor. The walk still blocks the whole
+  landing footprint. The ledger drops `stair-landing-solid` and `stair-winders-solid`. For a winder landing,
+  `stair-winders-slab` records `risers_form(landing N)` as an object `{ form, thickness_mm }` instead of the
+  string `"solid"`. The `form` is `"slab"` and `thickness_mm` is the nominal depth before clipping at the floor.
+- The notes of a section or an elevation say what is missing under a pitched roof as it is (card RM9.451). Roof windows
+  that are not drawn are counted, where only `--json` said so. Where a wall or a post under the roof goes up to the
+  floor above, the note no longer says that all of them end at the roof. An attic's walls are "not drawn" and not
+  "inside" the roof, its gables named where it has any, and no height is given that no wall, post, door or window is
+  drawn up to. What is drawn is the same.
 - A wall dormer that ends under a wing's roof, or runs through it (card RM9.461, #2067, reported by SunboX), is built with
   the wing: the core's valleys are read again, the higher roof is kept, and a board closes each step between the two.
   Before, both roofs were built as declared, one through the other, and a door between the two parts was cut down

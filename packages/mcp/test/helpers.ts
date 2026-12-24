@@ -7,6 +7,7 @@
  * registration, zod input schemas, the text-content projection), not the core
  * functions, which have their own suites at the repo root.
  */
+import { readFileSync } from "node:fs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createServer } from "../src/server.js";
@@ -91,6 +92,13 @@ export const TWO_ROOMS = `plan "Two" {
 }
 `;
 
+/** A room whose right edge a hard `keep` holds: any new width breaks it, which is a warning, not an error. */
+export const BROKEN_KEEP = `plan "Keep" {
+  room id=a at (0,0) size 3000x3000
+  keep fixed a.right at 3000
+}
+`;
+
 /** Two storeys — the shape that used to come back as the ground floor alone. */
 export const TWO_STOREY = `plan "Stack" {
   level 1 "Ground floor" {
@@ -101,3 +109,14 @@ export const TWO_STOREY = `plan "Stack" {
   }
 }
 `;
+
+/** The plan of the guide "Change one room without moving the others", read from the page that prints it. */
+export function guidePlan(): string {
+  const page = readFileSync(new URL("../../../docs/from-an-image.md", import.meta.url), "utf8").replaceAll(
+    "\r\n",
+    "\n",
+  );
+  const plan = page.split("```arch\n").find((part) => part.includes('plan "Sketch Studio" {'));
+  if (!plan) throw new Error("docs/from-an-image.md no longer prints the Sketch Studio plan");
+  return plan.split("```")[0]!;
+}

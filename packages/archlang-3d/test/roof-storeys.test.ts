@@ -724,8 +724,8 @@ describe("the attic plan's section and elevation say what they leave out of the 
     ["section-omits-opening-under-slope", "wa", "above_mm(L3)"],
   ];
   const NOTES = [
-    "Not drawn: pitched roofs (1). Where walls and posts end at one, they and the doors and windows in them are drawn only up to +1.100, +2.570.",
-    'Not drawn on the storey "Attic": walls and posts that end at a pitched roof, inside it from the floor up, and their doors and windows.',
+    "Not drawn: pitched roofs (1). Walls and posts cut short under one, and the doors and windows in them, are drawn only up to +1.100; they go up to the roof or to the floor above.",
+    'Not drawn on the storey "Attic": walls, gables included, and posts that end at a pitched roof, and their doors and windows.',
     "Doors, windows and openings cut short or left out under a pitched roof or the slab above: 3.",
     "Not drawn: the sloping edge of the floor slab where it ends under a pitched roof (storeys: 1).",
     "The plan gives no ground level; it is taken as ±0.000.",
