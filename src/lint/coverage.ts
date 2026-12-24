@@ -213,7 +213,11 @@ export type LintSkipReason =
   | "landing-door"
   /** Reading where the storey's columns stand, clear of its walls, passed the step budget: a door's leaf
    *  not yet read is compared with no column (`swing-obstructed`; RM9.469). */
-  | "column-budget";
+  | "column-budget"
+  /** An opening that writes a `head` stands under a roof with planes of a storey below that is not read up to
+   *  it: hips on a wall ring, a `roof polygon`, a storey with no written `height` between, or a roof outline with no
+   *  planes that keeps it from the room. Its head is not compared with that roof (`opening-head-slope`; RM9.290). */
+  | "roof-not-carried";
 
 /** What each family checks, as the human coverage line names it. */
 export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
@@ -298,6 +302,8 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "landing-door":
     "a door on a stair landing is not compared with the storey's other stairs or with a door at another level",
   "column-budget": "too many columns, walls and doors on the storey to read which columns stand in the way",
+  "roof-not-carried":
+    "an opening's head is not compared with the roof of a storey below that has hips, is a `roof polygon`, stands under a storey with no written height or is kept from the room by a roof outline",
 };
 
 /**
