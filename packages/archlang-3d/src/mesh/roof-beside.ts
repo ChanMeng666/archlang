@@ -32,10 +32,15 @@ const MM = 1000;
 /** The ledger's value for the slab laid here: the sheet's note says why it is there. */
 export const BESIDE_ROOF = "parts beside a carried roof polygon and exposed wall footprint";
 
+/** The same for rooms that the planes over part of a storey leave open (card RM9.471). */
+export const BESIDE_PARTIAL_ROOF = "rooms mostly outside declared planes and exposed wall footprint";
+
 export interface BesideRoof {
   /** The areas to lay, before the roofs over them are cut out. */
   gaps: Polygon[];
   cuts: SlabCuts;
+  /** The ledger's value for this slab, where no carried polygon is why it is laid. */
+  value?: string;
 }
 
 /** The storey's rooms, and the floor its walls hold that the plan draws no `room` for: one rule for both. */
@@ -59,11 +64,49 @@ export function besideRoof(lv: Level, roofs: readonly Overhead[]): BesideRoof | 
   return gaps.length ? { gaps, cuts } : undefined;
 }
 
+/**
+ * The rooms of `lv` that keep a flat roof beside planes that no carried polygon is one of: those `screened` from a
+ * roof carried up, and each room of which `roofs` cover less than `least`. A share, as for the storey as a whole: a
+ * main roof that ends inside a room leaves no strip to roof there, and a neighbour's eaves over a room are no roof
+ * for it. `undefined` when no room is so little covered, or when the allowance does not reach to tell.
+ */
+export function besidePlanes(
+  lv: Level,
+  roofs: readonly Overhead[],
+  screened: readonly Polygon[],
+  least: number,
+): BesideRoof | undefined {
+  const cuts = new SlabCuts();
+  const outlines = roofs.map(ringOf);
+  const known = new Set(screened);
+  const open: Polygon[] = [];
+  for (const { polygon } of lv.floors) {
+    if (known.has(polygon)) continue;
+    const enough = least * planArea([polygon]);
+    let sum = 0;
+    for (const o of outlines) {
+      const area = cuts.shared(polygon, o);
+      if (area === undefined) return undefined;
+      if (area >= enough) sum = Number.POSITIVE_INFINITY;
+      sum += area;
+    }
+    // What two of them cover is in the sum twice, so only a sum past the share needs the cut.
+    if (sum === Number.POSITIVE_INFINITY) continue;
+    if (sum >= enough) {
+      const split = cuts.cut(polygon, outlines, "roof");
+      if (!split || planArea(split.under) >= enough) continue;
+    }
+    open.push(polygon);
+  }
+  if (!open.length || cuts.refused) return undefined;
+  return { gaps: [...screened, ...open], cuts, value: BESIDE_PARTIAL_ROOF };
+}
+
 /** The slab's pieces over {@link besideRoof}'s areas and the walls there. `follows`: the walls whose top the roofs give. */
 export function layBeside(
   lv: Level,
   roofs: readonly Overhead[],
-  { gaps, cuts }: BesideRoof,
+  { gaps, cuts, value = BESIDE_ROOF }: BesideRoof,
   follows: { has: (wall: string) => boolean },
   ledger: Assumption[],
   slabDepth: number,
@@ -148,7 +191,7 @@ export function layBeside(
       kind: "roof",
       id: `L${lv.level}`,
       field: "ring",
-      value: BESIDE_ROOF,
+      value,
       provenance: "default",
       rule: "roof-default-footprint",
     });

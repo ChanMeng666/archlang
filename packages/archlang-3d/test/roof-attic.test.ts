@@ -317,3 +317,71 @@ describe("wall joints after the roof cut", () => {
     expect(warnings).toMatchObject([{ owner: { id: "gw" }, notched: { id: "live" }, lostMm2: 260 * 120 }]);
   });
 });
+
+describe("rooms beside a roof over part of a storey (card RM9.471)", () => {
+  /** An 8 × 6 m house under its own gable, 48 of 64 m² of the storey, and what is built on to it. */
+  const beside = (rest: string, roof = "roof overhang 400 wall main ridge x pitch 35 eaves 2600", floors = HALL) =>
+    `plan "Beside" { units mm
+      level 1 "Ground" height 2600 {
+        wall id=main exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+        ${floors}
+        ${rest}
+        ${roof}
+      }
+    }`;
+  const HALL = "room id=hall at (0,0) size 8000x6000";
+  const ANNEXE = `wall id=annex exterior thickness 200 { (8000,1000) (12000,1000) (12000,5000) (8000,5000) }
+    room id=store at (8000,1000) size 4000x4000`;
+  const flatOf = (mesh: Mesh3D) => mesh.nodes.find((n) => n.key === "L1/roof:roof");
+  const over = (mesh: Mesh3D, x: number, y: number) =>
+    flatOf(mesh)?.shells.some((s) => inside(s, [x * 1000, 2_700_000, y * 1000])) ?? false;
+
+  it("an annexe the main roof does not cover keeps its flat roof up to the eaves, and the sheet says so", () => {
+    for (const roof of [
+      undefined,
+      "roof polygon (-500,-500) (8500,-500) (8500,6500) (-500,6500) ridge x pitch 35 eaves 2250",
+    ]) {
+      const { mesh } = built(beside(ANNEXE, roof));
+      expect(over(mesh, 10_000, 3000)).toBe(true);
+      // Its outer wall's far face, and the edge of the gable's outline, 400 out from the wall's face at 8100.
+      expect(over(mesh, 12_099, 3000)).toBe(true);
+      expect(over(mesh, 8501, 3000)).toBe(true);
+      expect(over(mesh, 8499, 3000)).toBe(false);
+      expect(over(mesh, 4000, 3000)).toBe(false);
+      const row = mesh.assumptions.filter((a) => a.rule === "roof-default-footprint");
+      expect(row.map((a) => a.value)).toEqual(["rooms mostly outside declared planes and exposed wall footprint"]);
+    }
+    const drawn = drawView(beside(ANNEXE), { kind: "elevation", side: "south" });
+    if (!drawn.ok) throw new Error(drawn.refusal.message);
+    const notes = drawn.notes.map((n) => n.en).join(" ");
+    expect(notes).toContain("the declared roofs cover less than half of");
+    expect(notes).not.toMatch(/store.*no roof/i);
+  });
+
+  it("a room at least half covered, and a court outside the walls, get none", () => {
+    // The outline ends in the middle of the east room, or a millimetre short of it.
+    const split = (x: number) =>
+      flatOf(
+        built(
+          beside(
+            "",
+            `roof polygon (-500,-500) (${x},-500) (${x},6500) (-500,6500) ridge x pitch 35 eaves 2250`,
+            "room id=west at (0,0) size 4000x6000\\nroom id=east at (4000,0) size 4000x6000".replace("\\n", "\n"),
+          ),
+        ).mesh,
+      );
+    expect(split(6000)).toBeUndefined();
+    expect(split(5999)).toBeDefined();
+    expect(flatOf(built(beside("outdoor paving id=court at (8100,1000) size 4000x4000")).mesh)).toBeUndefined();
+    expect(flatOf(built(beside("")).mesh)).toBeUndefined();
+  });
+
+  it("two roofs that share a room are taken together", () => {
+    const two = (x: number) => `roof polygon (-500,-500) (6600,-500) (6600,6500) (-500,6500) ridge x pitch 35 eaves 2250
+      roof polygon (${x},-500) (8500,-500) (8500,6500) (${x},6500) ridge x pitch 35 eaves 2250`;
+    // The room from 6000 to 8000: 600 under the first, and from `x` on under the second.
+    const rooms = "room id=west at (0,0) size 6000x6000\nroom id=east at (6000,0) size 2000x6000";
+    expect(flatOf(built(beside("", two(7600), rooms)).mesh)).toBeUndefined();
+    expect(flatOf(built(beside("", two(7601), rooms)).mesh)).toBeDefined();
+  });
+});

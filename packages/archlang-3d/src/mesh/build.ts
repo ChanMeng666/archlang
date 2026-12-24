@@ -136,7 +136,7 @@ import {
   where as ringWhere,
 } from "./extrude.js";
 import { capsOf } from "./caps.js";
-import { type BesideRoof, besideRoof, layBeside } from "./roof-beside.js";
+import { besidePlanes, type BesideRoof, besideRoof, layBeside } from "./roof-beside.js";
 import { SlabCuts } from "./slab-cuts.js";
 import { heightsMm, layOn, layTerrain, leaning, outsideTerrain, type TerrainField } from "./terrain.js";
 import { StepsPlace } from "./steps-place.js";
@@ -435,7 +435,7 @@ export { roofsOver } from "./roof.js";
 interface FlatRoofPlan {
   gaps: Polygon[];
   coverFootprint: boolean;
-  /** Beside a carried `roof polygon`, areas settle what is laid (card RM9.420). */
+  /** Beside a carried `roof polygon` (card RM9.420), and beside planes over half the storey, areas settle what is laid. */
   beside?: BesideRoof;
 }
 
@@ -463,6 +463,9 @@ function flatRoofPlan(lv: Level, roofs: readonly Overhead[]): FlatRoofPlan | und
   const rings = roofs.map((r) => r.ring);
   const whole = footprint.reduce((s, f) => s + overlapArea({ outer: f }, { outer: f }), 0);
   const coverFootprint = footprint.reduce((s, f) => s + areaUnder({ outer: f }, rings), 0) < whole * ROOF_COVERS;
+  // Half the storey is no word on the rooms of the other half (card RM9.471).
+  const beside = coverFootprint ? undefined : besidePlanes(lv, roofs, gaps, ROOF_COVERS);
+  if (beside) return { gaps: beside.gaps, coverFootprint, beside };
   return coverFootprint || gaps.length ? { gaps, coverFootprint } : undefined;
 }
 
