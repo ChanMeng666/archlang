@@ -33,7 +33,7 @@ import {
 import { DEMO_PICTURES, DEMOS, demosPage } from "./demos.mjs";
 import { featuresPage, PICTURE_ROUTE as FEATURE_PICTURES } from "./features.mjs";
 import { insertFigures, PICTURE_ROUTE as PAGE_PICTURE_ROUTE, pagePictures } from "./page-pictures.mjs";
-import { PICTURE_ROUTE, viewBoxOf, wordsPage } from "./words.mjs";
+import { PICTURE_ROUTE, wordsPage } from "./words.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "..");
@@ -503,7 +503,7 @@ if (compile) {
           source,
           href: `${PLAYGROUND}/#z=${encodePlanHash(source)}`,
           width: 800,
-          height: Math.round((800 * box[3]) / box[2]),
+          height: Math.round((800 * Number(box[3])) / Number(box[2])),
           labels: drawingText(svg),
         };
       }
@@ -716,10 +716,10 @@ for (const name of new Set([...galleryPlans, HOME_3D_PLAN, HOME_PROOFS.exact.exa
   console.log(`  ${plans.length} plans' 3D preview + drawings → .vitepress/theme/three-d-data.js, public/home/`);
 }
 /** The `viewBox` of an SVG's root, as its four numbers as printed (strings). */
-const viewBoxOf = (svg) => {
+function viewBoxOf(svg) {
   const m = /<svg\b[^>]*?\sviewBox="([^"]+)"/.exec(svg);
   return m ? m[1].trim().split(/[\s,]+/) : null;
-};
+}
 /** Three decimals at most, so a sum of two printed numbers prints no float noise. */
 const vbNum = (v) => String(Math.round(v * 1000) / 1000);
 /**
