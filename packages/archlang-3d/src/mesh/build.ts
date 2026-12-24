@@ -988,7 +988,8 @@ function landingSlots(lv: Level, below: Level | undefined, cuts: ThresholdCuts):
     // Charge each local cut. Cutting all slots at once would pay the square of
     // all their corners even along an otherwise straight gallery.
     const blocked = () => {
-      (cuts.blocked ??= {})[below.level] = true;
+      cuts.blocked ??= {};
+      cuts.blocked[below.level] = true;
       rows.push({
         kind: "slab",
         id: "slab",
