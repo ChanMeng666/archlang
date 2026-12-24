@@ -15,6 +15,110 @@ describe("eye-level navigation", () => {
     while (!result.done) result = job.next();
     return result.value;
   }
+
+  // SunboX's winder-door.arch (#2262). The two-wall run is deliberately open.
+  const winderDoor = `plan "Door under the upper winders" {
+  units mm
+  level 1 "Ground floor" height 3200 {
+    wall id=w exterior thickness 300 { (0,0) (0,5000) (5000,5000) }
+    room id=hall at (0,0) size 5000x5000 label "Hall" uses circulation
+    door id=front at (3050,5000) width 900
+    stair id=s dir up width 1000 {
+      flight at (1000,1300) size 1000x2550
+      landing at (1000,3850) size 1000x1000 winders 3
+      flight at (2000,3850) size 550x1000
+      landing at (2550,3850) size 1000x1000 winders 3
+      flight at (2550,2900) size 1000x950
+    }
+  }
+}`;
+  function hall(source = winderDoor) {
+    const result = adaptPlan(source, { world: WORLD });
+    if (!result.ok) throw new Error(result.refusal.message);
+    return result.scene.levels[0]!;
+  }
+
+  it("walks from the side under the upper turn to the front door without boarding the stair", () => {
+    const floor = walkFloor(hall());
+    const start = floor.place(4100, 4650, 0, 0)!;
+    const door = floor.place(3050, 4650, 0, 0)!;
+    expect(door?.position).toEqual([3050, 1600, 4650]);
+    expect(floor.move(start, 0, -1050)).toEqual(door);
+    expect(floor.resume(door)).toEqual(door);
+    expect(search([floor], start, door)).toEqual([start, door]);
+    expect(floor.move(door, -250, 0).position[2]).toBeCloseTo(4900);
+    expect(floor.place(1500, 4400, 0, 0)).toBeUndefined(); // lower turn
+    expect(floor.place(1500, 1800, 0, 0)).toBeUndefined(); // low straight flight
+  });
+
+  it("keeps just the low winder and the visitor's radius around its sloping edge", () => {
+    // At 3000 mm the fifteenth tread tops 2 m, but its underside does not. The next two clear it.
+    const level = hall(winderDoor.replace("height 3200", "height 3000"));
+    const floor = walkBuilding([level], 1100)[0]!;
+    expect(floor.place(2800, 4650, 0, 0)).toBeUndefined();
+    expect(floor.place(3100, 4650, 0, 0)).toBeUndefined(); // centre clear, disk overlaps
+    const clear = floor.place(3300, 4650, 0, 0)!;
+    expect(clear?.position).toEqual([3300, 1100, 4650]);
+    expect(floor.move(clear, 0, -500).position[0]).toBeGreaterThan(3100);
+    expect(floor.barriers).toContainEqual({ outer: level.stairs[0]!.landings![1]!.winders![0] });
+  });
+
+  it("uses the actual storey gap only on the floor below, even with just a down declaration", () => {
+    const base = hall();
+    const lower = { ...base, elevation: 4_000_000, storeyHeight: 2_600_000 };
+    const upper = { ...base, level: 2, elevation: 7_200_000, stairs: [] };
+    const down = { ...base.stairs[0]!, dir: "down" as const };
+    for (const [low, high] of [
+      walkBuilding([lower, upper]),
+      walkBuilding([{ ...lower, stairs: [] }, { ...upper, stairs: [down] }]),
+    ]) {
+      expect(low!.place(3050, 4650, 0, 0)?.position).toEqual([3050, 5600, 4650]);
+      expect(high!.place(3050, 4650, 0, 0)).toBeUndefined();
+    }
+    expect(walkFloor(lower).place(3050, 4650, 0, 0)).toBeUndefined();
+    const legacy = { ...base.stairs[0]!, flights: undefined, landings: undefined };
+    expect(walkFloor({ ...base, stairs: [legacy] }).place(3050, 4650, 0, 0)).toBeUndefined();
+  });
+
+  it("admits exactly the required finished clearance under a level landing, but no less", () => {
+    // Nine of twelve risers at 250 mm place the landing at 2250 mm, with a 250 mm slab.
+    const level = hall(`plan "Level landing" {
+      units mm
+      height 3000
+      wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,6000) (0,6000) close }
+      room id=r at (0,0) size 6000x6000 label "Hall" uses circulation
+      stair id=s dir up width 1000 {
+        flight at (1000,2000) size 1000x2240
+        landing at (1000,1000) size 1000x1000
+        flight at (2000,1000) size 560x1000
+      }
+    }`);
+    const at = (storeyHeight: number) => walkFloor({ ...level, storeyHeight }).place(1500, 1500, 0, 0);
+    expect(at(level.storeyHeight - 1)).toBeUndefined();
+    expect(at(level.storeyHeight)).toBeDefined();
+    expect(at(level.storeyHeight + 1)).toBeDefined();
+  });
+
+  it("keeps seven low treads per eight-winder exit at the stair piece limit", () => {
+    // Three risers to the turn, seven across it and one off it. At 230 mm per riser only
+    // the last underside clears 2 m. Use the full piece budget after one wall and one room.
+    const level = hall(`plan "Exit turn" {
+      units mm
+      height 2530
+      wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,6000) (0,6000) close }
+      room id=r at (0,0) size 6000x6000 label "Hall" uses circulation
+      stair id=s dir up width 1000 {
+        flight at (1000,2000) size 1000x560
+        landing at (1000,1000) size 1000x1000 winders 8 turn right
+      }
+    }`);
+    const stairs = Array.from({ length: 2499 }, (_, i) => ({ ...level.stairs[0]!, id: `s${i}` }));
+    const floor = walkFloor({ ...level, stairs });
+    expect(floor.barriers).toHaveLength(stairs.length * (1 + 7));
+    expect(floor.place(1500, 1500, 0, 0)).toBeUndefined();
+    expect(floor.place(4000, 1500, 0, 0)).toBeDefined();
+  }, 30_000);
+
   it("finds distant galleries through openings without cutting through walls", () => {
     const building = walkBuilding(levels("museum"));
     const floor = building[0]!;

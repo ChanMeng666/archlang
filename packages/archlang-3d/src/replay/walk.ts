@@ -2,9 +2,11 @@
  * Eye-level navigation through a settled building. Collision and room queries use Scene3D's
  * plan polygons (µm). Only the camera and the distances its host asks for are in mm.
  */
+import { DEFAULT_RULESET } from "@chanmeng666/archlang";
 import { slabBottom } from "../mesh/build.js";
 import { where } from "../mesh/extrude.js";
 import { rectPolygon } from "../mesh/slab.js";
+import { STAIR_DETAIL, stairRisers, winderSlabDepth } from "../mesh/stair.js";
 import type { Level, Polygon, Pt, Ring3, Stair } from "../scene3d/types.js";
 import type { Vec3 } from "./camera.js";
 import { stairPath } from "./walk-stair.js";
@@ -97,7 +99,7 @@ function bounds(ring: Ring3) {
   return { left, right, top, bottom };
 }
 
-function barriersOf(level: Level, eyeHeight: number, stairs: Stair[]) {
+function barriersOf(level: Level, eyeHeight: number, extra: Stair[], rise: number) {
   // The joined wall bodies already have the real door and passage cuts, including on arcs.
   // Close the other cuts again. A window is not a passage, even when its sill is low.
   const blocks: Polygon[] = [];
@@ -108,18 +110,53 @@ function barriersOf(level: Level, eyeHeight: number, stairs: Stair[]) {
   for (const box of level.columns) blockBox(box);
   const solidCount = blocks.length;
   for (const box of level.voids) blockBox(box);
-  // Keep the open side of a turning stair accessible.
-  for (const stair of stairs) {
-    for (const part of stair.flights ?? [stair.box]) blockBox(part);
-    for (const part of stair.landings ?? []) blockBox(part);
+  // Measure from the finish where stairDetail starts the climb, so its offset cancels.
+  // Lowering the eye cannot lower the required headroom. Keep a solid barrier on an
+  // older core without a stair headroom default.
+  const required = Math.max(eyeHeight, DEFAULT_RULESET.stairHeadroomMm ?? Infinity) * MM;
+  function blockStair(stair: Stair, fromHere: boolean) {
+    const { flights, landings } = stair;
+    for (const part of flights ?? [stair.box]) blockBox(part);
+    if (!landings?.length) return;
+    // Upstairs the landing still guards the well. Without a known climb there is no
+    // underside to clear, so keep the old solid footprint there too.
+    if (!fromHere || !flights?.length || !(rise > 0)) {
+      for (const landing of landings) blockBox(landing);
+      return;
+    }
+    const risers = stairRisers(flights, landings);
+    const below = STAIR_DETAIL.below(rise / risers / MM) * MM;
+    let climbed = 0;
+    for (const [i, landing] of landings.entries()) {
+      const flight = flights[i];
+      if (!flight || (!flights[i + 1] && !landing.exit)) {
+        blockBox(landing);
+        continue;
+      }
+      climbed += flight.treads + 1;
+      const steps = landing.winders;
+      const depth = steps?.length ? winderSlabDepth(rise, risers, below) : below;
+      const low = (k: number) => Math.round((rise * k) / risers) - depth < required;
+      const last = climbed + Math.max(0, (steps?.length ?? 1) - 1);
+      // A wholly low turn keeps one rectangle. Only a turn straddling the threshold
+      // needs the drawing's individual rings, in climbing order.
+      if (low(last)) blockBox(landing);
+      else if (steps) {
+        for (let j = 0; j < steps.length && low(climbed + j); j++) blocks.push({ outer: steps[j]! });
+      }
+      climbed = last;
+    }
   }
+  for (const stair of level.stairs) blockStair(stair, stair.dir === "up");
+  // A borrowed down stair starts here. A borrowed up stair ends here.
+  for (const stair of extra) blockStair(stair, stair.dir === "down");
   return { barriers: blocks, solidCount };
 }
 
-function floorData(level: Level, stairs: Stair[], height: number) {
+function floorData(level: Level, extra: Stair[], height: number, rise: number) {
   const eyeHeight = Math.min(height, Math.max(level.storeyHeight / MM - 300, 0), (level.storeyHeight / MM) * 0.88);
   const eye = level.elevation / MM + eyeHeight;
-  const { barriers, solidCount } = barriersOf(level, eyeHeight, stairs);
+  const { barriers, solidCount } = barriersOf(level, eyeHeight, extra, rise);
   const support = [...level.footprint, ...level.floors.map((f) => f.polygon.outer)];
   const { left, top, right, bottom } = bounds(support.flat());
   const extent = { x: left / MM, z: top / MM, width: (right - left) / MM, depth: (bottom - top) / MM };
@@ -304,11 +341,13 @@ export function walkBuilding(levels: readonly Level[], height = 1600): WalkFloor
         : [],
     );
   });
-  const floors = ordered.map((level) => {
+  const floors = ordered.map((level, i) => {
+    const above = ordered[i + 1];
+    const rise = above ? above.elevation - level.elevation : level.storeyHeight;
     const connected = links.filter((l) => l.lower === level || l.upper === level);
     const stairs = connected.map((l) => l.s);
     const extra = stairs.filter((s) => !level.stairs.some((t) => t.id === s.id));
-    return { ...floorData(level, [...level.stairs, ...extra], height), stairs, connected };
+    return { ...floorData(level, extra, height, rise), stairs, connected };
   });
   const byLevel = new Map(floors.map((floor) => [floor.level.level, floor]));
 
