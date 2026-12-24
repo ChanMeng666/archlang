@@ -19,6 +19,7 @@
 import type { RRoom, RDoor, ROpening, RFurniture, RVoid, RWall } from "../ir.js";
 import type { Point } from "../ast.js";
 import type { Edge } from "../geometry/band.js";
+import { hasClosingSegment } from "../geometry.js";
 import type { RectEdge } from "../fixture-orientation.js";
 import {
   type ArrivingRun,
@@ -450,7 +451,7 @@ function landingProbe(
     if (rects.findIndex((rb) => inBox(p, rb)) !== roomIndex) return false;
     for (const w of walls) {
       const half = w.thickness / 2;
-      const segs = w.closed ? w.points.length : w.points.length - 1;
+      const segs = hasClosingSegment(w) ? w.points.length : w.points.length - 1;
       for (let s = 0; s < segs; s++) {
         const a = w.points[s]!;
         const b = w.points[(s + 1) % w.points.length]!;
@@ -1049,7 +1050,7 @@ export function rasteriseWallSegments(ex: NavExtent, walls: readonly RWall[], bl
     // centre test alone, exactly as it always has.
     const thin = half < cell * Math.SQRT1_2;
     const pts = w.points;
-    const segCount = w.closed ? pts.length : pts.length - 1;
+    const segCount = hasClosingSegment(w) ? pts.length : pts.length - 1;
     for (let i = 0; i < segCount; i++) {
       const a = pts[i]!;
       const b = pts[(i + 1) % pts.length]!;

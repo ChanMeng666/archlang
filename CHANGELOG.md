@@ -67,6 +67,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A two-point wall marked `close` has two ends for walking routes and remodel joints and cannot support a roof ring. Two roofs on one ring no longer hide an attic wall gap when one roof stays below the floor.
+- A roof line facing different strip ends is named once, with a single room edit when safe. Dormer advice excludes edges of the adjoining house. The wing check can fall back before exhausting its steps, and a partial reading no longer supplies floor coverage to another run.
+- Placed plugin elements refused in a parent frame leave no walls behind. Aliases that derive walls can use their settled fields. DXF export retains the area note when a structured clone's nodes are filtered. The headroom overlay omits tiny ridge ends beside text while keeping a visible part of a short ridge.
 - With `--overlay headroom`, a roof's ridge now stops at the inner wall faces and leaves a gap for each text and stair it would cross, on the roof's own storey and in the attic above (card RM9.344). It used to run to the eaves or the wall centreline and through room names. A wall running along the ridge takes nothing from it.
 - `describe --facts symmetry,syntax,stairs` reports `omitted: "budget"` when an analysis runs out of steps across storeys. `--level N` can still give the missing figure. Symmetry now handles rooms with thousands of corners without building a string for every starting corner (RM9.497).
 - The hosted viewer keeps clicks in order when the clock moves back, rejects future reminders on opening and clears outdated cancellation advice. A late ID after interrupted input no longer labels the next call. Symbol cases compare vertices at each export's precision. In the playground, selecting a 3D element inside an `if` links to the statement that drew it (RM9.494).

@@ -32,6 +32,8 @@ export const MAX_EAVES_MM = 1500;
 
 /** The shortest piece drawn. */
 const MIN_PIECE_MM = 0.01;
+/** At a gap, an end shorter than a centimetre reads as a dot. */
+const END_MARK_MM = 10;
 
 export interface Ridge {
   a: Point;
@@ -175,13 +177,19 @@ export function ridgeCutter(
     gaps.sort((p, q) => p[0] - q[0]);
     const pieces: [Point, Point][] = [];
     const point = (t: number): Point => (along === "x" ? { x: t, y: at } : { x: at, y: t });
+    const segment = (lo: number, hi: number): [Point, Point] =>
+      reverse ? [point(hi), point(lo)] : [point(lo), point(hi)];
+    let longest: Span | undefined;
     let from = start;
-    for (const [u, v] of [...gaps, [end, end]]) {
-      const between = from > start && u! < end;
-      if (u! - from >= (between ? dash : MIN_PIECE_MM))
-        pieces.push(reverse ? [point(u!), point(from)] : [point(from), point(u!)]);
-      from = Math.max(from, v!);
+    for (const [u, v] of [...gaps, [end, end] as Span]) {
+      const length = u - from;
+      const between = from > start && u < end;
+      if (length >= (between ? dash : END_MARK_MM)) pieces.push(segment(from, u));
+      else if (length >= MIN_PIECE_MM && (!longest || length > longest[1] - longest[0])) longest = [from, u];
+      from = Math.max(from, v);
     }
+    // Avoid erasing every visible piece of a short ridge. Never draw into a gap.
+    if (!pieces.length && longest) pieces.push(segment(...longest));
     return pieces;
   };
 }

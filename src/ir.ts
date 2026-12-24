@@ -1601,6 +1601,8 @@ function resolveBody(
   };
 
   const carry = (f: Frame, local: ResolvedElement, e: Entry) => {
+    // A nearer ancestor may already have refused this descendant in its frame.
+    if (dropped.has(e)) return "none" as const;
     const def = registry.byKind.get(local.kind);
     const plugin = def?.transform && def.transform !== BUILTIN_REGISTRY.byKind.get(local.kind)?.transform;
     const reject = (gaps: ShapeGap[]) => {
@@ -1670,6 +1672,7 @@ function resolveBody(
      *  registry order leaves it (the statement a later crossing is reported at). */
     const lastOf: (Entry | undefined)[] = order.map(() => undefined);
     const sink = diagSink;
+    const settledAliases = new Set<Entry>();
     const resolveKind = (i: number): void => {
       const def = order[i]!;
       diagSink = byKind[i]!;
@@ -1696,6 +1699,19 @@ function resolveBody(
           if (!shape && plugin) {
             const rewalled = early.includes(i) && def.rewall === BUILTIN_REGISTRY.byKind.get("outdoor")!.rewall;
             r = markedPlugin(stampable(r, e, rewalled));
+          }
+          // An alias can return a different kind whose walls are read here.
+          // A declared deriver's dependencies already resolved. Settle it once,
+          // before asking for its walls, so later openings can still host on them.
+          if (!shape && r.kind !== def.kind && def.settle && (def.yieldsWalls || registry.byKind.get(r.kind)?.yieldsWalls)) {
+            chargeSteps(grp.entries.length + 1);
+            const own: ResolvedElement[] = [];
+            for (const x of grp.entries) {
+              if (x === e) own.push(r);
+              else if (x.resolved) own.push(x.resolved);
+            }
+            def.settle(r, own, pushDiag);
+            settledAliases.add(e);
           }
           const gaps = shape ?? checkWalls(r, e);
           if (gaps !== null) {
@@ -1862,7 +1878,7 @@ function resolveBody(
         const def = order[i]!;
         if (!def.settle) continue;
         for (const e of grp.entries) {
-          if (e.node.kind !== def.kind || !e.resolved) continue;
+          if (e.node.kind !== def.kind || !e.resolved || settledAliases.has(e)) continue;
           if (own === undefined) {
             own = [];
             for (const x of grp.entries) if (x.resolved !== undefined) own.push(x.resolved);
@@ -2118,6 +2134,8 @@ function resolveBody(
     });
     const derived: RWall[] = [];
     for (const t of done.carried) {
+      // A successful plan transform can precede a refused relative one.
+      if (dropped.has(entryOf.get(t)!)) continue;
       if (t.kind === "wall") {
         if (t.points.length > 0) walls.push(t);
         else rootRefusedWalls.add(t.id);
