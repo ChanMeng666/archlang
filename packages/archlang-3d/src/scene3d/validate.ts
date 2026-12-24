@@ -176,6 +176,7 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
       },
       {
         doorKind: oneOf("hinged", "sliding", "barn", "bifold", "pocket", "garage", "double", "glazed_sliding"),
+        on: object({ stair: id, landing: integer }, { top: integer, slab: oneOf(true) }),
         leaves: array(array(pt, 2, 3)),
         hinge: oneOf("left", "right"),
         swing: oneOf("in", "out"),

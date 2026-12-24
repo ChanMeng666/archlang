@@ -7,7 +7,8 @@ import { slabBottom } from "../mesh/build.js";
 import { where } from "../mesh/extrude.js";
 import { rectPolygon } from "../mesh/slab.js";
 import { STAIR_DETAIL, stairRisers, winderSlabDepth } from "../mesh/stair.js";
-import type { Level, Polygon, Pt, Ring3, Stair } from "../scene3d/types.js";
+import { fromBelow } from "../scene3d/landing-doors.js";
+import type { Level, Opening, Polygon, Pt, Ring3, Stair } from "../scene3d/types.js";
 import type { Vec3 } from "./camera.js";
 import { stairPath } from "./walk-stair.js";
 
@@ -107,7 +108,7 @@ function barriersOf(level: Level, eyeHeight: number, extra: Stair[], rise: numbe
   const blocks: Polygon[] = [];
   const overheadLandings: Polygon[] = [];
   for (const o of level.openings)
-    if (o.kind === "window" || o.sill > 0 || o.head <= eyeHeight * MM) blocks.push({ outer: o.cut });
+    if (o.kind === "window" || o.sill > 0 || fromBelow(o) || o.head <= eyeHeight * MM) blocks.push({ outer: o.cut });
   const footprint = ({ at: [x, y], size: { w, h } }: { at: Pt; size: { w: number; h: number } }) =>
     rectPolygon([x, y, x + w, y + h]);
   for (const box of level.columns) blocks.push(footprint(box));
@@ -181,10 +182,11 @@ function floorData(level: Level, extra: Stair[], height: number, rise: number) {
 
   // Box rejection is only a broad phase. The disk must clear the actual solid, including
   // the inside of a closed wall loop (a hole in the wall polygon).
-  function clearance2(p: Pt, radius: number, obstacles = blocks): number {
+  function clearance2(p: Pt, radius: number, obstacles = blocks, passage?: Ring3): number {
     let distance = radius ** 2;
     const [x, y] = p;
     for (const b of obstacles) {
+      if (b.poly.outer === passage) continue;
       if (x < b.left - radius || x > b.right + radius || y < b.top - radius || y > b.bottom + radius) continue;
       if (inside(p, b.poly)) return 0;
       distance = Math.min(distance, edgeDistance2(p, b.poly.outer));
@@ -321,7 +323,7 @@ function floorData(level: Level, extra: Stair[], height: number, rise: number) {
     supported,
     clearPath,
     voidAt,
-    clear: (p: Pt) => clearance2(p, RADIUS, solids) >= RADIUS ** 2,
+    clear: (p: Pt, passage?: Ring3) => clearance2(p, RADIUS, solids, passage) >= RADIUS ** 2,
     extent,
     barriers,
     overheadLandings,
@@ -333,6 +335,38 @@ function floorData(level: Level, extra: Stair[], height: number, rise: number) {
   };
 }
 
+/** The only extra support is the threshold, with a radius on each side of the wall. A visitor on either floor still meets a solid barrier. */
+function passages(lower: Level, upper: Level) {
+  const byStair = new Map<string, Array<{ door: Opening; above?: Ring3; admits: (p: Pt) => boolean }>>();
+  if (!lower.openings.some((o) => o.on)) return byStair;
+  const above = new Map(upper.openings.filter(fromBelow).map((o) => [o.source.id, o.cut]));
+  const stairs = new Map(lower.stairs.map((s) => [s.id, s]));
+  for (const door of lower.openings) {
+    const {
+      on,
+      jambs: [a, b],
+    } = door;
+    if (!on || on.slab || (door.head > upper.elevation - lower.elevation && !above.has(door.id))) continue;
+    const landing = stairs.get(on.stair)?.landings?.[on.landing - 1];
+    if (!landing) continue;
+    const along = a[0] === b[0] ? 1 : 0;
+    const across = along === 0 ? 1 : 0;
+    const lo = Math.min(a[along], b[along]) + RADIUS;
+    const hi = Math.max(a[along], b[along]) - RADIUS;
+    const start = landing.at[across];
+    const end = start + (across === 0 ? landing.size.w : landing.size.h);
+    const near = a[across] < (start + end) / 2;
+    const band = bounds(door.cut);
+    const left = near ? (across === 0 ? band.left : band.top) - RADIUS : end - RADIUS;
+    const right = near ? start + RADIUS : (across === 0 ? band.right : band.bottom) + RADIUS;
+    const admits = (p: Pt) => p[along] >= lo && p[along] <= hi && p[across] >= left && p[across] <= right;
+    const list = byStair.get(on.stair) ?? [];
+    list.push({ door, above: above.get(door.id), admits });
+    byStair.set(on.stair, list);
+  }
+  return byStair;
+}
+
 /** Pair the same climbs as the mesh. Each up flight is built once, as is a down flight
  * on the storey above without a matching lower declaration. Never invent a storey. */
 export function walkBuilding(levels: readonly Level[], height = 1600): WalkFloor[] {
@@ -342,9 +376,19 @@ export function walkBuilding(levels: readonly Level[], height = 1600): WalkFloor
     if (!upper || upper.elevation <= lower.elevation) return [];
     const up = lower.stairs.filter((s) => s.dir === "up");
     const down = upper.stairs.filter((s) => s.dir === "down" && !up.some((t) => t.id === s.id));
+    const doors = passages(lower, upper);
     return [...up, ...down].flatMap((s) =>
       s.flights?.length
-        ? [{ s, lower, upper, path: stairPath(s, RADIUS), key: { id: s.id, from: lower.level, to: upper.level } }]
+        ? [
+            {
+              s,
+              lower,
+              upper,
+              doors: doors.get(s.id),
+              path: stairPath(s, RADIUS),
+              key: { id: s.id, from: lower.level, to: upper.level },
+            },
+          ]
         : [],
     );
   });
@@ -373,7 +417,7 @@ export function walkBuilding(levels: readonly Level[], height = 1600): WalkFloor
       if (standing) return standing;
     }
     const p: Pt = [x * MM, z * MM];
-    for (const { lower, upper, path, key } of floor.connected) {
+    for (const { lower, upper, path, key, doors } of floor.connected) {
       if (stair && (stair.from !== key.from || stair.id !== key.id)) continue;
       const upstairs = floor.level === upper;
       const d = path.entrance(p, upstairs);
@@ -385,7 +429,8 @@ export function walkBuilding(levels: readonly Level[], height = 1600): WalkFloor
         continue;
       }
       if (!stair && d === undefined) continue;
-      const t = path.progress(p);
+      const passage = stair && doors?.find((d) => d.admits(p));
+      const t = passage ? passage.door.sill / (upper.elevation - lower.elevation) : path.progress(p);
       if (t === undefined) continue;
       const low = byLevel.get(lower.level)!;
       const high = byLevel.get(upper.level)!;
@@ -393,8 +438,14 @@ export function walkBuilding(levels: readonly Level[], height = 1600): WalkFloor
       // The flight replaces floor support, never walls. A solid slab without a well must
       // still stop the visitor before the eye crosses it.
       // A partition or furniture below the head of a flight ends below the upper floor.
-      if (eye <= upper.elevation / MM && !low.clear(p)) continue;
-      if (eye >= slabBottom(upper, lower) / MM && (!high.clear(p) || (high.supported(p) && !high.voidAt(p)))) continue;
+      if (passage) {
+        if (eye * MM >= lower.elevation + passage.door.head || !low.clear(p, passage.door.cut)) continue;
+        if (eye >= slabBottom(upper, lower) / MM && !high.clear(p, passage.above)) continue;
+      } else {
+        if (eye <= upper.elevation / MM && !low.clear(p)) continue;
+        if (eye >= slabBottom(upper, lower) / MM && (!high.clear(p) || (high.supported(p) && !high.voidAt(p))))
+          continue;
+      }
       return { position: [x, eye, z], yaw, pitch, level: t < 0.5 ? key.from : key.to, stair: key };
     }
   }

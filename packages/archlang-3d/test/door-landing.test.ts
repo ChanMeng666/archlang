@@ -1,11 +1,19 @@
-/**
- * A door on a stair landing (core card RM9.478, `door … on <stair>.landing`, issue #2261) before the
- * model opens it through the floor above (RM9.481): it stands at its landing's height, stops at its own
- * storey's wall top, and the ledger and the sheet of a section say so.
- */
+/** A single door across two storeys. Design §3.5, RM9.481, issue #2261. */
+import { Group, Object3D } from "three";
 import { describe, expect, it } from "vitest";
-import { adaptPlan, type Assumption, buildMesh, drawView, type Scene3D, validateScene3D } from "../src/index.js";
+import {
+  adaptPlan,
+  type Assumption,
+  buildMesh,
+  drawView,
+  type Mesh3D,
+  type Scene3D,
+  validateScene3D,
+  walkBuilding,
+} from "../src/index.js";
 import { checkShells } from "../src/node.js";
+import { doorLeaves } from "../src/replay/leaves.js";
+import { inside } from "./probe.js";
 import { WORLD } from "./corpus.js";
 
 const RULE = "landing-door-stops-at-storey-top";
@@ -39,9 +47,27 @@ const sceneOf = (src: string): Scene3D => {
 };
 const rows = (ledger: readonly Assumption[]) => ledger.filter((a) => a.rule === RULE);
 
+const WELL = "void id=v at (8300,300) size 2260x3260";
+// The positive control for the original limitation: the next wall runs further north.
+// The slab still reaches over the doorway. Keep the original height and sheet checks.
+const offset = (door: string) => house(door).replace(CORE("down"), CORE("down").replaceAll(",150)", ",-300)"));
+const checked = (scene: Scene3D) => {
+  const mesh = buildMesh(scene);
+  expect(checkShells(mesh).failures).toEqual([]);
+  return mesh;
+};
+const span = (mesh: Mesh3D, part?: string) => {
+  const found = mesh.nodes.filter((n) => n.kind === "door" && n.part === part);
+  expect(found).toHaveLength(1);
+  const ys = found[0]!.shells.flatMap((s) => s.positions.filter((_, i) => i % 3 === 1));
+  return [Math.min(...ys), Math.max(...ys)];
+};
+const solid = (mesh: Mesh3D, kind: string, y: number, x = 9430000, z = 150000) =>
+  mesh.nodes.some((n) => n.kind === kind && n.shells.some((s) => inside(s, [x, y, z])));
+
 describe("a door on a stair landing", () => {
   it("is ledgered once as drawn low, with its heights", () => {
-    const scene = sceneOf(house(DOOR));
+    const scene = sceneOf(offset(DOOR));
     expect(rows(scene.meta.assumptions)).toEqual([
       {
         kind: "door",
@@ -52,6 +78,7 @@ describe("a door on a stair landing", () => {
           sill_mm: 1084.615,
           head_mm: 3184.615,
           wall_mm: 2350,
+          reason: "no wall above spans both jambs",
         },
         provenance: "derived",
         rule: RULE,
@@ -63,13 +90,13 @@ describe("a door on a stair landing", () => {
   });
 
   it("stands on the landing and under the slab above, and the wall above it stays closed", () => {
-    const mesh = buildMesh(sceneOf(house(DOOR)));
+    const mesh = buildMesh(sceneOf(offset(DOOR)));
     const ys = mesh.nodes
       .filter((n) => n.kind === "door" && n.id === "front")
       .flatMap((n) => n.shells.flatMap((s) => (s ? s.positions.filter((_, i) => i % 3 === 1) : [])));
     expect(Math.min(...ys)).toBe(1_084_615);
     expect(Math.max(...ys)).toBe(2_150_000);
-    const upper = sceneOf(house(DOOR)).levels[1]!;
+    const upper = sceneOf(offset(DOOR)).levels[1]!;
     expect(upper.openings).toEqual([]);
   });
 
@@ -80,7 +107,7 @@ describe("a door on a stair landing", () => {
 
   it("is told on the sheet of an elevation", () => {
     const said = (door: string): string => {
-      const r = drawView(house(door), { kind: "elevation", side: "top" }, { world: WORLD });
+      const r = drawView(offset(door), { kind: "elevation", side: "top" }, { world: WORLD });
       if (!r.ok) throw new Error(JSON.stringify(r));
       return r.svg;
     };
@@ -88,5 +115,182 @@ describe("a door on a stair landing", () => {
     const text = (svg: string): string => svg.replaceAll("&#39;", "'").replaceAll("&apos;", "'");
     expect(text(said(DOOR))).toContain(line);
     expect(text(said(DOOR.replaceAll(" on st6.landing", "")))).not.toContain("stair landing");
+  });
+});
+
+describe("one door through both walls", () => {
+  it("cuts from riser 6 of 13 to the head, including the wall strip beside the void", () => {
+    const scene = sceneOf(house(DOOR));
+    const [lower, upper] = scene.levels;
+    const sill = Math.round((6 * 2350000) / 13);
+    const head = sill + 2100000;
+    expect(lower!.openings).toMatchObject([{ id: "front", sill, head, on: { stair: "st6", landing: 1 } }]);
+    expect(upper!.openings).toMatchObject([
+      { kind: "opening", source: { id: "front", kind: "door" }, sill: 0, head: 834615 },
+    ]);
+    expect(upper!.walls[0]!.cuts).toEqual([upper!.openings[0]!.id]);
+    expect(sill - upper!.elevation).toBe(-1265385);
+    expect(head - upper!.elevation).toBe(834615);
+    expect(rows(scene.meta.assumptions)).toEqual([]);
+    const mesh = checked(JSON.parse(JSON.stringify(scene)));
+    expect(
+      mesh.assumptions.filter((a) => a.rule.startsWith("landing-door-") || a.rule === "head-at-slab-above"),
+    ).toEqual([]);
+    expect(span(mesh)).toEqual([1084615, 3184615]);
+    expect(span(mesh, "lining")).toEqual([sill, head]);
+    expect(span(mesh, "casing")).toEqual([sill, head + 90000]);
+    expect(mesh.nodes.filter((n) => n.kind === "opening")).toEqual([]);
+    expect(solid(mesh, "wall", sill - 1)).toBe(true);
+    expect(solid(mesh, "wall", head + 1)).toBe(true);
+    for (const y of [sill + 1, 2349999, 2350001, head - 1]) {
+      expect(solid(mesh, "wall", y)).toBe(false);
+      expect(solid(mesh, "slab", y)).toBe(false);
+    }
+    expect(solid(mesh, "wall", 2600000, 8924999)).toBe(true);
+    expect(solid(mesh, "wall", 2600000, 9935001)).toBe(true);
+    expect(solid(mesh, "slab", 2250000, 8924999)).toBe(true);
+    // No horizontal landing rail across the door at handrail height.
+    expect(
+      mesh.nodes
+        .filter((n) => n.kind === "stair" && n.part === "rail")
+        .some((n) =>
+          n.shells.some(
+            (s) =>
+              Math.min(...s.positions.filter((_, i) => i % 3 === 2)) < 350000 &&
+              Math.min(...s.positions.filter((_, i) => i % 3 === 0)) < 9430000 &&
+              Math.max(...s.positions.filter((_, i) => i % 3 === 0)) > 9430000,
+          ),
+        ),
+    ).toBe(false);
+    expect(checkShells(buildMesh(scene, { doors: "plan" })).failures).toEqual([]);
+  });
+
+  it("does not invent a wall when the upper storey has none", () => {
+    const scene = sceneOf(house(DOOR).replace(CORE("down"), CORE("down").slice(CORE("down").indexOf("room"))));
+    expect(scene.levels[1]!.walls).toEqual([]);
+    expect(rows(scene.meta.assumptions)).toMatchObject([{ value: { reason: "no wall above spans both jambs" } }]);
+    expect(span(checked(scene))).toEqual([1084615, 2350000]);
+  });
+
+  it.each(["window", "door"])("leaves a %s above separate, even if only part of its width overlaps", (kind) => {
+    const at = (x: number) => house(DOOR).replace(WELL, `${kind} id=w on n at ${x} width 900\n    ${WELL}`);
+    const scene = sceneOf(at(6300));
+    expect(rows(scene.meta.assumptions)).toMatchObject([{ value: { reason: `opening above: ${kind} w` } }]);
+    expect(scene.levels[1]!.openings.map((o) => o.id)).toEqual(["w"]);
+    expect(solid(checked(scene), "wall", 2600000)).toBe(true);
+    const clear = sceneOf(at(2000));
+    expect(rows(clear.meta.assumptions)).toEqual([]);
+    expect(clear.levels[1]!.openings).toHaveLength(2);
+    expect(solid(checked(clear), "wall", 2600000)).toBe(false);
+  });
+
+  it("keeps a covering slab, and clears the row when two void cells cover the landing together", () => {
+    const blocked = (scene: Scene3D) => scene.meta.assumptions.filter((a) => a.rule === "landing-door-slab-crosses");
+    for (const src of [house(DOOR).replace(WELL, ""), house(DOOR).replace("2260x3260", "2259x3260")]) {
+      const scene = sceneOf(src);
+      expect(blocked(scene)).toHaveLength(1);
+      expect(rows(scene.meta.assumptions)).toEqual([]);
+      const mesh = checked(scene);
+      expect(solid(mesh, "slab", 2250000)).toBe(true);
+      expect(solid(mesh, "wall", 2600000)).toBe(false);
+    }
+    const clear = sceneOf(
+      house(DOOR).replace(WELL, "void id=v at (8300,300) size 1000x3260\n    void id=q at (9300,300) size 1260x3260"),
+    );
+    expect(blocked(clear)).toEqual([]);
+    expect(solid(checked(clear), "slab", 2250000)).toBe(false);
+  });
+
+  it.each([1200, 1265.385, 1265.386, 2010])(
+    "cuts only as far as head %i, including the exact storey boundary",
+    (height) => {
+      const scene = sceneOf(house(`${DOOR} head ${height}`));
+      const mesh = checked(scene);
+      const head = 1084615 + Math.round(height * 1000);
+      expect(span(mesh)).toEqual([1084615, head]);
+      expect(scene.levels[1]!.openings.map((o) => o.head)).toEqual(head > 2350000 ? [head - 2350000] : []);
+      expect(solid(mesh, "wall", head - 1)).toBe(false);
+      expect(solid(mesh, "wall", head + 1)).toBe(true);
+    },
+  );
+
+  it.each(["mirror x", "rotate 90", "rotate 270 mirror y"])(
+    "follows the placed stair and the closing wall on %s",
+    (how) => {
+      const wall = CORE("down").split("\n")[0]!;
+      const above = CORE("down").replace(
+        wall,
+        "wall id=other exterior thickness 300 { (11000,150) (11000,8000) (4000,8000) (4000,150) close }",
+      );
+      const scene = sceneOf(`plan "Placed" {
+      units mm
+      component kg() {
+        ${CORE("up")}
+        ${DOOR}
+      }
+      component eg() {
+        ${above}
+        ${WELL}
+      }
+      level -1 "KG" height 2350 {
+        place kg() as west at (20000,20000) ${how}
+      }
+      level 0 "EG" height 2800 {
+        place eg() as east at (20000,20000) ${how}
+      }
+    }`);
+      const door = scene.levels[0]!.openings[0]!;
+      expect(door.on?.stair).toBe("west.st6");
+      expect(scene.levels[1]!.openings).toMatchObject([{ centre: door.centre, host: "east.other", head: 834615 }]);
+      const mesh = checked(scene);
+      expect(span(mesh)).toEqual([1084615, 3184615]);
+      const [x, z] = door.centre;
+      expect(solid(mesh, "wall", 2600000, x, z)).toBe(false);
+      expect(solid(mesh, "wall", 3200000, x, z)).toBe(true);
+    },
+  );
+
+  it("opens a reversed, unclosed wall above a middle storey, without continuing into a third wall", () => {
+    const wall = CORE("down").split("\n")[0]!;
+    const src = house(DOOR)
+      .replace(CORE("down"), CORE("down").replace(wall, "wall id=b exterior thickness 300 { (11000,150) (4000,150) }"))
+      .replace("level -1", `level -2 "Cellar" height 3000 { ${wall} }\n  level -1`);
+    const scene = sceneOf(src);
+    expect(scene.levels.map((l) => l.openings.length)).toEqual([0, 1, 1]);
+    expect(span(checked(scene))).toEqual([4084615, 6184615]);
+  });
+});
+
+describe("walking through the threshold", () => {
+  it("walks up, across the landing, beyond the outer face and back, but never across either floor there", () => {
+    const scene = sceneOf(house(DOOR));
+    const [low, high] = walkBuilding(scene.levels);
+    const start = low!.place(8800, 3700, 0, 0)!;
+    const turn = low!.move(start, 2600, 0);
+    const landing = low!.move(turn, 0, 630);
+    const out = low!.move(landing, 1200, 0);
+    expect(out.position[2]).toBeCloseTo(-100);
+    expect(out.position[1]).toBeCloseTo(2684.615);
+    expect(low!.resume(out)?.stair).toEqual({ id: "st6", from: -1, to: 0 });
+    expect(low!.move(out, -1200, 0).position[2]).toBeCloseTo(1100);
+    expect(low!.move(turn, 1200, 0).position[2]).toBeGreaterThanOrEqual(450);
+    expect(low!.place(9430, 150, 0, 0)).toBeUndefined();
+    expect(high!.place(9430, 150, 0, 0)).toBeUndefined();
+  });
+
+  it("leaves a high turn passable underneath, and only opens the leaf for the climb", () => {
+    const scene = sceneOf(house(DOOR, 4700));
+    const low = walkBuilding(scene.levels)[0]!;
+    const under = low.place(8200, 1000, 0, 0)!;
+    const across = low.move(under, 0, 2000);
+    expect(across.position).toEqual([10200, 1600, 1000]);
+    expect(across.stair).toBeUndefined();
+    expect(low.move(across, 1000, 0).position[2]).toBeGreaterThanOrEqual(450);
+    const mesh = checked(scene);
+    const groups = new Map(mesh.nodes.map((n) => [n.key, { g: new Group().add(new Object3D()) }]));
+    const controls = doorLeaves(mesh, scene.levels, groups);
+    expect(controls.update(across, true, true, 210).moving).toBe(false);
+    const climbing = low.move(low.place(8800, 3700, 0, 0)!, 2600, 0);
+    expect(controls.update(climbing, true, true, 210).moving).toBe(true);
   });
 });

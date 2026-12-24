@@ -108,6 +108,7 @@
  * The ground round the building is the viewer's, never a node (`GROUND_PLANE`, `materials.ts`); the
  * ledger says so.
  */
+import { fromBelow } from "../scene3d/landing-doors.js";
 import { outdoorReach } from "../scene3d/steps.js";
 import {
   BALCONY_RAIL_PALETTE,
@@ -163,6 +164,7 @@ import {
   POST_REACH,
   type Rect,
   rectMinus,
+  SLAB_MM,
   type SlabSplit,
   slabRegion,
   unionRing,
@@ -232,7 +234,7 @@ import type { Mesh3D, MeshNode, NodeKind, Shell, Stage } from "./types.js";
 
 const MM = 1000;
 
-export const SLAB_MM = 200;
+export { SLAB_MM };
 export const FLOOR_FINISH_MM = 5;
 
 /**
@@ -1095,7 +1097,23 @@ function laidSlab(lv: Level, below: Level | undefined, covering: readonly Overhe
   const ledger: Assumption[] = [];
   const bottom = slabBottom(lv, below);
   const region = slabRegion(lv.footprint, lv.floors, ledger);
-  const pieces = region.flatMap((r) => lessVoids(r.outer, lv.voids, "slab", ledger));
+  let pieces = region.flatMap((r) => lessVoids(r.outer, lv.voids, "slab", ledger));
+  // A stair well ends at the wall face. Carry it through the doorway in the wall band only.
+  // A slab covering the landing stays as written, with its own row in the scene.
+  const slots = below?.openings.flatMap((o) => (o.on?.top !== undefined && !o.on.slab ? [{ outer: o.cut }] : []));
+  if (slots?.length) {
+    const opened = pieces.map((p) => cuts.split(p, slots));
+    if (opened.every((ps) => ps !== null)) pieces = opened.flat();
+    else
+      ledger.push({
+        kind: "slab",
+        id: "slab",
+        field: `landing(L${lv.level})`,
+        value: "The slab edge could not be cut clear of the landing door.",
+        provenance: "derived",
+        rule: "landing-door-slab-crosses",
+      });
+  }
   // Where a roof carried onto this storey is lower than the slab, or than the finish on it, neither may come
   // out of it (card RM9.380): the slab stops under the roof there and the finish is left out.
   const proud = proudUnder(lv, covering, region, bottom - lv.elevation, cuts);
@@ -1793,6 +1811,8 @@ function levelNodes(
       if (inSolid(p, tread)) return true;
       const o = lv.openings.find((x) => inRing(p, x.cut));
       if (!o) return false;
+      // The door guards its own landing edge. A rail here would run across the threshold.
+      if (o.on?.stair === s.id && at.startsWith(`landing ${o.on.landing},`)) return true;
       const host = lv.walls.find((w) => w.id === o.host);
       const closes = (!host || besideTread(host, p, tread)) && openingCloses(o, tread);
       const field = `beside(${o.id}, ${at})`;
@@ -2174,7 +2194,7 @@ function levelNodes(
         for (const o of cut) {
           const low = Math.min(...cutOf(o).map((x) => solid(x).low));
           topOver.set(o.id, low);
-          if (o.head > low)
+          if (o.head > low && o.on?.top === undefined)
             lowered(o, low, (stop || cutOf(o).some((x) => x.stop)) && low === ceiling ? "slab-above" : "roof");
         }
         return [w.id, high] as const;
@@ -2185,12 +2205,13 @@ function levelNodes(
       else stopLedger("wall", w.id);
       const below = stop ? cut : cut.filter((o) => cutOf(o).some((x) => x.stop));
       if (split) for (const o of below) topOver.set(o.id, ceiling);
-      for (const o of below) if (o.head > ceiling) lowered(o, ceiling, "slab-above");
+      for (const o of below) if (o.head > ceiling && o.on?.top === undefined) lowered(o, ceiling, "slab-above");
       return [w.id, split ? w.height : ceiling] as const;
     }),
   );
   /** The built top over an opening (µm over `e`): its host's, or the roof's lowest over its cut. */
-  const hostTop = (o: (typeof lv.openings)[number]): number | undefined => topOver.get(o.id) ?? wallHeight.get(o.host);
+  const hostTop = (o: (typeof lv.openings)[number]): number | undefined =>
+    o.on?.top ?? topOver.get(o.id) ?? wallHeight.get(o.host);
   // Every cut corner's sill and head heights (µm above e): where a body's vertical edge is split,
   // so the body meets its sill and lintel vertex to vertex. Keyed by the plan point, not by the
   // host wall, on purpose: another wall with a vertex at a cut corner meets that sill or lintel
@@ -2281,7 +2302,9 @@ function levelNodes(
       const head = closed.has(id) ? 0 : Math.min(o.head, hostTop(o) ?? o.head);
       for (const x of cutOf(o)) {
         if (Math.min(o.sill, head) > 0) shells.push(prism(x.poly, e, e + Math.min(o.sill, head)));
-        if (head < topOf(x)) shells.push(prism(x.poly, e + head, e + topOf(x), split && splitsHere));
+        // A head inside the slab band still has a short lintel to the floor above.
+        const end = o.on?.top !== undefined && above && !o.on.slab ? above.elevation - e : topOf(x);
+        if (head < end) shells.push(prism(x.poly, e + head, e + end, split && splitsHere));
       }
     }
     node("wall", w.id, i, shells, {
@@ -2331,7 +2354,12 @@ function levelNodes(
   const dormers = covering.flatMap((r) => (r.planes ?? []).flatMap((p) => (p.dormer ? [{ outer: p.ring }] : [])));
   const trimInputs: TrimInput[] = lv.openings.flatMap((o) => {
     const host = hostOf.get(o.host);
-    if (!host || nameless(o) || closed.has(o.id)) return [];
+    if (!host || nameless(o) || closed.has(o.id) || fromBelow(o)) return [];
+    // The lining and casing belong to the one door below, across both storeys.
+    if (o.on?.top !== undefined) {
+      const top = o.on.top;
+      return [{ o, t: host.thickness, head: o.head, top, topAt: () => top }];
+    }
     const head = Math.min(o.head, hostTop(o) ?? o.head);
     const to = following.get(o.host);
     // A casing reaches past the cut on every side: under a slope it ends below the lowest top there.
@@ -2402,9 +2430,9 @@ function levelNodes(
     },
   );
   lv.openings.forEach((o, i) => {
-    if (closed.has(o.id)) return;
+    if (closed.has(o.id) || fromBelow(o)) return;
     const [j0, j1] = o.jambs;
-    // A leaf or frame never stands above its wall: the head is capped at the host's top.
+    // A landing door continued upstairs has a single full-height leaf on this level.
     const head = Math.min(o.head, hostTop(o) ?? o.head);
     const extras = { host: o.host, width_mm: o.width / MM, sill_mm: o.sill / MM, head_mm: o.head / MM };
     // The trim (card RM8.6, `openings.ts`): a doorway's lining and casing, a window's reveal, sill

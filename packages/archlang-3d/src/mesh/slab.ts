@@ -18,6 +18,7 @@ import { DEFAULT_CURVE_TOL_MM } from "../curves.js";
 
 /** Micrometres in a millimetre. */
 const MM = 1000;
+export const SLAB_MM = 200;
 
 /** An axis-aligned plan rectangle `[x0, y0, x1, y1]` (µm), x0 < x1, y0 < y1. */
 export type Rect = [number, number, number, number];
