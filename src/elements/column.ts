@@ -18,15 +18,6 @@ export const column: ElementDef = {
   keyword: "column",
   // `set` applies no bare word to this kind: its resolver reads nothing from `ctx.defaults`.
   setWords: {},
-  doc: "A structural column: a small filled rectangle.",
-  params: [
-    // TOP-LEFT, not centre: `resolve`/`bounds`/`render` all lay the column out with
-    // `rectCorners(at.x, at.y, w, h)`, whose first corner IS `at`. This matches a room's
-    // `at` and every other rectangle in the language; the opening elements (`door`,
-    // `window`, `opening`) are the ones that centre on `at`, because they sit on a wall.
-    { name: "at", type: "point", doc: "Top-left corner (x, y) in mm." },
-    { name: "size", type: "WxH", doc: "Width × height in mm." },
-  ],
 
   parse(ctx: ParseCtx): ColumnNode {
     const kw = ctx.eatKeyword("column");
@@ -80,7 +71,7 @@ export const column: ElementDef = {
   },
   /**
    * The frame's action on a column (`frame.ts`'s `transformElement` calls this). `at` is the
-   * TOP-LEFT (see `params`), so the rectangle is re-cornered like every other top-left box.
+   * TOP-LEFT (see its row in `src/element-docs.ts`), so the rectangle is re-cornered like every other top-left box.
    */
   transform(resolved, t: TransformCtx): RColumn {
     const el = resolved as RColumn;

@@ -319,32 +319,6 @@ export const outdoor: ElementDef = {
   keyword: "outdoor",
   // `set` applies no bare word to this kind: its resolver reads nothing from `ctx.defaults`.
   setWords: {},
-  doc: "A ground surface outside the building: lawn, paving, deck, water, a balcony.",
-  params: [
-    { name: "kind", type: OUTDOOR_KINDS.join("|"), doc: "Which ground surface this is." },
-    { name: "at", type: "point", optional: true, doc: "Top-left corner (x, y), with `size`." },
-    { name: "size", type: "WxH", optional: true, doc: "Width x height in mm, with `at`." },
-    {
-      name: "polygon",
-      type: "point…",
-      optional: true,
-      doc: "An explicit, implicitly-closed ring instead of at+size — at least 3 effective vertices.",
-    },
-    { name: "label", type: "string", optional: true, doc: "Printed name, drawn with the area beneath it." },
-    {
-      name: "rail",
-      type: RAIL_EDGES.join("|"),
-      optional: true,
-      default: "every edge with no wall behind it",
-      doc: "Which edges of a `balcony` carry a railing. Repeatable; `balcony` only.",
-    },
-    {
-      name: "steps",
-      type: "down|up side risers n going mm [drop mm]",
-      optional: true,
-      doc: "Outside steps off one side of the rectangle, `steps down left risers 2 going 300 drop 340`: one tread fewer than risers, outward over the side's full width. `drop`, their whole height, is data. Not on a `balcony`, `water` or a `polygon`.",
-    },
-  ],
 
   parse(ctx: ParseCtx): OutdoorNode {
     const kw = ctx.eatKeyword("outdoor");
