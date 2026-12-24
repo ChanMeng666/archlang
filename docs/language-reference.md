@@ -2167,9 +2167,14 @@ doorway itself, counted from the landing.
   out, so the door is not compared with either. Where the storey has another stair, or the two doors
   meet on the plan, the [coverage report](analysis.md#coverage-what-lint-did-not-check) gives `landing-door`.
 
-Where the door's head passes the top of its own wall, the 3D preview, its sections and its elevations
-draw the door too low, stopping under the storey above, and say so (`landing-door-stops-at-storey-top`
-in the ledger).
+The 3D preview hangs one leaf and frame at the landing. Where the door continues into the storey
+above, it needs one straight wall segment on the same centreline spanning both jambs. If the preview
+cannot cut that segment, for example because a window occupies the same spot, the door stops at the
+lower wall and the ledger gives the reason (`landing-door-stops-at-storey-top`). A section or elevation
+also reports doors drawn too low.
+
+Leave a `void` over the whole landing. Where the slab still covers part of it, the preview keeps the
+slab, reports `landing-door-slab-crosses` and blocks the walk through the door.
 
 #### Door kinds (v1.25)
 

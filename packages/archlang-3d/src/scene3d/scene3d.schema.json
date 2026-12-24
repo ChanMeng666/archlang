@@ -541,6 +541,17 @@
         "kind": {
           "enum": ["door", "window", "opening"]
         },
+        "on": {
+          "type": "object",
+          "required": ["stair", "landing"],
+          "additionalProperties": false,
+          "properties": {
+            "stair": { "$ref": "#/$defs/id" },
+            "landing": { "type": "integer" },
+            "top": { "$ref": "#/$defs/um" },
+            "slab": { "const": true }
+          }
+        },
         "doorKind": {
           "enum": ["hinged", "sliding", "barn", "bifold", "pocket", "garage", "double", "glazed_sliding"]
         },
