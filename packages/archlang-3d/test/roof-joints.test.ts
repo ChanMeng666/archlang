@@ -224,8 +224,10 @@ describe("where a roof and what stands under it disagree", () => {
   });
 
   it("names the mono roof over just the downhill sill horn", () => {
-    const mesh = meshOf(house(`window id=w on shell at 950 width 900 sill 1800 head 2300
-      roof polygon (-100,-500) (8500,-500) (8500,6500) (-100,6500) rise right pitch 60 eaves 1000`));
+    const mesh = meshOf(
+      house(`window id=w on shell at 950 width 900 sill 1800 head 2300
+      roof polygon (-100,-500) (8500,-500) (8500,6500) (-100,6500) rise right pitch 60 eaves 1000`),
+    );
     expect(rules(mesh, "window-sill-horn-omitted").map((a) => a.value)).toEqual([["start:roof"]]);
     expect(nodeOf(mesh, "L1/window:w:sill").shells).toHaveLength(1);
   });

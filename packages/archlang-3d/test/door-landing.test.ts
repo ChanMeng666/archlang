@@ -550,7 +550,11 @@ describe("one door through both walls", () => {
       .replace(DOOR + " head 1200", DOOR + " head 1200\n    roof overhang 500 wall n ridge x pitch 30 eaves 2150");
     const mesh = checked(sceneOf(src));
     const cuts = mesh.assumptions.filter((a) => a.rule === "slab-cut-under-carried-roof");
-    expect(cuts.map((a) => a.value)).toHaveLength(1);
+    const unbroken = checked(sceneOf(src.replace(DOOR + " head 1200", "")));
+    const original = unbroken.assumptions.filter((a) => a.rule === "slab-cut-under-carried-roof");
+    expect(original).toHaveLength(1);
+    expect(cuts).toHaveLength(1);
+    expect(cuts).toEqual(original);
   });
 
   it("leaves 290 mm of a thick slab over a door in a 2060 mm wall", () => {
@@ -809,7 +813,10 @@ describe("walking through the threshold", () => {
   });
 
   it("does not swing a refused landing door open on approach", () => {
-    for (const [src, opens] of [[offset(DOOR), false], [house(DOOR), true]] as const) {
+    for (const [src, opens] of [
+      [offset(DOOR), false],
+      [house(DOOR), true],
+    ] as const) {
       const scene = sceneOf(src);
       const mesh = checked(scene);
       const groups = new Map(mesh.nodes.map((n) => [n.key, { g: new Group().add(new Object3D()) }]));
