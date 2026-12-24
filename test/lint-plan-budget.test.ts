@@ -26,6 +26,7 @@ import { NULL_WORLD, type World } from "../src/world.js";
 import { rerollWithin, resetRerollCache } from "../src/reroll.js";
 import { corpusFiles } from "./helpers/corpus.js";
 import { sha256 } from "./helpers/digest.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 import { worldFor } from "./helpers/world.js";
 import { ringed } from "./tables/room-past-roof-plans.js";
 import { LOW_ATTIC, SECTION_ATTIC, STAIRS_ATTIC, WING_ATTIC } from "./tables/roof-storeys-plans.js";
@@ -385,7 +386,8 @@ describe("reroll()'s stop at the first note past its room (RM9.181)", () => {
     expect(countAnalysisSteps(() => lint(src))).toEqual(whole);
   }, 60_000);
 
-  it("proves a loop on a plan past the total, and one step less of room stops in its lint()", () => {
+  it("proves a loop on a plan past the total, and one step less of room stops in its lint()", async () => {
+    await settleWorkerRpc();
     // The lowest storey also has one run of three columns, the one candidate.
     const run = [0, 1, 2].map((i) => `\n    column at (${i * 400}, -5000) size 100x100`).join("");
     const src = levels(4, (k) => `${rows(300)}${k === 0 ? run : ""}`);
@@ -396,7 +398,9 @@ describe("reroll()'s stop at the first note past its room (RM9.181)", () => {
     const whole = fresh(Number.POSITIVE_INFINITY);
     expect(whole).toMatchObject({ complete: true, proofs: 1 });
     expect(whole.suggestions).toHaveLength(1);
+    await yieldToEventLoop();
     expect(fresh(whole.steps - 1)).toMatchObject({ suggestions: [], proofs: 0, complete: false, stoppedAt: "lint" });
+    await yieldToEventLoop();
     // The stop leaves nothing behind: with the room, the whole answer.
     expect(rerollWithin(src, {}, whole.steps)).toEqual(whole);
   }, 120_000);

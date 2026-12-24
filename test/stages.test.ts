@@ -25,7 +25,7 @@ import { cmdValidate } from "../src/cli/commands-analyze.js";
 import { nodeIo, parseArgs } from "../src/cli/io.js";
 import { DECIDED } from "./tables/stage-decisions.js";
 import { runValidate, withoutStageKeys } from "./helpers/validate-json-run.js";
-import { settleWorkerRpc } from "./helpers/event-loop.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 
 /**
  * Stages as a first-class idea (plan-soundness PS7.1): the ladder, every rule's stage, and
@@ -283,6 +283,7 @@ describe("validate --stage <s> over every example, at every stage", () => {
       // At drafting, nothing is held back: the view is the whole report.
       expect(row.at(-1)).toBe(`drafting ${all.length}/0`);
       counts.push(`${f}: ${row.join(", ")}`);
+      await yieldToEventLoop();
     }
   }, 600_000);
 });
