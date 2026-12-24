@@ -1025,6 +1025,8 @@ function otherStoreys(
       if (read.areas.renames) alignRenames(a, read.areas.renames, displayIds);
       const out = { changed: [] as ImpactChange[], held: [] as ImpactHeld[] };
       buildChanges(a, b, read.diff, out, read.areas, undefined, displayIds, lets, why);
+      // Charged here, on this run's own meter: the lowest storey's call has none, and would spend its caller's.
+      chargeSteps((a.ir?.elements.length ?? 0) + (b.ir?.elements.length ?? 0) + out.changed.length);
       markNumbered(a, b, out.changed);
       const unknown = unknownOf(a, b, displayIds);
       if (out.changed.length + out.held.length + unknown.length === 0 && !a.contactsTruncated) return [];
@@ -1190,8 +1192,6 @@ function rekeySide(s: Side, renames: ReadonlyMap<string, string>): void {
  * one that is on both sides has a row. Which opening became which is `id_deltas`' to say. Linear in the elements.
  */
 function markNumbered(A: Side, B: Side, changed: ImpactChange[]): void {
-  // Before it runs: the other storeys are compared on one step meter.
-  chargeSteps((A.ir?.elements.length ?? 0) + (B.ir?.elements.length ?? 0) + changed.length);
   const numbers = (s: Side): Map<string, string> => {
     const out = new Map<string, string>();
     for (const e of (s.ir?.elements ?? []) as ResolvedElement[])
