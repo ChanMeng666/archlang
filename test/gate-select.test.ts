@@ -1319,7 +1319,7 @@ describe("the picks survive a table 1.3 times costlier (a frozen table and file 
   });
 
   it("budgetMisses names each pick a costlier table cuts, with its budget, and skips one the tree lacks", () => {
-    const got = misses({ ...frozen, [T("dataset")]: 40, [T("keep-digests")]: 25, [T("lint-room-contents")]: 36 });
+    const got = misses({ ...frozen, [T("dataset")]: 40, [T("keep-digests")]: 25, [T("lint-room-contents")]: 40 });
     expect(got).toContain(
       `x1: test/dataset.test.ts, a scanner the src/ change set wakes, no longer fits TREE_MAX_SECS (${TREE_MAX_SECS} s) within TREE_MAX_FILES (${TREE_MAX_FILES})`,
     );
