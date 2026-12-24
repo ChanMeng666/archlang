@@ -237,10 +237,15 @@ describe("roof windows in the built roof", () => {
     if (!r.ok) throw new Error(r.refusal.message);
     const ring = r.scene.levels[0]!.roofs[0]!.ring;
     const coverage = vi.spyOn(slab, "coveredBy");
+    const shared = vi.spyOn(RoofCuts.prototype, "shared");
     const split = vi.spyOn(RoofCuts.prototype, "divide");
     try {
       const m = buildMesh(r.scene);
       expect(coverage.mock.calls.some(([p, , pay]) => p === ring && !!pay)).toBe(true);
+      // The north light meets the stack. The distant south light never needs an exact overlap check.
+      const againstStack = shared.mock.calls.filter(([, q]) => q.outer.some(([x]) => x === 2440 * MM));
+      expect(againstStack.some(([p]) => p.outer.some(([x]) => x === 2300 * MM))).toBe(true);
+      expect(againstStack.some(([p]) => p.outer.some(([x]) => x === 8200 * MM))).toBe(false);
       expect(
         split.mock.calls.some(
           ([p, holes]) =>
@@ -253,6 +258,7 @@ describe("roof windows in the built roof", () => {
       expect(omitted(m)).toEqual([["northLight", { omitted: "a chimney stands in it" }]]);
     } finally {
       coverage.mockRestore();
+      shared.mockRestore();
       split.mockRestore();
     }
   });

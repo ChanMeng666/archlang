@@ -137,6 +137,7 @@ import {
 } from "./extrude.js";
 import { capsOf } from "./caps.js";
 import { besidePlanes, type BesideRoof, besideRoof, layBeside } from "./roof-beside.js";
+import { BoxIndex } from "./plan-index.js";
 import { SlabCuts } from "./slab-cuts.js";
 import { heightsMm, layOn, layTerrain, leaning, outsideTerrain, type TerrainField } from "./terrain.js";
 import { StepsPlace } from "./steps-place.js";
@@ -897,17 +898,26 @@ function openRoofs(
       const struck = new Map<Light, string>();
       /** The closed ones that stand in a window that is built. */
       const closed = new Set<Chimney>();
-      for (const w of windows) {
-        if (!chimneys.cuts.charge(stacks.length)) break;
-        if (rings.some((h) => meets(w, h))) struck.set(w, "a chimney passes through it");
-        else {
-          const inIt = stacks.find((h) => standsIn(w, h));
-          if (inIt) {
-            struck.set(w, "a chimney stands in it");
-            if (!w.row) closed.add(inIt);
+      if (windows.length && chimneys.cuts.charge(stacks.length + windows.length)) {
+        // Keep the first matching stack in plan order. An open stack still wins over every closed one.
+        const index = new BoxIndex<{ stack: Chimney; box: ReturnType<typeof boxOf> }>((n) => chimneys.cuts.charge(n));
+        for (const stack of stacks) {
+          if (!chimneys.cuts.charge(stack.plan.outer.length)) break;
+          index.add({ stack, box: boxOf(stack.plan.outer) });
+        }
+        for (const w of windows) {
+          if (chimneys.cuts.refused !== beforeChecks || !chimneys.cuts.charge(w.opening.outer.length)) break;
+          const near = index.near(boxOf(w.opening.outer));
+          if (!near) break;
+          if (near.some(({ stack }) => !stack.reason && meets(w, stack))) struck.set(w, "a chimney passes through it");
+          else {
+            const inIt = near.find(({ stack }) => standsIn(w, stack))?.stack;
+            if (inIt) {
+              struck.set(w, "a chimney stands in it");
+              if (!w.row) closed.add(inIt);
+            }
           }
         }
-        if (chimneys.cuts.refused !== beforeChecks) break;
       }
       for (const { level, wall, reason } of stacks)
         if (reason)
