@@ -80,7 +80,7 @@ matter — run it yourself for the full object):
 |-------|---------|
 | `caption` | one deterministic sentence summarising the whole plan (room count, total area, the rooms and their areas, door/window counts, entrance) — **always present**, composed only from the fields above so it never diverges from them. On two or more storeys it leads with the building's level count, rooms and `totals.floor_area_all_levels_m2`, then the storey's own figures under its level ([Levels](#levels--one-storeys-facts-at-a-time-v121)) |
 | `bbox` | overall extent on wall **centerlines** — the coordinate space the source is written in (room `at`/`size`, wall points), so this is the number to compute *with* |
-| `bbox_outer` | Overall extent on the **outer wall faces**. Use this figure to quote the building's size. Where two straight wall ends form a mitre or bevel, it follows the drawn corner. The outer width of `examples/materials.arch` is 16,215 mm. Free straight ends keep square caps. The measurement can differ from the drawn outline and from `dims auto` at oblique bends within one wall, curved ends (measured without caps), T joints, junctions of three or more ends, in-line walls and walls too short for a mitre. |
+| `bbox_outer` | Overall extent of room rectangles and **outer wall faces**. Use this figure to quote the building's size. The outer width of `examples/materials.arch` is 16,215 mm. Where two straight wall ends form a mitre or bevel, the measurement follows the drawn corner. Free straight ends keep square caps. Oblique bends within one wall and curved ends (measured without caps) can differ from the drawn outline. At T joints, junctions of three or more ends, in-line walls and walls too short for a mitre, the square caps match the drawing but can differ from `dims auto`. |
 | `rooms[].uses` | the room's [`uses` tags](language-reference.md#room) (or the inferred kind when none were authored) |
 | `rooms[].area_m2` | floor area in m², rounded to 2 dp — `w × h` for a rectangle, the exact **shoelace** area of the ring for a [polygon room](language-reference.md#polygonal-rooms-v1-23). A room is drawn on wall **centrelines**, so this runs to the middle of every wall round it |
 | `rooms[].net_area_m2` | **net internal** area in m², rounded to 2 dp: the floor no wall stands on — the room's own shape less every part of it a wall's band covers, each band as the drawing draws it (faces, square caps at a free end, mitred joints and corners of two straight walls, true arcs; openings not cut). A wall on the edge takes half of itself, a wall standing on the floor takes what it stands on. Always `<= area_m2`, and equal to it when no wall touches the room. Computed exactly in closed form, or **absent** when it cannot be, or when the storey has spent its net-area total (a count per storey, rooms in element order; then `totals.net_floor_area_m2` is absent too). This is the figure to quote as a room's floor area (rule: [ADR 0027](adr/0027-net-internal-area.md)) |
@@ -1327,9 +1327,9 @@ unchanged. A storey with no stair reports `[]`.
 | `id`, `dir` | the stair's id and its `dir` on this storey |
 | `treads` | every flight's treads, summed |
 | `risers` | every riser the stair draws: each flight's, plus those drawn across its winder landings |
-| `riser_mm` | the storey height over `risers`, to 0.001 mm, equal on every flight; only on a `dir up` stair of a plan that authors heights (a `dir down` stop is the flight from the storey below, reported on the storey it climbs from) |
+| `riser_mm` | The storey height divided by `risers`, to 0.001 mm, equal on every flight. Present on a `dir up` stair when the plan states any height, including a wall height, door head or window sill anywhere in the plan. An unstated storey height defaults to 3000 mm. |
 | `flights[]` | per flight, in climbing order: `treads`, and `risers`, one per tread plus one at its head onto the landing or the floor above |
-| `landings[]` | per landing, in climbing order (none on a straight stair): `risers` drawn across it (n − 1 for `winders n`, 0 on a level landing; the riser up onto it is the head riser of the flight before; n on the winders a stair ends on, the last of them the riser onto the floor above), `winders`, `walking_line_going_mm`, `after_riser`, the risers climbed before a person stands on it, counted from the foot of the climb (on a `dir down` stop, the floor below; on a winder landing, onto its first winder), and `level_mm`, the storey's `heights.elevation` plus that many risers of the storey height over `risers` (the riser unrounded), to 0.001 mm, present exactly where `riser_mm` is; where it is not, `level_omitted` says why: `"no-height"` (the plan writes no storey height) or `"dir-down"` (the stop coming down; its landings' levels are reported on the storey the stair climbs from) |
+| `landings[]` | Each landing in climbing order (none on a straight stair). `risers` counts the risers across it, 0 on a level landing or n − 1 for `winders n`. The preceding flight's head riser steps onto the landing. Winders at the end of a stair count n risers, including the last step onto the floor above. Winder landings also give `winders` and `walking_line_going_mm`. `after_riser` counts risers from the foot of the climb to the landing or its first winder. Where `riser_mm` is present, `level_mm` adds that many unrounded risers to the storey's `heights.elevation`, then rounds to 0.001 mm. Otherwise `level_omitted` is `"no-height"` for an upward stair in a plan with no stated heights, or `"dir-down"` for every downward stop, even on the lowest storey. |
 | `under_roof` | only on a stair that arrives on this storey under [the roof of a storey below](#an-attic-under-a-lower-storeys-roof): the least clear height, to 0.001 mm, at its head (along the edge where its top step meets this floor, across the flight's width) and over its footprint, and `roof_level`, the storey the roof is written on; see below |
 | `under_roof_omitted` | `roof-outline`, in place of `under_roof`: a roof with no planes (an eaves outline) keeps a lower storey's roof from the stair |
 
@@ -1368,6 +1368,13 @@ has (issue #2261); with `datum level` on the storey above, that is −1175. `lev
 `heights.elevation` is, so on a raised storey it is not the height above that storey's floor. A
 landing of winders a stair ends on has no flight after it: its last riser is the one onto the floor
 above. On `examples/turning-stair.arch` the landing comes after riser 7 of 13, at 1480.769 mm.
+
+For example, take a `dir down` stop on the lowest storey with flights of 1000 and 1400 mm in
+climbing order. They draw 4 and 5 treads, hence 5 and 6 risers including each flight's head riser.
+The landing still has `after_riser: 5` and `level_omitted: "dir-down"` even when the plan shows
+no lower storey. On a `dir up` stair with the same runs and a 2750 mm rise, the landing stands
+5 × 2750 / 11 = 1250 mm above its floor. A wall ending at that height leaves the landing clear.
+A wall extending above it can obstruct the landing.
 
 `W_STAIR_TOO_STEEP` judges a run against the shortest run that climbs the storey and never counts
 the treads drawn, so its verdict and these counts can disagree: a 2900 mm flight up a 2700 mm
@@ -2578,7 +2585,7 @@ writes one Plan JSON file per storey (`plan.L1.json`, `plan.L2.json`, …).
 | `sill` and `head` on doors and windows | the openings in `describe --json`, once any height clause is written |
 | `wall` statements | `compile -f json` (Plan JSON) `walls[]`: `id`, `category`, `points`, `thickness`, `closed`, and `height` once any height clause is written |
 | `walls from rooms` | Plan JSON keeps the statement (`walls_from_rooms`), not the walls it derives; `describe --json` `derived_walls[]` names each derived wall, for example `exterior`, or `a\|b` between two rooms (a later run adds `#2`, a split run `~2`) |
-| `stair` and `landing … winders <n>` | `describe --json` `verticals[]` (per storey in `levels[]`), with `winders` on each landing that has them; with `--facts stairs`, `stairs[]` adds the treads and risers each flight draws, a winder's going on the walking line, and the riser (§ Stairs) |
+| `stair` and `landing … winders <n>` | `describe --json` gives `verticals[]` (per storey in `levels[]`), with `winders` on each landing that has them. With `--facts stairs`, `stairs[]` adds each flight's treads and risers, the riser height where available, a winder's going on the walking line and each landing's `after_riser` and `level_mm` or `level_omitted` (§ Stairs). |
 
 **Note on winder stairs:** Carpenters commonly follow a rule of thumb of one winder per three risers
 when designing winding stairs. This is a practical guideline, not a code default in ArchLang.
