@@ -56,6 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `door on w1 at 10% width 800 wall w1` is told that `on w1` already names the wall and which words to delete, as are a `window`, an `opening` and a door placed `between` two rooms (card RM9.470). It said `Expected "thickness" but found "}"`.
 - The hosted MCP viewer no longer shows a "Download .arch original" button that does nothing under a drawing whose source it cannot confirm, such as one compiled from Plan JSON (card EMB.10).
 - A door below the winders is now visible in the 3D preview (#2262, reported by SunboX, RM9.476). Each winder is a slab deep enough to meet the next tread even on steep stairs. The walk still blocks the whole landing footprint.
 - A curved wall that goes past a half circle (`major`) is drawn right to both its ends. Where it ran on into another segment, its face could turn the short way round or stay uncut, and where a wall met it or a door stood on its far part the outline came back open: lines ran across the plan, or a wall lost its fill, with no warning. `wall partition thickness 200 { (0,0) (3000,0) arc (3000,2000) radius 1100 cw major (0,2000) }` shows it. Drawings, areas, takeoff and the 3D preview of such a wall can change. So can a corner at an angle on a curve that turns less than a half circle, where the face runs on past half a turn: it was bevelled at one end and is now mitred at both.

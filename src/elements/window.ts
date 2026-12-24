@@ -16,7 +16,14 @@ import type { RenderSizes } from "../scene.js";
 import type { Theme } from "../theme.js";
 import { add, mul, nearestWallNote, normal, segmentDirAt, wallFaceProbes } from "../geometry.js";
 import type { WallSegment } from "../geometry.js";
-import { eatEnumValue, parseAttachTarget, resolveOpeningLead, wallClause } from "../attach.js";
+import {
+  eatEnumValue,
+  parseAttachTarget,
+  placedBy,
+  resolveOpeningLead,
+  strayWallClause,
+  wallClause,
+} from "../attach.js";
 import { idAfterKind, kindClause, missingClause, parseIdWithSpan, readClauses } from "../clause-order.js";
 import { fixesFrom, offWallFix, openingWidthFix, windowKindClauseFix } from "../fix-producers.js";
 import { reprint } from "./reprint.js";
@@ -599,7 +606,7 @@ export const windowEl: ElementDef = {
           if (keep) width = v;
         },
       },
-      ...(at ? [wallClause(ctx, 2, (ref) => (wall.wall = ref))] : []),
+      ...(at ? [wallClause(ctx, 2, (ref) => (wall.wall = ref))] : [strayWallClause(ctx, "window", placedBy(attach))]),
       {
         word: "hinge",
         rank: 3,

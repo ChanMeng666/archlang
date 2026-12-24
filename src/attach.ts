@@ -250,6 +250,49 @@ export function wallClause(ctx: ParseCtx, rank: number, set: (ref: string) => vo
   };
 }
 
+/** The clause words an opening may go on with after a misplaced `wall <name>`. */
+const OPENING_CLAUSES: ReadonlySet<string> = new Set(["width", "hinge", "swing", "slide", "open", "head", "sill"]);
+
+/**
+ * `wall <name>` written on the line of an opening whose placement already says which wall it stands
+ * in (`door on w1 at 10% width 800 wall w1`; RM9.470): reported and read past. Read as a `wall`
+ * statement, it was an `Expected "thickness"` on the token after it. Only where nothing on the line
+ * could belong to a `wall` statement: the name ends the line or the block, or an opening's clause
+ * follows. It peeks and never probes, so no other error's alternatives change.
+ */
+export function strayWallClause(ctx: ParseCtx, what: "door" | "window" | "opening", by: string): TailClause {
+  return {
+    word: "wall",
+    // Below every other clause, so reading it puts none of them out of order.
+    rank: 0,
+    repeats: true,
+    startsStatement: () => false,
+    at() {
+      const kw = ctx.peek();
+      const name = ctx.peek(1);
+      if (kw.type !== "ident" || kw.value !== "wall" || kw.line !== ctx.peek(-1).line) return false;
+      if (name.type !== "ident" || name.line !== kw.line || wallShapeAt(ctx)) return false;
+      const after = ctx.peek(2);
+      if (after.line !== name.line || after.type === "rcurly" || after.type === "eof") return true;
+      return after.type === "ident" && OPENING_CLAUSES.has(after.value);
+    },
+    read() {
+      const { start } = ctx.next();
+      const name = ctx.next();
+      ctx.diag({
+        severity: "error",
+        code: "E_PARSE",
+        message: `\`${by}\` already says which wall this ${what} stands in, so it takes no \`wall\` clause: delete \`wall ${name.value}\` (\`wall <id>\` goes with \`at (x,y)\`)`,
+        span: { start, end: name.end },
+      });
+    },
+  };
+}
+
+/** How an opening's placement names its wall, as the author wrote it. */
+export const placedBy = (attach?: OpeningAttach, between?: OpeningBetween): string =>
+  between ? `between ${between.a.id} and ${between.b.id}` : `on ${attach?.wall}`;
+
 /**
  * A `wall` statement's shape follows the word `wall` at the cursor (see {@link wallClause}). A
  * category written with `id=<name>` twice or more after it is that shape too, where its `thickness`

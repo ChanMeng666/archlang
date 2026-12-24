@@ -40,7 +40,15 @@ import {
   DOOR_SLIDE_BOTH_KINDS,
   DOOR_SWING_BUILDING,
 } from "../grammar/tokens.js";
-import { eatEnumValue, leadOf, parseAttachTarget, resolveOpeningLead, wallClause } from "../attach.js";
+import {
+  eatEnumValue,
+  leadOf,
+  parseAttachTarget,
+  placedBy,
+  resolveOpeningLead,
+  strayWallClause,
+  wallClause,
+} from "../attach.js";
 import {
   doorKindClauseFix,
   doorOpenRangeFix,
@@ -470,7 +478,7 @@ export const door: ElementDef = {
               before();
             }),
           ]
-        : []),
+        : [strayWallClause(ctx, "door", placedBy(attach, between))]),
       {
         word: "hinge",
         rank: 3,
