@@ -862,6 +862,9 @@ export interface RRoof extends RBase {
    * downstream readers (clear height, the 3D preview); only the opt-in overlays read them for the sheet.
    */
   surfaces?: RRoofSurface[];
+  /** The written height of a flat roof's top (`roof … eaves <mm>`, no pitch), mm above the storey's finished floor.
+   *  Never with {@link surfaces}; absent, the statement gives a flat roof no height. */
+  eaves?: number;
   /**
    * `roof … edges …` (card RM9.140): what each edge of {@link ring} is, edge `i` from
    * `ring[i]` to `ring[i + 1]`. A `place` frame carries the ring vertex by vertex, so each word stays

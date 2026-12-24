@@ -605,6 +605,8 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/roof-dormer.test.ts` — Wall dormers (card RM9.430, issue #2067, § 6 of `docs/plans/product-roadmap/design/rm9.78-combined-roofs.md`): `dormer <side> <from> <to> eaves <mm> pitch <deg> [ceiling <mm>]` after a `ridge` roof's values. Imports `src/analyze/roof-valleys.ts`, `src/expr.ts`, `src/geometry/polygon.ts`, `src/geometry/roof-plane.ts`, `src/index.ts`, `test/helpers/turned-plan.ts`.
 - `test/roof-edges-byte-identity.test.ts` — A `polygon` roof's faces by edge (`roof polygon … edges eave|verge|wall … pitch <deg> [eaves <mm>]`, card RM9.140, `docs/plans/product-roadmap/design/roof-polygon-pitches.md`): the byte-identity law. Imports `src/cli/io.ts`, `src/index.ts`, `src/parser.ts`, `src/registry.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/roof-edges-law.ts`.
 - `test/roof-edges.test.ts` — A `polygon` roof's faces by edge (card RM9.140, `docs/plans/product-roadmap/design/roof-polygon-pitches.md`): `roof polygon (x,y)… edges eave|verge|wall… pitch <deg> [eaves <mm>]`, exported as `RRoof.surfaces`, `RRoof... Imports `src/ast.ts`, `src/elements/roof-edges.ts`, `src/expr.ts`, `src/frame.ts`, `src/geometry/polygon.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/num-format.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`.
+- `test/roof-level-byte-identity.test.ts` — A flat roof's written height (`roof … eaves <mm>` straight after the outline, card RM9.464, RM-D416, `docs/plans/product-roadmap/design/flat-roof-height.md`): the byte-identity law. Imports `src/cli/io.ts`, `src/index.ts`, `src/parser.ts`, `src/registry.ts`, `test/helpers/roof-level-law.ts`, `test/helpers/roof-lining-law.ts`.
+- `test/roof-level.test.ts` — A flat roof's written height, `roof … eaves <mm>` with no pitch (card RM9.464, RM-D416): the clause, its refusals, and that it is data. Imports `src/diff.ts`, `src/format.ts`, `src/impact.ts`, `src/index.ts`, `src/ir.ts`.
 - `test/roof-lining-byte-identity.test.ts` — A roof lining's own slope (`roof … ceiling <mm> slope <rise/run> [flat <mm>]`, card RM9.131, convention C7 of `docs/plans/product-roadmap/design/sloped-ceilings.md`): the byte-identity law. Imports `src/cli/io.ts`, `src/index.ts`, `src/parser.ts`, `src/registry.ts`, `test/helpers/roof-lining-law.ts`.
 - `test/roof-lining.test.ts` — A roof lining's own slope (card RM9.131, convention C7 of `docs/plans/product-roadmap/design/sloped-ceilings.md`): `roof overhang … ridge x|y | rise <side> pitch <deg> [eaves <mm>] ceiling <mm> slope <rise/run> [flat... Imports `src/frame.ts`, `src/index.ts`, `test/helpers/byte-identity-payload.ts`.
 - `test/roof-overhang-edges.test.ts` — Wall-derived hips, measured at the wall faces and on the finished floor. Imports `src/analyze/headroom.ts`, `src/error-catalog.ts`, `src/index.ts`, `src/num-format.ts`, `src/overlays/headroom.ts`.
@@ -853,6 +855,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/reroll-law.ts` — imports `src/world.ts`, `test/helpers/corpus.ts`, `test/helpers/digest.ts`, `test/helpers/world.ts`.
 - `test/helpers/roof-dormer-law.ts` — imports `test/helpers/law-digest.ts`, `test/tables/roof-dormer-plans.ts`.
 - `test/helpers/roof-edges-law.ts` — imports `test/helpers/law-digest.ts`, `test/tables/roof-edges-plans.ts`.
+- `test/helpers/roof-level-law.ts` — imports `test/helpers/law-digest.ts`, `test/tables/roof-level-plans.ts`.
 - `test/helpers/roof-lining-law.ts` — imports `src/index.ts`, `src/world.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/law-digest.ts`, `test/tables/roof-lining-plans.ts`.
 - `test/helpers/roof-planes-law.ts` — imports `test/helpers/law-digest.ts`, `test/tables/roof-planes-plans.ts`.
 - `test/helpers/roof-sides-law.ts` — imports `test/helpers/law-digest.ts`, `test/tables/roof-sides-plans.ts`.
@@ -885,6 +888,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/tables/ring-by-roof-plans.ts` — imports `test/tables/roof-storeys-plans.ts`, `test/tables/room-past-roof-plans.ts`.
 - `test/tables/roof-dormer-plans.ts` — imports `test/helpers/law-digest.ts`.
 - `test/tables/roof-edges-plans.ts` — imports `test/helpers/law-digest.ts`.
+- `test/tables/roof-level-plans.ts` — imports `test/helpers/law-digest.ts`.
 - `test/tables/roof-lining-plans.ts` — imports `test/helpers/law-digest.ts`.
 - `test/tables/roof-planes-plans.ts` — imports `test/helpers/law-digest.ts`.
 - `test/tables/roof-sides-plans.ts` — imports `test/helpers/law-digest.ts`.

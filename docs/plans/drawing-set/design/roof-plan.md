@@ -188,6 +188,7 @@
 - `屋面 <a> 与 <b> 怎样相交（天沟）没有声明：重叠处只画较高的 <b>，各自止于自己的轮廓。/ Where roofs <a> and <b> meet is not declared (no valleys): where they overlap only the higher, <b>, is drawn, and each ends at its own outline.`
 - `屋面 <a> 整个在 <b> 之下，未画。/ Not drawn: roof <a>, wholly under <b>.`
 - `屋面 <a> 没有声明坡面：只画轮廓，不标坡度与标高，也不参与遮挡。/ Roof <a> declares no planes: its outline only, with no fall or level, and it hides nothing.`
+- 写了高度的平屋面（`eaves <mm>`，RM9.464）/ a flat roof with a written height: `屋面 <a> 是平屋面，顶标高 <标高>：只画轮廓，不参与遮挡。/ Roof <a> is flat, its top at <level>: its outline only, and it hides nothing.`
 - `未画斜脊（屋面 <a>）。/ Not drawn: the hips of roof <a>.`
 - `未画屋面窗（<n> 个）。/ Not drawn: roof windows (<n>).`
 - `平面图没有给建筑的一部分写屋面：那里的外墙按实线画。/ The plan writes no roof over part of the building: its outer walls are drawn solid there.`
