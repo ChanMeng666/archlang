@@ -328,3 +328,37 @@ suite("a door on a stair landing: what it does not do", () => {
     expect(o.rooms[0]!.path[0]).toEqual({ x: 8300, y: 3350 });
   });
 });
+
+suite("walking off a landing stair (RM9.492)", () => {
+  it.each(["", "rotate 90", "mirror y"])("finds clear floor beside a tight foot, %s", (how) => {
+    const tight = HALL.replaceAll("7550", "3000");
+    const plan = (extra: string) =>
+      one(
+        `component entry() {\n    ${[WALLS, tight, STAIR(), DOOR, extra].join("\n    ")}\n  }`,
+        `place entry() as a at (12000,12000) ${how}`,
+      );
+    const walk = (extra = "") => read(plan(extra)).circulation!;
+    expect(walk().rooms[0]).toMatchObject({ roomId: "a.kg", bottleneckClearWidthMm: 950 });
+    expect(walk().rooms[0]!.walkDistanceMm).toBeGreaterThan(0);
+    expect(walk("wall id=end partition thickness 100 { (8000,3300) (9600,3300) }").rooms).toEqual([]);
+    expect(walk("furniture sofa at (8000,3310) size 1500x900").rooms).toEqual([]);
+    expect(read(plan("").replaceAll("6700x3000", "6700x2600")).circulation!.rooms).toEqual([]);
+  });
+
+  it.each([400, 401, 500])("reads the room against the far face of a %i mm wall", (width) => {
+    const y = 300 - width / 2;
+    const wall = WALLS.replaceAll("id=n exterior thickness 300", `id=n exterior thickness ${width}`).replaceAll(
+      ",150)",
+      `,${y})`,
+    );
+    const door = DOOR.replaceAll(",150)", `,${y})`);
+    const far = `room id=nb at (4150,${300 - width - 4000}) size 6700x4000`;
+    const front = one(wall, HALL, STAIR(), door);
+    expect(read(front).access.entrances).toEqual(["front"]);
+    const inner = one(wall, HALL, far, STAIR(), door);
+    const s = read(inner);
+    expect(s.doors[0]!.between).toEqual(["kg", "nb"]);
+    expect(s.access).toMatchObject({ entrances: [], edges: [{ exterior: false, between: ["kg", "nb"] }] });
+    expect(codes(inner)).toContain("W_NO_ENTRANCE");
+  });
+});

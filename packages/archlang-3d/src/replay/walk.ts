@@ -4,6 +4,7 @@
  */
 import { DEFAULT_RULESET } from "@chanmeng666/archlang";
 import { slabBottom } from "../mesh/build.js";
+import type { Mesh3D } from "../mesh/types.js";
 import { where } from "../mesh/extrude.js";
 import { rectPolygon } from "../mesh/slab.js";
 import { STAIR_DETAIL, stairRisers, winderSlabDepth } from "../mesh/stair.js";
@@ -367,7 +368,7 @@ function passages(lower: Level, upper: Level) {
 
 /** Pair the same climbs as the mesh. Each up flight is built once, as is a down flight
  * on the storey above without a matching lower declaration. Never invent a storey. */
-export function walkBuilding(levels: readonly Level[], height = 1600): WalkFloor[] {
+export function walkBuilding(levels: readonly Level[], height = 1600, _mesh?: Mesh3D): WalkFloor[] {
   const ordered = [...levels].sort((a, b) => a.elevation - b.elevation);
   const links = ordered.flatMap((lower, i) => {
     const upper = ordered[i + 1];
