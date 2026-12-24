@@ -89,7 +89,8 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was 583b5f6a) — lint work on the new marks 5233 → 5213
   ["examples/townhouse.arch", "b76b23020c1ca72da00b850acafbd402b27b0cbc88a2f405db226ca2cf5fce66"],
   ["examples/transit-hall.arch", "61aab48d98f8ce760c76e56cbee120dd8a54bc6081627ae495d200320dccf0de"],
-  ["examples/turning-stair.arch", "74ece5db0365583485ad3787f6b9535de9c047f5724250b040a832339f353c09"],
+  // #2264: `stairs` landings gain `after_riser`, `level_mm`, `level_omitted`; owner agreed 2026-12-24 (was 74ece5db)
+  ["examples/turning-stair.arch", "1e1fe7128123f3cf10537203e7dbba4206ebc9730be1655d3143fea8bab322de"],
   // RM9.299: fridge redrawn (was 3de41e72) — lint work on the new marks 2690 → 2708
   ["examples/two-bed.arch", "e0ab97d3030f9eaf939b5bfb5f62ed7dd63cfa96a45d900c48b9bc08b80c0aa4"],
   // RM9.299: fridge redrawn (was 6a0a81f6) — lint work on the new marks 4091 → 4110
