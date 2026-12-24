@@ -593,7 +593,10 @@ describe("a room the roof only laps", () => {
   it("changes slopes along a shared wall where perpendicular ridges trade height", () => {
     const across = roofTo(-650, 5000);
     const along = roofTo(4000, 9650, 3300).replaceAll("ridge x", "ridge y");
-    for (const pair of [[across, along], [along, across]]) {
+    for (const pair of [
+      [across, along],
+      [along, across],
+    ]) {
       const { scene, mesh } = built(house(pair.join("\n"), ROOMS));
       const level = scene.levels[1] as Level;
       expect(level.carried?.[0]?.higherWith).toEqual([1]);
@@ -800,7 +803,10 @@ describe("several roof polygons over one room (RM9.465)", () => {
     const room = 'room id=attic at (0,1500) size 9000x4000 label "Attic" uses storage';
     const wall = "wall id=front exterior thickness 300 { (0,1500) (9000,1500) }";
     const high = roofTo(4500, 9650, 2300);
-    for (const order of [[PORCH, left, high], [high, left, PORCH]]) {
+    for (const order of [
+      [PORCH, left, high],
+      [high, left, PORCH],
+    ]) {
       const { mesh } = built(house(order.join("\n"), [cupboard, room, wall].join("\n")));
       const front = pointsOf(mesh, "L2/wall:front");
       const at = (x: number, y: number) => Math.max(...front.filter(([u, v]) => u === x && v === y).map((p) => p[2]));

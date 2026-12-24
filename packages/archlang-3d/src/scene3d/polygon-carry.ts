@@ -124,12 +124,7 @@ function together(room: Polygon, parts: readonly Polygon[], cuts: RoofCuts): boo
 }
 
 /** Underside over `room` (µm), `null` for no overlap, `undefined` past the allowance. */
-function heightsOver(
-  { roof }: Standing,
-  room: readonly Polygon[],
-  corners: number,
-  cuts: RoofCuts,
-) {
+function heightsOver({ roof }: Standing, room: readonly Polygon[], corners: number, cuts: RoofCuts) {
   if (!cuts.charge((planeCorners(roof) + corners) ** 2)) return undefined;
   return roofField([roof])?.underside(room) ?? null;
 }

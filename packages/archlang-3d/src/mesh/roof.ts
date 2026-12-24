@@ -1435,7 +1435,8 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
    * many roofs few of them do, and only those cut the wall. A roof that shapes nothing leaves the cells as they are.
    */
   const shapers = (poly: Polygon, here: readonly Cover[]): readonly Cover[] => {
-    if (here.length < 2 || !here.some((c) => c.keep !== undefined) || (competingRoofs && here.some(rivals))) return here;
+    if (here.length < 2 || !here.some((c) => c.keep !== undefined) || (competingRoofs && here.some(rivals)))
+      return here;
     const known = seen.get(here);
     if (known) return known;
     const pts = new Points();
