@@ -487,20 +487,22 @@ function faceMeetCandidates(prev: Face, next: Face): Point[] {
   return [];
 }
 
-/** Can an arc face be re-cut to `t` of its sweep? Not to a full turn or more: it would run over itself. */
-const canRecut = (arc: Arc, t: number): boolean => t > -0.5 && t < 1.5 && Math.abs(arc.sweep * t) < 2 * Math.PI;
+const FULL_TURN = 2 * Math.PI;
+
+/** Can an arc face be re-cut to `t` of its sweep? (`any` below leaves it out, for a corner already allowed.) */
+const canRecut = (t: number): boolean => t > -0.5 && t < 1.5;
 
 /** An arc face re-cut so it ENDS at `M` (which must lie on its circle). */
-function retargetArcEnd(arc: Arc, M: Point): Arc | null {
+function retargetArcEnd(arc: Arc, M: Point, any = false): Arc | null {
   const t = arcParamSigned(arc, M, 1);
-  if (!canRecut(arc, t)) return null;
+  if (!any && !canRecut(t)) return null;
   return { center: arc.center, r: arc.r, a: arc.a, b: M, sweep: arc.sweep * t, start: arc.start };
 }
 
 /** An arc face re-cut so it STARTS at `M` (which must lie on its circle). */
-function retargetArcStart(arc: Arc, M: Point): Arc | null {
+function retargetArcStart(arc: Arc, M: Point, any = false): Arc | null {
   const t = arcParamSigned(arc, M, 0);
-  if (!canRecut(arc, 1 - t)) return null;
+  if (!any && !canRecut(1 - t)) return null;
   return { center: arc.center, r: arc.r, a: M, b: arc.b, sweep: arc.sweep * (1 - t), start: arc.start + arc.sweep * t };
 }
 
@@ -510,7 +512,7 @@ function retargetArcStart(arc: Arc, M: Point): Arc | null {
  * Returns `true` when the pair was mitred (they now share `M`), `false` when it must be
  * bevelled — the caller then inserts a straight edge between the two face endpoints.
  */
-function joinAt(faces: Face[], i: number, j: number, V: Point, h: number): boolean {
+function joinAt(faces: Face[], i: number, j: number, V: Point, h: number, any = false): boolean {
   const prev = faces[i]!;
   const next = faces[j]!;
   const candidates = faceMeetCandidates(prev, next);
@@ -527,13 +529,56 @@ function joinAt(faces: Face[], i: number, j: number, V: Point, h: number): boole
   // The mitre cap: a joint's point grows as 1/sin(θ/2), so an acute corner would shoot a
   // needle out of the building. Same limit the stroke join uses, so fill and stroke agree.
   if (!(best <= MITER_LIMIT * h)) return false;
-  const newPrev: Face | null = prev.t === "line" ? { ...prev, b: M } : mapArcFace(retargetArcEnd(prev.arc, M));
-  const newNext: Face | null = next.t === "line" ? { ...next, a: M } : mapArcFace(retargetArcStart(next.arc, M));
+  const newPrev: Face | null = prev.t === "line" ? { ...prev, b: M } : mapArcFace(retargetArcEnd(prev.arc, M, any));
+  const newNext: Face | null = next.t === "line" ? { ...next, a: M } : mapArcFace(retargetArcStart(next.arc, M, any));
   if (!newPrev || !newNext) return false;
   faces[i] = newPrev;
   faces[j] = newNext;
   return true;
 }
+
+/**
+ * The corners of one side that a curve cannot be mitred at: where its face would be re-cut too far, or be
+ * carried round to a full turn or more, over itself. Each corner is weighed on the faces as they are before
+ * any corner is cut, and a face's two ends together, so a wall draws the same from either end: of two corners
+ * that carry a face round too far, the one that reaches further goes, or both where they reach as far.
+ */
+function cutOff(offset: readonly Face[], segs: readonly WallSegment[], joins: number, h: number): Set<number> {
+  const out = new Set<number>();
+  const n = segs.length;
+  /** How much further round (radians) corner `k` takes the curves before and after it: under 0 where it cuts back. */
+  const reach = new Map<number, [number, number]>();
+  for (let k = 0; k < joins; k++) {
+    const was = [offset[k]!, offset[(k + 1) % n]!];
+    if (was[0]!.t === "line" && was[1]!.t === "line") continue;
+    const now = [...was];
+    if (joinAt(now, 0, 1, segs[k]!.b, h)) reach.set(k, [further(was[0]!, now[0]!), further(was[1]!, now[1]!)]);
+    else out.add(k);
+  }
+  const look = offset.flatMap((f, i) => (f.t === "arc" ? [i] : []));
+  for (let i = look.pop(); i !== undefined; i = look.pop()) {
+    const f = offset[i]!;
+    if (f.t !== "arc") continue;
+    const before = (i + n - 1) % n; // the corner at its start (an open run's first face has none)
+    const start = reach.get(before)?.[1] ?? 0;
+    const end = reach.get(i)?.[0] ?? 0;
+    if (Math.abs(f.arc.sweep) + start + end < FULL_TURN) continue;
+    for (const [k, mine, other] of [
+      [before, start, end],
+      [i, end, start],
+    ] as const) {
+      // Both faces of a corner given up may now reach further than they did: they are looked at again.
+      if (!(mine > other - 1e-9) || !reach.delete(k)) continue;
+      out.add(k);
+      look.push(k, (k + 1) % n);
+    }
+  }
+  return out;
+}
+
+/** How much further round (radians) the arc face `now` runs than `was`; 0 for a line. */
+const further = (was: Face, now: Face): number =>
+  was.t === "arc" && now.t === "arc" ? (now.arc.sweep - was.arc.sweep) * Math.sign(was.arc.sweep) : 0;
 
 /** One side of a wall: its faces, and where two of them do not share a corner, what runs between them. */
 interface Side {
@@ -697,6 +742,7 @@ export function wallBand(
   const joins = cyclic ? segs.length : segs.length - 1;
   const build = (sigma: 1 | -1): Side => {
     const offset = segs.map((s) => offsetFace(s, sigma, h));
+    const cut = cutOff(offset, segs, joins, h);
     const mitre = (over: ReadonlySet<number>): Side => {
       const faces = [...offset];
       const bevels = new Map<number, readonly Point[]>();
@@ -704,7 +750,7 @@ export function wallBand(
         const j = (i + 1) % segs.length;
         const V = segs[j]!.a;
         if (over.has(i)) bevels.set(i, [V]);
-        else if (!joinAt(faces, i, j, V, h)) bevels.set(i, []);
+        else if (cut.has(i) || !joinAt(faces, i, j, V, h, true)) bevels.set(i, []);
       }
       return { faces, bevels };
     };

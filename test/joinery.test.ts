@@ -459,6 +459,51 @@ describe("curves", () => {
   });
 });
 
+describe("a curve with a corner at both its ends", () => {
+  /** The outline's vertices, in no order: what two outlines of one shape share whichever way each was built. */
+  const corners = (w: WallSpec): string[] => [...vertKeys(join([w]).outline)].sort();
+  const between = (r: number, sweep: number, t1: number, t2: number): WallSpec =>
+    walked(200, 0.4, [{ len: 900 }, { turn: t1 * RAD, r, sweep: sweep * RAD }, { turn: t2 * RAD, len: 900 }]);
+
+  it("draws the same written from either end, near a full circle and on a short curve", () => {
+    for (const [r, sweeps] of [
+      [300, [300, 330, 345, 355]],
+      [1500, [340, 350, 356]],
+      [500, [12, 18, 24, 30]],
+    ] as const) {
+      for (const sweep of sweeps) {
+        for (const t1 of [-120, -80, -30, 30, 80, 120]) {
+          for (const t2 of [-120, -80, -30, 30, 80, 120]) {
+            for (const dir of [1, -1]) {
+              const w = between(r, dir * sweep, t1, t2);
+              expect(corners(fromOtherEnd(w)), `${r} ${dir * sweep} ${t1} ${t2}`).toEqual(corners(w));
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("cuts off the corner that reaches further round where both would carry the face past a full turn", () => {
+    /** How far round the outer face goes, in degrees: 345 and what each pointed corner adds. */
+    const outerTurn = (w: WallSpec): number => {
+      const [loop] = wallBand({ ...w, closed: false }, new PointInterner());
+      const sweeps = loop!.map((e) => (e.t === "arc" && e.arc.r === 400 ? Math.abs(e.arc.sweep) / RAD : 0));
+      return Math.max(...sweeps);
+    };
+    // A 30, 40, 50 or 60 degree corner on this face adds 4.1, 5.5, 7.1 or 8.7.
+    for (const [t1, t2, turned] of [
+      [60, 30, 357.8], // room for both
+      [60, 50, 352.1], // the 50 degree one keeps its point
+      [40, 70, 350.5],
+      [60, 60, 345], // neither goes before the other
+    ] as const) {
+      const w = between(300, 345, t1, t2);
+      for (const spec of [w, fromOtherEnd(w)]) expect(outerTurn(spec), `${t1} ${t2}`).toBeCloseTo(turned, 1);
+    }
+  });
+});
+
 describe("a curve tighter than half its wall is thick", () => {
   /** Two straights round a corner of radius `r`, turned clockwise (`1`) or back, rotated by `th`. */
   const rounded = (r: number, turn: 1 | -1, th: number, back: boolean): WallSpec => {
