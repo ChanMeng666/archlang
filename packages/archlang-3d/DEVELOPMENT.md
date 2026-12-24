@@ -101,7 +101,10 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   all roof outlines together cover less than half the footprint, `defaultRoof` keeps that slab
   outside the planes and above walls that retain storey height. It subtracts the bands of those
   walls from each plane before cutting the footprint, so a porch lapping just the wall leaves the
-  slab intact. Rooms, walls following the slope and walls with a written height get no assumed slab
+  slab intact. When they cover half or more, `besidePlanes` (`mesh/roof-beside.ts`, card RM9.471) still gives each
+  room covered less than half (`ROOF_COVERS`) that slab outside the roofs, a terrace drawn as a `room` included, and
+  `besideOpen` lays it on the stretches of wall along those rooms, never on a wall that just ends there. Past its
+  `SlabCuts`, or where a cut does not resolve, `roof-beside-rooms-unresolved` says so. Elsewhere rooms, walls following the slope and walls with a written height get no assumed slab
   under a plane. The slab lies at the storey height, or at the tallest wall where every wall is lower
   (`assumedHeight`, `flat-roof.ts`). For a flat roof the plan writes, `flatHeight` decides. One with a written
   height (`Roof.top`, `roof … eaves <mm>` with no pitch, card RM9.464) has its top there; `gapUnder` ledgers the walls and posts that end below it
@@ -202,16 +205,19 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   storey's nodes are all in; a wall under several roofs is split at their edges (`split`), and one that
   cannot be cut stops at the lowest of them. That is what a view draws where it cannot draw the roofs. `sloped`
   (card RM9.452) is the same mesh with the roofs: their planes less the openings cut in them, and the walls and
-  posts up to them, in convex pieces under a sloping top (`Solid.head`; `sloped-pieces.ts`).
+  posts up to them, in convex pieces under a sloping top (`Solid.head`; `sloped-pieces.ts`). `detailed` (card RM9.453)
+  adds what is built round them: the boards at a dormer's sides, a slab's sloping edge and roof windows, each handed
+  over by what builds its shells (`DrawnAs`, `SolidSink.drawn`).
 - `src/section/`: one axis-aligned section or elevation (card DS13;
   `docs/plans/drawing-set/design/section.md`). `envelope.ts`: between two neighbouring
   heights the view is one plan problem, the nearest face or the cut solid along each sight line;
   `foot.ts` and `sloped.ts`: the same where a solid's foot slopes (card DS15, § 9) or its top (card RM9.452);
   `lines.ts`: a line where two cells differ; `view.ts`: `sectionView`, with what it leaves out (a
   stair whose parts break `Foot`'s conditions, two roofs that cross, furniture) and the stair waist and
-  roof thickness it assumes in its ledger, and `withRoofs`, the plan with its pitched roofs; `draw.ts`: `drawView`, from source to
+  roof thickness it assumes in its ledger, and `withRoofs` and `withDetails`, the plan with its pitched roofs and with
+  what is round them; `draw.ts`: `drawView`, from source to
   SVG or a named refusal: the side or the mark, the count limit (`viewLooks`, before any band is worked
-  out; over it with the roofs the view is counted and drawn without them), the crop at the ground, and the notes a reader is told. `test/section-oracle.ts` checks the
+  out; over it the view is counted and drawn without what is round the roofs, then without the roofs), the crop at the ground, and the notes a reader is told. `test/section-oracle.ts` checks the
   cells with rays through the mesh's triangles, and through closed stairs of its own built from the
   Scene3D's flights, and shares no code with them.
 - `src/roofplan/`: what is seen from above of the roofs a plan declares (card DS23;

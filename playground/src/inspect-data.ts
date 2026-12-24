@@ -99,10 +99,22 @@ export function atSource(items: Element3d[], source: string, offset: number) {
 
 function statements(plan: PlanNode) {
   const map = new Map<number, Statement>();
-  function add(nodes: Statement[]) {
+  function add(nodes: Statement[], budget?: { left: number }) {
+    // Each statement has at least one source character. Charge the whole list
+    // before indexing it, including statements that the evaluator never visited.
+    if (budget) {
+      budget.left -= nodes.length;
+      if (budget.left < 0) return;
+    }
     for (const node of nodes) {
       if (node.span) map.set(node.span.start, node);
-      if ("body" in node && Array.isArray(node.body)) add(node.body);
+      // Index the parsed branches once, even in a loop or component. The resolved
+      // element's exact span below selects the branch that ran for each instance.
+      if (node.kind === "if" && node.span) {
+        const branch = budget ?? { left: node.span.end - node.span.start };
+        add(node.then, branch);
+        if (node.else) add(node.else, branch);
+      } else if ("body" in node && Array.isArray(node.body)) add(node.body, budget);
     }
   }
   add(plan.body);

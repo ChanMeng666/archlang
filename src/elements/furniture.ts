@@ -37,7 +37,7 @@ import { COMPASS_DATUM_ALIASES, edgeOfRoom, splitDatum } from "../room-datums.js
 import { rectilinear, rectInRing, runRect } from "../room-tiling.js";
 import { parseSegmentSelect, segmentSelectText, selectSegment } from "../segment-select.js";
 import { fmt3, fmtMessage, MODEL_RANGE_MM } from "../num-format.js";
-import { facingTurn, openingBody, TURNS } from "../furniture-relation.js";
+import { facingTurn, openingBody, TURNS } from "../furniture-facing.js";
 import {
   ANCHOR_BACK_EDGES,
   anchoredAt,

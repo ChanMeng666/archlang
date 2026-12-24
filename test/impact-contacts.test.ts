@@ -18,7 +18,7 @@ import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import { MAX_CONTACTS_LISTED } from "../src/analyze/contacts.js";
 import { applyLetOverride, type DependsEntry, describe, impact, type ImpactReport } from "../src/index.js";
-import { settleWorkerRpc } from "./helpers/event-loop.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 
 const plan = (body: string, grid = "grid 50"): string => `plan "t" {\n  units mm\n  ${grid}\n${body}\n}\n`;
 
@@ -247,6 +247,7 @@ suite("PS4.5 — what is and is not a contact", () => {
     );
     const src = plan([`  let D = 1000`, ...rooms, ...walls].join("\n"));
     expect(describe(src, { facts: ["depends"] }).depends!.contacts_truncated).toBe(true);
+    await yieldToEventLoop();
     const r = setImpact(src, "D", "1500");
     expect(r.contacts_truncated).toBe(true);
     expect(r.summary).toContain(

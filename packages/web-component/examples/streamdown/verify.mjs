@@ -344,7 +344,7 @@ try {
 
   // 6. "Use this version" (#continue): look at B, choose A, a late reply arrives, edit.
   {
-    const { PLAN_A } = await import("./src/two-desks.mjs");
+    const { INSTRUCTION_WIDER, PLAN_A } = await import("./src/two-desks.mjs");
     const context = await newContext();
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     const page = await context.newPage();
@@ -432,6 +432,34 @@ try {
       (await pressed()) === 0 && (await from.innerText()).startsWith("No version"),
     );
 
+    const receipt = page.locator(".receipt[data-next]");
+    await receipt.first().waitFor();
+    const kept = await receipt.first().innerText();
+    check(
+      "continue: the answer's receipt says the agreed minimum still holds, with its figure",
+      (await receipt.first().getAttribute("data-next")) === "continue" && kept.includes("250 mm spare"),
+      kept.split("\n")[0],
+    );
+    // The other scripted edit drops the minimum: it draws, and its own check is clean.
+    await a.getByRole("button", { name: "Use this version" }).click();
+    await page.getByLabel("What should change?").fill(INSTRUCTION_WIDER);
+    await page.getByRole("button", { name: "Send this edit" }).click();
+    await allDrawn(4);
+    await receipt.nth(1).waitFor();
+    const dropped = await receipt.nth(1).innerText();
+    await page.screenshot({ path: join(OUT, "continue-receipt-740.png"), fullPage: true });
+    check(
+      "continue: an answer that dropped the minimum draws, and its receipt stops it on the first screen",
+      (await receipt.nth(1).getAttribute("data-next")) === "reject" &&
+        dropped.includes("no longer states") &&
+        dropped.includes("room study resized") &&
+        dropped.includes("Whether the study window opens inwards"),
+      dropped.split("\n")[0],
+    );
+    await page.evaluate(() => {
+      for (const d of document.querySelectorAll(".receipt details")) d.open = true;
+    });
+
     // A host that takes no context: the request and the original, to copy.
     await b.getByRole("button", { name: "Use this version" }).click();
     await page.getByLabel("the host takes context").uncheck();
@@ -442,7 +470,7 @@ try {
     const { PLAN_B } = await import("./src/two-desks.mjs");
     check(
       "continue: without host context the copied request carries B and the brief, and nothing is sent",
-      request.includes(PLAN_B) && request.includes("3,600 mm") && (await sent()).length === 1,
+      request.includes(PLAN_B) && request.includes("3,600 mm") && (await sent()).length === 2,
     );
     for (const width of [320, 390, 740]) {
       await page.setViewportSize({ width, height: 900 });
@@ -456,6 +484,24 @@ try {
     await page.getByRole("button", { name: "Cancel the choice" }).click();
     check("continue: cancelling leaves nothing chosen", (await pressed()) === 0);
     await context.close();
+
+    // The panel's own file does not load: its place says so, and the conversation stays.
+    const offline = await newContext();
+    const cut = await offline.newPage();
+    let refused = 0;
+    await cut.route(/receipt-ui/, (route) => {
+      refused++;
+      return route.abort();
+    });
+    await cut.goto(`${BASE}#continue`);
+    await cut.locator('[data-message="reply-1"]').getByRole("button", { name: "Use this version" }).click();
+    await cut.getByRole("button", { name: "Send this edit" }).click();
+    await cut.locator(".receipt", { hasText: "is not checked" }).waitFor();
+    check(
+      "continue: a receipt panel that does not load says it is not checked, and the page stays",
+      refused > 0 && (await cut.locator(".reply").count()) === 3,
+    );
+    await offline.close();
   }
 
   // 7. The dev server draws too (the core's optional clipper2-wasm import is aliased away).

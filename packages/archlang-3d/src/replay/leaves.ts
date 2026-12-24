@@ -57,6 +57,12 @@ function doorDistance(o: Opening) {
   };
 }
 
+// A high landing can put the locator on the floor above. The stair, not the locator,
+// identifies the door. Someone walking underneath cannot open it or hit its leaf.
+function atDoor(pose: WalkPose, level: number, o: Opening): boolean {
+  return o.on ? pose.stair?.from === level && pose.stair.id === o.on.stair : pose.level === level;
+}
+
 export function doorLeaves(mesh: Mesh3D, levels: Level[], nodes: Map<string, { g: Group }>, storeys: Storey[] = []) {
   const sashes = new Map<string, Sash>();
   for (const { ir, level } of storeys) {
@@ -108,7 +114,8 @@ export function doorLeaves(mesh: Mesh3D, levels: Level[], nodes: Map<string, { g
       changed = false;
     for (const p of panels.values()) {
       if (pose && p.o.kind === "door") {
-        const near = pose.level === p.level && p.distance(pose.position[0], pose.position[2]) < (p.near ? 2050 : 1550);
+        const near =
+          atDoor(pose, p.level, p.o) && p.distance(pose.position[0], pose.position[2]) < (p.near ? 2050 : 1550);
         if (p.near && !near && auto) p.manual = undefined;
         p.near = near;
       }
@@ -141,7 +148,7 @@ export function doorLeaves(mesh: Mesh3D, levels: Level[], nodes: Map<string, { g
     },
     blocked(from: WalkPose, to: WalkPose, auto: boolean) {
       for (const p of panels.values()) {
-        if (p.o.kind !== "door" || p.level !== to.level || p.open || (auto && p.manual !== false)) continue;
+        if (p.o.kind !== "door" || !atDoor(to, p.level, p.o) || p.open || (auto && p.manual !== false)) continue;
         const [x, , z] = from.position;
         const dx = to.position[0] - x,
           dz = to.position[2] - z;

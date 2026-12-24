@@ -20,7 +20,15 @@ import { overlapArea, type Tri, triangles, trianglesOverlap } from "../scene3d/o
 import type { Level, Polygon, Pt, Roof, RoofEdge, RoofPlane, Wall } from "../scene3d/types.js";
 import { splitTJunctions, tidyRings, where } from "./extrude.js";
 import { cutUnder, type SlabSplit } from "./slab.js";
-import { joinConvex, slopeOf, type TopPiece } from "./sloped-pieces.js";
+import {
+  drawAs,
+  type DrawnAs,
+  joinConvex,
+  type PlanePiece,
+  planePieces,
+  slopeOf,
+  type TopPiece,
+} from "./sloped-pieces.js";
 import type { SlabCuts } from "./slab-cuts.js";
 import type { Shell } from "./types.js";
 
@@ -604,6 +612,8 @@ export interface RoofLight {
   opening: Polygon;
   frame: Shell[];
   glass: Shell[];
+  /** What a section draws them as: their own corners, in the roof's plane. */
+  drawn: DrawnAs;
 }
 
 /**
@@ -636,10 +646,13 @@ export function roofLight(
       Math.round(a[1] + (b[1] - a[1]) * f + (d[1] - a[1]) * g),
     ];
   });
+  const drawn: DrawnAs = new Map();
   const built = (r: readonly Pt[], deep: number): Shell[] => {
     const pts = new Points();
     const top = (i: number): number => e + Math.round(z(pts.at[i] as Pt));
-    return solidOver(cellsOf({ outer: [...r] }, pts), pts, (i) => top(i) - deep, top);
+    const shells = solidOver(cellsOf({ outer: [...r] }, pts), pts, (i) => top(i) - deep, top);
+    drawAs(drawn, shells, planePieces(p, [{ outer: [...r] }], e, "", deep));
+    return shells;
   };
   const glass = built(inner, pane);
   if (!glass.length) return undefined;
@@ -647,7 +660,7 @@ export function roofLight(
     const j = (k + 1) % n;
     return built([a, outer[j] as Pt, inner[j] as Pt, inner[k] as Pt], ROOF_BUILDUP_MM * MM);
   });
-  return { opening: { outer: [...outer] }, frame: members.flat(), glass };
+  return { opening: { outer: [...outer] }, frame: members.flat(), glass, drawn };
 }
 
 /** A pitched roof's slabs and boards at its storey's elevation `e` (µm). On a failed split
@@ -725,6 +738,7 @@ export interface StoreyOver {
  * A wall dormer's two sides (card RM9.430) are cheeks as well, against a plane of the same roof. They start at the
  * outer face of the wall its front stands on, and it has no side wall of its own for a lower wall to run on to. One
  * that ends on the line of a wing's eaves stands over the wing's plane there, or under it where the wing is higher.
+ * `drawn` is what a section draws those at a dormer's side as (card RM9.453); no view draws the others.
  */
 export function cheekBoards(
   roof: Roof,
@@ -733,8 +747,8 @@ export function cheekBoards(
   e: number,
   above: StoreyOver | undefined,
   cuts: SlabCuts,
-): { shells: Shell[]; left: number } {
-  const out = { shells: [] as Shell[], left: 0 };
+): { shells: Shell[]; left: number; drawn: DrawnAs } {
+  const out = { shells: [] as Shell[], left: 0, drawn: new Map() as DrawnAs };
   const dormers = dormersOf(roof);
   const under = (p: RoofPlane): Height => {
     const top = heightOf(p.ring, p.z);
@@ -779,15 +793,21 @@ export function cheekBoards(
           if (l) cells = cutCells(cells, l, pts);
         }
       const top = (i: number): number => Math.min(high(at(i)), cap);
-      for (const group of connected(cells))
-        out.shells.push(
-          ...solidOver(
-            group,
-            pts,
-            (i) => e + Math.min(Math.max(low(at(i)), foot), top(i)),
-            (i) => e + top(i),
-          ),
+      for (const group of connected(cells)) {
+        const shells = solidOver(
+          group,
+          pts,
+          (i) => e + Math.min(Math.max(low(at(i)), foot), top(i)),
+          (i) => e + top(i),
         );
+        out.shells.push(...shells);
+        if (wing.dormer || p.dormer)
+          drawAs(
+            out.drawn,
+            shells,
+            boardPieces(group, pts, { ring: p.ring, z: low }, { ring: wing.ring, z: high }, foot, cap, e),
+          );
+      }
     };
     let open = false;
     /** `poly` cut along `region`; a cut that does not resolve or cannot be paid is not "nothing there": the cheek counts as left open. */
@@ -882,6 +902,48 @@ export function cheekBoards(
       } else stretch(a, b, ha + hb);
     }
   return out;
+}
+
+/**
+ * A board between two planes as a section draws it (`cheekBoards`): over `cells`, already cut where a plane passes
+ * `foot` or `cap`, from the higher of `low` and `foot` up to the lower of `high` and `cap`. Where the two planes cross
+ * within a cell it is cut there too, and what has no height goes.
+ */
+function boardPieces(
+  cells: readonly Cell[],
+  pts: Points,
+  low: { ring: readonly Pt[]; z: Height },
+  high: { ring: readonly Pt[]; z: Height },
+  foot: number,
+  cap: number,
+  e: number,
+): PlanePiece[] {
+  let all = [...cells];
+  const over = contour({ roof: 0, ring: low.ring, under: (q) => high.z(q) - low.z(q) }, 0, all, pts);
+  if (over) all = cutCells(all, over, pts);
+  const alike = new Map<string, { based: boolean; capped: boolean; cells: Cell[] }>();
+  for (const c of all) {
+    const at = centreOf(c, pts);
+    const [based, capped] = [low.z(at) < foot, high.z(at) > cap];
+    if (Math.min(high.z(at), cap) <= Math.max(low.z(at), foot)) continue;
+    const k = `${based} ${capped}`;
+    const g = alike.get(k) ?? { based, capped, cells: [] };
+    alike.set(k, g);
+    g.cells.push(c);
+  }
+  return [...alike.values()].flatMap(({ based, capped, cells: those }) => {
+    const under = based ? undefined : slopeOf(low.ring, low.z, e);
+    const head = capped ? undefined : slopeOf(high.ring, high.z, e);
+    return joinConvex(those, pts).map(
+      (ring): PlanePiece => ({
+        ring,
+        z0: e + (based ? foot : Math.min(...ring.map(low.z))),
+        z1: e + (capped ? cap : Math.max(...ring.map(high.z))),
+        ...(under ? { foot: under } : {}),
+        ...(head ? { head } : {}),
+      }),
+    );
+  });
 }
 
 interface Cheek {
@@ -1352,7 +1414,10 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
       return f !== undefined && f.under(p) > (c.keep as number);
     };
     const free = among.some((c, k) => !kept[k] && faceAt(p, [c]) !== undefined);
-    return among.filter((c, k) => !kept[k] || (!free && risen(c)));
+    // Nor where it shares the wall with that other: the higher has it (card RM9.493).
+    const open = competingRoofs && free ? among.flatMap((c, k) => (kept[k] ? [] : (faceAt(p, [c]) ?? []))) : [];
+    const shares = (c: Cover): boolean => open.some((f) => competing(c.faces[0] as Face, f));
+    return among.filter((c, k) => !kept[k] || (risen(c) && (!free || shares(c))));
   };
   // Ordinary overlapping roofs keep declaration order. Only neighbours sharing a wall
   // compete for it. Each cell lies inside a single face of each participating roof.
@@ -1382,16 +1447,16 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
     const lines: Line[] = [];
     for (const cell of cells) {
       const at = centreOf(cell, pts);
-      const available = shaping(among, at);
-      const first = faceAt(at, available);
-      if (!first) continue;
-      for (const c of available) {
-        const other = faceAt(at, [c]);
-        if (!other || !competing(first, other)) continue;
-        const diff: Face = { ...first, under: (p) => first.under(p) - other.under(p) };
-        const line = contour(diff, 0, [cell], pts);
-        if (line) lines.push(line);
-      }
+      // Every two of them: where the first is under both others, those two can still trade height (card RM9.493).
+      const faces = shaping(among, at).flatMap((c) => faceAt(at, [c]) ?? []);
+      faces.forEach((first, i) => {
+        for (const other of faces.slice(i + 1)) {
+          if (!competing(first, other)) continue;
+          const diff: Face = { ...first, under: (p) => first.under(p) - other.under(p) };
+          const line = contour(diff, 0, [cell], pts);
+          if (line) lines.push(line);
+        }
+      });
     }
     let out = cells;
     for (const line of distinct(lines)) out = cutCells(out, line, pts);

@@ -20,7 +20,7 @@
  * doors/windows/openings, furniture) are built in `describe/rooms.ts`, `openings.ts`,
  * `furniture.ts`; the caption, which `compile()` writes too, in `describe/caption.ts`. Every public
  * name that moved is re-exported from here. `compile()` does not reach this module (card RM9.285).
- * Nothing here charges the step meter; the resolve it calls does.
+ * The symmetry, syntax and stair roof readers each draw on one step meter across storeys.
  *
  * It imports no reader of the clear-height facts (`headroom`, `woflv`), of the `symmetry`, `clearances` and
  * `stairs` facts or of the net floor rings: the public `describe()` (`describe-full.ts`) hands them in (the
@@ -141,6 +141,7 @@ import type {
 } from "./describe/types.js";
 import { type Adjacency, MAX_ADJACENCY_PLAN_STEPS, meteredAdjacency } from "./describe/adjacency.js";
 import { noteAnalysisSteps } from "./analysis-steps.js";
+import { analysisMeter } from "./describe/analysis-meter.js";
 import { roomSummaries } from "./describe/rooms.js";
 import { doorSummaries, openingSummaries, windowSummaries } from "./describe/openings.js";
 import { copyFurnitureRows, furnitureSummaries } from "./describe/furniture.js";
@@ -333,6 +334,8 @@ type HandedInFact = (typeof HANDED_IN_FACTS)[number];
  * them to `describe()`; the clear-height overlays import what they draw themselves).
  */
 export interface FactReaders {
+  /** The CLI will keep only this storey's opt-in analyses. */
+  onlyLevel?: number;
   symmetry: typeof symmetryFacts;
   clearances: typeof clearanceFacts;
   /** Each stair's treads and risers (the `stairs` fact). */
@@ -343,7 +346,7 @@ export interface FactReaders {
   woflv(storeys: readonly ResolvedPlan[], measured: readonly HeadroomMeasure[][]): WoflvFacts[];
   /** The clear height over each stair that arrives under the roof of a storey below, by storey, lowest
    *  first ({@link StairRoofReading}). */
-  stairs(storeys: readonly ResolvedPlan[]): ReadonlyMap<RStair, StairRoofReading>[];
+  stairs(storeys: readonly ResolvedPlan[], used?: number, onlyIndex?: number): ReadonlyMap<RStair, StairRoofReading>[];
 }
 
 /** {@link DescribeOptions} without what {@link describeWithoutClearHeights} cannot read: the
@@ -586,13 +589,10 @@ const NO_DOORS: ReadonlyMap<string, number> = new Map();
 function summarizeStorey(
   ir: ResolvedPlan,
   tol: number,
-  facts: readonly DescribeFact[] = [],
   /** The runs a shaft-reached storey is walked from — see `computeCirculation`. */
   arrivals: readonly ArrivingRun[] = [],
   /** A shaft arrives on this storey from below: it names no main entrance (PS0.10/PS0.3). */
   upperStorey = false,
-  /** The linked plan's statements, built only when `depends` is requested. */
-  statements?: StatementIndex,
   /** The rooms a shaft delivers a person into on a storey with no door from the ground, those of
    *  `VerticalReach.arrivalRooms` an arriving shaft stops in (`arrivalSeedRooms`,
    *  `src/describe/verticals.ts`): where `access` counts that storey's rooms from (PS0.3). */
@@ -608,8 +608,6 @@ function summarizeStorey(
   pieces?: { byStorey: Map<ResolvedPlan, FurnitureSummary[]>; plan?: PlanSteps },
   /** Each storey's walk obstacles once read, for the same reason: the columns draw on a total of their own. */
   walks?: { byStorey: Map<ResolvedPlan, WalkSolids & { omitted?: StepStop }>; plan?: PlanSteps },
-  /** The reader of the `symmetry` fact: without it the storey has none, asked for or not. */
-  symmetry?: typeof symmetryFacts,
 ): Omit<SceneSummary, "ok" | "diagnostics"> {
   const roomEls = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const doorEls = ir.elements.filter((e): e is RDoor => e.kind === "door");
@@ -1077,11 +1075,6 @@ function summarizeStorey(
     // included. Opt-in only, and never in `schedule`, which stays the room schedule's.
     ...(ir.outdoorSchedule ? { schedule_outdoor: outdoorSchedule(ir.elements, ir.zones).rows } : {}),
     ...(zones ? { zones } : {}),
-    // Opt-in derived facts: computed and present ONLY when requested, so the default
-    // summary is byte-identical. The logic lives in `analyze/symmetry.ts`/`analyze/syntax.ts`.
-    ...(symmetry && facts.includes("symmetry") ? { symmetry: symmetry(ir) } : {}),
-    ...(facts.includes("syntax") ? { syntax: syntaxFacts(access) } : {}),
-    ...(facts.includes("depends") && statements ? { depends: dependsFacts(ir, statements) } : {}),
   };
 }
 
@@ -1224,6 +1217,29 @@ export function summarizeResolved(
     byStorey: new Map<ResolvedPlan, WalkSolids & { omitted?: StepStop }>(),
     plan: levels.length > 1 ? { left: MAX_LINT_PLAN_STEPS } : undefined,
   };
+  // Spend once per storey, in level order, independently for each requested fact.
+  // Keep the top copy in its original property position even when the CLI will
+  // spread a higher storey over it. The CLI still uses every storey's base facts.
+  const onlyLevel = readers?.onlyLevel;
+  let onlyIndex = onlyLevel === undefined ? undefined : -1;
+  const symmetry = opts.facts?.includes("symmetry") && readers ? analysisMeter() : undefined;
+  const syntax = opts.facts?.includes("syntax") ? analysisMeter() : undefined;
+  type OptionalFacts = Pick<SceneSummary, "symmetry" | "syntax" | "depends">;
+  const analyses = (storey: ResolvedPlan, access: SceneSummary["access"]): OptionalFacts => {
+    const result: OptionalFacts = {};
+    if (symmetry && readers) {
+      const run = symmetry(() => readers.symmetry(storey));
+      result.symmetry =
+        "value" in run ? run.value : { ...run, layers: { shell: null, rooms: null, full: null }, repeats: [] };
+    }
+    if (syntax) {
+      const run = syntax(() => syntaxFacts(access));
+      result.syntax = "value" in run ? run.value : { ...run, k: 0, cycleRank: 0, rooms: [] };
+    }
+    if (statements && opts.facts?.includes("depends")) result.depends = dependsFacts(storey, statements);
+    return result;
+  };
+  let topFacts: OptionalFacts | undefined;
   const bases = levels.map((l) => basisOf(l.ir));
   const perLevel: LevelSummary[] | undefined =
     levels.length > 0
@@ -1232,19 +1248,19 @@ export function summarizeResolved(
           const { sections: _plans, ...facts } = summarize(
             l.ir,
             tol,
-            opts.facts,
             arrivalsOn(l.level),
             building?.fromBelow.has(l.level) ?? false,
-            statements,
             arrivalRoomsOn(l.level),
             notWayInOn(l.level),
             bases[i],
             adjacencies,
             pieces,
             walks,
-            readers?.symmetry,
           );
-          return { level: l.level, ...(l.name !== undefined ? { name: l.name } : {}), ...facts };
+          if (l.level === onlyLevel) onlyIndex = i;
+          const extra = onlyLevel === undefined || l.level === onlyLevel ? analyses(l.ir, facts.access) : undefined;
+          topFacts ??= extra;
+          return { level: l.level, ...(l.name !== undefined ? { name: l.name } : {}), ...facts, ...extra };
         })
       : undefined;
 
@@ -1252,18 +1268,17 @@ export function summarizeResolved(
   const top = summarize(
     ir,
     tol,
-    opts.facts,
     levels.length > 0 ? arrivalsOn(levels[0]!.level) : [],
     levels.length > 0 ? (building?.fromBelow.has(levels[0]!.level) ?? false) : false,
-    statements,
     levels.length > 0 ? arrivalRoomsOn(levels[0]!.level) : [],
     levels.length > 0 ? notWayInOn(levels[0]!.level) : NO_DOORS,
     levels.length ? bases[0] : basisOf(ir),
     adjacencies,
     pieces,
     walks,
-    readers?.symmetry,
   );
+  // The summary and levels[0] expose independent values even though the readers ran just once.
+  Object.assign(top, perLevel ? structuredClone(topFacts) : analyses(ir, top.access));
   // RM9.2: on two or more storeys every caption leads with the building's figures; the top level
   // repeats the lowest storey's, as every top-level fact does. Assigned in place, so the key keeps
   // its position.
@@ -1305,11 +1320,17 @@ export function summarizeResolved(
   // lowest storey's, as every top-level fact is).
   // RM9.298: a stair that arrives under the roof of a storey below, with the clear height over it.
   if (readers && opts.facts?.includes("stairs")) {
-    const under = perLevel && readers.stairs(perLevel.map((l) => levels.find((x) => x.level === l.level)!.ir));
-    top.stairs = readers.stairSteps(ir);
-    perLevel?.forEach((l, i) => {
-      l.stairs = readers.stairSteps(levels.find((x) => x.level === l.level)!.ir, under?.[i]);
-    });
+    if (perLevel) {
+      const under = readers.stairs(
+        levels.map((l) => l.ir),
+        0,
+        onlyIndex,
+      );
+      perLevel.forEach((l, i) => {
+        if (onlyIndex === undefined || i === onlyIndex) l.stairs = readers.stairSteps(levels[i]!.ir, under[i]);
+      });
+      top.stairs = structuredClone(perLevel[onlyIndex ?? 0]?.stairs);
+    } else top.stairs = readers.stairSteps(ir);
   }
   // RM9.73: the clear-height bands under a declared lining, after the stairs, on each storey and the
   // top (the lowest storey's, measured once). A storey with one above is capped at its clear height.
@@ -1408,6 +1429,10 @@ export const PER_STOREY_OPTIONAL_KEYS = [
   "outdoor",
   "fences",
   "routes",
+  // AF33: a storey's zones, placed components and roof windows, present only on a storey that has one.
+  "zones",
+  "instances",
+  "roof_windows",
 ] as const satisfies readonly (keyof SceneSummary)[];
 
 /**
