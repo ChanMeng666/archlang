@@ -189,8 +189,10 @@ suite("impact reads an omitted row as unknown", () => {
   });
 
   it("a chain that stops at an omitted row says so", { timeout: 30_000 }, () => {
-    // The largest name grows, so every wall that reads the names moves, listed or not.
-    const r = impact(repeated, repeated.replace("a_long_enough_name_7 = 0", "a_long_enough_name_7 = 500"));
+    // The largest name grows, so every wall that reads the names moves, listed or not. The keep on `z`
+    // goes, as `z` is slanted after.
+    const plan = repeated.replace("  keep fixed z at 7000\n", "");
+    const r = impact(plan, plan.replace("a_long_enough_name_7 = 0", "a_long_enough_name_7 = 500"));
     const omitted = new Set(r.unknown!.map((u) => u.id));
     const walls = r.changed.filter((c) => c.kind === "wall");
     expect(walls.some((c) => omitted.has(c.id!))).toBe(true);
