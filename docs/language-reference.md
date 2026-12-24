@@ -3001,7 +3001,8 @@ plan "Garage" {
   clause but `status` follows it: a level ceiling is the storey's [`clear`](#slab-and-clear-height).
 - Walls and columns keep their own height, where a pitched roof takes those without a written `height`
   up or down to it. So give the walls under a roof higher than the storey a `height`, or there is a gap
-  between them. A higher wall goes through the roof. A `column` always stands to the storey height.
+  between them, which the 3D preview's `assumptions` (`roof-flat-gap`) and a note on its sections and
+  elevations report. A higher wall goes through the roof. A `column` always stands to the storey height.
 - 0, less, or over 100 m is [`E_HEIGHT_RANGE`](error-codes.md#e_height_range).
 
 **It refuses rather than approximating.** An `arc` edge on the ring is

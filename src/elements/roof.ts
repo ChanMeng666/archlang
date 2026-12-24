@@ -920,6 +920,15 @@ function levelOf(ctx: ParseCtx, node: RoofNode): void {
   node.eavesSpan = ctx.spanFrom(start);
   strayVerge(ctx, node);
   const t = ctx.peek();
+  if (t.value === "wall" && t.line === ctx.peek(-1).line && wallClauseAt(ctx))
+    ctx.fail(
+      node.polygon
+        ? "a `roof polygon` takes no `wall`: its points already say where it runs"
+        : node.wall !== undefined
+          ? "`wall <id>` is written once, before `eaves`"
+          : "`wall <id>` stands before `eaves`: `roof overhang <mm> wall <id> eaves <mm>`",
+      t,
+    );
   if ((ROOF_CLAUSE_WORDS as readonly string[]).includes(t.value) && isClause(ctx, t.value))
     ctx.fail(
       "`eaves <mm>` with no pitch before it is a flat roof's height, and no other roof clause follows it: a pitch comes first (`rise up pitch 1 eaves <mm>`), and a level ceiling is the storey's `clear`",

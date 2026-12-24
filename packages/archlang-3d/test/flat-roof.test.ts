@@ -220,6 +220,81 @@ describe("a flat roof with a written height (RM9.464)", () => {
     expect(bare).toContain(declared);
   });
 
+  it("says it is written, not assumed", () => {
+    const flat = (tail: string) => {
+      const { levels, meta } = sceneOf(plan(`${walls}\n${inside(0, tail)}`));
+      return [levels[0]?.roofs[0]?.provenance, meta.assumptions.filter((a) => a.kind === "roof")];
+    };
+    expect(flat("eaves 3700")).toEqual([
+      "authored",
+      [
+        {
+          kind: "roof",
+          id: "roof_1",
+          field: "form",
+          value: { form: "flat", top_mm: 3700 },
+          provenance: "authored",
+          rule: "roof-flat-written",
+        },
+      ],
+    ]);
+    expect(flat("")).toMatchObject(["default", [{ provenance: "default", rule: "roof-default-flat" }]]);
+  });
+
+  it("a row names the walls and posts that end below it, and the sheet says so", async () => {
+    const gap = (body: string, upper = "") =>
+      rows(built(plan(body, upper && `level 2 "Upper" height 2700 {\n${upper}\n}`)).mesh, "roof-flat-gap").map(
+        (a) => a.value,
+      );
+    const low = ring("g", 0);
+    const over = (top: number) => `${low}\nroof overhang 500 eaves ${top}`;
+    expect(gap(over(3700))).toEqual([{ gap: 950, walls: ["g"] }]);
+    expect(gap(`${low}\n${inside(0, "eaves 3700")}`)).toEqual([{ gap: 950, walls: ["g"] }]); // along its inner faces
+    expect(gap(over(2752))).toEqual([{ gap: 2, walls: ["g"] }]);
+    for (const top of [2400, 2750, 2751]) expect(gap(over(top))).toEqual([]);
+    expect(gap(`${low}\nroof overhang 500`)).toEqual([]);
+    // Behind a parapet: a partition as low as the plan writes it is no gap, one left to the storey is.
+    const inner = (h: string) =>
+      `${walls}\nwall id=p partition thickness 100 ${h} { (3000,150) (3000,4850) }\n${inside(0, "eaves 3700")}`;
+    expect(gap(inner("height 2100"))).toEqual([]);
+    expect(gap(inner(""))).toEqual([{ gap: 950, walls: ["p"] }]);
+    const post = `${low}\ncolumn id=c at (8000,500) size 120x120
+      roof polygon (6150,0) (8650,0) (8650,5000) (6150,5000) eaves 3000`;
+    expect(gap(post)).toEqual([{ gap: 250, walls: ["g"], columns: ["c"] }]);
+    // The wall beside it has a storey on it: the house goes on there.
+    const beside = `${low}\n${ring("w", 6000, "height 4850")}\n${inside(6000, "eaves 5000")}`;
+    expect(gap(beside, low)).toEqual([]);
+    expect(gap(beside)).toEqual([{ gap: 2250, walls: ["g"] }]);
+    const note = async (body: string) => {
+      const view = await drawView(plan(body), { kind: "elevation", side: "bottom" });
+      if (!view.ok) throw new Error(view.refusal.message);
+      return view.svg.includes("stands clear of walls or posts under it, by up to 950 mm (roofs: 1).");
+    };
+    expect(await note(over(3700))).toBe(true);
+    expect(await note(over(2750))).toBe(false);
+  });
+
+  it("a row says where it lies in a storey above", () => {
+    const into = (top: number, x = 0) =>
+      rows(
+        built(
+          plan(
+            `${ring("g", 0, "height 4850")}\n${ring("w", 6000, "height 4850")}\n${inside(x, `eaves ${top}`)}`,
+            `level 2 "Upper" height 2700 {\n${ring("u", 0)}\n}\nlevel 3 "Top" height 2700 {\n${ring("t", 0)}\n}`,
+          ),
+        ).mesh,
+        "roof-over-storey-above-not-read",
+      ).map((a) => [a.id, a.field]);
+    expect(into(5000)).toEqual([["roof_1", "over(L2)"]]);
+    expect(into(5500)).toEqual([
+      ["roof_1", "over(L2)"],
+      ["roof_1", "over(L3)"],
+    ]);
+    expect(into(2600)).toEqual([]); // flush with the floor above
+    expect(into(2601)).toHaveLength(1);
+    expect(into(5000, 6000)).toEqual([]); // beside it
+  });
+
   it("the scene refuses a written top on a pitched roof, and one that is no height", () => {
     const scene = sceneOf(plan(`${walls}\n${inside(0, "rise up pitch 1 eaves 3700")}`));
     const withTop = (top: number) => {

@@ -67,6 +67,16 @@ suite("a flat roof's height", () => {
     },
   );
 
+  it("a `wall <id>` after it is told its place; a wall statement on the line is still one", () => {
+    const says = (roof: string) => errors(garage(roof))[0]?.message;
+    expect(says("roof overhang 500 eaves 3700 wall garage")).toContain("roof overhang <mm> wall <id> eaves <mm>");
+    expect(says("roof overhang 500 wall garage eaves 3700 wall garage")).toContain("written once, before `eaves`");
+    expect(says(`${POLY} eaves 3700 wall garage`)).toContain("a `roof polygon` takes no `wall`");
+    const next = "wall id=p partition thickness 100 { (3000,0) (3000,5000) }";
+    for (const roof of [`${POLY} eaves 3700 ${next}`, `${POLY} eaves 3700\n  ${next}`])
+      expect(errors(garage(roof))).toEqual([]);
+  });
+
   it("a `verge` after it keeps its own message", () => {
     expect(errors(garage(`${POLY} eaves 3700 verge 200`))[0]?.message).toContain("takes no `verge`");
   });
