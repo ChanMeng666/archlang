@@ -3,6 +3,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+// @ts-expect-error — a zero-dep .mjs script with no type declarations.
+import * as caps from "../scripts/byte-caps.mjs";
 
 /**
  * Agent instruction files are loaded into every session, so their size is a cost on every task.
@@ -18,19 +20,19 @@ import { describe, expect, it } from "vitest";
  * - All rules together are at most 50,000 bytes: they totalled 41,003 bytes, plus 20 % (49,204),
  *   rounded up. They load by path, so the total is a ceiling on growth, not a per-session cost.
  *
+ * The numbers are in `scripts/byte-caps.mjs`, where `check:quick` reads them too.
  * Bytes, as `wc -c` counts them (UTF-8), not characters.
  */
 
 const ROOT = join(__dirname, "..");
 const bytes = (path: string): number => readFileSync(path).length;
 
-const RULE_FILE_CAP = 5_000;
-const RULES_TOTAL_CAP = 50_000;
+const { RULE_FILE_CAP, RULES_TOTAL_CAP } = caps;
 
 function statedBudget(agents: string): number {
-  const m = /Together ≤ ([\d,]+) bytes \(`wc -c`\)/.exec(agents);
-  expect(m, "AGENTS.md no longer states 'Together ≤ N bytes (`wc -c`)'").not.toBeNull();
-  return Number((m as RegExpExecArray)[1]?.replace(/,/g, ""));
+  const stated: number | null = caps.statedBudget(agents);
+  expect(stated, "AGENTS.md no longer states 'Together ≤ N bytes (`wc -c`)'").not.toBeNull();
+  return stated as number;
 }
 
 describe("instruction-file budget", () => {

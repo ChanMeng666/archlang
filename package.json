@@ -85,7 +85,7 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && node scripts/dist-fresh.mjs --stamp",
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
     "typecheck:dev": "tsc -p tsconfig.dev.json --noEmit",
@@ -146,6 +146,7 @@
     "check:3d": "npm -w packages/archlang-3d run e2e",
     "check:dxf": "tsx scripts/check-dxf.ts",
     "size:embed": "node scripts/embed-path-size.mjs",
+    "size:estimate": "node scripts/size-estimate.mjs",
     "lint:ci": "biome ci .",
     "eval": "tsx eval/run.ts",
     "eval:ci": "tsx eval/run.ts",

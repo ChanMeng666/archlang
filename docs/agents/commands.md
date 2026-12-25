@@ -32,7 +32,8 @@ index of what the names and headers don't say.
 - `*:build:only` scripts skip the core rebuild; `npm run build` must have run. `npm run dev` is
   `tsup --watch`, not a web server (`playground:dev` / `docs:dev` are the sites).
 - `npm run size:embed` (`scripts/embed-path-size.mjs`) prints the playground's embed, compiler and
-  first-use path sizes against their budgets, with the startup-chunks gate's own walk.
+  first-use path sizes against their budgets, with the startup-chunks gate's own walk. `npm run size:estimate`
+  compares one entry with `main` in seconds: an estimate, never the verdict.
 - `npm run sync:main` (`scripts/sync-main.mjs`; `.github/workflows/sync.yml` runs it for a PR by number) and the train (`scripts/merge-train.mjs`, run by
   `.github/workflows/train.yml`; `npm run train` where GraphQL works): § Merging a PR. The focus `sync:main` prints says where to look first, never that the review can be skipped.
 - `e2e:playground` / `e2e:docs` run Playwright against the BUILT site. `E2E_BASE_URL=<origin>` drops
