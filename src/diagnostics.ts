@@ -10,7 +10,11 @@
 
 import type { CatalogCode } from "./error-catalog.js";
 
-/** A half-open byte range `[start, end)` into the source string. */
+/**
+ * A half-open range `[start, end)` into the source string, in UTF-16 code units (how JavaScript
+ * indexes a string), so `source.slice(start, end)` is the text it covers. Not UTF-8 bytes: `客` is
+ * one unit and three bytes, `🏠` two units and four bytes.
+ */
 export interface Span {
   start: number;
   end: number;
@@ -136,7 +140,7 @@ export interface Diagnostic {
    *
    * This exists because a component's body statements carry spans into the file they were
    * WRITTEN in, while the diagnostic is reported against the file being COMPILED. Without
-   * it those offsets silently address unrelated bytes of the importer (verified: an
+   * it those offsets silently address unrelated text of the importer (verified: an
    * imported component's `W_DOOR_OFF_WALL` fix rewrote the middle of the importer's
    * `wall` statement). Consumers must treat a diagnostic with `file` as pointing into
    * that file, and never render it against the compiled source. Append-only field.
@@ -170,7 +174,7 @@ export interface Diagnostic {
    * that continue an expression), then the did-you-mean word when there is one. Append-only field.
    */
   expected?: string[];
-  /** The byte offset of the token {@link expected} describes, when the diagnostic is spanned
+  /** The offset (UTF-16 code units, as {@link Span}) of the token {@link expected} describes, when the diagnostic is spanned
    *  elsewhere (a missing clause is spanned on its statement; card AF4). Append-only field. */
   expectedAt?: number;
   /** How many entries of a long closed list (the `sheet text` keys) {@link expected} leaves out:
@@ -292,7 +296,7 @@ export function diag(
 }
 
 /**
- * The line-start table of a source: `starts[i]` is the offset of the first byte of line
+ * The line-start table of a source: `starts[i]` is the offset of the first character of line
  * `i + 1`, so `starts[0]` is `0` and every `\n` at offset `k` adds `k + 1`. Only `\n` ends a
  * line (a `\r` is an ordinary column, as it always was). Built once per source and kept in
  * a small count-bounded FIFO, newest first, so the many `offsetToLineCol` calls one compile
@@ -319,9 +323,9 @@ export function clearLineTableCache(): void {
 }
 
 /**
- * Convert a byte offset into a 1-based `{line, col}`. Offsets are clamped. `line` is one
- * more than the `\n`s before the offset; `col` one more than the bytes since the last of
- * them. O(log lines) per call after the source's first (see {@link lineStartsOf}). A byte-order
+ * Convert an offset in UTF-16 code units (a {@link Span}'s `start` or `end`) into a 1-based
+ * `{line, col}`. Offsets are clamped. `line` is one more than the `\n`s before the offset; `col`
+ * one more than the UTF-16 code units since the last of them. O(log lines) per call after the source's first (see {@link lineStartsOf}). A byte-order
  * mark the source opens with is no column (an editor shows none; the lexer skips it, `BOM` in
  * `src/lexer.ts`), so an offset on line 1 reads the same `col` as in the source without it.
  */
@@ -333,8 +337,8 @@ export function offsetToLineCol(source: string, offset: number): { line: number;
 
 function lineColIn(source: string, offset: number): { line: number; col: number } {
   const clamped = Math.max(0, Math.min(offset, source.length));
-  if (!(clamped > 0)) return { line: 1, col: 1 }; // 0, and NaN (which counts no bytes)
-  const o = Math.ceil(clamped); // a fractional offset counts the bytes below it
+  if (!(clamped > 0)) return { line: 1, col: 1 }; // 0, and NaN (which counts no units)
+  const o = Math.ceil(clamped); // a fractional offset counts the units below it
   const starts = lineStartsOf(source);
   // The last line start at or before `o`.
   let lo = 0;
@@ -391,7 +395,7 @@ export const isLimitClass = (d: Diagnostic): boolean => d.code !== undefined && 
  * A list with at most 500 ordinary diagnostics and no marker is returned AS IS (the same array),
  * so sub-cap output is byte-identical. Idempotent: a marker from upstream (the parse stage) is
  * moved to the end, keeps its span, and an `E_DIAGNOSTIC_LIMIT` there stays an error (it stands
- * for an error the parser dropped). A new marker's span is the byte just past the 500th ordinary
+ * for an error the parser dropped). A new marker's span is the unit just past the 500th ordinary
  * diagnostic's span, or the end of the source when that one has no span or is measured in
  * another file.
  *
@@ -444,7 +448,7 @@ export function capDiagnostics(
   return [...kept, limit];
 }
 
-/** Byte offset of the start of the line containing `offset`. */
+/** Offset (UTF-16 code units) of the start of the line containing `offset`. */
 function lineStart(source: string, offset: number): number {
   let k = Math.max(0, Math.min(offset, source.length));
   while (k > 0 && source[k - 1] !== "\n") k--;
@@ -452,7 +456,7 @@ function lineStart(source: string, offset: number): number {
   return k === 0 && offset >= 1 && source.charCodeAt(0) === 0xfeff ? 1 : k;
 }
 
-/** Byte offset just past the end of the line containing `offset` (excludes `\n`). */
+/** Offset (UTF-16 code units) just past the end of the line containing `offset` (excludes `\n`). */
 function lineEnd(source: string, offset: number): number {
   let k = Math.max(0, Math.min(offset, source.length));
   while (k < source.length && source[k] !== "\n") k++;

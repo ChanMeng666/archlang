@@ -189,7 +189,7 @@ function contact(a: BBox, b: BBox): Contact | null {
 }
 
 /** Do `a` and `b` share area? A touch is not an overlap. */
-const overlapsArea = (a: BBox, b: BBox): boolean =>
+export const overlapsArea = (a: BBox, b: BBox): boolean =>
   overlap1d(a.x, a.x + a.w, b.x, b.x + b.w) > VERTEX_EPS && overlap1d(a.y, a.y + a.h, b.y, b.y + b.h) > VERTEX_EPS;
 
 /** A flight's extent across its travel, and the centre of that extent. */
