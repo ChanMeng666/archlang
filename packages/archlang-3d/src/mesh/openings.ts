@@ -13,8 +13,11 @@
  *   trim (its closed leaf is the chord between its jambs; a cased opening there keeps its lining,
  *   along the arc), and a leg that would stand in a wall or a column (a doorway at a corner), in
  *   standing furniture (not a rug: `FLAT_MM`), in another doorway or in another doorway's casing
- *   (two doorways side by side: both legs) is left out, its head piece then stopping at that jamb. A slab or sloping
- *   roof can shorten a leg. Each face has its own level head piece and two leg heights;
+ *   (two doorways round a corner: both legs) is left out, its head piece then stopping at that jamb. Two doorways of
+ *   one wall with a pier between them at least one casing wide and narrower than two share the leg on it (card
+ *   RM8.6c): each has the half of the pier's width on its own side, its head piece as far. A cased opening as high as
+ *   its wall has neither lining nor legs at an end where none of its wall is left or another wall crosses it
+ *   (`bareEnds`). A slab or sloping roof can shorten a leg. Each face has its own level head piece and two leg heights;
  * - a window: on the interior half of the cut, a reveal lining 0.075 t in [10, 20] on the jambs and
  *   the head, in the frame's colour; on its sill, an exterior sill 0.15 t in [20, 40] thick, proud
  *   of the outside face by 0.2 t and past each jamb by 0.2 t (the core's `SILL_PROJECTION` and
@@ -30,7 +33,7 @@
  *
  * A storey's trim is decided all at once (`storeyTrim`), never in the order the plan writes its
  * openings: every casing before any sill or board (a casing beats a horn), and two casing legs, or
- * two windows' horns or spans, that meet are both left out or cut back, so a plan's trim is the same whatever order
+ * two windows' horns or spans, that meet are both left out or cut back (two legs on one pier: each to its half), so a plan's trim is the same whatever order
  * its openings are written in, and a mirror-symmetric plan gets mirror-symmetric trim (RM8.6b).
  *
  * Every part is square to its wall, built in its jamb frame and rounded to whole micrometres; every
@@ -131,11 +134,34 @@ function cutEnds(o: Opening, w: number): { mitred: [boolean, boolean]; u: (end: 
   };
 }
 
-/** Whether plan point `p` lies in one of the storey's rooms or voids (the core's `floorAt`). */
+/**
+ * How far (µm) two places the core has as one can lie apart here, each of them rounded to whole micrometres: a point
+ * and a room's edge it is on, or a pier exactly a casing wide in a wall on a slant.
+ */
+const EDGE_UM = 2;
+
+/** Whether `p` lies in a ring or on its edge, which counts as inside, as it does for the core. */
+function inRing(p: Pt, ring: readonly Pt[]): boolean {
+  if (where(p, ring) !== false) return true;
+  return ring.some((a, i) => {
+    const b = ring[(i + 1) % ring.length] as Pt;
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+    const l2 = dx * dx + dy * dy;
+    const k = l2 === 0 ? 0 : Math.min(1, Math.max(0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2));
+    return Math.hypot(a[0] + k * dx - p[0], a[1] + k * dy - p[1]) <= EDGE_UM;
+  });
+}
+
+/**
+ * Whether plan point `p` lies in one of the storey's rooms or voids (the core's `floorAt`), its edge
+ * included: the probe of a window centred on the line between two rooms falls on that line (RM8.6c).
+ */
 function floorAt(level: Level, p: Pt): boolean {
   return (
-    level.floors.some((f) => where(p, f.polygon.outer) === true) ||
-    level.voids.some((v) => p[0] > v.at[0] && p[0] < v.at[0] + v.size.w && p[1] > v.at[1] && p[1] < v.at[1] + v.size.h)
+    level.floors.some((f) => inRing(p, f.polygon.outer)) ||
+    level.voids.some(
+      (v) => p[0] >= v.at[0] && p[0] <= v.at[0] + v.size.w && p[1] >= v.at[1] && p[1] <= v.at[1] + v.size.h,
+    )
   );
 }
 
@@ -205,6 +231,8 @@ interface Obstacle extends Piece {
   name: string;
   /** The opening it belongs to (its own doorway and trim never block it). */
   owner?: string;
+  /** The piece it was added as. */
+  piece: Piece;
   box: [number, number, number, number];
 }
 
@@ -213,10 +241,23 @@ class Obstacles {
   /** One index a class, so a query reads what stands beside its piece alone. Nothing here is refused. */
   private readonly near = new Map<ObstacleClass, BoxIndex<Obstacle>>();
 
+  /** `down`: how far (µm) the wall an opening is in goes to the ground with its trim (card RM9.557). */
+  constructor(private readonly down: (opening: string) => number) {}
+
   add(cls: ObstacleClass, name: string, piece: Piece, owner?: string): void {
     const index = this.near.get(cls) ?? new BoxIndex<Obstacle>(() => true);
     this.near.set(cls, index);
-    index.add({ ...piece, cls, name, ...(owner !== undefined ? { owner } : {}), box: boxOf(piece.poly) });
+    const by = owner === undefined ? 0 : this.down(owner);
+    index.add({
+      ...piece,
+      z0: piece.z0 + by,
+      z1: piece.z1 + by,
+      piece,
+      cls,
+      name,
+      ...(owner !== undefined ? { owner } : {}),
+      box: boxOf(piece.poly),
+    });
   }
 
   /**
@@ -229,12 +270,27 @@ class Obstacles {
     let first: string | null = null;
     for (const cls of classes)
       for (const o of this.near.get(cls)?.near(box) ?? []) {
-        if (o.owner === owner) continue;
-        if (o.z1 <= piece.z0 || o.z0 >= piece.z1) continue;
         if (first !== null && o.name >= first) continue;
-        if (overlapArea(o.poly, piece.poly) > CLASH_UM2) first = o.name;
+        if (this.meets(o, owner, piece)) first = o.name;
       }
     return first;
+  }
+
+  /** The one obstacle of `cls` that a piece of `owner`'s trim would stand in; `null` where it meets none, or several. */
+  only(owner: string, piece: Piece, cls: ObstacleClass): Piece | null {
+    let one: Obstacle | null = null;
+    for (const o of this.near.get(cls)?.near(boxOf(piece.poly)) ?? []) {
+      if (!this.meets(o, owner, piece)) continue;
+      if (one) return null;
+      one = o;
+    }
+    return one?.piece ?? null;
+  }
+
+  private meets(o: Obstacle, owner: string, piece: Piece): boolean {
+    if (o.owner === owner) return false;
+    const by = this.down(owner);
+    return o.z1 > piece.z0 + by && o.z0 < piece.z1 + by && overlapArea(o.poly, piece.poly) > CLASH_UM2;
   }
 }
 
@@ -250,14 +306,18 @@ const TRIM: readonly ObstacleClass[] = ["trim"];
  * mat, is passed through), and each opening's doorway, its cut and a casing's depth off each face,
  * from its sill to its head.
  */
-function fixedObstacles(level: Level, furnitureZ: (f: Level["furniture"][number]) => [number, number]): Obstacles {
-  const site = new Obstacles();
+function fixedObstacles(
+  level: Level,
+  furnitureZ: (f: Level["furniture"][number]) => [number, number],
+  down: (opening: string) => number,
+): Obstacles {
+  const site = new Obstacles(down);
   const UP = Number.POSITIVE_INFINITY;
-  for (const w of level.walls) for (const b of w.body) site.add("wall", "wall", { poly: b, z0: 0, z1: UP });
+  for (const w of level.walls) for (const b of w.body) site.add("wall", "wall", { poly: b, z0: -UP, z1: UP });
   for (const c of level.columns)
     site.add("column", "column", {
       poly: boxPoly(c.at[0], c.at[1], c.at[0] + c.size.w, c.at[1] + c.size.h),
-      z0: 0,
+      z0: -UP,
       z1: UP,
     });
   for (const f of level.furniture) {
@@ -282,8 +342,8 @@ function fixedObstacles(level: Level, furnitureZ: (f: Level["furniture"][number]
     if (!fb) continue;
     const band = fb.quad(0, fb.w, -hb, hb);
     site.add("opening", `opening ${b.id}`, { poly: band, z0: b.sill, z1: b.head }, b.id);
-    site.add("doorway", `opening ${b.id}`, { poly: band, z0: 0, z1: UP }, b.id);
-    site.add("jamb", `opening ${b.id}`, { poly: fb.quad(-MM, fb.w + MM, -hb, hb), z0: 0, z1: UP }, b.id);
+    site.add("doorway", `opening ${b.id}`, { poly: band, z0: -UP, z1: UP }, b.id);
+    site.add("jamb", `opening ${b.id}`, { poly: fb.quad(-MM, fb.w + MM, -hb, hb), z0: -UP, z1: UP }, b.id);
   }
   return site;
 }
@@ -311,7 +371,144 @@ function cutOverlap(o: Opening, cuts: BoxIndex<Cut>): string | null {
   return first;
 }
 
-/** A lining of thickness `l` on a curved host: the two jambs and the head, across `[v0, v1]`. */
+/** A wall body of the storey, as {@link bareEnds} looks for it. */
+interface Body {
+  id: string;
+  poly: Polygon;
+  height: number;
+  thickness: number;
+  box: ReturnType<typeof boxOf>;
+}
+
+/** The storey's wall bodies, indexed when first asked for. */
+function wallBodies(level: Level): () => BoxIndex<Body> {
+  let index: BoxIndex<Body> | undefined;
+  return () => {
+    if (index) return index;
+    index = new BoxIndex<Body>(() => true);
+    for (const { id, body, height, thickness } of level.walls)
+      for (const poly of body) index.add({ id, poly, height, thickness, box: boxOf(poly) });
+    return index;
+  };
+}
+
+/** How far past a wall's face (µm) another wall must reach for the face there to be that wall's. */
+const FACE_UM = 10 * MM;
+
+/**
+ * A wall met past one face of this one leads on from the opening when its line turns off by less than this (cosine):
+ * at 75° and more its side is close to flush with the opening's end, and is what the opening ends on.
+ */
+const LEADS_ON = Math.cos((75 * Math.PI) / 180);
+
+/**
+ * The ends of an opening as high as its wall that have nothing of this wall to line (card RM8.6c), each as the ledger
+ * says it, `null` where a piece is left: none of the wall is left there, or another wall crosses it there. The opening
+ * then ends on the side of another wall, or on nothing, and a lining would stand alone on a plain face. Read from the
+ * shape of the walls that reach the head, not from whose they are. A millimetre past the jamb, or a little more where the
+ * other wall's side is up to 15° off square, and with no more than a millimetre of this wall left before it,
+ * - nothing is wall: `no wall`;
+ * - another wall runs on past both faces of this one: its side is the end;
+ * - one does past one face alone. Where it turns off by less than 75° (`LEADS_ON`) it is this wall's next stretch, and a
+ *   piece is left. Otherwise it is a wall across the end of this one (a corner), unless this one goes on behind it: as
+ *   far on as it is thick, measured on the slant, there is wall on this line and none beside it (a thicker wall in
+ *   line, flush on one face, has wall beside it there).
+ *
+ * Not told apart: a wall in line that stands out by 10 mm or less past a face (`FACE_UM`) reads as this one going on;
+ * and a second wall close behind the one across, at the very point looked at, reads as a thicker wall in line does.
+ *
+ * `t` is the wall's thickness, `head` the opening's (µm over the floor) where it is built, as the walls' heights are:
+ * a wall that went to the ground took its openings along. Seven points an end at most.
+ */
+function bareEnds(o: Opening, t: number, head: number, walls: BoxIndex<Body>): [string | null, string | null] {
+  const f = jambFrame(o);
+  if (!f) return [null, null];
+  const sector = cutSector(o.cut, o.jambs, o.centre);
+  const [j0, j1] = o.jambs;
+  /** At jamb `k`: the way out of the opening along the wall, and the `+v` side across it. */
+  const axes = (k: 0 | 1): { out: Pt; side: Pt } => {
+    const away = k === 0 ? -1 : 1;
+    let [ux, uy] = [(j1[0] - j0[0]) / f.w, (j1[1] - j0[1]) / f.w];
+    if (sector) {
+      // Square to the arc at its jamb. The chord between the two points the other way past half a turn.
+      const turn = Math.sign(sector.sweep);
+      const j = o.jambs[k];
+      const r = Math.hypot(j[0] - sector.c[0], j[1] - sector.c[1]) || 1;
+      [ux, uy] = [(-turn * (j[1] - sector.c[1])) / r, (turn * (j[0] - sector.c[0])) / r];
+    }
+    return { out: [ux * away, uy * away], side: [-uy, ux] };
+  };
+  /** The walls at the point `d` past jamb `k` along the wall, round its arc if it has one, and `v` off the centreline. */
+  const at = (k: 0 | 1, d: number, v: number): Body[] => {
+    const j = o.jambs[k];
+    const { out, side } = axes(k);
+    let p: Pt = [Math.round(j[0] + out[0] * d + side[0] * v), Math.round(j[1] + out[1] * d + side[1] * v)];
+    if (sector) {
+      const [x, y] = [j[0] + side[0] * v - sector.c[0], j[1] + side[1] * v - sector.c[1]];
+      const a = ((k === 0 ? -1 : 1) * Math.sign(sector.sweep) * d) / sector.r;
+      const [cos, sin] = [Math.cos(a), Math.sin(a)];
+      p = [Math.round(sector.c[0] + x * cos - y * sin), Math.round(sector.c[1] + x * sin + y * cos)];
+    }
+    return (walls.near([p[0], p[1], p[0], p[1]]) ?? []).filter(
+      (b) =>
+        b.height >= head && where(p, b.poly.outer) !== false && !(b.poly.holes ?? []).some((h) => where(p, h) === true),
+    );
+  };
+  /**
+   * How the side of `b` that faces the opening runs, `v` off the centreline and at most `within` past the jamb: the sine
+   * and cosine of the angle it turns off this wall's line by, going away from that line, and how much of this wall it
+   * leaves between the jamb and itself on that line. Square across at the jamb where no such side is found.
+   */
+  const slant = (b: Body, k: 0 | 1, v: number, within: number): { sin: number; cos: number; left: number } => {
+    const j = o.jambs[k];
+    const { out, side } = axes(k);
+    const local = (p: Pt): Pt => {
+      const [x, y] = [p[0] - j[0], p[1] - j[1]];
+      return [x * out[0] + y * out[1], (x * side[0] + y * side[1]) * Math.sign(v)];
+    };
+    const h = Math.abs(v);
+    let near = Number.NEGATIVE_INFINITY;
+    let found = { sin: 1, cos: 0, left: 0 };
+    // A closed wall's inner side is its hole's ring.
+    for (const r of [b.poly.outer, ...(b.poly.holes ?? [])]) {
+      const ring = r.map(local);
+      ring.forEach((p, i) => {
+        const q = ring[(i + 1) % ring.length] as Pt;
+        const [lo, hi] = p[1] < q[1] ? [p, q] : [q, p];
+        if (lo[1] > h || hi[1] <= h) return;
+        const [du, dv] = [hi[0] - lo[0], hi[1] - lo[1]];
+        const u = lo[0] + (du * (h - lo[1])) / dv;
+        if (u > within + MM || u <= near) return;
+        near = u;
+        const len = Math.hypot(du, dv);
+        found = { sin: dv / len, cos: du / len, left: u - (du * h) / dv };
+      });
+    }
+    return found;
+  };
+  const end = (k: 0 | 1): string | null => {
+    if (at(k, MM, 0).length === 0) return "no wall";
+    const reach = t / 2 + FACE_UM;
+    // A side a little off square starts a little further on there than at the jamb.
+    const within = reach * LEADS_ON + MM;
+    const beside = (v: number) =>
+      [...new Set([...at(k, MM, v), ...at(k, within, v)])]
+        .map((b) => ({ b, v, ...slant(b, k, v, within) }))
+        .filter((m) => m.left <= MM);
+    const [plus, minus] = [beside(reach), beside(-reach)];
+    const met = [...plus, ...minus];
+    if (met.length === 0) return null;
+    if (plus.length === 0 || minus.length === 0) {
+      if (met.some((m) => m.cos > LEADS_ON)) return null;
+      const past = maxOf(met.map((m) => (m.b.thickness + reach * Math.max(0, m.cos)) / m.sin)) + FACE_UM;
+      if (at(k, past, 0).length > 0 && at(k, past, (met[0] as { v: number }).v).length === 0) return null;
+    }
+    return `wall ${met.map((m) => m.b.id).sort()[0]}`;
+  };
+  return [end(0), end(1)];
+}
+
+/** A lining of thickness `l` on a curved host: the jambs of `at` and the head, across `[v0, v1]`. */
 function curvedLining(
   sector: CutSector,
   l: number,
@@ -320,11 +517,12 @@ function curvedLining(
   head: number,
   withHead: boolean,
   prism: Prism,
+  at: readonly [boolean, boolean] = [true, true],
 ): Array<Shell | null> {
   const f = Math.min(0.5, l / (sector.r * Math.abs(sector.sweep)));
   return bands.flatMap(([v0, v1]) => [
-    prism(sectorBand(sector, v0, v1, 0, f), z0, head),
-    prism(sectorBand(sector, v0, v1, 1 - f, 1), z0, head),
+    ...(at[0] ? [prism(sectorBand(sector, v0, v1, 0, f), z0, head)] : []),
+    ...(at[1] ? [prism(sectorBand(sector, v0, v1, 1 - f, 1), z0, head)] : []),
     ...(withHead && f < 0.5 ? [prism(sectorBand(sector, v0, v1, f, 1 - f), head - l, head)] : []),
   ]);
 }
@@ -359,7 +557,7 @@ interface Face {
   name: "+face" | "-face";
   v0: number;
   v1: number;
-  /** Each leg's candidate piece, then whether it stands (`null` = left out) and why not. */
+  /** Each leg's candidate piece, and whether it stands: `false` from the start at a bare end (`bareEnds`). */
   legs: [Piece, Piece];
   keep: [boolean, boolean];
   /** The head piece's two ends past the jambs and its span between them, when it has one. */
@@ -367,6 +565,8 @@ interface Face {
   mid: Piece | null;
   endKeep: [boolean, boolean];
   midKeep: boolean;
+  /** How far the leg and the head piece go past each jamb: a casing's width, or half of a pier two doorways share. */
+  past: [number, number];
 }
 
 interface DoorPlan {
@@ -376,6 +576,8 @@ interface DoorPlan {
   result: TrimResult;
   faces: Face[];
   omitted: string[];
+  /** The legs it shares with the doorway across a pier (`pierLeg`), as the ledger says them. */
+  shared: Array<{ leg: string; width: number }>;
   c: number;
   p: number;
 }
@@ -422,10 +624,14 @@ interface WindowPlan {
  * The trim of every opening of a storey (product-roadmap RM8.6, RM8.6b), decided all at once so it
  * never depends on the order the plan writes its openings in (review of PR #729, S1):
  *
+ * 0. A cased opening as high as its wall plans nothing at an end where none of its wall is left or another wall
+ *    crosses it (`bareEnds`).
  * 1. Each doorway's casing legs are tested against the storey's fixed obstacles (`fixedObstacles`)
  *    and every OTHER doorway's casing legs as planned. A leg that meets one is left out, never
- *    shortened; two legs that meet each other are both left out (two doorways closer than two
- *    casings), so neither doorway wins by coming first and a symmetric plan stays symmetric.
+ *    shortened; two legs that meet each other are both left out, so neither doorway wins by coming
+ *    first and a symmetric plan stays symmetric. Except where the two stand on one pier, between two
+ *    doorways of one wall, at least one casing wide and narrower than two, and meet nothing else:
+ *    then each is built to the pier's middle, and the two are one leg as wide as the pier (card RM8.6c).
  * 2. Each head piece's two ends past the jambs, one at a time (S3): an end is cut back to its jamb
  *    when its leg was left out, or when it meets a fixed obstacle (a neighbour's doorway above this
  *    one's head, a wall, a column, tall furniture); its span between the jambs is left out when it
@@ -446,28 +652,60 @@ export function storeyTrim(
   e: number,
   prism: Prism,
   furnitureZ: (f: Level["furniture"][number]) => [number, number],
+  down: (opening: string) => number = () => 0,
 ): Map<string, TrimResult> {
-  const site = fixedObstacles(level, furnitureZ);
+  const site = fixedObstacles(level, furnitureZ, down);
   const out = new Map<string, TrimResult>();
   const doors: DoorPlan[] = [];
   const windows: WindowPlan[] = [];
   const cuts = new BoxIndex<Cut>(() => true);
   for (const { id, cut } of level.openings) cuts.add({ id, poly: { outer: cut }, box: boxOf({ outer: cut }) });
+  const walls = wallBodies(level);
   for (const input of inputs) {
-    const plan = input.o.kind === "window" ? planWindow(input, level, cuts, e, prism) : planDoor(input, cuts, e, prism);
+    const plan =
+      input.o.kind === "window"
+        ? planWindow(input, level, cuts, e, prism)
+        : planDoor(input, cuts, walls, e, prism, down(input.o.id));
     out.set(input.o.id, plan.result);
     if (plan.kind === "door") doors.push(plan);
     else if (plan.kind === "window") windows.push(plan);
   }
   // 1. Legs: against the fixed obstacles and every other doorway's legs as planned.
-  const plannedLegs = new Obstacles();
+  const plannedLegs = new Obstacles(down);
   for (const d of doors)
     for (const face of d.faces)
-      for (const leg of face.legs) plannedLegs.add("trim", `casing ${d.input.o.id}`, leg, d.input.o.id);
+      face.legs.forEach((leg, k) => {
+        if (face.keep[k]) plannedLegs.add("trim", `casing ${d.input.o.id}`, leg, d.input.o.id);
+      });
+  /** Each leg by the piece it is planned as, with its doorway, its face and its end. */
+  const legs = new Map<Piece, PlannedLeg>();
+  for (const d of doors)
+    for (const face of d.faces)
+      for (const k of [0, 1] as const) if (face.keep[k]) legs.set(face.legs[k], { d, face, k, leg: face.legs[k] });
+  // Settled for all of them first: halving one must not change what the next one meets.
+  const piers = new Map<Piece, number>();
+  for (const own of legs.values()) {
+    const { d, leg } = own;
+    const met = plannedLegs.only(d.input.o.id, leg, "trim");
+    const other = met && legs.get(met);
+    if (!other || plannedLegs.only(other.d.input.o.id, other.leg, "trim") !== leg) continue;
+    if ([own, other].some((x) => site.clash(x.d.input.o.id, x.leg, STATIC))) continue;
+    const pier = pierLeg(own, other);
+    if (pier !== undefined) piers.set(leg, pier);
+  }
   for (const d of doors) {
     const id = d.input.o.id;
     for (const face of d.faces)
       face.legs.forEach((leg, k) => {
+        if (!face.keep[k]) return;
+        const pier = piers.get(leg);
+        if (pier !== undefined) {
+          const of = legs.get(plannedLegs.only(id, leg, "trim") as Piece) as PlannedLeg;
+          const width = Math.floor(pier / 2) / MM;
+          d.shared.push({ leg: `${face.name}:${END[k]}:casing ${of.d.input.o.id}`, width });
+          narrow(d, face, k as 0 | 1, Math.floor(pier / 2));
+          return;
+        }
         const what = site.clash(id, leg, STATIC) ?? plannedLegs.clash(id, leg, TRIM);
         if (what) {
           face.keep[k] = false;
@@ -500,11 +738,11 @@ export function storeyTrim(
       } else pushAll(d.omitted, heads);
     }
   }
-  const casings = new Obstacles();
+  const casings = new Obstacles(down);
   for (const d of doors) finishDoor(d, casings, e, prism);
   // 3. Sills and boards: a casing beats a horn; two windows' horns or spans that meet are both cut.
-  const plannedSlabs = new Obstacles();
-  const plannedCores = new Obstacles();
+  const plannedSlabs = new Obstacles(down);
+  const plannedCores = new Obstacles(down);
   for (const w of windows)
     for (const sl of w.slabs) {
       plannedCores.add("trim", `${sl.part} ${w.input.o.id}`, sl.core, w.input.o.id);
@@ -543,12 +781,49 @@ export function storeyTrim(
   return out;
 }
 
+/** A casing leg as planned: its doorway, its face, which jamb it stands at and its piece. */
+interface PlannedLeg {
+  d: DoorPlan;
+  face: Face;
+  k: 0 | 1;
+  leg: Piece;
+}
+
+/**
+ * The width (µm) of the pier the legs `a` and `b` share, `undefined` where they share none: two doorways of one
+ * wall, the legs on the same face of it and either side of one pier at least a casing wide (card RM8.6c).
+ */
+function pierLeg(a: PlannedLeg, b: PlannedLeg): number | undefined {
+  const [o, p] = [a.d.input.o, b.d.input.o];
+  if (o.host !== p.host) return undefined;
+  const [u, v] = toFrame(o, p.jambs[b.k]);
+  const [far, w] = toFrame(o, p.jambs[(1 - b.k) as 0 | 1]);
+  // On one straight run (a wall's two runs at a corner are not), the same side of the wall for both frames.
+  if (Math.abs(v) > MM || Math.abs(w) > MM) return undefined;
+  if (a.face.s !== b.face.s * (far > u === b.k < 1 ? 1 : -1)) return undefined;
+  const pier = a.k === 0 ? -u : u - a.d.f.w;
+  // Measured the same from either doorway, whatever their frames round to.
+  const wide = Math.round(pier);
+  return wide + EDGE_UM >= Math.min(a.d.c, b.d.c) ? wide : undefined;
+}
+
+/** Ends `face`'s leg at jamb `k`, and its head piece there, `past` µm from the jamb. */
+function narrow(d: DoorPlan, face: Face, k: 0 | 1, past: number): void {
+  const { w, quad } = d.f;
+  const poly = k === 0 ? quad(-past, 0, face.v0, face.v1) : quad(w, w + past, face.v0, face.v1);
+  face.past[k] = past;
+  face.legs[k] = { ...face.legs[k], poly };
+  if (face.ends) face.ends[k] = { ...face.ends[k], poly };
+}
+
 /** Plans a doorway's lining (built at once: it stands in its own cut) and its casing's candidates. */
 function planDoor(
   input: TrimInput,
   cuts: BoxIndex<Cut>,
+  walls: () => BoxIndex<Body>,
   e: number,
   prism: Prism,
+  down: number,
 ): DoorPlan | { kind: "none"; result: TrimResult } {
   const { o, t, head, top } = input;
   const result: TrimResult = { parts: [], ledger: [] };
@@ -579,6 +854,18 @@ function planDoor(
   const z0 = e + o.sill;
   const zh = e + head;
   const withHead = head < top;
+  const bare = door || withHead ? ([null, null] as const) : bareEnds(o, t, head + down, walls());
+  if (bare.some((x) => x !== null))
+    ledger.push({
+      kind,
+      id: o.id,
+      field: "trim",
+      value: bare.flatMap((x, k) => (x === null ? [] : [`${END[k]}:${x}`])),
+      provenance: "default",
+      rule: "opening-end-bare",
+    });
+  if (bare.every((x) => x !== null)) return { kind: "none", result };
+  const stands: [boolean, boolean] = [bare[0] === null, bare[1] === null];
   // A door's lining is in two halves either side of its leaf's slot; a cased opening's is whole.
   const bands: Array<[number, number]> = door
     ? half - slot >= MM
@@ -589,10 +876,10 @@ function planDoor(
       : []
     : [[-half, half]];
   const lining: Array<Shell | null> = sector
-    ? curvedLining(sector, l, bands, z0, zh, withHead, prism)
+    ? curvedLining(sector, l, bands, z0, zh, withHead, prism, stands)
     : bands.flatMap(([v0, v1]) => [
-        prism(f.quad(0, l, v0, v1), z0, zh),
-        prism(f.quad(f.w - l, f.w, v0, v1), z0, zh),
+        ...(stands[0] ? [prism(f.quad(0, l, v0, v1), z0, zh)] : []),
+        ...(stands[1] ? [prism(f.quad(f.w - l, f.w, v0, v1), z0, zh)] : []),
         ...(withHead && f.w > 2 * l ? [prism(f.quad(l, f.w - l, v0, v1), zh - l, zh)] : []),
       ]);
   if (lining.length) parts.push({ part: "lining", shells: lining });
@@ -642,7 +929,7 @@ function planDoor(
         { poly: f.quad(-c, 0, v0, v1), z0: o.sill, z1: Math.min(head, start) },
         { poly: f.quad(f.w, f.w + c, v0, v1), z0: o.sill, z1: Math.min(head, end) },
       ],
-      keep: [true, true],
+      keep: [...stands],
       ends: bar
         ? [
             { poly: f.quad(-c, 0, v0, v1), z0: head, z1: barTop },
@@ -652,9 +939,10 @@ function planDoor(
       mid: bar ? { poly: f.quad(0, f.w, v0, v1), z0: head, z1: barTop } : null,
       endKeep: [true, true],
       midKeep: true,
+      past: [c, c],
     });
   }
-  return { kind: "door", input, f, result, faces, omitted, c, p };
+  return { kind: "door", input, f, result, faces, omitted, shared: [], c, p };
 }
 
 /** Builds a doorway's casing as decided, registers what stands in `casings`, and ledgers it. */
@@ -671,8 +959,8 @@ function finishDoor(d: DoorPlan, casings: Obstacles, e: number, prism: Prism): v
     });
     if (face.mid && face.midKeep) {
       const barTop = face.mid.z1;
-      const u0 = face.endKeep[0] ? -c : 0;
-      const u1 = face.endKeep[1] ? f.w + c : f.w;
+      const u0 = face.endKeep[0] ? -face.past[0] : 0;
+      const u1 = face.endKeep[1] ? f.w + face.past[1] : f.w;
       const bar = { poly: f.quad(u0, u1, face.v0, face.v1), z0: head, z1: barTop };
       shells.push(prism(bar.poly, e + head, e + barTop));
       casings.add("trim", `casing ${id}`, bar, id);
@@ -681,9 +969,12 @@ function finishDoor(d: DoorPlan, casings: Obstacles, e: number, prism: Prism): v
   const { parts, ledger } = d.result;
   if (shells.length) {
     const [first, other] = d.faces;
-    const legs = (first?.legs ?? []).map((l) => l.z1 / MM);
+    /** The heights of a face's legs, `null` for one that is not built. */
+    const heights = (face: Face) => face.legs.map((l, k) => (face.keep[k] ? l.z1 / MM : null));
+    /** Those lower than the head. A leg left out has its own row, and does not alone set the two faces apart. */
+    const low = (face: Face) => heights(face).map((z) => (z !== null && z < head / MM ? z : null));
     const different =
-      other && (Boolean(first?.mid) !== Boolean(other.mid) || other.legs.some((l, i) => l.z1 !== first?.legs[i]?.z1));
+      other && (Boolean(first?.mid) !== Boolean(other.mid) || low(other).some((z, k) => first && z !== low(first)[k]));
     parts.push({ part: "casing", shells });
     ledger.push({
       kind: o.kind,
@@ -697,18 +988,27 @@ function finishDoor(d: DoorPlan, casings: Obstacles, e: number, prism: Prism): v
           ? {
               faces: d.faces.map((face) => ({
                 face: face.name,
-                legs: face.legs.map((leg) => leg.z1 / MM),
+                legs: heights(face),
                 head: face.mid !== null,
               })),
             }
-          : legs.some((z) => z < head / MM)
-            ? { legs }
+          : first && low(first).some((z) => z !== null)
+            ? { legs: heights(first) }
             : {}),
       },
       provenance: "default",
       rule: "door-casing-default",
     });
   }
+  if (d.shared.length)
+    ledger.push({
+      kind: o.kind,
+      id,
+      field: "casing_on_pier",
+      value: d.shared,
+      provenance: "default",
+      rule: "door-casing-shared",
+    });
   if (d.omitted.length)
     ledger.push({
       kind: o.kind,

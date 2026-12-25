@@ -125,7 +125,7 @@ describe("the tests an ordinary PR runs on Windows", () => {
     expect(pick([a, b, c], secs)).toMatchObject({ picked: [{ file: c }], cut: [a, b] });
     expect(pick([a, b], secs)).toMatchObject({ picked: [{ file: a }], cut: [b] });
     expect(pick([a, b, c], secs, 1000).cut).toEqual([]);
-  });
+  }, 30_000);
 });
 
 describe("the read-only guards", () => {

@@ -1,0 +1,10 @@
+{
+  "name": "ArchLang converter sample (fictional floors written for this repository; not open data, not from any dataset)",
+  "version": "3",
+  "reference": "dataset/convert/sample.ts",
+  "author": "the ArchLang repository's contributors",
+  "copyright": "as the repository's LICENSE file states",
+  "licence": "MIT, as the repository",
+  "licence_url": "LICENSE at the repository root",
+  "licence_checked": "not applicable: written here"
+}

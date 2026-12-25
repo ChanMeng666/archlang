@@ -21,14 +21,13 @@
 
 | 车道 | 卡（按序） | 主要文件 |
 |---|---|---|
-| 核心 | [RM9.510](cards.md#rm9-510)（#2332，LB-Mike 开 PR）→ [RM6.1d](cards.md#rm6-1d) 与 [RM3.1c](cards.md#rm3-1c) | `src/geometry/`、`src/plan-json/` |
-| 检查 | [RM9.519](cards.md#rm9-519)、[RM9.520](cards.md#rm9-520)、[RM9.521](cards.md#rm9-521)；[RM9.516](cards.md#rm9-516)、[RM9.183](cards.md#rm9-183)；[RM1.6c](cards.md#rm1-6c)、[RM1.2f](cards.md#rm1-2f)、[RM1.2i](cards.md#rm1-2i)；[CR10b](cards.md#cr10b) 与 [RM0.10](cards.md#rm0-10) | `src/lint/`、`src/error-catalog/` |
-| 3D | [RM8.6c](cards.md#rm8-6c)、[RM8.3b](cards.md#rm8-3b)、[RM9.280](cards.md#rm9-280)、[RM9.345](cards.md#rm9-345)；[RM9.321](cards.md#rm9-321)、[RM9.326](cards.md#rm9-326)、[RM9.523](cards.md#rm9-523) | `mesh/` |
-| MCP | [RM9.137](cards.md#rm9-137)、[RM9.194](cards.md#rm9-194)；[RM9.180](cards.md#rm9-180)、[RM9.278](cards.md#rm9-278) | `packages/mcp/` |
-| DXF 与文档 | [RM9.511](cards.md#rm9-511)；[RM9.186](cards.md#rm9-186) | `e2e/dxf_*.py`、`docs/` |
-| 流程 | [RM9.515](cards.md#rm9-515) 与 [RM9.518](cards.md#rm9-518) 先做，[RM9.517](cards.md#rm9-517)；[TR39](cards.md#tr39)、[TR4](cards.md#tr4)；[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `scripts/`、`.github/` |
-| 测试耗时 | [RM9.490](cards.md#rm9-490)：看夜间连续两次 | `test/` |
-| 代理交接 | [AF40](cards.md#af40)；[AF87](cards.md#af87) 的 Codex 一侧等用 Codex 时 | `design/kitchen-two-agents/` |
+| 流程（先做） | [RM9.573](cards.md#rm9-573)、[RM9.579](cards.md#rm9-579)、[RM9.580](cards.md#rm9-580)，后 [RM9.587](cards.md#rm9-587) | `scripts/`、`test/` |
+| 核心 | [RM9.510](cards.md#rm9-510)（#2332，LB-Mike 开 PR）；[RM9.567](cards.md#rm9-567)、[RM9.568](cards.md#rm9-568)、[RM9.543](cards.md#rm9-543)；[RM9.586](cards.md#rm9-586) | `src/vertical.ts`、`src/analyze/` |
+| 检查 | [RM9.564](cards.md#rm9-564)、[RM9.572](cards.md#rm9-572)、[RM9.552](cards.md#rm9-552)、[RM9.551](cards.md#rm9-551) 与 [RM9.553](cards.md#rm9-553)；后 [RM9.581](cards.md#rm9-581) | `src/lint/` |
+| 3D | [RM8.6c](cards.md#rm8-6c)、[RM9.557](cards.md#rm9-557)、[RM9.558](cards.md#rm9-558)；[RM9.577](cards.md#rm9-577)、[RM9.578](cards.md#rm9-578)、[RM9.584](cards.md#rm9-584) | `mesh/` |
+| MCP 与导出 | [RM9.180](cards.md#rm9-180)（部署后量）；[RM9.39](cards.md#rm9-39)；[RM4.2](cards.md#rm4-2) 余下、[RM9.585](cards.md#rm9-585) | `packages/mcp-worker/`、`src/export/` |
+| 命令行与编辑器 | [RM9.53](cards.md#rm9-53)、[RM9.582](cards.md#rm9-582)、[RM9.583](cards.md#rm9-583) | `src/cli/`、`src/lsp.ts` |
+| 测试耗时 | [RM9.490](cards.md#rm9-490)：看夜间连续两次；[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/` |
 | 到期再做 | [RM9.340](cards.md#rm9-340)（2026-12-30 起） | `src/geometry/` |
 
 **协调者：** Claude 插件审查被拒，已申诉（RM-D322，CASE-341598A0）：由 Grok Bot 或所有者在浏览器查看；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。镜像工作流 `plugin-branch-mirror.yml` 已停用（RM-D387），结案后 `gh workflow enable` 恢复。

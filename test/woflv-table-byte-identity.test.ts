@@ -25,11 +25,13 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
-import { compile } from "../src/index.js";
+import { compile, type Scene } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { toDxf } from "../src/export/dxf.js";
 import { woflvLawRows } from "./helpers/woflv-law.js";
-import { dxfDigest, pdfDigest } from "./helpers/woflv-table-law.js";
+import { sha256 } from "./helpers/byte-identity-digest.js";
+import { dxfDigest, pdfContent, pdfDigest } from "./helpers/woflv-table-law.js";
+import { PINNED_ZLIB } from "./helpers/zlib-bytes.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -641,6 +643,12 @@ const worldOf = (name: string) => {
   return dir ? makeNodeWorld(dir) : undefined;
 };
 
+/**
+ * Every row's PDF pages without their compression (`pdfContent`), in table order: one digest for all, so a row
+ * above that moves for its content moves this one too. Measured on the tree whose rows are above (RM9.384).
+ */
+const PDF_CONTENT = "c09a6b3c5b32658aaf959fdee53ed25aed88a16c014273be3fae56b0e31339d0";
+
 /** The optional `pdfkit` probe, once at collection time (see `test/roof.test.ts`). */
 async function hasPdfkit(): Promise<boolean> {
   try {
@@ -671,11 +679,22 @@ suite("the WoFlV table — the export byte-identity law with the option off", ()
       if (!HAS_PDFKIT) throw new Error("optional dep pdfkit missing in CI — the install step is broken");
       const { toPdf } = await import("../src/export/pdf.js");
       const moved: string[] = [];
+      const content: string[] = [];
+      const read = async (scene: Scene) => {
+        const pdf = await toPdf(scene);
+        content.push(sha256(pdfContent(pdf)));
+        return pdf;
+      };
       for (const [name, , digest] of BASELINE) {
-        if ((await pdfDigest({ compile, toDxf, toPdf }, ROWS.get(name)!.src, worldOf(name))) !== digest)
+        if ((await pdfDigest({ compile, toDxf, toPdf: read }, ROWS.get(name)!.src, worldOf(name))) !== digest)
           moved.push(name);
       }
-      expect(moved).toEqual([]);
+      // The row digests cover compressed bytes, so they hold where Node's zlib is the one they were taken with
+      // (always in CI). The content under the compression is held on every Node.
+      if (PINNED_ZLIB) expect(moved).toEqual([]);
+      expect(sha256(content.join("\n")), "a PDF's content moved: CI's run of this test names the row").toBe(
+        PDF_CONTENT,
+      );
     },
     120_000,
   );

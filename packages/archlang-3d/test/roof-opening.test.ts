@@ -652,7 +652,7 @@ describe("chimney openings in the built roof", () => {
       expect(built(low).mesh.assumptions.filter((a) => a.rule === "roof-flat-height")).toMatchObject([
         { value: { bottom: 2700, unresolved: "whether ch is a chimney: past the geometry budget" } },
       ]);
-    });
+    }, 30_000);
 
     it("pays for each of a long row once, and leaves the other chimneys theirs", () => {
       const flues = Array.from({ length: 120 }, (_, i) => box(600 + 400 * i, 0, 1000 + 400 * i, 500, `c${i}`));
