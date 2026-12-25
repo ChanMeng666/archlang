@@ -8,12 +8,15 @@
  *   node scripts/dist-lock.mjs <name> <npm script>...   hold the lock and run the npm scripts in order
  *
  * The lock is a file in this worktree's git directory, never in a commit. It appears whole (written aside,
- * then hard-linked into place, which fails when the lock exists) and holds the holder's name, process id
- * and start time. A lock whose process is gone, or that is older than `STALE_MS` (its id may have been
- * reused), is taken over. Outside a git checkout there is no lock and the scripts just run. `check:quick`
+ * then hard-linked into place, which fails when the lock exists) and holds the holder's name, process id,
+ * start time and the id of the command it runs now: a tool timeout can kill the holder alone, and the build it
+ * started keeps writing `dist/`. Only that direct child is known; a build that outlives its `npm` is not seen.
+ * A lock whose processes are both gone, or that is older than `STALE_MS` (its id may have been
+ * reused), is taken over. Outside a git checkout there is no lock and the scripts just run; where the lock cannot be
+ * written (a read-only git directory, no hard links) they run with a warning. `check:quick`
  * calls `holdDist` itself. Zero dependencies. Exit codes: the first failing script's, or 2 when the lock is held.
  */
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { linkSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -53,7 +56,7 @@ const alive = (pid) => {
   }
 };
 
-/** The live holder a lock's text names, or null when the lock is stale or unreadable. */
+/** The live holder a lock's text names (`pid` the process still running, itself or its child), or null when stale or unreadable. */
 export function liveHolder(text, now = Date.now()) {
   let h;
   try {
@@ -61,16 +64,18 @@ export function liveHolder(text, now = Date.now()) {
   } catch {
     return null;
   }
-  if (!Number.isInteger(h?.pid) || h.pid <= 0 || !(now - h.since <= STALE_MS)) return null;
-  return alive(h.pid) ? h : null;
+  if (!(now - h?.since <= STALE_MS)) return null;
+  const pid = [h.pid, h.child].find((p) => Number.isInteger(p) && p > 0 && alive(p));
+  return pid === undefined ? null : { ...h, pid };
 }
 
 /**
- * Take the lock at `file` for `name`: `{ release }`, or `{ held }` when a live process has it. The caller
- * must call `release`, which frees only its own lock; a killed holder's lock is stale by its process id.
+ * Take the lock at `file` for `name`: `{ release, child }`, or `{ held }` when a live process has it. The caller
+ * must call `release`, which frees only its own lock; a killed holder's lock is stale once its child is gone too.
+ * `child(pid)` records the command it runs now.
  */
 export function takeLock(file, name, now = Date.now()) {
-  const mine = `${JSON.stringify({ name, pid: process.pid, since: now })}\n`;
+  let mine = `${JSON.stringify({ name, pid: process.pid, since: now })}\n`;
   const aside = `${file}.${process.pid}`;
   for (let tries = 0; tries < 20; tries++) {
     writeFileSync(aside, mine);
@@ -79,6 +84,13 @@ export function takeLock(file, name, now = Date.now()) {
       return {
         release: () => {
           if (read(file) === mine) unlinkSync(file);
+        },
+        child: (pid) => {
+          if (read(file) !== mine) return;
+          const next = `${JSON.stringify({ name, pid: process.pid, since: now, child: pid })}\n`;
+          writeFileSync(aside, next);
+          renameSync(aside, file);
+          mine = next;
         },
       };
     } catch (e) {
@@ -119,14 +131,47 @@ export function heldMessage(name, held, file, now = Date.now()) {
   );
 }
 
-/** Hold `dist/` until this process exits. Returns the message to stop with when another run has it. */
+/** Run a command to its end, `onPid` told its process id first. Resolves to its exit code (1 for a signal or a failed start). */
+function runCommand(cmd, args, opts, onPid) {
+  return new Promise((done) => {
+    const p = spawn(cmd, args, opts);
+    p.on("error", (e) => {
+      console.error(`${cmd}: ${e.message}`);
+      done(1);
+    });
+    p.on("close", (code) => done(code ?? 1));
+    if (p.pid !== undefined) onPid(p.pid);
+  });
+}
+
+/**
+ * Hold `dist/` until this process exits: `{ stop }`, the message to stop with, when another run has it; else
+ * `{ run }`, which runs one command and records it in the lock. A lock that cannot be written is a warning, never
+ * a reason not to run.
+ */
 export function holdDist(root, name) {
+  const warn = (e) =>
+    console.warn(`${name}: no lock on dist/ (${e.message}); do not run docs:build and check:quick at the same time.`);
+  const free = { run: (cmd, args, opts) => runCommand(cmd, args, opts, () => {}) };
   const file = lockPath(root);
-  if (file === null) return undefined;
-  const got = takeLock(file, name);
-  if (got.held) return heldMessage(name, got.held, file);
-  process.on("exit", got.release);
-  return undefined;
+  if (file === null) return free;
+  let got;
+  try {
+    got = takeLock(file, name);
+  } catch (e) {
+    warn(e);
+    return free;
+  }
+  if (got.held) return { stop: heldMessage(name, got.held, file) };
+  const quietly = (f) => {
+    try {
+      f();
+    } catch (e) {
+      warn(e);
+    }
+  };
+  process.on("exit", () => quietly(got.release));
+  return { run: (cmd, args, opts) => runCommand(cmd, args, opts, (pid) => quietly(() => got.child(pid))) };
 }
 
 const SELF = fileURLToPath(import.meta.url);
@@ -137,13 +182,17 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(SELF)) {
     process.exit(3);
   }
   const root = resolve(dirname(SELF), "..");
-  const stop = holdDist(root, name);
-  if (stop !== undefined) {
-    console.error(stop);
+  const dist = holdDist(root, name);
+  if (dist.stop !== undefined) {
+    console.error(dist.stop);
     process.exit(2);
   }
   for (const s of scripts) {
-    const r = spawnSync("npm", ["run", s], { cwd: root, stdio: "inherit", shell: process.platform === "win32" });
-    if (r.status !== 0) process.exit(r.status ?? 1);
+    const status = await dist.run("npm", ["run", s], {
+      cwd: root,
+      stdio: "inherit",
+      shell: process.platform === "win32",
+    });
+    if (status !== 0) process.exit(status);
   }
 }

@@ -5,9 +5,9 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
-import { heldMessage, liveHolder, STALE_MS, takeLock } from "../scripts/dist-lock.mjs";
+import { heldMessage, holdDist, liveHolder, STALE_MS, takeLock } from "../scripts/dist-lock.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 let dir: string;
@@ -45,6 +45,33 @@ describe("scripts/dist-lock.mjs", () => {
       got.release();
     }
     expect(liveHolder(holder(process.pid, NOW - STALE_MS), NOW), "at the limit it still holds").not.toBeNull();
+  });
+
+  it("a killed holder's lock lives on while the command it started runs, and names that process", () => {
+    const a = takeLock(lock, "docs:build", NOW);
+    a.child(process.pid);
+    const text = JSON.parse(readFileSync(lock, "utf8"));
+    expect(text).toMatchObject({ name: "docs:build", child: process.pid });
+    const killed = deadPid();
+    expect(liveHolder(JSON.stringify({ ...text, pid: killed }), NOW)).toMatchObject({ pid: process.pid });
+    expect(liveHolder(JSON.stringify({ ...text, pid: killed, child: killed }), NOW)).toBeNull();
+    a.release();
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it("a lock that cannot be written is a warning, and the command still runs", async () => {
+    spawnSync("git", ["init", "-q"], { cwd: dir });
+    // Stands where the lock is written aside, so the write fails (a read-only folder does not stop root).
+    mkdirSync(join(dir, ".git", `archlang-dist.lock.${process.pid}`));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const dist = holdDist(dir, "docs:build");
+      expect(dist.stop).toBeUndefined();
+      expect(warn.mock.calls.join()).toContain("docs:build: no lock on dist/");
+      expect(await dist.run(process.execPath, ["-e", "process.exit(5)"], { stdio: "ignore" })).toBe(5);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("a release never frees a lock another run has taken over", () => {
@@ -102,6 +129,21 @@ describe("scripts/dist-lock.mjs", () => {
     expect(second.stderr).toContain(`docs:build (process ${first.pid}`);
     writeFileSync(join(dir, "go"), "");
     expect(await done).toBe(0);
+    expect(run("two", "a").status).toBe(0);
+
+    // A tool timeout kills the wrapper alone: the build goes on, and the lock with it.
+    for (const f of ["go", "up"]) rmSync(join(dir, f));
+    const killed = spawn(process.execPath, [cmd, "docs:build", "slow"], { cwd: dir, stdio: "ignore" });
+    const gone = new Promise((r) => killed.on("close", r));
+    while (!existsSync(join(dir, "up"))) await new Promise((r) => setTimeout(r, 20));
+    const { child } = JSON.parse(readFileSync(join(dir, ".git", "archlang-dist.lock"), "utf8"));
+    killed.kill("SIGKILL");
+    await gone;
+    const third = run("two", "a");
+    expect(third.status).toBe(2);
+    expect(third.stderr).toContain(`docs:build (process ${child}`);
+    writeFileSync(join(dir, "go"), "");
+    while (run("two", "a").status === 2) await new Promise((r) => setTimeout(r, 50));
     expect(run("two", "a").status).toBe(0);
   }, 60_000);
 });

@@ -5,19 +5,18 @@
  * and it must stay cheap: it never grows into the full suite.
  *
  * It first refuses, in under a second and before anything runs, what used to cost a whole run: a tool that is
- * not the version `package-lock.json` pins (`wrongTools`), a new file `git add` has not seen while the drift step
- * is due (`unseenFiles`), and a `docs:build` already using `dist/` (`scripts/dist-lock.mjs`).
+ * not the version `package-lock.json` pins (`wrongTools`), a new file `git add` has not seen (`unseenFiles`), and a `docs:build` already using `dist/` (`scripts/dist-lock.mjs`).
  *
  * What it runs, all on the files this branch changed (against the merge base with origin/main,
  * plus uncommitted and untracked files), the cheap checks first:
  *   1. Biome on the changed files it can read.
+ *   2. `check:drift`, unless every change is a test-folder file no generator reads or writes
+ *      (`driftWanted`: gen:test-index and gen:surface scan test code, and gen:workspace-seams
+ *      reads test/workspace-seams.allow.ts).
  *   3. tsc: `tsconfig.json` (src) or `tsconfig.dev.json` (src + test/eval/dataset/scripts/bench),
  *      whichever the changes need, and `typecheck` in each changed workspace. The last two resolve the
  *      core through `dist/`: without it the gate stops at once and says to run `npm run build` (it never
  *      builds by itself).
- *   2. `check:drift`, unless every change is a test-folder file no generator reads or writes
- *      (`driftWanted`: gen:test-index and gen:surface scan test code, and gen:workspace-seams
- *      reads test/workspace-seams.allow.ts).
  *   4. The tests, in up to three vitest runs: the cheap whole-tree and text guards; the test files this branch
  *      itself changed, all of them whatever `--max` is; then the rest. When the branch merges another one that
  *      is not in the base (a train head), the files that branch brought are not its own, and the plan names the
@@ -36,8 +35,7 @@
  *      scanners a changed `src/`, `scripts/`, `eval/`, `test/`, `packages/` or `.claude/` file wakes (`treeGuards`;
  *      `TREE_MAX_FILES` at most: every one under 1 recorded second, then the others within 55), the tests named after a
  *      changed module (`namedTests`; at most 5 files and 50 recorded seconds), the tests the CLI manifest, a
- *      diagnostic text or lint rule, or a stair's reading wakes (`WAKE_RULES`; the farthest nearest tests leave
- *      for them, then the dearest scanning oracles), the text guards CI failed on in #848, each woken only by its own
+ *      diagnostic text or lint rule, or a stair's reading wakes (`WAKE_RULES`; no cap), the text guards CI failed on in #848, each woken only by its own
  *      inputs (`textGuards`; no cap beyond the three files): `lint-fix-texts` by the error catalogue,
  *      `src/fix-producers.ts` or a `src/` module whose own text composes fix text (`composesFixText`), `opaque-literal-guard` by `.gitleaksignore`,
  *      a path it names, the IndexNow key or the catalogue, `docs-flags` by a page that test reads (deleted
@@ -214,8 +212,9 @@ if (driftDue) {
     cmd: "npm",
     args: ["run", "-s", "check:drift"],
     onFail:
-      "The files after `DRIFT:` have just been regenerated in place. Read their diff and `git add` them (staged is " +
-      "enough, no commit needed), then run the gate again. Never edit one by hand: change its source and run `npm run gen:all`.",
+      "If it printed `DRIFT:` lines, those files have just been regenerated in place: read their diff and `git add` them (staged is " +
+      "enough, no commit needed), then run the gate again. Never edit one by hand: change its source and run `npm run gen:all`. " +
+      "If it printed none, a generator failed: fix the error above first.",
   });
 }
 
@@ -251,7 +250,7 @@ if (!flag("--no-tests")) {
   const related = nearestTestsOf(ROOT, changed);
   // `planTests` (`scripts/gate-select.mjs`): the capped list (the branch's own changed test files, the
   // directory-scanning guards, the nearest tests), then the extras the import graph ranks too far away.
-  const { own, authored, woken, guards, guardPick, extras, picked, traded, first, total } = planTests({
+  const { own, authored, woken, guards, guardPick, extras, picked, first, total } = planTests({
     ROOT,
     changed,
     mine,
@@ -280,12 +279,6 @@ if (!flag("--no-tests")) {
         ...list.map((g) => `    + ${g.file} (${g.why})`),
       );
     }
-  }
-  if (traded.length > 0) {
-    guardNotes.push(
-      `left to CI to pay for those: ${traded.length} of the farthest nearest tests and dearest docs oracles`,
-      ...traded.map((f) => `    - ${f}`),
-    );
   }
   const early = new Set([...first, ...authored]);
   for (const [what, list] of [
@@ -360,12 +353,13 @@ if (wrong.length > 0) {
   );
   process.exit(2);
 }
-const unseen = driftDue ? unseenFiles(lines(git("ls-files", "--others", "--exclude-standard")), artifacts) : [];
+const unseen = unseenFiles(lines(git("ls-files", "--others", "--exclude-standard")));
 if (unseen.length > 0) {
+  const them = unseen.length === 1 ? "it" : "them";
   console.error(
-    `\n✗ check:quick: ${unseen.length} new file${unseen.length === 1 ? " is" : "s are"} not in git's index, so the generators cannot see ` +
-      `${unseen.length === 1 ? "it" : "them"} and CI's drift check would fail. Run \`git add ${unseen.slice(0, 5).join(" ")}${unseen.length > 5 ? " …" : ""}\`, ` +
-      "then `npm run gen:all` and `git add` what it regenerates. Delete or move a scratch file instead.",
+    `\n✗ check:quick: ${unseen.length} new file${unseen.length === 1 ? " is" : "s are"} not in git's index, so CI will not have ${them} ` +
+      `and the generators cannot see ${them}. Run \`git add ${unseen.slice(0, 5).join(" ")}${unseen.length > 5 ? " …" : ""}\`` +
+      `${driftDue ? ", then `npm run gen:all` and `git add` what it regenerates" : ""}. Delete or move a scratch file instead.`,
   );
   process.exit(2);
 }
@@ -378,27 +372,27 @@ if (missing.length > 0) {
   );
   process.exit(2);
 }
-const stop = holdDist(ROOT, "check:quick");
-if (stop !== undefined) {
-  console.error(`\n✗ ${stop}`);
+const dist = holdDist(ROOT, "check:quick");
+if (dist.stop !== undefined) {
+  console.error(`\n✗ ${dist.stop}`);
   process.exit(2);
 }
 const started = Date.now();
 for (const s of steps) {
   const t0 = Date.now();
   console.log(`\n▶ ${s.name}`);
-  const r = spawnSync(s.cmd, s.args, {
+  const status = await dist.run(s.cmd, s.args, {
     cwd: ROOT,
     stdio: "inherit",
     shell: process.platform === "win32",
     env: { ...process.env, ...s.env },
   });
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
-  if (r.status !== 0) {
+  if (status !== 0) {
     console.error(
       `\n✗ check:quick: ${s.name} failed (${secs}s). Fix it before pushing.${s.onFail ? ` ${s.onFail}` : ""}`,
     );
-    process.exit(r.status ?? 1);
+    process.exit(status);
   }
   console.log(`✓ ${s.name} (${secs}s)`);
 }

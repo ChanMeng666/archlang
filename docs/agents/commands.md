@@ -6,19 +6,18 @@ index of what the names and headers don't say.
 ## Non-obvious scripts
 
 - `npm run check:quick` (`scripts/check-quick.mjs`, selection in `scripts/gate-select.mjs`) is the local
-  pre-push check; its header says what it runs. It refuses in a second: an uncommitted merge, a new file not
-  `git add`ed, a tool not at the lockfile's version, `dist/` in use by `docs:build` (`scripts/dist-lock.mjs`).
-  With a train head merged in, pass the `--base` it prints. The slow corpus pins (`rendered-theme`) and
-  `typecheck:all` are CI's, so a quick pass is never merge evidence. Commit and push only after reading
-  `check:quick EXIT=0` on the exact tree you then commit: a chained `check; commit; push` pushes past a
-  failed gate.
+  pre-push check; its header says what it runs. It refuses at once: an uncommitted merge, a new file
+  not `git add`ed, a tool not at the lockfile's version, a running `docs:build`. With a train head
+  merged in, pass the `--base` it prints. CI's alone: guards that scan a folder no selection rule reads,
+  `typecheck:all`, slow corpus pins (`rendered-theme`; `keep-byte-identity` but for the catalogue): a quick pass
+  is never merge evidence. Commit and push only after reading `check:quick EXIT=0` on the exact tree you then
+  commit: a chained `check; commit; push` ignores a red gate.
 - `npm run backlog:archive` and `npm run sync:showcase` read the sibling checkouts `archlang-lab` and
   `archlang-showcase` in `CHANMENG_ROOT` (default the parent folder; `scripts/cloud-setup.sh` clones the
   ones `CLOUD_SIBLINGS` names) and stop with a message when one is absent. In the lab,
   `node scripts/build-toc.mjs` and `node scripts/build-index.mjs` (both read tracked files: `git add` first).
 - `check:drift` reads `git ls-files`: `git add` a new file first. CI checks the merge with `main`, so
-  a branch behind `main` can go red on an artifact that
-  carries a whole-file number (`public-surface`, `context-size`) with a green local drift. The generator list and its order: `GENERATORS` in `scripts/generators.ts`. Run
+  a branch behind `main` can go red on an artifact that carries a whole-file number (`public-surface`, `context-size`) with a green local drift. The generator list and its order: `GENERATORS` in `scripts/generators.ts`. Run
   `gen:example-svgs` after any rendering change.
 - The owner's `npm run check` = `typecheck` + `lint` + `check:test-wiring` + `check:no-npx-in-plugin` +
   `npm test` (`.claude/commands/release-check.md` item 5 names it). `ci.yml` never runs it whole: CI runs

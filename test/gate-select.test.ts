@@ -337,8 +337,8 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
     return { dir, git, write, run };
   };
 
-  it("a new file outside git's index: names the command, and leaves a file no generator reads alone", () => {
-    const { dir, write, run } = repo();
+  it("a new file outside git's index: names the command, for a fixture no generator reads too", () => {
+    const { dir, git, write, run } = repo();
     try {
       write("src/new.ts", "export const x = 1;\n");
       const r = run();
@@ -347,18 +347,20 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
       expect(r.stderr).toContain("npm run gen:all");
       expect(r.stdout).not.toContain("▶");
       expect(run("--list").status).toBe(0);
+      git("add", "-A");
+      git("commit", "-q", "-m", "new");
+      // Green here, ENOENT in CI. Drift is not due for a fixture alone.
+      write("test/fixtures/foo.arch", "x\n");
+      const f = run("--base", "HEAD");
+      expect(f.status, f.stdout).toBe(2);
+      expect(f.stdout).not.toContain("check:drift");
+      expect(f.stderr).toContain("git add test/fixtures/foo.arch`. ");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-    expect(
-      unseenFiles([
-        "test/fixtures/a.arch",
-        ".claude/worktrees/x/src/a.ts",
-        "node_modules",
-        "packages/mcp/node_modules",
-      ]),
-    ).toEqual([]);
-    expect(unseenFiles(["test/a.test.ts", "docs/a.md"])).toEqual(["test/a.test.ts", "docs/a.md"]);
+    expect(unseenFiles([".claude/worktrees/x/src/a.ts", "node_modules", "packages/mcp/node_modules"])).toEqual([]);
+    const seen = ["test/fixtures/foo.arch", "test/a.test.ts", "docs/a.md"];
+    expect(unseenFiles(seen)).toEqual(seen);
   }, 30_000);
 
   it("a tool that is not the lockfile's version, found where Node finds it (a borrowed node_modules too)", () => {
@@ -810,8 +812,7 @@ describe("planTests: what the gate runs for a change set", () => {
 
   it("caps own + guards + nearest at --max and puts the extras beyond it", () => {
     const related = Array.from({ length: 30 }, (_, i) => `test/near-${i}.test.ts`);
-    // A module no `WAKE_RULES` row reads: such a rule trades nearest tests for its own (below).
-    const p = plan(["src/furnish.ts"], related, { max: 7 });
+    const p = plan(["src/lint/rules/room-contents.ts"], related, { max: 7 });
     const capped = p.picked.filter((f) => f.startsWith("test/near-"));
     expect(capped).toEqual(related.slice(0, 7));
     expect(p.extras.length).toBeGreaterThan(0);
@@ -955,38 +956,18 @@ describe("planTests: what the gate runs for a change set", () => {
         if (Array.isArray(rule.tests)) for (const t of rule.tests) expect(files).toContain(t);
     });
 
-    it("a woken test pays for itself: the farthest nearest tests leave, never a changed one or a cheap guard", () => {
-      const related = Array.from({ length: 20 }, (_, i) => `test/near-${i}.test.ts`);
-      const mineTest = "test/near-19.test.ts";
-      const durations = { ...Object.fromEntries(related.map((f) => [f, 5])), [visual]: 22 };
-      const p = plan(["src/lint/context.ts", mineTest], related, { durations }) as unknown as {
-        picked: string[];
-        traded: string[];
-      };
-      expect(p.picked).toContain(visual);
-      expect(p.traded).toEqual([18, 17, 16, 15, 14].map((i) => `test/near-${i}.test.ts`));
-      expect(p.picked).toContain(mineTest);
-      for (const f of p.traded) expect(p.picked).not.toContain(f);
+    it("a woken test is only added: it stays when it is a nearest test, and no other pick leaves for it", () => {
+      const picked = (changed: string[], related: string[]) => plan(changed, related).picked;
+      const lint = "test/block-stair-lint.test.ts";
+      expect(picked(["src/stair-rise.ts"], [lint])).toContain(lint);
+      const near = [
+        "test/lint-hint-paste.test.ts",
+        "test/lint-furniture-on-stair.test.ts",
+        ...Array.from({ length: 18 }, (_, i) => `test/near-${i}.test.ts`),
+      ];
+      const p = picked(["src/lint/stair-facts.ts"], near);
+      expect(p).toEqual(expect.arrayContaining([...near, visual, lint]));
     }, 30_000);
-
-    it("with no nearest test left, only a dear scanning guard that pins nothing is traded", () => {
-      const dir = mkdtempSync(join(tmpdir(), "gate-trade-"));
-      try {
-        copyGate(dir);
-        const lists = `readdirSync("${"docs"}")`;
-        const guards = { cheap: `${lists};`, dear: `${lists};`, pins: `${lists}; toMatchSnapshot();` };
-        for (const [n, text] of Object.entries(guards)) writeFileSync(join(dir, "test", `${n}.test.ts`), text);
-        const p = plan(["src/lint/context.ts", "docs/a.md"], [], {
-          ROOT: dir,
-          files: [...ALWAYS_GUARDS, visual, ...Object.keys(guards).map((n) => `test/${n}.test.ts`)],
-          durations: { "test/cheap.test.ts": 1, "test/dear.test.ts": 40, "test/pins.test.ts": 40, [visual]: 60 },
-        }) as unknown as { picked: string[]; traded: string[] };
-        expect(p.traded).toEqual(["test/dear.test.ts"]);
-        expect(p.picked).toEqual(expect.arrayContaining(["test/cheap.test.ts", "test/pins.test.ts", visual]));
-      } finally {
-        rmSync(dir, { recursive: true, force: true });
-      }
-    });
   });
 
   it("a branch's own changed tests are never cut by --max; tests a merged branch brought are, and come after", () => {

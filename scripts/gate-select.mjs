@@ -723,8 +723,6 @@ export function budgetMisses({ ROOT, files, durations, related, exampleGuards })
 
 /** A text guard or source-tree scanner under this many recorded seconds runs in the first test step. */
 export const FIRST_SECS = 1.5;
-/** A scanning guard cheaper than this is never traded for a `WAKE_RULES` test: it is a docs check, not an oracle. */
-export const TRADE_MIN_SECS = 6;
 
 // ---- the test list ----------------------------------------------------------------------------
 /**
@@ -737,11 +735,8 @@ export const TRADE_MIN_SECS = 6;
  *     tests. The branch's own are never cut, however many they are;
  *   - beyond `max`: the always-run and triggered text guards, the tests `WAKE_RULES` wakes, named tests, tree
  *     scanners and corpus pins. Each rule has its own budget so a full scanner list leaves room for corpus pins.
- * A test `WAKE_RULES` adds pays for itself in recorded seconds: the farthest nearest tests leave, then the
- * dearest directory-scanning guards that pin no output (from `TRADE_MIN_SECS`: oracles over every plan in `docs/`), until the plan
- * costs no more than without it (`traded` lists them; never a changed test, nor a guard that pins its output).
- * So a rule moves the minutes to the tests CI fails on, and lengthens the gate only when nothing is left to trade.
- * Returns `{ own, authored, woken, guards, guardPick, extras, picked, traded, first, total }`; each extra is
+ * A test `WAKE_RULES` wakes is only ever added: it leaves every other pick in place, and lengthens the gate.
+ * Returns `{ own, authored, woken, guards, guardPick, extras, picked, first, total }`; each extra is
  * `{ file, why, rule }`; `first` is the cheap whole-tree and text guards, which `check:quick` runs before the rest.
  */
 export function planTests({
@@ -773,7 +768,7 @@ export function planTests({
         ).filter((g) => !own.includes(g.file))
       : [];
   const guardPick = guards.slice(0, Math.max(0, max - own.length));
-  let capped = [
+  const capped = [
     ...own,
     ...guardPick.map((g) => g.file),
     ...nearest.filter((f) => !own.includes(f) && !guardPick.some((g) => g.file === f)),
@@ -788,6 +783,7 @@ export function planTests({
   addExtras("alwaysGuards", always);
   addExtras("textGuards", textGuards(ROOT, changed, files, gone));
   addExtras("namedTests", namedTests(changed, candidates, durations));
+  addExtras("wakeRules", wokenTests(changed, candidates));
   addExtras("treeGuards", treeGuards(ROOT, changed, files, TREE_MAX_FILES, TREE_MAX_SECS, durations));
   if (changed.some((f) => f.startsWith("src/") && CODE.test(f))) {
     addExtras(
@@ -795,33 +791,13 @@ export function planTests({
       corpusPins(scanningGuards(ROOT, ["examples"], candidates, SCANNED_DIRS, durations), nearest, pinSecs, durations),
     );
   }
-  // The rules' tests come last, so what they add to the plan is exactly what they have to pay for.
-  const cost = (f) => durations[f] ?? UNKNOWN_SECS;
-  const before = extras.length;
-  addExtras("wakeRules", wokenTests(changed, candidates));
-  let owed = extras.slice(before).reduce((sum, e) => sum + cost(e.file), 0);
-  const traded = [];
-  // The nearest tests from the farthest in, then the scanning guards that pin nothing, the dearest first.
-  const payers = [
-    ...capped.filter((f) => !own.includes(f) && !guardPick.some((g) => g.file === f)).reverse(),
-    ...guardPick
-      .filter((g) => !g.pins && cost(g.file) >= TRADE_MIN_SECS)
-      .map((g) => g.file)
-      .reverse(),
-  ];
-  for (const f of payers) {
-    if (owed <= 0) break;
-    traded.push(f);
-    owed -= cost(f);
-  }
-  capped = capped.filter((f) => !traded.includes(f));
   const cheap = (e) =>
     e.rule === "alwaysGuards" ||
     ((e.rule === "textGuards" || e.rule === "treeGuards") && (durations[e.file] ?? UNKNOWN_SCAN_SECS) < FIRST_SECS);
   const first = extras.filter(cheap).map((e) => e.file);
   const total = new Set([...related, ...guards.map((g) => g.file), ...extras.map((e) => e.file)]).size;
   const picked = [...extras.map((e) => e.file), ...capped];
-  return { own, authored, woken, guards, guardPick, extras, picked, traded, first, total };
+  return { own, authored, woken, guards, guardPick, extras, picked, first, total };
 }
 
 // ---- which deterministic CI steps a change set needs -----------------------------------------
@@ -867,14 +843,12 @@ export function missingBuild(ROOT) {
 }
 
 /**
- * The untracked files the drift check would call in sync and CI would not: a generator that reads `git ls-files`
- * (`module-map`, `test-index`) cannot see them, so a new file passes here and goes red there.
+ * The untracked files CI will not have. A generator that reads `git ls-files` (`module-map`, `test-index`) cannot
+ * see them, so drift passes here and goes red there; a test finds its forgotten fixture here and not there.
  * A linked `node_modules` (a worktree that borrows another checkout's) shows as an untracked file and is not one.
  */
-export const unseenFiles = (untracked, artifacts = new Set()) =>
-  untracked.filter(
-    (f) => !f.startsWith(".claude/worktrees/") && !/(?:^|\/)node_modules$/.test(f) && driftWanted([f], artifacts),
-  );
+export const unseenFiles = (untracked) =>
+  untracked.filter((f) => !f.startsWith(".claude/worktrees/") && !/(?:^|\/)node_modules$/.test(f));
 
 /** The tools the gate runs through `npx`. */
 export const GATE_TOOLS = ["@biomejs/biome", "typescript", "tsx", "vitest"];
