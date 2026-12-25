@@ -370,7 +370,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/ignore-generators.test.ts` — The root `.ignore` hides every whole-file generated artifact from search, and none of its lines is dead.
 - `test/impact-byte-identity.test.ts` — Automatic id reporting preserves impact bytes across unchanged ids. Imports `test/helpers/impact-digest.ts`.
 - `test/impact-chain-work.test.ts` — RM9.458 (4): a long row of rooms, each `right-of` the last, cost `impact` and `edit` more than the hosted server's CPU allowance and answered 4.6 MB. Imports `src/compile-uncached.ts`, `src/impact.ts`, `src/index.ts`, `src/scene-memo.ts`.
-- `test/impact-clauses.test.ts` — Every clause an author can write on an element, changed once: `impact` has a row for it, or `coverage.elements.not_read` names it (RM9.546). Imports `src/index.ts`.
+- `test/impact-clauses.test.ts` — Every clause an author can write on an element, changed once: `impact` has a row for it, or `coverage.elements.not_read` names it (RM9.546). Imports `src/datum.ts`, `src/index.ts`.
 - `test/impact-contacts.test.ts` — Contact dependency (plan-soundness card PS4.5): an authored wall or a furniture piece written at fixed coordinates that lies ON a rectangular room's edge records that contact in `describe --facts depends` (`elements[]... Imports `src/analyze/contacts.ts`, `src/index.ts`, `test/helpers/event-loop.ts`.
 - `test/impact-coverage.test.ts` — Card RM9.381 (#1909): `impact` says which storeys it compared. Imports `src/impact-coverage.ts`, `src/impact.ts`, `test/helpers/impact-coverage.ts`.
 - `test/impact-receipt-leftovers.test.ts` — Leftovers of the reviews of `impact` and its lock (card RM9.509): each was wrong, or unsaid, before. Imports `src/index.ts`.

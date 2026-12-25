@@ -62,32 +62,38 @@ export const keyOf = (v: unknown, plugin = false): string => JSON.stringify(stri
 
 /**
  * What the source says of an element that the resolver keeps under `_`, where {@link keyOf} drops it with
- * the bookkeeping (RM9.546): a reflection where it changes what is drawn, a piece's `clear`, the end a run
- * is boarded at, and the corner a window runs to. Each in the form it takes effect in: a number as it
- * prints (`0.3` and `0.1 + 0.2` are one clearance), and the end boarded whether a frame carried it or not.
- * Left out, because they change no drawing and no check: how a position, turn or height that came out the
- * same was written (`facing`, `against`, `at corner` of a refused window, a `sill` at its default).
+ * the bookkeeping (RM9.546), and that the drawing or a check reads: each in the form it takes effect in. A
+ * number is as it prints (`0.3` and `0.1 + 0.2` are one clearance), and the end a run is boarded at is the
+ * same whether a frame carried it or not. A `sill`, `head` or `facing` counts though it says what the plan
+ * already had: `W_BALCONY_NO_DOOR`, `W_OPENING_ABOVE_ROOF`, `W_OPENING_ABOVE_LINING` and the seat rules ask whether it is written.
+ *
+ * What a `dim radius` or a `roof overhang` measures is compared as yes or no, never by the wall's id: an
+ * automatic one renumbers when a wall is added, and another wall's line shows in the points and the ring.
+ * Left out, because no finding depends on it: how a position or turn that came out the same was written
+ * (`against`, `on … at`, `rotate 0`). A sliding door's reflected track is left out too: its `swing` turns with it.
  */
 export function writtenAside(e: ResolvedElement): Record<string, unknown> {
+  const printed = (v: number | undefined): string | null => (v === undefined ? null : fmt3(v));
   switch (e.kind) {
     case "furniture":
-      return {
-        mirror: e._mirror,
-        clear: [e._clear?.front, e._clear?.sides].map((v) => (v === undefined ? null : fmt3(v))),
-      };
+      return { mirror: e._mirror, clear: [e._clear?.front, e._clear?.sides].map(printed), facing: e._facing };
     case "stair":
       return { mirror: e._mirror, tail: tailEdge(e) };
     case "elevator":
     case "escalator":
       return { tail: tailEdge(e) };
-    // Only a sliding door's fixed panel and a call-out on its own line read the reflection
-    // (`src/elements/door-panels.ts`, `src/elements/dim.ts`).
-    case "door":
-      return e.doorKind === "sliding" ? { mirror: e._mirror } : {};
     case "dim":
-      return e.offset === 0 ? { mirror: e._mirror } : {};
+      // A call-out on its own line reads the reflection (`src/elements/dim.ts`).
+      return { curve: e._curve !== undefined, ...(e.offset === 0 ? { mirror: e._mirror } : {}) };
+    case "door":
+    case "opening":
+      return { headWritten: printed(e._head) };
     case "window":
-      return { corner: e._corner?.at };
+      return { corner: e._corner?.at, sillWritten: e._sillAuthored, headWritten: printed(e._head) };
+    case "roof":
+      return { follows: e._follows !== undefined };
+    case "route":
+      return { shown: e._shown };
     default:
       return {};
   }

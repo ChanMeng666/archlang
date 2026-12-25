@@ -1384,7 +1384,7 @@ function alignRoofs(
       id: moves.get(e.id)!,
       ...(host === undefined ? {} : { roof: lowest.hosts.get(host) ?? moves.get(host) ?? host }),
     };
-    A.fp.set(e.id, keyOf(renamed, A.pluginKinds.has(e.kind)));
+    A.fp.set(e.id, elementKey(renamed, A.pluginKinds.has(e.kind)));
   }
   A.demolished = new Set([...A.demolished].map((id) => moves.get(id) ?? id));
   rekeySide(A, moves);
@@ -1407,7 +1407,7 @@ function alignRenames(A: Side, renames: NonNullable<DiffAreas["renames"]>, displ
     const to = renames.openings.get(e.id);
     if (e.kind !== "opening" || to === undefined) continue;
     const { host: _host, ...rest } = e;
-    A.fp.set(to, keyOf({ ...rest, id: to }));
+    A.fp.set(to, elementKey({ ...rest, id: to } as ResolvedElement));
   }
 }
 
@@ -1418,8 +1418,11 @@ const ASIDE_KINDS: ReadonlySet<string> = new Set([
   "elevator",
   "escalator",
   "door",
-  "dim",
+  "opening",
   "window",
+  "dim",
+  "roof",
+  "route",
 ]);
 
 /** What changed, when it is only what {@link writtenAside} adds; an id that was renumbered is no change. */

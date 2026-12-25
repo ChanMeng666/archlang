@@ -4,7 +4,8 @@
  * (a reflection, a `clear`, the end a run is boarded at) used to be dropped with its bookkeeping.
  */
 import { describe as suite, expect, it } from "vitest";
-import { compile, impact } from "../src/index.js";
+import { STOREY_HEIGHT } from "../src/datum.js";
+import { compile, impact, lint } from "../src/index.js";
 
 const plan = (body: string): string => `plan "S" {
   units mm
@@ -43,6 +44,12 @@ suite("one clause of an element, changed", () => {
     [SOFA, `${SOFA} mirror clear front 600`, "k: mirrored; clear front none → 600 mm"],
     [SOFA, `${SOFA} mirror label "Settee"`, "k: changed"],
     [SOFA, `${SOFA} label "Settee"`, "k: changed"],
+    // It is said though the drawing of a sofa is its own reflection: the clause is what the plan says.
+    [
+      "furniture sofa id=k at (500,500) size 2000x900",
+      "furniture sofa id=k at (500,500) size 2000x900 mirror",
+      "k: mirrored",
+    ],
     [SOFA, `${SOFA} rotate 180`, "k: changed"],
     [SOFA, `${SOFA} in a`, "k: changed"],
     [DOOR, `${DOOR} hinge right`, "d: changed"],
@@ -55,6 +62,12 @@ suite("one clause of an element, changed", () => {
     [`${CASEMENT} hinge left`, `${CASEMENT} hinge right`, "n: changed"],
     [WINDOW, `${WINDOW} sill 600`, "n: changed"],
     [WINDOW, `${WINDOW} head 2300`, "n: changed"],
+    // At its default, a clause is still what checks ask for (`W_BALCONY_NO_DOOR`, `W_OPENING_ABOVE_ROOF`).
+    [WINDOW, `${WINDOW} sill 900`, "n: sill written (900 mm)"],
+    [`${WINDOW} sill 900`, WINDOW, "n: sill no longer written"],
+    [WINDOW, `${WINDOW} head 2100`, "n: head written (2100 mm)"],
+    [WINDOW, `${WINDOW} sill 900 head 2100`, "n: sill written (900 mm); head written (2100 mm)"],
+    [DOOR, `${DOOR} head 2100`, "d: head written (2100 mm)"],
     [DOOR.replace("door id=d", "opening id=o"), `${DOOR.replace("door id=d", "opening id=o")} head 2200`, "o: changed"],
     [ROOM, `${ROOM} uses office`, "c: changed"],
     [ROOM, `${ROOM} floor tile`, "c: changed"],
@@ -100,8 +113,100 @@ suite("one clause of an element, changed", () => {
   });
 
   it("a clause that comes out the same is no change", () => {
-    expect(rows(WINDOW, `${WINDOW} sill 900`)).toEqual([]);
+    expect(rows(`${WINDOW} sill 900`, `${WINDOW} sill (800 + 100)`)).toEqual([]);
     expect(rows(`${SOFA} rotate 0`, SOFA)).toEqual([]);
+  });
+});
+
+const codes = (src: string, code: string): number => lint(src).filter((d) => d.code === code).length;
+
+suite("a clause that says what the plan already had, and a finding that asks whether it is written", () => {
+  const house = (body: string) =>
+    `plan "H" {
+ units mm
+ room id=a at (0,0) size 6000x5000 uses living
+ walls from rooms exterior 200 partition 100
+ ${body}
+}`;
+  const CHAIR = `furniture table id=t at (2000,1000) size 1200x800
+    furniture desk id=u at (1000,3500) size 1200x700
+    furniture chair id=k at (1400,1200) size 450x450`;
+  const ROOF = "roof overhang 300 ridge x pitch 30 eaves 1500";
+  const BALCONY = `outdoor id=o balcony at (0,5000) size 4000x1600
+ window id=k on a.bottom at 2000 from start width 1600`;
+  it.each([
+    ["sill", BALCONY, `${BALCONY} sill 900`, "W_BALCONY_NO_DOOR", [0, 1], "sill written (900 mm)"],
+    ["facing", CHAIR, `${CHAIR} facing u`, "W_SEAT_FACING_AWAY", [1, 0], "facing none → u"],
+    ...["window", "door"].map((kind) => {
+      const at = `${ROOF}
+ ${kind} id=k on a.top at center width 900`;
+      return ["head", at, `${at} head 2100`, "W_OPENING_ABOVE_ROOF", [0, 1], "head written (2100 mm)"] as const;
+    }),
+  ] as const)("%s", (_, a, b, code, found, detail) => {
+    expect([codes(house(a), code), codes(house(b), code)]).toEqual(found);
+    const r = impact(house(a), house(b), { lock: ["k"] });
+    expect(r.changed.map((c) => [c.id, c.detail])).toEqual([["k", detail]]);
+    expect(r.lock?.violations.map((v) => v.detail)).toEqual([detail]);
+  });
+
+  it("a cased opening's `head`, at the wall's own height", () => {
+    const at = `${ROOF}
+ opening id=k on a.top at center width 900`;
+    expect(impact(house(at), house(`${at} head ${STOREY_HEIGHT}`)).changed.map((c) => c.detail)).toEqual([
+      `head written (${STOREY_HEIGHT} mm)`,
+    ]);
+  });
+
+  it("a new label does not hide it from a lock", () => {
+    const r = impact(house(CHAIR), house(`${CHAIR} facing u label "X"`), { lock: ["k"] });
+    expect(r.lock?.violations.map((v) => v.detail)).toEqual(["facing none → u"]);
+    const both = impact(plan(SOFA), plan(`${SOFA} mirror clear front 600`), { lock: ["k"] });
+    expect(both.lock?.violations.map((v) => v.detail)).toEqual(["mirrored; clear front none → 600 mm"]);
+  });
+
+  const ROUTE = "route id=k ped (0,6500) (3000,6500)";
+  const BOW = "wall id=w garden thickness 200 { (0,9000) arc (3000,9000) radius 1500 }";
+  it.each([
+    [
+      ROUTE,
+      `${ROUTE}
+ show route ped`,
+      "now shown",
+    ],
+    [
+      `${ROUTE}
+ show route ped`,
+      ROUTE,
+      "no longer shown",
+    ],
+    [
+      `${BOW}
+ dim radius w`,
+      `${BOW}
+ dim (1500,9000) -> (1500,10500) offset 0 text "R1500"`,
+      "no longer measures a curve",
+    ],
+    ["roof overhang 500", "roof polygon (-600,-600) (6600,-600) (6600,5600) (-600,5600)", "no longer follows a wall"],
+  ])("%s → %s", (a, b, detail) => {
+    expect(impact(house(a), house(b)).changed.map((c) => c.detail)).toEqual([detail]);
+  });
+
+  it("a wall added ahead renumbers what they measure, and is the only row", () => {
+    const ring = "wall exterior thickness 200 { (0,0) (6000,0) arc (6000,4000) radius 2000 cw (0,4000) close }";
+    const flat = "wall exterior thickness 200 { (9000,0) (12000,0) (12000,4000) (9000,4000) close }";
+    for (const [wall, follows] of [
+      [ring, "dim radius exterior"],
+      [flat, "roof overhang 500"],
+    ]) {
+      const before = `plan "R" {
+ units mm
+ ${wall}
+ ${follows}
+}`;
+      const after = before.replace("units mm\n", "units mm\n wall garden thickness 100 { (0,9000) (900,9000) }\n");
+      expect(after).not.toBe(before);
+      expect(check(before, after).changed.map((c) => c.detail)).toEqual(["added"]);
+    }
   });
 });
 
@@ -123,6 +228,12 @@ suite("a placed part turned about its own middle", () => {
     ["dim (0,0) -> (0,2000) offset 0", 0, 2000, "mirror x", ["mirrored"]],
   ])("%s", (body, w, h, how, details) => {
     expect(turned(body, w, h, how)).toEqual(details);
+  });
+
+  it("fails the lock of a stair whose break line alone is reflected", () => {
+    const stair = "stair id=k at (0,0) size 900x3000 dir up";
+    const r = impact(placed(stair, "at (1000,1000)"), placed(stair, "at (1900,1000) mirror x"), { lock: ["i.k"] });
+    expect(r.lock?.violations.map((v) => [v.change, v.message])).toEqual([["changed", 'Locked stair "i.k" mirrored.']]);
   });
 
   it("a part carried in a frame that turns nothing is no change", () => {

@@ -94,7 +94,7 @@ const mirrorDetail = (a: { _mirror?: true }, b: { _mirror?: true }): string[] =>
 
 /** A piece's written `clear front|sides`, where it changed. Compared as it is printed, on the 0.001 mm
  *  lattice: `0.3` and `0.1 + 0.2` are one clearance. */
-export function clearDetail(a: RFurniture, b: RFurniture): string {
+function clearDetail(a: RFurniture, b: RFurniture): string {
   const said = (v: number | undefined): string => (v === undefined ? "none" : `${fmt3(v)} mm`);
   return (["front", "sides"] as const)
     .flatMap((side) => {
@@ -104,18 +104,58 @@ export function clearDetail(a: RFurniture, b: RFurniture): string {
     .join(", ");
 }
 
+/** A piece's written `clear` and `facing`, where they changed. */
+export const pieceDetail = (a: RFurniture, b: RFurniture): string =>
+  [clearDetail(a, b), a._facing === b._facing ? "" : `facing ${a._facing ?? "none"} → ${b._facing ?? "none"}`]
+    .filter((p) => p !== "")
+    .join("; ");
+
 const entryDetail = (a: RVertical, b: RVertical): string[] =>
   tailEdge(a) === tailEdge(b) ? [] : [`entry ${tailEdge(a)} → ${tailEdge(b)}`];
+
+/** Whether something is so, where that changed. */
+const nowDetail = (was: boolean, is: boolean, yes: string, no: string): string[] => (was === is ? [] : [is ? yes : no]);
+
+/** A `head` or `sill` that is written now, or no longer, or another. */
+function writtenDetail(word: string, a: number | undefined, b: number | undefined): string[] {
+  const [was, is] = [a, b].map((v) => (v === undefined ? undefined : `${fmt3(v)} mm`));
+  if (was === is) return [];
+  return [is === undefined ? `${word} no longer written` : was ? `${word} ${was} → ${is}` : `${word} written (${is})`];
+}
 
 /** What changed of the fields `writtenAside` (`src/id-deltas.ts`) adds to an element's key. */
 export function asideDetail(a: ResolvedElement, b: ResolvedElement): string {
   const parts = (): string[] => {
-    if (a.kind === "furniture" && b.kind === "furniture") return [...mirrorDetail(a, b), clearDetail(a, b)];
+    if (a.kind === "furniture" && b.kind === "furniture") return [...mirrorDetail(a, b), pieceDetail(a, b)];
     if (a.kind === "stair" && b.kind === "stair") return [...entryDetail(a, b), ...mirrorDetail(a, b)];
     if (isVertical(a) && isVertical(b)) return entryDetail(a, b);
-    if ((a.kind === "door" && b.kind === "door") || (a.kind === "dim" && b.kind === "dim")) return mirrorDetail(a, b);
-    if (a.kind === "window" && b.kind === "window")
-      return [!b._corner ? "no longer runs to a corner" : a._corner ? "runs to another corner" : "runs to a corner"];
+    if (a.kind === "dim" && b.kind === "dim")
+      return [
+        ...nowDetail(!!a._curve, !!b._curve, "now measures a curve", "no longer measures a curve"),
+        ...(a.offset === 0 && b.offset === 0 ? mirrorDetail(a, b) : []),
+      ];
+    if (a.kind === "roof" && b.kind === "roof")
+      return nowDetail(
+        a._follows !== undefined,
+        b._follows !== undefined,
+        "now follows a wall",
+        "no longer follows a wall",
+      );
+    if (a.kind === "route" && b.kind === "route")
+      return nowDetail(!!a._shown, !!b._shown, "now shown", "no longer shown");
+    if ((a.kind === "door" && b.kind === "door") || (a.kind === "opening" && b.kind === "opening"))
+      return writtenDetail("head", a._head, b._head);
+    if (a.kind === "window" && b.kind === "window") {
+      const [p, q] = [a._corner?.at, b._corner?.at];
+      const sill = (w: typeof a): number | undefined => (w._sillAuthored ? w.sill : undefined);
+      return [
+        ...(p && q
+          ? nowDetail(false, p.x !== q.x || p.y !== q.y, "runs to another corner", "")
+          : nowDetail(!!p, !!q, "runs to a corner", "no longer runs to a corner")),
+        ...writtenDetail("sill", sill(a), sill(b)),
+        ...writtenDetail("head", a._head, b._head),
+      ];
+    }
     return [];
   };
   return parts()
