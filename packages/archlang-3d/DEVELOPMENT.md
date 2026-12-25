@@ -80,7 +80,9 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   wall past it (`openingCloses`: a window with wall under it is wall) that the plan's `rail` clause
   does not leave out (`Stair.rail`, `stair-rail-omitted-by-plan`) and that stands inside the opening of the slab
   above (`stair-rail-slab.ts`), from the Scene3D's `flights` and `landings`, which carry the core's
-  `treadCount`; built once per climb, on the storey it climbs from), a hidden roof (`roof.ts`:
+  `treadCount`; built once per climb, on the storey it climbs from;
+  `stair-plinth.ts`: the plinth assumed under a foot that hangs over a lower ground, `stair:<id>:plinth`, which a view
+  draws as a solid of the stair without a `foot`), a hidden roof (`roof.ts`:
   the planes the plan declares, as 150 mm slabs with fascia and verge boards, and the wall, lintel and
   post tops that follow their underside, past the end of a storey above too (`clearOf`, `overWall`); a roof the core carries onto a storey above its own,
   `Level.carried`, is that storey's too, its planes lowered by the core's `drop`, `roofsOver`, and

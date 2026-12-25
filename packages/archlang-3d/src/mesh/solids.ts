@@ -229,11 +229,21 @@ export class SolidSink {
 
   /**
    * The stair whose node is `key` is drawn as `parts` (`stairParts`, card DS15), not as its shells: open treads,
-   * stringers and a balustrade no section draws. Told before its nodes, none of whose shells is then left out.
+   * stringers and a balustrade no section draws; `plinth`: what is assumed under its foot (`stair-plinth.ts`), a solid
+   * without a foot of its own. Told before its nodes, none of whose shells is then left out.
    */
-  stair(key: string, level: number, id: string, parts: readonly StairPart[]): void {
-    for (const p of parts) {
-      const s: Solid = { key, level, kind: "stair", id, rings: [p.ring], z0: p.z0, z1: p.z1, foot: p.foot };
+  stair(
+    key: string,
+    level: number,
+    id: string,
+    parts: readonly StairPart[],
+    plinth: ReadonlyArray<{ rings: Pt[][]; z0: Um; z1: Um }>,
+  ): void {
+    const shared = { key, level, kind: "stair" as const, id };
+    for (const s of [
+      ...parts.map((p): Solid => ({ ...shared, rings: [p.ring], z0: p.z0, z1: p.z1, foot: p.foot })),
+      ...plinth.map((p): Solid => ({ ...shared, ...p })),
+    ]) {
       this.solids.push(s);
       this.standing.solids.push(s);
     }

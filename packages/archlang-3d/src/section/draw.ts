@@ -744,6 +744,12 @@ function notesOf(
       zh: "楼梯按假定的梯板厚画成实体；未画扶手、栏杆。",
       en: "Stairs are drawn solid on an assumed waist; handrails and balusters are not drawn.",
     });
+  const plinths = (of("section-stair-plinth-assumed")[0]?.value as number | undefined) ?? 0;
+  if (plinths > 0)
+    out.push({
+      zh: `楼梯脚高出室外地面，其下画有假定的基座，平面图没有写（${plinths} 部）。`,
+      en: `A stair whose foot is above the ground outside stands on an assumed plinth the plan does not write (stairs: ${plinths}).`,
+    });
   if (of("v0-omits-vertical-transport").length > 0)
     out.push({ zh: "未画电梯、自动扶梯。", en: "Not drawn: lifts and escalators." });
   if (of("section-omits-demolished").length > 0) out.push({ ...DEMOLISHED_WALLS });

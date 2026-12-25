@@ -566,7 +566,7 @@ export interface LeftOut {
 
 /**
  * The footed solids a view leaves out, and the stairs they are of, each with why (card DS15). A stair is never half
- * drawn: where one of its footed solids breaks a condition of its foot (`footFault`), or moves at heights where
+ * drawn (the plinth under it, which has no foot but the stair's key, goes with it): where one of its footed solids breaks a condition of its foot (`footFault`), or moves at heights where
  * another footed solid moves and shares more than a side with it in plan, all of its solids are left out; of two
  * that overlap, both stairs. A footed solid that names no stair is a stair of its own. A view whose bands would
  * have two moving faces cross is so never drawn (`sloped.ts` does not look for that crossing). The order of
@@ -589,7 +589,8 @@ export function leftOutOf(solids: readonly Solid[], charge: (n: number) => boole
   for (const s of solids) if (leans(s)) reads += readsOf(s) * s.rings.reduce((k, r) => k + r.length, 1);
   if (!charge(reads)) return undefined;
   const partOf = (s: Solid): boolean => s.whole !== undefined && s.whole !== s.key;
-  const groupOf = (s: Solid): Solid | string => (partOf(s) ? s : (s.whole ?? s.foot?.stair ?? s));
+  const groupOf = (s: Solid): Solid | string =>
+    partOf(s) ? s : (s.whole ?? s.foot?.stair ?? (s.kind === "stair" ? s.key : s));
   const why = new Map<Solid | string, string>();
   const note = (s: Solid, reason: string): void => {
     const g = groupOf(s);
@@ -643,7 +644,9 @@ export function leftOutOf(solids: readonly Solid[], charge: (n: number) => boole
     }
   }
   const goes = (s: Solid): boolean => why.has(groupOf(s)) || (s.whole !== undefined && why.has(s.whole));
-  const out = new Set(solids.filter((s) => (leans(s) || s.whole !== undefined ? goes(s) : false)));
+  const out = new Set(
+    solids.filter((s) => (leans(s) || s.whole !== undefined || s.kind === "stair" ? goes(s) : false)),
+  );
   const first = new Map<Solid | string, Solid>();
   for (const s of out) {
     // Gone with its roof, which the roof's own planes name.

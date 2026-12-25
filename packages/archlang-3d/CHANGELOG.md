@@ -4,6 +4,12 @@
 
 ### Fixed
 
+- An outside stair whose foot hangs over a lower ground (`site { ground … }` or a `terrain`) stands on a plain plinth,
+  from the ground to the floor it climbs from (card RM9.502). It is as wide as the stair and as deep as its first tread,
+  or its first few where the risers are low. On a slope it goes down to the lowest ground round it; what of the foot
+  lies over the building, a deck or a balcony gets none. The plan does not say what stands there, so the ledger has a
+  `stair-plinth-assumed` row, and a section or an elevation that shows the stair has a note. The stair itself does not
+  change.
 - A chimney built on an exterior wall, such as a gable, opens the roof (card RM9.321). The house wall owns the side the
   two share, so the chimney was not taken for one and the roof went on through it. The hole follows the chimney's whole
   outside, over the house wall too. It can stand in an inner corner or half on either side of the wall, and is at most

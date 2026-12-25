@@ -337,6 +337,25 @@ export function stairParts(stair: Stair, z0: number, rise: number, name: string)
   return out;
 }
 
+/**
+ * The plan a stair's foot stands on (card RM9.502): across its first flight, and along it the whole treads under which
+ * the solids a section draws ({@link stairParts}) and the stringers reach the floor. `undefined` for a stair that
+ * `stairSolid` refuses.
+ */
+export function stairFoot(stair: Stair, rise: number): Polygon | undefined {
+  const f = stair.flights?.[0];
+  if (!f || !(rise > 0)) return undefined;
+  const riser = rise / stairRisers(stair.flights as StairFlight[], stair.landings);
+  const treads = Math.min(f.treads, Math.ceil((SECTION_WAIST_MM * 1000) / riser));
+  const yRun = alongY(f.foot);
+  const [run, extent, lo] = yRun ? [f.size.h, f.size.w, f.at[0]] : [f.size.w, f.size.h, f.at[1]];
+  const width = Math.min(stair.width, extent);
+  const c0 = lo + Math.round((extent - width) / 2);
+  const [d0, d1] = [runCoordinate(f, 0), runCoordinate(f, Math.round((run * treads) / f.treads))];
+  const [a, b] = [Math.min(d0, d1), Math.max(d0, d1)];
+  return yRun ? rect(c0, a, c0 + width, b) : rect(a, c0, b, c0 + width);
+}
+
 // ── Product-roadmap card RM8.6: the stair in its parts ──────────────────────────────────────────
 
 const clampMm = (x: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, x));

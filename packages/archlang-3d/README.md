@@ -117,7 +117,9 @@ section lines named `A` and `a`, the later one's file is `plan.section-a-2.svg`.
 Stairs are drawn solid, their steps over an assumed 150 mm waist, upright under each step's inner corner,
 and a landing as thick; handrails and balusters are not drawn, and the sheet says so. A stair with a sloping
 part that breaks that part's conditions, or two stairs that overlap in plan where they slope, are not drawn,
-and the sheet names each and why.
+and the sheet names each and why. Where the plan gives a ground lower than the floor an outside stair climbs from,
+the preview and these drawings put a plain plinth under the stair's foot, down to that ground. The plan does not
+write it: `assumptions` has a `stair-plinth-assumed` row, and the sheet says so.
 
 Pitched roofs are drawn at an assumed thickness of 150 mm, taken upright, and the walls and posts under one go up
 to it; the sheet says so. Drawn with them are the boards that close a dormer's sides, the sloping edge of a floor

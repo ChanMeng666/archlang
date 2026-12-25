@@ -74,7 +74,8 @@
  *   landing slabs (`stair:<id>`; a `winders` landing as its tapered treads, one riser each, card
  *   RM1.2g), two stringers a flight (`stair:<id>:stringer`) and a balustrade
  *   on each edge with no wall past it (`stair:<id>:rail`; where the plan writes `stair … rail`, on the
- *   sides it names alone, `stair-rail-from-plan`), on the floor finish of the storey it
+ *   sides it names alone, `stair-rail-from-plan`; a plinth under a foot over a lower ground,
+ *   `stair:<id>:plinth`), on the floor finish of the storey it
  *   climbs from, up to the next storey's floor finish (`stair.ts`): a `dir up` stair climbs from its own storey; a `dir down`
  *   one is the same stair seen from above when the storey below holds a `dir up` stair of its id
  *   (built there, once), else it is built from the storey below. The void above stays as the plan
@@ -184,6 +185,7 @@ import {
 } from "./slab.js";
 import { BYPASS_LEAF_MM, glazedPanel, slidLeaves } from "./door-slide.js";
 import { storeyTrim, type TrimInput } from "./openings.js";
+import { plinthValue, STAIR_PLINTH_RULE, stairPlinth } from "./stair-plinth.js";
 import { slabOver } from "./stair-rail-slab.js";
 import { railObstacles, STAIR_DETAIL, stairDetail, stairParts, winderSlabDepth } from "./stair.js";
 import { assumedHeight, type ChimneyKind, flatHeight, type FlatHeight, gapUnder, ROOF_MM } from "./flat-roof.js";
@@ -704,6 +706,8 @@ class Chimneys extends Map<Roof["ring"], Chimney[]> {
   readonly atSlab: SlabCuts;
   /** What a stair's railing may spend reading the slab above (card RM9.288), apart, so no wall's cut runs short of it. */
   readonly atRail = new SlabCuts();
+  /** What finding the floors under the stairs' feet, and the ground beside them, may cost (card RM9.502). */
+  readonly atPlinth = new SlabCuts();
   constructor(curveTolMm?: number) {
     super();
     this.atSlab = new SlabCuts(curveTolMm);
@@ -1451,7 +1455,7 @@ function levelNodes(
   const filled = above !== undefined && slabTooThick(above, lv);
   const laidAbove = above && (ceiling > 0 || filled) ? (slabs[at + 1] as () => LaidSlab)() : undefined;
   const slabAbove = laidAbove?.foot ?? [];
-  const { atSlab, atRail } = chimneys;
+  const { atSlab, atRail, atPlinth } = chimneys;
   /**
    * A closed stack that the slab above was declared over and the roof left a part of: it stops whole. One side of it
    * alone would go up through the roof, open on the slab's side.
@@ -2090,9 +2094,25 @@ function levelNodes(
           ]
         : []),
     );
+    // What its foot stands on over a lower outdoor ground (card RM9.502): assumed, the plan says nothing of it.
+    const plinth = ground ? stairPlinth(s, rise, e, ground, atPlinth) : [];
+    if (!plinth || plinth.length > 0)
+      ledger.push({
+        kind: "stair",
+        id: s.id,
+        field: `plinth_mm(L${lv.level})`,
+        value: plinth ? plinthValue(plinth, e) : "none: what its foot stands on could not be told",
+        provenance: "default",
+        rule: plinth ? STAIR_PLINTH_RULE : "stair-plinth-unresolved",
+      });
     // A section draws the stair as its own closed solids on the drawn floor, which has no 5 mm finish (card DS15).
     const name = `L${lv.level}/stair:${s.id}`;
-    sink?.stair(name, lv.level, s.id, stairParts(s, e, rise, name));
+    const base = (plinth ?? []).map(({ poly, foot }) => ({
+      rings: [poly.outer, ...(poly.holes ?? [])],
+      z0: foot,
+      z1: e,
+    }));
+    sink?.stair(name, lv.level, s.id, stairParts(s, e, rise, name), base);
     node("stair", s.id, order, [...solid.treads, ...Array.from({ length: solid.dropped }, () => null)], {
       dir: s.dir,
       width_mm: s.width / MM,
@@ -2103,6 +2123,15 @@ function levelNodes(
     });
     node("stair", s.id, order, solid.stringers, {}, "stringer");
     if (solid.rails.length) node("stair", s.id, order, solid.rails, {}, "rail");
+    if (plinth?.length)
+      node(
+        "stair",
+        s.id,
+        order,
+        plinth.map((p) => prism(p.poly, p.foot, stairFloor)),
+        {},
+        "plinth",
+      );
     guards.push(guardOf(s.id, [...solid.treads, ...solid.stringers, ...solid.rails]));
   }
 

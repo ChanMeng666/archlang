@@ -54,7 +54,7 @@ export const standsOn = (solids: readonly Solid[], level: number): boolean =>
 function viewLedger(
   { mesh, solids, leftOut, roofStops }: CollectedMesh,
   left: readonly LeftStair[],
-  draws: { stairs: boolean; roofs: boolean },
+  draws: { stairs: boolean; plinths: number; roofs: boolean },
 ): Assumption[] {
   const out: Assumption[] = [];
   const row = (kind: string, id: string | undefined, field: string, value: unknown, rule: string): void => {
@@ -133,6 +133,7 @@ function viewLedger(
     else row(l.kind, l.id, `shape${at}`, { omitted: l.why }, "section-omits-not-collected");
   }
   if (draws.stairs) row("stair", undefined, "waist_mm", SECTION_WAIST_MM, "section-stair-waist-default");
+  if (draws.plinths > 0) row("stair", undefined, "plinths", draws.plinths, "section-stair-plinth-assumed");
   if (draws.roofs)
     row("roof", undefined, "drawn_thickness_mm", { vertical: ROOF_BUILDUP_MM }, "section-roof-buildup-default");
   return out;
@@ -161,11 +162,20 @@ export function sectionView(of: CollectedMesh, view: View, sameArc?: SameArc): S
   const raw = rawEnvelope(of.solids, view);
   const bands = bandsOf(raw);
   // A stair is drawn in a view where a cell of it shows; one hidden behind a wall is neither drawn nor left out.
-  const shows = (of: (s: Solid) => boolean): boolean => {
+  const shown = (of: (s: Solid) => boolean): number => {
     const keys = new Set(raw.solids.filter(({ s }) => of(s)).map(({ s }) => s.key));
-    return keys.size > 0 && bands.some((b) => b.cells.some((c) => keys.has(c.key)));
+    if (keys.size === 0) return 0;
+    return new Set(bands.flatMap((b) => b.cells.flatMap((c) => (keys.has(c.key) ? [c.key] : [])))).size;
   };
-  const draws = { stairs: shows((s) => s.kind === "stair"), roofs: shows((s) => s.whole !== undefined) };
+  const shows = (of: (s: Solid) => boolean): boolean => {
+    return shown(of) > 0;
+  };
+  const draws = {
+    stairs: shows((s) => s.kind === "stair"),
+    // The plinth under a stair is its one solid without a foot of its own (`SolidSink.stair`).
+    plinths: shown((s) => s.kind === "stair" && s.foot === undefined),
+    roofs: shows((s) => s.whole !== undefined),
+  };
   return {
     view,
     bands,
