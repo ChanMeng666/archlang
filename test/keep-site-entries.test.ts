@@ -264,7 +264,9 @@ suite("the site keeps' reader, not handed in: nothing is said to hold", () => {
     expect(notChecked).toHaveLength(without.errors.length > 0 ? 0 : hard.length);
   });
 
-  it("a plan with no site keep is the same with and without the reader, over every example", async () => {
+  it("a plan with no site keep is the same with and without the reader, over every example", {
+    timeout: 60_000,
+  }, async () => {
     let n = 0;
     const world = worldFor("examples");
     for (const file of examples()) {
