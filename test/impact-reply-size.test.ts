@@ -8,7 +8,7 @@ import { describe as suite, expect, it } from "vitest";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { LET_TEXT_IN_LETS, MAX_LET_TEXT } from "../src/impact.js";
 import { describe, type ElementDef, impact, type ParseCtx, registerElement, type ResolveCtx } from "../src/index.js";
-RUNIMPORT;
+import { runArch } from "./helpers/cli.js";
 
 const seq = (n: number, f: (i: number) => string): string => Array.from({ length: n }, (_, i) => f(i)).join("");
 const size = (x: unknown): number => JSON.stringify(x).length;
