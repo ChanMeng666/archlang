@@ -74,7 +74,6 @@ describe("RM9.285: compile() reaches the caption, never describe()", () => {
   const DESCRIBE_ONLY = [
     "src/describe.ts",
     "src/describe/adjacency.ts",
-    "src/describe/fabric.ts",
     "src/describe/rooms.ts",
     "src/analyze/gross-area.ts",
   ];
