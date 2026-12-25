@@ -13,6 +13,7 @@
  * laid once, with the top it is built to (`WallMove.wall`), before anything reads it. What of it fills a joint in the
  * house's own wall is that wall's from there on, and ends where that wall does.
  */
+import { pushAll } from "../many.js";
 import { FLOOR_OVERLAP_MIN_UM2 } from "../scene3d/overlap.js";
 import { insideTriangle } from "../scene3d/terrain.js";
 import type { Assumption, Level, Opening, Polygon, Pt, Um, Wall } from "../scene3d/types.js";
@@ -239,7 +240,7 @@ export function wallMoves(
       unread ||= carries === undefined;
       // Under the storey above for its whole height less the way down: its top would end in that slab.
       if (carries && (any || (by < 0 && bottom !== undefined && w.height + by > bottom))) return true;
-      if (carries) together.push(...near);
+      if (carries) pushAll(together, near);
     }
     const carries = together.length > 0 && liesOnAll(w, together, share);
     return carries || (unread || carries === undefined ? undefined : false);
