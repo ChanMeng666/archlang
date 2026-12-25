@@ -375,6 +375,8 @@ export const STAIR_DETAIL = {
   landingRailHeight: 1000,
   /** How far past an edge the wall probe looks. */
   probe: 100,
+  /** A flight's edge beside another flight this many risers lower, or more, carries a balustrade (card RM9.559). */
+  drop: 3,
 } as const;
 
 /**
@@ -393,11 +395,17 @@ export interface StairSide {
   /**
    * `flight` / `landing`: the stair's other flights (and landings) lie past the whole edge; `newel`: a
    * landing edge open past it, but wholly held by the flights' newels standing on it; `omitted`: open
-   * past it, but the plan's `rail` clause does not name the side (`Stair.rail`), so it carries none.
+   * past it (or high over another flight), but the plan's `rail` clause does not name the side (`Stair.rail`), so it
+   * carries none.
    */
   against: "wall" | "open" | "flight" | "landing" | "newel" | "omitted";
   /** The stretches of a `wall` side that carry a balustrade all the same, µm of run from the flight's foot. */
   past?: Array<[number, number]>;
+  /**
+   * The stretches past which another flight lies `STAIR_DETAIL.drop` risers or more lower (card RM9.559), which carry a
+   * balustrade: µm of run from the flight's foot.
+   */
+  overFlight?: Array<[number, number]>;
 }
 
 /** A stair built in its parts (RM8.6): treads and landings, stringers, the balustrade. */
@@ -465,6 +473,83 @@ function freeRuns(
   return runs.filter(([u, v]) => v - u >= min);
 }
 
+/** A level rail along a landing's edge: its box, its band across the edge, its run `q0..q1`, the top it stands over. */
+interface LandingRail {
+  box: Box2;
+  horizontal: boolean;
+  across: readonly [number, number];
+  q0: number;
+  q1: number;
+  under: number;
+}
+
+const meets = (a: Box2, b: Box2): boolean => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+
+/**
+ * The posts of a winder landing's rails (card RM9.559), each `w` square over `box`, from the rail over the tread top
+ * `low` up to the one over `high`: where two rails of one edge meet at a step, on the lower one's end, and in a corner
+ * of the landing where the two edges' rails stand at different heights. A rail is cut back to its posts, so that they
+ * meet face to face and no two solids share room. At most `4 · (winders + 4)` rails, so its pairs are few.
+ */
+function railPosts(rails: LandingRail[], w: number): Array<{ box: Box2; low: number; high: number }> {
+  const posts: Array<{ box: Box2; low: number; high: number }> = [];
+  const cuts: Array<{ rail: LandingRail; at: 0 | 1; to: number }> = [];
+  const lies = (r: LandingRail): readonly [number, number] =>
+    r.horizontal ? [r.box[0], r.box[2]] : [r.box[1], r.box[3]];
+  for (const [i, a] of rails.entries())
+    for (const b of rails.slice(i + 1)) {
+      if (a.under === b.under) continue;
+      const [low, high] = [Math.min(a.under, b.under), Math.max(a.under, b.under)];
+      if (a.horizontal === b.horizontal) {
+        // One edge's: end to end, within the micrometre a tread's corner is rounded by.
+        if (a.across[0] !== b.across[0]) continue;
+        const [lower, upper] = a.under < b.under ? [a, b] : [b, a];
+        const [[l0, l1], [u0, u1]] = [lies(lower), lies(upper)];
+        const after = Math.abs(u0 - l1) <= 1;
+        if (!after && Math.abs(u1 - l0) > 1) continue;
+        const [s0, s1] = after ? [Math.max(l0, l1 - w), u0] : [u1, Math.min(l1, l0 + w)];
+        const [c0, c1] = lower.across;
+        posts.push({ box: lower.horizontal ? [s0, c0, s1, c1] : [c0, s0, c1, s1], low, high });
+        cuts.push({ rail: lower, at: after ? 1 : 0, to: after ? s0 : s1 });
+      } else {
+        // Two edges' round a corner: the rail laid first runs into it, the other ends against its side.
+        const [h, v] = a.horizontal ? [a, b] : [b, a];
+        const corner: Box2 = [v.across[0], h.across[0], v.across[1], h.across[1]];
+        const [first, second] = [a, b];
+        const [f0, f1] = lies(first);
+        const [s0, s1] = lies(second);
+        const [k0, k1] = first.across;
+        const [m0, m1] = second.across;
+        if (!(f0 <= m0 && f1 >= m1) || (s0 !== k1 && s1 !== k0)) continue;
+        posts.push({ box: corner, low, high });
+        cuts.push(f0 === m0 ? { rail: first, at: 0, to: m1 } : { rail: first, at: 1, to: m0 });
+      }
+    }
+  for (const { rail, at, to } of cuts) {
+    const k = (rail.horizontal ? 0 : 1) + 2 * at;
+    rail.box[k] = at === 0 ? Math.max(rail.box[k] as number, to) : Math.min(rail.box[k] as number, to);
+  }
+  return posts;
+}
+
+/**
+ * The stretches of a flight's edge that carry a balustrade: those `open` past it, and those high `over` another flight.
+ * Two less than half a going (or `min`) apart are one: the flight below can end within a tread.
+ */
+function joinRuns(
+  open: ReadonlyArray<readonly [number, number]>,
+  over: ReadonlyArray<readonly [number, number]>,
+  gap: number,
+): Array<[number, number]> {
+  const runs: Array<[number, number]> = [];
+  for (const [a, b] of [...open, ...over].sort((p, q) => p[0] - q[0])) {
+    const last = runs[runs.length - 1];
+    if (last && a - last[1] <= gap) last[1] = Math.max(last[1], b);
+    else runs.push([a, b]);
+  }
+  return runs;
+}
+
 /**
  * `stair` climbing `rise` µm from `z0`, in its parts (product-roadmap RM8.6; design
  * `visual-language.md` §2.3), or `null` where `stairSolid` refuses one. Every tread top is
@@ -486,13 +571,16 @@ function freeRuns(
  *   or landing there and which side of what it is; the caller answers from the storey's walls, their openings
  *   and its columns): a sloping handrail centred on the
  *   stringer, a baluster under the middle of each tread from inside the stringer to inside the rail,
- *   a newel centred on each end of the flight, and one just inside each end of a stretch that stops part of the way
- *   along it (card RM8.6c: where the flight beside it, a landing or a wall takes over), standing on the tread there
- *   and left out where the slab above is in its place; on a landing's open edge (no flight and no wall past
- *   it) a level handrail inside the edge with balusters a going apart, stopping where a newel or an
- *   earlier rail already stands. Where the plan's `rail` clause does not name the side
- *   (`Stair.rail`, card RM9.421) an open edge carries none (`omitted`); a named side with a wall
- *   past it carries none either, for the clause only takes away.
+ *   a newel centred on each end of the flight. A stretch that stops part of the way along it (where another flight, a
+ *   landing or a wall takes over, or where the flight beside it is no longer `drop` risers lower) ends on a newel just
+ *   inside that end, standing on the tread there and left out where the slab above is in its place (card RM8.6c).
+ *   On a landing's open edge (no flight and no wall past it) a level handrail inside the edge with balusters a going apart, stopping where a newel or an
+ *   earlier rail already stands. Beside a winder landing that handrail steps up with the treads: at each step, along
+ *   the edge or round its corner, a post as wide as the rail goes from the lower one up to the higher (card RM9.559).
+ *   A flight's edge beside another of the stair's flights carries none where the two are nearly level, and one along
+ *   the treads past which that flight is `drop` risers or more lower (a dog-leg's upper flight; card RM9.559).
+ *   Where the plan's `rail` clause does not name the side (`Stair.rail`, card RM9.421) an open edge carries none
+ *   (`omitted`); a named side with a wall past it carries none either, for the clause only takes away.
  *   Where a newel or the handrail would stand in the slab above (`over`, card RM9.288) it stands at the edge of the
  *   opening instead: that newel wholly on its flight's run, or, where the slab is beside the flight, that long edge's
  *   newels and handrail wholly within the flight's band. The railing still reaches the end of the flight. What neither
@@ -509,8 +597,9 @@ export function stairDetail(
   rise: number,
   solidAt: SolidAt,
   over: readonly SlabOver[] = [],
+  pay: (n: number) => boolean = () => true,
 ): StairDetail | null {
-  if (over.length === 0) return detailOf(stair, z0, rise, solidAt, over);
+  if (over.length === 0) return detailOf(stair, z0, rise, solidAt, over, pay);
   // A second making asks the probe what the first did, in the same order: it is not asked, or paid for, twice.
   const answers: boolean[] = [];
   const made = detailOf(
@@ -523,10 +612,16 @@ export function stairDetail(
       return a;
     },
     over,
+    (n) => {
+      const a = pay(n);
+      answers.push(a);
+      return a;
+    },
   );
   if (!made?.slabUnread) return made;
   let k = 0;
-  const plain = detailOf(stair, z0, rise, () => answers[k++] as boolean, []);
+  const again = (): boolean => answers[k++] as boolean;
+  const plain = detailOf(stair, z0, rise, again, [], again);
   return plain && { ...plain, slabUnread: true };
 }
 
@@ -537,6 +632,7 @@ function detailOf(
   rise: number,
   solidAt: SolidAt,
   over: readonly SlabOver[],
+  pay: (n: number) => boolean,
 ): StairDetail | null {
   const flights = stair.flights;
   if (!flights?.length || !(rise > 0)) return null;
@@ -590,7 +686,23 @@ function detailOf(
   const landingBoxes: Box2[] = (stair.landings ?? [])
     .filter((l, i) => climbedAt(flights, l, i))
     .map((l) => [l.at[0], l.at[1], l.at[0] + l.size.w, l.at[1] + l.size.h]);
-  const newels: Box2[] = [];
+  /** The risers climbed before each flight. */
+  const before: number[] = [];
+  flights.reduce((k, f, i) => {
+    before.push(k);
+    const l = landingAfter(stair, i);
+    return k + f.treads + 1 + (l ? landingSteps(l).length - 1 : 0);
+  }, 0);
+  /** The riser flight `j`'s tread tops out at beside the plan point `p`. */
+  const riserAt = (j: number, p: Pt): number => {
+    const f = flights[j] as StairFlight;
+    const yRun = alongY(f.foot);
+    const d = Math.abs((yRun ? p[1] : p[0]) - runCoordinate(f, 0));
+    const t = Math.floor((d * f.treads) / (yRun ? f.size.h : f.size.w));
+    return (before[j] as number) + Math.min(f.treads - 1, t) + 1;
+  };
+  /** Every newel's plan box and the height its foot stands at. */
+  const newels: Array<{ box: Box2; foot: number }> = [];
   const landings: Array<{
     box: Box2;
     top: number;
@@ -698,19 +810,58 @@ function detailOf(
         bare.push(...kept);
         return kept;
       });
+      // Beside the stair's other flights, each tread is asked for the one lying past its middle: a flight within
+      // `drop` risers closes the edge, a lower one leaves it open, unless a wall stands on the line between the two
+      // (an opening in it answers as one beside any other edge).
+      const overFlight: Array<[number, number]> = [];
+      if (byFlight) {
+        const outward = off < cc ? -1 : 1;
+        const edge = outward < 0 ? c0 : c1;
+        const beside = flightBoxes.flatMap((b, j) => {
+          if (j === i || touching([b]).length === 0) return [];
+          const [u0, u1, a0, a1] = yRun ? [b[1], b[3], b[0], b[2]] : [b[0], b[2], b[1], b[3]];
+          const [da, db] = [dOf(u0), dOf(u1)].sort((x, y) => x - y) as [number, number];
+          // Its near side, and a point just inside it.
+          const near = outward < 0 ? Math.min(edge, a1) : Math.max(edge, a0);
+          return [{ j, da, db, inside: near + outward, line: Math.round((edge + near) / 2) }];
+        });
+        // Refused (the caller's allowance is spent): the edge is taken as closed, and the caller says so.
+        const treads = beside.length > 0 && pay(n * beside.length) ? n : 0;
+        for (let t = 0; t < treads; t++) {
+          const [da, db] = [line(t), line(t + 1)];
+          const d = Math.round((da + db) / 2);
+          const own = climbed + t + 1;
+          let below: number | undefined;
+          let level = false;
+          for (const b of beside) {
+            if (b.da >= d || b.db <= d) continue;
+            const under = own - riserAt(b.j, planAt(f, d, b.inside));
+            if (Math.abs(under) < D.drop) level = true;
+            else if (under > 0) below = b.line;
+          }
+          if (level || below === undefined || solidAt(planAt(f, d, below), riserTop(own), name)) continue;
+          const last = overFlight[overFlight.length - 1];
+          if (last && last[1] === da) last[1] = db;
+          else overFlight.push([da, db]);
+        }
+      }
       const against =
-        free.length === 0
-          ? byFlight
-            ? "flight"
-            : "landing"
-          : open.length === bare.length
-            ? "wall"
-            : railed(side)
-              ? "open"
-              : "omitted";
+        !railed(side) && overFlight.length > 0
+          ? "omitted"
+          : free.length === 0
+            ? byFlight
+              ? "flight"
+              : "landing"
+            : open.length === bare.length
+              ? "wall"
+              : railed(side)
+                ? "open"
+                : "omitted";
       const past = railed(side) && bare.length > 0 ? { past: bare } : {};
-      out.sides.push({ of: `flight ${i + 1}`, side, against, ...past });
+      const lower = railed(side) && overFlight.length > 0 ? { overFlight } : {};
+      out.sides.push({ of: `flight ${i + 1}`, side, against, ...past, ...lower });
       if (!railed(side)) continue;
+      const carried = overFlight.length > 0 ? joinRuns(open, overFlight, Math.max(np, Math.ceil(run / n / 2))) : open;
       const lean = Math.ceil((slope * bb) / 2) + MM;
       const ba = Math.round(cc - bb / 2);
       /**
@@ -723,9 +874,10 @@ function detailOf(
         const ra = inBand(Math.round(cc - railW / 2), railW, D.railInset * MM);
         const na = inBand(Math.round(cc - np / 2), np, D.newelInset * MM);
         let left = 0;
-        const stretches = open.map((stretch) => {
+        const stretches = carried.map((stretch) => {
           const [da, db] = stretch;
-          const walled = bare.includes(stretch);
+          // Joined with what lies over a flight, a stretch is a new one: a wall can end it, or the flight below runs on.
+          const walled = overFlight.length > 0 || bare.includes(stretch);
           // A newel centred on each end of the flight the stretch reaches: from the floor (or landing)
           // the flight starts on, and from its last tread at the head, to `newelAbove` over the
           // handrail there.
@@ -747,7 +899,7 @@ function detailOf(
               return { d, at: at ?? d, box: boxAt(at ?? d), za, zb };
             });
           // An end part of the way along the flight has a newel too, wholly on its own stretch (card RM8.6c). Past the
-          // stretch stands a wall, or the stair's other flight or a landing: where it is a wall, inside the band.
+          // stretch stands a wall, or the stair's other flight or a landing: where it can be a wall, inside the band.
           const nb = walled ? Math.max(c0 + D.newelInset * MM, Math.min(c1 - D.newelInset * MM - np, na)) : na;
           for (const [d, at] of [
             [da, da + np / 2],
@@ -820,7 +972,7 @@ function detailOf(
         }
         for (const { box, za, zb } of ends) {
           keep(out.rails, solid(box, za, zb));
-          newels.push(box);
+          newels.push({ box, foot: za });
         }
       }
     }
@@ -849,10 +1001,15 @@ function detailOf(
   // side) are taken out first (review M1 on PR #729: a single probe at the edge's middle missed
   // them); each stretch left is probed at its own middle, and an open one takes a level rail inside
   // the edge, stopping where a newel or an earlier rail already stands.
-  const taken: Box2[] = [...newels];
+  const rails: Box2[] = [];
   for (const { box, top, going, k, steps, exit } of landings) {
+    // A newel of a flight higher up, its foot over this landing's highest rail, holds nothing here (card RM9.559).
+    const highest = (steps?.[steps.length - 1]?.top ?? top) + D.landingRailHeight * MM;
+    const posted = newels.filter((n) => n.foot < highest).map((n) => n.box);
     const [x0, y0, x1, y1] = box;
     const p = D.probe * MM;
+    /** The level rails along this landing's edges, built once all four are known: a step between two takes a post. */
+    const laid: LandingRail[] = [];
     const edges: Array<{ side: Side; horizontal: boolean; at: number; out: 1 | -1 }> = [
       { side: "top", horizontal: true, at: y0, out: -1 },
       { side: "right", horizontal: false, at: x1, out: 1 },
@@ -925,7 +1082,7 @@ function detailOf(
               : [x1 - railW, x1];
       for (const [r0, r1] of open) {
         // What a newel or an earlier rail already holds along this edge's rail band.
-        const held = taken
+        const held = [...posted, ...rails]
           .filter((b) => (horizontal ? b[1] < across[1] && b[3] > across[0] : b[0] < across[1] && b[2] > across[0]))
           .map((b): [number, number] => (horizontal ? [b[0], b[2]] : [b[1], b[3]]));
         for (const [f0, f1] of freeRuns(r0, r1, held, np))
@@ -935,12 +1092,11 @@ function detailOf(
             const inset = D.newelInset * MM;
             const q0 = held.find(([, v]) => v < p0 && p0 - v <= inset)?.[1] ?? p0;
             const q1 = held.find(([u]) => u > p1 && u - p1 <= inset)?.[0] ?? p1;
-            const railTop = under + D.landingRailHeight * MM;
             // One the slab moved off the landing stands past the corner, its inset away both ways: the rail goes on
             // behind it to its middle, and out to its face.
             const end = [q0, q1] as [number, number];
             const band = [...across] as [number, number];
-            for (const n of newels) {
+            for (const n of posted) {
               const [u, v, w0, w1] = horizontal ? [n[0], n[2], n[1], n[3]] : [n[1], n[3], n[0], n[2]];
               const past = w0 > across[1] && w0 - across[1] <= inset;
               if (!past && !(w1 < across[0] && across[0] - w1 <= inset)) continue;
@@ -951,22 +1107,31 @@ function detailOf(
               else band[0] = w1;
             }
             const b: Box2 = horizontal ? [end[0], band[0], end[1], band[1]] : [band[0], end[0], band[1], end[1]];
-            keep(out.rails, solid(b, railTop - railW, railTop));
-            taken.push(b);
+            laid.push({ box: [...b], horizontal, across, q0, q1, under });
+            rails.push(b);
             built = true;
-            const len = q1 - q0;
-            const count = Math.max(1, Math.min(64, Math.floor(len / going)));
-            const mid = Math.round((across[0] + across[1] - bb) / 2);
-            for (let j = 0; j < count; j++) {
-              const c = Math.round(q0 + (len * (2 * j + 1)) / (2 * count) - bb / 2);
-              const bal: Box2 = horizontal ? [c, mid, c + bb, mid + bb] : [mid, c, mid + bb, c + bb];
-              keep(out.rails, solid(bal, under, railTop - railW + MM));
-            }
           }
       }
       // Open, but every open stretch already held by a flight's newels (RM8.6b n4): nothing built.
       if (open.length > 0 && !built) (out.sides[sideAt] as StairSide).against = "newel";
     }
+    const posts = steps ? railPosts(laid, railW) : [];
+    for (const { box: b, horizontal, across, q0, q1, under } of laid) {
+      const railTop = under + D.landingRailHeight * MM;
+      if (b[2] > b[0] && b[3] > b[1]) keep(out.rails, solid(b, railTop - railW, railTop));
+      const len = q1 - q0;
+      const count = Math.max(1, Math.min(64, Math.floor(len / going)));
+      const mid = Math.round((across[0] + across[1] - bb) / 2);
+      for (let j = 0; j < count; j++) {
+        const c = Math.round(q0 + (len * (2 * j + 1)) / (2 * count) - bb / 2);
+        const bal: Box2 = horizontal ? [c, mid, c + bb, mid + bb] : [mid, c, mid + bb, c + bb];
+        // Under a post that goes down past this rail, a baluster ends in the post's foot.
+        const foot = posts.find((q) => meets(q.box, bal))?.low ?? under;
+        keep(out.rails, solid(bal, under, Math.min(under, foot) + D.landingRailHeight * MM - railW + MM));
+      }
+    }
+    for (const { box: b, low, high } of posts)
+      keep(out.rails, solid(b, low + D.landingRailHeight * MM - railW, high + D.landingRailHeight * MM));
   }
   return {
     treads: out.treads,

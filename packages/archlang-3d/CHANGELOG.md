@@ -4,8 +4,8 @@
 
 ### Added
 
-- `build --json` counts each storey's ground surfaces (`outdoor`, not the bare ground of a `site { terrain }`) and fences (`fence`, a balcony's or a void's railing
-  among them) beside its walls and rooms (card RM8.3b).
+- `build --json` counts each storey's ground surfaces (`outdoor`, not the bare ground of a `site { terrain }`) and fences
+  (`fence`, a balcony's or a void's railing among them) beside its walls and rooms (card RM8.3b).
 - Where two pitched roofs of one storey lie one over the other, a wall or a column follows the one written first (of
   two `roof polygon`s that share a wall, the higher). Where its top goes up through the other one, the list of
   assumptions now says so (`top-through-lower-roof`, card RM9.280). It does not for a flat `roof polygon`, nor in every
@@ -21,8 +21,8 @@
   side, and the list of assumptions says so, with the half's width (`door-casing-shared`).
 - A window centred on the line between two rooms, or one wall thickness from the edge of a room, has its sill and its
   board, on the side where the drawing puts the sill (card RM8.6c). It had neither.
-- A stair's handrail that stops part of the way along a flight, where a wall or the stair's other flight takes over,
-  ends on a newel (card RM8.6c). Where a stretch has room for one newel alone, no rail runs past it.
+- A stair's handrail that stops part of the way along a flight, where a wall or the stair's other flight takes over or
+  where the upper flight of a dog-leg begins its inner one, ends on a newel (card RM8.6c). Where a stretch has room for one newel alone, no rail runs past it.
 - A flat roof outline of many points beside a pitched roof no longer slows the build: the whole mesh of a house under
   an outline of 800 points took 6 s and now takes 0.1 s (card RM9.280). Where so many edges cannot be read, the list of
   assumptions says so (`roof-cover-unresolved`), and no flat roof is assumed for the house as a whole.
@@ -34,6 +34,14 @@
   (`roof-chimney-closed`).
 - The flat roof assumed over a storey whose walls are all written lower than the storey lies on the tallest of them. A
   chimney no longer lifts it to the storey height (card RM9.326).
+- The handrail round a `winders` landing is one run. It steps up with the treads as before, and at each step, along the
+  landing's edge or at its corner, a post now joins the lower rail to the higher one, where a gap was left (card
+  RM9.559).
+- The upper flight of a dog-leg stair carries a balustrade on its inner side too, along the treads where the flight
+  beside it is three risers or more lower, up to its head (card RM9.559). It had none, with a drop of more than 2 m near
+  the top. A wall on the line between the two flights still takes its place, except along a doorway in it, and a `rail`
+  clause that does not name the side leaves it out. The ledger gives the stretch (`stair-balustrade-over-flight`).
+  The railing of a void above stands clear of the new newel, as of any other. Other stairs do not change.
 
 ## [0.15.0] - 2026-12-25
 
