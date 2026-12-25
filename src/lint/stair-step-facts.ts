@@ -89,9 +89,10 @@ export interface StairStepFact {
   /**
    * Why a stair that arrives here has no {@link under_roof} though the roof of a storey below reaches it: a roof
    * with no planes (an eaves outline), of this storey or one between, keeps that roof from it. The reason the
-   * `headroom` fact gives a room there. A key of its own: {@link under_roof} still speaks only of a roof over the stair.
+   * `headroom` fact gives a room there. Or that roof stands below a storey with no written `height`, so how far it is
+   * above this floor is not known (`roof-not-carried`). A key of its own: {@link under_roof} still speaks only of a roof over the stair.
    */
-  under_roof_omitted?: "roof-outline";
+  under_roof_omitted?: "roof-outline" | "roof-not-carried";
 }
 
 /** What the clear-height reader finds over one arriving stair: its {@link StairStepFact.under_roof}, or why it has none. */
@@ -118,7 +119,7 @@ export type StairRoofReading = Pick<StairStepFact, "under_roof" | "under_roof_om
  */
 export type StairUnderRoofFact =
   | {
-      /** The storey whose roof it is. */
+      /** The storey whose roof it is; 0 on a plan with no `level`. */
       roof_level: number;
       unlined: true;
       /** The head's height is at most this; less by the roof's build-up. */
