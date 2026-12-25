@@ -3,7 +3,9 @@
  * a span, not an element id, so it is read back: the elements of the narrowest statement, in its own
  * file, that holds the span, and among several (a component placed more than once, a `for` body)
  * the one the diagnostic can be shown to mean. `impact` and `preview --review` both read it here.
- * Pure; linear in the elements once, then in each diagnostic's own text.
+ * Pure. The elements are indexed once per file (n log n in the statements); a diagnostic then climbs
+ * the nesting of its statement (log n; every span when a plugin's spans cross), and one of a repeated
+ * statement reads its own text once against that statement's copies, indexed once per statement.
  */
 
 import type { Diagnostic } from "./diagnostics.js";
@@ -88,7 +90,7 @@ function statementReader(elements: readonly ResolvedElement[]): (start: number, 
 }
 
 /** The words a text puts between two quotation marks. */
-function* quotedWords(text: string): Generator<string> {
+export function* quotedWords(text: string): Generator<string> {
   const words = text.split('"');
   for (let k = 1; k + 1 < words.length; k += 2) yield words[k]!;
 }

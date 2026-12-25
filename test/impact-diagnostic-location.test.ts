@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import { buildReviewSheet } from "../src/cli/review.js";
 import { AMONG_MAX } from "../src/impact.js";
-import { applyLetOverride, impact, lint, makeVirtualWorld } from "../src/index.js";
+import { applyLetOverride, compile, impact, lint, makeVirtualWorld } from "../src/index.js";
 
 const set = (source: string, name: string, value: string): string => {
   const o = applyLetOverride(source, name, value);
@@ -232,6 +232,23 @@ ${desk}}
   });
 });
 
+suite("two findings that say no element and quote other labels", () => {
+  const rooms = (p: number, q: number) => `plan "B" {
+  units mm
+  for i in 0..2 { room at (i*4000,0) size (${p} + i*(${q} - ${p})) x 1500 label "Bed {i}" }
+}
+`;
+  it("are one healed and one broke, not one unchanged", () => {
+    const r = impact(rooms(1000, 3000), rooms(3000, 1000));
+    const small = (xs: typeof r.diagnostics.broke) =>
+      xs.filter((d) => d.code === "W_ROOM_TOO_SMALL").map((d) => d.message.split('"')[1]);
+    expect([small(r.diagnostics.healed), small(r.diagnostics.broke)]).toEqual([["Bed 0"], ["Bed 1"]]);
+    // The same label on both sides is still one finding, whatever else its text says.
+    const same = impact(rooms(1000, 3000), rooms(1200, 3000));
+    expect([small(same.diagnostics.healed), small(same.diagnostics.broke)]).toEqual([[], []]);
+  });
+});
+
 suite("an imported component, and one inside another (PS4.6)", () => {
   const UNIT = `component unit(o) {
     wall id=w exterior thickness 200 { (0,0) (3000,0) (3000,3000) (0,3000) close }
@@ -295,7 +312,7 @@ ${first}  door at (6005,0) width 800 wall exterior
   it("keeps its finding", () => {
     const before = plan("");
     const r = impact(before, plan("  door at (2000,0) width 800 wall exterior\n"));
-    expect(lint(before).some((d) => d.code === "W_GRID_SNAPPED") || r.diagnostics.unchanged_count > 0).toBe(true);
+    expect(compile(before).diagnostics.filter((d) => d.code === "W_GRID_SNAPPED")).toHaveLength(1);
     const snapped = (xs: typeof r.diagnostics.broke) => xs.filter((d) => d.code === "W_GRID_SNAPPED");
     expect([snapped(r.diagnostics.broke), snapped(r.diagnostics.healed)]).toEqual([[], []]);
   });
