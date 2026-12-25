@@ -138,7 +138,7 @@ diff's bounding box lands where the geometry changed.
 | MCP baked resources | `packages/mcp/scripts/check-dist-resources.mjs` | `npm run mcp:build` (`gen:all` first if the repo artifact is stale) |
 | VS Code bundle freshness | `editors/vscode/test/stdio.test.ts` | `npm run vscode:build:only` |
 | Docs tripwires | `docs-table-pipes`, `docs-fences`, `docs-flags`, `readme-permalink`, `docs-examples-figures`, `docs-page-meta`, `playground-examples-rows` | fix the prose from the tool's answer, never the plan to suit the prose; never widen a killed-claim regex; regenerate a permalink with `scripts/gen-permalink.mjs` |
-| Byte-identity digests | `roof-void-byte-identity`, `height-byte-identity`, `iso-byte-identity` (baseline `test/byte-identity-baseline.ts`), `site`, `doors` | a finding to explain before anything is re-measured (see below) |
+| Byte-identity digests | `roof-void-byte-identity`, `height-byte-identity`, `iso-byte-identity` (baseline `test/byte-identity-baseline.ts`), `site`, `doors`; the digests several laws read are in `test/corpus-digests/` | a finding to explain before anything is re-measured (see below) |
 | The weak `keep` law (K1) | `keep-byte-identity` (baseline `test/keep-byte-identity-baseline.ts`) | a finding to explain. A PR that legitimately moves a hashed output and touches no keep code re-takes the whole table with `npx tsx test/keep-weak-law-gen.ts "<why, on which commit>"`, never by hand, and lists the moved files in its commit message (plan-soundness D24) |
 | Work counts | `work-counts` (table `test/tables/work-counts.json`: evaluation steps and drawing units per example and bench plan) | a moved count is an algorithmic change to explain; re-take the table with `npx tsx test/work-counts-gen.ts "<why>"`, never by hand |
 | CLI flag matrix / envelope table | `cli-flag-matrix` (table `test/tables/cli-flags-exercised.ts`), `cli-contract` (table `test/tables/cli-envelopes.json`) | a flag without an exercising test, or an envelope that lost a key, is a finding; add the flag's row (the test that passes it, or a `TODO` with the reason), and regenerate the envelope table with `npx tsx test/cli-envelopes-gen.ts "<why>"` (it refuses to drop a key) |
@@ -162,6 +162,15 @@ re-measure needs"; the file's header keeps only the rules). Anything else is a c
 the test's own `digest()` body verbatim for the baseline. A new height-authoring example goes in
 `AUTHORS_HEIGHT` only. A drawing change moves only the SVG part of a row: prove it by putting the
 old SVG back into the new payload and reproducing the old digest, then re-measure the row.
+
+**One digest, one row.** A digest that several laws assert (the same digest function over the same plan)
+is one row of `test/corpus-digests/`: a file per digest function, a row per plan, its history in the
+comment above it. A law names its rows (`WHOLE.rows([…])`), so an agreed change edits the row and every
+law follows; `npm run digest:preview` lists the lines that hold the moved rows. A plan that `import`s and
+is compiled with no World has its own row (`… (no world)`). A pin only one law holds stays in that law,
+as does one whose payload differs. `test/corpus-digests.test.ts` fails when a law writes a shared digest
+out again, and keeps the blank line between rows that lets two branches move different plans without a
+conflict.
 
 **Re-measuring the handedness baselines** is legitimate only when the instrument changes (the
 handedness key in `src/elements/glyph-chirality.ts`), never because a glyph moved. Read both sides

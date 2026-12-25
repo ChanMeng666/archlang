@@ -100,6 +100,37 @@ export function pinsOf(tree: Tree, file: string): Set<string> {
   return pins;
 }
 
+/** A pin that moved, the lines that hold it (`file:line`) and how many moved rows read it. */
+export interface PinLine {
+  pinned: string;
+  now: string;
+  at: string[];
+  rows: number;
+}
+
+/**
+ * The moved rows by the literal that holds them, in first-moved order. A pin measured as two values (one digest
+ * two different payloads shared) is two entries; a pin in several files names each.
+ */
+export function pinLines(tree: Tree, moved: readonly { file: string; pinned: string; now: string }[]): PinLine[] {
+  const out = new Map<string, PinLine & { files: Set<string> }>();
+  for (const m of moved) {
+    const key = `${m.pinned} ${m.now}`;
+    const entry = out.get(key) ?? { pinned: m.pinned, now: m.now, at: [], rows: 0, files: new Set<string>() };
+    out.set(key, entry);
+    entry.rows++;
+    for (const f of reach(tree, m.file)) if (tree.holders.has(f)) entry.files.add(f);
+  }
+  return [...out.values()].map(({ files, ...l }) => {
+    for (const f of [...files].sort()) {
+      (tree.text.get(f) as string).split("\n").forEach((line, i) => {
+        if (line.includes(l.pinned)) l.at.push(`${f}:${i + 1}`);
+      });
+    }
+    return l;
+  });
+}
+
 /** The digest test files, sorted, each with the pin holders it reaches besides itself. */
 export function digestFiles(tree: Tree): { file: string; via: string[] }[] {
   const out: { file: string; via: string[] }[] = [];
