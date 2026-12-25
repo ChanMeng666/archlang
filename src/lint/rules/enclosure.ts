@@ -1628,7 +1628,9 @@ function scanShortEnds(ctx: LintContext, out: ShortEnd[], pay: (reads: number) =
  * wall's STRAIGHT segments (a curved wall is not a target: its drawn cap and band are not worth
  * approximating, and `examples/hexagon-pavilion`'s spokes, 50 mm from its drum as drawn, stay unjudged).
  * Two walls ending toward each other on one line are one finding. A curved end
- * segment is not judged (no straight line to carry on). Walls are named by kind and the line they
+ * segment is not judged (no straight line to carry on). The walls ahead of each end are found through an
+ * index and counted before they are read ({@link shortEnds}): past the storey's steps or the plan's total the
+ * slits found stand and the walls after them are not judged, which the coverage report says. Walls are named by kind and the line they
  * run on, and the storey on a plan of several; ids are in the hints only.
  */
 export const wallEndShort: LintRule = {
@@ -1812,7 +1814,8 @@ function roofWords(
  * the source writes; the drawing shows it narrower by the walls' caps and bodies. Work is counted
  * before it runs (`openShells`, `MAX_GROSS_AREA_TESTS`); past the count the storey is filed as an
  * `enclosure-budget` skip. The slit scan is not in that count: it is `W_WALL_END_SHORT`'s own
- * work, done once per context and only read here. No machine fix: which wall moves is a design decision.
+ * work, on its own count, done once per context and only read here; where that count stopped it, no gap of
+ * the storey is reported, since one may be a slit. No machine fix: which wall moves is a design decision.
  */
 export const exteriorRingOpen: LintRule = {
   name: "exterior-ring-open",

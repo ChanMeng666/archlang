@@ -2142,6 +2142,8 @@ none, and neither is the edge of a hole where the wall runs away from the line. 
 `describe()` still says `no-closed-exterior-ring`, and no area changes. A budget that runs out
 (`roof-line-budget`, `enclosure-budget`) is a coverage skip, and then no warning is dropped. Where the total of
 the whole plan ran out first (`plan-budget`), the storey's gaps are not reported, since the roof may close them.
+Nor are they where so many walls crowd together that the search for the slits `W_WALL_END_SHORT` reports stopped
+part way (`enclosure-budget` with the cap `point-tests`, or `plan-budget`): a gap could be one of those slits.
 
 **No warning does not mean the storey is closed.** The check pairs the free ends of exterior walls that could
 make a ring. Exterior walls that all lie on one straight line could not, as a lean-to's wall or a boundary wall
