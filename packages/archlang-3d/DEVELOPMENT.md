@@ -59,7 +59,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   from the core's `describe()` (`stepsFacts` in the adapter, asked only for a plan that writes the clause).
 - `src/curves.ts`: arcs to a chord tolerance (default 2 mm).
 - `src/mesh/`: Mesh3D — slab (rooms ∪ wall outline less voids, `slab.ts`, and what of an `outdoor` surface lies over
-  a room of the storey below, `slab-outdoor.ts`; as thick as the storey's
+  a room of the storey right below, `slab-outdoor.ts`, up to the faces of a wall that goes on past it; as thick as the storey's
   `level … slab`, `Level.slab`, else 200 mm ledgered `slab-default-200`), floors, columns, walls
   (body + sill + lintel per opening, meeting vertex to vertex; cut along the edge of the slab above,
   `cutUnder`, so the part under it stops at its underside; `plan-index.ts` spares it the points and edges

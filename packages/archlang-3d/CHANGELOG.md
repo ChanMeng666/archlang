@@ -8,12 +8,16 @@
   rooms, so under an `outdoor` surface there was only its 50 mm and the section drew the room open to the sky. What of
   the surface lies over a room of the storey below now lies on its own storey's slab, as thick as that
   (`slab-under-outdoor`; `slab-under-outdoor-unresolved` where it could not be cut). Over the ground, a courtyard, a
-  void or a roof the plan writes for that lower storey nothing changes.
+  void or a roof the plan writes for that lower storey nothing changes. A chimney or a wall of the storey below whose
+  written height takes it past the terrace stands on as before, and the slab ends at its faces. Only the storey right
+  below is read.
 - A section no longer says that the plan writes no roof over a room whose terrace ends at the faces of the walls round
   it (card RM9.558).
 - The board that closes a wing's eaves over a lower main roof goes on over the main wall, which stops behind it (card
   RM9.558). The end of that wall stood level with the face of the board and showed as a patch in it. Where the wing's
-  own side wall stands in the board, or a door or window crosses it, it stays as it was.
+  own side wall stands in the board, or a door or window crosses it, it stays as it was. In a section or an elevation
+  the main wall under the wing's roof is 25 mm shorter for it, and the board before it is not drawn, as no such board
+  is. `roof-cheek-walls-unresolved` names a roof whose walls were past the limit on the work.
 - A chimney built on an exterior wall, such as a gable, opens the roof (card RM9.321). The house wall owns the side the
   two share, so the chimney was not taken for one and the roof went on through it. The hole follows the chimney's whole
   outside, over the house wall too. It can stand in an inner corner or half on either side of the wall, and is at most

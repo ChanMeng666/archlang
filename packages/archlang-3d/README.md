@@ -217,7 +217,9 @@ With a 2.450 m cellar, a ridge at +8.115 m then reads +5.665 m and eaves at +4.9
 outdoor ground 280 mm below the chosen zero and leaves the zero in place. The 3D preview then lays the
 lawns, paving and fences of that floor on the ground; a `deck`, a `balcony` and a surface whose `steps` have a
 height stay at the floor. Where such a surface lies over a room of the storey below, it stands on its own storey's
-floor slab.
+floor slab, which goes round a chimney or a wall written high enough to pass it. The slab follows the storey right below: a room
+two storeys down, or a chimney that starts there, changes nothing. Known limit: at a free edge the side of
+the surface and the side of the slab lie in one plane in the GLB, so the two can flicker there.
 `site { terrain { tri … } }` lays them on the slope and builds the triangles themselves, open at the
 building. The section, elevation and roof plan do not draw a terrain.
 

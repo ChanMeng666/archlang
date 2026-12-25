@@ -990,8 +990,8 @@ function cheekAt(roof: Roof, dormers: readonly RoofPlane[], others: readonly Roo
 const cheekKey = (a: Pt, b: Pt): string => `${a} ${b}`;
 
 /**
- * What each strip costs the wall it is in, for each it has already: all of them are looked at for each piece of its top.
- * Measured: the allowance goes to about 440 on one wall, which take 5 s.
+ * What each strip costs each piece of the wall it is in, for each it has already: all of them are looked at for each
+ * piece of its top. Measured: the allowance goes to about 440 on a wall of one piece, which take 5 s.
  */
 const STRIP_WORK = 2000;
 
