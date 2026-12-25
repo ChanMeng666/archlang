@@ -18,24 +18,38 @@
  *   up to three decimals of a millimetre, the result is the lattice value nearest the true quotient.
  * - **Out and back is the identity:** `planLen(mmOf(v, u), u) === v` for every lattice value `v`
  *   within the range, whole sixteenths included.
- * - **A cross product is exact only while it fits.** `orient2d` multiplies two differences. On whole
- *   units it is exact across the whole modelling range (ADR 0020). On this lattice each difference
- *   carries 10 more bits, so the products are exact only while `|dx · dy|` stays under
- *   {@link exactProductLimit}: 2³³ square sixteenths, a 147 m by 147 m reach. Past it the computed
- *   sign is still never the opposite of the true one, and a true zero is still computed as zero; the
- *   one failure is a non-zero value computed as zero (three points read as collinear when they are
- *   off by less than the rounding). A predicate that needs more than that must take the `BigInt`
- *   path, as `src/terrain.ts` does for points that are not whole units.
+ * - **A cross product keeps its sign only while it fits.** `orient2d` multiplies two differences. On
+ *   whole units it is exact across the whole modelling range (ADR 0020). On this lattice each
+ *   difference carries 10 more bits, so the two products are exact only while `|dx · dy|` stays under
+ *   2⁵³ over the lattice squared: 2³³ square sixteenths, a 147 m by 147 m reach. A point the compiler
+ *   halves (a centre line, a midpoint) sits on 1/2048, where the limit is 2³¹: 73.6 m by 73.6 m.
+ *   Within the limit the sign is exact; the value is exact too when the difference also fits in 2⁵³
+ *   steps. Past the limit a caller that reads the bare sign never gets the opposite sign and gets
+ *   zero for a true zero, but can get zero for a non-zero value; that needs the point within about
+ *   2⁻⁵² of the span from the line, some 10⁻⁸ mm at the full range, far under half a lattice step. A
+ *   caller that compares the value with a tolerance can be moved either way by the same rounding. A
+ *   predicate that needs more takes the `BigInt` path, as `src/terrain.ts` and
+ *   `src/geometry/min-rect.ts` do.
+ *
+ * **A tolerance never goes through `planLen`.** Anything under half a lattice step, 0.000775 mm,
+ * rounds to 0 there: `planLen(1e-6, SIXTEENTH_INCH)` is 0, and a probe distance or a vertex tolerance
+ * of 0 silently changes a verdict or an area. A tolerance is compared, never added into a coordinate
+ * that is kept, so it needs no lattice: it goes through {@link planTol} (a length) or
+ * {@link planTol2} (an area, such as a bound on a cross product), which convert without rounding and
+ * never return 0 for a non-zero value.
+ *
+ * **Convert once per compile.** A converted constant is a value of the plan: compute it once, where
+ * the plan's unit is known, and pass it in. A conversion written inside a pair loop runs once per
+ * pair.
  *
  * Only `+ − × ÷` and `Math.round`, which ECMA-262 specifies exactly (ADR 0022 § 2), so every engine
  * agrees on every bit.
  */
 
-import { MODEL_RANGE_MM } from "./num-format.js";
-
 /**
  * A plan's unit of length: `num / den` of it make one millimetre. `lattice` is how many steps
- * `planLen` divides one unit into, a power of two, or 0 to convert without rounding.
+ * `planLen` divides one unit into, a power of two, or 0 to convert without rounding. The modelling
+ * range in the unit is `MODEL_RANGE_MM × num / den`; a verdict compares `mmOf(v)` with the range.
  */
 export interface PlanUnit {
   readonly num: number;
@@ -56,14 +70,16 @@ export const SIXTEENTH_INCH: PlanUnit = { num: 80, den: 127, lattice: SIXTEENTH_
  * A millimetre constant in the plan's unit. The identity for {@link MILLIMETRE} (the same double,
  * `-0` and non-finite values included). Otherwise `mm × num / den`, rounded half away from zero to
  * the unit's lattice, so `planLen(-x) === -planLen(x)` and a mirrored plan gets mirrored constants.
+ * Not for a tolerance: a value under half a lattice step comes back 0 (use {@link planTol}).
  */
 export function planLen(mm: number, unit: PlanUnit): number {
   if (unit === MILLIMETRE || (unit.num === unit.den && unit.lattice === 0)) return mm;
-  if (unit.lattice === 0) return (mm * unit.num) / unit.den;
+  if (unit.lattice === 0) return planTol(mm, unit);
   const steps = (Math.abs(mm) * (unit.num * unit.lattice)) / unit.den;
   // Past 2⁵³ a double is already an integer; `Math.round` would add nothing, and NaN stays NaN.
   const rounded = Math.round(steps) / unit.lattice;
-  return mm < 0 ? -rounded : rounded;
+  // Never `-0`: a negative value that rounds to nothing is 0, as `fmt3` prints it.
+  return mm < 0 && rounded !== 0 ? -rounded : rounded;
 }
 
 /** A number of the plan, in millimetres. The identity for {@link MILLIMETRE}; else `v × den / num`. */
@@ -78,18 +94,17 @@ export function mm2Of(area: number, unit: PlanUnit): number {
   return (area * (unit.den * unit.den)) / (unit.num * unit.num);
 }
 
-/** The modelling range (`MODEL_RANGE_MM`) in the plan's unit, unrounded: compare `mmOf(v)` with the
- *  range itself where a verdict is needed; this is for stating bounds. */
-export function modelRange(unit: PlanUnit): number {
-  return (MODEL_RANGE_MM * unit.num) / unit.den;
+/**
+ * A millimetre tolerance in the plan's unit, unrounded: `mm × num / den`. For a value that is only
+ * compared (a vertex tolerance, a probe distance, a slack), where {@link planLen} would return 0.
+ */
+export function planTol(mm: number, unit: PlanUnit): number {
+  if (unit === MILLIMETRE || unit.num === unit.den) return mm;
+  return (mm * unit.num) / unit.den;
 }
 
-/**
- * The largest `|dx · dy|`, in square units, for which a product of two differences of lattice values
- * is exact in a double: 2⁵³ over the lattice squared. For whole units that is 2⁵³; for
- * {@link SIXTEENTH_INCH} it is 2³³.
- */
-export function exactProductLimit(unit: PlanUnit): number {
-  const steps = unit.lattice === 0 ? 1 : unit.lattice;
-  return 2 ** 53 / (steps * steps);
+/** A square-millimetre tolerance in the plan's square unit, unrounded: {@link planTol} twice. */
+export function planTol2(mm2: number, unit: PlanUnit): number {
+  if (unit === MILLIMETRE || unit.num === unit.den) return mm2;
+  return (mm2 * (unit.num * unit.num)) / (unit.den * unit.den);
 }

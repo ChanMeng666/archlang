@@ -21,7 +21,8 @@
  * - `ratio`: an operand of `*`, `/`, `%` or `**`. A product's literal factor is dimensionless unless
  *   it is a unit conversion, which is the next class.
  * - `angle`: 45, 90, 180, 270 or 360 anywhere else.
- * - `count`: 1 or 2 beside `+`, `-` or a comparison (`i + 1`, `length > 1`).
+ * - `count`: 1 or 2 beside `+` or `-` (`i + 1`), or compared with a `.length` or a `.size`. A 1 or 2
+ *   compared with anything else is a `candidate`: `ox > 1` is a 1 mm threshold.
  *
  * Carries a unit, or may:
  * - `named-length`: under a name that says millimetres ({@link LENGTH_NAME}). A length by declaration.
@@ -33,9 +34,14 @@
  * - `candidate`: everything else. Somebody has to read it. Split by where it stands: `additive`,
  *   `comparison`, `argument`, `initializer`, `array`, `property`, `other`.
  *
- * The rules read syntax, so they are a first sort and can be wrong both ways: a ratio written as an
- * initializer is a `candidate`, and a length multiplied by a literal count hides a length-typed
- * expression behind a `ratio`. The counts bound the reading work from above; they do not replace it.
+ * The rules read syntax, so they are a first sort and are wrong both ways. The "to read" total is
+ * therefore not an upper bound on the lengths, and the unit-free classes are not proven free:
+ * - a ratio written as an initializer is a `candidate` (too many);
+ * - a length multiplied by a literal count hides a length-typed expression behind a `ratio`;
+ * - `x + 1` and `x - 2` are `count` even where the 1 or 2 is a millimetre;
+ * - a name decides before the position does, so a length under a name that says limit or count is
+ *   `named-other`. `MAX_` alone is not such a name (`MAX_HEIGHT` is 100,000 mm).
+ * The conversion step samples the unit-free classes file by file; it does not skip them.
  *
  * Run: `npx tsx scripts/unit-seam-inventory.ts [--json] [--files] [path …]` (default `src`).
  * `--files` adds a per-file table; `--json` prints every literal. Exit 0, or 3 on a bad argument.
@@ -93,9 +99,9 @@ export const UNIT_FREE: readonly LiteralClass[] = [
 export const LENGTH_NAME = /(?:_MM(?:_|$)|[a-z0-9]Mm(?:[A-Z]|$)|^mm$|^Mm)/;
 /** A name that says an area: `MIN_AREA_M2`, `areaMm2`, `SQM`. */
 export const AREA_NAME = /(?:MM2|Mm2|_M2(?:_|$)|[a-z0-9]M2(?:[A-Z]|$)|AREA|Area|SQM|Sqm)/;
-/** A name that says angle, ratio, count or budget. */
+/** A name that says angle, ratio, count or budget. `MAX_` alone does not: `MAX_HEIGHT` is a length. */
 export const OTHER_NAME =
-  /(?:DEG|Deg|ANGLE|Angle|RAD(?:_|$)|RATIO|Ratio|FACTOR|Factor|FRAC|Frac|PCT|Pct|PERCENT|COUNT|Count|STEPS|Steps|LIMIT|Limit|BUDGET|Budget|MAX_|OPACITY|Opacity|WEIGHT|Weight|INDEX|Index|DIGITS|Digits|PRECISION|PLACES)/;
+  /(?:DEG|Deg|ANGLE|Angle|RAD(?:_|$)|RATIO|Ratio|FACTOR|Factor|FRAC|Frac|PCT|Pct|PERCENT|COUNT|Count|STEPS|Steps|LIMIT|Limit|BUDGET|Budget|OPACITY|Opacity|WEIGHT|Weight|INDEX|Index|DIGITS|Digits|PRECISION|PLACES)/;
 
 /** Methods whose numeric arguments are positions or counts. */
 export const INDEX_CALLEES: ReadonlySet<string> = new Set([
@@ -272,7 +278,14 @@ function classify(n: ts.NumericLiteral): Pick<LiteralSite, "cls" | "context" | "
   const comparison = op !== undefined && COMPARISON.has(op);
   if ((additive || comparison) && magnitude < 0.01) return done("epsilon");
   if (ANGLES.has(magnitude)) return done("angle");
-  if ((additive || comparison) && (magnitude === 1 || magnitude === 2)) return done("count");
+  if (magnitude === 1 || magnitude === 2) {
+    if (additive) return done("count");
+    if (comparison && ts.isBinaryExpression(parent)) {
+      const other = parent.left === top ? parent.right : parent.left;
+      if (ts.isPropertyAccessExpression(other) && (other.name.text === "length" || other.name.text === "size"))
+        return done("count");
+    }
+  }
 
   const context: CandidateContext = additive
     ? "additive"

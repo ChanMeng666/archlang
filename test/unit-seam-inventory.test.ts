@@ -22,7 +22,8 @@ const tolMm = 0.5;
 const GAPS_MM = { door: 900, window: [600, 1200] };
 const MIN_AREA_M2 = 6.5;
 const SWEEP_DEG = 135;
-const MAX_ROOMS = 5000;
+const ROOM_LIMIT = 5000;
+const MAX_HEIGHT = 100_000;
 export function f(xs: number[], w: number, at = 7): number {
   const first = xs[4] ?? 0;
   const label = w.toFixed(3);
@@ -35,11 +36,13 @@ export function f(xs: number[], w: number, at = 7): number {
   const near = Math.abs(w - first) < 1e-9;
   const offset = w + 300;
   const wide = w >= 1500;
+  const overlaps = w > 2;
+  const several = xs.length > 2;
   const padded = pad(w, 40);
   const depth = 610;
   const table = [450, 550];
   const box = { depth: 380 };
-  return -(w > 0 ? 75 : 0) + offset + (wide ? half : metres) + squareMetres + turned + next + padded + depth + (near ? 0 : 0);
+  return -(w > 0 ? 75 : 0) + offset + (wide ? half : metres) + squareMetres + turned + next + padded + depth + (near && overlaps && several ? 0 : 0) + MAX_HEIGHT;
 }
 `;
 
@@ -89,6 +92,8 @@ suite("unit-seam inventory: each rule, by one literal", () => {
     ["40", "argument"],
     ["610", "initializer"],
     ["7", "initializer"],
+    ["100_000", "initializer"], // `MAX_` alone does not make a name unit-free
+
     ["450", "array"],
     ["380", "property"],
     ["75", "other"],
@@ -96,6 +101,14 @@ suite("unit-seam inventory: each rule, by one literal", () => {
     const s = one(text);
     expect(s.cls).toBe("candidate");
     expect(s.context).toBe(context);
+  });
+
+  it("a 1 or 2 is a count beside + or a .length, and a candidate when compared with anything else", () => {
+    const twos = sites.filter((s) => s.text === "2");
+    expect(twos.map((s) => [s.cls, s.context])).toEqual([
+      ["candidate", "comparison"],
+      ["count", undefined],
+    ]);
   });
 
   it("names the declaration a named class was read from, through a table", () => {

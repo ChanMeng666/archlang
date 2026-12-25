@@ -6,14 +6,17 @@
 
 import { describe as suite, expect, it } from "vitest";
 import { MODEL_RANGE_MM } from "../src/num-format.js";
+import type { DoorSwing } from "../src/geometry.js";
+import { cross3 } from "../src/geometry/polygon.js";
+import { swingsCollide } from "../src/geometry/swing-overlap.js";
 import {
-  exactProductLimit,
   MILLIMETRE,
   mm2Of,
   mmOf,
-  modelRange,
   planLen,
   type PlanUnit,
+  planTol,
+  planTol2,
   SIXTEENTH_INCH,
   SIXTEENTH_LATTICE,
 } from "../src/plan-units.js";
@@ -31,8 +34,7 @@ function rng(seed: number): () => number {
 }
 
 const U = SIXTEENTH_INCH;
-/** The range in lattice steps: every coordinate of an imperial plan is an integer below this, over 1024. */
-const RANGE_STEPS = Math.floor(modelRange(U) * SIXTEENTH_LATTICE);
+
 const int = (r: () => number, max: number): number => Math.floor(r() * (max + 1));
 const signed = (r: () => number, max: number): number => int(r, 2 * max) - max;
 const sign = (v: number | bigint): number => (v > 0 ? 1 : v < 0 ? -1 : 0);
@@ -44,9 +46,16 @@ function nearestSteps(thousandths: number): number {
   return Number((2n * num + den) / (2n * den));
 }
 
-/** `orient2d` as the compiler writes it: plain doubles. */
+/** The modelling range in a unit, unrounded. */
+const modelRange = (unit: PlanUnit): number => (MODEL_RANGE_MM * unit.num) / unit.den;
+/** The largest `|dx · dy|`, in square units, whose product of two differences of values on `1 / steps` is exact. */
+const exactProductLimit = (steps: number): number => 2 ** 53 / (steps * steps);
+
+/** `orient2d` as the compiler writes it: `cross3` of `src/geometry/polygon.ts`, on plain doubles. */
 const orient = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number): number =>
-  (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+  cross3({ x: ax, y: ay }, { x: bx, y: by }, { x: cx, y: cy });
+const RANGE_STEPS = Math.floor(modelRange(U) * SIXTEENTH_LATTICE);
+
 /** The same on the integer step counts, exactly. */
 const orientExact = (p: readonly number[]): bigint => {
   const [ax, ay, bx, by, cx, cy] = p.map(BigInt) as [bigint, bigint, bigint, bigint, bigint, bigint];
@@ -159,13 +168,13 @@ suite("plan units: out to millimetres and back", () => {
     expect(wrong).toBe(0);
   });
 
-  it("mmOf of a whole sixteenth is the double nearest n × 127 / 80", () => {
+  it("mmOf of a whole sixteenth is n × 127, an exact integer, divided once: the double nearest the true millimetres", () => {
     const r = rng(5);
     for (let i = 0; i < 20_000; i++) {
       const n = int(r, Math.floor(modelRange(U)));
-      // n × 127 is an integer under 2⁵³, and 1/80 of it has at most four decimals: compare as text.
-      const exact = (BigInt(n) * 127n * 10000n) / 80n;
-      expect(Math.round(mmOf(n, U) * 10000)).toBe(Number(exact));
+      // The product is under 2⁵³, so it is exact, and IEEE division rounds the one quotient correctly.
+      expect(BigInt(n * 127)).toBe(BigInt(n) * 127n);
+      expect(mmOf(n, U)).toBe(Number(BigInt(n) * 127n) / 80);
     }
   });
 
@@ -215,41 +224,77 @@ suite("plan units: sums on the lattice", () => {
 
 suite("plan units: orient2d on the lattice", () => {
   const LIMIT_STEPS = 2 ** 53;
-  const asUnits = (p: readonly number[]): [number, number, number, number, number, number] =>
-    p.map((s) => s / SIXTEENTH_LATTICE) as [number, number, number, number, number, number];
+  type Six = [number, number, number, number, number, number];
+  const asUnits = (p: readonly number[], steps = SIXTEENTH_LATTICE): Six => p.map((s) => s / steps) as Six;
 
-  it("the limit is 2⁵³ on whole units and 2³³ square sixteenths on the lattice: a 147 m square", () => {
-    expect(exactProductLimit(MILLIMETRE)).toBe(2 ** 53);
-    expect(exactProductLimit(U)).toBe(2 ** 33);
-    const sideMm = mmOf(Math.sqrt(exactProductLimit(U)), U);
-    expect(sideMm).toBeGreaterThan(147_000);
-    expect(sideMm).toBeLessThan(147_200);
+  it("the limit is 2⁵³ on whole units, 2³³ square sixteenths on the lattice (147 m) and 2³¹ on halved points (73.6 m)", () => {
+    expect(exactProductLimit(1)).toBe(2 ** 53);
+    expect(exactProductLimit(SIXTEENTH_LATTICE)).toBe(2 ** 33);
+    expect(exactProductLimit(2 * SIXTEENTH_LATTICE)).toBe(2 ** 31);
+    const sideMm = (steps: number): number => mmOf(Math.sqrt(exactProductLimit(steps)), U);
+    expect(sideMm(SIXTEENTH_LATTICE)).toBeGreaterThan(147_000);
+    expect(sideMm(SIXTEENTH_LATTICE)).toBeLessThan(147_200);
+    expect(sideMm(2 * SIXTEENTH_LATTICE)).toBeGreaterThan(73_500);
+    expect(sideMm(2 * SIXTEENTH_LATTICE)).toBeLessThan(73_600);
   });
 
-  it("whole sixteenths: exact across the whole modelling range (ADR 0020's bound carries over)", () => {
+  it("whole sixteenths: the value is exact across the whole modelling range (ADR 0020's bound carries over)", () => {
     const r = rng(7);
     const R = Math.floor(modelRange(U));
     for (let i = 0; i < 100_000; i++) {
       const p = Array.from({ length: 6 }, () => signed(r, R));
-      expect(BigInt(orient(...(p as [number, number, number, number, number, number])))).toBe(orientExact(p));
+      expect(BigInt(orient(...(p as Six)))).toBe(orientExact(p));
     }
   });
 
-  it("lattice points: exact whenever both products stay within the limit, at any position in the range", () => {
-    const r = rng(8);
-    let tried = 0;
-    while (tried < 100_000) {
-      // A triangle of reach up to 2²⁶ steps (64,000 sixteenths, 101 m) anywhere in the range.
-      const reach = 2 ** (4 + int(r, 22));
-      const ox = signed(r, RANGE_STEPS - reach);
-      const oy = signed(r, RANGE_STEPS - reach);
-      const p = [ox, oy, ox + signed(r, reach), oy + signed(r, reach), ox + signed(r, reach), oy + signed(r, reach)];
-      const [ax, ay, bx, by, cx, cy] = p as [number, number, number, number, number, number];
-      if (Math.abs((bx - ax) * (cy - ay)) > LIMIT_STEPS || Math.abs((by - ay) * (cx - ax)) > LIMIT_STEPS) continue;
-      tried++;
-      // The float result, in square units, times 1024² is the exact integer determinant.
-      expect(BigInt(orient(...asUnits(p)) * SIXTEENTH_LATTICE * SIXTEENTH_LATTICE)).toBe(orientExact(p));
-    }
+  it.each([
+    ["lattice points", SIXTEENTH_LATTICE],
+    ["halved lattice points (1/2048)", 2 * SIXTEENTH_LATTICE],
+  ] as const)(
+    "%s: while both products fit the sign is exact, and the value too when the difference fits",
+    (_, steps) => {
+      const r = rng(8);
+      const range = Math.floor(modelRange(U) * steps);
+      let tried = 0;
+      let nearLimit = 0;
+      let valueChecked = 0;
+      while (tried < 100_000) {
+        // A triangle of reach up to 2²⁷ steps anywhere in the range: products up to 2⁵⁴, so the filter bites.
+        const reach = 2 ** (4 + int(r, 23));
+        const ox = signed(r, range - reach);
+        const oy = signed(r, range - reach);
+        const p = [ox, oy, ox + signed(r, reach), oy + signed(r, reach), ox + signed(r, reach), oy + signed(r, reach)];
+        const [ax, ay, bx, by, cx, cy] = p as Six;
+        const p1 = Math.abs((bx - ax) * (cy - ay));
+        const p2 = Math.abs((by - ay) * (cx - ax));
+        if (p1 > LIMIT_STEPS || p2 > LIMIT_STEPS) continue;
+        tried++;
+        if (Math.max(p1, p2) > 2 ** 52) nearLimit++;
+        const exact = orientExact(p);
+        const got = orient(...asUnits(p, steps)) * steps * steps;
+        expect(sign(got)).toBe(sign(exact));
+        if (exact <= BigInt(LIMIT_STEPS) && exact >= -BigInt(LIMIT_STEPS)) {
+          valueChecked++;
+          expect(BigInt(got)).toBe(exact);
+        }
+      }
+      // The last binade under the limit was sampled, and so was the value law.
+      expect(nearLimit).toBeGreaterThan(100);
+      expect(valueChecked).toBeGreaterThan(90_000);
+    },
+  );
+
+  it("within the limit the value can still be inexact when the difference does not fit: the sign holds", () => {
+    // b = (a, −(a − 2)), c = (a + 1, a) with a just under √2⁵³: both products fit, and their sum
+    // 2a² − a − 2 is odd and above 2⁵³, so no double holds it.
+    const a = 94_906_265;
+    const p = [0, 0, a, -(a - 2), a + 1, a];
+    const exact = orientExact(p);
+    expect(a * a).toBeLessThan(LIMIT_STEPS);
+    expect(exact).toBe(2n * BigInt(a) * BigInt(a) - BigInt(a) - 2n);
+    expect(exact > BigInt(LIMIT_STEPS)).toBe(true);
+    expect(BigInt(orient(...asUnits(p)) * SIXTEENTH_LATTICE * SIXTEENTH_LATTICE)).not.toBe(exact);
+    expect(sign(orient(...asUnits(p)))).toBe(sign(exact));
   });
 
   it("past the limit a non-zero value can be computed as zero: the pinned counterexample, inside the range", () => {
@@ -259,9 +304,11 @@ suite("plan units: orient2d on the lattice", () => {
     expect(orientExact(p)).toBe(1n);
     expect(Math.max(...p)).toBeLessThanOrEqual(RANGE_STEPS);
     expect(orient(...asUnits(p))).toBe(0);
+    // How far c is from the line a–b: one step² over |b|, about 4 × 10⁻¹¹ of a step. Nothing a plan measures.
+    expect(1 / Math.hypot(k + 1, k)).toBeLessThan(1e-10);
   });
 
-  it("past the limit the sign is never the opposite, and a true zero is always zero", () => {
+  it("past the limit a bare sign is never the opposite, and a true zero is always zero", () => {
     const r = rng(9);
     let falseZero = 0;
     for (let i = 0; i < 200_000; i++) {
@@ -282,6 +329,83 @@ suite("plan units: orient2d on the lattice", () => {
     // The failure is real on this family, so the two assertions above were exercised.
     expect(falseZero).toBeGreaterThan(0);
   });
+
+  it("past the limit a caller that compares with a tolerance can be moved either way", () => {
+    // The counterexample's true value is 1 step²; a caller asking `> 0.5` gets false for a true yes,
+    // and one asking `< 0.5` gets true for a true no. So "one-sided" holds for the bare sign only.
+    const k = 2 ** 34;
+    const got = orient(...asUnits([0, 0, k + 1, k, k + 2, k + 1])) * SIXTEENTH_LATTICE * SIXTEENTH_LATTICE;
+    expect(got > 0.5).toBe(false);
+    expect(got < 0.5).toBe(true);
+  });
+});
+
+suite("plan units: a tolerance does not go through the lattice", () => {
+  it("the known limit: planLen turns anything under half a step into 0, in both signs", () => {
+    expect(planLen(1e-6, U)).toBe(0);
+    expect(planLen(1e-4, U)).toBe(0);
+    expect(planLen(-1e-4, U)).toBe(0);
+    expect(planLen(0.00077, U)).toBe(0);
+    expect(planLen(0.00078, U)).toBe(1 / SIXTEENTH_LATTICE);
+  });
+
+  it("planTol and planTol2 convert without rounding and never return 0 for a non-zero value", () => {
+    for (const mm of [1e-9, 1e-6, 1e-4, 1e-3, 0.5, -1e-6]) {
+      expect(planTol(mm, U)).toBe((mm * 80) / 127);
+      expect(planTol(mm, U)).not.toBe(0);
+      expect(planTol2(mm, U)).toBe((mm * 6400) / 16129);
+      expect(planTol2(mm, U)).not.toBe(0);
+      expect(Object.is(planTol(mm, MILLIMETRE), mm)).toBe(true);
+      expect(Object.is(planTol2(mm, MILLIMETRE), mm)).toBe(true);
+    }
+    expect(mmOf(planTol(1e-6, U), U)).toBeCloseTo(1e-6, 20);
+    expect(mm2Of(planTol2(1e-6, U), U)).toBeCloseTo(1e-6, 20);
+  });
+});
+
+suite("plan units: the door-swing test on lattice coordinates", () => {
+  /**
+   * Two quarter-discs of radius R on one wall line, hinged at x = 0 and x = 2R + gap, opening the
+   * same way, so they face each other across x = R: a gap of one lattice step is clear, a single
+   * point of contact is clear, and an overlap of one step collides (ADR 0022 § 1). On axis-aligned
+   * geometry the test only adds and subtracts coordinates, which is exact on the lattice.
+   */
+  const pair = (ox: number, oy: number, R: number, gap: number): [DoorSwing, DoorSwing] => [
+    { hinge: { x: ox, y: oy }, farJamb: { x: ox + R, y: oy }, leafEnd: { x: ox, y: oy + R }, radius: R, sweep: 0 },
+    {
+      hinge: { x: ox + 2 * R + gap, y: oy },
+      farJamb: { x: ox + R + gap, y: oy },
+      leafEnd: { x: ox + 2 * R + gap, y: oy + R },
+      radius: R,
+      sweep: 1,
+    },
+  ];
+  const step = 1 / SIXTEENTH_LATTICE;
+
+  it("reads one lattice step of gap, contact and overlap the same at every position in the range", () => {
+    const r = rng(11);
+    // A 900 mm leaf, and one with a lattice fraction in its radius.
+    for (const R of [planLen(900, U), planLen(826, U) + step / 2]) {
+      const far = Math.floor(modelRange(U)) - 3 * Math.ceil(R);
+      const origins: [number, number][] = [
+        [0, 0],
+        [far, far],
+        [-far, -far],
+        [far, -far],
+      ];
+      for (let i = 0; i < 2_000; i++)
+        origins.push([signed(r, far * SIXTEENTH_LATTICE) * step, signed(r, far * SIXTEENTH_LATTICE) * step]);
+      for (const [ox, oy] of origins) {
+        const verdict = (gap: number): boolean[] => {
+          const [a, b] = pair(ox, oy, R, gap);
+          return [swingsCollide(a, b, 0), swingsCollide(b, a, 0)];
+        };
+        expect(verdict(step), `gap at ${ox},${oy}`).toEqual([false, false]);
+        expect(verdict(0), `contact at ${ox},${oy}`).toEqual([false, false]);
+        expect(verdict(-step), `overlap at ${ox},${oy}`).toEqual([true, true]);
+      }
+    }
+  });
 });
 
 suite("plan units: a power-of-two test unit converts without rounding", () => {
@@ -301,5 +425,17 @@ suite("plan units: a power-of-two test unit converts without rounding", () => {
     expect(planLen(planLen(300, QUARTER), QUARTER)).toBe(4800);
     expect(mmOf(planLen(planLen(300, QUARTER), QUARTER), QUARTER)).not.toBe(300);
     expect(mmOf(300, QUARTER)).not.toBe(300);
+  });
+
+  it("a second test unit with a lattice catches what the first cannot: a small tolerance sent through planLen", () => {
+    // Without a lattice a mis-routed tolerance converts exactly and no output moves. With one it is 0.
+    const COARSE: PlanUnit = { num: 4, den: 1, lattice: 1 };
+    expect(planLen(1e-4, QUARTER)).toBe(4e-4);
+    expect(planLen(1e-4, COARSE)).toBe(0);
+    expect(planLen(0.1, COARSE)).toBe(0);
+    expect(planTol(1e-4, COARSE)).toBe(4e-4);
+    // A length on the unit's lattice still converts exactly, so the scaled plan stays comparable.
+    expect(planLen(200, COARSE)).toBe(800);
+    expect(mmOf(planLen(200.25, COARSE), COARSE)).toBe(200.25);
   });
 });

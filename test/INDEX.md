@@ -577,7 +577,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/plan-json-uses-roundtrip.test.ts` — A room's uses survive a Plan JSON round trip (checker-reach CR2 group B). Imports `src/cli/io.ts`, `src/index.ts`.
 - `test/plan-json.test.ts` — plan-json — round-trip byte-identity (SVG); plan-json — derived furniture positions; plan-json — planToJson projection & enrichments; plan-json — `dims auto` is… Imports `src/ast.ts`, `src/index.ts`, `test/helpers/corpus.ts`, `test/tables/plan-json-gaps.ts`, `test/tables/walls-from-rooms-plans.ts`.
 - `test/plan-schema-drift.test.ts` — plan.schema.json drift.
-- `test/plan-units.test.ts` — The laws of the unit seam (`src/plan-units.ts`), each against integer arithmetic in `BigInt`, never against a second float computation. Imports `src/num-format.ts`, `src/plan-units.ts`.
+- `test/plan-units.test.ts` — The laws of the unit seam (`src/plan-units.ts`), each against integer arithmetic in `BigInt`, never against a second float computation. Imports `src/geometry.ts`, `src/geometry/polygon.ts`, `src/geometry/swing-overlap.ts`, `src/num-format.ts`, `src/plan-units.ts`.
 - `test/playground-example-image.test.ts` — The playground's Embed → Markdown snippet points an unedited example at the docs gallery's drawing: `https://archlang.uk/examples/<name>.svg`, or one storey's `<name>.L<n>.svg`. Imports `src/cli/io.ts`, `src/index.ts`, `test/helpers/corpus.ts`.
 - `test/playground-examples-rows.test.ts` — The playground's example table — welded to `examples/` in BOTH directions. Imports `src/index.ts`, `test/helpers/corpus.ts`.
 - `test/playwright-flaky.test.ts` — findFlaky; main.
