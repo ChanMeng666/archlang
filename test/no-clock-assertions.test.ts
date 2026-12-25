@@ -76,6 +76,8 @@ function argText(text: string, open: number): string {
  * as a clock. The guard is a tripwire for the direct forms, not a proof.
  */
 function clockAssertions(text: string): number[] {
+  // Without a clock read there is neither a direct hit nor a captured name; almost every file ends here.
+  if (!CLOCK_CALL.test(text)) return [];
   const lines = text.split("\n");
   const hits = new Set<number>();
   const captured: { name: string; line: number }[] = [];

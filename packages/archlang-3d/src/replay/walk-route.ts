@@ -1,5 +1,6 @@
 /** A bounded, resumable A* search over walkable floor samples and real stair flights. */
 import type { WalkFloor, WalkPose } from "./walk.js";
+import { pushAll } from "../many.js";
 
 const STEP = 60;
 const LIMIT = 60000;
@@ -85,7 +86,7 @@ function pathOf(end: Node, floors: Map<number, WalkFloor>) {
   for (let i = 0; i < chain.length - 1; ) {
     const next = chain[i + 1]!;
     if (next.edge) {
-      points.push(...next.edge.slice(1));
+      pushAll(points, next.edge.slice(1));
       i++;
       continue;
     }

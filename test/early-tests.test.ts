@@ -79,8 +79,11 @@ const repo = template(() => {
 });
 
 describe("the tests an ordinary PR runs on Windows", () => {
-  const pick = (changed: string[], files = FILES, durations = {}, max?: number) =>
-    early.windowsTests(ROOT, changed, files, durations, max) as {
+  // Every pick reads each file of its list. What it says of a changed test follows from that test and its helpers,
+  // so the other thousand tests are left out here. The read-only guards below read every root test, by the same walk.
+  const HELPERS = FILES.filter((f) => f.startsWith("test/helpers/"));
+  const pick = (changed: string[], durations = {}, max?: number) =>
+    early.windowsTests(ROOT, changed, [...HELPERS, ...changed], durations, max) as {
       picked: { file: string; why: string }[];
       cut: string[];
     };
@@ -119,14 +122,16 @@ describe("the tests an ordinary PR runs on Windows", () => {
   it("stays within its seconds, cheapest first, and always runs one", () => {
     const [a, b, c] = ["test/dist-lock.test.ts", "test/merge-train.test.ts", "test/sync-main.test.ts"] as const;
     const secs = { [a]: 400, [b]: 500, [c]: 20 };
-    expect(pick([a, b, c], FILES, secs)).toMatchObject({ picked: [{ file: c }], cut: [a, b] });
-    expect(pick([a, b], FILES, secs)).toMatchObject({ picked: [{ file: a }], cut: [b] });
-    expect(pick([a, b, c], FILES, secs, 1000).cut).toEqual([]);
+    expect(pick([a, b, c], secs)).toMatchObject({ picked: [{ file: c }], cut: [a, b] });
+    expect(pick([a, b], secs)).toMatchObject({ picked: [{ file: a }], cut: [b] });
+    expect(pick([a, b, c], secs, 1000).cut).toEqual([]);
   });
 });
 
 describe("the read-only guards", () => {
-  const guards = (early.readOnlyGuards(ROOT, FILES) as { file: string }[]).map((g) => g.file);
+  // Read once for the cases below: the pass reads every test.
+  const found = early.readOnlyGuards(ROOT, FILES) as { file: string; secs: number | null }[];
+  const guards = found.map((g) => g.file);
 
   it("holds the two whose failure first showed on a train, and no test that is slow or compiles", () => {
     expect(guards).toContain("test/ci-proven.test.ts");
@@ -148,11 +153,7 @@ describe("the read-only guards", () => {
   }, 30_000);
 
   it("stays an early check: under a minute and a half of recorded seconds on one worker", () => {
-    const secs = (early.readOnlyGuards(ROOT, FILES) as { secs: number | null }[]).reduce(
-      (s, g) => s + (g.secs ?? 1),
-      0,
-    );
-    expect(secs).toBeLessThan(90);
+    expect(found.reduce((s, g) => s + (g.secs ?? 1), 0)).toBeLessThan(90);
   });
 
   const failure = (file: string): Failure => ({ file, test: "t", message: "m", diff: "" });

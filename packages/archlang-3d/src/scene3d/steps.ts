@@ -4,12 +4,13 @@
  * A leaf with no core value import. The heights are the core's (`OutdoorSteps.drop`); nothing here works one out.
  */
 import type { Outdoor, OutdoorSteps, Polygon, Um } from "./types.js";
+import { maxOf, minOf } from "../many.js";
 
 /** The strip from `near` to `far` (µm) out from the side of `surface` the steps leave, over its full width. */
 function strip(surface: Polygon, side: OutdoorSteps["side"], near: Um, far: Um): Polygon {
   const xs = surface.outer.map((p) => p[0]);
   const ys = surface.outer.map((p) => p[1]);
-  let [x0, y0, x1, y1] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  let [x0, y0, x1, y1] = [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)];
   if (side === "left") [x0, x1] = [x0 - far, x0 - near];
   else if (side === "right") [x0, x1] = [x1 + near, x1 + far];
   else if (side === "top") [y0, y1] = [y0 - far, y0 - near];
@@ -39,7 +40,7 @@ export function withFlight(surface: Polygon, s: OutdoorSteps): Polygon {
   const all = [...surface.outer, ...flightPlan(surface, s).outer];
   const xs = all.map((p) => p[0]);
   const ys = all.map((p) => p[1]);
-  const [x0, y0, x1, y1] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  const [x0, y0, x1, y1] = [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)];
   return {
     outer: [
       [x0, y0],

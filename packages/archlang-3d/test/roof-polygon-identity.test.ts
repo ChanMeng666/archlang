@@ -14,6 +14,13 @@
  * opening of the slab above instead of in the slab. Putting back the old railings, those of the voids beside them
  * and their `void-rail-trimmed-at-stair` rows gives the old values.
  *
+ * RM9.559 (coordinator's approval, 2026-12-25): only ferry-terminal moves (was 19705f7a). Its quay stair is a dog-leg,
+ * whose upper flight now has a balustrade on its inner side: 14 solids. The last post of the void's railing beside that
+ * flight's head newel stands 5.5 mm further back, with the lower rail and balusters up to it. Two ledger rows are new,
+ * one `stair-balustrade-over-flight` and one `void-rail-trimmed-at-stair`. Taking those four away gives the old value.
+ *
+ * RM9.547: shared-grid gains one ledger row, `roof-over-no-room`; without it the value is the old one. No node changes.
+ *
  * An edited plan: take its value again from the code before the change. An intended change of the mesh: first check
  * that the old code still gives these, name the plans that moved and why, then take them from the new code. A new plan
  * need not be added.
@@ -28,8 +35,8 @@ import { PIN_TOOL } from "./pins.js";
 
 const BEFORE: Readonly<Record<string, string>> = {
   "examples/garden-house.arch": "57cdd473c80e04812272541c12dce596b51b2b45f9fc2b307c8c4ece0aa8ba03",
-  "examples/hillside-villa.arch": "2e07bd4d14d0ae0c5158bdfefaa4c1922ca3ad850d5f206fe38e8996b29e9393",
-  "examples/showcase/ferry-terminal.arch": "19705f7a24ec4a86a91932d4f25c453dc60d3d60e7c990441ea625562dd6d751",
+  "examples/hillside-villa.arch": "fccedc95acbe9e64a522443cff0410ae200e76c2c09c0558274931c117432297", // RM9.520: window_10 moves 28.3 mm onto its arc (was 2e07bd4d)
+  "examples/showcase/ferry-terminal.arch": "f8aa42e82b9bf45b6fb74bd8f5f7a23b665ae4f2e74c2cfc2712220ce9eb6bd4",
   "examples/showcase/library-pavilion.arch": "faaa0b0cbcfb75423ce63c817ae77528047090dfb34222ba9c13db65bc0118ba",
   "examples/showcase/riverside-house.arch": "8e0a727eedacf2f7fe83f9d73b90dd3d01f6584755928c106a2c2883a063e9d4",
   "examples/showcase/row-houses.arch": "6f0ead33a7d2ce788d39419ee3820ca92b2e646531d992fccd496b9db263ecfd",
@@ -75,7 +82,7 @@ const BEFORE: Readonly<Record<string, string>> = {
   "test/fixtures/roof-planes/measured-living-room.arch":
     "e67f3d64f629dcf637fc01e06849464faf49eb1afcad02be64fabf7f11a11aea",
   "test/fixtures/section/marks.arch": "ade5c21a8af16b87d09357159131638dadd567b1bc18526825e7d6179f9e5c10",
-  "test/fixtures/shared-grid/shared-grid.arch": "f9a86cf4f61102d5717a7c2a2ab267ac8b8a79ad12c9ee927b072f9f6a32f3aa",
+  "test/fixtures/shared-grid/shared-grid.arch": "af0642db735c3de6c07726841a6fa5563806ac6a88edda39fc6f9758fca65b63",
   "test/fixtures/slab-clear/levels.arch": "d9d6a53ff6c47275a670799ac80e88e37f15f6facdc137035d1594ffc96ce106",
   "test/fixtures/storeys-eaves-overflow.arch": "731dcaec6ac6477fe6b85d854cf6ae6412e4343d09864d6aadb26a515e2ea8f3",
   "test/keep-corpus/paper.arch": "4574c7249a0a4cebb52c244bf3623749adf7b224086cff6a9bafaa9a9e469e9f",

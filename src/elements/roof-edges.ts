@@ -54,10 +54,79 @@ export interface WallRuns {
 }
 
 /**
- * Read straight runs on the resolved wall, before the three different offsets.
- * Use each snapped coordinate's shortest round-trip decimal, scaled to a common
- * power of ten. The determinant then has an exact sign, even at a very shallow
- * inward corner. Decimal exponents are bounded by the finite Number range.
+ * A point with a fractional coordinate is on the line through its two neighbours when it lies within
+ * 2⁻⁴⁹ of the three points' largest coordinate (at least 1 mm) of it: `10000/3` is not a decimal, so three
+ * written points of one slanted wall are often not exactly in line. 2⁻⁴⁹ of a coordinate is between 8 and 16
+ * units in its last place. Whole-millimetre points are compared exactly, as before, and so is a point with an
+ * edge shorter than {@link STRAIGHT_MIN_EDGE_MM} beside it: a point is never further from the chord than its
+ * shorter edge is long, so beside a very short edge the allowance would call any corner straight.
+ */
+const STRAIGHT_ULP_BITS = 49n;
+/** Both edges at a point are at least this long (mm) before the allowance is read there. */
+const STRAIGHT_MIN_EDGE_MM = 1n;
+
+/**
+ * The ring's corners read exactly. Each coordinate is its shortest round-trip decimal, scaled to a common
+ * power of ten, so a determinant has an exact sign, even at a very shallow inward corner. Decimal exponents
+ * are bounded by the finite Number range. `turn(i)` is the cross product of the edges into and out of point
+ * `i`, or zero where the point is in line within {@link STRAIGHT_ULP_BITS}.
+ */
+function exactRing(points: readonly Point[]) {
+  const n = points.length;
+  let scale = 0;
+  const decimal = (v: number) => {
+    const [whole, fraction = ""] = plainDigits(v).split(".");
+    scale = Math.max(scale, fraction.length);
+    return { digits: BigInt(whole! + fraction), places: fraction.length };
+  };
+  const coords = points.map(({ x, y }) => ({ x: decimal(x), y: decimal(y) }));
+  const units = ({ digits, places }: ReturnType<typeof decimal>) => digits * 10n ** BigInt(scale - places);
+  const grid = coords.map(({ x, y }) => ({ x: units(x), y: units(y) }));
+  const whole = coords.map(({ x, y }) => x.places === 0 && y.places === 0);
+  const directions = grid.map((a, i) => {
+    const b = grid[(i + 1) % n]!;
+    return { x: b.x - a.x, y: b.y - a.y };
+  });
+  const cross = (i: number, j: number) => directions[i]!.x * directions[j]!.y - directions[j]!.x * directions[i]!.y;
+  const abs = (v: bigint) => (v < 0n ? -v : v);
+  const one = 10n ** BigInt(scale);
+  const turn = (i: number): bigint => {
+    const j = (i + n - 1) % n;
+    const k = (i + 1) % n;
+    const t = cross(j, i);
+    if (t === 0n || (whole[j] && whole[i] && whole[k])) return t;
+    // The point's distance from the chord between its neighbours is |t| / |chord|: compare the squares.
+    const [a, b] = [directions[j]!, directions[i]!];
+    const least2 = (STRAIGHT_MIN_EDGE_MM * one) ** 2n;
+    if (a.x * a.x + a.y * a.y < least2 || b.x * b.x + b.y * b.y < least2) return t;
+    const chord2 = (a.x + b.x) ** 2n + (a.y + b.y) ** 2n;
+    const largest = [j, i, k].reduce((m, v) => {
+      const c = abs(grid[v]!.x) > abs(grid[v]!.y) ? abs(grid[v]!.x) : abs(grid[v]!.y);
+      return c > m ? c : m;
+    }, one);
+    return (t * t) << (2n * STRAIGHT_ULP_BITS) <= largest * largest * chord2 ? 0n : t;
+  };
+  return { grid, directions, cross, turn };
+}
+
+/**
+ * Where a written `roof polygon … edges` outline turns, per point: negative inward, zero straight on,
+ * positive outward, in the sense of its own winding and read as {@link wallCorners} reads a wall's.
+ */
+export function ringTurns(ring: readonly Point[]): number[] {
+  chargeSteps(4 * ring.length);
+  if (ring.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y))) return ring.map(() => 1);
+  const { turn } = exactRing(ring);
+  const sign = polygonSignedArea2(ring) > 0 ? 1n : -1n;
+  return ring.map((_, i) => {
+    const t = sign * turn(i);
+    return t < 0n ? -1 : t > 0n ? 1 : 0;
+  });
+}
+
+/**
+ * Read straight runs on the resolved wall, before the three different offsets, with {@link exactRing}'s
+ * exact signs.
  */
 export function wallCorners(input: Point[], words: RoofEdgeWord[]): WallRuns | { refused: string } {
   chargeSteps(4 * input.length);
@@ -68,27 +137,14 @@ export function wallCorners(input: Point[], words: RoofEdgeWord[]): WallRuns | {
   const n = points.length;
   if (n < 3 || points.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y)))
     return { refused: "needs at least three finite wall points" };
-  let scale = 0;
-  const decimal = (v: number) => {
-    const [whole, fraction = ""] = plainDigits(v).split(".");
-    scale = Math.max(scale, fraction.length);
-    return { digits: BigInt(whole! + fraction), places: fraction.length };
-  };
-  const coords = points.map(({ x, y }) => ({ x: decimal(x), y: decimal(y) }));
-  const units = ({ digits, places }: ReturnType<typeof decimal>) => digits * 10n ** BigInt(scale - places);
-  const grid = coords.map(({ x, y }) => ({ x: units(x), y: units(y) }));
-  const directions = grid.map((a, i) => {
-    const b = grid[(i + 1) % n]!;
-    return { x: b.x - a.x, y: b.y - a.y };
-  });
-  const cross = (i: number, j: number) => directions[i]!.x * directions[j]!.y - directions[j]!.x * directions[i]!.y;
+  const { grid, directions, turn: exactTurn } = exactRing(points);
   const sign = polygonSignedArea2(points) > 0 ? 1n : -1n;
   const keep: number[] = [];
   for (let i = 0; i < n; i++) {
     const j = (i + n - 1) % n;
     const a = directions[j]!,
       b = directions[i]!;
-    const turn = sign * cross(j, i);
+    const turn = sign * exactTurn(i);
     if (turn < 0n && words[j] === "eave" && words[i] === "eave")
       return {
         refused: `turns inward at point ${i}, between eaves ${j} and ${i}: that corner is a valley, and only hips are built`,
@@ -99,19 +155,24 @@ export function wallCorners(input: Point[], words: RoofEdgeWord[]): WallRuns | {
       return { refused: `runs an eave straight on into a verge or wall at point ${i}: an eave ends at a corner` };
   }
   if (keep.length < 3) return { refused: "needs at least three wall corners" };
+  // Each run from its corner to the next: a positive multiple of its first segment where the points between
+  // are exactly in line, so every sign below is the one that segment gave.
+  const runs = keep.map((i, k) => {
+    const [a, b] = [grid[i]!, grid[keep[(k + 1) % keep.length]!]!];
+    return { x: b.x - a.x, y: b.y - a.y };
+  });
+  const cross = (i: number, j: number) => runs[i]!.x * runs[j]!.y - runs[j]!.x * runs[i]!.y;
   return {
     points: keep.map((i) => points[i]!),
     words: keep.map((i) => words[i]!),
-    parallel: (i, j) => cross(keep[i]!, keep[j]!) === 0n,
+    parallel: (i, j) => cross(i, j) === 0n,
     side(i, j) {
-      const a = keep[i]!;
-      const b = keep[j]!;
-      if (cross(a, b) !== 0n) return undefined;
-      const u = directions[a]!;
-      const v = directions[b]!;
+      if (cross(i, j) !== 0n) return undefined;
+      const u = runs[i]!;
+      const v = runs[j]!;
       if (u.x * v.x + u.y * v.y < 0n) return undefined;
-      const p = grid[a]!;
-      const q = grid[b]!;
+      const p = grid[keep[i]!]!;
+      const q = grid[keep[j]!]!;
       return sign * (u.x * (q.y - p.y) - u.y * (q.x - p.x));
     },
   };
@@ -160,6 +221,8 @@ const sorted = (p: Point, q: Point): [Point, Point] => (lexLess(q, p) ? [{ ...q 
  * The faces of `ring` (the outline as written, snapped, already a simple polygon of three corners or
  * more) whose edge `i` is `words[i]`. The word count is the caller's to have checked.
  * `supports` locates the datum lines on the corresponding outer wall faces for an overhang.
+ * `turns` ({@link ringTurns}) says where a written outline runs straight on, so that a computed point in
+ * the middle of a slanted edge is no corner; without it or `wall` the corners are read in doubles.
  * Distances and hips always refer to the outline.
  */
 export function deriveEdgeFaces(
@@ -167,6 +230,7 @@ export function deriveEdgeFaces(
   words: readonly RoofEdgeWord[],
   supports: readonly Point[] = ring,
   wall?: WallRuns,
+  turns?: readonly number[],
 ): EdgeFacesResult {
   const n = ring.length;
   const at = (i: number) => ring[((i % n) + n) % n]!;
@@ -186,11 +250,6 @@ export function deriveEdgeFaces(
   }
   // `sign · cross(edge, p − a) ≥ 0` is inside on the edge's own side, whichever way the ring was written.
   const sign = polygonSignedArea2(ring) > 0 ? 1 : -1;
-  const D = (i: number, p: Point) => {
-    const { dx, dy } = dirOf(i);
-    const a = at(i);
-    return sign * (dx * (p.y - a.y) - dy * (p.x - a.x));
-  };
   // 1. Every corner: none doubles back, whatever its words (a wall-on-wall spike too, which the clip
   // and tidy() would otherwise walk tip by tip). Then the corners an eave takes part in.
   // Wall turns were checked exactly in wallCorners. An offset can collapse or reverse
@@ -199,7 +258,7 @@ export function deriveEdgeFaces(
     const p = (i - 1 + n) % n;
     const u = dirOf(p);
     const v = dirOf(i);
-    const turn = sign * (u.dx * v.dy - u.dy * v.dx);
+    const turn = turns ? turns[i]! : sign * (u.dx * v.dy - u.dy * v.dx);
     if (turn === 0 && u.dx * v.dx + u.dy * v.dy < 0) return { refused: `doubles back on itself at point ${i}` };
     if (words[p] !== "eave" && words[i] !== "eave") continue;
     if (turn < 0 && words[p] === "eave" && words[i] === "eave")
@@ -213,14 +272,45 @@ export function deriveEdgeFaces(
           `at point ${i}: an eave ends at a corner (or write both edges \`eave\`)`,
       };
   }
+  // The edges that run on one into the next are one line: `line[i]` is the first edge of edge `i`'s, and the line
+  // itself runs from that edge's first point to `end[line[i]]`, the corner the last of them ends at. A point between
+  // may be a rounding off it, so the two corners say where the line is, as they do for a wall ({@link wallCorners}).
+  const line = ring.map((_, i) => i);
+  const end = ring.map((_, i) => (i + 1) % n);
+  if (turns) {
+    const first = turns.findIndex((t) => t !== 0);
+    for (let k = 1; first >= 0 && k < n; k++) {
+      const i = (first + k) % n;
+      if (turns[i] !== 0) continue;
+      line[i] = line[(i - 1 + n) % n]!;
+      end[line[i]!] = (i + 1) % n;
+    }
+  }
+  /**
+   * `sign · cross(line, p − a) ≥ 0` is inside on the side of edge `i`'s whole line. Where the edge runs alone that is
+   * the edge itself, from its first point.
+   */
+  const onLine = (i: number, p: Point) => {
+    const a = at(line[i]!);
+    const b = at(end[line[i]!]!);
+    return sign * ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
+  };
+  /** Whether edge `i` is the whole of its line. */
+  const alone = (i: number) => end[line[i]!] === (line[i]! + 1) % n;
+  /** Whether edge `j`'s whole line lies on edge `i`'s: its two corners do. */
+  const sameLine = (i: number, j: number) =>
+    line[i] === line[j] || (onLine(i, at(line[j]!)) === 0 && onLine(i, at(end[line[j]!]!)) === 0);
   // 2. Every point of the outline on or inside every eave's line (so each eave is its face's low edge).
   for (const e of eaves) {
     for (let v = 0; v < n; v++) {
+      // A point of the eave's own line, or of an edge that lies on it across a recess, is on it, whatever its
+      // last digit says.
+      if (turns && (sameLine(e, v) || sameLine(e, (v - 1 + n) % n))) continue;
       // Either incident wall can put this vertex on a parallel run. Equal offsets
       // preserve its signed separation, including exact zero across a recess.
       // Other mitres can really cross the eave, so test those on the offset itself.
       const side = wall?.side(e, v) ?? wall?.side(e, (v + n - 1) % n);
-      if (side === undefined ? D(e, at(v)) >= 0 : side >= 0n) continue;
+      if (side === undefined ? onLine(e, at(v)) >= 0 : side >= 0n) continue;
       const other = words[v] === "eave" ? v : words[(v - 1 + n) % n] === "eave" ? (v - 1 + n) % n : -1;
       return {
         refused:
@@ -250,14 +340,23 @@ export function deriveEdgeFaces(
   for (let c = 0; c < n; c++) {
     if (words[orig(c)] !== "eave") continue;
     const same = planes.find((q) =>
-      wall ? wall.side(orig(q.c), orig(c)) === 0n : cD(q.c, cat(c)) === 0 && cD(q.c, cat(c + 1)) === 0,
+      wall
+        ? wall.side(orig(q.c), orig(c)) === 0n
+        : alone(orig(q.c)) && alone(orig(c))
+          ? cD(q.c, cat(c)) === 0 && cD(q.c, cat(c + 1)) === 0
+          : sameLine(orig(q.c), orig(c)),
     );
     if (same) {
       same.edges.push(orig(c));
       continue;
     }
-    const { dx, dy } = cdir(c);
-    planes.push({ edges: [orig(c)], c, a: cat(c), dx, dy, len: Math.hypot(dx, dy) });
+    // The plane stands on the eave's whole line, in the canonical ring's direction; an edge alone is its own line.
+    const o = orig(c);
+    const joined = !alone(o);
+    const [from, to] = sign > 0 ? [at(line[o]!), at(end[line[o]!]!)] : [at(end[line[o]!]!), at(line[o]!)];
+    const a = joined ? from : cat(c);
+    const { dx, dy } = joined ? { dx: to.x - from.x, dy: to.y - from.y } : cdir(c);
+    planes.push({ edges: [orig(c)], c, a, dx, dy, len: Math.hypot(dx, dy) });
   }
   for (const q of planes) q.edges.sort((a, b) => a - b);
   const dist = (q: Plane, p: Point) => (q.dx * (p.y - q.a.y) - q.dy * (p.x - q.a.x)) / q.len;

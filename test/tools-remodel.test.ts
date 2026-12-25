@@ -3,16 +3,34 @@
  * still pass on the plans in the repository, and the redirected report is JSON whose figures are the README's.
  */
 import { execFile } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { promisify } from "node:util";
-import { describe as suite, expect, it } from "vitest";
-import { ARCH_ARGV } from "./helpers/cli.js";
+import { build } from "esbuild";
+import { afterAll, beforeAll, describe as suite, expect, it } from "vitest";
 
-const [flag, loader, cli] = ARCH_ARGV as [string, string, string];
+// One bundle of the CLI's source: the two scripts start it about twenty times, and `dist/` may not be built.
+const dir = mkdtempSync(join(tmpdir(), "remodel-cli-"));
+const cli = join(dir, "cli.mjs");
+beforeAll(async () => {
+  await build({
+    entryPoints: ["src/cli.ts"],
+    bundle: true,
+    platform: "node",
+    format: "esm",
+    packages: "external",
+    outfile: cli,
+    logLevel: "silent",
+  });
+}, 30_000);
+afterAll(() => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+
 const PYTHON = process.platform === "win32" ? "python" : "python3";
 const run = promisify(execFile);
 const python = (script: string) =>
   run(PYTHON, [`tools/remodel/${script}`], {
-    env: { ...process.env, ARCHLANG_CLI: cli, NODE_OPTIONS: `${flag} ${loader}` },
+    env: { ...process.env, ARCHLANG_CLI: cli },
     maxBuffer: 1 << 26,
   });
 

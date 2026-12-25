@@ -94,8 +94,8 @@ function across(g: GlyphCtx, r: Rect, y: number, weight: GlyphWeight = "extraThi
 /**
  * A DASHED circle. {@link GlyphCtx.ring} has no dashed form, and a dashed ring is the one thing a
  * hood's fan needs, so this builds the node the way `dashedPoly` builds a polygon: it names the
- * line type AND hands the same pattern as `paint.dash`, so the SVG (which follows the name) and
- * the PDF (which follows the number) draw one dash between them.
+ * line type, which the backends follow, AND hands the same pattern as `paint.dash`
+ * (`glyph-lib.ts`, the dash convention).
  */
 function dashedRing(g: GlyphCtx, center: Point, r: number, weight: GlyphWeight = "extraThin"): void {
   g.nodes.push({

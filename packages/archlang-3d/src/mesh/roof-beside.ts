@@ -12,7 +12,7 @@
  * keeps the already cut piece untrimmed. The ledger distinguishes the two.
  */
 import type { Assumption, Level, Polygon, Pt, Wall } from "../scene3d/types.js";
-import { type Contact, contact, type Edged, edged } from "../scene3d/undrawn.js";
+import { ALONG_UM, type Contact, contact, type Edged, edged, undrawnOf } from "../scene3d/undrawn.js";
 import { passes, tidyRings } from "./extrude.js";
 import { wideParts } from "./flat-roof.js";
 import { planeBands } from "./proud.js";
@@ -26,8 +26,9 @@ import {
   type WallPart,
 } from "./roof.js";
 import { BoxIndex } from "./plan-index.js";
-import { boxOf, planArea } from "./slab.js";
+import { boxOf, isSliver, planArea } from "./slab.js";
 import { SlabCuts } from "./slab-cuts.js";
+import { pushAll } from "../many.js";
 
 const MM = 1000;
 
@@ -364,7 +365,7 @@ function besideOpen(
   const take = (w: Wall, p: Polygon, strips: readonly Polygon[]): void => {
     const split = cuts.cut(p, strips, "roof");
     if (!split) unread(p);
-    else out.get(w)?.push(...(split.clear.length ? split.under.filter((q) => !thinStrip(q)) : [p]));
+    else pushAll(out.get(w) as Polygon[], split.clear.length ? split.under.filter((q) => !thinStrip(q)) : [p]);
   };
   const strips = new Map<number, Polygon[]>();
   const gaps: Polygon[] = [];
@@ -446,12 +447,12 @@ function besideOpen(
       } else if (own.length) take(w, p, own);
       // A blocked near face cannot turn into a corner through the wall's far face.
       else if (!runs[0] || runs[0].distance > limit) ends.push([w, p]);
-      gaps.push(...own);
+      pushAll(gaps, own);
     }
   const near = [...(reach > 0 ? stripsOf(areas, reach) : []), ...gaps];
   if (near.length) for (const [w, p] of ends) take(w, p, near);
   const corners = cornersOf(met, widest, cuts);
-  if (corners) between.push(...corners);
+  if (corners) pushAll(between, corners);
   else for (const { run, dir } of met) unread(gapOf(run, dir, 2 * CLEAR_UM) as Polygon);
   return { out, between };
 }
@@ -485,6 +486,74 @@ export function defaultRoofPieces(lv: Level, cuts: SlabCuts, ledger: Assumption[
   return { omit, uncut, keep };
 }
 
+/** An edge this near (µm) a chord lies on it: a cut rounds each corner to a micrometre. */
+const CHORD_UM = 2;
+
+/** The chords of `lv`'s curved walls: every edge of a wall with an end in `samples`, which hold one end of each chord. */
+function chordsOf(lv: Level, samples: readonly Pt[]): Edged {
+  const inside = new Set(samples.map((p) => p.join(",")));
+  const edges = lv.walls
+    .flatMap((w) => w.body)
+    .flatMap((b) => edged(b).edges)
+    .filter(([a, b]) => inside.has(a.join(",")) || inside.has(b.join(",")));
+  return { edges, box: edged({ outer: edges.flat() }).box };
+}
+
+/**
+ * Record the floor beside the rooms laid over that the walls hold and the plan draws no `room` for, where neither a
+ * roof nor the slab comes over it: a room drawn further from its walls than the thickest of them leaves one all round.
+ * No slab is laid there, for a shaft looks the same; the ledger says how much is open. It has an allowance of its own,
+ * so that asking takes nothing from the slab.
+ *
+ * A room drawn to a curved wall has other chords than the wall has, up to `curveTolMm` apart: a piece along such a
+ * chord and no wider on the average is that and no floor. Any other is a gap from the default tolerance on.
+ */
+function openFloor(
+  lv: Level,
+  rooms: readonly Polygon[],
+  over: readonly Polygon[],
+  ledger: Assumption[],
+  curveTolMm: number,
+): void {
+  const cuts = new SlabCuts();
+  const told = (value: Record<string, unknown>, rule: string): void => {
+    ledger.push({ kind: "roof", id: `L${lv.level}`, field: "beside_open", value, provenance: "derived", rule });
+  };
+  const areas = rooms.map(edged);
+  let chords: Edged | undefined;
+  /** Whether `p` lies along a chord of a curved wall; `undefined` past the allowance. */
+  const curved = (p: Polygon): boolean | undefined => {
+    if (!lv.wallArcPoints) return false;
+    chords ??= chordsOf(lv, lv.wallArcPoints);
+    // Asked of the chord, for a piece's own edge may be too short to give a direction.
+    const along = contact(chords, [edged(p)], cuts, CHORD_UM);
+    return along === undefined ? undefined : along > ALONG_UM;
+  };
+  let open: number | undefined = 0;
+  let count = 0;
+  for (const p of undrawnOf(lv, cuts) ?? [undefined]) {
+    const along = p && contact(edged(p), areas, cuts);
+    // Along a room by more than `undrawnOf` takes for an edge: one that only meets it at a corner is not beside it.
+    if (along !== undefined && along <= ALONG_UM) continue;
+    const left = p && along !== undefined && cuts.cut(p, over, "roof");
+    if (!left) {
+      open = undefined;
+      break;
+    }
+    const wide = left.clear.filter((q) => !thinStrip(q) && !isSliver(q) && planArea([q]) > OVERLAP_MIN_UM2);
+    const slivers = wide.map((q) => isSliver(q, curveTolMm) && curved(q));
+    if (slivers.includes(undefined)) {
+      open = undefined;
+      break;
+    }
+    const bare = wide.filter((_, i) => !slivers[i]);
+    count += bare.length;
+    open += planArea(bare);
+  }
+  if (open === undefined) told({ reason: "could not be told" }, "roof-beside-gap-unresolved");
+  else if (count) told({ areas: count, mm2: Math.round(open / (MM * MM)) }, "roof-beside-gap-open");
+}
+
 /** The slab's pieces over {@link besideRoof}'s areas and the walls there. `follows`: the walls whose top the roofs give; `z`: its underside. */
 export function layBeside(
   lv: Level,
@@ -494,6 +563,7 @@ export function layBeside(
   ledger: Assumption[],
   slabDepth: number,
   z: number,
+  curveTolMm: number,
 ): Polygon[] {
   const { omit, uncut, keep } = defaultRoofPieces(lv, cuts, ledger);
   // The sloping top must be above the slab's underside and its underside below
@@ -509,7 +579,7 @@ export function layBeside(
       }
       if (!plane.z.some((h) => h > z) || !plane.z.some((h) => h < clear)) continue;
       const bands = planeBands(plane, z, clear, cuts);
-      if (bands) crossing.push(...bands.body);
+      if (bands) pushAll(crossing, bands.body);
       else uncut(ringOf(plane));
     }
   }
@@ -522,7 +592,7 @@ export function layBeside(
       omit(p);
       return;
     }
-    for (const q of split.under.length ? split.clear : [p]) pieces.push(...keep(q));
+    for (const q of split.under.length ? split.clear : [p]) pushAll(pieces, keep(q));
   };
   const outlines = new Map(roofs.map((r) => [r, ringOf(r)]));
   for (const p of gaps)
@@ -568,6 +638,7 @@ export function layBeside(
       lay(plan, [...pieces, ...over.map((r) => outlines.get(r) as Polygon), ...covered]);
     }
   }
+  if (partial) openFloor(lv, gaps, [...outlines.values(), ...pieces], ledger, curveTolMm);
   if (pieces.length)
     ledger.push({
       kind: "roof",
