@@ -291,9 +291,8 @@ Non-blockers from the second review of #968:
 Found in the review of the CG39 hook change, which reverted to `main`'s matching (no reader exemption
 survived review: sed `e`, awk `system()`, write-then-run, `xargs`/`read` from a file, PowerShell
 `npm run (cat f)`). Measured against `.claude/hooks/local-gate.mjs` `verdict()`:
-(1) **bypasses** of CI's suites: a quoted name (`npm run "check:drift"`, CI's job, returns null);
-the rows for CI's `npm test` and `npm run check` miss `npm -s run check`, `npm run --silent check`,
-`npm.cmd run check` and `npm t` (each returns null); (2) **false blocks** of read-only commands that
+(1) **bypasses** of CI's suites: a quoted name (`npm run "check:drift"`, CI's job) and `npm t` (each
+returns null; the option and `npm.cmd` forms are refused since TR4); (2) **false blocks** of read-only commands that
 name a script unquoted: `git -C <repo> log -S check:drift`, CI's script read by `npm pkg get scripts.check:3d`,
 `grep -rn check:3d …` (quote the name to search; this is the accepted cost). A fix pins each case in `test/local-gate-hook.test.ts`, blocked or allowed, and
 keeps `test/agent-docs-gate.test.ts` flagging the same doc lines; a reader allow-list is not the fix.
@@ -662,14 +661,14 @@ Compare review effort against a small `describe` diff before considering another
 
 ## Found in cloud lane A (2026-12-11)
 
-### LS.1 · Renaming a component in VS Code leaves its `place` uses on the old name — `todo`
+### LS.1 · Renaming a component in VS Code leaves its `place` uses on the old name (fixed by RM9.560) — `note`
 
 **Observed.** On `examples/clinic.arch`, `rename` on `component consult` returns one edit, the
 declaration; the six `place consult(…)` statements keep the old name and become
 `E_UNKNOWN_COMPONENT` (with knock-on `E_PLACE_REF` and `W_DIM_NO_WALL`). Direct `consult(…)`
 calls are renamed. **Cause.** `collectRefs` in `src/lsp.ts` counts `instance` calls and `call` expressions as uses, not `place` statements. **Fix.** Count a
-`place` statement's component name as a use; pin it with a rename test over clinic. The README says
-so today (#1403); change that line with the fix.
+`place` statement's component name as a use; pin it with a rename test over clinic. **Done** with card
+RM9.560: `src/lsp-scope.ts` counts it, `test/lsp-rename.test.ts` renames every name of clinic, and the README line is changed.
 
 ### LS.2 · The editor does not resolve `import` — `todo`
 
@@ -2984,8 +2983,7 @@ WC cannot be pinned with it.
 
 Each item is small; split one off when it is picked up.
 1. #1001: repair's "still stands in a wall where repair left it" note (`src/repair.ts`) has no
-   test; repair's `rotate` for a seat inside a placed component is written in the sheet frame
-   (a pre-existing class, also for a `wc`).
+   test.
 2. #1001 (CV08): seats 250–300 mm from a wall (`garden-loft:46`, `relational:42`,
    `laneway-house:49`) and one-seat sofas stretched deep (`knob-flat:38`, `laneway-house:49`,
    `remodel:55`, `two-bed:48`) are not reported.

@@ -3,6 +3,7 @@ import type { Box, Vec3 } from "@chanmeng666/archlang-3d";
 import type { Sample, Section, ViewControl } from "@chanmeng666/archlang-3d/browser";
 import { distance, mm } from "./inspect-data.js";
 import type { Finding } from "./inspect-checks.js";
+import { prosePlain } from "./prose.js";
 
 type XY = [number, number];
 const ns = "http://www.w3.org/2000/svg";
@@ -69,7 +70,7 @@ export function inspectOverlay(stage: HTMLElement, canvas: HTMLCanvasElement, mo
       const btn = document.createElement("button");
       btn.type = "button";
       btn.textContent = String(i + 1);
-      btn.title = f.code + " · " + f.message;
+      btn.title = f.code + " · " + prosePlain(f.message);
       btn.setAttribute("aria-label", "Locate finding " + (i + 1) + " · L" + f.level);
       btn.setAttribute("aria-pressed", String(chosen === f));
       btn.onclick = () => focus(f);

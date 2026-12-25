@@ -109,8 +109,9 @@ describe("an opening beside its wall's line", () => {
       const src = coarse(`${slanted}\n ${kind} on w at 1500 width 1000`);
       const { scene, diagnostics } = compile(src);
       expect(diagnostics.map((d) => d.code)).toEqual([]);
-      expect(scene!.walls![0]!.openings[0]!.at).toEqual({ x: 1000, y: 1000 });
-      // The point's foot on the line, (840,1120), is the middle of the hole.
+      // It stands at the point's foot on the line, (840,1120), the middle of the hole (card RM9.520).
+      const { x, y } = scene!.walls![0]!.openings[0]!.at;
+      expect([x.toFixed(6), y.toFixed(6)]).toEqual(["840.000000", "1120.000000"]);
       const outline = outlineOf(src);
       expect(outline).toHaveLength(2);
       expect(solid(outline, { x: 840, y: 1120 })).toBe(false);

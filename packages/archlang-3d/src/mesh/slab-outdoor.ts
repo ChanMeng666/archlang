@@ -10,6 +10,7 @@
  * Only the storey right below is read: a room further down, or a chimney that comes up from there, changes nothing.
  */
 import type { Assumption, Level, Polygon, Pt } from "../scene3d/types.js";
+import { pushAll } from "../many.js";
 import { roofsOver, thinStrip } from "./roof.js";
 import { cornersOf, inRing, planArea, rectPolygon, slabPlan } from "./slab.js";
 import type { SlabCuts } from "./slab-cuts.js";
@@ -95,7 +96,11 @@ export function storeySlab(
   let read: boolean | undefined;
   const readPast = (): boolean => {
     const before = cuts.refused;
-    for (const w of past) taken.push(...w.footprint, ...[stackOf?.(w, below, cuts)?.plan ?? []].flat());
+    for (const w of past) {
+      pushAll(taken, w.footprint);
+      const stack = stackOf?.(w, below, cuts);
+      if (stack) taken.push(stack.plan);
+    }
     return cuts.refused === before;
   };
   const [region, pieces, parts] = [[...own.region], [...own.pieces], [] as Polygon[]];

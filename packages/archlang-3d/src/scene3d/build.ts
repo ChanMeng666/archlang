@@ -71,6 +71,7 @@ import type {
   Um,
   Wall,
 } from "./types.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 
 /** The package's own version, stamped into `meta.tool`. */
 export const ARCHLANG_3D_VERSION = version;
@@ -640,7 +641,7 @@ function inCut(at: Point, host: RDoor["host"], loop: EdgeLoop): Point {
     const p = e.t === "arc" ? e.arc.a : e.a;
     return (p.x - at.x) * nx + (p.y - at.y) * ny;
   });
-  const v = (Math.min(...across) + Math.max(...across)) / 2;
+  const v = (minOf(across) + maxOf(across)) / 2;
   // Half the core's fusing distance, as the core itself reads "on the line" (`ON_LINE_MM`).
   return Math.abs(v) <= 0.0075 ? at : { x: at.x + nx * v, y: at.y + ny * v };
 }
@@ -689,6 +690,7 @@ function levelOf(
   dormered: Dormered | undefined,
   steps: ReadonlyMap<string, StepsFact> | undefined,
   hasAbove: boolean,
+  roofed: boolean,
 ): Level {
   const { ir, level } = s;
   const els = ir.elements;
@@ -703,7 +705,7 @@ function levelOf(
   const samples: Pt[] = [];
   const seen = new Set<string>();
   const sample =
-    (hasAbove || of("outdoor").length > 0) && tol !== DEFAULT_CURVE_TOL_MM
+    (hasAbove || roofed || of("outdoor").length > 0) && tol !== DEFAULT_CURVE_TOL_MM
       ? (p: Point) => {
           const q = umPoint(p);
           const key = q.join(",");
@@ -905,6 +907,7 @@ export function assembleScene(
       allowance?.surfaces,
       opts.steps?.[i],
       i + 1 < storeys.length,
+      standing.some((roofs) => roofs.length > 0),
     ),
   );
   // The roof allowances must see the additional wall pieces and upper slots too.
@@ -995,12 +998,12 @@ export function assembleScene(
       const roof = lv.roofs[k] as Roof;
       if (!r.dormers || !roof.planes) return;
       const over = levels.filter((l) => l.carried?.some((c) => c.level === lv.level && c.roof === k));
-      const top = lv.elevation + Math.max(...roof.planes.flatMap((p) => p.z));
+      const top = lv.elevation + maxOf(roof.planes.flatMap((p) => p.z));
       const past = levels.filter((l) => l.elevation > lv.elevation && l.elevation < top && !over.includes(l));
       const reason = allowance ? allowance.refusal(r, roof, lv, over, past) : NO_PLANES;
       if (reason === undefined) {
         withDormers.add(r);
-        ledger.push(...allowance!.rows(r));
+        pushAll(ledger, allowance!.rows(r));
         return;
       }
       ledger.push(dormersOmitted(r, reason));

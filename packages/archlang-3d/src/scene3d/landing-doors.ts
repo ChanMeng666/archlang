@@ -8,6 +8,7 @@ import { slabBottom } from "./slab-height.js";
 import { roundUm, um } from "../units.js";
 import type { Storey } from "./build.js";
 import type { Assumption, Level, Opening, Polygon, Pt, Ring3, StairLanding, Wall } from "./types.js";
+import { pushAll } from "../many.js";
 
 /** A cut without a second set of trim, leaf or floor-level passage. */
 export const fromBelow = (o: Opening): boolean => o.kind === "opening" && o.source.kind === "door";
@@ -105,7 +106,7 @@ function cutWall(upper: Level, wall: Wall, o: Opening, cuts: DoorCuts): string |
   for (const part of wall.body) {
     const split = cuts.divide(part, [slot]);
     if (!split) return cuts.refused ? LIMIT : MISSING;
-    body.push(...split.clear);
+    pushAll(body, split.clear);
     removed += planArea(split.under);
   }
   if (!removed || removed !== planArea([slot])) return MISSING;

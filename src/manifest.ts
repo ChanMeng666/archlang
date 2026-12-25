@@ -257,12 +257,12 @@ const GRAPH_FLAG: ManifestFlag = {
   flag: "--graph",
   arg: "<graph.json>",
   description:
-    "also check the plan's interior-door adjacency against an intended graph (bare dict or {input_graph:{…}}); mismatch → exit 2",
+    "also check which rooms the plan joins, by a door or a cased opening or, between storeys, a stair or lift, against an intended graph (bare dict or {input_graph:{…}}); a room id used on two storeys is written L1/hall; mismatch → exit 2",
 };
 const AT_FLAG: ManifestFlag = {
   flag: "--at",
-  arg: "<byteOffset>",
-  description: "source byte offset to list completions at (required)",
+  arg: "<offset>",
+  description: "source offset to list completions at, in UTF-16 units, not bytes (required)",
 };
 const INTENT_FLAG: ManifestFlag = {
   flag: "--intent",
@@ -297,6 +297,16 @@ const LEVEL_FLAG: ManifestFlag = {
   description:
     "render only this storey of a multi-storey plan (level blocks) to the plain -o target, instead of one <stem>.L<level>.<ext> file per level; {level} in -o names each storey's file (no `level` blocks: exit 3)",
 };
+
+/**
+ * `--combine-levels` (RM9.346), on `compile` and `preview`: the two commands that draw a plan to look
+ * at. `output` is what the command writes: `preview` draws a PNG only. `refused` ends the sentence that names what it is refused with (`refuseCombineLevels`,
+ * `src/cli/io.ts`); 24 is `COMBINE_MAX_LEVELS` (`src/cli/combine-levels.ts`), held by its test.
+ */
+const combineLevelsFlag = (output: string, refused: string): ManifestFlag => ({
+  flag: "--combine-levels",
+  description: `draw every storey of a multi-storey plan in ${output}, each under its title at one scale (at most 24 storeys): a preview, not a sheet. A plan with no \`level\` blocks is drawn as without the flag; not with ${refused}`,
+});
 
 const INSTALL_FLAG: ManifestFlag = {
   flag: "--install",
@@ -440,7 +450,15 @@ const STRICT_FLAG: ManifestFlag = {
   description: "advisory warnings fail too (exit 2)",
 };
 const COMPILE_ONLY_FLAGS: ManifestFlag[] = /* @__PURE__ */ pure(() => [
-  ...COMPILE_FLAGS,
+  ...COMPILE_FLAGS.map((f) =>
+    f === JSON_FLAG
+      ? {
+          ...f,
+          description: `${f.description}; --json=brief (with the equals sign) leaves out \`summary\`, the plan's facts`,
+        }
+      : f,
+  ),
+  combineLevelsFlag("one SVG or PNG", "--level, --view or another format"),
   VIEW_FLAG,
   {
     ...STRICT_FLAG,
@@ -467,6 +485,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       {
         cmd: "archlang compile plan.arch -o plan.svg --json",
         note: "render to the named file; structured result on stdout",
+      },
+      {
+        cmd: "archlang compile plan.arch -o plan.svg --json=brief",
+        note: "the same without `summary`: did it compile, what was written, the diagnostics",
       },
       {
         cmd: "archlang compile plan.arch --json",
@@ -497,6 +519,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       {
         cmd: "archlang compile house.arch --level 2 -o upper.svg",
         note: "render just the upper storey of a multi-storey plan to one file",
+      },
+      {
+        cmd: "archlang compile house.arch --combine-levels -o house.svg",
+        note: "every storey in one SVG, side by side at one scale, instead of a file per level",
       },
       {
         cmd: "archlang compile plan.arch --theme rendered -o plan.svg",
@@ -628,6 +654,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         ...LEVEL_FLAG,
         description: "preview this storey of a multi-storey plan (default: the lowest level, i.e. page 1)",
       },
+      combineLevelsFlag("one PNG", "--level, --view, --review or --ascii"),
       COLS_FLAG,
       CHARSET_FLAG,
       OVERLAY_FLAG,
@@ -653,6 +680,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       {
         cmd: "archlang preview house.arch --level 2 -o upper.png --json",
         note: "look at one storey of a multi-storey plan",
+      },
+      {
+        cmd: "archlang preview house.arch --combine-levels -o house.png --json",
+        note: "look at every storey at once: one PNG, and `combined` says where each storey stands in it",
       },
       {
         cmd: "archlang preview plan.arch --review -o review.png --json",
@@ -737,7 +768,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       },
       {
         cmd: "archlang validate plan.arch --graph rooms.json --json",
-        note: "check interior-door adjacency against an intended room graph",
+        note: "check which rooms the plan joins against an intended room graph",
       },
       {
         cmd: "archlang validate plan.arch --json --taste generic",
@@ -910,19 +941,19 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     examples: [
       {
         cmd: "archlang ast plan.arch --json",
-        note: "span-bearing parse tree with no resolve or render — locate a statement by byte offset",
+        note: "span-bearing parse tree with no resolve or render — locate a statement by offset, in UTF-16 units",
       },
     ],
   },
   {
     name: "complete",
-    summary: "completion items in scope at a source byte offset (the LSP completion() core)",
+    summary: "completion items in scope at a source offset (the LSP completion() core)",
     flags: [AT_FLAG, JSON_FLAG, QUIET_FLAG],
     input: "<file.arch|->",
     output:
       "{ items: [...] } completion items; exits 0 on a plan that does not parse (items are still offered; run `archlang validate --json` for the diagnostics)",
     examples: [
-      { cmd: "archlang complete plan.arch --at 120 --json", note: "what may legally be written at byte offset 120" },
+      { cmd: "archlang complete plan.arch --at 120 --json", note: "what may legally be written at offset 120" },
       { cmd: "archlang complete - --at 0 --json < plan.arch", note: "completions for source on stdin" },
     ],
   },
@@ -1199,12 +1230,30 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
   {
     name: "manifest",
     aliases: ["capabilities"],
-    summary: "this document: the whole CLI API as structured data",
+    summary: "the CLI manifest, the whole CLI API as structured data",
     flags: [JSON_FLAG],
     input: "none",
     output: "the manifest (JSON or a summary)",
     examples: [
       { cmd: "archlang manifest --json", note: "discover every command, flag, format, and error code in one call" },
+    ],
+  },
+  {
+    name: "doctor",
+    summary: "report what this install can do: Node, PNG/PDF, fonts, PATH, MCP shim, skills",
+    flags: [
+      {
+        flag: "--check-updates",
+        description: "also look up the latest published version online; without it nothing goes online",
+      },
+      JSON_FLAG,
+    ],
+    input: "none",
+    output:
+      "{ ok, version, install, checks: [{ id, status, message, found?, fix?, items? }] }, or the same as text; status is ok, note, missing (an optional part), unknown, skipped or fail; exits 1 when a check fails. Writes nothing",
+    examples: [
+      { cmd: "archlang doctor", note: "why PNG or PDF output does not work here, and the command that fixes it" },
+      { cmd: "archlang doctor --check-updates --json", note: "the same as data, with the latest published version" },
     ],
   },
   {
@@ -1241,8 +1290,14 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
   {
     name: "new",
     aliases: ["init"],
-    summary: "scaffold a starter .arch",
+    summary: "scaffold a starter .arch, or copy a shipped example",
     flags: [
+      {
+        flag: "--template",
+        arg: "<name>",
+        description: "write this shipped plan instead of the starter (remodel, two-bed, …; --list prints the names)",
+      },
+      { flag: "--list", description: "print the template names, each with its plan's name; writes nothing" },
       {
         flag: "--out",
         alias: "-o",
@@ -1254,10 +1309,15 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       QUIET_FLAG,
     ],
     input: "none",
-    output: "starter source",
+    output:
+      "the plan's source; with --json { ok, template }, { ok, output } with -o, or { ok, templates: [{ name, title }] } with --list",
     examples: [
       { cmd: "archlang new --json", note: "get the starter plan as a `template` string, writing nothing" },
       { cmd: "archlang new -o plan.arch", note: "scaffold a starter file to edit" },
+      {
+        cmd: "archlang new --template remodel -o plan.arch",
+        note: "start a remodel: walls that come out are dashed, new ones solid",
+      },
     ],
   },
   {

@@ -77,6 +77,7 @@ import { paintStrip } from "./strip-dom.js";
 import { stateAt } from "./timeline.js";
 import { flatLines, seamShown, takesFlatLines } from "./floor-lines.js";
 import { faceParts, joinedGroups, slopedTop, steppedTop, wallFaces, wallOutline } from "./wall-lines.js";
+import { maxOf, pushAll } from "../many.js";
 
 export type { ReplayNode, ReplayPayload } from "./payload.js";
 
@@ -427,7 +428,7 @@ export function mountReplay(
       const body: number[] = [];
       for (let i = 0; i < n.indices.length; i += 3) {
         const tri = n.indices.slice(i, i + 3);
-        (tri.every(atTop) || slopes?.(tri) || step?.(tri) ? cap : body).push(...tri);
+        pushAll(tri.every(atTop) || slopes?.(tri) || step?.(tri) ? cap : body, tri);
       }
       add(body, theme.colors.wall ?? furniture, false, 1, outline === undefined);
       if (cap.length) add(cap, theme.cap, false, 1, false);
@@ -559,7 +560,7 @@ export function mountReplay(
       polygonOffsetFactor: GROUND_DEPTH.factor,
       polygonOffsetUnits: GROUND_DEPTH.units,
     });
-    if (stack.size > 0) stacked.push({ mat, base: GROUND_DEPTH, level: Math.max(...stack.values()) });
+    if (stack.size > 0) stacked.push({ mat, base: GROUND_DEPTH, level: maxOf([...stack.values()]) });
     owned.push(geo, mat);
     ground = new Mesh(geo, mat);
     groundMat = mat;
@@ -586,7 +587,7 @@ export function mountReplay(
   // `endRadius` adds the settle's (several storeys: the assembled building's fit, the last), so a
   // frame before the settle keeps the very clip range it had before the settle existed.
   const radiusOver = (cams: readonly { target: Vec3 }[]): number => {
-    const reach = Math.max(...cams.map((f) => mid.distanceTo(new Vector3(...f.target))));
+    const reach = maxOf(cams.map((f) => mid.distanceTo(new Vector3(...f.target))));
     return Math.max(size.length() * 0.75 + reach + Math.hypot(mid.x - (vx + vw / 2), mid.z - (vy + vh / 2)), 1000);
   };
   let radius = radiusOver(fits.slice(0, stopCount(p.events)));
@@ -605,7 +606,7 @@ export function mountReplay(
   let frameView = { cx, cz, oh, elevation: p.elevation };
   // Each node's storey, 0-based from the lowest (the combined view's events carry it; one storey: 0).
   const storeyOf = new Map(p.events.map((e) => [e.key, e.storey ?? 0] as const));
-  const storeys = Math.max(1, ...p.events.filter((e) => !e.hidden).map((e) => (e.storey ?? 0) + 1));
+  const storeys = Math.max(1, maxOf(p.events.filter((e) => !e.hidden).map((e) => (e.storey ?? 0) + 1)));
   /** Storeys 1…shown are drawn; all of them unless the viewer hid some (`view.showStoreys`). */
   let shown = storeys;
   /** Whether the roofs are shown: off, unless the payload starts with them on or the viewer does. */

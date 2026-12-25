@@ -10,10 +10,20 @@
  * a {@link Scope} copies when it flattens, each charged before the work it pays for.
  */
 
-import type { AstElement, ComponentDef, ElementKind, PlaceNode, RoomNode, Statement, StripNode } from "../ast.js";
+import type {
+  AstElement,
+  ComponentDef,
+  ElementKind,
+  InstanceNode,
+  PlaceNode,
+  RoomNode,
+  Statement,
+  StripNode,
+} from "../ast.js";
 import { moduleBindings } from "../import.js";
 import { beforeRoomsReader } from "../room-datums.js";
 import { clauseWordCallHint } from "../clause-order.js";
+import { roofClauseOf } from "../id-spans.js";
 import type { Frame } from "../frame.js";
 import { composeFrame, makeFrame } from "../frame.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
@@ -43,6 +53,7 @@ import {
 import { expandKeep, type KeepPlace, type KeepSink } from "../keep.js";
 import type { RZone, ResolvedElement } from "./types.js";
 import { pushAll } from "../many.js";
+import { type PlacedRect, relativeAt } from "../rel-place.js";
 
 /** Max component-instantiation nesting depth before bailing out. */
 const MAX_DEPTH = 64;
@@ -124,6 +135,8 @@ interface ExpandCtx {
    * {@link ResolvedPlan._executedWhileSpans}).
    */
   executedWhiles: Set<string>;
+  /** The calls `W_ROOF_WORD_PLACED` has reported, shared BY REFERENCE. */
+  roofCalls: Set<InstanceNode>;
   /** The element budget, shared BY REFERENCE across every recursive call (components,
    *  `place`d instances, loop bodies) of one resolution. See {@link MAX_ELEMENTS}. */
   budget: ElementBudget;
@@ -196,6 +209,7 @@ function moduleFallback(comp: ComponentDef, diagnostics: Diagnostic[], ectx: Exp
             snap: ectx.snap,
             seenInstances: new Set<string>(),
             executedWhiles: new Set<string>(),
+            roofCalls: new Set(),
             budget: { count: 0, capped: false },
             modules,
             keeps: { list: [], count: 0, limited: false },
@@ -477,6 +491,25 @@ function expandScopeFrame(
           });
           break;
         }
+        // Once per call written, however often a loop or a component runs it.
+        const clause = roofClauseOf(stmt);
+        if (clause && !ectx.roofCalls.has(stmt)) {
+          ectx.roofCalls.add(stmt);
+          diag({
+            severity: "warning",
+            message: `\`${stmt.name} (…)\` after a roof places the component "${stmt.name}"; the roof has no \`${stmt.name}\` from it`,
+            code: "W_ROOF_WORD_PLACED",
+            span: stmt.span,
+            hints: [
+              `for the roof's clause, write \`${clause}\` without parentheses, ${
+                stmt.name === "verge"
+                  ? "right after `roof overhang <mm>`, on a `ridge x|y` roof only"
+                  : "right after the pitch (`eaves` right after the outline on a roof with no pitch), in the order `eaves`, `ceiling`, `slope`, `flat` (the last two need a `ceiling`)"
+              }`,
+              "to place the component, call it on a line of its own",
+            ],
+          });
+        }
         if (depth >= MAX_DEPTH) {
           diag({
             severity: "error",
@@ -571,6 +604,7 @@ function expandScopeFrame(
               snap: ectx.snap,
               seenInstances: ectx.seenInstances,
               executedWhiles: ectx.executedWhiles,
+              roofCalls: ectx.roofCalls,
               budget: ectx.budget,
               modules: ectx.modules,
               keeps: ectx.keeps,
@@ -663,10 +697,10 @@ function expandScopeFrame(
       }
       case "strip": {
         // Expand the strip into ordinary absolute-placed room entries. Positions
-        // are closed-form (running sum of extents + gap); the resulting rooms flow
+        // are closed-form (each room against the snapped edge of the one before); the resulting rooms flow
         // through room.resolve exactly like hand-authored `room at (x,y) size WxH`.
         const bad = new Set<RoomNode>();
-        for (const child of stripRooms(stmt, evalIn, diag, bad)) {
+        for (const child of stripRooms(stmt, evalIn, diag, bad, ectx.snap)) {
           if (!spend(stmt)) break;
           out.push({
             node: child,
@@ -849,11 +883,16 @@ function placeFrame(
   return ectx.frame ? { ...composeFrame(ectx.frame, local), parent: ectx.frame, local } : local;
 }
 
+/** The relational direction a strip's fill direction is: each room stands that side of the one before. */
+const STRIP_REL = { right: "right-of", left: "left-of", down: "below", up: "above" } as const;
+
 /**
- * Lower a `strip` block to a list of absolute-placed {@link RoomNode}s. The k-th
- * room's main-axis offset is the running sum of previous extents plus `gap`; the
- * cross axis is the strip origin, and the cross dimension is the strip's shared
- * `height`/`width` (overridable per room). Deterministic pure arithmetic — the
+ * Lower a `strip` block to a list of absolute-placed {@link RoomNode}s. The first room stands at
+ * the strip's grid-snapped origin and each later one against the SNAPPED far edge of the room
+ * before it, `gap` away, by the arithmetic of a relational room ({@link relativeAt}, RM9.562): a
+ * strip is exactly its rooms written `right-of`/`left-of`/`below`/`above` one another, whatever the
+ * grid does to their sizes. The cross axis is the strip origin, and the cross dimension is the
+ * strip's shared `height`/`width` (overridable per room). Deterministic pure arithmetic: the
  * emitted rooms are byte-identical to hand-authored `room at (x,y) size WxH`.
  */
 function stripRooms(
@@ -862,6 +901,8 @@ function stripRooms(
   diag: (d: Diagnostic) => void,
   /** Receives each room whose position or size read the error value (`POISON`, AF3). */
   bad: Set<RoomNode>,
+  /** The plan's grid snap, the one a room's `at` and `size` meet at resolve. */
+  snap: (v: number) => number,
 ): RoomNode[] {
   let hit = false;
   const num = (e: Expr): number => {
@@ -882,7 +923,11 @@ function stripRooms(
   const stripCross = strip.cross !== undefined ? num(strip.cross) : undefined;
   const crossBad = hit;
   const rooms: RoomNode[] = [];
-  let offset = 0;
+  const dir = STRIP_REL[strip.dir];
+  // What the next room stands against: the room before it, as resolve will snap it. The first
+  // stands against the origin itself (no extent, no gap), so `left`/`up` end ON the origin.
+  let ref: PlacedRect = { at: { x: snap(originX), y: snap(originY) }, size: { w: 0, h: 0 } };
+  let first = true;
   for (const child of strip.rooms) {
     hit = false;
     const mainExt = num(child.main);
@@ -898,21 +943,14 @@ function stripRooms(
       });
       continue;
     }
-    let atx: number;
-    let aty: number;
-    let w: number;
-    let h: number;
-    if (horiz) {
-      w = mainExt;
-      h = crossExt;
-      aty = originY;
-      atx = strip.dir === "right" ? originX + offset : originX - offset - mainExt;
-    } else {
-      h = mainExt;
-      w = crossExt;
-      atx = originX;
-      aty = strip.dir === "down" ? originY + offset : originY - offset - mainExt;
-    }
+    const w = horiz ? mainExt : crossExt;
+    const h = horiz ? crossExt : mainExt;
+    const size = { w: snap(w), h: snap(h) };
+    const at = relativeAt(dir, ref, size, first ? 0 : gap);
+    const atx = snap(at.x);
+    const aty = snap(at.y);
+    ref = { at: { x: atx, y: aty }, size };
+    first = false;
     rooms.push({
       kind: "room",
       id: child.id,
@@ -925,7 +963,6 @@ function stripRooms(
       span: child.span,
     });
     if (carried || mainBad || hit) bad.add(rooms[rooms.length - 1]!);
-    offset += mainExt + gap;
     carried ||= mainBad || gapBad;
   }
   return rooms;

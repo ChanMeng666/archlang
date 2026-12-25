@@ -104,6 +104,43 @@ describe("print-roundtrip — parse(format(s)) ≡ parse(s), modulo spans and tr
       expect(out).toContain(line);
   });
 
+  it("the levels of a `keep stacked` round-trip, a name before a name included", () => {
+    for (const [levels, printed] of [
+      ["1 2", "1 2"],
+      ["1 (-1)", "1 (-1)"],
+      ["1 upper", "1 (upper)"],
+      ["lower 2", "lower 2"],
+      ["lower upper", "(lower) (upper)"],
+      ["lower upper top", "(lower) (upper) (top)"],
+      ["1 + lower upper", "(1 + lower) (upper)"],
+      ["0 1 + lower upper", "0 (1 + lower) (upper)"],
+      ["(-lower) (-upper) 3", "(-lower) (-upper) 3"],
+      ["(lower + 1) upper", "lower + 1 (upper)"],
+      ["f(lower) (f(upper))", "f(lower) (f(upper))"],
+      ["2 * (lower + 1) upper", "2 * (lower + 1) (upper)"],
+      ["1..lower upper", "(1..lower) (upper)"],
+      ["(lower) ((1 + 2) * 3)", "(lower) ((1 + 2) * 3)"],
+      ["lower upper soft", "(lower) (upper) soft"],
+    ] as const) {
+      const src = `plan "p" {\n  units mm\n  keep stacked w on levels ${levels}\n  let z = 1\n}\n`;
+      checkRoundtrip(src);
+      expect(format(src)).toContain(`  keep stacked w on levels ${printed}\n`);
+      expect(format(format(src))).toBe(format(src));
+    }
+  });
+
+  it("holds over the corpus with each opening's position under a `%` (RM9.563)", () => {
+    let moved = 0;
+    for (const name of ALL) {
+      const src = readExample(name).replace(/( at )(\d+(?:\.\d+)?)(?=%| from | width )/g, (_, at, n) => {
+        moved++;
+        return `${at}(${n} % 1000000)`;
+      });
+      checkRoundtrip(src);
+    }
+    expect(moved).toBeGreaterThan(50);
+  });
+
   it("also holds over fc.sample(archPlan)", () => {
     for (const src of fc.sample(archPlan, { numRuns: runs(200), seed: 20260927 })) checkRoundtrip(src);
   });

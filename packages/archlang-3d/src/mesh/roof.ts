@@ -31,6 +31,7 @@ import {
 } from "./sloped-pieces.js";
 import type { SlabCuts } from "./slab-cuts.js";
 import type { Shell } from "./types.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 
 const MM = 1000;
 /** A pitched roof's build-up (mm), measured vertically: the flat slab's 150 (ledger `roof-pitched-buildup-default`). */
@@ -52,11 +53,11 @@ export const OVERLAP_MIN_UM2 = 1e8;
 export const ROOF_COVERS = 0.5;
 
 /** A strip can be long enough to pass the area limit yet fit between two
- * lines less than a millimetre apart. Project across its edge, even on a turn. */
-export function thinStrip({ outer }: Polygon): boolean {
+ * lines less than a millimetre (`most`, µm) apart. Project across its edge, even on a turn. */
+export function thinStrip({ outer }: Polygon, most = MM): boolean {
   return outer.some(([x, y], i) => {
     const [u, v] = outer[(i + 1) % outer.length] as Pt;
-    const width = MM * Math.hypot(u - x, v - y);
+    const width = most * Math.hypot(u - x, v - y);
     let lo = 0;
     let hi = 0;
     for (const [a, b] of outer) {
@@ -332,7 +333,7 @@ function connected(cells: readonly Cell[]): Cell[][] {
     });
   });
   const next: number[][] = cells.map(() => []);
-  for (const ks of byEdge.values()) for (const k of ks) (next[k] as number[]).push(...ks);
+  for (const ks of byEdge.values()) for (const k of ks) pushAll(next[k] as number[], ks);
   const seen = new Set<number>();
   const out: Cell[][] = [];
   cells.forEach((_, k) => {
@@ -724,7 +725,7 @@ export function roofParts(roof: Roof, e: number, cuts?: RoofCuts, openings: read
       const j = (k + 1) % p.ring.length;
       const [from, to] = inner[k] as [Pt, Pt];
       const quad = { outer: [a, p.ring[j] as Pt, to, from] };
-      boards[p.edges[k] === "eave" ? "fascia" : "verge"].push(...build(quad));
+      pushAll(boards[p.edges[k] === "eave" ? "fascia" : "verge"], build(quad));
     });
   });
   return {
@@ -818,7 +819,7 @@ export function cheekBoards(
           (i) => e + Math.min(Math.max(low(at(i)), foot), top(i)),
           (i) => e + top(i),
         );
-        out.shells.push(...shells);
+        pushAll(out.shells, shells);
         if (wing.dormer || p.dormer)
           drawAs(
             out.drawn,
@@ -957,8 +958,8 @@ function boardPieces(
     return joinConvex(those, pts).map(
       (ring): PlanePiece => ({
         ring,
-        z0: e + (based ? foot : Math.min(...ring.map(low.z))),
-        z1: e + (capped ? cap : Math.max(...ring.map(high.z))),
+        z0: e + (based ? foot : minOf(ring.map(low.z))),
+        z1: e + (capped ? cap : maxOf(ring.map(high.z))),
         ...(under ? { foot: under } : {}),
         ...(head ? { head } : {}),
       }),
@@ -1074,7 +1075,7 @@ export function behindBoards(
         // Across the board, and not one whose length it stands in.
         const wide = split.under.some((q) => {
           const run = q.outer.map((t) => at(t)[0]);
-          return Math.max(...run) - Math.min(...run) > 2 * o.thickness;
+          return maxOf(run) - minOf(run) > 2 * o.thickness;
         });
         if (wide || o.cuts.some(meets)) return true;
         if (!cuts.charge(STRIP_WORK * o.plan.length * (1 + (out.get(o.id)?.length ?? 0)))) return true;
@@ -1174,7 +1175,7 @@ function wallFace(a: Pt, b: Pt, side: number, walls: ReadonlyArray<{ plan: reado
       return run > MM && Math.abs(off(u) - off(v)) <= Math.min(slack, run / 100) ? [Math.max(off(u), off(v))] : [];
     });
   if (!along.length) return undefined;
-  const d = Math.min(...along);
+  const d = minOf(along);
   if (d <= ROOF_BOARD_MM * MM) return null;
   return [a, b].map((q): Pt => [Math.round(q[0] + nx * d), Math.round(q[1] + ny * d)]) as [Pt, Pt];
 }
@@ -1347,13 +1348,13 @@ function partition(
     const along = (p: Pt) => (p[0] - a[0]) * dx + (p[1] - a[1]) * dy;
     const across = (p: Pt) => cross(a, b, p) / length;
     const offsets = poly.outer.map(across);
-    const lo = Math.min(...offsets),
-      hi = Math.max(...offsets);
+    const lo = minOf(offsets),
+      hi = maxOf(offsets);
     if (Math.abs(hi - lo - thickness) > ON_LINE_UM || offsets.some((d) => d > lo + ON_LINE_UM && d < hi - ON_LINE_UM))
       continue;
     const run = poly.outer.map(along);
-    const start = Math.min(...run),
-      end = Math.max(...run);
+    const start = minOf(run),
+      end = maxOf(run);
     const left: Span[] = [],
       right: Span[] = [];
     const protectedSpans: Span[] = [];
@@ -1819,7 +1820,7 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
       );
       cells = levelled(cells, roofsOver, pts);
       if (cells.length === 0) return { shells: [null], low: bottom, high: bottom };
-      const planes = Math.max(0, ...roofs.map((r) => r.planes?.length ?? 0));
+      const planes = Math.max(0, maxOf(roofs.map((r) => r.planes?.length ?? 0)));
       const strips = (to.behind ?? []).map(
         (s, k): Face => ({ roof: roofs.indexOf(s.roof), part: 1 + planes + k, ring: s.ring, under: s.under }),
       );
@@ -1892,7 +1893,7 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
             for (const cell of g.cells) {
               const outer = cell.map((i) => pts.at[i] as Pt);
               const heights = cell.map((i) => e + (g.top.get(i) as number));
-              to.parts.push({ poly: { outer }, roof, low: Math.min(...heights), high: Math.max(...heights) });
+              to.parts.push({ poly: { outer }, roof, low: minOf(heights), high: maxOf(heights) });
             }
         }
         if (to.tops) {
@@ -1908,8 +1909,7 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
           for (const [of, those] of alike)
             for (const ring of joinConvex(those, pts)) {
               const head = typeof of === "number" ? undefined : slopeOf(of.ring, of.under, e);
-              const highest =
-                typeof of === "number" ? of : Math.max(...ring.map((p) => g.top.get(pts.of(p)) as number));
+              const highest = typeof of === "number" ? of : maxOf(ring.map((p) => g.top.get(pts.of(p)) as number));
               to.tops.push({ ring, z1: e + highest, ...(head ? { head } : {}) });
             }
         }
@@ -1919,8 +1919,9 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
           continue;
         }
         for (const part of connected(g.cells))
-          out.shells.push(
-            ...solidOver(
+          pushAll(
+            out.shells,
+            solidOver(
               part,
               pts,
               () => e + bottom,

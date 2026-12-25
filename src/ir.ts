@@ -110,6 +110,7 @@ import {
   datumTablesOfIr,
   droppedForErrorValueOfIr,
   frozenPluginElements,
+  gridOfWalls,
   groundOfIr,
   stepsGroundOfIr,
   lowerLandingsOfIr,
@@ -167,6 +168,7 @@ import {
   hostWallOf,
   refusedRoom,
   registerOpenings,
+  settleOnLine,
 } from "./ir/groups.js";
 import { siteBlock } from "./site-block.js";
 import {
@@ -1226,6 +1228,7 @@ function resolveBody(
       snap,
       seenInstances: new Set<string>(),
       executedWhiles,
+      roofCalls: new Set(),
       budget,
       modules: { builtins: builtinScope, envs: new Map() },
       keeps: keepSink,
@@ -1924,6 +1927,7 @@ function resolveBody(
     };
     /** After the derivers: let each early kind refresh what it read off the walls. */
     const rewall = (): void => {
+      gridOfWalls.set(grpWalls, g);
       for (const j of early) {
         const def = order[j]!;
         if (!def.rewall) continue;
@@ -2477,7 +2481,11 @@ function resolveBody(
   }
   stepSite(siteBeforeCorners?.span, siteBeforeCorners?.file, siteBeforeCorners?.frame);
 
-  // 3c. Register openings: each hosted door/window voids its wall's solid.
+  // 3c. Register openings: each hosted door/window stands on its wall's line and voids its solid.
+  settleOnLine(elements, (from, to) => {
+    const e = entryOf.get(from);
+    if (e) entryOf.set(to, e);
+  });
   registerOpenings(elements, walls);
   // 3d. A demolished wall hosts nothing (B3a). An authored door, window or opening the hosting
   //     rule gave a demolished wall is re-hosted, for the analysis only, on a STANDING wall that
@@ -2498,7 +2506,7 @@ function resolveBody(
       const ref = node?.attach?.wall ?? node?.wall;
       const namesIt = ref !== undefined && (ref === host.id || host.id.endsWith(`.${ref}`));
       if (!namesIt) {
-        const { host: seg, onWall } = hostInfoForWalls(standingWalls, el.at, ref);
+        const { host: seg, onWall } = hostInfoForWalls(standingWalls, el._written ?? el.at, ref);
         if (seg && onWall) {
           rehosted.set(el, seg);
           continue;

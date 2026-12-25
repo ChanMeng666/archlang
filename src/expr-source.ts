@@ -112,3 +112,61 @@ export function exprToSource(e: Expr): string {
       return `if ${exprToSource(e.cond)} { ${exprToSource(e.then)} } else { ${exprToSource(e.else)} }`;
   }
 }
+
+/** Words `parseAttachPos` can read as a position's own word when they come first: `center` always,
+ *  `axis` before a number or a name other than `width`, `corner` before a dotted name. */
+const POSITION_WORDS: ReadonlySet<string> = new Set(["center", "axis", "corner"]);
+
+/** Is the first token {@link exprToSource} prints for `e` one of {@link POSITION_WORDS}? */
+function startsWithPositionWord(e: Expr): boolean {
+  let x = e;
+  for (;;) {
+    if (x.t === "ref") return POSITION_WORDS.has(x.name);
+    if (x.t === "call") return POSITION_WORDS.has(x.callee);
+    // A left operand printed in parentheses is none of these: it starts with `(`.
+    if (x.t === "bin" && precOf(x.l) >= BIN_PREC[x.op]!) x = x.l;
+    else if (x.t === "range" && precOf(x.lo) >= RANGE_PREC) x = x.lo;
+    else if (x.t === "index" && precOf(x.base) >= 99) x = x.base;
+    else return false;
+  }
+}
+
+/** Does a `%` stand outside every bracket of `e` as {@link exprToSource} prints it? Down the
+ *  operators only (anything else that holds an expression prints it in brackets), and the parser
+ *  caps how deep those nest, a flat `a + b + …` included. */
+function hasOpenModulo(e: Expr): boolean {
+  if (e.t === "bin") {
+    const p = BIN_PREC[e.op]!;
+    return e.op === "%" || (precOf(e.l) >= p && hasOpenModulo(e.l)) || (precOf(e.r) > p && hasOpenModulo(e.r));
+  }
+  if (e.t === "range")
+    return (precOf(e.lo) >= RANGE_PREC && hasOpenModulo(e.lo)) || (precOf(e.hi) > RANGE_PREC && hasOpenModulo(e.hi));
+  return false;
+}
+
+/**
+ * An expression as the position after an opening's `at` (RM9.563), in parentheses as a whole where
+ * its bare text could be read as something else. A bare `%` there is the percent suffix, never the
+ * operator, and a leading `center` is the position's word. A leading `axis` or `corner` is one only
+ * before certain tokens ({@link POSITION_WORDS}), but takes the parentheses always: what follows is
+ * the caller's to print. `fmt` so adds them to `at axis * 2`, which read back without. Every other
+ * expression prints as {@link exprToSource} does.
+ */
+export function positionToSource(e: Expr): string {
+  const s = exprToSource(e);
+  return hasOpenModulo(e) || startsWithPositionWord(e) ? `(${s})` : s;
+}
+
+/** Does the text {@link exprToSource} prints for `e` end with a name, which a `(` after it would
+ *  turn into a call? */
+export function endsWithName(e: Expr): boolean {
+  let x = e;
+  for (;;) {
+    if (x.t === "ref") return true;
+    // An operand printed in parentheses ends with `)`.
+    if (x.t === "bin" && precOf(x.r) > BIN_PREC[x.op]!) x = x.r;
+    else if (x.t === "range" && precOf(x.hi) > RANGE_PREC) x = x.hi;
+    else if (x.t === "unary" && precOf(x.e) >= 99) x = x.e;
+    else return false;
+  }
+}

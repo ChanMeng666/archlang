@@ -196,9 +196,14 @@ test("a download the person confirms after five minutes is not reported as unans
   await expect(log).toContainText(`The host reported no error for ${name}`);
   await expect(h.viewer.locator("#manual")).toBeHidden();
 
+  // From here the clock stands still but for the steps below, however slow the machine: the limit is ten
+  // minutes (`DOWNLOAD_ANSWER_MS`), so it is still asking a second before it and has given up a second after.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
   await h.viewer.getByRole("button", { name: "Download .arch original" }).click();
   await h.asked("ui/download-file");
-  await page.clock.fastForward("11:00");
+  await page.clock.fastForward("09:59");
+  await expect(log).toContainText("Asking the host to download archlang-plan-");
+  await page.clock.fastForward("00:02");
   await expect(log).toContainText("No answer from the host for archlang-plan-");
   await expect(h.viewer.locator("#manual-text")).toHaveText(PLAN);
 });

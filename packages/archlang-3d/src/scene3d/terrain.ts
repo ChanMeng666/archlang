@@ -11,6 +11,7 @@ import { outdoorReach } from "./steps.js";
 import { um } from "../units.js";
 import { storeysAt } from "./ground.js";
 import type { Assumption, Level, Pt, Terrain, TerrainCorner, Um } from "./types.js";
+import { maxOf, minOf } from "../many.js";
 
 /**
  * The most looks a terrain may ask for: some 3 s of cutting, measured on 200 to 9800 triangles under 5 to 400
@@ -177,7 +178,7 @@ export function terrainOf(
   const heights = [...(walls ?? []), ...(!walls || (off && written) ? [ground] : [])];
   return {
     triangles,
-    levels: storeysAt(levels, datumLevel, Math.min(...heights), Math.max(...heights)),
+    levels: storeysAt(levels, datumLevel, minOf(heights), maxOf(heights)),
     ...(walls ? { walls } : {}),
   };
 }

@@ -92,6 +92,8 @@ export { applyFixes, rankFixes } from "./fix-apply.js";
 export type { ApplyReport, ApplyFixesOptions } from "./fix-apply.js";
 // Why a `fix` run that applied nothing left each warning (the CLI's and MCP's `unfixedWarnings`).
 export { explainUnfixed, type UnfixedWarning } from "./fix-explain.js";
+// The `while` → `for` rewrites `fix` proves by compiling each one (the CLI's and MCP's `fix`). `compile()` never calls it.
+export { proveWhileFixes } from "./while-fix.js";
 export type * from "./ast.js";
 // Every value export of ast.ts is public API: the declaration bundler advertises each in the d.ts
 // (`export type *` above carries types only in the JS), so each is listed here by name and the
@@ -342,7 +344,7 @@ export type { RoofMeeting, RoofSeam, RoofValleys } from "./analyze/roof-valleys.
 // `planFromJson` builds a PlanNode from JSON (catalogued E_JSON_* on bad shape),
 // `planToJson` projects a resolved plan OUT with enrichments (area/floor_polygon/
 // input_graph/edges), `astToJson` is a span-bearing AST projection, and `checkGraph`
-// compares an intended adjacency dict to a plan's interior-door connectivity. Pure,
+// compares an intended adjacency dict to which rooms a plan joins. Pure,
 // deterministic, zero-dep. PLAN_JSON_SCHEMA is the JSON Schema (2020-12) source.
 export {
   planFromJson,
@@ -380,8 +382,11 @@ export type {
   TitleJson,
   PaperJson,
   PointJson,
+  VerticalJson,
+  VoidJson,
   EdgeJson,
   RoomType,
+  AmbiguousRoom,
   GraphCheck,
 } from "./plan-json.js";
 // Foreign plans in: `openPlan3dToArch` reads an OpenPlan3D web project (cm) or prepared

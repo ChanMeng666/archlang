@@ -24,11 +24,9 @@ export const PROPERTY_LAYER = "C-PROP";
  *
  * `center` is the drafting line type for a datum — the same convention the positioning
  * axes use — and it is the reason a property line reads as a property line rather than
- * as an oddly-placed wall. The `paint.dash` pair beside it is not redundant: the SVG
- * backend follows `lineType` and resolves the full four-number dash-dot pattern, while
- * the PDF backend follows `paint.dash`, whose primitive is a single on/off PAIR. So the
- * PDF gets the closest two-number rendering of the same intent, and the two exports agree
- * about what kind of line this is even though one of them cannot draw a dot.
+ * as an oddly-placed wall. The SVG and the PDF both follow `lineType` and draw the full
+ * four-number dash-dot pattern (`effDash`); the `paint.dash` pair beside it is the closest
+ * two-number form, for a reader of the Scene that knows no line types.
  *
  * Has a module of its own for the same reason `axesNodes` lives in
  * `axes.ts`: a plan-level datum is not an element, so it has no `ElementDef` to render it,

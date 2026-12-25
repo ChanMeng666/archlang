@@ -29,7 +29,13 @@ import { capDiagnostics } from "./diagnostics.js";
 import { withoutTerrainMissOnError } from "./terrain.js";
 import type { Point } from "./ast.js";
 import type { CompileOptions } from "./types.js";
-import { hasClosingSegment, segmentsOfWall, type WallLike, type WallSegment } from "./geometry.js";
+import {
+  distPointToWallSegment,
+  hasClosingSegment,
+  segmentsOfWall,
+  type WallLike,
+  type WallSegment,
+} from "./geometry.js";
 import { mergedLength, overlap1d, type BBox } from "./geometry/rect.js";
 import {
   collinearOverlapLength,
@@ -39,7 +45,7 @@ import {
   ringsAdjacent,
   VERTEX_EPS,
 } from "./geometry/polygon.js";
-import { arcAngleOffset } from "./geometry/arc.js";
+import { type Arc, arcAngleOffset } from "./geometry/arc.js";
 import type { BandWall, EdgeLoop } from "./geometry/band.js";
 import { bestPaths, type Digraph } from "./algebra/paths.js";
 import { BOOLEAN, MAX_MIN, MIN_PLUS } from "./algebra/semiring.js";
@@ -1273,6 +1279,15 @@ export function frontClearanceRect(
  * kept as the entry point every existing caller already uses. Ask
  * {@link wallBackedEdges} / {@link backingWallForRoomEdge} instead when you need to
  * know *which* edge is backed (which way a fixture should face).
+ *
+ * No edge of a rectangle runs along a curve, so {@link wallBackedEdges} reads no curved wall. With
+ * `rotate`, a piece also stands against one when both corners of its back are within `tol` of the
+ * face of one curve, and the middle of its back within `2 * tol`: in a small round room both corners of
+ * a wide piece in the middle of the floor are near the wall, and its back is not. That says only THAT it
+ * stands there: which way it should face is still derived from straight walls alone.
+ *
+ * `pay` is asked for the comparisons of the curves near the back with each other, before they are made.
+ * Refused, they are not, and the answer is true: a piece nobody judged is not reported or moved.
  */
 export function isAgainstWall(
   rect: BBox,
@@ -1280,7 +1295,59 @@ export function isAgainstWall(
   tol: number,
   // Callers looping over many fixtures hoist the segment list once and pass it in.
   segs: readonly WallSegment[] = walls.flatMap((w) => segmentsOfWall(w)),
+  rotate?: number,
+  pay: (reads: number) => boolean = () => true,
 ): boolean {
   const backing = wallBackedEdges(rect, walls, tol, segs);
-  return RECT_EDGES.some((e) => backing[e] !== null);
+  if (RECT_EDGES.some((e) => backing[e] !== null)) return true;
+  if (rotate === undefined) return false;
+  const [p, q] = backCorners(rect, rotate);
+  const middle = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+  // Which of the three each curve has beside it: 1 and 2 the corners, 4 the middle.
+  const close: Array<{ arc: Arc; has: number }> = [];
+  let any = 0;
+  for (const s of segs) {
+    if (!s.arc) continue;
+    const near = (at: Point, by: number): boolean => distPointToWallSegment(at, s) - s.thickness / 2 <= by;
+    const has = (near(p, tol) ? 1 : 0) | (near(q, tol) ? 2 : 0) | (near(middle, 2 * tol) ? 4 : 0);
+    if (has === 7) return true;
+    if (has > 0) close.push({ arc: s.arc, has });
+    any |= has;
+  }
+  if (any !== 7) return false;
+  // The pieces a round wall is written in are one curve.
+  if (!pay(close.length ** 2)) return true;
+  return close.some((c) => close.reduce((has, d) => (sameCircle(c.arc, d.arc) ? has | d.has : has), 0) === 7);
+}
+
+/** Do two arcs lie on one circle? Each works its centre out from its own ends, and ends written in whole
+ *  millimetres put it a millimetre or so off. */
+const sameCircle = (a: Arc, b: Arc): boolean =>
+  Math.abs(a.r - b.r) <= 1 && Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y) <= 5;
+
+/** The two corners of the edge a piece's back is on, at this quarter-turn. */
+function backCorners({ x, y, w, h }: BBox, rotate: number): [Point, Point] {
+  const [l, r, t, b] = [x, x + w, y, y + h];
+  switch (backEdgeForRotate(rotate)) {
+    case "top":
+      return [
+        { x: l, y: t },
+        { x: r, y: t },
+      ];
+    case "right":
+      return [
+        { x: r, y: t },
+        { x: r, y: b },
+      ];
+    case "bottom":
+      return [
+        { x: l, y: b },
+        { x: r, y: b },
+      ];
+    case "left":
+      return [
+        { x: l, y: t },
+        { x: l, y: b },
+      ];
+  }
 }

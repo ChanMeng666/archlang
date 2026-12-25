@@ -26,7 +26,8 @@ export interface KindFacets {
   stacked: boolean;
   /** Plan JSON can report an unwritten id only for kinds that track its origin in the IR. */
   tracksId: boolean;
-  /** `src/plan-json.ts` `UNPROJECTED_KINDS`: Plan JSON has no row for it (a dropped clause). */
+  /** `src/plan-json.ts` `UNPROJECTED_KINDS`: Plan JSON cannot write it back (a dropped clause); a
+   *  vertical run and a `void` are still listed there output-only (`plan-json/footprints.ts`). */
   unprojected: boolean;
   /** `src/plan-json.ts` `OPENING_KINDS`: a Plan JSON `openings[]` row's `kind`. */
   opening: boolean;

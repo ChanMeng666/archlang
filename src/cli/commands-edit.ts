@@ -27,7 +27,8 @@ type Report = NonNullable<Refusal["impact"]>;
 /** The refusals that are the plan's fault, when raised on the file's own text; every other is the call's. */
 const PLAN_REASONS: ReadonlySet<Refusal["reason"]> = new Set(["compile-error", "imports", "levels"] as const);
 
-/** What each refusal says on stderr. `--json` gives the bare `reason`, as the MCP tool does. */
+/** What each refusal says on stderr. `--json` gives the bare `reason`, as the MCP tool does, and the
+ *  library's own `error` sentence beside `unsupported-shape`. */
 const SAID: Record<Refusal["reason"], string | ((r: Refusal) => string)> = {
   "changed-draft": "the text is not the one this change was chosen from: read the plan again",
   "invalid-text": "the text is not valid UTF-8, so its positions could not be reported",
@@ -38,7 +39,7 @@ const SAID: Record<Refusal["reason"], string | ((r: Refusal) => string)> = {
     "the room is written inside a component, a loop, a branch or a zone; only one directly in the plan can be edited",
   imports: "a plan with an `import` cannot be edited: the hash of this file does not cover the imported one",
   levels: "a plan with `level` blocks cannot be edited: locks are checked on the lowest storey only",
-  "unsupported-shape": "only a rectangle with its own `at` and `size` can be edited",
+  "unsupported-shape": (r) => r.error ?? "",
   "duplicate-clause": "a clause is written twice on the room: remove one first",
   parameter: (r) =>
     `the width reads the name \`${r.parameter ?? ""}\`: pass \`--via ${r.parameter ?? ""}\` if everything that reads it may move`,

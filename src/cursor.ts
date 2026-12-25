@@ -93,7 +93,7 @@ const floor = (out: ExprSink, f: FloorClause | undefined): void => {
  * Each handler pushes in the grammar's own left-to-right order (the order
  * `statement-print.ts` prints: the source order, unless the clauses after a placement were
  * written in another one, `src/clause-order.ts`) wherever doing so costs
- * nothing extra — `collectRefs` (`lsp.ts`) feeds this straight into rename/references,
+ * nothing extra — `resolveNames` (`lsp-scope.ts`) feeds this straight into rename/references,
  * so a caller that reports "first use" or diffs two runs is reading a real position, not
  * an implementation accident. The one place this is not quite true: a `dim
  * radius|diameter` call-out's `from`/`to` are a parse-time PLACEHOLDER with no source

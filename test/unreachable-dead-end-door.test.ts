@@ -84,11 +84,12 @@ describe("W_ROOM_UNREACHABLE: a door that opens onto no room", () => {
   door id=d at (5250, 2000) width 900 wall p
 }
 `;
-    const ds = lint(src).filter((d) => d.code === "W_ROOM_UNREACHABLE");
-    expect(ds).toHaveLength(1);
+    const ds = lint(src).filter((d) => /^W_ROOM_(UNREACHABLE|DISCONNECTED)$/.test(d.code!));
+    // RM9.520: the door stands on the wall's line, too far from the store as from the hall (was W_ROOM_UNREACHABLE).
+    expect(ds.map((d) => d.code)).toEqual(["W_ROOM_DISCONNECTED"]);
     expect(ds[0]!.hints).toEqual([
       'Its door "d" stands in wall "p" between "Store" and "Hall" but does not join them: a door joins the rooms within 200 mm of its point, and that wall is 500 mm thick. Draw both rooms to within 200 mm of the wall\'s centreline, and the door on it.',
-      GENERIC,
+      "Add a `door` or a cased `opening` on one of its walls.",
     ]);
     expect(ds[0]!.hints!.join(" ")).not.toContain("exterior");
   });
