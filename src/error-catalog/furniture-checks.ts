@@ -39,7 +39,7 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
   ),
   W_FIXTURE_FLOATING: w(
     "A plumbing/kitchen fixture is not against a wall.",
-    "A fixture that conventionally needs a wall behind it (WC, basin, shower, sink, counter, stove, fridge…) sits with no wall backing any edge — it appears to float in the middle of the room. Against a curved wall it counts as backed when both corners of its back (the edge its `rotate` names) are within the ruleset's `fixtureWallTolMm` (300 mm) of the wall's face.",
+    "A fixture that conventionally needs a wall behind it (WC, basin, shower, sink, counter, stove, fridge…) sits with no wall backing any edge — it appears to float in the middle of the room. Against a curved wall it counts as backed when both corners of its back (the edge its `rotate` names) are within the ruleset's `fixtureWallTolMm` (300 mm) of the face of the same curve, and the middle of its back within twice that.",
     "Move the fixture so one edge is against a wall (supply/waste/venting runs in the wall), or remove it.",
     "furniture wc at (3000,3000) size 400x700   # lint: no wall behind it",
     "wall id=w interior thickness 100 { (2000,3000) (4000,3000) }\nfurniture wc against wall w side left size 400x700   # fixed: a wall behind it",

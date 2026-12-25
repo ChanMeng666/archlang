@@ -370,9 +370,9 @@ export const furnClearance: LintRule = {
 
 /** The reads of {@link wallBackedEdges}: every wall segment, once an edge. */
 const backingReads = (segments: number): number => 4 * segments;
-/** The reads of {@link isAgainstWall}: those, and each curved segment for the two corners of the back. */
+/** The reads of {@link isAgainstWall}: those, and each curved segment for the two corners and the middle of the back. */
 const againstReads = (segs: LintContext["wallSegs"]): number =>
-  backingReads(segs.length) + 2 * segs.filter((s) => s.arc).length;
+  backingReads(segs.length) + 3 * segs.filter((s) => s.arc).length;
 
 /** A wall-requiring fixture (WC, basin, sink, counter, stove, fridge…) placed with
  *  no wall behind any edge — it floats in the room. */

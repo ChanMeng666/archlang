@@ -45,7 +45,7 @@ import {
   ringsAdjacent,
   VERTEX_EPS,
 } from "./geometry/polygon.js";
-import { arcAngleOffset } from "./geometry/arc.js";
+import { type Arc, arcAngleOffset } from "./geometry/arc.js";
 import type { BandWall, EdgeLoop } from "./geometry/band.js";
 import { bestPaths, type Digraph } from "./algebra/paths.js";
 import { BOOLEAN, MAX_MIN, MIN_PLUS } from "./algebra/semiring.js";
@@ -1281,9 +1281,10 @@ export function frontClearanceRect(
  * know *which* edge is backed (which way a fixture should face).
  *
  * No edge of a rectangle runs along a curve, so {@link wallBackedEdges} reads no curved wall. With
- * `rotate`, a piece also stands against one when both corners of its back are within `tol` of a
- * curved wall's face (of either of two, where the pieces of a round wall join). That says only THAT
- * it stands there: which way it should face is still derived from straight walls alone.
+ * `rotate`, a piece also stands against one when both corners of its back are within `tol` of the
+ * face of one curve, and the middle of its back within `2 * tol`: in a small round room both corners of
+ * a wide piece in the middle of the floor are near the wall, and its back is not. That says only THAT it
+ * stands there: which way it should face is still derived from straight walls alone.
  */
 export function isAgainstWall(
   rect: BBox,
@@ -1295,11 +1296,30 @@ export function isAgainstWall(
 ): boolean {
   const backing = wallBackedEdges(rect, walls, tol, segs);
   if (RECT_EDGES.some((e) => backing[e] !== null)) return true;
-  return rotate !== undefined && backCorners(rect, rotate).every((p) => segs.some((s) => curveFaceWithin(p, s, tol)));
+  if (rotate === undefined) return false;
+  const [p, q] = backCorners(rect, rotate);
+  const middle = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+  // Which of the three each curve has beside it. The pieces a round wall is written in are one curve.
+  const beside = new Map<string, number>();
+  for (const s of segs) {
+    if (!s.arc) continue;
+    const near = (at: Point, by: number): boolean => distPointToWallSegment(at, s) - s.thickness / 2 <= by;
+    const here = (near(p, tol) ? 1 : 0) | (near(q, tol) ? 2 : 0) | (near(middle, 2 * tol) ? 4 : 0);
+    if (here === 0) continue;
+    const key = circleKey(s.arc);
+    const seen = (beside.get(key) ?? 0) | here;
+    if (seen === 7) return true;
+    beside.set(key, seen);
+  }
+  return false;
 }
 
+/** The circle an arc lies on, to 1 mm. Two arcs of one circle work its centre out from their own ends, so
+ *  the last bits can differ: the shift keeps the numbers people write (halves, tenths) off a rounding edge. */
+const circleKey = ({ center, r }: Arc): string => [center.x, center.y, r].map((v) => Math.round(v + 0.23717)).join(",");
+
 /** The two corners of the edge a piece's back is on, at this quarter-turn. */
-function backCorners({ x, y, w, h }: BBox, rotate: number): Point[] {
+function backCorners({ x, y, w, h }: BBox, rotate: number): [Point, Point] {
   const [l, r, t, b] = [x, x + w, y, y + h];
   switch (backEdgeForRotate(rotate)) {
     case "top":
@@ -1324,7 +1344,3 @@ function backCorners({ x, y, w, h }: BBox, rotate: number): Point[] {
       ];
   }
 }
-
-/** Is `p` within `tol` of a curved wall's face (or in its body)? Never true of a straight one. */
-const curveFaceWithin = (p: Point, s: WallSegment, tol: number): boolean =>
-  s.arc !== undefined && distPointToWallSegment(p, s) - s.thickness / 2 <= tol;

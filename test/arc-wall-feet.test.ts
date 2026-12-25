@@ -125,6 +125,68 @@ suite("the footprints of a curve on a straight wall", () => {
   });
 });
 
+suite("a curve of more than half a turn, and one past the host's end", () => {
+  const wall = { category: "exterior", index: 0 };
+  const hostOf = (thickness: number, length: number): WallSegment => ({
+    ...wall,
+    thickness,
+    wallId: "h",
+    a: { x: 0, y: 0 },
+    b: { x: length, y: 0 },
+  });
+  /** A curve on the host's line whose ends are at `x0` and `x1`: the way round of `turn` radians. */
+  const curveOf = (thickness: number, x0: number, x1: number, turn: number, up: boolean): WallSegment => {
+    const r = (x1 - x0) / 2 / Math.sin(turn / 2);
+    const arc = arcFromChord({ x: x0, y: 0 }, { x: x1, y: 0 }, r, up ? "cw" : "ccw", turn > Math.PI)!;
+    expect(Math.abs(arc.sweep)).toBeCloseTo(turn, 6);
+    return { ...wall, thickness, wallId: "c", a: arc.a, b: arc.b, arc };
+  };
+  const deg = Math.PI / 180;
+
+  it.each([true, false])("measures each foot to where the curve's inner face crosses the host's, above: %s", (up) => {
+    const host = hostOf(300, 6000);
+    const chord = 2 * 600 * Math.sin((181 / 2) * deg);
+    const major = curveOf(200, 2000, 2000 + chord, 181 * deg, up);
+    const minor = curveOf(200, 2000, 2000 + chord, 179.9 * deg, up);
+    const [p, q] = junctionSpans(host, [host, major]);
+    // The face is 150 off the line and the centre 5.2: hypot(145, x) = 500 on the inner face.
+    const half = Math.sqrt(500 ** 2 - (150 - 600 * Math.cos((181 / 2) * deg) * -1) ** 2);
+    expect(p!.hi).toBeCloseTo(2000 + chord / 2 - half, 3);
+    expect(q!.lo).toBeCloseTo(2000 + chord / 2 + half, 3);
+    // A degree of turn moves a foot by a few millimetres, not by tens.
+    expect(Math.abs(junctionSpans(host, [host, minor])[0]!.hi - p!.hi)).toBeLessThan(5);
+  });
+
+  it("covers the host's face wherever such a curve stands on it", () => {
+    let feet = 0;
+    for (const th of [100, 200, 300])
+      for (const ts of [100, 200, 300])
+        for (const turn of [181, 200, 230, 260, 290])
+          for (const up of [true, false]) {
+            const host = hostOf(th, 9000);
+            const c = curveOf(ts, 3000, 5000, turn * deg, up);
+            const spans = junctionSpans(host, [host, c]);
+            feet += spans.length;
+            const { center, r } = c.arc!;
+            // The way it leaves: the centre's side.
+            const face = (Math.sign(center.y) * th) / 2;
+            for (let x = 3000; x <= 5000; x += 5)
+              if (Math.abs(Math.hypot(x - center.x, face - center.y) - r) < ts / 2 - 0.5)
+                expect(spans.some((j) => j.lo <= x + 1 && j.hi >= x - 1)).toBe(true);
+          }
+    expect(feet).toBeGreaterThan(150);
+  });
+
+  it("leaves out a foot that stands past the end of the host", () => {
+    const host = hostOf(200, 1500);
+    const c = curveOf(200, 700, 3700, Math.PI, true);
+    expect(junctionSpans(hostOf(200, 6000), [c])).toHaveLength(2);
+    const spans = junctionSpans(host, [host, c]);
+    expect(spans).toHaveLength(1);
+    expect(spans[0]!.lo).toBeCloseTo(600, 3);
+  });
+});
+
 const roundBath = (pieces: string): string => `
   wall id=w exterior thickness 200 { (4000,2000) arc (0,2000) radius 2000 arc (4000,2000) radius 2000 }
   room id=c circle at (2000,2000) radius 2000 uses bath
@@ -153,6 +215,37 @@ suite("a fixture against a curved wall", () => {
     // One corner at the wall, the other out on the floor.
     const aside = "furniture basin id=b at (100,1800) size 1200x400";
     expect(codes(framed(roundBath(aside), "at (0,0)"))).toContain(FLOATING);
+  });
+
+  /** A round room of radius 1000, its wall's face 900 from the centre. */
+  const small = (piece: string): string => `
+    wall id=w exterior thickness 200 { (2000,1000) arc (0,1000) radius 1000 arc (2000,1000) radius 1000 }
+    room id=c circle at (1000,1000) radius 1000 uses bath
+    door id=d on w at 0 width 700 swing out
+    furniture ${piece}`;
+
+  it.each(FRAMES)("floats in the middle of a small round room, both corners near the wall, %s", (_, where) => {
+    // The corners are 250 from the face, the middle of the back 900.
+    expect(codes(framed(small("counter at (350,1000) size 1300x500"), where))).toContain(FLOATING);
+  });
+
+  it("reads the middle of the back to twice the tolerance", () => {
+    // The back's middle is `1000 - y` from the centre, so `900 - (1000 - y)` from the face: 600 at 700.
+    const at = (y: number) => codes(framed(small(`counter at (400,${y}) size 1200x400`), "at (0,0)"));
+    expect(at(700)).not.toContain(FLOATING);
+    expect(at(701)).toContain(FLOATING);
+  });
+
+  it("reads a round wall's two pieces as one curve, and two curves as two", () => {
+    // Its back is across the joint of the two half circles.
+    const joint = "basin at (100,800) size 300x400 rotate 270";
+    expect(codes(framed(small(joint), "at (0,0)"))).not.toContain(FLOATING);
+    // A quarter-round corner at each end of the back, 200 from each, and nothing behind its middle.
+    const pair = (radius: number) => `
+      wall id=p garden thickness 100 { (1000,3000) arc (2000,2000) radius ${radius} cw }
+      wall id=q garden thickness 100 { (3000,2000) arc (4000,3000) radius ${radius} cw }
+      furniture counter id=k at (2000,2200) size 1000x500`;
+    expect(codes(framed(pair(1000), "at (0,0)"))).toContain(FLOATING);
   });
 
   it("is left where it stands by repair", () => {

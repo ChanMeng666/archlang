@@ -78,9 +78,9 @@ function straightOf(s: WallSegment, host: WallSegment, n: Point): Array<{ a: Poi
 /**
  * Where a curve that meets the host at both ends stands clear of it in between: the along-run gap
  * between its two feet, or null when it never leaves the host's body there (a bow too shallow). It
- * leaves across the face it bows towards, `face` (signed offset from the centreline), and its inner
- * side is the circle `r - thickness / 2`, so the gap is that circle's chord on the face. A curve of
- * more than half a turn leaves each foot away from the other: nothing of it is in between.
+ * leaves across the face it bows towards, and its inner side is the circle `r - thickness / 2`, so
+ * the gap is that circle's chord on the face. A curve of up to half a turn bows away from its centre,
+ * a longer one to the centre's own side.
  */
 function clearBetween(
   s: WallSegment & { arc: Arc },
@@ -89,12 +89,12 @@ function clearBetween(
   along: (p: Point) => number,
 ): { lo: number; hi: number } | null {
   const { a, b, center, r, sweep } = s.arc;
-  if (Math.abs(sweep) > Math.PI) return { lo: -Infinity, hi: Infinity };
   const fc = f(center);
-  // Up to half a turn the curve bows away from its centre; a half turn, the way it leaves `a`.
+  // With its ends level with the centre (half a turn), it bows the way it leaves `a`.
   const t = arcTangentAt(s.arc, a);
   const off = (f(a) + f(b)) / 2 - fc;
-  const bow = Math.abs(off) > MEET_TOL_MM ? off : f({ x: a.x + t.x, y: a.y + t.y }) - f(a);
+  const bow =
+    Math.abs(off) > MEET_TOL_MM ? (Math.abs(sweep) > Math.PI ? -off : off) : f({ x: a.x + t.x, y: a.y + t.y }) - f(a);
   const d = (bow > 0 ? halfHost : -halfHost) - fc;
   const inner = r - s.thickness / 2;
   // The curve's inner side must pass the face, not only its line reach it.
@@ -185,9 +185,9 @@ export function junctionSpans(host: WallSegment, all: readonly WallSegment[]): J
           { ...q, lo, wall: s },
         ];
     }
-    // It must touch the host's own body, ends included.
-    if (spans.every((j) => j.lo > len + th / 2 + MEET_TOL_MM || j.hi < -th / 2 - MEET_TOL_MM)) continue;
-    pushAll(out, spans);
+    // Each must touch the host's own body, ends included.
+    const onHost = (j: JunctionSpan): boolean => j.lo <= len + th / 2 + MEET_TOL_MM && j.hi >= -th / 2 - MEET_TOL_MM;
+    pushAll(out, spans.filter(onHost));
   }
   return out;
 }
