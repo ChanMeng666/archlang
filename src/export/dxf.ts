@@ -1566,7 +1566,7 @@ function refileSplit(
 
 /**
  * A door's or an opening's cover over its gap, which every theme leaves unpainted: the gap is a real
- * hole and the walls' capped jambs end at it. A file has no unpainted line, so it is not written (card
+ * hole and the walls end at it. A file has no unpainted line, so it is not written (card
  * RM9.536). Any other shape with no paint of its own is a CAD outline: a room's floor on `A-FLOR`.
  */
 function isUnpaintedCover({ layer, prim, paint }: SceneNode): boolean {
