@@ -217,7 +217,7 @@ describe("the relational fixes that name an edge or a datum", () => {
   const [X, Y] = ["place U(0) as x at (0,0)", "place U(1) as y at (20000,0)"];
   const each: [string, string, string][] = [
     ["E_OPENING_NO_SHARED_WALL", U("door on a.right at center width 900"), "between a and b"],
-    ["E_OPENING_DATUM", U("door on a.right at 600 from a.left width 800"), "a.top"],
+    ["E_OPENING_DATUM", U("window on a.top at 600 from a.bottom width 800"), "a.left"],
     [
       "E_OPENING_HOST_AMBIGUOUS",
       U("window on a.right at center width 800", "room id=b at (4000,0) size 3000x1500"),

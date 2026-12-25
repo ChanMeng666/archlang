@@ -355,7 +355,7 @@ accDescr "x"   # fixed: at plan level, beside units
 
 **Cause.** An `arc (x,y) radius R` edge asks for a circle of radius R through the previous vertex and this one, but R is less than half the straight-line distance between them (or is not positive) — no such circle exists.
 
-**Fix.** Raise the radius to at least half the chord (the message states the minimum), or move the endpoints closer together. `archlang fix` applies the minimum for you.
+**Fix.** Raise the radius to at least half the chord (the message states the minimum), or move the endpoints closer together. `archlang fix` applies the minimum for you, unless the statement draws several arcs from computed values.
 
 ```arch static
 wall exterior thickness 200 { (0,0) arc (10000,0) radius 3000 }   # error: needs R >= 5000
@@ -750,7 +750,7 @@ door on n at 1000 width 900 on st1.landing   # fixed: the whole doorway is again
 
 **Cause.** `open <f>` is the fraction of its travel a sliding-family panel is DRAWN at — 0 is closed, 1 fully open — so a value outside `[0,1]` names a position the panel cannot reach. It is a drawing fact only: nothing measured (`lint`, `describe`, the intent channel) reads it, so a half-open door can never silence a clearance warning.
 
-**Fix.** Give `open` a fraction in `[0,1]`; `archlang fix` clamps it to the nearer end for you. Omit it entirely for the default 0.5.
+**Fix.** Give `open` a fraction in `[0,1]`; `archlang fix` clamps it to the nearer end for you, unless the statement draws several doors from a computed `open`. Omit it entirely for the default 0.5.
 
 ```arch static
 door sliding on w1 at 50% width 1200 open 1.5   # error: outside [0,1]
@@ -1183,7 +1183,7 @@ site { street south ground -450 }   # fixed: 450 mm below the datum
 
 **Cause.** A `height`, `slab`, `clear`, `sill` or `head` clause, or a `roof`'s `eaves`, `ceiling` or `flat`, evaluated to a number no building has: zero or negative, not finite, or above 100 m. A clause value must lie in (0, 100 m]; a roof plane's derived height must lie in [−100 m, 100 m] (the lower bound is a terrain's ground bound): a steep `pitch` over a wide span or a long `overhang` is refused at its `pitch`, and a lining that a `slope` lifts past 100 m at its `slope`. A wall or a head at zero is not a low one, it is a missing one. A window `sill` of exactly 0 is the one exception and is legal — it means a floor-length window. **The range guards the ENDS, not the units:** heights are millimetres like every other number in the language, so `height 3` is three millimetres, is inside the range, and is accepted — the compiler will not guess that three metres was meant, because that would put a number in the datum the author never wrote.
 
-**Fix.** Write the height in millimetres, or drop the clause (the fix does exactly that): a `height`, `sill` or `head` then inherits its default — 3000 for a storey, 2100 for a door or window head, 900 for a window sill — and a storey without its `slab` or `clear` simply states none. A roof clause carries no automatic fix: lower the clause value, or the `pitch` or `overhang` that derives the height.
+**Fix.** Write the height in millimetres, or drop the clause (the fix does exactly that, unless the statement draws several elements from a computed height): a `height`, `sill` or `head` then inherits its default — 3000 for a storey, 2100 for a door or window head, 900 for a window sill — and a storey without its `slab` or `clear` simply states none. A roof clause carries no automatic fix: lower the clause value, or the `pitch` or `overhang` that derives the height.
 
 ```arch static
 wall id=w1 exterior thickness 200 height 0 { (0,0) (4000,0) close }   # error: a wall with no height
@@ -1950,7 +1950,7 @@ let x = k * 2   # fixed: stays finite
 
 **Cause.** A `door`/`window`/`opening` whose `head` exceeds its host wall's own `height` would run out through the top of the wall. The wall's height is the authored `wall … height`, else this storey's, else the 3000 mm default — so this fires on a low parapet or a short storey as readily as on a mistyped head.
 
-**Fix.** Lower the `head` to the wall's height (the fix does exactly that), or raise the wall with `wall … height`.
+**Fix.** Lower the `head` to the wall's height (the fix does exactly that where the statement draws one opening), or raise the wall with `wall … height`.
 
 ```arch static
 wall id=w1 exterior thickness 200 height 2200 { (0,0) (4000,0) close }
@@ -2765,7 +2765,7 @@ room id=b right-of a align bottom size 3000x3000   # fixed: a vertical edge for 
 
 **Cause.** An `arc (x,y) radius R` edge in a `room polygon` ring asks for a circle of radius R through the previous vertex and this one, but R is less than half the straight-line distance between them (or is not positive) — no such circle exists. The edge is kept straight, so the room still has a floor.
 
-**Fix.** Raise the radius to at least half the chord (the message states the minimum), or move the vertices closer together. `archlang fix` applies the minimum for you.
+**Fix.** Raise the radius to at least half the chord (the message states the minimum), or move the vertices closer together. `archlang fix` applies the minimum for you, unless the statement draws several arcs from computed values.
 
 ```arch static
 room polygon (0,0) (4000,0) arc (4000,4000) radius 1000 cw (0,4000)   # error: needs R >= 2000
@@ -3033,7 +3033,7 @@ room id=a at (0,0) size W x 3000   # archlang impact plan.arch --set D=4500: err
 
 **Cause.** A `window`'s `sill` is the bottom of the glazing and its `head` is the top, both measured from this storey's floor. When the sill is not below the head there is no opening between them — the statement describes a window with no glass in it. Refused rather than silently swapped: which of the two numbers is wrong is not something the compiler can know.
 
-**Fix.** Lower the `sill` below the `head`, or raise the `head`. Dropping the `sill` clause (the fix) restores the 900 mm default.
+**Fix.** Lower the `sill` below the `head`, or raise the `head`. Dropping the `sill` clause (the fix, unless the statement draws several openings from computed heights) restores the 900 mm default.
 
 ```arch static
 window id=w on wall1 at 50% width 1200 sill 2400 head 2100   # error: sill above head

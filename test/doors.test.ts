@@ -276,13 +276,13 @@ suite("doors — E_DOOR_KIND_CLAUSE refuses in both directions", () => {
         "    wall id=w exterior thickness 200 { (0,0) (12000,0) (12000,6000) (0,6000) close }",
         `    door pocket on w at (if 1 < 0 { ${dead} } else { 3000 }) width ${width}`,
         "  }",
-        ...Array.from({ length: 240 }, (_, k) => `  level ${k} { c() }`),
+        ...Array.from({ length: 150 }, (_, k) => `  level ${k} { c() }`),
         "}",
       ].join("\n");
       return compile(src, { noCache: true }).diagnostics.map((d) => d.code);
     };
     expect(codes(0)).toContain("E_STEP_LIMIT");
-    // The control prints no fix, so nothing is charged.
+    // The control prints no fix, only the flip text every door has: half as much.
     expect(codes(900)).not.toContain("E_STEP_LIMIT");
   }, 30_000);
 
