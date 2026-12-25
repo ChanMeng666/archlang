@@ -125,3 +125,38 @@ export const UNRESOLVED_WAY_BACK: readonly string[] = [];
 export const CLI_CLOSES: Record<string, string> = {
   "imports.arch": "the CLI resolves `import` through its file World, so the projection is flat",
 };
+
+/**
+ * What each dropped clause can change on the way back (RM3.1c item 1): the drawing (`svg`), a
+ * top-level key of the storey's `describe()`, or its `lint()`. The round-trip law compares every gap
+ * storey by storey and holds each difference to a clause that storey, or the plan, reported here: a
+ * loss that stops being reported fails even where the same plan reports another. `place` is absent:
+ * the way back of a flattened instance is refused, and the law holds that refusal to it.
+ */
+export const LOSS_SHOWS: Readonly<Record<string, readonly string[]>> = {
+  "column order": ["svg"],
+  "fence order": ["svg"],
+  "dim radius": ["svg", "lint"],
+  "opening host": ["svg", "lint"],
+  // The 48-gon, and what is measured on it: its area, its edges, the walks across it.
+  circle: ["svg", "caption", "rooms", "totals", "circulation", "lint"],
+  "label at": ["svg"],
+  zone: ["svg", "zones"],
+  // A storey alone: its name and caption, the floors under it, and the stairs that led to it.
+  level: ["svg", "name", "caption", "heights", "totals", "access", "circulation", "lint"],
+  stair: ["svg", "verticals", "access", "circulation", "lint"],
+  elevator: ["svg", "verticals", "access", "circulation"],
+  escalator: ["svg", "verticals", "circulation"],
+  void: ["svg", "voids", "totals"],
+  roof: ["svg"],
+  axes: ["svg", "axes"],
+  "site boundary": ["svg", "site"],
+  "schedule rooms": ["svg", "schedule"],
+  "schedule openings": ["svg"],
+  legend: ["svg"],
+  notes: ["svg"],
+  theme: ["svg"],
+  style: ["svg"],
+  accTitle: ["accTitle"],
+  accDescr: ["accDescr"],
+};

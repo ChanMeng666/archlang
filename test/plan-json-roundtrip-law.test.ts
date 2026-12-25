@@ -13,9 +13,10 @@ import {
   planToJson,
   type SceneSummary,
 } from "../src/index.js";
+import { KEYWORDS, STATEMENT_STARTS } from "../src/grammar/tokens.js";
 import { type Args, makeNodeWorld, sourceFromJson } from "../src/cli/io.js";
 import { DROPPED_WORDS, renderArtifact } from "../src/cli/serialize.js";
-import { CANNOT_ROUND_TRIP, CLI_CLOSES } from "./tables/plan-json-gaps.js";
+import { CANNOT_ROUND_TRIP, CLI_CLOSES, LOSS_SHOWS } from "./tables/plan-json-gaps.js";
 import { PLAN_JSON_SCOPE } from "./tables/plan-json-scope.js";
 
 /**
@@ -119,6 +120,69 @@ describe("the law over the shipped examples", () => {
     const want: Run = { svg: direct.bytes as string, facts: describePlan(src, { world }), lint: lint(src, { world }) };
     const got: Run = { svg: back.bytes as string, facts: describePlan(conv.source), lint: lint(conv.source) };
     expect(differs(want, got), name).toEqual([]);
+  });
+});
+
+/**
+ * RM3.1c item 1. A gap may differ on the way back only in what a clause it reported can change
+ * (`LOSS_SHOWS`), storey by storey: "it reports something" let one report hide the loss of another.
+ */
+describe("every gap is accounted for", () => {
+  /** What differs between storey `i` of the plan and its own document's way back, or its refusal. */
+  function storeyDiffers(src: string, i: number, doc: PlanJson, level?: number): string[] {
+    const world = makeNodeWorld("examples");
+    const conv = sourceFromJson(JSON.stringify(doc));
+    if ("error" in conv) return conv.error.map((d) => `refused: ${d.message}`);
+    const drawn = compile(src, { world });
+    const facts = describePlan(src, { world });
+    const want = (level === undefined ? facts : facts.levels![i]!) as unknown as Record<string, unknown>;
+    const got = describePlan(conv.source) as unknown as Record<string, unknown>;
+    const what: string[] = [];
+    if (compile(conv.source).svg !== (level === undefined ? drawn.svg : drawn.pages![i]!.svg)) what.push("svg");
+    for (const k of new Set([...Object.keys(want), ...Object.keys(got)])) {
+      // `level` and `levels` are the storey's place in the building, which no document names.
+      if (NOT_FACTS.has(k) || k === "level" || k === "levels") continue;
+      if (JSON.stringify(want[k]) !== JSON.stringify(got[k])) what.push(k);
+    }
+    if (freedomShape(want.freedom as FreedomReport) !== freedomShape(got.freedom as FreedomReport))
+      what.push("freedom");
+    const own = lint(src, { world })
+      .filter((d) => d.level === level)
+      .map(({ level: _level, ...d }) => d);
+    if (lintText(own) !== lintText(lint(conv.source))) what.push("lint");
+    return what;
+  }
+
+  it.each([...GAPS].sort())(
+    "examples/%s differs only in what its report can change",
+    (name) => {
+      const src = readFileSync(`examples/${name}`, "utf8");
+      const out = planToJson(src, { world: makeNodeWorld("examples") });
+      const pages: Array<{ level?: number; json: PlanJson }> = out.pages ?? [{ json: out.json! }];
+      const explained = new Set<string>();
+      pages.forEach((p, i) => {
+        const rows = (out.dropped ?? []).filter((r) => r.level === undefined || r.level === p.level);
+        const clauses = [...new Set<string>(rows.map((r) => r.clause))];
+        for (const what of storeyDiffers(src, i, p.json, p.level)) {
+          const by = clauses.filter((c) =>
+            what.startsWith("refused: ")
+              ? c === "place" && /not dotted|`place` frame/.test(what)
+              : LOSS_SHOWS[c]?.includes(what),
+          );
+          expect(
+            by,
+            `${name}, level ${p.level}: \`${what}\` differs and no reported clause accounts for it`,
+          ).not.toEqual([]);
+          for (const c of by) explained.add(c);
+        }
+      });
+      expect(explained.size).toBeGreaterThan(0);
+    },
+    30_000,
+  );
+
+  it("`LOSS_SHOWS` names only clauses the report has", () => {
+    expect(Object.keys(LOSS_SHOWS).filter((c) => !(c in DROPPED_WORDS))).toEqual([]);
   });
 });
 
@@ -355,6 +419,107 @@ describe("what does not come back is reported, never silent", () => {
     expect(hint(conv.source)).toContain("window `window_1`");
   });
 
+  // RM3.1c item 2. The circle room is lost and reported; its call-out is not: the same two ends and
+  // text, drawn once, whether or not `dims auto` letters the circle too.
+  it("a `dim diameter` comes back whole, beside the `circle` its room reports", () => {
+    const room = `  room id=c circle at (3000,3000) radius 2500 label "Hall"\n`;
+    const figures = (svg: string): number => svg.split(">φ5000<").length - 1;
+    for (const head of ["", "  dims auto all\n"]) {
+      const src = `plan "law" {\n  units mm\n${head}${room}  dim diameter c\n}\n`;
+      const out = planToJson(src);
+      expect(out.dropped).toEqual([{ clause: "circle", count: 1, ids: ["c"] }]);
+      expect(out.json!.dims).toEqual([
+        { from: { x: 500, y: 3000 }, to: { x: 5500, y: 3000 }, offset: 0, text: "φ5000" },
+      ]);
+      const conv = sourceFromJson(JSON.stringify(out.json));
+      if ("error" in conv) throw new Error("refused");
+      expect([figures(compile(src).svg), figures(compile(conv.source).svg)], head).toEqual([1, 1]);
+    }
+  });
+
+  // A `dim radius` and the leader `dims auto` draws for its arc are one drawing until the export.
+  it("a `dim radius` that shares the leader `dims auto` draws is reported, and only then", () => {
+    const figures = (svg: string): number => svg.split(">R3000<").length - 1;
+    const at = (mode: string, tail = ""): string =>
+      FIXTURES["dim radius"]!.replace("  units mm\n", `  units mm\n${mode}`).replace(
+        "segment 1\n",
+        `segment 1${tail}\n`,
+      );
+    const drawnTwice = (src: string): boolean => {
+      const conv = sourceFromJson(JSON.stringify(planToJson(src).json));
+      if ("error" in conv) throw new Error("refused");
+      return figures(compile(conv.source).svg) > figures(compile(src).svg);
+    };
+    const row = [{ clause: "dim radius", count: 1, ids: ["cw"] }];
+    for (const mode of ["overall", "rooms", "all"]) {
+      expect(planToJson(at(`  dims auto ${mode}\n`)).dropped, mode).toEqual(row);
+      expect(drawnTwice(at(`  dims auto ${mode}\n`)), mode).toBe(true);
+    }
+    // `walls` letters no radius, and an offset or another text is a second leader already.
+    for (const src of [
+      at(""),
+      at("  dims auto walls\n"),
+      at("  dims auto all\n", " offset 400"),
+      at("  dims auto all\n", ' text "R 3 m"'),
+    ]) {
+      expect(planToJson(src).dropped, src).toBeUndefined();
+      expect(drawnTwice(src), src).toBe(false);
+    }
+  });
+
+  // RM3.1c item 4: why `on <wall> at <pos>` is no `dropped` row. The hint changes, but the clause it
+  // quotes is the one the way back wrote, so it still names what a reader of that text would edit.
+  it("an opening `on <wall> at <pos>` comes back `at (x, y)`, and its hint quotes the clause written there", () => {
+    const src = `plan "law" {
+  units mm
+  ${WALL}
+  wall id=w2 partition thickness 100 { (4000,0) (4000,5000) }
+  room id=r1 at (0,0) size 4000x5000 label "A"
+  room id=r2 at (4000,0) size 4000x5000 label "B"
+  door id=d on w1 at 4200 width 900
+}
+`;
+    const out = planToJson(src);
+    expect(out.dropped).toBeUndefined();
+    const conv = sourceFromJson(JSON.stringify(out.json));
+    if ("error" in conv) throw new Error("refused");
+    const hint = (s: string): string =>
+      lint(s)
+        .filter((d) => d.code === "W_OPENING_AT_JUNCTION")
+        .flatMap((d) => d.hints ?? [])
+        .join("\n");
+    expect(hint(src)).toContain("on w1 at ");
+    expect(hint(conv.source)).not.toContain("on w1 at ");
+    expect(hint(conv.source)).toContain("at (");
+    expect(conv.source).toMatch(/door id=d at \(4200, ?0\)/);
+  });
+
+  // The part of item 4 that is a loss of the plan and not of a hint, first seen on `library.arch`.
+  it("an opening whose point finds another wall of its category reports `opening host`, and only then", () => {
+    const walls = (a: string, b: string): string =>
+      `  wall id=a ${a} thickness 200 { (9000,0) (13000,0) }\n  wall id=b ${b} thickness 200 { (9000,40) (13000,40) }\n`;
+    const base = "  room id=r1 at (0,0) size 8000x5000\n";
+    const run = (w: string, o: string) => {
+      const src = plan("", `${base}${w}  ${o}\n`);
+      const out = planToJson(src);
+      const conv = sourceFromJson(JSON.stringify(out.json));
+      if ("error" in conv) throw new Error("refused");
+      return { dropped: out.dropped, same: compile(src).svg === compile(conv.source).svg };
+    };
+    const lost = [{ clause: "opening host", count: 1, ids: ["o"] }];
+    for (const kind of ["opening", "door", "window"]) {
+      const second = run(walls("garden", "garden"), `${kind} id=o at (11000,20) width 900 wall b`);
+      expect(second, kind).toEqual({ dropped: lost, same: false });
+      // The wall the lookup finds anyway, a nearer one, and another category lose nothing.
+      const first = run(walls("garden", "garden"), `${kind} id=o at (11000,20) width 900 wall a`);
+      expect(first, kind).toEqual({ dropped: undefined, same: true });
+      const near = run(walls("garden", "garden"), `${kind} id=o on b at 50% width 900`);
+      expect(near, kind).toEqual({ dropped: undefined, same: true });
+      const other = run(walls("garden", "partition"), `${kind} id=o at (11000,20) width 900 wall b`);
+      expect(other, kind).toEqual({ dropped: undefined, same: true });
+    }
+  });
+
   it("never reports a clause the document carries (`floor`, `outdoor`, `fence`)", () => {
     const sources = [...EXAMPLES.map((n) => readFileSync(`examples/${n}`, "utf8")), ...Object.values(FIXTURES)];
     for (const src of sources) {
@@ -406,6 +571,16 @@ describe("the scope table and the code agree", () => {
       [...named].filter((c) => !CLAUSES.includes(c)),
       "scope rows naming no clause",
     ).toEqual([]);
+  });
+
+  // RM3.1c item 3: the table against the grammar's own word lists, so a new statement or element
+  // cannot ship without a row that says whether it travels.
+  it("every statement and element keyword of the grammar has a row", () => {
+    const words = new Set(PLAN_JSON_SCOPE.flatMap((r) => r.form.match(/[A-Za-z_]+/g) ?? []));
+    // `datum`, `show` and `sheet` start a statement by position, so no list of starts holds them.
+    const starts = [...KEYWORDS.control, ...KEYWORDS.element, ...STATEMENT_STARTS, "datum", "show", "sheet"];
+    expect(starts.length).toBeGreaterThan(60);
+    expect(starts.filter((w) => !words.has(w))).toEqual([]);
   });
 
   it("a row names a clause exactly when it does not wholly travel", () => {
