@@ -21,7 +21,7 @@
 import {
   accessDigraph,
   EXTERIOR_NODE,
-  isBedroom,
+  isPrivateBedroom,
   reachFrom,
   roomUses,
   storeyWalkDigraph,
@@ -56,6 +56,8 @@ export const reachability: LintRule = {
     );
     // A shaft arriving from a reachable storey is this floor's entrance.
     const arrivals = building.arrivalRooms.filter((id) => roomRects.has(id));
+    // On a storey with its own door from the ground, a shaft's landing is one more way in.
+    const extraSources = [...arrivals, ...(building.landedRooms ?? [])];
     // A door or opening of the room that joins it to nothing: no floor behind it, and a host that
     // is not `exterior`, so the face behind decides nothing (`faceConnection`). Most often a wall to
     // the outside written as a partition (a store opening onto a balcony): the room has a door, yet
@@ -98,7 +100,7 @@ export const reachability: LintRule = {
         });
     const isBedroomId = (id: string): boolean => {
       const r = rooms.find((x) => x.id === id);
-      return r ? isBedroom(r) : false;
+      return r ? isPrivateBedroom(r) : false;
     };
     if (g.out(EXTERIOR_NODE).length > 0 || arrivals.length > 0) {
       // Where a shaft arrives, the storey has no door from the ground (`arrivalRooms` is empty on
@@ -120,8 +122,8 @@ export const reachability: LintRule = {
               exterior,
               roofDoors,
             );
-      const reachAll = reachFrom(walk, { extraSources: arrivals, exterior });
-      const reachNoBed = reachFrom(walk, { extraSources: arrivals, avoid: isBedroomId, exterior });
+      const reachAll = reachFrom(walk, { extraSources, exterior });
+      const reachNoBed = reachFrom(walk, { extraSources, avoid: isBedroomId, exterior });
       // Per storey, as every rule here runs: a wet room on another floor excuses nothing.
       const viaBedroom = wetRoomsOnlyViaBedroom(rooms, reachAll, reachNoBed);
       for (const r of rooms) {

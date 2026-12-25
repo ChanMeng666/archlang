@@ -209,7 +209,7 @@ Two consumers read those names. An [intent](intent.md)'s `windows.facing` may as
 of them instead of a letter — `"facing": "equator_side"` is the same assertion as
 `"facing": "S"` once the site is known — and one advisory lint rule,
 [`W_ROOM_NOT_EQUATOR_FACING`](error-codes.md#w_room_not_equator_facing), reports a
-habitable room whose windows all miss the equator-facing aspect.
+habitable room whose windows (and `glazed_sliding` doors to the outside) all miss the equator-facing aspect.
 
 > **These names are a drafting heuristic, not a daylight measurement.** "Habitable rooms
 > want the equator-facing aspect" is a rule of thumb; a south window in Reykjavík and one
@@ -3437,6 +3437,12 @@ leave out a window marked `demolish` and close the roof there. The status also s
 the window where [one roof replaces another](#status-in-a-remodel).
 When the plan writes `legend`, a plan with a drawn roof window gains one row, its swatch the
 dashed line; the row's words are the `sheet text` key `roof_window`.
+
+For a room lit through a pitched roof, write a `roof_window` with its centre over the room: the
+daylight checks ([`W_BEDROOM_NO_WINDOW`](error-codes.md#w_bedroom_no_window),
+[`W_HABITABLE_NO_WINDOW`](error-codes.md#w_habitable_no_window)) count it as a window of the room it
+lights, which is on the highest storey that has a room there under the roof, whichever storey writes the
+roof. A roof light in a flat roof has no statement.
 
 ```arch
 plan "Attic window" {

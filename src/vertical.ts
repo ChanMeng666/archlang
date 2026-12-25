@@ -572,6 +572,14 @@ export interface VerticalReach {
    * joins in after another has reached the storey).
    */
   landed?: Map<number, ReadonlySet<string>>;
+  /**
+   * With a room reach, per GROUNDED level: the rooms live shafts land in that its own doors do not
+   * reach, which {@link arrivalRooms} leaves out (a cellar store reached by the stair down from the
+   * hall alone, beside a garage with its own door). A shaft lands on the storey it leaves from too, so
+   * a stair hall reached through a bedroom is no way in here. No entry for none. Source order of first
+   * arrival.
+   */
+  landedRooms?: Map<number, string[]>;
 }
 
 /**
@@ -616,8 +624,13 @@ export function verticalReach(
   grounded: (level: number) => boolean,
   roomReach?: StoreyRoomReach,
 ): VerticalReach {
-  const { reachable, arrivalRooms, landed } = reachOver(levels, verticalConnections(levels), grounded, roomReach);
-  return { reachable, arrivalRooms, ...(landed ? { landed } : {}) };
+  const { reachable, arrivalRooms, landed, landedRooms } = reachOver(
+    levels,
+    verticalConnections(levels),
+    grounded,
+    roomReach,
+  );
+  return { reachable, arrivalRooms, ...(landed ? { landed } : {}), ...(landedRooms ? { landedRooms } : {}) };
 }
 
 /** Note that shaft `id` carried someone to a stop on `level`. */
@@ -808,7 +821,14 @@ function roomAwareReach(
     }
     if (!grew) break;
   }
-  return { reachable, arrivalRooms, landed, active };
+  const landedRooms = new Map<number, string[]>();
+  for (const [level, rooms] of seedRooms) {
+    if (!grounded(level)) continue;
+    const own = roomReach(level, { exterior: true, rooms: [] });
+    const beyond = rooms.filter((r) => !own.has(r));
+    if (beyond.length > 0) landedRooms.set(level, beyond);
+  }
+  return { reachable, arrivalRooms, landed, landedRooms, active };
 }
 
 /**

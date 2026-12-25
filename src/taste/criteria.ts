@@ -22,15 +22,16 @@
 import { type AccessEdge, accessDigraph, doorFacesBalcony } from "../analyze.js";
 import { dwellingReading } from "../analyze/dwelling.js";
 import { entranceCandidates, entranceInputs } from "../analyze/entrance.js";
+import type { StoreyLight } from "../analyze/storey-light.js";
 import { roomBox, type RoomBox } from "../analyze/rooms.js";
 import { isCirculation } from "../analyze/room-kind-checks.js";
-import { WINDOW_HEAD, WINDOW_SILL } from "../datum.js";
+import { DOOR_HEAD, WINDOW_HEAD, WINDOW_SILL } from "../datum.js";
 import type { UseKind } from "../ast.js";
 import type { LevelSummary, SceneSummary } from "../describe.js";
 import { fixtureSpec } from "../fixtures-catalog.js";
 import { segmentsOfWall } from "../geometry.js";
 import { type LatticePoint, latticeArea2, minAreaRect, minRectCost } from "../geometry/min-rect.js";
-import type { RDoor, ResolvedPlan, RFurniture, ROpening, ROutdoor, RRoom, RWindow } from "../ir.js";
+import type { RDoor, ResolvedPlan, RFurniture, ROpening, ROutdoor, RRoofWindow, RRoom } from "../ir.js";
 import { keepStateOfIr } from "../ir/side-tables.js";
 import type { KeepResult } from "../keep.js";
 import { definingItems } from "../lint/defining.js";
@@ -54,6 +55,8 @@ export interface TasteStorey {
   ir: ResolvedPlan;
   /** Not the lowest storey of a multi-storey plan (its depths wait for PS0.3). */
   upper: boolean;
+  /** What lights each room: windows, glazed doors to the outside and roof windows (RM9.569). */
+  light: StoreyLight;
   /** The storey's doors to the outside that are no way in (`buildingGround().notWayIn`, RM9.10: a
    *  door onto the roof of a storey below, where the storey has another arrival). Absent on a plan
    *  of one storey, which has none. R38 never reads them. */
@@ -309,43 +312,71 @@ const R3: TasteCriterionDef = {
 // R7 · daylight ratio (light)
 // ---------------------------------------------------------------------------
 
-/** One window as R7 reads it: its id and its resolved width, sill and head. */
+/**
+ * One piece of glazing as R7 reads it in one room: its id, its area in lattice units, and whether it stands
+ * at its kind's default heights (`null` for a roof window, whose length is always written).
+ */
 interface Glazing {
   id: string;
-  el: RWindow;
+  area: bigint;
+  defaults: boolean | null;
 }
 
+/** The glazed doors and roof windows a storey's rooms list: what R7 and R12 walk of them at most. */
+const lightEntries = (s: TasteStorey): number =>
+  [...s.light.other.values()].reduce((n, l) => n + l.doors.length + l.roof.length, 0);
+
+/** The window walk's size: the windows, or each one's rooms where some light two. */
+const windowEntries = (s: TasteStorey): number => s.light.windows.reduce((n, w) => n + Math.max(1, w.rooms.length), 0);
+
 /**
- * The windows serving each room, built once per storey: one unit per IR element (to find the
- * windows) and one per `describe()` window (to attribute it). `describe().windows` is the IR's
- * windows in order, one for one (`summarizeResolved`); a window whose id does not pair is left
- * out rather than guessed.
+ * The glazing of each room (`src/analyze/storey-light.ts`), built once per storey, one unit per piece
+ * and room: the windows in source order, each in every room it serves, then the glazed doors to the
+ * outside and the roof windows over the room. A roof window over the edge rooms share lights each of
+ * them, by an even share of its pane.
  */
-function windowsByRoom(s: TasteStorey, work: Work): Map<string, Glazing[]> {
-  const irWindows: RWindow[] = [];
-  for (const e of s.ir.elements) {
-    work.n++;
-    if (e.kind === "window") irWindows.push(e as RWindow);
-  }
+function glazingByRoom(s: TasteStorey, work: Work): Map<string, Glazing[]> {
   const out = new Map<string, Glazing[]>();
-  s.summary.windows.forEach((w, i) => {
-    work.n++;
-    const el = irWindows[i];
-    if (w.room === null || el === undefined || el.id !== w.id) return;
-    const list = out.get(w.room) ?? [];
-    list.push({ id: w.id, el });
-    out.set(w.room, list);
-  });
+  const add = (room: string, g: Glazing): void => {
+    const list = out.get(room);
+    if (list) list.push(g);
+    else out.set(room, [g]);
+  };
+  for (const { el, rooms } of s.light.windows) {
+    work.n += Math.max(1, rooms.length);
+    const area = lattice(el.width) * (lattice(el.head) - lattice(el.sill));
+    const defaults = el.sill === WINDOW_SILL && el.head === WINDOW_HEAD;
+    for (const { room } of rooms) add(room, { id: el.id, area, defaults });
+  }
+  const shares = new Map<RRoofWindow, bigint>();
+  for (const { roof } of s.light.other.values())
+    for (const w of roof) {
+      work.n++;
+      shares.set(w, (shares.get(w) ?? 0n) + 1n);
+    }
+  for (const [room, { doors, roof }] of s.light.other) {
+    work.n += doors.length + roof.length;
+    for (const { el } of doors) {
+      const area = lattice(el.width) * (lattice(el.head) - lattice(el.sill ?? 0));
+      add(room, { id: el.id, area, defaults: el.head === DOOR_HEAD && !el.sill });
+    }
+    for (const w of roof)
+      add(room, { id: w.id, area: (lattice(w.width) * lattice(w.length)) / shares.get(w)!, defaults: null });
+  }
   return out;
 }
 
 const R7: TasteCriterionDef = {
   id: "R7",
   weight: 1,
-  // names (V) + the IR elements (E) + the window index (W) + the rooms (V) + each room's own
-  // windows (at most W in all), per storey.
+  // names (V) + the IR elements (E, whose windows `buildingLight` finds) + the window index (W) + the
+  // rooms (V) + each room's own windows (at most W in all; W counts a window once for each room it
+  // serves), per storey; the glazed doors and roof windows three times, once to share the roof windows.
   cost: (storeys) =>
-    storeys.reduce((n, s) => n + 2 * s.summary.rooms.length + s.ir.elements.length + 2 * s.summary.windows.length, 1),
+    storeys.reduce(
+      (n, s) => n + 2 * s.summary.rooms.length + s.ir.elements.length + 2 * windowEntries(s) + 3 * lightEntries(s),
+      1,
+    ),
   judge(storeys, profile, work) {
     const target = profile.daylightTarget;
     const pct = `${fmtRatio(target.num * 100n, target.den, 2)} %`;
@@ -356,7 +387,7 @@ const R7: TasteCriterionDef = {
     const evidence = new EvidenceList();
     for (const s of storeys) {
       const names = namesOf(s, work, storeys.length > 1);
-      const byRoom = windowsByRoom(s, work);
+      const byRoom = glazingByRoom(s, work);
       for (const r of s.summary.rooms) {
         work.n++;
         if (!isHabitable(r.uses)) continue;
@@ -374,12 +405,13 @@ const R7: TasteCriterionDef = {
         }
         const own = byRoom.get(r.id) ?? [];
         let g = 0n;
-        // "heights default" when every window of THIS room stands at the default 900/2100 datum.
-        let defaults = own.length > 0;
-        for (const { el } of own) {
+        // "heights default" when every window of THIS room stands at the default 900/2100 datum (a
+        // glazed door at the default door head); a roof window has no default to stand at.
+        let defaults = own.some((w) => w.defaults !== null);
+        for (const w of own) {
           work.n++;
-          g += lattice(el.width) * (lattice(el.head) - lattice(el.sill));
-          if (el.sill !== WINDOW_SILL || el.head !== WINDOW_HEAD) defaults = false;
+          g += w.area;
+          if (w.defaults === false) defaults = false;
         }
         // v = G / A with G in mm²·10⁶ and A in m²/100 = mm²·10⁴: v = g / (aC · 10¹⁰).
         const v: Ratio = { num: g, den: aC * 10n ** 10n };
@@ -1045,7 +1077,8 @@ const R11: TasteCriterionDef = {
 /**
  * R12 · dwelling aspect. Over the windows of habitable rooms (living, dining, kitchen, bedroom,
  * office), pooled over storeys: the number of distinct compass `facing`s
- * (`describe().windows[].facing`). 0 → 0; 1 → 0.5, or 0 when the plan declares `site` and that
+ * (as `describe().windows[].facing` reads one, from the first habitable room a window serves), a glazed door to the outside counting as one; a roof window looks
+ * out on no side. 0 → 0; 1 → 0.5, or 0 when the plan declares `site` and that
  * one facing is the POLE side (the opposite of the site's `equator_side`); 2 or more → 1. A plan
  * that reads as non-residential (`dwellingReading`, PS2.18) is skipped (`non-dwelling`); a
  * multi-dwelling plan is read as one dwelling until PS2.14 (known-coarse, ADR 0032). The only
@@ -1059,13 +1092,14 @@ const R11: TasteCriterionDef = {
 const R12: TasteCriterionDef = {
   id: "R12",
   weight: 1,
-  // the dwelling reading (V) + uses (V) + the room scan (V) + the windows (W), per storey.
-  cost: (storeys) => storeys.reduce((n, s) => n + 3 * s.summary.rooms.length + s.summary.windows.length, 1),
+  // the dwelling reading (V) + uses (V) + the room scan (V) + the windows (W) + the other light, per storey.
+  cost: (storeys) => storeys.reduce((n, s) => n + 3 * s.summary.rooms.length + windowEntries(s) + lightEntries(s), 1),
   judge(storeys, _profile, work) {
     if (nonDwelling(storeys, work)) return skipped("R12", "non-dwelling");
     const facings: CompassLetter[] = [];
     const ids: string[] = [];
     let habitable = 0;
+    let roofLit = false;
     // Read off the IR, not `describe().site`: a `hemisphere` written without a `street` (RM-D144)
     // orients the plan for this criterion too, though `describe()` names no direction for it.
     let site: { equator_side: CompassLetter } | undefined;
@@ -1076,11 +1110,22 @@ const R12: TasteCriterionDef = {
         work.n++;
         if (isHabitable(r.uses)) habitable++;
       }
-      for (const w of s.summary.windows) {
-        work.n++;
-        if (w.room === null || !isHabitable(uses.get(w.room) ?? [])) continue;
-        if (ids.length < MAX_EVIDENCE) ids.push(w.id);
-        if (!facings.includes(w.facing)) facings.push(w.facing);
+      for (const { el, rooms } of s.light.windows) {
+        work.n += Math.max(1, rooms.length);
+        // Once a window, from the first habitable room it serves: one between two of them is one outlook.
+        const from = rooms.find((o) => isHabitable(uses.get(o.room) ?? []));
+        if (!from) continue;
+        if (ids.length < MAX_EVIDENCE) ids.push(el.id);
+        if (!facings.includes(from.facing)) facings.push(from.facing);
+      }
+      for (const [room, { doors, roof }] of s.light.other) {
+        work.n += doors.length + roof.length;
+        if (!isHabitable(uses.get(room) ?? [])) continue;
+        if (roof.length > 0) roofLit = true;
+        for (const { el, facing } of doors) {
+          if (ids.length < MAX_EVIDENCE) ids.push(el.id);
+          if (!facings.includes(facing)) facings.push(facing);
+        }
       }
     }
     if (habitable === 0) return skipped("R12", "too-few-items");
@@ -1099,7 +1144,9 @@ const R12: TasteCriterionDef = {
     );
     const message =
       sorted.length === 0
-        ? "No habitable room has a window: the dwelling has no aspect."
+        ? roofLit
+          ? "The habitable rooms have windows in the roof only: the dwelling has no aspect."
+          : "No habitable room has a window: the dwelling has no aspect."
         : sorted.length >= 2
           ? `The habitable rooms look out on ${sorted.length} sides (${sorted.join(", ")}): a dual-aspect dwelling.`
           : sorted[0] === pole

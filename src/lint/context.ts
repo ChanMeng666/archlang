@@ -14,6 +14,7 @@ import type { PlanNode, Point, Statement } from "../ast.js";
 import type { AccessConnector, AccessGraph, MainEntranceFact, RoomBox } from "../analyze.js";
 import { openRunsRead } from "../analyze/demolished-runs.js";
 import { buildDoorAccessGraph, storeyGroundOf, roomBox, roomUses } from "../analyze.js";
+import type { RoofLit } from "../analyze/daylight.js";
 import type { PlanBox, RoofLayers, StripCover } from "../analyze/carried-roof.js";
 import type { StairArrival, StairRoofRead } from "../analyze/stair-headroom.js";
 import { arrivalWays, entranceInputs, mainEntranceOf, walkAccessGraph } from "../analyze/entrance.js";
@@ -67,6 +68,15 @@ export interface BuildingContext {
    * the storey starts (`W_STAIR_NO_TRANSFER`). Absent means {@link arrivalRooms}.
    */
   shaftRooms?: readonly string[];
+  /**
+   * On a storey with a way in of its own, the rooms its doors do not reach and a shaft from a reachable
+   * storey does: starts of the walk beside its doors, where {@link BuildingContext.arrivalRooms} is
+   * empty. A stair hall its own doors reach, through a bedroom or not, is none. Absent for none.
+   */
+  landedRooms?: readonly string[];
+  /** The rooms of THIS storey a roof window lights (`roofLitRooms`), whichever storey writes the roof.
+   *  Absent on a single-storey plan, which reads its own. */
+  roofLit?: RoofLit;
   /**
    * The vertical runs on THIS storey that a person arrives by — the shafts behind
    * {@link BuildingContext.arrivalRooms}, under the same rule (empty on a grounded or

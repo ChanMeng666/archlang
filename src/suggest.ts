@@ -35,6 +35,7 @@ import {
   DEFAULT_TOL,
   EXTERIOR_NODE,
   isBedroom,
+  isPrivateBedroom,
   isKitchen,
   isWetRoom,
   reachFrom,
@@ -48,6 +49,7 @@ import {
 } from "./analyze.js";
 import { isCirculation } from "./analyze/room-kind-checks.js";
 import { wetRoomsOnlyViaBedroom } from "./analyze/fixture-clearance.js";
+import { litOtherwise, otherLight, type RoofLit } from "./analyze/daylight.js";
 import { buildingContexts } from "./lint/storeys.js";
 import type { LevelNode } from "./ast.js";
 import type { BBox } from "./geometry/rect.js";
@@ -58,6 +60,7 @@ import { fmt3 as numStr } from "./num-format.js";
 import type { Point } from "./ast.js";
 import type { RDoor, RFurniture, ROpening, RRoom, RWall, RWindow, ResolvedPlan } from "./ir.js";
 import { openRunsOf, openRunsStop } from "./analyze.js";
+import { windowServesRoom } from "./analyze/connector-checks.js";
 import { isLivingOrDining } from "./analyze/nav-grid.js";
 
 /** One concrete statement that would resolve a suggested fault, with a reason. */
@@ -221,11 +224,11 @@ function neighbourRunsOnEdge(
 /**
  * How well a room serves as the way into another (PS0.6, `skills/archlang/SKILL.md`: never route
  * a room through a bedroom): circulation first, then a living, dining or kitchen space, then any
- * other room that is neither private, then a wet room, then a bedroom last. Lower is better.
+ * other room that is neither private, then a wet room, then a bedroom last (a studio is a living space). Lower is better.
  */
 function wayInTier(r: RRoom): number {
   if (isCirculation(r)) return 0;
-  if (isBedroom(r)) return 4;
+  if (isPrivateBedroom(r)) return 4;
   if (isWetRoom(r)) return 3;
   if (isLivingOrDining(r) || isKitchen(r)) return 1;
   return 2;
@@ -382,12 +385,19 @@ export function suggestResolved(source: string, { ir, levels, plan }: ReturnType
       b === undefined
         ? OUTSIDE
         : b.grounded
-          ? { ...OUTSIDE, ontoRoof, notWayIn: ground?.notWayIn(l.level) }
+          ? {
+              ...OUTSIDE,
+              arrivals: b.landedRooms ?? [],
+              ontoRoof,
+              notWayIn: ground?.notWayIn(l.level),
+              roofLit: b.roofLit,
+            }
           : {
               from: arrivals.length > 0 ? "arrivals" : "nowhere",
               arrivals,
               exteriorOk: !anyGrounded && l === levels[0],
               ontoRoof,
+              roofLit: b.roofLit,
             };
     const insertAt = closes.get(l.level);
     return suggestStorey(l.ir, view).map((x) => ({
@@ -403,12 +413,16 @@ export function suggestResolved(source: string, { ir, levels, plan }: ReturnType
  *  whether a door to the outside may be offered there. */
 interface StoreyView {
   from: "outside" | "arrivals" | "nowhere";
+  /** The rooms shafts land in: the only starts of a storey walked from `"arrivals"`, more starts beside
+   *  its doors on one walked from the `"outside"`. */
   arrivals: readonly string[];
   exteriorOk: boolean;
   /** Would a door at this place open over a lower storey's footprint? Never offered there. */
   ontoRoof?: (c: Pick<RDoor, "host" | "at">) => boolean;
   /** The storey's doors over a lower storey's footprint that are no way in (RM9.10). */
   notWayIn?: ReadonlyMap<string, number>;
+  /** The storey's rooms a roof window lights, as `lint` reads them ({@link otherLight}). */
+  roofLit?: RoofLit;
 }
 const OUTSIDE: StoreyView = { from: "outside", arrivals: [], exteriorOk: true };
 
@@ -433,6 +447,9 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
   if (rooms.length === 0 || walls.length === 0) return [];
 
   const tol = DEFAULT_TOL;
+  const roomRects = new Map(rooms.map((r) => [r.id, roomBox(r)]));
+  const wallSegs = walls.flatMap((w) => segmentsOfWall(w));
+  const light = otherLight(ir, rooms, roomRects, tol, view.roofLit);
   // Wall count per category — a bare `on <category>` stable ref is valid iff unique.
   const categoryCount = new Map<string, number>();
   for (const w of walls) categoryCount.set(w.category, (categoryCount.get(w.category) ?? 0) + 1);
@@ -441,7 +458,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
   // Walked from the rooms shafts land in, a storey's doors to the outside are ways through, never
   // starts, one node per balcony (`storeyWalkDigraph`, as `lint`'s reachability walks it).
   const fromArrivals = view.from === "arrivals";
-  const seeds = fromArrivals ? { extraSources: view.arrivals, exterior: false } : {};
+  const seeds = { extraSources: view.arrivals, exterior: !fromArrivals };
   // Walked from the outside, a door over a lower storey's footprint that is no way in (RM9.10) is
   // no start, as `lint` walks it.
   const notWayIn = view.notWayIn ?? new Set<string>();
@@ -459,7 +476,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
           access.edges,
         );
   const reachable =
-    fromArrivals || notWayIn.size > 0
+    view.arrivals.length > 0 || notWayIn.size > 0
       ? reachFrom(graph, seeds)
       : new Set(access.rooms.filter((r) => r.reachable).map((r) => r.id));
   // Which rooms demolished walls join could not be read: no door is offered for a room called cut off.
@@ -469,7 +486,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
   const byId = new Map(rooms.map((r) => [r.id, r]));
   const avoiding = (test: (r: RRoom) => boolean) =>
     reachFrom(graph, { ...seeds, avoid: (id) => (byId.has(id) ? test(byId.get(id)!) : false) });
-  const noBedroom = avoiding(isBedroom);
+  const noBedroom = avoiding(isPrivateBedroom);
   const noWetRoom = avoiding(isWetRoom);
   const throughTier = (n: RRoom): number =>
     !noBedroom.has(n.id) ? 4 : !noWetRoom.has(n.id) ? Math.max(3, wayInTier(n)) : wayInTier(n);
@@ -646,15 +663,11 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
     }
 
     // ---- W_BEDROOM_NO_WINDOW: a bedroom with no window on its perimeter ----
-    const hasWindow = windows.some((w) => {
-      for (const e of edgesOf(rect)) {
-        const onLine = e.axis === "h" ? Math.abs(w.at.y - e.fixed) <= tol : Math.abs(w.at.x - e.fixed) <= tol;
-        const pos = e.axis === "h" ? w.at.x : w.at.y;
-        if (onLine && pos >= e.lo - tol && pos <= e.hi + tol) return true;
-      }
-      return false;
-    });
-    if (isBedroom(room) && !hasWindow) {
+    if (
+      isBedroom(room) &&
+      !windows.some((w) => windowServesRoom(w, room.id, roomRects, tol, wallSegs)) &&
+      !litOtherwise(light, room.id)
+    ) {
       const raw: RawCandidate[] = [];
       for (const e of edgesOf(rect)) {
         const host = hostWallForEdge(e, walls, tol);
@@ -694,7 +707,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
   const g = graph;
   const isBedroomId = (id: string): boolean => {
     const r = rooms.find((x) => x.id === id);
-    return r ? isBedroom(r) : false;
+    return r ? isPrivateBedroom(r) : false;
   };
   if (!unread && (fromArrivals || (view.from === "outside" && g.out(EXTERIOR_NODE).length > 0))) {
     const reachAll = reachFrom(g, seeds);

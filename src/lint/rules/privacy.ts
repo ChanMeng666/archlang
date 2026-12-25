@@ -35,7 +35,7 @@ import {
   connectorFaces,
   EXTERIOR_NODE,
   isOutsideNode,
-  isBedroom,
+  isPrivateBedroom,
   pointInRoomBox,
   reachFrom,
   rectOf,
@@ -61,6 +61,7 @@ import type { RDoor, RRoom } from "../../ir.js";
 import { fmt0, fmt2 } from "../../num-format.js";
 import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js";
 import { openingClauseById } from "../../wall-ref.js";
+import { PUBLIC_USES } from "../../analyze/rooms.js";
 import { roomOfVertical } from "../../vertical.js";
 import { FALLBACK_USE_VOCABULARY, type VocabEntry } from "../../vocabulary.js";
 import { matchVocabulary } from "../../vocabulary-words.js";
@@ -69,15 +70,6 @@ import { capFirst } from "../../naming.js";
 import { cite } from "../rule-ref.js";
 import { openGround } from "../ground-hint.js";
 
-/** Uses that make a room one people pass through by design. */
-const PUBLIC_USES: ReadonlySet<UseKind> = new Set<UseKind>([
-  "living",
-  "dining",
-  "kitchen",
-  "hall",
-  "circulation",
-  "entry",
-]);
 /** Uses of a room a person lives in rather than visits (the wet-room door rules' "habitable"). */
 const HABITABLE_USES: ReadonlySet<UseKind> = new Set<UseKind>(["living", "dining", "kitchen", "bedroom", "office"]);
 /** Uses of a room that may sit inside a private suite: a bath's far side is one of these. */
@@ -570,13 +562,14 @@ export const roomViaPrivate: LintRule = {
     // started from.
     const exterior = f.arrivals.length === 0;
     const walk = f.g;
-    const reachAll = reachFrom(walk, { extraSources: f.arrivals, exterior });
+    const extraSources = [...f.arrivals, ...(ctx.building.landedRooms ?? [])];
+    const reachAll = reachFrom(walk, { extraSources, exterior });
     const reachNoBed = reachFrom(walk, {
-      extraSources: f.arrivals,
+      extraSources,
       exterior,
       avoid: (id) => {
         const r = f.byId.get(id);
-        return r ? isBedroom(r) : false;
+        return r ? isPrivateBedroom(r) : false;
       },
     });
     const viaBedroom = wetRoomsOnlyViaBedroom(ctx.rooms, reachAll, reachNoBed);

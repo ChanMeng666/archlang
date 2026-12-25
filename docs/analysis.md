@@ -2333,7 +2333,9 @@ every bathroom or WC reachable only through a bedroom when **no** bathroom or WC
 storey is reachable from the entrance without passing through one. An en-suite beside a
 family bathroom — or just a WC — that is reached without crossing a bedroom (off the hall,
 say) is the conventional case and is not flagged. The check runs per storey, so a WC on
-the ground floor does not excuse a first floor whose only bathroom is an en-suite.
+the ground floor does not excuse a first floor whose only bathroom is an en-suite. A room that is
+also a living, dining, kitchen, hall, circulation or entry space is no bedroom here, so a studio
+(`uses living bedroom`) may hold the only door to its bathroom.
 
 `W_ROOM_VIA_PRIVATE` is the general case. Take one bedroom, bathroom or WC out of the access
 graph: any room that is then cut off from the entrance is reached only through it, and the
@@ -2591,8 +2593,8 @@ the wall; a window whose sill is at or above 2100 mm is a high window over the u
 judged. Against a `sill 0` window it reads every other piece at the cut plane too, when it stands
 on the wall's face: nothing stands lower than a sill at the floor, so no height is needed, and a
 window with no `sill` clause takes the 900 mm default and is not read this way. Both rules give the
-measured figure and a slide that clears it in the hint, and neither offers a
-machine fix.
+measured figure in the hint, with a slide that clears it when one fits along the wall, and neither
+offers a machine fix.
 
 `W_ACCESSIBLE_WC_SIDE_WALL` reads the other end of the same band, in a room whose label says
 "accessible", "wheelchair" or "disabled" (not "Non-accessible"): it fires when the pan's centreline stands farther than
@@ -2866,10 +2868,10 @@ ramp anchor.
 |---|---|---|---|---|
 | R3 intimacy gradient | zoning | the share of (living/dining/kitchen, bedroom) pairs where the public room is no deeper from the entrance | 0 → 1 | Alexander, *A Pattern Language*, 127 [V] |
 | R6 furniture–use match | furnishing | the share of plumbing fixtures, kitchen fittings and beds standing in a room of their use (a counter or worktop is not judged; homes only) | 0 → 1 | the fixture catalogue's zones and a bedroom's defining piece |
-| R7 daylight ratio | light | glazing (width × (head − sill)) over net floor area, per habitable room; target 8 % (`generic`, `uk-` and `us-residential-advisory`), 1/7 (`cn-residential-advisory`) | 0 → the target | IRC R303.1 [S]; [GB 50096-2011 §7.1.5][gb50096-daylight] [V] for `cn` |
+| R7 daylight ratio | light | glazing (width × (head − sill); a roof window's width × length) over net floor area, per habitable room, a glazed door to the outside and a roof window over the room included; target 8 % (`generic`, `uk-` and `us-residential-advisory`), 1/7 (`cn-residential-advisory`) | 0 → the target | IRC R303.1 [S]; [GB 50096-2011 §7.1.5][gb50096-daylight] [V] for `cn` |
 | R9 proportion | geometry | per habitable, bath or WC room, long ÷ short side of the minimum-area rectangle enclosing its floor (from the shape, never the bounding box; a circle reads 1) | habitable 3 → 2, bath or WC 3.5 → 2.5 | Palladio, *I Quattro Libri* I.xxi (preferred room shapes, the longest 2:1), as read in Mitrović, "Andrea Palladio's Villa Cornaro in Piombino Dese", *Nexus Network Journal* 6(2), 2004 [S]; ResPlan aspect p95 [prior] |
 | R11 kitchen–dining link | zoning | the share of kitchens with a living or dining use, or a door or opening to such a room (homes only) | 0 → 1 | Alexander 139 [V]; ResPlan 99 % [prior] |
-| R12 dwelling aspect | light | the number of compass sides the habitable windows face: none 0, one 0.5 (0 if it is the pole side of a `site`), two or more 1 (homes only) | — | London Plan D6, LPG C4.1 [S] |
+| R12 dwelling aspect | light | the number of compass sides the habitable windows and glazed doors to the outside face (a roof window faces none): none 0, one 0.5 (0 if it is the pole side of a `site`), two or more 1 (homes only) | — | London Plan D6, LPG C4.1 [S] |
 | R14 common area at the heart | circulation | the best rank, by total depth on the access graph, of a living or dining room | rank n → ⌈n/3⌉ | Alexander 129; Hanson 1998 |
 | R15 night-zone contiguity | zoning | the share of bedroom pairs (joined without going outside) that open onto a common hall or corridor | 0 → 1 | 动静分区; Alexander 136 [V] |
 | R16 corner doors | circulation | per door into a room under 15 m² (not a hall), whether the nearer jamb is within max(wall thickness, 600 mm) of the room's corner; rectilinear rooms only | 0 → 1 | Alexander 196 [V]; ResPlan jamb-to-corner p50 [prior] |

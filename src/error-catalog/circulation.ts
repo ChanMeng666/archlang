@@ -43,7 +43,7 @@ export const CIRCULATION_ENTRIES = defineEntries({
   ),
   W_BATH_VIA_BEDROOM: w(
     "Bathroom is reachable only through a bedroom.",
-    "Every door path from the entrance to this bathroom/WC passes through a bedroom, and no other bathroom/WC on the same storey is reachable from the entrance without passing through one. A private en-suite is fine — and is not flagged — once another bathroom or WC on the same storey is reached without passing through a bedroom.",
+    "Every door path from the entrance to this bathroom/WC passes through a bedroom, and no other bathroom/WC on the same storey is reachable from the entrance without passing through one. A private en-suite is fine — and is not flagged — once another bathroom or WC on the same storey is reached without passing through a bedroom. A room that is also a living, dining, kitchen, hall, circulation or entry space (a studio's `uses living bedroom`) is no bedroom here.",
     "Connect it to a hall or living space — or, if it is an en-suite, add a second bathroom or WC on the same storey that is reached without passing through a bedroom.",
     "door id=d_bath at (5200,4000) width 800 wall partition   # lint: bath only off the bedroom",
   ),
