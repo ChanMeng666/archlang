@@ -14,6 +14,17 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.62.0] - 2026-12-25
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.76.0`**: `flight … risers <n>`, a door `on <stair>.landing`,
+  `winders … turn`, `stair … rail`, `outdoor … steps`, roof `dormer`, `verge`, the two sides of a gable and a flat
+  roof's `eaves` reach the editor, with five new diagnostic codes. The words `dormer`, `drop`, `going`, `risers`,
+  `steps`, `turn` and `verge` are highlighted. Some plans get new warnings: a `column` counts at doors, fixtures and
+  walks, and appliances and fixtures count in front of a sink, basin or WC. Renaming a parameter also renames it in an
+  arc's `radius`, in `floor boards` and in a landing's `winders`.
+
 ### Security
 
 - The bundled `semver` moves to 7.8.6, which fixes a slow range parse (GHSA-rfgr-cjwv-66j6). The extension only

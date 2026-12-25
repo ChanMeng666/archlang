@@ -324,6 +324,61 @@ def ring_area(points):
     return abs(math.fsum(terms)) / 1_000_000
 
 
+def check_boundary(name, room, points, fails):
+    """Compare in CAD coordinates. A-AREA writes lossless vertices in source order."""
+    key = room["id"]
+    circle = room.get("floor_circle")
+    if circle:
+        x, y, r = circle["cx"], -circle["cy"], circle["r"]
+        vertices = [(x + r, y), (x - r, y)]
+        curves = [(r, -math.pi), (r, -math.pi)]
+        exact = math.pi * r * r / 1_000_000
+    else:
+        polygon = room["floor_polygon"]
+        vertices = [(p["x"], -p["y"]) for p in polygon]
+        # describe lists only the curved edges, in ring order. Reflecting Y reverses
+        # the signed sweep. Use the source radius even for an arc on the closing edge.
+        arcs = iter(room.get("floor_arcs", []))
+        arc = next(arcs, None)
+        curves = []
+        x0, y0 = vertices[0]
+        terms = []
+        for i, (x, y) in enumerate(vertices):
+            j = (i + 1) % len(vertices)
+            u, v = vertices[j]
+            terms.append(((x - x0) * (v - y0) - (u - x0) * (y - y0)) / 2)
+            if arc and arc["from"] == polygon[i] and arc["to"] == polygon[j]:
+                r, sweep = arc["r"], -arc["sweep"]
+                terms.append(r * r * (sweep - math.sin(sweep)) / 2)
+                curves.append((r, sweep))
+                arc = next(arcs, None)
+            else:
+                curves.append(None)
+        if arc:
+            fails.append(f"{name}: unmatched describe arc for {key}")
+        exact = abs(math.fsum(terms)) / 1_000_000
+
+    if len(points) != len(vertices):
+        fails.append(f"{name}: wrong A-AREA vertex count for {key}: {len(points)} vs {len(vertices)}")
+        return exact
+    for i, (x, y, bulge) in enumerate(points):
+        if (x, y) != vertices[i]:
+            fails.append(f"{name}: wrong A-AREA vertex for {key} at {i}: {(x, y)} vs {vertices[i]}")
+            break
+        curve = curves[i]
+        if bool(bulge) != bool(curve):
+            fails.append(f"{name}: wrong A-AREA edge type for {key} at {i}")
+            break
+        if curve:
+            radius = ezdxf.math.bulge_radius((x, y), points[(i + 1) % len(points)][:2], bulge)
+            # Only allow for floating point roundoff in recovering the radius and angle.
+            if not math.isclose(radius, curve[0], rel_tol=1e-9, abs_tol=1e-7):
+                fails.append(f"{name}: wrong A-AREA radius for {key} at {i}: {radius} vs {curve[0]} mm")
+            if not math.isclose(4 * math.atan(bulge), curve[1], rel_tol=1e-12, abs_tol=1e-14):
+                fails.append(f"{name}: wrong A-AREA sweep for {key} at {i}")
+    return exact
+
+
 def check_loops(name, space, expected, fails):
     rooms = {r["id"]: r for r in expected}
     for line in space:
@@ -344,25 +399,28 @@ def check_loops(name, space, expected, fails):
         if room is None or room.get("label", "") != label:
             fails.append(f"{name}: unexpected, repeated or mislabelled A-AREA {key}")
             continue
+        # get_points returns object coordinates. They coincide with model XY only
+        # in the writer's plane, even if every stored vertex matches the manifest.
+        if line.dxf.elevation != 0 or tuple(line.dxf.extrusion) != (0, 0, 1):
+            fails.append(f"{name}: wrong A-AREA plane for {key}")
         pts = list(line.get_points("xyb"))
         if len(pts) < 2 or any(p[:2] == q[:2] and p[2] for p, q in zip(pts, pts[1:] + pts[:1])):
             fails.append(f"{name}: collapsed A-AREA or arc endpoints for {key}")
             continue
         area = ring_area(pts)
         target = room["area_m2"]
-        # describe rounds to 0.01 m². Also use its unrounded vertices on small straight
-        # rooms where that rounding alone could exceed the relative error bound.
+        # describe rounds to 0.01 m². Keep the absolute check even when that rounding
+        # alone could exceed the relative error bound on a small room.
         if not math.isclose(area, target, rel_tol=0, abs_tol=0.005000001):
             fails.append(f"{name}: wrong A-AREA for {key}: {area} vs {target} m²")
-        if not room.get("floor_circle") and not room.get("floor_arcs"):
-            source = [(p["x"], -p["y"], 0) for p in room["floor_polygon"]]
-            exact = ring_area(source)
-            if exact > 0 and (line.has_arc or not abs(area - exact) < 0.001 * exact):
-                fails.append(f"{name}: A-AREA relative error >= 0.1% for {key}: {area} vs {exact} m²")
-            if not target or abs(exact - target) >= 0.001 * target:
-                print(f"{name}: unchecked relative to rounded area for {key}, compared with describe polygon")
-            elif not abs(area - target) < 0.001 * target:
-                fails.append(f"{name}: A-AREA relative error >= 0.1% for {key}: {area} vs {target} m²")
+        exact = check_boundary(name, room, pts, fails)
+        spurious_arc = line.has_arc and not room.get("floor_circle") and not room.get("floor_arcs")
+        if exact > 0 and (spurious_arc or not abs(area - exact) < 0.001 * exact):
+            fails.append(f"{name}: A-AREA relative error >= 0.1% for {key}: {area} vs {exact} m²")
+        if not target or abs(exact - target) >= 0.001 * target:
+            print(f"{name}: unchecked relative to rounded area for {key}, compared with describe outline")
+        elif not abs(area - target) < 0.001 * target:
+            fails.append(f"{name}: A-AREA relative error >= 0.1% for {key}: {area} vs {target} m²")
     if rooms:
         fails.append(f"{name}: missing A-AREA loops {sorted(rooms)}")
 

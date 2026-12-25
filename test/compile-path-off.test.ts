@@ -13,6 +13,7 @@ const SPLIT: ReadonlyArray<readonly [off: string, on: string | null]> = [
   ["src/analyze/contacts.ts", null],
   ["src/analyze/depends.ts", "src/analyze/statement-reads.ts"],
   ["src/analyze/entrance.ts", "src/analyze/arrival-ways.ts"],
+  ["src/analyze/keep-facts.ts", null],
   ["src/analyze/perimeter-gap.ts", "src/analyze.ts"],
   ["src/describe/analysis-meter.ts", null],
   ["src/describe/verticals.ts", "src/analyze/building-arrivals.ts"],
