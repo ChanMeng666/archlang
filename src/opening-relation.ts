@@ -47,9 +47,16 @@ import {
   ownStatement,
   type PosEdit,
 } from "./fix-producers.js";
-import { chargeSteps } from "./expr.js";
+import { chargeSteps, tryChargeSteps } from "./expr.js";
 import type { Expr } from "./expr.js";
-import { distPointToWallSegment, segmentsOfWall, type WallSegment } from "./geometry.js";
+import {
+  distPointToWallSegment,
+  segmentLength,
+  segmentPointAlong,
+  segmentsOfWall,
+  type WallSegment,
+} from "./geometry.js";
+import { alongHost, clearAt, keepOuts, nearestClear } from "./host-spot.js";
 import type { OpeningRelation, RWall, WindowCorner } from "./ir.js";
 import { fmt3 as numStr } from "./num-format.js";
 import {
@@ -1183,12 +1190,13 @@ function placeOnRun(
       const landing = { c, width, flushOk, kind, anchor: placed.anchor, where, runWord, run, move };
       ctx.diag(refusalOnEdge(bodies, j.under, landing, what, span, ctx));
     } else {
+      const places = sharedByPlaces(bodies, c, width, run, kind, where, ctx);
       ctx.diag({
         severity: "error",
-        message: `${what} cannot tell which wall to stand in: the ${runWord} \`${where}\` names carries ${wallRuns(bodies, phrase)}`,
+        message: `${what} cannot tell which wall to stand in: the ${runWord} \`${where}\` names carries ${wallRuns(bodies, places ? (s) => `wall "${s.wallId}"` : phrase)}`,
         code: "E_OPENING_HOST_AMBIGUOUS",
         span,
-        hints: [ONE_WALL_HINT],
+        hints: places ?? [ONE_WALL_HINT],
       });
     }
     return null;
@@ -1674,6 +1682,84 @@ const CORNER_HINT =
 const ONE_WALL_HINT =
   "Make it one wall on that line (remove the authored wall lying on the derived one, or join the pieces), or place the opening `on <wall> at …` on the wall you mean.";
 
+/**
+ * The advice for a run where a placed component and another, or the plan itself, each draw a wall on one
+ * line (two units side by side, RM9.564), or `undefined` where one of them drew every wall there. No
+ * wall is to be removed: an opening in either is cut through both. The position quoted is the written
+ * one, or the nearest that keeps its nibs, on the first such wall one name picks, and as a point.
+ * Read on the refusal path alone, and only when the step meter has room for its scans.
+ */
+function sharedByPlaces(
+  bodies: readonly WallSegment[],
+  c: number,
+  width: number,
+  run: Run,
+  kind: Kind,
+  where: string,
+  ctx: RelationCtx,
+): string[] | undefined {
+  let points = 0;
+  for (const w of ctx.walls) points += w.points.length;
+  if (!tryChargeSteps(5 * (bodies.length + 1) * (ctx.walls.length + points))) return undefined;
+  const standing = bodies.flatMap((s) => {
+    const w = wallOfSeg(ctx.walls, s);
+    return w && w.status !== "demolish" && !w._derived?.open ? [{ s, w }] : [];
+  });
+  if (new Set(standing.map(({ w }) => w._instance)).size < 2) return undefined;
+  const covers = ({ s }: { s: WallSegment }): boolean => {
+    const [lo, hi] = extent(s, run.vertical);
+    return lo <= c && c <= hi;
+  };
+  // One name must pick one wall: `on exterior` names every exterior wall.
+  const named = ({ w }: { w: RWall }): boolean =>
+    ctx.walls.filter((x) => x.id === w.id || x.category === w.id).length === 1;
+  const { segs, voided } = meetingWalls(ctx);
+  const step = ctx.grid > 0 ? ctx.grid : 1;
+  const list = (xs: readonly string[]): string =>
+    xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+  const names = [...new Set(standing.map(({ w }) => `"${w.id}"`))];
+  const owners = [...new Set(standing.map(({ w }) => (w._instance === undefined ? "the plan" : `"${w._instance}"`)))];
+  const drawn = `${list(names)} stand on one line, drawn by ${list(owners)}: an opening in one is cut through them all, so none has to go.`;
+  const own = standing.map(({ s }) => keepOuts(s, segs, voided, kind === "door", []));
+  let stretches = 0;
+  for (const k of own) stretches += k.length;
+  for (const { s, w } of [...standing].sort((p, q) => Number(covers(q)) - Number(covers(p)))) {
+    if (!tryChargeSteps(8 * stretches)) return undefined;
+    const len = segmentLength(s);
+    // What each of the other walls keeps clear on its own length counts too: a point may read as
+    // standing in any of them, and they may differ in thickness.
+    const outs = standing.flatMap((o, i) => {
+      if (o.s === s) return own[i]!;
+      const [a, b] = [alongHost(s, o.s.a)!, alongHost(s, o.s.b)!];
+      const on = (t: number): number => a + (b > a ? 1 : -1) * Math.min(Math.max(t, 0), Math.abs(b - a));
+      return own[i]!.map((k) => ({ lo: Math.min(on(k.lo), on(k.hi)), hi: Math.max(on(k.lo), on(k.hi)) }));
+    });
+    // The run may be shorter than the wall: stay on the edge the two rooms share.
+    const ends = [run.r0, run.r1].map((t) => alongHost(s, pointOn(run, t))!).sort((p, q) => p - q);
+    outs.push({ lo: -Infinity, hi: ends[0]! }, { lo: ends[1]!, hi: Infinity });
+    const want = Math.min(Math.max(alongHost(s, pointOn(run, c))!, 0), len);
+    let before = 0;
+    for (const x of segmentsOfWall(w)) {
+      if (x.index === s.index) break;
+      before += segmentLength(x);
+    }
+    const spots = clearAt(want, width / 2, outs)
+      ? [want]
+      : ([-1, 1] as const)
+          .flatMap((dir) => nearestClear(want, width / 2, outs, dir, step, -before) ?? [])
+          .sort((p, q) => Math.abs(p - want) - Math.abs(q - want));
+    for (const t of spots) {
+      const at = ctx.snapPt(segmentPointAlong(s, t));
+      const lands = alongHost(s, at);
+      if (lands === undefined || !clearAt(lands, width / 2, outs)) continue;
+      const point = `\`at (${numStr(at.x)},${numStr(at.y)})\``;
+      const write = named({ w }) ? `\`on ${w.id} at ${numStr(before + lands)}\` or ${point}` : point;
+      return [`${drawn} In place of \`${where} at …\` write ${write}.`];
+    }
+  }
+  return [`${drawn} No position on this edge fits a ${numStr(width)} mm opening with its nibs: narrow it.`];
+}
+
 /** The advice for an opening whose only wall is coming down: no position there would resolve. */
 const DEMOLISHED_HINT =
   "That wall is marked `status demolish` and hosts nothing: host the opening on a wall that stays, or keep the wall.";
@@ -1740,10 +1826,16 @@ function refusalOnEdge(
     return walls.voided.has(w.id) ? openBoundaryPhraseOf(w) : wallPhraseOf(w);
   };
   const standing = bodies.filter((s) => s.category === "exterior" && wallOfSeg(ctx.walls, s)?.status !== "demolish");
-  const carries = wallRuns(bodies, phrase);
   const { where, runWord, kind } = landing;
   const one = under.length === 1 ? wallOfSeg(ctx.walls, under[0]!) : undefined;
   const fit = standing.length === 0 ? { hints: [], moves: [] } : edgeHints(bodies, standing, landing, walls, ctx);
+  // Two walls everywhere on the edge, from two placed components: no position on it picks one.
+  const places =
+    fit.hints[0] === ONE_WALL_HINT
+      ? sharedByPlaces(standing, landing.c, landing.width, landing.run, kind, where, ctx)
+      : undefined;
+  if (places) fit.hints = places;
+  const carries = wallRuns(bodies, places ? (s) => `wall "${s.wallId}"` : phrase);
   // `between` refuses an open pair whatever `width` left of the wall, and a demolished wall hosts nothing.
   const between =
     kind !== "window" && one !== undefined && one._derived?.open === undefined && one.status !== "demolish"

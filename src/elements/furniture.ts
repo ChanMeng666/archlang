@@ -5,6 +5,7 @@
  * Step meter (`MAX_EVAL_STEPS`, `src/expr.ts`): the wall searches are charged before they read,
  * per wall and wall point scanned (`anchor`, `against`, an edge against the walls), the copy of
  * the standing walls per wall, and `facing` per element of its group it reads.
+ * The hint for a side that cannot be inferred charges its reads first and is left out without steps.
  */
 
 import type {
@@ -32,7 +33,8 @@ import { wordSpanOf, recordWordSpan } from "../id-spans.js";
 import { mirrorGlyph } from "./glyph-chirality.js";
 import { mapSceneNode } from "./glyph-lib.js";
 import { CATALOG_CATEGORIES, defaultFootprint, fixtureSpec, orientationMatters } from "../fixtures-catalog.js";
-import { chargeSteps, indelDistance } from "../expr.js";
+import { chargeSteps, indelDistance, tryChargeSteps } from "../expr.js";
+import { openBoundaryIds, standingJunctionSpans } from "../opening-junctions.js";
 import { COMPASS_DATUM_ALIASES, edgeOfRoom, splitDatum } from "../room-datums.js";
 import { rectilinear, rectInRing, runRect } from "../room-tiling.js";
 import { parseSegmentSelect, segmentSelectText, selectSegment } from "../segment-select.js";
@@ -708,6 +710,64 @@ export const furniture: ElementDef = {
 };
 
 /**
+ * The offset at the middle of the longest stretch of `seg` that `room` lies beside and that takes a
+ * piece `along` by `depth`, or `undefined` when none does (RM9.564). Measured where the resolver
+ * judges a side: on the line through the piece's centre, half its depth past the face. The room's
+ * outline cuts that line exactly, and each wall meeting the segment is left out, so the piece does
+ * not stand in one. Only for the refusal's hint: each scan is charged, and there is none without steps.
+ */
+function besideRoom(seg: WallSegment, room: RRoom, along: number, depth: number, ctx: ResolveCtx): number | undefined {
+  const { x, y } = room.at;
+  const { w, h } = room.size;
+  const ring = room.poly ?? [
+    { x, y },
+    { x: x + w, y },
+    { x: x + w, y: y + h },
+    { x, y: y + h },
+  ];
+  let points = 1;
+  for (const wall of ctx.walls) points += wall.points.length;
+  if (!tryChargeSteps(4 * ctx.walls.length + 4 * points)) return undefined;
+  const len = length(sub(seg.b, seg.a));
+  const d = unit(sub(seg.b, seg.a));
+  const taken = standingJunctionSpans(
+    seg,
+    ctx.walls.flatMap((wall) => segmentsOfWall(wall)),
+    openBoundaryIds(ctx.walls),
+  );
+  let best: { lo: number; hi: number } | undefined;
+  for (const side of [1, -1]) {
+    const from = add(seg.a, mul(normal(d), side * (seg.thickness / 2 + depth / 2)));
+    // Where the outline or a meeting wall cuts the line: between two neighbours nothing changes.
+    const cuts = [0, len, ...taken.flatMap((j) => [j.lo, j.hi])];
+    for (let i = 0; i < ring.length; i++) {
+      const p = sub(ring[i]!, from);
+      const q = sub(ring[(i + 1) % ring.length]!, from);
+      const [pf, qf] = [d.x * p.y - d.y * p.x, d.x * q.y - d.y * q.x];
+      const [pt, qt] = [d.x * p.x + d.y * p.y, d.x * q.x + d.y * q.y];
+      if (pf !== qf && Math.min(pf, qf) <= 0 && Math.max(pf, qf) >= 0) cuts.push(pt + ((qt - pt) * pf) / (pf - qf));
+    }
+    const stops = [...new Set(cuts.filter((t) => t >= 0 && t <= len))].sort((p, q) => p - q);
+    if (!tryChargeSteps(stops.length * (2 * ring.length + taken.length + 1))) return undefined;
+    for (let i = 1; i < stops.length; i++) {
+      const [lo, hi] = [stops[i - 1]!, stops[i]!];
+      if (hi - lo < along || (best && hi - lo <= best.hi - best.lo)) continue;
+      const mid = (lo + hi) / 2;
+      const p = add(from, mul(d, mid));
+      if (taken.some((j) => j.lo < mid && mid < j.hi) || !pointInPolygon(p.x, p.y, ring)) continue;
+      // Its front stays in the room too, or it would stand in the wall opposite.
+      const front = add(p, mul(normal(d), side * (depth / 2 - 1)));
+      if (!pointInPolygon(front.x, front.y, ring)) continue;
+      best = { lo, hi };
+    }
+  }
+  if (!best) return undefined;
+  const mid = (best.lo + best.hi) / 2;
+  const whole = Math.round(mid);
+  return whole - along / 2 >= best.lo && whole + along / 2 <= best.hi ? whole : mid;
+}
+
+/**
  * Resolve a wall-anchored `against wall …` placement to a concrete plan footprint:
  * top-left `at`, plan-axis `size` (w×h), and a derived quarter-turn `rotate` so the
  * symbol's back is flush against the chosen wall face. Pure & closed-form; pushes a
@@ -723,8 +783,14 @@ function placeAgainst(
   span: Span | undefined,
   picked: { segment?: number; wall?: string },
 ): { at: Point; size: { w: number; h: number }; rotate: number } | null {
-  const err = (message: string): null => {
-    ctx.diag({ severity: "error", message: `Furniture "${id}" ${message}`, code: "E_FURN_AGAINST", span });
+  const err = (message: string, hint?: string): null => {
+    ctx.diag({
+      severity: "error",
+      message: `Furniture "${id}" ${message}`,
+      code: "E_FURN_AGAINST",
+      span,
+      ...(hint ? { hints: [hint] } : {}),
+    });
     return null;
   };
   const named = ctx.walls.filter((w) => w.id === ag.wall || w.category === ag.wall);
@@ -809,10 +875,26 @@ function placeAgainst(
         : p.x >= room.at.x && p.x <= room.at.x + room.size.w && p.y >= room.at.y && p.y <= room.at.y + room.size.h;
     const leftIn = inRoom(probe(nL));
     const rightIn = inRoom(probe(mul(nL, -1)));
-    if (leftIn === rightIn)
+    if (leftIn && rightIn)
       return err(
-        `can't infer \`side\` from \`in ${roomId}\` (neither/both faces fall inside) — give \`side left|right\``,
+        `can't infer \`side\` from \`in ${roomId}\` (both faces of the wall are inside it) — give \`side left|right\``,
       );
+    if (!leftIn && !rightIn) {
+      const place = ag.offset === undefined ? "the middle of the segment" : `\`offset ${fmtMessage(off)}\``;
+      const spot = besideRoom(seg, room, along, depth, ctx);
+      const segText =
+        ag.segmentSelect !== undefined
+          ? ` segment ${segmentSelectText(ag.segmentSelect)}`
+          : ag.segment !== undefined
+            ? ` segment ${segIdx}`
+            : "";
+      return err(
+        `is placed against ${place} (${fmtMessage(off)} mm along it), where room "${roomId}" is on neither side of wall "${ag.wall}"${ag.offset === undefined ? ": with no `offset` a piece stands at the middle" : ""}`,
+        spot === undefined
+          ? `No stretch of this segment beside "${roomId}" takes the piece (${fmtMessage(along)} along the wall, ${fmtMessage(depth)} deep): name another segment of the wall, or back it onto the room's own edge, \`against ${roomId}.<edge>\`.`
+          : `Write \`against wall ${ag.wall}${segText} offset ${fmtMessage(spot)}\`, the middle of the clear wall beside "${roomId}" (offsets run from the segment's start).`,
+      );
+    }
     nSide = leftIn ? nL : mul(nL, -1);
   }
   const center = add(add(seg.a, mul(d, off)), mul(nSide, seg.thickness / 2 + depth / 2));

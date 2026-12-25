@@ -33,6 +33,7 @@ import { statementReadIds } from "./analyze/statement-reads.js";
 import { numberAxes } from "./axes.js";
 import type { Frame } from "./frame.js";
 import { tryTransformElement } from "./frame.js";
+import type { Standing } from "./host-spot.js";
 import { causeToDomain, type Diagnostic, rootsFirst, type Span } from "./diagnostics.js";
 import type { Env, Expr, Value } from "./expr.js";
 import { fmt0, fmt3, MODEL_RANGE_MM } from "./num-format.js";
@@ -41,6 +42,7 @@ import {
   asStr,
   BUDGET_SUBSTITUTE,
   chargeSteps,
+  tryChargeSteps,
   currentStepSite,
   DIAGNOSTIC_STEPS,
   elementFrames,
@@ -1426,6 +1428,9 @@ function resolveBody(
     rooms: ReadonlySet<string>;
     overlaps?: ReadonlySet<string> | undefined;
   }[] = [];
+  /** The reports of the group resolving now whose fix waits for its openings (RM9.564,
+   *  `ResolveCtx.diagWithOpenings`): answered, and emptied, after the group's passes. */
+  let openingFixes: { d: Diagnostic; answer: Parameters<NonNullable<ResolveCtx["diagWithOpenings"]>>[1] }[] = [];
   /** How many of this storey's elements each statement draws: built when a fix first asks. */
   let drawnBy: Map<Entry["node"], number> | undefined;
   const ctx: ResolveCtx = {
@@ -1467,6 +1472,9 @@ function resolveBody(
     ...(world.now ? { now: () => world.now!() } : {}),
     diag: pushDiag,
     rootDiag: evalDiag,
+    diagWithOpenings: (d, answer) => {
+      openingFixes.push({ d: pushDiag(d), answer });
+    },
     derivationRefused: (d, rooms, overlaps) => {
       if (d.code === undefined || d.span === undefined) return;
       const file = activeEntry?.file;
@@ -1681,6 +1689,7 @@ function resolveBody(
     ctx.rooms = grpRooms;
     delete ctx.datums;
     if (refusals.length > 0) refusals = [];
+    openingFixes = [];
     // The group's OWN elements resolved so far, in source order (never a descendant's).
     ctx.group = () => {
       chargeSteps(grp.entries.length + 1);
@@ -1920,6 +1929,22 @@ function resolveBody(
         activeEntry = undefined;
       }
     };
+    /** After every pass: work out the fixes that waited for the group's openings, in report order,
+     *  each after the ones before it, so two that run off one wall are not given one place. The
+     *  list is charged once, and only for a group that waits; each answer charges its own reads. */
+    const answerOpeningFixes = (): void => {
+      if (openingFixes.length === 0 || !tryChargeSteps(grp.entries.length)) return;
+      const standing: Standing[] = [];
+      for (const { resolved: r } of grp.entries)
+        if ((r?.kind === "door" || r?.kind === "window" || r?.kind === "opening") && r.host) standing.push(r);
+      for (const { d, answer } of openingFixes) {
+        const got = answer(standing);
+        if (!got) continue;
+        // As `stampProvenance` does: a fix names the module its spans are measured in.
+        d.fixes = d.file === undefined ? got.fixes : got.fixes.map((x) => ({ ...x, file: d.file! }));
+        standing.push(got.stands);
+      }
+    };
     /** After the derivers: let each early kind refresh what it read off the walls. */
     const rewall = (): void => {
       for (const j of early) {
@@ -2012,6 +2037,7 @@ function resolveBody(
         }
         auditDerivers();
         settleKinds();
+        answerOpeningFixes();
       });
     } finally {
       diagSink = sink;
