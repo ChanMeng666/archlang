@@ -438,6 +438,10 @@ string and `'` is no token), `1/2in` (`/` is division; a spaced `1 / 2in` is a
 division), `6in12ft` and `12ft6`. The refused literal reads as `0`, like an
 `E_NON_FINITE` one, so the rest of the plan still reports.
 
+A number has no exponent form. `1e3`, `2E-3` and `1.5e+3` are each one literal, refused
+with `E_NUMBER_EXPONENT` and read as `0`: write the digits out (`1000`, `0.002`) or a
+product (`2 * 1000`).
+
 ### Modelling range
 
 Every coordinate and length a plan resolves to lies within **±33,554,432 mm** (2²⁵ mm,

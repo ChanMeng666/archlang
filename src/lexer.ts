@@ -4,6 +4,10 @@ import { fnv1a } from "./hash.js";
 import { imperialToMm } from "./num-format.js";
 import { MAX_DIAGNOSTICS } from "./diagnostics.js";
 
+/** `E_NUMBER_EXPONENT`'s message: what was written and how to write it. */
+export const EXPONENT_MESSAGE =
+  "A number is written with an exponent (`1e3`), a form the language does not read: write the digits out (`1000`), or a product (`2 * 1000`)";
+
 /** Every accepted imperial form (B5, D8): `E_IMPERIAL_FORM`'s message ends with it, and so does the
  *  hint of a refused `units ft` or `units in` (RM9.33). */
 export const IMPERIAL_FORMS =
@@ -69,7 +73,7 @@ export interface Comment {
 }
 
 /** A lexical error. `code` is set only where the error has its own catalogued code
- *  (`E_NON_FINITE`, `E_IMPERIAL_FORM`); the parser maps an absent one to `E_PARSE`. */
+ *  (`E_NON_FINITE`, `E_IMPERIAL_FORM`, `E_NUMBER_EXPONENT`); the parser maps an absent one to `E_PARSE`. */
 export interface LexError {
   message: string;
   span: { start: number; end: number };
@@ -252,6 +256,17 @@ function lexImpl(src: string, fragment = false): LexResult {
       advance();
     }
   };
+  // An exponent glued to a number's digits: `e` or `E`, an optional sign, then a digit. Advances
+  // past the `e`, the sign and the digits on a match, so `1e-3` is taken as one word.
+  const startsExponent = (): boolean => {
+    if (peek() !== "e" && peek() !== "E") return false;
+    const signed = peek(1) === "+" || peek(1) === "-";
+    if (!isDigit(peek(signed ? 2 : 1))) return false;
+    advance();
+    if (signed) advance();
+    while (isDigit(peek())) advance();
+    return true;
+  };
   // Refuse a malformed imperial literal as ONE diagnostic, never a cascade of stray tokens.
   const refuseImperial = (from: number, swallow = true): void => {
     if (swallow) swallowWord();
@@ -310,6 +325,14 @@ function lexImpl(src: string, fragment = false): LexResult {
   const scanNum = (): number => {
     const from = i;
     const raw = scanDigits();
+    // `1e30`, `2E-3`: the digits, `e` and the exponent are ONE literal (PS0.27), and the language
+    // has no exponent form, so it is refused whole. It used to split into the number before the
+    // `e` and a name after it, which read `at 1e30` as the value 1 and a stray word.
+    if (startsExponent()) {
+      swallowWord();
+      report({ message: EXPONENT_MESSAGE, span: { start: from, end: i }, code: "E_NUMBER_EXPONENT" });
+      return 0;
+    }
     const imp = scanImperial(raw, from);
     if (imp) imperial = true;
     if (imp && !imp.refused) imperialCount++;

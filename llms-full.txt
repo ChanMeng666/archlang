@@ -842,7 +842,7 @@ whose input shows `-` also reads stdin. This CLI is the primary agent interface;
 ## 4. Diagnostic catalog
 
 Every diagnostic carries a stable code and a `fix`. Look one up with `archlang explain <CODE>`.
-**191 errors** (abort rendering) · **131 warnings** (advisory; `validate --strict` fails on them too).
+**192 errors** (abort rendering) · **131 warnings** (advisory; `validate --strict` fails on them too).
 
 ### Errors
 
@@ -941,6 +941,7 @@ Every diagnostic carries a stable code and a `fix`. Look one up with `archlang e
 - `E_LOCKED_ELEMENT_CHANGED` — An element `archlang impact --lock` names changed between the two versions. **Fix:** Put the locked element back as it was in the older file, or drop it from `--lock` if the change is intended.
 - `E_LOCK_UNNAMED` — `archlang impact --lock` names an element whose id was not written, or no element at all. **Fix:** Write `id=<name>` on the element in both versions and lock that name.
 - `E_NON_FINITE` — A number is too large to be finite. **Fix:** Use a realistic dimension. A plan is measured in millimetres, and a value above about 1e300 is never a building.
+- `E_NUMBER_EXPONENT` — A number is written with an exponent. **Fix:** Write the digits out (`1000` for `1e3`, `0.002` for `2e-3`), or a product such as `2 * 1000`.
 - `E_OPENING_ABOVE_WALL` — An opening's head is above the wall it is cut in. **Fix:** Lower the `head` to the wall's height (the fix does exactly that where the statement draws one opening), or raise the wall with `wall … height`.
 - `E_OPENING_DATUM` — An opening's position names no datum that applies to its run. **Fix:** Write a position the run can read: `at 600 from start`, `at 600 from end`, `at center`, or an edge through one end of the run (`from a.top` on a vertical run). On a pair that shares several edges only the edge will do: write the position the hint quotes. For arithmetic on an axis, write `at axis <label>` to stand on it, or the distance along the wall the hint quotes. A fix, when one is found, swaps a parallel edge for one through an end of the run (maybe-incorrect), or writes a placeholder.
 - `E_OPENING_HOST_AMBIGUOUS` — A relational opening's run carries more than one wall and its position does not land it on one, its position does not pick one of the edges two rooms share, or an `open between` clause names a pair that shares more than one edge. **Fix:** On a room's edge with several walls: write the position the hint quotes for the exterior wall you mean, where it quotes one (a fix, when one is found, writes each; maybe-incorrect). On a run with more than one wall: make it one wall (drop the authored wall lying on the derived line, or join the halves), or place the opening `on <wall> at …` on the wall you mean. On a pair that shares several edges: write the position the hint quotes, `at <mm> from <room>.<edge>`, or `at (x,y)` where no room edge picks the one you mean. On an `open between` clause: write the two rooms as one room if no boundary should stand between them, or remove the clause and write the statement the hint quotes, `opening id=o between A and B at <mm> from B.<edge> width <mm>`, or `opening at (x,y) width <mm>` where no room edge picks it (a derived wall has no id to name).

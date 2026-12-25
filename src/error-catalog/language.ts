@@ -116,6 +116,13 @@ export const LANGUAGE_ENTRIES = defineEntries({
     /* @__PURE__ */ pure(() => `let k = 1${"0".repeat(60)}\nlet x = k * k * k * k * k * k   # error: 1e360 overflows`),
     "let k = 1000000000000000000000000000000000000000000000000000000000000\nlet x = k * 2   # fixed: stays finite",
   ),
+  E_NUMBER_EXPONENT: e(
+    "A number is written with an exponent.",
+    "A run of digits followed by `e` or `E`, an optional sign and more digits (`1e30`, `2E-3`, `1.5e3`) is one literal, and the language reads no exponent form: every number is plain decimal digits, with an optional unit. The literal is refused whole and replaced by 0, so the rest of the plan still reads and reports. It was once read as the number before the `e` followed by a stray name, so `at 1e30` meant 1.",
+    "Write the digits out (`1000` for `1e3`, `0.002` for `2e-3`), or a product such as `2 * 1000`.",
+    "room id=r at (0,0) size 1e3x3000   # error: an exponent",
+    "room id=r at (0,0) size 1000x3000   # fixed: the digits written out",
+  ),
   E_PARSE: e(
     "The source could not be read: its SHAPE is wrong.",
     "The lexer or the parser could not make a statement out of the bytes at this span — a missing or misspelled keyword, a value where a keyword belongs, an unterminated string, an unbalanced brace, a clause written before the placement it follows, or blocks and expressions nested past the parser's limit (256 levels — far beyond any real plan; the deeper block is skipped, not read). It is the one code that says nothing about what the plan MEANS: resolution never ran here, so no measurement, no geometry and no soundness rule had a chance to speak.",

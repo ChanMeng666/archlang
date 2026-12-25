@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**191 errors** · **131 warnings**
+**192 errors** · **131 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -104,6 +104,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_LOCKED_ELEMENT_CHANGED`](#e_locked_element_changed) | error | An element `archlang impact --lock` names changed between the two versions. |
 | [`E_LOCK_UNNAMED`](#e_lock_unnamed) | error | `archlang impact --lock` names an element whose id was not written, or no element at all. |
 | [`E_NON_FINITE`](#e_non_finite) | error | A number is too large to be finite. |
+| [`E_NUMBER_EXPONENT`](#e_number_exponent) | error | A number is written with an exponent. |
 | [`E_OPENING_ABOVE_WALL`](#e_opening_above_wall) | error | An opening's head is above the wall it is cut in. |
 | [`E_OPENING_DATUM`](#e_opening_datum) | error | An opening's position names no datum that applies to its run. |
 | [`E_OPENING_HOST_AMBIGUOUS`](#e_opening_host_ambiguous) | error | A relational opening's run carries more than one wall and its position does not land it on one, its position does not pick one of the edges two rooms share, or an `open between` clause names a pair that shares more than one edge. |
@@ -1944,6 +1945,24 @@ let x = k * k * k * k * k * k   # error: 1e360 overflows
 ```arch static
 let k = 1000000000000000000000000000000000000000000000000000000000000
 let x = k * 2   # fixed: stays finite
+```
+
+## E_NUMBER_EXPONENT
+
+*error* — A number is written with an exponent.
+
+**Cause.** A run of digits followed by `e` or `E`, an optional sign and more digits (`1e30`, `2E-3`, `1.5e3`) is one literal, and the language reads no exponent form: every number is plain decimal digits, with an optional unit. The literal is refused whole and replaced by 0, so the rest of the plan still reads and reports. It was once read as the number before the `e` followed by a stray name, so `at 1e30` meant 1.
+
+**Fix.** Write the digits out (`1000` for `1e3`, `0.002` for `2e-3`), or a product such as `2 * 1000`.
+
+```arch static
+room id=r at (0,0) size 1e3x3000   # error: an exponent
+```
+
+**Fixed.**
+
+```arch static
+room id=r at (0,0) size 1000x3000   # fixed: the digits written out
 ```
 
 ## E_OPENING_ABOVE_WALL
