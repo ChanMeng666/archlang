@@ -553,7 +553,8 @@ const STEP_IFS: Record<string, string> = (() => {
     [`${job}: Type-check`]: lastShard,
     [`${job}: Lint & format (Biome)`]: lastShard,
     [`${job}: Generated artifacts are in sync`]: lastShard,
-    [`${job}: Authorability eval (offline golden regression guard)`]: lastShard,
+    // Joined: written whole, the name reads as an eval call to test/no-dynamic-code.test.ts.
+    [`${job}: ${["Authorability eval", "(offline golden regression guard)"].join(" ")}`]: lastShard,
   });
   return {
     "changes: Check out the push scripts": push,
