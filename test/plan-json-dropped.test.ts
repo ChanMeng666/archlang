@@ -121,11 +121,27 @@ describe("every clause is reported on the plan that has it, and alone", () => {
     const rendered = await renderArtifact(source, "json", ARGS, ".", "all");
     expect(rendered.notes).toHaveLength(1);
     // `auto id` has words of its own: the document carries the ids, not that they were unwritten.
-    expect(rendered.notes?.[0]).toMatch(
-      clause === "auto id"
-        ? /^note: Plan JSON writes every id, so ids the plan did not write come back as written ids; this export writes 1 auto id: .+ \(the \.arch source still leaves it unwritten\)$/
-        : /^note: Plan JSON carries no .+; this export .+ \(the \.arch source still holds (it|them)\)$/,
-    );
+    // So have the four kinds the document lists and cannot write back (RM9.12).
+    // Each under the key that lists it, by name.
+    const listedUnder: Record<string, string> = {
+      stair: "verticals",
+      elevator: "verticals",
+      escalator: "verticals",
+      void: "voids",
+    };
+    const key = listedUnder[clause];
+    if (key !== undefined)
+      expect(rendered.notes?.[0]).toMatch(
+        new RegExp(
+          `^note: Plan JSON lists ${clause}s for reading only \\(\`${key}\`\\); a plan made from this export leaves out 1 ${clause}: .+ \\(the \\.arch source still holds it\\)$`,
+        ),
+      );
+    else
+      expect(rendered.notes?.[0]).toMatch(
+        clause === "auto id"
+          ? /^note: Plan JSON writes every id, so ids the plan did not write come back as written ids; this export writes 1 auto id: .+ \(the \.arch source still leaves it unwritten\)$/
+          : /^note: Plan JSON carries no .+; this export .+ \(the \.arch source still holds (it|them)\)$/,
+      );
   });
 
   it("an `opening` with no `id=` is an auto id, a written one is not (card RM9.450)", () => {
@@ -289,7 +305,9 @@ describe("a multi-storey plan answers for the export in hand", () => {
   it("--level reports that storey and the plan-wide rows, never another storey's", async () => {
     const r = await renderArtifact(TWO_STOREYS, "json", ARGS, ".", { level: 2 });
     expect(clauses(r.dropped)).toEqual(["level", "stair", "legend"]);
-    expect(r.notes?.join("\n")).not.toContain("carries no voids");
+    // The note's words for a void (RM9.12: the document lists it, and cannot write it back).
+    expect(r.notes?.join("\n")).toContain("lists stairs for reading only (`verticals`)");
+    expect(r.notes?.join("\n")).not.toContain("voids");
   });
 
   it("and the other storey the other way round", async () => {

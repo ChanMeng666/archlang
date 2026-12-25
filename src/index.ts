@@ -382,6 +382,8 @@ export type {
   TitleJson,
   PaperJson,
   PointJson,
+  VerticalJson,
+  VoidJson,
   EdgeJson,
   RoomType,
   AmbiguousRoom,

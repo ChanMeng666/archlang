@@ -61,6 +61,8 @@ export type {
   OutdoorStepsJson,
   FenceJson,
   TitleJson,
+  VerticalJson,
+  VoidJson,
   EdgeJson,
   PlanBodyJson,
   ComponentJson,

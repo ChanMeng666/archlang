@@ -824,6 +824,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `ast-json.ts` | `astToJson` — a faithful, span-bearing projection of a parsed AST for `arch ast --json`, with no expansion (moved verbatim from `src/plan-json.ts`, which re-exports every name it exported). | none |
 | `check-graph.ts` | `checkGraph` (T3b) — compare an intended adjacency dict to which rooms a compiled plan joins (first moved from `src/plan-json.ts`, which re-exports every name it exported). | none |
 | `emit.ts` | Canonical `.arch` emission from validated Plan JSON, and the two entry points built on it, `planJsonToArch` and `planFromJson` (validate, emit, run the real parser) (moved verbatim from `src/plan-json.ts`, which re-exports every name it… | none |
+| `footprints.ts` | The floor a storey's vertical circulation and floor voids stand on, as Plan JSON rows (`verticals`, `voids`; RM9.12). Output-only: `planFromJson` ignores both. | none |
 | `from-json.ts` | The Plan JSON validator `planFromJson` runs first: the shape and kind checks that stamp a JSON path on every `E_JSON_*` diagnostic, capped at `MAX_DIAGNOSTICS` (moved verbatim from `src/plan-json.ts`, which re-exports every name it… | none |
 | `input-graph.ts` | Interior-door adjacency shared by describe(), planToJson() and checkGraph(). | none |
 | `room-types.ts` | Room-type mapping (uses ⇄ RPLAN-style `room_type`) — ONE source of truth for Plan JSON and `describe()`'s `room_type` (moved verbatim from `src/plan-json.ts`, which re-exports every name it exported). | none |

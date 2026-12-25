@@ -4479,7 +4479,8 @@ axes) and says so with a note on stderr naming how many it left out; `planToJson
 count as `droppedKeeps`. The `.arch` source is the only home of a keep.
 
 **What else Plan JSON leaves out.** The same report covers every clause the format has no field
-for. `compile -f json` prints one `note:` on stderr per clause, exits as it would have, and adds
+for, and the four kinds it lists to be read and cannot write back (a stair, a lift, an escalator, a
+`void`). `compile -f json` prints one `note:` on stderr per clause, exits as it would have, and adds
 `dropped[]` to the `--json` envelope; `planToJson()` returns the same rows as `dropped`. A plan that
 drops nothing has no note and no key. A row is `clause`, `count`, and where they apply `ids` (who
 carries it), `text` (the clause in words) and `level` (the storey that holds it; with `--level`
@@ -4491,11 +4492,25 @@ A wall's `arc`, the `paper`, the ground (`outdoor[]`), the fences (`fences[]`) a
 than the one that added them reads such a document without a word, as the chord, with no sheet and
 no ground, because it ignores keys it does not know.
 
+**Stairs, shafts and floor voids are listed, to be read.** Each storey's document lists the
+`stair`, `elevator` and `escalator` runs drawn on it under `verticals` (`kind`, `id`, `dir` as
+that storey declares it) and its `void`s under `voids` (`id`), under the ids `describe --json`
+gives them. A run with the same id in two storeys' documents is one shaft. A void's id says no
+such thing: each storey numbers its unnamed voids from `void_1`, so two storeys' `void_1` are two
+holes. Each row has a `footprint`: the
+floor it takes, as rings of points in millimetres, each ring closed without repeating its first
+point. A straight run, a lift and a rectangular void are one ring of four corners. A turning stair
+is one ring per flight and landing, in climbing order, never the box around them, which holds floor
+that is no stair. A `polygon` void is its ring as written. An element inside a `place`d component
+is listed under its dotted id with its footprint already in plan coordinates. Both keys are
+output-only and absent on a storey with nothing to list; `compile --from-json` ignores them, so
+the four kinds stay in the report below.
+
 | `clause` | What leaves |
 |---|---|
 | `keep` | every `keep` |
 | `poche hatch` | `scale` or `angle` on a wall of the default `poche` material |
-| `door landing` | a door's `on <stair>.landing`: the document has no stair, so the door comes back on the floor, at its own height |
+| `door landing` | a door's `on <stair>.landing`: the document lists the stair's landings (`verticals`) and has no field for which door stands on one, so the door comes back on the floor, at its own height |
 | `opening host` | which wall a door, window or opening stands in, where another wall of the same category passes its point too: the document writes the point and the category, so the way back stands it in the other wall. An opening of an instance carried as `components`/`instances` is checked too and named by its plan id (`u.o`); one of a flattened instance is part of `place` |
 | `dim radius` | under `dims auto overall`, `rooms` or `all`, that a `dim radius` measures an arc: the document writes it as two points and its text, so `dims auto` draws the same radius a second time. `ids` names the walls |
 | `circle` | a circular room: the document keeps its 48-sided polygon |
@@ -4505,7 +4520,8 @@ no ground, because it ignores keys it does not know.
 | `fence order` | a `fence` written before a `furniture` or a `column`: the document lists the fences after them |
 | `auto id` | that an id was made by the resolver, not written: the document writes every id, so ids the plan did not write come back as written ids |
 | `place` | a `place`d instance, exported flattened (one carried as `components`/`instances` is not reported) |
-| `stair`, `elevator`, `escalator`, `roof`, `void`, `section` | the whole element |
+| `stair`, `elevator`, `escalator`, `void` | the statement: the document lists the element and the floor it takes, output-only (`verticals`, `voids`), and cannot write it back |
+| `roof`, `section` | the whole element |
 | `zone` | a `zone` block (its contents are exported) |
 | `level` | a storey's number and name: each storey is its own document |
 | `axes`, `site boundary`, `schedule rooms`, `schedule openings`, `schedule outdoor`, `legend`, `notes` | the statement |
@@ -5673,7 +5689,7 @@ What a converter has to know, in the order it comes up:
   writes one document per storey.
 - **The shape.** `schemas/plan.schema.json` describes it (`version: 1`). It is additive, so ignore a
   key you do not know. Coordinates are millimetres, origin top-left, `y` down. Keys marked
-  output-only (`area`, `floor_polygon`, `edges`, …) are there to be read.
+  output-only (`area`, `floor_polygon`, `verticals`, `voids`, `edges`, …) are there to be read.
 - **A curved edge.** A wall point with an `arc` member says the edge arriving at it is an arc:
   `radius`, `dir` (`cw` or `ccw` as the sheet reads, default `ccw`) and `major`, the same words as
   the `.arch` clause. `x`/`y` stay its end, so ignoring `arc` leaves the chord. The script shows how to

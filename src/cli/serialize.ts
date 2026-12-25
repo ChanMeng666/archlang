@@ -161,7 +161,12 @@ type CarriedClause = "floor" | "outdoor" | "fence";
 export const DROPPED_WORDS: Record<Exclude<PlanJsonDroppedClause, "keep" | CarriedClause>, [string, string, string]> = {
   "poche hatch": ["hatch scale or angle on `poche` walls", "wall's hatch setting", "walls' hatch settings"],
   "wall retaining": ["`retaining` markers on walls", "wall's `retaining` marker", "walls' `retaining` markers"],
-  "door landing": ["stair landings doors stand on", "door on a landing", "doors on landings"],
+  // The landing itself is listed (a ring of its stair's `footprint`): what is lost is which door stands on it.
+  "door landing": [
+    "links from a door to its stair landing",
+    "door's link to its landing",
+    "doors' links to their landings",
+  ],
   "opening host": ["wall ids on openings", "opening's own wall", "openings' own walls"],
   // The call-out itself is carried: what is lost is that it already measures an arc `dims auto` letters.
   "dim radius": [
@@ -223,6 +228,14 @@ export const DROPPED_WORDS: Record<Exclude<PlanJsonDroppedClause, "keep" | Carri
   extension: ["plugin elements", "plugin element", "plugin elements"],
 };
 
+/** The dropped kinds the document still lists, output-only, and the key that lists them (RM9.12). */
+const LISTED_ONLY: Partial<Record<PlanJsonDroppedClause, keyof PlanJson>> = {
+  stair: "verticals",
+  elevator: "verticals",
+  escalator: "verticals",
+  void: "voids",
+};
+
 /** At most this many ids in a note; `--json` carries them all. */
 const NOTE_IDS = 5;
 
@@ -255,6 +268,12 @@ export function droppedNotes(rows: PlanJsonDropped[]): string[] {
     if (clause === "auto id")
       return [
         `note: Plan JSON writes every id, so ids the plan did not write come back as written ids; this export writes ${counted}${named} (the .arch source still leaves ${count === 1 ? "it" : "them"} unwritten)`,
+      ];
+    // The document lists these, with the floor they take, but has no way back for them (RM9.12).
+    const listed = LISTED_ONLY[clause];
+    if (listed !== undefined)
+      return [
+        `note: Plan JSON lists ${lacks} for reading only (\`${listed}\`); a plan made from this export leaves out ${counted}${named} (the .arch source still holds ${count === 1 ? "it" : "them"})`,
       ];
     // A plugin row's `text` is its keyword, the same on every storey: said once, beside the count.
     const told =
