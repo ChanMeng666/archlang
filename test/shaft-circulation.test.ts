@@ -24,12 +24,14 @@ import { worldFor } from "./helpers/world.js";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildDoorAccessGraph, buildingRoomReach, DEFAULT_TOL, resolvePlan, storeyGrounded } from "../src/analyze.js";
+import { buildDoorAccessGraph, DEFAULT_TOL, resolvePlan } from "../src/analyze.js";
+import { buildingRoomReach, storeyGrounded } from "../src/analyze/building-ground.js";
 import { type CirculationModel, computeCirculation, walkedFromShafts } from "../src/analyze/circulation.js";
 import { voidPieces } from "../src/elements/void.js";
 import { compile, describe as describePlan, lint, repair } from "../src/index.js";
 import type { RDoor, RFurniture, ROpening, RRoom, RVoid, ResolvedPlan } from "../src/ir.js";
-import { type ArrivingRun, arrivalRuns, entryEdges, verticalsOf } from "../src/vertical.js";
+import { verticalsOf } from "../src/vertical.js";
+import { type ArrivingRun, arrivalRuns, entryEdges } from "../src/vertical-reach.js";
 import type { World } from "../src/world.js";
 
 /** A two-storey shell: a hall with the front door and a stair (`dir groundDir`), a living

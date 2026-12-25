@@ -56,7 +56,7 @@
  */
 
 import type { Point } from "../../ast.js";
-import { onFootprint } from "../../analyze.js";
+import { onFootprint } from "../../analyze/building-ground.js";
 import { det, oppositeSide, type Side } from "../../algebra/d4.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { MAX_FLIGHT_RISERS, TREAD_GOING_MM, treadCount } from "../../elements/vertical-glyphs.js";
@@ -73,17 +73,16 @@ import { stepsHeight } from "../../steps-height.js";
 import {
   boardedFlight,
   flightEnd,
-  flightRun,
   flightsOf,
   isBlockStair,
   piecesOf,
   type RBlockStair,
-  roomOfVertical,
   runAxis,
   tailEdge,
   verticalRect,
   writesRisers,
 } from "../../vertical.js";
+import { flightRun, roomOfVertical } from "../../vertical-reach.js";
 import { openingClauseOf, wallRef } from "../../wall-ref.js";
 import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js";
 import { openingName, wallPhrase, withStorey } from "../element-phrases.js";

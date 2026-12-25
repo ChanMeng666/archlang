@@ -44,10 +44,9 @@ import {
   roomBox,
   resolvePlan,
   wetRoomsOnlyViaBedroom,
-  storeyWalkDigraph,
-  buildingGround,
   type AnalyzeOptions,
 } from "./analyze.js";
+import { storeyWalkDigraph, buildingGround } from "./analyze/building-ground.js";
 import { buildingContexts } from "./lint/storeys.js";
 import type { LevelNode } from "./ast.js";
 import type { BBox } from "./geometry/rect.js";

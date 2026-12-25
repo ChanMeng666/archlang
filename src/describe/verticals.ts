@@ -8,23 +8,22 @@
  */
 
 import type { ResolvedLevel, RRoom } from "../ir.js";
-import { rectOf, buildingGround, type ShaftArrivalSeed } from "../analyze.js";
+import { rectOf, type ShaftArrivalSeed } from "../analyze.js";
+import { buildingGround } from "../analyze/building-ground.js";
 import { landedOn, runWidth } from "../analyze/nav-grid.js";
 import { storeyHasEntranceCandidate } from "../analyze/entrance.js";
+import { flightsOf, type RBlockStair, tailEdge } from "../vertical.js";
 import {
   type ArrivingRun,
   arrivalRuns,
   flightRun,
-  flightsOf,
   levelsEnteredFromBelow,
-  type RBlockStair,
   roomToward,
   stairTurns,
-  tailEdge,
   type VerticalConnection,
   verticalConnections,
   verticalReach,
-} from "../vertical.js";
+} from "../vertical-reach.js";
 import type { VerticalSummary, VerticalReport } from "./types.js";
 export { buildingArrivals } from "../analyze/building-arrivals.js";
 

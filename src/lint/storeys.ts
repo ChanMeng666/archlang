@@ -6,14 +6,16 @@
  */
 
 import type { PlanNode, Point } from "../ast.js";
-import { buildingGround, DEFAULT_TOL, onFootprint } from "../analyze.js";
+import { DEFAULT_TOL } from "../analyze.js";
+import { buildingGround, onFootprint } from "../analyze/building-ground.js";
 import { dwellingReading } from "../analyze/dwelling.js";
 import { storeyHasEntranceCandidate } from "../analyze/entrance.js";
 import { standingRoof } from "../elements/roof.js";
 import type { ResolvedLevel, ResolvedPlan, RRoom } from "../ir.js";
 import { datumElevationOf } from "../ir/side-tables.js";
 import { storeyOverBasement } from "../terrain.js";
-import { arrivalRuns, levelsEnteredFromBelow, verticalConnections, verticalReach, verticalsOf } from "../vertical.js";
+import { verticalsOf } from "../vertical.js";
+import { arrivalRuns, levelsEnteredFromBelow, verticalConnections, verticalReach } from "../vertical-reach.js";
 import { type BuildingContext, NO_BUILDING, type RoofReader } from "./context.js";
 import { MAX_LINT_PLAN_STEPS, type PlanSteps } from "./plan-steps.js";
 import { shaftNeighbours } from "./shaft-neighbours.js";
