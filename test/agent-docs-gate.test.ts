@@ -3,15 +3,14 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
+// @ts-expect-error — a zero-dep .mjs hook with no type declarations.
+import { HEAVY } from "../.claude/hooks/local-gate.mjs";
 
 /**
  * Agent-facing docs never tell an agent to run a command the local-gate hook blocks.
  *
- * The blocked patterns are `HEAVY` in `.claude/hooks/local-gate.mjs`. The hook does not export
- * them (exporting is a hook edit, high tier), so this test PARSES the regex literals out of the
- * hook's source: every `[/pattern/flags, "label"],` row of the `const HEAVY = [ … ];` block. A new
- * row in the hook is enforced here with no second edit; a changed hook shape fails
- * `parseHeavy` loudly rather than passing on an empty list.
+ * The blocked patterns are the hook's own `HEAVY` rows, imported, so a new row in the hook is enforced here
+ * with no second edit.
  *
  * A line that names a blocked command passes only when the same line says whose job it is:
  * `#allow-local-heavy`, "CI runs", "CI's", "CI only" or "owner". Rewrite the sentence as "CI runs X;
@@ -22,20 +21,6 @@ import { describe, expect, it } from "vitest";
  */
 
 const ROOT = join(__dirname, "..");
-const HOOK = join(ROOT, ".claude", "hooks", "local-gate.mjs");
-
-function parseHeavy(source: string): [RegExp, string][] {
-  const start = source.indexOf("const HEAVY = [");
-  const end = source.indexOf("\n];", start);
-  expect(start, "`const HEAVY = [` not found in the hook").toBeGreaterThanOrEqual(0);
-  expect(end, "end of the HEAVY block not found in the hook").toBeGreaterThan(start);
-  const rows: [RegExp, string][] = [];
-  for (const line of source.slice(start, end).split("\n")) {
-    const m = /^\s*\[\/(.+)\/([a-z]*),\s*"([^"]+)"\],?\s*$/.exec(line);
-    if (m) rows.push([new RegExp(m[1] as string, m[2]), m[3] as string]);
-  }
-  return rows;
-}
 
 function markdownUnder(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -85,10 +70,10 @@ function flagged(text: string, fenced: boolean, heavy: [RegExp, string][]): stri
 }
 
 describe("agent docs name no blocked command", () => {
-  const heavy = parseHeavy(readFileSync(HOOK, "utf8"));
+  const heavy = HEAVY as [RegExp, string][];
 
-  it("parses every HEAVY row of the hook", () => {
-    expect(heavy.length).toBeGreaterThanOrEqual(7);
+  it("reads every HEAVY row of the hook", () => {
+    expect(heavy.length).toBeGreaterThanOrEqual(8);
     expect(heavy.map(([, label]) => label)).toContain("typecheck:all");
   });
 
@@ -102,6 +87,8 @@ describe("agent docs name no blocked command", () => {
       "run `npm run check:3d` now",
       "run `npm run e2e:playground` now",
       "run `npm run bench` now",
+      "run `npm run -w packages/archlang-3d e2e` now",
+      "run `npx tsx packages/archlang-3d/scripts/e2e.ts` now",
       "run `E2E_PROD=1 E2E_BASE_URL=https://x npx playwright test -c docs-site` now",
     ];
     for (const form of forms) expect(flagged(form, false, heavy), form).toBeDefined();

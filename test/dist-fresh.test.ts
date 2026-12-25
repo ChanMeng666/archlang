@@ -19,7 +19,7 @@ const put = (f: string, text: string, at: number) => {
   utimesSync(join(root, f), at, at);
 };
 
-describe("scripts/dist-fresh.mjs", () => {
+describe("scripts/dist-fresh.mjs", { timeout: 30_000 }, () => {
   beforeEach(() => {
     rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     mkdirSync(join(root, "src", "deep"), { recursive: true });

@@ -7,12 +7,13 @@
 #   … then `-f 'inputs[mode]=land' -f 'inputs[prs]=<train pr>'` (or `abandon`).
 #   Optional inputs: `dry_run=true` (build only), `fixes_red_main=true` (the train is the red-main fix).
 #
-# The dispatch returns no run id. Find the run, then read its job's log (the REST API serves no job
-# summary; the summary is for a browser):
+# The dispatch returns no run id. Find the run, then read its jobs' logs (the REST API serves no job
+# summary; the summary is for a browser). A build's focus, `law 3:` line and train PR number are in the
+# `Train (build)` job's; why a build was refused, or a dry run's report, in `Build (no token)`'s:
 #
 #   gh api 'repos/ChanMeng666/archlang/actions/workflows/train.yml/runs?event=workflow_dispatch&per_page=1' \
 #     --jq '.workflow_runs[0] | "\(.id) \(.status) \(.conclusion)"'
-#   gh api repos/ChanMeng666/archlang/actions/runs/<run id>/jobs --jq '.jobs[0].id'
+#   gh api repos/ChanMeng666/archlang/actions/runs/<run id>/jobs --jq '.jobs[]|"\(.id) \(.name) \(.conclusion)"'
 #   gh api repos/ChanMeng666/archlang/actions/jobs/<job id>/logs
 #
 # The script is unchanged in what it refuses, merges, drops and prints (its header): pins and
@@ -29,20 +30,40 @@
 # an environment secret of the `train` environment, whose deployment branches are `main` only, so no PR
 # branch's workflow can read it; never a repository secret. Create the environment (with that branch
 # rule) before the first dispatch (done): a dispatch naming a missing environment creates it with no rule.
-# Creating the environment and the token is the owner's (docs/agents/cloud.md § Owner-only). The first
-# step proves the token can read check runs (the landing waits on them; fine-grained tokens offer no
+# Creating the environment and the token is the owner's (docs/agents/cloud.md § Owner-only). The
+# `train` job first proves the token can read check runs (the landing waits on them; fine-grained tokens offer no
 # Checks permission, and the train would otherwise wait 90 minutes on a 403).
 #
-# Code run for the train tree (`npm ci` of the base and `gen:all` on the train tip) runs with the token
-# variables removed (merge-train.mjs `withoutSecrets`), and git reaches GitHub through `gh auth
-# git-credential`, which reads GH_TOKEN, so no token is written to disk (persist-credentials: false).
-# That narrows, not closes, the exposure (a process can read its parent's environment): main's lockfile
-# and the reviewed members are the only code run, as with the local train. `concurrency: train` serialises the runs (a third
-# dispatch replaces a pending one; GitHub keeps one pending run per group); it does not stop a second
-# build while a `train/` PR is open, so check for one first, as before (commands.md § Merging a PR); the
-# script refuses a stale base at landing. A re-run runs the commit it first ran, so the job refuses
-# unless that commit is still main's tip and the person re-running it is the owner. Plain checkout, no
-# junctions: the train worktree gets a fresh `npm ci` of the base (TRAIN_NODE_MODULES=install).
+# TWO JOBS, SO THAT NO MEMBER'S CODE CAN READ THE TOKEN. `gen:all` and the read-only guards on the train tip
+# run code the members wrote (reviewed, but one review is what stands between it and the owner's token).
+# Removing the token from that code's environment would not be enough: a process can read its parent's. So:
+#   - `build` runs that code. It is outside the `train` environment, so TRAIN_TOKEN does not exist on its
+#     machine; its GITHUB_TOKEN only reads this public repository. The members' code runs in a container
+#     there (scripts/train-handover.mjs) with no network, no environment variable, no Docker socket, no
+#     runner directory, no root and no capability: not even that token, nor the runner's own, with which it
+#     could write main's Actions cache. `npm ci` runs outside it at the base, before any member's commit is
+#     in the tree: main's lockfile and code only, as before. It hands over a git bundle and a manifest.
+#   - `train` holds TRAIN_TOKEN (in its last step, and in the check above, before anything is handed over) and
+#     runs none of that code: no `npm`, no script of the train's tree, only main's copy of scripts/. It
+#     believes nothing handed over. It reads every member from GitHub again (pin, review, CI), makes every
+#     merge again, and takes from the bundle only the content of generated artifacts that both a committed
+#     list and the train head's own list name (never under `.github/`, plain files only). A train commit's
+#     date is the train's name, so the same merges are the same commits: the head must be the SHA handed
+#     over, which covers members, pins, parents, trees and messages. Else nothing is pushed.
+#   What that does not prove: that the artifacts' content is what the generators give. The members' code makes
+#   it, wherever it runs. For an artifact its generator writes whole, the train PR's own CI judges that:
+#   `check:drift` (in the required `Node 22` and `Windows (tests + drift)` checks) generates it again on
+#   machines of its own. For the few written in part (`partial` in .claude/hooks/generated-artifacts.json) the
+#   generator keeps the text outside its markers, so drift is green on a change there and only a reader can
+#   see it: the build names each one it regenerated, "not covered by drift: read its whole diff". Law 3 asks
+#   for that review whenever a member could have run code: none of these paths is low tier.
+# Landing and abandoning run main's scripts only, in `train` alone.
+#
+# `concurrency: train` serialises the runs (a third dispatch replaces a pending one; GitHub keeps one
+# pending run per group); it does not stop a second build while a `train/` PR is open, so check for one
+# first, as before (commands.md § Merging a PR); the script refuses a stale base at landing. A re-run runs
+# the commit it first ran, so both jobs refuse unless that commit is still main's tip and the person
+# re-running it is the owner.
 
 name: Merge train
 
@@ -68,23 +89,105 @@ on:
         type: boolean
         default: false
 
-# The job uses TRAIN_TOKEN only; GITHUB_TOKEN gets nothing.
 permissions: {}
 
 concurrency:
   group: train
   cancel-in-progress: false
 
+env:
+  # Git reads no system configuration, so no filter a member's .gitattributes could name is defined.
+  GIT_CONFIG_NOSYSTEM: "1"
+  GIT_TERMINAL_PROMPT: "0"
+
 jobs:
-  train:
-    name: Train (${{ inputs.mode }})
+  build:
+    name: Build (no token)
     # Only main's copy of this file runs, and only for the owner (a cloud session acts as the owner);
     # `triggering_actor` is who started this attempt, so a re-run by anyone else is skipped too.
-    if: ${{ github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner }}
+    if: ${{ inputs.mode == 'build' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read # the members' CI runs, and whether main is red
+    steps:
+      - name: Check the inputs
+        env:
+          PRS: ${{ inputs.prs }}
+        run: |
+          [[ "$PRS" =~ ^[0-9]+([[:blank:]]+[0-9]+)*$ ]] || { echo "::error::prs must be PR numbers separated by spaces (got '$PRS')."; exit 1; }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history: the train reads merge bases and tiers members against main.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Refuse a stale commit
+        run: |
+          tip=$(git rev-parse origin/main)
+          if [ "$tip" != "$GITHUB_SHA" ]; then
+            echo "::error::this run is for $GITHUB_SHA but main is now $tip (a re-run, or main moved): dispatch again."
+            exit 1
+          fi
+
+      # The npm cache is read and saved by main's `npm ci` alone: the container cannot reach it.
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          check-latest: true
+          cache: npm
+
+      - name: Build the train
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRAIN_NODE_MODULES: container
+          PRS: ${{ inputs.prs }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          FIXES_RED_MAIN: ${{ inputs.fixes_red_main }}
+        # No pipefail: the step must write the summary after a refusal too; PIPESTATUS keeps the exit code.
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          read -r -a args <<< "$PRS"
+          if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); else args+=(--hand-over "$RUNNER_TEMP/handover"); fi
+          if [ "$FIXES_RED_MAIN" = "true" ]; then args+=(--fixes-red-main); fi
+          echo "node scripts/merge-train.mjs ${args[*]}"
+          node scripts/merge-train.mjs "${args[@]}" 2>&1 | tee train.log
+          status=${PIPESTATUS[0]}
+          {
+            echo "### Merge train: build $PRS (exit $status)"
+            echo '```text'
+            tail -c 60000 train.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Hand over the bundle and its manifest
+        if: ${{ !inputs.dry_run }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: train
+          path: ${{ runner.temp }}/handover
+          if-no-files-found: error
+          retention-days: 1
+
+  train:
+    name: Train (${{ inputs.mode }})
+    needs: build
+    # `needs.build` is skipped for a landing; for a build it must have succeeded. The rest as above.
+    if: ${{ !cancelled() && ((inputs.mode == 'build' && needs.build.result == 'success' && !inputs.dry_run) || inputs.mode != 'build') && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner }}
     runs-on: ubuntu-latest
     environment: train
     # A landing waits for the train PR's CI (`--wait`: at most 90 minutes) and the member cleanup.
     timeout-minutes: 120
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
     steps:
       - name: Check the inputs and the token
         env:
@@ -111,8 +214,6 @@ jobs:
         with:
           # The whole history: the train reads merge bases and tiers members against main.
           fetch-depth: 0
-          # Pushes (the train branch) and gh calls must start workflows: see the header.
-          token: ${{ secrets.TRAIN_TOKEN }}
           persist-credentials: false
 
       - name: Refuse a stale commit and a token that cannot read check runs
@@ -129,42 +230,65 @@ jobs:
             exit 1
           }
 
+      # No cache: nothing here runs npm.
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          package-manager-cache: false
 
-      - name: Git identity and credentials (gh reads GH_TOKEN when git asks)
-        env:
-          GH_TOKEN: ${{ secrets.TRAIN_TOKEN }}
+      - name: Git identity
         run: |
-          gh auth setup-git
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      # merge-train.mjs has no dependencies; only the build's `gen:all` needs node_modules: a fresh
-      # `npm ci` of the base in the train worktree, run without the token (see the header).
-      - name: Run the train
+      # Outside the checkout, and read as untrusted.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ inputs.mode == 'build' }}
+        with:
+          name: train
+          path: ${{ runner.temp }}/handover
+
+      # The re-review focus, the `law 3:` line and the head are printed here, before the push.
+      - name: Build it again from GitHub's facts, and compare (no token)
+        if: ${{ inputs.mode == 'build' }}
         env:
-          GH_TOKEN: ${{ secrets.TRAIN_TOKEN }}
-          TRAIN_NODE_MODULES: install
-          MODE: ${{ inputs.mode }}
+          GH_TOKEN: ${{ github.token }}
           PRS: ${{ inputs.prs }}
-          DRY_RUN: ${{ inputs.dry_run }}
           FIXES_RED_MAIN: ${{ inputs.fixes_red_main }}
         # No pipefail: the step must write the summary after a refusal too; PIPESTATUS keeps the exit code.
         run: |
+          read -r -a args <<< "$PRS"
+          args+=(--from "$RUNNER_TEMP/handover" --ready "$RUNNER_TEMP/ready.json")
+          if [ "$FIXES_RED_MAIN" = "true" ]; then args+=(--fixes-red-main); fi
+          echo "node scripts/merge-train.mjs ${args[*]}"
+          node scripts/merge-train.mjs "${args[@]}" 2>&1 | tee check.log
+          status=${PIPESTATUS[0]}
+          {
+            echo "### Merge train: the hand-over of $PRS (exit $status)"
+            echo '```text'
+            tail -c 60000 check.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      # git reaches GitHub through `gh auth git-credential`, which reads GH_TOKEN: no token is written to disk.
+      - name: Run the train
+        env:
+          GH_TOKEN: ${{ secrets.TRAIN_TOKEN }}
+          MODE: ${{ inputs.mode }}
+          PRS: ${{ inputs.prs }}
+          FIXES_RED_MAIN: ${{ inputs.fixes_red_main }}
+        run: |
+          gh auth setup-git
           args=()
           case "$MODE" in
-            build)
-              read -r -a args <<< "$PRS"
-              if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi ;;
+            build) args=(--open "$RUNNER_TEMP/ready.json") ;;
             land) args=(--land "$PRS" --wait) ;;
             abandon) args=(--abandon "$PRS") ;;
           esac
-          if [ "$FIXES_RED_MAIN" = "true" ] && [ "$MODE" != "abandon" ]; then args+=(--fixes-red-main); fi
+          if [ "$FIXES_RED_MAIN" = "true" ] && [ "$MODE" = "land" ]; then args+=(--fixes-red-main); fi
           echo "node scripts/merge-train.mjs ${args[*]}"
           node scripts/merge-train.mjs "${args[@]}" 2>&1 | tee train.log
           status=${PIPESTATUS[0]}
