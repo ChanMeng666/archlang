@@ -305,6 +305,10 @@ export interface OpeningRelation {
   between?: [string, string];
   edge?: string;
   at?: string;
+  /** `at` with its offset as the number it evaluated to (`1800 from start`), present only when the
+   *  text of `at` means nothing away from its source: it reads a `let`, a loop variable or a
+   *  component's parameter. Read by Plan JSON alone (RM9.563). */
+  _atValue?: string;
 }
 export type FurniturePlacement = "anchored" | "against-wall" | "absolute" | "relational";
 

@@ -369,7 +369,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             type: "object",
             additionalProperties: false,
             description:
-              "Relational placement as written (ADR 0028 §5), alternative to x/y on input: `between` two rooms (the wall on their shared edge) or `edge` (`<room>.top|bottom|left|right`, the exterior wall on it), at `at` (`center`, `<mm> from start|end|<room>.<edge>`, `axis <label>`; a window on an edge may leave it out).",
+              "Relational placement (ADR 0028 §5), alternative to x/y on input: `between` two rooms (the wall on their shared edge) or `edge` (`<room>.top|bottom|left|right`, the exterior wall on it), at `at` (`center`, `<mm> from start|end|<room>.<edge>`, `axis <label>`; a window on an edge may leave it out).",
             properties: {
               between: {
                 type: "array",
@@ -379,7 +379,11 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
                 description: "The two room ids whose shared edge run hosts the opening.",
               },
               edge: { type: "string", description: "A room edge, `<room>.top|bottom|left|right`." },
-              at: { type: "string", description: "The position along the run or the edge, as written." },
+              at: {
+                type: "string",
+                description:
+                  "The position along the run or the edge, as the source writes it after `at`. An export gives the offset as a number when the source reads a name the document does not carry (a `let`, a loop variable, a component's parameter), calls a function, or holds a literal finer than 0.001.",
+              },
             },
           },
           width: { type: "number", description: "Opening width in millimetres." },

@@ -201,7 +201,8 @@ export interface OpeningJson extends InstanceMark {
   on?: OpeningOnJson;
   /**
    * A relational placement as written (ADR 0028 §5): `between` two rooms or `edge`, a room
-   * edge (`r.top`), with the `at` position text when one is written. Emitted, beside the
+   * edge (`r.top`), with the `at` position text when one is written (its offset as a number when
+   * it reads a name the document does not carry, such as a `let`). Emitted, beside the
    * written `x`/`y`, only for a relational opening of the plan itself (one inside a `place`d
    * instance is exported by its coordinates, as every instance element is, and so is one
    * positioned `at axis <label>`, since Plan JSON carries no axes); on input it is
