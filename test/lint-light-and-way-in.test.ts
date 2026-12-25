@@ -260,3 +260,46 @@ stair id=s at (7000,600) size 1000x3000 dir down
     expect(offered(house(""))).toEqual(["-1 st", "0 h"]);
   });
 });
+
+describe("a stair hall its own storey reaches through a bedroom is no way in", () => {
+  /** Front door, living room, bedroom, stair hall, bathroom: the one wet room is behind the bedroom. */
+  const house = (toHall = ""): string => `plan "P" {
+units mm
+level 0 "G" height 2800 {
+room id=liv at (0,0) size 5000x5000 uses living
+room id=bed at (5000,0) size 4000x3500 uses bedroom
+room id=h at (9000,0) size 3000x5000 uses hall
+room id=ba at (12000,0) size 2500x5000 uses bath
+${WALLS}
+door on liv.left at center width 900 swing into liv
+door between liv and bed at 700 from start width 900 swing into bed
+door between bed and h at 700 from start width 900 swing into bed
+door between h and ba at 700 from start width 800 swing into ba
+${toHall}
+window on liv.top width 1800
+window on bed.top width 1500
+stair id=s at (10800,1500) size 1000x3000 dir up
+}
+level 1 "U" height 2800 {
+room id=up at (9000,0) size 3000x5000 uses office
+${WALLS}
+window on up.top width 1500
+void at (10800,1500) size 1000x3000
+stair id=s at (10800,1500) size 1000x3000 dir down
+}
+}`;
+  const viaBedroom = (src: string): string[] =>
+    lint(src).flatMap((d) => (d.code === "W_BATH_VIA_BEDROOM" ? [`${d.level} ${d.code}`] : []));
+  const offered = (src: string): string[] =>
+    suggestTopology(src).flatMap((s) => (s.code === "W_BATH_VIA_BEDROOM" ? [`${s.level} ${s.roomId}`] : []));
+  const FRONT = "door on h.top at 700 from start width 900 swing into h";
+
+  it("`lint` reports the bathroom behind the bedroom, and not once the hall has its own front door", () => {
+    expect(viaBedroom(house())).toEqual(["0 W_BATH_VIA_BEDROOM"]);
+    expect(viaBedroom(house(FRONT))).toEqual([]);
+  });
+  it("`suggest` offers that bathroom another door, and not once the hall has its own front door", () => {
+    expect(offered(house())).toEqual(["0 ba"]);
+    expect(offered(house(FRONT))).toEqual([]);
+  });
+});

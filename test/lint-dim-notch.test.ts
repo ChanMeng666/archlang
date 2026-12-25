@@ -135,4 +135,24 @@ describe.each(TURNS)("a U-shaped house, %s", (_name, turn) => {
     expect(ds[0]!.fixes ?? []).toEqual([]);
     expect(ds[0]!.hints?.[0]).toContain("runs THROUGH the building");
   });
+  it("wings narrower than a quarter of the line are read too", () => {
+    const W: readonly P[] = [
+      [0, 0],
+      [14000, 0],
+      [14000, 9000],
+      [11000, 9000],
+      [11000, 3000],
+      [3000, 3000],
+      [3000, 9000],
+      [0, 9000],
+    ];
+    const [a, b]: P[] = [from!, to!].map(([x, y]): P => [x === 0 ? 0 : 14000, y]);
+    const wide = (offset: number): Diagnostic[] =>
+      inside(
+        `room id=l polygon ${W.map(at).join(" ")} uses living\nwalls from rooms exterior 300 partition 100\ndim ${at(a!)}->${at(b!)} offset ${offset}`,
+      );
+    expect(wide(-3000)).toHaveLength(1);
+    expect(wide(-3000)[0]!.fixes).toHaveLength(1);
+    expect(wide(3000)).toEqual([]);
+  });
 });

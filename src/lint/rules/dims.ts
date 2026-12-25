@@ -14,8 +14,8 @@
  * order they read on screen and getting the line pushed back INTO the plan, where it
  * crosses room labels, furniture and wall poché instead of reading in the page margin.
  *
- * The rule fires only when the middle of the dimension LINE (not its witness lines) falls
- * inside the room-extents bounding box AND on a room's floor or in a wall (the notch of an L-shaped
+ * The rule fires only when the middle of the dimension LINE (not its witness lines), or a point a
+ * quarter or an eighth of the way in from either end, falls inside the room-extents bounding box AND on a room's floor or in a wall (the notch of an L-shaped
  * house and a courtyard are open ground, card RM9.530), and only for dims that came from source — the
  * `dims auto` chains are synthesized at scene-build and never enter the IR, so a
  * wall-thickness call-out can never trip it. A hand-written zero-offset dim is skipped
@@ -90,7 +90,7 @@ export const dimInside: LintRule = {
       // ({@link reportKey}): each `place`d instance of the statement answers for itself.
       const key = reportKey(dm);
       if (seen.has(key)) continue;
-      // Asked of the MIDDLE and the quarter points of the offset line, not the endpoints: a
+      // Asked of the middle, quarter and eighth points of the offset line, not the endpoints: a
       // dimension legitimately runs corner to corner, so its endpoints sit ON the box edges.
       // (`dimReadsInside`.)
       if (!dimReadsInside(dm, building)) continue;
@@ -121,7 +121,7 @@ export const dimInside: LintRule = {
 
 /**
  * Is a point on a room's floor or in a wall's body? Read off the shapes, through an index of their
- * boxes built at the first question: each dimension asks at most nine times (three
+ * boxes built at the first question: each dimension asks at most fifteen times (five
  * points of its line, of the swapped one for the hint, and of that for the fix), and reads the rooms and
  * walls whose boxes hold its point.
  */

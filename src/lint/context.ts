@@ -58,8 +58,9 @@ export interface BuildingContext {
    */
   arrivalRooms: readonly string[];
   /**
-   * On a storey with a way in of its own, the rooms a shaft lands in from a reachable storey: starts of
-   * the walk beside its doors, where {@link BuildingContext.arrivalRooms} is empty. Absent for none.
+   * On a storey with a way in of its own, the rooms its doors do not reach and a shaft from a reachable
+   * storey does: starts of the walk beside its doors, where {@link BuildingContext.arrivalRooms} is
+   * empty. A stair hall its own doors reach, through a bedroom or not, is none. Absent for none.
    */
   landedRooms?: readonly string[];
   /** The rooms of THIS storey a roof window lights (`roofLitRooms`), whichever storey writes the roof.

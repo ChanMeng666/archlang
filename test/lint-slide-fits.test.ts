@@ -83,9 +83,17 @@ ${pieces}`);
     const kitchen = (x: number, more = ""): string => room(6000, "kitchen", `${piece("stove", x)}\n${more}`);
     expect(slideOf(hob(kitchen(2300)))).toEqual([300, "end"]);
     expect(hob(kitchen(2600))).toBeUndefined();
+    expect(extra(kitchen(2300), kitchen(2600))).toEqual([]);
     // A fridge past the end leaves the way past the start alone, 1500 mm; a second one leaves none.
     const fridge = piece("fridge", 3000, 600, 650);
     expect(slideOf(hob(kitchen(2300, fridge)))).toEqual([1500, "start"]);
+    expect(hob(kitchen(800, fridge))).toBeUndefined();
+    // The hob was short of its landing before too: `W_HOB_FRIDGE_GAP` held that warning back.
+    expect(lint(kitchen(2300, fridge)).map((d) => d.code)).toContain("W_HOB_FRIDGE_GAP");
+    expect(lint(kitchen(800, fridge)).map((d) => d.code)).not.toContain("W_HOB_FRIDGE_GAP");
+    expect(extra(kitchen(2300, fridge), kitchen(800, fridge))).toEqual([
+      expect.stringMatching(/^W_HOB_NO_LANDING A stove has 0 mm of worktop on one side and 0 mm on the other/),
+    ]);
     const both = `${fridge}\n${piece("fridge", 100, 600, 650, 100, "f2")}`;
     expect(slideOf(hob(kitchen(2300, both)))).toBeNull();
     expect(hob(kitchen(2300, both))?.hints?.[0]).toContain(
@@ -134,6 +142,11 @@ ${pieces}`);
       room(100, `furniture wardrobe against r.top offset ${offset} size 1800x600`);
     expect(slideOf(tall(src(3310)))).toEqual([290, "end"]);
     expect(tall(src(3600))).toBeUndefined();
+  });
+  it("a distance that is not a whole number is rounded up", () => {
+    // It starts at 2410.6, 289.4 mm short of 2700.
+    const src = room(100, "furniture wardrobe against r.top offset 3310.6 size 1800x600");
+    expect(slideOf(tall(src))).toEqual([290, "end"]);
   });
   it("no slide where only a step off the grid would fit", () => {
     // Behind a 260 mm wall the wardrobe clears both the wall and the glass from x 130 to 150 only.
