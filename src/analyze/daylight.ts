@@ -24,48 +24,45 @@ export type RoofLit = ReadonlyMap<string, readonly RRoofWindow[]>;
 const NO_ROOMS: RoofLit = new Map();
 
 /**
- * The rooms the building's roof windows light, by the place in `irs` (lowest storey first) of the storey
- * they are on. A roof may be written storeys below the loft under it, so a window lights the HIGHEST
+ * The rooms the building's roof windows light: one {@link RoofLit} per storey of `irs` (lowest first). A roof may be written storeys below the loft under it, so a window lights the HIGHEST
  * storey with a room over whose floor its centre stands, among those whose floor lies below its middle: a
  * room above the roof is not lit through it, and one under a lit room is not either. A window counts when
  * it stands in a roof (a refused one has no footprint) and is not `status demolish`; two rooms that share
  * the edge its centre is on both count.
  */
-export function roofLitRooms(irs: readonly ResolvedPlan[]): ReadonlyMap<number, RoofLit> {
-  const out = new Map<number, Map<string, RRoofWindow[]>>();
+export function roofLitRooms(irs: readonly ResolvedPlan[]): RoofLit[] {
   const windows = irs.flatMap((ir) =>
     ir.elements
       .filter((e): e is RRoofWindow => e.kind === "roof_window" && e.status !== "demolish" && !!e.footprint?.length)
-      .map((w) => ({ w, at: w.at, z: ir.elevation + (w.sill + w.head) / 2 })),
+      .map((w) => ({ w, z: ir.elevation + (w.sill + w.head) / 2 })),
   );
-  if (windows.length === 0) return out;
+  if (windows.length === 0) return irs.map(() => NO_ROOMS);
   const floors = irs.map((ir) => {
     const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room").map((r) => ({ id: r.id, box: roomBox(r) }));
     const near = overlapIndex(
       rooms.map(({ box }) => ({ minX: box.x, minY: box.y, maxX: box.x + box.w, maxY: box.y + box.h })),
     );
-    return { rooms, near };
+    return { rooms, near, lit: new Map<string, RRoofWindow[]>() };
   });
-  for (const { w, at, z } of windows) {
+  for (const { w, z } of windows) {
+    const { at } = w;
     for (let i = irs.length - 1; i >= 0; i--) {
       if (irs[i]!.elevation >= z) continue;
-      const { rooms, near } = floors[i]!;
+      const { rooms, near, lit } = floors[i]!;
       const under = near({ minX: at.x, minY: at.y, maxX: at.x, maxY: at.y }).filter((k) =>
         pointInRoomBox(at, rooms[k]!.box),
       );
       if (under.length === 0) continue;
-      const lit = out.get(i) ?? new Map<string, RRoofWindow[]>();
       for (const k of under) {
         const { id } = rooms[k]!;
         const list = lit.get(id);
         if (list) list.push(w);
         else lit.set(id, [w]);
       }
-      out.set(i, lit);
       break;
     }
   }
-  return out;
+  return floors.map((f) => f.lit);
 }
 
 /**
@@ -81,7 +78,7 @@ export function otherLight(
   rooms: readonly RRoom[],
   roomRects: Map<string, RoomBox>,
   tol: number,
-  roofLit: RoofLit = roofLitRooms([ir]).get(0) ?? NO_ROOMS,
+  roofLit: RoofLit = roofLitRooms([ir])[0]!,
 ): OtherLight {
   const glazedDoors = new Map<string, RDoor[]>();
   let openAir: Set<string> | undefined;

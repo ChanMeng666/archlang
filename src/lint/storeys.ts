@@ -160,7 +160,7 @@ export function buildingContexts(
       verticalPeerIds: peerIds,
       arrivalRooms: reach.arrivalRooms.get(l.level) ?? [],
       ...(reach.landedRooms?.has(l.level) ? { landedRooms: reach.landedRooms.get(l.level)! } : {}),
-      roofLit: roofLit.get(i) ?? new Map(),
+      roofLit: roofLit[i]!,
       arrivalShafts: runs.get(l.level) ?? [],
       attributionMeasures,
       drawn,

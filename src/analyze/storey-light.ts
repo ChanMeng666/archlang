@@ -30,7 +30,7 @@ export function buildingLight(irs: readonly ResolvedPlan[], tol: number): Storey
     const out = new Map<string, RoomLight>();
     const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
     const rects = new Map(rooms.map((r) => [r.id, roomBox(r)]));
-    const light = otherLight(ir, rooms, rects, tol, roof.get(i) ?? new Map());
+    const light = otherLight(ir, rooms, rects, tol, roof[i]!);
     if (light.glazedDoors.size + light.roofLit.size === 0) return out;
     const turns = northQuarterTurns(ir.north);
     const center = planCenterOfRooms(rects);

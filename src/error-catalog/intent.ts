@@ -46,7 +46,7 @@ export const INTENT_ENTRIES = defineEntries({
   ),
   E_INTENT_NO_WINDOW: e(
     "A room the brief wants a window in has too few.",
-    'An intent `roomsInclude[].windows` requires at least one window in a concept\'s room(s) (e.g. "give the bedroom a window"), but the plan places fewer than the required count.',
+    'An intent `roomsInclude[].windows` requires at least one window in a concept\'s room(s) (e.g. "give the bedroom a window"), but the plan places fewer than the required count. A `glazed_sliding` door to the outside and a `roof_window` over the room count too (the roof window only when no `facing` is asked).',
     "Add a `window` on one of that room's walls. Gating tier: this failure DOES fail `validateIntent`'s `ok`.",
     "window on north at 40% width 1200   # light the bedroom",
   ),
