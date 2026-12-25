@@ -334,8 +334,11 @@ function setHeader(lines: readonly string[], name: string, value: string): strin
 }
 
 /** What a storey's facts say it draws as a block. */
-const blockCount = (f: Pick<Facts, "doors" | "windows" | "furniture">): number =>
-  f.doors.length + f.windows.length + f.furniture.filter((p) => CATALOG_CATEGORIES.includes(p.category)).length;
+const blockCount = (f: Pick<Facts, "doors" | "windows" | "openings" | "furniture">): number =>
+  f.doors.length +
+  f.windows.length +
+  f.openings.length +
+  f.furniture.filter((p) => CATALOG_CATEGORIES.includes(p.category)).length;
 
 /** The line of a file's first INSERT in ENTITIES. Lines pair up as code and value, so step by two. */
 function insertAt(lines: readonly string[]): number {
