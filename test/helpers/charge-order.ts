@@ -36,10 +36,9 @@
 import { resolvePlan } from "../../src/analyze.js";
 import { currentSteps } from "../../src/expr.js";
 import {
-  CELL_FILL_READS,
   CELL_WALK_READS,
-  cellsFilled,
   costedOverlapIndex,
+  fillReads,
   type GridBox,
   GridIndex,
 } from "../../src/geometry/grid-index.js";
@@ -203,7 +202,7 @@ interface GridInternals {
  * Observe every {@link GridIndex}'s work until the returned function restores it, each piece recorded
  * through `work` at the cost its charge pays for, in reads times `unit` (1 for a meter paid in reads,
  * `1 / RING_READS_PER_STEP` for one paid in steps):
- *  - an insert: {@link CELL_FILL_READS} a cell it fills ({@link cellsFilled});
+ *  - an insert: {@link fillReads}, the cells and the columns it fills;
  *  - a query off the fallback (`forEach`, `forEachBucket`): {@link CELL_WALK_READS} a cell of its range;
  *  - on the fallback, as `populated` reads it: the column keys (3 a key priced, 1 unpriced); their sort
  *    (priced, 3 a comparison of `c·⌈log2 c⌉`); each column in range (priced, 120 and 3 a row key;
@@ -228,7 +227,7 @@ export function observeGridIndex(
   const lg = (c: number): number => Math.ceil(Math.log2(c || 1));
 
   proto.insert = function (this: GridIndex<unknown>, box: GridBox, item: unknown) {
-    work("insert", cellsFilled(box, this.cellSize) * CELL_FILL_READS * unit);
+    work("insert", fillReads(box, this.cellSize) * unit);
     insert.call(this, box, item);
   };
   const query = <F extends (...a: never[]) => void>(real: F, entries: boolean): F =>
@@ -487,8 +486,9 @@ export function unpricedFallbackEntries(): Entry[] {
     for (let i = 0; i < 12; i++) {
       const x = (i % 4) * 100;
       const y = Math.floor(i / 4) * 100;
-      ledger.pay(CELL_FILL_READS);
-      g.insert({ minX: x, minY: y, maxX: x + 50, maxY: y + 50 }, i);
+      const box = { minX: x, minY: y, maxX: x + 50, maxY: y + 50 };
+      ledger.pay(fillReads(box, 100));
+      g.insert(box, i);
     }
     const all: GridBox = { minX: -1e5, minY: -1e5, maxX: 1e5, maxY: 1e5 };
     for (let q = 0; q < 2; q++) {

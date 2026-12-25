@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `lint()` and the placing of room labels count the columns of the grids they build, which they did not (card RM9.183). The limit of one `lint()` run over a plan of several storeys goes from 15,547,000 to 16,041,000 steps to hold that work. Close to a limit, a very large plan can be read a little less far than before. No plan of the examples lints or draws differently.
+
 ## [1.77.0] - 2026-12-25
 
 **Highlights**

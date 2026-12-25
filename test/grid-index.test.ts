@@ -10,6 +10,7 @@ import {
   CELL_FILL_READS,
   CELL_WALK_READS,
   costedOverlapIndex,
+  fillReads,
   GridIndex,
   MAX_CELLS_PER_BOX,
   overflows,
@@ -354,6 +355,55 @@ describe("GridIndex extreme extents", () => {
     expect(run().sorts).toBe(0);
   });
 
+  // Card RM9.183: a later query read every column's key and every row's key in the columns it met. It
+  // bisects the ordered keys, and reports the counts it always did.
+  it("the unpriced fallback bisects its ordered keys", () => {
+    const n = 4096;
+    const g = new GridIndex<number>(100);
+    const cell = (x: number, y: number) => ({ minX: x * 100, minY: y * 100, maxX: x * 100 + 50, maxY: y * 100 + 50 });
+    for (let i = 0; i < n; i++) g.insert(cell(i, 0), i);
+    for (let i = 1; i < n; i++) g.insert(cell(3000, i), n + i);
+    // More rows than there are buckets, above the first 4,000: the fallback, over two columns.
+    const q = { minX: 300_000, minY: 400_000, maxX: 300_150, maxY: 4_000_000 };
+    expect(g.takesFallback(q)).toBe(true);
+    const want = Array.from({ length: n - 4000 }, (_, k) => n + 4000 + k);
+    expect(g.queryBox(q)).toEqual(want);
+    // Count each key list's element reads through a proxy, the lists being in order by now.
+    let read = 0;
+    const counted = <T extends object>(list: T): T =>
+      new Proxy(list, {
+        get: (t, k) => {
+          if (typeof k === "string" && /^\d+$/.test(k)) read++;
+          return Reflect.get(t, k);
+        },
+      });
+    const own = g as unknown as { order: { cx: number; rows: number[] }[] };
+    const column = own.order.find((c) => c.cx === 3000)!;
+    column.rows = counted(column.rows);
+    own.order = counted(own.order);
+    let reads = 0;
+    const items: number[] = [];
+    g.forEach(
+      q,
+      (i) => items.push(i),
+      (r) => (reads += r),
+    );
+    expect(items).toEqual(want);
+    // Two bisections of 4,096 keys (12 reads and one more), then the keys in range and the one past them.
+    expect(read).toBeLessThanOrEqual(2 * 13 + 3 + 97);
+    // The columns, the rows of the two in range, and the 96 entries: what it reported before.
+    expect(reads).toBe(n + n + 1 + 96);
+  });
+
+  it("a box is paid a column once for each column it fills, and none on the overflow list", () => {
+    expect(fillReads({ minX: 0, minY: 0, maxX: 450, maxY: 50 }, 100)).toBe(5 * CELL_FILL_READS + 5 * 36);
+    expect(fillReads({ minX: 0, minY: 0, maxX: 50, maxY: 450 }, 100)).toBe(5 * CELL_FILL_READS + 36);
+    expect(fillReads({ minX: 0, minY: 0, maxX: 1e12, maxY: 50 }, 100)).toBe(CELL_FILL_READS);
+    expect(fillReads({ minX: 100, minY: 0, maxX: -1, maxY: 50 }, 100)).toBe(0);
+    // A box left of zero fills the columns its floor says: -1 and 0.
+    expect(fillReads({ minX: -50, minY: 0, maxX: 0, maxY: 50 }, 100)).toBe(2 * CELL_FILL_READS + 2 * 36);
+  });
+
   // Card RM9.130 fix rounds 1 and 2: what a query walks, known before it walks, and which boxes overflow.
   it("rangeCells is the cells a query's range walks off the fallback; overflows is insert's verdict", () => {
     const g = new GridIndex<number>(100);
@@ -476,8 +526,8 @@ describe("costedOverlapIndex pays each cell a query walks", () => {
       (n) => pays.push(n),
     );
     // Build at a 100 mm cell: 3 extents and their sort (3 + 3·2), a read a box to count its cells,
-    // then the 4 + 4 + 4 cells the inserts fill.
-    expect(pays).toEqual([9, 3, 12 * CELL_FILL_READS]);
+    // then the 4 + 4 + 4 cells the inserts fill, in 2 + 2 + 2 columns at 36 reads a column (RM9.183).
+    expect(pays).toEqual([9, 3, 12 * CELL_FILL_READS + 6 * 36]);
     pays.length = 0;
     // Columns 0 to 4 of row 0, off the fallback (8 buckets): 5 cells, then the empty overflow list,
     // one batch of 16 visits ahead of the first, and the two matches' filter and sort (2 + 2·1).
