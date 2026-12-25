@@ -297,7 +297,7 @@ ${v2.slice(0, i)}
       p.producer.endsWith("#pocketRunFix")
         ? { ...p, stage: "compile" as const }
         : p.producer.endsWith("#dimSwapFix")
-          ? { ...p, producer: "src/fix-producers.ts#dimBumpFix" }
+          ? { ...p, producer: "src/lint-fix-producers.ts#dimBumpFix" }
           : p,
     );
     const problems = sourceProblems(REPO, rows);

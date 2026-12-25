@@ -45,7 +45,7 @@
 import { backEdgeOfDeg } from "../algebra/d4.js";
 import { segmentsOfWall } from "../geometry.js";
 import type { RFurniture, RRoom, RWall } from "../ir.js";
-import { keepHalfOf } from "../keep.js";
+import { keepHalfOf } from "../keep-summary.js";
 
 /** One of a rectangular room's four edges. */
 export type RoomEdge = "top" | "bottom" | "left" | "right";

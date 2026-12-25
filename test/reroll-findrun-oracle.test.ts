@@ -22,7 +22,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { PlanNode, Statement } from "../src/ast.js";
-import { statementBodies } from "../src/cursor.js";
+import { statementBodies } from "../src/cursor-walk.js";
 import { reroll } from "../src/index.js";
 import { parse } from "../src/parser.js";
 import {

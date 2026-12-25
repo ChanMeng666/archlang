@@ -12,9 +12,10 @@
  */
 
 import { rectOf } from "../analyze/rooms.js";
-import { canonicalFixture } from "../elements/fixtures-glyphs.js";
-import { cutPlaneLayer } from "../fixtures-catalog.js";
-import { type ClearWorld, clearStrips, measureStrip, polygonStandoff, type Strip } from "../furniture-relation.js";
+import { canonicalFixture } from "../elements/fixture-families.js";
+import { cutPlaneLayer } from "../fixtures-catalog-facts.js";
+import { type ClearWorld, clearStrips, polygonStandoff, type Strip } from "../furniture-relation.js";
+import { measureStrip } from "../furniture-strips.js";
 import { rectRing } from "../geometry/polygon.js";
 import type { BBox } from "../geometry/rect.js";
 import type { RFurniture } from "../ir.js";

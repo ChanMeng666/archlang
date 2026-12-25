@@ -83,7 +83,7 @@ import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { planeOf, zAt } from "../../geometry/roof-plane.js";
 import { standingRoof } from "../../elements/roof.js";
-import { inDormer } from "../../elements/roof-dormers.js";
+import { inDormer } from "../../elements/roof-dormer-exterior.js";
 import { chargeSteps } from "../../expr.js";
 import {
   clippedArea,
