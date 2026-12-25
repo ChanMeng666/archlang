@@ -849,6 +849,38 @@ describe("compile tool", () => {
     expect(out.output as string).toContain("Living");
   });
 
+  it("refuses `source` and `plan_json` together: it drew one and dropped the other (RM9.548)", async () => {
+    const out = await call(await connect(), "compile", { source: CLEAN, plan_json: planToJson(TWO_ROOMS).json });
+    expect(out).toMatchObject({
+      ok: false,
+      error_kind: "arguments",
+      error: "pass `source` or `plan_json`, not both",
+      diagnostics: [],
+    });
+    expect(out.output).toBeUndefined();
+  });
+
+  it("names a `plan_json` key nothing reads, on success, under strict and beside an error (RM9.548)", async () => {
+    const client = await connect();
+    const plan = planToJson(CLEAN).json as unknown as Record<string, unknown>;
+    const plain = await call(client, "compile", { plan_json: plan });
+    const extra = { ...plan, doors: [{ x: 1 }] };
+    const out = await call(client, "compile", { plan_json: extra });
+    expect(out.ok).toBe(true);
+    expect(out.output).toBe(plain.output);
+    const [first, ...rest] = out.diagnostics as Array<{ code: string; message: string }>;
+    expect(first).toMatchObject({ code: "W_JSON_UNKNOWN_KEY", severity: "warning" });
+    expect(first!.message).toContain("plan JSON /doors: unknown key, ignored; did you mean `openings`");
+    expect(rest).toEqual(plain.diagnostics);
+    const strict = await call(client, "compile", { plan_json: extra, strict: true });
+    expect(strict).toMatchObject({ ok: false, error_kind: "source" });
+    expect(codes(strict)[0]).toBe("W_JSON_UNKNOWN_KEY");
+    const broken = await call(client, "compile", { plan_json: { ...extra, rooms: [{ x: 0 }] } });
+    expect(broken.ok).toBe(false);
+    expect(codes(broken)).toContain("E_JSON_SCHEMA");
+    expect(codes(broken).at(-1)).toBe("W_JSON_UNKNOWN_KEY");
+  });
+
   it("returns Plan-JSON schema errors as diagnostics, never a throw", async () => {
     const out = await call(await connect(), "compile", {
       plan_json: { plan: "Bad", rooms: [{ x: 0, y: 0 }], walls: [], openings: [], furniture: [] },
@@ -1235,6 +1267,23 @@ describe("validate tool", () => {
     });
   });
 
+  it("gives the spellings of a room id two storeys use, and reads them back (RM9.549)", async () => {
+    const client = await connect();
+    const room = "{ room id=a at (0,0) size 3000x3000 }";
+    const source = `plan "P" { level 0 ${room} level 1 ${room} }`;
+    const out = await call(client, "validate", { source, graph: { a: [] } });
+    expect(out.ok).toBe(false);
+    expect(out.graph).toEqual({
+      ok: false,
+      missing_rooms: [],
+      ambiguous_rooms: [{ name: "a", write: ["L0/a", "L1/a"] }],
+      missing_connections: [],
+      extra_connections: [],
+    });
+    const again = await call(client, "validate", { source, graph: { "L0/a": [], "L1/a": [] } });
+    expect(again.graph).toEqual({ ok: true, missing_rooms: [], missing_connections: [], extra_connections: [] });
+  });
+
   it("`graph` names rooms the plan does not have and fails the gate", async () => {
     const out = await call(await connect(), "validate", { source: TWO_ROOMS, graph: { a: ["b", "c"], z: [] } });
     expect(out.ok).toBe(false);
@@ -1493,7 +1542,7 @@ describe("source_hash", () => {
     const bad = { plan: "Bad", rooms: [{ x: 0, y: 0 }], walls: [], openings: [], furniture: [] };
     const refused = await call(client, "compile", { plan_json: bad });
     expect(refused).toMatchObject({ ok: false, plan_json_hash: sha256(canonicalJson(bad)) });
-    // Both inputs: a hash of each. A source call alone has no plan_json_hash.
+    // Both inputs (refused): a hash of each. A source call alone has no plan_json_hash.
     const both = await call(client, "compile", { source: CLEAN, plan_json: plan });
     expect(both).toMatchObject({ source_hash: sha256(CLEAN), plan_json_hash: h });
     expect("plan_json_hash" in (await call(client, "compile", { source: CLEAN }))).toBe(false);

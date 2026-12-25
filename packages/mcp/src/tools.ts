@@ -685,17 +685,28 @@ function checkIntent(
   return { result, feedback: feedbackForResult(result), scope };
 }
 
-/** Resolve a tool's `source` | `plan_json` input to `.arch` source (or JSON error diagnostics). */
+type JsonDiagnostics = ReturnType<typeof diagnosticToJson>[];
+
+/**
+ * Resolve a tool's `source` | `plan_json` input to `.arch` source (or JSON error diagnostics). `notes`
+ * are the warnings about the JSON itself, which compiling the source cannot raise.
+ */
 function resolveSource(input: {
   source?: string;
   plan_json?: unknown;
-}): { source: string } | { diagnostics: ReturnType<typeof diagnosticToJson>[] } {
+}): { source: string; notes: JsonDiagnostics } | { diagnostics: JsonDiagnostics } {
   if (input.plan_json !== undefined) {
     const { source, diagnostics } = planFromJson(input.plan_json);
     if (source === undefined || errorCount(diagnostics) > 0) return { diagnostics: toJson(source ?? "", diagnostics) };
-    return { source };
+    return {
+      source,
+      notes: toJson(
+        source,
+        diagnostics.filter((d) => d.code === "W_JSON_UNKNOWN_KEY"),
+      ),
+    };
   }
-  if (typeof input.source === "string") return { source: input.source };
+  if (typeof input.source === "string") return { source: input.source, notes: [] };
   return { diagnostics: [] };
 }
 
@@ -1048,6 +1059,8 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
     withCompileMeta(async (a) => {
       if (a.source === undefined && a.plan_json === undefined)
         return failed("arguments", { error: "pass `source` (ArchLang text) or `plan_json`", diagnostics: [] });
+      if (a.source !== undefined && a.plan_json !== undefined)
+        return failed("arguments", { error: "pass `source` or `plan_json`, not both", diagnostics: [] });
       const r = resolveSource(a);
       if ("diagnostics" in r) return failed("source", { diagnostics: r.diagnostics });
       const format = a.format ?? "svg";
@@ -1089,7 +1102,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         ...(overlays.length > 0 ? { overlays } : {}),
         ...(format === "txt" ? { annotate: true } : {}),
       });
-      const diags = toJson(r.source, diagnostics);
+      const diags = [...r.notes, ...toJson(r.source, diagnostics)];
       if (errorCount(diagnostics) > 0 || !scene) return failed("source", { format, diagnostics: diags });
       // A `level` this plan does not declare is refused with the real set — never silently
       // answered with the ground floor, which would look like a successful render of it. Checked
@@ -1105,7 +1118,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         });
       if (a.strict) {
         // As `validate` and the CLI do: a strict run reports `W_ROOM_OVERLAP` as an error.
-        const labelled = strictLabel ? toJson(r.source, strictLabel(diagnostics, true)) : diags;
+        const labelled = strictLabel ? [...r.notes, ...toJson(r.source, strictLabel(diagnostics, true))] : diags;
         const checked = [...labelled, ...toJsonWithRule(r.source, lint(r.source))];
         if (checked.length) return failed("source", { format, diagnostics: checked });
       }
@@ -1285,17 +1298,14 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Validate (parse + resolve + lint)",
       annotations: { ...TOOL_ANNOTATIONS, title: "Validate (parse + resolve + lint)" },
       description:
-        'Check a plan in one pass without returning a drawing (parse, resolve and lint): the gate a plan passes before it ships. `strict:true` makes advisory warnings fail too. Optional `graph` checks the plan\'s interior-door adjacency against an intended room graph (`{ room: [neighbours] }`); a mismatch fails. Optional `intent` (a brief, such as { "rooms": 2, "roomsInclude": [{ "concept": "bath" }] }; its schema: `archlang://intent-schema`) is checked against the plan: a missed gating assertion (room count, existence, area, total area, windows) fails, while adjacency and reachability are advisory and only score; `intent.measures` gives figures. `profile` lints under a named ruleset as well, and its warnings are the ones reported; `taste` scores the plan under a taste profile, which never fails it. `next` is the one item to fix first, chosen in a fixed order (an error, a compile warning, a validity warning, a drafting warning, the brief and the graph, a profile-only warning, then the lowest taste score), or null when nothing is left; its `see`, when present, names the `reference` topics that teach its code; a broken `soft` keep is not weighed here yet, so where the CLI\'s `validate` names it this returns a later item, or null. Returns { ok, diagnostics, graph?, intent?, next }. ' +
+        'Check a plan in one pass without returning a drawing (parse, resolve and lint). `strict:true` makes advisory warnings fail too. Optional `graph` is the intended room graph: `{ room: [neighbours] }`, joined by a door, a cased opening or, between storeys, a stair or lift; a mismatch fails. A room id used on two storeys is written `L1/hall`. Optional `intent` (a brief, such as { "rooms": 2, "roomsInclude": [{ "concept": "bath" }] }; its schema: `archlang://intent-schema`) is checked against the plan: a missed gating assertion (room count, existence, area, total area, windows) fails, while adjacency and reachability are advisory and only score; `intent.measures` gives figures. `profile` lints under a named ruleset as well, and its warnings are the ones reported; `taste` scores the plan under a taste profile, which never fails it. `next` is the one item to fix first, chosen in a fixed order (an error, a compile warning, a validity warning, a drafting warning, the brief and the graph, a profile-only warning, then the lowest taste score), or null when nothing is left; its `see`, when present, names the `reference` topics that teach its code; a broken `soft` keep is not weighed here yet, so where the CLI\'s `validate` names it this returns a later item, or null. Returns { ok, diagnostics, graph?, intent?, next }. ' +
         "Use it as the gate before export; `lint` lists the warnings alone, `describe` the facts, and `score` measures a brief without failing. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }", "strict": true }. ' +
         '`ok:false` without `error_kind` is the verdict: the plan does not pass, and `next` names what to fix first. `ok:false` with `error_kind` "arguments" means the call was wrong and no verdict is given: a malformed intent (`intentErrors`) or an unknown profile or taste (`error`, with the real names). The same call returns the same result, so change the plan or the call before calling again.',
       inputSchema: {
         source: z.string().describe("ArchLang source."),
         strict: z.boolean().optional().describe("Advisory warnings fail too."),
-        graph: z
-          .record(z.string(), z.array(z.string()))
-          .optional()
-          .describe("Intended interior-door adjacency: { room: [neighbour rooms] }."),
+        graph: z.record(z.string(), z.array(z.string())).optional().describe("The intended room graph."),
         intent: z.record(z.string(), z.any()).optional().describe("A brief's intent JSON; gating assertions fail."),
         profile: z
           .string()
@@ -1349,6 +1359,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         graphReport = {
           ok: gc.ok,
           missing_rooms: gc.missing_rooms,
+          ...(gc.ambiguous_rooms ? { ambiguous_rooms: gc.ambiguous_rooms } : {}),
           missing_connections: gc.missing_connections,
           extra_connections: gc.extra_connections,
         };
@@ -1841,7 +1852,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Change one room's width, checked",
       annotations: { ...TOOL_ANNOTATIONS, title: "Change one room's width, checked" },
       description:
-        "Change one rectangular room's width by replacing one number in `source`; a broken `keep` won't stop it: read `impact.keeps`. Widths are whole mm between wall centrelines, so a clear width is smaller by half of each side wall. If the width is a name, pass it as `via`: its `let` changes, and all that reads it can move. An edit that changes a `lock` id, or cannot check it, is refused; a room's lock covers its outline, not what is in it. " +
+        "Change one room's width by replacing one number in `source`: only a rectangle with its own `at` and `size`; a broken `keep` won't stop it: read `impact.keeps`. Widths are whole mm between wall centrelines, so a clear width is smaller by half of each side wall. If the width is a name, pass it as `via`: its `let` changes, and all that reads it can move. An edit that changes a `lock` id, or cannot check it, is refused; a room's lock covers its outline, not what is in it. " +
         "Use it for one settled width; `impact` previews other edits, `validate` gates the result. " +
         'Example: { "source": "plan \\"A\\" {\\n  room id=a at (0,0) size 3000x3000\\n}", "expected_hash": "3cbd65c3be833794eb7e9f4ead89a23dc9d0aec8893cb512f84bb83b6d6496d9", "room": "a", "set": "size.w=3200", "old": "3000" }. ' +
         "Returns { ok, source, output_hash, impact, locks, … }; nothing is written, so save `source` yourself. A refusal is `ok:false` with `error_kind` and a `reason`, no new text: on `changed-draft` read the plan again, on `parameter` pass the name it gives as `via`, and never drop a lock without asking. A plan with `import` or `level` is refused. The same call returns the same result.",

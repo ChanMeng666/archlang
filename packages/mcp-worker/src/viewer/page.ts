@@ -134,6 +134,10 @@ const NOT_OFFERED: Record<Unpaired, string> = {
     "This call already has its result; a later one for the same source (a call with other options) is not this call's.",
 };
 
+/** For a call with both inputs whose result is not a drawing: the tool refuses it now (card RM9.548). */
+const TWO_INPUTS_UNDRAWN =
+  "The call passed both source and plan_json and nothing was drawn, so neither is offered here.";
+
 /** The same, for a call that passed `plan_json`, where the words above name a source. */
 const PLAN_JSON_NOT_OFFERED: Partial<Record<Unpaired, string>> = {
   "no-hash": "This result does not carry its Plan JSON's hash, so its input cannot be confirmed or copied here.",
@@ -340,7 +344,10 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     // (wrong hash, level or format) must still leave the real input waiting.
     if (anonymousInput && (pairing.ok || pairing.why === "two-inputs")) anonymousInput = "answered";
     const input = pairing.ok ? pairing.input : undefined;
-    const notOffered = (w: Unpaired) => (pairing.planJson ? PLAN_JSON_NOT_OFFERED[w] : undefined) ?? NOT_OFFERED[w];
+    const notOffered = (w: Unpaired) =>
+      w === "two-inputs" && payload?.ok === false
+        ? TWO_INPUTS_UNDRAWN
+        : ((pairing.planJson ? PLAN_JSON_NOT_OFFERED[w] : undefined) ?? NOT_OFFERED[w]);
     // A result that is not this call's never replaces one that is: a late or foreign result is ignored.
     if (!pairing.ok && shown && session.isCurrent(shown)) {
       note.textContent = `A result that does not match this call was ignored. ${notOffered(pairing.why)}`;
