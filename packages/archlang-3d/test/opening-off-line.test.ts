@@ -17,6 +17,8 @@ const scene = (kind: string, x: number, y: number, wall: string): Scene3D => {
   return r.scene;
 };
 
+/** Without the place in the source, which a longer number moves. */
+const built = (x: unknown): unknown => JSON.parse(JSON.stringify(x, (k, v) => (k === "span" ? undefined : v)));
 const RING = "wall id=w exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }";
 const OBLIQUE = "wall id=w exterior thickness 200 { (0,0) (3000,4000) }";
 
@@ -26,11 +28,11 @@ describe("an opening written beside its wall's line", () => {
       const on = scene(kind, 2500, 0, RING);
       for (const v of [1, -1, 50, 120, -300]) {
         const off = scene(kind, 2500, v, RING);
-        expect(off.levels[0]?.openings, `${v}`).toEqual(on.levels[0]?.openings);
-        expect(buildMesh(off).nodes, `${v}`).toEqual(buildMesh(on).nodes);
+        expect(built(off.levels[0]?.openings), `${v}`).toEqual(built(on.levels[0]?.openings));
+        expect(built(buildMesh(off).nodes), `${v}`).toEqual(built(buildMesh(on).nodes));
       }
       const slanted = scene(kind, 1500, 2000, OBLIQUE).levels[0]?.openings;
-      expect(scene(kind, 1500 - 40, 2000 + 30, OBLIQUE).levels[0]?.openings).toEqual(slanted);
+      expect(built(scene(kind, 1500 - 40, 2000 + 30, OBLIQUE).levels[0]?.openings)).toEqual(built(slanted));
     });
   }
 });

@@ -630,7 +630,7 @@ function slidOpen(d: RDoor, mirrored: ReadonlySet<string> | null): Pick<Opening,
  * Read off the cut, so a core that cut round the opening's own point still agrees with itself. The same
  * point back when it is there already.
  */
-function inCut(at: Point, host: RDoor["host"], loop: JoinedCut["loop"]): Point {
+function inCut(at: Point, host: RDoor["host"], loop: EdgeLoop): Point {
   if (!host || host.arc || loop.length === 0) return at;
   const [dx, dy] = [host.b.x - host.a.x, host.b.y - host.a.y];
   const len = Math.hypot(dx, dy);
