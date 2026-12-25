@@ -7,8 +7,12 @@
  *
  * No runtime import and no literal `import()`: the compile worker imports this module, and Vite's
  * wrapper round a literal dynamic import needs a document (lint-core.ts says more). The page loads
- * the reader's chunk with site-keeps-page.ts and hands it over with {@link adoptSiteKeeps}; the
- * worker loads the same file by the URL a request carries ({@link loadSiteKeeps}).
+ * the reader's chunk with site-keeps-page.ts, the worker the same file by the URL a request carries
+ * ({@link loadSiteKeeps}); on both sides the chunk publishes the reader when it runs.
+ *
+ * Nothing on the page's view path may import this module: the bundler would put it in a view-path
+ * chunk, which needs a document, and the worker would import that chunk and fail
+ * (e2e/preview3d.spec.ts, "startup chunks"). What the view path needs is in site-keeps-page.ts.
  */
 type Reader = typeof import("./site-keeps-core.js").siteKeepReader;
 
@@ -18,17 +22,7 @@ type Reader = typeof import("./site-keeps-core.js").siteKeepReader;
  */
 const SITE_KEEPS_KEY = "__archlangSiteKeeps";
 
-let reader: Reader | undefined;
 let loading: Promise<Reader> | undefined;
-
-/**
- * Whether `source` may hold a site keep: the words `keep` and `site`, anywhere. Every such
- * statement has both, whatever stands between them (a comment and a line break may), and neither
- * an `import` nor a component can bring one in (a keep in a component is refused where it is
- * written). So a source without both compiles the same with or without the reader; one that has
- * them elsewhere (any keep beside a `site` block) loads the chunk for nothing and draws the same.
- */
-export const writesSiteKeep = (source: string): boolean => /\bkeep\b/.test(source) && /\bsite\b/.test(source);
 
 /** How long a compile waits for the reader's chunk before it runs without it (milliseconds). */
 export const SITE_KEEPS_WAIT_MS = 4000;
@@ -48,13 +42,11 @@ export const soon = <T>(load: Promise<T>, ms = SITE_KEEPS_WAIT_MS): Promise<T | 
     load.then(done, () => done());
   });
 
-/** The reader, if it has loaded here; undefined until then. */
-export const siteKeepsNow = (): Reader | undefined => reader;
-
-/** The page's own load has the reader (site-keeps-page.ts). */
-export function adoptSiteKeeps(loaded: Reader): void {
-  reader = loaded;
-}
+/** The reader, if its chunk has run here; undefined until then. */
+export const siteKeepsNow = (): Reader | undefined => {
+  const published = (globalThis as Record<string, unknown>)[SITE_KEEPS_KEY];
+  return typeof published === "function" ? (published as Reader) : undefined;
+};
 
 /**
  * Load the reader (once) from its door's URL (site-keeps-core.ts `SITE_KEEPS_URL`), as
@@ -62,7 +54,8 @@ export function adoptSiteKeeps(loaded: Reader): void {
  * module that published no reader; a failed load is forgotten, so the next request asks again.
  */
 export function loadSiteKeeps(url: string, base: string): Promise<Reader> {
-  if (reader) return Promise.resolve(reader);
+  const loaded = siteKeepsNow();
+  if (loaded) return Promise.resolve(loaded);
   loading ??= new Promise<string>((resolve) => {
     const target = new URL(url, base);
     // A comparison of URL origins, not a security boundary, as for lint: the URL has one producer,
@@ -72,9 +65,8 @@ export function loadSiteKeeps(url: string, base: string): Promise<Reader> {
   })
     .then((href) => import(/* @vite-ignore */ href))
     .then(() => {
-      const published = (globalThis as Record<string, unknown>)[SITE_KEEPS_KEY];
-      if (typeof published !== "function") throw new Error("no reader");
-      reader = published as Reader;
+      const reader = siteKeepsNow();
+      if (!reader) throw new Error("no reader");
       return reader;
     })
     .catch((err: unknown) => {

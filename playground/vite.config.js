@@ -47,7 +47,7 @@ const FIX_TEXT_DOOR = resolve(__dirname, "src/fix-text.ts").replace(/\\/g, "/");
 const isFixText = (id) =>
   id === FIX_TEXT_DOOR || (id.startsWith(CORE_DIST) && FIRST_USE_FILES.has(id.slice(CORE_DIST.length)));
 // What measures a plan's `keep site …` (src/site-keeps-path.ts, ADR 0038) and the playground's door
-// to it (src/site-keeps-core.ts), in one `site-keeps` chunk: no compile or describe carries the
+// to it (src/site-keeps-core.ts), in one `site-keeps-core` chunk: no compile or describe carries the
 // reader, so the page loads this chunk with the first source that writes such a keep, and the
 // compile worker imports it by its own URL (`SITE_KEEPS_URL`), as it does `lint`. The door must be
 // the chunk's own module for that URL. `lint` hands the reader in itself, so its chunk imports this one.
@@ -261,7 +261,7 @@ export default defineConfig({
             { name: "compiler", test: (id) => isCompiler(id.replace(/\\/g, "/")) },
             { name: "describe", test: (id) => isDescribe(id.replace(/\\/g, "/")) },
             { name: "fix-text", test: (id) => isFixText(id.replace(/\\/g, "/")) },
-            { name: "site-keeps", test: (id) => isSiteKeeps(id.replace(/\\/g, "/")) },
+            { name: "site-keeps-core", test: (id) => isSiteKeeps(id.replace(/\\/g, "/")) },
             { name: "lint", test: (id) => isLint(id.replace(/\\/g, "/")) },
           ],
         },

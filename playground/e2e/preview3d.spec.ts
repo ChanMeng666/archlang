@@ -2233,8 +2233,19 @@ test.describe("startup chunks", () => {
     for (const file of booted)
       expect(imports(file, DYNAMIC), `${file} imports the lint chunk by name`).not.toContain(lintChunk);
     const lintReach = reach([lintChunk]);
-    for (const file of viewPath)
-      expect(lintReach, `the lint chunk (the worker runs it) imports the view path's ${file}`).not.toContain(file);
+    // The site keeps' reader (site-keeps-core.ts) is a chunk of its own, which the worker imports by
+    // its URL for a source that writes `keep site` and which the lint chunk imports. The page loads it
+    // through a dynamic import on its view path (site-keeps-page.ts).
+    const siteKeeps = one(/^site-keeps-core-[\w-]{8}\.js$/, "one site-keeps-core chunk");
+    const viewDynamic = viewPath.flatMap((file) => imports(file, DYNAMIC));
+    expect(viewDynamic, "the view path imports the site keeps' reader dynamically").toContain(siteKeeps);
+    expect(firstUsePath, "the site keeps' reader is not on the first use's path").not.toContain(siteKeeps);
+    expect(booted, "the site keeps' reader is loaded by no boot import").not.toContain(siteKeeps);
+    // Every chunk the worker runs, whether it imports it by name or by URL, reaches none of the view
+    // path's: one that does needs a document, the worker fails and the page compiles in its place.
+    for (const chunk of [compiler, describes, lintChunk, siteKeeps])
+      for (const file of viewPath)
+        expect(reach([chunk]), `${chunk} (the worker runs it) imports the view path's ${file}`).not.toContain(file);
     // Its code, not only its door: a string only a lint rule (and the catalogue and suggest, which
     // edit mode loads) writes, checked in its source first, is in what the lint chunk reaches and
     // in nothing a first use or a boot import loads.
@@ -2270,6 +2281,12 @@ test.describe("startup chunks", () => {
     expect(JSON.stringify(got), "the built lint is the core's").toBe(
       JSON.stringify(core.lint(BEDROOM, { profile: "", noCache: true })),
     );
+    // The site keeps' chunk, run the same way: it publishes the reader under the door's key.
+    const READER = "__archlangSiteKeeps";
+    delete published[READER];
+    // A query, so the module runs again: the lint chunk above has already imported it.
+    await import(`${pathToFileURL(join(DIST, siteKeeps)).href}?again`);
+    expect(typeof published[READER], "the built site-keeps chunk publishes the reader").toBe("function");
     // Card NR.10: the compile path neither raises nor carries an intent violation's code; their
     // fixes are a table off it (src/error-catalog-fixes-intent.ts, test/compile-path-intent.test.ts).
     expect(readFileSync(join(DIST, compiler), "utf8"), "the compiler chunk carries no E_INTENT_ code").not.toContain(

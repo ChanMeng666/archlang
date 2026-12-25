@@ -9,7 +9,8 @@ import { siteKeepReader } from "archlang/site-keeps-path";
 import { describe as suite, expect, it } from "vitest";
 import { type CompileRequest, createCompileClient, loadLint, runCompileJob } from "../src/compile-worker.js";
 import { sceneMemoStats } from "../../src/scene-memo.js";
-import { adoptSiteKeeps, loadSiteKeeps, siteKeepsNow, soon, writesSiteKeep } from "../src/site-keeps.js";
+import { loadSiteKeeps, siteKeepsNow, soon } from "../src/site-keeps.js";
+import { siteKeepsUrlFor, writesSiteKeep } from "../src/site-keeps-page.js";
 
 /** lint-core.ts's own URL, spelled here as compile-worker.test.ts spells it. */
 const LINT_URL = new URL("../src/lint-core.ts", import.meta.url).href;
@@ -62,8 +63,9 @@ suite("a compile job without the reader of the site keeps", () => {
     expect(after.size - before.size).toBe(1);
   });
 
-  it("with the reader loaded, the job's facts are describe()'s", () => {
-    adoptSiteKeeps(siteKeepReader);
+  it("with the reader loaded, the job's facts are describe()'s", async () => {
+    // The page's own load: the chunk publishes the reader when it runs.
+    await siteKeepsUrlFor(PLAN("keep site coverage max 40% hard"));
     expect(siteKeepsNow()).toBe(siteKeepReader);
     for (const keep of ["keep site coverage max 40% hard", "keep site coverage max 5% hard", "keep site far max 1.2"]) {
       const src = PLAN(keep);
