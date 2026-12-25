@@ -119,6 +119,7 @@ import type { clearanceFacts } from "./lint/clearance-facts.js";
 import { openRunsOf } from "./analyze.js";
 import { quantityFacts } from "./analyze/quantities.js";
 import type { shaftNeighbours } from "./lint/shaft-neighbours.js";
+import type { wallFacts } from "./describe/walls.js";
 import type { StairRoofReading, stairStepFacts } from "./lint/stair-step-facts.js";
 import type { HeadroomFacts, HeadroomMeasure } from "./analyze/headroom.js";
 import type { WoflvFacts } from "./analyze/woflv.js";
@@ -252,6 +253,7 @@ export type {
   StairFlightSummary,
   StairLandingSummary,
   VoidSummary,
+  WallFact,
   OutdoorStepsSummary,
   OutdoorSummary,
   FenceSummary,
@@ -288,7 +290,8 @@ export interface DescribeOptions extends AnalyzeOptions {
    * {@link SceneSummary.symmetry}, `"syntax"` adds {@link SceneSummary.syntax}, `"depends"`
    * adds {@link SceneSummary.depends}, `"clearances"` adds {@link SceneSummary.clearances},
    * `"quantities"` adds {@link SceneSummary.quantities}, `"stairs"` adds {@link SceneSummary.stairs},
-   * `"headroom"` adds {@link SceneSummary.headroom}, `"woflv"` adds {@link SceneSummary.woflv}.
+   * `"headroom"` adds {@link SceneSummary.headroom}, `"woflv"` adds {@link SceneSummary.woflv},
+   * `"walls"` adds {@link SceneSummary.walls}.
    * Absent or empty (the default), the summary is
    * byte-identical to one written before any of them existed.
    */
@@ -317,6 +320,7 @@ export const DESCRIBE_FACTS = [
   "stairs",
   "headroom",
   "woflv",
+  "walls",
 ] as const;
 
 /** One opt-in fact of {@link DESCRIBE_FACTS}. */
@@ -331,6 +335,7 @@ const HANDED_IN_FACTS = [
   "stairs",
   "headroom",
   "woflv",
+  "walls",
 ] as const satisfies readonly DescribeFact[];
 
 /** One of {@link HANDED_IN_FACTS}. */
@@ -364,6 +369,8 @@ export interface FactReaders {
   /** The clear height over each stair that arrives under the roof of a storey below, by storey, lowest
    *  first ({@link StairRoofReading}). */
   stairs(storeys: readonly ResolvedPlan[], used?: number, onlyIndex?: number): ReadonlyMap<RStair, StairRoofReading>[];
+  /** Each wall as drawn (the `walls` fact). */
+  walls: typeof wallFacts;
 }
 
 /** {@link DescribeOptions} without what {@link describeWithoutClearHeights} cannot read: the
@@ -1395,6 +1402,14 @@ export function summarizeResolved(
         l.woflv = w[i]!;
       });
     }
+  }
+  // RM7.2: every wall as drawn, last among the opt-in facts, on each storey and the top (the lowest
+  // storey's, as every top-level fact is). Read off the resolved walls; nothing is measured.
+  if (readers && opts.facts?.includes("walls")) {
+    perLevel?.forEach((l, i) => {
+      l.walls = readers.walls(levels[i]!.ir);
+    });
+    top.walls = perLevel ? structuredClone(perLevel[0]!.walls) : readers.walls(ir);
   }
   return {
     ok: true,

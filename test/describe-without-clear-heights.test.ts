@@ -1,11 +1,11 @@
 /**
  * `describeWithoutClearHeights` (`src/describe.ts`), the `describe` the playground's compiler chunk
- * serves: `describe()` without the readers of its opt-in `symmetry`, `depends`, `clearances`, `stairs`, `headroom` and
- * `woflv` facts and of net floor rings.
+ * serves: `describe()` without the readers of its opt-in `symmetry`, `depends`, `clearances`, `stairs`, `headroom`,
+ * `woflv` and `walls` facts and of net floor rings.
  *
  * Held here: over every example, single and multi storey, and over broken plans, its summary is the
  * public `describe()`'s byte for byte, with no `facts` and with every fact it can read; and asked for
- * one of the six facts it cannot read, or for the rings, it is refused by type and throws a `RangeError` that
+ * one of the seven facts it cannot read, or for the rings, it is refused by type and throws a `RangeError` that
  * names it, whatever the source, where the public `describe()` answers. That its import graph holds neither
  * reader is `test/compile-path-intent.test.ts`.
  */
@@ -17,8 +17,8 @@ import { defectCorpus, examples } from "./helpers/corpus.js";
 import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { worldFor } from "./helpers/world.js";
 
-type HandedIn = "symmetry" | "depends" | "clearances" | "stairs" | "headroom" | "woflv";
-const HANDED_IN: readonly HandedIn[] = ["symmetry", "depends", "clearances", "stairs", "headroom", "woflv"];
+type HandedIn = "symmetry" | "depends" | "clearances" | "stairs" | "headroom" | "woflv" | "walls";
+const HANDED_IN: readonly HandedIn[] = ["symmetry", "depends", "clearances", "stairs", "headroom", "woflv", "walls"];
 const REST = DESCRIBE_FACTS.filter(
   (f): f is Exclude<DescribeFact, HandedIn> => !(HANDED_IN as readonly string[]).includes(f),
 );

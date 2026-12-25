@@ -321,6 +321,7 @@ export type {
   WallQuantity,
   WindowQuantity,
   StairStepFact,
+  WallFact,
   StairStepFlight,
   StairStepLanding,
   StairUnderRoofFact,

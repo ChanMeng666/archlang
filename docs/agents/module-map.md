@@ -380,7 +380,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `corner-nib.ts` | Whether a wall turns at the end of a run, and the tightest corner nib a door leaves there: the test `W_DOOR_NEAR_CORNER` reports by, shared with `W_OPENING_AT_JUNCTION` and its move search so they defer to that rule by the same test… | none |
 | `cursor.ts` | Read-only navigation over the parsed AST (a `LinkedNode`-style cursor). | charges the step meter |
 | `datum.ts` | The **vertical datum layer** — the heights a floor plan implies but has never written down. | none |
-| `describe-full.ts` | `describe()`, the public entry point: the summary `describe.ts` assembles, with the readers of the opt-in `symmetry`, `depends`, `clearances`, `stairs`, `headroom` and `woflv` facts and of the net floor rings handed in. `index.ts` exports… | none |
+| `describe-full.ts` | `describe()`, the public entry point: the summary `describe.ts` assembles, with the readers of the opt-in `symmetry`, `depends`, `clearances`, `stairs`, `headroom`, `woflv` and `walls` facts and of the net floor rings handed in.… | none |
 | `describe-path.ts` | A build entry, not a package export (card RM9.285), the fifth of the playground's five (after `src/compile-path.ts`, `src/first-use-path.ts`, `src/actions-path.ts` and `src/lint-path.ts`): `describe()` and `describeLevel`, which every… | none |
 | `describe.ts` | `describe(source)` — a pure, semantic summary of a floor plan. | none |
 | `diagnostic-json.ts` | Agent-facing JSON projection of a {@link Diagnostic}. | none |
@@ -616,6 +616,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `shared.ts` | The leaf helpers the per-kind summary builders share: {@link r2} and {@link r3} (round to 2 and 3 decimals) and {@link instanceOf} (the spreadable instance stamp). Moved verbatim from `src/describe.ts`. | none |
 | `types.ts` | The shapes `describe()` returns: {@link SceneSummary}, the one storey's {@link LevelSummary}, and every row and fact block they are built from (moved verbatim from `src/describe.ts`, which re-exports each one, so the public types are… | none |
 | `verticals.ts` | The vertical facts of `describe()`: what only a block stair reports (its flights, landings and turn) and the building-level vertical report of a multi-storey plan (moved verbatim from `src/describe.ts`). | none |
+| `walls.ts` | `describe --facts walls` ({@link WallFact}): every wall as drawn, one row a wall, with its centreline, thickness and category, and on a wall `walls from rooms` derived, the derivation it came from. | none |
 
 ## `src/elements/`
 
@@ -832,6 +833,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `arc-json.ts` | A solved arc as the `.arch` clause that re-solves it ({@link WallArcJson}): the one mapping Plan JSON's wall points and `describe --facts walls` share. Moved verbatim from `src/plan-json/to-json.ts`. | none |
 | `ast-json.ts` | `astToJson` — a faithful, span-bearing projection of a parsed AST for `arch ast --json`, with no expansion (moved verbatim from `src/plan-json.ts`, which re-exports every name it exported). | none |
 | `check-graph.ts` | `checkGraph` (T3b) — compare an intended adjacency dict to which rooms a compiled plan joins (first moved from `src/plan-json.ts`, which re-exports every name it exported). | none |
 | `emit.ts` | Canonical `.arch` emission from validated Plan JSON, and the two entry points built on it, `planJsonToArch` and `planFromJson` (validate, emit, run the real parser) (moved verbatim from `src/plan-json.ts`, which re-exports every name it… | none |

@@ -45,7 +45,7 @@ import { SHEET_DECIMAL_KEY } from "../sheet-text.js";
 import { DEFAULT_MATERIAL } from "../hatches.js";
 import { openRunsOf, storeyGroundOf } from "../analyze.js";
 import { facetsOf, type KindsWith, kindsWith } from "../elements/facets.js";
-import type { Arc } from "../geometry/arc.js";
+import { arcJson } from "./arc-json.js";
 import { WallGrid } from "../geometry.js";
 import { edgeStart } from "../geometry/band.js";
 import { rectRing } from "../geometry/polygon.js";
@@ -55,7 +55,6 @@ import type { RoomType } from "./room-types.js";
 import { roomTypeForUses } from "./room-types.js";
 import type {
   PointJson,
-  WallArcJson,
   PaperJson,
   InstanceMark,
   RoomJson,
@@ -103,15 +102,6 @@ const r2 = (n: number): number => Math.round(n * 100) / 100;
 /** Rectangle corners of a resolved sized element, clockwise from top-left. */
 export function rectPolygon(x: number, y: number, w: number, h: number): PointJson[] {
   return rectRing({ x, y, w, h });
-}
-
-/**
- * A solved arc as the `.arch` clause that re-solves it, read off the arc, never the AST: an arc
- * carried through a reflecting `place` has turned the other way. `sweep > 0` is clockwise on the
- * sheet (`geometry/arc.ts`), and past half a turn is `major`.
- */
-function arcJson(a: Arc): WallArcJson {
-  return { radius: a.r, dir: a.sweep > 0 ? "cw" : "ccw", ...(Math.abs(a.sweep) > Math.PI ? { major: true } : {}) };
 }
 
 /**
