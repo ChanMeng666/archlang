@@ -94,7 +94,7 @@ connector, with no authentication. In claude.ai, and other hosts that support MC
 | `lint` | Advisory warnings: a windowless bedroom, a bathroom reached through a bedroom, a narrow door. |
 | `validate` | The ship gate: parse, resolve and lint, optionally strict or against a brief, with the one item to fix first. |
 | `score` | How much of a written brief a plan satisfies, as a number. |
-| `fix` | Applies the machine-applicable fixes the diagnostics carry. |
+| `fix` | Applies the machine-applicable fixes the diagnostics carry, as `archlang fix` does. |
 | `repair` | Moves furniture out of walls, doorways and door swings. |
 | `finish` | Furnishes empty rooms and adds paper, scale, dimensions, title, schedule and legend. |
 | `suggest` | Door and window statements that would fix an unreachable room or a windowless bedroom. |

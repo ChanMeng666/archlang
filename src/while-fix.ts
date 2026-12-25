@@ -15,8 +15,8 @@
  *
  * So the proof lives ENTIRELY OUTSIDE `compile()` now. `compile()` (`src/compile.ts`) only
  * ever emits the two advisory warnings, from `src/while-deprecation.ts`, never a fix.
- * {@link proveWhileFixes} is a separate, opt-in entry point — today, the only caller is
- * `arch fix` (`src/cli/commands-author.ts`) — that:
+ * {@link proveWhileFixes} is a separate, opt-in entry point — its callers are `arch fix`
+ * (`src/cli/commands-author.ts`) and the MCP `fix` tool (`packages/mcp/src/tools.ts`) — that:
  *
  *   1. Uses {@link canonicalShapeAt} as a cheap syntactic pre-filter (unchanged from
  *      round one).
@@ -50,8 +50,8 @@ import type { Expr } from "./expr.js";
 import { exprToSource } from "./expr-source.js";
 import { resolvePlan } from "./analyze.js";
 import type { AnalyzeOptions } from "./analyze.js";
-import { whileSpanKey } from "./ir.js";
-import { compile } from "./index.js";
+import { evaluationSteps, whileSpanKey } from "./ir.js";
+import { compile } from "./compile.js";
 import type { CompileResult } from "./types.js";
 import { describe as describePlan } from "./describe-full.js";
 import { lint as lintPlan } from "./lint.js";
@@ -342,7 +342,17 @@ function keysMinusOne(
 
 /** Options {@link proveWhileFixes} takes — the same two fields a compile's own scoping
  *  can vary (`AnalyzeOptions` is `Pick<CompileOptions, "plugins" | "world">`). */
-export type ProveWhileFixesOptions = AnalyzeOptions;
+export interface ProveWhileFixesOptions extends AnalyzeOptions {
+  /**
+   * The most work this call may spend on proofs, for a host with a CPU ceiling (the hosted MCP
+   * Worker). Each candidate's proof compiles, describes and lints the whole plan again, so it is
+   * charged, before it runs, the plan's evaluation steps plus the code units of its source and of its
+   * drawing (every storey). A candidate that does not fit gets no fix, as an unprovable one does. A
+   * count, never a time. Unset, every candidate is tried: at most one per `W_WHILE_DEPRECATED` a
+   * compile reports, so at most `MAX_DIAGNOSTICS` of them.
+   */
+  maxProofWork?: number;
+}
 
 /** Already-computed results a caller (`arch fix`) may hand in so `proveWhileFixes` does
  *  not redundantly recompute the ORIGINAL's `compile()`/`lint()` — it already needed both
@@ -365,8 +375,7 @@ export interface ProvenWhileFix {
 
 /**
  * Prove every candidate `while`→`for` rewrite `source` offers, and return the ones that
- * pass — see this module's header for the full design. NEVER called by `compile()`;
- * today's only caller is `arch fix` (`src/cli/commands-author.ts`).
+ * pass — see this module's header for the full design. NEVER called by `compile()`.
  *
  * `describe()`/`lint()` of the ORIGINAL are computed once, hoisted out of the per-
  * candidate loop — proving N candidates costs one extra parse/resolve pass (for the
@@ -376,9 +385,10 @@ export interface ProvenWhileFix {
  */
 export function proveWhileFixes(
   source: string,
-  opts: ProveWhileFixesOptions = {},
+  options: ProveWhileFixesOptions = {},
   precomputed?: PrecomputedOriginal,
 ): ProvenWhileFix[] {
+  const { maxProofWork = Number.POSITIVE_INFINITY, ...opts } = options;
   const original = precomputed?.compile ?? compile(source, { ...opts, noCache: true });
   if (!original.ast || original.diagnostics.some((d) => d.severity === "error")) return [];
   const whileDiags = original.diagnostics.filter(
@@ -399,6 +409,11 @@ export function proveWhileFixes(
   const comments = plan.comments ?? [];
   const sites = collectWhileSites(plan);
   const origPages = original.pages ? original.pages.map((p) => p.svg) : [original.svg];
+  const drawn = origPages.reduce((n, svg) => n + svg.length, 0);
+  const steps = analysis.ir ? evaluationSteps({ ir: analysis.ir, levels: analysis.levels }) : 0;
+  const proofWork = steps + source.length + drawn;
+  if (proofWork > maxProofWork) return [];
+  let work = 0;
   const origDesc = describePlan(source, opts);
   const origLint = precomputed?.lint ?? lintPlan(source, opts);
 
@@ -413,6 +428,8 @@ export function proveWhileFixes(
     const edit = buildCandidateEdit(shape, source, comments);
     if (!edit) continue; // an unplaceable comment, or an unsafe `}` — decline, not guess
 
+    work += proofWork;
+    if (work > maxProofWork) break;
     const candidateSource = source.slice(0, edit.span.start) + edit.newText + source.slice(edit.span.end);
     const twin = compile(candidateSource, { ...opts, noCache: true });
     if (twin.diagnostics.some((x) => x.severity === "error")) continue;

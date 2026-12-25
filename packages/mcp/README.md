@@ -98,7 +98,7 @@ returns, what an empty answer means, and gives an example call.
 | `score` | The continuous intent METER: how much of a brief a plan satisfies (`satisfied`/`total`/`score`/`subscores`). Measures, never gates. |
 | `repair` | Explicit corrector: furniture out of walls/doorways/swings → new `.arch` source + change log. Never adds doors/windows. |
 | `finish` | Complete the drawing: furnish the rooms that hold no furniture, then add the missing `paper`, `scale`, `dims auto`, `title`, `schedule rooms` and `legend` → new `.arch` source + change log. Fills only what is missing; `only` runs one stage (`furnish` or `sheet`); `reissue` may replace `paper`/`scale`. |
-| `fix` | Apply the machine-applicable fixes on a plan's diagnostics (syntactic corrector; bounded fixpoint). `unsafe` widens to `maybe-incorrect`. |
+| `fix` | Apply the machine-applicable fixes on a plan's diagnostics (syntactic corrector; bounded fixpoint), as `archlang fix` does. A pass that adds an error or breaks a hard `keep` is rolled back, `while` loops become `for` where the rewrite is proven to draw the same plan, and `skipped` lists each fix it declined with the reason. `unsafe` widens to `maybe-incorrect`. |
 | `suggest` | Advisory door/window statements (each referencing its wall by a stable ref — an authored id or a unique category — or absolute coordinates, never a re-bindable positional id) to resolve unreachable rooms / windowless bedrooms — data, never applied. |
 | `complete` | LSP completion items in scope at a source byte offset. |
 | `explain` | A diagnostic code's catalogue entry: message, cause, fix, an example that raises it and, for most codes, `fixed`, the example corrected (the CLI's `explain --json`). |

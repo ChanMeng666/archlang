@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The core exports `proveWhileFixes(source)`: the `while` to `for` rewrites that `archlang fix` proves by compiling each one (card RM9.137). `compile()` still never calls it.
+
+### Changed
+
+- The stdio MCP server refuses a plan argument over 4 MiB of UTF-8 (`source`, `impact`'s `against`, or `compile`'s `plan_json` as compact JSON) with `E_INPUT_TOO_LARGE`, before it parses anything (card RM9.159). An 11 MB source took seconds and over a gigabyte of memory to answer. The CLI and the library have no such limit, and the hosted server's 64 KB is unchanged.
+
+### Fixed
+
+- The MCP `fix` tool gives the result `archlang fix` gives (card RM9.137). It rolls back a pass that breaks a hard `keep`, turns a counted `while` into the `for` it proves draws the same plan, and lists a declined fix in `skipped` also when the pass was rolled back. The hosted server stops proving loops at a work budget, which a plan with a few loops does not meet.
+
 ## [1.77.0] - 2026-12-25
 
 **Highlights**

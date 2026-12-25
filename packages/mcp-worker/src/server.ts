@@ -27,6 +27,7 @@ import {
   RATE_PERIOD_SECONDS,
   SOURCE_CAP_BYTES,
   SVG_PER_PERIOD,
+  WHILE_PROOF_WORK,
 } from "./limits.js";
 
 /** What the Worker serves that it cannot read at run time (it has no filesystem): bundled at build. */
@@ -111,6 +112,7 @@ export function createHostedServer(origin: string, assets: HostedAssets): McpSer
     loadLinks: () => import("@chanmeng666/archlang/link"),
     pngUnavailable: true,
     argumentCapBytes: SOURCE_CAP_BYTES,
+    whileProofWork: WHILE_PROOF_WORK,
     explainEntry: hostedEntry,
     // `reference` cuts the bundled spec, the text `archlang://spec` serves.
     spec: assets.resources.spec,

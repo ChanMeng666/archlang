@@ -57,3 +57,12 @@ export const SVG_PER_PERIOD = 3000;
  * call, so the same ceiling. The public check set's runner sends two per case.
  */
 export const CHECK_PER_PERIOD = 600;
+
+/**
+ * The work one pass of `fix` may spend proving `while` rewrites (`maxProofWork` of the core's
+ * `proveWhileFixes`: evaluation steps plus code units of source and drawing, per proof). Each proof
+ * compiles the plan again, so without it a source under {@link SOURCE_CAP_BYTES} that holds hundreds
+ * of loops would outrun the CPU ceiling. A plan with a few loops never meets it; past it, a loop keeps
+ * its warning and no edit is made. The npm server and the CLI try every loop.
+ */
+export const WHILE_PROOF_WORK = 1_000_000;

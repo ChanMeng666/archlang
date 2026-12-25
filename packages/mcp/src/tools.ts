@@ -227,6 +227,18 @@ type ExplainUnfixed = typeof coreNamespace extends { explainUnfixed: infer F }
 const explainUnfixed = (coreNamespace as unknown as { explainUnfixed?: ExplainUnfixed }).explainUnfixed;
 
 /**
+ * The core's `proveWhileFixes` (the `while` → `for` rewrites `archlang fix` proves), `undefined` on a
+ * core older than the export: `fix` then leaves each `while` its warning. Typed by hand, so this
+ * module also typechecks against a core older than it.
+ */
+type ProveWhileFixes = (
+  source: string,
+  opts: { maxProofWork?: number },
+  original: { compile: ReturnType<typeof compile>; lint: readonly Diagnostic[] },
+) => { span: { start: number; end: number }; fix: FixSuggestion }[];
+const proveWhileFixes = (coreNamespace as unknown as { proveWhileFixes?: ProveWhileFixes }).proveWhileFixes;
+
+/**
  * The core's strict labelling (`strictDiagnostics`, the CLI's `--strict`): `W_ROOM_OVERLAP` an
  * error. Read off the namespace, typed off the export rather than `Pick`ed, so the module loads and
  * typechecks on a core older than it; such a core's overlap keeps its warning label, and `strict`
@@ -276,6 +288,8 @@ export interface ToolOptions {
    * limit.
    */
   argumentCapBytes?: number;
+  /** The most work a pass of `fix` spends proving `while` rewrites (the core's `maxProofWork`). Unset, every loop is tried, as the CLI does. */
+  whileProofWork?: number;
   /** `_meta` merged into `compile`'s tool definition and every `compile` result (a UI link). */
   compileMeta?: Record<string, unknown>;
   /** Rewords an `explain` entry for this host (the hosted Worker words its shell fixes without `npx`). */
@@ -318,6 +332,13 @@ export const AST_RESPONSE_CAP_BYTES = 4 * 1024 * 1024;
 export const EDIT_RESPONSE_CAP_BYTES = 4 * 1024 * 1024;
 
 /**
+ * The most UTF-8 bytes of plan text the stdio server takes in one argument (RM9.159, RM-D438), checked
+ * before anything is parsed: the parser builds a whole tree, and 11 MB of source took over a gigabyte
+ * of memory. The same number as {@link AST_RESPONSE_CAP_BYTES}. The CLI has no such limit.
+ */
+export const STDIO_SOURCE_CAP_BYTES = 4 * 1024 * 1024;
+
+/**
  * Why a call failed (card RM9.18), carried as `error_kind` on a tool's `ok:false` result, so a
  * caller can tell what to change before it calls again:
  *   - `arguments`: a call argument is wrong or missing (an undeclared `level`, `width` off png);
@@ -331,13 +352,6 @@ export const EDIT_RESPONSE_CAP_BYTES = 4 * 1024 * 1024;
  *   - `internal`: the tool failed on input it should have handled; a bug to report.
  * Every tool is deterministic, so on an unchanged server the same call fails the same way: retrying
  * it unchanged never helps. Two failures never reach a handler and carry no `error_kind`: a call the
-/**
- * The most UTF-8 bytes of plan text the stdio server takes in one argument (RM9.159, RM-D438), checked
- * before anything is parsed: the parser builds a whole tree, and 11 MB of source took over a gigabyte
- * of memory. The same number as {@link AST_RESPONSE_CAP_BYTES}. The CLI has no such limit.
- */
-export const STDIO_SOURCE_CAP_BYTES = 4 * 1024 * 1024;
-
  * input schema refuses (the host gets the SDK's `isError` text naming the argument), and the hosted
  * server's own refusals (`E_INPUT_TOO_LARGE`, `E_RATE_LIMITED`, in `packages/mcp-worker`). An empty
  * answer is not a failure: it is `ok:true` with an empty list, and each tool's description says so.
@@ -1435,10 +1449,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Apply machine-applicable diagnostic fixes",
       annotations: { ...TOOL_ANNOTATIONS, title: "Apply machine-applicable diagnostic fixes" },
       description:
-        "Apply the machine-applicable fixes attached to a plan's compile and lint diagnostics, as `archlang fix` does, and return the edited source. It corrects source-level faults (an opening off its wall becomes the attachment form, an out-of-range position is clamped, a room use read from an alias is written as `uses`, …); furniture geometry is `repair`'s job. It runs at most 4 passes and rolls back a pass that raises the error count. `unsafe:true` also applies `maybe-incorrect` fixes. Of several alternative fixes on one diagnostic it applies the one `archlang fix` takes. Returns { ok, passes, applied, skipped, source }. " +
+        "Apply the machine-applicable fixes attached to a plan's compile and lint diagnostics, as `archlang fix` does, and return the edited source. It corrects source-level faults (an opening off its wall becomes the attachment form, an out-of-range position is clamped, a room use read from an alias is written as `uses`, …); furniture geometry is `repair`'s job. It runs at most 4 passes and rolls back one that adds an error or breaks a hard `keep`. `unsafe:true` also applies `maybe-incorrect` fixes. Of several alternative fixes on one diagnostic it applies the one `archlang fix` takes. Returns { ok, passes, applied, skipped, source }. " +
         "Use it after `compile` reports fixable diagnostics; `repair` moves furniture, and `suggest` proposes doors and windows. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
-        '`passes:0` with an empty `applied` means nothing was applied: no fix was machine-applicable, or applying one would have added an error and the pass was rolled back; `unfixedWarnings` then lists each warning left with its `reason`, as `archlang fix --json` does. When errors remain the result is `ok:false` with `error_kind` "source" and those errors in `diagnostics`, beside the edited `source`: they need a hand edit. The same call returns the same result.',
+        '`passes:0` with an empty `applied` means nothing was applied: no fix was machine-applicable, or the pass was rolled back; `unfixedWarnings` then lists each warning left with its `reason`, as `archlang fix --json` does. When errors remain the result is `ok:false` with `error_kind` "source" and those errors in `diagnostics`, beside the edited `source`: they need a hand edit. The same call returns the same result.',
       inputSchema: {
         source: z.string().describe("ArchLang source to fix."),
         unsafe: z
@@ -1460,8 +1474,22 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       let last: Diagnostic[] = [];
       // Every fix-bearing diagnostic, as `archlang fix` reads them: the compile diagnostics, then the
       // lint warnings (some carry a machine-applicable fix, e.g. `W_ALIAS_MATCH`). `lint()` is silent
-      // on a plan that does not resolve, so that is the compile diagnostics alone.
-      const diagsOf = (src: string): Diagnostic[] => [...compile(src, { noCache: true }).diagnostics, ...lint(src)];
+      // on a plan that does not resolve, so that is the compile diagnostics alone. A deprecated `while`
+      // gets the `for` rewrite the core proves for it, matched back onto its warning by span.
+      const diagsOf = (src: string): Diagnostic[] => {
+        const compiled = compile(src, { noCache: true });
+        const linted = lint(src);
+        const ds = [...compiled.diagnostics, ...linted];
+        if (!proveWhileFixes || !ds.some((d) => d.code === "W_WHILE_DEPRECATED")) return ds;
+        const proven = proveWhileFixes(src, { maxProofWork: opts.whileProofWork }, { compile: compiled, lint: linted });
+        const fixAt = new Map(proven.map((p) => [`${p.span.start}:${p.span.end}`, p.fix]));
+        return ds.map((d) => {
+          const fix = d.code === "W_WHILE_DEPRECATED" && d.span && fixAt.get(`${d.span.start}:${d.span.end}`);
+          return fix ? { ...d, fixes: [fix] } : d;
+        });
+      };
+      /** Broken hard keeps (ADR 0033), which no source-rewriting tool may add to. */
+      const brokenKeeps = (ds: Diagnostic[]): number => ds.filter((d) => d.code === "W_KEEP_VIOLATED").length;
       for (let pass = 0; pass < 4; pass++) {
         const diagnostics = diagsOf(current);
         last = diagnostics;
@@ -1477,20 +1505,31 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         }
         if (fixes.length === 0) break;
         const report = applyFixes(current, fixes, { maxApplicability });
-        for (const s of report.skipped) declined.set(s.suggestion, s.reason);
+        // Recorded whatever the pass comes to, as the CLI does: a pass that applies nothing is when a
+        // caller most needs the reason.
+        for (const s of report.skipped) {
+          skipped.push({ code: codeOf.get(s.suggestion), reason: s.reason });
+          declined.set(s.suggestion, s.reason);
+        }
         if (report.applied.length === 0) break;
         const errBefore = errorCount(diagnostics);
         // The re-check compiles alone, as `archlang fix`'s does: lint raises no error.
-        const errAfter = errorCount(compile(report.output, { noCache: true }).diagnostics);
+        const after = compile(report.output, { noCache: true }).diagnostics;
+        const errAfter = errorCount(after);
         if (errAfter > errBefore) {
           stopReason = `pass ${pass + 1} would raise the error count ${errBefore} → ${errAfter}; rolled back`;
+          break;
+        }
+        const keepsBefore = brokenKeeps(diagnostics);
+        const keepsAfter = brokenKeeps(after);
+        if (keepsAfter > keepsBefore) {
+          stopReason = `pass ${pass + 1} would break a hard keep (W_KEEP_VIOLATED ${keepsBefore} → ${keepsAfter}); rolled back`;
           break;
         }
         current = report.output;
         passes++;
         for (const f of report.applied)
           applied.push({ code: codeOf.get(f), title: f.title, applicability: f.applicability });
-        for (const s of report.skipped) skipped.push({ code: codeOf.get(s.suggestion), reason: s.reason });
       }
       // Nothing applied: `current` is what the last pass compiled, so its diagnostics stand, as the
       // CLI's do (a fresh compile need not return the same fix objects once a memo has evicted them).
