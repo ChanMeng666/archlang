@@ -282,15 +282,15 @@ function spend(m: GroundMeter, n: number): boolean {
   return true;
 }
 
-const FACTS = new WeakMap<LintContext, StoreyStairs | null>();
+const FACTS = new WeakMap<LintContext["wallSegs"], StoreyStairs | null>();
 
 /**
  * The stair facts of `ctx`'s storey, measured once and shared by the five rules (memoised on the
- * context). `null` when there is no stair, or when measuring the landings would pass
+ * context's segments, which a context spread for a hint keeps). `null` when there is no stair, or when measuring the landings would pass
  * {@link MAX_STAIR_WORK} (the caller files `stair-budget`).
  */
 export function storeyStairs(ctx: LintContext): StoreyStairs | null {
-  if (FACTS.has(ctx)) return FACTS.get(ctx)!;
+  if (FACTS.has(ctx.wallSegs)) return FACTS.get(ctx.wallSegs)!;
   const stairs = ctx.verticals.filter((v): v is RStair => v.kind === "stair");
   let result: StoreyStairs | null = null;
   if (stairs.length > 0) {
@@ -353,7 +353,7 @@ export function storeyStairs(ctx: LintContext): StoreyStairs | null {
       if (!meter.over) result = measured;
     }
   }
-  FACTS.set(ctx, result);
+  FACTS.set(ctx.wallSegs, result);
   return result;
 }
 
@@ -786,30 +786,56 @@ export function flightsShort(
   return "undecided";
 }
 
-/** A flight whose treads are shallower than the ruleset's least going. */
+/** A flight whose treads are shallower than the ruleset asks. */
 export interface TightFlight {
   /** Its number, from 1 in climbing order. */
   flight: number;
   risers: number;
   run: number;
-  /** The run its treads need at the least going. */
+  /** The going each of its treads needs. */
+  going: number;
+  /** The run its treads need at that going. */
   need: number;
+  /** It writes no `risers`: the two treads any flight draws at least do not fit it. */
+  unwritten?: true;
 }
 
 /**
  * The flights of `v` that write more `risers` than their run holds treads of `stairMinGoingMm`
  * (card RM9.501): a count written past that would otherwise clear `W_STAIR_RISER_TOO_HIGH` on treads
- * no foot fits. A flight that writes none is never here: it draws one tread per nominal going, but two at least,
- * so on a very short run those are shallower than the least too, and only the whole climb is judged. Judged
- * under valid limits only ({@link stairLimitsValid}).
+ * no foot fits. Judged under valid limits only ({@link stairLimitsValid}).
  */
 export function tightFlights(v: RStair, rules: StairLimits): TightFlight[] {
   if (!writesRisers(v) || !stairLimitsValid(rules)) return [];
   return flightsOf(v).flatMap((f, i) => {
     if (f._risers === undefined) return [];
     const run = flightRun(f);
-    const need = (f._risers - 1) * rules.stairMinGoingMm;
-    return run + VERTEX_EPS < need ? [{ flight: i + 1, risers: f._risers, run, need }] : [];
+    const going = rules.stairMinGoingMm;
+    const need = (f._risers - 1) * going;
+    return run + VERTEX_EPS < need ? [{ flight: i + 1, risers: f._risers, run, going, need }] : [];
+  });
+}
+
+/**
+ * The flights of a turning stair too steep on their own, although the whole climb passes and
+ * {@link tightFlights} finds none (card RM9.503). Two kinds. One writes `risers` whose treads hold the least going,
+ * but under a pitch cap the riser the storey is climbed on asks a longer one ({@link goingFor}): 2 risers on 220 mm
+ * climb 211 mm at 43.8 degrees. The other writes none and is so short that the two treads any flight draws at
+ * least do not fit it; a longer one draws a tread per nominal going, a count nobody wrote, and is judged only as
+ * part of the climb.
+ */
+export function steepFlights(v: RStair, rise: number, rules: StairLimits): TightFlight[] {
+  if (!isBlockStair(v) || !stairLimitsValid(rules) || !(rise > 0)) return [];
+  const capped = goingFor(rise / drawnRisers(v), rules);
+  return flightsOf(v).flatMap((f, i): TightFlight[] => {
+    const run = flightRun(f);
+    const unwritten = f._risers === undefined;
+    if (unwritten && run + VERTEX_EPS >= 2 * rules.stairMinGoingMm) return [];
+    const treads = unwritten ? drawnTreads(v)[i]! : f._risers! - 1;
+    const going = unwritten ? rules.stairMinGoingMm : capped;
+    const need = treads * going;
+    if (run + VERTEX_EPS >= need) return [];
+    return [{ flight: i + 1, risers: treads + 1, run, going, need, ...(unwritten ? { unwritten } : {}) }];
   });
 }
 
@@ -820,7 +846,8 @@ export function tightFlights(v: RStair, rules: StairLimits): TightFlight[] {
  * with room for them.
  */
 export function leastRun(v: RStair, rise: number, rules: StairLimits, need: RunNeed): number {
-  const tight = tightFlights(v, rules);
+  const own = tightFlights(v, rules);
+  const tight = own.length > 0 ? own : steepFlights(v, rise, rules);
   const roomy = tight.length > 0 ? tight.reduce((n, t) => n + (t.need - t.run), runLength(v)) : 0;
   return Math.max(roomy, runNeeded(v, rise, rules, need));
 }

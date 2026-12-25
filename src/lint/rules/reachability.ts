@@ -31,6 +31,7 @@ import { opensOntoNoFloor } from "../../analyze/connectors.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import type { LintContext, LintRule } from "../context.js";
 import { capFirst } from "../../naming.js";
+import { missedDoorHints } from "../missed-doors.js";
 import { hasWayIn } from "./per-room.js";
 
 export const reachability: LintRule = {
@@ -131,6 +132,7 @@ export const reachability: LintRule = {
             ...at(r),
             message: `${capFirst(nameOf(r, "room"))} can't be reached from the entrance.`,
             hints: [
+              ...missedDoorHints(ctx, r.id),
               ...deadEndHints(r.id),
               "Add a door or cased `opening` linking it (directly or through a hall) to a space that reaches the entrance.",
             ],
