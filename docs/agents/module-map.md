@@ -456,6 +456,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `parser.ts` | Recursive-descent parser: tokens -> PlanNode. Registry-driven element dispatch. | none |
 | `pipeline.ts` | The one `compile()` pipeline: parse → link → resolve → render. | none |
 | `plan-json.ts` | Structured JSON I/O for ArchLang plans — the machine-native channel an LLM uses to author and read a floor plan without touching `.arch` syntax. | none |
+| `plan-units.ts` | Where a length changes unit. In: {@link planLen} takes a millimetre length into a plan's unit, on the unit's lattice; {@link planTol} and {@link planTol2} take a rounding allowance, unrounded. Out: {@link mmOf} and {@link mm2Of} take a… | none |
 | `plugin-shape.ts` | The resolved shape a plugin's result must have when it names a built-in kind (RM9.287, RM-D331). | none |
 | `pure.ts` | `pure(() => value)` returns `value`, built once at module load exactly as written. It marks a top-level constant whose initializer has no effect outside the value it builds, but whose shape a bundler cannot prove that of: a spread… | none |
 | `registry.ts` | Element registry: the single extension point. Each element type is one module exporting an {@link ElementDef}; parse/resolve/render iterate the registry rather than a hard-coded switch. Adding an element = one new module + one `register`… | none |

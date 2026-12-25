@@ -278,6 +278,11 @@ counterexample.
 
 The review cap of two rounds is reached. These items are known and not yet designed:
 
+Items 1 and 5 are answered in [`feet-and-inches-seams.md`](feet-and-inches-seams.md), and item 2 for
+`orient2d`. For the swing test it pins one case (two leaves on one wall line) and a counterexample to
+exactness elsewhere, so that half stays open. Item 4 holds for values on the 1/1024 lattice only;
+halves and quotients stay open.
+
 1. **The static gate's reach.** Inline numeric literals on geometry paths number in the hundreds.
    Before any syntax lands, someone has to decide which of them are lengths and which are counts
    or ratios.
