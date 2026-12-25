@@ -45,7 +45,7 @@ const DESCRIBE = resolve(SRC, "describe/types.ts");
  */
 const SEAM_VALUES: ReadonlyArray<readonly [name: string, module: string]> = [
   ["resolvePlan", "analyze.ts"],
-  ["joinWallSet", "wall-lowering.ts"],
+  ["joinWallSet", "wall-join.ts"],
   ["loopsToPolygons", "geometry/joinery.ts"],
   ["doorSwing", "geometry.ts"],
   ["doorLeaves", "geometry.ts"],

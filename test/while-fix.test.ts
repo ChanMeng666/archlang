@@ -381,7 +381,7 @@ describe("`arch fix` — the one real caller, tiered by applicability", () => {
 
 describe("M-D: formatDiagnostic prints file-carrying diagnostics without a (wrong-file) excerpt", () => {
   it("a diagnostic with `file` gets `--> <file> [start..end]`, no source line, no line/col", async () => {
-    const { formatDiagnostic } = await import("../src/diagnostics.js");
+    const { formatDiagnostic } = await import("../src/diagnostics-format.js");
     const text = formatDiagnostic('plan "main" { units mm }', {
       severity: "warning",
       code: "W_WHILE_DEPRECATED",
