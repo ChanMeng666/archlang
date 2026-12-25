@@ -521,6 +521,9 @@ export function textGuards(ROOT, changed, files, gone = []) {
  *   - Read off a text or a server's answer, each red on #2429 with a green gate (RM9.591): the root's values
  *     (one that `src/ast.ts` exports and `src/index.ts` does not list is declared and undefined), the error
  *     value's tags, and the bytes and the words of the MCP servers.
+ *   - Red on #2428 with a green gate (RM9.591): the two that read each fix site off the text of `src/`
+ *     (`fixable-codes` 40 s, `fix-coverage` 4 s), the one that lists `playground/e2e/` against the shards of
+ *     `ci.yml` (0.1 s), and the hostile inputs over every `describe` fact (20 s).
  */
 export const WAKE_RULES = [
   {
@@ -558,6 +561,21 @@ export const WAKE_RULES = [
     why: "a lint rule",
     touches: (f) => f === "src/lint.ts" || (f.startsWith("src/lint/") && CODE.test(f)),
     tests: ["test/visual.test.ts"],
+  },
+  {
+    why: "where a finding gets its fix",
+    touches: (f) => f === "src/lint.ts" || (f.startsWith("src/lint/rules/") && CODE.test(f)),
+    tests: ["test/fix-coverage.test.ts", "test/fixable-codes.test.ts"],
+  },
+  {
+    why: "a browser test file",
+    touches: (f) => /^(?:playground|docs-site)\/e2e\/.+\.spec\.ts$/.test(f),
+    tests: ["test/e2e-shards.test.ts"],
+  },
+  {
+    why: "what a `describe` fact says",
+    touches: (f) => /^src\/(?:describe|analyze)\//.test(f) && CODE.test(f),
+    tests: ["test/hostile-inputs-facts.test.ts"],
   },
   {
     why: "a stair's reading",
