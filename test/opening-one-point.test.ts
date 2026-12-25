@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { Point } from "../src/ast.js";
+import { doorLeaves } from "../src/geometry.js";
 import { edgeStart } from "../src/geometry/band.js";
 import { compile, describe as describePlan, lint, planToJson } from "../src/index.js";
 import type { RDoor, ROpening, RWindow } from "../src/ir.js";
@@ -151,6 +152,106 @@ describe("an opening beside a curved wall", () => {
         .sort();
     expect(corners(src)).toEqual(corners(same));
     expect(compile(src).svg).toBe(compile(same).svg);
+  });
+});
+
+describe("past a bend of its wall (RM9.520 review)", () => {
+  // Hosted by the first run at (4900,1850), 100 mm past its end; the point on the line is nearer the second.
+  const bent = (at: string, first = "", x = (v: number): number => v): string => `plan "B" {
+  units mm
+  ${first}wall id=w partition thickness 200 { (${x(8000)},2000) (${x(5000)},2000) (${x(3000)},4000) }
+  door id=n at ${at} width 900
+}`;
+  const run = (src: string): [number | undefined, string[]] => {
+    const wall = resolvePlan(src).ir!.walls.find((w) => w.id === "w")!;
+    const alone = joinWallSet([wall], [])!;
+    return [
+      wall.openings[0]!.seg,
+      alone.result.outline.flat().map((e) => `${Math.round(edgeStart(e).x)},${Math.round(edgeStart(e).y)}`),
+    ];
+  };
+  it("the hole is in the run that hosts the symbol", () => {
+    const src = bent("(4900,1850)");
+    near(n(src).at, { x: 4900, y: 2000 });
+    const [seg, corners] = run(src);
+    expect(seg).toBe(0);
+    // The door's right jamb, square across the first run.
+    for (const c of ["5350,1900", "5350,2100"]) expect(corners).toContain(c);
+    const [mSeg, mirrored] = run(bent("(5100,1850)", "", (v) => 10000 - v));
+    expect(mSeg).toBe(0);
+    for (const c of ["4650,1900", "4650,2100"]) expect(mirrored).toContain(c);
+  });
+  it("and so when it is handed there from a demolished wall", () => {
+    const old = "wall id=old partition thickness 100 status demolish { (3000,1850) (8000,1850) }\n  ";
+    const [seg, corners] = run(bent("(4900,1850)", old));
+    expect(seg).toBe(0);
+    for (const c of ["5350,1900", "5350,2100"]) expect(corners).toContain(c);
+  });
+});
+
+describe("the side a door swings to (RM9.520 review)", () => {
+  const house = (y: number, rest: string): string => `plan "H" {
+  units mm
+  wall id=w exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }
+  room id=r at (0,0) size 5000x4000 label "Hall" uses hall
+  door ${rest.startsWith("garage") ? "garage " : ""}id=n at (2500,${y}) width 900 ${rest.replace("garage", "")}
+}`;
+  it("is read where the door stands, for `inward`, `outward`, `into` and a garage door", () => {
+    for (const rest of ["swing inward", "swing outward", "swing into r", "garage"])
+      for (const y of [-250, 250]) {
+        const [off, on] = [house(y, rest), house(0, rest)];
+        expect(codes(off), `${rest} ${y}`).toEqual(codes(on));
+        expect(codes(on)).not.toContain("E_SWING_SIDE");
+        expect((n(off) as RDoor).swing, `${rest} ${y}`).toBe((n(on) as RDoor).swing);
+      }
+    // Past the wall's reach it stands where it was written, and that is where its side is read.
+    expect(codes(house(301, "swing inward"))).toEqual(expect.arrayContaining(["W_DOOR_OFF_WALL", "E_SWING_SIDE"]));
+  });
+  it.each(FRAMES)("on a slanted wall into either room: %s", (_, map) => {
+    const swing = (room: string): string => {
+      const src = slanted(map, `door id=n on mid at 4500 width 1000 swing into ${room}`);
+      expect(codes(src)).not.toContain("W_SWING_ROOM_NOT_ADJACENT");
+      return (n(src) as RDoor).swing;
+    };
+    expect([swing("hall"), swing("back")].sort()).toEqual(["in", "out"]);
+  });
+});
+
+describe("off a curved wall (RM9.520 review)", () => {
+  it("the symbol is drawn at the written point, as beside a straight wall", () => {
+    const layers = { door: "doors", window: "windows", opening: "openings" };
+    for (const kind of KINDS)
+      for (const y of [6600, 7350])
+        near(symbolAt(curved(`${kind} id=n at (3000,${y}) width 1000`), layers[kind]), { x: 3000, y });
+    const src = curved("door id=n at (3000,6600) width 1000");
+    // The leaf hangs on a jamb of that symbol, not on one of the wall's.
+    expect(doorLeaves(n(src) as RDoor)[0]!.hinge.y).toBeCloseTo(6600, 6);
+  });
+});
+
+describe("in a placed part (RM9.520 review)", () => {
+  const body = (kind: string): string => `wall id=mid partition thickness 50 { (0,0) (6000,8000) }
+    ${kind} id=n on mid at 4500 width 1000`;
+  it("stands on its wall's line, turned or mirrored", () => {
+    for (const kind of KINDS)
+      for (const how of ["", "rotate 90", "rotate 180", "mirror x", "rotate 270 mirror y"]) {
+        const src = `plan "P" {
+  units mm
+  grid 500
+  component part() {
+    ${body(kind)}
+  }
+  place part() as p at (20000,20000) ${how}
+}`;
+        expect(compile(src).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+        const el = resolvePlan(src).ir!.elements.find((e): e is Hosted => e.id === "p.n")!;
+        const { a, b } = el.host!;
+        const off = ((b.x - a.x) * (el.at.y - a.y) - (b.y - a.y) * (el.at.x - a.x)) / Math.hypot(b.x - a.x, b.y - a.y);
+        expect(Math.abs(off), how).toBeLessThan(1e-6);
+        expect(Math.hypot(el._written!.x - el.at.x, el._written!.y - el.at.y), how).toBeCloseTo(100, 6);
+        // From the same end of the wall as in the plan itself: (2580,3440) along the 3-4-5 line.
+        expect(Math.hypot(el.at.x - a.x, el.at.y - a.y), how).toBeCloseTo(4300, 6);
+      }
   });
 });
 

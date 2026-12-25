@@ -477,7 +477,8 @@ export interface RDoor extends RBase {
    *  never rendered. */
   _placement?: OpeningPlacement;
   /** The point its statement gives, on the plan's grid, where that is beside the wall's line and `at`
-   *  is on it (`settleOnLine`). Plan JSON writes this one, since it is what reads back unmoved. */
+   *  is on it (`settleOnLine`). Plan JSON writes this one: the one on the line need not be on the grid, and
+   *  would be snapped again when read back. */
   _written?: Point;
   /** A relational opening's placement as written (`between a and b at 800 from end`, `on
    *  r.top at center`), in the frame it is written in: `describe()`, hints and Plan JSON quote
@@ -551,7 +552,8 @@ export interface RWindow extends RBase {
   /** `attached` vs `absolute` — see {@link RDoor._placement}. */
   _placement?: OpeningPlacement;
   /** The point its statement gives, on the plan's grid, where that is beside the wall's line and `at`
-   *  is on it (`settleOnLine`). Plan JSON writes this one, since it is what reads back unmoved. */
+   *  is on it (`settleOnLine`). Plan JSON writes this one: the one on the line need not be on the grid, and
+   *  would be snapped again when read back. */
   _written?: Point;
   /** See {@link RDoor._relation}. */
   _relation?: OpeningRelation;
@@ -586,7 +588,8 @@ export interface ROpening extends RBase {
   /** `attached` vs `absolute` — see {@link RDoor._placement}. */
   _placement?: OpeningPlacement;
   /** The point its statement gives, on the plan's grid, where that is beside the wall's line and `at`
-   *  is on it (`settleOnLine`). Plan JSON writes this one, since it is what reads back unmoved. */
+   *  is on it (`settleOnLine`). Plan JSON writes this one: the one on the line need not be on the grid, and
+   *  would be snapped again when read back. */
   _written?: Point;
   /** See {@link RDoor._relation}. */
   _relation?: OpeningRelation;

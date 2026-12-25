@@ -10,7 +10,7 @@
  * (`MAX_ELEMENTS`, `E_ELEMENT_LIMIT`), before anything is derived.
  */
 
-import type { AstElement, DoorNode, FurnitureNode, OpeningNode, Point, WindowNode } from "../ast.js";
+import type { AstElement, DoorNode, FurnitureNode, OpeningNode, WindowNode } from "../ast.js";
 import type { Frame } from "../frame.js";
 import { composeFrame, nsId, type TransformRefusal } from "../frame.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
@@ -18,7 +18,7 @@ import { fmt3 } from "../num-format.js";
 import type { Registry } from "../registry.js";
 import type { WallSegment } from "../geometry.js";
 import { distPointToWallSegment, onWallReach, segmentsOfWall } from "../geometry.js";
-import { ON_LINE_MM, openingOnLine } from "../geometry/band.js";
+import { ON_LINE_MM, openingOnLine, settledPoint } from "../geometry/band.js";
 import type { RWall, RRoom, RDoor, RWindow, ROpening, ResolvedElement, ResolvedPlan } from "./types.js";
 import type { Entry, ElementBudget } from "./expand.js";
 import { MAX_ELEMENTS, stampProvenance } from "./expand.js";
@@ -440,6 +440,7 @@ export function afterDemolition(
     const on = openingOnLine(written, seg);
     const { _written: _, ...rest } = o;
     const place = on ? { at: on, _written: written } : { at: written };
+    const stands = { ...rest, ...place, host: seg } as RDoor | RWindow | ROpening;
     copy.openings.push({
       at: place.at,
       width: o.width,
@@ -447,9 +448,10 @@ export function afterDemolition(
       ownerId: o.id,
       sill: o.kind === "opening" ? 0 : (o.sill ?? 0),
       head: o.head,
+      ...hostedSegment(stands, target),
     });
     copies.set(target, copy);
-    moved.set(el, { ...rest, ...place, host: seg } as RDoor | RWindow | ROpening);
+    moved.set(el, stands);
   }
   const after = (e: ResolvedElement): ResolvedElement =>
     moved.get(e) ?? (e.kind === "wall" ? (copies.get(e as RWall) ?? e) : e);
@@ -508,7 +510,8 @@ export function settleOnLine(
 ): void {
   for (const [i, el] of elements.entries()) {
     if ((el.kind !== "door" && el.kind !== "window" && el.kind !== "opening") || !el.host) continue;
-    const at = settledAt(el, el.at, el.host);
+    const named = el._placement !== undefined && el._placement !== "absolute";
+    const at = settledPoint(el.at, el.host, named);
     if (!at) continue;
     const own = thawed(el);
     own._written = el.at;
@@ -517,13 +520,6 @@ export function settleOnLine(
     elements[i] = own;
     copied(el, own);
   }
-}
-
-/** The point {@link settleOnLine} gives `el`, written at `from`, on `host`; `null` where it stays there. */
-function settledAt(el: RDoor | RWindow | ROpening, from: Point, host: WallSegment): Point | null {
-  const named = el._placement !== undefined && el._placement !== "absolute";
-  if (!named && distPointToWallSegment(from, host) > onWallReach(host.thickness)) return null;
-  return openingOnLine(from, host);
 }
 
 export function registerOpenings(elements: ResolvedElement[], walls: RWall[]): void {
@@ -556,13 +552,13 @@ export function registerOpenings(elements: ResolvedElement[], walls: RWall[]): v
 }
 
 /**
- * The segment an opening hosted by its statement (`on <wall> at …`, `between A and B`) cuts, when its
- * point no longer says so: past an end of the segment it can stand nearer another one, or off them all
- * (card RM8.8d).
+ * The segment an opening cuts, when its point no longer says so: hosted by its statement (`on <wall> at …`,
+ * `between A and B`), or put on the line from a point beside it ({@link settleOnLine}), it can stand past an
+ * end of its segment and nearer another one, or off them all (cards RM8.8d, RM9.520).
  */
 function hostedSegment(el: RDoor | RWindow | ROpening, wall: RWall): { seg: number } | undefined {
   const host = el.host;
-  if (!host || !el._placement || el._placement === "absolute") return undefined;
+  if (!host || ((el._placement ?? "absolute") === "absolute" && !el._written)) return undefined;
   const d = distPointToWallSegment(el.at, host);
   if (d <= ON_LINE_MM) return undefined;
   const segs = segmentsOfWall(wall);

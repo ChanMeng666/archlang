@@ -941,6 +941,16 @@ export function openingOnLine(at: Point, host: { a: Point; b: Point; arc?: Arc }
   return Math.abs(off) > ON_LINE_MM ? { x: at.x - n.x * off, y: at.y - n.y * off } : null;
 }
 
+/**
+ * {@link openingOnLine} for an opening as its statement places it; `null` where it stays at `from`. `named`
+ * is one its statement hosts (`on <wall> at …`, `between A and B`): it goes to the line from any distance,
+ * as its cut does, and one written `at (x,y)` only from within {@link onWallReach}.
+ */
+export function settledPoint(from: Point, host: WallSegment, named: boolean): Point | null {
+  if (!named && distPointToWallSegment(from, host) > onWallReach(host.thickness)) return null;
+  return openingOnLine(from, host);
+}
+
 /** What {@link openingCut} needs of a resolved opening. */
 export interface CutOpening {
   at: Point;
