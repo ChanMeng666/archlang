@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A room with a very large outline no longer makes `describe` throw (card RM9.508). A room of 299,997 points raised a `RangeError` in Node, because its corners were passed to `Math.min` as separate arguments; it now describes, lints and exports. No other list in the compiler is passed that way any more, and a test keeps it so. No output changes.
+- Four corner cases of tight walls (card RM9.514). A stepped chimney whose wall writes one point several times has its footprint counted once, so `describe --facts woflv` withholds the room's area where the footprint is under 0.1 m². A small stepped ring is held to the 0.005 m² floor threshold by its footprint, where the overlap of its own outline was taken off twice. Up to 32 corners on one side of a wall where very short straights turn back on themselves keep their solid, where a small hole was drawn. Two near-full circles in a row are drawn the same from either end. No example's drawing changes.
+
 ## [1.76.0] - 2026-12-25
 
 **Highlights**

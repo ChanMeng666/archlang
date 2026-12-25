@@ -101,6 +101,7 @@ import { sourceConflicts } from "./repair.js";
 import { type EdgeLine, extremeRuns, rectilinear, rectInRing, ringParts, runRect } from "./room-tiling.js";
 import { piecesOf, verticalsOf } from "./vertical.js";
 import { kindsWith } from "./elements/facets.js";
+import { maxOf, pushAll } from "./many.js";
 
 // ---------------------------------------------------------------------------
 // the table
@@ -219,22 +220,22 @@ const RULESETS = [
     .map(([, p]) => ({ ...DEFAULT_RULESET, ...p })),
 ];
 /** How deep a door's clear approach is kept, each side of its wall. */
-const LANDING_MM = Math.max(...RULESETS.map((r) => r.doorwayLandingMm));
+const LANDING_MM = maxOf(RULESETS.map((r) => r.doorwayLandingMm));
 /** How deep the clear floor inside an exterior exit is kept, push side and pull side
  *  (`W_EXIT_APPROACH_BLOCKED`, PS2.69); null when no gated ruleset reads it. */
 const EXIT_PUSH = RULESETS.map((r) => r.exitApproachMm).filter((n): n is number => n !== null);
 const EXIT_MM: { push: number; pull: number } | null = EXIT_PUSH.length
   ? {
-      push: Math.max(...EXIT_PUSH),
-      pull: Math.max(
-        ...RULESETS.flatMap((r) => (r.exitApproachMm === null ? [] : [r.exitApproachPullMm ?? r.exitApproachMm])),
+      push: maxOf(EXIT_PUSH),
+      pull: maxOf(
+        RULESETS.flatMap((r) => (r.exitApproachMm === null ? [] : [r.exitApproachPullMm ?? r.exitApproachMm])),
       ),
     }
   : null;
 /** How far off a door's swing a piece is kept. */
-const SWING_MM = Math.max(...RULESETS.map((r) => r.swingClearanceMm));
+const SWING_MM = maxOf(RULESETS.map((r) => r.swingClearanceMm));
 /** How far a WC's centreline stands off a side face when it is placed at a corner. */
-const WC_SIDE_MM = Math.max(...RULESETS.map((r) => r.wcSideClearanceMm ?? 0));
+const WC_SIDE_MM = maxOf(RULESETS.map((r) => r.wcSideClearanceMm ?? 0));
 /** How far off a room edge an opening's point may sit and still be on that edge. */
 const ON_EDGE_MM = 200;
 /** How far off a wall a `centre` piece stands when the middle of the room is not free. */
@@ -475,7 +476,7 @@ export function furnishStage(
         [NAMED_NOT_GATED],
       );
     conflicts = new Set(sourceConflicts(out, env).conflicts.keys());
-    run.lines.push(...texts);
+    pushAll(run.lines, texts);
     const level = levelOf.get(room);
     for (const text of texts)
       changes.push({
@@ -815,7 +816,7 @@ export function furnishStage(
               }
             }
             if (done === null) return null;
-            got.push(...done);
+            pushAll(got, done);
           }
           return complete(got, true);
         };
@@ -858,7 +859,7 @@ export function furnishStage(
           }
         }
         if (missing) absent.push({ use: g.use, item: missing, codes: null });
-        else first.push(...mine);
+        else pushAll(first, mine);
       }
       if (first.length === 0) {
         if (together()) return;
@@ -911,7 +912,7 @@ export function furnishStage(
           }
         }
         if (failed) dropped.push({ use: g.use, item: failed, codes: why });
-        else kept.push(...mine);
+        else pushAll(kept, mine);
       }
       if (kept.length === 0) {
         if (together()) return;
@@ -974,7 +975,7 @@ export function furnishStage(
     }
   }
   // The stage's own notes, in storey and room order (a room keeps its place from its first judgement).
-  for (const n of notesOf.values()) unresolved.push(...n);
+  for (const n of notesOf.values()) pushAll(unresolved, n);
 
   const written = runs.filter((r) => r.lines.length > 0);
   if (written.length === 0) return none(reported(), checks, rooms);
@@ -1633,7 +1634,7 @@ class Site {
           }
           if (mate && spills(item, category)) {
             // Every place beside the run first (under a window included), then any wall.
-            out.push(...here.splice(0), ...late.splice(0));
+            pushAll(out, [...here.splice(0), ...late.splice(0)]);
           }
           if (!mate || spills(item, category)) {
             const at = (e: Edge, slot: 0 | 1 | 2): void => {
@@ -1655,7 +1656,7 @@ class Site {
               for (const slot of detail.middle ? ([0, 2] as const) : ([0, 2, 1] as const)) at(e, slot);
           }
         }
-        out.push(...here, ...late);
+        pushAll(out, [...here, ...late]);
       }
     }
     if (after.length === 0 && prefer.length === 0) return out;

@@ -51,6 +51,7 @@ import {
   roundedRectPath,
   shortSide,
 } from "./glyph-lib.js";
+import { spliceAll } from "../many.js";
 
 /** Mattress aspect (`w / h`) at or above which the bed gets two pillows. See the header. */
 const PILLOW_TWO_ASPECT = 0.6;
@@ -336,7 +337,7 @@ export function drawCrib(r: Rect, g: GlyphCtx): SceneNode[] {
     // The two top corners always fit. After the top, right corner and right side,
     // bow the lower edge towards the foot, keeping the seam on both rails.
     const seam = band.y + band.h;
-    fold.edges.splice(3, 1, ...bulgeArc({ x: band.x + band.w, y: seam }, { x: band.x, y: seam }, rise));
+    spliceAll(fold.edges, 3, 1, bulgeArc({ x: band.x + band.w, y: seam }, { x: band.x, y: seam }, rise));
   }
   g.path(fold, g.blank, "extraThin");
   const horizontal = r.w >= r.h;

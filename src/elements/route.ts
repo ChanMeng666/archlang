@@ -54,6 +54,7 @@ import { failExpected } from "../clause-order.js";
 import type { Span } from "../diagnostics.js";
 import { fmt3 } from "../num-format.js";
 import { inkWidth } from "../text-metrics.js";
+import { pushAll } from "../many.js";
 
 /** How one route kind draws: its pen, its dash, whether it carries arrows, and its CAD layer. */
 export interface RouteStyle {
@@ -379,7 +380,7 @@ export const route: ElementDef = {
     const layerName = ROUTE_STYLES[r.routeKind].layer;
     const nodes: SceneNode[] = [];
     for (let i = 0; i + 1 < r.points.length; i++) {
-      nodes.push(...routeSegmentNodes(r.routeKind, r.points[i]!, r.points[i + 1]!, theme, sizes));
+      pushAll(nodes, routeSegmentNodes(r.routeKind, r.points[i]!, r.points[i + 1]!, theme, sizes));
     }
     const label = routeLabelPrim(r, sizes);
     // `marginInk`: the label can run past the points that bound the drawing, so the page grows to it.

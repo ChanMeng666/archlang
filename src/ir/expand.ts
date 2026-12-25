@@ -42,6 +42,7 @@ import {
 } from "../expr.js";
 import { expandKeep, type KeepPlace, type KeepSink } from "../keep.js";
 import type { RZone, ResolvedElement } from "./types.js";
+import { pushAll } from "../many.js";
 
 /** Max component-instantiation nesting depth before bailing out. */
 const MAX_DEPTH = 64;
@@ -507,8 +508,9 @@ function expandScopeFrame(
         // splices its body into the caller verbatim, so it pushes no zone segment. Only
         // its statements' spans differ — they belong to the file the component was
         // WRITTEN in, which is what the `file` swap records.
-        out.push(
-          ...expandScope(
+        pushAll(
+          out,
+          expandScope(
             comp.body,
             childScope,
             global,
@@ -554,8 +556,9 @@ function expandScopeFrame(
         // west` all work with no second declaration. (A bare call pushes nothing — it is
         // a macro, not a thing.) An explicit `zone` around a `place` still nests, so the
         // instance's path is `<outer>.<instance>`.
-        out.push(
-          ...expandScope(
+        pushAll(
+          out,
+          expandScope(
             comp.body,
             childScope,
             global,
@@ -606,7 +609,7 @@ function expandScopeFrame(
           chargeSteps(1);
           const child = new Scope(scope);
           child.vars.set(stmt.varName, item);
-          out.push(...expandScope(stmt.body, child, global, components, diagnostics, depth, ectx, zone));
+          pushAll(out, expandScope(stmt.body, child, global, components, diagnostics, depth, ectx, zone));
         }
         break;
       }
@@ -620,7 +623,7 @@ function expandScopeFrame(
         const cond = asBool(cv, diag, exprSpan(stmt.cond));
         const branch = cond ? stmt.then : stmt.else;
         if (branch) {
-          out.push(...expandScope(branch, new Scope(scope), global, components, diagnostics, depth, ectx, zone));
+          pushAll(out, expandScope(branch, new Scope(scope), global, components, diagnostics, depth, ectx, zone));
         }
         break;
       }
@@ -642,7 +645,7 @@ function expandScopeFrame(
             });
             break;
           }
-          out.push(...expandScope(stmt.body, new Scope(scope), global, components, diagnostics, depth, ectx, zone));
+          pushAll(out, expandScope(stmt.body, new Scope(scope), global, components, diagnostics, depth, ectx, zone));
           // Recorded on every completed iteration, not just the first — a Set, so it
           // costs nothing beyond the first — because this only needs to answer "did it
           // run >= 1 time", which is exactly what reaching here at all proves.
@@ -682,8 +685,9 @@ function expandScopeFrame(
         // The body is expanded against the *same* Scope, so a `let`/`set` written inside a
         // zone behaves exactly as it would with the braces deleted — that is what makes
         // the byte-identity law (`test/zones.test.ts`) total rather than approximate.
-        out.push(
-          ...expandScope(
+        pushAll(
+          out,
+          expandScope(
             stmt.body,
             scope,
             global,

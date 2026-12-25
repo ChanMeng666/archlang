@@ -54,6 +54,7 @@ import { circleCircle, lineCircleParams, meetLines, reverseArc } from "../geomet
 import { distPointToSegment } from "../geometry/polygon.js";
 import { boxesMeet, lineBox } from "./net-area.js";
 import type { FacePiece } from "./wall-faces.js";
+import { pushAll } from "../many.js";
 
 /**
  * How far inside the clearance a boundary may come and the circle still count (mm): a micron,
@@ -313,7 +314,7 @@ export function holdsCircle(
         const m = meetLines(f.p, f.d, g.p, g.d);
         if (m) candidates.push(m);
       } else if (f.t === "circle" && g.t === "circle") {
-        candidates.push(...circleCircle(f.c, f.r, g.c, g.r));
+        pushAll(candidates, circleCircle(f.c, f.r, g.c, g.r));
       } else {
         const [ln, ci] = f.t === "line" ? [f, g as Offset & { t: "circle" }] : [g as Offset & { t: "line" }, f];
         for (const s of lineCircleParams(ln.p, ln.d, ci.c, ci.r))
