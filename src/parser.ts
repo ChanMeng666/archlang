@@ -655,9 +655,7 @@ class Parser {
     // A roof's plane clauses are read only on a `roof` line: elsewhere `sloped` is not rewritten to `slope`. So
     // are the words of a surface's `steps` on an `outdoor` line. `turn` belongs in a `stair` block, which reports
     // its own words, so it is offered nowhere here.
-    let k = this.pos - 1;
-    while (k > 0 && this.toks[k - 1]!.line === t.line) k--;
-    const lead = this.toks[k]!.value;
+    const { lead } = this;
     const elsewhere: readonly string[] = [
       ...(lead === "roof" ? [] : ROOF_CLAUSE_WORDS),
       ...(lead === "outdoor" ? [] : OUTDOOR_STEPS_WORDS),
@@ -670,6 +668,11 @@ class Parser {
       ...this.statementWords(scope),
     ];
   }
+
+  /** The word that began the statement last read in the block at the cursor (RM9.136), empty where the
+   *  block has none yet. A line can hold several statements (`level 1 { roof … }`), and a statement
+   *  several lines, so the first word of a line says neither. */
+  private lead = "";
 
   /** Whether a diagnostic reported now is kept ({@link report}'s own test). */
   private reportable(): boolean {
@@ -1052,6 +1055,8 @@ class Parser {
         } else {
           throw e;
         }
+      } finally {
+        this.lead = t.value;
       }
     }
     // A missing closing brace is reported but the partial plan is still returned.
@@ -2781,6 +2786,7 @@ class Parser {
 
   private parseBlockBodyInner(components: Map<string, ComponentDef>, selfName?: string): Statement[] {
     this.eat("lcurly");
+    this.lead = "";
     const body: Statement[] = [];
     while (!this.isType("rcurly") && !this.isType("eof")) {
       const stmtTok = this.peek();
@@ -2800,6 +2806,8 @@ class Parser {
         } else {
           throw e;
         }
+      } finally {
+        this.lead = stmtTok.value;
       }
     }
     // A block still open at end of input keeps what it parsed: the missing `}` is

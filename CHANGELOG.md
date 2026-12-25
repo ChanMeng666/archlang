@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A misspelt clause word of a `roof` gets its did-you-mean hint and fix wherever the roof is written: inside a one-line block (`level 1 "G" { roof … ceilng 800 }`), after another statement on its line, or with its outline wrapped onto a second line (card RM9.136). Another statement after a roof on the same line is no longer offered roof words.
+
 ## [1.76.0] - 2026-12-25
 
 **Highlights**
