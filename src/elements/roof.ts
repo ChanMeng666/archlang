@@ -102,7 +102,7 @@ import { atDblDig, fmtMessage } from "../num-format.js";
 import { dashedPattern } from "./glyph-lib.js";
 import { ROOF_CLAUSE_WORDS, ROOF_EDGE_WORDS, type RoofEdgeWord } from "../grammar/tokens.js";
 import { resolveDormers, transformDormer } from "./roof-dormers.js";
-import { canonicalHips, deriveEdgeFaces, wallCorners, type EdgeFace, type WallRuns } from "./roof-edges.js";
+import { canonicalHips, deriveEdgeFaces, ringTurns, wallCorners, type EdgeFace, type WallRuns } from "./roof-edges.js";
 import { parseWallStatus } from "./wall.js";
 import { maxOf, minOf, pushAll } from "../many.js";
 
@@ -383,10 +383,19 @@ function planesOf(
       if (corners.points.length !== wall.points.length) {
         wall = { ...wall, points: corners.points };
         words = corners.words;
+        chargeSteps(wall.points.length);
         v = offsetRingOutward(wall.points, wall.thickness / 2 + overhang, true);
       }
     }
-    const result = deriveEdgeFaces(v, words, wall && offsetRingOutward(wall.points, wall.thickness / 2, true), runs);
+    // The support ring is one more pass over the wall's points, charged like the outline's own offset.
+    if (wall) chargeSteps(wall.points.length);
+    const result = deriveEdgeFaces(
+      v,
+      words,
+      wall && offsetRingOutward(wall.points, wall.thickness / 2, true),
+      runs,
+      wall ? undefined : ringTurns(v),
+    );
     if ("refused" in result) return refuse(result.refused);
     hips = result.hips;
     const ridge = result.faces.length === 2 && result.faces[0]!.ridge;
