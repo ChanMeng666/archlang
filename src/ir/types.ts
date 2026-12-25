@@ -1043,11 +1043,11 @@ export interface RFence extends RBase {
  */
 export interface RRoofWindow extends RBase {
   kind: "roof_window";
-  /** The centre in plan, mm, as written. */
+  /** The centre in plan, mm, snapped to the plan's `grid`. */
   at: Point;
-  /** Along the plane's level line, mm. */
+  /** Along the plane's level line, mm, snapped to the plan's `grid`. */
   width: number;
-  /** Up the slope, true length in the plane, mm. */
+  /** Up the slope, true length in the plane, mm: never snapped. */
   length: number;
   /** The host roof's id. */
   roof: string;

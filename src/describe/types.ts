@@ -579,18 +579,18 @@ export interface RouteSummary {
 }
 
 /**
- * One `roof_window` (RM9.146): its host roof, its centre and size as written, and, behind the heights
+ * One `roof_window` (RM9.146): its host roof, its centre and size as resolved, and, behind the heights
  * gate a door's `head` uses, its sill and head: the plane's height at its lower and upper edge.
  */
 export interface RoofWindowSummary {
   id: string;
   /** The host roof's id. */
   roof: string;
-  /** The centre in plan, mm, as written. */
+  /** The centre in plan, mm, snapped to the plan's `grid`. */
   at: { x: number; y: number };
-  /** Along the plane's level line, mm. */
+  /** Along the plane's level line, mm, snapped to the plan's `grid`. */
   width: number;
-  /** Up the slope, true length in the plane, mm. */
+  /** Up the slope, true length in the plane, mm: never snapped. */
   length: number;
   /** mm above the storey's finished floor; present when the plan authors heights. */
   sill?: number;

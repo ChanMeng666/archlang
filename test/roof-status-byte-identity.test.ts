@@ -8,6 +8,8 @@
  * branch is based on) with that tree extracted by `git archive` and this suite's own digest body
  * (`test/helpers/byte-identity-digest.ts`) run against it: all 57 digests identical with the branch. The 58th,
  * `measured-living-room`, and the two inline plans were measured the same way at `c53a24b53`.
+ * RM9.276 re-pinned one inline plan, `refused: under two roofs, under none`: only the sentence of its
+ * `E_ROOF_WINDOW_HOST` changed, and the old sentence put back gives the old digest.
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  */
 
@@ -125,7 +127,7 @@ const WINDOWS: [string, string, string][] = [
   ],
   [
     "refused: under two roofs, under none",
-    "c56333a5c5fc1e5f523c5afb7c2ac45a1ad6369a2dc583093b516f612f0cdd33",
+    "e590a93a44715fd82f1395481e4c011bcce4773cb43686e291ce3cbafa344dea",
     "  roof_window at (7000,1200) width 680 length 980\n  roof_window at (2000,9000) width 680 length 980",
   ],
 ];

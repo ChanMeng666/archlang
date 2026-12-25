@@ -3406,7 +3406,13 @@ with planes, the window is refused with
 footprint has to lie within one face of that roof: across a ridge, a hip or a valley, or past
 the roof's outline, the window is refused with
 [`E_ROOF_WINDOW_FACE`](error-codes.md#e_roof_window_face), as is a `width` or `length` of
-zero or less. A refused window draws nothing. A `roof_window` belongs to its storey; inside a
+zero or less. A refused window draws nothing. The roof belongs to the same plan or placed
+file as the window: a window in a `place`d file does not sit in the plan's own roof, the plan's window
+does not sit in the file's, nor one placed copy's in another copy's. A file called without `place`
+(`m()`) is part of the plan. The words
+`roof` and `status` are read only on the line of the word before them. There, `roof` always takes the next word
+as a roof's id, so a `roof overhang …` or `roof polygon …` statement starts a line of its own; a
+`roof` left at the end of the line takes the first word of the next. A `roof_window` belongs to its storey; inside a
 `component` it is refused as a roof is ([`E_ROOF_PLACEMENT`](error-codes.md#e_roof_placement)),
 and a placed whole-file import carries it, turned and mirrored with the rest.
 
