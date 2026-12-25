@@ -42,6 +42,7 @@ import { inRing } from "../walls/ownership.js";
 import { type Band, type Look, toView, type View, viewLooks } from "./envelope.js";
 import { FAULT_ZH } from "./foot.js";
 import type { LineKind, SameArc, ViewLine } from "./lines.js";
+import { cutLining, type Lined } from "./lining.js";
 import { sectionView, standsOn, windowsIn, withDetails, withRoofs } from "./view.js";
 
 export type SheetSide = "top" | "right" | "bottom" | "left";
@@ -881,6 +882,40 @@ function curvedSeam(
   };
 }
 
+/** The linings of the roofs drawn, storey by storey, as the core leaves them at a wing's roof and round a dormer. */
+function linedStoreys(scene: Scene3D, storeys: readonly Storey[], of: CollectedMesh, rows: readonly Assumption[]) {
+  const { roofValleys, dormeredSurfaces } = core as Partial<typeof core>;
+  const left = new Set(rows.flatMap((a) => (a.rule === SLOPED_ROOF_RULE ? [`${a.id}\n${a.field}`] : [])));
+  return scene.levels.flatMap((level, i): Lined[] => {
+    const ir = storeys.find((s) => s.level === level.level)?.ir;
+    const roofs = (ir?.elements ?? []).filter(
+      (r): r is core.RRoof =>
+        r.kind === "roof" &&
+        (r.surfaces ?? []).some((s) => s.kind === "ceiling") &&
+        level.roofs.some((o) => o.id === r.id && o.planes) &&
+        !left.has(`${r.id}\nplanes(L${level.level})`),
+    );
+    if (!ir || roofs.length === 0) return [];
+    const joined = roofValleys?.(ir).surfaces;
+    const linings = new Map(
+      roofs.map((r) => {
+        const own = joined?.get(r) ?? r.surfaces ?? [];
+        return [r.id, ((r.dormers && dormeredSurfaces?.(r, own)) || own).filter((s) => s.kind === "ceiling")] as const;
+      }),
+    );
+    const over = scene.levels[i + 1];
+    const feet = over ? of.solids.flatMap((s) => (s.kind === "slab" && s.level === over.level ? [s.z0] : [])) : [];
+    return [
+      {
+        level,
+        linings,
+        voids: over?.voids ?? [],
+        ...(feet.length > 0 ? { slabFoot: feet.reduce((a, b) => Math.min(a, b)) } : {}),
+      },
+    ];
+  });
+}
+
 /** The plan in `source` drawn as `ask` says, or the reason it is not. */
 export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): DrawResult {
   if (ask.kind === "roof-plan") return drawRoofPlan(source, opts);
@@ -974,6 +1009,66 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
     notes.unshift({
       zh: "本视图中倾斜的部分太多，坡屋面未画。",
       en: "This view has too many sloping parts for its pitched roofs to be drawn.",
+    });
+  }
+  // A section draws the lining the plan declares under a pitched roof, which the preview does not show (card RM9.315).
+  const lined = section && roofsDrawn ? linedStoreys(scene, storeys, shownOf, rows) : [];
+  let read = looks + seams;
+  const lining =
+    lined.length > 0
+      ? cutLining(lined, toView(view), bands, windowsIn(shownOf.solids), (n) => {
+          read += n;
+          return read <= MAX_VIEW_LOOKS;
+        })
+      : undefined;
+  if (lined.length > 0 && !lining) {
+    rows.push({
+      kind: "view",
+      field: "roof_lining",
+      value: { omitted: "too many parts", limit: MAX_VIEW_LOOKS },
+      provenance: "derived",
+      rule: "section-roof-lining-over-limit",
+    });
+    notes.push({
+      zh: "本视图中的部分太多，屋面内衬未画。",
+      en: "This view has too many parts for the roof lining to be drawn.",
+    });
+  }
+  if (lining && lining.roofs.size > 0) {
+    // The preview's own row says the lining is not shown: not so on this sheet.
+    const told = new Set([...lining.roofs].map((r) => r.slice(r.indexOf("/") + 1)));
+    rows = rows.filter((r) => r.rule !== "roof-lining-not-shown" || !told.has(r.id ?? ""));
+    rows.push({
+      kind: "view",
+      field: "roof_lining",
+      value: { drawn: "one line, no thickness", roofs: [...lining.roofs] },
+      provenance: "authored",
+      rule: "section-roof-lining-line",
+    });
+    notes.push({
+      zh: "屋面内衬按平面图写的高度画成一条细线，不表示厚度。",
+      en: "The roof lining is one thin line at the height the plan writes; its thickness is not shown.",
+    });
+  }
+  if (lining && lining.barred.size > 0)
+    rows.push({
+      kind: "view",
+      field: "roof_window_reveal",
+      value: { omitted: "a floor or a wall stands between the window and the lining", windows: [...lining.barred] },
+      provenance: "derived",
+      rule: "section-roof-window-reveal-barred",
+    });
+  if (lining && lining.windows.size > 0) {
+    rows.push({
+      kind: "view",
+      field: "roof_window_reveal",
+      value: { sides: "square to the slope", windows: [...lining.windows] },
+      provenance: "default",
+      rule: "section-roof-window-reveal-default",
+    });
+    notes.push({
+      zh: "屋面窗的洞壁假定垂直于屋面。",
+      en: "The sides of a roof window's opening are assumed square to the slope.",
     });
   }
   // What is round the roofs is named by the notes, one kind at a time; the reason is the same for all of it.
@@ -1153,6 +1248,16 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
         // Not filled, and in the thin pen: a frame is thinner on the sheet than two heavy lines.
         drawn(PEN_OF.edge, "cut-secondary", (l) => l.kind === "cut" && l.cls !== "structure"),
         drawn(PEN_OF.cut, "cut", (l) => l.kind === "cut" && l.cls === "structure"),
+        ...(lining && lining.lines.length > 0
+          ? [
+              {
+                t: "lines",
+                pen: PEN_OF.edge,
+                name: "lining",
+                segs: lining.lines.map(([a, b, c, d]): Seg => [x(a), y(b), x(c), y(d)]),
+              } satisfies Mark,
+            ]
+          : []),
       ],
     },
     { name: "ground", marks: laid.ground },
