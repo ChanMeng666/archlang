@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { compile } from "../src/index.js";
+import { astToJson, compile, parse } from "../src/index.js";
 import type { World } from "../src/world.js";
 
 const WORDS = ["eaves", "ceiling", "slope", "flat", "verge"];
@@ -36,7 +36,7 @@ describe("W_ROOF_WORD_PLACED", () => {
       severity: "warning",
       message: '`eaves (…)` after a roof places the component "eaves"; the roof has no `eaves` from it',
       hints: [
-        "for the roof's clause, write the value without parentheses: `eaves 1200 + 300`",
+        "for the roof's clause, write `eaves 1200 + 300` without parentheses, right after the pitch, in the order `eaves`, `ceiling`, `slope`, `flat` (the last two need a `ceiling`)",
         "to place the component, call it on a line of its own",
       ],
     });
@@ -47,7 +47,7 @@ describe("W_ROOF_WORD_PLACED", () => {
     for (const w of WORDS) expect(raised(plan(`${ROOF} ${w} (400)`)), w).toHaveLength(1);
     const src = plan(`${ROOF} eaves (1200) ceiling (1400) flat (2000)`);
     expect(raised(src).map((d) => d.message.split(" ")[0])).toEqual(["`eaves", "`ceiling", "`flat"]);
-    expect(raised(src)[2]!.hints![0]).toContain("`flat 2000`, after a `ceiling <mm>`");
+    expect(raised(src)[2]!.hints![0]).toContain("`flat 2000` without parentheses, right after the pitch");
   });
 
   it("following each hint clears it: the clauses written as quoted, or the calls on lines of their own", () => {
@@ -58,6 +58,37 @@ describe("W_ROOF_WORD_PLACED", () => {
     expect(fixed).toContain("eaves 1200 + 300 ceiling 1400 flat 2000");
     expect(all(fixed).map((d) => d.code)).toEqual([]);
     expect(all(plan(`${ROOF}\n    eaves (1200)\n    ceiling (1400)`)).map((d) => d.code)).toEqual([]);
+  });
+
+  it("the place each hint gives parses: `verge` after the overhang, the others in the clauses' order", () => {
+    const quoted = (line: string): string => /`([^`]+)`/.exec(raised(plan(line))[0]!.hints![0]!)![1]!;
+    const codes = (line: string): (string | undefined)[] => all(plan(line)).map((d) => d.code);
+    const verge = quoted(`${ROOF} verge (400)`);
+    expect(verge).toBe("verge 400");
+    expect(raised(plan(`${ROOF} verge (400)`))[0]!.hints![0]).toContain("right after `roof overhang <mm>`");
+    expect(codes(`roof overhang 300 ${verge} ridge x pitch 35`)).toEqual([]);
+    expect(codes(`${ROOF} ${verge}`)).not.toEqual([]);
+    const eaves = quoted(`${ROOF} ceiling 1100 eaves (1200)`);
+    expect(codes(`${ROOF} ${eaves} ceiling 1100`)).toEqual([]);
+    expect(codes(`${ROOF} ceiling 1100 ${eaves}`)).not.toEqual([]);
+    const flat = quoted(`${ROOF} flat (2000)`);
+    expect(codes(`${ROOF} ceiling 1400 ${flat}`)).toEqual([]);
+  });
+
+  it("quotes the value alone, and no value that would read as a call again or runs over two lines", () => {
+    const hint = (value: string): string => raised(plan(`${ROOF} eaves (${value})`))[0]!.hints![0]!;
+    expect(hint("1200,")).toContain("`eaves 1200`");
+    expect(hint(" 1200 ")).toContain("`eaves 1200`");
+    expect(hint("(1000 + 200) + 300")).toContain("`eaves <value>`");
+    expect(hint("1200 +\n 300")).toContain("`eaves <value>`");
+  });
+
+  it("the AST's JSON is without the clause, whatever components the plan has", () => {
+    for (const head of [COMPONENTS, ""]) {
+      const json = JSON.stringify(astToJson(parse(plan(`${ROOF} eaves (1200)`, head)).plan!));
+      expect(json).toContain('"instance"');
+      expect(json).not.toMatch(/roofClause|"eaves 1200"/);
+    }
   });
 
   it("says nothing of a call off the roof's line, before the roof, after another statement or with another count of values", () => {

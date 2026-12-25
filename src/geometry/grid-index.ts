@@ -331,6 +331,7 @@ export class GridIndex<T> {
           c.rows = sorted(c.col);
           c.cells = c.rows.map((cy) => c.col.get(cy)!);
         }
+        if (Number.isNaN(y0)) continue; // no row is in such a range, and the bisection would start at the first
         const rows = c.rows;
         for (let i = firstAtLeast(rows.length, (j) => rows[j]!, y0); i < rows.length && rows[i]! <= y1; i++)
           out.push(c.cells[i]!);
@@ -451,8 +452,10 @@ export const CELL_WALK_READS = 18;
  * {@link overlapIndex} with its work paid for, each read told to `pay` BEFORE it is made, for a
  * caller under a counted budget (`pay` may throw to stop it, and nothing unpaid is then read or
  * allocated). Building: one read per box for its extent and the sort of the extents
- * (`c·⌈log2 c⌉` comparisons), then each box's {@link fillReads} at the chosen cell (its cells
- * and its columns), before it is inserted. Each query: {@link CELL_WALK_READS}
+ * (`c·⌈log2 c⌉` comparisons), then {@link CELL_FILL_READS} for each cell of each box's
+ * {@link cellsFilled} at the chosen cell or, with `columns`, its {@link fillReads} (its columns as
+ * well), before it is inserted. Only the enclosure rules ask for `columns` (card RM9.183, owner ruling
+ * RM-D438): the other callers' budgets were set without them, and a plan they admit would be refused. Each query: {@link CELL_WALK_READS}
  * for each cell of its range ({@link GridIndex.rangeCells}) or, on the fallback, what
  * {@link GridIndex.forEach}'s own `pay` reports, priced (its key reads and sorts, each column and row
  * in range; card RM9.148); one read per entry visited, paid a batch of
@@ -462,7 +465,7 @@ export const CELL_WALK_READS = 18;
 export function costedOverlapIndex(
   boxes: readonly (GridBox | null)[],
   pay: (reads: number) => void,
-  batch = 16,
+  { batch = 16, columns = false }: { batch?: number; columns?: boolean } = {},
 ): (q: GridBox) => number[] {
   const n = boxes.length;
   pay(n + (n > 1 ? n * Math.ceil(Math.log2(n)) : 0));
@@ -472,7 +475,8 @@ export function costedOverlapIndex(
       // One read per box to count its cells, then every cell the inserts fill.
       pay(n);
       let fill = 0;
-      for (const b of boxes) if (b !== null) fill += fillReads(b, cellSize);
+      for (const b of boxes)
+        if (b !== null) fill += columns ? fillReads(b, cellSize) : cellsFilled(b, cellSize) * CELL_FILL_READS;
       pay(fill);
     },
     true,

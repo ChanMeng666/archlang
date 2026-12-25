@@ -851,8 +851,9 @@ suite("the room-label relocation on the drawing's meter (card RM9.152)", () => {
   it("compile() is never refused by it; a held drawing passes at the cap and stops one read past it", () => {
     const src = crowd(10, 10);
     const x = draw(src, 0, true).used[3]!;
-    // 525,971 reads when measured: every one of the hundred labels searched.
-    expect(x).toBeGreaterThan(100_000);
+    // Every one of the hundred labels searched, its own place read once: with the trigger's read apart
+    // from the incumbent's it is 541,091 (card RM9.183).
+    expect(x).toBe(532_178);
     expect(draw(src, MAX_LABEL_WORK - x, true).signal).toBeUndefined();
     expect(draw(src, MAX_LABEL_WORK - x + 1, true).signal).toMatchObject({ count: 3, whole: false });
     // Not held (`compile()`'s drawing): never refused; at the cap it stops before its first read, and

@@ -5351,13 +5351,13 @@ roof overhang 400 wall main ridge x pitch 37 eaves 1250 ceiling 1340 flat 2240
 
 *warning* — A roof's clause word with its value in parentheses placed a component of that name.
 
-**Cause.** On a `roof`'s line, `eaves`, `ceiling`, `slope`, `flat` or `verge` followed by `(` is a call, so where the plan has a component of that name, `eaves (2400)` places it and the roof has no eaves height. Reported for a call with one value on the roof's line, or after another such call there; a call on a line of its own is never reported.
+**Cause.** On a `roof`'s line, `eaves`, `ceiling`, `slope`, `flat` or `verge` followed by `(` is a call, so where the plan has a component of that name, `eaves (2400)` places it and the roof has no eaves height. Reported for a call with one value on the roof's line, or after another such call there; a call on a line of its own is never reported. `archlang fmt` writes the call on a line of its own, which ends the warning and still leaves the roof without the clause.
 
-**Fix.** Write the clause's value without parentheses, or call the component on a line of its own.
+**Fix.** Write the clause's value without parentheses: `verge` right after `roof overhang <mm>`, the others right after the pitch, in the order `eaves`, `ceiling`, `slope`, `flat`. Or call the component on a line of its own.
 
 ```arch static
 component eaves(h) { column at (0,0) size 300x300 }
-room at (0,0) size 6000x4000
+wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
 roof overhang 300 ridge x pitch 30 eaves (2400)   # warning: places the component
 ```
 
@@ -5365,7 +5365,7 @@ roof overhang 300 ridge x pitch 30 eaves (2400)   # warning: places the componen
 
 ```arch static
 component eaves(h) { column at (0,0) size 300x300 }
-room at (0,0) size 6000x4000
+wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
 roof overhang 300 ridge x pitch 30 eaves 2400   # fixed: the roof's eaves height
 ```
 

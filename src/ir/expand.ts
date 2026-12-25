@@ -23,6 +23,7 @@ import type {
 import { moduleBindings } from "../import.js";
 import { beforeRoomsReader } from "../room-datums.js";
 import { clauseWordCallHint } from "../clause-order.js";
+import { roofClauseOf } from "../id-spans.js";
 import type { Frame } from "../frame.js";
 import { composeFrame, makeFrame } from "../frame.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
@@ -490,7 +491,8 @@ function expandScopeFrame(
           break;
         }
         // Once per call written, however often a loop or a component runs it.
-        if (stmt._roofClause && !ectx.roofCalls.has(stmt)) {
+        const clause = roofClauseOf(stmt);
+        if (clause && !ectx.roofCalls.has(stmt)) {
           ectx.roofCalls.add(stmt);
           diag({
             severity: "warning",
@@ -498,7 +500,11 @@ function expandScopeFrame(
             code: "W_ROOF_WORD_PLACED",
             span: stmt.span,
             hints: [
-              `for the roof's clause, write the value without parentheses: \`${stmt._roofClause}\`${stmt.name === "flat" || stmt.name === "slope" ? ", after a `ceiling <mm>`" : ""}`,
+              `for the roof's clause, write \`${clause}\` without parentheses, ${
+                stmt.name === "verge"
+                  ? "right after `roof overhang <mm>` (a `roof polygon` takes none)"
+                  : "right after the pitch, in the order `eaves`, `ceiling`, `slope`, `flat` (the last two need a `ceiling`)"
+              }`,
               "to place the component, call it on a line of its own",
             ],
           });

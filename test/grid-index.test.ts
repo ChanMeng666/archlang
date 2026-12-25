@@ -395,6 +395,14 @@ describe("GridIndex extreme extents", () => {
     expect(reads).toBe(n + n + 1 + 96);
   });
 
+  it("a range whose lower row is not a number has no row on the fallback, as in a scan", () => {
+    const g = new GridIndex<number>(100);
+    for (let i = 0; i < 5; i++) g.insert({ minX: 0, minY: i * 100, maxX: 50, maxY: i * 100 + 50 }, i);
+    const q = { minX: 0, minY: Number.NaN, maxX: 1e9, maxY: 450 };
+    expect(g.takesFallback(q)).toBe(true);
+    expect(g.queryBox(q)).toEqual([]);
+  });
+
   it("a box is paid a column once for each column it fills, and none on the overflow list", () => {
     expect(fillReads({ minX: 0, minY: 0, maxX: 450, maxY: 50 }, 100)).toBe(5 * CELL_FILL_READS + 5 * 36);
     expect(fillReads({ minX: 0, minY: 0, maxX: 50, maxY: 450 }, 100)).toBe(5 * CELL_FILL_READS + 36);
@@ -517,17 +525,19 @@ describe("overlapIndex ≡ a full scan (EH2.10: the lint rules' leaf and boundar
 describe("costedOverlapIndex pays each cell a query walks", () => {
   it("charges the build, then rangeCells × CELL_WALK_READS before the first entry is visited", () => {
     const pays: number[] = [];
-    const query = costedOverlapIndex(
-      [
-        { minX: 0, minY: 0, maxX: 100, maxY: 100 },
-        { minX: 0, minY: 0, maxX: 100, maxY: 100 },
-        { minX: 1000, minY: 0, maxX: 1100, maxY: 100 },
-      ],
-      (n) => pays.push(n),
-    );
+    const boxes = [
+      { minX: 0, minY: 0, maxX: 100, maxY: 100 },
+      { minX: 0, minY: 0, maxX: 100, maxY: 100 },
+      { minX: 1000, minY: 0, maxX: 1100, maxY: 100 },
+    ];
     // Build at a 100 mm cell: 3 extents and their sort (3 + 3·2), a read a box to count its cells,
-    // then the 4 + 4 + 4 cells the inserts fill, in 2 + 2 + 2 columns at 36 reads a column (RM9.183).
+    // then the 4 + 4 + 4 cells the inserts fill and, asked for, their 2 + 2 + 2 columns at 36 reads a
+    // column (RM9.183).
+    costedOverlapIndex(boxes, (n) => pays.push(n), { columns: true });
     expect(pays).toEqual([9, 3, 12 * CELL_FILL_READS + 6 * 36]);
+    pays.length = 0;
+    const query = costedOverlapIndex(boxes, (n) => pays.push(n));
+    expect(pays).toEqual([9, 3, 12 * CELL_FILL_READS]);
     pays.length = 0;
     // Columns 0 to 4 of row 0, off the fallback (8 buckets): 5 cells, then the empty overflow list,
     // one batch of 16 visits ahead of the first, and the two matches' filter and sort (2 + 2·1).
@@ -558,6 +568,25 @@ describe("costedOverlapIndex pays each cell a query walks", () => {
     // batch of 16 ahead of the first) and the 3 matches' filter and sort (3 + 3·2).
     expect(pays).toEqual([0, 12, 24, 126, 40, 126, 40, 126, 40, 126, 40, 2, 16, 2, 1, 1, 9]);
   });
+});
+
+// Card RM9.183: only the enclosure rules' indexes and the room labels' pay for columns. The wall corners'
+// index is on the evaluator's step meter; paying for columns there took this plan to about 5,349,000 steps,
+// past `MAX_EVAL_STEPS`, so `compile()` refused what it draws at about 1,646,000.
+describe("the wall corners' index pays for its cells alone (RM9.183)", () => {
+  it("60 small corners beside 90 walls of 1,600 m compile", () => {
+    const src = `plan "t" {
+  units mm
+  room at (0,-9000) size 3000x3000
+  for k in 0..60 {
+    wall partition thickness 100 { (k * 1000, -5000) (k * 1000 + 100, -5000) }
+    wall partition thickness 200 { (k * 1000 + 100, -5000) (k * 1000 + 100, -4900) }
+  }
+  for k in 0..90 { wall partition thickness 100 { (0, k * 1000) (1600000, k * 1000) } }
+}
+`;
+    expect(compile(src, { noCache: true }).diagnostics).toEqual([]);
+  }, 30_000);
 });
 
 describe("W_BOUNDARY_NO_WALL storey whose queries walk many small cells (RM9.147)", () => {

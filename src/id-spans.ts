@@ -1,7 +1,8 @@
 /**
  * The byte span of an element statement's `id=<name>` name, and of the one word a did-you-mean
  * fix rewrites (AF2), kept beside the AST. A leaf: the parser records spans here and the resolver
- * reads them, so reading one never loads the parser.
+ * reads them, so reading one never loads the parser. Kept here for the same reason: the clause a call on a
+ * roof's line may have been meant as ({@link roofClauseOf}).
  */
 
 import type { Span } from "./diagnostics.js";
@@ -39,4 +40,20 @@ export function wordSpanOf(key: object): Span | undefined {
 /** Record the span of the word a fix for `key` would rewrite. */
 export function recordWordSpan(key: object, span: Span): void {
   WORD_SPANS.set(key, span);
+}
+
+/**
+ * The clause a component call on a roof's line may have been meant as (`eaves (2400)`), written as one:
+ * `eaves 2400` (`W_ROOF_WORD_PLACED`, card RM9.136). Keyed by the call's node.
+ */
+const ROOF_CLAUSES = new WeakMap<object, string>();
+
+/** The clause recorded for a call, when the parser recorded one. */
+export function roofClauseOf(call: object): string | undefined {
+  return ROOF_CLAUSES.get(call);
+}
+
+/** Record the clause a call may have been meant as. */
+export function recordRoofClause(call: object, clause: string): void {
+  ROOF_CLAUSES.set(call, clause);
 }

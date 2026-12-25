@@ -290,7 +290,7 @@ export const OVERLAP_BOXES: readonly GridBox[] = [
 ];
 
 /**
- * {@link costedOverlapIndex} over `boxes`, built and asked `q`, its `pay` recorded. Work besides the
+ * {@link costedOverlapIndex} over `boxes`, its columns paid as the enclosure rules ask, built and asked `q`, its `pay` recorded. Work besides the
  * index's own ({@link observeGridIndex}): the build's sort of the extents (with their reads,
  * `n + c·⌈log2 c⌉`) and the query's sort of its matches (`c + c·⌈log2 c⌉`).
  */
@@ -299,7 +299,7 @@ export function overlapIndexEntries(q: GridBox, boxes: readonly GridBox[] = OVER
   let phase = "extent sort";
   const restore = observeGridIndex(ledger.work, 1, (c) => ledger.work(phase, c + comparisons(c)));
   try {
-    const query = costedOverlapIndex(boxes, ledger.pay);
+    const query = costedOverlapIndex(boxes, ledger.pay, { columns: true });
     phase = "match sort";
     query(q);
   } finally {
