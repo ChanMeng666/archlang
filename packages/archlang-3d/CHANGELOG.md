@@ -25,11 +25,13 @@
   hangs on it go with it. A wall keeps its top and reaches down where it carries something: a flat roof the plan
   writes over any part of it, a pitched roof it is built up to, pitched roofs and the storey above over more than half
   of it together, or a deck under at least a quarter of it. Its gate, and a window with `sill 0`, are then on the
-  ground, and its other windows as written. The flat roof the preview assumes lies on the house alone. On a slope a
-  wall has one level foot, on the lowest ground under it. In a courtyard or wholly on a deck it stays at the floor, and
-  so does a wall along a room no more than 200 mm off it, one written in the same line as an outside wall, and a chimney
-  on the house's wall. With the ground at the floor nothing changes. A Scene3D level names the outline without these
-  walls (`house`), and the ledger row is `wall-on-ground`.
+  ground, and its other windows as written. Where the ground is higher than the floor, a wall ends at the slab above
+  as any wall does, and one written to end under a roof or a balcony stays at the floor. What of a garden wall is in
+  the house's own wall is built as a part of that wall. The flat roof the preview assumes lies on the house alone. On
+  a slope a wall has one level foot, on the lowest ground under it. In a courtyard or wholly on a deck it stays at the
+  floor, and so does a wall along a room no more than 200 mm off it, one written in the same line as an outside wall,
+  and a chimney on the house's wall. With the ground at the floor nothing changes. A Scene3D level names the outline
+  without these walls (`house`), and the ledger row is `wall-on-ground`.
 - **A garage, shed or other outbuilding drawn with walls and no `room`**, on a storey that has rooms elsewhere, is read
   as such walls: where the ground is not at the floor it loses its floor slab and the flat roof over it, and stands on
   the ground. Give it a `room` to keep them. On a storey with no `room` at all nothing changes (card RM9.557).

@@ -8,6 +8,10 @@
  *
  * A wall has one foot, on the lowest ground under it, so none of it hangs on a slope; the ground climbs along it from
  * there. In a courtyard or whole on a deck it is at the floor.
+ *
+ * Every height here and in what is built from it is over the storey's floor, never over the wall's own foot: a wall is
+ * laid once, with the top it is built to (`WallMove.wall`), before anything reads it. What of it fills a joint in the
+ * house's own wall is that wall's from there on, and ends where that wall does.
  */
 import { FLOOR_OVERLAP_MIN_UM2 } from "../scene3d/overlap.js";
 import { insideTriangle } from "../scene3d/terrain.js";
@@ -36,11 +40,34 @@ export const underAssumedRoof = (lv: LaidLevel): Level =>
 export interface WallMove {
   /** How far the wall goes with what is in it, µm; 0 for one that keeps its top. */
   by: Um;
-  /** Where a wall that keeps its top starts instead of the floor. An opening that stands there is one down to it too. */
-  foot?: Um;
-  /** The wall's body in parts, and those in the house's own walls, which stay: they fill the joint there. */
-  body?: Polygon[];
-  stay?: ReadonlySet<Polygon>;
+  /** Where the wall starts, on the levels' z. An opening on the floor in a wall that keeps its top goes down to it too. */
+  foot: Um;
+  /** The wall as it is laid: its `height` is where it ends over the storey's floor. */
+  wall: Wall;
+  /** Its parts in the house's own walls, each with the wall of the house it is laid in. */
+  joints: ReadonlyArray<{ part: Polygon; to: Wall }>;
+}
+
+/** The storey with its walls as `moves` lay them, and the moves by those walls. */
+export function laidWalls(lv: LaidLevel, moves: ReadonlyMap<Wall, WallMove>): [LaidLevel, Map<Wall, WallMove>] {
+  if (moves.size === 0) return [lv, new Map()];
+  const joints = new Map<Wall, Polygon[]>();
+  for (const { joints: found } of moves.values())
+    for (const { part, to } of found) joints.set(to, [...(joints.get(to) ?? []), part]);
+  const laid = (w: Wall): Wall => {
+    const parts = joints.get(w);
+    if (!parts) return moves.get(w)?.wall ?? w;
+    // One with a height of its own may be a chimney, which is read off its whole plan.
+    return {
+      ...w,
+      body: [...w.body, ...parts],
+      ...(w.heightAuthored ? {} : { footprint: [...w.footprint, ...parts] }),
+    };
+  };
+  return [
+    { ...lv, walls: lv.walls.map(laid), ...(lv.demolished ? { demolished: lv.demolished.map(laid) } : {}) },
+    new Map([...moves.values()].map((m) => [m.wall, m] as const)),
+  ];
 }
 
 /**
@@ -48,7 +75,7 @@ export interface WallMove {
  * on the floor. A window there keeps the height it is written at.
  */
 export const openingDown = (o: Pick<Opening, "sill">, move: WallMove | undefined, e: Um): Um =>
-  move ? move.by || (move.foot !== undefined && o.sill === 0 ? move.foot - e : 0) : 0;
+  move ? move.by || (o.sill === 0 ? move.foot - e : 0) : 0;
 
 /** What may lie on a wall: a roof, or part of the storey above. */
 export interface Load {
@@ -56,10 +83,13 @@ export interface Load {
   plan: readonly Polygon[];
   /** Any real overlap is enough, as on a post: a flat roof. */
   any?: boolean;
-  /** The underside (µm over the wall's floor) of the storey above: no wall that goes down with its top ends in it. */
+  /**
+   * The underside (µm over the wall's floor) of the storey above: no wall that goes down with its top ends in it, and
+   * one that goes up is cut there, as any wall is.
+   */
   bottom?: Um;
-  /** Whether the wall's top is as high as what of it lies over the wall; `undefined` when that is not paid for. */
-  reached(w: Wall): boolean | undefined;
+  /** Whether the wall, with its top at `top`, is as high as what of it lies over the wall; `undefined`: not paid for. */
+  reached(w: Wall, top: Um): boolean | undefined;
 }
 
 /** What the walls of a storey may carry. */
@@ -74,12 +104,25 @@ const CARRIES = 0.5;
 /** How much of a wall stands on a deck or a balcony for its top to stay with that. */
 const ON_DECK = 0.25;
 
+/** Two sides this near (µm) are one: a cut rounds its corners to the micrometre. */
+const BESIDE_UM = 10;
+
 const sides = ({ outer }: Polygon): Array<readonly [Pt, Pt]> =>
   outer.map((a, i) => [a, outer[(i + 1) % outer.length] as Pt] as const);
 const between = (a: Pt, b: Pt, t: number): Pt => [
   Math.round(a[0] + (b[0] - a[0]) * t),
   Math.round(a[1] + (b[1] - a[1]) * t),
 ];
+
+/** How much (µm) of the side `t` lies along the side `s`, a rounding apart at most. */
+function shares([a, b]: readonly [Pt, Pt], [c, d]: readonly [Pt, Pt]): number {
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  const len = Math.hypot(dx, dy);
+  const off = (p: Pt): number => Math.abs((p[0] - a[0]) * dy - (p[1] - a[1]) * dx);
+  if (len === 0 || Math.max(off(c), off(d)) > BESIDE_UM * len) return 0;
+  const at = (p: Pt): number => ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len;
+  return Math.max(0, Math.min(len, Math.max(at(c), at(d))) - Math.max(0, Math.min(at(c), at(d))));
+}
 
 /**
  * The lowest ground under a wall (`low` is absent where none of it is on the ground) and a point of it past the
@@ -186,10 +229,16 @@ export function wallMoves(
         return met;
       });
       if (near.length === 0) continue;
-      const carries = reached(w);
+      const carries = reached(w, w.height);
+      // Going up with the ground it would end in a roof or a balcony that it is written to stay under.
+      if (by > 0 && bottom === undefined && carries === false) {
+        const meets = reached(w, w.height + by);
+        if (meets) return true;
+        unread ||= meets === undefined;
+      }
       unread ||= carries === undefined;
       // Under the storey above for its whole height less the way down: its top would end in that slab.
-      if (carries && (any || (bottom !== undefined && w.height + by > bottom))) return true;
+      if (carries && (any || (by < 0 && bottom !== undefined && w.height + by > bottom))) return true;
       if (carries) together.push(...near);
     }
     const carries = together.length > 0 && liesOnAll(w, together, share);
@@ -203,6 +252,20 @@ export function wallMoves(
     return parts.includes(null)
       ? undefined
       : { under: parts.flatMap((p) => p?.under ?? []), clear: parts.flatMap((p) => p?.clear ?? []) };
+  };
+  /** The wall of the house that `part` of a wall fills a joint in: the one it shares most of its outline with. */
+  const houseWallAt = (part: Polygon, walls: readonly Wall[]): Wall | undefined => {
+    let [most, to]: [number, Wall | undefined] = [0, undefined];
+    for (const o of walls) {
+      if (free.has(o)) continue;
+      let along = 0;
+      for (const p of o.footprint) {
+        if (!cuts.charge(part.outer.length * p.outer.length)) return undefined;
+        for (const s of sides(p)) for (const t of sides(part)) along += shares(s, t);
+      }
+      if (along > most) [most, to] = [along, o];
+    }
+    return to;
   };
   for (const w of free) {
     const found = footOf(w, ground, field, cuts);
@@ -226,21 +289,49 @@ export function wallMoves(
     const { low: foot, past } = found;
     if (past) ledger.push(outsideTerrain("wall", w.id, lv.level, ground.zAt(past), !ground.at(past)));
     if (foot === undefined || foot === e) continue;
-    const read = keepsTop(w, foot - e);
+    const gone = !lv.walls.includes(w);
+    const [body, plan] = [atHouse(w.body), atHouse(w.footprint)];
+    const joints = (body?.under ?? []).map((part) => ({
+      part,
+      to: houseWallAt(part, gone ? (lv.demolished ?? []) : lv.walls),
+    }));
+    // A wall to be taken down beside a house that stays: the house's own wall fills the joint already.
+    const settled = gone ? joints.filter((j) => j.to) : joints;
+    const cut = body && plan && settled.every((j) => j.to);
+    const clear = cut ? { ...w, body: body.clear, footprint: plan.clear } : w;
+    // Wholly in the house's walls, nothing of it is out on the ground.
+    if (clear.footprint.length === 0) continue;
+    const read = keepsTop(clear, foot - e);
     const kept = read !== false;
-    if (kept && foot > e) continue;
-    const parts = atHouse(w.body);
-    out.set(w, {
-      ...(kept ? { by: 0, foot } : { by: foot - e }),
-      ...(parts?.under.length ? { body: [...parts.clear, ...parts.under], stay: new Set(parts.under) } : {}),
-    });
-    const joint = parts ? {} : { joint: "not cut at the house: the wall goes to the ground there too" };
-    if (read === undefined)
+    const why = read === undefined ? "finding what lies on it takes more than the allowance" : undefined;
+    if (kept && foot > e) {
       row(
-        { foot: foot / 1000, top: "kept", why: "finding what lies on it takes more than the allowance", ...joint },
-        "default",
+        {
+          foot: e / 1000,
+          top: "kept",
+          ground: foot / 1000,
+          why: why ?? "it carries what lies on it, or stays under it",
+        },
+        why ? "default" : "derived",
       );
-    else row({ foot: foot / 1000, top: kept ? "kept" : "moved with it", ...joint }, parts ? "derived" : "default");
+      continue;
+    }
+    const by = kept ? 0 : foot - e;
+    out.set(w, {
+      by,
+      foot,
+      wall: { ...clear, height: w.height + by },
+      joints: cut ? (settled as Array<{ part: Polygon; to: Wall }>) : [],
+    });
+    row(
+      {
+        foot: foot / 1000,
+        top: kept ? "kept" : "moved with it",
+        ...(why ? { why } : {}),
+        ...(cut ? {} : { joint: "not cut at the house: the wall goes to the ground there too" }),
+      },
+      why || !cut ? "default" : "derived",
+    );
   }
   return out;
 }

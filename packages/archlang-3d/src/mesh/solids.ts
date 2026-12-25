@@ -164,6 +164,8 @@ const lowest = (at: readonly number[], roofs: readonly number[]): number | undef
 export class SolidSink {
   readonly solids: Solid[] = [];
   readonly leftOut: LeftOut[] = [];
+  /** How far an opening went to the ground with its wall, µm, by its id and storey as a ledger row names them. */
+  readonly down = new Map<string, Um>();
   readonly roofStops: RoofStop[] = [];
   /** Everything as the mesh has it (card RM9.452); the roofs join it last (`withRoofs`). */
   readonly standing: Standing = { solids: [], leftOut: [] };

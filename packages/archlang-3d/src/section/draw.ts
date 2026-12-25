@@ -412,16 +412,16 @@ function unroofed(
  * Whether the opening a row of {@link OPENING_RULES} names loses anything: it is gone, or its head is under its
  * wall's height. One that goes to the top of its wall (a passage that writes no head) ends where the wall does.
  */
-function loses(a: Assumption, storeys: Scene3D["levels"]): boolean {
+function loses(a: Assumption, storeys: Scene3D["levels"], down: CollectedMesh["down"]): boolean {
   const whole = (a.value as { omitted?: unknown } | null)?.omitted;
   if (a.rule.startsWith("opening-omitted") || whole === "all of it") return true;
   const level = storeys.find((l) => a.field.endsWith(`(L${l.level})`));
   const opening = level?.openings.find((o) => o.id === a.id);
   // The view clips every part of a doorway, including the casing above the head.
-  // Its range is on the scene's z, while the head is measured up from this floor.
+  // Its range is on the scene's z, while the head is measured up from this floor, or from the ground it went to.
   if (a.rule === "section-omits-opening-under-slope" && level && opening) {
     const { from } = a.value as { from: number };
-    if (um(from) >= level.elevation + opening.head) return false;
+    if (um(from) >= level.elevation + opening.head + (down?.get(`${opening.id}(L${level.level})`) ?? 0)) return false;
   }
   // A landing door can extend beyond its own wall. Compare its written
   // head with the top allowed across storeys when the next slab lowers it.
@@ -492,7 +492,8 @@ function cutUnderRoofs(
     const here = out.get(l.level) ?? { floor: false, floorGone: false, walls: new Set() };
     out.set(l.level, here);
     const floor = atFloor.has(name(l.kind, l.id, `top_mm(L${l.level})`));
-    const gone = l.from === elevation.get(l.level);
+    // From its floor, or from the ground under that.
+    const gone = l.from !== undefined && l.from <= (elevation.get(l.level) ?? -Infinity);
     here.floor ||= floor;
     here.floorGone ||= floor && gone;
     if (gone && l.kind === "wall") here.walls.add(l.id);
@@ -634,7 +635,7 @@ function notesOf(
   const untrimmed = new Set<string>();
   const missingWalls = new Map<string, boolean>();
   for (const a of rows) {
-    if (OPENING_RULES.has(a.rule) && loses(a, storeys))
+    if (OPENING_RULES.has(a.rule) && loses(a, storeys, c.down))
       lostOpenings.add(`${/\(L-?\d+\)$/.exec(a.field)?.[0] ?? ""} ${a.id ?? ""}`);
     if (!gone.size || !a.id) continue;
     if (a.rule === "opening-trim-omitted") untrimmed.add(a.id);

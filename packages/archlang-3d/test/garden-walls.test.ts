@@ -7,8 +7,9 @@ import { checkShells } from "../src/check/verify.js";
 import { offRooms } from "../src/mesh/over-rooms.js";
 import { type StoreyGround, storeyGround } from "../src/mesh/site-ground.js";
 import { MAX_SLAB_CUT_WORK, SlabCuts } from "../src/mesh/slab-cuts.js";
-import { wallMoves } from "../src/mesh/wall-on-ground.js";
+import { houseLevel, laidWalls, wallMoves } from "../src/mesh/wall-on-ground.js";
 import { freeWalls } from "../src/scene3d/free-walls.js";
+import { roofPlan } from "../src/roofplan/plan.js";
 import {
   type Assumption,
   adaptPlan,
@@ -456,8 +457,9 @@ describe("a wall partly under what is over it", () => {
     for (const at of [9000, 12000, 17000])
       expect(solidOver(m, "L1/wall:gw", at, 1000), `${at}`).toEqual([[-600, 2400]]);
     expect(tops(m)).toEqual([]);
-    // Where it is joined to the house nothing of it is in the house's own wall.
-    expect(solidOver(m, "L1/wall:gw", 7100, 1000).every(([z]) => z === 0)).toBe(true);
+    // Where it is joined to the house, that is the house's wall: from the floor to the slab above.
+    expect(solidOver(m, "L1/wall:gw", 7100, 1000)).toEqual([]);
+    expect(solidOver(m, "L1/wall:w1", 7100, 1000)).toEqual([[0, 2800]]);
   });
 
   it("so little lower that its top would end in the slab above keeps that top, and is cut there", () => {
@@ -537,6 +539,146 @@ describe("a wall partly under what is over it", () => {
     // At the four corners of the cut the body has a point where the lintel starts.
     const at = shells.filter((s) => s.positions.some((_, k) => k % 3 === 1 && s.positions[k] === 2_400_000));
     expect(at.length).toBe(3);
+  });
+});
+
+describe("a wall's top is over the floor, wherever its foot is", () => {
+  const HOUSE = "wall id=w1 exterior thickness 300 { (0,0) (7000,0) (7000,6000) (0,6000) close }";
+  /** One storey, its house wall as `house`; or, with `upper`, a second one 10 m wide over it. */
+  const on = (ground: number, body: string, house = HOUSE, upper = false): string => `plan "T" {
+  units mm
+  site { ground ${ground} }
+  level 1 height 3000 {
+    room id=a at (0,0) size 7000x6000 uses living
+    ${house}
+    door id=d on w1 at 3000 width 1000
+    ${body}
+  }
+  ${
+    upper
+      ? `level 2 height 3000 {
+    room id=b at (0,0) size 10000x6000 uses bedroom
+    wall id=w2 exterior thickness 300 { (0,0) (10000,0) (10000,6000) (0,6000) close }
+  }`
+      : ""
+  }
+}`;
+  const named = (m: Mesh3D, rule: string) => m.assumptions.filter((a) => a.rule === rule).map((a) => [a.id, a.value]);
+  /** The plan area (m²) of a node's top faces. */
+  const over = (m: Mesh3D, key: string): number => {
+    let area = 0;
+    for (const { positions: p, indices: t } of m.nodes.find((n) => n.key === key)?.shells ?? [])
+      for (let i = 0; i < t.length; i += 3) {
+        const [a, b, c] = [t[i], t[i + 1], t[i + 2]].map((k) => [p[3 * (k as number)], p[3 * (k as number) + 2]]) as [
+          [number, number],
+          [number, number],
+          [number, number],
+        ];
+        area += Math.max(0, (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1])) / 2;
+      }
+    return area / 1e12;
+  };
+
+  it("on a higher ground ends at the slab above, as its row says", () => {
+    const m = meshOf(on(500, "wall garden id=gw thickness 200 height 2600 { (8000,1000) (9500,1000) }", HOUSE, true));
+    expect(heights(m, "L1/wall:gw")).toEqual([500, 2800]);
+    expect(named(m, "stops-under-slab-above")).toContainEqual(["gw", 2800]);
+  });
+
+  it("on a higher ground is cut along the edge of the slab above", () => {
+    const m = meshOf(on(500, "wall garden id=gw thickness 200 height 2600 { (8000,1000) (14000,1000) }", HOUSE, true));
+    expect(solidOver(m, "L1/wall:gw", 9000, 1000)).toEqual([[500, 2800]]);
+    expect(solidOver(m, "L1/wall:gw", 12000, 1000)).toEqual([[500, 3100]]);
+    // So is one with no height of its own, where less than half of it is under that slab.
+    const tall = meshOf(on(500, "wall garden id=gw thickness 200 { (8000,1000) (18000,1000) }", HOUSE, true));
+    expect(solidOver(tall, "L1/wall:gw", 9000, 1000)).toEqual([[500, 2800]]);
+    expect(solidOver(tall, "L1/wall:gw", 15000, 1000)).toEqual([[500, 3500]]);
+  });
+
+  it.each([
+    ["a flat roof", "roof polygon (12000,-1000) (16000,-1000) (16000,7000) (12000,7000)"],
+    [
+      "a pitched roof",
+      "roof polygon (12000,-1000) (16000,-1000) (16000,7000) (12000,7000) ridge y pitch 10 eaves 2300",
+    ],
+  ])("on a higher ground keeps its top where it is written to stay under %s, and says so", (_, roof) => {
+    const walls = `wall garden id=gw thickness 200 height 2200 { (13000,0) (13000,6000) }
+    wall garden id=g2 thickness 200 height 2400 { (15000,-500) (15000,6500) }`;
+    const m = meshOf(on(500, `${walls}\n    ${roof}`));
+    expect(heights(m, "L1/wall:gw")).toEqual([0, 2200]);
+    expect(named(m, "wall-on-ground")).toContainEqual([
+      "gw",
+      expect.objectContaining({ foot: 0, top: "kept", ground: 500 }),
+    ]);
+    expect(named(m, "wall-through-roof").map(([id]) => id)).not.toContain("gw");
+  });
+
+  it.each([
+    // The house's wall is lower than the garden's as written: the joint ends with the house's, under the roof.
+    [-600, 2400, [-600, 2400]],
+    // The garden's wall goes up past the roof beside it: the roof is not opened over the joint.
+    [500, 3000, [500, 3500]],
+  ])("the joint in the house's wall ends with that wall under the assumed roof, on a ground at %d", (g, h, built) => {
+    const house = h === 3000 ? HOUSE : HOUSE.replace("300 {", `300 height ${h} {`);
+    const gw = "wall garden id=gw thickness 500 { (7000,3000) (12000,3000) }";
+    const m = meshOf(on(g, gw, house));
+    expect(solidOver(m, "L1/wall:w1", 7000, 3000)).toEqual([[0, h]]);
+    expect(solidOver(m, "L1/wall:gw", 7000, 3000)).toEqual([]);
+    expect(solidOver(m, "L1/wall:gw", 9000, 3000)).toEqual([built]);
+    expect(heights(m, "L1/roof:roof")).toEqual([h, h + 150]);
+    // Whole over the house: 7.3 x 6.3 m.
+    expect(over(m, "L1/roof:roof")).toBeCloseTo(7.3 * 6.3, 6);
+    expect(named(m, "wall-through-roof")).toEqual([]);
+  });
+
+  it("a gate's head is cut at the slab above where it is built, not where it is written", () => {
+    const gw =
+      "wall garden id=gw thickness 200 { (7500,1000) (9800,1000) }\n    door id=gate on gw at 1200 width 900 head 2900";
+    const m = meshOf(on(-600, gw, HOUSE, true));
+    expect(heights(m, "L1/door:gate")).toEqual([-600, 2300]);
+    expect(solidOver(m, "L1/wall:gw", 8700, 1000)).toEqual([[2300, 2800]]);
+    expect(m.assumptions.filter((a) => a.id === "gate" && a.rule === "head-at-slab-above")).toEqual([]);
+  });
+
+  it("what hangs on a wall is above the walls only where it is built above them", () => {
+    const hung =
+      "wall garden id=gw thickness 200 { (9000,0) (9000,6000) }\n    furniture wall_ac id=ac at (9100,2000) size 200x800";
+    const low = HOUSE.replace("300 {", "300 height 2200 {");
+    const said = (g: number) =>
+      named(meshOf(on(g, hung.replace("200 {", "200 height 1500 {"), low)), "furniture-hung-above-walls").length;
+    expect(said(0)).toBe(1);
+    expect(said(-600)).toBe(0);
+  });
+
+  it("keeps the height the plan writes in `height_mm`", () => {
+    const lv = meshOf(on(-600, "wall garden id=gw thickness 200 height 1500 { (9000,0) (9000,6000) }"));
+    expect(lv.nodes.find((n) => n.key === "L1/wall:gw")?.extras.height_mm).toBe(1500);
+  });
+
+  it("the posts under a window's sill meet the wall beside them in every point", () => {
+    const m = meshOf(
+      SECOND_FLOOR.replace(
+        "thickness 300 { (11000,0) (11000,6000) }",
+        "thickness 300 height 3000 { (11000,0) (11000,6000) }\n    window id=win on under at 3000 width 1000 sill 900 head 2100",
+      ),
+    );
+    const shells = m.nodes.find((n) => n.key === "L1/wall:under")?.shells ?? [];
+    const sill = shells.find((s) => Math.max(...s.positions.filter((_, k) => k % 3 === 1)) === 900_000);
+    expect(sill?.positions.filter((v, k) => k % 3 === 1 && v === 0).length).toBeGreaterThan(0);
+  });
+
+  it("hides a roof in the roof plan up to where it is built", () => {
+    const body = `wall garden id=gw thickness 200 height 2900 { (9000,2000) (9000,14000) }
+    roof polygon (8000,0) (11000,0) (11000,6000) (8000,6000) ridge y pitch 1 eaves 2700`;
+    const tops = (ground: number) => {
+      const scene = sceneOf(on(ground, body));
+      const rp = roofPlan(scene);
+      // Those seen over the roof.
+      return "wallTops" in rp ? rp.wallTops.filter(({ a, b }) => (a[1] + b[1]) / 2 < 5_900_000).length : -1;
+    };
+    // 2900 is over the roof there, and 600 lower it is under it.
+    expect(tops(0)).toBeGreaterThan(0);
+    expect(tops(-600)).toBe(0);
   });
 });
 
@@ -724,12 +866,20 @@ describe("when the allowance is used up", () => {
     reads: 12,
     zAt: () => -600_000,
   } as unknown as StoreyGround;
-  const moved = (lv: Level, cuts: SlabCuts) => {
+  const moved = (lv: Level, cuts: SlabCuts, ground = GROUND) => {
     const ledger: Assumption[] = [];
     const wall = lv.walls.find((w) => w.id === "gw") as Level["walls"][number];
     const loads = [{ plan: lv.outdoor.map((o) => o.polygon), reached: () => true }];
     const carried = { loads, follows: () => false };
-    const move = wallMoves(lv, new Set([wall]), GROUND, undefined, carried, cuts, ledger).get(wall);
+    const move = wallMoves(
+      houseLevel(lv, new Set([wall])),
+      new Set([wall]),
+      ground,
+      undefined,
+      carried,
+      cuts,
+      ledger,
+    ).get(wall);
     return [move?.by, move?.foot, ledger.map((r) => r.value)];
   };
 
@@ -765,7 +915,32 @@ describe("when the allowance is used up", () => {
         },
       ],
     ]);
-    expect(moved(lv, new SlabCuts())).toEqual([-600_000, undefined, [{ foot: -600, top: "moved with it" }]]);
+    // On a higher ground it stays at the floor, and that is said too.
+    const higher = { ...GROUND, flat: 500_000, zAt: () => 500_000 } as StoreyGround;
+    expect(moved(lv, spent(80), higher)).toEqual([
+      undefined,
+      undefined,
+      [{ foot: 0, top: "kept", ground: 500, why: "finding what lies on it takes more than the allowance" }],
+    ]);
+    expect(moved(lv, new SlabCuts())).toEqual([-600_000, -600_000, [{ foot: -600, top: "moved with it" }]]);
+  });
+
+  it("a storey is read by the one below with its walls where they are built, the joint in the house's own", () => {
+    const lv = sceneOf(plan("wall garden id=gw thickness 500 { (7000,3000) (12000,3000) }")).levels[0] as Level;
+    const own = new Set(lv.walls.filter((w) => w.id === "gw"));
+    const house = houseLevel(lv, own);
+    const [gw] = own;
+    const area = (id: string, l: Level): number | undefined => l.walls.find((w) => w.id === id)?.footprint.length;
+    for (const z of [-600_000, 500_000]) {
+      const at = { ...GROUND, flat: z, zAt: () => z } as StoreyGround;
+      const none = { loads: [], follows: () => false };
+      const [laid, by] = laidWalls(house, wallMoves(house, own, at, undefined, none, new SlabCuts(), []));
+      const wall = laid.walls.find((w) => w.id === "gw") as Level["walls"][number];
+      expect(wall.height).toBe((gw?.height ?? 0) + z);
+      expect(by.get(wall)?.by).toBe(z);
+      expect([area("w", laid), area("w", lv)]).toEqual([2, 1]);
+      expect(Math.min(...wall.footprint.flatMap((q) => q.outer.map(([x]) => x)))).toBeGreaterThanOrEqual(7_100_000);
+    }
   });
 
   it("a lawn is drawn whole and said, also when only a later cut of a piece of it fails", () => {
