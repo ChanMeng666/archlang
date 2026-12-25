@@ -873,7 +873,8 @@ const samePath = (a, b) => {
  * (returns `{ status, stdout, stderr }`; default the `gh` CLI), `runGen(root)` (default `npm run gen:all`),
  * `guards(root)` (default {@link runGuards}), `install(root)` (default `npm ci`, only with `TRAIN_NODE_MODULES=install`), `env` (default `process.env`),
  * `proof(runId, repo)` (default FT1's `ci-proven.mjs --run`), `now()`, `sleep(ms)`, `wait`, `memberPoll`,
- * `unknownPoll`, `blockedPoll` and `readRetry` (the poll and retry bounds). Returns the exit code.
+ * `unknownPoll`, `blockedPoll` and `readRetry` (the poll and retry bounds). `reread(facts, again)` answers
+ * a poll of a landing (default `again()`: every fact from GitHub and git), so a test of the waiting need not read git each time. Returns the exit code.
  */
 export function main(argv, opts = {}) {
   const write = opts.out ?? ((l) => process.stdout.write(`${l}\n`));
@@ -1578,7 +1579,8 @@ export function main(argv, opts = {}) {
         log(`CI is green but the merge state is BLOCKED: re-reading in ${Math.round(blockedPoll.intervalMs / 1000)} s`);
         sleep(blockedPoll.intervalMs);
       } else break;
-      facts = read(viewPr(n, TRAIN_FIELDS));
+      const again = () => read(viewPr(n, TRAIN_FIELDS));
+      facts = opts.reread ? opts.reread(facts, again) : again();
       v = landVerdict(facts);
     }
     const { rec } = facts;
