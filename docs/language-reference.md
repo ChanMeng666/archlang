@@ -3561,17 +3561,23 @@ Both halves matter, and both are invisible from the syntax:
 What a door opens onto does decide whether it is a way in. A door onto `water` is not one. Nor is a
 door onto ground closed off from the street, on a storey that draws a street or a path. No kind is
 called either, so the material says it: `paving`, `driveway` and `gravel` are a street or a path, and
-every other kind, a `patio` and a `deck` included, is not. Ground is closed off when walls, `fence`s
+every other kind, a `patio` and a `deck` included, is not. Any one of them counts, wherever it lies: a
+storey whose only `paving` is a terrace in the garden has drawn a street too. Draw that terrace as a
+`patio` where no street or path is meant. Ground is closed off when walls, `fence`s
 and water shut it in on every side and no street or path lies in there with it: a courtyard, or a back
 garden behind an unbroken fence. The rooms with doors onto it are still joined to one another across
 it. What closes nothing:
 
 - **Ground you did not draw.** A person may cross it, so a lawn drawn apart from the drive is reached
   unless something stands between them.
-- **A gap of 600 mm or more** between two fences, or between a fence and a wall. A narrower one is
-  closed.
-- **A `garden_gate`** standing in the fence: it opens the fence that runs along its back edge.
-- **A door or `opening` in a garden wall**, one with no room on either side.
+- **A gap of 600 mm or more** at the loose end of a fence or a wall, to the next one's line or face. A
+  narrower gap there is closed. Only loose ends are measured: a narrow passage between two lines that
+  run past each other stays open.
+- **A `garden_gate`** standing in the fence: it opens the fence that runs along its back edge, within
+  1 mm of it. Farther off it opens nothing, and the hint of `W_NO_ENTRANCE` names it.
+- **A door or `opening` in a garden wall**, one with no room on either side, whatever its width.
+- **A `stair`, `elevator` or `escalator`** standing on the ground, in no room: it leads out, as the
+  stair of a basement's sunken yard does.
 
 A storey that draws no street or path is read as if every lawn led to one.
 `describe().access.edges[]` names the ground such a door opens onto, as

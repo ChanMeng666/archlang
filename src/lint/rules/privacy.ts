@@ -45,6 +45,8 @@ import {
   roomsAdjacent,
   roomUses,
   storeyWalkDigraph,
+  storeyGroundOf,
+  closedGroundAt,
   wetRoomsOnlyViaBedroom,
 } from "../../analyze.js";
 import { edgeConnector, edgeNames } from "../../analyze/door-pairs.js";
@@ -53,7 +55,6 @@ import { type EntranceWay, entranceInputs, entranceWays, hinged } from "../../an
 import type { Digraph } from "../../algebra/paths.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { canonicalFixture } from "../../elements/fixtures-glyphs.js";
-import type { WallSegment } from "../../geometry.js";
 import { collinearOverlapLength, distPointToSegment, polygonEdges, rectRing } from "../../geometry/polygon.js";
 import type { RDoor, RRoom } from "../../ir.js";
 import { fmt0, fmt2 } from "../../num-format.js";
@@ -129,8 +130,15 @@ const joins = (e: AccessEdge): boolean => !e.ambiguous && e.between[0] !== "" &&
  * (within `tol` of it, on centrelines). Overlaps on one line are merged where they touch, and
  * separate runs are never added together: a door has to fit in ONE run.
  */
-function longestRunMm(ring: readonly Point[], segs: ReadonlyArray<readonly [Point, Point]>, tol: number): number {
+function longestRunMm(
+  ring: readonly Point[],
+  segs: ReadonlyArray<readonly [Point, Point]>,
+  tol: number,
+  /** Asked once per line of the ring, of the middle of its longest run: a run it refuses is not counted. */
+  refuse?: (middle: Point) => boolean,
+): number {
   const lines = new Map<string, Array<[number, number]>>();
+  const at = new Map<string, (t: number) => Point>();
   for (const [a1, a2] of polygonEdges(ring)) {
     const len = Math.hypot(a2.x - a1.x, a2.y - a1.y);
     if (len === 0) continue;
@@ -150,20 +158,27 @@ function longestRunMm(ring: readonly Point[], segs: ReadonlyArray<readonly [Poin
       const list = lines.get(key) ?? [];
       list.push([lo, hi]);
       lines.set(key, list);
+      const t1 = t(a1);
+      at.set(key, (u) => ({ x: a1.x + ux * (u - t1), y: a1.y + uy * (u - t1) }));
     }
   }
   let best = 0;
-  for (const list of lines.values()) {
+  for (const [key, list] of lines) {
     list.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
     let [lo, hi] = list[0]!;
+    let run: [number, number] = [0, 0];
+    const keep = (): void => {
+      if (hi - lo > run[1] - run[0]) run = [lo, hi];
+    };
     for (const [a, b] of list.slice(1)) {
       if (a <= hi + 1e-6) hi = Math.max(hi, b);
       else {
-        best = Math.max(best, hi - lo);
+        keep();
         [lo, hi] = [a, b];
       }
     }
-    best = Math.max(best, hi - lo);
+    keep();
+    if (run[1] - run[0] > best && !refuse?.(at.get(key)!((run[0] + run[1]) / 2))) best = run[1] - run[0];
   }
   return best;
 }
@@ -174,10 +189,27 @@ function sharedEdgeMm(a: RoomBox, b: RoomBox, tol: number): number {
   return longestRunMm(roomRing(a), polygonEdges(roomRing(b)), tol);
 }
 
-/** The longest single run (mm) of the room's ring along a straight exterior wall's centreline. */
-function exteriorRunMm(box: RoomBox, segs: readonly WallSegment[], tol: number): number {
-  const ext = segs.filter((s) => s.category === "exterior" && !s.arc).map((s) => [s.a, s.b] as const);
-  return ext.length === 0 ? 0 : longestRunMm(roomRing(box), ext, tol);
+/** The longest single run (mm) of a room's boundary that lies on straight exterior wall a door could
+ *  let the street in by: not one onto ground closed off from it (RM1.3e). */
+function exteriorRunMm(ctx: LintContext, id: string, tol: number): number {
+  const ext = ctx.wallSegs.filter((s) => s.category === "exterior" && !s.arc);
+  if (ext.length === 0) return 0;
+  const ground = storeyGroundOf(ctx.ir);
+  const closed = (at: Point): boolean => {
+    let host = ext[0]!;
+    let near = Number.POSITIVE_INFINITY;
+    for (const s of ext) {
+      const d = distPointToSegment(at, s.a, s.b);
+      if (d < near) [host, near] = [s, d];
+    }
+    return closedGroundAt({ host, at }, ctx.roomRects, ground, "closedBeside") !== undefined;
+  };
+  return longestRunMm(
+    roomRing(ctx.roomRects.get(id)!),
+    ext.map((s) => [s.a, s.b] as const),
+    tol,
+    ground.outdoors.length > 0 ? closed : undefined,
+  );
 }
 
 /** The connector joining rooms `a` and `b`, if one already does, as a hint names it. */
@@ -595,7 +627,7 @@ function viaPrivateHints(
   // opens onto the air or a balcony, not a way in at depth 1 (RM1.3e).
   const upstairs = f.arrivals.length > 0;
   if (!f.priv.has(d.id) && !upstairs) {
-    const run = exteriorRunMm(dBox, ctx.wallSegs, tol);
+    const run = exteriorRunMm(ctx, d.id, tol);
     outside = run >= FRONT_DOOR_MM + NIBS_MM;
     if (outside)
       hints.push(
@@ -974,7 +1006,7 @@ export const entranceIntoPrivate: LintRule = {
       const cands: Array<{ r: RRoom; run: number; depth: number }> = [];
       for (const h of ctx.rooms) {
         if (h.id === room.id || !hasAny(f.uses.get(h.id)!, PUBLIC_USES) || f.priv.has(h.id)) continue;
-        const run = exteriorRunMm(ctx.roomRects.get(h.id)!, ctx.wallSegs, tol);
+        const run = exteriorRunMm(ctx, h.id, tol);
         if (run < FRONT_DOOR_MM + NIBS_MM) continue;
         const k = hops(f.g, [[h.id, 0]]).get(room.id);
         if (k === undefined) continue;

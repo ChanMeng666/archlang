@@ -30,6 +30,7 @@ import { wallPhraseOf } from "./wall-ref.js";
 import {
   accessDigraph,
   buildDoorAccessGraph,
+  closedGroundAt,
   storeyGroundOf,
   DEFAULT_TOL,
   EXTERIOR_NODE,
@@ -435,7 +436,8 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
   // Wall count per category — a bare `on <category>` stable ref is valid iff unique.
   const categoryCount = new Map<string, number>();
   for (const w of walls) categoryCount.set(w.category, (categoryCount.get(w.category) ?? 0) + 1);
-  const access = buildDoorAccessGraph(rooms, doors, tol, undefined, openings, openRunsOf(ir, tol), storeyGroundOf(ir));
+  const ground = storeyGroundOf(ir);
+  const access = buildDoorAccessGraph(rooms, doors, tol, undefined, openings, openRunsOf(ir, tol), ground);
   // Walked from the rooms shafts land in, a storey's doors to the outside are ways through, never
   // starts, one node per balcony (`storeyWalkDigraph`, as `lint`'s reachability walks it).
   const fromArrivals = view.from === "arrivals";
@@ -469,16 +471,20 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
   const noWetRoom = avoiding(isWetRoom);
   const throughTier = (n: RRoom): number =>
     !noBedroom.has(n.id) ? 4 : !noWetRoom.has(n.id) ? Math.max(3, wayInTier(n)) : wayInTier(n);
-  // Would a door on `wall` at `point` of room edge `e` open onto the roof of a storey below? Read
-  // on the segment of the wall that stands there, as a placed door's host would be.
-  const onRoof = (wall: RWall, e: Edge, point: Point): boolean => {
-    if (!view.ontoRoof) return false;
+  // Would a door on `wall` at `point` of room edge `e` open onto the roof of a storey below, or onto
+  // ground closed off from the street (RM1.3e)? Read on the segment of the wall that stands there, as
+  // a placed door's host would be.
+  const roomRects = new Map(rooms.map((r) => [r.id, roomBox(r)]));
+  const leadsNowhere = (wall: RWall, e: Edge, point: Point): boolean => {
+    if (!view.ontoRoof && ground.outdoors.length === 0) return false;
     const t = e.axis === "h" ? point.x : point.y;
     const seg = segmentsOfWall(wall).find((x) => {
       const on = segOnEdge(x, e, tol);
       return on !== null && t >= on.lo && t <= on.hi;
     });
-    return seg !== undefined && view.ontoRoof({ host: seg, at: point });
+    if (seg === undefined) return false;
+    const site = { host: seg, at: point };
+    return view.ontoRoof?.(site) === true || closedGroundAt(site, roomRects, ground, "closedBeside") !== undefined;
   };
   // Every connector (door/opening) that can block a new opening's site.
   const connectors = [...doors, ...openings, ...windows].map((c) => ({ at: c.at, width: c.width }));
@@ -510,7 +516,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
         const free = longestFreeRun(e.lo, e.hi, blocked);
         if (!free || free.len < DOOR_WIDTH) continue;
         const point = edgePoint(e, free.mid);
-        if (onRoof(host.wall, e, point)) continue;
+        if (leadsNowhere(host.wall, e, point)) continue;
         const { pct } = projectPointOntoWall(host.wall as AttachableWall, point);
         bucket.push({
           insertText: composeOpening("door", host.wall, pct, point, DOOR_WIDTH, categoryCount),
@@ -586,7 +592,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
         }
         for (const [to, { host, ...free }] of best) {
           const point = edgePoint(e, free.mid);
-          if (to === null && onRoof(host.wall, e, point)) continue;
+          if (to === null && leadsNowhere(host.wall, e, point)) continue;
           const { pct } = projectPointOntoWall(host.wall as AttachableWall, point);
           const via = to
             ? `connects "${label}" to "${to}" (which reaches the entrance)`
@@ -698,7 +704,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
         const free = longestFreeRun(e.lo, e.hi, blocked);
         if (!free || free.len < DOOR_WIDTH) continue;
         const point = edgePoint(e, free.mid);
-        if (!goodNeighbour && onRoof(host.wall, e, point)) continue;
+        if (!goodNeighbour && leadsNowhere(host.wall, e, point)) continue;
         const { pct } = projectPointOntoWall(host.wall as AttachableWall, point);
         const rationale = goodNeighbour
           ? `A door on ${named(host.wall, false)} links "${label}" to "${goodNeighbour}", giving it a route that avoids the bedroom.`

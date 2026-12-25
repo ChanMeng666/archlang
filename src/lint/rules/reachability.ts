@@ -25,6 +25,7 @@ import {
   reachFrom,
   roomUses,
   storeyWalkDigraph,
+  storeyGroundOf,
   wetRoomsOnlyViaBedroom,
 } from "../../analyze.js";
 import { opensOntoNoFloor } from "../../analyze/connectors.js";
@@ -32,6 +33,7 @@ import { edgeNames } from "../../analyze/door-pairs.js";
 import { MIN_GAP_MM } from "../../analyze/ground-walk.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import type { LintContext, LintRule } from "../context.js";
+import { moveGates } from "../gate-hint.js";
 import { capFirst } from "../../naming.js";
 import { missedDoorHints } from "../missed-doors.js";
 import { hasWayIn } from "./per-room.js";
@@ -88,8 +90,8 @@ export const reachability: LintRule = {
         .edges.filter((e) => e.closedGround !== undefined && e.between.includes(id))
         .map(
           (e) =>
-            `Its ${e.kind === "opening" ? "opening" : "door"} ${edgeNames(e, (n) => `"${n}"`)} opens onto "${e.closedGround}", which walls, fences or water shut off from the street or path the plan draws: ` +
-            `leave a gap of at least ${MIN_GAP_MM} mm in the fence, or stand a \`garden_gate\` in it.`,
+            `Its ${e.kind === "opening" ? "opening" : "door"} ${edgeNames(e, (n) => `"${n}"`)} opens onto the closed ground of "${e.closedGround}", which walls, fences or water shut off from the street or path the plan draws: ` +
+            `${moveGates(storeyGroundOf(ctx.ir), new Set([e.closedGround!]))}leave a gap of at least ${MIN_GAP_MM} mm in the fence, or stand a \`garden_gate\` in it.`,
         );
     const isBedroomId = (id: string): boolean => {
       const r = rooms.find((x) => x.id === id);

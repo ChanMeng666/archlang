@@ -469,16 +469,18 @@ export function unwalkableGroundAt(
 }
 
 /** The closed ground connector `c` opens onto ({@link StoreyGround.closedAt}), at the probe
- *  {@link unwalkableGroundAt} reads. */
-function closedGroundAt(
+ *  {@link unwalkableGroundAt} reads. For a door nobody drew, a site a hint names, ask by
+ *  {@link StoreyGround.closedBeside}. */
+export function closedGroundAt(
   c: Pick<AccessConnector, "host" | "at" | "_foot">,
   roomRects: ReadonlyMap<string, RoomBox>,
   ground: StoreyGround,
+  ask: "closedAt" | "closedBeside" = "closedAt",
 ): string | undefined {
   if (!c.host || ground.outdoors.length === 0) return undefined;
   const boxes = [...roomRects.values()];
   const p = outwardProbe(c, (q) => boxes.some((b) => pointInRoomBox(q, b)))?.p;
-  return p && ground.closedAt(p);
+  return p && ground[ask](p);
 }
 
 /** The node a closed ground stands for in a graph ({@link accessDigraph}); no room's id holds a `#`. */
