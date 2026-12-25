@@ -5,6 +5,7 @@ import { collectMesh } from "../src/mesh/build.js";
 import { openAir } from "../src/mesh/open-air.js";
 import { SlabCuts } from "../src/mesh/slab-cuts.js";
 import { checkShells } from "../src/node.js";
+import { drawView } from "../src/section/draw.js";
 import { orientations } from "./attic-plans.js";
 import { measureRoof } from "./roof-opening-probe.js";
 
@@ -64,10 +65,38 @@ describe("the assumed flat roof is open over a garden (RM9.547)", () => {
     expect(roofOf(plan(living, ...body)).area).toBe(HOUSE);
   });
 
-  it("lies on the house where that is lower than the garden's walls", () => {
-    const { hit, area } = roofOf(plan(living, shell("height 2500"), garden("thickness 200"), lawn));
-    expect(area).toBe(HOUSE);
+  it.each([
+    ["thin", [shell("height 2500"), garden("thickness 200")], 0],
+    ["thicker than the house's, with a corner of it", [shell("height 2500"), garden("thickness 400")], 350],
+    ["as thick and written first, with a corner of it", [garden("thickness 300"), shell("height 2500")], 300],
+  ])("lies on the house where that is lower than the garden's walls, %s", (_, walls, corner) => {
+    const { hit, area, said } = roofOf(plan(living, ...walls, lawn));
+    // Such a wall owns either corner, as wide as this, and stands up through the roof there.
+    expect(area).toBe(HOUSE - 2 * corner ** 2);
+    expect(hit(-140, 4000)).toBeCloseTo(2650, 6);
     expect(hit(4000, 2500)).toBeCloseTo(2650, 6);
+    expect(said[0]?.value).toEqual({ area_mm2: expect.any(Number), walls: ["garden"] });
+  });
+
+  it("leaves no splinter of roof round a garden turned by 30 degrees", () => {
+    const [c, n] = [Math.cos(Math.PI / 6), 0.5];
+    const source = plan(living, shell(), garden(), lawn).replace(/\((-?\d+),(-?\d+)\)/g, (_, x, y) => {
+      const [a, b] = [Number(x), Number(y)];
+      return `(${Math.round(a * c - b * n)},${Math.round(a * n + b * c)})`;
+    });
+    const { area, hit } = roofOf(source);
+    expect(Math.abs(area - HOUSE)).toBeLessThan(HOUSE / 1000);
+    expect(hit(4000 * c - 8000 * n, 4000 * n + 8000 * c)).toBeUndefined();
+    const [lv] = sceneOf(source).levels;
+    const pieces = lv && openAir(lv, () => "none", new SlabCuts())?.roofed;
+    expect(pieces).toHaveLength(1);
+  });
+
+  it("says in the ledger that the roof is not the whole footprint", () => {
+    const ring = (...body: string[]) =>
+      buildMesh(sceneOf(plan(living, shell(), ...body))).assumptions.find((a) => a.rule === "roof-default-footprint");
+    expect(ring()?.value).toBe("wall footprint");
+    expect(ring(garden(), lawn)?.value).toBe("wall footprint but what is open to the sky");
   });
 
   it("ends at the wall between where one ring goes round the house and the garden", () => {
@@ -233,6 +262,27 @@ describe("the drawings of a plan with a garden (RM9.547)", () => {
   });
 });
 
+describe("a curved facade beside a wing wall (RM9.547)", () => {
+  it("meets the roof with no line across it, as it does alone", () => {
+    const round = [
+      "wall id=house exterior thickness 300 { (4000,0) arc(-4000,0) radius 4000 arc(4000,0) radius 4000 close }",
+      `room id=liv circle at (0,0) radius 4000 label "Living" uses living`,
+    ];
+    const wing = "wall id=wing exterior thickness 200 height 1800 { (4000,0) (9000,0) }";
+    /** The lines as long on the sheet (1:50) as the house is wide. */
+    const across = (...body: string[]) => {
+      const r = drawView(plan(...body), { kind: "elevation", side: "bottom" });
+      if (!r.ok) throw new Error(r.refusal.message);
+      const edges = r.svg.match(/class="edge" d="[^"]*"/g) ?? [];
+      const runs = edges.flatMap((d) => [...d.matchAll(/M([\d.]+) [\d.]+H([\d.]+)/g)]);
+      return runs.filter(([, a, b]) => Math.abs(Number(b) - Number(a)) > 160).length;
+    };
+    // The floor's line is one; the bare house has it as the ground's.
+    expect(across(...round, wing)).toBe(1);
+    expect(across(...round)).toBe(0);
+  });
+});
+
 describe("the assumed flat roof stays as it was (RM9.547)", () => {
   it.each([
     ["a plot's lawn", "outdoor lawn id=plot at (-1000,-1000) size 10000x7000"],
@@ -259,16 +309,80 @@ describe("the assumed flat roof stays as it was (RM9.547)", () => {
     expect(said).toEqual([]);
   });
 
-  it("over a garage with no room that a driveway runs into", () => {
+  it.each([13_000, 11_000, 7000])("over a garage with no room that a driveway %i long runs into", (long) => {
     const { area, said } = roofOf(
       plan(
         `room id=liv at (0,0) size 8000x6000 label "Living" uses living`,
         "wall id=house exterior thickness 300 { (0,0) (12000,0) (12000,6000) (0,6000) close }",
         "wall id=p partition thickness 100 { (8000,0) (8000,6000) }",
-        "outdoor driveway id=d at (8500,150) size 3000x13000",
+        `outdoor driveway id=d at (8500,150) size 3000x${long}`,
       ),
     );
     expect(area).toBe(12300 * 6300);
+    expect(said).toEqual([]);
+  });
+
+  it("over a shed on its own paving", () => {
+    const { area, said } = roofOf(
+      plan(
+        "wall id=house exterior thickness 300 { (0,0) (10000,0) (10000,8000) (0,8000) close }",
+        "wall id=shed exterior thickness 300 { (14000,0) (17000,0) (17000,3000) (14000,3000) close }",
+        "outdoor paving id=pad at (13700,-300) size 3600x3600",
+      ),
+    );
+    expect(area).toBe(10300 * 8300 + 3300 * 3300);
+    expect(said).toEqual([]);
+  });
+
+  it("over a house with no room and a small patio in it", () => {
+    const source = plan(shell(), "outdoor patio id=t at (150,150) size 3000x3000");
+    const { area, said } = roofOf(source);
+    expect(area).toBe(HOUSE);
+    expect(said).toEqual([]);
+    expect(toldOf(source)).toEqual([{ areas: 1, area_mm2: 7700 * 4700 }]);
+  });
+
+  it("over a hall with no room where the partition is higher than the house", () => {
+    const wall = (id: string, line: string) => `wall id=${id} exterior thickness 300 height 2600 { ${line} }`;
+    const { area, said } = roofOf(
+      plan(
+        half,
+        across(),
+        wall("a", "(0,0) (8000,0)"),
+        wall("b", "(0,0) (0,5000)"),
+        wall("c", "(0,5000) (5000,5000)"),
+        wall("d", "(5000,5000) (8000,5000)"),
+        wall("e", "(8000,0) (8000,5000)"),
+      ),
+    );
+    expect(area).toBeGreaterThan(HOUSE - 4 * 150 * 150 - 1);
+    expect(said).toEqual([]);
+  });
+
+  it("over the gap between a low outer wall and the rooms", () => {
+    const rooms = [250, 4050].map(
+      (x, i) => `room id=r${i} at (${x},250) size 3700x4500 label "Living ${i}" uses living`,
+    );
+    const { area, said } = roofOf(
+      plan(
+        ...rooms,
+        "wall id=house exterior thickness 200 height 2500 { (0,0) (8000,0) (8000,5000) (0,5000) close }",
+        "wall id=p partition thickness 100 { (4000,0) (4000,5000) }",
+      ),
+    );
+    expect(area).toBe(8200 * 5200);
+    expect(said).toEqual([]);
+  });
+
+  it("over the cavity between a low outer wall and its lining", () => {
+    const inner = `room id=liv at (450,450) size 7100x4100 label "Living" uses living`;
+    const lining = "wall id=lin partition thickness 250 { (325,325) (7675,325) (7675,4675) (325,4675) close }";
+    const { hit, said } = roofOf(plan(inner, shell("height 2500"), lining));
+    // From the middle of the house out to its corner, across the lining, the cavity and the outer wall.
+    for (let k = 0; k <= 1; k += 1 / 256) {
+      expect(hit(4000 - 4140 * k, 2500 - 2640 * k), `${k}`).toBeCloseTo(2950, 6);
+      expect(hit(4000 - 4140 * k, 2500), `${k}`).toBeCloseTo(2950, 6);
+    }
     expect(said).toEqual([]);
   });
 
@@ -333,21 +447,27 @@ describe("the assumed flat roof stays as it was (RM9.547)", () => {
   });
 
   it("where the allowance does not reach to tell", () => {
-    const [lv] = sceneOf(plan(living, shell(), garden(), lawn)).levels;
+    // Lower than the storey, so that the roof's height asks which of the walls is a chimney.
+    const [lv] = sceneOf(plan(living, shell("height 2500"), garden(), lawn)).levels;
     if (!lv) throw new Error("no storey");
-    const full = new SlabCuts();
-    expect(openAir(lv, () => "none", full)?.area).toBe(7800 * 5750 * 1e6);
+    const read = (cuts: SlabCuts) => openAir(lv, () => (cuts.charge(1) ? "none" : undefined), cuts);
+    expect(read(new SlabCuts())?.area).toBe(7800 * 5750 * 1e6);
     // Refused at any one of its charges, the answer is that it cannot tell, never half of one.
-    let asked = 0;
-    for (let stop = 0; ; stop++) {
-      const cuts = new SlabCuts();
-      const charge = cuts.charge.bind(cuts);
-      asked = 0;
-      cuts.charge = (n) => (asked++ < stop ? charge(n) : charge(Number.POSITIVE_INFINITY));
-      const said = openAir(lv, () => "none", cuts);
-      if (asked <= stop) break;
-      expect(said).toBeUndefined();
+    for (const once of [false, true]) {
+      let asked = 0;
+      for (let stop = 0; ; stop++) {
+        const cuts = new SlabCuts();
+        const charge = cuts.charge.bind(cuts);
+        asked = 0;
+        cuts.charge = (n) => {
+          const at = asked++;
+          return charge(at < stop || (once && at > stop) ? n : Number.POSITIVE_INFINITY);
+        };
+        const said = read(cuts);
+        if (asked <= stop) break;
+        expect(said, `${stop}`).toBeUndefined();
+      }
+      expect(asked).toBeGreaterThan(50);
     }
-    expect(asked).toBeGreaterThan(50);
   });
 });

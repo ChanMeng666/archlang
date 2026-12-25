@@ -3,10 +3,11 @@
  * RM9.547). That outline (`Level.footprint`) is the outer ring of all the walls, filled, so a walled garden or a
  * courtyard lies inside it, and a wing wall is a strip of it. Open are
  *
- * - each area between the walls with no `room`, where an `outdoor` surface says so: one that lies mostly in such areas,
- *   and covers at least half of this one or has at least half of itself in it. Every kind but `balcony` is the site (`lot-line.ts` in the core); a balcony is
- *   a part of the building and says nothing, nor does a surface under half of a room or more, or under half of the outline
- *   where no room is drawn: that is the plot's ground;
+ * - each area between the walls with no `room`, where an `outdoor` surface says so: one that lies mostly in such
+ *   areas and all but a tenth within the outline, and covers at least half of this one or, where a room is drawn, has
+ *   at least half of itself in it. Every kind but `balcony` is the site (`lot-line.ts` in the core); a balcony is a
+ *   part of the building and says nothing, nor does a surface under half of a room or more, or under half of the
+ *   outline where no room is drawn: that is the plot's ground;
  * - each such area that a low wall round no room closes off, or that low walls mostly do ({@link areasBeside});
  * - what of a wall runs along no roofed area, where the wall is low, or along an open area. Any other wall that stands
  *   out keeps the strip of roof it had.
@@ -20,7 +21,7 @@ import { areasBeside, type Contact, contact, type Edged, edged } from "../scene3
 import { assumedHeight, type ChimneyKind } from "./flat-roof.js";
 import { where } from "./extrude.js";
 import { BoxIndex } from "./plan-index.js";
-import { OVERLAP_MIN_UM2, ROOF_COVERS } from "./roof.js";
+import { OVERLAP_MIN_UM2, ROOF_COVERS, thinStrip } from "./roof.js";
 import { boxOf, planArea, type Rect } from "./slab.js";
 import type { SlabCuts } from "./slab-cuts.js";
 
@@ -34,13 +35,16 @@ const AREA_MIN_UM2 = 1e10;
 const TOLD_MIN_UM2 = 1e12;
 const TOLD_WIDTH_UM = 400_000;
 
+/** A surface with more than this share of it outside the walls' outline is not a yard's own. */
+const MARK_OUTSIDE = 0.1;
+
 /** Less of a wall than this (µm²) under a roof is the rounding of a joint, not a corner. */
 const CORNER_MIN_UM2 = 2.5e9;
 
 export interface OpenAir {
   /** The storey's outline without what is open to the sky; absent when nothing is. */
   roofed?: Polygon[];
-  /** The walls that stand wholly in the open: they carry no roof. */
+  /** The walls in the open that no roofed area runs along: they carry no roof, though one may own a corner of the house. */
   out: ReadonlySet<Wall>;
   /** The walls that stand in the open along a part of their length. */
   part: ReadonlySet<Wall>;
@@ -55,6 +59,7 @@ interface Band {
   plan: Polygon;
   past: Polygon;
   along: readonly [number, number];
+  span: Um;
   box: Rect;
   sides: Edged;
 }
@@ -124,6 +129,7 @@ function bandOf({ dx, dy, origin, from, span }: Contact, side: 1 | -1, thickness
   // Its ends are no face that another wall could lie against.
   return {
     along: [dx, dy],
+    span,
     box: boxOf(ring),
     plan: { outer: ring },
     past: { outer: long },
@@ -156,6 +162,12 @@ function joined(runs: readonly Contact[], gap: Um): Contact[] {
 
 const sameBox = (a: Rect, b: Rect): boolean => a.every((v, i) => Math.abs(v - (b[i] as number)) <= 5);
 
+/** Whether an area is as wide on average as {@link TOLD_WIDTH_UM}. */
+function wide(p: Polygon): boolean {
+  const round = edged(p).edges.reduce((n, [a, b]) => n + Math.hypot(b[0] - a[0], b[1] - a[1]), 0);
+  return 2 * planArea([p]) >= TOLD_WIDTH_UM * round;
+}
+
 /** The areas an `outdoor` surface marks as open: see the file's own words. `undefined` past the allowance. */
 function markedOpen(
   lv: Level,
@@ -165,27 +177,27 @@ function markedOpen(
 ): Set<Polygon> | undefined {
   const open = new Set<Polygon>();
   const outline = planArea(footprint);
+  const named = lv.floors.length > 0;
   for (const { polygon, surface } of lv.outdoor) {
     if (surface === "balcony") continue;
+    const own = planArea([polygon]);
+    let within = 0;
+    for (const f of footprint) {
+      const on = cuts.shared(f, polygon);
+      if (on === undefined) return;
+      within += on;
+    }
+    // A driveway up to a garage or the paving round a shed runs on past the walls; a yard's own surface does not.
+    if (within < own * (1 - MARK_OUTSIDE)) continue;
     // The plot's ground goes under the building: under a room, or under the outline where no room is drawn.
-    let ground = false;
+    let ground = !named && within >= ROOF_COVERS * outline;
     for (const f of lv.floors) {
       const under = cuts.shared(f.polygon, polygon);
       if (under === undefined) return;
       ground ||= under >= ROOF_COVERS * planArea([f.polygon]);
     }
-    if (!lv.floors.length) {
-      let under = 0;
-      for (const f of footprint) {
-        const on = cuts.shared(f, polygon);
-        if (on === undefined) return;
-        under += on;
-      }
-      ground = under >= ROOF_COVERS * outline;
-    }
     if (ground) continue;
-    // One that lies mostly elsewhere, as a driveway up to a garage does, is no sign either.
-    const own = planArea([polygon]);
+    // One that lies mostly elsewhere, over rooms, is no sign either.
     let inside = 0;
     const met: Array<{ p: Polygon; on: number }> = [];
     for (const p of areas) {
@@ -195,7 +207,11 @@ function markedOpen(
       if (on > OVERLAP_MIN_UM2) met.push({ p, on });
     }
     if (inside < ROOF_COVERS * own) continue;
-    for (const { p, on } of met) if (on >= ROOF_COVERS * Math.min(own, planArea([p]))) open.add(p);
+    // With no room drawn, an area may be the house itself: a patio in a part of it does not open it.
+    for (const { p, on } of met) {
+      const area = planArea([p]);
+      if (on >= ROOF_COVERS * (named ? Math.min(own, area) : area)) open.add(p);
+    }
   }
   return open;
 }
@@ -365,7 +381,12 @@ export function openAir(lv: Level, chimney: (w: Wall) => ChimneyKind | undefined
     }
     if (runs(w, run)) beside.add(w);
   }
-  const high = assumedHeight(beside.size ? { ...lv, walls: [...beside] } : lv, "", chimney).z;
+  // The outer walls along the rooms say how high the house is: a partition may be written higher or left at the storey's.
+  const outer = [...beside].filter((w) => w.category === "exterior");
+  const [walls] = [outer, [...beside], lv.walls].filter((all) => all.length);
+  const refused = cuts.refused;
+  const high = assumedHeight({ ...lv, walls: walls ?? [] }, "", chimney).z;
+  if (cuts.refused > refused) return;
   // With no room drawn at all, nothing tells the walls of the house from the others.
   const low = (w: Wall): boolean =>
     garden(w) || (rooms.length > 0 && w.heightAuthored === true && w.height < high && !beside.has(w));
@@ -399,16 +420,18 @@ export function openAir(lv: Level, chimney: (w: Wall) => ChimneyKind | undefined
     }
   }
   for (const p of areas) {
+    // Too narrow for a yard: the gap between an outer wall and its lining or the rooms.
+    if (!marked.has(p) && !wide(p)) {
+      kept.push(p);
+      continue;
+    }
     const by = marked.has(p) || !held.has(p) ? Number.POSITIVE_INFINITY : contact(edged(p), fences, cuts);
     if (by === undefined) return;
     (by > 1.5 * thickest + CLEAR_UM ? yards : kept).push(p);
   }
   // A storey that names nothing at all, neither rooms nor ground, is a plan of walls: there is no hole to tell of.
   const named = lv.floors.length + lv.outdoor.length > 0;
-  const unmarked = (named ? kept : []).filter((p) => {
-    const round = edged(p).edges.reduce((n, [a, b]) => n + Math.hypot(b[0] - a[0], b[1] - a[1]), 0);
-    return planArea([p]) >= TOLD_MIN_UM2 && 2 * planArea([p]) >= TOLD_WIDTH_UM * round;
-  });
+  const unmarked = (named ? kept : []).filter((p) => planArea([p]) >= TOLD_MIN_UM2 && wide(p));
   const reach = yards.map(edged);
   const roofed = [...lv.floors.map((f) => f.polygon), ...kept];
 
@@ -433,7 +456,6 @@ export function openAir(lv: Level, chimney: (w: Wall) => ChimneyKind | undefined
   const part = new Set<Wall>();
   for (const w of outside) {
     const beside = bands.of.has(w);
-    let whole = !beside;
     const before = open.length;
     for (const p of w.footprint) {
       const split = cuts.cut(p, under, "roof");
@@ -443,19 +465,20 @@ export function openAir(lv: Level, chimney: (w: Wall) => ChimneyKind | undefined
         open.push(p);
         continue;
       }
-      whole = false;
       // Beside a stretch that is roofed, less than the wall is thick is a joint's offcut and no wall in the open.
       open.push(...split.clear.filter((q) => planArea([q]) > (beside ? w.thickness ** 2 : OVERLAP_MIN_UM2)));
     }
-    if (whole) out.add(w);
-    else if (open.length > before) part.add(w);
+    // One that only meets the house may own the corner of it, which is roofed, but has no say in how high.
+    const carries = bands.of.get(w)?.some((b) => runs(w, b.span)) ?? false;
+    if (open.length > before) (carries ? part : out).add(w);
   }
   if (!open.length) return nothing;
   const left: Polygon[] = [];
   for (const outer of footprint) {
     const split = cuts.cut({ outer }, open, "roof");
     if (!split) return;
-    left.push(...(split.under.length ? split.clear : [{ outer }]));
+    const parts = split.clear.filter((p) => planArea([p]) > OVERLAP_MIN_UM2 && !thinStrip(p));
+    left.push(...(split.under.length ? parts : [{ outer }]));
   }
   return { roofed: left, out, part, area: planArea(yards), unmarked };
 }

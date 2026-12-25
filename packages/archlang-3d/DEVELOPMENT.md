@@ -102,7 +102,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   gets a flat slab on its wall footprint if it has no roof over it. That footprint is the walls' outer ring, filled, so
   `openAir` (`mesh/open-air.ts`, card RM9.547) first takes out the yards and gardens in it, and the walls that run along
   no roofed area. A plan with nothing open keeps the footprint as it is, corner for corner, and so does one that writes
-  a roof on any storey. Past its `SlabCuts` the whole footprint stays (`roof-open-to-sky-unresolved`). When at least one roof has planes and
+  a roof on any storey. The `roof-default-footprint` row says which (`WHOLE_ROOF`, `OPENED_ROOF`), and the drawings read
+  both. Past its `SlabCuts` the whole footprint stays (`roof-open-to-sky-unresolved`). When at least one roof has planes and
   all roof outlines together cover less than half the footprint, `defaultRoof` keeps that slab
   outside the planes and above walls that retain storey height. It subtracts the bands of those
   walls from each plane before cutting the footprint, so a porch lapping just the wall leaves the

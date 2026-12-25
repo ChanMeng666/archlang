@@ -137,14 +137,17 @@ the roof. The sheet assumes a flat roof over the top storey's wall footprint whe
 In a plan that writes no roof at all, that roof is open over a courtyard or a walled garden: an area between the walls
 with no `room` that an `outdoor` surface marks, or that a wall lower than the house that goes round no room, or a
 `garden` wall, closes off. A surface marks an area when at least half of the surface lies in such areas, and it covers
-at least half of that one or has at least half of itself in it: a driveway up to a garage opens nothing. The walls out
-there, and a low wing wall, carry none of the roof. An `outdoor balcony` opens nothing, nor does a surface that lies
-under at least half of a room, or, where the storey draws no room, under at least half of its outline: that is the
-plot's ground. The `outdoor` surfaces read are those drawn on the top storey alone: a courtyard that goes up through
-two storeys and is drawn on the lower one alone keeps its roof. A yard behind walls as high as the house with no
-`outdoor` surface in it keeps the roof: draw one. `assumptions` lists what is open (`roof-open-to-sky`), what is
-roofed though the plan names no room there (`roof-over-no-room`, from 1 m², on a storey with a room or an `outdoor`
-surface), and where it could not be told (`roof-open-to-sky-unresolved`).
+at least half of that one or has at least half of itself in it; where the storey draws no room, it has to cover at
+least half of the area. One with more than a tenth of itself outside the outline of the walls marks nothing: a
+driveway up to a garage, or the paving round a shed. The walls out there, and a low wing wall, carry none of the roof.
+An `outdoor balcony` opens nothing, nor does a surface that lies under at least half of a room, or, where the storey
+draws no room, under at least half of its outline: that is the plot's ground. The `outdoor` surfaces read are those
+drawn on the top storey alone: a courtyard that goes up through two storeys and is drawn on the lower one alone keeps
+its roof. A yard behind walls as high as the house with no `outdoor` surface in it keeps the roof: draw one. An area
+under 400 mm wide on average that no surface marks keeps it too. A garage or a carport with no `room` whose walls are
+lower than the house is taken for a yard and has no roof: write a `room` in it. `assumptions` lists what is open
+(`roof-open-to-sky`), what is roofed though the plan names no room there (`roof-over-no-room`, from 1 m², on a storey
+with a room or an `outdoor` surface), and where it could not be told (`roof-open-to-sky-unresolved`).
 It lies at the storey height, or on the tallest wall where all of them are lower, a chimney not counted. A flat roof you write with
 `eaves <mm>` and no pitch has its top at that height, and walls and posts keep their own. Any other flat
 `roof overhang` you write lies on the wall it follows. Any other flat `roof polygon` lies at the storey height when a column, or a wall without

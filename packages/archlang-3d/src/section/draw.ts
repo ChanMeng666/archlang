@@ -27,7 +27,16 @@ import { chooseSheet, type Sheet } from "../drawing/sheet.js";
 import { MARGIN, type PenName, POCHE } from "../drawing/style.js";
 import { type Box, type Layer, type Mark, type Quad, type Seg, writeSvg } from "../drawing/svg.js";
 import { BESIDE_PARTIAL_ROOF, BESIDE_ROOF } from "../mesh/roof-beside.js";
-import { type CollectedMesh, collectMesh, FRAME_RULE, OUTLINED_ROOF, PARTIAL_ROOF, roofsOver } from "../mesh/build.js";
+import {
+  type CollectedMesh,
+  collectMesh,
+  FRAME_RULE,
+  OPENED_ROOF,
+  OUTLINED_ROOF,
+  PARTIAL_ROOF,
+  roofsOver,
+  WHOLE_ROOF,
+} from "../mesh/build.js";
 import { coversRoom, ROOF_BUILDUP_MM, RoofCuts } from "../mesh/roof.js";
 import { houseStack } from "../mesh/stack.js";
 import { flightsInEarth } from "../mesh/steps-place.js";
@@ -845,7 +854,10 @@ function curvedSeam(
     const rows = mesh.mesh.assumptions;
     if (!pay(rows.length)) return false;
     return rows.some(
-      (a) => a.rule === "roof-default-footprint" && a.id === `L${top?.level}` && a.value === "wall footprint",
+      (a) =>
+        a.rule === "roof-default-footprint" &&
+        a.id === `L${top?.level}` &&
+        (a.value === WHOLE_ROOF || a.value === OPENED_ROOF),
     );
   };
   return (raw, f, g) => {

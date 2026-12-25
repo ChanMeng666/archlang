@@ -526,6 +526,9 @@ function coversShare(footprint: readonly Polygon[], rings: readonly Pt[][], leas
 const openWalls = (lv: Level, out: FlatRoofPlan["out"]): Level =>
   out?.size && out.size < lv.walls.length ? { ...lv, walls: lv.walls.filter((w) => !out.has(w)) } : lv;
 
+export const WHOLE_ROOF = "wall footprint";
+/** {@link WHOLE_ROOF} less `open-air.ts`'s yards and walls (card RM9.547). */
+export const OPENED_ROOF = "wall footprint but what is open to the sky";
 export const OUTLINED_ROOF = "uncovered rooms above a lower outline and exposed wall footprint";
 export const PARTIAL_ROOF = "wall footprint outside declared planes plus walls keeping storey height";
 
@@ -555,7 +558,7 @@ function clearOfPlanes(p: Polygon, planes: Polygon[], standing: Polygon[]): Poly
 function defaultRoof(
   lv: Level,
   roofs: readonly Overhead[],
-  { gaps, coverFootprint, footprint, beside }: FlatRoofPlan,
+  { gaps, coverFootprint, footprint, out, beside }: FlatRoofPlan,
   following: ReadonlyMap<string, Follow>,
   ledger: Assumption[],
   widths: SlabCuts,
@@ -593,7 +596,7 @@ function defaultRoof(
     : [];
   for (const p of footprint) {
     const clear = clearOfPlanes(p, planes, standing);
-    if (!laid.length && clear?.[0] === p) pieces.push(p);
+    if (!laid.length && clear?.[0] === p) pieces.push(...(out ? checked(p) : [p]));
     else {
       partial = true;
       if (!clear) omit(p);
@@ -610,7 +613,7 @@ function defaultRoof(
       kind: "roof",
       id: `L${lv.level}`,
       field: "ring",
-      value: gaps.length ? OUTLINED_ROOF : partial ? PARTIAL_ROOF : "wall footprint",
+      value: gaps.length ? OUTLINED_ROOF : partial ? PARTIAL_ROOF : out ? OPENED_ROOF : WHOLE_ROOF,
       provenance: "default",
       rule: "roof-default-footprint",
     });
