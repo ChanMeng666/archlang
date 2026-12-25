@@ -55,6 +55,7 @@ import {
   doorOpenRangeFix,
   emitOpening,
   fixesFrom,
+  offWallFix,
   openingWidthFix,
   ownStatement,
 } from "../fix-producers.js";
@@ -71,7 +72,7 @@ import { idAfterKind, kindClause, missingClause, parseIdWithSpan, readClauses } 
 import { noteSnap, noteSquare } from "../ir/silent-accepts.js";
 import { fmtMessage } from "../num-format.js";
 import { landingClause, landingNote, settleLanding } from "./door-landing.js";
-import { offWallHelp, reprint } from "./reprint.js";
+import { canAttach, offWallHint, reprint } from "./reprint.js";
 import { pushAll } from "../many.js";
 
 /**
@@ -592,7 +593,12 @@ export const door: ElementDef = {
           code: "W_DOOR_OFF_WALL",
           span: n.span,
           relatedSpans: note ? [note] : undefined,
-          ...offWallHelp("door", ctx, n, at),
+          ...fixesFrom(
+            canAttach(ctx, n)
+              ? reprint(ctx, n, "off", `${at.x},${at.y}`, () => offWallFix("door", n, at, ctx.walls), ctx.walls)
+              : null,
+          ),
+          ...offWallHint("door", ctx, n, at),
         });
       }
     }
