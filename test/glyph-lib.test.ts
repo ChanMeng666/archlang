@@ -42,7 +42,8 @@ import {
   symbolInk,
 } from "../src/elements/glyph-lib.js";
 import { DEFAULT_THEME, hexToHsl, mergeTheme, THEMES } from "../src/theme.js";
-import { CANONICAL_FIXTURES, fixtureGlyph } from "../src/elements/fixtures-glyphs.js";
+import { fixtureGlyph } from "../src/elements/fixtures-glyphs.js";
+import { CANONICAL_FIXTURES } from "../src/elements/fixture-families.js";
 import { defaultFootprint } from "../src/fixtures-catalog.js";
 import { rotateNode } from "../src/elements/furniture.js";
 import { marksEqual, mirrorNode } from "../src/elements/glyph-chirality.js";

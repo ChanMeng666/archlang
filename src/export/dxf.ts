@@ -70,7 +70,7 @@ import { sizesAtScale } from "../sheet.js";
 import { VIEW_LAYER_NAMES } from "../view/paint.js";
 import { VOID_RAIL_LAYER } from "../elements/void.js";
 import { ROUTE_STYLES } from "../elements/route.js";
-import { isCoreBand } from "../elements/wall-core-band.js";
+import { isCoreBand } from "./core-band.js";
 import { HEADROOM_LAYER } from "../overlays/headroom.js";
 import { WOFLV_TABLE_LAYER } from "../overlays/woflv-table.js";
 import { ROUTE_KINDS, type RouteKind } from "../ast.js";
@@ -88,7 +88,7 @@ import {
   hatchDensityStep,
   printedHatchSegments,
 } from "./dxf-patterns.js";
-import { areaRooms } from "../scene-build.js";
+import { areaRooms } from "../scene-drawn.js";
 import { roomCurveCount, roomEdges } from "../geometry/room-ring.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
 import type { RRoom } from "../ir.js";

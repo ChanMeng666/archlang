@@ -21,7 +21,7 @@
 import { accessDigraph, EXTERIOR_NODE, isBedroom, reachFrom, roomUses, storeyWalkDigraph } from "../../analyze.js";
 import { wetRoomsOnlyViaBedroom } from "../../analyze/fixture-clearance.js";
 import { opensOntoNoFloor } from "../../analyze/connector-checks.js";
-import { edgeNames } from "../../analyze/door-pairs.js";
+import { edgeNames } from "../edge-names.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import type { LintContext, LintRule } from "../context.js";
 import { capFirst } from "../../naming.js";

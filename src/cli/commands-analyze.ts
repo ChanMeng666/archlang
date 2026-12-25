@@ -57,7 +57,8 @@ import { MAX_WASTE_PCT } from "../describe.js";
 import { describeForLevel } from "../describe-full.js";
 import type { QuantityFacts } from "../index.js";
 import { diagnosticsSummary, plural, validateSummary } from "./summary.js";
-import { type KeepResult, keepValidateRow } from "../keep.js";
+import type { KeepResult } from "../keep.js";
+import { keepValidateRow } from "../keep-validate.js";
 import { ambiguousRoomLine } from "../next.js";
 import {
   AUTHORING_STAGES,

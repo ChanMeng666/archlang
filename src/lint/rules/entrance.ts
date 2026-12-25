@@ -24,7 +24,7 @@
  */
 
 import { type AccessEdge, EXTERIOR_NODE } from "../../analyze.js";
-import { edgeNames } from "../../analyze/door-pairs.js";
+import { edgeNames } from "../edge-names.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { capFirst } from "../../naming.js";
 import {

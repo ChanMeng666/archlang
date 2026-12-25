@@ -580,12 +580,6 @@ const tileOf = (id: string, r: PairRoom): TileRoom =>
 const edgesOf = (id: string, r: PairRoom): TileRoom =>
   "ring" in r ? { id, shape: "polygon", ring: r.ring } : { id, rect: rectOf(r) };
 
-/** Does `p` lie on the run? Exactly: an opening's centre was put on its run's line. */
-export const standsOn = (p: Point, r: Run): boolean => {
-  const [c, t] = r.vertical ? [p.x, p.y] : [p.y, p.x];
-  return c === r.c && r.r0 <= t && t <= r.r1;
-};
-
 /**
  * Every run two rooms share, or `null` after a diagnostic. Two rectangles keep their line
  * arithmetic, and share at most one; a polygon is read through the sweep that derives its walls,

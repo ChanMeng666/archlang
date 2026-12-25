@@ -7,7 +7,7 @@ import { chairSeat } from "./chair-seat.js";
 import { islandFitting, islandHobPlate, barStools } from "./glyphs-kitchen.js";
 import { diningChairs } from "./glyphs-living.js";
 import { meetingChairs, receptionChair, workstationChairs } from "./glyphs-misc.js";
-import { CANONICAL_FIXTURES, FAMILY_OF, FIXTURE_FAMILY_MATERIALS } from "./fixtures-glyphs.js";
+import { FAMILY_OF, FIXTURE_FAMILIES, FIXTURE_FAMILY_MATERIALS } from "./fixtures-glyphs.js";
 import type { CanonicalFamily, FamilyMaterials } from "./fixtures-glyphs.js";
 
 /** The canonical name of `category`'s family, or `undefined` if it is not catalogued. */
@@ -93,3 +93,39 @@ export function familySeats(category: string, r: Rect): readonly SeatMark[] {
   const family = FAMILY_OF.get(category);
   return family === undefined ? [] : (SEAT_LAYOUTS[family]?.(r) ?? []);
 }
+
+/**
+ * The materials a fixture family can be made of: the closed vocabulary the `rendered` theme tints
+ * by (`Theme.materialTints`) and `packages/archlang-3d` shades by. It is that package's material
+ * slots (`MATERIAL_SLOTS` in `packages/archlang-3d/src/materials.ts`) without `body`, its untagged
+ * default, so a family's material names the same thing in 2D and 3D (visual-assets V-D2);
+ * `test/material-vocabulary.test.ts` holds the two lists equal.
+ */
+export const FIXTURE_MATERIALS = [
+  "wood",
+  "wood_dark",
+  "fabric",
+  "cushion",
+  "linen",
+  "wool",
+  "ceramic",
+  "stone",
+  "metal",
+  "glass",
+  "appliance",
+  "screen",
+  "paint",
+  "rubber",
+  "foliage",
+  "bark",
+  "soil",
+  "water",
+] as const;
+
+/**
+ * One name per family — the word to print when a document has to NAME the vocabulary rather
+ * than accept it. Derived from {@link FIXTURE_FAMILIES}, never retyped: a hand-typed list
+ * inside a generator is invisible to `check:drift`, which reproduces its own output, right
+ * or wrong.
+ */
+export const CANONICAL_FIXTURES: readonly string[] = /* @__PURE__ */ FIXTURE_FAMILIES.map((f) => f[0]);

@@ -35,13 +35,8 @@
  */
 
 export type { RoomType } from "./plan-json/room-types.js";
-export {
-  ROOM_TYPES,
-  USE_TO_ROOM_TYPE,
-  ROOM_TYPE_TO_USE,
-  roomTypeForUses,
-  usesForRoomType,
-} from "./plan-json/room-types.js";
+export { USE_TO_ROOM_TYPE, roomTypeForUses } from "./plan-json/room-types.js";
+export { ROOM_TYPES, ROOM_TYPE_TO_USE, usesForRoomType } from "./plan-json/room-type-uses.js";
 export type {
   PointJson,
   WallArcJson,

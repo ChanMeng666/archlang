@@ -80,7 +80,8 @@ import { FLOOR_MATERIALS, FLOOR_PATTERNS, GROUND_MATERIALS, isFloorPattern, KNOW
 import { knockoutMasks } from "../src/backends/svg.js";
 import { pointInPolygon } from "../src/geometry/polygon.js";
 import { FLOOR_TINT_MATERIAL, roomFloorFill } from "../src/elements/room.js";
-import { groundMaterial, groundTintUnder, isGroundSurfacePattern } from "../src/elements/outdoor.js";
+import { groundMaterial, groundTintUnder } from "../src/elements/outdoor.js";
+import { isGroundSurfacePattern } from "../src/export/ground-pattern.js";
 import { tintUnderPattern } from "../src/sheet-tables.js";
 import { DEFAULT_THEME, mergeTheme, THEMES, type Theme } from "../src/theme.js";
 import { examples } from "./helpers/corpus.js";

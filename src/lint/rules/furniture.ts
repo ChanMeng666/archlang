@@ -13,7 +13,7 @@ import { backCandidateEdges, backEdgeForRotate, rectOf, rotateForBackEdge, type 
 import { backedEdgeList, wallBackedEdges } from "../../fixture-backing.js";
 import { rectInRoomBox } from "../../analyze/room-kind-checks.js";
 import { frontClearanceRect, isAgainstWall } from "../../analyze/fixture-clearance.js";
-import { type D4 } from "../../algebra/d4.js";
+import type { D4 } from "../../algebra/d4.js";
 import { actOnQuarterTurn, inverse } from "../../algebra/d4-ops.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import type { ColumnPart } from "../../analyze/column-parts.js";
@@ -55,14 +55,9 @@ import {
 } from "../fixture-paste.js";
 import { deficitMm, frontGapMm, mm } from "../measure.js";
 import { floorColumns } from "../standing-columns.js";
-import {
-  drawStorey,
-  PAIR_WARNING_STEPS,
-  pairAllowance,
-  pairReads,
-  type StoreyAllowance,
-  storeyAllowance,
-} from "../plan-steps.js";
+import { drawStorey, pairAllowance, type StoreyAllowance, storeyAllowance } from "../plan-steps.js";
+import { PAIR_WARNING_STEPS } from "../pair-steps.js";
+import { pairReads } from "../pair-steps.js";
 import { maxOf, minOf } from "../../many.js";
 
 /** File why {@link pairAllowance} stopped a rule, if it did. */

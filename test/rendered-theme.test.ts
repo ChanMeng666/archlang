@@ -37,13 +37,13 @@ import { compile, describe, lint } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { defaultFootprint } from "../src/fixtures-catalog.js";
 import {
-  CANONICAL_FIXTURES,
   FIXTURE_CATEGORIES,
   FIXTURE_FAMILY_MATERIALS,
-  FIXTURE_MATERIALS,
   type FixtureMaterial,
   fixtureGlyph,
 } from "../src/elements/fixtures-glyphs.js";
+import { CANONICAL_FIXTURES } from "../src/elements/fixture-families.js";
+import { FIXTURE_MATERIALS } from "../src/elements/fixture-families.js";
 import { canonicalFixture, familyMaterials } from "../src/elements/fixture-families.js";
 import { glyphCtx, parseHexColor, symbolInk } from "../src/elements/glyph-lib.js";
 import type { SceneNode } from "../src/scene.js";

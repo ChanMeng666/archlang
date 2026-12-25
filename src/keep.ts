@@ -1955,18 +1955,3 @@ export interface KeepValidateRow {
   measured_mm?: number;
   span?: [number, number];
 }
-
-/** A result as `validate --json` lists it. */
-export function keepValidateRow(r: KeepResult): KeepValidateRow {
-  const span: Span | undefined = r.node.span;
-  return {
-    keep: r.keep,
-    grade: r.grade,
-    ...(r.level !== undefined ? { level: r.level } : {}),
-    holds: r.holds,
-    residual_mm: mmNumber(r.h),
-    ...(r.at ? { at: r.at } : {}),
-    ...(r.measuredH !== undefined ? { measured_mm: mmNumber(r.measuredH) } : {}),
-    ...(span ? { span: [span.start, span.end] as [number, number] } : {}),
-  };
-}

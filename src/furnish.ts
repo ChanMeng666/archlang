@@ -87,7 +87,7 @@ import {
 } from "./lint/clearance-measure.js";
 import { type BuildingContext, buildLintContext } from "./lint/context.js";
 import { frontBlockers } from "./lint/fixture-paste.js";
-import { pairReads } from "./lint/plan-steps.js";
+import { pairReads } from "./lint/pair-steps.js";
 import { floorColumns } from "./lint/standing-columns.js";
 import { wcZoneClear } from "./lint/wc-front-zone.js";
 import type { ClearWorld } from "./furniture-relation.js";

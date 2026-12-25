@@ -56,7 +56,7 @@ import {
 } from "../fixture-paste.js";
 import { deficitMm, mm } from "../measure.js";
 import { floorColumns } from "../standing-columns.js";
-import { pairReads } from "../plan-steps.js";
+import { pairReads } from "../pair-steps.js";
 import { VERTEX_EPS } from "../../geometry/polygon.js";
 import { cite } from "../rule-ref.js";
 

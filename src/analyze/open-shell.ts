@@ -297,7 +297,7 @@ const NONE: OpenShells = { runs: [], ends: [], rooms: [] };
  * little past a ring's wall does not count. Measured from the shapes (see the module header), and
  * only on a storey with a ring: with none, every room is outside.
  */
-function roomsLeftOut(
+export function roomsLeftOut(
   walls: readonly RWall[],
   rooms: readonly RRoom[],
   rings: boolean,
@@ -318,12 +318,6 @@ function roomsLeftOut(
     if (o.area / 1_000_000 >= MIN_OUTSIDE_SHELL_M2 - EPS) out.push(r);
   }
   return out;
-}
-
-/** The rooms the exterior walls among `walls` leave outside, as {@link openShells} reads them and under its caps. */
-export function roomsOutside(walls: readonly RWall[], rooms: readonly RRoom[]): readonly RRoom[] | OpenShellsRefused {
-  const read = exteriorRuns(walls);
-  return read === "too-much-work" ? { refused: read } : roomsLeftOut(walls, rooms, read.rings);
 }
 
 /** The storey's open shells (see the module header), or the count that refused them. */

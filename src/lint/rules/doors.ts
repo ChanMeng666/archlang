@@ -46,7 +46,7 @@ import { inLineRunOf } from "../in-line-run.js";
 import { unfitForAll } from "../fix-for-all.js";
 import { POCKET_RUN_DEFAULTS, pocketRunNeed } from "../../opening-junctions.js";
 import { type ColumnHit, leafColumns } from "../standing-columns.js";
-import { sameStanding } from "../../vertical-reach.js";
+import { sameStanding } from "../run-standing.js";
 import { pairAllowance } from "../plan-steps.js";
 
 /** A second cause on the same door shares the first report's remedy. Keep this beside

@@ -21,7 +21,7 @@ import {
   USE_KINDS,
 } from "../ast.js";
 import { FLOOR_MATERIALS } from "../hatches.js";
-import { isLexWord } from "../lexer.js";
+import { isLexWord } from "../lex-word.js";
 import { isEdgeName } from "../attach.js";
 import { EDGE_WORDS } from "../room-datums.js";
 import { capDiagnostics, type Diagnostic, MAX_DIAGNOSTICS } from "../diagnostics.js";
@@ -38,10 +38,10 @@ import {
 } from "../grammar/tokens.js";
 import { parseUnmemoised } from "../parser.js";
 import { isDrawableHeight, isPlacedHeight, MAX_HEIGHT } from "../datum.js";
-import { SEGMENT_SELECT_RE } from "../segment-select.js";
+import { SEGMENT_SELECT_RE } from "./segment-select-text.js";
 import { type KindsWith, kindsWith } from "../elements/facets.js";
 import { PAPER_ORIENTATIONS, PAPER_SIZES } from "../sheet.js";
-import { ROOM_TYPES } from "./room-types.js";
+import { ROOM_TYPES } from "./room-type-uses.js";
 import type { PointJson, PlanJson } from "./types.js";
 import { pure } from "../pure.js";
 

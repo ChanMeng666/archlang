@@ -55,7 +55,8 @@ import { AUTHORING_STAGES } from "./stages.js";
 import { FIXTURE_CATEGORIES } from "./elements/fixtures-glyphs.js";
 import { DESCRIBE_FACTS, MAX_WASTE_PCT } from "./describe.js";
 import { FINISH_STAGE_ORDER, FINISH_STAGES, FINISH_STAGES_AVAILABLE } from "./finish.js";
-import { CASED_OPENING_HEAD, DOOR_HEAD, MAX_HEIGHT, STOREY_HEIGHT, WINDOW_HEAD, WINDOW_SILL } from "./datum.js";
+import { DOOR_HEAD, MAX_HEIGHT, STOREY_HEIGHT, WINDOW_HEAD, WINDOW_SILL } from "./datum.js";
+import { CASED_OPENING_HEAD } from "./datum-heads.js";
 
 export interface ManifestFlag {
   flag: string;

@@ -24,10 +24,10 @@ import {
 import { FLOOR_MATERIALS } from "../hatches.js";
 import { DOOR_ENUMS, DOOR_KINDS, DOOR_SWING_BUILDING, WALL_STATUSES, WINDOW_KINDS } from "../grammar/tokens.js";
 import { MAX_HEIGHT } from "../datum.js";
-import { SEGMENT_SELECT_RE } from "../segment-select.js";
+import { SEGMENT_SELECT_RE } from "./segment-select-text.js";
 import { PAPER_ORIENTATIONS, PAPER_SIZES } from "../sheet.js";
 import { VERTICAL_KINDS } from "../vertical.js";
-import { ROOM_TYPES } from "./room-types.js";
+import { ROOM_TYPES } from "./room-type-uses.js";
 import { OPENING_KIND_ENUM } from "./from-json.js";
 import { pure } from "../pure.js";
 

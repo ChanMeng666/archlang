@@ -46,7 +46,8 @@ import {
   roomBox,
   storeyWalkDigraph,
 } from "../../analyze.js";
-import { edgeConnector, edgeIds, edgeNames } from "../../analyze/door-pairs.js";
+import { edgeConnector, edgeIds } from "../../analyze/door-pairs.js";
+import { edgeNames } from "../edge-names.js";
 import { entranceInputs, entranceWays, walkAccessGraph } from "../../analyze/entrance.js";
 import { landedOn, runWidth } from "../../analyze/nav-grid.js";
 import { fmt2 } from "../../num-format.js";

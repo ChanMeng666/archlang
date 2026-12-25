@@ -67,7 +67,7 @@ import { northBearingDeg } from "../algebra/d4.js";
 import { BUNDLED_FONT_FAMILY, bundledFontPath, glyphDiagnostics, planFonts } from "../backends/font.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { tintUnderPattern } from "../sheet-tables.js";
-import { isGroundSurfacePattern } from "../elements/outdoor.js";
+import { isGroundSurfacePattern } from "./ground-pattern.js";
 import { hatchId, hatchPattern, type HatchSpec } from "../hatches.js";
 import { fmt2, fmt4 } from "../num-format.js";
 import { effDash, knockoutMasks } from "../backends/svg.js";

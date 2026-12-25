@@ -83,7 +83,8 @@ import {
   tailEdge,
   verticalRect,
 } from "../../vertical.js";
-import { flightRun, writesRisers } from "../../vertical-reach.js";
+import { flightRun } from "../../vertical-reach.js";
+import { writesRisers } from "../run-standing.js";
 import { openingClauseOf, wallRef } from "../../wall-ref.js";
 import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js";
 import { openingName, wallPhrase, withStorey } from "../element-phrases.js";

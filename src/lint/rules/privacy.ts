@@ -46,7 +46,8 @@ import {
 import { connectorFacePath } from "../../analyze/connector-checks.js";
 import { roomsAdjacent } from "../../analyze/room-kinds.js";
 import { wetRoomsOnlyViaBedroom } from "../../analyze/fixture-clearance.js";
-import { edgeConnector, edgeNames } from "../../analyze/door-pairs.js";
+import { edgeConnector } from "../../analyze/door-pairs.js";
+import { edgeNames } from "../edge-names.js";
 import { connectorsById } from "./circulation-facts.js";
 import { type EntranceWay, entranceInputs, entranceWays, hinged } from "../../analyze/entrance.js";
 import type { Digraph } from "../../algebra/paths.js";

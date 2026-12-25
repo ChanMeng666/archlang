@@ -23,7 +23,7 @@ import type { Expr } from "./expr.js";
 import type { PaperSpec } from "./sheet.js";
 import type { SheetTextEntry } from "./sheet-text.js";
 import type { Theme } from "./theme.js";
-import { TITLE_FIELDS } from "./grammar/tokens.js";
+import type { REPEATED_SETTING_SLOTS } from "./setting-slots.js";
 
 export interface Point {
   x: number;
@@ -1828,30 +1828,6 @@ export type Hemisphere = (typeof HEMISPHERES)[number];
 export const SITE_FIELDS = Object.freeze(["street", "hemisphere", "boundary", "ground", "datum", "terrain"] as const);
 export type SiteField = (typeof SITE_FIELDS)[number];
 
-/**
- * The settings a plan writes once, where a second statement silently overrides the first (last
- * wins): each one a second time is `W_SETTING_REPEATED` (RM-D145), spanned on the later statement
- * with the earlier one `related`. The plan-level statements by the words that start them, then every
- * field of one `site { … }` block and of one `title { … }` block (`TITLE_FIELDS`,
- * `src/grammar/tokens.ts`). What repeats legitimately (lists that append, flags that only turn on,
- * keyed maps that merge) or is refused already is not here; `test/tables/setting-repeats.ts` says
- * which, and `test/setting-repeated.test.ts` checks this list against the parser's own words.
- */
-export const REPEATED_SETTING_SLOTS = Object.freeze([
-  "units",
-  "grid",
-  "paper",
-  "scale",
-  "height",
-  "datum level",
-  "north",
-  "dims auto",
-  "title",
-  "theme",
-  "theme from",
-  ...SITE_FIELDS.map((f) => `site … ${f}` as const),
-  ...TITLE_FIELDS.map((f) => `title … ${f}` as const),
-] as const);
 export type RepeatedSettingSlot = (typeof REPEATED_SETTING_SLOTS)[number];
 
 /**

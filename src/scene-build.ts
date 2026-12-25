@@ -139,10 +139,7 @@ function planBounds(ir: ResolvedPlan, lotLine: readonly Point[] | undefined, reg
 }
 
 /** What {@link isUnderlayPiece} elements draw, by primitive. */
-const underlaid = new WeakSet<ScenePrim>();
-/** Whether `prim` was drawn by an {@link isUnderlay} fixture: a rug, which a label may stand on as a sofa does. */
-export const drawnUnderlay = (prim: ScenePrim): boolean => underlaid.has(prim);
-
+export const underlaid = new WeakSet<ScenePrim>();
 const isUnderlayPiece = (el: ResolvedPlan["elements"][number]): boolean =>
   el.kind === "furniture" && isUnderlay((el as RFurniture).category);
 
@@ -271,9 +268,7 @@ export interface DrawnAutoDims {
 }
 
 /** Exact floor shapes already collected by drawScene. Kept beside the original Scene. */
-const AREA_ROOMS = new WeakMap<Scene, readonly RRoom[]>();
-export const areaRooms = (scene: Scene): readonly RRoom[] | undefined => AREA_ROOMS.get(scene);
-
+export const AREA_ROOMS = new WeakMap<Scene, readonly RRoom[]>();
 /** {@link DrawnAutoDims} beside the Scene that drew them: data kept off the Scene, so its bytes are unchanged. */
 export const DRAWN_AUTO_DIMS = new WeakMap<object, DrawnAutoDims>();
 

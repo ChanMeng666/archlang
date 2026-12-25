@@ -102,7 +102,8 @@ import {
 } from "../../opening-junctions.js";
 import { relationalClause } from "../relational-clause.js";
 import { cite } from "../rule-ref.js";
-import { pairAllowance, pairReads, type StoreyAllowance } from "../plan-steps.js";
+import { pairAllowance, type StoreyAllowance } from "../plan-steps.js";
+import { pairReads } from "../pair-steps.js";
 import {
   type InLineView,
   inLineRunOf,

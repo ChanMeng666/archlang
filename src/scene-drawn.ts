@@ -2,11 +2,11 @@
  * What lint reads of a Scene as it was drawn.
  * Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this.
  */
-import type { ResolvedPlan, RDim } from "./ir.js";
+import type { ResolvedPlan, RDim, RRoom } from "./ir.js";
 import type { DrawnLeader } from "./label-fit.js";
 import type { Registry } from "./registry.js";
-import { synthDims, type DrawnAutoDims, DRAWN_AUTO_DIMS, DRAWN_LEADERS } from "./scene-build.js";
-import type { RenderSizes } from "./scene.js";
+import { synthDims, type DrawnAutoDims, DRAWN_AUTO_DIMS, DRAWN_LEADERS, underlaid, AREA_ROOMS } from "./scene-build.js";
+import type { RenderSizes, Scene, ScenePrim } from "./scene.js";
 
 /**
  * The `dims auto` layout `scene` was drawn with: the dimensions as drawn, every wall-thickness
@@ -37,3 +37,8 @@ export function drawnLeaders(scene: object): readonly DrawnLeader[] | undefined 
 export function autoDimensions(ir: ResolvedPlan, sizes: RenderSizes, registry: Registry): RDim[] {
   return ir.autoDims ? synthDims(ir, sizes, registry).dims : [];
 }
+
+/** Whether `prim` was drawn by an {@link isUnderlay} fixture: a rug, which a label may stand on as a sofa does. */
+export const drawnUnderlay = (prim: ScenePrim): boolean => underlaid.has(prim);
+
+export const areaRooms = (scene: Scene): readonly RRoom[] | undefined => AREA_ROOMS.get(scene);

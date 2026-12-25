@@ -3,13 +3,8 @@
 import { sha256 } from "./helpers/digest.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import {
-  CANONICAL_FIXTURES,
-  drawnFamilies,
-  FIXTURE_CATEGORIES,
-  fixtureGlyph,
-  hasFixtureGlyph,
-} from "../src/elements/fixtures-glyphs.js";
+import { drawnFamilies, FIXTURE_CATEGORIES, fixtureGlyph, hasFixtureGlyph } from "../src/elements/fixtures-glyphs.js";
+import { CANONICAL_FIXTURES } from "../src/elements/fixture-families.js";
 import { DEFAULT_THEME } from "../src/theme.js";
 
 const SIZES = {

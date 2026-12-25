@@ -32,7 +32,7 @@
  * Pass 2 carves an opening from its one unstroked cover polygon only.
  */
 
-import { isCoreBand } from "../elements/wall-core-band.js";
+import { isCoreBand } from "../export/core-band.js";
 import type { Point } from "../ast.js";
 import type { PathLoop, Scene, SceneNode, ScenePrim } from "../scene.js";
 import { arcPointAt, arcTessellate } from "../geometry/arc.js";

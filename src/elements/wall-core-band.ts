@@ -38,10 +38,6 @@ export const CASING_RATIO = 0.6;
 export const CORE_BAND_LAYER = "A-WALL-LOAD-MARK";
 /** The layer of a demolished wall's core, apart so the SVG can paint it under the walls. */
 export const DEMOLISHED_BAND_LAYER = `${CORE_BAND_LAYER}-DEMO`;
-/** Is the node a core band's? What a backend that does not draw the band skips. */
-export const isCoreBand = (n: Pick<SceneNode, "layerName">): boolean =>
-  n.layerName === CORE_BAND_LAYER || n.layerName === DEMOLISHED_BAND_LAYER;
-
 /**
  * The band of the annotated walls among `walls`, which is one set as the drawing lowers it: the
  * standing walls (casing then core, on the `wallFace` pass, over every wall fill), or with

@@ -20,7 +20,8 @@ import {
 } from "../src/index.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
-import { CASING_RATIO, CORE_BAND_LAYER, CORE_RATIO, isCoreBand } from "../src/elements/wall-core-band.js";
+import { CASING_RATIO, CORE_BAND_LAYER, CORE_RATIO } from "../src/elements/wall-core-band.js";
+import { isCoreBand } from "../src/export/core-band.js";
 import { loopsOfPrim, paints, windingAt } from "./helpers/prim-inside.js";
 import { drawnView } from "../src/ir/sheet.js";
 import { PLAIN_SHEET_TEXT } from "../src/sheet-text.js";

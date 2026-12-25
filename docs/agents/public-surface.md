@@ -41,7 +41,6 @@ Totals: 794 exports (263 values, 531 types), 484 flagged (68 values).
 | `MainEntranceBasis` | type | none |
 | `MainEntranceFact` | type | none |
 | `resolvePlan` | value | `packages/archlang-3d`, `packages/mcp`, `scripts`, `test`, `tools` |
-| `roomSchedule` | value | `test` |
 
 ## `src/analyze/carried-roof.ts`
 
@@ -122,6 +121,12 @@ Totals: 794 exports (263 values, 531 types), 484 flagged (68 values).
 | `RoofValleys` | type | `packages/archlang-3d` |
 | `dormeredSurfaces` | value | `packages/archlang-3d`, `test` |
 | `roofValleys` | value | `packages/archlang-3d`, `test` |
+
+## `src/analyze/room-schedule.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `roomSchedule` | value | `test` |
 
 ## `src/analyze/symmetry.ts`
 
@@ -238,7 +243,6 @@ Totals: 794 exports (263 values, 531 types), 484 flagged (68 values).
 | `REL_ALIGN_CENTERS` | value | none |
 | `REL_DIRS` | value | `docs-site`, `test` |
 | `REL_DIR_AXIS` | value | none |
-| `REPEATED_SETTING_SLOTS` | value | none |
 | `ROOM_EDGES` | value | none |
 | `ROOM_FACE_CLASSES` | value | none |
 | `ROUTE_KINDS` | value | none |
@@ -362,11 +366,16 @@ Totals: 794 exports (263 values, 531 types), 484 flagged (68 values).
 | --- | --- | --- |
 | `compile` | value | `bench`, `dataset`, `docs-site`, `editors`, `eval`, `packages/archlang-3d`, `packages/markdown`, `packages/mcp`, `packages/mcp-worker`, `packages/web-component`, `playground`, `scripts`, `src/cli`, `test`, `tools` |
 
-## `src/datum.ts`
+## `src/datum-heads.ts`
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `CASED_OPENING_HEAD` | value | `test` |
+
+## `src/datum.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
 | `ClearHeightOmitted` | type | none |
 | `DOOR_HEAD` | value | `test` |
 | `MAX_HEIGHT` | value | `test` |
@@ -394,6 +403,11 @@ Totals: 794 exports (263 values, 531 types), 484 flagged (68 values).
 | `MAX_WASTE_PCT` | value | `playground` |
 | `PER_STOREY_OPTIONAL_KEYS` | value | `test` |
 | `describeLevel` | value | `packages/archlang-3d`, `packages/mcp`, `playground`, `src/cli`, `test` |
+
+## `src/describe/instance-transform.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
 | `instanceTransform` | value | `test` |
 
 ## `src/describe/select-keys.ts`
@@ -522,6 +536,7 @@ Totals: 794 exports (263 values, 531 types), 484 flagged (68 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
+| `FIXTURE_MATERIALS` | value | `test` |
 | `familyMaterials` | value | `test` |
 
 ## `src/elements/fixtures-glyphs.ts`
@@ -529,7 +544,6 @@ Totals: 794 exports (263 values, 531 types), 484 flagged (68 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `FIXTURE_FAMILY_MATERIALS` | value | `test` |
-| `FIXTURE_MATERIALS` | value | `test` |
 | `FamilyMaterials` | type | none |
 | `FixtureMaterial` | type | none |
 
@@ -1056,16 +1070,21 @@ Totals: 794 exports (263 values, 531 types), 484 flagged (68 values).
 | --- | --- | --- |
 | `buildInputGraph` | value | `test` |
 
-## `src/plan-json/room-types.ts`
+## `src/plan-json/room-type-uses.ts`
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `ROOM_TYPES` | value | `test` |
 | `ROOM_TYPE_TO_USE` | value | `test` |
+| `usesForRoomType` | value | `test` |
+
+## `src/plan-json/room-types.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
 | `RoomType` | type | none |
 | `USE_TO_ROOM_TYPE` | value | `test` |
 | `roomTypeForUses` | value | `test` |
-| `usesForRoomType` | value | `test` |
 
 ## `src/plan-json/schema.ts`
 
@@ -1201,6 +1220,18 @@ Totals: 794 exports (263 values, 531 types), 484 flagged (68 values).
 | `SceneSheet` | type | none |
 | `SceneWall` | type | none |
 
+## `src/setting-slots.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `REPEATED_SETTING_SLOTS` | value | none |
+
+## `src/sheet-spec.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `resolveSheetSpec` | value | none |
+
 ## `src/sheet-tables.ts`
 
 | Export | Kind | In-repo consumers |
@@ -1232,7 +1263,6 @@ Totals: 794 exports (263 values, 531 types), 484 flagged (68 values).
 | `chooseScaleDenominator` | value | none |
 | `fitsOnSheet` | value | none |
 | `paperMm` | value | `packages/archlang-3d` |
-| `resolveSheetSpec` | value | none |
 | `scaleDenominator` | value | none |
 | `sizesFromPaper` | value | none |
 | `usablePlanMm` | value | none |
@@ -1243,7 +1273,6 @@ Totals: 794 exports (263 values, 531 types), 484 flagged (68 values).
 | --- | --- | --- |
 | `CompassLetter` | type | none |
 | `FACINGS` | value | none |
-| `SYMBOLIC_FACINGS` | value | none |
 | `SiteFacts` | type | none |
 | `SiteLotFacts` | type | none |
 | `SymbolicFacing` | type | none |
@@ -1252,7 +1281,6 @@ Totals: 794 exports (263 values, 531 types), 484 flagged (68 values).
 | `equatorSide` | value | none |
 | `oppositeLetter` | value | none |
 | `planCenterOfRooms` | value | `test` |
-| `resolveSymbolicFacing` | value | none |
 | `toCompass` | value | `test` |
 | `windowFacingPage` | value | none |
 
@@ -1306,6 +1334,13 @@ Totals: 794 exports (263 values, 531 types), 484 flagged (68 values).
 | `Suggestion` | type | `playground` |
 | `SuggestionCandidate` | type | none |
 | `suggestTopology` | value | `packages/mcp`, `playground`, `test` |
+
+## `src/symbolic-facing.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `SYMBOLIC_FACINGS` | value | none |
+| `resolveSymbolicFacing` | value | none |
 
 ## `src/taste/advice.ts`
 
