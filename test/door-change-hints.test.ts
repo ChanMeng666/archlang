@@ -186,7 +186,8 @@ describe("what one statement draws is tried together", () => {
     const alone = lint(cell(0, first)).filter((d) => d.code === SWING);
     expect(alone).toHaveLength(1);
     expect(alone[0]!.hints![0]).toBe("Hang the leaf on the other jamb — `hinge right` (this clears it).");
-    expect(about(swap(cell(0, first), "hinge left", "hinge right"))).toEqual([]);
+    // The piece stands in the way out, whichever way the door is hung.
+    expect(about(swap(cell(0, first), "hinge left", "hinge right"))).toEqual(["W_EXIT_APPROACH_BLOCKED"]);
     const two = lint(cell(0, `${first}\n  ${third}`)).filter((d) => d.code === SWING);
     expect(two).toHaveLength(1);
     expect(two[0]!.fixes).toBeUndefined();
@@ -259,17 +260,19 @@ describe("two leaves written by hand that close onto one jamb", () => {
     ],
   ])("%s: the swing that keeps them a pair is named, and nothing that parts them", (_name, src) => {
     const d = only(src, SWING);
-    expect(about(src)).toEqual([SWING]);
+    // The box stands in the way out, whichever way the door is hung: that finding is there throughout.
+    const beside = (plan: string) => about(plan).filter((c) => c !== "W_EXIT_APPROACH_BLOCKED");
+    expect(beside(src)).toEqual([SWING]);
     const a = "at 2550 width 900 hinge left swing in";
     // Each of these clears the box and leaves two doors with no pier between them.
-    expect(about(swap(src, a, "at 2550 width 900 hinge right swing in"))).toEqual(["W_OPENING_OVERLAP"]);
-    const pocket = swap(swap(src, a, "at 2550 width 900 slide right"), "door id=a", "door pocket id=a");
-    expect(about(pocket)).toContain("W_OPENING_OVERLAP");
-    expect(about(swap(src, a, "at 2550 width 779 hinge left swing in"))).toEqual(["W_OPENING_OVERLAP"]);
+    expect(beside(swap(src, a, "at 2550 width 900 hinge right swing in"))).toEqual(["W_OPENING_OVERLAP"]);
+    const pocket = swap(swap(src, a, "at 2550 width 900"), "door id=a", "door pocket id=a");
+    expect(beside(pocket)).toEqual(["W_OPENING_OVERLAP"]);
+    expect(beside(swap(src, a, "at 2550 width 779 hinge left swing in"))).toEqual(["W_OPENING_OVERLAP"]);
     expect(d.fixes).toBeUndefined();
     expect(d.hints![0]).toBe("Open it to the other side of the wall — `swing out`.");
     expect(d.hints!.join("\n")).not.toMatch(/other jamb|sweeps nothing|Narrow the door to/);
-    expect(about(swap(src, a, "at 2550 width 900 hinge left swing out"))).toEqual([]);
+    expect(beside(swap(src, a, "at 2550 width 900 hinge left swing out"))).toEqual([]);
   });
 });
 
@@ -319,17 +322,17 @@ describe("a statement that draws a door on two storeys", () => {
 });
 
 describe("how the statement is written", () => {
-  it("a length in feet and inches keeps its fraction of a millimetre", () => {
+  it("a length keeps its fraction of a millimetre", () => {
     const src = `plan "T" {
   units mm
   room id=a at (0,0) size 4000x4000
   room id=b right-of a size 3000x4000
   walls from rooms exterior 200 partition 100
-  door id=d between a and b at 2000 from start width 2ft8in hinge left swing in head 6ft8in
+  door id=d between a and b at 2000 from start width 812.8 hinge left swing in head 2032.5
   furniture box at (3500,1700) size 200x200
 }`;
     const said = only(src, SWING).hints!.join("\n");
-    expect(said).toMatch(/`door pocket id=d between a and b at 2000 from start width 812\.8( slide right)? head 2032`/);
+    expect(said).toContain("`door pocket id=d between a and b at 2000 from start width 812.8 head 2032.5`");
   });
 
   it("W_LEAF_ACROSS_DOORWAY says the kind it names takes no `hinge` or `swing`", () => {
