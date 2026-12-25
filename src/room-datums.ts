@@ -27,6 +27,7 @@
 import type { Point } from "./ast.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import { chargeSteps, closest, type DatumReader, POISON, type Value } from "./expr.js";
+import { DIM_LENGTH } from "./dimension.js";
 import type { RAxis, RRoom } from "./ir.js";
 import { type EdgeLine, extremeRuns, rectilinear, runsText, type SideWord } from "./room-tiling.js";
 
@@ -209,7 +210,7 @@ function readAxis(
 ): Value {
   chargeSteps(1 + scope.axes.length);
   const a = scope.axes.find((x) => x.label === label);
-  if (a) return { t: "num", v: a.pos };
+  if (a) return { t: "num", v: a.pos, d: DIM_LENGTH };
   const near = closest(
     label,
     scope.axes.map((x) => x.label),
@@ -370,7 +371,7 @@ export function tableReader(table: DatumTable, opts: TableReaderOpts): DatumRead
       word = alias;
     }
     const lines = table.rooms.get(d.room);
-    if (lines !== undefined) return { t: "num", v: lines[word] };
+    if (lines !== undefined) return { t: "num", v: lines[word], d: DIM_LENGTH };
     const why = table.refused.get(d.room);
     const ring = table.rings.get(d.room);
     if (ring) {
@@ -381,7 +382,7 @@ export function tableReader(table: DatumTable, opts: TableReaderOpts): DatumRead
         });
       }
       const runs = extremeRuns(ring, word);
-      if (runs.length === 1) return { t: "num", v: runs[0]!.c };
+      if (runs.length === 1) return { t: "num", v: runs[0]!.c, d: DIM_LENGTH };
       return refuse({
         code: "E_ROOM_NOT_RECTANGLE",
         message: `The ${word} side of polygon room "${d.room}" is ${runs.length} separate runs (${runsText(runs)}), so \`${name}\` does not say which`,

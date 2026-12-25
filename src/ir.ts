@@ -35,6 +35,8 @@ import type { Frame } from "./frame.js";
 import { tryTransformElement } from "./frame.js";
 import { causeToDomain, type Diagnostic, rootsFirst, type Span } from "./diagnostics.js";
 import type { Env, Expr, Value } from "./expr.js";
+import type { Dim } from "./dimension.js";
+import { noteSquare } from "./ir/silent-accepts.js";
 import { fmt0, fmt3, MODEL_RANGE_MM } from "./num-format.js";
 import {
   asNum,
@@ -50,6 +52,7 @@ import {
   MAX_EVAL_STEPS,
   POISON,
   squaredName,
+  squaredTimes,
   type StepLimitSignal,
   stepSite,
   withDatumReader,
@@ -1321,6 +1324,9 @@ function resolveBody(
   /** The root cause (AF3 or a malformed plugin result) stays when its element and
    *  any follow-on diagnostics are dropped. */
   const rootCauses = new Set<Diagnostic>();
+  /** The proven dimension of the value each expression last evaluated to (`ctx.dimOf`, AF10 step
+   *  2): at most one entry per expression node of the source, and none in a plan that proves none. */
+  const dimsRead = new Map<Expr, Dim>();
   const evalDiag = (d: Diagnostic): void => {
     rootCauses.add(pushDiag(d));
   };
@@ -1350,8 +1356,22 @@ function resolveBody(
     const v = evalExpr(e, activeEnv, evalDiag);
     // error value: E_TYPE, E_NON_FINITE, passed on
     if (isBad(v) || v.t !== "num" || !Number.isFinite(v.v)) countPoison(before, rootCauses.size > causes);
+    // The proven dimension of what `e` just made, for the slot that reads it (`ctx.dimOf`). An
+    // entry per expression that has one, so a plan that proves none (every bare-number plan)
+    // keeps the map empty and pays one size test.
+    if (v.t === "num" && v.d !== undefined) dimsRead.set(e, v.d);
+    else if (dimsRead.size > 0) dimsRead.delete(e);
     return asNum(v, evalDiag, exprSpan(e));
   });
+  /** A coordinate is a length: the square and dimension checks, for every point but a wall's
+   *  (which reports its own, against the snapped point). */
+  const notePoint = (e: Expr, v: number): void => {
+    const node = activeEntry?.node;
+    if (node === undefined || node.kind === "wall") return;
+    const kind = node.kind;
+    const subject = ctx.id ? `${kind.charAt(0).toUpperCase()}${kind.slice(1)} "${ctx.id}"` : `\`${kind}\``;
+    noteSquare(ctx, subject, `a coordinate of a \`${kind}\``, e, v, node.span);
+  };
   const evalStr = (e: Expr): string => {
     const before = refusalHits;
     const causes = rootCauses.size;
@@ -1359,7 +1379,13 @@ function resolveBody(
     if (isBad(v)) countPoison(before, rootCauses.size > causes); // error value: passed on
     return asStr(v);
   };
-  const evalPt = (p: ExprPoint): Point => ({ x: evalNum(p.x), y: evalNum(p.y) });
+  const evalPt = (p: ExprPoint): Point => {
+    const x = evalNum(p.x);
+    const y = evalNum(p.y);
+    notePoint(p.x, x);
+    notePoint(p.y, y);
+    return { x, y };
+  };
   // Openings call isOnWall(at, ref) then hostSegment(at, ref) with identical
   // args back-to-back; a one-entry memo fuses those into a single wall scan.
   // ctx.walls is fully populated before any opening resolves (registry order:
@@ -1487,6 +1513,8 @@ function resolveBody(
     north: ast.north,
     ...(ast.showRoutes ? { shownRoutes: ast.showRoutes } : {}),
     squaredName: (e) => squaredName(e, activeEnv),
+    squaredTimes: (e) => squaredTimes(e, activeEnv),
+    dimOf: (e) => dimsRead.get(e),
     ...(ast.imperial ? { imperial: ast.imperial } : {}),
     ...(ast.unitMeant ? { unitMeant: ast.unitMeant } : {}),
   };
@@ -2444,7 +2472,15 @@ function resolveBody(
     const gone: Diagnostic[] = [];
     for (const d of diagnostics) {
       const owner = ownerOf.get(d);
-      if (owner === undefined || (!droppedEntries.has(owner) && (!poisonedEntries.has(owner) || rootCauses.has(d)))) {
+      // A dimension warning explains its statement's range error (a square of a name past the
+      // modelling range), so it stays when the statement is dropped for that (SR.27).
+      const explains =
+        droppedEntries.has(owner!) && (d.code === "W_AREA_AS_LENGTH" || d.code === "W_DIMENSION_MISMATCH");
+      if (
+        owner === undefined ||
+        explains ||
+        (!droppedEntries.has(owner) && (!poisonedEntries.has(owner) || rootCauses.has(d)))
+      ) {
         diagnostics[kept++] = d;
       } else gone.push(d);
     }

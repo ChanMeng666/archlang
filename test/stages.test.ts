@@ -128,6 +128,8 @@ describe("the stage ladder and the per-rule table", () => {
       W_LENGTH_IN_METRES: "brief",
       // AF10 step 2 (first slice): a length that is a name times itself, the brief's as the units are.
       W_AREA_AS_LENGTH: "brief",
+      // AF10 step 2: a value proven to have another dimension than the slot reads.
+      W_DIMENSION_MISMATCH: "brief",
       W_SET_VALUE_WORD: "brief",
       // RM6.1: the storey heights, slabs and clear heights are the brief's.
       W_CLEAR_HEIGHT_MISMATCH: "brief",

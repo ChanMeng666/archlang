@@ -11,11 +11,21 @@
 import type { Diagnostic, Span } from "./diagnostics.js";
 import type { Value } from "./expr.js";
 import { asStr, nonFinite, setBuiltinDispatch, typeName } from "./expr.js";
+import { type Dim, DIM_COUNT, dimSqrt, dimSum } from "./dimension.js";
 
 type OnError = (d: Diagnostic) => void;
 type BuiltinFn = (args: Value[], onError: OnError, span?: Span) => Value;
 
-const num = (v: number): Value => ({ t: "num", v });
+/** A number result, carrying its proven dimension when it has one (`src/dimension.ts`). */
+const num = (v: number, d?: Dim): Value => (d === undefined ? { t: "num", v } : { t: "num", v, d });
+/** The proven dimension of an argument. */
+const dimOf = (v: Value | undefined): Dim | undefined => (v?.t === "num" ? v.d : undefined);
+/** The one dimension every argument of `min`/`max` shares ({@link dimSum}); a fold, no allocation. */
+function dimOfAll(a: Value[]): Dim | undefined {
+  let d = dimOf(a[0]);
+  for (let i = 1; i < a.length; i++) d = dimSum(d, dimOf(a[i]));
+  return d;
+}
 
 /** Coerce one argument to a number, diagnosing a mismatch and yielding 0. */
 function n(v: Value | undefined, onError: OnError, span?: Span): number {
@@ -58,7 +68,7 @@ const BUILTINS: ReadonlyMap<string, BuiltinFn> = new Map<string, BuiltinFn>([
       // overflows the argument limit of some engines (JavaScriptCore caps at 65,536).
       let m = Infinity;
       for (const v of a) m = Math.min(m, n(v, e, s));
-      return num(m);
+      return num(m, dimOfAll(a));
     },
   ],
   [
@@ -70,10 +80,10 @@ const BUILTINS: ReadonlyMap<string, BuiltinFn> = new Map<string, BuiltinFn>([
       }
       let m = -Infinity;
       for (const v of a) m = Math.max(m, n(v, e, s));
-      return num(m);
+      return num(m, dimOfAll(a));
     },
   ],
-  ["abs", (a, e, s) => (arity("abs", a, 1, e, s) ? num(Math.abs(n(a[0], e, s))) : num(0))],
+  ["abs", (a, e, s) => (arity("abs", a, 1, e, s) ? num(Math.abs(n(a[0], e, s)), dimOf(a[0])) : num(0))],
   [
     "sqrt",
     (a, e, s) => {
@@ -83,19 +93,19 @@ const BUILTINS: ReadonlyMap<string, BuiltinFn> = new Map<string, BuiltinFn>([
         e({ severity: "error", message: `"sqrt" of a negative number`, code: "E_DOMAIN", span: s });
         return num(0);
       }
-      return num(Math.sqrt(x));
+      return num(Math.sqrt(x), dimSqrt(dimOf(a[0])));
     },
   ],
-  ["floor", (a, e, s) => (arity("floor", a, 1, e, s) ? num(Math.floor(n(a[0], e, s))) : num(0))],
-  ["ceil", (a, e, s) => (arity("ceil", a, 1, e, s) ? num(Math.ceil(n(a[0], e, s))) : num(0))],
-  ["round", (a, e, s) => (arity("round", a, 1, e, s) ? num(Math.round(n(a[0], e, s))) : num(0))],
+  ["floor", (a, e, s) => (arity("floor", a, 1, e, s) ? num(Math.floor(n(a[0], e, s)), dimOf(a[0])) : num(0))],
+  ["ceil", (a, e, s) => (arity("ceil", a, 1, e, s) ? num(Math.ceil(n(a[0], e, s)), dimOf(a[0])) : num(0))],
+  ["round", (a, e, s) => (arity("round", a, 1, e, s) ? num(Math.round(n(a[0], e, s)), dimOf(a[0])) : num(0))],
   [
     "len",
     (a, e, s) => {
       if (!arity("len", a, 1, e, s)) return num(0);
       const v = a[0]!;
-      if (v.t === "arr") return num(v.v.length);
-      if (v.t === "str") return num(v.v.length);
+      if (v.t === "arr") return num(v.v.length, DIM_COUNT);
+      if (v.t === "str") return num(v.v.length, DIM_COUNT);
       e({
         severity: "error",
         message: `"len" expects an array or string but got ${typeName(v)}`,

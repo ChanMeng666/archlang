@@ -213,6 +213,18 @@ export interface ResolveCtx {
    */
   squaredName?(e: Expr): string | undefined;
   /**
+   * How many times that binding is multiplied: 2 for `W*W`, 3 for `W*W*W` (`squaredTimes`,
+   * `src/expr.ts`). Optional (append-only); absent means 2.
+   */
+  squaredTimes?(e: Expr): number | undefined;
+  /**
+   * The dimension the value `e` last evaluated to is PROVEN to have (`src/dimension.ts`: a length,
+   * an area, a ratio, a count, a mixed sum), recorded by the compiler's own evaluator as it
+   * evaluated `e`; undefined when nothing is proven (a bare number). Read right after evaluating
+   * `e`, for the dimension check (AF10 step 2). Optional (append-only); absent means never.
+   */
+  dimOf?(e: Expr): number | undefined;
+  /**
    * How many imperial literals (`12ft`, `6in`) the plan's source and the modules it imports hold,
    * each rounded to a whole millimetre on its own: a relational opening's line that misses a wall by
    * at most half a millimetre per literal (5 mm at most) is then said to be maybe that rounding

@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**191 errors** · **131 warnings**
+**191 errors** · **132 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -203,7 +203,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_ACCESSIBLE_WC_SIDE_WALL`](#w_accessible_wc_side_wall) | warning | An accessible WC's pan stands too far from every side wall. |
 | [`W_ALIAS_MATCH`](#w_alias_match) | warning | A room's use was inferred from an indirect alias, not stated. |
 | [`W_ANNOTATION_OVERLAP`](#w_annotation_overlap) | warning | A label or a `dims auto` number is printed over a symbol, a wall, a door swing, a section mark or another label, or a label runs off its room. |
-| [`W_AREA_AS_LENGTH`](#w_area_as_length) | warning | A length is a name times itself: an area, if the name is a length. |
+| [`W_AREA_AS_LENGTH`](#w_area_as_length) | warning | A length is an area: a name times itself, or two lengths multiplied. |
 | [`W_AXES_DIFFER`](#w_axes_differ) | warning | The plan's one `axes` block comes out as different grids on two storeys. |
 | [`W_BALCONY_NO_DOOR`](#w_balcony_no_door) | warning | A balcony with no way onto it. |
 | [`W_BATH_VIA_BEDROOM`](#w_bath_via_bedroom) | warning | Bathroom is reachable only through a bedroom. |
@@ -217,6 +217,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_CORRIDOR_DRAWN_INSIDE`](#w_corridor_drawn_inside) | warning | The only way in reads as the balcony: a corridor, hall or entry with no door out opens only into the dwelling. |
 | [`W_DATUM_LOWEST_STOREY`](#w_datum_lowest_storey) | warning | A terrain, an absolute datum or a ground level is measured from a basement's floor. |
 | [`W_DIAGNOSTIC_LIMIT`](#w_diagnostic_limit) | warning | More than 500 diagnostics, all warnings; further diagnostics were not collected. |
+| [`W_DIMENSION_MISMATCH`](#w_dimension_mismatch) | warning | A value proven to have one dimension is read as another. |
 | [`W_DIM_INSIDE`](#w_dim_inside) | warning | A hand-written dimension line lands inside the building. |
 | [`W_DIM_NO_WALL`](#w_dim_no_wall) | warning | A `dim faces`/`dim clear` endpoint has no wall to measure to. |
 | [`W_DIM_OVERLAP`](#w_dim_overlap) | warning | Two hand-written dimensions are drawn on top of each other. |
@@ -3850,11 +3851,11 @@ furniture bed at (1650,900) size 1500x2000   # fixed: the pinned point moved cle
 
 ## W_AREA_AS_LENGTH
 
-*warning* — A length is a name times itself: an area, if the name is a length.
+*warning* — A length is an area: a name times itself, or two lengths multiplied.
 
-**Cause.** A room `size` side, a wall point or thickness (`walls from rooms` too), or a door, window or opening `width` is written as a name times itself (`W*W`), or as a name bound to one (`let A = W*W`, then `size A x 3000`). If the name is a length, its square is an area in square millimetres, and the plan draws it as a length: `let W = 4m` makes `W*W` 16000000 mm, a room 16 km long. No size threshold is read: the square is the whole signal, so it fires however small the value. A square drawn as 0 is not reported: for a room size, a thickness or a width that is the element's own error, and at a wall point it has no size to mislead. Any further arithmetic ends it (`A / W` is a length again, `sqrt(W*W + D*D)` a diagonal). A square whose name reads another value where the length is read is not reported, so the warning never names the wrong binding: a function's parameter (`let sq(x) = x*x`, then `size sq(W)` or `let S = sq(W)`), a component's parameter, a root `let` or a nested `let` of the same name shadowing it, or a reassignment of the name after the square (`W = 3m`). Inside an imported component, a square its body binds from a name of the component's module (`let A = W*W`, `W` the module's) is not reported either, while `size W*W` written there is. Units are never converted. The plan draws the value as written. Like every warning, it fails `validate --strict`.
+**Cause.** A room `size` side or circle radius, a wall point or thickness (`walls from rooms` too), a door, window or opening `width`, or a coordinate of any element is an area or a higher power, and the plan draws it as a length. Two signals, neither reading a size threshold. (1) A name times itself (`W*W`, `W*W*W`), or a name bound to one (`let A = W*W`, then `size A x 3000`): an area if the name is a length, whatever the name holds; `let W = 4m` makes `W*W` 16000000 mm, a room 16 km long. A product whose name reads another value where the length is read is not named, so the warning never names the wrong binding: a function's parameter (`let sq(x) = x*x`, then `size sq(W)` of a bare `W`), a component's parameter, a root `let` or a nested `let` of the same name shadowing it, or a reassignment of the name after the square (`W = 3m`). (2) A value PROVEN to be an area or more: a product of lengths, where a length is a literal written with a unit (`4m`, `300mm`, `12ft`), a room-edge datum (`hall.right`), or arithmetic that keeps one (`W + 200`, `-W`, `min(W, D)`, a count times a length). The proof follows the value through `let`, a function, a component's parameter, a loop and an import. A bare number proves nothing (`3000` may be a length, a count or an area), so `W * 3000` and `W / 2` are never reported; neither is anything in a plan that writes no unit and reads no datum, beyond signal (1). A value drawn as 0 is not reported. A length again is quiet: `A / W`, `sqrt(W*W + D*D)`. Units are never converted. The plan draws the value as written. Like every warning, it fails `validate --strict`.
 
-**Fix.** Write the length itself, or, for a room of that area, a `size` whose two sides are that length; the hint names the element and the binding.
+**Fix.** Write the length itself; for a product of two lengths, divide by one of them or take `sqrt(…)`; for a room of that area, a `size` whose two sides are the length. The hint names the element.
 
 ```arch static
 let W = 4m
@@ -4134,6 +4135,28 @@ level 0 { room id=g at (0,0) size 4000x3000 label "Living" uses living }   # fix
 room at (0,0) size 3000x3000
 accTitle "a"
 accTitle "a"   # … 600 such lines: 500 W_DUP_ACC_METADATA, then W_DIAGNOSTIC_LIMIT; the room still draws
+```
+
+## W_DIMENSION_MISMATCH
+
+*warning* — A value proven to have one dimension is read as another.
+
+**Cause.** A slot reads a value that is PROVEN not to be what the slot takes. A length slot (a room `size` side or circle radius, a wall point or thickness, a door, window or opening `width`, any coordinate) reads a ratio (`W / D` of two lengths), a number per length, or a sum or difference of two dimensions (`W + W*D`). An angle slot (a furniture `rotate`, a roof `pitch`) reads a length or an area. A `for` range has a bound that is a length (`0..W` runs once per millimetre). What is proven: a literal written with a unit (`4m`, `12ft`) and a room-edge datum are lengths; a range's items and `len(…)` are counts; products, quotients and `sqrt` follow from those; the proof follows the value through `let`, a function, a component's parameter, a loop and an import. A bare number proves nothing, so a plan that writes no unit and reads no datum is never reported. A count read as a length is not reported either (`at (i, 0)` in a loop means `i` millimetres); a count times a length is a length. An area read as a length is `W_AREA_AS_LENGTH`. A value drawn as 0 is not reported. Units are never converted, and the plan draws the value as written. Like every warning, it fails `validate --strict`.
+
+**Fix.** Write a value of the dimension the slot reads: multiply a ratio by the length it scales, divide a length by the step a range should take, add only values of one dimension. The hint names the element.
+
+```arch static
+let W = 4m
+let D = 3m
+room at (0,0) size W / D x 3000   # warning: `W / D` is a ratio, read as 1.333 mm
+```
+
+**Fixed.**
+
+```arch static
+let W = 4m
+let D = 3m
+room at (0,0) size W x D   # fixed: two lengths
 ```
 
 ## W_DIM_INSIDE

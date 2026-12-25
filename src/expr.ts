@@ -16,12 +16,15 @@ import type { Token, TokenType } from "./lexer.js";
 import { lex } from "./lexer.js";
 import { TOKEN_TEXT } from "./grammar/tokens.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
+import { type Dim, DIM_COUNT, DIM_LENGTH, dimProduct, dimSum, exponentOf, isMixed } from "./dimension.js";
 
 /** Binary operators, by category (arithmetic, comparison, equality, logical). */
 export type BinOp = "+" | "-" | "*" | "/" | "%" | "<" | ">" | "<=" | ">=" | "==" | "!=" | "&&" | "||";
 
 export type Expr =
-  | { t: "num"; value: number }
+  /** `unit`: the literal was written with a unit (`4m`, `300mm`, `12ft`), so it is a length
+   *  ({@link Dim}, AF10 step 2). Absent on a bare number, which may be anything. */
+  | { t: "num"; value: number; unit?: true }
   | { t: "bool"; value: boolean }
   /** String template: literal segments interleaved with interpolated exprs. A
    *  plain string is a single literal part. */
@@ -51,11 +54,18 @@ export type Value =
   /** `sq`/`sqOf`: set only on the value a binding times itself makes (`W*W`, AF10 step 2), on
    *  the one object that product allocates anyway: the binding's name and the value it read. A
    *  `let`, a parameter, a reference and a function's return carry the object unchanged; any
-   *  other arithmetic makes a new one without them. Read by {@link squaredName} only. */
-  | { t: "num"; v: number; sq?: string; sqOf?: Value }
+   *  other arithmetic makes a new one without them. `sqN`: how many times the binding was
+   *  multiplied when more than twice (`W*W*W` is 3). Read by {@link squaredName} and
+   *  {@link squaredTimes} only.
+   *
+   *  `d`: the dimension the number is proven to have ({@link Dim}, `src/dimension.ts`), set on
+   *  the same object and carried the same way; absent when nothing is proven. */
+  | { t: "num"; v: number; sq?: string; sqOf?: Value; sqN?: number; d?: Dim }
   | { t: "bool"; v: boolean }
   | { t: "str"; v: string }
-  | { t: "arr"; v: Value[] }
+  /** `rb`: set on the array a range makes when a bound of the range is proven NOT to be a plain
+   *  number (`0..W`, `W` a length): that bound's dimension. A `for` over it reports it. */
+  | { t: "arr"; v: Value[]; rb?: Dim }
   /** A user value-function (closure): captures the bindings visible where it
    *  was defined. */
   | { t: "fn"; params: string[]; body: Expr; closure: Env }
@@ -72,7 +82,11 @@ export type Env = Map<string, Value>;
  * without it evaluates, copies and charges exactly what it did before it existed: only a
  * lookup that would otherwise be `E_UNKNOWN_REF` / `E_UNKNOWN_FN` ever consults it.
  */
-export type EnvFallback = (name: string) => Value | undefined;
+export type EnvFallback = ((name: string) => Value | undefined) & {
+  /** The same answer WITHOUT running the module: undefined until some lookup has run it. For
+   *  {@link squaredName}, which must never be the first to look into a module. */
+  peek?: (name: string) => Value | undefined;
+};
 const fallbacks = new WeakMap<Env, EnvFallback>();
 
 /** Give `env` a {@link EnvFallback} (an env snapshot of a scope that has one). */
@@ -85,32 +99,68 @@ function lookup(env: Env, name: string): Value | undefined {
   return env.get(name) ?? fallbacks.get(env)?.(name);
 }
 
+/** The most factors {@link selfProduct} counts; a longer product of one name is not named. */
+const MAX_SELF_FACTORS = 4;
+
 /**
- * The binding `e` squares, when the length `e` is one (`W_AREA_AS_LENGTH`, AF10 step 2): `e` is
- * `X*X` with `X` bound to a number, or a name bound to a value `X*X` made (its `sq`) whose `X` is,
- * here, still the binding it read (its `sqOf`). So a name the square was made under but that
- * means something else here, a function's parameter at its call site (`let S = sq(W)`) or an
- * outer `W` a component's parameter `W` shadows, is never named: the square is not reported.
- * Reads `env` only, never evaluates, charges nothing: a map read, or a read of a module fallback
- * the element's own evaluation of `e` already ran (it found `e`'s name there).
+ * `e` as a product of ONE name and nothing else (`W*W`, `W*W*W`, `W*(W*W)`): the name and how
+ * many times it is written. Visits at most `2 * MAX_SELF_FACTORS - 1` nodes, whatever `e` is.
  */
-export function squaredName(e: Expr, env: Env): string | undefined {
+function selfProduct(e: Expr): { name: string; n: number } | undefined {
+  if (e.t !== "bin" || e.op !== "*") return undefined;
+  let name: string | undefined;
+  let n = 0;
+  const todo: Expr[] = [e];
+  for (let visited = 0; todo.length > 0; visited++) {
+    if (visited >= 2 * MAX_SELF_FACTORS - 1) return undefined;
+    const x = todo.pop()!;
+    if (x.t === "ref") {
+      if (name !== undefined && x.name !== name) return undefined;
+      name = x.name;
+      n++;
+    } else if (x.t === "bin" && x.op === "*") todo.push(x.l, x.r);
+    else return undefined;
+  }
+  return name !== undefined && n >= 2 ? { name, n } : undefined;
+}
+
+/**
+ * The binding `e` multiplies by itself, when the length `e` is one (`W_AREA_AS_LENGTH`, AF10 step
+ * 2), and how many times: `e` is `X*X` (or `X*X*X`) with `X` bound to a number, or a name bound to
+ * a value such a product made (its `sq`) whose `X` is, here, still the binding it read (its
+ * `sqOf`). So a name the square was made under but that means something else here, a function's
+ * parameter at its call site (`let S = sq(W)`) or an outer `W` a component's parameter `W`
+ * shadows, is never named: the square is not reported.
+ * Reads `env` only, never evaluates, charges nothing: a map read, a read of a module fallback
+ * the element's own evaluation of `e` already ran (it found `e`'s name there), or a peek at a
+ * module's bindings that runs nothing (`EnvFallback.peek`).
+ */
+function squareOf(e: Expr, env: Env): { name: string; n: number } | undefined {
   if (e.t === "bin") {
-    if (e.op !== "*" || e.l.t !== "ref" || e.r.t !== "ref" || e.l.name !== e.r.name) return undefined;
-    const x = lookup(env, e.l.name);
-    return x !== undefined && x.t === "num" && x !== POISON && x !== BUDGET_SUBSTITUTE ? e.l.name : undefined;
+    const p = selfProduct(e);
+    if (p === undefined) return undefined;
+    const x = lookup(env, p.name);
+    return x !== undefined && x.t === "num" && x !== POISON && x !== BUDGET_SUBSTITUTE ? p : undefined;
   }
   if (e.t !== "ref") return undefined;
-  const own = env.get(e.name);
-  const v = own ?? fallbacks.get(env)?.(e.name);
+  const v = lookup(env, e.name);
   if (v === undefined || v.t !== "num" || v.sq === undefined) return undefined;
   // The squared name is read as the length reads it: the env first, so an own binding (a
-  // parameter, a root `let`) that shadows a module's name is the one compared; the module
-  // fallback only when the square's own name came from it, so the check never runs a module
-  // nobody read. A square made in a body from a module name (`let A = W*W` in an imported
-  // component, `W` the module's) is therefore not reported: the carve-out the catalogue states.
-  const x = env.get(v.sq) ?? (own === undefined ? fallbacks.get(env)?.(v.sq) : undefined);
-  return x !== undefined && x === v.sqOf && x !== BUDGET_SUBSTITUTE ? v.sq : undefined;
+  // parameter, a root `let`) that shadows a module's name is the one compared; else the module's,
+  // by a peek that never runs a module nobody read (a square made in a body from a module name,
+  // `let A = W*W` in an imported component, has already read it).
+  const x = env.get(v.sq) ?? fallbacks.get(env)?.peek?.(v.sq);
+  return x !== undefined && x === v.sqOf && x !== BUDGET_SUBSTITUTE ? { name: v.sq, n: v.sqN ?? 2 } : undefined;
+}
+
+/** The binding the length `e` multiplies by itself, if it is one ({@link squareOf}). */
+export function squaredName(e: Expr, env: Env): string | undefined {
+  return squareOf(e, env)?.name;
+}
+
+/** How many times that binding is multiplied: 2 for a square, 3 for a cube ({@link squareOf}). */
+export function squaredTimes(e: Expr, env: Env): number | undefined {
+  return squareOf(e, env)?.n;
 }
 
 /** The source span of an expression, when it carries one (for diagnostics). */
@@ -465,7 +515,8 @@ function parseAtom(ts: ExprTokens): Expr {
   const t = ts.peek();
   if (t.type === "number") {
     ts.next();
-    return { t: "num", value: t.num! };
+    // A number token ending in a letter was written with a unit (`4m`, `12ft`, `5ft6in`).
+    return /[a-z]$/.test(t.value) ? { t: "num", value: t.num!, unit: true } : { t: "num", value: t.num! };
   }
   if (t.type === "string") {
     ts.next();
@@ -989,7 +1040,7 @@ export function evalExpr(e: Expr, env: Env, onError: (d: Diagnostic) => void, de
   try {
     switch (e.t) {
       case "num":
-        return { t: "num", v: e.value };
+        return e.unit ? { t: "num", v: e.value, d: DIM_LENGTH } : { t: "num", v: e.value };
       case "bool":
         return { t: "bool", v: e.value };
       case "str": {
@@ -1050,7 +1101,10 @@ export function evalExpr(e: Expr, env: Env, onError: (d: Diagnostic) => void, de
           return notBool(x) ? POISON : { t: "bool", v: !b }; // error value: E_TYPE
         }
         const v = asNum(x, onError, e.span);
-        return x.t === "num" ? { t: "num", v: e.op === "-" ? -v : v } : POISON; // error value: E_TYPE
+        if (x.t !== "num") return POISON; // error value: E_TYPE
+        return x.d === undefined
+          ? { t: "num", v: e.op === "-" ? -v : v }
+          : { t: "num", v: e.op === "-" ? -v : v, d: x.d };
       }
       case "bin":
         return evalBin(e, env, onError, depth);
@@ -1074,9 +1128,11 @@ export function evalExpr(e: Expr, env: Env, onError: (d: Diagnostic) => void, de
             });
             break;
           }
-          items.push({ t: "num", v });
+          items.push({ t: "num", v, d: DIM_COUNT });
         }
-        return { t: "arr", v: items };
+        // A bound proven to be no plain number (a length, an area, a mixed sum) is said on the array.
+        const rb = notPlain(lv.d) ? lv.d : notPlain(hv.d) ? hv.d : undefined;
+        return rb === undefined ? { t: "arr", v: items } : { t: "arr", v: items, rb };
       }
       case "index": {
         const base = evalExpr(e.base, env, onError, depth);
@@ -1224,16 +1280,28 @@ function valueEq(a0: Value, b0: Value): boolean {
   return true;
 }
 
+/** A dimension proven to be no plain number: a length, an area, a per-length, a mixed sum. */
+const notPlain = (d: Dim | undefined): d is Dim => d !== undefined && (isMixed(d) || exponentOf(d) !== 0);
+
 /** An arithmetic result as a number Value; a non-finite one is diagnosed at the operation's
- *  span and becomes 0. `sq`/`sqOf`: the result is the binding `sq`, read as `sqOf`, times itself. */
+ *  span and becomes 0. `d`: its proven dimension. `sq`/`sqOf`/`sqN`: the result is the binding
+ *  `sq`, read as `sqOf`, multiplied `sqN` times. One object either way, as before. */
 function finiteNum(
   v: number,
   e: Extract<Expr, { t: "bin" }>,
   onError: (d: Diagnostic) => void,
+  d?: Dim,
   sq?: string,
   sqOf?: Value,
+  sqN?: number,
 ): Value {
-  if (Number.isFinite(v)) return sq === undefined ? { t: "num", v } : { t: "num", v, sq, sqOf: sqOf! };
+  if (Number.isFinite(v)) {
+    if (sq === undefined) return d === undefined ? { t: "num", v } : { t: "num", v, d };
+    const out: Value = { t: "num", v, sq, sqOf: sqOf! };
+    if (sqN !== undefined && sqN > 2) out.sqN = sqN;
+    if (d !== undefined) out.d = d;
+    return out;
+  }
   nonFinite(onError, e.span, `"${e.op}"`);
   return POISON; // error value: E_NON_FINITE
 }
@@ -1277,16 +1345,21 @@ function evalBin(e: Extract<Expr, { t: "bin" }>, env: Env, onError: (d: Diagnost
     case ">=":
       return { t: "bool", v: l >= r };
     case "+":
-      return finiteNum(l + r, e, onError);
+      return finiteNum(l + r, e, onError, dimSum(lv.d, rv.d));
     case "-":
-      return finiteNum(l - r, e, onError);
+      return finiteNum(l - r, e, onError, dimSum(lv.d, rv.d));
     case "*":
       // A binding times itself (`W*W`) says so on the value it makes, so a length that reads it
       // can report the square (`W_AREA_AS_LENGTH`, AF10 step 2): two more fields on the one object the
       // product allocates in any case, so it costs no step and every step count stays as it was.
-      return e.l.t === "ref" && e.r.t === "ref" && e.l.name === e.r.name
-        ? finiteNum(l * r, e, onError, e.l.name, lv)
-        : finiteNum(l * r, e, onError);
+      // A square times its binding once more (`W*W*W`, `A*W`) is that binding one more time.
+      if (e.l.t === "ref" && e.r.t === "ref" && e.l.name === e.r.name)
+        return finiteNum(l * r, e, onError, dimProduct(lv.d, rv.d, 1), e.l.name, lv, 2);
+      if (e.r.t === "ref" && lv.sq === e.r.name && lv.sqOf === rv)
+        return finiteNum(l * r, e, onError, dimProduct(lv.d, rv.d, 1), lv.sq, rv, (lv.sqN ?? 2) + 1);
+      if (e.l.t === "ref" && rv.sq === e.l.name && rv.sqOf === lv)
+        return finiteNum(l * r, e, onError, dimProduct(lv.d, rv.d, 1), rv.sq, lv, (rv.sqN ?? 2) + 1);
+      return finiteNum(l * r, e, onError, dimProduct(lv.d, rv.d, 1));
     case "/":
     case "%":
       if (r === 0) {
@@ -1298,7 +1371,12 @@ function evalBin(e: Extract<Expr, { t: "bin" }>, env: Env, onError: (d: Diagnost
         });
         return POISON; // error value: E_DIV_ZERO
       }
-      return finiteNum(op === "/" ? l / r : l % r, e, onError);
+      return finiteNum(
+        op === "/" ? l / r : l % r,
+        e,
+        onError,
+        op === "/" ? dimProduct(lv.d, rv.d, -1) : dimSum(lv.d, rv.d),
+      );
     default:
       return NUM0; // unreachable: logical/equality ops returned above
   }

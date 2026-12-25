@@ -13,6 +13,7 @@
  */
 
 import type { Span } from "../diagnostics.js";
+import { type Dim, DIM_AREA, DIM_COUNT, DIM_LENGTH, dimName, exponentOf, isMixed } from "../dimension.js";
 import { type Expr, exprSpan } from "../expr.js";
 import type { ResolveCtx } from "../registry.js";
 import { fmt3, fmtWritten, MODEL_RANGE_MM } from "../num-format.js";
@@ -78,16 +79,19 @@ export function noteMetres(
 }
 
 /**
- * `W_AREA_AS_LENGTH` (AF10 step 2, first slice; ruling RM-D81): the length `e`, drawn as
- * `value`, is a binding times itself (`W*W`, or a name bound to `W*W`), which is an area when the
- * binding is a length. Reads no threshold: the square is the whole signal, whatever its size, but
- * a square drawn as 0 is not reported (a zero size, thickness or width is its element's own error;
+ * `W_AREA_AS_LENGTH` (AF10 step 2; ruling RM-D81): the length `e`, drawn as `value`, is a binding
+ * times itself (`W*W`, `W*W*W`, or a name bound to one), which is an area or a volume when the
+ * binding is a length. Reads no threshold: the product is the whole signal, whatever its size, but
+ * one drawn as 0 is not reported (a zero size, thickness or width is its element's own error;
  * a wall point at 0 has no size to mislead). `what` names the clause without an id (`a room's size`); `subject` names the element in
  * the hint (`Room "r"`, as the sibling helpers do). `room`: the length is a room side, so the hint
  * also offers the square room of that area. Reports only.
+ *
+ * A length that is no such product is handed to {@link noteDimension}: a value PROVEN to have
+ * another dimension (`W*D` of two lengths written with units, a ratio) is reported there.
  */
 export function noteSquare(
-  ctx: Pick<ResolveCtx, "diag" | "squaredName">,
+  ctx: Pick<ResolveCtx, "diag" | "squaredName" | "squaredTimes" | "dimOf">,
   subject: string,
   what: string,
   e: Expr,
@@ -97,10 +101,27 @@ export function noteSquare(
 ): void {
   if (value === 0) return;
   const n = ctx.squaredName?.(e);
-  if (n === undefined) return;
-  const shown = e.t === "ref" ? e.name : `${n}*${n}`;
+  if (n === undefined) {
+    noteDimension(ctx, subject, what, e, value, span);
+    return;
+  }
+  const times = ctx.squaredTimes?.(e) ?? 2;
   const drawn = quotable(value) ? ` of ${fmt3(value)} mm` : "";
   const at = exprSpan(e) ?? span;
+  if (times > 2) {
+    const product = Array.from({ length: times }, () => n).join("*");
+    const shown =
+      e.t === "ref" ? `\`${e.name}\` is \`${product}\`` : `\`${product}\` is \`${n}\` multiplied ${times} times`;
+    ctx.diag({
+      severity: "warning",
+      code: "W_AREA_AS_LENGTH",
+      message: `${shown}, ${times === 3 ? "a volume" : "no length"} if \`${n}\` is a length, but ${what} reads it as a length${drawn}`,
+      hints: [`${subject}: write the length itself (\`${n}\`). Lengths are millimetres and are never converted.`],
+      ...(at ? { span: at } : {}),
+    });
+    return;
+  }
+  const shown = e.t === "ref" ? e.name : `${n}*${n}`;
   const square = room ? `, or, for a room of that area, \`size ${n} x ${n}\`` : "";
   ctx.diag({
     severity: "warning",
@@ -109,6 +130,61 @@ export function noteSquare(
     hints: [
       `${subject}: write the length itself (\`${n}\`)${square}. Lengths are millimetres and are never converted.`,
     ],
+    ...(at ? { span: at } : {}),
+  });
+}
+
+/** `e` as a message quotes it: a name, a two-name operation, else `this value` (never long). */
+function shownExpr(e: Expr): string {
+  if (e.t === "ref") return `\`${e.name}\``;
+  if (e.t === "bin" && e.l.t === "ref" && e.r.t === "ref") return `\`${e.l.name} ${e.op} ${e.r.name}\``;
+  return "this value";
+}
+
+/**
+ * The dimension check (AF10 step 2): `e`, just evaluated to `value` for a slot that reads a
+ * length (or, with `angle`, an angle in degrees), is PROVEN to have another dimension
+ * (`ctx.dimOf`, `src/dimension.ts`). An area or a higher power read as a length is
+ * `W_AREA_AS_LENGTH`; everything else (a ratio read as a length, a sum of a length
+ * and an area, a length read as an angle) is `W_DIMENSION_MISMATCH`. A value nothing is proven
+ * of, a bare number above all, is never reported, and nothing is ever converted. Reports only.
+ */
+export function noteDimension(
+  ctx: Pick<ResolveCtx, "diag" | "dimOf">,
+  subject: string,
+  what: string,
+  e: Expr,
+  value: number,
+  span: Span | undefined,
+  angle = false,
+): void {
+  if (value === 0) return;
+  const d: Dim | undefined = ctx.dimOf?.(e);
+  if (d === undefined) return;
+  const plain = !isMixed(d) && exponentOf(d) === 0;
+  // A count in a length slot is not proof: `for i in 0..500 { column at (i, 0) }` means `i` mm.
+  if (angle ? plain : d === DIM_LENGTH || d === DIM_COUNT) return;
+  const quoted = shownExpr(e);
+  const shown = `${quoted.charAt(0).toUpperCase()}${quoted.slice(1)}`;
+  const at = exprSpan(e) ?? span;
+  const as = angle ? "an angle" : "a length";
+  const drawn = quotable(value) ? ` of ${fmt3(value)} ${angle ? "degrees" : "mm"}` : "";
+  const never = "Lengths are millimetres and are never converted.";
+  const area = !angle && !isMixed(d) && d >= DIM_AREA && d !== DIM_COUNT;
+  const hint = angle
+    ? `${subject}: write the angle as a plain number of degrees.`
+    : isMixed(d)
+      ? `${subject}: add or subtract only values of one dimension. ${never}`
+      : d === DIM_AREA
+        ? `${subject}: write a length: divide the area by a length, or take \`sqrt(…)\` of it for the side of a square of that area. ${never}`
+        : plain
+          ? `${subject}: write a length: multiply the number by the length it scales. ${never}`
+          : `${subject}: write a length. ${never}`;
+  ctx.diag({
+    severity: "warning",
+    code: area ? "W_AREA_AS_LENGTH" : "W_DIMENSION_MISMATCH",
+    message: `${shown} is ${dimName(d)}, but ${what} reads it as ${as}${drawn}`,
+    hints: [hint],
     ...(at ? { span: at } : {}),
   });
 }

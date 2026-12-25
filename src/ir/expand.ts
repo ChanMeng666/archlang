@@ -40,6 +40,7 @@ import {
   stepSite,
   withDatumReader,
 } from "../expr.js";
+import { dimName } from "../dimension.js";
 import { expandKeep, type KeepPlace, type KeepSink } from "../keep.js";
 import type { RZone, ResolvedElement } from "./types.js";
 import { pushAll } from "../many.js";
@@ -172,7 +173,7 @@ function moduleFallback(comp: ComponentDef, diagnostics: Diagnostic[], ectx: Exp
   if (!bindings) return undefined;
   const { modules } = ectx;
   const file = comp.file;
-  return (name) => {
+  const fallback: EnvFallback = (name) => {
     let env = modules.envs.get(bindings);
     if (env === undefined) {
       // The statement that looked the name up stays the site a step-budget crossing is
@@ -210,6 +211,9 @@ function moduleFallback(comp: ComponentDef, diagnostics: Diagnostic[], ectx: Exp
     }
     return env.get(name);
   };
+  // What the module bound, if it has run: never runs it (`squaredName`, `src/expr.ts`).
+  fallback.peek = (name) => modules.envs.get(bindings)?.get(name);
+  return fallback;
 }
 
 /** Elements counted so far in one resolution, and whether the cap was hit (sticky: once
@@ -602,6 +606,19 @@ function expandScopeFrame(
             span: stmt.span,
           });
           break;
+        }
+        // A range counts: a bound proven to be a length (`0..W`, `W = 4m`) is said, once per loop
+        // run (AF10 step 2). The loop still runs as written; nothing is converted.
+        if (it.rb !== undefined && it.v.length > 0) {
+          diag({
+            severity: "warning",
+            code: "W_DIMENSION_MISMATCH",
+            message: `A bound of this \`for\` range is ${dimName(it.rb)}, but a range counts: it runs ${it.v.length} times, once per whole number`,
+            hints: [
+              "Divide the length by the step you mean (`0..W / 600` runs once per 600 mm). Lengths are millimetres and are never converted.",
+            ],
+            span: exprSpan(stmt.iter) ?? stmt.span,
+          });
         }
         for (const item of it.v) {
           if (ectx.budget.capped) break;
