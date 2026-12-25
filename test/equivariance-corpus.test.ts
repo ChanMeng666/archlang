@@ -39,8 +39,7 @@ import {
 } from "../src/index.js";
 import { levelBlocks, type ResolvedPlan, type RFurniture, type RWall } from "../src/ir.js";
 import { LINT_RULES } from "../src/lint.js";
-import { verticalsOf } from "../src/vertical.js";
-import { entryEdges } from "../src/vertical-reach.js";
+import { entryEdges, verticalsOf } from "../src/vertical.js";
 import type { World } from "../src/world.js";
 import {
   astOf,

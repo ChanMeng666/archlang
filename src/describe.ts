@@ -72,12 +72,13 @@ import {
   roomBox,
   accessGraphOf,
   buildDoorAccessGraph,
+  buildingGround,
+  storeyWalkEdges,
   storeyGroundOf,
   DEFAULT_TOL,
   type AnalyzeOptions,
   type RoomBox,
 } from "./analyze.js";
-import { buildingGround, storeyWalkEdges } from "./analyze/building-ground.js";
 import { outerFaceBounds, segmentsOfWall, type WallSegment } from "./geometry.js";
 import { computeCirculation, walkedFromShafts } from "./analyze/circulation.js";
 import { type WalkSolids, walkSolids } from "./analyze/column-parts.js";
@@ -102,8 +103,14 @@ import { stepsHeight } from "./steps-height.js";
 // layer's lint rule asks the same question of the same windows, and a second place to
 // apply the north rotation is a second place to get it wrong.
 import { deriveSite, planCenterOfRooms, type SiteFacts, type SiteLotFacts } from "./site.js";
-import { isBlockStair, type RVertical, type VerticalKind, verticalsOf } from "./vertical.js";
-import { type ArrivingRun, roomOfVertical } from "./vertical-reach.js";
+import {
+  type ArrivingRun,
+  isBlockStair,
+  type RVertical,
+  roomOfVertical,
+  type VerticalKind,
+  verticalsOf,
+} from "./vertical.js";
 import { keepSummary } from "./keep.js";
 import { ceilingOf, datumElevationOf, drawnView, groundOf, keepResultsOf, stepsGroundOf } from "./ir.js";
 import { embedmentOf, groundAbove } from "./terrain.js";
@@ -155,8 +162,7 @@ import { siteBlock } from "./site-block.js";
 
 export type { OutdoorScheduleRow, ScheduleRow } from "./sheet-tables.js";
 
-export type { VerticalKind } from "./vertical.js";
-export type { VerticalConnection, VerticalStop } from "./vertical-reach.js";
+export type { VerticalConnection, VerticalKind, VerticalStop } from "./vertical.js";
 
 export type {
   CirculationModel,

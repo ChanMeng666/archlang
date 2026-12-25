@@ -18,11 +18,11 @@ vi.mock("../src/geometry/polygon.js", async (load) => {
     },
   };
 });
-vi.mock("../src/analyze/building-ground.js", async (load) => {
-  const real = await load<typeof import("../src/analyze/building-ground.js")>();
+vi.mock("../src/analyze.js", async (load) => {
+  const real = await load<typeof import("../src/analyze.js")>();
   return {
     ...real,
-    // Counted where a rule asks for it: calls inside `building-ground.ts` itself are not seen here.
+    // Counted where a rule asks for it: calls inside `analyze.ts` itself are not seen here.
     storeyWalkDigraph: (...a: Parameters<typeof real.storeyWalkDigraph>) => {
       calls.walks++;
       return real.storeyWalkDigraph(...a);

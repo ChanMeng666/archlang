@@ -16,8 +16,7 @@ import { compile, describe as describePlan, type Diagnostic, format, lint } from
 import type { RStair } from "../src/ir.js";
 import { geometryChange } from "../src/impact-geometry.js";
 import { rename } from "../src/lsp.js";
-import { flightEnd, isBlockStair, verticalsOf } from "../src/vertical.js";
-import { entryEdges } from "../src/vertical-reach.js";
+import { entryEdges, flightEnd, isBlockStair, verticalsOf } from "../src/vertical.js";
 import { ROOT } from "./helpers/rectilinear-rooms-law.js";
 
 type Side = "top" | "bottom" | "left" | "right";

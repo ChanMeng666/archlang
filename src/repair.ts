@@ -95,12 +95,12 @@ import {
   type RectEdge,
   type RoomBox,
   resolvePlan,
+  buildingGround,
   rotateForBackEdge,
   roomBox,
   wallBackedEdges,
   type BBox,
 } from "./analyze.js";
-import { buildingGround } from "./analyze/building-ground.js";
 import { computeCirculation, type CirculationModel, walkedFromShafts } from "./analyze/circulation.js";
 import {
   type ColumnPart,
@@ -111,8 +111,7 @@ import {
   wholeColumns,
 } from "./analyze/column-parts.js";
 import { arrivalAccess, entranceInputs } from "./analyze/entrance.js";
-import { verticalsOf } from "./vertical.js";
-import { type ArrivingRun, arrivalRuns } from "./vertical-reach.js";
+import { type ArrivingRun, arrivalRuns, verticalsOf } from "./vertical.js";
 import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, rectOverlapAmounts, rectsOverlap } from "./geometry/rect.js";
 import { wallIntrusion, wallIntrusionDepth } from "./geometry/wall-intrusion.js";
 import { segmentsOfWall, doorLeaves, type DoorSwing } from "./geometry.js";

@@ -37,8 +37,18 @@ import { lintStoreys } from "../src/lint/storeys.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import type { SceneNode } from "../src/scene.js";
-import { boardedFlight, flightsOf, piecesOf, runAxis, tailEdge, verticalRect, verticalsOf } from "../src/vertical.js";
-import { entryEdges, roomOfVertical, verticalObstacles } from "../src/vertical-reach.js";
+import {
+  boardedFlight,
+  entryEdges,
+  flightsOf,
+  piecesOf,
+  roomOfVertical,
+  runAxis,
+  tailEdge,
+  verticalObstacles,
+  verticalRect,
+  verticalsOf,
+} from "../src/vertical.js";
 import {
   BLOCK_STAIRS,
   type BlockStair,

@@ -24,11 +24,11 @@ import {
   isBedroom,
   reachFrom,
   roomUses,
+  storeyWalkDigraph,
   storeyGroundOf,
   groundName,
   wetRoomsOnlyViaBedroom,
 } from "../../analyze.js";
-import { storeyWalkDigraph } from "../../analyze/building-ground.js";
 import { opensOntoNoFloor } from "../../analyze/connectors.js";
 import { edgeNames } from "../../analyze/door-pairs.js";
 import type { Diagnostic } from "../../diagnostics.js";

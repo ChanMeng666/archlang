@@ -38,8 +38,7 @@ import {
   verticalReach,
   verticalsOf,
 } from "../src/index.js";
-import { DEFAULT_TOL, resolvePlan } from "../src/analyze.js";
-import { buildingRoomReach, storeyGrounded } from "../src/analyze/building-ground.js";
+import { buildingRoomReach, DEFAULT_TOL, resolvePlan, storeyGrounded } from "../src/analyze.js";
 import { parse } from "../src/parser.js";
 import type { ResolvedPlan, RStair } from "../src/ir.js";
 import type { World } from "../src/world.js";

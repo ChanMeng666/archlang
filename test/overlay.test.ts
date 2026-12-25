@@ -57,22 +57,6 @@ describe("circulation overlay (opt-in render)", () => {
     expect((off.match(/<polygon[^>]*fill="#333333"[^>]*stroke="none"/g) || []).length).toBe(0);
   });
 
-  it("is drawn by compileWithWalks as compile() draws it, and dropped by compileWithoutErrorCard", async () => {
-    const { compileWithoutErrorCard } = await import("../src/compile-memo.js");
-    const { compileWithWalks } = await import("../src/compile-walks.js");
-    for (const src of [STUDIO, NO_ENTRANCE, example("townhouse.arch"), example("garden-house.arch")]) {
-      const opts = { noCache: true, overlays: ["circulation" as const] };
-      const whole = compile(src, opts);
-      const walks = compileWithWalks(src, opts);
-      expect(walks.svg).toBe(whole.svg);
-      expect(walks.pages?.map((p) => p.svg)).toEqual(whole.pages?.map((p) => p.svg));
-      const plain = compile(src, { noCache: true });
-      const chunk = compileWithoutErrorCard(src, opts);
-      expect(chunk.svg).toBe(plain.svg);
-      expect(chunk.pages?.map((p) => p.svg)).toEqual(plain.pages?.map((p) => p.svg));
-    }
-  });
-
   it("does nothing when the plan has no modeled entrance", () => {
     // no door at all → no exterior entrance → circulation is null → the overlay is empty.
     expect(compile(NO_ENTRANCE, { noCache: true, overlays: ["circulation"] }).svg).toBe(

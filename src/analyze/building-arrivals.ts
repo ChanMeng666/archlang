@@ -5,8 +5,8 @@
  */
 
 import type { ResolvedLevel } from "../ir.js";
-import { buildingGround } from "./building-ground.js";
-import { type ArrivingRun, arrivalRuns, verticalConnections } from "../vertical-reach.js";
+import { buildingGround } from "../analyze.js";
+import { type ArrivingRun, arrivalRuns, verticalConnections } from "../vertical.js";
 
 /** How a person arrives on one storey of a building, for the circulation overlay. */
 export interface StoreyArrivals {

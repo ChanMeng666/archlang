@@ -1143,6 +1143,12 @@ Totals: 782 exports (257 values, 525 types), 486 flagged (75 values).
 | `isDisallowedConfigValue` | value | `test` |
 | `sanitizeConfig` | value | `test` |
 
+## `src/scene-build.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `toScene` | value | `packages/archlang-3d`, `test` |
+
 ## `src/scene.ts`
 
 | Export | Kind | In-repo consumers |
@@ -1325,12 +1331,6 @@ Totals: 782 exports (257 values, 525 types), 486 flagged (75 values).
 | `hslToHex` | value | `test` |
 | `mergeTheme` | value | none |
 
-## `src/to-scene.ts`
-
-| Export | Kind | In-repo consumers |
-| --- | --- | --- |
-| `toScene` | value | `packages/archlang-3d`, `test` |
-
 ## `src/types.ts`
 
 | Export | Kind | In-repo consumers |
@@ -1347,31 +1347,26 @@ Totals: 782 exports (257 values, 525 types), 486 flagged (75 values).
 | --- | --- | --- |
 | `unifiedDiff` | value | `dataset`, `src/cli`, `test`, `tools` |
 
-## `src/vertical-reach.ts`
-
-| Export | Kind | In-repo consumers |
-| --- | --- | --- |
-| `StairTurn` | type | none |
-| `StoreyRoomReach` | type | `test` |
-| `StoreySeeds` | type | none |
-| `VerticalConnection` | type | none |
-| `VerticalLevelInput` | type | `test` |
-| `VerticalObstacle` | type | none |
-| `VerticalReach` | type | `test` |
-| `VerticalStop` | type | none |
-| `entryEdges` | value | `packages/archlang-3d`, `test` |
-| `verticalConnections` | value | `test` |
-| `verticalReach` | value | `test` |
-
 ## `src/vertical.ts`
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `RVertical` | type | none |
+| `StairTurn` | type | none |
+| `StoreyRoomReach` | type | `test` |
+| `StoreySeeds` | type | none |
 | `VERTICAL_KINDS` | value | `test` |
+| `VerticalConnection` | type | none |
 | `VerticalKind` | type | none |
+| `VerticalLevelInput` | type | `test` |
+| `VerticalObstacle` | type | none |
+| `VerticalReach` | type | `test` |
+| `VerticalStop` | type | none |
+| `entryEdges` | value | `packages/archlang-3d`, `test` |
 | `flightAxis` | value | `test` |
 | `isVertical` | value | none |
+| `verticalConnections` | value | `test` |
+| `verticalReach` | value | `test` |
 | `verticalsOf` | value | `test` |
 | `winderTreads` | value | `packages/archlang-3d`, `test` |
 

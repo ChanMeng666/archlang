@@ -47,8 +47,7 @@
  */
 
 import type { RRoom, RDoor, ROpening, RFurniture, RVoid, RWall } from "../ir.js";
-import type { RVertical } from "../vertical.js";
-import type { ArrivingRun } from "../vertical-reach.js";
+import type { ArrivingRun, RVertical } from "../vertical.js";
 import { accessDigraph, reachFrom, isBedroom, isKitchen, isWetRoom, type AccessGraph } from "../analyze.js";
 import type { NavCache, Nav, NavStats } from "./nav-grid.js";
 import {

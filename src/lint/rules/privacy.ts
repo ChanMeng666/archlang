@@ -44,12 +44,12 @@ import {
   roomRing,
   roomsAdjacent,
   roomUses,
+  storeyWalkDigraph,
   storeyGroundOf,
   closedAlongEdge,
   groundName,
   wetRoomsOnlyViaBedroom,
 } from "../../analyze.js";
-import { storeyWalkDigraph } from "../../analyze/building-ground.js";
 import { edgeConnector, edgeNames } from "../../analyze/door-pairs.js";
 import { connectorsById } from "./circulation-facts.js";
 import { type EntranceWay, entranceInputs, entranceWays, hinged } from "../../analyze/entrance.js";
@@ -61,7 +61,7 @@ import type { RDoor, RRoom } from "../../ir.js";
 import { fmt0, fmt2 } from "../../num-format.js";
 import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js";
 import { openingClauseById } from "../../wall-ref.js";
-import { roomOfVertical } from "../../vertical-reach.js";
+import { roomOfVertical } from "../../vertical.js";
 import { FALLBACK_USE_VOCABULARY, matchVocabulary, type VocabEntry } from "../../vocabulary.js";
 import { capFirst } from "../../naming.js";
 import { cite } from "../rule-ref.js";
