@@ -45,7 +45,8 @@
  *      The block says where to look first: (a) overlap, files both the PR (BASE..OLD_HEAD) and main
  *      (BASE..main) changed ({@link focusFiles}); (b) the conflicts resolved by hand; (c) code main changed
  *      that a PR-changed file imports or is imported by, one level, by the import reading of
- *      `scripts/nearest-tests.mjs` ({@link importLinked}); (d) in `.ts`/`.mjs` files, the export
+ *      `scripts/nearest-tests.mjs` ({@link importLinked}), a file one side deleted or renamed away that the
+ *      other still imports included, marked `[deleted]`; (d) in `.ts`/`.mjs` files, the export
  *      declarations main's side added or removed, and the exports whose body it changed, read from the
  *      hunk headers of a `-U0` diff ({@link changedExports}), so the red team greps their callers in the
  *      PR. Whole-file artifacts, changelogs and low-tier paths (`classify()` of
@@ -487,9 +488,11 @@ export function focusFiles({ prFiles, mainFiles, hand = [], sets = {} }) {
  * Focus (c): code files main changed and the PR did not, that a PR-changed code file imports or is
  * imported by, one level. `importsOf(file)` gives the repository paths a file imports (on the merged
  * head). Returns `[{ file, via: [{ file, how: "imports" | "imported by" }] }]`, sorted by file; `how`
- * says what the main-side file does to the PR file.
+ * says what the main-side file does to the PR file. A file in `gone` ({@link goneFiles}) carries
+ * `deleted: true`: one side deleted or renamed it, and the other still imports it.
  */
-export function importLinked({ prFiles, mainFiles, importsOf, sets = {} }) {
+export function importLinked({ prFiles, mainFiles, importsOf, sets = {}, gone = new Set() }) {
+  const mark = (f) => (gone.has(f) ? { deleted: true } : {});
   const pr = uniqSorted(prFiles).filter((f) => CODE.test(f));
   const prSet = new Set(pr);
   const linked = [];
@@ -498,20 +501,23 @@ export function importLinked({ prFiles, mainFiles, importsOf, sets = {} }) {
     const mImports = new Set(importsOf(m));
     const via = [];
     for (const p of pr) {
-      if (mImports.has(p)) via.push({ file: p, how: "imports" });
+      if (mImports.has(p)) via.push({ file: p, how: "imports", ...mark(p) });
       else if (importsOf(p).includes(m)) via.push({ file: p, how: "imported by" });
     }
-    if (via.length > 0) linked.push({ file: m, via });
+    if (via.length > 0) linked.push({ file: m, ...mark(m), via });
   }
   return linked;
 }
 
+/** The files of `changed` that are not in the working tree at `root`: deleted, or renamed away. */
+export const goneFiles = (root, changed) => new Set(changed.filter((f) => !existsSync(join(root, f))));
+
 /**
  * `importsOf(file)` for {@link importLinked}: the repository paths a code file imports, read from the
  * working tree at `root` (the merged head, just committed) by the import reading of
- * `scripts/nearest-tests.mjs`, cached per file.
+ * `scripts/nearest-tests.mjs`, cached per file. An import of a file in `gone` ({@link goneFiles}) is read too.
  */
-export function importReader(root) {
+export function importReader(root, gone = null) {
   const importCache = new Map();
   return (file) => {
     if (!importCache.has(file)) {
@@ -519,7 +525,7 @@ export function importReader(root) {
       const abs = join(root, file);
       if (CODE.test(file) && existsSync(abs)) {
         const text = readFileSync(abs, "utf8");
-        found = [...text.matchAll(SPEC)].map((m) => resolveSpec(root, file, m[1])).filter((p) => p !== null);
+        found = [...text.matchAll(SPEC)].map((m) => resolveSpec(root, file, m[1], gone)).filter((p) => p !== null);
       }
       importCache.set(file, found);
     }
@@ -627,9 +633,10 @@ export function reportLines({ head, scripted, regenerated = [], focus, other = "
   };
   section(`overlap (both the PR and ${other} changed)`, focus.overlap);
   section("hand-resolved conflicts", focus.hand);
+  const named = ({ file, deleted }) => (deleted ? `${file} [deleted]` : file);
   section(
     `import-linked (${other} changed; one import from a PR file)`,
-    focus.importLinked.map(({ file, via }) => `${file} (${via.map((v) => `${v.how} ${v.file}`).join(", ")})`),
+    focus.importLinked.map((l) => `${named(l)} (${l.via.map((v) => `${v.how} ${named(v)}`).join(", ")})`),
   );
   section(`export declarations ${other} added/removed (grep their callers in the PR)`, focus.changedExports);
   section(`exports whose body ${other} changed (grep their callers in the PR)`, focus.changedExportBodies);
@@ -904,7 +911,8 @@ export function main(argv, opts = {}) {
     const prFiles = names("diff", "--name-only", "--no-renames", state.base, state.oldHead);
     const mainFiles = names("diff", "--name-only", "--no-renames", state.base, state.mainHead);
     const sets = artifactSets([showText(`${head}:${ARTIFACTS_JSON}`), showText(`${state.oldHead}:${ARTIFACTS_JSON}`)]);
-    const importsOf = importReader(root);
+    const gone = goneFiles(root, [...prFiles, ...mainFiles]);
+    const importsOf = importReader(root, gone);
     const exportsDiff = gitRaw([
       "diff",
       "--no-color",
@@ -919,7 +927,7 @@ export function main(argv, opts = {}) {
     const exportsChanged = changedExports(exportsDiff, (f) => isRegenerated(f, sets));
     const focus = {
       ...focusFiles({ prFiles, mainFiles, hand: state.hand, sets }),
-      importLinked: importLinked({ prFiles, mainFiles, importsOf, sets }),
+      importLinked: importLinked({ prFiles, mainFiles, importsOf, sets, gone }),
       changedExports: exportsChanged.declarations,
       changedExportBodies: exportsChanged.bodies,
     };
@@ -978,7 +986,9 @@ export function main(argv, opts = {}) {
       }
       out(law3.line);
       if (law3.repin) {
-        out(`re-pin (one comment, if \`reviewed ${state.oldHead}\` is the PR's newest approval):`);
+        out(
+          `re-pin (one comment, if \`reviewed ${state.oldHead}\` is the PR's newest approval and no \`withdrawn\` is newer):`,
+        );
         for (const l of law3.repin) out(l);
       }
     }

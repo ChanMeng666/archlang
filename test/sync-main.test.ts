@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { renderGeneratedArtifacts } from "../scripts/gen-generated-artifacts.js";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import * as syncMain from "../scripts/sync-main.mjs";
+import { settleWorkerRpc } from "./helpers/event-loop.js";
 import { selfReadArtifacts } from "./helpers/self-read-artifacts.js";
 import { mkTmp } from "./helpers/tmp.js";
 
@@ -627,6 +628,45 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
     expect(res.json().focus.overlap).toEqual(["src/shared.txt"]);
   });
 
+  /** The import-linked lines a sync prints. */
+  const linkedLines = (r: ReturnType<typeof setup>) => {
+    const res = r.run(["--no-gen"]);
+    expect(res.code, res.err.join("\n")).toBe(0);
+    const at = res.out.findIndex((l) => l.startsWith("  import-linked"));
+    return res.out.slice(
+      at + 1,
+      res.out.findIndex((l) => l.startsWith("  export declarations")),
+    );
+  };
+  const importsDep = { "src/pr.ts": 'import { old } from "./dep.js";\nexport const pr = old();\n' };
+
+  it("import-linked lists a module main renamed that a PR file imports", async () => {
+    await settleWorkerRpc();
+    const r = setup(BASE);
+    r.commit(r.work, importsDep, "pr");
+    r.git(r.origin, "mv", "src/dep.ts", "src/dep2.ts");
+    r.git(r.origin, "commit", "-q", "-m", "main: rename");
+    expect(linkedLines(r)).toEqual(["    src/dep.ts [deleted] (imported by src/pr.ts)"]);
+  });
+
+  it("import-linked lists a module the PR deleted that a file main changed imports", async () => {
+    await settleWorkerRpc();
+    const r = setup(BASE);
+    r.git(r.work, "rm", "-q", "src/dep.ts", "src/pr.ts");
+    r.git(r.work, "commit", "-q", "-m", "pr: delete");
+    r.commit(r.origin, { "src/user.ts": 'import { old } from "./dep.js";\nexport const u = old;\n' }, "main");
+    expect(linkedLines(r)).toEqual(["    src/user.ts (imports src/dep.ts [deleted])"]);
+  });
+
+  it("import-linked names the replacement that answers an import, not the deleted module", async () => {
+    await settleWorkerRpc();
+    const r = setup(BASE);
+    r.commit(r.work, importsDep, "pr");
+    r.git(r.origin, "rm", "-q", "src/dep.ts");
+    r.commit(r.origin, { "src/dep.mjs": "export const old = () => 2;\n" }, "main: replace");
+    expect(linkedLines(r)).toEqual(["    src/dep.mjs (imported by src/pr.ts)"]);
+  });
+
   it("stops on real conflicts, then --continue keeps --push, stages only artifacts, records the hand files", () => {
     const r = setup(BASE);
     r.commit(
@@ -899,7 +939,7 @@ describe("law 3 on a throwaway repository", { timeout: 60_000 }, () => {
       "  docs/plans/notes.md",
       `head: ${head}`,
       notNeeded(oldHead),
-      `re-pin (one comment, if \`reviewed ${oldHead}\` is the PR's newest approval):`,
+      `re-pin (one comment, if \`reviewed ${oldHead}\` is the PR's newest approval and no \`withdrawn\` is newer):`,
       `reviewed ${head}`,
       `re-pinned from reviewed ${oldHead}: the merge with main changed only low-tier paths`,
     ]);
