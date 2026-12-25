@@ -57,6 +57,7 @@ import {
   fixesFrom,
   offWallFix,
   openingWidthFix,
+  ownStatement,
 } from "../fix-producers.js";
 import { renderDoorPanels } from "./door-panels.js";
 import { openingCover } from "./glyph-lib.js";
@@ -71,7 +72,7 @@ import { idAfterKind, kindClause, missingClause, parseIdWithSpan, readClauses } 
 import { noteSnap, noteSquare } from "../ir/silent-accepts.js";
 import { fmtMessage } from "../num-format.js";
 import { landingClause, landingNote, settleLanding } from "./door-landing.js";
-import { reprint } from "./reprint.js";
+import { canAttach, offWallHint, reprint } from "./reprint.js";
 import { pushAll } from "../many.js";
 
 /**
@@ -594,8 +595,11 @@ export const door: ElementDef = {
           span: n.span,
           relatedSpans: note ? [note] : undefined,
           ...fixesFrom(
-            reprint(ctx, n, "off", `${at.x},${at.y}`, () => offWallFix("door", n, at, ctx.walls), ctx.walls),
+            canAttach(ctx, n)
+              ? reprint(ctx, n, "off", `${at.x},${at.y}`, () => offWallFix("door", n, at, ctx.walls), ctx.walls)
+              : null,
           ),
+          ...offWallHint("door", ctx, n, at),
         });
       }
     }
@@ -677,7 +681,11 @@ export const door: ElementDef = {
         code: "E_DOOR_OPEN_RANGE",
         span: n.span,
         hints: [`Use a fraction in [0,1] — \`open ${clamped}\` is the nearest legal value.`],
-        ...fixesFrom(reprint(ctx, n, "open", `open:${clamped}`, () => doorOpenRangeFix(n, clamped))),
+        ...fixesFrom(
+          ownStatement(ctx, [n.open])
+            ? reprint(ctx, n, "open", `open:${clamped}`, () => doorOpenRangeFix(n, clamped))
+            : null,
+        ),
       });
     }
     // The drawn fraction after the diagnostic above: an out-of-range value still has to
