@@ -172,17 +172,7 @@ import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { doorLeaves } from "../../geometry.js";
 import { roomRing } from "../../geometry/room-ring.js";
-import {
-  drawnView,
-  type RDim,
-  type RDoor,
-  type ResolvedElement,
-  type ResolvedPlan,
-  type RFurniture,
-  type ROutdoor,
-  type RRoom,
-  type RSection,
-} from "../../ir.js";
+import type { RDim, RDoor, ResolvedElement, ResolvedPlan, RFurniture, ROutdoor, RRoom, RSection } from "../../ir.js";
 import type { ScenePrim } from "../../scene.js";
 import { BUILTIN_RUNTIME } from "../../registry.js";
 import { autoDimensions, type DrawnAutoDims, drawnAutoDims, drawnLeaders } from "../../scene-build.js";
@@ -1252,8 +1242,7 @@ export const thicknessUnplaced: LintRule = {
     const setting = `\`dims auto ${ir.autoDims}\``;
     const out: Diagnostic[] = [];
     for (const u of drawn.layout.unplaced) {
-      // The wall as the sheet draws it: a `status demolish` wall is drawn (dashed) and can carry the figure.
-      const wall = drawnView(ir).walls.find((w) => w.id === u.run.wallId);
+      const wall = ir.walls.find((w) => w.id === u.run.wallId);
       // Never skipped: the run is one of the drawn walls, so it is found; were it not, the report stands without a span.
       const value = wording.plain(wording.mm(u.thickness));
       const where = wallNamed(ctx, u.run);

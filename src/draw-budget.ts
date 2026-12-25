@@ -115,7 +115,7 @@ export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number 
   // The storey as drawn: a `status demolish` wall (B3a) is drawn, so it is charged.
   const ir = drawnView(plan);
   let n = 0;
-  const dims = autoDimCount(ir);
+  const dims = autoDimCount(plan);
   if (dims > 0) {
     const dimDef = registry.byKind.get("dim");
     n += dims * ((dimDef?.drawCost?.({ kind: "dim", id: "" } as ResolvedElement) ?? DEFAULT_DRAW_COST) + 2);
