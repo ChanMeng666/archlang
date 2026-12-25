@@ -895,12 +895,13 @@ const clipWide = <T extends { name: string }>(row: T, max: number): T =>
 function scanNote(note: string, width: number, limit: number, line?: (ranges: [number, number][]) => void): number {
   let count = 0;
   let words: [number, number][] = [];
-  let len = 0;
+  // One less than nothing, so each word adds its width and the space before it, the first one free.
+  let len = -1;
   const flush = (): boolean => {
     count++;
     line?.(words);
     words = [];
-    len = 0;
+    len = -1;
     return count >= limit;
   };
   let p = 0;
@@ -926,9 +927,9 @@ function scanNote(note: string, width: number, limit: number, line?: (ranges: [n
         ws = cut;
       }
       if (we === ws) continue;
-      const wide = cellCount(note.slice(ws, we));
-      if (len > 0 && len + 1 + wide > width && flush()) return count;
-      len += (len > 0 ? 1 : 0) + wide;
+      const wide = 1 + cellCount(note.slice(ws, we));
+      if (len > 0 && len + wide > width && flush()) return count;
+      len += wide;
       words.push([ws, we]);
     }
     // Close the paragraph's open line — or draw it empty when it drew nothing at all (an empty
@@ -1531,6 +1532,8 @@ export const cellOf =
 const colLeft = (t: ScheduleTableBox, i: number): number =>
   t.x0 + t.cols.slice(0, i + 1).reduce((s, c) => s + c.w, 0) - t.cols[i]!.w;
 
+type ColumnTable = TableBox & { cols: TableColumn[] };
+
 /** A table begun: its frame, its caption merged across the first row, and the rule under it. */
 function opened(t: TableBox, d: Drawer): Drawer {
   const { x0, y0, w, h, rowH, fs, pad } = t;
@@ -1540,14 +1543,25 @@ function opened(t: TableBox, d: Drawer): Drawer {
   return d;
 }
 
-/** A row's cells, one a column, on the centre line `y`: the row every schedule draws. With no `cells`,
- *  the column headings. */
-function cellNodes(t: TableBox & { cols: TableColumn[] }, d: Drawer, y: number, cells?: readonly string[]): void {
+/** A schedule's column headings and the rule under them. With `end`, each column but the first has its
+ *  rule too, drawn after its heading, from the caption down to `end` of its index. */
+function headingNodes(t: ColumnTable, d: Drawer, end?: (i: number) => number): void {
+  const { x0, y0, w, rowH } = t;
+  let x = x0;
+  t.cols.forEach((c, i) => {
+    const at = { x: anchorX(x, c.w, t.pad, c.align), y: y0 + rowH * 1.5 };
+    d.text(at, c.heading, t.fs * 0.8, c.align, { weight: BOLD, muted: true });
+    if (end && i > 0) d.rule({ x, y: y0 + rowH }, { x, y: end(i) }, true);
+    x += c.w;
+  });
+  d.rule({ x: x0, y: y0 + rowH * 2 }, { x: x0 + w, y: y0 + rowH * 2 });
+}
+
+/** A data row's cells, one a column, on the centre line `y`. */
+function cellNodes(t: ColumnTable, d: Drawer, y: number, cells: readonly string[]): void {
   let x = t.x0;
   t.cols.forEach((c, i) => {
-    const at = { x: anchorX(x, c.w, t.pad, c.align), y };
-    if (cells) d.text(at, cells[i]!, t.fs, c.align);
-    else d.text(at, c.heading, t.fs * 0.8, c.align, { weight: BOLD, muted: true });
+    d.text({ x: anchorX(x, c.w, t.pad, c.align), y }, cells[i]!, t.fs, c.align);
     x += c.w;
   });
 }
@@ -1595,7 +1609,7 @@ function scheduleNodes(t: ScheduleTableBox, theme: Theme, sizes: RenderSizes, te
     return;
   }
   const d = opened(t, drawer(theme, sizes, out));
-  const { x0, y0, w, h, rowH, fs, pad } = t;
+  const { x0, y0, w, h, rowH } = t;
 
   // Row 0 caption (merged across all columns), row 1 the column headings.
   const rowMid = (i: number): number => y0 + rowH * (i + 0.5);
@@ -1604,16 +1618,7 @@ function scheduleNodes(t: ScheduleTableBox, theme: Theme, sizes: RenderSizes, te
   // between the two so neither merged cell is cut in half — except the rules bounding the
   // AREA and NET AREA columns, which carry the totals' values and so run to the frame.
   const totalTop = y0 + h - rowH;
-  let cx = x0;
-  t.cols.forEach((c, i) => {
-    d.text({ x: anchorX(cx, c.w, pad, c.align), y: rowMid(1) }, c.heading, fs * 0.8, c.align, {
-      weight: BOLD,
-      muted: true,
-    });
-    if (i > 0) d.rule({ x: cx, y: y0 + rowH }, { x: cx, y: i >= AREA_COL ? y0 + h : totalTop }, true);
-    cx += c.w;
-  });
-  d.rule({ x: x0, y: y0 + rowH * 2 }, { x: x0 + w, y: y0 + rowH * 2 });
+  headingNodes(t, d, (i) => (i >= AREA_COL ? y0 + h : totalTop));
 
   t.rows.forEach((r, i) => {
     cellNodes(t, d, rowMid(2 + i), roomCells(r, text));
@@ -1649,8 +1654,7 @@ function groupedScheduleNodes(
   const rowMid = (i: number): number => y0 + rowH * (i + 0.5);
 
   // Rows 0/1: the merged caption and the column headings (identical to the flat table).
-  cellNodes(t, d, rowMid(1));
-  d.rule({ x: x0, y: rowTop(2) }, { x: x0 + w, y: rowTop(2) });
+  headingNodes(t, d);
 
   // One block per group: heading, its rows, its subtotal.
   let row = 2;
@@ -1868,18 +1872,9 @@ function legendNodes(
  */
 function openingTableNodes(t: OpeningTableBox, theme: Theme, sizes: RenderSizes, out: SceneNode[]): void {
   const d = opened(t, drawer(theme, sizes, out));
-  const { x0, y0, w, h, rowH, fs, pad } = t;
+  const { x0, y0, w, h, rowH } = t;
   const rowMid = (i: number): number => y0 + rowH * (i + 0.5);
-  let cx = x0;
-  t.cols.forEach((c, i) => {
-    d.text({ x: anchorX(cx, c.w, pad, c.align), y: rowMid(1) }, c.heading, fs * 0.8, c.align, {
-      weight: BOLD,
-      muted: true,
-    });
-    if (i > 0) d.rule({ x: cx, y: y0 + rowH }, { x: cx, y: y0 + h }, true);
-    cx += c.w;
-  });
-  d.rule({ x: x0, y: y0 + rowH * 2 }, { x: x0 + w, y: y0 + rowH * 2 });
+  headingNodes(t, d, () => y0 + h);
   t.rows.forEach((r, i) => {
     cellNodes(t, d, rowMid(2 + i), [r.tag, r.rooms, r.width, r.type, r.hand]);
     if (i > 0) d.rule({ x: x0, y: y0 + rowH * (2 + i) }, { x: x0 + w, y: y0 + rowH * (2 + i) }, true);
@@ -1907,9 +1902,12 @@ function outdoorTableNodes(
   let cx = x0;
   for (const c of t.cols) {
     lefts.push(cx);
+    d.text({ x: anchorX(cx, c.w, pad, c.align), y: rowMid(1) }, c.heading, fs * 0.8, c.align, {
+      weight: BOLD,
+      muted: true,
+    });
     cx += c.w;
   }
-  cellNodes(t, d, rowMid(1));
   for (let i = 1; i < lefts.length; i++) d.rule({ x: lefts[i]!, y: rowTop(1) }, { x: lefts[i]!, y: rowTop(2) }, true);
   d.rule({ x: x0, y: rowTop(2) }, { x: x0 + w, y: rowTop(2) });
 
