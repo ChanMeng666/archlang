@@ -658,6 +658,16 @@ export const PAGE_PICTURES = [
     show: { strip: [{ after: "OpenPlan3D's own two-room example" }] },
   },
   {
+    page: "docs/recognition-to-plan-json.md",
+    key: "flat",
+    at: "ArchLang does not read images, and it will not:",
+    first: true,
+    fit: 360,
+    alt: ["The floor plan of a living room with a bedroom to its right and a second bedroom below, which has no door."],
+    caption: "What ArchLang draws from a recogniser's JSON: the worked example below. Bedroom 2 has no door yet.",
+    show: { strip: [{ after: "The source `planJsonToArch` returns:" }] },
+  },
+  {
     page: "docs-site/javascript.md",
     key: "widths",
     component: true,
