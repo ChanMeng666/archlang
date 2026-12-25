@@ -796,6 +796,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `arc.ts` | Circular-arc math for **curved geometry** — arc wall edges and circular rooms. | none |
 | `backend.ts` | Optional polygon-geometry backend seam. | none |
 | `band.ts` | The **band** of a wall: its two faces, its corners and its caps, as exact edge loops. | none |
+| `box-tree.ts` | A packed tree of boxes, for small queries over long thin boxes that stand close together, such as the walls of a storey asked what touches a wall end. A uniform grid (`./grid-index.ts`) sets one cell for every box, so thousands of long… | none |
 | `clipper.ts` | Optional {@link GeometryBackend} adapter over `clipper2-wasm`. | none |
 | `corners.ts` | **Two-end corners**: where exactly two straight wall ends meet, each end's face is the one a bent wall would have there, so two separate walls draw, and measure, the corner of one (ADR 0027 §1). | charges the step meter |
 | `dim-side.ts` | Which side of the building a dimension line reads on, for `lint()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |

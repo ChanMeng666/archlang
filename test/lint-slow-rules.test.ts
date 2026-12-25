@@ -65,9 +65,11 @@ describe("W_WALL_END_SHORT looks only at the walls ahead of an end", () => {
         const len = Math.hypot(e.x - from.x, e.y - from.y);
         const d = { x: (e.x - from.x) / len, y: (e.y - from.y) / len };
         const face = wallEndsOf(w)?.[which === 0 ? "start" : "end"];
-        const tip = face
-          ? { x: (face.plus.x + face.minus.x) / 2, y: (face.plus.y + face.minus.y) / 2 }
-          : { x: e.x + (d.x * w.thickness) / 2, y: e.y + (d.y * w.thickness) / 2 };
+        // A free end is drawn on its last point, and a slit still measured from where its cap would stand (RM-D430).
+        const tip =
+          face && !face.free
+            ? { x: (face.plus.x + face.minus.x) / 2, y: (face.plus.y + face.minus.y) / 2 }
+            : { x: e.x + (d.x * w.thickness) / 2, y: e.y + (d.y * w.thickness) / 2 };
         const near = ctx.wallSegs.filter(
           (s) => s.wallId !== w.id && !s.arc && distPointToWallSegment(tip, s) <= limit + s.thickness + 1,
         );

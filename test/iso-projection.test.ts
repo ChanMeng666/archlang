@@ -60,7 +60,7 @@ import { facesOf } from "../src/view/extrude.js";
 import type { Point3 } from "../src/view/camera.js";
 
 const SRC = `plan "Datum" {
-  wall id=w exterior thickness 200 { (0,0) (4000,0) }
+  wall id=w exterior thickness 200 { (-100,0) (4100,0) }
   window at (2000,0) width 1000 wall w
 }`;
 
@@ -123,8 +123,8 @@ suite("iso projection — hand-derived corners", () => {
     expect([...ys].sort((a, b) => a - b)).toEqual([-20, 20]);
   });
 
-  it("a free wall end is capped half a thickness beyond its last vertex", () => {
-    // The plan view's rule, unchanged: a 4000 mm wall 200 thick makes a 4200 mm band.
+  it("a free wall end stops on its last vertex", () => {
+    // The plan view's rule, unchanged: a wall written 4200 mm long makes a 4200 mm band.
     const xs = new Set<number>();
     for (const f of faces.filter((x) => x.elementId.endsWith("walls@3000"))) {
       for (const loop of f.loops) for (const p of loop) xs.add(p.x);

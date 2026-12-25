@@ -1,5 +1,5 @@
 {
-  "_reason": "RM9.510: a free wall end stops on its last point (measured on feat/flush-free-ends over ff76345ff)",
+  "_reason": "RM9.510: a free wall end stops on its last point (measured on feat/flush-free-ends over 1ce61a224)",
   "_tolerance": 0.1,
   "_totalTolerance": 0.03,
   "_floor": 8,
@@ -765,7 +765,7 @@
       "labelLeaders": 0
     },
     "bench:BALANCED": {
-      "steps": 19816,
+      "steps": 18903,
       "drawUnits": 7500,
       "elements": 1000,
       "leafDoorPairs": 0,
@@ -785,7 +785,7 @@
       "labelLeaders": 0
     },
     "bench:OPENING_HEAVY": {
-      "steps": 21697,
+      "steps": 19629,
       "drawUnits": 7336,
       "elements": 1004,
       "leafDoorPairs": 0,

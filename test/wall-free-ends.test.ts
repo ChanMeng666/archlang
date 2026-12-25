@@ -7,8 +7,10 @@
 import { describe, expect, it } from "vitest";
 import { type Arc, arcFromChord, arcPointAt } from "../src/geometry/arc.js";
 import { type EdgeLoop, loopArea, loopBBox, loopsContain, PointInterner, wallBand } from "../src/geometry/band.js";
+import { costedBoxTree } from "../src/geometry/box-tree.js";
 import { wallCorners } from "../src/geometry/corners.js";
 import { wallEndFaces } from "../src/geometry/free-ends.js";
+import { boxesMeet } from "../src/geometry/grid-index.js";
 import { compile, describe as describePlan, joinWallSet, lint, resolvePlan, toDxf } from "../src/index.js";
 import { evaluationSteps, resolveAll } from "../src/ir.js";
 import { drawnView } from "../src/ir/sheet.js";
@@ -445,10 +447,54 @@ describe("the work is bounded", () => {
   });
 
   it("a crowd of walls is refused by a count, never scanned pair by pair", () => {
-    const fan = Array.from({ length: 6000 }, (_, i) => `wall partition thickness 100 { (0,0) (5000,${i}) }`);
-    const text = plan(fan.join("\n  "));
+    // Diagonals side by side: none touches another, and the box of each covers the ends of half the rest.
+    const crowd = Array.from(
+      { length: 3000 },
+      (_, i) => `wall partition thickness 1 { (${i * 3},0) (${i * 3 + 20000},20000) }`,
+    );
+    const text = plan(crowd.join("\n  "));
     const stop = resolvePlan(text).diagnostics.find((d) => d.code === "E_STEP_LIMIT");
     expect(text.slice(stop?.span?.start, stop?.span?.end)).toMatch(/^wall partition /);
+  });
+});
+
+describe("the tree of boxes (`src/geometry/box-tree.ts`)", () => {
+  it("finds every box a scan finds, once each, and stops at the first hit asked for", () => {
+    let seed = 510;
+    const upTo = (n: number): number => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % n;
+    };
+    for (const n of [0, 1, 8, 9, 65, 700]) {
+      const boxes = Array.from({ length: n }, (_, i) => {
+        const [x, y] = [upTo(5000), upTo(5000)];
+        const [w, h] = i % 3 === 0 ? [upTo(4000), 1] : i % 3 === 1 ? [1, upTo(4000)] : [upTo(60), upTo(60)];
+        return { minX: x, minY: y, maxX: x + w, maxY: y + h };
+      });
+      const tree = costedBoxTree(boxes, () => {});
+      for (let k = 0; k < 200; k++) {
+        const [x, y] = [upTo(5000), upTo(5000)];
+        const q = { minX: x, minY: y, maxX: x + 100, maxY: y + 100 };
+        const found: number[] = [];
+        expect(tree(q, (i) => found.push(i) < 0)).toBe(false);
+        const all = boxes.flatMap((b, i) => (boxesMeet(b, q) ? [i] : []));
+        expect(found.sort((a, b) => a - b)).toEqual(all);
+        let asked = 0;
+        expect(tree(q, () => ++asked > 0)).toBe(all.length > 0);
+        expect(asked).toBe(Math.min(all.length, 1));
+      }
+    }
+  });
+
+  it("thousands of thin walls a millimetre apart cost a few steps each", () => {
+    const steps = (n: number): number =>
+      evaluationSteps(
+        resolveAll(
+          parse(plan(`for i in 0..${n} { wall partition thickness 1 { (i * 2, 0) (i * 2, 1000 + i) } }`)).plan!,
+        ),
+      );
+    // With one grid cell for every box, 2,500 of them passed the whole plan's limit.
+    expect((steps(4900) - steps(1200)) / 3700).toBeLessThan(150);
   });
 });
 

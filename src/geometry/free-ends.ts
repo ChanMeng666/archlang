@@ -21,7 +21,7 @@
  * voids, though such a run is still something a cap can touch.
  *
  * Step meter: up to {@link SCAN_SEGMENTS} segments every end reads every segment, a fixed bound that
- * charges nothing. Past it the box index answers (`costedOverlapIndex`) and is charged with each
+ * charges nothing. Past it a tree of the segments' boxes answers (`./box-tree.ts`) and is charged with each
  * segment then tested, at `RING_READS_PER_STEP` reads a step, before the reads are made. The storey below
  * is read the same way, under the same bound of its own, and only for an end nothing on its storey meets.
  */
@@ -44,7 +44,8 @@ import {
   wallBand,
 } from "./band.js";
 import { type CornerWall, wallCorners } from "./corners.js";
-import { boxesMeet, costedOverlapIndex, type GridBox } from "./grid-index.js";
+import { costedBoxTree } from "./box-tree.js";
+import { boxesMeet, type GridBox } from "./grid-index.js";
 import { wallEndsOf } from "../ir/side-tables.js";
 import { arcParamSigned, lineCircleParams, perp, sub2, subArc, unit2, type Vec2 } from "./intersect.js";
 import { convexMeet, polygonBounds, RING_READS_PER_STEP } from "./polygon.js";
@@ -172,13 +173,13 @@ function capReader(
     const tips = [endsOf(wall)?.start, endsOf(wall)?.end].flatMap((f) => (f ? [f.plus, f.minus] : []));
     return unionBBox([band, ...tips.map((p) => ({ minX: p.x, minY: p.y, maxX: p.x, maxY: p.y }))]);
   });
-  let near: (box: GridBox) => readonly number[];
+  let near: (box: GridBox, hit: (i: number) => boolean) => boolean;
   let payTouch = (): void => {};
   if (all.length <= SCAN_SEGMENTS) {
-    near = (box) => all.map((_, i) => i).filter((i) => boxesMeet(boxes[i]!, box));
+    near = (box, hit) => boxes.some((b, i) => boxesMeet(b, box) && hit(i));
   } else {
     const pay = (reads: number): void => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP));
-    near = costedOverlapIndex(boxes, pay);
+    near = costedBoxTree(boxes, pay);
     payTouch = () => pay(TOUCH_READS);
   }
 
@@ -223,7 +224,7 @@ function capReader(
 
   return (e, cap) => {
     const b = polygonBounds(cap);
-    return near({ minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h }).some((i) => touches(e, cap, i));
+    return near({ minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h }, (i) => touches(e, cap, i));
   };
 }
 
