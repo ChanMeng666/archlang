@@ -565,6 +565,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | Module | Summary | Budget |
 | --- | --- | --- |
 | `artifact.ts` | CLI output writes that never follow a symbolic link at the output path. | none |
+| `combine-levels.ts` | `compile`/`preview --combine-levels` (card RM9.346): every storey of a multi-storey plan in ONE picture, so a reader sees how the floors relate without joining the per-storey files. | none |
 | `commands-analyze.ts` | The analysis commands — `describe`, `validate` (incl. `--graph`/`--intent`), `lint`, and `score`. Render-free: they resolve/lint the plan and report facts or gate on an intent contract. Split out of the former monolithic `src/cli.ts`… | none |
 | `commands-author.ts` | The authoring/transform commands — `ast`, `complete`, `fmt`, `repair`, `fix`, `finish`, `suggest`. They parse/format/correct source (the syntactic `fix` and the geometric `repair` are a hard boundary; see ADR 0006/0011). Split out of the… | none |
 | `commands-edit.ts` | `edit` — change one room's width by replacing one number, through the library's `edit()` (card AF13), and hand the new source back. It never writes a file and takes no flag that would: whoever holds the plan decides whether to keep the… | none |

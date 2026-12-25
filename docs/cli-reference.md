@@ -85,6 +85,7 @@ render a plan to SVG/DXF/TXT/PDF/PNG, or to Plan JSON
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
 | `--json` | structured result on stdout, messages on stderr |
 | `--quiet, -q` | suppress human messages on stderr |
+| `--combine-levels` | draw every storey of a multi-storey plan in one SVG or PNG, each under its title at one scale (at most 24 storeys): a preview, not a sheet. A plan with no `level` blocks is drawn as without the flag; not with --level, --view or another format |
 | `--view <iso\|axon>` | DEPRECATED (removed in 2.0; ArchLang draws plans) — render an illustrative axonometric of the building instead of the plan (iso = true isometric, axon = the 30/60 plan oblique) — a picture, never a measured drawing: no scale, no title block, no dimensions, and `describe`/`lint` are unaffected |
 | `--strict, --fail-on-warning` | check compile and lint warnings across the whole plan and export warnings on the storeys it renders; a warning exits 2 before writing; a plan with compile errors still writes its --error-svg card |
 
@@ -120,6 +121,9 @@ $ archlang compile house.arch -o "storey-{level}.svg"
 
 # render just the upper storey of a multi-storey plan to one file
 $ archlang compile house.arch --level 2 -o upper.svg
+
+# every storey in one SVG, side by side at one scale, instead of a file per level
+$ archlang compile house.arch --combine-levels -o house.svg
 
 # draw with the `rendered` colour theme without writing `theme rendered` into the source; the flag wins over the source's own `theme` and `style` blocks
 $ archlang compile plan.arch --theme rendered -o plan.svg
@@ -218,6 +222,7 @@ render a PNG you can look at (zero-install where the optional binary is present)
 | `--ascii` | print a zero-dependency ASCII text plan to stdout instead of a PNG |
 | `--review` | render the REVIEW SHEET instead of the plain plan: the access graph over the plan, every element a compile or default-lint warning names ringed with its number and code, a legend (number → code → message) and fixed-scale close-ups of the flagged openings and furniture pieces, the first 24 in mark order (default output &lt;name&gt;.review.png; --json adds marks[] with each warning's span and ringed elements, crops[] and cropsOmitted[], boxes in plan mm). One mark per warning; a warning from a repeated statement that does not say which copy it means is listed, not ringed. One storey per sheet (--level); not with --ascii, --view or --overlay |
 | `--level <n>` | preview this storey of a multi-storey plan (default: the lowest level, i.e. page 1) |
+| `--combine-levels` | draw every storey of a multi-storey plan in one PNG, each under its title at one scale (at most 24 storeys): a preview, not a sheet. A plan with no `level` blocks is drawn as without the flag; not with --level, --view, --review or --ascii |
 | `--cols <n>` | text renderer (-f txt / preview --ascii) grid width in characters (default 80) |
 | `--charset <unicode\|ascii>` | text renderer glyph set (default unicode) |
 | `--overlay <circulation\|headroom\|woflv>[,…]` | draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT, and the ridge of a gable roof, lining or not, layer A-ROOF), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); an unknown name is a usage error; default output is unchanged |
@@ -240,6 +245,9 @@ $ archlang preview plan.arch -o plan.png --json
 
 # look at one storey of a multi-storey plan
 $ archlang preview house.arch --level 2 -o upper.png --json
+
+# look at every storey at once: one PNG, and `combined` says where each storey stands in it
+$ archlang preview house.arch --combine-levels -o house.png --json
 
 # the reviewer's sheet: every warning ringed and numbered on the plan, with close-ups of each flagged opening and piece
 $ archlang preview plan.arch --review -o review.png --json
@@ -777,7 +785,7 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 | Flag | Does |
 | --- | --- |
 | `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 207 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 207 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 46 KB; errors = the diagnostic catalog, 96 KB) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 207 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 47 KB; errors = the diagnostic catalog, 96 KB) |
 | `--for <topic,…>` | print only these parts of the spec (at most 8, comma-separated): a section (rules, start, structure, clauses, scripting, keywords, cli, examples) or one Elements line by its keyword (door, furniture, …), with its typed signature for openings, furniture, stairs and storeys; an unknown name lists every topic and the nearest spelling |
 | `--json` | structured result on stdout, messages on stderr |
 

@@ -4627,7 +4627,17 @@ archlang compile house.arch --level 1 -o -           # `-o -` streams ONE drawin
 archlang describe house.arch --json                  # top-level facts = lowest storey, plus levels[]
 archlang describe house.arch --level 2 --json        # read one storey (a display filter)
 archlang preview house.arch --level 2 -o upper.png   # look at one storey
+archlang preview house.arch --combine-levels         # look at every storey in one PNG
+archlang compile house.arch --combine-levels -o house.svg  # the same picture as one SVG
 ```
+
+`--combine-levels` puts the storeys' own drawings in one grid, lowest first, each under its title, at
+one scale: a millimetre of the plan is the same length in every storey. Where the storeys lie over one
+another, which is nearly always, each cell shows the same rectangle of the plan, so a stair stands at the
+same place in all of them. It holds at most 24 storeys. It is a picture to look at, not a sheet: the
+scale in a title block belongs to that storey's own sheet, and the joined file declares no paper size.
+With `--json`, `combined` gives each storey's box in the picture, in plan millimetres. It is refused
+beside `--level`, `--view`, `--review`, `--ascii`, a `{level}` file name and any format but SVG and PNG.
 
 Every format works per level (`-f svg|dxf|txt|json|pdf|png` each write `<stem>.L<level>.<ext>`);
 a multi-page PDF is deliberately not built — one file per storey is one drawing per sheet.
