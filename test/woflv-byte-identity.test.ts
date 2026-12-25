@@ -139,7 +139,9 @@ const BASELINE: [string, string][] = [
   ["5789068856d319cc8f6f07122a23546ef2233de1a554bca98ea389289668d2f3", "inline:woflv-pile-400"],
   ["8f3b32487f5372ec6ee27814f256358fa6b3b3e1effecaffd5da65b2758baddd", "inline:woflv-pile-720"],
   // #2264: `stairs` landings gain `after_riser`, `level_mm`, `level_omitted`; owner agreed 2026-12-24 (was a8437d28)
-  ["01d193dfe41158545ff499217156ec2267f777ed218f9a38af011c857f3eba8c", "inline:woflv-turning-stair-roof"],
+  // RM9.533: the roof written on level 2 is read over the stair that arrives there: one W_STAIR_HEADROOM_LOW (1500 mm
+  // at its head) and that stair's `under_roof`; without those two the digest is the old one (was 01d193df)
+  ["a846a5279f26e9f9098185d88de5a0d226ecc3a0f06898a3003969adf972d4da", "inline:woflv-turning-stair-roof"],
 ];
 
 const ROWS = new Map(woflvLawRows(ROOT).map((r) => [r.name, r]));

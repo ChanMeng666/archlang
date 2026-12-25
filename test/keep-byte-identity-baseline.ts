@@ -10,6 +10,9 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
+ * Taken: RM9.532 on main e5718fcb merged, same 351 inputs; decided by the coordinator (branch review of 9db3d1da). Resolution steps are unchanged.
+ * test/defect-corpus/circulation-privacy/door-onto-roof.arch: the hint of W_EXTERIOR_DOOR_ONTO_ROOF also says which deck stands on the ground (was 0cae9c09)
+ * test/defect-corpus/circulation-privacy/door-onto-roof.clean.arch: the door onto the roof deck is no entrance, so level 2 is walked from its stair (was 5068a863)
  * Taken: RM1.2f on main 52e2fce26 with #2401 merged, same 351 inputs; decided by the coordinator (option A of the branch review). Resolution steps are unchanged.
  * The catalogue's fix text of W_STAIR_RISER_TOO_HIGH, which `validate --json` carries. Nothing else moves.
  * test/defect-corpus/stair-safety/riser-too-high.arch (was 911b7c53)
@@ -664,12 +667,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/circulation-privacy/door-onto-roof.arch",
-    "0cae9c09e4dfa7cd1b894c90589de57969db683f64a8d7f763897cf9f0f315c2",
+    "df5429085cf3f933fa8f1b19ceb6131905c4dda94ec9ec0d3abb66148a3280af",
     155,
   ],
   [
     "test/defect-corpus/circulation-privacy/door-onto-roof.clean.arch",
-    "5068a863578246d5052bca814fe511095890985e371d4b6ecdc17b0b9aaf7877",
+    "8718599054039f684f8580ce46ef860abe939b283a6cf9051d8c8add67bc9dba",
     182,
   ],
   [
