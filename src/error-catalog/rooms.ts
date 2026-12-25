@@ -129,7 +129,7 @@ export const ROOMS_ENTRIES = defineEntries({
   W_ALIAS_MATCH: w(
     "A room's use was inferred from an indirect alias, not stated.",
     "A room has no authored `uses`, and its function was guessed from its label (or, when it has no label, from its id) via a non-canonical alias (an indirect term like `powder` → WC, `foyer` → entry) rather than a direct word (`wc`, `entrance`). A room with no label is named in the message by where it stands, never by its id; the id and the term taken from it are in the hint. The guess is reasonable but the intent is implicit, so a reader (or agent) cannot tell the classification was assumed.",
-    "Add an explicit `uses …` to the room stating the inferred function — the machine-applicable fix inserts it for you, unless the statement draws several rooms and they do not all need the same words. This pins the classification without changing the room's `describe()` type.",
+    "Add an explicit `uses …` to the room stating the inferred function — the machine-applicable fix inserts it for you. This pins the classification without changing the room's `describe()` type.",
     'room at (0,0) size 2000x1500 label "Powder"   # warning: WC inferred from the alias "powder"; add `uses wc`',
     'room at (0,0) size 2000x1500 label "Powder" uses wc   # fixed: the use stated',
   ),
