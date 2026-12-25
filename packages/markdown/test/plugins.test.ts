@@ -19,6 +19,9 @@ const PKG = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PLAN =
   'plan "Studio" {\n  wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }\n  room id=r_main at (0,0) size 4000x3000 label "Main" uses living\n}\n';
 const BROKEN = 'plan "Broken" {\n  room id=r at (0,0) size\n}\n';
+const TWO =
+  'plan "Two floors" {\n  level 1 {\n    room id=living at (0,0) size 5000x4000 label "Living" uses living\n  }\n  level 2 {\n    room id=bedroom at (0,0) size 4000x3000 label "Bedroom" uses bedroom\n  }\n}\n';
+const NO_9 = 'error level="9" is not a storey of this plan (its levels are 1, 2)';
 const fence = (info: string, body: string) => `\`\`\`${info}\n${body}\`\`\`\n`;
 
 const ids = (html: string) => [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
@@ -156,6 +159,111 @@ describe("remarkArch", () => {
     expect(() =>
       remarkArch({ compile, as: "image", onError: "throw" })(tree(code("arch", BROKEN)), { path: "docs/a.mdx" }),
     ).toThrow(/docs\/a\.mdx/);
+  });
+});
+
+describe("a fence's level", () => {
+  const pages = compile(TWO).pages ?? [];
+  const svgOf = (level: number) => pages.find((p) => p.level === level)?.svg ?? "";
+  type Options = { onError?: "show" | "throw"; output?: "svg" | "element" };
+  const remark = (meta: string | null, value: string, options: Options & { as?: "html" | "image" }) => {
+    const t: MdastNode = { type: "root", children: [{ type: "code", lang: "arch", meta, value }] };
+    remarkArch({ compile, idPrefix: false, ...options })(t, { path: "a.md" });
+    return t.children?.[0];
+  };
+  const info = (meta: string | null) => (meta === null ? "arch" : `arch ${meta}`);
+  // Each entry: what it draws, or the text of its problem.
+  const entries: Record<string, (meta: string | null, src: string, options?: Options) => string> = {
+    "markdown-it": (meta, src, options) =>
+      new MarkdownIt()
+        .use(archMarkdownIt, { compile, idPrefix: false, ...options })
+        .render(fence(info(meta), src), { path: "a.md" }),
+    "remark, html": (meta, src, options) => remark(meta, src, { ...options })?.value ?? "",
+    "remark, image": (meta, src, options) => {
+      const node = remark(meta, src, { ...options, as: "image" });
+      const svg = decodeURIComponent((node?.url ?? "").replace("data:image/svg+xml;charset=utf-8,", ""));
+      return node?.type === "image"
+        ? `<div class="arch-plan">${svg}</div>\n`
+        : `<div class="arch-plan arch-plan--error"><pre>${(node?.value ?? "").replaceAll('"', "&quot;")}</pre></div>\n`;
+    },
+  };
+  const drawn = (svg: string) => `<div class="arch-plan">${svg}</div>\n`;
+  const problem = (line: string) =>
+    `<div class="arch-plan arch-plan--error"><pre>${line.replaceAll('"', "&quot;")}</pre></div>\n`;
+
+  it("has two storeys that draw differently to choose from", () => {
+    expect(pages.map((p) => p.level)).toEqual([1, 2]);
+    expect(svgOf(1)).not.toBe(svgOf(2));
+    expect(compile(TWO).svg).toBe(svgOf(1));
+  });
+
+  for (const [name, draw] of Object.entries(entries)) {
+    describe(name, () => {
+      it("draws the storey asked for, quoted or not, beside other words", () => {
+        for (const meta of ["level=2", 'level="2"', "level='2'", "wide level=2", "level=2 level=1"]) {
+          expect(draw(meta, TWO), meta).toBe(drawn(svgOf(2)));
+        }
+        expect(draw("level=1", TWO)).toBe(drawn(svgOf(1)));
+      });
+
+      it("draws the lowest storey without one, and a plan without levels as before", () => {
+        expect(draw(null, TWO)).toBe(drawn(svgOf(1)));
+        expect(draw("wide", TWO)).toBe(drawn(svgOf(1)));
+        expect(draw(null, PLAN)).toBe(drawn(compile(PLAN).svg));
+      });
+
+      it("shows a level the plan does not declare as an error", () => {
+        expect(draw("level=9", TWO)).toBe(problem(NO_9));
+        expect(draw("level=", TWO)).toBe(problem(NO_9.replace("9", "")));
+        expect(draw("level=1", PLAN)).toBe(
+          problem('error level="1" is not a storey of this plan (it declares no levels)'),
+        );
+      });
+
+      it("shows the plan's own errors first", () => {
+        expect(draw("level=9", BROKEN)).toBe(draw(null, BROKEN));
+        expect(draw("level=9", BROKEN)).toContain("E_PARSE 3:1");
+      });
+
+      it("fails the build with onError: throw, naming the page", () => {
+        const strict = () => draw("level=9", TWO, { onError: "throw" });
+        expect(strict).toThrow(ArchFenceError);
+        expect(strict).toThrow(`an arch block in a.md cannot be drawn:\n${NO_9}`);
+        expect(draw("level=2", TWO, { onError: "throw" })).toBe(drawn(svgOf(2)));
+      });
+    });
+  }
+
+  it("scopes the ids of two storeys of one plan on one page", () => {
+    const html = new MarkdownIt()
+      .use(archMarkdownIt, { compile })
+      .render(fence("arch level=1", TWO) + fence("arch level=2", TWO));
+    expect(html).toBe(drawn(scopeSvgIds(svgOf(1), "arch-1-")) + drawn(scopeSvgIds(svgOf(2), "arch-2-")));
+  });
+
+  it("escapes the level it could not find", () => {
+    const html = entries["markdown-it"]?.("level=<b>&", TWO) ?? "";
+    expect(html).toContain("level=&quot;&lt;b&gt;&amp;&quot; is not a storey");
+  });
+
+  it("names the level in an image's alt text only when the fence gives one", () => {
+    expect(remark("level=2", TWO, { as: "image" })?.alt).toBe("Two floors, level 2");
+    expect(remark(null, TWO, { as: "image" })?.alt).toBe("Two floors");
+  });
+
+  it('becomes the level attribute with output: "element", which is unchanged without one', () => {
+    for (const draw of [entries["markdown-it"], entries["remark, html"]]) {
+      const open = (meta: string | null) =>
+        /^<arch-plan[^>]*>/.exec(draw?.(meta, TWO, { output: "element" }) ?? "")?.[0];
+      expect(open("level=2")).toBe('<arch-plan class="arch-plan" level="2" v-pre>');
+      expect(open('level="><i>')).toBe('<arch-plan class="arch-plan" level="&quot;&gt;&lt;i&gt;" v-pre>');
+      expect(open(null)).toBe('<arch-plan class="arch-plan" v-pre>');
+    }
+  });
+
+  it("leaves `static level=2` as code", () => {
+    const src = fence("arch static level=2", TWO);
+    expect(new MarkdownIt().use(archMarkdownIt, { compile }).render(src)).toBe(new MarkdownIt().render(src));
   });
 });
 
