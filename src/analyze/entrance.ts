@@ -137,7 +137,8 @@ function isServiceRoom(r: RRoom | undefined): boolean {
 
 /**
  * The candidates for the main entrance, in edge order: the doors from the ground with a leaf,
- * not a `garage` door, not onto an `outdoor balcony`, and (0) not into a private room (a
+ * not a `garage` door, not onto an `outdoor balcony`, not over the roof of a storey below
+ * ({@link EntranceInputs.notWayIn}), and (0) not into a private room (a
  * bedroom, bath or WC with no living, dining, kitchen or entrance use beside it).
  */
 export function entranceCandidates(graph: AccessGraph, inp: EntranceInputs): Array<{ door: RDoor; room: string }> {
@@ -146,7 +147,7 @@ export function entranceCandidates(graph: AccessGraph, inp: EntranceInputs): Arr
   const cands: Array<{ door: RDoor; room: string }> = [];
   for (const w of entranceWays(graph, inp)) {
     const d = doors.get(w.doorId);
-    if (w.kind !== "door" || !d || d.doorKind === "garage" || w.balcony) continue;
+    if (w.kind !== "door" || !d || d.doorKind === "garage" || w.balcony || inp.notWayIn?.has(w.doorId)) continue;
     const r = rooms.get(w.room);
     if (r && isPrivateRoom(r)) continue;
     cands.push({ door: d, room: w.room });
@@ -167,10 +168,16 @@ function isPrivateRoom(r: RRoom): boolean {
  * storey (`levelsEnteredFromBelow`); a basement with no such door does not demote the floor
  * above it.
  */
-export function storeyHasEntranceCandidate(ir: ResolvedPlan, tolMm: number): boolean {
+export function storeyHasEntranceCandidate(
+  ir: ResolvedPlan,
+  tolMm: number,
+  notWayIn?: EntranceInputs["notWayIn"],
+): boolean {
   const inp = entranceInputs(
     ir,
     new Map(ir.elements.filter((e): e is RRoom => e.kind === "room").map((r) => [r.id, roomBox(r)])),
+    false,
+    notWayIn,
   );
   const graph = buildDoorAccessGraph(
     [...inp.rooms],
@@ -256,7 +263,8 @@ export function withMainEntrance(graph: AccessGraph, inp: EntranceInputs): Acces
 
 /**
  * The ways in a walk is judged from (this module's header): the main entrance and every other
- * entrance whose room the main entrance does not reach without going outside. `null` — every
+ * entrance whose room the main entrance does not reach without going outside, but never a door over the roof of a
+ * storey below ({@link EntranceInputs.notWayIn}). `null` — every
  * way in — when no main entrance is named.
  */
 export function walkWays(
@@ -269,6 +277,7 @@ export function walkWays(
   const garage = new Set(inp.doors.filter((d) => d.doorKind === "garage").map((d) => d.id));
   const keep = new Set<string>();
   for (const w of entranceWays(graph, inp))
-    if (w.doorId === fact.door || garage.has(w.doorId) || !depth.has(w.room)) keep.add(w.doorId);
+    if (!inp.notWayIn?.has(w.doorId) && (w.doorId === fact.door || garage.has(w.doorId) || !depth.has(w.room)))
+      keep.add(w.doorId);
   return keep;
 }

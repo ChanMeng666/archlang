@@ -11,7 +11,8 @@
  *     LARGER coordinate — the bottom end of a portrait footprint, the right end of a
  *     landscape one. So the arrow's tail sits at that end and the arrow points north
  *     (or west), which is how a plan symbol is normally drawn. A lift car is entered
- *     from its south edge. This is a **fixed drafting convention, not a derivation from
+ *     from its south edge, or, with no floor in front of that, from a side that has
+ *     some ({@link liftSidesAmong}). The arrow and the tail are a **fixed drafting convention, not a derivation from
  *     the surrounding doors**: it is the same answer in the renderer and in the analysis
  *     layer, on every storey, whatever else the plan contains. See
  *     {@link entryEdges} for the v1 limitation and how to work around it.
@@ -46,7 +47,7 @@ import type { RectEdge } from "./fixture-orientation.js";
 import { oppositeSide, SIDE_NORMAL, type Side } from "./algebra/d4.js";
 import { pointInPolygon } from "./geometry/polygon.js";
 import { pointInRect } from "./geometry/rect.js";
-import { type LiftSides, liftSides, type LiftSurroundings } from "./lift-sides.js";
+import { liftSides, type LiftSurroundings } from "./lift-sides.js";
 
 /** The element kinds that model vertical circulation, in registration order (`KIND_FACETS.vertical`,
  *  which `test/element-facets.test.ts` holds this list to). */
@@ -303,11 +304,11 @@ export interface VerticalObstacle {
 export function verticalObstacles(
   verticals: readonly RVertical[],
   /** The sides each lift is entered on ({@link liftSidesAmong}); its conventional one where not given. */
-  lifts?: ReadonlyMap<string, LiftSides>,
+  lifts?: ReadonlyMap<string, RectEdge[]>,
 ): VerticalObstacle[] {
   return verticals.flatMap((v) => {
     if (!isBlockStair(v)) {
-      const open = (v.kind === "elevator" ? lifts?.get(v.id)?.edges : undefined) ?? entryEdges(v);
+      const open = (v.kind === "elevator" ? lifts?.get(v.id) : undefined) ?? entryEdges(v);
       return [{ rect: verticalRect(v), open, run: v.id }];
     }
     const pieces = piecesOf(v);
@@ -321,17 +322,17 @@ export function verticalObstacles(
 export function liftSidesAmong(
   verticals: readonly RVertical[],
   around: Omit<LiftSurroundings, "runs">,
-): Map<string, LiftSides> {
+): Map<string, RectEdge[]> {
   const lifts = verticals.filter((v) => v.kind === "elevator");
   if (lifts.length === 0) return new Map();
   return liftSides(
-    lifts.map((v) => ({ id: v.id, rect: verticalRect(v), tail: tailEdge(v) })),
+    lifts.map((v) => ({ id: v.id, rect: verticalRect(v), tail: tailEdge(v), room: roomOfVertical(v, around.rooms) })),
     { ...around, runs: verticals.flatMap((v) => piecesOf(v).map((rect) => ({ rect, run: v.id }))) },
   );
 }
 
 /** {@link liftSidesAmong} for one resolved storey. */
-function liftSidesOn(ir: ResolvedPlan): Map<string, LiftSides> {
+function liftSidesOn(ir: ResolvedPlan): Map<string, RectEdge[]> {
   const of = <K extends ResolvedElement["kind"]>(kind: K) =>
     ir.elements.filter((e): e is Extract<ResolvedElement, { kind: K }> => e.kind === kind);
   return liftSidesAmong(verticalsOf(ir), {
@@ -832,7 +833,7 @@ export interface ArrivingRun {
  * steps off at the opposite end: `oppositeSide(tailEdge(run on the storey below))`, read on
  * L's footprint; from above, likewise. It is never L's OWN tail, where a flight continuing
  * onward is boarded (`townhouse`'s middle storey). An escalator is stepped off at that one
- * end only; a lift car at its door side, {@link entryEdges}.
+ * end only; a lift car on the side with floor in front, {@link liftSidesAmong}.
  *
  * Where the end cannot be told — arrival sides both below AND above (a storey reachable
  * independently from either), or the neighbouring stop not drawn as the same kind of run, or
@@ -868,7 +869,7 @@ export function arrivalRuns(
   for (const l of levels) {
     if (grounded(l.level) || !full.reachable.has(l.level)) continue;
     let without: ReachState | undefined;
-    let lifts: ReadonlyMap<string, LiftSides> | undefined;
+    let lifts: ReadonlyMap<string, RectEdge[]> | undefined;
     const runs: ArrivingRun[] = [];
     const seen = new Set<string>();
     for (const run of verticalsOf(l.ir)) {
@@ -895,7 +896,7 @@ export function arrivalRuns(
       if (!below && !above) continue; // nobody arrives by it: it is boarded here
       if (run.kind === "elevator") lifts ??= liftSidesOn(l.ir);
       const sides = run.kind === "elevator" ? lifts!.get(run.id) : undefined;
-      if (sides) runs.push({ run, edges: sides.edges, flight: run });
+      if (sides) runs.push({ run, edges: sides, flight: run });
       else runs.push({ run, ...arrivalOn(run, below, above, runOn(c.levels[below ? at - 1 : at + 1]!, run.id)) });
     }
     if (runs.length > 0) out.set(l.level, runs);

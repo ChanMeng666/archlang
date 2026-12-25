@@ -83,22 +83,71 @@ suite("a door onto a roof terrace is no way in (RM9.532)", () => {
     expect(unreached(terrace(apart, ""))).toEqual(["bed"]);
   });
 
-  it("reads the doors onto one deck alike where part of it stands past the roof", () => {
-    // The ground floor is 6000 wide where the deck is 10000: the bedroom's door is past its edge.
-    const src = terrace(
-      "outdoor deck id=roof at (0,8150) size 10000x2850\n    door id=t2 on land.bottom at center width 900 swing into land",
-    )
-      .replace(
-        shell(11000),
-        "    wall id=shell exterior thickness 300 { (0,0) (10000,0) (10000,8000) (6000,8000) (6000,11000) (0,11000) close }\n",
-      )
-      .replace(
-        "room id=hall at (0,0) size 10000x11000",
-        "room id=hall polygon (0,0) (10000,0) (10000,8000) (6000,8000) (6000,11000) (0,11000)",
+  it("reads a deck as ground, for every door onto it, where one of them stands past the storey below", () => {
+    // A house on a slope: the garage below is 6000 wide, the terrace runs on past it to the ground.
+    const hill = (x: number, deck = "outdoor deck at (0,8150) size 10000x2000"): string => `plan "H" {
+  units mm
+  height 2800
+  level 1 "Garage" {
+    wall id=g exterior thickness 300 { (0,0) (6000,0) (6000,11000) (0,11000) close }
+    room id=gar at (0,0) size 6000x11000 label "Garage" uses garage
+    door garage on gar.left at center width 2400
+    stair id=st at (1500,2400) size 1000x3400 dir up
+  }
+  level 2 "House" {
+${shell(8000)}    room id=hall at (0,0) size 10000x8000 label "Hall" uses hall
+    door id=front at (${x},8000) width 1000 wall shell
+    door id=side at (2000,8000) width 900 wall shell
+    stair id=st at (1500,2400) size 1000x3400 dir down
+    void id=v at (1500,2400) size 1000x3400
+    ${deck}
+  }
+}
+`;
+    const ways = (src: string): unknown => describe(src).levels![1]!.access.mainEntrance?.candidates;
+    expect(compile(hill(7000)).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(ways(hill(7000))).toEqual(["front", "side"]);
+    // Both over the garage: neither is.
+    expect(ways(hill(5000))).toEqual([]);
+    // The one past it onto a deck of its own: the other deck stays a roof.
+    const apart = "outdoor deck at (0,8150) size 5000x2000\n    outdoor deck at (6300,8150) size 3700x2000";
+    expect(ways(hill(7000, apart))).toEqual(["front"]);
+    expect(codes(hill(7000))).not.toContain("W_EXTERIOR_DOOR_ONTO_ROOF");
+  });
+
+  it("starts no walk from it on a storey with a door from the ground too", () => {
+    const src = (extra: string): string =>
+      terrace(`door id=f on land.left at 1200 from start width 1000 swing into land\n    ${extra}`);
+    const starts = (s: string): string[] =>
+      describe(s).levels![1]!.circulation!.rooms.map(
+        (r) => r.entranceId ?? describe(s).levels![1]!.circulation!.entranceId,
       );
-    expect(compile(src).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-    expect(codes(src)).not.toContain("W_ENTRANCE_INTO_PRIVATE");
-    expect(unreached(src)).toEqual([]);
+    expect(starts(src(DECK))).toEqual(["f", "f"]);
+    // The walks are those of the storey whose bedroom has no door to the terrace.
+    const shut = src("").replace(/ {4}door id=t on .*\n/, "");
+    expect(walks(src(DECK))).toEqual(walks(shut));
+    expect(walks(src(""))).toEqual(walks(shut));
+    expect(codes(src(DECK))).not.toContain("W_ENTRANCE_INTO_PRIVATE");
+    // The drawn walks too (without the deck, which sets the sheet's scale).
+    const drawn = (s: string): string => {
+      const page = (o?: { overlays: ["circulation"] }) => compile(s, o).pages![1]!.scene.nodes;
+      return JSON.stringify(page({ overlays: ["circulation"] }).slice(page().length));
+    };
+    expect(drawn(shut).length).toBeGreaterThan(100);
+    expect(drawn(src(""))).toBe(drawn(shut));
+  });
+
+  it("is never the main entrance, nor a candidate for it", () => {
+    // No stair from below: the storey is named an entrance of its own.
+    const src = terrace(`door id=f on land.left at 1200 from start width 1000 swing into land\n    ${DECK}`)
+      .replace(/ {4}stair id=st .*\n/g, "")
+      .replace(/ {4}void .*\n/, "")
+      .replace('label "Bedroom" uses bedroom', 'label "Living" uses living');
+    expect(describe(src).levels![1]!.access.mainEntrance).toMatchObject({
+      door: "f",
+      basis: "entry-room",
+      candidates: ["f"],
+    });
   });
 
   it("keeps a deck door that is the storey's only arrival a way in", () => {
@@ -171,8 +220,96 @@ suite("a lift is stepped out of where there is floor (RM9.532)", () => {
     expect(skips(lift("(2500,6350)"))).not.toContain("circulation:arrival-no-floor");
   });
 
+  it("starts from both flanks where the shaft is open on both", () => {
+    const both = `${SHAFT}\n    opening at (4050,7100) width 1000 wall nb\n    opening at (2450,7100) width 1000 wall nl`;
+    const one = `${SHAFT}\n    opening at (4050,7100) width 1000 wall nb`;
+    const [near, far] = [walks(lift("(2500,6350)", both)), walks(lift("(2500,6350)", one))];
+    // The bedroom is on the right: the way to it is the same. The landing is reached sooner by the left one.
+    expect(near.find(([id]) => id === "bed")).toEqual(far.find(([id]) => id === "bed"));
+    expect(near.find(([id]) => id === "land")![1]).toBeLessThanOrEqual(far.find(([id]) => id === "land")![1]);
+    expect(skips(lift("(2500,6350)", both))).not.toContain("circulation:arrival-no-floor");
+  });
+
+  it("measures a doorway in the shaft by its own two ends", () => {
+    for (const [at, width, open] of [
+      [3340, 900, true],
+      [3340, 800, true],
+      [3250, 700, true],
+      [3250, 600, true],
+      [3250, 598, false],
+    ] as const) {
+      const src = lift("(2500,6350)", `${SHAFT}\n    opening at (${at},6300) width ${width} wall nb`);
+      expect(skips(src).includes("circulation:arrival-no-floor"), `${at} ${width}`).toBe(!open);
+    }
+  });
+
+  it("opens only onto the lift's own room, where the walk starts", () => {
+    // No wall between the two rooms; the lift stands in the lower one, against its bottom wall.
+    const src = `plan "O" {
+  units mm
+  height 3000
+  level 1 {
+    wall id=s exterior thickness 200 { (0,0) (6000,0) (6000,6000) (0,6000) close }
+    room id=hall at (0,0) size 6000x6000 label "Hall" uses hall
+    door on hall.left at 2000 from start width 1000
+    elevator id=e at (4000,4000) size 1500x1500
+  }
+  level 2 {
+    wall id=s exterior thickness 200 { (0,0) (6000,0) (6000,6000) (0,6000) close }
+    room id=land at (0,0) size 6000x4000 label "Landing" uses circulation
+    room id=sit at (0,4000) size 6000x2000 label "Sitting" uses living
+    elevator id=e at (4000,4000) size 1500x1500
+  }
+}
+`;
+    expect(skips(src)).not.toContain("circulation:arrival-no-floor");
+    expect(walks(src).map(([id]) => id)).toEqual(["sit"]);
+  });
+
+  it("turns with the plan", () => {
+    const storey = (name: string, door: string): string => `  component ${name}() {
+    wall id=s exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    wall id=p partition thickness 100 { (5000,0) (5000,6000) }
+    room id=land at (0,0) size 5000x6000 label "Landing"
+    room id=b at (5000,0) size 3000x6000 label "Study"
+    door at (5000,3000) width 900 wall p
+    elevator id=e at (2000,4350) size 1500x1500
+    ${door}
+  }
+`;
+    const placed = (turn: string): string => `plan "R" {
+  units mm
+  height 3000
+${storey("g", "door id=front at (0,1500) width 1000 wall s")}${storey("c", "")}
+  level 1 { place g() as k at (0,0) ${turn} }
+  level 2 { place c() as k at (0,0) ${turn} }
+}
+`;
+    const turned = ["", "rotate 90", "rotate 180", "rotate 270", "mirror x", "mirror y", "rotate 90 mirror x"];
+    const all = turned.map((x) => {
+      const src = placed(x);
+      expect(
+        compile(src).diagnostics.filter((d) => d.severity === "error"),
+        x,
+      ).toEqual([]);
+      return walks(src);
+    });
+    expect(all[0]).toHaveLength(2);
+    for (const [i, w] of all.entries()) expect(w, turned[i]).toEqual(all[0]);
+  });
+
+  it("walks every upper storey of a lift from the side with floor", () => {
+    const two = lift("(2500,6350)");
+    const three = two.replace(
+      /\}\n$/,
+      `${two.slice(two.indexOf('  level 2 "First"'), -2).replace('level 2 "First"', 'level 3 "Second"')}}\n`,
+    );
+    expect(walks(three, 2)).toEqual(walks(two));
+    expect(walks(three, 3)).toEqual(walks(two));
+  });
+
   const rect = { x: 1000, y: 1000, w: 1500, h: 1500 };
-  const car = [{ id: "l", rect, tail: "bottom" as const }];
+  const car = [{ id: "l", rect, tail: "bottom" as const, room: "r" }];
   const room = { kind: "room", id: "r", at: { x: 0, y: 0 }, size: { w: 6000, h: 6000 } } as never;
   const block = (x: number, y: number, w: number, h: number) => ({ at: { x, y }, size: { w, h } });
   const sides = (...voids: ReturnType<typeof block>[]) =>
@@ -185,23 +322,33 @@ suite("a lift is stepped out of where there is floor (RM9.532)", () => {
   ];
 
   it("asks its own side, then the opposite one, then both flanks", () => {
-    expect(sides()).toEqual({ edges: ["bottom"] });
-    expect(sides(below)).toEqual({ edges: ["top"] });
-    expect(sides(below, above)).toEqual({ edges: ["right", "left"] });
-    expect(sides(below, above, left)).toEqual({ edges: ["right"] });
-    expect(sides(below, above, left, right)).toEqual({ edges: ["bottom"], sealed: true });
+    expect(sides()).toEqual(["bottom"]);
+    expect(sides(below)).toEqual(["top"]);
+    expect(sides(below, above)).toEqual(["right", "left"]);
+    expect(sides(below, above, left)).toEqual(["right"]);
+    expect(sides(below, above, left, right)).toEqual(["bottom"]);
   });
 
   it("needs the floor a body deep and a body wide", () => {
-    expect(sides(block(0, 3100, 6000, 100))).toEqual({ edges: ["bottom"] }); // 600 mm of floor
-    expect(sides(block(0, 3099, 6000, 100))).toEqual({ edges: ["top"] });
-    expect(sides(block(1000, 2500, 750, 500))).toEqual({ edges: ["bottom"] }); // 750 mm of width, read every 187.5
-    expect(sides(block(1000, 2500, 950, 500))).toEqual({ edges: ["top"] });
+    expect(sides(block(0, 3100, 6000, 100))).toEqual(["bottom"]); // 600 mm of floor
+    expect(sides(block(0, 3099, 6000, 100))).toEqual(["top"]);
+    expect(sides(block(1000, 2500, 750, 500))).toEqual(["bottom"]); // 750 mm of width
+    expect(sides(block(1000, 2500, 900, 500))).toEqual(["bottom"]); // 600
+    expect(sides(block(1000, 2500, 901, 500))).toEqual(["top"]);
   });
 
   it("keeps the conventional side past its counted work", () => {
     const around = { rooms: [room], walls: [], connectors: [], voids: [below], runs: [] };
-    expect(liftSides(car, around, 71).get("l")).toEqual({ edges: ["bottom"] });
-    expect(liftSides(car, around, 72).get("l")).toEqual({ edges: ["top"] });
+    // 30 gaps are 31 ways out, each reading the room and the void (3 with itself); the storey's 2 things are read once a side.
+    const least = Array.from({ length: 2000 }, (_, i) => i).find(
+      (n) => liftSides(car, around, n).get("l")![0] === "top",
+    )!;
+    expect(least).toBeGreaterThan(60);
+    expect(least).toBeLessThan(200);
+    for (const n of [0, 1, least - 1]) expect(liftSides(car, around, n).get("l")).toEqual(["bottom"]);
+    // One lift past the count and none is turned.
+    const cars = [0, 1].map((k) => ({ ...car[0]!, id: `l${k}` }));
+    expect([...liftSides(cars, around, 2 * least - 1).values()]).toEqual([["bottom"], ["bottom"]]);
+    expect([...liftSides(cars, around, 2 * least).values()]).toEqual([["top"], ["top"]]);
   });
 });

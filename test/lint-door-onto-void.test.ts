@@ -3,9 +3,10 @@
  * 300 mm deep, lies on a `void` of its own storey.
  */
 import { describe as suite, expect, it } from "vitest";
-import { type Diagnostic, lint } from "../src/index.js";
+import { compile, type Diagnostic, lint } from "../src/index.js";
+import { readFileSync } from "node:fs";
 import type { LintContext } from "../src/lint/context.js";
-import { doorOntoVoid, MAX_DOOR_VOID_PAIRS } from "../src/lint/rules/door-onto-void.js";
+import { doorOntoVoid, MAX_DOOR_VOID_STEPS } from "../src/lint/rules/door-onto-void.js";
 
 const CODE = "W_DOOR_ONTO_VOID";
 const of = (src: string): Diagnostic[] => lint(src).filter((d) => d.code === CODE);
@@ -42,13 +43,13 @@ suite(CODE, () => {
     );
   });
 
-  it("is silent for a hole 300 mm off, and for one beside the doorway, to the millimetre", () => {
+  it("is silent for a hole 300 mm off, and for one with under 50 mm in the strip, to the millimetre", () => {
     expect(of(plan(hole(4350)))).toEqual([]);
-    expect(of(plan(hole(4349)))).toEqual([]);
-    expect(of(plan(hole(4348)))).toHaveLength(1);
+    expect(of(plan(hole(4301)))).toEqual([]);
+    expect(of(plan(hole(4300)))).toHaveLength(1);
     // The doorway is y 2050 to 2950.
-    expect(of(plan(hole(4050, 2949, 1000)))).toEqual([]);
-    expect(of(plan(hole(4050, 2948, 1000)))).toHaveLength(1);
+    expect(of(plan(hole(4050, 2901, 1000)))).toEqual([]);
+    expect(of(plan(hole(4050, 2900, 1000)))).toHaveLength(1);
   });
 
   it("reads a cased opening, a polygon void by its shape and a slanted wall by its own face", () => {
@@ -63,9 +64,10 @@ suite(CODE, () => {
   ${v}
 }
 `;
-    // The face is 50 mm off the line and the strip ends 350 mm off it; the near corners are 212 and 382 mm off.
+    // The face is 50 mm off the line and the strip ends 350 mm off it; the near corners are 212, 300 and 304 mm off.
     expect(of(slant("void at (2150,1650) size 200x200"))).toHaveLength(1);
-    expect(of(slant("void at (2270,1530) size 200x200"))).toEqual([]);
+    expect(of(slant("void at (2212,1588) size 200x200"))).toHaveLength(1);
+    expect(of(slant("void at (2215,1585) size 200x200"))).toEqual([]);
   });
 
   it("clears once the hole leaves a landing, as the hint says", () => {
@@ -100,21 +102,73 @@ suite(CODE, () => {
     expect(of(storeys("", hole(4050))).map((d) => d.level)).toEqual([2]);
   });
 
-  it("says so in the coverage report past its counted pairs", () => {
-    // The lengths are read before any door or void is.
-    const read = (voids: number): { found: Diagnostic[]; skipped: string[] } => {
+  it("reads a turning stair by its flights, not by the box round them", () => {
+    // The hole is drawn over the whole box, the notch the stair turns round included; a wall at y 2690 has a door onto it.
+    const src = readFileSync("examples/turning-stair.arch", "utf8").replaceAll("\r\n", "\n");
+    const well = /void id=well polygon .*/;
+    expect(src).toMatch(well);
+    const notch = (x: number, w: number): string =>
+      src.replace(
+        well,
+        `void id=well at (${x},100) size ${w}x2540\n    wall id=q partition thickness 100 { (1100,2690) (2630,2690) }\n    door id=d at (1650,2690) width 900 wall q`,
+      );
+    const [d, ...rest] = of(notch(1100, 2530));
+    expect(rest).toEqual([]);
+    expect(d!.message).toContain("across its whole width");
+    // Mirrored about x 1865, stair and all.
+    const flip = notch(1100, 2530)
+      .replace(
+        /at \((2630|1100),(1100|100)\) size (1000|1530)x/g,
+        (_, x, y, w) => `at (${3730 - Number(x) - Number(w)},${y}) size ${w}x`,
+      )
+      .replace("at (1650,2690) width 900", "at (2080,2690) width 900");
+    expect(flip).toContain("flight at (100,1100)");
+    expect(of(flip.replace("void id=well at (1100,100)", "void id=well at (100,100)")).map((x) => x.message)).toEqual([
+      d!.message,
+    ]);
+    // Below the first flight itself the stairwell is the stair's.
+    const past = notch(1100, 2530)
+      .replace("(1100,2690) (2630,2690)", "(2580,2690) (3600,2690)")
+      .replace("at (1650,2690) width 900", "at (3100,2690) width 700");
+    expect(compile(past).diagnostics.filter((x) => x.severity === "error")).toEqual([]);
+    expect(of(past)).toEqual([]);
+  });
+
+  it("names the hole with more of the opening, and says there is no floor to stand on", () => {
+    const two = "void id=small at (4050,2050) size 500x200\n  void id=big at (4050,2250) size 500x700";
+    const [d] = of(plan(two));
+    expect(d!.hints![0]).toContain("`big`");
+    expect(d!.message).toMatch(/so there is no floor to stand on there\.$/);
+  });
+
+  it("says so in the coverage report past its counted work, stairs in the hole included", () => {
+    type Box = { at: { x: number; y: number }; size: { w: number; h: number } };
+    const read = (n: number, y = 50): { found: number; skipped: string[] } => {
       const skipped: string[] = [];
+      const host = { a: { x: 0, y: 0 }, b: { x: 2_000_000, y: 0 }, thickness: 100, wallId: "w", index: 0 };
+      const hole = { kind: "void", id: "v", at: { x: 0, y }, size: { w: 2_000_000, h: 3000 } };
+      const box = (i: number): Box => ({ at: { x: i * 800, y: 100 }, size: { w: 100, h: 1000 } });
       const ctx = {
-        connectors: new Array(1000),
-        voids: new Array(voids),
-        verticals: [],
-        ir: { elements: [] },
+        connectors: Array.from({ length: n }, (_, i) => ({
+          kind: "opening",
+          id: `o${i}`,
+          at: { x: i * 800 + 400, y: 0 },
+          width: 700,
+          host,
+        })),
+        voids: [hole],
+        verticals: Array.from({ length: n }, (_, i) => ({ kind: "elevator", id: `e${i}`, ...box(i) })),
+        ir: { elements: [hole] },
+        at: () => ({}),
+        nameOf: () => "",
         skip: (why: string) => skipped.push(why),
       } as unknown as LintContext;
-      return { found: doorOntoVoid.check({ ...ctx, connectors: ctx.connectors.fill({} as never) }), skipped };
+      return { found: doorOntoVoid.check(ctx).length, skipped };
     };
-    const most = MAX_DOOR_VOID_PAIRS / 2000;
-    expect(read(most)).toEqual({ found: [], skipped: [] });
-    expect(read(most + 1)).toEqual({ found: [], skipped: ["door-void-budget"] });
+    // One long wall, one long hole, 2 400 runs in it and 2 400 openings on it.
+    expect(2400 * 2400).toBeGreaterThan(MAX_DOOR_VOID_STEPS);
+    expect(read(2400)).toEqual({ found: 0, skipped: ["door-void-budget"] });
+    // Moved off the wall, no strip meets it and there is nothing to cut.
+    expect(read(1900, 400)).toEqual({ found: 0, skipped: [] });
   });
 });

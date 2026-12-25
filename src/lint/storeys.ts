@@ -118,7 +118,7 @@ export function buildingContexts(
   const runs = arrivalRuns(inputs, grounded, roomReach);
   const fromBelow = levelsEnteredFromBelow(inputs, connections, (n) => {
     const l = levels.find((x) => x.level === n);
-    return l ? storeyHasEntranceCandidate(l.ir, tolMm ?? DEFAULT_TOL) : false;
+    return l ? storeyHasEntranceCandidate(l.ir, tolMm ?? DEFAULT_TOL, ground.notWayIn(n)) : false;
   });
   // Each run's neighbouring stops (PS2.11e, PS2.15): the first run of an id per storey, as
   // `verticalConnections` reads it; levels are ascending, so the neighbours are adjacent entries.
