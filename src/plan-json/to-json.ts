@@ -26,6 +26,7 @@ import type {
   ResolvedElement,
 } from "../ir.js";
 import { drawnView, instanceBodiesOf, keepResultsOf } from "../ir.js";
+import { yieldedWalls } from "../ir/side-tables.js";
 import { BUILTIN_REGISTRY, createRegistry, type Registry } from "../registry.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { DOOR_KIND_CLAUSES, TITLE_FIELDS } from "../grammar/tokens.js";
@@ -44,6 +45,7 @@ import { DEFAULT_MATERIAL } from "../hatches.js";
 import { openRunsOf, openRunsStop, outdoorsOf } from "../analyze.js";
 import { facetsOf, type KindsWith, kindsWith } from "../elements/facets.js";
 import type { Arc } from "../geometry/arc.js";
+import { WallGrid } from "../geometry.js";
 import { edgeStart } from "../geometry/band.js";
 import { rectRing } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
@@ -75,6 +77,7 @@ import { num, q } from "./source-tokens.js";
 import { buildInputGraph } from "./input-graph.js";
 import { siteBlock } from "../site-block.js";
 import { hasColumnBox } from "../plugin-shape.js";
+import { synthCurveDims } from "../elements/dim.js";
 
 /** The pair clauses of a `walls from rooms` statement, as Plan JSON (absent when none). */
 function pairsJson(stmt: RWallsFromRooms): Pick<WallsFromRoomsJson, "open" | "between"> {
@@ -127,6 +130,57 @@ function buildEdges(access: AccessGraph): EdgeJson[] {
   }
   return edges;
 }
+
+/**
+ * Is this opening written by its relation? Plan JSON carries no `axes`, so one positioned `at axis
+ * <label>` could not be re-imported (E_OPENING_DATUM): it is exported by its coordinates instead,
+ * lossy the way axes already are, never a compile error.
+ */
+function relationTravels(e: RDoor | RWindow | ROpening): boolean {
+  if (!e._relation || e._instance !== undefined) return false;
+  return e._relation.at === undefined || !/^axis\s/.test(e._relation.at);
+}
+
+/**
+ * The openings the way back would stand in another wall. The document writes an opening's point and
+ * its wall's CATEGORY, so where two walls of one category pass the point (a drum touching a straight
+ * wall), the nearest, first in the resolver's order, takes it. Asked with the resolver's own lookup
+ * over the walls it would hold, one index per frame: the plan's own openings against the storey's
+ * walls as drawn, which stand in that order already, and those of a CARRIED instance against its
+ * body's. An instance the document flattens is left to the `place` row.
+ */
+function rehosted(storey: ResolvedPlan, carried: boolean, registry: Registry): string[] {
+  const { elements, walls } = drawnView(storey);
+  // The category of each opening's wall after a demolition: a root row writes it, while the sheet
+  // cuts the wall that was there, and a body's row writes the wall that was there.
+  const after = new Map<string, string | undefined>();
+  if (storey.drawn) for (const e of storey.elements) if (isOpening(e)) after.set(e.id, e.host?.category);
+  const out: string[] = [];
+  const check = (list: readonly ResolvedElement[], among: RWall[], prefix = ""): void => {
+    let grid: WallGrid | undefined;
+    for (const e of list) {
+      if (!isOpening(e) || !e.host || e._instance !== undefined || relationTravels(e)) continue;
+      if (e.kind === "opening" && e._derived) continue;
+      const id = prefix + e.id;
+      const stands = after.get(id) ?? e.host.category;
+      const says = prefix ? e.host.category : stands;
+      grid ??= new WallGrid(among);
+      const back = grid.hostInfo(e.at, says).host;
+      if (says !== stands || back?.wallId !== e.host.wallId || back?.index !== e.host.index) out.push(id);
+    }
+  };
+  if (carried)
+    for (const [name, { local }] of instanceBodiesOf(storey)) {
+      const written = local.filter((e): e is RWall => e.kind === "wall" && e.points.length > 0);
+      const derived = local.flatMap((e) => yieldedWalls(registry.byKind.get(e.kind), e));
+      check(local, [...written, ...derived], `${name}.`);
+    }
+  check(elements, [...walls]);
+  return out;
+}
+
+const isOpening = (e: ResolvedElement): e is RDoor | RWindow | ROpening =>
+  e.kind === "door" || e.kind === "window" || e.kind === "opening";
 
 /**
  * Project a resolved plan to {@link PlanJson}. Exposed so `describe()`-style callers
@@ -238,11 +292,7 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
     )
     .map((e) => {
       const base: OpeningJson = { kind: e.kind, id: e.id, x: e.at.x, y: e.at.y, width: e.width };
-      // Plan JSON carries no `axes`, so a relation positioned `at axis <label>` could not be
-      // re-imported (E_OPENING_DATUM): it is exported by its coordinates instead, lossy the way
-      // axes already are, never a compile error.
-      const onAxis = e._relation?.at !== undefined && /^axis\s/.test(e._relation.at);
-      if (e._relation && e._instance === undefined && !onAxis) base.relation = { ...e._relation };
+      if (relationTravels(e)) base.relation = { ...e._relation! };
       else if (e.host?.category !== undefined) base.wall = e.host.category;
       if (e.kind === "door") {
         // A door's clauses are emitted only when its KIND accepts them, because
@@ -473,6 +523,8 @@ export type PlanJsonDroppedClause =
   | "poche hatch"
   | "wall retaining"
   | "door landing"
+  | "opening host"
+  | "dim radius"
   | "circle"
   | "label at"
   | "floor"
@@ -552,6 +604,17 @@ function droppedFromStorey(
   // A door `on <stair>.landing`: the document has no stair, so the door comes back on the floor.
   const raised = elements.filter((e) => e.kind === "door" && e.on !== undefined).map((e) => e.id);
   add("door landing", raised.length, raised);
+  const moved = rehosted(storey, carried, registry);
+  add("opening host", moved.length, moved);
+  // `dims auto` draws one leader for an arc a `dim radius` already measures. The document writes the
+  // call-out as two points and a text, with no arc to match, so both leaders come back. A `dim
+  // diameter` is not one of these: its circle comes back a polygon, which `dims auto` gives no `φ`.
+  if (storey.autoDims && storey.autoDims !== "walls") {
+    const auto: RDim[] = [];
+    synthCurveDims({ ...storey, walls, elements }, auto, true);
+    const shared = auto.flatMap((d) => (d._curve?.segment !== undefined ? [d._curve.target] : []));
+    add("dim radius", shared.length, shared);
+  }
   const rooms = elements.filter((e): e is RRoom => e.kind === "room");
   const circles = rooms.filter((r) => r.circle !== undefined).map((r) => r.id);
   add("circle", circles.length, circles);
@@ -579,6 +642,10 @@ function droppedFromStorey(
   add("fence order", earlyFences.length, earlyFences);
   // Every row's `id` is written as `id=…`, so an element whose id the resolver made up comes back
   // with an authored one (`_idAuthored`, which a lint hint reads to name an element by its id).
+  // An opening's `on <wall> at <pos>` form is not reported beside it, though a hint quotes that form
+  // too: the document restates a position by its result, and `at (x, y)` is then the clause the way
+  // back has, so its hints quote what its author would edit. An id has no such restatement: written,
+  // it claims an author who did not write it. A wall the point no longer finds is `opening host`.
   const autoIds = elements
     .filter((e) => {
       const facets = facetsOf(e.kind);

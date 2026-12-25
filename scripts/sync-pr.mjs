@@ -48,7 +48,7 @@ import {
 const SHA = /^[0-9a-f]{40}$/;
 const REPO = /^[\w.-]+\/[\w.-]+$/;
 const BRANCH = /^(?!.*(?:\.\.|\/\/|@\{))[A-Za-z0-9][\w./+=@-]*$/;
-const PAYLOAD_CAP = 64 * 1024 * 1024;
+export const PAYLOAD_CAP = 64 * 1024 * 1024;
 
 /** `node:22-bookworm`, pinned: it has git, which some generators call. */
 export const IMAGE =
@@ -115,7 +115,7 @@ export function syncRefusals({ pr, repo, openHeads, trainRuns, mainTip, mainSha,
 }
 
 /** Whether `path` is a plain repository path outside `.git` and `.github`. */
-const isPlainPath = (path) =>
+export const isPlainPath = (path) =>
   path !== "" &&
   !/[\\\0]/.test(path) &&
   path
@@ -260,22 +260,28 @@ export function pushMerge({ dir, branch, head, mainSha }) {
   return tip;
 }
 
-/** Run the PR's `npm ci` and `gen:all` in the container; its stdout, a new file, is the payload. */
-function regenerateInContainer(tree, payload) {
-  const user = `${process.getuid()}:${process.getgid()}`;
-  const scripts = dirname(fileURLToPath(import.meta.url));
-  const fd = openSync(payload, "wx");
+/** Run `docker` with `args`; its stdout goes to `file`, a new one, and its messages to the job's log. The exit status. */
+export function containerStdout(args, file) {
+  const fd = openSync(file, "wx");
   // The container writes to the job's log: keep the runner from reading workflow commands in it.
   const quiet = randomUUID();
   process.stderr.write(`::stop-commands::${quiet}\n`);
   try {
-    const r = spawnSync("docker", dockerArgs({ tree, scripts, user }), { stdio: ["ignore", fd, 2] });
+    const r = spawnSync("docker", args, { stdio: ["ignore", fd, 2] });
     if (r.error) throw r.error;
-    if (r.status !== 0) throw new Error(`npm ci or gen:all failed on the merged tree (container exit ${r.status})`);
+    return r.status;
   } finally {
     closeSync(fd);
     process.stderr.write(`\n::${quiet}::\n`);
   }
+}
+
+/** Run the PR's `npm ci` and `gen:all` in the container; its stdout, a new file, is the payload. */
+function regenerateInContainer(tree, payload) {
+  const user = `${process.getuid()}:${process.getgid()}`;
+  const scripts = dirname(fileURLToPath(import.meta.url));
+  const status = containerStdout(dockerArgs({ tree, scripts, user }), payload);
+  if (status !== 0) throw new Error(`npm ci or gen:all failed on the merged tree (container exit ${status})`);
 }
 
 /** Inside the container, in the merged tree after `gen:all`: the payload on stdout. */

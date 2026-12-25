@@ -21,11 +21,13 @@ import type {
   SiteNodeWithoutStreet,
   StairNode,
   Statement,
+  StripNode,
   TitleNode,
+  WallNode,
 } from "./ast.js";
 import { TITLE_FIELD_KEY } from "./ast.js";
 import { TITLE_FIELDS } from "./grammar/tokens.js";
-import { BOM, type Comment } from "./lexer.js";
+import { BOM, type Comment, lex, type Token } from "./lexer.js";
 import { parse } from "./parser.js";
 import { isNumericThemeKey, styleKeyFor, type Theme } from "./theme.js";
 import { concat, type Doc, hardline, indent, join, printDoc } from "./doc.js";
@@ -37,7 +39,16 @@ import type { Diagnostic } from "./diagnostics.js";
 import { escapeStr, exprToSource as exprStr, numLiteral as numStr, withLosslessLiterals } from "./expr-source.js";
 // The leaf (non-block) statement kinds print through the one shared printer an
 // element's own fix producers also lower onto — see `statement-print.ts`'s header.
-import { ptStr, stairHeadStr, stairPieceStr, statementText } from "./statement-print.js";
+import {
+  ptStr,
+  stairHeadStr,
+  stairPieceStr,
+  statementText,
+  stripHeadStr,
+  stripRoomStr,
+  wallHeadStr,
+  wallPointStrs,
+} from "./statement-print.js";
 import { siteBlock } from "./site-block.js";
 import { pushAll } from "./many.js";
 
@@ -93,24 +104,82 @@ export function format(source: string): string {
 
 const BLOCK_KINDS = new Set(["for", "if", "while", "level", "zone"]);
 
-/** Does this statement's `{ … }` hold comments of its own? */
-const holdsComments = (s: Statement): boolean =>
-  BLOCK_KINDS.has(s.kind) || (s.kind === "stair" && s.pieces !== undefined);
+type Range = { start: number; end: number };
+
+/** The first index in `sorted` whose `at` is past `offset`; its length when none is. */
+function firstAfter<T>(sorted: readonly T[], at: (x: T) => number, offset: number): number {
+  let lo = 0;
+  for (let hi = sorted.length; lo < hi; ) {
+    const mid = (lo + hi) >> 1;
+    if (at(sorted[mid]!) > offset) hi = mid;
+    else lo = mid + 1;
+  }
+  return lo;
+}
+
+/** The comments written inside `span`, found without reading the others. */
+const commentsIn = (span: Range, comments: readonly Comment[]): Comment[] =>
+  comments.slice(
+    firstAfter(comments, (c) => c.span.start, span.start),
+    firstAfter(comments, (c) => c.span.start, span.end - 1),
+  );
+
+/** A plan's tokens, by its comment list: `lex`'s own memo hashes the whole source on every read. */
+const TOKENS = new WeakMap<readonly Comment[], readonly Token[]>();
+
+/** The tokens of `source` inside `span`; `comments` is the plan's whole list. */
+function tokensIn(span: Range, comments: readonly Comment[], source: string): Token[] {
+  let tokens = TOKENS.get(comments);
+  if (!tokens) {
+    tokens = lex(source).tokens;
+    TOKENS.set(comments, tokens);
+  }
+  return tokens.slice(
+    firstAfter(tokens, (t) => t.start, span.start - 1),
+    firstAfter(tokens, (t) => t.start, span.end - 1),
+  );
+}
+
+/** The index of the `{` that the last `}` of `tokens` closes; -1 when there is none. */
+function lastBlockOpen(tokens: readonly Token[]): number {
+  let depth = 0;
+  for (let i = tokens.length - 1; i >= 0; i--) {
+    if (tokens[i]!.type === "rcurly") depth++;
+    else if (tokens[i]!.type === "lcurly" && --depth === 0) return i;
+  }
+  return -1;
+}
+
+/**
+ * A statement with its place in the source. `block` when the comments inside it are in its own
+ * `doc`; any other comment inside it moves beside it, to the next line of the enclosing block.
+ */
+function slotOf(s: Statement, comments: Comment[], source: string): Slot {
+  const woven =
+    s.kind === "wall"
+      ? wallDoc(s, comments, source)
+      : s.kind === "strip"
+        ? stripDoc(s, comments, source)
+        : BLOCK_KINDS.has(s.kind) || (s.kind === "stair" && s.pieces !== undefined)
+          ? statementDoc(s, comments, source)
+          : undefined;
+  const { start, end } = s.span!;
+  return { start, end, block: woven !== undefined, doc: woven ?? statementDoc(s, comments, source) };
+}
 
 /** Build the `{ … }` Doc for a block body, weaving in its inner comments. */
 function blockDoc(stmts: Statement[], span: { start: number; end: number }, comments: Comment[], source: string): Doc {
-  const slots = stmts.map((s) => ({
-    start: s.span!.start,
-    end: s.span!.end,
-    block: holdsComments(s),
-    doc: statementDoc(s, comments, source),
-  }));
-  return slotsDoc(slots, span, comments, source);
+  return slotsDoc(
+    stmts.map((s) => slotOf(s, comments, source)),
+    span,
+    comments,
+    source,
+  );
 }
 
 /** The `{ … }` Doc of `slots`, weaving in the comments inside `span`. */
 function slotsDoc(slots: Slot[], span: { start: number; end: number }, comments: Comment[], source: string): Doc {
-  const inner = comments.filter((c) => c.span.start > span.start && c.span.start < span.end);
+  const inner = commentsIn(span, comments);
   const lines = weaveSlots(slots, inner, source);
   if (lines.length === 0) return "{ }";
   return concat(["{", indent(concat([hardline, join(hardline, lines)])), hardline, "}"]);
@@ -122,6 +191,53 @@ function stairDoc(s: StairNode, comments: Comment[], source: string): Doc {
   return concat([stairHeadStr(s), " ", slotsDoc(slots, s.span!, comments, source)]);
 }
 
+/** A `strip` with comments inside it; `undefined` with none, so its plain printing stands. */
+function stripDoc(s: StripNode, comments: Comment[], source: string): Doc | undefined {
+  if (commentsIn(s.span!, comments).length === 0) return undefined;
+  const slots = s.rooms.map((r) => ({ start: r.span!.start, end: r.span!.end, block: false, doc: stripRoomStr(r) }));
+  return concat([stripHeadStr(s), " ", slotsDoc(slots, s.span!, comments, source)]);
+}
+
+/**
+ * A `wall` with comments in its point list, one point a line; `undefined` with none. A point has no
+ * span, so the points are found again in the tokens: an `arc` clause by its own span, any other
+ * `( … )` and the word `close`. Should that not find what the statement holds, the wall prints plain.
+ */
+function wallDoc(s: WallNode, comments: Comment[], source: string): Doc | undefined {
+  if (s.relation || commentsIn(s.span!, comments).length === 0) return undefined;
+  const arcs = (s.arcs ?? []).flatMap((a) => (a?.span ? [a.span] : []));
+  const tokens = tokensIn(s.span!, comments, source);
+  const at: Range[] = [];
+  let depth = 0;
+  let k = 0;
+  // The last block: a clause before the points may hold an `if` expression's.
+  for (let i = lastBlockOpen(tokens) + 1; i < tokens.length; i++) {
+    const t = tokens[i]!;
+    while (k < arcs.length && t.start >= arcs[k]!.end) k++;
+    if (k < arcs.length && t.start >= arcs[k]!.start) {
+      if (t.start === arcs[k]!.start) at.push(arcs[k]!);
+    } else if (t.type === "lparen") {
+      if (depth++ === 0) at.push({ start: t.start, end: t.end });
+    } else if (t.type === "rparen") {
+      if (--depth === 0) at[at.length - 1]!.end = t.end;
+    } else if (depth === 0 && t.type === "ident") at.push({ start: t.start, end: t.end });
+  }
+  const docs = wallPointStrs(s);
+  if (docs.length !== at.length) return undefined;
+  const slots = docs.map((doc, i) => ({ ...at[i]!, block: false, doc }));
+  return concat([wallHeadStr(s), " ", slotsDoc(slots, s.span!, comments, source)]);
+}
+
+/**
+ * Where an `if`'s first block ends, just past its `}`: a comment before that is the first block's.
+ * Read from the end, before the `else` of the second block: the condition may hold an `if`
+ * expression with blocks of its own.
+ */
+function thenEnd(span: Range, comments: readonly Comment[], source: string): number {
+  const tokens = tokensIn(span, comments, source);
+  return tokens[lastBlockOpen(tokens) - 2]?.end ?? span.end;
+}
+
 function statementDoc(s: Statement, comments: Comment[], source: string): Doc {
   switch (s.kind) {
     case "for":
@@ -129,8 +245,11 @@ function statementDoc(s: Statement, comments: Comment[], source: string): Doc {
     case "while":
       return concat([`while ${exprStr(s.cond)} `, blockDoc(s.body, s.span!, comments, source)]);
     case "if": {
-      const parts: Doc[] = [`if ${exprStr(s.cond)} `, blockDoc(s.then, s.span!, comments, source)];
-      if (s.else) parts.push(" else ", blockDoc(s.else, s.span!, comments, source));
+      // Each block weaves its own comments (RM9.525); one beside the word `else` is the second's.
+      const { start, end } = s.span!;
+      const mid = s.else && commentsIn(s.span!, comments).length > 0 ? thenEnd(s.span!, comments, source) : end;
+      const parts: Doc[] = [`if ${exprStr(s.cond)} `, blockDoc(s.then, { start, end: mid }, comments, source)];
+      if (s.else) parts.push(" else ", blockDoc(s.else, { start: mid - 1, end }, comments, source));
       return concat(parts);
     }
     case "level":
@@ -177,16 +296,75 @@ function componentDoc(def: ComponentDef, comments: Comment[], source: string): D
   return concat([`component ${def.name}(${def.params.join(", ")}) `, blockDoc(def.body, def.span!, comments, source)]);
 }
 
-function titleDoc(title: TitleNode): Doc {
-  const fields: Doc[] = [];
+/** One row of a block whose rows print in a fixed order, whatever order they were written in. */
+interface Row {
+  key: string;
+  doc: Doc;
+}
+
+/**
+ * The lines of a block of `rows`, with the comments inside `span` beside the row they were written
+ * beside (RM9.525): on the row's line when it ended that line, above it when it stood inside the row
+ * or before it, else at the end. The
+ * rows of one key print as one, so a second comment that ended such a line goes above. `starts` is
+ * the key a token begins a written row of, if it does.
+ */
+function rowLines(
+  rows: readonly Row[],
+  starts: (tokens: readonly Token[], i: number) => string | undefined,
+  span: Range,
+  comments: readonly Comment[],
+  source: string,
+): Doc[] {
+  const inside = commentsIn(span, comments);
+  if (inside.length === 0) return rows.map((r) => r.doc);
+  const written: Array<Range & { key: string }> = [];
+  const tokens = tokensIn(span, comments, source);
+  for (let i = tokens.findIndex((t) => t.type === "lcurly") + 1; i < tokens.length - 1; i++) {
+    const { start, end } = tokens[i]!;
+    const key = starts(tokens, i);
+    if (key !== undefined) written.push({ key, start, end });
+    else if (written.length > 0) written[written.length - 1]!.end = end;
+  }
+  const lead = new Map<string, string[]>();
+  const trail = new Map<string, string>();
+  const footer: string[] = [];
+  let next = 0;
+  for (const c of inside) {
+    while (next < written.length && written[next]!.start < c.span.start) next++;
+    const prev = written[next - 1];
+    const row = prev && (prev.end > c.span.start || sameLine(prev.end, c.span.start, source)) ? prev : written[next];
+    if (!row) footer.push(c.text);
+    else if (row === prev && row.end <= c.span.start && !trail.has(row.key)) trail.set(row.key, c.text);
+    else (lead.get(row.key) ?? lead.set(row.key, []).get(row.key)!).push(c.text);
+  }
+  const lines: Doc[] = [];
+  for (const r of rows) {
+    pushAll(lines, lead.get(r.key) ?? []);
+    const t = trail.get(r.key);
+    lines.push(t === undefined ? r.doc : concat([r.doc, "  ", t]));
+  }
+  pushAll(lines, footer);
+  return lines;
+}
+
+function titleDoc(title: TitleNode, comments: readonly Comment[], source: string): Doc {
+  const fields: Row[] = [];
   // Every field of `TITLE_FIELDS`, in its order, each quoted by the language's own escaper.
   for (const word of TITLE_FIELDS) {
     const v = title[TITLE_FIELD_KEY[word]];
     if (v === undefined) continue;
-    fields.push(`${word} ${quote(v)}`);
+    fields.push({ key: word, doc: `${word} ${quote(v)}` });
   }
-  if (fields.length === 0) return "title { }";
-  return concat(["title {", indent(concat([hardline, join(hardline, fields)])), hardline, "}"]);
+  const lines = rowLines(
+    fields,
+    (ts, i) => (ts[i]!.type === "ident" ? ts[i]!.value : undefined),
+    title.span!,
+    comments,
+    source,
+  );
+  if (lines.length === 0) return "title { }";
+  return concat(["title {", indent(concat([hardline, join(hardline, lines)])), hardline, "}"]);
 }
 
 /** `sheet text { … }`: one entry a line, in written order, with the comments between them. */
@@ -202,12 +380,19 @@ function sheetTextDoc(block: SheetTextNode, comments: readonly Comment[], source
 
 /** `axes { x at … y at … }` — one row per direction, only the rows that exist.
  *  Positions keep their authored expressions (`W`, `2*W`), never their values. */
-function axesDoc(axes: AxesNode): Doc {
-  const rows: Doc[] = [];
-  if (axes.x.length) rows.push(`x at ${axes.x.map(exprStr).join(", ")}`);
-  if (axes.y.length) rows.push(`y at ${axes.y.map(exprStr).join(", ")}`);
-  if (rows.length === 0) return "axes { }";
-  return concat(["axes {", indent(concat([hardline, join(hardline, rows)])), hardline, "}"]);
+function axesDoc(axes: AxesNode, comments: readonly Comment[], source: string): Doc {
+  const rows: Row[] = [];
+  if (axes.x.length) rows.push({ key: "x", doc: `x at ${axes.x.map(exprStr).join(", ")}` });
+  if (axes.y.length) rows.push({ key: "y", doc: `y at ${axes.y.map(exprStr).join(", ")}` });
+  const lines = rowLines(
+    rows,
+    (ts, i) => (ts[i]!.type === "ident" && ts[i + 1]?.value === "at" ? ts[i]!.value : undefined),
+    axes.span!,
+    comments,
+    source,
+  );
+  if (lines.length === 0) return "axes { }";
+  return concat(["axes {", indent(concat([hardline, join(hardline, lines)])), hardline, "}"]);
 }
 
 /** `site { street … hemisphere … }` — both fields always, on their own lines. A site with no
@@ -287,23 +472,21 @@ function weaveSlots(slots: Slot[], comments: Comment[], source: string): Doc[] {
   const leading = new Map<number, Comment[]>();
   const trailing = new Map<number, Comment[]>();
   const footer: Comment[] = [];
+  let next = 0;
   const add = (m: Map<number, Comment[]>, i: number, c: Comment): void => {
     (m.get(i) ?? m.set(i, []).get(i)!).push(c);
   };
 
   for (const c of comments) {
-    if (slots.some((s) => s.block && c.span.start > s.start && c.span.start < s.end)) continue; // handled by recursion
-    let prev = -1;
-    for (let i = 0; i < slots.length; i++) {
-      if (slots[i]!.end <= c.span.start) prev = i;
-      else break;
-    }
+    // The slots are in source order and never overlap, and neither do the comments.
+    while (next < slots.length && slots[next]!.start <= c.span.start) next++;
+    const before = slots[next - 1];
+    if (before?.block && c.span.start > before.start && c.span.start < before.end) continue; // handled by recursion
+    // The last slot that ends before the comment: `before`, or the one it stands inside's predecessor.
+    const prev = before && before.end > c.span.start ? next - 2 : next - 1;
     if (prev >= 0 && sameLine(slots[prev]!.end, c.span.start, source)) add(trailing, prev, c);
-    else {
-      const next = slots.findIndex((s) => s.start > c.span.start);
-      if (next >= 0) add(leading, next, c);
-      else footer.push(c);
-    }
+    else if (next < slots.length) add(leading, next, c);
+    else footer.push(c);
   }
 
   const lines: Doc[] = [];
@@ -358,7 +541,12 @@ export function formatPlan(plan: PlanNode, source: string): string {
     settings.push(`height ${exprStr(plan.height)}${plan.clear !== undefined ? ` clear ${exprStr(plan.clear)}` : ""}`);
   // `datum level <n>` (BW11) rides on the storey height: both are the building's vertical frame.
   if (plan.datum) settings.push(`datum level ${numStr(plan.datum.level)}`);
-  settings.push(`north ${northStr(plan.north)}${hidden("north")}`);
+  // A source that writes no `north` keeps writing none (RM1.2d): printing the default would answer,
+  // unasked, the question the drafting lint's north hint puts to the author. A plan built rather than
+  // parsed has no span to tell by, so it prints its `north` as it always did; only the parser records
+  // where a header's `{` ended (`bodyStart`), which is never 0.
+  if (plan.northSpan || !plan.bodyStart || plan.north !== "up")
+    settings.push(`north ${northStr(plan.north)}${hidden("north")}`);
   // `site` reads as a rider on the north declaration — it is the other half of "which way
   // does this building point" — so it sits immediately after it. `hemisphere` is always
   // emitted, like `paper`'s orientation: the default is a real choice a reader should not
@@ -393,17 +581,21 @@ export function formatPlan(plan: PlanNode, source: string): string {
     slots.push({ start: imp.span!.start, end: imp.span!.end, block: false, doc: importDoc(imp) });
   for (const def of plan.components.values())
     slots.push({ start: def.span!.start, end: def.span!.end, block: true, doc: componentDoc(def, comments, source) });
-  for (const s of plan.body)
-    slots.push({
-      start: s.span!.start,
-      end: s.span!.end,
-      block: holdsComments(s),
-      doc: statementDoc(s, comments, source),
-    });
+  for (const s of plan.body) slots.push(slotOf(s, comments, source));
   if (plan.title?.span)
-    slots.push({ start: plan.title.span.start, end: plan.title.span.end, block: true, doc: titleDoc(plan.title) });
+    slots.push({
+      start: plan.title.span.start,
+      end: plan.title.span.end,
+      block: true,
+      doc: titleDoc(plan.title, comments, source),
+    });
   if (plan.axes?.span)
-    slots.push({ start: plan.axes.span.start, end: plan.axes.span.end, block: true, doc: axesDoc(plan.axes) });
+    slots.push({
+      start: plan.axes.span.start,
+      end: plan.axes.span.end,
+      block: true,
+      doc: axesDoc(plan.axes, comments, source),
+    });
   if (plan.sheetText) {
     const { start, end } = plan.sheetText.span;
     slots.push({ start, end, block: true, doc: sheetTextDoc(plan.sheetText, comments, source) });
