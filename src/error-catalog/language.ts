@@ -227,4 +227,11 @@ export const LANGUAGE_ENTRIES = defineEntries({
     'let W = 900\nset door(width: W)   # warning: takes `W` as the text "W"; the rule does nothing',
     "let W = 900\nwall id=w1 interior thickness 100 { (0,0) (4000,0) }\nset door(swing: out)   # fixed: a word the key reads\ndoor on w1 at 50% width W   # fixed: the value written on the element",
   ),
+  W_ROOF_WORD_PLACED: w(
+    "A roof's clause word with its value in parentheses placed a component of that name.",
+    "On a `roof`'s line, `eaves`, `ceiling`, `slope`, `flat` or `verge` followed by `(` is a call, so where the plan has a component of that name, `eaves (2400)` places it and the roof has no eaves height. Reported for a call with one value on the roof's line, or after another such call there; a call on a line of its own is never reported.",
+    "Write the clause's value without parentheses, or call the component on a line of its own.",
+    "component eaves(h) { column at (0,0) size 300x300 }\nroom at (0,0) size 6000x4000\nroof overhang 300 ridge x pitch 30 eaves (2400)   # warning: places the component",
+    "component eaves(h) { column at (0,0) size 300x300 }\nroom at (0,0) size 6000x4000\nroof overhang 300 ridge x pitch 30 eaves 2400   # fixed: the roof's eaves height",
+  ),
 });

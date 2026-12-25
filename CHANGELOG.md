@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `W_ROOF_WORD_PLACED` (card RM9.136): on a roof's line, `eaves (2400)` is a call, so in a plan with a component named `eaves` it placed the component and left the roof without its eaves height, silently. The plan is drawn as before; the warning says what was placed and gives the clause without parentheses (`eaves 2400`). The same for `ceiling`, `slope`, `flat` and `verge`. A call on a line of its own, or with any number of values but one, is not reported. `--strict` fails on it.
+
 ### Changed
 
 - `lint()` is faster where many openings overlap on one wall, with the same findings (card RM9.521). `W_OPENING_OVERLAP` reads the rooms an opening joins once for each place it is asked at, not once per pair, and `W_LEAF_ACROSS_DOORWAY` compares two swings only for a pair it would otherwise report: 300 doors at one place on a wall among 1,980 rooms are linted in about 2 s, where they took about 9 s.
