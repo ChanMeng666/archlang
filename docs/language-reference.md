@@ -866,8 +866,9 @@ while i < COUNT {
   While it draws, `compile` also counts, each storey on its own and before the work, what
   the estimate cannot see: joining the walls, at most 24,585,000 units a storey (a unit is a read
   of an edge near a probe; each edge a containment test walks is an eighth of one, each group of
-  coincident edges read forty, and each edge indexed the larger of forty and the index cells it
-  fills, charged before it is inserted), placing the opening tags, at
+  coincident edges read forty, each edge indexed the larger of forty and the index cells it
+  fills, charged before it is inserted, and each opening's cut the cells it fills in the index of
+  cuts past forty for each of its edges, charged before any cut is inserted), placing the opening tags, at
   most 2,960,000 tests a storey, and cutting the walls where they cross, at most 3,374,000 units
   a storey. Each edge costs one unit plus one for each index cell it fills after the first. Arcs
   with identical bounding boxes share those extra cells. If an arc would fill more cells than there
@@ -884,7 +885,8 @@ while i < COUNT {
   plan's total, what the storeys before it counted), and nothing is drawn. Only constructed inputs reach them: walls stacked
   a millimetre apart by the hundred, one wall traced through about 5,000 or more points (the work
   grows with the points, whatever the shape; draw a long curved wall as an `arc`), hundreds of
-  windows at one spot, or tens of long walls crossing walls a millimetre thick and long. A site of
+  windows at one spot, hundreds of openings tens of metres wide among narrow ones (the narrow ones
+  set the cell of the index of cuts, and a wide cut fills thousands), or tens of long walls crossing walls a millimetre thick and long. A site of
   1,409 walls (a 120 m boundary, a 400-point curved wall, a 25 by 25 grid of 4 m bays and 100
   diagonal 80 m walls) counts under a third of the splitting cap.
   `describe` draws nothing and is held by none of these. `lint` draws a storey only for its

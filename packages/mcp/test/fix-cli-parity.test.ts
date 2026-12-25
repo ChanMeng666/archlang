@@ -144,6 +144,24 @@ describe("MCP `fix` and `archlang fix` on the same input (RM9.137)", () => {
     }
   }, 60000);
 
+  it("rolls back a pass that adds a compile error, also when lint already raises one (RM9.537)", async () => {
+    // The door's fix lands it on the second wall, where the plan no longer compiles. Counting lint's own
+    // error before the pass and not after it, both kept that pass: 1 before, 1 after.
+    const body = [
+      "  wall id=exterior exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }",
+      "  wall exterior thickness 200 { (8000,0) (12000,0) }",
+      '  room id=r1 at (0,0) size 5000x4000 label "Living" uses living',
+      "  door id=d1 at (2000,5200) width 900 hinge left swing in",
+    ].join("\n");
+    const reason = "pass 1 would raise the error count 0 → 1; rolled back";
+    for (const src of [plan(body), plan(`${body}\n${LINT_ERROR}`)]) {
+      const { cli, mcp } = await both(src, false);
+      expect(mcp).toEqual(cli);
+      expect(mcp).toMatchObject({ passes: 0, applied: [] });
+      expect((mcp.unfixedWarnings as { reason: string }[]).map((w) => w.reason)).toContain(reason);
+    }
+  }, 60000);
+
   it("lists a declined fix also when the pass was rolled back", async () => {
     const declined = [{ code: "W_ALIAS_MATCH", reason: "overlaps an earlier fix" }];
     const rolledBack = (await both(CASES["a rolled-back pass that also declined a fix"]!, false)).mcp;

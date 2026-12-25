@@ -455,7 +455,7 @@ const hashingSource =
 
 /** Why `fix` left a `while` it made no proof for ({@link ToolOptions.whileProofWork}). */
 const WHILE_NOT_TRIED =
-  "proving that a `for` draws the same plan compiles the plan again, and that is past this server's work limit; the command line's `fix` has no such limit";
+  "proving that a `for` draws the same plan compiles the plan again, and that is past this server's work limit, which the `fix` calls of one request share: call `fix` again in a request of its own if this one made several; the command line's `fix` has no such limit";
 
 /** The arguments that carry a plan: every tool's `source`, `compile`'s `plan_json`, `impact`'s `against`. */
 type PlanInput = HashedInput & { against?: string };
@@ -1506,8 +1506,12 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       // serves every pass; once a proof did not fit it, no later pass tries another.
       const budget = whileProofs;
       if (budget) budget.untried = [];
+      // The errors `compile()` alone raised for the source the last pass read: what a re-check, which
+      // compiles alone, is compared with (card RM9.537).
+      let compiledErrors = 0;
       const diagsOf = (src: string): Diagnostic[] => {
         const compiled = compile(src, { noCache: true });
+        compiledErrors = errorCount(compiled.diagnostics);
         const linted = lint(src);
         const ds = [...compiled.diagnostics, ...linted];
         if (!proveWhileFixes || budget?.untried.length || !ds.some((d) => d.code === "W_WHILE_DEPRECATED")) return ds;
@@ -1543,9 +1547,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           declined.set(s.suggestion, s.reason);
         }
         if (report.applied.length === 0) break;
-        const errBefore = errorCount(diagnostics);
-        // The re-check compiles alone, as `archlang fix`'s does. An error only lint raises (a fixture check
-        // past its meter, `E_STEP_LIMIT`) is read after the last pass.
+        // The re-check compiles alone, as `archlang fix`'s does, so the count before is compile's alone too:
+        // with lint's in it, an error only lint raises (a fixture check past its meter, `E_STEP_LIMIT`) hid
+        // one the pass added. Lint's errors are read after the last pass.
+        const errBefore = compiledErrors;
         const after = compile(report.output, { noCache: true }).diagnostics;
         const errAfter = errorCount(after);
         if (errAfter > errBefore) {

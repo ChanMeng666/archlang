@@ -47,7 +47,7 @@ import {
   roomBox,
   storeyWalkDigraph,
 } from "../../analyze.js";
-import { edgeConnector, edgeIds, edgeNames } from "../../analyze/door-pairs.js";
+import { edgeConnector, edgeIds, edgeNames, narrowerLeaf } from "../../analyze/door-pairs.js";
 import { entranceInputs, entranceWays, walkAccessGraph } from "../../analyze/entrance.js";
 import { landedOn, runWidth } from "../../analyze/nav-grid.js";
 import { fmt2 } from "../../num-format.js";
@@ -679,6 +679,17 @@ function bottleneckDoors(
 }
 
 /**
+ * A connector at the width the walk read it at: an unequal pair of leaves of which furniture leaves
+ * only the narrower one is that leaf's (`NavGrid.narrowLeaf`, cards RM9.519 and RM9.541), which the
+ * edge's own width, the wider leaf's, does not show. Every other edge is itself.
+ */
+function asRead(ctx: LintContext, e: AccessEdge): AccessEdge {
+  if (!shared(ctx).grid?.narrowLeaf?.has(e.doorId)) return e;
+  const clear = narrowerLeaf(e, connectorsById(ctx))?.clear;
+  return clear !== undefined && clear < e.estimatedClearWidth ? { ...e, estimatedClearWidth: clear } : e;
+}
+
+/**
  * A route's pinch is PROVABLY a connector of one of its end rooms when that room's widest
  * connector is exactly the route's width: a route leaves its origin's floor and enters its
  * destination's through one of their connectors, so it passes one at least that narrow. The
@@ -687,7 +698,10 @@ function bottleneckDoors(
  */
 function endConnectorsAt(ctx: LintContext, roomId: string, width: number): AccessEdge[] | null {
   if (ctx.building.arrivalRooms.includes(roomId)) return null;
-  const mine = ctx.access().edges.filter((e) => !e.ambiguous && e.between.includes(roomId));
+  const mine = ctx
+    .access()
+    .edges.filter((e) => !e.ambiguous && e.between.includes(roomId))
+    .map((e) => asRead(ctx, e));
   if (mine.length === 0) return null;
   if (Math.round(maxOf(mine.map((e) => e.estimatedClearWidth))) !== width) return null;
   return mine.filter((e) => Math.round(e.estimatedClearWidth) === width);
@@ -752,8 +766,12 @@ function attributeBottlenecks(
     const [low, high] = [readingOf(a), readingOf(b)].sort((x, y) => x - y) as [number, number];
     return low < min && low < high;
   };
+  // Each connector as the walk reads it: an unequal pair of which furniture leaves only the narrower
+  // leaf is that leaf's width ({@link asRead}, RM9.541). One edge a door, so the door graph below
+  // never holds a pair twice.
   const edges = view.access.edges
     .filter((e) => !e.ambiguous && e.between[0] !== "" && e.between[1] !== "")
+    .map((e) => asRead(ctx, e))
     .map((e) =>
       ctx.openRuns.length === 0 || doorIds.has(e.doorId) || (e.estimatedClearWidth < min && holds(e))
         ? e
@@ -981,7 +999,7 @@ function throughSet(
   const wider = new Map(set.map((e) => [e.doorId, clearingWidth(e, ctx)]));
   let best = Number.NEGATIVE_INFINITY;
   for (const e of set) {
-    const others = edges.filter((x) => x !== e);
+    const others = edges.filter((x) => x.doorId !== e.doorId);
     const toNear = doorCapacity(ctx, others, wider);
     for (const [near, far] of [
       [e.between[0], e.between[1]],
