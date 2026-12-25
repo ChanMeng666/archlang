@@ -859,6 +859,41 @@ describe("compile tool", () => {
     expect(again.output).toBe(plain.output);
   });
 
+  // Backlog A.6: the operable drawing was library-only. Each case is the core's own bytes for the
+  // same options, so the arguments are a passthrough and not a second model.
+  it("annotate with accessible makes each element a named control, as the library does", async () => {
+    const client = await connect();
+    const out = (await call(client, "compile", { source: TWO_ROOMS, accessible: true, annotate: true })).output;
+    expect(out).toBe(compile(TWO_ROOMS, { noCache: true, accessible: true, annotate: true }).svg);
+    const svg = out as string;
+    expect(svg.split('role="button"').length).toBe(svg.split("data-arch-primary").length);
+    expect(svg).toContain('role="button" tabindex="-1" aria-label="Room ');
+    // Without `annotate` there is no control, and without `accessible` there is an anchor but no role.
+    expect((await call(client, "compile", { source: TWO_ROOMS, accessible: true })).output).not.toContain("data-arch");
+    const anchors = (await call(client, "compile", { source: TWO_ROOMS, annotate: true })).output as string;
+    expect(anchors).toBe(compile(TWO_ROOMS, { noCache: true, annotate: true }).svg);
+    expect(anchors).toContain("data-arch-primary");
+    expect(anchors).not.toContain("role=");
+  });
+
+  it("acc_id_prefix names the title and description ids, and does nothing without accessible", async () => {
+    const client = await connect();
+    const args = { source: TWO_ROOMS, accessible: true, annotate: true, acc_id_prefix: "plan 7" };
+    const out = (await call(client, "compile", args)).output as string;
+    expect(out).toBe(compile(TWO_ROOMS, { noCache: true, annotate: true, accessible: { idPrefix: "plan 7" } }).svg);
+    // The core reduces the prefix to id-safe characters, so a space cannot split the token list.
+    expect(out).toContain('aria-labelledby="plan7-title plan7-desc"');
+    const plain = (await call(client, "compile", { source: TWO_ROOMS })).output;
+    expect((await call(client, "compile", { source: TWO_ROOMS, acc_id_prefix: "plan-7" })).output).toBe(plain);
+  });
+
+  it("annotate changes nothing for txt, which always compiled with it", async () => {
+    const client = await connect();
+    const plain = (await call(client, "compile", { source: TWO_ROOMS, format: "txt" })).output as string;
+    expect((await call(client, "compile", { source: TWO_ROOMS, format: "txt", annotate: true })).output).toBe(plain);
+    expect(plain.length).toBeGreaterThan(50);
+  });
+
   it("overlay:'circulation' draws an opt-in overlay and leaves the default alone", async () => {
     const client = await connect();
     const plain = (await call(client, "compile", { source: TWO_ROOMS })).output as string;

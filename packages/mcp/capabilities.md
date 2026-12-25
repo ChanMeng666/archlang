@@ -57,7 +57,7 @@ The hosted server (https://mcp.archlang.uk/mcp) adds:
 
 `compile` returns `svg`, `txt`, `json`, `png` on the npm server (`png` only where its optional renderer is installed), and `svg`, `txt`, `json` on the hosted server.
 
-`compile` also accepts `strict`. Check compile and lint warnings across the whole plan and export warnings on the storeys it renders. A warning returns a source failure with diagnostics and no output. Defaults to false.
+`compile` also accepts `strict`. Check compile and lint warnings across the whole plan and export warnings on the storeys it renders. A warning returns a source failure with diagnostics and no output.
 
 ## What it does not do
 
