@@ -130,9 +130,9 @@ const BASELINE: [string, string, string][] = [
     "examples/bungalow.arch",
   ],
   [
-    "99d88f74540cba67bbc81b2a83c1583ea776eddfc8fdf94ef695ffbe836d536c", // net room stamps and basis note (was aea6fc4e); SR7.37 (was 4d558795; tag fill)
+    "178dfe46f5ccd9d790f07dab549e1a2c9fabd0dd4347117b882d11f6aef2d5ec", // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 99d88f74). net room stamps and basis note (was aea6fc4e); SR7.37 (was 4d558795; tag fill)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 3418a51e)
-    "bb6dfd67e62f7145186102f4051cd70c98fa1b59d231371aedde152a32ce4967",
+    "eaa60f2de505de871ee2780d1fc3c08418202e5f3457a5443c043251391780ee", // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was bb6dfd67)
     "examples/classroom-block.arch",
   ],
   [

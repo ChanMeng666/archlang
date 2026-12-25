@@ -36,7 +36,7 @@ const BASELINE: [string, string][] = [
   ["db426e6de225b6e3f598dd143a298ae6c849f9f2170f48bc49912097ac2de144", "examples/attached.arch"],
   // RM9.299: fridge redrawn (was 46d1fc31)
   ["a80277a9c61433dd558fb37531d8490082f7cb703fde6b3cdb606b1081c10ee7", "examples/bungalow.arch"],
-  ["4dd6f6f6e68ec10aadd48e848e416c0b9ed93e3a4d64794d6e3d04d944a3ed46", "examples/classroom-block.arch"],
+  ["f6ff45f474fc6e9938dff2e23c1da6170e8c94e186dba12e83da82b6817849f7", "examples/classroom-block.arch"], // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 4dd6f6f6)
   ["06d99f2d9c022d1e3eceb8f6c5e47ed2c1e6e8b73fd68f6b1fa9130af9c1b49f", "examples/clinic.arch"],
   // RM9.299: fridge redrawn (was 168679f2)
   ["e9fcd4861108e82cd0054ae817e4e670d0ce0398b3a3209393dc9d6b6a2c23e3", "examples/corner-cafe.arch"],

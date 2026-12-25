@@ -60,7 +60,7 @@ const BASELINE: [string, string][] = [
   ["c0bdfd44f38d7d7f4ddc73217c274baf9add50d709163d007293a0c8d1c450ef", "examples/aquarium.arch"],
   ["61453cfb22c926e96be4b7810757fc84c87906c5e27f31d3384bfac9d065d738", "examples/attached.arch"],
   ["a48ad8ecf5e345a35e613c2d8797be75e41b6394082798971e430c652a340d55", "examples/bungalow.arch"],
-  ["54be1951a3d445ca3c05273ed7a06d183eabdf6df0d21c60c6f9a9d0a12e6c2a", "examples/classroom-block.arch"],
+  ["252cea3ce7e00c9462bafd2bda90cd20e2a4c49c67f96645cbb9d8d7a35686bf", "examples/classroom-block.arch"], // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 54be1951)
   ["3db2dea65bda86bc6ad51751fa9ad1fc5b0f973e9e4dc1587b546521daa12a25", "examples/clinic.arch"],
   ["69a30ac40c9fc39216e08dca272ef8cc7397fb23511d42f2ed44608ff929cb29", "examples/corner-cafe.arch"],
   ["4491d9019a06e9ffcf42022543a7edfaf44350da122c4661932a0bd42ec151a7", "examples/courtyard-family.arch"],

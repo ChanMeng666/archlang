@@ -109,7 +109,7 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "aquarium.arch": "f103f1d7d81c56ca18e4ed10857be27feb251f3bd464fe7cc63244c700f06b4b",
   "attached.arch": "532b189b51b5f3c579a764918ada54a68a5f92114cb6a34d3f41a08b634d894d",
   "bungalow.arch": "826f83457593a69f1e4480eb9eca46c7b9963f85891ae4bf247d761c40af7c2f",
-  "classroom-block.arch": "2dc8654e520081f8ae480c544fd1bfadfe70b3e7f7af306cbb603069bbacbd57",
+  "classroom-block.arch": "1d24902789969169bd1582d509914c862a8145348a01fd59bb39233d546ab31f", // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 2dc8654e)
   "clinic.arch": "a1a61eda7454e74c416b859e334c5ff1e78e52d05a5012357edd48ee9d0ca108",
   "corner-cafe.arch": "91e81f0e8f0a5b890e64a53988e9f007e776b8146d899d1e0e877174e1fa5a42",
   "courtyard-family.arch": "61ea6b60a1b821268e45a6a4ea98c8e5f5b42781dff835eccd97f6cc1bd3f915",
@@ -177,7 +177,7 @@ export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "aquarium.arch": "b6cf5b6ae356d3919bc4c048142803c97af3ea86c8f77c92c35b425366535640",
   "attached.arch": "dfc566ae8baf876afd41f765f51707fbd9f199aa4707e453a50fd23693488e44",
   "bungalow.arch": "e2519e944c27868f458e35f43f9a216f24ca1b4d8b18e96f49803777ad5e2307",
-  "classroom-block.arch": "3b0f7446bfcf58f34763126ea09bf22c0277bcbbfe72229be26108466b375350",
+  "classroom-block.arch": "aebc1f61566655e204aed33d7474337f7abedf82f91bcaca371d3c6fdafe0cb7", // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 3b0f7446)
   "clinic.arch": "a7e56a353857e4d4d6ec1a19140f6b08d4464396d5eeae92d1b3587614191571",
   "corner-cafe.arch": "ca4533310c2282e53f31606663943dceb3779fbf7e9c979b74da5388b07738a1",
   "courtyard-family.arch": "fbe0063545d017ddf19bf71958b3e632ba223be4175de1c26d7470654065c83f",

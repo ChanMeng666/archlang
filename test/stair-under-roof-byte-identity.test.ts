@@ -52,7 +52,7 @@ const BASELINE: [string, string][] = [
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 5808 to 6693, for the index's columns (was a6b41bef)
   ["examples/bungalow.arch", "91589cd3fbfd148237d8f07d9cdf662a851bdb66c9dbef66d496c4df8e5ea047"],
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 5557 to 7225, for the index's columns (was b91177db)
-  ["examples/classroom-block.arch", "f36402713982f2a54ed9f0f9b480a00870987bc922381d320cd44a356ab469ba"],
+  ["examples/classroom-block.arch", "3380e1d34372273b48993a4fae3c10d8ca8434fef3ac50e2a8db3ae6e43f9243"], // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was f3640271)
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 7391 to 9042, for the index's columns (was 4b01d884)
   ["examples/clinic.arch", "0528cdd5cf977733a27171959ef613bcab1382e35ca61eb2ca43f5b21f0cd201"],
   // RM9.299: fridge redrawn (was 83441bd6) — lint work on the new marks 3374 → 3381

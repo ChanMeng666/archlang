@@ -151,7 +151,7 @@ const STRIPPED: readonly (readonly [name: string, docs: number, sha: string])[] 
   ["aquarium.arch", 1, "44221411e6599edfdef21cb3159806ea91b741398ab1fefeb860e8c65a421f91"],
   ["attached.arch", 1, "1553731ca66ab7cc1eee27f61a1e48be408c5edc65d231e89b121c52332dd00b"],
   ["bungalow.arch", 1, "43d6b6cdb5905000eb26029e42ba7ecd911554deecf3c6e847c7d6206cd75fce"],
-  ["classroom-block.arch", 1, "3ec412f7679eaa410c13a7545ffef1994cb20d8b502f3fc298ef3a0cc70af374"],
+  ["classroom-block.arch", 1, "eb6fab36dd77abdbe53fe762d2e48b67c483cddf899b2c7760b902055e531f9c"], // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 3ec412f7)
   ["clinic.arch", 1, "77840d9705a5ba8642fb714e954f8ba8e168dac98bedd4fbcb3fc5821328fbb1"],
   ["corner-cafe.arch", 1, "d7a7ad5f91f47e1a78c1124b220f0af2501b463cdfa01e52b707bccffe44cb9d"],
   ["courtyard-family.arch", 1, "7cac40ba7cc212755ce85ff6860d15b69553520fffe2633b6807ba2aedb0e116"],

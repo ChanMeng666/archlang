@@ -76,7 +76,7 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/classroom-block.arch",
     // RM9.536: no line across a doorway; extents and view (was 3f4240d6) — DXF
-    "711a467c59f292f84a23ff9fdb625c9ce7c030516d151d8896afb2800566d6f8",
+    "68631ad3211f42cdcae001e6bf779fd19abfd46294ba20b91590183a0dff4aa4", // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 711a467c)
     // RM9.535: no box round a doorway, page at most 14,400 pt (was d14627e5) — PDF
     "d0171c4a92f55fa314a82fc4088187b4fd3e6d69fd6cd46b237851d211e7015f",
   ],
