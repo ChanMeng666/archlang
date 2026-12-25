@@ -6,9 +6,11 @@
  *
  * It is read off the plan as built, never off a name: a wall is the house's where its face runs along one side of a
  * room, no further off it than the core lets a wall stand off the room it bounds, or where it stands in a room. A wall
- * that only ends at the house turns no more than its own end to the room, which is no run.
+ * that only ends at the house turns no more than its own end to the room, which is no run. A chimney that a house wall
+ * closes (`mesh/stack.ts`) is the house's too, however thick that wall is.
  */
 import type { SlabCuts } from "../mesh/slab-cuts.js";
+import { houseStack } from "../mesh/stack.js";
 import { boxOf, meet } from "./terrain.js";
 import type { Level, Pt, Wall } from "./types.js";
 
@@ -73,11 +75,7 @@ function faced([a, b]: Side, [c, d]: Side, into: number): number {
  * says which walls are the house. Every comparison is paid for in `cuts` first; a wall it does not reach is taken as
  * the house's, and is put in `unread`.
  */
-export function freeWalls(
-  lv: Pick<Level, "walls" | "demolished" | "floors">,
-  cuts: SlabCuts,
-  unread: Wall[] = [],
-): Set<Wall> {
+export function freeWalls(lv: Level, cuts: SlabCuts, unread: Wall[] = []): Set<Wall> {
   const out = new Set<Wall>();
   if (lv.floors.length === 0) return out;
   const rooms = lv.floors.map(({ polygon }) => ({
@@ -114,7 +112,10 @@ export function freeWalls(
         if (run > RUN * w.thickness || run * w.thickness > area / 2) return true;
       }
     }
-    return false;
+    if (!w.heightAuthored || w.cuts.length > 0) return false;
+    const before = cuts.refused;
+    const stack = houseStack(w, lv, cuts);
+    return cuts.refused > before ? undefined : !!stack && !stack.annexe;
   };
   for (const w of [...lv.walls, ...(lv.demolished ?? [])]) {
     if (w.footprint.length === 0) continue;

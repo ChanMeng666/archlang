@@ -460,8 +460,8 @@ export interface Level {
   footprint: Ring3[];
   /**
    * The same outline without the walls that run round no room (`freeWalls`, card RM9.557): what the storey's slab is
-   * laid by where its outdoor ground is not its floor. Only on a storey that has such a wall, of a plan that writes a
-   * ground off that floor or a terrain.
+   * laid by where its outdoor ground is not its floor. Only on a storey that has such a wall and is at a
+   * ground off that floor or at the terrain.
    */
   house?: Ring3[];
   /** Interior samples of wall arcs, for cuts at a non-default chord tolerance under another storey or of a surface outdoors. */

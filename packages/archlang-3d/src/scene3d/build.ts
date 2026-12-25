@@ -1036,8 +1036,9 @@ export function assembleScene(
   const groundLevels = groundLevelsOf(first.ir, levels, opts.datumLevel, groundZ);
   const written = (first.ir.site ?? first.ir.siteWithoutStreet)?.terrain !== undefined;
   const apart = new SlabCuts(tol);
+  const offFloor = (lv: Level): boolean => !!groundLevels?.includes(lv.level) && groundZ !== lv.elevation;
   levels.forEach((lv, i) => {
-    if (!written && !(groundLevels?.includes(lv.level) && groundZ !== lv.elevation)) return;
+    if (!written && !offFloor(lv)) return;
     const free = freeWalls(lv, apart);
     // A storey's walls are in the plan's order, one for one.
     if (free.size === 0) return;
@@ -1046,6 +1047,8 @@ export function assembleScene(
   });
   const heights = { zero: zeroOf(levels, opts.datumLevel), ground: groundZ, written: groundLevels !== undefined };
   const terrain = terrainOf(first.ir.site ?? first.ir.siteWithoutStreet, levels, opts.datumLevel, heights, ledger);
+  // The terrain decides which storeys it is at, or is too large. The slab of any other goes by its whole footprint.
+  for (const lv of levels) if (!offFloor(lv) && !terrain?.levels.includes(lv.level)) delete lv.house;
   return {
     version: 1,
     kind: "scene3d",

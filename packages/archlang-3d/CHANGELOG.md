@@ -22,16 +22,21 @@
 - A garden wall, a retaining wall and any other wall that runs round no room stand on the ground where the plan writes
   `site { ground }` or a `terrain` (card RM9.557). They stood at the floor of the house, on a strip of its slab, over a
   strip of lawn. The written `height` of such a wall counts from the ground, as a post's does, and its gate and what
-  hangs on it go with it. One that carries a written roof or the storey above, or stands in part on a deck, keeps its
-  top and reaches down, with its gate on the ground and its windows as written; the flat roof the preview assumes lies
-  on the house alone. On a slope a wall has one level foot, on the lowest ground under it. In a courtyard or wholly on a
-  deck it stays at the floor, and so does a wall along a room no more than 200 mm off it, and one written in the same
-  line as an outside wall. With the ground at the floor nothing changes. A Scene3D level names the outline without these walls (`house`), and the ledger row is
-  `wall-on-ground`.
+  hangs on it go with it. A wall keeps its top and reaches down where it carries something: a flat roof the plan
+  writes over any part of it, a pitched roof it is built up to, pitched roofs and the storey above over more than half
+  of it together, or a deck under at least a quarter of it. Its gate, and a window with `sill 0`, are then on the
+  ground, and its other windows as written. The flat roof the preview assumes lies on the house alone. On a slope a
+  wall has one level foot, on the lowest ground under it. In a courtyard or wholly on a deck it stays at the floor, and
+  so does a wall along a room no more than 200 mm off it, one written in the same line as an outside wall, and a chimney
+  on the house's wall. With the ground at the floor nothing changes. A Scene3D level names the outline without these
+  walls (`house`), and the ledger row is `wall-on-ground`.
+- **A garage, shed or other outbuilding drawn with walls and no `room`**, on a storey that has rooms elsewhere, is read
+  as such walls: where the ground is not at the floor it loses its floor slab and the flat roof over it, and stands on
+  the ground. Give it a `room` to keep them. On a storey with no `room` at all nothing changes (card RM9.557).
 - A `lawn`, `planting`, `soil`, `gravel`, `sand` or `water` drawn over the house stops at the walls (card RM9.557). It
   showed as grass on every outside doorstep, and with a lower ground as a green line round the house. One wholly inside
-  the rooms, such as an indoor pool or a planter, is still drawn, and so is a lawn over floor with no `room`; paving, patios, driveways, decks and balconies are as before.
-  The ledger row is `outdoor-not-over-rooms`.
+  the rooms, such as an indoor pool or a planter, is still drawn, and so is a lawn over floor
+  with no `room`; paving, patios, driveways, decks and balconies are as before. The ledger row is `outdoor-not-over-rooms`.
 - `archlang3d section` and `elevation` say that a terrain is not drawn whenever the plan writes one, also beside a
   `ground`, and give the level the ground is drawn at (card RM9.557).
 

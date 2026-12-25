@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { checkShells } from "../src/check/verify.js";
 import { offRooms } from "../src/mesh/over-rooms.js";
-import type { StoreyGround } from "../src/mesh/site-ground.js";
+import { type StoreyGround, storeyGround } from "../src/mesh/site-ground.js";
 import { MAX_SLAB_CUT_WORK, SlabCuts } from "../src/mesh/slab-cuts.js";
 import { wallMoves } from "../src/mesh/wall-on-ground.js";
 import { freeWalls } from "../src/scene3d/free-walls.js";
@@ -19,6 +19,7 @@ import {
   type Pt,
   type Scene3D,
   validateScene3D,
+  walkBuilding,
   walkFloor,
 } from "../src/index.js";
 import { WORLD } from "./corpus.js";
@@ -277,7 +278,7 @@ function solidOver(m: Mesh3D, key: string, x: number, y: number): Array<[number,
   const out: Array<[number, number]> = [];
   for (const [lo, hi] of spans.sort((p, q) => p[0] - q[0])) {
     const last = out[out.length - 1];
-    if (last && lo <= last[1] + 0.01) last[1] = Math.max(last[1], hi);
+    if (last && lo <= last[1] + 0.01) last[1] = Math.max(last[1], Math.round(hi));
     else out.push([Math.round(lo), Math.round(hi)]);
   }
   return out;
@@ -430,6 +431,173 @@ describe("what a wall round no room carries", () => {
   });
 });
 
+describe("a wall partly under what is over it", () => {
+  /** The house, and a storey above it `wide` by 6 m; `up` is written in that. */
+  const two = (body: string, wide: number, up = "", site = "ground -600"): string => `plan "P" {
+  units mm
+  site { ${site} }
+  level 1 height 3000 {
+    room id=a at (0,0) size 7000x6000 uses living
+    wall id=w1 exterior thickness 300 { (0,0) (7000,0) (7000,6000) (0,6000) close }
+    door id=d on w1 at 3000 width 1000
+    ${body}
+  }
+  level 2 height 3000 {
+    room id=b at (0,0) size ${wide}x6000 uses bedroom
+    wall id=w2 exterior thickness 300 { (0,0) (${wide},0) (${wide},6000) (0,6000) close }
+    ${up}
+  }
+}`;
+  const tops = (m: Mesh3D, id = "gw") =>
+    m.assumptions.filter((a) => a.id === id && a.field?.startsWith("top_mm")).map((a) => [a.rule, a.value]);
+
+  it.each([8000, 7000])("less than half under the storey above ends at one height, from x = %d", (x) => {
+    const m = meshOf(two(`wall garden id=gw thickness 200 { (${x},1000) (18000,1000) }`, 10000));
+    for (const at of [9000, 12000, 17000])
+      expect(solidOver(m, "L1/wall:gw", at, 1000), `${at}`).toEqual([[-600, 2400]]);
+    expect(tops(m)).toEqual([]);
+    // Where it is joined to the house nothing of it is in the house's own wall.
+    expect(solidOver(m, "L1/wall:gw", 7100, 1000).every(([z]) => z === 0)).toBe(true);
+  });
+
+  it("so little lower that its top would end in the slab above keeps that top, and is cut there", () => {
+    const m = meshOf(two("wall garden id=gw thickness 200 { (8000,1000) (18000,1000) }", 10000, "", "ground -100"));
+    expect(solidOver(m, "L1/wall:gw", 9000, 1000)).toEqual([[-100, 2800]]);
+    expect(solidOver(m, "L1/wall:gw", 12000, 1000)).toEqual([[-100, 3000]]);
+  });
+
+  it("with no height of its own does not carry the roof of the storey above", () => {
+    const roof = "roof overhang 1000 ridge x pitch 30 eaves 2700";
+    const m = meshOf(two("wall garden id=gw thickness 100 { (7500,0) (7500,6000) }", 7000, roof));
+    expect(heights(m, "L1/wall:gw")).toEqual([-600, 2400]);
+    expect(rows(m, "wall-on-ground")).toEqual([["gw", { foot: -600, top: "moved with it" }]]);
+  });
+
+  const ROOFS = `roof polygon (12000,-1000) (14000,-1000) (14000,1620) (12000,1620) ridge x pitch 20 eaves 2600
+  roof polygon (12000,END) (14000,END) (14000,7000) (12000,7000) ridge x pitch 20 eaves 2600`;
+  it.each([
+    // 27 % of the wall under each: together they carry it, and its top follows them.
+    [4380, -600, "kept"],
+    // 8 % under the second.
+    [5500, -600, "moved with it"],
+  ])("under two pitched roofs is read under both together, the second from y = %d", (end, foot, top) => {
+    const m = meshOf(
+      plan(`wall garden id=gw thickness 200 { (13000,0) (13000,6000) }\n  ${ROOFS.replaceAll("END", `${end}`)}`),
+    );
+    expect(rows(m, "wall-on-ground")).toEqual([["gw", { foot, top }]]);
+    const under = m.assumptions.some((a) => a.id === "gw" && a.rule === "top-follows-roof");
+    expect(under).toBe(top === "kept");
+  });
+
+  it("under a storey and a deck above is read under both together, an area under two counted once", () => {
+    const wall = "wall garden id=gw thickness 200 { (8000,1000) (18000,1000) }";
+    // 32 % under the storey, 30 % under the deck.
+    const both = meshOf(two(wall, 11000, "outdoor deck id=dk at (11150,0) size 3000x3000"));
+    expect(rows(both, "wall-on-ground")).toEqual([["gw", { foot: -600, top: "kept" }]]);
+    // The deck lies over the same part of the wall as the storey: 32 % in all.
+    const same = meshOf(two(wall, 11000, "outdoor deck id=dk at (8000,0) size 3000x3000"));
+    expect(rows(same, "wall-on-ground")).toEqual([["gw", { foot: -600, top: "moved with it" }]]);
+  });
+
+  it("the rows about its top and a roof give the height it is built to", () => {
+    const m = meshOf(
+      plan(`wall garden id=gw thickness 200 height 3000 { (13000,0) (13000,6000) }
+  roof polygon (12000,-1000) (14000,-1000) (14000,1500) (12000,1500) ridge x pitch 20 eaves 2200`),
+    );
+    expect(heights(m, "L1/wall:gw")).toEqual([-600, 2400]);
+    for (const [rule, value] of tops(m)) expect((value as { top: number }).top, `${rule}`).toBe(2400);
+    expect(tops(m).length).toBeGreaterThan(0);
+  });
+
+  it("a chimney built on the house's wall is a part of the house, however thick the wall", () => {
+    const at = (thickness: number) =>
+      meshOf(
+        plan(`wall flue id=ch thickness 100 height 4500 { (7000,2500) (7900,2500) (7900,3300) (7000,3300) }`).replace(
+          "id=w exterior thickness 300",
+          `id=w exterior thickness ${thickness}`,
+        ),
+      );
+    for (const t of [300, 600]) {
+      const m = at(t);
+      expect(heights(m, "L1/wall:ch"), `${t}`).toEqual([0, 4500]);
+      const opened = m.assumptions.some((a) => a.rule === "roof-opened-for-chimney");
+      expect(opened, `${t}`).toBe(true);
+    }
+  });
+
+  it("a gate as high as the wall leaves no edge that ends in another's side", () => {
+    const m = meshOf(
+      SECOND_FLOOR.replace(
+        "thickness 300 { (11000,0) (11000,6000) }",
+        "thickness 300 height 3000 { (11000,0) (11000,6000) }\n    door id=gate on under at 3000 width 1000 head 3000",
+      ),
+    );
+    expect(solidOver(m, "L1/wall:under", 11000, 3000)).toEqual([[2400, 3000]]);
+    const shells = m.nodes.find((n) => n.key === "L1/wall:under")?.shells ?? [];
+    // At the four corners of the cut the body has a point where the lintel starts.
+    const at = shells.filter((s) => s.positions.some((_, k) => k % 3 === 1 && s.positions[k] === 2_400_000));
+    expect(at.length).toBe(3);
+  });
+});
+
+describe("a storey that is not at the terrain", () => {
+  const LAND =
+    "terrain { tri (-20000,-20000,-300) (30000,-20000,-300) (30000,30000,-300)\n tri (-20000,-20000,-300) (30000,30000,-300) (-20000,30000,-300) }";
+  const parapet = (site: string) => `plan "T" {
+  units mm
+  site { ${site} }
+  level 1 height 3000 {
+    room id=a at (0,0) size 9000x6000 uses living
+    wall id=w1 exterior thickness 300 { (0,0) (9000,0) (9000,6000) (0,6000) close }
+    door id=d on w1 at 3000 width 1000
+  }
+  level 2 height 3000 {
+    room id=b at (0,0) size 5000x6000 uses bedroom
+    wall id=w2 exterior thickness 300 { (0,0) (5000,0) (5000,6000) (0,6000) close }
+    wall parapet id=pp thickness 200 height 1000 { (5000,0) (9000,0) (9000,6000) (5000,6000) }
+  }
+}`;
+  it("can be walked on where its slab is, by the parapet of a roof terrace", () => {
+    const scene = sceneOf(parapet(LAND));
+    const m = buildMesh(scene);
+    expect(boxOf(m, "L2/slab:slab").slice(0, 2)[1]).toBeGreaterThan(8900);
+    const floor = walkBuilding(scene.levels, 1600, m)[1];
+    expect(floor?.place(7000, 3000, 0, 0)).toBeDefined();
+    expect(scene.levels.map((l) => l.house !== undefined)).toEqual([false, false]);
+  });
+
+  it("nor is any when the terrain is not built, for the scene or for the mesh", () => {
+    const yard = "wall garden id=yard thickness 200 height 1500 { (9000,0) (13000,0) (13000,5000) (9000,5000) close }";
+    const scene = sceneOf(plan(yard, LAND));
+    const level = scene.levels[0] as Level;
+    expect(level.house).toBeDefined();
+    const built = buildMesh(scene);
+    expect(built.wholeSlabs).toBeUndefined();
+    expect(walkBuilding(scene.levels, 1600, built)[0]?.place(11_000, 2500, 0, 0)).toBeUndefined();
+    // One triangle twice, so the outline does not close and the mesh builds no terrain: the slab goes under the yard after all, and so does the walk.
+    const terrain = scene.meta.terrain as NonNullable<Scene3D["meta"]["terrain"]>;
+    const twice = { ...terrain, triangles: [...terrain.triangles, ...terrain.triangles.slice(0, 1)] };
+    const refused = { ...scene, meta: { ...scene.meta, terrain: twice } } as Scene3D;
+    const m = buildMesh(refused);
+    expect(m.assumptions.some((a) => a.rule === "terrain-cut-unresolved" && typeof a.value === "string")).toBe(true);
+    expect(m.wholeSlabs).toEqual([1]);
+    expect(boxOf(m, "L1/slab:slab")[1]).toBe(13_100);
+    expect(walkBuilding(refused.levels, 1600, m)[0]?.place(11_000, 2500, 0, 0)).toBeDefined();
+  });
+
+  it("a square pier past the terrain is on the plan's ground, or said to be at the floor", () => {
+    // Built against the end of another wall, no side of it is longer than its thickness.
+    const pier = `wall g1 id=g1 thickness 400 height 1000 { (16000,3000) (18000,3000) }
+  wall pier id=pier thickness 400 height 1000 { (18000,3000) (18300,3000) }`;
+    const near =
+      "terrain { tri (-5000,-5000,-300) (15000,-5000,-300) (15000,15000,-300)\n tri (-5000,-5000,-300) (15000,15000,-300) (-5000,15000,-300) }";
+    const on = meshOf(plan(pier, `ground -600 ${near}`));
+    expect(heights(on, "L1/wall:pier")).toEqual([-600, 400]);
+    for (const m of [on, meshOf(plan(pier, near))])
+      expect(m.assumptions.filter((a) => a.id === "pier" && a.rule === "outside-terrain")).toHaveLength(1);
+  });
+});
+
 describe("an outside wall drawn off its room", () => {
   const off = (gap: number, thickness = 200) => {
     const c = gap + thickness / 2;
@@ -549,14 +717,28 @@ describe("when the allowance is used up", () => {
   const level = (body: string): Level =>
     sceneOf(plan(`${body}\n  wall garden id=gw thickness 200 height 1500 { (9000,-4000) (9000,4000) }`))
       .levels[0] as Level;
-  const GROUND = { flat: -600_000, at: () => true, past: () => false, zAt: () => -600_000 } as unknown as StoreyGround;
+  const GROUND = {
+    flat: -600_000,
+    at: () => true,
+    past: () => false,
+    reads: 12,
+    zAt: () => -600_000,
+  } as unknown as StoreyGround;
   const moved = (lv: Level, cuts: SlabCuts) => {
     const ledger: Assumption[] = [];
     const wall = lv.walls.find((w) => w.id === "gw") as Level["walls"][number];
-    const load = { plan: lv.outdoor.map((o) => o.polygon), reached: () => true };
-    const move = wallMoves(lv, new Set([wall]), GROUND, undefined, [load], cuts, ledger).get(wall);
+    const loads = [{ plan: lv.outdoor.map((o) => o.polygon), reached: () => true }];
+    const carried = { loads, follows: () => false };
+    const move = wallMoves(lv, new Set([wall]), GROUND, undefined, carried, cuts, ledger).get(wall);
     return [move?.by, move?.foot, ledger.map((r) => r.value)];
   };
+
+  it("the ground under a wall is paid for with the outlines of the storeys below in it", () => {
+    const lv = level("");
+    const own = storeyGround(lv, [], -600_000) as StoreyGround;
+    const over = storeyGround(lv, [lv, lv], -600_000) as StoreyGround;
+    expect(over.reads).toBe(3 * own.reads);
+  });
 
   it("a wall not read is the house's, and is handed back", () => {
     const unread: Level["walls"] = [];
@@ -571,10 +753,17 @@ describe("when the allowance is used up", () => {
       undefined,
       [{ foot: 0, why: "at the floor: finding the ground under it takes more than the allowance" }],
     ]);
-    expect(moved(lv, spent(60))).toEqual([
+    expect(moved(lv, spent(80))).toEqual([
       0,
       -600_000,
-      [{ foot: -600, top: "kept", why: "finding what lies on it takes more than the allowance" }],
+      [
+        {
+          foot: -600,
+          top: "kept",
+          why: "finding what lies on it takes more than the allowance",
+          joint: "not cut at the house: the wall goes to the ground there too",
+        },
+      ],
     ]);
     expect(moved(lv, new SlabCuts())).toEqual([-600_000, undefined, [{ foot: -600, top: "moved with it" }]]);
   });

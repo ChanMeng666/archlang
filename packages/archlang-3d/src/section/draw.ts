@@ -1169,7 +1169,7 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
     const feet = built.solids.flatMap((s) => (s.kind === "slab" && s.level === l.level ? [s.z0] : []));
     return feet.length > 0 ? feet.reduce((a, b) => Math.min(a, b)) : undefined;
   };
-  for (const { level, gap } of hanging(scene.levels, slabFoot, ground)) {
+  for (const { level, gap } of hanging(scene.levels, slabFoot, ground, built.mesh)) {
     assume(`below_slab_mm(L${level.level})`, { omitted: gap / MM }, "section-omits-below-slab");
     notes.push({
       zh: `未画楼板与室外地面之间的部分（${gap / MM} mm）。`,

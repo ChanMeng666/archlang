@@ -63,6 +63,11 @@ export interface Mesh3D {
    * in this build. Omitted when all requested cuts succeeded. */
   blockedLandings?: Record<number, true>;
   /**
+   * The levels whose slab goes by `Level.footprint` though the scene gives a `house`: the terrain that would have taken
+   * the walls round no room down was not built (card RM9.557). Absent when there is none.
+   */
+  wholeSlabs?: number[];
+  /**
    * The declared outdoor ground (card RM9.427), only for a plan that writes `site { ground <mm> }`: its height
    * (µm, the shells' Y). No node is built of it: the viewer's ground plane lies there. Where something is
    * built or dug below it, `area` is that plane's triangles, open there (none when it could not be opened).

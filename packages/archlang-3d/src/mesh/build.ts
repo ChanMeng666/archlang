@@ -132,6 +132,7 @@ import {
   hungOn,
   type LaidLevel,
   type Load,
+  type Loads,
   openingDown,
   underAssumedRoof,
   type WallMove,
@@ -1478,6 +1479,9 @@ function levelNodes(
   const laidAbove = above && (ceiling > 0 || filled) ? (slabs[at + 1] as () => LaidSlab)() : undefined;
   const slabAbove = laidAbove?.foot ?? [];
   const { atSlab, atRail } = chimneys;
+  /** A wall's top over the storey's floor: one that went to the ground with its top (card RM9.557) ends lower. */
+  const riseOf = (w: Level["walls"][number]): number => walls.get(w)?.by ?? 0;
+  const reachOf = (w: Level["walls"][number]): number => w.height + riseOf(w);
   /**
    * A closed stack that the slab above was declared over and the roof left a part of: it stops whole. One side of it
    * alone would go up through the roof, open on the slab's side.
@@ -1550,7 +1554,7 @@ function levelNodes(
    * when less than 1 cm² of it lies under the slab, `null` when a piece cannot be cut.
    */
   const partOf = (w: Level["walls"][number], cut: Level["openings"]) => {
-    const beyond = w.height > ceiling && (ceiling > 0 || filled);
+    const beyond = reachOf(w) > ceiling && (ceiling > 0 || filled);
     if (!beyond) return undefined;
     let under = 0;
     for (const p of [...w.body, ...cut.map((o) => ({ outer: o.cut }))]) {
@@ -1848,6 +1852,11 @@ function levelNodes(
     const host = hostOf.get(o.host);
     return host ? openingDown(o, walls.get(host), e) : 0;
   };
+  /** The same in a wall that keeps its top: the gate goes down alone, and its lintel starts that much lower. */
+  const gateDown = (o: Level["openings"][number]): number => {
+    const host = hostOf.get(o.host);
+    return host && walls.get(host)?.foot !== undefined ? downOf(o) : 0;
+  };
   const obstacles = climbs.length ? railObstacles(lv, (n) => atSlab.charge(n)) : undefined;
   const stairFloor = e + FLOOR_FINISH_MM * MM;
   // The slab above and its finish, which a stair's railing stands clear of (card RM9.288).
@@ -1870,7 +1879,7 @@ function levelNodes(
   };
   const besideTread = (w: Level["walls"][number], p: Pt, tread: number): boolean => {
     // Over the storey's floor, also where the wall went to the ground.
-    const by = walls.get(w)?.by ?? 0;
+    const by = riseOf(w);
     let top = w.height;
     if (field) {
       let follows = w.followsRoof ?? atRoof.get(w);
@@ -2217,7 +2226,7 @@ function levelNodes(
   };
   /** A stack that stands on past the storey above meets the roofs up there. `parts`: its body where the slab stops some. */
   const passes = (w: Level["walls"][number], parts?: readonly Piece[]): void => {
-    const top = e + w.height + (walls.get(w)?.by ?? 0);
+    const top = e + reachOf(w);
     const standing = parts?.flatMap((x) => (x.stop ? [] : [x.poly]));
     if (standing?.length === 0) return;
     for (const [k, upper] of levels.slice(at + 1).entries()) {
@@ -2288,13 +2297,13 @@ function levelNodes(
       above?.voids.length &&
       w.heightAuthored &&
       w.footprint[0]?.holes?.length === 1 &&
-      e + w.height > above.elevation
+      e + reachOf(w) > above.elevation
     ) {
       const stack = flue(w, lv, atSlab);
       if (stack && !stack.reason && chimneys.rising.admits(above, stack.plan, slabAbove, atSlab))
         rising.set(w.id, stack);
     }
-    const under = !rising.has(w.id) && stopped(w.height, rings);
+    const under = !rising.has(w.id) && stopped(reachOf(w), rings);
     const reaches = under || rising.has(w.id) ? undefined : partOf(w, cut);
     const whole = under || (!!reaches && straddles(w, rings));
     const limit = atSlab.refused !== before;
@@ -2329,13 +2338,13 @@ function levelNodes(
     // The three sides of a stack beside one that stops would go up open on the side the two share. In a row each
     // is asked for the one it is open to, as far as the closed one the row begins at.
     // A wall that ends under the slab (a log store, a hearth's side) has no open side up there to close, and leads to none.
-    if (!under && !limit && w.height > ceiling && laidAbove && laidAbove.foot !== laidAbove.pieces) {
+    if (!under && !limit && reachOf(w) > ceiling && laidAbove && laidAbove.foot !== laidAbove.pieces) {
       const before = atSlab.refused;
       const first = openTo(w, chimneys.cuts);
       let short = first.limit;
       const row = new Set(first.to);
       for (const o of row) {
-        if (!(o.height > ceiling)) continue;
+        if (!(reachOf(o) > ceiling)) continue;
         const { to, limit } = openTo(o, paidAtSlab);
         short ||= limit;
         for (const next of to) row.add(next);
@@ -2380,7 +2389,7 @@ function levelNodes(
       // A stack that stops whole for the slab beside it ends under the roof where the roof is lower than that slab:
       // level with the slab, its top would stand out of the slope.
       const sunk = whole && !under && (field?.underside(plan)?.low ?? ceiling) < ceiling;
-      if (field && (sunk || followsRoof(w, plan, stop ? ceiling : w.height, flue(w, lv, chimneys.cuts)))) {
+      if (field && (sunk || followsRoof(w, plan, stop ? ceiling : reachOf(w), flue(w, lv, chimneys.cuts)))) {
         const to = { ...followOf(plan, w.height, stop), thickness: w.thickness };
         following.set(w.id, to);
         if (!stop && to.cap !== undefined) {
@@ -2435,13 +2444,8 @@ function levelNodes(
     const h = hostTop(o);
     if (h === undefined || closed.has(o.id)) continue;
     // Under a roof the lintel starts at the lowest top over the cut when the head is above it.
-    // In a wall that keeps its top, a gate goes down alone, and its lintel starts lower there.
-    const own = hostOf.get(o.host);
-    const down = own && walls.get(own)?.foot !== undefined ? downOf(o) : 0;
-    const hs = [
-      ...(o.sill > 0 ? [Math.min(o.sill, h)] : []),
-      ...(o.head < h ? [o.head + down] : topOver.has(o.id) ? [h + down] : []),
-    ];
+    const lintel = Math.min(o.head, h) + gateDown(o);
+    const hs = [...(o.sill > 0 ? [Math.min(o.sill, h)] : []), ...(lintel < h || topOver.has(o.id) ? [lintel] : [])];
     for (const p of cutOf(o).flatMap((x) => x.poly.outer)) {
       const k = `${p[0]},${p[1]}`;
       splitAt.set(k, [...(splitAt.get(k) ?? []), ...hs]);
@@ -2475,8 +2479,7 @@ function levelNodes(
             }),
           ].map((p) => prism(p, foot, e, splits))
         : [];
-    /** How much lower the lintel over an opening starts, where the opening goes down and the wall's top does not. */
-    const lintelDown = (o: Level["openings"][number]): number => (deep && !closed.has(o.id) ? downOf(o) : 0);
+    const lintelDown = (o: Level["openings"][number]): number => (closed.has(o.id) ? 0 : gateDown(o));
     const seam = seamOf(pieces.filter((x) => x.stop));
     const ledge = ledgeOf(pieces);
     // Where it goes on past the floor beside a part that starts there.
@@ -2562,7 +2565,7 @@ function levelNodes(
   // above goes up to the roof past it, as a wall that stays does (card RM9.440); under it, it keeps its height.
   (lv.demolished ?? []).forEach((w, i) => {
     const to =
-      field && followsRoof(w, w.body, w.height)
+      field && followsRoof(w, w.body, reachOf(w))
         ? { ...followOf(w.body, w.height, false), thickness: w.thickness }
         : undefined;
     const whole: Piece[] = w.body.map((poly) => ({ poly, stop: false }));
@@ -2656,14 +2659,14 @@ function levelNodes(
       return false;
     };
     const parts = parted.get(o.host);
-    const plan = host.height > ceiling ? (parts?.plan ?? []) : undefined;
+    const plan = reachOf(host) > ceiling ? (parts?.plan ?? []) : undefined;
     const body = parts?.body ?? [];
     if (!atSlab.charge(body.length)) fallback();
     if (unreadTrim.has(o.id)) return [];
     const ledges = body.some((x) => x.free) ? overhead : [];
     const topAt = (p: Polygon, wallBand: () => Polygon) => {
       const slab = plan && (meets(p, plan, true) || meets(p, slabAbove, true));
-      const limit = slab ? ceiling : meets(p, ledges) ? host.height : Infinity;
+      const limit = slab ? ceiling - riseOf(host) : meets(p, ledges) ? host.height : Infinity;
       const roof = lowest(p, wallBand);
       return {
         height: Math.min(limit, roof ?? top),
@@ -2993,7 +2996,9 @@ function levelNodes(
   const floorTop = e + FLOOR_FINISH_MM * MM;
   // The tallest wall as built (a wall stopped under the slab above stands at the underside): the line
   // a piece is checked against, so the ledger's "above walls" means above what is drawn.
-  const tallestBuilt = lv.walls.reduce((m, w) => Math.max(m, wallHeight.get(w.id) ?? w.height), 0) || lv.storeyHeight;
+  /** Where a wall was built to over the storey's floor. */
+  const builtTop = (w: Level["walls"][number]): number => (wallHeight.get(w.id) ?? w.height) + riseOf(w);
+  const tallestBuilt = lv.walls.reduce((m, w) => Math.max(m, builtTop(w)), 0) || lv.storeyHeight;
   const fitted = fittedFurniture(lv.furniture, floorTop);
   lv.furniture.forEach((f, i) => {
     const down = pieceOn(f);
@@ -3158,7 +3163,7 @@ function levelNodes(
   const solidIn = (w: Level["walls"][number], z0: number, z1: number): Piece[] => {
     const closed = w.cuts.flatMap((id) => {
       const o = openings.get(id);
-      return o && (o.sill > z0 || o.head < z1) ? cutOf(o) : [];
+      return o && (o.sill > z0 || o.head + gateDown(o) < z1) ? cutOf(o) : [];
     });
     return [...bodyOf(w), ...closed].filter((p) => !p.stop);
   };
@@ -3242,7 +3247,7 @@ function levelNodes(
         return !cut || cut.under.some((p) => planArea([p]) > OVERLAP_MIN_UM2 && !thinStrip(p));
       });
     for (const w of lv.walls) {
-      const built = wallHeight.get(w.id) ?? w.height;
+      const built = builtTop(w);
       if (built <= z) continue;
       const to = following.get(w.id);
       let met = meets(w.footprint);
@@ -3281,7 +3286,7 @@ function levelNodes(
         if (house) throughRow(w, authored, built);
         roofRow("roof-chimney-closed", "opening", { level: lv.level, wall: w.id, reason });
       } else if (house) throughRow(w, authored, built);
-      const solid = solidIn(w, z, Math.min(built, top)).map((x) => x.poly);
+      const solid = solidIn(w, z - riseOf(w), Math.min(built, top) - riseOf(w)).map((x) => x.poly);
       through.push({ wall: w.id, solid, level: [{ polys: solid, top: built }] });
     }
     const fromBelow = chimneys.rising.at(lv);
@@ -3399,7 +3404,7 @@ function levelNodes(
       const gap = gapUnder(
         lv,
         r,
-        (w) => Math.max(w.height, wallHeight.get(w.id) ?? 0),
+        (w) => Math.max(reachOf(w), builtTop(w)),
         chimneys.flat,
         (above?.footprint ?? []).map((outer) => ({ outer })),
       );
@@ -3488,7 +3493,7 @@ function levelNodes(
       const walls = lv.walls.map((w) => ({
         id: w.id,
         plan: withFlue(w, flueOf(w)),
-        ...(following.has(w.id) ? {} : { top: wallHeight.get(w.id) ?? w.height }),
+        ...(following.has(w.id) ? {} : { top: builtTop(w) }),
       }));
       const { shells, left, drawn } = cheekBoards(
         r,
@@ -4058,45 +4063,71 @@ function chimneyKind(w: Wall, lv: Level, cuts: RoofCuts): ChimneyKind | undefine
 }
 
 /**
- * What may lie on a wall of storey `i` (card RM9.557): the roofs over it and over each storey above, those storeys, and
- * their outdoor surfaces, each at the height it is built at. The flat roof that is assumed is none of them.
+ * What may lie on the walls of each storey (card RM9.557): the roofs over it and over each storey above, those storeys,
+ * and their outdoor surfaces, each at the height it is built at. The flat roof that is assumed is none of them. One
+ * allowance for all storeys, and each flat roof is measured once.
  */
-function loadsOver(levels: readonly Level[], i: number, cuts: SlabCuts): Load[] {
-  const e = (levels[i] as Level).elevation;
+function loadsOver(levels: readonly Level[], cuts: SlabCuts): (i: number) => Loads {
   const flats = new RoofCuts();
-  return levels.slice(i).flatMap((lv, k): Load[] => {
-    const up = lv.elevation - e;
-    const roofs = roofsOver(lv, levels).map((r): Load => {
-      const plan = [{ outer: r.ring }];
-      if (!r.planes) {
-        let z: number | undefined;
-        const bottom = (): number => (z ??= up + flatHeight(lv, r, (w) => chimneyKind(w, lv, flats), flats).z);
-        return { plan, any: true, reached: (w) => w.height >= bottom() - FLAT_REACH_UM };
-      }
-      let field: ReturnType<typeof roofField>;
-      return {
-        plan,
-        reached: (w) => {
-          // A wall with no height of its own ends at the roof, wherever that is.
-          if (!w.heightAuthored) return true;
-          if (!cuts.charge((r.planes?.length ?? 0) * w.footprint.reduce((n, p) => n + p.outer.length, 0)))
-            return undefined;
-          field ??= roofField([r]);
-          const under = field?.underside(w.footprint);
-          return under !== undefined && up + under.low <= w.height;
-        },
-      };
+  const bottoms = new Map<Roof, number>();
+  /** A flat roof's underside on the levels' z. */
+  const underside = (lv: Level, r: Roof): number => {
+    const known = bottoms.get(r);
+    if (known !== undefined) return known;
+    const z = lv.elevation + flatHeight(lv, r, (w) => chimneyKind(w, lv, flats), flats).z;
+    bottoms.set(r, z);
+    return z;
+  };
+  /** The roofs over a storey, and the pitched ones as one, as the storey's walls are built under them. */
+  const over = levels.map((lv) => roofsOver(lv, levels));
+  const paid = (roofs: readonly Overhead[], w: Wall): boolean =>
+    cuts.charge(
+      roofs.reduce((n, r) => (r.planes ?? []).reduce((m, p) => m + p.ring.length, n), 0) *
+        w.footprint.reduce((n, p) => n + p.outer.length, 0),
+    );
+  return (i) => {
+    const own = levels[i] as Level;
+    const e = own.elevation;
+    const field = roofField(over[i] as Overhead[]);
+    const loads = levels.slice(i).flatMap((lv, k): Load[] => {
+      const up = lv.elevation - e;
+      const roofs = (over[i + k] as Overhead[]).map((r): Load => {
+        const plan = [{ outer: r.ring }];
+        if (!r.planes) return { plan, any: true, reached: (w) => w.height >= underside(lv, r) - e - FLAT_REACH_UM };
+        let single: ReturnType<typeof roofField>;
+        return {
+          plan,
+          reached: (w) => {
+            // Under a roof of its own storey a wall with no height of its own goes up to it.
+            if (k === 0 && !w.heightAuthored) return true;
+            if (!paid([r], w)) return undefined;
+            single ??= roofField([r]);
+            const under = single?.underside(w.footprint);
+            return under !== undefined && up + under.low <= w.height;
+          },
+        };
+      });
+      if (k === 0) return roofs;
+      const bottom = slabBottom(lv, levels[i + k - 1]) - e;
+      const reached = (w: Wall): boolean => w.height >= bottom;
+      return [
+        ...roofs,
+        { plan: lv.footprint.map((outer) => ({ outer })), bottom, reached },
+        { plan: lv.floors.map((f) => f.polygon), bottom, reached },
+        { plan: lv.outdoor.map(outdoorReach), reached },
+      ];
     });
-    if (k === 0) return roofs;
-    const bottom = slabBottom(lv, levels[i + k - 1]) - e;
-    const reached = (w: Wall): boolean => w.height >= bottom;
-    return [
-      ...roofs,
-      { plan: lv.footprint.map((outer) => ({ outer })), reached },
-      { plan: lv.floors.map((f) => f.polygon), reached },
-      { plan: lv.outdoor.map(outdoorReach), reached },
-    ];
-  });
+    return {
+      loads,
+      follows: (w) => {
+        if (!field) return false;
+        if (w.followsRoof !== undefined) return w.followsRoof;
+        if (w.heightAuthored) return false;
+        if (!paid(over[i] as Overhead[], w)) return undefined;
+        return wallFollows(field, w, w.footprint);
+      },
+    };
+  };
 }
 
 /** A wall this much (µm) under a flat roof carries it: two heights rounded apart. */
@@ -4152,6 +4183,8 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   const laidLand = terrain && layTerrain(terrain, houses(true), footOf, flatAt, new SlabCuts(curveTol), off);
   const land = laidLand && "field" in laidLand ? laidLand : undefined;
   const scene = free.some((s) => s.size > 0) ? { ...written, levels: houses(land !== undefined) } : written;
+  /** Past the terrain's allowance the walls round no room stay on the slab after all. */
+  const wholeSlabs = scene.levels.flatMap((lv) => (lv.house && !(lv as LaidLevel).garden ? [lv.level] : []));
   const grounds =
     land?.grounds ??
     scene.levels.map((lv, i) => storeyGround(lv, scene.levels.slice(0, i), flatAt(i), undefined, curveTol, off[i]));
@@ -4173,19 +4206,12 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   const last = scene.levels[scene.levels.length - 1];
   const besideRows: Assumption[] = [];
   const flatRoof = last && flatRoofPlan(underAssumedRoof(last), roofsOver(last, scene.levels), besideRows);
+  const loads = loadsOver(scene.levels, garden);
   const moves = scene.levels.map((lv, i): Map<Wall, WallMove> => {
     const ground = grounds[i];
     if (!ground || !(lv as LaidLevel).garden) return new Map();
     const field = land && terrain?.levels.includes(lv.level) ? land.field : undefined;
-    const made = wallMoves(
-      lv,
-      free[i] as Set<Wall>,
-      ground,
-      field,
-      loadsOver(scene.levels, i, garden),
-      garden,
-      gardenRows,
-    );
+    const made = wallMoves(lv, free[i] as Set<Wall>, ground, field, loads(i), garden, gardenRows);
     // A wall whose joint with the house stays is built in those parts.
     for (const [w, move] of [...made])
       if (move.body) {
@@ -4405,5 +4431,6 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
     ...ground,
     nodes,
     ...(slabCuts.blocked ? { blockedLandings: slabCuts.blocked } : {}),
+    ...(wholeSlabs.length > 0 ? { wholeSlabs } : {}),
   };
 }

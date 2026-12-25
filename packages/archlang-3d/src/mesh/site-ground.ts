@@ -17,6 +17,7 @@
 import { GROUND_PLANE } from "../materials.js";
 import { buried } from "../scene3d/ground.js";
 import { overlapArea } from "../scene3d/overlap.js";
+import { slabOutline } from "../scene3d/slab-height.js";
 import type { Level, Polygon, Pt, Stair, StairFlight, Um } from "../scene3d/types.js";
 import { prism, rect } from "./extrude.js";
 import type { OffRooms } from "./over-rooms.js";
@@ -161,6 +162,8 @@ export interface StoreyGround {
   at(p: Pt): boolean;
   /** Whether `p` is outdoors and past the terrain's triangles. */
   past(p: Pt): boolean;
+  /** How many sides {@link at} reads for a point at the most: of the outlines of this storey and of those under it. */
+  reads: number;
   /** The run `a`→`b`, cut where it goes from the ground to the floor or back. */
   stretches(a: Pt, b: Pt): Stretch[];
 }
@@ -260,7 +263,20 @@ export function storeyGround(
       return { a: ends[0], b: ends[1], ...(ground === "floor" ? {} : { foot: [foot(ends[0]), foot(ends[1])] }) };
     });
   };
-  return { flat, zAt, parts, uncut, keep, at, past, stretches };
+  return {
+    flat,
+    zAt,
+    parts,
+    uncut,
+    keep,
+    at,
+    past,
+    // A surface kept at the floor later is read too.
+    get reads() {
+      return edges.length;
+    },
+    stretches,
+  };
 }
 
 /** The plan point just past the foot or the head of a stair's climb; `undefined` for a stair with no flights. */
@@ -389,8 +405,8 @@ export function declaredPlane(
 /** The least of a storey's plan that counts as open to what is under it, µm² (0.1 m²: more than a wall's step). */
 const OPEN_MIN_UM2 = 1e11;
 
-export const ringsOf = (l: Level): Array<readonly Pt[]> => [
-  ...(l.house ?? l.footprint),
+export const ringsOf = (l: Level, mesh?: Pick<Mesh3D, "wholeSlabs">): Array<readonly Pt[]> => [
+  ...slabOutline(l, mesh),
   ...l.floors.map((f) => f.polygon.outer),
 ];
 
@@ -416,14 +432,15 @@ export function hanging(
   levels: readonly Level[],
   footOf: (level: Level, i: number) => Um | undefined,
   ground: Um,
+  mesh?: Pick<Mesh3D, "wholeSlabs">,
 ): Array<{ level: Level; gap: Um }> {
   return levels.flatMap((level, i) => {
     const below = levels[i - 1];
     if (below && !buried(below, ground)) return [];
     const foot = footOf(level, i);
     if (foot === undefined || foot <= ground) return [];
-    const plan = ringsOf(level).map((r): Polygon => ({ outer: [...r] }));
-    const open = plan.some(openUnder(levels.slice(0, i).flatMap(ringsOf)));
+    const plan = ringsOf(level, mesh).map((r): Polygon => ({ outer: [...r] }));
+    const open = plan.some(openUnder(levels.slice(0, i).flatMap((l) => ringsOf(l, mesh))));
     return open ? [{ level, gap: foot - ground }] : [];
   });
 }
