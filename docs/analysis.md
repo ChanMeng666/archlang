@@ -1414,13 +1414,11 @@ A wall extending above it can obstruct the landing.
 In this example 2000 mm of headroom starts at riser 8, halfway up the second flight.
 Furniture can stand under the high end right up to that line.
 
-On a turning stair with no written `risers`, `W_STAIR_SIDE_ENTRY` and
-`W_SWING_OVER_STAIR` divide the rise by the lengths of the flights. Their headroom
-boundary can therefore differ from the one for furniture. If any flight writes
-`risers`, both door checks use the drawn counts for the whole stair too.
+`W_STAIR_SIDE_ENTRY` and `W_SWING_OVER_STAIR` count the same risers on a turning stair,
+written or not, so a door and a piece of furniture meet the flight at one boundary.
 
 `W_STAIR_TOO_STEEP` judges a run against the shortest run that climbs the storey and counts treads
-only on a flight that writes `risers`, so its verdict and these counts can disagree: a 2900 mm flight up a 2700 mm
+only on a flight that writes `risers`, or one of a turning stair too short for the two treads any flight draws, so its verdict and these counts can disagree: a 2900 mm flight up a 2700 mm
 storey passes it and draws 10 treads and 11 risers of about 245 mm. On a turning stair the
 count of a flight can be written (`flight … risers <n>`); otherwise it follows from the drawing. The smallest going at a winder's inner stringer,
 and the 2h + a rule, which needs a code's figures, stay with downstream checks such as
@@ -2196,7 +2194,7 @@ A roof that only comes up to the wall's face is not over it, so a door towards i
 Under a `roof polygon`, a wing is told from the rooms drawn. Without them a door in a block's own wall is
 judged under that block's roof, even where it leads into a link.
 
-On a storey whose own roofs declare no planes, both rules read the roof of the storeys below instead, the
+On a storey whose own roofs declare no planes, and for an opening none of its own storey's roofs stands over, both rules read the roof of the storeys below instead, the
 surface [`headroom` reads there](#an-attic-under-a-lower-storeys-roof), and the message names its level.
 One warning is given for each roof: `W_OPENING_ABOVE_LINING` where the declared lining rises above this floor,
 else `W_OPENING_ABOVE_ROOF`, read to the roof's outer surface. The roof must stand over the room the opening

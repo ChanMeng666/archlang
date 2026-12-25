@@ -52,8 +52,9 @@
  * wings run in). One surface stands over each floor there, so one warning is raised for it: the lining where it is
  * declared above this floor, else the outer planes. A room is under the roofs that record gives it, and one that has
  * the roof on one face only is judged by it only where the opening's own room is on that face. What is not carried
- * (hips, a `polygon`, no written storey height, a roof outline over the room) is the `roof-not-carried` skip. A storey
- * with planes of its own is read against those alone.
+ * (hips, a `polygon`, no written storey height, a roof outline over the room) is the `roof-not-carried` skip. On a
+ * storey with planes of its own, an opening one of its own roofs stands over is read against those alone, and the
+ * rest as if the storey had none (RM9.503).
  *
  * No fix is machine-applicable: lowering the head, moving the opening and raising the roof are all the
  * author's, and the first can leave a door too low to use. The hint quotes the highest whole head that clears
@@ -94,7 +95,7 @@ import {
 } from "../../geometry/polygon.js";
 import { distPointToWallSegment, hasClosingSegment, segmentsOfWall, type WallSegment } from "../../geometry.js";
 import { roomRing } from "../../geometry/room-ring.js";
-import type { ResolvedPlan, RRoof, RRoofDormer, RRoofSurface, RRoom } from "../../ir.js";
+import type { ResolvedElement, ResolvedPlan, RRoof, RRoofDormer, RRoofSurface, RRoom } from "../../ir.js";
 import type { LintContext, LintRule, RoofsAbove } from "../context.js";
 import { drawStorey, meterStorey } from "../plan-steps.js";
 import type { LintSkipReason } from "../coverage.js";
@@ -450,8 +451,12 @@ function skipFor(ctx: LintContext, rooms: readonly RRoom[], reason: LintSkipReas
   for (const r of rooms) ctx.skip(reason, r);
 }
 
-/** The storey's openings, each written head compared, warnings onto `out` as they are found. */
-function compareHeads(ctx: LintContext, out: Diagnostic[], verdicts: Verdicts): void {
+/** The openings no roof of their own storey comes near, with the rooms beside each. */
+type BareOpenings = Map<ResolvedElement, readonly RRoom[]>;
+
+/** The storey's openings, each written head compared, warnings onto `out` as they are found. An opening no roof of
+ *  the storey comes near goes into `bare`: a roof of a storey below may still stand over it. */
+function compareHeads(ctx: LintContext, out: Diagnostic[], verdicts: Verdicts, bare: BareOpenings): void {
   const { elements } = ctx.ir;
   charge(elements.length);
   const joinedRoofs = joinRoofs(elements.filter(standingRoof), ctx.ir.walls);
@@ -557,7 +562,12 @@ function compareHeads(ctx: LintContext, out: Diagnostic[], verdicts: Verdicts): 
         return [...ends, ...probes].every((q) => pointInPolygon(q.x, q.y, ring));
       });
     };
-    const r = readHead(near(covers, ends, host.thickness), joins, { p, d, n, half: h, w, head, tie });
+    const close = near(covers, ends, host.thickness);
+    if (close.length === 0) {
+      bare.set(e, rooms);
+      continue;
+    }
+    const r = readHead(close, joins, { p, d, n, half: h, w, head, tie });
     /** Is the wing drawn as its own roof already, there: the opening is in a shared wall, or the wing's roof is over it? */
     const drawn = (c: Conflict, met: RoofMeeting | undefined): boolean =>
       met !== undefined &&
@@ -958,7 +968,7 @@ function hintAtWings(ctx: LintContext, { found, apart }: Verdicts): number {
     if (!low) return undefined;
     const elements = ctx.ir.elements.map((e) => (e === wing ? low.roof : e));
     const then: Verdicts = { found: new Set(), apart: [] };
-    compareHeads({ ...ctx, ir: { ...ctx.ir, elements }, skip: () => {} }, [], then);
+    compareHeads({ ...ctx, ir: { ...ctx.ir, elements }, skip: () => {} }, [], then, new Map());
     charge(then.found.size);
     return {
       ...low,
@@ -1211,17 +1221,23 @@ function standsUnder(roofs: readonly Rising[], deepest: number, ends: readonly P
   });
 }
 
-/** The openings of a storey with no planes of its own, each written head against the roofs `roofs` carries onto it. */
+/** The openings among `elements`, none under a plane of their own storey, each written head against the roofs
+ *  `roofs` carries onto it. */
 function compareBelow(
   ctx: LintContext,
+  elements: readonly ResolvedElement[],
   storeys: readonly ResolvedPlan[],
   roofs: RoofsAbove | undefined,
   out: Diagnostic[],
+  bare?: BareOpenings,
 ): void {
-  charge(ctx.ir.elements.length);
+  charge(elements.length);
   const layers = layersDown(storeys, roofs?.layers);
   const rising = risingRoofs(layers);
-  if (!roofs && rising.length === 0) return;
+  if (!roofs && rising.length === 0) {
+    for (const rooms of bare?.values() ?? []) skipFor(ctx, rooms, "no-roof-plane");
+    return;
+  }
   // Roofs with planes that no record carries here: a head under one is not compared with it, whatever else it is.
   const uncarried = rising.filter((r) => !r.carried && r.roof.surfaces);
   const others = new Map(rising.map((r) => [r, unknown(r.roof, r.pieces)]));
@@ -1232,7 +1248,7 @@ function compareBelow(
     return b;
   };
   const settled = new Map<RRoom, ReturnType<typeof ceilingOver>>();
-  for (const e of ctx.ir.elements) {
+  for (const e of elements) {
     const place = placedOf(ctx, e);
     if (!place) continue;
     const el = e as Hosted;
@@ -1268,7 +1284,7 @@ function compareBelow(
     const unread = found.some((f) => f.unread) || standsUnder(uncarried, deepest, ends, n, h);
     if (unread) skip("roof-not-carried");
     if (over.length === 0) {
-      if (roofs && !unread) skip("no-roof-plane");
+      if ((roofs || bare) && !unread) skip("no-roof-plane");
       continue;
     }
     if (host.arc) {
@@ -1369,22 +1385,35 @@ export const openingHeadSlope: LintRule = {
  *  @internal Exported for the skip-reason test, which starts it near the limit. */
 export function openingHeadMetered(ctx: LintContext, used: number): Diagnostic[] {
   // A storey that declares no plane is read against the roofs below it; with none there either it spends nothing.
-  if (!ctx.ir.elements.some((e) => standingRoof(e) && e.surfaces)) return underRoofsBelow(ctx, used);
+  if (!ctx.ir.elements.some((e) => standingRoof(e) && e.surfaces)) return underRoofsBelow(ctx, used, ctx.ir.elements);
   // Past the budget the openings not yet compared are not judged; the warnings already found stand.
   const out: Diagnostic[] = [];
   const verdicts: Verdicts = { found: new Set(), apart: [] };
-  const { stop } = meterStorey(ctx.building.planSteps, used, () => compareHeads(ctx, out, verdicts));
+  const bare: BareOpenings = new Map();
+  const { spent, stop } = meterStorey(ctx.building.planSteps, used, () => compareHeads(ctx, out, verdicts, bare));
   if (stop) ctx.skip(stop === "budget" ? "slope-budget" : stop);
   else if (verdicts.apart.length > 0) noteAnalysisSteps(hintAtWings(ctx, verdicts));
+  // A roof over one window leaves the others under the roof they were under before it was drawn (RM9.503).
+  if (!stop && bare.size > 0) out.push(...underRoofsBelow(ctx, used + spent, [...bare.keys()], bare));
   return out;
 }
 
-/** {@link openingHeadMetered} on a storey that declares no plane, under the roofs of the storeys below. */
-function underRoofsBelow(ctx: LintContext, used: number): Diagnostic[] {
+/** {@link openingHeadMetered} for `elements`, the openings of a storey with no plane of its own over them, under
+ *  the roofs of the storeys below. `bare` holds them where the storey has planes over others: one no roof below
+ *  stands over either is then the `no-roof-plane` skip. */
+function underRoofsBelow(
+  ctx: LintContext,
+  used: number,
+  elements: readonly ResolvedElement[],
+  bare?: BareOpenings,
+): Diagnostic[] {
   const { underRoofs, planSteps } = ctx.building;
   const heads = (e: LintContext["ir"]["elements"][number]): boolean =>
     (e.kind === "door" || e.kind === "window" || e.kind === "opening") && (e as Hosted)._head !== undefined;
-  if (!underRoofs || !ctx.ir.elements.some(heads)) return [];
+  if (!underRoofs || !ctx.ir.elements.some(heads)) {
+    for (const rooms of bare?.values() ?? []) skipFor(ctx, rooms, "no-roof-plane");
+    return [];
+  }
   // Read before this storey's meter: the roofs draw on the plan's total themselves.
   const roofs = ctx.building.roofs?.();
   if (typeof roofs === "string") {
@@ -1392,7 +1421,7 @@ function underRoofsBelow(ctx: LintContext, used: number): Diagnostic[] {
     return [];
   }
   const out: Diagnostic[] = [];
-  const { stop } = meterStorey(planSteps, used, () => compareBelow(ctx, underRoofs, roofs, out));
+  const { stop } = meterStorey(planSteps, used, () => compareBelow(ctx, elements, underRoofs, roofs, out, bare));
   if (stop) ctx.skip(stop === "budget" ? "slope-budget" : stop);
   return out;
 }
