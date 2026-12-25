@@ -1265,11 +1265,11 @@ class ThresholdCuts extends RoofCuts {
   blocked?: Record<number, true>;
 }
 
-/** Carry a clear well through the threshold, including any gap to the wall face.
- * Leave a slab that covers the landing as written. */
 /** Per storey of a building, the landing doors whose doorway starts in the storey under it: read once. */
 const underSlab = new WeakMap<readonly Level[], Array<Array<{ o: Level["openings"][number]; own: Level }>>>();
 
+/** Carry a clear well through the threshold, including any gap to the wall face.
+ * Leave a slab that covers the landing as written. */
 export function landingSlots(levels: readonly Level[], at: number, cuts: ThresholdCuts): LaidSlab["clearDoors"] {
   const lv = levels[at] as Level;
   // The doors whose doorway starts in the storey under this slab: that storey's own, and those of a stair that
