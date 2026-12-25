@@ -48,7 +48,8 @@ const BASELINE: [string, string, string][] = [
     "examples/aquarium.arch",
     // RM9.520: two openings on arcs move 21 mm onto them (was d8653a51) — DXF
     // RM9.536: no line across a doorway; extents and view (was d8653a51) — DXF
-    "136f783eee192b56992bbd36f7b665d879f675773c5752a3fc58bc5f025757e2",
+    // RM4.2 (J18): a cased opening is a block, at the point RM9.520 moves onto the wall's line; with its blocks taken off it is the previous digest (was 136f783e) — DXF
+    "6a95383d368eb741b9350c00544f85336dc58e5236bcfa96f43778b389b7228e",
     // RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was 407c70af) — PDF
     "8de962ad3847dd2ce8203532b9f0050ee253fa90636808b795d580b35feaca39",
   ],
@@ -159,7 +160,8 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/hexagon-pavilion.arch",
     // RM9.536: no line across a doorway; extents and view (was 62e33d1d) — DXF
-    "2c06b5cf56dcfcede12e3daf9424b079cd3b7863ad94217ce417ecc7a07a5122", // RM9.367: remove duplicate φ6000 (was 114a888c)
+    // RM9.520 moves the block of a cased opening on an arc 1.7 mm onto it (was 2c06b5cf) — DXF
+    "9f4aa5a8ceb9fd7b5d073adc6fbbec9a2daf1fd5fd467fb52c567150d4851a17", // RM9.367: remove duplicate φ6000 (was 114a888c)
     // RM9.535: no box round a doorway, page at most 14,400 pt (was eb81ceac) — PDF
     "c93804d64fffbd6b17883a447555f26cff9d6675b6a53a7def2edb00caebe441", // RM9.367: remove duplicate φ6000 (was f04f6e01)
   ],
@@ -169,7 +171,8 @@ const BASELINE: [string, string, string][] = [
     // RM9.299: dishwasher, dryer, fridge redrawn (was 1e309ce0) — DXF
     // RM9.520: window_10 moves 28.3 mm onto its arc (was e738f4c9) — DXF
     // RM9.536: no line across a doorway; extents and view (was e738f4c9) — DXF
-    "3388ee7aaeaeea840f7b02eb6f0f7b90ad0ceff13501613b27d8bc401a5b22da",
+    // RM4.2 (J18): a cased opening is a block, at the point RM9.520 moves onto the wall's line; with its blocks taken off it is the previous digest (was 3388ee7a) — DXF
+    "10a4032953afc663713fe81cef93199050513aa6a7d15b3cd6a54d4fa0c1243e",
     // RM9.299: dishwasher, dryer, fridge redrawn (was 78b27ced) — PDF
     // RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was de2f9466) — PDF
     "db05432cd073e794e2acde3fc418daba87f948febefc0cfef83a9f901010d172",
