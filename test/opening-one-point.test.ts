@@ -1,0 +1,170 @@
+/**
+ * A door, window or opening stands at ONE point, on its host's line (card RM9.520): the hole in the
+ * wall, the symbol, `describe()` and `lint()` all read it. The hole was put there by card RM8.8d; the
+ * rest still read the point as written, which the grid leaves beside a slanted or curved wall.
+ */
+import { describe, expect, it } from "vitest";
+import type { Point } from "../src/ast.js";
+import { edgeStart } from "../src/geometry/band.js";
+import { compile, describe as describePlan, lint, planToJson } from "../src/index.js";
+import type { RDoor, ROpening, RWindow } from "../src/ir.js";
+import { resolvePlan } from "../src/analyze.js";
+import { joinWallSet } from "../src/wall-lowering.js";
+
+const KINDS = ["door", "window", "opening"] as const;
+type Hosted = RDoor | RWindow | ROpening;
+const n = (src: string): Hosted => resolvePlan(src).ir!.elements.find((e): e is Hosted => e.id === "n")!;
+const codes = (src: string): string[] => [...compile(src).diagnostics, ...lint(src)].map((d) => d.code!);
+const loops = (src: string): number => joinWallSet(compile(src).scene!.walls!, [])!.result.outline.length;
+/** The middle of the symbol's cover, the first node its layer draws for a plan with only `n` on it. */
+const symbolAt = (src: string, layer: string): Point => {
+  const node = compile(src).scene!.nodes.find((x) => x.layer === layer)!;
+  if (node.prim.t !== "polygon") throw new Error(node.prim.t);
+  const { pts } = node.prim;
+  return { x: pts.reduce((a, p) => a + p.x, 0) / pts.length, y: pts.reduce((a, p) => a + p.y, 0) / pts.length };
+};
+const near = (p: Point, q: Point): void => {
+  expect(p.x).toBeCloseTo(q.x, 6);
+  expect(p.y).toBeCloseTo(q.y, 6);
+};
+
+/** A 3-4-5 wall from corner to corner of a 6000 x 8000 house, in four frames. (2500,3500) is 100 mm off it. */
+const FRAMES: Array<[name: string, map: (x: number, y: number) => [number, number]]> = [
+  ["as drawn", (x, y) => [x, y]],
+  ["turned 90 degrees", (x, y) => [8000 - y, x]],
+  ["mirrored", (x, y) => [6000 - x, y]],
+];
+const slanted = (map: (x: number, y: number) => [number, number], body: string, grid = 500): string => {
+  const p = (...q: Array<[number, number]>): string => q.map(([x, y]) => `(${map(x, y).join(",")})`).join(" ");
+  return `plan "S" {
+  units mm
+  grid ${grid}
+  wall id=shell exterior thickness 200 { ${p([0, 0], [6000, 0], [6000, 8000], [0, 8000])} close }
+  wall id=mid partition thickness 50 { ${p([0, 0], [6000, 8000])} }
+  room id=hall polygon ${p([0, 0], [6000, 0], [6000, 8000])} label "Hall" uses hall
+  room id=back polygon ${p([0, 0], [6000, 8000], [0, 8000])} label "Living" uses living
+  opening id=f at ${p([4000, 0])} width 1000 wall shell
+  ${body}
+}`;
+};
+
+/** A room with a half-round end: the arc's centre is (3000,4000), its radius 3000, so its crown is (3000,7000). */
+const curved = (body: string): string => `plan "A" {
+  units mm
+  wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) arc (0,4000) radius 3000 cw close }
+  room id=r polygon (0,0) (6000,0) (6000,4000) arc (0,4000) radius 3000 cw label "Hall" uses hall
+  ${body}
+}`;
+
+describe("an opening hosted by name on a slanted wall", () => {
+  it.each(FRAMES)("is on the wall for every reader, wherever the grid carried its point: %s", (_, map) => {
+    for (const kind of KINDS) {
+      const src = slanted(map, `${kind} id=n on mid at 4500 width 1000`);
+      const el = n(src);
+      const [x, y] = map(2580, 3440); // the foot of (2500,3500)
+      near(el.at, { x, y });
+      const [wx, wy] = map(2500, 3500);
+      expect(el._written).toEqual({ x: wx, y: wy });
+      // The wall opens there, and nothing reports the opening as off it or as touching a third room.
+      near(resolvePlan(src).ir!.walls[1]!.openings[0]!.at, { x, y });
+      expect(codes(src)).not.toContain("W_CONNECTOR_AMBIGUOUS");
+      expect(codes(src).filter((c) => c.endsWith("_OFF_WALL"))).toEqual([]);
+      if (kind !== "window") {
+        const { access } = describePlan(src);
+        expect(access.edges.map((e) => [...e.between].sort())).toContainEqual(["back", "hall"]);
+        expect(access.edges.some((e) => e.ambiguous)).toBe(false);
+      }
+    }
+  });
+
+  it("draws its symbol in the hole", () => {
+    const src = slanted((x, y) => [x, y], "window id=n on mid at 4500 width 1000");
+    near(symbolAt(src, "windows"), { x: 2580, y: 3440 });
+    near(symbolAt(src.replace("window id=n", "door id=n"), "doors"), { x: 2580, y: 3440 });
+  });
+
+  it("keeps the written point in Plan JSON", () => {
+    const src = slanted((x, y) => [x, y], "window id=n on mid at 4500 width 1000");
+    const row = planToJson(src).json!.openings!.find((o) => o.id === "n")!;
+    expect([row.x, row.y]).toEqual([2500, 3500]);
+  });
+});
+
+describe("an opening written at a point beside a straight wall", () => {
+  const plan = (y: number, kind = "door"): string => `plan "P" {
+  units mm
+  wall id=w exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }
+  room id=r at (0,0) size 5000x4000 label "Hall" uses hall
+  ${kind} id=n at (2500,${y}) width 900
+}`;
+  it("is the opening on the line up to the wall's reach, and stays off it past that", () => {
+    for (const kind of KINDS) {
+      for (const y of [1, 90, 299, 300]) {
+        expect(n(plan(y, kind)).at, `${kind} ${y}`).toEqual({ x: 2500, y: 0 });
+        expect(compile(plan(y, kind)).svg, `${kind} ${y}`).toBe(compile(plan(0, kind)).svg);
+        const { source: _, ...off } = describePlan(plan(y, kind)) as unknown as Record<string, unknown>;
+        const { source: __, ...on } = describePlan(plan(0, kind)) as unknown as Record<string, unknown>;
+        expect(off).toEqual(on);
+      }
+      const far = plan(301, kind);
+      expect(n(far).at).toEqual({ x: 2500, y: 301 });
+      expect(n(far)._written).toBeUndefined();
+      expect(codes(far)).toContain(`W_${kind.toUpperCase()}_OFF_WALL`);
+      expect(loops(far)).toBe(2);
+    }
+  });
+
+  it("an opening on the line already carries no second point", () => {
+    expect("_written" in n(plan(0))).toBe(false);
+  });
+});
+
+describe("an opening beside a curved wall", () => {
+  it("goes to the arc at its own angle, and joins the room the hole opens into", () => {
+    for (const kind of ["door", "opening"] as const)
+      for (const y of [6750, 6990, 7100, 7250]) {
+        const src = curved(`${kind} id=n at (3000,${y}) width 1000`);
+        near(n(src).at, { x: 3000, y: 7000 });
+        expect(loops(src)).toBe(1);
+        expect(describePlan(src).access.entrances).toEqual(["n"]);
+        expect(codes(src)).not.toContain("W_ROOM_DISCONNECTED");
+      }
+  });
+
+  it("past the wall's reach it is reported and the wall stays whole", () => {
+    for (const kind of KINDS)
+      for (const y of [6600, 7350, 9000]) {
+        const src = curved(`${kind} id=n at (3000,${y}) width 1000`);
+        expect(codes(src), `${kind} ${y}`).toContain(`W_${kind.toUpperCase()}_OFF_WALL`);
+        // A closed ring's two outlines, none cut into the other.
+        expect(loops(src), `${kind} ${y}`).toBe(2);
+      }
+  });
+
+  it("the walls between its jambs are the ones the symbol stands in", () => {
+    const src = curved("door id=n at (3000,7200) width 1000");
+    const same = curved("door id=n at (3000,7000) width 1000");
+    const corners = (s: string): string[] =>
+      joinWallSet(compile(s).scene!.walls!, [])!
+        .result.outline.flat()
+        .map((e) => `${edgeStart(e).x.toFixed(3)},${edgeStart(e).y.toFixed(3)}`)
+        .sort();
+    expect(corners(src)).toEqual(corners(same));
+    expect(compile(src).svg).toBe(compile(same).svg);
+  });
+});
+
+describe("a wall that is demolished", () => {
+  it("hands its opening to the standing wall by the point it was written at", () => {
+    const src = `plan "D" {
+  units mm
+  wall id=old partition thickness 100 status demolish { (0,0) (5000,0) }
+  wall id=new partition thickness 100 status new { (0,60) (5000,60) }
+  door id=n at (2500,20) width 900
+}`;
+    expect(compile(src).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const { ir } = resolvePlan(src);
+    const el = ir!.elements.find((e): e is RDoor => e.id === "n")!;
+    expect([el.host!.wallId, el.at, el._written]).toEqual(["new", { x: 2500, y: 60 }, { x: 2500, y: 20 }]);
+  });
+});

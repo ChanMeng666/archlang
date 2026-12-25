@@ -2069,7 +2069,9 @@ door id=fire on w_s at 50% width 900 swing outward   # away from the building, h
 named wall at a position along it: `<pos>` is a percentage of the wall's length
 (`40%`), an absolute distance in millimetres from the wall's start (`1200`), or
 `center`. The point is computed by walking the wall's polyline, so the door is
-pinned to that wall by construction (it can never be reported "off wall"). An
+pinned to that wall by construction (it can never be reported "off wall"). On a
+slanted or curved wall the plan's `grid` can carry the point beside the wall; the
+opening then stands on the wall's line straight across from it. An
 unknown/ambiguous wall is [`E_ATTACH_WALL_REF`](error-codes.md); a position past
 the wall is `E_ATTACH_POS_RANGE`.
 

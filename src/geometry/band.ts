@@ -919,6 +919,28 @@ function internLoop(edges: Edge[], intern: PointInterner): EdgeLoop {
  */
 export const ON_LINE_MM = SNAP_MM / 2;
 
+/**
+ * Where on the line of its host an opening stands whose own point is beside it: across the wall and
+ * not along it, so on a curve at the same angle. `null` where the point is on the line already (within
+ * {@link ON_LINE_MM}) or the host has no direction to measure across. The point {@link openingCut}
+ * centres its hole on, and the one every other reader of the opening is given (`settleOnLine`, `src/ir/groups.ts`).
+ */
+export function openingOnLine(at: Point, host: { a: Point; b: Point; arc?: Arc }): Point | null {
+  const { arc } = host;
+  if (arc) {
+    const dx = at.x - arc.center.x;
+    const dy = at.y - arc.center.y;
+    const d = Math.hypot(dx, dy);
+    if (!(d > 0) || Math.abs(d - arc.r) <= ON_LINE_MM) return null;
+    return { x: arc.center.x + (dx * arc.r) / d, y: arc.center.y + (dy * arc.r) / d };
+  }
+  const dir = unit2(sub2(host.b, host.a));
+  if (dir.x === 0 && dir.y === 0) return null;
+  const n = perp(dir);
+  const off = (at.x - host.a.x) * n.x + (at.y - host.a.y) * n.y;
+  return Math.abs(off) > ON_LINE_MM ? { x: at.x - n.x * off, y: at.y - n.y * off } : null;
+}
+
 /** What {@link openingCut} needs of a resolved opening. */
 export interface CutOpening {
   at: Point;
@@ -949,7 +971,7 @@ export interface CutOpening {
  * author hosted by name goes to its segment's line from any distance ({@link CutOpening.seg}). On a CURVED host it is the annular
  * sector between `r ± h`, bounded by RADIAL jamb lines: the half-angle is `hw / r`, so
  * the opening spans its width by ARC LENGTH, exactly as `on <wall> at <pos>` walks a
- * curve by run length rather than by chord.
+ * curve by run length rather than by chord. An opening past the same reach of it has no cut.
  *
  * `breadth` is how far across the wall the volume reaches, the wall's thickness unless a caller
  * wants a thinner one in the same place (the glass in a window's hole).
@@ -1014,6 +1036,9 @@ function cutAt(w: BandWall, op: CutOpening, intern: PointInterner, breadth: numb
     );
   }
 
+  // Off the wall by the straight wall's own measure: `W_DOOR_OFF_WALL` and its kin report it, and it
+  // cuts nothing. The sector would else be cut from any distance (card RM9.520). A block has no reach.
+  if (reach > 0 && best > reach) return null;
   const arc = host.arc;
   if (!(arc.r > h)) return null; // a hole through the centre is not a doorway
   // The span every drawing of the opening reads too (`arcOpeningSpan`), so its jambs stand here.

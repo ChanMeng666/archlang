@@ -10,7 +10,7 @@
  * (`MAX_ELEMENTS`, `E_ELEMENT_LIMIT`), before anything is derived.
  */
 
-import type { AstElement, DoorNode, FurnitureNode, OpeningNode, WindowNode } from "../ast.js";
+import type { AstElement, DoorNode, FurnitureNode, OpeningNode, Point, WindowNode } from "../ast.js";
 import type { Frame } from "../frame.js";
 import { composeFrame, nsId, type TransformRefusal } from "../frame.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
@@ -18,7 +18,7 @@ import { fmt3 } from "../num-format.js";
 import type { Registry } from "../registry.js";
 import type { WallSegment } from "../geometry.js";
 import { distPointToWallSegment, onWallReach, segmentsOfWall } from "../geometry.js";
-import { ON_LINE_MM } from "../geometry/band.js";
+import { ON_LINE_MM, openingOnLine } from "../geometry/band.js";
 import type { RWall, RRoom, RDoor, RWindow, ROpening, ResolvedElement, ResolvedPlan } from "./types.js";
 import type { Entry, ElementBudget } from "./expand.js";
 import { MAX_ELEMENTS, stampProvenance } from "./expand.js";
@@ -435,8 +435,13 @@ export function afterDemolition(
     const target = hostWallOf(seg, standingWalls);
     if (!target) continue;
     const copy = copies.get(target) ?? { ...target, openings: [...target.openings] };
+    // On the new host's line, from the point it was written at, as `settleOnLine` puts it on the first.
+    const written = o._written ?? o.at;
+    const on = openingOnLine(written, seg);
+    const { _written: _, ...rest } = o;
+    const place = on ? { at: on, _written: written } : { at: written };
     copy.openings.push({
-      at: o.at,
+      at: place.at,
       width: o.width,
       kind: o.kind,
       ownerId: o.id,
@@ -444,7 +449,7 @@ export function afterDemolition(
       head: o.head,
     });
     copies.set(target, copy);
-    moved.set(el, { ...o, host: seg });
+    moved.set(el, { ...rest, ...place, host: seg } as RDoor | RWindow | ROpening);
   }
   const after = (e: ResolvedElement): ResolvedElement =>
     moved.get(e) ?? (e.kind === "wall" ? (copies.get(e as RWall) ?? e) : e);
@@ -487,6 +492,40 @@ export function hostWallOf(seg: WallSegment, walls: readonly RWall[]): RWall | u
   return (named.length > 1 ? named : walls).find(sameSegment);
 }
 
+/**
+ * Put each hosted door, window and opening ON its host's line, before anything reads where it stands
+ * (card RM9.520): the grid snap leaves a point placed along a slanted or curved wall beside the line,
+ * and `at (x,y)` can be written there. The hole was already cut on the line (card RM8.8d); the symbol,
+ * `describe()` and `lint()` now read that same point. The one written stays as `_written`.
+ *
+ * Not one that is off its wall: written at a point past {@link onWallReach}, which `W_DOOR_OFF_WALL`
+ * and its kin report. One its statement hosts (`on <wall> at …`, `between A and B`) goes to the line from
+ * any distance, as its cut does. A frozen plugin element is copied, and `copied` told.
+ */
+export function settleOnLine(
+  elements: ResolvedElement[],
+  copied: (from: ResolvedElement, to: ResolvedElement) => void,
+): void {
+  for (const [i, el] of elements.entries()) {
+    if ((el.kind !== "door" && el.kind !== "window" && el.kind !== "opening") || !el.host) continue;
+    const at = settledAt(el, el.at, el.host);
+    if (!at) continue;
+    const own = thawed(el);
+    own._written = el.at;
+    own.at = at;
+    if (own === el) continue;
+    elements[i] = own;
+    copied(el, own);
+  }
+}
+
+/** The point {@link settleOnLine} gives `el`, written at `from`, on `host`; `null` where it stays there. */
+function settledAt(el: RDoor | RWindow | ROpening, from: Point, host: WallSegment): Point | null {
+  const named = el._placement !== undefined && el._placement !== "absolute";
+  if (!named && distPointToWallSegment(from, host) > onWallReach(host.thickness)) return null;
+  return openingOnLine(from, host);
+}
+
 export function registerOpenings(elements: ResolvedElement[], walls: RWall[]): void {
   const wallOfSegment = (seg: WallSegment): RWall | undefined => hostWallOf(seg, walls);
   for (const el of elements) {
@@ -518,8 +557,8 @@ export function registerOpenings(elements: ResolvedElement[], walls: RWall[]): v
 
 /**
  * The segment an opening hosted by its statement (`on <wall> at …`, `between A and B`) cuts, when its
- * point no longer says so: the grid snap can carry it off the line past {@link onWallReach}, where no
- * warning is raised because the author named the host (card RM8.8d).
+ * point no longer says so: past an end of the segment it can stand nearer another one, or off them all
+ * (card RM8.8d).
  */
 function hostedSegment(el: RDoor | RWindow | ROpening, wall: RWall): { seg: number } | undefined {
   const host = el.host;
