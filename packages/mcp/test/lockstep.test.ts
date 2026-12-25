@@ -132,6 +132,12 @@ describe("core dep range ↔ the core's version", () => {
     expect(missingExports(["./link"], v1421)).toEqual(["./link"]);
     expect(missingExports(["./link"], { ...v1421, "./link": {} })).toEqual([]);
     expect(missingExports(["./link"], "./dist/index.js")).toEqual(["./link"]);
+    expect(missingExports(["./link"], [v1421])).toEqual(["./link"]);
+    // npm's own output for 1.77.0: npm 10 prints the field alone, npm 12 inside an array of one.
+    for (const npm of ["npm-10", "npm-12"]) {
+      const printed = readJson(resolve(REPO, `test/fixtures/npm-json/view-exports.${npm}.txt`));
+      expect(missingExports(["./link", "./none"], printed), npm).toEqual(["./none"]);
+    }
     expect(rangeMinimum("^1.43.0")).toBe("1.43.0");
     expect(() => rangeMinimum(">=1 <2")).toThrow();
   });

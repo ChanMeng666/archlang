@@ -154,6 +154,14 @@ diff's bounding box lands where the geometry changed.
 | Public surface | `public-surface` | re-export the named type from `src/index.ts` |
 | Release compatibility | `release-compat` | a removed/narrowed input, a widened output, a removed enum member or tagged-union variant, or a key removed from a constant keyed by a set is a breaking change (an added member, variant or key is not): either restore it or add the `BREAKING: <surface>: item` waiver and plan a MAJOR. A finding the check cannot prove compatible (a reshaped member) is for a human to read; never weaken the comparison |
 
+**Red here, green in CI: the tools' versions.** Deflate output depends on the zlib Node was built with. The
+nodejs.org builds measured (Linux x64, Node 18 to 26) agree with CI; a Node linked to the system's zlib (often a distribution package) writes other
+bytes for the same content. There `share-codec` checks its payloads against that zlib and
+`woflv-table-byte-identity` checks the PDF content under the compression; CI always holds the pins (`test/helpers/zlib-bytes.ts`). npm 12 prints
+`npm pack --json` as an object, not an array: read it through `test/helpers/npm-pack.ts`. When reporting such a
+failure, give `node -p "process.version + ' zlib ' + process.versions.zlib + ' shared ' + process.config.variables.node_shared_zlib"`,
+`npm -v`, the platform and the failed assertion.
+
 **Re-measuring a byte-identity digest.** A prose edit to an example can move its digest without a
 compiler change: a diagnostic's `span` shifts by the bytes added above it. Diff the `lint()` payloads
 field by field — if only `span`s moved, uniformly, and the SVG did not, re-measure and record the

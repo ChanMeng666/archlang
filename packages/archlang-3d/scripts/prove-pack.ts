@@ -54,12 +54,13 @@ function npm(args: string[], cwd: string): string {
 // The tarball: what a publish would send. Built here, not by `prepack`, whose output would land in
 // the JSON on stdout.
 npm(["run", "build"], PKG);
-const [pack] = JSON.parse(npm(["pack", "--ignore-scripts", "--json", "--pack-destination", dir], PKG)) as Array<{
-  filename: string;
-  size: number;
-  unpackedSize: number;
-  files: Array<{ path: string }>;
-}>;
+// npm 10 and 11 print an array of packages, npm 12 an object keyed by package name.
+const [pack] = Object.values(
+  JSON.parse(npm(["pack", "--ignore-scripts", "--json", "--pack-destination", dir], PKG)) as Record<
+    string,
+    { filename: string; size: number; unpackedSize: number; files: Array<{ path: string }> }
+  >,
+);
 if (!pack) fail("npm pack returned nothing");
 const { filename, size, unpackedSize, files } = pack as NonNullable<typeof pack>;
 const paths = files.map((f) => f.path);
