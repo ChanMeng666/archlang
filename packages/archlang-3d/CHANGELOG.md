@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A room under a terrace of the storey above has a floor slab over it (card RM9.558). The slab ended at the upper
+  rooms, so under an `outdoor` surface there was only its 50 mm and the section drew the room open to the sky. What of
+  the surface lies over a room of the storey below now lies on its own storey's slab, as thick as that
+  (`slab-under-outdoor`; `slab-under-outdoor-unresolved` where it could not be cut). Over the ground, a courtyard, a
+  void or a roof the plan writes for that lower storey nothing changes.
+- A section no longer says that the plan writes no roof over a room whose terrace ends at the faces of the walls round
+  it (card RM9.558).
+- The board that closes a wing's eaves over a lower main roof goes on over the main wall, which stops behind it (card
+  RM9.558). The end of that wall stood level with the face of the board and showed as a patch in it. Where the wing's
+  own side wall stands in the board, or a door or window crosses it, it stays as it was.
+
 ## [0.15.0] - 2026-12-25
 
 ### Added

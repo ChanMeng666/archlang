@@ -32,6 +32,7 @@ import { coversRoom, ROOF_BUILDUP_MM } from "../mesh/roof.js";
 import { flightsInEarth } from "../mesh/steps-place.js";
 import { hanging, openUnder, ringsOf } from "../mesh/site-ground.js";
 import { cutUnder, inRing as insideRoof, planArea } from "../mesh/slab.js";
+import { SlabCuts } from "../mesh/slab-cuts.js";
 import { CHEEK, type Solid } from "../mesh/solids.js";
 import { GROUND_Z_DEFAULT_RULE, GROUND_Z_RULES, GROUND_Z_TERRAIN_RULE } from "../scene3d/ground.js";
 import type { Assumption, Level, Polygon, Pt, Roof, Scene3D, Um } from "../scene3d/types.js";
@@ -341,6 +342,8 @@ function unroofed(
   solids: readonly Solid[],
 ): Array<{ level: Level; rooms: string[] }> {
   const assumed = rows.find((a) => a.rule === "roof-default-footprint");
+  // One for all the rooms of the building: past it a room is said as before.
+  const cuts = new SlabCuts();
   return levels.flatMap((level, i) => {
     const roofs = roofsOver(level, levels);
     if (assumed && i === levels.length - 1) {
@@ -389,12 +392,21 @@ function unroofed(
       .slice(i + 1)
       .flatMap((l) => [...ringsOf(l), ...l.outdoor.map((o) => outdoorReach(o).outer), ...l.roofs.map((r) => r.ring)]);
     const open = openUnder([...roofs.map((r) => r.ring), ...above]);
+    // A room goes to the middle of its walls and a terrace over it to their faces: what lies between is the wall's own
+    // top (card RM9.558).
+    const terraced = !!levels[i + 1]?.outdoor.length;
+    const tops = level.walls.flatMap((w) => (w.height >= level.storeyHeight ? w.footprint : []));
+    const closed = (polygon: Polygon, local: typeof roofs): boolean => {
+      const cover = [...local.map((r) => r.ring), ...above].map((outer): Polygon => ({ outer: [...outer] }));
+      const split = terraced && tops.length > 0 && cuts.cut(polygon, [...cover, ...tops], "roof");
+      return !!split && planArea(split.clear) <= OPEN_MIN_UM2;
+    };
     const rooms = level.floors
       .filter(({ polygon }) => {
         const local = roofs.filter((r) => coversRoom(r, polygon));
-        return local.length === roofs.length
-          ? open(polygon)
-          : openUnder([...local.map((r) => r.ring), ...above])(polygon);
+        const bare =
+          local.length === roofs.length ? open(polygon) : openUnder([...local.map((r) => r.ring), ...above])(polygon);
+        return bare && !closed(polygon, local);
       })
       .map((f) => f.id);
     return rooms.length > 0 ? [{ level, rooms }] : [];
