@@ -2679,7 +2679,7 @@ roof_window at (3000,1000) width 780 length 1180   # fixed: a gable's plane
 
 **Cause.** `walls from rooms` draws the exterior ring on the outline of the rooms' union and a partition on every shared edge, so the rooms must form one edge-connected floor: two rooms touching only at a corner, a union pinched at a single point, or a gap between rooms (a hole, or a corridor left as 'the leftover') has no single outline to wall. A hole is legal only when `outdoor` surfaces (a courtyard, which gets an inner ring) or a `void` (no wall) of the same plan or component cover it exactly. `wall … around [<rooms>]` draws the same outline as one wall, so the same rule holds, except that it refuses every hole: one wall is one ring, and a courtyard needs `walls from rooms`. The compiler refuses and names the rooms rather than guess where the missing floor is (ADR 0028 §3, §4, ADR 0005).
 
-**Fix.** Write the leftover floor as a room of its own (a corridor, a lobby), move the rooms so they meet edge to edge, or cover a courtyard exactly with an `outdoor` surface (under `walls from rooms`; round a hole, type the rings' points).
+**Fix.** Write the leftover floor as a room of its own (a corridor, a lobby), move the rooms so they meet edge to edge, or cover a courtyard exactly with an `outdoor` surface (under `walls from rooms`; round a hole, type the rings' points). Under `walls from rooms`, a part that stands apart on purpose can be left out with `{ except <room> }` and its walls drawn on their own.
 
 ```arch static
 room id=a at (0,0) size 4000x3000
@@ -5063,9 +5063,9 @@ door double at (4000,0) width 2400 wall w   # fixed: two leaves of 1200
 
 *warning* — A length reads as metres where millimetres are the unit.
 
-**Cause.** Lengths are millimetres. A rectangle room whose `size` has both sides under 100 mm (`size 4x3`), or a wall thickness under 10 mm (`thickness 0.2`), was almost certainly written in metres. The plan draws the value as written.
+**Cause.** Lengths are millimetres. A rectangle room whose `size` has both sides under 100 mm (`size 4x3`), or a wall thickness under 10 mm (`thickness 0.2`), was almost certainly written in metres. The plan draws the value as written. In a plan that wrote `units ft` or `units in` (an error of its own), the hint gives the clause in feet or inches (`size 12ftx10ft`, `thickness 6in`) instead, or is left out where the length already carries a unit or is not a plain number.
 
-**Fix.** Write the length in millimetres; the hint gives the clause times 1000.
+**Fix.** Write the length in millimetres, or with its unit (`4m`, `12ft6in`); where the hint can tell what was meant, it gives the clause.
 
 ```arch static
 room at (0,0) size 4x3   # warning: read as 4 mm x 3 mm; write `size 4000x3000`

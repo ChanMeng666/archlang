@@ -157,6 +157,7 @@
     "eval:t3": "tsx eval/t3-analysis.ts",
     "e2e:playground": "playwright test -c playground",
     "e2e:docs": "playwright test -c docs-site",
+    "e2e:mcp-viewer": "playwright test -c packages/mcp-worker",
     "dataset:gen": "tsx dataset/generate.ts",
     "dataset:model-authoring": "tsx dataset/model-authoring/cli.ts",
     "docs:dev": "npm run build && npm -w docs-site run dev",

@@ -157,7 +157,9 @@ function readConditions(conditions, from) {
  * Take in what one more file says was agreed. Files that say the same say it once. No file outranks
  * another, so where two give one room different minimums both are kept and the difference is asked about.
  */
+const asked = []; // one list for each receipt and intent file: one note can hold two receipts
 function agree(conditions) {
+  asked.push(conditions);
   const known = facts.agreement ?? [];
   const added = conditions.filter((c) => {
     const same = known.filter((k) => k.room === c.room && k.storey === c.storey);
@@ -205,6 +207,21 @@ facts.agreement = facts.agreement?.filter((c) => {
   });
   return false;
 });
+/**
+ * The most that every receipt and intent file which gives this room a minimum asks for. A plan short of
+ * that is refused whichever is right; one that is short only of what some of them ask is a question. An
+ * intent file names no storey, so what it asks of a room holds on whatever storey the room is.
+ */
+function undisputed({ room, storey }) {
+  const least = asked.flatMap((conditions) => {
+    const mins = conditions
+      .filter((c) => c.room === room && !withdrawn.has(c.words))
+      .filter((c) => c.storey === undefined || storey === undefined || c.storey === storey)
+      .map((c) => c.minMm);
+    return mins.length ? [Math.max(...mins)] : [];
+  });
+  return Math.min(...least);
+}
 // A request's words that no condition carries: agreed, and measured by nothing.
 if (carried.size || unmeasured.length)
   for (const words of facts.confirmed ?? [])
@@ -239,6 +256,10 @@ async function judge(path) {
   const where = (n) => (n === undefined ? "" : ` on storey ${n}`);
   measures.forEach((m, i) => {
     const { room, minMm, storey } = facts.agreement[i];
+    const fails = (why) => {
+      if (minMm > undisputed(facts.agreement[i])) unsettled.push(`${why}, and the files disagree on it`);
+      else refused.push(why);
+    };
     // The CLI binds an id on whatever storey has it, and binds none that several storeys have.
     const bound = m.measured && (storey === undefined || m.level === storey);
     mm.push(bound ? m.measured[0] : null);
@@ -246,7 +267,7 @@ async function judge(path) {
       unsettled.push(
         `${room}${where(storey)} was not measured${(m.reason ?? m.clearSpanIssue) ? `: ${m.reason ?? m.clearSpanIssue}` : ""}`,
       );
-    else if (!m.pass) refused.push(`${room}${where(storey)} is short of ${minMm} mm`);
+    else if (!m.pass) fails(`${room}${where(storey)} is short of ${minMm} mm`);
     if (m.reason === "room-ambiguous" && storey === undefined) return;
     // The plan has to go on saying it: a minimum that is gone cannot stop the edit after this one.
     const states = (v.keeps ?? []).some(
@@ -256,7 +277,7 @@ async function judge(path) {
         (storey === undefined || k.level === storey) &&
         k.measured_mm - k.residual_mm >= minMm - 1e-3,
     );
-    if (!states) refused.push(`the plan does not state ${room}${where(storey)} ${minMm}`);
+    if (!states) fails(`the plan does not state ${room}${where(storey)} ${minMm}`);
   });
   if (!compared?.json?.ok) unsettled.push("what else changed was not compared");
   else for (const d of compared.json.diagnostics.broke) unsettled.push(`new: ${d.code}`);

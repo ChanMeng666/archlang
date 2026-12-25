@@ -12,7 +12,6 @@ import {
   applyFixes,
   describe,
   LINT_PROFILE_NAMES,
-  rankFixes,
   suggestTopology,
   type Diagnostic,
   type LintOptions,
@@ -32,14 +31,15 @@ import { type MarkCtx, marks as markOn } from "./mark-live.js";
 import { spanInText } from "./mark-span.js";
 import { renderDescribe } from "./describe-panel.js";
 import { renderLint } from "./lint-panel.js";
-import { renderDiagnostics } from "./diagnostics-panel.js";
+import { applicableFix, keepFocus, renderDiagnostics, renderFailure } from "./diagnostics-panel.js";
+import { drawnState } from "./recovery.js";
 import { offerContribution } from "./contribute.js";
 import { countEvent, eventCodes, pageEvents } from "./telemetry.js";
 import { firstEdits, setFromOutside } from "./first-edits.js";
 import { isNarrow, type MobileViewsHandle } from "./mobile-views.js";
 import { briefFromPlan, renderIntent, STARTER_INTENT } from "./intent-panel.js";
 import { renderSuggest } from "./suggest-panel.js";
-import { undoable } from "./notice-core.js";
+import { COPY_FAILED, undoable } from "./notice-core.js";
 import { restorePoint } from "./restore-point.js";
 import { KEYS, readStr, writeStr } from "./storage.js";
 import { suggestLintProfile } from "./lint-profile-suggest.js";
@@ -97,6 +97,8 @@ export interface EditMode {
    * first-edit event.
    */
   afterCompile(source: string, diagnostics: Diagnostic[]): void;
+  /** The newest render ended with no result (main.ts's `renderFailed`): the drawer says the ways back. */
+  compileFailed(): void;
   /** Where the compile job loads `lint` from for the editor's requests (lint-core.ts, card 3.19b). */
   readonly lintUrl: string;
 }
@@ -168,25 +170,37 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     const before = errorsEl.offsetHeight;
     // The button puts back via `offer(currentSource())` (the click handler): show it against the
     // document, never the compiled text alone (RM9.240 (2) — a knob mid-drag must not disagree).
-    lastDiagRows = renderDiagnostics(errorsEl, diagnostics, source, {
-      undo: restore.offer(currentSource()) !== undefined,
+    redraw(() => {
+      const rows = renderDiagnostics(errorsEl, diagnostics, source, wayBack());
+      // A plan with an error or a warning here may be sent to improve ArchLang, if the user says so
+      // in the dialog the offer opens (contribute.ts, ruling RM-D87).
+      if (rows.length > 0)
+        offerContribution(
+          errorsEl,
+          rows.map((d) => d.code),
+          { getSource: currentSource, flash },
+        );
+      return rows;
     });
-    // A plan with an error or a warning here may be sent to improve ArchLang, if the user says so
-    // in the dialog the offer opens (contribute.ts, ruling RM-D87).
-    if (lastDiagRows.length > 0)
-      offerContribution(
-        errorsEl,
-        lastDiagRows.map((d) => d.code),
-        { getSource: currentSource, flash },
-      );
+    diagSource = source;
     if (errorsEl.offsetHeight !== before && view.hasFocus)
       view.dispatch({
         effects: EditorView.scrollIntoView(view.state.selection.main.head, { y: "nearest", yMargin: 24 }),
       });
   }
 
+  /** Draw the drawer's rows by `paint`; a focused control that is gone leaves the focus to the editor. */
+  function redraw(paint: () => Diagnostic[]) {
+    const { rows, lost } = keepFocus(errorsEl, lastDiagRows, paint);
+    lastDiagRows = rows;
+    if (lost) view.focus();
+  }
+
   /** Diagnostics in panel display order — `data-i` on a row indexes into this. */
   let lastDiagRows: Diagnostic[] = [];
+  /** The text those rows are of, and the Lint section's: their fixes are places in it (`applyFixAt`). */
+  let diagSource: string | undefined;
+  let lintSource: string | undefined;
   /** What "Undo my last change" puts back (restore-point.ts, card RM9.232): in memory only. */
   const restore = restorePoint();
   /** Same, for the Lint section's rows (some lint rules carry their own applicable fix). */
@@ -227,6 +241,12 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     diagnosticsOf: ctx.gutterFor,
   });
   const currentSource = () => view.state.doc.toString();
+  /** What the drawer offers against the document as it is: the way back, and which text is drawn. */
+  const wayBack = () => {
+    const doc = currentSource();
+    const last = restore.offer(doc);
+    return { undo: last !== undefined, drawn: drawnState(ctx.marks.drawnSrc(), doc, last) };
+  };
   const inspect = document.createElement("button");
   inspect.type = "button";
   inspect.textContent = "Find in 3D";
@@ -257,14 +277,19 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   }
 
   /**
-   * Apply the best-ranked machine-applicable fix on `rows[index]` — the same
+   * Apply the best-ranked machine-applicable fix on `rows[index]`, which `source` raised — the same
    * `rankFixes` → `applyFixes` path `arch fix` takes, so the button and the CLI make the
    * identical edit. Shared by the diagnostics panel and the Lint section.
    */
-  function applyFixAt(rows: Diagnostic[], index: number): void {
-    const fixes = rows[index]?.fixes;
-    const best = fixes?.length ? rankFixes(fixes)[0] : undefined;
+  function applyFixAt(rows: Diagnostic[], index: number, source: string | undefined): void {
+    const best = applicableFix(rows[index]);
     if (!best) return;
+    // The text has moved on since those rows were compiled: the fix's place in it may be other text.
+    if (source !== currentSource()) {
+      flash("The plan changed — press again once the list is of this text");
+      ctx.rerender();
+      return;
+    }
     const report = applyFixes(currentSource(), [best]);
     if (report.applied.length === 0) {
       flash(report.skipped[0]?.reason ?? "Fix no longer applies");
@@ -286,7 +311,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   // the label only implied). Make it actionable here too, not just readable.
   lintOutput.addEventListener("click", (e) => {
     const apply = (e.target as Element | null)?.closest<HTMLElement>(".diag-apply");
-    if (apply) applyFixAt(lastLintRows, Number(apply.dataset.i));
+    if (apply) applyFixAt(lastLintRows, Number(apply.dataset.i), lintSource);
   });
 
   // ---- Suggest (advisory topology) ----
@@ -367,7 +392,24 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     const apply = target?.closest<HTMLElement>(".diag-apply");
     if (apply) {
       e.stopPropagation(); // don't also toggle/jump the row underneath
-      applyFixAt(lastDiagRows, Number(apply.dataset.i));
+      applyFixAt(lastDiagRows, Number(apply.dataset.i), diagSource);
+      return;
+    }
+
+    // "Copy for a report" (card RM9.212): the line on screen, no more. Refused, it is selected instead.
+    const copy = target?.closest(".diag-copy");
+    if (copy) {
+      const line = copy.parentElement?.querySelector(".diag-line");
+      if (!line) return;
+      // Not copy-text.ts: that is the header actions' chunk, and sharing it would grow the first use's
+      // path. An insecure page has no `clipboard` at all, which is a refusal like any other.
+      void (async () => navigator.clipboard.writeText(line.textContent ?? ""))().then(
+        () => flash("Copied: only the codes, the version and where it happened"),
+        () => {
+          if (line.isConnected) getSelection()?.selectAllChildren(line);
+          flash(COPY_FAILED.snippet);
+        },
+      );
       return;
     }
 
@@ -508,7 +550,12 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       // so a quiet panel can never be misread as a clean building.
       const shown =
         activeLevel === null ? lintDiags : lintDiags.filter((d) => d.level === undefined || d.level === activeLevel);
-      lastLintRows = renderLint(lintOutput, shown, ok, activeLevel, lintDiags.length);
+      lintSource = source;
+      const { rows, lost } = keepFocus(lintOutput, lastLintRows, () =>
+        renderLint(lintOutput, shown, ok, activeLevel, lintDiags.length),
+      );
+      lastLintRows = rows;
+      if (lost) view.focus();
     },
     afterCompile(source, diagnostics) {
       // Without errors exactly when `compile().errors` is empty: those are its error-severity diagnostics.
@@ -535,6 +582,17 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       // Keep an already-run intent verdict live as the source changes (but don't run it
       // unprompted — an untouched Intent tab stays empty until you ask).
       if (intentOutput.innerHTML) renderIntent(intentOutput, source, intentSrc.value);
+    },
+    compileFailed() {
+      clearTimeout(drawerTimer); // an earlier compile's list, still to open, is not this text's
+      const back = wayBack();
+      redraw(() => {
+        renderFailure(errorsEl, back);
+        return [];
+      });
+      mobileViews.setProblemCount(1);
+      // The drawing is an earlier text's, so it dims as it does under an error (main.ts `show`).
+      if (back.drawn && back.drawn !== "none") document.documentElement.dataset.stale = "";
     },
   };
 }

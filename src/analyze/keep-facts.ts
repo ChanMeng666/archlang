@@ -80,7 +80,7 @@ import { pushAll } from "../many.js";
 /** Most implied paths, and most conflict paths, named in one plan's facts. */
 export const MAX_KEEP_PATHS = 64;
 
-/** A redundancy: the statements that make it so, or `truncated` past the path cap. */
+/** A redundancy: the statements that make it so, or `truncated` past the path cap or the step budget. */
 export interface KeepRedundancy {
   by?: string[];
   truncated?: true;
@@ -91,11 +91,17 @@ export interface KeepFact {
   /** The keep as `arch fmt` prints it, without `keep` and the grade. */
   keep: string;
   level?: number;
+  /** Its `targets`, and what `implied`, `redundant`, `redundant_by_weaker` and `conflicts` quote, did not
+   *  fit in the budget: `targets` is empty and those are absent, which does not say there is none. */
+  omitted?: "budget";
   targets: string[];
   constrains: string[];
   /** `constrains` may miss names, and `locked` is not claimed: a row it follows has `omitted` lists,
    *  or the list did not fit in the budget (it is empty then). */
   constrains_omitted?: "budget";
+  /** `constrains` may miss names, and `locked` is not claimed: something it follows is an element
+   *  `depends.unknown` lists, so nothing says what it depends on (a plugin's, RM9.513). */
+  constrains_unknown?: true;
   equations?: number;
   bounds?: number;
   locked?: true;
@@ -448,6 +454,8 @@ export function keepFacts(
   interface Reached {
     names: ReadonlySet<string>;
     omitted: boolean;
+    /** It passed an element whose dependencies nothing proves (`DependsFacts.unknown`). */
+    unknown?: boolean;
   }
   const NOTHING: Reached = { names: new Set(), omitted: true };
   const withChains = (names: Set<string>): Reached => {
@@ -474,6 +482,7 @@ export function keepFacts(
     if (memo) return memo;
     const rows = new Map((st.facts?.elements ?? []).map((r) => [r.id, r]));
     const derived = new Map((st.facts?.derived_walls ?? []).map((r) => [r.name, r]));
+    const unproven = new Set((st.facts?.unknown ?? []).map((u) => u.id));
     const instanceOf = new Map<string, string>();
     const keyOf = new Map<string, string>();
     const others = new Set<string>();
@@ -502,6 +511,7 @@ export function keepFacts(
     const closureOf = (ids: readonly string[]): Reached => {
       const names = new Set<string>();
       let omitted = false;
+      let unknown = false;
       const seen = new Set<string>();
       const queue = [...ids];
       for (let i = 0; i < queue.length; i++) {
@@ -522,6 +532,7 @@ export function keepFacts(
         }
         for (const n of conds ?? []) names.add(n);
         if ((row ?? drow)?.omitted) omitted = true;
+        if (unproven.has(id)) unknown = true;
         for (const n of row?.params ?? drow?.params ?? []) names.add(n);
         for (const a of row?.axes ?? []) {
           const reads = axisNamesOf(a);
@@ -532,7 +543,7 @@ export function keepFacts(
         if (row?.hostWallId !== undefined) queue.push(row.hostWallId);
       }
       const all = withChains(names);
-      return omitted ? { ...all, omitted } : all;
+      return { ...all, omitted: all.omitted || omitted, unknown };
     };
     const ix = { closure, walls, others };
     indexes.set(st, ix);
@@ -575,6 +586,7 @@ export function keepFacts(
     const reached = [withChains(own)];
     for (const s of onStoreys) if (s) reached.push(indexOn(s).closure(targetIds));
     let constrainsOmitted = reached.some((c) => c.omitted);
+    const constrainsUnknown = reached.some((c) => c.unknown);
     const names = new Set<string>();
     for (const c of reached) {
       if (tryChargeSteps(c.names.size)) for (const n of c.names) names.add(n);
@@ -672,9 +684,10 @@ export function keepFacts(
       targets: r.targets,
       constrains,
       ...(constrainsOmitted ? { constrains_omitted: "budget" as const } : {}),
+      ...(constrainsUnknown ? { constrains_unknown: true as const } : {}),
       ...(count > 0 ? { equations: count } : {}),
       ...(bounds !== undefined ? { bounds } : {}),
-      ...(constrains.length === 0 && !constrainsOmitted ? { locked: true as const } : {}),
+      ...(constrains.length === 0 && !constrainsOmitted && !constrainsUnknown ? { locked: true as const } : {}),
     };
     const implied: NonNullable<KeepFact["implied"]> = [];
     const conflicts: NonNullable<KeepFact["conflicts"]> = [];
@@ -724,20 +737,32 @@ export function keepFacts(
       else row.redundant = why;
     }
     if (conflicts.length > 0) row.conflicts = conflicts;
+    // What it repeats of other statements is paid for once it is known; the row is dropped to what
+    // identifies it when it does not fit.
+    if (!tryChargeSteps(quotedSteps(row))) {
+      row.omitted = "budget";
+      row.targets = [];
+      delete row.implied;
+      delete row.implied_truncated;
+      delete row.redundant;
+      delete row.redundant_by_weaker;
+      delete row.conflicts;
+      delete row.conflicts_truncated;
+    }
     // `min clear`: redundant by another on the same room that demands at least as much.
     if (node.form === "min-clear" && literalValue) {
       const h = keepHalfOf(r.value!);
       const key = `${lv}|${keepRefText(node.room)}`;
       const list = clears.get(key) ?? [];
       const stronger = list.find((x) => x.h >= h);
-      if (stronger) {
-        if (stronger.rank >= rank) row.redundant = { by: [stronger.label] };
-        else row.redundant_by_weaker = { by: [stronger.label] };
+      if (stronger && !row.omitted) {
+        if (stronger.rank >= rank) row.redundant = quoted(stronger.label);
+        else row.redundant_by_weaker = quoted(stronger.label);
       }
       for (const x of list)
-        if (h > x.h && !x.row.redundant && !x.row.redundant_by_weaker) {
-          if (rank >= x.rank) x.row.redundant = { by: [label] };
-          else x.row.redundant_by_weaker = { by: [label] };
+        if (h > x.h && !x.row.omitted && !x.row.redundant && !x.row.redundant_by_weaker) {
+          if (rank >= x.rank) x.row.redundant = quoted(label);
+          else x.row.redundant_by_weaker = quoted(label);
         }
       list.push({ h, label, rank, row });
       clears.set(key, list);
@@ -747,14 +772,28 @@ export function keepFacts(
   return rows.map(ordered);
 }
 
+/** What a row prints of its targets and of the statements it quotes, in the steps `listSteps` counts. */
+function quotedSteps(r: KeepFact): number {
+  let n = listSteps(r.targets) + listSteps(r.redundant?.by ?? []) + listSteps(r.redundant_by_weaker?.by ?? []);
+  for (const i of r.implied ?? []) n += listSteps(i.equation) + listSteps(i.by ?? []);
+  for (const c of r.conflicts ?? []) n += listSteps(c.equation) + listSteps(c.with);
+  return n;
+}
+
+/** A redundancy by one keep, whose text is paid for; `truncated` when it does not fit. */
+const quoted = (label: string): KeepRedundancy =>
+  tryChargeSteps(listSteps([label])) ? { by: [label] } : { truncated: true };
+
 /** A row in the design's key order (`redundant` may have been set after `conflicts`). */
 function ordered(r: KeepFact): KeepFact {
   const {
     keep,
     level,
+    omitted,
     targets,
     constrains,
     constrains_omitted,
+    constrains_unknown,
     equations,
     bounds,
     locked,
@@ -768,9 +807,11 @@ function ordered(r: KeepFact): KeepFact {
   return {
     keep,
     ...(level !== undefined ? { level } : {}),
+    ...(omitted ? { omitted } : {}),
     targets,
     constrains,
     ...(constrains_omitted ? { constrains_omitted } : {}),
+    ...(constrains_unknown ? { constrains_unknown } : {}),
     ...(equations !== undefined ? { equations } : {}),
     ...(bounds !== undefined ? { bounds } : {}),
     ...(locked ? { locked } : {}),

@@ -586,6 +586,15 @@ const STEP_IFS: Record<string, string> = (() => {
     "e2e-playground-chromium: Run the @alone specs, one at a time": gh(
       "!cancelled() && env.FULL_CI == 'true' && steps.specs.outcome != 'skipped' && matrix.shard == 2",
     ),
+    // Shard 3 is in every full run, and test/e2e-shards.test.ts holds both steps to one shard. After the
+    // playground specs, red or not: `specs` is skipped only when a step before it failed, so the job is red.
+    "e2e-playground-chromium: Build hosted MCP Worker": gh(
+      "!cancelled() && env.FULL_CI == 'true' && steps.specs.outcome != 'skipped' && matrix.shard == 3",
+    ),
+    // As above, and only on a built Worker: when that build failed, it has already turned the job red.
+    "e2e-playground-chromium: Run the MCP viewer specs": gh(
+      "!cancelled() && env.FULL_CI == 'true' && steps.specs.outcome != 'skipped' && steps.mcp-worker.outcome == 'success' && matrix.shard == 3",
+    ),
     "e2e-playground-chromium: Flaky tests": flaky,
     "e2e-playground-chromium: Upload Playwright report": "failure()",
     "e2e-playground-engines: Install Firefox and WebKit (browsers + system deps)": hit("pw-cache-engines", "!="),

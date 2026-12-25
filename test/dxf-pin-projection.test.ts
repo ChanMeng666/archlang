@@ -70,7 +70,8 @@ const BEFORE = {
   bayDxf: "4038ac3c915d69208c87baa19de8dc01fda2ac9e2bf0503318c669244fc854c9",
   arc: [
     "416e2ecf921e1416b024260882b9160fffa2bc0a058e563de65d153b0db3f2b9",
-    "464d18af59a01dbfce9c4cbce55fb5406d1f2ba3f3e41056664192eacac44ce0",
+    // RM8.8d: three openings off their slanted walls' lines now cut them right through (was 464d18af; with the cut back at the opening's own point it returns).
+    "b80888ef8f3a419ea4f7dd7801c155e17a39797a817749a9a6f35525261db2ca",
     "d28a2228527b3de71a4e444f6ed1284a8ad7b7f1520caa86aca550f3056764a4",
     "bf0c0532b3ca6519cadb74ca3451f40853d13c894a0adde99d52ca491097f569",
   ],
@@ -108,7 +109,8 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
     ]);
     expect(STRAIGHT_ROWS.map(({ src }) => arcOpeningsLawDigest(arcApi(toDxf), src))).toEqual([
       "2738c0e8609ef05f3645aa5bbd1cda892b34a683ec9e47a1d1787e088ff15373",
-      "a20604d7e38320c2ef54697cc82d9cdd2feab6ba87e17188550f771e0b5142fd",
+      // RM8.8d: three openings off their slanted walls' lines now cut them right through (was a20604d7; with the cut back at the opening's own point it returns).
+      "6beaef2ff28a3f3b885c6cf16a8a5a6673b1f787ba0d71538c0ba484142b82b5",
       "6d7adf504129f0475cb76f75159e5ca3f295694614024e1eb4c80ac49031819e",
       "3d5461ede0645e95c96ae23d23e731051cae3b88e0dd6567f479f04d943e7c20",
     ]);
@@ -132,7 +134,8 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
     const api = arcApi(original);
     expect(STRAIGHT_ROWS.map((row) => arcOpeningsLawDigest(api, row.src))).toEqual([
       "ac4dfc7e6ec86f8519b9e28fa04190e950efcf49ab3e89dfa0ead0499030175c",
-      "d820448bc5d03b0962897f618958ee108ac8635ebd1ae70c6fd6f282d4d01cf1",
+      // RM8.8d: three openings off their slanted walls' lines now cut them right through (was d820448b; with the cut back at the opening's own point it returns).
+      "fd4e7282ce54abca2841666e57c98bf3fbd0c9df31028622fe458f880c8252d4",
       "68f5872f58fd73ffc305dcdde5c80dd92ee5ef00b0c9c761c584260c0ad7a41b",
       "ed11b716c7f458816d7956e5d8e0c6eeab995eb0967377ced197468cc2c2f276",
     ]);
@@ -160,7 +163,8 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
     const api = arcApi((scene) => withoutAreaBasis(toDxf(scene), OLD_NOTE));
     expect(STRAIGHT_ROWS.map((row) => arcOpeningsLawDigest(api, row.src))).toEqual([
       "7eea3c863ea8fed3928fd443f3116d3e8ad97627f83c79e0e3704041eed90bb4",
-      "dd3c62b22b358cf79b4cacd9d6eee00832a811df5727cc41be1ce18ef9b6643d",
+      // RM8.8d: three openings off their slanted walls' lines now cut them right through (was dd3c62b2; with the cut back at the opening's own point it returns).
+      "4f7e26890d8908ac60ccc18407be6fd31022711793863b97fd44b30527018338",
       "d5065369fbd25a54806aec9be6a370d8a37649fbc9bf70ab8938521383e1edbc",
       "3ed1c9ef525162741f7615044430bb47aa544c25398f956692afb1b0304121e5",
     ]);

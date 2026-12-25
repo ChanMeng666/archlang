@@ -65,7 +65,9 @@ What it found, with this repository's compiler:
   request's words that nothing measures) is listed under `unmeasured`, asked about, and makes a question of
   every plan that would be accepted. So does any `keep` a plan breaks, also one the chosen plan broke already.
 - **No file outranks another.** Every intent file and receipt is read. Where two give a room different minimums, or
-  one asks for what another says was withdrawn, the receiver asks.
+  one asks for what another says was withdrawn, the receiver asks. A plan is refused only when it is short of
+  what every one that names the room asks for. Two receipts in one note are two, and an intent file, which names
+  no storey, speaks for the room on whatever storey it is.
 - **The next edit** starts from the chosen plan each time the agreement is found. The later plan does not
   replace it.
 - **A failed export** (`archlang compile` on a broken plan, onto the good picture) exits with 2 and leaves
