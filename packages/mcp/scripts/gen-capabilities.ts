@@ -40,7 +40,14 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { MCP_PER_PERIOD, RATE_PERIOD_SECONDS, SOURCE_CAP_BYTES } from "../../mcp-worker/src/limits.js";
 import { createHostedServer, PNG_HOSTED } from "../../mcp-worker/src/server.js";
 import { type FixStage, fixableCodes } from "../../../src/fixable-codes.js";
-import { INSTRUCTIONS, RESOURCE_DEFS, type ResourceName, registerTools, STDIO_SOURCE_CAP_BYTES } from "../src/tools.js";
+import {
+  INSTRUCTIONS,
+  LINK_DXF_SENTENCE,
+  RESOURCE_DEFS,
+  type ResourceName,
+  registerTools,
+  STDIO_SOURCE_CAP_BYTES,
+} from "../src/tools.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "..", "..", "..");
@@ -186,6 +193,12 @@ export async function renderCapabilities(): Promise<string> {
   const missing = tools.filter((t) => !hosted.some((h) => h.name === t.name));
   if (missing.length > 0) throw new Error(`the hosted server lacks ${missing.map((t) => t.name).join(", ")}`);
 
+  // Where a DXF download comes from over MCP: read from the two `link` definitions, never assumed.
+  const describesDxf = (list: typeof tools) =>
+    list.find((t) => t.name === "link")?.description?.includes(LINK_DXF_SENTENCE) === true;
+  if (!describesDxf(hosted) || describesDxf(tools))
+    throw new Error("only the hosted `link` is expected to describe a DXF download: reword the dxf line");
+
   const compile = tools.find((t) => t.name === "compile");
   const viaCompile = (compile?.inputSchema.properties?.format?.enum ?? []).map(String);
   if (viaCompile.length === 0) throw new Error("compile declares no format enum");
@@ -266,7 +279,8 @@ export async function renderCapabilities(): Promise<string> {
     ...EXPORT_FORMATS.map((f) => {
       const dependency = f.zeroDep ? "no dependency" : `needs the optional \`${f.optionalDep}\``;
       if (viaCompile.includes(f.id)) return `- \`${f.id}\`: ${dependency}`;
-      if (f.id === "dxf") return `- \`${f.id}\`: CLI, library (\`toDxf()\`) or playground download, ${dependency}`;
+      if (f.id === "dxf")
+        return `- \`${f.id}\`: CLI, library (\`toDxf()\`), playground download, or a hosted download URL (the hosted server's \`link\` returns it as \`dxf.url\`; the npm server's does not), ${dependency}`;
       if (f.id === "pdf")
         return `- \`${f.id}\`: vector PDF from the CLI or Node.js library (\`toPdf()\`) ${dependency}. The playground download embeds a raster image.`;
       throw new Error(`Describe the export paths for ${f.id} outside MCP`);

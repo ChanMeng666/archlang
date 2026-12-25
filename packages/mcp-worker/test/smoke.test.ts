@@ -5,13 +5,15 @@ import { importSource } from "../../../test/helpers/tmp.js";
 
 const script = readFileSync(new URL("../../../scripts/smoke.mjs", import.meta.url), "utf8");
 // The script runs main unconditionally. Load its assertions, HTTP helpers and the MCP probe only.
-const { checkStudio } = await importSource<{
-  checkStudio(base: string, path: string, want: string, deployed: string): Promise<string[]>;
+type Kind = { type: string; what: string };
+const { checkStudio, DXF_KIND } = await importSource<{
+  checkStudio(base: string, path: string, want: string, deployed: string, kind?: Kind): Promise<string[]>;
+  DXF_KIND: Kind;
 }>(
   [
     script.slice(script.indexOf("const ATTEMPTS"), script.indexOf("function docsChecks")),
     script.slice(script.indexOf("async function checkStudio"), script.indexOf("async function mcpChecks")),
-    "export { checkStudio };",
+    "export { checkStudio, DXF_KIND };",
   ].join("\n"),
 );
 
@@ -129,6 +131,48 @@ it("passes when the previous Worker stops answering after 55 s", async () => {
   await vi.advanceTimersByTimeAsync(55_000);
   await expect(result).resolves.toEqual([expect.stringContaining("pinned new immutable")]);
   expect(calls).toHaveLength(13);
+});
+
+const dxfPath = "/dxf/studio";
+const dxf = "0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n";
+/** The Worker's two answers for a DXF download: the unpinned file, then its pinned copy. */
+function dxfEdge(unpinned: Record<string, string>, body = dxf) {
+  const calls: string[] = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    calls.push(`${init.redirect} ${url}`);
+    if (url !== base + dxfPath) return new Response(dxf, { headers: { "cache-control": "public, immutable" } });
+    return new Response(body, {
+      headers: {
+        "content-location": `/v/new${dxfPath}`,
+        "cache-control": "public, max-age=300",
+        "content-type": "application/dxf",
+        "content-disposition": 'attachment; filename="floorplan.dxf"',
+        etag: '"tag"',
+        ...unpinned,
+      },
+    });
+  });
+  return calls;
+}
+
+it("probes the DXF download with its own kind: the type, the filename, the bytes and the pinned copy", async () => {
+  const calls = dxfEdge({});
+  await expect(checkStudio(base, dxfPath, dxf, "new", DXF_KIND)).resolves.toEqual([
+    expect.stringContaining("= toDxf(); pinned new immutable"),
+  ]);
+  expect(calls).toEqual([`follow ${base}${dxfPath}`, `manual ${base}/v/new${dxfPath}`]);
+});
+
+it("a DXF probe refuses an image type, a file that is no attachment, and other bytes", async () => {
+  dxfEdge({ "content-type": "image/svg+xml" });
+  await expect(checkStudio(base, dxfPath, dxf, "new", DXF_KIND)).rejects.toThrow("application/dxf");
+  dxfEdge({ "content-disposition": "inline" });
+  await expect(checkStudio(base, dxfPath, dxf, "new", DXF_KIND)).rejects.toThrow("content-disposition");
+  dxfEdge({}, dxf.replace("ENDSEC", "ENDSEC\n999\nother"));
+  await expect(checkStudio(base, dxfPath, dxf, "new", DXF_KIND)).rejects.toThrow("is not toDxf()'s DXF");
+  // Without the kind the same answer is judged as an image, which it is not.
+  dxfEdge({});
+  await expect(checkStudio(base, dxfPath, dxf, "new")).rejects.toThrow();
 });
 
 it("reads the deployed version from the file the Worker's build writes", async () => {

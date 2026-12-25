@@ -69,7 +69,9 @@ describe("server.json ↔ package.json", () => {
     const capabilities = readText(resolve(MCP, "capabilities.md"));
     const guide = readText(resolve(REPO, "docs-site/mcp.md")).replaceAll(/\s+/g, " ");
     expect(capabilities).toContain("The MCP `compile` tool does not return `dxf` or `pdf`.");
-    expect(capabilities).toContain("- `dxf`: CLI, library (`toDxf()`) or playground download, no dependency");
+    expect(capabilities).toContain(
+      "- `dxf`: CLI, library (`toDxf()`), playground download, or a hosted download URL (the hosted server's `link` returns it as `dxf.url`; the npm server's does not), no dependency",
+    );
     expect(capabilities).toContain(
       "- `pdf`: vector PDF from the CLI or Node.js library (`toPdf()`) needs the optional `pdfkit`. The playground download embeds a raster image.",
     );
@@ -132,6 +134,12 @@ describe("core dep range ↔ the core's version", () => {
     expect(missingExports(["./link"], v1421)).toEqual(["./link"]);
     expect(missingExports(["./link"], { ...v1421, "./link": {} })).toEqual([]);
     expect(missingExports(["./link"], "./dist/index.js")).toEqual(["./link"]);
+    expect(missingExports(["./link"], [v1421])).toEqual(["./link"]);
+    // npm's own output for 1.77.0: npm 10 prints the field alone, npm 12 inside an array of one.
+    for (const npm of ["npm-10", "npm-12"]) {
+      const printed = readJson(resolve(REPO, `test/fixtures/npm-json/view-exports.${npm}.txt`));
+      expect(missingExports(["./link", "./none"], printed), npm).toEqual(["./none"]);
+    }
     expect(rangeMinimum("^1.43.0")).toBe("1.43.0");
     expect(() => rangeMinimum(">=1 <2")).toThrow();
   });

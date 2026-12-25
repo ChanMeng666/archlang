@@ -44,6 +44,7 @@
  * Every length is whole micrometres on the Scene3D's axes; heights are on its z (above the lowest storey's floor;
  * ±0 is the drawing's). A position comes from the shape (an edge's stretch, a declared line), never from a box.
  */
+import { movedTops } from "../mesh/build.js";
 import { MAX_VIEW_LOOKS } from "../section/draw.js";
 import type { Level, Pt, Roof, RoofDatumSource, RoofEdge, RoofWindow, Scene3D, Um } from "../scene3d/types.js";
 import { roundUm } from "../units.js";
@@ -357,6 +358,7 @@ function hidersOf(scene: Scene3D, slots: readonly RoofSlot[]): Hider[] {
       });
     });
   });
+  const moved = movedTops(scene);
   for (const level of scene.levels)
     for (const w of level.walls) {
       if (!w.heightAuthored) continue;
@@ -371,7 +373,7 @@ function hidersOf(scene: Scene3D, slots: readonly RoofSlot[]): Hider[] {
           thickness: w.thickness,
           // A hole's inside is the wall's outside: the wall lies on the other side of its edges.
           solid: rings.map((r, i) => (i === 0 ? insideOf(r) : (-insideOf(r) as 1 | -1))),
-          height: { gx: 0, gy: 0, c: level.elevation + w.height },
+          height: { gx: 0, gy: 0, c: level.elevation + (moved.get(w) ?? w.height) },
           box: boxOf(rings),
         });
       }

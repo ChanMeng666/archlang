@@ -23,6 +23,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { posix, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { npmPrinted, packedList } from "./helpers/npm-pack.js";
 
 interface PackEntry {
   path: string;
@@ -39,13 +40,30 @@ function packedFiles(): PackEntry[] {
     shell: process.platform === "win32",
   });
   if (r.status !== 0) throw new Error(`npm pack --dry-run failed (${r.status}):\n${r.stderr}`);
-  const out = JSON.parse(r.stdout) as Array<{ name: string; files: PackEntry[] }>;
+  const out = packedList<{ name: string; files: PackEntry[] }>(r.stdout);
   expect(out).toHaveLength(1); // the root package only, never a workspace
   const [pkg] = out;
   if (pkg === undefined) throw new Error("npm pack --dry-run --json listed no package");
   expect(pkg.name).toBe("@chanmeng666/archlang");
   return pkg.files;
 }
+
+describe("npm pack --json, in either shape npm prints", () => {
+  it("reads npm 10's array and npm 12's object, as each printed them, as the same list", () => {
+    for (const [file, ids] of [
+      ["pack-one", ["@scope/a@1.0.0"]],
+      ["pack-two", ["@scope/a@1.0.0", "b@1.0.0"]],
+    ] as const) {
+      const ten = packedList<{ id: string }>(npmPrinted(`${file}.npm-10`));
+      expect(ten.map((p) => p.id)).toEqual(ids);
+      expect(packedList(npmPrinted(`${file}.npm-12`))).toEqual(ten);
+    }
+  });
+
+  it("keeps an empty answer visible to the count", () => {
+    for (const none of ["[]", "{}"]) expect(packedList(none)).toHaveLength(0);
+  });
+});
 
 describe("npm tarball (npm pack --dry-run)", () => {
   const files = packedFiles();

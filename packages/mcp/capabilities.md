@@ -49,7 +49,7 @@ The hosted server (https://mcp.archlang.uk/mcp) adds:
 ## Export formats
 
 - `svg`: no dependency
-- `dxf`: CLI, library (`toDxf()`) or playground download, no dependency
+- `dxf`: CLI, library (`toDxf()`), playground download, or a hosted download URL (the hosted server's `link` returns it as `dxf.url`; the npm server's does not), no dependency
 - `txt`: no dependency
 - `json`: no dependency
 - `pdf`: vector PDF from the CLI or Node.js library (`toPdf()`) needs the optional `pdfkit`. The playground download embeds a raster image.
