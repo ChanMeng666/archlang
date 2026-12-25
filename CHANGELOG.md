@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tooling: the merge train (`scripts/merge-train.mjs`, card TR1) reads GitHub again, up to three more times, when a read fails with a 5xx or a timeout; a write is sent once. `--land --wait` prints a line when what it waits for changes and otherwise one in ten polls. A `withdrawn <sha>` comment takes a `reviewed <sha>` back: that commit then neither boards nor lands, a later head needs its own `reviewed`, and the comments are read again just before the merge. A CI run GitHub links to no pull request is named as that instead of "no CI run yet", and still refused.
 - Tooling: the re-review focus of `sync:main` and the train lists a module one side deleted or renamed that the other still imports, marked `[deleted]` (card TP1b).
 - The hosted MCP viewer waits up to ten minutes, not one, for the host to answer a download, so a confirmation you leave open is no longer reported as "No answer". Where the page has no Web Crypto (a frame on a plain `http:` address) it computes SHA-256 itself: a file is still named for its own bytes, and the call's source can still be confirmed and copied. A drawing that carries a comment or a processing instruction, which the compiler never writes, is shown but not offered as a file (card RM9.166).
+- `tools/editor-host`: when the second process of the handoff example ends well but prints nothing, or nothing that can be read, `handTo()` answers `unknown` (`no-answer`) like every other silence. It threw (card RM9.433).
 
 ### Added
 

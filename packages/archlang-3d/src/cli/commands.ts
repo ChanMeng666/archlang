@@ -104,7 +104,9 @@ export function doorPose(v: string | true | undefined): DoorPose {
 /** The same one-based ordinal for a replay and a GLB, independent of the plan's level numbers. */
 export function parseStorey(value: string | true | undefined): ReplayView {
   if (value === "all") return value;
-  if (typeof value === "string" && /^[1-9]\d*$/.test(value)) return Number(value);
+  // Past the safe integers a number is no longer the one typed, and past 1e308 it is Infinity.
+  if (typeof value === "string" && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)))
+    return Number(value);
   throw new Usage("--storey takes a storey number (1 = the lowest) or all");
 }
 
