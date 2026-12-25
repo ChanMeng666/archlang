@@ -77,14 +77,20 @@ export function doubleSpan(
 export interface NarrowerLeaf {
   /** Its own clear width, by the allowance its edge gives up. */
   clear: number;
-  /** Does a point of the doorway stand in it? The shared jamb counts as its. */
-  holds(p: Point): boolean;
+  /** Does furniture leave only this leaf to walk through? `spots` are the places inside the doorway a
+   *  body of radius `bodyRadius` can stand on one side of it. */
+  isLeft(spots: readonly Point[], bodyRadius: number): boolean;
 }
 
 /**
  * The narrower leaf of a pair whose two widths differ: an edge's clear width is the wider leaf's, so
  * where furniture leaves only this one to walk through the walk reads this one's (card RM9.519).
  * `undefined` for an edge that is no pair, and for equal leaves.
+ *
+ * It is the one left when a body can stand before it and what is left of the wider leaf is less than
+ * its clear width. A body that stands somewhere has its radius free on both sides, so each unbroken
+ * run of spots before the wider leaf leaves that leaf open from a radius short of the run to a radius
+ * past it, inside the leaf.
  */
 export function narrowerLeaf(
   e: Pick<AccessEdge, "doorId" | "leaves" | "estimatedClearWidth">,
@@ -93,13 +99,28 @@ export function narrowerLeaf(
   const [a, b] = (e.leaves ?? []).map((id) => byId.get(id));
   if (!a || !b || a.width === b.width) return undefined;
   const [wide, narrow] = a.width > b.width ? [a, b] : [b, a];
-  const dx = narrow.at.x - wide.at.x;
-  const dy = narrow.at.y - wide.at.y;
-  // The leaves meet end to end, so the jamb is half the wider leaf along from its centre.
-  const jamb = (Math.hypot(dx, dy) * wide.width) / 2;
+  const dx = wide.at.x - narrow.at.x;
+  const dy = wide.at.y - narrow.at.y;
+  const len = Math.hypot(dx, dy);
+  const clear = Math.max(0, narrow.width - (wide.width - e.estimatedClearWidth));
+  // Millimetres from the jamb the leaves share into the wider leaf; the narrower one is below zero.
+  const into = (p: Point): number => ((p.x - narrow.at.x) * dx + (p.y - narrow.at.y) * dy) / len - narrow.width / 2;
   return {
-    clear: Math.max(0, narrow.width - (wide.width - e.estimatedClearWidth)),
-    holds: (p) => (p.x - wide.at.x) * dx + (p.y - wide.at.y) * dy >= jamb - VERTEX_EPS * Math.hypot(dx, dy),
+    clear,
+    isLeft: (spots, bodyRadius) => {
+      const along = spots.map(into).sort((p, q) => p - q);
+      if (!(along[0]! <= VERTEX_EPS)) return false;
+      let widest = 0;
+      let from: number | undefined;
+      let last = 0;
+      for (const p of along) {
+        if (p <= VERTEX_EPS) continue;
+        if (from === undefined || p - last > bodyRadius) from = p;
+        last = p;
+        widest = Math.max(widest, Math.min(wide.width, p + bodyRadius) - Math.max(0, from - bodyRadius));
+      }
+      return widest < clear;
+    },
   };
 }
 

@@ -40,6 +40,11 @@ const plan = (f: Frame, front: string, inner: string, extra = ""): string => `pl
   ${inner}
   ${extra}
 }`;
+/** `src` with both rooms written as polygons of the same corners. */
+const asPolygons = (f: Frame, src: string): string =>
+  src
+    .replace(box(f, 0, 0, W, 4000), `polygon ${pts(f, [0, 0], [W, 0], [W, 4000], [0, 4000])}`)
+    .replace(box(f, 0, 4000, W, 4000), `polygon ${pts(f, [0, 4000], [W, 4000], [W, 8000], [0, 8000])}`);
 const FRONT = (f: Frame) => door(f, "f", "shell", 0, 4000, [2000]);
 const widthOf = (src: string, room: string): number | undefined => {
   expect(lint(src).filter((d) => d.severity === "error")).toEqual([]);
@@ -71,7 +76,9 @@ for (const f of FRAMES)
           `room id=hall ${poly}`,
         );
       for (const x of [3700, 4700]) expect(widthOf(at(x, 1600), "hall")).toBe(940);
-      expect(widthOf(at(3500, 3000), "hall")).toBeUndefined();
+      // Covered jamb to jamb: the floor just past a jamb is no way through it, however little the shelf overhangs.
+      for (const over of [100, 500])
+        expect(widthOf(at(4000 - over, 2000 + 2 * over), "hall"), `${over}`).toBeUndefined();
     });
 
     it("a glazed sliding door opens one panel at a time, so its middle still decides", () => {
@@ -105,10 +112,47 @@ for (const f of FRAMES)
 
     it("an unequal front pair reads the leaf furniture leaves", () => {
       const pair = door(f, "f", "shell", 0, 4000, [1000, 700]);
-      const at = (extra: string) => plan(f, pair, inner, extra);
-      expect(widthOf(at(""), "hall")).toBe(940);
-      expect(widthOf(at(shelf(f, 3700, 150, 1300, 600)), "hall")).toBe(640);
-      expect(widthOf(at(shelf(f, 5000, 150, 900, 600)), "hall")).toBe(940);
+      for (const hall of [(src: string) => src, (src: string) => asPolygons(f, src)]) {
+        const at = (extra: string) => hall(plan(f, pair, inner, extra));
+        expect(widthOf(at(""), "hall")).toBe(940);
+        // 0, 300 and 500 mm of the wider leaf left: each less than the narrower one's 640.
+        for (const w of [1300, 1000, 800]) expect(widthOf(at(shelf(f, 3700, 150, w, 600)), "hall"), `${w}`).toBe(640);
+        expect(widthOf(at(shelf(f, 5000, 150, 900, 600)), "hall")).toBe(940);
+      }
+    });
+
+    it("an unequal pair whose wider leaf is part covered reads the narrower where that is the wider way", () => {
+      const pair = door(f, "n", "mid", 4000, 2000, [1000, 700]);
+      for (const polygons of [false, true]) {
+        const at = (w: number): string => {
+          const src = plan(f, FRONT(f), pair, shelf(f, 1700, 3350, w, 600));
+          return polygons ? asPolygons(f, src) : src;
+        };
+        for (const w of [1000, 800]) expect(widthOf(at(w), "back"), `${polygons} ${w}`).toBe(640);
+        // 800 mm of the wider leaf left is more than the narrower one's 640.
+        expect(widthOf(at(500), "back"), `${polygons}`).toBe(940);
+      }
+    });
+
+    it("a double door between two polygon rooms, covered jamb to jamb, is sealed", () => {
+      const src = asPolygons(f, plan(f, FRONT(f), inner, shelf(f, 1900, 3350, 2200, 600)));
+      expect(widthOf(src, "back")).toBeUndefined();
+      expect(narrow(src)).toHaveLength(1);
+    });
+
+    it("`W_ROOM_NO_CLEAR_PATH` enters a double door by the leaf the walk does", () => {
+      const src = (x: number, w: number): string => `plan "One" {
+  units mm
+  wall id=shell exterior thickness 200 { ${pts(f, [0, 0], [W, 0], [W, 4000], [0, 4000])} close }
+  room id=hall polygon ${pts(f, [0, 0], [W, 0], [W, 4000], [0, 4000])} label "Hall" uses hall
+  ${FRONT(f)}
+  ${shelf(f, x, 50, w, 600)}
+}`;
+      const sealed = (s: string) => lint(s).filter((d) => d.code === "W_ROOM_NO_CLEAR_PATH");
+      expect(widthOf(src(3700, 1700), "hall")).toBe(940);
+      expect(sealed(src(3700, 1700))).toEqual([]);
+      expect(widthOf(src(3500, 3000), "hall")).toBeUndefined();
+      expect(sealed(src(3500, 3000))).toHaveLength(1);
     });
   });
 

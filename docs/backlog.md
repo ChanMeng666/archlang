@@ -1347,7 +1347,7 @@ imported outside their modules (grep re-run).
 Recorded with reasons in ADR 0022; none was built this round.
 
 - **Egress facts** (an opt-in `describe --facts egress`): room dominators, a door-disjoint second
-  route, max-flow door capacity (which would also settle 6.11's double door), the capacity left
+  route, max-flow door capacity (6.11 settled the clear width only), the capacity left
   when any single exit fails (a minimum cut), exit separation.
 - **A daylight-ratio fact**: glazing over floor area from the height datum already authored.
 - **Roof ridges from the straight skeleton**: exact on ½ℤ for an integer rectilinear outline,
