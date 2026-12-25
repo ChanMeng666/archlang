@@ -312,7 +312,7 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/city-apartment.arch",
   ],
   [
-    "95042c997c82717fa2ae9ad664ae9828b228ed71b867c83020307824a40f91f4", // RM9.438: example source edited (was 330b8458). RM9.299: dishwasher, fridge redrawn (was 008ddfd0). RM9.299: bunk_bed and crib redrawn (was bb73aa8a); RM9.299: the bicycle redrawn (was 310ea148); net room stamps and basis note (was 3ba4f14f); SR7.1a: `dims auto rooms`, with the street-side dims kept by hand; garden pieces moved clear of the chains (was 2dc4b6ac); SR7.37 (was 62335792; label mask); SR2: new showcase file, measured on this tree
+    "8c0e12f9e2d95bfc2a69268269a462c98914923ab88b679e24850d123b8d7fe1", // RM9.519: a double door is walked by its free leaf, five `circulation` values (was 95042c99). RM9.438: example source edited (was 330b8458). RM9.299: dishwasher, fridge redrawn (was 008ddfd0). RM9.299: bunk_bed and crib redrawn (was bb73aa8a); RM9.299: the bicycle redrawn (was 310ea148); net room stamps and basis note (was 3ba4f14f); SR7.1a: `dims auto rooms`, with the street-side dims kept by hand; garden pieces moved clear of the chains (was 2dc4b6ac); SR7.37 (was 62335792; label mask); SR2: new showcase file, measured on this tree
     "6955f30689fa218ab323425f2f23ff44f13d8bcba124ef4b1676168aeb7c5050", // RM9.438: example source edited (was 17fe4162). SR7.1a: `dims auto rooms`, with the street-side dims kept by hand; garden pieces moved clear of the chains (was 7f35ef86)
     "examples/showcase/courtyard-home.arch",
   ],

@@ -79,7 +79,7 @@ const pins = [
   // RM9.299: dishwasher, fridge redrawn (was 008ddfd0)
   // RM9.299: the bicycle redrawn (was 310ea148)
   // RM9.299: bunk_bed and crib redrawn (was bb73aa8a)
-  ["examples/showcase/courtyard-home.arch", "95042c997c82717fa2ae9ad664ae9828b228ed71b867c83020307824a40f91f4"], // RM9.438: example source edited (was 330b8458)
+  ["examples/showcase/courtyard-home.arch", "8c0e12f9e2d95bfc2a69268269a462c98914923ab88b679e24850d123b8d7fe1"], // RM9.519: a double door is walked by its free leaf, five `circulation` values (was 95042c99). RM9.438: example source edited (was 330b8458)
   // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 91c3a002)
   ["examples/showcase/drafting-sheets.arch", "b30109efca34fac918ac34df42c611f005c8ebb42093fc46f2c004d83b57631a"],
   [
