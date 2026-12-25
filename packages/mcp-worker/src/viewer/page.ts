@@ -198,7 +198,9 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   let pendingCall: string | undefined;
   let currentCall: string | undefined;
   // Cancellation and partial input clear the drawing, but an id for the old input can still arrive.
-  let anonymousInput: "waiting" | "answered" | undefined;
+  // "refused": a result with no hash came, a refusal of this input or a late one of an earlier call.
+  // "doubted": then an id came, so either this input still gets its result or the next call has begun.
+  let anonymousInput: "waiting" | "answered" | "refused" | "doubted" | undefined;
 
   /** The drawing on show, as a file: the compiler's text, ready once its hash is known (or cannot be). */
   let drawing: { text: string; level?: number; hash?: string; ready: boolean } | undefined;
@@ -340,9 +342,18 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     }
     const pairing = await session.pair(payload ?? {});
     if (at !== epoch || !pairing.current) return; // a call started or ended while the hash was computed
-    // Two inputs get an answer but never a paired one. A foreign result
-    // (wrong hash, level or format) must still leave the real input waiting.
-    if (anonymousInput && (pairing.ok || pairing.why === "two-inputs")) anonymousInput = "answered";
+    // Every result of the tool carries a hash of its input; a call refused before the tool ran (a rate
+    // limit) has none, so nothing says which call it answers: the input is kept, only no longer sure to
+    // get a result (`context` below). Two inputs get an answer but never a paired one. A foreign result
+    // (another input's hash, a wrong level or format) must still leave the real input waiting.
+    const signed = typeof payload?.source_hash === "string" || typeof payload?.plan_json_hash === "string";
+    if (signed && (pairing.ok || pairing.why === "two-inputs")) {
+      // The input was not refused after all, so the id that came since was its own late one, not the next call's.
+      if (anonymousInput === "doubted") {
+        pendingCall = undefined;
+        anonymousInput = undefined;
+      } else if (anonymousInput) anonymousInput = "answered";
+    } else if (!signed && anonymousInput === "waiting") anonymousInput = "refused";
     const input = pairing.ok ? pairing.input : undefined;
     const notOffered = (w: Unpaired) =>
       w === "two-inputs" && payload?.ok === false
@@ -869,12 +880,16 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
       lastCallId = id;
       // A late id can follow a previous named call, or arrive after the anonymous
       // input was interrupted. Never clear an input still pairing or lend its id to the next one.
-      const ambiguous = anonymousInput === "waiting" || (first && anonymousInput === "answered");
-      anonymousInput = undefined;
+      const ambiguous =
+        anonymousInput === "waiting" || (first && (anonymousInput === "answered" || anonymousInput === "refused"));
+      // After a refusal the id may be the next call's, or this input's own if the refusal was another
+      // call's: the display starts over, and the input stays until its result or the next input comes.
+      const refused = anonymousInput === "refused";
+      anonymousInput = refused && !ambiguous ? "doubted" : undefined;
       if (ambiguous) return;
       if (!first) {
         reset("Waiting for a compile result.");
-        session.clear();
+        if (!refused) session.clear();
       }
       // Never coerce host objects or let a string add prose to the note or the copied request.
       if (typeof id === "string" && /^[\w.:-]{1,128}$/.test(id)) pendingCall = id;

@@ -10,6 +10,7 @@
  * happens to render in a different panel.
  */
 import { escapeHtml } from "./escape.js";
+import { proseHtml, prosePlain } from "./prose.js";
 import type { Diagnostic } from "archlang";
 import { applicableFix } from "./diagnostics-panel.js";
 
@@ -61,10 +62,10 @@ export function renderLint(
         // best-ranked one, which is the one `arch fix` would take, and only when it would apply it.
         const best = applicableFix(d);
         const apply = best
-          ? `<button class="diag-apply" type="button" data-i="${i}" title="${escapeHtml(best.title)}">Apply fix</button>`
+          ? `<button class="diag-apply" type="button" data-i="${i}" title="${escapeHtml(prosePlain(best.title))}">Apply fix</button>`
           : "";
-        const hint = d.hints?.length ? `<span class="hint">${escapeHtml(d.hints[0])}</span>` : "";
-        return `<div class="lintrow" data-i="${i}"><code>${d.code}</code> ${escapeHtml(d.message)}${hint}${apply}</div>`;
+        const hint = d.hints?.length ? `<span class="hint">${proseHtml(d.hints[0]!)}</span>` : "";
+        return `<div class="lintrow" data-i="${i}"><code>${d.code}</code> ${proseHtml(d.message)}${hint}${apply}</div>`;
       })
       .join("");
   return lintDiags;
