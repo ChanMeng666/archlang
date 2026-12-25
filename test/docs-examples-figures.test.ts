@@ -62,11 +62,17 @@
  *
  * ## What is still NOT gated
  *
- * Footprints ("a 10 × 8 m footprint"), zone subtotals, per-level figures, fixture-family
- * counts and every dimension quoted in running prose. They sit where a number can be a
+ * Footprints ("a 10 × 8 m footprint"), per-level figures and every dimension quoted in
+ * running prose. They sit where a number can be a
  * counterfactual ("its box would claim 168") or a worked example ("halve that to 1:100"),
  * and a gate that fires on prose is one that gets widened until it stops firing at all.
  * They stay a review item.
+ *
+ * ## 4. The counts a reader found stale (card RM9.542)
+ *
+ * Zone subtotals written `name (N rooms, A m²)`, the furnished flat's pieces and families, the
+ * garden house's surfaces and kinds (this page and `docs/language-reference.md`), the studio and
+ * relational excerpts of `docs/analysis.md`, and the exit codes `docs-site/agents.md` and `llms.txt` list.
  *
  * A multi-storey plan's headline figures are its LEVEL 1 figures, which is what
  * `describe()` returns and what the live widget draws — the page says so in its preamble.
@@ -74,7 +80,9 @@
 
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
+import { OUTDOOR_KINDS } from "../src/ast.js";
 import { compile, describe as describePlan, lint } from "../src/index.js";
+import { buildManifest } from "../src/manifest.js";
 
 const PAGE = "docs-site/examples.md";
 
@@ -187,6 +195,12 @@ const WORD_NUMBERS: Record<string, number> = {
   eight: 8,
   nine: 9,
   ten: 10,
+  eleven: 11,
+  twelve: 12,
+  thirteen: 13,
+  fourteen: 14,
+  fifteen: 15,
+  sixteen: 16,
 };
 /**
  * "three" / "3" → 3. The alternation below is built FROM {@link WORD_NUMBERS}, so a word
@@ -347,4 +361,89 @@ suite("docs-site/examples.md quotes figures the compiler agrees with", () => {
     expect(checked, "the tool-state parser matched nothing — the page's phrasings have changed").toBeGreaterThan(4);
     expect(wrong.join("\n")).toBe("");
   }, 60_000);
+});
+
+suite("figures quoted beside the headline ones (card RM9.542)", () => {
+  /** A document with its line breaks folded, so a sentence that wraps is one string. */
+  const flat = (file: string) => readFileSync(file, "utf8").replace(/\s+/g, " ");
+  /** The one match of `re` in `text`; a sentence that was reworded fails here instead of being skipped. */
+  const only = (text: string, re: RegExp): RegExpMatchArray => {
+    const all = [...text.matchAll(re)];
+    expect(all.length, `${re} should match once`).toBe(1);
+    return all[0]!;
+  };
+  const section = (example: string) => {
+    const sec = sections().find((s) => s.example === example);
+    expect(sec, `${PAGE} has a section on ${example}`).toBeDefined();
+    return sec!.body.replace(/\s+/g, " ");
+  };
+
+  it("a zone quoted as `name (N rooms, A m²)` has those rooms and that area", () => {
+    const said: string[] = [];
+    const actual: string[] = [];
+    for (const sec of sections()) {
+      for (const m of sec.body.replace(/\s+/g, " ").matchAll(/([a-z]+) \((\d+) rooms?, ([\d.]+) m²\)/g)) {
+        said.push(`${sec.example} ${m[1]}: ${m[2]} rooms, ${m[3]} m²`);
+        const zone = facts(sec.example).zones?.find((z) => z.path === m[1]);
+        actual.push(`${sec.example} ${m[1]}: ${zone?.room_count} rooms, ${zone?.floor_area_m2} m²`);
+      }
+    }
+    expect(said.length).toBeGreaterThanOrEqual(3);
+    expect(said).toEqual(actual);
+  });
+
+  it("the furnished flat has the pieces and families the page counts", () => {
+    const m = only(section("furnished-flat"), /\*\*(\d+) pieces across (\d+) of the \d+ catalogued/g);
+    const { furniture } = facts("furnished-flat");
+    expect([Number(m[1]), Number(m[2])]).toEqual([furniture.length, new Set(furniture.map((f) => f.category)).size]);
+  });
+
+  it("the garden house has the surfaces and kinds both pages count, on all its storeys", () => {
+    const d = facts("garden-house");
+    const surfaces = (d.levels ?? []).flatMap((l) => l.outdoor ?? []);
+    const actual = [surfaces.length, new Set(surfaces.map((o) => o.kind)).size, OUTDOOR_KINDS.length];
+    const page = only(section("garden-house"), /(\w+) \[`outdoor`\]\([^)]*\) surfaces cover (\w+) of the (\w+) kinds/g);
+    const reference = only(
+      flat("docs/language-reference.md"),
+      /garden-house\.arch` is the worked example: (\w+) surfaces across (\w+) of the (\w+) kinds/g,
+    );
+    expect(page.slice(1).map(countOf)).toEqual(actual);
+    expect(reference.slice(1).map(countOf)).toEqual(actual);
+  });
+
+  it("the studio excerpts in docs/analysis.md are describe()'s own rows", () => {
+    const md = readFileSync("docs/analysis.md", "utf8");
+    const d = facts("studio");
+    const at = md.indexOf('"circulation": {\n  "entranceId": "d_main"');
+    expect(at, "the circulation excerpt").toBeGreaterThan(-1);
+    const quoted = JSON.parse(`{${md.slice(at, md.indexOf("\n```", at))}}`).circulation;
+    const { rooms, routes, ...head } = d.circulation!;
+    expect({ ...head, rooms: expect.any(Array), routes: expect.any(Array) }).toEqual(quoted);
+    expect(quoted.rooms.length).toBeGreaterThan(0);
+    for (const row of quoted.rooms) expect(rooms).toContainEqual(row);
+    expect(quoted.routes).toEqual(routes);
+
+    const windowRow = only(md, /"windows": \[\n\s*(\{ "id": "window_1", "room": "r_living"[^\n]*\})\n/g);
+    expect(d.windows).toContainEqual(JSON.parse(windowRow[1]!));
+  });
+
+  it("the `depends:` line in docs/analysis.md counts relational.arch as describe() does", () => {
+    const m = only(
+      flat("docs/analysis.md"),
+      /depends: (\d+) of (\d+) element\(s\) depend on [^`;]*; (\d+) derived wall\(s\)/g,
+    );
+    const { depends } = describePlan(sourceOf("relational"), { facts: ["depends"] });
+    const { elements, derived_walls: walls } = depends!;
+    const dependent = elements.filter((e) => e.on.length + e.params.length + e.axes.length > 0 || e.hostWallId);
+    expect(m.slice(1).map(Number)).toEqual([dependent.length, elements.length, walls.length]);
+  });
+
+  it.each([
+    ["docs-site/agents.md", /deterministic exit codes: (.*?) Every JSON diagnostic/g],
+    ["llms.txt", /Exit codes: (.*?) Misuse is loud/g],
+  ])("%s lists every exit code the CLI declares", (file, sentence) => {
+    const m = only(flat(file), sentence);
+    const listed = [...m[1]!.matchAll(/`(\d)`/g)].map((c) => c[1]!).sort();
+    expect(listed).toEqual(Object.keys(buildManifest("0.0.0").exitCodes).sort());
+  });
 });

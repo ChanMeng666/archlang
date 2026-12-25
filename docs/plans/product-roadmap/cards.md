@@ -5572,7 +5572,7 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 6. `docs-site/examples.md:593-594` 图书馆：公共区 10 间 973.06 m²，员工区 2 间 197.5 m²。
 7. 花园住宅的地面：15 块，11 种里的 9 种（`docs/language-reference.md:3709`、`docs-site/examples.md:208-209`）。
 8. `docs/analysis.md:1208` 应为 25 of 27；`docs-site/examples.md:357` 应为 41 件家具。
-9. `docs-site/agents.md:139-140` 缺退出码 4（源码已变，重读再改）。
+9. `docs-site/agents.md:139-140` 与 `llms.txt:123-124` 缺退出码 4（源码已变，重读再改）。`skills/`、`plugins/`、`llms-full.txt` 与 `scripts/gen-llms-full.ts:128` 也漏了它，等 Claude 目录申诉结束后一起改，记在这里。
 
 **验收。** 每处用当前 `main` 的命令行重跑一次再写。能从真源取的数字加一条守卫测试，免得再过时；不为每个数字造新机制。
 

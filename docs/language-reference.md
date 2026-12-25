@@ -1940,11 +1940,7 @@ draws them.
 
 **What declines rather than guesses.** `furniture … against wall <id>` on an arc segment
 raises [`E_FURN_AGAINST`](error-codes.md): a curve has no single back direction, so place
-the piece with `at (x,y)` and an explicit `rotate`. An arc edge inside a `room polygon`
-ring is not supported and says so at parse time — no release is promised for it; it is
-tracked in the backlog (`docs/backlog.md` in the
-repository). Use a [circular room](#circular-rooms-v124), or a curved wall with a
-straight-edged room behind it.
+the piece with `at (x,y)` and an explicit `rotate`.
 
 ### Circular rooms (v1.24)
 
@@ -2790,9 +2786,10 @@ the same pass as furniture, under the wall poché.
 
 The geometric half is a **fixed drafting convention, not a search for the nearest door** —
 it is the same answer in the renderer and in the analysis layer, on every storey, whatever
-else the plan contains. A flight genuinely approached from the north or the west therefore
-draws its arrow the wrong way round in v1; swap the footprint's authored coordinates, or
-wait for the `entry <edge>` clause a later release can add without changing this default.
+else the plan contains. For a rising flight entered from the north or the west, draw it at
+`(0,0)` in a [`component`](#components) and `place` it mirrored: `mirror y` for a portrait
+footprint (entered from the north; the `place`'s `at` is then its bottom-left corner),
+`mirror x` for a landscape one (entered from the west; `at` is its top-right corner).
 Inside a `place`d component the rule is read in the component's own frame and carried by
 the `rotate`/`mirror`, so a turned or mirrored run is entered from the image of the end it
 was authored with, and a mirrored stair's break line is drawn mirrored.
@@ -3713,7 +3710,7 @@ With `legend`, each ground material used adds a row with a real swatch, beside t
 materials. Inside a `component` both spellings are allowed and transform exactly — a placed
 wing may carry its own terrace, and under `mirror` the rail edges and the side of its `steps` move with it.
 
-`examples/garden-house.arch` is the worked example: twelve surfaces across eight of the nine
+`examples/garden-house.arch` is the worked example: fifteen surfaces across nine of the eleven
 kinds, on a sheet, with the fixtures and the fence below.
 
 ```arch
