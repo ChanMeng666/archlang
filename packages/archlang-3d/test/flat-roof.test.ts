@@ -400,6 +400,24 @@ describe("a flat roof lies on what carries it", () => {
     expect(rows(low.mesh, "roof-flat-height")).toMatchObject([
       { value: { bottom: 2500, no_chimney: { wall: "porch", reason } } },
     ]);
+    // Drawn further out, a strip of its own brick on the house's face closes the ring. It is the same annexe.
+    for (const x0 of [7440, 7441, 7500]) {
+      const out = built(site("height 2200", porch(2500).replaceAll("(7400,", `(${x0},`)));
+      expect(span(out.mesh, "L1/roof:roof"), String(x0)).toEqual([2500, 2650]);
+      expect(rows(out.mesh, "roof-opened-for-chimney"), String(x0)).toEqual([]);
+      expect(rows(out.mesh, "roof-flat-height"), String(x0)).toMatchObject([
+        { value: { bottom: 2500, no_chimney: { wall: "porch", reason } } },
+      ]);
+    }
+    // A second one behind the first is no chimney either, whichever way the first is closed.
+    for (const x0 of [7400, 7500]) {
+      const store = porch(2300, 11400).replace("id=porch", "id=store").replaceAll("(7400,", "(9400,");
+      const cover = "roof polygon (9500,1000) (11600,1000) (11600,4000) (9500,4000)";
+      const first = porch(2300).replaceAll("(7400,", `(${x0},`);
+      const behind = built(site("", `${first}\n${store}\n${cover}`));
+      expect(span(behind.mesh, "L1/roof:roof_1"), String(x0)).toEqual([2300, 2450]);
+      expect(rows(behind.mesh, "roof-chimney-closed"), String(x0)).toEqual([]);
+    }
     // A chimney in the inner corner is one: the slab lies on the house.
     const corner = `wall id=ch partition thickness 120 height 4200 { (600,600) (1200,600) (1200,1100) (600,1100) close }`;
     const inner = built(site("height 2200", corner));
