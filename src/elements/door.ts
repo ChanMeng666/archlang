@@ -55,7 +55,6 @@ import {
   doorOpenRangeFix,
   emitOpening,
   fixesFrom,
-  offWallFix,
   openingWidthFix,
   ownStatement,
 } from "../fix-producers.js";
@@ -72,7 +71,7 @@ import { idAfterKind, kindClause, missingClause, parseIdWithSpan, readClauses } 
 import { noteSnap, noteSquare } from "../ir/silent-accepts.js";
 import { fmtMessage } from "../num-format.js";
 import { landingClause, landingNote, settleLanding } from "./door-landing.js";
-import { reprint } from "./reprint.js";
+import { offWallHelp, reprint } from "./reprint.js";
 import { pushAll } from "../many.js";
 
 /**
@@ -593,16 +592,7 @@ export const door: ElementDef = {
           code: "W_DOOR_OFF_WALL",
           span: n.span,
           relatedSpans: note ? [note] : undefined,
-          ...fixesFrom(
-            reprint(
-              ctx,
-              n,
-              "off",
-              `${at.x},${at.y}`,
-              () => (ownStatement(ctx) ? offWallFix("door", n, at, ctx.walls) : null),
-              ctx.walls,
-            ),
-          ),
+          ...offWallHelp("door", ctx, n, at),
         });
       }
     }
@@ -685,9 +675,9 @@ export const door: ElementDef = {
         span: n.span,
         hints: [`Use a fraction in [0,1] — \`open ${clamped}\` is the nearest legal value.`],
         ...fixesFrom(
-          reprint(ctx, n, "open", `open:${clamped}`, () =>
-            ownStatement(ctx, [n.open]) ? doorOpenRangeFix(n, clamped) : null,
-          ),
+          ownStatement(ctx, [n.open])
+            ? reprint(ctx, n, "open", `open:${clamped}`, () => doorOpenRangeFix(n, clamped))
+            : null,
         ),
       });
     }

@@ -9,7 +9,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { compile, type Diagnostic } from "../src/index.js";
+import { compile, type Diagnostic, makeVirtualWorld } from "../src/index.js";
 import { storeySharedStatements } from "../src/ir/shared-statements.js";
 import { parse } from "../src/parser.js";
 import { runArch } from "./helpers/cli.js";
@@ -52,6 +52,23 @@ describe("the off-wall fix is withheld from a statement that cannot hold one con
       window("(1000, 400)"),
       "level 1 { Unit(1) }",
       "level 2 { Unit(1) }",
+    ),
+    "a one-turn loop inside a component called twice": unit(
+      `for i in 0..1 { ${window("(1000, 400)")} }`,
+      "Unit(1)",
+      "Unit(2)",
+    ),
+    "a component inside a component called twice, on one storey": plan(
+      `component In() { ${window("(1000, 400)")} }`,
+      `component Out() { ${RING} In() }`,
+      "level 1 { place Out() as a at (0,0) place Out() as b at (20000,0) }",
+      `level 2 { ${RING} }`,
+    ),
+    "a statement beside two levels": plan(
+      RING,
+      window("(1000, 400)"),
+      "level 1 { column at (2000,2000) size 200x200 }",
+      "level 2 { column at (2000,2000) size 200x200 }",
     ),
     "one element, its position a name": plan(RING, "let X = 1500", window("(X, 400)")),
     "one element, one coordinate a sum": plan(RING, window("(1500, 200 + 200)")),
@@ -103,6 +120,12 @@ describe("the off-wall fix one element from literals had is byte-identical", () 
       "W_WINDOW_OFF_WALL",
       "window on w at 5.769% width 900",
     ],
+    // A statement beside one `level` block is drawn once.
+    [
+      plan(RING, "window at (1500, 400) width 900", "level 1 { column at (2000,2000) size 200x200 }"),
+      "W_WINDOW_OFF_WALL",
+      "window on w at 5.769% width 900",
+    ],
     // Another storey draws other statements only.
     [
       unit("window at (1500, 400) width 900", "level 1 { Unit(1) }", `level 2 { ${RING} }`),
@@ -148,6 +171,81 @@ describe("the other compile-stage fixes that write a computed value", () => {
     const body = src.slice(src.indexOf("{") + 1, src.lastIndexOf("}")).replace(/^\s*units mm\s*$/m, "");
     const twice = `plan "P" {\n  component U() {${body}}\n  place U() as a at (0,0)\n  place U() as b at (50000,0)\n}\n`;
     expect(texts(twice, "E_OPENING_NIB")).toEqual([]);
+  });
+});
+
+describe("components of imported files", () => {
+  const W = `${RING}\n  window at (1500, 400) width 900`;
+  const UNIT = `component Unit() {\n  ${W}\n  }`;
+  const files = makeVirtualWorld({
+    "flat.arch": plan(`component W() {\n  ${W}\n  }`, "W()"),
+    "m.arch": plan(UNIT),
+  });
+  const fixes = (src: string): number[] => {
+    const ds = compile(src, { world: files, noCache: true }).diagnostics.filter((d) => d.code === "W_WINDOW_OFF_WALL");
+    return ds.map((d) => d.fixes?.length ?? 0);
+  };
+  const imports = (head: string, ...body: string[]): string => `plan "P" {\n  ${head}\n  ${body.join("\n  ")}\n}\n`;
+
+  it("a whole file two storeys call shares what its own components draw", () => {
+    const head = 'import "flat.arch" as Flat';
+    expect(fixes(imports(head, "level 1 { Flat() }", "level 2 { Flat() }"))).toEqual([0, 0]);
+    expect(fixes(imports(head, "level 1 { Flat() }", `level 2 { ${RING} }`))).toEqual([1]);
+  });
+
+  it("one component imported under two names, a storey each, is one statement", () => {
+    const head = 'import "m.arch": Unit as A, Unit as B';
+    expect(fixes(imports(head, "level 1 { A() }", "level 2 { B() }"))).toEqual([0, 0]);
+  });
+
+  it("the importer's own component of the same name keeps its fix", () => {
+    const src = imports(
+      'import "flat.arch" as Flat',
+      `component W() {\n  ${W}\n  }`,
+      "level 1 { Flat() }",
+      "level 2 { Flat() }",
+      "level 3 { W() }",
+    );
+    expect(fixes(src)).toEqual([0, 0, 1]);
+  });
+});
+
+describe("the relational fixes that name an edge or a datum", () => {
+  // The review's plan: `x` has no room `b`, so what is right for `y` names a room `x` lacks.
+  const U = (opening: string, second = "if k > 0 { room id=b at (4000,0) size 3000x3000 }"): string =>
+    `component U(k) {\n    room id=a at (0,0) size 4000x3000\n    ${second}\n    walls from rooms exterior 200 partition 100\n    ${opening}\n  }`;
+  const [X, Y] = ["place U(0) as x at (0,0)", "place U(1) as y at (20000,0)"];
+  const each: [string, string, string][] = [
+    ["E_OPENING_NO_SHARED_WALL", U("door on a.right at center width 900"), "between a and b"],
+    ["E_OPENING_DATUM", U("door on a.right at 600 from a.left width 800"), "a.top"],
+    [
+      "E_OPENING_HOST_AMBIGUOUS",
+      U("window on a.right at center width 800", "room id=b at (4000,0) size 3000x1500"),
+      "at ",
+    ],
+  ];
+  it.each(each)("%s is not fixed from one of two instances", (code, unitOf, text) => {
+    expect(texts(plan(unitOf, Y), code).join("|"), "the control").toContain(text);
+    expect(texts(plan(unitOf, X, Y), code)).toEqual([]);
+  });
+
+  it("the placeholder forms stay: they name nothing of one instance", () => {
+    const src = plan(U("door on a.right at 600 width 800"), X, Y);
+    const ds = raised(src, "E_OPENING_DATUM");
+    expect(ds.map((d) => d.fixes?.[0]?.applicability)).toEqual(["has-placeholders", "has-placeholders"]);
+  });
+});
+
+describe("the hint of a withheld off-wall fix", () => {
+  it("says the statement is shared, or the position computed, and nothing when a fix is offered", () => {
+    const hint = (src: string): string => (raised(src, "W_WINDOW_OFF_WALL")[0]!.hints ?? []).join();
+    expect(hint(plan(RING, "for i in 0..2 { window at (1500, 400) width 900 }"))).toContain("more than one window");
+    expect(hint(plan(RING, "let X = 1500", "window at (X, 400) width 900"))).toContain("is computed");
+    expect(hint(plan(RING, "window at (1500, 400) width 900"))).toBe("");
+    // No wall a statement can name: there never was a fix to withhold.
+    const derived = "walls from rooms exterior 200 partition 100";
+    const src = plan("room id=a at (0,0) size 9000x4000", derived, "let X = 1500", "window at (X, 400) width 900");
+    expect(hint(src)).toBe("");
   });
 });
 

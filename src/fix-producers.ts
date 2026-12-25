@@ -250,8 +250,8 @@ export function offWallFix(
   walls: readonly AttachableWall[],
 ): FixSuggestion[] | null {
   if (!node.span || walls.length === 0 || !node.at || !isLiteralPoint(node.at)) return null;
-  const near = nearestWall(walls, at);
-  if (!near?.wall.id || near.wall._derived !== undefined) return null;
+  const near = attachableWall(walls, at);
+  if (!near) return null;
   const { pct } = projectPointOntoWall(near.wall, at);
   const replacement = emitOpening(kind, node, { lead: { wall: near.wall.id, pct } });
   return [
@@ -262,6 +262,15 @@ export function offWallFix(
       edits: [{ span: node.span, newText: replacement }],
     },
   ];
+}
+
+/** The wall nearest `at` when a statement can name it: `walls from rooms` gives its walls no id. */
+export function attachableWall(
+  walls: readonly AttachableWall[],
+  at: Point,
+): { wall: AttachableWall; unique: boolean } | null {
+  const near = nearestWall(walls, at);
+  return near?.wall.id && near.wall._derived === undefined ? near : null;
 }
 
 /**

@@ -1,9 +1,10 @@
 /**
- * RM9.525: the formatter keeps every comment once, and keeps it in its own block.
+ * RM9.525: the formatter keeps every comment once, and in its block for the statement blocks, `title`, `axes`, `strip` and a wall's points.
  *
  * An `if … else` printed each block's comments in both, so every `fmt` doubled them; the comments of
  * a `title` and an `axes` block vanished; those of a `strip` and of a wall's points left their block.
- * The laws: a formatted file holds the comments it held, the same number and the same text, and
+ * A comment inside `site`, `theme`, `style`, `fence` or `walls from rooms` still moves out of it.
+ * The laws: a formatted file holds the comments it held, the same text in the same block, and
  * formatting it again changes no byte. They hold over every `.arch` file of the repository, over
  * every example of the error catalogue, and over the examples with a comment put after every token.
  */
@@ -12,6 +13,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { compile, ERROR_CATALOG, format, formatChecked } from "../src/index.js";
 import { formatPlan } from "../src/format.js";
+import type { Statement } from "../src/ast.js";
 import { lex } from "../src/lexer.js";
 import { parse } from "../src/parser.js";
 import { repair } from "../src/repair.js";
@@ -23,6 +25,58 @@ const commentsOf = (src: string): string[] =>
   lex(src)
     .comments.map((c) => c.text.trimEnd())
     .sort();
+
+/**
+ * Every comment with the blocks it stands in, sorted: each block by its place among its siblings, an
+ * `if`'s two apart. `title` and `axes` are blocks too; a construct whose comments are allowed to move
+ * out of it is not one here.
+ */
+function placedComments(src: string): string[] {
+  const { plan: ast } = parse(src);
+  const { comments, tokens } = lex(src);
+  const at: Array<{ start: number; end: number; name: string }> = [];
+  const add = (span: { start: number; end: number }, name: string): void => void at.push({ ...span, name });
+  /** The `else` of an `if` statement: the last one outside every brace of it. */
+  const elseOf = (span: { start: number; end: number }): number => {
+    let depth = 0;
+    let found = span.end;
+    for (const t of tokens) {
+      if (t.start < span.start || t.start >= span.end) continue;
+      if (t.type === "lcurly") depth++;
+      else if (t.type === "rcurly") depth--;
+      else if (depth === 0 && t.value === "else") found = t.start;
+    }
+    return found;
+  };
+  const walk = (body: readonly Statement[], path: string): void =>
+    body.forEach((s, i) => {
+      const name = `${path}/${s.kind}${i}`;
+      if (s.kind === "if") {
+        const mid = s.else ? elseOf(s.span!) : s.span!.end;
+        add({ start: s.span!.start, end: mid }, `${name}.then`);
+        if (s.else) add({ start: mid, end: s.span!.end }, `${name}.else`);
+        walk(s.then, `${name}.then`);
+        walk(s.else ?? [], `${name}.else`);
+      } else if ("body" in s && Array.isArray(s.body)) {
+        add(s.span!, name);
+        walk(s.body as Statement[], name);
+      } else if (s.kind === "strip" || (s.kind === "wall" && !s.relation) || (s.kind === "stair" && s.pieces))
+        add(s.span!, name);
+    });
+  walk(ast!.body, "");
+  for (const c of ast!.components.values()) {
+    add(c.span!, c.name);
+    walk(c.body, c.name);
+  }
+  if (ast!.title?.span) add(ast!.title.span, "title");
+  if (ast!.axes?.span) add(ast!.axes.span, "axes");
+  return comments
+    .map((c) => {
+      const inside = at.filter((b) => b.start < c.span.start && c.span.start < b.end).map((b) => b.name);
+      return `${inside.sort().join(" ")}: ${c.text.trimEnd()}`;
+    })
+    .sort();
+}
 
 describe("a comment stays in the block it was written in", () => {
   const ROOM = "room id=r at (0, 0) size 4000x3000";
@@ -82,6 +136,38 @@ describe("a comment stays in the block it was written in", () => {
       "}",
     ),
   };
+  // An `if` expression in the condition has blocks of its own (review of #2405, B1).
+  const COND = "if if i > 0 { 1 } else { 0 } > 0 {";
+  canonical["a condition that holds an `if` expression, a loop inside"] = plan(
+    "for i in 0..2 {",
+    `  ${COND}`,
+    "    for j in 0..2 {",
+    "      # a",
+    "      column at (j * 1000, 0) size 200x200",
+    "    }",
+    "  } else {",
+    "    column at (0, 500) size 200x200",
+    "  }",
+    "}",
+  );
+  canonical["a condition that holds an `if` expression, a comment straight in each block"] = plan(
+    "for i in 0..2 {",
+    `  ${COND}`,
+    "    # a",
+    "    column at (0, 0) size 200x200",
+    "  } else {",
+    "    # b",
+    "    column at (0, 500) size 200x200",
+    "  }",
+    "}",
+  );
+  canonical["a wall whose thickness holds an `if` expression"] = plan(
+    "let big = true",
+    "wall exterior thickness if big { 300 } else { 200 } {",
+    "  (0, 0)  # corner",
+    "  (4000, 0)",
+    "}",
+  );
   for (const [name, src] of Object.entries(canonical)) it(name, () => expect(format(src)).toBe(src));
 
   it("a comment beside the word `else` goes into the second block", () => {
@@ -94,6 +180,11 @@ describe("a comment stays in the block it was written in", () => {
     expect(format(src)).toBe(
       plan("axes {", "  # x", "  # x2", "  x at 0, 4000  # x1", "  # y", "  y at 0  # y row", "}"),
     );
+  });
+
+  it("a comment between a row's positions stays above that row", () => {
+    const src = plan("axes {", "  x at 0, # west wall", "    6000 # east wall", "  y at 0", "}");
+    expect(format(src)).toBe(plan("axes {", "  # west wall", "  x at 0, 6000  # east wall", "  y at 0", "}"));
   });
 
   it("`repair`, the formatter's other caller, keeps them too", () => {
@@ -122,7 +213,7 @@ describe("the comment laws", () => {
   const law = (name: string, src: string): boolean => {
     const { formatted, parsed } = formatChecked(src);
     if (!parsed) return false;
-    expect(commentsOf(formatted), name).toEqual(commentsOf(src));
+    expect(placedComments(formatted), name).toEqual(placedComments(src));
     expect(format(formatted), name).toBe(formatted);
     return true;
   };
@@ -161,6 +252,30 @@ describe("the comment laws", () => {
       }
     }
     expect(held).toBeGreaterThan(100);
+  });
+});
+
+describe("a radius before a point keeps the parentheses it needs", () => {
+  // `radius R (0, 3000)` reads back as the call `R(0, 3000)`, and the point is lost.
+  const wall = (radius: string): string =>
+    plan(
+      "let R = 1600",
+      `wall exterior thickness 200 { (0,0) (4000,0) arc (4000,3000) radius ${radius} (0,3000) close }`,
+    );
+  const ring = (radius: string): string =>
+    plan("let R = 1600", `room id=r polygon (0,0) (4000,0) arc (4000,3000) radius ${radius} (0,3000)`);
+  it.each([
+    ["a wall", wall("(R)"), "radius (R)"],
+    ["a wall, a product", wall("(1 * R)"), "radius (1 * R)"],
+    ["a wall, with a direction", wall("(R) cw"), "radius R cw"],
+    ["a room's ring", ring("(R)"), "radius (R) (0, 3000)"],
+    ["a plain number", ring("1600"), "radius 1600 (0, 3000)"],
+  ])("%s", (_, src, text) => {
+    const out = format(src);
+    expect(out.replace(/\s+/g, " ")).toContain(text);
+    expect(format(out)).toBe(out);
+    expect(compile(src, { noCache: true }).errors).toEqual([]);
+    expect(compile(out, { noCache: true }).svg).toBe(compile(src, { noCache: true }).svg);
   });
 });
 

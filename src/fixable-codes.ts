@@ -57,7 +57,10 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
       W_WINDOW_OFF_WALL: "window-off-wall",
       W_OPENING_OFF_WALL: "opening-off-wall",
     },
-    when: { [MA]: "one wall is nearest", [MI]: "two or more walls tie for nearest" },
+    when: {
+      [MA]: "the statement draws one opening at a literal point, and one wall is nearest",
+      [MI]: "the same, and two or more walls tie for nearest",
+    },
   },
   {
     producer: "src/fix-producers.ts#openingWidthFix",

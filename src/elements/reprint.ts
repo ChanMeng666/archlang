@@ -5,8 +5,8 @@
  * Every such fix (and the door's hinge-flipped text `W_SWING_OBSTRUCTED` reads) re-prints the
  * whole statement, as long as its source, so each is built once per parse node and key per memo
  * scope. The scope is the storey's {@link ResolveCtx}, or for the off-wall fix the wall set it reads
- * (`ctx.walls`, reassigned per group on the same ctx), so a component placed twice never shares a
- * fix built against the other place's walls. Every scope is per compile, so a charge never depends
+ * (`ctx.walls`, reassigned per group on the same ctx), so two groups never share a fix built against
+ * the other's walls. A component placed twice gets no off-wall fix at all (RM9.524, {@link offWallHelp}). Every scope is per compile, so a charge never depends
  * on an earlier compile; the key carries every other input the text varies by.
  *
  * The charge to the step meter is `1 +` the statement's source length, taken at the build, before
@@ -31,9 +31,11 @@
  * allowance. `W_UNKNOWN_FURNITURE`'s fix keeps its own memo (`categoryFix`,
  * `src/elements/furniture.ts`), which charges every build, the first included.
  */
-import type { Span } from "../diagnostics.js";
+import type { DoorNode, OpeningNode, Point, WindowNode } from "../ast.js";
+import type { FixSuggestion, Span } from "../diagnostics.js";
 import type { ResolveCtx } from "../registry.js";
 import { chargeSteps } from "../expr.js";
+import { attachableWall, fixesFrom, isLiteralPoint, offWallFix, ownStatement } from "../fix-producers.js";
 
 /** A parse node whose fix re-prints it: keyed by identity, charged by its source span. */
 export interface ReprintNode {
@@ -49,6 +51,27 @@ export interface ReprintNode {
  * about 26 s within budget at review time (backlog RR.25).
  */
 export const REPRINT_FREE_BYTES = 256;
+
+/**
+ * What an off-wall warning carries: the fix, re-printed under {@link reprint}'s charge, or, where a
+ * wall is there to attach to but the statement cannot hold one element's position (RM9.524), a hint
+ * that says why none is offered. A withheld fix prints nothing, so it is charged nothing.
+ */
+export function offWallHelp(
+  kind: "door" | "window" | "opening",
+  ctx: ResolveCtx,
+  n: DoorNode | WindowNode | OpeningNode,
+  at: Point,
+): { fixes?: FixSuggestion[]; hints?: string[] } {
+  const own = ownStatement(ctx);
+  if (own && isLiteralPoint(n.at!))
+    return fixesFrom(reprint(ctx, n, "off", `${at.x},${at.y}`, () => offWallFix(kind, n, at, ctx.walls), ctx.walls));
+  if (!attachableWall(ctx.walls, at)) return {};
+  const why = own
+    ? `The position of this ${kind} is computed, so no fix is offered: one would write a constant over it.`
+    : `This statement draws more than one ${kind}, so no fix is offered: one position cannot be right for all of them.`;
+  return { hints: [`${why} Correct the \`at\`, or host it on the wall (\`on <wall> at …\`).`] };
+}
 
 const REPRINTS = new WeakMap<object, Map<ReprintNode, Map<string, unknown>>>();
 const FREE_BUILDS = new WeakMap<ResolveCtx, Map<ReprintNode, Set<string>>>();

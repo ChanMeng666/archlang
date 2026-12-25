@@ -235,7 +235,7 @@ Rules, all of them refusals rather than defaults:
   one block is the later one, and [`W_SETTING_REPEATED`](error-codes.md#w_setting_repeated).
 - **Plan level only**, and like `north`, an **imported** module's `site` is ignored — one
   drawing is issued at one orientation, so an imported wing cannot re-orient the building.
-- `archlang fmt` prints it immediately after `north`: `street` and `hemisphere` (defaulted or not)
+- `archlang fmt` prints it after `north`, when the plan writes one: `street` and `hemisphere` (defaulted or not)
   when the block writes a `street`, otherwise only the fields written.
 - `ground <mm>` is a fourth field: one constant outdoor ground level, reported in
   `describe --json`'s `heights` and drawn nowhere ([§ The datum storey and the ground level](#the-datum-storey-and-the-ground-level)).

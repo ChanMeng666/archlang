@@ -14,12 +14,27 @@ const plan = (...body: string[]): string =>
   ].join("\n");
 
 describe.each(["window", "opening"] as const)("%s fixes (RR.10)", (kind) => {
-  // Each off-wall statement at its own point re-prints a statement as long as its source, so a loop
-  // of them with a long dead branch runs out of steps (it did not before RR.10).
-  it("charges each re-printed off-wall fix to the step meter", () => {
+  // A statement past the free allowance is charged its length for the fix each storey prints, so a
+  // component's long statement on many storeys runs out of steps. (A loop of off-wall statements was
+  // the trigger here until RM9.524: a statement that draws several gets no off-wall fix.)
+  it("charges each re-printed fix to the step meter", () => {
     const dead = `max(${Array(12000).fill("1").join(",")})`;
-    const src = plan(`  for i in 0..300 { ${kind} at (if i < 0 { ${dead} } else { 3000 + i }, 3000) width 900 }`);
-    expect(compile(src, { noCache: true }).diagnostics.map((d) => d.code)).toContain("E_STEP_LIMIT");
+    const codes = (width: number): (string | undefined)[] => {
+      const src = [
+        'plan "P" {',
+        "  units mm",
+        "  component c() {",
+        "    wall id=w exterior thickness 200 { (0,0) (12000,0) (12000,6000) (0,6000) close }",
+        `    ${kind} on w at (if 1 < 0 { ${dead} } else { 3000 }) width ${width}`,
+        "  }",
+        ...Array.from({ length: 240 }, (_, k) => `  level ${k} { c() }`),
+        "}",
+      ].join("\n");
+      return compile(src, { noCache: true }).diagnostics.map((d) => d.code);
+    };
+    expect(codes(0)).toContain("E_STEP_LIMIT");
+    // The control prints no fix, so nothing is charged.
+    expect(codes(900)).not.toContain("E_STEP_LIMIT");
   }, 30_000);
 
   // The same loop at a short statement stays well inside the budget: the charge is the source length.
@@ -42,35 +57,36 @@ describe.each(["window", "opening"] as const)("%s fixes (RR.10)", (kind) => {
   });
 });
 
-// A component body's node is shared by every place, but the off-wall fix reads that place's walls
-// (`ctx.walls` is reassigned per group), so the memo is scoped per wall set and each place gets its
-// own fix (the door's twin is in test/doors.test.ts).
+// A component body's node is shared by every place, and the off-wall fix reads that place's walls.
+// Until RM9.524 each place offered its own fix; applying either moved the other place's opening too,
+// so a statement that draws several now offers none, and says so (the door's twin is in
+// test/doors.test.ts).
 describe.each(["window", "opening"] as const)("%s off-wall fix in a component placed twice (RR.10)", (kind) => {
   const code = kind === "window" ? "W_WINDOW_OFF_WALL" : "W_OPENING_OFF_WALL";
   const mk = (body: string, places: string): string =>
     `plan "t" {\n  units mm\n  component c(w) {\n${body}\n  }\n${places}\n}`;
-  const fixes = (src: string): [string | undefined, string | undefined][] =>
+  const fixes = (src: string): [unknown, unknown][] =>
     compile(src, { noCache: true })
       .diagnostics.filter((d) => d.code === code)
-      .map((d) => [d.fixes?.[0]?.applicability, d.fixes?.[0]?.title]);
+      .map((d) => [d.fixes, d.hints?.[0]?.includes(`draws more than one ${kind}`)]);
 
-  it("each place gets its own fix", () => {
+  it("neither place gets a fix", () => {
     const one = `    wall id=a partition thickness 100 { (0,0) (w,0) }\n    ${kind} id=d at (500,400) width 900`;
     expect(fixes(mk(one, "  place c(1000) as p at (0,0)\n  place c(4000) as q at (0,5000)"))).toEqual([
-      ["machine-applicable", `attach the ${kind} to wall "a" at 50%`],
-      ["machine-applicable", `attach the ${kind} to wall "a" at 12.5%`],
+      [undefined, true],
+      [undefined, true],
     ]);
   });
 
-  it("a tie in the second place keeps its fix maybe-incorrect", () => {
+  it("nor with a tie in the second place", () => {
     const tie = [
       "    wall id=a partition thickness 100 { (0,0) (w,0) }",
       "    wall id=b partition thickness 100 { (w,0) (w,800) }",
       `    ${kind} id=d at (600,400) width 900`,
     ].join("\n");
     expect(fixes(mk(tie, "  place c(4000) as p at (0,0)\n  place c(1000) as q at (0,5000)"))).toEqual([
-      ["machine-applicable", `attach the ${kind} to wall "a" at 15%`],
-      ["maybe-incorrect", `attach the ${kind} to wall "a" at 60%`],
+      [undefined, true],
+      [undefined, true],
     ]);
   });
 });
