@@ -243,7 +243,7 @@ const BASELINE: [string, string, string][] = [
   [
     "f9fc0baaa40f452daae1f2ea0f1add0b9e227466a3ba1cfddde77bb2be90e195", // net room stamps and basis note (was 1c510145); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was b3d62967); RM9.424: the corner of two walls is mitred (was 576019fb); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 84ed2b03)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was b5bbeb04)
-    "917d7aeeecb35659180ba31171f2b964923399249474abfcd2c28d63428ef96a", // SR7.34 review m1: the example's stale legend comment reworded at the same length (only rows hashing its source move) (was ebd76a68)
+    "1e14911fff919fc823640e5ae8f1cf66c369950279151d844eb4f12309226cc5", // RM9.516: the workshop's outer size in materials.arch's comment, 16300 to 16215, same length (was 917d7aee). SR7.34 review m1: the example's stale legend comment reworded at the same length (only rows hashing its source move) (was ebd76a68)
     "examples/materials.arch",
   ],
   [
@@ -312,7 +312,7 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/city-apartment.arch",
   ],
   [
-    "95042c997c82717fa2ae9ad664ae9828b228ed71b867c83020307824a40f91f4", // RM9.438: example source edited (was 330b8458). RM9.299: dishwasher, fridge redrawn (was 008ddfd0). RM9.299: bunk_bed and crib redrawn (was bb73aa8a); RM9.299: the bicycle redrawn (was 310ea148); net room stamps and basis note (was 3ba4f14f); SR7.1a: `dims auto rooms`, with the street-side dims kept by hand; garden pieces moved clear of the chains (was 2dc4b6ac); SR7.37 (was 62335792; label mask); SR2: new showcase file, measured on this tree
+    "8c0e12f9e2d95bfc2a69268269a462c98914923ab88b679e24850d123b8d7fe1", // RM9.519: a double door is walked by its free leaf, five `circulation` values; its start door changes, and the kitchen route's extra 100 mm is the room's representative cell moving one along (was 95042c99). RM9.438: example source edited (was 330b8458). RM9.299: dishwasher, fridge redrawn (was 008ddfd0). RM9.299: bunk_bed and crib redrawn (was bb73aa8a); RM9.299: the bicycle redrawn (was 310ea148); net room stamps and basis note (was 3ba4f14f); SR7.1a: `dims auto rooms`, with the street-side dims kept by hand; garden pieces moved clear of the chains (was 2dc4b6ac); SR7.37 (was 62335792; label mask); SR2: new showcase file, measured on this tree
     "6955f30689fa218ab323425f2f23ff44f13d8bcba124ef4b1676168aeb7c5050", // RM9.438: example source edited (was 17fe4162). SR7.1a: `dims auto rooms`, with the street-side dims kept by hand; garden pieces moved clear of the chains (was 7f35ef86)
     "examples/showcase/courtyard-home.arch",
   ],

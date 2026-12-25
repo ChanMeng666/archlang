@@ -10,6 +10,10 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
+ * Taken: RM1.2f on main 52e2fce26 with #2401 merged, same 351 inputs; decided by the coordinator (option A of the branch review). Resolution steps are unchanged.
+ * The catalogue's fix text of W_STAIR_RISER_TOO_HIGH, which `validate --json` carries. Nothing else moves.
+ * test/defect-corpus/stair-safety/riser-too-high.arch (was 911b7c53)
+ * test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/5-townhouse.arch (was 3d18b74e)
  * Taken: RM1.3c on main 1.76.0 (76ef572a) merged, same 351 inputs; decided by the coordinator (#2388). Resolution steps are unchanged.
  * examples/museum-wings.arch — RM1.3c: its two main door leaves are one doorway (was 51298c0f)
  * Taken: RM9.460 on d62fe01a2, same 351 inputs. Resolution steps are unchanged.
@@ -1450,7 +1454,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/stair-safety/riser-too-high.arch",
-    "911b7c53e8bda6366617ad7989053b09a46dfec580e1ce6a1622596d36f22f83",
+    "ff39d107ef8ec3bce8ba7ada6e2f358484e3c3cc7502eeaac7eaf065961f75eb",
     217,
   ],
   [
@@ -1850,7 +1854,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/5-townhouse.arch",
-    "3d18b74e655784c1156727454d3e6c8159483c099d5c88fc427622f5264fb5f1",
+    "79300698d2125b8200915be3650c4e53513ea5216bc82ccbe21e53285430c1c0",
     1702,
   ],
   [

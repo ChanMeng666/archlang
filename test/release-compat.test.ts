@@ -14,9 +14,10 @@
  * `BREAKING: <surface>: item, item` (or `BREAKING: <surface> (all)`) and plan a MAJOR. It needs the npm registry: offline it skips with
  * the reason locally and fails under `CI`.
  */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createServer } from "../packages/mcp/src/server.js";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
@@ -42,9 +43,10 @@ interface Release {
   coreVersion: string;
   mcpVersion: string;
   coreDir: string;
+  mcpDir: string;
 }
 const compat = compatModule as {
-  loadRelease: () => Release;
+  loadRelease: (o?: { against?: string; againstMcp?: string; cacheRoot?: string }) => Release;
   checkPublicTypes: (r: Release) => Check;
   checkMcpSchemas: (r: Release, create: typeof createServer) => Promise<Check>;
   checkPlanSchema: (r: Release) => Promise<Check>;
@@ -142,6 +144,54 @@ describe("release compatibility (against the last published release)", () => {
     },
     TIMEOUT,
   );
+});
+
+/** A tarball as `npm pack` lays one out: `package/<name>` entries in a gzipped ustar. */
+function tgz(files: Record<string, string>): Buffer {
+  const blocks = Object.entries(files).flatMap(([name, text]) => {
+    const body = Buffer.from(text);
+    const head = Buffer.alloc(512);
+    head.write(`package/${name}`, 0);
+    head.write(body.length.toString(8).padStart(11, "0"), 124);
+    head.write("0", 156);
+    return [head, body, Buffer.alloc((512 - (body.length % 512)) % 512)];
+  });
+  return gzipSync(Buffer.concat([...blocks, Buffer.alloc(1024)]));
+}
+
+describe("release compatibility: the old side read from tarballs on disk (the version-bump PR's step)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "archlang-compat-tgz-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  const pack = (file: string, name: string, dts: string) => {
+    const path = join(dir, file);
+    const pkg = JSON.stringify({ name, version: "9.9.9" });
+    writeFileSync(path, tgz({ "package.json": pkg, "dist/index.d.ts": dts }));
+    return path;
+  };
+  const load = (against: string, againstMcp: string) =>
+    compat.loadRelease({ against, againstMcp, cacheRoot: join(dir, "cache") });
+  const CORE = "@chanmeng666/archlang";
+  const MCP = "@chanmeng666/archlang-mcp";
+
+  it("unpacks both without the registry and names each version with its file", () => {
+    const r = load(pack("core.tgz", CORE, "export declare const a: 1;"), pack("mcp.tgz", MCP, ""));
+    expect([r.coreVersion, r.mcpVersion]).toEqual(["9.9.9 (core.tgz)", "9.9.9 (mcp.tgz)"]);
+    expect(JSON.parse(readFileSync(join(r.mcpDir, "package.json"), "utf8")).name).toBe(MCP);
+  });
+
+  it("a rebuilt tarball of the same version is read again, never taken from the cache", () => {
+    const mcp = pack("mcp.tgz", MCP, "");
+    const types = (r: Release) => readFileSync(join(r.coreDir, "dist", "index.d.ts"), "utf8");
+    expect(types(load(pack("core.tgz", CORE, "export declare const b: 1;"), mcp))).toContain("const b");
+    expect(types(load(pack("core.tgz", CORE, "export declare const c: 1;"), mcp))).toContain("const c");
+  });
+
+  it("refuses a tarball of the wrong package, and refuses it again on the next run", () => {
+    const core = pack("core.tgz", CORE, "");
+    const mcp = pack("mcp.tgz", MCP, "");
+    for (let i = 0; i < 2; i++) expect(() => load(mcp, core)).toThrow(`holds ${MCP}, not ${CORE}`);
+    expect(() => load(join(dir, "none.tgz"), mcp)).toThrow("ENOENT");
+  });
 });
 
 describe("release compatibility: the comparisons are not vacuous", () => {

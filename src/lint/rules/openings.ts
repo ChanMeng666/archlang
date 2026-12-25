@@ -32,7 +32,7 @@
  *
  * **Known limits**, each measured and left as it is:
  *  - `W_OPENING_OVERLAP` reports per PAIR, so N openings stacked on one run raise O(N²)
- *    warnings (300 windows at one point: about 30,000 warnings, 3 s).
+ *    warnings (300 windows at one point: 44,850 warnings, under a second).
  *  - A curved host is measured only at its two ends ({@link junctionsOn}).
  *  - A move hint for an opening drawn by a placed component gives world coordinates and no
  *    clause; the edit is in the component's own frame.
@@ -598,6 +598,12 @@ function joined(ctx: LintContext, between: readonly string[]): string {
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]!}`;
 }
 
+type Joined = ReturnType<typeof connectorConnection>;
+/** What each opening joins where it stands and where a move would put it ({@link servesSame}), read off every
+ *  room once per opening and place: an opening of a crowd is hinted at for every pair it is in, and most of
+ *  those hints name one place (card RM9.521). */
+const joins = new WeakMap<LintContext, Map<Hosted, Map<string, Joined>>>();
+
 /**
  * Does each moved leaf still serve exactly the rooms it serves now, with each side of it in
  * one room? The adjacency precondition every quoted move is held to: a move that clears the
@@ -605,11 +611,24 @@ function joined(ctx: LintContext, between: readonly string[]): string {
  */
 export function servesSame(ctx: LintContext): MoveCheck {
   const key = (b: readonly string[]): string => [...b].sort().join("|");
+  const read = joins.get(ctx) ?? new Map<Hosted, Map<string, Joined>>();
+  joins.set(ctx, read);
+  const joinsAt = (el: Hosted, at: Hosted["at"]): Joined => {
+    const byPlace = read.get(el) ?? new Map<string, Joined>();
+    read.set(el, byPlace);
+    const place = `${at.x},${at.y}`;
+    let r = byPlace.get(place);
+    if (r === undefined) {
+      r = connectorConnection({ ...el, at }, ctx.roomRects, ctx.rules.tolMm);
+      byPlace.set(place, r);
+    }
+    return r;
+  };
   return (moved) => {
     let first: readonly string[] | null = null;
     for (const { el, at } of moved) {
-      const before = key(connectorConnection(el, ctx.roomRects, ctx.rules.tolMm).between);
-      const r = connectorConnection({ ...el, at }, ctx.roomRects, ctx.rules.tolMm);
+      const before = key(joinsAt(el, el.at).between);
+      const r = joinsAt(el, at);
       if (r.ambiguous || r.straddles !== undefined || key(r.between) !== before) return null;
       first ??= r.between;
     }
@@ -1073,6 +1092,16 @@ export const openingOverlap: LintRule = {
     const work = moveWork(ctx);
     const jsOf = junctionLookup(ctx);
     const min = ctx.rules.minMullionMm;
+    // Naming an opening reads every room, and an opening of a crowd is in many pairs: once each (card RM9.521).
+    const names = new Map<OnRun, string>();
+    const nameOf = (o: OnRun): string => {
+      let name = names.get(o);
+      if (name === undefined) {
+        name = openingName(ctx, o.el);
+        names.set(o, name);
+      }
+      return name;
+    };
     for (const [j, i] of overlapCandidates(ctx, all, min)) {
       const later = all[j]!;
       {
@@ -1084,8 +1113,8 @@ export const openingOverlap: LintRule = {
         // Two hinged leaves closing onto one shared latch jamb are ONE double door, which is how
         // the language draws a pair (`isDoubleDoorPair`, the rule `W_SWING_OBSTRUCTED` exempts).
         if (overlap <= EPS && doubleDoor(later.el, earlier.el)) continue;
-        const nameL = openingName(ctx, later.el);
-        const nameE = openingName(ctx, earlier.el);
+        const nameL = nameOf(later);
+        const nameE = nameOf(earlier);
         const kL = KIND_WORD[later.el.kind];
         const kE = KIND_WORD[earlier.el.kind];
         const spans = `this ${kL} spans ${runSpan(later.seg, later.lo, later.hi)} and the ${kE} ${runSpan(later.seg, e.lo, e.hi)}`;

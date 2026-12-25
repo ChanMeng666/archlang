@@ -133,6 +133,13 @@ export interface ResolveCtx {
    * module, not into the importer (card AF1).
    */
   sameFile(file: string | undefined): boolean;
+  /**
+   * Does the statement being resolved draw more than one element: a loop's body, a component
+   * placed or called twice, a component two storeys call? A fix that writes this element's own
+   * numbers into it would write them into the others too (`ownStatement`, `src/fix-producers.ts`).
+   * Optional (append-only); absent: one element.
+   */
+  sharedStatement?(): boolean;
   /** Active `set <kind>(…)` overrides for the element being resolved (by attr
    *  name), or undefined when none are in scope. Elements apply these only to
    *  attributes the user left unspecified. */
@@ -479,10 +486,9 @@ export interface ElementDef {
    * {@link ElementDef.yieldsWalls} kind has added its walls. Called only for a kind that
    * resolved EARLY (a {@link ElementDef.dependsOn} kind) in a group that derives walls, so
    * it sees the final wall set as it would have resolving in registry order (a balcony's
-   * derived rail). It may update `resolved` in place: it was made in this resolution. `grid` is
-   * the plan's, as {@link ResolveCtx.grid} gave it to `resolve`.
+   * derived rail). It may update `resolved` in place: it was made in this resolution.
    */
-  rewall?(resolved: ResolvedElement, walls: readonly RWall[], grid: number): void;
+  rewall?(resolved: ResolvedElement, walls: readonly RWall[]): void;
   /**
    * The ELEMENTS this element derives (the openings of `walls from rooms`' `open between`
    * clauses, ADR 0028 §3), or none. They enter `ResolvedPlan.elements` right after it, as
