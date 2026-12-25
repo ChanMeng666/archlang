@@ -5536,8 +5536,16 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 **验收。** 第一条有改前不报的例子（`wall id=exterior … status demolish` 加一面新墙）；没有拆除的方案输出不变。
 
+<a id="rm9-540"></a>
+
+### RM9.540 · 给下游读取方的说明：从公开输出推出墙、洞口与坐标 — `todo` · P3 · 0.5 日 · sonnet · 依赖 RM9.414
+
+只动文档。语言参考“Plan JSON 是出口”一节补上：坐标怎样换成公制、Z 轴向上；用 `describe --facts depends` 的 `hostWallId` 找宿主墙；推导墙的方向规则；交接怎样归类；自动 id 会重排，不要保存。同一节说推导墙可从 `derived_walls` 读到，而那里没有几何，一并改正。依据与核对过的脚本见[核对稿](design/blender-reader-facts.md)。
+
+**验收。** 每句都能用当前命令行重现；不承诺新字段。
+
 <a id="rm9-414"></a>
-### RM9.414 · 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） — `todo` · P3 · 设计 1 日 · opus · 依赖无
+### RM9.414 · 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） — `done` · P3 · 设计 1 日 · opus · 依赖无
 
 两位在 Blender 里读 ArchLang 输出的下游作者，公开提出了希望中间表示带上的事实：3drwny 把自己的 [bt_arch 桥接](https://x.com/3drwny/status/2135017631933689856)接到 Blender Geometry Nodes 与 Lapin BIM，并在 [gist](https://gist.github.com/rwny/303cbc15e58d0dfd18f3f8715f1dbd28) 里列了五个接口；[zeffii 在 Sverchok 一侧](https://x.com/zeffii/status/2134961713719980400)问了墙、楼板、屋面的构造层，通用门窗规格，墙体交接与端头包边。[我们的公开回复](https://x.com/chanmeng666/status/2135318585694130395)说 Plan JSON 已有房间多边形、明写的墙、洞口和稳定的 `id=` 名称，墙体交接拓扑、多层构造和独立楼板还没有，并表示把这五个接口留作设计输入。按 [RM-D300](rulings.md#rm-d300)，只有真实读取方缺少可验证的事实时才开上游字段卡；这里是具名的下游读取方。台账编号见 [社交平台反馈水位线](feedback-social.json)。
 
@@ -5553,7 +5561,7 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 **验收。** 每个接口一行结论：已有（指出字段）、下游可推出（写出推法）、缺失（写明缺的事实与一个最小例子）、不在范围内（写明裁定）。同一讨论里的柱、梁、板、材料明细表按 [RM-D245](rulings.md#rm-d245) 与 RM-D300 留在下游；冷桥没有对应裁定，稿里写明。都只记一行。只出核对稿：不新增语法、不承诺 IFC（[RM9.350](#rm9-350) 按触发）、不改 Plan JSON。要不要加字段、加在哪里，稿成后交所有者定。
 
-**核对稿：** [design/blender-reader-facts.md](design/blender-reader-facts.md)，等所有者定 §4 的四问。
+**核对稿：** [design/blender-reader-facts.md](design/blender-reader-facts.md)。§4 的四问由协调者按稿中建议定（2026-12-25，[RM-D437](rulings.md#rm-d437)）：写读取说明（[RM9.540](#rm9-540)）；3drwny 的桥接记为 RM7.2 的具名读者，不提前；多层构造、扇数、框深、独立楼板都不开卡，等有人拿出因此画错的图。
 
 ## 3D 包独立维护的工程准备
 
