@@ -124,6 +124,7 @@ export const CODE_TOPICS: Readonly<Record<string, readonly string[]>> = {
   W_DOOR_CLEARANCE: ["door"],
   W_DOOR_NEAR_CORNER: ["door"],
   W_DOOR_OFF_WALL: ["door"],
+  W_DOOR_ONTO_VOID: ["door"],
   W_FURNITURE_ON_STAIR: ["furniture"],
   W_FURNITURE_ON_VOID: ["furniture"],
   W_FURNITURE_OVERLAP: ["furniture"],

@@ -42,6 +42,7 @@ export const DECIDED: Record<AuthoringStage, string[]> = {
     "W_CORRIDOR_DRAWN_INSIDE",
     "W_DOOR_CLEARANCE",
     "W_DOOR_NEAR_CORNER",
+    "W_DOOR_ONTO_VOID",
     "W_ENTRANCE_INTO_PRIVATE",
     "W_EXTERIOR_DOOR_ONTO_ROOF",
     "W_FLOOR_UNASSIGNED",

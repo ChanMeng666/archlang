@@ -188,6 +188,8 @@ export type LintSkipReason =
    *  roof over it (outside the roof's ring, by another roof's eaves or under another roof), so the clear
    *  height over it is not measured (`stair-under-roof`). */
   | "stair-roof-unclear"
+  /** More pairs of a door and a void on the storey than `door-onto-void` reads. */
+  | "door-void-budget"
   /** A stair arrives under a roof with no planes (an eaves outline), of its storey or one between, that keeps the
    *  roof of a storey below from it, so the clear height over it is not measured (`stair-under-roof`); the
    *  reason `describe --facts headroom` gives a room there. */
@@ -296,6 +298,7 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "roof-line-budget": "too much roof, room and wall geometry to read the roof of the storeys below against this floor",
   "stair-roof-unclear":
     "a stair arrives where two roofs, of its storey or of one below, or the edge of one, stand over it, so the headroom over it is not measured",
+  "door-void-budget": "too many doors and voids to compare on this storey",
   "roof-outline":
     "a stair arrives under a roof outline with no planes, which keeps the roof of the storeys below from it, so the headroom over it is not measured",
   "roof-conflict-budget": "too many roof faces or pairs to compare on this storey",

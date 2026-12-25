@@ -138,7 +138,7 @@ export function stairName(v: RStair, ctx: LintContext): string {
 
 /** How a HINT names a door or opening an author can edit: its id when written (`` `d1` ``), the
  *  `open between` clause that derived it, else the phrase its message uses. */
-function connectorRef(ctx: LintContext, c: RDoor | ROpening): string {
+export function connectorRef(ctx: LintContext, c: RDoor | ROpening): string {
   const clause = openingClauseOf(c);
   if (clause !== undefined) return clause;
   if (c.kind === "door" && c._idAuthored !== true) return openingName(ctx, c);

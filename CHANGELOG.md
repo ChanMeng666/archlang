@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `W_STAIR_DIR_MISMATCH` warns about a stair drawn `dir down` on a storey whose next stop is above it (card RM9.533). Such a plan read as sound, while `W_STAIR_TOO_STEEP`, `W_STAIR_RISER_TOO_HIGH` and `W_STAIR_NO_VOID` had nothing to judge; once the `dir` is corrected they may report the stair. Escalators are not reported.
+- `W_DOOR_ONTO_VOID` warns about a door or cased `opening` with a `void` of its own storey in the 300 mm of floor in front of it, across all or part of its width (card RM9.534). A door beside a stair in that stair's own void is not reported.
 
 ### Changed
 

@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**191 errors** · **130 warnings**
+**191 errors** · **131 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -226,6 +226,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_DOOR_CLEARANCE`](#w_door_clearance) | warning | Door is narrower than the minimum clear width. |
 | [`W_DOOR_NEAR_CORNER`](#w_door_near_corner) | warning | A door leaves less wall between its jamb and a corner than the wall is thick. |
 | [`W_DOOR_OFF_WALL`](#w_door_off_wall) | warning | Door does not lie on any wall. |
+| [`W_DOOR_ONTO_VOID`](#w_door_onto_void) | warning | A door or cased opening leads straight onto a void in the same floor. |
 | [`W_DRAWING_OVERFLOW`](#w_drawing_overflow) | warning | The whole drawing does not fit the declared paper, though the building, if the plan has one, does. |
 | [`W_DUP_ACC_METADATA`](#w_dup_acc_metadata) | warning | Duplicate `accTitle`/`accDescr`. |
 | [`W_EMPTY_PLAN`](#w_empty_plan) | warning | Empty plan. |
@@ -4297,6 +4298,42 @@ door on w1 at 3000 width 900   # fixed: clear of the corner
 
 ```arch static
 door at (9999,9999) width 900   # warning: not on a wall
+```
+
+## W_DOOR_ONTO_VOID
+
+*warning* — A door or cased opening leads straight onto a void in the same floor.
+
+**Cause.** On one side of the wall, the strip of floor in front of a door or cased `opening`, as wide as the opening and 300 mm deep from the wall's face, lies on a `void` of the same storey, all of it or some of it (more than 1 mm each way). There is no floor there to step onto, although `describe()` counts the room behind as reached: reachability is read from the doors, not from the floor. A void that begins 300 mm or more from the wall is not reported. A `void` that a stair, lift or escalator of the storey stands in is its own opening, so there the strip counts only where it is 300 mm or more from that run; a door beside a flight is for `W_STAIR_SIDE_ENTRY` and `W_STAIR_NO_LANDING`. A `rail` along the void does not clear it: the door then opens onto a railing. The 300 mm, about one tread, is this programme's figure, not a code's.
+
+**Fix.** Move the door or opening to where there is floor on both sides of the wall, or draw the `void` so that it leaves a landing in front of it. To look into the space below without walking there, draw a `window`. There is no machine-applicable fix: which of the two is misplaced is the author's to say.
+
+```arch static
+plan "P" {
+  units mm
+  wall id=s exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
+  wall id=p partition thickness 100 { (4000,0) (4000,5000) }
+  room id=a at (0,0) size 4000x5000 label "Study"
+  room id=b at (4000,0) size 4000x5000 label "Gallery"
+  door id=front on a.left at center width 900
+  door id=d on p at 2500 width 900
+  void id=v at (4050,1000) size 3000x3000   # lint: `d` opens onto the hole
+}
+```
+
+**Fixed.**
+
+```arch static
+plan "P" {
+  units mm
+  wall id=s exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
+  wall id=p partition thickness 100 { (4000,0) (4000,5000) }
+  room id=a at (0,0) size 4000x5000 label "Study"
+  room id=b at (4000,0) size 4000x5000 label "Gallery"
+  door id=front on a.left at center width 900
+  door id=d on p at 2500 width 900
+  void id=v at (5200,1000) size 2500x3000   # fixed: 1150 mm of floor in front of `d`
+}
 ```
 
 ## W_DRAWING_OVERFLOW
