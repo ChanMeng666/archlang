@@ -13,12 +13,13 @@
  * and whether a host's iframe is a secure context with Web Crypto (`e2e/viewer.spec.ts` runs the built
  * page in one that is not; with no SHA-256 at all nothing is offered, which the `no-digest` case holds).
  */
-import { createHash, webcrypto } from "node:crypto";
+import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 import { afterEach, describe, expect, it } from "vitest";
+import { sha256 } from "../../../test/helpers/digest.js";
 import { canonicalJson } from "../../mcp/src/canonical-json.js";
 import { sha256Hex as toolHash } from "../../mcp/src/tools.js";
 import { makeWorker } from "../src/app.js";
@@ -337,7 +338,7 @@ describe("pairing a result with its call", () => {
       expect(r.el("note").textContent).toBe("Copied the call's Plan JSON.");
       const copied = r.copied[0]!;
       expect(copied).toBe(offered(r)!.text);
-      expect(createHash("sha256").update(copied, "utf8").digest("hex")).toBe(payloadOf(result).plan_json_hash);
+      expect(sha256(copied)).toBe(payloadOf(result).plan_json_hash);
       expect(JSON.parse(copied)).toEqual(workshop);
       const again = payloadOf(await compileCall({ plan_json: JSON.parse(copied) }));
       expect(again.output).toBe(payloadOf(result).output);

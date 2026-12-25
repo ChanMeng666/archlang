@@ -210,7 +210,8 @@ table literal. Record the measured tree and the patch in the baseline's header.
   same: `--grep=@alone --workers=1`.
 - **A new Playwright spec** (playground or docs site) goes in exactly one shard's `specs` list in
   `ci.yml`; `test/e2e-shards.test.ts` fails otherwise. The hosted MCP viewer's specs
-  (`packages/mcp-worker/e2e/`) have their own step in the same job, which runs all of them.
+  (`packages/mcp-worker/e2e/`) have their own step in the same job, which runs
+  all of them; by hand, `npm run mcp-worker:build` first, then `npm run e2e:mcp-viewer`.
 - **Docs are scanned too**: every tracked `.md` by `docs-table-pipes`; published pages by
   `docs-fences`; the `DOCS` list in `docs-flags.test.ts` for `arch …` flags. Publishing a page means
   adding it to `sync-docs.mjs`'s `PAGES`, which also enrols it in the smoke test and the docs E2E.
