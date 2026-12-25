@@ -1,16 +1,16 @@
 /**
  * Whether a wall turns at the end of a run, and the tightest corner nib a door leaves there: the test
  * `W_DOOR_NEAR_CORNER` reports by, shared with `W_OPENING_AT_JUNCTION` and its move search so they
- * defer to that rule by the same test, never a restatement of it. A leaf of `src/lint/`, so that the
- * opening rules and the door rules can share it without importing each other (card AF9 moved it here
- * from `src/lint/rules/doors.ts`, unchanged).
+ * defer to that rule by the same test, never a restatement of it, and with the resolver's search for a
+ * place on a wall (`src/host-spot.ts`), so it stands outside `src/lint/`, as `src/opening-junctions.ts`
+ * does.
  */
 
-import type { Point } from "../ast.js";
-import type { WallSegment } from "../geometry.js";
-import { arcOpeningVoid } from "../geometry/arc-band.js";
-import { type Arc, arcLength, arcTangentAt } from "../geometry/arc.js";
-import type { RDoor } from "../ir.js";
+import type { Point } from "./ast.js";
+import type { WallSegment } from "./geometry.js";
+import { arcOpeningVoid } from "./geometry/arc-band.js";
+import { type Arc, arcLength, arcTangentAt } from "./geometry/arc.js";
+import type { RDoor } from "./ir.js";
 
 /**
  * The tightest CORNER end of a door's host run whose nib is under `need` (the one

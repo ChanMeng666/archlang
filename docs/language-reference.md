@@ -478,6 +478,10 @@ let n = widths[1]              # indexing (0-based; out-of-range is an error)
 for i in 0..3 { … }           # 0..3 is the array [0, 1, 2] (half-open)
 ```
 
+An index that is not a whole number drops its fraction, with no diagnostic: `widths[1.9]` is
+`widths[1]`, and `widths[-0.9]` is `widths[0]`. An index of `-1` or less is out of range
+(`E_INDEX`). Write `round(x)` or `floor(x)` where the index is computed, to say which you mean.
+
 ### Conditional expression
 
 `if` is also an **expression** that yields a value (the `else` is required):
@@ -2076,7 +2080,8 @@ pinned to that wall by construction (it can never be reported "off wall"). On a
 slanted or curved wall the plan's `grid` can carry the point beside the wall; the
 opening then stands on the wall's line straight across from it. An
 unknown/ambiguous wall is [`E_ATTACH_WALL_REF`](error-codes.md); a position past
-the wall is `E_ATTACH_POS_RANGE`.
+the wall is `E_ATTACH_POS_RANGE`, whose fix moves the opening to the nearest place at
+that end where it fits.
 
 **`<pos>` is an expression (v1.27.0).** It takes the same arithmetic every other
 numeric slot does — literals, `let` bindings, unit suffixes, calls — so a
