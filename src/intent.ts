@@ -44,7 +44,7 @@ import { lex } from "./lexer.js";
 import { NULL_WORLD, type World } from "./world.js";
 import { DEFAULT_TOL, pointInRoomBox, rectOf, roomBox } from "./analyze/rooms.js";
 import { canonicalFixture } from "./elements/fixtures-glyphs.js";
-import type { RDoor, ResolvedPlan, RFurniture, RRoofWindow, RRoom } from "./ir/types.js";
+import type { RDoor, ResolvedPlan, RFurniture, RRoofWindow, RRoom, RWindow } from "./ir/types.js";
 import { type CompassLetter, type SiteFacts, SYMBOLIC_FACINGS, type SymbolicFacing } from "./site.js";
 import { maxOf, minOf, pushAll } from "./many.js";
 
@@ -261,6 +261,9 @@ export interface AssertionResult {
    *  wall is shared. Absent on every other result. NON-ENUMERABLE: `JSON.stringify` and a spread
    *  leave it out, so a serialized result is byte for byte what it was; read it off the object. */
   contact?: AdjacencyContact;
+  /** On a `room-windows` assertion that fails for too many windows only, so its correction prompt asks to
+   *  remove one, not to add one. NON-ENUMERABLE, as {@link contact}. */
+  tooMany?: true;
 }
 
 /**
@@ -1074,27 +1077,27 @@ function checkRoomWindows(
       detail: `windows: facing "${p.facing}" needs a \`site\` block — the plan declares none, so the direction has no value`,
     };
   }
-  const count = storeysOf(summary).reduce((n, storey) => {
-    const ids = new Set(storey.rooms.filter((r) => assigned.has(r)).map((r) => r.id));
-    return (
-      n +
-      storey.windows.filter(
-        (w: WindowSummary) => w.room !== null && ids.has(w.room) && (letter === undefined || w.facing === letter),
-      ).length
-    );
-  }, 0);
-  // By element: one glazed door or roof window may light two rooms of the concept.
+  // By element: one window, glazed door or roof window may light two rooms of the concept.
+  const wins = new Set<RWindow>();
   const doors = new Set<RDoor>();
   const roof = new Set<RRoofWindow>();
-  if (light)
-    storeysOf(summary).forEach((storey, k) => {
-      for (const r of storey.rooms) {
-        const l = assigned.has(r) ? light[k]?.get(r.id) : undefined;
-        if (!l) continue;
-        for (const d of l.doors) if (letter === undefined || d.facing === letter) doors.add(d.el);
-        if (letter === undefined) for (const w of l.roof) roof.add(w);
+  const looks = (f: CompassLetter): boolean => letter === undefined || f === letter;
+  const count =
+    storeysOf(summary).reduce((n, storey, k) => {
+      const ids = new Set(storey.rooms.filter((r) => assigned.has(r)).map((r) => r.id));
+      const l = light?.[k];
+      // No resolved plan: `describe()`'s windows, each in the first room it touches.
+      if (!l)
+        return (
+          n + storey.windows.filter((w: WindowSummary) => w.room !== null && ids.has(w.room) && looks(w.facing)).length
+        );
+      for (const { el, rooms } of l.windows) if (rooms.some((o) => ids.has(o.room) && looks(o.facing))) wins.add(el);
+      for (const id of ids) {
+        for (const d of l.other.get(id)?.doors ?? []) if (looks(d.facing)) doors.add(d.el);
+        if (letter === undefined) for (const w of l.other.get(id)?.roof ?? []) roof.add(w);
       }
-    });
+      return n;
+    }, 0) + wins.size;
   const total = count + doors.size + roof.size;
   const pass = total >= p.min && (p.max === undefined || (p.max === 0 ? total : count) <= p.max);
   const want = p.max !== undefined ? `${p.min}–${p.max}` : `${p.min}`;
@@ -1110,7 +1113,9 @@ function checkRoomWindows(
   const detail = pass
     ? `windows: concept "${p.concept}" ok (found ${count}${others && ` window(s)${others}`}${facing})`
     : `windows: only ${count} window(s)${others}${facing} in room(s) matching "${p.concept}" (needed ${want})`;
-  return { predicate: p, pass, detail };
+  const out: AssertionResult = { predicate: p, pass, detail };
+  if (!pass && total >= p.min) Object.defineProperty(out, "tooMany", { value: true, enumerable: false });
+  return out;
 }
 
 /**
@@ -1479,6 +1484,12 @@ function checkRoomSize(
  * semantics); `total-area`/`room-count` are plan-wide. On a plan with `level` blocks all of
  * these read every storey ({@link storeysOf}), so a summary's `levels[]` outranks its
  * top-level `rooms`, `windows`, `totals` and `input_graph`.
+ *
+ * With a summary alone, `room-windows` counts `describe().windows` in the one room each names
+ * (`windows[].room`): no glazed door, no roof window, and a window two rooms share only for the first
+ * of them. {@link validateIntent} has the source, and counts what lights each room as `lint` does. The
+ * eval judge (`eval/run.ts`) scores through this function, so its reading is fixed: changing it is a
+ * {@link JUDGE_VERSION} decision.
  */
 export function checkPredicates(
   preds: Predicate[],
@@ -1820,6 +1831,10 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
     case "E_INTENT_NO_WINDOW": {
       const concept = p.kind === "room-windows" ? p.concept : "";
       const facing = p.kind === "room-windows" && p.facing !== undefined ? ` facing ${p.facing}` : "";
+      if (a?.tooMany)
+        return p.kind === "room-windows" && p.max === 0
+          ? `Remove every window${facing} of the "${concept}" room, a \`glazed_sliding\` door to the outside${facing === "" ? " and a \`roof_window\` over it" : ""} included, or put a solid door in its place (${fact}).`
+          : `Remove windows${facing} from the "${concept}" room, or merge two into a wider one, until the count is within the brief's (${fact}).`;
       return `Add a window${facing} to the "${concept}" room — e.g. \`window on <wall> at <pos>\` (${fact}).`;
     }
     case "E_INTENT_FIXTURE_COUNT": {
@@ -2200,19 +2215,25 @@ export const INTENT_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             type: "object",
             additionalProperties: false,
             description:
-              'Window presence/count the brief requires for this room (GATING). Assert only where the brief asks for a window ("give the bedroom a window").',
+              'Window presence/count the brief requires for this room (GATING). A `window` counts for every room it touches; a `glazed_sliding` door to the outside or a terrace and a `roof_window` over the room (not `status demolish`) count towards `min` too. Assert only where the brief asks for a window ("give the bedroom a window").',
             properties: {
               min: {
                 type: "integer",
                 minimum: 0,
-                description: "Minimum windows (defaults to 1 when `windows` is present).",
+                description:
+                  "Minimum windows (defaults to 1 when `windows` is present, so a room with none is `min: 0, max: 0`).",
               },
-              max: { type: "integer", minimum: 0, description: "Maximum windows in the room." },
+              max: {
+                type: "integer",
+                minimum: 0,
+                description:
+                  "Maximum `window`s in the room. A glazed door or a roof window is not held against a maximum of 1 or more; 0 allows no window of any kind.",
+              },
               facing: {
                 type: "string",
                 enum: [...FACING_VALUES],
                 description:
-                  "TRUE COMPASS direction the window's wall faces, read against the plan's `north` setting. Under the default `north up` the page's top is north, so a top-edge window faces N, bottom S, left W, right E; under e.g. `north right` a right-edge window faces N instead. Restricts the count to windows facing this way. Assert ONLY when the brief states an orientation. The five NAMES (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) are the same assertion written against the plan's `site` block, which resolves each to a letter — asserting one against a plan with no `site` is E_INTENT_NO_SITE, not a silent miss. NOTE: `equator_side`/`sunrise_side`/`sunset_side` are a DRAFTING HEURISTIC for an aspect, NOT a measured daylight outcome — ArchLang has no sun model, latitude or date, so `equator_side` asserts \"a window on the equator-facing facade\" and nothing more. Prefer them only where the brief itself speaks in those terms.",
+                  "TRUE COMPASS direction the window's wall faces, read against the plan's `north` setting. Under the default `north up` the page's top is north, so a top-edge window faces N, bottom S, left W, right E; under e.g. `north right` a right-edge window faces N instead. Restricts the count to windows and glazed doors facing this way; a roof window faces none. Assert ONLY when the brief states an orientation. The five NAMES (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) are the same assertion written against the plan's `site` block, which resolves each to a letter — asserting one against a plan with no `site` is E_INTENT_NO_SITE, not a silent miss. NOTE: `equator_side`/`sunrise_side`/`sunset_side` are a DRAFTING HEURISTIC for an aspect, NOT a measured daylight outcome — ArchLang has no sun model, latitude or date, so `equator_side` asserts \"a window on the equator-facing facade\" and nothing more. Prefer them only where the brief itself speaks in those terms.",
               },
             },
           },

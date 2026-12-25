@@ -271,7 +271,7 @@ function advisoryOf(
  * On two storeys or more each carries the doors `buildingGround().notWayIn` rules out (a door onto the
  * roof of a storey below, where its storey has another arrival): the reading `describe()` makes once
  * for the same plan, made once here, outside every criterion's charge, as `describe()` and `lint()`
- * are. So is what lights each room besides its windows (`buildingLight`), the daylight rules' answer.
+ * are. So is what lights each room (`buildingLight`), the daylight rules' answer.
  */
 function storeysOf(summary: SceneSummary, ir: ResolvedPlan, levels: readonly ResolvedLevel[]): TasteStorey[] {
   if (!(levels.length > 0 && summary.levels))

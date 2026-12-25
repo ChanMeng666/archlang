@@ -6,15 +6,22 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  checkPredicates,
   compile,
+  compileIntent,
   describe as describePlan,
+  feedbackForResult,
   type Intent,
   lint,
   suggestTopology,
   taste,
   validateIntent,
 } from "../src/index.js";
+import { DEFAULT_TOL, resolvePlan, roomBox, windowServesRoom } from "../src/analyze.js";
+import { buildingLight } from "../src/analyze/storey-light.js";
+import { segmentsOfWall } from "../src/geometry.js";
 import { tasteWork } from "../src/taste/index.js";
+import { TASTE_SOURCES, TASTE_WORLD } from "./helpers/taste-sources.js";
 
 const plan = (body: string): string => {
   const src = `plan "P" {\n  units mm\n${body}\n}`;
@@ -84,6 +91,68 @@ door glazed_sliding between bed and o at center width 1800`);
     expect(readings(beside("uses hall"))).toEqual(all(false));
   });
 
+  it("a window onto a terrace lights the bedroom, whichever room is written first", () => {
+    const T = 'room id=t at (0,0) size 2000x4000 label "Terrace"';
+    const BED = "room id=bed at (2000,0) size 4000x4000 uses bedroom";
+    const beside = (first: string, second: string): string =>
+      plan(`${first}\n${second}
+wall id=shell exterior thickness 300 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+wall id=p partition thickness 100 { (2000,0) (2000,4000) }
+door on bed.right at center width 900
+window on p at 2000 width 1200`);
+    for (const src of [beside(T, BED), beside(BED, T)]) {
+      expect(readings(src)).toEqual(all(true));
+      expect(windowDetail(src, { min: 1, facing: "W" })[0]).toBe(true);
+      expect(windowDetail(src, { min: 1, facing: "E" })[0]).toBe(false);
+      expect(criterion(src, "R12").message).toBe("Every habitable window faces W: a single-aspect dwelling.");
+    }
+  });
+
+  it("a window between two bedrooms counts for both, and is one window and one outlook", () => {
+    const src = plan(`wall id=shell exterior thickness 300 { (0,0) (8000,0) (8000,4000) (0,4000) close }
+wall id=p partition thickness 100 { (4000,0) (4000,4000) }
+room id=a at (0,0) size 4000x4000 uses bedroom
+room id=b at (4000,0) size 4000x4000 uses bedroom
+door on a.left at center width 900
+door on p at 800 width 800
+window on p at 2600 width 1200`);
+    expect(lint(src).map((d) => d.code)).not.toContain("W_BEDROOM_NO_WINDOW");
+    expect(windowDetail(src, { min: 1, max: 1 })).toEqual([true, 'windows: concept "bedroom" ok (found 1)']);
+    expect(criterion(src, "R7").measured).toEqual({ num: 2, den: 2 });
+    expect(criterion(src, "R12").measured).toEqual({ num: 1, den: 1 });
+  });
+
+  it("a window in a curved bay lights the bedroom behind it for `suggest` too", () => {
+    const bay = (w: string): string =>
+      plan(`wall id=w exterior thickness 200 { (0,0) (4800,0) (4800,6000) (4000,6000) arc (1400,6000) radius 2000 cw (0,6000) close }
+room id=bed at (0,0) size 4800x6000 uses bedroom
+door at (0,1000) width 900 wall w
+${w}`);
+    // The bay's apex, 480 mm outside the room's own edge.
+    expect(readings(bay("window at (2700,6480) width 900 wall w"))).toEqual(all(true));
+    expect(readings(bay(""))).toEqual(all(false));
+  });
+
+  it("the window rows are `windowServesRoom`'s answer on every corpus plan", () => {
+    let served = 0;
+    for (const { src } of TASTE_SOURCES) {
+      const { ir, levels } = resolvePlan(src, { world: TASTE_WORLD });
+      const irs = levels.length > 0 ? levels.map((l) => l.ir) : ir ? [ir] : [];
+      buildingLight(irs, DEFAULT_TOL).forEach(({ windows }, i) => {
+        const rects = new Map(
+          irs[i]!.elements.flatMap((e) => (e.kind === "room" ? [[e.id, roomBox(e)] as const] : [])),
+        );
+        const segs = irs[i]!.walls.flatMap((w) => segmentsOfWall(w));
+        for (const { el, rooms } of windows) {
+          const ids = [...rects.keys()].filter((id) => windowServesRoom(el, id, rects, DEFAULT_TOL, segs));
+          expect(rooms.map((r) => r.room)).toEqual(ids);
+          served += ids.length;
+        }
+      });
+    }
+    expect(served).toBeGreaterThan(200);
+  }, 30_000);
+
   it("describe() lists the glass the others count", () => {
     const d = describePlan(plan(`${SHELL}\n${glazed("top")}\n${ROOF}\n${roofWindow(2000)}`));
     expect(d.windows).toEqual([]);
@@ -113,6 +182,21 @@ describe("the intent's window count", () => {
     expect(windowDetail(plan(two), { min: 1, max: 1 })[0]).toBe(true);
     expect(windowDetail(plan(`${two}\nwindow on bed.bottom width 1200`), { min: 1, max: 1 })[0]).toBe(false);
   });
+  it("the correction prompt over a `max` asks to remove, under a `min` to add", () => {
+    const prompt = (src: string, w: Band): string => feedbackForResult(asked(src, w)).join("\n");
+    expect(prompt(plan(two), { min: 0, max: 0 })).toContain("Remove every window of the");
+    const three = plan(`${two}\nwindow on bed.bottom width 1200`);
+    expect(prompt(three, { min: 1, max: 1 })).toContain("Remove windows from the");
+    expect(prompt(plan(SHELL), { min: 1 })).toContain("Add a window to the");
+    expect(JSON.stringify(asked(three, { min: 1, max: 1 }).assertions)).not.toContain("tooMany");
+  });
+  it("a summary alone gives `checkPredicates` `describe()`'s windows only", () => {
+    const predicates = compileIntent({ roomsInclude: [{ concept: "bedroom", windows: { min: 1 } }] } as Intent);
+    const row = (src: string) =>
+      checkPredicates(predicates, describePlan(src)).find((a) => a.predicate.kind === "room-windows")!;
+    expect(row(plan(two)).detail).toBe('windows: concept "bedroom" ok (found 1)');
+    expect(row(plan(`${SHELL}\n${glazed("top")}`)).pass).toBe(false);
+  });
   it("`facing` reads the way a glazed door looks, under `north` too; a roof window looks no way", () => {
     const door = `${SHELL}\n${glazed("top")}`;
     expect(windowDetail(plan(door), { min: 1, facing: "N" })[0]).toBe(true);
@@ -131,6 +215,12 @@ door on a.left at center width 900
 door on p at 2000 width 800
 ${ROOF}\n${roofWindow(4000)}`);
     expect(windowDetail(pair, { min: 1 })[1]).toContain("0 window(s) and 1 roof window(s)");
+    // R7 shares its 1.3452 m² pane between them; both are still lit.
+    expect(criterion(pair, "R7").evidence.map((e) => e.fact.split(" / ")[0])).toEqual([
+      "glazing 0.67 m²",
+      "glazing 0.67 m²",
+    ]);
+    expect(lint(pair).map((d) => d.code)).not.toContain("W_BEDROOM_NO_WINDOW");
   });
   it("reads each storey's own light, the loft's from the roof the storey below writes", () => {
     const house = (loft: string): string => `plan "P" {

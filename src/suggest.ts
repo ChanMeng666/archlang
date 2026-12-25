@@ -58,7 +58,7 @@ import { projectPointOntoWall, type AttachableWall } from "./fix-producers.js";
 import { fmt3 as numStr } from "./num-format.js";
 import type { Point } from "./ast.js";
 import type { RDoor, RFurniture, ROpening, RRoom, RWall, RWindow, ResolvedPlan } from "./ir.js";
-import { openRunsOf } from "./analyze.js";
+import { openRunsOf, windowServesRoom } from "./analyze.js";
 import { isLivingOrDining } from "./analyze/nav-grid.js";
 
 /** One concrete statement that would resolve a suggested fault, with a reason. */
@@ -445,7 +445,9 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
   if (rooms.length === 0 || walls.length === 0) return [];
 
   const tol = DEFAULT_TOL;
-  const light = otherLight(ir, rooms, new Map(rooms.map((r) => [r.id, roomBox(r)])), tol, view.roofLit);
+  const roomRects = new Map(rooms.map((r) => [r.id, roomBox(r)]));
+  const wallSegs = walls.flatMap((w) => segmentsOfWall(w));
+  const light = otherLight(ir, rooms, roomRects, tol, view.roofLit);
   // Wall count per category — a bare `on <category>` stable ref is valid iff unique.
   const categoryCount = new Map<string, number>();
   for (const w of walls) categoryCount.set(w.category, (categoryCount.get(w.category) ?? 0) + 1);
@@ -639,15 +641,11 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
     }
 
     // ---- W_BEDROOM_NO_WINDOW: a bedroom with no window on its perimeter ----
-    const hasWindow = windows.some((w) => {
-      for (const e of edgesOf(rect)) {
-        const onLine = e.axis === "h" ? Math.abs(w.at.y - e.fixed) <= tol : Math.abs(w.at.x - e.fixed) <= tol;
-        const pos = e.axis === "h" ? w.at.x : w.at.y;
-        if (onLine && pos >= e.lo - tol && pos <= e.hi + tol) return true;
-      }
-      return false;
-    });
-    if (isBedroom(room) && !hasWindow && !litOtherwise(light, room.id)) {
+    if (
+      isBedroom(room) &&
+      !windows.some((w) => windowServesRoom(w, room.id, roomRects, tol, wallSegs)) &&
+      !litOtherwise(light, room.id)
+    ) {
       const raw: RawCandidate[] = [];
       for (const e of edgesOf(rect)) {
         const host = hostWallForEdge(e, walls, tol);

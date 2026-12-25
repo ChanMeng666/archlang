@@ -77,7 +77,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_INTENT_NOT_ADJACENT`](#e_intent_not_adjacent) | error | Two rooms the brief wants adjacent share no interior door. |
 | [`E_INTENT_NO_DOOR`](#e_intent_no_door) | error | The plan has no modeled entrance, so `reachable` cannot hold. |
 | [`E_INTENT_NO_SITE`](#e_intent_no_site) | error | An intent asserts a SYMBOLIC window facing against a plan with no `site`. |
-| [`E_INTENT_NO_WINDOW`](#e_intent_no_window) | error | A room the brief wants a window in has too few. |
+| [`E_INTENT_NO_WINDOW`](#e_intent_no_window) | error | A room has fewer windows than the brief wants, or more. |
 | [`E_INTENT_ROOM_AREA`](#e_intent_room_area) | error | A named room's floor area is outside the brief's band. |
 | [`E_INTENT_ROOM_COUNT`](#e_intent_room_count) | error | The plan's room count does not match the brief. |
 | [`E_INTENT_ROOM_DIMENSION`](#e_intent_room_dimension) | error | A room's width, depth, exact size or clear span misses the brief. |
@@ -1474,11 +1474,11 @@ plan "H" {
 
 ## E_INTENT_NO_WINDOW
 
-*error* — A room the brief wants a window in has too few.
+*error* — A room has fewer windows than the brief wants, or more.
 
-**Cause.** An intent `roomsInclude[].windows` requires at least one window in a concept's room(s) (e.g. "give the bedroom a window"), but the plan places fewer than the required count. A `glazed_sliding` door to the outside and a `roof_window` over the room count too (the roof window only when no `facing` is asked).
+**Cause.** An intent `roomsInclude[].windows` requires at least one window in a concept's room(s) (e.g. "give the bedroom a window"), but the plan places fewer than the required count. A `glazed_sliding` door to the outside and a `roof_window` over the room count too (the roof window only when no `facing` is asked). The same code reports more windows than `windows.max` allows; `max: 0` allows no glazing of any kind.
 
-**Fix.** Add a `window` on one of that room's walls. Gating tier: this failure DOES fail `validateIntent`'s `ok`.
+**Fix.** Add a `window` on one of that room's walls; over a `max`, remove one. Gating tier: this failure DOES fail `validateIntent`'s `ok`.
 
 ```arch static
 window on north at 40% width 1200   # light the bedroom

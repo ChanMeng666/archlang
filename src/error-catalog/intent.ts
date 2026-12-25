@@ -45,9 +45,9 @@ export const INTENT_ENTRIES = defineEntries({
     '# brief: "a bathroom with one WC"; the bathroom draws two\nfurniture wc against r_bath.top offset 600 in r_bath\nfurniture wc against r_bath.top offset 1400 in r_bath',
   ),
   E_INTENT_NO_WINDOW: e(
-    "A room the brief wants a window in has too few.",
-    'An intent `roomsInclude[].windows` requires at least one window in a concept\'s room(s) (e.g. "give the bedroom a window"), but the plan places fewer than the required count. A `glazed_sliding` door to the outside and a `roof_window` over the room count too (the roof window only when no `facing` is asked).',
-    "Add a `window` on one of that room's walls. Gating tier: this failure DOES fail `validateIntent`'s `ok`.",
+    "A room has fewer windows than the brief wants, or more.",
+    'An intent `roomsInclude[].windows` requires at least one window in a concept\'s room(s) (e.g. "give the bedroom a window"), but the plan places fewer than the required count. A `glazed_sliding` door to the outside and a `roof_window` over the room count too (the roof window only when no `facing` is asked). The same code reports more windows than `windows.max` allows; `max: 0` allows no glazing of any kind.',
+    "Add a `window` on one of that room's walls; over a `max`, remove one. Gating tier: this failure DOES fail `validateIntent`'s `ok`.",
     "window on north at 40% width 1200   # light the bedroom",
   ),
   E_INTENT_ROOM_AREA: e(
