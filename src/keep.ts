@@ -90,8 +90,6 @@ function diffH(a: { raw: number; centre: boolean }, b: { raw: number; centre: bo
 }
 /** A half-lattice count in mm, exact. */
 const mmText = (h: number): string => fmtHalfLattice(h);
-/** A half-lattice count as the JSON number of its exact decimal. */
-export const mmNumber = (h: number): number => Number(fmtHalfLattice(h));
 
 // ---- expansion -----------------------------------------------------------------------------
 

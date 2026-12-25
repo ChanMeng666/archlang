@@ -15,7 +15,7 @@ import { resolvePlan } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile, lint } from "../src/index.js";
 import { lintWithCoverage } from "../src/lint.js";
-import { toScene } from "../src/scene-build.js";
+import { toScene } from "../src/scene-plain.js";
 
 const OVERLAP = "W_ANNOTATION_OVERLAP";
 const of = (src: string) => lint(src).filter((d) => d.code === OVERLAP);

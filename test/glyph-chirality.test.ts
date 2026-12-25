@@ -35,7 +35,7 @@ import { defaultFootprint, fixtureSpec } from "../src/fixtures-catalog.js";
 import { DEFAULT_THEME } from "../src/theme.js";
 import { rotateNode } from "../src/elements/furniture.js";
 import { parse } from "../src/parser.js";
-import { toScene } from "../src/scene-build.js";
+import { toScene } from "../src/scene-plain.js";
 import type { RenderSizes, SceneNode } from "../src/scene.js";
 import { mapSceneNode } from "../src/elements/glyph-lib.js";
 import { pathExtentPoints } from "./helpers/glyph-extent.js";

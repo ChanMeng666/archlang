@@ -36,9 +36,9 @@ import {
   FIXTURE_WALL_TOL_MM,
   innerFaceOfRoomEdge,
   type RectEdge,
-  rectOf,
   rotateForBackEdge,
 } from "../analyze.js";
+import { rectOf } from "../analyze/size-rect.js";
 import { rectInRoomBox } from "../analyze/room-kind-checks.js";
 import { wallBackedEdges } from "../fixture-backing.js";
 import { frontClearanceRect } from "../analyze/fixture-clearance.js";

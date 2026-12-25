@@ -11,7 +11,7 @@
  */
 
 import { backEdgeOfDeg } from "../../algebra/d4.js";
-import { rectOf } from "../../analyze.js";
+import { rectOf } from "../../analyze/size-rect.js";
 import { backingWallForRoomEdge } from "../../fixture-orientation.js";
 import { rectInRoomBox } from "../../analyze/room-kind-checks.js";
 import { intoColumn } from "../../analyze/column-inside.js";

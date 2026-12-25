@@ -5,7 +5,8 @@
 
 import type { KeepGrade } from "./ast.js";
 import type { Span } from "./diagnostics.js";
-import { type KeepAt, type KeepResult, type KeepSummary, mmNumber } from "./keep.js";
+import type { KeepAt, KeepResult, KeepSummary } from "./keep.js";
+import { mmNumber } from "./keep-mm.js";
 import { siteRowOf } from "./keep-rows.js";
 
 /** One `validate --json` `keeps` row (PS4.3 design §3.3). */

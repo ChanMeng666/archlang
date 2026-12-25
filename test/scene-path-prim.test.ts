@@ -26,7 +26,7 @@ import { renderAscii } from "../src/backends/ascii.js";
 import { toDxf } from "../src/export/dxf.js";
 import { toPdf } from "../src/export/pdf.js";
 import { parse } from "../src/parser.js";
-import { toScene } from "../src/scene-build.js";
+import { toScene } from "../src/scene-plain.js";
 import type { PathLoop, Scene, SceneNode } from "../src/scene.js";
 import { rotateNode } from "../src/elements/furniture.js";
 import { dxfEntities } from "./helpers/dxf.js";

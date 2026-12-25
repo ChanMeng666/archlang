@@ -28,7 +28,7 @@ import type { ResolvedPlan, RRoom } from "../src/ir.js";
 import { roomLabelAnchor } from "../src/elements/room.js";
 import { isSymbolElement, LEADER_LABEL_WORK, MAX_LEADER_WORK, shapesOf } from "../src/label-fit.js";
 import type { Scene, SceneNode } from "../src/scene.js";
-import { toScene } from "../src/scene-build.js";
+import { toScene } from "../src/scene-plain.js";
 import { drawnLeaders } from "../src/scene-drawn.js";
 import { wallBands } from "../src/label-placement.js";
 import { inkExtent, textBox, textExtent } from "../src/text-layout.js";

@@ -12,7 +12,7 @@
  * reports.
  */
 
-import { rectOf } from "../../analyze.js";
+import { rectOf } from "../../analyze/size-rect.js";
 import { roomHoldingMost } from "../../analyze/room-holding-most.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "../../geometry/rect.js";

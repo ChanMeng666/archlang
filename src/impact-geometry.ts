@@ -6,7 +6,7 @@ import { chargeSteps } from "./expr.js";
 import { type WallSegment, segmentLength, segmentsOfWall } from "./geometry.js";
 import { roomCurveCount, roomEdges } from "./geometry/room-ring.js";
 import type { ResolvedElement, RFurniture, RRoom, RWall } from "./ir.js";
-import { mmNumber } from "./keep.js";
+import { mmNumber } from "./keep-mm.js";
 import { keepHalfOf } from "./keep-summary.js";
 import type { LockViolation } from "./lock.js";
 import { fmt3, fmtHalfLattice, fmtMessage, roundAway } from "./num-format.js";

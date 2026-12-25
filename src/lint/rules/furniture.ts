@@ -9,7 +9,8 @@
  */
 
 import { isDerivedWall, wallRef } from "../../wall-ref.js";
-import { backCandidateEdges, backEdgeForRotate, rectOf, rotateForBackEdge, type RectEdge } from "../../analyze.js";
+import { backCandidateEdges, backEdgeForRotate, rotateForBackEdge, type RectEdge } from "../../analyze.js";
+import { rectOf } from "../../analyze/size-rect.js";
 import { backedEdgeList, wallBackedEdges } from "../../fixture-backing.js";
 import { rectInRoomBox } from "../../analyze/room-kind-checks.js";
 import { frontClearanceRect, isAgainstWall } from "../../analyze/fixture-clearance.js";

@@ -10,9 +10,9 @@ import {
   type AccessGraph,
   accessGraphOf,
   EXTERIOR_NODE,
-  isOutsideNode,
   type RoomBox,
 } from "../analyze.js";
+import { isOutsideNode } from "./outside-node.js";
 import { reachFrom } from "./reach-from.js";
 import { doorFacesBalcony } from "./storey-walk.js";
 import { edgeConnector } from "./door-pair-spans.js";

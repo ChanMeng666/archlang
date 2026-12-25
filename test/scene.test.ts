@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "../src/parser.js";
-import { toScene } from "../src/scene-build.js";
+import { toScene } from "../src/scene-plain.js";
 import { autoDimensions } from "../src/scene-drawn.js";
 import { BUILTIN_RUNTIME } from "../src/registry.js";
 import { renderSvg } from "../src/backends/svg.js";

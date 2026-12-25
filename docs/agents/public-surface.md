@@ -1455,6 +1455,12 @@ Totals: 810 exports (264 values, 546 types), 494 flagged (68 values).
 | --- | --- | --- |
 | `unifiedDiff` | value | `dataset`, `src/cli`, `test`, `tools` |
 
+## `src/vertical-entry.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `entryEdges` | value | `packages/archlang-3d`, `test` |
+
 ## `src/vertical-links.ts`
 
 | Export | Kind | In-repo consumers |
@@ -1477,7 +1483,6 @@ Totals: 810 exports (264 values, 546 types), 494 flagged (68 values).
 | `StairTurn` | type | none |
 | `VERTICAL_KINDS` | value | `test` |
 | `VerticalKind` | type | none |
-| `entryEdges` | value | `packages/archlang-3d`, `test` |
 | `flightAxis` | value | `test` |
 | `isVertical` | value | `test` |
 | `verticalsOf` | value | `test` |

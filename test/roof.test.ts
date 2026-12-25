@@ -21,7 +21,7 @@ import { resolve as resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { compile, format, renderAscii, toDxf } from "../src/index.js";
 import { parse } from "../src/parser.js";
-import { toScene } from "../src/scene-build.js";
+import { toScene } from "../src/scene-plain.js";
 import { offsetRingOutward, ROOF_LAYER } from "../src/elements/roof.js";
 import type { RRoof } from "../src/ir.js";
 import type { Point } from "../src/ast.js";

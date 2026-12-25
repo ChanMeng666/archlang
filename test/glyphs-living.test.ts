@@ -35,7 +35,7 @@ import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { compile } from "../src/index.js";
 import { parse } from "../src/parser.js";
-import { toScene } from "../src/scene-build.js";
+import { toScene } from "../src/scene-plain.js";
 import { DEFAULT_THEME } from "../src/theme.js";
 import type { Point } from "../src/ast.js";
 import type { RenderSizes, SceneNode } from "../src/scene.js";

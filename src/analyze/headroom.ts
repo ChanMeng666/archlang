@@ -83,7 +83,7 @@ import { area, edges } from "./charged-slabs.js";
 import { charge } from "./ring-charge.js";
 import { dormerSeams, joinRoofs, type RoofMeeting } from "./roof-valleys.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
-import { rectOf } from "./rooms.js";
+import { rectOf } from "./size-rect.js";
 import { maxOf, minOf, pushAll } from "../many.js";
 
 /** The clear heights the bands are cut at, mm, ascending (the design's 1.00 m and 2.00 m). */

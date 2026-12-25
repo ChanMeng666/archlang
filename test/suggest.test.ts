@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { walkFiles } from "./helpers/corpus.js";
 import { suggestTopology } from "../src/suggest.js";
 import { lint, compile } from "../src/index.js";
-import { rectOf } from "../src/analyze.js";
+import { rectOf } from "../src/analyze/size-rect.js";
 import type { RFurniture } from "../src/ir.js";
 import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 

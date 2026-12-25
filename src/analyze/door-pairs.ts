@@ -17,9 +17,6 @@ import type { AccessEdge } from "../analyze.js";
 import { VERTEX_EPS } from "../geometry/polygon.js";
 import type { RDoor } from "../ir.js";
 
-/** The ids of the door, opening or leaves an edge stands for: both leaves of a pair, in source order. */
-export const edgeIds = (e: Pick<AccessEdge, "doorId" | "leaves">): readonly string[] => e.leaves ?? [e.doorId];
-
 /** A hinged leaf on a straight run: its latch jamb, and the way from there to its hinge. */
 interface Leaf {
   i: number;

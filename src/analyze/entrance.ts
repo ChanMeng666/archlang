@@ -59,12 +59,12 @@ import {
   buildDoorAccessGraph,
   EXTERIOR_NODE,
   storeyGroundOf,
-  isOutsideNode,
   type MainEntranceFact,
   pointInRoomBox,
   type RoomBox,
   roomBox,
 } from "../analyze.js";
+import { isOutsideNode } from "./outside-node.js";
 import { roomUses } from "./room-uses.js";
 import type { UseKind } from "../ast.js";
 import { outwardProbe } from "./connectors.js";

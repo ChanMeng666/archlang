@@ -34,14 +34,14 @@ import {
   type AccessEdge,
   connectorFaces,
   EXTERIOR_NODE,
-  isOutsideNode,
   pointInRoomBox,
-  rectOf,
   type RoomBox,
   roomRing,
   storeyGroundOf,
   groundName,
 } from "../../analyze.js";
+import { rectOf } from "../../analyze/size-rect.js";
+import { isOutsideNode } from "../../analyze/outside-node.js";
 import { isPrivateBedroom, roomUses } from "../../analyze/room-uses.js";
 import { reachFrom } from "../../analyze/reach-from.js";
 import { storeyWalkDigraph } from "../../analyze/storey-walk.js";

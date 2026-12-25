@@ -16,11 +16,6 @@ import { pointInPolygon, pointOnPolygonEdge, rectRing } from "../geometry/polygo
 /** Default mm tolerance for edge-touch / point-on-edge tests (≈ one partition wall). */
 export const DEFAULT_TOL = 200;
 
-/** Axis-aligned rectangle of a sized element. */
-export function rectOf(e: { at: Point; size: { w: number; h: number } }): BBox {
-  return { x: e.at.x, y: e.at.y, w: e.size.w, h: e.size.h };
-}
-
 /**
  * A room's extent for the analysis layer: its bounding box, plus the floor RING when
  * the room is polygonal. Carrying the ring on the box — rather than threading a

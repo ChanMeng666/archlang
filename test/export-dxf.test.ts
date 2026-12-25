@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "../src/parser.js";
-import { toScene } from "../src/scene-build.js";
+import { toScene } from "../src/scene-plain.js";
 import { areaRooms } from "../src/scene-drawn.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { DXF_LINEWEIGHTS, type LayerPen, dxfLineweight, layerPenMm, toDxf } from "../src/export/dxf.js";

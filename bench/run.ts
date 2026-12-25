@@ -27,7 +27,7 @@ import type { RDoor, RFurniture, ROpening, RRoom } from "../src/ir.js";
 import { clearLexCache } from "../src/lexer.js";
 import { lint } from "../src/lint.js";
 import { clearParseCache, parse } from "../src/parser.js";
-import { toScene } from "../src/scene-build.js";
+import { toScene } from "../src/scene-plain.js";
 import { BALANCED, count, genPlan, type GenSpec, OPENING_HEAVY, ROOM_HEAVY } from "./gen.js";
 
 interface Stat {

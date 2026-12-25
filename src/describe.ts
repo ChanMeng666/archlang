@@ -65,7 +65,6 @@ import { openShells } from "./analyze/open-shell.js";
 import { WALL_STATUSES, type WallStatus } from "./grammar/tokens.js";
 import type { Diagnostic } from "./diagnostics.js";
 import {
-  rectOf,
   roomBox,
   accessGraphOf,
   buildDoorAccessGraph,
@@ -74,6 +73,7 @@ import {
   type AnalyzeOptions,
   type RoomBox,
 } from "./analyze.js";
+import { rectOf } from "./analyze/size-rect.js";
 import { resolvePlanWith } from "./resolve-plan.js";
 import { roomHoldingMost } from "./analyze/room-holding-most.js";
 import { buildingGround, storeyWalkEdges } from "./analyze/storey-walk.js";

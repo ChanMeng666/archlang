@@ -464,6 +464,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `intent-feasibility.ts` | Infeasibility of a brief's stated numbers: the arithmetic that makes "this brief is impossible" checkable, before any plan exists. | none |
 | `intent.ts` | The intent channel — author-time checking of a brief's INTENT against a plan. | charges the step meter |
 | `ir.ts` | Intermediate representation + `resolve(ast)`. | charges the step meter |
+| `keep-mm.ts` | A keep's half-lattice count as the number a fact carries. Apart because the playground takes whole files (`src/compile-path.ts`), and no drawing reads one. | none |
 | `keep-refs.ts` | The ids a `keep` reads, for `describe --facts keeps` and `impact`. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `keep-rows.ts` | A keep's result as the rows of `validate --json` (`src/keep-validate.ts`), `impact` and (through `src/keep-summary.ts`) `describe()`: the numbers a row prints and what a site keep adds to it (ADR 0038). Apart because the playground's… | none |
 | `keep-site.ts` | The keeps that read the lot (ADR 0038; RM-D5, RM9.9): `keep site setback`, `keep site coverage` and `keep site far`. Each compares a number its author wrote with a fact of the lot and the buildings on it (`src/analyze/site-metrics.ts`)… | charges the step meter |
@@ -526,6 +527,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `scene-drawn.ts` | What lint reads of a Scene as it was drawn. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `scene-memo-read.ts` | The readers of the Scene memo (`src/scene-memo.ts`): `lint()` and `impact()`. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `scene-memo.ts` | One Scene per resolved plan and drawing options, shared by `compile()` and `lint()`. | none |
+| `scene-plain.ts` | `toScene` with no caption's words, for what reads a Scene and never prints one. Apart because the playground takes whole files (`src/compile-path.ts`), and `compile()` draws by `drawScene`. | none |
 | `scene.ts` | Backend-neutral **Scene IR** — the keystone drawing intermediate. | none |
 | `segment-select.ts` | Segment selectors (plan card PS3.5): `segment north\|south\|east\|west` and `segment containing <room>.<edge>`, written wherever `segment <n>` is. A selector is an ALIAS: it resolves to the one segment index the number would name, and from… | charges the step meter |
 | `setting-slots.ts` | The settings a plan may write once, by slot. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
@@ -558,9 +560,10 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `theme-style-key.ts` | The `style` attribute a theme key is written as, for `arch fmt`. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `theme.ts` | Theme: colours, line-weight, and font for the rendered drawing. | none |
 | `title-fit.ts` | Does a title-block row hold its text? What `W_TITLE_OVERFLOW` reports and `finish` keeps to. Apart from `chrome-layout.ts`, whose geometry it reads, because no drawing asks it: the compile path carries none of it. | none |
-| `to-scene.ts` | The package's `toScene` (`src/index.ts`): `scene-build.ts`'s, with the `circulation` overlay's drawer and the words an accessible drawing is read aloud in (card RM7.1, `src/describe/spoken.ts`) handed in, as `compile()` hands them. A… | none |
+| `to-scene.ts` | The package's `toScene` (`src/index.ts`): `scene-plain.ts`'s, with the `circulation` overlay's drawer and the words an accessible drawing is read aloud in (card RM7.1, `src/describe/spoken.ts`) handed in, as `compile()` hands them. A… | none |
 | `types.ts` | Public types for the ArchLang compiler. | none |
 | `unified-diff.ts` | A tiny, zero-dependency line-based unified diff (LCS backtrack + hunk grouping). | none |
+| `vertical-entry.ts` | The sides a run is entered across, for the walks (`src/vertical-links.ts`). Apart because the playground takes whole files (`src/compile-path.ts`), and no drawing reads them. | none |
 | `vertical-links.ts` | What a stair, lift or escalator joins: the rooms at its ends, the storeys it links, and what is reached through it. `describe()` and lint read it and no drawing does, so it stays out of `vertical.ts`, which every compile loads whole… | none |
 | `vertical-reach.ts` | Where a stair's flights turn and which storeys are entered from below, for `lint()` and `describe()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `vertical.ts` | **Vertical circulation** as facts: the one place the shared semantics of `stair`, `elevator` and `escalator` live, so the three element modules, the nav grid, `lint` and `describe()` can never disagree about them. | none |
@@ -571,6 +574,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `wall-classify.ts` | The lowered walls by status and material, for the exports and `lint()`. Apart because the playground's compiler and describe chunks take whole files (`src/compile-path.ts`, `src/describe-path.ts`), and neither reads this. | none |
 | `wall-join.ts` | The lowered walls by material and status, for the exports and `describe()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `wall-lowering.ts` | **The one wall-lowering path** — a set of resolved walls to the Scene nodes that draw them: one poché fill per material group, and ONE outline for the whole set. | none |
+| `wall-phrase-diff.ts` | What a diff calls a wall: the phrase the drawing's messages use, and which courtyard of several. Apart because the playground takes whole files (`src/compile-path.ts`), and no drawing compares two plans. | none |
 | `wall-phrase.ts` | The phrase that names one wall in prose (ADR 0028 §3, "Addressing"): its id when authored, its relation when `walls from rooms` derived it. Apart from `src/wall-ref.ts` (card RM9.500), whose header has the rule and which finds the wall a… | none |
 | `wall-ref.ts` | How a diagnostic, a hint, a fix or a suggestion names a wall (ADR 0028 §3, "Addressing"). | none |
 | `wall-relation.ts` | The pairwise wall forms (ADR 0028 §4, plan decision D1): an authored wall whose geometry is written against the rooms rather than as points. | charges the step meter |
@@ -614,6 +618,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `door-pairs.ts` | A pair of door leaves written by hand is one doorway (RM1.3c, ruling RM-D137): two hinged `door`s on one straight run of wall, each hinged on its outer jamb, whose leaves close onto one shared latch jamb. A person passes through it as… | none |
 | `dormer-at-wing.ts` | Where a wall dormer of the main roof ends under, crosses or stands in the part of that roof a wing takes away (card RM9.461): three planes over one floor, and the highest of them is the roof. {@link dormersAtWings} works out, for one face… | none |
 | `dwelling.ts` | Does the plan read as a dwelling? (plan-soundness PS2.18.) | none |
+| `edge-ids.ts` | The doors one access edge stands for. Apart because the playground takes whole files (`src/compile-path.ts`), and no drawing reads them. | none |
 | `egress-walk.ts` | The way out of a storey (`describe({ facts: ["egress"] })`, card RM1.2b), and where a new door on a room's edge would open onto closed ground. Neither a drawing nor the default summary reads either, so they stay out of `analyze.ts`, which… | charges the step meter |
 | `egress.ts` | EGRESS FACTS: `describe(src, { facts: ["egress"] })`. Opt-in (card RM1.2b, backlog M.16). | charges the step meter |
 | `entrance.ts` | A storey's ways in from outside, and its MAIN entrance (plan-soundness PS0.10). | none |
@@ -635,6 +640,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `open-run-widths.ts` | How wide a walk stays where it crosses the runs demolished walls leave open (`openRunsOf`, `src/analyze.ts`; card RM9.543): the one rule the facts, the key routes, the lint re-measures and the circulation overlay all read ({@link runHold}). | none |
 | `open-runs.ts` | Which parts of a wall that comes out (`status demolish`) a wall that stays closes off, for `openRunsOf` (`src/analyze.ts`, card RM9.543). | charges the step meter |
 | `open-shell.ts` | **Open shells:** exterior walls that should enclose a room and do not. `W_EXTERIOR_RING_OPEN` reports them, and `describe()` says which rooms the gross internal area leaves out because of them (`totals.gross_internal_area_leaves_out`)… | none |
+| `outside-node.ts` | Which nodes of the access graph are the outside. Apart because the playground takes whole files (`src/compile-path.ts`), and no drawing reads it. | none |
 | `perimeter-gap.ts` | How much of a room's perimeter has no wall on it, for a rectangle, a ring and a circle: what the per-room rules read. Apart from `src/analyze.ts` (card RM9.500), which every compile loads. | none |
 | `placement-written.ts` | `describe --facts provenance` (card AF17, ruling RM-D62): per element, how its position was written. Opt-in; a summary that does not ask for it is unchanged by a byte. | none |
 | `quantities.ts` | `describe --facts quantities` and `arch takeoff`: the geometric quantities of one storey, as an estimator reads them. Geometry only, never a claim: every figure is a length, an area or a count measured from the shapes, and its convention… | none |
@@ -652,6 +658,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `shaft-walk.ts` | Where a storey a shaft reaches is walked from: the access graph with the arriving runs, and not its balcony doors, as the way in. Apart from `circulation.ts` (card RM9.500), whose facts no drawing reads: the circulation overlay, which… | none |
 | `shell-crossings.ts` | Where a wall's centreline crosses the shell, for the enclosure rule. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `site-metrics.ts` | **Site metrics**: the facts a lot and the buildings on it give, read from their real shapes (RM-D5, RM1.2b item 3, RM9.9; the fact module the drawing-set indicators are to share). | none |
+| `size-rect.ts` | The rectangle of an element that has a corner and a size. Apart because the playground takes whole files (`src/compile-path.ts`), and no drawing reads it by this name. | none |
 | `stair-headroom.ts` | A stair that arrives under the roof of a storey below (card RM9.298) or of its own storey (card RM9.533, read as one carried up by nothing: `withOwnRoofs`): the clear height over it on the storey where it arrives, read off the carried… | charges the step meter |
 | `stair-plain-roof.ts` | The clear height over an arriving stair under a roof that is not carried up as rectangles (card RM9.572): one with hips, or a `roof polygon`, of the storey the stair arrives on or of one below. `./stair-headroom.ts` asks it only where the… | charges the step meter: each roof's ring and each face's, once per box of the stair and its void, before it is cut; |
 | `stamp-areas.ts` | A drawing without a room schedule measures its stamps under one building-wide count. Storey readers share the remaining count and save their answers for sheet fit and drawing. | none |

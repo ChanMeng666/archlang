@@ -144,7 +144,7 @@ const isUnderlayPiece = (el: ResolvedPlan["elements"][number]): boolean =>
   el.kind === "furniture" && isUnderlay((el as RFurniture).category);
 
 /**
- * The order {@link toScene} renders elements in: SOURCE order, except that every
+ * The order {@link drawScene} renders elements in: SOURCE order, except that every
  * {@link isUnderlay} fixture (a rug) is moved to just before the plan's first piece of
  * furniture — a stable partition of the furniture, underlays first, each half in source order.
  *
@@ -1262,37 +1262,7 @@ export function planTheme(ir: ResolvedPlan, opts: CompileOptions, runtime: Runti
 }
 
 /**
- * Build the {@link Scene} for a resolved plan. The theme is merged + sanitized
- * once here and baked into node paint; it is also carried on the Scene for the
- * page chrome (north/scale/title). `opts.width` does not affect the Scene (it is
- * an SVG-only attribute) — only `opts.theme` participates.
- *
- * **`compile()` is the guarded entry point.** It refuses, before calling this, a plan whose
- * drawing is estimated past the drawing budget (`E_DRAWING_LIMIT`, `MAX_DRAW_UNITS`,
- * `src/draw-budget.ts`) and a `lineWeight` from the options whose pen leaves the modelling
- * range. This function applies neither: a caller who draws a resolved IR directly
- * (`toScene(resolve(ast).ir)`) takes that budget on, and 500 escalators at the tread cap
- * drawn this way make 1.1 million nodes and about 240 MB. Use `compile().scene`.
- *
- * One storey of a building, drawn alone, cannot know which stairs or lifts arrive on it, so its
- * `--overlay circulation` is walked as a storey no shaft reaches; `compile().pages` passes each
- * page the building's arriving runs (M.4), and is the page `describe()` measures.
- *
- * The package exports `src/to-scene.ts`'s `toScene`, this one with the `circulation` overlay's drawer
- * handed in: without `walks` that overlay is not drawn. The playground's compiler chunk holds this file and
- * no drawer (RM9.500's rule: what the embed page never draws stays off its first load).
- */
-export function toScene(
-  plan: ResolvedPlan,
-  opts: CompileOptions = {},
-  runtime: Runtime = BUILTIN_RUNTIME,
-  walks?: CirculationWalks,
-): Scene {
-  return drawScene(plan, opts, runtime, undefined, undefined, undefined, walks);
-}
-
-/**
- * {@link toScene}, counting the drawing's geometric work into `work` when given (the joinery's
+ * `toScene` (`src/scene-plain.ts`), counting the drawing's geometric work into `work` when given (the joinery's
  * split candidates and the label places scored, `src/compile-work.ts`). An out-parameter only:
  * the Scene is the same with or without it. Read by `compileWork()` (`src/pipeline.ts`).
  *

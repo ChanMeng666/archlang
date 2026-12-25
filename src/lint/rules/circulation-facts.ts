@@ -47,7 +47,7 @@ import {
   roomBox,
 } from "../../analyze.js";
 import { storeyWalkDigraph } from "../../analyze/storey-walk.js";
-import { edgeIds } from "../../analyze/door-pairs.js";
+import { edgeIds } from "../../analyze/edge-ids.js";
 import { edgeConnector, narrowerLeaf } from "../../analyze/door-pair-spans.js";
 import { edgeNames } from "../edge-names.js";
 import { entranceInputs, entranceWays, walkAccessGraph } from "../../analyze/entrance.js";

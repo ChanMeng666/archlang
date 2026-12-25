@@ -11,7 +11,7 @@ import { EXTERIOR_NODE, outwardProbe, alongHost } from "./connectors.js";
 import { chargeSteps } from "../expr.js";
 import { pointInPolygon } from "../geometry/polygon.js";
 import { outdoorRing, groundWalkable } from "../elements/outdoor.js";
-import { edgeIds } from "./door-pairs.js";
+import { edgeIds } from "./edge-ids.js";
 import { edgeConnector } from "./door-pair-spans.js";
 import { wallFaceProbes } from "../geometry.js";
 import { type AccessEdge, outdoorsOf, openRunsOf } from "../analyze.js";

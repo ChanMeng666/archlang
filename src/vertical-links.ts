@@ -14,7 +14,6 @@ import { oppositeSide } from "./algebra/d4.js";
 import {
   type RVertical,
   isBlockStair,
-  entryEdges,
   verticalRect,
   piecesOf,
   tailEdge,
@@ -27,6 +26,7 @@ import {
   flightEnd,
   runAxis,
 } from "./vertical.js";
+import { entryEdges } from "./vertical-entry.js";
 
 /**
  * One obstacle the nav grid must respect: the footprint, plus the edges outside which

@@ -7,7 +7,8 @@
  * an unclassified room shows, not a guess in these rules). None reads `site` or any other storey.
  */
 
-import { pointInRoomBox, pointOnRoomEdge, rectOf, roomRing, roomsAtPoint } from "../../analyze.js";
+import { pointInRoomBox, pointOnRoomEdge, roomRing, roomsAtPoint } from "../../analyze.js";
+import { rectOf } from "../../analyze/size-rect.js";
 import { isBedroom, roomUses } from "../../analyze/room-uses.js";
 import { arcWindowRoom } from "../../analyze/connector-facts.js";
 import type { UseKind } from "../../ast.js";

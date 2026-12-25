@@ -30,15 +30,8 @@ import {
   type VerticalObstacle,
   verticalObstacles,
 } from "../vertical-links.js";
-import {
-  rectOf,
-  roomBox,
-  EXTERIOR_NODE,
-  type AccessEdge,
-  type AccessGraph,
-  type BBox,
-  type RoomBox,
-} from "../analyze.js";
+import { roomBox, EXTERIOR_NODE, type AccessEdge, type AccessGraph, type BBox, type RoomBox } from "../analyze.js";
+import { rectOf } from "./size-rect.js";
 import { roomUses } from "./room-uses.js";
 import { doubleSpan, edgeConnector, type NarrowerLeaf, narrowerLeaf, pairSpan } from "./door-pair-spans.js";
 import { pointInRect } from "../geometry/rect.js";

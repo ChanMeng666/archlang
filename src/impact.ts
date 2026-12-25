@@ -221,7 +221,8 @@ import { isPluginElement } from "./ir/side-tables.js";
 import { lex } from "./lexer.js";
 import type { ResolvedLevel } from "./ir.js";
 import { keepResultsOf } from "./ir/side-table-reads.js";
-import { type KeepAt, type KeepResult, mmNumber } from "./keep.js";
+import type { KeepAt, KeepResult } from "./keep.js";
+import { mmNumber } from "./keep-mm.js";
 import { keepResidualNumber } from "./keep-rows.js";
 import { keepHalfOf } from "./keep-summary.js";
 import { keepRefsOf } from "./keep-refs.js";
@@ -247,7 +248,7 @@ import { compileUncached } from "./compile-uncached.js";
 import { SCENE_MEMO_MAX } from "./scene-memo.js";
 import { expectScene } from "./scene-memo-read.js";
 import type { CompileOptions, CompileResult } from "./types.js";
-import { courtyardsOf, diffWallNameOf } from "./wall-phrase.js";
+import { courtyardsOf, diffWallNameOf } from "./wall-phrase-diff.js";
 import { pushAll } from "./many.js";
 
 /** The longest `why` chain reported; a longer one ends with `truncated: true`. A count. */

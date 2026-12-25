@@ -15,10 +15,10 @@ import {
   DEFAULT_CLEAR_ALLOWANCE_MM,
   EXTERIOR_NODE,
   pointInRoomBox,
-  rectOf,
 } from "../../analyze.js";
+import { rectOf } from "../../analyze/size-rect.js";
 import { activeLeafWidth } from "../../analyze/connector-checks.js";
-import { edgeIds } from "../../analyze/door-pairs.js";
+import { edgeIds } from "../../analyze/edge-ids.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { fixesFrom } from "../../fix-producers.js";

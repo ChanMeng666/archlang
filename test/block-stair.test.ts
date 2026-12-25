@@ -39,16 +39,8 @@ import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { NO_WALLS } from "../src/wall-band.js";
 import type { SceneNode } from "../src/scene.js";
-import {
-  boardedFlight,
-  entryEdges,
-  flightsOf,
-  piecesOf,
-  runAxis,
-  tailEdge,
-  verticalRect,
-  verticalsOf,
-} from "../src/vertical.js";
+import { boardedFlight, flightsOf, piecesOf, runAxis, tailEdge, verticalRect, verticalsOf } from "../src/vertical.js";
+import { entryEdges } from "../src/vertical-entry.js";
 import { roomOfVertical, verticalObstacles } from "../src/vertical-links.js";
 import {
   BLOCK_STAIRS,

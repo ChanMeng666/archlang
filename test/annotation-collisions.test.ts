@@ -12,7 +12,7 @@
 import { resolvePlan } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile, lint } from "../src/index.js";
-import { toScene } from "../src/scene-build.js";
+import { toScene } from "../src/scene-plain.js";
 import { autoDimensions } from "../src/scene-drawn.js";
 import { dimTextPrim } from "../src/elements/dim.js";
 import { BUILTIN_RUNTIME } from "../src/registry.js";

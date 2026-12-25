@@ -3,7 +3,8 @@
  * `describe()`: the numbers a row prints and what a site keep adds to it (ADR 0038).
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this.
  */
-import { type KeepResult, type KeepSummary, mmNumber } from "./keep.js";
+import type { KeepResult, KeepSummary } from "./keep.js";
+import { mmNumber } from "./keep-mm.js";
 import { fmtMillionths } from "./num-format-ratio.js";
 
 /** A result's residual as a JSON number: mm, or for a ratio (`site coverage`, `site far`) the

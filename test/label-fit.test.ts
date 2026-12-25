@@ -20,7 +20,7 @@ import { fitWork, labelHeights, MAX_FIT_WORK } from "../src/label-fit.js";
 import { COLLIDE_MIN } from "../src/label-placement.js";
 import { extractArchBlocks } from "../src/markdown.js";
 import type { RenderSizes, ScenePrim } from "../src/scene.js";
-import { toScene } from "../src/scene-build.js";
+import { toScene } from "../src/scene-plain.js";
 import { SHEET_MM } from "../src/sheet.js";
 import { inkExtent, textExtent } from "../src/text-layout.js";
 import type { World } from "../src/world.js";

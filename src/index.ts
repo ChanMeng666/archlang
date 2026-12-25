@@ -163,7 +163,8 @@ export function parse(source: string, registry?: Registry): ParseResult {
 // which end a run is entered from, what it does to the nav grid, and (the part that only
 // exists across storeys) which shafts join which `level` blocks, and the lines a winder landing
 // is drawn with (`winderTreads`, which the 3D preview cuts its tapered treads on). Pure, zero-dep.
-export { entryEdges, flightAxis, isVertical, verticalsOf, VERTICAL_KINDS, winderTreads } from "./vertical.js";
+export { flightAxis, isVertical, verticalsOf, VERTICAL_KINDS, winderTreads } from "./vertical.js";
+export { entryEdges } from "./vertical-entry.js";
 export { verticalConnections, verticalReach } from "./vertical-links.js";
 export type { RectEdge } from "./fixture-orientation.js";
 export type { RVertical, StairTurn } from "./vertical.js";

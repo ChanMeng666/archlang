@@ -35,10 +35,10 @@ import {
   DEFAULT_TOL,
   EXTERIOR_NODE,
   pointInRoomBox,
-  rectOf,
   roomBox,
   type AnalyzeOptions,
 } from "./analyze.js";
+import { rectOf } from "./analyze/size-rect.js";
 import { isBedroom, isPrivateBedroom, isKitchen, isWetRoom } from "./analyze/room-uses.js";
 import { reachFrom } from "./analyze/reach-from.js";
 import { storeyWalkDigraph, buildingGround } from "./analyze/storey-walk.js";

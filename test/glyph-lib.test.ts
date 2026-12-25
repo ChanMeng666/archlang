@@ -21,7 +21,7 @@ import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { compile } from "../src/index.js";
 import { parse } from "../src/parser.js";
-import { toScene } from "../src/scene-build.js";
+import { toScene } from "../src/scene-plain.js";
 import { renderSvg } from "../src/backends/svg.js";
 import { weightWidth } from "../src/scene.js";
 import type { PathLoop, Scene, SceneNode } from "../src/scene.js";

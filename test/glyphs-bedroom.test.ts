@@ -28,7 +28,7 @@ import { describe, expect, it } from "vitest";
 import { compile } from "../src/index.js";
 import { MODEL_RANGE_MM } from "../src/num-format.js";
 import { parse } from "../src/parser.js";
-import { toScene } from "../src/scene-build.js";
+import { toScene } from "../src/scene-plain.js";
 import type { GlyphCtx, Rect } from "../src/elements/glyph-lib.js";
 import { glyphCtx } from "../src/elements/glyph-lib.js";
 import {

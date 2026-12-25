@@ -19,7 +19,8 @@ import { composeFrame, makeFrame } from "../src/frame.js";
 import { transformElement } from "./helpers/frame-transform.js";
 import { inverse } from "../src/frame-inverse.js";
 import type { RStair } from "../src/ir.js";
-import { entryEdges, type RVertical, runAxis, tailEdge, verticalsOf } from "../src/vertical.js";
+import { type RVertical, runAxis, tailEdge, verticalsOf } from "../src/vertical.js";
+import { entryEdges } from "../src/vertical-entry.js";
 import {
   canonPrim,
   D4_ELEMENTS,

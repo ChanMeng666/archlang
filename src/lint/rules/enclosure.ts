@@ -54,7 +54,8 @@ import { MAX_GROSS_AREA_TESTS } from "../../analyze/gross-area.js";
 import { buildingOutlines } from "../../analyze/building-outlines.js";
 import { arcCurve, curvesOfLoop, lineBox } from "../../analyze/net-area.js";
 import { shellCrossings } from "../../analyze/shell-crossings.js";
-import { type AccessConnector, edgeWallCover, type RoomBox, pointInRoomBox, rectOf, roomRing } from "../../analyze.js";
+import { type AccessConnector, edgeWallCover, type RoomBox, pointInRoomBox, roomRing } from "../../analyze.js";
+import { rectOf } from "../../analyze/size-rect.js";
 import { roomUses } from "../../analyze/room-uses.js";
 import {
   END_STATIONS,

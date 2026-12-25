@@ -23,7 +23,7 @@ import type { ResolvedPlan } from "../src/ir.js";
 import { isSymbolElement, shapesOf } from "../src/label-fit.js";
 import { COLLIDE_MIN } from "../src/label-placement.js";
 import type { ScenePrim } from "../src/scene.js";
-import { toScene } from "../src/scene-build.js";
+import { toScene } from "../src/scene-plain.js";
 import { inkExtent, symbolExtent, textBox, textExtent } from "../src/text-layout.js";
 import type { World } from "../src/world.js";
 import { corpusFiles, walkFiles } from "./helpers/corpus.js";

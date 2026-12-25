@@ -4,8 +4,9 @@
  * must not import doorway.ts; both modules read the shared blockedApproach measure from clearance-measure.ts.
  */
 
-import { type AccessEdge, EXTERIOR_NODE, rectOf } from "../../analyze.js";
-import { edgeIds } from "../../analyze/door-pairs.js";
+import { type AccessEdge, EXTERIOR_NODE } from "../../analyze.js";
+import { rectOf } from "../../analyze/size-rect.js";
+import { edgeIds } from "../../analyze/edge-ids.js";
 import { CLI_NAME } from "../../command-name.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { fixesFrom } from "../../fix-producers.js";

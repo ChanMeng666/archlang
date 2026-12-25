@@ -2,7 +2,8 @@
  * What `describe()` and an intent say of a plan's keeps.
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this.
  */
-import { halfOf, mmNumber } from "./keep.js";
+import { halfOf } from "./keep.js";
+import { mmNumber } from "./keep-mm.js";
 import type { KeepResult, KeepSummary } from "./keep.js";
 import { siteRowOf } from "./keep-rows.js";
 

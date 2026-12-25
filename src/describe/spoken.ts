@@ -25,7 +25,7 @@ const counted = (n: number): string => COUNT_WORDS[n - 2] ?? String(n);
 /**
  * Each room's spoken name, in room order: its `label`, or for a room the plan never named (no
  * `label`, or an empty one) `Room <n>`, its position among such rooms of the storey. That is the
- * number its control's `aria-label` carries (`toScene`, `src/scene-build.ts`).
+ * number its control's `aria-label` carries (`toScene`, `src/to-scene.ts`).
  */
 function roomNames(rooms: readonly { label?: string }[]): string[] {
   let unnamed = 0;

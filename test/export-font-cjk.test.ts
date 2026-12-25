@@ -30,7 +30,7 @@ import * as fontPkg from "@chanmeng666/archlang-font-cjk";
 import { ERROR_CATALOG } from "../src/index.js";
 import type { Diagnostic } from "../src/diagnostics.js";
 import { parse } from "../src/parser.js";
-import { toScene } from "../src/scene-build.js";
+import { toScene } from "../src/scene-plain.js";
 import { toPdf } from "../src/export/pdf.js";
 import { renderPng, renderPngFromSvg, svgTexts } from "../src/backends/png.js";
 import {

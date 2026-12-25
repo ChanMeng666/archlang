@@ -67,7 +67,7 @@ import { isBlockStair, isVertical, piecesOf } from "../vertical.js";
 import { joinedOf } from "./carried-roof.js";
 import { type HeadroomMeasure, isFloorMm2 } from "./headroom.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
-import { rectOf } from "./rooms.js";
+import { rectOf } from "./size-rect.js";
 import { roomUses } from "./room-uses.js";
 import { isOpenAir } from "./room-kinds.js";
 import { hasColumnBox } from "../plugin-shape.js";

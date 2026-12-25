@@ -8,7 +8,8 @@
  */
 
 import { actOnQuarterTurn, inverse } from "../../algebra/d4-ops.js";
-import { pointInRoomBox, rectOf } from "../../analyze.js";
+import { pointInRoomBox } from "../../analyze.js";
+import { rectOf } from "../../analyze/size-rect.js";
 import { rectInRoomBox } from "../../analyze/room-kind-checks.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { canonicalFixture, seatDrawingFamilies } from "../../elements/fixture-families.js";

@@ -70,7 +70,7 @@ import {
   JAMB_PROBE_INSET_MM,
 } from "../../analyze.js";
 import { faceLengthInRoom } from "../../analyze/connector-checks.js";
-import { edgeIds } from "../../analyze/door-pairs.js";
+import { edgeIds } from "../../analyze/edge-ids.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { fmt3, snapToGrid } from "../../num-format.js";

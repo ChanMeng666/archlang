@@ -41,7 +41,6 @@ import {
 // cycle. Re-exported here: this is the analysis surface every importer reads from.
 import {
   DEFAULT_TOL,
-  rectOf,
   roomBox,
   roomRing,
   roomAreaMm2,
@@ -64,7 +63,6 @@ import type { AccessConnector, AmbiguityPolicy, FaceReading } from "./analyze/co
 import { pairLeaves } from "./analyze/door-pairs.js";
 export {
   DEFAULT_TOL,
-  rectOf,
   roomBox,
   roomRing,
   roomAreaMm2,
@@ -331,11 +329,7 @@ function closedGroundAt(
 }
 
 /** The node a closed ground stands for in a graph ({@link accessDigraph}); no room's id holds a `#`. */
-const CLOSED_NODE = `${EXTERIOR_NODE}#ground#`;
-
-/** Is graph node `n` the ground outside: the exterior, or ground closed off from the street
- *  ({@link AccessEdge.closedGround})? A balcony's own node ({@link balconyNode}) is not. */
-export const isOutsideNode = (n: string): boolean => n === EXTERIOR_NODE || n.startsWith(CLOSED_NODE);
+export const CLOSED_NODE = `${EXTERIOR_NODE}#ground#`;
 
 export { groundName, storeyGroundOf, type StoreyGround };
 
