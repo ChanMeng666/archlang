@@ -1,0 +1,32 @@
+plan "Pair" {
+  units mm
+  height 2700
+  paper A3 landscape
+  scale 1:100
+  dims auto all
+  schedule openings sizes
+
+  level 1 "Ground" {
+    wall id=shell exterior thickness 200 { (0,0) (9000,0) (9000,6000) (0,6000) close }
+    wall id=divider partition thickness 100 { (4000,0) (4000,6000) }
+    room id=day at (0,0) size 4000x6000 label "Café" uses living
+    room id=study at (4000,0) size 5000x6000 label "书房" uses office
+    door id=entry at (2000,6000) width 900 wall shell
+    door id=inner at (4000,1500) width 900 wall divider
+    door id=back at (4000,4500) width 900 wall divider
+    window id=w_a at (2000,0) width 1500 wall shell
+    window id=w_b at (6500,0) width 1500 wall shell
+    stair id=stair at (7900,1400) size 900x3250 dir up
+  }
+  level 2 "First" {
+    wall id=shell exterior thickness 200 { (0,0) (9000,0) (9000,6000) (0,6000) close }
+    wall id=divider partition thickness 100 { (5000,0) (5000,6000) }
+    room id=day at (0,0) size 5000x6000 label "Café" uses living
+    room id=study at (5000,0) size 4000x6000 label "书房" uses office
+    door id=inner at (5000,1500) width 900 wall divider
+    window id=w_a at (2000,0) width 1500 wall shell
+    window id=w_b at (6500,0) width 1500 wall shell
+    stair id=stair at (7900,1400) size 900x3250 dir down
+    void id=well at (7900,1400) size 900x3250
+  }
+}

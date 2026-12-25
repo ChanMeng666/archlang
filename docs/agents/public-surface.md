@@ -1080,7 +1080,7 @@ Totals: 794 exports (263 values, 531 types), 493 flagged (77 values).
 | `PlanJsonDropped` | type | `src/cli`, `test` |
 | `PlanJsonDroppedClause` | type | `src/cli`, `test` |
 | `PlanJsonPage` | type | none |
-| `planToJson` | value | `packages/archlang-3d`, `packages/mcp`, `src/cli`, `test` |
+| `planToJson` | value | `packages/archlang-3d`, `packages/mcp`, `scripts`, `src/cli`, `test` |
 | `resolvedToJson` | value | none |
 
 ## `src/plan-json/types.ts`
