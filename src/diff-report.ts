@@ -19,7 +19,6 @@
 import type { Diagnostic } from "./diagnostics.js";
 import {
   type ImpactChange,
-  type ImpactCoverage,
   type ImpactDiagnostic,
   type ImpactOptions,
   impactOf,
@@ -27,6 +26,7 @@ import {
   type ImpactSeen,
   type ImpactTotals,
 } from "./impact.js";
+import type { ImpactCoverage } from "./impact-coverage.js";
 import type { ResolvedPlan } from "./ir.js";
 
 /** One changed element: `impact`'s row without its dependency chain. */
