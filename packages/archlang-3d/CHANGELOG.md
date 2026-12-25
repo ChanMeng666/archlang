@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A chimney built on an exterior wall, such as a gable, opens the roof (card RM9.321). The house wall owns the side the
+  two share, so the chimney was not taken for one and the roof went on through it. The hole follows the chimney's whole
+  outside, over the house wall too. Such a chimney has a `wall-through-roof` row only where a roof stays closed, and a
+  flue beside it now says why it opens none (`roof-chimney-closed`).
+
 ## [0.15.0] - 2026-12-25
 
 ### Added

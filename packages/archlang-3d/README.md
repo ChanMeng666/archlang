@@ -143,6 +143,7 @@ and the lower height is taken. A wall counts when more of it lies inside than th
 thick (and 1 mm for rounding), or all of it: less is a neighbour that ends in a shared corner. A chimney never
 counts. Without any wall the roof lies at the storey height. `assumptions` says which it was
 (`roof-flat-height`). A taller wall goes through a flat roof, and a closed chimney opens it.
+A closed chimney built on an exterior wall opens the roof over it too, flat or pitched, along the chimney's whole outside.
 When at least one roof has planes and the roofs together cover less than half the footprint, the assumed
 flat roof covers the footprint outside those planes and stays over walls that keep the storey height.
 When they cover half or more, each top-storey room that they cover less than half of still gets the flat roof, with the

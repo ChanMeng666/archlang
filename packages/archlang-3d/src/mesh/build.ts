@@ -138,7 +138,7 @@ import { capsOf } from "./caps.js";
 import { besidePlanes, type BesideRoof, besideRoof, defaultRoofPieces, layBeside } from "./roof-beside.js";
 import { BoxIndex } from "./plan-index.js";
 import { SlabCuts } from "./slab-cuts.js";
-import { nestedExterior, outsideChain, sharedStack, stackCovers, toCentre } from "./stack.js";
+import { houseStack, nestedExterior, outsideChain, sharedStack, stackCovers, toCentre } from "./stack.js";
 import { heightsMm, layOn, layTerrain, leaning, outsideTerrain, type TerrainField } from "./terrain.js";
 import { StepsPlace } from "./steps-place.js";
 import { openOverFloor } from "./open-over-floor.js";
@@ -577,16 +577,21 @@ interface Stack {
   plan: Polygon;
   /** The id of the stack whose side this one shares. */
   on?: string;
+  /** The exterior wall that owns one of its sides (card RM9.321). */
+  house?: string;
   reason?: string;
 }
 
 /** A cut needs an independent loop. A nested exterior ring is distinguishable
- * from the building shell by the surrounding exterior wall. */
+ * from the building shell by the surrounding exterior wall. One built on a house
+ * wall is closed by that wall. */
 function flue(w: Level["walls"][number], lv: Level, cuts: Pick<RoofCuts, "charge">): Stack | undefined {
-  if (!w.heightAuthored || w.cuts.length || w.footprint.length !== 1) return;
+  if (!w.heightAuthored || w.cuts.length) return;
   const piece = w.footprint[0];
+  // A house wall can stand between two parts of the chimney built through it.
+  if (w.footprint.length > 1) return houseStack(w, lv, cuts);
   if (!piece || (piece.holes?.length ?? 0) > 1) return;
-  if (!piece.holes?.length) return sharedStack(w, lv, cuts);
+  if (!piece.holes?.length) return sharedStack(w, lv, cuts) ?? houseStack(w, lv, cuts);
   const plan: Polygon = { outer: piece.outer };
   let reason: string | undefined;
   if (w.category === "exterior") {
@@ -811,11 +816,22 @@ function openRoofs(
   toBuiltRoofs(scene, chimneys);
   const changed = new Map<string, Map<string, Shell[]>>();
   const gone = new Set<string>();
+  /** The chimneys on a house wall, and whether every roof they meet was opened for them. */
+  const onHouse = new Map<string, { h: Chimney; open: boolean }>();
   for (const lv of scene.levels)
     for (const r of lv.roofs) {
       const stacks = chimneys.get(r.ring);
       if (!stacks?.length) continue;
       const rings = stacks.filter((h) => !h.reason);
+      const met = stacks
+        .filter((h) => h.house !== undefined)
+        .map((h) => {
+          const key = `L${h.level}/${h.wall}`;
+          const known = onHouse.get(key) ?? { h, open: true };
+          onHouse.set(key, known);
+          return { known, was: known.open && !h.reason };
+        });
+      for (const m of met) m.known.open = false;
       const windows = chimneys.opened.get(r.ring) ?? [];
       const beforeChecks = chimneys.cuts.refused;
       const meets = (w: Light, h: Chimney): boolean => (chimneys.cuts.shared(w.opening, h.plan) ?? 0) > OVERLAP_MIN_UM2;
@@ -939,7 +955,21 @@ function openRoofs(
           provenance: "derived",
           rule: failed ? "roof-chimney-cut-unresolved" : "roof-opened-for-chimney",
         });
+      if (!failed) for (const m of met) m.known.open = m.was;
     }
+  // Its opening says that such a chimney goes through (ruling RM-D438). The other row is of one that stays closed.
+  for (const { h, open } of onHouse.values()) {
+    const row = open
+      ? ledger.findIndex(
+          (a) =>
+            a.rule === "wall-through-roof" &&
+            a.id === h.wall &&
+            a.field === `top_mm(L${h.level})` &&
+            !("roof" in (a.value as object)),
+        )
+      : -1;
+    if (row >= 0) ledger.splice(row, 1);
+  }
   const keep = (n: MeshNode | LeftOut): boolean => {
     if (n.kind !== "roof" || !n.part) return true;
     if (isRoofWindow(n)) return !gone.has(`L${n.level}/roof:${n.id}`);
@@ -2097,7 +2127,8 @@ function levelNodes(
       if (covers) continue;
       const reason = covers === undefined ? "chimney check exceeds geometry budget" : closedAt(ring, built, high);
       const list = chimneys.get(roof.ring) ?? [];
-      list.push({ plan: ring.plan, level: lv.level, wall: w.id, reason, top, never: ring.reason });
+      const { plan, house } = ring;
+      list.push({ plan, level: lv.level, wall: w.id, reason, top, never: ring.reason, ...(house ? { house } : {}) });
       chimneys.set(roof.ring, list);
     }
   };
@@ -3064,6 +3095,8 @@ function levelNodes(
       ledger.push({ kind: "roof", id, field: `${field}(L${lv.level})`, value, provenance: "derived", rule });
     };
     const holes: Array<{ plan: Polygon; wall: string; level: number }> = [];
+    /** The rows of the chimneys on a house wall, for where the slab cannot be opened (ruling RM-D438). */
+    const onHouse: Array<() => void> = [];
     /** The walls under a slope that stand higher and could not be cut where they do: the slab goes on through them. */
     const unraised: string[] = [];
     /** `solid`: what the slab stops at; `level`: the parts of it that end at one height, which it may go on over. */
@@ -3116,8 +3149,10 @@ function levelNodes(
         through.push({ wall: w.id, solid: raised.solid, level });
         continue;
       }
-      throughRow(w, w.heightAuthored ? "authored" : "default", built);
       const found = flueOf(w);
+      const house = !!found?.house;
+      const authored = w.heightAuthored ? "authored" : "default";
+      if (!house) throughRow(w, authored, built);
       const refused = chimneys.flat.refused;
       const covered = found && pieces.every((q) => stackCovers(q.outer, found.plan, chimneys.flat));
       const stack = chimneys.flat.refused === refused ? found : null;
@@ -3128,10 +3163,12 @@ function levelNodes(
             : (stack.reason ?? (built <= top ? "top does not clear the entire roof thickness" : undefined));
         if (stack && !reason) {
           holes.push({ plan: stack.plan, wall: w.id, level: lv.level });
+          if (house) onHouse.push(() => throughRow(w, authored, built));
           continue;
         }
+        if (house) throughRow(w, authored, built);
         roofRow("roof-chimney-closed", "opening", { level: lv.level, wall: w.id, reason });
-      }
+      } else if (house) throughRow(w, authored, built);
       const solid = solidIn(w, z, Math.min(built, top)).map((x) => x.poly);
       through.push({ wall: w.id, solid, level: [{ polys: solid, top: built }] });
     }
@@ -3167,6 +3204,7 @@ function levelNodes(
     const plans = holes.map((h) => h.plan);
     const opened = plans.length ? pieces.map((q) => chimneys.flat.split(q, plans)) : pieces.map((q) => [q]);
     const failed = opened.some((c) => c === null);
+    if (failed) for (const row of onHouse) row();
     for (const { wall, level } of holes)
       roofRow(failed ? "roof-chimney-cut-unresolved" : "roof-opened-for-chimney", "opening", {
         level,

@@ -179,7 +179,11 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   stays closed (`roof-chimney-closed`). In a row of flues, `sharedStack` follows each missing
   side back to the stack that owns it. A flue that depends on a neighbour stays closed.
   The room check reaches the centreline of the shared side. The building shell cannot
-  supply that side.
+  supply that side to a row of flues.
+  `houseStack` finds a flue built on an exterior wall, which owns its fourth side: both ends of the flue's piece lie on
+  one face of that wall. Its outline goes on to half its own thickness past that wall's centreline, or as far as
+  its own brick shows on the other side; the Scene3D does not hold the line drawn. `openRoofs` and
+  `layFlat` leave out the `wall-through-roof` row of one whose every roof is open.
   An independent stack can reach the next storey's own roof through a floor void.
   `ThroughVoid` checks that the openings contain the entire outside section and that
   the built slab clears it. The opening names the wall's storey and the roof's storey.
