@@ -41,8 +41,9 @@ export function listTemplates(starter: string): Template[] | null {
   if (dir === null) return null;
   const shipped = readdirSync(dir)
     .filter((f) => f.endsWith(EXT))
+    .map((f) => f.slice(0, -EXT.length))
     .sort()
-    .map((f) => ({ name: f.slice(0, -EXT.length), source: readFileSync(join(dir, f), "utf8") }))
+    .map((name) => ({ name, source: readFileSync(join(dir, name + EXT), "utf8") }))
     .filter((t) => !IMPORTS.test(t.source));
   return [{ name: DEFAULT_TEMPLATE, source: starter }, ...shipped].map((t) => ({
     ...t,
