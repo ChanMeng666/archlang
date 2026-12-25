@@ -38,6 +38,8 @@ describe("The opt-in fact readers stay off the compiler path", () => {
     "src/analyze/charged-slabs.ts",
     "src/describe/net-floor.ts",
     "src/analyze/symmetry.ts",
+    "src/analyze/syntax.ts",
+    "src/analyze/quantities.ts",
     "src/analyze/depends.ts",
     "src/analyze/contacts.ts",
     "src/analyze/keep-facts.ts",
@@ -73,7 +75,6 @@ describe("RM9.285: compile() reaches the caption, never describe()", () => {
     "src/describe/fabric.ts",
     "src/describe/rooms.ts",
     "src/analyze/gross-area.ts",
-    "src/analyze/quantities.ts",
   ];
 
   it("neither the compile path nor compile() itself reaches them; the describe path reaches each (the walk is live)", () => {

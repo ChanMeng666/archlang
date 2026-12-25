@@ -17,8 +17,18 @@ import { defectCorpus, examples } from "./helpers/corpus.js";
 import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { worldFor } from "./helpers/world.js";
 
-type HandedIn = "symmetry" | "depends" | "clearances" | "stairs" | "headroom" | "woflv" | "walls";
-const HANDED_IN: readonly HandedIn[] = ["symmetry", "depends", "clearances", "stairs", "headroom", "woflv", "walls"];
+const HANDED_IN = [
+  "symmetry",
+  "syntax",
+  "depends",
+  "clearances",
+  "quantities",
+  "stairs",
+  "headroom",
+  "woflv",
+  "walls",
+] as const satisfies readonly DescribeFact[];
+type HandedIn = (typeof HANDED_IN)[number];
 const REST = DESCRIBE_FACTS.filter(
   (f): f is Exclude<DescribeFact, HandedIn> => !(HANDED_IN as readonly string[]).includes(f),
 );
@@ -58,7 +68,7 @@ suite("describeWithoutClearHeights", () => {
     for (const fact of HANDED_IN) {
       for (const src of [GABLE, ...BROKEN]) {
         // @ts-expect-error the option type does not admit the fact
-        expect(() => describeWithoutClearHeights(src, { facts: ["quantities", fact] })).toThrow(
+        expect(() => describeWithoutClearHeights(src, { facts: [fact] })).toThrow(
           new RangeError(`describe: this build has no reader of the "${fact}" fact`),
         );
         expect(() => describe(src, { facts: [fact] })).not.toThrow();
@@ -68,15 +78,15 @@ suite("describeWithoutClearHeights", () => {
   });
 
   it("refuses the net floor rings, which describe() answers", () => {
-    const opts = { facts: ["quantities"], netFloorRings: true } as const;
+    const rings = { netFloorRings: true } as const;
     for (const src of [GABLE, ...BROKEN]) {
       // @ts-expect-error the option type does not admit the rings
-      expect(() => describeWithoutClearHeights(src, opts)).toThrow(
+      expect(() => describeWithoutClearHeights(src, rings)).toThrow(
         new RangeError("describe: this build has no reader of netFloorRings"),
       );
-      expect(() => describe(src, opts)).not.toThrow();
+      expect(() => describe(src, { facts: ["quantities"], ...rings })).not.toThrow();
     }
-    expect(JSON.stringify(describe(GABLE, opts))).toContain("net_floor_rings");
+    expect(JSON.stringify(describe(GABLE, { facts: ["quantities"], ...rings }))).toContain("net_floor_rings");
   });
 
   it("refuses a bad wastePct as describe() does", () => {
