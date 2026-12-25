@@ -316,6 +316,30 @@ const landingHit = (s: DoorSwing, v: RStair, n: number): SwingHit | null =>
     ? "flight"
     : null;
 
+/** How many rectangles {@link leavesSweepStair} reads for one leaf: each stair's pieces and landings. */
+export function stairReads(ctx: LintContext): number {
+  const f = storeyStairs(ctx);
+  return f === null ? 0 : f.stairs.reduce((n, sf) => n + piecesOf(sf.v).length + sf.landings.length, 0);
+}
+
+/** Would {@link swingOverStair} report door `d` hung with `leaves` over a stair that `old`, its leaves today, stay
+ *  off? For a hint of another rule, which charges {@link stairReads} first. False where the storey's stairs were
+ *  not read. */
+export function leavesSweepStair(
+  ctx: LintContext,
+  d: RDoor,
+  leaves: readonly DoorSwing[],
+  old: readonly DoorSwing[],
+): boolean {
+  const { on } = d;
+  return (storeyStairs(ctx)?.stairs ?? []).some((sf) => {
+    if (on && sf.v.id !== on.stair) return false;
+    const over = (s: DoorSwing): boolean =>
+      (on ? landingHit(s, sf.v, on.landing) : swingHit(s, d.head, sf, ctx)) !== null;
+    return leaves.some(over) && !old.some(over);
+  });
+}
+
 /**
  * `W_SWING_OVER_STAIR`: a hinged leaf's quarter-disc over the flight, the head landing, or the foot's
  * 400 mm strip (a dwelling) or whole foot landing (elsewhere). On a storey the flight RISES from, only

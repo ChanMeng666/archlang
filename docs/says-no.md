@@ -60,8 +60,8 @@ archlang lint plan.arch --json
 ```
 
 The bedroom door needs 800 mm of clear radius to swing and the bed stands 700 mm from the hinge, so
-the swing check reads the leaf as reaching it. The fixes it offers are to hang the leaf on the other
-jamb, open it the other way, or move the bed.
+the swing check reads the leaf as reaching it. The hints offer to open it the other
+way, make it a pocket door, or move the bed: hung on the other jamb, the leaf would still hit it.
 The code is [`W_SWING_OBSTRUCTED`](error-codes.md#w_swing_obstructed).
 
 ## A misplaced partition and an overlong opening
