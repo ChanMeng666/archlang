@@ -3589,12 +3589,17 @@ midpoint: an edge is against a wall when it lies within half that wall's thickne
 wall's centreline, which accepts both authoring conventions (drawing the balcony to the
 centreline, or to the outer face).
 
-The outer-face convention holds only where that face stands on the `grid`, because the balcony's
-corners snap before the question is asked. A 250 mm wall centred on `y = 4000` has its outer face at
-4125: under `grid 50`, a balcony written there is drawn at 4150, 25 mm clear of the wall, and the
-edge against the wall is railed too. Rounding can also go the other way, into the wall, and then
-nothing changes. If half the wall's thickness is not a multiple of the `grid`, write the railed edges
-yourself (`rail bottom left right`), or draw the balcony to a centreline that is on the `grid`.
+The outer-face convention is safe only where that face stands on the `grid`. Before the question is
+asked, the balcony's position and its size are each rounded to the nearest multiple of the `grid` (a
+half goes up), so either can move the edge off the wall. A 250 mm wall centred on `y = 4000` has its
+outer face at 4125: under `grid 50`, a balcony written there is drawn at 4150, 25 mm clear of the
+wall, and the edge against the wall is railed too. On the opposite wall, centred on `y = 0`,
+`at (1000,-1640) size 4000x1515` is written to end on the face at -125, but is drawn from -1650 with
+a depth of 1500 and ends at -150, clear of the wall as well. Where the rounding goes into the wall
+instead, that edge gets no railing, but the balcony is still drawn moved or resized. If half the
+wall's thickness is not a multiple of the `grid`, write the railed edges yourself (here
+`rail bottom left right` for the first balcony), or draw the balcony to the wall's centreline, with
+the centreline, the position and the size all on the `grid`.
 
 `rail <edges>` overrides the derivation outright. The words are `top`, `bottom`, `left`,
 `right` — repeatable, or comma-separated — plus `all` and `none`, the two whole-rectangle

@@ -232,7 +232,9 @@ describe("outdoor balcony — the railing is derived from the walls", () => {
     expect(rail(25, "(1000,4125) size 4000x1500")).toEqual(free);
     expect(rail(50, "(1000,4125) size 4000x1500 rail bottom left right")).toEqual(free);
     expect(rail(50, "(1000,4000) size 4000x1500")).toEqual(free);
-    // On the far side of the building the same face rounds into the wall.
+    // On the far side of the building the size counts too. Written to end on the face at -125: -1650 + 1500 is
+    // drawn clear of the wall, -1600 + 1500 inside it.
+    expect(rail(50, "(1000,-1640) size 4000x1515")).toEqual(["top", ...free]);
     expect(rail(50, "(1000,-1625) size 4000x1500")).toEqual(["top", "left", "right"]);
   });
 
