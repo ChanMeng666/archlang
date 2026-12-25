@@ -260,6 +260,34 @@ describe("schedule openings sizes", () => {
     30_000,
   );
 
+  it.each([
+    ["left", 1],
+    ["right", -1],
+  ] as const)("measures no tag over the other end of a shut barn leaf, `slide %s` (RM9.276)", (slide, away) => {
+    // The leaf is 3300 long on a 3000 opening: 150 past the jamb it does not park at.
+    const jamb = away * 1500;
+    let near = 0;
+    for (let off = 0; off <= 900; off += 10)
+      for (const swing of ["in", "out"] as const) {
+        const src = `plan "T" {
+  units mm
+  wall id=w interior thickness 200 { (-8000,0) (8000,0) }
+  room id=a at (-8000,-3000) size 16000x3000
+  room id=b at (-8000,0) size 16000x3000
+  door id=d barn at (0,0) width 3000 wall w slide ${slide} swing ${swing} open 0
+  door id=e pocket at (${jamb + away * (350 + off)},0) width 700 wall w slide ${slide === "left" ? "right" : "left"}
+}`;
+        const f = openingTagFrames(elementsOf(src), sizesAtScale(50, 1), () => undefined).find((t) => t.id === "e")!;
+        // The panel's depth: 0.35 of the wall, 0.1 of it off the face.
+        const s = swing === "in" ? 1 : -1;
+        const over = s * f.at.y - f.hh < 190 && s * f.at.y + f.hh > 120;
+        const clear = away * f.at.x - f.hw - 1650;
+        expect(over && clear < -1e-6, `off ${off} swing ${swing}`).toBe(false);
+        if (over && clear < 40) near++;
+      }
+    expect(near).toBeGreaterThan(0);
+  });
+
   it("stops before the first grid insertion when the meter has no steps left", () => {
     const elements = elementsOf(box(openings));
     const visits = { cells: 0, entries: 0 };

@@ -226,7 +226,7 @@ suite("2. the host, and the one face", () => {
     expect(raw.length).toBe(12);
   });
 
-  it("a roof in another file on the same storey is no host, and the message says where the roof must be", () => {
+  it("a roof of another placed file, copy or the plan is no host, and the message says whose the roof must be", () => {
     const ROOFED = plan(GABLE26);
     const W = "roof_window at (2000, 1200) width 780 length 1180";
     const placing = (body: string) => `plan "W" {\n  units mm\n  import "m.arch" as m\n${body}\n}\n`;
@@ -240,9 +240,26 @@ suite("2. the host, and the one face", () => {
     const inside = host(placing(`${GABLE26}  place m() as g at (0, 0)`), plan(`${BOX}  ${W}`));
     for (const d of [found, named, inside]) {
       expect(d.length).toBe(1);
-      expect(d[0]!.message).toMatch(/written in the same file on this storey$/);
+      expect(d[0]!.message).toMatch(/of the plan or placed file it belongs to, on this storey$/);
       expect(d[0]!.hints).toBeUndefined();
     }
+    // One file placed twice: copy b's window is under copy a's roof, which is written in the same file.
+    const twice = host(
+      placing("  place m() as a at (4000, 0)\n  place m() as b at (0, 0)"),
+      plan(
+        "  roof polygon (0,0) (4000,0) (4000,4000) (0,4000) rise up pitch 20\n" +
+          "  roof_window at (6000,2000) width 500 length 500",
+      ),
+    );
+    expect(twice.length).toBe(2);
+    for (const d of twice) expect(d.message).toMatch(/of the plan or placed file it belongs to, on this storey$/);
+  });
+
+  it("a file called without `place` is part of the plan: its roof hosts the plan's window", () => {
+    const src = `plan "W" {\n  units mm\n  import "m.arch" as m\n  m()\n  roof_window at (2000, 1200) width 780 length 1180\n}\n`;
+    const world = makeVirtualWorld({ "m.arch": plan(GABLE26) });
+    expect(compile(src, { world }).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(windowsOf(src, world)[0]!.roof).toBe(roofsOf(src, world)[0]!.id);
   });
 
   it("a `roof` clause that took a statement's word as its id says so", () => {
@@ -251,6 +268,8 @@ suite("2. the host, and the one face", () => {
     for (const [name, src] of [
       ["overhang", plan(`${BOX}${w} overhang 600 ridge x pitch 26`)],
       ["polygon", plan(`${BOX}${w} polygon (0,0) (8000,0) (8000,5000) (0,5000) ridge x pitch 26`)],
+      ["legend on the next line", plan(`${GABLE26}${w}\n  legend`)],
+      ["let on the next line", plan(`${GABLE26}${w}\n  let a = 1`)],
       ["next line", plan(`${GABLE26}${w}\n  room id=z at (9000,0) size 2000x2000`)],
     ] as const) {
       expect(hints(src), name).toHaveLength(1);

@@ -761,11 +761,12 @@ function rules(): [string, string][] {
       "roof-pitch",
       `"pitch" ws expr ( rws "eaves" ws expr )? ( rws "ceiling" ws expr ( rws "slope" ws expr )? ( rws "flat" ws expr )? )?`,
     ],
-    // `id=` or `at` must follow the word (`ElementDef.contextual`), then every clause in this one order. `roof` takes
-    // a roof's id, never the `overhang` or `polygon` a `roof` statement starts with: that one needs a line of its own.
+    // `id=` or `at` must follow the word (`ElementDef.contextual`), then every clause in this one order. `roof` and
+    // `status` stand on the line of the word before them (`blank`). The word after `roof` may be on the next line, and
+    // the parser takes any as the id, `overhang` and `polygon` too; no roof has such an id, so resolve refuses it.
     [
       "roof-window-stmt",
-      `"roof_window" rws id-opt "at" ws point ws "width" ws expr rws "length" ws expr ( rws "roof" rws ident )? ( rws wall-status )?`,
+      `"roof_window" rws id-opt "at" ws point ws "width" ws expr rws "length" ws expr ( blank "roof" rws ident )? ( blank wall-status )?`,
     ],
     /*
      * `void` (plan decision CR-D8): the rectangle or a ring of four points or more, each with

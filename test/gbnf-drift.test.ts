@@ -620,6 +620,14 @@ const AGREEMENT: [string, string][] = [
   ["roof_window, status before roof", P(`  roof_window at (2000,1200) width 780 length 1180 status new roof roof_1`)],
   ["roof_window, no at", P(`  roof_window id=rw width 780 length 1180`)],
   ["roof_window, unknown status", P(`  roof_window at (2000,1200) width 780 length 1180 status old`)],
+  ["roof_window, roof on the next line", P(`  roof_window at (0,0) width 780 length 1180\n  roof roof_1`)],
+  ["roof_window, status on the next line", P(`  roof_window at (0,0) width 780 length 1180\n  status new`)],
+  [
+    "roof_window, status on the line after the id",
+    P(`  roof_window at (0,0) width 780 length 1180 roof r\n  status new`),
+  ],
+  ["roof_window, the id on the next line", P(`  roof_window at (0,0) width 780 length 1180 roof\n  roof_1 status new`)],
+  ["roof_window, a statement's word as the id", P(`  roof_window at (0,0) width 780 length 1180 roof overhang`)],
   ["roof_window, then a roof statement", P(`  roof_window at (0,0) width 780 length 1180\n  roof overhang 600`)],
   // —— void ————————————————————————————————————————————————
   ["void", P(`  void at (1000,1000) size 2000x2000`)],

@@ -44,7 +44,7 @@ import { chargeSteps } from "../expr.js";
 import { RING_READS_PER_STEP, pointInPolygon, polygonsOverlap } from "../geometry/polygon.js";
 import { atDblDig, fmtMessage } from "../num-format.js";
 import { dashedPattern } from "./glyph-lib.js";
-import { KEYWORDS } from "../grammar/tokens.js";
+import { KEYWORDS, STATEMENT_STARTS } from "../grammar/tokens.js";
 import { planeOf, zAt } from "../geometry/roof-plane.js";
 import { isClause } from "../clause-order.js";
 import { ROOF_LAYER } from "./roof.js";
@@ -59,7 +59,10 @@ const PASSES = 5;
  */
 const FLOOR_EPS = 1e-6;
 
-/** What a `roof` clause that reads a statement's word as its id most likely was: the next statement. */
+/** The words a statement starts with, or a `roof` statement goes on with: none is a roof's id. */
+const STATEMENT_WORDS: ReadonlySet<string> = new Set([...KEYWORDS.element, ...STATEMENT_STARTS, "overhang", "polygon"]);
+
+/** What a `roof` clause that reads one of {@link STATEMENT_WORDS} as its id most likely was: the next statement. */
 const CLAUSE_HINT =
   "`roof` after a window's sizes takes the id of the roof it sits in (`roof roof_1`), on the next line too: give the id or delete the word, and start a `roof` statement on a line of its own";
 
@@ -164,15 +167,14 @@ function resolveRoofWindow(n: RoofWindowNode, ctx: ResolveCtx): RRoofWindow {
   let host: RRoof | undefined;
   if (n.roof !== undefined) {
     host = roofs.find((r) => r.id === n.roof);
-    // Only its own file's roofs: a `place`d file's are another group's, though they stand on this storey.
+    // Only its own group's roofs (`ResolveCtx.group`): each `place`d copy is a group of its own, and a file called
+    // without `place` belongs to the plan.
     if (!host)
       return fail(
         HOST,
-        `names roof "${n.roof}", which is not a roof written in the same file on this storey`,
+        `names roof "${n.roof}", which is not a roof of the plan or placed file it belongs to, on this storey`,
         n.roofSpan,
-        n.roof === "overhang" || n.roof === "polygon" || (KEYWORDS.element as readonly string[]).includes(n.roof)
-          ? CLAUSE_HINT
-          : undefined,
+        STATEMENT_WORDS.has(n.roof) ? CLAUSE_HINT : undefined,
       );
     if (barred(host)) return fail(HOST, `names roof "${n.roof}", ${WHY}`, n.roofSpan);
     if (facesOf(host).length === 0) return fail(HOST, `names roof "${n.roof}", ${NO_PLANES}`, n.roofSpan);
@@ -198,7 +200,7 @@ function resolveRoofWindow(n: RoofWindowNode, ctx: ResolveCtx): RRoofWindow {
         HOST,
         near
           ? `stands under roof "${near.id}", ${hosts[0] ? NO_PLANES : WHY}`
-          : "stands under no roof with declared planes written in the same file on this storey",
+          : "stands under no roof with declared planes of the plan or placed file it belongs to, on this storey",
       );
     }
   }

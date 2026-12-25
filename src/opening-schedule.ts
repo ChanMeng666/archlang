@@ -373,6 +373,10 @@ function openingObstacle(o: RDoor | RWindow | ROpening, floorSide: 1 | -1 | 0, g
       const past = (o.slide === "both" ? o.width / 2 : o.width) + BARN_LAP * o.width;
       if (o.slide !== "right") lo -= past;
       if (o.slide === "right" || o.slide === "both") hi += past;
+      // Shut, one leaf ends as far past the other jamb, until it has slid that far. A shut pair meets at the centre.
+      const back = o.slide === "both" ? 0 : Math.max(0, BARN_LAP - (o.open ?? 0.5)) * o.width;
+      if (o.slide === "right") lo -= back;
+      else hi += back;
     }
     if (reach > 0) {
       if (face === 1) plus = Math.max(plus, reach);
