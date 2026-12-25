@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tooling: failures that used to show first on a merge train now show earlier (card RM9.518). A PR's changed test files that start a process or delete files, themselves, through a test helper or in a script they import directly, also run on Windows in its own CI. The train runs the read-only guards on its tip before it pushes, and names what each failure lists (up to 100 lines) with the member that wrote it. A read-only guard new to `main` runs on every open PR. A test that holds the event loop for 30 s or more prints a hint with its name and seconds.
 - Tooling: superseded and slow checks cost less (card RM9.515). A new push to a PR cancels its old CodeQL, plugin and self-test runs. `check:quick` first prints how much room the changed size-capped pages have left, and refuses one that is over. `digest:preview` prints each file as it finishes. A `dist/` built from another `src/` is named before a typecheck reads it. `npm run size:estimate` estimates one playground entry's size without a build. A new generated file with no line in `.ignore` stops `gen:all` with the line to add.
 
+### Fixed
+
+- Docs: statements that did not match the tool are corrected (card RM9.542). `compile -f txt` writes a file, and `-f txt -o -` or `preview --ascii` prints the plan. A `room polygon` ring takes `arc` edges. A rising flight entered from the north or west is a component placed with `mirror`. The JavaScript page says that `toPdf` and `renderPng` return a Promise, with an example. The studio, library, garden-house, furnished-flat and relational figures are re-read from the files, the agent guide lists exit code `4`, and a test now compares those figures and codes with the tool.
+
 ## [1.77.0] - 2026-12-25
 
 **Highlights**

@@ -62,7 +62,7 @@ matter — run it yourself for the full object):
     { "id": "d_bath", "between": ["r_hall", "r_bath"], "width": 800 }
   ],
   "windows": [
-    { "id": "window_1", "room": "r_living", "width": 1500, "facing": "N" }
+    { "id": "window_1", "room": "r_living", "width": 1500, "facing": "W" }
   ],
   "openings": [
     { "id": "o_living", "between": ["r_living", "r_hall"], "width": 900 }
@@ -342,18 +342,15 @@ entrance. For the studio:
   "bodyRadiusMm": 300,
   "rooms": [
     { "roomId": "r_living", "walkDistanceMm": 3700, "bottleneckClearWidthMm": 940, "detourRatio": 1.26 },
-    { "roomId": "r_bath",   "walkDistanceMm": 4600, "bottleneckClearWidthMm": 740, "detourRatio": 2.27 }
+    { "roomId": "r_bath",   "walkDistanceMm": 4200, "bottleneckClearWidthMm": 740, "detourRatio": 2.04 }
   ],
   "routes": [
-    { "fromRoomId": "r_bed", "toRoomId": "r_bath", "walkDistanceMm": 5000, "bottleneckClearWidthMm": 740, "detourRatio": 1.32 }
+    { "fromRoomId": "r_bed", "toRoomId": "r_bath", "walkDistanceMm": 4600, "bottleneckClearWidthMm": 740, "detourRatio": 1.3 }
   ]
 }
 ```
 
-(Re-read from `archlang describe examples/studio.arch --json`. The excerpt had drifted before the
-tie rules too: `r_bath` and the route were already 4600 mm / 740 mm / 2.27 and 5100 mm / 740 mm
-/ 1.31. Of the figures shown, the tie rules moved only `r_living` — 4000 mm, 1.29 → 3700 mm,
-1.26 — and the route — 5100 mm, 1.31 → 5000 mm, 1.32.)
+(Two of the four rooms, from `archlang describe examples/studio.arch --json`.)
 
 | Field | Meaning |
 |-------|---------|
@@ -1205,7 +1202,7 @@ For `examples/relational.arch`, where only the living room is placed by number:
 
 and among the derived walls, `{ "name": "hall|bed", "on": ["bed", "hall"], "params": [] }`.
 Without `--json` the human summary gains one line, e.g.
-`depends: 22 of 24 element(s) depend on another id, a name, an axis or a host wall; 7 derived wall(s) (--json for the lists)`
+`depends: 25 of 27 element(s) depend on another id, a name, an axis or a host wall; 7 derived wall(s) (--json for the lists)`
 (the two that do not: the living room, placed `at (0,0)`, and the `dim`, whose points are numbers).
 
 ## Clearances — what each clearance rule measured

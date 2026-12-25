@@ -84,12 +84,28 @@ when the parameters come from your application: a form, a database row, a model'
 | `compile(source, options?)` | An object with `svg`, `diagnostics` and `scene`. `svg` is empty when there are errors, unless you pass `onError: "svg"`, which draws an error card instead. A multi-storey plan also returns `pages`, one drawing per storey. |
 | `describe(source)` | Facts about the plan: rooms with areas and adjacency, doors and what they connect, an access graph, totals. |
 | `lint(source)` | Advisory warnings as diagnostics, each with a code, a position and a fix. |
-| `toDxf(scene)`, `toPdf(scene)` | DXF text, or PDF via the optional `pdfkit` package. |
-| `renderPng(...)` | PNG via the optional `@resvg/resvg-js` package (Node). |
+| `toDxf(scene)` | DXF text. |
+| `toPdf(scene)` | A Promise of the PDF bytes, via the optional `pdfkit` package. |
+| `renderPng(scene)` | A Promise of the PNG bytes, via the optional `@resvg/resvg-js` package (Node). |
 
 `finish`, `repair`, `applyFixes`, `validateIntent`, `diffPlans` and `renderAscii` are exported as well; the
-[language reference](/reference#compilation-result) documents the result types. Every function is
-synchronous and deterministic: the same source gives the same output, with no I/O and no clock.
+[language reference](/reference#compilation-result) documents the result types. `compile()`,
+`describe()`, `lint()` and `toDxf()` are synchronous and deterministic: the same source gives the same
+output, with no I/O and no clock. `toPdf()` and `renderPng()` are asynchronous, because they load their
+optional package when called, so `await` them:
+
+```js
+import { writeFileSync } from "node:fs";
+import { compile, renderPng, toPdf } from "@chanmeng666/archlang";
+
+const { scene } = compile(`plan "Studio" {
+  units mm
+  room id=main at (0,0) size 5000x4000 label "Studio" uses living
+  walls from rooms exterior 200 partition 100
+}`);
+writeFileSync("studio.pdf", await toPdf(scene)); // npm install pdfkit
+writeFileSync("studio.png", await renderPng(scene)); // npm install @resvg/resvg-js
+```
 
 ## In the browser
 

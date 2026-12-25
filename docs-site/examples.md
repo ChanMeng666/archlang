@@ -206,7 +206,7 @@ them apart: a terrace is not floor area, so a ground surface appears in no `room
 `schedule rooms` row and no access graph.
 
 Fifteen [`outdoor`](/reference#outdoor-—-ground-outside-the-building-v1-31) surfaces cover
-all nine kinds — the driveway that runs to the garage door, paving to the front door and
+nine of the eleven kinds — the driveway that runs to the garage door, paving to the front door and
 again between the patio and the deck, a patio behind the living room and a deck off the
 kitchen, a `water` pool, lawns front and back, gravel for the bin and shed yard, planting
 on two front beds and three boundaries, and — on the upper storey — a `balcony` off the
@@ -354,7 +354,7 @@ door that opens toward a named room (`swing into`), and furniture anchored insid
 
 _A two-bedroom flat furnished with dozens of drawn fixture symbols._
 
-**7 rooms, 90.72 m², 6 doors, 6 windows** on an 8.4 × 10.8 m footprint — and **39 pieces
+**7 rooms, 90.72 m², 6 doors, 6 windows** on an 8.4 × 10.8 m footprint — and **41 pieces
 across 38 of the 119 catalogued furniture families**, which is what it is here for. Every
 other example draws a fixture or two in passing; this one exercises all five *indoor*
 symbol domains at once: a fitted kitchen run with an island and a dashed
@@ -590,8 +590,8 @@ _A public library around a round reading room, with schedule and legend._
 
 A 50 × 32 m public library around a circular reading room — **14 rooms, 1545.06 m², 9 doors,
 16 windows**, `paper A2 landscape` at `scale 1:200`, split into three
-[zones](/reference#zones-—-wings-and-departments-v1-22): public (9 rooms, 948.06 m²), stacks
-(2 rooms, 374.5 m²) and staff (3 rooms, 222.5 m²).
+[zones](/reference#zones-—-wings-and-departments-v1-22): public (10 rooms, 973.06 m²), stacks
+(2 rooms, 374.5 m²) and staff (2 rooms, 197.5 m²).
 
 The reading room is a drum inscribed in the 16 × 16 m central bay — a
 [`room circle`](/reference#circular-rooms-v1-24) of exactly 201.06 m² inside a wall of
