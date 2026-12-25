@@ -20,6 +20,8 @@ docs-site/playwright-report/
 docs-site/blob-report/
 packages/mcp-worker/test-results/
 packages/mcp-worker/playwright-report/
+# The frames a failed 3D replay comparison leaves (card TR49).
+packages/archlang-3d/test-results/
 engine-digests-report.md
 *.tsbuildinfo
 *.vsix
