@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Tooling: the merge train (`scripts/merge-train.mjs`, card TR1) reads GitHub again, up to three more times, when a read fails with a 5xx or a timeout; a write is sent once. `--land --wait` prints a line when what it waits for changes and otherwise one in ten polls. A `withdrawn <sha>` comment takes a `reviewed <sha>` back, and that commit then neither boards nor lands. A CI run GitHub links to no pull request is named as that instead of "no CI run yet", and still refused.
+- Tooling: the merge train (`scripts/merge-train.mjs`, card TR1) reads GitHub again, up to three more times, when a read fails with a 5xx or a timeout; a write is sent once. `--land --wait` prints a line when what it waits for changes and otherwise one in ten polls. A `withdrawn <sha>` comment takes a `reviewed <sha>` back: that commit then neither boards nor lands, a later head needs its own `reviewed`, and the comments are read again just before the merge. A CI run GitHub links to no pull request is named as that instead of "no CI run yet", and still refused.
 - Tooling: the re-review focus of `sync:main` and the train lists a module one side deleted or renamed that the other still imports, marked `[deleted]` (card TP1b).
 
 ## [1.76.0] - 2026-12-25

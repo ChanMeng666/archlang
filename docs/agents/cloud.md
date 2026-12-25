@@ -132,8 +132,8 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
   backlog cards. Then approve at the reviewed head, as `commands.md` § Merging a PR asks, over REST:
   `gh api repos/ChanMeng666/archlang/issues/<n>/comments -f body="reviewed <full 40-char head sha>"`.
   The first line stays exactly that; a second line names the reviewing model. To take a pin back, post
-  `withdrawn <full sha>` as the first line (a reason may follow): the train refuses that SHA, at any tier,
-  until a newer `reviewed <full sha>`; a direct merge reads no comment, so look for one by hand. The train refuses a medium
+  `withdrawn <full sha>` as the first line (a reason may follow): the train refuses that SHA until a
+  newer `reviewed <full sha>`, and any later head without its own, at every tier; a direct merge reads no comment, so look for one by hand. The train refuses a medium
   or high PR without it.
 - Read a PR with `gh api repos/ChanMeng666/archlang/pulls/<n>` (`head.sha`, `mergeable_state`) and
   its CI with `gh api repos/ChanMeng666/archlang/commits/<sha>/check-runs`.

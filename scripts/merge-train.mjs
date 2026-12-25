@@ -21,8 +21,8 @@
  *   1. A member boards at its pinned SHA: its head, approved by the newest `reviewed <full sha>` comment
  *      from the owner or a collaborator ({@link reviewOf}: the comment's FIRST line is exactly that, so a
  *      review asking for fixes, worded otherwise, never pins). A newer `withdrawn <full sha>` comment from
- *      the same people takes that approval back, and a withdrawn SHA neither boards nor lands at any tier
- *      ({@link withdrawnAt}). A low-tier PR (`classify()` of
+ *      the same people takes that approval back: the SHA neither boards nor lands at any tier, and a later
+ *      head needs its own approval, a low-tier one too ({@link withdrawalRefusal}). A low-tier PR (`classify()` of
  *      `scripts/risk-tier.mjs` over what it changed since its merge base with `main`) needs none. The train
  *      merges exactly that SHA; at landing each member's head must still be it, its tier is recomputed,
  *      the pin must be in the train head, and the train PR merges with `--match-head-commit <train head>`.
@@ -303,33 +303,62 @@ const TRANSIENT_GH =
 export const isTransientGh = (stderr) => TRANSIENT_GH.test(String(stderr ?? ""));
 
 const FIRST_LINE_REVIEW = /^reviewed ([0-9a-f]{40})[ \t]*$/;
-/** Text may follow the SHA (`withdrawn <sha>: why`): a withdrawal only ever refuses, so it is read generously. */
-const FIRST_LINE_WITHDRAWN = /^withdrawn ([0-9a-f]{40})(?![0-9A-Za-z])/;
+/**
+ * A withdrawal only ever refuses, so its first line is read generously: any case, blanks or backticks around
+ * it, seven or more leading characters of the SHA, text after it. One that starts with the word and names no
+ * SHA that way is still a withdrawal ({@link withdrawalsOf}: `hex` null).
+ */
+const WITHDRAWN_LINE = /^[\s`]*withdrawn/i;
+const WITHDRAWN_SHA = /^[\s`]*withdrawn[\s`:]+([0-9a-f]{7,40})(?![0-9a-z])/i;
 
-/** The newest owner or collaborator comment whose first line matches `re` (and names `sha`, when given), or null. */
-function newestOf(comments, re, sha = null) {
-  let best = null;
-  (Array.isArray(comments) ? comments : []).forEach((c, i) => {
-    if (!REVIEWERS.includes(c?.authorAssociation) || typeof c?.body !== "string") return;
-    const m = re.exec(c.body.replace(/\r\n/g, "\n").split("\n")[0] ?? "");
-    if (!m || (sha !== null && m[1] !== sha)) return;
-    const at = Date.parse(c.createdAt ?? "") || 0;
-    if (!best || isNewer({ at, i }, best)) best = { at, i, sha: m[1] };
-  });
-  return best;
-}
 const isNewer = (a, b) => a.at > b.at || (a.at === b.at && a.i > b.i);
 
+/** The owner's and collaborators' comments as `{ at, i, body }`, line ends normalised. */
+const reviewerComments = (comments) =>
+  (Array.isArray(comments) ? comments : []).flatMap((c, i) =>
+    REVIEWERS.includes(c?.authorAssociation) && typeof c?.body === "string"
+      ? [{ at: Date.parse(c.createdAt ?? "") || 0, i, body: c.body.replace(/\r\n?/g, "\n") }]
+      : [],
+  );
+
+/** Every approval, `{ at, i, sha }`: the first line is exactly `reviewed <40-hex>`. */
+const approvalsOf = (comments) =>
+  reviewerComments(comments).flatMap(({ at, i, body }) => {
+    const m = FIRST_LINE_REVIEW.exec(body.split("\n")[0]);
+    return m ? [{ at, i, sha: m[1] }] : [];
+  });
+
+/** Every withdrawal, `{ at, i, hex, line }`: `hex` the SHA or its start, null when the line names none. */
+const withdrawalsOf = (comments) =>
+  reviewerComments(comments).flatMap(({ at, i, body }) => {
+    const line = body.trimStart().split("\n")[0];
+    if (!WITHDRAWN_LINE.test(line)) return [];
+    return [{ at, i, hex: WITHDRAWN_SHA.exec(line)?.[1].toLowerCase() ?? null, line: line.trim() }];
+  });
+
 /**
- * Whether `sha` was withdrawn: the newest comment by the owner or a collaborator that names it is
- * `withdrawn <sha>`, not `reviewed <sha>`. A later `reviewed <sha>` approves it again.
+ * Why the withdrawals among `comments` keep `sha` from merging, or null; `what` names it in the answer.
+ *   1. The newest comment about `sha` is a withdrawal. One that fits neither `sha` nor any approved SHA (not
+ *      readable, or mistyped) counts as being about `sha`: only a newer `reviewed <sha>` answers it.
+ *   2. Another SHA's approval was withdrawn and not given again. The content may live on in `sha` (a sync),
+ *      so `sha` needs its own approval, whatever its tier.
  */
-export function withdrawnAt(comments, sha) {
-  if (!SHA.test(sha ?? "")) return false;
-  const gone = newestOf(comments, FIRST_LINE_WITHDRAWN, sha);
-  if (!gone) return false;
-  const pin = newestOf(comments, FIRST_LINE_REVIEW, sha);
-  return !pin || isNewer(gone, pin);
+export function withdrawalRefusal(comments, sha, what) {
+  const approvals = approvalsOf(comments);
+  const answer = `a new \`reviewed ${sha}\` approves it`;
+  const quote = (w) => `\`${w.line.replaceAll("`", "").slice(0, 80)}\``;
+  const standing = withdrawalsOf(comments).filter(
+    (w) => !approvals.some((a) => isNewer(a, w) && (a.sha === sha || (w.hex !== null && a.sha.startsWith(w.hex)))),
+  );
+  const fits = (w, s) => w.hex !== null && s.startsWith(w.hex);
+  const own = standing.find((w) => fits(w, sha));
+  if (own) return `${what} was withdrawn (${quote(own)}); ${answer}`;
+  const unread = standing.find((w) => !approvals.some((a) => fits(w, a.sha)));
+  if (unread) return `${what} is held by a withdrawal that names no commit approved here (${quote(unread)}); ${answer}`;
+  const newest = approvals.reduce((best, a) => (!best || isNewer(a, best) ? a : best), null);
+  if (standing.length > 0 && newest?.sha !== sha)
+    return `${what} needs its own approval, at any tier: an earlier commit was withdrawn (${quote(standing[0])}); ${answer}`;
+  return null;
 }
 
 /**
@@ -337,11 +366,11 @@ export function withdrawnAt(comments, sha) {
  * those whose FIRST line is exactly `reviewed <40-hex>` (trailing blanks allowed; further lines may
  * follow), the newest by `createdAt` (array order breaks ties). It means "approved to merge at this SHA";
  * `reviewed <sha>: needs fixes` on the first line is not one. Null too when that newest approval was
- * withdrawn ({@link withdrawnAt}): an older approval, of another SHA, never comes back into force.
+ * withdrawn ({@link withdrawalRefusal}): an older approval, of another SHA, never comes back into force.
  */
 export function reviewOf(comments) {
-  const sha = newestOf(comments, FIRST_LINE_REVIEW)?.sha ?? null;
-  return sha !== null && withdrawnAt(comments, sha) ? null : sha;
+  const sha = approvalsOf(comments).reduce((best, a) => (!best || isNewer(a, best) ? a : best), null)?.sha ?? null;
+  return sha !== null && withdrawalRefusal(comments, sha, "it") === null ? sha : null;
 }
 
 /** Whether the newest approving comment names `sha`. */
@@ -418,9 +447,6 @@ export function judgeRun(run, jobsResponse, what, unlinked = null) {
   return failed(` (failed: ${names.join(", ") || "no job named"})`);
 }
 
-const withdrawnRefusal = (what, sha) =>
-  `${what} was withdrawn (\`withdrawn ${sha}\` is the newest comment naming it; a new \`reviewed ${sha}\` approves it again)`;
-
 const ownerRepo = (pr) => `${pr?.headRepositoryOwner?.login ?? ""}/${pr?.headRepository?.name ?? ""}`;
 
 /** Why a PR's own shape keeps it off a train (open, base `main`, same repository, no draft, no `train/`). */
@@ -446,9 +472,10 @@ export function memberVerdict({ pr, repo, tier, run, jobs, unlinked = null }) {
   if (!SHA.test(head ?? "")) reasons.push("no head SHA");
   let pinned = null;
   if (!TIERS.includes(tier)) reasons.push("its risk tier could not be read");
-  else if (withdrawnAt(pr.comments, head)) reasons.push(withdrawnRefusal("its head", head));
   else if (SHA.test(head ?? "")) {
-    if (tier === "low" || approvedAt(pr.comments, head)) pinned = head;
+    const withdrawn = withdrawalRefusal(pr.comments, head, "its head");
+    if (withdrawn) reasons.push(withdrawn);
+    else if (tier === "low" || approvedAt(pr.comments, head)) pinned = head;
     else reasons.push(`its newest approval is not \`reviewed ${head}\` (tier ${tier}; law 1)`);
   }
   let note = null;
@@ -677,9 +704,10 @@ export function landVerdict(f) {
       refuse("member", `${who} is ${r}`);
     if (v.headRefOid !== m.pinned)
       refuse("member", `${who}'s head is ${v.headRefOid}, not its pinned ${m.pinned}: abandon and rebuild`);
+    const withdrawn = withdrawalRefusal(v.comments, m.pinned, `${who}'s pin`);
     if (!TIERS.includes(d?.tier)) refuse("member", `${who}'s tier could not be recomputed`);
     else if (d.tier !== m.tier) refuse("member", `${who} is tier ${d.tier} now, not the recorded ${m.tier}: rebuild`);
-    else if (withdrawnAt(v.comments, m.pinned)) refuse("member", withdrawnRefusal(`${who}'s pin`, m.pinned));
+    else if (withdrawn) refuse("member", withdrawn);
     else if (d.tier !== "low" && !approvedAt(v.comments, m.pinned))
       refuse("member", `${who}'s newest approval is not \`reviewed ${m.pinned}\` (law 1)`);
     if (d?.contained !== true) refuse("member", `${who}'s pinned ${m.pinned} is not in the train head`);
@@ -691,7 +719,8 @@ export function landVerdict(f) {
     changed: f.changed,
     brought: f.brought,
   });
-  if (withdrawnAt(train?.comments, rec.head)) refuse("review", withdrawnRefusal("the train head", rec.head));
+  const withdrawn = withdrawalRefusal(train?.comments, rec.head, "the train head");
+  if (withdrawn) refuse("review", withdrawn);
   else if (law.required && !approvedAt(train?.comments, rec.head))
     refuse("review", `law 3: the train PR's newest approval is not \`reviewed ${rec.head}\` (${law.why})`);
   const s = judgeRun(f.ciRun, f.jobs, "the train head", f.unlinked);
@@ -771,7 +800,7 @@ export function cleanupPlan({ merged, members }) {
   });
 }
 
-/** The comment a landing leaves on each member. */
+/** The comment a landing leaves on each member, only once the merge SHA is known (a resume compares it whole). */
 export const landedComment = (trainPr, mergeSha) => `landed by train #${trainPr} (${mergeSha})`;
 /** Whether `comments` hold exactly that comment: one that only starts like it, or names another merge, does not count. */
 export const hasLandedComment = (comments, trainPr, mergeSha) =>
@@ -1511,16 +1540,18 @@ export function main(argv, opts = {}) {
       v = landVerdict(facts);
     }
     const { rec } = facts;
-    if (!v.ok) {
+    const refuseUnless = (verdict) => {
+      if (verdict.ok) return;
       const lines = [
         `not landing #${n}:`,
-        ...v.refusals.map((r) => `  ${r.msg}`),
-        ...v.pending.map((p) => `  pending: ${p}`),
+        ...verdict.refusals.map((r) => `  ${r.msg}`),
+        ...verdict.pending.map((p) => `  pending: ${p}`),
       ];
-      if (v.refusals.length === 0)
+      if (verdict.refusals.length === 0)
         lines.push(args.wait ? "  (the wait timed out)" : "  re-run with --wait to wait for CI");
       throw new Stop(2, lines);
-    }
+    };
+    refuseUnless(v);
     for (const note of v.notes) log(note);
     redMainGate(repo);
 
@@ -1528,6 +1559,12 @@ export function main(argv, opts = {}) {
     // `scripts/ci-proven.mjs --run`)? A "no" means `main` runs every leg itself.
     const proof = readProof(facts.ciRun.id, repo);
     log(`main push proof (ci-proven --run ${facts.ciRun.id}): ${proof}`);
+
+    // The reads above take minutes at worst: read every PR's state, head and comments again, the train's last,
+    // so that a pin withdrawn meanwhile still stops the merge.
+    const members = Object.fromEntries(rec.members.map((x) => [x.number, viewPr(x.number, MEMBER_FIELDS)]));
+    const { state, headRefOid, comments } = viewPr(n, "state,headRefOid,comments");
+    refuseUnless(landVerdict({ ...facts, members, train: { ...facts.train, state, headRefOid, comments } }));
 
     // The merge, pinned to the recorded head. Then read the state: cleanup is decided only from it.
     log(`merging #${n} at ${rec.head}`);
@@ -1602,7 +1639,9 @@ export function main(argv, opts = {}) {
         deleteRemoteBranch(mm.branch);
         r.branchDeleted = true;
       }
-      if (step.comment) {
+      if (step.comment && !SHA.test(mergeSha))
+        r.note = [r.note, "no comment: the merge SHA is unread"].filter(Boolean).join("; ");
+      else if (step.comment) {
         gh(["pr", "comment", String(step.number), "--body", landedComment(n, mergeSha)]);
         r.commented = true;
       }

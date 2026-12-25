@@ -986,7 +986,9 @@ export function main(argv, opts = {}) {
       }
       out(law3.line);
       if (law3.repin) {
-        out(`re-pin (one comment, if \`reviewed ${state.oldHead}\` is the PR's newest approval):`);
+        out(
+          `re-pin (one comment, if \`reviewed ${state.oldHead}\` is the PR's newest approval and no \`withdrawn\` is newer):`,
+        );
         for (const l of law3.repin) out(l);
       }
     }

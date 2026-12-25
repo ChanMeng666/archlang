@@ -47,7 +47,7 @@ const {
   unlinkedCiRun,
   WAIT_REPORT_POLLS,
   waitSummary,
-  withdrawnAt,
+  withdrawalRefusal,
 } = train;
 
 /**
@@ -197,20 +197,42 @@ describe("pure cores", () => {
     ]) {
       expect(reviewOf(cs)).toBeNull();
       expect(approvedAt(cs, A)).toBe(false);
-      expect(withdrawnAt(cs, A)).toBe(true);
+      expect(withdrawalRefusal(cs, A, "it")).toContain("it was withdrawn");
     }
     // Approved again; the same second falls back to the order of the list.
     expect(reviewOf([pin, gone, at(`reviewed ${A}`, 3)])).toBe(A);
-    expect(withdrawnAt([pin, gone, at(`reviewed ${A}`, 3)], A)).toBe(false);
+    expect(withdrawalRefusal([pin, gone, at(`reviewed ${A}`, 3)], A, "it")).toBeNull();
     expect(reviewOf([pin, at(`withdrawn ${A}`, 1)])).toBeNull();
     // Withdrawing the newest pin never brings an older SHA's back; withdrawing the older leaves the newest.
     const two = [pin, at(`reviewed ${B}`, 3)];
     expect(reviewOf([...two, at(`withdrawn ${B}`, 4)])).toBeNull();
     expect(reviewOf([...two, at(`withdrawn ${A}`, 4)])).toBe(B);
-    // A reason may follow; an outsider, another wording or a cut SHA withdraws nothing.
-    for (const body of [`withdrawn ${A}: B1 found`, `withdrawn ${A}\r\nB1 found`])
-      expect(reviewOf([pin, at(body, 2)]), body).toBeNull();
-    for (const body of [`not withdrawn ${A}`, `notes\nwithdrawn ${A}`, `withdrawn ${A.slice(1)}`, `withdrawn ${A}0`])
+    // Read generously: a reason after it, any case, blanks, backticks, the start of the SHA.
+    for (const body of [
+      `withdrawn ${A}: B1 found`,
+      `withdrawn ${A}\r\nB1 found`,
+      `Withdrawn ${A}`,
+      `\n  withdrawn: ${A}`,
+      `\`withdrawn ${A}\``,
+      `withdrawn \`${A.slice(0, 7)}\``,
+      `WITHDRAWN ${A.toUpperCase()}`,
+    ])
+      expect(withdrawalRefusal([pin, at(body, 2)], A, "it"), body).toContain("it was withdrawn");
+    // Unreadable or mistyped: held, saying so, until a newer approval of the head.
+    for (const body of [
+      "withdrawn",
+      "Withdrawn, see B1",
+      `withdrawn ${A.slice(0, 6)}`,
+      `withdrawn ${A}0`,
+      `withdrawn ${M}`,
+    ]) {
+      const cs = [pin, at(body, 2)];
+      expect(withdrawalRefusal(cs, A, "it"), body).toContain("names no commit approved here");
+      expect(reviewOf(cs), body).toBeNull();
+      expect(reviewOf([...cs, at(`reviewed ${A}`, 3)]), body).toBe(A);
+      expect(reviewOf([...cs, at(`reviewed ${B}`, 3)]), body).toBe(B);
+    }
+    for (const body of [`not withdrawn ${A}`, `notes\nwithdrawn ${A}`])
       expect(reviewOf([pin, at(body, 2)]), body).toBe(A);
     expect(reviewOf([pin, at(`withdrawn ${A}`, 2, "CONTRIBUTOR")])).toBe(A);
   });
@@ -355,7 +377,15 @@ describe("pure cores", () => {
     const gone = owner(`withdrawn ${A}`);
     for (const tier of ["low", "medium", "high"])
       for (const comments of [[owner(`reviewed ${A}`), gone], [gone]])
-        expect(why({ comments }, tier), tier).toContain("its head was withdrawn");
+        expect(why({ comments }, tier), tier).toMatch(/its head was withdrawn|its head is held/);
+    // A withdrawn commit synced to a new head: that head needs its own approval, at low tier too.
+    const synced = { headRefOid: B, comments: [owner(`reviewed ${A}`), gone] };
+    const onB = ciRun({ head_sha: B });
+    expect(why(synced, "low", onB)).toContain("its head needs its own approval, at any tier");
+    expect(why({ headRefOid: B, comments: [gone] }, "low", onB)).toContain("its head is held by a withdrawal");
+    expect(why({ ...synced, comments: [...synced.comments, owner(`reviewed ${B}`)] }, "low", onB)).toBe("");
+    // Approved again, then synced: nothing stands.
+    expect(why({ ...synced, comments: [...synced.comments, owner(`reviewed ${A}`)] }, "low", onB)).toBe("");
     expect(why({}, null as unknown as string)).toContain("risk tier could not be read");
     expect(
       memberVerdict({ pr: openPr({ isDraft: true }), repo: REPO, tier: "low", run: ciRun(), jobs: null }).pinned,
@@ -685,6 +715,10 @@ describe("pure cores", () => {
     expect(msgs(medium)).toContain("member #1's pin was withdrawn");
     const low = refusedBy((f) => (f.members[2] as { comments: unknown[] }).comments.push(gone(C)));
     expect(msgs(low)).toContain("member #2's pin was withdrawn");
+    const synced = refusedBy((f) =>
+      (f.members[2] as { comments: unknown[] }).comments.push(owner(`reviewed ${A}`), gone(A)),
+    );
+    expect(msgs(synced)).toContain("member #2's pin needs its own approval, at any tier");
     expect(msgs(refusedBy((f) => f.train.comments.push(gone(H))))).toContain("the train head was withdrawn");
     const waived = refusedBy((f) => {
       f.rec = { ...rec, members: [rec.members[1]] as unknown as typeof rec.members };
@@ -1587,6 +1621,21 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(write.calls.filter((c) => c[1] === "merge")).toHaveLength(1);
     expect(err.join("\n")).toContain("nothing was cleaned up");
 
+    // A pin withdrawn after the last full read (here by the time the proof is read) still stops the merge.
+    for (const n of [1, 99]) {
+      const pr = r.prs[n] as Pr;
+      const before = pr.comments as unknown[];
+      const late = fakeGh(r);
+      const proof = () => {
+        pr.comments = [...before, owner(`withdrawn ${pr.headRefOid}`)];
+        return { status: 0, stdout: "proves: yes\n", stderr: "" };
+      };
+      expect(go(["--land", "99"], late, /$^/, 0, { proof })).toBe(2);
+      expect(err.join("\n")).toContain("was withdrawn");
+      expect(late.calls.filter((c) => c[1] === "merge")).toEqual([]);
+      pr.comments = before;
+    }
+
     // 25 polls on the same pending item: a line at the first, then every tenth; the last word lists it whole.
     let t = 0;
     const clock = {
@@ -1601,6 +1650,28 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(WAIT_REPORT_POLLS).toBe(10);
     expect(err.filter((l) => l.includes("waiting (read every 30 s)"))).toHaveLength(3);
     expect(err.join("\n")).toContain("pending: no check-runs on the train head yet");
+
+    // Merged, but the merge SHA reads empty: no landing comment. The resume, which reads it, posts the one.
+    const head = r.prs[99]?.headRefOid as string;
+    const merged = fakeGh(r, {
+      merge: () => {
+        r.git(r.origin, "merge", "-q", "--no-ff", "-m", "land", head);
+        Object.assign(r.prs[99] as Pr, { state: "MERGED", mergeCommit: null });
+        (r.prs[1] as Pr).state = "MERGED";
+        return { status: 0 };
+      },
+    });
+    expect(go(["--land", "99"], merged)).toBe(1);
+    expect(merged.calls.filter((c) => c[1] === "comment")).toEqual([]);
+    expect(out.join("\n")).toContain("no comment: the merge SHA is unread");
+    const mergeSha = r.git(r.origin, "rev-parse", "main");
+    (r.prs[99] as Pr).mergeCommit = { oid: mergeSha };
+    const resumed = [fakeGh(r), fakeGh(r)];
+    for (const f of resumed) expect(go(["--land", "99"], f), err.join("\n")).toBe(0);
+    expect(resumed.map((f) => f.calls.filter((c) => c[1] === "comment").map((c) => c[4]))).toEqual([
+      [`landed by train #99 (${mergeSha})`],
+      [],
+    ]);
   });
 
   it("refuses to build when a member is not ready, and creates nothing", () => {

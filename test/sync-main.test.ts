@@ -930,7 +930,7 @@ describe("law 3 on a throwaway repository", { timeout: 60_000 }, () => {
       "  docs/plans/notes.md",
       `head: ${head}`,
       notNeeded(oldHead),
-      `re-pin (one comment, if \`reviewed ${oldHead}\` is the PR's newest approval):`,
+      `re-pin (one comment, if \`reviewed ${oldHead}\` is the PR's newest approval and no \`withdrawn\` is newer):`,
       `reviewed ${head}`,
       `re-pinned from reviewed ${oldHead}: the merge with main changed only low-tier paths`,
     ]);
