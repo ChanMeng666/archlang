@@ -303,6 +303,58 @@ describe("each criterion's acceptance line (design §3)", () => {
     expect(crit(good, "R14").score).toBe(1);
   });
 
+  /**
+   * A garden storey with a front door into the hall, a living room and a study behind it, and at the end a
+   * room `end` only the stair from the floor above reaches, or a door too with `joined` (the shape of
+   * `test/access-policy.test.ts`'s cellar).
+   */
+  const onlyByStair = (end: string, joined = ""): string => `plan "P" {
+  units mm
+  level -1 "Garden" height 2800 {
+    wall id=shell exterior thickness 200 { (0,0) (12000,0) (12000,5000) (0,5000) close }
+    wall id=a partition thickness 100 { (3000,0) (3000,5000) }
+    wall id=b partition thickness 100 { (6000,0) (6000,5000) }
+    wall id=c partition thickness 100 { (9000,0) (9000,5000) }
+    room id=study at (0,0) size 3000x5000 uses office
+    room id=hall at (3000,0) size 3000x5000 uses hall
+    room id=liv at (6000,0) size 3000x5000 uses living
+    room id=end at (9000,0) size 3000x5000 uses ${end}
+    door id=front on hall.bottom at center width 1000
+    door id=d1 on a at 1500 width 900
+    door id=d2 on b at 1500 width 900
+    ${joined}
+    stair id=s at (10000,300) size 1000x3000 dir up
+  }
+  level 0 "Street" height 2800 {
+    wall id=shell0 exterior thickness 200 { (0,0) (12000,0) (12000,5000) (0,5000) close }
+    room id=shop at (0,0) size 12000x5000 uses office
+    door id=street on shop.bottom at 1000 from start width 900
+    void at (10000,300) size 1000x3000
+    stair id=s at (10000,300) size 1000x3000 dir down
+  }
+}`;
+  const endOf = (src: string) => describePlan(src).levels![0]!.access.rooms.find((r) => r.id === "end");
+
+  it("R3: a bedroom only a stair reaches is not nearer the entrance than the living room", () => {
+    const src = onlyByStair("bedroom");
+    // Counted from the stair it is at 1, and the living room, from the front door, at 2.
+    expect(endOf(src)).toMatchObject({ reachable: true, depthFromEntrance: 1, bottleneckClearWidth: null });
+    expect(crit(taste(src), "R3").reason).toBe("too-few-items");
+    // With a door of its own it is walked to, at 3, and compared.
+    const joined = onlyByStair("bedroom", "door id=d3 on c at 4500 width 900");
+    expect(endOf(joined)!.depthFromEntrance).toBe(3);
+    expect(crit(taste(joined), "R3").measured).toEqual({ num: 1, den: 1 });
+  });
+
+  it("R14: a store only a stair reaches is not of the rooms ranked, let alone the heart of them", () => {
+    const src = onlyByStair("storage");
+    expect(endOf(src)).toMatchObject({ reachable: true, depthFromEntrance: 1 });
+    // The hall, then the study and the living room level with each other.
+    expect(crit(taste(src), "R14").measured).toEqual({ num: 2, den: 3 });
+    const joined = onlyByStair("storage", "door id=d3 on c at 4500 width 900");
+    expect(crit(taste(joined), "R14").measured!.den).toBe(4);
+  });
+
   // ---- PS5.1b: the eight remaining criteria (design §3 acceptance lines) ----
 
   const corpus = (name: string): TasteReport => taste(read(`test/taste-corpus/${name}.arch`));

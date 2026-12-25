@@ -224,16 +224,25 @@ const orUnread = (skips: readonly TasteSkip[], reason: TasteSkipReason): TasteSk
   skips.some((s) => s.reason === "open-runs-unread") ? "open-runs-unread" : reason;
 
 /**
+ * Is a room of a storey with a way in reached down a stair or a lift alone? Its depth is then counted from
+ * where the shaft lands, not from the entrance, and `describe().access` gives it no clear width (card
+ * RM9.528), so it is no nearer or farther from the entrance than any other room.
+ */
+const byShaftOnly = (r: TasteStorey["summary"]["access"]["rooms"][number]): boolean =>
+  r.reachable && r.bottleneckClearWidth === null;
+
+/**
  * Each room's door depth as `describe().access` reports it, built once per storey (one unit per
  * access node): from the MAIN entrance when the storey names one (PS0.10; `null` for a room
  * reached only through another way in), otherwise from the nearest entrance. `null` means not
- * reached.
+ * reached from one, a room only a shaft reaches ({@link byShaftOnly}) included.
  */
 function depthsOf(s: TasteStorey, work: Work): Map<string, number | null> {
   const out = new Map<string, number | null>();
   for (const node of s.summary.access.rooms) {
     work.n++;
-    out.set(node.id, "depthFromMainEntrance" in node ? (node.depthFromMainEntrance ?? null) : node.depthFromEntrance);
+    const d = "depthFromMainEntrance" in node ? (node.depthFromMainEntrance ?? null) : node.depthFromEntrance;
+    out.set(node.id, byShaftOnly(node) ? null : d);
   }
   return out;
 }
@@ -473,12 +482,12 @@ function totalDepths(s: TasteStorey, work: Work): Map<string, number> {
     work.n += 1 + out.length;
     nbrs.set(n, [...new Set(out.map((e) => e.to))]);
   }
-  // A room walked to only across closed ground has a depth and is not of the component.
+  // A room walked to only across closed ground has a depth and is not of the component; nor is one a shaft alone reaches.
   const closed = access.edges.some((e) => e.closedGround !== undefined);
   const system: string[] = [];
   for (const r of access.rooms) {
     work.n++;
-    if (r.depthFromEntrance !== null) system.push(r.id);
+    if (r.depthFromEntrance !== null && !byShaftOnly(r)) system.push(r.id);
   }
   const out = new Map<string, number>();
   for (const id of system) {
