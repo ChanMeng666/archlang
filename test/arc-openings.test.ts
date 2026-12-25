@@ -83,17 +83,21 @@ const API: ArcOpeningsLawApi = {
 // dxf-pin-projection.test.ts strips the sheet note to reproduce each pre-RM9.45 digest.
 const PINS: ReadonlyArray<readonly [string, string]> = [
   // RM9.45: net stamps and updated note (was 2738c0e8); one DXF room-area note (was 7eea3c86).
-  ["fe66f4b2c3991f2704c1959d1bad291d2d5e08237f044d7cb6227464c5a036c4", "inline:every-window-kind-straight"], // net room stamps and basis note (was 2738c0e8)
+  // RM9.526: the text plan writes a name where the drawing does; RM9.536: DXF covers, extents and view (was fe66f4b2).
+  ["ee51e3e5a0ef650e357ff768f856a4758e7b5efb0174b7de11e27df25ee3be6f", "inline:every-window-kind-straight"], // net room stamps and basis note (was 2738c0e8)
   // RM9.45: net stamps and updated note (was a20604d7); one DXF room-area note (was dd3c62b2).
   // RM8.8d: three openings off their slanted walls' lines now cut them right through (was ee2f9b15; with the cut back at the opening's own point it returns).
-  ["3bc16922cfce095b6490fbabbb3921a5c9cbfad51c38b2c0fb1fa900d22d5aa4", "inline:oblique-wall"], // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was ffc68175). net room stamps and basis note (was a20604d7)
+  // RM9.526: the text plan writes a name where the drawing does; RM9.536: DXF covers, extents and view (was ffc68175).
+  ["281519797a03883eb9059c15942b10f8ac9cad31f7cdd29778eb7a2d1998d730", "inline:oblique-wall"], // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was ffc68175). net room stamps and basis note (was a20604d7)
   // RM9.45: net stamps and updated note (was 6d7adf50); one DXF room-area note (was d5065369).
-  ["f99c1f2827606d4788dca2c3bda5f721a5e7e483a98537b0251979fb16e315ab", "inline:corner-window"], // net room stamps and basis note (was 6d7adf50)
+  // RM9.526: the text plan writes a name where the drawing does; RM9.536: DXF covers, extents and view (was f99c1f28).
+  ["ed57002be3c1f3d08d8a5156b26a21d447e3f38104d5b24ccce7aad8de6cb019", "inline:corner-window"], // net room stamps and basis note (was 6d7adf50)
   // Re-taken by card ARC3 (#1020): this plan's living room is a rectangle on the chord of the shell's
   // `arc … radius 1900 cw`, so the 1.13 m² bay is standable floor in no room and `lint()` now carries one
   // W_FLOOR_UNASSIGNED for it. Its SVG, describe(), diagnostics and scene are unchanged; was 3129dce9….
   // RM9.45: net stamps and updated note (was 3d5461ed); one DXF room-area note (was 3ed1c9ef).
-  ["422cb988bd37f0a690d8dd232465611f1235c868acda18bf5689b04219fb414c", "inline:straight-runs-of-a-curved-wall"], // net room stamps and basis note (was 3d5461ed)
+  // RM9.526: the text plan writes a name where the drawing does; RM9.536: DXF covers, extents and view (was 422cb988).
+  ["c8a7c4287154a2fc7a0d919bfba9959d65687da9218ff12cecddc08bb2997b4f", "inline:straight-runs-of-a-curved-wall"], // net room stamps and basis note (was 3d5461ed)
 ];
 
 type Hosted = RDoor | RWindow | ROpening;

@@ -19,6 +19,7 @@
  * The byte-identity law for plans that write no `status` is `wall-status-byte-identity.test.ts`.
  */
 
+import { dxfEntities } from "./helpers/dxf.js";
 import { exampleNames } from "./helpers/corpus.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -718,11 +719,21 @@ suite("A8: the drawing agrees with the analysis on a demolished wall's opening",
     expect(openingNodes(src)).toEqual([]);
     const svg = compile(src).svg;
     expect(svg).not.toContain('id="A-DOOR"');
-    // The DXF files no entity on the openings layer: as many mentions as the statement with no
-    // `open between` at all (the layer table's own).
-    const doorLayer = (s: string) => toDxf(compile(s).scene!).split("A-DOOR").length - 1;
-    expect(doorLayer(src)).toBe(doorLayer(src.replace(" { open id=ab between a and b width 1000 }", "")));
-    expect(doorLayer(OPEN(""))).toBeGreaterThan(doorLayer(src));
+    // The DXF files no entity on the openings layer, whichever way the wall stands: a passage is its wall's
+    // two jambs, across the partition at x 4000. A standing wall ends at them on its own layer; a demolished
+    // one has them in its outline, on the demolition layer, and the statement with no `open between` has none.
+    const lines = (s: string) => dxfEntities(toDxf(compile(s).scene!)).filter((e) => e.type === "LINE");
+    const jambLayers = (s: string) =>
+      lines(s)
+        .filter((e) => {
+          const [x0, y0, x1, y1] = [10, 20, 11, 21].map((c) => Number(e.body.find(([k]) => k === c)?.[1]));
+          return y0 === y1 && [-2000, -3000].includes(y0!) && Math.abs(x0! - x1!) === 100;
+        })
+        .map((e) => e.layer);
+    expect(jambLayers(src)).toEqual(["A-WALL-DEMO", "A-WALL-DEMO"]);
+    expect(jambLayers(src.replace(" { open id=ab between a and b width 1000 }", ""))).toEqual([]);
+    expect(jambLayers(OPEN(""))).toEqual(["A-WALL-INTR", "A-WALL-INTR"]);
+    for (const s of [src, OPEN("")]) expect(lines(s).map((e) => e.layer)).not.toContain("A-DOOR");
     expect(describePlan(src).openings).toEqual([]);
   });
 

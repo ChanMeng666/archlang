@@ -4,13 +4,18 @@
  * With that undone (`test/helpers/dxf-projection.ts`) today's files hash to the digests pinned before
  * it. The undo itself is held: with no edit it gives the file back byte for byte, it touches exactly
  * the four reserved records, and a file with any further change does not reproduce the old digest.
+ *
+ * Card RM9.536 (no line across a doorway, the extents and the opening view) moved the same pins again;
+ * {@link beforeCoversAndExtents} undoes it first. Card RM9.526 moved the names in the text plan, which the
+ * arc-openings law hashes too; there the recorded text of before it stands in. So every digest below still
+ * stands, and those two changes alone moved the pins in `test/arc-openings.test.ts`.
  */
 
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { compile, describe as describePlan, lint, renderAscii, toDxf } from "../src/index.js";
+import { compile, describe as describePlan, lint, renderAscii, toDxf as writeDxf } from "../src/index.js";
 import { clearResolveCache, evaluationSteps, resolveAll } from "../src/ir.js";
 import { link } from "../src/import.js";
 import { parse } from "../src/parser.js";
@@ -22,11 +27,26 @@ import { fmtTenthsOf2dp } from "../src/num-format.js";
 import { SHEET_WORDS } from "../src/sheet-text.js";
 import { type ArcOpeningsLawApi, arcOpeningsLawDigest } from "./helpers/arc-openings-law.js";
 import { sha256 } from "./helpers/digest.js";
-import { UNDO_RESERVED_BLOCKS_ON_LAYER_0, undoDxf, withoutAreaBasis } from "./helpers/dxf-projection.js";
+import {
+  beforeCoversAndExtents,
+  UNDO_RESERVED_BLOCKS_ON_LAYER_0,
+  undoDxf,
+  withoutAreaBasis,
+} from "./helpers/dxf-projection.js";
+import { dxfDigest } from "./helpers/woflv-table-law.js";
+import { woflvLawRows } from "./helpers/woflv-law.js";
+import { makeNodeWorld } from "../src/cli/io.js";
 import { STRAIGHT_ROWS } from "./tables/arc-openings-plans.js";
+import { ASCII_BEFORE_RM9_526 } from "./tables/ascii-before-names.js";
+import { DXF_BEFORE_RM9_536 } from "./tables/dxf-before-extents.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+/** Every pin here is older than card RM9.536, whose change is undone first. */
+const toDxf = (scene: Scene): string => beforeCoversAndExtents(scene, writeDxf);
 const OLD_NOTE = "Unmarked room areas follow room outlines";
+
+/** Which arc-openings row a Scene was compiled from. */
+const rowOfScene = new WeakMap<Scene, string>();
 
 /** Undo just the default net stamps and the sheet note on these single-storey English fixtures.
  * Annotated room ids identify stamps independently of room names and of coincident numbers.
@@ -49,6 +69,8 @@ const beforeNetLabels: typeof compile = (src, opts) => {
   delete prior[AREA_BASIS_NOTE];
   const svg = renderSvg(prior, opts);
   prior[AREA_BASIS_NOTE] = OLD_NOTE;
+  const row = STRAIGHT_ROWS.find((r) => r.src === src);
+  if (row) rowOfScene.set(prior, row.name);
   return { ...out, svg, scene: prior };
 };
 
@@ -77,6 +99,7 @@ const BEFORE = {
   ],
 };
 
+/** The arc-openings law with the text plan of before card RM9.526, of whichever row is being digested. */
 const arcApi = (dxf: (s: Scene) => string): ArcOpeningsLawApi => ({
   compile: beforeNetLabels,
   describe: describePlan,
@@ -88,7 +111,7 @@ const arcApi = (dxf: (s: Scene) => string): ArcOpeningsLawApi => ({
     return evaluationSteps(resolveAll(link(ast, NULL_WORLD, BUILTIN_REGISTRY).plan, BUILTIN_REGISTRY, NULL_WORLD));
   },
   toDxf: dxf,
-  renderAscii,
+  renderAscii: (scene) => ASCII_BEFORE_RM9_526[rowOfScene.get(scene)!]!,
 });
 
 const remodel = (): Scene =>
@@ -179,6 +202,62 @@ describe("RM4.3f: the moved DXF pins moved by the reserved blocks' layer alone",
     expect(result.touched).toBe(4);
     expect(result.text).not.toBe(dxf);
   });
+
+  it("RM9.536: with its change undone the remodel and the Bay Bungalow hold the pins it moved", () => {
+    const plain = (path: string) => compile(readFileSync(join(ROOT, path), "utf8"), { noCache: true }).scene!;
+    const scene = plain("examples/remodel.arch");
+    const bay = plain("test/floor-unassigned/bay-bungalow-arc-living.arch");
+    expect([scene, { ...scene }, bay].map((s) => sha256(toDxf(s)))).toEqual([
+      "9bc9c03d142820cb74d51aab7df91333005facfe3520b3277acc535f8a8704a5",
+      "c7871e4eb0c89fe87d554d5caa48f72be0ca129bf128101a5c66e53add821525",
+      "59907e7afe388091cf09e2f01eb309f394c148d5617592441a5e424ecf8e0bf6",
+    ]);
+    expect(writeDxf(scene)).not.toBe(toDxf(scene));
+  });
+
+  it("RM9.526 and RM9.536: with both undone each arc-openings row holds the digest it had before them", () => {
+    const api: ArcOpeningsLawApi = {
+      ...arcApi(toDxf),
+      compile: (src, opts) => {
+        const out = compile(src, opts);
+        rowOfScene.set(out.scene!, STRAIGHT_ROWS.find((r) => r.src === src)!.name);
+        return out;
+      },
+    };
+    expect(STRAIGHT_ROWS.map((row) => arcOpeningsLawDigest(api, row.src))).toEqual([
+      "fe66f4b2c3991f2704c1959d1bad291d2d5e08237f044d7cb6227464c5a036c4",
+      "ffc681755a9d2dbe7fad2a9123db54c36547a4be2f9b484a9770a912320619f8",
+      "f99c1f2827606d4788dca2c3bda5f721a5e7e483a98537b0251979fb16e315ab",
+      "422cb988bd37f0a690d8dd232465611f1235c868acda18bf5689b04219fb414c",
+    ]);
+  });
+
+  it("RM9.526: with the room names blanked, the recorded text of every row is today's: only names moved", () => {
+    for (const { name, src } of STRAIGHT_ROWS) {
+      const names = [...src.matchAll(/ room .*label "([^"]+)"/g)].map((m) => m[1]!);
+      expect(names.length, name).toBeGreaterThan(0);
+      const blanked = (text: string) =>
+        names.reduce((t, n) => {
+          expect(t.split(n).length, `${name}: ${n}`).toBe(2);
+          return t.replace(n, " ".repeat(n.length));
+        }, text);
+      const lines = (text: string) =>
+        blanked(text)
+          .split("\n")
+          .map((l) => l.trimEnd());
+      expect(lines(renderAscii(compile(src).scene!)), name).toEqual(lines(ASCII_BEFORE_RM9_526[name]!));
+    }
+  });
+
+  it("RM9.536: with its change undone every row of the WoFlV table's DXF law holds the digest it had before", () => {
+    const rows = new Map(woflvLawRows(ROOT).map((r) => [r.name, r]));
+    expect(DXF_BEFORE_RM9_536.map(([name]) => name)).toEqual([...rows.keys()]);
+    const moved = DXF_BEFORE_RM9_536.filter(([name, digest]) => {
+      const { src, dir } = rows.get(name)!;
+      return dxfDigest({ compile, toDxf }, src, dir ? makeNodeWorld(dir) : undefined) !== digest;
+    });
+    expect(moved).toEqual([]);
+  }, 60_000);
 
   it("examples/remodel.arch: its DXF, with blocks and without, is the pinned file with the layer undone", () => {
     const scene = remodel();

@@ -7,6 +7,7 @@ import { drawnAutoDims } from "../src/scene-build.js";
 import { curveOnSheet, type DimStroke, dimTextPrim } from "../src/elements/dim.js";
 import { sheetText, type SheetText } from "../src/sheet-text.js";
 import { fmt4 } from "../src/num-format.js";
+import { textLines } from "../src/text-layout.js";
 import { plainText } from "../src/text-safe.js";
 import { outlineStamp, roomStamp } from "../src/room-stamp.js";
 import { storeyStampAreas } from "../src/analyze/stamp-areas.js";
@@ -99,8 +100,40 @@ export function expectedPage(scene: Scene, ir: ResolvedPlan, rooms: ReturnType<t
     // when its name looks like an area. Stamp and describe have separate net-area budgets.
     chargeSteps(scene.nodes.length + ir.elements.length + 2 * rooms.length);
     const anchors = new Map<string, Point>();
+    // A name is one TEXT per drawn line; a character past the BMP has no escape, so the file holds `?`.
+    const names: { id: string; at: number[]; text: string }[] = [];
     for (const n of scene.nodes)
-      if (n.elementKind === "room" && n.elementId && n.prim.t === "text") anchors.set(n.elementId, n.prim.at);
+      if (n.elementKind === "room" && n.elementId && n.prim.t === "text") {
+        anchors.set(n.elementId, n.prim.at);
+        if (n.prim.weight === undefined) continue;
+        for (const line of textLines(n.prim))
+          names.push({
+            id: n.elementId,
+            at: cad(line.at),
+            text: Array.from(plainText(line.value), (c) => (c.length > 1 ? "?" : c)).join(""),
+          });
+      }
+    // The two sides of each doorway's cover that run along the wall, face to face: the gap is a hole, so
+    // no line closes it but one the door itself draws there (a garage door's shut leaf, on the wall's face).
+    // The cover's other two sides are the wall's own jambs.
+    const edge = (a: Point, b: Point) => [cad(a), cad(b)];
+    const same = (e: number[][]) => e.map(String).sort().join(" ");
+    const doorNodes = scene.nodes.filter((n) => n.layer === "doors" || n.layer === "openings");
+    const isCover = ({ paint }: Scene["nodes"][number]) => (paint.stroke ?? "none") === "none";
+    chargeSteps(2 * doorNodes.length);
+    const own = new Set(
+      doorNodes.flatMap((n) => {
+        if (isCover(n)) return [];
+        if (n.prim.t === "line") return [same(edge(n.prim.a, n.prim.b))];
+        const pts = n.prim.t === "polygon" ? n.prim.pts : [];
+        return pts.map((p, k) => same(edge(p, pts[(k + 1) % pts.length]!)));
+      }),
+    );
+    const gaps = doorNodes.flatMap((n) => {
+      if (!isCover(n) || n.prim.t !== "polygon" || n.prim.pts.length !== 4) return [];
+      const [a, b, c, d] = n.prim.pts;
+      return [edge(a!, b!), edge(c!, d!)].filter((e) => !own.has(same(e)));
+    });
     const shapes = ir.elements.filter((e): e is RRoom => e.kind === "room");
     const scheduled = ir.schedule ? withNetAreaBudget(() => measureRoomAreas(shapes, ir.walls)) : undefined;
     const unscheduled = scheduled ? undefined : storeyStampAreas(ir)();
@@ -121,7 +154,7 @@ export function expectedPage(scene: Scene, ir: ResolvedPlan, rooms: ReturnType<t
       return { id: room.id, at: cad(anchor), text: `${words.num(figure)} m²${suffix}` };
     });
     if (stamps.length !== rooms.length) throw new Error("Room count disagrees with describe");
-    return { dimensions, rooms, stamps, basis: words.word("area_basis"), needsNote };
+    return { dimensions, rooms, names, gaps, stamps, basis: words.word("area_basis"), needsNote };
   });
   if ("signal" in result) throw new Error("DXF expectation work exceeded the step budget");
   return result.value;
