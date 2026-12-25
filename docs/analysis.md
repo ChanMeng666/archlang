@@ -2242,8 +2242,8 @@ the wall; a window whose sill is at or above 2100 mm is a high window over the u
 judged. Against a `sill 0` window it reads every other piece at the cut plane too, when it stands
 on the wall's face: nothing stands lower than a sill at the floor, so no height is needed, and a
 window with no `sill` clause takes the 900 mm default and is not read this way. Both rules give the
-measured figure and a slide that clears it in the hint, and neither offers a
-machine fix.
+measured figure in the hint, with a slide that clears it when one fits along the wall, and neither
+offers a machine fix.
 
 `W_ACCESSIBLE_WC_SIDE_WALL` reads the other end of the same band, in a room whose label says
 "accessible", "wheelchair" or "disabled" (not "Non-accessible"): it fires when the pan's centreline stands farther than

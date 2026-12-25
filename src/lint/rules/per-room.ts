@@ -266,7 +266,7 @@ export function pasteFailureWhy(ctx: LintContext, failure: PasteFailure): string
                   ? "this lint run has checked as many quoted placements as it may (`hint-budget` in the coverage report), so none is quoted; place it by hand"
                   : failure === "no-wall"
                     ? "it has no straight wall running square to the page for one to back onto, so give it one or place the fixture with `at (x,y)` and `rotate`"
-                    : "no wall of it has a run clear of its doors and furniture for one, so make room first";
+                    : "no position tried on its walls was clear of its doors and furniture for one, so place it by hand, or make room first";
 }
 
 /** What a room held to a per-use floor is called in the `W_ROOM_TOO_SMALL` message. */

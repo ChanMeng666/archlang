@@ -10,8 +10,10 @@
  * the two sides and rechecking the opposite side before quoting a slide.
  */
 
-import { rectInRoomBox, rectOf } from "../../analyze.js";
+import { backEdgeOfDeg } from "../../algebra/d4.js";
+import { backingWallForRoomEdge, rectInRoomBox, rectOf } from "../../analyze.js";
 import { intoColumn } from "../../analyze/column-parts.js";
+import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { chargeSteps, elementSite } from "../../expr.js";
 import { isTallUnit } from "../../fixtures-catalog.js";
@@ -22,7 +24,7 @@ import {
   measureStripToColumns,
   type Obstacle,
 } from "../../furniture-relation.js";
-import type { BBox } from "../../geometry/rect.js";
+import { type BBox, rectsOverlap } from "../../geometry/rect.js";
 import type { RColumn, RFurniture } from "../../ir.js";
 import { capFirst } from "../../naming.js";
 import { wallRef } from "../../wall-ref.js";
@@ -374,9 +376,9 @@ export const furnitureOverWindow: LintRule = {
         const cover = (tall ? windowCover : lowUnitCover)(band, rectOf(f), tol);
         if (cover === null) continue;
         const name = f.label ?? f.category;
+        const slide = slideOwed ? slideClear(f, band, cover, ctx) : null;
+        slideOwed = false;
         if (!tall) {
-          const slide = slideOwed ? lowUnitSlide(f, band, cover, ctx) : null;
-          slideOwed = false;
           out.push({
             severity: "warning",
             code: "W_FURNITURE_OVER_WINDOW",
@@ -388,16 +390,13 @@ export const furnitureOverWindow: LintRule = {
           });
           continue;
         }
-        // The shorter slide along the wall that clears the window's span: past its near end.
-        const toStart = cover.hi + w.width / 2;
-        const toEnd = w.width / 2 - cover.lo;
         out.push({
           severity: "warning",
           code: "W_FURNITURE_OVER_WINDOW",
           ...ctx.at(f),
           message: `${subject(f, name, ctx)} stands in front of ${mm(cover.covered)} mm of a ${mm(w.width)} mm window: a tall unit against the glass blocks its light and view.`,
           hints: [
-            `"${f.id}" covers ${mm(cover.covered)} mm of window "${w.id}" on ${wallRef(ctx.ir.walls, w.host!)}: slide it ${mm(Math.min(toStart, toEnd))} mm along the wall past the window's ${toStart <= toEnd ? "start" : "end"} (its end nearer the wall's ${toStart <= toEnd ? "first" : "last"} point), or move the window${isFloorLength(w) ? "" : `, or stand a unit no higher than the sill (${mm(w.sill)} mm) there instead`}.`,
+            `"${f.id}" covers ${mm(cover.covered)} mm of window "${w.id}" on ${wallRef(ctx.ir.walls, w.host!)}: ${slide ?? "stand it on a stretch of wall with no window"}, or move the window${isFloorLength(w) ? "" : `, or stand a unit no higher than the sill (${mm(w.sill)} mm) there instead`}.`,
           ],
         });
       }
@@ -407,19 +406,48 @@ export const furnitureOverWindow: LintRule = {
 };
 
 /**
- * The slide along the wall that takes low unit `f` clear of a window's span, in words, or `null`
+ * The slide along the wall that takes piece `f` clear of a window's span, in words, or `null`
  * when neither way works: a sofa longer than the wall beside the window has nowhere to go, and a
  * hint must not send it through the corner. The shorter way first; each is rounded up, stays on
- * the piece's room's floor and passes the placement check, so it trades this warning for no other.
+ * the piece's room's floor, passes the placement check, keeps the piece's back on a wall when it is on
+ * one, and takes no hob's landing away ({@link shortLanding}), so it trades this warning for none of
+ * theirs. The walk round the moved piece is not measured.
  */
-function lowUnitSlide(f: RFurniture, band: WindowBand, cover: WindowCover, ctx: LintContext): string | null {
+function slideClear(f: RFurniture, band: WindowBand, cover: WindowCover, ctx: LintContext): string | null {
   const { w, d } = band;
   const fr = rectOf(f);
   const room = roomOf(f, ctx);
   const box = room === null ? undefined : ctx.roomRects.get(room.id);
+  const back = backEdgeOfDeg(f.rotate ?? 0);
+  const backed = (r: BBox): boolean =>
+    backingWallForRoomEdge(r, back, ctx.ir.walls, ctx.rules.fixtureWallTolMm, ctx.wallSegs) !== null;
+  // The hobs whose landing the slide could take away: `f` itself, or those `f` is worktop for.
+  let landed: RFurniture[] | undefined;
+  const lands = (at: Point): boolean => {
+    const counter = isLandingCounter(f.category);
+    if (!(counter || isCookingSurface(f.category)) || !judgesAsDwelling(ctx)) return true;
+    const counters = ctx.furniture.filter((c) => isLandingCounter(c.category));
+    const short = (hob: RFurniture, by: readonly RFurniture[]): boolean => {
+      ctx.work.hobLandingTests = (ctx.work.hobLandingTests ?? 0) + 2 * by.length;
+      return shortLanding(ctx, hob, by) !== null;
+    };
+    const reach = Math.max(ctx.rules.hobLandingMm ?? 0, ctx.rules.hobLandingLongMm ?? 0) + 1;
+    const near = { x: fr.x - reach, y: fr.y - reach, w: fr.w + 2 * reach, h: fr.h + 2 * reach };
+    landed ??= (
+      counter ? ctx.furniture.filter((h) => isCookingSurface(h.category) && rectsOverlap(rectOf(h), near)) : [f]
+    ).filter((h) => !short(h, counters));
+    const moved = { ...f, at };
+    const after = counter ? counters.map((c) => (c === f ? moved : c)) : counters;
+    return landed.every((h) => !short(h === f ? moved : h, after));
+  };
   const clear = (shift: number): boolean => {
     const moved = { x: fr.x + d.x * shift, y: fr.y + d.y * shift, w: fr.w, h: fr.h };
-    return (box === undefined || rectInRoomBox(moved, box)) && placementClear(ctx, moved, f.category, f.rotate ?? 0, f);
+    return (
+      (box === undefined || rectInRoomBox(moved, box)) &&
+      placementClear(ctx, moved, f.category, f.rotate ?? 0, f) &&
+      (backed(moved) || !backed(fr)) &&
+      lands({ x: moved.x, y: moved.y })
+    );
   };
   const toStart = Math.ceil(cover.hi + w.width / 2);
   const toEnd = Math.ceil(w.width / 2 - cover.lo);
@@ -468,12 +496,13 @@ export const hobUnderWindow: LintRule = {
     const tol = ctx.rules.fixtureWallTolMm;
     const out: Diagnostic[] = [];
     for (const f of hobs) {
+      let slideOwed = true; // One slide per hob, as for `furnitureOverWindow`.
       for (const band of bands) {
         const cover = pieceHobCover(band, f, tol);
         if (cover === null) continue;
         const { w } = band;
-        const toStart = cover.hi + w.width / 2;
-        const toEnd = w.width / 2 - cover.lo;
+        const slide = slideOwed ? slideClear(f, band, cover, ctx) : null;
+        slideOwed = false;
         const name = hobName(f);
         out.push({
           severity: "warning",
@@ -481,7 +510,7 @@ export const hobUnderWindow: LintRule = {
           ...ctx.at(f),
           message: `${subject(f, name, ctx)} stands under ${mm(cover.covered)} mm of a ${mm(w.width)} mm window: a cooking surface under a window puts its curtain or blind over the flames, and the reach to open it across the burners.`,
           hints: [
-            `${capFirst(pieceRef(f, ctx))} stands under ${mm(cover.covered)} mm of ${w._idAuthored === true ? `window "${w.id}"` : `the ${mm(w.width)} mm window`} on ${wallRef(ctx.ir.walls, w.host!)}: slide it ${mm(Math.min(toStart, toEnd))} mm along the wall past the window's ${toStart <= toEnd ? "start" : "end"} (its end nearer the wall's ${toStart <= toEnd ? "first" : "last"} point) and stand the sink or a worktop under the window, or move the window.`,
+            `${capFirst(pieceRef(f, ctx))} stands under ${mm(cover.covered)} mm of ${w._idAuthored === true ? `window "${w.id}"` : `the ${mm(w.width)} mm window`} on ${wallRef(ctx.ir.walls, w.host!)}: ${slide ?? "stand it on a stretch of wall with no window"} and stand the sink or a worktop under the window, or move the window.`,
           ],
         });
       }
@@ -544,6 +573,29 @@ export const hobFridgeGap: LintRule = {
 };
 
 /**
+ * What `W_HOB_NO_LANDING` reads of hob `f`: its two landings and the ways to give the pair its walls
+ * allow, or `null` when it reports nothing: the pair is there, or the side walls leave no room for it.
+ */
+function shortLanding(
+  ctx: LintContext,
+  f: RFurniture,
+  counters: readonly RFurniture[],
+): { a: HobLandingSide; b: HobLandingSide; ways: { lo: HobLandingSide; hi: HobLandingSide }[] } | null {
+  const one = ctx.rules.hobLandingMm ?? 0;
+  const other = ctx.rules.hobLandingLongMm ?? 0;
+  const [a, b] = hobLandings(ctx, f, counters, Math.max(one, other));
+  const room = (s: HobLandingSide, need: number): boolean => s.wall === null || s.wall >= need;
+  // The two ways to give the pair: a's side the lesser figure and b's the greater, or the
+  // other way round. Walls alone ruling out both is the end-of-run case (PS2.59).
+  const ways = [
+    { lo: a, hi: b },
+    { lo: b, hi: a },
+  ].filter((w) => room(w.lo, one) && room(w.hi, other));
+  if (ways.length === 0) return null;
+  return Math.min(a.landing, b.landing) >= one && Math.max(a.landing, b.landing) >= other ? null : { a, b, ways };
+}
+
+/**
  * A cooking surface without the worktop a cook lands a pan on, either side of it (product roadmap
  * RM9.6, coverage class CV11). Source: the NKBA Kitchen Planning Guidelines with Access Standards,
  * guideline 17 (cook surface landing area): "a minimum of 12" of landing area on one side of a
@@ -603,17 +655,10 @@ export const hobNoLanding: LintRule = {
     for (const f of hobs) {
       if (lesser !== null && tall.length > 0 && hobSideGap(ctx, f, tall, lesser) !== null) continue;
       ctx.work.hobLandingTests = (ctx.work.hobLandingTests ?? 0) + 2 * counters.length;
-      const [a, b] = hobLandings(ctx, f, counters, Math.max(one, other));
-      const room = (s: HobLandingSide, need: number): boolean => s.wall === null || s.wall >= need;
-      // The two ways to give the pair: a's side the lesser figure and b's the greater, or the
-      // other way round. Walls alone ruling out both is the end-of-run case (PS2.59).
-      const ways = [
-        { lo: a, hi: b },
-        { lo: b, hi: a },
-      ].filter((w) => room(w.lo, one) && room(w.hi, other));
-      if (ways.length === 0) continue;
+      const short = shortLanding(ctx, f, counters);
+      if (short === null) continue;
+      const { a, b, ways } = short;
       const [lo, hi] = a.landing <= b.landing ? [a, b] : [b, a];
-      if (lo.landing >= one && hi.landing >= other) continue;
       // The hint's way: the one that adds the least worktop; on a tie, the shorter side takes the
       // lesser figure. Its text names each side by the worktop it has, never by a direction, so
       // it does not depend on which side a turn of the frame lists first.
