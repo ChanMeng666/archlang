@@ -263,8 +263,9 @@ export interface RWall extends RBase {
     /** Partitions only: the run is voided by an `open between` clause (its span), so a
      *  relational `door|opening between` the pair is refused (`E_WALL_BETWEEN_OPEN`). `whole`
      *  when it is voided over its whole clear span, which leaves nothing for a jamb to meet
-     *  (`openBoundaryIds`, `src/opening-junctions.ts`). */
-    open?: { span?: Span; whole?: true };
+     *  (`openBoundaryIds`, `src/opening-junctions.ts`). `freed` when a wall beside the statement comes
+     *  out and the statement's own do not: an end of the run may meet nothing (`freeCrossingCuts`). */
+    open?: { span?: Span; whole?: true; freed?: true };
   };
   /**
    * Present only on an AUTHORED wall written in a pairwise form (ADR 0028 §4): the rooms as

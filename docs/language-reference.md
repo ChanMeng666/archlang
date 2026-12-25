@@ -1260,7 +1260,8 @@ takes one clause, and every refusal of a clause points at it.
   voids it across its **clear span**: the edge less, at each end, half the thickness of the
   thickest wall that stays meeting it there (a `status demolish` one leaves no pier, unless the
   statement is `status demolish` too), so each jamb lies on a meeting wall's face (no nib, no
-  `W_OPENING_AT_JUNCTION`). Where walls of different thickness meet one end, the jamb sits on the
+  `W_OPENING_AT_JUNCTION`). An end that only a demolished wall met is on no face: the opening runs to
+  the end of the edge, and no wall is drawn there. Where walls of different thickness meet one end, the jamb sits on the
   face of the thickest wall meeting that end; the thinner wall's pier beside it is not a nib. With
   `width <mm>`, the opening is that wide and centred on the clear span, and the partition stays
   either side of it. The derived position is exact and is not snapped to `grid`: its centre may

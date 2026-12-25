@@ -1221,6 +1221,18 @@ function overlapping(
   return by;
 }
 
+/** Enter the axis-aligned segment `a`–`b` in `idx` under its line (`v:<x>` / `h:<y>`), with `rest`; any other is left out. */
+function addOnLine<T>(idx: Map<string, Array<{ s: number; e: number } & T>>, a: Point, b: Point, rest: T): void {
+  const vertical = a.x === b.x;
+  if (vertical === (a.y === b.y)) return;
+  const [p, q] = vertical ? [a.y, b.y] : [a.x, b.x];
+  const k = vertical ? `v:${a.x}` : `h:${a.y}`;
+  const entry = { s: Math.min(p, q), e: Math.max(p, q), ...rest };
+  const list = idx.get(k);
+  if (list) list.push(entry);
+  else idx.set(k, [entry]);
+}
+
 /** Every straight axis-aligned wall segment of the group's final set (the derived pieces and
  *  the authored walls), by line, with its half-thickness: what an `open` run's ends meet.
  *  Charged one step per segment before it is built. */
@@ -1243,23 +1255,7 @@ function faceIndex(
   }
   for (const w of authored) if (w.thickness !== undefined) segs.push({ a: w.a, b: w.b, t: w.thickness });
   const idx = new Map<string, Array<{ s: number; e: number; half: number }>>();
-  for (const { a, b, t } of segs) {
-    let k: string;
-    let s: number;
-    let e: number;
-    if (a.x === b.x && a.y !== b.y) {
-      k = `v:${a.x}`;
-      s = Math.min(a.y, b.y);
-      e = Math.max(a.y, b.y);
-    } else if (a.y === b.y && a.x !== b.x) {
-      k = `h:${a.y}`;
-      s = Math.min(a.x, b.x);
-      e = Math.max(a.x, b.x);
-    } else continue;
-    const list = idx.get(k);
-    if (list) list.push({ s, e, half: t / 2 });
-    else idx.set(k, [{ s, e, half: t / 2 }]);
-  }
+  for (const { a, b, t } of segs) addOnLine(idx, a, b, { half: t / 2 });
   return idx;
 }
 
@@ -1305,23 +1301,7 @@ function pieceBound(
 function authoredIndex(walls: readonly TileWallSeg[]): Map<string, Array<{ s: number; e: number; by: string }>> {
   chargeSteps(walls.length + 1);
   const idx = new Map<string, Array<{ s: number; e: number; by: string }>>();
-  for (const w of walls) {
-    let k: string;
-    let s: number;
-    let e: number;
-    if (w.a.x === w.b.x && w.a.y !== w.b.y) {
-      k = `v:${w.a.x}`;
-      s = Math.min(w.a.y, w.b.y);
-      e = Math.max(w.a.y, w.b.y);
-    } else if (w.a.y === w.b.y && w.a.x !== w.b.x) {
-      k = `h:${w.a.y}`;
-      s = Math.min(w.a.x, w.b.x);
-      e = Math.max(w.a.x, w.b.x);
-    } else continue;
-    const list = idx.get(k);
-    if (list) list.push({ s, e, by: w.wallId });
-    else idx.set(k, [{ s, e, by: w.wallId }]);
-  }
+  for (const w of walls) addOnLine(idx, w.a, w.b, { by: w.wallId });
   return idx;
 }
 

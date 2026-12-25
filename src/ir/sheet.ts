@@ -14,7 +14,7 @@ import type { AutoDimsMode, PlanNode, Point, SheetTextNode } from "../ast.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { fmt2, fmt3, MODEL_RANGE_MM, maxScaleDenominator, outOfRangeDiagnostic } from "../num-format.js";
 import type { Registry } from "../registry.js";
-import { extendBounds, outerFaceBounds } from "../geometry.js";
+import { type Bounds, extendBounds, outerFaceBounds } from "../geometry.js";
 import { LABEL_AREA_DROP } from "../text-layout.js";
 import { reachPoints, textInkPoints, titleRows } from "../chrome-layout.js";
 import type { DrawnAt, DrawnBeyond, DrawnExtent, ResolvedSheet, SheetFitInput } from "../sheet.js";
@@ -59,6 +59,17 @@ import type {
   ResolvedPlan,
 } from "./types.js";
 
+const sizeOf = (b: Bounds): { w: number; h: number } =>
+  Number.isFinite(b.minX) ? { w: b.maxX - b.minX, h: b.maxY - b.minY } : { w: 0, h: 0 };
+
+/** How far `outer` reaches past `inner` on each side. */
+const past = (inner: Bounds, outer: Bounds): DrawnBeyond => ({
+  top: inner.minY - outer.minY,
+  right: outer.maxX - inner.maxX,
+  bottom: outer.maxY - inner.maxY,
+  left: inner.minX - outer.minX,
+});
+
 /**
  * The two extents a sheet is decided from.
  *
@@ -93,26 +104,8 @@ export function sheetExtents(
   const standing = walls.filter((w) => w.status !== "demolish");
   const ob = outerFaceBounds(standing, rects);
   const faces = standing.length < walls.length ? outerFaceBounds(walls, rects) : ob;
-  const size = (b: typeof ob): { w: number; h: number } =>
-    Number.isFinite(b.minX) ? { w: b.maxX - b.minX, h: b.maxY - b.minY } : { w: 0, h: 0 };
-
-  const beyond = (b: typeof ob): DrawnBeyond => ({
-    top: ob.minY - b.minY,
-    right: b.maxX - ob.maxX,
-    bottom: b.maxY - ob.maxY,
-    left: ob.minX - b.minX,
-  });
   const leaving: DrawnExtent[] =
-    faces === ob
-      ? []
-      : [
-          {
-            ...size(faces),
-            beyond: beyond(faces),
-            ink: NOTHING_BEYOND,
-            across: NOTHING_BEYOND,
-          },
-        ];
+    faces === ob ? [] : [{ ...sizeOf(faces), beyond: past(ob, faces), ink: NOTHING_BEYOND, across: NOTHING_BEYOND }];
   const db = { ...faces };
   for (const el of elements) {
     // Walls are already in `ob` on their outer faces; taking their band here would
@@ -219,19 +212,14 @@ export function sheetExtents(
     // without a building, so the whole band is given back. With nothing drawn either it is
     // NaN, and the drawn extent is 0 × 0, which no area overruns.
     return {
-      ...size(b),
+      ...sizeOf(b),
       ...(areaNote && labelBottom > db.maxY ? { footerReach: labelBottom - db.maxY } : {}),
-      beyond: beyond(db),
-      ink: {
-        top: db.minY - inked.minY,
-        right: inked.maxX - db.maxX,
-        bottom: inked.maxY - db.maxY,
-        left: db.minX - inked.minX,
-      },
-      across: { top: db.minY - a.minY, right: a.maxX - db.maxX, bottom: a.maxY - db.maxY, left: db.minX - a.minX },
+      beyond: past(ob, db),
+      ink: past(db, inked),
+      across: past(db, a),
     };
   };
-  return { building: size(ob), leaving, drawn, tagsAt };
+  return { building: sizeOf(ob), leaving, drawn, tagsAt };
 }
 
 /**
@@ -475,7 +463,7 @@ export function scaleOverflowDiagnostic(
  * sheet's drawing area; this measures **everything the plan draws** against that same
  * area, except that the `dims auto` band is not reserved where the drawing already holds it
  * (`drawingOverrun`, `src/sheet.ts`), because a plan draws more than the building's outer-face
- * extent contains (ground, fences, a lot line, eaves, hand-written dimensions), and none of it
+ * extent contains (ground, fences, a lot line, eaves, `status demolish` walls, hand-written dimensions), and none of it
  * can make the fit test say no; nor can a positioning axis set past the building, whose line,
  * bubble and label stand at its position. Only what is drawn beyond the outer
  * faces can overrun: where it
@@ -486,7 +474,7 @@ export function scaleOverflowDiagnostic(
  * of element kinds that goes stale. It quotes, on each axis, the drawn extent and drawing area
  * of the storey that overruns that axis the most (with one storey, its own), and the
  * OVERFLOW ITSELF, so a reader can tell a millimetre of eaves from a 40 m yard — the two want
- * different answers. A plan with no building (no room and no wall on any storey, only ground, say)
+ * different answers. A plan with no building (no room and no wall that stays on any storey, only ground, say)
  * has nothing the fit test measures, so it is told that, not that its building fits and the overrun
  * lies beyond the building's faces.
  *
@@ -522,16 +510,15 @@ export function drawingOverflowDiagnostic(
       `${over(o.drawn.w, o.area.w)} across and ${over(o.drawn.h, o.area.h)} down. `
     : rowQuote(sheet, fit, drawnAt, true);
   const paper = `${sheet.size} ${sheet.orientation} at 1:${fmtDenom(sheet.denom)}`;
-  // No storey has a room or a wall (only ground, say): the building's outer-face extent is 0 × 0
+  // No storey has a room or a wall that stays (only ground, say): the building's outer-face extent is 0 × 0
   // (`sheetExtents`), so there is no building to fit, and nothing is drawn "beyond" it.
   const noBuilding = fit.extent.w === 0 && fit.extent.h === 0;
   return {
     severity: "warning",
     code: "W_DRAWING_OVERFLOW",
     message: noBuilding
-      ? `The plan draws no building, and the DRAWING does not fit ${paper} — ${measured}` +
-        `The fit test measures only a building's outer faces, and with no room or wall it has nothing ` +
-        `to measure, so \`sheet.fits\` is still true. ` +
+      ? `The plan has no room and no wall that stays, and the DRAWING does not fit ${paper} — ${measured}` +
+        `The fit test measures only a building's outer faces, and here it has nothing to measure, so \`sheet.fits\` is still true. ` +
         `Nothing is clipped: where the drawing needs the room, the page grows past the paper. ` +
         `Use a larger sheet, a coarser scale, or draw less.`
       : `The BUILDING fits ${paper}, but the whole DRAWING does not — ${measured}` +

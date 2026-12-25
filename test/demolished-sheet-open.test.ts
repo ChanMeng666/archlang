@@ -119,6 +119,21 @@ describe("the sheet fits the walls that stay, and still holds the ones that come
   ${shell(30000, 5000)} }`);
     expect(sheet).toMatchObject({ scale_denominator: 100, fits: true });
     expect(page.sheet!.grown).toBe(false);
+    const over = run(`plan "S" { units mm
+  paper A3 landscape
+  scale 1:50
+  ${shell(30000, 5000)} }`);
+    expect(over.codes).toEqual(["W_DRAWING_OVERFLOW"]);
+    expect(over.out.diagnostics.map((d) => d.message).join()).toContain("no room and no wall that stays");
+  });
+
+  it("ground that fitted only at the scale the demolished shell forced is now reported", () => {
+    // The building alone picks 1:50, as it does with the old shell deleted, and the lawn overruns there.
+    const lawn = "outdoor lawn at (0,5200) size 18450x9000";
+    const at = (gone: string) => run(house(18450, 5000, gone, "", `dims auto all\n  ${lawn}`));
+    expect(at(shell(18450, 5000)).codes).toEqual(["W_DRAWING_OVERFLOW"]);
+    expect(at("").codes).toEqual(["W_DRAWING_OVERFLOW"]);
+    expect(at(shell(18450, 5000).replace(D, "status existing")).codes).toEqual([]);
   });
 });
 
@@ -144,6 +159,18 @@ describe("an `open between` ends at the walls that stay", () => {
   const both = (status: string): string =>
     `${head(status)}\n  wall id=v partition thickness 300 ${status} { (4000,0) (7000,0) }`;
 
+  const placed = (walls: string, at: string): string => {
+    const [first, ...rest] = plan(walls).trimEnd().split("\n");
+    const body = rest.slice(1, -1).join("\n");
+    return `${first}\n  units mm\n  component flat() {\n${body}\n  }\n  place flat() as p at ${at}\n}`;
+  };
+  /** Where the head (4000,3000) of the 7000 × 5000 plan lands, read off the freed opening's far jamb. */
+  const turned = (how: string): { x: number; y: number } => {
+    const [o] = openings(placed(head(D), `(0,0) ${how}`));
+    // The opening runs along y before the turn, so its head jamb is half its width past its centre.
+    return how === "mirror x" ? { x: o!.at.x, y: o!.at.y + o!.width / 2 } : { x: o!.at.x - o!.width / 2, y: o!.at.y };
+  };
+
   it("a 300 wall coming out gives the run back to the walls that stay", () => {
     expect(openings(plan(head("")))).toEqual([{ at: { x: 4000, y: 1475 }, width: 2750 }]);
     expect(openings(plan(head("status existing")))).toEqual(openings(plan(head(""))));
@@ -161,16 +188,50 @@ describe("an `open between` ends at the walls that stay", () => {
     const [free] = openings(plan(both(D)));
     expect(free!.width).toBe(2900);
     expect(openings(plan(both(D), "open between a and b width 2900"))).toHaveLength(1);
-    const placed = (walls: string, at: string): string => {
-      const [first, ...rest] = plan(walls).trimEnd().split("\n");
-      const body = rest.slice(1, -1).join("\n");
-      return `${first}\n  units mm\n  component flat() {\n${body}\n  }\n  place flat() as p at ${at}\n}`;
-    };
     for (const at of ["(0,0) rotate 90", "(0,0) mirror x"])
       expect(openings(placed(head(D), at)).map((o) => o.width)).toEqual([2900]);
   });
 
   it("walls that all come out keep the gap they have today", () => {
     expect(openings(plan(head(D), undefined, D))).toEqual(openings(plan(head(""))));
+  });
+
+  describe("no stub of wall is left standing at a freed end", () => {
+    type XY = { x: number; y: number };
+    /** The wall layers' prims with a corner within 90 mm of `at` (half the 100 partition, and its square cap). */
+    const wallAt = (src: string, at: XY): string[] => {
+      const out = compile(src, { noCache: true });
+      expect(out.errors).toEqual([]);
+      const cornersOf = (v: unknown): XY[] => {
+        if (v === null || typeof v !== "object") return [];
+        const p = v as Partial<XY>;
+        const own = typeof p.x === "number" && typeof p.y === "number" ? [p as XY] : [];
+        return [...own, ...Object.values(v).flatMap(cornersOf)];
+      };
+      return (out.scene as Scene).nodes.flatMap((n) =>
+        (n.layer === "wallFill" || n.layer === "wallFace") &&
+        cornersOf(n.prim).some((p) => Math.abs(p.x - at.x) <= 90 && Math.abs(p.y - at.y) <= 90)
+          ? [n.layer]
+          : [],
+      );
+    };
+    const HEAD = { x: 4000, y: 3000 };
+    const foot = `wall id=w exterior thickness 300 ${D} { (0,0) (7000,0) }`;
+
+    it("where a partition comes out, and where the exterior wall does", () => {
+      expect(wallAt(plan(head(D)), HEAD)).toEqual([]);
+      expect(wallAt(plan(foot), { x: 4000, y: 0 })).toEqual([]);
+    });
+
+    it("turned and mirrored", () => {
+      expect(wallAt(placed(head(D), "(0,0) rotate 90"), turned("rotate 90"))).toEqual([]);
+      expect(wallAt(placed(head(D), "(0,0) mirror x"), turned("mirror x"))).toEqual([]);
+    });
+
+    it("the controls: a `width` leaves its piers, and a wall still meeting the end keeps the corner", () => {
+      expect(wallAt(plan(head(D), "open between a and b width 2000"), HEAD)).not.toEqual([]);
+      const half = `wall id=w partition thickness 300 ${D} { (4000,3000) (7000,3000) }`;
+      expect(wallAt(plan(half), HEAD)).not.toEqual([]);
+    });
   });
 });

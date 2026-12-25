@@ -236,9 +236,12 @@ export const wallsFromRooms: ElementDef = {
     });
     // An `open` run ends at the faces of the walls that stay: a `status demolish` wall meeting it has
     // none (RM9.571), unless this statement's own walls come out too, and the gap is the one of today.
+    let freed = false;
     const authored: TileWallSeg[] = own.flatMap((e) => {
       if (e.kind !== "wall") return [];
-      const thickness = e.status === "demolish" && n.status !== "demolish" ? 0 : e.thickness;
+      const gone = e.status === "demolish" && n.status !== "demolish";
+      freed ||= gone;
+      const thickness = gone ? 0 : e.thickness;
       return segmentsOfWall(e).flatMap((s) => (s.arc ? [] : [{ a: s.a, b: s.b, wallId: e.id, thickness }]));
     });
     const res = deriveWallsFromRooms(set, covers, authored, tInt, ctx.elementBudget, { tExt, pairs });
@@ -296,6 +299,7 @@ export const wallsFromRooms: ElementDef = {
                   open: {
                     span: clauses[spec.open.clause]!.span,
                     ...(spec.open.whole ? { whole: true as const } : {}),
+                    ...(freed ? { freed } : {}),
                   },
                 }
               : {}),
