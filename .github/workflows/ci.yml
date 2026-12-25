@@ -86,6 +86,12 @@ jobs:
   # after it, in the push run on `main` and in nightly's `full-matrix`; `/release-check`
   # reads both.
   #
+  # An ordinary PR that changes a test file which starts a process, calls git or deletes files runs those
+  # files, and only those, on Windows in one job (`windows-early`, card RM9.518): they behave
+  # differently there, and used to turn red first on a train. `changes` picks them
+  # (`scripts/early-tests.mjs`); any other PR skips the job and starts no runner for it. The required
+  # `Windows (tests + drift)` reads its result. A train PR's shards run every file, these included.
+  #
   # A proven push skips everything (`scripts/ci-proven.mjs`, whose header lists the conditions).
   # On a push to `main` only, `changes` sets `proven` when the pushed commit M is a two-parent
   # merge pushed over M^1, tree(M) is tree(M^2), M^1 is an ancestor of M^2, and a recent
@@ -122,6 +128,7 @@ jobs:
       proven: ${{ steps.verdict.outputs.proven }}
       proof: ${{ steps.verdict.outputs.proof }}
       records_push: ${{ steps.verdict.outputs.records_push }}
+      windows_tests: ${{ steps.early.outputs.tests }}
     steps:
       # The proven fast path and the push range (header): a push to `main` only. Every push step
       # fails open: a failed checkout or script leaves its output unset, and the Verdict reads an
@@ -198,6 +205,8 @@ jobs:
               - '!CLAUDE.md'
               - '!CHANGELOG.md'
               - '!editors/vscode/CHANGELOG.md'
+            tests:
+              - '**/*.test.ts'
 
       - name: Verdict
         id: verdict
@@ -250,6 +259,22 @@ jobs:
           else
             echo "Push: every leg runs in full." >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      # The changed tests to run on Windows now (header): only for a PR that changes a test and runs no
+      # Windows shard. Neither step can fail `changes`: without a pick, the train's shards still run every file.
+      - name: Check out the changed tests
+        id: early-tree
+        continue-on-error: true
+        if: github.event_name == 'pull_request' && steps.filter.outputs.tests == 'true' && steps.verdict.outputs.full_leg != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2 # the merge commit and its first parent, the base
+          persist-credentials: false
+
+      - name: Which changed tests behave differently on Windows?
+        id: early
+        if: github.event_name == 'pull_request' && steps.filter.outputs.tests == 'true' && steps.verdict.outputs.full_leg != 'true' && steps.early-tree.outcome == 'success'
+        run: node scripts/early-tests.mjs windows --base HEAD^1 || echo "::warning::Could not pick the tests to run on Windows early; the train runs them."
 
   # The Node 18 leg, in seven shards. Its `if` is FULL_LEG (see the header): true on every
   # unproven code push, merge_group and train PR code run, and on any other PR only if `changes`
@@ -831,8 +856,8 @@ jobs:
     # covered by the Linux legs above and bench timings are runner-dependent.
     #
     # Off the ordinary PR path (see `changes`): the local gate is `check:quick` (changed files,
-    # their nearest tests), not the full suite, so a Windows-only break first shows on a train
-    # PR, or for an ordinary PR's merge on `main` (the push run) and in nightly.
+    # their nearest tests), not the full suite, so a Windows-only break outside the changed tests
+    # `windows-early` runs first shows on a train PR, or for an ordinary PR's merge on `main` (the push run) and in nightly.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -853,13 +878,41 @@ jobs:
         if: matrix.shard == 7
         run: npm run check:drift
 
+  # The changed tests of an ordinary PR that start a process, call git or delete files, on Windows (header).
+  # Skipped at job level when `changes` names none. The files are capped by their recorded seconds
+  # (`WINDOWS_MAX_SECS`), and git-heavy ones take up to 16 times those here: the limit leaves room for that.
+  windows-early:
+    name: Windows early tests
+    runs-on: windows-latest
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.windows_tests != '' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          check-latest: true
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: The changed tests
+        shell: bash
+        env:
+          TESTS: ${{ needs.changes.outputs.windows_tests }}
+        run: npx vitest run $TESTS
+
   # The required `Windows (tests + drift)` check, over `windows-tests`, as `Node 18` is over
-  # its shards: green with a job-summary line on an ordinary PR, skipped shards on a proven
+  # its shards: on an ordinary PR green with a job-summary line unless `windows-early` failed, skipped shards on a proven
   # push, else the shards must have succeeded. It only reads results, so it runs on Linux.
   windows:
     name: Windows (tests + drift)
     runs-on: ubuntu-latest
-    needs: [changes, windows-tests]
+    needs: [changes, windows-tests, windows-early]
     if: ${{ always() }}
     env:
       FULL_LEG: ${{ needs.changes.result != 'success' || needs.changes.outputs.full_leg == 'true' }}
@@ -870,13 +923,16 @@ jobs:
         if: always()
         env:
           SHARDS: ${{ needs.windows-tests.result }}
+          EARLY: ${{ needs.windows-early.result }}
         run: |
           if [ "$PROVEN" = "true" ]; then
             echo "Windows: proven by $PROOF. Shards: $SHARDS. Expected: skipped." | tee -a "$GITHUB_STEP_SUMMARY"
             want=skipped
           elif [ "$FULL_LEG" != "true" ]; then
-            echo "Windows runs on every code push to main, on train PRs and nightly, not on other PRs or a records-only push." | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 0
+            echo "Windows runs on every code push to main, on train PRs and nightly, not on other PRs or a records-only push. Changed tests that behave differently there: $EARLY." | tee -a "$GITHUB_STEP_SUMMARY"
+            case "$EARLY" in success | skipped) exit 0 ;; esac
+            echo "::error::A test this PR changes fails on Windows (job \`Windows early tests\`: $EARLY)."
+            exit 1
           else
             echo "Windows tests (seven shards): $SHARDS. Expected: success." | tee -a "$GITHUB_STEP_SUMMARY"
             want=success

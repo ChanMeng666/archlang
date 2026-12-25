@@ -9,7 +9,7 @@
 #                 clone or fast-forward each sibling named in CLOUD_SIBLINGS
 #   --playwright  also install Playwright's Chromium (the E2E suites; CI runs them, a session
 #                 needs it only to drive a built site by hand), with system deps when run as root
-#   --no-build    skip npm run build
+#   --no-build    skip npm run build (it says when dist/ is missing or behind src/)
 #
 # Environment:
 #   CLOUD_SIBLINGS  space-separated repository names under ChanMeng666/ (default: none), e.g.
@@ -53,6 +53,8 @@ if [ "$want_build" = 1 ]; then
   say "npm run build"
   (cd "$REPO_DIR" && npm run -s build)
 fi
+# A cached container can carry a dist/ older than the checkout: without a build above, say so.
+node "$REPO_DIR/scripts/dist-fresh.mjs"
 
 # ---- siblings -------------------------------------------------------------------------------------
 gh_ok=0
