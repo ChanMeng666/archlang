@@ -221,7 +221,7 @@ export function plainDigits(n: number): string {
 
 /** The decimal digit string `d` (no sign, no dot) times the small non-negative integer `k`.
  *  Linear in the length (digits gathered in an array), so a long literal costs its length. */
-function mulDigits(d: string, k: number): string {
+export function mulDigits(d: string, k: number): string {
   const out: number[] = [];
   let carry = 0;
   for (let i = d.length - 1; i >= 0; i--) {
@@ -234,7 +234,7 @@ function mulDigits(d: string, k: number): string {
 }
 
 /** The sum of two decimal digit strings (no sign, no dot). */
-function addDigits(a: string, b: string): string {
+export function addDigits(a: string, b: string): string {
   const out: number[] = [];
   let carry = 0;
   for (let i = a.length - 1, j = b.length - 1; i >= 0 || j >= 0; i--, j--) {
