@@ -4493,7 +4493,7 @@ no ground, because it ignores keys it does not know.
 | `keep` | every `keep` |
 | `poche hatch` | `scale` or `angle` on a wall of the default `poche` material |
 | `door landing` | a door's `on <stair>.landing`: the document has no stair, so the door comes back on the floor, at its own height |
-| `opening host` | which wall a door, window or opening stands in, where another wall of the same category passes its point too: the document writes the point and the category, so the way back stands it in the other wall |
+| `opening host` | which wall a door, window or opening stands in, where another wall of the same category passes its point too: the document writes the point and the category, so the way back stands it in the other wall. An opening of an instance carried as `components`/`instances` is checked too and named by its plan id (`u.o`); one of a flattened instance is part of `place` |
 | `dim radius` | under `dims auto overall`, `rooms` or `all`, that a `dim radius` measures an arc: the document writes it as two points and its text, so `dims auto` draws the same radius a second time. `ids` names the walls |
 | `circle` | a circular room: the document keeps its 48-sided polygon |
 | `label at` | a room's `label … at` position |

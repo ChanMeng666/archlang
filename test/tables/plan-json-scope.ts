@@ -138,7 +138,7 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
     form: "door|window|opening on <wall> at <pos> | at (x,y) wall <id>",
     status: "partial",
     dropped: ["opening host"],
-    note: "its resolved centre (`x`/`y`) and the host wall's category; reported only where that finds another wall. The form alone is not: a hint that quotes the placement quotes `at (x, y)`, the clause the way back has",
+    note: "its resolved centre (`x`/`y`) and the host wall's category; reported only where that finds another wall, in a carried instance's body too. The form alone is not: a hint that quotes the placement quotes `at (x, y)`, the clause the way back has",
   },
   {
     form: "door|window|opening between A and B | on <room>.<edge>",

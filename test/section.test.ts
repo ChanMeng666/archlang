@@ -302,6 +302,14 @@ suite("section marks: a whole-file import says it leaves them out (RM6.1d)", () 
     expect(run(`${cut("Z")}${whole("one.arch")}`).map((d) => d.code)).toEqual(["W_IMPORT_SECTION"]);
   });
 
+  it("says nothing for an import that bound nothing: the conflict is the report", () => {
+    const own = "  component m() { room id=b at (0,0) size 1000x1000 }\n";
+    expect(run(own + whole("one.arch")).map((d) => d.code)).toEqual(["E_IMPORT_CONFLICT"]);
+    // The first of two imports under one name bound; the second did not.
+    const twice = run(`  import "none.arch" as m\n${whole("one.arch")}`);
+    expect(twice.map((d) => d.code)).toEqual(["E_IMPORT_CONFLICT"]);
+  });
+
   it("says nothing for a module without one, for a named component, or for another module's import", () => {
     expect(run(whole("none.arch"))).toEqual([]);
     expect(run(`  import "parts.arch": bay\n  place bay() as b at (7000,0)`)).toEqual([]);

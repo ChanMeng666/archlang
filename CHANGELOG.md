@@ -13,7 +13,7 @@ Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_
 
 - `W_STOREY_TOO_LOW` (card RM6.1d): a storey's written `height` is no more than the `slab` the storey above writes, or its `clear` is more than its `height`. Until now both passed without a word, except where a slab above let `W_CLEAR_HEIGHT_MISMATCH` compare the `clear`. A storey that writes no `height` is not judged, and what `describe()` reports is unchanged.
 - `W_IMPORT_SECTION` (card RM6.1d): `import "<file>" as <name>` leaves out the module's `section` marks, and now says so. Writing a `section` of the same name in the importing plan clears it; the module can keep its own.
-- `planToJson().dropped`, and the notes and `--json` of `compile -f json`, report two losses that were silent (card RM3.1c). `opening host`: a door, window or opening whose point another wall of the same category passes too, which the way back stands in that other wall (three openings of `examples/library.arch`). `dim radius`: a call-out that shares its leader with `dims auto`, which the way back draws twice.
+- `planToJson().dropped`, and the notes and `--json` of `compile -f json`, report two losses that were silent (card RM3.1c). `opening host`: a door, window or opening whose point another wall of the same category passes too, which the way back stands in that other wall (three openings of `examples/library.arch`); an instance carried as `components`/`instances` is checked in its own body, one exported flattened is not. `dim radius`: a call-out that shares its leader with `dims auto`, which the way back draws twice.
 
 ### Fixed
 

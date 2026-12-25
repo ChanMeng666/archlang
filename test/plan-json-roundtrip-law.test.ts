@@ -16,7 +16,7 @@ import {
 import { KEYWORDS, STATEMENT_STARTS } from "../src/grammar/tokens.js";
 import { type Args, makeNodeWorld, sourceFromJson } from "../src/cli/io.js";
 import { DROPPED_WORDS, renderArtifact } from "../src/cli/serialize.js";
-import { CANNOT_ROUND_TRIP, CLI_CLOSES, LOSS_SHOWS } from "./tables/plan-json-gaps.js";
+import { CANNOT_ROUND_TRIP, CLI_CLOSES, GAP_REPORTS, LOSS_SHOWS } from "./tables/plan-json-gaps.js";
 import { PLAN_JSON_SCOPE } from "./tables/plan-json-scope.js";
 
 /**
@@ -125,7 +125,9 @@ describe("the law over the shipped examples", () => {
 
 /**
  * RM3.1c item 1. A gap may differ on the way back only in what a clause it reported can change
- * (`LOSS_SHOWS`), storey by storey: "it reports something" let one report hide the loss of another.
+ * (`LOSS_SHOWS`), storey by storey. That bounds which PARTS may differ, never which clause made the
+ * difference: one row that can change the SVG excuses every SVG difference. So the rows themselves are
+ * pinned too (`GAP_REPORTS`), and one that vanishes fails there.
  */
 describe("every gap is accounted for", () => {
   /** What differs between storey `i` of the plan and its own document's way back, or its refusal. */
@@ -180,6 +182,15 @@ describe("every gap is accounted for", () => {
     },
     30_000,
   );
+
+  it("every gap reports exactly its pinned rows, `auto id` aside", () => {
+    const got = [...GAPS].map((name) => {
+      const rows = planToJson(readFileSync(`examples/${name}`, "utf8"), { world: makeNodeWorld("examples") }).dropped;
+      const said = (rows ?? []).filter((r) => r.clause !== "auto id");
+      return [name, said.map((r) => (r.level === undefined ? r.clause : `${r.level} ${r.clause}`))];
+    });
+    expect(Object.fromEntries(got)).toEqual(GAP_REPORTS);
+  });
 
   it("`LOSS_SHOWS` names only clauses the report has", () => {
     expect(Object.keys(LOSS_SHOWS).filter((c) => !(c in DROPPED_WORDS))).toEqual([]);
@@ -518,6 +529,75 @@ describe("what does not come back is reported, never silent", () => {
       const other = run(walls("garden", "partition"), `${kind} id=o at (11000,20) width 900 wall b`);
       expect(other, kind).toEqual({ dropped: undefined, same: true });
     }
+  });
+
+  // Review of RM3.1c: the frames and views the two root walls above do not reach.
+  describe("`opening host` over instances and demolished walls", () => {
+    const bare = (body: string): string => `plan "law" {\n  units mm\n${body}}\n`;
+    const run = (src: string) => {
+      const out = planToJson(src);
+      expect(out.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+      const conv = sourceFromJson(JSON.stringify(out.json));
+      if ("error" in conv) throw new Error("refused");
+      const back = compile(conv.source, { noCache: true });
+      return {
+        hosts: out.dropped?.map((d) => [d.clause, d.ids]),
+        same: back.svg === compile(src, { noCache: true }).svg,
+        errors: back.diagnostics.filter((d) => d.severity === "error").map((d) => d.code),
+      };
+    };
+    const lost = (...ids: string[]) => ({ hosts: [["opening host", ids]], same: false, errors: [] });
+    const kept = { hosts: undefined, same: true, errors: [] };
+    /** `unit()`, placed: carried, since its body derives its walls. */
+    const unit = (body: string): string =>
+      `  component unit() {\n    room id=a at (0,0) size 4000x3000\n    walls from rooms exterior 200 partition 100\n${body}  }\n  place unit() as u at (0,0)\n`;
+
+    it("the walls stand instance by instance, the plan's own last", () => {
+      const beside = (door: string): string =>
+        bare(
+          `  room id=l at (4000,0) size 3000x3000\n  wall id=w exterior thickness 300 { (4000,0) (4000,3000) }\n${unit("")}  door id=d ${door} width 900\n`,
+        );
+      expect(run(beside("on w at 50%"))).toEqual(lost("d"));
+      expect(run(beside("at (4000,1500)"))).toEqual(kept);
+    });
+
+    it("an opening of a carried instance is asked in its body's frame, and named by its plan id", () => {
+      const two =
+        "    wall id=k garden thickness 200 { (6000,0) (9000,0) }\n    wall id=k2 garden thickness 200 { (6000,40) (9000,40) }\n";
+      const body = (wall: string): string => unit(`${two}    opening id=o at (7000,20) width 900 wall ${wall}\n`);
+      expect(run(bare(body("k2")))).toEqual(lost("u.o"));
+      expect(run(bare(body("k")))).toEqual(kept);
+      const turned = "  place unit() as v at (20000,0) rotate 90 mirror x\n";
+      expect(run(bare(body("k2") + turned))).toEqual(lost("u.o", "v.o"));
+      expect(run(bare(body("k") + turned))).toEqual(kept);
+      // On a wall the body derives.
+      expect(run(bare(unit("    door id=d at (4000,1500) width 900\n")))).toEqual(kept);
+    });
+
+    it("a demolished wall is asked under the category the document writes", () => {
+      const walls = (y: number, now: string): string =>
+        `  wall id=old exterior thickness 200 status demolish { (0,${y}) (8000,${y}) }\n  wall id=nu ${now} thickness 100 status new { (0,${y}) (8000,${y}) }\n  door id=d at (4000,${y}) width 900\n`;
+      const room = "  room id=r at (0,0) size 8000x5000\n";
+      expect(run(bare(room + walls(0, "partition")))).toEqual(lost("d"));
+      expect(run(bare(room + walls(0, "exterior")))).toEqual(kept);
+      // A body's row writes the demolished wall's category, so the door finds no standing wall of it.
+      expect(run(bare(unit(walls(9000, "partition"))))).toEqual({
+        ...lost("u.d"),
+        errors: ["E_OPENING_ON_DEMOLISHED_WALL"],
+      });
+      expect(run(bare(unit(walls(9000, "exterior"))))).toEqual(kept);
+    });
+  });
+
+  it("`dim radius` reads the walls as drawn: a demolished arc before a standing one takes the auto leader", () => {
+    const arc = (id: string, status: string): string =>
+      `  wall id=${id} exterior thickness 200${status} { (0,0) (6000,0) arc (6000,6000) radius 3000 cw (0,6000) close }\n`;
+    const of = (walls: string): unknown =>
+      planToJson(
+        `plan "law" {\n  units mm\n  dims auto all\n${walls}  room id=r at (0,0) size 6000x6000\n  dim radius n segment 1\n}\n`,
+      ).dropped;
+    expect(of(arc("o", " status demolish") + arc("n", ""))).toBeUndefined();
+    expect(of(arc("n", "") + arc("o", " status demolish"))).toEqual([{ clause: "dim radius", count: 1, ids: ["n"] }]);
   });
 
   it("never reports a clause the document carries (`floor`, `outdoor`, `fence`)", () => {
