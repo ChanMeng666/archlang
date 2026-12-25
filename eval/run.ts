@@ -9,7 +9,7 @@
  *   - **offline** (default, CI-safe): score the committed goldens through
  *     compile → lint → describe. This guards *authorability regressions* — if a
  *     language change breaks a plan a model already wrote, the eval fails. No API key.
- *     Writes the committed scorecard `eval/results.md`.
+ *     Writes the committed scorecard `eval/results.md`; with `--no-write` it only judges.
  *   - **live** (`--live`, needs an API key): ask a model to author each plan from the
  *     prompt (system prompt: `spec.llm.md` + a reply-format line, {@link systemPrompt}) and score that. This produces
  *     the headline number for the README.
@@ -1080,9 +1080,11 @@ async function main(): Promise<void> {
     const entries = loadCorpus();
     const { results, summary } = await evaluate(entries, (e: CorpusEntry) => readGolden(e));
     const md = renderResults(results, summary, "offline");
-    writeFileSync(resolve(ROOT, "eval/results.md"), md);
+    // `--no-write`: judge only, for `check:quick`, which must leave the tree as it found it.
+    const write = !argv.includes("--no-write");
+    if (write) writeFileSync(resolve(ROOT, "eval/results.md"), md);
     process.stdout.write(md + "\n");
-    process.stdout.write(`✓ wrote eval/results.md\n`);
+    if (write) process.stdout.write(`✓ wrote eval/results.md\n`);
     // The gate compares against the committed judge fixture, never asks for every golden to pass
     // (plan-soundness D25): a ratified judgment of `semanticPass: false` is recorded there.
     const verdict = fixtureVerdict(results, readJudgeFixture());

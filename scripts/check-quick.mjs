@@ -20,6 +20,8 @@
  *      whichever the changes need, and `typecheck` in each changed workspace. The last two resolve the
  *      core through `dist/`: without it the gate stops at once and says to run `npm run build` (it never
  *      builds by itself).
+ *      When a file under `src/` changed, the offline golden gate too (`npm run eval:ci`, about 3 s, no network,
+ *      nothing written): a new lint rule moves a golden's warning count, which no test here reads (RM9.591).
  *   4. The tests, in up to three vitest runs: the cheap whole-tree and text guards; the test files this branch
  *      itself changed, all of them whatever `--max` is; then the rest. When the branch merges another one that
  *      is not in the base (a train head), the files that branch brought are not its own, and the plan names the
@@ -384,6 +386,18 @@ for (const ws of WORKSPACES) {
   }
 }
 
+const srcCodeChanged = codeChanged.some((f) => f.startsWith("src/"));
+if (srcCodeChanged) {
+  steps.push({
+    name: "eval:ci (the offline golden gate)",
+    cmd: "npm",
+    args: ["run", "-s", "eval:ci", "--", "--no-write"],
+    onFail:
+      "Find the warning that moved in each golden it names. Right: change that golden's number in `eval/judge-fixture.json` " +
+      "and say why. A false alarm: fix the rule, never the number.",
+  });
+}
+
 let cutNote = "";
 let unrunNote = "";
 const guardNotes = [];
@@ -451,7 +465,6 @@ if (!flag("--no-tests")) {
 }
 
 // The 64-hex digest pins the corpus-pin budget leaves to CI (card TR12): optional, as it takes minutes.
-const srcCodeChanged = changed.some((f) => f.startsWith("src/") && CODE.test(f));
 if (flag("--digests")) {
   steps.push({
     name: "digest:preview (the 64-hex digest pins of the core and 3D tests, no vitest)",

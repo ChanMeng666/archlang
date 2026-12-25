@@ -597,6 +597,26 @@ describe("check-quick.mjs runs every step and reports the failures together (RM9
     }
   }, 60_000);
 
+  it("a src/ change runs the offline golden gate, which writes nothing; no other change does (RM9.591)", () => {
+    const { dir, run } = rig({ "eval:ci": 4 });
+    const evals = (calls: string[]) => calls.filter((c) => c.includes("eval:ci"));
+    try {
+      const none = run("--base", "main", "--no-drift");
+      expect(none.status, none.stderr).toBe(0);
+      expect(evals(none.calls)).toEqual([]);
+
+      mkdirSync(join(dir, "src"), { recursive: true });
+      writeFileSync(join(dir, "src", "rule.ts"), "export {};\n");
+      gitIn(dir)("add", "-A");
+      const r = run("--base", "main", "--no-drift", "--no-tests");
+      expect(evals(r.calls)).toEqual(["npm run -s eval:ci -- --no-write"]);
+      expect(r.status, r.stderr).toBe(4);
+      expect(r.stderr).toContain("✗ eval:ci (the offline golden gate). Find the warning that moved");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
   it("a slow test with no limit of its own fails the gate in a file the branch changed, and in no other (RM9.591)", () => {
     const row = (file: string) => ({ file, test: `slow in ${file}`, ms: 1700 });
     const { dir, run } = rig({}, [row("test/mine.test.ts"), row("test/agent-text-hygiene.test.ts")]);
