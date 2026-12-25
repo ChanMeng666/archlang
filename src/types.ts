@@ -95,7 +95,7 @@ export interface CompileOptions {
   onError?: "svg";
   /**
    * Emit accessibility metadata into the `<svg>` (borrowing Mermaid's lesson): a
-   * `<title>` (the plan name), a `<desc>` (the deterministic `describe()` caption),
+   * `<title>` (the plan name), a `<desc>` (the deterministic `describe()` caption, its ids said in words),
    * `role="img"`, and `aria-labelledby` wiring them so assistive tech — and machine
    * consumers — get a self-describing drawing. **Opt-in and purely additive**:
    * default output is byte-identical (no `<title>`/`<desc>`/`role`), so shipped SVGs

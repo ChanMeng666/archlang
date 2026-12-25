@@ -45,12 +45,16 @@ vitestDescribe("accessible (opt-in <title>/<desc>/aria)", () => {
     expect(svg).toContain('<desc id="arch-desc">');
   });
 
-  it("the <desc> text is exactly the area-qualified describe() caption (xml-escaped for the SVG)", () => {
+  it("the <desc> text is the area-qualified describe() caption with its ways in said in words (xml-escaped for the SVG)", () => {
     const { svg } = compile(SRC, { accessible: true, noCache: true });
-    const caption = describe(SRC, { captionAreaBasis: true }).caption;
-    expect(caption).not.toBe("");
+    const s = describe(SRC, { captionAreaBasis: true });
+    const caption = s.caption;
+    expect(caption).toContain(`entrance via ${s.doors[0]!.id}.`);
+    // The <desc> is read aloud, so it names the door by its room, never by its id (backlog A.3;
+    // `test/spoken-caption.test.ts`). Everything else is the caption, figure for figure.
+    const spoken = caption.replace(`entrance via ${s.doors[0]!.id}.`, "entrance via the door to Room.");
     // The backend xml-escapes on emit; the <desc> content decodes back to the caption.
-    const escaped = caption.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const escaped = spoken.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     expect(svg).toContain(`<desc id="arch-desc">${escaped}</desc>`);
   });
 

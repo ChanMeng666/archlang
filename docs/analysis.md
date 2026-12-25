@@ -128,7 +128,8 @@ archlang describe plan.arch --select rooms,totals --json
 archlang describe plan.arch --room r_bath,r_hall --json
 ```
 
-The accessible SVG uses the area-qualified caption for its `<desc>`. An authored
+The accessible SVG uses the area-qualified caption for its `<desc>`, with each id said in words
+(`entrance via the door to Hall`; an unnamed room is `Room 1`), because that sentence is read aloud. An authored
 `accDescr` overrides it on the sheet. The library reports the derived caption and
 exposes authored text separately in `accTitle` and `accDescr`.
 

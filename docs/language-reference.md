@@ -305,8 +305,8 @@ plan "Flat 2B" {
 They exist for the accessible SVG (`compile(src, { accessible: true })` /
 `archlang compile --accessible` — see [Compilation result](#compilation-result)): in that
 mode `accTitle` overrides the plan name in the SVG `<title>`, and `accDescr` overrides the
-auto-derived one-sentence caption (`describe(src, { captionAreaBasis: true }).caption`, see [Analysis](analysis.md)) in the
-SVG `<desc>`. **They have no effect on the default (non-accessible) output** — it stays
+auto-derived one-sentence caption (`describe(src, { captionAreaBasis: true }).caption` with each way in said in
+words, see [Analysis](analysis.md)) in the SVG `<desc>`. **They have no effect on the default (non-accessible) output** — it stays
 byte-identical whether or not they are present; this is metadata only, never geometry.
 
 - Both are **plan-level only**. Writing either inside a `component` body or a control-flow
@@ -5759,8 +5759,11 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
 - `accessible` — emit a self-describing SVG for assistive tech and machine consumers: the
   `<svg>` gains `role="img"` + `aria-labelledby` and a `<title>`/`<desc>` pair. The title is
   the plan name (or [`accTitle`](#accessible-metadata-acctitle-accdescr) when declared) and
-  the description uses the CLI and MCP caption, also available as
-  `describe(source, { captionAreaBasis: true }).caption`. An authored
+  the description is the caption `describe(source, { captionAreaBasis: true }).caption` gives,
+  figure for figure, in a form to be read aloud: where that caption names an element by its id,
+  the description says `the door to Hall` (or `the opening to …`) for a way in and `Room 1` for a
+  room the plan never named, the number its control's `aria-label` carries. `describe()`'s own
+  caption keeps the ids. An authored
   [`accDescr`](#accessible-metadata-acctitle-accdescr) overrides it. Also via
   `archlang compile --accessible`. **Default output is byte-identical** without it (see
   [ADR 0009](adr/0009-ai-first-context-and-distribution.md)). Pass an object,
@@ -5934,10 +5937,6 @@ today; the backlog entries that would close them upstream are in
   element, so its first non-`text` primitive — a witness line — gets
   `role="button"` and the kind-only name `Dim`. Its drawn number is correctly hidden,
   which leaves a focusable control with no useful name. `studio.arch` has four.
-- **The `<desc>` sentence contains raw element ids.** `describe().caption` reads
-  *"…entrance via `d_front`, `d_garden`"* — an author's identifier, spoken. Consumers
-  rewrite the sentence client-side. The caption should name the element the way
-  `aria-label` does.
 - **The sheet's own text is unowned.** The title block, the room schedule, the legend,
   the north arrow and the scale bar are `<text>` with no `data-arch-id`, so they are
   neither named nor hidden. In ordinary browse mode that is fine — they read as the
