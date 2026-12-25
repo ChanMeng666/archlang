@@ -1,0 +1,100 @@
+# Where could a legend go?
+
+A host that adds its own legend to a finished sheet needs blank paper of the right size. This
+example proposes rectangles on a delivered sheet and then checks each one against everything
+drawn on it. It runs locally from this checkout and sends nothing over the network.
+
+It never draws and never moves anything. The answer is a list of rectangles. The sheet, the source,
+`describe()` and `lint()` stay as they were, and no blank-paper ratio or quality score is produced.
+
+## Try it
+
+From the repository root, with the checkout's development dependencies installed:
+
+```sh
+node --import tsx scripts/legend-space/example.ts
+```
+
+That asks for three legend shapes (60 × 40, 40 × 60 and 120 × 20 mm) on a sparse sheet
+([`turning-stair.arch`](../../examples/turning-stair.arch)) and a dense one
+([`sheet-notes.arch`](../../examples/sheet-notes.arch)), each at 1 and at 2 grid cells per paper
+millimetre, with 5 mm of trim and 2 mm kept clear. Both are A3 at 1:50. One JSON line per question.
+To ask about a sheet that was handed over, name the SVG file:
+
+```sh
+node --import tsx scripts/legend-space/example.ts sheet.svg
+```
+
+| Verified places | 60 × 40 mm | 40 × 60 mm | 120 × 20 mm |
+| --- | ---: | ---: | ---: |
+| Sparse sheet, 1 or 2 cells per mm | 7 | 5 | 3 |
+| Dense sheet, 1 or 2 cells per mm | 4 | 3 | 5 |
+
+The counts depend on the order blank areas are met, top to bottom. They say how many separate
+places were verified and nothing about which is better.
+
+## Two steps
+
+**The grid proposes.** The sheet is rendered small, one pixel per cell, and a cell counts as taken
+when it is visibly not blank paper. Blank rectangles at least as large as the legend, plus the
+clear margin and one cell on every side, are collected in reading order. Each is widened and then
+deepened as far as it stays blank. The trim and the host's keep-out areas are marked on the grid
+first. The grid decides nothing: a hairline can cover two percent of a cell and leave it reading
+as blank, and so can text printed nearly white.
+
+**The shapes decide.** [`page.ts`](page.ts) reads the same file as shapes with their true extents.
+A proposal is offered only when nothing reaches into it, in this order:
+
+| Reason | What is checked |
+| --- | --- |
+| `trim` | The rectangle against the paper edge less the trim the host gives |
+| `frame` | A stroked outline spanning most of the sheet: its line, and all paper outside it |
+| `keep-out` | Areas the host reserves, in paper millimetres |
+| `title block` | The whole outline of the title block, blank rows included |
+| `existing legend` | The whole outline around a `LEGEND` heading |
+| `text` | The inked box of each text, measured with the font files the repository bundles, after any rotation |
+| `pen` | Each stroked edge by its real line, widened by half its pen. Arcs are traced, and widened by the little they stray from their straight pieces |
+| `fill` | The inside of every filled shape, however pale |
+
+A rectangle beside a diagonal line is free even though it lies inside the line's bounding box.
+A filled shape's holes are treated as filled, a dashed line as solid and a masked hatch as
+unmasked, so each of those can only refuse more. The clear margin the host asks for is added to
+every check.
+
+When the whole blank area is refused, the legend's own size in that area's first corner is
+checked once more. If that fails too, the proposal is listed under `refused` with every reason
+and the first line of the file that shows each.
+
+## Reading the answer
+
+```json
+{ "result": "checked", "unit": "mm", "paper": { "width": 420, "height": 297 }, "cells": [420, 297],
+  "candidates": [{ "x": 8, "y": 8, "width": 404, "height": 70 }], "refused": [] }
+```
+
+Coordinates are paper millimetres from the sheet's top-left corner. A candidate's `width` and
+`height` are the verified free size at that place, never less than the legend. An empty
+`candidates` list means no place was found: keep the sheet as it is.
+
+`not verified` means no rectangle was checked at all, and gives the reason.
+
+- **No paper** or **scale unconfirmed**: the file has no size in millimetres, or its two axes
+  give different scales, so paper positions do not exist.
+- **A referenced file is missing**: an `<image>` or `<use>` points outside the file. What it
+  would draw, and where, is unknown.
+- **A text has no measurable extent**: no bundled font has its glyphs.
+- **A shape cannot be traced**: a transform or path command the compiler does not write.
+- **Budget exhausted**: the work is counted, never timed. Reading stops at the shape limit. The defaults allow 1,000,000 grid
+  cells, 50,000 shapes, 32 proposals and 4,000,000 shape checks. An A3 sheet at 2 cells per
+  millimetre is 498,960 cells. An A0 sheet at that grid is refused before anything is rendered.
+
+## Limits
+
+- The reader accepts only the default plan view the compiler writes. It is not a general SVG
+  reader.
+- Text extents come from the bundled Roboto and CJK files. A viewer that substitutes another
+  font inks a slightly different box. The clear margin is the host's allowance for that.
+- A verified rectangle is clear of what is drawn. Whether a legend there reads well is for a
+  person to judge.
+- This is an example for a host to copy and change. It adds no placement API, no language form
+  and nothing to the drawing.
