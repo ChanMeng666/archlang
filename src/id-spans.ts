@@ -120,6 +120,8 @@ export interface IdScope {
 }
 
 let scopes: IdScope[] | undefined;
+/** Where each statement of the open file that expansion reached begins; see {@link noteReached}. */
+let reached: Set<number> | undefined;
 let fileNow: (() => string | undefined) | undefined;
 
 /**
@@ -127,17 +129,31 @@ let fileNow: (() => string | undefined) | undefined;
  * order they resolved. Only the language service asks; `compile()` never does, so a lookup site's
  * {@link noteIdUse} is one comparison there and allocates nothing.
  */
-export function collectIdScopes<T>(fn: () => T): { value: T; scopes: IdScope[] } {
+export function collectIdScopes<T>(fn: () => T): { value: T; scopes: IdScope[]; reached: Set<number> } {
   const before = scopes;
+  const beforeReached = reached;
   const beforeFile = fileNow;
   const mine: IdScope[] = [];
+  const seen = new Set<number>();
   scopes = mine;
+  reached = seen;
   try {
-    return { value: fn(), scopes: mine };
+    return { value: fn(), scopes: mine, reached: seen };
   } finally {
     scopes = before;
+    reached = beforeReached;
     fileNow = beforeFile;
   }
+}
+
+/**
+ * Expansion runs the statement at `span` of the open file (`file` undefined). A statement it never
+ * runs (an `if` not taken, a loop of no turns, a component nobody places) makes no lookup, so the
+ * index cannot see what it names: the language service refuses a rename whose name stands there.
+ * One comparison in a compile.
+ */
+export function noteReached(span: Span | undefined, file: string | undefined): void {
+  if (reached && span && file === undefined) reached.add(span.start);
 }
 
 /** Is a resolution's reference index being collected? For a site whose note would cost a walk. */

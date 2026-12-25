@@ -18,6 +18,7 @@ import type { Frame } from "../frame.js";
 import { composeFrame, makeFrame } from "../frame.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import type { Env, EnvFallback, Expr, Value } from "../expr.js";
+import { idSpanOf, noteReached, recordIdSpan } from "../id-spans.js";
 import {
   asBool,
   asNum,
@@ -430,6 +431,7 @@ function expandScopeFrame(
     // a crossing on an iteration names the loop, not the last statement of its body.
     stepSite(stmt.span, ectx.file, ectx.frame);
     chargeSteps(1);
+    noteReached(stmt.span, ectx.file);
     switch (stmt.kind) {
       case "let": {
         if (scope.vars.has(stmt.name)) {
@@ -924,6 +926,9 @@ function stripRooms(
       line: child.line,
       span: child.span,
     });
+    // The child's `id=` name, for a diagnostic about the id and for go to definition (RM9.53).
+    const named = idSpanOf(child);
+    if (named) recordIdSpan(rooms[rooms.length - 1]!, named);
     if (carried || mainBad || hit) bad.add(rooms[rooms.length - 1]!);
     offset += mainExt + gap;
     carried ||= mainBad || gapBad;

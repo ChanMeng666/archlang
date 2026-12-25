@@ -4,11 +4,13 @@
  * The corpus law is `test/id-rename-law.test.ts`.
  */
 
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   compile,
   createRegistry,
   definition,
+  hover,
   registerElement,
   rename,
   renameOutcome,
@@ -34,6 +36,12 @@ function renamed(source: string, needle: string, to: string, registry?: ReturnTy
   const out = renameOutcome(source, at, to, registry);
   if (!out) return "NOT A NAME";
   return "edits" in out ? apply(source, out.edits) : `REFUSED: ${out.refused}`;
+}
+
+/** Why the rename at the first `needle` is refused; `""` when it is given. */
+function reason(source: string, needle: string, to: string, registry?: ReturnType<typeof createRegistry>): string {
+  const out = renameOutcome(source, source.indexOf(needle), to, registry);
+  return !out ? "NOT A NAME" : "edits" in out ? "" : out.refused;
 }
 
 const errorsOf = (source: string): string[] =>
@@ -326,10 +334,21 @@ describe("RM9.53: a rename that cannot be proved is refused with its reason", ()
   it("the name written in a plugin statement whose references are unknown", () => {
     const opaque = mark({});
     expect(refusal(MARKED, "a at", "hall", opaque)).toBe(
-      '"a" or "hall" is written in a plugin statement whose references are unknown',
+      '"a" is written in a plugin statement whose references are unknown',
     );
     expect(refusal(MARKED, "b right-of", "a2", opaque)).not.toMatch(/plugin statement/);
     expect(renamed(MARKED.replace("mark a", "mark hall"), "b right-of", "hall", opaque)).toMatch(/plugin statement/);
+  });
+
+  it("an id a plugin statement declares it reads (`reads().ids`), as the old name or the new one", () => {
+    const reading = mark({ reads: (node: { name: string }) => ({ exprs: [], ids: [node.name] }) } as never);
+    expect(reason(MARKED, "a at", "hall", reading)).toBe(
+      'the plugin statement `mark` reads the id "a", and where it writes it is not known',
+    );
+    expect(reason(MARKED, "b right-of", "a2", reading)).toBe("");
+    expect(reason(MARKED.replace("mark a", "mark b"), "a at", "b2", reading)).toBe("");
+    const two = MARKED.replace("mark a", "mark b");
+    expect(reason(two, "b right-of", "bee", reading)).toMatch(/^the plugin statement `mark` reads the id "b"/);
   });
 
   it("a lookup with no position: the id it names is not renamed", () => {
@@ -404,6 +423,154 @@ describe("RM9.53: a rename that cannot be proved is refused with its reason", ()
       { start: 13, end: 14 },
       { start: 24, end: 25 },
     ]);
+  });
+});
+
+describe("RM9.53: a name written where the plan does not run is never passed over", () => {
+  const NOT_RUN = /^"\w+" is written on line \d+, in a statement the plan does not run as it stands/;
+  const NOT_EVALUATED = /^"\w+" is written on line \d+, in an expression that was not evaluated/;
+  const plan = (body: string): string =>
+    `plan "D" {\n  units mm\n  let show = false\n  room id=a at (0,0) size 4000x3000 label "A"\n  room id=b at (4000,0) size 3000x3000 label "B"\n${body}\n}`;
+
+  it.each([
+    ["an `if` not taken", "  if show { furniture sofa in a centered size 1800x800 }"],
+    [
+      "the `else` of an `if` that is taken",
+      "  if !show { let k = 1 } else { furniture sofa in a centered size 1800x800 }",
+    ],
+    ["a `for` of no turns", "  for i in 0..0 { furniture sofa in a centered size 1800x800 }"],
+    ["a dotted name in it", "  if show { furniture sofa at (a.left + 500, 500) size 1800x800 }"],
+    [
+      "a component nobody places",
+      "  component spare() {\n    furniture sofa at (a.left + 500, 500) size 1800x800\n  }",
+    ],
+  ])("the old name in %s", (_what, body) => {
+    const src = plan(body);
+    expect(errorsOf(src)).toEqual([]);
+    expect(reason(src, "a at", "hall")).toMatch(NOT_RUN);
+    expect(rename(src, src.indexOf("a at"), "hall")).toBeNull();
+    // The room the statement does not name is renamed, and the text not run is left as written.
+    expect(renamed(src, "b at", "bee")).toBe(src.replace("id=b", "id=bee"));
+  });
+
+  it("the new name declared only in a statement that is not run", () => {
+    const src = plan('  if show { room id=hall at (9000,0) size 1000x1000 label "H" }');
+    expect(errorsOf(src)).toEqual([]);
+    expect(reason(src, "a at", "hall")).toMatch(NOT_RUN);
+    expect(reason(src, "a at", "lobby")).toBe("");
+  });
+
+  it("the id of a statement that is not run: refused on the declaration, never a silent null", () => {
+    const src = plan(
+      '  component wing() {\n    room id=main at (0,0) size 3000x3000 label "M"\n  }\n  if show { room id=c at (9000,0) size 1000x1000 label "C" }',
+    );
+    expect(errorsOf(src)).toEqual([]);
+    for (const needle of ["main at", "c at"]) {
+      expect(reason(src, needle, "core")).toBe(
+        "this statement is not run as the plan stands (an `if` not taken, a loop of no turns, or a component never placed), so its references cannot be found",
+      );
+      // Its own definition all the same.
+      const at = src.indexOf(needle);
+      expect(definition(src, at)?.start).toBe(at);
+    }
+    // And a name such a statement declares is not free for another room to take.
+    expect(reason(src, "a at", "main")).toMatch(NOT_RUN);
+  });
+
+  it.each([
+    ["the arm of an `if` expression that was not taken", "  let t = if show { a.left } else { 0 }"],
+    ["the right of an `||` that stopped at its left", "  let t = !show || a.left > 0"],
+    ["the right of an `&&` that stopped at its left", "  let t = show && a.left > 0"],
+  ])("the old name in %s", (_what, body) => {
+    const src = plan(body);
+    expect(errorsOf(src)).toEqual([]);
+    expect(reason(src, "a at", "hall")).toMatch(NOT_EVALUATED);
+    expect(renamed(src, "b at", "bee")).toBe(src.replace("id=b", "id=bee"));
+  });
+
+  it("the same expressions, evaluated, are renamed", () => {
+    const src = plan(
+      "  let t = if !show { a.left } else { 0 }\n  let u = show || a.top > 0\n  let v = !show && a.right > 0",
+    );
+    expect(errorsOf(src)).toEqual([]);
+    expect(renamed(src, "a at", "hall")).toBe(
+      src
+        .replace("id=a", "id=hall")
+        .replace("a.left", "hall.left")
+        .replace("a.top", "hall.top")
+        .replace("a.right", "hall.right"),
+    );
+  });
+
+  it("row-houses with one house fewer: `r_living` stands in a gable `if` no house takes", () => {
+    const src = readFileSync("examples/showcase/row-houses.arch", "utf8").replace("let HOUSES = 5", "let HOUSES = 4");
+    expect(src).toContain("let HOUSES = 4");
+    expect(errorsOf(src)).toEqual([]);
+    expect(reason(src, "r_living polygon", "lounge")).toMatch(
+      /^"r_living" is written on line 65, in a statement the plan does not run/,
+    );
+  });
+});
+
+describe("RM9.53: a room of a `strip` is a room like any other", () => {
+  const src = `plan "S" {
+  units mm
+  let w = 4000
+  strip right at (0,0) gap 0 height 3000 {
+    room id=w size w label "W"
+    room id=k size 2000 label "K"
+  }
+  furniture sofa at (w.left + 500, 500) size 1800x800 in w
+}`;
+
+  it("the fixture compiles without an error", () => {
+    expect(errorsOf(src)).toEqual([]);
+  });
+
+  it("go to definition from a reference, and on the `id=` name itself", () => {
+    const decl = src.indexOf("id=w") + 3;
+    for (const at of [decl, src.indexOf("w.left"), src.indexOf("in w") + 3])
+      expect(definition(src, at)).toEqual({ start: decl, end: decl + 1 });
+  });
+
+  it("renamed with its references; the `let` of the same name is another name", () => {
+    const want = src.replace("id=w", "id=den").replace("w.left", "den.left").replace("in w", "in den");
+    expect(renamed(src, "w size", "den")).toBe(want);
+    expect(renamed(src, "w.left", "den")).toBe(want);
+    expect(renamed(src, "w = 4000", "width")).toBe(src.replace("let w", "let width").replace("size w ", "size width "));
+    expect(reason(src, "w size", "k")).toBe('"k" is already declared in the same scope');
+  });
+
+  it("hover on the `id=` name does not show the `let` of that name", () => {
+    expect(hover(src, src.indexOf("id=w") + 3)).toBeNull();
+    expect(hover(src, src.indexOf("w = 4000"))?.contents).toContain("let w");
+  });
+
+  it("attached.arch: `r_living` of its strip, from the declaration", () => {
+    const text = readFileSync("examples/attached.arch", "utf8");
+    const at = text.indexOf("id=r_living") + 3;
+    expect(definition(text, at)).toEqual({ start: at, end: at + "r_living".length });
+    const out = renameOutcome(text, at, "lounge");
+    expect(out && "edits" in out && out.edits.length).toBe(text.split(/\br_living\b/).length - 1);
+  });
+});
+
+describe("RM9.53: a room with no `label` and no `uses` is read by its id", () => {
+  const src = `plan "U" {
+  units mm
+  room id=den at (0,0) size 4000x3000
+  room id=bath at (4000,0) size 4000x3000 label "Bath"
+}`;
+
+  it("a new id that reads as another use, or as none, is refused; one that reads the same is not", () => {
+    expect(errorsOf(src)).toEqual([]);
+    const why = (to: string): string =>
+      `this room has no \`label\` and no \`uses\`, so its id says what it is used for, and "${to}" reads differently from "den"; give the room a \`label\` or a \`uses\` first`;
+    expect(reason(src, "den at", "kitchen")).toBe(why("kitchen"));
+    expect(reason(src, "den at", "zq1")).toBe(why("zq1"));
+    expect(renamed(src, "den at", "den2")).toBe(src.replace("id=den", "id=den2"));
+    // A labelled room is read by its label, so its id is free.
+    expect(renamed(src, "bath at", "zq1")).toBe(src.replace("id=bath", "id=zq1"));
   });
 });
 

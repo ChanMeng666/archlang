@@ -3071,7 +3071,9 @@ class Parser {
   private parseStripRoom(): StripRoomChild {
     const kw = this.eatKeyword("room");
     const start = kw.start;
+    this.lastIdSpan = undefined;
     const id = this.parseIdOpt();
+    const idSpan = this.lastIdSpan;
     let main: StripRoomChild["main"] | undefined;
     let cross: StripRoomChild["cross"];
     const tail: Pick<StripRoomChild, "label" | "uses"> = {};
@@ -3140,6 +3142,7 @@ class Parser {
     if (tail.uses !== undefined) child.uses = tail.uses;
     if (floor.floor !== undefined) child.floor = floor.floor;
     child.span = this.spanFrom(start);
+    if (idSpan && id) recordIdSpan(child, idSpan);
     return child;
   }
 }

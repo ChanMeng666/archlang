@@ -14,18 +14,27 @@
  * (the new name is taken, or captures another reference). `label`, `title` and `notes` strings
  * and comments are never references, so they are never edited (RM-D200).
  *
+ * The index holds only what the resolution looked up, and so does the proof. Text the resolution
+ * never ran makes no lookup: an `if` not taken, a loop of no turns, a component nobody places, the
+ * arm of an `if` expression or of `&&`/`||` that was not evaluated. The old or the new name
+ * written there, as a word of such a statement or as a segment of such a dotted name, refuses the
+ * rename ({@link stray}).
+ *
  * Step meter: not on the `compile()` path. A request resolves the plan (twice for a rename, once
- * per text for a definition), each under the resolver's own budget; the index itself is linear in
- * the lookups the resolution made.
+ * per text for a definition), each under the resolver's own budget. Building the index is linear
+ * in the lookups made, plus, for each resolution group, the ids declared in it and below it
+ * (`idDeclsOf`); a rename adds one pass over the tokens and the expressions.
  */
 
 import type { PlanNode, Statement } from "./ast.js";
+import { roomUses } from "./analyze/rooms.js";
+import { namesOpenAir } from "./vocabulary.js";
 import type { Diagnostic, FixEdit, Span } from "./diagnostics.js";
 import type { Registry } from "./registry.js";
 import { BUILTIN_REGISTRY } from "./element-docs.js";
 import { parse } from "./parser.js";
-import { isLexWord } from "./lexer.js";
-import { eachStatement } from "./cursor.js";
+import { isLexWord, lex } from "./lexer.js";
+import { eachExpr, eachStatement } from "./cursor.js";
 import { resolveParsed } from "./analyze.js";
 import { resolveAllUnmemoised } from "./ir.js";
 import { NULL_WORLD } from "./world.js";
@@ -54,6 +63,10 @@ interface IdIndex {
   categories: Set<string>;
   symbols: IdSymbol[];
   diagnostics: Diagnostic[];
+  /** Where each reference the resolution looked up begins (the whole dotted name's first byte). */
+  read: Set<number>;
+  /** Where each statement expansion ran begins. */
+  reached: Set<number>;
 }
 
 const key = (s: Span): string => `${s.start}:${s.end}`;
@@ -88,14 +101,16 @@ function buildIndex(source: string, registry: Registry): IdIndex | undefined {
   const parsed = registry === BUILTIN_REGISTRY ? parse(source) : parse(source, registry);
   const plan = parsed.plan;
   if (!plan) return undefined;
-  const { value, scopes } = collectIdScopes(() =>
+  const { value, scopes, reached } = collectIdScopes(() =>
     resolveParsed(source, parsed, registry, NULL_WORLD, resolveAllUnmemoised),
   );
   // The two categories `walls from rooms` gives the walls it derives, then every authored one.
   const categories = new Set<string>(["exterior", "partition"]);
   for (const ir of value.levels.length > 0 ? value.levels.map((l) => l.ir) : value.ir ? [value.ir] : [])
     for (const e of ir.elements) if (e.kind === "wall") categories.add(e.category);
-  return { plan, symbols: symbolsOf(source, scopes), diagnostics: value.diagnostics, categories };
+  const read = new Set<number>();
+  const symbols = symbolsOf(source, scopes, read);
+  return { plan, symbols, diagnostics: value.diagnostics, categories, read, reached };
 }
 
 /**
@@ -104,7 +119,7 @@ function buildIndex(source: string, registry: Registry): IdIndex | undefined {
  * A use that cannot be edited blocks its symbol. Exported for the tests that feed it groups no
  * plan of the built-in language produces (a use in an imported file, a lookup with no span).
  */
-export function symbolsOf(source: string, scopes: readonly IdScope[]): IdSymbol[] {
+export function symbolsOf(source: string, scopes: readonly IdScope[], read?: Set<number>): IdSymbol[] {
   const symbols = new Map<string, IdSymbol>();
   /** Which declaration each use span names: one, or the rename of both is refused. */
   const owner = new Map<string, IdSymbol>();
@@ -128,6 +143,11 @@ export function symbolsOf(source: string, scopes: readonly IdScope[]): IdSymbol[
     }
     for (const u of scope.uses) {
       const d = scope.decls.get(u.ref);
+      // Every lookup that found something, of any kind, was read where it is written once.
+      if (read && d && u.span && u.file === undefined) {
+        const at = locate(source, u.span, u.ref);
+        if (at.length === 1) read.add(at[0]!);
+      }
       if (!d?.span || !RENAMED_KINDS.includes(d.kind) || (u.kind !== "" && u.kind !== d.kind)) continue;
       const s = symbols.get(key(d.span))!;
       if (u.file !== undefined) {
@@ -177,23 +197,80 @@ export function idSymbols(source: string, registry: Registry = BUILTIN_REGISTRY)
   return idIndex(source, registry)?.symbols ?? [];
 }
 
-/** The `id=<name>` span of the room or wall id at `offset` (on a reference or on the declaration). */
+/**
+ * The `id=<name>` span of the room or wall id at `offset`: on a reference that resolved, or on a
+ * declaration, which is its own definition whether or not the resolution reached it.
+ */
 export function idDefinition(source: string, offset: number, registry: Registry): Span | undefined {
   const index = idIndex(source, registry);
-  return index ? symbolAt(index, offset)?.decl : undefined;
+  if (!index) return undefined;
+  return symbolAt(index, offset)?.decl ?? idNameAt(index.plan, offset)?.span;
 }
 
 /** A rename's edits, or why it was refused. */
 export type RenameOutcome = { edits: FixEdit[] } | { refused: string };
 
-/** The statement whose own `id=` name holds `offset`, when its kind is not renamed here. */
-function otherIdAt(plan: PlanNode, offset: number): Statement | undefined {
-  let hit: Statement | undefined;
+/** One authored `id=<name>`: its span, the kind it names, the node that holds it, and its statement. */
+interface IdName {
+  span: Span;
+  kind: string;
+  node: { id?: string; label?: unknown; uses?: readonly unknown[] };
+  statement: Statement;
+}
+
+/** Visit every `id=<name>` the plan writes: each statement's own, and each room's of a `strip`. */
+export function eachIdName(plan: PlanNode, visit: (n: IdName) => void): void {
   eachStatement(plan, (s) => {
-    const sp = idSpanOf(s);
-    if (sp && inside(sp, offset) && !RENAMED_KINDS.includes(s.kind)) hit = s;
+    const span = idSpanOf(s);
+    if (span) visit({ span, kind: s.kind, node: s, statement: s });
+    if (s.kind === "strip")
+      for (const r of s.rooms) {
+        const sp = idSpanOf(r);
+        if (sp) visit({ span: sp, kind: "room", node: r, statement: s });
+      }
+  });
+}
+
+/** The authored `id=` name that holds `offset`. */
+function idNameAt(plan: PlanNode, offset: number): IdName | undefined {
+  let hit: IdName | undefined;
+  eachIdName(plan, (n) => {
+    if (inside(n.span, offset)) hit = n;
   });
   return hit;
+}
+
+/**
+ * Where `name` is written in text the resolution never ran, so that no lookup could show whether
+ * it is a reference: a word of a statement expansion did not reach, or a segment of a dotted name
+ * in an expression that was not evaluated. Why the rename is refused, or undefined.
+ */
+function stray(index: IdIndex, source: string, name: string): string | undefined {
+  const line = (at: number): number => source.slice(0, at).split("\n").length;
+  const has = (word: string): boolean => word === name || word.split(".").includes(name);
+  const spans: Span[] = [];
+  eachStatement(index.plan, (s) => {
+    // A `level` is split into its own plan before expansion: its statements are run, it is not.
+    if (s.kind !== "level" && s.span && !index.reached.has(s.span.start)) spans.push(s.span);
+  });
+  if (spans.length > 0) {
+    spans.sort((a, b) => a.start - b.start);
+    let k = 0;
+    let end = -1;
+    for (const t of lex(source).tokens) {
+      for (; k < spans.length && spans[k]!.start <= t.start; k++) end = Math.max(end, spans[k]!.end);
+      if (t.start < end && t.type === "ident" && has(t.value))
+        return `"${name}" is written on line ${line(t.start)}, in a statement the plan does not run as it stands (an \`if\` not taken, a loop of no turns, or a component never placed), so it may be a reference that cannot be seen`;
+    }
+  }
+  let found: number | undefined;
+  eachExpr(index.plan, (e) => {
+    if (found === undefined && e.t === "ref" && e.span && e.name.includes(".") && has(e.name))
+      if (!index.read.has(e.span.start)) found = e.span.start;
+  });
+  return found === undefined
+    ? undefined
+    : `"${name}" is written on line ${line(found)}, in an expression that was not evaluated as the plan stands, so it may be a reference that cannot be seen`;
 }
 
 const errorsOf = (ds: readonly Diagnostic[]): Diagnostic[] => ds.filter((d) => d.severity === "error");
@@ -228,10 +305,18 @@ export function renameId(
   if (!index) return undefined;
   const target = symbolAt(index, offset);
   if (!target) {
-    const other = otherIdAt(index.plan, offset);
-    return other
-      ? { refused: `only a room's or a wall's id can be renamed, and this is the id of a \`${other.kind}\`` }
-      : undefined;
+    // On an `id=` name the index does not hold: say why, and never rename a binding of that name.
+    const named = idNameAt(index.plan, offset);
+    if (!named) return undefined;
+    if (!RENAMED_KINDS.includes(named.kind))
+      return { refused: `only a room's or a wall's id can be renamed, and this is the id of a \`${named.kind}\`` };
+    const sp = named.statement.span;
+    if (index.plan.imports.length === 0 && sp && !index.reached.has(sp.start))
+      return {
+        refused:
+          "this statement is not run as the plan stands (an `if` not taken, a loop of no turns, or a component never placed), so its references cannot be found",
+      };
+    return { refused: "this id did not resolve, so its references cannot be found" };
   }
   const old = target.name;
   if (newName === old) return { refused: `"${old}" is already its name` };
@@ -253,6 +338,19 @@ export function renameId(
     return {
       refused: `"${index.categories.has(old) ? old : newName}" is also a wall category here, and a reference may mean either`,
     };
+
+  // A room with no `label` and no `uses` is classified by its id (`roomUses`, `src/analyze/rooms.ts`).
+  const named = idNameAt(index.plan, target.decl.start);
+  if (target.kind === "room" && named && named.node.label === undefined && !named.node.uses?.length) {
+    const reads = (id: string): string =>
+      `${[...roomUses({ id })].sort().join(",")}|${namesOpenAir(id)}|${namesOpenAir(id, "headroom")}`;
+    if (reads(old) !== reads(newName))
+      return {
+        refused: `this room has no \`label\` and no \`uses\`, so its id says what it is used for, and "${newName}" reads differently from "${old}"; give the room a \`label\` or a \`uses\` first`,
+      };
+  }
+  const unseen = stray(index, source, old) ?? stray(index, source, newName);
+  if (unseen !== undefined) return { refused: unseen };
 
   const spans = [target.decl, ...target.uses].sort((a, b) => a.start - b.start);
   const edits: FixEdit[] = spans.map((span) => ({ span, newText: newName }));

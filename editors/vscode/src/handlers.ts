@@ -19,7 +19,9 @@ import {
   CodeActionKind,
   CodeActionTriggerKind,
   CompletionItemKind,
+  LSPErrorCodes,
   MarkupKind,
+  ResponseError,
   TextDocumentSyncKind,
   type CodeAction,
   type CompletionItem,
@@ -57,6 +59,7 @@ export type CoreLsp = Pick<
   | "completion"
   | "definition"
   | "rename"
+  | "renameOutcome"
   | "format"
   | "signatureHelp"
   | "codeActions"
@@ -162,6 +165,19 @@ function wantsRefactor(only: readonly string[] | undefined, triggerKind: number 
   return triggerKind === CodeActionTriggerKind.Invoked || asksForRefactor(only);
 }
 
+/** How much of a line is read on each side of the caret for the name there. */
+const NAME_REACH = 250;
+
+/** The whole dotted name (`s1.landing`) at `offset`: what an accepted completion replaces, since the
+ *  editor's own word stops at the dot. Undefined for any other word, which the editor finds itself. */
+function dottedNameAt(text: string, offset: number): { start: number; end: number } | undefined {
+  const before = /(?:[A-Za-z_]\w*\.)*\w*$/.exec(text.slice(Math.max(0, offset - NAME_REACH), offset))![0];
+  const after = /^\w*(?:\.[A-Za-z_]\w*)*/.exec(text.slice(offset, offset + NAME_REACH))![0];
+  if (!`${before}${after}`.includes(".") || before.length === NAME_REACH || after.length === NAME_REACH)
+    return undefined;
+  return { start: offset - before.length, end: offset + after.length };
+}
+
 /** The LSP request handlers, closed over the core language services. */
 export interface Handlers {
   /** Advertised in the `initialize` response. */
@@ -175,6 +191,9 @@ export interface Handlers {
   hover(text: string, position: Position): Hover | null;
   completion(text: string, position: Position): CompletionItem[];
   definition(text: string, uri: string, position: Position): Definition | null;
+  /** Null when nothing at `position` can be renamed; a `newName` that cannot stand there, or a
+   *  room's or a wall's id whose rename the core refuses, throws the `ResponseError` that carries
+   *  the reason to the editor. */
   rename(text: string, uri: string, position: Position, newName: string): WorkspaceEdit | null;
   formatting(text: string): TextEdit[];
   signatureHelp(text: string, position: Position): SignatureHelp | null;
@@ -202,8 +221,12 @@ export function createHandlers(core: CoreLsp): Handlers {
     },
 
     completion(text, position) {
-      return core.completion(text, positionToOffset(text, position)).map((c) => ({
+      const offset = positionToOffset(text, position);
+      const name = dottedNameAt(text, offset);
+      const range = name && spanToRange(text, name);
+      return core.completion(text, offset).map((c) => ({
         label: c.label,
+        ...(range ? { textEdit: { range, newText: c.label } } : {}),
         kind: COMPLETION_KIND[c.kind] ?? CompletionItemKind.Text,
         detail: c.detail,
         documentation: c.doc,
@@ -216,8 +239,20 @@ export function createHandlers(core: CoreLsp): Handlers {
     },
 
     rename(text, uri, position, newName) {
-      const edits = core.rename(text, positionToOffset(text, position), newName);
-      if (!edits) return null;
+      const offset = positionToOffset(text, position);
+      // A room's or a wall's id is refused with the core's own reason (RM9.53).
+      const out = core.renameOutcome(text, offset, newName);
+      if (out && "refused" in out) throw new ResponseError(LSPErrorCodes.RequestFailed, `Not renamed: ${out.refused}.`);
+      const edits = out?.edits;
+      if (!edits) {
+        // The symbol takes its own name back, so the new name is what was refused: say why.
+        const own = /\w*$/.exec(text.slice(0, offset))![0] + /^\w*/.exec(text.slice(offset))![0];
+        if (own === "" || !core.rename(text, offset, own)) return null;
+        throw new ResponseError(
+          LSPErrorCodes.RequestFailed,
+          `"${newName}" cannot be a name here: a name is letters, digits and _, does not start with a digit, and is no word ArchLang reads for itself where "${own}" is written.`,
+        );
+      }
       return {
         changes: { [uri]: edits.map((e) => ({ range: spanToRange(text, e.span), newText: e.newText })) },
       };

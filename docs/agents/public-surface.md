@@ -968,7 +968,7 @@ Totals: 768 exports (254 values, 514 types), 479 flagged (75 values).
 | `hover` | value | `editors`, `test` |
 | `refactorActions` | value | `editors`, `test` |
 | `rename` | value | `editors`, `test` |
-| `renameOutcome` | value | `test` |
+| `renameOutcome` | value | `editors`, `test` |
 | `signatureHelp` | value | `editors`, `test` |
 
 ## `src/manifest.ts`

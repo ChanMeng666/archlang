@@ -552,13 +552,14 @@ export function idDeclsOf(
   registry: Registry,
 ): ReadonlyMap<string, IdDecl> {
   const base = grp.frame?.prefix;
+  const under = base === undefined ? undefined : `${base}.`;
   const out = new Map<string, IdDecl>();
   for (const d of groups) {
     const p = d.frame?.prefix;
     let rel: string;
     if (d === grp) rel = "";
-    else if (p !== undefined && (base === undefined || p.startsWith(`${base}.`)))
-      rel = `${base === undefined ? p : p.slice(base.length + 1)}.`;
+    else if (p !== undefined && (under === undefined || p.startsWith(under)))
+      rel = `${under === undefined ? p : p.slice(under.length)}.`;
     else continue;
     for (const e of d.entries) {
       const file = e.file === undefined ? {} : { file: e.file };
