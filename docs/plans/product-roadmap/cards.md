@@ -6107,6 +6107,15 @@ RM9.580 的测试把它们记成已知；修好一处，就删掉 `test/tables/h
 3. 开向围墙院子的门被 `describe().access` 算成入口，`lint()` 却说那块院子不属于任何房间。`exterior` 指什么是设计问题：先看 RM1.2b 怎样认围住的院子，再写建议。
 4. 空标签 `""` 有的地方当成没有标签，有的用 `??` 原样读：`labelOf`（`src/lint/context.ts`）、`sheet-tables.ts`、`diff.ts`、`suggest.ts`。统一成一种读法。
 
+<a id="rm9-591"></a>
+
+### RM9.591 · 夜间检查：覆盖率分片超时，摘要行被当成密钥 — `todo` · P2 · 0.5–1 日 · opus
+
+运行 51765424164（2026-12-25）红了两处。
+
+1. 覆盖率三个分片都红，12-21 起几乎每晚如此。原因是带覆盖率时测试更慢，超过各自写死的时限：`test/lint-plan-budget.test.ts`（24 层，30 秒）、`packages/mcp/test/fix-cli-parity.test.ts`（60 秒）、`test/impact-reply-size.test.ts`（30 秒）。先量每条带与不带覆盖率的秒数；能减重复工作就减，减不了再只为覆盖率运行放宽时限。平常 CI 的时限不动，用例不删。
+2. 密钥扫描把 `test/tables/dxf-before-extents.ts` 里 `examples/accessible.arch` 的 SHA-256 当成密钥（名字里有 access）。这一行已按惯例写进 `.gitleaksignore`。还要让人在推送前就看到：`check:quick` 对新增的、`.gitleaks.toml` 不放行的这类行报出文件和行号，并提示怎样写。不放宽扫描规则。
+
 <a id="rm9-414"></a>
 ### RM9.414 · 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） — `done` · P3 · 设计 1 日 · opus · 依赖无
 
