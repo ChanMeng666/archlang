@@ -25,23 +25,6 @@ export type RoomType =
   | "Storage"
   | "Room";
 
-/** Every {@link RoomType} in canonical order (the enum the JSON schema advertises). */
-export const ROOM_TYPES: readonly RoomType[] = [
-  "LivingRoom",
-  "MasterRoom",
-  "Kitchen",
-  "Bathroom",
-  "DiningRoom",
-  "ChildRoom",
-  "StudyRoom",
-  "SecondRoom",
-  "GuestRoom",
-  "Balcony",
-  "Entrance",
-  "Storage",
-  "Room",
-];
-
 /**
  * The canonical `room_type` for each ArchLang `uses` tag. Several uses collapse to
  * one room_type (wet rooms → `Bathroom`; hall/circulation/entry → `Entrance`;
@@ -97,37 +80,9 @@ const USE_PRIORITY: readonly UseKind[] = [
   "garage",
 ];
 
-/**
- * The primary `uses` tag for each `room_type` — the inverse of {@link USE_TO_ROOM_TYPE}.
- * The RPLAN bedroom variants (`MasterRoom`/`ChildRoom`/`SecondRoom`/`GuestRoom`) all
- * map back to `bedroom`; `Balcony` has no direct ArchLang use so it maps to `utility`;
- * `Room` (the fallback) maps to `null` (no `uses` tag emitted).
- */
-export const ROOM_TYPE_TO_USE: Readonly<Record<RoomType, UseKind | null>> = /* @__PURE__ */ Object.freeze({
-  LivingRoom: "living",
-  MasterRoom: "bedroom",
-  Kitchen: "kitchen",
-  Bathroom: "bath",
-  DiningRoom: "dining",
-  ChildRoom: "bedroom",
-  StudyRoom: "office",
-  SecondRoom: "bedroom",
-  GuestRoom: "bedroom",
-  Balcony: "utility",
-  Entrance: "entry",
-  Storage: "storage",
-  Room: null,
-});
-
 /** The single canonical `room_type` for a set of `uses` tags (`Room` when empty). */
 export function roomTypeForUses(uses: Iterable<UseKind>): RoomType {
   const set = new Set<UseKind>(uses);
   for (const u of USE_PRIORITY) if (set.has(u)) return USE_TO_ROOM_TYPE[u];
   return "Room";
-}
-
-/** The `uses` tag(s) a `room_type` implies (empty for `Room` / unknown). */
-export function usesForRoomType(roomType: string): UseKind[] {
-  const u = (ROOM_TYPE_TO_USE as Record<string, UseKind | null | undefined>)[roomType];
-  return u ? [u] : [];
 }

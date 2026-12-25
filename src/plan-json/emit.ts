@@ -13,7 +13,8 @@ import { TITLE_FIELDS } from "../grammar/tokens.js";
 import { parse } from "../parser.js";
 import { roomUses } from "../analyze.js";
 import { DEFAULT_MATERIAL } from "../hatches.js";
-import { roomTypeForUses, usesForRoomType } from "./room-types.js";
+import { roomTypeForUses } from "./room-types.js";
+import { usesForRoomType } from "./room-type-uses.js";
 import type {
   PointJson,
   WallArcJson,

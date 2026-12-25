@@ -7,7 +7,7 @@
  */
 
 import { keepHalfOf } from "../keep-summary.js";
-import { wallPhraseOf } from "../wall-ref.js";
+import { wallPhraseOf } from "../wall-phrase.js";
 import type { RDoor, RWindow, ROpening, RWall as RWallFact } from "../ir.js";
 import type { Point } from "../ast.js";
 import type { resolvePlan } from "../analyze.js";
