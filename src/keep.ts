@@ -48,7 +48,7 @@ import {
 } from "./naming.js";
 import { fmt3, fmtHalfLattice, MODEL_RANGE_MM } from "./num-format.js";
 import { axisRead, COMPASS_DATUM_ALIASES, type DatumWord } from "./room-datums.js";
-import { keepFormText, keepRefText } from "./statement-print.js";
+import { keepFormText, keepRefText } from "./statement-print-placed.js";
 import { boardedFlight, isVertical } from "./vertical.js";
 import { classifyLabelUses } from "./vocabulary.js";
 import { droppedForErrorValue } from "./ir/side-tables.js";

@@ -75,7 +75,7 @@ import { type KeepResult, mmNumber } from "../keep.js";
 import { keepHalfOf } from "../keep-summary.js";
 import { keepRefsOf } from "../keep-refs.js";
 import { COMPASS_DATUM_ALIASES } from "../room-datums.js";
-import { keepRefText } from "../statement-print.js";
+import { keepRefText } from "../statement-print-placed.js";
 import { type DependsFacts, exprNames, listSteps } from "./depends.js";
 import { pushAll } from "../many.js";
 

@@ -134,6 +134,7 @@ const LINT_ONLY: ReadonlyArray<readonly [off: string, on: string]> = [
   ["src/plan-json/segment-select-text.ts", "src/segment-select.ts"],
   ["src/setting-slots.ts", "src/ast.ts"],
   ["src/sheet-spec.ts", "src/sheet.ts"],
+  ["src/statement-print.ts", "src/statement-print-placed.ts"],
   ["src/symbolic-facing.ts", "src/site.ts"],
   ["src/wall-ref.ts", "src/wall-phrase.ts"],
 ];

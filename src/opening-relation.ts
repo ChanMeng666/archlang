@@ -87,7 +87,7 @@ import {
   type SideWord,
   type TileRoom,
 } from "./room-tiling.js";
-import { attachPosStr } from "./statement-print.js";
+import { attachPosStr } from "./statement-print-placed.js";
 import { openBoundaryPhraseOf, wallPhraseOf } from "./wall-phrase.js";
 import { maxOf, minOf } from "./many.js";
 

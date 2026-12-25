@@ -39,7 +39,7 @@ import { segmentsOfWall } from "../geometry.js";
 import { fmt3 as numStr } from "../num-format.js";
 import { noteSquare, noteThickness } from "../ir/silent-accepts.js";
 import { JUNCTION_NIB_DEFAULTS } from "../opening-junctions.js";
-import { attachPosStr } from "../statement-print.js";
+import { attachPosStr } from "../statement-print-placed.js";
 import {
   deriveWallsFromRooms,
   rectilinear,

@@ -92,7 +92,7 @@ import { BUILTIN_NAMES, registerBuiltins } from "./builtins.js";
 import { closeIdScope, idSpanOf, openIdScope, openReach } from "./id-spans.js";
 import { evaluateKeeps, evaluateStacked, expandKeep, type KeepSink, type StackedStorey, violationOf } from "./keep.js";
 import type { KeepNode } from "./ast.js";
-import { keepFormText } from "./statement-print.js";
+import { keepFormText } from "./statement-print-placed.js";
 import type {
   RInstance,
   RWall,
