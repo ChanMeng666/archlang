@@ -53,6 +53,7 @@ import {
 import { mod360 } from "../algebra/d4.js";
 import { DEFAULT_THEME } from "../theme.js";
 import { failNear, idAfterKind, parseIdWithSpan, readClauses } from "../clause-order.js";
+import { maxOf, minOf } from "../many.js";
 
 /** Canonical pens for counting a glyph's primitives: a count never depends on the pens, so
  *  any will do. A literal, so the element layer stays out of the sheet layer's load graph. */
@@ -1545,9 +1546,9 @@ function frameBoxToPlan(f: Pick<RFurniture, "at" | "size" | "rotate" | "_mirror"
   );
   const xs = pts.map((p) => p.x);
   const ys = pts.map((p) => p.y);
-  const x = Math.min(...xs);
-  const y = Math.min(...ys);
-  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+  const x = minOf(xs);
+  const y = minOf(ys);
+  return { x, y, w: maxOf(xs) - x, h: maxOf(ys) - y };
 }
 
 /** The furthest a misspelt furniture word may be from the kind it names, in added or dropped

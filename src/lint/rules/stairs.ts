@@ -112,6 +112,7 @@ import {
   tightFlights,
   winderRisers,
 } from "../stair-facts.js";
+import { minOf } from "../../many.js";
 
 /** The clear depth a door's swing must leave at the foot of a flight in a dwelling: Approved
  *  Document K (2013) 1.24 and Diagram 1.8, "at least 400mm" across the flight's width [V]. */
@@ -594,7 +595,7 @@ export const stairHeadVoid: LintRule = {
           { x: p.at.x, y: p.at.y + p.size.h },
           { x: p.at.x + p.size.w, y: p.at.y + p.size.h },
         ]);
-        const gap = Math.max(0, Math.min(...corners.map((p) => pastEdge(l.rect, l.edge, p))));
+        const gap = Math.max(0, minOf(corners.map((p) => pastEdge(l.rect, l.edge, p))));
         const m = deficitMm(need, gap);
         out.push({
           severity: "warning",

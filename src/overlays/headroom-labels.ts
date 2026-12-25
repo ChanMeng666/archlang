@@ -33,6 +33,7 @@ import { LABEL_CLEAR, labelPrim } from "../elements/route.js";
 import { cellsFilled, GridIndex } from "../geometry/grid-index.js";
 import { convexMeet, pointInPolygon } from "../geometry/polygon.js";
 import { segmentEntersRing, segmentsCross } from "../label-fit.js";
+import { maxOf, minOf } from "../many.js";
 import type { RenderSizes } from "../scene.js";
 import { inkWidth } from "../text-metrics.js";
 import { type Box, boxesMeet, textBox } from "../text-layout.js";
@@ -289,7 +290,7 @@ export function placeHeadroomLabels(
         const cut = slides(p, shape[(k + 1) % shape.length]!);
         return cut ? [cut] : [];
       });
-      if (cuts.length > 0) shut.push([Math.min(...cuts.map((c) => c[0])), Math.max(...cuts.map((c) => c[1]))]);
+      if (cuts.length > 0) shut.push([minOf(cuts.map((c) => c[0])), maxOf(cuts.map((c) => c[1]))]);
       return false;
     });
     some(segments, reach, (s) => {

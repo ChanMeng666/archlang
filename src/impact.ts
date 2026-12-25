@@ -208,6 +208,7 @@ import { compileUncached } from "./compile-uncached.js";
 import { expectScene, SCENE_MEMO_MAX } from "./scene-memo.js";
 import type { CompileOptions, CompileResult } from "./types.js";
 import { wallPhraseOf } from "./wall-ref.js";
+import { pushAll } from "./many.js";
 
 /** The longest `why` chain reported; a longer one ends with `truncated: true`. A count. */
 export const MAX_WHY_DEPTH = 32;
@@ -2129,10 +2130,10 @@ function summaryOf(r: ImpactReport, roofs?: RoofDiff): string[] {
   ];
   if (above.length > 0) {
     head(omitted ? "Roofs" : "Roofs on other storeys", above.length);
-    out.push(...above);
+    pushAll(out, above);
   }
   if (r.roofs_omitted) out.push("Roofs and roof windows not compared (comparison budget exhausted)");
-  out.push(...coverageLines(r.coverage));
+  pushAll(out, coverageLines(r.coverage));
   if (!omitted) head("Held", r.held.length);
   const held = (s: Pick<ImpactReport, "held" | "contacts_truncated" | "contacts_omitted">): void => {
     for (const h of s.held) out.push(`  ${who(h)} ${heldPhrase(h)}`);

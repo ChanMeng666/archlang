@@ -62,6 +62,7 @@ import { type CarriedRoof, joinedOf } from "../analyze/carried-roof.js";
 import { roofValleys } from "../analyze/roof-valleys.js";
 import { isOpenAirForHeadroom } from "../analyze/rooms.js";
 import { ceilingOf } from "../ir/side-tables.js";
+import { pushAll } from "../many.js";
 import { fmtMessage } from "../num-format.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { arcExtremes, arcFromPrimitive, arcSteps } from "../geometry/arc.js";
@@ -519,12 +520,12 @@ function drawnBox(prim: ScenePrim): Box | undefined {
     { x: bb.x, y: bb.y },
     { x: bb.x + bb.w, y: bb.y + bb.h },
   ];
-  if (prim.t === "arc") pts.push(...arcExtremes(arcFromPrimitive(prim)));
+  if (prim.t === "arc") pushAll(pts, arcExtremes(arcFromPrimitive(prim)));
   if (prim.t === "path")
     for (const { start, edges } of prim.loops)
       edges.forEach((e, k) => {
         if (e.t === "arc")
-          pts.push(...arcExtremes(arcFromPrimitive({ ...e, start: k ? edges[k - 1]!.to : start, end: e.to })));
+          pushAll(pts, arcExtremes(arcFromPrimitive({ ...e, start: k ? edges[k - 1]!.to : start, end: e.to })));
       });
   return boxOf(pts);
 }

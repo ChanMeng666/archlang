@@ -44,6 +44,7 @@ import { carryWallEnds, wallEndsOf } from "./ir/side-tables.js";
 import type { GridBox } from "./geometry/grid-index.js";
 import type { JoineryCut, JoineryResult, JoineryWall } from "./geometry/joinery.js";
 import { RETRACE_PRECISION, bandBBox, emitLoops, joinWalls, loopsToPolygons, toPathLoop } from "./geometry/joinery.js";
+import { maxOf } from "./many.js";
 
 /** What the joinery reads of a wall: its band, its hatch and the openings cut through it.
  *  `id` is optional because the joinery only ever prints it in a diagnostic. */
@@ -197,11 +198,11 @@ function freeCrossingCuts(
   for (const [at, arms] of armsAt) {
     // The thickest run across each arm's end: the face its jamb stops at.
     const face = (a: CrossingArm): number =>
-      Math.max(0, ...arms.filter((b) => Math.abs(b.away.x * a.away.x + b.away.y * a.away.y) < 0.5).map(half));
+      Math.max(0, maxOf(arms.filter((b) => Math.abs(b.away.x * a.away.x + b.away.y * a.away.y) < 0.5).map(half)));
     const open = arms.filter((a) => a.jamb !== null && a.jamb <= face(a) + SNAP_MM);
     const standing = arms.filter((a) => !open.includes(a));
     if (open.length < 2 || standing.length > 1) continue;
-    const reach = Math.max(...arms.map(half));
+    const reach = maxOf(arms.map(half));
     const stood = standing[0];
     const host = walls[(stood ?? open[0]!).wall]!;
     const block = openingCut({ ...host, thickness: 2 * reach }, { at, width: 2 * reach }, intern);

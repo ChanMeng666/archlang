@@ -43,6 +43,7 @@ import {
 } from "./diff-roofs.js";
 import { EDGE_EPS_MM, isMove, offsetPhrase, ringTranslationOf, translationOf } from "./diff-shape.js";
 import { keepHalfOf } from "./keep.js";
+import { pushAll } from "./many.js";
 
 /** A room's area may drift by this much (m²) before it counts as resized. */
 const AREA_EPS_M2 = 0.05;
@@ -993,7 +994,7 @@ export function diffSides(
     );
   }
   // After the measured deltas, still inside the trailing "Walk to" block.
-  base.summary.push(...stateSentences);
+  pushAll(base.summary, stateSentences);
 
   return base;
 }

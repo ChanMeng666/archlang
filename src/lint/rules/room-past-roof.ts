@@ -58,6 +58,7 @@ import { meterStorey } from "../plan-steps.js";
 import { landingDepth } from "../stair-facts.js";
 import { cutsLeavingUnassigned } from "./enclosure.js";
 import { roomAreaFloor } from "./per-room.js";
+import { maxOf, minOf } from "../../many.js";
 
 /** Float noise on a coordinate, mm. */
 const NOISE = 1e-6;
@@ -79,7 +80,7 @@ const areaOf = (ring: readonly Point[]): number => Math.abs(ringArea2(ring)) / 2
 const boxOf = (ps: readonly Point[]): PlanBox => {
   const xs = ps.map((p) => p.x);
   const ys = ps.map((p) => p.y);
-  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  return [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)];
 };
 
 /** What two boxes share; with no depth or width, inside out, where they share nothing. */

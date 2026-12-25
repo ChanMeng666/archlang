@@ -264,8 +264,10 @@ jobs:
           TEST_DURATIONS_OUT: test-durations.json
         run: npx vitest run --reporter=default --reporter=./test/durations-reporter.ts
 
+      # Lenient, as in ci.yml: an artifact-service error must not skip the drift check below.
       - name: Upload the regenerated durations
         if: ${{ always() && matrix.os == 'ubuntu-latest' && matrix.node == 22 }}
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-durations
