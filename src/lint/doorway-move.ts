@@ -45,6 +45,7 @@ import {
   wallPosition,
 } from "./rules/openings.js";
 import { approachColumns, leafColumns } from "./standing-columns.js";
+import { maxOf, minOf } from "../many.js";
 
 /** One move: the edit over the opening's lead clause, and how far it goes. */
 export interface DoorwayMove {
@@ -107,8 +108,8 @@ export function doorwayMoves(
   }
   // The bay: between the nearest meeting walls either side, or the run's ends.
   const mid = (o.lo + o.hi) / 2;
-  const bayLo = Math.max(0, ...js.filter((j) => j.hi <= mid).map((j) => j.hi));
-  const bayHi = Math.min(len, ...js.filter((j) => j.lo >= mid).map((j) => j.lo));
+  const bayLo = Math.max(0, maxOf(js.filter((j) => j.hi <= mid).map((j) => j.hi)));
+  const bayHi = Math.min(len, minOf(js.filter((j) => j.lo >= mid).map((j) => j.lo)));
   const same = servesSame(ctx);
   const clr = ctx.rules.swingClearanceMm;
   const swings = ctx.doors
@@ -146,7 +147,7 @@ export function doorwayMoves(
     }
     if (text !== undefined) found.push({ span: lead.span, text, shift: m.shift });
   }
-  const near = Math.min(...found.map((f) => f.shift));
+  const near = minOf(found.map((f) => f.shift));
   return found.filter((f) => f.shift === near);
 }
 

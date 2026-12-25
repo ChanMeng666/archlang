@@ -85,6 +85,7 @@ import { storeyStampAreas } from "./analyze/stamp-areas.js";
 import { planLegend, planTableRows, planTableWidth } from "./sheet-tables.js";
 import { exteriorDoorCells } from "./opening-schedule.js";
 import { PLAIN_SHEET_TEXT, sheetText } from "./sheet-text.js";
+import { maxOf } from "./many.js";
 
 /** The stages `finish` is made of, as `--only` names them. */
 export const FINISH_STAGES = ["sheet", "furnish"] as const;
@@ -882,7 +883,7 @@ export function sheetStage(
     // The largest drawn extent over the storeys, at the scale chosen (a hand `dim` draws at it).
     // A chosen scale was measured (`fits`), so its extents are there.
     const all = m.drawnAt(operative!) ?? [];
-    const [w, h] = (["w", "h"] as const).map((k) => Math.max(0, ...all.map((d) => d[k])));
+    const [w, h] = (["w", "h"] as const).map((k) => Math.max(0, maxOf(all.map((d) => d[k]))));
     return `the finest standard scale that fits the smallest sheet: the drawing measures ${fmt3(w!)}×${fmt3(h!)} mm`;
   };
   const short = Math.min(m.building.w, m.building.h);

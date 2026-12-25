@@ -81,6 +81,7 @@ import { openingCount, openingTypeRows, type OpeningRow } from "./opening-schedu
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { inkWidth, textWidth } from "./text-metrics.js";
 import { rectRing } from "./geometry/polygon.js";
+import { pushAll } from "./many.js";
 
 // ---- schedule data -----------------------------------------------------------
 
@@ -1789,19 +1790,26 @@ function legendNodes(
       // The real plan symbol, drawn into the swatch box and re-tagged onto the annotation
       // pass — so the legend can never drift from what the drawing actually paints.
       const glyph = fixtureGlyph(e.category, box, theme, sizes);
-      if (glyph) out.push(...glyph.map((n) => ({ ...n, layer: "annotations" as const })));
+      if (glyph)
+        pushAll(
+          out,
+          glyph.map((n) => ({ ...n, layer: "annotations" as const })),
+        );
       else d.frame(box.x, box.y, box.w, box.h);
     } else if (e.kind === "opening") {
       // As a fixture's: the drawing's own symbol, re-tagged onto the annotation pass.
       const glyph = e.windowKind ? windowSwatch(e.windowKind, box, theme, sizes) : doorSwatch(box, theme, sizes);
-      out.push(...glyph.map((n) => ({ ...n, layer: "annotations" as const })));
+      pushAll(
+        out,
+        glyph.map((n) => ({ ...n, layer: "annotations" as const })),
+      );
     } else if (e.kind === "route" && e.routeKind) {
       // The route's own line across the swatch, as `route.render` draws a segment: the pen, the
       // dash, and for a kind that carries one an arrowhead, sized down to fit the swatch
       // (`swatchArrow`). On the annotation layer, like the table.
       const y = box.y + box.h / 2;
       const arrow = swatchArrow(sizes, box.w, box.h);
-      out.push(...routeSegmentNodes(e.routeKind, { x: box.x, y }, { x: box.x + box.w, y }, theme, sizes, arrow));
+      pushAll(out, routeSegmentNodes(e.routeKind, { x: box.x, y }, { x: box.x + box.w, y }, theme, sizes, arrow));
     } else if (e.kind === "roof_window") {
       // The footprint the plan draws (`roof-window.ts`): a thin dashed rectangle in the roof's ink,
       // set in from the swatch's edges.

@@ -63,6 +63,7 @@ import {
   roomRegion,
   splitCurves,
 } from "./net-area.js";
+import { maxOf, minOf } from "../many.js";
 
 /**
  * The most wall segments a storey may have for its faces to be computed. The joinery splits
@@ -199,10 +200,10 @@ export function wallContacts(walls: readonly RWall[], limit: number): number {
       const h = s.thickness / 2;
       const pts = s.arc ? arcExtremes(s.arc) : [s.a, s.b];
       boxes.push({
-        minX: Math.min(...pts.map((p) => p.x)) - h,
-        minY: Math.min(...pts.map((p) => p.y)) - h,
-        maxX: Math.max(...pts.map((p) => p.x)) + h,
-        maxY: Math.max(...pts.map((p) => p.y)) + h,
+        minX: minOf(pts.map((p) => p.x)) - h,
+        minY: minOf(pts.map((p) => p.y)) - h,
+        maxX: maxOf(pts.map((p) => p.x)) + h,
+        maxY: maxOf(pts.map((p) => p.y)) + h,
       });
     }
   let n = 0;

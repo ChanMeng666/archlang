@@ -73,6 +73,7 @@ import {
 } from "./room-tiling.js";
 import { attachPosStr } from "./statement-print.js";
 import { openBoundaryPhraseOf, wallPhraseOf } from "./wall-phrase.js";
+import { maxOf, minOf } from "./many.js";
 
 export type { EdgeLine } from "./room-tiling.js";
 
@@ -1398,8 +1399,8 @@ function nibMoves(c: number, width: number, fit: HostFit, flushOk: boolean, ctx:
       chargeSteps(js.length + 1);
       const before = js.filter((x) => x.hi <= a + JUNCTION_EPS).map((x) => x.hi + need + w2);
       const after = js.filter((x) => x.lo >= b - JUNCTION_EPS).map((x) => x.lo - need - w2);
-      const lo = Math.max(a + w2, ...before);
-      const hi = Math.min(b - w2, ...after);
+      const lo = Math.max(a + w2, maxOf(before));
+      const hi = Math.min(b - w2, minOf(after));
       const walled = (t: number): boolean =>
         js.some((x) => Math.abs(x.hi - t) <= JUNCTION_EPS || Math.abs(x.lo - t) <= JUNCTION_EPS);
       const ok = [inward(lo, hi), ...(walled(a) ? flush(a + w2) : []), ...(walled(b) ? flush(b - w2) : [])];
@@ -1412,7 +1413,7 @@ function nibMoves(c: number, width: number, fit: HostFit, flushOk: boolean, ctx:
   const side = (k: number, dir: 1 | -1, walk: boolean): number | undefined => {
     for (let i = k; i >= 0 && i < bays.length; i += dir) {
       const xs = bays[i]!.ok.flatMap(([p, q]) => (dir < 0 ? (q <= c ? [q] : []) : p >= c ? [p] : []));
-      if (xs.length > 0) return dir < 0 ? Math.max(...xs) : Math.min(...xs);
+      if (xs.length > 0) return dir < 0 ? maxOf(xs) : minOf(xs);
       if (!walk) return undefined;
     }
     return undefined;
@@ -1522,8 +1523,8 @@ function widestLeg(
   const sign = corner === "r1" ? 1 : -1;
   const free =
     corner === "r1"
-      ? Math.max(fit.R0, ...js.map((j) => j.hi + fit.need))
-      : Math.min(fit.R1, ...js.map((j) => j.lo - fit.need));
+      ? Math.max(fit.R0, maxOf(js.map((j) => j.hi + fit.need)))
+      : Math.min(fit.R1, minOf(js.map((j) => j.lo - fit.need)));
   const room = sign * (outer - free);
   const width = grid > 0 ? Math.floor(room / grid) * grid : room;
   if (!(width > other.thickness)) return undefined;

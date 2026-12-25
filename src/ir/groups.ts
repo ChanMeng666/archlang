@@ -23,6 +23,7 @@ import type { Entry, ElementBudget } from "./expand.js";
 import { MAX_ELEMENTS, stampProvenance } from "./expand.js";
 import { thawed, yieldedWalls } from "./side-tables.js";
 import { elementFrames } from "../expr.js";
+import { pushAll } from "../many.js";
 
 /** One resolution group: the entries of a single coordinate frame. */
 export interface ResolveGroup {
@@ -163,7 +164,7 @@ export function descendantView(
       } else if (v.kind === "room") {
         if (roomsOfRefusal.has(local as RRoom)) roomsOfRefusal.add(v);
         rooms.push(v);
-      } else derived.push(...yieldedWalls(def, v));
+      } else pushAll(derived, yieldedWalls(def, v));
     }
     for (const r of done.refusedRooms) rooms.push(refusedRoom(nsId(rel, r.id), r, roomsOfRefusal, rel.prefix));
     for (const w of derived) walls.push(w);
@@ -276,7 +277,7 @@ export function chargeDerivedElements(
   const keep = (e: Entry): boolean => !refused.has(e);
   const kept = entries.filter(keep);
   entries.length = 0;
-  entries.push(...kept);
+  pushAll(entries, kept);
   for (const grp of groups) grp.entries = grp.entries.filter(keep);
   return charged;
 }
