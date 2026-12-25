@@ -982,27 +982,31 @@ function connectorPhrase(e: AccessEdge, ctx: LintContext, view: View): string {
 }
 
 /**
- * What a walk to `roomId` (from room `from`, else from its entrance) squeezed to `width` meets where a
+ * What a walk to `roomId` (from room `from`, else from its entrance) read at `reading` mm meets where a
  * demolished wall stood (`openRunsOf`, RM9.543): the clause naming the passage and its remedies, or
- * `null` when no such passage is what holds it. There is no door to widen: the walls that stay do.
+ * `null` when no such passage is what holds it. With no reading, a passage under `min` is what holds
+ * a room the grid finds no way into. There is no door to widen: the walls that stay set the width.
  */
 function openRunPinch(
   ctx: LintContext,
   view: View,
   roomId: string,
-  width: number,
+  reading: number | undefined,
   min: number,
   from?: string,
-): { clause: string; hints: string[] } | null {
+): { width: number; clause: string; hints: string[] } | null {
   if (ctx.openRuns.length === 0) return null;
   const caps = openRunCaps(
     walkedFromShafts(view.access, ctx.building.arrivalShafts, ctx.rooms, ctx.ir),
     ctx.connectors,
   );
   const cap = caps?.(roomId, from);
-  if (!cap?.run || Math.round(cap.clearMm) !== width) return null;
+  if (!cap?.run) return null;
+  const width = Math.round(cap.clearMm);
+  if (reading === undefined ? width >= min : width !== reading) return null;
   const { edge } = cap.run;
   return {
+    width,
     clause: ` — the bottleneck is ${connectorPhrase(edge, ctx, view).replace(/^the opening/, "the passage where a demolished wall stood")}, ${mm(width)} mm between the walls that stay`,
     hints: [
       `Leave at least ${mm(min)} mm between the walls that stay where \`${edge.doorId}\` came out.`,
@@ -1134,6 +1138,8 @@ export const pathTooNarrow: LintRule = {
       const e = ctx.access().edges.find((x) => x.doorId === (rc.entranceId ?? c.entranceId));
       return e ? flightHint(e, min, ctx) : [];
     };
+    const noThreshold = (id: string): boolean =>
+      (own.has(id) ? circFull : circ).unmeasured?.some((u) => u.roomId === id && u.reason === "no_threshold") ?? false;
     for (const r of rooms) {
       const wayIn = blockedOf(r.id);
       if (wayIn !== undefined) {
@@ -1163,6 +1169,19 @@ export const pathTooNarrow: LintRule = {
         if (masked) {
           warned.add(r.id);
           out.push(masked);
+        } else if (!rc && noThreshold(r.id)) {
+          // Too tight a run for the grid to find any way in through: the access graph still knows it.
+          const gap = openRunPinch(ctx, viewOf(r.id), r.id, undefined, min);
+          if (gap) {
+            warned.add(r.id);
+            out.push({
+              severity: "warning",
+              code: "W_PATH_TOO_NARROW",
+              ...at(r),
+              message: `The walk from the entrance to ${nameOf(r)} squeezes to ${mm(gap.width)} mm (${mm(shortfall(min, gap.width))} mm below the ${mm(min)} mm minimum)${gap.clause}.`,
+              hints: gap.hints,
+            });
+          }
         }
         continue;
       }

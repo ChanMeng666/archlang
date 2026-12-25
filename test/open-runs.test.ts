@@ -122,6 +122,25 @@ describe("the way through is as wide as the walls that stay leave it", () => {
     expect(edges(passage(1000))).toEqual([["x1", ["kit", "liv"], 700]]);
   });
 
+  it("a crack too tight for the walk to be measured at all is named all the same", () => {
+    const crack = (to: number) =>
+      lint(pair(`wall id=nw partition thickness 150 status new { (4000,0) (4000,${to}) }`)).filter((x) =>
+        x.message.includes("demolished wall stood"),
+      );
+    for (const [to, left] of [
+      [3899, 1],
+      [3850, 50],
+      [3300, 600],
+      [3201, 699],
+    ] as const) {
+      expect(crack(to)).toHaveLength(1);
+      expect(crack(to)[0]!.message).toContain(`squeezes to ${left} mm`);
+    }
+    expect(crack(3200)).toHaveLength(0);
+    // Closed to the shell's face: no way through, which is the other warning.
+    expect(crack(3900)).toHaveLength(0);
+  });
+
   it("a second storey reads its own walls", () => {
     const body = (s: string) => s.slice(s.indexOf("wall id=shell"), s.lastIndexOf("}"));
     const src = `plan "L" {\n  units mm\n  level 0 {\n ${body(passage(2000))} }\n  level 1 {\n ${body(passage(900))} }\n}`;
