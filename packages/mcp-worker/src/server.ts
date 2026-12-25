@@ -156,7 +156,7 @@ export function createHostedServer(origin: string, assets: HostedAssets): McpSer
       title: "How to use this server",
       annotations: { ...TOOL_ANNOTATIONS, title: "How to use this server" },
       description:
-        "Explain this hosted ArchLang server in one page: its version, how to create, change and check a plan with tools alone, the size cap, what is unavailable, image and DXF download URLs, and what it keeps (nothing). Call it first when unsure.",
+        "Explain this hosted ArchLang server in one page: its version, how to create, change and check a plan with tools alone, the size cap, what is unavailable, image URLs, and what it keeps (nothing). Call it first when unsure.",
       inputSchema: {},
     },
     async () => ({ content: [{ type: "text" as const, text: readMe(origin, assets) }] }),

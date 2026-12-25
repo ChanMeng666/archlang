@@ -823,11 +823,12 @@ export function dxfDownload(origin: string, embed: string, pages?: readonly { le
 }
 
 /**
- * The sentences the hosted `link` description adds for {@link DxfDownload}. Only a host that sets
- * {@link ToolOptions.dxfOrigin} says them: the npm server has no such URL.
+ * What the hosted `link` description adds for {@link DxfDownload}: only where the file is, for the description's bytes
+ * (`test/tool-bytes.test.ts`). That its URL, unlike the two others, sends the plan to the server, the storeys and their
+ * URLs, the cache, and PDF and PNG are in the hosted `read_me`. Only a host that sets {@link ToolOptions.dxfOrigin}
+ * says it: the npm server has no such URL.
  */
-export const LINK_DXF_SENTENCE =
-  "On this server a plan that compiles also gets `dxf`: `url` downloads the plan as a DXF file (the lowest storey), `storeys` counts its storeys, and a plan written in `level` blocks lists their `levels`; put `L<level>/` before the last path segment of `url` for another storey's file. Unlike the two URLs above, the DXF URL carries the plan in its path, so opening it sends the plan to this server, which keeps the file in its cache and not the plan. PDF and PNG come from the playground link. ";
+export const LINK_DXF_SENTENCE = "DXF: `dxf`. ";
 
 /** The formats `compile` draws on a host with no png ({@link ToolOptions.pngUnavailable}): its `format` enum there. */
 export const NO_PNG_FORMATS = ["svg", "txt", "json"] as const;
