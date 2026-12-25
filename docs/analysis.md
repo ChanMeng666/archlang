@@ -1750,8 +1750,9 @@ output is byte-identical.
 its own), every wall the storey draws, with its centreline. It is the one place the walls that
 `walls from rooms` derives are listed with their geometry: an authored wall is also in Plan JSON's
 `walls[]`, a derived one is not. Opt-in; without `--facts` the key is absent and every other byte
-of the summary is unchanged. Asked for, the list is always there, and it is empty on a storey that
-draws no wall.
+of the summary is unchanged. Asked for, the list is on every summary that is `ok`, and it is empty on a storey that draws no
+wall. A plan with an error (`ok: false`) has no `walls` key, as it has none of the other lists'
+rows.
 
 The rows are the walls of `heights.walls[]`, in the same order: authored walls and derived pieces,
 a `status demolish` wall among them. So a row's `id` joins it to that block's row of the same `id`.
@@ -1765,26 +1766,34 @@ a `status demolish` wall among them. So a row's `id` joins it to that block's ro
 | `points[]` | always | the centreline's vertices `{ x, y }` in mm, as resolved and not rounded; a curved edge puts `arc: { radius, dir, major? }` on the point it arrives at, as in Plan JSON |
 | `closed` | always | whether the last point joins the first |
 | `status` | when written | `existing`, `demolish` or `new`, as `wall_status` reports it |
-| `height` | when the plan authors heights | mm, the figure of `heights.walls[].height` |
+| `height` | when the plan authors a height | mm, the figure of `heights.walls[].height`. Absent when no `height` is written on the plan, a storey or a wall; absent too when the `heights` block is there for another reason (a `slab`, a `clear`, a datum, a ground level or a terrain), where `heights.walls[]` prints the default storey height |
 | `material` | on an authored wall with a hatch material of its own | the material's name |
 | `spec` | on a derived piece | the `derived_walls[].name` it is a piece of |
 | `ring` | on a derived ring | `outer`, or `inner` for a courtyard's |
 | `between` | on a derived partition, and on an authored `between` wall | the two rooms |
 | `around` | on an authored `around` wall | its rooms, as written |
-| `open` | on a derived partition an `open between` clause voids | `{ whole: true }` when it is voided over its whole clear span, else `{}`; the opening itself is listed with the storey's openings |
+| `open` | on a derived partition an `open between` clause voids | `{ whole: true }` when it is voided over its whole clear span, else `{}` (a `width` narrower than the span); the opening itself is listed with the storey's openings |
+| `instance`, `component` | on a wall born inside a `place` | the instance's dotted name and its component, as on the other rows of the summary |
 
 How it stands beside the facts that were already there:
 
 - **`derived_walls[]`** (in the default summary) has one row per derived wall *before* an authored
   wall is laid over it, and the spans an authored wall took are in its `dropped`. What is left of
-  that wall is drawn as one or more pieces, and `walls` lists the pieces: the first keeps the name,
-  the rest are `<name>~2`, `<name>~3`. Each piece's `spec` is the `derived_walls[].name` it came
-  from, so there is no need to take a name apart.
+  that wall is drawn as pieces, and `walls` lists the pieces: the first keeps the name, the rest
+  are `<name>~2`, `<name>~3`. There may be none: an authored wall that covers the whole run leaves
+  a `derived_walls[]` row with no piece (in `examples/showcase/studio-office.arch`, `r_wc_m|r_corr`
+  under the concrete wall written `between r_corr and r_wc_m`). Each piece's `spec` is the
+  `derived_walls[].name` it came from, so there is no need to take a name apart.
 - A `walls from rooms … status demolish` statement has no row in `derived_walls[]`. Its pieces are
   drawn, so `walls` lists them, with `status: "demolish"`.
 - **`quantities.walls[]`** is a total per category, not a row per wall. The standing rows of
   `walls` (those without `status: "demolish"`) of one category are the walls that category's
   `count` counts and its `length_centreline_mm` measures.
+- **A row is a wall the drawing carries, not a statement that one is built.** A run that
+  `open between` voids over its whole clear span is still a row, with `open: { whole: true }`:
+  it is the boundary the opening stands on (`r_living|r_hall` in `examples/two-bed.arch`). Leave
+  those rows out to count what stands. `quantities.walls[]` counts them, as it always has.
+- **`retaining[]`** carries a wall's `retaining` side; it is not repeated on the row. Join by `id`.
 
 Join by `id` within one summary. A derived piece's name is not a key to keep across edits or
 versions: an authored wall laid on a derived run splits it and the pieces are renamed.

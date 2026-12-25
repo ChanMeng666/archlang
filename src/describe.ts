@@ -118,7 +118,7 @@ import { type D4, fromSpelling, northQuarterTurns } from "./algebra/d4.js";
 import type { clearanceFacts } from "./lint/clearance-facts.js";
 import { openRunsOf } from "./analyze.js";
 import { quantityFacts } from "./analyze/quantities.js";
-import { wallFacts } from "./describe/walls.js";
+import type { wallFacts } from "./describe/walls.js";
 import type { StairRoofReading, stairStepFacts } from "./lint/stair-step-facts.js";
 import type { HeadroomFacts, HeadroomMeasure } from "./analyze/headroom.js";
 import type { WoflvFacts } from "./analyze/woflv.js";
@@ -334,6 +334,7 @@ const HANDED_IN_FACTS = [
   "stairs",
   "headroom",
   "woflv",
+  "walls",
 ] as const satisfies readonly DescribeFact[];
 
 /** One of {@link HANDED_IN_FACTS}. */
@@ -365,6 +366,8 @@ export interface FactReaders {
   /** The clear height over each stair that arrives under the roof of a storey below, by storey, lowest
    *  first ({@link StairRoofReading}). */
   stairs(storeys: readonly ResolvedPlan[], used?: number, onlyIndex?: number): ReadonlyMap<RStair, StairRoofReading>[];
+  /** Each wall as drawn (the `walls` fact). */
+  walls: typeof wallFacts;
 }
 
 /** {@link DescribeOptions} without what {@link describeWithoutClearHeights} cannot read: the
@@ -1387,11 +1390,11 @@ export function summarizeResolved(
   }
   // RM7.2: every wall as drawn, last among the opt-in facts, on each storey and the top (the lowest
   // storey's, as every top-level fact is). Read off the resolved walls; nothing is measured.
-  if (opts.facts?.includes("walls")) {
+  if (readers && opts.facts?.includes("walls")) {
     perLevel?.forEach((l, i) => {
-      l.walls = wallFacts(levels[i]!.ir, levels[i]!.ir._heightsAuthored === true);
+      l.walls = readers.walls(levels[i]!.ir);
     });
-    top.walls = perLevel ? structuredClone(perLevel[0]!.walls) : wallFacts(ir, ir._heightsAuthored === true);
+    top.walls = perLevel ? structuredClone(perLevel[0]!.walls) : readers.walls(ir);
   }
   return {
     ok: true,

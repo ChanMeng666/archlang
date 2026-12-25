@@ -370,10 +370,12 @@ function factLines(s: SceneSummary): string[] {
   }
   if (s.walls) {
     const derived = s.walls.filter((w) => w.source === "rooms").length;
+    // A run `open between` voids over its whole clear span is a row with nothing built along it.
+    const open = s.walls.filter((w) => w.open?.whole).length;
     out.push(
       s.walls.length === 0
         ? "walls: none drawn on this storey"
-        : `walls: ${s.walls.length} wall(s) as drawn, ${derived === 0 ? "none derived by `walls from rooms`" : `${derived} derived by \`walls from rooms\``} (--json for the rows)`,
+        : `walls: ${s.walls.length} wall(s) as drawn, ${derived === 0 ? "none derived by `walls from rooms`" : `${derived} derived by \`walls from rooms\``}${open > 0 ? `, ${open} of them open over the whole clear span (\`open between\`: no wall built there)` : ""} (--json for the rows)`,
     );
   }
   // Human output normally only gives the lowest storey's figures. Report an

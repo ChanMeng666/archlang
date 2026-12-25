@@ -803,11 +803,16 @@ export interface WallFact {
   closed: boolean;
   /** As `wall_status` reports it. Absent unless written; a `demolish` wall is listed with it. */
   status?: WallStatus;
-  /** The wall's height, mm, as `heights.walls[].height`. Only on a plan that authors heights. */
+  /** The wall's height, mm, as `heights.walls[].height`. Only on a plan that authors a height (a
+   *  `height` on the plan, a storey or a wall): absent where none is written, and absent too where
+   *  the `heights` block is open for another reason (a `slab`, a `clear`, a datum, a ground level or
+   *  a terrain), though `heights.walls[]` then prints the default storey height. */
   height?: number;
   /** An authored wall's hatch material, when it is not the default. */
   material?: string;
-  /** Derived pieces only: the `derived_walls[].name` this is a piece of. */
+  /** Derived pieces only: the `derived_walls[].name` this is a piece of. A `walls from rooms … status
+   *  demolish` statement has no `derived_walls[]` row, so its pieces name a spec that list leaves out;
+   *  and a spec an authored wall covers whole has a `derived_walls[]` row and no piece here. */
   spec?: string;
   /** Derived rings only: the outer ring, or a courtyard's. */
   ring?: "outer" | "inner";
@@ -815,9 +820,13 @@ export interface WallFact {
   between?: [string, string];
   /** An authored `around` wall's rooms, as written. */
   around?: string[];
-  /** A derived partition an `open between` clause voids: `whole` when over its whole clear span.
+  /** A derived partition an `open between` clause voids: `whole` when over its whole clear span, so
+   *  nothing is built along the run and the row is only the boundary the opening stands on.
    *  The opening itself is listed with the storey's openings. */
   open?: { whole?: true };
+  /** The `place`d instance the wall was born in, and its component. Absent on a wall of the plan's own. */
+  instance?: string;
+  component?: string;
 }
 
 /**
@@ -1195,7 +1204,8 @@ export interface SceneSummary {
    * This storey's walls as drawn, one row a wall: its centreline, thickness and category, and on a
    * wall `walls from rooms` derived, the derivation it is a piece of. The rows and their order are
    * those of `heights.walls[]`. Present **only when requested** (`facts: ["walls"]`), and then
-   * always, empty on a storey that draws no wall. See {@link WallFact}.
+   * on every summary that is `ok`, empty on a storey that draws no wall; a plan with an error has
+   * no `walls` key. See {@link WallFact}.
    */
   walls?: WallFact[];
   /**

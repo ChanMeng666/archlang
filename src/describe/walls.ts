@@ -12,7 +12,11 @@
  *
  * A derived piece is named by the derivation (`exterior`, `A|B`, `A|B~2` for the rest of a run an
  * authored wall split); `spec` is the row of the default `derived_walls[]` it is a piece of, so a
- * reader never parses the name.
+ * reader never parses the name. A spec an authored wall covered whole has no piece, so no row here;
+ * a `status demolish` statement's pieces are rows, though `derived_walls[]` leaves the statement out.
+ *
+ * A row is a wall the storey draws, not a statement that something is built along it: a run an
+ * `open between` clause voids over its whole clear span is a row too (`open: { whole: true }`).
  *
  * Cost: one pass over the storey's walls and their points, and one over its `walls from rooms`
  * statements' rows. Linear in what the resolver already built; no geometry, no search.
@@ -24,13 +28,16 @@ import type { ResolvedPlan, RWall, RWallsFromRooms } from "../ir.js";
 import { drawnView } from "../ir.js";
 import { arcJson } from "../plan-json/arc-json.js";
 import { DEFAULT_MATERIAL } from "../hatches.js";
+import { instanceOf } from "./shared.js";
 import type { WallFact } from "./types.js";
 
 /** A piece split off a derived run is `<run>~<n>` (`src/room-tiling.ts`); the run is its spec. */
 const PIECE_SUFFIX = /~\d+$/;
 
-/** The walls of one storey as {@link WallFact} rows. `heights` is the plan's height gate. */
-export function wallFacts(ir: ResolvedPlan, heights: boolean): WallFact[] {
+/** The walls of one storey as {@link WallFact} rows. */
+export function wallFacts(ir: ResolvedPlan): WallFact[] {
+  // The plan's height gate, the one boolean `heights.walls[].height` and Plan JSON read.
+  const heights = ir._heightsAuthored === true;
   const drawn = drawnView(ir);
   // Every spec a statement of this storey derived, by its name (namespaced inside a `place`).
   const specs = new Set<string>();
@@ -59,6 +66,7 @@ export function wallFacts(ir: ResolvedPlan, heights: boolean): WallFact[] {
       ...(!d && rel && "between" in rel ? { between: [rel.between[0], rel.between[1]] } : {}),
       ...(!d && rel && "around" in rel ? { around: [...rel.around] } : {}),
       ...(d?.open ? { open: d.open.whole ? { whole: true } : {} } : {}),
+      ...instanceOf(w),
     };
   });
 }
