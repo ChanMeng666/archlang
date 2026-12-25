@@ -3,9 +3,12 @@
  * the roof of a storey below is no way in, and a lift car is stepped out of on a side with floor in front.
  */
 import { describe as suite, expect, it } from "vitest";
-import { MAX_ROOF_DECK_STEPS } from "../src/analyze.js";
+import { buildDoorAccessGraph, MAX_ROOF_DECK_STEPS } from "../src/analyze.js";
+import { computeCirculationOverlay } from "../src/analyze/circulation-overlay.js";
 import { compile, describe, lint, lintWithCoverage } from "../src/index.js";
+import type { RRoom } from "../src/ir.js";
 import { liftSides } from "../src/lift-sides.js";
+import type { RVertical } from "../src/vertical.js";
 
 const codes = (src: string): string[] => lint(src).map((d) => d.code!);
 const walks = (src: string, level = 2): Array<[string, number]> =>
@@ -137,6 +140,84 @@ ${shell(8000)}    room id=hall at (0,0) size 10000x8000 label "Hall" uses hall
     expect(drawn(src(""))).toBe(drawn(shut));
   });
 
+  it("is the way in to a flat over a shop that an outside stair comes up to", () => {
+    // The flat stands back from the shop's front; `terr` is on the shop's roof.
+    const flat = (at: string, upstairs = "", shop = ""): string => `plan "F" {
+  units mm
+  height 2800
+  level 1 "Shop" {
+${shell(11000)}    room id=shop at (0,0) size 10000x11000 label "Shop"
+    door id=street on shop.left at 7000 from start width 1000 swing into shop
+    stair id=st at ${at} size 1000x3400 dir up
+    ${shop}
+  }
+  level 2 "Flat" {
+${shell(8000)}    room id=liv at (0,0) size 10000x8000 label "Living" uses living
+    door id=own on liv.bottom at center width 1000 swing into liv
+    outdoor deck id=terr at (0,8150) size 10000x2850
+    stair id=st at ${at} size 1000x3400 dir down
+    ${upstairs}
+  }
+}
+`;
+    const liv = (src: string) => describe(src).levels![1]!.access.rooms.find((r) => r.id === "liv")!;
+    const inside = "stair id=in at (1500,2400) size 1000x3400";
+    // Beside the shop with its head on the deck, then flush against the deck's edge.
+    for (const at of ["(9400,9500)", "(10000,7600)"]) {
+      const on = flat(at).replace(/room id=shop at \(0,0\) size 10000x11000/, "room id=shop at (0,0) size 9000x9000");
+      expect(
+        compile(on).diagnostics.filter((d) => d.severity === "error"),
+        at,
+      ).toEqual([]);
+      const both = flat(at, `${inside} dir down\n    void at (1500,2400) size 1000x3400`, `${inside} dir up`).replace(
+        /room id=shop at \(0,0\) size 10000x11000/,
+        "room id=shop at (0,0) size 9000x9000",
+      );
+      for (const src of [on, both]) {
+        expect(codes(src), at).not.toContain("W_ROOM_UNREACHABLE");
+        expect(codes(src), at).not.toContain("W_NO_ENTRANCE");
+        expect(liv(src), at).toMatchObject({ reachable: true, depthFromEntrance: 1 });
+      }
+    }
+    // Off the deck, in no room: it lands nobody in the flat, so the flat's one door keeps its role.
+    const off = flat("(12000,1000)");
+    expect(codes(off)).not.toContain("W_ROOM_UNREACHABLE");
+    expect(liv(off).reachable).toBe(true);
+    // With a stair indoors too, the flat is reached by that one and the terrace door is no way in.
+    const two = flat("(12000,1000)", `${inside} dir down\n    void at (1500,2400) size 1000x3400`, `${inside} dir up`);
+    expect(codes(two)).not.toContain("W_ROOM_UNREACHABLE");
+    expect(liv(two).reachable).toBe(true);
+    expect(describe(two).levels![1]!.circulation!.rooms.map((r) => r.entranceId ?? "in")).toEqual(["in"]);
+  });
+
+  it("agrees with lint and the walk on a room with a balcony door and a roof-deck door", () => {
+    const BALCONY =
+      "outdoor balcony id=bal at (10150,1000) size 1500x3000\n    door id=b on bed.right at 2000 from start width 900 swing into bed";
+    const front = "door id=f on land.left at 1200 from start width 1000 swing into land";
+    const noWindow = (s: string): string => s.replace(/ {4}window on bed.right .*\n/, "");
+    // A door from the ground on the landing; the bedroom has its two outside doors and no other.
+    const own = noWindow(terrace(`${DECK}\n    ${front}\n    ${BALCONY}`, ""));
+    // No door from the ground: the landing and the bedroom join over one balcony, and the bedroom has the deck too.
+    const wrap = noWindow(
+      terrace(
+        `${DECK}\n    outdoor balcony id=bal at (0,-1650) size 10000x1500\n    door id=b on bed.top at 2000 from start width 900 swing into bed\n    door id=b2 on land.top at 2000 from start width 900 swing into land`,
+        "",
+      ),
+    );
+    for (const src of [own, wrap]) {
+      expect(compile(src).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+      const said = lint(src).filter((d) => d.code === "W_ROOM_UNREACHABLE").length;
+      expect(unreached(src)).toHaveLength(said);
+      expect(unreached(src)).toEqual([]);
+    }
+    // The terrace door changes neither answer.
+    for (const src of [own, wrap]) {
+      const shut = src.replace(/ {4}door id=t on .*\n/, "");
+      const access = (s: string) => describe(s).levels![1]!.access.rooms;
+      expect(access(src)).toEqual(access(shut));
+    }
+  });
+
   it("is never the main entrance, nor a candidate for it", () => {
     // No stair from below: the storey is named an entrance of its own.
     const src = terrace(`door id=f on land.left at 1200 from start width 1000 swing into land\n    ${DECK}`)
@@ -226,8 +307,20 @@ suite("a lift is stepped out of where there is floor (RM9.532)", () => {
     const [near, far] = [walks(lift("(2500,6350)", both)), walks(lift("(2500,6350)", one))];
     // The bedroom is on the right: the way to it is the same. The landing is reached sooner by the left one.
     expect(near.find(([id]) => id === "bed")).toEqual(far.find(([id]) => id === "bed"));
-    expect(near.find(([id]) => id === "land")![1]).toBeLessThanOrEqual(far.find(([id]) => id === "land")![1]);
+    expect(near.find(([id]) => id === "land")![1]).toBeLessThan(far.find(([id]) => id === "land")![1]);
     expect(skips(lift("(2500,6350)", both))).not.toContain("circulation:arrival-no-floor");
+  });
+
+  it("anchors the drawn walk in the middle of a car open on both flanks, so a mirrored plan mirrors it", () => {
+    const at = (x: number): unknown => {
+      const room = { kind: "room", id: "r", at: { x: 0, y: 0 }, size: { w: 8000, h: 6000 } } as unknown as RRoom;
+      const run = { kind: "elevator", id: "e", at: { x, y: 2000 }, size: { w: 1500, h: 1500 } } as unknown as RVertical;
+      const arrivals = [{ run, flight: run, edges: ["right" as const, "left" as const] }];
+      const access = buildDoorAccessGraph([room], [], 1);
+      return computeCirculationOverlay([room], [], [], [], [], access, 1, undefined, [run], [], arrivals)!.entranceAt;
+    };
+    expect(at(1000)).toEqual({ x: 1750, y: 2750 });
+    expect(at(5500)).toEqual({ x: 6250, y: 2750 }); // 8000 - 1750
   });
 
   it("measures a doorway in the shaft by its own two ends", () => {

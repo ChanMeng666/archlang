@@ -755,10 +755,11 @@ lower storey's footprint when the point just outside it (one wall thickness off 
 centre) lies on one of that storey's rooms or inside its closed exterior wall rings (even-odd,
 edges included), and its own storey draws no `outdoor` surface there but a roof deck: an
 `outdoor deck` that no `steps` and no other walkable surface it touches (`planting` is not one)
-joins to the ground. Where another door onto the same deck opens over no footprint, the deck runs on to the
-ground and every door onto it is from the ground. Such a door stops being a
+joins to the ground. Where another door onto the same deck opens over no footprint, or a stair, lift or
+escalator from a storey below stops on the deck or against it, in no room, every door onto it is from the ground.
+Past 2,000,000 steps of comparing a storey's outdoor surfaces and stairs, no deck there is a roof deck: each is ground. Such a door stops being a
 way in only when its storey still has another arrival: a door from the ground over no footprint,
-or a shaft from a storey grounded by one (no walk starts from it, and
+or a shaft from a storey grounded by one that lands in one of its rooms (no walk starts from it, and
 `W_EXTERIOR_DOOR_ONTO_ROOF` names it unless the deck is drawn). A person may still cross the deck from one room to another. Where it is the storey's only arrival it grounds the storey as it always did.
 Reachability then spreads along the connections to a fixpoint over
 storeys **and rooms**: a shaft carries you on only from a stop whose room you can walk to
