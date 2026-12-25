@@ -2134,23 +2134,35 @@ function elementReader(elements: readonly ResolvedElement[]): (d: Diagnostic) =>
   };
 }
 
-/** The elements one statement made, in element order: `e` is the first. */
+/** The elements one statement made, in element order: `e` is the first. The two indexes are built
+ *  the first time a diagnostic of a repeated statement asks, once per statement. */
 interface SpanElements {
   e: ResolvedElement;
   copies: ResolvedElement[];
+  byInstance?: Map<string, ResolvedElement[]>;
+  byId?: Map<string, ResolvedElement[]>;
 }
+
+const pushTo = <K>(m: Map<K, ResolvedElement[]>, k: K, e: ResolvedElement): void => {
+  const list = m.get(k);
+  if (list) list.push(e);
+  else m.set(k, [e]);
+};
 
 /**
  * Which element a diagnostic is about (PS4.6), read among the elements of its own storey (every
  * storey's, for a diagnostic with no `level`). Its statement can have made several (a `for` body, a
  * component placed more than once): then the one in the diagnostic's own `instance`, else the one
  * whose id the message or a hint quotes. When neither picks exactly one, it is about `among` and
- * names none; `first` still keys it across the two sides, as before. One reader per storey, built
- * when a diagnostic first asks; each diagnostic then reads the copies of one statement once.
+ * names none; `first` still keys it across the two sides, as before.
+ *
+ * One reader per storey, built when a diagnostic first asks. A repeated statement's copies are
+ * indexed once, by instance and by id; each diagnostic then reads its own text once and looks the
+ * quoted words up, so a loop of n copies with n diagnostics costs n, not n².
  */
 function diagnosticLocator(
   side: Side,
-): (d: Diagnostic) => { first?: ResolvedElement; element?: ResolvedElement; among?: ResolvedElement[] } {
+): (d: Diagnostic) => { first?: ResolvedElement; element?: ResolvedElement; among?: readonly ResolvedElement[] } {
   const readers = new Map<number | undefined, ReturnType<typeof elementReader>>();
   const readerOf = (level: number | undefined): ReturnType<typeof elementReader> => {
     let r = readers.get(level);
@@ -2164,18 +2176,25 @@ function diagnosticLocator(
   return (d) => {
     const held = readerOf(d.level)(d);
     if (!held) return {};
-    let copies = held.copies;
-    if (copies.length === 1) return { first: held.e, element: held.e };
-    if (d.instance !== undefined) {
-      const inside = copies.filter((e) => e._instance === d.instance);
-      if (inside.length > 0) copies = inside;
+    if (held.copies.length === 1) return { first: held.e, element: held.e };
+    if (!held.byInstance || !held.byId) {
+      held.byInstance = new Map();
+      held.byId = new Map();
+      for (const e of held.copies) {
+        if (e._instance !== undefined) pushTo(held.byInstance, e._instance, e);
+        pushTo(held.byId, e.id, e);
+      }
     }
-    if (copies.length > 1) {
-      const text = [d.message, ...(d.hints ?? [])].join("\n");
-      const quoted = copies.filter((e) => text.includes(`"${e.id}"`));
-      if (quoted.length === 1) copies = quoted;
-    }
-    return copies.length === 1 ? { first: held.e, element: copies[0] } : { first: held.e, among: copies };
+    const inside = d.instance === undefined ? undefined : held.byInstance.get(d.instance);
+    const pool = inside ?? held.copies;
+    if (pool.length === 1) return { first: held.e, element: pool[0] };
+    // Every word the text puts between two quotation marks, looked up among the copies' ids.
+    const quoted = new Set<ResolvedElement>();
+    const words = [d.message, ...(d.hints ?? [])].join("\n").split('"');
+    for (let k = 1; k + 1 < words.length && quoted.size < 2; k++)
+      for (const e of held.byId.get(words[k]!) ?? []) if (!inside || e._instance === d.instance) quoted.add(e);
+    if (quoted.size === 1) return { first: held.e, element: [...quoted][0] };
+    return { first: held.e, among: pool };
   };
 }
 

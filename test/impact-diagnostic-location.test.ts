@@ -93,9 +93,12 @@ suite("a `for` body (PS4.6)", () => {
     const facing = r.diagnostics.broke.filter((d) => d.code === "W_SEAT_FACING_AWAY").map((d) => d.element);
     // The three in the loop by the id their hint quotes; `chair_7` is the one written on its own.
     expect(facing.slice().sort()).toEqual(["chair_2", "chair_4", "chair_6", "chair_7"]);
-    for (const d of r.diagnostics.broke.filter((d) => d.code === "W_FURNITURE_OVERLAP")) {
-      expect(d.element).toBeUndefined();
-      expect(d.among_count).toBe(3);
+    // An overlap quotes the category, not an id: one on a loop's chair names none of the three.
+    const overlaps = r.diagnostics.broke.filter((d) => d.code === "W_FURNITURE_OVERLAP");
+    expect(overlaps.filter((d) => d.among).length).toBeGreaterThan(0);
+    for (const d of overlaps) {
+      if (d.element !== undefined) expect(d.among).toBeUndefined();
+      else expect(d.among_count).toBe(3);
     }
   });
   it("matches the two sides as before: an unchanged plan has nothing broke or healed", () => {
