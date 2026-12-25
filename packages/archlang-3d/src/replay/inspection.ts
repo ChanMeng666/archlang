@@ -21,6 +21,7 @@ import type { Box, Vec3 } from "./camera.js";
 import { replayGeometry } from "./batches.js";
 import { aimRay, clipToCamera } from "./pick.js";
 import { kept, type Section, sectionFaces } from "./section.js";
+import { pushAll } from "../many.js";
 
 export interface InspectionState {
   hidden: ReadonlySet<string>;
@@ -150,7 +151,7 @@ export function inspectionLayer(
   // Use the same visible meshes and half-space for drawing, measuring and picking.
   function first() {
     const objects = solids.filter((m) => m.visible && m.parent?.visible);
-    objects.push(...roofs.filter((m) => m.visible), ...caps);
+    pushAll(objects, [...roofs.filter((m) => m.visible), ...caps]);
     return ray.intersectObjects(objects, false).find((h) => kept(state?.section, h.point.toArray()));
   }
   function snap(obj: Mesh, x: number, y: number, surface: Vector3, normal: Vector3) {

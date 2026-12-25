@@ -397,7 +397,7 @@ suite("a door on a stair landing: the clause", () => {
 });
 
 suite("a door on a stair landing: the other readers", () => {
-  it("Plan JSON says it cannot carry the landing, and keeps the door's own height", () => {
+  it("Plan JSON says it cannot carry the door's link to the landing, and keeps the door's own height", () => {
     const src = flat(`${WALL}\n  ${STAIR()}\n  ${DOOR} head 2010`);
     const r = planToJson(src);
     expect(r.dropped).toContainEqual({ clause: "door landing", count: 1, ids: ["front"] });

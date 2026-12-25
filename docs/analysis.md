@@ -62,7 +62,7 @@ matter — run it yourself for the full object):
     { "id": "d_bath", "between": ["r_hall", "r_bath"], "width": 800 }
   ],
   "windows": [
-    { "id": "window_1", "room": "r_living", "width": 1500, "facing": "N" }
+    { "id": "window_1", "room": "r_living", "width": 1500, "facing": "W" }
   ],
   "openings": [
     { "id": "o_living", "between": ["r_living", "r_hall"], "width": 900 }
@@ -342,18 +342,15 @@ entrance. For the studio:
   "bodyRadiusMm": 300,
   "rooms": [
     { "roomId": "r_living", "walkDistanceMm": 3700, "bottleneckClearWidthMm": 940, "detourRatio": 1.26 },
-    { "roomId": "r_bath",   "walkDistanceMm": 4600, "bottleneckClearWidthMm": 740, "detourRatio": 2.27 }
+    { "roomId": "r_bath",   "walkDistanceMm": 4200, "bottleneckClearWidthMm": 740, "detourRatio": 2.04 }
   ],
   "routes": [
-    { "fromRoomId": "r_bed", "toRoomId": "r_bath", "walkDistanceMm": 5000, "bottleneckClearWidthMm": 740, "detourRatio": 1.32 }
+    { "fromRoomId": "r_bed", "toRoomId": "r_bath", "walkDistanceMm": 4600, "bottleneckClearWidthMm": 740, "detourRatio": 1.3 }
   ]
 }
 ```
 
-(Re-read from `archlang describe examples/studio.arch --json`. The excerpt had drifted before the
-tie rules too: `r_bath` and the route were already 4600 mm / 740 mm / 2.27 and 5100 mm / 740 mm
-/ 1.31. Of the figures shown, the tie rules moved only `r_living` — 4000 mm, 1.29 → 3700 mm,
-1.26 — and the route — 5100 mm, 1.31 → 5000 mm, 1.32.)
+(Two of the four rooms, from `archlang describe examples/studio.arch --json`.)
 
 | Field | Meaning |
 |-------|---------|
@@ -796,9 +793,17 @@ stops short of a storey it passes, both carry it.
 
 **`validate --graph` across floors.** For a multi-storey plan the intended-graph check is
 the **whole building's**, not page 1's: storeys are scanned in ascending order and their
-rooms pooled in that order (a repeated room id resolves to the lower storey). Nodes stay
+rooms pooled in that order. A room id is unique in its storey only, so an id that several storeys use
+names no single room: written bare in the graph it fails the check and comes back in
+`graph.ambiguous_rooms` as `{ name, write }`, `write` listing the spellings to choose from. That spelling
+is `L<level>/<id>` (`L1/hall`, `L-1/store`): it is case-sensitive and takes an id, never a label. The report's
+connections name such a room the same way; an id only one storey uses stays bare. A label or a room type is
+looked up on every storey, and the first room of each that has it counts. When that is several storeys and any
+of those rooms has a repeated id, the name is ambiguous too and comes back the same way; otherwise the lowest
+storey's room is the one meant. Nodes stay
 rooms; a shaft contributes **one undirected edge per adjacent pair of its storeys**, between
-the rooms it lands in on each — a lift serving levels 1/2/3 links 1–2 and 2–3, never 1–3. A
+the rooms it lands in on each — a lift serving levels 1/2/3 links 1–2 and 2–3, never 1–3, and one
+that serves only 1 and 3 links those two. A
 run that lands in no room on one of the two storeys contributes no edge there.
 
 **Circulation.** A run's footprint obstructs the nav grid exactly like furniture, with one
@@ -1205,7 +1210,7 @@ For `examples/relational.arch`, where only the living room is placed by number:
 
 and among the derived walls, `{ "name": "hall|bed", "on": ["bed", "hall"], "params": [] }`.
 Without `--json` the human summary gains one line, e.g.
-`depends: 22 of 24 element(s) depend on another id, a name, an axis or a host wall; 7 derived wall(s) (--json for the lists)`
+`depends: 25 of 27 element(s) depend on another id, a name, an axis or a host wall; 7 derived wall(s) (--json for the lists)`
 (the two that do not: the living room, placed `at (0,0)`, and the `dim`, whose points are numbers).
 
 ## Clearances — what each clearance rule measured
@@ -1764,11 +1769,11 @@ rows above. The main sections are listed below.
 | Part | Meaning |
 |------|---------|
 | `lets` | the bound names whose binding changed (a `let` anywhere, a `for` variable's range, the argument a component parameter is given), and those whose binding reads one (`reads`); `before`/`after` are the `let`'s text as written when there is one. A step of a chain quotes that text only while the two together have at most 160 characters; past that it says `changed; its text is in lets`. One that only reads changed names is quoted while those names have at most 160 characters; past that it says `reads changed names; they are in lets` |
-| `changed[]` | every element that changed: rooms, openings and walls as `diffPlans` classifies them (`moved`, `resized`, `rehosted`, `rethickened`, `relabeled`, `added`, `removed`); other kinds, and a door that slid along a wall that did not move, from their resolved position (`moved`, `resized`, `changed`). A moved or resized room whose label also changed ends with `; relabeled "Studio"`. Elements pair by id. A wall from `walls from rooms` whose rooms were renamed pairs by its centreline, and an unnamed `open between` by the two rooms it joins, else by its place. Walls with no `id=` pair by their line when one was added or taken away and all the others stand where they stood. Doors, windows and cased openings with no written id pair as `id_deltas` says (below). Furniture with no written id pairs by its statement and then its geometry (see the limits below). Roofs and roof windows pair by their geometry, so one written ahead of the others is the only row. `id` is the after side's, and a `removed` row's is the before side's |
+| `changed[]` | every element that changed: rooms, openings and walls as `diffPlans` classifies them (`moved`, `resized`, `rehosted`, `rethickened`, `relabeled`, `added`, `removed`); other kinds, and a door that slid along a wall that did not move, from their resolved position (`moved`, `resized`, `changed`). A moved or resized room whose label also changed ends with `; relabeled "Studio"`. Elements pair by id. A wall from `walls from rooms` whose rooms were renamed pairs by its centreline, and an unnamed `open between` by the two rooms it joins, else by its place. Walls with no `id=` pair by their line when one was added or taken away and all the others stand where they stood. Doors, windows and cased openings with no written id pair as `id_deltas` says (below). Furniture with no written id pairs by its statement and then its geometry (see the limits below). A piece's `mirror`, `clear` and `facing`, the end a stair, lift or escalator is entered by, a written `sill` or `head` and a `show route` count as changes, also where the figure or the turn comes out the same, and the row says which when nothing else changed (`mirrored`, `clear front 600 mm → 1500 mm`, `entry bottom → top`, `sill written (900 mm)`). Writing the same position another way is no change. `show route <kind>` is one statement of the plan, and every route of that kind gets a row (`now shown`). A piece that is `facing` an element whose id is renamed gets a row too (`facing t1 → t2`), and fails its lock. Roofs and roof windows pair by their geometry, so one written ahead of the others is the only row. `id` is the after side's, and a `removed` row's is the before side's |
 | `changed[].why` | the chain from the element back to what changed first: each step names the dependency it followed (`on`, `host`, `axis`, `param` (a name the element or its `place … at` reads), and `joins` for a re-hosted opening only: a room whose change moved the spaces it joins) and how that dependency changed. Where several dependencies changed, the chain takes the first, in that edge order and then by id in code-unit order, that leads to a root, else the first that changed: an order, not a judgement of which cause mattered most. `root` says how the chain ends: `let` (a binding's text changed), `edited` (that element's own statement changed), `axis`, or `unexplained` (no recorded dependency reaches a change). A long chain is cut, as described below. The steps of every row of a report share 5,000,000 characters: a row whose steps do not fit has `why: []` with `truncated: true` and `why_omitted: "budget"`, and keeps its `root`. Each text of yours that a row repeats counts too: the walls and rooms or the new label in `detail`, the `changed` names of a keep, and a row's own name or a keep's text where the report's text repeats it. One that does not fit reads `(not listed: step budget exhausted)`, with `detail_omitted: "budget"` or, on a keep with `changed: []`, `changed_omitted: "budget"`. One shorter than those words is always given |
 | `held[]` | elements that did not change although a dependency did (`because`): the "should it have followed?" signal. A relabel alone never makes a dependant held; a room that also changed otherwise does, and its `changed[]` row then reads `relabeled "Studio"; its other fields changed`. An element that moved at all, even within `diffPlans`' 10 mm tolerance, is not held. A wall or piece that lay on a room edge (its before-side `contacts`) is held when that edge's line moved and the element still stands exactly on the line it lay on: the step is `via: "contact"`, named as the datum (`a.right`), with `contact: { room, edge, axis, stayed_mm, moved_to_mm, gap_mm }`. An edge that only grew or shrank along its own line has not moved; a wall `diffPlans` calls `moved` or `resized` is under `changed`, so it is never held. A derived wall whose own name changed is not listed here either, even when it stayed while a room beside it was resized. Steps that do not fit the report's budget leave `because: []` with `because_omitted: "budget"`. One line per held row; edges that moved to the same line share it (`a.right / b.left`). When the before side's contacts were truncated, `contacts_truncated: true` and a note under Held say `held` may be incomplete |
 | `unknown[]` | present only when there is one: the elements of the lowest storey whose dependencies were not read, so they may be missing from `held` and their `why` may be empty. A `changed[]` row has `unread: "budget"` when one the budget left out is where its chain stops, or is behind any changed element it depends on, so the chain given may not be the only one. `reason` is one of `depends.unknown`'s, or `budget` for a row [`depends` omits](#dependencies--what-each-element-derives-from); `side` is where it was read (one unknown on both sides is listed once, as `after`; one the budget left out before the edit only is not listed). When that left out the `contacts` of a wall or piece on the before side, `contacts_omitted: "budget"` says `held` may be incomplete. A derived wall has `derived: true`, and its `id` is its phrase, not an id you can write |
-| `diagnostics` | `broke` (only after), `healed` (only before) and `unchanged_count`, matched by code, element (for furniture with no written id, its statement; a finding on a door, window or cased opening that `id_deltas` matched on the lowest storey follows it) and storey over the compile and lint diagnostics of both sides |
+| `diagnostics` | `broke` (only after), `healed` (only before) and `unchanged_count`, matched by code, element (for furniture with no written id, its statement; when the edit changed no element of the lowest storey, only how it is written, also any statement there that took one of its pieces, for the same message; a finding on a door, window or cased opening that `id_deltas` matched on the lowest storey follows it) and storey over the compile and lint diagnostics of both sides |
 | `id_deltas` | optional translation of automatic ids on every storey, described below |
 | `roofs`, `roof_windows` | the roofs and roof windows that changed on **every storey**, each present only when it has a row: `diffPlans`' `roofs` and `roofWindows` entries as they are ([language reference](language-reference.md#comparing-two-plans--diffplans)), with the `level`. The report's text lists those above the lowest storey under `Roofs on other storeys`. `roofs_omitted: "budget"` means they were not compared |
 | `other_storeys[]` | on a plan of several storeys, one entry for each storey other than the lowest with a `changed`, `held` or `unknown` row, or whose contacts were truncated or omitted: its `level`, and `changed`, `held`, `unknown`, `contacts_truncated`, `contacts_omitted` and `totals` as above. `changed`, `held`, `unknown` and `totals` at the top of the report are the lowest storey's. Storeys pair by their number. Absent when none of them has one; `coverage.other_storeys` tells a storey that is the same from one that was not compared |
@@ -1797,7 +1802,7 @@ An edit of only what `not_read` names has no row, though the storey was compared
 |---|---|
 | `other_storeys` | `section`, when a side has one: a `section` mark is the whole plan's, and its row is in `changed[]` |
 | `elements`, `other_storeys` | of a wall, everything but its line, closure and thickness: `wall.category`, `wall.height`, `wall.material` (with its scale and angle), `wall.retaining`, `wall.status` (`existing` against `new`); `wall.demolished`, all of a wall marked `status demolish` (marking one is a `removed`); `wall.within_tolerance`, a line that moved 10 mm or less |
-| `roofs` | of a roof, everything but its outline, the directions its planes fall, its pitch and eaves (each side's where a gable's sides differ), its highest point and its wall dormers' place, pitch and eaves, and of a roof window everything but its host, place and size: `roof.ceiling`, `roof.edges` (the `edges` words, and how the planes they give divide the outline), `roof.status`; `roof.demolished`, all of one marked `status demolish`; `roof.within_tolerance`, 10 mm or 0.05° |
+| `roofs` | of a roof, everything but its outline, the directions its planes fall, its pitch and eaves (each side's where a gable's sides differ), its highest point and its wall dormers' place, pitch and eaves, and of a roof window everything but its host, place and size: `roof.ceiling`, `roof.edges` (the `edges` words, and how the planes they give divide the outline), `roof.overhang` (the outline written out as a `polygon` instead of taken from the wall it follows), `roof.status`; `roof.demolished`, all of one marked `status demolish`; `roof.within_tolerance`, 10 mm or 0.05° |
 
 `changed[]` also reads the roofs of the lowest storey, and shows those edits where it pairs a roof with
 itself. So when each side has one storey, with the same number, `roofs.not_read` is only
@@ -1940,7 +1945,10 @@ partial list replacement or several coordinates edited together can stay undecid
   pairing works like this. An unchanged statement gives expansion order only when it
   identifies one source location in each draft. To tell loops apart, the comparison tries their
   headers with local bindings and assignments first, then the headers alone. Remaining pieces
-  pair by equal geometry, then by looks and position. Indistinguishable pieces are `removed` and `added`,
+  pair by equal geometry, then by looks and position. When a labelled piece stands where one with
+  another label was taken away, and nothing else about it but its place changed, it `moved` and the
+  other is `removed`; not when every place still has a piece and no place is new, which reads as labels
+  edited in place. Indistinguishable pieces are `removed` and `added`,
   so write an id on furniture you want followed through a larger edit. Two calls of one component
   without `place` (`wing(0)` and `wing(w)`) share the furniture statement inside it, so their pieces
   pair across the calls in expansion order: delete `wing(0)` and move `w` by 200 mm, and the report

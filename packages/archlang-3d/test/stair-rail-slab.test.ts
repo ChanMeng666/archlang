@@ -326,10 +326,15 @@ const turning = (kind: "L" | "U" | "winders", mirrored: boolean, open = [0, 1, 2
 };
 type Box = ReturnType<typeof boxOf3>;
 const size = (b: Box, k: number): number => (b.hi[k] as number) - (b.lo[k] as number);
-/** A newel is square on the plan and 60 mm or more; a level rail is 50 mm high; a handrail slopes. */
+/**
+ * A newel is square on the plan and 60 mm or more; a level rail is 50 mm high; a handrail slopes. A post at a step of a
+ * winder landing's rail (card RM9.559) is as wide as the rail, square on the plan (within a rounding) and upright.
+ */
 const isNewel = (b: Box): boolean => size(b, 0) === size(b, 2) && size(b, 0) >= 60 * MM;
 const isLevel = (b: Box): boolean => size(b, 1) === 50 * MM;
-const isHandrail = (b: Box): boolean => !isNewel(b) && !isLevel(b) && Math.min(size(b, 0), size(b, 2)) === 50 * MM;
+const isPost = (b: Box): boolean => !isLevel(b) && [size(b, 0), size(b, 2)].every((w) => Math.abs(w - 50 * MM) <= 1);
+const isHandrail = (b: Box): boolean =>
+  !isNewel(b) && !isLevel(b) && !isPost(b) && Math.min(size(b, 0), size(b, 2)) === 50 * MM;
 /** How far a level rail's end face (at `end` along axis `k`) is from a box on the plan, 0 where they touch. */
 const away = (b: Box, r: Box, k: 0 | 2, end: number): number => {
   const o = 2 - k;
@@ -372,11 +377,13 @@ describe("the railing's joints beside the slab", () => {
       expect(inSlab(m)).toEqual([]);
       const boxes = (railsOf(m)[0] as MeshNode).shells.map(boxOf3);
       expect(handrailsEndInNewels(boxes)).toBeGreaterThan(2);
+      // Three winders: a step from each of the first two treads to the next.
+      expect(boxes.filter(isPost)).toHaveLength(kind === "winders" ? 2 : 0);
       const levels = boxes.filter(isLevel);
       expect(levels.length).toBeGreaterThan(0);
       for (const r of levels) {
         const k = size(r, 0) > size(r, 2) ? 0 : 2;
-        const others = boxes.filter((b) => b !== r && (isNewel(b) || isLevel(b)));
+        const others = boxes.filter((b) => b !== r && (isNewel(b) || isLevel(b) || isPost(b)));
         for (const end of [r.lo[k] as number, r.hi[k] as number])
           expect(Math.min(...others.map((b) => away(b, r, k, end)))).toBe(0);
       }

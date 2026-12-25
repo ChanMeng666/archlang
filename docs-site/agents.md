@@ -103,8 +103,9 @@ rendered from that one manifest, so neither can drift from the tool.
    (entrances, per-room reachability and depth), and totals. Confirm the room count, labels, and
    areas match the brief. On a big plan, read only what you're checking: `--select rooms,totals`
    keeps just those top-level keys, and `--room kitchen,bath` keeps just those rooms plus the
-   doors/windows/furniture touching them. `archlang compile -f txt` will even print a zero-dependency
-   ASCII plan if you want to "look" without a raster.
+   doors/windows/furniture touching them. `archlang preview plan.arch --ascii` (or
+   `archlang compile plan.arch -f txt -o -`, with `--level <n>` on a multi-storey plan) will even print a
+   zero-dependency ASCII plan if you want to "look" without a raster.
 6. **Check soundness** — `archlang lint plan.arch --json` flags habitability problems (a room with no
    door, a windowless bedroom, an implausibly small room, a too-narrow door, no entrance, a fixture
    floating off the wall). Tighten the bar with `--profile accessibility-advisory`, or narrow the
@@ -137,8 +138,9 @@ Every command and flag is on the **[CLI reference](/cli)** — generated from th
 
 Every command takes `--json` (structured result on **stdout**, human messages on **stderr**) with
 deterministic exit codes: `0` ok · `2` user-source error (fix it, don't blindly retry) · `1`
-IO/internal · `3` bad usage. Every JSON diagnostic carries the catalogued **`fix`** — in human mode
-it prints as a `= fix:` line, so you never need a second call to `archlang explain` to know the remedy.
+IO/internal · `3` bad usage · `4` stale source (the file is not the revision `--expected-hash` names:
+re-read it, redo the edit). Every JSON diagnostic carries the catalogued **`fix`** — in human mode it
+prints as a `= fix:` line, so you never need a second call to `archlang explain` to know the remedy.
 
 A mistyped flag or verb is a **usage error (`3`)**, never a silently ignored argument: `archlang lint
 plan.arch --jsn` exits 3 with a did-you-mean (`--json`) and a `usage:` echo, and `archlang comple`

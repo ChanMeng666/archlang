@@ -31,6 +31,7 @@ import { FLOOR_OVERLAP_MIN_UM2 } from "./overlap.js";
 import { type PartlyCovered, tellGaps } from "./polygon-gaps.js";
 import type { Assumption, CarriedRoof, Floor, Level, Polygon, Pt, Roof } from "./types.js";
 import { contact, type Edged, edged, undrawnOf } from "./undrawn.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 
 /** What the parsed plan says that the resolved one keeps in underscore fields (ADR 0031). */
 export interface WrittenRoofs {
@@ -675,7 +676,7 @@ function actingOn(
     const candidates: Acting[] = [];
     for (const s of polygons[j] as readonly Standing[]) {
       const least = drop + RISE_MIN_UM;
-      if (Math.max(...(s.roof.planes ?? []).flatMap((p) => p.z)) - ROOF_BUILDUP_MM * MM < least) continue;
+      if (maxOf((s.roof.planes ?? []).flatMap((p) => p.z)) - ROOF_BUILDUP_MM * MM < least) continue;
       candidates.push({ from: j, drop, standing: s, least, shapes: new Set(), laps: [] });
     }
     if (candidates.length) {
@@ -756,7 +757,7 @@ function actingOn(
         level: (levels[a.from] as Level).level,
         roof: a.standing.index,
         drop: a.drop,
-        box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
+        box: [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)],
         polygon: true,
         ...(a.higherWith ? { higherWith: [...a.higherWith] } : {}),
         ...(outlinedRooms.length ? { outlinedRooms } : {}),
@@ -805,7 +806,7 @@ export function carryPolygons(
     if (keep > MAX_KEEP_WORK) return false;
     found.push(on);
   }
-  ledger.push(...unresolved);
+  pushAll(ledger, unresolved);
   const looking = new RoofCuts();
   // Every storey is asked, so that each one not looked at in full has its own row.
   for (const [onto, areas] of partly.entries())

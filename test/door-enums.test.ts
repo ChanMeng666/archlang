@@ -394,7 +394,7 @@ suite("door enums — the behaviour the table drives", () => {
             { x: 4000, y: 3000 },
             { x: 0, y: 3000 },
           ],
-          close: true,
+          closed: true,
         },
       ],
       openings: [{ kind: "door", x: 2000, y: 0, width: 900, hinge }],

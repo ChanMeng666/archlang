@@ -296,14 +296,23 @@ function wrap(text: string, size: number, maxW: number): string[] {
   return lines.length > 0 ? lines : [""];
 }
 
-/** The SVG root's attributes and its inner markup, so the drawing can be embedded unchanged. */
-function splitSvg(svg: string): { viewBox: [number, number, number, number]; font: string; inner: string } {
+/**
+ * The SVG root's attributes and its inner markup, so the drawing can be embedded unchanged.
+ * `labelledBy` holds the ids of its `<title>` and `<desc>`, only on an `accessible` drawing.
+ */
+export function splitSvg(svg: string): {
+  viewBox: [number, number, number, number];
+  font: string;
+  inner: string;
+  labelledBy?: string[];
+} {
   const open = svg.indexOf(">");
   const root = svg.slice(0, open);
   const vb = /viewBox="([^"]+)"/.exec(root)![1]!.split(/\s+/).map(Number) as [number, number, number, number];
   const font = /font-family="([^"]*)"/.exec(root)?.[1] ?? "";
   const close = svg.lastIndexOf("</svg>");
-  return { viewBox: vb, font, inner: svg.slice(open + 1, close) };
+  const labelledBy = /aria-labelledby="([^"]*)"/.exec(root)?.[1]?.split(" ");
+  return { viewBox: vb, font, inner: svg.slice(open + 1, close), ...(labelledBy ? { labelledBy } : {}) };
 }
 
 /** A numbered badge: a filled disc with the number, centred on `c`, radius `r` (same units). */

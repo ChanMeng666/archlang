@@ -547,7 +547,7 @@ describe("the balustrade (card RM8.6)", () => {
     return n;
   };
 
-  it("a dog-leg's landing has no rail across its flights, and no rail between the two flights", () => {
+  it("a dog-leg's landing has no rail across its flights, and neither flight reads the other's edge as open", () => {
     const scene = adapted(turn(1500, 1000)).scene;
     const m = buildMesh(scene);
     expect(sides(m)).toEqual([
@@ -593,7 +593,7 @@ describe("the balustrade (card RM8.6)", () => {
   // the stair's other flight (or a landing) gets no rail, the rest is probed on its own.
   const dogleg = (len2: number) =>
     turn(1500, 1000).replace(/flight at \(1500,1500\) size 1000x2000/g, `flight at (1500,1500) size 1000x${len2}`);
-  it("rails a flight's edge only where no other flight lies past it (a dog-leg's flights of two lengths)", () => {
+  it("rails the lower flight's edge only where no other flight lies past it, and the upper one's to its head (a dog-leg's flights of two lengths)", () => {
     const short = buildMesh(adapted(dogleg(1000)).scene);
     expect(sides(short).slice(0, 4)).toEqual([
       "side(flight 1, left)=open",
@@ -601,12 +601,18 @@ describe("the balustrade (card RM8.6)", () => {
       "side(flight 2, left)=flight",
       "side(flight 2, right)=open",
     ]);
+    // The flights meet at x 1500: a solid centred before that line is flight 1's, one past it flight 2's.
+    const lowers = ([x0, , , x1]: ReturnType<typeof extent>): boolean => x0 + x1 < 3_000_000;
     // Flight 1's right-hand rail runs only past the shorter flight's end (y 2500–3500).
     const rails = (short.nodes.find((n) => n.key === "L1/stair:s:rail") as MeshNode).shells.map((sh) => extent([sh]));
     // Between the two flights (x 1400–1600) and down past the landing (y > 1500): the flights' pieces.
     const between = rails.filter(([x0, , , x1, , z1]) => x0 >= 1_400_000 && x1 <= 1_600_000 && z1 > 1_500_000);
-    expect(between.length).toBeGreaterThan(0);
-    for (const [, , z0] of between) expect(z0).toBeGreaterThanOrEqual(2_500_000 - 50_000);
+    expect(between.filter(lowers).length).toBeGreaterThan(0);
+    for (const [, , z0] of between.filter(lowers)) expect(z0).toBeGreaterThanOrEqual(2_500_000 - 50_000);
+    // The shorter flight's own stand beside it, none past its head.
+    const above = between.filter((b) => !lowers(b));
+    expect(above.length).toBeGreaterThan(0);
+    for (const [, , , , , z1] of above) expect(z1).toBeLessThanOrEqual(2_500_000 + 30_000);
     // Review of PR #732, S1: second flights 1 mm shorter, 10 mm shorter and 1 mm longer than the
     // first leave a stretch shorter than a newel, which counts as covered: no stub of rail, no newel.
     for (const len2 of [1999, 1990, 2001]) {
@@ -620,7 +626,21 @@ describe("the balustrade (card RM8.6)", () => {
       const stubs = (m.nodes.find((n) => n.key === "L1/stair:s:rail") as MeshNode).shells
         .map((sh) => extent([sh]))
         .filter(([x0, , , x1, , z1]) => x0 >= 1_400_000 && x1 <= 1_600_000 && z1 > 1_500_000);
-      expect(stubs, String(len2)).toEqual([]);
+      expect(stubs.filter(lowers), String(len2)).toEqual([]);
+      // Flight 2, high over flight 1, has its balustrade there from its second tread to its head, and nothing more
+      // (card RM9.559): one handrail, a baluster a tread and the one newel, which holds the handrail's end.
+      const upper = stubs.filter((b) => !lowers(b));
+      const plan = upper.map(([x0, , z0, x1, , z1]) => [x1 - x0, z1 - z0]);
+      const handrail = upper.filter((_, k) => plan[k]?.[0] === 50_000 && (plan[k]?.[1] as number) > 1_000_000);
+      const newel = upper.filter((_, k) => plan[k]?.[0] === 60_000 && plan[k]?.[1] === 60_000);
+      const balusters = upper.filter((_, k) => plan[k]?.[0] === 30_000 && plan[k]?.[1] === 30_000);
+      expect([handrail.length, balusters.length, newel.length, upper.length], String(len2)).toEqual([1, 6, 1, 8]);
+      const [[, , , , top, end]] = handrail as [ReturnType<typeof extent>];
+      const [[, , n0, , post, n1]] = newel as [ReturnType<typeof extent>];
+      expect(end).toBeGreaterThan(n0);
+      expect(end).toBeLessThan(n1);
+      expect(n0 <= (1_500 + len2) * MM && n1 >= (1_500 + len2 - 1) * MM, String(len2)).toBe(true);
+      expect(top).toBeLessThan(post);
     }
     const long = buildMesh(adapted(dogleg(2400)).scene);
     expect(sides(long).slice(0, 4)).toEqual([
