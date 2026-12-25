@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The PDF draws what the SVG draws in three places where it did not (card RM9.535). A wall marked `status demolish`, its legend swatch and the positioning axes are dashed as in the SVG; they came out solid. A door or cased opening no longer has a box stroked round its doorway, as if the wall ran across it. A plan without `paper` whose page would pass 14,400 pt, the longest side a PDF reader opens, is shrunk whole to that limit; any smaller page keeps 1 mm to 1 pt.
+- The text plan (`-f txt`, `preview --ascii`) writes each room's own name, once, where the drawing writes it (card RM9.526). An L-shaped room took the name of the room in its notch, a room round another lost its name, and a floor with an arc edge had none. Names now stand on the drawing's own row and column, so most text plans move a name by a row or so.
 
 ## [1.77.0] - 2026-12-25
 

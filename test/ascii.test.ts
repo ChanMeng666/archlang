@@ -120,3 +120,111 @@ describe("ascii backend — degenerate scenes", () => {
     expect(out.trim()).toBe(""); // nothing to draw
   });
 });
+
+/**
+ * Card RM9.526: a room's name is the one the drawing gave that room, written where the drawing wrote it.
+ * It used to be the first name inside the room's bounding box, centred in that box, and a floor with an
+ * arc edge had none.
+ */
+describe("ascii backend — each room has its own name, at its own place (card RM9.526)", () => {
+  const render = (body: string, annotate = true): string =>
+    renderAscii(compile(`plan "P" {\n${body}\n}`, { annotate, noCache: true }).scene!);
+  const count = (txt: string, word: string): number => txt.split(word).length - 1;
+  /** Row and column of the first cell of `word`. */
+  const cell = (txt: string, word: string): [number, number] => {
+    const rows = txt.split("\n");
+    const row = rows.findIndex((l) => l.includes(word));
+    return [row, rows[row]?.indexOf(word) ?? -1];
+  };
+  const L = `  room id=bath at (3000,0) size 3000x3000 label "Bath"
+  room id=living polygon (0,0) (3000,0) (3000,3000) (6000,3000) (6000,6000) (0,6000) label "Living"`;
+
+  it.each([
+    ["an L-shaped room round another", L, ["Bath", "Living"]],
+    [
+      "a floor with an arc edge",
+      `  room id=apse polygon (0,0) (4000,0) arc (4000,4000) radius 2500 (0,4000) label "Apse"`,
+      ["Apse"],
+    ],
+    [
+      "a circular room beside another",
+      `  room id=d circle at (3000,3000) radius 3000 label "Drum"\n  room id=s at (6000,0) size 3000x6000 label "Side"`,
+      ["Drum", "Side"],
+    ],
+    [
+      "a room inside another, the outer written first",
+      `  room id=h at (0,0) size 9000x9000 label "Great hall"\n  room id=c at (3000,3000) size 3000x3000 label "Core"`,
+      ["Great hall", "Core"],
+    ],
+    [
+      "a room inside another, the inner written first",
+      `  room id=c at (3000,3000) size 3000x3000 label "Core"\n  room id=h at (0,0) size 9000x9000 label "Great hall"`,
+      ["Great hall", "Core"],
+    ],
+    [
+      "a floor in two parts on the row of its neighbour",
+      `  room id=p at (3000,0) size 3000x3000 label "Pod"
+  room id=r polygon (0,0) (3000,0) (3000,3000) (6000,3000) (6000,0) (9000,0) (9000,6000) (0,6000) label "Ring"`,
+      ["Pod", "Ring"],
+    ],
+  ])("%s: each name once, with and without annotate", (_, body, names) => {
+    const txt = render(body);
+    for (const name of names) expect(count(txt, name), name).toBe(1);
+    expect(render(body, false)).toBe(txt);
+  });
+
+  it("writes the L-shaped room's name on its own floor, under every quarter turn and mirror", () => {
+    for (const turn of ["", " rotate 90", " rotate 180", " rotate 270", " mirror x", " mirror y"]) {
+      const src = `plan "P" {\n  component c() {\n${L}\n  }\n  place c() as i at (0,0)${turn}\n}`;
+      const { scene, errors } = compile(src, { annotate: true, noCache: true });
+      expect(errors, turn).toEqual([]);
+      const txt = renderAscii(scene!);
+      expect([count(txt, "Bath"), count(txt, "Living")], turn).toEqual([1, 1]);
+    }
+  });
+
+  it("a name that does not fit is cut on its own floor, never over the neighbour", () => {
+    const txt = render(
+      `  room id=a at (0,0) size 9000x4000 label "Living"
+  room id=b at (9000,0) size 700x4000 label "Broom cupboard"
+  room id=c at (9700,0) size 5000x4000 label "Study"`,
+    );
+    expect(count(txt, "Living") + count(txt, "Study")).toBe(2);
+    expect(txt).toMatch(/Living +Bro +Study/);
+  });
+
+  it("a label pinned with `label … at` is written there", () => {
+    const [row, col] = cell(render(`  room id=a at (0,0) size 6000x4000 label "Bay" at (900,600)`), "Bay");
+    expect(row).toBeLessThan(5);
+    expect(col).toBeLessThan(20);
+  });
+
+  it("a label the drawing led off its floor comes back to it: there is no leader here", () => {
+    const { scene } = compile(`plan "P" {\n${L}\n}`, { annotate: true, noCache: true });
+    const led: Scene = {
+      ...scene!,
+      nodes: scene!.nodes.map((n) =>
+        n.elementId === "bath" && n.prim.t === "text" ? { ...n, prim: { ...n.prim, at: { x: 1500, y: 4500 } } } : n,
+      ),
+    };
+    const txt = renderAscii(led);
+    // Bath is the top right quarter: its floor starts at half the grid.
+    expect(cell(txt, "Bath")[1]).toBeGreaterThanOrEqual(40);
+    expect(count(txt, "Living")).toBe(1);
+  });
+
+  it("a room with no label keeps its id, on its own floor", () => {
+    const txt = render(
+      `  room id=slot polygon (0,0) (6000,0) (6000,6000) (4000,6000) (4000,2000) (0,2000)
+  room id=c at (0,2000) size 4000x4000 label "Study"`,
+    );
+    expect([count(txt, "slot"), count(txt, "Study")]).toEqual([1, 1]);
+  });
+
+  it("a Scene with no area figures (built by hand) still names each floor", () => {
+    const { scene } = compile(`plan "P" {\n${L}\n}`, { noCache: true });
+    const nodes = scene!.nodes.filter((n) => n.prim.t !== "text" || n.prim.weight !== undefined);
+    const txt = renderAscii({ ...scene!, nodes });
+    expect([count(txt, "Bath"), count(txt, "Living")]).toEqual([1, 1]);
+  });
+});

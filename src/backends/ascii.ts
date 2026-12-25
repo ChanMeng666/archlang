@@ -35,6 +35,7 @@
 import type { Point } from "../ast.js";
 import type { PathLoop, Scene, SceneNode, ScenePrim } from "../scene.js";
 import { arcFromPrimitive, arcPointAt, arcTessellate } from "../geometry/arc.js";
+import { polygonLabelPoint } from "../geometry/polygon.js";
 import { plainText } from "../text-safe.js";
 import { OUTDOOR_LAYERS } from "../elements/outdoor.js";
 
@@ -183,6 +184,82 @@ function polylinesOf(prim: ScenePrim): Array<{ pts: Point[]; closed: boolean }> 
       return []; // text contributes no wall linework
   }
 }
+
+type TextPrim = Extract<ScenePrim, { t: "text" }>;
+
+/** A room's floor, with the name and the area figure the drawing wrote for it. */
+interface RoomFloor {
+  node: SceneNode;
+  name?: TextPrim;
+  stamp?: TextPrim;
+}
+
+/**
+ * Every room's floor with its own label. A room draws one floor outline (a hatch over it is not one)
+ * and, on the `labels` pass, its name when it has one and then always its area figure, the one text
+ * with no `weight`. Under `annotate` the two are paired by `elementId`. Without it by order: rooms are
+ * drawn one after another, so the k-th figure ends the k-th room's label. A Scene whose figures do
+ * not match its floors (built by hand) gives each name to the first unnamed floor it stands on.
+ */
+function roomFloors(nodes: readonly SceneNode[], isGround: (n: SceneNode) => boolean): RoomFloor[] {
+  const rooms: RoomFloor[] = [];
+  const byId = new Map<string, RoomFloor>();
+  for (const node of nodes) {
+    if (node.layer !== "floor" || node.prim.t === "hatch" || isGround(node)) continue;
+    const room: RoomFloor = { node };
+    rooms.push(room);
+    if (node.elementId !== undefined) byId.set(node.elementId, room);
+  }
+  const unowned: Omit<RoomFloor, "node">[] = [];
+  let open: Omit<RoomFloor, "node"> | undefined;
+  for (const node of nodes) {
+    const { prim, elementId } = node;
+    if (node.layer !== "labels" || prim.t !== "text" || isGround(node)) continue;
+    const part: Omit<RoomFloor, "node"> = prim.weight === undefined ? { stamp: prim } : { name: prim };
+    if (elementId !== undefined) Object.assign(byId.get(elementId) ?? {}, part);
+    else if (part.name || !open) {
+      unowned.push(part);
+      open = part.name && part;
+    } else {
+      open.stamp = part.stamp;
+      open = undefined;
+    }
+  }
+  const inOrder = unowned.length === rooms.length && unowned.every((l) => l.stamp);
+  unowned.forEach((label, k) => {
+    const { name } = label;
+    const room = inOrder ? rooms[k] : name && rooms.find((r) => !r.name && floorChord(r.node.prim, name.at));
+    if (room) Object.assign(room, label);
+  });
+  return rooms;
+}
+
+/** The stretch of a floor, from its left edge to its right, that `p` stands in along its own row. */
+function floorChord(prim: ScenePrim, p: Point): [number, number] | undefined {
+  if (prim.t === "circle") {
+    const half = Math.sqrt(prim.r * prim.r - (p.y - prim.center.y) ** 2);
+    const [l, r] = [prim.center.x - half, prim.center.x + half];
+    return p.x >= l && p.x <= r ? [l, r] : undefined; // a row past the circle is NaN: neither
+  }
+  // The crossings nearest `p` on each side, and whether an odd number lie to its left (inside).
+  let [l, r, inside] = [-Infinity, Infinity, false];
+  for (const { pts } of polylinesOf(prim)) {
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [a, b] = [pts[i]!, pts[j]!];
+      if (a.y > p.y === b.y > p.y) continue;
+      const x = a.x + ((p.y - a.y) * (b.x - a.x)) / (b.y - a.y);
+      if (x <= p.x) {
+        inside = !inside;
+        if (x > l) l = x;
+      } else if (x < r) r = x;
+    }
+  }
+  return inside ? [l, r] : undefined;
+}
+
+/** A point on the floor from its shape: where the drawing would first put a label. */
+const floorPoint = (prim: ScenePrim): Point =>
+  prim.t === "circle" ? prim.center : polygonLabelPoint(polylinesOf(prim)[0]?.pts ?? []);
 
 /**
  * Render a {@link Scene} to a fixed-width ASCII floor plan (trailing newline).
@@ -360,48 +437,26 @@ export function renderAscii(scene: Scene, opts: AsciiOptions = {}): string {
 
   // ---- Pass 4: room labels (drawn LAST so they stay readable) ----
   //
-  // This pass identifies a room STRUCTURALLY — "a polygon on the `floor` pass" — and
-  // names it with the first weighted `labels` text whose anchor falls inside its box.
-  // Rooms are not the only thing on that pass: an `outdoor` ground surface puts a tint, a hatch and an edge there too, and a
-  // ground surface is emphatically not a room.
-  //
-  // Left alone, the damage was not subtle and not confined to the ground. A lawn drawn
-  // round a house is ONE polygon whose box contains the whole building, so it printed its
-  // own name three times (once per node) — and, worse, every ROOM's box contained the
-  // lawn's label anchor, so `Living` and `Kitchen` were both overwritten with `Garden`.
-  // An unlabelled surface fell through to its element id and stamped `gravel_7` on the
-  // drawing. So the ground is excluded from BOTH halves: it is not a room to be named,
-  // and its label is not a name a room may borrow.
-  const nameTexts = scene.nodes.filter(
-    (n): n is SceneNode & { prim: Extract<ScenePrim, { t: "text" }> } =>
-      n.layer === "labels" && n.prim.t === "text" && n.prim.weight !== undefined && !isGround(n),
-  );
-  for (const node of scene.nodes) {
-    // A room floor is a polygon (rect / polygon room) or a true `circle`
-    // (a circular room). Both reduce to the box the label is centred in.
-    if (node.layer !== "floor" || (node.prim.t !== "polygon" && node.prim.t !== "circle")) continue;
-    if (isGround(node)) continue;
-    const pts = pointsOf(node.prim);
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const p of pts) {
-      if (p.x < minX) minX = p.x;
-      if (p.y < minY) minY = p.y;
-      if (p.x > maxX) maxX = p.x;
-      if (p.y > maxY) maxY = p.y;
-    }
-    const name = nameTexts.find((t) => {
-      const at = t.prim.at;
-      return at.x >= minX && at.x <= maxX && at.y >= minY && at.y <= maxY;
-    })?.prim.value;
-    const label = name ?? node.elementId; // fall back to the room id (annotate)
+  // Each room's floor is paired with the label the drawing gave THAT room (`roomFloors`), and the name
+  // is written where the drawing wrote it. Never by a box: an L-shaped room's box holds the room in
+  // its notch, whose name it then took, and a lawn's box holds the whole house. The ground (an
+  // `outdoor` surface) rides both passes too, and is neither a room to be named nor a name to borrow.
+  for (const { node, name, stamp } of roomFloors(scene.nodes, isGround)) {
+    const label = name?.value ?? node.elementId; // fall back to the room id (annotate)
     if (!label) continue;
+    // The name's own point, or the area figure's where the room has no name. A label the drawing led
+    // off its floor has a leader there and none here, where it would name the neighbour it stands on:
+    // it goes back to its own floor.
+    let at = (name ?? stamp)?.at;
+    let chord = at && floorChord(node.prim, at);
+    if (!at || !chord) {
+      at = floorPoint(node.prim);
+      chord = floorChord(node.prim, at);
+      if (!chord) continue;
+    }
 
-    const c0 = colOf(minX);
-    const c1 = colOf(maxX);
-    const rowMid = Math.round((rowOf(minY) + rowOf(maxY)) / 2);
+    const c0 = colOf(chord[0]);
+    const c1 = colOf(chord[1]);
     const usable = c1 - c0 - 1; // keep a cell clear of each wall
     if (usable <= 0) continue;
     // One CELL per code point, and never a control character: a label reaches the
@@ -411,8 +466,9 @@ export function renderAscii(scene: Scene, opts: AsciiOptions = {}): string {
     // leave half a surrogate pair behind.
     const chars = Array.from(plainText(label, "?"));
     const text = chars.length > usable ? chars.slice(0, usable) : chars;
-    const start = Math.round((c0 + c1) / 2) - Math.floor(text.length / 2);
-    for (let i = 0; i < text.length; i++) plotOver(start + i, rowMid, text[i]!);
+    // Centred on its point, moved along the row only as far as keeps it on the floor.
+    const start = clamp(colOf(at.x) - Math.floor(text.length / 2), c0 + 1, c1 - text.length);
+    for (let i = 0; i < text.length; i++) plotOver(start + i, rowOf(at.y), text[i]!);
   }
 
   // rstrip each row (trailing spaces carry no information and bloat goldens).
