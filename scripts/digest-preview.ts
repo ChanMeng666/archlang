@@ -21,7 +21,9 @@
  * replaced and then fails or moves is listed as NOT RUN, for CI; its result says nothing about this tree.
  *
  * Zero work never reads as green: an `--only` that matches no file, a file that registers no test, an async
- * `describe` body (which the stand-in cannot await) or a file that fails to load is exit 2.
+ * `describe` body (which the stand-in cannot await) or a file that fails to load is exit 2. The one exception is a
+ * text-only change (below) that no selected test can read: nothing runs, the report says what was left out and why, and
+ * the exit is 0.
  *
  * It is a PREVIEW. A row this lists is a finding to explain (`docs/testing.md` § 3), never a re-pin. The
  * report is in file order and declaration order whatever `--jobs` is, so it is deterministic; only the

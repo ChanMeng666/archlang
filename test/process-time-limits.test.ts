@@ -214,18 +214,33 @@ const rootName = (n: ts.Expression): string | undefined => {
   return undefined;
 };
 
+/** The names `vitest` exports as this file calls them: `describe as suite` is still a `describe`. */
+function vitestNames(sf: ts.SourceFile): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const i of sf.statements) {
+    if (!ts.isImportDeclaration(i) || !ts.isStringLiteral(i.moduleSpecifier) || i.moduleSpecifier.text !== "vitest")
+      continue;
+    const b = i.importClause?.namedBindings;
+    if (b && ts.isNamedImports(b)) for (const e of b.elements) out.set(e.name.text, (e.propertyName ?? e.name).text);
+  }
+  return out;
+}
+const TEST_CALLS: Record<string, "test" | "suite"> = { it: "test", test: "test", describe: "suite", suite: "suite" };
+
 /** The names of the tests in a file that start a process and state no time limit. */
 function unlimited(sf: ts.SourceFile, s: Starters): string[] {
   if (s.names.size === 0 && s.namespaces.size === 0) return [];
   const out: string[] = [];
+  const names = vitestNames(sf);
   const visit = (n: ts.Node, limited: boolean): void => {
     let inner = limited;
     if (ts.isCallExpression(n)) {
       const root = rootName(n.expression);
+      const call = root === undefined ? undefined : TEST_CALLS[names.get(root) ?? root];
       const fn = n.arguments.findIndex(
         (a, i) => i > 0 && !ts.isStringLiteralLike(a) && !ts.isObjectLiteralExpression(a),
       );
-      if (fn > 0 && (root === "it" || root === "test" || root === "describe")) {
+      if (fn > 0 && call !== undefined) {
         const options = n.arguments.some(
           (a, i) =>
             i > 0 &&
@@ -234,7 +249,7 @@ function unlimited(sf: ts.SourceFile, s: Starters): string[] {
         );
         const has = limited || options || n.arguments.length > fn + 1;
         const body = n.arguments[fn] as ts.Expression;
-        if (root === "describe") inner = has;
+        if (call === "suite") inner = has;
         else if (!has && uses(body, s)) out.push((n.arguments[0] as ts.Expression).getText(sf));
       }
     }
@@ -303,6 +318,14 @@ describe("a test that starts a process states its time limit", () => {
     expect(of(`${HEAD}it.each([1, 2])("n %i", (n) => { sp("x"); });`)).toEqual(['"n %i"']);
     expect(of(`${HEAD}it.skipIf(x)("a", () => { sp("x"); });`)).toEqual(['"a"']);
     expect(of(`${HEAD}it("a", { retry: 0 }, () => { sp("x"); });`)).toEqual(['"a"']);
+  });
+
+  it("knows describe and it under another name, for the limit they give and the one they lack", () => {
+    const AS = `${HEAD}import { describe as suite, it as spec } from "vitest";\n`;
+    expect(of(`${AS}suite("d", () => { spec("a", () => { sp("x"); }); });`)).toEqual(['"a"']);
+    expect(of(`${AS}suite("d", { timeout: 9 }, () => { spec("a", () => { sp("x"); }); });`)).toEqual([]);
+    expect(of(`${AS}suite("d", () => { spec.each([1])("a", () => { sp("x"); }); }, 30_000);`)).toEqual([]);
+    expect(of(`${HEAD}import { it as test, vi as it } from "vitest";\nit("a", () => { sp("x"); });`)).toEqual([]);
   });
 
   it("takes a limit on the test, in its options, on a describe around it, or for the file", () => {

@@ -34,7 +34,7 @@
  *      `--max` caps exactly that list: the branch's own changed test files, the directory-scanning
  *      guards and the import-distance tests, together and in that order. The five `ALWAYS_GUARDS`
  *      run for every change. The other extras run beyond `--max`, each group under its own budget:
- *      scanners a changed `src/`, `scripts/`, `eval/`, `test/`, `packages/` or `.claude/` file wakes (`treeGuards`;
+ *      scanners a changed `src/`, `scripts/`, `eval/`, `test/`, `packages/`, `.claude/`, `playground/` or `editors/` file wakes (`treeGuards`;
  *      `TREE_MAX_FILES` at most: every one under 1 recorded second, then the others within 55), the tests named after a
  *      changed module (`namedTests`; at most 5 files and 50 recorded seconds), the tests the CLI manifest, a
  *      diagnostic text or lint rule, or a stair's reading wakes (`WAKE_RULES`; no cap), the text guards CI failed on in #848, each woken only by its own
@@ -44,7 +44,8 @@
  *      or renamed away too), both by a module they import; and, for a change under `src/`, the cheapest reachable tests
  *      that pin their output over the examples corpus (`corpusPins`; within `--pins` recorded seconds); and the
  *      tests whose expectations are written by hand, the snapshots and those named after a changed module that the
- *      rules above left out (`handTests`; within 60 recorded seconds). The ones that do not fit are named at the end.
+ *      rules above left out (`handTests`; within 60 recorded seconds, and besides them each changed module's nearest
+ *      named test and up to 15 seconds of those its name starts). The ones that do not fit are named at the end.
  *      All of it is in `scripts/gate-select.mjs`.
  * Every step runs whatever the ones before it did, and the end names each that failed: a moved pin in the first
  * test run no longer hides the related tests in the last (RM9.573). The exit code is the first failing step's.
@@ -57,7 +58,8 @@
  * are not covered; minutes, not seconds; card TR12), `--list` (print the plan, run nothing). Without
  * `--digests`, a change under `src/` prints the line that names it. One child process at a time.
  * `--only <test file>...` (repeatable) runs the named test files and nothing else, under the same lock and the same
- * tool check: to show that a new test is red without its fix, or to run a file the plan named and left out. It is
+ * tool check (vitest reads a path as a substring, so the other files it matches are excluded and the run is compared with
+ * its own report afterwards): to show that a new test is red without its fix, or to run a file the plan named and left out. It is
  * NOT the gate, so it says so and its last line is `check:quick --only EXIT=<code>`, never the gate's.
  * Every exit from the moment the script runs ends with `check:quick EXIT=<code>`
  * after all it printed, a thrown error's trace included (`EXIT=1`). A run killed by a signal (Ctrl+C, a
@@ -68,9 +70,9 @@ import { biomeSteps } from "./biome-steps.mjs";
 import { capLine, capsOf } from "./byte-caps.mjs";
 import { distNote, distState } from "./dist-fresh.mjs";
 import { holdDist } from "./dist-lock.mjs";
-import { existsSync, writeSync } from "node:fs";
-import { availableParallelism } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeSync } from "node:fs";
+import { availableParallelism, tmpdir } from "node:os";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   alwaysGuards,
@@ -194,7 +196,34 @@ if (ONLY) {
     process.exit(2);
   }
   refuseWrongTools();
-  const status = await runStep(lockDist(), vitestStep("only the files you named", [...new Set(named)]));
+  const want = [...new Set(named)].sort();
+  const report = mkdtempSync(join(tmpdir(), "check-quick-only-"));
+  const out = join(report, "report.json");
+  const step = vitestStep("only the files you named", want);
+  // vitest runs every file whose path CONTAINS an argument, letter case aside: `test/roof.test.ts` is also in
+  // `packages/archlang-3d/test/roof.test.ts`.
+  const over = lines(git("ls-files", "--cached", "--others", "--exclude-standard")).filter(
+    (f) => isTest(f) && !want.includes(f) && want.some((w) => f.toLowerCase().includes(w.toLowerCase())),
+  );
+  step.args.push(...over.map((f) => `--exclude=${f}`), "--reporter=default", "--reporter=json");
+  step.args.push(`--outputFile.json=${process.platform === "win32" ? `"${out}"` : out}`);
+  let status = await runStep(lockDist(), step);
+  let ran = null;
+  try {
+    ran = JSON.parse(readFileSync(out, "utf8"))
+      .testResults.map((r) => relative(ROOT, r.name).replaceAll("\\", "/"))
+      .sort();
+  } catch {}
+  rmSync(report, { recursive: true, force: true });
+  if (ran === null || ran.join() !== want.join()) {
+    const extra = (ran ?? []).filter((f) => !want.includes(f));
+    const missing = want.filter((f) => !ran?.includes(f));
+    console.error(
+      `\n✗ check:quick --only: ${ran === null ? "vitest left no report of what it ran" : "the files that ran are not the files you named"}` +
+        `${extra.length > 0 ? `; ran unasked: ${extra.join(", ")}` : ""}${ran !== null && missing.length > 0 ? `; did not run: ${missing.join(", ")}` : ""}.`,
+    );
+    status = status || 1;
+  }
   console.log(
     `\ncheck:quick --only: ${status === 0 ? "passed" : "FAILED"}. This is NOT the gate: nothing but the named files ran. ` +
       "Run `npm run check:quick` before you push.",
@@ -379,7 +408,7 @@ if (!flag("--no-tests")) {
     unrunNote =
       `NOT run, ${unrun.length} more test${unrun.length === 1 ? "" : "s"} with hand-written expectations that this change reaches (${HAND_SECS}s budget). ` +
       "CI runs them; `npm run check:quick -- --only <file>...` runs the ones you may have moved:\n" +
-      unrun.map((g) => `    - ${g.file}`).join("\n");
+      unrun.map((g) => `    - ${g.file}${g.pinned ? " (npm run digest:preview runs it too)" : ""}`).join("\n");
   }
   if (woken.length > 0) {
     guardNotes.push(

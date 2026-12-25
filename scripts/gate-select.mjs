@@ -112,7 +112,7 @@ export function scanningGuards(ROOT, dirs, files, scanned = SCANNED_DIRS, durati
 }
 
 // ---- the source-tree scanners ----------------------------------------------------------------
-// A guard that lists a SOURCE folder (`src/`, `scripts/`, `eval/`, `test/`, `packages/`, `.claude/`) and asserts over every
+// A guard that lists a SOURCE folder (`TREE_ROOTS`) and asserts over every
 // file it finds: no CLI spawn, no escaper chain, the provenance walk. No import reaches it from the file that
 // broke it, and a folder this wide cannot join `SCANNED_DIRS` (a test that lists `test/fixtures` is not one).
 // They run in addition to the `--max` cap, up to `TREE_MAX_FILES` (a safety ceiling with room for the
@@ -122,7 +122,11 @@ export function scanningGuards(ROOT, dirs, files, scanned = SCANNED_DIRS, durati
 // scanner by tenths of a second; free of the budget, that can no longer cut one. The budget covers the
 // costliest set of 1-s-and-over scanners the test-time table's 15 s used to pick, collect included, times 1.3
 // (`BUDGET_PICKS` below, checked at every table refresh).
-export const TREE_ROOTS = ["src", "scripts", "eval", "test", "packages", ".claude"];
+export const TREE_ROOTS = ["src", "scripts", "eval", "test", "packages", ".claude", "playground", "editors"];
+/** Roots added after the caps were set (RM9.573): they rank no scanner lower, and one only they wake comes last. */
+const LATE_ROOTS = ["playground", "editors"];
+/** Roots a scanner may list by a folder below them (`playground/test`): it wakes for a change in that folder. */
+const BY_SUBFOLDER = ["src", ...LATE_ROOTS];
 export const TREE_MAX_FILES = 36;
 export const TREE_FREE_SECS = 1;
 export const TREE_MAX_SECS = 55;
@@ -140,7 +144,7 @@ const DIR_ARG = /\b(?:readdirSync|readdir|opendirSync|globSync|walk|codesInSourc
 const DIR_PATH =
   /\b(?:join|resolve|resolvePath)\(\s*(?:(?:[\w.]+|fileURLToPath\(new URL\([^()]*\)\))\s*,\s*)?(?:["']\.\.?["']\s*,\s*)*["']([^"'\s]+)["'](?:\s*,\s*["']([\w-]+)["'])?\s*\)/g;
 
-/** A directory being listed. A walk under src/ only sees changes in that subtree. */
+/** A directory being listed. A walk below a `BY_SUBFOLDER` root only sees changes in that subtree. */
 export function listedTrees(text, changed = []) {
   const roots = new Set();
   if (!LISTS_A_TREE.test(text)) return roots;
@@ -151,8 +155,10 @@ export function listedTrees(text, changed = []) {
   const addDir = (dir) => {
     const path = dir.replace(/^(?:\.\.?\/)+/, "").replace(/\/$/, "");
     if (TREE_ROOTS.includes(path)) roots.add(path);
-    else if (path.startsWith("src/") && !path.includes(".") && changed.some((f) => touchesTree(path, f)))
-      roots.add("src");
+    else if (!path.includes(".") && changed.some((f) => touchesTree(path, f))) {
+      const root = path.split("/")[0];
+      if (BY_SUBFOLDER.includes(root)) roots.add(root);
+    }
   };
   if (LISTS_A_DIR.test(code)) {
     for (const m of code.matchAll(DIR_ARG)) addDir(m[1]);
@@ -233,13 +239,16 @@ export function treeGuards(
       found.push({
         file: t,
         roots,
-        breadth: scanned.size,
+        breadth: [...scanned].filter((r) => !LATE_ROOTS.includes(r)).length,
+        late: roots.every((r) => LATE_ROOTS.includes(r)),
         why: `scans ${roots.map((r) => `${r}/`).join(" and ")}`,
         secs: durations[t] ?? UNKNOWN_SCAN_SECS,
       });
     }
   }
-  found.sort((a, b) => a.breadth - b.breadth || a.secs - b.secs || (a.file < b.file ? -1 : 1));
+  found.sort(
+    (a, b) => Number(a.late) - Number(b.late) || a.breadth - b.breadth || a.secs - b.secs || (a.file < b.file ? -1 : 1),
+  );
   const free = found.filter((g) => g.secs < TREE_FREE_SECS).slice(0, maxFiles);
   const taken = new Set(free);
   let spent = 0;
@@ -574,6 +583,14 @@ export function wokenTests(changed, files, rules = WAKE_RULES) {
  * the dearest test named exactly after a module that a change of one module should run (`fixable-codes`, 51.3 s).
  */
 export const HAND_SECS = 60;
+/**
+ * The recorded seconds of its own tests each changed module takes, whatever the other modules took: its nearest
+ * named test at any cost, then those its name starts, cheapest first. Without it, one change of 306 files left
+ * `impact-renumbered` to CI (2026-12-25); there 15 s runs it and adds about 350 recorded seconds in all.
+ */
+export const OWN_SECS = 15;
+/** A name more tests than this import (`compile`, `lint`) is a family: its users are counted, not listed. */
+export const CALLERS_MAX = 60;
 const SNAPSHOT_MATCHER = /\.to(?:Match(?:Inline|File)?|ThrowErrorMatching(?:Inline)?)Snapshot\(/;
 const HEX64 = /\b[0-9a-f]{64}\b/;
 
@@ -609,7 +626,7 @@ const NAMES_PROFILE = /\bprofile\b\s*[:,}]/;
 
 /**
  * The tests whose expected values someone wrote by hand and a change can redden without the rules above seeing it.
- * One queue per reason, and the queues take turns, so no module starves another:
+ * One queue per reason, and the queues take turns; each module's own tests run besides, so no module starves another:
  *   - per changed module, the tests that open it by its path (`scripts/smoke.mjs`, cut into pieces as text) or that
  *     are named after it. `namedTests` leaves out a stem that is short (`door`), plural in the test (`doors`) or
  *     shared by a family (`lint`, `roof`), and takes five files for the whole change set, so a change of several
@@ -618,8 +635,10 @@ const NAMES_PROFILE = /\bprofile\b\s*[:,}]/;
  *   - the vitest snapshots a source change reaches;
  *   - for a change under `src/`, the module-boundary tests: a new import reddens them from any distance;
  *   - for the lint entry or its profile table, the tests that lint under a profile by name.
- * A test that itself holds a 64-hex pin is left to `digest:preview`, unless its name starts with the module's.
- * Each is `{ file, why, secs }`.
+ *   - after all of those, the tests that import a changed module's export by its name (`impact`), unless more than
+ *     `CALLERS_MAX` do.
+ * Each is `{ file, why, secs }`. `own`: it runs whatever the budget is (`OWN_SECS`). `pinned`: it holds a 64-hex pin
+ * and its name does not start with the module's, so `digest:preview` runs it and the gate only names it.
  */
 export function handTests(ROOT, changed, files, related, durations = readDurations(ROOT)) {
   const modules = changed.filter((f) => CODE.test(f) && !isTest(f) && !TEST_DIRS.test(f));
@@ -634,21 +653,33 @@ export function handTests(ROOT, changed, files, related, durations = readDuratio
   }
   const queueOf = (list, why) =>
     list
-      .sort((a, b) => a.rank - b.rank || a.secs - b.secs || (a.file < b.file ? -1 : 1))
-      .map((t) => ({ file: t.file, why: t.why ?? why, secs: t.secs }));
+      .map((t) => ({ ...t, pinned: t.hex && t.rank !== 0 && t.rank !== 1 }))
+      .sort((a, b) => a.pinned - b.pinned || a.rank - b.rank || a.secs - b.secs || (a.file < b.file ? -1 : 1))
+      .map((t) => ({ file: t.file, why: t.why ?? why, secs: t.secs, rank: t.rank, pinned: t.pinned }));
+  // Rank 4: beside the names, so a pinned one of these is only named.
   const matching = (keep, why) =>
     queueOf(
-      tests.filter((t) => !t.hex && keep(t)).map((t) => ({ ...t, rank: 0 })),
+      tests.filter(keep).map((t) => ({ ...t, rank: 4 })),
       why,
     );
+  const own = new Set();
   const queues = modules.map((f) => {
-    const stem = posix.basename(f).replace(/\.[^.]+$/, "");
-    const hits = tests.flatMap((t) => {
-      if (t.opens.has(f) && !t.hex) return [{ ...t, rank: 0, why: `opens ${f}` }];
-      const rank = GENERIC_STEMS.has(stem) || !reach.has(t.file) ? 3 : stemRank(t.file, stem);
-      return rank < (t.hex ? 2 : 3) ? [{ ...t, rank }] : [];
+    const stem = posix.basename(f).replace(/(?:\.d)?\.[^.]+$/, "");
+    const home = /^(?:packages\/[^/]+|playground|editors\/vscode)\//.exec(f)?.[0] ?? "";
+    const named = tests.flatMap((t) => {
+      if (GENERIC_STEMS.has(stem)) return [];
+      // The module's own test counts without an import: a script's test may start it as a process.
+      const rank = reach.has(t.file) || t.file === `${home}test/${stem}.test.ts` ? stemRank(t.file, stem) : 3;
+      return rank < 3 ? [{ ...t, rank }] : [];
     });
-    return queueOf(hits, `named after ${f}`);
+    const queue = queueOf(named, `named after ${f}`);
+    let spent = 0;
+    for (const [i, t] of queue.entries()) {
+      if (i > 0 && (t.pinned || t.rank > 1 || spent + t.secs > OWN_SECS)) break;
+      spent += t.secs;
+      own.add(t.file);
+    }
+    return [...matching((t) => t.opens.has(f), `opens ${f}`), ...queue].sort((a, b) => a.pinned - b.pinned);
   });
   queues.push(matching((t) => reach.has(t.file) && SNAPSHOT_MATCHER.test(t.text), "a snapshot the change reaches"));
   if (modules.some((f) => f.startsWith("src/")))
@@ -656,16 +687,61 @@ export function handTests(ROOT, changed, files, related, durations = readDuratio
   const lint = modules.find((f) => LINT_PROFILE.test(f));
   if (lint)
     queues.push(matching((t) => reach.has(t.file) && NAMES_PROFILE.test(t.text), `lints under a profile (${lint})`));
-  const out = [];
-  const seen = new Set();
-  for (let i = 0; queues.some((q) => i < q.length); i++) {
-    for (const q of queues) {
-      if (i >= q.length || seen.has(q[i].file)) continue;
-      seen.add(q[i].file);
-      out.push(q[i]);
-    }
-  }
+  const out = new Map();
+  const add = (t) => {
+    // A test one queue only names and another would run is one to run.
+    const had = out.get(t.file);
+    if (had === undefined)
+      out.set(t.file, { file: t.file, why: t.why, secs: t.secs, own: own.has(t.file), pinned: t.pinned });
+    else if (!t.pinned) had.pinned = false;
+  };
+  for (let i = 0; queues.some((q) => i < q.length); i++) for (const q of queues) if (i < q.length) add(q[i]);
+  for (const c of callers(
+    ROOT,
+    modules,
+    tests.filter((t) => reach.has(t.file)),
+  ))
+    if (c.tests.length <= CALLERS_MAX)
+      for (const t of c.tests) add({ ...t, why: `calls ${c.name} (${c.file})`, pinned: t.hex });
+  return [...out.values()];
+}
+
+/** The names a module declares and exports (a re-export belongs to the module it comes from). */
+function exportedNames(text) {
+  const out = new Set();
+  for (const m of text.matchAll(/^export\s+(?:async\s+)?(?:function\s*\*?|const|let|class)\s+([\w$]+)/gm))
+    out.add(m[1]);
+  for (const m of text.matchAll(/^export\s*\{([^}]*)\}(?!\s*from)/gm))
+    for (const p of m[1].split(","))
+      if (p.trim() !== "")
+        out.add(
+          p
+            .trim()
+            .split(/\s+as\s+/)
+            .at(-1),
+        );
   return out;
+}
+const NAMED_IMPORT = /\bimport\s+(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s*from\s*["'](?:\.|archlang|@chanmeng666\/)/g;
+/** Of `tests` (`{ file, text }`), those that import each export of `modules` by its name: `{ file, name, tests }`. */
+function callers(ROOT, modules, tests) {
+  const users = new Map();
+  for (const t of tests) {
+    const names = new Set();
+    for (const m of t.text.matchAll(NAMED_IMPORT))
+      for (const p of m[1].split(",")) names.add(p.trim().split(/\s+as\s+/)[0]);
+    for (const n of names) users.set(n, [...(users.get(n) ?? []), t]);
+  }
+  return modules.flatMap((file) => {
+    if (!existsSync(join(ROOT, file))) return [];
+    return [...exportedNames(readFileSync(join(ROOT, file), "utf8"))]
+      .filter((name) => users.has(name))
+      .map((name) => ({
+        file,
+        name,
+        tests: users.get(name).sort((a, b) => a.secs - b.secs || (a.file < b.file ? -1 : 1)),
+      }));
+  });
 }
 
 // ---- corpus pins ------------------------------------------------------------------------------
@@ -853,8 +929,8 @@ export const FIRST_SECS = 1.5;
  *   - beyond `max`: the always-run and triggered text guards, the tests `WAKE_RULES` wakes, named tests, tree
  *     scanners and corpus pins. Each rule has its own budget so a full scanner list leaves room for corpus pins.
  * A test `WAKE_RULES` wakes is only ever added: it leaves every other pick in place, and lengthens the gate.
- * Last, the hand-written expectations (`handTests`) within `handSecs`, which displace nothing either; those that do
- * not fit are `unrun`, for `check:quick` to name.
+ * Last, the hand-written expectations (`handTests`), which displace nothing either: each changed module's own tests
+ * first of all (`OWN_SECS`), the others within `handSecs`. Those that do not fit are `unrun`, for `check:quick` to name.
  * Returns `{ own, authored, woken, guards, guardPick, extras, picked, first, total, unrun }`; each extra is
  * `{ file, why, rule }`; `first` is the cheap whole-tree and text guards, which `check:quick` runs before the rest.
  */
@@ -916,7 +992,8 @@ export function planTests({
   let handSpent = 0;
   for (const g of handTests(ROOT, changed, candidates, nearest, durations)) {
     if (held.has(g.file)) continue;
-    if (handSpent + g.secs > handSecs) unrun.push(g);
+    if (g.own) addExtras("handTests", [g]);
+    else if (g.pinned || handSpent + g.secs > handSecs) unrun.push(g);
     else {
       handSpent += g.secs;
       addExtras("handTests", [g]);

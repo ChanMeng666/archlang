@@ -549,6 +549,12 @@ describe("digest:preview leaves out only what a change cannot move (RM9.573)", (
       "readFileSync(`docs/${name}`);",
       `import { spawnSync } from "node:child_process"; spawnSync("x");`,
       `const ext = "md";`,
+      // However an ending is spelled, and a module only the run names.
+      `const keep = /\\.[cm]?[jt]s$/;`,
+      `const keep = new RegExp("\\\\.[cm]?[jt]s$");`,
+      `await import(url("src/x.ts"));`,
+      "await import(`./${name}.js`);",
+      `const at = "./x.js"; await import(at);`,
     ])
       expect(reads(code), code).toBe(true);
     for (const code of [
@@ -557,8 +563,12 @@ describe("digest:preview leaves out only what a change cannot move (RM9.573)", (
       `vi.mock("../src/mesh/slab.js", () => ({}));`,
       `throw new Error("see docs/testing.md and src/lint.ts");`,
       `readFileSync("packages/archlang-3d/test/fixtures/roofs/set-back.arch");`,
+      `await import("vitest");`,
+      `const PACKAGE = "@fontsource/noto"; await import(PACKAGE);`,
+      `const plan = /\\.arch$/; const any = /\\w+/;`,
     ])
       expect(reads(code), code).toBe(false);
+    expect(reads(`export const f = (m) => import(m);`, "src/a.ts"), "the core too").toBe(true);
     // The core only opens files in its CLI.
     expect(reads(`export const page = "docs/x.md";`, "src/a.ts")).toBe(false);
     expect(reads(`import { readFileSync } from "node:fs"; readFileSync("../spec.llm.md");`, "src/cli/a.ts")).toBe(true);
@@ -577,6 +587,108 @@ describe("digest:preview leaves out only what a change cannot move (RM9.573)", (
     ])
       expect(readers.has(f), f).toBe(true);
     expect(readers.size).toBeLessThan(all.length / 2);
+  }, 60_000);
+
+  /** A repository of its own, with one commit of `files` on `main`. */
+  const repo = (files: Record<string, string>) => {
+    const dir = mkdtempSync(join(tmpdir(), "digest-proof-"));
+    const put = (f: string, text: string) => {
+      mkdirSync(dirname(join(dir, f)), { recursive: true });
+      writeFileSync(join(dir, f), text);
+    };
+    const git = (...a: string[]) =>
+      execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...a], {
+        cwd: dir,
+        stdio: "pipe",
+      });
+    for (const [f, text] of Object.entries(files)) put(f, text);
+    git("init", "-q", "-b", "main");
+    git("add", "-A");
+    git("commit", "-q", "-m", "base");
+    return { dir, put, git, done: () => rmSync(dir, { recursive: true, force: true }) };
+  };
+
+  it.each(["src/codec.d.mts", "src/codec.d.ts", "src/codec.d.cts"])(
+    "a word in the comment of %s proves nothing, and nothing throws",
+    (file) => {
+      const r = repo({ [file]: "/** One. */\nexport declare const X: 1;\n" });
+      try {
+        r.put(file, "/** Two. */\nexport declare const X: 1;\n");
+        expect(unmoved(r.dir, [], "main")).toEqual({ proven: false, why: `${file}: a declaration file` });
+      } finally {
+        r.done();
+      }
+    },
+    30_000,
+  );
+
+  it("a nested checkout, which git lists as a folder, proves nothing", () => {
+    const r = repo({ "src/a.ts": "export const a = 1;\n" });
+    try {
+      r.put("nested/x/a.txt", "a\n");
+      execFileSync("git", ["init", "-q"], { cwd: join(r.dir, "nested", "x"), stdio: "pipe" });
+      execFileSync(
+        "git",
+        [
+          "-c",
+          "user.name=t",
+          "-c",
+          "user.email=t@t",
+          "-c",
+          "commit.gpgsign=false",
+          "commit",
+          "-q",
+          "--allow-empty",
+          "-m",
+          "x",
+        ],
+        { cwd: join(r.dir, "nested", "x"), stdio: "pipe" },
+      );
+      expect(unmoved(r.dir, [], "main")).toEqual({ proven: false, why: "nested/x/: not a file" });
+    } finally {
+      r.done();
+    }
+  }, 30_000);
+
+  it("whatever throws while proving runs everything", () => {
+    const r = repo({ "src/a.ts": "export const a = 1; // one\n" });
+    try {
+      r.put("src/a.ts", "export const a = 1; // two\n");
+      expect(unmoved(r.dir, [], "main")).toMatchObject({ proven: true });
+      const why = (unmoved(r.dir, ["test/gone.test.ts"], "main") as { why: string }).why;
+      expect(why).toMatch(/^the proof failed \(.*gone\.test\.ts/);
+    } finally {
+      r.done();
+    }
+  }, 30_000);
+
+  it("loads TypeScript only for a proof that needs it", () => {
+    const r = repo({ "src/a.ts": "export const a = 1; // one\n", "plan.arch": "a\n" });
+    try {
+      const { resolve: find } = createRequire(import.meta.url);
+      const probe = () =>
+        execFileSync(
+          process.execPath,
+          [
+            "--import",
+            pathToFileURL(find("tsx")).href,
+            "--input-type=module",
+            "-e",
+            `import { createRequire } from "node:module";\n` +
+              `const { unmoved } = await import(${JSON.stringify(pathToFileURL(join(ROOT, "scripts/digest-preview/unmoved.ts")).href)});\n` +
+              `const { proven } = unmoved(${JSON.stringify(r.dir)}, [], "main");\n` +
+              `const { cache } = createRequire(${JSON.stringify(import.meta.url)});\n` +
+              `console.log(proven, ${JSON.stringify(find("typescript"))} in cache);`,
+          ],
+          { cwd: ROOT, encoding: "utf8" },
+        ).trim();
+      r.put("src/a.ts", "export const a = 1; // two\n");
+      expect(probe()).toBe("true true");
+      r.put("plan.arch", "b\n");
+      expect(probe()).toBe("false false");
+    } finally {
+      r.done();
+    }
   }, 60_000);
 
   it("end to end: a comment leaves out all but the reader, a value runs all, --all and --only run what they say", () => {
