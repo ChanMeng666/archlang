@@ -31,10 +31,29 @@ export function topicNames(table: SpecTopicTable): string[] {
   return table.sections.flatMap(([t]) => (t === ELEMENTS_TOPIC ? [t, ...table.elements] : [t]));
 }
 
+/** A statement's typed signature as a topic carries it (card AF18). */
+export interface TopicSignature {
+  forms: readonly SignatureForm[];
+  /** The clauses after the placement come in any order; false: every clause comes in the order listed. */
+  any_order: boolean;
+  /** The topics of the statements its clauses can name; one a written clause names must be in the plan. */
+  refers_to: readonly string[];
+  /** What `<pos>` stands for, where another statement's line says it. */
+  position?: string;
+  /** The topics of the other statements its notes speak of (a `stair`: the `level` and the `void` above). */
+  related: readonly string[];
+  /** Catalogued codes it can raise, sorted; not every one. */
+  codes: readonly string[];
+  /** One of those codes, its summary, a snippet that raises it and the snippet corrected. */
+  example: { code: string; message: string; wrong: string; right: string };
+}
+
 /** One topic: its name and its text, exactly as the page has it (an element line without the fence). */
 export interface SpecTopic {
   topic: string;
   text: string;
+  /** The statement's typed signature, where the topic has one (`lookupReference` adds it; a cut of the page has none). */
+  signature?: TopicSignature;
 }
 
 /** One clause of a statement's form. */

@@ -28,9 +28,9 @@ import { ERROR_CATALOG } from "./error-catalog.js";
 import { closest } from "./expr.js";
 import {
   MAX_REFERENCE_TOPICS,
-  type SignatureForm,
   type SpecTopic,
   type SpecTopicTable,
+  type TopicSignature,
   servedTopicText,
   splitSpecTopics,
   topicNames,
@@ -39,7 +39,7 @@ import { SPEC_SIGNATURES } from "./spec-signatures.js";
 import { CODE_TOPICS, SPEC_ELEMENT_TOPICS, SPEC_SECTION_TOPICS } from "./spec-topics.js";
 
 export { MAX_REFERENCE_TOPICS };
-export type { SignatureForm, SignatureParam, SpecTopic, SpecTopicTable } from "./spec-slice.js";
+export type { SignatureForm, SignatureParam, SpecTopic, SpecTopicTable, TopicSignature } from "./spec-slice.js";
 
 /** The generated table. */
 export const SPEC_TOPIC_TABLE: SpecTopicTable = { sections: SPEC_SECTION_TOPICS, elements: SPEC_ELEMENT_TOPICS };
@@ -56,31 +56,9 @@ export interface UnknownTopic {
   did_you_mean?: string;
 }
 
-/** A statement's typed signature as a topic carries it (card AF18). */
-export interface TopicSignature {
-  forms: readonly SignatureForm[];
-  /** The clauses after the placement come in any order; false: every clause comes in the order listed. */
-  any_order: boolean;
-  /** The topics of the statements its clauses can name; one a written clause names must be in the plan. */
-  refers_to: readonly string[];
-  /** What `<pos>` stands for, where another statement's line says it. */
-  position?: string;
-  /** The topics of the other statements its notes speak of (a `stair`: the `level` and the `void` above). */
-  related: readonly string[];
-  /** Catalogued codes it can raise, sorted; not every one. */
-  codes: readonly string[];
-  /** One of those codes, its summary, a snippet that raises it and the snippet corrected. */
-  example: { code: string; message: string; wrong: string; right: string };
-}
-
-/** A topic as a request returns it: its text on the page, and the typed signature where it has one. */
-export interface ReferenceTopic extends SpecTopic {
-  signature?: TopicSignature;
-}
-
 /** The answer to a topic request: the topics' texts, or why none were given. */
 export type ReferenceLookup =
-  | { ok: true; topics: ReferenceTopic[] }
+  | { ok: true; topics: SpecTopic[] }
   | {
       ok: false;
       /**

@@ -568,7 +568,6 @@ export {
 } from "./spec-reference.js";
 export type {
   ReferenceLookup,
-  ReferenceTopic,
   SignatureForm,
   SignatureParam,
   SpecTopic,
