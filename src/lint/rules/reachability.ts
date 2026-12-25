@@ -28,9 +28,11 @@ import {
   wetRoomsOnlyViaBedroom,
 } from "../../analyze.js";
 import { opensOntoNoFloor } from "../../analyze/connectors.js";
+import { edgeNames } from "../../analyze/door-pairs.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import type { LintContext, LintRule } from "../context.js";
 import { capFirst } from "../../naming.js";
+import { missedDoorHints } from "../missed-doors.js";
 import { hasWayIn } from "./per-room.js";
 
 export const reachability: LintRule = {
@@ -74,7 +76,7 @@ export const reachability: LintRule = {
           const what = e.kind === "opening" ? "opening" : "door";
           const wall = e.hostWallId ? ` in wall "${e.hostWallId}"` : "";
           return (
-            `Its ${what} "${e.doorId}"${wall} opens onto no room: there is no floor behind it, and the wall is ` +
+            `Its ${what} ${edgeNames(e, (n) => `"${n}"`)}${wall} opens onto no room: there is no floor behind it, and the wall is ` +
             `\`${e.hostCategory}\`, not \`exterior\`, so it joins nothing. If it leads outside ` +
             `(onto a balcony, a deck or the ground), make that wall \`exterior\`; otherwise draw the room it opens into.`
           );
@@ -88,7 +90,7 @@ export const reachability: LintRule = {
       // every other storey): its exterior doors open onto balconies, which are ways THROUGH (out
       // of one room and in at another), not ways in from the street (PS0.3).
       // Walked through, each balcony is its own node: a room opening only onto one balcony is not
-      // reached from a room opening onto another (RM1.3b, `separateBalconies`).
+      // reached from a room opening onto another (RM1.3b, `storeyWalkDigraph`).
       // Walked from the outside, a door over a lower storey's footprint that is no way in (RM9.10,
       // `BuildingContext.roofDoors`) is no start: nothing is reached through it.
       const exterior = arrivals.length === 0;
@@ -131,6 +133,7 @@ export const reachability: LintRule = {
             ...at(r),
             message: `${capFirst(nameOf(r, "room"))} can't be reached from the entrance.`,
             hints: [
+              ...missedDoorHints(ctx, r.id),
               ...deadEndHints(r.id),
               "Add a door or cased `opening` linking it (directly or through a hall) to a space that reaches the entrance.",
             ],

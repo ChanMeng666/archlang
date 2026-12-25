@@ -35,19 +35,20 @@ function controlBytes(file: string, text: string): string[] {
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: a control character in a path is what this rule finds
 const ILLEGAL_CHAR = /[<>:"|?*\\\x00-\x1f]/;
-/** A device name, alone or before any extension (`nul`, `NUL.txt`, `com1.tar.gz`). */
-const DEVICE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
+/** A device name, alone or before any extension (`nul`, `NUL.txt`, `com1.tar.gz`), spaces before the dot included (`con .md`). */
+const DEVICE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9]|conin\$|conout\$) *(\.|$)/i;
 
 /**
  * `path: why` for every path component Windows cannot create (a character from `< > : " | ? * \`
  * or a control character, a trailing dot or space, a reserved device name with or without an
- * extension), and for every two paths, or directories, that differ only by case.
+ * extension), and for every two names, files or directories alike, that differ only by case.
  */
 function unportablePaths(paths: string[]): string[] {
   const hits: string[] = [];
   const seen = new Map<string, string>();
   const clash = (name: string) => {
-    const key = name.toLowerCase();
+    // Without the slash: on Windows a file and a directory share one namespace.
+    const key = name.toLowerCase().replace(/\/$/, "");
     const first = seen.get(key);
     if (first === undefined) seen.set(key, name);
     else if (first !== name) hits.push(`${name}: differs only by case from ${first}`);
@@ -113,6 +114,11 @@ describe("every tracked path checks out on Windows", () => {
       "prn/x.md",
       "docs/com1",
       "docs/LPT9.txt",
+      "docs/con .md",
+      "docs/NUL  .tar.gz",
+      "aux .d/x.md",
+      "docs/CONIN$",
+      "docs/conout$.txt",
     ];
     for (const p of bad) expect(unportablePaths([p]), JSON.stringify(p)).toHaveLength(1);
     expect(
@@ -123,6 +129,9 @@ describe("every tracked path checks out on Windows", () => {
         "docs/nul-test.md",
         "docs/.claude",
         "a b.md",
+        "docs/con man.md",
+        "docs/conin.md",
+        "docs/conin$x.md",
       ]),
     ).toEqual([]);
   });
@@ -133,6 +142,12 @@ describe("every tracked path checks out on Windows", () => {
     ]);
     expect(unportablePaths(["Docs/a.md", "docs/b.md"])).toEqual(["docs/: differs only by case from Docs/"]);
     expect(unportablePaths(["docs/a.md", "docs/b.md", "docs/a.md"])).toEqual([]);
+  });
+
+  it("positive control: a file and a directory that differ only by case clash, in either order", () => {
+    expect(unportablePaths(["Readme", "readme/x.md"])).toEqual(["readme/: differs only by case from Readme"]);
+    expect(unportablePaths(["docs/A/x.md", "docs/a"])).toEqual(["docs/a: differs only by case from docs/A/"]);
+    expect(unportablePaths(["Readme.md", "readme/x.md", "docs/readme/x.md"])).toEqual([]);
   });
 
   it("no tracked path is illegal on Windows or clashes by case", () => {

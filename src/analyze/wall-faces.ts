@@ -63,6 +63,7 @@ import {
   roomRegion,
   splitCurves,
 } from "./net-area.js";
+import { maxOf, minOf } from "../many.js";
 
 /**
  * The most wall segments a storey may have for its faces to be computed. The joinery splits
@@ -199,10 +200,10 @@ export function wallContacts(walls: readonly RWall[], limit: number): number {
       const h = s.thickness / 2;
       const pts = s.arc ? arcExtremes(s.arc) : [s.a, s.b];
       boxes.push({
-        minX: Math.min(...pts.map((p) => p.x)) - h,
-        minY: Math.min(...pts.map((p) => p.y)) - h,
-        maxX: Math.max(...pts.map((p) => p.x)) + h,
-        maxY: Math.max(...pts.map((p) => p.y)) + h,
+        minX: minOf(pts.map((p) => p.x)) - h,
+        minY: minOf(pts.map((p) => p.y)) - h,
+        maxX: maxOf(pts.map((p) => p.x)) + h,
+        maxY: maxOf(pts.map((p) => p.y)) + h,
       });
     }
   let n = 0;
@@ -423,6 +424,17 @@ export function wallFaces(
   return { outline, faces, solid, faceAt, loopsNear, budget, work };
 }
 
+/** Each cover element's extent, once: every face of a storey is held against every element of its cover. */
+const EXTENTS = new WeakMap<FaceRoom, GridBox>();
+const extentOf = (r: FaceRoom): GridBox => {
+  let box = EXTENTS.get(r);
+  if (!box) {
+    box = roomExtent(r);
+    EXTENTS.set(r, box);
+  }
+  return box;
+};
+
 /** What {@link faceCover} measures for one face. */
 export interface FaceCover {
   /** The face's floor area (mm²). */
@@ -477,8 +489,10 @@ export function faceCover(
   if (!(f.area > 0)) return null;
   const regions: Array<{ k: number; reg: RoomRegion }> = [];
   rooms.forEach((r, k) => {
+    // The region's own box, read before the region is built: most of a storey's rooms are nowhere near one face.
+    if (!boxesMeet(extentOf(r), f.box, 0)) return;
     const reg = roomRegion(r);
-    if (!(reg.gross > 0 && boxesMeet(reg.box, f.box, 0))) return;
+    if (!(reg.gross > 0)) return;
     if (r.except?.length) {
       const cuts = r.except.map((poly) => roomRegion({ at: r.at, size: r.size, poly }));
       const inside = reg.inside;

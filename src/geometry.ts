@@ -540,13 +540,18 @@ export function nearestWallNote<T extends WallLike & { span?: { start: number; e
   return { span: best.span, message: `nearest ${wallPhraseOf(best)} is here` };
 }
 
+/** How far (mm) from the line of a wall this thick a point still lies on it. An opening written at a
+ *  point is asked it of its HOST, the nearest wall: past it `W_DOOR_OFF_WALL` and its kin report the
+ *  opening, within it the joinery cuts that wall for it (`openingCut`). */
+export const onWallReach = (thickness: number): number => thickness / 2 + Math.max(thickness, 1);
+
 /**
  * Single-pass host lookup: the nearest wall segment AND whether the point lies
- * on some wall, computed in one scan (distPointToSegment evaluated once per
+ * on that segment's wall, computed in one scan (distPointToSegment evaluated once per
  * segment). Byte-identical to calling {@link hostSegmentForWalls} and
  * {@link isOnSomeWall} separately — the nearest uses the same first-wins
- * `dist < best` rule; `onWall` is an order-independent OR of the per-wall
- * tolerance test. This halves the per-opening scan cost (the benchmark's
+ * `dist < best` rule; `onWall` holds the winner to its own wall's
+ * {@link onWallReach}, never to a thicker wall further off, which is not the one cut. This halves the per-opening scan cost (the benchmark's
  * dominant stage) without changing output.
  */
 export function hostInfoForWalls(
@@ -559,14 +564,14 @@ export function hostInfoForWalls(
   let bestDist = Infinity;
   let onWall = false;
   for (const w of candidates) {
-    const tol = w.thickness / 2 + Math.max(w.thickness, 1);
+    const reach = onWallReach(w.thickness);
     for (const s of segmentsOfWall(w)) {
       const dist = distPointToWallSegment(at, s);
       if (dist < bestDist) {
         bestDist = dist;
         host = s;
+        onWall = dist <= reach;
       }
-      if (!onWall && dist <= tol) onWall = true;
     }
   }
   return { host, onWall };
@@ -628,7 +633,7 @@ export class WallGrid {
     const segs: SegEntry[] = [];
     let index = 0;
     for (const w of walls) {
-      const tol = w.thickness / 2 + Math.max(w.thickness, 1);
+      const tol = onWallReach(w.thickness);
       if (tol > maxTol) maxTol = tol;
       for (const seg of segmentsOfWall(w)) {
         const bb = segBox(seg);
@@ -698,8 +703,8 @@ export class WallGrid {
       if (d < bestDist) {
         bestDist = d;
         host = e.seg;
+        onWall = d <= e.tol;
       }
-      if (!onWall && d <= e.tol) onWall = true;
     }
     return { host, onWall };
   }
@@ -807,21 +812,25 @@ export function projectToWallFace(
     }
   }
   if (!best) return null;
-  if (bestDist > best.thickness / 2 + Math.max(best.thickness, 1)) return null;
+  if (bestDist > onWallReach(best.thickness)) return null;
   // Signed distance from p to the segment's line, measured along u.
   const along = (best.a.x - p.x) * u.x + (best.a.y - p.y) * u.y;
   const half = best.thickness / 2;
   return { at: add(p, mul(u, mode === "faces" ? along + half : along - half)), seg: best };
 }
 
-/** Whether a point lies within tolerance of some wall (filtered by ref if given). */
+/** Whether a point lies within tolerance of the wall nearest to it (filtered by ref if given). */
 export function isOnSomeWall(walls: WallLike[], at: Point, ref?: string): boolean {
   const candidates = ref ? walls.filter((w) => w.id === ref || w.category === ref) : walls;
+  let nearest = Infinity;
+  let reach = 0;
   for (const w of candidates) {
-    const tol = w.thickness / 2 + Math.max(w.thickness, 1);
     for (const s of segmentsOfWall(w)) {
-      if (distPointToWallSegment(at, s) <= tol) return true;
+      const d = distPointToWallSegment(at, s);
+      if (d >= nearest) continue;
+      nearest = d;
+      reach = onWallReach(w.thickness);
     }
   }
-  return false;
+  return nearest <= reach;
 }

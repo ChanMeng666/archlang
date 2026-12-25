@@ -161,6 +161,10 @@
  * Past the count the lines' reports are dropped for the storey with a `chain-line-budget` note, and
  * every other report stands.
  *
+ * The words of a finding cost no more than what found it: a door is named once, reading every room, and
+ * doors × rooms is within the (label, swing) pairs. The room a figure stands in is looked up on a count of
+ * its own ({@link roomFinder}); past it the figure is reported without that room.
+ *
  * The title check is closed form: one comparison per title row.
  */
 
@@ -370,6 +374,49 @@ function drawnStorey(ctx: LintContext): DrawnStorey | null {
   }
   drawnByRun.set(ctx, out);
   return out;
+}
+
+/** Each room's label as an overprint names it: the first name drawn for it, else its first text.
+ *
+ *  @internal Exported for the test that holds it against a scan of the labels. */
+export function labelTexts(
+  labels: readonly { room: RRoom; prim: { value: string }; isName: boolean }[],
+): Map<RRoom, string> {
+  const out = new Map<RRoom, string>();
+  for (const l of labels) if (l.isName && !out.has(l.room)) out.set(l.room, l.prim.value);
+  for (const l of labels) if (!out.has(l.room)) out.set(l.room, l.prim.value);
+  return out;
+}
+
+/**
+ * The first of `rooms` whose floor holds a point, or `undefined`. Counted: one unit per room a lookup may
+ * read, and one per vertex of a floor whose box holds the point, each before it is read. A lookup that would
+ * pass `cap`, over all the lookups made, answers `undefined`.
+ *
+ * @internal Exported for the test that holds it against a scan of the rooms.
+ */
+export function roomFinder(rooms: readonly RRoom[], cap = MAX_ANNOTATION_WORK): (p: Point) => RRoom | undefined {
+  let boxes: Box[] | undefined;
+  let work = 0;
+  return (p) => {
+    work += rooms.length;
+    if (work > cap) return undefined;
+    boxes ??= rooms.map((r) => {
+      const box = emptyBox();
+      for (const v of roomRing(r)) grow(box, v);
+      return box;
+    });
+    for (let i = 0; i < rooms.length; i++) {
+      const box = boxes[i]!;
+      // A box only narrows the floors read, so it stands clear of the floor test's own slack.
+      if (p.x < box.minX - 1 || p.x > box.maxX + 1 || p.y < box.minY - 1 || p.y > box.maxY + 1) continue;
+      const room = rooms[i]!;
+      work += room.poly?.length ?? 4;
+      if (work > cap) return undefined;
+      if (pointInRoomBox(p, roomBox(room))) return room;
+    }
+    return undefined;
+  };
 }
 
 export const annotationOverlap: LintRule = {
@@ -667,13 +714,25 @@ export const annotationOverlap: LintRule = {
       e.parts.set(under, found);
     };
     /** A room's label as an overprint names it: its name as drawn, or its area figure when it has none. */
-    const labelText = (room: RRoom): string =>
-      (labels.find((l) => l.room === room && l.isName) ?? labels.find((l) => l.room === room))!.prim.value;
+    const textOf = labelTexts(labels);
+    const labelText = (room: RRoom): string => textOf.get(room)!;
+    /** A door's words, once a door however many labels stand in its swing: they read every room of the storey.
+     *  Paid for already: every room prints a figure and every door has a swing, so doors × rooms is within the
+     *  (label, swing) pairs counted first. */
+    const doorWords = new Map<RDoor, string>();
+    const doorName = (d: RDoor): string => {
+      let words = doorWords.get(d);
+      if (words === undefined) {
+        words = openingName(ctx, d);
+        doorWords.set(d, words);
+      }
+      return words;
+    };
     for (const l of labels) {
       for (const s of syms) {
         if (!over(l.symbol, s.shapes, s.box)) continue;
         const e = hitOn(l);
-        if (!e.hits.includes(s.el)) e.hits.push(s.el);
+        if (!e.parts.has(s.el)) e.hits.push(s.el);
         mark(e, s.el, l);
         // The piece's own label, read only now that the text is over the piece.
         for (const fl of pieceLabels.get(s.el.id) ?? []) {
@@ -694,6 +753,8 @@ export const annotationOverlap: LintRule = {
     // its floor is `W_ROOM_LABEL_OUTSIDE`'s report, whatever it landed on.
     const fabric: { l: (typeof labels)[number]; doors: RDoor[]; wall: boolean; outside: boolean }[] = [];
     for (const l of labels) {
+      // Past the count nothing measured here is reported, so nothing more is measured.
+      if (fabricWork > MAX_ANNOTATION_WORK) break;
       if (l.room.labelAt && !pointInRoomFloor(l.room.labelAt, l.room)) continue;
       const doors = swings.filter((s) => overSwing(l.ink, s)).map((s) => s.door);
       const wall = overWall(l.ink);
@@ -704,11 +765,13 @@ export const annotationOverlap: LintRule = {
     else
       for (const f of fabric) {
         const e = hitOn(f.l);
-        for (const d of f.doors) if (!e.doors.includes(d)) e.doors.push(d);
+        for (const d of f.doors) {
+          if (!e.parts.has(d)) e.doors.push(d);
+          mark(e, d, f.l);
+        }
         e.wall ||= f.wall;
         e.outside ||= f.outside;
         if (f.l.isName) e.nameTight ||= f.wall || f.outside;
-        for (const d of f.doors) mark(e, d, f.l);
         if (f.wall) mark(e, "wall", f.l);
         if (f.outside) mark(e, "floor-edge", f.l);
       }
@@ -803,7 +866,7 @@ export const annotationOverlap: LintRule = {
       const things = listOf([
         ...e.hits.map(symbolWord),
         ...(e.wall ? ["a wall"] : []),
-        ...e.doors.map((d) => `the swing of ${openingName(ctx, d)}`),
+        ...e.doors.map((d) => `the swing of ${doorName(d)}`),
         ...e.leaders.map((r) => `the leader of ${ctx.nameOf(r)}`),
       ]);
       const printed = things === "" ? "" : `${both ? "are" : "is"} printed over ${things}`;
@@ -863,9 +926,10 @@ export const annotationOverlap: LintRule = {
     }
 
     const setting = `\`dims auto ${ir.autoDims ?? "all"}\``;
+    const roomAt = roomFinder(rooms);
     for (const nb of perNumber) {
       const kind = callOutKind(nb.dm);
-      const floor = rooms.find((r) => pointInRoomBox(nb.at, roomBox(r)));
+      const floor = roomAt(nb.at);
       // Where the pieces under it are: the room the number stands in, said only of pieces. A label
       // names its own room (its name, or "of" the room), and a figure beside a wall can stand in the
       // room next to the label it covers (AL6). After the whole list when every label under it is

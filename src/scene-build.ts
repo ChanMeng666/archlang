@@ -36,6 +36,7 @@ import {
   type Scene,
   type SceneNode,
   type ScenePart,
+  type ScenePrim,
   type SceneSheet,
 } from "./scene.js";
 import type { Bounds, Vec, WallSegment } from "./geometry.js";
@@ -127,12 +128,18 @@ import type { Theme } from "./theme.js";
 /** Deterministic mm formatter for computed label text (round 2dp, strip zeros, no -0). */
 import { fmt2 as fmtMm } from "./num-format.js";
 import { PLAIN_SHEET_TEXT, sheetText } from "./sheet-text.js";
+import { pushAll, spliceAll } from "./many.js";
 
 /** Drawing bounds: each element contributes points via its registry `bounds`, and `lotLine`
  *  is the lot line this page draws ({@link drawnLotLine}). */
 function planBounds(ir: ResolvedPlan, lotLine: readonly Point[] | undefined, registry: Registry): Bounds {
   return drawingBounds(ir.elements, lotLine, registry);
 }
+
+/** What {@link isUnderlayPiece} elements draw, by primitive. */
+const underlaid = new WeakSet<ScenePrim>();
+/** Whether `prim` was drawn by an {@link isUnderlay} fixture: a rug, which a label may stand on as a sofa does. */
+export const drawnUnderlay = (prim: ScenePrim): boolean => underlaid.has(prim);
 
 const isUnderlayPiece = (el: ResolvedPlan["elements"][number]): boolean =>
   el.kind === "furniture" && isUnderlay((el as RFurniture).category);
@@ -1450,6 +1457,7 @@ export function drawScene(
     // to before. Purely metadata — never read by geometry/describe/lint. Walls are
     // unioned across statements, so their per-node span is ambiguous → left unset.
     const rendered = def.render(el, ctxFor(el.kind));
+    if (isUnderlayPiece(el)) for (const n of rendered) underlaid.add(n.prim);
     if (opts.annotate) {
       const span = (el as { span?: SceneNode["span"] }).span;
       const named = elementLabelOf(el);
@@ -1470,8 +1478,9 @@ export function drawScene(
       // control rather than being one.
       const primary = primaried.has(el.id) ? -1 : rendered.findIndex((n) => n.prim.t !== "text");
       if (primary >= 0) primaried.add(el.id);
-      nodes.push(
-        ...rendered.map((n, i) => ({
+      pushAll(
+        nodes,
+        rendered.map((n, i) => ({
           ...n,
           elementId: el.id,
           elementKind: el.kind,
@@ -1618,7 +1627,7 @@ export function drawScene(
   // push themselves further out). `layoutChrome` below then sees both bands, so the page
   // grows to contain the bubbles. No `axes` block → nothing emitted, output unchanged.
   if (ir.axes && ir.axes.length > 0) {
-    nodes.push(...axesNodes(ir.axes, b, sizes, theme, dimReach(b, nodes, ["dims"])));
+    pushAll(nodes, axesNodes(ir.axes, b, sizes, theme, dimReach(b, nodes, ["dims"])));
   }
 
   // The lot line, after the axes so the two datum conventions read in a stable order, and
@@ -1627,15 +1636,16 @@ export function drawScene(
   // line's box as an obstacle over every label on the page. Nothing is emitted for a plan with
   // no `boundary`, so every existing drawing is byte-identical; on a multi-storey plan only the
   // pages `drawnLotLine` names draw it (the storeys with ground, else the lowest).
-  if (lotLine) nodes.push(...siteBoundaryNodes(lotLine, theme, sizes));
+  if (lotLine) pushAll(nodes, siteBoundaryNodes(lotLine, theme, sizes));
 
   // `schedule openings` — a tag beside every door and window (`opening-schedule.ts`), placed
   // from each opening's own wall. Before the label pass, so a room name moves off a tag
   // rather than sitting on it — except a name pinned with `label … at`, which never moves,
   // so the tags keep off it instead. Nothing is emitted without the opt-in.
   if (ir.openingSchedule)
-    nodes.push(
-      ...openingTagNodes(
+    pushAll(
+      nodes,
+      openingTagNodes(
         ir.elements,
         theme,
         sizes,
@@ -1705,8 +1715,8 @@ export function drawScene(
         for (const pushed of dimDef.render(dm, dimCtx)) redrawn.push(pushed);
         entries.push({ el: dm, from: at, to: from + redrawn.length });
       }
-      nodes.splice(from, to - from, ...redrawn);
-      autoDims.splice(firstFigure, autoDims.length - firstFigure, ...entries);
+      spliceAll(nodes, from, to - from, redrawn);
+      spliceAll(autoDims, firstFigure, autoDims.length - firstFigure, entries);
       unplacedThickness = placed.unplaced;
     }
   }
@@ -1861,7 +1871,8 @@ export function drawScene(
   }
 
   // The annotation passes are done: the drawing goes back where its footprint stood (card ARC-W1).
-  for (const { from, drawn } of drawnBack) nodes.splice(from, drawn.length, ...drawn);
+  // Node for node, in place: a splice per opening would move every node after it each time.
+  for (const { from, drawn } of drawnBack) for (const [i, node] of drawn.entries()) nodes[from + i] = node;
 
   // Opt-in diagnostic overlays (ADR 0008): appended AFTER all nodes and after chrome
   // layout, so the default Scene (no overlays) is byte-identical and the overlay never

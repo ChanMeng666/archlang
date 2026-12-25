@@ -20,6 +20,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import {
+  aliases,
   digestFiles,
   EXCLUDED,
   pinsOf,
@@ -60,7 +61,27 @@ describe("digest:preview selection", () => {
     expect(via("test/glyph-dispatch-table.test.ts")).toContain("test/tables/glyph-dispatch.json");
   });
 
-  it("every file under test/ holding a 64-hex literal is selected, reached by a selected file, or excluded by name", () => {
+  it("holds the 3D package's pins, in its own test files and in its pins.ts (RM9.512)", () => {
+    const pkg = "packages/archlang-3d/test";
+    for (const f of ["glb", "mesh", "drawing", "section", "replay", "roof-storeys"])
+      expect(selected).toContain(`${pkg}/${f}.test.ts`);
+    expect(selection.find((s) => s.file === `${pkg}/glb.test.ts`)?.via).toContain(`${pkg}/pins.ts`);
+  });
+
+  it("reads the core from its source by vitest's own alias table, never from dist/", () => {
+    const table = aliases(ROOT);
+    expect(table["@chanmeng666/archlang"]).toBe(join(ROOT, "src", "index.ts"));
+    expect(table["archlang/share"]).toBe(join(ROOT, "src", "share.ts"));
+    for (const [name, file] of Object.entries(table)) {
+      expect(existsSync(file), name).toBe(true);
+      expect(file.includes("dist"), name).toBe(false);
+    }
+    // Every row of the config, whatever its spelling: a row the pattern misses would silently read dist/.
+    const rows = readFileSync(join(ROOT, "vitest.config.ts"), "utf8").match(/resolve\(__dirname,/g) ?? [];
+    expect(Object.keys(table)).toHaveLength(rows.length);
+  });
+
+  it("every file under a test root holding a 64-hex literal is selected, reached by a selected file, or excluded by name", () => {
     const reached = new Set(selection.flatMap((s) => [s.file, ...s.via]));
     expect([...tree.holders].filter((h) => !reached.has(h) && !(h in EXCLUDED))).toEqual([]);
   });
@@ -307,6 +328,39 @@ describe("digest:preview stand-in: a moved pin is recorded, every other failure 
     expect(String(out.error)).toMatch(/not to be/);
   });
 
+  it("a body that steers a replaced module says so; a hook that resets it, or an untouched one, does not", async () => {
+    const steer = shim.vi.hoisted(() => ({ on: false }));
+    expect((await run(() => shim.expect(HEX_A).toBe(HEX_A))).needsModule).toBeUndefined();
+    const steered = await run(() => {
+      steer.on = true;
+      shim.expect(HEX_B).toBe(HEX_A);
+    });
+    expect(steered.needsModule).toBe(true);
+    expect((await run(() => void shim.vi.mocked(steer))).needsModule).toBe(true);
+    shim.takeTests();
+    shim.describe("d", () => {
+      shim.afterEach(() => {
+        steer.on = false;
+      });
+      shim.it("t", () => {});
+    });
+    const [t] = shim.takeTests();
+    expect((await shim.runTest(t!)).needsModule).toBeUndefined();
+  });
+
+  it("spies on an object and puts it back; a module's exports cannot be spied on", async () => {
+    const o = { f: (n: number) => n + 1 };
+    const real = o.f;
+    const spy = shim.vi.spyOn(o as unknown as Record<string, unknown>, "f").mockImplementation(() => 9);
+    expect(o.f(1)).toBe(9);
+    expect(spy.mock.calls).toEqual([[1]]);
+    spy.mockRestore();
+    expect(o.f).toBe(real);
+    const out = await run(() => void shim.vi.spyOn(shim as unknown as Record<string, unknown>, "suite"));
+    expect(String(out.error)).toMatch(/cannot replace/);
+    expect(out.needsModule).toBe(true);
+  });
+
   it("names an .each case as vitest does, and nests describe titles with ' > '", () => {
     shim.takeTests();
     shim.describe("law", () => {
@@ -377,6 +431,33 @@ describe("digest:preview end to end on a synthetic tree", () => {
     expect(report.moved[0].now).toBe(sha256("x"));
     expect(report.failed.map((f: { test: string }) => f.test)).toEqual(["law > lost", "law > relation"]);
     expect(report.failed[1].message).toMatch(/law failed/);
+  }, 60_000);
+
+  it("runs a 3D package test: the core by its alias, a moved row reported, a steered mock left to CI", () => {
+    const pkg = join(dir, "packages", "archlang-3d", "test");
+    mkdirSync(pkg, { recursive: true });
+    mkdirSync(join(dir, "src"));
+    writeFileSync(join(dir, "src", "index.ts"), `export const word: string = "x";\n`);
+    writeFileSync(
+      join(dir, "vitest.config.ts"),
+      `      "@chanmeng666/archlang": resolve(__dirname, "src/index.ts"),\n`,
+    );
+    writeFileSync(
+      join(pkg, "solid.test.ts"),
+      `import { createHash } from "node:crypto";\nimport { word } from "@chanmeng666/archlang";\n` +
+        `import { describe, expect, it, vi } from "vitest";\n` +
+        `const sha = (s: string) => createHash("sha" + "256").update(s).digest("hex");\nconst PIN = "${zero}";\n` +
+        `const steer = vi.hoisted(() => ({ on: false }));\nvi.mock("../src/x.js", () => ({}));\n` +
+        `describe("solid", { timeout: 9 }, () => {\n  it("moved", () => { expect(sha(word)).toBe(PIN); });\n` +
+        `  it("steered", () => { steer.on = true; expect(sha("y")).toBe(PIN); });\n});\n`,
+    );
+    const { status, report } = preview("--only", "solid");
+    expect(status).toBe(1);
+    expect(report.moved.map((m: { test: string; now: string }) => [m.test, m.now])).toEqual([
+      ["solid > moved", sha256("x")],
+    ]);
+    expect(report.failed).toEqual([]);
+    expect(report.notRun).toEqual([{ file: "packages/archlang-3d/test/solid.test.ts", test: "solid > steered" }]);
   }, 60_000);
 
   it("a clean tree is exit 0", () => {

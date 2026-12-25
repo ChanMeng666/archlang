@@ -19,6 +19,7 @@ import { type BBox, rectOverlapAmounts } from "../geometry/rect.js";
 import type { RColumn, RDoor, RFurniture, ROpening, RRoom, RWall } from "../ir.js";
 import { hasColumnBox } from "../plugin-shape.js";
 import { DEFAULT_BODY_RADIUS_MM, navExtent } from "./nav-grid.js";
+import { pushAll } from "../many.js";
 
 /** A part of a column that no wall holds. A column cut by a wall can have several. */
 export interface ColumnPart {
@@ -158,7 +159,7 @@ export function columnParts(
       const open: BBox[] = [];
       for (const i of nearDoorway(reach)) {
         pay(2 * rest.length);
-        for (const r of rest) open.push(...shared(r, doorways[i]!));
+        for (const r of rest) pushAll(open, shared(r, doorways[i]!));
         rest = rest.flatMap((r) => without(r, doorways[i]!));
         if (rest.length === 0) break;
       }

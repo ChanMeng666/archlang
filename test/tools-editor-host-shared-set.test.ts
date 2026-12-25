@@ -135,7 +135,7 @@ suite("what a lock protects", () => {
     const clear = openGrant(roomy, { scope: sharedScope, protect: ["bed2_set.bed"], choose: true }).propose([
       { file: SETS, old: " clear front 600", new: "" },
     ]);
-    expect(clear.lock.ok).toBe(true);
+    expect(clear.lock.ok).toBe(false);
     expect(clear).toMatchObject({ answer: "refused", reasons: [{ code: "lock-changed", ids: ["bed2_set.bed"] }] });
   }, 30_000);
 

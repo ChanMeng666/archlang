@@ -76,6 +76,7 @@ import { lex } from "../src/lexer.js";
 import { parse } from "../src/parser.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import type { World } from "../src/world.js";
+import { WRAPPED_WALL_CLAUSE, WRAPPED_WALL_SLIP } from "./tables/wrapped-wall-plans.js";
 import {
   archFilesUnder,
   astDigest,
@@ -252,7 +253,7 @@ const BASELINE: [string, string, string][] = [
     "examples/museum-wing.arch",
   ],
   [
-    "6ba8e1e8ad2ef611284a39f7948f23ec877b64d7281c7b5a52c7032eef3c6820", // net room stamps and basis note (was 4acccb8e)
+    "c351a53ad16aae5c3d0031b7e9a559b710494da6f63de63d2e7314a86d14d479", // RM1.3c: museum-wings' two main leaves are one doorway (was 6ba8e1e8). net room stamps and basis note (was 4acccb8e)
     "5138c8eb05d19204ef65fa34ac995bd1e465d387b82a5bb77c9023a383fd5cd8",
     "examples/museum-wings.arch",
   ],
@@ -949,6 +950,74 @@ suite("clause order: a word that begins a statement stays one", () => {
     expect((read.plan!.body.find((s) => s.kind === "door") as { wall?: string }).wall).toBe("exterior");
     // Without the plugin the word is unknown, so the line is a `wall` statement with a slip in it.
     expect((parse(src).plan!.body.find((s) => s.kind === "door") as { wall?: string }).wall).toBeUndefined();
+  });
+
+  it("fixtures: a wrapped `wall <id>` clause is the clause, a slipped `wall` statement there is not (RM9.189)", () => {
+    expect(compile(WRAPPED_WALL_CLAUSE).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const hosted = parse(WRAPPED_WALL_CLAUSE).plan!.body.filter((s) => /^(door|window|opening|roof)$/.test(s.kind));
+    expect(hosted.map((s) => [s.kind, (s as { wall?: string }).wall])).toEqual([
+      ["door", "shell"],
+      ["door", "shell"],
+      ["window", "shell"],
+      ["opening", "shell"],
+      ["roof", "shell"],
+    ]);
+    // Before RM9.167 the door took `partition` as its wall and `thicknes` was an unknown statement.
+    expect(errorsAt(WRAPPED_WALL_SLIP)).toEqual(['E_PARSE: Expected "thickness" but found "thicknes" @ thicknes']);
+    const door = parse(WRAPPED_WALL_SLIP).plan!.body.find((s) => s.kind === "door") as { wall?: string };
+    expect(door.wall).toBeUndefined();
+  });
+
+  it("a plugin whose keyword is `thickness` begins a statement, but never after `wall <name>` (RM9.189)", () => {
+    const def = (contextual: boolean) =>
+      registerElement({
+        kind: "gauge",
+        keyword: "thickness",
+        ...(contextual ? { contextual: (ctx: ParseCtx) => ctx.peek(1).type === "number" } : {}),
+        parse(ctx: ParseCtx) {
+          const kw = ctx.eatKeyword("thickness");
+          ctx.parseExpr();
+          return { kind: "gauge", id: "", line: kw.line } as never;
+        },
+        idPrefix: () => "gauge",
+        // Never reached: the test only parses.
+        resolve: () => ({}) as never,
+        bounds: () => [],
+        render: () => [],
+      });
+    for (const contextual of [false, true]) {
+      const registry = createRegistry([def(contextual)]);
+      const read = (body: string) => {
+        const { plan: ast, diagnostics } = parse(plan(body), registry);
+        const door = ast!.body.find((s) => s.kind === "door") as { wall?: string };
+        return { kinds: ast!.body.map((s) => s.kind), wall: door.wall, errors: diagnostics.map((d) => d.message) };
+      };
+      const door = "door at (2000,0) width 900";
+      // Where no `wall <name>` stands right before it, it is the plugin's statement.
+      for (const [body, wall] of [
+        [`${door}\n  thickness 5`, undefined],
+        [`${door}\n    wall exterior\n  id = 1\n  thickness 5`, "exterior"],
+        [`${door}\n    wall exterior hinge left\n  thickness 5`, "exterior"],
+      ] as const) {
+        const got = read(body);
+        expect(got.kinds.slice(-1), body).toEqual(["gauge"]);
+        expect(got.wall, body).toBe(wall);
+      }
+      // `wall <name> thickness <expr>` is the wall statement's own shape, plugin or not.
+      const stmt = `${door}\n    wall exterior thickness 100 { (0,2000) (4000,2000) }`;
+      const got = read(stmt);
+      expect(got.errors).toEqual([]);
+      expect(got.kinds.slice(-2)).toEqual(["door", "wall"]);
+      expect(got.wall).toBeUndefined();
+      // Cut short, it is that wall's own error, never the plugin's element: with `thickness` on the
+      // next line too, since a statement's words may wrap.
+      for (const cutShort of ["wall exterior thickness 5", "wall exterior\n  thickness 5"]) {
+        const cut = read(`${door}\n    ${cutShort}`);
+        expect(cut.kinds, cutShort).not.toContain("gauge");
+        expect(cut.wall, cutShort).toBeUndefined();
+        expect(cut.errors, cutShort).toHaveLength(1);
+      }
+    }
   });
 
   it("every word an opening or a roof reads after its `wall <id>` keeps a wrapped clause the clause", () => {

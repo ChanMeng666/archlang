@@ -211,7 +211,7 @@ const OVERLAY_FLAG: ManifestFlag = {
   flag: "--overlay",
   arg: "<circulation|headroom|woflv>[,…]",
   description:
-    "draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); an unknown name is a usage error; default output is unchanged",
+    "draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT, and the ridge of a gable roof, lining or not, layer A-ROOF), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); an unknown name is a usage error; default output is unchanged",
 };
 const ERROR_SVG_FLAG: ManifestFlag = {
   flag: "--error-svg",
@@ -376,7 +376,7 @@ const CONTEXT_LEVEL_FLAG: ManifestFlag = /* @__PURE__ */ pure(() => ({
 const CONTEXT_FOR_FLAG: ManifestFlag = /* @__PURE__ */ pure(() => ({
   flag: "--for",
   arg: "<topic,…>",
-  description: `print only these parts of the spec (at most ${MAX_REFERENCE_TOPICS}, comma-separated): a section (${SPEC_SECTION_TOPICS.map(([t]) => t).join(", ")}) or one Elements line by its keyword (door, furniture, …); an unknown name lists every topic and the nearest spelling`,
+  description: `print only these parts of the spec (at most ${MAX_REFERENCE_TOPICS}, comma-separated): a section (${SPEC_SECTION_TOPICS.map(([t]) => t).join(", ")}) or one Elements line by its keyword (door, furniture, …), with its typed signature for openings, furniture, stairs and storeys; an unknown name lists every topic and the nearest spelling`,
 }));
 
 /**
@@ -1234,7 +1234,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       },
       {
         cmd: "archlang context --for door,furniture",
-        note: "just the door and furniture lines of the spec, when a plan needs them and the starter does not say",
+        note: "just the door and furniture lines of the spec, each with its clauses, codes and an error corrected",
       },
     ],
   },

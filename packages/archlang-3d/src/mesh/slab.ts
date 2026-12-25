@@ -589,7 +589,7 @@ export function crossingCount(
  * {@link SNAP_UM} of the straight line, as a point rounded to the micrometre on a slanted wall is.
  * Both outlines are first split at one set of points, and a side is read off the outlines so split,
  * so no gap between them is ever read two ways. A clear piece no wider than 2 mm (the selected tolerance on chords) goes
- * with the part under the slab. Roof cuts keep even narrow strips. For a chimney opening
+ * with the part under the slab. `arcsOf` says whose chords `arcPoints` are: `poly`'s, or the region's. Roof cuts keep even narrow strips. For a chimney opening
  * also bound the crossings before stretching the edges.
  * `null` when the pieces do not add up to `poly` (never a guess: the
  * caller keeps it whole and ledgers it).
@@ -600,6 +600,7 @@ export function cutUnder(
   mode: "slab" | "roof" | "roof-opening" = "slab",
   curveTolMm = DEFAULT_CURVE_TOL_MM,
   arcPoints?: ReadonlySet<string>,
+  arcsOf: "own" | "region" = "own",
 ): SlabSplit | null {
   const rings = tidyRings(poly);
   if (!rings) return null;
@@ -667,8 +668,10 @@ export function cutUnder(
       return [start, p] as const;
     });
   };
-  const ownSplit = ownRings.map((r) => r.flatMap((edge) => stretched(edge, true)));
-  const slabSplit = slab.map((s) => s.map((r) => r.flatMap((x) => (x.near ? stretched(x.e) : [x.e]))));
+  const ownSplit = ownRings.map((r) => r.flatMap((edge) => stretched(edge, arcsOf === "own")));
+  const slabSplit = slab.map((s) =>
+    s.map((r) => r.flatMap((x) => (x.near ? stretched(x.e, arcsOf === "region") : [x.e]))),
+  );
   const ringOf = (es: ReadonlyArray<readonly [Pt, Pt]>): Pt[] => es.map(([a]) => a);
   const slabRings = slabSplit.map((s) => {
     const [o, ...holes] = s.map((r) => ringReader(ringOf(r)));
@@ -707,7 +710,13 @@ export function cutUnder(
   };
   let [u, c] = [pieces(under), pieces(clear)];
   if (!u || !c) return null;
-  const curved = (p: Polygon) => chords?.size && p.outer.some((a, i, r) => chords.get(a) === r[(i + 1) % r.length]);
+  // A clear piece runs along the region's edges the other way round.
+  const curved = (p: Polygon) =>
+    chords?.size &&
+    p.outer.some((a, i, r) => {
+      const b = r[(i + 1) % r.length] as Pt;
+      return arcsOf === "own" ? chords.get(a) === b : chords.get(b) === a;
+    });
   const slivers = mode === "slab" ? c.filter((p) => isSliver(p, curved(p) ? curveTolMm : DEFAULT_CURVE_TOL_MM)) : [];
   if (u.length > 0 && slivers.length > 0) {
     // Joined to the part under the slab: the edges the two share, written once each way, go.

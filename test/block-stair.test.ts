@@ -762,10 +762,10 @@ describe("every reader of the footprint reads the pieces, not the box", () => {
       "door id=ds at (3000,500) width 800 wall mid swing into hall",
     ).replace("units mm", "units mm\n  height 2200");
     expect(codes(over)).toEqual([]);
-    // The leaf reaches x 2200. A 2100 mm head of 2200 mm is 3055 of the 3200 mm of flights: 1655 of
-    // the last, which runs east from x 1100, so that flight is in the way up to x 2755.
+    // The leaf reaches x 2200. A 2100 mm head of 2200 mm is 12.4 of the 6 + 7 risers: 6.4 of the last
+    // 7, which run 1800 mm east from x 1100, so that flight is in the way up to x 2748.
     expect(swings(over)).toBe(1);
-    // Of the default 3000 mm it is 2240: up to x 1940. The leaf passes under the high end.
+    // Of the default 3000 mm it is 9.1 risers: up to x 1897. The leaf passes under the high end.
     expect(swings(over.replace("  height 2200\n", ""))).toBe(0);
   });
 

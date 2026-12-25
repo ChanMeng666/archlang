@@ -909,7 +909,21 @@ function detailOf(
             const q0 = held.find(([, v]) => v < p0 && p0 - v <= inset)?.[1] ?? p0;
             const q1 = held.find(([u]) => u > p1 && u - p1 <= inset)?.[0] ?? p1;
             const railTop = under + D.landingRailHeight * MM;
-            const b: Box2 = horizontal ? [q0, across[0], q1, across[1]] : [across[0], q0, across[1], q1];
+            // One the slab moved off the landing stands past the corner, its inset away both ways: the rail goes on
+            // behind it to its middle, and out to its face.
+            const end = [q0, q1] as [number, number];
+            const band = [...across] as [number, number];
+            for (const n of newels) {
+              const [u, v, w0, w1] = horizontal ? [n[0], n[2], n[1], n[3]] : [n[1], n[3], n[0], n[2]];
+              const past = w0 > across[1] && w0 - across[1] <= inset;
+              if (!past && !(w1 < across[0] && across[0] - w1 <= inset)) continue;
+              const at = v < q0 && q0 - v <= inset ? 0 : u > q1 && u - q1 <= inset ? 1 : undefined;
+              if (at === undefined) continue;
+              end[at] = Math.round((u + v) / 2);
+              if (past) band[1] = w0;
+              else band[0] = w1;
+            }
+            const b: Box2 = horizontal ? [end[0], band[0], end[1], band[1]] : [band[0], end[0], band[1], end[1]];
             keep(out.rails, solid(b, railTop - railW, railTop));
             taken.push(b);
             built = true;

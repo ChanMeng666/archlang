@@ -27,9 +27,16 @@ const faulty = vi.hoisted(() => ({ ids: [] as string[] }));
 const withoutRoofs = (): void => {
   fallback.on = true;
 };
+/** What a view's looks are given as, once: a plan that lands just under the limit is one source among many. */
+const counted = vi.hoisted(() => ({ as: undefined as number | undefined }));
 afterEach(() => {
   fallback.on = false;
   faulty.ids = [];
+  counted.as = undefined;
+});
+vi.mock("../src/section/envelope.js", async (original) => {
+  const real = await original<typeof import("../src/section/envelope.js")>();
+  return { ...real, viewLooks: (...a: Parameters<typeof real.viewLooks>) => counted.as ?? real.viewLooks(...a) };
 });
 // The view's work, counted: a refusal for size must come before any of it.
 vi.mock("../src/section/view.js", async (original) => {
@@ -506,6 +513,35 @@ describe("what the sheet says", () => {
     expect(counts(draw(wing(151, 150), elevation("west")))).toEqual([]);
   });
 
+  it("a passage without a trim node is lost where its own roof takes the wall, though another roof keeps the rest", () => {
+    withoutRoofs();
+    // One wall between the two rooms, under two roofs that meet at y 4500. The passage's centre is at y 3000.
+    const plan = (over: number, beside: number, clause: string) => `plan "Passage" { units mm
+      level 0 "Ground" height 2700 {
+        wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+        room id=r at (0,0) size 8000x6000
+      }
+      level 1 "Top" height 2600 {
+        room id=a at (0,0) size 4000x6000
+        room id=b at (4000,0) size 4000x6000
+        walls from rooms exterior 200 partition 100 { ${clause} }
+        roof polygon (-100,-100) (8100,-100) (8100,4500) (-100,4500) edges eave verge eave verge pitch 50 eaves ${over}
+        roof polygon (-100,4500) (8100,4500) (8100,6100) (-100,6100) edges eave verge eave verge pitch 50 eaves ${beside}
+      }
+    }`;
+    const count = (over: number, beside: number, clause: string) =>
+      english(draw(plan(over, beside, clause), elevation("west")))
+        .map((n) => /^Doors, windows and openings .*: (\d+)\.$/.exec(n)?.[1])
+        .find((n) => n !== undefined);
+    // Named or not, a passage counts the same: gone with the wall at 150, whole at the wall's own end at 151.
+    for (const id of ["", "id=p "]) {
+      const clause = `open ${id}between a and b width 900`;
+      expect(count(150, 150, clause), id).toBe("1");
+      expect(count(150, 1500, clause), id).toBe("1");
+      expect(count(1500, 1500, clause), id).toBe(count(1500, 150, clause));
+    }
+  });
+
   it("with a pitched roof missing the highest line is never called the top, whatever the walls follow", () => {
     withoutRoofs();
     const src = plain("height 2600", "roof overhang 500 wall w ridge x pitch 40").replace(
@@ -967,16 +1003,73 @@ describe("the eave over a curved wall", () => {
     }
   });
 
-  it("keeps a 500 mm overhang, a roof 5 mm clear and the inside of a concave return", () => {
+  it("a facade that curves inwards has no seam either, on every side it can face (RM9.502)", () => {
+    // The assumed roof follows the wall's inner face there, on the same circle of 3000 - 125 mm.
+    const arc = STRESS_PLANS["s5-door-on-arc"] as string;
+    expect(widths(arc, "east")("edge", 3000)).toEqual([]);
+    const right = arc.replace("north up", "north right");
+    expect(widths(right, "north")("edge", 3000)).toEqual([]);
+    // The two ends of the wall stand in front of it, so nothing else goes with the seam.
+    expect(widths(arc, "east")("outline", 3150)).toEqual([6250]);
+    // A roof written past the curve keeps its edge.
+    const roof = (x: number) =>
+      arc.replace("north up", `north up\n  roof polygon (-125,-125) (${x},-125) (${x},6125) (-125,6125)`);
+    expect(widths(roof(6400), "east")("edge", 3000).length).toBeGreaterThan(0);
+  });
+
+  /** Two storeys round a curve of 8 m, a window in each at a place of its own: two divisions of one arc. */
+  const stacked = (sweep = "cw", back = 0, up = "north up") => {
+    const shell = (x: number) =>
+      `wall id=shell exterior thickness 300 { (0,0) (${x},0) (${x},8000) arc (${x - 8000},16000) radius 8000 ${sweep} (0,16000) close }
+      room id=r at (150,150) size 11000x15000`;
+    return `plan "Curve" { units mm ${up}
+      level 0 "G" height 2800 { ${shell(20_000)} window id=a on shell at 45% width 1200 }
+      level 1 "U" height 2800 { ${shell(20_000 - back)} window id=b on shell at 50% width 1200 } }`;
+  };
+
+  it("one curved wall has no line where a storey meets the next (RM9.502)", () => {
+    // The slab between them lies from 2600 to 2800.
+    for (const [source, side] of [
+      [stacked(), "south"],
+      [stacked(), "east"],
+      [stacked("cw", 0, "north right"), "north"],
+      [stacked("ccw"), "south"],
+    ] as const) {
+      const at = widths(source, side);
+      // Under 20 mm: the corner where the curve that turns inwards meets the straight run at an angle.
+      for (const z of [2600, 2800, 5600])
+        expect(
+          at("edge", z).filter((w) => w > 20),
+          `${side} ${z}`,
+        ).toEqual([]);
+      expect(at("edge", 4900).length, side).toBeGreaterThan(0);
+    }
+    // A storey set back 5 mm has its edge.
+    expect(widths(stacked("cw", 5), "south")("edge", 2800)).toEqual([8150]);
+  });
+
+  it("past the limit those lines are drawn, and the view is not refused (RM9.502)", () => {
+    const seam = (d: DrawnView) => d.assumptions.filter((a) => a.rule === "section-curved-seams-over-limit");
+    const free = draw(stacked(), elevation("south"));
+    expect(seam(free)).toEqual([]);
+    counted.as = MAX_VIEW_LOOKS;
+    const full = draw(stacked(), elevation("south"));
+    expect(seam(full)).toMatchObject([{ field: "curved_wall_seams", value: { limit: MAX_VIEW_LOOKS } }]);
+    expect(widths(stacked(), "south")("edge", 2800)).toEqual([8150]);
+    expect(full.notes).toEqual(free.notes);
+    // A plan with no curved wall pays nothing for them.
+    expect(seam(draw(HAND, elevation("south")))).toEqual([]);
+    counted.as = MAX_VIEW_LOOKS + 1;
+    expect(refusal(stacked(), elevation("south"))?.code).toBe("E3D_VIEW_TOO_LARGE");
+  });
+
+  it("keeps a 500 mm overhang and a roof 5 mm clear", () => {
     const roof = (ring: string) => aquarium.replace("north up", `north up\n  roof polygon ${ring}`);
     const over = widths(roof("(-650,-650) (60650,-650) (60650,40650) (-650,40650)"), "south");
     expect(over("edge", 3000)).toEqual([60_300]);
     const clear = widths(roof("(-150,-150) (60150,-150) (60150,40150) (-150,40150) eaves 3155"), "south");
     expect(clear("outline", 3005)).toEqual([60_300]);
     expect(clear("outline", 3000).length).toBeGreaterThan(0);
-    // The inner diameter of the semicircle is 2 × (3000 − 125).
-    const inside = widths(STRESS_PLANS["s5-door-on-arc"] as string, "east");
-    expect(inside("edge", 3000)).toEqual([5750]);
   });
 });
 

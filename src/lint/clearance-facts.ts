@@ -16,7 +16,7 @@
  * as the messages round them ({@link mm}). Reads only; `lint()` never sees it.
  */
 
-import { rectOf } from "../analyze.js";
+import { connectorClearWidth, DEFAULT_CLEAR_ALLOWANCE_MM, rectOf } from "../analyze.js";
 import { frontClearanceMm, isTallUnit } from "../fixtures-catalog.js";
 import type { DeclaredObstacle } from "../furniture-relation.js";
 import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../geometry/rect.js";
@@ -331,6 +331,13 @@ function hobFacts(ctx: LintContext): HobFact[] {
 function doorwayFacts(ctx: LintContext): DoorwayFact[] {
   const depth = ctx.rules.doorwayLandingMm;
   const clear = new Map(ctx.access().edges.map((e) => [e.doorId, e.estimatedClearWidth] as const));
+  // Each leaf of a pair has a row of its own, so its own clear width, not the doorway's.
+  const widths = new Map(ctx.doors.map((d) => [d.id, d.width]));
+  for (const e of ctx.access().edges)
+    for (const id of e.leaves ?? []) {
+      const w = widths.get(id);
+      if (w !== undefined) clear.set(id, connectorClearWidth("door", w, DEFAULT_CLEAR_ALLOWANCE_MM));
+    }
   const unread = () => (approachColumns(ctx).unread() ? { columns_unread: true as const } : {});
   const one = (c: RDoor | ROpening): DoorwayFact => {
     const cw = clear.get(c.id);

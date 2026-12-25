@@ -117,6 +117,14 @@ suite("changing straight flights", () => {
     expect(findings(across.replace("(7900,2250)", "(7899,2250)"))).toEqual([]);
   });
 
+  it("reads a door beside its partition's line as the way through it is drawn as (RM8.8d)", () => {
+    const at = (x: number) => findings(add(`door at (${x},1000) width 900 wall p`));
+    // 120 mm off a 100 mm wall it is still on it, and the wall is cut; 151 mm off it is not.
+    expect(at(2250)).toEqual([]);
+    expect(at(2370)).toEqual([]);
+    expect(at(2401)).toHaveLength(1);
+  });
+
   it("does not repeat a hole in the arrival landing", () => {
     const hole = add("void id=hole at (1200,2400) size 500x500");
     expect(lint(hole).some((d) => d.level === 2 && d.code === "W_STAIR_HEAD_VOID")).toBe(true);

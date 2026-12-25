@@ -11,6 +11,7 @@
  */
 
 import { rectInRoomBox, rectOf } from "../../analyze.js";
+import { intoColumn } from "../../analyze/column-parts.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { chargeSteps, elementSite } from "../../expr.js";
 import { isTallUnit } from "../../fixtures-catalog.js";
@@ -22,7 +23,7 @@ import {
   type Obstacle,
 } from "../../furniture-relation.js";
 import type { BBox } from "../../geometry/rect.js";
-import type { RFurniture } from "../../ir.js";
+import type { RColumn, RFurniture } from "../../ir.js";
 import { capFirst } from "../../naming.js";
 import { wallRef } from "../../wall-ref.js";
 import {
@@ -58,6 +59,7 @@ import {
   sameFootprint,
 } from "../fixture-paste.js";
 import { deficitMm, mm } from "../measure.js";
+import { floorColumns } from "../standing-columns.js";
 import { pairReads } from "../plan-steps.js";
 import { VERTEX_EPS } from "../../geometry/polygon.js";
 import { cite } from "../rule-ref.js";
@@ -143,7 +145,9 @@ export const wcSideClearance: LintRule = {
         maxX: rect.x + rect.w + pad,
         maxY: rect.y + rect.h + pad,
       });
-      const world = { ...all, furniture };
+      // W_FURNITURE_OVERLAP names a column the pan is drawn into: it stands in the pan, not beside it (RM9.503).
+      const drawn = drawnInto(rect, ctx);
+      const world = { ...all, furniture, columns: all.columns.filter((c) => !drawn.has(c)) };
       const m = measureWcSides(rect, f.rotate, need, world, f, chargeSteps);
       if (m === null) continue;
       // A curved wall near either side is not measured: decline the pan and say so.
@@ -168,6 +172,8 @@ export const wcSideClearance: LintRule = {
           ...ctx.at(f),
           message: `${subject(f, wcName(f), ctx)} has its centreline ${d.available} mm from ${o.prose} beside it; a WC needs ${d.required} mm to each side (${d.short} mm short).`,
           hints: offer(`Move "${f.id}" to a wider run with clearance on both sides.`, () => {
+            // The slide would be promised without that column, which stands on one side of it.
+            if (drawn.size > 0) return `Move "${f.id}" to a wider run with clearance on both sides.`;
             if (by.kind === "wall") chargeSteps(ctx.ir.walls.length);
             return wcHint(f, m, near, need, world, ctx, o.hint, by.kind === "furniture");
           }),
@@ -177,6 +183,14 @@ export const wcSideClearance: LintRule = {
     return out;
   }),
 };
+
+/** The columns footprint `rect` is drawn into, as `W_FURNITURE_OVERLAP` reads them: none where they were too many. */
+function drawnInto(rect: BBox, ctx: LintContext): ReadonlySet<RColumn> {
+  if (ctx.columns.length === 0) return new Set();
+  const { parts, stop } = floorColumns(ctx);
+  chargeSteps(pairReads(parts.length));
+  return new Set(stop ? [] : parts.filter((p) => intoColumn(rect, p)).map((p) => p.column));
+}
 
 /** The words that say a room is accessible: "Accessible WC", "Wheelchair WC", "Disabled toilet". */
 const ACCESSIBLE_RE = /\b(?:accessible|wheelchair|disabled)\b/gi;

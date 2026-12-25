@@ -798,12 +798,31 @@ suite("what the overlays draw and name", () => {
 
   it("under a lining carried up, its 1.00 m lines too, and no warning", () => {
     const src = edit(GABLE_ATTIC, ...LINED);
-    expect(drawnOf(src).lines).toEqual([
-      "continuous@2084.40",
-      "continuous@4915.60",
-      "center@3411.45",
-      "center@3588.55",
-    ]);
+    // Each from gable to gable. The upper 1.00 m line runs through the room's name and is broken there and nowhere else
+    // (RM9.201): its two pieces and the name's width are the whole line, end to end.
+    const { nodes } = pageOf(src).scene;
+    const ys = [2084.4, 4915.6, 3411.45, 3588.55];
+    const across = nodes.flatMap(({ prim }) => {
+      if (prim.t !== "text") return [];
+      const { box } = textBox(prim, symbolExtent(prim).w);
+      return ys.flatMap((y) => (box.minY < y && y < box.maxY ? [{ value: prim.value, y, box }] : []));
+    });
+    expect(across.map(({ value, y }) => [value, y])).toEqual([["Attic", 3411.45]]);
+    const { minX, maxX } = across[0]!.box;
+    expect([200 < minX, maxX < 8800]).toEqual([true, true]);
+    const whole: [string, number, number, number][] = [
+      ["continuous", 2084.4, 200, 8800],
+      ["continuous", 4915.6, 200, 8800],
+      ["center", 3411.45, 200, minX],
+      ["center", 3411.45, maxX, 8800],
+      ["center", 3588.55, 200, 8800],
+    ];
+    const at = (type: string | undefined, y: number, from: number, to: number) =>
+      `${type}@${y.toFixed(2)} ${from.toFixed(2)}-${to.toFixed(2)}`;
+    const drawn = nodes.flatMap(({ layerName, lineType, prim }) =>
+      layerName === HEADROOM_LAYER && prim.t === "line" ? [at(lineType, prim.a.y, prim.a.x, prim.b.x)] : [],
+    );
+    expect(drawn).toEqual(whole.map((l) => at(...l)));
     expect(pageOf(src).warned).toEqual([]);
   });
 

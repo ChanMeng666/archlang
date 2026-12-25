@@ -292,7 +292,7 @@ describe("the slab as the railing reads it", () => {
 });
 
 /** Two runs and the landing between them, mirrored or not: an L, a U with a well, and an L with winders. */
-const turning = (kind: "L" | "U" | "winders", mirrored: boolean): string => {
+const turning = (kind: "L" | "U" | "winders", mirrored: boolean, open = [0, 1, 2]): string => {
   type R = readonly [number, number, number, number];
   const at = ([x, y, w, h]: R): string => `at (${mirrored ? 7000 - x - w : x},${y}) size ${w}x${h}`;
   const [first, landing, last]: [R, R, R] =
@@ -317,7 +317,7 @@ const turning = (kind: "L" | "U" | "winders", mirrored: boolean): string => {
     room id=r${n} at (0,0) size 7000x7000 label "Hall" uses hall
     ${body}
   }`;
-  const holes = [first, landing, last].map((r, i) => `void id=v${i} ${at(r)}`).join("\n");
+  const holes = [first, landing, last].map((r, i) => (open.includes(i) ? `void id=v${i} ${at(r)}` : "")).join("\n");
   return `plan "T" {
   units mm
   ${level(1, `door id=d on w1 at 3000 width 900\n${stair("up")}`)}
@@ -382,6 +382,21 @@ describe("the railing's joints beside the slab", () => {
       }
     },
   );
+
+  it("a landing the opening above leaves out has its rail up to the newels, not 1 mm short of them (RM9.502)", () => {
+    for (const mirrored of [false, true])
+      for (const open of [[0], [2], [0, 2]]) {
+        const boxes = (railsOf(built(turning("U", mirrored, open)))[0] as MeshNode).shells.map(boxOf3);
+        const levels = boxes.filter(isLevel);
+        expect(levels).toHaveLength(4);
+        for (const r of levels) {
+          const k = size(r, 0) > size(r, 2) ? 0 : 2;
+          const others = boxes.filter((b) => b !== r && (isNewel(b) || isLevel(b)));
+          for (const end of [r.lo[k] as number, r.hi[k] as number])
+            expect(Math.min(...others.map((b) => away(b, r, k, end))), `${mirrored} ${open}`).toBe(0);
+        }
+      }
+  });
 
   it("a mirrored stair is the mirror of the other", () => {
     for (const kind of ["L", "U", "winders"] as const) {

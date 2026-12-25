@@ -68,7 +68,7 @@ const BASELINE: [string, string][] = [
   ["examples/library.arch", "e038f310de5f795aff079cf8f9c4d78e63ab0de2f2cec20e7871047b6538cab2"], // RM9.367: remove duplicate R8000 and φ16000 (was 2023cea3)
   ["examples/materials.arch", "c7adfe9235281c78df6b422f0544865686fe7320d35256f2261fd65254b27e29"], // RM9.424: the corner of two walls is mitred (was 22684d75); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was e75f66bf)
   ["examples/museum-wing.arch", "d1f084134b53bcaf8485d2786c13fa7e3cd5d4fce307b339c580ba8a480a48c8"],
-  ["examples/museum-wings.arch", "398434401fb5c4986ab1ebc4c1f2aa872b1f675f739116aba83ec812ee02002b"],
+  ["examples/museum-wings.arch", "d684dc60b88e50c0b354f3cac3c22e3fccb53d89fc7d9ee0ce75df3ea49ec2a3"], // RM1.3c: museum-wings' two main leaves are one doorway (was 39843440)
   ["examples/museum.arch", "570fba947b55a58b58028f19d357a2c68d15268ac471e5a6d5c25dc06e300f73"],
   ["examples/one-room.arch", "57acd334259281617f6d33ff232d116d544f6d0285bc817582ced5ae9e5f3086"],
   ["examples/parametric.arch", "e792a361cacdea2658991ad78930ee92a6dede5a50f23f5cac295f0928e9bd01"],

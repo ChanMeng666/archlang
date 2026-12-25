@@ -46,7 +46,7 @@ export const ROOMS_ENTRIES = defineEntries({
   E_ROOMS_NOT_TILING: e(
     "`walls from rooms`, or a `wall … around`, meets rooms that do not tile one connected floor.",
     "`walls from rooms` draws the exterior ring on the outline of the rooms' union and a partition on every shared edge, so the rooms must form one edge-connected floor: two rooms touching only at a corner, a union pinched at a single point, or a gap between rooms (a hole, or a corridor left as 'the leftover') has no single outline to wall. A hole is legal only when `outdoor` surfaces (a courtyard, which gets an inner ring) or a `void` (no wall) of the same plan or component cover it exactly. `wall … around [<rooms>]` draws the same outline as one wall, so the same rule holds, except that it refuses every hole: one wall is one ring, and a courtyard needs `walls from rooms`. The compiler refuses and names the rooms rather than guess where the missing floor is (ADR 0028 §3, §4, ADR 0005).",
-    "Write the leftover floor as a room of its own (a corridor, a lobby), move the rooms so they meet edge to edge, or cover a courtyard exactly with an `outdoor` surface (under `walls from rooms`; round a hole, type the rings' points).",
+    "Write the leftover floor as a room of its own (a corridor, a lobby), move the rooms so they meet edge to edge, or cover a courtyard exactly with an `outdoor` surface (under `walls from rooms`; round a hole, type the rings' points). Under `walls from rooms`, a part that stands apart on purpose can be left out with `{ except <room> }` and its walls drawn on their own.",
     "room id=a at (0,0) size 4000x3000\nroom id=b at (5000,0) size 3000x3000\nwalls from rooms exterior 200 partition 100   # error: a and b do not touch\nwall exterior thickness 200 around [a b]   # error: the same, as one ring",
     "room id=a at (0,0) size 4000x3000\nroom id=b at (4000,0) size 3000x3000\nwalls from rooms exterior 200 partition 100   # fixed: a and b meet edge to edge\nwall exterior thickness 200 around [a b]   # fixed: the same, as one ring",
   ),
@@ -101,7 +101,7 @@ export const ROOMS_ENTRIES = defineEntries({
   ),
   W_ROOM_DISCONNECTED: w(
     "Room has no door — it can't be entered.",
-    "No door or opening leads into the room, so there is no way into it: none stands on its walls, or the only one there is a door on a stair landing above it, which leads to the stair.",
+    "No door or opening leads into the room, so there is no way into it: none stands on its walls, or the only one there is a door on a stair landing above it, which leads to the stair, or one whose point lies farther than the tolerance (200 mm) from the room, as at the far face of a thick wall: a hint names it and says where it would join the two rooms.",
     "Add a `door` on one of the room's walls.",
     "room id=r at (0,0) size 3000x3000   # lint: no door on its perimeter",
     "wall id=w exterior thickness 200 { (0,0) (3000,0) (3000,3000) (0,3000) close }\nroom id=r at (0,0) size 3000x3000\ndoor on w at 1500 width 900   # fixed: a door on its perimeter",

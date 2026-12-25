@@ -121,10 +121,14 @@ and the sheet names each and why.
 
 Pitched roofs are drawn at an assumed thickness of 150 mm, taken upright, and the walls and posts under one go up
 to it; the sheet says so. Drawn with them are the boards that close a dormer's sides, the sloping edge of a floor
-slab under a roof, and the frame and glass of a roof window, cut or seen as a wall's window is. Not drawn yet: the
+slab under a roof, and the frame and glass of a roof window, cut or seen as a wall's window is. A section also draws
+the lining the roof declares (`ceiling`), where it is cut, as one thin line without a thickness. A roof window opens
+it with sides assumed square to the slope, and a void in the floor above with plumb ones. Not drawn yet: the
 boards that close the sides of a wing's eaves; the sheet says so. Two pitched roofs that cross with no valley
 between them are not drawn, and the sheet names both. A view with too many sloping parts is drawn without those three,
-which the sheet then names (`section-roof-details-over-limit` in the ledger), and one with too many still is drawn without its pitched roofs, and says so. Under a roof that is not drawn for that reason
+which the sheet then names (`section-roof-details-over-limit` in the ledger), and one with too many still is drawn without its pitched roofs, and says so. Where the lining alone is too much, the sheet leaves it out and says so
+(`section-roof-lining-over-limit`). If telling the seams of a curved wall from its edges is, every line is drawn
+(`section-curved-seams-over-limit`). Under a roof that is not drawn for that reason
 the walls, posts, doors and windows stop at one height, the lowest the roof comes over the outer walls,
 so a gable is drawn without its triangle, and an inner wall that goes up to the floor above stops there too. Where that
 height is the storey's own floor nothing that ends at the roof is drawn, and the sheet names the storey. A
@@ -159,8 +163,8 @@ has qualified the roofs. Write `outdoor` for a terrace between two low parapets 
 `assumptions` says which roof was read (`roof-over-storey-above`) and which was not
 (`roof-over-storey-above-not-read`, and `roof-polygon-carry-allowance` where a plan has too many roofs and rooms to
 compare). An area whose cover could not be settled has a `roof-polygon-carry-unresolved` row naming the room and
-the step, and the other areas keep their roofs. Where polygons would cover a room together but for a narrow gap, 20 mm
-at most, a `roof-polygon-gap` row names the room (or `undrawn`, the number of an area with no `room` drawn), the storey
+the step, and the other areas keep their roofs. Where one polygon or several would cover a room but for a narrow gap, 20 mm
+at most, between them or along the room's edge, a `roof-polygon-gap` row names the room (or `undrawn`, the number of an area with no `room` drawn), the storey
 that writes the roofs, the roofs beside the gap, its width over the room (`width_mm`) and a place where it is widest
 (`at_mm`, x and y on the plan). The width is the diameter of the widest disc in the gap that lies against one of its
 edges, and the 20 mm limit goes by it too. Between two straight edges that is the distance across; where several gaps

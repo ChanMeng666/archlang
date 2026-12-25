@@ -10,7 +10,7 @@ say what it enforces; this file does not inventory them.
 
 | Command | Notes |
 |---|---|
-| `npm run check:quick` | the local pre-push check: Biome, the typecheck the changes need, `check:drift` and the nearest tests (by import distance, `--max` 20) for the files the branch changed, plus extras outside `--max`: the five cheap whole-tree guards every change runs (`ALWAYS_GUARDS`, at most 10 recorded seconds), the source-tree scanners a change wakes, the tests named after a changed module and the cheapest corpus pins (`--pins`), each under its own cap, and the text guards `lint-fix-texts`, `opaque-literal-guard` and `docs-flags`, uncapped, each only on its own inputs: the guard-read and fix-text triggers derived from the files' text, the catalogue, fix-producers, IndexNow and `.gitleaksignore` triggers named paths (`docs/agents/commands.md` § Non-obvious scripts). Usually a few minutes (`lint-fix-texts` alone takes about a minute); not merge evidence |
+| `npm run check:quick` | the local pre-push check: Biome, the typecheck the changes need, `check:drift` and the nearest tests (by import distance, `--max` 20) for the files the branch changed, plus extras outside `--max`: the five cheap whole-tree guards every change runs (`ALWAYS_GUARDS`, at most 10 recorded seconds), the source-tree scanners a change wakes, the tests named after a changed module and the cheapest corpus pins (`--pins`), each under its own cap, the tests that `src/manifest.ts`, the catalogue, a lint rule or a stair's reading has reddened in CI (`WAKE_RULES`, uncapped), and the text guards `lint-fix-texts`, `opaque-literal-guard` and `docs-flags`, uncapped, each only on its own inputs: the guard-read and fix-text triggers derived from the files' text, the catalogue, fix-producers, IndexNow and `.gitleaksignore` triggers named paths (`docs/agents/commands.md` § Non-obvious scripts). Usually a few minutes (`lint-fix-texts` alone takes about a minute); not merge evidence |
 | `npm run check` | typecheck (`src/` only) + Biome + `check:test-wiring` + `npm test`. CI's floor; not run locally |
 | `npm run check:drift` | every generator re-run and byte-compared. Separate from `check`; its own CI gate |
 | `npm run typecheck:all` | the only typecheck of `test/`, `eval/`, `dataset/`, `scripts/`, `bench/` and the workspaces. `npm run build` first |
@@ -213,7 +213,9 @@ table literal. Record the measured tree and the patch in the baseline's header.
   time, because beside other workers they can go red with no fault. A run by hand, where one is allowed, needs the
   same: `--grep=@alone --workers=1`.
 - **A new Playwright spec** (playground or docs site) goes in exactly one shard's `specs` list in
-  `ci.yml`; `test/e2e-shards.test.ts` fails otherwise.
+  `ci.yml`; `test/e2e-shards.test.ts` fails otherwise. The hosted MCP viewer's specs
+  (`packages/mcp-worker/e2e/`) have their own step in the same job, which runs
+  all of them; by hand, `npm run mcp-worker:build` first, then `npm run e2e:mcp-viewer`.
 - **Docs are scanned too**: every tracked `.md` by `docs-table-pipes`; published pages by
   `docs-fences`; the `DOCS` list in `docs-flags.test.ts` for `arch …` flags. Publishing a page means
   adding it to `sync-docs.mjs`'s `PAGES`, which also enrols it in the smoke test and the docs E2E.
@@ -241,16 +243,16 @@ table literal. Record the measured tree and the patch in the baseline's header.
   The "before" side is a `git archive` of the integration tip, never a rebuilt working tree; plant a
   change first, and cross-check with a differently-shaped second measurement.
 - **That corpus is not every plan a digest pins.** Inline plan tables in `test/*.ts` are outside it, and `test/import-module-lets.test.ts` keeps its own table. Evaluation steps and `compile().scene` are payloads too: K1 pins steps. Run every test that hashes output before calling a change byte-identical.
-- **`npm run digest:preview` runs the 64-hex digest pins under `test/`, without vitest (optional).** It loads
+- **`npm run digest:preview` runs the 64-hex digest pins under `test/` and `packages/archlang-3d/test/`, without vitest (optional).** It loads
   each test file whose reach (its local imports, transitively, and the JSON tables they name) holds a
   64-hex literal with `vitest` resolved to a stand-in, so the digest bodies, inline tables and pins are the
   tests' own, and lists each moved row with its pinned and new hex; a table loop reports every row, not the
   first. It does not cover snapshot-pinned laws (`fixture-byte-identity`, `snapshot`, `iso-snapshot`, …;
-  it names them) or tests outside `test/`. It took 8.7 minutes in one process (one run) and 4.6–6.0 with
+  it names them) or tests in any other folder. It took 8.7 minutes in one process (one run) and 4.6–6.0 with
   `--jobs 2` (eight runs) on this laptop; `check:quick -- --digests` runs it last. It is a preview of CI, not a "before" side: a listed
   row is still a finding to explain.
-  Its stand-in has no `vi`: a test file in that reach cannot import `vi` (spies, mocks); wrap the function by
-  hand and restore it in `finally`, or put the test in a file without digest pins.
+  Its stand-in's `vi` has `fn`, `spyOn` on an object, `hoisted` and `mocked`, but replaces no module: a test that
+  steers one (`vi.mock`) is listed as not run and stays CI's. Keep a digest pin out of such a test.
 - **Zero corpus movement is not evidence the new path ran.** Instrument it with a counter, show which
   examples reach it, then remove the counter.
 - **A clean corpus sweep still misses three kinds of guard** (the first two are not digests, so a clean

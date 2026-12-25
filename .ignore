@@ -20,6 +20,7 @@ llms-full.txt
 llms-full.mcp.txt
 src/context-size.ts
 src/spec-topics.ts
+src/spec-signatures.ts
 docs/cli-reference.md
 docs/error-codes.md
 docs/backlog-index.md

@@ -46,7 +46,9 @@ import {
   storeyWalkDigraph,
   wetRoomsOnlyViaBedroom,
 } from "../../analyze.js";
-import { entranceInputs, entranceWays, hinged } from "../../analyze/entrance.js";
+import { edgeConnector, edgeNames } from "../../analyze/door-pairs.js";
+import { connectorsById } from "./circulation-facts.js";
+import { type EntranceWay, entranceInputs, entranceWays, hinged } from "../../analyze/entrance.js";
 import type { Digraph } from "../../algebra/paths.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { canonicalFixture } from "../../elements/fixtures-glyphs.js";
@@ -177,11 +179,12 @@ function exteriorRunMm(box: RoomBox, segs: readonly WallSegment[], tol: number):
   return ext.length === 0 ? 0 : longestRunMm(roomRing(box), ext, tol);
 }
 
-/** The connector joining rooms `a` and `b`, if one already does. */
+/** The connector joining rooms `a` and `b`, if one already does, as a hint names it. */
 function connectorBetween(edges: readonly AccessEdge[], a: string, b: string): string | undefined {
-  return edges.find(
-    (e) => joins(e) && ((e.between[0] === a && e.between[1] === b) || (e.between[0] === b && e.between[1] === a)),
-  )?.doorId;
+  const e = edges.find(
+    (x) => joins(x) && ((x.between[0] === a && x.between[1] === b) || (x.between[0] === b && x.between[1] === a)),
+  );
+  return e && edgeNames(e);
 }
 
 /**
@@ -189,7 +192,7 @@ function connectorBetween(edges: readonly AccessEdge[], a: string, b: string): s
  * never walking THROUGH {@link EXTERIOR_NODE}: the ways in are the sources themselves (a room
  * with a door to the ground is 1, so is a room a shaft lands in), and the one exterior node
  * every door to the outside shares, balcony doors included, must not join two rooms. A balcony's
- * own node (`separateBalconies`, a storey a shaft arrives on) is not that node: it is walked across.
+ * own node (`storeyWalkDigraph`, a storey a shaft arrives on) is not that node: it is walked across.
  */
 function hops(
   g: Digraph<string, AccessEdge>,
@@ -215,14 +218,15 @@ function hops(
   return dist;
 }
 
-/** What the three rules read about one storey, computed once per rule run. */
+/** What the three rules read about one storey, computed once per storey ({@link factsOf}). Read-only:
+ *  every rule of the run is handed the same record. */
 interface Facts {
   g: Digraph<string, AccessEdge>;
   /** Joining access edges (not ambiguous, both ends named). */
   edges: AccessEdge[];
   arrivals: string[];
   /** Rooms a connector to the ground opens into (a balcony door is not one), in edge order. */
-  ground: Array<{ room: string; doorId: string; kind: AccessEdge["kind"] }>;
+  ground: EntranceWay[];
   /** The ways in, each at depth 1: the ground rooms the walk keeps (`LintContext.walkWays`,
    *  PS0.10), then the shaft arrivals. */
   sources: Array<readonly [string, number]>;
@@ -234,7 +238,12 @@ interface Facts {
   depth: Map<string, number>;
   /** Hops from the way in avoiding EVERY private room. */
   depthNoPrivate: Map<string, number>;
+  /** {@link privateDominators}, worked out on the first read: `W_ENTRANCE_INTO_PRIVATE` never asks. */
+  dominators(): ReadonlyMap<string, readonly string[]>;
 }
+
+/** Each storey's {@link Facts}, by its context: the three rules run on one context per storey. */
+const factsCache = new WeakMap<LintContext, Facts>();
 
 /**
  * {@link factsOf} for a rule that reads every room's use, declaring each room with none to the
@@ -299,7 +308,7 @@ function pathToRectMm(path: readonly Point[], r: { x: number; y: number; w: numb
 
 /**
  * How near the kitchen of `to` (a room that is a kitchen and also the living room) stands to
- * the connector `doorId`: the distance, rounded to whole mm ({@link fmt0}, the value the
+ * the connector `e` stands for (a pair of leaves, the whole pair): the distance, rounded to whole mm ({@link fmt0}, the value the
  * message prints, so the threshold is tested on it), from the doorway's face on `to`'s side
  * ({@link connectorFacePath}: jamb, centre, jamb) to the nearest {@link KITCHEN_FAMILIES}
  * footprint whose centre is on `to`'s floor ({@link pointInRoomBox}, shape-aware), and that
@@ -310,7 +319,7 @@ function pathToRectMm(path: readonly Point[], r: { x: number; y: number; w: numb
  * shape). A connector with no host, or whose faces do not read `to`, is measured from its
  * centre point.
  */
-function kitchenNearDoor(ctx: LintContext, doorId: string, to: RRoom): { mm: number; category: string } | null {
+function kitchenNearDoor(ctx: LintContext, e: AccessEdge, to: RRoom): { mm: number; category: string } | null {
   const box = ctx.roomRects.get(to.id)!;
   const pieces = ctx.furniture.filter((p) => {
     if (!KITCHEN_FAMILIES.has(canonicalFixture(p.category) ?? "")) return false;
@@ -318,7 +327,7 @@ function kitchenNearDoor(ctx: LintContext, doorId: string, to: RRoom): { mm: num
     return pointInRoomBox({ x: r.x + r.w / 2, y: r.y + r.h / 2 }, box);
   });
   if (pieces.length === 0) return null;
-  const c = ctx.connectors.find((x) => x.id === doorId);
+  const c = edgeConnector(e, connectorsById(ctx));
   if (!c) return null;
   let path: Point[] = [c.at];
   if (c.host) {
@@ -336,13 +345,23 @@ function kitchenNearDoor(ctx: LintContext, doorId: string, to: RRoom): { mm: num
   return best && { mm: Number(fmt0(best.mm)), category: best.category };
 }
 
+/** The storey's {@link Facts}, built by the first rule that asks and shared by the rest. */
 function factsOf(ctx: LintContext): Facts {
+  let f = factsCache.get(ctx);
+  if (!f) {
+    f = buildFacts(ctx);
+    factsCache.set(ctx, f);
+  }
+  return f;
+}
+
+function buildFacts(ctx: LintContext): Facts {
   const { rooms, roomRects, building, access } = ctx;
   const all = access().edges;
   const arrivals = building.arrivalRooms.filter((id) => roomRects.has(id));
   // Walked as `reachability.ts` walks it (RM1.3d): where a shaft arrives, the storey's doors to the
   // outside open onto balconies, and each balcony is its own node, walked across (out of one room,
-  // in at another, `separateBalconies`). So a room reached only across a balcony from a bedroom is
+  // in at another, `storeyWalkDigraph`). So a room reached only across a balcony from a bedroom is
   // reached through that bedroom. Elsewhere the one exterior node is never walked through (`hops`).
   const g = storeyWalkDigraph(
     rooms.map((r) => r.id),
@@ -359,9 +378,10 @@ function factsOf(ctx: LintContext): Facts {
   }
   // The storey's ways in, classified once for every rule that reads them
   // (`src/analyze/entrance.ts`): a door onto an `outdoor balcony` is not a way in from the ground.
-  const ground: Facts["ground"] = entranceWays(access(), entranceInputs(ctx.ir, roomRects))
-    .filter((w) => roomRects.has(w.room) && !w.balcony)
-    .map((w) => ({ room: w.room, doorId: w.doorId, kind: w.kind }));
+  const ground: Facts["ground"] = entranceWays(access(), entranceInputs(ctx.ir, roomRects)).filter(
+    (w) => roomRects.has(w.room) && !w.balcony,
+  );
+
   // A route is judged from the main entrance (PS0.10): another door from outside is a way in only
   // into a room the main entrance does not reach without going outside, so a garden door cannot
   // hide a route through a bedroom. Every way in, when the storey names no main entrance.
@@ -370,7 +390,8 @@ function factsOf(ctx: LintContext): Facts {
     ...ground.filter((w) => keep === null || keep.has(w.doorId)).map((w) => [w.room, 1] as const),
     ...arrivals.map((id) => [id, 1] as const),
   ];
-  return {
+  let doms: Map<string, string[]> | undefined;
+  const f: Facts = {
     g,
     edges,
     arrivals,
@@ -382,7 +403,9 @@ function factsOf(ctx: LintContext): Facts {
     byId: new Map(rooms.map((r) => [r.id, r])),
     depth: hops(g, sources),
     depthNoPrivate: hops(g, sources, (id) => priv.has(id)),
+    dominators: () => (doms ??= privateDominators(ctx, f)),
   };
+  return f;
 }
 
 /**
@@ -489,7 +512,7 @@ export const roomViaPrivate: LintRule = {
     }
     // PS0.10: with no main entrance named, routes are judged from every door to the ground.
     if (ctx.mainEntrance()?.door === null) ctx.skip("no-main-entrance");
-    const doms = privateDominators(ctx, f);
+    const doms = f.dominators();
     if (doms.size === 0) return out;
     // W_BATH_VIA_BEDROOM's own question, asked exactly as `reachability.ts` asks it: where a shaft
     // arrives, the outside is walked through (one node per balcony, as `f.g` is built), never
@@ -567,7 +590,10 @@ function viaPrivateHints(
     );
   }
   let outside = false;
-  if (!f.priv.has(d.id)) {
+  // Where a shaft arrives the storey has no door from the ground: a door through its exterior wall
+  // opens onto the air or a balcony, not a way in at depth 1 (RM1.3e).
+  const upstairs = f.arrivals.length > 0;
+  if (!f.priv.has(d.id) && !upstairs) {
     const run = exteriorRunMm(dBox, ctx.wallSegs, tol);
     outside = run >= FRONT_DOOR_MM + NIBS_MM;
     if (outside)
@@ -579,7 +605,7 @@ function viaPrivateHints(
   if (cands.length === 0 && !outside)
     hints.push(
       `No room reached without a bedroom, bathroom or WC shares a door-wide edge with ${hq(ctx, d)} (${d.id}), ` +
-        `${f.priv.has(d.id) ? "so no new door between rooms" : "and it has no exterior wall for a door, so no single new door"} can fix this: move partitions so a hall or corridor at least ${CORRIDOR_MM} mm clear runs ` +
+        `${f.priv.has(d.id) || upstairs ? "so no new door between rooms" : "and it has no exterior wall for a door, so no single new door"} can fix this: move partitions so a hall or corridor at least ${CORRIDOR_MM} mm clear runs ` +
         "to it, keeping every room at least the size its use needs (do not shrink or delete a room to silence this).",
     );
   hints.push(
@@ -639,7 +665,7 @@ export const wetRoomDoor: LintRule = {
     const home = judgesAsDwelling(ctx);
     if (!home) ctx.skip("non-dwelling");
     const edges = f.edges;
-    const doms = privateDominators(ctx, f);
+    const doms = f.dominators();
     const tol = ctx.rules.tolMm;
     const order = new Map(ctx.rooms.map((r, i) => [r.id, i]));
     for (const w of wets) {
@@ -692,7 +718,7 @@ export const wetRoomDoor: LintRule = {
         if (f.priv.has(to.id)) continue;
         let near: { mm: number; category: string } | null = null;
         if (u.has("kitchen") && u.has("living")) {
-          near = kitchenNearDoor(ctx, e.doorId, to);
+          near = kitchenNearDoor(ctx, e, to);
           if (!near) {
             ctx.skip("no-kitchen-fixtures", to);
             continue;
@@ -704,7 +730,7 @@ export const wetRoomDoor: LintRule = {
         // A room named by its use already says what it is; a label needs ", a kitchen" after it.
         const useWord = u.has("kitchen") ? "kitchen" : "dining room";
         const toName = quoted(ctx, to, useWord);
-        const moves = movesOnto(ctx, f, w, wBox, new Set([to.id]), order, tol, e.doorId);
+        const moves = movesOnto(ctx, f, w, wBox, new Set([to.id]), order, tol, edgeNames(e));
         const way = `${e.kind === "door" ? "a door" : "an opening"} ${mm(e.nominalWidth)} mm wide`;
         const diag: Diagnostic = {
           severity: "warning",
@@ -725,7 +751,7 @@ export const wetRoomDoor: LintRule = {
             ...(near
               ? [
                   `Keep the kitchen of ${hq(ctx, to)} (${to.id}) at least ${mm(ctx.rules.wetDoorKitchenProximityMm)} mm ` +
-                    `from ${openingClauseById(ctx.ir.elements, e.doorId) ? `the opening ${openingClauseById(ctx.ir.elements, e.doorId)} derives` : e.doorId}, measured from the doorway's face: its ${near.category} is ${mm(near.mm)} mm away.`,
+                    `from ${openingClauseById(ctx.ir.elements, e.doorId) ? `the opening ${openingClauseById(ctx.ir.elements, e.doorId)} derives` : edgeNames(e)}, measured from the doorway's face: its ${near.category} is ${mm(near.mm)} mm away.`,
                 ]
               : []),
             ...(moves.length === 0
@@ -752,7 +778,7 @@ export const wetRoomDoor: LintRule = {
         if (!to || doorTo.has(to.id)) continue;
         const u = f.uses.get(to.id)!;
         if (u.size === 0 || hasAny(u, SUITE_USES)) continue;
-        doorTo.set(to.id, e.doorId);
+        doorTo.set(to.id, edgeNames(e));
         farRooms.push(to);
       }
       if (farRooms.length < 2) continue;
@@ -879,7 +905,7 @@ function movesOnto(
  * connector to the ground (not a balcony door) opens into a private room, the storey is not
  * reached by a shaft, and it has a classified room that is not private. Empty otherwise.
  */
-function privateEntrances(ctx: LintContext, f: Facts): Array<{ door: RDoor; room: RRoom }> {
+function privateEntrances(ctx: LintContext, f: Facts): Array<{ door: RDoor; names: string; room: RRoom }> {
   if (ctx.building.arrivalRooms.length > 0) return [];
   if (f.ground.length === 0 || f.ground.some((w) => !f.priv.has(w.room))) return [];
   // A storey of private rooms alone (a bedroom drawn by itself) is a fragment of a dwelling,
@@ -887,11 +913,11 @@ function privateEntrances(ctx: LintContext, f: Facts): Array<{ door: RDoor; room
   // front door to.
   if (!ctx.rooms.some((r) => f.uses.get(r.id)!.size > 0 && !f.priv.has(r.id))) return [];
   const doors = new Map<string, RDoor>(ctx.doors.map((d) => [d.id, d]));
-  const out: Array<{ door: RDoor; room: RRoom }> = [];
+  const out: Array<{ door: RDoor; names: string; room: RRoom }> = [];
   for (const w of f.ground) {
     const door = doors.get(w.doorId);
     const room = f.byId.get(w.room);
-    if (w.kind === "door" && door && room) out.push({ door, room });
+    if (w.kind === "door" && door && room) out.push({ door, names: edgeNames(w), room });
   }
   return out;
 }
@@ -932,7 +958,7 @@ export const entranceIntoPrivate: LintRule = {
     const ways = privateEntrances(ctx, f);
     const tol = ctx.rules.tolMm;
     const order = new Map(ctx.rooms.map((r, i) => [r.id, i]));
-    for (const { door, room } of ways) {
+    for (const { door, names, room } of ways) {
       const noun = NOUN[f.priv.get(room.id)!];
       // A room named by its use already says what it is ("the bedroom"); a label needs ", a bedroom".
       const there = quoted(ctx, room, noun);
@@ -958,13 +984,13 @@ export const entranceIntoPrivate: LintRule = {
         .slice(0, 3)
         .map(
           (c) =>
-            `Move ${door.id} onto ${hq(ctx, c.r)} (${c.r.id}), which has a straight run of ${mm(c.run)} mm of ` +
+            `Move ${names} onto ${hq(ctx, c.r)} (${c.r.id}), which has a straight run of ${mm(c.run)} mm of ` +
             `exterior wall on centrelines, at least ${FRONT_DOOR_MM} mm wide with 100 mm of wall left at each jamb: ` +
             `${hq(ctx, room)} (${room.id}) is then at depth ${c.depth}.`,
         );
       hints.push(
         `${cands.length > 0 ? "Or put" : "Put"} an entrance hall or lobby at least ${ENTRY_LOBBY_MM} mm clear ` +
-          `(GB 50096-2011 5.7.1, as advice) between ${door.id} and ${hq(ctx, room)} (${room.id}).`,
+          `(GB 50096-2011 5.7.1, as advice) between ${names} and ${hq(ctx, room)} (${room.id}).`,
       );
       hints.push(`Accept if ${room.id} is a bedsit or cabin with no separate living space. The warning is advisory.`);
       out.push({
@@ -1040,7 +1066,7 @@ function labelNamesStore(r: RRoom): boolean {
  * the first in source order.
  * Empty otherwise.
  */
-function corridorsDrawnInside(ctx: LintContext): Array<{ corridor: RRoom; door: RDoor; into: RRoom }> {
+function corridorsDrawnInside(ctx: LintContext): Array<{ corridor: RRoom; door: RDoor; names: string; into: RRoom }> {
   if (ctx.building.arrivalRooms.length > 0) return [];
   const access = ctx.access();
   const ways = entranceWays(access, entranceInputs(ctx.ir, ctx.roomRects)).filter((w) => ctx.roomRects.has(w.room));
@@ -1055,7 +1081,7 @@ function corridorsDrawnInside(ctx: LintContext): Array<{ corridor: RRoom; door: 
       if (list) list.push(e);
       else edgesOf.set(id, [e]);
     }
-  const out: Array<{ corridor: RRoom; door: RDoor; into: RRoom }> = [];
+  const out: Array<{ corridor: RRoom; door: RDoor; names: string; into: RRoom }> = [];
   const reported = new Set<string>();
   // A `circulation` room first, then source order: where a corridor and a hall open only into each
   // other, the corridor is the one named.
@@ -1071,10 +1097,14 @@ function corridorsDrawnInside(ctx: LintContext): Array<{ corridor: RRoom; door: 
     if (others.size !== 1) continue;
     const into = byId.get([...others][0]!);
     if (!into || into.id === c.id) continue;
-    const door = own.map((e) => (e.kind === "door" ? doors.get(e.doorId) : undefined)).find((d) => d && hinged(d));
+    const e = own.find((x) => {
+      const d = x.kind === "door" ? doors.get(x.doorId) : undefined;
+      return d !== undefined && hinged(d);
+    });
+    const door = e && doors.get(e.doorId);
     if (!door || reported.has(door.id) || holdsVertical(ctx, c)) continue;
     reported.add(door.id);
-    out.push({ corridor: c, door, into });
+    out.push({ corridor: c, door, names: edgeNames(e), into });
   }
   return out;
 }
@@ -1113,11 +1143,11 @@ export const corridorDrawnInside: LintRule = {
       ctx.skip("non-dwelling");
       return out;
     }
-    for (const { corridor, door, into } of corridorsDrawnInside(ctx)) {
+    for (const { corridor, door, names, into } of corridorsDrawnInside(ctx)) {
       const outside =
         `If ${hq(ctx, corridor)} (${corridor.id}) is the building's common corridor, draw it outside the ` +
         `dwelling's exterior walls (for example as an \`outdoor paving\` surface labelled "Corridor") and ` +
-        `hang ${door.id} on the exterior wall of ${hq(ctx, into)} (${into.id}) that faces it, as a door from outside.`;
+        `hang ${names} on the exterior wall of ${hq(ctx, into)} (${into.id}) that faces it, as a door from outside.`;
       const front =
         `If ${hq(ctx, corridor)} (${corridor.id}) belongs to the dwelling, draw its door to the outside: that ` +
         "door is then the way in.";

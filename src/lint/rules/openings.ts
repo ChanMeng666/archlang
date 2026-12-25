@@ -69,6 +69,7 @@ import {
   faceLengthInRoom,
   JAMB_PROBE_INSET_MM,
 } from "../../analyze.js";
+import { edgeIds } from "../../analyze/door-pairs.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { fmt3 } from "../../num-format.js";
@@ -79,6 +80,7 @@ import {
   segmentLength,
   segmentPointAlong,
   type WallSegment,
+  onWallReach,
 } from "../../geometry.js";
 import { arcOpeningVoid } from "../../geometry/arc-band.js";
 import { isDoubleDoorPair } from "../../geometry/swing-overlap.js";
@@ -108,6 +110,7 @@ import {
   runJunctionsWithin,
   sameInLineRun,
 } from "../in-line-run.js";
+import { maxOf, minOf } from "../../many.js";
 
 /** Float dust on whole-millimetre geometry. */
 const EPS = 1e-6;
@@ -151,7 +154,7 @@ export function onRun(el: Hosted, order: number, seg = el.host): OnRun | null {
   const u = unitOf(sub(seg.b, seg.a));
   if (!u) return null;
   const rel = sub(el.at, seg.a);
-  if (Math.abs(cross(u, rel)) > seg.thickness / 2 + Math.max(seg.thickness, 1)) return null;
+  if (Math.abs(cross(u, rel)) > onWallReach(seg.thickness)) return null;
   const s = dot(rel, u);
   return { el, order, seg, lo: s - el.width / 2, hi: s + el.width / 2 };
 }
@@ -392,7 +395,7 @@ export function moveUnit(o: OnRun, all: readonly OnRun[]): MoveUnit {
         doubleDoor(o.el, p.el),
     ),
   ];
-  return { leaves, lo: Math.min(...leaves.map((l) => l.lo)), hi: Math.max(...leaves.map((l) => l.hi)) };
+  return { leaves, lo: minOf(leaves.map((l) => l.lo)), hi: maxOf(leaves.map((l) => l.hi)) };
 }
 
 /**
@@ -1180,7 +1183,7 @@ export const connectorAmbiguous: LintRule = {
   codes: ["W_CONNECTOR_AMBIGUOUS"],
   check(ctx: LintContext): Diagnostic[] {
     const out: Diagnostic[] = [];
-    const edges = ctx.access().edges;
+    const edges = new Map(ctx.access().edges.flatMap((e) => edgeIds(e).map((id) => [id, e] as const)));
     const all = openingsOnRuns(ctx);
     const work = moveWork(ctx);
     const jsOf = junctionLookup(ctx);
@@ -1200,9 +1203,9 @@ export const connectorAmbiguous: LintRule = {
       const r = ctx.rooms.find((x) => x.id === id);
       return r ? `"${ctx.labelOf(r)}"` : "outside";
     });
-    ctx.connectors.forEach((c, k) => {
-      const e = edges[k];
-      if (!e || e.doorId !== c.id) return;
+    ctx.connectors.forEach((c) => {
+      const e = edges.get(c.id);
+      if (!e) return;
       if (!e.ambiguous && !e.straddles) return;
       const faces = connectorFaces(c, ctx.roomRects);
       if (!faces || !c.host) return;

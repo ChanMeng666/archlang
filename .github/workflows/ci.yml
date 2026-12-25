@@ -430,6 +430,12 @@ jobs:
       - name: Authorability eval (offline golden regression guard)
         run: npm run eval:ci
 
+      # Advisory: does check:quick still run its calibrated picks at the test-time table and 1.3 times
+      # it? Refreshing the table runs this too, but two merged rows or a new test does not. A miss is a
+      # warning and never a failure (a budget is the owner's call); `timeout` bounds a hang the same way.
+      - name: Test-time budgets (advisory)
+        run: timeout 120 node scripts/gen-test-durations.mjs --check || echo "::warning::check:quick would cut a calibrated pick at the current test/.durations.json, or the check did not run (see this step's log). Advisory; raising a budget in scripts/gate-select.mjs is the owner's call."
+
   # The suite on Node 22, one job per shard. Files carry no state to one another: a test
   # writes to the repository only under an UPDATE flag and otherwise to a mkdtemp directory.
   # That has to stay true: `vitest --shard` assigns files by recorded duration
@@ -1108,13 +1114,30 @@ jobs:
           npx playwright test -c playground --project=chromium --grep=@alone --workers=1
           --output=${{ github.workspace }}/playground/test-results-alone
 
-      # A retry keeps the step above green; this one reads its JSON report and annotates every case
+      # The hosted MCP viewer in a real browser (packages/mcp-worker/e2e, card RM9.165). It runs here
+      # because this job has Chromium and the built core, so it needs no job or required check of its
+      # own. The Worker is built only now, and both steps run after a red step above too, so neither a
+      # broken Worker nor a red playground spec hides the other's result.
+      - name: Build hosted MCP Worker
+        id: mcp-worker
+        if: ${{ !cancelled() && env.FULL_CI == 'true' && steps.specs.outcome != 'skipped' && matrix.shard == 3 }}
+        run: npm run mcp-worker:build:only
+
+      - name: Run the MCP viewer specs
+        if: ${{ !cancelled() && env.FULL_CI == 'true' && steps.specs.outcome != 'skipped' && steps.mcp-worker.outcome == 'success' && matrix.shard == 3 }}
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ github.workspace }}/packages/mcp-worker/test-results/results.json
+        run: >-
+          npx playwright test -c packages/mcp-worker --project=chromium
+
+      # A retry keeps the steps above green; this one reads their JSON reports and annotates every case
       # that passed only on the retry. Warning only here; nightly's e2e-prod fails on one.
       - name: Flaky tests
         if: ${{ always() && env.FULL_CI == 'true' }}
         run: >-
           node scripts/playwright-flaky.mjs playground/test-results/results.json
           ${{ matrix.shard == 2 && 'playground/test-results-alone/results.json' || '' }}
+          ${{ matrix.shard == 3 && 'packages/mcp-worker/test-results/results.json' || '' }}
 
       - name: Upload Playwright report
         if: failure()
@@ -1126,6 +1149,8 @@ jobs:
             playground/playwright-report-alone
             playground/test-results
             playground/test-results-alone
+            packages/mcp-worker/playwright-report
+            packages/mcp-worker/test-results
           retention-days: 7
           if-no-files-found: ignore
 

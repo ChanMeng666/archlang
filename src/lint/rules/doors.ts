@@ -18,6 +18,7 @@ import {
   pointInRoomBox,
   rectOf,
 } from "../../analyze.js";
+import { edgeIds } from "../../analyze/door-pairs.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { doorHingeFlipFix, fixesFrom, pocketRunFix } from "../../fix-producers.js";
@@ -31,7 +32,7 @@ import {
 } from "../../geometry/swing-overlap.js";
 import { type GridBox, overlapIndex } from "../../geometry/grid-index.js";
 import { type BBox, DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, rectsOverlap } from "../../geometry/rect.js";
-import type { RDoor } from "../../ir.js";
+import type { RDoor, RFurniture } from "../../ir.js";
 import type { LintContext, LintRule } from "../context.js";
 import { entranceInputs, entranceWays } from "../../analyze/entrance.js";
 import { solidFurniture } from "../../fixtures-catalog.js";
@@ -111,6 +112,51 @@ export const swingObstructed: LintRule = {
       }
       return null;
     };
+    /** What the pieces `hits` and the columns `posts` take from leaf `s`, as prose. */
+    const obstruction = (s: DoorSwing, hits: readonly RFurniture[], posts: readonly ColumnHit[]) => {
+      let missedPiece = false;
+      let missedColumn = false;
+      let clearanceOnly = true;
+      // Keep the original list verbatim for contact. In a mixed list each
+      // entry needs its own datum, since a gap is measured from the leaf.
+      const each = [
+        ...hits.map((f) => {
+          const r = rectOf(f);
+          const gap = clr > 0 ? swingGap(s, r) : 0;
+          if (gap > VERTEX_EPS) missedPiece = true;
+          return { name: `"${f.label ?? f.category}"`, distance: distPointToRect(s.hinge, r), gap };
+        }),
+        ...posts.map((p, k) => {
+          const gap = clr > 0 ? swingGap(s, p.rect) : 0;
+          if (gap > VERTEX_EPS) missedColumn = true;
+          return { name: k === 0 ? "a column" : "another column", distance: p.distance, gap };
+        }),
+      ];
+      const describe = ({ name, distance, gap }: (typeof each)[number], first: boolean): string => {
+        if (gap > VERTEX_EPS) {
+          const have = gap < 0.01 ? "less than 0.01" : fmt2(gap);
+          // A rounded gap must not read as if it met the requirement.
+          const shown = Number(have) >= clr ? `less than ${fmtMessage(clr)}` : have;
+          return `the leaf does not touch ${name} (closest gap ${shown} mm)`;
+        }
+        clearanceOnly = false;
+        const m = deficitMm(s.radius + clr, distance);
+        return first || missedPiece || missedColumn
+          ? `the swing needs ${m.required} mm of clear radius but ${name} is ${m.available} mm from the hinge (${m.short} mm short)`
+          : `${name} is ${m.available} mm (${m.short} mm short)`;
+      };
+      const first = describe(each[0]!, true);
+      const rest = each.slice(1).map((e) => describe(e, false));
+      const more =
+        rest.length === 0
+          ? ""
+          : rest.length === 1
+            ? ` and ${rest[0]}`
+            : `, ${rest.slice(0, -1).join(", ")} and ${rest[rest.length - 1]}`;
+      let cause = first + more;
+      if (missedPiece || missedColumn) cause += `. The profile requires ${fmtMessage(clr)} mm of clearance`;
+      return { cause, missedPiece, missedColumn, clearanceOnly };
+    };
     for (let i = 0; i < swings.length; i++) {
       const { d, s } = swings[i]!;
       if (warned.has(d)) continue;
@@ -124,50 +170,10 @@ export const swingObstructed: LintRule = {
       const near = d.on ? [] : furniture;
       const hits = near.filter((f) => sectorIntersectsRect(s, rectOf(f), clr));
       const posts: ColumnHit[] = standing.hits(s);
-      let missedPiece = false;
-      let missedColumn = false;
-      let clearanceOnly = false;
-      if (hits.length + posts.length > 0) {
-        // Keep the original list verbatim for contact. In a mixed list each
-        // entry needs its own datum, since a gap is measured from the leaf.
-        const each = [
-          ...hits.map((f) => {
-            const r = rectOf(f);
-            const gap = clr > 0 ? swingGap(s, r) : 0;
-            if (gap > VERTEX_EPS) missedPiece = true;
-            return { name: `"${f.label ?? f.category}"`, distance: distPointToRect(s.hinge, r), gap };
-          }),
-          ...posts.map((p, k) => {
-            const gap = clr > 0 ? swingGap(s, p.rect) : 0;
-            if (gap > VERTEX_EPS) missedColumn = true;
-            return { name: k === 0 ? "a column" : "another column", distance: p.distance, gap };
-          }),
-        ];
-        clearanceOnly = true;
-        const describe = ({ name, distance, gap }: (typeof each)[number], first: boolean): string => {
-          if (gap > VERTEX_EPS) {
-            const have = gap < 0.01 ? "less than 0.01" : fmt2(gap);
-            // A rounded gap must not read as if it met the requirement.
-            const shown = Number(have) >= clr ? `less than ${fmtMessage(clr)}` : have;
-            return `the leaf does not touch ${name} (closest gap ${shown} mm)`;
-          }
-          clearanceOnly = false;
-          const m = deficitMm(s.radius + clr, distance);
-          return first || missedPiece || missedColumn
-            ? `the swing needs ${m.required} mm of clear radius but ${name} is ${m.available} mm from the hinge (${m.short} mm short)`
-            : `${name} is ${m.available} mm (${m.short} mm short)`;
-        };
-        const first = describe(each[0]!, true);
-        const rest = each.slice(1).map((e) => describe(e, false));
-        const more =
-          rest.length === 0
-            ? ""
-            : rest.length === 1
-              ? ` and ${rest[0]}`
-              : `, ${rest.slice(0, -1).join(", ")} and ${rest[rest.length - 1]}`;
-        cause = first + more;
-        if (missedPiece || missedColumn) cause += `. The profile requires ${fmtMessage(clr)} mm of clearance`;
-      } else {
+      const met = hits.length + posts.length > 0 ? obstruction(s, hits, posts) : null;
+      const { missedPiece = false, missedColumn = false, clearanceOnly = false } = met ?? {};
+      if (met) cause = met.cause;
+      else {
         const pair = collision(i, false);
         if (pair) {
           otherDoor = pair.door;
@@ -248,6 +254,27 @@ export const swingObstructed: LintRule = {
       };
       // RM1.6b: a clearance of 0 asks nothing of the ruleset: the leaf meets the piece itself.
       out.push(clr > 0 ? cite(rules, "swingClearanceMm", diag) : diag);
+      // The pair was found first: the door's other leaf can meet a column that is no part of it.
+      const other = swings[i + 1];
+      if (otherDoor !== null && other?.d === d) {
+        const beside = standing.hits(other.s);
+        if (beside.length > 0) {
+          const ids = beside.map((p) => `\`${p.column.id}\``).join(", ");
+          const { cause: what, clearanceOnly: misses } = obstruction(other.s, [], beside);
+          const more: Diagnostic = {
+            severity: "warning",
+            code: "W_SWING_OBSTRUCTED",
+            ...at(d),
+            message: `${misses ? "Door swing clearance" : "Door swing is obstructed"} — ${what}.`,
+            hints: [
+              `Move the door along its wall: its other leaf meets ${beside.length === 1 ? "column" : "columns"} ${ids}, and whether a column can move is not in the plan.`,
+            ],
+          };
+          additionalSwingFindings.add(more);
+          out.push(clr > 0 ? cite(rules, "swingClearanceMm", more) : more);
+        }
+        continue;
+      }
       if (posts.length === 0 || extra.stop) continue;
       const pair = collision(i, true) ?? (swings[i + 1]?.d === d && !extra.stop ? collision(i + 1, true) : null);
       if (pair) {
@@ -659,7 +686,7 @@ export const leafAcrossDoorway: LintRule = {
     });
     if (swings.length === 0 || doors.length < 2) return [];
     const warned = new Set<string>();
-    const edgeOf = new Map(ctx.access().edges.map((e) => [e.doorId, e] as const));
+    const edgeOf = new Map(ctx.access().edges.flatMap((e) => edgeIds(e).map((id) => [id, e] as const)));
     const roomById = new Map(rooms.map((r) => [r.id, r] as const));
     const depth = rules.doorwayLandingMm;
     // Only a leaf that reaches door b's approach zone can stand in it (`leafOverApproach` clips the
@@ -948,8 +975,11 @@ export function exitApproachStrips(ctx: LintContext, push: number, pull: number)
   }
   const doors = new Map(ctx.doors.map((d) => [d.id, d]));
   const out: ExitApproachStrip[] = [];
-  for (const w of entranceWays(access, entranceInputs(ctx.ir, ctx.roomRects))) {
-    const d = doors.get(w.doorId);
+  // Each leaf of a pair is approached on its own side of the wall, so each has its own strip.
+  const ways = entranceWays(access, entranceInputs(ctx.ir, ctx.roomRects)).flatMap((w) =>
+    edgeIds(w).map((id) => ({ w, d: doors.get(id) })),
+  );
+  for (const { w, d } of ways) {
     if (w.kind !== "door" || !d || d.doorKind === "garage" || w.balcony || d.on) continue;
     const room = ctx.roomRects.get(w.room);
     const seg = d.host;

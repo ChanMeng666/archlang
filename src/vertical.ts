@@ -449,13 +449,16 @@ export function verticalConnections(levels: readonly VerticalLevelInput[]): Vert
 /**
  * The storeys a shaft arrives on from a storey below that has a door from the ground of its own
  * (`hasWayIn`: a main-entrance candidate, `src/analyze/entrance.ts`). A basement with no
- * such door does not make the floor above it an upper storey; a walk-out basement does.
- * Identity only, like {@link verticalConnections}. Such a storey names no main
+ * such door does not make the floor above it an upper storey; a walk-out basement does. A shaft
+ * arrives only the way it carries: a storey joined to the one below by an escalator that runs down
+ * (`dir down` at both its stops) is not entered by it ({@link escalatorTravels}, RM1.3e).
+ * Otherwise identity only, like {@link verticalConnections}. Such a storey names no main
  * entrance (`src/analyze/entrance.ts`, basis `upper-storey`): an exterior door up there opens
  * onto a deck, a terrace or a balcony, not the ground. This is the identity fact; where a person
  * arrives on a storey with no door from the ground at all is its arrival rooms (PS0.3).
  */
 export function levelsEnteredFromBelow(
+  levels: readonly VerticalLevelInput[],
   connections: readonly VerticalConnection[],
   hasWayIn: (level: number) => boolean,
 ): ReadonlySet<number> {
@@ -469,7 +472,16 @@ export function levelsEnteredFromBelow(
     known.set(level, v);
     return v;
   };
-  for (const c of connections) for (const l of c.levels) if (c.levels.some((b) => b < l && wayIn(b))) out.add(l);
+  for (const c of connections) {
+    const travel = escalatorTravels(levels, c);
+    // Climbing the stops in level order: is anyone who came in at a lower one still aboard here?
+    let aboard = false;
+    c.levels.forEach((l, i) => {
+      if (i > 0 && travel?.[i - 1] === "down") aboard = false;
+      if (aboard) out.add(l);
+      aboard ||= wayIn(l);
+    });
+  }
   return out;
 }
 

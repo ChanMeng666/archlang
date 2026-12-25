@@ -29,6 +29,7 @@ import { axisRectangle, planeOf, zAt } from "../geometry/roof-plane.js";
 import type { RRoof, RRoofDormer, RRoofSurface, RWall } from "../ir.js";
 import { atDblDig, fmtMessage } from "../num-format.js";
 import type { ResolveCtx } from "../registry.js";
+import { maxOf, minOf } from "../many.js";
 
 /** Float noise on a coordinate or a height, mm. */
 const NOISE = 1e-6;
@@ -136,7 +137,7 @@ function resolveOne(
       d.rangeSpan,
     );
   const ends = wall.points.map((p) => p[b]);
-  const [least, most] = [Math.min(...ends), Math.max(...ends)];
+  const [least, most] = [minOf(ends), maxOf(ends)];
   if (from < least - NOISE || to > most + NOISE)
     return refuse(
       `has a dormer from ${fmtMessage(from)} to ${fmtMessage(to)}, past the wall it stands on, whose ${b} runs from ${fmtMessage(least)} to ${fmtMessage(most)}`,
@@ -220,15 +221,14 @@ function resolveOne(
   const reaches = lined.map((q) => reachOf(q, c));
   const inner = lined.length
     ? way > 0
-      ? Math.min(...reaches.map((q) => q.c0))
-      : Math.max(...reaches.map((q) => q.c1))
+      ? minOf(reaches.map((q) => q.c0))
+      : maxOf(reaches.map((q) => q.c1))
     : face + way * wall.thickness;
   const across = lined.length
     ? [lined[0]!.ring[0]![b], lined[0]!.ring[2]![b]]
     : [least + wall.thickness / 2, most - wall.thickness / 2];
   const [b0, b1] = [Math.max(from, across[0]!), Math.min(to, across[1]!)];
-  const mainAt = (cc: number): number =>
-    Math.max(...reaches.filter((q) => q.c0 <= cc && cc <= q.c1).map((q) => on(q, cc)));
+  const mainAt = (cc: number): number => maxOf(reaches.filter((q) => q.c0 <= cc && cc <= q.c1).map((q) => on(q, cc)));
   /** How far in the dormer changes the lining; undefined where it leaves it as it is. */
   let end: number | undefined;
   if (ceiling !== undefined) {
@@ -301,8 +301,8 @@ function resolveOne(
     end !== undefined && lined.length && b1 - b0 > NOISE
       ? {
           ring: sheet("ceiling", inner, end, [0, 0], b0, b1, { datum: { z: 0 }, source: "flat" }).ring,
-          top: Math.max(
-            ...reaches.flatMap((q) => {
+          top: maxOf(
+            reaches.flatMap((q) => {
               const [p0, p1] = [Math.max(q.c0, Math.min(inner, end!)), Math.min(q.c1, Math.max(inner, end!))];
               return p0 <= p1 ? [on(q, p0), on(q, p1)] : [];
             }),
@@ -365,7 +365,7 @@ export const dormerTop = (d: RRoofDormer, kind: RRoofSurface["kind"]): number =>
     ? d.cheeks[0].main[1]
     : Math.max(
         d.lining?.top ?? Number.NEGATIVE_INFINITY,
-        ...d.surfaces.flatMap((s) => (s.kind === "ceiling" ? s.z : [])),
+        maxOf(d.surfaces.flatMap((s) => (s.kind === "ceiling" ? s.z : []))),
       );
 
 /** Is `p` under the dormer's own roof? */
@@ -394,8 +394,8 @@ function less(s: RRoofSurface, d: RRoofDormer, ring: readonly Point[]): RRoofSur
   const e = wayIn(d);
   const dot = (p: Point): number => p.x * e.x + p.y * e.y;
   const side = (p: Point): number => (e.x === 0 ? p.x : p.y);
-  const far = Math.max(...ring.map(dot));
-  const [b0, b1] = [Math.min(...ring.map(side)), Math.max(...ring.map(side))];
+  const far = maxOf(ring.map(dot));
+  const [b0, b1] = [minOf(ring.map(side)), maxOf(ring.map(side))];
   const near = clipHalfPlane(s.ring, (p) => far - dot(p));
   const taken = clipHalfPlane(
     clipHalfPlane(near, (p) => side(p) - b0),

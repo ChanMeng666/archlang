@@ -51,7 +51,8 @@ import {
   chargeFixtureReads,
   checksAppliances,
   frontBlockers,
-  lowStairs,
+  liesUnder,
+  noFloorFor,
   opensWithout,
   meteredFixtureCheck,
   nearbyFurniture,
@@ -61,8 +62,6 @@ import {
 } from "../fixture-paste.js";
 import { deficitMm, frontGapMm, mm } from "../measure.js";
 import { floorColumns } from "../standing-columns.js";
-import { type FloorGap, floorGapsOf } from "./floor-gaps.js";
-import { onStairZones, type StairZone, zoneReads } from "./stairs.js";
 import {
   drawStorey,
   PAIR_WARNING_STEPS,
@@ -71,6 +70,7 @@ import {
   type StoreyAllowance,
   storeyAllowance,
 } from "../plan-steps.js";
+import { maxOf, minOf } from "../../many.js";
 
 /** File why {@link pairAllowance} stopped a rule, if it did. */
 export function filePairSkips(skip: LintContext["skip"], pairs: StoreyAllowance): void {
@@ -212,24 +212,6 @@ function columnMoves(ctx: LintContext): (f: RFurniture, c: RColumn) => string {
     if (before.includes(back) || (requiresWall(f.category) && before.length > 0 && after.length === 0)) return false;
     return after.every((e) => before.includes(e));
   };
-  let noFloor: { gaps: readonly FloorGap[]; zones: readonly StairZone[] } | null | undefined;
-  /** The holes and the stairs' floor of the storey, or `null` when the stairs were too many to read. */
-  const readNoFloor = (): { gaps: readonly FloorGap[]; zones: readonly StairZone[] } | null => {
-    chargeSteps(ctx.ir.elements.length + ctx.voids.reduce((n, v) => n + (v.parts?.length ?? 1), 0));
-    const gaps = floorGapsOf(ctx.ir.elements);
-    const zones = ctx.verticals.some((v) => v.kind === "stair") ? onStairZones({ ...ctx, skip: () => {} })?.zones : [];
-    return zones ? { gaps, zones } : null;
-  };
-  const onFloor = (r: BBox, category: string): boolean => {
-    if (noFloor === undefined) noFloor = readNoFloor();
-    if (noFloor === null) return false;
-    const { gaps, zones } = noFloor;
-    chargeSteps(gaps.length + zones.length);
-    return (
-      !gaps.some((g) => rectsOverlap(r, g.rect)) &&
-      !zones.some((z) => zoneReads(z, category) && rectsOverlap(r, z.rect))
-    );
-  };
   // `roomOf` looks for the piece's middle in each room's ring.
   const ringReads = ctx.rooms.reduce((n, room) => n + (room.poly?.length ?? 4), 0);
   const find = (f: RFurniture, c: RColumn): string | undefined => {
@@ -251,12 +233,7 @@ function columnMoves(ctx: LintContext): (f: RFurniture, c: RColumn) => string {
     for (const [by, dx, dy, way] of ways.sort((a, b) => a[0] - b[0])) {
       const moved = { x: r.x + dx * by, y: r.y + dy * by, w: r.w, h: r.h };
       chargeSteps(box.poly?.length ?? 4);
-      if (
-        rectInRoomBox(moved, box) &&
-        (!backs || keepsBack(f, before, moved)) &&
-        onFloor(moved, f.category) &&
-        search.clear(moved, f)
-      )
+      if (rectInRoomBox(moved, box) && (!backs || keepsBack(f, before, moved)) && search.clear(moved, f))
         return `Move it ${mm(by)} mm ${way} off column "${c.id}"`;
     }
     return undefined;
@@ -649,7 +626,7 @@ export const furnitureWallCollision: LintRule = {
 
 /** No front crosses farther than the catalogue's deepest one. WC and hob side strips
  *  use the active profile instead. A hob drawn into a piece lies inside its footprint. */
-const MAX_FRONT = Math.max(...CATALOG_CATEGORIES.map(frontClearanceMm));
+const MAX_FRONT = maxOf(CATALOG_CATEGORIES.map(frontClearanceMm));
 
 /** Build the index once, only for a storey with an offset search. */
 function offsetSearch(ctx: LintContext) {
@@ -669,7 +646,7 @@ function offsetSearch(ctx: LintContext) {
     // those too. Neither of these measurements depends on a third piece.
     chargeSteps(direct.length);
     for (const g of direct) {
-      if (g === f) continue;
+      if (g === f || liesUnder(f.category, g.category)) continue;
       const r = rectOf(g);
       if (rectsOverlap(moved, r)) return false;
       const reach = Math.max(frontClearanceMm(g.category), isWc(g.category) ? wc : 0);
@@ -749,8 +726,8 @@ function collisionHint(
     { x: fr.x, y: fr.y },
     { x: fr.x + fr.w, y: fr.y + fr.h },
   ];
-  const lo = Math.min(...corners.map(along));
-  const hi = Math.max(...corners.map(along));
+  const lo = minOf(corners.map(along));
+  const hi = maxOf(corners.map(along));
   const centre = (lo + hi) / 2;
   const half = (hi - lo) / 2;
   const written = ag.offset ?? len / 2;
@@ -775,8 +752,8 @@ function collisionHint(
     )
       return last.hint;
   }
-  const nlo = Math.min(...corners.map(across));
-  const nhi = Math.max(...corners.map(across));
+  const nlo = minOf(corners.map(across));
+  const nhi = maxOf(corners.map(across));
   chargeSteps(wallSegs.length + ctx.openings.length + 3 * ctx.doors.length);
   const raw: number[] = [Math.ceil(half), Math.floor(len - half)];
   for (const s of wallSegs) {
@@ -804,16 +781,18 @@ function collisionHint(
         })
       : ctx.furniture;
   chargeSteps(pieces.length);
-  const obstacles: BBox[] = pieces.filter((o) => o !== f).map((o) => rectOf(o));
+  const obstacles: BBox[] = pieces.filter((o) => o !== f && !liesUnder(f.category, o.category)).map((o) => rectOf(o));
   for (const o of ctx.openings) {
     const landing = doorLandingRect(o, ctx.rules.doorwayLandingMm);
     if (landing) obstacles.push(landing);
   }
-  // A door on a stair landing stands above the piece: the low parts of the stairs do not (RM9.491).
-  const low = lowStairs(ctx);
-  if (low === null) return generic; // not read, so no place can be called clear, nor all of them taken
-  chargeSteps(low.length);
-  for (const z of low) obstacles.push(z);
+  // The holes in the floor and the stairs. A door on a stair landing stands above the piece: these do not (RM9.491).
+  const noFloor = noFloorFor(ctx, f.category, (rects) => {
+    chargeSteps(rects);
+    return true;
+  });
+  if (noFloor === null) return generic; // not read, so no place can be called clear, nor all of them taken
+  for (const z of noFloor) obstacles.push(z);
   for (const door of ctx.doors) {
     if (door.on) {
       chargeSteps(ctx.verticals.length);
@@ -832,8 +811,8 @@ function collisionHint(
       { x: o.x, y: o.y },
       { x: o.x + o.w, y: o.y + o.h },
     ];
-    if (Math.max(...oc.map(across)) <= nlo || Math.min(...oc.map(across)) >= nhi) continue;
-    raw.push(Math.floor(Math.min(...oc.map(along)) - half), Math.ceil(Math.max(...oc.map(along)) + half));
+    if (maxOf(oc.map(across)) <= nlo || minOf(oc.map(across)) >= nhi) continue;
+    raw.push(Math.floor(minOf(oc.map(along)) - half), Math.ceil(maxOf(oc.map(along)) + half));
   }
   const clear = (o: number): boolean => {
     chargeSteps(1);

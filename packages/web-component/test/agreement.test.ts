@@ -669,6 +669,19 @@ group("what else the change did", () => {
     });
   });
 
+  it("a plan not chosen that nothing described is said: a height that set the two apart cannot be ruled out", async () => {
+    const two = readFileSync(resolve(REPO, "examples/two-storey.arch"), "utf8");
+    const from = two.replace('"First floor" height 3000', '"First floor" height 2400');
+    const about = { from, agreement: none, other: { message: "o", source: two } };
+    expect((await compare(from, about)).differences).toMatchObject({ rows: [{ name: "storey 2", kept: true }] });
+    for (const missing of [two, from]) {
+      const describe = async (s: string) => (s === missing ? Promise.reject(new Error("offline")) : core.describe(s));
+      const r = await compare(from, { ...about, tools: { ...TOOLS, describe } });
+      expect(r.differences).toEqual({ from: "o", why: "nothing gave the heights and the turns of both plans" });
+      expect(receiptText(r)).toContain("what set the start apart from o: not compared (nothing gave the heights");
+    }
+  });
+
   it("a storey added below or taken away sets no storey against another", async () => {
     const two = readFileSync(resolve(REPO, "examples/two-storey.arch"), "utf8");
     const from = two
@@ -707,6 +720,65 @@ group("what else the change did", () => {
     expect((await run(from, cellar(from), from)).kept).toEqual({ "storey 0": false });
     expect((await run(from, from, cellar(from))).kept).toEqual({ "storey 0": true });
     expect((await run(cellar(from), from, cellar(from))).kept).toEqual({ "storey 0": false });
+  });
+
+  it("a `section` mark is the whole plan's: its row stays when a storey is added below or taken away", async () => {
+    const MARK = "  section A (0,2000)->(4000,2000) look north\n";
+    const plan = (levels: number[], mark = MARK) =>
+      `plan "p" {\n  units mm\n${levels.map((n) => `  level ${n} {\n    room id=a${n} at (0,0) size 4000x4000\n  }\n`).join("")}${mark}}\n`;
+    const marks = (r: Receipt) =>
+      compared(r)
+        .changed.filter((c) => c.name.startsWith("section"))
+        .map((c) => c.detail);
+    const run = (after: string, from: string, other?: string) =>
+      compare(after, { from, agreement: none, ...(other ? { other: { message: "o", source: other } } : {}) });
+    expect(marks(await run(plan([0, 1], ""), plan([1])))).toEqual(["removed"]);
+    expect(marks(await run(plan([1], ""), plan([0, 1])))).toEqual(["removed"]);
+    expect(marks(await run(plan([0, 1]), plan([1], "")))).toEqual(["added"]);
+    expect(marks(await run(plan([0, 1]), plan([1])))).toEqual([]);
+    // Also where it is what set the parent apart from the plan not chosen.
+    const kept = async (after: string, from: string, other: string) => {
+      const { differences } = await run(after, from, other);
+      if (!differences || !("rows" in differences)) throw new Error(differences?.why);
+      expect(differences.why).toBeUndefined();
+      return differences.rows.filter((d) => d.name.startsWith("section")).map((d) => d.kept);
+    };
+    expect(await kept(plan([0, 1]), plan([1]), plan([1], ""))).toEqual([true]);
+    expect(await kept(plan([0, 1], ""), plan([1]), plan([1], ""))).toEqual([false]);
+    expect(await kept(plan([1]), plan([0, 1]), plan([0, 1], ""))).toEqual([true]);
+    expect(await kept(plan([1], ""), plan([0, 1]), plan([0, 1], ""))).toEqual([false]);
+  });
+
+  it("what `impact` found stays when nothing described a plan, with the gap beside it", async () => {
+    const describe = async (s: string) => (s === PLAN_A ? Promise.reject(new Error("offline")) : core.describe(s));
+    const r = await compare(PLAN_B, {
+      agreement: none,
+      other: { message: "o", source: PLAN_A.replace("wall_x = 3000", "wall_x = 3100") },
+      tools: { ...TOOLS, describe },
+    });
+    const { differences } = r;
+    if (!differences || !("rows" in differences)) throw new Error("no rows");
+    expect(differences.rows.length).toBeGreaterThan(0);
+    expect(differences.why).toBe("nothing gave the heights and the turns of both plans");
+    const said = receiptText(r);
+    expect(said).toContain(`the plan it started from, unlike o: ${differences.rows[0]?.name}`);
+    expect(said).toContain("- what else set the start apart from o: not compared (nothing gave the heights");
+    expect(await readReceipt(writeReceipt(r))).toEqual(r);
+  });
+
+  it("a cause the comparison left out is said, and a long text is not pointed to where there is none", async () => {
+    const plan = (x: string) => PLAN_A.replace("wall_x = 3000", `wall_x = ${x}`);
+    const long = await compare(plan(`max(0, ${"0, ".repeat(80)}3250)`), { agreement: none });
+    const causes = compared(long).changed.map((c) => c.because);
+    expect(causes).toContain("wall_x changed");
+    expect(causes.join()).not.toContain("lets");
+    const impact = async (a: string, b: string) => {
+      const got = core.impact(a, b);
+      const changed = got.changed.map((c) => ({ ...c, why: [], truncated: true, why_omitted: "budget" }));
+      return { ...got, changed };
+    };
+    const cut = await compare(plan("3250"), { agreement: none, tools: { ...TOOLS, impact } });
+    for (const c of compared(cut).changed) expect(c.because).toBe("something the comparison had no room to list");
   });
 
   it("one storey wrapped in a `level` or renumbered is the same storey: nothing is said twice or lost", async () => {

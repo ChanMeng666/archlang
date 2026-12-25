@@ -16,6 +16,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { canonicalJson } from "../src/canonical-json.js";
 import {
   edit as coreEdit,
   ERROR_CATALOG,
@@ -1447,6 +1448,33 @@ describe("source_hash", () => {
     const out = await call(client, "compile", { plan_json: planToJson(TWO_ROOMS).json });
     expect(out.ok).toBe(true);
     expect("source_hash" in out).toBe(false);
+  });
+
+  it("a plan_json call ends with plan_json_hash, of its canonical text, on success and on refusal (RM9.163)", async () => {
+    const client = await connect();
+    const plan = planToJson(TWO_ROOMS).json as unknown as Record<string, unknown>;
+    const h = sha256(canonicalJson(plan));
+    // The same object with its keys in another order, as a host that re-serialises the arguments sends it.
+    const shuffled = Object.fromEntries(Object.entries(plan).reverse());
+    expect(JSON.stringify(shuffled)).not.toBe(JSON.stringify(plan));
+    for (const args of [
+      { plan_json: plan },
+      { plan_json: shuffled },
+      { plan_json: plan, format: "json" },
+      { plan_json: plan, diagnostics_only: true },
+      { plan_json: plan, level: 7 }, // refused: no such level
+    ]) {
+      const out = await call(client, "compile", args);
+      expect(out.plan_json_hash, JSON.stringify(args).slice(-40)).toBe(h);
+      expect(Object.keys(out).at(-1)).toBe("plan_json_hash");
+    }
+    const bad = { plan: "Bad", rooms: [{ x: 0, y: 0 }], walls: [], openings: [], furniture: [] };
+    const refused = await call(client, "compile", { plan_json: bad });
+    expect(refused).toMatchObject({ ok: false, plan_json_hash: sha256(canonicalJson(bad)) });
+    // Both inputs: a hash of each. A source call alone has no plan_json_hash.
+    const both = await call(client, "compile", { source: CLEAN, plan_json: plan });
+    expect(both).toMatchObject({ source_hash: sha256(CLEAN), plan_json_hash: h });
+    expect("plan_json_hash" in (await call(client, "compile", { source: CLEAN }))).toBe(false);
   });
 
   it("adds one key and changes nothing else, compact or pretty", async () => {

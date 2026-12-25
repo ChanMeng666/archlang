@@ -47,6 +47,7 @@
 
 import { chargeSteps } from "../expr.js";
 import type { OWall, Pt, ORoomRecord, OSection } from "./openplan3d-model.js";
+import { pushAll } from "../many.js";
 
 const EPSILON = 5;
 /** Pairwise tests (one endpoint against one wall, or two walls) per evaluator step. */
@@ -338,7 +339,7 @@ export function detectFloorRooms(walls: readonly OWall[]): FloorRooms {
         traced.push(dk);
         cycle.push(next);
         const here = adj.get(cur)?.find((nb) => nb.to === next);
-        if (here) wallIds.push(...here.wallIds);
+        if (here) pushAll(wallIds, here.wallIds);
         const back = dirOf(next, cur);
         const nbs = adj.get(next);
         if (!nbs || nbs.length === 0) break;

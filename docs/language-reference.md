@@ -3589,6 +3589,18 @@ midpoint: an edge is against a wall when it lies within half that wall's thickne
 wall's centreline, which accepts both authoring conventions (drawing the balcony to the
 centreline, or to the outer face).
 
+The outer-face convention is safe only where that face stands on the `grid`. Before the question is
+asked, the balcony's position and its size are each rounded to the nearest multiple of the `grid` (a
+half goes up), so either can move the edge off the wall. A 250 mm wall centred on `y = 4000` has its
+outer face at 4125: under `grid 50`, a balcony written there is drawn at 4150, 25 mm clear of the
+wall, and the edge against the wall is railed too. On the opposite wall, centred on `y = 0`,
+`at (1000,-1640) size 4000x1515` is written to end on the face at -125, but is drawn from -1650 with
+a depth of 1500 and ends at -150, clear of the wall as well. Where the rounding goes into the wall
+instead, that edge gets no railing, but the balcony is still drawn moved or resized. If half the
+wall's thickness is not a multiple of the `grid`, write the railed edges yourself (here
+`rail bottom left right` for the first balcony), or draw the balcony to the wall's centreline, with
+the centreline, the position and the size all on the `grid`.
+
 `rail <edges>` overrides the derivation outright. The words are `top`, `bottom`, `left`,
 `right` — repeatable, or comma-separated — plus `all` and `none`, the two whole-rectangle
 answers. `rail none` is a real instruction (a Juliet slab drawn without its balustrade),
@@ -4443,14 +4455,17 @@ conditions around the keep and its targets, and the `let`s those read in turn), 
 when there are none (a `--set` then cannot move it through anything `--facts depends` records; a
 position found by a search, such as `flush`, is not recorded), `constrains_omitted: "budget"` instead
 when a dependency list it follows was [left out](analysis.md#dependencies--what-each-element-derives-from),
-or when `constrains` itself did not fit (it is then empty), so `constrains` may be incomplete, `equations` or `bounds`, and three
+or when `constrains` itself did not fit (it is then empty), so `constrains` may be incomplete,
+`constrains_unknown: true` instead when it follows an element listed under `depends.unknown` (a plugin's,
+whose reads nothing declares), `equations` or `bounds`, and three
 facts decided from the declarations alone: `implied` (an equality the statements before it
 already make hold, such as `keep align a.right b.left` beside `room b right-of a`, with the
 statements that imply it under `by`), `redundant` (every equality implied; a `min clear`
 another on the same room outdoes), reported as `redundant_by_weaker` when what implies it
 includes a keep of a weaker grade, and `conflicts` (an equality that cannot hold together with
 what came before, with the gap in mm; a gap of one lattice unit, 0.001 mm, is claimed neither
-way). A relation is implied by a room or wall written with `id=` only, and only when it survives
+way). The targets and the statements quoted are paid for from the storeys' one budget too: a keep they do
+not fit says `omitted: "budget"`, its `targets` are empty and those three facts are not given. A relation is implied by a room or wall written with `id=` only, and only when it survives
 grid snapping: an edge, never a centre, and every literal it reads a multiple of the plan's
 `grid` on the 0.001 mm lattice.
 
@@ -5701,10 +5716,14 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   A `polygon` roof names no wall ring, so an end in the open stays too, unless an exterior wall crosses the ridge within
   1500 mm of it and a second one before the ridge's far end, and no room or other roof reaches that end. Each
   clear-height line is labelled with its height beside it ("1.00 m", with the plan's
-  decimal mark), a 0.00 m line on the side with headroom, inside its room and clear of the walls, the
-  text on the page, furniture and fixture
-  symbols, the ridge and the other headroom lines; a line too short for its label, or with no such place, is
-  drawn without one. In DXF the lines and labels sit on the layer `A-CLNG-HGHT`, a 1.00 m line in the
+  decimal mark), a 0.00 m line on the side with headroom, clear of the walls, the
+  text on the page, furniture and fixture symbols, door leaves and their swings, the ridge and the other
+  headroom lines, and is broken where it would run through a text. Where nothing beside the line is free, the label
+  stands off it on a short leader with a dot on the line, straight or with one bend, in the next room if its own has no
+  floor left. A rug is no obstacle. A line too short for a
+  label needs none where another of its height that has one goes on from its end. Any other
+  line drawn without a label is named, with the reason, by
+  [`W_HEADROOM_NOT_DRAWN`](error-codes.md#w_headroom_not_drawn). In DXF the lines and labels sit on the layer `A-CLNG-HGHT`, a 1.00 m line in the
   `CENTER` linetype, a 2.00 m line in `HIDDEN` and a 0.00 m line in `CONTINUOUS`. A room the measurement
   leaves out (`omitted` in `describe`), or draws with its 0.00 m lines only
   (its `unlined`), is named by [`W_HEADROOM_NOT_DRAWN`](error-codes.md#w_headroom_not_drawn).

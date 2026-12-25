@@ -39,6 +39,7 @@
 import type { Assumption, Level, Opening, Polygon, Pt } from "../scene3d/types.js";
 import { overlapArea } from "../scene3d/overlap.js";
 import { type CutSector, cutSector, sectorBand, where } from "./extrude.js";
+import { BoxIndex } from "./plan-index.js";
 import type { Shell } from "./types.js";
 
 const MM = 1000;
@@ -208,10 +209,13 @@ interface Obstacle extends Piece {
 
 /** A set of obstacles a piece is tested against, each test rejected by bounding box first. */
 class Obstacles {
-  readonly list: Obstacle[] = [];
+  /** One index a class, so a query reads what stands beside its piece alone. Nothing here is refused. */
+  private readonly near = new Map<ObstacleClass, BoxIndex<Obstacle>>();
 
   add(cls: ObstacleClass, name: string, piece: Piece, owner?: string): void {
-    this.list.push({ ...piece, cls, name, ...(owner !== undefined ? { owner } : {}), box: boxOf(piece.poly) });
+    const index = this.near.get(cls) ?? new BoxIndex<Obstacle>(() => true);
+    this.near.set(cls, index);
+    index.add({ ...piece, cls, name, ...(owner !== undefined ? { owner } : {}), box: boxOf(piece.poly) });
   }
 
   /**
@@ -220,15 +224,15 @@ class Obstacles {
    * (review of PR #732, B1).
    */
   clash(owner: string, piece: Piece, classes: readonly ObstacleClass[]): string | null {
-    const [x0, y0, x1, y1] = boxOf(piece.poly);
+    const box = boxOf(piece.poly);
     let first: string | null = null;
-    for (const o of this.list) {
-      if (o.owner === owner || !classes.includes(o.cls)) continue;
-      if (o.z1 <= piece.z0 || o.z0 >= piece.z1) continue;
-      if (o.box[2] <= x0 || o.box[0] >= x1 || o.box[3] <= y0 || o.box[1] >= y1) continue;
-      if (first !== null && o.name >= first) continue;
-      if (overlapArea(o.poly, piece.poly) > CLASH_UM2) first = o.name;
-    }
+    for (const cls of classes)
+      for (const o of this.near.get(cls)?.near(box) ?? []) {
+        if (o.owner === owner) continue;
+        if (o.z1 <= piece.z0 || o.z0 >= piece.z1) continue;
+        if (first !== null && o.name >= first) continue;
+        if (overlapArea(o.poly, piece.poly) > CLASH_UM2) first = o.name;
+      }
     return first;
   }
 }
@@ -283,19 +287,27 @@ function fixedObstacles(level: Level, furnitureZ: (f: Level["furniture"][number]
   return site;
 }
 
+/** An opening's cut, as {@link cutOverlap} looks for it. */
+interface Cut {
+  id: string;
+  poly: Polygon;
+  box: ReturnType<typeof boxOf>;
+}
+
 /**
  * The other opening of the storey whose cut overlaps this one's (two walls drawn over each other,
  * each with its opening there), or `null`: such an opening gets no trim, since each one's lining
  * would stand in the other's.
  */
-function cutOverlap(o: Opening, level: Level): string | null {
+function cutOverlap(o: Opening, cuts: BoxIndex<Cut>): string | null {
   const own = { outer: o.cut };
   // Of all it overlaps, the id that sorts first: never the order the plan writes them in.
-  const hits = level.openings
-    .filter((b) => b.id !== o.id && overlapArea({ outer: b.cut }, own) > CLASH_UM2)
-    .map((b) => b.id)
-    .sort();
-  return hits[0] ?? null;
+  let first: string | null = null;
+  for (const { id, poly } of cuts.near(boxOf(own)) ?? []) {
+    if (id === o.id || (first !== null && id >= first)) continue;
+    if (overlapArea(poly, own) > CLASH_UM2) first = id;
+  }
+  return first;
 }
 
 /** A lining of thickness `l` on a curved host: the two jambs and the head, across `[v0, v1]`. */
@@ -438,8 +450,10 @@ export function storeyTrim(
   const out = new Map<string, TrimResult>();
   const doors: DoorPlan[] = [];
   const windows: WindowPlan[] = [];
+  const cuts = new BoxIndex<Cut>(() => true);
+  for (const { id, cut } of level.openings) cuts.add({ id, poly: { outer: cut }, box: boxOf({ outer: cut }) });
   for (const input of inputs) {
-    const plan = input.o.kind === "window" ? planWindow(input, level, e, prism) : planDoor(input, level, e, prism);
+    const plan = input.o.kind === "window" ? planWindow(input, level, cuts, e, prism) : planDoor(input, cuts, e, prism);
     out.set(input.o.id, plan.result);
     if (plan.kind === "door") doors.push(plan);
     else if (plan.kind === "window") windows.push(plan);
@@ -531,7 +545,7 @@ export function storeyTrim(
 /** Plans a doorway's lining (built at once: it stands in its own cut) and its casing's candidates. */
 function planDoor(
   input: TrimInput,
-  level: Level,
+  cuts: BoxIndex<Cut>,
   e: number,
   prism: Prism,
 ): DoorPlan | { kind: "none"; result: TrimResult } {
@@ -546,7 +560,7 @@ function planDoor(
   const sector = cutSector(o.cut, o.jambs, o.centre);
   // No trim where it cannot stand: a cut another opening's overlaps, or a door on a curved host,
   // whose closed leaf is the chord between its jambs (inside the arc's lining).
-  const blocked = cutOverlap(o, level);
+  const blocked = cutOverlap(o, cuts);
   if (blocked || (door && sector)) {
     ledger.push({
       kind,
@@ -709,6 +723,7 @@ function finishDoor(d: DoorPlan, casings: Obstacles, e: number, prism: Prism): v
 function planWindow(
   input: TrimInput,
   level: Level,
+  cuts: BoxIndex<Cut>,
   e: number,
   prism: Prism,
 ): WindowPlan | { kind: "none"; result: TrimResult } {
@@ -730,7 +745,7 @@ function planWindow(
     rule: "window-inside-probe",
   });
   if (inside === null) return { kind: "none", result };
-  const blocked = cutOverlap(o, level);
+  const blocked = cutOverlap(o, cuts);
   if (blocked) {
     ledger.push({
       kind: "window",

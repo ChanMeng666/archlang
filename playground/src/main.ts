@@ -802,9 +802,12 @@ function settledWanted(): boolean {
  */
 function keepKnob(source: string, final: boolean) {
   // The knob's source is the document now: a plan switch's debounced render (`onDocChanged`) of the
-  // plan before it must neither redraw nor save over it.
+  // plan before it must neither redraw nor save over it. A save that cancels is made here, of the
+  // document as it stood before this move: a reload before the slider is let go opens that plan,
+  // not the one before it (card RM2.1b).
   clearTimeout(debounce);
   docRenders++;
+  if (debounce && (edit || !final)) saveDoc(currentSource()); // view mode's release saves its own below
   if (final) {
     nudge.knobReleased();
     knobsTip?.dismiss();
@@ -823,9 +826,7 @@ function keepKnob(source: string, final: boolean) {
   // Let go: Checks and the 3D preview catch up with the plan the knob left (the drag drew it
   // without the rings, and left the 3D preview where it was).
   if (settledWanted()) void render(source);
-  writeStr(KEYS.source, source);
-  void updateHash(source, () => editing, in3d, getLinkLevel);
-  void syncPlanMark(source); // no longer the example word for word: "Edited plan"
+  saveDoc(source); // no longer the example word for word: "Edited plan"
 }
 
 // The storey switcher sits on the STAGE, under the Plan | 3D switch, in both modes and over every
@@ -1081,6 +1082,7 @@ function renderFailed(req: CompileRequest, err: unknown) {
   if (req.seq === renderSeq) {
     setStatus("err", "The compiler failed on this plan — try again or reload");
     checks?.unchecked("compiler");
+    edit?.compileFailed();
   }
   console.warn("A render did not compile:", err);
 }
@@ -1405,7 +1407,7 @@ document.getElementById("tab-facts")?.addEventListener("click", () => {
   });
 });
 
-let debounce: ReturnType<typeof setTimeout>;
+let debounce: ReturnType<typeof setTimeout> | undefined;
 /** Set once the header actions mount; told of every document change. */
 let actions: ActionsHandle | undefined;
 function onDocChanged(source: string) {
@@ -1426,11 +1428,16 @@ function onDocChanged(source: string) {
     void render(source).then(() => {
       if (mine !== docRenders) return; // a later change saves its own
       if (analysis?.source !== source) return; // another plan is on screen: it saves itself
-      writeStr(KEYS.source, source); // autosave the working draft (restored on reload)
-      void updateHash(source, () => editing, in3d, getLinkLevel); // keep the permalink in sync (compression is async)
-      void syncPlanMark(source); // the gallery: still that example, or an edited plan
+      saveDoc(source);
     });
   }, 250);
+}
+/** Save `source`: the draft, the permalink and the plan's name. No change is left waiting for its save. */
+function saveDoc(source: string) {
+  debounce = undefined;
+  writeStr(KEYS.source, source); // autosave the working draft (restored on reload)
+  void updateHash(source, () => editing, in3d, getLinkLevel); // keep the permalink in sync (compression is async)
+  void syncPlanMark(source); // the gallery: still that example, or an edited plan
 }
 /** Counts document changes (`onDocChanged`): only the newest one's render saves. */
 let docRenders = 0;

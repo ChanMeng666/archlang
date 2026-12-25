@@ -32,7 +32,9 @@ import {
   type BandWall,
   type Edge,
   type EdgeLoop,
+  ON_LINE_MM,
   PointInterner,
+  SNAP_MM,
   edgeEnd,
   edgeMid,
   edgeStart,
@@ -599,6 +601,48 @@ describe("openingCut", () => {
     expect(onStraight.every((e) => e.t === "line")).toBe(true);
     const onCurve = openingCut(w, { at: P(6000, 2000), width: 800 }, new PointInterner())!;
     expect(onCurve.filter((e) => e.t === "arc")).toHaveLength(2);
+  });
+
+  it("on a straight host it is cut on the WALL's line, however far beside it the opening was written (RM8.8d)", () => {
+    const corners = (c: EdgeLoop): Point[] => verts(c).sort((p, q) => p.x - q.x || p.y - q.y);
+    for (const turn of [0, 0.3, Math.PI / 2, 2.5, Math.PI]) {
+      const at = (u: number, v: number): Point =>
+        P(u * Math.cos(turn) - v * Math.sin(turn), u * Math.sin(turn) + v * Math.cos(turn));
+      const w = wall({ points: [at(0, 0), at(6000, 0)], thickness: 200 });
+      const on = corners(openingCut(w, { at: at(3000, 0), width: 900 }, new PointInterner())!);
+      // 299.99, not the 300 mm the reach ends at: a turned point is rounded to either side of it.
+      for (const v of [0.02, 0.5, 1, -1, 50, -100, 200, 299.99]) {
+        const off = corners(openingCut(w, { at: at(3000, v), width: 900 }, new PointInterner())!);
+        expect(
+          off.every((p, i) => near(p, on[i]!, 1e-6)),
+          `${turn} ${v}`,
+        ).toBe(true);
+      }
+      // Past the reach the opening is off the wall (`W_DOOR_OFF_WALL`), and its cut stays clear of it.
+      const clear = openingCut(w, { at: at(3000, 301), width: 900 }, new PointInterner())!;
+      expect(loopsContain([clear], at(3000, 301))).toBe(true);
+      expect(loopsContain([clear], at(3000, 0))).toBe(false);
+    }
+  });
+
+  it("reaches exactly as far as an opening counts as on its wall, and leaves what the interner fuses alone", () => {
+    const w = wall({ points: [P(0, 0), P(6000, 0)], thickness: 200 });
+    const midY = (y: number): number => {
+      const b = loopBBox(openingCut(w, { at: P(3000, y), width: 900 }, new PointInterner())!);
+      return (b.minY + b.maxY) / 2;
+    };
+    expect(midY(300)).toBe(0);
+    expect(midY(-300)).toBe(0);
+    expect(midY(300.001)).toBeCloseTo(300.001, 9);
+    expect(midY(ON_LINE_MM)).toBeCloseTo(ON_LINE_MM, 9);
+    expect(midY(SNAP_MM)).toBe(0);
+  });
+
+  it("cuts a thinner volume in the same place for a given breadth: the glass in a window's hole", () => {
+    const w = wall({ points: [P(0, 0), P(6000, 0)], thickness: 200 });
+    // 90 mm out is past a 40 mm wall's own reach: the reach is the host's, not the glass's.
+    const glass = openingCut(w, { at: P(3000, 90), width: 900 }, new PointInterner(), 40)!;
+    expect(loopBBox(glass)).toEqual({ minX: 2550, minY: -20, maxX: 3450, maxY: 20 });
   });
 
   it("declines a zero-width opening and a wall with no thickness", () => {

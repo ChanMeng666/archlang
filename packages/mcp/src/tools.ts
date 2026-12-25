@@ -52,6 +52,7 @@ import * as coreNamespace from "@chanmeng666/archlang";
 import { type McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { webcrypto } from "node:crypto";
 import { z } from "zod";
+import { canonicalJson } from "./canonical-json.js";
 import { jsonBytesOver } from "./json-bytes.js";
 import {
   compilePngSentence,
@@ -198,7 +199,7 @@ interface ReferenceCore {
     requested: readonly string[],
     whole: string,
   ) =>
-    | { ok: true; topics: { topic: string; text: string }[] }
+    | { ok: true; topics: { topic: string; text: string; signature?: unknown }[] }
     | { ok: false; reason: string; unknown?: unknown[]; topics_available: string[]; hint: string };
   REFERENCE_TOPICS: readonly string[];
   MAX_REFERENCE_TOPICS: number;
@@ -387,18 +388,25 @@ export async function sha256Hex(text: string): Promise<string> {
 /** A tool result: text blocks (the first is the JSON payload), and for a png an image after it. */
 type ToolResult = { content: Array<{ type: string; text?: string }> };
 
+/** What a call's hashes are taken of: `source`, and `compile`'s `plan_json`. */
+type HashedInput = { source?: string; plan_json?: unknown };
+
 /**
- * `result` with `source_hash` (the INPUT `source`'s hash) appended to its JSON payload (the first
- * text block), and after it `output_hash` when the payload carries a rewritten `source` (`repair`,
- * `fix`, `finish`): the SHA-256 of exactly that returned text's UTF-8, which is the revision a file
- * has once the caller writes that text to it, so the hash to pass to the CLI's `--expected-hash`
- * next. Additive: every other key, and its position, is as the handler wrote it.
+ * `result` with its call's hashes appended to its JSON payload (the first text block). `source_hash`:
+ * the INPUT `source`'s. Then `plan_json_hash`, when the call passed `plan_json`: the hash of its
+ * canonical text (`canonical-json.ts`), since an object has no bytes of its own. After them
+ * `output_hash`, when the payload carries a rewritten `source` (`repair`, `fix`, `finish`): the SHA-256
+ * of exactly that returned text's UTF-8, which is the revision a file has once the caller writes that
+ * text to it, so the hash to pass to the CLI's `--expected-hash` next. Additive: every other key, and
+ * its position, is as the handler wrote it.
  */
-async function withHashFields<R extends ToolResult>(result: R, input: string): Promise<R> {
+async function withHashFields<R extends ToolResult>(result: R, input: HashedInput): Promise<R> {
   const i = result.content.findIndex((c) => c.type === "text" && typeof c.text === "string");
   if (i < 0) return result;
   const payload = JSON.parse(result.content[i]!.text!) as Record<string, unknown>;
-  const fields: Record<string, string> = { source_hash: await sha256Hex(input) };
+  const fields: Record<string, string> = {};
+  if (typeof input.source === "string") fields.source_hash = await sha256Hex(input.source);
+  if (input.plan_json !== undefined) fields.plan_json_hash = await sha256Hex(canonicalJson(input.plan_json));
   if (typeof payload.source === "string") fields.output_hash = await sha256Hex(payload.source);
   // A compact payload (no newline: a pretty one always has them) stays compact, as `jsonCompact` wrote it.
   const compact = !result.content[i]!.text!.includes("\n");
@@ -406,16 +414,16 @@ async function withHashFields<R extends ToolResult>(result: R, input: string): P
   return { ...result, content: result.content.map((c, j) => (j === i ? { ...c, text } : c)) };
 }
 
-/** A tool handler whose every result, when the call passed `source`, carries `source_hash`. */
+/** A tool handler whose every result carries the hash of each input text the call passed ({@link HashedInput}). */
 const hashingSource =
-  <A extends { source?: string }, R extends ToolResult>(handler: (a: A) => Promise<R>) =>
+  <A extends HashedInput, R extends ToolResult>(handler: (a: A) => Promise<R>) =>
   async (a: A): Promise<R> => {
     const result = await handler(a);
-    return typeof a.source === "string" ? withHashFields(result, a.source) : result;
+    return typeof a.source === "string" || a.plan_json !== undefined ? withHashFields(result, a) : result;
   };
 
 /** {@link hashingSource} around {@link guarded}: `source_hash` on every result, a fault as `internal`. */
-const hashingGuarded = <A extends { source?: string }, R extends ToolResult>(handler: (a: A) => Promise<R>) =>
+const hashingGuarded = <A extends HashedInput, R extends ToolResult>(handler: (a: A) => Promise<R>) =>
   hashingSource(guarded(handler));
 
 /** The longest refused name echoed back in an error: a stray paste stays a short message. */
@@ -807,8 +815,8 @@ export type ResourceName = (typeof RESOURCE_DEFS)[number][0];
 export const REFERENCE_TEMPLATE = "archlang://reference/{topic}";
 
 /**
- * The text `archlang://reference/<topic>` serves for one topic of `spec`: the topic as `reference`
- * returns it, or, for a name that is not a topic (or a core without the reference), the refusal's
+ * The text `archlang://reference/<topic>` serves for one topic of `spec`: the topic's
+ * `text` as `reference` returns it (its `signature` is data, which only the tool gives), or, for a name that is not a topic (or a core without the reference), the refusal's
  * sentence with every topic and the nearest spelling. Never a throw: a read always gets text.
  */
 export function referenceResourceText(spec: string, topic: string | string[] | undefined): string {
@@ -847,7 +855,7 @@ export function registerResources(server: McpServer, texts: Readonly<Record<Reso
     {
       title: "ArchLang spec, one topic",
       description:
-        "One part of the `archlang://spec` text, as the `reference` tool returns it: a section (such as rules or start) or one statement's grammar line by its keyword (such as door or furniture). A name that is not a topic reads as the list of topics and the nearest spelling.",
+        "One part of the `archlang://spec` text, as the `reference` tool's `text`: a section (such as rules or start) or one statement's grammar line by its keyword (such as door or furniture). A name that is not a topic reads as the list of topics and the nearest spelling.",
       mimeType: "text/markdown",
     },
     async (u, { topic }) => ({
@@ -875,11 +883,11 @@ export const TOOL_ANNOTATIONS = {
 /** Register every ArchLang tool on `server`. */
 export function registerTools(server: McpServer, opts: ToolOptions): void {
   /**
-   * `compile`'s handler, {@link guarded}, with `source_hash` ({@link hashingSource}) and, when set,
+   * `compile`'s handler, {@link guarded}, with its input's hash ({@link hashingSource}) and, when set,
    * `opts.compileMeta` on every result.
    */
   const withCompileMeta =
-    <A extends { source?: string }, R extends ToolResult>(handler: (a: A) => Promise<R>) =>
+    <A extends HashedInput, R extends ToolResult>(handler: (a: A) => Promise<R>) =>
     async (a: A) => {
       const result = await hashingSource(guarded(handler))(a);
       return opts.compileMeta ? { ...result, _meta: opts.compileMeta } : result;
@@ -1559,9 +1567,9 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Read the language spec by topic",
       annotations: { ...TOOL_ANNOTATIONS, title: "Read the language spec by topic" },
       description:
-        "Read part of the ArchLang language spec instead of the whole page: one of its sections, or one statement's grammar line by its keyword. Start a plan with the topics rules and start (the rules, and a plan that lints clean); read a statement's topic when the plan needs it (door, furniture, stair, …), or the topics `validate`'s `next` names in `see`. Returns { ok:true, topics: [{ topic, text }] }, each topic once, in the order named, its text exactly as the spec has it. Each topic is also the `archlang://reference/{topic}` resource; the whole spec is the `archlang://spec` resource. " +
+        "Read part of the ArchLang language spec: a section, or one statement's grammar line by its keyword. Start a plan with the topics rules and start (the rules, and a plan that lints clean); read a statement's topic when the plan needs it (door, furniture, stair, …), or the topics `validate`'s `next` names in `see`. Returns { ok:true, topics: [{ topic, text, signature? }] }, each once, in the order named, its text the spec's; `signature` (openings, furniture, stair, void, level) lists its clauses, codes and one error corrected. Each is also the `archlang://reference/{topic}` resource; the whole spec is `archlang://spec`. " +
         'Example: { "topics": ["door", "furniture"] }. ' +
-        `No topic, a name that is not a topic, or more than ${MAX_TOPICS_TEXT} is \`ok:false\` with \`error_kind\` "arguments", a \`reason\` (empty, unknown or too_many), every topic in \`topics_available\`, the nearest spelling of each unknown name in \`unknown[].did_you_mean\`, and a \`hint\`. The same call returns the same result.`,
+        `No topic, an unknown one, or more than ${MAX_TOPICS_TEXT} is \`ok:false\` with \`error_kind\` "arguments", a \`reason\` (empty, unknown or too_many), every topic in \`topics_available\`, the nearest spelling in \`unknown[].did_you_mean\`, and a \`hint\`. The same call returns the same result.`,
       inputSchema: {
         topics: z
           .array(z.string())

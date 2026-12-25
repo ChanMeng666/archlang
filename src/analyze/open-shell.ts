@@ -63,6 +63,7 @@ import { edgeStart, PointInterner, wallBand } from "../geometry/band.js";
 import { pointInPolygon } from "../geometry/polygon.js";
 import { wallEndsOf } from "../ir/side-tables.js";
 import { roomOutside, wallFaces, type WallFacesRefused } from "./wall-faces.js";
+import { pushAll } from "../many.js";
 
 /** Float dust on whole-millimetre geometry. */
 const EPS = 1e-6;
@@ -105,7 +106,14 @@ export function drawnEnds(walls: readonly RWall[]): DrawnEnds {
  * over-covers it, so the rule can miss a slit there, never invent one.
  */
 export function inDrawnWall(p: Point, s: WallSegment, drawn: DrawnEnds): boolean {
-  const outline = drawn.get(endKey(s));
+  return inDrawnOutline(p, s, outlineOf(s, drawn));
+}
+
+/** The outline `drawn` holds for a segment, if any: read once by a caller that tests many points against it. */
+export const outlineOf = (s: WallSegment, drawn: DrawnEnds): readonly Point[] | undefined => drawn.get(endKey(s));
+
+/** {@link inDrawnWall}, given the segment's own `outline` ({@link outlineOf}). */
+export function inDrawnOutline(p: Point, s: WallSegment, outline: readonly Point[] | undefined): boolean {
   if (outline) return pointInPolygon(p.x, p.y, outline, EPS);
   const h = s.thickness / 2;
   const dx = s.b.x - s.a.x;
@@ -354,7 +362,7 @@ export function openShells(input: StoreyShellInput): OpenShells | OpenShellsRefu
     // A loop that closes a ring holds walls that are no part of the shell: only the ones with an
     // end say what it is. A loop that closes nothing is the shell, all of it.
     runs.push(run.closes ? [...new Set(found.map((e) => e.wall))] : run.walls);
-    ends.push(...found);
+    pushAll(ends, found);
   }
   if (runs.length === 0 || isStraightRun(runs.flat())) return NONE;
   return { runs, ends, rooms: [...left] };
