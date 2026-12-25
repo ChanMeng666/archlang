@@ -1,8 +1,14 @@
 /** `W_DIM_INSIDE` reads the building, not the box round it (card RM9.530). */
 
 import { describe, expect, it } from "vitest";
-import { type Diagnostic, lint } from "../src/index.js";
+import { compile, type Diagnostic, lint as lintPlan } from "../src/index.js";
 import { TURNS } from "./helpers/turned-plan.js";
+
+/** `lint()`, on a plan that compiles: a plan with an error lints to nothing, which would read as silence. */
+const lint = (src: string): Diagnostic[] => {
+  expect(compile(src).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  return lintPlan(src);
+};
 
 type P = readonly [number, number];
 const L: readonly P[] = [

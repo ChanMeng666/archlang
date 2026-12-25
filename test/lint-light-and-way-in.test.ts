@@ -5,8 +5,14 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { lint } from "../src/index.js";
+import { compile, type Diagnostic, lint as lintPlan } from "../src/index.js";
 import { suggestTopology } from "../src/suggest.js";
+
+/** `lint()`, on a plan that compiles: a plan with an error lints to nothing, which would read as silence. */
+const lint = (src: string): Diagnostic[] => {
+  expect(compile(src).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  return lintPlan(src);
+};
 
 const codes = (body: string): string[] => lint(`plan "P" {\n  units mm\n${body}\n}`).map((d) => d.code ?? "");
 const WALLS = "walls from rooms exterior 300 partition 100";
@@ -239,7 +245,7 @@ void at (7000,600) size 1000x3000
 stair id=s at (7000,600) size 1000x3000 dir down
 }
 }`;
-  const DOOR = "door between liv and h at 4400 from start width 900 swing into liv";
+  const DOOR = "door between liv and h at 4300 from start width 900 swing into liv";
   const cutOff = (src: string): string[] =>
     lint(src).flatMap((d) => (/UNREACHABLE|DISCONNECTED/.test(d.code ?? "") ? [`${d.level} ${d.code}`] : []));
   const offered = (src: string): string[] =>

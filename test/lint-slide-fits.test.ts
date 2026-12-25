@@ -6,13 +6,19 @@
 import { describe, expect, it } from "vitest";
 import { resolvePlan } from "../src/analyze.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
-import { type Diagnostic, lint } from "../src/index.js";
+import { compile, type Diagnostic, lint as lintPlan } from "../src/index.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { MAX_LINT_PLAN_STEPS } from "../src/lint/plan-steps.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { lintStoreys } from "../src/lint/storeys.js";
 import { TURNS } from "./helpers/turned-plan.js";
+
+/** `lint()`, on a plan that compiles: a plan with an error lints to nothing, which would read as silence. */
+const lint = (src: string): Diagnostic[] => {
+  expect(compile(src).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  return lintPlan(src);
+};
 
 const plan = (body: string): string => `plan "P" {\n  units mm\n${body}\n}`;
 const slideOf = (d: Diagnostic | undefined): [number, "start" | "end"] | null => {
