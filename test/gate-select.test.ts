@@ -21,7 +21,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -31,6 +31,7 @@ import {
   BUDGET_PICKS,
   BUDGET_SCALES,
   budgetMisses,
+  CALLERS_MAX,
   composesFixText,
   corpusPins,
   DOCS_FLAGS,
@@ -41,6 +42,8 @@ import {
   generatedArtifacts,
   gitleaksExcluded,
   guardImports,
+  HAND_SECS,
+  handTests,
   listedTrees,
   medianSecs,
   linkedModules,
@@ -48,10 +51,12 @@ import {
   NAMED_MAX_SECS,
   namedTests,
   OPAQUE_GUARD,
+  OWN_SECS,
   PIN_SECS,
   planTests,
   scannedTrees,
   scanningGuards,
+  stemRank,
   TEXT_GUARDS,
   TREE_FREE_SECS,
   TREE_MAX_FILES,
@@ -65,6 +70,9 @@ import {
   wrongTools,
   // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 } from "../scripts/gate-select.mjs";
+// @ts-expect-error — a zero-dep .mjs script with no type declarations.
+import { nearestTests } from "../scripts/nearest-tests.mjs";
+import { digestFiles, readTree } from "../scripts/digest-preview/select.js";
 import { EXTS as SURFACE_EXTS } from "../scripts/gen-surface.js";
 import { INDEX_PATHSPECS } from "../scripts/gen-test-index.js";
 
@@ -481,6 +489,204 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
   }, 30_000);
 });
 
+describe("check-quick.mjs runs every step and reports the failures together (RM9.573)", () => {
+  /** The gate over a tiny repository with stand-ins for `npx` and `npm`: each logs its call and exits as told. */
+  const rig = (fails: Record<string, number>) => {
+    const dir = mkdtempSync(join(tmpdir(), "check-quick-all-"));
+    copyGate(dir);
+    const git = gitIn(dir);
+    writeFileSync(join(dir, "package.json"), `{ "workspaces": [] }\n`);
+    git("init", "-q", "-b", "main");
+    git("add", "-A");
+    git("commit", "-q", "-m", "base");
+    git("switch", "-q", "-c", "mine");
+    mkdirSync(join(dir, "test"), { recursive: true });
+    writeFileSync(join(dir, "test", "mine.test.ts"), "export {};\n");
+    git("add", "-A");
+    const bin = join(dir, ".git", "bin");
+    mkdirSync(bin);
+    const log = join(dir, ".git", "calls.log");
+    writeFileSync(
+      join(bin, "tool.mjs"),
+      `import { appendFileSync, writeFileSync } from "node:fs";\nconst args = process.argv.slice(2).join(" ");\n` +
+        `appendFileSync(${JSON.stringify(log)}, args + "\\n");\n` +
+        // vitest's own report, as `--only` reads it back.
+        `const at = (k) => process.argv.filter((a) => a.startsWith(k)).map((a) => a.slice(k.length).replaceAll('"', ""));\n` +
+        `const [report] = at("--outputFile.json=");\n` +
+        `if (report) writeFileSync(report, JSON.stringify({ testResults: at("test/").map((f) => ({ name: process.cwd() + "/test/" + f })) }));\n` +
+        `for (const [k, v] of Object.entries(${JSON.stringify(fails)})) if (args.includes(k)) process.exit(v);\n`,
+    );
+    for (const t of ["npx", "npm"]) {
+      writeFileSync(join(bin, t), `#!/bin/sh\nexec "${process.execPath}" "${join(bin, "tool.mjs")}" ${t} "$@"\n`, {
+        mode: 0o755,
+      });
+      writeFileSync(join(bin, `${t}.cmd`), `@"${process.execPath}" "${join(bin, "tool.mjs")}" ${t} %*\r\n`);
+    }
+    const path = Object.keys(process.env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+    const env = { ...process.env, [path]: `${bin}${delimiter}${process.env[path]}` };
+    const run = (...args: string[]) => {
+      const r = spawnSync(process.execPath, [join(dir, "scripts", "check-quick.mjs"), ...args], {
+        cwd: dir,
+        encoding: "utf8",
+        env,
+      });
+      const calls = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
+      return { status: r.status, stdout: r.stdout, stderr: r.stderr, calls };
+    };
+    return { dir, run };
+  };
+  const last = (s: string) => s.trimEnd().split("\n").pop();
+
+  it("a red early step hides none after it; both are named and the exit code is the first one's", () => {
+    // The guards' run holds the always-run guards, the second one the branch's own test.
+    const { dir, run } = rig({ "agent-text-hygiene": 7, "tsconfig.dev.json": 5 });
+    try {
+      const r = run("--base", "main", "--no-drift");
+      // tsc is judged before the tests, so its code is the run's.
+      expect(r.status, r.stderr).toBe(5);
+      expect(
+        r.calls.some((c) => c.includes("test/mine.test.ts") && c.includes("vitest")),
+        "the later run ran",
+      ).toBe(true);
+      expect(r.stderr).toMatch(/2 of \d steps failed/);
+      const report = r.stderr.slice(r.stderr.indexOf("steps failed"));
+      expect(report).toContain("✗ tsc");
+      expect(report).toContain("✗ vitest: the cheap whole-tree and text guards");
+      expect(report).not.toContain("the test files this branch changed");
+      expect(r.stdout).not.toContain("check:quick passed");
+      expect(last(r.stdout)).toBe("check:quick EXIT=5");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it("green everywhere is still green, with every step run once", () => {
+    const { dir, run } = rig({});
+    try {
+      const r = run("--base", "main");
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout).toContain("check:quick passed");
+      expect(r.calls.filter((c) => c.includes("check:drift"))).toHaveLength(1);
+      expect(r.calls.filter((c) => c.includes("vitest"))).toHaveLength(2);
+      expect(last(r.stdout)).toBe("check:quick EXIT=0");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it("--only runs the named files alone, under the lock, and never reads as the gate", () => {
+    const { dir, run } = rig({ "red.test.ts": 1 });
+    try {
+      writeFileSync(join(dir, "test", "red.test.ts"), "export {};\n");
+      const ok = run("--only", "./test/mine.test.ts");
+      expect(ok.status, ok.stderr).toBe(0);
+      expect(ok.calls).toHaveLength(1);
+      expect(ok.calls[0]).toMatch(/^npx vitest run .*test\/mine\.test\.ts --reporter/);
+      expect(ok.stdout).toContain("This is NOT the gate");
+      expect(ok.stdout).not.toMatch(/check:quick passed|^check:quick EXIT/m);
+      expect(last(ok.stdout)).toBe("check:quick --only EXIT=0");
+
+      const red = run("--only", "test/mine.test.ts", "test/red.test.ts");
+      expect(red.status).toBe(1);
+      expect(last(red.stdout)).toBe("check:quick --only EXIT=1");
+
+      for (const args of [["--only"], ["--only", "test/gone.test.ts"], ["--only", "src/a.ts"]]) {
+        const r = run(...args);
+        expect(r.status, args.join(" ")).toBe(2);
+        expect(r.stderr).toContain("Nothing ran");
+      }
+      const mixed = run("--only", "test/mine.test.ts", "--fix");
+      expect(mixed.status).toBe(2);
+      expect(mixed.stderr).toContain("no other flag (--fix)");
+      expect(mixed.calls, "a refusal starts nothing").toHaveLength(2);
+
+      const lock = join(dir, ".git", "archlang-dist.lock");
+      writeFileSync(lock, JSON.stringify({ name: "docs:build", pid: process.pid, since: Date.now() }));
+      const held = run("--only", "test/mine.test.ts");
+      expect(held.status).toBe(2);
+      expect(held.stderr).toContain("docs:build");
+      expect(held.calls).toHaveLength(2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+});
+
+describe("check-quick.mjs --only under the real vitest (RM9.573)", () => {
+  it("runs the file you named and not one whose path holds its path; a file it did not foresee is an error", () => {
+    const dir = mkdtempSync(join(tmpdir(), "check-quick-only-real-"));
+    try {
+      copyGate(dir);
+      symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"), "junction");
+      const put = (f: string, text = "") => {
+        mkdirSync(dirname(join(dir, f)), { recursive: true });
+        writeFileSync(join(dir, f), text);
+      };
+      put("package.json", `{ "type": "module", "workspaces": [] }\n`);
+      put(
+        "vitest.config.mjs",
+        `export default { test: { include: ["test/**/*.test.ts", "packages/*/test/**/*.test.ts"] } };\n`,
+      );
+      const test = `import { it } from "vitest";\nit("ran " + import.meta.url, () => {});\n`;
+      for (const f of ["test/roof.test.ts", "packages/x/test/roof.test.ts", "packages/x/test/ROOF.test.ts"])
+        put(f, test);
+      put("test/other.test.ts", test);
+      put(".gitignore", "node_modules\npackages/hidden/\n");
+      gitIn(dir)("init", "-q", "-b", "main");
+      // A run inside a run: this worker's own variables are not the child's.
+      const env = Object.fromEntries(
+        Object.entries(process.env).filter(([k]) => !/^(?:VITEST|TEST$|NODE_ENV$)/.test(k)),
+      );
+      const only = (...files: string[]) => {
+        const r = spawnSync(process.execPath, [join(dir, "scripts", "check-quick.mjs"), "--only", ...files], {
+          cwd: dir,
+          encoding: "utf8",
+          env: { ...env, NO_COLOR: "1" },
+        });
+        return { status: r.status, out: r.stdout + r.stderr };
+      };
+      const one = only("test/roof.test.ts");
+      expect(one.status, one.out).toBe(0);
+      expect(one.out).toMatch(/Test Files {2}1 passed \(1\)/);
+      expect(one.out).not.toContain("packages/x/test/");
+      const both = only("test/roof.test.ts", "packages/x/test/roof.test.ts");
+      expect(both.status, both.out).toBe(0);
+      expect(both.out).toMatch(/Test Files {2}2 passed \(2\)/);
+
+      // git does not list it, so it cannot be excluded; vitest still finds it.
+      put("packages/hidden/test/roof.test.ts", test);
+      const more = only("test/roof.test.ts");
+      expect(more.status, more.out).toBe(1);
+      expect(more.out).toContain("ran unasked: packages/hidden/test/roof.test.ts");
+    } finally {
+      // The link first: a recursive delete must not follow it.
+      unlinkSync(join(dir, "node_modules"));
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
+});
+
+describe(".gitignore and a linked node_modules (RM9.573)", () => {
+  it("git add -A leaves out a node_modules that is a link, at the root and in a workspace", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ignore-link-"));
+    const links = [join(dir, "node_modules"), join(dir, "packages", "mcp", "node_modules")];
+    try {
+      copyFileSync(join(ROOT, ".gitignore"), join(dir, ".gitignore"));
+      const real = join(dir, ".git-elsewhere");
+      mkdirSync(real);
+      mkdirSync(join(dir, "packages", "mcp"), { recursive: true });
+      for (const l of links) symlinkSync(real, l, "junction");
+      const git = gitIn(dir);
+      git("init", "-q");
+      git("add", "-A");
+      expect(git("ls-files").toString().trim()).toBe(".gitignore");
+    } finally {
+      for (const l of links) if (existsSync(l)) unlinkSync(l);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+});
+
 describe("listedTrees", () => {
   it("reads a bare folder literal next to a directory call", () => {
     const text = `import { readdirSync } from "node:fs";\nconst files = readdirSync(join(ROOT, "test"));`;
@@ -597,6 +803,15 @@ describe("treeGuards: the scanners no import reaches", () => {
 
   it("a changed test file wakes no-cli-spawn", () => {
     expect(files_(treeGuards(ROOT, ["test/cache.test.ts"], files))).toContain("test/no-cli-spawn.test.ts");
+  }, 30_000);
+
+  it("a changed playground or editor file wakes the scanners of that folder, a folder beside it none", () => {
+    const text = `readdirSync(join(ROOT, "playground/test")); const T_ROOTS = ["test", "editors/vscode/test"];`;
+    expect([...listedTrees(text, ["playground/test/a.test.ts"])].sort()).toEqual(["playground", "test"]);
+    expect([...listedTrees(text, ["editors/vscode/test/a.test.ts"])].sort()).toEqual(["editors", "test"]);
+    expect([...listedTrees(text, ["playground/src/a.ts"])]).toEqual(["test"]);
+    for (const f of ["playground/test/share.test.ts", "editors/vscode/test/x.test.ts"])
+      expect(files_(treeGuards(ROOT, [f], files)), f).toContain("test/process-time-limits.test.ts");
   }, 30_000);
 
   it("a changed src/ file wakes the provenance walk and the escaper-chain scan", () => {
@@ -779,6 +994,248 @@ describe("namedTests", () => {
       const light = Object.fromEntries(fake.map((f) => [f, 0.1]));
       expect(namedTests(["src/widget.ts"], fake, light)).toHaveLength(5);
     });
+  });
+});
+
+describe("handTests: the expectations written by hand (RM9.573)", () => {
+  type Hand = Pick & { secs: number; own: boolean; pinned: boolean };
+  const names = (l: { file: string }[]) => l.map((g) => g.file);
+
+  it("reads a stem in a test's name whole, with a plural on either side: the name, its start, any run", () => {
+    expect(stemRank("test/repair.test.ts", "repair")).toBe(0);
+    expect(stemRank("test/doors.test.ts", "door")).toBe(0);
+    expect(stemRank("test/door-corner.test.ts", "doors")).toBe(1);
+    expect(stemRank("packages/archlang-3d/test/flat-roof.test.ts", "roof")).toBe(2);
+    expect(stemRank("test/outdoor.test.ts", "door")).toBe(3);
+  });
+
+  describe("on a temp tree", () => {
+    const dir = mkdtempSync(join(tmpdir(), "gate-hand-"));
+    afterAll(() => rmSync(dir, { recursive: true, force: true }));
+    mkdirSync(join(dir, "test"));
+    const put = (name: string, text = "expect(1).toBe(1);") => {
+      const f = `test/${name}.test.ts`;
+      writeFileSync(join(dir, f), text);
+      return f;
+    };
+    // Written so this file does not read as a snapshot test itself.
+    const matcher = ["toMatch", "Snapshot"].join("");
+    const doors = put("doors");
+    const corner = put("door-corner");
+    const lint = put("lint-door");
+    const roof = put("roof");
+    const far = put("door-far");
+    const pinned = put("lint-door-pinned", `expect(h).toBe("${"a".repeat(64)}");`);
+    const snap = put("caption-page", `expect(svg).${matcher}();`);
+    const inline = put("words", `expect(() => f()).${matcher.replace("Match", "ThrowErrorMatchingInline")}();`);
+    const all = [doors, corner, lint, roof, far, pinned, snap, inline];
+    const reached = all.filter((f) => f !== far);
+    const secs = { [doors]: 9, [corner]: 5, [lint]: 1, [roof]: 2, [snap]: 1, [inline]: 2 };
+    const hand = (changed: string[], related = reached): Hand[] => handTests(dir, changed, all, related, secs);
+
+    it("takes the nearest name first and gives each module and the snapshots a turn", () => {
+      expect(names(hand(["src/elements/door.ts"]))).toEqual([doors, snap, corner, inline, lint, pinned]);
+      expect(names(hand(["src/elements/door.ts", "src/elements/roof.ts"]))).toEqual([
+        doors,
+        roof,
+        snap,
+        corner,
+        inline,
+        lint,
+        pinned,
+      ]);
+    });
+
+    it("a test that opens a changed module by its path counts whatever its name, an import or a data path does not", () => {
+      const opens = put("smoke-text", `readFileSync(new URL("../scripts/smoke.mjs", import.meta.url));`);
+      const rooted = put("smoke-root", `readFileSync(join(ROOT, "scripts/smoke.mjs"));`);
+      const imports = put("smoke-import", `import { x } from "../scripts/smoke.mjs";`);
+      const data = put("smoke-data", `import "../scripts/gate-select.mjs"; pick("scripts/smoke.mjs");`);
+      const got = handTests(dir, ["scripts/smoke.mjs"], [opens, rooted, imports, data], [], {}) as Hand[];
+      expect(names(got)).toEqual([rooted, opens]);
+      expect(got[0]?.why).toBe("opens scripts/smoke.mjs");
+    });
+
+    it("leaves out a test the change does not reach, and names one that holds a 64-hex pin for digest:preview", () => {
+      const got = hand(["src/elements/door.ts"]);
+      expect(names(got)).not.toContain(far);
+      expect(got.filter((g) => g.pinned).map((g) => [g.file, g.own])).toEqual([[pinned, false]]);
+      // When it is all a module has, it is the module's own test.
+      const last = handTests(dir, ["src/elements/door.ts"], [pinned], [pinned], secs) as Hand[];
+      expect(last.map((g) => g.own)).toEqual([true]);
+    });
+
+    it("each module's own tests run whatever the others take: the nearest at any cost, then OWN_SECS of its name", () => {
+      const own = (d: Record<string, number>, changed = ["src/elements/door.ts"]) =>
+        names((handTests(dir, changed, all, reached, d) as Hand[]).filter((g) => g.own));
+      expect(own(secs)).toEqual([doors, corner]);
+      expect(own({ ...secs, [doors]: 500 })).toEqual([doors]);
+      expect(own({ ...secs, [doors]: OWN_SECS - 4 })).toEqual([doors]);
+      expect(own({ ...secs, [doors]: OWN_SECS - 5 })).toEqual([doors, corner]);
+      expect(own(secs, ["src/elements/door.ts", "src/roof.ts"]).sort()).toEqual([corner, doors, roof]);
+      // A name only inside the test's is still the nearest there is.
+      expect(names((handTests(dir, ["src/door.ts"], [lint], [lint], secs) as Hand[]).filter((g) => g.own))).toEqual([
+        lint,
+      ]);
+    });
+
+    it("names, last, the tests that import a changed module's export; a name everyone imports is a family", () => {
+      mkdirSync(join(dir, "src"), { recursive: true });
+      writeFileSync(
+        join(dir, "src", "wire.ts"),
+        "export function pull() {}\nconst a = 1;\nexport { a as cord };\nexport * from './x.js';\n",
+      );
+      // Joined, so this file does not read as importing the core.
+      const core = ["..", "src", "index.js"].join("/");
+      const use = (n: string, what: string) => put(n, `import { ${what} } from "${core}";`);
+      const calls = [use("calls-pull", "pull as p, type Q"), use("calls-cord", "Z, cord")];
+      const not = [
+        use("calls-type", "type pull"),
+        use("calls-a", "a"),
+        put("calls-far", `import { pull } from "far";`),
+      ];
+      const got = (tests: string[]) => names(handTests(dir, ["src/wire.ts"], tests, tests, {}) as Hand[]).sort();
+      expect(got([...calls, ...not])).toEqual([...calls].sort());
+      const crowd = Array.from({ length: CALLERS_MAX }, (_, i) => use(`crowd-${i}`, "pull"));
+      expect(got(crowd)).toHaveLength(CALLERS_MAX);
+      expect(got([...crowd, calls[0] as string])).toEqual([]);
+    });
+
+    it("wakes nothing for a test, a page, or a name every folder has beyond the snapshots", () => {
+      expect(hand(["test/doors.test.ts", "docs/door.md"])).toEqual([]);
+      expect(names(hand(["src/index.ts"]))).toEqual([snap, inline]);
+    });
+
+    it("planTests spends its own budget last, moves no other pick, and names what did not fit", () => {
+      copyGate(dir);
+      const files = [...ALWAYS_GUARDS, ...all];
+      const plan = (handSecs: number) =>
+        planTests({
+          ROOT: dir,
+          changed: ["src/elements/door.ts"],
+          files,
+          related: [roof, ...reached],
+          max: 1,
+          handSecs,
+          durations: secs,
+        }) as { extras: Pick[]; picked: string[]; unrun: Hand[] };
+      const hands = (p: { extras: Pick[] }) => names(p.extras.filter((e) => e.rule === "handTests"));
+      const none = plan(0);
+      // The module's own tests need no budget.
+      expect(hands(none)).toEqual([doors, corner]);
+      expect(names(none.unrun)).toEqual([snap, inline, lint, pinned]);
+      // `doors` (9) and `snap` (1) spend ten of eleven; `corner` (5) runs anyway and leaves the last to `lint` (1).
+      const some = plan(11);
+      expect(hands(some)).toEqual([doors, snap, corner, lint]);
+      expect(names(some.unrun)).toEqual([inline, pinned]);
+      expect(some.picked.filter((f) => !hands(some).includes(f))).toEqual(
+        none.picked.filter((f) => !hands(none).includes(f)),
+      );
+      expect(names(plan(1000).unrun)).toEqual([pinned]);
+    }, 30_000);
+  });
+
+  const planOf = (changed: string[]) => {
+    const p = planTests({ ROOT, changed, files: tracked(), related: nearestTests(ROOT, changed) });
+    return p as { picked: string[]; unrun: Hand[] };
+  };
+  /** A real change that went red outside the session: `run` are in the plan, `said` at least named as not run. */
+  it.each<[string, string[], { run: string[]; said?: string[] }]>([
+    [
+      "#2405",
+      ["src/elements/door.ts", "src/elements/window.ts", "src/elements/opening.ts", "src/fixable-codes.ts"],
+      { run: ["test/doors.test.ts", "test/window-opening-fix-charge.test.ts", "test/fixable-codes.test.ts"] },
+    ],
+    // The six a reviewer found by reading on 2026-12-25.
+    ["a new import in ir.ts", ["src/ir.ts"], { run: ["test/compile-path-intent.test.ts"] }],
+    ["a new ADR", ["docs/adr/9999-not-written-yet.md"], { run: ["test/docs-page-meta.test.ts"] }],
+    ["a grammar line", ["scripts/gen-llm-spec.ts"], { run: ["test/spec-forms.test.ts"] }],
+    [
+      "a sentence of capabilities.md",
+      ["packages/mcp/capabilities.md"],
+      { run: ["packages/mcp/test/lockstep.test.ts"] },
+    ],
+    ["smoke.mjs", ["scripts/smoke.mjs"], { run: ["packages/mcp-worker/test/smoke.test.ts"] }],
+    [
+      "an unknown lint profile",
+      ["src/lint.ts"],
+      { run: ["test/lint-profiles.test.ts"], said: ["test/nav-grid-scale.test.ts"] },
+    ],
+    // The four of the integration branch 192bbca6c.
+    [
+      "impact.ts",
+      ["src/impact.ts"],
+      {
+        run: ["test/impact-renumbered.test.ts"],
+        said: ["test/id-deltas.test.ts", "test/lock.test.ts", "test/lock-wall-words.test.ts"],
+      },
+    ],
+    // A test with a pin of its own beside its hand-written rows.
+    [
+      "room.ts",
+      ["src/elements/room.ts"],
+      { run: ["test/room-datums.test.ts"], said: ["test/rectilinear-rooms.test.ts"] },
+    ],
+    [
+      "#2408",
+      ["src/elements/door.ts", "src/site.ts"],
+      { run: ["test/doors.test.ts"], said: ["test/unreachable-dead-end-door.test.ts"] },
+    ],
+    [
+      "RM7.1",
+      ["src/backends/svg.ts", "src/describe/caption.ts", "src/scene-build.ts"],
+      { run: ["test/accessible-svg.test.ts", "test/acc-metadata.test.ts", "playground/test/embed-caption.test.ts"] },
+    ],
+    [
+      "repair.ts",
+      ["src/repair.ts", "src/lint/rules/room-contents.ts", "src/geometry/joinery.ts"],
+      {
+        run: ["test/repair.test.ts"],
+        said: tracked().filter((f) => /^test\/(?:.*-)?repair(?:-.*)?\.test\.ts$/.test(f)),
+      },
+    ],
+  ])(
+    "%s: the tests it reddened run, or are named",
+    (_name, changed, { run, said = [] }) => {
+      expect(run.length).toBeGreaterThan(0);
+      const p = planOf(changed);
+      expect(run.filter((f) => !p.picked.includes(f))).toEqual([]);
+      const heard = new Set([...p.picked, ...names(p.unrun)]);
+      expect(said.filter((f) => !heard.has(f))).toEqual([]);
+    },
+    30_000,
+  );
+
+  it("in a change as wide as an integration branch, every module still runs a test of its own name", () => {
+    const modules = tracked().filter((f) => /^src\/.*\.ts$/.test(f));
+    const changed = [...new Set(["src/impact.ts", ...modules.filter((_, i) => i % 4 === 0)])];
+    const p = planOf(changed);
+    const reach = nearestTests(ROOT, changed) as string[];
+    const starved: string[] = [];
+    let judged = 0;
+    for (const f of changed) {
+      const stem = (f.split("/").pop() as string).replace(/\.ts$/, "");
+      if (["index", "types", "util", "utils", "helpers", "main", "constants", "common", "shared"].includes(stem))
+        continue;
+      const best = Math.min(3, ...reach.map((t) => stemRank(t, stem)));
+      if (best === 3) continue;
+      judged++;
+      if (!p.picked.some((t) => stemRank(t, stem) < 3)) starved.push(f);
+    }
+    expect(judged).toBeGreaterThan(50);
+    expect(starved).toEqual([]);
+    expect(p.picked).toContain("test/impact-renumbered.test.ts");
+  }, 60_000);
+
+  it("a test named for digest:preview is one it runs", () => {
+    const digests = new Set(files_(digestFiles(readTree(ROOT))));
+    const pinned = planOf(["src/elements/room.ts", "src/identity.ts"]).unrun.filter((g) => g.pinned);
+    expect(pinned.length).toBeGreaterThan(10);
+    expect(names(pinned).filter((f) => !digests.has(f))).toEqual([]);
+  }, 60_000);
+
+  it("keeps its budget: a raise is a decision about how long the gate takes", () => {
+    expect([HAND_SECS, OWN_SECS]).toEqual([60, 15]);
   });
 });
 
@@ -975,6 +1432,20 @@ describe("planTests: what the gate runs for a change set", () => {
         expect(woken([f])).toEqual([visual, keep]);
       expect(woken(["src/lint/rules/doors.ts"])).toEqual([visual]);
       expect(woken(["src/lint/rules/doors.ts", "src/error-catalog.ts"])).toEqual([visual, keep]);
+    });
+
+    it("what an accessible drawing says wakes its three hand-written tests, one of them the playground's", () => {
+      for (const f of ["src/describe/caption.ts", "src/describe.ts", "src/backends/svg.ts", "src/analyze/net-area.ts"])
+        expect(woken([f]), f).toEqual([
+          "test/accessible-svg.test.ts",
+          "test/acc-metadata.test.ts",
+          "playground/test/embed-caption.test.ts",
+        ]);
+    });
+
+    it("a decision record wakes the page table's test, a new one too", () => {
+      expect(woken(["docs/adr/9999-not-written-yet.md"])).toEqual(["test/docs-page-meta.test.ts"]);
+      expect(woken(["docs/adr/README/x.md", "docs/testing.md"])).toEqual([]);
     });
 
     it("a stair's reading wakes every block-stair suite, a new one too", () => {

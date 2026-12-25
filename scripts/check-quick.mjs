@@ -34,7 +34,7 @@
  *      `--max` caps exactly that list: the branch's own changed test files, the directory-scanning
  *      guards and the import-distance tests, together and in that order. The five `ALWAYS_GUARDS`
  *      run for every change. The other extras run beyond `--max`, each group under its own budget:
- *      scanners a changed `src/`, `scripts/`, `eval/`, `test/`, `packages/` or `.claude/` file wakes (`treeGuards`;
+ *      scanners a changed `src/`, `scripts/`, `eval/`, `test/`, `packages/`, `.claude/`, `playground/` or `editors/` file wakes (`treeGuards`;
  *      `TREE_MAX_FILES` at most: every one under 1 recorded second, then the others within 55), the tests named after a
  *      changed module (`namedTests`; at most 5 files and 50 recorded seconds), the tests the CLI manifest, a
  *      diagnostic text or lint rule, or a stair's reading wakes (`WAKE_RULES`; no cap), the text guards CI failed on in #848, each woken only by its own
@@ -42,8 +42,13 @@
  *      `src/fix-producers.ts` or a `src/` module whose own text composes fix text (`composesFixText`), `opaque-literal-guard` by `.gitleaksignore`,
  *      a path it names, the IndexNow key or the catalogue, `docs-flags` by a page that test reads (deleted
  *      or renamed away too), both by a module they import; and, for a change under `src/`, the cheapest reachable tests
- *      that pin their output over the examples corpus (`corpusPins`; within `--pins` recorded seconds).
+ *      that pin their output over the examples corpus (`corpusPins`; within `--pins` recorded seconds); and the
+ *      tests whose expectations are written by hand, the snapshots and those named after a changed module that the
+ *      rules above left out (`handTests`; within 60 recorded seconds, and besides them each changed module's nearest
+ *      named test and up to 15 seconds of those its name starts). The ones that do not fit are named at the end.
  *      All of it is in `scripts/gate-select.mjs`.
+ * Every step runs whatever the ones before it did, and the end names each that failed: a moved pin in the first
+ * test run no longer hides the related tests in the last (RM9.573). The exit code is the first failing step's.
  *
  * It also refuses an unfinished merge (MERGE_HEAD or SQUASH_MSG) or missing required guards; every refusal is exit 2.
  *
@@ -51,8 +56,12 @@
  * `--fix` (let Biome write its fixes), `--no-drift`, `--no-tests`, `--digests` (last, also run the optional
  * `npm run digest:preview`: the 64-hex digest pins of the core's and the 3D package's tests, without vitest; snapshot laws
  * are not covered; minutes, not seconds; card TR12), `--list` (print the plan, run nothing). Without
- * `--digests`, a change under `src/` prints the line that names it. One child process at a time. Exit code
- * is the first failing step's. Every exit from the moment the script runs ends with `check:quick EXIT=<code>`
+ * `--digests`, a change under `src/` prints the line that names it. One child process at a time.
+ * `--only <test file>...` (repeatable) runs the named test files and nothing else, under the same lock and the same
+ * tool check (vitest reads a path as a substring, so the other files it matches are excluded and the run is compared with
+ * its own report afterwards): to show that a new test is red without its fix, or to run a file the plan named and left out. It is
+ * NOT the gate, so it says so and its last line is `check:quick --only EXIT=<code>`, never the gate's.
+ * Every exit from the moment the script runs ends with `check:quick EXIT=<code>`
  * after all it printed, a thrown error's trace included (`EXIT=1`). A run killed by a signal (Ctrl+C, a
  * timeout) or one whose imports fail to load prints no such line: read that as a failed run.
  */
@@ -61,14 +70,15 @@ import { biomeSteps } from "./biome-steps.mjs";
 import { capLine, capsOf } from "./byte-caps.mjs";
 import { distNote, distState } from "./dist-fresh.mjs";
 import { holdDist } from "./dist-lock.mjs";
-import { existsSync, writeSync } from "node:fs";
-import { availableParallelism } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeSync } from "node:fs";
+import { availableParallelism, tmpdir } from "node:os";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   alwaysGuards,
   driftWanted,
   generatedArtifacts,
+  HAND_SECS,
   linkedModules,
   missingBuild,
   PIN_SECS as DEFAULT_PIN_SECS,
@@ -76,7 +86,7 @@ import {
   unseenFiles,
   wrongTools,
 } from "./gate-select.mjs";
-import { CODE, nearestTests as nearestTestsOf } from "./nearest-tests.mjs";
+import { CODE, isTest, nearestTests as nearestTestsOf } from "./nearest-tests.mjs";
 import { checkQuickWorkspaces } from "./workspaces.mjs";
 
 // The last line of every run, written synchronously so it follows everything a step printed. A thrown error
@@ -85,7 +95,9 @@ process.on("uncaughtException", (e) => {
   writeSync(2, `${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`);
   process.exit(1);
 });
-process.on("exit", (code) => writeSync(1, `check:quick EXIT=${code}\n`));
+// `--only` is not the gate, and its last line must not read as the gate's.
+const ONLY = process.argv.includes("--only");
+process.on("exit", (code) => writeSync(1, `check:quick${ONLY ? " --only" : ""} EXIT=${code}\n`));
 
 // fileURLToPath decodes %20 etc., so a checkout under a path with spaces resolves correctly.
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -103,12 +115,121 @@ const LIST = flag("--list");
 // starved suite times out, and a session may have an editor or a browser beside the gate.
 const FORKS = availableParallelism() >= 4 ? 3 : 2;
 
+/** The vitest run of `list`: a quarter of every property's runs (this is a smoke, CI runs the full counts). */
+const vitestStep = (name, list) => ({
+  name: `vitest: ${name} (${list.length} file${list.length === 1 ? "" : "s"})`,
+  cmd: "npx",
+  args: ["vitest", "run", `--poolOptions.forks.maxForks=${FORKS}`, "--poolOptions.forks.minForks=1", ...list],
+  env: { FC_SCALE: process.env.FC_SCALE ?? "0.25" },
+});
+
 const git = (...args) => execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim();
 const lines = (s) =>
   s
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean);
+
+/** Stop when a tool is not the version `package-lock.json` pins: this run and CI would judge by different ones. */
+function refuseWrongTools() {
+  const wrong = wrongTools(ROOT);
+  if (wrong.length > 0) {
+    const linked = linkedModules(ROOT);
+    const fix =
+      linked.length === 0
+        ? "Run `npm ci` in this checkout (under a minute), then the gate again."
+        : "Do NOT run `npm ci` yet: " +
+          linked.map((l) => `${l.path} is a link to ${l.real ?? "a folder that is gone"}`).join("; ") +
+          ", and `npm ci` would delete the packages there, through the link. Remove only the link first, never recursively: " +
+          linked
+            .map((l) =>
+              process.platform === "win32"
+                ? `\`[System.IO.Directory]::Delete('${l.path.replaceAll("'", "''")}')\` (PowerShell)`
+                : `\`unlink '${l.path.replaceAll("'", "'\\''")}'\``,
+            )
+            .join(", ") +
+          ". Then run `npm ci` in this checkout, and the gate again.";
+    console.error(
+      `\n✗ check:quick: ${wrong.map((t) => `${t.name} is ${t.installed ?? "not installed"}, package-lock.json pins ${t.locked}`).join("; ")}, ` +
+        `so this run and CI would judge by different tools${wrong[0].at ? ` (read from ${wrong[0].at})` : ""}. ${fix}`,
+    );
+    process.exit(2);
+  }
+}
+
+/** Take the lock on `dist/`, or stop and name who has it. */
+function lockDist() {
+  const dist = holdDist(ROOT, "check:quick");
+  if (dist.stop !== undefined) {
+    console.error(`\n✗ ${dist.stop}`);
+    process.exit(2);
+  }
+  return dist;
+}
+
+/** Run one step to its end; its exit code. */
+const runStep = (dist, s) =>
+  dist.run(s.cmd, s.args, {
+    cwd: ROOT,
+    stdio: "inherit",
+    shell: process.platform === "win32",
+    env: { ...process.env, ...s.env },
+  });
+
+// ---- 0. `--only`: the named test files, not the gate --------------------------------------------
+if (ONLY) {
+  const named = [];
+  for (const [i, a] of argv.entries()) {
+    if (a !== "--only") continue;
+    for (let j = i + 1; j < argv.length && !argv[j].startsWith("--"); j++)
+      named.push(argv[j].replaceAll("\\", "/").replace(/^\.\//, ""));
+  }
+  const unknown = named.filter((f) => !isTest(f) || !existsSync(join(ROOT, f)));
+  const other = argv.filter((a) => a.startsWith("--") && a !== "--only");
+  if (named.length === 0 || unknown.length > 0 || other.length > 0) {
+    console.error(
+      other.length > 0
+        ? `check:quick: --only takes test files and no other flag (${other.join(", ")}); nothing ran.`
+        : `check:quick: --only needs test files by their path from the repository root` +
+            `${unknown.length > 0 ? `; not one: ${unknown.join(", ")}` : ""}. Nothing ran.`,
+    );
+    process.exit(2);
+  }
+  refuseWrongTools();
+  const want = [...new Set(named)].sort();
+  const report = mkdtempSync(join(tmpdir(), "check-quick-only-"));
+  const out = join(report, "report.json");
+  const step = vitestStep("only the files you named", want);
+  // vitest runs every file whose path CONTAINS an argument, letter case aside: `test/roof.test.ts` is also in
+  // `packages/archlang-3d/test/roof.test.ts`.
+  const over = lines(git("ls-files", "--cached", "--others", "--exclude-standard")).filter(
+    (f) => isTest(f) && !want.includes(f) && want.some((w) => f.toLowerCase().includes(w.toLowerCase())),
+  );
+  step.args.push(...over.map((f) => `--exclude=${f}`), "--reporter=default", "--reporter=json");
+  step.args.push(`--outputFile.json=${process.platform === "win32" ? `"${out}"` : out}`);
+  let status = await runStep(lockDist(), step);
+  let ran = null;
+  try {
+    ran = JSON.parse(readFileSync(out, "utf8"))
+      .testResults.map((r) => relative(ROOT, r.name).replaceAll("\\", "/"))
+      .sort();
+  } catch {}
+  rmSync(report, { recursive: true, force: true });
+  if (ran === null || ran.join() !== want.join()) {
+    const extra = (ran ?? []).filter((f) => !want.includes(f));
+    const missing = want.filter((f) => !ran?.includes(f));
+    console.error(
+      `\n✗ check:quick --only: ${ran === null ? "vitest left no report of what it ran" : "the files that ran are not the files you named"}` +
+        `${extra.length > 0 ? `; ran unasked: ${extra.join(", ")}` : ""}${ran !== null && missing.length > 0 ? `; did not run: ${missing.join(", ")}` : ""}.`,
+    );
+    status = status || 1;
+  }
+  console.log(
+    `\ncheck:quick --only: ${status === 0 ? "passed" : "FAILED"}. This is NOT the gate: nothing but the named files ran. ` +
+      "Run `npm run check:quick` before you push.",
+  );
+  process.exit(status);
+}
 
 // ---- 1. what changed -------------------------------------------------------------------------
 // Until a merge is committed, HEAD's merge base is still the old one, so every file the merge brings in counts
@@ -254,6 +375,7 @@ for (const ws of WORKSPACES) {
 }
 
 let cutNote = "";
+let unrunNote = "";
 const guardNotes = [];
 const EXTRA_LABELS = {
   alwaysGuards: "cheap whole-tree guards, run for every change",
@@ -262,13 +384,14 @@ const EXTRA_LABELS = {
   textGuards:
     "text guards woken by their own inputs (catalogue, fix-text modules, .gitleaksignore paths, docs-flags pages)",
   wakeRules: "tests this kind of change has failed in CI",
+  handTests: "tests whose expectations are written by hand (snapshots, and tests named after a changed module)",
   corpusPins: `corpus pins reachable from src/ (within ${PIN_SECS}s of recorded time)`,
 };
 if (!flag("--no-tests")) {
   const related = nearestTestsOf(ROOT, changed);
   // `planTests` (`scripts/gate-select.mjs`): the capped list (the branch's own changed test files, the
   // directory-scanning guards, the nearest tests), then the extras the import graph ranks too far away.
-  const { own, authored, woken, guards, guardPick, extras, picked, first, total } = planTests({
+  const { own, authored, woken, guards, guardPick, extras, picked, first, total, unrun } = planTests({
     ROOT,
     changed,
     mine,
@@ -280,6 +403,12 @@ if (!flag("--no-tests")) {
   });
   if (total > picked.length) {
     cutNote = `ran ${picked.length} of ${total} related tests; CI runs the rest`;
+  }
+  if (unrun.length > 0) {
+    unrunNote =
+      `NOT run, ${unrun.length} more test${unrun.length === 1 ? "" : "s"} with hand-written expectations that this change reaches (${HAND_SECS}s budget). ` +
+      "CI runs them; `npm run check:quick -- --only <file>...` runs the ones you may have moved:\n" +
+      unrun.map((g) => `    - ${g.file}${g.pinned ? " (npm run digest:preview runs it too)" : ""}`).join("\n");
   }
   if (woken.length > 0) {
     guardNotes.push(
@@ -305,13 +434,7 @@ if (!flag("--no-tests")) {
     ["the rest", picked.filter((f) => !early.has(f))],
   ]) {
     if (list.length === 0) continue;
-    steps.push({
-      name: `vitest: ${what} (${list.length} files)`,
-      cmd: "npx",
-      args: ["vitest", "run", `--poolOptions.forks.maxForks=${FORKS}`, "--poolOptions.forks.minForks=1", ...list],
-      // A quarter of every property's runs: the nearest-tests pass is a smoke, CI runs the full counts.
-      env: { FC_SCALE: process.env.FC_SCALE ?? "0.25" },
-    });
+    steps.push(vitestStep(what, list));
   }
 }
 
@@ -357,34 +480,13 @@ for (const note of guardNotes) console.log(`  ${note}`);
 if (LIST) {
   for (const t of steps.filter((s) => s.name.startsWith("vitest")))
     for (const f of t.args.filter((a) => a.endsWith(".test.ts"))) console.log(`      ${f}`);
+  if (unrunNote) console.log(`\n${unrunNote}`);
   process.exit(0);
 }
 
 // ---- 4. run ----------------------------------------------------------------------------------
 // What would fail minutes from now, or pass for the wrong reason, is refused before the first step.
-const wrong = wrongTools(ROOT);
-if (wrong.length > 0) {
-  const linked = linkedModules(ROOT);
-  const fix =
-    linked.length === 0
-      ? "Run `npm ci` in this checkout (under a minute), then the gate again."
-      : "Do NOT run `npm ci` yet: " +
-        linked.map((l) => `${l.path} is a link to ${l.real ?? "a folder that is gone"}`).join("; ") +
-        ", and `npm ci` would delete the packages there, through the link. Remove only the link first, never recursively: " +
-        linked
-          .map((l) =>
-            process.platform === "win32"
-              ? `\`[System.IO.Directory]::Delete('${l.path.replaceAll("'", "''")}')\` (PowerShell)`
-              : `\`unlink '${l.path.replaceAll("'", "'\\''")}'\``,
-          )
-          .join(", ") +
-        ". Then run `npm ci` in this checkout, and the gate again.";
-  console.error(
-    `\n✗ check:quick: ${wrong.map((t) => `${t.name} is ${t.installed ?? "not installed"}, package-lock.json pins ${t.locked}`).join("; ")}, ` +
-      `so this run and CI would judge by different tools${wrong[0].at ? ` (read from ${wrong[0].at})` : ""}. ${fix}`,
-  );
-  process.exit(2);
-}
+refuseWrongTools();
 const unseen = unseenFiles(lines(git("ls-files", "--others", "--exclude-standard")));
 if (unseen.length > 0) {
   const them = unseen.length === 1 ? "it" : "them";
@@ -406,30 +508,29 @@ if (missing.length > 0) {
 }
 const behind = unbuilt ? distNote(distState(ROOT)) : undefined;
 if (behind !== undefined) console.error(`\n! check:quick: ${behind}`);
-const dist = holdDist(ROOT, "check:quick");
-if (dist.stop !== undefined) {
-  console.error(`\n✗ ${dist.stop}`);
-  process.exit(2);
-}
+const dist = lockDist();
 const started = Date.now();
+const failed = [];
 for (const s of steps) {
   const t0 = Date.now();
   console.log(`\n▶ ${s.name}`);
-  const status = await dist.run(s.cmd, s.args, {
-    cwd: ROOT,
-    stdio: "inherit",
-    shell: process.platform === "win32",
-    env: { ...process.env, ...s.env },
-  });
+  const status = await runStep(dist, s);
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
-  if (status !== 0) {
-    const why = s.onFail ?? (s.needsBuild ? behind : undefined);
-    console.error(`\n✗ check:quick: ${s.name} failed (${secs}s). Fix it before pushing.${why ? ` ${why}` : ""}`);
-    process.exit(status);
+  if (status === 0) console.log(`✓ ${s.name} (${secs}s)`);
+  else {
+    failed.push({ name: s.name, status, why: s.onFail ?? (s.needsBuild ? behind : undefined) });
+    console.error(`\n✗ ${s.name} failed (${secs}s); the steps after it still run`);
   }
-  console.log(`✓ ${s.name} (${secs}s)`);
+}
+const took = `${((Date.now() - started) / 1000).toFixed(1)}s`;
+if (unrunNote) console.log(`\n${unrunNote}`);
+if (failed.length > 0) {
+  console.error(
+    `\n✗ check:quick: ${failed.length} of ${steps.length} steps failed in ${took}. Fix them before pushing; each one's own output is above.\n` +
+      failed.map((f) => `  ✗ ${f.name}${f.why ? `. ${f.why}` : ""}`).join("\n"),
+  );
+  process.exit(failed[0].status);
 }
 console.log(
-  `\n✓ check:quick passed in ${((Date.now() - started) / 1000).toFixed(1)}s.` +
-    `${cutNote ? ` Note: ${cutNote}.` : ""} Push; GitHub CI is the full gate.`,
+  `\n✓ check:quick passed in ${took}.` + `${cutNote ? ` Note: ${cutNote}.` : ""} Push; GitHub CI is the full gate.`,
 );
