@@ -1,7 +1,14 @@
 /** hostile inputs — every describe fact, lint profile and taste profile over the table; the table itself; row claims. */
 
 import { describe, expect, it } from "vitest";
-import { compile, DESCRIBE_FACTS, describe as describePlan, LINT_PROFILE_NAMES, lint, type SceneSummary } from "../src/index.js";
+import {
+  compile,
+  DESCRIBE_FACTS,
+  describe as describePlan,
+  LINT_PROFILE_NAMES,
+  lint,
+  type SceneSummary,
+} from "../src/index.js";
 import { hostileSuite } from "./helpers/hostile-suite.js";
 import type { Reader } from "./helpers/hostile-laws.js";
 import { ACROSS, at, HOSTILE, hostilePlans, MOVE, ORIGIN, SCALED } from "./tables/hostile-inputs.js";
@@ -34,7 +41,8 @@ describe("the hostile-input table", () => {
     for (const o of [ORIGIN, MOVE, ACROSS])
       for (const p of hostilePlans(o)) expect(compile(p.source, { noCache: true }).errors, p.name).toEqual([]);
     for (const r of SCALED)
-      for (const n of r.sizes) expect(compile(r.source(n, at(ORIGIN)), { noCache: true }).errors, `${r.name}×${n}`).toEqual([]);
+      for (const n of r.sizes)
+        expect(compile(r.source(n, at(ORIGIN)), { noCache: true }).errors, `${r.name}×${n}`).toEqual([]);
   });
 
   it("a moved row is the same text with other digits: same length, same lines", () => {
@@ -71,7 +79,9 @@ describe("what each row claims about its own plan", () => {
         const source = r.source(at(ORIGIN));
         const why = c.broken(all(source), source);
         if (claimKnown(r.name, c.name)) {
-          expect(why, "a known broken claim holds now: delete its row in test/tables/hostile-known.ts").toBeTypeOf("string");
+          expect(why, "a known broken claim holds now: delete its row in test/tables/hostile-known.ts").toBeTypeOf(
+            "string",
+          );
           broken.push(`${r.name}: ${c.name}`);
         } else expect(why).toBeUndefined();
       });

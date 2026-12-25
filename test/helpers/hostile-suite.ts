@@ -44,12 +44,17 @@ export function hostileSuite(title: string, readers: Readonly<Record<string, Rea
         samples.push(...run.samples);
         ran.add(name);
         // A reader that produced nothing on every row was not tested: each row compiles.
-        expect(run.samples.length + run.findings.length, `${name} gave a result or a finding on some row`).toBeGreaterThan(0);
+        expect(
+          run.samples.length + run.findings.length,
+          `${name} gave a result or a finding on some row`,
+        ).toBeGreaterThan(0);
       });
     }
 
     for (const [name, call] of Object.entries(opts.withText ?? {})) {
-      it(`${name}: a 60 thousand character argument is not copied onto every element`, { timeout: 120_000 }, async () => {
+      it(`${name}: a 60 thousand character argument is not copied onto every element`, {
+        timeout: 120_000,
+      }, async () => {
         const f = await argumentEcho(name, call);
         if (f) findings.push(f);
       });

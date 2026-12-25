@@ -42,7 +42,8 @@ const VALUES: Readonly<Record<string, { value: (source: string) => unknown; text
 
 /** Parameters that are not run, with the reason. */
 const NOT_RUN: Readonly<Record<string, string>> = {
-  "compile.plan_json": "replaces the source: the input is then Plan JSON, not a plan (the core's `planFromJson` row reads the same plan through it)",
+  "compile.plan_json":
+    "replaces the source: the input is then Plan JSON, not a plan (the core's `planFromJson` row reads the same plan through it)",
   "compile.format=png": "the PNG backend is an optional dependency",
 };
 
@@ -70,7 +71,10 @@ export let tools = 0;
 
 /** A tool's reply as data: each text block parsed when it is JSON. */
 async function callTool(name: string, args: Record<string, unknown>): Promise<unknown> {
-  const r = (await client.callTool({ name, arguments: args })) as { isError?: boolean; content?: { type: string; text?: string }[] };
+  const r = (await client.callTool({ name, arguments: args })) as {
+    isError?: boolean;
+    content?: { type: string; text?: string }[];
+  };
   return {
     isError: r.isError === true,
     content: (r.content ?? []).map((c) => {
@@ -109,9 +113,11 @@ for (const t of (await client.listTools()).tools) {
     if (choices) {
       for (const c of choices) {
         if (NOT_RUN[`${key}=${c}`]) notRun.push(`${key}=${c}: ${NOT_RUN[`${key}=${c}`]}`);
-        else readers[`mcp ${key}=${c}`] = (s) => callTool(t.name, { ...base(s, param), [param]: schema.items ? [c] : c });
+        else
+          readers[`mcp ${key}=${c}`] = (s) => callTool(t.name, { ...base(s, param), [param]: schema.items ? [c] : c });
       }
-    } else if (schema.type === "boolean") readers[`mcp ${key}`] = (s) => callTool(t.name, { ...base(s, param), [param]: true });
+    } else if (schema.type === "boolean")
+      readers[`mcp ${key}`] = (s) => callTool(t.name, { ...base(s, param), [param]: true });
     else {
       const v = VALUES[key] ?? VALUES[param];
       if (!v) {
@@ -123,7 +129,6 @@ for (const t of (await client.listTools()).tools) {
     }
   }
 }
-
 
 /** Every `of`-th reader from `part`, with the long-argument calls that belong to them. */
 export function part(index: number, of: number): { readers: Record<string, Reader>; withText: typeof withText } {

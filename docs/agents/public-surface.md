@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 767 exports (254 values, 513 types), 478 flagged (75 values).
+Totals: 767 exports (254 values, 513 types), 469 flagged (66 values).
 
 ## `src/algebra/d4.ts`
 
@@ -148,7 +148,7 @@ Totals: 767 exports (254 values, 513 types), 478 flagged (75 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `takeoffCsv` | value | `playground`, `test` |
-| `takeoffSummary` | value | `playground` |
+| `takeoffSummary` | value | `playground`, `test` |
 
 ## `src/analyze/woflv.ts`
 
@@ -230,7 +230,7 @@ Totals: 767 exports (254 values, 513 types), 478 flagged (75 values).
 | `PLAN_SETTING_KEYWORDS` | value | none |
 | `PlaceNode` | type | none |
 | `PlaceRotate` | type | none |
-| `PlanNode` | type | `packages/archlang-3d`, `playground` |
+| `PlanNode` | type | `packages/archlang-3d`, `playground`, `test` |
 | `Point` | type | `packages/archlang-3d`, `test`, `tools` |
 | `RAIL_EDGES` | value | none |
 | `RAIL_SIDES` | value | none |
@@ -372,7 +372,7 @@ Totals: 767 exports (254 values, 513 types), 478 flagged (75 values).
 | `elevationOf` | value | `test` |
 | `isDrawableHeight` | value | `test` |
 | `isPlacedHeight` | value | `test` |
-| `plansAuthorHeights` | value | none |
+| `plansAuthorHeights` | value | `test` |
 
 ## `src/describe-full.ts`
 
@@ -396,14 +396,14 @@ Totals: 767 exports (254 values, 513 types), 478 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `describeKeys` | value | `src/cli` |
+| `describeKeys` | value | `src/cli`, `test` |
 | `unknownDescribeKey` | value | `src/cli` |
 
 ## `src/describe/select-rooms.ts`
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `describeRooms` | value | `src/cli` |
+| `describeRooms` | value | `src/cli`, `test` |
 
 ## `src/describe/types.ts`
 
@@ -470,7 +470,7 @@ Totals: 767 exports (254 values, 513 types), 478 flagged (75 values).
 | `Span` | type | `editors`, `test`, `tools` |
 | `formatDiagnostic` | value | `src/cli`, `test`, `tools` |
 | `offsetToLineCol` | value | `packages/markdown`, `playground`, `src/cli`, `test` |
-| `strictDiagnostics` | value | `packages/mcp`, `src/cli` |
+| `strictDiagnostics` | value | `packages/mcp`, `src/cli`, `test` |
 
 ## `src/diff-roofs.ts`
 
@@ -574,7 +574,7 @@ Totals: 767 exports (254 values, 513 types), 478 flagged (75 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `UnfixedWarning` | type | none |
-| `explainUnfixed` | value | `packages/mcp`, `src/cli` |
+| `explainUnfixed` | value | `packages/mcp`, `src/cli`, `test` |
 
 ## `src/fixture-orientation.ts`
 
@@ -675,8 +675,8 @@ Totals: 767 exports (254 values, 513 types), 478 flagged (75 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `HatchSpec` | type | none |
-| `hatchKey` | value | `packages/archlang-3d` |
-| `hatchOf` | value | `packages/archlang-3d` |
+| `hatchKey` | value | `packages/archlang-3d`, `test` |
+| `hatchOf` | value | `packages/archlang-3d`, `test` |
 
 ## `src/id-deltas.ts`
 
@@ -756,7 +756,7 @@ Totals: 767 exports (254 values, 513 types), 478 flagged (75 values).
 | `CONCEPTS` | value | none |
 | `Concept` | type | none |
 | `SYNONYMS_VERSION` | value | none |
-| `isCirculationRoom` | value | none |
+| `isCirculationRoom` | value | `test` |
 | `isKnownConcept` | value | `test` |
 | `roomsMatchingConcept` | value | `test` |
 
@@ -1025,7 +1025,7 @@ Totals: 767 exports (254 values, 513 types), 478 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `buildInputGraph` | value | none |
+| `buildInputGraph` | value | `test` |
 
 ## `src/plan-json/room-types.ts`
 
@@ -1052,7 +1052,7 @@ Totals: 767 exports (254 values, 513 types), 478 flagged (75 values).
 | `PlanJsonDroppedClause` | type | `src/cli`, `test` |
 | `PlanJsonPage` | type | none |
 | `planToJson` | value | `packages/archlang-3d`, `packages/mcp`, `src/cli`, `test` |
-| `resolvedToJson` | value | none |
+| `resolvedToJson` | value | `test` |
 
 ## `src/plan-json/types.ts`
 
@@ -1200,7 +1200,7 @@ Totals: 767 exports (254 values, 513 types), 478 flagged (75 values).
 | `deriveSite` | value | none |
 | `equatorSide` | value | none |
 | `oppositeLetter` | value | none |
-| `planCenterOfRooms` | value | none |
+| `planCenterOfRooms` | value | `test` |
 | `resolveSymbolicFacing` | value | none |
 | `toCompass` | value | `test` |
 | `windowFacingPage` | value | none |
@@ -1240,10 +1240,10 @@ Totals: 767 exports (254 values, 513 types), 478 flagged (75 values).
 | `StageView` | type | none |
 | `atStage` | value | none |
 | `codeStage` | value | `test` |
-| `diagnosticStage` | value | none |
+| `diagnosticStage` | value | `test` |
 | `isAuthoringStage` | value | `test` |
 | `keepStage` | value | `test` |
-| `kindsOf` | value | none |
+| `kindsOf` | value | `test` |
 | `predicateStage` | value | none |
 | `stageAtMost` | value | `test` |
 
@@ -1344,7 +1344,7 @@ Totals: 767 exports (254 values, 513 types), 478 flagged (75 values).
 | `VerticalStop` | type | none |
 | `entryEdges` | value | `packages/archlang-3d`, `test` |
 | `flightAxis` | value | `test` |
-| `isVertical` | value | none |
+| `isVertical` | value | `test` |
 | `verticalConnections` | value | `test` |
 | `verticalReach` | value | `test` |
 | `verticalsOf` | value | `test` |
@@ -1367,7 +1367,7 @@ Totals: 767 exports (254 values, 513 types), 478 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `toIso` | value | none |
+| `toIso` | value | `test` |
 
 ## `src/view/paint.ts`
 
@@ -1389,7 +1389,7 @@ Totals: 767 exports (254 values, 513 types), 478 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `proveWhileFixes` | value | `packages/mcp` |
+| `proveWhileFixes` | value | `packages/mcp`, `test` |
 
 ## `src/world.ts`
 

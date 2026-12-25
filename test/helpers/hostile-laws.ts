@@ -215,7 +215,9 @@ export function moveViolations(a: unknown, b: unknown, m: Offset, limit = 5): st
       const nx = tx.match(NUMBER) ?? [];
       const ny = ty.match(NUMBER) ?? [];
       if (tx.replace(NUMBER, "#") !== ty.replace(NUMBER, "#") || nx.length !== ny.length) {
-        out.push(`${path}: the text changed: ${JSON.stringify(x.slice(0, 120))} became ${JSON.stringify(y.slice(0, 120))}`);
+        out.push(
+          `${path}: the text changed: ${JSON.stringify(x.slice(0, 120))} became ${JSON.stringify(y.slice(0, 120))}`,
+        );
         return;
       }
       for (let i = 0; i < nx.length; i++)
@@ -226,15 +228,17 @@ export function moveViolations(a: unknown, b: unknown, m: Offset, limit = 5): st
         }
     } else if (Array.isArray(x) && Array.isArray(y)) {
       if (x.length !== y.length) out.push(`${path}: ${x.length} entries became ${y.length}`);
-      else x.forEach((v, i) => walk(v, y[i], `${path}[${i}]`));
+      else for (const [i, v] of x.entries()) walk(v, y[i], `${path}[${i}]`);
     } else if (x && y && typeof x === "object" && typeof y === "object" && !Array.isArray(x) && !Array.isArray(y)) {
       const kx = Object.keys(x);
       const ky = Object.keys(y);
       if (kx.join("\n") !== ky.join("\n")) out.push(`${path}: keys ${kx.join(",")} became ${ky.join(",")}`);
       else
         for (const k of kx)
-          if (!ENCODES_SOURCE.test(k)) walk((x as Record<string, unknown>)[k], (y as Record<string, unknown>)[k], `${path}.${k}`);
-    } else if (x !== y) out.push(`${path}: ${JSON.stringify(x)?.slice(0, 80)} became ${JSON.stringify(y)?.slice(0, 80)}`);
+          if (!ENCODES_SOURCE.test(k))
+            walk((x as Record<string, unknown>)[k], (y as Record<string, unknown>)[k], `${path}.${k}`);
+    } else if (x !== y)
+      out.push(`${path}: ${JSON.stringify(x)?.slice(0, 80)} became ${JSON.stringify(y)?.slice(0, 80)}`);
   };
   walk(a, b, "$");
   return out;
@@ -259,7 +263,8 @@ export const GROWTH_FLOOR = 256;
  */
 export function growthViolation(bytes: readonly [number, number, number, number]): string | undefined {
   const added = [bytes[1] - bytes[0], bytes[2] - bytes[1], bytes[3] - bytes[2]] as const;
-  const over = (i: 1 | 2): boolean => added[i] > GROWTH_FLOOR && added[i] > GROWTH_MAX * Math.max(added[i - 1]!, GROWTH_FLOOR);
+  const over = (i: 1 | 2): boolean =>
+    added[i] > GROWTH_FLOOR && added[i] > GROWTH_MAX * Math.max(added[i - 1]!, GROWTH_FLOOR);
   if (over(1) && over(2))
     return `output grew ${bytes.join(" → ")} bytes as the plan doubled three times: the steps added ${added.join(", ")}, each over ${GROWTH_MAX} × the one before`;
   return undefined;
@@ -413,7 +418,12 @@ export async function argumentEcho(
     try {
       bytes.push(bytesOf(plain(await call(source, longText(n)))));
     } catch (e) {
-      return { reader, row: LONG_ARGUMENT_ROW, law: "throws", detail: `with ${n} characters: ${String(e)}`.slice(0, 400) };
+      return {
+        reader,
+        row: LONG_ARGUMENT_ROW,
+        law: "throws",
+        detail: `with ${n} characters: ${String(e)}`.slice(0, 400),
+      };
     }
   }
   const v = echoViolation(bytes as [number, number, number, number], ARGUMENT_SIZES);

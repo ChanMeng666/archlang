@@ -119,7 +119,11 @@ export const HOSTILE: readonly HostileRow[] = [
     claims: [
       {
         name: "the caption names every room, by its id when the label is empty",
-        broken: (d) => unless(d.caption.includes(": a (") && d.caption.includes(", B ("), `the caption is ${JSON.stringify(d.caption)}`),
+        broken: (d) =>
+          unless(
+            d.caption.includes(": a (") && d.caption.includes(", B ("),
+            `the caption is ${JSON.stringify(d.caption)}`,
+          ),
       },
       {
         name: "the empty label is still reported as written",
@@ -160,7 +164,10 @@ export const HOSTILE: readonly HostileRow[] = [
       {
         name: "four rooms stay four, whatever they are called",
         broken: (d) =>
-          unless(new Set(d.rooms.map((r) => r.id)).size === 4 && d.totals.rooms === 4, `${d.rooms.length} rooms, totals.rooms ${d.totals.rooms}`),
+          unless(
+            new Set(d.rooms.map((r) => r.id)).size === 4 && d.totals.rooms === 4,
+            `${d.rooms.length} rooms, totals.rooms ${d.totals.rooms}`,
+          ),
       },
     ],
     source: (p) =>
@@ -186,7 +193,8 @@ export const HOSTILE: readonly HostileRow[] = [
         broken: (d) => {
           const contacts = (id: string) => JSON.stringify(d.depends?.elements.find((e) => e.id === id)?.contacts);
           return unless(
-            contacts("c1.north") === '[{"room":"c1.main","edge":"top"}]' && contacts("c2.north") === '[{"room":"c2.main","edge":"top"}]',
+            contacts("c1.north") === '[{"room":"c1.main","edge":"top"}]' &&
+              contacts("c2.north") === '[{"room":"c2.main","edge":"top"}]',
             `c1.north: ${contacts("c1.north")}, c2.north: ${contacts("c2.north")}`,
           );
         },
@@ -217,7 +225,11 @@ export const HOSTILE: readonly HostileRow[] = [
     claims: [
       {
         name: "four passes of the loop are four rooms, four desks and four doors",
-        broken: (d) => unless(d.rooms.length === 5 && d.furniture.length === 4 && d.doors.length === 5, `${d.rooms.length} rooms, ${d.furniture.length} pieces, ${d.doors.length} doors`),
+        broken: (d) =>
+          unless(
+            d.rooms.length === 5 && d.furniture.length === 4 && d.doors.length === 5,
+            `${d.rooms.length} rooms, ${d.furniture.length} pieces, ${d.doors.length} doors`,
+          ),
       },
     ],
     source: (p) =>
@@ -244,7 +256,8 @@ export const HOSTILE: readonly HostileRow[] = [
         name: "the stair joins storey 1 to storey 2, and both storeys keep their own rooms",
         broken: (d) =>
           unless(
-            JSON.stringify(d.vertical?.connections.map((c) => [c.id, c.levels])) === '[["st",[1,2]]]' && everyRoom(d).length === 4,
+            JSON.stringify(d.vertical?.connections.map((c) => [c.id, c.levels])) === '[["st",[1,2]]]' &&
+              everyRoom(d).length === 4,
             `connections ${JSON.stringify(d.vertical?.connections)}, ${everyRoom(d).length} rooms`,
           ),
       },
@@ -277,7 +290,11 @@ export const HOSTILE: readonly HostileRow[] = [
     claims: [
       {
         name: "a stair written on one storey connects no storeys",
-        broken: (d) => unless((d.vertical?.connections ?? []).length === 0, `connections ${JSON.stringify(d.vertical?.connections)}`),
+        broken: (d) =>
+          unless(
+            (d.vertical?.connections ?? []).length === 0,
+            `connections ${JSON.stringify(d.vertical?.connections)}`,
+          ),
       },
     ],
     source: (p) =>
@@ -301,11 +318,13 @@ export const HOSTILE: readonly HostileRow[] = [
     claims: [
       {
         name: "the door into the walled yard is not an entrance: nobody can reach the yard from outside",
-        broken: (d) => unless(!d.access.entrances.includes("yard"), `access.entrances is ${JSON.stringify(d.access.entrances)}`),
+        broken: (d) =>
+          unless(!d.access.entrances.includes("yard"), `access.entrances is ${JSON.stringify(d.access.entrances)}`),
       },
       {
         name: "the door in the outer wall is an entrance",
-        broken: (d) => unless(d.access.entrances.includes("front"), `access.entrances is ${JSON.stringify(d.access.entrances)}`),
+        broken: (d) =>
+          unless(d.access.entrances.includes("front"), `access.entrances is ${JSON.stringify(d.access.entrances)}`),
       },
     ],
     source: (p) =>
@@ -336,7 +355,11 @@ export const HOSTILE: readonly HostileRow[] = [
     claims: [
       {
         name: "the extra vertex changes neither the area nor the neighbour",
-        broken: (d) => unless(d.rooms[0]?.area_m2 === 12 && d.rooms[0]?.adjacent.join() === "b", `area ${d.rooms[0]?.area_m2}, adjacent ${d.rooms[0]?.adjacent}`),
+        broken: (d) =>
+          unless(
+            d.rooms[0]?.area_m2 === 12 && d.rooms[0]?.adjacent.join() === "b",
+            `area ${d.rooms[0]?.area_m2}, adjacent ${d.rooms[0]?.adjacent}`,
+          ),
       },
     ],
     source: (p) =>
@@ -358,7 +381,10 @@ export const HOSTILE: readonly HostileRow[] = [
         name: "the door named `exterior` joins `center` to the outside, and the door `in` joins `top` and `left`",
         broken: (d) => {
           const between = (id: string) => d.doors.find((x) => x.id === id)?.between.join();
-          return unless(between("exterior") === "exterior,center" && between("in") === "top,left", `exterior: ${between("exterior")}, in: ${between("in")}`);
+          return unless(
+            between("exterior") === "exterior,center" && between("in") === "top,left",
+            `exterior: ${between("exterior")}, in: ${between("in")}`,
+          );
         },
       },
     ],

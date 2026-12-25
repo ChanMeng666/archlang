@@ -13,11 +13,16 @@ describe("the MCP tools and the hostile-input table", () => {
   });
 
   it("the tools left out are the ones that take no plan", () => {
-    expect(notRun.filter((n) => n.endsWith("takes no source")).map((n) => n.split(":")[0])).toEqual(["explain", "reference"]);
+    expect(notRun.filter((n) => n.endsWith("takes no source")).map((n) => n.split(":")[0])).toEqual([
+      "explain",
+      "reference",
+    ]);
   });
 
   it("the two parts cover every reader once", () => {
-    expect([...Object.keys(part(0, 2).readers), ...Object.keys(part(1, 2).readers)].sort()).toEqual(Object.keys(readers).sort());
+    expect([...Object.keys(part(0, 2).readers), ...Object.keys(part(1, 2).readers)].sort()).toEqual(
+      Object.keys(readers).sort(),
+    );
   });
 });
 

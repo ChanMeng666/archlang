@@ -19,9 +19,18 @@ describe("the public functions and the hostile-input table", () => {
 
   it("every exported function is a reader or an exception, exactly once", () => {
     const listed = [...Object.keys(READERS), ...excepted].sort();
-    expect(listed.filter((n, i) => listed[i - 1] === n), "listed twice").toEqual([]);
-    expect(exported.filter((n) => !listed.includes(n)), "a new export: give it a row in test/tables/hostile-subjects.ts").toEqual([]);
-    expect(listed.filter((n) => !exported.includes(n)), "no longer exported: delete its row").toEqual([]);
+    expect(
+      listed.filter((n, i) => listed[i - 1] === n),
+      "listed twice",
+    ).toEqual([]);
+    expect(
+      exported.filter((n) => !listed.includes(n)),
+      "a new export: give it a row in test/tables/hostile-subjects.ts",
+    ).toEqual([]);
+    expect(
+      listed.filter((n) => !exported.includes(n)),
+      "no longer exported: delete its row",
+    ).toEqual([]);
   });
 
   it("the exceptions stay the smaller part, and each group says why", () => {

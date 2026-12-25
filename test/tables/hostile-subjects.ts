@@ -21,7 +21,7 @@ const storeys = (source: string): core.ResolvedPlan[] => {
   const r = core.resolvePlan(source);
   return r.levels.length > 0 ? r.levels.map((l) => l.ir) : r.ir ? [r.ir] : [];
 };
-const ast = (source: string): core.PlanNode | undefined => core.parse(source).ast ?? undefined;
+const ast = (source: string): core.PlanNode | undefined => core.parse(source).plan ?? undefined;
 const eachStorey = <T>(source: string, f: (ir: core.ResolvedPlan) => T): T[] => storeys(source).map(f);
 const everything = (source: string): core.Diagnostic[] => [...core.compile(source).diagnostics, ...core.lint(source)];
 /** Offsets spread over the source, on character boundaries: the start, the end and thirty between. */
@@ -34,7 +34,10 @@ const elements = (source: string): core.ResolvedElement[] => storeys(source).fla
 const ofKind = <K extends core.ResolvedElement["kind"]>(source: string, kind: K) =>
   elements(source).filter((e): e is Extract<core.ResolvedElement, { kind: K }> => e.kind === kind);
 /** A brief any plan can be measured against. */
-const INTENT: core.Intent = { roomsInclude: [{ concept: "bedroom" }, { concept: "living" }], entrance: true } as core.Intent;
+const INTENT: core.Intent = {
+  roomsInclude: [{ concept: "bedroom" }, { concept: "living" }],
+  entrance: true,
+} as core.Intent;
 const allFixes = (source: string): core.FixSuggestion[] => everything(source).flatMap((d) => d.fixes ?? []);
 
 export const READERS: Readonly<Record<string, Reader>> = {
@@ -105,7 +108,10 @@ export const READERS: Readonly<Record<string, Reader>> = {
   renderAscii: (s) => eachStorey(s, (ir) => core.renderAscii(core.toScene(ir))),
   verticalsOf: (s) => eachStorey(s, (ir) => core.verticalsOf(ir)),
   isVertical: (s) => elements(s).map((e) => core.isVertical(e)),
-  entryEdges: (s) => elements(s).filter(core.isVertical).map((v) => core.entryEdges(v)),
+  entryEdges: (s) =>
+    elements(s)
+      .filter(core.isVertical)
+      .map((v) => core.entryEdges(v)),
   verticalConnections: (s) => core.verticalConnections(storeys(s).map((ir, i) => ({ level: i + 1, ir }))),
   verticalReach: (s) =>
     core.verticalReach(
@@ -129,14 +135,17 @@ export const READERS: Readonly<Record<string, Reader>> = {
   hatchOf: (s) => ofKind(s, "wall").map((w) => core.hatchKey(core.hatchOf(w))),
   hatchKey: (s) => ofKind(s, "wall").map((w) => core.hatchKey(core.hatchOf(w))),
   planCenterOfRooms: (s) =>
-    core.planCenterOfRooms(new Map(ofKind(s, "room").map((r) => [r.id, { x: r.at.x, y: r.at.y, w: r.size.w, h: r.size.h }]))),
+    core.planCenterOfRooms(
+      new Map(ofKind(s, "room").map((r) => [r.id, { x: r.at.x, y: r.at.y, w: r.size.w, h: r.size.h }])),
+    ),
   // From the summary.
   describeLevel: (s) => [1, 2, 3].map((n) => core.describeLevel(core.describe(s), n)),
   describeRooms: (s) => {
     const d = core.describe(s);
     return core.describeRooms(d, d.rooms.map((r) => r.id).slice(0, 2));
   },
-  describeKeys: (s) => core.describeKeys(core.describe(s) as unknown as Record<string, unknown>, ["rooms", "doors", "access"]),
+  describeKeys: (s) =>
+    core.describeKeys(core.describe(s) as unknown as Record<string, unknown>, ["rooms", "doors", "access"]),
   takeoffCsv: (s) => core.takeoffCsv(core.takeoffSummary(s)),
   instanceTransform: (s) => (core.describe(s).instances ?? []).map((i) => core.instanceTransform(i)),
   // Round trips through Plan JSON.
@@ -258,7 +267,8 @@ export const NOT_READERS: readonly { why: string; names: readonly string[] }[] =
  * reason. Every other law still applies to them.
  */
 export const NO_MOVE: Readonly<Record<string, string>> = {
-  toIso: "an axonometric projection turns the plan 45°, so a move along x changes both drawn coordinates by a fraction of it",
+  toIso:
+    "an axonometric projection turns the plan 45°, so a move along x changes both drawn coordinates by a fraction of it",
   "cli compile --view=*": "the same projection, through the CLI",
   "cli link *": "prints the share link, which encodes the source text, and its length",
   "mcp link": "the same link, through the MCP tool",

@@ -113,16 +113,26 @@ export const WITH: Readonly<Record<string, (c: Ctx) => string[]>> = {
 };
 
 /** Flags that say where the result goes themselves: the run adds no `--out -` beside them. */
-const OWNS_OUTPUT: ReadonlySet<string> = new Set(["--out", "--json", "--in-place", "--expected-hash", "--write", "--backup", "--dry-run"]);
+const OWNS_OUTPUT: ReadonlySet<string> = new Set([
+  "--out",
+  "--json",
+  "--in-place",
+  "--expected-hash",
+  "--write",
+  "--backup",
+  "--dry-run",
+]);
 
 /** Commands and pairs that are not run, with the reason. `command` alone covers all its flags. */
 export const NOT_RUN: Readonly<Record<string, string>> = {
-  watch: "stays resident until a signal: it cannot return a result to compare (`test/cli-watch*.test.ts` drives it as a process)",
+  watch:
+    "stays resident until a signal: it cannot return a result to compare (`test/cli-watch*.test.ts` drives it as a process)",
   "compile --install": "installs an optional renderer from the network",
   "batch --install": "installs an optional renderer from the network",
   "md --install": "installs an optional renderer from the network",
   "preview --install": "installs an optional renderer from the network",
-  "compile --from-json": "changes what the input is: Plan JSON, not a plan (`READERS.planFromJson` reads the same plan through it)",
+  "compile --from-json":
+    "changes what the input is: Plan JSON, not a plan (`READERS.planFromJson` reads the same plan through it)",
   "preview --review": "writes a PNG through the optional rasteriser, absent on a default install",
   "preview --out": "writes a PNG through the optional rasteriser, absent on a default install",
   "preview --scale": "a raster setting of the optional PNG backend",
@@ -174,7 +184,12 @@ export function choicesOf(arg: string): string[] | undefined {
   return parts.includes("-") ? undefined : parts;
 }
 
-async function run(command: string, kind: "plan" | "markdown", source: string, args: (c: Ctx) => string[]): Promise<unknown> {
+async function run(
+  command: string,
+  kind: "plan" | "markdown",
+  source: string,
+  args: (c: Ctx) => string[],
+): Promise<unknown> {
   const dir = mkdtempSync(join(tmpdir(), "archlang-hostile-"));
   const c: Ctx = { source, dir };
   const input = kind === "plan" ? "plan.arch" : "doc.md";
@@ -224,14 +239,20 @@ export function cliReaders(): { readers: CliReader[]; notRun: { pair: string; wh
         notRun.push({ pair, why: NOT_RUN[pair]! });
         continue;
       }
-      const beside = (c: Ctx): string[] => [...(COMMAND_NEEDS[cmd.name]?.(c, f.flag) ?? []), ...(WITH[pair]?.(c) ?? [])];
+      const beside = (c: Ctx): string[] => [
+        ...(COMMAND_NEEDS[cmd.name]?.(c, f.flag) ?? []),
+        ...(WITH[pair]?.(c) ?? []),
+      ];
       const add = (name: string, value: ((c: Ctx) => string) | undefined, text: boolean): void => {
         const args = (c: Ctx, forced?: string): string[] => [
           ...beside(c),
           f.flag,
           ...(value ? [forced ?? value(c)] : []),
           // Results go to stdout unless the flag under test says where they go.
-          ...(cmd.flags.some((x: ManifestFlag) => x.flag === "--out") && !OWNS_OUTPUT.has(f.flag) && cmd.name !== "batch" && cmd.name !== "preview"
+          ...(cmd.flags.some((x: ManifestFlag) => x.flag === "--out") &&
+          !OWNS_OUTPUT.has(f.flag) &&
+          cmd.name !== "batch" &&
+          cmd.name !== "preview"
             ? ["--out", "-"]
             : []),
         ];
@@ -240,7 +261,9 @@ export function cliReaders(): { readers: CliReader[]; notRun: { pair: string; wh
           command: cmd.name,
           flag: f.flag,
           read: (source) => run(cmd.name, kind, source, (c) => args(c)),
-          ...(text ? { readWith: (source: string, long: string) => run(cmd.name, kind, source, (c) => args(c, long)) } : {}),
+          ...(text
+            ? { readWith: (source: string, long: string) => run(cmd.name, kind, source, (c) => args(c, long)) }
+            : {}),
         });
       };
       if (f.arg === undefined) add(`cli ${pair}`, undefined, false);

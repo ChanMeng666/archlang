@@ -17,14 +17,18 @@ describe("the CLI manifest and the hostile-input table", () => {
   it("every (command, flag) of the manifest is run or left out with a reason", () => {
     const run = new Set(readers.map((r) => `${r.command} ${r.flag}`));
     const out = notRun.map((n) => n.pair);
-    const unaccounted = pairs.filter((p) => !run.has(p) && !out.some((o) => o === p || o === p.split(" ")[0] || o.startsWith(`${p}=`)));
+    const unaccounted = pairs.filter(
+      (p) => !run.has(p) && !out.some((o) => o === p || o === p.split(" ")[0] || o.startsWith(`${p}=`)),
+    );
     expect(unaccounted).toEqual([]);
     for (const n of notRun) expect(n.why.length, n.pair).toBeGreaterThan(20);
   });
 
   it("the rows of the three tables name pairs the manifest has (a removed flag drops its row)", () => {
     const known = new Set([...pairs, ...manifest.commands.map((c) => c.name)]);
-    const args = new Set(manifest.commands.flatMap((c) => c.flags.flatMap((f) => (f.arg ? [f.arg, `${f.flag} ${f.arg}`] : []))));
+    const args = new Set(
+      manifest.commands.flatMap((c) => c.flags.flatMap((f) => (f.arg ? [f.arg, `${f.flag} ${f.arg}`] : []))),
+    );
     expect(Object.keys(NOT_RUN).filter((k) => !known.has(k))).toEqual([]);
     expect(Object.keys(WITH).filter((k) => !known.has(k))).toEqual([]);
     expect(Object.keys(NOT_RUN_CHOICES).filter((k) => !known.has(k.split("=")[0]!))).toEqual([]);
@@ -51,4 +55,9 @@ describe("the CLI manifest and the hostile-input table", () => {
   });
 });
 const mine = cliPart(0, 3);
-hostileSuite("hostile inputs: CLI flags, part 1 of 3", mine.readers, { noAcross: true, noMove: noMoveLaw, minIdFields: 10, withText: mine.withText });
+hostileSuite("hostile inputs: CLI flags, part 1 of 3", mine.readers, {
+  noAcross: true,
+  noMove: noMoveLaw,
+  minIdFields: 10,
+  withText: mine.withText,
+});

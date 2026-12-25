@@ -31,7 +31,9 @@ const laws = async (reader: Reader): Promise<string[]> =>
   (await runLaws({ planted: reader })).findings.map((f) => findingKey(f).replace("planted | ", ""));
 
 describe("planted defects are found", () => {
-  it("a fact that prints the route between every pair of rooms grows faster than the plan (the exit fact, about 370 MB)", { timeout: 120_000 }, async () => {
+  it("a fact that prints the route between every pair of rooms grows faster than the plan (the exit fact, about 370 MB)", {
+    timeout: 120_000,
+  }, async () => {
     // Stands in for the exit fact of an unmerged branch: one line per pair of rooms, each
     // listing the rooms walked through. A sound adjacency list is the control.
     const routes: Reader = (s) => {
@@ -40,7 +42,12 @@ describe("planted defects are found", () => {
       for (const from of Object.keys(graph)) {
         const prev = new Map<string, string | null>([[from, null]]);
         const queue = [from];
-        for (const here of queue) for (const next of graph[here] ?? []) if (!prev.has(next)) queue.push((prev.set(next, here), next));
+        for (const here of queue)
+          for (const next of graph[here] ?? [])
+            if (!prev.has(next)) {
+              prev.set(next, here);
+              queue.push(next);
+            }
         for (const to of prev.keys()) {
           const path: string[] = [];
           for (let p: string | null | undefined = to; p; p = prev.get(p)) path.push(p);
@@ -55,7 +62,9 @@ describe("planted defects are found", () => {
     expect(await laws((s) => describePlan(s).input_graph)).toEqual([]);
   });
 
-  it("an argument copied onto every element is over the echo bound (`acc_id_prefix`, about 520 MB)", { timeout: 60_000 }, async () => {
+  it("an argument copied onto every element is over the echo bound (`acc_id_prefix`, about 520 MB)", {
+    timeout: 60_000,
+  }, async () => {
     // Stands in for the id prefix of an unmerged branch: the argument in front of every id.
     const prefixed = (s: string, text: string) => [...planIds(s)].map((id) => `${text}${id}`);
     expect((await argumentEcho("planted", prefixed))?.law).toBe("echoes");
@@ -110,15 +119,22 @@ describe("planted defects are found", () => {
   it("an id no plan has is reported, in a field the table says nothing about", () => {
     const source = sourceOf("same-label");
     const d = all(source);
-    const planted = { ...d, rooms: d.rooms.map((r, i) => (i === 0 ? { ...r, adjacent: [...r.adjacent, "ghost"] } : r)) };
-    expect(unknownIds([{ from: "planted", value: planted, ids: planIds(source) }], ID_RULES, ID_MAPS).violations).toEqual([
-      'planted: rooms.adjacent = "ghost"',
-    ]);
+    const planted = {
+      ...d,
+      rooms: d.rooms.map((r, i) => (i === 0 ? { ...r, adjacent: [...r.adjacent, "ghost"] } : r)),
+    };
+    expect(
+      unknownIds([{ from: "planted", value: planted, ids: planIds(source) }], ID_RULES, ID_MAPS).violations,
+    ).toEqual(['planted: rooms.adjacent = "ghost"']);
     // A field never seen with an id is not an id field: free text is not held to the law.
-    expect(unknownIds([{ from: "text", value: { note: "ghost" }, ids: planIds(source) }], ID_RULES, ID_MAPS).violations).toEqual([]);
+    expect(
+      unknownIds([{ from: "text", value: { note: "ghost" }, ids: planIds(source) }], ID_RULES, ID_MAPS).violations,
+    ).toEqual([]);
   });
 
-  it("a reader that throws on one row, and one that answers differently the second time, are both reported", { timeout: 60_000 }, async () => {
+  it("a reader that throws on one row, and one that answers differently the second time, are both reported", {
+    timeout: 60_000,
+  }, async () => {
     const found = await laws((s) => {
       if (s.includes('label ""')) throw new Error("empty label");
       return describePlan(s).rooms.length;
@@ -128,11 +144,17 @@ describe("planted defects are found", () => {
     expect(await laws(() => calls++)).toContain("cjk-names | unstable");
   });
 
-  it("a coordinate that does not move with the plan, and positions ordered as text, are both reported", { timeout: 60_000 }, async () => {
+  it("a coordinate that does not move with the plan, and positions ordered as text, are both reported", {
+    timeout: 60_000,
+  }, async () => {
     const doubled = await laws((s) => describePlan(s).rooms.map((r) => r.bbox.x * 2));
     expect(doubled).toContain("empty-label | moved");
     // The joinery's defect in small: positions sorted as text change order when one gains a digit.
-    const asText = await laws((s) => describePlan(s).rooms.map((r) => String(r.bbox.x - 100)).sort());
+    const asText = await laws((s) =>
+      describePlan(s)
+        .rooms.map((r) => String(r.bbox.x - 100))
+        .sort(),
+    );
     expect(asText).toContain("same-label | moved-across");
     expect(asText.filter((k) => k.endsWith("| moved"))).toEqual([]);
     expect(await laws((s) => describePlan(s).rooms.map((r) => r.bbox))).toEqual([]);
@@ -168,9 +190,16 @@ describe("the laws as arithmetic", () => {
     expect(movedBy(MOVE.x + MOVE.y, MOVE)).toBe(false);
     expect(movedBy(1, MOVE)).toBe(false);
     const a = { at: { x: 1000, y: 2000 }, text: "door at x 1000, 2 m wide", fill: "#1e2127", source_hash: "aa" };
-    const b = { at: { x: 1000 + MOVE.x, y: 2000 + MOVE.y }, text: `door at x ${1000 + MOVE.x}, 2 m wide`, fill: "#1e2127", source_hash: "bb" };
+    const b = {
+      at: { x: 1000 + MOVE.x, y: 2000 + MOVE.y },
+      text: `door at x ${1000 + MOVE.x}, 2 m wide`,
+      fill: "#1e2127",
+      source_hash: "bb",
+    };
     expect(moveViolations(a, b, MOVE)).toEqual([]);
-    expect(moveViolations(a, { ...b, text: "door at x 1000, 3 m wide" }, MOVE)).toEqual(["$.text: number 2 in the text, 2, became 3"]);
+    expect(moveViolations(a, { ...b, text: "door at x 1000, 3 m wide" }, MOVE)).toEqual([
+      "$.text: number 2 in the text, 2, became 3",
+    ]);
     expect(moveViolations(a, { ...b, text: "window" }, MOVE)[0]).toContain("the text changed");
     expect(moveViolations({ rooms: [1, 2] }, { rooms: [1] }, MOVE)).toEqual(["$.rooms: 2 entries became 1"]);
     expect(moveViolations({ a: 1 }, { b: 1 }, MOVE)).toEqual(["$: keys a became b"]);

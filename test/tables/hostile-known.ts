@@ -27,6 +27,12 @@ export const KNOWN: readonly Known[] = [
     rows: "all",
     why: "the wall fabric's outline starts at another vertex and runs the other way after a move that changes how many digits a wall face's coordinate has (99900 against 100100): `chainLoops` in `src/geometry/joinery.ts` picks the start by sorting the vertex keys as text. The drawn shape is the same and the bytes are not. Changing the order moves every SVG pin, so it is not this card's to change.",
   },
+  {
+    readers: ["cli lint --profile=accessibility-advisory", "cli validate --profile=accessibility-advisory"],
+    law: "echoes",
+    rows: ["long-argument"],
+    why: "the accessibility profile's route warnings each quote the room's label in full, in the message, the hints and the fix text: a 60 thousand character label comes back more than 8 times (77 kB of output for 9.1 kB more label). The MCP tools shorten a quoted name (`echoName`); `lint()` does not. Shortening names inside diagnostics changes pinned message text, so it is not this card's to change.",
+  },
 ];
 
 /** Row claims (`RowClaim` in `hostile-inputs.ts`) that do not hold today: `row` and the claim's name, with the cause. */
@@ -39,7 +45,8 @@ export const KNOWN_CLAIMS: readonly { row: string; claim: string; why: string }[
 ];
 
 /** Is this claim listed as broken? */
-export const claimKnown = (row: string, claim: string): boolean => KNOWN_CLAIMS.some((k) => k.row === row && k.claim === claim);
+export const claimKnown = (row: string, claim: string): boolean =>
+  KNOWN_CLAIMS.some((k) => k.row === row && k.claim === claim);
 
 const ALL_ROWS: readonly string[] = [...HOSTILE.map((r) => r.name), ...SCALED.map((r) => `${r.name}×${r.sizes[1]}`)];
 
