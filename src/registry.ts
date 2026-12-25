@@ -20,6 +20,7 @@ import type { Arc } from "./geometry/arc.js";
 import type { Side } from "./algebra/d4.js";
 import type { DatumAccess } from "./opening-relation.js";
 import type { SheetText } from "./sheet-text.js";
+import type { WallsToCome } from "./room-clear.js";
 import { BUILTIN_DEFS } from "./elements/defs.js";
 
 // The layer ordering + Scene types now live in `scene.ts` (the backend-neutral
@@ -175,6 +176,13 @@ export interface ResolveCtx {
    * the resolver behind `compile()` always provides it.
    */
   group?(): readonly ResolvedElement[];
+  /**
+   * The thicknesses the group's wall-deriving statement (`walls from rooms`) will give its walls,
+   * read before it resolves, for a room written by its clear size (ADR 0037); undefined when the
+   * group holds no such statement. Read silently: the statement reports its own values when it
+   * resolves. Optional (append-only).
+   */
+  wallsToCome?(): WallsToCome | undefined;
   /**
    * Count `n` elements the statement being resolved is about to DERIVE toward the plan's
    * element budget (`MAX_ELEMENTS`), beyond what was charged for it at expansion. Returns false
@@ -500,6 +508,12 @@ export interface ElementDef {
    *  this statement will carry, with their spans: checked for duplicates with every other id
    *  (`E_DUP_ID`, on the later name) when ids are assigned. */
   authoredChildIds?(node: AstElement): ReadonlyArray<{ id: string; span: Span }>;
+  /**
+   * For a wall-deriving statement (`yieldsWalls`): the thicknesses it will give its walls, read
+   * off its node before it resolves ({@link ResolveCtx.wallsToCome}). `read` evaluates in the
+   * statement's own environment and reports nothing (`NaN` for a value it cannot read).
+   */
+  wallsToCome?(node: AstElement, read: (e: Expr) => number, snap: (v: number) => number): WallsToCome;
   /**
    * Judge the rest of the group once every kind has resolved: called for a
    * {@link ElementDef.yieldsWalls} kind with the group's own resolved elements (source order,

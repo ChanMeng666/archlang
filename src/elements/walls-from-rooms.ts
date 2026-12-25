@@ -20,10 +20,20 @@
  * the drop is reported in `describe().derived_walls[]`.
  */
 
-import type { Point, WallsFromRoomsNode, WallsPairClause, WallsPairRoom } from "../ast.js";
+import {
+  type Point,
+  type RelDir,
+  ROOM_EDGES,
+  type RoomEdge,
+  type WallsFromRoomsNode,
+  type WallsPairClause,
+  type WallsPairRoom,
+} from "../ast.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import type { Expr } from "../expr.js";
 import { evaluateIn } from "../evaluator.js";
+import { chargeSteps } from "../expr.js";
+import { clearInputOf, type WallsToCome } from "../room-clear.js";
 import type { ElementDef, ParseCtx, ResolveCtx, TransformCtx } from "../registry.js";
 import type { DerivedWallRow, ROpening, ROutdoor, RRoom, RVoid, RWall, RWallsFromRooms } from "../ir.js";
 import { parseAttachPos } from "../attach.js";
@@ -188,6 +198,7 @@ export const wallsFromRooms: ElementDef = {
       });
     }
     const excluded = new Set(n.except.map((x) => x.id));
+    refuseExceptedClear(rooms, excluded, ctx);
     // A rectilinear room that reported its own ring has no floor to derive from, so it is out of
     // the set, quietly: the plan already says why, and the gap it leaves is that error, not a
     // second one. A slanted ring stays in, and is refused as any slanted polygon is.
@@ -242,6 +253,11 @@ export const wallsFromRooms: ElementDef = {
     const res = deriveWallsFromRooms(set, covers, authored, tInt, ctx.elementBudget, { tExt, pairs });
     if (!res.ok) {
       let derives: Set<string> | undefined;
+      const sized = rooms.flatMap((x) => (clearInputOf(x) !== undefined && !excluded.has(x.id) ? [`"${x.id}"`] : []));
+      const clearNote =
+        sized.length === 0
+          ? undefined
+          : `${sized.length === 1 ? `Room ${sized[0]} is` : `${sized.length} rooms (${sized.slice(0, 4).join(", ")}${sized.length > 4 ? ", …" : ""}) are`} sized from \`clear\`, which takes an edge no placement names to carry the exterior wall: where such an edge meets another room, write \`faces <edge> partition\` on the room, or its centreline size is half the difference of the two thicknesses too large.`;
       for (const r of res.refusals) {
         if (broken.size > 0 && r.code === "E_ROOMS_NOT_TILING") continue;
         const clause = r.clause === undefined ? undefined : clauses[r.clause]!;
@@ -252,6 +268,10 @@ export const wallsFromRooms: ElementDef = {
           code: r.code,
           span: clause?.span ?? n.span,
         };
+        // Rooms sized from `clear` (ADR 0037) that took the wrong wall on an edge come out half the
+        // difference too large, which reads as an overlap or a gap: say where to look.
+        if ((r.code === "E_ROOMS_OVERLAP" || r.code === "E_ROOMS_NOT_TILING") && clearNote !== undefined)
+          d.hints = [...(d.hints ?? []), clearNote];
         ctx.diag(d);
         // The root of each opening the statement leaves with no wall (RM9.4): one set per statement.
         derives ??= new Set(set.map((x) => x.id));
@@ -322,7 +342,25 @@ export const wallsFromRooms: ElementDef = {
         }
       }
     }
+    checkClearRooms(rooms, excluded, out._derivedWalls, authored, tInt, ctx);
     return out;
+  },
+
+  /** The thicknesses the statement will derive with, as {@link thick} and `resolvePairs` read them. */
+  wallsToCome(node, read, snap): WallsToCome {
+    const n = node as WallsFromRoomsNode;
+    chargeSteps(2 + (n.pairs?.length ?? 0));
+    const t = (e: Expr): number => {
+      const v = read(e);
+      return snap(v) || v;
+    };
+    return {
+      exterior: t(n.exterior),
+      partition: t(n.partition),
+      pairs: (n.pairs ?? []).flatMap((c) =>
+        c.kind === "thickness" ? [{ a: c.a.id, b: c.b.id, thickness: t(c.thickness) }] : [],
+      ),
+    };
   },
 
   /** The openings `open between` derives: ordinary openings, entered in the plan's elements
@@ -486,6 +524,153 @@ function parsePair(ctx: ParseCtx): WallsPairClause {
   ctx.eatKeyword("thickness");
   const thickness = ctx.parseExpr();
   return { kind: "thickness", a, b, thickness, span: span() };
+}
+
+/** A room written by its clear size that `except` leaves out: no wall will stand on its edges. */
+function refuseExceptedClear(rooms: readonly RRoom[], excluded: ReadonlySet<string>, ctx: ResolveCtx): void {
+  if (excluded.size === 0) return;
+  for (const r of rooms) {
+    const c = excluded.has(r.id) ? clearInputOf(r) : undefined;
+    if (c === undefined) continue;
+    ctx.diag({
+      severity: "error",
+      code: "E_ROOM_CLEAR",
+      message: `Room "${r.id}" is written by its clear size, but \`except ${r.id}\` leaves it out of \`walls from rooms\`, so no derived wall stands on its edges and the clear size was measured to nothing`,
+      span: c.span,
+      hints: ["Write the room's centreline `size`, or take it out of `except`."],
+    });
+  }
+}
+
+/** The placement word that makes `edge` the one a room shares with the room it names. */
+const PLACED_AGAINST: Readonly<Record<RoomEdge, RelDir>> = {
+  left: "right-of",
+  right: "left-of",
+  top: "below",
+  bottom: "above",
+};
+
+/** One wall piece lying on a room's edge, as {@link checkClearRooms} reads it. */
+interface EdgePiece {
+  lo: number;
+  hi: number;
+  thickness: number;
+  /** `exterior` or `partition` for a derived wall; undefined for an authored one. */
+  as?: string;
+  /** The rooms a derived partition stands between, or the authored wall's id. */
+  between?: readonly [string, string];
+  wallId: string;
+}
+
+/**
+ * Hold each `clear` room's assumptions to the walls that now stand (ADR 0037 §3): every edge must
+ * carry one wall along its whole length, of the class and thickness the room's size was worked
+ * from. An edge that does not is `E_ROOM_CLEAR_EDGE`, naming the edge, what was assumed, what
+ * stands there and the clause that would agree with it. It reports only: nothing is moved or
+ * re-derived. Runs only where a room of the group was written with `clear`; then four passes over
+ * the walls' segments per such room, charged before the first.
+ */
+function checkClearRooms(
+  rooms: readonly RRoom[],
+  excluded: ReadonlySet<string>,
+  derived: readonly RWall[],
+  authored: readonly TileWallSeg[],
+  tInt: number,
+  ctx: ResolveCtx,
+): void {
+  if (!rooms.some((r) => clearInputOf(r) !== undefined)) return;
+  chargeSteps(rooms.length + authored.length);
+  for (const w of derived) chargeSteps(w.points.length + 1);
+  const pieces: Array<Omit<EdgePiece, "lo" | "hi"> & { a: Point; b: Point }> = [
+    ...derived.flatMap((w) =>
+      segmentsOfWall(w).map((sg) => ({
+        a: sg.a,
+        b: sg.b,
+        thickness: w.thickness,
+        as: w.category,
+        wallId: w.id,
+        ...(w._derived?.between ? { between: w._derived.between } : {}),
+      })),
+    ),
+    ...authored.map((sg) => ({ a: sg.a, b: sg.b, thickness: sg.thickness ?? 0, wallId: sg.wallId })),
+  ];
+  for (const r of rooms) {
+    const c = clearInputOf(r);
+    if (c === undefined || excluded.has(r.id)) continue;
+    chargeSteps(4 * (pieces.length + 1));
+    const x1 = r.at.x + r.size.w;
+    const y1 = r.at.y + r.size.h;
+    for (const edge of ROOM_EDGES) {
+      const vertical = edge === "left" || edge === "right";
+      const line = edge === "left" ? r.at.x : edge === "right" ? x1 : edge === "top" ? r.at.y : y1;
+      const [lo0, hi0] = vertical ? [r.at.y, y1] : [r.at.x, x1];
+      const on: EdgePiece[] = [];
+      for (const p of pieces) {
+        const along = vertical ? p.a.x === line && p.b.x === line : p.a.y === line && p.b.y === line;
+        if (!along) continue;
+        const [u, v] = vertical ? [p.a.y, p.b.y] : [p.a.x, p.b.x];
+        const lo = Math.max(lo0, Math.min(u, v));
+        const hi = Math.min(hi0, Math.max(u, v));
+        if (hi > lo) on.push({ ...p, lo, hi });
+      }
+      on.sort((p, q) => p.lo - q.lo);
+      let reach = lo0;
+      for (const p of on) if (p.lo <= reach) reach = Math.max(reach, p.hi);
+      const whole = on.length > 0 && reach >= hi0;
+      const first = on[0];
+      const one = whole && on.every((p) => p.as === first!.as && p.thickness === first!.thickness);
+      const took = c.edges[edge];
+      if (one && first!.thickness === took.thickness && (first!.as === undefined || first!.as === took.as)) continue;
+      const other = (p: EdgePiece): string | undefined => p.between?.find((x) => x !== r.id);
+      const name = (p: EdgePiece): string =>
+        p.as === undefined
+          ? `the authored wall "${p.wallId}" of ${numStr(p.thickness)} mm`
+          : p.as === "exterior"
+            ? `the exterior wall of ${numStr(p.thickness)} mm`
+            : `a partition of ${numStr(p.thickness)} mm${other(p) ? ` shared with "${other(p)}"` : ""}`;
+      const why =
+        took.by === "placement"
+          ? "the edge its placement names"
+          : took.by === "neighbour"
+            ? "an edge another room is placed against"
+            : took.by === "faces"
+            ? `\`faces ${edge} ${took.as}\``
+            : "the default for an edge no placement names";
+      let found: string;
+      let hint: string;
+      const bySize = `write room "${r.id}" by its centreline \`size\``;
+      if (on.length === 0) {
+        found = "no wall stands there";
+        hint = `A clear size is measured to a wall on every edge: ${bySize}.`;
+      } else if (!one) {
+        const parts = [...new Set(on.map(name))];
+        if (!whole) parts.push("a stretch with no wall");
+        found = `the edge is not one wall along its whole length: it meets ${parts.join(", ")}`;
+        hint = `A clear size is measured to one wall on each edge: ${bySize}, or split the room where the wall changes.`;
+      } else {
+        const p = first!;
+        found = `${p.as === undefined ? "" : "`walls from rooms` derives "}${name(p)}${p.as === undefined ? " stands" : ""} there, so the clear size is ${numStr(Math.abs(p.thickness - took.thickness) / 2)} mm off`;
+        if (p.as === undefined) {
+          hint = `A clear size reads only the thicknesses of \`walls from rooms\`: ${bySize}, or give the wall "${p.wallId}" the thickness the statement would.`;
+        } else if (p.as === "partition" && p.thickness !== tInt) {
+          const o = other(p);
+          hint = `That partition has its own thickness (\`between … thickness\`), which a clear size reads only for the room its placement names: place "${r.id}" \`${PLACED_AGAINST[edge]} ${o ?? "<room>"}\`, or ${bySize}.`;
+        } else {
+          hint =
+            took.by === "faces"
+              ? `Change the clause to \`faces ${edge} ${p.as}\`, or delete it if that is the edge's default.`
+              : `Write \`faces ${edge} ${p.as}\` on room "${r.id}".`;
+        }
+      }
+      ctx.diag({
+        severity: "error",
+        code: "E_ROOM_CLEAR_EDGE",
+        message: `Room "${r.id}" was sized from \`clear\` taking its ${edge} edge to carry ${took.as === "exterior" ? "the exterior wall" : "a partition"} of ${numStr(took.thickness)} mm (${why}), but ${found}. Nothing was moved`,
+        span: took.span ?? c.span,
+        hints: [hint],
+      });
+    }
+  }
 }
 
 /**

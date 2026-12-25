@@ -18,8 +18,9 @@
  * `E_STEP_LIMIT`, and the plan then resolves to no elements.
  */
 
-import type { ExprPoint, LevelNode, PlanNode, Point } from "./ast.js";
+import type { ExprPoint, LevelNode, PlanNode, Point, RoomEdge } from "./ast.js";
 import { placeRelational } from "./layout.js";
+import { NAMED_EDGE, type WallsToCome } from "./room-clear.js";
 import {
   beforeRoomsReader,
   functionBodyReader,
@@ -1692,6 +1693,41 @@ function resolveBody(
       const own: ResolvedElement[] = [];
       for (const e of grp.entries) if (e.resolved !== undefined) own.push(e.resolved);
       return own;
+    };
+    // The thicknesses the group's wall-deriving statement will use, read at most once a group and
+    // only for a room written by its clear size (ADR 0037): one step per entry, before the scan.
+    let toCome: WallsToCome | null | undefined;
+    ctx.wallsToCome = () => {
+      if (toCome !== undefined) return toCome ?? undefined;
+      chargeSteps(grp.entries.length + 1);
+      toCome = null;
+      for (const e of grp.entries) {
+        const def = registry.byKind.get(e.node.kind);
+        if (!def?.yieldsWalls || !def.wallsToCome) continue;
+        // In the statement's own environment, and silently: it reports its values when it resolves.
+        const read = (x: Expr): number => {
+          const v = evalExpr(x, e.env, () => undefined);
+          return isBad(v) || v.t !== "num" ? Number.NaN : v.v;
+        };
+        toCome = def.wallsToCome(e.node, read, snap);
+        break;
+      }
+      if (toCome === null) return undefined;
+      // Which edges the group's relational rooms name, off their statements (no geometry).
+      chargeSteps(grp.entries.length);
+      const named = new Map<string, Map<RoomEdge, string[]>>();
+      for (const e of grp.entries) {
+        const rel = e.node.kind === "room" ? e.node.rel : undefined;
+        if (rel === undefined) continue;
+        let edges = named.get(rel.ref);
+        if (edges === undefined) named.set(rel.ref, (edges = new Map()));
+        const edge = NAMED_EDGE[rel.dir];
+        const by = edges.get(edge);
+        if (by === undefined) edges.set(edge, [e.id]);
+        else by.push(e.id);
+      }
+      toCome = { ...toCome, named };
+      return toCome;
     };
     wallGrid = null;
     hiKey = "";

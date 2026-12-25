@@ -363,6 +363,19 @@ export interface FloorBoards {
   originSpan?: Span;
 }
 
+/** The four edges of a rectangular room, in the order its `faces` clauses and reports name them. */
+export const ROOM_EDGES = Object.freeze(["left", "right", "top", "bottom"] as const);
+export type RoomEdge = (typeof ROOM_EDGES)[number];
+/** The two classes `walls from rooms` derives, which a `clear` room's `faces` clause names. */
+export const ROOM_FACE_CLASSES = Object.freeze(["partition", "exterior"] as const);
+export type RoomFaceClass = (typeof ROOM_FACE_CLASSES)[number];
+/** One `faces <edge> <class>` clause of a `clear` room; `span` covers it from its keyword. */
+export interface RoomFace {
+  edge: RoomEdge;
+  as: RoomFaceClass;
+  span: Span;
+}
+
 export interface RoomNode extends NodeBase {
   kind: "room";
   /** `floor tile`: a hatch over the room's floor. A drawing fact. */
@@ -397,6 +410,17 @@ export interface RoomNode extends NodeBase {
   size?: { w: Expr; h: Expr };
   /** The written `size`, for `W_GRID_SNAPPED` and `W_LENGTH_IN_METRES` (RM1.4). No semantics. */
   sizeSpan?: Span;
+  /**
+   * `clear <W>x<D>` in place of `size` (ADR 0037): the room's clear width and depth, face to
+   * face, as a tape reads them. Input only: the resolver adds half of each edge's wall and from
+   * there the room is the one `size` would have written. Absent unless written.
+   */
+  clear?: { w: Expr; h: Expr };
+  /** The written `clear` value, for its diagnostics. */
+  clearSpan?: Span;
+  /** `faces <edge> partition|exterior` clauses, in source order: the class a `clear` room takes
+   *  an edge's wall to be, where the default is wrong. Absent unless written. */
+  faces?: RoomFace[];
   /** Label as a string-interpolation template, evaluated at resolve. */
   label?: Expr;
   /** Explicit label/area anchor (`label "…" at (x,y)`) — for a concave polygon whose

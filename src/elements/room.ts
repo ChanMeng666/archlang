@@ -17,6 +17,8 @@ import type {
   Point,
   RelAlign,
   RelDir,
+  RoomEdge,
+  RoomFaceClass,
   RoomNode,
   UseKind,
   WallArcNode,
@@ -27,6 +29,8 @@ import {
   REL_DIR_AXIS,
   OUTDOOR_KINDS,
   REL_DIRS as REL_DIR_LIST,
+  ROOM_EDGES,
+  ROOM_FACE_CLASSES,
   USE_KINDS,
   relAlignCounterpart,
 } from "../ast.js";
@@ -41,6 +45,7 @@ import type { RBoards, RelConstraint, RRoom } from "../ir.js";
 import { chargeSteps, closest } from "../expr.js";
 import { fixesFrom, ownStatement, roomAlignAxisFix, roomAlignFix } from "../fix-producers.js";
 import { recordWordSpan, wordSpanOf } from "../id-spans.js";
+import { type ClearEdge, type ClearInput, recordClearInput, SHARED_EDGE } from "../room-clear.js";
 import {
   ARC_STEP_DEG,
   type Arc,
@@ -332,11 +337,57 @@ function parseTail(ctx: ParseCtx, node: RoomNode, start: number, sized = false):
       },
     },
   ];
+  // `clear <W>x<D>` (ADR 0037) stands where `size` does. A room without `size` never parsed, so
+  // the word is free there; on a ring or a circle it reads only with its value on its own line.
+  clauses.unshift(
+    {
+      word: "clear",
+      rank: 0,
+      at: () =>
+        ctx.isKeyword("clear") &&
+        ctx.peek(1).line === ctx.peek().line &&
+        (sized ? ctx.peek(1).type !== "equals" : ctx.peek(1).type === "dimension"),
+      startsStatement: () => ctx.isStatementStart("clear"),
+      read(keep) {
+        ctx.next();
+        const clearStart = ctx.peek().start;
+        const clear = ctx.parseDimensions();
+        const clearSpan = ctx.spanFrom(clearStart);
+        if (!keep) return;
+        node.clear = clear;
+        node.clearSpan = clearSpan;
+      },
+    },
+    {
+      // `faces <edge> partition|exterior`: all three words on the room's line, so `faces = 2`,
+      // a component named `faces` and a `dim faces …` on the next line stay what they were.
+      word: "faces",
+      rank: 0,
+      repeats: true,
+      at: () =>
+        ctx.isKeyword("faces") &&
+        ctx.peek(-1).line === ctx.peek().line &&
+        ctx.peek(1).line === ctx.peek().line &&
+        ctx.peek(2).line === ctx.peek().line &&
+        (ROOM_EDGES as readonly string[]).includes(ctx.peek(1).value) &&
+        (ROOM_FACE_CLASSES as readonly string[]).includes(ctx.peek(2).value),
+      startsStatement: () => false,
+      read() {
+        const kw = ctx.next();
+        const edge = ctx.next().value as RoomEdge;
+        const as = ctx.next();
+        (node.faces ??= []).push({ edge, as: as.value as RoomFaceClass, span: { start: kw.start, end: as.end } });
+      },
+    },
+  );
   if (sized) {
     clauses.unshift({
       word: "size",
       rank: 0,
-      required: true,
+      // Owed until `clear` stands in for it.
+      get required() {
+        return node.clear === undefined;
+      },
       read(keep) {
         ctx.next();
         const sizeStart = ctx.peek().start;
@@ -349,8 +400,8 @@ function parseTail(ctx: ParseCtx, node: RoomNode, start: number, sized = false):
     });
   }
   readClauses(ctx, "room", clauses);
-  // A rectangle cannot leave its `size` out.
-  if (sized && node.size === undefined)
+  // A rectangle cannot leave its `size` out, unless `clear` gives it.
+  if (sized && node.size === undefined && node.clear === undefined)
     missingClause(ctx, { what: "room", id: node.id, start }, "size", "size <W>x<H>");
 }
 
@@ -457,6 +508,137 @@ function noteRoomSize(
   const metric = roomSizeLooksMetric(written.w, written.h);
   if (metric && noteMetres(ctx, `Room "${id}"`, "size", [written.w, written.h], span)) return;
   noteSnap(ctx, `Room "${id}"`, "size", [written.w, written.h], [size.w, size.h], span);
+}
+
+/** `clear` or `faces` where the form does not apply (`E_ROOM_CLEAR`): the room is still drawn. */
+function refuseClear(ctx: ResolveCtx, message: string, span: Span | undefined, hints: string[]): void {
+  ctx.diag({ severity: "error", code: "E_ROOM_CLEAR", message, span, hints });
+}
+
+/** A ring or a circle written with `clear` or `faces`: refused, and resolved as if without it. */
+function refuseClearShape(n: RoomNode, id: string, ctx: ResolveCtx): void {
+  const span = n.clearSpan ?? n.faces?.[0]?.span;
+  if (span === undefined) return;
+  refuseClear(
+    ctx,
+    `Room "${id}" is a ${n.circle ? "circle" : "polygon"}, which cannot be written by its clear size: \`clear\` and \`faces\` read the four edges of a rectangle`,
+    span,
+    [`Remove ${n.clear ? "`clear <W>x<D>`" : "the `faces` clause"}: the ${n.circle ? "radius already gives" : "points already give"} the room's shape, on the wall centrelines.`],
+  );
+}
+
+/**
+ * A rectangle room's centreline size: its written `size`, or, for a room written `clear <W>x<D>`
+ * (ADR 0037), the clear size plus half the wall each edge is taken to carry. The edge classes are
+ * fixed here, before any geometry: an edge a relational placement names (the room's own, or
+ * another room's that names this one) is a partition, every other one is exterior, and a `faces`
+ * clause overrides either. The thicknesses are the ones the group's
+ * `walls from rooms` will use ({@link ResolveCtx.wallsToCome}); it holds each assumption to the
+ * wall it derives. One pass over the pair clauses, charged before it runs.
+ */
+function rectSize(
+  n: RoomNode,
+  id: string,
+  ctx: ResolveCtx,
+): { size: { w: number; h: number }; clear?: ClearInput } {
+  if (n.size !== undefined) {
+    const written = { w: evaluateIn(ctx, n.size.w), h: evaluateIn(ctx, n.size.h) };
+    const size = { w: ctx.snap(written.w), h: ctx.snap(written.h) };
+    if (size.w <= 0 || size.h <= 0) {
+      ctx.diag({
+        severity: "error",
+        message: `Room "${id}" must have a positive size`,
+        code: "E_ROOM_SIZE",
+        span: n.span,
+      });
+    }
+    noteRoomSize(ctx, id, n.size, written, size, n.sizeSpan ?? n.span);
+    const extra = n.clearSpan ?? n.faces?.[0]?.span;
+    if (extra !== undefined) {
+      refuseClear(
+        ctx,
+        n.clear
+          ? `Room "${id}" gives both \`size\` and \`clear\`: a room is written by its centreline size or by its clear size, never both`
+          : `Room "${id}" has a \`faces\` clause but no \`clear\`: \`faces\` says which wall a clear size is measured to`,
+        extra,
+        [n.clear ? "Delete one of the two. The room is drawn from `size`." : "Delete the `faces` clause, or write the room with `clear <W>x<D>`."],
+      );
+    }
+    return { size };
+  }
+  const exprs = n.clear!;
+  const span = n.clearSpan ?? n.span;
+  const c = { w: evaluateIn(ctx, exprs.w), h: evaluateIn(ctx, exprs.h) };
+  noteSquare(ctx, `Room "${id}"`, "a room's clear size", exprs.w, c.w, span, true);
+  noteSquare(ctx, `Room "${id}"`, "a room's clear size", exprs.h, c.h, span, true);
+  if (c.w <= 0 || c.h <= 0) {
+    ctx.diag({
+      severity: "error",
+      message: `Room "${id}" must have a positive clear size`,
+      code: "E_ROOM_SIZE",
+      span: n.span,
+    });
+    return { size: { w: ctx.snap(c.w), h: ctx.snap(c.h) } };
+  }
+  if (roomSizeLooksMetric(c.w, c.h)) noteMetres(ctx, `Room "${id}"`, "clear", [c.w, c.h], span);
+  const walls = ctx.wallsToCome?.();
+  if (walls === undefined) {
+    refuseClear(
+      ctx,
+      `Room "${id}" is written by its clear size, which needs the wall thicknesses of a \`walls from rooms\` statement beside it, and none is written: a hand-written \`wall\` is resolved after the rooms, so a room cannot read its thickness`,
+      span,
+      [
+        "Add `walls from rooms exterior <mm> partition <mm>` beside the rooms, or write the room's centreline `size`: the clear size plus half of each wall.",
+      ],
+    );
+    return { size: { w: ctx.snap(c.w), h: ctx.snap(c.h) } };
+  }
+  chargeSteps(4 + 4 * walls.pairs.length + (n.faces?.length ?? 0));
+  const shared = n.rel ? SHARED_EDGE[n.rel.dir] : undefined;
+  const as: Record<RoomEdge, Pick<ClearEdge, "as" | "by" | "span">> = {
+    left: { as: "exterior", by: "default" },
+    right: { as: "exterior", by: "default" },
+    top: { as: "exterior", by: "default" },
+    bottom: { as: "exterior", by: "default" },
+  };
+  // The room each such edge is shared with, where one room says so: its pair clause is read.
+  const against: Partial<Record<RoomEdge, string>> = {};
+  for (const [e, by] of walls.named?.get(id) ?? []) {
+    as[e] = { as: "partition", by: "neighbour" };
+    if (by.length === 1) against[e] = by[0]!;
+  }
+  if (shared) {
+    as[shared] = { as: "partition", by: "placement" };
+    against[shared] = n.rel!.ref;
+  }
+  for (const f of n.faces ?? []) {
+    if (as[f.edge].by === "faces") {
+      refuseClear(ctx, `Room "${id}" names its ${f.edge} edge in two \`faces\` clauses: an edge takes one`, f.span, [
+        "Delete one of the two. The first one is used.",
+      ]);
+      continue;
+    }
+    as[f.edge] = { as: f.as, by: "faces", span: f.span };
+  }
+  // A thickness the statement itself refuses (its own report) adds nothing here.
+  const mm = (t: number): number => (t > 0 ? t : 0);
+  const pairOf = (e: RoomEdge): number | undefined => {
+    const o = against[e];
+    if (o === undefined) return undefined;
+    return walls.pairs.find((p) => (p.a === id && p.b === o) || (p.b === id && p.a === o))?.thickness;
+  };
+  const edge = (e: RoomEdge): ClearEdge => ({
+    ...as[e],
+    thickness: mm(as[e].as === "exterior" ? walls.exterior : (pairOf(e) ?? walls.partition)),
+  });
+  const edges = { left: edge("left"), right: edge("right"), top: edge("top"), bottom: edge("bottom") };
+  const written = {
+    w: c.w + (edges.left.thickness + edges.right.thickness) / 2,
+    h: c.h + (edges.top.thickness + edges.bottom.thickness) / 2,
+  };
+  const size = { w: ctx.snap(written.w), h: ctx.snap(written.h) };
+  noteSnap(ctx, `Room "${id}"`, "centreline size", [written.w, written.h], [size.w, size.h], span);
+  return { size, clear: { edges, span } };
 }
 
 /** A room's `floor` word held to the patterns; another is `W_UNKNOWN_MATERIAL` and draws none. */
@@ -686,22 +868,13 @@ export const room: ElementDef = {
   resolve(node, ctx: ResolveCtx): RRoom {
     const n = node as RoomNode;
     const id = ctx.id;
+    if (n.circle || n.polygon) refuseClearShape(n, id, ctx);
     if (n.circle) return resolveCircle(n, id, ctx);
     if (n.polygon) return resolvePolygon(n, id, ctx);
     if (n.at) {
       // —— Absolute / "manual" path — no constraint, never moved by the solver. ——
       const at = ctx.snapPt(ctx.evalPt(n.at));
-      const written = { w: evaluateIn(ctx, n.size!.w), h: evaluateIn(ctx, n.size!.h) };
-      const size = { w: ctx.snap(written.w), h: ctx.snap(written.h) };
-      if (size.w <= 0 || size.h <= 0) {
-        ctx.diag({
-          severity: "error",
-          message: `Room "${id}" must have a positive size`,
-          code: "E_ROOM_SIZE",
-          span: n.span,
-        });
-      }
-      noteRoomSize(ctx, id, n.size!, written, size, n.sizeSpan ?? n.span);
+      const { size, clear } = rectSize(n, id, ctx);
       // An explicit `label … at (x,y)` is recorded here exactly as the `polygon` and
       // `circle` forms record theirs. Parsing the clause and then dropping it would make
       // the anchor silently do nothing and leave `W_ROOM_LABEL_OUTSIDE` unable to fire on
@@ -719,6 +892,7 @@ export const room: ElementDef = {
         span: n.span,
       };
       boardsWithinBound(room, n, ctx);
+      if (clear) recordClearInput(room, clear);
       // The floor is known right here, so the advisory is raised at resolve like the
       // other two shapes' — and, being a resolve diagnostic, it gets `file` provenance.
       const outside = rectLabelOutsideDiag(room);
@@ -775,24 +949,14 @@ export const room: ElementDef = {
       });
     }
     const gap = rel.gap !== undefined ? evaluateIn(ctx, rel.gap) : 0;
-    const written = { w: evaluateIn(ctx, n.size!.w), h: evaluateIn(ctx, n.size!.h) };
-    const size = { w: ctx.snap(written.w), h: ctx.snap(written.h) };
-    if (size.w <= 0 || size.h <= 0) {
-      ctx.diag({
-        severity: "error",
-        message: `Room "${id}" must have a positive size`,
-        code: "E_ROOM_SIZE",
-        span: n.span,
-      });
-    }
-    noteRoomSize(ctx, id, n.size!, written, size, n.sizeSpan ?? n.span);
+    const { size, clear } = rectSize(n, id, ctx);
     // The anchor is an absolute plan coordinate even here — `label … at` says WHERE the
     // name is drawn, it is not an offset from a room whose corner is not yet known. So it
     // is recorded now and CHECKED later: `placeRelational` calls `rectLabelOutsideDiag`
     // once it has computed this room's real `at`, which is why `_labelAtSpan` travels
     // with it (a diagnostic raised there must still blame the `at (x,y)` clause).
     const labelAt = n.labelAt ? ctx.snapPt(ctx.evalPt(n.labelAt)) : undefined;
-    return boardsWithinBound(
+    const placed = boardsWithinBound(
       {
         kind: "room",
         id,
@@ -808,6 +972,8 @@ export const room: ElementDef = {
       n,
       ctx,
     );
+    if (clear) recordClearInput(placed, clear);
+    return placed;
   },
 
   bounds(resolved): Point[] {
