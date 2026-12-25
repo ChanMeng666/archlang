@@ -620,6 +620,8 @@ function summarizeStorey(
   pieces?: { byStorey: Map<ResolvedPlan, FurnitureSummary[]>; plan?: PlanSteps },
   /** Each storey's walk obstacles once read, for the same reason: the columns draw on a total of their own. */
   walks?: { byStorey: Map<ResolvedPlan, WalkSolids & { omitted?: StepStop }>; plan?: PlanSteps },
+  /** On a storey with a door from the ground, the rooms only a shaft reaches (`VerticalReach.landedRooms`). */
+  landedRooms: readonly string[] = [],
 ): Omit<SceneSummary, "ok" | "diagnostics"> {
   const roomEls = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const doorEls = ir.elements.filter((e): e is RDoor => e.kind === "door");
@@ -880,7 +882,7 @@ function summarizeStorey(
   const throughEdges =
     arrivalGraph === doorGraph ? doorGraph.edges : doorGraph.edges.filter((e) => !dropped.has(e.doorId));
   const seeds = shaftArrivalSeeds(arrivalRooms, arrivals, roomEls);
-  const counted =
+  const fromWaysIn =
     seeds.length > 0
       ? accessGraphOf(
           roomEls.map((r) => r.id),
@@ -895,6 +897,20 @@ function summarizeStorey(
             [...storeyWalkEdges(throughEdges, ir, true, notWayIn)],
           ).rooms
         : arrivalGraph.rooms;
+  // A room the storey's own doors do not reach and a shaft does is counted from where the shaft lands, as
+  // `W_ROOM_UNREACHABLE` counts it; every other room keeps its count. No width: the walk starts at the doors.
+  const beyond = new Map(
+    landedRooms.length === 0
+      ? []
+      : accessGraphOf(
+          roomEls.map((r) => r.id),
+          [...storeyWalkEdges(throughEdges, ir, false)],
+          landedRooms.map((id) => [id, null] as const),
+        )
+          .rooms.filter((r) => r.reachable)
+          .map((r) => [r.id, r]),
+  );
+  const counted = beyond.size === 0 ? fromWaysIn : fromWaysIn.map((r) => (r.reachable ? r : (beyond.get(r.id) ?? r)));
   const named = withMainEntrance(counted === doorGraph.rooms ? doorGraph : { ...doorGraph, rooms: counted }, inputs);
   // Unread demolished walls could join any two rooms: nothing is then said of what is reached.
   const access = openRuns.stop ? { ...named, rooms: [], open_runs_omitted: openRuns.stop } : named;
@@ -927,6 +943,9 @@ function summarizeStorey(
         openRuns.runs,
       );
   const circulation = walked && unread ? { ...walked, columns_omitted: unread } : walked;
+  // Reached down the shaft alone: no door route from outside, but a way in all the same.
+  for (const u of circulation?.unmeasured ?? [])
+    if (u.reason === "no_door_route" && beyond.has(u.roomId)) u.reason = "by_shaft_only";
 
   // Drawing extent: union of wall points and sized-element rectangles.
   let minX = Infinity,
@@ -1232,6 +1251,7 @@ export function summarizeResolved(
             adjacencies,
             pieces,
             walks,
+            building?.landedRooms.get(l.level),
           );
           if (l.level === onlyLevel) onlyIndex = i;
           const extra =
@@ -1253,6 +1273,7 @@ export function summarizeResolved(
     adjacencies,
     pieces,
     walks,
+    levels.length > 0 ? building?.landedRooms.get(levels[0]!.level) : undefined,
   );
   // The summary and levels[0] expose independent values even though the readers ran just once.
   Object.assign(top, perLevel ? structuredClone(topFacts) : optIn?.storey(ir, top.access));

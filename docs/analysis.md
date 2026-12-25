@@ -801,6 +801,14 @@ So is the room at the foot of a flight a person only comes back down, from a flo
 this storey: the bedroom they crossed to reach that foot is still on the way
 (`W_ROOM_VIA_PRIVATE`). It is an arrival once the floor above can be reached without this storey.
 The flight down and the flight up of one stairwell written under two ids read the same.
+
+A storey with a door from the ground counts from its doors, and a room those doors reach keeps that
+count whatever shaft lands in it. A room they do not reach but a live shaft lands in (a store beside
+a garage, reached by the stair down from the hall) is `reachable` too, as `W_ROOM_UNREACHABLE` and
+the intent check's `reachable` read it: it is at `depthFromEntrance: 1`, counted from the shaft, and
+a room beyond it through doors is one more for each door. The depth is then the steps from where a
+person first sets foot on this storey, not from the street. `bottleneckClearWidth` is `null` for
+these rooms, because the storey's widths are measured from its own doors.
 The cross-storey answer is `vertical.reachable_levels`.
 
 **`W_STAIR_UNMATCHED`** is the other side of the identity rule: a run whose id appears on
@@ -848,7 +856,9 @@ balcony door with the one `exterior` end, as on every other storey. The
 arrive on it, so its overlay is walked as a storey with no shaft: draw from `compile().pages`.)
 `levels[i].circulation` carries the run's id as `entranceId`, and
 `W_PATH_TOO_NARROW`/`W_CIRCUITOUS_PATH` measure that floor as they measure a ground floor. A
-storey with a door from the ground walks from its doors, whatever shafts land there.
+storey with a door from the ground walks from its doors, whatever shafts land there: a room only a
+shaft reaches has no measured walk, no walk is drawn to it, and it is listed under
+`circulation.unmeasured` with the reason `by_shaft_only` (`no_door_route` is a room nothing reaches).
 
 Which runs a person **arrives** by is a property of the building's connectivity, not of
 declaration order: a run's neighbouring stop (on the storey below, or above, along its shaft)

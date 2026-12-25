@@ -68,6 +68,9 @@ export function buildVerticalReport(
       /** Per storey, the arrival rooms `describe().access` counts that storey from: those a shaft
        *  with an arriving run there stops in ({@link arrivalSeedRoomsOf}). */
       arrivalSeedRooms: ReadonlyMap<number, readonly string[]>;
+      /** Per storey with a door from the ground, the rooms only a shaft reaches
+       *  (`VerticalReach.landedRooms`): starts of its count beside its doors, as `lint`'s are. */
+      landedRooms: ReadonlyMap<number, readonly string[]>;
       fromBelow: ReadonlySet<number>;
     }
   | undefined {
@@ -83,6 +86,7 @@ export function buildVerticalReport(
     arrivals,
     arrivalRooms,
     arrivalSeedRooms: arrivalSeedRoomsOf(connections, arrivals, arrivalRooms),
+    landedRooms: reach.landedRooms ?? new Map(),
     fromBelow: levelsEnteredFromBelow(inputs, connections, (n) => {
       const l = levels.find((x) => x.level === n);
       return l ? storeyHasEntranceCandidate(l.ir, tol, notWayIn(n)) : false;

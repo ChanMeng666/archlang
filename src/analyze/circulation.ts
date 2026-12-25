@@ -187,6 +187,10 @@ export interface CirculationModel {
  *  - `no_door_route` — the modeled doors do not connect it to the exterior at all, so
  *    there is no walk to measure. `W_ROOM_UNREACHABLE`'s subject; `access.rooms[]`
  *    carries `reachable: false` for the same room.
+ *  - `by_shaft_only` — on a storey with a door from the ground, the room is reached down (or up) a
+ *    stair, lift or escalator and by none of the storey's own doors. `access.rooms[]` carries
+ *    `reachable: true` for it; the walk of such a storey starts at its doors, so none is measured.
+ *    Written by `describe()`, which knows the building.
  *  - `below_grid_resolution` — the room is smaller than one nav-grid cell, so it holds
  *    no cell centre and the grid cannot see it. A resolution limit, not a plan defect;
  *    `W_ROOM_TOO_SMALL`'s subject.
@@ -207,6 +211,7 @@ export interface CirculationModel {
  */
 export type UnmeasuredReason =
   | "no_door_route"
+  | "by_shaft_only"
   | "below_grid_resolution"
   | "other_entrance"
   | "no_threshold"
