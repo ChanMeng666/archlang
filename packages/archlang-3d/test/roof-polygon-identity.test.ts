@@ -39,11 +39,6 @@
  *   `wall:shell` of L1 stops at 2800 under it out to the middle of the wall, where it went to 3000. The ledger gains
  *   `slab-under-outdoor`, and the wall's `part-stops-under-slab-above` row has the larger plan.
  *
- * RM8.6c (2026-12-25): riverside-house (was 8e0a727e) and ferry-terminal (was f8aa42e8) move.
- * riverside-house builds what it built: only the ledger row of its passage between the living room and the kitchen
- * differs, `opening-end-bare` in place of `opening-trim-omitted`. In ferry-terminal only the quay stair's railing
- * differs, 65 solids in place of 64: the upper flight's inner handrail begins on a newel. Putting those back gives the old values.
- *
  * An edited plan: take its value again from the code before the change. An intended change of the mesh: first check
  * that the old code still gives these, name the plans that moved and why, then take them from the new code. A new plan
  * need not be added.

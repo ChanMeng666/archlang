@@ -11,7 +11,7 @@ Some plans get a new warning, so `--strict` can fail where it passed: `W_SET_VAL
 
 A Plan JSON document gets two new warnings: `W_JSON_RENAMED_ID` and `W_JSON_SWING_CONFLICT`. A document with a repeated id, refused until now by the parser's `E_DUP_ID`, is read with the later rows renamed. The Plan JSON of a plan with a `place` changes: it now carries `components` and `instances`, and its flattened rows are marked `instance`.
 
-The railing of a `void … polygon` whose ring has a small step is drawn deeper than before, and a ring of more than about 1,700 edges railed all round now stops with `E_STEP_LIMIT`, where one of up to about 2,800 compiled.
+The railing of a `void … polygon` whose ring has a small step is drawn deeper than before, and a ring of more than about 1,700 edges railed all round now stops with `E_STEP_LIMIT`, where one of up to about 2,800 compiled. A door or opening on a stair's landing stands at the height of the stair's whole climb: where the climb passes a storey that does not draw the stair, and that lifts the opening past its wall's own `height`, the plan stops with `E_OPENING_ABOVE_WALL`.
 
 ### Added
 
