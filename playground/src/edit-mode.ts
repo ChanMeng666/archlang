@@ -387,6 +387,11 @@ export function mountEditMode(ctx: EditCtx): EditMode {
   // reveal the catalogued cause/fix/example. "Apply fix" runs the diagnostic's machine-applicable
   // fix through the same `applyFixes` the `arch fix` CLI uses, so the playground and the
   // command line make the identical edit.
+  // Where the mouse went down in the list: a click that ends elsewhere was a drag over the words.
+  let pressed: { x: number; y: number } | undefined;
+  errorsEl.addEventListener("pointerdown", (e) => {
+    pressed = e.pointerType === "mouse" ? { x: e.clientX, y: e.clientY } : undefined;
+  });
   errorsEl.addEventListener("click", (e) => {
     const target = e.target as Element | null;
 
@@ -432,9 +437,11 @@ export function mountEditMode(ctx: EditCtx): EditMode {
 
     const row = target?.closest<HTMLElement>(".diagrow");
     if (!row) return;
-    // The end of a drag that selected the row's words is no press: a jump would drop the selection.
-    const picked = getSelection();
-    if (e.detail > 0 && picked?.type === "Range" && row.contains(picked.anchorNode)) return;
+    // The end of a drag that selected words is no press, nor is a double click's second: a jump would
+    // drop the selection. Asked of this press, not of the selection, which an earlier drag may have left.
+    // A key's click has no `detail` and no place.
+    const dragged = pressed && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 4;
+    if (e.detail > 1 || (e.detail === 1 && dragged)) return;
     // The row's Details: its summary opens and closes it by itself; a click elsewhere on the row
     // outside it (the message) opens or closes it too (`.open` follows, the `toggle` listener below).
     if (target?.closest(".diag-more > summary")) return;

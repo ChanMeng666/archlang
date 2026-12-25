@@ -176,6 +176,17 @@ test.describe("editing", () => {
     await message.click();
     await expect(message).toHaveAttribute("aria-expanded", "true");
     await expect(page.locator(".cm-content")).toBeFocused();
+
+    // Words selected in Details stay selected, and do not take the next press on the line:col with them.
+    const fix = (await page.locator("#errors .diag-fix").first().boundingBox())!;
+    await page.mouse.move(fix.x + 40, fix.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(fix.x + 160, fix.y + 8, { steps: 5 });
+    await page.mouse.up();
+    expect(await page.evaluate(() => String(getSelection())), "the fix's words").not.toBe("");
+    await expect(page.locator(".cm-content")).not.toBeFocused();
+    await page.locator("#errors .diag-loc").first().click();
+    await expect(page.locator(".cm-content")).toBeFocused();
   });
 
   test("a compile that throws replaces the old rows with the ways back, and the next one clears them", async ({
