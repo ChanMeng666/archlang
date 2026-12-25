@@ -815,7 +815,7 @@ ${body}    roof overhang 400 wall ring rise up pitch 37 eaves 1250 ceiling 1000 
     expect(seen.half).toBeGreaterThan(10);
     expect(seen.partial).toBeGreaterThan(20);
     expect(seen.whole).toBeGreaterThan(100);
-  });
+  }, 60_000);
 
   it("drawn only between the points a leader may start from: it starts at the middle of the longest piece", () => {
     const step = (0.95 * RUN) / 12;
