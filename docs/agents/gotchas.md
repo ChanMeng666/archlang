@@ -206,7 +206,7 @@ the GitHub proxy): `docs/agents/cloud.md`.
 - **The nightly gitleaks job scans every ref, PR branches included, with `main`'s `.gitleaks.toml` and
   `.gitleaksignore`.** A finding the exception does not cover on a PR branch reddens nightly until its
   fingerprint is on `main`: before the final push run gitleaks on the branch and put every new fingerprint in
-  the same PR.
+  the same PR. `check:quick` names the added digest rows it is likely to report; other findings need gitleaks.
 - **(Typecheck) A file's compiler options come from the program compiling it.** A root test that
   imports a workspace module pulls it into the root program (`noUncheckedIndexedAccess` on), and
   `exclude` cannot keep it out. Symptom: `TS2345 … | undefined` on workspace source that
