@@ -148,6 +148,9 @@ function furnitureLoops(plan: PlanNode | undefined, keys: Map<string, number>) {
  * 4. **Looks and position**, each where it is unique on both sides. Looks (footprint, turn, label)
  *    win when they account for every piece left on both sides: two that swapped places. Else
  *    position, when it accounts for the smaller side. Else only a pair the two do not dispute.
+ *    Where position does not account for every piece on both sides, it does not pair two that carry
+ *    different labels when looks give either one another partner: a labelled piece was put where
+ *    another was taken away, or the other way round.
  * 5. **The only piece left** on both sides, unless the two carry different labels.
  *
  * What is left is reported as removed and added: automatic numbers alone never choose a partner.
@@ -304,11 +307,17 @@ export function pairFurniture(A: FurnitureSide, B: FurnitureSide, cached?: LoopS
     const all = Math.min(left.a.length, left.b.length);
     const byLook = uniquePairs(left, (f) => JSON.stringify([f.size, f.rotate, f._mirror, f.label]));
     const byPlace = uniquePairs(left, (f) => JSON.stringify(f.at));
+    const lookOf = new Map([...byLook].map(([a, b]) => [b, a]));
+    if (left.a.length !== all || left.b.length !== all || byPlace.size !== all) {
+      for (const [a, b] of [...byPlace]) {
+        if (!a.label || !b.label || a.label === b.label) continue;
+        if ((byLook.get(a) ?? b) !== b || (lookOf.get(b) ?? a) !== a) byPlace.delete(a);
+      }
+    }
     const whole = left.a.length === left.b.length && byLook.size === all ? byLook : byPlace;
     if (whole.size === all) for (const [a, b] of whole) pair(a, b);
     else {
       const placeOf = new Map([...byPlace].map(([a, b]) => [b, a]));
-      const lookOf = new Map([...byLook].map(([a, b]) => [b, a]));
       for (const a of left.a) {
         const b = byPlace.get(a) ?? byLook.get(a);
         if (!b || (byLook.get(a) ?? b) !== b) continue;
