@@ -228,8 +228,8 @@ describe("outdoor balcony — the railing is derived from the walls", () => {
       ).outdoor![0]!.rail;
     const free = ["bottom", "left", "right"];
     expect(rail(50, "(1000,4125) size 4000x1500")).toEqual(free);
-    // The slack is half a step and no more: 26 mm further off, the next step out, is clear of the wall.
     expect(rail(50, "(1000,4151) size 4000x1500")).toEqual(free);
+    // The slack is half a step and no more: drawn at 4200, the next step out, it is clear of the wall.
     expect(rail(50, "(1000,4176) size 4000x1500")).toEqual(["top", ...free]);
     expect(rail(25, "(1000,4150) size 4000x1500")).toEqual(["top", ...free]);
     // The same balcony off the grid's way: a grid the face stands on, the edges written, the centreline.
@@ -259,9 +259,33 @@ describe("outdoor balcony — the railing is derived from the walls", () => {
     // A slanting wall passes 300 above the balcony's top at its middle: a gap, though half a step is 300 too.
     const slant = `plan "T" {\n  units mm\n  grid 600\n  wall id=w exterior thickness 100 { (0,0) (3600,600) }\n  outdoor id=b balcony at (600,600) size 2400x1200\n}`;
     expect(describePlan(slant).outdoor![0]!.rail).toEqual(["top", "bottom", "left", "right"]);
-    // The case the reference names: a wall under half a step thick, position and size both rounded off it.
+    // A wall under half a step thick, position and size both rounded off it.
     const thin = `plan "T" {\n  units mm\n  grid 50\n  wall id=w exterior thickness 20 { (0,0) (6000,0) }\n  outdoor id=b balcony at (1000,-1530) size 4000x1520\n}`;
     expect(describePlan(thin).outdoor![0]!.rail).toEqual(["top", "bottom", "left", "right"]);
+  });
+
+  it("the grid's slack is only for an edge with a wall running along it (RM9.138)", () => {
+    const rail = (thickness: number, ring: string, balcony: string) =>
+      describePlan(
+        `plan "T" {\n  units mm\n  grid 100\n  wall id=w exterior thickness ${thickness} { ${ring} close }\n  outdoor id=b balcony at ${balcony}\n}`,
+      ).outdoor![0]!.rail;
+    const wide = "(0,0) (6000,0) (6000,4000) (0,4000)";
+    // 300 deep: the middle of each open end is 150 off the wall it meets square on, inside the slack's reach of 200.
+    expect(rail(200, wide, "(1000,-300) size 3000x300")).toEqual(["top", "left", "right"]);
+    expect(rail(200, wide, "(1000,4000) size 3000x300")).toEqual(["bottom", "left", "right"]);
+    // The same a quarter turn on.
+    expect(rail(200, "(0,0) (0,6000) (-4000,6000) (-4000,0)", "(0,1000) size 300x3000")).toEqual([
+      "top",
+      "bottom",
+      "right",
+    ]);
+    // Past the building's corner: the edge's middle is 200 beyond the wall's end.
+    const narrow = "(0,0) (3000,0) (3000,4000) (0,4000)";
+    expect(rail(300, narrow, "(1700,-1500) size 3000x1500")).toEqual(["top", "bottom", "left", "right"]);
+    // With its middle over the wall's very end it is against the wall, rounded off the face or not.
+    expect(rail(300, narrow, "(1500,-1500) size 3000x1500")).toEqual(["top", "left", "right"]);
+    expect(rail(300, narrow, "(1500,-1700) size 3000x1500")).toEqual(["top", "left", "right"]);
+    expect(rail(300, narrow, "(1600,-1700) size 3000x1500")).toEqual(["top", "bottom", "left", "right"]);
   });
 
   it("a free-standing balcony rails all four", () => {
