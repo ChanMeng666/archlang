@@ -41,6 +41,7 @@ import { fmt2, fmtMessage } from "../../num-format.js";
 import { cite } from "../rule-ref.js";
 import { tightestCorner } from "../corner-nib.js";
 import { inLineRunOf } from "../in-line-run.js";
+import { unfitForAll } from "../fix-for-all.js";
 import { type ColumnHit, leafColumns } from "../standing-columns.js";
 import { sameStanding } from "../../vertical.js";
 import { pairAllowance } from "../plan-steps.js";
@@ -214,6 +215,12 @@ export const swingObstructed: LintRule = {
       // narrowing is not the single leaf's bisection: both remedies are a hinged door's alone.
       const flipped = d.hinge === "left" ? "right" : "left";
       const flipClears = !double && clearOf(swingsCollide, true)(otherJamb(d));
+      // Clear while the statement's other doors stay as they are, which the edit does not leave them.
+      const flipClearsAlone =
+        !double &&
+        !flipClears &&
+        swings.some((o) => o.d !== d && sameStatement(o.d, d)) &&
+        clearOf(swingsCollide)(otherJamb(d));
       const narrowTo = double ? null : widestClearingWidth(d, ir.grid, clearOf(swingsCollideAsIndependent));
       // The swing as WRITTEN: `door.transform` flips `swing` under a reflecting frame, so a
       // mirrored instance's plan-space swing is the opposite of its source clause.
@@ -262,8 +269,9 @@ export const swingObstructed: LintRule = {
                 `${missedColumn ? "Check the clearance around" : "The leaf meets"} ${posts.length === 1 ? "column" : "columns"} ${posts.map((p) => `\`${p.column.id}\``).join(", ")}: whether a column can move is not in the plan.`,
               ]),
         ],
-        ...(flipClears ? fixesFrom(doorHingeFlipFix(d, flipped)) : {}),
+        ...(flipClears || flipClearsAlone ? fixesFrom(doorHingeFlipFix(d, flipped)) : {}),
       };
+      if (flipClearsAlone) unfitForAll.set(diag, "with every one of them flipped, their swings would meet");
       // RM1.6b: a clearance of 0 asks nothing of the ruleset: the leaf meets the piece itself.
       out.push(clr > 0 ? cite(rules, "swingClearanceMm", diag) : diag);
       // The pair was found first: the door's other leaf can meet a column that is no part of it.

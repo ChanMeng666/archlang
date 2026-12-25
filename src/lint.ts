@@ -25,6 +25,7 @@ import type { Diagnostic, Span } from "./diagnostics.js";
 import { type BuildingContext, buildLintContext, type LintLayer, type LintStage } from "./lint/context.js";
 import { foldCoverage, type LintCoverage, type LintUnclassifiedRoom, type SkipNote } from "./lint/coverage.js";
 import { ONCE_PER_PLACEMENT_CODES } from "./lint/rules/dims.js";
+import { unfitForAll } from "./lint/fix-for-all.js";
 import { additionalSwingFindings } from "./lint/rules/doors.js";
 import { LINT_RULES } from "./lint/rules/index.js";
 import { carryOverprint } from "./lint/overprint-ref.js";
@@ -262,19 +263,19 @@ const statementKey = (file: string | undefined, span: Span): string => `${file ?
  * and a wrong one would silently change an element nobody asked to change (ADR 0005: decline,
  * never guess; `repair.ts` refuses a multi-resolved statement for the same reason).
  *
- * When they agree, a statement two or more placements draw keeps ONE copy, on the first
- * diagnostic, so `arch fix` applies and reports it once. Any other keeps the fix on each of its
- * diagnostics, as its rule emitted it (`applyFixes` writes the same edit once).
+ * When they agree, ONE copy is kept, on the first diagnostic: `applyFixes` writes a second copy of
+ * an insertion again (`rotate 180 rotate 180`), and the plan it leaves does not compile.
  *
  * The agreement is about the edit, not about the elements after it: a rule whose proof reads the
- * OTHER elements where they stand must read this statement's as the edit leaves them
- * (`W_SWING_OBSTRUCTED`).
+ * OTHER elements where they stand files {@link unfitForAll} when the edit does not suit them all,
+ * and the fix is dropped with that reason.
  *
  * A statement that draws one element comes out of here unchanged, and so does its order.
  */
 export function reconcileSharedFixes(diags: Diagnostic[], storeys: readonly LintedStorey[]): Diagnostic[] {
   interface Drawn {
-    ids: string[];
+    ids: { id: string; level?: number | undefined }[];
+    levels: Set<number | undefined>;
     placements: Set<string>;
     placed: boolean;
   }
@@ -283,9 +284,10 @@ export function reconcileSharedFixes(diags: Diagnostic[], storeys: readonly Lint
     for (const e of ir.elements) {
       if (!e.span) continue;
       const k = statementKey(e._file, e.span);
-      const s = drawn.get(k) ?? { ids: [], placements: new Set<string>(), placed: false };
+      const s = drawn.get(k) ?? { ids: [], levels: new Set(), placements: new Set<string>(), placed: false };
       drawn.set(k, s);
-      s.ids.push(e.id);
+      s.ids.push({ id: e.id, level });
+      s.levels.add(level);
       s.placements.add(`${level ?? ""}:${e._instance ?? ""}`);
       if (e._instance !== undefined) s.placed = true;
     }
@@ -319,18 +321,24 @@ export function reconcileSharedFixes(diags: Diagnostic[], storeys: readonly Lint
     const allRaise = idx.length === raisers;
     const withFix = idx.filter((i) => diags[i]!.fixes?.length).length;
     const edits = editsOf(first);
-    if (allRaise && withFix === idx.length && idx.every((i) => editsOf(diags[i]!) === edits)) {
-      if (placed) for (const i of idx.slice(1)) out[i] = carry(diags[i]!, withoutFixes(diags[i]!));
+    const agree = withFix === idx.length && idx.every((i) => editsOf(diags[i]!) === edits);
+    const unfit = idx.map((i) => unfitForAll.get(diags[i]!)).find((w) => w !== undefined);
+    if (allRaise && agree && unfit === undefined) {
+      for (const i of idx.slice(1)) out[i] = carry(diags[i]!, withoutFixes(diags[i]!));
       continue;
     }
+    const unit = perPlacement ? (placed ? "placed instances" : "storeys it is drawn on") : "elements it draws";
     const why = !allRaise
-      ? `only ${idx.length} of the ${raisers} ${placed ? (perPlacement ? "placed instances" : "elements it draws") : perPlacement ? "storeys it is drawn on" : "elements"} raise ${first.code}`
+      ? `only ${idx.length} of the ${raisers} ${unit} ${idx.length === 1 ? "raises" : "raise"} ${first.code}`
       : withFix < idx.length
         ? `a fix could be derived for only ${withFix} of them`
-        : "they need different edits";
+        : agree
+          ? unfit!
+          : "they need different edits";
+    const names = someOf(s.ids.map(({ id, level }) => (s.levels.size > 1 ? `${id} on level ${level}` : id)));
     const hint = placed
-      ? `This statement is shared by ${s.placements.size} placed instances (${s.ids.join(", ")}), and ${why}, so no fix is offered: one edit to the shared source cannot be right for all of them. Edit it by hand, or give the instances their own statements.`
-      : `This statement draws ${s.ids.length} elements (${someOf(s.ids)}), and ${why}, so no fix is offered: one edit to it cannot be right for all of them. Edit it by hand, or give the elements their own statements.`;
+      ? `This statement is shared by ${s.placements.size} placed instances (${names}), and ${why}, so no fix is offered: one edit to the shared source cannot be right for all of them. Edit it by hand, or give the instances their own statements.`
+      : `This statement draws ${s.ids.length} elements (${names}), and ${why}, so no fix is offered: one edit to it cannot be right for all of them. Edit it by hand, or give the elements their own statements.`;
     for (const i of idx) {
       const d = withoutFixes(diags[i]!);
       out[i] = carry(diags[i]!, { ...d, hints: [...(d.hints ?? []), hint] });
@@ -407,8 +415,10 @@ function withFixProvenance(d: Diagnostic): Diagnostic {
 }
 
 /** `to`, a copy of `from`, carrying what is kept beside `from`: its ruleset reference (RM1.6b),
- *  its overprint detail (AL6) and whether it is a second swing report. Returns `to`. */
+ *  its overprint detail (AL6), whether it is a second swing report and why its fix suits one element only. Returns `to`. */
 function carry<D extends Diagnostic>(from: Diagnostic, to: D): D {
   if (additionalSwingFindings.has(from)) additionalSwingFindings.add(to);
+  const unfit = unfitForAll.get(from);
+  if (unfit !== undefined) unfitForAll.set(to, unfit);
   return carryOverprint(from, carryRule(from, to));
 }

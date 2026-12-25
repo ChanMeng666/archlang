@@ -118,6 +118,36 @@ const KEPT: [string, string, string, string][] = [
     "door at (1500 + i * 5000, 0) width 900 wall w hinge right swing in",
     plan(...hall(9000), cabinet(1050), cabinet(6050), loop(`door at (1500+i*5000,0) ${HINGED}`)),
   ],
+  // Insertions: a second copy would write the clause twice (`E_DUP_CLAUSE`), so one is kept.
+  [
+    "W_FIXTURE_BACK_TO_ROOM",
+    "loop, no `rotate` written",
+    " rotate 180",
+    plan(...hall(6000), loop("furniture wc at (1000+i*2000,2200) size 400x700")),
+  ],
+  [
+    "W_ALIAS_MATCH",
+    "loop, no `uses` written",
+    " uses wc",
+    plan(loop('room at (i*4000,0) size 3000x3000 label "Powder"')),
+  ],
+  [
+    "W_POCKET_RUN",
+    "loop, no `slide` written",
+    " slide right",
+    plan(...hall(9000), "window at (4800,0) width 900 wall w", loop("door pocket at (800+i*5000,0) width 900 wall w")),
+  ],
+  [
+    "W_DIM_OVERLAP",
+    "one component on two storeys, no `offset` written",
+    " offset 696",
+    plan(
+      ...[0, 1].map(
+        (n) => `level ${n} { ${[...hall(9000), "dim (0,3000)->(9000,3000) offset 400", "D()"].join("\n")} }`,
+      ),
+      "component D() { dim (0,3000)->(9000,3000) }",
+    ),
+  ],
   [
     "W_FOOTPRINT_TRANSPOSED",
     "loop",
@@ -141,7 +171,8 @@ describe("a lint fix on a statement that draws several elements", () => {
 
   it.each(KEPT)("%s, %s: the edit they all need is kept, and clears every one", (code, _form, text, src) => {
     const ds = raised(src, code);
-    expect(new Set(texts(ds).flat())).toEqual(new Set([text]));
+    expect(texts(ds).flat()).toEqual([text]);
+    expect(texts(ds)[0]).toEqual([text]);
     expect(raised(fixed(src, ds), code)).toEqual([]);
   });
 
@@ -152,10 +183,10 @@ describe("a lint fix on a statement that draws several elements", () => {
     );
     const doors = plan(...hall(60_000), loop(`door pocket at (800+i*4400,0) ${POCKET}`, 12));
     expect(hint(doors, "W_POCKET_RUN")).toContain(
-      "draws 12 elements (door_1, door_2, door_3, door_4 and 8 more), and only 1 of the 12 elements raise W_POCKET_RUN",
+      "draws 12 elements (door_1, door_2, door_3, door_4 and 8 more), and only 1 of the 12 elements it draws raises W_POCKET_RUN",
     );
     expect(hint(WITHHELD[4]![2], "W_DIM_INSIDE")).toContain(
-      "draws 2 dimensions, and they do not all need the same edit",
+      "draws 2 elements (dim_1, dim_2), and they do not all need the same edit",
     );
   });
 
@@ -171,9 +202,11 @@ describe("a lint fix on a statement that draws several elements", () => {
     expect(ds).toHaveLength(2);
     expect(texts(ds)).toEqual([[], []]);
     expect(ds[0]!.hints![0]).toBe("Hang the leaf on the other jamb — `hinge right`.");
+    for (const d of ds)
+      expect(d.hints!.at(-1)).toContain("and with every one of them flipped, their swings would meet, so no fix");
     // Far enough apart, the same two doors flip together.
     const apart = raised(pair(6500), "W_SWING_OBSTRUCTED");
-    expect(apart.map((d) => d.fixes?.length)).toEqual([1, 1]);
+    expect(apart.map((d) => d.fixes?.length)).toEqual([1, undefined]);
     expect(raised(fixed(pair(6500), apart), "W_SWING_OBSTRUCTED")).toEqual([]);
   });
 
@@ -182,6 +215,19 @@ describe("a lint fix on a statement that draws several elements", () => {
       plan(...hall(9000), TOP, ...more, loop("dim (i*4000,3000)->(i*4000+3000,3000) offset 450"));
     expect(texts(raised(src(), "W_DIM_OVERLAP"))).toEqual([["offset 846"]]);
     expect(texts(raised(src("dim (4000,3000)->(7000,3000) offset 860"), "W_DIM_OVERLAP"))).toEqual([[]]);
+  });
+
+  it("keeps no offset that would stand two of its own dimensions on one line", () => {
+    // 450 and 846 each meet the 700 and each ask for 1242: apart before, one over the other after.
+    const src = plan(
+      ...hall(9000),
+      "dim (0,3000)->(9000,3000) offset 700",
+      loop("dim (0,3000)->(9000,3000) offset 450+i*396"),
+    );
+    const [d, ...rest] = raised(src, "W_DIM_OVERLAP");
+    expect(rest).toEqual([]);
+    expect("fixes" in d!).toBe(false);
+    expect(d!.hints!.at(-1)).toContain("and that edit would draw one of them over another dimension, so no fix");
   });
 });
 
@@ -197,6 +243,40 @@ describe("a component two storeys call", () => {
       [0, false],
       [1, false],
     ]);
+  });
+
+  it("W_DIM_OVERLAP: an offset clear on one storey and not on the other is not offered", () => {
+    const over = (...offsets: number[]): string =>
+      [...hall(9000), ...offsets.map((o) => `dim (0,3000)->(9000,3000) offset ${o}`)].join("\n");
+    // The component is written last: of two dimensions, the later one is told to move.
+    const src = (upper: string): string =>
+      plan(
+        `level 0 { ${over(400)}\nD() }`,
+        `level 1 { ${upper}\nD() }`,
+        "component D() { dim (0,3000)->(9000,3000) offset 450 }",
+      );
+    expect(texts(raised(src(over(400)), "W_DIM_OVERLAP"))).toEqual([["offset 846"], []]);
+    const ds = raised(src(over(400, 860)), "W_DIM_OVERLAP").filter((d) => d.message.includes("offset 450"));
+    expect(ds.map((d) => [d.level, "fixes" in d])).toEqual([
+      [0, false],
+      [1, false],
+    ]);
+    expect(ds[0]!.hints!.at(-1)).toContain(
+      "draws 2 elements (dim_2 on level 0, dim_3 on level 1), and that edit would draw one of them over another dimension",
+    );
+    // The same component placed twice on one storey is held to it too.
+    const twice = (extra: string): string =>
+      plan(
+        ...hall(9000),
+        extra,
+        "component D() { dim (0,0)->(3000,0) offset 400\ndim (0,0)->(3000,0) offset 450 }",
+        "place D() as a at (0,3000)",
+        "place D() as b at (5000,3000)",
+      );
+    expect(texts(raised(twice(""), "W_DIM_OVERLAP"))).toEqual([["offset 846"], []]);
+    const held = raised(twice("dim (5000,3000)->(8000,3000) offset 860"), "W_DIM_OVERLAP");
+    expect(held.length).toBeGreaterThan(0);
+    for (const d of held) expect("fixes" in d).toBe(false);
   });
 
   it("W_DOORWAY_BLOCKED: a door blocked on one storey stays where it is on the other", () => {
