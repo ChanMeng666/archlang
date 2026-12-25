@@ -3,7 +3,7 @@
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this.
  */
 import type { Rect, SeatMark } from "./glyph-lib.js";
-import { chairSeat } from "./glyph-lib.js";
+import { chairSeat } from "./chair-seat.js";
 import { islandFitting, islandHobPlate, barStools } from "./glyphs-kitchen.js";
 import { diningChairs } from "./glyphs-living.js";
 import { meetingChairs, receptionChair, workstationChairs } from "./glyphs-misc.js";

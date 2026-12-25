@@ -120,7 +120,8 @@ import { PAIR_WARNING_STEPS, pairReads } from "./lint/plan-steps.js";
 import { lintStoreys } from "./lint/storeys.js";
 import { defaultFootprint, orientationMatters, isUnderlay } from "./fixtures-catalog.js";
 import { backsOntoWall, collidesInPlan, requiresWall } from "./fixtures-catalog-facts.js";
-import { type Frame, inverse, makeFrame, transformDeg, transformRect, tryTransformElement } from "./frame.js";
+import { type Frame, makeFrame, transformDeg, transformRect, tryTransformElement } from "./frame.js";
+import { inverse } from "./frame-inverse.js";
 import type { ResolvedLevel, ResolvedPlan, RWall, RColumn, RDoor, RRoom, ROpening, RFurniture, RVoid } from "./ir.js";
 import { keepResultsOf } from "./ir.js";
 import type {

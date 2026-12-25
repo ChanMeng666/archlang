@@ -83,7 +83,7 @@ import {
   classifyLabelUses,
   matchesLivingDining,
 } from "../src/vocabulary.js";
-import { matchVocabulary, synonymMatchesLabel } from "../src/vocabulary-match.js";
+import { matchVocabulary, synonymMatchesLabel } from "../src/vocabulary-words.js";
 import type { World } from "../src/world.js";
 import { NULL_WORLD } from "../src/world.js";
 import { floorAt, runs } from "./setup/fast-check.js";

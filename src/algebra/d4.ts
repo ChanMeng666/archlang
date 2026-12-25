@@ -47,7 +47,7 @@ export const D4_ELEMENTS: readonly D4[] = Object.freeze([
 ]);
 
 /** The canonical (frozen) element for `(k, f)`. */
-const at = (k: QuarterTurn, f: 0 | 1): D4 => D4_ELEMENTS[4 * f + k]!;
+export const at = (k: QuarterTurn, f: 0 | 1): D4 => D4_ELEMENTS[4 * f + k]!;
 
 /** The identity. */
 export const D4_IDENTITY: D4 = at(0, 0);
@@ -123,16 +123,6 @@ export function fromMatrix(m: Mat2): D4 | null {
 export function compose(g: D4, h: D4): D4 {
   const b = g.f ? (4 - h.k) % 4 : h.k;
   return at(((g.k + b) % 4) as QuarterTurn, (g.f ^ h.f) as 0 | 1);
-}
-
-/** The inverse: a rotation turns back; every reflection is its own inverse. */
-export function inverse(g: D4): D4 {
-  return g.f ? g : at(((4 - g.k) % 4) as QuarterTurn, 0);
-}
-
-/** `+1` for a rotation, `−1` for a reflection. */
-export function det(g: D4): 1 | -1 {
-  return g.f ? -1 : 1;
 }
 
 /** Act on a vector by the element's matrix. */
@@ -257,11 +247,6 @@ export function degOfBackVector(v: { x: number; y: number }): 0 | 90 | 180 | 270
   if (v.y === 1) return 180;
   if (v.x === -1) return 270;
   return 0;
-}
-
-/** The quarter-turn a fixture turned `d` faces after `g`: its back vector pushed through. */
-export function actOnQuarterTurn(g: D4, d: number | undefined): 0 | 90 | 180 | 270 {
-  return degOfBackVector(applyVec(g, backVectorOfDeg(d ?? 0)));
 }
 
 /** The footprint side a fixture's back lands on at quarter-turn `d` (non-quarter reads as `top`). */

@@ -24,7 +24,7 @@ import { exteriorPieces } from "../../elements/roof-dormer-exterior.js";
 import { planeOf, zAt } from "../../geometry/roof-plane.js";
 import type { RRoof } from "../../ir.js";
 import type { LintContext, LintRule } from "../context.js";
-import { meterStorey } from "../plan-steps.js";
+import { meterStorey } from "../storey-steps.js";
 
 interface Cover {
   roof: RRoof;

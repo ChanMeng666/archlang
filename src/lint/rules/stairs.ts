@@ -57,7 +57,8 @@
 
 import type { Point } from "../../ast.js";
 import { onFootprint } from "../../analyze.js";
-import { det, oppositeSide, type Side } from "../../algebra/d4.js";
+import { oppositeSide, type Side } from "../../algebra/d4.js";
+import { det } from "../../algebra/d4-ops.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { MAX_FLIGHT_RISERS, TREAD_GOING_MM, treadCount } from "../../elements/vertical-glyphs.js";
 import { cutPlaneLayer } from "../../fixtures-catalog-facts.js";

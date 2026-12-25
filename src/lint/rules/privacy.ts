@@ -60,7 +60,7 @@ import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js
 import { openingClauseById } from "../../wall-ref.js";
 import { roomOfVertical } from "../../vertical.js";
 import { FALLBACK_USE_VOCABULARY, type VocabEntry } from "../../vocabulary.js";
-import { matchVocabulary } from "../../vocabulary-match.js";
+import { matchVocabulary } from "../../vocabulary-words.js";
 import { capFirst } from "../../naming.js";
 import { cite } from "../rule-ref.js";
 

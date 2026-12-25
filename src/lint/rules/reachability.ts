@@ -18,14 +18,7 @@
  * plan has no such source and is unchanged.
  */
 
-import {
-  accessDigraph,
-  EXTERIOR_NODE,
-  isBedroom,
-  reachFrom,
-  roomUses,
-  storeyWalkDigraph,
-} from "../../analyze.js";
+import { accessDigraph, EXTERIOR_NODE, isBedroom, reachFrom, roomUses, storeyWalkDigraph } from "../../analyze.js";
 import { wetRoomsOnlyViaBedroom } from "../../analyze/fixture-clearance.js";
 import { opensOntoNoFloor } from "../../analyze/connector-checks.js";
 import { edgeNames } from "../../analyze/door-pairs.js";

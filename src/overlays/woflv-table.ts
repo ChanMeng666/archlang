@@ -39,7 +39,8 @@
 import { headroomCaps, type HeadroomMeasure, measureHeadroom } from "../analyze/headroom.js";
 import { type WoflvFacts, woflvFacts } from "../analyze/woflv.js";
 import { liningReaches } from "./headroom.js";
-import { chromeBandBottom, GAP_F } from "../chrome-layout.js";
+import { GAP_F } from "../chrome-layout.js";
+import { chromeBandBottom } from "../chrome-rows.js";
 import type { ResolvedPlan, RRoom } from "../ir.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { farthest, outOfRange } from "../ir/checks.js";

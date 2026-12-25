@@ -7,7 +7,7 @@
  * derives a turn from, and the clear-zone measure `describe()` reports.
  */
 
-import { actOnQuarterTurn, inverse } from "../../algebra/d4.js";
+import { actOnQuarterTurn, inverse } from "../../algebra/d4-ops.js";
 import { pointInRoomBox, rectOf } from "../../analyze.js";
 import { rectInRoomBox } from "../../analyze/room-kind-checks.js";
 import type { Diagnostic } from "../../diagnostics.js";

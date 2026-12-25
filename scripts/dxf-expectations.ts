@@ -3,7 +3,7 @@ import { deepStrictEqual } from "node:assert/strict";
 import type { Point } from "../src/ast.js";
 import type { describe, Scene } from "../src/index.js";
 import type { RDim, ResolvedPlan, RRoom } from "../src/ir.js";
-import { drawnAutoDims } from "../src/scene-build.js";
+import { drawnAutoDims } from "../src/scene-drawn.js";
 import { curveOnSheet, type DimStroke, dimTextPrim } from "../src/elements/dim.js";
 import { sheetText, type SheetText } from "../src/sheet-text.js";
 import { fmt4 } from "../src/num-format.js";

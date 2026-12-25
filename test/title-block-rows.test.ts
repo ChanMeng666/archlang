@@ -24,11 +24,11 @@ import {
   layoutChrome,
   type TitleBlockBox,
   titleBlockMetrics,
-  titleRowFits,
   titleRowLines,
   titleRows,
   titleValueFits,
 } from "../src/chrome-layout.js";
+import { titleRowFits } from "../src/chrome-rows.js";
 import { compile, lint } from "../src/index.js";
 import { sheetText } from "../src/sheet-text.js";
 import { inkWidth } from "../src/text-metrics.js";

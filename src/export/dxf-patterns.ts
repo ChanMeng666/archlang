@@ -35,15 +35,8 @@
  */
 
 import type { Point } from "../ast.js";
-import {
-  ACAD_LINE_SPACING_MM,
-  dxfPatternName,
-  type HatchSpec,
-  hatchHairlineMm,
-  hatchPattern,
-  hatchPenMm,
-  hatchPeriodMm,
-} from "../hatches.js";
+import { ACAD_LINE_SPACING_MM, type HatchSpec, hatchPattern } from "../hatches.js";
+import { dxfPatternName, hatchHairlineMm, hatchPenMm, hatchPeriodMm } from "./hatch-facts.js";
 import { fmt4 } from "../num-format.js";
 
 /**

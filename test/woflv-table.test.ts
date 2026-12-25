@@ -49,7 +49,7 @@ import {
 } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { renderSvg } from "../src/backends/svg.js";
-import { chromeBandBottom } from "../src/chrome-layout.js";
+import { chromeBandBottom } from "../src/chrome-rows.js";
 import { toDxf } from "../src/export/dxf.js";
 import type { ResolvedPlan, RRoof, RRoom } from "../src/ir.js";
 import { roomRing } from "../src/geometry/room-ring.js";
@@ -62,7 +62,7 @@ import {
   woflvTableUnits,
 } from "../src/overlays/woflv-table.js";
 import { primBBox } from "../src/label-placement.js";
-import { memoScene } from "../src/scene-memo.js";
+import { memoScene } from "../src/scene-memo-read.js";
 import { MAX_SHEET_WORD, type SheetText, sheetText } from "../src/sheet-text.js";
 import { charsIn, clip, COL_NAME } from "../src/sheet-tables.js";
 import { dxfDeclaredLayers } from "./helpers/dxf.js";

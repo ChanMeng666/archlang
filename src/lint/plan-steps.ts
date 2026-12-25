@@ -14,7 +14,6 @@
  * already (`src/draw-meter.ts`).
  */
 
-import { noteAnalysisSteps } from "../analysis-steps.js";
 import { MAX_EVAL_STEPS, type StepSite, withStepMeter } from "../expr.js";
 import { RING_READS_PER_STEP } from "../geometry/polygon.js";
 
@@ -34,16 +33,6 @@ export interface PlanSteps {
 
 /** Which count stopped a rule: the storey's own meter, or the whole plan's total. */
 export type StepStop = "budget" | "plan-budget";
-
-/** What {@link meterStorey} ran: the value when `fn` finished, else what stopped it, and the steps noted. */
-export type StoreyRun<T> = { value: T; stop?: undefined; spent: number } | { stop: StepStop; spent: number };
-
-/** {@link drawStorey}, its steps noted to the analysis tally. */
-export function meterStorey<T>(plan: PlanSteps | undefined, used: number, fn: () => T): StoreyRun<T> {
-  const run = drawStorey(plan, used, fn);
-  noteAnalysisSteps(run.spent);
-  return run.stop ? { stop: run.stop, spent: run.spent } : run;
-}
 
 /**
  * Run `fn` under a storey meter starting at `used` steps, or nearer its limit when `plan` has less
@@ -138,27 +127,4 @@ export function pairAllowance(
       return true;
     },
   };
-}
-
-/**
- * Run `fn`, whose `pay` takes reads off `allowance` before the work they count (`RING_READS_PER_STEP` to a step;
- * a part of a step is carried to the next payment). The first payment refused ends `fn` there: the answer is then
- * which count refused it, else `undefined`. What `fn` had put where its caller sees it stands.
- */
-export function payReads(allowance: StoreyAllowance, fn: (pay: (reads: number) => void) => void): StepStop | undefined {
-  const refused = {};
-  let owed = 0;
-  try {
-    fn((reads) => {
-      owed += reads;
-      const steps = Math.floor(owed / RING_READS_PER_STEP);
-      if (steps === 0) return;
-      if (!allowance.take(steps)) throw refused;
-      owed -= steps * RING_READS_PER_STEP;
-    });
-    return undefined;
-  } catch (e) {
-    if (e !== refused) throw e;
-    return allowance.stop;
-  }
 }

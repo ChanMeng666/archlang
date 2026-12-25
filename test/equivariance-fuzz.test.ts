@@ -51,7 +51,8 @@ import { resolvePlan } from "../src/analyze.js";
 import type { PlaceRotate } from "../src/ast.js";
 import { composeFrame, makeFrame } from "../src/frame.js";
 import { compile, type Diagnostic, describe as describePlan, lint } from "../src/index.js";
-import { drawnLeaders, toScene } from "../src/scene-build.js";
+import { toScene } from "../src/scene-build.js";
+import { drawnLeaders } from "../src/scene-drawn.js";
 import { type PlanSpec, planSpec, withInstance } from "./helpers/arbitrary-plan.js";
 import {
   D4_ELEMENTS,

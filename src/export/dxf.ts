@@ -74,16 +74,8 @@ import { HEADROOM_LAYER } from "../overlays/headroom.js";
 import { WOFLV_TABLE_LAYER } from "../overlays/woflv-table.js";
 import { ROUTE_KINDS, type RouteKind } from "../ast.js";
 import { minorArcDegrees } from "../geometry/dim-side.js";
-import {
-  type BoardsField,
-  boardsSeamPoint,
-  DEFAULT_MATERIAL,
-  dxfPatternName,
-  type HatchSpec,
-  hatchHairlineMm,
-  isSolidFill,
-  NEW_WORK_FILL,
-} from "../hatches.js";
+import { type BoardsField, boardsSeamPoint, DEFAULT_MATERIAL, type HatchSpec, NEW_WORK_FILL } from "../hatches.js";
+import { dxfPatternName, hatchHairlineMm, isSolidFill } from "./hatch-facts.js";
 import {
   BOARDS_DXF_PATTERN,
   boardsDxfLines,

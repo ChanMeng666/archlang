@@ -28,20 +28,16 @@ import {
   patternSpacing,
 } from "../src/export/dxf-patterns.js";
 import {
-  dxfPatternName,
   FLOOR_PATTERNS,
   GROUND_MATERIALS,
   type HatchSpec,
   hatchId,
   hatchOf,
-  hatchHairlineMm,
   hatchPattern,
-  hatchPenMm,
-  hatchPeriodMm,
   hatchTileSize,
-  isSolidFill,
   KNOWN_MATERIALS,
 } from "../src/hatches.js";
+import { dxfPatternName, hatchHairlineMm, hatchPenMm, hatchPeriodMm, isSolidFill } from "../src/export/hatch-facts.js";
 import { compile } from "../src/index.js";
 import { fmt4, MODEL_RANGE_MM } from "../src/num-format.js";
 import type { Point } from "../src/ast.js";

@@ -45,7 +45,8 @@
 
 import type { PlanNode, TitleNode } from "./ast.js";
 import { type AnalyzeOptions, resolvePlan } from "./analyze.js";
-import { titleRowFits, titleRows, titleValueFits } from "./chrome-layout.js";
+import { titleRows, titleValueFits } from "./chrome-layout.js";
+import { titleRowFits } from "./chrome-rows.js";
 import type { Span } from "./diagnostics.js";
 import { escapeStr } from "./expr-source.js";
 import { withStepMeter } from "./expr.js";
