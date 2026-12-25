@@ -45,10 +45,18 @@ export interface SignatureParam {
   syntax: string;
   /** The form cannot leave it out. */
   required: boolean;
-  /** The kind words that take it, where only some do; with any other kind it is refused. */
+  /** The kind words that take it, where only some do; with any other kind it is refused, and so it is with
+   *  no kind word when the `kind` clause states no `default`. */
   kinds?: readonly string[];
   /** A value of `syntax` that fewer kinds take than the clause does, with those kinds. */
   value_kinds?: Readonly<Record<string, readonly string[]>>;
+  /** The placements that take it, where only some do, each as {@link SignatureParam.syntax} of `placement`
+   *  begins it; with any other it is refused. */
+  placements?: readonly string[];
+  /** The kind a statement with no kind word has. */
+  default?: string;
+  /** The code raised where it is left out and that statement needs it after all. */
+  needed_code?: string;
 }
 
 /** One way to write a statement. */
@@ -61,13 +69,15 @@ export interface SignatureForm {
 /** A statement's typed signature (card AF18), as `gen:spec` writes it (`src/spec-signatures.ts`). */
 export interface SpecSignature {
   forms: readonly SignatureForm[];
-  /** The clauses after the placement come in any order. */
+  /** The clauses after the placement come in any order; false: every clause comes in the order listed. */
   any_order: boolean;
   /** The topics of the statements its clauses can name; one a written clause names must be in the plan. */
   refers_to: readonly string[];
+  /** What `<pos>` stands for, where another statement's line says it. */
+  position?: string;
   /** The topics of the other statements its notes speak of (a `stair`: the `level` and the `void` above). */
   related: readonly string[];
-  /** The catalogued codes about it, sorted. */
+  /** Catalogued codes it can raise, sorted; not every one. */
   codes: readonly string[];
   /** The code whose catalogue entry shows it wrong and right. */
   pair: string;

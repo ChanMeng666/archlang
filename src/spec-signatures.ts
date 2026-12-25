@@ -21,7 +21,8 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
           {
             "name": "kind",
             "syntax": "hinged|sliding|barn|bifold|pocket|garage|double|glazed_sliding",
-            "required": false
+            "required": false,
+            "default": "hinged"
           },
           {
             "name": "placement",
@@ -36,7 +37,10 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
           {
             "name": "wall",
             "syntax": "<id|category>",
-            "required": false
+            "required": false,
+            "placements": [
+              "at (x,y)"
+            ]
           },
           {
             "name": "hinge",
@@ -108,6 +112,8 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
     ],
     "related": [],
     "codes": [
+      "E_ATTACH_POS_RANGE",
+      "E_ATTACH_WALL_REF",
       "E_DOOR_KIND_CLAUSE",
       "E_DOOR_KIND_CURVED",
       "E_DOOR_LANDING",
@@ -119,21 +125,27 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "E_OPENING_NIB",
       "E_OPENING_NO_SHARED_WALL",
       "E_OPENING_ON_DEMOLISHED_WALL",
-      "E_OPENING_WIDTH",
       "E_SWING_SIDE",
+      "E_WINDOW_CORNER",
+      "W_CONNECTOR_AMBIGUOUS",
+      "W_CORRIDOR_DRAWN_INSIDE",
+      "W_DOORWAY_BLOCKED",
       "W_DOOR_CLEARANCE",
       "W_DOOR_NEAR_CORNER",
       "W_DOOR_OFF_WALL",
+      "W_ENTRANCE_INTO_PRIVATE",
+      "W_EXIT_APPROACH_BLOCKED",
+      "W_EXTERIOR_DOOR_ONTO_ROOF",
+      "W_LEAF_ACROSS_DOORWAY",
+      "W_LEAF_TOO_WIDE",
       "W_OPENING_ABOVE_LINING",
       "W_OPENING_ABOVE_ROOF",
       "W_OPENING_AT_JUNCTION",
       "W_OPENING_LONGER_THAN_WALL",
       "W_OPENING_NOT_DIMENSIONED",
-      "W_OPENING_OFF_WALL",
-      "W_OPENING_OVERLAP",
       "W_OPENING_PAST_WALL_END",
       "W_POCKET_RUN",
-      "W_SWING_OBSTRUCTED",
+      "W_STAIR_SIDE_ENTRY",
       "W_SWING_OVER_STAIR",
       "W_SWING_ROOM_NOT_ADJACENT"
     ],
@@ -167,7 +179,10 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
           {
             "name": "wall",
             "syntax": "<id|category>",
-            "required": false
+            "required": false,
+            "placements": [
+              "at (x,y)"
+            ]
           },
           {
             "name": "hinge",
@@ -196,15 +211,13 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "wall",
       "room"
     ],
+    "position": "<pos>: mm along the wall (an EXPRESSION; a `%` suffix ENDS it — parenthesise a modulo), `center`, `<mm> from start`/`end`/`<room>.<edge>` (to the CENTRE; start = smaller x/y, on a wall its first point), `axis <label>`; by rooms only the last three, required for a door.",
     "related": [],
     "codes": [
+      "E_ATTACH_POS_RANGE",
+      "E_ATTACH_WALL_REF",
       "E_OPENING_ABOVE_WALL",
-      "E_OPENING_DATUM",
-      "E_OPENING_HOST_AMBIGUOUS",
-      "E_OPENING_NIB",
-      "E_OPENING_NO_SHARED_WALL",
       "E_OPENING_ON_DEMOLISHED_WALL",
-      "E_OPENING_WIDTH",
       "E_SILL_ABOVE_HEAD",
       "E_WINDOW_CORNER",
       "E_WINDOW_KIND_CLAUSE",
@@ -214,7 +227,6 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "W_OPENING_AT_JUNCTION",
       "W_OPENING_LONGER_THAN_WALL",
       "W_OPENING_NOT_DIMENSIONED",
-      "W_OPENING_OFF_WALL",
       "W_OPENING_OVERLAP",
       "W_OPENING_PAST_WALL_END",
       "W_WINDOW_OFF_WALL"
@@ -244,7 +256,10 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
           {
             "name": "wall",
             "syntax": "<id|category>",
-            "required": false
+            "required": false,
+            "placements": [
+              "at (x,y)"
+            ]
           },
           {
             "name": "head",
@@ -259,23 +274,29 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "wall",
       "room"
     ],
+    "position": "<pos>: mm along the wall (an EXPRESSION; a `%` suffix ENDS it — parenthesise a modulo), `center`, `<mm> from start`/`end`/`<room>.<edge>` (to the CENTRE; start = smaller x/y, on a wall its first point), `axis <label>`; by rooms only the last three, required for a door.",
     "related": [],
     "codes": [
+      "E_ATTACH_POS_RANGE",
+      "E_ATTACH_WALL_REF",
       "E_OPENING_ABOVE_WALL",
       "E_OPENING_DATUM",
       "E_OPENING_HOST_AMBIGUOUS",
-      "E_OPENING_NIB",
       "E_OPENING_NO_SHARED_WALL",
       "E_OPENING_ON_DEMOLISHED_WALL",
       "E_OPENING_WIDTH",
+      "E_WINDOW_CORNER",
+      "W_CONNECTOR_AMBIGUOUS",
+      "W_DOORWAY_BLOCKED",
+      "W_EXTERIOR_DOOR_ONTO_ROOF",
       "W_OPENING_ABOVE_LINING",
       "W_OPENING_ABOVE_ROOF",
       "W_OPENING_AT_JUNCTION",
       "W_OPENING_LONGER_THAN_WALL",
       "W_OPENING_NOT_DIMENSIONED",
       "W_OPENING_OFF_WALL",
-      "W_OPENING_OVERLAP",
-      "W_OPENING_PAST_WALL_END"
+      "W_OPENING_PAST_WALL_END",
+      "W_STAIR_SIDE_ENTRY"
     ],
     "pair": "E_OPENING_WIDTH"
   },
@@ -302,7 +323,8 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
           {
             "name": "size",
             "syntax": "<W>x<H>",
-            "required": false
+            "required": false,
+            "needed_code": "E_FURN_SIZE"
           },
           {
             "name": "label",
@@ -312,7 +334,11 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
           {
             "name": "rotate|facing",
             "syntax": "rotate 0|90|180|270 | facing <id>",
-            "required": false
+            "required": false,
+            "placements": [
+              "at (x,y)",
+              "in <roomId>"
+            ]
           },
           {
             "name": "mirror",
@@ -327,7 +353,12 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
           {
             "name": "in",
             "syntax": "<roomId>",
-            "required": false
+            "required": false,
+            "placements": [
+              "at (x,y)",
+              "against wall <id|category>",
+              "against <room>.<edge>"
+            ]
           }
         ]
       }
@@ -335,11 +366,20 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
     "any_order": true,
     "refers_to": [
       "wall",
-      "room"
+      "room",
+      "door",
+      "window",
+      "opening"
     ],
     "related": [],
     "codes": [
+      "E_DUP_CLAUSE",
+      "E_FACING_CONFLICT",
       "E_FACING_MISS",
+      "E_FACING_SYMMETRIC",
+      "E_FACING_TARGET",
+      "E_FACING_TIE",
+      "E_FACING_TRANSPOSED",
       "E_FURN_AGAINST",
       "E_FURN_AGAINST_DEMOLISHED_WALL",
       "E_FURN_CLEAR",
@@ -347,7 +387,13 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "E_FURN_ROOM",
       "E_FURN_ROTATE",
       "E_FURN_SIZE",
+      "E_PLACE_POLY",
+      "E_PLACE_REF",
       "E_SEGMENT_SELECT",
+      "W_ACCESSIBLE_WC_SIDE_WALL",
+      "W_BED_UNDERSIZED",
+      "W_FIXTURE_FLOATING",
+      "W_FOOTPRINT_TRANSPOSED",
       "W_FURNITURE_ON_STAIR",
       "W_FURNITURE_ON_VOID",
       "W_FURNITURE_OVERLAP",
@@ -356,8 +402,15 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "W_FURN_CLEARANCE",
       "W_FURN_CLEAR_FRONT",
       "W_FURN_CLEAR_SIDES",
+      "W_HOB_FRIDGE_GAP",
+      "W_HOB_NO_LANDING",
+      "W_HOB_UNDER_WINDOW",
       "W_SEAT_DRAWN_TWICE",
-      "W_SEAT_FACING_AWAY"
+      "W_SEAT_FACING_AWAY",
+      "W_SEAT_FACING_WALL",
+      "W_TABLE_NO_SEAT",
+      "W_UNKNOWN_FURNITURE",
+      "W_WC_SIDE_CLEARANCE"
     ],
     "pair": "E_FURN_AGAINST"
   },
@@ -393,14 +446,19 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
           },
           {
             "name": "rail",
-            "syntax": "…",
+            "syntax": "top|bottom|left|right|all|none …",
             "required": false
           }
         ]
       },
       {
-        "usage": "stair dir up|down width <mm> [rail …] { flight at (x,y) size <W>x<H> [risers <n>] landing at … size … flight … }",
+        "usage": "stair [id=…] dir up|down width <mm> [rail …] { flight at (x,y) size <W>x<H> [risers <n>] landing at … size … [winders <2–8> [turn left|right]] flight … }",
         "params": [
+          {
+            "name": "id",
+            "syntax": "id=…",
+            "required": false
+          },
           {
             "name": "dir",
             "syntax": "up|down",
@@ -413,12 +471,12 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
           },
           {
             "name": "rail",
-            "syntax": "…",
+            "syntax": "top|bottom|left|right|all|none …",
             "required": false
           },
           {
             "name": "body",
-            "syntax": "{ flight at (x,y) size <W>x<H> [risers <n>] landing at … size … flight … }",
+            "syntax": "{ flight at (x,y) size <W>x<H> [risers <n>] landing at … size … [winders <2–8> [turn left|right]] flight … }",
             "required": true
           }
         ]
@@ -434,9 +492,13 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "place"
     ],
     "codes": [
+      "E_OUT_OF_RANGE",
+      "E_RUN_TOO_LONG",
       "E_STAIR_PIECES",
       "E_STAIR_RAIL",
       "E_STAIR_WIDTH",
+      "E_VERT_SIZE",
+      "W_SHAFT_FOOTPRINT_MISMATCH",
       "W_STAIR_HEADROOM_LOW",
       "W_STAIR_HEAD_VOID",
       "W_STAIR_NO_LANDING",
@@ -444,7 +506,6 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "W_STAIR_NO_VOID",
       "W_STAIR_PAST_ROOF",
       "W_STAIR_RISER_TOO_HIGH",
-      "W_STAIR_SIDE_ENTRY",
       "W_STAIR_TOO_STEEP",
       "W_STAIR_UNMATCHED"
     ],
@@ -467,8 +528,19 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
           },
           {
             "name": "rail",
-            "syntax": "…",
-            "required": false
+            "syntax": "top|bottom|left|right|all|none …",
+            "required": false,
+            "placements": [
+              "at (x,y) size <W>x<H>"
+            ]
+          },
+          {
+            "name": "rail",
+            "syntax": "all|none|<n> …",
+            "required": false,
+            "placements": [
+              "polygon (x,y)…"
+            ]
           }
         ]
       }

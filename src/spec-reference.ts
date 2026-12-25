@@ -59,13 +59,15 @@ export interface UnknownTopic {
 /** A statement's typed signature as a topic carries it (card AF18). */
 export interface TopicSignature {
   forms: readonly SignatureForm[];
-  /** The clauses after the placement come in any order. */
+  /** The clauses after the placement come in any order; false: every clause comes in the order listed. */
   any_order: boolean;
   /** The topics of the statements its clauses can name; one a written clause names must be in the plan. */
   refers_to: readonly string[];
+  /** What `<pos>` stands for, where another statement's line says it. */
+  position?: string;
   /** The topics of the other statements its notes speak of (a `stair`: the `level` and the `void` above). */
   related: readonly string[];
-  /** The catalogued codes about it, sorted. */
+  /** Catalogued codes it can raise, sorted; not every one. */
   codes: readonly string[];
   /** One of those codes, its summary, a snippet that raises it and the snippet corrected. */
   example: { code: string; message: string; wrong: string; right: string };
@@ -168,7 +170,7 @@ export function signatureOf(topic: string): TopicSignature | undefined {
 
 /**
  * A signature as `context --for` prints it under the topic's text: one line per clause (required or
- * optional, its name, what it takes, and the kinds that take it where only some do), then what it
+ * optional, its name, what it takes, and the kinds and placements that take it where only some do), then what it
  * names, its codes and the wrong and right snippets.
  */
 export function renderSignature(topic: string, s: TopicSignature): string {
@@ -177,15 +179,22 @@ export function renderSignature(topic: string, s: TopicSignature): string {
     lines.push(`${topic}, ${s.forms.length > 1 ? `form ${i + 1} of ${s.forms.length}` : "clause by clause"}:`);
     const wide = Math.max(...form.params.map((p) => p.name.length));
     for (const p of form.params) {
-      const values = Object.entries(p.value_kinds ?? {}).map(([v, ks]) => `; ${v} only ${ks.join(", ")}`);
-      const kinds = p.kinds ? `   (only ${p.kinds.join(", ")}${values.join("")})` : "";
-      lines.push(`  ${p.required ? "required" : "optional"}  ${p.name.padEnd(wide)}  ${p.syntax}${kinds}`.trimEnd());
+      const limits = [
+        ...(p.kinds ? [`only ${p.kinds.join(", ")}`] : []),
+        ...Object.entries(p.value_kinds ?? {}).map(([v, ks]) => `${v} only ${ks.join(", ")}`),
+        ...(p.placements ? [`only with ${p.placements.join(", ")}`] : []),
+        ...(p.name === "kind" ? [`left out: ${p.default ?? "no kind, and no clause only some kinds take"}`] : []),
+        ...(p.needed_code ? [`${p.needed_code}: ${ERROR_CATALOG[p.needed_code]!.message}`] : []),
+      ];
+      const limit = limits.length > 0 ? `   (${limits.join("; ")})` : "";
+      lines.push(`  ${p.required ? "required" : "optional"}  ${p.name.padEnd(wide)}  ${p.syntax}${limit}`.trimEnd());
     }
   }
-  if (s.any_order) lines.push("the clauses after the placement come in any order");
+  lines.push(s.any_order ? "the clauses after the placement come in any order" : "the clauses come in this order");
+  if (s.position) lines.push(s.position);
   if (s.refers_to.length > 0) lines.push(`can name: ${s.refers_to.join(", ")}`);
   if (s.related.length > 0) lines.push(`see also: ${s.related.join(", ")}`);
-  lines.push(`codes: ${s.codes.join(" ")}`);
+  lines.push(`codes (not every one): ${s.codes.join(" ")}`);
   const { code, message, wrong, right } = s.example;
   return [
     `\`\`\`text\n${lines.join("\n")}\n\`\`\``,

@@ -4,9 +4,11 @@
  *
  * - Drift: the committed table is what `gen:spec` renders, and every form is on the spec's own line.
  * - Truth: statements built from a signature compile. Each placement works; leaving out a clause it
- *   calls required is an error, and adding one it calls optional, with each value it lists, is not; a
- *   clause or value limited to some kinds is refused on every other kind and on none of its own.
- * - The example raises its code and the corrected one does not; every code is catalogued.
+ *   calls required is an error; each value of a clause it calls optional is accepted with every
+ *   placement but those the row leaves out, and refused with those; a clause or value limited to some
+ *   kinds is refused on every other kind and on none of its own; a fixed clause order is fixed.
+ * - The example raises its code and the corrected one does not; an error code listed is one the
+ *   statement was made to raise.
  * - A covered topic carries its signature through `lookupReference` and both CLI outputs, below the
  *   spec's own text, which is unchanged; any other topic carries none.
  */
@@ -14,7 +16,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { renderSpecSignaturesModule } from "../scripts/gen-llm-spec.js";
-import { readForm, SIGNATURE_TOPICS, splitTop } from "../scripts/spec-signatures.js";
+import { codesByStatement } from "../scripts/spec-signature-codes.js";
+import { placementHead, readForm, SIGNATURE_TOPICS, splitTop } from "../scripts/spec-signatures.js";
 import { compile } from "../src/index.js";
 import { ERROR_CATALOG } from "../src/error-catalog.js";
 import { REFERENCE_TOPICS, renderSignature, signatureOf, lookupReference } from "../src/spec-reference.js";
@@ -33,7 +36,10 @@ const host = (statement: string, topic: string): string => {
   wall id=p partition thickness 100 { (4000,0) (4000,3000) }
   furniture table id=t at (500,500) size 800x800
   stair id=st1 dir up width 1000 { flight at (20000,1100) size 1000x1300 landing at (20000,100) size 2000x1000 flight at (21000,1100) size 1000x1300 }
-  wall id=n garden thickness 200 { (20000,0) (24000,0) }`;
+  wall id=n garden thickness 200 { (20000,0) (24000,0) }
+  door id=d1 on w at 6000 width 900
+  window id=w1 on w at 7500 width 600
+  opening id=o1 on p at 2400 width 900`;
   return topic === "level"
     ? `plan "Host" {\n  units mm\n  ${statement}\n}\n`
     : `plan "Host" {\n  units mm\n${storey}\n  ${statement}\n}\n`;
@@ -75,16 +81,15 @@ const SAMPLES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "furniture rotate|facing": { "facing <id>": "facing t" },
   "furniture clear": { "sides <mm>": "sides 100", front: "front 100" },
   "furniture size": { "<W>x<H>": "1500x2000" },
-  "stair rail": { "…": "left" },
   "stair body": {
-    "{ flight at (x,y) size <W>x<H> [risers <n>] landing at … size … flight … }":
+    "{ flight at (x,y) size <W>x<H> [risers <n>] landing at … size … [winders <2–8> [turn left|right]] flight … }":
       "{ flight at (100,1100) size 900x1300 risers 6 landing at (100,200) size 1900x900 flight at (1100,1100) size 900x1300 }",
   },
   "void placement": {
     "at (x,y) size <W>x<H>": "at (1500,200) size 900x900",
     "polygon (x,y)…": "polygon (1500,200) (2400,200) (2400,900) (1500,900)",
   },
-  "void rail": { "…": "all" },
+  "void rail": { "<n>": "0 1" },
   "level int": { "<int>": "1" },
   "level name": { '"Name"': '"Ground"' },
   "level height": { "<mm>": "3000" },
@@ -96,8 +101,9 @@ const SAMPLES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 /** Every value a clause's syntax lists, written out: its plain words as they are, the rest from {@link SAMPLES}. */
 function values(topic: string, p: SignatureParam): string[] {
   const key = `${topic} ${p.name}`;
-  const spaced = splitTop(p.syntax, " | ");
-  const branches = spaced.length > 1 || p.name === "placement" ? spaced : splitTop(p.syntax, "|");
+  const syntax = p.name === "rail" ? p.syntax.replace(/ …$/, "") : p.syntax;
+  const spaced = splitTop(syntax, " | ");
+  const branches = spaced.length > 1 || p.name === "placement" ? spaced : splitTop(syntax, "|");
   if (branches.length === 0) return [""];
   return branches.flatMap((b) => {
     const sample = SAMPLES[key]?.[b] ?? SAMPLES["*"]![b];
@@ -136,6 +142,13 @@ describe("the generated signatures", () => {
     for (const [, topic, form] of FORMS) {
       const line = SPEC.split("\n").find((l) => l.startsWith(`${topic} [`) || l.startsWith(`${topic} <`))!;
       const placement = form.params.find((p) => p.name === "placement")?.syntax ?? "";
+      if (form !== SPEC_SIGNATURES[topic]!.forms[0]) {
+        // The turning stair: the id and the landing's clauses are added from the rest of the line.
+        for (const added of ["[id=…] ", "[winders <2–8> [turn left|right]] "]) expect(form.usage).toContain(added);
+        expect(line).toContain(form.usage.replace("[id=…] ", "").replace("[winders <2–8> [turn left|right]] ", ""));
+        for (const said of ["`winders <2–8>`", "`turn left|right`"]) expect(line).toContain(said);
+        continue;
+      }
       const shared = /<placement as door(?:, no between)?>/.exec(line)?.[0];
       expect(line, form.usage).toContain(shared ? form.usage.replace(`(${placement})`, shared) : form.usage);
     }
@@ -148,14 +161,28 @@ describe("the generated signatures", () => {
     expect(() => readForm("door [WIDTH <mm>]")).toThrow("no rule names");
   });
 
-  it("every code is catalogued, listed once, and the example is one of them", () => {
+  it("every code is catalogued and listed once, and an error code is one the statement raises", () => {
+    const raised = codesByStatement(SIGNATURE_TOPICS);
     for (const t of SIGNATURE_TOPICS) {
       const { codes, pair } = SPEC_SIGNATURES[t]!;
       for (const c of codes) expect(ERROR_CATALOG, c).toHaveProperty(c);
       expect([...new Set(codes)].sort()).toEqual([...codes]);
       expect(codes).toContain(pair);
+      // E_LEVEL_MIX is about a `level`, and points at the statement beside it.
+      const unraised = codes.filter((c) => c.startsWith("E_") && !raised[t]!.has(c));
+      expect(unraised, t).toEqual(t === "level" ? ["E_LEVEL_MIX"] : []);
     }
-  });
+    // What matching the word after `E_` got wrong, both ways.
+    const has = (t: string) => SPEC_SIGNATURES[t]!.codes;
+    for (const t of ["door", "window"]) {
+      expect(has(t)).not.toContain("E_OPENING_WIDTH");
+      expect(has(t)).not.toContain("W_OPENING_OFF_WALL");
+    }
+    for (const t of ["door", "window", "opening"])
+      expect(has(t)).toEqual(expect.arrayContaining(["E_ATTACH_WALL_REF", "E_ATTACH_POS_RANGE"]));
+    expect(has("furniture").filter((c) => c.startsWith("E_FACING_")).length).toBeGreaterThanOrEqual(5);
+    expect(has("stair")).toEqual(expect.arrayContaining(["E_VERT_SIZE", "E_RUN_TOO_LONG", "E_STAIR_PIECES"]));
+  }, 30_000);
 
   it.each([...SIGNATURE_TOPICS])("%s: the example raises its code, the corrected one compiles", (topic) => {
     const { code, wrong, right } = signatureOf(topic)!.example;
@@ -186,32 +213,111 @@ describe("a statement built from its signature", () => {
     }
   });
 
-  it.each(FORMS)("%s: each optional clause is accepted, with each value it lists", (_, topic, form) => {
+  it.each(FORMS)("%s: each optional clause, each value it lists, with every placement", (_, topic, form) => {
+    const placement = form.params.find((p) => p.name === "placement");
+    const branches = placement ? splitTop(placement.syntax, " | ") : [undefined];
+    const places = placement ? values(topic, placement) : [undefined];
+    expect(places.length).toBe(branches.length);
     for (const p of form.params.filter((q) => !q.required))
-      for (const v of values(topic, p)) {
-        const s = statement(topic, form, (q) => {
-          if (q === p) return v;
-          if (q.name === "kind" && p.kinds) return (p.value_kinds?.[v] ?? p.kinds)[0];
-          // A landing door stands on the wall beside the landing; a bed facing the table needs its long side turned.
-          if (q.name === "placement" && p.name === "on") return "on n at 1000";
-          if (q.name === "size" && v.startsWith("facing")) return "2000x1500";
-          return first(topic)(q);
-        });
-        expect(errors(s, topic), s).toEqual([]);
-      }
+      for (const v of values(topic, p))
+        for (const [i, place] of places.entries()) {
+          const landing = p.name === "on";
+          const s = statement(topic, form, (q) => {
+            if (q === p) return v;
+            if (q.name === "kind" && p.kinds) return (p.value_kinds?.[v] ?? p.kinds)[0];
+            // A door on a landing stands in the wall beside it.
+            if (q === placement) return landing ? (["at (21000,0)", "on n at 1000"][i] ?? place) : place;
+            // The bed faces the table with its long side; a straight stair is railed along its run.
+            if (q.name === "size" && v.startsWith("facing")) return "2000x1500";
+            if (q.name === "size" && /^(top|bottom)$/.test(v)) return "2600x900";
+            return first(topic)(q);
+          });
+          const got = errors(s, topic);
+          const head = branches[i] === undefined ? undefined : placementHead(branches[i]!);
+          if (p.placements && !p.placements.includes(head!)) expect(got, s).not.toEqual([]);
+          // Two rooms' shared wall is nowhere near the landing here: read, and refused for where it is.
+          else if (landing && head!.startsWith("between"))
+            expect(got.map((e) => e.split(":")[0])).toEqual(["E_DOOR_LANDING"]);
+          else expect(got, s).toEqual([]);
+        }
+  });
+
+  it("the clauses only some placements take are these", () => {
+    const limited = FORMS.flatMap(([, topic, form]) =>
+      form.params.filter((p) => p.placements).map((p) => `${topic} ${p.name}: ${p.placements!.join(", ")}`),
+    );
+    expect(limited).toEqual([
+      "door wall: at (x,y)",
+      "window wall: at (x,y)",
+      "opening wall: at (x,y)",
+      "furniture rotate|facing: at (x,y), in <roomId>",
+      "furniture in: at (x,y), against wall <id|category>, against <room>.<edge>",
+      "void rail: at (x,y) size <W>x<H>",
+      "void rail: polygon (x,y)…",
+    ]);
+  });
+
+  it("a statement whose clauses come in the order listed is refused in another; the rest are not", () => {
+    for (const [name, topic, form] of FORMS) {
+      const clauses = form.params.filter((p) => !["id", "kind", "category", "placement", "int"].includes(p.name));
+      const swapped = [
+        topic,
+        ...form.params.filter((p) => !clauses.includes(p) && p.required).map((p) => written(p, first(topic)(p)!)),
+        ...(topic === "void"
+          ? ["rail all", "id=x1"]
+          : clauses
+              .filter(
+                (p) => p.required || p.name === "head" || p.name === "label" || p.name === "slab" || p.name === "size",
+              )
+              .reverse()
+              .map((p) => written(p, values(topic, p)[0]!))),
+      ].join(" ");
+      if (SPEC_SIGNATURES[topic]!.any_order) expect(errors(swapped, topic), name).toEqual([]);
+      else expect(errors(swapped, topic), name).not.toEqual([]);
+    }
+  });
+
+  it("the turning stair takes an id, and its landing winders and a turn", () => {
+    const quarter = (rest: string) =>
+      `stair id=q dir up width 900 { flight at (100,1100) size 900x1300 landing at (100,200) size 900x900 ${rest} }`;
+    for (const rest of ["winders 3 flight at (1000,200) size 1300x900", "winders 3 turn left", "winders 2 turn right"])
+      expect(errors(quarter(rest), "stair"), rest).toEqual([]);
+  });
+
+  it("furniture can face each statement it says it can name by id", () => {
+    const { refers_to } = SPEC_SIGNATURES.furniture!;
+    expect(refers_to).toEqual(["wall", "room", "door", "window", "opening"]);
+    // An id of the wrong kind is E_FACING_TARGET; one of these is looked for, found or missed.
+    const facing = (id: string) =>
+      errors(`furniture bed at (5000,1000) size 2000x1500 facing ${id}`, "furniture").join();
+    for (const id of ["a", "d1", "w1", "o1"]) expect(facing(id), id).not.toContain("E_FACING_TARGET");
+    expect(facing("st1")).toContain("E_FACING_TARGET");
+  });
+
+  it("furniture of a kind with no catalogued footprint needs its size, by the code its row names", () => {
+    const size = SPEC_SIGNATURES.furniture!.forms[0]!.params.find((p) => p.name === "size")!;
+    expect(errors("furniture sofa_bed_custom at (1500,200)", "furniture").join()).toContain(`${size.needed_code}:`);
+  });
+
+  it("<pos> is said where the placement is another line's", () => {
+    for (const t of ["window", "opening"]) expect(SPEC).toContain(SPEC_SIGNATURES[t]!.position!);
+    expect(errors("window on a.top at 1500 width 900", "window").join()).toContain("E_OPENING_DATUM");
   });
 
   it.each(["door", "window"])("%s: a clause is refused on exactly the kinds its row leaves out", (topic) => {
     const form = SPEC_SIGNATURES[topic]!.forms[0]!;
     const kinds = values(topic, form.params.find((p) => p.name === "kind")!);
     const limited = form.params.filter((p) => p.kinds);
+    // No kind word is the stated default, or no kind at all.
+    const plain = form.params.find((p) => p.name === "kind")!.default;
+    expect(plain).toBe(topic === "door" ? "hinged" : undefined);
     expect(limited.map((p) => p.name)).toEqual(topic === "door" ? ["hinge", "swing", "slide", "open"] : ["hinge"]);
     for (const p of limited)
-      for (const kind of kinds)
+      for (const kind of [undefined, ...kinds])
         for (const v of values(topic, p)) {
           const s = statement(topic, form, (q) => (q.name === "kind" ? kind : q === p ? v : first(topic)(q)));
           const refused = errors(s, topic).some((e) => e.startsWith(`E_${topic.toUpperCase()}_KIND_CLAUSE`));
-          expect(refused, s).toBe(!(p.value_kinds?.[v] ?? p.kinds!).includes(kind));
+          expect(refused, s).toBe(!(p.value_kinds?.[v] ?? p.kinds!).includes(kind ?? plain ?? ""));
         }
   });
 });
@@ -233,7 +339,7 @@ describe("served", () => {
       expect(lines.filter((l) => /^ {2}(required|optional) /.test(l)).length).toBe(
         s.forms.reduce((n, f) => n + f.params.length, 0),
       );
-      expect(lines).toContain(`codes: ${s.codes.join(" ")}`);
+      expect(lines).toContain(`codes (not every one): ${s.codes.join(" ")}`);
       for (const snippet of [s.example.wrong, s.example.right]) expect(lines.join("\n")).toContain(snippet);
     }
   });

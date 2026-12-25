@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `archlang context --for` gives a typed signature with the `door`, `window`, `opening`, `furniture`, `stair`, `void` and `level` topics (card AF18): each clause, whether it is required, what it takes and which door or window kinds take it; the statements it can name; its diagnostic codes; and one error with its correction. It follows the spec's own line, which is unchanged. With `--json`, and in the MCP `reference` tool, it is the topic's `signature`. It is generated from the grammar lines, the kind tables and the error catalogue.
+- `archlang context --for` gives a typed signature with the `door`, `window`, `opening`, `furniture`, `stair`, `void` and `level` topics (card AF18): each clause, whether it is required, what it takes and which kinds and placements take it; the statements it can name; diagnostic codes it can raise (not every one); and one error with its correction. It follows the spec's own line, which is unchanged. With `--json`, and in the MCP `reference` tool, it is the topic's `signature`. It is generated from the grammar lines, the kind tables and what the error catalogue's examples raise.
 
 ## [1.76.0] - 2026-12-25
 
