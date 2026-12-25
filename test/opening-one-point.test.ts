@@ -231,6 +231,26 @@ describe("off a curved wall (RM9.520 review)", () => {
   });
 });
 
+describe("a window at the 45 degree point of a curved wall", () => {
+  it("faces the same way wherever the plan stands: the stated tie, N or S before E or W", () => {
+    // `examples/aquarium.arch`'s own corner: grid 500 leaves the point 21 mm past the arc.
+    for (const t of [0, 1000, 1500, 17000, 61500, 123456, 700100]) {
+      const p = (x: number, y: number): string => `(${x + t},${y + t})`;
+      const src = `plan "T" {
+  units mm
+  grid 500
+  wall id=w exterior thickness 300 { ${p(0, 0)} ${p(60000, 0)} ${p(60000, 28000)} arc ${p(48000, 40000)} radius 12000 cw ${p(0, 40000)} close }
+  room id=r polygon ${p(0, 0)} ${p(60000, 0)} ${p(60000, 28000)} arc ${p(48000, 40000)} radius 12000 cw ${p(0, 40000)}
+  window id=n on w at 50% width 2000
+}`;
+      expect(
+        describePlan(src).windows.map((w) => w.facing),
+        `${t}`,
+      ).toEqual(["S"]);
+    }
+  });
+});
+
 describe("past the end of a curved wall (RM9.520 review)", () => {
   // Within 300 mm of the arc's circle, 500 mm from the arc itself.
   const plan = (kind: string, x = (v: number): number => v, turn = "cw"): string => `plan "E" {
