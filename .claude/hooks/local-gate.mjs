@@ -26,16 +26,29 @@ import { homedir } from "node:os";
 import { basename, dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+/**
+ * npm's options where npm takes them, before `run` and before the script's name: `--prefix <dir>`,
+ * `-C <dir>`, `-w <ws>` and `--workspace <ws>` with a value (or `=value`), any other as one word (`-ws`,
+ * `--silent`, `--if-present`). The two forms never both match one place, so a long command is read once.
+ */
+const VALUED = String.raw`(?:--prefix|-C|-w|--workspace)`;
+const OPTS = String.raw`(?:${VALUED}(?:=|\s+)\S+\s+|(?!${VALUED}[=\s])--?\w[\w-]*(?:=\S*)?\s+)*`;
+/**
+ * `npm [options] run [options] ` and its aliases, up to the script's name. Before `run` any option may take
+ * the next word as its value (`--loglevel error`); after it only the four, since the next word is the script.
+ */
+const NPM_RUN = String.raw`\bnpm(?:\.cmd)?\s+(?:-\S+\s+(?:[^-\s;&|]\S*\s+)?)*(?:run(?:-script)?|rum|urn)\s+${OPTS}`;
+
 const HEAVY = [
   [/(?:^|[;&|(]|\bnpx|\bpnpm|\byarn|\bbunx|\.bin[\\/])\s*vitest\b/, "vitest"],
-  // `(?:--prefix…\s+)?`: `npm --prefix <dir> test` is the same call.
-  [/\bnpm\s+(?:--prefix[=\s]+\S+\s+)?(?:run\s+)?test\b/, "npm test"],
-  [/\bnpm\s+(?:--prefix[=\s]+\S+\s+)?run\s+check(?![\w:-])/, "npm run check"],
+  [new RegExp(String.raw`(?:\bnpm(?:\.cmd)?\s+${OPTS}|${NPM_RUN})test\b`), "npm test"],
+  [new RegExp(String.raw`${NPM_RUN}check(?![\w:-])`), "npm run check"],
   [/\bcheck:drift\b/, "check:drift (check:quick runs it)"],
   [/\btypecheck:all\b/, "typecheck:all"],
   [/\bcheck:3d\b/, "check:3d"],
-  // `(?:-w|--workspace)…`: `npm -w <ws> run e2e` (ci.yml's check:3d passes) is the same call.
-  [/\bnpm\s+(?:(?:-w|--workspace)[=\s]+\S+\s+)?run\s+(?:e2e|bench)\b|\bplaywright\s+test\b/, "e2e / bench"],
+  [new RegExp(String.raw`${NPM_RUN}(?:e2e|bench)\b|\bplaywright\s+test\b`), "e2e / bench"],
+  // The 3D package's suite started without npm (its `e2e` script is `tsx …/e2e.ts`): tsx, then the file.
+  [/(?:^|[\s;&|(\\/])tsx(?:\.cmd)?(?=\s)[^;&|\n]*?[\s\\/]e2e\.ts\b/, "e2e / bench"],
 ];
 
 /** Git Bash writes `/d/x`; Node on Windows wants `D:/x`. */
@@ -287,6 +300,13 @@ function startsHeavy(text) {
  */
 const commandOf = (rest) => (rest[0]?.quoted ? [rest[0].text, ...quotedTexts(rest.slice(1)).filter(startsHeavy)] : []);
 
+/** The heavy suite a program and its arguments start, quoted or not: `vitest`, or `tsx` on an `e2e.ts`. */
+function suiteOf(words) {
+  const name = commandName(words[0]?.text ?? "");
+  if (name === "vitest") return ["vitest"];
+  return name === "tsx" && words.slice(1).some((w) => commandName(w.text) === "e2e.ts") ? ["tsx e2e.ts"] : [];
+}
+
 /**
  * What one simple command runs that the hook must read, as command texts: `[]` for an ordinary
  * command. After `$x =`, `X=1`, `.` and the prefix commands in `PREFIX`:
@@ -298,7 +318,7 @@ const commandOf = (rest) => (rest[0]?.quoted ? [rest[0].text, ...quotedTexts(res
  *   `pwsh`/`powershell` after `-File` or a `pwsh` positional (a script): the quoted arguments that
  *   start with a heavy call;
  * - `npx -c`/`npm exec -c` (`--call`): its command; `npx`, `npm exec`, `pnpm exec`/`dlx`, `yarn
- *   exec`/`dlx` or `bunx` naming `vitest` past their options: `vitest`;
+ *   exec`/`dlx` or `bunx` naming `vitest` or `tsx … e2e.ts` past their options, and a bare `tsx`: `suiteOf`;
  * - a script by its name (`x.ps1`, `./x.sh`, `x.cmd`): its quoted arguments that start with a heavy call.
  */
 function runs(words) {
@@ -375,12 +395,13 @@ function runs(words) {
       const a = opts[i].text;
       if (/^(?:-c|--call)$/.test(a)) return [opts[i + 1]?.text ?? ""];
       if (/^--call=/.test(a)) return [a.slice("--call=".length)];
-      if (a === "--") return commandName(opts[i + 1]?.text ?? "") === "vitest" ? ["vitest"] : [];
+      if (a === "--") return suiteOf(opts.slice(i + 1));
       if (/^(?:-p|--package)$/.test(a)) i++;
-      else if (!a.startsWith("-")) return commandName(a) === "vitest" ? ["vitest"] : [];
+      else if (!a.startsWith("-")) return suiteOf(opts.slice(i));
     }
     return [];
   }
+  if (name === "tsx") return suiteOf(w);
   if (SCRIPT.test(head.text)) return quotedTexts(args).filter(startsHeavy);
   return [];
 }
