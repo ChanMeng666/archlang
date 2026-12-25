@@ -3,28 +3,14 @@
  * a way in is "the door to Hall", an unnamed room is "Room 1" as its control's `aria-label` says.
  * `describe().caption`, the agent-facing field, keeps the ids, and every figure is the same in both.
  */
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan } from "../src/index.js";
-
-const unescapeXml = (s: string): string =>
-  s.replaceAll("&quot;", '"').replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
-/** The `<desc>` text of an accessible SVG, decoded. */
-function descOf(svg: string): string {
-  const open = '<desc id="arch-desc">';
-  const from = svg.indexOf(open);
-  expect(from).toBeGreaterThan(-1);
-  return unescapeXml(svg.slice(from + open.length, svg.indexOf("</desc>", from)));
-}
-/** The entrance clause of a caption: from `entrance` to the `.` or `)` that closes it; "" when none. */
-function entranceClause(caption: string): string {
-  const m = /entrances? via /.exec(caption);
-  if (!m) return "";
-  const rest = caption.slice(m.index);
-  const building = caption.includes("-level floor plan");
-  return rest.slice(0, building ? rest.indexOf("):") : rest.length - 1);
-}
+import { corpusFiles } from "./helpers/corpus.js";
+import { settleWorkerRpc } from "./helpers/event-loop.js";
+import { descOf, spokenCaption } from "./helpers/spoken-caption.js";
+import { worldFor } from "./helpers/world.js";
 
 const WALLS = `  wall id=s exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
   wall id=p partition thickness 100 { (3000,0) (3000,4000) }`;
@@ -99,51 +85,74 @@ ${WALLS}
     expect(captions[1]).toContain("entrance via balcony)");
   });
 
-  // The law over the corpus: the two sentences differ only where an id stood.
-  const dir = join(__dirname, "..", "examples");
-  const files = readdirSync(dir)
-    .filter((f) => f.endsWith(".arch"))
-    .sort();
-  it("over every example: no id in the <desc>, and every other character is describe()'s", { timeout: 60_000 }, () => {
-    let withEntrance = 0;
+  it("an empty label names nothing: the room is numbered as its control is", () => {
+    const src = UNNAMED.replace("size 3000x4000\n", 'size 3000x4000 label ""\n');
+    const { svg } = compile(src, { noCache: true, accessible: true, annotate: true });
+    expect(descOf(svg)).toBe(
+      '"U" — a 3-room floor plan, 24 m² on room outlines total: Room 1 (10.83 m² net), Bed (10.83 m² net), Room 2 (0 m²); 2 doors, entrances via the door to Room 1, the opening to Bed.',
+    );
+    expect([...svg.matchAll(/aria-label="(Room[^"]*)"/g)].map((m) => m[1])).toEqual(["Room 1", "Room Bed", "Room 2"]);
+    expect(descOf(svg)).not.toContain(" to .");
+  });
+
+  it("says ways in of one kind into one room once, with their number", () => {
+    const src = `plan "U" {
+  units mm
+${WALLS}
+  room id=a at (0,0) size 3000x4000 label "Hall"
+  room id=b at (3000,0) size 3000x4000 label "Den"
+  door id=d1 at (1500,4000) width 900 wall s hinge left swing in
+  door id=d2 at (1500,0) width 900 wall s hinge left swing in
+  door id=d3 at (4500,0) width 900 wall s hinge left swing in
+  opening id=o1 at (6000,2000) width 900 wall s
+  opening id=o2 at (4500,4000) width 900 wall s
+}`;
+    const said = (s: string): string => descOf(compile(s, { noCache: true, accessible: true }).svg);
+    // Five ways in: two doors to Hall, one to Den, then the two openings counted.
+    expect(said(src)).toContain("3 doors, entrances via two doors to Hall, the door to Den, and 2 more.");
+    expect(describePlan(src).caption).toContain("entrances via d1, d2, and 3 more.");
+    // Only the pair: still plural, one group.
+    const pair = src.replace(/\n {2}door id=d3[^\n]*/, "").replace(/\n {2}opening[^\n]*/g, "");
+    expect(said(pair)).toContain("2 doors, entrances via two doors to Hall.");
+    // A door and an opening into one room are different things to walk through.
+    const mixed = `${src
+      .replace(/\n {2}door id=d[23][^\n]*/g, "")
+      .replace(/\n {2}opening id=o[12][^\n]*/g, "")
+      .slice(0, -1)}  opening id=o3 at (0,2000) width 900 wall s\n}`;
+    expect(said(mixed)).toContain("entrances via the door to Hall, the opening to Hall.");
+  });
+
+  // The law over the corpus: the <desc> is describe()'s caption with its ids said in words, and
+  // nothing else. `spokenCaption` states the rule a second time, from describe()'s public facts.
+  it("over the corpus: the <desc> is describe()'s caption, its ids in words", { timeout: 120_000 }, async () => {
+    await settleWorkerRpc();
     let moved = 0;
-    for (const f of files) {
-      const src = readFileSync(join(dir, f), "utf8");
-      const c = compile(src, { noCache: true, accessible: true });
-      if (c.svg === "") continue;
-      const s = describePlan(src, { captionAreaBasis: true });
-      const pages = c.pages ? c.pages.map((p) => p.svg) : [c.svg];
-      const storeys = s.levels ? s.levels : [s];
-      expect(pages.length, f).toBe(storeys.length);
-      for (const [i, svg] of pages.entries()) {
-        const storey = storeys[i]!;
-        const desc = descOf(svg);
-        // An authored `accDescr` is the author's sentence; nothing here is derived.
-        if (/^\s*accDescr\b/m.test(src)) continue;
-        const want = storey.caption;
-        const said = entranceClause(desc);
-        const ids = entranceClause(want);
-        expect(said === "", `${f}: both or neither has a way in`).toBe(ids === "");
-        if (ids !== "") {
-          withEntrance++;
-          const parts = said.replace(/^entrances? via /, "").split(", ");
-          for (const part of parts)
-            expect(part, f).toMatch(/^(the (door|opening) to .+|an? (door|opening)|and \d+ more)$/);
-          for (const id of storey.access.entrances) expect(parts, f).not.toContain(id);
-          expect(parts.length, f).toBe(ids.replace(/^entrances? via /, "").split(", ").length);
-          if (said !== ids) moved++;
-        }
-        // Outside the entrance clause the sentence is the caption, but for an unnamed room's id.
-        const rest = (t: string, clause: string): string => (clause === "" ? t : t.replace(clause, "<ways in>"));
-        let expected = rest(want, ids);
-        let n = 0;
-        for (const r of storey.rooms)
-          if (r.label === undefined) expected = expected.replace(`${r.id} (`, `Room ${++n} (`);
-        expect(rest(desc, said), f).toBe(expected);
+    let same = 0;
+    let upper = 0;
+    for (const path of corpusFiles()) {
+      const src = readFileSync(path, "utf8");
+      const world = worldFor(dirname(path));
+      const c = compile(src, { world, noCache: true, accessible: true });
+      if (c.errors.length) continue;
+      const s = describePlan(src, { world, captionAreaBasis: true });
+      if (s.accDescr !== undefined) continue;
+      const pages = c.pages ?? [c];
+      expect(pages.length, path).toBe(s.levels?.length ?? 1);
+      for (const [i, page] of pages.entries()) {
+        const storey = s.levels?.[i] ?? s;
+        const desc = descOf(page.svg);
+        expect(desc, `${path}, page ${i + 1}`).toBe(spokenCaption(storey, s.plan));
+        if (desc === storey.caption) {
+          // Nothing to say in words means nothing had an id: no way in, and every listed room named.
+          expect(storey.access.entrances, path).toEqual([]);
+          same++;
+        } else moved++;
+        if (i > 0) upper++;
       }
     }
-    // Positive control: the sweep read real entrances, and the wording did change for them.
-    expect(withEntrance).toBeGreaterThan(20);
-    expect(moved).toBe(withEntrance);
+    // Positive control: the sweep read both kinds, and upper storeys.
+    expect(moved).toBeGreaterThan(100);
+    expect(same).toBeGreaterThan(20);
+    expect(upper).toBeGreaterThan(10);
   });
 });

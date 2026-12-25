@@ -71,6 +71,8 @@ interface CaptionInput {
   totals: CaptionTotals;
   /** Door/opening ids that connect the exterior to a room (from the access graph). */
   entrances: string[];
+  /** The ways in, already in words ({@link spokenEntranceClause}): printed in place of the ids. */
+  entranceClause?: string | undefined;
   /** On a plan of two or more storeys: this storey's level and the building's figures (RM9.2). */
   building?: CaptionBuilding;
 }
@@ -95,8 +97,9 @@ const roomsText = (n: number): string => `${n} room${n === 1 ? "" : "s"}`;
  * Composed **only** from already-computed summary fields, in the summary's own
  * (source) order, so it is byte-stable. Numbers route through {@link fmt2}. Long
  * plans list the first {@link CAPTION_ROOM_CAP} rooms then "and N more" so the
- * sentence stays bounded. Shared by `describe()` (`summary.caption`) and the
- * accessible-SVG `<desc>` so the two never diverge.
+ * sentence stays bounded. `describe()` prints it as `summary.caption`; the accessible SVG's
+ * `<desc>` is the same sentence with the same figures, its ids said in words
+ * ({@link captionForPlan}).
  *
  * On a plan of two or more storeys the total is the building's, and every figure of the storey
  * sits inside its level's clause, before its room list (RM9.2): `"House" — a 2-level floor plan,
@@ -126,7 +129,8 @@ export function buildCaption(s: CaptionInput, basis?: CaptionAreaBasis, building
   if (s.totals.windows > 0) counts.push(`${s.totals.windows} window${s.totals.windows === 1 ? "" : "s"}`);
 
   let entrance = "";
-  if (s.entrances.length === 1) entrance = `entrance via ${s.entrances[0]}`;
+  if (s.entranceClause !== undefined) entrance = s.entranceClause;
+  else if (s.entrances.length === 1) entrance = `entrance via ${s.entrances[0]}`;
   else if (s.entrances.length > 1) {
     const first = s.entrances.slice(0, 2);
     const extra = s.entrances.length - first.length;
@@ -168,10 +172,11 @@ function captionSource(ir: ResolvedPlan, tol: number, spoken = false): CaptionSo
     const openingEls = ir.elements.filter((e): e is ROpening => e.kind === "opening");
     const bands = storeyNetAreaBands(ir.walls);
     // Spoken, a room the plan never named answers to its position among such rooms, the number
-    // its control's `aria-label` carries (`toScene`, `src/scene-build.ts`), never to its id.
+    // its control's `aria-label` carries (`toScene`, `src/scene-build.ts`), never to its id. An
+    // empty `label ""` names nothing there, so it names nothing here.
     let unnamed = 0;
     const rooms = roomEls.map((r) => {
-      const label = r.label ?? (spoken ? `Room ${++unnamed}` : undefined);
+      const label = spoken ? r.label || `Room ${++unnamed}` : r.label;
       return { id: r.id, ...(label !== undefined ? { label } : {}), ...roomAreaFigures(r, bands) };
     });
     const graph = buildDoorAccessGraph(
@@ -183,47 +188,68 @@ function captionSource(ir: ResolvedPlan, tol: number, spoken = false): CaptionSo
       openRunsOf(ir, tol),
       outdoorsOf(ir),
     );
-    const entrances = spoken ? spokenEntrances(graph.entrances, graph.edges, rooms) : graph.entrances;
     const totals = {
       rooms: rooms.length,
       doors: doorEls.length,
       windows: ir.elements.filter((e) => e.kind === "window").length,
       floor_area_m2: outlineRoomTotal(rooms, (r) => r.area_m2, ir._roomUnions?.all),
     };
-    return { plan: ir.name, rooms, totals, access: { entrances } };
+    return {
+      plan: ir.name,
+      rooms,
+      totals,
+      access: { entrances: graph.entrances },
+      entranceClause: spoken ? spokenEntranceClause(graph.entrances, graph.edges, rooms) : undefined,
+    };
   });
 }
 
+/** How many ways in a clause tells apart before it counts the rest, as the caption's id list does. */
+const SPOKEN_ENTRANCE_CAP = 2;
+const COUNT_WORDS = ["two", "three", "four"];
+
 /**
- * Each way in, in words, for the caption that is read aloud (backlog A.3): `the door to Hall`, where
- * `describe()`'s caption prints the element's id (`d_front`). A door or a cased opening has no name
- * in the language, so it is told by its kind and the room it leads into, as a fixture's
- * `aria-label` is told by its room. `ids` are {@link AccessGraph.entrances}, in their order; each is
- * the id of the edge that made it one, the edge with the outside at exactly one end.
+ * The ways in, in words, for the caption that is read aloud (backlog A.3): `entrance via the door
+ * to Hall`, where `describe()`'s caption prints the element's id (`entrance via d_front`). A door
+ * or a cased opening has no name in the language, so it is told by its kind and the room it leads
+ * into, as a fixture's `aria-label` is told by its room. Ways in that would sound the same (one
+ * kind, one room name) are said once with their number: `two doors to Hall`. The first
+ * {@link SPOKEN_ENTRANCE_CAP} such phrases are said, in the order their first way in stands, and
+ * the ways in of the others are counted (`and 3 more`). `""` when there is none.
+ *
+ * `ids` are {@link AccessGraph.entrances}: one per joining edge with the outside at exactly one
+ * end, in edge order (`accessGraphOf`). The edges are read by that same test, so each way in is
+ * told by its own edge, and the other end of such an edge is always a room of `rooms`.
  */
-function spokenEntrances(
+function spokenEntranceClause(
   ids: readonly string[],
   edges: readonly AccessEdge[],
   rooms: readonly { id: string; label?: string }[],
-): string[] {
+): string {
+  if (ids.length === 0) return "";
   const name = new Map(rooms.map((r) => [r.id, r.label]));
-  const way = new Map<string, AccessEdge>();
+  // Each phrase without its article (`door to Hall`), and how many ways in it stands for.
+  const count = new Map<string, number>();
   for (const e of edges) {
     const [a, b] = e.between;
-    if (e.exterior && (a === EXTERIOR_NODE) !== (b === EXTERIOR_NODE) && !way.has(e.doorId)) way.set(e.doorId, e);
+    if (e.ambiguous || !a || !b || !e.exterior || (a === EXTERIOR_NODE) === (b === EXTERIOR_NODE)) continue;
+    const phrase = `${e.kind} to ${name.get(a === EXTERIOR_NODE ? b : a)}`;
+    count.set(phrase, (count.get(phrase) ?? 0) + 1);
   }
-  return ids.map((id) => {
-    const e = way.get(id);
-    const room = e && name.get(e.between[0] === EXTERIOR_NODE ? e.between[1] : e.between[0]);
-    const kind = e?.kind ?? "door";
-    return room === undefined ? `a${kind === "opening" ? "n" : ""} ${kind}` : `the ${kind} to ${room}`;
-  });
+  const said: string[] = [];
+  let rest = 0;
+  for (const [phrase, n] of count) {
+    if (said.length === SPOKEN_ENTRANCE_CAP) rest += n;
+    else if (n > 1) said.push(`${COUNT_WORDS[n - 2] ?? n} ${phrase.replace(/^\w+/, "$&s")}`);
+    else said.push(`the ${phrase}`);
+  }
+  return `entrance${ids.length === 1 ? "" : "s"} via ${said.join(", ")}${rest > 0 ? `, and ${rest} more` : ""}`;
 }
 
 /**
  * The caption for an already-resolved plan (the {@link compile} path, which has the
  * IR but not a {@link SceneSummary}): the area-qualified `describe` caption with no re-parse, in
- * its spoken form, where no element is named by its id ({@link spokenEntrances}; an unnamed room is
+ * its spoken form, where no element is named by its id ({@link spokenEntranceClause}; an unnamed room is
  * `Room 1`). The figures and the order are `describe()`'s. See ADR 0007's opt-in pattern: this only
  * runs in accessible mode.
  */
@@ -273,6 +299,7 @@ export function storeyCaptions(
         rooms: s.rooms,
         totals: s.totals,
         entrances: s.access.entrances,
+        entranceClause: s.entranceClause,
         building: { ...building, level, ...(name !== undefined ? { name } : {}) },
       },
       basis,
