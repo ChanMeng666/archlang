@@ -169,7 +169,7 @@ One train at a time across sessions. Never name an ordinary same-repo branch `tr
 1. Review the diff as soon as the PR opens, never after CI; post `reviewed <full sha>` on the PR.
    That comment means "approved to merge at this SHA", and the train reads it as a gate: its
    FIRST line is exactly `reviewed <full sha>` (further lines may follow; a second line names the reviewing model), posted by the owner or a
-   collaborator, and the newest such comment is the one in force. A review that asks for fixes is
+   collaborator, and the newest wins (`withdrawn <sha>`: `cloud.md`). A review that asks for fixes is
    worded otherwise, never `reviewed <sha>: …`.
    Just before merging (for a train, before `--land`, on every member and the train's PR), read every
    comment again, whoever reviews: a must-fix finding that is neither fixed nor answered by its
