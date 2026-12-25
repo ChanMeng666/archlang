@@ -286,9 +286,54 @@ export const STILL_OPEN: readonly RingRow[] = [
         "with two rooms along one side of the gap",
         { b: `${room("b", "4500,3000", "4500x1000")}\n    ${room("c", "4500,4000", "4500x1448")}` },
       ],
+      [
+        "with a second terrace on a second gap",
+        {
+          far: `${gable(4500, 4000, 4400, 200)}\n    ${gable(4500, 4800, 5448, 200)}`,
+          air: `${DECK}\n    outdoor deck at (4500,4450) size 1000x300`,
+        },
+      ],
+      ["with a second gap that runs to the eaves", { far: gable(4500, 4000, 4400, 200) }],
+      ["with the wall past the gap thicker, its drawn end over the room's edge", { far: gable(4500, 5300, 5448, 400) }],
+      [
+        "with the wall past the gap thicker, a deck beside the gap within reach of it",
+        { far: gable(4500, 4500, 5448, 400), air: `${DECK}\n    outdoor deck at (4750,3800) size 1000x300` },
+      ],
       ["with the drawn end past the gap over the room's edge", { far: gable(4500, 5400, 5448, 200) }],
     ] as const
   ).map(([name, change]) => ({ name: `a corner terrace ${name}`, src: cornerTerrace(change), open: 1, bare: 1 })),
+  {
+    name: "a terrace set back from the eaves, one side wall missing, beside a gap further along that wall's line",
+    src: atticOf(
+      gable(0, 1552, 5448),
+      gable(9000, 1552, 5448),
+      gable(6500, 1552, 5448, 200),
+      run("(4500,3000) (6500,3000)", 200),
+      gable(4500, 3000, 3600, 200),
+      gable(4500, 4500, 5448, 200),
+      room("a", "0,1552", "4500x3896"),
+      room("b", "4500,3000", "2000x2448"),
+      room("c", "6500,1552", "2500x3896"),
+      "outdoor deck at (4500,1700) size 2000x1300",
+    ),
+    open: 1,
+    bare: 1,
+  },
+  {
+    name: "a terrace set back from the eaves with nothing on its east side but the gable",
+    src: atticOf(
+      gable(0, 1552, 5448),
+      gable(9000, 1552, 5448),
+      run("(9000,3000) (6500,3000)", 200),
+      gable(6500, 3000, 3600, 200),
+      gable(6500, 4500, 5448, 200),
+      room("a", "0,1552", "6500x3896"),
+      room("b", "6500,3000", "2500x2448"),
+      "outdoor deck at (6500,1700) size 2500x1300",
+    ),
+    open: 1,
+    bare: 1,
+  },
   {
     name: "a cross wall whose ends extend beyond the shared room edge",
     src: atticOf(

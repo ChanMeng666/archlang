@@ -443,6 +443,26 @@ suite("past a budget: a coverage skip, and every warning stays", () => {
     expect(grows(plan)).toBeGreaterThan(grows(without));
   }, 30_000);
 
+  it("with ground on the wall's line, the end a gap faces is looked for, and the ground read again over the gap", () => {
+    const deck = "outdoor deck at (4500,1552) size 4500x1448";
+    /** What the terrace on the line adds to the growth of the cost from `few` to `many`. */
+    const adds = (few: string, many: string) => {
+      const grows = (air: string) =>
+        cost(cornerTerrace({ air: `${air}${many}` })) - cost(cornerTerrace({ air: `${air}${few}` }));
+      return grows(deck) - grows("");
+    };
+    // 280 more free ends beside a shed: each end of the gap reads them all once, at 14 reads a step.
+    const ends = Array.from(
+      { length: 140 },
+      (_, i) => `wall exterior thickness 1 { (${40000 + i * 1000},0) (${40700 + i * 1000},0) }`,
+    );
+    const shed = "\n    room id=shed at (40000,0) size 140000x3000 uses storage";
+    expect(adds(shed, `${shed}\n    ${ends.join("\n    ")}`)).toBeGreaterThanOrEqual(38);
+    // 100 decks beside the house: each end of the gap clips them all once more, three steps a deck.
+    const decks = Array.from({ length: 100 }, (_, i) => `outdoor deck at (${20000 + i * 1000},9000) size 900x900`);
+    expect(adds("", `\n    ${decks.join("\n    ")}`)).toBeGreaterThanOrEqual(600);
+  }, 30_000);
+
   it("the second reading's: the walls and the roof's pieces run under the caps of the first", () => {
     const ctx = atticContext(src);
     const open = openOf(ctx);

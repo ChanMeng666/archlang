@@ -141,8 +141,14 @@ function edgeFloor({ box: [x0, y0, x1, y1] }: CarriedRoof, { axis, at, up }: Flo
   return up > 0 ? [x0, y0, inside, y1] : [inside, y0, x1, y1];
 }
 
-/** The stretches of `line`, along it, that open-air ground is written over, at the floor {@link edgeFloor} reads. */
-function openAirOver(air: readonly Point[][], roof: CarriedRoof, line: FloorLine): [number, number][] {
+/** The stretches of `line`, along it, that open-air ground is written over, at the floor {@link edgeFloor} reads.
+ *  Each piece of ground that has one goes onto `cutting`. */
+function openAirOver(
+  air: readonly Point[][],
+  roof: CarriedRoof,
+  line: FloorLine,
+  cutting: Set<readonly Point[]>,
+): [number, number][] {
   const box = edgeFloor(roof, line);
   const [lo, hi] = line.axis === "y" ? [box[1], box[3]] : [box[0], box[2]];
   const cuts: [number, number][] = [];
@@ -150,6 +156,7 @@ function openAirOver(air: readonly Point[][], roof: CarriedRoof, line: FloorLine
     charge(4 * (ring.length + 4));
     const over = clipToBox(ring, ...box);
     if (Math.abs(ringArea2(over)) <= 1) continue;
+    cutting.add(ring);
     // Look across the strip from its lower coordinate. Every covered column either
     // starts on that face or crosses a real edge in the strip. Clipping can join
     // disconnected wings with a zero-width bridge on either face: sideCover cancels
@@ -234,14 +241,16 @@ function facingEnd(e: ShellEnd, axis: "x" | "y", ends: readonly ShellEnd[]): She
  *  Require indoor floor on both sides of its entire cap, on the actual common edge
  *  of two rectangles, with no open-air ground on the wall's line or within {@link MEETS_ROOF_MM}
  *  of its faces: the gap could lead onto it. Ground on that line past the gap is no way out of it where one
- *  room on each side covers the whole gap, from the end to the one it faces, and both walls' caps: only
- *  ground on the gap counts there. A gap with no end to face runs on to the eaves, and the whole line counts.
+ *  room on each side covers the whole gap, from the end to the one it faces, and both walls' caps, and where every
+ *  piece of that ground breaks a roof line (`cutting`), so that the walls round it are asked for: `"past-ground"`,
+ *  which {@link insideEnds} takes only for a whole line. A gap with no end to face runs on to the eaves: `false`.
  *  This supplies no wall and closes no room. */
 function betweenRooms(
   e: ShellEnd,
   { ends, rooms }: Pick<OpenShells, "ends" | "rooms">,
   air: readonly Point[][],
-): boolean {
+  cutting: ReadonlySet<readonly Point[]>,
+): boolean | "past-ground" {
   const { at, wall } = e;
   if (wall.points.length !== 2 || wall.arcs?.[0]) return false;
   const [a, b] = wall.points;
@@ -278,19 +287,50 @@ function betweenRooms(
   // The gap runs on from this end along the wall's line, past the rooms read here.
   const onLine = over(air, -Infinity, Infinity, h);
   if (onLine.length === 0) return true;
+  if (onLine.some((ring) => !cutting.has(ring))) return false;
   const facing = facingEnd(e, axis, ends);
   if (!facing) return false;
   const cap = Math.max(h, facing.wall.thickness / 2);
   const [from, to] = [Math.min(at[o], facing.at[o]) - cap, Math.max(at[o], facing.at[o]) + cap];
-  return covered(from, to, cap) && over(onLine, from, to, cap).length === 0;
+  // All the ground again: beside a thicker wall the strip is wider than this end's own.
+  return covered(from, to, cap) && over(air, from, to, cap).length === 0 ? "past-ground" : false;
 }
 
-/** Steps 1 and 2: the ends against the lines, onto `ends`; the pieces of wall the roofs stand for. */
+/** The ends that face another inside the house ({@link betweenRooms}), onto `interior`. With ground on the wall's
+ *  line, only where each other free end on it meets a roof or is inside too: a gap further along may lead onto
+ *  that ground, or run out to the eaves. */
+function insideEnds(
+  open: OpenShells,
+  air: readonly Point[][],
+  cutting: ReadonlySet<readonly Point[]>,
+  ends: ReadonlyMap<string, EndAtRoof>,
+  interior: Set<string>,
+): void {
+  charge(open.ends.length);
+  const past: ShellEnd[] = [];
+  const out: ShellEnd[] = [];
+  for (const e of open.ends) {
+    if (ends.get(endKey(e))?.reaches) continue;
+    const inside = betweenRooms(e, open, air, cutting);
+    if (inside === true) interior.add(endKey(e));
+    else (inside ? past : out).push(e);
+  }
+  charge(2 * past.length + 2 * out.length);
+  const [xs, ys] = [new Set(out.map((e) => e.at.x)), new Set(out.map((e) => e.at.y))];
+  for (const e of past) {
+    const [a, b] = e.wall.points;
+    if (!(a!.x === b!.x ? xs.has(e.at.x) : ys.has(e.at.y))) interior.add(endKey(e));
+  }
+}
+
+/** Steps 1 and 2: the ends against the lines, onto `ends`; the pieces of wall the roofs stand for; the open-air
+ *  ground that breaks a line, onto `cutting`. */
 function piecesOfRoof(
   open: OpenShells,
   roofs: RoofsAbove,
   air: readonly Point[][],
   ends: Map<string, EndAtRoof>,
+  cutting: Set<readonly Point[]>,
 ): RWall[] {
   const out: RWall[] = [];
   const piece = (of: RWall, thickness: number, a: Point, b: Point): void => {
@@ -332,7 +372,7 @@ function piecesOfRoof(
       }
       let from = along.reduce((m, u) => Math.min(m, u));
       const to = along.reduce((m, u) => Math.max(m, u));
-      const ground = openAirOver(air, roof, line);
+      const ground = openAirOver(air, roof, line, cutting);
       for (const [a, b] of [...ground, [to, to] as const]) {
         if (Math.min(a, to) - from > LINE_MM)
           for (const [p, q] of closing(roof, line, [from, Math.min(a, to)], ground)) piece(met[0]!.wall, LINE_MM, p, q);
@@ -361,12 +401,9 @@ export function ringByRoof(
     charge(ctx.ir.elements.length + ctx.rooms.length);
     const [ground, sky] = [outdoorsOf(ctx.ir), ctx.rooms.filter(isOpenAir)];
     const air = [...ground.map(outdoorRing), ...sky.map((r) => roomRing(r))];
-    const pieces = piecesOfRoof(open, roofs, air, ends);
-    if (pieces.length && open.rooms.length > 1) {
-      charge(open.ends.length);
-      for (const e of open.ends)
-        if (!ends.get(endKey(e))?.reaches && betweenRooms(e, open, air)) interior.add(endKey(e));
-    }
+    const cutting = new Set<readonly Point[]>();
+    const pieces = piecesOfRoof(open, roofs, air, ends, cutting);
+    if (pieces.length && open.rooms.length > 1) insideEnds(open, air, cutting, ends, interior);
     return pieces;
   });
   if (run.stop) return run.stop;
