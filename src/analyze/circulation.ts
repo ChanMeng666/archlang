@@ -293,7 +293,7 @@ export function computeCirculation(
   const stats = share.stats;
   const walkRoutes = share.routes !== false;
   // The room each arriving run lands in, read off the plan as given — the same
-  // `roomOfVertical` that names `verticalReach`'s arrival rooms. A run standing in no room
+  // room `arrivalRuns` read beyond the edge stepped off (`ArrivingRun.room`). A run standing in no room
   // lands nowhere a walk could start.
   const landed = access.hasEntrance ? [] : landedOn(arrivals, rooms);
   if (rooms.length === 0 || (!access.hasEntrance && landed.length === 0)) return null; // buildNav's "none", before any copy

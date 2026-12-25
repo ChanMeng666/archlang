@@ -64,6 +64,7 @@ import { openingClauseById } from "../../wall-ref.js";
 import { roomOfVertical } from "../../vertical.js";
 import { FALLBACK_USE_VOCABULARY, type VocabEntry } from "../../vocabulary.js";
 import { matchVocabulary } from "../../vocabulary-words.js";
+import { barriersOf } from "../../wall-band.js";
 import { capFirst } from "../../naming.js";
 import { cite } from "../rule-ref.js";
 import { openGround } from "../ground-hint.js";
@@ -1081,14 +1082,33 @@ function circulationOnly(uses: ReadonlySet<UseKind>): boolean {
 
 /**
  * Does the room hold a stair, lift or escalator of this storey? A run belongs to the room
- * {@link roomOfVertical} names, the room `describe().verticals[].room` names: the first whose
- * floor (its shape) holds the centre of the flight boarded here, never the box round a block
- * stair. Such a room is a landing, the storey's way in from another storey, whether or not the
- * other storey is drawn.
+ * {@link roomOfVertical} names, the room `describe().verticals[].room` names: for a stair the room at
+ * the edge it is boarded across, never the box round a block stair; and to the room a person steps
+ * off it into where that is another (`VerticalStop.steps_off`). Such a room is a landing, the
+ * storey's way in from another storey, whether or not the other storey is drawn.
  */
 function holdsVertical(ctx: LintContext, room: RRoom): boolean {
-  return ctx.verticals.some((v) => roomOfVertical(v, ctx.rooms) === room.id);
+  let held = landingRooms.get(ctx.ir);
+  if (!held) {
+    // Once a storey, whatever the number of rooms asked about: each stair's room is read once.
+    held = new Set<string>();
+    const around = barriersOf(ctx.ir);
+    for (const v of ctx.verticals) {
+      const id = roomOfVertical(v, ctx.rooms, around);
+      if (id !== null) held.add(id);
+    }
+    for (const c of ctx.building.connections ?? []) {
+      const off = c.stops.find((s) => s.level === ctx.ir.level)?.steps_off;
+      if (typeof off?.below === "string") held.add(off.below);
+      if (typeof off?.above === "string") held.add(off.above);
+    }
+    landingRooms.set(ctx.ir, held);
+  }
+  return held.has(room.id);
 }
+
+/** {@link holdsVertical}'s rooms, by storey. */
+const landingRooms = new WeakMap<object, Set<string>>();
 
 /**
  * Words that make a label a store, a utility room or a place of work, read in any label: the

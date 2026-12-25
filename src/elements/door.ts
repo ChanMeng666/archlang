@@ -841,6 +841,7 @@ export const door: ElementDef = {
               edge: t.side(el._foot.edge),
               width: el._foot.width,
               landing: t.point(el._foot.landing),
+              ...(el._foot.walled ? { walled: true as const } : {}),
             },
           }
         : {}),

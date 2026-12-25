@@ -409,9 +409,10 @@ export interface VerticalSummary {
   kind: VerticalKind;
   /** `up`/`down` as declared on THIS storey; absent for an `elevator`. */
   dir?: VerticalDir;
-  /** The room whose rectangle contains the footprint's centre, or `null`; on a block stair, the
-   *  centre of the flight boarded on this storey, because that of its {@link bbox} can stand off the
-   *  stair. */
+  /** The room the run is boarded in, or `null`: for a stair the room beyond the edge it is stepped
+   *  onto (on a block stair, that of the flight boarded on this storey), never the room over the
+   *  flight's centre; for a lift or an escalator the room that holds the footprint's centre
+   *  (`roomOfVertical`, `src/vertical.ts`). */
   room: string | null;
   /** The footprint; on a block stair the bounding box of its pieces, which holds floor that is no
    *  stair (read {@link flights} and {@link landings}). */

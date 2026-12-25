@@ -84,6 +84,7 @@ import {
   verticalRect,
 } from "../../vertical.js";
 import { flightRun, writesRisers } from "../../vertical-reach.js";
+import { barriersOf } from "../../wall-band.js";
 import { openingClauseOf, wallRef } from "../../wall-ref.js";
 import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js";
 import { openingName, wallPhrase, withStorey } from "../element-phrases.js";
@@ -134,7 +135,7 @@ export const STAIR_HEADROOM_MM = 2000;
 /** How a message names a stair: by the room it stands in, else where it stands; the storey on a
  *  plan of several. Never its id (the id is in the hint). */
 export function stairName(v: RStair, ctx: LintContext): string {
-  const roomId = roomOfVertical(v, ctx.rooms);
+  const roomId = roomOfVertical(v, ctx.rooms, barriersOf(ctx.ir));
   const room = roomId === null ? undefined : ctx.rooms.find((r) => r.id === roomId);
   const f = boardedFlight(v);
   const where = room ? `in ${ctx.nameOf(room)}` : ctx.placeAt({ x: f.at.x + f.size.w / 2, y: f.at.y + f.size.h / 2 });

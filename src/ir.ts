@@ -101,6 +101,8 @@ import type {
   PlanResolution,
 } from "./ir/types.js";
 import type { Entry, ElementBudget } from "./ir/expand.js";
+import { edgeRoomProbes } from "./vertical.js";
+import { barriersOf, inSolidWall } from "./wall-band.js";
 import { MAX_ELEMENTS, rootZoneFrame, Scope, expandScope, keepValueOf, stampProvenance } from "./ir/expand.js";
 import type { InstanceBody, KeepState } from "./ir/side-tables.js";
 import {
@@ -2756,6 +2758,15 @@ function resolveBody(
     ...afterDemolition(elements, walls, rehosted),
     ...(instances.length > 0 ? { instances } : {}),
   };
+  // A door on a stair landing: is the foot of its stair hard against a wall nobody walks through?
+  // The room that door joins is read at that edge (`footRoom`), and the readers that ask have no
+  // walls. Asked of the plan AFTER the demolition: a demolished wall stands across nothing, and a
+  // doorway re-hosted on a standing wall is cut in that one. Through the storey's one set of
+  // barriers (`barriersOf`), which counts what it reads and is shared with every later reader.
+  for (const el of ir.elements) {
+    if (el.kind !== "door" || !el._foot) continue;
+    if (inSolidWall(edgeRoomProbes(el._foot, el._foot.edge).beyond, barriersOf(ir))) el._foot.walled = true;
+  }
   if (components && !extras.probe) {
     const union = measureRoomUnions(ir.elements, ir.zones, ir.walls, extras.storeyCount ?? 1, () => components);
     if (union) ir._roomUnions = union;

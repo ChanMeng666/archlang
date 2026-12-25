@@ -26,7 +26,6 @@ import {
   isBlockStair,
   liftSidesAmong,
   outsideOpenEdge,
-  roomOfVertical,
   type RVertical,
   type VerticalObstacle,
   verticalObstacles,
@@ -537,20 +536,28 @@ const shaftPoint = (a: ShaftArrival): Point =>
  * An obstacle names its own run: a block stair gives one obstacle per piece, so the obstacles do
  * not line up with the runs. The edges belong to the flight stepped off ({@link steppedOff}), which
  * on a block climbing on from here is not the piece that is open.
+ *
+ * A second run drawn on the stepped-off flight's own rectangle ({@link standsOn}: the flight up and
+ * the flight down of one stairwell under two ids) takes the edges too. It is the same piece of
+ * floor, and its halo across the head would otherwise seal the landing of the flight that arrives.
  */
 function withArrivalEdges(obstacles: VerticalObstacle[], arrivals: readonly ShaftArrival[]): VerticalObstacle[] {
   if (arrivals.length === 0) return obstacles;
   return obstacles.map((ob) => {
-    const a = arrivals.find((x) => steppedOff(ob, x));
-    if (!a) return ob;
-    const extra = a.edges.filter((e) => !ob.open.includes(e));
+    // Every arrival it is, or stands on: with two stairs on one rectangle each may arrive, by its own
+    // edge, and taking the first alone made the grid depend on which was written first.
+    const extra: RectEdge[] = [];
+    for (const a of arrivals) {
+      if (!steppedOff(ob, a) && !standsOn(ob, a)) continue;
+      for (const e of a.edges) if (!ob.open.includes(e) && !extra.includes(e)) extra.push(e);
+    }
     return extra.length > 0 ? { ...ob, open: [...ob.open, ...extra] } : ob;
   });
 }
 
 /** A shaft a storey with no exterior entrance is reached by, and the room it lands in
- *  ({@link roomOfVertical} — the room `verticalReach` names as an arrival room), read at the
- *  flight stepped off. */
+ *  ({@link ArrivingRun.room} — the room `verticalReach` names as an arrival room), read beyond the
+ *  edge of the flight stepped off. */
 interface ShaftArrival {
   run: RVertical;
   /** The edge(s) a person steps off across ({@link ArrivingRun.edges}); never empty. */
@@ -571,6 +578,11 @@ function steppedOff(ob: VerticalObstacle, a: ShaftArrival): boolean {
   return sameRect(ob.rect, a.flight);
 }
 
+/** Is `ob` another run's obstacle on the very rectangle of the flight arrival `a` steps off? */
+function standsOn(ob: VerticalObstacle, a: ShaftArrival): boolean {
+  return ob.run !== undefined && ob.run !== a.run.id && sameRect(ob.rect, a.flight);
+}
+
 /** Is `r` flight `f`'s own rectangle? */
 function sameRect(r: BBox, f: Pick<RVertical, "at" | "size">): boolean {
   return r.x === f.at.x && r.y === f.at.y && r.w === f.size.w && r.h === f.size.h;
@@ -579,9 +591,11 @@ function sameRect(r: BBox, f: Pick<RVertical, "at" | "size">): boolean {
 /** The arriving runs that land in a room of `rooms`, each at the flight stepped off. */
 export function landedOn(arrivals: readonly ArrivingRun[], rooms: readonly RRoom[]): ShaftArrival[] {
   const out: ShaftArrival[] = [];
-  for (const { run, edges, flight } of arrivals) {
-    const roomId = roomOfVertical(flight, rooms);
-    if (roomId !== null && edges.length > 0) out.push({ run, edges, flight, roomId });
+  if (arrivals.length === 0) return out;
+  // The room is read where the arrivals are, with the storey's walls ({@link ArrivingRun.room}).
+  const known = new Set(rooms.map((r) => r.id));
+  for (const { run, edges, flight, room } of arrivals) {
+    if (room !== null && known.has(room) && edges.length > 0) out.push({ run, edges, flight, roomId: room });
   }
   return out;
 }
@@ -1742,7 +1756,7 @@ export function buildNav(
   for (const a of viaShaft ? arrivals : []) {
     const ri = roomIndexById.get(a.roomId);
     if (ri === undefined) continue;
-    const ks = seedsOff(a.flight, a.edges, ri, (o) => steppedOff(o, a));
+    const ks = seedsOff(a.flight, a.edges, ri, (o) => steppedOff(o, a) || standsOn(o, a));
     if (ks.length === 0) continue; // that landing is covered; another run's may not be
     const ordinal = entranceSeeds.length;
     entranceSeeds.push(ks);

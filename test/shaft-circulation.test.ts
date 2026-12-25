@@ -513,7 +513,13 @@ describe("law: a storey no shaft arrives on measures exactly as before", () => {
             JSON.stringify(
               circulationOf(
                 st.ir,
-                verticalsOf(st.ir).map((run) => ({ run, edges: entryEdges(run), flight: run })),
+                verticalsOf(st.ir).map((run) => ({
+                  run,
+                  edges: entryEdges(run),
+                  flight: run,
+                  room: null,
+                  from: { below: true, above: false },
+                })),
               ),
             ),
             `${name} L${st.level}`,

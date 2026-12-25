@@ -159,7 +159,10 @@ function separated(ctx: LintContext, from: StairFacts, to: StairFacts): boolean 
 }
 
 function transfer(ctx: LintContext, from: RStair, to: RStair): Diagnostic[] {
-  const { shaftNeighbours, reachableLevels, arrivalRooms } = ctx.building;
+  const { shaftNeighbours, reachableLevels } = ctx.building;
+  // Where the shafts stand, the room a person only comes back down to included: the stair on up
+  // lands back in its own room from the floor above, which is no arrival (`roomsArrivedIn`).
+  const arrivalRooms = ctx.building.shaftRooms ?? ctx.building.arrivalRooms;
   const start = shaftNeighbours?.get(from.id),
     end = shaftNeighbours?.get(to.id);
   const below = start?.below,

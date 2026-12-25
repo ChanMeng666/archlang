@@ -14,6 +14,7 @@ import { distPointToWallSegment, onWallReach, wallFaceProbes, type WallSegment }
 import { polygonEdges } from "../geometry/polygon.js";
 import { arcLength, arcParamAt, arcPointAt } from "../geometry/arc.js";
 import type { RoomBox } from "./rooms.js";
+import { edgeRoomProbes } from "../vertical.js";
 import { doorConnections, pointInRoomBox, roomRing, roomsAtPoint } from "./rooms.js";
 
 /** The synthetic graph node standing for the world outside the building. */
@@ -328,10 +329,20 @@ export function outwardProbe(
   return inPlus ? { p: minus, n: { x: -n.x, y: -n.y } } : { p: plus, n };
 }
 
-/** The room a stair's first flight stands in, by the flight's centre: `roomOfVertical`'s answer. */
-export function footRoom({ at, size }: StairFoot, roomRects: ReadonlyMap<string, RoomBox>): string | undefined {
-  const c = { x: at.x + size.w / 2, y: at.y + size.h / 2 };
-  return [...roomRects].find(([, box]) => pointInRoomBox(c, box))?.[0];
+/** The room a stair's first flight is climbed from: the room at its foot edge, read where
+ *  `roomOfVertical` reads the room a stair is boarded in (`roomAtEdge`, `src/vertical.ts`): beyond
+ *  the edge, or on the flight's own side of it where a solid wall stands across it (`_foot.walled`,
+ *  which the resolver sets with the storey's walls in hand), then over the flight's centre. */
+export function footRoom(
+  { at, size, edge, walled }: StairFoot,
+  roomRects: ReadonlyMap<string, RoomBox>,
+): string | undefined {
+  const { beyond, inside, centre } = edgeRoomProbes({ at, size }, edge);
+  for (const p of walled ? [inside, centre] : [beyond, inside, centre]) {
+    const hit = [...roomRects].find(([, box]) => pointInRoomBox(p, box));
+    if (hit) return hit[0];
+  }
+  return undefined;
 }
 
 /** The room a face's centre probe is on, the one covering most of the clear span where a boundary two

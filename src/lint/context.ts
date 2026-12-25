@@ -61,6 +61,13 @@ export interface BuildingContext {
    */
   arrivalRooms: readonly string[];
   /**
+   * Every room on THIS storey a shaft lands a person in, the trip back from a storey reached only
+   * through this one included (`VerticalReach.arrivalRooms`, unfiltered): {@link arrivalRooms} and the
+   * rooms a person only comes back to. For a rule that asks where shafts stand, not where the walk of
+   * the storey starts (`W_STAIR_NO_TRANSFER`). Absent means {@link arrivalRooms}.
+   */
+  shaftRooms?: readonly string[];
+  /**
    * The vertical runs on THIS storey that a person arrives by — the shafts behind
    * {@link BuildingContext.arrivalRooms}, under the same rule (empty on a grounded or
    * unreached storey). A storey with no front door is walked from their landings, so the

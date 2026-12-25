@@ -47,6 +47,7 @@ import { oppositeSide, SIDE_NORMAL, type Side } from "./algebra/d4.js";
 import { pointInPolygon } from "./geometry/polygon.js";
 import { pointInRect } from "./geometry/rect.js";
 import { liftSides, type LiftSurroundings } from "./lift-sides.js";
+import { barriersOf, inSolidWall, type WallBarriers } from "./wall-band.js";
 
 /** The element kinds that model vertical circulation, in registration order (`KIND_FACETS.vertical`,
  *  which `test/element-facets.test.ts` holds this list to). */
@@ -137,9 +138,9 @@ export function flightsOf(v: RVertical): RVertical[] {
 /**
  * The flight a person boards on this storey: the first of a `dir up` block, the last of a `dir
  * down` one (order is climbing order on every storey; the winder landing it ends on, where it does,
- * {@link endRun}), and the run itself otherwise. The rooms a
- * stair stands in and the floor at its entry are read here, so a stair spanning two rooms belongs
- * to where you step on.
+ * {@link endRun}), and the run itself otherwise. The room a
+ * stair is boarded in and the floor at its entry are read at this flight's tail edge, so a stair
+ * spanning two rooms belongs to where you step on.
  */
 export function boardedFlight<V extends RVertical>(v: V): V;
 export function boardedFlight(v: RVertical): RVertical {
@@ -296,7 +297,12 @@ export function liftSidesAmong(
   const lifts = verticals.filter((v) => v.kind === "elevator");
   if (lifts.length === 0) return new Map();
   return liftSides(
-    lifts.map((v) => ({ id: v.id, rect: verticalRect(v), tail: tailEdge(v), room: roomOfVertical(v, around.rooms) })),
+    lifts.map((v) => ({
+      id: v.id,
+      rect: verticalRect(v),
+      tail: tailEdge(v),
+      room: roomOfVertical(v, around.rooms, around),
+    })),
     { ...around, runs: verticals.flatMap((v) => piecesOf(v).map((rect) => ({ rect, run: v.id }))) },
   );
 }
@@ -329,27 +335,102 @@ export function outsideOpenEdge(px: number, py: number, rect: BBox, open: readon
 }
 
 /**
- * The id of the first room whose FLOOR contains a run's footprint centre, or null. The
- * floor is the room's shape — its ring for a `polygon`/`circle` room, so a stair in the
- * notch of an L is not claimed by the L — and its rectangle otherwise, closed bounds. A
- * block stair is read at the flight boarded here ({@link boardedFlight}): the centre of its
- * bounding box can stand off the stair.
- *
- * This is `pointInRoomBox(centre, roomBox(r))` from `analyze.ts`, spelled with the two leaf
- * predicates it is made of: `vertical.ts` is loaded by `elements/stair.ts` while the element
- * registry is still initialising, and importing `analyze.ts` from here would close that cycle.
+ * How far beyond a flight's edge the room a person steps off into is read (mm): the depth the nav
+ * grid probes an arrival edge for a landing at (`LANDING_PROBE_MM`, `src/analyze/nav-grid.ts`), so
+ * the room named is the room that probe must find floor in.
  */
-export function roomOfVertical(v: RVertical, rooms: readonly RRoom[]): string | null {
-  const f = boardedFlight(v);
-  const cx = f.at.x + f.size.w / 2;
-  const cy = f.at.y + f.size.h / 2;
+export const EDGE_ROOM_PROBE_MM = 1;
+
+/**
+ * Where the room at `edge` of flight `f` is looked for: `beyond`, the point just past the middle of
+ * the edge ({@link EDGE_ROOM_PROBE_MM}), where a person stands before stepping on or after stepping
+ * off; `inside`, the same distance in from the edge, on the flight's own side of whatever stands
+ * there; and `centre`, the flight's. Carried by a turn or a mirror onto the points of the image.
+ */
+export function edgeRoomProbes(
+  f: Pick<RVertical, "at" | "size">,
+  edge: RectEdge,
+): { beyond: Point; inside: Point; centre: Point } {
+  const { x, y, w, h } = verticalRect(f);
+  const mid: Point =
+    edge === "top" || edge === "bottom"
+      ? { x: x + w / 2, y: edge === "top" ? y : y + h }
+      : { x: edge === "left" ? x : x + w, y: y + h / 2 };
+  const n = SIDE_NORMAL[edge];
+  return {
+    beyond: { x: mid.x + n.x * EDGE_ROOM_PROBE_MM, y: mid.y + n.y * EDGE_ROOM_PROBE_MM },
+    inside: { x: mid.x - n.x * EDGE_ROOM_PROBE_MM, y: mid.y - n.y * EDGE_ROOM_PROBE_MM },
+    centre: { x: x + w / 2, y: y + h / 2 },
+  };
+}
+
+/** The id of the first room whose FLOOR holds the point, or null: its ring for a `polygon`/`circle`
+ *  room, its rectangle otherwise, closed bounds. `pointInRoomBox(p, roomBox(r))` from `analyze.ts`,
+ *  spelled with its two leaf predicates ({@link roomOfVertical} says why). */
+function roomAtPoint(p: Point, rooms: readonly RRoom[]): string | null {
   for (const r of rooms) {
     const inside = r.poly
-      ? pointInPolygon(cx, cy, r.poly)
-      : pointInRect(cx, cy, { x: r.at.x, y: r.at.y, w: r.size.w, h: r.size.h });
+      ? pointInPolygon(p.x, p.y, r.poly)
+      : pointInRect(p.x, p.y, { x: r.at.x, y: r.at.y, w: r.size.w, h: r.size.h });
     if (inside) return r.id;
   }
   return null;
+}
+
+/**
+ * The room a person stands in at `edge` of stair flight `f`, about to step on or having stepped off,
+ * or null. It is the room beyond the edge ({@link edgeRoomProbes}), never the flight's centre while
+ * there is one: a flight may run under or over another room for most of its length (a bedroom built
+ * over the low end of a stair, a cupboard under one), and a person is in neither while they stand at
+ * its end (RM9.567).
+ *
+ * Not through a wall. Where the point beyond the edge lies in a wall with no door or opening cut
+ * there ({@link inSolidWall}), nobody stands on the far side: the room is the one on the flight's own
+ * side of the edge, as it is where there is no room beyond at all, and then the one over the centre.
+ */
+export function roomAtEdge(
+  f: Pick<RVertical, "at" | "size">,
+  edge: RectEdge,
+  rooms: readonly RRoom[],
+  around: WallBarriers,
+): string | null {
+  const { beyond, inside, centre } = edgeRoomProbes(f, edge);
+  const far = inSolidWall(beyond, around) ? null : roomAtPoint(beyond, rooms);
+  return far ?? roomAtPoint(inside, rooms) ?? roomAtPoint(centre, rooms);
+}
+
+/**
+ * The room a run is boarded in on this storey, or null. A stair is read at the edge it is stepped
+ * onto ({@link tailEdge} of the flight boarded here, {@link boardedFlight}; {@link roomAtEdge}): the
+ * foot of a `dir up` flight, the head of a `dir down` one, which on a top storey is where a person
+ * arrives. A lift or an escalator is read at its footprint's centre, whatever `around` holds. The
+ * floor is the room's shape, its ring for a `polygon`/`circle` room, so a stair in the notch of an L
+ * is not claimed by the L. `around` is the storey's walls and what is cut in them ({@link barriersOf}).
+ *
+ * `vertical.ts` is loaded by `elements/stair.ts` while the element registry is still initialising,
+ * and importing `analyze.ts` from here would close that cycle.
+ */
+export function roomOfVertical(v: RVertical, rooms: readonly RRoom[], around: WallBarriers): string | null {
+  const f = boardedFlight(v);
+  if (f.kind === "stair") return roomAtEdge(f, tailEdge(f), rooms, around);
+  return roomAtPoint({ x: f.at.x + f.size.w / 2, y: f.at.y + f.size.h / 2 }, rooms);
+}
+
+/**
+ * The room an arriving run is stepped off into: for a stair, the room at the first of the `edges`
+ * of `flight` ({@link ArrivingRun}; a stair has one), else {@link roomOfVertical}. What the walk
+ * of a storey reached by a shaft starts in ({@link ArrivingRun.room}), and the room
+ * {@link VerticalStop.steps_off} names.
+ */
+function roomSteppedInto(
+  { flight, edges }: Pick<ArrivingRun, "flight" | "edges">,
+  rooms: readonly RRoom[],
+  around: WallBarriers,
+): string | null {
+  const edge = edges[0];
+  return flight.kind === "stair" && edge !== undefined
+    ? roomAtEdge(flight, edge, rooms, around)
+    : roomOfVertical(flight, rooms, around);
 }
 
 /** One storey's contribution to the building's vertical graph. */
@@ -363,13 +444,16 @@ export interface VerticalStop {
   level: number;
   /** The run's own direction on that storey (`up`/`down`); absent for a lift. */
   dir?: VerticalDir;
-  /** The room the footprint sits in on that storey, or `null` when it sits in none. */
+  /** The room the run is boarded in on that storey ({@link roomOfVertical}): for a stair the room
+   *  beyond the edge stepped onto, not through a solid wall; for a lift or an escalator the room over
+   *  its centre. `null` when that is none. */
   room: string | null;
   /**
    * Where a person steps off here, from the stop below and from the stop above, each as a room or
-   * `null`, a side with no stop being absent. Present only on a shaft with a block stair, and only
-   * where that is not {@link room}: the two ends of a block can stand in two rooms, and {@link room}
-   * is where it is boarded.
+   * `null`, a side with no stop being absent. Present only on a stair, and only where that is not
+   * {@link room}: the two ends of a stair can stand in two rooms (a block's first and last flights, or
+   * the foot and the head of one straight flight on a middle storey), and {@link room} is where it is
+   * boarded.
    */
   steps_off?: { below?: string | null; above?: string | null };
 }
@@ -380,8 +464,8 @@ export function roomToward(s: VerticalStop, side: "below" | "above"): string | n
   return room === undefined ? s.room : room;
 }
 
-/** The rooms a person can step off a shaft in on stop `s`, from either side: one, unless a block's
- *  ends part. For the storey-level loop, which has no rooms to tell which side a person came from. */
+/** The rooms a person can step off a shaft in on stop `s`, from either side: one, unless a stair's
+ *  ends part ({@link VerticalStop.steps_off}). For the storey-level loop, which has no rooms to tell which side a person came from. */
 function landsIn(s: VerticalStop): string[] {
   const rooms = s.steps_off ? [s.steps_off.below, s.steps_off.above] : [s.room];
   return [...new Set(rooms)].filter((r): r is string => typeof r === "string");
@@ -412,9 +496,10 @@ export interface VerticalConnection {
  */
 export function verticalConnections(levels: readonly VerticalLevelInput[]): VerticalConnection[] {
   const byId = new Map<string, VerticalConnection>();
-  const runsOf = new Map<string, { run: RVertical; rooms: RRoom[] }[]>();
+  const runsOf = new Map<string, { run: RVertical; rooms: RRoom[]; around: WallBarriers }[]>();
   for (const l of levels) {
     const rooms = l.ir.elements.filter((e): e is RRoom => e.kind === "room");
+    const around = barriersOf(l.ir);
     for (const v of verticalsOf(l.ir)) {
       let c = byId.get(v.id);
       if (!c) {
@@ -427,20 +512,34 @@ export function verticalConnections(levels: readonly VerticalLevelInput[]): Vert
       c.stops.push({
         level: l.level,
         ...(v.kind === "elevator" ? {} : { dir: (v as RStair | REscalator).dir }),
-        room: roomOfVertical(v, rooms),
+        room: roomOfVertical(v, rooms, around),
       });
-      runsOf.get(v.id)!.push({ run: v, rooms });
+      runsOf.get(v.id)!.push({ run: v, rooms, around });
     }
   }
   const connections = [...byId.values()].filter((c) => c.levels.length >= 2);
   for (const c of connections) {
     const runs = runsOf.get(c.id)!;
-    if (!runs.some(({ run }) => isBlockStair(run))) continue;
     for (const [i, stop] of c.stops.entries()) {
-      const { run, rooms } = runs[i]!;
+      const { run, rooms, around } = runs[i]!;
+      if (run.kind !== "stair") continue;
+      const boarded = boardedFlight(run);
+      const tail = tailEdge(boarded);
+      // The end stepped off from that side is the end `arrivalRuns` walks the storey from. Where it
+      // is the end boarded here (every two-storey stair drawn alike on both), the room is `stop.room`,
+      // and the rooms are not read again.
       const side = (top: boolean, n: RVertical | undefined): string | null | undefined => {
         if (n === undefined) return undefined;
-        return roomOfVertical(steppedOffFrom(run, n, top)?.flight ?? boardedFlight(run), rooms);
+        const end = arrivalOn(run, top, !top, n, runs[top ? i - 2 : i + 2] !== undefined);
+        const f = end.flight;
+        const same =
+          end.edges.length === 1 &&
+          end.edges[0] === tail &&
+          f.at.x === boarded.at.x &&
+          f.at.y === boarded.at.y &&
+          f.size.w === boarded.size.w &&
+          f.size.h === boarded.size.h;
+        return same ? stop.room : roomSteppedInto(end, rooms, around);
       };
       const below = side(true, runs[i - 1]?.run);
       const above = side(false, runs[i + 1]?.run);
@@ -499,12 +598,13 @@ export type StoreyRoomReach = (level: number, seeds: StoreySeeds) => ReadonlySet
  * Without `roomReach` a shaft joins its storeys as soon as ANY of them is reachable,
  * wherever on that storey it stands (the original storey-level fixpoint, unchanged). With
  * it, the fixpoint runs over `(storey, room)`: a shaft is live only when one of its stops is
- * ACTIVE — its storey is reachable and the room it stands in is walkable from that storey's
+ * ACTIVE — its storey is reachable and the room it is boarded in is walkable from that storey's
  * seeds (the exterior if grounded, plus the rooms live shafts land in; a grounded storey
  * relays too, so a hillside ground floor can carry a shaft on upward). A stair in a
- * door-less store therefore joins nothing. A stop whose footprint lies in no room
+ * door-less store therefore joins nothing. A stop boarded in no room
  * (`room === null`) keeps the storey-level answer: active once its storey is reachable.
- * Where a block stair's ends part ({@link VerticalStop.steps_off}) each flight is ridden on its
+ * Where a stair's ends part ({@link VerticalStop.steps_off}: a block's first and last flights, or the
+ * foot and head of a straight flight on a middle storey) each flight is ridden on its
  * own, from the room it leaves to the room it reaches, so a person who steps off in one room
  * must still walk to the other to climb on.
  *
@@ -647,8 +747,8 @@ function roomAwareReach(
     }
     return s;
   };
-  // A person gets on a shaft in the room the flight toward that side leaves from. Only a block's
-  // ends can part, so on any other stop that is `stop.room`, whichever way it goes.
+  // A person gets on a shaft in the room the flight toward that side leaves from: `stop.room`,
+  // whichever way it goes, unless a stair's two ends part on this storey (`steps_off`).
   const active = (stop: VerticalStop, toward: "below" | "above"): boolean => {
     if (!reachable.has(stop.level)) return false;
     const room = roomToward(stop, toward);
@@ -741,6 +841,13 @@ export interface ArrivingRun {
   /** The flight those edges are edges of: {@link run} itself, unless a block stair stands on either
    *  stop, when it is one straight flight, which need not be the one boarded here. */
   flight: RVertical;
+  /** The room stepped off into: for a stair the room at that edge, not through a solid wall
+   *  ({@link roomAtEdge}); else the room the run stands in ({@link roomOfVertical}); `null` for none. */
+  room: string | null;
+  /** The sides a person arrives from: a neighbouring stop they can be at without having crossed this
+   *  storey. A stair they only come BACK down (or up) by, from a floor reached through this one,
+   *  has that side false. */
+  from: { below: boolean; above: boolean };
 }
 
 /**
@@ -801,6 +908,8 @@ export function arrivalRuns(
     if (grounded(l.level) || !full.reachable.has(l.level)) continue;
     let without: ReachState | undefined;
     let lifts: ReadonlyMap<string, RectEdge[]> | undefined;
+    let rooms: RRoom[] | undefined;
+    let around: WallBarriers | undefined;
     const runs: ArrivingRun[] = [];
     const seen = new Set<string>();
     for (const run of verticalsOf(l.ir)) {
@@ -827,10 +936,63 @@ export function arrivalRuns(
       if (!below && !above) continue; // nobody arrives by it: it is boarded here
       if (run.kind === "elevator") lifts ??= liftSidesOn(l.ir);
       const sides = run.kind === "elevator" ? lifts!.get(run.id) : undefined;
-      if (sides) runs.push({ run, edges: sides, flight: run });
-      else runs.push({ run, ...arrivalOn(run, below, above, runOn(c.levels[below ? at - 1 : at + 1]!, run.id)) });
+      const end = sides
+        ? { edges: sides, flight: run }
+        : arrivalOn(
+            run,
+            below,
+            above,
+            runOn(c.levels[below ? at - 1 : at + 1]!, run.id),
+            c.levels[below ? at - 2 : at + 2] !== undefined,
+          );
+      rooms ??= l.ir.elements.filter((e): e is RRoom => e.kind === "room");
+      around ??= barriersOf(l.ir);
+      runs.push({ run, ...end, room: roomSteppedInto(end, rooms, around), from: { below, above } });
     }
     if (runs.length > 0) out.set(l.level, runs);
+  }
+  return out;
+}
+
+/**
+ * The rooms a person ARRIVES in on each storey with no door from the ground: `arrivalRooms`
+ * ({@link VerticalReach.arrivalRooms}) less the rooms they only come BACK to. The fixpoint lands a
+ * person in a shaft's room from every live neighbouring stop, so it also seeds the room at the foot
+ * of a flight up with the trip back down it, from a floor that is reached only through this storey.
+ * That room is no arrival: nobody is in it before they have walked to it from where they did arrive,
+ * and counting it as one hid the bedroom they crossed on the way (`W_ROOM_VIA_PRIVATE`).
+ *
+ * A side of a stop counts when the stop on that side can be reached without this storey, which
+ * {@link arrivalRuns} has already worked out ({@link ArrivingRun.from}; a run nobody arrives by is
+ * not listed, and neither of its sides counts). The room is the room toward that side
+ * ({@link roomToward}): the two ends of one stair where they part (`steps_off`), and the two stairs
+ * of one stairwell written under two ids, the flight down and the flight up, alike. A room that some
+ * counted side names stays. So does a room no shaft's stop names here. A storey left with none is
+ * absent.
+ */
+export function roomsArrivedIn(
+  connections: readonly VerticalConnection[],
+  arrivalRooms: ReadonlyMap<number, readonly string[]>,
+  arrivals: ReadonlyMap<number, readonly ArrivingRun[]>,
+): Map<number, string[]> {
+  const out = new Map<number, string[]>();
+  for (const [level, list] of arrivalRooms) {
+    const from = new Map((arrivals.get(level) ?? []).map((a) => [a.run.id, a.from]));
+    const arrived = new Set<string>();
+    const back = new Set<string>();
+    for (const c of connections) {
+      const at = c.levels.indexOf(level);
+      const stop = c.stops[at];
+      if (!stop) continue;
+      const sides = from.get(c.id);
+      for (const side of ["below", "above"] as const) {
+        if (side === "below" ? at === 0 : at === c.stops.length - 1) continue;
+        const room = roomToward(stop, side);
+        if (room !== null) (sides?.[side] ? arrived : back).add(room);
+      }
+    }
+    const kept = back.size === 0 ? [...list] : list.filter((id) => arrived.has(id) || !back.has(id));
+    if (kept.length > 0) out.set(level, kept);
   }
   return out;
 }
@@ -890,6 +1052,7 @@ function arrivalOn(
   below: boolean,
   above: boolean,
   src: RVertical | undefined,
+  beyond: boolean,
 ): Pick<ArrivingRun, "edges" | "flight"> {
   const own = { edges: entryEdges(run), flight: boardedFlight(run) };
   if (below === above) return own;
@@ -900,6 +1063,18 @@ function arrivalOn(
   // the same axis; otherwise the opposite of the other stop's tail is a long side of this
   // footprint (a flight's length read as a doorway).
   if (runAxis(src) !== runAxis(run)) return own;
+  // A stair draws ONE flight a storey, the one its `dir` points along. Where `src` has a stop on its
+  // far side and points that way too (from above, a stop that climbs on again; from below, a middle
+  // stop drawn `dir down`), its arrow is the flight beyond it and says nothing of the flight between
+  // the two. That flight is this storey's own drawing, where it points at `src`, and a person
+  // steps off where this storey boards it: at its foot coming down, at its head coming up.
+  // From above the same holds with no stop beyond `src` (a top stop drawn `dir up`). From below it
+  // does not: a ground stop drawn `dir down` is boarded at its tail and left at the other end, as
+  // it always was (`test/shaft-circulation.test.ts`).
+  if (run.kind === "stair" && src.kind === "stair") {
+    if (above && run.dir === "up" && src.dir === "up") return own;
+    if (below && beyond && run.dir === "down" && src.dir === "down") return own;
+  }
   return { edges: [oppositeSide(tailEdge(src))], flight: run };
 }
 
