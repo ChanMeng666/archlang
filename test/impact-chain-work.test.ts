@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe as suite, expect, it, vi } from "vitest
 import { clearCache, compile, edit, impact, lint } from "../src/index.js";
 import { type ImpactReport, MAX_WHY_DEPTH, MAX_WHY_STEPS, WHY_SHORT_STEPS } from "../src/impact.js";
 import { compileUncached } from "../src/compile-uncached.js";
-import { sceneMemoStats } from "../src/scene-memo.js";
+import { sceneMemoStats } from "../src/scene-memo-read.js";
 
 vi.mock("../src/compile-uncached.js", async (original) => {
   const real = await original<typeof import("../src/compile-uncached.js")>();

@@ -474,6 +474,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `sanitize-config.ts` | The guard on a theme configuration from outside. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `sanitize.ts` | Config sanitization — a denylist for **untrusted** `.arch`-sourced config. | none |
 | `scene-build.ts` | Lowers a resolved plan (IR) to the backend-neutral {@link Scene}. | none |
+| `scene-memo-read.ts` | The Scene memo's readers (`src/scene-memo.ts` states the memo): what `lint()` and `impact()` ask it. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and a compile only offers. | none |
 | `scene-memo.ts` | One Scene per resolved plan and drawing options, shared by `compile()` and `lint()`. | none |
 | `scene.ts` | Backend-neutral **Scene IR** — the keystone drawing intermediate. | none |
 | `segment-select.ts` | Segment selectors (plan card PS3.5): `segment north\|south\|east\|west` and `segment containing <room>.<edge>`, written wherever `segment <n>` is. A selector is an ALIAS: it resolves to the one segment index the number would name, and from… | charges the step meter |
@@ -552,6 +553,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `keep-facts.ts` | `describe --facts depends` for keeps (ADR 0033; plan-soundness PS4.3b, design §5, R5, R16): `depends.keeps[]`, one row per accepted keep, read from the declarations alone. | none |
 | `nav-grid.ts` | The whole-plan navigation grid circulation walks on, and the walking primitives its two readers (the facts in `circulation.ts`, the overlay in `circulation-overlay.ts`) share, moved verbatim from `src/analyze/circulation.ts`: the cell… | none |
 | `nav-reach.ts` | Readings over the walk grid that only the checks and `describe()` take. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
+| `net-area-figures.ts` | What `describe()`'s quantities and `lint()` read off a storey's net-area meter (`net-area-memo.ts`). Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and a drawing reads none of it. | none |
 | `net-area-memo.ts` | Net internal area, computed once per storey and once per room (ADR 0027's figures, unchanged), and held to a total per storey read (U.22). | none |
 | `net-area.ts` | **Net internal area** — the part of a room's floor that no wall stands on (`describe().rooms[].net_area_m2`; the rule and why: `docs/adr/0027-net-internal-area.md`). | none |
 | `occupancy.ts` | Room circulation as a fact: can a person actually step through a room's door and reach its floor, or do furniture, fixtures and door swings seal it off? | none |

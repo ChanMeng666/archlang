@@ -32,7 +32,7 @@ import type { ResolvedElement } from "../src/ir.js";
 import { segmentEntersRing, segmentRunsInto, shapesOf } from "../src/label-fit.js";
 import { readChainLines } from "../src/lint/rules/annotations.js";
 import { drawnAutoDims } from "../src/scene-build.js";
-import { memoScene } from "../src/scene-memo.js";
+import { memoScene } from "../src/scene-memo-read.js";
 import { inkExtent, textBox } from "../src/text-layout.js";
 import { fmt2 } from "../src/num-format.js";
 

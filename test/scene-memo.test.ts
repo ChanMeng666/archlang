@@ -14,14 +14,8 @@ import { clearCache, compile, lint } from "../src/index.js";
 import { resolvePlan } from "../src/analyze.js";
 import type { ResolvedPlan } from "../src/ir.js";
 import { BUILTIN_RUNTIME } from "../src/registry.js";
-import {
-  memoScene,
-  offerScene,
-  SCENE_MEMO_MAX,
-  SCENE_MEMO_MAX_NODES,
-  SCENE_MEMO_MAX_SCENE_NODES,
-  sceneMemoStats,
-} from "../src/scene-memo.js";
+import { offerScene, SCENE_MEMO_MAX, SCENE_MEMO_MAX_NODES, SCENE_MEMO_MAX_SCENE_NODES } from "../src/scene-memo.js";
+import { memoScene, sceneMemoStats } from "../src/scene-memo-read.js";
 import { toScene } from "../src/scene-build.js";
 import { AREA_BASIS_NOTE, type Scene } from "../src/scene.js";
 

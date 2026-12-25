@@ -62,7 +62,7 @@ import { drawUnits, MAX_DRAW_UNITS, storeyPassUnits } from "../src/draw-budget.j
 import { drawnView } from "../src/ir.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { ROOF_LAYER } from "../src/elements/roof.js";
-import { memoScene } from "../src/scene-memo.js";
+import { memoScene } from "../src/scene-memo-read.js";
 import { weightWidth } from "../src/scene.js";
 import { fmt2 } from "../src/num-format.js";
 import { pointInPolygon } from "../src/geometry/polygon.js";

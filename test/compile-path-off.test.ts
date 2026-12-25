@@ -39,6 +39,8 @@ const SPLIT: ReadonlyArray<readonly [off: string, on: string | null]> = [
   ["src/lint-fix-producers.ts", "src/fix-producers.ts"],
   ["src/registry-register.ts", "src/registry.ts"],
   ["src/sanitize-config.ts", "src/sanitize.ts"],
+  ["src/analyze/net-area-figures.ts", "src/analyze/net-area-memo.ts"],
+  ["src/scene-memo-read.ts", "src/scene-memo.ts"],
   ["src/vertical-reach.ts", "src/vertical.ts"],
 ];
 

@@ -62,7 +62,7 @@ import {
   woflvTableUnits,
 } from "../src/overlays/woflv-table.js";
 import { primBBox } from "../src/label-placement.js";
-import { memoScene } from "../src/scene-memo.js";
+import { memoScene } from "../src/scene-memo-read.js";
 import { MAX_SHEET_WORD, type SheetText, sheetText } from "../src/sheet-text.js";
 import { charsIn, clip, COL_NAME } from "../src/sheet-tables.js";
 import { dxfDeclaredLayers } from "./helpers/dxf.js";

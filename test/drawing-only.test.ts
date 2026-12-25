@@ -24,7 +24,7 @@ import { northBearingDeg } from "../src/algebra/d4.js";
 import { historicalNorth, northArrowInk } from "../src/chrome-layout.js";
 import { resolvePlan } from "../src/analyze.js";
 import { clearCache, compile, describe as describePlan, lint } from "../src/index.js";
-import { memoScene, sceneMemoStats } from "../src/scene-memo.js";
+import { memoScene, sceneMemoStats } from "../src/scene-memo-read.js";
 import { REPO_ROOT, walkFiles } from "./helpers/corpus.js";
 import { worldFor as worldIn } from "./helpers/world.js";
 

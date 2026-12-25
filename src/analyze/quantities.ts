@@ -39,13 +39,8 @@ import { segmentsOfWall } from "../geometry.js";
 import type { RDoor, ResolvedPlan, RRoom, RWall, RWindow } from "../ir.js";
 import type { WallStatus } from "../grammar/tokens.js";
 import { fmt0 } from "../num-format.js";
-import {
-  memoRoomNetAreaMm2,
-  meteredRoomFigure,
-  storeyFigureAdmit,
-  storeyNetAreaBands,
-  withNetAreaBudget,
-} from "./net-area-memo.js";
+import { memoRoomNetAreaMm2, storeyNetAreaBands, withNetAreaBudget } from "./net-area-memo.js";
+import { meteredRoomFigure, storeyFigureAdmit } from "./net-area-figures.js";
 import {
   type BoundaryPiece,
   boxesMeet,

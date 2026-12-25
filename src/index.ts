@@ -40,7 +40,7 @@ import { clearLineTableCache } from "./diagnostics.js";
 import { clearParseCache, parseUnmemoised, type ParseResult } from "./parser.js";
 import type { Registry } from "./registry.js";
 import { clearResolveCache } from "./ir.js";
-import { clearSceneMemo } from "./scene-memo.js";
+import { clearSceneMemo } from "./scene-memo-read.js";
 import { resetRerollCache } from "./reroll.js";
 
 export type {
