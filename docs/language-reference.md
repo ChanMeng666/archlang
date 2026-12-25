@@ -704,18 +704,25 @@ the root statements, and a `place` per instance:
 - **Where each `place` stood is restated.** A `place` expands where it is written, so its
   rows draw among the root's. The way back prints each `place` before the first root row that
   follows one of its rows in the same array. For a root written in the document's order (walls,
-  rooms, openings, furniture, dimensions) every position comes back: the same SVG, the same
-  `describe()` (but `freedom`, which names how the source wrote a position), and the same
-  `lint()` once each finding's `span`, `fixes` and `relatedSpans` are stripped. A position the
-  arrays cannot hold is reported as `place order` in `dropped`: a root that is not grouped round
-  the `place`, or a `place` written between two kinds that share a drawing pass (after the
-  root's rooms and before its `outdoor`; after its furniture and before a column or fence). So
-  is a `place` written before the root's `walls from rooms`, when its component has a
-  `walls from rooms` of its own, or an opening while the root's statement has an `open` clause:
-  the way back writes the root's statement before every `place`. So
-  is a component's `dim` written after a root `dim`, or after a later component's: `lint` names
-  one of two overlapping dimensions by which stands first in the source. An opening's
-  `relation` comes back with its position as a number, where the body wrote a parameter.
+  `walls from rooms`, rooms, openings, furniture, dimensions) every position comes back: the
+  same SVG, the same `describe()` and the same `lint()`, once each finding's `span`, `fixes`
+  and `relatedSpans` are stripped. Two parts of `describe()` are outside that: `freedom`, which
+  names how the source wrote a position, and the text of an opening's `relation`, which comes
+  back with its position as a number where the body wrote a parameter.
+- **A position the arrays cannot hold is reported** as `place order` in `dropped`. There are
+  five:
+  - a root that is not grouped round the `place` (a room, the `place`, a wall's door, another
+    room);
+  - a `place` written between two kinds that share a drawing pass: after the root's rooms and
+    before its `outdoor`, or after its furniture and before a column or a fence;
+  - a `place` written before the root's `walls from rooms`, when its component has a
+    `walls from rooms` of its own, or has an opening while the root's statement has an `open`
+    clause. The way back writes the root's statement before every `place`;
+  - a `place` whose component derives an opening (`open … between`), unless it stands after
+    the root's last opening. The document has no row for a derived opening, so the way back
+    cannot place it among the root's;
+  - a component's `dim` written after a root `dim`, or after a later component's. `lint` names
+    one of two overlapping dimensions by which stands first in the source.
 - A nested `place` and a component that comes in through an `import` are not carried: the plan
   is exported flattened only, and `dropped` reports `place`. A `place` whose component drew
   nothing (an empty body, an `if` that was false) has no row to mark and is reported the same way. A flattened document does not
@@ -4540,6 +4547,7 @@ the four kinds stay in the report below.
 | `circle` | a circular room: the document keeps its 48-sided polygon |
 | `label at` | a room's `label … at` position |
 | `column order` | a `column` written before a `furniture`: the document lists them after, so the same shapes draw in another order |
+| `opening order` | a door, window or opening written before a `walls from rooms` whose `open` clause derives an opening: the way back writes the statement first, so the derived opening comes back before it. In a carried component's body too. `ids` names the openings |
 | `outdoor order` | an `outdoor` written before a `room`: the document lists the ground after the rooms |
 | `fence order` | a `fence` written before a `furniture` or a `column`: the document lists the fences after them |
 | `auto id` | that an id was made by the resolver, not written: the document writes every id, so ids the plan did not write come back as written ids |

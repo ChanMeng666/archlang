@@ -397,7 +397,7 @@ export function planJsonToArch(json: unknown): { source?: string; diagnostics: D
  * warnings are about the JSON, so compiling `source` does not raise them again; the parser's are.
  *
  * Not supported (documented): scripting (`let`/`for`/`if`/`component`) and `import`, but for a
- * placed component that derives its walls (`components`/`instances`); and a
+ * placed component and its `place`s (`components`/`instances`); and a
  * `mirror: true` door, dimension or dotted-id piece, which only a `place` frame can state (`E_JSON_MIRROR`).
  */
 export function planFromJson(json: unknown): { ast?: PlanNode; source?: string; diagnostics: Diagnostic[] } {

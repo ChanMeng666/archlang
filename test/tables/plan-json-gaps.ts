@@ -141,6 +141,7 @@ export const CLI_CLOSES: Record<string, string> = {
  */
 export const LOSS_SHOWS: Readonly<Record<string, readonly string[]>> = {
   "column order": ["svg"],
+  "opening order": ["svg", "lint"],
   "fence order": ["svg"],
   "dim radius": ["svg", "lint"],
   "opening host": ["svg", "lint"],

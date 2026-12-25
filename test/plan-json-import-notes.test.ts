@@ -228,6 +228,45 @@ describe("W_JSON_RENAMED_ID: an id declared by two rows", () => {
     expect(errors(cat.source!)).toEqual([]);
   });
 
+  it("a reference from the root into a component's body follows a wall renamed there", () => {
+    const wall = {
+      id: "k",
+      category: "exterior",
+      thickness: 200,
+      points: [
+        { x: 0, y: 0 },
+        { x: 4000, y: 0 },
+      ],
+    };
+    const body = {
+      walls: [wall],
+      rooms: [{ id: "k", x: 0, y: 0, width: 4000, height: 3000 }],
+      openings: [],
+      furniture: [],
+    };
+    const j = doc({
+      components: [{ name: "unit", body }],
+      instances: [
+        { name: "x", component: "unit", at: { x: 0, y: 0 } },
+        { name: "y", component: "unit", at: { x: 9000, y: 0 } },
+      ],
+      openings: [
+        { kind: "door", id: "d", on: { wall: "x.k", at: "1000" }, width: 900 },
+        { kind: "window", id: "n", x: 11000, y: 0, width: 900, wall: "y.k" },
+      ],
+      furniture: [{ id: "f", category: "bed", against_wall: "x.k", room: "x.k", width: 1400, height: 2000 }],
+    });
+    const r = planJsonToArch(j);
+    expect(r.source).toContain("wall id=k_2 exterior");
+    expect(r.source).toContain("door id=d on x.k_2 at 1000 width 900");
+    expect(r.source).toContain("width 900 wall y.k_2");
+    expect(r.source).toContain("against wall x.k_2");
+    expect(r.diagnostics[0]!.message).toContain(
+      "was rewritten to follow a renamed wall: /openings/0/on/wall, /openings/1/wall, /furniture/0/against_wall.",
+    );
+    expect(errors(r.source!)).toEqual([]);
+  });
+
   it("a new name is never one the plan gives a row with no id", () => {
     // Found in review: the unnamed room is `room_2` to the plan, so the third could not be.
     const r = planJsonToArch(

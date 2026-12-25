@@ -71,6 +71,12 @@ const ONE_LINE: Array<[Exclude<PlanJsonDroppedClause, "keep" | "level" | "datum"
     "component arguments",
     "component bay(w) { column id=k at (0,0) size w x 300 }\n  place bay(300) as a at (5000,0)\n  place bay(400) as b at (6000,0)",
   ],
+  // RM3.1, review round 2: the way back writes `walls from rooms` before the openings, so an
+  // opening written before a statement that derives one comes back after the derived one.
+  [
+    "opening order",
+    "room id=p at (4000,0) size 3000x3000\n  room id=q at (7000,0) size 3000x3000\n  opening id=ro on q.bottom at center width 900\n  walls from rooms exterior 200 partition 100 { open id=o between p and q }",
+  ],
   ["auto id", "furniture bed at (5500,0) size 1000x2000"],
   ["zone", 'zone west "West" { room id=z at (5000,0) size 2000x2000 }'],
   ["axes", "axes { x at 0, 4000 y at 0 }"],

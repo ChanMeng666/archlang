@@ -550,6 +550,7 @@ export type PlanJsonDroppedClause =
   | "outdoor"
   | "fence"
   | "column order"
+  | "opening order"
   | "outdoor order"
   | "fence order"
   | "auto id"
@@ -659,8 +660,18 @@ function droppedFromStorey(
   const early = new Set<ResolvedElement>();
   const earlyGround = new Set<ResolvedElement>();
   const earlyFences = new Set<ResolvedElement>();
+  const earlyOpenings = new Set<ResolvedElement>();
+  const derivedOpening = (e: ResolvedElement): boolean =>
+    e.kind === "opening" && "_derived" in e && e._derived !== undefined;
   for (const list of frames.values()) {
     const kinds = list.map((e) => e.kind);
+    // The way back writes a frame's `walls from rooms` before its openings, and the opening an
+    // `open between` clause derives stands where the statement does. So a door, a window or an
+    // opening written before a statement that derives one comes back after the derived one.
+    const statement = list.some(derivedOpening) ? kinds.indexOf("walls") : -1;
+    for (const [i, e] of list.entries())
+      if (i < statement && (e.kind === "door" || e.kind === "window" || (e.kind === "opening" && !derivedOpening(e))))
+        earlyOpenings.add(e);
     const lastPiece = kinds.lastIndexOf("furniture");
     const lastRoom = kinds.lastIndexOf("room");
     const lastFixed = Math.max(lastPiece, kinds.lastIndexOf("column"));
@@ -672,6 +683,7 @@ function droppedFromStorey(
   }
   const idsOf = (set: ReadonlySet<ResolvedElement>): string[] => elements.filter((e) => set.has(e)).map((e) => e.id);
   add("column order", early.size, idsOf(early));
+  add("opening order", earlyOpenings.size, idsOf(earlyOpenings));
   // The same for the ground (RM3.1). The document writes the rooms, then `outdoor`, then the
   // furniture, the columns and the fences, and the scene keeps source order within a pass. An
   // `outdoor` shares the `floor` and `labels` passes with the rooms, so one written before a room
@@ -870,9 +882,11 @@ export function planToJson(
   // The registry `resolvePlan` resolved with (the built-ins, or the built-ins and `opts.plugins`),
   // so a plugin's elements are named and reported by their own defs (AF28).
   const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
-  // A storey whose `place`d component derives its walls carries its components and instances
-  // (PS3.9): the statement sits in the component's body, never the walls it derives (ADR 0028
-  // §3). What that record cannot carry is refused, naming the instance, never dropped.
+  // A storey that places an instance carries its components and instances (PS3.9, RM3.1). A
+  // `walls from rooms` of a component sits in the component's body, never the walls it derives
+  // (ADR 0028 §3). What the record cannot carry (a nested `place`, an imported component) is
+  // exported flattened and reported; where such an instance derives walls, which no flattened
+  // row holds, the export is refused, naming the instance.
   const carriedOf = new Map<ResolvedPlan, CarriedInstances | undefined>();
   for (const s of levels.length > 0 ? [ir, ...levels.map((l) => l.ir)] : [ir]) {
     if (carriedOf.has(s)) continue;
@@ -896,7 +910,23 @@ export function planToJson(
     // Where each row stood among the storey's elements: the order of two kinds that share a pass,
     // which the document's arrays do not hold.
     const at = new Map(s.elements.map((e, i) => [e.id, i]));
-    if (!placeOrder(doc, doc.instances, (row) => at.get((row as { id?: string }).id ?? "") ?? 0).exact) return false;
+    const position = (row: object): number => at.get((row as { id?: string }).id ?? "") ?? 0;
+    // The opening an instance's own `open between` derives is drawn where its `place` stands, and
+    // the document has no row for it (the clause is in the body). So the order is read with it:
+    // every door, window and opening of the storey in source order, an instance's derived ones
+    // as its entries. The way back sees only the rows, so its position has to be the same one.
+    const openings = s.elements.flatMap((e) =>
+      e.kind === "door" || e.kind === "window" || e.kind === "opening"
+        ? e._instance !== undefined
+          ? [{ id: e.id, instance: e._instance }]
+          : "_derived" in e && e._derived !== undefined
+            ? []
+            : [{ id: e.id }]
+        : [],
+    );
+    const written = placeOrder(doc, doc.instances);
+    const held = placeOrder({ ...doc, openings: openings as unknown as PlanJson["openings"] }, doc.instances, position);
+    if (!held.exact || held.slots.some((slot, i) => slot !== written.slots[i])) return false;
     // The way back writes the root's `walls from rooms` before every `place`. What the statement
     // derives stands where it is written: its walls in `describe().derived_walls`, among those an
     // instance derives, and the opening of an `open` clause among the plan's openings. So a

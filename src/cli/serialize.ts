@@ -176,6 +176,11 @@ export const DROPPED_WORDS: Record<Exclude<PlanJsonDroppedClause, "keep" | Carri
   ],
   circle: ["circular rooms", "circular room", "circular rooms"],
   "label at": ["room label positions", "`label … at` position", "`label … at` positions"],
+  "opening order": [
+    "order between openings and the opening a `walls from rooms` derives",
+    "opening written before a `walls from rooms` that derives one",
+    "openings written before a `walls from rooms` that derives one",
+  ],
   "column order": [
     "order between columns and furniture",
     "column written before furniture",

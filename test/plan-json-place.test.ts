@@ -542,7 +542,10 @@ describe("review round 1: the root's `walls from rooms`, openings of two kinds",
       ["door", `component c() {\n    ${shell}\n    door id=d at (2000,0) width 900 wall w\n  }`],
       ["window", `component c() {\n    ${shell}\n    window id=n at (2000,0) width 900 wall w\n  }`],
       ["opening", `component c() {\n    ${shell}\n    opening id=k at (2000,0) width 900 wall w\n  }`],
-      ["derives", `component c() {\n    room id=r at (0,0) size 4000x3000\n    ${WFR}\n  }`],
+      [
+        "derives",
+        `component c() {\n    room id=r at (0,0) size 4000x3000\n    room id=s at (4000,0) size 4000x3000\n    ${WFR} { open id=k between r and s }\n  }`,
+      ],
       ["bare", "component c() {\n    room id=r at (0,0) size 4000x3000\n  }"],
     ];
     const exact: string[] = [];
@@ -553,10 +556,55 @@ describe("review round 1: the root's `walls from rooms`, openings of two kinds",
         if (lawful(plan(unit, ...lines), `${name} ${i}`)) exact.push(`${name} ${i}`);
       }
     // Reported: a `place` with an opening, or one that derives its walls, written before the
-    // root's statement (positions 0 to 2). One that has neither comes back from anywhere.
+    // root's statement (positions 0 to 2). One that has neither comes back from anywhere. The
+    // unit that derives an opening has no row for it, so its `place` is written after the root's
+    // last opening: that is its place only when it stood there (positions 6 and 7).
     const want: string[] = [];
     for (const [name] of units)
-      for (let i = 0; i <= root.length; i++) if (name === "bare" || i > 2) want.push(`${name} ${i}`);
+      for (let i = 0; i <= root.length; i++)
+        if (name === "bare" || (name === "derives" ? i > 5 : i > 2)) want.push(`${name} ${i}`);
     expect(exact).toEqual(want);
   }, 120_000);
+
+  it("an opening a component derives is an entry of the order, though the document has no row for it", () => {
+    const unit = `component u() {\n    room id=a at (0,0) size 3000x3000\n    room id=b at (3000,0) size 3000x3000\n    ${WFR} { open id=k between a and b }\n  }`;
+    const wall = "wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }";
+    const r = "room id=r at (0,0) size 4000x3000";
+    const x = "place u() as x at (10000,0)";
+    const o = "opening id=o at (2000,0) width 900 wall w";
+    // `x.k`, then `o`: the rooms alone put the `place` last, after `o`.
+    const before = plan(unit, wall, r, x, o);
+    expect(lawful(before)).toBe(false);
+    expect(compile(back(planToJson(before).json)).svg).not.toBe(compile(before).svg);
+    // `o`, then `x.k`, then a root room: the rooms put the `place` before that room, and so before `o`.
+    const between = plan(unit, wall, r, o, x, "room id=r2 at (20000,0) size 3000x3000");
+    expect(lawful(between)).toBe(false);
+    expect(compile(back(planToJson(between).json)).svg).not.toBe(compile(between).svg);
+    // Last, where the way back writes it: the same plan.
+    expect(lawful(plan(unit, wall, r, o, x))).toBe(true);
+  });
+
+  it("an opening written before a `walls from rooms` that derives one is `opening order`, with no `place` at all", () => {
+    const rooms = ["room id=p at (0,0) size 3000x3000", "room id=q at (3000,0) size 3000x3000"];
+    const ro = "opening id=ro on p.bottom at center width 900";
+    const open = `${WFR} { open id=o between p and q }`;
+    const before = plan(...rooms, ro, open);
+    expect(planToJson(before).dropped?.filter((d) => d.clause !== "auto id")).toEqual([
+      { clause: "opening order", count: 1, ids: ["ro"] },
+    ]);
+    // Not vacuous: `ro`, `o` comes back as `o`, `ro`.
+    expect(compile(back(planToJson(before).json)).svg).not.toBe(compile(before).svg);
+    const after = plan(...rooms, open, ro);
+    expect(said(after)).toEqual([]);
+    expect(facts(back(planToJson(after).json))).toBe(facts(after));
+    // A statement that derives no opening: its position among the openings is nothing.
+    expect(said(plan(...rooms, ro, WFR))).toEqual([]);
+    expect(facts(back(planToJson(plan(...rooms, ro, WFR)).json))).toBe(facts(plan(...rooms, ro, WFR)));
+    // In a component's body the same, named by the plan's ids.
+    const unit = `component u() {\n    ${rooms.join("\n    ")}\n    door id=d on p.top at center width 800\n    ${open}\n  }`;
+    const placed = plan(unit, "place u() as x at (0,0)", "place u() as y at (20000,0)");
+    expect(planToJson(placed).dropped?.filter((d) => d.clause !== "auto id")).toEqual([
+      { clause: "opening order", count: 2, ids: ["x.d", "y.d"] },
+    ]);
+  });
 });

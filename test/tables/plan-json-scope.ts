@@ -108,6 +108,12 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
   },
   { form: "walls from rooms", status: "round-trips", note: "`walls_from_rooms`, never the walls it derives" },
   {
+    form: "walls from rooms { open … between A and B }",
+    status: "partial",
+    dropped: ["opening order"],
+    note: "the clause, in `walls_from_rooms.open`; the way back writes the statement before the openings, so a door, window or opening written before it comes back after the opening it derives",
+  },
+  {
     form: "wall … between|around (a relational wall)",
     status: "by-result",
     note: "ADR 0028 §4: written as a wall with its resolved points",

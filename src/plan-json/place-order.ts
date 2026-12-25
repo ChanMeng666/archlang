@@ -22,8 +22,13 @@
  * caller that knows it (`planToJson`, which holds the resolved elements) passes `position`, and
  * {@link placeOrder} then says whether the printed order is that order (`exact`), one step per row.
  * The walls are no pass here: the resolver holds every instance's walls before the root's,
- * wherever the `place` is written. Nor is the root's `walls from rooms`, which the way back writes
- * before every `place`: the caller reports a `place` that stood before it (`planToJson`).
+ * wherever the `place` is written.
+ *
+ * What this module does not see, and `planToJson` checks beside it: the root's
+ * `walls from rooms`, which the way back writes before every `place`; an opening an instance's
+ * own `open between` derives, which has no row (the caller passes a document that lists it and
+ * asks for the same slots); and the order of dimensions, which `lint` reads by statement. So
+ * `exact` here is a statement about the rows it was given, not yet about the plan.
  *
  * Invariant: pure, and linear in the rows and instances it is given (one sort of each shared pass
  * when `position` is given). It charges nothing to the step meter: its input is a document already
