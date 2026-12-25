@@ -96,15 +96,21 @@ describe("repair — the no-worse law", () => {
     expect(plans.length).toBeGreaterThan(80);
     for (const { name, src } of plans) {
       expectNoWorse(name, src);
+      await yieldToEventLoop();
       const once = repair(src).source;
       expect(repair(once).source, `repair is not idempotent on "${name}"`).toBe(once);
       await yieldToEventLoop();
     }
   }, 600_000);
 
-  it("holds over generated plans", () => {
-    fc.assert(
-      fc.property(archPlan, (src) => expectNoWorse("<generated>", src)),
+  // Under coverage the 200 plans together held the event loop for 40 to 45 s: it yields after each.
+  it("holds over generated plans", async () => {
+    await settleWorkerRpc();
+    await fc.assert(
+      fc.asyncProperty(archPlan, async (src) => {
+        expectNoWorse("<generated>", src);
+        await yieldToEventLoop();
+      }),
       { numRuns: runs(200) },
     );
   }, 60_000);

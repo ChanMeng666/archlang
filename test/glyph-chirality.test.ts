@@ -27,7 +27,8 @@
 
 import { describe, expect, it } from "vitest";
 import { compile, describe as describeSource } from "../src/index.js";
-import { CANONICAL_FIXTURES, fixtureGlyph } from "../src/elements/fixtures-glyphs.js";
+import { fixtureGlyph } from "../src/elements/fixtures-glyphs.js";
+import { CANONICAL_FIXTURES } from "../src/elements/fixture-families.js";
 import { marksEqual, mirrorNode } from "../src/elements/glyph-chirality.js";
 import { defaultFootprint, fixtureSpec } from "../src/fixtures-catalog.js";
 import { DEFAULT_THEME } from "../src/theme.js";

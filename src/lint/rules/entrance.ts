@@ -24,7 +24,7 @@
  */
 
 import { type AccessEdge, EXTERIOR_NODE } from "../../analyze.js";
-import { edgeNames } from "../../analyze/door-pairs.js";
+import { edgeNames } from "../edge-names.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { capFirst } from "../../naming.js";
 import {
@@ -167,6 +167,7 @@ export const noEntrance: LintRule = {
   name: "no-entrance",
   family: "reachability",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_NO_ENTRANCE"],
   check(ctx: LintContext): Diagnostic[] {
@@ -209,6 +210,7 @@ export const exteriorDoorOntoRoof: LintRule = {
   name: "exterior-door-onto-roof",
   family: "reachability",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_EXTERIOR_DOOR_ONTO_ROOF"],
   check(ctx: LintContext): Diagnostic[] {

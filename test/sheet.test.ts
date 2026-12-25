@@ -41,7 +41,6 @@ import {
   PAPER_ORIENTATIONS,
   PAPER_SIZES,
   paperMm,
-  resolveSheetSpec,
   scaleDenominator,
   SHEET_MM,
   NOTHING_BEYOND,
@@ -49,6 +48,7 @@ import {
   tableRowOverrun,
   usablePlanMm,
 } from "../src/sheet.js";
+import { resolveSheetSpec } from "../src/sheet-spec.js";
 import type { DrawnExtent } from "../src/sheet.js";
 import { sheetText } from "../src/sheet-text.js";
 import { EXTERIOR_CELL_STEPS, exteriorDoorCells, exteriorDoorCellSteps, openingRows } from "../src/opening-schedule.js";

@@ -131,7 +131,7 @@ pre-JS h1 and lede; the shared-plan attribution strip; `/s/<id>` and its PNG pre
     "mistake → receipt" is one click.
 - **PS-D5 · Performance is a feature.**
   - The first drawing is pre-rendered in the HTML.
-  - The compiler loads after first paint. The editor, panels, three.js and jsPDF load on demand.
+  - The compiler loads after first paint. The editor, panels, three.js and the PDF writer (pdfkit) load on demand.
   - Budgets: the drawing is visible with JS off; startup JS without the compiler and editor is
     ≤ 60 KB gzip; no 3D and no CodeMirror in the startup chunks.
 - **PS-D6 · Docs: a showroom on top, the full reference underneath.**

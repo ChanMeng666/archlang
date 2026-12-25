@@ -12,7 +12,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ERROR_CATALOG } from "../src/error-catalog.js";
-import { fmtPermyriad } from "../src/num-format.js";
+import { fmtPermyriad } from "../src/num-format-exact.js";
 import { fmtRatio, meanPermyriad, ramp, roundHalfUp } from "../src/taste/arith.js";
 import { TASTE_CRITERIA } from "../src/taste/criteria.js";
 import {

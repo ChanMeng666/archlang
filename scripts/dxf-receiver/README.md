@@ -102,3 +102,11 @@ import. Record each import path and SHA-256 in `dependencies`, the chosen level,
 options. Recreate that resolution environment, compile again and export the selected original
 page with the agreed options. Keep the source for later edits to wall relationships, room intent
 and automatic dimensions. A handle in one DXF cannot restore those relationships.
+
+## After a change
+
+Two more checks use a two-storey drawing, [two-storey.arch](two-storey.arch):
+
+- [One door made wider](DOOR-CHANGE.md): the receiver checks from files that only that door changed.
+- [One window made wider](WINDOW-VIEWS.md): the same window measured in the plan, the elevation and
+  the schedule.

@@ -11,7 +11,7 @@ ASCII or Plan JSON. The local server can also return PNG with its optional rende
 <SimDemo which="chat" />
 
 The MCP `compile` tool does not return DXF or PDF. Open the plan with `link` and choose DXF or PDF
-from the [playground](https://playground.archlang.uk) download menu. The PDF embeds a raster image.
+from the [playground](https://playground.archlang.uk) download menu. The PDF is vector, made in your browser. A plan with Chinese, Japanese or Korean text is saved as a picture there; the CLI writes it as vector.
 The hosted server's `link` also returns `dxf.url`, a link that downloads the plan as a DXF file, one
 file a storey. That link carries the plan in its path, so opening it sends the plan to
 `mcp.archlang.uk` ([privacy](/privacy#the-hosted-mcp-endpoint)). The local server returns no such link.

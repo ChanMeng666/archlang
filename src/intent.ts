@@ -45,8 +45,8 @@ import { NULL_WORLD, type World } from "./world.js";
 import { DEFAULT_TOL, pointInRoomBox, rectOf, roomBox } from "./analyze/rooms.js";
 import { canonicalFixture } from "./elements/fixture-families.js";
 import type { ResolvedPlan, RFurniture, RRoom } from "./ir/types.js";
-import { type CompassLetter, type SiteFacts, type SymbolicFacing } from "./site.js";
-import { SYMBOLIC_FACINGS } from "./site.js";
+import type { CompassLetter, SiteFacts, SymbolicFacing } from "./site.js";
+import { SYMBOLIC_FACINGS } from "./symbolic-facing.js";
 import { maxOf, minOf, pushAll } from "./many.js";
 
 /** Bump when predicate kinds or their *corpus judgments* change (pinned by a test).

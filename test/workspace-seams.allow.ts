@@ -56,6 +56,11 @@ export const ALLOW: readonly Seam[] = [
   },
   {
     file: "playground/tsconfig.json",
+    specifier: "paths archlang/pdf-path",
+    why: "types for the PDF door's build entry come from src/: the build emits no declaration for dist/pdf-path.js (backlog U.18)",
+  },
+  {
+    file: "playground/tsconfig.json",
     specifier: "paths @chanmeng666/archlang-3d",
     why: "mirrors the Vite alias: archlang-3d is read from source, its published exports name a dist/ that may not be built",
   },
@@ -93,6 +98,11 @@ export const ALLOW: readonly Seam[] = [
     file: "playground/vite.config.js",
     specifier: "alias archlang/describe-path",
     why: "the describe door reads describeWithoutClearHeights from its build entry (dist/describe-path.js), which dist/index.js does not export, so the embed page loads none of describe() (card RM9.285); listed before the bare name (prefix match)",
+  },
+  {
+    file: "playground/vite.config.js",
+    specifier: "alias archlang/pdf-path",
+    why: "Download PDF reads toPdf from its build entry (dist/pdf-path.js), so the exporter is a chunk of its own that only a PDF download loads (backlog U.18); listed before the bare name (prefix match)",
   },
   {
     file: "playground/vite.config.js",
@@ -320,6 +330,11 @@ export const ALLOW: readonly Seam[] = [
     file: "vitest.config.ts",
     specifier: "alias archlang/describe-path",
     why: "the playground's describe door imports its build entry by name; to src/describe-path.ts, listed before the bare name (prefix match)",
+  },
+  {
+    file: "vitest.config.ts",
+    specifier: "alias archlang/pdf-path",
+    why: "the playground's PDF door imports its build entry by name; to src/pdf-path.ts, listed before the bare name (prefix match)",
   },
   {
     file: "vitest.config.ts",

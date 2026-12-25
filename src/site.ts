@@ -35,6 +35,7 @@ import { wallFaceProbes } from "./geometry.js";
 import type { RWindow } from "./ir.js";
 import { actOnLetter, D4_HALF_TURN, LETTERS_CW, toCompass as d4ToCompass } from "./algebra/d4.js";
 import { pure } from "./pure.js";
+import type { SYMBOLIC_FACINGS } from "./symbolic-facing.js";
 export { PROPERTY_LAYER, siteBoundaryNodes } from "./site-boundary.js";
 
 /** A TRUE compass facing, the spelling every machine surface uses. */
@@ -130,17 +131,7 @@ export interface SiteLotFacts {
   lot_bbox: { x: number; y: number; w: number; h: number };
 }
 
-/** The derived names an intent may assert INSTEAD of a bare letter, in schema order.
- *  Every one of them resolves through {@link SiteFacts}, so this list is exactly the
- *  {@link SiteFacts} keys that hold a letter. */
-export const SYMBOLIC_FACINGS = ["street", "back", "equator_side", "sunrise_side", "sunset_side"] as const;
-
 export type SymbolicFacing = (typeof SYMBOLIC_FACINGS)[number];
-
-/** Resolve a symbolic facing to the letter this plan's site gives it. */
-export function resolveSymbolicFacing(name: SymbolicFacing, facts: SiteFacts): CompassLetter {
-  return facts[name];
-}
 
 // ---------------------------------------------------------------------------
 // page → compass. ONE implementation, shared by describe() and the lint rules.

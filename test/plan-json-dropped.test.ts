@@ -36,6 +36,8 @@ const ONE_LINE: Array<[Exclude<PlanJsonDroppedClause, "keep" | "level" | "datum"
   ["poche hatch", "wall id=h exterior thickness 200 material poche scale 2 { (0,4000) (4000,4000) }"],
   // BW15.4: an annotation the document has no field for.
   ["wall retaining", "wall id=k garden thickness 250 retaining left { (0,4000) (4000,4000) }"],
+  // RM9.63: the same, for the `load_bearing` annotation.
+  ["wall load_bearing", "wall id=k garden thickness 250 load_bearing { (0,4000) (4000,4000) }"],
   // RM3.1c: two walls of one category pass the point; the document's `wall garden` finds the first.
   [
     "opening host",

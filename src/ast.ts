@@ -23,7 +23,7 @@ import type { Expr } from "./expr.js";
 import type { PaperSpec } from "./sheet.js";
 import type { SheetTextEntry } from "./sheet-text.js";
 import type { Theme } from "./theme.js";
-import { TITLE_FIELDS } from "./grammar/tokens.js";
+import type { REPEATED_SETTING_SLOTS } from "./setting-slots.js";
 
 export interface Point {
   x: number;
@@ -139,6 +139,13 @@ export interface WallNode extends NodeBase {
    * side (`E_RETAINING_SIDE` otherwise, and on a `between`/`around` wall).
    */
   retaining?: { side: RetainingSide; span: Span };
+  /**
+   * `load_bearing` (RM9.63): the author's annotation that this wall is load-bearing, written once
+   * between the head clauses. An annotation only, not a structural check: the compiler
+   * infers nothing from it, and `describe()` and `lint()` never read it. The wall draws a core band,
+   * the legend gains a row, and a DXF files it on its own layer on request. Absent unless written.
+   */
+  loadBearing?: true;
   /** Whether the polyline closes back to its first vertex. */
   closed: boolean;
   /**
@@ -363,6 +370,19 @@ export interface FloorBoards {
   originSpan?: Span;
 }
 
+/** The four edges of a rectangular room, in the order its `faces` clauses and reports name them. */
+export const ROOM_EDGES = Object.freeze(["left", "right", "top", "bottom"] as const);
+export type RoomEdge = (typeof ROOM_EDGES)[number];
+/** The two classes `walls from rooms` derives, which a `clear` room's `faces` clause names. */
+export const ROOM_FACE_CLASSES = Object.freeze(["partition", "exterior"] as const);
+export type RoomFaceClass = (typeof ROOM_FACE_CLASSES)[number];
+/** One `faces <edge> <class>` clause of a `clear` room; `span` covers it from its keyword. */
+export interface RoomFace {
+  edge: RoomEdge;
+  as: RoomFaceClass;
+  span: Span;
+}
+
 export interface RoomNode extends NodeBase {
   kind: "room";
   /** `floor tile`: a hatch over the room's floor. A drawing fact. */
@@ -397,6 +417,17 @@ export interface RoomNode extends NodeBase {
   size?: { w: Expr; h: Expr };
   /** The written `size`, for `W_GRID_SNAPPED` and `W_LENGTH_IN_METRES` (RM1.4). No semantics. */
   sizeSpan?: Span;
+  /**
+   * `clear <W>x<D>` in place of `size` (ADR 0039): the room's clear width and depth, face to
+   * face, as a tape reads them. Input only: the resolver adds half of each edge's wall and from
+   * there the room is the one `size` would have written. Absent unless written.
+   */
+  clear?: { w: Expr; h: Expr };
+  /** The written `clear` value, for its diagnostics. */
+  clearSpan?: Span;
+  /** `faces <edge> partition|exterior` clauses, in source order: the class a `clear` room takes
+   *  an edge's wall to be, where the default is wrong. Absent unless written. */
+  faces?: RoomFace[];
   /** Label as a string-interpolation template, evaluated at resolve. */
   label?: Expr;
   /** Explicit label/area anchor (`label "…" at (x,y)`) — for a concave polygon whose
@@ -1797,30 +1828,6 @@ export type Hemisphere = (typeof HEMISPHERES)[number];
 export const SITE_FIELDS = Object.freeze(["street", "hemisphere", "boundary", "ground", "datum", "terrain"] as const);
 export type SiteField = (typeof SITE_FIELDS)[number];
 
-/**
- * The settings a plan writes once, where a second statement silently overrides the first (last
- * wins): each one a second time is `W_SETTING_REPEATED` (RM-D145), spanned on the later statement
- * with the earlier one `related`. The plan-level statements by the words that start them, then every
- * field of one `site { … }` block and of one `title { … }` block (`TITLE_FIELDS`,
- * `src/grammar/tokens.ts`). What repeats legitimately (lists that append, flags that only turn on,
- * keyed maps that merge) or is refused already is not here; `test/tables/setting-repeats.ts` says
- * which, and `test/setting-repeated.test.ts` checks this list against the parser's own words.
- */
-export const REPEATED_SETTING_SLOTS = Object.freeze([
-  "units",
-  "grid",
-  "paper",
-  "scale",
-  "height",
-  "datum level",
-  "north",
-  "dims auto",
-  "title",
-  "theme",
-  "theme from",
-  ...SITE_FIELDS.map((f) => `site … ${f}` as const),
-  ...TITLE_FIELDS.map((f) => `title … ${f}` as const),
-] as const);
 export type RepeatedSettingSlot = (typeof REPEATED_SETTING_SLOTS)[number];
 
 /**

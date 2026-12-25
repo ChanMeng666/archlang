@@ -108,6 +108,7 @@ suite("expected at each kind of failure", () => {
     expect(expectedOf(plan("roof 300"))).toEqual(["overhang", "polygon"]);
     expect(expectedOf(plan("wall exterior thickness 200 (0,0)"))).toEqual([
       "{",
+      "load_bearing",
       "material",
       "height",
       "status",

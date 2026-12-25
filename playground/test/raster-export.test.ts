@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MAX_RASTER_EDGE, paperSizeMm, rasterSize } from "../src/raster-export.js";
+import { PDF_PICTURE_NOTE, paperSizeMm, picturePageSize } from "../src/picture-pdf.js";
+import { MAX_RASTER_EDGE, rasterSize } from "../src/raster-export.js";
 
 const svgWith = (vb: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}"><g/></svg>`;
 
@@ -91,5 +92,24 @@ describe("paperSizeMm", () => {
   it("gives a plan with no paper no physical size", () => {
     expect(paperSizeMm(svgWith("0 0 400 300"))).toBeNull();
     expect(paperSizeMm(`<svg width="800" height="600"><rect width="9mm" height="9mm"/></svg>`)).toBeNull();
+  });
+});
+
+describe("a PDF that is a picture", () => {
+  it("is the sheet's size in points when the plan has a sheet, so its scale holds", () => {
+    const page = picturePageSize({ width: 420, height: 297 }, { width: 4000, height: 2829 });
+    // A3: 420 × 297 mm is 1190.55 × 841.89 pt.
+    expect([page.width, page.height].map((n) => n.toFixed(2))).toEqual(["1190.55", "841.89"]);
+  });
+
+  it("is the picture's own size when the plan has none", () => {
+    expect(picturePageSize(null, { width: 1600, height: 1200 })).toEqual({ width: 1600, height: 1200 });
+  });
+
+  it("says in the status what was saved and where vector text is, and names no install command", () => {
+    expect(PDF_PICTURE_NOTE).toMatch(/^PDF saved as a picture/);
+    expect(PDF_PICTURE_NOTE).toMatch(/SVG/);
+    expect(PDF_PICTURE_NOTE).toMatch(/command line/);
+    expect(PDF_PICTURE_NOTE).not.toMatch(/npm/);
   });
 });

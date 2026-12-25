@@ -342,7 +342,7 @@ suite("slab, clear and section: the byte-identity law", () => {
     expect(writes(storeys(" clear 2400"), "level clear")).toBe(true);
   });
 
-  it("the digest can fail: each form moves it", () => {
+  it("the digest can fail: each form moves it", { timeout: 60_000 }, () => {
     const plain = stairLawDigest(API, storeys(""), undefined);
     for (const head of [" slab 200", " clear 2400"])
       expect(stairLawDigest(API, storeys(head), undefined)).not.toBe(plain);

@@ -7,7 +7,8 @@
  * It first refuses, in under a second and before anything runs, what used to cost a whole run: a tool that is
  * not the version `package-lock.json` pins (`wrongTools`), a new file `git add` has not seen (`unseenFiles`), and a `docs:build` already using `dist/` (`scripts/dist-lock.mjs`).
  * It also measures each changed page that has a size cap (`scripts/byte-caps.mjs`): one over it is refused, the
- * others are printed with what is left. A `dist/` built from another `src/` is named before the typechecks that read it, and again when one fails.
+ * others are printed with what is left. An added line the nightly secret scan is likely to take for a key is named, with what
+ * to do, and fails nothing (`scripts/digest-rows.mjs`). A `dist/` built from another `src/` is named before the typechecks that read it, and again when one fails.
  *
  * What it runs, all on the files this branch changed (against the merge base with origin/main,
  * plus uncommitted and untracked files), the cheap checks first:
@@ -19,6 +20,8 @@
  *      whichever the changes need, and `typecheck` in each changed workspace. The last two resolve the
  *      core through `dist/`: without it the gate stops at once and says to run `npm run build` (it never
  *      builds by itself).
+ *      When a file under `src/` changed, the offline golden gate too (`npm run eval:ci`, about 3 s, no network,
+ *      nothing written): a new lint rule moves a golden's warning count, which no test here reads (RM9.591).
  *   4. The tests, in up to three vitest runs: the cheap whole-tree and text guards; the test files this branch
  *      itself changed, all of them whatever `--max` is; then the rest. When the branch merges another one that
  *      is not in the base (a train head), the files that branch brought are not its own, and the plan names the
@@ -47,6 +50,8 @@
  *      rules above left out (`handTests`; within 60 recorded seconds, and besides them each changed module's nearest
  *      named test and up to 15 seconds of those its name starts). The ones that do not fit are named at the end.
  *      All of it is in `scripts/gate-select.mjs`.
+ *      Then a test file the branch changed fails the gate when one of its tests took over 1.5 s under
+ *      vitest's default limit, as that one passes the limit on Windows (`scripts/slow-tests-reporter.mjs`, RM9.591).
  * Every step runs whatever the ones before it did, and the end names each that failed: a moved pin in the first
  * test run no longer hides the related tests in the last (RM9.573). The exit code is the first failing step's.
  *
@@ -68,6 +73,8 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { biomeSteps } from "./biome-steps.mjs";
 import { capLine, capsOf } from "./byte-caps.mjs";
+import { branchDigestRows, digestRowReport } from "./digest-rows.mjs";
+import { slowTestsReport } from "./slow-tests-reporter.mjs";
 import { distNote, distState } from "./dist-fresh.mjs";
 import { holdDist } from "./dist-lock.mjs";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeSync } from "node:fs";
@@ -263,6 +270,9 @@ try {
   console.error(`check:quick: cannot find a merge base with ${BASE}; pass --base <ref>.`);
   process.exit(2);
 }
+// The added lines the nightly secret scan is likely to take for a key: said first, and again as the last thing before the end.
+const digestReport = digestRowReport(branchDigestRows(ROOT, mergeBase));
+if (digestReport !== undefined) console.error(`${digestReport}\n`);
 const changed = [
   ...new Set([
     ...lines(git("diff", "--name-only", "--diff-filter=d", mergeBase)),
@@ -376,6 +386,18 @@ for (const ws of WORKSPACES) {
   }
 }
 
+const srcCodeChanged = codeChanged.some((f) => f.startsWith("src/"));
+if (srcCodeChanged) {
+  steps.push({
+    name: "eval:ci (the offline golden gate)",
+    cmd: "npm",
+    args: ["run", "-s", "eval:ci", "--", "--no-write"],
+    onFail:
+      "Find the warning that moved in each golden it names. Right: change that golden's number in `eval/judge-fixture.json` " +
+      "and say why. A false alarm: fix the rule, never the number.",
+  });
+}
+
 let cutNote = "";
 let unrunNote = "";
 const guardNotes = [];
@@ -436,12 +458,13 @@ if (!flag("--no-tests")) {
     ["the rest", picked.filter((f) => !early.has(f))],
   ]) {
     if (list.length === 0) continue;
-    steps.push(vitestStep(what, list));
+    const step = vitestStep(what, list);
+    step.args.push("--reporter=default", "--reporter=./scripts/slow-tests-reporter.mjs");
+    steps.push({ ...step, slowTests: true });
   }
 }
 
 // The 64-hex digest pins the corpus-pin budget leaves to CI (card TR12): optional, as it takes minutes.
-const srcCodeChanged = changed.some((f) => f.startsWith("src/") && CODE.test(f));
 if (flag("--digests")) {
   steps.push({
     name: "digest:preview (the 64-hex digest pins of the core and 3D tests, no vitest)",
@@ -513,17 +536,35 @@ if (behind !== undefined) console.error(`\n! check:quick: ${behind}`);
 const dist = lockDist();
 const started = Date.now();
 const failed = [];
+const slowDir = mkdtempSync(join(tmpdir(), "check-quick-slow-"));
+const slowOut = join(slowDir, "slow.json");
+const slow = [];
 for (const s of steps) {
   const t0 = Date.now();
   console.log(`\n▶ ${s.name}`);
-  const status = await runStep(dist, s);
+  const status = await runStep(dist, s.slowTests ? { ...s, env: { ...s.env, SLOW_TESTS_OUT: slowOut } } : s);
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
   if (status === 0) console.log(`✓ ${s.name} (${secs}s)`);
   else {
     failed.push({ name: s.name, status, why: s.onFail ?? (s.needsBuild ? behind : undefined) });
     console.error(`\n✗ ${s.name} failed (${secs}s); the steps after it still run`);
   }
+  if (!s.slowTests) continue;
+  try {
+    slow.push(...JSON.parse(readFileSync(slowOut, "utf8")).filter((r) => mine.includes(r.file)));
+  } catch {
+    // Said for a red run too: its slow tests were not checked either. A run that failed keeps its own exit code.
+    failed.push({
+      name: `slow tests of ${s.name}`,
+      status: 1,
+      why: "vitest left no report of its slow tests, so none was checked; its output above may say why",
+    });
+  }
+  rmSync(slowOut, { force: true });
 }
+rmSync(slowDir, { recursive: true, force: true });
+if (slow.length > 0)
+  failed.push({ name: "slow tests with no limit of their own", status: 1, why: slowTestsReport(slow) });
 const took = `${((Date.now() - started) / 1000).toFixed(1)}s`;
 if (unrunNote) console.log(`\n${unrunNote}`);
 if (failed.length > 0) {
@@ -536,3 +577,4 @@ if (failed.length > 0) {
 console.log(
   `\n✓ check:quick passed in ${took}.` + `${cutNote ? ` Note: ${cutNote}.` : ""} Push; GitHub CI is the full gate.`,
 );
+if (digestReport !== undefined) console.error(`\n! ${digestReport}`);

@@ -70,7 +70,7 @@ import { arcFromPrimitive } from "../geometry/arc-primitive.js";
 import { roofLine } from "../elements/roof.js";
 import { standingRoof } from "../elements/standing-roof.js";
 import { primBBox, wallQuads } from "../label-placement.js";
-import { drawnUnderlay } from "../scene-build.js";
+import { drawnUnderlay } from "../scene-drawn.js";
 import { boxesMeet, symbolExtent, textBox, type Box } from "../text-layout.js";
 import { dashedPattern } from "../elements/glyph-lib.js";
 import { GridIndex, cellsFilled } from "../geometry/grid-index.js";

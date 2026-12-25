@@ -15,7 +15,6 @@
  */
 
 import { MAX_EVAL_STEPS, type StepSite, withStepMeter } from "../expr.js";
-import { RING_READS_PER_STEP } from "../geometry/polygon.js";
 
 /**
  * The most evaluator steps one `lint()` run's rules may spend over all the storeys of a plan.
@@ -97,12 +96,6 @@ export function storeyAllowance(plan: PlanSteps | undefined): StoreyAllowance {
  * judged even after the storeys below spent the plan's total, as they were before those pairs were counted.
  */
 export const FREE_PAIR_STEPS = 1000;
-
-/** The steps one reported overlap costs: a diagnostic is made and kept, where a pair apart is one comparison. */
-export const PAIR_WARNING_STEPS = 20;
-
-/** The steps `reads` plain comparisons cost: 14 to a step, as the ring reads are charged. */
-export const pairReads = (reads: number): number => Math.ceil(reads / RING_READS_PER_STEP);
 
 /**
  * {@link storeyAllowance} for the pair-by-pair loops of the furniture rules (card RM9.470), past the first

@@ -46,7 +46,8 @@ import {
 import { connectorFacePath } from "../../analyze/connector-checks.js";
 import { roomsAdjacent } from "../../analyze/room-kinds.js";
 import { wetRoomsOnlyViaBedroom } from "../../analyze/fixture-clearance.js";
-import { edgeConnector, edgeNames } from "../../analyze/door-pairs.js";
+import { edgeConnector } from "../../analyze/door-pairs.js";
+import { edgeNames } from "../edge-names.js";
 import { connectorsById } from "./circulation-facts.js";
 import { type EntranceWay, entranceInputs, entranceWays, hinged } from "../../analyze/entrance.js";
 import type { Digraph } from "../../algebra/paths.js";
@@ -499,6 +500,7 @@ export const roomViaPrivate: LintRule = {
   name: "room-via-private",
   family: "privacy",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_ROOM_VIA_PRIVATE"],
   check(ctx: LintContext): Diagnostic[] {
@@ -651,6 +653,7 @@ export const wetRoomDoor: LintRule = {
   name: "wet-room-door",
   family: "privacy",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_WET_ROOM_DOOR"],
   readsFurniture: "wet-door",
@@ -947,6 +950,7 @@ export const entranceIntoPrivate: LintRule = {
   name: "entrance-into-private",
   family: "privacy",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_ENTRANCE_INTO_PRIVATE"],
   check(ctx: LintContext): Diagnostic[] {
@@ -1136,6 +1140,7 @@ export const corridorDrawnInside: LintRule = {
   name: "corridor-drawn-inside",
   family: "privacy",
   layer: "validity",
+  category: "pedantic",
   stage: "openings",
   codes: ["W_CORRIDOR_DRAWN_INSIDE"],
   check(ctx: LintContext): Diagnostic[] {

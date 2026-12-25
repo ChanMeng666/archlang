@@ -2,7 +2,7 @@
 
 import fc from "fast-check";
 import { describe as suite, expect, it } from "vitest";
-import { titleValueFits } from "../src/chrome-layout.js";
+import { titleValueFits } from "../src/title-fit.js";
 import { escapeStr } from "../src/expr-source.js";
 import { fittedProject } from "../src/finish.js";
 import {

@@ -45,6 +45,7 @@ import type { Point } from "./ast.js";
 import { facetsOf } from "./elements/facets.js";
 import { boardsFieldsUsed, boardsLegendFields, floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { attachSceneWalls, lowerWallSet } from "./wall-lowering.js";
+import { coreBandNodes } from "./elements/wall-core-band.js";
 import { soilBandNodes } from "./elements/wall-soil-band.js";
 import { openBoundaryIds } from "./opening-junctions.js";
 import type { FacadeOpening, Side, SideGeom } from "./facade.js";
@@ -116,7 +117,7 @@ import {
 import { openingRows, openingTagNodes } from "./opening-schedule.js";
 import type { StoreyArrivals } from "./analyze/building-arrivals.js";
 import type { CirculationWalks } from "./overlays/circulation.js";
-import { captionForPlan } from "./describe/caption.js";
+import { captionForPlan, type Spoken } from "./describe/caption.js";
 import type { RoomBox } from "./analyze.js";
 import { pointInRoomBox, roomBox } from "./analyze.js";
 import { stampNeedsBasis } from "./room-stamp.js";
@@ -138,10 +139,7 @@ function planBounds(ir: ResolvedPlan, lotLine: readonly Point[] | undefined, reg
 }
 
 /** What {@link isUnderlayPiece} elements draw, by primitive. */
-const underlaid = new WeakSet<ScenePrim>();
-/** Whether `prim` was drawn by an {@link isUnderlay} fixture: a rug, which a label may stand on as a sofa does. */
-export const drawnUnderlay = (prim: ScenePrim): boolean => underlaid.has(prim);
-
+export const underlaid = new WeakSet<ScenePrim>();
 const isUnderlayPiece = (el: ResolvedPlan["elements"][number]): boolean =>
   el.kind === "furniture" && isUnderlay((el as RFurniture).category);
 
@@ -270,9 +268,7 @@ export interface DrawnAutoDims {
 }
 
 /** Exact floor shapes already collected by drawScene. Kept beside the original Scene. */
-const AREA_ROOMS = new WeakMap<Scene, readonly RRoom[]>();
-export const areaRooms = (scene: Scene): readonly RRoom[] | undefined => AREA_ROOMS.get(scene);
-
+export const AREA_ROOMS = new WeakMap<Scene, readonly RRoom[]>();
 /** {@link DrawnAutoDims} beside the Scene that drew them: data kept off the Scene, so its bytes are unchanged. */
 export const DRAWN_AUTO_DIMS = new WeakMap<object, DrawnAutoDims>();
 
@@ -1308,6 +1304,10 @@ export function drawScene(
   caption?: string,
   /** What draws the circulation overlay; without it `overlays: ["circulation"]` draws nothing. */
   walks?: CirculationWalks,
+  /** The words an accessible drawing is read aloud in (`src/describe/spoken.ts`), handed in by
+   *  `compile()` and the public `toScene`; absent, the caption keeps its ids and no `dims auto`
+   *  figure is named. */
+  spoken?: Spoken,
 ): Scene {
   // The storey as drawn (B3a): every wall, a `status demolish` one included, which is lowered in
   // a call of its own and drawn dashed (B3b). What the sheet MEASURES (the room schedule's net
@@ -1565,6 +1565,12 @@ export function drawScene(
   const hatches = hatchesUsed(hatched, ground, floors, wallInk);
   // `floor boards` fields: their patterns are laid in plan mm, apart from `hatches`.
   const boardFields = boardsFieldsUsed(ir.elements.filter((e): e is RRoom => e.kind === "room"));
+  // A demolished `load_bearing` wall's band (RM9.63) is its core alone, drawn before every wall: under
+  // the standing walls' fills, so it never reads as a mark on a wall that stands on the same line.
+  // Ahead of the dashed outline and on a layer of its own because the SVG groups a pass by layer in
+  // order of first appearance: after the outline it would be one group painted over all the walls.
+  const demolishedBand = coreBandNodes(demolished, ctxFor("wall"), work, true);
+  for (const pushed of demolishedBand) nodes.push(pushed);
   for (const pushed of lowerWallSet(demolished, [], ctxFor("wall"), "dashed", work)) {
     nodes.push({ ...pushed, layer: "wallFill" });
   }
@@ -1574,6 +1580,11 @@ export function drawScene(
   // in the legend's: the band has no legend row (RM-D205).
   const retaining = ir.walls.filter((w) => w.retaining !== undefined && w.status !== "demolish");
   for (const w of retaining) for (const pushed of soilBandNodes(w, ctxFor("wall"), work)) nodes.push(pushed);
+  // The `load_bearing` walls' core band (RM9.63) over every standing wall's fill and face: an
+  // annotation's mark, which no measurement reads. The same walls and cuts as the faces above. A
+  // plan with none pushes nothing.
+  const coreBands = [...demolishedBand, ...coreBandNodes(standing, ctxFor("wall"), work)];
+  for (const pushed of coreBands.slice(demolishedBand.length)) nodes.push(pushed);
   const sceneHatches = retaining.length > 0 ? hatchesUsed(hatched, [...ground, "soil"], floors, wallInk) : hatches;
 
   // `dims auto …` — synthesize dimension strings (presentation only; never touches
@@ -1734,8 +1745,11 @@ export function drawScene(
             fresh,
             legendAll,
             boardsLegendFields(ir.elements.filter((e): e is RRoom => e.kind === "room")),
+            coreBands.length > 0,
           ).map((e) =>
-            (e.kind === "demolished" || e.kind === "new") && wallPen !== undefined && wallPen !== theme.wallStroke
+            (e.kind === "demolished" || e.kind === "new" || e.kind === "load_bearing") &&
+            wallPen !== undefined &&
+            wallPen !== theme.wallStroke
               ? { ...e, pen: wallPen }
               : e,
           ),
@@ -1864,6 +1878,12 @@ export function drawScene(
     for (const pushed of walks.nodes(plan, theme, sizes, arrivals)) nodes.push(pushed);
   }
 
+  // Annotate only: the figure of each `dims auto` dimension carries what it says in words (backlog
+  // A.1). It belongs to no element, so nothing above named it. Read after every pass that moves
+  // or redraws those nodes, on the ranges `attachSceneParts` reads; a node is replaced, never
+  // written to, and each is visited once, so this adds no more work than the nodes it reads.
+  if (opts.annotate) spoken?.dims(nodes, autoDims);
+
   const scene: Scene = {
     width: sheet ? sheet.page.w : content.w,
     height: sheet ? sheet.page.h : content.h,
@@ -1887,10 +1907,10 @@ export function drawScene(
     // Opt-in accessibility metadata (ADR 0007 pattern): carry the accessible
     // <title>/<desc> text onto the Scene only when asked, so the SVG backend can emit
     // them. An explicit `accTitle`/`accDescr` (plan-level keywords) overrides the
-    // derived pair — the plan name for the title, the deterministic describe() caption
-    // for the desc. Off by default → the Scene is byte-identical. Never read by geometry.
+    // derived pair — the plan name for the title, and for the desc describe()'s caption with
+    // its ids said in words (`captionForPlan`). Off by default → the Scene is byte-identical. Never read by geometry.
     ...(opts.accessible
-      ? { name: ir.accTitle ?? ir.name, caption: ir.accDescr ?? caption ?? captionForPlan(plan) }
+      ? { name: ir.accTitle ?? ir.name, caption: ir.accDescr ?? caption ?? captionForPlan(plan, spoken) }
       : {}),
   };
   // Export metadata for the DXF wall-layer split (`Scene.walls`): the walls each lowering call

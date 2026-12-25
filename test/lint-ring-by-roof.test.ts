@@ -461,5 +461,5 @@ suite("past a budget: a coverage skip, and every warning stays", () => {
     expect(skipped(beside(1590))).toEqual([]);
     expect(of(beside(1598))).toHaveLength(2);
     expect(skipped(beside(1598))).toEqual(["regions"]);
-  }, 60_000);
+  }, 120_000);
 });

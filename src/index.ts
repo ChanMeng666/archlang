@@ -121,7 +121,8 @@ export {
   REL_ALIGN_CENTERS,
   REL_DIRS,
   REL_DIR_AXIS,
-  REPEATED_SETTING_SLOTS,
+  ROOM_EDGES,
+  ROOM_FACE_CLASSES,
   ROUTE_KINDS,
   SCHEDULE_SUBJECTS,
   SITE_FIELDS,
@@ -131,6 +132,7 @@ export {
   VERTICAL_DIRS,
   relAlignCounterpart,
 } from "./ast.js";
+export { REPEATED_SETTING_SLOTS } from "./setting-slots.js";
 // Source formatter: pure text→text, comment-preserving, idempotent. `formatChecked` also says
 // whether it refused a source that does not parse, with the parse diagnostics.
 export { format, formatChecked } from "./format.js";
@@ -203,14 +205,13 @@ export { DESCRIBE_FACTS, MAX_WASTE_PCT } from "./describe.js";
 export { takeoffCsv, takeoffSummary } from "./analyze/takeoff.js";
 // An instance's rigid map as one canonical D4 value: `mirror y` and `rotate 180 mirror x`
 // describe differently (the summary echoes the spelling) and compare equal here.
-export { instanceTransform } from "./describe.js";
+export { instanceTransform } from "./describe/instance-transform.js";
 export type { D4, QuarterTurn } from "./algebra/d4.js";
 // The vertical datum layer: the six drafting defaults, the elevation rule and the
 // range predicates. Exported because a consumer reading `describe().heights` — or writing
 // Plan JSON — needs the same numbers the compiler uses, and a retyped copy of a language
 // fact is exactly the drift `check:drift` cannot see. Nothing here draws.
 export {
-  CASED_OPENING_HEAD,
   DOOR_HEAD,
   elevationOf,
   isDrawableHeight,
@@ -221,6 +222,7 @@ export {
   WINDOW_HEAD,
   WINDOW_SILL,
 } from "./datum.js";
+export { CASED_OPENING_HEAD } from "./datum-heads.js";
 export type {
   SceneSummary,
   KeepSummary,
@@ -531,8 +533,8 @@ export { LINT_CODE_LAYERS } from "./lint.js";
 export type { LintLayer } from "./lint.js";
 // The authoring stages (PS7.1): brief → rooms → walls → openings → fixtures → drafting; each
 // finding's stage, and `validate --stage`'s view (`atStage`). Pure; `lint()` never reads them.
-export { LINT_CODE_STAGES } from "./lint.js";
-export type { LintStage } from "./lint.js";
+export { LINT_CATEGORIES, LINT_CATEGORY_MEANINGS, LINT_CODE_CATEGORIES, LINT_CODE_STAGES } from "./lint.js";
+export type { LintCategory, LintStage } from "./lint.js";
 export {
   AUTHORING_STAGES,
   atStage,
@@ -623,6 +625,7 @@ export {
   completion,
   definition,
   rename,
+  renameOutcome,
   signatureHelp,
   codeActions,
   refactorActions,
@@ -636,6 +639,7 @@ export type {
   SignatureResult,
   CodeAction,
   RefactorAction,
+  RenameOutcome,
 } from "./lsp.js";
 // Topology suggestions: advisory, never-applied `.arch` statements that
 // would resolve a room-unreachable / bedroom-no-window fault (`arch suggest`).
@@ -746,11 +750,10 @@ export {
   FACINGS,
   oppositeLetter,
   planCenterOfRooms,
-  resolveSymbolicFacing,
-  SYMBOLIC_FACINGS,
   toCompass,
   windowFacingPage,
 } from "./site.js";
+export { SYMBOLIC_FACINGS, resolveSymbolicFacing } from "./symbolic-facing.js";
 export type { CompassLetter, SiteFacts, SiteLotFacts, SymbolicFacing } from "./site.js";
 export type {
   CadPart,
@@ -785,21 +788,22 @@ export {
   PAPER_ORIENTATIONS,
   PAPER_SIZES,
   paperMm,
-  resolveSheetSpec,
   scaleDenominator,
   SHEET_MM,
   sizesFromPaper,
   usablePlanMm,
 } from "./sheet.js";
+export { resolveSheetSpec } from "./sheet-spec.js";
 export type { PaperOrientation, PaperSize, PaperSpec, ResolvedSheet, SheetFitInput } from "./sheet.js";
 // Sheet tables: the `schedule rooms` room schedule and the `legend` derived from
 // the plan's hatches + fixture symbols. Exposed so a tool can render or audit the same
 // rows the drawing prints (`describe().schedule` is the schedule half as data).
-export { roomSchedule } from "./analyze.js";
+export { roomSchedule } from "./analyze/room-schedule.js";
 export { legendEntries } from "./sheet-tables.js";
 export type { RoomSchedule, ScheduleGroup, LegendEntry } from "./sheet-tables.js";
 export { toDxf } from "./export/dxf.js";
 export { toPdf } from "./export/pdf.js";
+export type { PdfHost, PdfOptions } from "./export/pdf.js";
 // PNG raster backend. Rasterizes the Scene's SVG with the OPTIONAL,
 // lazy-loaded `@resvg/resvg-js`; deterministic via a bundled font. Node-only.
 export { renderPng, renderPngFromSvg, PNG_PREVIEW_WIDTH, isOptionalDepError } from "./backends/png.js";
@@ -855,8 +859,8 @@ export type { Theme, StyleMap } from "./theme.js";
 // `materialTints` fill by, exported so `@chanmeng666/archlang-3d` can read it rather than retype
 // it. Additive: new names only; the byte-identity law in `test/rendered-theme.test.ts` shows no
 // existing output moved.
-export { FIXTURE_FAMILY_MATERIALS, FIXTURE_MATERIALS } from "./elements/fixtures-glyphs.js";
-export { familyMaterials } from "./elements/fixture-families.js";
+export { FIXTURE_FAMILY_MATERIALS } from "./elements/fixtures-glyphs.js";
+export { FIXTURE_MATERIALS, familyMaterials } from "./elements/fixture-families.js";
 export type { FamilyMaterials, FixtureMaterial } from "./elements/fixtures-glyphs.js";
 // Config sanitization: denylist for untrusted .arch config; trusted
 // CompileOptions skip it. `fnv1a` keys the per-stage memo caches.

@@ -86,6 +86,7 @@ import type {
 } from "../ir.js";
 import { BUILTIN_REGISTRY, type ElementDef, pluginDefOf } from "../registry.js";
 import { isPluginElement } from "../ir/side-tables.js";
+import { clearInputOf } from "../room-clear.js";
 import { type ContactFact, contactIndex } from "./contacts.js";
 import type { KeepFact } from "./keep-facts.js";
 import { type Reads, readsOf, walkExprs } from "./statement-reads.js";
@@ -368,6 +369,41 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
     }
     return s.steps + (instance ? s.ids * (instance.length + 1) : 0);
   };
+  /**
+   * The names a room written `clear <W>x<D>` reads through its walls (ADR 0039): its centreline
+   * size is the clear size plus half of each edge's wall, so it follows the thicknesses of its
+   * group's `walls from rooms`. `exterior` where an edge took the exterior wall; where one took a
+   * partition, `partition` and every `between … thickness` that names the room. Each statement's
+   * pair clauses are indexed by room once, so a room's lookup is a map.
+   */
+  const clearWalls = new Map<string | undefined, { ast: WallsFromRoomsNode; pairs: Map<string, Expr[]> }>();
+  for (const s of statements) {
+    const ast = index.statement(s.span, s._file);
+    if (ast?.kind !== "walls" || clearWalls.has(s._instance)) continue;
+    const pairs = new Map<string, Expr[]>();
+    for (const p of ast.pairs ?? []) {
+      if (p.kind !== "thickness") continue;
+      for (const id of [p.a.id, p.b.id]) {
+        const of = pairs.get(id) ?? [];
+        of.push(p.thickness);
+        pairs.set(id, of);
+      }
+    }
+    clearWalls.set(s._instance, { ast, pairs });
+  }
+  const clearReads = (room: RRoom): { names: ReadonlySet<string>; steps: number } | undefined => {
+    const input = clearInputOf(room);
+    const walls = input && clearWalls.get(room._instance);
+    if (!walls) return undefined;
+    const edges = Object.values(input.edges);
+    const local = room._instance ? room.id.slice(room._instance.length + 1) : room.id;
+    const exprs = [
+      ...(edges.some((x) => x.as === "exterior") ? [walls.ast.exterior] : []),
+      ...(edges.some((x) => x.as === "partition") ? [walls.ast.partition, ...(walls.pairs.get(local) ?? [])] : []),
+    ];
+    const names = new Set(exprs.flatMap((x) => [...namesOfWidth(x).names]));
+    return { names, steps: listSteps(names) };
+  };
   for (const e of ir.elements as ResolvedElement[]) {
     if (e.kind === "walls") continue;
     const on = new Set<string>();
@@ -441,6 +477,14 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
           continue;
         }
         params = r.names;
+        const walled = e.kind === "room" ? clearReads(e as RRoom) : undefined;
+        if (walled) {
+          if (!fits(walled.steps)) {
+            unlisted();
+            continue;
+          }
+          params = [...r.names, ...walled.names];
+        }
         axes = r.axes;
         for (const id of r.ids) on.add(prefix(id));
       } else if (e.kind === "room") {

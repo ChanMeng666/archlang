@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { compile, describe as describePlan, lint } from "../src/index.js";
+import { clearCache, compile, describe as describePlan, lint } from "../src/index.js";
 
 /**
  * `overlays: ["circulation"]` — the opt-in circulation render overlay (ADR 0008).
@@ -71,6 +71,16 @@ describe("circulation overlay (opt-in render)", () => {
       expect(chunk.svg).toBe(plain.svg);
       expect(chunk.pages?.map((p) => p.svg)).toEqual(plain.pages?.map((p) => p.svg));
     }
+  });
+
+  it("never answers compile() from the memo with a drawing no spoken words were handed to", async () => {
+    const { compileWithWalks } = await import("../src/compile-walks.js");
+    const src = example("two-storey.arch");
+    const opts = { overlays: ["circulation" as const], accessible: true, annotate: true };
+    const spoken = compile(src, { ...opts, noCache: true }).svg;
+    clearCache();
+    expect(compileWithWalks(src, opts).svg).not.toBe(spoken);
+    expect(compile(src, opts).svg).toBe(spoken);
   });
 
   it("does nothing when the plan has no modeled entrance", () => {

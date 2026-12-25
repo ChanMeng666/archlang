@@ -39,6 +39,8 @@ const SPLIT: ReadonlyArray<readonly [off: string, on: string | null]> = [
   ["src/lint-fix-producers.ts", "src/fix-producers.ts"],
   ["src/registry-register.ts", "src/registry.ts"],
   ["src/sanitize-config.ts", "src/sanitize.ts"],
+  ["src/analyze/net-area-figures.ts", "src/analyze/net-area-memo.ts"],
+  ["src/scene-memo-read.ts", "src/scene-memo.ts"],
   ["src/vertical-reach.ts", "src/vertical.ts"],
 ];
 
@@ -100,6 +102,7 @@ const LINT_ONLY: ReadonlyArray<readonly [off: string, on: string]> = [
   ["src/analyze/walk-ways.ts", "src/analyze/entrance.ts"],
   ["src/algebra/d4-ops.ts", "src/algebra/d4.ts"],
   ["src/chrome-rows.ts", "src/chrome-layout.ts"],
+  ["src/title-fit.ts", "src/chrome-layout.ts"],
   ["src/clear-spans.ts", "src/keep-summary.ts"],
   ["src/describe/opt-in-facts.ts", "src/describe.ts"],
   ["src/diag.ts", "src/diagnostics.ts"],
@@ -114,6 +117,26 @@ const LINT_ONLY: ReadonlyArray<readonly [off: string, on: string]> = [
   ["src/site-orientation.ts", "src/site.ts"],
   ["src/theme-style-key.ts", "src/theme.ts"],
   ["src/vocabulary-words.ts", "src/vocabulary.ts"],
+  ["src/analyze/room-schedule.ts", "src/analyze.ts"],
+  ["src/datum-heads.ts", "src/datum.ts"],
+  ["src/describe/instance-transform.ts", "src/describe.ts"],
+  ["src/export/core-band.ts", "src/elements/wall-core-band.ts"],
+  ["src/export/ground-pattern.ts", "src/elements/outdoor.ts"],
+  ["src/keep-refs.ts", "src/keep-summary.ts"],
+  ["src/lex-word.ts", "src/lexer.ts"],
+  ["src/lint/edge-names.ts", "src/analyze/door-pairs.ts"],
+  ["src/lint/outside-rooms.ts", "src/analyze/open-shell.ts"],
+  ["src/lint/pair-steps.ts", "src/lint/plan-steps.ts"],
+  ["src/lint/run-standing.ts", "src/vertical-reach.ts"],
+  ["src/lint/stands-on.ts", "src/opening-relation.ts"],
+  ["src/num-format-exact.ts", "src/num-format.ts"],
+  ["src/plan-json/room-type-uses.ts", "src/plan-json/room-types.ts"],
+  ["src/plan-json/segment-select-text.ts", "src/segment-select.ts"],
+  ["src/setting-slots.ts", "src/ast.ts"],
+  ["src/sheet-spec.ts", "src/sheet.ts"],
+  ["src/statement-print.ts", "src/statement-print-placed.ts"],
+  ["src/symbolic-facing.ts", "src/site.ts"],
+  ["src/wall-ref.ts", "src/wall-phrase.ts"],
 ];
 
 describe("files no first use reads are off the describe path", () => {

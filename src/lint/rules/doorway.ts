@@ -51,6 +51,7 @@ export const doorwayBlocked: LintRule = {
   name: "doorway-blocked",
   family: "doors",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_DOORWAY_BLOCKED"],
   check(ctx: LintContext): Diagnostic[] {

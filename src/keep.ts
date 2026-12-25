@@ -29,6 +29,7 @@
  * faces; the ids and datums as written go in `hints[0]`.
  */
 
+import { noteIdUse, notingIds } from "./id-spans.js";
 import type { KeepGrade, KeepNode, KeepRef, Point } from "./ast.js";
 import type { Diagnostic, RelatedSpan, Span } from "./diagnostics.js";
 import { chargeSteps, closest, stepSite } from "./expr.js";
@@ -47,7 +48,7 @@ import {
 } from "./naming.js";
 import { fmt3, fmtHalfLattice, MODEL_RANGE_MM } from "./num-format.js";
 import { axisRead, COMPASS_DATUM_ALIASES, type DatumWord } from "./room-datums.js";
-import { keepFormText, keepRefText } from "./statement-print.js";
+import { keepFormText, keepRefText } from "./statement-print-placed.js";
 import { boardedFlight, isVertical } from "./vertical.js";
 import { classifyLabelUses } from "./vocabulary.js";
 import { droppedForErrorValue } from "./ir/side-tables.js";
@@ -1014,6 +1015,12 @@ export function evaluateKeeps(records: readonly KeepRecord[], ctx: KeepStoreyCtx
   for (const rec of records) {
     const node = rec.node;
     stepSite(node.span);
+    // The language service's reference index (RM9.53): a no-op in every compile.
+    if (notingIds())
+      for (const r of refsOf(node)) {
+        if (r.t === "room") noteIdUse("room", r.room, r.span);
+        else if (r.t === "el") noteIdUse("", r.id, r.span);
+      }
     // A keep naming an element the error value took (AF3) is not measured, and says nothing:
     // that element's own report is the one report, and it has no line to read.
     if (gone.length > 0 && namesGone(node, gone)) continue;
@@ -1947,19 +1954,4 @@ export interface KeepValidateRow {
   at?: KeepAt;
   measured_mm?: number;
   span?: [number, number];
-}
-
-/** A result as `validate --json` lists it. */
-export function keepValidateRow(r: KeepResult): KeepValidateRow {
-  const span: Span | undefined = r.node.span;
-  return {
-    keep: r.keep,
-    grade: r.grade,
-    ...(r.level !== undefined ? { level: r.level } : {}),
-    holds: r.holds,
-    residual_mm: mmNumber(r.h),
-    ...(r.at ? { at: r.at } : {}),
-    ...(r.measuredH !== undefined ? { measured_mm: mmNumber(r.measuredH) } : {}),
-    ...(span ? { span: [span.start, span.end] as [number, number] } : {}),
-  };
 }

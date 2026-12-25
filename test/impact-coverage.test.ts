@@ -187,6 +187,7 @@ suite("impact says which storeys it compared", () => {
       ["wall.material", {}, { tail: "material brick" }],
       ["wall.category", {}, { kind: "exterior" }],
       ["wall.retaining", {}, { tail: "retaining left" }],
+      ["wall.load_bearing", {}, { tail: "load_bearing" }],
       ["wall.within_tolerance", {}, { x: 1005 }],
       ["wall.demolished", { tail: "status demolish" }, { tail: "status demolish", x: 2000 }],
     ] as const) {

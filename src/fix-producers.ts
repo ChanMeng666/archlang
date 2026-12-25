@@ -10,7 +10,7 @@
  * import("./fix-apply.js").applyFixes} can apply them deterministically.
  *
  * Dependency-light on purpose (geometry + expression re-emission only, plus
- * `statement-print.js` — the shared printer, itself parser-free — for
+ * `statement-print-placed.js` — the shared printer, itself parser-free — for
  * {@link emitOpening}) so an element module can import it without pulling the
  * parser/registry in.
  */
@@ -22,8 +22,7 @@ import type { DoorHinge } from "./grammar/tokens.js";
 import type { WallLike } from "./geometry.js";
 import { distPointToSegment, length, segmentsOfWall, sub } from "./geometry.js";
 import { fmt3 as numStr } from "./num-format.js";
-import { printDoc } from "./doc.js";
-import { statementText } from "./statement-print.js";
+import { openingText } from "./statement-print-placed.js";
 
 /** A wall we can reference by id and re-project a point onto (a resolved wall). */
 /** `_derived` marks a wall `walls from rooms` derived: it has no id to write, so no fix
@@ -65,7 +64,7 @@ type OpeningLikeNode = DoorNode | WindowNode | OpeningNode;
 /**
  * Options for {@link emitOpening} — each field is an AST edit applied to a deep
  * clone of the node before it is handed to the shared printer
- * ({@link statementText}), never a hand-assembled text fragment. This is what makes
+ * ({@link openingText}), never a hand-assembled text fragment. This is what makes
  * `emitOpening` print `sill`/`head`/heights (and anything the grammar adds later)
  * for free: it never enumerates clauses itself.
  */
@@ -100,7 +99,7 @@ interface EmitOpts {
 
 /**
  * Apply an {@link EmitOpts} to `node` (already a deep clone — see {@link emitOpening})
- * as AST edits, so the shared printer ({@link statementText}) re-emits everything the
+ * as AST edits, so the shared printer ({@link openingText}) re-emits everything the
  * old hand-written `emitOpening` had to enumerate by hand, including clauses it never
  * knew about (`sill`/`head`/wall `height`).
  */
@@ -151,7 +150,7 @@ function applyEmitOpts(node: OpeningLikeNode, opts: EmitOpts): OpeningLikeNode {
 
 /**
  * Re-emit a whole door/window/opening statement from its AST node, canonically —
- * through the shared printer ({@link statementText}), the same one `arch fmt` and
+ * through the shared printer ({@link openingText}), the same one `arch fmt` and
  * Plan JSON's decompiler use. A deep clone absorbs `opts` as AST edits
  * ({@link applyEmitOpts}); the clone is then printed flat, exactly as `statementText`
  * already prints every leaf kind except `wall`/`strip`.
@@ -171,7 +170,7 @@ export function emitOpening(kind: OpeningKind, node: OpeningLikeNode, opts: Emit
   if (node.kind !== kind) throw new Error(`emitOpening: node.kind "${node.kind}" does not match "${kind}"`);
   const clone = structuredClone(node);
   const edited = applyEmitOpts(clone, opts);
-  return printDoc(statementText(edited));
+  return openingText(edited);
 }
 
 /** Clamp `v` into `[lo, hi]`. */

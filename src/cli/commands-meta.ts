@@ -7,7 +7,7 @@
 
 import { readFileSync, existsSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
-import { buildManifest, ERROR_CATALOG, explain } from "../index.js";
+import { buildManifest, ERROR_CATALOG, explain, LINT_CATEGORY_MEANINGS, LINT_CODE_CATEGORIES } from "../index.js";
 // The zero-dep levenshtein behind every "did you mean" hint the CLI prints.
 import { closest } from "../expr.js";
 import { maxOf } from "../many.js";
@@ -311,7 +311,12 @@ export function cmdExplain(args: Args, io: CliIo): number {
     else io.stderr.write(`error: unknown error code "${code}"\n`);
     return EXIT.USAGE;
   }
-  if (args.json) emitJson(io, { ok: true, code: upper, entry });
-  else io.stdout.write((explain(upper) ?? "") + "\n");
+  // A lint code's confidence category (ruling RM-D60, card AF11): metadata `lint()` never carries.
+  const category = Object.hasOwn(LINT_CODE_CATEGORIES, upper) ? LINT_CODE_CATEGORIES[upper] : undefined;
+  if (args.json) emitJson(io, { ok: true, code: upper, entry, ...(category ? { category } : {}) });
+  else {
+    const note = category ? `\n\nCategory:\n  ${category}: ${LINT_CATEGORY_MEANINGS[category]}` : "";
+    io.stdout.write((explain(upper) ?? "") + note + "\n");
+  }
   return EXIT.OK;
 }

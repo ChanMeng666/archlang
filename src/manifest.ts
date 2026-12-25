@@ -55,7 +55,8 @@ import { AUTHORING_STAGES } from "./stages.js";
 import { FIXTURE_CATEGORIES } from "./elements/fixtures-glyphs.js";
 import { DESCRIBE_FACTS, MAX_WASTE_PCT } from "./describe.js";
 import { FINISH_STAGE_ORDER, FINISH_STAGES, FINISH_STAGES_AVAILABLE } from "./finish.js";
-import { CASED_OPENING_HEAD, DOOR_HEAD, MAX_HEIGHT, STOREY_HEIGHT, WINDOW_HEAD, WINDOW_SILL } from "./datum.js";
+import { DOOR_HEAD, MAX_HEIGHT, STOREY_HEIGHT, WINDOW_HEAD, WINDOW_SILL } from "./datum.js";
+import { CASED_OPENING_HEAD } from "./datum-heads.js";
 
 export interface ManifestFlag {
   flag: string;
@@ -241,13 +242,23 @@ const ERROR_SVG_FLAG_COMPILE: ManifestFlag = {
 const ACCESSIBLE_FLAG: ManifestFlag = {
   flag: "--accessible",
   description:
-    "emit <title>/<desc>/role/aria accessibility metadata (the describe() caption) into the SVG; default output is unchanged",
+    'emit <title>/<desc>/role/aria accessibility metadata into the SVG (the <desc> is the describe() caption with each element id said in words, such as "the door to Hall"); default output is unchanged',
 };
 const ACC_ID_PREFIX_FLAG: ManifestFlag = {
   flag: "--acc-id-prefix",
   arg: "<prefix>",
   description:
-    "with --accessible, prefix the <title>/<desc> element ids (default arch, giving arch-title/arch-desc) so several plans inlined in one HTML page do not share them; ignored without --accessible",
+    "with --accessible, prefix the <title>/<desc> element ids (default arch, giving arch-title/arch-desc) so several plans inlined in one HTML page do not share them; it also prefixes the hatch knock-out mask ids, and no other id; only ASCII letters, digits, _ and - are kept, the first 64 of them, so two prefixes that differ only in other characters are the same, and one with none left is arch; every storey of a plan carries the same ids; ignored without --accessible",
+};
+/**
+ * `CompileOptions.annotate` on the CLI (backlog A.7). The text renderer already compiles with it
+ * (`renderArtifact`), so for `-f txt` the flag reaches an option that is on anyway and the output
+ * cannot move.
+ */
+const ANNOTATE_FLAG: ManifestFlag = {
+  flag: "--annotate",
+  description:
+    'stamp each drawn element of the SVG with its source byte span and identity (data-span, data-arch-id/-kind/-label, data-arch-primary on the one shape that stands for it); with --accessible each of those shapes also becomes a named control (role=button, tabindex=-1, aria-label), the drawn labels are hidden from assistive tech, and each automatic dimension figure is read as a length ("Dimension 3400 millimetres", not which span it measures); SVG only: refused with -f pdf, png, dxf or json, and with --view; default output is unchanged, and -f txt already compiles this way',
 };
 const FROM_JSON_FLAG: ManifestFlag = {
   flag: "--from-json",
@@ -437,6 +448,7 @@ const COMPILE_FLAGS: ManifestFlag[] = [
   ERROR_SVG_FLAG_COMPILE,
   ACCESSIBLE_FLAG,
   ACC_ID_PREFIX_FLAG,
+  ANNOTATE_FLAG,
   FROM_JSON_FLAG,
   INSTALL_FLAG,
   IMPORT_ROOT_FLAG,
@@ -556,6 +568,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       ERROR_SVG_FLAG,
       ACCESSIBLE_FLAG,
       ACC_ID_PREFIX_FLAG,
+      ANNOTATE_FLAG,
       INSTALL_FLAG,
       IMPORT_ROOT_FLAG,
       JSON_FLAG,
@@ -603,6 +616,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       ERROR_SVG_FLAG,
       ACCESSIBLE_FLAG,
       ACC_ID_PREFIX_FLAG,
+      ANNOTATE_FLAG,
       INSTALL_FLAG,
       IMPORT_ROOT_FLAG,
       JSON_FLAG,
@@ -1379,7 +1393,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     examples: [
       {
         cmd: "archlang explain E_ROOM_SIZE --json",
-        note: "the catalog entry for a diagnostic code: cause, fix, example and the example fixed",
+        note: "the catalog entry for a diagnostic code: cause, fix, example and the example fixed; a lint warning also gets `category` (correctness, suspicious, style or pedantic)",
       },
     ],
   },

@@ -17,7 +17,8 @@ import {
   type SideWord,
   type TileRoom,
 } from "../room-tiling.js";
-import { rectOf, type Run, sharedRun, standsOn, type OnRun, relationText, legalText } from "../opening-relation.js";
+import { rectOf, type Run, sharedRun, type OnRun, relationText, legalText } from "../opening-relation.js";
+import { standsOn } from "./stands-on.js";
 
 /**
  * The relational clause that puts an opening's centre at `centre` (a plan point on its run):

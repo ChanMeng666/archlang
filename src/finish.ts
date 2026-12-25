@@ -45,8 +45,8 @@
 
 import type { PlanNode, TitleNode } from "./ast.js";
 import { type AnalyzeOptions, resolvePlan } from "./analyze.js";
-import { titleRows, titleValueFits } from "./chrome-layout.js";
-import { titleRowFits } from "./chrome-rows.js";
+import { titleRows } from "./chrome-layout.js";
+import { titleRowFits, titleValueFits } from "./title-fit.js";
 import type { Span } from "./diagnostics.js";
 import { escapeStr } from "./expr-source.js";
 import { withStepMeter } from "./expr.js";
@@ -583,7 +583,7 @@ function graphemeBoundaries(chars: readonly string[]): boolean[] {
 /**
  * The plan's name as the project value of the title block `finish` writes: the name itself when
  * its row holds it, as `W_TITLE_OVERFLOW` judges a row (`titleValueFits`, and `titleRowFits` with
- * the caption a `sheet text` writes, `src/chrome-layout.ts`); else its longest run of whole words
+ * the caption a `sheet text` writes, `src/title-fit.ts`); else its longest run of whole words
  * the row holds with {@link CUT_MARK} after it; null when not even one character with the mark
  * fits. A word is cut inside instead when the whole words would keep fewer than half the
  * characters the row holds before the mark (card SR4b.8: a long first or second word would leave

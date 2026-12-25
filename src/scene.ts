@@ -383,6 +383,14 @@ export interface SceneNode {
    * the thing that carries a control's role. Annotate mode only.
    */
   elementPrimary?: true;
+  /**
+   * On the figure of a dimension `dims auto` drew: what that figure says, in words
+   * (`Dimension 3400 millimetres`; {@link dimSpoken}, `src/elements/dim.ts`). Such a figure belongs
+   * to no element, so it has no {@link SceneNode.elementId} and nothing else names it; the SVG
+   * backend writes this as its `aria-label` under `accessible`. Annotate mode only; metadata, never
+   * read by geometry.
+   */
+  spoken?: string;
 }
 
 /** Effective CAD layer for a node: explicit `layerName`, else the pass default. */
@@ -478,7 +486,7 @@ export interface Scene {
    */
   walls?: readonly SceneWall[];
   /**
-   * Which runs of {@link nodes} are one door, window, catalogued fixture or dimension, so the DXF
+   * Which runs of {@link nodes} are one door, window, cased opening, catalogued fixture or dimension, so the DXF
    * can write them as a `BLOCK` and an `INSERT`, or a `DIMENSION`. **Export metadata, never drawn**,
    * and non-enumerable: it is not part of the Scene as data, so `JSON.stringify(scene)` does not
    * show it, and a copy of a Scene does not carry it and exports flat. `toScene` sets it as a lazy
@@ -536,12 +544,14 @@ export function cadTurnOf(dir: Point): CadTurn {
  * present only on a derived wall, as `{ from }`, with an empty `open` on an `open between` run,
  * which the joinery reads to clear a crossing. Its underscore means what it means on the IR: no
  * public promise (ADR 0031).
- * `status` is present only when the plan wrote one.
+ * `status` is present only when the plan wrote one, and `loadBearing` only on a wall annotated
+ * `load_bearing` (RM9.63).
  */
 export type SceneWall = Pick<
   import("./ir.js").RWall,
   | "category"
   | "status"
+  | "loadBearing"
   | "_derived"
   | "thickness"
   | "points"

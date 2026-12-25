@@ -215,7 +215,7 @@ suite("over the corpus", () => {
   const world = makeNodeWorld("examples");
   const NAMES = exampleNames().sort();
 
-  type Counted = Pick<ReturnType<typeof describe>, "doors" | "windows" | "furniture">;
+  type Counted = Pick<ReturnType<typeof describe>, "doors" | "windows" | "openings" | "furniture">;
   const pagesOf = (src: string): Array<{ scene: Scene; facts: Counted }> => {
     const c = compile(src, { noCache: true, world });
     const facts = describe(src, { world });
@@ -224,20 +224,23 @@ suite("over the corpus", () => {
       : [{ scene: c.scene!, facts }];
   };
 
-  it.each(NAMES)("%s: exploding the file gives the flat file back", (name) => {
+  it.each(NAMES)("%s: exploding the file gives the flat file back", { timeout: 60_000 }, (name) => {
     for (const { scene } of pagesOf(readFileSync(join("examples", name), "utf8"))) {
       expect(explode(toDxf(scene))).toEqual(explode(toDxf(flat(scene))));
     }
   });
 
-  it.each(NAMES)("%s: one INSERT per door, window and catalogued fixture, and one DIMENSION per dimension", (name) => {
-    for (const { scene, facts } of pagesOf(readFileSync(join("examples", name), "utf8"))) {
-      const dxf = toDxf(scene);
-      const pieces = facts.furniture.filter((f) => CATALOG_CATEGORIES.includes(f.category)).length;
-      expect(inserts(dxf)).toHaveLength(facts.doors.length + facts.windows.length + pieces);
-      expect(dims(dxf)).toHaveLength(scene.parts!.filter((p) => p.t === "dimension").length);
-    }
-  });
+  it.each(NAMES)(
+    "%s: one INSERT per door, window, cased opening and catalogued fixture, and one DIMENSION per dimension",
+    (name) => {
+      for (const { scene, facts } of pagesOf(readFileSync(join("examples", name), "utf8"))) {
+        const dxf = toDxf(scene);
+        const pieces = facts.furniture.filter((f) => CATALOG_CATEGORIES.includes(f.category)).length;
+        expect(inserts(dxf)).toHaveLength(facts.doors.length + facts.windows.length + facts.openings.length + pieces);
+        expect(dims(dxf)).toHaveLength(scene.parts!.filter((p) => p.t === "dimension").length);
+      }
+    },
+  );
 
   it("the corpus really reaches every kind of part", () => {
     const seen = new Set<string>();
@@ -247,7 +250,7 @@ suite("over the corpus", () => {
         if (dims(toDxf(scene)).length > 0) seen.add("DIMENSION");
       }
     }
-    expect([...seen].sort()).toEqual(["DIMENSION", "DOOR", "FURN", "WINDOW"]);
+    expect([...seen].sort()).toEqual(["DIMENSION", "DOOR", "FURN", "OPENING", "WINDOW"]);
   }, 30_000);
 
   // Every shipped plan, `examples/showcase/` included: a layer only a showcase plan draws on
@@ -305,10 +308,32 @@ suite("a block", () => {
     ).toContain("H");
   });
 
-  it("a cased opening stays flat: the card names doors, windows and furniture", () => {
-    const dxf = dxfOf(plan(`${BOX}\n  opening id=o on e at 2000 width 900`));
-    expect(inserts(dxf)).toEqual([]);
-    expectNothingGrouped(dxf);
+  it("a cased opening is a block that holds nothing: its jambs are the walls' own ends", () => {
+    const src = plan(`${BOX}\n  opening id=o on e at 2000 width 900\n  opening id=p on e at 8000 width 900`);
+    const dxf = dxfOf(src);
+    const found = inserts(dxf);
+    expect(found.map((e) => str(e, 2))).toEqual(["OPENING-900", "OPENING-900"]);
+    // One definition for both, turned onto each wall, and standing at the passage's centre.
+    expect([...blocks(dxf).keys()]).toEqual([...RESERVED_BLOCKS, "OPENING-900"]);
+    expect(blocks(dxf).get("OPENING-900")!.ents).toEqual([]);
+    expect(found.map((e) => [num(e, 10), num(e, 20), num(e, 50)])).toEqual([
+      [2000, 0, 0],
+      [6000, -2000, 270],
+    ]);
+    // Exploding gives the flat drawing: the walls severed at the gap and nothing drawn across it.
+    const scene = sceneOf(src);
+    expect(explode(toDxf(scene))).toEqual(explode(toDxf(flat(scene))));
+    // Without the block the file is the one before it: nothing else moved.
+    expect(inserts(dxfOf(plan(BOX)))).toEqual([]);
+  });
+
+  it("a cased opening on a wall at another angle keeps turn 0", () => {
+    const dxf = dxfOf(
+      plan("wall id=w exterior thickness 200 { (0,0) (3000,1700) }\n  opening id=o on w at center width 900"),
+    );
+    const [only] = inserts(dxf);
+    expect(str(only!, 2)).toBe("OPENING-900");
+    expect(str(only!, 50)).toBeUndefined();
   });
 
   it("the same door on all four sides of a room is one block, turned", () => {

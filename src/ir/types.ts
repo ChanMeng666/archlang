@@ -232,6 +232,12 @@ export interface RWall extends RBase {
    * it and the soil band (BW15.5, `src/elements/wall-soil-band.ts`) draws on it. Absent unless written.
    */
   retaining?: RetainingSide;
+  /**
+   * `load_bearing` as written (RM9.63): the author's annotation, not a structural fact. Read by the
+   * drawing (the core band, `src/elements/wall-core-band.ts`), the legend and the DXF's opt-in
+   * layer; never by `describe()`, `lint()` or `keep`. Absent unless written.
+   */
+  loadBearing?: true;
   /** Byte span of an authored hatch `scale` EXPRESSION (a bare literal has none), so the
    *  drawn-tile range check (`checkDrawnSizes`) blames the clause. Internal; never in the
    *  Scene/SVG/exports (the `_` prefix keeps it out). */

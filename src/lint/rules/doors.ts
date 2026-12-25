@@ -46,7 +46,7 @@ import { inLineRunOf } from "../in-line-run.js";
 import { unfitForAll } from "../fix-for-all.js";
 import { POCKET_RUN_DEFAULTS, pocketRunNeed } from "../../opening-junctions.js";
 import { type ColumnHit, leafColumns } from "../standing-columns.js";
-import { sameStanding } from "../../vertical-reach.js";
+import { sameStanding } from "../run-standing.js";
 import { pairAllowance } from "../plan-steps.js";
 
 /** A second cause on the same door shares the first report's remedy. Keep this beside
@@ -87,6 +87,7 @@ export const swingObstructed: LintRule = {
   name: "swing-obstructed",
   family: "doors",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_SWING_OBSTRUCTED"],
   check(ctx: LintContext): Diagnostic[] {
@@ -420,6 +421,7 @@ export const pocketRun: LintRule = {
   name: "pocket-run",
   family: "doors",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_POCKET_RUN"],
   check(ctx: LintContext): Diagnostic[] {
@@ -522,6 +524,7 @@ export const doorClearance: LintRule = {
   name: "door-clearance",
   family: "doors",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_DOOR_CLEARANCE"],
   check({ doors, rules, at }: LintContext): Diagnostic[] {
@@ -630,6 +633,7 @@ export const doorNearCorner: LintRule = {
   name: "door-near-corner",
   family: "doors",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_DOOR_NEAR_CORNER"],
   check(ctx: LintContext): Diagnostic[] {
@@ -709,6 +713,7 @@ export const leafAcrossDoorway: LintRule = {
   name: "leaf-across-doorway",
   family: "doors",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_LEAF_ACROSS_DOORWAY"],
   check(ctx: LintContext): Diagnostic[] {
@@ -947,6 +952,7 @@ export const leafTooWide: LintRule = {
   name: "leaf-too-wide",
   family: "doors",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_LEAF_TOO_WIDE"],
   check(ctx: LintContext): Diagnostic[] {
@@ -1085,6 +1091,7 @@ export const exitApproachBlocked: LintRule = {
   name: "exit-approach-blocked",
   family: "doors",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_EXIT_APPROACH_BLOCKED"],
   // A quoted fixture set can stand in front of an exit (PS2.17's verification re-lints it).

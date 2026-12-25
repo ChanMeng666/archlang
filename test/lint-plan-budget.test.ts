@@ -165,9 +165,14 @@ describe("the plan's total of lint steps", () => {
     expect(stopped).toEqual([]);
   }, 120_000);
 
-  it("is far from every plan of the corpus", () => {
+  it("is far from every plan of the corpus", async () => {
+    await settleWorkerRpc();
     // `examples/showcase/library-pavilion.arch` spent 13,988 with the seat rules sharing room lookups.
-    const most = Math.max(...corpusFiles().map((f) => run(readFileSync(f, "utf8"), worldFor(dirname(f))).spent));
+    let most = 0;
+    for (const f of corpusFiles()) {
+      most = Math.max(most, run(readFileSync(f, "utf8"), worldFor(dirname(f))).spent);
+      await yieldToEventLoop();
+    }
     expect(most).toBeGreaterThan(0);
     expect(most).toBeLessThan(MAX_LINT_PLAN_STEPS / 1000);
   }, 120_000);

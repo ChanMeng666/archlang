@@ -7,7 +7,8 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "../src/parser.js";
 import { resolve } from "../src/ir.js";
-import { areaRooms, toScene } from "../src/scene-build.js";
+import { toScene } from "../src/scene-build.js";
+import { areaRooms } from "../src/scene-drawn.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { DXF_LINEWEIGHTS, type LayerPen, dxfLineweight, layerPenMm, toDxf } from "../src/export/dxf.js";
 import { boxesMeet, inkExtent, textBox } from "../src/text-layout.js";
@@ -1409,7 +1410,12 @@ describe("dxf: what the drawing does not show, and where the file opens (card RM
     const { scene } = compile(`plan "P" { ${walls} opening id=o at (3000,0) width 1200 wall exterior }`);
     expect(scene!.nodes.filter((n) => n.layer === "openings")).toHaveLength(1);
     const lines = dxfEntities(toDxf(scene!));
-    expect(lines.filter((e) => e.layer === "A-DOOR")).toEqual([]);
+    // On its layer the file holds the opening's block reference and nothing drawn (card RM4.2):
+    // the block is empty, so no line crosses the doorway.
+    expect(lines.filter((e) => e.layer === "A-DOOR").map((e) => e.type)).toEqual(["INSERT"]);
+    expect(
+      dxfRecords(dxfSection(toDxf(scene!), "BLOCKS")).filter((r) => r.type !== "BLOCK" && r.type !== "ENDBLK"),
+    ).toEqual([]);
     const jamb = (x: number) =>
       lines.filter((e) => e.type === "LINE" && [10, 11].every((c) => e.body.find(([k]) => k === c)?.[1] === String(x)));
     expect([jamb(2400).length, jamb(3600).length]).toEqual([1, 1]);

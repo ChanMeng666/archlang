@@ -203,6 +203,9 @@ export const ATTRIBUTE_KEYWORDS = [
   // `status`, so contextual: `room id=retaining` and `let retaining = 1` keep parsing. Its values
   // (`RETAINING_SIDES`) are the `enum` words `left` and `right`.
   "retaining",
+  // `wall … load_bearing` (RM9.63): a bare annotation word among a wall's head clauses, read only
+  // there, so contextual: `room id=load_bearing` and `let load_bearing = 1` keep parsing.
+  "load_bearing",
   // `site { … terrain { tri (x,y,z) … } }` (BW15.2): `terrain` leads a field of the `site` block and
   // `tri` a line inside it, read only there, so `room id=terrain` and `let tri = 1` keep parsing.
   "terrain",
@@ -440,6 +443,13 @@ export const RETAINING_SIDES = ["left", "right"] as const;
 export type RetainingSide = (typeof RETAINING_SIDES)[number];
 
 /**
+ * `wall … load_bearing` (RM9.63, RM-D163): the one word a wall's author may write to annotate it as
+ * load-bearing. An annotation only, never a structural check: the marked wall draws a core band, the
+ * legend gains a row and a DXF may file it on its own layer on request. Nothing is inferred from it.
+ */
+export const LOAD_BEARING = "load_bearing";
+
+/**
  * Door clause value sets — the ONE source for the `hinge` / `swing` / `slide`
  * allow-lists.
  *
@@ -625,31 +635,6 @@ export type WindowKind = (typeof WINDOW_KINDS)[number];
  */
 export const enumList = (values: readonly string[]): string => values.map((v) => `"${v}"`).join(" or ");
 
-/** All operators the lexer recognises (multi-char forms first when generating regex). */
-export const OPERATORS = [
-  "->",
-  "==",
-  "!=",
-  "<=",
-  ">=",
-  "&&",
-  "||",
-  "..",
-  "+",
-  "-",
-  "*",
-  "/",
-  "%",
-  "=",
-  ":",
-  ",",
-  "<",
-  ">",
-  "!",
-  "[",
-  "]",
-] as const;
-
 /**
  * How a parse error's `expected` list (card AF4) writes each token the lexer emits: punctuation and
  * operators as they are typed, and a class of tokens in `<…>`, which no word of the language
@@ -688,26 +673,6 @@ export const TOKEN_TEXT = {
   dotdot: "..",
   eof: "<end of input>",
 } as const satisfies Record<TokenType, string>;
-
-/** One numeric literal with its optional unit suffix (`scanNum` in `src/lexer.ts`): digits, an
- *  optional fraction, then `mm`|`cm`|`m`, `ft`, `in`, or the compound `<ft>ft<in>in`. */
-const NUM_LITERAL = "[0-9]+(?:\\.[0-9]+)?(?:mm|cm|m|ft(?:(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)in)?|in)?";
-
-/** Lexical-rule fragments shared by the editor grammars. */
-export const RULES = {
-  /** Identifier (also matches keywords; the parser/highlighter classifies). A
-   *  dotted tail names an element inside a `place`d component instance
-   *  (`west.perimeter`); it is legal in REFERENCE positions only — a declaration
-   *  (`id=`, `let`, `as`) rejects it with `E_DOTTED_DECL`. */
-  ident: "[A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*",
-  /** Line comment to end of line. */
-  comment: "#.*$",
-  /** A number, optionally a literal dimension `WxH`. Either component may carry
-   *  an optional unit suffix, folded to mm at lex time: metric `mm`|`cm`|`m`, or
-   *  imperial `ft`|`in`|`<ft>ft<in>in` (exact 25.4 mm/in, rounded to whole mm). */
-  dimension: `${NUM_LITERAL}x${NUM_LITERAL}`,
-  number: NUM_LITERAL,
-} as const;
 
 /**
  * The keywords RM6.1 added, every one contextual: `section` (read only before a name and `(`),
@@ -754,6 +719,7 @@ export const UNRESERVED_KEYWORDS: readonly string[] = [
   "fire",
   "service",
   "retaining",
+  "load_bearing",
   "terrain",
   "tri",
   "datum",

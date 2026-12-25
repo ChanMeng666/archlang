@@ -14,7 +14,8 @@ import { VERTEX_EPS } from "../geometry/polygon.js";
 import type { BBox } from "../geometry/rect.js";
 import { drawnTreads } from "../stair-rise.js";
 import { isBlockStair, piecesOf, type RBlockStair, type RVertical } from "../vertical.js";
-import { stairTurns, writesRisers } from "../vertical-reach.js";
+import { stairTurns } from "../vertical-reach.js";
+import { writesRisers } from "./run-standing.js";
 import { mm } from "./measure.js";
 
 /** What differs between block stairs `v`, here, and `b`, on `level`: the first thing a person would

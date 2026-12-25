@@ -1060,9 +1060,12 @@ number per storey (`W01` on each level); a set-unique numbering is an owner call
 
 ### N.6 · Wide glyphs overrun the NOTES column — `todo`
 
-The project-wide width estimate (`src/text-metrics.ts`, 0.62 em per character) has no wide-glyph
-weight, so a line of 57 CJK characters (or 57 `W`) runs past the table's right rule; the page
-does not grow. Needs a per-character width class in the shared estimate, not in the wrapper.
+Chinese, Japanese and Korean lines wrap at the width they draw since card RM9.556 (`fitEnd`,
+`src/text-metrics.ts`). What is left is Latin: a line of 57 capital `W` still counts 0.62 em each and
+runs past the table's right rule; the page does not grow. The same estimate leaves a long Latin room
+name uncut in the ROOM SCHEDULE, where it runs into AREA. And a floor row of the LEGEND measures the
+plan's word for the material but not a Latin word for `floor`, so that word can pass the column. Fixing
+any of them moves sheets in Latin letters.
 
 ### N.7 · Sheet tables at extreme sizes — `declared`
 
@@ -1436,13 +1439,12 @@ a corner tick lies along the bisector, past both runs. Re-run: `fence picket { (
 (5932.8, 67.2). `window.bounds()` is empty on purpose (its comment); the sill stands 0.2 t proud
 of the outside face, and `window.measures()` covers it. The page margin absorbs both today.
 
-### D.5 · DXF drops a hatch's `origin`/`zoom` — `todo`
+### D.5 · DXF dropped a hatch's `origin`/`zoom` (done; to archive) — `note`
 
-`toDxf` writes a `HATCH` from the material, scale and angle and drops `origin` and `zoom`
-(`src/export/dxf.ts`); SVG and PDF honour them (PDF tiles a ground surface, a legend swatch and a room `floor` from the SVG's own `<pattern>` at its `origin` and `zoom`, `drawPatterned` in `src/export/pdf.ts`, and fills only the walls with the solid poché base).
-Re-run: `examples/garden-house.arch -f dxf` carries the legend and 23 `HATCH` entities on level 1,
-so its ground swatches tile from the drawing origin at full size, the framing the SVG swatch was
-moved off. A plugin's hatch with an `origin` is affected the same way.
+Done on `main` before card RM4.2 looked (2026-12-25): `DxfBuilder.hatch` (`src/export/dxf.ts`)
+writes a pattern's seed points from the fill's `origin` and scales its lines by `zoom`, as the SVG
+and the PDF do (PDF: `drawPatterned`, `src/export/pdf.ts`). Nothing is left of it. The entry waits
+only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 ### D.6 · `pool_table` is catalogued `symmetric` but is not quarter-turn exact — `todo`
 
@@ -1616,6 +1618,8 @@ entry closed here must be struck there in the same PR.
 
 ### A.1 · `dims auto` text is announced as a bare number — `todo`
 
+**Landed on card RM7.1; archive this entry when its PR merges.** The second answer was taken in part, with the unit the model has: each figure `dims auto` draws carries `role="img"` and `aria-label="Dimension 3400 millimetres"` (`Radius …`, `Diameter …` for a curve) under `annotate` + `accessible`. That says the number is a length and gives its unit. **Still open:** it does not say which span, wall or room the figure measures, or that the figures of one chain belong together; the chains carry no such name today. The sheet's own text (A.4) is untouched. Pinned by `test/spoken-dims.test.ts`.
+
 An automatic dimension chain draws its readings as `<text>` carrying **no `data-arch-id`**, so
 `accessible` neither names them nor hides them: a reader announces `3400`, `600`, `5600` with
 nothing saying what they measure or that they belong together. Measured with
@@ -1646,6 +1650,8 @@ is probably the measured value in the name, which makes this the same unit-to-pr
 settle that one first.
 
 ### A.3 · `describe().caption` names elements by raw id, and it is SPOKEN — `todo`
+
+**Landed on card RM7.1; archive this entry when its PR merges.** Only the spoken sentence changed: the `<desc>` says `the door to Hall` (`two doors to Hall` for a pair; `a door to each of two rooms called Studio` for two rooms of one name) and `Room 1` (a room with no `label`, or an empty one), a door onto an `outdoor balcony` is not said as a way in, and `describe().caption` keeps its ids and every golden of its own. Pinned by `test/spoken-caption.test.ts`.
 
 The `<desc>` under `accessible` is the caption, and the caption ends *"…entrance via `d_front`,
 `d_garden`"* — an author's identifiers, read aloud to someone who cannot see the drawing.
@@ -1683,6 +1689,8 @@ reads exactly like one of ours.
 
 ### A.6 · The MCP shim cannot ask for an operable drawing — `todo`
 
+**Landed on card RM7.1; archive this entry when its PR merges.** As two new optional arguments, `annotate` and `acc_id_prefix`, and not as a retyped `accessible`, so the schema change is additive. `acc_id_prefix` holds at most 64 characters, and an argument that would do nothing is refused (`annotate` on `json`/`png`, a prefix without `accessible:true`). It reaches npm and the registry with the next release's version bump.
+
 `packages/mcp`'s `compile` tool takes `accessible` as a **boolean** and passes `annotate` only for
 `format:"txt"`, so an MCP host can get the `<title>`/`<desc>` pair and nothing else: no
 `data-arch-primary`, no `role="button"`, no `aria-label`, and no `{ idPrefix }` for a page holding
@@ -1696,6 +1704,8 @@ never reaches npm or the registry. Documented as a limitation in `packages/mcp/R
 ---
 
 ### A.7 · `--accessible` cannot produce an operable drawing, because `annotate` has no flag — `todo`
+
+**Landed on card RM7.1; archive this entry when its PR merges.** `--annotate` on `compile`, `batch`, `md` and `watch`; a no-op for `-f txt`, refused with `-f json`, `pdf`, `png` and `dxf`. Not on `preview`, which this entry named: `preview` draws a PNG, or text with `--ascii`, and the flag stamps SVG attributes, so there it could only be accepted and do nothing. Pinned by `test/cli-annotate.test.ts`.
 
 **The whole v1.36 feature is library-only, and nothing said so.** The element controls need
 `annotate` and `accessible` together; `accessible` has a flag and `annotate` does not exist as one.
@@ -1950,19 +1960,15 @@ compiles clean. **Size:** S.
 
 - U.17 · No report says how many diagnostics carry a machine fix — done by #898 → archived (lab)
 
-### U.18 · The playground PDF is raster — `todo`
+### U.18 · The playground PDF was raster (done by RM4.2; to archive) — `note`
 
-**Observed (engineering gap audit, row 32).** The playground builds its PDF through jsPDF
-(`playground/src/actions.ts`), while the CLI writes a vector PDF at true scale. Since 2026-11-01 a
-plan with a sheet prints at its paper size, so its scale holds; the PDF is still a raster, which is
-what remains of this card.
-
-**Hypothesis.** The playground cannot load pdfkit; the core already produces the sheet SVG.
-Whether a vector path is worth the bundle is open.
-The hosted server's side of the same gap (no vector PDF for a user who has only the hosted server) is HX.2.
-
-**Gate:** CI's `npm run e2e:playground` covers the chosen behaviour; the playground bundle size
-before and after is quoted. **Size:** M.
+Done by card RM4.2 (part 1). Download PDF runs the core's `toPdf` in the browser on pdfkit's browser
+build (`playground/src/pdf-export.ts`, `PdfOptions.host`): paths and embedded text, the CLI's page.
+pdfkit, the exporter and the font are fetched on the first PDF only, and the plan is uploaded
+nowhere. jsPDF and html2canvas are gone from the bundle. One case is still a picture: a plan with
+text the bundled face lacks (CJK labels, whose optional face is an 11 MB file the page does not
+carry) is saved as one image page, and the status line says so. The hosted server's side of the gap
+is HX.2. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 ### U.19 · A global install can fail on the `arch` alias bin where npm's prefix is `/usr` — `todo`
 
@@ -2236,8 +2242,9 @@ and whether `toDxf`'s second wall-joining pass is charged to the drawing meter (
 reads the bundled font (`assets/fonts/Roboto-Regular.ttf`, 515,100 bytes) through lazy `node:fs`
 (`src/backends/font.ts`). The hosted Worker build and the playground Worker both replace `pdfkit` with a
 module that throws (`packages/mcp-worker/scripts/build.mjs`, `playground/wrangler.jsonc`). `pdfkit`
-0.20.2 ships a browser build, `js/pdfkit.browser.mjs` (241 KB); no repository code uses it. The
-playground's PDF is a raster made with jsPDF (U.18); on 2026-11-30 a hosted-only user gets that one
+0.20.2 ships a browser build, `js/pdfkit.browser.mjs` (241 KB); the playground uses it since RM4.2, no Worker does. The
+playground's PDF was a raster made with jsPDF until card RM4.2 (U.18), which draws it in the browser
+with that build; on 2026-11-30 a hosted-only user got the raster
 (`skills/archlang-export/SKILL.md` says "a vector PDF needs the CLI"). The CLI's PDFs measure 8,000 to
 74,502 bytes for the examples above (28,993 bytes for the 60 KB synthetic plan).
 
@@ -2253,7 +2260,7 @@ box:** one AI-collaboration day. **Stop condition** (the coordinator's proposal,
 box, or p95 CPU exceeds 1,000 ms for any example or 2,500 ms for the 60 KB plan, or the Worker's gzip size
 grows by more than 1 MiB (the repository states a platform limit of 10 MiB compressed, ADR 0034; the hosted
 Worker was 1,024 KiB gzip on 2026-11-30). If it passes, the next step is a `/pdf/` route like HX.1's, as its
-own card, and a fresh look at the raster PDF (U.18). **Size:** S for the test, M for a route.
+own card. (The playground's PDF is vector since RM4.2, U.18.) **Size:** S for the test, M for a route.
 
 **Test run 2026-12-25 (RM9.40): it passes, no stop condition holds** (`docs/plans/hosted-export.md` § 6.1).
 A scratch Worker under `wrangler dev --local` answered a valid PDF for all five plans. Its inflated objects
@@ -2979,12 +2986,23 @@ either reads less per pair or charges the run test its own rate.
 
 ### SR.27 · `W_AREA_AS_LENGTH` residue (#1006) — `todo`
 
-(1) Inside an imported component, `let A = W*W` from the module's own `W` is not reported (P1a,
-pinned silent in `test/silent-accepts.test.ts` so a fix flips it on purpose); the direct `size W*W`
-is. A fix needs a non-evaluating peek at the cached module env (`src/ir/expand.ts`). (2) When
-`E_OUT_OF_RANGE` drops the element (a square of a name over about 5.79 m), the warning goes with it.
-(3) The rest of AF10 step 2: a literal with extra zeros, two different lengths multiplied (needs
-units kept on literals), a cube, an element's `at`, circle and polygon numbers.
+Closed by AF10 step 2 (the dimension check): (1) a square an imported component's body binds from
+its module's name is reported, by a peek at the cached module env that runs nothing
+(`EnvFallback.peek`, `src/expr.ts`); (2) the warning stays beside the `E_OUT_OF_RANGE` that drops
+its statement; of (3), two or three lengths multiplied where they are proven lengths (a literal
+keeps `unit` in the AST), an element's `at` (proof only) and a circle room's radius.
+
+Left: (a) a literal with extra zeros has no signal that is not a size threshold, and RM-D81 found no
+source for one. (b) `archlang fmt` prints `4m` as `4000`, so a formatted plan loses every proof that
+starts from a literal; keeping the suffix moves `fmt`'s output for every plan that writes one.
+(c) A bare number proves nothing, so `W / 2 * (D / 2)` is never an area; reading a bare literal as
+a plain number would report `12000000 / W`. (d) The slots read are lengths, a furniture `rotate` and
+a roof `pitch`; a stair's rise, a furniture `size`, a `strip`'s rooms, `place … at`, `axes`
+positions, the site boundary and an arc's radius are not read yet. (e) A bare name multiplied three
+times (`k*k*k`) is not named: sizes read the `k*k` signal alone, as before, and naming longer
+products costs compile-path bytes the embed budget does not have. (f) A coordinate reads proof
+only, never the name-times-itself signal (a counter squared is a sound coordinate). (g) A sum is
+read two values at a time, so a bare number between two dimensions hides the first.
 
 ### SR.28 · R20 and `keep stacked` residue (#1007) — `todo`
 
@@ -3565,6 +3583,27 @@ not regenerated and must be on an idle machine.
 17 %), the chainer's `startKeys` string sort, interner lookups (renormalising the universe plus
 the split's 8,800), and the classify probes' winding walks. None is a single hot spot; each
 needs an argument as careful as the ones above.
+
+**Looked at again on card RM7.1 (2026-12-25); nothing landed, and the profile is still flat.**
+Same cloud-VM method (an unminified bundle of `src/`, `toScene` on the `bench` OPENING_HEAVY and
+BALANCED plans, interleaved runs, ratios only; the machine was also running other work).
+`toScene` was about 37–39 ms median on OPENING_HEAVY on this machine; the 116.3 ms this entry
+opened with was measured on another, so the two are not compared here. Self time: garbage collection about 24 %, `PointInterner.get` about 12 % (22,600 calls per
+`toScene`, of which 12,800 ask for coordinates already asked for), then `splitAll`, the grid
+index and `chainLoops` at 3–6 % each.
+
+- *An exact-coordinate memo in front of `PointInterner.get`.* It is exact: for one pair of
+  coordinates the answer never changes later, because any point registered afterwards has a later
+  ordinal than the one first returned. It measured 0.92–0.99x on OPENING_HEAVY and 0.96x on
+  BALANCED `toScene` (medians, three interleaved rounds), with a second map entry per coordinate.
+  Inside the run-to-run spread, like the skipped re-intern above. Not landed.
+- *Skipping `Math.hypot` when the candidate's coordinates equal the query's.* Exact, and no
+  measurable change: the lookups cost, not the distance.
+- *Fewer young-generation collections* (a larger semi-space, as a probe only): the minimum moved
+  by under 5 %, so allocation is not a lever of the size the 24 % suggests.
+
+What is left is the same list as below, each a few per cent. A step of the size this entry was
+opened for is not inside the one algorithm any more.
 
 **The constraint, and it is the whole point of the item.** Any fix must stay **INSIDE the one
 algorithm**. Legitimate directions: an exact axis-aligned shortcut within the split phase,

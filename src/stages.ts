@@ -87,6 +87,9 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   // AF10 step 2 (first slice, RM-D81): a length written as a name times itself, read as
   // millimetres; how the plan writes its numbers is the brief's, as its units are.
   W_AREA_AS_LENGTH: "brief",
+  // AF10 step 2: a value proven to be no length (a ratio, a mixed sum) read as one, a
+  // length read as an angle or counted by a range; the brief's, as its units are.
+  W_DIMENSION_MISMATCH: "brief",
   W_SET_VALUE_WORD: "brief",
   // A roof's clause word read as a call (RM9.136): a roof stands on the walls, as `roof`'s errors are staged.
   W_ROOF_WORD_PLACED: "walls",

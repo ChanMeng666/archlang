@@ -158,6 +158,17 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "wall",
+    // RM9.63: the author's annotation, a bare word anywhere among the head clauses.
+    note: "`load_bearing` after the other head clauses, before them, and on a pairwise wall",
+    src: plan(
+      `  room id=a at (0,0) size 4000x5000\n  room id=b at (4000,0) size 4000x5000\n` +
+        `  wall id=t garden thickness 300 status new retaining right load_bearing { (0,6000) (6000,6000) }\n` +
+        `  wall id=u garden thickness 300 load_bearing material brick { (0,7000) (6000,7000) }\n` +
+        `  wall id=p partition thickness 100 load_bearing between a and b`,
+    ),
+  },
+  {
+    keyword: "wall",
     note: "the pairwise forms (ADR 0028 §4): `between <A> and <B>`, `around [<A> …]`",
     src: plan(
       `  room id=a at (0,0) size 4000x5000\n  room id=b at (4000,0) size 4000x5000\n` +
@@ -191,6 +202,14 @@ const POSITIVE: Snippet[] = [
     src: plan(
       `  room id=a at (0,0) size 4000x3000 floor boards 240x7000 joint 1 along y origin (1845,0)\n` +
         `  room id=b at (4000,0) size 3000x3000 floor boards 180x2000 along 30`,
+    ),
+  },
+  {
+    keyword: "room",
+    note: "by its clear size: both edge classes named, the placement's edge left to the default",
+    src: plan(
+      `  room id=a at (0,0) clear 3000x3000 faces bottom exterior\n` +
+        `  room id=b right-of a clear 2000x3000 faces left partition\n  walls from rooms exterior 200 partition 100`,
     ),
   },
   {
@@ -919,6 +938,12 @@ interface Negative {
 
 const NEGATIVE: Negative[] = [
   {
+    code: "W_SET_VALUE_WORD",
+    channel: "compile",
+    note: "a `set door` key other than `hinge` and `swing`, which nothing reads (RM9.555)",
+    src: plan(`  set door(width: 900)\n  room id=r1 at (0,0) size 4000x3000`),
+  },
+  {
     code: "E_DUP_CLAUSE",
     channel: "compile",
     note: "the clauses after the placement come in any order, but each once (card CO-1)",
@@ -1028,6 +1053,20 @@ const NEGATIVE: Negative[] = [
     channel: "compile",
     note: "an all-collinear ring",
     src: plan(`  room id=p polygon (0,0) (2000,0) (4000,0)`),
+  },
+  {
+    code: "E_ROOM_CLEAR",
+    channel: "compile",
+    note: "a clear size needs the thicknesses of a `walls from rooms` beside the room",
+    src: plan(`  room id=a at (0,0) clear 3000x3000`),
+  },
+  {
+    code: "E_ROOM_CLEAR_EDGE",
+    channel: "compile",
+    note: "an edge taken as a partition that carries the exterior wall",
+    src: plan(
+      `  room id=a at (0,0) clear 3000x3000 faces top partition\n  walls from rooms exterior 200 partition 100`,
+    ),
   },
   {
     code: "E_ROOM_ALIGN",

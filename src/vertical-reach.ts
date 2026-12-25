@@ -2,12 +2,9 @@
  * Where a stair's flights turn and which storeys are entered from below, for `lint()` and `describe()`.
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this.
  */
-import type { RDoor, RStair } from "./ir.js";
-import { isBlockStair, endRun, flightsOf, runAxis, travelVector, escalatorTravels } from "./vertical.js";
+import type { RStair } from "./ir.js";
+import { endRun, flightsOf, runAxis, travelVector, escalatorTravels } from "./vertical.js";
 import type { RVertical, RBlockStair, StairTurn, VerticalLevelInput, VerticalConnection } from "./vertical.js";
-
-/** Does a flight of `v` write its `risers`? False on every stair that leaves them to its run. */
-export const writesRisers = (v: RVertical): boolean => isBlockStair(v) && v.flights.some((f) => f.risers !== undefined);
 
 /** A flight's length along its run. */
 export function flightRun(f: RVertical): number {
@@ -92,9 +89,3 @@ export function levelsEnteredFromBelow(
   }
   return out;
 }
-
-/** Do two doors stand on one level: both on the storey's floor, or both on one landing of one stair
- *  (`door … on <stair>.landing`)? Leaves on different levels are not compared, nor is what stands on
- *  the floor with a door that has an `on`. */
-export const sameStanding = (a: Pick<RDoor, "on">, b: Pick<RDoor, "on">): boolean =>
-  a.on?.stair === b.on?.stair && a.on?.landing === b.on?.landing;

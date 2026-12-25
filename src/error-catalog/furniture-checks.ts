@@ -5,7 +5,7 @@
  * Merged into `ERROR_CATALOG` by `mergeFamilies` in `src/error-catalog.ts`; each code is written once, as its key.
  */
 
-import { CANONICAL_FIXTURES } from "../elements/fixtures-glyphs.js";
+import { CANONICAL_FIXTURES } from "../elements/fixture-families.js";
 import { defineEntries, w } from "./entry.js";
 import { pure } from "../pure.js";
 import { fixtureSpec } from "../fixtures-catalog.js";

@@ -61,6 +61,7 @@ export const furnitureOnVoid: LintRule = {
   name: "furniture-on-void",
   family: "furniture",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_FURNITURE_ON_VOID"],
   check(ctx: LintContext): Diagnostic[] {

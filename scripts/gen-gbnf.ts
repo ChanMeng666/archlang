@@ -61,13 +61,14 @@ import {
   KEEP_WORDS,
   KEYWORDS,
   SCHEDULE_MODIFIERS,
-  OPERATORS,
   TITLE_FIELDS,
   WALL_STATUSES,
   RETAINING_SIDES,
+  LOAD_BEARING,
   ROOF_EDGE_WORDS,
   WINDOW_KINDS,
 } from "../src/grammar/tokens.js";
+import { OPERATORS } from "../src/grammar/lexical-rules.js";
 import {
   USE_KINDS,
   FURNITURE_ANCHORS,
@@ -78,6 +79,8 @@ import {
   OUTDOOR_KINDS,
   RAIL_EDGES,
   RAIL_SIDES,
+  ROOM_EDGES,
+  ROOM_FACE_CLASSES,
 } from "../src/ast.js";
 import { BOARDS_CLAUSE_WORDS, FLOOR_MATERIALS } from "../src/hatches.js";
 import { PAPER_ORIENTATIONS, PAPER_SIZES } from "../src/sheet.js";
@@ -520,7 +523,7 @@ function rules(): [string, string][] {
     // ---- elements --------------------------------------------------------
     [
       "wall-stmt",
-      `"wall" rws id-opt ident rws id-after "thickness" ws expr ( ws wall-material )? ( ws "height" ws expr )? ( ws wall-status )? ( ( ws wall-retaining )? ws wall-body | ws wall-relation )`,
+      `"wall" rws id-opt ident rws id-after "thickness" ws expr ( ws wall-material )? ( ws "height" ws expr )? ( ws wall-status )? ( ( ws wall-retaining )? ( ws "${LOAD_BEARING}" )? ws wall-body | ( ws "${LOAD_BEARING}" )? ws wall-relation )`,
     ],
     // `status existing|demolish|new` (B3a): after `height`, before the body, as the parser reads it.
     ["wall-status", `"status" rws ( ${litAlt(WALL_STATUSES)} )`],
@@ -546,8 +549,17 @@ function rules(): [string, string][] {
     // (`polygon` + >=3 points, no `size`). Both take the same trailing clauses, in any order;
     // the rectangle's `size` is one of them, once.
     ["room-stmt", `"room" rws id-opt ( room-rect | room-poly room-tail | room-circle room-tail )`],
-    ["room-rect", `room-pos ${anyOrder("room-clause", "room-size")}`],
+    // A rectangle is written by its centreline `size` or by its clear size (ADR 0039), never both:
+    // `size` beside `clear`, `faces` without `clear` and either on a ring parse, and are always
+    // `E_ROOM_CLEAR`, so the grammar does not offer them.
+    [
+      "room-rect",
+      `room-pos ( ${anyOrder("room-clause", "room-size")} | ${anyOrder("room-clear-clause", "room-clear")} )`,
+    ],
     ["room-size", `"size" ws dims`],
+    ["room-clear", `"clear" ws dims`],
+    ["room-clear-clause", `room-clause | room-faces`],
+    ["room-faces", `"faces" rws ( ${litAlt(ROOM_EDGES)} ) rws ( ${litAlt(ROOM_FACE_CLASSES)} )`],
     ["room-tail", anyOrder("room-clause")],
     ["room-clause", `room-label | room-uses | room-floor`],
     // THREE vertices minimum, not two — `parseRoom` fails outright below three

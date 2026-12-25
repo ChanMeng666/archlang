@@ -851,8 +851,9 @@ export interface SceneSummary {
   /**
    * One deterministic natural-language sentence describing the plan, composed
    * purely from the fields below (plan name, room labels/areas, totals, entrance).
-   * Feeds the accessible-SVG `<desc>` (`compile(src, { accessible: true })`) and is
-   * useful as ready-made alt text. Empty string when the plan failed to resolve.
+   * The accessible-SVG `<desc>` (`compile(src, { accessible: true })`) is this sentence
+   * with each element id said in words (`the door to Hall`, `Room 1`); this field keeps
+   * the ids, which an agent addresses. Empty string when the plan failed to resolve.
    */
   caption: string;
   /**

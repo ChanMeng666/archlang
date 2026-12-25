@@ -162,7 +162,7 @@ interface GroundSpec {
   keepsTint?: true;
 }
 
-const GROUND: Readonly<Record<OutdoorKind, GroundSpec>> = {
+export const GROUND: Readonly<Record<OutdoorKind, GroundSpec>> = {
   lawn: { material: "grass", tint: "lawn", layer: PLANTING_LAYER, walkable: true },
   planting: { material: "planting", tint: "lawn", layer: PLANTING_LAYER, walkable: true },
   paving: { material: "paving", tint: "paving", layer: SITE_LAYER, walkable: true },
@@ -205,22 +205,6 @@ export function groundTintUnder(theme: Theme, material: string): string | undefi
     tint = spec.tint;
   }
   return tint === undefined ? undefined : theme[tint];
-}
-
-/**
- * Is `node` an `outdoor` surface's own pattern on the plan? The built-in `render` always draws that
- * hatch over the surface's tint (see "Tint UNDER hatch" above), on the `floor` pass and the kind's
- * CAD layer, so the PDF draws it as the SVG's pattern over that tint, and where it cannot (an ink or
- * markup it cannot read) leaves its fill out and the tint shows, rather than covering it with a
- * flat poché base. Read off the node's shape, not its author: an
- * extension element that draws a ground material on a ground layer on the `floor` pass is taken for
- * one too, so it must paint its own tint under it. A legend swatch is not one (the `annotations`
- * pass), nor a room's `floor paving` (no ground CAD layer).
- */
-export function isGroundSurfacePattern(node: SceneNode): boolean {
-  const { prim } = node;
-  if (node.layer !== "floor" || prim.t !== "hatch") return false;
-  return OUTDOOR_KINDS.some((k) => GROUND[k].material === prim.material && GROUND[k].layer === node.layerName);
 }
 
 /** Can a person walk on this kind of ground? Only `water` says no (backlog 4.5). */

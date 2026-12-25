@@ -6,7 +6,7 @@
  * (the worker and the page draw byte-identical plans; typing into a big plan is never a long task).
  */
 import { readFileSync } from "node:fs";
-import { compile, describe, lint, THEMES } from "archlang";
+import { compile, describe, lint, type Scene, THEMES } from "archlang";
 import { afterEach, beforeAll, describe as suite, expect, it } from "vitest";
 import {
   type CompileRequest,
@@ -83,6 +83,22 @@ suite("lint loads with the editor's first request (card 3.19b)", () => {
   });
 });
 
+/**
+ * An SVG without the words the library's `compile()` is handed for reading aloud and the page's is not (card
+ * RM7.1, `src/describe/spoken.ts`): the `<desc>`'s sentence and a dimension's `aria-label`. The page's `<desc>`
+ * is held by `embed-caption.test.ts`, the library's by `test/spoken-caption.test.ts` and `test/spoken-dims.test.ts`.
+ */
+const unsaid = (svg: string) =>
+  svg
+    .replace(/<desc id="arch-desc">[^<]*<\/desc>/, '<desc id="arch-desc"/>')
+    .replace(/ role="img" aria-label="(?:Dimension|Radius|Diameter) [^"]*"/g, "");
+/** The same of a Scene, no download reading either: no `spoken` on a node, and the ways in cut from the caption. */
+const mute = ({ caption, ...scene }: Scene) => ({
+  ...scene,
+  caption: caption?.replace(/[;,] entrances? via [^).]*/, ""),
+  nodes: scene.nodes.map(({ spoken: _spoken, ...n }) => n),
+});
+
 suite("runCompileJob", () => {
   beforeAll(async () => {
     await loadLint(LINT_URL); // not returned: a function beforeAll resolves to is its teardown
@@ -97,18 +113,22 @@ suite("runCompileJob", () => {
       ]) {
         const got = runCompileJob(r);
         const c = compile(source, compileOptionsFor(r));
-        expect(got.svg).toBe(c.svg);
+        // Byte for byte, but for the words of an accessible drawing (see `unsaid`).
+        const drawn = r.accessible ? unsaid : (svg: string) => svg;
+        expect(drawn(got.svg)).toBe(drawn(c.svg));
         expect(got.errors).toEqual(c.errors);
         expect(got.diagnostics).toEqual(c.diagnostics);
-        expect(got.pages?.map((p) => [p.level, p.name, p.svg])).toEqual(c.pages?.map((p) => [p.level, p.name, p.svg]));
+        expect(got.pages?.map((p) => [p.level, p.name, drawn(p.svg)])).toEqual(
+          c.pages?.map((p) => [p.level, p.name, drawn(p.svg)]),
+        );
         expect(got.whole).toEqual(describe(source, { noCache: true } as never));
         expect(got.lint).toEqual(
           r.lintProfile === null ? null : lint(source, { profile: r.lintProfile, noCache: true } as never),
         );
         if (r.paths) {
           const o = compile(source, { ...compileOptionsFor(r), overlays: ["circulation"] });
-          expect(got.paths?.svg).toBe(o.svg);
-          expect(got.paths?.pages?.map((p) => p.svg)).toEqual(o.pages?.map((p) => p.svg));
+          expect(got.paths && drawn(got.paths.svg)).toBe(drawn(o.svg));
+          expect(got.paths?.pages?.map((p) => drawn(p.svg))).toEqual(o.pages?.map((p) => drawn(p.svg)));
         } else expect(got.paths).toBeUndefined();
         // The knobs read the same from the pruned plan as from the whole parse.
         expect(extractKnobs(source, got.knobPlan)).toEqual(extractKnobs(source, c.ast));
@@ -116,7 +136,9 @@ suite("runCompileJob", () => {
         expect(got.gutter).toEqual(r.lintProfile === null ? undefined : compile(source, { noCache: true }).diagnostics);
         // A DXF/TXT download's Scene, compiled on demand, is the render's.
         const level = c.pages?.[c.pages.length - 1]?.level ?? null;
-        expect(sceneFor(r, level)).toEqual(level === null ? c.scene : c.pages!.find((p) => p.level === level)!.scene);
+        expect(mute(sceneFor(r, level) as Scene)).toEqual(
+          mute((level === null ? c.scene : c.pages!.find((p) => p.level === level)!.scene) as Scene),
+        );
       }
     }, 120_000);
   }

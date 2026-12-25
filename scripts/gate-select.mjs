@@ -518,6 +518,9 @@ export function textGuards(ROOT, changed, files, gone = []) {
  *   - A stair's reading (its facts, risers, headroom, shaft) is what the block-stair suites pin.
  *   - The caption and the drawing's title and description are pinned by hand, one of them in `playground/`
  *     (RM9.573): `digest:preview` sees none of the three.
+ *   - Read off a text or a server's answer, each red on #2429 with a green gate (RM9.591): the root's values
+ *     (one that `src/ast.ts` exports and `src/index.ts` does not list is declared and undefined), the error
+ *     value's tags, and the bytes and the words of the MCP servers.
  */
 export const WAKE_RULES = [
   {
@@ -560,6 +563,23 @@ export const WAKE_RULES = [
     why: "a stair's reading",
     touches: (f) => f.startsWith("src/") && CODE.test(f) && /(?:^|[-/])(?:stairs?|headroom|shaft)(?:[-.]|$)/.test(f),
     tests: /^test\/block-stair[\w-]*\.test\.ts$/,
+  },
+  {
+    why: "the package root's values",
+    // It reads the root through a TypeScript program and is one import from every module, so no path or name ranks it.
+    touches: (f) => f === "src/ast.ts" || f === "src/index.ts",
+    tests: ["test/index-values.test.ts"],
+  },
+  {
+    why: "where the error value comes from",
+    // It reads each site's tag off the text of `src/`; every file with one is here (`test/gate-select.test.ts`).
+    touches: (f) => /^src\/(?:ir(?:\/[\w-]+)?|expr|builtins|room-datums)\.ts$/.test(f),
+    tests: ["test/error-value-law.test.ts"],
+  },
+  {
+    why: "what the MCP servers say",
+    touches: (f) => /^packages\/mcp(?:-worker)?\/src\//.test(f) || f === "packages/mcp/capabilities.md",
+    tests: ["packages/mcp/test/tool-bytes.test.ts", "packages/mcp/test/capabilities.test.ts"],
   },
 ];
 
