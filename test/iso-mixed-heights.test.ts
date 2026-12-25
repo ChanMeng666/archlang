@@ -15,10 +15,10 @@
  * mixed-height arbitrary.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import fc from "fast-check";
 import { describe as suite, expect, it } from "vitest";
 import { compile } from "../src/index.js";
-import { resolveAll } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { cameraFor } from "../src/view/camera.js";

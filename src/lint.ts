@@ -16,7 +16,8 @@
  * `lint/ruleset.ts` (re-exported here, so the public surface is unchanged).
  */
 
-import { resolvePlan, roomUses } from "./analyze.js";
+import { resolvePlan } from "./resolve-full.js";
+import { roomUses } from "./analyze.js";
 import { createRegistry, type Runtime } from "./registry.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands, withNetAreaBudget } from "./analyze/net-area-memo.js";
 import type { PlanNode } from "./ast.js";

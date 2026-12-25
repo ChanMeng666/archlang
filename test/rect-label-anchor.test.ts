@@ -28,9 +28,9 @@
  *  6. `describe()` is untouched: a label anchor is a drawing fact, not a measured one.
  */
 
+import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan, format } from "../src/index.js";
-import { resolve } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import type { RRoom } from "../src/ir.js";
 import type { RoomNode } from "../src/ast.js";

@@ -4,8 +4,8 @@
  * as an obstacle, and an appliance behind a partition blocks nothing.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { clearWorldOf, measureClear } from "../src/furniture-relation.js";
 import type { RFurniture } from "../src/ir.js";

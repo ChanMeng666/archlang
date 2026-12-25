@@ -15,6 +15,7 @@
  * an id.
  */
 
+import { resolvePlan } from "./resolve-full.js";
 import type { PlanNode, Statement } from "./ast.js";
 import type { Diagnostic, FixEdit, Span } from "./diagnostics.js";
 import { type Expr, exprSpan } from "./expr.js";
@@ -35,7 +36,6 @@ import {
   tokenFrom,
   unread,
 } from "./lsp-scope.js";
-import { resolvePlan } from "./analyze.js";
 import { diagnosticToJson, type DiagnosticJson } from "./diagnostic-json.js";
 import { rankFixes } from "./fix-apply.js";
 import { FIXTURE_CATEGORIES, hasFixtureGlyph } from "./elements/fixtures-glyphs.js";

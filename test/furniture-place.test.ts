@@ -1,9 +1,9 @@
 /** T1c — furniture in <room> centered; T1c — furniture in <room> anchor. */
 
+import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { compile, format } from "../src/index.js";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
 import type { RFurniture } from "../src/ir.js";
 
 /**

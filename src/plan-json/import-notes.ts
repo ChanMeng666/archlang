@@ -14,7 +14,7 @@
  * and its own diagnostics are dropped (compiling the source raises them).
  */
 
-import { resolvePlan } from "../analyze.js";
+import { resolvePlan } from "../resolve-full.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { instanceBodiesOf } from "../ir/side-tables.js";
 import type { ResolvedElement } from "../ir.js";

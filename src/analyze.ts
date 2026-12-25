@@ -10,7 +10,8 @@
 
 import { parse, type ParseResult } from "./parser.js";
 import { link } from "./import.js";
-import { resolveAll } from "./ir.js";
+import { resolveAllWith } from "./ir.js";
+import type { SiteKeepReader } from "./keep.js";
 import type { PlanResolution, ResolvedLevel, ResolvedPlan, RDoor, ROutdoor, RRoom, ROpening } from "./ir.js";
 import type { OutdoorKind, PlanNode } from "./ast.js";
 import { BUILTIN_REGISTRY, createRegistry, type Registry } from "./registry.js";
@@ -149,15 +150,21 @@ export type { EdgeBacking, RectEdge } from "./fixture-orientation.js";
  * carries the whole set for consumers that summarize or lint per storey; it is `[]` for a
  * single-storey plan (append-only field).
  *
- * Public from the package root (ADR 0031): fields of the result are only ever added, and the
- * semantics above are the promise; underscore-prefixed IR fields are not part of it.
+ * This is the body of the package's `resolvePlan` (`src/resolve-full.ts`, public from the package
+ * root, ADR 0031: fields of the result are only ever added, and the semantics above are the
+ * promise; underscore-prefixed IR fields are not part of it). `site` is the reader of the plan's
+ * site keeps, handed in as {@link import("./ir.js").resolveAllWith} takes it: `resolvePlan` passes
+ * it, and with `undefined` a site keep is read by nothing and its row says so.
  */
-export function resolvePlan(
+export function resolvePlanWith(
+  site: SiteKeepReader | undefined,
   source: string,
   opts: AnalyzeOptions = {},
 ): { ir: ResolvedPlan | null; diagnostics: Diagnostic[]; levels: ResolvedLevel[]; plan?: PlanNode } {
   const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
-  return resolveParsed(source, parse(source, registry), registry, opts.world ?? NULL_WORLD, resolveAll);
+  return resolveParsed(source, parse(source, registry), registry, opts.world ?? NULL_WORLD, (a, r, w) =>
+    resolveAllWith(site, a, r, w),
+  );
 }
 
 /** Shared link, resolve and diagnostic handling for analysis and unmemoised repair trials. */
@@ -168,7 +175,7 @@ export function resolveParsed(
   world: World,
   resolve: (ast: PlanNode, registry: Registry, world: World) => PlanResolution,
   parseModule = parse,
-): ReturnType<typeof resolvePlan> {
+): ReturnType<typeof resolvePlanWith> {
   const linked = plan ? link(plan, world, registry, parseModule) : null;
   const resolved = linked ? resolve(linked.plan, registry, world) : null;
   // Capped as `compile()` caps them (EH-D8): at most MAX_DIAGNOSTICS, then one `E_DIAGNOSTIC_LIMIT`;

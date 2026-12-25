@@ -71,7 +71,7 @@ import type { KeepGrade, KeepRef, PlanNode, Statement } from "../ast.js";
 import type { Span } from "../diagnostics.js";
 import { type Expr, tryChargeSteps } from "../expr.js";
 import type { ResolvedLevel, ResolvedPlan } from "../ir.js";
-import { type KeepResult, mmNumber } from "../keep.js";
+import { isSiteKeep, type KeepResult, mmNumber } from "../keep.js";
 import { keepHalfOf } from "../keep-summary.js";
 import { keepRefsOf } from "../keep-refs.js";
 import { COMPASS_DATUM_ALIASES } from "../room-datums.js";
@@ -579,7 +579,11 @@ export function keepFacts(
         ? [node.mm]
         : node.form === "stacked"
           ? node.levels
-          : [];
+          : node.form === "site-setback"
+            ? node.sides.map((x) => x.mm)
+            : node.form === "site-coverage" || node.form === "site-far"
+              ? [node.max]
+              : [];
     const valueNames = namesIn(valueExprs);
     for (const n of valueNames) own.add(n);
     for (const n of conditions.get(spanKey(node.span, undefined) ?? "") ?? []) own.add(n);
@@ -590,7 +594,10 @@ export function keepFacts(
     const reached = [withChains(own)];
     for (const s of onStoreys) if (s) reached.push(indexOn(s).closure(targetIds));
     let constrainsOmitted = reached.some((c) => c.omitted);
-    const constrainsUnknown = reached.some((c) => c.unknown);
+    // A keep that reads the lot (ADR 0038) reads every exterior wall and the lot line: what it
+    // constrains beyond its own values is not traced, and is said to be unknown.
+    const site = isSiteKeep(node);
+    const constrainsUnknown = site || reached.some((c) => c.unknown);
     const names = new Set<string>();
     for (const c of reached) {
       if (tryChargeSteps(c.names.size)) for (const n of c.names) names.add(n);
@@ -670,7 +677,12 @@ export function keepFacts(
         break;
       }
       case "min-clear":
+      case "site-coverage":
+      case "site-far":
         bounds = 1;
+        break;
+      case "site-setback":
+        bounds = node.sides.length;
         break;
     }
     const count =
@@ -678,7 +690,7 @@ export function keepFacts(
         ? node.refs.length - 1
         : node.form === "stacked"
           ? 4 * Math.max(0, (r.levels?.length ?? 0) - 1)
-          : node.form === "min-clear"
+          : node.form === "min-clear" || site
             ? 0
             : 1;
 

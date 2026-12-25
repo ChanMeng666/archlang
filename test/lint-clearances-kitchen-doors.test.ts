@@ -5,12 +5,13 @@
  * on, its boundaries and its words, and the first-contact audits' rows each one catches.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
 import { type Diagnostic, describe as describePlan, ERROR_CATALOG, lint, repair, type World } from "../src/index.js";
-import { type AccessEdge, rectOf, resolvePlan } from "../src/analyze.js";
+import { type AccessEdge, rectOf } from "../src/analyze.js";
 import { doorLandingRect, openingBlock } from "../src/geometry/door-rects.js";
 import type { RFurniture, ROpening } from "../src/ir.js";
 import { clearancesClear, windowBands, windowCover } from "../src/lint/clearance-measure.js";

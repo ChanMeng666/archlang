@@ -42,6 +42,7 @@ import {
   roofWindowDetail,
 } from "./diff-roofs.js";
 import { EDGE_EPS_MM, isMove, offsetPhrase, ringTranslationOf, translationOf } from "./diff-shape.js";
+import { siteKeepReader } from "./keep-site.js";
 import { keepHalfOf } from "./keep-summary.js";
 import { pushAll } from "./many.js";
 
@@ -847,8 +848,8 @@ export function diffSides(
   optsB: DescribeOptions,
   areas?: DiffAreas,
 ): PlanDiff {
-  const sideA = describeWithAutoIds(sourceA, optsA);
-  const sideB = describeWithAutoIds(sourceB, optsB);
+  const sideA = describeWithAutoIds(sourceA, optsA, undefined, siteKeepReader);
+  const sideB = describeWithAutoIds(sourceB, optsB, undefined, siteKeepReader);
   const { summary: before, fabric: fabricBefore } = sideA;
   const { summary: after, fabric: fabricAfter } = sideB;
   const base: PlanDiff = {

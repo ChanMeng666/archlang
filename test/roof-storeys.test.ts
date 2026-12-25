@@ -17,6 +17,7 @@
  * the core. The byte law is `test/roof-storeys-byte-identity.test.ts`.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import {
   carriedRoofs,
@@ -33,7 +34,6 @@ import {
 import { headroomFacts, measureHeadroom } from "../src/analyze/headroom.js";
 import { toDxf } from "../src/export/dxf.js";
 import { makeFrame, tp } from "../src/frame.js";
-import { resolveAll } from "../src/ir.js";
 import { HEADROOM_LAYER } from "../src/overlays/headroom.js";
 import { WOFLV_CAPTION, WOFLV_TABLE_LAYER, woflvTableLayer } from "../src/overlays/woflv-table.js";
 import { parse } from "../src/parser.js";

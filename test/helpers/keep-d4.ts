@@ -71,6 +71,11 @@ export function transformKeep(
       return { ...n, wall: ref(n.wall) };
     case "stacked":
       return { ...n, target: ref(n.target) };
+    case "site-setback":
+    case "site-coverage":
+    case "site-far":
+      // A site keep names no target and reads the plan's root: the instance route has no image of it.
+      throw new Error("transformKeep: a site keep is not placed with an instance");
     case "fixed": {
       const a = along(n.datum);
       return { ...n, datum: ref(n.datum), mm: num(a.s * lit(n.mm) + a.t) };

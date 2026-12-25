@@ -4543,9 +4543,13 @@ keep min clear <room> <mm>                  # clear span − mm ≥ 0
 keep on axis <label> <wall|column>          # v(wall) − v(axis) is 0; a column at its centre
 keep stacked <id> on levels <n> <n> [<n> …] # the footprint's four edges, storey against storey
 keep fixed <d> at <mm>                      # v(d) − mm is 0
+keep site setback front|side|rear <mm> …    # each side written: distance − mm ≥ 0
+keep site coverage max <n>%                 # n/100 − covered ground / lot area ≥ 0
+keep site far max <n>                       # n − floor area / lot area ≥ 0
 ```
 
-Each form may end with a grade, `hard` (the default), `soft` or `advisory`.
+Each form may end with a grade, `hard` (the default), `soft` or `advisory`. The three `site` forms
+default to `advisory`: see [Site keeps](#site-keeps--your-own-setbacks-coverage-and-floor-area-ratio).
 
 **Datums.** A `<d>` is a line: a rectangular room's `left`, `right`, `top`, `bottom`, `cx` or
 `cy` (or a compass word where room datums take one), `axis <label>` from the plan's `axes`, or
@@ -4589,6 +4593,100 @@ earlier element is named, and a keep is the statement that must survive edits.
   that is the bounding box of its pieces; `W_SHAFT_FOOTPRINT_MISMATCH` compares the pieces.
 - `fixed`: the datum against the stated value.
 
+### Site keeps — your own setbacks, coverage and floor area ratio
+
+Three forms compare a number **you** write with the lot and the buildings on it (ADR 0038). They
+read no jurisdiction, zone or code, and suggest no number: what the limits are, and whether a
+plan may be built, is for whoever knows the site's rules.
+
+```arch
+plan "Lot" {
+  site { street south boundary (0,0) (20000,0) (20000,30000) (0,30000) }
+  wall exterior thickness 200 { (5000,8000) (15000,8000) (15000,20000) (5000,20000) close }
+  keep site setback front 5m side 1.5m rear 3m
+  keep site coverage max 40%
+  keep site far max 1.2
+}
+```
+
+They need `site { boundary … }` (without it: `E_KEEP_TARGET`) and stand at the plan's root, outside
+every `level` (`E_KEEP_PLACEMENT`): each is measured once, over every storey.
+
+- **The buildings** are, on each storey, the standing exterior walls that close into a ring, read
+  at their **outer faces** as the drawing joins them, arcs as arcs, and a `status demolish` wall
+  is not there. Only `exterior` walls make a building: a ring closed by a wall of another
+  category (a `party` wall, a partition) is not closed here. Rooms alone are no building. A storey
+  whose exterior walls do not close is left out and listed in `omitted`.
+- **A ring of exterior wall standing inside a building** is read by what stands in it. With a
+  room under a roof in it (the inner leaf of a cavity wall, a stair or lift shaft in exterior
+  wall), it is the building's own floor and nothing is taken out. With only open-air rooms in it
+  (a courtyard, a terrace), it is a court: taken out, and listed in `courts_left_out[]` (`rooms`,
+  `area_m2`, `level`). With no room in it, the keep is unknown (`ring-inside-building-unread`,
+  listed in `unread_rings[]`) and the ring is left out of the figure, so what is measured is the
+  least the buildings can be.
+- **What is not counted.** Only walls are read: an eave or any roof overhang, a balcony, a porch
+  or veranda without exterior walls round it, a canopy and a free-standing `column` add nothing to
+  the cover, the floor area or the setback. Where your rules count them, write a number that
+  already allows for them. An exterior wall that divides an enclosure leaves both parts counted,
+  so an open court that shares a wall with the outside is read as covered ground and as floor;
+  only a court in a ring standing free inside the building is taken out.
+- **An exterior wall that ends on no exterior wall** (an open shell, a shell finished in walls of
+  another category, or a garden wall written `exterior`) makes the keep unknown; a run of exterior
+  walls that encloses nothing adds `exterior-walls-enclose-nothing`. `unknown` lists
+  `open-exterior-wall` and `open_walls[]` names each such wall
+  (`wall`, its `level`, the free end `at`). What the closed rings give is still measured, and can
+  already break the keep, but a shell left open would add its ground once closed. Write a garden
+  wall as a `fence`, or with another category, to keep it out of the reading.
+- **A building partly outside the lot** sets `outside_lot: true` and the keep does not hold,
+  whatever its numbers: a setback's residual then measures a building that is not on its lot.
+- **`setback`** takes `front`, `side` and `rear`, each at most once and at least one, each a
+  distance in mm from 0. A lot edge is `front` when it faces the street (its outward direction is
+  within 45° of `site { street … }`, read with `north`), `rear` when it faces away, and `side`
+  otherwise. `north` is read as written: a word or a whole number of quarter turns is exact, and
+  any other bearing (`north 40`) is its real direction, not snapped to a quarter as a facing
+  letter is; an edge within about 0.00006° of the 45° line is then on no side
+  (`lot-edge-between-sides`). For each side written, the
+  measure is the least distance from any storey's outer faces to any lot edge on that side, so an
+  upper storey that projects counts. The distance is measured to the shapes themselves, an oblique
+  edge square to it and an arc at its bulge, never to a bounding box.
+- **`coverage max <n>%`** compares the ground the storeys cover together (a projecting storey is
+  counted where it projects, once) with the lot's area. The percentage is a number, a name or a
+  parenthesised expression, then `%`.
+- **`far max <n>`** compares the sum of every storey's area inside its outer faces with the lot's
+  area. Every `level` written counts, a basement included.
+
+A ratio is put on a lattice of 0.000001 once and compared exactly; its row carries `measured`,
+`limit` and `residual` (`limit − measured`, coverage as a fraction of 1) and says `unit: "ratio"`;
+its `residual_mm` is 0, since the residual is no length.
+A setback row carries `sides[]` (`side`, `required_mm`, `measured_mm`, `residual_mm`, and `edges`,
+how many lot edges are on that side), and its `residual_mm` is the smallest. In every case `+` is
+margin.
+
+**Unknown is said.** A site keep that cannot be checked in full does not `hold` and lists why in
+`unknown`: `no-street` (a setback with no `street`: the lot has no front or rear),
+`lot-edge-between-sides` (an edge exactly 45° off, or within the tolerance under a bearing),
+`no-lot-edge-on-side`, `storey-omitted`, `exterior-walls-enclose-nothing`,
+`ring-inside-building-unread`,
+`open-exterior-wall`, `no-building`, `too-much-work` (a storey of more than 500 exterior wall segments, or outlines past
+the count this check reads). It is reported broken only when what was measured already breaks it:
+a storey left out can only add cover and floor, and can only stand nearer. A row with `unknown`
+and no figure (`measured`, or a side's `measured_mm`) measured nothing: its `residual_mm` of 0 is
+no residual.
+
+One more reason, `not-loaded`, is never given by `compile()`, `describe()`, the CLI or the MCP
+server: it is what a build that carries no reader of the lot says of every site keep (the
+playground's compiler, until it has loaded the reader with the first source that writes
+`keep site`, or when that load fails). Such a row is `holds: false` with no figure, and a keep
+written `hard` is reported by `W_KEEP_VIOLATED` as "was not checked". It never reads as held.
+
+A setback on a later line stops before a statement that begins with one of its words: after
+`keep site setback front 5m`, a next line `side = 2` or `rear(…)` is that assignment or that
+component call. On the keep's own line `side (a + b)` is still the side's distance.
+
+**Their grade.** The default is `advisory`: the result is in `describe`, `validate --json` and `impact`
+and nowhere else. Written `soft` or `hard` it behaves as any keep of that grade; a `hard` one that
+is broken, or could not be checked, is the same `W_KEEP_VIOLATED`.
+
 **Grades.** A broken `hard` keep is `W_KEEP_VIOLATED`, a compile-channel warning: it fails
 `validate --strict` (plain `validate` still exits 0), `validate --json`'s `next` names it with the
 other compile warnings, and `finish`, `furnish`, `repair` and `fix` refuse a rewrite that
@@ -4597,7 +4695,8 @@ breaks one. A broken `soft` keep is named by `next` in its `intent` tier and nev
 
 **Where results appear.** `describe --json` appends `keeps[]` (one row per keep, every storey's
 by level then the plan's: the statement, form, grade, targets, `holds`, `residual_mm`, and `at`,
-`measured_mm`, `residuals`, `skipped_walls` and `skipped` where they apply), and `validate --json` appends
+`measured_mm`, `residuals`, `skipped_walls` and `skipped` where they apply; a site keep's `sides`,
+`unit`, `measured`, `limit`, `residual`, `unknown`, `omitted`, `open_walls`, `courts_left_out`, `unread_rings` and `outside_lot`), and `validate --json` appends
 `keeps` before `next`. Both keys are present only when the plan declares a keep.
 
 `archlang impact` (`--set NAME=value` or `--against old.arch`) adds a `keeps` section after
@@ -4605,7 +4704,10 @@ by level then the plan's: the statement, form, grade, targets, `holds`, `residua
 its storey, its text and its place among keeps of the same text (so a keep a `for` loop repeats
 is told apart by order), and listed under `broke` (broken after, and held before or its residual
 moved), `healed`, `held` (held on both sides while a target it names changed, or its residual
-moved), `added` or `removed`, with its residual before and after, the targets whose position or
+moved), `added` or `removed`, with its residual before and after (for a `site coverage` or `site far` keep the ratio's, marked
+`unit: "ratio"`; a site keep also carries `unknown`, `omitted` and `outside_lot` for each side they
+apply to, a setback every side's residual under `sides`, and a side that measured nothing has no
+residual and prints `not measured` with the reason), the targets whose position or
 size changed on its own storey, its `occurrence` among keeps of its text and its span; the rest
 count in `unchanged_count`. A keep whose grade an edit changed carries `grade: { before, after }`,
 and counts as `broke` when it is a broken hard keep after, or `healed` when it was one before. A broken hard keep is reported there once:
@@ -4639,7 +4741,7 @@ position found by a search, such as `flush`, is not recorded), `constrains_omitt
 when a dependency list it follows was [left out](analysis.md#dependencies--what-each-element-derives-from),
 or when `constrains` itself did not fit (it is then empty), so `constrains` may be incomplete,
 `constrains_unknown: true` instead when it follows an element listed under `depends.unknown` (a plugin's,
-whose reads nothing declares), `equations` or `bounds`, and three
+whose reads nothing declares, or for a site keep, which reads every exterior wall and the lot line), `equations` or `bounds`, and three
 facts decided from the declarations alone: `implied` (an equality the statements before it
 already make hold, such as `keep align a.right b.left` beside `room b right-of a`, with the
 statements that imply it under `by`), `redundant` (every equality implied; a `min clear`
@@ -4781,7 +4883,8 @@ stays outside (and applies to **every** level):
   `theme`/`style`, `show route` and `sheet text`;
 - **declarations** — `component` and `import`;
 - the **plan-global scope** — `let` bindings and `set` defaults;
-- a `keep stacked`, and a plan-level `section` mark (drawn on the lowest storey).
+- a `keep stacked` or a `keep site …` (both are the plan's, measured after the last storey), and a
+  plan-level `section` mark (drawn on the lowest storey).
 
 So `let W = 8000` written once is the same `W` on every floor, and one `component` can be
 called from each level.

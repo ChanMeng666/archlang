@@ -43,8 +43,9 @@
  * `ir/sheet.ts` `sheetExtents`.
  */
 
+import { resolvePlan } from "./resolve-full.js";
 import type { PlanNode, TitleNode } from "./ast.js";
-import { type AnalyzeOptions, resolvePlan } from "./analyze.js";
+import type { AnalyzeOptions } from "./analyze.js";
 import { titleRows } from "./chrome-layout.js";
 import { titleRowFits, titleValueFits } from "./title-fit.js";
 import type { Span } from "./diagnostics.js";

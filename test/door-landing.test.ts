@@ -6,8 +6,8 @@
  * without the clause is `test/door-landing-byte-identity.test.ts`; what `lint` reads of it is `test/door-landing-checks.test.ts`.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import {
   BUILTIN_REGISTRY,
   compile,

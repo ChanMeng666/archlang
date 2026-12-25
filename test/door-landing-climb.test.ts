@@ -11,7 +11,7 @@
  */
 
 import { describe as suite, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
+import { resolvePlan } from "../src/resolve-full.js";
 import { compile, describe, lint, type RDoor, type RStair } from "../src/index.js";
 import { climbRise, shaftNeighbours, stairClimbs } from "../src/lint/shaft-neighbours.js";
 import { facesOf } from "../src/view/extrude.js";

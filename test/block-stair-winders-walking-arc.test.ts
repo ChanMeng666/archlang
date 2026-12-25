@@ -26,8 +26,8 @@
  */
 
 // Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { compile, describe as describePlan, lint } from "../src/index.js";
 import { winderGoings } from "../src/lint/stair-facts.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";

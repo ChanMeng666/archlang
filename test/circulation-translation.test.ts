@@ -1,9 +1,10 @@
 /** circulation is invariant under a non-integer translation of the resolved plan. */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { Point } from "../src/ast.js";
-import { buildDoorAccessGraph, DEFAULT_TOL, resolvePlan } from "../src/analyze.js";
+import { buildDoorAccessGraph, DEFAULT_TOL } from "../src/analyze.js";
 import { computeCirculation } from "../src/analyze/circulation.js";
 import type { RDoor, RFurniture, ROpening, RRoom, RVoid, RWall, ResolvedPlan } from "../src/ir.js";
 import { type RVertical, verticalsOf } from "../src/vertical.js";

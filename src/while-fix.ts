@@ -43,12 +43,12 @@
  * It is kept out of `compile()` itself on purpose.
  */
 
+import { resolvePlan } from "./resolve-full.js";
 import type { AssignNode, LetNode, PlanNode, Statement, WhileNode } from "./ast.js";
 import type { Comment } from "./lexer.js";
 import type { Diagnostic, FixEdit, FixSuggestion } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
 import { exprToSource } from "./expr-source.js";
-import { resolvePlan } from "./analyze.js";
 import type { AnalyzeOptions } from "./analyze.js";
 import { countAnalysisSteps, countAnalysisWithin } from "./analysis-steps.js";
 import { evaluationSteps, whileSpanKey } from "./ir.js";

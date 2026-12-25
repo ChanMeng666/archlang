@@ -65,7 +65,7 @@ import { openShells } from "./analyze/open-shell.js";
 import { WALL_STATUSES, type WallStatus } from "./grammar/tokens.js";
 import type { Diagnostic } from "./diagnostics.js";
 import {
-  resolvePlan,
+  resolvePlanWith,
   rectOf,
   pointInRoomBox,
   roomBox,
@@ -100,6 +100,7 @@ import {
   type VerticalKind,
   verticalsOf,
 } from "./vertical.js";
+import type { SiteKeepReader } from "./keep.js";
 import { keepSummary } from "./keep-summary.js";
 import { ceilingOf, datumElevationOf, drawnView, groundOf, keepResultsOf, stepsGroundOf } from "./ir.js";
 import { embedmentOf, groundAbove } from "./terrain.js";
@@ -321,7 +322,7 @@ export interface OptInTarget {
   top: ReturnType<typeof summarize>;
   perLevel: LevelSummary[] | undefined;
   ir: ResolvedPlan;
-  levels: ReturnType<typeof resolvePlan>["levels"];
+  levels: ReturnType<typeof resolvePlanWith>["levels"];
   keeps: ReturnType<typeof keepResultsOf>;
   /** The storey of {@link OptInRun.onlyLevel} in `levels`, `-1` when none is, absent when every storey is read. */
   onlyIndex: number | undefined;
@@ -1076,14 +1077,23 @@ function summarizeStorey(
  * @internal The body of `describe()` (`src/describe-full.ts`) and of
  * {@link describeWithoutClearHeights}: they differ only in the opt-in facts handed in.
  */
-export function describeSource(source: string, opts: DescribeOptions, optInFacts?: OptInFacts): SceneSummary {
+export function describeSource(
+  source: string,
+  opts: DescribeOptions,
+  optInFacts?: OptInFacts,
+  site?: SiteKeepReader,
+): SceneSummary {
   const w = opts.wastePct;
   if (w !== undefined && !(Number.isFinite(w) && w >= 0 && w <= MAX_WASTE_PCT))
     throw new RangeError(`describe: wastePct must be a number from 0 to ${MAX_WASTE_PCT}, got ${String(w)}`);
-  return describeWithAutoIds(source, opts, optInFacts).summary;
+  return describeWithAutoIds(source, opts, optInFacts, site).summary;
 }
 
 /**
+ * `site`, when given, measures the plan's site keeps (`siteKeepReader`, `src/keep-site.ts`): the
+ * playground hands it in once it has loaded it, and without it a site keep's row is
+ * `holds: false`, `unknown: ["not-loaded"]`.
+ *
  * `describe()` without the readers of the {@link HANDED_IN_FACTS} and of the net floor rings: every other option, and every summary that asks for none of them, is `describe()`'s. The playground's `describe` chunk serves it as its
  * `describe` (`src/describe-path.ts`), so that chunk does not carry the readers. Not part of the
  * package surface. The option type refuses them; asked for one anyway, it throws a
@@ -1095,16 +1105,17 @@ export function describeSource(source: string, opts: DescribeOptions, optInFacts
 export function describeWithoutClearHeights(
   source: string,
   opts: DescribeWithoutClearHeightsOptions = {},
+  site?: SiteKeepReader,
 ): SceneSummary {
   const asked: readonly DescribeFact[] = opts.facts ?? [];
   const missing = HANDED_IN_FACTS.find((f) => asked.includes(f));
   if (missing) throw new RangeError(`describe: this build has no reader of the "${missing}" fact`);
   if (opts.netFloorRings) throw new RangeError("describe: this build has no reader of netFloorRings");
-  return describeSource(source, opts);
+  return describeSource(source, opts, undefined, site);
 }
 
 /** @internal The rooms of one storey whose id was assigned, not written. */
-export function autoRoomIdsOf(ir: ReturnType<typeof resolvePlan>["ir"]): Set<string> {
+export function autoRoomIdsOf(ir: ReturnType<typeof resolvePlanWith>["ir"]): Set<string> {
   const ids = new Set<string>();
   for (const e of ir?.elements ?? []) if (e.kind === "room" && (e as RRoom)._idAuthored !== true) ids.add(e.id);
   return ids;
@@ -1118,20 +1129,21 @@ export function autoRoomIdsOf(ir: ReturnType<typeof resolvePlan>["ir"]): Set<str
  * a `RoomSummary`), and the set is a side channel for the diff alone.
  *
  * Without `optInFacts` the summary has none of the {@link HANDED_IN_FACTS}, asked for or not:
- * `diffPlans` reads none of them.
+ * `diffPlans` reads none of them, and hands the site keeps' reader in as `site`.
  */
 export function describeWithAutoIds(
   source: string,
   opts: DescribeOptions = {},
   optInFacts?: OptInFacts,
+  site?: SiteKeepReader,
 ): {
   summary: SceneSummary;
   autoRoomIds: ReadonlySet<string>;
   fabric: DiffFabric;
   /** The resolve itself, for the roofs `diffPlans` compares on every storey (`src/diff-roofs.ts`). */
-  resolved: ReturnType<typeof resolvePlan>;
+  resolved: ReturnType<typeof resolvePlanWith>;
 } {
-  const resolved = resolvePlan(source, opts);
+  const resolved = resolvePlanWith(site, source, opts);
   const { ir, diagnostics, levels, plan } = resolved;
   const autoRoomIds = autoRoomIdsOf(ir);
   return {
@@ -1146,9 +1158,9 @@ export function describeWithAutoIds(
 /** @internal Takeoff reads the same summary, choosing its wall grouping on the same resolve. The
  * {@link HANDED_IN_FACTS} are read only with `optInFacts`; takeoff hands in its own `quantities` reader. */
 export function summarizeResolved(
-  ir: ReturnType<typeof resolvePlan>["ir"],
+  ir: ReturnType<typeof resolvePlanWith>["ir"],
   diagnostics: Diagnostic[],
-  levels: ReturnType<typeof resolvePlan>["levels"],
+  levels: ReturnType<typeof resolvePlanWith>["levels"],
   opts: DescribeOptions,
   plan?: PlanNode,
   optInFacts?: OptInFacts,

@@ -1,5 +1,6 @@
 /** wall-thickness call-outs are never drawn in the poché; wall-thickness call-outs stay off doorways and fixtures. */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { exampleNames as listExamples } from "./helpers/corpus.js";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -13,7 +14,6 @@ import type { Point } from "../src/ast.js";
 import type { Scene } from "../src/scene.js";
 import { parse } from "../src/parser.js";
 import { link } from "../src/import.js";
-import { resolveAll } from "../src/ir.js";
 import type { ResolvedPlan, RFurniture } from "../src/ir.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import type { ElementDef } from "../src/registry.js";

@@ -5,6 +5,7 @@
  * `test/slab-clear-byte-identity.test.ts`.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
@@ -12,7 +13,6 @@ import { compile, describe, describeLevel, format, makeVirtualWorld } from "../s
 import type { AstElement, ExprPoint, Point } from "../src/ast.js";
 import type { Span } from "../src/diagnostics.js";
 import type { ResolvedElement } from "../src/ir.js";
-import { resolvePlan } from "../src/analyze.js";
 import { KEYWORDS, UNRESERVED_KEYWORDS } from "../src/grammar/tokens.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY, type ElementDef } from "../src/registry.js";

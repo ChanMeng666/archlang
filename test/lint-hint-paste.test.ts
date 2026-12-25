@@ -16,10 +16,10 @@
  *     can send the walk the long way round.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { orientationMatters } from "../src/fixtures-catalog.js";
 import { lint, lintWithCoverage } from "../src/index.js";
 import type { RFurniture, RRoom } from "../src/ir.js";

@@ -1,5 +1,6 @@
 /** D4 — the group; D4 — faithful actions agree with the matrix; D4 — the normal form is frame.ts's; D4 — the degree helpers keep their exact arithmetic; D4 — insta… */
 
+import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import {
   actOnLetter,
@@ -35,7 +36,6 @@ import { composeFrame, makeFrame, transformDeg, type Frame } from "../src/frame.
 import { northQuarterTurns as describesNorthQuarterTurns } from "../src/describe.js";
 import { compile, describe as describePlan, instanceTransform } from "../src/index.js";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
 import type { NorthDir } from "../src/ast.js";
 import type { RRoom } from "../src/ir.js";
 

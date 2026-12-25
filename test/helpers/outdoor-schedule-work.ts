@@ -25,7 +25,7 @@
  * (`for (let i = 0; i < a.length; i++) a[i]`) over a plain array, `for…in` over an object's keys,
  * and a scan of a string read nothing this counter sees.
  */
-import { resolveAll } from "../../src/ir.js";
+import { resolveAll } from "../../src/resolve-full.js";
 import { parse } from "../../src/parser.js";
 import { outdoorSchedule, outdoorScheduleSteps } from "../../src/sheet-tables.js";
 

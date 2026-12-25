@@ -6,10 +6,11 @@
  * costs on the step meter, and that walls now resolve after the rooms are final.
  */
 
+import { resolve } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile, type ElementDef } from "../src/index.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
-import { datumTablesOf, resolve, type RRoom } from "../src/ir.js";
+import { datumTablesOf, type RRoom } from "../src/ir.js";
 import { link } from "../src/import.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";

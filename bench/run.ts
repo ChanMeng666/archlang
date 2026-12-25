@@ -14,6 +14,7 @@
  * caches on purpose, so their rows isolate the analysis work itself.
  */
 
+import { resolve } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { buildDoorAccessGraph, DEFAULT_TOL } from "../src/analyze.js";
 import { computeCirculation } from "../src/analyze/circulation.js";
@@ -21,7 +22,7 @@ import { computeRoomClearances } from "../src/analyze/occupancy.js";
 import { renderSvg } from "../src/backends/svg.js";
 import { describe } from "../src/describe-full.js";
 import { compile } from "../src/index.js";
-import { clearResolveCache, resolve } from "../src/ir.js";
+import { clearResolveCache } from "../src/ir.js";
 import type { RDoor, RFurniture, ROpening, RRoom } from "../src/ir.js";
 import { clearLexCache } from "../src/lexer.js";
 import { lint } from "../src/lint.js";

@@ -22,9 +22,10 @@
  *     which every example reaching these sites is in.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import type { Point } from "../src/ast.js";
-import { type RoomBox, pointInRoomBox, resolvePlan } from "../src/analyze.js";
+import { type RoomBox, pointInRoomBox } from "../src/analyze.js";
 import { doorSwing, normal, segmentDirAt, sub, unit, type WallSegment, wallFaceProbes } from "../src/geometry.js";
 import { arcFromChord, arcPointAt } from "../src/geometry/arc.js";
 import { pointInPolygon } from "../src/geometry/polygon.js";

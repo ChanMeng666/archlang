@@ -658,12 +658,12 @@ export type { CatalogEntry } from "./error-catalog.js";
 // IR + export backends (for consumers that want resolved geometry or other
 // output formats). `resolve`/`toDxf` are pure & zero-dep; `toPdf` lazily loads
 // optional deps. None of these are part of `compile()`.
-export { resolve } from "./ir.js";
 // Multi-storey resolve: `resolveAll` is the level-aware entry — one
 // `ResolvedPlan` per `level` block (`levels: []` for a single-storey plan, whose `ir` is
 // exactly what `resolve()` returns). `levelBlocks(ast)` is the AST-side helper: the plan's
 // storeys in drawing order (ascending, duplicates dropped).
-export { levelBlocks, resolveAll } from "./ir.js";
+export { levelBlocks } from "./ir.js";
+export { resolve, resolveAll, resolvePlan } from "./resolve-full.js";
 export type { PlanResolution, ResolvedLevel } from "./ir.js";
 export type {
   ResolvedPlan,
@@ -684,7 +684,6 @@ export type {
 // so a consumer reuses the core's one implementation instead of writing a second.
 // Append-only; the types are the frontier closure of these signatures
 // (`test/public-surface.test.ts`) plus the element names `ResolvedElement` carries.
-export { resolvePlan } from "./analyze.js";
 export type { AnalyzeOptions } from "./analyze.js";
 export { joinWallSet } from "./wall-join.js";
 export type { JoinableWall, JoinedCut, JoinedWallSet } from "./wall-lowering.js";

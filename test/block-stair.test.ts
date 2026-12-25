@@ -8,8 +8,8 @@
  * lattice of its own: nothing here reads the resolver's own idea of a flight to check itself.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { statementExprs } from "../src/cursor-walk.js";
 import { exprSpan } from "../src/expr.js";
 import {

@@ -13,12 +13,13 @@
  */
 
 // Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
+import { resolveAll } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, joinWallSet, lint, planJsonToArch, planToJson, resolvePlan } from "../src/index.js";
 import type { Point } from "../src/ast.js";
 import { ERROR_CATALOG } from "../src/error-catalog.js";
 import { impact } from "../src/impact.js";
-import { clearResolveCache, DERIVED_ELEMENTS_PER_ROOM, evaluationSteps, MAX_ELEMENTS, resolveAll } from "../src/ir.js";
+import { clearResolveCache, DERIVED_ELEMENTS_PER_ROOM, evaluationSteps, MAX_ELEMENTS } from "../src/ir.js";
 import { edgeOfPair, wallPhraseOf } from "../src/wall-ref.js";
 import { loopWinding } from "../src/geometry/band.js";
 import { link } from "../src/import.js";

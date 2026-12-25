@@ -1,12 +1,12 @@
 /** DXF export; AIA CAD layers; DXF units and wall layers; DXF text placement and encoding. */
 
+import { resolve } from "../src/resolve-full.js";
 import { exampleNames } from "./helpers/corpus.js";
 import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
 import { toScene } from "../src/scene-build.js";
 import { areaRooms } from "../src/scene-drawn.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";

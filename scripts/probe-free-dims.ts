@@ -25,9 +25,9 @@
  * file included. 3: usage, or a file that cannot be read.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { resolvePlan } from "../src/analyze.js";
 import type { Point } from "../src/ast.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { offsetToLineCol, type Diagnostic, type Span } from "../src/diagnostics.js";

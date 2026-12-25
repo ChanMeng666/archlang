@@ -2,6 +2,7 @@
  * A `column` and a door's swing (card RM9.469). RM9.377 (`test/fixture-front-column.test.ts`) read columns in front of a fixture.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { columnParts } from "../src/analyze/column-parts.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
@@ -13,7 +14,6 @@ import {
   type ElementDef,
   type LintRuleset,
 } from "../src/index.js";
-import { resolvePlan } from "../src/analyze.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { MAX_LINT_PLAN_STEPS } from "../src/lint/plan-steps.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";

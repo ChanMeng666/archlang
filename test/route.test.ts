@@ -7,11 +7,11 @@
  * budget. The corpus law is `test/route-byte-identity.test.ts`.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, format, lint, toDxf } from "../src/index.js";
 import type { SceneNode } from "../src/scene.js";
 import { drawUnits, storeyPassUnits } from "../src/draw-budget.js";
-import { resolveAll } from "../src/ir.js";
 import { link } from "../src/import.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";

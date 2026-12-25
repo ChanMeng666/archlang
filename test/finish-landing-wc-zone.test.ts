@@ -19,10 +19,10 @@
  * that `finish` never empties a kitchen for it and names it instead, is the last block.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { codesOf } from "../src/finish.js";
 import { type FurnishCodes, furnishStage } from "../src/furnish.js";
 import { compile, lint } from "../src/index.js";

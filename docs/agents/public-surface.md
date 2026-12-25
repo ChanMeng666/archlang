@@ -40,7 +40,6 @@ Totals: 796 exports (264 values, 532 types), 485 flagged (68 values).
 | `AnalyzeOptions` | type | none |
 | `MainEntranceBasis` | type | none |
 | `MainEntranceFact` | type | none |
-| `resolvePlan` | value | `packages/archlang-3d`, `packages/mcp`, `scripts`, `src/cli`, `test`, `tools` |
 
 ## `src/analyze/carried-roof.ts`
 
@@ -769,7 +768,7 @@ Totals: 796 exports (264 values, 532 types), 485 flagged (68 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `clearCache` | value | `test` |
+| `clearCache` | value | `playground`, `test` |
 | `parse` | value | `docs-site`, `packages/archlang-3d`, `packages/mcp`, `playground`, `src/cli`, `test`, `tools` |
 
 ## `src/input-limit.ts`
@@ -825,8 +824,6 @@ Totals: 796 exports (264 values, 532 types), 485 flagged (68 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `levelBlocks` | value | `packages/archlang-3d`, `test` |
-| `resolve` | value | `test` |
-| `resolveAll` | value | `test` |
 
 ## `src/ir/types.ts`
 
@@ -1193,6 +1190,14 @@ Totals: 796 exports (264 values, 532 types), 485 flagged (68 values).
 | `RerollSuggestion` | type | `packages/mcp` |
 | `reroll` | value | `editors`, `test` |
 | `rerollChecked` | value | `packages/mcp`, `src/cli`, `test` |
+
+## `src/resolve-full.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `resolve` | value | `test` |
+| `resolveAll` | value | `test` |
+| `resolvePlan` | value | `packages/archlang-3d`, `packages/mcp`, `scripts`, `src/cli`, `test`, `tools` |
 
 ## `src/sanitize-config.ts`
 

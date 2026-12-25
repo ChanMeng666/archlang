@@ -68,6 +68,8 @@
     "!dist/lint-path.js.map",
     "!dist/pdf-path.js",
     "!dist/pdf-path.js.map",
+    "!dist/site-keeps-path.js",
+    "!dist/site-keeps-path.js.map",
     "examples",
     "spec.llm.md",
     "llms-full.txt",

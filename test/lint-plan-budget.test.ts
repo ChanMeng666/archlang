@@ -5,11 +5,11 @@
  * tower. Past it the coverage report names the checks and storeys left unread.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { describe, expect, it } from "vitest";
 import { countAnalysisSteps, countAnalysisWithin } from "../src/analysis-steps.js";
-import { resolvePlan } from "../src/analyze.js";
 import { chargeSteps, MAX_EVAL_STEPS } from "../src/expr.js";
 import type { Diagnostic } from "../src/diagnostics.js";
 import { lint, lintWithCoverage } from "../src/index.js";

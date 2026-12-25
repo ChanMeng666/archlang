@@ -8,10 +8,10 @@
  * house of issue #532 without its stand-in flight (`test/stair-end-fixtures/haus_winders_end.arch`).
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { compile, describe as describePlan, type Diagnostic, format, lint } from "../src/index.js";
 import type { RStair } from "../src/ir.js";
 import { geometryChange } from "../src/impact-geometry.js";

@@ -268,6 +268,8 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
     // A keep's values, in source order: its `<mm>`, or a `stacked` keep's levels.
     if (s.form === "offset" || s.form === "min-clear" || s.form === "fixed") out.push(s.mm);
     else if (s.form === "stacked") for (const l of s.levels) out.push(l);
+    else if (s.form === "site-setback") for (const x of s.sides) out.push(x.mm);
+    else if (s.form === "site-coverage" || s.form === "site-far") out.push(s.max);
   },
   error: () => {
     // A parse failure carries no evaluable expression.

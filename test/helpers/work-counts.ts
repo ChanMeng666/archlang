@@ -49,6 +49,7 @@
  * three bench plans of `bench/gen.ts`, which are generated in memory with no I/O.
  */
 
+import { resolveAll } from "../../src/resolve-full.js";
 import { worldFor } from "./world.js";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve as resolvePath } from "node:path";
@@ -58,7 +59,7 @@ import { drawUnits, storeyPassUnits } from "../../src/draw-budget.js";
 import { link } from "../../src/import.js";
 import { lintWork } from "../../src/lint.js";
 import { compileWork } from "../../src/pipeline.js";
-import { evaluationSteps, resolveAll } from "../../src/ir.js";
+import { evaluationSteps } from "../../src/ir.js";
 import { parse } from "../../src/parser.js";
 import { BUILTIN_REGISTRY } from "../../src/registry.js";
 import type { World } from "../../src/world.js";

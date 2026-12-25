@@ -25,6 +25,7 @@
  *     point is the property that actually matters.
  */
 
+import { resolve as resolvePlan, resolveAll } from "../src/resolve-full.js";
 import { codes } from "./helpers/diag.js";
 import { describe as suite, expect, it } from "vitest";
 import {
@@ -47,7 +48,6 @@ import {
 } from "../src/index.js";
 import type { SceneSummary } from "../src/index.js";
 import { parse } from "../src/parser.js";
-import { resolve as resolvePlan, resolveAll } from "../src/ir.js";
 
 /** Wrap a body in the smallest plan that has a wall to host openings on. */
 const plan = (body: string): string => `plan "Datum" {\n  units mm\n${body}\n}\n`;

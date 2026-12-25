@@ -17,11 +17,12 @@
  *    `E_STEP_LIMIT` the same way each time.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { compile, type Diagnostic, lint } from "../src/index.js";
 import { link } from "../src/import.js";
-import { evaluationSteps, resolveAll } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { makeVirtualWorld } from "../src/world.js";

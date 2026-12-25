@@ -88,11 +88,12 @@
  * Geometric facts compare at a 1e-6 mm quantum (see `quantise`); invariant facts exactly.
  */
 
+import { resolvePlan } from "../../src/resolve-full.js";
 import { walkFiles as walk } from "./corpus.js";
 import { readFileSync } from "node:fs";
 import { relative, resolve as resolvePath, sep } from "node:path";
 import type { LevelNode, NorthDir, PlaceNode, PlaceRotate, PlanNode, Point, RoofNode } from "../../src/ast.js";
-import { buildDoorAccessGraph, DEFAULT_TOL, resolvePlan } from "../../src/analyze.js";
+import { buildDoorAccessGraph, DEFAULT_TOL } from "../../src/analyze.js";
 import { navExtent } from "../../src/analyze/circulation.js";
 import { type CirculationOverlay, computeCirculationOverlay } from "../../src/analyze/circulation-overlay.js";
 import type { RDoor, RFurniture, ROpening, ResolvedLevel, RVoid } from "../../src/ir.js";

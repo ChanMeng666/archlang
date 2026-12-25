@@ -4,13 +4,14 @@
  * ones of the shape, or the same ring written as one wall, never a number read back from the module.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import type { Point } from "../src/ast.js";
 import { compile, describe as describePlan, joinWallSet, lint, resolvePlan, toDxf } from "../src/index.js";
 import { type EdgeLoop, loopArea, loopBBox, PointInterner, wallBand } from "../src/geometry/band.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { wallCorners } from "../src/geometry/corners.js";
-import { evaluationSteps, resolveAll } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { MITER_LIMIT } from "../src/scene.js";
 

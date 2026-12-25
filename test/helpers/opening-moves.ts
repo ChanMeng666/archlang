@@ -8,8 +8,8 @@
  * producers alone, as `arch fix --unsafe` would, and reports what it did.
  */
 
+import { resolvePlan } from "../../src/resolve-full.js";
 import { applyFixes, compile, type Diagnostic, describe, type FixSuggestion, lint } from "../../src/index.js";
-import { resolvePlan } from "../../src/analyze.js";
 import type { RDoor, ROpening, RWindow } from "../../src/ir.js";
 import { openBoundaryIds, standingJunctionSpans } from "../../src/opening-junctions.js";
 import { segmentLength, segmentsOfWall } from "../../src/geometry.js";

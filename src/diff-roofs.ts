@@ -48,9 +48,9 @@
  * never a partial one. Pure, synchronous, deterministic.
  */
 
+import type { resolvePlan } from "./resolve-full.js";
 import type { Point } from "./ast.js";
 import { indexStatements } from "./analyze/depends.js";
-import type { resolvePlan } from "./analyze.js";
 import type { DescribeOptions } from "./describe.js";
 import { r2 as round2 } from "./describe/shared.js";
 import { EDGE_EPS_MM, isMove, offsetPhrase } from "./diff-shape.js";

@@ -10,8 +10,8 @@
  * back from the rule. Nothing here claims a stair complies.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { compile, describe as describePlan, type Diagnostic, lint, lintCoverage } from "../src/index.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";

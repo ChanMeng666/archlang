@@ -12,11 +12,12 @@
  * `test/rectilinear-rooms.test.ts`.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint, planJsonToArch, planToJson, resolvePlan, toDxf } from "../src/index.js";
 import { ERROR_CATALOG } from "../src/error-catalog.js";
 import { impact } from "../src/impact.js";
-import { clearResolveCache, evaluationSteps, resolveAll } from "../src/ir.js";
+import { clearResolveCache, evaluationSteps } from "../src/ir.js";
 import { link } from "../src/import.js";
 import { relationalClause } from "../src/lint/relational-clause.js";
 import { parse } from "../src/parser.js";

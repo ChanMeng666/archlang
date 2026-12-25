@@ -26,6 +26,7 @@
  * layer as `describe`/`lint`.
  */
 
+import { resolvePlan } from "./resolve-full.js";
 import { wallPhraseOf } from "./wall-ref.js";
 import {
   accessDigraph,
@@ -40,7 +41,6 @@ import {
   pointInRoomBox,
   rectOf,
   roomBox,
-  resolvePlan,
   storeyWalkDigraph,
   buildingGround,
   type AnalyzeOptions,

@@ -16,9 +16,9 @@
  *  - `place`d instances under rotate/mirror, and the widening drill.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint } from "../src/index.js";
-import { resolvePlan } from "../src/analyze.js";
 import type { RDoor, ResolvedPlan, RRoom } from "../src/ir.js";
 import { withStepMeter } from "../src/expr.js";
 import { placeBetween } from "../src/opening-relation.js";

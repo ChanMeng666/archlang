@@ -23,6 +23,7 @@
  * returned as violations/diagnostics, never thrown.
  */
 
+import { resolvePlan, resolveAllUnmemoised } from "./resolve-full.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { describe } from "./describe-full.js";
 import type { DescribeOptions, RoomSummary, SceneSummary, WindowSummary } from "./describe.js";
@@ -37,8 +38,8 @@ import { chargeSteps, withStepMeter } from "./expr.js";
 import { storeyClearSpans } from "./clear-spans.js";
 import { pure } from "./pure.js";
 import { parse, parseUnmemoised } from "./parser.js";
-import { resolveParsed, resolvePlan } from "./analyze.js";
-import { levelBlocks, resolveAllUnmemoised } from "./ir.js";
+import { resolveParsed } from "./analyze.js";
+import { levelBlocks } from "./ir.js";
 import { BUILTIN_REGISTRY, createRegistry, type Registry } from "./registry.js";
 import { lex } from "./lexer.js";
 import { NULL_WORLD, type World } from "./world.js";

@@ -20,6 +20,7 @@
  * relocation stopped is never offered to the memo.
  */
 
+import { resolveAll, resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { describe as suite, expect, it, vi } from "vitest";
@@ -44,14 +45,12 @@ import { countAnalysisSteps } from "../src/analysis-steps.js";
 import { PointInterner } from "../src/geometry/band.js";
 import { GridIndex } from "../src/geometry/grid-index.js";
 import { clearCache, compile, describe, lint, lintWithCoverage } from "../src/index.js";
-import { resolveAll } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { compileWork } from "../src/pipeline.js";
 import { BUILTIN_REGISTRY, BUILTIN_RUNTIME } from "../src/registry.js";
 import { drawScene } from "../src/scene-build.js";
 import { sceneMemoStats } from "../src/scene-memo.js";
 import { meteredScene } from "../src/scene-memo-read.js";
-import { resolvePlan } from "../src/analyze.js";
 import type { World } from "../src/world.js";
 import { NULL_WORLD } from "../src/world.js";
 import { corpusFiles } from "./helpers/corpus.js";

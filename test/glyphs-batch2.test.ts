@@ -36,10 +36,10 @@
  * That refusal is a design decision one `footprint:` line would silently undo, so it is pinned.
  */
 
+import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { compile, describe as describeSource, lint } from "../src/index.js";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
 import { toScene } from "../src/scene-build.js";
 import { DEFAULT_THEME } from "../src/theme.js";
 import type { Point } from "../src/ast.js";

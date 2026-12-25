@@ -518,6 +518,11 @@ const PAGE_META = [
     "An imperial plan will count sixteenths of an inch, so sums are exact; millimetres cross at named seams. The notation is built; the setting is not built yet.",
   ],
   [
+    "/adr/0038-site-keeps",
+    "ADR 38 — site keeps",
+    "Three keep forms check the author's own setbacks, site coverage and floor area ratio against the lot and the real wall shapes; advisory by default, unknown is said.",
+  ],
+  [
     "/adr/0039-clear-size-is-input-over-the-centreline-room",
     "ADR 39 — a room's clear size",
     "A room may be written by its tape-measured clear size: the compiler adds half of each edge's wall, checks each edge against the derived walls and moves nothing.",

@@ -3,9 +3,9 @@
  * swing is in `test/column-door-swing.test.ts`, a fixture's front in `test/fixture-front-column.test.ts`.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { walkSolids } from "../src/analyze/column-parts.js";
-import { resolvePlan } from "../src/analyze.js";
 import {
   compile,
   describe as describePlan,

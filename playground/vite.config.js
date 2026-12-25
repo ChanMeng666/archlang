@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { coreFiles, describeFiles, firstUseFiles, lintFiles } from "./scripts/core-files.mjs";
+import { coreFiles, describeFiles, firstUseFiles, lintFiles, siteKeepsFiles } from "./scripts/core-files.mjs";
 
 /** The built core's directory, as rolldown spells module ids (forward slashes). */
 const CORE_DIST = `${resolve(__dirname, "../dist").replace(/\\/g, "/")}/`;
@@ -46,6 +46,19 @@ const FIRST_USE_FILES = firstUseFiles(
 const FIX_TEXT_DOOR = resolve(__dirname, "src/fix-text.ts").replace(/\\/g, "/");
 const isFixText = (id) =>
   id === FIX_TEXT_DOOR || (id.startsWith(CORE_DIST) && FIRST_USE_FILES.has(id.slice(CORE_DIST.length)));
+// What measures a plan's `keep site …` (src/site-keeps-path.ts, ADR 0038) and the playground's door
+// to it (src/site-keeps-core.ts), in one `site-keeps` chunk: no compile or describe carries the
+// reader, so the page loads this chunk with the first source that writes such a keep, and the
+// compile worker imports it by its own URL (`SITE_KEEPS_URL`), as it does `lint`. The door must be
+// the chunk's own module for that URL. `lint` hands the reader in itself, so its chunk imports this one.
+const SITE_KEEPS_FILES = siteKeepsFiles(
+  (rel) => readFileSync(CORE_DIST + rel, "utf8"),
+  (rel) => existsSync(CORE_DIST + rel),
+  new Set([...CORE_FILES, ...DESCRIBE_FILES, ...FIRST_USE_FILES]),
+);
+const SITE_KEEPS_DOOR = resolve(__dirname, "src/site-keeps-core.ts").replace(/\\/g, "/");
+const isSiteKeeps = (id) =>
+  id === SITE_KEEPS_DOOR || (id.startsWith(CORE_DIST) && SITE_KEEPS_FILES.has(id.slice(CORE_DIST.length)));
 // `lint`'s built files beyond those (card 3.19b: the chunks `lint-path.js` imports,
 // src/lint-path.ts) and the playground's door to them (src/lint-core.ts), in one `lint` chunk: edit
 // mode imports the door statically, and the compile worker imports that chunk by its own URL
@@ -56,7 +69,7 @@ const isFixText = (id) =>
 const LINT_FILES = lintFiles(
   (rel) => readFileSync(CORE_DIST + rel, "utf8"),
   (rel) => existsSync(CORE_DIST + rel),
-  new Set([...CORE_FILES, ...DESCRIBE_FILES, ...FIRST_USE_FILES]),
+  new Set([...CORE_FILES, ...DESCRIBE_FILES, ...FIRST_USE_FILES, ...SITE_KEEPS_FILES]),
 );
 const LINT_DOOR = resolve(__dirname, "src/lint-core.ts").replace(/\\/g, "/");
 const isLint = (id) => id === LINT_DOOR || (id.startsWith(CORE_DIST) && LINT_FILES.has(id.slice(CORE_DIST.length)));
@@ -173,6 +186,9 @@ export default defineConfig({
       // which `dist/index.js` does not export, so the compiler chunk carries no error card and no
       // catalogue fix column. A core file (scripts/core-files.mjs), likewise before the bare name.
       "archlang/compile-path": resolve(__dirname, "../dist/compile-path.js"),
+      // The site keeps' reader (src/site-keeps-path.ts): a lazy chunk of its own, loaded with the
+      // first source that writes `keep site` (src/site-keeps-core.ts), likewise before the bare name.
+      "archlang/site-keeps-path": resolve(__dirname, "../dist/site-keeps-path.js"),
       // The describe door's build entry (src/describe-path.ts, card RM9.285), likewise.
       "archlang/describe-path": resolve(__dirname, "../dist/describe-path.js"),
       // The PDF door's build entry (src/pdf-path.ts, backlog U.18), likewise: the exporter in a
@@ -245,6 +261,7 @@ export default defineConfig({
             { name: "compiler", test: (id) => isCompiler(id.replace(/\\/g, "/")) },
             { name: "describe", test: (id) => isDescribe(id.replace(/\\/g, "/")) },
             { name: "fix-text", test: (id) => isFixText(id.replace(/\\/g, "/")) },
+            { name: "site-keeps", test: (id) => isSiteKeeps(id.replace(/\\/g, "/")) },
             { name: "lint", test: (id) => isLint(id.replace(/\\/g, "/")) },
           ],
         },

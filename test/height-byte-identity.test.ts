@@ -224,7 +224,7 @@ function withoutDatumKeys(summary: unknown): unknown {
 /** The other half of the claim: the datum is really THERE, it just is not reported. */
 suite("height byte-identity — the datum exists even when the summary hides it", () => {
   it("every wall of a silent plan resolved to the 3000 default", async () => {
-    const { resolve: resolvePlan } = await import("../src/ir.js");
+    const { resolve: resolvePlan } = await import("../src/resolve-full.js");
     const { parse } = await import("../src/parser.js");
     const { ir } = resolvePlan(parse(srcOf("studio")).plan!);
     expect(ir.storeyHeight).toBe(3000);

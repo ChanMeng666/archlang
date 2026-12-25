@@ -23,11 +23,11 @@
  * also `describe().bbox_outer`, whose square caps meet exactly at the mitre there.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe } from "../src/index.js";
 import type { Scene } from "../src/scene.js";
 import { fmt2 } from "../src/num-format.js";
-import { resolvePlan } from "../src/analyze.js";
 import { facadeProfile } from "../src/facade.js";
 
 type P = { x: number; y: number };

@@ -1,10 +1,10 @@
 /** `dims auto walls` draws a walls chain along each facade: both faces of every wall that meets it, read off the facade's own outline. */
 
+import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { facadeAt, facadeProfile } from "../src/facade.js";
 import { compile, describe as describePlan, lint } from "../src/index.js";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
 import { autoDimensions } from "../src/scene-drawn.js";
 import { BUILTIN_RUNTIME } from "../src/registry.js";
 import type { Scene } from "../src/scene.js";

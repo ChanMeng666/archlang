@@ -1,5 +1,6 @@
 /** sheet tables — a plan that opts out is byte-identical; schedule — derived rows (numbering, names, areas); legend — derived closed-form from what the drawing pai… */
 
+import { resolve } from "../src/resolve-full.js";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { basename, dirname, join } from "node:path";
@@ -8,7 +9,6 @@ import { compile, describe as describePlan, legendEntries, lint, roomSchedule, t
 import { renderAscii } from "../src/backends/ascii.js";
 import { format } from "../src/format.js";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
 import type { RRoom } from "../src/ir.js";
 import type { Scene, SceneNode } from "../src/scene.js";
 import { weightWidth } from "../src/scene.js";

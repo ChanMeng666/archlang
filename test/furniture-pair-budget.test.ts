@@ -5,8 +5,8 @@
  * piece refuses is moved along its wall in a polygon room too.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import {
   type ClearWorld,

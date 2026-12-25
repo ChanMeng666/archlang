@@ -10,6 +10,7 @@ import { compile } from "./compiler.js";
 import { copyText, TextNotReady } from "./copy-text.js";
 import { describe } from "./describe-core.js";
 import { worldFor } from "./lib-world.js";
+import { siteKeepsNow } from "./site-keeps.js";
 import { exampleNameFor } from "./examples.js";
 import { buildChatPrompt, buildLlmPrompt, CHAT_HOSTS, type ChatHost, chatHostUrl, isChatHost } from "./llm-prompt.js";
 import { createShortLink, encodeSrc, set3dFlag, shareableHref, updateHash } from "./share.js";
@@ -375,8 +376,8 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
     const source = getSource();
     // A plan that imports reads the bundled library modules (libs.ts, card SR8.2), as its render did.
     const world = worldFor(source);
-    const facts = describe(source, world);
-    const { diagnostics } = compile(source, world);
+    const facts = describe(source, world, siteKeepsNow());
+    const { diagnostics } = compile(source, world, siteKeepsNow());
     const prompt = (texts: FixText | undefined) =>
       buildLlmPrompt({
         source,

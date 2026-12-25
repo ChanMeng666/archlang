@@ -70,6 +70,7 @@
  * carrying `file`.
  */
 
+import { resolvePlan } from "./resolve-full.js";
 import { isServiceCounter } from "./lint/clearance-measure.js";
 import { wallPhraseOf, wallRef } from "./wall-ref.js";
 import { CLI_NAME } from "./command-name.js";
@@ -91,7 +92,6 @@ import {
   RECT_EDGES,
   type RectEdge,
   type RoomBox,
-  resolvePlan,
   buildingGround,
   rotateForBackEdge,
   roomBox,

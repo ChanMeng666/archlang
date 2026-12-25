@@ -9,7 +9,7 @@
  */
 
 import type { Expr } from "./expr.js";
-import { fmtLiteral, fmtSource } from "./num-format.js";
+import { fmt6, fmtLiteral, fmtSource } from "./num-format.js";
 
 /**
  * The printer every numeric literal goes through, here and in `statement-print.ts`.
@@ -24,6 +24,23 @@ let literalPrinter: (n: number) => string = fmtSource;
 
 /** A numeric literal as source text, through the printer in force (see {@link literalPrinter}). */
 export const numLiteral = (n: number): string => literalPrinter(n);
+
+/**
+ * Run `f` with every literal that {@link fmtSource} would round printed to six decimals: a ratio's
+ * lattice (`keep site coverage`, `keep site far`). Under the lossless printer nothing changes.
+ */
+export function withRatioLiterals<T>(f: () => T): T {
+  if (literalPrinter !== fmtSource) return f();
+  literalPrinter = (n) => {
+    const t = fmtSource(n);
+    return Number(t) === n ? t : fmt6(n);
+  };
+  try {
+    return f();
+  } finally {
+    literalPrinter = fmtSource;
+  }
+}
 
 /** Run `f` with every numeric literal printed losslessly (`fmtLiteral`); `arch fmt`'s one entry. */
 export function withLosslessLiterals<T>(f: () => T): T {

@@ -8,12 +8,12 @@
  * never the step's own verdict: where each led label stands, where its line runs and where its dot is.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { Point } from "../src/ast.js";
-import { resolvePlan } from "../src/analyze.js";
 import { room as roomDef } from "../src/elements/room.js";
 import {
   clippedArea,

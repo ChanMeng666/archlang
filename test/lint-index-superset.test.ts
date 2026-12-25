@@ -14,10 +14,10 @@
  * something, so the check can fail. Adapted from the PR #656 review's probe.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { dirname } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BALANCED, genPlan, OPENING_HEAVY } from "../bench/gen.js";
-import { resolvePlan } from "../src/analyze.js";
 import { doorLeaves } from "../src/geometry.js";
 import { buildLintContext, type LintContext } from "../src/lint/context.js";
 import { leafApproachIndex, leafOverApproach, ZONE_BOX_PAD_MM } from "../src/lint/rules/doors.js";

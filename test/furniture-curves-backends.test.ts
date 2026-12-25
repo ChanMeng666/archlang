@@ -21,10 +21,10 @@
  * a **visible named skip** locally — never a silent pass.
  */
 
+import { resolve } from "../src/resolve-full.js";
 import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
 import { toScene } from "../src/scene-build.js";
 import { renderSvg } from "../src/backends/svg.js";
 import { renderAscii } from "../src/backends/ascii.js";

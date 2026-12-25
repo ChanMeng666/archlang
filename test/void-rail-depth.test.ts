@@ -14,9 +14,10 @@
 
 import { describe as suite, expect, it } from "vitest";
 import { compile } from "../src/index.js";
-import { resolvePlan } from "../src/analyze.js";
+import { resolvePlan } from "../src/resolve-full.js";
 import { railClearSteps, voidPieces } from "../src/elements/void.js";
-import { evaluationSteps, type RVoid, resolveAll } from "../src/ir.js";
+import { resolveAll } from "../src/resolve-full.js";
+import { evaluationSteps, type RVoid } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 

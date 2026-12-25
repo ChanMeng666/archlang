@@ -21,6 +21,7 @@
  *  - the committed font matches the SHA-256 its generator recorded beside it.
  */
 
+import { resolve } from "../src/resolve-full.js";
 import { sha256 } from "./helpers/digest.js";
 import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
@@ -28,7 +29,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import * as fontPkg from "@chanmeng666/archlang-font-cjk";
 import { ERROR_CATALOG } from "../src/index.js";
 import type { Diagnostic } from "../src/diagnostics.js";
-import { resolve } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { toScene } from "../src/scene-build.js";
 import { toPdf } from "../src/export/pdf.js";
