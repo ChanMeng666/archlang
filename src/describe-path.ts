@@ -11,10 +11,14 @@
  * `playground/e2e/startup-chunks.baseline.json`). The page loads both on its first use, so
  * `compilerPathBudget` and `firstUsePathBudget` count both.
  *
+ * `compileWithWalks` is the compile the page's Paths layer runs (`src/compile-walks.ts`): it draws the walks
+ * `describe()` measures, so its drawer sits beside them and off the embed page's path.
+ *
  * `describeWithoutClearHeights` is `describe()` without the readers of its opt-in `symmetry`,
  * `depends`, `clearances`, `stairs`, `headroom`, `woflv` and `walls` facts and net floor rings, which no page of the playground asks for; the door serves
  * it as its `describe`. `dist/describe-path.js` itself holds no code and is left out of the npm
  * tarball (`files` in package.json). Nothing changes for a consumer of `dist/index.js`, which exports
  * the same values from the same code.
  */
+export { compileWithWalks } from "./compile-walks.js";
 export { describeLevel, describeWithoutClearHeights } from "./describe.js";

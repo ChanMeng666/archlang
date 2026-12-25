@@ -1163,12 +1163,6 @@ Totals: 782 exports (257 values, 525 types), 486 flagged (75 values).
 | --- | --- | --- |
 | `isDisallowedConfigValue` | value | `test` |
 
-## `src/scene-build.ts`
-
-| Export | Kind | In-repo consumers |
-| --- | --- | --- |
-| `toScene` | value | `packages/archlang-3d`, `test` |
-
 ## `src/scene.ts`
 
 | Export | Kind | In-repo consumers |
@@ -1350,6 +1344,12 @@ Totals: 782 exports (257 values, 525 types), 486 flagged (75 values).
 | `hexToHsl` | value | `test` |
 | `hslToHex` | value | `test` |
 | `mergeTheme` | value | none |
+
+## `src/to-scene.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `toScene` | value | `packages/archlang-3d`, `test` |
 
 ## `src/types.ts`
 

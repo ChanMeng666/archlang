@@ -18,7 +18,9 @@ const CACHE_MAX = 64;
 /**
  * `compile()` without the error card (card 3.19): `opts.onError` is ignored, so a plan with an
  * error has `svg === ""`; and without the headroom lines (RM9.74) or the WoFlV table (RM9.75): a
- * `"headroom"` or `"woflv"` overlay is dropped, as no page of the playground asks for either; and without the
+ * `"headroom"` or `"woflv"` overlay is dropped, as no page of the playground asks for either; and without the walks: a
+ * `"circulation"` overlay is dropped too, which the playground's Paths layer draws with `compileWithWalks`
+ * (`src/compile-walks.ts`); and without the
  * deprecated axonometric (RM9.447): `opts.view` is dropped for the same reason, so the floor plan is
  * drawn. Every other field, and every result of a plan without an error, that overlay or `view`, is `compile()`'s. Not part of the package surface (`src/index.ts` does not export it): the
  * playground's compiler chunk serves it (`src/compile-path.ts`) so that chunk does not carry the
@@ -30,18 +32,22 @@ const CACHE_MAX = 64;
  * @internal
  */
 export function compileWithoutErrorCard(source: string, opts: CompileOptions = {}): CompileResult {
-  const cardless =
-    opts.onError === undefined &&
-    opts.view === undefined &&
-    !opts.overlays?.some((o) => o === "headroom" || o === "woflv")
-      ? opts
-      : {
-          ...opts,
-          onError: undefined,
-          view: undefined,
-          overlays: opts.overlays?.filter((o) => o !== "headroom" && o !== "woflv"),
-        };
-  return memoised(source, cardless, compileUncachedWithoutErrorCard);
+  return memoised(source, chunkOptions(opts, ["circulation", "headroom", "woflv"]), compileUncachedWithoutErrorCard);
+}
+
+/** `opts` without what a playground chunk cannot draw: the error card, the axonometric and the overlays in `without`. */
+export function chunkOptions(
+  opts: CompileOptions,
+  without: ReadonlyArray<NonNullable<CompileOptions["overlays"]>[number]>,
+): CompileOptions {
+  return opts.onError === undefined && opts.view === undefined && !opts.overlays?.some((o) => without.includes(o))
+    ? opts
+    : {
+        ...opts,
+        onError: undefined,
+        view: undefined,
+        overlays: opts.overlays?.filter((o) => !without.includes(o)),
+      };
 }
 
 /** `compile()`'s memo around `uncached`, the one pipeline run it caches (`src/pipeline.ts`). */
