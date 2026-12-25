@@ -170,7 +170,7 @@ describe("the laws as arithmetic", () => {
     // Clean until 32 rooms, then a warning per room.
     expect(growthViolation(at4((n) => (n >= 32 ? 500 * n : 2)))).toBeUndefined();
     expect(growthViolation(at4((n) => 20 * n * n))).toContain("each over 3 ×");
-    expect(growthViolation(at4((n) => 2 ** (n / 4)))).toContain("each over 3 ×");
+    expect(growthViolation(at4((n) => 100 * 2 ** (n / 8)))).toContain("each over 3 ×");
     // Too small to matter: a counter gaining digits.
     expect(growthViolation([10, 11, 13, 40])).toBeUndefined();
   });
@@ -208,9 +208,10 @@ describe("the laws as arithmetic", () => {
   it("the known list names readers by exact name or prefix, and every row has its cause", () => {
     for (const k of KNOWN) expect(k.why.length).toBeGreaterThan(80);
     for (const k of KNOWN_CLAIMS) expect(k.why.length).toBeGreaterThan(80);
-    const keys = knownKeys(["compile", "cli compile --format=svg", "describe"]);
+    const keys = knownKeys(["compile", "cli lint --profile=accessibility-advisory", "describe"]);
     expect([...keys.keys()].filter((k) => k.startsWith("describe"))).toEqual([]);
     expect(keys.has("compile | empty-label | moved-across")).toBe(true);
-    expect(keys.has("cli compile --format=svg | ring×16 | moved-across")).toBe(true);
+    expect(keys.has("compile | ring×16 | moved-across")).toBe(true);
+    expect(keys.has("cli lint --profile=accessibility-advisory | long-argument | echoes")).toBe(true);
   });
 });

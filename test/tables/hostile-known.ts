@@ -22,10 +22,10 @@ export interface Known {
 
 export const KNOWN: readonly Known[] = [
   {
-    readers: ["compile", "toScene", "toDxf", "cli compile*", "cli preview --ascii*", "mcp compile*"],
+    readers: ["compile", "toScene", "toDxf"],
     law: "moved-across",
     rows: "all",
-    why: "the wall fabric's outline starts at another vertex and runs the other way after a move that changes how many digits a wall face's coordinate has (99900 against 100100): `chainLoops` in `src/geometry/joinery.ts` picks the start by sorting the vertex keys as text. The drawn shape is the same and the bytes are not. Changing the order moves every SVG pin, so it is not this card's to change.",
+    why: "the wall fabric's outline starts at another vertex and runs the other way after a move that changes how many digits a wall face's coordinate has (99900 against 100100): `chainLoops` in `src/geometry/joinery.ts` picks the start by sorting the vertex keys as text. The drawn shape is the same and the bytes are not. Changing the order moves every SVG pin, so it is not this card's to change. The CLI and MCP suites do not run this move (`noAcross`): they print what these three return.",
   },
   {
     readers: ["cli lint --profile=accessibility-advisory", "cli validate --profile=accessibility-advisory"],

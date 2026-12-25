@@ -1,4 +1,4 @@
-/** hostile inputs — every CLI flag of the manifest over the table, part 1 of 3; every flag has a value or a reason. */
+/** hostile inputs — every CLI flag of the manifest over the table, part 1 of 6; every flag has a value or a reason. */
 import { describe, expect, it } from "vitest";
 import { buildManifest } from "../src/index.js";
 import { hostileSuite } from "./helpers/hostile-suite.js";
@@ -49,13 +49,13 @@ describe("the CLI manifest and the hostile-input table", () => {
     expect(choicesOf("<n>")).toBeUndefined();
   });
 
-  it("the three parts cover every reader once", () => {
-    const parts = [0, 1, 2].flatMap((p) => Object.keys(cliPart(p, 3).readers));
+  it("the six parts cover every reader once", () => {
+    const parts = [0, 1, 2, 3, 4, 5].flatMap((p) => Object.keys(cliPart(p, 6).readers));
     expect(parts.sort()).toEqual(readers.map((r) => r.name).sort());
   });
 });
-const mine = cliPart(0, 3);
-hostileSuite("hostile inputs: CLI flags, part 1 of 3", mine.readers, {
+const mine = cliPart(0, 6);
+hostileSuite("hostile inputs: CLI flags, part 1 of 6", mine.readers, {
   noAcross: true,
   noMove: noMoveLaw,
   minIdFields: 10,
