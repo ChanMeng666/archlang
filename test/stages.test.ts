@@ -118,6 +118,8 @@ describe("the stage ladder and the per-rule table", () => {
     expect({ ...COMPILE_WARNING_STAGES }).toEqual({
       W_EMPTY_PLAN: "brief",
       W_IMPORT_EMPTY_FILE: "brief",
+      // RM6.1d: a whole-file import's section marks, the building's frame like its storeys.
+      W_IMPORT_SECTION: "brief",
       W_IMPORT_DROPPED: "brief",
       W_WHILE_DEPRECATED: "brief",
       W_REASSIGN_DEPRECATED: "brief",
@@ -129,6 +131,7 @@ describe("the stage ladder and the per-rule table", () => {
       W_SET_VALUE_WORD: "brief",
       // RM6.1: the storey heights, slabs and clear heights are the brief's.
       W_CLEAR_HEIGHT_MISMATCH: "brief",
+      W_STOREY_TOO_LOW: "brief",
       // RM9.125: a terrain or datum measured from a basement's floor; the storeys are the brief's.
       W_DATUM_LOWEST_STOREY: "brief",
       W_GRID_SNAPPED: "rooms",

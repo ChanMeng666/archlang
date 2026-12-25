@@ -291,9 +291,8 @@ Non-blockers from the second review of #968:
 Found in the review of the CG39 hook change, which reverted to `main`'s matching (no reader exemption
 survived review: sed `e`, awk `system()`, write-then-run, `xargs`/`read` from a file, PowerShell
 `npm run (cat f)`). Measured against `.claude/hooks/local-gate.mjs` `verdict()`:
-(1) **bypasses** of CI's suites: a quoted name (`npm run "check:drift"`, CI's job, returns null);
-the rows for CI's `npm test` and `npm run check` miss `npm -s run check`, `npm run --silent check`,
-`npm.cmd run check` and `npm t` (each returns null); (2) **false blocks** of read-only commands that
+(1) **bypasses** of CI's suites: a quoted name (`npm run "check:drift"`, CI's job) and `npm t` (each
+returns null; the option and `npm.cmd` forms are refused since TR4); (2) **false blocks** of read-only commands that
 name a script unquoted: `git -C <repo> log -S check:drift`, CI's script read by `npm pkg get scripts.check:3d`,
 `grep -rn check:3d …` (quote the name to search; this is the accepted cost). A fix pins each case in `test/local-gate-hook.test.ts`, blocked or allowed, and
 keeps `test/agent-docs-gate.test.ts` flagging the same doc lines; a reader allow-list is not the fix.

@@ -1504,10 +1504,12 @@ once. Two rooms either side of a 100 mm partition each lose 50 mm along it.
 
 A chimney drawn with one closed `wall` statement also excludes the floor inside the ring. Its outside must lie wholly in one room. It may touch
 another room, but must take no more than half of its own, and have no door, window, opening or room
-inside. A wall that carries a roof
-or surrounds the roof's bearing ring is never a flue. A recognised flue contributes no area
+inside. A wall that carries a roof with a lining (`ceiling`)
+or surrounds that roof's bearing ring is never a flue. A roof with no lining on the ring, such as a chimney's cap,
+changes nothing on its own storey. A cap that rises past the storey above still counts there as a roof the ring carries,
+so a ring drawn on that storey round the same flue is not recognised. A recognised flue contributes no area
 and no contour lines.
-This area calculation accepts an `exterior` wall or an unwritten height, while the 3D preview opens a roof only for an independent non-exterior ring with a written height that clears the full roof thickness.
+This area calculation accepts an `exterior` wall or an unwritten height, while the 3D preview opens a roof only for a non-exterior ring with a written height that clears the full roof thickness, standing free or built on an exterior wall and at most 1,200 mm wide.
 
 The rule does not recognise a ring made of several walls, a chimney written only on the storey
 below, or a solid ring whose inside closes up. A solid ring has no enclosed floor to distinguish
@@ -2829,8 +2831,8 @@ page, so `next` says what the sheet assumes: an `info` item with code `null`, "T
 (`error` to `profile`) and above `taste` and the `info` warnings, so `next` names it for as long
 as it is outstanding, and the stage is not clean until it is answered. On this last stage the
 stderr stage line calls it informational rather than asking to fix it before advancing. Any
-written `north`, `north hidden` included, answers it, and `archlang fmt` always writes `north up`, so
-a formatted plan never gets it.
+written `north`, `north hidden` included, answers it. `archlang fmt` prints `north` only when the
+plan writes one, so formatting a plan never answers it for you.
 
 Without `--stage`, nothing changes but one key: every `validate --json` diagnostic and intent
 violation ends with its `stage`. `lint --json` and `lint()` are untouched. In the library:

@@ -14,7 +14,7 @@
 import type { Assumption, Level, Polygon, Pt, Wall } from "../scene3d/types.js";
 import { type Contact, contact, type Edged, edged } from "../scene3d/undrawn.js";
 import { passes, tidyRings } from "./extrude.js";
-import { assumedHeight, wideParts } from "./flat-roof.js";
+import { wideParts } from "./flat-roof.js";
 import { planeBands } from "./proud.js";
 import {
   coversRoom,
@@ -485,7 +485,7 @@ export function defaultRoofPieces(lv: Level, cuts: SlabCuts, ledger: Assumption[
   return { omit, uncut, keep };
 }
 
-/** The slab's pieces over {@link besideRoof}'s areas and the walls there. `follows`: the walls whose top the roofs give. */
+/** The slab's pieces over {@link besideRoof}'s areas and the walls there. `follows`: the walls whose top the roofs give; `z`: its underside. */
 export function layBeside(
   lv: Level,
   roofs: readonly Overhead[],
@@ -493,11 +493,11 @@ export function layBeside(
   follows: { has: (wall: string) => boolean },
   ledger: Assumption[],
   slabDepth: number,
+  z: number,
 ): Polygon[] {
   const { omit, uncut, keep } = defaultRoofPieces(lv, cuts, ledger);
   // The sloping top must be above the slab's underside and its underside below
   // the slab's top for their volumes to overlap.
-  const { z } = assumedHeight(lv, "roof");
   const clear = z + slabDepth + ROOF_BUILDUP_MM * MM;
   const crossing: Polygon[] = [];
   for (const r of roofs) {
