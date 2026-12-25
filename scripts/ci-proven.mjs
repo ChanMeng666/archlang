@@ -14,7 +14,8 @@
 //      a `train/` or `release/` head branch and this repository as head and base repository (the run object is
 //      the run's latest attempt, so a re-run that failed or is still running does not count), last
 //      updated within MAX_PROOF_AGE_MS of this run's creation, whose pull request has base `main`,
-//      that head, and (on `main`) was merged as M;
+//      that head, and (on `main`) was merged as M (looked up by commit, then, as that index can lag
+//      a merge, by head branch: the same conditions on the same fields either way);
 //   e. that run was full: in its latest attempt every job in FULL_RUN_JOBS is present, every job but
 //      the informational ones concluded `success`, and no job ran a NOTHING_TO_RUN step (a job whose
 //      steps were all guarded off reports success too, so success alone proves nothing).
@@ -148,8 +149,8 @@ export function isRecent(run, at) {
 }
 
 /**
- * Condition d's pull request: `{ ok, reason }`. `pulls` is a `commits/{head}/pulls` response. Every
- * entry of the run's own `pull_requests` (filled while the PR is open, empty once it merged, as the
+ * Condition d's pull request: `{ ok, reason }`. `pulls` is a `commits/{head}/pulls` response,
+ * or the head branch's `pulls?head=` list. Every entry of the run's own `pull_requests` (filled while the PR is open, empty once it merged, as the
  * live API returns) must have base `main`; one PR of `pulls` must have base `main`, the run's head
  * branch, SHA and repository, and either be merged as `mergedAs` or, without `mergedAs`, be open.
  */
@@ -203,12 +204,29 @@ export function fullRun(jobsResponse, run) {
 }
 
 /**
+ * `trainPull` on the commit's pull requests and, when that list holds no match, on the head branch's own.
+ * GitHub's commit-to-PR index can lag a merge by a while; the pulls list reads the PR itself. Every
+ * condition is checked again on the second list; an odd first response gets no second read.
+ */
+async function findTrainPull(get, run, { repo, mergedAs }) {
+  const byCommit = await get(`/repos/${repo}/commits/${run.head_sha}/pulls`);
+  const first = trainPull(run, byCommit, { repo, mergedAs });
+  if (first.ok || !Array.isArray(byCommit)) return first;
+  const head = encodeURIComponent(`${repo.split("/")[0]}:${run.head_branch}`);
+  const state = mergedAs === undefined ? "open" : "closed";
+  return trainPull(run, await get(`/repos/${repo}/pulls?state=${state}&base=main&head=${head}&per_page=100`), {
+    repo,
+    mergedAs,
+  });
+}
+
+/**
  * Conditions d (age and pull request) and e for one run that passed `isTrainRun`. `at` is the time
  * the age is measured from; `mergedAs` the merge commit on `main` (absent: the PR must be open).
  */
 export async function provesWith(get, run, { repo, at, mergedAs }) {
   if (!isRecent(run, at)) return { ok: false, reason: `last updated ${run.updated_at}, not within 24 h` };
-  const pull = trainPull(run, await get(`/repos/${repo}/commits/${run.head_sha}/pulls`), { repo, mergedAs });
+  const pull = await findTrainPull(get, run, { repo, mergedAs });
   if (!pull.ok) return pull;
   const full = fullRun(await get(`/repos/${repo}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`), run);
   if (!full.ok) return full;
