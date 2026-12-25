@@ -263,6 +263,7 @@ function fromGraph(g: GraphCheck): NextItem | null {
   const unclear = g.ambiguous_rooms?.[0];
   const missing = g.missing_connections[0];
   const extra = g.extra_connections[0];
+  const unread = g.unread_connections?.[0];
   const message =
     room !== undefined
       ? `graph: room "${room}" not found in plan`
@@ -272,6 +273,8 @@ function fromGraph(g: GraphCheck): NextItem | null {
           ? `graph: missing connection ${missing[0]} — ${missing[1]}`
           : extra !== undefined
             ? `graph: unexpected connection ${extra[0]} — ${extra[1]}`
+            : unread !== undefined
+              ? `graph: connection ${unread[0]} — ${unread[1]} not checked: too many demolished walls to read`
             : null;
   return message === null ? null : { tier: "intent", code: null, message };
 }

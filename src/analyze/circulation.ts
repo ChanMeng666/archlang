@@ -48,7 +48,15 @@
 
 import type { RRoom, RDoor, ROpening, RFurniture, RVoid, RWall } from "../ir.js";
 import type { ArrivingRun, RVertical } from "../vertical.js";
-import { accessDigraph, reachFrom, isBedroom, isKitchen, isWetRoom, type AccessGraph } from "../analyze.js";
+import {
+  accessDigraph,
+  reachFrom,
+  isBedroom,
+  isKitchen,
+  isWetRoom,
+  type AccessConnector,
+  type AccessGraph,
+} from "../analyze.js";
 import type { NavCache, Nav, NavStats } from "./nav-grid.js";
 import {
   DEFAULT_BODY_RADIUS_MM,
@@ -68,6 +76,7 @@ import {
   roomRep,
   routeBetween,
 } from "./nav-grid.js";
+import { type HeldWidth, openRunCaps, type RouteReading, runHold } from "./open-run-widths.js";
 export { walkedFromShafts } from "./shaft-walk.js";
 
 export type { NavCache, NavGrid, NavExtent, NavStats } from "./nav-grid.js";
@@ -142,6 +151,10 @@ export interface CirculationModel {
    * with no door path at all is NOT listed here; that is `W_ROOM_UNREACHABLE`'s fact.
    */
   blocked?: BlockedRoom[];
+  /** Present only where the storey's demolished walls, or its key routes past them, were too many to
+   *  search for a way around: a width may then be the access graph's although a gap with no wall
+   *  drawn beside a passage is wider (`runHold`, `./open-run-widths.ts`). */
+  ways_around_omitted?: "budget";
   /**
    * Rooms with no `rooms[]` entry that {@link CirculationModel.blocked} does NOT claim —
    * each with the reason the model could not measure a walk to it. Source order;
@@ -242,7 +255,8 @@ export interface BlockedRoom {
  * every cell left is free there with the same clearance (clearance is the furniture distance;
  * the stamps on the other connectors are the same). The walk the main search took is tried
  * first and costs nothing when it already avoids them; otherwise one more search runs on this
- * grid, shared by rooms avoiding the same set — never another grid build.
+ * grid, shared by rooms avoiding the same set — never another grid build. What demolished walls leave
+ * open (`runHold`) adds one search to the whole call, never one per set.
  */
 export function roomBottlenecks(
   rooms: RRoom[],
@@ -258,6 +272,8 @@ export function roomBottlenecks(
   avoiding?: { request: ReadonlyMap<string, ReadonlySet<string>>; result: Map<string, number> },
   /** Counts the cells of the grid this builds ({@link NavStats}). Out only; append-only. */
   stats?: NavStats,
+  /** The storey's open runs, in the order `access` was built from. Append-only. */
+  openRuns: readonly AccessConnector[] = [],
 ): Map<string, number> {
   const out = new Map<string, number>();
   const landed = access.hasEntrance ? [] : landedOn(arrivals, rooms);
@@ -303,10 +319,13 @@ export function roomBottlenecks(
   const pred = avoiding ? new Int32Array(nav.g.nx * nav.g.ny).fill(-1) : undefined;
   const widest = widestBottleneck(nav.g, nav.sources, nav.sourceClear, undefined, pred);
   const roomWidest = perRoomMax(nav.roomCells, widest);
+  const caps = openRunCaps(access, [...doors, ...openings]);
+  const start = { cells: nav.sources, seed: nav.sourceClear };
+  const held = runHold(caps, nav.g, nav.roomCells, openRuns, origin, start, !!avoiding);
   const indexOf = new Map<string, number>();
   rooms.forEach((r, ri) => {
     if (!doorReachable.has(r.id)) return;
-    out.set(r.id, Math.round(roomWidest[ri]!));
+    out.set(r.id, Math.round(held.room(ri, r.id, roomWidest[ri]!).clearMm));
     indexOf.set(r.id, ri);
   });
   if (!avoiding || !pred) return out;
@@ -314,42 +333,51 @@ export function roomBottlenecks(
   const touches = (k: number, ex: ReadonlySet<string>): boolean =>
     (g.openedBy?.get(k) ?? []).some((id) => ex.has(id)) ||
     nav.sources.some((src, i) => src === k && ex.has(nav.sourceIds[i]!));
-  const searched = new Map<string, Float64Array>();
+  /** The grid and its ways in with those connectors' doorways and entrances left out, made on first need. */
+  const without = (ex: ReadonlySet<string>) => {
+    const free = g.free.slice();
+    for (const [k, ids] of g.openedBy ?? []) if (ids.some((id) => ex.has(id))) free[k] = 0;
+    const cells: number[] = [];
+    const seed: number[] = [];
+    nav.sources.forEach((src, i) => {
+      if (ex.has(nav.sourceIds[i]!)) free[src] = 0;
+    });
+    nav.sources.forEach((src, i) => {
+      if (free[src]) {
+        cells.push(src);
+        seed.push(nav.sourceClear[i]!);
+      }
+    });
+    const left = { ...g, free };
+    let widest: Float64Array | undefined;
+    return {
+      widest: () => (widest ??= widestBottleneck(left, cells, seed)),
+    };
+  };
+  const searched = new Map<string, ReturnType<typeof without>>();
   for (const [roomId, ex] of avoiding.request) {
     const ri = indexOf.get(roomId);
     if (ri === undefined) continue;
+    const key = [...ex].sort().join("\u0000");
+    let w = searched.get(key);
+    if (!w) {
+      w = without(ex);
+      searched.set(key, w);
+    }
     const cells = nav.roomCells[ri]!;
     // 1. The walk the reading took, back from the room's best cell: if it avoids them, it stands.
     let at = -1;
     for (const k of cells) if (at < 0 || widest[k]! > widest[at]!) at = k;
     let clean = at >= 0;
     for (let k = at; clean && k >= 0; k = pred[k]!) if (touches(k, ex)) clean = false;
-    if (clean) {
-      avoiding.result.set(roomId, out.get(roomId)!);
-      continue;
-    }
+    let best = clean ? roomWidest[ri]! : Number.NEGATIVE_INFINITY;
     // 2. Otherwise a search on this grid with those doorways and entrances left out.
-    const key = [...ex].sort().join("\u0000");
-    let w = searched.get(key);
-    if (!w) {
-      const free = g.free.slice();
-      for (const [k, ids] of g.openedBy ?? []) if (ids.some((id) => ex.has(id))) free[k] = 0;
-      const srcs: number[] = [];
-      const seeds: number[] = [];
-      nav.sources.forEach((src, i) => {
-        if (ex.has(nav.sourceIds[i]!)) free[src] = 0;
-      });
-      nav.sources.forEach((src, i) => {
-        if (free[src]) {
-          srcs.push(src);
-          seeds.push(nav.sourceClear[i]!);
-        }
-      });
-      w = widestBottleneck({ ...g, free }, srcs, seeds);
-      searched.set(key, w);
-    }
-    let best = Number.NEGATIVE_INFINITY;
-    for (const k of cells) best = Math.max(best, w[k]!);
+    if (!clean) for (const k of cells) best = Math.max(best, w.widest()[k]!);
+    // 3. Where demolished walls leave runs, the widths this grid was held to above, never a search of its
+    // own: they stand while the ways they were read off avoid those connectors. Where one does not, the
+    // reading is not known: 0, the bound that proves nothing.
+    if (caps?.passes(roomId, ex)) best = 0;
+    else best = held.room(ri, roomId, best, (k) => !touches(k, ex)).clearMm;
     avoiding.result.set(roomId, Math.round(Math.max(0, best)));
   }
   return out;
@@ -404,6 +432,8 @@ export function computeCirculation(
    * cells of every grid the model builds ({@link NavStats}); an out-parameter only.
    */
   share: { navCache?: NavCache; routes?: boolean; stats?: NavStats } = {},
+  /** The storey's open runs (`openRunsOf`), in the order `access` was built from. Append-only. */
+  openRuns: readonly AccessConnector[] = [],
 ): CirculationModel | null {
   const navCache = share.navCache;
   const stats = share.stats;
@@ -617,6 +647,15 @@ export function computeCirculation(
   // Widest route from ANY entrance, each seeded at its own clear width.
   const widest = widestBottleneck(g, sources, sourceClear);
   const roomWidest = perRoomMax(roomCells, widest); // widest route *into* each room's floor
+  // Where a demolished wall stood the grid sees no doorway: the access graph's width holds (RM9.543).
+  const caps = openRunCaps(access, [...doors, ...openings]);
+  const held = runHold(caps, g, roomCells, openRuns, origin, { cells: sources, seed: sourceClear });
+  /** Did a width stand at the access graph's with no way around looked for? */
+  let unsearched = false;
+  const clearOf = (h: HeldWidth): number => {
+    if (h.unsearched) unsearched = true;
+    return Math.round(h.clearMm);
+  };
   // Name each room's entrance only when there is a choice, so a single-entrance plan's
   // facts keep their bytes.
   const perRoomEntrance = (access.hasEntrance ? access.entrances.length : shafts.length) > 1;
@@ -658,21 +697,22 @@ export function computeCirculation(
     roomFacts.push({
       roomId: rooms[ri]!.id,
       walkDistanceMm: Math.round(walkExact),
-      bottleneckClearWidthMm: Math.round(roomWidest[ri]!),
+      bottleneckClearWidthMm: clearOf(held.room(ri, rooms[ri]!.id, roomWidest[ri]!)),
       detourRatio: straight > 0 ? r2(walkExact / straight) : 1,
       ...(perRoomEntrance ? { entranceId: sourceIds[from[a]!]! } : {}),
     });
   }
 
   // Key functional routes: kitchen → nearest living/dining, bedroom → nearest bath.
-  const routes: CirculationRoute[] = [];
+  const found: Omit<CirculationRoute, "bottleneckClearWidthMm">[] = [];
+  const readings: RouteReading[] = [];
   const addNearestRoute = (fromIdx: number, targetIdxs: number[]): void => {
     if (rep[fromIdx]! < 0) return;
     const targets = targetIdxs.filter((tj) => tj !== fromIdx).map((tj) => ({ idx: tj, ties: repTies[tj]! }));
-    const found = routeBetween(g, repTies[fromIdx]!, targets);
-    if (!found) return;
-    const best = found.idx;
-    const walkExact = found.hops * g.cell;
+    const route = routeBetween(g, repTies[fromIdx]!, targets);
+    if (!route) return;
+    const best = route.idx;
+    const walkExact = route.hops * g.cell;
     // Seed from every FLOOR cell of room A (`roomCells`) with no cap: you start inside room
     // A, so its own furniture-crowding must not limit the route — only the doors/corridors
     // between A and B should — and arrive on B's floor. A doorway's opened wall cells can lie
@@ -681,12 +721,18 @@ export function computeCirculation(
     // 740 mm door, or 740, by which room was written first). Not seeded, they are the way out,
     // and the door caps the route.
     const wide = perRoomMax(roomCells, widestBottleneck(g, roomCells[fromIdx]!, Number.POSITIVE_INFINITY));
-    const straight = found.straight;
-    routes.push({
+    const straight = route.straight;
+    readings.push({
+      index: best,
+      id: rooms[best]!.id,
+      from: rooms[fromIdx]!.id,
+      readMm: wide[best]!,
+      start: { cells: roomCells[fromIdx]!, seed: Number.POSITIVE_INFINITY },
+    });
+    found.push({
       fromRoomId: rooms[fromIdx]!.id,
       toRoomId: rooms[best]!.id,
       walkDistanceMm: Math.round(walkExact),
-      bottleneckClearWidthMm: Math.round(wide[best]!),
       detourRatio: straight > 0 ? r2(walkExact / straight) : 1,
     });
   };
@@ -700,6 +746,11 @@ export function computeCirculation(
     if (isBedroom(rooms[i]!)) addNearestRoute(i, wetRooms);
   }
 
+  const routes = held.routes(readings).map((h, i): CirculationRoute => {
+    const { detourRatio, ...route } = found[i]!;
+    return { ...route, bottleneckClearWidthMm: clearOf(h), detourRatio };
+  });
+
   const unmeasured = classifyUnmeasured(nav, new Set(roomFacts.map((r) => r.roomId)), new Set(blocked));
 
   return {
@@ -712,5 +763,6 @@ export function computeCirculation(
     ...(blocked.length > 0 ? { blocked: measureWaysIn(blocked, cellSizeMm) } : {}),
     // Same rule, same reason: a plan whose every room measures emits no key at all.
     ...(unmeasured.length > 0 ? { unmeasured } : {}),
+    ...(unsearched ? { ways_around_omitted: "budget" as const } : {}),
   };
 }

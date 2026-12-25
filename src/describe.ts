@@ -116,7 +116,7 @@ import { ceilingOf, datumElevationOf, drawnView, groundOf, keepResultsOf, stepsG
 import { embedmentOf, groundAbove } from "./terrain.js";
 import { type D4, fromSpelling, northQuarterTurns } from "./algebra/d4.js";
 import type { clearanceFacts } from "./lint/clearance-facts.js";
-import { openRunsOf } from "./analyze.js";
+import { openRunsRead } from "./analyze/demolished-runs.js";
 import { quantityFacts } from "./analyze/quantities.js";
 import type { StairRoofReading, stairStepFacts } from "./lint/stair-step-facts.js";
 import type { HeadroomFacts, HeadroomMeasure } from "./analyze/headroom.js";
@@ -861,15 +861,10 @@ function summarizeStorey(
   // in are where a person arrives (PS0.3: `reachable` is then the answer `W_ROOM_UNREACHABLE`
   // reads). A plan with neither has the graph it always had, byte for byte.
   const inputs = entranceInputs(ir, roomRects, upperStorey);
-  const doorGraph = buildDoorAccessGraph(
-    roomEls,
-    doorEls,
-    tol,
-    undefined,
-    openingEls,
-    openRunsOf(ir, tol),
-    outdoorsOf(ir),
-  );
+  const openRuns = openRunsRead(ir, tol);
+  // Noted here alone: `reroll()` charges each proof this before its `lint()`, which reads the same runs.
+  noteAnalysisSteps(openRuns.spent);
+  const doorGraph = buildDoorAccessGraph(roomEls, doorEls, tol, undefined, openingEls, openRuns.runs, outdoorsOf(ir));
   const arrivalGraph = arrivalAccess(doorGraph, inputs);
   const seeds = shaftArrivalSeeds(arrivalRooms, arrivals, roomEls);
   const counted =
@@ -883,7 +878,9 @@ function summarizeStorey(
       : notWayIn.size > 0
         ? walkAccessGraph(arrivalGraph, new Set(arrivalGraph.entrances.filter((id) => !notWayIn.has(id)))).rooms
         : arrivalGraph.rooms;
-  const access = withMainEntrance(counted === doorGraph.rooms ? doorGraph : { ...doorGraph, rooms: counted }, inputs);
+  const named = withMainEntrance(counted === doorGraph.rooms ? doorGraph : { ...doorGraph, rooms: counted }, inputs);
+  // Unread demolished walls could join any two rooms: nothing is then said of what is reached.
+  const access = openRuns.stop ? { ...named, rooms: [], open_runs_omitted: openRuns.stop } : named;
   // The columns stand in the way of a walk as furniture does (RM9.469), read once per storey.
   const known = walks?.byStorey.get(ir);
   const allowance = known ? undefined : storeyAllowance(walks?.plan);
@@ -894,20 +891,24 @@ function summarizeStorey(
     );
   const unread = known ? known.omitted : walk.short ? allowance!.stop : undefined;
   walks?.byStorey.set(ir, { ...walk, omitted: unread });
-  const walked = computeCirculation(
-    roomEls,
-    ir.walls,
-    doorEls,
-    openingEls,
-    walk.solids,
-    // `arrivals` are this storey's own: given only where no door from the ground is (PS0.3).
-    walkedFromShafts(arrivalGraph, arrivals, roomEls, ir),
-    tol,
-    undefined,
-    verticalEls,
-    voidEls.flatMap(voidPieces),
-    arrivals,
-  );
+  const walked = openRuns.stop
+    ? null
+    : computeCirculation(
+        roomEls,
+        ir.walls,
+        doorEls,
+        openingEls,
+        walk.solids,
+        // `arrivals` are this storey's own: given only where no door from the ground is (PS0.3).
+        walkedFromShafts(arrivalGraph, arrivals, roomEls, ir),
+        tol,
+        undefined,
+        verticalEls,
+        voidEls.flatMap(voidPieces),
+        arrivals,
+        undefined,
+        openRuns.runs,
+      );
   const circulation = walked && unread ? { ...walked, columns_omitted: unread } : walked;
 
   // Drawing extent: union of wall points and sized-element rectangles.
@@ -1254,7 +1255,7 @@ export function summarizeResolved(
         "value" in run ? run.value : { ...run, layers: { shell: null, rooms: null, full: null }, repeats: [] };
     }
     if (syntax) {
-      const run = syntax(() => syntaxFacts(access));
+      const run = access.open_runs_omitted ? { omitted: "budget" as const } : syntax(() => syntaxFacts(access));
       result.syntax = "value" in run ? run.value : { ...run, k: 0, cycleRank: 0, rooms: [] };
     }
     if (readers && statements) result.depends = readers.depends.storey(storey, statements, dependsSpent);

@@ -56,7 +56,7 @@ import { projectPointOntoWall, type AttachableWall } from "./fix-producers.js";
 import { fmt3 as numStr } from "./num-format.js";
 import type { Point } from "./ast.js";
 import type { RDoor, RFurniture, ROpening, RRoom, RWall, RWindow, ResolvedPlan } from "./ir.js";
-import { openRunsOf } from "./analyze.js";
+import { openRunsOf, openRunsStop } from "./analyze.js";
 import { isLivingOrDining } from "./analyze/nav-grid.js";
 
 /** One concrete statement that would resolve a suggested fault, with a reason. */
@@ -460,6 +460,8 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
     fromArrivals || notWayIn.size > 0
       ? reachFrom(graph, seeds)
       : new Set(access.rooms.filter((r) => r.reachable).map((r) => r.id));
+  // Which rooms demolished walls join could not be read: no door is offered for a room called cut off.
+  const unread = openRunsStop(ir, tol) !== undefined;
   // What a new door gives access THROUGH (PS0.6): a neighbour reached only by passing a bedroom
   // (or a wet room) is as private as one, whatever it is itself.
   const byId = new Map(rooms.map((r) => [r.id, r]));
@@ -549,7 +551,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
     const sealed = fromArrivals
       ? !reachable.has(room.id)
       : view.from === "outside" && access.hasEntrance && node && !reachable.has(room.id);
-    if (sealed) {
+    if (sealed && !unread) {
       // Interior candidates connect to a room that already reaches the entrance;
       // exterior candidates cut a brand-new outside door. For a PRIVATE room
       // (bedroom/wet room) the interior reconnection is architecturally preferred,
@@ -675,7 +677,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
     const r = rooms.find((x) => x.id === id);
     return r ? isBedroom(r) : false;
   };
-  if (fromArrivals || (view.from === "outside" && g.out(EXTERIOR_NODE).length > 0)) {
+  if (!unread && (fromArrivals || (view.from === "outside" && g.out(EXTERIOR_NODE).length > 0))) {
     const reachAll = reachFrom(g, seeds);
     const reachNoBed = reachFrom(g, { ...seeds, avoid: isBedroomId });
     const viaBedroom = wetRoomsOnlyViaBedroom(rooms, reachAll, reachNoBed);

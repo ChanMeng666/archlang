@@ -464,7 +464,7 @@ function nearWetRoom(ctx: LintContext, room: RRoom): boolean {
     const u = roomUses(r);
     return u.has("bath") || u.has("wc");
   };
-  if (wetRoom(room.id)) return true;
+  if (wetRoom(room.id) || ctx.openRunsStop) return true;
   return ctx
     .access()
     .edges.some((e) => e.between.includes(room.id) && wetRoom(e.between[0] === room.id ? e.between[1] : e.between[0]));

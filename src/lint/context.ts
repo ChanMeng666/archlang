@@ -12,7 +12,8 @@
 import { type D4, D4_IDENTITY, fromSpelling } from "../algebra/d4.js";
 import type { PlanNode, Point, Statement } from "../ast.js";
 import type { AccessConnector, AccessGraph, MainEntranceFact, RoomBox } from "../analyze.js";
-import { buildDoorAccessGraph, openRunsOf, outdoorsOf, roomBox, roomUses } from "../analyze.js";
+import { openRunsRead } from "../analyze/demolished-runs.js";
+import { buildDoorAccessGraph, outdoorsOf, roomBox, roomUses } from "../analyze.js";
 import type { CarriedRoof, PlanBox, RoofLayers, StripCover } from "../analyze/carried-roof.js";
 import type { StairArrival, StairUnderRoof, StairUnderRoofOmitted } from "../analyze/stair-headroom.js";
 import { arrivalWays, entranceInputs, mainEntranceOf, walkAccessGraph, walkWays } from "../analyze/entrance.js";
@@ -236,7 +237,10 @@ export interface LintContext {
    *  joined in the access graph and read as a way in by the reachability rules. Empty on a plan
    *  with no demolished wall. Not in {@link LintContext.connectors}: no door or opening rule
    *  judges them. */
-  openRuns: AccessConnector[];
+  openRuns: readonly AccessConnector[];
+  /** Which count stopped the reading of {@link LintContext.openRuns}, which is then empty: what they
+   *  join is unknown, and `lintOne` reports none of `OPEN_RUN_CODES` (`src/lint/open-run-codes.ts`). */
+  openRunsStop?: StepStop;
   /** Per-room extent: bbox, plus the floor ring for a `room polygon`. */
   roomRects: Map<string, RoomBox>;
   /** Every wall segment, hoisted once (several rules scan them per room/fixture). */
@@ -442,7 +446,7 @@ export function buildLintContext(
     return namingMemo;
   };
   const roomRects = new Map<string, RoomBox>(rooms.map((r) => [r.id, roomBox(r)]));
-  const openRuns = openRunsOf(ir, rules.tolMm);
+  const { runs: openRuns, stop: openRunsStop } = openRunsRead(ir, rules.tolMm);
   const access = (): AccessGraph =>
     (accessMemo ??= buildDoorAccessGraph(rooms, doors, rules.tolMm, undefined, openings, openRuns, outdoorsOf(ir)));
   const mainOf = (): MainEntranceFact | null => {
@@ -487,6 +491,7 @@ export function buildLintContext(
     building,
     connectors: [...doors, ...openings],
     openRuns,
+    ...(openRunsStop ? { openRunsStop } : {}),
     roomRects,
     wallSegs: ir.walls.flatMap((w) => segmentsOfWall(w).map((s) => ({ ...s }))),
     wallOpenings: ir.walls.flatMap((w) => w.openings),
