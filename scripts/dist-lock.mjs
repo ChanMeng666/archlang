@@ -11,6 +11,8 @@
  * then hard-linked into place, which fails when the lock exists) and holds the holder's name, process id,
  * start time and the id of the command it runs now: a tool timeout can kill the holder alone, and the build it
  * started keeps writing `dist/`. Only that direct child is known; a build that outlives its `npm` is not seen.
+ * So on Windows a killed holder leaves a build the lock does not know: the direct child is `cmd.exe`, which Node puts in
+ * a job that dies with the holder, while what `cmd.exe` started leaves the job and runs on. Wait for it by hand there.
  * A lock whose processes are both gone, or that is older than `STALE_MS` (its id may have been
  * reused), is taken over. Outside a git checkout there is no lock and the scripts just run; where the lock cannot be
  * written (a read-only git directory, no hard links) they run with a warning. `check:quick`

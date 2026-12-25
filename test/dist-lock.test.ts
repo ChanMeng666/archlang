@@ -1,6 +1,6 @@
 /** scripts/dist-lock.mjs: `docs:build` and `check:quick` never use `dist/` at the same time; the second names the first. */
 
-import { spawn, spawnSync } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,7 +16,31 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dist-lock-"));
   lock = join(dir, "dist.lock");
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+/** Each wrapper a test started, with its end. */
+let started: Promise<unknown>[] = [];
+const track = (p: ChildProcess) => {
+  const end = new Promise((r) => p.on("close", r));
+  started.push(end);
+  return end;
+};
+const running = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+// Also after a failed assertion: let `slow.cjs` end and wait for it, since Windows cannot delete a running process's folder.
+afterEach(async () => {
+  writeFileSync(join(dir, "go"), "");
+  await Promise.all(started);
+  started = [];
+  const up = join(dir, "up");
+  const slow = existsSync(up) ? Number(readFileSync(up, "utf8")) : 0;
+  while (slow > 0 && running(slow)) await new Promise((r) => setTimeout(r, 20));
+  rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+}, 30_000);
 
 /** The id of a process that has exited. */
 const deadPid = () => spawnSync(process.execPath, ["-e", ""]).pid;
@@ -110,10 +134,10 @@ describe("scripts/dist-lock.mjs", () => {
         scripts: { a: "echo a>>log", bad: 'node -e "process.exit(7)"', b: "echo b>>log", slow: "node slow.cjs" },
       }),
     );
-    // Says it has started, then waits for the file `go`.
+    // Writes its process id once it runs, then waits for the file `go`.
     writeFileSync(
       join(dir, "slow.cjs"),
-      'const fs = require("fs"); fs.writeFileSync("up", ""); const t = setInterval(() => fs.existsSync("go") && clearInterval(t), 20);',
+      'const fs = require("fs"); fs.writeFileSync("up.tmp", String(process.pid)); fs.renameSync("up.tmp", "up"); const t = setInterval(() => fs.existsSync("go") && clearInterval(t), 20);',
     );
     const run = (...a: string[]) => spawnSync(process.execPath, [cmd, ...a], { cwd: dir, encoding: "utf8" });
     expect(run("one", "a", "bad", "b").status).toBe(7);
@@ -122,7 +146,7 @@ describe("scripts/dist-lock.mjs", () => {
     expect(run("one").status).toBe(3);
 
     const first = spawn(process.execPath, [cmd, "docs:build", "slow"], { cwd: dir, stdio: "ignore" });
-    const done = new Promise((r) => first.on("close", r));
+    const done = track(first);
     while (!existsSync(join(dir, "up"))) await new Promise((r) => setTimeout(r, 20));
     const second = run("two", "a");
     expect(second.status).toBe(2);
@@ -131,10 +155,12 @@ describe("scripts/dist-lock.mjs", () => {
     expect(await done).toBe(0);
     expect(run("two", "a").status).toBe(0);
 
-    // A tool timeout kills the wrapper alone: the build goes on, and the lock with it.
+    // A tool timeout kills the wrapper alone: the build goes on, and the lock with it. Not on Windows, where the
+    // recorded child (`cmd.exe`) dies with the wrapper and only the build below it goes on (the script's header).
+    if (process.platform === "win32") return;
     for (const f of ["go", "up"]) rmSync(join(dir, f));
     const killed = spawn(process.execPath, [cmd, "docs:build", "slow"], { cwd: dir, stdio: "ignore" });
-    const gone = new Promise((r) => killed.on("close", r));
+    const gone = track(killed);
     while (!existsSync(join(dir, "up"))) await new Promise((r) => setTimeout(r, 20));
     const { child } = JSON.parse(readFileSync(join(dir, ".git", "archlang-dist.lock"), "utf8"));
     killed.kill("SIGKILL");
