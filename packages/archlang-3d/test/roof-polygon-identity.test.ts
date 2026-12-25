@@ -14,6 +14,11 @@
  * opening of the slab above instead of in the slab. Putting back the old railings, those of the voids beside them
  * and their `void-rail-trimmed-at-stair` rows gives the old values.
  *
+ * RM9.559 (coordinator's approval, 2026-12-25): only ferry-terminal moves (was 19705f7a). Its quay stair is a dog-leg,
+ * whose upper flight now has a balustrade on its inner side: 14 solids. The last post of the void's railing beside that
+ * flight's head newel stands 5.5 mm further back, with the lower rail and balusters up to it. Two ledger rows are new,
+ * one `stair-balustrade-over-flight` and one `void-rail-trimmed-at-stair`. Taking those four away gives the old value.
+ *
  * An edited plan: take its value again from the code before the change. An intended change of the mesh: first check
  * that the old code still gives these, name the plans that moved and why, then take them from the new code. A new plan
  * need not be added.
@@ -29,7 +34,7 @@ import { PIN_TOOL } from "./pins.js";
 const BEFORE: Readonly<Record<string, string>> = {
   "examples/garden-house.arch": "57cdd473c80e04812272541c12dce596b51b2b45f9fc2b307c8c4ece0aa8ba03",
   "examples/hillside-villa.arch": "fccedc95acbe9e64a522443cff0410ae200e76c2c09c0558274931c117432297", // RM9.520: window_10 moves 28.3 mm onto its arc (was 2e07bd4d)
-  "examples/showcase/ferry-terminal.arch": "19705f7a24ec4a86a91932d4f25c453dc60d3d60e7c990441ea625562dd6d751",
+  "examples/showcase/ferry-terminal.arch": "f8aa42e82b9bf45b6fb74bd8f5f7a23b665ae4f2e74c2cfc2712220ce9eb6bd4",
   "examples/showcase/library-pavilion.arch": "faaa0b0cbcfb75423ce63c817ae77528047090dfb34222ba9c13db65bc0118ba",
   "examples/showcase/riverside-house.arch": "8e0a727eedacf2f7fe83f9d73b90dd3d01f6584755928c106a2c2883a063e9d4",
   "examples/showcase/row-houses.arch": "6f0ead33a7d2ce788d39419ee3820ca92b2e646531d992fccd496b9db263ecfd",

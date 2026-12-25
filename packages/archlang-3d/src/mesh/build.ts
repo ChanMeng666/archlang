@@ -1907,7 +1907,7 @@ function levelNodes(
         });
       return closes;
     };
-    const solid = stairDetail(s, stairFloor, rise, solidAt, overRails);
+    const solid = stairDetail(s, stairFloor, rise, solidAt, overRails, (n) => atSlab.charge(n) || !unreadProbe());
     if (solid?.slabUnread)
       ledger.push({
         kind: "stair",
@@ -2071,6 +2071,21 @@ function levelNodes(
                 value: x.past.map((q) => q.map((v) => v / MM)),
                 provenance: "derived" as const,
                 rule: "stair-balustrade-past-wall",
+              },
+            ]
+          : [],
+      ),
+      // Where a flight's side lies high over another of the stair's flights (card RM9.559), read as the row above is.
+      ...solid.sides.flatMap((x) =>
+        x.overFlight
+          ? [
+              {
+                kind: "stair",
+                id: s.id,
+                field: `balustrade_over_flight_mm(${x.of}, ${x.side})`,
+                value: x.overFlight.map((q) => q.map((v) => v / MM)),
+                provenance: "derived" as const,
+                rule: "stair-balustrade-over-flight",
               },
             ]
           : [],
