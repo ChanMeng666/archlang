@@ -12,6 +12,7 @@
  */
 import { createConnection, TextDocuments, ProposedFeatures, type InitializeResult } from "vscode-languageserver/node";
 import { TextDocument } from "vscode-languageserver-textdocument";
+import { problems } from "./problems.js";
 import { createHandlers, SERVER_CAPABILITIES, type Handlers } from "./handlers.js";
 
 /**
@@ -57,24 +58,20 @@ connection.onInitialize((params): InitializeResult => {
   };
 });
 
-async function publish(doc: TextDocument): Promise<void> {
-  const h = await getHandlers();
-  // Closed while the core was loading: its problems are already cleared.
-  if (!documents.get(doc.uri)) return;
-  connection.sendDiagnostics({
-    uri: doc.uri,
-    diagnostics: h.diagnostics(doc.getText(), doc.uri, { lint: lintEnabled }),
-  });
-}
+const { publish, clear } = problems(
+  documents,
+  async () => {
+    const h = await getHandlers();
+    return (text, uri) => h.diagnostics(text, uri, { lint: lintEnabled });
+  },
+  (params) => void connection.sendDiagnostics(params),
+);
 
 documents.onDidChangeContent((e) => {
   void publish(e.document);
 });
 
-// Problems belong to an open document: the client keeps what was last published until told otherwise.
-documents.onDidClose((e) => {
-  connection.sendDiagnostics({ uri: e.document.uri, diagnostics: [] });
-});
+documents.onDidClose((e) => clear(e.document));
 
 connection.onDidChangeConfiguration((change) => {
   const settings = change.settings as { archlang?: { lint?: { enabled?: unknown } } } | undefined;

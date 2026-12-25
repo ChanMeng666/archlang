@@ -666,7 +666,7 @@ function textAt(tokens: Token[], offset: number): "text" | "expr" | null {
   for (let i = 0; i < raw.length; i++) {
     if (raw[i] === "\\" && depth === 0) i++;
     else if (raw[i] === "{") depth++;
-    else if (raw[i] === "}") depth--;
+    else if (raw[i] === "}" && depth > 0) depth--;
   }
   return depth > 0 ? "expr" : "text";
 }
@@ -729,13 +729,13 @@ export function completion(source: string, offset: number, registry: Registry = 
       }
     }
   }
-  // De-dup by label (in-scope bindings can repeat keyword names harmlessly).
+  // De-dup by label (in-scope bindings can repeat keyword names harmlessly), among what may stand
+  // here: a parameter `title` is no keyword where only an expression goes.
   const seen = new Set<string>();
-  return items.filter((i) => {
-    if (seen.has(i.label)) return false;
-    seen.add(i.label);
-    return place !== "clause" || i.kind === "variable" || i.kind === "function";
-  });
+  return items.filter(
+    (i) =>
+      (place !== "clause" || i.kind === "variable" || i.kind === "function") && !seen.has(i.label) && seen.add(i.label),
+  );
 }
 
 /** The defining occurrence's span for the symbol at `offset`, or null. */
@@ -921,7 +921,7 @@ export function signatureHelp(
       stack.push({ callee: prev && prev.type === "ident" ? prev.value : undefined, commas: 0, lists: 0 });
     else if (t.type === "rparen") stack.pop();
     else if (top && t.type === "lbracket") top.lists++;
-    else if (top && t.type === "rbracket") top.lists--;
+    else if (top && t.type === "rbracket" && top.lists > 0) top.lists--;
     else if (top && t.type === "comma" && top.lists === 0) top.commas++;
     if (t.type !== "eof") prev = t;
   }

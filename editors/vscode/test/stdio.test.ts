@@ -320,6 +320,65 @@ describe("LSP server bundle — lint, hints and reference completion (RM9.53)", 
   }, 30_000);
 });
 
+describe("LSP server bundle — a document closed (RM9.561)", () => {
+  if (gated()) return;
+
+  it("closing clears its problems, and reopening publishes them again", async () => {
+    const child = spawn(process.execPath, [SERVER_BUNDLE, "--stdio"], { stdio: ["pipe", "pipe", "pipe"] });
+    const connection = createProtocolConnection(
+      new StreamMessageReader(child.stdout),
+      new StreamMessageWriter(child.stdin),
+    );
+    const died = new Promise<never>((_, reject) =>
+      child.once("exit", (code) => reject(new Error(`server exited early (${code})`))),
+    );
+    try {
+      const got: [string, number][] = [];
+      connection.onNotification(PublishDiagnosticsNotification.type, (p) => {
+        got.push([p.uri, p.diagnostics.length]);
+      });
+      connection.listen();
+      const params = { processId: process.pid, rootUri: null, capabilities: {} };
+      await Promise.race([connection.sendRequest(InitializeRequest.type, params), died]);
+      connection.sendNotification(InitializedNotification.type, {});
+      const open = (text: string): void => {
+        const textDocument = { uri: DOC_URI, languageId: "arch", version: 1, text };
+        void connection.sendNotification(DidOpenTextDocumentNotification.type, { textDocument });
+      };
+      const close = (): void =>
+        void connection.sendNotification(DidCloseTextDocumentNotification.type, { textDocument: { uri: DOC_URI } });
+      /** Answered once every check asked for before it has ended. */
+      const settled = async (): Promise<void> => {
+        const other = { uri: `${DOC_URI}.other`, languageId: "arch", version: 1, text: BROKEN };
+        await connection.sendNotification(DidOpenTextDocumentNotification.type, { textDocument: other });
+        const position = { line: 2, character: 3 };
+        await Promise.race([
+          connection.sendRequest(HoverRequest.type, { textDocument: { uri: other.uri }, position }),
+          died,
+        ]);
+      };
+      const mine = (): number[] => got.filter(([uri]) => uri === DOC_URI).map(([, n]) => n);
+
+      // The core is still loading when the document closes, so its check can only end after that.
+      open(BROKEN);
+      close();
+      open(BROKEN);
+      await settled();
+      expect(mine()).toEqual([1, 0, 1]);
+      close();
+      await settled();
+      expect(mine()).toEqual([1, 0, 1, 0]);
+
+      await Promise.race([connection.sendRequest(ShutdownRequest.type, undefined), died]);
+      connection.sendNotification(ExitNotification.type);
+      await new Promise<number | null>((resolve) => child.once("exit", resolve));
+    } finally {
+      connection.dispose();
+      if (child.exitCode === null) child.kill();
+    }
+  }, 30_000);
+});
+
 describe("LSP server bundle — freshness (F3)", () => {
   if (gated()) return;
 

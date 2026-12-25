@@ -182,6 +182,14 @@ describe("arch complete", () => {
     expect(j.items.some((i: { label: string }) => i.label === "room")).toBe(true);
   }, 30000);
 
+  it("offers nothing in a comment, and only variables and functions in a label's `{…}` (RM9.561)", async () => {
+    const src = 'plan "P" {\n  # note \n  let w = 3000\n  room at (0,0) size w x w label "{w}"\n}';
+    const at = async (offset: number): Promise<{ kind: string }[]> =>
+      JSON.parse((await run(["complete", "-", "--at", String(offset), "--json"], src)).stdout).items;
+    expect(await at(src.indexOf("note") + 5)).toEqual([]);
+    expect(new Set((await at(src.indexOf('"{') + 2)).map((i) => i.kind))).toEqual(new Set(["function", "variable"]));
+  }, 30000);
+
   it("is a usage error (exit 3) when --at is missing", async () => {
     const r = await run(["complete", "-", "--json"], SIMPLE);
     expect(r.status).toBe(3);

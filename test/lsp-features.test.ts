@@ -437,3 +437,34 @@ describe("signature help counts arguments, not an array's items (RM9.561)", () =
     expect(sig.activeParameter).toBe(active);
   });
 });
+
+describe("review round 1 of RM9.561", () => {
+  const at = (src: string, needle: string): string[] =>
+    completion(src, src.indexOf(needle) + needle.length).map((i) => i.label);
+  const kinds = (src: string, needle: string, label: string): string[] =>
+    completion(src, src.indexOf(needle) + needle.length)
+      .filter((i) => i.label === label)
+      .map((i) => i.kind);
+
+  it("a name spelt like a keyword is offered where only an expression goes", () => {
+    const unit = 'plan "T" {\n  component unit(title) { room at (0,0) size 3000x3000 label "{ti" }\n}';
+    expect(kinds(unit, '"{ti', "title")).toEqual(["variable"]);
+    const lets = 'plan "T" {\n  let scale = 2\n  let grid = 3\n  room at (0,0) size 3000x3000 label "{s"\n}';
+    expect(kinds(lets, '"{s', "scale")).toEqual(["variable"]);
+    expect(kinds(lets, '"{s', "grid")).toEqual(["variable"]);
+    const stair =
+      'plan "T" {\n  let scale = 900\n  stair id=q dir up { flight at (0,0) size s x 2000 landing at (0,2000) size 900 x s } \n}';
+    expect(kinds(stair, "(0,0) size s", "scale")).toEqual(["variable"]);
+    expect(kinds(stair, "size 900 x s", "scale")).toEqual(["variable"]);
+    // Where a statement goes, the keyword stands for both, as before.
+    expect(kinds(lets, "size 3000x3000 ", "scale")).toEqual(["keyword"]);
+  });
+
+  it("a stray closing bracket or brace is not counted below none", () => {
+    const call = 'plan "T" {\n  let f(a, b, c) = b\n  let x = f(1], 2, 3)\n}';
+    expect(signatureHelp(call, call.indexOf("2, 3") + 3)?.activeParameter).toBe(2);
+    const label = 'plan "T" {\n  let W = 1\n  room at (0,0) size 3000x3000 label "a} {W"\n}';
+    expect(at(label, "a} {")).toContain("W");
+    expect(at(label, '"a} ')).toEqual([]);
+  });
+});

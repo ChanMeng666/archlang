@@ -91,6 +91,24 @@ describe("archCompletionSource", () => {
     for (const text of ["s1", "s1.", "s1.lan"]) expect((result.validFor as RegExp).test(text)).toBe(true);
   });
 
+  it.each(["s1.l|anding", "s1|.landing", "s1.landing|", "s1.|"])(
+    "replaces what follows the caret too: `%s`",
+    (typed) => {
+      const stair = "stair id=s1 at (0,0) size 1000x3000 dir up\n  landing at (0,0) size 1000x1000";
+      const text = `plan "X" {\n  ${stair}\n  door id=d at (0,0) width 900 on ${typed}\n}`;
+      const doc = text.replace("|", "");
+      const result = archCompletionSource(stubContext({ doc, pos: text.indexOf("|") }))!;
+      expect(doc.slice(result.from, result.to)).toBe(typed.replace("|", ""));
+    },
+  );
+
+  it("a plain name ends at the caret, as it did", () => {
+    const text = `plan "X" {\n  let width = 3\n  room at (0,0) size wi|dth x 3000\n}`;
+    const result = archCompletionSource(stubContext({ doc: text.replace("|", ""), pos: text.indexOf("|") }))!;
+    expect(result.from).toBe(text.indexOf("wi|"));
+    expect(result.to).toBeUndefined();
+  });
+
   it("a range's end is a word of its own (`0..wi`)", () => {
     const doc = `plan "X" {\n  let width = 3\n  for i in 0..wi\n  for j in a..wi\n}`;
     for (const at of [doc.indexOf("0..wi") + 5, doc.indexOf("a..wi") + 5]) {

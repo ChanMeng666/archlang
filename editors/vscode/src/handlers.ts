@@ -164,9 +164,18 @@ function wantsRefactor(only: readonly string[] | undefined, triggerKind: number 
   return triggerKind === CodeActionTriggerKind.Invoked || asksForRefactor(only);
 }
 
-/** The word being typed at the end of `line`, a dotted name (`s1.landing`) whole: what an accepted
- *  completion replaces. The editor's own word stops at the dot. */
-const TYPED_WORD = /(?:[A-Za-z_]\w*\.)?[\w-]*$/;
+/** How much of a line is read on each side of the caret for the name there. */
+const NAME_REACH = 250;
+
+/** The whole dotted name (`s1.landing`) at `offset`: what an accepted completion replaces, since the
+ *  editor's own word stops at the dot. Undefined for any other word, which the editor finds itself. */
+function dottedNameAt(text: string, offset: number): { start: number; end: number } | undefined {
+  const before = /(?:[A-Za-z_]\w*\.)*\w*$/.exec(text.slice(Math.max(0, offset - NAME_REACH), offset))![0];
+  const after = /^\w*(?:\.[A-Za-z_]\w*)*/.exec(text.slice(offset, offset + NAME_REACH))![0];
+  if (!`${before}${after}`.includes(".") || before.length === NAME_REACH || after.length === NAME_REACH)
+    return undefined;
+  return { start: offset - before.length, end: offset + after.length };
+}
 
 /** The LSP request handlers, closed over the core language services. */
 export interface Handlers {
@@ -211,11 +220,11 @@ export function createHandlers(core: CoreLsp): Handlers {
 
     completion(text, position) {
       const offset = positionToOffset(text, position);
-      const typed = TYPED_WORD.exec(text.slice(text.lastIndexOf("\n", offset - 1) + 1, offset))![0];
-      const range = spanToRange(text, { start: offset - typed.length, end: offset });
+      const name = dottedNameAt(text, offset);
+      const range = name && spanToRange(text, name);
       return core.completion(text, offset).map((c) => ({
         label: c.label,
-        textEdit: { range, newText: c.label },
+        ...(range ? { textEdit: { range, newText: c.label } } : {}),
         kind: COMPLETION_KIND[c.kind] ?? CompletionItemKind.Text,
         detail: c.detail,
         documentation: c.doc,
