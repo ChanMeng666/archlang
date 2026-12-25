@@ -31,7 +31,17 @@ import {
   verticalObstacles,
   verticalRect,
 } from "../vertical.js";
-import { rectOf, roomBox, roomUses, EXTERIOR_NODE, type AccessGraph, type BBox, type RoomBox } from "../analyze.js";
+import {
+  rectOf,
+  roomBox,
+  roomUses,
+  EXTERIOR_NODE,
+  type AccessEdge,
+  type AccessGraph,
+  type BBox,
+  type RoomBox,
+} from "../analyze.js";
+import { edgeConnector } from "./door-pairs.js";
 import { pointInRect } from "../geometry/rect.js";
 import { type Arc, arcAngleOffset, arcContainsRay, arcExtremes, distPointToArc } from "../geometry/arc.js";
 import {
@@ -1571,9 +1581,9 @@ export function buildNav(
 
   const roomIndexById = new Map<string, number>(rooms.map((r, i) => [r.id, i]));
   const rects = rooms.map((r) => roomBox(r));
-  const atById = new Map<string, Point>();
-  for (const d of doors) atById.set(d.id, d.at);
-  for (const o of openings) atById.set(o.id, o.at);
+  const connectorById = new Map([...doors, ...openings].map((c): [string, RDoor | ROpening] => [c.id, c]));
+  /** Where an edge's doorway is centred: a pair of leaves', on the whole pair (RM1.3c). */
+  const atOf = (e: AccessEdge | undefined): Point | undefined => e && edgeConnector(e, connectorById)?.at;
   /** Which axis a connector's straight host runs along — the axis its threshold spans. */
   const alongXById = new Map<string, boolean>();
   for (const e of [...doors, ...openings]) {
@@ -1603,7 +1613,7 @@ export function buildNav(
       return !e.on && !e.ambiguous && roomIndexById.has(e.between[0]) && roomIndexById.has(e.between[1]);
     })
     .map((e) => ({
-      at: atById.get(e.doorId)!,
+      at: atOf(e)!,
       between: e.between,
       clear: e.estimatedClearWidth,
       bandMm: bandOf(e.hostWallId),
@@ -1664,7 +1674,7 @@ export function buildNav(
     ? entryMidpoint(arrivals[0]!.flight, arrivals[0]!.edges[0]!)
     : foot0
       ? entryMidpoint(foot0, foot0.edge)
-      : atById.get(entranceId);
+      : atOf(access.edges.find((e) => e.doorId === entranceId));
 
   // Every entrance's inner seed cells, source order: the walk's sources, all at once. An
   // entrance on a lattice line seeds BOTH sides of it (`seedCells`), so one entrance may
@@ -1711,7 +1721,7 @@ export function buildNav(
     const edge = access.edges.find((e) => e.doorId === id);
     const roomId = edge?.between.find((x) => x !== EXTERIOR_NODE && x !== "");
     const ri = roomId !== undefined ? roomIndexById.get(roomId) : undefined;
-    const at = atById.get(id);
+    const at = atOf(edge);
     if (ri === undefined || at === undefined) continue;
     const foot = footById.get(id);
     let ks = foot && feet.get(foot.run);

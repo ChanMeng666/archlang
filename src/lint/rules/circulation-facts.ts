@@ -46,6 +46,7 @@ import {
   roomBox,
   storeyWalkDigraph,
 } from "../../analyze.js";
+import { edgeConnector, edgeIds, edgeNames } from "../../analyze/door-pairs.js";
 import { entranceInputs, entranceWays, walkAccessGraph } from "../../analyze/entrance.js";
 import { landedOn, runWidth } from "../../analyze/nav-grid.js";
 import { fmt2 } from "../../num-format.js";
@@ -184,7 +185,7 @@ function ownDoorRooms(ctx: LintContext): ReadonlyMap<string, string[]> {
   for (const e of ctx.access().edges) {
     if (!ctx.access().entrances.includes(e.doorId) || keep.has(e.doorId) || balcony.has(e.doorId)) continue;
     const room = e.between[0] === EXTERIOR_NODE ? e.between[1] : e.between[0];
-    out.set(room, [...(out.get(room) ?? []), e.doorId]);
+    out.set(room, [...(out.get(room) ?? []), ...edgeIds(e)]);
   }
   return out;
 }
@@ -243,6 +244,7 @@ function mainEntranceHint(ctx: LintContext, view: View, unreached: ReadonlySet<s
   if (view.from !== "walk" || view.ways === null) return [];
   const keep = view.ways;
   const dropped = ctx.access().entrances.filter((id) => !keep.has(id));
+  const edgeOf = new Map(ctx.access().edges.map((e) => [e.doorId, e]));
   if (dropped.length === 0) return [];
   const why =
     fact.basis === "street"
@@ -251,15 +253,17 @@ function mainEntranceHint(ctx: LintContext, view: View, unreached: ReadonlySet<s
         ? "the door into the entry, hall or circulation space"
         : "the only door from outside, garage and balcony doors aside";
   const roomOf = (id: string): string | undefined => {
-    const e = ctx.access().edges.find((x) => x.doorId === id);
+    const e = edgeOf.get(id);
     return e ? (e.between[0] === EXTERIOR_NODE ? e.between[1] : e.between[0]) : undefined;
   };
   const onBalcony = balconyDoors(ctx);
   const bal = dropped.filter((id) => onBalcony.has(id));
   const lost = dropped.filter((id) => !onBalcony.has(id) && unreached.has(roomOf(id) ?? ""));
   const kept = dropped.filter((id) => !onBalcony.has(id) && !lost.includes(id));
-  const list = (ids: readonly string[]) => ids.map((id) => `\`${id}\``).join(", ");
-  const parts = [`Measured from the main entrance \`${fact.door}\` (${why}).`];
+  /** A door from outside as the hint names it: both leaves of a pair. */
+  const named = (id: string): string => edgeNames(edgeOf.get(id) ?? { doorId: id }, (x) => `\`${x}\``);
+  const list = (ids: readonly string[]) => ids.map(named).join(", ");
+  const parts = [`Measured from the main entrance ${named(fact.door)} (${why}).`];
   if (kept.length > 0)
     parts.push(
       `${kept.length === 1 ? "The other door from outside" : "The other doors from outside"}, ${list(kept)}, ${kept.length === 1 ? "is a way into its own room" : "are ways into their own rooms"} only, since the main entrance reaches ${kept.length === 1 ? "that room" : "those rooms"} from inside.`,
@@ -304,9 +308,10 @@ function narrowRemedies(min: number, doors: readonly AccessEdge[] | null, ctx: L
       ]
     : [
         ...flights,
-        ...wider.map(
-          (e) =>
-            `Widen ${openingClauseById(ctx.ir.elements, e.doorId) ? `the opening ${openingClauseById(ctx.ir.elements, e.doorId)} derives (give it a \`width\`)` : `${e.kind} "${e.doorId}"`} to \`width ${mm(clearingWidth(e, ctx))}\` (now ${mm(e.nominalWidth)}${edgeLeaves(e, ctx) === 2 ? `; ${pairOf(e, ctx).name}, so each ${pairOf(e, ctx).leaf} is ${mm(clearingWidth(e, ctx) / 2)}: a person passes through one` : ""})${several ? "" : `, which lets the walk clear the ${mm(min)} mm minimum`}.`,
+        ...wider.map((e) =>
+          e.leaves
+            ? widerPairHint(e, e.leaves, ctx, several ? "" : `, which lets the walk clear the ${mm(min)} mm minimum`)
+            : `Widen ${openingClauseById(ctx.ir.elements, e.doorId) ? `the opening ${openingClauseById(ctx.ir.elements, e.doorId)} derives (give it a \`width\`)` : `${e.kind} "${e.doorId}"`} to \`width ${mm(clearingWidth(e, ctx))}\` (now ${mm(e.nominalWidth)}${edgeLeaves(e, ctx) === 2 ? `; ${pairOf(e, ctx).name}, so each ${pairOf(e, ctx).leaf} is ${mm(clearingWidth(e, ctx) / 2)}: a person passes through one` : ""})${several ? "" : `, which lets the walk clear the ${mm(min)} mm minimum`}.`,
         ),
         // A set is what was measured; that it needs every member is not claimed.
         ...(several
@@ -314,6 +319,27 @@ function narrowRemedies(min: number, doors: readonly AccessEdge[] | null, ctx: L
           : flights.map(() => `With it widened the walk clears the ${mm(min)} mm minimum.`)),
         "Or add a second way in (another door or a leafless `opening`) so the pinch is avoidable.",
       ];
+}
+
+/**
+ * How to widen a doorway drawn as two leaves (RM1.3c): as one `door … double` where the pair stands,
+ * since two leaves widened in place would overlap. It is the doorway {@link attributeBottlenecks}
+ * re-measured.
+ */
+function widerPairHint(e: AccessEdge, leaves: readonly [string, string], ctx: LintContext, clears: string): string {
+  const [a, b] = leaves.map((id) => ctx.doors.find((d) => d.id === id));
+  const at = pairDoor(e, ctx, clearingWidth(e, ctx))!.at;
+  return (
+    `Write the double door \`${leaves[0]}\` and \`${leaves[1]}\` make as one \`door ... double\` with ` +
+    `\`width ${mm(clearingWidth(e, ctx))}\` at (${fmt2(at.x)},${fmt2(at.y)}), in place of both (now ` +
+    `${mm(a!.width)} and ${mm(b!.width)}), so each leaf is ${mm(clearingWidth(e, ctx) / 2)}: a person passes through one${clears}.`
+  );
+}
+
+/** A pair of leaves as the one `double` door `width` wide at the pair's centre that would replace it. */
+function pairDoor(e: AccessEdge, ctx: LintContext, width: number): RDoor | undefined {
+  const d = edgeConnector(e, new Map(ctx.doors.map((x) => [x.id, x])));
+  return d && { ...d, width, doorKind: "double" };
 }
 
 /** One run a storey walked from its shafts is reached by, narrower than the minimum. */
@@ -659,19 +685,26 @@ function attributeBottlenecks(
     // A stair widened with a door on its landing takes the floor of its new width (RM9.491).
     const stairs = new Map<string, Exclude<ReturnType<typeof widenedStair>, "unproved" | null>>();
     const want = flightWidth(min, ctx);
-    const doors = ctx.doors.map((d) => {
-      if (!wider.has(d.id)) return d;
-      const width = wider.get(d.id)!;
-      if (!d._foot || !d.on) return { ...d, width };
-      const v = ctx.verticals.find((x): x is RStair => x.kind === "stair" && x.id === d.on!.stair);
-      const grown = v && widenedStair(v, d._foot, want);
-      if (grown === "unproved") {
-        unproved.add(d.id); // read as drawn, and no set that holds it is named
-        return d;
-      }
-      if (grown) stairs.set(v.id, grown);
-      return { ...d, width, _foot: { ...(grown?.foot ?? d._foot), width: Math.max(d._foot.width, want) } };
-    });
+    const pairs = new Map(edges.filter((e) => e.leaves && wider.has(e.doorId)).map((e) => [e.doorId, e]));
+    const replaced = new Set([...pairs.values()].map((e) => e.leaves![1]));
+    const doors = ctx.doors
+      .filter((d) => !replaced.has(d.id))
+      .map((d) => {
+        if (!wider.has(d.id)) return d;
+        const width = wider.get(d.id)!;
+        // A pair of leaves is widened as the one `double` door its hint writes in its place.
+        const pair = pairs.get(d.id);
+        if (pair) return pairDoor(pair, ctx, width)!;
+        if (!d._foot || !d.on) return { ...d, width };
+        const v = ctx.verticals.find((x): x is RStair => x.kind === "stair" && x.id === d.on!.stair);
+        const grown = v && widenedStair(v, d._foot, want);
+        if (grown === "unproved") {
+          unproved.add(d.id); // read as drawn, and no set that holds it is named
+          return d;
+        }
+        if (grown) stairs.set(v.id, grown);
+        return { ...d, width, _foot: { ...(grown?.foot ?? d._foot), width: Math.max(d._foot.width, want) } };
+      });
     const verticals = stairs.size > 0 ? ctx.verticals.map((v) => stairs.get(v.id)?.stair ?? v) : ctx.verticals;
     const openings = ctx.openings.map((o) => (wider.has(o.id) ? { ...o, width: wider.get(o.id)! } : o));
     // Judged from the same ways in as the reading it re-measures (PS0.10; the arrival ways, U.1,
@@ -780,7 +813,9 @@ function widenedClear(e: AccessEdge, wider: ReadonlyMap<string, number>, ctx: Li
   if (w === undefined) return e.estimatedClearWidth;
   const flight = e.on && doorOf(e, ctx)?._foot?.width;
   return flight === undefined
-    ? e.estimatedClearWidth + (w - e.nominalWidth) / edgeLeaves(e, ctx)
+    ? e.leaves
+      ? connectorClearWidth("door", w, DEFAULT_CLEAR_ALLOWANCE_MM, 2)
+      : e.estimatedClearWidth + (w - e.nominalWidth) / edgeLeaves(e, ctx)
     : Math.min(
         connectorClearWidth("door", w, DEFAULT_CLEAR_ALLOWANCE_MM, edgeLeaves(e, ctx)),
         Math.max(flight, flightWidth(ctx.rules.minPathClearWidthMm, ctx)),
@@ -788,8 +823,9 @@ function widenedClear(e: AccessEdge, wider: ReadonlyMap<string, number>, ctx: Li
 }
 
 /** How many leaves share a connector's width ({@link leavesOf}): 2 for a `double` or
- *  `glazed_sliding` door. */
+ *  `glazed_sliding` door, and for a pair of leaves drawn as two doors. */
 const edgeLeaves = (e: AccessEdge, ctx: LintContext): number => {
+  if (e.leaves) return 2;
   if (e.kind !== "door") return 1;
   const d = ctx.doors.find((x) => x.id === e.doorId);
   return d ? leavesOf(d) : 1;

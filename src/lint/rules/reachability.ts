@@ -28,6 +28,7 @@ import {
   wetRoomsOnlyViaBedroom,
 } from "../../analyze.js";
 import { opensOntoNoFloor } from "../../analyze/connectors.js";
+import { edgeNames } from "../../analyze/door-pairs.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import type { LintContext, LintRule } from "../context.js";
 import { capFirst } from "../../naming.js";
@@ -74,7 +75,7 @@ export const reachability: LintRule = {
           const what = e.kind === "opening" ? "opening" : "door";
           const wall = e.hostWallId ? ` in wall "${e.hostWallId}"` : "";
           return (
-            `Its ${what} "${e.doorId}"${wall} opens onto no room: there is no floor behind it, and the wall is ` +
+            `Its ${what} ${edgeNames(e, (n) => `"${n}"`)}${wall} opens onto no room: there is no floor behind it, and the wall is ` +
             `\`${e.hostCategory}\`, not \`exterior\`, so it joins nothing. If it leads outside ` +
             `(onto a balcony, a deck or the ground), make that wall \`exterior\`; otherwise draw the room it opens into.`
           );

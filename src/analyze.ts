@@ -100,6 +100,7 @@ import {
   arcWindowRoom,
 } from "./analyze/connectors.js";
 import type { AccessConnector, AmbiguityPolicy, FaceReading } from "./analyze/connectors.js";
+import { edgeConnector, pairLeaves } from "./analyze/door-pairs.js";
 export {
   DEFAULT_TOL,
   rectOf,
@@ -308,6 +309,11 @@ export interface AccessEdge {
    *  room, the one the stair climbs from, so it is no step-free way in. `estimatedClearWidth` is then no
    *  more than the flight's. Absent otherwise. */
   on?: { stair: string; landing: number };
+  /** Both leaves of a pair of hinged doors written as two `door`s that close onto one shared jamb, in
+   *  source order (RM1.3c): one doorway, so one edge, `doorId` its first leaf. `nominalWidth` is then
+   *  the whole doorway's and `estimatedClearWidth` its wider leaf's, as a `double` door's is one
+   *  leaf's. Absent otherwise. */
+  leaves?: [string, string];
 }
 
 /** A room as a node, with its reachability facts from the building entrance(s). */
@@ -384,7 +390,8 @@ export const leavesOf = (c: { kind: string; doorKind?: string }): number =>
   c.kind === "door" && (c.doorKind === "double" || c.doorKind === "glazed_sliding") ? 2 : 1;
 
 /**
- * One {@link AccessEdge} per connector, in connector order. An opening keeps its full
+ * One {@link AccessEdge} per connector, in connector order: the two leaves of a pair are still two
+ * here ({@link pairLeaves} joins them, for every access graph). An opening keeps its full
  * width as clear (no leaf); a door loses `clearAllowanceMm` for the leaf and stop.
  * `policy` decides what a connector touching 3+ rooms joins ({@link AmbiguityPolicy}).
  */
@@ -549,13 +556,9 @@ export function buildDoorAccessGraph(
   const roomRects = new Map<string, RoomBox>(rooms.map((r) => [r.id, roomBox(r)]));
   // Doors and cased openings are both connectors, doors first; then the runs a demolished wall
   // leaves open ({@link openRunsOf}, B3a), last, so a plan without one has the edges it had.
-  const edges = connectorEdges(
-    roomRects,
-    [...doors, ...openings, ...openRuns],
-    tol,
-    clearAllowanceMm,
-    "probe",
-    outdoors,
+  const edges = pairLeaves(
+    connectorEdges(roomRects, [...doors, ...openings, ...openRuns], tol, clearAllowanceMm, "probe", outdoors),
+    doors,
   );
   return accessGraphOf(
     rooms.map((r) => r.id),
@@ -791,7 +794,7 @@ function separateBalconies(edges: readonly AccessEdge[], ir: ResolvedPlan): read
   let out: AccessEdge[] | null = null;
   edges.forEach((e, i) => {
     if (!e.exterior || !e.between.includes(EXTERIOR_NODE)) return;
-    const d = doors.get(e.doorId);
+    const d = edgeConnector(e, doors);
     const b = d ? balconyOfDoor(d, rooms, balconies) : undefined;
     const node = b ? balconyNode(groupOf.get(b.id)!) : doorNode(e.doorId);
     out ??= [...edges];
@@ -893,8 +896,9 @@ export function levelIsGrounded(
   const balconies = outdoors.filter((o) => o.surface === "balcony");
   if (balconies.length === 0) return true;
   const byId = new Map(doors.map((d) => [d.id, d]));
+  const edgeOf = new Map(graph.edges.map((e) => [e.doorId, e]));
   return entrances.some((id) => {
-    const d = byId.get(id);
+    const d = edgeConnector(edgeOf.get(id) ?? { doorId: id }, byId);
     return !d || !doorFacesBalcony(d, rooms, balconies);
   });
 }
@@ -1021,7 +1025,7 @@ export function buildingGround(
       );
       const ids = new Map<string, number>();
       for (const e of graph.edges) {
-        const c = e.exterior ? ways.get(e.doorId) : undefined;
+        const c = e.exterior ? edgeConnector(e, ways) : undefined;
         const roof = c && !ids.has(c.id) ? roofUnder(level, c) : null;
         if (c && roof !== null) ids.set(c.id, roof);
       }
@@ -1089,13 +1093,9 @@ export function storeyRoomReach(
   const doors = ir.elements.filter((e): e is RDoor => e.kind === "door");
   const openings = ir.elements.filter((e): e is ROpening => e.kind === "opening");
   const roomRects = new Map<string, RoomBox>(rooms.map((r) => [r.id, roomBox(r)]));
-  const edges = connectorEdges(
-    roomRects,
-    [...doors, ...openings],
-    tol,
-    DEFAULT_CLEAR_ALLOWANCE_MM,
-    "probe",
-    outdoorsOf(ir),
+  const edges = pairLeaves(
+    connectorEdges(roomRects, [...doors, ...openings], tol, DEFAULT_CLEAR_ALLOWANCE_MM, "probe", outdoorsOf(ir)),
+    doors,
   );
   const ids = rooms.map((r) => r.id);
   const g = storeyWalkDigraph(ids, edges, ir, true, notWayIn);

@@ -24,6 +24,7 @@
  */
 
 import { type AccessEdge, EXTERIOR_NODE } from "../../analyze.js";
+import { edgeNames } from "../../analyze/door-pairs.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { capFirst } from "../../naming.js";
 import {
@@ -155,10 +156,10 @@ function storeyGap(ctx: LintContext, level: number): Gap {
 function waterGap(water: readonly AccessEdge[], level: number | undefined): Gap {
   const where = level === undefined ? "The plan's" : `Level ${level}'s`;
   const what = water.length === 1 ? "only door to the outside opens" : `${water.length} doors to the outside all open`;
-  const ids = water.map((e) => `\`${e.doorId}\``).join(", ");
+  const ids = water.map((e) => edgeNames(e, (id) => `\`${id}\``)).join(", ");
   return {
     message: `${where} ${what} onto water, so there is no way into the building${level === undefined ? "" : " on this storey"}.`,
-    hint: `${ids} ${water.length === 1 ? "opens" : "open"} onto an \`outdoor water\` surface with nothing walkable drawn over it at the door: draw a \`deck\` or \`paving\` over the water there (a bridge), or move the water. Or: ${ADD_DOOR}`,
+    hint: `${ids} ${water.length === 1 && !water[0]!.leaves ? "opens" : "open"} onto an \`outdoor water\` surface with nothing walkable drawn over it at the door: draw a \`deck\` or \`paving\` over the water there (a bridge), or move the water. Or: ${ADD_DOOR}`,
   };
 }
 
@@ -227,7 +228,7 @@ export const exteriorDoorOntoRoof: LintRule = {
         ...at(c),
         message: `The exterior ${what}${room ? ` from ${nameOf(room)}` : ""} opens over the footprint of level ${below}; if that is a roof, nobody arrives through it: draw a deck or balcony there, or make it a window.`,
         hints: [
-          `\`${c.id}\` opens over level ${below}: draw an \`outdoor deck\` or \`balcony\` outside it if that is a roof, or the ground (an \`outdoor paving\` or \`lawn\`) if the site meets this storey there; or make it a window. Until then nobody arrives through it: the storey is walked from its other ways in.`,
+          `${edgeNames(e ?? { doorId: c.id }, (id) => `\`${id}\``)} ${e?.leaves ? "open" : "opens"} over level ${below}: draw an \`outdoor deck\` or \`balcony\` outside it if that is a roof, or the ground (an \`outdoor paving\` or \`lawn\`) if the site meets this storey there; or make it a window. Until then nobody arrives through it: the storey is walked from its other ways in.`,
         ],
       });
     }

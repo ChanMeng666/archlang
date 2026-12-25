@@ -69,6 +69,7 @@ import {
   faceLengthInRoom,
   JAMB_PROBE_INSET_MM,
 } from "../../analyze.js";
+import { edgeIds } from "../../analyze/door-pairs.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { fmt3 } from "../../num-format.js";
@@ -1180,7 +1181,7 @@ export const connectorAmbiguous: LintRule = {
   codes: ["W_CONNECTOR_AMBIGUOUS"],
   check(ctx: LintContext): Diagnostic[] {
     const out: Diagnostic[] = [];
-    const edges = ctx.access().edges;
+    const edges = new Map(ctx.access().edges.flatMap((e) => edgeIds(e).map((id) => [id, e] as const)));
     const all = openingsOnRuns(ctx);
     const work = moveWork(ctx);
     const jsOf = junctionLookup(ctx);
@@ -1200,9 +1201,9 @@ export const connectorAmbiguous: LintRule = {
       const r = ctx.rooms.find((x) => x.id === id);
       return r ? `"${ctx.labelOf(r)}"` : "outside";
     });
-    ctx.connectors.forEach((c, k) => {
-      const e = edges[k];
-      if (!e || e.doorId !== c.id) return;
+    ctx.connectors.forEach((c) => {
+      const e = edges.get(c.id);
+      if (!e) return;
       if (!e.ambiguous && !e.straddles) return;
       const faces = connectorFaces(c, ctx.roomRects);
       if (!faces || !c.host) return;
