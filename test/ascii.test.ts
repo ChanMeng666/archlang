@@ -263,6 +263,51 @@ describe("ascii backend — each room has its own name, at its own place (card R
     expect(count(thin, "Duct")).toBe(1);
   });
 
+  const OUTER = `  room id=g at (0,0) size 12000x12000 label "Exhibition gallery" at (1000,6000)`;
+  const INNER = `  room id=c at (2000,2000) size 8000x8000 label "Core"`;
+  const RING = `  wall partition thickness 100 { (2000,2000) (10000,2000) (10000,10000) (2000,10000) close }`;
+  it.each([
+    ["outer first, walls", [OUTER, INNER, RING]],
+    ["inner first, walls", [INNER, OUTER, RING]],
+    ["outer first, no walls", [OUTER, INNER]],
+    ["inner first, no walls", [INNER, OUTER]],
+  ])("a long name never goes into the room inside its own: %s", (_, body) => {
+    const { scene, errors } = compile(`plan "P" {\n${body.join("\n")}\n}`, { annotate: true, noCache: true });
+    expect(errors).toEqual([]);
+    const txt = renderAscii(scene!);
+    expect([count(txt, "Exhibition gallery"), count(txt, "Core")]).toEqual([1, 1]);
+    const { minX, maxX, minY, maxY } = scene!.bounds;
+    const lines = txt.split("\n");
+    const rows = lines.length - 1;
+    // Where a cell's middle lies, by the renderer's own scale: rows are capped at 48, two columns to a row.
+    const cols = Math.round((rows * (maxX - minX) * 2) / (maxY - minY));
+    const inCore = (word: string): boolean[] => {
+      const [row, col] = cell(txt, word);
+      return Array.from(word, (__, k) => {
+        const x = minX + ((col + k + 0.5) * (maxX - minX)) / cols;
+        const y = minY + ((row + 0.5) * (maxY - minY)) / rows;
+        return x > 2000 && x < 10000 && y > 2000 && y < 10000;
+      });
+    };
+    expect(inCore("Exhibition gallery")).toEqual(Array(18).fill(false));
+    expect(inCore("Core")).toEqual([true, true, true, true]);
+  });
+
+  it("a name with no clear cell goes over walls, but over no other name", () => {
+    const ducts = (y: number) => `  wall exterior thickness 200 { (0,0) (20000,0) (20000,10000) (0,10000) close }
+  wall partition thickness 100 { (0,${y}) (20000,${y}) }
+  wall partition thickness 100 { (0,${y + 200}) (20000,${y + 200}) }
+  wall partition thickness 100 { (0,${y + 400}) (20000,${y + 400}) }
+  room id=s at (0,${y}) size 20000x200 label "Supply"
+  room id=r at (0,${y + 200}) size 20000x200 label "Return"`;
+    // Wherever the two fall on the rows: both in one, or one each.
+    for (const y of [4800, 4850, 4900, 4950, 5000, 5050]) {
+      const txt = render(ducts(y));
+      expect([y, count(txt, "Supply"), count(txt, "Return")]).toEqual([y, 1, 1]);
+      expect(txt).not.toMatch(/SupplyReturn|ReturnSupply/);
+    }
+  });
+
   it("a label pinned with `label … at` is written there", () => {
     const [row, col] = cell(render(`  room id=a at (0,0) size 6000x4000 label "Bay" at (900,600)`), "Bay");
     expect(row).toBeLessThan(5);

@@ -695,7 +695,7 @@ suite("doors — the drawing language", () => {
       const dashed = nodes.filter((n) => n.paint.dash !== undefined || n.lineType !== undefined);
       expect(dashed.length, k).toBe(expected[k]);
       for (const n of dashed) {
-        // SVG follows the name, PDF the number, DXF the line type: all three must agree.
+        // Every backend follows the name; the number says the same to a reader of `paint` alone.
         expect(n.lineType, k).toBe("dashed");
         expect(n.paint.dash, k).toEqual(dashedPattern(sizes));
       }
