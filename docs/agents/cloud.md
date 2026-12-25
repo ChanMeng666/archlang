@@ -51,7 +51,8 @@ Coordination, for every platform:
   environment): the default two minutes kills `check:quick` on a cold tree.
 - **The session's gate is `npm run check:quick`** (+ `npm run docs:build` after a `docs/*.md` or site
   edit) and the CLI (`npm run cli -- compile|describe|lint --json`), on the exact tree you commit.
-  Then push; the coordinator reads the PR's CI: only CI green is merge evidence.
+  Run them one after the other: both use `dist/`, and the second to start stops and names the first. `git add`
+  new files first: the gate refuses without it. Then push; the coordinator reads the PR's CI: only CI green is merge evidence.
 - CI runs them, never the session (nor through a wrapper): vitest directly, `npm test`, `check`,
   `check:drift`, `typecheck:all`, `check:3d`, e2e, bench, Playwright suites.
 - Moving a golden is never the session's own call (`gotchas.md`; who decides: RM-D400): hand it
