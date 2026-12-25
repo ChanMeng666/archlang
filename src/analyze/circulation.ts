@@ -251,7 +251,8 @@ export interface BlockedRoom {
  * every cell left is free there with the same clearance (clearance is the furniture distance;
  * the stamps on the other connectors are the same). The walk the main search took is tried
  * first and costs nothing when it already avoids them; otherwise one more search runs on this
- * grid, shared by rooms avoiding the same set — never another grid build.
+ * grid, shared by rooms avoiding the same set — never another grid build. What demolished walls leave
+ * open (`runHold`) adds one search to the whole call, never one per set.
  */
 export function roomBottlenecks(
   rooms: RRoom[],
@@ -347,15 +348,6 @@ export function roomBottlenecks(
     let widest: Float64Array | undefined;
     return {
       widest: () => (widest ??= widestBottleneck(left, cells, seed)),
-      // The open runs with those connectors left out too: nothing but another way beats them.
-      hold: runHold(
-        caps && openRunCaps(access, [...doors, ...openings], ex),
-        left,
-        nav.kind === "ok" ? nav.roomCells : [],
-        openRuns,
-        origin,
-      ),
-      start: { cells, seed },
     };
   };
   const searched = new Map<string, ReturnType<typeof without>>();
@@ -377,7 +369,12 @@ export function roomBottlenecks(
     let best = clean ? roomWidest[ri]! : Number.NEGATIVE_INFINITY;
     // 2. Otherwise a search on this grid with those doorways and entrances left out.
     if (!clean) for (const k of cells) best = Math.max(best, w.widest()[k]!);
-    avoiding.result.set(roomId, Math.round(Math.max(0, w.hold(ri, roomId, best, w.start).clearMm)));
+    // 3. Where demolished walls leave runs, the widths this grid was held to above, never a search of its
+    // own: they stand while the ways they were read off avoid those connectors. Where one does not, the
+    // reading is not known: 0, the bound that proves nothing.
+    if (caps?.passes(roomId, ex)) best = 0;
+    else best = held(ri, roomId, best, start, (k) => !touches(k, ex)).clearMm;
+    avoiding.result.set(roomId, Math.round(Math.max(0, best)));
   }
   return out;
 }

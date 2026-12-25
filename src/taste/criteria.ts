@@ -182,6 +182,7 @@ export const TASTE_SKIP_WHY: Readonly<Record<TasteSkipReason, string>> = {
     "a bedroom's home is not known, as its rooms include no living, dining or kitchen room, or two kitchens",
   "mixed-bedroom":
     "a room that is a bedroom and a living, dining or kitchen room at once is as large as the largest bedroom, so the main bedroom is not known",
+  "open-runs-unread": "too many walls come out to read which rooms they leave joined",
 };
 
 /** The message of a criterion that cannot judge. */
@@ -201,6 +202,19 @@ function groundStoreys(id: string, storeys: readonly TasteStorey[]): { judged: T
     .map((s) => ({ criterion: id, reason: "upper-storey", ...(s.level !== undefined ? { level: s.level } : {}) }));
   return { judged, skips };
 }
+
+/** {@link groundStoreys} for a criterion that reads which rooms are joined: a storey whose demolished
+ *  walls were too many to read (`access.open_runs_omitted`) is filed as skipped, never read as parted. */
+function joinedStoreys(id: string, storeys: readonly TasteStorey[]): ReturnType<typeof groundStoreys> {
+  const { judged, skips } = groundStoreys(id, storeys);
+  const unread = judged.filter((s) => s.summary.access.open_runs_omitted);
+  for (const s of unread) skips.push({ criterion: id, reason: "open-runs-unread", ...levelOf(s) });
+  return { judged: judged.filter((s) => !unread.includes(s)), skips };
+}
+
+/** Why a criterion over {@link joinedStoreys} found nothing to judge: a storey not read, else `reason`. */
+const orUnread = (skips: readonly TasteSkip[], reason: TasteSkipReason): TasteSkipReason =>
+  skips.some((s) => s.reason === "open-runs-unread") ? "open-runs-unread" : reason;
 
 /**
  * Each room's door depth as `describe().access` reports it, built once per storey (one unit per
@@ -235,7 +249,7 @@ const R3: TasteCriterionDef = {
         return n + 2 * rooms.length + s.summary.access.rooms.length + pub * bed;
       }, 1),
   judge(storeys, _profile, work) {
-    const { judged, skips } = groundStoreys("R3", storeys);
+    const { judged, skips } = joinedStoreys("R3", storeys);
     let pairs = 0;
     let inversions = 0;
     let anyEntrance = false;
@@ -268,8 +282,9 @@ const R3: TasteCriterionDef = {
         }
       }
     }
-    if (!anyEntrance) return skipped("R3", judged.length === 0 ? "upper-storey" : "no-entrance", skips);
-    if (pairs === 0) return skipped("R3", "too-few-items", skips);
+    if (!anyEntrance)
+      return skipped("R3", orUnread(skips, judged.length === 0 ? "upper-storey" : "no-entrance"), skips);
+    if (pairs === 0) return skipped("R3", orUnread(skips, "too-few-items"), skips);
     const good = pairs - inversions;
     const p = ramp({ num: BigInt(good), den: BigInt(pairs) }, { num: 0n, den: 1n }, { num: 1n, den: 1n });
     const message = first
@@ -460,14 +475,14 @@ const R14: TasteCriterionDef = {
     return 1 + 2 * s.summary.rooms.length + (v + 2) * (v + 1 + 2 * e) + v * v;
   },
   judge(storeys, _profile, work) {
-    const { judged, skips } = groundStoreys("R14", storeys);
-    if (judged.length === 0) return skipped("R14", "upper-storey", skips);
+    const { judged, skips } = joinedStoreys("R14", storeys);
+    if (judged.length === 0) return skipped("R14", orUnread(skips, "upper-storey"), skips);
     // PS5.1a judges one storey (the lowest); a single-storey plan is that storey.
     const s = judged[0]!;
-    if (!s.summary.access.hasEntrance) return skipped("R14", "no-entrance", skips);
+    if (!s.summary.access.hasEntrance) return skipped("R14", orUnread(skips, "no-entrance"), skips);
     const t = totalDepths(s, work);
     const n = t.size;
-    if (n < 3) return skipped("R14", "too-few-items", skips);
+    if (n < 3) return skipped("R14", orUnread(skips, "too-few-items"), skips);
     // Rank 1 = the smallest T; ties share the better rank. One pass over the others per room.
     const rank = new Map<string, number>();
     for (const [id, ti] of t) {
@@ -486,7 +501,7 @@ const R14: TasteCriterionDef = {
       if (!isCommon(room.uses) || r === undefined) continue;
       if (best === null || r < best.r) best = { id: room.id, r };
     }
-    if (best === null) return skipped("R14", "too-few-items", skips);
+    if (best === null) return skipped("R14", orUnread(skips, "too-few-items"), skips);
     const c = Math.ceil(n / 3);
     // 1 at rank ⌈n/3⌉ or better, linear to 0 at rank n.
     const p =
@@ -963,6 +978,7 @@ const R11: TasteCriterionDef = {
     let linked = 0;
     const evidence = new EvidenceList();
     let first: { names: Map<string, string>; id: string } | null = null;
+    const skips: TasteSkip[] = [];
     for (const s of storeys) {
       const names = namesOf(s, work, storeys.length > 1);
       const uses = usesOf(s, work);
@@ -986,13 +1002,17 @@ const R11: TasteCriterionDef = {
         if (via) {
           linked++;
           evidence.add(s, [r.id, via.edge, via.room], "a door or opening joins the kitchen to a living or dining room");
+        } else if (s.summary.access.open_runs_omitted) {
+          // No door joins them, but a wall that comes out may: neither linked nor cut off.
+          kitchens--;
+          skips.push({ criterion: "R11", reason: "open-runs-unread", room: r.id, ...levelOf(s) });
         } else {
           evidence.add(s, [r.id], "no door or opening to a living or dining room");
           first ??= { names, id: r.id };
         }
       }
     }
-    if (kitchens === 0) return skipped("R11", "too-few-items");
+    if (kitchens === 0) return skipped("R11", orUnread(skips, "too-few-items"), skips);
     const p = ramp({ num: BigInt(linked), den: BigInt(kitchens) }, { num: 0n, den: 1n }, { num: 1n, den: 1n });
     const message = first
       ? `${capFirst(first.names.get(first.id)!)} has no door or opening to a living or dining room: ` +
@@ -1006,7 +1026,7 @@ const R11: TasteCriterionDef = {
       message,
       evidence: evidence.items,
       evidenceMore: evidence.more,
-      skips: [],
+      skips,
     };
   },
 };
@@ -1152,8 +1172,8 @@ const R15: TasteCriterionDef = {
         return n + 5 * v + 9 * e + b * b + 2 * b * e;
       }, 1),
   judge(storeys, _profile, work) {
-    const { judged, skips } = groundStoreys("R15", storeys);
-    if (judged.length === 0) return skipped("R15", "upper-storey", skips);
+    const { judged, skips } = joinedStoreys("R15", storeys);
+    if (judged.length === 0) return skipped("R15", orUnread(skips, "upper-storey"), skips);
     let bedroomsSeen = 0;
     let pairs = 0;
     let zoned = 0;
@@ -1220,7 +1240,7 @@ const R15: TasteCriterionDef = {
         }
       }
     }
-    if (bedroomsSeen < 2 || pairs === 0) return skipped("R15", "too-few-items", skips);
+    if (bedroomsSeen < 2 || pairs === 0) return skipped("R15", orUnread(skips, "too-few-items"), skips);
     const p = ramp({ num: BigInt(zoned), den: BigInt(pairs) }, { num: 0n, den: 1n }, { num: 1n, den: 1n });
     const message = first
       ? `${capFirst(first.names.get(first.a)!)} and ${first.names.get(first.b)} are not joined through a hall or corridor alone: ` +
@@ -2479,6 +2499,8 @@ const R39: TasteCriterionDef = {
     const one = withBeds[0];
     if (one === undefined || one.beds.length < 2) return skipped("R39", "too-few-items");
     const { s, beds } = one;
+    // Its homes are the rooms joined to one another.
+    if (s.summary.access.open_runs_omitted) return skipped("R39", "open-runs-unread");
     const all = r39Homes(s, beds, one.uses, one.mixed, work);
     // A storey of bedrooms alone, one home that a stair or lift arrives in: the sleeping floor of a
     // house whose day rooms are on another storey.

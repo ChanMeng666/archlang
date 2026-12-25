@@ -693,7 +693,14 @@ function attributeBottlenecks(
   measures?: { left: number; storeys: number },
 ): Map<string, AccessEdge[]> {
   const min = ctx.rules.minPathClearWidthMm;
-  const edges = view.access.edges.filter((e) => !e.ambiguous && e.between[0] !== "" && e.between[1] !== "");
+  // A run a demolished wall leaves open has no leaf to widen, and the grid may know a way round it: here it
+  // limits nothing and is no candidate. `openRunPinch` names the ones that do hold a walk.
+  const doorIds = new Set(ctx.connectors.map((c) => c.id));
+  const edges = view.access.edges
+    .filter((e) => !e.ambiguous && e.between[0] !== "" && e.between[1] !== "")
+    .map((e) =>
+      ctx.openRuns.length === 0 || doorIds.has(e.doorId) ? e : { ...e, estimatedClearWidth: Number.POSITIVE_INFINITY },
+    );
   const tree = bottleneckDoors(ctx, widthOf, edges);
   const candidates = new Map<string, AccessEdge[][]>();
   for (const roomId of warnedRooms) {

@@ -15,8 +15,15 @@
  * more with each run's width on the cells where it stands, and a way around the runs that is wider is the
  * reading. A storey without a run is never held and searches nothing.
  *
- * Charges nothing to the step meter: the second search is one more over a grid already built, whose
- * cells are bounded (`nav-grid.ts`).
+ * What it costs, in counts (never time):
+ *  - The runs' widths by cell are worked out once per storey ({@link runLimits}) and shared by every grid of the
+ *    same frame: the facts, both views of `lint()`, its re-measures and each candidate of `repair`. The cells
+ *    of the runs' boxes are added up before one is read; past {@link MAX_RUN_STAMP_CELLS} nothing is
+ *    read and every reading is held to the access graph's width, so a way around may be passed over.
+ *  - One search per grid for all the rooms walked to from the entrances, however many are held, and
+ *    one per key route's starting room that is held, whose own search the route already made. The routes
+ *    of one grid stop at {@link MAX_ROUTE_SEARCH_CELLS}, and are then held to the access graph's width.
+ *  - One search of the access graph per start, and none per room.
  */
 
 import type { Point } from "../ast.js";
@@ -25,8 +32,9 @@ import type { AccessConnector, AccessEdge, AccessGraph } from "../analyze.js";
 import { bestPaths } from "../algebra/paths.js";
 import { MAX_MIN } from "../algebra/semiring.js";
 import type { Arc } from "../geometry/arc.js";
-import { polarPoint } from "../geometry/arc.js";
+import { arcExtremes, polarPoint } from "../geometry/arc.js";
 import type { RWall } from "../ir.js";
+import { maxOf, minOf } from "../many.js";
 import { type NavExtent, type NavGrid, rasteriseWallSegments, widestBottleneck } from "./nav-grid.js";
 
 /** The widest way to a room by the access graph, and the open run that limits it, when one does. */
@@ -41,26 +49,20 @@ export interface RunCaps {
   of(roomId: string, from?: string): RunCap | undefined;
   /** Every edge narrower than `min` on that way to `roomId`, the nearest first, and which are runs. */
   narrow(roomId: string, min: number, from?: string): { edge: AccessEdge; index?: number }[];
+  /** Does the way to `roomId` from the walk's sources pass one of these connectors? */
+  passes(roomId: string, connectors: ReadonlySet<string>): boolean;
 }
 
 /**
  * {@link RunCaps} over `access`, or `null` when it has no open run. `connectors` are the storey's
- * doors and openings: every other edge is a run, in `openRunsOf`'s order. Edges named in `without`
- * are left out of the way.
+ * doors and openings: every other edge is a run, in `openRunsOf`'s order.
  */
-export function openRunCaps(
-  access: AccessGraph,
-  connectors: readonly { id: string }[],
-  without: ReadonlySet<string> = new Set(),
-): RunCaps | null {
+export function openRunCaps(access: AccessGraph, connectors: readonly { id: string }[]): RunCaps | null {
   const known = new Set(connectors.map((c) => c.id));
   const runs = new Map(access.edges.filter((e) => !known.has(e.doorId)).map((e, i) => [e, i]));
   if (runs.size === 0) return null;
   const ids = access.rooms.map((r) => r.id);
-  const g = accessDigraph(
-    ids,
-    access.edges.filter((e) => !without.has(e.doorId)),
-  );
+  const g = accessDigraph(ids, access.edges);
   // A storey a shaft reaches has no source in the graph but its arrival rooms, at the run's width.
   const sources: [string, number][] = access.hasEntrance
     ? [[EXTERIOR_NODE, Infinity]]
@@ -119,6 +121,16 @@ export function openRunCaps(
     return paths;
   };
   return {
+    passes(roomId, connectors) {
+      const { parent } = pathsFrom(undefined);
+      for (let at = roomId; ; ) {
+        const up = parent.get(at);
+        if (up === undefined) return false;
+        const edge = step(up, at);
+        if (edge && connectors.has(edge.doorId)) return true;
+        at = up;
+      }
+    },
     of(roomId, from) {
       const paths = pathsFrom(from);
       const clearMm = paths.value.get(roomId);
@@ -159,68 +171,155 @@ export interface WalkStart {
   from?: string;
 }
 
+/** The most cells the runs' boxes may hold on one storey for their widths to be put on the grid: 32 times
+ *  the cells a storey is gridded to (`MAX_CELLS`, `nav-grid.ts`). A run of 1 m takes about 100. */
+export const MAX_RUN_STAMP_CELLS = 8_000_000;
+/** The most cells the key routes' second searches of one grid may visit: 64 searches of the largest storey. */
+export const MAX_ROUTE_SEARCH_CELLS = 16_000_000;
+
+type HeldRun = Pick<AccessConnector, "at" | "width" | "host">;
+
+/** {@link runHold}'s reader: the reading of room `index` (`id`), which the grid read as `readMm` from `start`.
+ *  `avoids`, when given, is asked of each cell of the way around: one it refuses is no way around. */
+export type HoldReader = (
+  index: number,
+  id: string,
+  readMm: number,
+  start: WalkStart,
+  avoids?: (cell: number) => boolean,
+) => HeldWidth;
+
 /**
- * The one capping rule (this module's header) over a built grid. `readMm` is the grid's own reading of
- * room `index` (`id`) from `start`; `runs` are the storey's open runs in `openRunsOf`'s order and `origin`
- * is where the grid's frame stands in the plan.
+ * The one capping rule (this module's header) over a built grid. `runs` are the storey's open runs in
+ * `openRunsOf`'s order and `origin` is where the grid's frame stands in the plan.
  */
 export function runHold(
   caps: RunCaps | null,
   g: NavGrid,
   roomCells: readonly (readonly number[])[],
-  runs: readonly Pick<AccessConnector, "at" | "width" | "host">[],
+  runs: readonly HeldRun[],
   origin: Point,
-): (index: number, id: string, readMm: number, start: WalkStart) => HeldWidth {
+): HoldReader {
   if (!caps) return (_index, _id, clearMm) => ({ clearMm });
+  const size = g.nx * g.ny;
+  let routeCells = MAX_ROUTE_SEARCH_CELLS;
   let stamped: NavGrid | undefined;
-  const searched = new Map<string | undefined, { best: Float64Array; pinch: Int32Array }>();
-  return (index, id, readMm, start) => {
+  type Around = { best: Float64Array; pinch: Int32Array; pred: Int32Array };
+  const searched = new Map<string | undefined, Around | null>();
+  const around = (start: WalkStart): Around | null => {
+    const limits = runLimits(g, runs, origin);
+    if (!limits) return null;
+    if (start.from !== undefined) {
+      if (routeCells < size) return null;
+      routeCells -= size;
+    }
+    if (!stamped) {
+      const clearMm = g.clearMm.slice();
+      for (const [k, width] of limits) clearMm[k] = Math.min(clearMm[k]!, width);
+      stamped = { ...g, clearMm };
+    }
+    const pinch = new Int32Array(size).fill(-1);
+    const pred = new Int32Array(size).fill(-1);
+    return { best: widestBottleneck(stamped, start.cells, start.seed, pinch, pred), pinch, pred };
+  };
+  return (index, id, readMm, start, avoids) => {
     const cap = caps.of(id, start.from);
     if (!cap?.run || cap.clearMm >= readMm) return { clearMm: readMm };
-    let around = searched.get(start.from);
-    if (!around) {
-      stamped ??= stampRuns(g, runs, origin);
-      const pinch = new Int32Array(g.nx * g.ny).fill(-1);
-      around = { best: widestBottleneck(stamped, start.cells, start.seed, pinch), pinch };
-      searched.set(start.from, around);
+    const held = { clearMm: cap.clearMm, run: cap.run.index };
+    let way = searched.get(start.from);
+    if (way === undefined) {
+      way = around(start);
+      searched.set(start.from, way);
     }
+    if (!way) return held;
     let cell = -1;
-    for (const k of roomCells[index]!) if (cell < 0 || around.best[k]! > around.best[cell]!) cell = k;
-    const wide = cell < 0 ? Number.NEGATIVE_INFINITY : around.best[cell]!;
-    if (wide <= cap.clearMm) return { clearMm: cap.clearMm, run: cap.run.index };
-    return { clearMm: wide, pinch: around.pinch[cell]! };
+    for (const k of roomCells[index]!) if (cell < 0 || way.best[k]! > way.best[cell]!) cell = k;
+    if (cell < 0 || way.best[cell]! <= cap.clearMm) return held;
+    if (avoids) for (let k = cell; k >= 0; k = way.pred[k]!) if (!avoids(k)) return held;
+    return { clearMm: way.best[cell]!, pinch: way.pinch[cell]! };
   };
 }
 
-/** The grid with each run's width on the cells of its way through: one thickness either side of where the
- *  wall stood, and a cell past each end, so that no walk slips between a run and the wall it ends at. */
-function stampRuns(g: NavGrid, runs: Parameters<typeof runHold>[3], origin: Point): NavGrid {
-  const clearMm = g.clearMm.slice();
-  for (const { at, width, host } of runs) {
-    if (!host) continue;
-    const c = { x: at.x - origin.x, y: at.y - origin.y };
-    const half = width / 2 + g.cell;
-    let ends: [Point, Point];
-    let arc: Arc | undefined;
-    if (host.arc) {
-      const { r, sweep } = host.arc;
-      const center = { x: host.arc.center.x - origin.x, y: host.arc.center.y - origin.y };
-      const mid = Math.atan2(c.y - center.y, c.x - center.x);
-      const turn = Math.min(half / r, Math.PI * 0.99) * (sweep >= 0 ? 1 : -1);
-      ends = [polarPoint(center, mid - turn, r), polarPoint(center, mid + turn, r)];
-      arc = { center, r, a: ends[0], b: ends[1], start: mid - turn, sweep: 2 * turn };
-    } else {
-      const len = Math.hypot(host.b.x - host.a.x, host.b.y - host.a.y) || 1;
-      const d = { x: ((host.b.x - host.a.x) / len) * half, y: ((host.b.y - host.a.y) / len) * half };
-      ends = [
-        { x: c.x - d.x, y: c.y - d.y },
-        { x: c.x + d.x, y: c.y + d.y },
-      ];
-    }
-    const band = { points: ends, thickness: 2 * Math.max(host.thickness, 1), ...(arc ? { arcs: [arc] } : {}) };
-    rasteriseWallSegments(g as unknown as NavExtent, [band as unknown as RWall], (k) => {
-      clearMm[k] = Math.min(clearMm[k]!, width);
-    });
+/** Each storey's {@link runLimits}, by its runs, and the grid frame they were worked out in. */
+const limitsOf = new WeakMap<readonly HeldRun[], { frame: string; limits: ReadonlyMap<number, number> | null }>();
+
+/**
+ * The narrowest run's width on each cell of the runs' ways through, or `null` when their boxes hold more
+ * than {@link MAX_RUN_STAMP_CELLS}. It reads the frame of the grid alone (its origin, cell and size),
+ * which the rooms set, so no furniture and no door width changes it.
+ */
+function runLimits(g: NavGrid, runs: readonly HeldRun[], origin: Point): ReadonlyMap<number, number> | null {
+  const frame = [origin.x, origin.y, g.minX, g.minY, g.cell, g.nx, g.ny].join(" ");
+  const known = limitsOf.get(runs);
+  if (known?.frame === frame) return known.limits;
+  const bands = runs.flatMap((run) => (run.host ? [bandOf(run, run.host, g.cell, origin)] : []));
+  let cells = 0;
+  for (const b of bands) cells += boxCells(g, b);
+  let limits: Map<number, number> | null = null;
+  if (cells <= MAX_RUN_STAMP_CELLS) {
+    const of = new Map<number, number>();
+    for (const b of bands)
+      rasteriseWallSegments(g as unknown as NavExtent, [b as unknown as RWall], (k) => {
+        of.set(k, Math.min(of.get(k) ?? Number.POSITIVE_INFINITY, b.width));
+      });
+    limits = of;
   }
-  return { ...g, clearMm };
+  limitsOf.set(runs, { frame, limits });
+  return limits;
+}
+
+interface Band {
+  points: [Point, Point];
+  thickness: number;
+  arcs?: [Arc];
+  /** The run's clear width. */
+  width: number;
+}
+
+/** A run's way through: one thickness either side of where the wall stood, and a cell past each end, so
+ *  that no walk slips between a run and the wall it ends at. */
+function bandOf({ at, width }: HeldRun, host: NonNullable<HeldRun["host"]>, cell: number, origin: Point): Band {
+  const c = { x: at.x - origin.x, y: at.y - origin.y };
+  const half = width / 2 + cell;
+  const thickness = 2 * Math.max(host.thickness, 1);
+  if (host.arc) {
+    const { r, sweep } = host.arc;
+    const center = { x: host.arc.center.x - origin.x, y: host.arc.center.y - origin.y };
+    const mid = Math.atan2(c.y - center.y, c.x - center.x);
+    const turn = Math.min(half / r, Math.PI * 0.99) * (sweep >= 0 ? 1 : -1);
+    const [a, b] = [polarPoint(center, mid - turn, r), polarPoint(center, mid + turn, r)];
+    return { points: [a, b], thickness, arcs: [{ center, r, a, b, start: mid - turn, sweep: 2 * turn }], width };
+  }
+  const len = Math.hypot(host.b.x - host.a.x, host.b.y - host.a.y) || 1;
+  const d = { x: ((host.b.x - host.a.x) / len) * half, y: ((host.b.y - host.a.y) / len) * half };
+  return {
+    points: [
+      { x: c.x - d.x, y: c.y - d.y },
+      { x: c.x + d.x, y: c.y + d.y },
+    ],
+    thickness,
+    width,
+  };
+}
+
+/** The cells `rasteriseWallSegments` tests for a band, those of its box, and one for the band itself. */
+function boxCells({ minX, minY, cell, nx, ny }: NavGrid, { points, thickness, arcs }: Band): number {
+  const span = arcs ? arcExtremes(arcs[0]) : points;
+  const along = (vs: number[], min: number, n: number): number => {
+    const at = (v: number): number => Math.min(n - 1, Math.max(0, Math.floor((v - min) / cell)));
+    return at(maxOf(vs) + thickness / 2) - at(minOf(vs) - thickness / 2) + 1;
+  };
+  return (
+    1 +
+    along(
+      span.map((p) => p.x),
+      minX,
+      nx,
+    ) *
+      along(
+        span.map((p) => p.y),
+        minY,
+        ny,
+      )
+  );
 }

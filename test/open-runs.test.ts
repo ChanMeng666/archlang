@@ -12,6 +12,7 @@ import {
   lint,
   lintWithCoverage,
   planToJson,
+  taste,
   suggestTopology,
   validateIntent,
 } from "../src/index.js";
@@ -291,6 +292,19 @@ describe("a passage held by a run", () => {
     expect(compile(src, { overlays: ["circulation"] }).svg).not.toMatch(/>400</);
   });
 
+  it("no hint widens a wall that came out: the door that holds the walk is named alone", () => {
+    const src = moved(4000, "wall id=old partition thickness 100 status demolish { (4000,0) (4000,700) }").replace(
+      "width 900",
+      "width 660",
+    );
+    const found = lint(src).filter((d) => d.code === "W_PATH_TOO_NARROW");
+    expect(found).toHaveLength(1);
+    expect(found[0]!.hints!.join(" ")).toContain('Widen door "front" to `width 760`');
+    expect(JSON.stringify(found)).not.toContain('"old');
+    expect(JSON.stringify(found)).not.toContain("`old`");
+    expect(codes(src.replace("width 660", "width 760"))).not.toContain("W_PATH_TOO_NARROW");
+  });
+
   it("a stair behind a run reaches the storey above", () => {
     const up = (old: string) => `plan "U" {
   units mm
@@ -478,6 +492,26 @@ describe("the work is bounded", () => {
     expect(unmet).toContain("E_INTENT_UNMEASURED");
     expect(unmet).not.toContain("E_INTENT_UNREACHABLE");
     expect(unmet).not.toContain("E_INTENT_NOT_ADJACENT");
+  }, 30_000);
+
+  it("taste says that it could not read who is joined, and the overlay says so on the drawing", () => {
+    const flat = one
+      .replace("room id=hall at (0,0) size 4000x4000 uses hall", "room id=hall at (0,0) size 4000x4000 uses living")
+      .replace(
+        "room id=bath at (4000,0) size 4000x4000 uses bath",
+        `room id=k at (4000,0) size 4000x2000 uses kitchen
+    room id=b1 at (4000,2000) size 2000x2000 uses bedroom
+    room id=b2 at (6000,2000) size 2000x2000 uses bedroom`,
+      );
+    expect(describePlan(flat).access.open_runs_omitted).toBe("budget");
+    const { criteria } = taste(flat);
+    for (const id of ["R3", "R11", "R14", "R15", "R39"]) {
+      const c = criteria.find((x) => x.id === id)!;
+      expect([id, c.assessable, c.reason]).toEqual([id, false, "open-runs-unread"]);
+    }
+    const { svg } = compile(flat, { overlays: ["circulation"] });
+    expect(svg).toContain("Walks not drawn: too many demolished walls to read");
+    expect(compile(flat).svg).not.toContain("Walks not drawn");
   }, 30_000);
 
   it("the storeys of a plan share one total, each the same part whichever is asked first", () => {
