@@ -173,14 +173,28 @@ describe("ascii backend — each room has its own name, at its own place (card R
     expect(render(body, false)).toBe(txt);
   });
 
-  it("writes the L-shaped room's name on its own floor, under every quarter turn and mirror", () => {
-    for (const turn of ["", " rotate 90", " rotate 180", " rotate 270", " mirror x", " mirror y"]) {
-      const src = `plan "P" {\n  component c() {\n${L}\n  }\n  place c() as i at (0,0)${turn}\n}`;
-      const { scene, errors } = compile(src, { annotate: true, noCache: true });
-      expect(errors, turn).toEqual([]);
-      const txt = renderAscii(scene!);
-      expect([count(txt, "Bath"), count(txt, "Living")], turn).toEqual([1, 1]);
-    }
+  it.each([
+    // Which quarter of the drawing Bath's floor becomes: [right, bottom]. The rest is Living's.
+    ["", true, false],
+    [" rotate 90", true, true],
+    [" rotate 180", false, true],
+    [" rotate 270", false, false],
+    [" mirror x", false, false],
+    [" mirror y", true, true],
+  ])("writes both names on their own floors, the L placed with `%s`", (turn, right, bottom) => {
+    const src = `plan "P" {\n  component c() {\n${L}\n  }\n  place c() as i at (0,0)${turn}\n}`;
+    const { scene, errors } = compile(src, { annotate: true, noCache: true });
+    expect(errors).toEqual([]);
+    const { minX, maxX, minY, maxY } = scene!.bounds;
+    const txt = renderAscii(scene!);
+    const rows = Math.round((80 * (maxY - minY) * 0.5) / (maxX - minX));
+    const inBath = (word: string): boolean[] => {
+      const [row, col] = cell(txt, word);
+      expect([row, count(txt, word)], word).toEqual([Math.max(row, 0), 1]);
+      return Array.from(word, (_, k) => col + k >= 40 === right && row >= rows / 2 === bottom);
+    };
+    expect(inBath("Bath")).toEqual([true, true, true, true]);
+    expect(inBath("Living").every((v) => !v)).toBe(true);
   });
 
   it("a name that does not fit is cut on its own floor, never over the neighbour", () => {
@@ -190,7 +204,14 @@ describe("ascii backend — each room has its own name, at its own place (card R
   room id=c at (9700,0) size 5000x4000 label "Study"`,
     );
     expect(count(txt, "Living") + count(txt, "Study")).toBe(2);
-    expect(txt).toMatch(/Living +Bro +Study/);
+    expect(txt).toMatch(/Living +Br… +Study/);
+    const plain = renderAscii(
+      compile(
+        `plan "P" { room id=a at (0,0) size 9000x4000 label "A" room id=b at (9000,0) size 900x4000 label "Broom" room id=c at (9900,0) size 5000x4000 label "C" }`,
+      ).scene!,
+      { charset: "ascii" },
+    );
+    expect(plain).toMatch(/A +B[ro]*~ +C/);
   });
 
   it("a name too long for its own row goes where the floor is wide enough", () => {
@@ -199,6 +220,47 @@ describe("ascii backend — each room has its own name, at its own place (card R
       `  room id=l polygon (0,0) (1000,0) (1000,3000) (6000,3000) (6000,6000) (0,6000) label "Main bedroom" at (500,1500)`,
     );
     expect(count(txt, "Main bedroom")).toBe(1);
+  });
+
+  it("a name too long for its row skips a wide point in a stem for the row that takes it", () => {
+    // A T: its deepest point is where the bar meets the stem, and the label is pinned down the stem.
+    const txt = render(
+      `  room id=s polygon (0,0) (6000,0) (6000,1000) (3500,1000) (3500,9000) (2500,9000) (2500,1000) (0,1000) label "Main bedroom suite" at (3000,5000)`,
+    );
+    expect(count(txt, "Main bedroom suite")).toBe(1);
+  });
+
+  it("a name keeps off the walls of a corridor its own row would run through", () => {
+    const walls = `  wall exterior thickness 200 { (0,0) (20000,0) (20000,10000) (0,10000) close }
+  wall partition thickness 100 { (0,3940) (20000,3940) }
+  wall partition thickness 100 { (0,5140) (20000,5140) }
+`;
+    const bare = render(walls).split("\n");
+    for (const charset of ["unicode", "ascii"] as const) {
+      const src = `plan "P" {\n${walls}  room id=h at (0,3940) size 20000x1200 label "Hall"\n}`;
+      const txt = renderAscii(compile(src, { annotate: true, noCache: true }).scene!, { charset });
+      expect(txt).toMatch(/^[|│] +Hall +[|│]$/m);
+      // Nothing but the name differs from the same walls with no room.
+      if (charset === "unicode") expect(txt.replace("Hall", "    ").split("\n")).toEqual(bare);
+    }
+  });
+
+  it("a door or a window under a name is kept, and a floor with no clear cell still has its name", () => {
+    const txt = render(
+      `  wall exterior thickness 200 { (0,0) (20000,0) (20000,10000) (0,10000) close }
+  wall id=p partition thickness 100 { (0,5000) (20000,5000) }
+  opening id=o on p at 50% width 3000
+  room id=h at (0,0) size 20000x10000 label "Hall" at (10000,5000)`,
+    );
+    expect(txt).toMatch(/·{8,}/);
+    expect(count(txt, "Hall")).toBe(1);
+    const thin = render(
+      `  wall exterior thickness 200 { (0,0) (20000,0) (20000,10000) (0,10000) close }
+  wall partition thickness 100 { (0,4950) (20000,4950) }
+  wall partition thickness 100 { (0,5150) (20000,5150) }
+  room id=h at (0,4950) size 20000x200 label "Duct"`,
+    );
+    expect(count(thin, "Duct")).toBe(1);
   });
 
   it("a label pinned with `label … at` is written there", () => {
