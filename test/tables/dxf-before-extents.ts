@@ -15,7 +15,7 @@ export const DXF_BEFORE_RM9_536: ReadonlyArray<readonly [row: string, digest: st
   ["examples/courtyard-house.arch", "d2b9ae691a15d65602196a99846a8448fa0ace6cbf55ab67d2958095f1b9967e"],
   ["examples/furnished-flat.arch", "ccdebc3ed03f83d03b18bedd40cf10de7e2d2d5125d405d5011558eee70a5863"],
   ["examples/gallery-l.arch", "26e63719053aff6ba399a5ad88e208cbbf54fafb27ac033e149f001f5a4dbf54"],
-  ["examples/garden-house.arch", "ad9ad0a71d36afbb369adaf0cc00faeab484498070614e6badfec3b8c675a183"],
+  ["examples/garden-house.arch", "983c190e11dc8d67adaecc0d843e4b27596dce4d8ecd4d5b5660778ee9600e5a"], // RM1.5b: -12395.01675 prints -12395.0168, away from zero (was ad9ad0a7)
   ["examples/garden-loft.arch", "3741f49d78dc032ec352fce41c717a437285d6810a25eb738361493c207f2b41"],
   ["examples/hexagon-pavilion.arch", "62e33d1d10f36f768462d1c9c842170a4453ab8914eb3479850668e68d2f136e"],
   ["examples/hillside-villa.arch", "9e3ee8b301ecb1792f9c45ba29b941bfc81147972f30f8356eeae5737c083cb6"], // RM9.520: window_10 moves 28.3 mm onto its arc (was e738f4c9)
