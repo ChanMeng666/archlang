@@ -56,6 +56,14 @@ import { leavesSweepStair, stairReads } from "./stairs.js";
 export const additionalSwingFindings = new WeakSet<Diagnostic>();
 
 /**
+ * What a finding on a door whose statement draws doors on several storeys says and offers once every one of
+ * those doors has it and the same hinge flip is clean on each storey. A rule reads one storey, so it cannot
+ * tell: it files what it would say here, and `reconcileSharedFixes` (`src/lint.ts`), which sees them all, puts
+ * it in place of what the finding says otherwise, that nothing was checked (cards RM9.552 and RM9.491a).
+ */
+export const agreedOnEveryStorey = new WeakMap<Diagnostic, Required<Pick<Diagnostic, "hints" | "fixes">>>();
+
+/**
  * A door whose swing arc is blocked by furniture, a column or another door's swing.
  *
  * A clearance-only warning gives the gap to the swept leaf and the clearance requested.
@@ -267,6 +275,16 @@ export const swingObstructed: LintRule = {
         ],
         ...(hang.hinge ? fixesFrom(doorHingeFlipFix(d, hang.toHinge)) : {}),
       };
+      const flip =
+        isShared(ctx, d) && changes.flips(d) ? fixesFrom(doorHingeFlipFix(d, hang.toHinge)).fixes : undefined;
+      if (flip)
+        agreedOnEveryStorey.set(diag, {
+          hints: [
+            `Hang the leaf on the other jamb — \`hinge ${hang.toHinge}\` (this clears it on every storey the statement is drawn on).`,
+            ...diag.hints!.filter((h) => !unhung.includes(h)),
+          ],
+          fixes: flip,
+        });
       // RM1.6b: a clearance of 0 asks nothing of the ruleset: the leaf meets the piece itself.
       out.push(clr > 0 ? cite(rules, "swingClearanceMm", diag) : diag);
       // The pair was found first: the door's other leaf can meet a column that is no part of it.
@@ -431,6 +449,9 @@ interface DoorChanges {
   hanging(d: RDoor, doorway?: RDoor): HangingRemedies;
   /** `pocket` where the wall has room for the panel, else `sliding`, else none. */
   leafless(d: RDoor, doorway?: RDoor): LeaflessRemedy;
+  /** Is the door clean of its own finding on the other jamb, on this storey alone? For a statement that draws doors
+   *  on other storeys too ({@link agreedOnEveryStorey}). */
+  flips(d: RDoor): boolean;
   /** Is the door clean at this width? */
   narrowed(d: RDoor, width: number): boolean;
 }
@@ -472,6 +493,7 @@ function throughFrame(ctx: LintContext, d: RDoor, swing: RDoor["swing"]): RDoor[
  * One statement can draw many doors (a loop, a component placed twice), and an edit changes them all: they are
  * tried together, and the answer is kept per statement. Only the doors of this storey are read, so a statement
  * that draws doors on other storeys too has no answer ({@link Unchecked}), and neither has a change past a count.
+ * The hinge flip alone is put together from every storey's own check ({@link agreedOnEveryStorey}).
  *
  * Every read is taken off an allowance before it is made ({@link pairAllowance}). Past it nothing more is
  * offered, and the rule files `hint-budget` (`plan-budget` when the plan's total was short).
@@ -671,9 +693,9 @@ function doorChanges(ctx: LintContext): DoorChanges {
     }
     return left;
   };
-  const answerOf = (d: RDoor, change: DoorChange, doorway?: RDoor): boolean | Unchecked => {
+  const answerOf = (d: RDoor, change: DoorChange, doorway?: RDoor, here = false): boolean | Unchecked => {
     const k = keyOf(d);
-    if (typeof k === "string" && ctx.building.sharedDoors?.has(k)) return "storeys";
+    if (!here && isShared(ctx, d)) return "storeys";
     const known = answers.get(k) ?? new Map<string, Remaining | false | "budget">();
     answers.set(k, known);
     const name = [change.hinge, change.swing, change.width, change.kind, change.slide].join("|");
@@ -723,11 +745,20 @@ function doorChanges(ctx: LintContext): DoorChanges {
       const change = tries.find(isClean);
       return change ? { change } : seen;
     },
+    flips: (d) =>
+      d.doorKind !== "double" &&
+      answerOf(d, { hinge: d.hinge === "left" ? "right" : "left" }, undefined, true) === true,
     narrowed: (d, width) => answerOf(d, { width }) === true,
   };
   CHANGES.set(ctx, changes);
   return changes;
 }
+
+/** Does the door's statement draw a door on another storey too? */
+const isShared = (ctx: LintContext, d: RDoor): boolean => {
+  const k = doorStatement(d);
+  return k !== undefined && ctx.building.sharedDoors?.has(k) === true;
+};
 
 /** `d` as it would resolve with the change written. */
 function changed(ctx: LintContext, d: RDoor, c: DoorChange): RDoor {

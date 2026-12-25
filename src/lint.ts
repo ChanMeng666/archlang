@@ -26,7 +26,7 @@ import { type BuildingContext, buildLintContext, type LintLayer, type LintStage 
 import { foldCoverage, type LintCoverage, type LintUnclassifiedRoom, type SkipNote } from "./lint/coverage.js";
 import { ONCE_PER_PLACEMENT_CODES } from "./lint/rules/dims.js";
 import { unfitForAll } from "./lint/fix-for-all.js";
-import { additionalSwingFindings } from "./lint/rules/doors.js";
+import { additionalSwingFindings, agreedOnEveryStorey } from "./lint/rules/doors.js";
 import { LINT_RULES } from "./lint/rules/index.js";
 import { carryOverprint } from "./lint/overprint-ref.js";
 import { carryRule, stampRuleProfile } from "./lint/rule-ref.js";
@@ -317,6 +317,26 @@ export function reconcileSharedFixes(diags: Diagnostic[], storeys: readonly Lint
   const out = diags.slice();
   for (const idx of groups.values()) {
     const first = diags[idx[0]!]!;
+    const agreed = idx.map((i) => agreedOnEveryStorey.get(diags[i]!));
+    if (agreed.some((a) => a !== undefined)) {
+      // Each storey checked its own doors: the edit is right for all of them where every door it draws has
+      // the finding, and each was found clean with this very edit. Else the findings stay as they are.
+      const edits = JSON.stringify(agreed[0]?.fixes.map((f) => f.edits));
+      const all =
+        idx.length === drawn.get(statementKey(first.file, first.span!))!.ids.length &&
+        agreed.every((a) => a !== undefined && JSON.stringify(a.fixes.map((f) => f.edits)) === edits);
+      if (all)
+        idx.forEach((i, n) => {
+          const { hints, fixes } = agreed[n]!;
+          const file = diags[i]!.file;
+          out[i] = carry(diags[i]!, {
+            ...diags[i]!,
+            hints,
+            ...(n === 0 ? { fixes: file === undefined ? fixes : fixes.map((f) => ({ ...f, file })) } : {}),
+          });
+        });
+      continue;
+    }
     if (!idx.some((i) => diags[i]!.fixes?.length)) continue; // no fix to reconcile
     const s = drawn.get(statementKey(first.file, first.span!))!;
     const editsOf = (d: Diagnostic): string =>
@@ -435,10 +455,13 @@ function withFixProvenance(d: Diagnostic): Diagnostic {
 }
 
 /** `to`, a copy of `from`, carrying what is kept beside `from`: its ruleset reference (RM1.6b),
- *  its overprint detail (AL6), whether it is a second swing report and why its fix suits one element only. Returns `to`. */
+ *  its overprint detail (AL6), whether it is a second swing report and why its fix suits one element only, and what it says
+ *  once every storey agrees. Returns `to`. */
 function carry<D extends Diagnostic>(from: Diagnostic, to: D): D {
   if (additionalSwingFindings.has(from)) additionalSwingFindings.add(to);
   const unfit = unfitForAll.get(from);
   if (unfit !== undefined) unfitForAll.set(to, unfit);
+  const agreed = agreedOnEveryStorey.get(from);
+  if (agreed) agreedOnEveryStorey.set(to, agreed);
   return carryOverprint(from, carryRule(from, to));
 }

@@ -409,6 +409,40 @@ describe("a statement that draws a door on two storeys", () => {
     }
   });
 
+  it.each(["flat()", "place flat() as NAME at (0,0)"])(
+    "%s: the flip both storeys found clean is offered, once",
+    (draw) => {
+      // The post by the hinge stands on both storeys; nothing is by the other jamb on either.
+      const both = swap(src(draw), "at (3370,780)", "at (2590,780)");
+      const found = lint(both).filter((d) => d.code === SWING);
+      expect(found).toHaveLength(2);
+      for (const d of found) {
+        expect(d.hints![0]).toContain("`hinge right` (this clears it on every storey the statement is drawn on)");
+        expect(d.hints!.join("\n")).not.toContain("on another storey");
+      }
+      const edits = found.flatMap((d) => d.fixes ?? []).flatMap((f) => f.edits);
+      expect(edits).toHaveLength(1);
+      const { start, end } = edits[0]!.span;
+      expect(lint(both.slice(0, start) + edits[0]!.newText + both.slice(end)).filter((d) => d.code === SWING)).toEqual(
+        [],
+      );
+      // One storey's flipped leaf meets a post there: the change is named on neither.
+      const second = "at (2590,780) size 40x40\n  }\n}";
+      expect(both).toContain(second);
+      const oneBad = both.replace(
+        second,
+        "at (2590,780) size 40x40\n    furniture box at (3370,780) size 40x40\n  }\n}",
+      );
+      const kept = lint(oneBad).filter((d) => d.code === SWING);
+      expect(kept).toHaveLength(2);
+      for (const d of kept) {
+        expect(d.fixes).toBeUndefined();
+        expect(d.hints!.join("\n")).toContain("on another storey");
+        expect(d.hints!.join("\n")).not.toContain("other jamb");
+      }
+    },
+  );
+
   it.each(["flat()", "place flat() as NAME at (0,0)"])("%s: W_LEAF_ACROSS_DOORWAY names none either", (draw) => {
     const body = flat(`${FRONT} hinge left swing into hall
   door id=db between hall and bed at 4650 from start width 800 hinge left swing into bed`)
