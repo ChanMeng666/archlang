@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `tools/editor-host`: when the second process of the handoff example ends well but prints nothing, or nothing that can be read, `handTo()` answers `unknown` (`no-answer`) like every other silence. It threw (card RM9.433).
+
 ## [1.76.0] - 2026-12-25
 
 **Highlights**

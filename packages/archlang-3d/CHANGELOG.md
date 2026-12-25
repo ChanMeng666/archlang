@@ -11,6 +11,9 @@
 - `archlang3d roof-plan` says that the plan writes no roof over part of the building for separate exterior walls with
   their own `height` that do not close, such as three round a yard (card RM9.327). It said so only when they closed, or
   when they had no `height`.
+- `archlang3d build --storey` and `view --storey` refuse a number too large to be exact as bad usage. A very long one
+  was read as `Infinity`. The manifest's `--out` now also gives the default name under `--storey <n>`,
+  `.storey-<n>.glb` (card RM9.433).
 
 ## [0.14.0] - 2026-12-25
 
