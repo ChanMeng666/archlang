@@ -5,6 +5,7 @@ import type { Span } from "../diagnostics.js";
 import { heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
 import { ARC_DIRS } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";
+import { ownStatement } from "../fix-producers.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
 import { failExpected, failNear, idAfterKind, parseIdWithSpan } from "../clause-order.js";
 import type { SceneNode } from "../scene.js";
@@ -236,7 +237,9 @@ export const wall: ElementDef = {
     // height shares no axis with them.
     const height = n.height !== undefined ? evaluateIn(ctx, n.height) : ctx.storeyHeight;
     if (n.height !== undefined && !isDrawableHeight(height)) {
-      ctx.diag(heightRangeDiagnostic(`Wall "${id}"`, "height", height, n.heightSpan ?? n.span));
+      ctx.diag(
+        heightRangeDiagnostic(`Wall "${id}"`, "height", height, n.heightSpan ?? n.span, ownStatement(ctx, [n.height])),
+      );
     }
     // A pairwise form's points come from the rooms, once the thickness is known (a shared
     // run shorter than the wall is thick is refused). Refused, the wall has no points.
@@ -408,6 +411,8 @@ function resolveArcs(n: WallNode, id: string, points: Point[], ctx: ResolveCtx):
       // The fix also rewrites the end point as printed (`fmt3`), so the minimum is solved
       // for THAT chord — the one the resolver will see after the fix — not the authored one
       // (an expression end point can carry more than 3 decimals).
+      const chord = [n.points[k]!, n.points[k + 1]!];
+      const own = ownStatement(ctx, [spec.radius, ...chord.flatMap((p) => [p.x, p.y])]);
       const half = minArcRadius(a, b);
       const bFixed = ctx.snapPt({ x: Number(fmt3(b.x)), y: Number(fmt3(b.y)) });
       const printed = (v: number): number => {
@@ -424,7 +429,7 @@ function resolveArcs(n: WallNode, id: string, points: Point[], ctx: ResolveCtx):
         code: "E_ARC_RADIUS",
         span: spec.span ?? n.span,
         hints: [`The radius must be at least half the chord: ${fmt3(min)}.`],
-        ...(spec.span && min > 0
+        ...(spec.span && min > 0 && own
           ? {
               fixes: [
                 {

@@ -298,7 +298,7 @@ openings) and walks it from the exterior. For the studio:
 |-------|---------|
 | `entrances` / `hasEntrance` | the door(s) that connect the exterior to a room, and whether any exist at all |
 | `edges[].doorId` | the door's or opening's id; on the run a `status demolish` wall leaves open between two rooms, the **wall's** id with `kind: "opening"` (one edge per pair of rooms along it) |
-| `edges[].leaves` | both ids of a **pair of leaves** written as two `door`s: two hinged doors on one straight run of wall (points of the wall where it does not turn may lie on it), each hinged on its outer jamb and closing onto the same point, joining the same two spaces and opening onto the same balcony or none. They are one doorway, so one edge and at most one entrance, read as a `door double` of the same span is, except that the walk may cross either leaf (furniture before one of them leaves the other to walk through); `doorId` is the leaf written first. Leaves a millimetre apart, or hinged on the shared jamb, are two doors. `doors[]` still lists both |
+| `edges[].leaves` | both ids of a **pair of leaves** written as two `door`s: two hinged doors on one straight run of wall (points of the wall where it does not turn may lie on it), each hinged on its outer jamb and closing onto the same point, joining the same two spaces and opening onto the same balcony or none. They are one doorway, so one edge and at most one entrance, read as a `door double` of the same span is, except that the walk always looks across both leaves; at a `door double` it looks past the middle only where furniture leaves less than one leaf's width of it, so a piece put before the middle can shorten a walk by up to about the width of a leaf. Either way furniture before one leaf leaves the other to walk through; `doorId` is the leaf written first. Leaves a millimetre apart, or hinged on the shared jamb, are two doors. `doors[]` still lists both |
 | `edges[].nominalWidth` | the connector's drawn width; of a pair of leaves, both widths together |
 | `edges[].estimatedClearWidth` | the usable opening: a **door** loses ~60 mm to its leaf and stop (from one leaf of a `double` door, half its width; from the wider leaf of a pair), an **opening** keeps its full width |
 | `edges[].exterior` | whether this connector reaches the outside |
@@ -360,7 +360,7 @@ tie rules too: `r_bath` and the route were already 4600 mm / 740 mm / 2.27 and 5
 | `entranceId` | the first entrance in source order. With one entrance every walk starts there; with several, each room names its own |
 | `cellSizeMm` / `bodyRadiusMm` | the nav-grid quantum (distances are rounded to it, so they're coarse) and the radius obstacles were inflated by |
 | `rooms[].walkDistanceMm` | walking distance to the room from its **nearest** entrance, over the eroded grid |
-| `rooms[].bottleneckClearWidthMm` | the narrowest unavoidable clear width on the widest way in from **any** entrance (a door width, or a pinch at furniture or a column) |
+| `rooms[].bottleneckClearWidthMm` | the narrowest unavoidable clear width on the widest way in from **any** entrance (a door width, or a pinch at furniture or a column). Where furniture leaves a pair's wider leaf less open than its narrower one clears, it is the narrower leaf's, on a plan up to 5,625 m² (past it the grid is too coarse to tell, and it is the wider's), while `access.edges[].estimatedClearWidth` stays the wider's |
 | `rooms[].detourRatio` | `walkDistance ÷ straight-line` from the room's own entrance (the walk-nearest one, not the straightest) — how far the route wanders from a beeline (`≥ ~1`) |
 | `rooms[].entranceId` | the entrance this room's walk starts at: its nearest, ties to the one written first. **Present only when the walk has more than one entrance** |
 | `routes[]` | key functional routes (kitchen → nearest living/dining, bedroom → nearest bath), same three metrics |
@@ -1564,10 +1564,12 @@ once. Two rooms either side of a 100 mm partition each lose 50 mm along it.
 
 A chimney drawn with one closed `wall` statement also excludes the floor inside the ring. Its outside must lie wholly in one room. It may touch
 another room, but must take no more than half of its own, and have no door, window, opening or room
-inside. A wall that carries a roof
-or surrounds the roof's bearing ring is never a flue. A recognised flue contributes no area
+inside. A wall that carries a roof with a lining (`ceiling`)
+or surrounds that roof's bearing ring is never a flue. A roof with no lining on the ring, such as a chimney's cap,
+changes nothing on its own storey. A cap that rises past the storey above still counts there as a roof the ring carries,
+so a ring drawn on that storey round the same flue is not recognised. A recognised flue contributes no area
 and no contour lines.
-This area calculation accepts an `exterior` wall or an unwritten height, while the 3D preview opens a roof only for an independent non-exterior ring with a written height that clears the full roof thickness.
+This area calculation accepts an `exterior` wall or an unwritten height, while the 3D preview opens a roof only for a non-exterior ring with a written height that clears the full roof thickness, standing free or built on an exterior wall and at most 1,200 mm wide.
 
 The rule does not recognise a ring made of several walls, a chimney written only on the storey
 below, or a solid ring whose inside closes up. A solid ring has no enclosed floor to distinguish
@@ -2876,8 +2878,8 @@ page, so `next` says what the sheet assumes: an `info` item with code `null`, "T
 (`error` to `profile`) and above `taste` and the `info` warnings, so `next` names it for as long
 as it is outstanding, and the stage is not clean until it is answered. On this last stage the
 stderr stage line calls it informational rather than asking to fix it before advancing. Any
-written `north`, `north hidden` included, answers it, and `archlang fmt` always writes `north up`, so
-a formatted plan never gets it.
+written `north`, `north hidden` included, answers it. `archlang fmt` prints `north` only when the
+plan writes one, so formatting a plan never answers it for you.
 
 Without `--stage`, nothing changes but one key: every `validate --json` diagnostic and intent
 violation ends with its `stage`. `lint --json` and `lint()` are untouched. In the library:

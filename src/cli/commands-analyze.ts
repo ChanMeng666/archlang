@@ -730,9 +730,9 @@ function stageLine(at: NonNullable<Staged["at"]>): string {
  * (`W_GRID_SNAPPED`), so `next` carries it for as long as it is outstanding. It is no
  * diagnostic, so `ok`, the exit code and the summary never move; but it keeps the stage from being
  * clean until it is answered, whatever ranks above it (a taste item included, though taste never
- * gates). A plan that writes any `north` (`north … hidden` too) gets nothing, and `arch fmt` always
- * writes `north up`, so a formatted plan never gets it. `plan` is the resolved plan's parse,
- * present only when the plan resolves.
+ * gates). A plan that writes any `north` (`north … hidden` too) gets nothing; `arch fmt` prints
+ * `north` only where the plan writes it (RM1.2d), so formatting never answers it. `plan` is the
+ * resolved plan's parse, present only when the plan resolves.
  */
 const northUnstated = (stage: AuthoringStage | undefined, plan: PlanNode | undefined): boolean =>
   stage === "drafting" && plan !== undefined && plan.northSpan === undefined;
