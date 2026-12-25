@@ -42,10 +42,9 @@ import {
   rectOf,
   roomBox,
   resolvePlan,
-  storeyWalkDigraph,
-  buildingGround,
   type AnalyzeOptions,
 } from "./analyze.js";
+import { storeyWalkDigraph, buildingGround } from "./analyze/storey-walk.js";
 import { closedAlongEdge } from "./analyze/egress-walk.js";
 import { isCirculation } from "./analyze/room-kind-checks.js";
 import { wetRoomsOnlyViaBedroom } from "./analyze/fixture-clearance.js";
@@ -59,7 +58,8 @@ import { projectPointOntoWall, type AttachableWall } from "./fix-producers.js";
 import { fmt3 as numStr } from "./num-format.js";
 import type { Point } from "./ast.js";
 import type { RDoor, RFurniture, ROpening, RRoom, RWall, RWindow, ResolvedPlan } from "./ir.js";
-import { openRunsOf, openRunsStop } from "./analyze.js";
+import { openRunsOf } from "./analyze.js";
+import { openRunsStop } from "./analyze/storey-walk.js";
 import { windowServesRoom } from "./analyze/connector-checks.js";
 import { isLivingOrDining } from "./analyze/nav-grid.js";
 

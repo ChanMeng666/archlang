@@ -13,17 +13,8 @@ import { pointInPolygon } from "../geometry/polygon.js";
 import { outdoorRing, groundWalkable } from "../elements/outdoor.js";
 import { edgeIds, edgeConnector } from "./door-pairs.js";
 import { wallFaceProbes } from "../geometry.js";
-import {
-  type AccessEdge,
-  type IdSet,
-  storeyWalkEdges,
-  NO_IDS,
-  outdoorsOf,
-  outdoorSlabs,
-  roofDecks,
-  openRunsOf,
-  unions,
-} from "../analyze.js";
+import { type AccessEdge, outdoorsOf, openRunsOf } from "../analyze.js";
+import { type IdSet, storeyWalkEdges, NO_IDS, outdoorSlabs, roofDecks, unions } from "./storey-walk.js";
 
 /**
  * The stretches of the edge `a`–`b` of a room `box` a door could only open onto closed ground from

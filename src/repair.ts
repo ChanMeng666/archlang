@@ -93,11 +93,11 @@ import {
   type RectEdge,
   type RoomBox,
   resolvePlan,
-  buildingGround,
   rotateForBackEdge,
   roomBox,
   type BBox,
 } from "./analyze.js";
+import { buildingGround } from "./analyze/storey-walk.js";
 import { backedEdgeList, wallBackedEdges } from "./fixture-backing.js";
 import { rectInRoomBox } from "./analyze/room-kind-checks.js";
 import { isAgainstWall } from "./analyze/fixture-clearance.js";

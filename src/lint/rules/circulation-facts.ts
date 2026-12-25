@@ -45,8 +45,8 @@ import {
   EXTERIOR_NODE,
   leavesOf,
   roomBox,
-  storeyWalkDigraph,
 } from "../../analyze.js";
+import { storeyWalkDigraph } from "../../analyze/storey-walk.js";
 import { edgeConnector, edgeIds, edgeNames, narrowerLeaf } from "../../analyze/door-pairs.js";
 import { entranceInputs, entranceWays, walkAccessGraph } from "../../analyze/entrance.js";
 import { landedOn, runWidth } from "../../analyze/nav-grid.js";

@@ -19,7 +19,8 @@
  * messages by label; ids go only in `evidence[].ids`.
  */
 
-import { type AccessEdge, accessDigraph, doorFacesBalcony } from "../analyze.js";
+import { type AccessEdge, accessDigraph } from "../analyze.js";
+import { doorFacesBalcony } from "../analyze/storey-walk.js";
 import { dwellingReading } from "../analyze/dwelling.js";
 import { entranceCandidates, entranceInputs } from "../analyze/entrance.js";
 import type { StoreyLight } from "../analyze/storey-light.js";

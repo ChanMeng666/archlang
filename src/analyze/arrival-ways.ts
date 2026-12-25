@@ -9,12 +9,12 @@ import {
   type AccessEdge,
   type AccessGraph,
   accessGraphOf,
-  doorFacesBalcony,
   EXTERIOR_NODE,
   isOutsideNode,
   reachFrom,
   type RoomBox,
 } from "../analyze.js";
+import { doorFacesBalcony } from "./storey-walk.js";
 import { edgeConnector } from "./door-pairs.js";
 import type { RDoor, ROpening, ROutdoor, RRoom, ResolvedPlan } from "../ir.js";
 

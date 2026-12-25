@@ -6,7 +6,8 @@
  */
 
 import type { PlanNode, Point } from "../ast.js";
-import { buildingGround, DEFAULT_TOL, onFootprint } from "../analyze.js";
+import { DEFAULT_TOL } from "../analyze.js";
+import { buildingGround, onFootprint } from "../analyze/storey-walk.js";
 import { roofLitRooms } from "../analyze/daylight.js";
 import { dwellingReading } from "../analyze/dwelling.js";
 import { storeyHasEntranceCandidate } from "../analyze/entrance.js";

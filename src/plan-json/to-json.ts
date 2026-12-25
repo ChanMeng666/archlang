@@ -43,7 +43,8 @@ import {
 import { atMicron, hostWallHeight } from "../datum.js";
 import { SHEET_DECIMAL_KEY } from "../sheet-text.js";
 import { DEFAULT_MATERIAL } from "../hatches.js";
-import { openRunsOf, openRunsStop, storeyGroundOf } from "../analyze.js";
+import { openRunsOf, storeyGroundOf } from "../analyze.js";
+import { openRunsStop } from "../analyze/storey-walk.js";
 import { facetsOf, type KindsWith, kindsWith } from "../elements/facets.js";
 import { arcJson } from "./arc-json.js";
 import { WallGrid } from "../geometry.js";

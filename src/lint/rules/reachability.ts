@@ -24,10 +24,10 @@ import {
   isPrivateBedroom,
   reachFrom,
   roomUses,
-  storeyWalkDigraph,
   storeyGroundOf,
   groundName,
 } from "../../analyze.js";
+import { storeyWalkDigraph } from "../../analyze/storey-walk.js";
 import { wetRoomsOnlyViaBedroom } from "../../analyze/fixture-clearance.js";
 import { opensOntoNoFloor } from "../../analyze/connector-checks.js";
 import { edgeNames } from "../../analyze/door-pairs.js";

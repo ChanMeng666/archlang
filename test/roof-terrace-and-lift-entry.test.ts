@@ -3,7 +3,8 @@
  * the roof of a storey below is no way in, and a lift car is stepped out of on a side with floor in front.
  */
 import { describe as suite, expect, it } from "vitest";
-import { buildDoorAccessGraph, MAX_ROOF_DECK_STEPS } from "../src/analyze.js";
+import { buildDoorAccessGraph } from "../src/analyze.js";
+import { MAX_ROOF_DECK_STEPS } from "../src/analyze/storey-walk.js";
 import { computeCirculationOverlay } from "../src/analyze/circulation-overlay.js";
 import { compile, describe, lint, lintWithCoverage } from "../src/index.js";
 import type { RRoom } from "../src/ir.js";

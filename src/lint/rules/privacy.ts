@@ -42,10 +42,10 @@ import {
   type RoomBox,
   roomRing,
   roomUses,
-  storeyWalkDigraph,
   storeyGroundOf,
   groundName,
 } from "../../analyze.js";
+import { storeyWalkDigraph } from "../../analyze/storey-walk.js";
 import { closedAlongEdge } from "../../analyze/egress-walk.js";
 import { connectorFacePath } from "../../analyze/connector-checks.js";
 import { roomsAdjacent } from "../../analyze/room-kinds.js";

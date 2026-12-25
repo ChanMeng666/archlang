@@ -5,7 +5,8 @@
  * privacy depth and the hints; and the law that it turns and flips with the building.
  */
 import { describe as suite, expect, it } from "vitest";
-import { buildingRoomReach, DEFAULT_TOL, resolvePlan, storeyGrounded } from "../src/analyze.js";
+import { DEFAULT_TOL, resolvePlan } from "../src/analyze.js";
+import { buildingRoomReach, storeyGrounded } from "../src/analyze/storey-walk.js";
 import { compile, type Diagnostic, describe, lint } from "../src/index.js";
 import { arrivalRuns, edgeRoomProbes, roomAtEdge, roomOfVertical, verticalsOf } from "../src/vertical.js";
 import { barriersOf, MAX_WALL_BAND_STEPS, NO_WALLS, wallBarriers } from "../src/wall-band.js";

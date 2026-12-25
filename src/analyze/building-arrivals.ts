@@ -5,7 +5,7 @@
  */
 
 import type { ResolvedLevel } from "../ir.js";
-import { buildingGround } from "../analyze.js";
+import { buildingGround } from "./storey-walk.js";
 import { type ArrivingRun, arrivalRuns, verticalConnections } from "../vertical.js";
 
 /** How a person arrives on one storey of a building, for the circulation overlay. */

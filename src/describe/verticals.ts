@@ -8,7 +8,8 @@
  */
 
 import type { ResolvedLevel, RRoom } from "../ir.js";
-import { rectOf, buildingGround, type ShaftArrivalSeed } from "../analyze.js";
+import { rectOf, type ShaftArrivalSeed } from "../analyze.js";
+import { buildingGround } from "../analyze/storey-walk.js";
 import { landedOn, runWidth } from "../analyze/nav-grid.js";
 import { storeyHasEntranceCandidate } from "../analyze/entrance.js";
 import {

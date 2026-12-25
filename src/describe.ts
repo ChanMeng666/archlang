@@ -71,13 +71,12 @@ import {
   roomBox,
   accessGraphOf,
   buildDoorAccessGraph,
-  buildingGround,
-  storeyWalkEdges,
   storeyGroundOf,
   DEFAULT_TOL,
   type AnalyzeOptions,
   type RoomBox,
 } from "./analyze.js";
+import { buildingGround, storeyWalkEdges } from "./analyze/storey-walk.js";
 import { outerFaceBounds, segmentsOfWall, type WallSegment } from "./geometry.js";
 import { computeCirculation, walkedFromShafts } from "./analyze/circulation.js";
 import { type WalkSolids, walkSolids } from "./analyze/column-parts.js";

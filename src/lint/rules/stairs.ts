@@ -56,7 +56,7 @@
  */
 
 import type { Point } from "../../ast.js";
-import { onFootprint } from "../../analyze.js";
+import { onFootprint } from "../../analyze/storey-walk.js";
 import { oppositeSide, type Side } from "../../algebra/d4.js";
 import { det } from "../../algebra/d4-ops.js";
 import type { Diagnostic } from "../../diagnostics.js";
