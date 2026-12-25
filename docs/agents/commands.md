@@ -74,7 +74,8 @@ job map is `ci.yml` itself: its header and each job's comment.
   red or still running, or if GitHub cannot answer; it follows no longer chain (`ci.yml` header).
   Every record glob ends in `.md`, so no code file is ever a record.
 - **Code PRs.** Node 18, Node 20 and Windows report green with a job-summary line and run nothing on an
-  ordinary PR, but its changed test files that start a process or delete files run on Windows (`windows-early`). The owner accepted the trade-off: the platform legs run on every unproven code push to
+  ordinary PR, but its changed test files that start a process or delete files run on Windows
+  (`windows-early`). The owner accepted the trade-off: the platform legs run on every unproven code push to
   `main`, on train and release PRs and in nightly's `full-matrix`; a records push runs Node 22 only, covered by the
   portable-path check (`test/no-control-bytes.test.ts`, in every Node 22 run), the release guard and
   nightly. A break only on those legs appears after the merge, and law 2 below does not hold for them on
