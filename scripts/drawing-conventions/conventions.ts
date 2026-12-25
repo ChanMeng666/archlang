@@ -86,11 +86,17 @@ export function interpret(facts: Facts, convention: Convention): Reading {
     if (unsized.length || !sized.length) add("text", "missing field", { withoutHeight: unsized });
   }
 
-  if (!facts.titleBlock) add("titleBlock", "missing field", { titleBlock: null });
+  if (!facts.titleBlock) add("titleBlock", "missing field", { titleBlock: "not recognised" });
   else {
     const block = facts.titleBlock;
-    const lacking = convention.titleBlock.fields.filter((f) => !block[f]);
-    add("titleBlock", lacking.length ? "missing field" : "pass", { absent: lacking, rows: block });
+    // A row that is printed with nothing in it is a different fact from a row that is not there.
+    const lacking = convention.titleBlock.fields.filter((f) => !(f in block));
+    const empty = convention.titleBlock.fields.filter((f) => block[f] === "");
+    add("titleBlock", lacking.length || empty.length ? "missing field" : "pass", {
+      absent: lacking,
+      empty,
+      rows: block,
+    });
   }
   return { convention: { name: convention.name, version: convention.version }, drawing: facts.svgSha256, findings };
 }

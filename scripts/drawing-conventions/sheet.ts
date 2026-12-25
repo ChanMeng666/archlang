@@ -8,6 +8,8 @@ import { sha256 } from "../dxf-receiver/receiver.js";
 /** Where a fact was read: the 1-based line of the delivered file. */
 export interface Pen {
   layer: string | null; // null: sheet furniture drawn outside every CAD layer
+  /** Set for a hatch line: the id of the fill pattern that draws it wherever that pattern is used. */
+  pattern?: string;
   model: number; // stroke-width as written, in model units
   count: number;
   line: number;
@@ -24,8 +26,10 @@ export interface Sheet {
   viewBox: number[] | null;
   /** Model units per paper millimetre on each axis, when the unit converts to millimetres. */
   ratio: [number, number] | null;
-  /** The scale denominator, only when both axes agree. */
+  /** The scale denominator, only when both axes agree and the title block's SCALE row, if any, says the same. */
   denom: number | null;
+  /** The denominator printed in the title block's SCALE row; null when there is no such row to compare. */
+  stated: number | null;
   reason: string | null;
 }
 export interface Facts {
@@ -34,7 +38,10 @@ export interface Facts {
   layers: string[];
   pens: Pen[];
   texts: TextRun[];
-  /** Label and value of each title block row, or null when the sheet has no title block. */
+  /**
+   * Caption and value of each title block row, by the caption as printed. null when no title block
+   * was recognised: the reader knows it as the sheet furniture that opens with an unfilled outline.
+   */
   titleBlock: Record<string, string> | null;
 }
 export interface Damage {
@@ -57,7 +64,7 @@ function readSheet(root: string): Sheet {
   const height = length(attr(root, "height"));
   const box = attr(root, "viewBox")?.split(" ").map(Number) ?? null;
   const viewBox = box?.length === 4 && box.every(Number.isFinite) && box[2]! > 0 && box[3]! > 0 ? box : null;
-  const sheet: Sheet = { width, height, viewBox, ratio: null, denom: null, reason: null };
+  const sheet: Sheet = { width, height, viewBox, ratio: null, denom: null, stated: null, reason: null };
   if (!width || !height || !viewBox) return { ...sheet, reason: "no sheet size or viewBox" };
   if (!width[1] && !height[1]) return { ...sheet, reason: "no paper: the size carries no unit" };
   const mm = [width, height].map(([n, unit]) => n * (MM_PER[unit] ?? Number.NaN));
@@ -80,7 +87,9 @@ export function measure(svg: string): Facts | Damage {
   const layers: string[] = [];
   const pens = new Map<string, Pen>();
   const texts: TextRun[] = [];
-  const groups: { rows: Map<string, { label?: string; value?: string }> }[] = [];
+  /** One per piece of sheet furniture: whether it opens with an outline, and its texts in file order. */
+  const groups: { outlined: boolean | null; runs: { value: string; end: boolean }[] }[] = [];
+  let pattern: string | null = null;
   let sheet: Sheet | null = null;
   let line = 1;
   let at = 0;
@@ -91,7 +100,6 @@ export function measure(svg: string): Facts | Damage {
     layer: string | null;
     size: number | null;
     group: number | null;
-    y: string | null;
     end: boolean;
   }[] = [];
 
@@ -111,12 +119,7 @@ export function measure(svg: string): Facts | Damage {
       if (defs) continue;
       const value = plainText(chars);
       texts.push({ layer: top.layer, value, size: top.size, line: here });
-      if (top.group !== null && top.y !== null) {
-        const rows = groups[top.group]!.rows;
-        const row = rows.get(top.y) ?? {};
-        row[top.end ? "value" : "label"] = value;
-        rows.set(top.y, row);
-      }
+      if (top.group !== null) groups[top.group]!.runs.push({ value, end: top.end });
       continue;
     }
     if (closed) damaged.push({ line: here, what: "content after the end of the drawing" });
@@ -124,6 +127,7 @@ export function measure(svg: string): Facts | Damage {
       if (top?.name !== name) damaged.push({ line: here, what: `</${name}> closes nothing` });
       else open.pop();
       if (name === "defs") defs--;
+      if (name === "pattern") pattern = null;
       if (name === "svg" && !open.length) closed = true;
       continue;
     }
@@ -145,23 +149,28 @@ export function measure(svg: string): Facts | Damage {
         layer = id;
         layers.push(id);
       } else if (layer === null && open.length === 1) {
-        group = groups.push({ rows: new Map() }) - 1;
+        group = groups.push({ outlined: null, runs: [] }) - 1;
       }
+    } else if (group !== null && groups[group]!.outlined === null) {
+      groups[group]!.outlined =
+        name === "rect" && attr(attrs, "fill") === "none" && attr(attrs, "stroke") !== undefined;
     }
     if (name === "defs") defs++;
+    if (name === "pattern") pattern = attr(attrs, "id") ?? "";
     const stroke = attr(attrs, "stroke");
     const pen = attr(attrs, "stroke-width");
-    if (!defs && stroke !== undefined && stroke !== "none") {
+    // Inside <defs> only a fill pattern's lines reach the paper. A mask's strokes cut ink away.
+    if ((!defs || pattern !== null) && stroke !== undefined && stroke !== "none") {
       const model = Number(pen);
       // An unstated pen is the renderer's default: there is no number in the file to measure.
       if (pen === undefined) {
       } else if (!(Number.isFinite(model) && model > 0)) {
         damaged.push({ line: here, what: `stroke-width "${pen}" is not a positive number` });
       } else {
-        const key = JSON.stringify([layer, model]);
+        const key = JSON.stringify([layer, pattern, model]);
         const row = pens.get(key);
         if (row) row.count++;
-        else pens.set(key, { layer, model, count: 1, line: here });
+        else pens.set(key, { layer, ...(pattern === null ? {} : { pattern }), model, count: 1, line: here });
       }
     }
     if (attrs.endsWith("/")) continue;
@@ -170,7 +179,6 @@ export function measure(svg: string): Facts | Damage {
       layer,
       size,
       group,
-      y: attr(attrs, "y") ?? null,
       end: attr(attrs, "text-anchor") === "end",
     });
   }
@@ -178,12 +186,26 @@ export function measure(svg: string): Facts | Damage {
   if (!closed) damaged.push({ line, what: "the drawing never closes" });
   if (damaged.length || !sheet) return { svgSha256, damaged };
 
-  // The title block is the one piece of sheet furniture whose first row is labelled PROJECT.
-  const block = groups.find((g) => [...g.rows.values()][0]?.label === "PROJECT");
-  const titleBlock = block
-    ? Object.fromEntries(
-        [...block.rows.values()].filter((r) => r.label !== undefined).map((r) => [r.label!, r.value ?? ""]),
-      )
-    : null;
+  // The title block is the sheet furniture that opens with its outline. A caption is written from
+  // the left and its value, right-aligned, follows it: beside it, or under it when the row stacks.
+  const block = groups.find((g) => g.outlined);
+  let titleBlock: Record<string, string> | null = null;
+  if (block) {
+    titleBlock = {};
+    for (const [k, run] of block.runs.entries()) {
+      if (run.end) continue;
+      const next = block.runs[k + 1];
+      titleBlock[run.value] = next?.end ? next.value : "";
+    }
+  }
+  // A scale is confirmed by the sheet size and, where the title block prints one, by that too.
+  const printed = titleBlock?.SCALE?.match(/^1:(\d+(?:\.\d+)?)$/);
+  if (printed) {
+    sheet.stated = Number(printed[1]);
+    if (sheet.denom !== null && Math.abs(sheet.denom - sheet.stated) >= 0.01) {
+      sheet.reason = `scale unconfirmed: the sheet size gives 1:${sheet.denom}, the title block prints ${titleBlock!.SCALE}`;
+      sheet.denom = null;
+    }
+  }
   return { svgSha256, sheet, layers, pens: [...pens.values()], texts, titleBlock };
 }

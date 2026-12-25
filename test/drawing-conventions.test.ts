@@ -81,7 +81,22 @@ suite("two office conventions read one sheet (RM9.374)", () => {
     // 6.5 model units at 1:50 are 0.13 mm, Kestrel Yard's own limit.
     const below = finding(facts, kestrelYard, "pen")!.measured.below as { model: number; paperMm: number }[];
     expect(facts.pens.some((p) => p.model === 6.5)).toBe(true);
-    expect(below.map((p) => p.model).sort()).toEqual([4.5, 6.3]);
+    expect([...new Set(below.map((p) => p.model))].sort()).toEqual([4.5, 6.3]);
+    // A hatch line is a pen too. It is written once, inside the fill pattern that draws it.
+    expect(facts.pens.find((p) => p.pattern === "poche")).toEqual({
+      layer: null,
+      pattern: "poche",
+      model: 6.3,
+      count: 1,
+      line: 2,
+    });
+    expect(below.some((p) => (p as { pattern?: string }).pattern === "poche")).toBe(true);
+    // Each pattern a sheet defines is listed, a floor finish beside the wall hatch.
+    const tiled = read(compile(source.replace("uses living", "uses living floor tile")).svg!);
+    expect(tiled.pens.flatMap((p) => (p.pattern === undefined ? [] : [[p.pattern, p.model]]))).toEqual([
+      ["poche", 6.3],
+      ["hatch-tile-floor", 5.4],
+    ]);
     const tighter: Convention = { ...kestrelYard, pen: { ...kestrelYard.pen, minMm: 0.131 } };
     expect((finding(facts, tighter, "pen")!.measured.below as { model: number }[]).some((p) => p.model === 6.5)).toBe(
       true,
@@ -133,6 +148,22 @@ suite("two office conventions read one sheet (RM9.374)", () => {
       expect(finding(wrong, office, "layers")).toEqual(finding(facts, office, "layers"));
       expect(finding(wrong, office, "titleBlock")).toEqual(finding(facts, office, "titleBlock"));
     }
+    // Both axes mislabelled the same way agree with each other. The printed scale does not agree with them.
+    const both = read(plant(plant(svg, 'width="420mm"', 'width="420cm"'), 'height="297mm"', 'height="297cm"'));
+    expect(both.sheet).toMatchObject({
+      ratio: [5, 5],
+      stated: 50,
+      denom: null,
+      reason: "scale unconfirmed: the sheet size gives 1:5, the title block prints 1:50",
+    });
+    for (const office of [alderFinch, kestrelYard]) {
+      expect(finding(both, office, "pen")).toMatchObject({
+        status: "missing field",
+        measured: { sheet: both.sheet.reason },
+      });
+      expect(finding(both, office, "text")!.status).toBe("missing field");
+    }
+    expect(facts.sheet.stated).toBe(50);
     // A true centimetre size is the same sheet: nothing about it is missing.
     const cm = read(plant(plant(svg, 'width="420mm"', 'width="42cm"'), 'height="297mm"', 'height="29.7cm"'));
     expect(cm.sheet.denom).toBeCloseTo(50, 9);
@@ -174,6 +205,37 @@ suite("two office conventions read one sheet (RM9.374)", () => {
     expect(renamed.layers).toContain("WALLS");
   });
 
+  it("pairs a caption with its value when a long value is stacked under it", () => {
+    const long = compile(source.replace('project "Sheet Notes Flat"', 'project "Community Health Centre B"'));
+    expect(long.diagnostics).toEqual([]);
+    const row = long.svg!.split("\n").find((l) => l.includes(">PROJECT<"))!;
+    // Stacked: the caption and the value are written at different heights.
+    const y = (word: string) => row.match(new RegExp(`y="([^"]+)"[^>]*>${word}<`))![1];
+    expect(y("PROJECT")).not.toBe(y("Community Health Centre B"));
+    const stacked = read(long.svg!);
+    expect(stacked.titleBlock).toMatchObject({
+      PROJECT: "Community Health Centre B",
+      "DRAWN BY": "ArchLang",
+      SCALE: "1:50",
+    });
+    expect(statuses(stacked, alderFinch)).toEqual(statuses(facts, alderFinch));
+    // A row printed with nothing in it is reported as empty, not as absent.
+    const blank = read(plant(svg, />Sheet Notes Flat<\/text>/, "> </text>"));
+    expect(finding(blank, alderFinch, "titleBlock")).toMatchObject({
+      status: "missing field",
+      measured: { absent: [], empty: ["PROJECT"] },
+    });
+    // A title block that only stamps the scale is recognised by its outline, not by an English caption.
+    const stamped = read(compile(source.replace(/\n\s*title \{[^}]*\}/, "")).svg!);
+    expect(stamped.titleBlock).toEqual({ SCALE: "1:50" });
+    expect(finding(stamped, alderFinch, "titleBlock")!.measured.absent).toEqual([
+      "PROJECT",
+      "DRAWING NO.",
+      "REVISION",
+      "DATE",
+    ]);
+  });
+
   it("calls a broken file damaged and lets no office read it", () => {
     const cases: [string, string, RegExp][] = [
       ["truncated", svg.slice(0, Math.floor(svg.length / 2)), /never closes|cut off/],
@@ -206,9 +268,10 @@ suite("two office conventions read one sheet (RM9.374)", () => {
     expect(statuses(half, kestrelYard)).toEqual(statuses(facts, kestrelYard));
   });
 
-  it("says a drawing with no paper cannot be measured on paper, and has no title block to read", () => {
+  it("says a drawing with no paper cannot be measured on paper, and lists the title rows it lacks", () => {
     const loose = read(compile(source.replace("paper A3 landscape", "").replace(/\n\s*title \{[^}]*\}/, "")).svg!);
     expect(loose.sheet.denom).toBeNull();
+    expect(loose.titleBlock).toEqual({ SCALE: "NOT TO SCALE" });
     expect(statuses(loose, alderFinch)).toEqual([
       "layers: pass",
       "pen: missing field",
@@ -224,8 +287,8 @@ suite("two office conventions read one sheet (RM9.374)", () => {
     receive(svg, order, [kestrelYard]);
     expect(state()).toBe(before);
     expect(compile(source).svg).toBe(svg);
-    // No convention produced an architectural diagnostic, and none could: lint never sees one.
-    expect(lint(source).map((d) => d.code)).toEqual(lint(source, {}).map((d) => d.code));
+    // A receipt carries findings about the sheet and never an architectural diagnostic code.
+    expect(JSON.stringify(receive(svg, order, [alderFinch, kestrelYard]))).not.toMatch(/\b[EW]_[A-Z_]+\b|"severity"/);
   });
 
   it("documents the commands and the limits it keeps", () => {

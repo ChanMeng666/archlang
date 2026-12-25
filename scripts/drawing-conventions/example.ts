@@ -13,14 +13,13 @@ export const source = readFileSync(new URL("../../examples/sheet-notes.arch", im
 
 /** What the sender says it sent. The receiver hashes the bytes it holds before it reads them. */
 export interface Order {
-  sourceSha256: string;
   svgSha256: string;
 }
 
 export function sheetNotes() {
   const { svg, diagnostics } = compile(source);
   if (!svg) throw new Error(JSON.stringify(diagnostics));
-  const order: Order = { sourceSha256: sha256(source), svgSha256: sha256(svg) };
+  const order: Order = { svgSha256: sha256(svg) };
   return { svg, order };
 }
 

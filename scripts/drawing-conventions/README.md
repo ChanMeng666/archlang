@@ -24,8 +24,9 @@ npm run cli -- compile examples/sheet-notes.arch -o sheet.svg --json
 node --import tsx scripts/drawing-conventions/example.ts sheet.svg
 ```
 
-The receiver hashes the bytes it was given before it reads them. Any other drawing, even a sound
-one, is answered with `different drawing` and no office reads it. The command exits 1 for that and
+The receiver hashes the text it was given before it reads it. The command decodes the file as
+UTF-8 first, so the digest is of that text. Any other drawing, even a sound one, is answered with
+`different drawing` and no office reads it. The command exits 1 for that and
 for a damaged file. A digest identifies content. It cannot authenticate a sender.
 
 ## What is measured
@@ -35,16 +36,26 @@ delivered file it came from.
 
 | Fact | Read from | On this sheet |
 | --- | --- | --- |
-| Paper size and scale | `width`, `height` and `viewBox` of the root element. The scale is used only when both axes give the same ratio | 420 × 297 mm, 1:50 |
+| Paper size and scale | `width`, `height` and `viewBox` of the root element. The scale is used only when both axes give the same ratio and the title block's `SCALE` row, if it prints `1:n`, gives it too | 420 × 297 mm, 1:50 |
 | Layers | The `id` of each layer group, in file order | `A-FLOR`, `A-WALL`, `A-DOOR`, `A-GLAZ`, `A-ANNO-TEXT`, `A-ANNO-DIMS`, `A-ANNO` |
-| Pens | Each distinct `stroke-width` per layer, with its count | 4.5 to 25 model units, 0.09 to 0.5 mm on paper |
+| Pens | Each distinct `stroke-width` per layer, with its count. A hatch line is listed once under the fill pattern that draws it | 4.5 to 25 model units, 0.09 to 0.5 mm on paper |
 | Text heights | The `font-size` each run of characters inherits | 76 to 175 model units, 1.52 to 3.5 mm on paper |
-| Title block | The label and value of each row | six rows, `PROJECT` to `SCALE` |
+| Title block | The caption and value of each row, beside each other or stacked | six rows, `PROJECT` to `SCALE` |
 
 The text height is the `font-size` as written, divided by the scale. It is the size of the em
 square. The height of a capital letter depends on the font the viewer substitutes and is not
 measured here. Sheet furniture such as the title block sits outside every CAD layer, so its rows
 have `layer: null`.
+
+The title block is recognised by its drawing, as the sheet furniture that opens with an unfilled
+outline. A caption is paired with the right-aligned text that follows it, which also holds when a
+long value is stacked under its caption. Rows are keyed by the caption as printed. The compiler
+prints English captions unless the plan renames them, so on a sheet with translated captions the
+rows an office asks for by their English names read as absent. When no such outline is found the
+answer is `not recognised`. That is not a statement that the sheet has no title block.
+
+A pen inside a mask is not listed, because a mask cuts ink away. A swatch in a legend draws its
+pattern at a smaller size than the pattern states. The pattern's stated pen is the one listed.
 
 ## What each office says
 
@@ -67,13 +78,16 @@ There are three kinds of result besides `pass`.
 - **`note`** means the measurement differs from that office's preference. The other office may
   pass the same measurement.
 - **`missing field`** means there was nothing to check. A layer the office asks for is absent, a
-  text carries no height, the title block lacks a row, or the paper scale could not be confirmed
-  so no paper size exists. An absent layer is not proof of a lost object: a plan with no windows
+  text carries no height, the title block lacks a row or prints it empty (`absent` and `empty`
+  are listed apart), or the paper scale could not be confirmed so no paper size exists. An absent layer is not proof of a lost object: a plan with no windows
   has no `A-GLAZ` layer.
 
 A width labelled in inches on a millimetre sheet makes the two axes disagree. The sheet then
 reports `scale unconfirmed`, both ratios are kept as evidence, and the pen and text questions
-become `missing field`. The layer and title block answers do not depend on the unit and stay as
+become `missing field`. When both sizes carry the same wrong unit the axes agree with each other,
+so the ratio is also compared with the scale the title block prints. A sheet labelled 420 × 297 cm
+gives 1:5 against a printed 1:50 and is `scale unconfirmed` too. A sheet with no `SCALE` row has
+only the two axes to go on. The layer and title block answers do not depend on the unit and stay as
 they were. Limits are compared in whole micrometres, so a pen written exactly at a limit is at it.
 
 ## What stays separate
