@@ -15,8 +15,6 @@ const SCENE3D_SCHEMA = "packages/archlang-3d/src/scene3d/scene3d.schema.json";
 const LEGACY_IDS: ReadonlyMap<string, string> = new Map([
   ["schemas/plan.schema.json", "https://archlang.uk/plan.schema.json"],
   ["schemas/intent.schema.json", "https://archlang.uk/intent.schema.json"],
-  // Until replaced; see card CR11a / the schema-policy design (the placeholder is a separate card).
-  [SCENE3D_SCHEMA, "https://example.invalid/archlang-3d/scene3d.schema.json"],
 ]);
 
 const NEW_ID = /^https:\/\/archlang\.uk\/schemas\/[a-z0-9-]+\/v\d+\.schema\.json$/;
@@ -38,6 +36,12 @@ describe("published schema $id", () => {
       if (legacy !== undefined) expect(id, f).toBe(legacy);
       else expect(id, f).toMatch(NEW_ID);
     }
+  });
+
+  it("Scene3D names itself in the versioned form, a v0 draft (RM0.10)", () => {
+    expect(JSON.parse(readFileSync(SCENE3D_SCHEMA, "utf8")).$id).toBe(
+      "https://archlang.uk/schemas/scene3d/v0.schema.json",
+    );
   });
 
   // A schema the source holds but publishes as no file yet still names itself in the versioned form

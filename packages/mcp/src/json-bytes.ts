@@ -18,8 +18,11 @@ export function jsonBytesOver(value: unknown, cap: number): boolean {
     bytes += n;
     return bytes > cap;
   };
-  // `v` is already what `JSON.stringify` writes at its slot (see `prepare`), and is written.
-  const walk = (v: unknown): boolean => {
+  // The open containers, innermost last: a stack of our own, so no nesting overflows the call stack.
+  const open: { value: object; keys: string[] | undefined; next: number; members: number }[] = [];
+  // `v` is already what `JSON.stringify` writes at its slot (see `prepare`). A container adds its
+  // brackets (an array its commas too) and is opened; its items are written by the loop below.
+  const write = (v: unknown): boolean => {
     if (v === null) return add(4);
     switch (typeof v) {
       case "string":
@@ -33,26 +36,36 @@ export function jsonBytesOver(value: unknown, cap: number): boolean {
       default:
         return false; // a bigint: `JSON.stringify` throws on it, and so does the response later
     }
-    if (Array.isArray(v)) {
-      if (add(v.length > 0 ? v.length + 1 : 2)) return true; // brackets and commas
-      for (let i = 0; i < v.length; i++) {
-        const item = prepare(String(i), v[i]);
-        if (omitted(item) ? add(4) : walk(item)) return true; // an omitted slot is written `null`
-      }
-      return false;
-    }
-    if (add(2)) return true; // braces
-    let members = 0;
-    for (const key of Object.keys(v)) {
-      const member = prepare(key, (v as Record<string, unknown>)[key]);
-      if (omitted(member)) continue;
-      if (add(stringBytes(key) + (members++ > 0 ? 2 : 1))) return true; // key, colon, comma
-      if (walk(member)) return true;
-    }
-    return false;
+    const keys = Array.isArray(v) ? undefined : Object.keys(v);
+    open.push({ value: v, keys, next: 0, members: 0 });
+    return add(Array.isArray(v) && v.length > 0 ? v.length + 1 : 2);
   };
   const top = prepare("", value);
-  return omitted(top) ? false : walk(top);
+  if (!omitted(top) && write(top)) return true;
+  while (open.length > 0) {
+    const at = open[open.length - 1]!;
+    const i = at.next++;
+    if (at.keys === undefined) {
+      const items = at.value as unknown[];
+      if (i >= items.length) {
+        open.pop();
+        continue;
+      }
+      const item = prepare(String(i), items[i]);
+      if (omitted(item) ? add(4) : write(item)) return true; // an omitted slot is written `null`
+      continue;
+    }
+    if (i >= at.keys.length) {
+      open.pop();
+      continue;
+    }
+    const key = at.keys[i]!;
+    const member = prepare(key, (at.value as Record<string, unknown>)[key]);
+    if (omitted(member)) continue;
+    if (add(stringBytes(key) + (at.members++ > 0 ? 2 : 1))) return true; // key, colon, comma
+    if (write(member)) return true;
+  }
+  return false;
 }
 
 /** The value `JSON.stringify` writes for `raw` under `key`: after `toJSON`, a boxed primitive unwrapped. */

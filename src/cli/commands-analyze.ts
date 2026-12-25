@@ -723,8 +723,8 @@ function stageLine(at: NonNullable<Staged["at"]>): string {
 /**
  * The drafting stage's north hint (product roadmap RM1.2a). At `--stage drafting`, a plan that
  * writes no `north` statement has one `info` item for `next`: a plan with none still draws a north
- * arrow, pointing up the page, so the item says what the sheet assumes. It ranks after every tier
- * that gates (error to profile) and above `taste` and the compile-channel `info` warnings
+ * arrow, pointing up the page, so the item says what the sheet assumes. It ranks after the
+ * tiers from error to profile and above `taste` and the compile-channel `info` warnings
  * (`W_GRID_SNAPPED`), so `next` carries it for as long as it is outstanding. It is no
  * diagnostic, so `ok`, the exit code and the summary never move; but it keeps the stage from being
  * clean until it is answered, whatever ranks above it (a taste item included, though taste never
@@ -743,7 +743,7 @@ const NORTH_HINT: NextItem = {
   hint: "Write `north up` (or `down`, `left`, `right`, or a bearing in degrees) to say which way north is, or `north hidden` to draw no arrow.",
 };
 
-/** `next`, with the north hint ranked after the tiers that gate and above taste and `info`. */
+/** `next`, with the north hint ranked after the tiers from error to profile and above taste and `info`. */
 function draftingNext(input: NextInput, unstated: boolean): NextItem | null {
   const found = nextDiagnostic(input);
   if (!unstated) return found;

@@ -14,7 +14,7 @@
  */
 
 import type { RDoor, RStair, RStairPiece } from "../ir.js";
-import { rectOfPiece } from "../stair-rise.js";
+import { verticalRect } from "../vertical.js";
 
 type Foot = NonNullable<RDoor["_foot"]>;
 
@@ -41,9 +41,9 @@ export function widenedStair(v: RStair, foot: Foot, want: number): { stair: RSta
     seen.add(key);
   }
   if (lack === 0) return null;
-  const own = rectOfPiece(foot);
+  const own = verticalRect(foot);
   const grow = <P extends RStairPiece>(p: P): P => {
-    const r = rectOfPiece(p);
+    const r = verticalRect(p);
     let [lo, hi] = [r[axis], r[axis] + r[deep]];
     if (p.at.x === foot.at.x && p.at.y === foot.at.y) {
       const by = Math.max(0, want - r[deep]);

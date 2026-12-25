@@ -1,0 +1,76 @@
+{
+  "goal": "Unit A gets a bed 1800 mm wide. Nothing outside its bed and nightstands changes.",
+  "start": "guest-pair.arch",
+  "mayChange": { "file": "guest-pair.arch", "let": "bed_a" },
+  "want": { "piece": "sleep_a.bed", "height": 1800 },
+  "locked": [
+    "hall_a",
+    "room_a",
+    "wash_a",
+    "wash_b",
+    "room_b",
+    "hall_b",
+    "bath_a.shower",
+    "bath_a.wc",
+    "bath_a.basin",
+    "bath_a.rail",
+    "bath_b.shower",
+    "bath_b.wc",
+    "bath_b.basin",
+    "bath_b.rail",
+    "sleep_a.wardrobe",
+    "sleep_b.bed",
+    "sleep_b.wardrobe",
+    "sleep_b.near",
+    "sleep_b.far",
+    "d_a",
+    "d_b",
+    "d_room_a",
+    "d_room_b",
+    "d_wash_a",
+    "d_wash_b",
+    "w_a",
+    "w_b"
+  ],
+  "candidates": [
+    {
+      "name": "one-number",
+      "shows": "The one number the task allows.",
+      "edits": [{ "file": "guest-pair.arch", "old": "let bed_a = 1600", "new": "let bed_a = 1800" }],
+      "expect": []
+    },
+    {
+      "name": "nothing-done",
+      "shows": "The start handed back.",
+      "edits": [],
+      "expect": ["goal-not-met"]
+    },
+    {
+      "name": "shared-part-widened",
+      "shows": "The part itself is changed, so unit B's bed grows too.",
+      "edits": [{ "file": "parts/bedroom.arch", "old": "size 2000 x bw", "new": "size 2000 x (bw + 200)" }],
+      "expect": ["outside-scope parts/bedroom.arch", "locked sleep_b.bed", "drawing W_FURNITURE_OVERLAP"]
+    },
+    {
+      "name": "too-wide",
+      "shows": "The allowed number, but the nightstands go into the walls.",
+      "edits": [{ "file": "guest-pair.arch", "old": "let bed_a = 1600", "new": "let bed_a = 2400" }],
+      "expect": ["goal-not-met", "drawing W_FURNITURE_WALL_COLLISION"]
+    },
+    {
+      "name": "relabelled-on-the-way",
+      "shows": "The goal is met, but a room's label changed too. No lock reports a label.",
+      "edits": [
+        { "file": "guest-pair.arch", "old": "let bed_a = 1600", "new": "let bed_a = 1800" },
+        { "file": "guest-pair.arch", "old": "label \"Bath B\"", "new": "label \"Shower room B\"" }
+      ],
+      "expect": ["outside-scope guest-pair.arch"]
+    },
+    {
+      "name": "does-not-compile",
+      "shows": "A plan that cannot be read is refused, never passed.",
+      "edits": [{ "file": "guest-pair.arch", "old": "let bed_a = 1600", "new": "let bed_a = " }],
+      "expect": ["cannot-check E_PARSE", "cannot-check E_UNKNOWN_REF"]
+    }
+  ]
+}

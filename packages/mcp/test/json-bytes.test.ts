@@ -52,6 +52,18 @@ describe("jsonBytesOver", () => {
     expectExact("top", "top-level string");
   });
 
+  it("counts a value nested far deeper than the call stack", () => {
+    const depth = 200_000;
+    let list: unknown = 1;
+    let object: unknown = 1;
+    for (let i = 0; i < depth; i++) {
+      list = [list];
+      object = { a: object };
+    }
+    expect([jsonBytesOver(list, 2 * depth + 1), jsonBytesOver(list, 2 * depth)]).toEqual([false, true]);
+    expect([jsonBytesOver(object, 6 * depth + 1), jsonBytesOver(object, 6 * depth)]).toEqual([false, true]);
+  });
+
   it("counts every example's syntax tree exactly", () => {
     const files = readdirSync(EXAMPLES).filter((f) => f.endsWith(".arch"));
     expect(files.length).toBeGreaterThan(10);
