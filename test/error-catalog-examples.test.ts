@@ -82,6 +82,8 @@ const FLOOD =
   "needs more than 500 warnings and no error, which takes hundreds of lines (a loop of overlapping rooms stops at 201 `W_ROOM_OVERLAP`), so the example shows two of the 600; the full flood is pinned in test/diagnostics-volume.test.ts";
 const RULESET_OPTION =
   "raised by `lint()` on a caller's `ruleset` option before the plan is resolved, never by `.arch` source (a profile, all a comment can name, holds no bad number); pinned in test/lint-ruleset-values.test.ts";
+const PROFILE_OPTION =
+  "raised by `lint()` on a caller's `profile` option before the plan is resolved, never by `.arch` source, and the example is the library call; pinned in test/lint-unknown-profile.test.ts";
 const LABEL_CROWD =
   "needs some 2,000 rooms whose labels crowd one another, seconds of work to compile and lint, so the example shows 20 of them; the full crowd is compiled to the cap in test/drawing-meter.test.ts";
 const FRAGMENT =
@@ -141,13 +143,13 @@ const NOT_REPRODUCED: ReadonlyMap<string, string> = new Map([
   ["E_IMPORT_TOO_LARGE", ROOTED],
   ["E_RATE_LIMITED", HOSTED],
   ["E_RULESET_VALUE", RULESET_OPTION],
+  ["E_UNKNOWN_PROFILE", PROFILE_OPTION],
   ["W_CJK_FONT_MISSING", RENDER],
   ["W_GLYPH_UNSUPPORTED", RENDER],
 
   ["E_ATTACH_POS_RANGE", FRAGMENT],
   ["E_CALL_DEPTH", FRAGMENT],
   ["E_DOTTED_DECL", FRAGMENT],
-  ["E_DUP_INSTANCE", FRAGMENT],
   ["E_FURN_FLUSH", FRAGMENT],
   ["E_RECURSION", FRAGMENT],
   ["E_SITE_BOUNDARY_DEGENERATE", FRAGMENT],
@@ -283,7 +285,9 @@ suite("error catalog — every example that can raise its code does", () => {
     // (RM-D331, for this one code): like E_INSTANCE_NO_TRANSFORM it needs a third-party
     // `ElementDef` handed to `compile(src, { plugins })`, here one whose `resolve` returns a
     // built-in kind without that kind's fields, and no `.arch` snippet can carry a plugin; it is
-    // raised for each of the fifteen checked kinds in test/plugin-shape.test.ts.
+    // raised for each of the fifteen checked kinds in test/plugin-shape.test.ts. E_UNKNOWN_PROFILE
+    // (the caller's `profile` option, raised in test/lint-unknown-profile.test.ts) did not raise it:
+    // E_DUP_INSTANCE's example now holds the component it places, so it is executed and left the list.
     expect(NOT_REPRODUCED.size).toBeLessThanOrEqual(70);
   });
 });
