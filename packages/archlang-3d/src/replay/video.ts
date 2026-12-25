@@ -58,11 +58,6 @@ export interface VideoOptions {
   crf?: number;
   /** {@link withSupersample}: 1 (off) unless given; the key-frame baseline is taken without it. */
   supersample?: number;
-  /**
-   * Called after each key frame is hashed, with the canvas as it was hashed (a PNG of the same pixels):
-   * how a test keeps the very frames whose hashes it compares. Omitted, nothing is encoded.
-   */
-  onKeyFrame?: (label: string, png: Uint8Array) => void;
 }
 
 /** The page the browser opens: the replay with its own playback off, so every frame is chosen by `__seek`. */
@@ -119,6 +114,18 @@ function bytesOf(url: string, type: string): Uint8Array {
 
 /** Render key frames (and, given `mp4`, every frame) of a replay HTML in headless Chromium. */
 export async function renderReplay(o: VideoOptions): Promise<VideoReport> {
+  return renderKeyFrames(o);
+}
+
+/**
+ * {@link renderReplay}'s body, for this package's own tests (`node.ts` does not export it). `onKeyFrame` is
+ * called after each key frame is hashed, with the canvas as a PNG: how a test keeps the frames whose
+ * hashes it compares. Omitted, nothing is encoded.
+ */
+export async function renderKeyFrames(
+  o: VideoOptions,
+  onKeyFrame?: (label: string, png: Uint8Array) => void,
+): Promise<VideoReport> {
   const fps = o.fps ?? 30;
   const seconds = o.seconds ?? 15;
   const frames = Math.round(fps * seconds);
@@ -148,9 +155,9 @@ export async function renderReplay(o: VideoOptions): Promise<VideoReport> {
     const hasStrip = (await page.locator("#archlang-replay-strip").count()) > 0;
     for (const k of keyFrames(o.events)) {
       keys.push({ ...k, sha256: await hashAt(k.t) });
-      if (o.onKeyFrame) {
+      if (onKeyFrame) {
         const url = await page.locator("#archlang-replay").evaluate((c) => (c as HTMLCanvasElement).toDataURL());
-        o.onKeyFrame(k.label, bytesOf(url, "image/png"));
+        onKeyFrame(k.label, bytesOf(url, "image/png"));
       }
       if (hasStrip) {
         const text = await page.locator("#archlang-replay-strip").evaluate((el) => el.textContent ?? "");

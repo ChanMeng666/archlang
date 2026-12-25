@@ -5,8 +5,9 @@
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PNG } from "pngjs";
+import { sha256 } from "../../../test/helpers/digest.js";
 
-/** One render's key frames: their hashes, and the PNG of each as it was hashed. */
+/** One render's key frames: their hashes, and the PNG taken of each right after it was hashed. */
 export interface FrameSet {
   keyFrames: ReadonlyArray<{ label: string; t: number; sha256: string }>;
   pngs: ReadonlyMap<string, Uint8Array>;
@@ -46,6 +47,9 @@ export function framesDiff(a: Uint8Array, b: Uint8Array) {
   return { differing, total: width * height, maxDelta, box, png: new Uint8Array(PNG.sync.write(out)) };
 }
 
+/** SHA-256 of a PNG's RGBA pixels: the key frame's own hash, when the PNG shows the frame that was hashed. */
+export const frameSha = (png: Uint8Array): string => sha256(PNG.sync.read(Buffer.from(png)).data);
+
 /**
  * Write every key frame whose hash differs between `a` and `b` into `dir`, as `<label>.a.png`,
  * `<label>.b.png` and `<label>.diff.png`, and return one line about each. `dir` is emptied first, so it
@@ -69,9 +73,15 @@ export function keepDiffering(dir: string, a: FrameSet, b: FrameSet): string[] {
       const d = framesDiff(pngA, pngB);
       if (d.png) {
         writeFileSync(`${file}.diff.png`, d.png);
-        what = `${d.differing} of ${d.total} pixels differ, by at most ${d.maxDelta}, within [${d.box.join(", ")}]`;
+        what =
+          d.differing === 0
+            ? "the two pictures are equal"
+            : `${d.differing} of ${d.total} pixels differ, by at most ${d.maxDelta}, within [${d.box.join(", ")}]`;
       } else what = `the sizes differ: ${d.sizes}`;
     }
+    // The picture is taken just after the hash, so a frame that changed in between is not the one hashed.
+    if (pngA && frameSha(pngA) !== ka.sha256) what += "; a.png is not the frame that was hashed";
+    if (pngB && kb && frameSha(pngB) !== kb.sha256) what += "; b.png is not the frame that was hashed";
     lines.push(`key frame ${ka.label} (t ${ka.t}): ${what}; see ${file}.*.png`);
   }
   return lines;

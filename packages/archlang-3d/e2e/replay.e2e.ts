@@ -13,6 +13,7 @@ import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, keyFrames, replayFacts, storeysOf, timeline } from "../src/index.js";
 import { renderReplay, replayHtml } from "../src/node.js";
 import { main } from "../src/cli/run.js";
+import { renderKeyFrames } from "../src/replay/video.js";
 import { EXAMPLES_LIST, REPO, WORLD } from "../test/corpus.js";
 import { keepDiffering } from "../test/frame-diff.js";
 
@@ -22,7 +23,7 @@ const FRAMES = join(REPO, "packages", "archlang-3d", "test-results", "replay-fra
 /** `renderReplay`, and the PNG of each key frame as it was hashed. */
 async function renderKept(o: Parameters<typeof renderReplay>[0]) {
   const pngs = new Map<string, Uint8Array>();
-  const report = await renderReplay({ ...o, onKeyFrame: (label, png) => pngs.set(label, png) });
+  const report = await renderKeyFrames(o, (label, png) => pngs.set(label, png));
   return { report, pngs };
 }
 type Kept = Awaited<ReturnType<typeof renderKept>>;

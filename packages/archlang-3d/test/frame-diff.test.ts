@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PNG } from "pngjs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type FrameSet, framesDiff, keepDiffering } from "./frame-diff.js";
+import { type FrameSet, framesDiff, keepDiffering, frameSha } from "./frame-diff.js";
 
 /** A white 4 × 3 frame with the given pixels `[x, y, red]` changed. */
 function frame(marks: ReadonlyArray<[number, number, number]> = [], width = 4): Uint8Array {
@@ -13,9 +13,10 @@ function frame(marks: ReadonlyArray<[number, number, number]> = [], width = 4): 
   for (const [x, y, red] of marks) p.data[(y * width + x) * 4] = red;
   return new Uint8Array(PNG.sync.write(p));
 }
-const set = (frames: Record<string, [string, Uint8Array]>): FrameSet => ({
-  keyFrames: Object.entries(frames).map(([label, [sha256]]) => ({ label, t: 0.5, sha256 })),
-  pngs: new Map(Object.entries(frames).map(([label, [, png]]) => [label, png] as const)),
+/** Frames whose hashes are their pictures' own, but for the labels given another in `hashes`. */
+const set = (frames: Record<string, Uint8Array>, hashes: Record<string, string> = {}): FrameSet => ({
+  keyFrames: Object.entries(frames).map(([label, png]) => ({ label, t: 0.5, sha256: hashes[label] ?? frameSha(png) })),
+  pngs: new Map(Object.entries(frames)),
 });
 
 let root = "";
@@ -48,33 +49,31 @@ describe("keepDiffering", () => {
   it("keeps the two frames as given and their difference, for the frames that differ only", () => {
     const dir = join(root, "out");
     const [a, b] = [frame(), frame([[1, 1, 0]])];
-    const lines = keepDiffering(
-      dir,
-      set({ "stage:rooms": ["1", a], end: ["2", a] }),
-      set({ "stage:rooms": ["9", b], end: ["2", a] }),
-    );
+    const lines = keepDiffering(dir, set({ "stage:rooms": a, end: a }), set({ "stage:rooms": b, end: a }));
     expect(readdirSync(dir).sort()).toEqual(["stage-rooms.a.png", "stage-rooms.b.png", "stage-rooms.diff.png"]);
     expect(new Uint8Array(readFileSync(join(dir, "stage-rooms.a.png")))).toEqual(a);
     expect(new Uint8Array(readFileSync(join(dir, "stage-rooms.b.png")))).toEqual(b);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain("stage:rooms (t 0.5): 1 of 12 pixels differ, by at most 255, within [1, 1, 1, 1]");
+    expect(lines[0]).not.toContain("hashed");
+  });
+
+  it("says when a picture is not the frame that was hashed, and prints no box for equal pictures", () => {
+    const [line] = keepDiffering(join(root, "out"), set({ end: frame() }), set({ end: frame() }, { end: "0" }));
+    expect(line).toContain("end (t 0.5): the two pictures are equal; b.png is not the frame that was hashed; see");
   });
 
   it("equal sets leave nothing, not even an earlier run's frames", () => {
     const dir = join(root, "out");
     mkdirSync(dir);
     writeFileSync(join(dir, "old.a.png"), "");
-    const same = set({ end: ["1", frame()] });
+    const same = set({ end: frame() });
     expect(keepDiffering(dir, same, same)).toEqual([]);
     expect(existsSync(dir)).toBe(false);
   });
 
   it("a frame one side lacks, or of another size, is reported and does not throw", () => {
-    const lines = keepDiffering(
-      join(root, "out"),
-      set({ gone: ["1", frame()], end: ["2", frame()] }),
-      set({ end: ["3", frame([], 5)] }),
-    );
+    const lines = keepDiffering(join(root, "out"), set({ gone: frame(), end: frame() }), set({ end: frame([], 5) }));
     expect(lines[0]).toContain("gone (t 0.5): drawn by one side only");
     expect(lines[1]).toContain("end (t 0.5): the sizes differ: 4x3 and 5x3");
   });

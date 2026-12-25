@@ -2,11 +2,6 @@
 
 ## [Unreleased]
 
-### Added
-
-- `renderReplay` takes `onKeyFrame(label, png)`, called with each key frame as it was hashed. The package's own tests
-  use it to keep the frames of a comparison that failed (card TR49).
-
 ## [0.15.0] - 2026-12-25
 
 ### Added
