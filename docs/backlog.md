@@ -3560,6 +3560,28 @@ not regenerated and must be on an idle machine.
 the split's 8,800), and the classify probes' winding walks. None is a single hot spot; each
 needs an argument as careful as the ones above.
 
+**Looked at again on card RM7.1 (2026-12-25); nothing landed, and the profile is still flat.**
+Same cloud-VM method (an unminified bundle of `src/`, `toScene` on the `bench` OPENING_HEAVY and
+BALANCED plans, interleaved runs, ratios only; the machine was also running other work).
+`toScene` was about 37–39 ms median on OPENING_HEAVY, against the 116.3 ms this entry opened
+with on another machine: most of what the joinery pass cost has been taken back by the two rounds
+above. Self time: garbage collection about 24 %, `PointInterner.get` about 12 % (22,600 calls per
+`toScene`, of which 12,800 ask for coordinates already asked for), then `splitAll`, the grid
+index and `chainLoops` at 3–6 % each.
+
+- *An exact-coordinate memo in front of `PointInterner.get`.* It is exact: for one pair of
+  coordinates the answer never changes later, because any point registered afterwards has a later
+  ordinal than the one first returned. It measured 0.92–0.99x on OPENING_HEAVY and 0.96x on
+  BALANCED `toScene` (medians, three interleaved rounds), with a second map entry per coordinate.
+  Inside the run-to-run spread, like the skipped re-intern above. Not landed.
+- *Skipping `Math.hypot` when the candidate's coordinates equal the query's.* Exact, and no
+  measurable change: the lookups cost, not the distance.
+- *Fewer young-generation collections* (a larger semi-space, as a probe only): the minimum moved
+  by under 5 %, so allocation is not a lever of the size the 24 % suggests.
+
+What is left is the same list as below, each a few per cent. A step of the size this entry was
+opened for is not inside the one algorithm any more.
+
 **The constraint, and it is the whole point of the item.** Any fix must stay **INSIDE the one
 algorithm**. Legitimate directions: an exact axis-aligned shortcut within the split phase,
 fewer allocations per group, a cheaper `undirectedKey` (all three landed above); a sweep line
