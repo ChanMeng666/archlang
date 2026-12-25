@@ -80,6 +80,33 @@ describe("archCompletionSource", () => {
     expect(doc.slice(result.from, pos)).toBe("right-of");
   });
 
+  it.each(["on s1.l", "on s1.", "on s1"])("replaces a dotted name whole: `%s` (RM9.561)", (typed) => {
+    // The core offers `s1.landing`; replacing only what follows the dot wrote `s1.s1.landing`.
+    const stair = "stair id=s1 at (0,0) size 1000x3000 dir up\n  landing at (0,0) size 1000x1000";
+    const doc = `plan "X" {\n  ${stair}\n  door id=d at (0,0) width 900 ${typed}\n}`;
+    const pos = doc.indexOf(typed) + typed.length;
+    const result = archCompletionSource(stubContext({ doc, pos }))!;
+    expect(doc.slice(result.from, pos)).toBe(typed.slice(3));
+    expect(result.options.map((o) => o.label)).toEqual(["s1.landing"]);
+    for (const text of ["s1", "s1.", "s1.lan"]) expect((result.validFor as RegExp).test(text)).toBe(true);
+  });
+
+  it("a range's end is a word of its own (`0..wi`)", () => {
+    const doc = `plan "X" {\n  let width = 3\n  for i in 0..wi\n  for j in a..wi\n}`;
+    for (const at of [doc.indexOf("0..wi") + 5, doc.indexOf("a..wi") + 5]) {
+      const result = archCompletionSource(stubContext({ doc, pos: at }))!;
+      expect(doc.slice(result.from, at)).toBe("wi");
+    }
+  });
+
+  it("no popup in a comment or a label's own words (RM9.561)", () => {
+    const doc = `plan "X" {\n  # ro\n  room at (0,0) size 4000x3000 label "ro {ro}"\n}`;
+    expect(archCompletionSource(stubContext({ doc, pos: doc.indexOf("# ro") + 4, explicit: true }))).toBeNull();
+    expect(archCompletionSource(stubContext({ doc, pos: doc.indexOf('"ro') + 3, explicit: true }))).toBeNull();
+    const inside = archCompletionSource(stubContext({ doc, pos: doc.indexOf("{ro") + 3 }))!;
+    expect(inside.options.map((o) => o.label)).toContain("round");
+  });
+
   it("returns null with no word under an unprompted cursor", () => {
     // Caret sits after a space: nothing typed, no explicit request → no popup.
     const doc = `plan "X" {\n  units mm\n  \n}`;

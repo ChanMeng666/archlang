@@ -164,6 +164,10 @@ function wantsRefactor(only: readonly string[] | undefined, triggerKind: number 
   return triggerKind === CodeActionTriggerKind.Invoked || asksForRefactor(only);
 }
 
+/** The word being typed at the end of `line`, a dotted name (`s1.landing`) whole: what an accepted
+ *  completion replaces. The editor's own word stops at the dot. */
+const TYPED_WORD = /(?:[A-Za-z_]\w*\.)?[\w-]*$/;
+
 /** The LSP request handlers, closed over the core language services. */
 export interface Handlers {
   /** Advertised in the `initialize` response. */
@@ -206,8 +210,12 @@ export function createHandlers(core: CoreLsp): Handlers {
     },
 
     completion(text, position) {
-      return core.completion(text, positionToOffset(text, position)).map((c) => ({
+      const offset = positionToOffset(text, position);
+      const typed = TYPED_WORD.exec(text.slice(text.lastIndexOf("\n", offset - 1) + 1, offset))![0];
+      const range = spanToRange(text, { start: offset - typed.length, end: offset });
+      return core.completion(text, offset).map((c) => ({
         label: c.label,
+        textEdit: { range, newText: c.label },
         kind: COMPLETION_KIND[c.kind] ?? CompletionItemKind.Text,
         detail: c.detail,
         documentation: c.doc,

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `rename`, `definition` and `hover` bind names as the compiler does (card RM9.560). A rename no longer changes another binding of the same name, or misses a use, when a function is called inside a string's `{…}`, when two blocks or two storeys each have their own `let`, when a function's parameter hides a `let`, and when a `let` or a loop's range reads the outer name it is about to hide. It also reaches a component's `place` uses. A name that storeys bind separately and one component reads is renamed in all of them. An id spelled like a `let` is no longer taken for it, and `hover` on one named `constructor` shows nothing. `rename` returns null for a new name that cannot be a name where it would be written (`if`, `my width`, `center` in a door's `at`), and when the old name stands in a statement that does not parse. A new name that is already in use is still accepted.
+- `completion` offers nothing in a comment or a string's own words, and only variables and functions inside a string's `{…}`; `signatureHelp` no longer counts the commas inside an array as arguments (card RM9.561). In the Playground, accepting `s1.landing` after `on s1.l` replaces the whole dotted name instead of writing `on s1.s1.landing`.
 
 ### Changed
 

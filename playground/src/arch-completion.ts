@@ -28,12 +28,13 @@ export const KIND_TO_CM: Record<CompletionKind, string> = {
  *
  * It asks the compiler what identifiers are in scope at the cursor. ArchLang
  * identifiers can contain hyphens (`right-of`, `left-of`, `drawn_by`), so the
- * matched word includes `-`. Returning null means "no popup": there is no word
+ * matched word includes `-`; a dotted name (`s1.landing`) is one word too, since the
+ * core offers it whole. Returning null means "no popup": there is no word
  * under an unprompted cursor, the core threw, or it had nothing to offer.
  * Completion is advisory — it must never break typing.
  */
 export function archCompletionSource(ctx: CompletionContext): CompletionResult | null {
-  const word = ctx.matchBefore(/[\w-]+/);
+  const word = ctx.matchBefore(/(?:[A-Za-z_]\w*\.)?[\w-]+|[A-Za-z_]\w*\./);
   if (!word && !ctx.explicit) return null;
   let items: ReturnType<typeof archComplete>;
   try {
@@ -50,7 +51,7 @@ export function archCompletionSource(ctx: CompletionContext): CompletionResult |
       detail: i.detail,
       info: i.doc,
     })),
-    validFor: /^[\w-]*$/,
+    validFor: /^(?:[A-Za-z_]\w*\.)?[\w-]*$/,
   };
 }
 

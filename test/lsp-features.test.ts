@@ -376,6 +376,41 @@ describe("T5.3 — signature help", () => {
   });
 });
 
+describe("completion offers nothing where nothing can be written (RM9.561)", () => {
+  const TEXT = [
+    'plan "T" { # furniture ',
+    "  units mm",
+    "  let W = 4000",
+    "  let f(a) = a",
+    '  room id=r at (0, 0) size W x 3000 label "door on \\{ {W + f(1)} m" # room W',
+    "  # window on ",
+    "}",
+  ].join("\n");
+  const labels = (needle: string, plus: number): string[] =>
+    completion(TEXT, TEXT.indexOf(needle) + plus).map((i) => i.label);
+
+  it("not in a comment, to the end of its line, nor in a string's own words", () => {
+    expect(labels("# furniture ", "# furniture ".length)).toEqual([]);
+    expect(labels("# window on ", 1)).toEqual([]);
+    expect(labels("# window on ", "# window on ".length)).toEqual([]);
+    expect(labels('"door on', 1)).toEqual([]);
+    expect(labels('"door on', "door on ".length + 1)).toEqual([]);
+    expect(labels("\\{ {W", 3)).toEqual([]); // past an escaped brace
+    expect(labels('} m"', 4 - 1)).toEqual([]); // before the closing quote
+  });
+
+  it("in a string's `{…}` the words of an expression, and no statement", () => {
+    const inside = completion(TEXT, TEXT.indexOf("{W + f") + 1);
+    expect(inside.map((i) => i.label)).toEqual(expect.arrayContaining(["W", "f", "round"]));
+    expect(new Set(inside.map((i) => i.kind))).toEqual(new Set(["function", "variable"]));
+  });
+
+  it("just before a comment and just after a string, what it always offered", () => {
+    expect(labels("  # window on ", 2)).toContain("room");
+    expect(labels('m" # room', 2)).toContain("room");
+  });
+});
+
 describe("completion lists what the block binds (RM9.560)", () => {
   it("an `if` block's names are not its `else`'s", () => {
     const src =
@@ -385,5 +420,20 @@ describe("completion lists what the block binds (RM9.560)", () => {
     expect(at("p x p")).not.toContain("q");
     expect(at("q x q")).toContain("q");
     expect(at("q x q")).not.toContain("p");
+  });
+});
+
+describe("signature help counts arguments, not an array's items (RM9.561)", () => {
+  const CALL = 'plan "T" {\n  let f(a, b, c) = b\n  let x = f([1, [2, 3], 4], 5, len([6, 7]))\n}';
+  it.each([
+    ["[1, ", 4, "f(a, b, c)", 0],
+    [" 3]", 1, "f(a, b, c)", 0],
+    [" 5,", 1, "f(a, b, c)", 1],
+    ["len(", 0, "f(a, b, c)", 2],
+    [" 7]", 1, "len(array)", 0],
+  ] as const)("at %j", (needle, plus, label, active) => {
+    const sig = signatureHelp(CALL, CALL.indexOf(needle) + plus)!;
+    expect(sig.label).toContain(label);
+    expect(sig.activeParameter).toBe(active);
   });
 });

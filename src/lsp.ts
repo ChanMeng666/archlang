@@ -603,8 +603,25 @@ function referenceItems(source: string, tokens: Token[], anchor: number, offset:
   return items.filter((i) => !seen.has(i.label) && seen.add(i.label));
 }
 
+/** Where `offset` stands in a string: `text`, its own words; `expr`, inside a `{…}` of it; null
+ *  outside one. `\\{` and `\\}` are the characters themselves. */
+function textAt(tokens: Token[], offset: number): "text" | "expr" | null {
+  // Inside an unterminated string is everywhere after its quote.
+  const t = tokens.find((t) => t.type === "string" && offset > t.start && offset <= t.start + 1 + (t.raw?.length ?? 0));
+  if (!t) return null;
+  let depth = 0;
+  const raw = t.raw!.slice(0, offset - t.start - 1);
+  for (let i = 0; i < raw.length; i++) {
+    if (raw[i] === "\\" && depth === 0) i++;
+    else if (raw[i] === "{") depth++;
+    else if (raw[i] === "}") depth--;
+  }
+  return depth > 0 ? "expr" : "text";
+}
+
 /**
- * Completion items in scope at `offset`.
+ * Completion items in scope at `offset`: none in a comment or a string's own text, and in its
+ * `{…}` the words of an expression alone.
  *
  * Where a reference to a room or a wall goes (`door between ▸`, `window on ▸`, `swing into ▸`,
  * `furniture … in ▸`, `against wall ▸`, …) it returns this file's ids and nothing else (see
@@ -619,14 +636,21 @@ function referenceItems(source: string, tokens: Token[], anchor: number, offset:
  * `validFor` pattern), so narrowing here would only fight them.
  */
 export function completion(source: string, offset: number, registry: Registry = BUILTIN_REGISTRY): CompletionItem[] {
+  const { tokens, comments } = lex(source);
+  if (comments.some((c) => offset > c.span.start && offset <= c.span.end)) return [];
+  const text = textAt(tokens, offset);
+  if (text === "text") return [];
+  // `s1.` with nothing after its dot is still the word `s1.landing` begins.
+  if (source[offset - 1] === "." && tokens.some((t) => t.type === "ident" && t.end === offset - 1)) offset--;
   // Fixture and stair slots replace the general list. A schedule modifier is optional, so it adds one item.
-  const { tokens } = lex(source);
   const anchor = completionAnchor(tokens, offset);
-  if (closesFurniturePrefix(tokens, anchor)) return fixtureCategoryItems();
-  const place = stairBlockPlace(tokens, offset);
-  if (place === "piece") return [...STAIR_PIECE_ITEMS];
-  const refs = referenceItems(source, tokens, anchor, offset);
-  if (refs !== null) return refs;
+  const place = text ? "clause" : stairBlockPlace(tokens, offset);
+  if (!text) {
+    if (closesFurniturePrefix(tokens, anchor)) return fixtureCategoryItems();
+    if (place === "piece") return [...STAIR_PIECE_ITEMS];
+    const refs = referenceItems(source, tokens, anchor, offset);
+    if (refs !== null) return refs;
+  }
 
   const items: CompletionItem[] = [];
   if (isIdentTok(tokens[anchor - 1], "schedule")) {
@@ -861,13 +885,18 @@ export function signatureHelp(
   const a = analyze(source, registry);
   if (!a) return null;
   // Walk tokens before the cursor, tracking open calls and the active argument.
-  const stack: { callee?: string; commas: number }[] = [];
+  // A comma inside an array (`lists` open) parts its items, not the arguments.
+  const stack: { callee?: string; commas: number; lists: number }[] = [];
   let prev: Token | undefined;
   for (const t of a.tokens) {
     if (t.start >= offset) break;
-    if (t.type === "lparen") stack.push({ callee: prev && prev.type === "ident" ? prev.value : undefined, commas: 0 });
+    const top = stack[stack.length - 1];
+    if (t.type === "lparen")
+      stack.push({ callee: prev && prev.type === "ident" ? prev.value : undefined, commas: 0, lists: 0 });
     else if (t.type === "rparen") stack.pop();
-    else if (t.type === "comma" && stack.length) stack[stack.length - 1]!.commas++;
+    else if (top && t.type === "lbracket") top.lists++;
+    else if (top && t.type === "rbracket") top.lists--;
+    else if (top && t.type === "comma" && top.lists === 0) top.commas++;
     if (t.type !== "eof") prev = t;
   }
   const top = stack[stack.length - 1];

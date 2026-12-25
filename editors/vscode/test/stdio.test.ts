@@ -30,6 +30,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   CompletionRequest,
+  DidCloseTextDocumentNotification,
   DidChangeConfigurationNotification,
   DidOpenTextDocumentNotification,
   ExitNotification,
@@ -167,6 +168,13 @@ describe("LSP server bundle — stdio round trip", () => {
       ]);
       expect(hover).not.toBeNull();
       expect(JSON.stringify(hover)).toContain("room");
+
+      // 4b. closing the document clears its problems (RM9.561).
+      const cleared = new Promise<PublishDiagnosticsParams>((resolve) => {
+        connection.onNotification(PublishDiagnosticsNotification.type, resolve);
+      });
+      connection.sendNotification(DidCloseTextDocumentNotification.type, { textDocument: { uri: DOC_URI } });
+      expect(await Promise.race([cleared, died])).toEqual({ uri: DOC_URI, diagnostics: [] });
 
       // 5. an orderly shutdown — the process must end on its own.
       await Promise.race([connection.sendRequest(ShutdownRequest.type, undefined), died]);

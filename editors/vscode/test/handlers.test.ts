@@ -252,6 +252,23 @@ describe("completion", () => {
     expect(items.find((i) => i.label === "room")?.kind).toBe(CompletionItemKind.Class);
   });
 
+  it("an accepted item replaces the whole dotted name typed (RM9.561)", () => {
+    const stair = "stair id=s1 at (0,0) size 1000x3000 dir up\n  landing at (0,0) size 1000x1000";
+    const src = `plan "X" {\n  ${stair}\n  door id=d at (0,0) width 900 on s1.l\n}`;
+    const caret = pos(src, src.indexOf("on s1.l") + "on s1.l".length);
+    const items = h.completion(src, caret);
+    // The editor's own word ends at the dot: with no range it wrote `on s1.s1.landing`.
+    expect(items.map((i) => i.textEdit)).toEqual([
+      { range: { start: { line: caret.line, character: caret.character - 4 }, end: caret }, newText: "s1.landing" },
+    ]);
+  });
+
+  it("nothing in a comment or a label's own words, though a space asks for it (RM9.561)", () => {
+    const src = 'plan "X" {\n  # a room \n  room at (0,0) size 3000x3000 label "the \n}';
+    expect(h.completion(src, atText(src, "# a room ", "# a room ".length))).toEqual([]);
+    expect(h.completion(src, atText(src, '"the ', '"the '.length))).toEqual([]);
+  });
+
   // G.7 — the core's category-slot completion, seen through the adapter. Both directions are
   // asserted on the SAME source and the SAME handler, because the failure this guards against
   // is the whole vocabulary being offered everywhere, which a presence-only case would pass.

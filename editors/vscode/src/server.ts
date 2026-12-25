@@ -59,6 +59,8 @@ connection.onInitialize((params): InitializeResult => {
 
 async function publish(doc: TextDocument): Promise<void> {
   const h = await getHandlers();
+  // Closed while the core was loading: its problems are already cleared.
+  if (!documents.get(doc.uri)) return;
   connection.sendDiagnostics({
     uri: doc.uri,
     diagnostics: h.diagnostics(doc.getText(), doc.uri, { lint: lintEnabled }),
@@ -67,6 +69,11 @@ async function publish(doc: TextDocument): Promise<void> {
 
 documents.onDidChangeContent((e) => {
   void publish(e.document);
+});
+
+// Problems belong to an open document: the client keeps what was last published until told otherwise.
+documents.onDidClose((e) => {
+  connection.sendDiagnostics({ uri: e.document.uri, diagnostics: [] });
 });
 
 connection.onDidChangeConfiguration((change) => {
