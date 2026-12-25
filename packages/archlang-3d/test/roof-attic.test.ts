@@ -70,8 +70,15 @@ describe("the assumed slab stays over walls keeping storey height", () => {
     ]);
   });
 
-  it("the same strip over a room keeps the two 200 mm wall bands", () => {
-    expect(areas(flat(storeyHouse(strip)))).toEqual([10200 * 6200 - 2000 * 5800]);
+  it("the same strip over a room keeps the wall bands only as far as its slopes stay in the slab", () => {
+    // The slopes come up through the slab's top 150 / tan 30° = 259.8 mm in from either eave. Past that a band of
+    // slab on the wall would stand in them (card RM9.574; before, the two 200 mm bands went right across, and the
+    // slab was one piece of 10200 × 6200 - 2000 × 5800).
+    const lips = 2 * 200 * (150 / Math.tan(Math.PI / 6));
+    const [left, right, ...more] = areas(flat(storeyHouse(strip)));
+    expect(more).toEqual([]);
+    expect(left).toBeCloseTo(3100 * 6200 + lips, -2);
+    expect(right).toBeCloseTo(5100 * 6200 + lips, -2);
   });
 
   it("two holes touching at a corner leave a closed slab", () => {
@@ -83,7 +90,13 @@ describe("the assumed slab stays over walls keeping storey height", () => {
   });
 
   it("ledgers the whole omitted footprint when the default roof cut fails", () => {
-    const fault = vi.spyOn(slab, "cutUnder").mockReturnValueOnce(null);
+    // The cut of the whole outline, by its area: other cuts are made before it (card RM9.574).
+    const cut = slab.cutUnder;
+    const fault = vi
+      .spyOn(slab, "cutUnder")
+      .mockImplementation((poly, region, mode) =>
+        mode === "roof" && slab.planArea([poly]) === 10200 * 6200 * 1e6 ? null : cut(poly, region, mode),
+      );
     try {
       const { mesh } = built(storeyHouse(inset));
       expect(mesh.nodes.some((n) => n.key === "L1/roof:roof")).toBe(false);

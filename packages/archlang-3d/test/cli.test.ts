@@ -33,6 +33,35 @@ async function cli(argv: string[]): Promise<{ code: number; out: string; err: st
   }
 }
 
+describe("archlang3d build --json", () => {
+  it("counts the ground surfaces and the fences of each storey (card RM8.3b)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "a3d-counts-"));
+    try {
+      const file = join(dir, "yard.arch");
+      writeFileSync(
+        file,
+        `plan "Yard" { units mm
+          wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+          room id=r at (0,0) size 4000x3000
+          outdoor id=l lawn at (5000,0) size 3000x3000
+          outdoor id=p paving at (5000,4000) size 3000x1000
+          fence id=f picket { (5000,0) (8000,0) }
+          site { terrain {
+            tri (-1000,-1000,-300) (9000,-1000,-300) (9000,6000,-400)
+            tri (-1000,-1000,-300) (9000,6000,-400) (-1000,6000,-400) } } }`,
+      );
+      const r = await cli(["build", file, "--json", "-f", "scene3d", "-o", join(dir, "yard.json")]);
+      expect(r.code, r.err).toBe(0);
+      expect(JSON.parse(r.out).scene.levels.map((l: { counts: object }) => l.counts)).toEqual([
+        // The bare ground of the terrain is no surface the plan writes.
+        { wall: 1, floor: 1, door: 0, window: 0, furniture: 0, column: 0, stair: 0, outdoor: 2, fence: 1 },
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("archlang3d manifest", () => {
   it("has the core manifest's shape plus a d3 block", async () => {
     const r = await cli(["manifest", "--json"]);

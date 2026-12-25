@@ -50,7 +50,11 @@ export { MCP_PAYLOAD_CAP_CHARS } from "@chanmeng666/archlang/share";
 export const RATE_PERIOD_SECONDS = 60;
 /** Accepted `/mcp` JSON-RPC messages per address per period. */
 export const MCP_PER_PERIOD = 600;
-/** `/svg/` cache MISSES per address per period (a hit compiles nothing and is not counted). */
+/**
+ * `/svg/` and `/dxf/` cache MISSES per address per period, counted together (a hit compiles nothing
+ * and is not counted). A `/dxf/` miss is a `/svg/` miss plus the DXF serializer, so the two share
+ * one binding (`RATE_SVG`) and one bucket.
+ */
 export const SVG_PER_PERIOD = 3000;
 /**
  * `POST /check` requests per address per period: one lint each, the same work as a `/mcp` `lint`

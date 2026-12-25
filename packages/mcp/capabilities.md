@@ -58,7 +58,7 @@ Each `lint` warning code has one, declared by its rule; `explain` returns it as 
 ## Export formats
 
 - `svg`: no dependency
-- `dxf`: CLI, library (`toDxf()`) or playground download, no dependency
+- `dxf`: CLI, library (`toDxf()`), playground download, or a hosted download URL (the hosted server's `link` returns it as `dxf.url`; the npm server's does not), no dependency
 - `txt`: no dependency
 - `json`: no dependency
 - `pdf`: vector PDF from the CLI or Node.js library (`toPdf()`) needs the optional `pdfkit`. The playground download is the same vector PDF, made in the browser; a plan with text its one font lacks (CJK) is saved there as a picture.

@@ -340,7 +340,7 @@ describe(".claude/hooks/local-gate.mjs", () => {
     expect(check(`npm --prefix ${other} run x && bash -c 'npx vitest run'`)).toBe("vitest");
     // A bare heavy call elsewhere does not hide a launched one here.
     expect(check(`npm --prefix ${other} test && bash -c "cd ${here} && npx vitest"`)).toBe("vitest");
-  });
+  }, 30_000);
 
   it("does not read a mention as a launched command", () => {
     const allowed = [

@@ -2230,6 +2230,12 @@ needs no dependency and no storage, and costs the model a short URL instead of 7
   additive, every document updated in the same PR, the shim version through `release:pin` at release).
   **Depends on** HX.4 step (a) only for the documents. **Size:** M.
 
+**Built 2026-12-25 (RM9.39), not merged yet.** `GET /dxf/<payload>` and `/dxf/L<level>/<payload>` on the
+hosted server, and `dxf.url` in the hosted `link` result. The choices for open points A to D and the
+measurements are in `docs/plans/hosted-export.md` § 2.1 and § 3.1. Open after the build: the platform's
+CPU reading, the hosts check (points E and F), `skills/archlang-export/SKILL.md` with its generated copies,
+and whether `toDxf`'s second wall-joining pass is charged to the drawing meter (§ 3.1).
+
 ### HX.2 · A vector PDF for a hosted-only user waits on `pdfkit` in a Worker — `deferred`
 
 **Observed.** `toPdf(scene)` (`src/export/pdf.ts`) needs the optional `pdfkit` (`import("pdfkit")`) and
@@ -2255,6 +2261,15 @@ box, or p95 CPU exceeds 1,000 ms for any example or 2,500 ms for the 60 KB plan,
 grows by more than 1 MiB (the repository states a platform limit of 10 MiB compressed, ADR 0034; the hosted
 Worker was 1,024 KiB gzip on 2026-11-30). If it passes, the next step is a `/pdf/` route like HX.1's, as its
 own card. (The playground's PDF is vector since RM4.2, U.18.) **Size:** S for the test, M for a route.
+
+**Test run 2026-12-25 (RM9.40): it passes, no stop condition holds** (`docs/plans/hosted-export.md` § 6.1).
+A scratch Worker under `wrangler dev --local` answered a valid PDF for all five plans. Its inflated objects
+equal the CLI's and its bytes do not (the browser build deflates with `fflate`). Wall time on the test
+machine: largest example p95 87 ms, 60 KB plan p95 432 ms; platform CPU time was not measured. Growth with
+the font inlined: +530,700 bytes gzip. A route still needs three things the test patched by hand: a way to
+give the core the font as bytes (`src/backends/font.ts` reads `node:fs`), a fix for the browser build's
+top-level `new URL(…, import.meta.url)`, and a registered Helvetica. Nothing was added to the product, and
+PDF stays CLI and playground only until a route is carded and ships.
 
 ### HX.3 · Copy a reference to an element from a rendered plan — `parked`
 

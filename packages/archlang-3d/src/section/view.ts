@@ -141,11 +141,11 @@ function viewLedger(
 
 /** The plan with its pitched roofs and the walls up to them (`CollectedMesh.sloped`), as `sectionView` reads one. */
 export const withRoofs = (of: CollectedMesh): CollectedMesh | undefined =>
-  of.sloped && { mesh: of.mesh, ...of.sloped, roofStops: [], sloped: of.sloped };
+  of.sloped && { mesh: of.mesh, ...of.sloped, roofStops: [], sloped: of.sloped, down: of.down };
 
 /** The same with what is built round those roofs (`CollectedMesh.detailed`); `undefined` where nothing is. */
 export const withDetails = (of: CollectedMesh): CollectedMesh | undefined =>
-  of.detailed && { mesh: of.mesh, ...of.detailed, roofStops: [], sloped: of.detailed };
+  of.detailed && { mesh: of.mesh, ...of.detailed, roofStops: [], sloped: of.detailed, down: of.down };
 
 /** The part of a roof that is none of its planes a solid is of (`Solid.whole`): a dormer's side or a roof window. */
 const isDetail = (s: { key: string; whole?: string }): boolean => s.whole !== undefined && s.whole !== s.key;

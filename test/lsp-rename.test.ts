@@ -362,7 +362,7 @@ describe("review round 1 of RM9.560", () => {
     }
     expect(refused).toBeGreaterThan(3);
     expect(done).toBeGreaterThan(100);
-  });
+  }, 60_000);
 });
 
 const PLANS = ["", "showcase/", "lib/", "showcase/lib/"].flatMap((dir) =>

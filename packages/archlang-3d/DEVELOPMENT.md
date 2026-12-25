@@ -58,7 +58,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `steps.ts`: the plan of an `outdoor` surface's `steps`, tread by tread. Their height (`Outdoor.steps.drop`) comes
   from the core's `describe()` (`stepsFacts` in the adapter, asked only for a plan that writes the clause).
 - `src/curves.ts`: arcs to a chord tolerance (default 2 mm).
-- `src/mesh/`: Mesh3D — slab (rooms ∪ wall outline less voids, `slab.ts`; as thick as the storey's
+- `src/mesh/`: Mesh3D — slab (rooms ∪ wall outline less voids, `slab.ts`, and what of an `outdoor` surface lies over
+  a room of the storey right below, `slab-outdoor.ts`, up to the faces of a wall that goes on past it; as thick as the storey's
   `level … slab`, `Level.slab`, else 200 mm ledgered `slab-default-200`), floors, columns, walls
   (body + sill + lintel per opening, meeting vertex to vertex; cut along the edge of the slab above,
   `cutUnder`, so the part under it stops at its underside; `plan-index.ts` spares it the points and edges
@@ -66,7 +67,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   ghosts (`wall:<id>:demolish`), closed door leaves (a `glazed_sliding` leaf as glass in a frame,
   `door:<id>:glass`/`:frame`; under `--doors plan` a sliding, barn or pocket door's leaves stand at
   its `open`, `door-slide.ts`), window frame and glass kept inside the cut,
-  the openings' trim (`openings.ts`: a doorway's lining and casing, a window's reveal, exterior
+  the openings' trim (`openings.ts`: a doorway's lining and casing, but at no end of a wall-high opening where its wall has no piece left or another wall crosses it, a window's reveal, exterior
   sill and interior board, each a part of the opening's node, sized off the host's thickness),
   T0 parametric furniture (`t0.ts`: parts over a box, ellipse, superellipse, rounded or profiled section,
   extruded up or sideways, or lofted through a dome's rings, each in a material slot; the twelve laneway families there, the
@@ -104,16 +105,32 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   roof's declared planes go with it, `Level.carried[].planes`). The top storey
   gets a flat slab on its wall footprint if it has no roof over it. That footprint is the walls' outer ring, filled, so
   `openAir` (`mesh/open-air.ts`, card RM9.547) first takes out the yards and gardens in it, and the walls that run along
-  no roofed area. A plan with nothing open keeps the footprint as it is, corner for corner, and so does one that writes
-  a roof on any storey. The `roof-default-footprint` row says which (`WHOLE_ROOF`, `OPENED_ROOF`), and the drawings read
-  both. Past its `SlabCuts` the whole footprint stays (`roof-open-to-sky-unresolved`). When at least one roof has planes and
-  all roof outlines together cover less than half the footprint, `defaultRoof` keeps that slab
-  outside the planes and above walls that retain storey height. It subtracts the bands of those
-  walls from each plane before cutting the footprint, so a porch lapping just the wall leaves the
-  slab intact. When they cover half or more, `besidePlanes` (`mesh/roof-beside.ts`, card RM9.471) still gives each
-  room covered less than half (`ROOF_COVERS`) that slab outside the roofs, a terrace drawn as a `room` included, and
-  `besideOpen` lays it on the stretches of wall along those rooms, never on a wall that just ends there. Past its
-  `SlabCuts`, or where a cut does not resolve, `roof-beside-rooms-unresolved` says so. `openFloor` then records the floor beside those
+  no roofed area; `voidsToSky` (same file, card RM9.578) then follows each `void` of the top storey down through the
+  storeys below, reading each with `openAir` on an allowance of its own, and takes out what ends on a face open to the
+  sky for certain (a yard `openAir` opens there, or an `outdoor` surface outside that storey's outline); a stair that
+  climbs, a room and whatever that storey's roof would cover are indoors, and what ends on nothing drawn keeps the roof
+  (`roof-over-void-not-told-open`). It is asked only where no roof is over the top storey, and of the storeys as the plan
+  writes them, a garden's walls in their outline (RM9.557 lays the slab without those). A plan with nothing open keeps the footprint as it is, corner for corner, but for a closed ring of
+  walls inside the house, whose own ring in `Level.footprint` is left out (`outlineOf`, card RM9.574). The
+  `roof-default-footprint` row says which (`WHOLE_ROOF`, `OPENED_ROOF`), and the drawings read
+  both. Past its `SlabCuts` the whole footprint stays (`roof-open-to-sky-unresolved`). `flatRoofPlan` holds the rule
+  for a storey with planes of its own over a part of it (card RM9.574). It asks, as before, what share of the walls'
+  whole outline the roofs cover. Under half, `defaultRoof` keeps the slab on that outline less what `openAir` finds
+  open, outside the planes and above walls that retain storey height; the `roof-open-to-sky` and `roof-over-no-room`
+  rows are said as with no roof written. It subtracts the bands of those walls from what of each plane stays under
+  the slab's top (`pastSlab`, `mesh/roof-beside.ts`) before cutting the footprint, so a porch lapping just the wall
+  leaves the slab intact; where a plane of the storey's own comes up through that top no band is left
+  (`roof-default-bands-unresolved` past the allowance: the bands stay). At half or more,
+  `besidePlanes` (`mesh/roof-beside.ts`, card RM9.471) still gives each
+  room covered less than half (`ROOF_COVERS`) that slab outside the roofs, a terrace drawn as a `room` included. A
+  room covered half or more gets none: `roof-room-part-open` gives what of it is left open, and `roof-default-rooms`
+  names the three kinds of room.
+  `besideOpen` lays it on the stretches of wall along those rooms, never on a wall that just ends there. Where the
+  share is under half of the whole outline but not of the outline less what is open (a large walled garden),
+  `besidePlanes` is asked for every room not covered whole, so the house keeps what it had. In all three the slab's
+  height is read without the walls out in the open (`FlatRoofPlan.out`). Under a roof
+  carried up from below the outline stays whole and every band stays. Past its
+  `SlabCuts`, or where a cut does not resolve, `roof-beside-rooms-unresolved` says so (for the footprint as a whole, `roof-cover-unresolved`). `openFloor` then records the floor beside those
   rooms that no roof, slab or `room` has (`roof-beside-gap-open`), on an allowance of its own. Elsewhere rooms, walls following the slope and walls with a written height get no assumed slab
   under a plane. The slab lies at the storey height, or at the tallest wall where every wall but a chimney is lower
   (`assumedHeight`, `flat-roof.ts`). For a flat roof the plan writes, `flatHeight` decides. One with a written
@@ -161,6 +178,13 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   On a declared ground (`site-ground.ts`): which surfaces, fence stretches, posts and furniture of a storey
   at the ground stand on it, by kind, storey and place; what is dug below it (`Mesh3D.ground`, the hole in
   the viewer's plane); and the gap under a slab, which the elevations read too (`hanging`).
+  A wall that runs round no room (`scene3d/free-walls.ts`, the one test for it) goes to that ground whole, with its
+  openings and what hangs on it, or keeps its top on what it carries (`loadsOver`), and is left out of the slab's
+  outline (`wall-on-ground.ts`; `Level.house`, read through `slabOutline`, since a terrain the mesh cannot build leaves
+  the slab whole: `Mesh3D.wholeSlabs`).
+  `laidOut` (`mesh/build.ts`) lays every wall before anything is built, with its `height` over the storey's floor as
+  every other height there; what fills a joint in the house's wall is moved into that wall. A lawn
+  and the other surfaces that are ground themselves stop at the walls of their storey's rooms (`over-rooms.ts`).
   On a terrain (`terrain.ts`): the surfaces cut along the triangles, the bare ground less the building and the
   surfaces, each node's pieces joined into one shell (`drape`) so no line shows along a fold; every cut is
   charged to a `SlabCuts` of its own first, and so is what each fence asks of the triangles (`fenceReads`).
@@ -318,8 +342,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   by default, anti-aliases the generated posters and videos: each frame is the mean of k × k
   sub-pixel renders).
 - `src/glb/write.ts`: the GLB (M1b), written with glTF-Transform from the same Mesh3D: a
-  `level:L<n>` node per storey, under it one node per Mesh3D node named `<kind>:<id>[:<part>]`, its
-  facts in `extras.archlang`; deterministic bytes.
+  `level:L<n>` node per storey, under it one node per Mesh3D node named `<kind>:<id>[:<part>]`
+  (`nameOf` writes the id's `:`, `/`, `%` and spaces percent-encoded; `extras.archlang.id` has it as it is), its facts in `extras.archlang`; deterministic bytes.
 - `src/check/verify.ts`: V-SCH-01, V-GEO-02, V-GLTF-01 (Khronos glTF-Validator, 0 errors and 0
   warnings) and V-GLTF-02 (the GLB's nodes are the Mesh3D's, named per plan §3.6).
 - A host page's calls (card RM9.14) are the README's "In a page": `mountReplay`'s `onContextLost` /

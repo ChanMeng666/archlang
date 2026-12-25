@@ -119,6 +119,7 @@ export class SlabCuts {
     region: readonly Polygon[],
     mode: "slab" | "roof" = "slab",
     samples?: readonly Pt[],
+    arcsOf: "own" | "region" = "own",
   ): SlabSplit | null {
     if (samples && samples !== this.arcIndex?.samples) {
       if (!this.charge(samples.length)) return null;
@@ -136,6 +137,6 @@ export class SlabCuts {
     const count = crossingCount(poly, near.polys, most, (pairs) => this.charge(PAIR_WORK * pairs));
     const stretches = edges + 2 * count;
     if (!this.charge(stretches * (edges + Math.ceil(Math.sqrt(stretches))))) return null;
-    return cutUnder(poly, near.polys, mode, this.curveTolMm, samples && this.arcIndex?.points);
+    return cutUnder(poly, near.polys, mode, this.curveTolMm, samples && this.arcIndex?.points, arcsOf);
   }
 }
