@@ -1,4 +1,4 @@
-/** .github/workflows/main-red.yml's script, run over a fake GitHub: which green runs close the main-red issue (card TR26). */
+/** .github/workflows/main-red.yml's script, run over a fake GitHub: which runs open and close the main-red issue (card TR26). */
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -24,44 +24,89 @@ type Run = { status: string; conclusion: string | null };
 const red: Run = { status: "completed", conclusion: "failure" };
 const green: Run = { status: "completed", conclusion: "success" };
 
-/** The alarm for green run 9 while an issue lists run 1; returns whether it closed the issue. */
-async function closes(o: {
+interface Scene {
+  /** Run 9, the one that just completed: its conclusion, and what its records step did. */
+  conclusion?: string;
   step?: string;
-  lists?: number;
+  /** The run the open issue's body names; `null` when no issue is open. */
+  lists?: number | null;
   comments?: Array<{ user: { login: string }; body: string }>;
+  /** The runs that can be read one by one; any other read fails. */
   runs?: Record<number, Run>;
-}): Promise<boolean> {
-  const { step, lists = 1, comments = [], runs = {} } = o;
-  const issue = { number: 5, user: BOT, body: `<!-- archlang-main-red -->\n- aaaaaaaa "x": ${url(lists)}` };
-  let closed = false;
-  const jobs = [
-    { name: "Node 18" },
-    { name: "Node 22", steps: step ? [{ name: "Is before's push run still green?", conclusion: step }] : [] },
-  ];
+  /** The green push runs, by run number, and what the records step of each did; `null`: the list fails. */
+  greens?: Record<number, string> | null;
+}
+
+/** Run the alarm once; a run's number is its id. Returns what it did to the issue. */
+async function alarm(o: Scene): Promise<"closed" | "opened" | "commented" | "nothing"> {
+  const { conclusion = "success", step, lists = 1, comments = [], runs = {}, greens = {} } = o;
+  const issue = { number: 5, user: BOT, body: `<!-- archlang-main-red -->\n- aaaaaaaa "x": ${url(lists ?? 0)}` };
+  let did: Awaited<ReturnType<typeof alarm>> = "nothing";
+  const stepOf = (id: number) => (id === 9 ? step : greens?.[id]);
   const rest = {
     issues: {
-      listForRepo: () => [issue],
+      listForRepo: () => (lists === null ? [] : [issue]),
       listComments: () => comments,
-      createComment: async () => {},
-      update: async (u: { state: string }) => {
-        closed = u.state === "closed";
+      createLabel: async () => {},
+      addLabels: async () => {},
+      createComment: async () => {
+        if (did === "nothing") did = "commented";
+      },
+      create: async () => {
+        did = "opened";
+        return { data: { number: 6 } };
+      },
+      update: async () => {
+        did = "closed";
       },
     },
     actions: {
-      listJobsForWorkflowRun: () => jobs,
+      listJobsForWorkflowRun: ({ run_id }: { run_id: number }) => {
+        const c = stepOf(run_id);
+        return [
+          { name: "Node 18" },
+          { name: "Node 22", steps: c ? [{ name: "Is before's push run still green?", conclusion: c }] : [] },
+        ];
+      },
       getWorkflowRun: async ({ run_id }: { run_id: number }) => {
         const run = runs[run_id];
-        if (!run) throw new Error(`run ${run_id} was not expected to be read`);
-        return { data: { head_sha: "a".repeat(40), ...run } };
+        if (!run) throw new Error("HTTP 502");
+        return { data: { id: run_id, run_number: run_id, head_sha: "a".repeat(40), ...run } };
+      },
+      listWorkflowRuns: async () => {
+        if (greens === null) throw new Error("HTTP 502");
+        return { data: { workflow_runs: Object.keys(greens).map((n) => ({ id: Number(n), run_number: Number(n) })) } };
       },
     },
   };
-  const github = { rest, paginate: async (list: () => unknown[]) => list() };
-  const wr = { id: 9, head_sha: "b".repeat(40), conclusion: "success", html_url: url(9) };
+  const github = { rest, paginate: async (list: (args: unknown) => unknown[], args: unknown) => list(args) };
+  const wr = { id: 9, run_number: 9, head_sha: "b".repeat(40), conclusion, html_url: url(9) };
   const context = { repo: { owner: "owner", repo: "repo" }, payload: { workflow_run: wr } };
-  await new AsyncFunction("github", "context", "core", SCRIPT)(github, context, { info: () => {} });
-  return closed;
+  const core = { info: () => {}, warning: () => {} };
+  await new AsyncFunction("github", "context", "core", SCRIPT)(github, context, core);
+  return did;
 }
+const closes = async (o: Scene) => (await alarm(o)) === "closed";
+
+describe("main-red.yml: a red run", () => {
+  const failed = (o: Scene) => alarm({ conclusion: "failure", step: CODE, lists: null, ...o });
+
+  it("opens the issue, or comments on the open one", async () => {
+    expect(await failed({})).toBe("opened");
+    expect(await failed({ lists: 1 })).toBe("commented");
+  });
+
+  it("does neither once a newer code run is green: it would stay open until the next code push", async () => {
+    expect(await failed({ greens: { 10: CODE } })).toBe("nothing");
+    expect(await failed({ greens: { 10: CODE }, lists: 1 })).toBe("nothing");
+  });
+
+  it("opens it still when the green run is older, or a records run, or the list cannot be read", async () => {
+    expect(await failed({ greens: { 8: CODE } })).toBe("opened");
+    expect(await failed({ greens: { 10: RECORDS } })).toBe("opened");
+    expect(await failed({ greens: null })).toBe("opened");
+  });
+});
 
 describe("main-red.yml: a green run closes the issue", () => {
   it("a code push's run does, whatever the issue lists", async () => {
@@ -86,6 +131,15 @@ describe("main-red.yml: a green run closes the issue", () => {
     const runs = { 1: green, 2: red };
     expect(await closes({ step: RECORDS, comments: comment(BOT.login), runs })).toBe(false);
     expect(await closes({ step: RECORDS, comments: comment("someone"), runs })).toBe(true);
+  });
+
+  it("a records run does once a newer code run than the listed red one is green", async () => {
+    expect(await closes({ step: RECORDS, runs: { 1: red }, greens: { 2: CODE } })).toBe(true);
+    expect(await closes({ step: RECORDS, runs: { 1: red }, greens: { 2: RECORDS } })).toBe(false);
+  });
+
+  it("a listed run that cannot be read leaves the issue open, without failing the alarm", async () => {
+    expect(await closes({ step: RECORDS })).toBe(false);
   });
 
   it("a run whose records step cannot be found is read as a records run", async () => {

@@ -107,14 +107,15 @@ job map is `ci.yml` itself: its header and each job's comment.
   the `apt-debs` restore and save steps (`.github/actions/apt-debs`; `apt-cache-warm.yml` keeps them warm
   on `main`). To reset a set (the only remedy for a corrupt deb):
   `gh cache list --key apt-debs-<set>- --json key -q '.[].key' | xargs -n1 gh cache delete`.
-- Other workflows: `codeql.yml` (gating; its `prune-overlay-cache` job keeps the newest two overlay
+- Others: `codeql.yml` (gating; `prune-overlay-cache` keeps the newest two overlay
   caches); `nightly.yml` (prod smoke, audit, gitleaks over full history, `full-matrix`, report-only
   coverage and mutants, advisory `digest:engines` and `community-canary`, the `@prod` e2e subset,
-  and `report`, the pinned issue's single writer); `deploy.yml` (both sites after a green push run, the docs site only once npm has
-  the core version); `main-red.yml` (a red run on `main` → one pinned issue, closed by a green one); `new-guards.yml`
+  and `report`, the pinned issue's single writer); `deploy.yml` (both sites after a green push run, docs only once npm has
+  the core version); `main-red.yml` (red on `main` → one pinned issue, closed by a green one, but a records run
+  leaves another commit's red open); `new-guards.yml`
   (a read-only guard new to `main` runs on every open PR and comments if red); `release.yml` (a `v*`
-  tag); `publish-openvsx.yml` (the same tag; a dispatch on it retries). The `eval-*.yml` workflows are manual
-  and owner-only; never dispatch `eval-l2.yml`.
+  tag); `publish-openvsx.yml` (same tag; a dispatch on it retries). `eval-*.yml` are manual,
+  owner-only; never dispatch `eval-l2.yml`.
 
 ### Merging a PR
 
