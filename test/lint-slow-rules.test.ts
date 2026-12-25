@@ -95,8 +95,8 @@ describe("W_WALL_END_SHORT looks only at the walls ahead of an end", () => {
         .join("|"),
       mm: Number(/ends (\d+) mm short/.exec(d.message)![1]),
       onto:
-        /short of an? .*?wall (.*), as drawn/.exec(d.message)?.[1] ??
-        /short of a partition (.*), as drawn/.exec(d.message)![1]!,
+        /short of an? .*?wall (.*), counting each/.exec(d.message)?.[1] ??
+        /short of a partition (.*), counting each/.exec(d.message)![1]!,
     }));
 
   it("names the first wall of the storey where two are entered at one step", () => {

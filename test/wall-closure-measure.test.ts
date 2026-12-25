@@ -49,7 +49,7 @@ suite("wall closure, measured (G5, issue #346)", () => {
     expect(codes(src)).toEqual(["W_WALL_END_SHORT"]);
     const [d] = lint(src);
     expect(d?.message).toBe(
-      "A partition on the line x 4000 ends 80 mm short of an exterior wall on the line y 0, as drawn. The two do not meet, so the plan shows a slit of 80 mm between them and the walls do not close.",
+      "A partition on the line x 4000 ends 80 mm short of an exterior wall on the line y 0, counting each loose wall end as running on half its own thickness past its last point. The two do not meet, so the walls do not close.",
     );
     // The sheet: the partition is drawn to its last point, y 230 (its cap would stand at y 180, 80 mm from the
     // shell's inner face at y 100, which is what the message gives).
