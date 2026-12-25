@@ -360,7 +360,9 @@ suite("W_DOORWAY_BLOCKED on a leaf-less opening (PS2.11e)", () => {
     expect(ds[0]!.message).toBe(
       'The opening between "Study" and "Entry" is blocked — the approach needs 300 mm clear on each side but "desk" leaves 50 mm (250 mm short).',
     );
-    expect(ds[0]!.hints![2]).toContain("Or move the opening along its wall");
+    // RM9.553: a desk cut by 250 mm of its 800 would be no desk, so no line offers to shrink it.
+    expect(ds[0]!.hints![1]).toContain("Or move the opening along its wall");
+    expect(ds[0]!.hints!.join(" ")).not.toContain("shrink");
   });
 
   it("an authored piece id is the hint's handle", () => {

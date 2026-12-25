@@ -46,10 +46,6 @@ import { voidPieces } from "../elements/void.js";
 import type { AuthoringStage } from "../stages.js";
 import { type LintWork, newLintWork } from "./work.js";
 
-/** The source statement that drew `d`, as a key: its file and its span. `undefined` for a door with no span. */
-export const doorStatement = (d: Pick<RDoor, "span" | "_file">): string | undefined =>
-  d.span && `${d._file ?? ""}|${d.span.start}|${d.span.end}`;
-
 /**
  * What one storey's rules need to know about the BUILDING around it. A
  * single-storey plan has none of this, and the defaults below are exactly "no vertical
@@ -139,6 +135,12 @@ export interface BuildingContext {
    * storey). Absent on a single-storey plan; an id with no other stop has no entry.
    */
   shaftNeighbours?: ReadonlyMap<string, ShaftNeighbours>;
+  /** What is left of the grids that say which furniture pinches a walk (`MAX_PINCH_MEASURES`, `./work.ts`), where
+   *  it is not the run's own count: a verification pass is given none (`ownBudget`, `./defining.ts`). */
+  pinchMeasures?: { left: number };
+  /** Another storey of the plan and what its rules read it with, by level: what a stair redrawn on every storey
+   *  is checked against (`stair-redraw.ts`). Absent on a single-storey plan. */
+  storeyAt?: (level: number) => { ir: ResolvedPlan; building: BuildingContext } | undefined;
   /** The storeys a person can reach from outside, shafts counted: `verticalReach`'s `reachable`,
    *  what `describe().vertical.reachable_levels` lists. Absent on a single-storey plan. */
   reachableLevels?: ReadonlySet<number>;
@@ -172,9 +174,9 @@ export interface BuildingContext {
   /** The resolved storeys up to and with THIS one, lowest first, where one below it has a standing roof with planes:
    *  what {@link roofs} cannot carry up is found here (`opening-head-slope`). Absent otherwise. */
   underRoofs?: readonly ResolvedPlan[];
-  /** The door statements ({@link doorStatement}) that draw a door on two storeys or more: a rule reads one storey,
-   *  so it cannot say what an edit to one does on the others. Absent when there is none. */
-  sharedDoors?: ReadonlySet<string>;
+  /** The door statements (`doorStatement`, `./door-statements.ts`) that draw a door on two storeys or more, each with
+   *  those storeys: an edit to one changes them all. Set by `lint()` alone; absent when there is none. */
+  sharedDoors?: ReadonlyMap<string, readonly number[]>;
   /** What the author wrote for THIS storey: its `level` block's statements and the plan's shared ones.
    *  Absent on a single-storey plan and in a context built without the source's tree; a fix that has to
    *  know what else a statement feeds is then not offered. */
@@ -221,9 +223,12 @@ export interface RoofsAbove {
    * those under one of these roofs, by the stop drawn here, each with the clear height over it
    * (`src/analyze/stair-headroom.ts`). Read once per arrivals table: the same table again returns that reading, a
    * budget reached included, and another table is read afresh. Each reading has a step meter of its own; `"budget"`
-   * past it.
+   * past it. `redrawn` reads them under other voids of the storey, out of steps of its own.
    */
-  stairs: (arrivals: readonly StairArrival[]) => ReadonlyMap<RStair, StairRoofRead> | StepStop;
+  stairs: (
+    arrivals: readonly StairArrival[],
+    redrawn?: { voids: readonly RVoid[]; steps: PlanSteps },
+  ) => ReadonlyMap<RStair, StairRoofRead> | StepStop;
 }
 
 export const NO_BUILDING: BuildingContext = {

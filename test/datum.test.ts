@@ -315,8 +315,9 @@ suite("datum — the three refusals, each beside the plan that does not raise it
     expect(codes(above)).toContain("E_SILL_ABOVE_HEAD");
     expect(codes(plan(`${BOX}\n  window on w1 at 50% width 1200 sill 2099 head 2100`))).toEqual([]);
     // …and the fix drops the sill, restoring the default.
-    const d = compile(above, { noCache: true }).diagnostics.find((x) => x.code === "E_SILL_ABOVE_HEAD");
-    expect(above.slice(d!.fixes![0]!.edits[0]!.span.start, d!.fixes![0]!.edits[0]!.span.end)).toBe("sill 2400");
+    // Two heights the wrong way round are exchanged instead (`test/hint-paste-wall-sill.test.ts`).
+    const d = compile(at, { noCache: true }).diagnostics.find((x) => x.code === "E_SILL_ABOVE_HEAD");
+    expect(at.slice(d!.fixes![0]!.edits[0]!.span.start, d!.fixes![0]!.edits[0]!.span.end)).toBe("sill 2100");
   });
 
   it("E_OPENING_ABOVE_WALL is measured against the HOST wall, not the storey", () => {

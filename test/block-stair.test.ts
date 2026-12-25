@@ -32,6 +32,7 @@ import type { RRoom, RStair } from "../src/ir.js";
 import { MAX_ELEMENTS } from "../src/ir.js";
 import { LINT_RULES } from "../src/lint.js";
 import { buildLintContext } from "../src/lint/context.js";
+import { roofsAbove } from "../src/lint/roofs-above.js";
 import { resolveRuleset } from "../src/lint/ruleset.js";
 import { lintStoreys } from "../src/lint/storeys.js";
 import { parse } from "../src/parser.js";
@@ -1303,7 +1304,8 @@ ${extra}
     expect(codes(src)).toEqual([]); // so that an empty answer is about the rule, not a broken plan
     const { ir, levels: stops } = resolvePlan(src);
     const rules = resolveRuleset();
-    return lintStoreys(ir!, stops, rules.tolMm).flatMap((st) => {
+    // With the roof reader, as `lint()` builds them: a stair's hint is read under the roof of the storey below too.
+    return lintStoreys(ir!, stops, rules.tolMm, { roofs: roofsAbove }).flatMap((st) => {
       let filed = false;
       const sink = (reason: string): void => {
         if (reason === "block-stair") filed = true;

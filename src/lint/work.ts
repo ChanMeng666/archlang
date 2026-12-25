@@ -16,6 +16,14 @@
  */
 export const MAX_ATTRIBUTION_MEASURES = 2;
 
+/**
+ * The nav grids one `lint()` run may build, all storeys together, to say which furniture stands where a walk
+ * is narrowest (RM9.553): two on a storey, one to find the place and one with those pieces out of it. Past it
+ * the hint names none and the rule files `hint-budget`. A verification pass of a quoted set gets none
+ * (`BuildingContext.pinchMeasures`). Beside {@link MAX_ATTRIBUTION_MEASURES}, so it never takes a door's measure.
+ */
+export const MAX_PINCH_MEASURES = 4;
+
 /** The counters, one field per measured kind of work; every field starts at 0. */
 export interface LintWork {
   /**

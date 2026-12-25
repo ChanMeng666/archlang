@@ -2,6 +2,7 @@
  * The narrowest place on the way across each room, for `lint()`.
  * Apart because the playground's compiler and describe chunks take whole files (`src/compile-path.ts`, `src/describe-path.ts`), and neither reads this.
  */
+import type { Point } from "../ast.js";
 import type { RRoom, RDoor, ROpening, RFurniture, RVoid, RWall } from "../ir.js";
 import type { RVertical } from "../vertical.js";
 import type { ArrivingRun } from "../vertical-links.js";
@@ -58,6 +59,9 @@ export function roomBottlenecks(
   openRuns: readonly AccessConnector[] = [],
   /** The rooms, by id, that the walk enters and never crosses ({@link NavGrid.deadEnd}). Append-only. */
   deadEnds?: ReadonlySet<string>,
+  /** Filled with where the widest way into each room is narrowest, read for a body of no width, so a room
+   *  nothing fits into has one too. For a hint that says what stands there. Out only; append-only. */
+  narrowest?: Map<string, Point>,
 ): Map<string, number> {
   const out = new Map<string, number>();
   const landed = access.hasEntrance ? [] : landedOn(arrivals, rooms);
@@ -83,7 +87,7 @@ export function roomBottlenecks(
     voids,
     access,
     tol,
-    DEFAULT_BODY_RADIUS_MM,
+    narrowest ? 0 : DEFAULT_BODY_RADIUS_MM,
     shafts,
     undefined,
     stats,
@@ -102,7 +106,8 @@ export function roomBottlenecks(
         ),
       );
   const pred = avoiding ? new Int32Array(nav.g.nx * nav.g.ny).fill(-1) : undefined;
-  const widest = widestBottleneck(nav.g, nav.sources, nav.sourceClear, undefined, pred);
+  const pinch = narrowest ? new Int32Array(nav.g.nx * nav.g.ny).fill(-1) : undefined;
+  const widest = widestBottleneck(nav.g, nav.sources, nav.sourceClear, pinch, pred);
   const roomWidest = perRoomMax(nav.roomCells, widest);
   const caps = openRunCaps(access, [...doors, ...openings], shafts);
   const start = { cells: nav.sources, seed: nav.sourceClear };
@@ -113,6 +118,18 @@ export function roomBottlenecks(
     out.set(r.id, Math.round(held.room(ri, r.id, roomWidest[ri]!).clearMm));
     indexOf.set(r.id, ri);
   });
+  if (narrowest && pinch)
+    for (const [roomId, ri] of indexOf) {
+      let at = -1;
+      for (const k of nav.roomCells[ri]!) if (pinch[k]! >= 0 && (at < 0 || widest[k]! > widest[at]!)) at = k;
+      if (at < 0) continue;
+      const { minX, minY, cell, nx } = nav.g;
+      const k = pinch[at]!;
+      narrowest.set(roomId, {
+        x: origin.x + minX + ((k % nx) + 0.5) * cell,
+        y: origin.y + minY + (Math.floor(k / nx) + 0.5) * cell,
+      });
+    }
   if (!avoiding || !pred) return out;
   const g = nav.g;
   const touches = (k: number, ex: ReadonlySet<string>): boolean =>

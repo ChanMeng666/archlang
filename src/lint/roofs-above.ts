@@ -17,8 +17,9 @@ import { lowestPlaned, type StairArrival, stairsUnderRoof } from "../analyze/sta
 import { standingRoof } from "../elements/standing-roof.js";
 import { currentSteps, MAX_EVAL_STEPS } from "../expr.js";
 import { RING_READS_PER_STEP } from "../geometry/polygon.js";
+import type { RVoid } from "../ir.js";
 import type { FloorUnderRoofs, RoofReader, RoofsAbove, StairRoofs } from "./context.js";
-import { type StepStop } from "./plan-steps.js";
+import type { StepStop } from "./plan-steps.js";
 import { meterStorey } from "./storey-steps.js";
 
 export const roofsAbove: RoofReader = (levels, plan) => {
@@ -53,11 +54,15 @@ export const roofsAbove: RoofReader = (levels, plan) => {
   // Keep only the last arrivals table and its reading, local to this storey and this lint call.
   const stairsOn = (i: number, layers: RoofLayers | undefined): RoofsAbove["stairs"] => {
     let last: { arrivals: readonly StairArrival[]; result: ReturnType<RoofsAbove["stairs"]> } | undefined;
-    return (arrivals) => {
+    const underRoof = (arrivals: readonly StairArrival[], voids?: readonly RVoid[]) =>
+      stairsUnderRoof(irs[i]!, layers, arrivals, hasPlanes(i) ? irs.slice(0, i + 1) : undefined, voids);
+    return (arrivals, redrawn) => {
+      if (redrawn) {
+        const run = meterStorey(redrawn.steps, 0, () => underRoof(arrivals, redrawn.voids));
+        return run.stop ?? run.value;
+      }
       if (last?.arrivals === arrivals) return last.result;
-      const result = metered(() =>
-        stairsUnderRoof(irs[i]!, layers, arrivals, hasPlanes(i) ? irs.slice(0, i + 1) : undefined),
-      );
+      const result = metered(() => underRoof(arrivals));
       last = { arrivals, result };
       return result;
     };

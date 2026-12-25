@@ -136,7 +136,17 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
     producer: "src/datum.ts#resolveOpeningHeights",
     stage: "compile",
     applicability: [MA],
-    codes: { E_SILL_ABOVE_HEAD: null, E_OPENING_ABOVE_WALL: null },
+    codes: { E_OPENING_ABOVE_WALL: null },
+  },
+  {
+    producer: "src/datum.ts#sillFix",
+    stage: "compile",
+    applicability: [MA, MI],
+    codes: { E_SILL_ABOVE_HEAD: null },
+    when: {
+      [MA]: "both heights are written the wrong way round and exchanging them fits the wall",
+      [MI]: "the `sill` is dropped for the default one",
+    },
   },
   {
     producer: "src/elements/wall.ts#resolveArcs",

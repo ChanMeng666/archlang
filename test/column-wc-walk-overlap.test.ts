@@ -172,8 +172,10 @@ describe("the walk and a column", () => {
     const shut = passage("column at (100,5000) size 2800x300");
     expect(messages(shut, PATH).join()).toContain("is blocked: columns and their clearances leave no gap at all");
     expect(hints(shut, PATH).join()).toContain(
-      "Or lead the route clear of the columns so 700 mm of clear width survives.",
+      "Lead the route clear of the columns so 700 mm of clear width survives.",
     );
+    // RM9.553: every door on the way is wide enough, so widening one is not the remedy.
+    expect(hints(shut, PATH).join()).not.toContain("Widen");
     expect(hints(shut, PATH).join()).not.toContain("furniture");
     const both = `${shut.slice(0, -1)} furniture sofa at (200,300) size 900x900 }`;
     expect(messages(both, PATH).join()).toContain("furniture or columns, with their clearances, leave no gap at all");
