@@ -457,7 +457,7 @@ export function buildLintContext(
     (accessMemo ??= buildDoorAccessGraph(rooms, doors, rules.tolMm, undefined, openings, openRuns, outdoorsOf(ir)));
   const mainOf = (): MainEntranceFact | null => {
     if (waysMemo === null) {
-      const inp = entranceInputs(ir, roomRects, building.enteredFromBelow === true);
+      const inp = entranceInputs(ir, roomRects, building.enteredFromBelow === true, building.roofDoors);
       const fact = mainEntranceOf(access(), inp);
       waysMemo = { fact, keep: walkWays(access(), inp, fact), arrive: arrivalWays(access(), inp) };
     }

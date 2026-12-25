@@ -1045,7 +1045,8 @@ const outdoorsAt = (ir: ResolvedPlan, p: Point): ROutdoor[] =>
  * lies on a LOWER storey's drawn footprint ({@link onFootprint}, any storey below, the nearest
  * named) opens over that storey, unless its own storey draws an `outdoor` surface there (a
  * balcony, a terrace's paving, the ground of a hillside): {@link onRoof}. A deck that nothing drawn
- * joins to the ground ({@link roofDecks}) does not count: it stands on that storey's roof (RM9.532).
+ * joins to the ground ({@link roofDecks}) does not count: it stands on that storey's roof (RM9.532),
+ * unless another door onto it opens over no footprint: then the whole deck is ground.
  *
  * Such a door may be a roof door or the front door of a storey whose lower neighbour reaches
  * further into a hill, and only the rest of the building tells them apart. So it stops being a way
@@ -1076,6 +1077,8 @@ export function buildingGround(
   roofUnder(level: number, c: Pick<RDoor, "host" | "at" | "_foot">): number | null;
 } {
   const index = new Map(levels.map((l, i) => [l.level, i]));
+  /** Per storey, the decks a door from the ground opens onto too: ground, whatever is below ({@link onRoof}). */
+  const groundDecks = new Map<number, ReadonlySet<string>>();
   const roofUnder = (level: number, c: Pick<RDoor, "host" | "at" | "_foot">): number | null => {
     const i = index.get(level);
     if (i === undefined || i === 0) return null;
@@ -1086,7 +1089,8 @@ export function buildingGround(
     );
     if (p === null) return null;
     // A roof deck is no ground, whoever drew it (RM9.532); any other surface there is what it says.
-    if (outdoorsAt(ir, p).some((o) => !outdoorSlabs(ir).decks.has(o.id))) return null;
+    if (outdoorsAt(ir, p).some((o) => !outdoorSlabs(ir).decks.has(o.id) || groundDecks.get(level)?.has(o.id)))
+      return null;
     for (let j = i - 1; j >= 0; j--) if (onFootprint(p, levels[j]!.ir)) return levels[j]!.level;
     return null;
   };
@@ -1122,8 +1126,8 @@ export function buildingGround(
         const roofs = edgeIds(e).map((id) => (ways.has(id) ? roofUnder(level, ways.get(id)!) : null));
         if (roofs.every((r) => r !== null)) ids.set(e.doorId, roofs[0]!);
       }
-      // One roof deck is one place: a door onto the part of it past the edge of the roof is no more from the
-      // ground than the door beside it, so both are read alike.
+      // One deck is one place. Where a door onto it stands past the footprint below, the deck runs on to the
+      // ground there (a terrace round a house on a slope), and every door onto it is from the ground.
       const { slabs, groupOf, decks } = outdoorSlabs(ir);
       if (ids.size > 0 && decks.size > 0) {
         const deckList = slabs.filter((o) => decks.has(o.id));
@@ -1132,25 +1136,22 @@ export function buildingGround(
           const on = c && balconyOfDoor(c, rooms, deckList);
           return on && groupOf.get(on.id);
         };
-        const roofOf = new Map<string, number>();
+        const onto = new Map<string, string[]>();
+        const grounds = new Set<string>();
         for (const e of graph.edges) {
-          const roof = ids.get(e.doorId);
-          if (roof === undefined) continue;
-          for (const id of edgeIds(e)) {
-            const deck = deckOf(id);
-            if (deck === undefined) continue;
-            decked.add(`${level}:${e.doorId}`);
-            if (!roofOf.has(deck)) roofOf.set(deck, roof);
-          }
+          if (!e.exterior) continue;
+          const on = edgeIds(e)
+            .map(deckOf)
+            .filter((d): d is string => d !== undefined);
+          onto.set(e.doorId, on);
+          if (!ids.has(e.doorId)) for (const d of on) grounds.add(d);
         }
-        for (const e of graph.edges) {
-          if (!e.exterior || ids.has(e.doorId) || roofOf.size === 0) continue;
-          const on = edgeIds(e).map(deckOf);
-          const roof = on[0] === undefined ? undefined : roofOf.get(on[0]);
-          if (roof === undefined || on.includes(undefined)) continue;
-          ids.set(e.doorId, roof);
-          decked.add(`${level}:${e.doorId}`);
+        for (const [door, on] of onto) {
+          if (on.length === 0) continue;
+          if (on.some((d) => grounds.has(d))) ids.delete(door);
+          else if (ids.has(door)) decked.add(`${level}:${door}`);
         }
+        groundDecks.set(level, new Set(deckList.filter((o) => grounds.has(groupOf.get(o.id)!)).map((o) => o.id)));
       }
       if (ids.size > 0) s = ids;
     }
@@ -1199,7 +1200,10 @@ export function buildingGround(
       return bare.length === all.size ? all : new Map(bare);
     },
     roomReach: buildingRoomReach(levels, tol, notWayIn),
-    roofUnder,
+    roofUnder: (level, c) => {
+      onRoof(level); // which of its decks are ground
+      return roofUnder(level, c);
+    },
   };
 }
 

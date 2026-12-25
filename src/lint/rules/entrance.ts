@@ -239,7 +239,7 @@ export const exteriorDoorOntoRoof: LintRule = {
         ...at(c),
         message: `The exterior ${what}${room ? ` from ${nameOf(room)}` : ""} opens over the footprint of level ${below}; if that is a roof, nobody arrives through it: draw a deck or balcony there, or make it a window.`,
         hints: [
-          `${edgeNames(e ?? { doorId: c.id }, (id) => `\`${id}\``)} ${e?.leaves ? "open" : "opens"} over level ${below}: draw an \`outdoor deck\` or \`balcony\` outside it if that is a roof, or the ground (an \`outdoor paving\` or \`lawn\`) if the site meets this storey there; or make it a window. Until then nobody arrives through it: the storey is walked from its other ways in.`,
+          `${edgeNames(e ?? { doorId: c.id }, (id) => `\`${id}\``)} ${e?.leaves ? "open" : "opens"} over level ${below}: draw an \`outdoor deck\` or \`balcony\` outside it if that is a roof, or the ground (an \`outdoor paving\` or \`lawn\`) if the site meets this storey there (a deck that stands on the ground writes \`steps\`, or touches such a surface); or make it a window. Until then nobody arrives through it: the storey is walked from its other ways in.`,
         ],
       });
     }
