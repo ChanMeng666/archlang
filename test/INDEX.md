@@ -292,6 +292,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/far-seed-pinch.test.ts` — a doorway's far seed keeps the room's own clearance (the route reads min(door, pinch)); a door a walk never uses cannot cap it (no far-seed stamp); a room is re… Imports `src/analyze/circulation.ts`, `src/index.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`.
 - `test/fast-check-policy.test.ts` — The fast-check run policy (docs/testing.md § 3, "Property tests without a seed"). Imports `test/setup/fast-check.ts`.
 - `test/fault-injection.test.ts` — fault-injection gate — the L1 deterministic pipeline heals seeded defects; fault-injection gate — a clean plan is untouched. Imports `src/index.ts`.
+- `test/feet-inches.test.ts` — The laws of the feet-and-inches notation (`src/feet-inches.ts`), each against integer arithmetic in `BigInt` or against the lexer, never against a second float computation: what a drawing prints reads back to the same... Imports `src/feet-inches.ts`, `src/lexer.ts`, `src/num-format.ts`, `src/plan-units.ts`.
 - `test/fence.test.ts` — The `fence` element. Imports `src/ast.ts`, `src/backends/ascii.ts`, `src/format.ts`, `src/index.ts`.
 - `test/file-url-paths.test.ts` — No tracked script derives a filesystem path from a file URL by hand.
 - `test/finish-corpus-laws.test.ts` — finish — the corpus is not empty; finish law 1 — fixpoint; finish law 3 — an already-sheeted plan is a byte no-op; finish law 5 — a sheet finish wrote holds the drawing. Imports `src/index.ts`, `test/helpers/finish-shared.ts`.
