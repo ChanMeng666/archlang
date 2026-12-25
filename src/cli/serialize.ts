@@ -398,7 +398,9 @@ export async function renderArtifact(
     // metadata (elementId/elementKind) to place furniture markers — the only way to
     // recover a fixture's identity from the geometry-only Scene. Other formats never
     // set it, so their output stays byte-identical.
-    ...(format === "txt" || args.ascii ? { annotate: true } : {}),
+    // `--annotate` asks for the same option on any format; for text it is already on, so the
+    // flag cannot move that output (backlog A.7).
+    ...(format === "txt" || args.ascii || args.annotate ? { annotate: true } : {}),
     // `--view iso|axon`: the illustrative axonometric. Validated by the command
     // before it gets here, and absent on every ordinary render — so the compile options,
     // and therefore the bytes, are what they were.

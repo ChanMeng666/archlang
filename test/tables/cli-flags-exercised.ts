@@ -16,8 +16,9 @@ export const EXERCISED: Record<string, string> = {
   "compile --charset": "test/cli-flag-matrix.test.ts",
   "compile --overlay": "test/iso-cli.test.ts",
   "compile --error-svg": "test/cli-output-paths.test.ts",
-  "compile --accessible": "TODO: no test passes this flag to this command and asserts its effect",
-  "compile --acc-id-prefix": "TODO: no test passes this flag to this command and asserts its effect",
+  "compile --accessible": "test/cli-annotate.test.ts",
+  "compile --acc-id-prefix": "test/cli-annotate.test.ts",
+  "compile --annotate": "test/cli-annotate.test.ts",
   "compile --from-json": "test/cli-plan-json-roundtrip.test.ts",
   "compile --install":
     "TODO: the optional-dependency install hint path needs a missing optional dep; no test forces it",
@@ -37,8 +38,9 @@ export const EXERCISED: Record<string, string> = {
   "batch --charset": "test/cli-flag-matrix.test.ts",
   "batch --overlay": "TODO: no test passes this flag to this command and asserts its effect",
   "batch --error-svg": "TODO: no test passes this flag to this command and asserts its effect",
-  "batch --accessible": "TODO: no test passes this flag to this command and asserts its effect",
-  "batch --acc-id-prefix": "TODO: no test passes this flag to this command and asserts its effect",
+  "batch --accessible": "test/cli-annotate.test.ts",
+  "batch --acc-id-prefix": "test/cli-annotate.test.ts",
+  "batch --annotate": "test/cli-annotate.test.ts",
   "batch --install": "TODO: the optional-dependency install hint path needs a missing optional dep; no test forces it",
   "batch --import-root":
     "TODO: parsed for every compiling command (import-rooted.test.ts drives compile and lint only); no test passes it here",
@@ -54,8 +56,9 @@ export const EXERCISED: Record<string, string> = {
   "md --scale": "TODO: no test passes this flag to this command and asserts its effect",
   "md --overlay": "TODO: no test passes this flag to this command and asserts its effect",
   "md --error-svg": "TODO: no test passes this flag to this command and asserts its effect",
-  "md --accessible": "TODO: no test passes this flag to this command and asserts its effect",
-  "md --acc-id-prefix": "TODO: no test passes this flag to this command and asserts its effect",
+  "md --accessible": "test/cli-annotate.test.ts",
+  "md --acc-id-prefix": "test/cli-annotate.test.ts",
+  "md --annotate": "test/cli-annotate.test.ts",
   "md --install": "TODO: the optional-dependency install hint path needs a missing optional dep; no test forces it",
   "md --import-root":
     "TODO: parsed for every compiling command (import-rooted.test.ts drives compile and lint only); no test passes it here",
@@ -103,6 +106,8 @@ export const EXERCISED: Record<string, string> = {
   "watch --accessible":
     "TODO: watch is resident (runArch refuses it); the spawn tests in cli-commands.test.ts never pass this flag",
   "watch --acc-id-prefix":
+    "TODO: watch is resident (runArch refuses it); the spawn tests in cli-commands.test.ts never pass this flag",
+  "watch --annotate":
     "TODO: watch is resident (runArch refuses it); the spawn tests in cli-commands.test.ts never pass this flag",
   "watch --from-json":
     "TODO: watch is resident (runArch refuses it); the spawn tests in cli-commands.test.ts never pass this flag",

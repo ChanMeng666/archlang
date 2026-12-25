@@ -5706,7 +5706,8 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
 - `annotate` — stamp each drawn primitive that has a source span with a
   `data-span="start:end"` attribute so tooling can map a clicked element back to its
   source. **Default output is byte-identical** without it (see
-  [ADR 0007](adr/0007-opt-in-source-annotation.md)).
+  [ADR 0007](adr/0007-opt-in-source-annotation.md)). Also via `archlang compile --annotate`
+  (and `batch`, `md`, `watch`); `-f txt` already compiles with it, so the flag changes nothing there.
 - `overlays` — opt-in overlays drawn on top of the plan. `["circulation"]` draws the
   entrance→room walks, bottleneck markers, and key routes from
   the [circulation](#circulation) model ([ADR 0008](adr/0008-circulation-as-facts.md));
@@ -5830,10 +5831,9 @@ With **both** options on, the compiler also stamps the attributes that turn each
 primary node into a control, so an embedder does not have to derive a name or choose a
 focusable node for itself:
 
-⚠ **This is a library-only combination.** `accessible` has a flag (`archlang compile --accessible`)
-and `annotate` has none, so the CLI stops at the `<title>`/`<desc>` pair and never emits a
-control. Call `compile(source, { annotate: true, accessible: true })` — see
-`docs/backlog.md` (§A.7).
+From the CLI that is `archlang compile --accessible --annotate` (also on `batch`, `md` and
+`watch`); from the library, `compile(source, { annotate: true, accessible: true })`. `--accessible`
+alone stops at the `<title>`/`<desc>` pair and emits no control.
 
 | Attribute | Where | Value |
 |---|---|---|

@@ -129,6 +129,8 @@ export interface Args {
   accessible?: boolean;
   /** `--acc-id-prefix <p>`: with `--accessible`, the `<title>`/`<desc>` id prefix. */
   accIdPrefix?: string;
+  /** `--annotate`: stamp each drawn element with its source span and identity (`data-span`, `data-arch-*`) in the SVG. */
+  annotate?: boolean;
   /** `--ascii`: (preview) print the plan as ASCII text instead of a PNG. */
   ascii?: boolean;
   /** `--review`: (preview) render the review sheet: access graph, ringed warnings, legend, close-ups. */
@@ -301,6 +303,7 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--in-place": { key: "inPlace", kind: "boolean" },
   "--accessible": { key: "accessible", kind: "boolean" },
   "--acc-id-prefix": { key: "accIdPrefix", kind: "string" },
+  "--annotate": { key: "annotate", kind: "boolean" },
   "--strict": { key: "strict", kind: "boolean" },
   "--fail-on-warning": { key: "strict", kind: "boolean" },
   "--rules": { key: "rules", kind: "boolean" },
@@ -835,6 +838,7 @@ export function refuseJsonDrawingFlags(io: CliIo, args: Args, format: Format, co
   if (format !== "json") return undefined;
   const given = [
     args.accessible ? "--accessible" : undefined,
+    args.annotate ? "--annotate" : undefined,
     args.overlay !== undefined ? "--overlay" : undefined,
     args.width !== undefined ? "--width" : undefined,
     args.scale !== undefined ? "--scale" : undefined,
