@@ -12,6 +12,9 @@
  * band, where the band's outline meets one of the two lines the way through ends on, or where a
  * station's line touches a curved face. Those stations are listed (too many is harmless) and the
  * middle of each piece between them is asked.
+ *
+ * Step meter (`MAX_EVAL_STEPS`, `src/expr.ts`): each standing wall read against a run is charged
+ * {@link PAIR_STEPS} before it is read.
  */
 
 import type { Point } from "../ast.js";
