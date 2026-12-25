@@ -97,6 +97,14 @@ describe("archlang://capabilities", () => {
     }
   });
 
+  it("calls `archlang manifest` the CLI's manifest, never this page (card RM5.1b)", () => {
+    const line = committed()
+      .split("\n")
+      .find((l) => l.startsWith("- `archlang manifest`: "));
+    expect(line).toContain("the CLI manifest");
+    expect(line).not.toMatch(/this (?:document|page)/i);
+  });
+
   it("states every *_LIMIT budget and the hosted caps it names in INSTRUCTIONS", () => {
     const text = committed();
     const budgets = Object.keys(ERROR_CATALOG).filter((c) => /^[EW]_\w+_LIMIT$/.test(c));
@@ -104,6 +112,10 @@ describe("archlang://capabilities", () => {
     for (const c of budgets) expect(text, c).toContain(`- \`${c}\`: ${ERROR_CATALOG[c]!.message}`);
     expect(text).toContain(`over ${SOURCE_CAP_BYTES / 1024} KB with \`E_INPUT_TOO_LARGE\``);
     expect(text).toContain(`more than ${MCP_PER_PERIOD} requests in ${RATE_PERIOD_SECONDS} s gets \`E_RATE_LIMITED\``);
+    const wrangler = JSON.parse(
+      readFileSync(resolve(REPO, "packages/mcp-worker/wrangler.jsonc"), "utf8").replace(/^\s*\/\/.*$/gm, ""),
+    ) as { limits: { cpu_ms: number } };
+    expect(text).toContain(`limits a request to about ${wrangler.limits.cpu_ms / 1000} s of CPU time`);
     expect(INSTRUCTIONS).toMatch(/\blimit\b/);
     expect(text).toContain("## Limits");
   });

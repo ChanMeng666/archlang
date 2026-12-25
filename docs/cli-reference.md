@@ -736,7 +736,7 @@ $ archlang suggest plan.arch --json
 
 ### `archlang manifest` _(alias: `capabilities`)_
 
-this document: the whole CLI API as structured data
+the CLI manifest, the whole CLI API as structured data
 
 **Input:** `none` · **Output:** the manifest (JSON or a summary)
 

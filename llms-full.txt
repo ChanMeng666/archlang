@@ -807,7 +807,7 @@ whose input shows `-` also reads stdin. This CLI is the primary agent interface;
   - flags: `--import-root <dir>` read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read · `--json` structured result on stdout, messages on stderr · `--quiet|-q` suppress human messages on stderr
   - example: `archlang suggest plan.arch --json` — ready-to-paste door/window statements for unreachable rooms, no entrance, or a windowless bedroom
 
-**`archlang manifest`** (aliases: `capabilities`) — this document: the whole CLI API as structured data
+**`archlang manifest`** (aliases: `capabilities`) — the CLI manifest, the whole CLI API as structured data
   - input: none → output: the manifest (JSON or a summary)
   - flags: `--json` structured result on stdout, messages on stderr
   - example: `archlang manifest --json` — discover every command, flag, format, and error code in one call

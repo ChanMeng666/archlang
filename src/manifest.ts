@@ -1199,7 +1199,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
   {
     name: "manifest",
     aliases: ["capabilities"],
-    summary: "this document: the whole CLI API as structured data",
+    summary: "the CLI manifest, the whole CLI API as structured data",
     flags: [JSON_FLAG],
     input: "none",
     output: "the manifest (JSON or a summary)",
