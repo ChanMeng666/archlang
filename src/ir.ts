@@ -461,8 +461,9 @@ export function levelBlocks(ast: PlanNode): LevelNode[] {
 /**
  * The synthetic {@link PlanNode} for one storey: the plan's settings and declarations, its
  * plan-global body statements (`let`/`set`/…, which apply to every level), then the
- * level's own body. Memoized per (ast, level, dropPaper) so the resolve memo keys on a
- * stable object identity instead of a fresh clone each call.
+ * level's own body. Memoized per (ast, registry, level, dropPaper) so the resolve memo keys on a
+ * stable object identity instead of a fresh clone each call. The registry is in the key because it
+ * says which root statements are the lowest storey's alone (`ElementDef.planLevelOnly`).
  *
  * The parse-stage AST is never mutated (iron law): this is a shallow clone with a new
  * `body` array. `dropPaper` builds the geometry-only variant the shared-sheet pass uses —
@@ -470,7 +471,7 @@ export function levelBlocks(ast: PlanNode): LevelNode[] {
  * exact.
  */
 function levelPlanFor(ast: PlanNode, block: LevelNode, dropPaper: boolean, registry: Registry): PlanNode {
-  const key = `${idToken(ast)}:${block.level}:${dropPaper ? 1 : 0}`;
+  const key = `${idToken(ast)}:${idToken(registry)}:${block.level}:${dropPaper ? 1 : 0}`;
   const hit = levelPlanCache.get(key);
   if (hit) return hit;
   const plan = makeLevelPlan(ast, block, dropPaper, registry);
@@ -765,6 +766,7 @@ function resolveLevelsImpl(
         own: l.ir._ceiling!,
         subject: `Level ${fmt0(l.level)}`,
         ...(blocks[i]!.clearSpan ? { clearSpan: blocks[i]!.clearSpan } : {}),
+        heightSpan: blocks[i]!.height !== undefined ? blocks[i]!.heightSpan : ast.heightSpan,
       })),
     );
     levels.forEach((l, i) => {

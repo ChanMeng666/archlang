@@ -726,7 +726,9 @@ Two rules follow from "one drawing is issued on one sheet at one scale":
   root plan's settings govern. The module keeps them so it still compiles, and
   reads correctly, on its own;
 - a module's `level` blocks are **dropped** (a storey is a page, and a component
-  is a piece of one page). A module with no drawable body at all warns with
+  is a piece of one page), and so is its plan-level [`section`](#section-mark--where-a-section-cuts-the-plan)
+  mark, which cuts the whole building: a mark this plan does not write under the same name warns with
+  [`W_IMPORT_SECTION`](error-codes.md#w_import_section). A module with no drawable body at all warns with
   [`W_IMPORT_EMPTY_FILE`](error-codes.md#w_import_empty_file) rather than binding
   silence.
 
@@ -4491,6 +4493,8 @@ no ground, because it ignores keys it does not know.
 | `keep` | every `keep` |
 | `poche hatch` | `scale` or `angle` on a wall of the default `poche` material |
 | `door landing` | a door's `on <stair>.landing`: the document has no stair, so the door comes back on the floor, at its own height |
+| `opening host` | which wall a door, window or opening stands in, where another wall of the same category passes its point too: the document writes the point and the category, so the way back stands it in the other wall. An opening of an instance carried as `components`/`instances` is checked too and named by its plan id (`u.o`); one of a flattened instance is part of `place` |
+| `dim radius` | under `dims auto overall`, `rooms` or `all`, that a `dim radius` measures an arc: the document writes it as two points and its text, so `dims auto` draws the same radius a second time. `ids` names the walls |
 | `circle` | a circular room: the document keeps its 48-sided polygon |
 | `label at` | a room's `label … at` position |
 | `column order` | a `column` written before a `furniture`: the document lists them after, so the same shapes draw in another order |
@@ -4921,7 +4925,9 @@ the 3000 default, reports `no-slab-above` or `default-storey-height`, and a `sla
 the storey reports `slab-above-too-thick`. In the example the basement derives 2190 and the
 ground floor 2430. A `clear` that disagrees with the derived value to 0.001 mm is
 [`W_CLEAR_HEIGHT_MISMATCH`](error-codes.md#w_clear_height_mismatch), which quotes the three numbers
-it compared, and the written value is reported. A single-storey plan can write no `slab`, so it reports a clear height only when it
+it compared, and the written value is reported. Where the storey writes its `height`,
+[`W_STOREY_TOO_LOW`](error-codes.md#w_storey_too_low) reports a `slab` above as deep as that height or
+deeper, and a `clear` of more than that height with no value derived to compare. A single-storey plan can write no `slab`, so it reports a clear height only when it
 writes `clear`, and otherwise nothing. A plan that writes neither clause describes exactly as
 before. The clauses open `describe()`'s `heights` block and nothing else: lint, Plan JSON and the
 quantities read the storey heights as if neither were written.
