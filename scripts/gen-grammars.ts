@@ -14,8 +14,7 @@
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
-import { KEYWORDS } from "../src/grammar/tokens.js";
-import { OPERATORS, RULES } from "../src/grammar/lexical-rules.js";
+import { KEYWORDS, OPERATORS, RULES } from "../src/grammar/tokens.js";
 import { isDirectRun } from "./direct-run.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
