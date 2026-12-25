@@ -42,13 +42,28 @@ export interface SourceInfo {
   version: string;
   /** A DOI or URL that identifies the record. */
   reference: string;
+  /** Who made the dataset, as its record names them. */
+  author: string;
+  /** The copyright notice the record carries. */
+  copyright: string;
   /** The licence the table is used under. */
   licence: string;
+  /** A link to that licence's text. */
+  licence_url: string;
   /** `unverified`, or who read the licence at the source, when and where. */
   licence_checked: string;
 }
 
-const SOURCE_KEYS = ["name", "version", "reference", "licence", "licence_checked"] as const;
+const SOURCE_KEYS = [
+  "name",
+  "version",
+  "reference",
+  "author",
+  "copyright",
+  "licence",
+  "licence_url",
+  "licence_checked",
+] as const;
 
 /** Validate a parsed description; returns it cleaned to single lines, or the reason it is refused. */
 export function checkSource(value: unknown): SourceInfo | string {
@@ -86,7 +101,8 @@ export function oneLine(text: string): string {
 export function sourceHeader(source: SourceInfo, converter: string): string[] {
   return [
     `# Source: ${source.name}, version ${source.version}, ${source.reference}.`,
-    `# Licence: ${source.licence}. Licence check: ${source.licence_checked}.`,
+    `# Author: ${source.author}. Copyright: ${source.copyright}.`,
+    `# Licence: ${source.licence} (${source.licence_url}). Licence check: ${source.licence_checked}.`,
     `# Converted by ${converter}. A conversion, not a survey: rooms run to wall centrelines, and`,
     "# entities the language has no form for were left out.",
   ];

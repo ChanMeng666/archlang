@@ -1,4 +1,4 @@
-/** The open-data converter (RM9.29) on its self-authored sample table: the CSV and WKT readers and their limits, each floor against the centrelines it was authored on, an edge cut where what it faces changes, a wall stub, a wall drawn with a hole, counts taken from the raw rows, the declared source written into every output, file names that cannot collide, work charged before it is done, arcs, turned and mirrored floors, and a byte-stable result. */
+/** The open-data converter (RM9.29) on its self-authored sample table: the CSV and WKT readers and their limits, each floor against the centrelines it was authored on, an edge cut where what it faces changes, a wall stub, a wall across a room, a wall that changes thickness or kind along its line, a wall drawn with a hole, counts taken from the raw rows, the declared source written into every output, file names that cannot collide, work charged before it is done, arcs, turned and mirrored floors, and a byte-stable result. */
 
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,6 +11,7 @@ import {
   CONVERTER_VERSION,
   type Conversion,
   CsvReader,
+  ARC_MAX_RADIUS_MM,
   MAX_FIELD_CHARS,
   MAX_PLAN_ENTITIES,
   MAX_PLAN_POLYGONS,
@@ -21,6 +22,7 @@ import {
   type SourceRow,
   checkSource,
   convertPlan,
+  dedupeArcs,
   fileNames,
   findArcs,
   groupRows,
@@ -39,6 +41,7 @@ import {
 } from "../dataset/convert/report.js";
 import { SAMPLE_SOURCE, sampleCsv } from "../dataset/convert/sample.js";
 import { mulberry32 } from "../dataset/rng.js";
+import { ROOM_ARC_FULL_STEP_RADIUS_MM } from "../src/elements/room.js";
 import { compile } from "../src/index.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -297,7 +300,7 @@ vdescribe("against the source", () => {
 
   it("every converted floor compiles with no error", () => {
     expect(converted.map((r) => [r.id, r.errors])).toEqual(converted.map((r) => [r.id, []]));
-    expect(converted).toHaveLength(15);
+    expect(converted).toHaveLength(19);
   });
 
   it("room, window and door counts are the table's rows, and every row not converted is listed", () => {
@@ -347,7 +350,8 @@ vdescribe("against the source", () => {
         r.id,
       ).toBe(true);
       // 1004 reads a little more than its chords (the arc is the true curve); 1005 gains its dropped hole.
-      expect(c.area_max_rel, r.id).toBeLessThanOrEqual(0.007);
+      // 1018's source draws one room straight through a wall: the output's net area leaves the wall out.
+      expect(c.area_max_rel, r.id).toBeLessThanOrEqual(r.id === "1018" ? 0.025 : 0.007);
       expect(c.doors_out, r.id).toEqual(c.doors_source);
       expect(c.walls_out, r.id).toEqual(c.walls_source);
     }
@@ -357,38 +361,39 @@ vdescribe("against the source", () => {
     const all = [...reports.values()];
     const s = summarize(CONVERTER_VERSION, SRC, all);
     expect(s).toMatchObject({
-      converter: "msd-arch/2",
+      converter: "msd-arch/3",
       source: SAMPLE_SOURCE,
-      floors: 17,
-      converted: 15,
+      floors: 21,
+      converted: 19,
       skipped: 2,
-      valid: 15,
+      valid: 19,
       strict: 5,
       valid_rate: 1,
-      strict_rate: 0.3333,
+      strict_rate: 0.2632,
+      room_rows: { total: 46, dropped: 5, on_skipped_floors: 0, on_failing_floors: 0 },
       skipped_reasons: { no_areas: 1, no_rooms: 1 },
       error_floors: {},
       left_out: { separator_railing: 3, area_shaft: 2, feature_toilet: 1 },
       compare: {
-        floors: 15,
-        room_count_equal: 13,
-        window_count_equal: 14,
-        door_count_equal: 14,
-        area_within_2pct: 15,
-        doors_equal: 15,
-        walls_equal: 15,
+        floors: 19,
+        room_count_equal: 17,
+        window_count_equal: 18,
+        door_count_equal: 18,
+        area_within_2pct: 18,
+        doors_equal: 19,
+        walls_equal: 19,
       },
     });
     // The README quotes these: which floors are strict, and how many floors raise each warning.
     expect(all.filter((r) => r.strict).map((r) => r.id)).toEqual(["1003", "1004", "1005", "1008", "1016"]);
     expect(s.warning_floors).toEqual({
-      W_ROOM_DISCONNECTED: 5,
+      W_ROOM_DISCONNECTED: 9,
+      W_NO_ENTRANCE: 6,
       W_ROOM_NO_FIXTURE: 5,
-      W_NO_ENTRANCE: 3,
+      W_BEDROOM_NO_WINDOW: 3,
       W_OPENING_AT_JUNCTION: 3,
-      W_BEDROOM_NO_WINDOW: 2,
+      W_HABITABLE_NO_WINDOW: 2,
       W_DOOR_NEAR_CORNER: 1,
-      W_HABITABLE_NO_WINDOW: 1,
       W_LEAF_ACROSS_DOORWAY: 1,
       W_LEAF_TOO_WIDE: 1,
       W_SWING_OBSTRUCTED: 1,
@@ -399,21 +404,33 @@ vdescribe("against the source", () => {
       "1001",
       "1002",
       "1004",
-      "1005",
-      "1007",
+      "1006",
       "1008",
       "1012",
-      "1013",
-      "1015",
+      "1014",
       "1016",
+      "1018",
+      "1020",
     ]);
     expect(pickSample([...all].reverse(), 10)).toEqual(sample);
     const md = sampleMarkdown(SRC, CONVERTER_VERSION, sample);
     expect(md.split("\n").filter((l) => l.startsWith("| 10"))).toHaveLength(10);
     expect(md).toContain("| 1001 | 4 → 4 | 3 → 3 | 4 → 4 | 47.46 → 47.46 | 0.00 % | 4 → 4 | 5 → 5 |");
-    expect(md).toContain("| 1007 | 6 → 1 | 3 → 1 | 3 → 2 |");
-    expect(md).toContain("- 1007 room row 5 (ROOM) not converted: self\\_intersecting\\_area");
-    expect(sampleMarkdown(SRC, CONVERTER_VERSION, [report("1003")])).toContain("No differences.");
+    // What a floor changed or left out is written under the table, and "no differences" only when there is none.
+    expect(md).toContain("- 1004 changed: arc\\_recovered 1");
+    expect(md).toContain("- 1006 left out: separator\\_railing 3");
+    expect(md).not.toContain("No differences");
+    const bad = sampleMarkdown(SRC, CONVERTER_VERSION, [report("1007")]);
+    expect(bad).toContain("| 1007 | 6 → 1 | 3 → 1 | 3 → 2 |");
+    expect(bad).toContain("- 1007 rooms: 6 rows, 1 written");
+    expect(bad).toContain("- 1007 windows: 3 rows, 1 written");
+    expect(bad).toContain("- 1007 changed: bad\\_geometry 4, self\\_intersecting\\_area 1");
+    expect(bad).toContain("- 1007 left out: feature\\_toilet 1");
+    expect(bad).toContain("- 1007 room row 5 (ROOM) not converted: self\\_intersecting\\_area");
+    expect(bad).not.toContain("No differences");
+    expect(sampleMarkdown(SRC, CONVERTER_VERSION, [report("1003")])).toContain(
+      "No differences, nothing changed, nothing left out.",
+    );
   });
 
   it("a floor that fails to compile is counted by its code and compared with nothing", () => {
@@ -524,9 +541,9 @@ vdescribe("bounds and stability", () => {
     expect(rows.length).toBe(4962);
     const big = convertPlan("grid", rows, SRC);
     expect(big.issues).toEqual({});
-    // The work is a count, so it is the same on every machine: this floor costs 406 million steps.
-    expect(big.work).toBeGreaterThan(300_000_000);
-    expect(big.work).toBeLessThan(MAX_WORK * 0.75);
+    // The work is a count, so it is the same on every machine: this floor costs 102 million steps.
+    expect(big.work).toBeGreaterThan(50_000_000);
+    expect(big.work).toBeLessThan(MAX_WORK * 0.5);
     expect(big.source.rooms).toHaveLength(992);
     expect(big.source.door_pairs).toHaveLength(1488);
     const out = compile(big.arch ?? "");
@@ -539,10 +556,11 @@ vdescribe("bounds and stability", () => {
       expect(again, id).toEqual(conv(id));
       expect(again.arch ?? "", id).not.toContain(CANARY);
     }
-    expect(conv("1001").arch?.split("\n").slice(0, 5)).toEqual([
-      "# Source: ArchLang converter sample (fictional floors written for this repository; not open data, not from any dataset), version 2, dataset/convert/sample.ts.",
-      "# Licence: MIT, as the repository. Licence check: not applicable: written here.",
-      "# Converted by msd-arch/2. A conversion, not a survey: rooms run to wall centrelines, and",
+    expect(conv("1001").arch?.split("\n").slice(0, 6)).toEqual([
+      "# Source: ArchLang converter sample (fictional floors written for this repository; not open data, not from any dataset), version 3, dataset/convert/sample.ts.",
+      "# Author: the ArchLang repository's contributors. Copyright: as the repository's LICENSE file states.",
+      "# Licence: MIT, as the repository (LICENSE at the repository root). Licence check: not applicable: written here.",
+      "# Converted by msd-arch/3. A conversion, not a survey: rooms run to wall centrelines, and",
       "# entities the language has no form for were left out.",
       'plan "Floor 1001" {',
     ]);
@@ -661,6 +679,9 @@ vdescribe("review round 1", () => {
     expect(checkSource(SAMPLE_SOURCE)).toEqual(SAMPLE_SOURCE);
     expect(checkSource(null)).toBe("the source must be a JSON object");
     expect(checkSource({ ...SAMPLE_SOURCE, licence: undefined })).toBe('the source needs a "licence" string');
+    // Author, copyright notice and a link to the licence are required too.
+    for (const key of ["author", "copyright", "licence_url"])
+      expect(checkSource({ ...SAMPLE_SOURCE, [key]: undefined })).toBe(`the source needs a "${key}" string`);
     expect(checkSource({ ...SAMPLE_SOURCE, licence_checked: " \n " })).toBe('the source\'s "licence_checked" is empty');
     // A line break in a field cannot start a line of plan source after the comment.
     const hostile = checkSource({ ...SAMPLE_SOURCE, name: 'x\n}\nplan "y" {' }) as SourceInfo;
@@ -669,17 +690,22 @@ vdescribe("review round 1", () => {
       name: "Some open dataset",
       version: "1.2",
       reference: "doi:10.0000/example",
+      author: "A. Author and others",
+      copyright: "(c) their institute",
       licence: "CC BY 4.0",
+      licence_url: "https://example.org/licence",
       licence_checked: "unverified",
     };
     const out = convertPlan("1001", plans.get("1001") ?? [], real);
-    expect(out.arch?.split("\n").slice(0, 2)).toEqual([
+    expect(out.arch?.split("\n").slice(0, 3)).toEqual([
       "# Source: Some open dataset, version 1.2, doi:10.0000/example.",
-      "# Licence: CC BY 4.0. Licence check: unverified.",
+      "# Author: A. Author and others. Copyright: (c) their institute.",
+      "# Licence: CC BY 4.0 (https://example.org/licence). Licence check: unverified.",
     ]);
-    expect(sampleMarkdown(real, "c", []).split("\n").slice(0, 2)).toEqual([
+    expect(sampleMarkdown(real, "c", []).split("\n").slice(0, 3)).toEqual([
       "Source: Some open dataset, version 1.2, doi:10.0000/example.",
-      "Licence: CC BY 4.0. Licence check: unverified.",
+      "Author: A. Author and others. Copyright: (c) their institute.",
+      "Licence: CC BY 4.0 (https://example.org/licence). Licence check: unverified.",
     ]);
     // The made-up sample says it is made up, in the plan itself.
     expect(conv("1001").arch).toContain("fictional floors written for this repository; not open data");
@@ -721,7 +747,7 @@ vdescribe("review round 1", () => {
   });
 
   it("a floor built to be slow stops at the work limit, by count", () => {
-    // 4,500 twelve-sided rooms on top of each other: every one is every other's neighbour.
+    // Twelve-sided rooms on top of each other: every one is every other's neighbour.
     const gon = (k: number): string => {
       const r = 3 + (k % 50) * 0.05;
       const pts = Array.from({ length: 13 }, (_, i) => {
@@ -730,12 +756,17 @@ vdescribe("review round 1", () => {
       });
       return `POLYGON ((${pts.join(",")}))`;
     };
-    const rows = Array.from({ length: 4500 }, (_, k) => row("area", "ROOM", gon(k)));
-    const out = convertPlan("slow", rows, SRC);
+    const rows = Array.from({ length: 300 }, (_, k) => row("area", "ROOM", gon(k)));
+    // The limit is a parameter that can only be lowered, so the test reaches it in a moment.
+    const out = convertPlan("slow", rows, SRC, { maxWork: 200_000 });
     expect(out).toMatchObject({ arch: null, skipped: "work_limit" });
-    expect(out.work).toBeGreaterThan(MAX_WORK);
-    expect(out.work).toBeLessThan(MAX_WORK + 10_000_000);
-  }, 120_000);
+    expect(out.work).toBeGreaterThan(200_000);
+    expect(out.work).toBeLessThan(260_000);
+    expect(out.source.room_rows).toBe(300);
+    // Asking for more than the limit gives the limit.
+    const two = rows.slice(0, 2);
+    expect(convertPlan("two", two, SRC, { maxWork: MAX_WORK * 10 })).toEqual(convertPlan("two", two, SRC));
+  });
 
   it("an unclosed quote is an error naming its record, not a table that silently ends there", () => {
     const text =
@@ -793,6 +824,8 @@ vdescribe("review round 1", () => {
       expect(main([table, "--out", out, "--source", SOURCE_PATH, "--sample", "abc"])).toBe(3);
       expect(main([table, "--out", out, "--source", SOURCE_PATH, "--bogus", "1"])).toBe(3);
       expect(main([table, "--out", out, "--source", table])).toBe(2);
+      expect(main([join(dir, "missing.csv"), "--out", out, "--source", SOURCE_PATH])).toBe(2);
+      expect(said.join("")).toContain("cannot read");
       expect(main([table, "--out", out, "--source", SOURCE_PATH])).toBe(0);
       expect(readdirSync(out).sort()).toEqual(["A_1-2.arch", "A_1.arch", "a_1-3.arch", "report.json", "sample.md"]);
       const rep = JSON.parse(readFileSync(join(out, "report.json"), "utf8"));
@@ -805,6 +838,22 @@ vdescribe("review round 1", () => {
       // Each file is its own floor: the three rooms sit at three different places in the table.
       expect(readFileSync(join(out, "A_1.arch"), "utf8")).toContain('plan "Floor A_1"');
       expect(readFileSync(join(out, "sample.md"), "utf8").split("\n")[0]).toContain("fictional floors");
+      // A second run into the same directory that writes fewer floors removes the plans the first
+      // run wrote, names them, and touches nothing else.
+      writeFileSync(join(out, "mine.arch"), "# not this tool's\n");
+      writeFileSync(join(out, "notes.txt"), "keep\n");
+      expect(main([table, "--out", out, "--source", SOURCE_PATH, "--limit", "1"])).toBe(0);
+      expect(readdirSync(out).sort()).toEqual(["A_1.arch", "mine.arch", "notes.txt", "report.json", "sample.md"]);
+      const second = JSON.parse(readFileSync(join(out, "report.json"), "utf8"));
+      expect(second.summary.removed_stale).toEqual(["A_1-2.arch", "a_1-3.arch"]);
+      // A report that names a file outside the directory, or one this tool did not write, removes nothing.
+      writeFileSync(
+        join(out, "report.json"),
+        JSON.stringify({ floors: [{ file: "../t.csv" }, { file: "mine.arch" }, { file: "notes.txt" }, { file: 7 }] }),
+      );
+      expect(main([table, "--out", out, "--source", SOURCE_PATH, "--limit", "1"])).toBe(0);
+      expect(readdirSync(dir).sort()).toEqual(["out", "t.csv"]);
+      expect(readdirSync(out).sort()).toEqual(["A_1.arch", "mine.arch", "notes.txt", "report.json", "sample.md"]);
     } finally {
       process.stderr.write = err;
       process.stdout.write = std;
@@ -820,6 +869,144 @@ vdescribe("review round 1", () => {
     expect(rowLine).toHaveLength(1);
     // Nine cells: ten unescaped bars.
     expect(rowLine[0]?.replaceAll("\\|", "").split("|")).toHaveLength(11);
+  });
+});
+
+vdescribe("review round 2", () => {
+  const row = (type: string, subtype: string, wkt: string): SourceRow => ({ type, subtype, wkt });
+
+  it("1018, 1019: a wall across a room, butting into the outer walls, is written", () => {
+    // Every corner of this wall lies in an outer wall; only walking its length shows nothing wrote it.
+    expect(lines("1018", "wall")).toEqual([
+      "wall id=w1 exterior thickness 200 { (900,900) (5100,900) }",
+      "wall id=w2 exterior thickness 200 { (5100,900) (5100,5100) }",
+      "wall id=w3 exterior thickness 200 { (900,5100) (5100,5100) }",
+      "wall id=w4 exterior thickness 200 { (900,900) (900,5100) }",
+      "wall id=w5 partition thickness 100 { (3000,900) (3000,5100) }",
+    ]);
+    expect([conv("1018").issues, conv("1018").left_out]).toEqual([{ wall_off_room_edge_kept: 1 }, {}]);
+    // Two rooms each 10 mm short of the wall: both run to its centreline, counted once per edge.
+    expect(lines("1019", "room")).toEqual([
+      'room id=r1 polygon (900,900) (3000,900) (3000,5100) (900,5100) label "Room"',
+      'room id=r2 polygon (3000,900) (5100,900) (5100,5100) (3000,5100) label "Room"',
+    ]);
+    expect(lines("1019", "wall")).toContain("wall id=w1 partition thickness 100 { (3000,900) (3000,5100) }");
+    expect(lines("1019", "wall")).toHaveLength(5);
+    expect(conv("1019").issues).toEqual({ face_gap_closed: 2 });
+    expect(report("1019").warnings).not.toContain("W_BOUNDARY_NO_WALL");
+  });
+
+  it("1020: a line of wall that changes thickness is cut at one place by both rooms, thin then thick", () => {
+    expect(lines("1020", "wall")).toEqual([
+      "wall id=w1 partition thickness 100 { (1000,4000) (5000,4000) }",
+      "wall id=w2 partition thickness 300 { (5000,4000) (9000,4000) }",
+    ]);
+    expect(conv("1020").issues).toEqual({});
+  });
+
+  it("1021: a wall is a partition where a room is behind it and exterior where none is", () => {
+    expect(lines("1021", "wall")).toEqual([
+      "wall id=w1 partition thickness 200 { (1000,4100) (5900,4100) }",
+      "wall id=w2 exterior thickness 200 { (5900,4100) (9000,4100) }",
+    ]);
+    expect(lines("1021", "door")).toEqual(["door at (8000,4100) width 1000 wall w2"]);
+    expect(report("1021").warnings).not.toContain("W_NO_ENTRANCE");
+  });
+
+  it("the report gives every floor its room rows and dropped rows: skipped, failing or converted", () => {
+    // Skipped after reading: the rows refused one by one are in the REPORT, not only the conversion.
+    const lost = checkPlan(
+      convertPlan(
+        "x",
+        [row("area", "BEDROOM", "POLYGON ((0 0, 1 1"), row("opening", "WINDOW", "POLYGON ((0 0,1 0,1 1,0 0))")],
+        SRC,
+      ),
+    );
+    expect(lost).toMatchObject({
+      status: "skipped",
+      skipped: "no_areas",
+      table: {
+        room_rows: 1,
+        window_rows: 1,
+        door_rows: 0,
+        rooms_dropped: [{ row: 0, subtype: "BEDROOM", reason: "bad_geometry" }],
+      },
+    });
+    // Skipped before reading anything: the rows are still counted.
+    const sq = "POLYGON ((0 0, 4 0, 4 4, 0 4, 0 0))";
+    const many = Array.from({ length: MAX_PLAN_ENTITIES + 1 }, (_, k) =>
+      k % 2 ? row("area", "ROOM", sq) : row("opening", "DOOR", sq),
+    );
+    expect(checkPlan(convertPlan("big", many, SRC))).toMatchObject({
+      skipped: "too_many_entities",
+      table: { room_rows: 2500, door_rows: 2501, window_rows: 0, rooms_dropped: [] },
+    });
+    expect(checkPlan(convertPlan("", plans.get("1007") ?? [], SRC))).toMatchObject({
+      skipped: "no_floor_id",
+      table: { room_rows: 6, window_rows: 3, door_rows: 3 },
+    });
+    // A plan that does not compile has no comparison, and still has its counts.
+    const broken = checkPlan({ ...conv("1007"), arch: 'plan "x" {\n  room id=r1 polygon (0,0) (1000,0)\n}\n' });
+    expect(broken.compare).toBeUndefined();
+    expect(broken.table).toMatchObject({ room_rows: 6, window_rows: 3, door_rows: 3 });
+    expect(broken.table.rooms_dropped).toHaveLength(5);
+    const s = summarize("t", SRC, [lost, broken, report("1001")]);
+    expect(s.room_rows).toEqual({ total: 11, dropped: 6, on_skipped_floors: 1, on_failing_floors: 6 });
+    // Every sample floor carries the block, the two skipped ones included.
+    for (const r of reports.values()) expect(r.table.room_rows, r.id).toBeGreaterThanOrEqual(0);
+    expect(report("1011")).toMatchObject({ status: "skipped", table: { room_rows: 0, rooms_dropped: [] } });
+  });
+
+  it("a curved wall reported whole by one room and in halves by the other is written once", () => {
+    const centre = { x: 0, y: 0 };
+    const at = (deg: number): { x: number; y: number } => ({
+      x: Math.round(2000 * Math.cos((deg * Math.PI) / 180)),
+      y: Math.round(2000 * Math.sin((deg * Math.PI) / 180)),
+    });
+    const arc = (a: number, b: number, via: number[] = []) => ({
+      a: at(a),
+      b: at(b),
+      thickness: 200,
+      category: "partition" as const,
+      arc: { radius: 2000, cw: true, centre, via: via.map(at) },
+    });
+    const whole = arc(0, 240, [120]);
+    const kept = dedupeArcs([arc(0, 120), arc(120, 240), whole]);
+    expect(kept).toEqual([whole]);
+    // The same halves the other way round, and the whole first: still one.
+    expect(dedupeArcs([whole, { ...arc(240, 120), arc: { ...arc(240, 120).arc, cw: false } }, arc(0, 120)])).toEqual([
+      whole,
+    ]);
+    // An arc on another circle, or past the end of the kept one, stays.
+    expect(dedupeArcs([whole, arc(200, 300)])).toHaveLength(2);
+    expect(dedupeArcs([whole, { ...arc(0, 120), arc: { ...arc(0, 120).arc, radius: 2100 } }])).toHaveLength(2);
+  });
+
+  it("a curve too shallow for the compiler's arc stays as its chords", () => {
+    expect(ARC_MAX_RADIUS_MM).toBe(ROOM_ARC_FULL_STEP_RADIUS_MM);
+    // Eight 1 m chords on a circle, closed by a far corner so the ring is simple.
+    const fan = (radius: number): { x: number; y: number }[] => {
+      const step = 1000 / radius;
+      const pts = Array.from({ length: 9 }, (_, k) => ({
+        x: Math.round(radius * Math.sin((k - 4) * step)),
+        y: Math.round(radius - radius * Math.cos((k - 4) * step)),
+      }));
+      return [...pts, { x: 0, y: 6000 }];
+    };
+    expect(findArcs(fan(40_000)).filter((pc) => pc.arc)).not.toHaveLength(0);
+    expect(findArcs(fan(60_000)).filter((pc) => pc.arc)).toHaveLength(0);
+    // Whatever the converter writes for the shallow one, the compiler does not refuse it for its sag.
+    const wkt = (radius: number): string =>
+      `POLYGON ((${[...fan(radius), fan(radius)[0]].map((q) => `${(q?.x ?? 0) / 1000} ${(q?.y ?? 0) / 1000}`).join(",")}))`;
+    for (const radius of [40_000, 46_000, 47_500, 60_000, 200_000]) {
+      const out = convertPlan("fan", [row("area", "ROOM", wkt(radius))], SRC);
+      const codes = compile(out.arch ?? "").diagnostics.map((d) => d.code);
+      expect(codes, String(radius)).not.toContain("E_ROOM_ARC_SAG");
+      expect(
+        codes.filter((c) => c?.startsWith("E_")),
+        String(radius),
+      ).toEqual([]);
+    }
   });
 });
 

@@ -7,11 +7,11 @@
  * door or window hosted `at (x,y) … wall <id>`. It is a CONVERSION, not a survey.
  *
  * What is counted and what is not. A row or entity that is dropped, moved, re-shaped or written
- * as something else is counted by name in the result's `issues` and `left_out`. Four changes
- * apply to every floor and are NOT counted, because they are the conversion itself: metres
- * become whole millimetres; a room's clear-floor outline is pushed out to the wall centrelines;
- * coordinates within 3 mm on one axis become one coordinate; a wall's thickness is read to the
- * nearest 10 mm.
+ * as something else is counted by name in the result's `issues` and `left_out`. The changes
+ * that apply to every floor because they ARE the conversion are not counted: the unit change,
+ * the move to centrelines, ring cleaning, the 3 mm snap, thickness to 10 mm, short or unsteady
+ * pieces of an edge taking their neighbours' reading, joined wall runs, and where an opening is
+ * placed. `dataset/convert/README.md` lists every one.
  *
  * How a room becomes a centreline polygon: the source draws each room as its clear floor, so two
  * rooms either side of a wall are a wall's thickness apart. Each edge is cut wherever what it
@@ -69,7 +69,7 @@ import {
 export * from "./table.js";
 
 /** Bumped whenever the emitted text can change for the same rows. */
-export const CONVERTER_VERSION = "msd-arch/2";
+export const CONVERTER_VERSION = "msd-arch/3";
 
 // ---------------------------------------------------------------------------
 // Tolerances, all in millimetres. Counts and lengths only: never time.
@@ -83,6 +83,8 @@ const MAX_WALL_MM = 1000;
 const MAX_BARE_GAP_MM = 100;
 /** Coordinates nearer than this on one axis become the same coordinate. */
 const SNAP_MM = 3;
+/** A wall whose near face is at most this far off a room's edge is still the wall on that edge. */
+const FACE_GAP_MM = 25;
 /** A wall thinner than this after measuring is treated as no wall. */
 const MIN_WALL_MM = 30;
 /** An edge is never cut into a piece shorter than this. */
@@ -106,9 +108,9 @@ const MAX_EXTENT_MM = 2_000_000;
 /**
  * The most work one floor may cost, in charged steps (one step is one vertex or edge looked at
  * by one loop). The largest regular floor the entity cap admits (992 rooms, 4,962 rows) costs
- * 406 million; a floor built to be slow reaches the limit and is skipped as `work_limit`.
+ * 102 million; a floor built to be slow reaches the limit and is skipped as `work_limit`.
  */
-export const MAX_WORK = 600_000_000;
+export const MAX_WORK = 300_000_000;
 /** Fractions along a chord where its wall is measured. */
 const SAMPLES = [0.1, 0.3, 0.5, 0.7, 0.9];
 /** An arc is recovered from at least this many consecutive chords. */
@@ -119,6 +121,12 @@ const ARC_MAX_TURN = (20 * Math.PI) / 180;
 const ARC_MIN_TURN = (0.5 * Math.PI) / 180;
 /** Chords of one arc differ in length by at most this factor. */
 const ARC_CHORD_RATIO = 3;
+/**
+ * The largest radius written as `arc`. Past it the compiler's own tessellation of a room's arc
+ * stands more than its 100 mm allowance off the curve (`E_ROOM_ARC_SAG`), so the chords stay.
+ * The compiler's `ROOM_ARC_FULL_STEP_RADIUS_MM`; a test keeps the two equal.
+ */
+export const ARC_MAX_RADIUS_MM = 46_705;
 /** One emitted arc sweeps at most this much, so `major` is never needed (170°). */
 const ARC_MAX_SWEEP = (170 * Math.PI) / 180;
 
@@ -242,7 +250,7 @@ interface Poly {
   box: Box;
 }
 
-interface Run {
+export interface Run {
   a: Pt;
   b: Pt;
   thickness: number;
@@ -269,8 +277,17 @@ const WORK_LIMIT = Symbol("work limit");
 // Conversion
 // ---------------------------------------------------------------------------
 
-/** Convert one floor. Never throws on bad rows: it reports them. `source` is copied into the plan. */
-export function convertPlan(id: string, rows: readonly SourceRow[], source: SourceInfo): Conversion {
+/**
+ * Convert one floor. Never throws on bad rows: it reports them. `source` is copied into the plan.
+ * `limits.maxWork` lowers the work limit (a test reaches a small limit quickly); it cannot raise it.
+ */
+export function convertPlan(
+  id: string,
+  rows: readonly SourceRow[],
+  source: SourceInfo,
+  limits: { maxWork?: number } = {},
+): Conversion {
+  const maxWork = Math.min(MAX_WORK, limits.maxWork ?? MAX_WORK);
   const issues: Record<string, number> = {};
   const leftOut: Record<string, number> = {};
   const facts: SourceFacts = {
@@ -285,7 +302,7 @@ export function convertPlan(id: string, rows: readonly SourceRow[], source: Sour
   const meter = { used: 0 };
   const charge = (n: number): void => {
     meter.used += n;
-    if (meter.used > MAX_WORK) throw WORK_LIMIT;
+    if (meter.used > maxWork) throw WORK_LIMIT;
   };
   const skip = (reason: string): Conversion => ({
     id,
@@ -296,14 +313,14 @@ export function convertPlan(id: string, rows: readonly SourceRow[], source: Sour
     source: facts,
     work: meter.used,
   });
-  if (id === "") return skip("no_floor_id");
-  if (rows.length > MAX_PLAN_ENTITIES) return skip("too_many_entities");
-  // Counted from the rows as they came, before any geometry is read.
+  // Counted from the rows as they came, before any geometry is read and before any reason to skip.
   for (const row of rows) {
     if (isRoomRow(row)) facts.room_rows++;
     else if (row.type === "opening" && DOOR_SUBTYPES.has(row.subtype)) facts.door_rows++;
     else if (row.type === "opening" && row.subtype === "WINDOW") facts.window_rows++;
   }
+  if (id === "") return skip("no_floor_id");
+  if (rows.length > MAX_PLAN_ENTITIES) return skip("too_many_entities");
   try {
     const out = convert(id, rows, source, issues, leftOut, facts, charge);
     return typeof out === "string"
@@ -454,10 +471,25 @@ function convert(
   const solid: Poly[] = [...wallPolys, ...openings.map((o) => ({ outer: o.ring, holes: [], box: bbox(o.ring) }))];
 
   /** The solid stretch of the line `o + s·n` that holds `s = at`, or null. */
-  const solidAt = (o: Pt, n: Pt, at: number): [number, number] | null => {
-    const iv: [number, number][] = [];
+  // The per-point loops below read only what lies near the edge in hand: `focus` picks that out
+  // once per edge (one pass over everything), so a point costs what is near it, not the floor.
+  let solidPool: Poly[] = solid;
+  const reachOf = (pts: readonly Pt[], pad: number): Box => {
+    const b = bbox(pts as Ring);
+    return { minX: b.minX - pad, maxX: b.maxX + pad, minY: b.minY - pad, maxY: b.maxY + pad };
+  };
+  const meets = (a: Box, b: Box): boolean =>
+    a.minX <= b.maxX && b.minX <= a.maxX && a.minY <= b.maxY && b.minY <= a.maxY;
+  const focus = (pts: readonly Pt[]): Box => {
+    const reach = reachOf(pts, MAX_WALL_MM * 2);
     charge(solid.length);
-    for (const poly of solid) {
+    solidPool = solid.filter((poly) => meets(poly.box, reach));
+    return reach;
+  };
+  const solidAt = (o: Pt, n: Pt, at: number, slack = TOUCH_MM): [number, number] | null => {
+    const iv: [number, number][] = [];
+    charge(solidPool.length);
+    for (const poly of solidPool) {
       const b = poly.box;
       // Every stretch that can matter lies within twice a wall's reach of `o`.
       if (o.x < b.minX - MAX_WALL_MM * 2 || o.x > b.maxX + MAX_WALL_MM * 2) continue;
@@ -477,7 +509,7 @@ function convert(
       for (const s of inside) iv.push(s);
     }
     for (const s of mergeIntervals(iv, 2)) {
-      if (s[0] <= at + TOUCH_MM && s[1] >= at - TOUCH_MM) return s;
+      if (s[0] <= at + slack && s[1] >= at - TOUCH_MM) return s;
     }
     return null;
   };
@@ -517,13 +549,16 @@ function convert(
         }
       }
     }
-    found.sort((a, b) => a - b);
+    // Cuts nearer than MIN_PIECE_MM are one cut. Which one is chosen walking the edge in ONE
+    // direction whichever way this ring runs, so the two rooms at a wall cut it at the same place.
+    const flip = q.x < p.x || (q.x === p.x && q.y < p.y);
+    const along = (flip ? found.map((s) => l - s) : found).sort((a, b) => a - b);
     const cuts: number[] = [];
-    for (const s of found) {
+    for (const s of along) {
       if (s < MIN_PIECE_MM || s > l - MIN_PIECE_MM) continue;
       if (cuts.length === 0 || s - cuts[cuts.length - 1]! >= MIN_PIECE_MM) cuts.push(s);
     }
-    return cuts;
+    return flip ? cuts.map((s) => l - s).reverse() : cuts;
   };
 
   /**
@@ -531,7 +566,7 @@ function convert(
    * "this point is inside a wall running along the line of sight" (a junction): such a stretch
    * takes its neighbours' values, half each. Neighbouring stretches that agree are joined.
    */
-  const stretches = (p: Pt, q: Pt, cuts: readonly number[], measure: (o: Pt) => number): Stretch[] => {
+  const stretches = (p: Pt, q: Pt, cuts: readonly number[], measure: (o: Pt) => number, joinWithin = 1): Stretch[] => {
     const l = dist(p, q);
     const whole = (): Stretch[] => [
       { s0: 0, s1: l, v: median(SAMPLES.map((f) => measure(lerp(p, q, f))).map((v) => (Number.isNaN(v) ? 0 : v))) },
@@ -575,7 +610,7 @@ function convert(
     const joined: Stretch[] = [];
     for (const s of settled) {
       const last = joined[joined.length - 1];
-      if (last && Math.abs(last.v - s.v) <= 1) last.s1 = s.s1;
+      if (last && Math.abs(last.v - s.v) <= joinWithin) last.s1 = s.s1;
       else joined.push({ ...s });
     }
     return joined;
@@ -602,11 +637,15 @@ function convert(
       const l = dist(p, q);
       const out = outward(unit(sub(q, p)));
       let bareGap = false;
+      let faceGap = false;
+      const reach = focus([p, q]);
+      charge(otherAreas.length);
+      const areaPool = otherAreas.filter((o) => meets(o.box, reach));
       const measure = (o: Pt): number => {
         // Nearest face of another area straight ahead.
         let ahead = Number.POSITIVE_INFINITY;
-        charge(otherAreas.length);
-        for (const { ring, box } of otherAreas) {
+        charge(areaPool.length);
+        for (const { ring, box } of areaPool) {
           if (o.x < box.minX - MAX_WALL_MM || o.x > box.maxX + MAX_WALL_MM) continue;
           if (o.y < box.minY - MAX_WALL_MM || o.y > box.maxY + MAX_WALL_MM) continue;
           charge(ring.length);
@@ -616,22 +655,26 @@ function convert(
           }
         }
         if (ahead <= TOUCH_MM) return 0;
-        const wall = solidAt(o, out, 0);
+        // The wall on this edge: drawn from the edge, or from a hair off it.
+        const wall = solidAt(o, out, 0, FACE_GAP_MM);
         const wallEnd = wall ? wall[1] : 0;
-        if (ahead <= MAX_WALL_MM && wallEnd >= ahead - TOUCH_MM) return ahead / 2;
-        if (wallEnd > 0 && wallEnd <= MAX_WALL_MM) return wallEnd / 2;
+        const gap = wall && wall[0] > TOUCH_MM ? wall[0] : 0;
         if (wallEnd > MAX_WALL_MM) return Number.NaN; // looking along a wall: a junction
+        if (gap > 0 && wallEnd > 0) faceGap = true;
+        if (ahead <= MAX_WALL_MM && wallEnd >= ahead - FACE_GAP_MM - TOUCH_MM) return ahead / 2;
+        if (wallEnd > 0) return (gap + wallEnd) / 2;
         if (ahead <= MAX_BARE_GAP_MM) {
           bareGap = true;
           return ahead / 2;
         }
         return 0;
       };
-      const cuts = cutsFor(p, q, others, -TOUCH_MM, MAX_WALL_MM, [TOUCH_MM + 1]);
+      const cuts = cutsFor(p, q, others, -TOUCH_MM, MAX_WALL_MM, [TOUCH_MM + 1, FACE_GAP_MM + TOUCH_MM + 1]);
       for (const s of stretches(p, q, cuts, measure)) {
         subs.push({ a: lerp(p, q, l === 0 ? 0 : s.s0 / l), b: lerp(p, q, l === 0 ? 1 : s.s1 / l), off: s.v, edge: i });
       }
       if (bareGap) note(issues, "bare_gap_closed");
+      if (faceGap) note(issues, "face_gap_closed");
     }
     const grown: Ring = [];
     for (let k = 0; k < subs.length; k++) {
@@ -712,9 +755,17 @@ function convert(
 
   // 7. Read the walls back off the finished rings, stretch by stretch.
   const roomBoxes = rooms.map((r) => bbox(r.ring));
-  const insideRoom = (p: Pt): boolean => {
+  let roomPool: number[] = rooms.map((_, k) => k);
+  const focusRooms = (pts: readonly Pt[]): void => {
+    const reach = focus(pts);
     charge(rooms.length);
-    return rooms.some((r, k) => {
+    roomPool = [];
+    for (let k = 0; k < rooms.length; k++) if (meets(roomBoxes[k]!, reach)) roomPool.push(k);
+  };
+  const insideRoom = (p: Pt): boolean => {
+    charge(roomPool.length);
+    return roomPool.some((k) => {
+      const r = rooms[k]!;
       const b = roomBoxes[k]!;
       if (p.x < b.minX || p.x > b.maxX || p.y < b.minY || p.y > b.maxY) return false;
       charge(r.ring.length);
@@ -758,6 +809,7 @@ function convert(
       const from = a.ring[pc.from]!;
       const to = a.ring[pc.to % n]!;
       const closing = pc.to % n === first;
+      focusRooms(pc.arc ? a.ring : [from, to]);
       if (pc.arc) {
         words.push(`arc ${pt(to)} radius ${pc.arc.radius} ${pc.arc.cw ? "cw" : "ccw"}`);
         if (a.map.kind === "room" && lastCurve !== pc.arc.curve) note(issues, "arc_recovered");
@@ -785,7 +837,18 @@ function convert(
         const u = unit(sub(to, from));
         const out = outward(u);
         const cuts = cutsFor(from, to, others, -MAX_WALL_MM, MAX_WALL_MM, [MIN_WALL_MM, -MIN_WALL_MM]);
-        const parts = stretches(from, to, cuts, (o) => thicknessAt(o, out));
+        // A stretch is one thickness AND one kind: the half added to a partition's reading keeps a
+        // wall with a room behind it apart from the same wall where the room has ended.
+        const parts = stretches(
+          from,
+          to,
+          cuts,
+          (o) => {
+            const t = thicknessAt(o, out);
+            return Number.isNaN(t) || t === 0 || categoryAt(o, out, t) === "exterior" ? t : t + 0.5;
+          },
+          0.1,
+        );
         let start = from;
         for (let k = 0; k < parts.length; k++) {
           const part = parts[k]!;
@@ -797,8 +860,8 @@ function convert(
             straight.push({
               a: start,
               b: end,
-              thickness: part.v,
-              category: categoryAt(lerp(start, end, 0.5), out, part.v),
+              thickness: Math.floor(part.v),
+              category: part.v % 1 === 0 ? "exterior" : "partition",
             });
           start = end;
         }
@@ -839,16 +902,45 @@ function convert(
     const pad = r.thickness + 20 + (r.arc ? r.arc.radius : 0);
     return { minX: b.minX - pad, maxX: b.maxX + pad, minY: b.minY - pad, maxY: b.maxY + pad };
   });
-  const covered = (v: Pt): boolean => {
-    charge(onEdges.length);
-    return onEdges.some((r, k) => {
+  /**
+   * Whether a wall already written accounts for the point `v` of a wall polygon's edge running
+   * along `u`: the point lies in that wall's own body, or beside it with the wall running the
+   * same way. A wall merely passing near (the wall this one butts into) accounts for nothing.
+   */
+  let runPool: number[] = [];
+  const covered = (v: Pt, u: Pt): boolean => {
+    charge(runPool.length);
+    return runPool.some((k) => {
+      const r = onEdges[k]!;
       const b = runBoxes[k]!;
       if (v.x < b.minX || v.x > b.maxX || v.y < b.minY || v.y > b.maxY) return false;
-      return distToRun(v, r) <= r.thickness * 0.75 + 20;
+      const d = distToRun(v, r);
+      if (d <= r.thickness / 2 + TOUCH_MM) return true;
+      if (d > r.thickness * 0.75 + 20) return false;
+      const along = r.arc ? outward(unit(sub(v, r.arc.centre))) : unit(sub(r.b, r.a));
+      return Math.abs(cross(along, u)) <= 0.3;
     });
   };
+  /** Every edge of the polygon, walked along its own length, is accounted for. */
+  const polyCovered = (poly: Poly): boolean =>
+    [poly.outer, ...poly.holes].every((ring) =>
+      ring.every((v, k) => {
+        const w = ring[(k + 1) % ring.length]!;
+        const len = dist(v, w);
+        const u = unit(sub(w, v));
+        // One look per 200 mm, at most 16 an edge.
+        const looks = Math.max(1, Math.min(16, Math.ceil(len / 200)));
+        for (let m = 0; m < looks; m++) {
+          if (!covered(lerp(v, w, (m + 0.5) / looks), u)) return false;
+        }
+        return true;
+      }),
+    );
   for (const poly of wallPolys) {
-    if ([poly.outer, ...poly.holes].every((ring) => ring.every(covered))) continue;
+    charge(onEdges.length);
+    runPool = [];
+    for (let k = 0; k < onEdges.length; k++) if (meets(runBoxes[k]!, poly.box)) runPool.push(k);
+    if (polyCovered(poly)) continue;
     const r = poly.outer;
     const e0 = r.length === 4 ? dist(r[0]!, r[1]!) : 0;
     const e1 = r.length === 4 ? dist(r[1]!, r[2]!) : 0;
@@ -880,6 +972,7 @@ function convert(
       continue;
     }
     note(issues, "wall_off_room_edge_kept");
+    focusRooms([a, b]);
     straight.push({ a, b, thickness, category: categoryAt(lerp(a, b, 0.5), outward(unit(sub(b, a))), thickness) });
   }
 
@@ -1300,41 +1393,24 @@ function fitCircle(ring: Ring, i: number, j: number): { centre: Pt; radius: numb
     }
   }
   // Chords of very different lengths are a polygon that happens to be cyclic, not a curve.
+  if (radius > ARC_MAX_RADIUS_MM) return null;
   return longest <= shortest * ARC_CHORD_RATIO ? { centre, radius, sweep } : null;
 }
 
 /** Join wall runs that lie on one line and overlap, or touch with the same thickness and category. */
 function mergeCollinear(runs: Run[], charge: (n: number) => void): Run[] {
-  interface Line {
-    o: Pt;
-    u: Pt;
-    items: { s0: number; s1: number; a: Pt; b: Pt; run: Run }[];
-  }
-  interface Open {
+  interface Item {
     s0: number;
     s1: number;
     a: Pt;
     b: Pt;
-    thickness: number;
-    category: Run["category"];
-    longest: number;
-    joints: { s: number; v: Pt }[];
+    run: Run;
   }
-  const close = (c: Open): Run => {
-    // Every joint strictly inside the run, in order, minus those exactly on the line of their neighbours.
-    const pts = c.joints
-      .filter((j) => j.s > c.s0 + 1 && j.s < c.s1 - 1)
-      .sort((p, q) => p.s - q.s)
-      .map((j) => j.v)
-      .filter((v, i, all) => i === 0 || dist(v, all[i - 1]!) > 0);
-    const path = [c.a, ...pts, c.b];
-    for (let i = 1; i < path.length - 1; ) {
-      if (cross(sub(path[i]!, path[i - 1]!), sub(path[i + 1]!, path[i - 1]!)) === 0) path.splice(i, 1);
-      else i++;
-    }
-    const mid = path.slice(1, -1);
-    return { a: c.a, b: c.b, thickness: c.thickness, category: c.category, ...(mid.length > 0 ? { mid } : {}) };
-  };
+  interface Line {
+    o: Pt;
+    u: Pt;
+    items: Item[];
+  }
   const lines: Line[] = [];
   // Longest first, so each line is the one its longest run defines.
   const byLength = runs
@@ -1363,57 +1439,89 @@ function mergeCollinear(runs: Run[], charge: (n: number) => void): Run[] {
   }
   const out: Run[] = [];
   for (const line of lines) {
-    line.items.sort((p, q) => p.s0 - q.s0 || p.s1 - q.s1);
-    let cur: Open | null = null;
-    for (const it of line.items) {
-      const overlaps = cur !== null && it.s0 < cur.s1 - 1;
-      const touches =
-        cur !== null &&
-        Math.abs(it.s0 - cur.s1) <= 1 &&
-        it.run.thickness === cur.thickness &&
-        it.run.category === cur.category;
-      if (cur !== null && (overlaps || touches)) {
-        cur.joints.push({ s: it.s0, v: it.a }, { s: it.s1, v: it.b });
-        if (it.s1 > cur.s1) {
-          cur.s1 = it.s1;
-          cur.b = it.b;
-        }
-        cur.thickness = Math.max(cur.thickness, it.run.thickness);
-        if (it.s1 - it.s0 > cur.longest) {
-          cur.longest = it.s1 - it.s0;
-          cur.category = it.run.category;
-        }
-      } else {
-        if (cur) out.push(close(cur));
-        cur = {
-          s0: it.s0,
-          s1: it.s1,
-          a: it.a,
-          b: it.b,
-          thickness: it.run.thickness,
-          category: it.run.category,
-          longest: it.s1 - it.s0,
-          joints: [],
-        };
-      }
+    // Every place a run begins or ends, once (ends within 1 mm are one place).
+    const ends = line.items.flatMap((it) => [
+      { s: it.s0, v: it.a },
+      { s: it.s1, v: it.b },
+    ]);
+    ends.sort((p, q) => p.s - q.s);
+    const breaks: { s: number; v: Pt }[] = [];
+    for (const e of ends) {
+      if (breaks.length === 0 || e.s - breaks[breaks.length - 1]!.s > 1) breaks.push(e);
     }
-    if (cur) out.push(close(cur));
+    charge(breaks.length * line.items.length);
+    // Between two neighbouring places every run that covers the piece gets a vote. The piece is
+    // what most of them say; on a tie the thinner, so a thick run never swallows a thin one.
+    interface Open {
+      from: number;
+      to: number;
+      thickness: number;
+      category: Run["category"];
+    }
+    const open: Open[] = [];
+    for (let k = 0; k + 1 < breaks.length; k++) {
+      const m = (breaks[k]!.s + breaks[k + 1]!.s) / 2;
+      const votes = new Map<string, { n: number; thickness: number; category: Run["category"] }>();
+      for (const it of line.items) {
+        if (it.s0 > m || it.s1 < m) continue;
+        const key = `${it.run.thickness}/${it.run.category}`;
+        const v = votes.get(key);
+        if (v) v.n++;
+        else votes.set(key, { n: 1, thickness: it.run.thickness, category: it.run.category });
+      }
+      const best = [...votes.values()].sort(
+        (p, q) => q.n - p.n || p.thickness - q.thickness || (p.category < q.category ? -1 : 1),
+      )[0];
+      if (!best) continue; // a gap in the wall
+      const last = open[open.length - 1];
+      if (last && last.to === k && last.thickness === best.thickness && last.category === best.category)
+        last.to = k + 1;
+      else open.push({ from: k, to: k + 1, thickness: best.thickness, category: best.category });
+    }
+    for (const c of open) {
+      // Every place strictly inside the run, minus those exactly on the line of their neighbours.
+      const path = breaks.slice(c.from, c.to + 1).map((b) => b.v);
+      for (let i = 1; i < path.length - 1; ) {
+        if (cross(sub(path[i]!, path[i - 1]!), sub(path[i + 1]!, path[i - 1]!)) === 0) path.splice(i, 1);
+        else i++;
+      }
+      const mid = path.slice(1, -1);
+      out.push({
+        a: path[0]!,
+        b: path[path.length - 1]!,
+        thickness: c.thickness,
+        category: c.category,
+        ...(mid.length > 0 ? { mid } : {}),
+      });
+    }
   }
   return out;
 }
 
-/** Two rooms either side of a curved wall both report it: keep one. */
-function dedupeArcs(runs: Run[]): Run[] {
-  const out: Run[] = [];
-  for (const r of runs) {
-    const same = out.find(
+/**
+ * Two rooms either side of a curved wall both report it, and may cut it differently (one whole,
+ * one in halves): the longest is kept, and any other that lies wholly on a kept one is dropped.
+ */
+export function dedupeArcs(runs: Run[]): Run[] {
+  const length = (r: Run): number => {
+    if (!r.arc) return 0;
+    const c = r.arc.centre;
+    const ang = (q: Pt): number => Math.atan2(q.y - c.y, q.x - c.x);
+    const turn = ((r.arc.cw ? 1 : -1) * (ang(r.b) - ang(r.a)) + Math.PI * 4) % (Math.PI * 2);
+    return (dist(r.a, r.b) < 1 ? Math.PI * 2 : turn) * r.arc.radius;
+  };
+  const byLength = runs.map((run, i) => ({ run, i, l: length(run) })).sort((p, q) => q.l - p.l || p.i - q.i);
+  const kept: { run: Run; i: number }[] = [];
+  for (const { run, i } of byLength) {
+    const on = kept.some(
       (o) =>
-        o.arc &&
-        r.arc &&
-        Math.abs(o.arc.radius - r.arc.radius) <= 5 &&
-        ((dist(o.a, r.a) <= 5 && dist(o.b, r.b) <= 5) || (dist(o.a, r.b) <= 5 && dist(o.b, r.a) <= 5)),
+        o.run.arc !== undefined &&
+        run.arc !== undefined &&
+        Math.abs(o.run.arc.radius - run.arc.radius) <= 5 &&
+        dist(o.run.arc.centre, run.arc.centre) <= 5 &&
+        [run.a, run.b, ...run.arc.via].every((v) => distToRun(v, o.run) <= 5),
     );
-    if (!same) out.push(r);
+    if (!on) kept.push({ run, i });
   }
-  return out;
+  return kept.sort((p, q) => p.i - q.i).map((x) => x.run);
 }

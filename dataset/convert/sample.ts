@@ -266,6 +266,38 @@ export function sampleCsv(): string {
   t.add(1017, "separator", "WALL", [rect(4000, 1500, 8000, 1800)]);
   t.add(1017, "separator", "WALL", [rect(3950, 1600, 4050, 5000)]);
 
+  // 1018: a wall across a room, butting into the outer walls at both ends, the room drawn as one
+  // outline that runs straight through it.
+  const outer4 = (floor: number): void => {
+    t.add(floor, "separator", "WALL", [rect(-200, -200, 4200, 0)]);
+    t.add(floor, "separator", "WALL", [rect(-200, 4000, 4200, 4200)]);
+    t.add(floor, "separator", "WALL", [rect(-200, 0, 0, 4000)]);
+    t.add(floor, "separator", "WALL", [rect(4000, 0, 4200, 4000)]);
+  };
+  t.add(1018, "area", "ROOM", [rect(0, 0, 4000, 4000)]);
+  outer4(1018);
+  t.add(1018, "separator", "WALL", [rect(1950, 0, 2050, 4000)]);
+
+  // 1019: the same wall between two rooms that each stop 10 mm short of it.
+  t.add(1019, "area", "ROOM", [rect(0, 0, 1940, 4000)]);
+  t.add(1019, "area", "ROOM", [rect(2060, 0, 4000, 4000)]);
+  outer4(1019);
+  t.add(1019, "separator", "WALL", [rect(1950, 0, 2050, 4000)]);
+
+  // 1020: one line of wall, 100 thick for 4 m and 300 for 4 m, the thin part running 10 mm into
+  // the thick; a room above and its mirror below.
+  t.add(1020, "separator", "WALL", [rect(0, -50, 4010, 50)]);
+  t.add(1020, "separator", "WALL", [rect(4000, -150, 8000, 150)]);
+  t.add(1020, "area", "ROOM", [[p(0, -3000), p(8000, -3000), p(8000, -150), p(4000, -150), p(4000, -50), p(0, -50)]]);
+  t.add(1020, "area", "ROOM", [[p(0, 3000), p(8000, 3000), p(8000, 150), p(4000, 150), p(4000, 50), p(0, 50)]]);
+
+  // 1021: a wall with a room behind it for 4.9 m and nothing behind it for 3.1 m, the entrance in
+  // the part with nothing behind.
+  t.add(1021, "area", "LIVING_ROOM", [rect(0, -3000, 8000, 0)]);
+  t.add(1021, "separator", "WALL", [rect(0, 0, 8000, 200)]);
+  t.add(1021, "area", "BEDROOM", [rect(0, 200, 4900, 3000)]);
+  t.add(1021, "opening", "ENTRANCE_DOOR", [rect(6500, 0, 7500, 200)]);
+
   return `${t.lines.join("\n")}\n`;
 }
 
@@ -275,8 +307,11 @@ export function sampleCsv(): string {
  */
 export const SAMPLE_SOURCE = {
   name: "ArchLang converter sample (fictional floors written for this repository; not open data, not from any dataset)",
-  version: "2",
+  version: "3",
   reference: "dataset/convert/sample.ts",
+  author: "the ArchLang repository's contributors",
+  copyright: "as the repository's LICENSE file states",
   licence: "MIT, as the repository",
+  licence_url: "LICENSE at the repository root",
   licence_checked: "not applicable: written here",
 } as const;

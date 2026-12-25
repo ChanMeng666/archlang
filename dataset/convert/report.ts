@@ -53,13 +53,30 @@ export interface PlanReport {
   left_out: Record<string, number>;
   /** Charged steps the conversion cost. */
   work: number;
+  /**
+   * What the table gave this floor, counted from its rows before anything was read or skipped:
+   * present for EVERY floor, converted, skipped or failing to compile. `rooms_dropped` lists the
+   * room rows refused one by one; on a skipped floor every room row is lost, whatever it lists.
+   */
+  table: { room_rows: number; window_rows: number; door_rows: number; rooms_dropped: DroppedRoom[] };
   /** The `.arch` file written for this floor (no directory); absent when the floor was skipped. */
   file?: string;
   compare?: Comparison;
 }
 
 export function checkPlan(conv: Conversion): PlanReport {
-  const base = { id: conv.id, issues: conv.issues, left_out: conv.left_out, work: conv.work };
+  const base = {
+    id: conv.id,
+    issues: conv.issues,
+    left_out: conv.left_out,
+    work: conv.work,
+    table: {
+      room_rows: conv.source.room_rows,
+      window_rows: conv.source.window_rows,
+      door_rows: conv.source.door_rows,
+      rooms_dropped: conv.source.dropped_rooms,
+    },
+  };
   if (conv.arch === null) {
     return { ...base, status: "skipped", skipped: conv.skipped, errors: [], warnings: [], valid: false, strict: false };
   }
@@ -143,6 +160,13 @@ export interface Summary {
   issue_floors: Record<string, number>;
   /** Entity left out → entities. */
   left_out: Record<string, number>;
+  /**
+   * Room rows over the whole table: all of them, those refused one by one, those on floors that
+   * were skipped, and those on floors whose plan does not compile.
+   */
+  room_rows: { total: number; dropped: number; on_skipped_floors: number; on_failing_floors: number };
+  /** `.arch` files an earlier run left in the output directory that this run removed. */
+  removed_stale?: string[];
   /** Over the valid floors. */
   compare: {
     floors: number;
@@ -176,6 +200,7 @@ export function summarize(converter: string, source: SourceInfo, reports: readon
     warning_floors: {},
     issue_floors: {},
     left_out: {},
+    room_rows: { total: 0, dropped: 0, on_skipped_floors: 0, on_failing_floors: 0 },
     compare: {
       floors: 0,
       room_count_equal: 0,
@@ -189,6 +214,10 @@ export function summarize(converter: string, source: SourceInfo, reports: readon
   for (const r of reports) {
     for (const k of Object.keys(r.issues)) bump(s.issue_floors, k);
     for (const [k, n] of Object.entries(r.left_out)) bump(s.left_out, k, n);
+    s.room_rows.total += r.table.room_rows;
+    s.room_rows.dropped += r.table.rooms_dropped.length;
+    if (r.status === "skipped") s.room_rows.on_skipped_floors += r.table.room_rows;
+    else if (!r.valid) s.room_rows.on_failing_floors += r.table.room_rows;
     if (r.status === "skipped") {
       s.skipped++;
       bump(s.skipped_reasons, r.skipped ?? "unknown");
@@ -243,7 +272,8 @@ export function mdCell(text: string): string {
 export function sampleMarkdown(source: SourceInfo, converter: string, sample: readonly PlanReport[]): string {
   const lines = [
     `Source: ${mdCell(source.name)}, version ${mdCell(source.version)}, ${mdCell(source.reference)}.`,
-    `Licence: ${mdCell(source.licence)}. Licence check: ${mdCell(source.licence_checked)}.`,
+    `Author: ${mdCell(source.author)}. Copyright: ${mdCell(source.copyright)}.`,
+    `Licence: ${mdCell(source.licence)} (${mdCell(source.licence_url)}). Licence check: ${mdCell(source.licence_checked)}.`,
     `Converted by ${mdCell(converter)}. "src" counts are rows of the table, usable or not.`,
     "",
     "| floor | rooms src → out | windows src → out | doors src → out | area src → out (m²) | worst room Δ | door pairs src → out | wall pairs src → out | strict |",
@@ -258,6 +288,17 @@ export function sampleMarkdown(source: SourceInfo, converter: string, sample: re
     lines.push(
       `| ${id} | ${c.rooms_source} → ${c.rooms_out} | ${c.windows_source} → ${c.windows_out} | ${c.door_rows_source} → ${c.door_rows_out} | ${sum((a) => a.source_m2)} → ${sum((a) => a.out_m2 ?? 0)} | ${(c.area_max_rel * 100).toFixed(2)} % | ${c.doors_source.length} → ${c.doors_out.length} | ${c.walls_source.length} → ${c.walls_out.length} | ${r.strict ? "yes" : [...new Set(r.warnings)].map(mdCell).join(" ")} |`,
     );
+    const bag = (b: Record<string, number>): string =>
+      Object.entries(b)
+        .map(([k, n]) => `${mdCell(k)} ${n}`)
+        .join(", ");
+    if (c.rooms_source !== c.rooms_out) notes.push(`- ${id} rooms: ${c.rooms_source} rows, ${c.rooms_out} written`);
+    if (c.windows_source !== c.windows_out)
+      notes.push(`- ${id} windows: ${c.windows_source} rows, ${c.windows_out} written`);
+    if (c.door_rows_source !== c.door_rows_out)
+      notes.push(`- ${id} doors: ${c.door_rows_source} rows, ${c.door_rows_out} written`);
+    if (Object.keys(r.issues).length > 0) notes.push(`- ${id} changed: ${bag(r.issues)}`);
+    if (Object.keys(r.left_out).length > 0) notes.push(`- ${id} left out: ${bag(r.left_out)}`);
     for (const d of c.rooms_dropped)
       notes.push(`- ${id} room row ${d.row} (${mdCell(d.subtype)}) not converted: ${mdCell(d.reason)}`);
     const diff = (name: string, a: string[], b: string[]): void => {
@@ -271,5 +312,5 @@ export function sampleMarkdown(source: SourceInfo, converter: string, sample: re
     diff("door pairs", c.doors_source, c.doors_out);
     diff("wall pairs", c.walls_source, c.walls_out);
   }
-  return `${[...lines, "", ...(notes.length > 0 ? notes : ["No differences."])].join("\n")}\n`;
+  return `${[...lines, "", ...(notes.length > 0 ? notes : ["No differences, nothing changed, nothing left out."])].join("\n")}\n`;
 }
