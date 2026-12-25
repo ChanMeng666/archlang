@@ -39,7 +39,14 @@
 import type { AttachPos, OpeningAttach, OpeningBetween, Point, WallsPairRoom } from "./ast.js";
 import { type Diagnostic, plainOf, rootNote, type Span } from "./diagnostics.js";
 import { exprChildren } from "./cursor.js";
-import { exteriorEdgeFix, fixesFrom, openingDatumFix, openingMoveFix, type PosEdit } from "./fix-producers.js";
+import {
+  exteriorEdgeFix,
+  fixesFrom,
+  openingDatumFix,
+  openingMoveFix,
+  ownStatement,
+  type PosEdit,
+} from "./fix-producers.js";
 import { chargeSteps } from "./expr.js";
 import type { Expr } from "./expr.js";
 import { distPointToWallSegment, segmentsOfWall, type WallSegment } from "./geometry.js";
@@ -102,6 +109,8 @@ export interface RelationCtx {
   rootDiag?(d: Diagnostic): void;
   /** {@link import("./registry.js").ResolveCtx.sameFile}; absent: every span is taken as this source's. */
   sameFile?(file: string | undefined): boolean;
+  /** {@link import("./registry.js").ResolveCtx.sharedStatement}; absent: one element. */
+  sharedStatement?(): boolean;
   /** {@link import("./registry.js").ResolveCtx.refusedDerivation}; absent: no root is named. */
   refusedDerivation?(rooms: readonly string[], overlap?: boolean): Cause | undefined;
   evaluate(e: Expr): number;
@@ -1155,11 +1164,13 @@ function placeOnRun(
   const quote = (t: number, host?: WallSegment) =>
     legalQuote(t, placed.anchor, run, bodies, exterior, width, flushOk, ctx, host);
   const edit = (q: { s: number; text: string }): (PosEdit & { s: number }) | undefined =>
-    clause && {
-      s: q.s,
-      ...atEdit(clause, q.text),
-      title: `move it to \`${where} at ${q.text}\` (centre at ${alongText(run, q.s)})${replaces(pos)}`,
-    };
+    clause === undefined || !ownStatement(ctx)
+      ? undefined
+      : {
+          s: q.s,
+          ...atEdit(clause, q.text),
+          title: `move it to \`${where} at ${q.text}\` (centre at ${alongText(run, q.s)})${replaces(pos)}`,
+        };
   const move = (t: number, host?: WallSegment): (PosEdit & { s: number }) | undefined => {
     const q = clause && quote(t, host);
     return q ? edit(q) : undefined;

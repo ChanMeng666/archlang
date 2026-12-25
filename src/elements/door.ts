@@ -57,6 +57,7 @@ import {
   fixesFrom,
   offWallFix,
   openingWidthFix,
+  ownStatement,
 } from "../fix-producers.js";
 import { renderDoorPanels } from "./door-panels.js";
 import { openingCover } from "./glyph-lib.js";
@@ -593,7 +594,14 @@ export const door: ElementDef = {
           span: n.span,
           relatedSpans: note ? [note] : undefined,
           ...fixesFrom(
-            reprint(ctx, n, "off", `${at.x},${at.y}`, () => offWallFix("door", n, at, ctx.walls), ctx.walls),
+            reprint(
+              ctx,
+              n,
+              "off",
+              `${at.x},${at.y}`,
+              () => (ownStatement(ctx) ? offWallFix("door", n, at, ctx.walls) : null),
+              ctx.walls,
+            ),
           ),
         });
       }
@@ -676,7 +684,11 @@ export const door: ElementDef = {
         code: "E_DOOR_OPEN_RANGE",
         span: n.span,
         hints: [`Use a fraction in [0,1] — \`open ${clamped}\` is the nearest legal value.`],
-        ...fixesFrom(reprint(ctx, n, "open", `open:${clamped}`, () => doorOpenRangeFix(n, clamped))),
+        ...fixesFrom(
+          reprint(ctx, n, "open", `open:${clamped}`, () =>
+            ownStatement(ctx, [n.open]) ? doorOpenRangeFix(n, clamped) : null,
+          ),
+        ),
       });
     }
     // The drawn fraction after the diagnostic above: an out-of-range value still has to

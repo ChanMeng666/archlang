@@ -25,7 +25,7 @@ import {
   wallClause,
 } from "../attach.js";
 import { idAfterKind, kindClause, missingClause, parseIdWithSpan, readClauses } from "../clause-order.js";
-import { fixesFrom, offWallFix, openingWidthFix, windowKindClauseFix } from "../fix-producers.js";
+import { fixesFrom, offWallFix, openingWidthFix, ownStatement, windowKindClauseFix } from "../fix-producers.js";
 import { reprint } from "./reprint.js";
 import { noteSquare } from "../ir/silent-accepts.js";
 import {
@@ -707,7 +707,14 @@ export const windowEl: ElementDef = {
         span: n.span,
         relatedSpans: note ? [note] : undefined,
         ...fixesFrom(
-          reprint(ctx, n, "off", `${at.x},${at.y}`, () => offWallFix("window", n, at, ctx.walls), ctx.walls),
+          reprint(
+            ctx,
+            n,
+            "off",
+            `${at.x},${at.y}`,
+            () => (ownStatement(ctx) ? offWallFix("window", n, at, ctx.walls) : null),
+            ctx.walls,
+          ),
         ),
       });
     }
