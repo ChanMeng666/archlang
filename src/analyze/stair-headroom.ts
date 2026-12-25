@@ -1,5 +1,6 @@
 /**
- * A stair that arrives under the roof of a storey below (card RM9.298): the clear height over it on the storey
+ * A stair that arrives under the roof of a storey below (card RM9.298) or of its own storey (card RM9.533, read as one
+ * carried up by nothing: `withOwnRoofs`): the clear height over it on the storey
  * where it arrives, read off the carried roof `describe --facts headroom` reads (`./carried-roof.ts`), so its lines are
  * that fact's. `W_ROOM_PAST_ROOF` reads them too, a wing's roof that runs into it included. `describe --facts stairs` prints it and the stair rule
  * `stair-under-roof` (`src/lint/rules/stair-under-roof.ts`) judges it; both call {@link readStairUnderRoof}.
@@ -22,7 +23,8 @@
  * figure is then an upper limit, and the clear height is lower by the roof's build-up. Where a wing's roof runs into the
  * carried one, the surface is the higher of the two (`joinedOf`), as the clear-height facts read it.
  *
- * **What is not.** A run another roof's storey settles (its own roof over it) has no reading. Where that roof is
+ * **What is not.** The nearest storey with a roof over the run settles it, its own first, and a roof that names no wall
+ * ring, or has hips, gives no reading. Where that roof is
  * an outline (no planes: an eaves line) and a roof below would be over the run without it, the run is named
  * `roof-outline`, the reason `describe --facts headroom` gives a room there (`settledOver`). One two carried
  * roofs stand over (`overlapping-ceilings`), and one some of which no single carried surface covers, outside the
@@ -63,6 +65,7 @@ import {
   runsPast,
   settledOver,
   SLIVER,
+  withOwnRoofs,
 } from "./carried-roof.js";
 import { charge } from "./charged-slabs.js";
 import { maxOf, minOf } from "../many.js";
@@ -549,7 +552,7 @@ export function readStairUnderRoof(
 
 /**
  * The `arrivals` of storey `ir` (its stairs that arrive, as {@link arrivalsOn} reads them) read under the roofs
- * carried onto it (`layers`, from `carrier`): from the stop drawn there to its reading, in source order. Charged
+ * carried onto it and its own (`layers`, from `carrier` and `withOwnRoofs`): from the stop drawn there to its reading, in source order. Charged
  * to the caller's meter, and nothing when no stair arrives.
  */
 export function stairsUnderRoof(
@@ -589,7 +592,7 @@ function factOf(
 
 /**
  * `describe --facts stairs`' reader ({@link import("../describe.js").FactReaders.stairs}): by storey,
- * lowest first, each stair that arrives under a carried roof and its fact. A storey no stair arrives on is not
+ * lowest first, each stair that arrives under a carried roof or its storey's own and its fact. A storey no stair arrives on is not
  * read. The plan shares one step meter. Past it, each remaining arrival reads `budget`,
  * since whether a roof reaches it is unknown. A selected storey still needs the stops
  * and roofs below it, but no other storey's headroom measurements.
@@ -610,7 +613,7 @@ export function stairUnderRoofFacts(
     if (arrivals.length === 0) return out;
     const levelOf = (c: CarriedRoof): number => storeys[c.from]!.level ?? c.from;
     const run = measure(() => {
-      const layers = onto(i);
+      const layers = withOwnRoofs(onto(i), ir, i);
       if (!layers) return;
       for (const [v, r] of stairsUnderRoof(ir, layers, arrivals)) out.set(v, factOf(r, levelOf));
     });

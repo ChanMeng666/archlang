@@ -34,6 +34,7 @@ import { mergedLength, overlap1d, type BBox } from "./geometry/rect.js";
 import {
   collinearOverlapLength,
   pointInPolygon,
+  polygonBounds,
   polygonsOverlap,
   rectRing,
   ringsAdjacent,
@@ -741,41 +742,102 @@ const balconyReader = (rooms: readonly RRoom[], outdoors: readonly ROutdoor[]) =
  *  ({@link separateBalconies}). `#` is no identifier character, so it never names a room. */
 export const balconyNode = (balconyId: string): string => `${EXTERIOR_NODE}#${balconyId}`;
 
-/** A storey's `outdoor balcony` surfaces and, per balcony id, the id of the slab it is part of. */
-interface BalconySlabs {
-  balconies: readonly ROutdoor[];
+/** A storey's `outdoor` slabs off a room that nobody arrives on from the ground: its balconies, its
+ *  roof decks ({@link roofDecks}), and per id of either the id of the slab it is part of. */
+interface OutdoorSlabs {
+  slabs: readonly ROutdoor[];
   groupOf: ReadonlyMap<string, string>;
+  /** The decks among them, by id. */
+  decks: ReadonlySet<string>;
 }
 
-/** Each resolved storey's {@link balconySlabs}: every walk of the storey asks for them, and they are
- *  read off its elements alone, so the pairs of balconies are compared once. */
-const slabsCache = new WeakMap<ResolvedPlan, BalconySlabs>();
+/** Each resolved storey's {@link outdoorSlabs}: every walk of the storey asks for them, and they are
+ *  read off its elements alone, so the pairs of surfaces are compared once. */
+const slabsCache = new WeakMap<ResolvedPlan, OutdoorSlabs>();
+
+/** The most pairs of surfaces and pairs of ring edges {@link roofDecks} reads on one storey. Past it no
+ *  deck is a roof deck: each is ground, as every deck was before RM9.532. */
+export const MAX_ROOF_DECK_STEPS = 2_000_000;
+
+/** Union-find over `n` items: the groups, each named by its first item. */
+function unions(n: number): { find(i: number): number; join(i: number, j: number): void } {
+  const parent = Array.from({ length: n }, (_, i) => i);
+  const find = (i: number): number => {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]!]!;
+    return i;
+  };
+  return {
+    find,
+    join: (i, j) => {
+      const a = find(i);
+      const b = find(j);
+      if (a !== b) parent[Math.max(a, b)] = Math.min(a, b);
+    },
+  };
+}
+
+/** Do two surfaces overlap or share a run of edge? A shared corner alone does not join them. */
+const surfacesTouch = (a: readonly Point[], b: readonly Point[]): boolean =>
+  ringsAdjacent(a, b, BALCONY_TOUCH_MM) || polygonsOverlap(a, b);
+
+/**
+ * The storey's decks that nothing drawn joins to the ground (RM9.532), each with the slab it is part of,
+ * balconies included: a deck is on the ground when it, or a deck or balcony it touches in turn, writes
+ * `steps` or touches a surface that is ground (every other kind a person walks on but a planting bed, which
+ * stands on a terrace as often as in a garden). Whether a roof is under one is {@link buildingGround}'s to say. Null when there is no such
+ * deck, or past {@link MAX_ROOF_DECK_STEPS}.
+ */
+function roofDecks(ir: ResolvedPlan): Map<ROutdoor, ROutdoor> | null {
+  const all = outdoorsOf(ir).filter((o) => groundWalkable(o.surface) && o.surface !== "planting");
+  const isSlab = (o: ROutdoor): boolean => o.surface === "deck" || o.surface === "balcony";
+  if (!all.some((o) => o.surface === "deck")) return null;
+  const rings = all.map(outdoorRing);
+  const boxes = rings.map(polygonBounds);
+  const { find, join } = unions(all.length);
+  const grounded = all.map((o) => isSlab(o) && o.steps !== undefined);
+  let steps = 0;
+  for (let i = 0; i < all.length; i++) {
+    if (!isSlab(all[i]!)) continue;
+    for (let j = 0; j < all.length; j++) {
+      const both = isSlab(all[j]!);
+      if (both && j <= i) continue;
+      if (++steps > MAX_ROOF_DECK_STEPS) return null;
+      const [a, b] = [boxes[i]!, boxes[j]!];
+      const t = BALCONY_TOUCH_MM;
+      if (a.x > b.x + b.w + t || b.x > a.x + a.w + t || a.y > b.y + b.h + t || b.y > a.y + a.h + t) continue;
+      steps += rings[i]!.length * rings[j]!.length;
+      if (steps > MAX_ROOF_DECK_STEPS) return null;
+      if (!surfacesTouch(rings[i]!, rings[j]!)) continue;
+      if (both) join(i, j);
+      else grounded[i] = true;
+    }
+  }
+  const onGround = new Set(all.flatMap((_, i) => (grounded[i] ? [find(i)] : [])));
+  const out = new Map<ROutdoor, ROutdoor>();
+  all.forEach((o, i) => {
+    if (isSlab(o) && !onGround.has(find(i))) out.set(o, all[find(i)]!);
+  });
+  return out;
+}
 
 /**
  * Balconies whose shapes overlap or share a run of edge are one slab to walk across (a balcony
- * wrapping a corner drawn as two): union-find over the pairs, each group named by its first.
+ * wrapping a corner drawn as two): union-find over the pairs, each group named by its first. A roof
+ * deck ({@link roofDecks}) is a slab too, with the balconies and decks it touches.
  */
-function balconySlabs(ir: ResolvedPlan): BalconySlabs {
+function outdoorSlabs(ir: ResolvedPlan): OutdoorSlabs {
   const known = slabsCache.get(ir);
   if (known) return known;
   const balconies = ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor" && e.surface === "balcony");
-  const parent = balconies.map((_, i) => i);
-  const find = (i: number): number => {
-    while (parent[i] !== i) i = parent[i]!;
-    return i;
-  };
+  const { find, join } = unions(balconies.length);
   const rings = balconies.map((b) => rectRing({ x: b.at.x, y: b.at.y, w: b.size.w, h: b.size.h }));
   for (let i = 0; i < balconies.length; i++)
-    for (let j = i + 1; j < balconies.length; j++)
-      if (ringsAdjacent(rings[i]!, rings[j]!, BALCONY_TOUCH_MM) || polygonsOverlap(rings[i]!, rings[j]!)) {
-        const a = find(i);
-        const b = find(j);
-        if (a !== b) parent[Math.max(a, b)] = Math.min(a, b);
-      }
-  const slabs: BalconySlabs = {
-    balconies,
-    groupOf: new Map(balconies.map((b, i) => [b.id, balconies[find(i)]!.id])),
-  };
+    for (let j = i + 1; j < balconies.length; j++) if (surfacesTouch(rings[i]!, rings[j]!)) join(i, j);
+  const groupOf = new Map(balconies.map((b, i) => [b.id, balconies[find(i)]!.id]));
+  const roof = roofDecks(ir);
+  const decks = [...(roof?.keys() ?? [])].filter((o) => o.surface === "deck");
+  if (roof && decks.length > 0) for (const [o, first] of roof) groupOf.set(o.id, first.id);
+  const slabs: OutdoorSlabs = { slabs: [...balconies, ...decks], groupOf, decks: new Set(decks.map((o) => o.id)) };
   slabsCache.set(ir, slabs);
   return slabs;
 }
@@ -791,23 +853,35 @@ function balconySlabs(ir: ResolvedPlan): BalconySlabs {
  * has no balcony door.
  */
 function separateBalconies(edges: readonly AccessEdge[], ir: ResolvedPlan): readonly AccessEdge[] {
-  const { balconies, groupOf } = balconySlabs(ir);
+  const { slabs } = outdoorSlabs(ir);
   // Every other way out on such a storey is a door onto the roof of a storey below (RM9.10,
   // `buildingGround`; a door from the ground would have grounded it): each leads nowhere, so each
-  // is its own node, and two of them never join two rooms through the air.
-  if (balconies.length === 0 && !edges.some((e) => e.exterior && e.between.includes(EXTERIOR_NODE))) return edges;
-  const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
-  const doors = new Map(ir.elements.filter((e): e is RDoor => e.kind === "door").map((d) => [d.id, d]));
+  // is its own node, and two of them never join two rooms through the air. Two onto one roof deck do (RM9.532).
+  if (slabs.length === 0 && !edges.some((e) => e.exterior && e.between.includes(EXTERIOR_NODE))) return edges;
+  const nodeOf = slabNodes(ir);
   let out: AccessEdge[] | null = null;
   edges.forEach((e, i) => {
     if (!e.exterior || !e.between.includes(EXTERIOR_NODE)) return;
-    const d = edgeConnector(e, doors);
-    const b = d ? balconyOfDoor(d, rooms, balconies) : undefined;
-    const node = b ? balconyNode(groupOf.get(b.id)!) : doorNode(e.doorId);
     out ??= [...edges];
-    out[i] = { ...e, between: e.between.map((n) => (n === EXTERIOR_NODE ? node : n)) as [string, string] };
+    out[i] = { ...e, between: e.between.map((n) => (n === EXTERIOR_NODE ? nodeOf(e) : n)) as [string, string] };
   });
   return out ?? edges;
+}
+
+/** The node each door to the outside of a storey leads to where it leads to no ground: the balcony or the
+ *  roof deck it opens onto ({@link outdoorSlabs}; a cased opening, the roof deck), else one of its own. */
+function slabNodes(ir: ResolvedPlan): (e: AccessEdge) => string {
+  const { slabs, groupOf, decks } = outdoorSlabs(ir);
+  const deckList = slabs.filter((o) => decks.has(o.id));
+  const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
+  const ways = new Map<string, RDoor | ROpening>(
+    ir.elements.filter((e): e is RDoor | ROpening => e.kind === "door" || e.kind === "opening").map((c) => [c.id, c]),
+  );
+  return (e) => {
+    const c = edgeConnector(e, ways);
+    const on = c && balconyOfDoor(c, rooms, c.kind === "door" ? slabs : deckList);
+    return on ? balconyNode(groupOf.get(on.id)!) : doorNode(e.doorId);
+  };
 }
 
 /**
@@ -825,14 +899,15 @@ export function storeyWalkEdges(
   ir: ResolvedPlan,
   fromOutside: boolean,
   /** Walked from the outside, doors that are no start (RM9.10, `buildingGround().notWayIn`): each
-   *  is its own node, so nothing is reached through one from the outside. */
+   *  is its own node, or its roof deck's, so nothing is reached through one from the outside. */
   notWayIn: IdSet = NO_IDS,
 ): readonly AccessEdge[] {
   if (!fromOutside) return separateBalconies(edges, ir);
   if (notWayIn.size === 0) return edges;
+  const nodeOf = slabNodes(ir);
   return edges.map((e) =>
     e.exterior && notWayIn.has(e.doorId) && e.between.includes(EXTERIOR_NODE)
-      ? { ...e, between: e.between.map((n) => (n === EXTERIOR_NODE ? doorNode(e.doorId) : n)) as [string, string] }
+      ? { ...e, between: e.between.map((n) => (n === EXTERIOR_NODE ? nodeOf(e) : n)) as [string, string] }
       : e,
   );
 }
@@ -869,7 +944,8 @@ const BALCONY_TOUCH_MM = 1;
  * The fix is narrow, on purpose: an entrance door whose {@link doorFacesBalcony} probe
  * lands inside an `outdoor balcony` is discounted from grounding; every other exterior
  * door — including one onto an upper-storey deck that is NOT a `balcony` surface, and a
- * hillside entrance with no balcony in sight — keeps today's behaviour exactly. A storey
+ * hillside entrance with no balcony in sight — keeps today's behaviour exactly, but for a deck on
+ * the roof of a storey below ({@link buildingGround}). A storey
  * grounds as soon as ONE of its entrance doors survives the discount, so a balcony door
  * beside a real front door changes nothing. The doors `onRoof` names (a door onto the roof of
  * a storey below, {@link buildingGround}, RM9.10) are no entrance at all: they are discounted
@@ -953,6 +1029,10 @@ export function onFootprint(p: Point, ir: ResolvedPlan): boolean {
   return inside;
 }
 
+/** The storey's `outdoor` surfaces that hold `p`. */
+const outdoorsAt = (ir: ResolvedPlan, p: Point): ROutdoor[] =>
+  outdoorsOf(ir).filter((o) => pointInPolygon(p.x, p.y, outdoorRing(o)));
+
 /**
  * Which storeys of a building have a way in from the ground of their own, and which doors open
  * over a lower storey's footprint (RM9.10, ruling RM-D72): the `grounded()` predicate and the
@@ -964,7 +1044,8 @@ export function onFootprint(p: Point, ir: ResolvedPlan): boolean {
  * What the geometry does say: a door to the outside whose point just outside ({@link pointOutside})
  * lies on a LOWER storey's drawn footprint ({@link onFootprint}, any storey below, the nearest
  * named) opens over that storey, unless its own storey draws an `outdoor` surface there (a
- * balcony, a deck, a terrace's paving, the ground of a hillside): {@link onRoof}.
+ * balcony, a terrace's paving, the ground of a hillside): {@link onRoof}. A deck that nothing drawn
+ * joins to the ground ({@link roofDecks}) does not count: it stands on that storey's roof (RM9.532).
  *
  * Such a door may be a roof door or the front door of a storey whose lower neighbour reaches
  * further into a hill, and only the rest of the building tells them apart. So it stops being a way
@@ -984,8 +1065,10 @@ export function buildingGround(
    *  footprint, each with the level of the nearest storey below whose footprint holds the point. */
   onRoof(level: number): ReadonlyMap<string, number>;
   /** The doors of {@link onRoof} that are no way in, because the storey has another arrival:
-   *  the ones `W_EXTERIOR_DOOR_ONTO_ROOF` names and every walk leaves out as a start. */
+   *  every walk leaves them out as a start. */
   notWayIn(level: number): ReadonlyMap<string, number>;
+  /** Those of them with no deck drawn outside: the ones `W_EXTERIOR_DOOR_ONTO_ROOF` names. */
+  ontoBareRoof(level: number): ReadonlyMap<string, number>;
   /** The room reach `verticalReach` is handed, walked with {@link notWayIn} left out. */
   roomReach: StoreyRoomReach;
   /** The level whose footprint a connector at `c` on storey `level` would open over, or `null`
@@ -1002,12 +1085,14 @@ export function buildingGround(
       ir.elements.filter((e): e is RRoom => e.kind === "room"),
     );
     if (p === null) return null;
-    const outdoors = ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor");
-    if (outdoors.some((o) => pointInPolygon(p.x, p.y, outdoorRing(o)))) return null;
+    // A roof deck is no ground, whoever drew it (RM9.532); any other surface there is what it says.
+    if (outdoorsAt(ir, p).some((o) => !outdoorSlabs(ir).decks.has(o.id))) return null;
     for (let j = i - 1; j >= 0; j--) if (onFootprint(p, levels[j]!.ir)) return levels[j]!.level;
     return null;
   };
   const roofMemo = new Map<number, ReadonlyMap<string, number>>();
+  /** `level:door` of each door of {@link onRoof} that opens onto a deck. */
+  const decked = new Set<string>();
   const onRoof = (level: number): ReadonlyMap<string, number> => {
     let s = roofMemo.get(level);
     if (s) return s;
@@ -1036,6 +1121,36 @@ export function buildingGround(
         // A pair of leaves opens over a roof only where both do: past either other leaf is a way in.
         const roofs = edgeIds(e).map((id) => (ways.has(id) ? roofUnder(level, ways.get(id)!) : null));
         if (roofs.every((r) => r !== null)) ids.set(e.doorId, roofs[0]!);
+      }
+      // One roof deck is one place: a door onto the part of it past the edge of the roof is no more from the
+      // ground than the door beside it, so both are read alike.
+      const { slabs, groupOf, decks } = outdoorSlabs(ir);
+      if (ids.size > 0 && decks.size > 0) {
+        const deckList = slabs.filter((o) => decks.has(o.id));
+        const deckOf = (id: string): string | undefined => {
+          const c = ways.get(id);
+          const on = c && balconyOfDoor(c, rooms, deckList);
+          return on && groupOf.get(on.id);
+        };
+        const roofOf = new Map<string, number>();
+        for (const e of graph.edges) {
+          const roof = ids.get(e.doorId);
+          if (roof === undefined) continue;
+          for (const id of edgeIds(e)) {
+            const deck = deckOf(id);
+            if (deck === undefined) continue;
+            decked.add(`${level}:${e.doorId}`);
+            if (!roofOf.has(deck)) roofOf.set(deck, roof);
+          }
+        }
+        for (const e of graph.edges) {
+          if (!e.exterior || ids.has(e.doorId) || roofOf.size === 0) continue;
+          const on = edgeIds(e).map(deckOf);
+          const roof = on[0] === undefined ? undefined : roofOf.get(on[0]);
+          if (roof === undefined || on.includes(undefined)) continue;
+          ids.set(e.doorId, roof);
+          decked.add(`${level}:${e.doorId}`);
+        }
       }
       if (ids.size > 0) s = ids;
     }
@@ -1078,6 +1193,11 @@ export function buildingGround(
     grounded: (level) => strict(level) || kept().has(level),
     onRoof,
     notWayIn,
+    ontoBareRoof: (level) => {
+      const all = notWayIn(level);
+      const bare = [...all].filter(([id]) => !decked.has(`${level}:${id}`));
+      return bare.length === all.size ? all : new Map(bare);
+    },
     roomReach: buildingRoomReach(levels, tol, notWayIn),
     roofUnder,
   };
