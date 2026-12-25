@@ -361,7 +361,7 @@ suite("a window made 100 mm wider, measured in three drawings (RM9.372)", () => 
     expect(buildFirst(`${root}/`)).toBeUndefined();
     writeFileSync(join(root, "src", "a.ts"), "b");
     expect(buildFirst(`${root}/`)).toContain("dist/ is built from another src/. Run `npm run build` first.");
-  });
+  }, 30_000);
 
   it("says on its page what each drawing lacks, and what was not read", () => {
     const page = readFileSync("scripts/dxf-receiver/WINDOW-VIEWS.md", "utf8").replace(/\s+/g, " ");

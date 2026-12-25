@@ -938,6 +938,12 @@ interface Negative {
 
 const NEGATIVE: Negative[] = [
   {
+    code: "W_SET_VALUE_WORD",
+    channel: "compile",
+    note: "a `set door` key other than `hinge` and `swing`, which nothing reads (RM9.555)",
+    src: plan(`  set door(width: 900)\n  room id=r1 at (0,0) size 4000x3000`),
+  },
+  {
     code: "E_DUP_CLAUSE",
     channel: "compile",
     note: "the clauses after the placement come in any order, but each once (card CO-1)",
