@@ -2142,6 +2142,10 @@ The landing's height is never written. It is the stair's own, the `level_mm` tha
 1084.615 above the basement floor. A change to the stair moves the door. `head` stays the height of the
 doorway itself, counted from the landing.
 
+A stair that climbs past a storey that does not draw it is one climb to the next storey that does, and
+the landing stands on that whole height: with two storeys of 2800 and a landing half way up, the door's
+`sill` is 2800, the height `lint` measures the landing at and the 3D preview builds it at.
+
 - The plan draws the door as any other, on the storey it is written on, and prints no level.
 - `describe --json` gives the door `on: { "stair": "st6", "landing": 1 }` and, where the plan writes a
   height, `sill` (1084.615) and `head` (3184.615) above that storey's floor, and `level`, the level of

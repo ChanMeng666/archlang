@@ -76,7 +76,8 @@
  *   on each edge with no wall past it (`stair:<id>:rail`; where the plan writes `stair … rail`, on the
  *   sides it names alone, `stair-rail-from-plan`; a plinth under a foot over a lower ground,
  *   `stair:<id>:plinth`), on the floor finish of the storey it
- *   climbs from, up to the next storey's floor finish (`stair.ts`): a `dir up` stair climbs from its own storey; a `dir down`
+ *   climbs from, up to the floor finish of the nearest storey above that draws a stair of its id (`stair.ts`,
+ *   `stair-climb.ts`; the next storey where none does): a `dir up` stair climbs from its own storey; a `dir down`
  *   one is the same stair seen from above when the storey below holds a `dir up` stair of its id
  *   (built there, once), else it is built from the storey below. The void above stays as the plan
  *   puts it. A stair on the top storey climbs that storey's height; a `dir down` stair on the lowest
@@ -187,6 +188,7 @@ import {
 import { BYPASS_LEAF_MM, glazedPanel, slidLeaves } from "./door-slide.js";
 import { storeyTrim, type TrimInput } from "./openings.js";
 import { plinthValue, STAIR_PLINTH_RULE, stairPlinth } from "./stair-plinth.js";
+import { climbsFromLower, stopAbove } from "./stair-climb.js";
 import { slabOver } from "./stair-rail-slab.js";
 import { railObstacles, STAIR_DETAIL, stairDetail, stairParts, winderSlabDepth } from "./stair.js";
 import { assumedHeight, type ChimneyKind, flatHeight, type FlatHeight, gapUnder, ROOF_MM } from "./flat-roof.js";
@@ -1889,7 +1891,19 @@ function levelNodes(
   const climbs: Array<{ s: Stair; order: number; rise: number; from: "own" | "above" }> = [];
   lv.stairs.forEach((s, i) => {
     if (s.dir === "up") {
-      climbs.push({ s, order: i, rise: above ? above.elevation - e : lv.storeyHeight, from: "own" });
+      // The nearest storey above that draws it: one between that does not is passed (card RM9.576).
+      const top = stopAbove(levels, at, s.id);
+      const to = top === undefined ? above : (levels[top] as Level);
+      climbs.push({ s, order: i, rise: to ? to.elevation - e : lv.storeyHeight, from: "own" });
+      if (to && to !== above)
+        ledger.push({
+          kind: "stair",
+          id: s.id,
+          field: `rise(L${lv.level})`,
+          value: { to_level: to.level, rise_mm: (to.elevation - e) / MM },
+          provenance: "derived",
+          rule: "stair-rise-past-storey",
+        });
       if (!above) {
         ledger.push({
           kind: "stair",
@@ -1925,7 +1939,7 @@ function levelNodes(
       });
   (above?.stairs ?? []).forEach((s, i) => {
     const partnered = lv.stairs.some((t) => t.id === s.id && t.dir === "up");
-    if (s.dir === "down" && !partnered && above)
+    if (s.dir === "down" && !partnered && above && !climbsFromLower(levels, at, s.id))
       climbs.push({ s, order: lv.stairs.length + i, rise: above.elevation - e, from: "above" });
   });
   const openings = new Map(lv.openings.map((o) => [o.id, o] as const));

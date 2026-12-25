@@ -11,16 +11,24 @@
  * carries `on`, `sill`, `head` and the foot of the stair (`_foot`), where whoever comes in by it reaches
  * this storey's floor; one that is refused (`E_DOOR_LANDING`) stays a door on the floor.
  *
+ * A storey resolves before the ones above it, so the door first stands on a stair that climbs its own
+ * storey. Once every storey has resolved, {@link landingsOnClimb} asks the one reading of how far a
+ * stair climbs ({@link climbRise}, `src/lint/shaft-neighbours.ts`: `lint()`'s and `describe --facts
+ * stairs`'s) and moves the door of a stair that passes a storey (card RM9.576).
+ *
  * Settling charges the step meter one step per element of the door's group, before it looks at them, and one per landing
- * when a hint has to find the one the door is at.
+ * when a hint has to find the one the door is at. {@link landingsOnClimb} charges one per element of the building
+ * once, and one per element of the storey for each door on a landing; nothing where no door stands on one.
  */
 
 import type { DoorNode } from "../ast.js";
 import type { TailClause } from "../clause-order.js";
-import { hostHeightAuthored, hostWallHeight } from "../datum.js";
+import { atMicron, hostHeightAuthored, hostWallHeight } from "../datum.js";
 import { chargeSteps } from "../expr.js";
 import { VERTEX_EPS } from "../geometry/polygon.js";
-import type { RDoor, RStair, RStairPiece } from "../ir.js";
+import type { Diagnostic } from "../diagnostics.js";
+import type { RDoor, ResolvedLevel, RStair, RStairPiece } from "../ir.js";
+import { climbRise, shaftNeighbours } from "../lint/shaft-neighbours.js";
 import { fmt3, fmtMessage } from "../num-format.js";
 import type { ElementDef, ParseCtx, ResolveCtx } from "../registry.js";
 import { drawnRisers, landingRise, risersBelow } from "../stair-rise.js";
@@ -81,6 +89,14 @@ export function landingNote(on: OnLanding, host: RDoor["host"], ctx: ResolveCtx)
   return { ...on, rise, slack: Math.max(1, ctx.grid / 2), ...(low ? { wall } : {}) };
 }
 
+/** The doorway on its landing passes the top of a host wall that writes its own `height`. */
+const aboveWall = (door: string, stair: string, sill: number, head: number, wall: number): Diagnostic => ({
+  code: "E_OPENING_ABOVE_WALL",
+  severity: "error",
+  message: `Door "${door}" on "${stair}${SUFFIX}": its head is at ${fmt3(head)} mm but its host wall is only ${fmtMessage(wall)} mm tall`,
+  hints: [`Raise the host wall's own \`height\`${wall > sill ? ", or lower this `head`" : ""}.`],
+});
+
 /**
  * Stand the door on its landing, or say why it cannot (`E_DOOR_LANDING`); nothing for any other door.
  * The doorway may pass its host wall's top into the storey above, unless that wall writes a `height`
@@ -138,14 +154,7 @@ export const settleLanding: NonNullable<ElementDef["settle"]> = (el, own, diag) 
   }
   const sill = landingRise(risersBelow(v)[n - 1]!, rise, drawnRisers(v));
   const head = sill + d.head;
-  if (wall !== undefined && head > wall)
-    return diag({
-      code: "E_OPENING_ABOVE_WALL",
-      ...say(
-        `its head is at ${fmt3(head)} mm but its host wall is only ${fmtMessage(wall)} mm tall`,
-        `Raise the host wall's own \`height\`${wall > sill ? ", or lower this `head`" : ""}.`,
-      ),
-    });
+  if (wall !== undefined && head > wall) return diag({ ...aboveWall(d.id, id, sill, head, wall), span });
   const { flight, edge } = flightEnd(v, false);
   const { at, size } = flight;
   const across = edge === "top" || edge === "bottom" ? size.w : size.h;
@@ -161,3 +170,41 @@ export const settleLanding: NonNullable<ElementDef["settle"]> = (el, own, diag) 
   d.sill = sill;
   d.head = head;
 };
+
+/**
+ * Once the building has resolved: a door on a landing of a stair that climbs further than its own storey
+ * (it passes a storey that does not draw it) stands at that climb's landing, the height `lint()` measures.
+ * Every other door keeps what {@link settleLanding} gave it, to the bit. Absolute, so a second run over the
+ * same storeys changes nothing; a doorway that would pass a wall's written `height` is reported and not moved.
+ */
+export function landingsOnClimb(levels: readonly ResolvedLevel[]): void {
+  let near: ReturnType<typeof shaftNeighbours> | undefined;
+  levels.forEach((l, i) => {
+    const { elements, walls, storeyHeight } = l.ir;
+    for (const d of elements) {
+      if (d.kind !== "door" || !d.on || d.sill === undefined) continue;
+      // The lookups below are each one pass over the storey; the stops, one over the building, once.
+      chargeSteps(elements.length + (near ? 0 : levels.reduce((n, x) => n + x.ir.elements.length, 0)));
+      near ??= shaftNeighbours(levels);
+      const { stair, landing } = d.on;
+      const v = elements.find((e): e is RStair => e.kind === "stair" && e.id === stair);
+      const rise = v ? climbRise(v, l.ir, near[i]!.get(stair)) : storeyHeight;
+      if (!v || rise === storeyHeight) continue;
+      const sill = landingRise(risersBelow(v)[landing - 1]!, rise, drawnRisers(v));
+      const head = sill + atMicron(d.head - d.sill);
+      const wall = walls.find((w) => w.id === d.host?.wallId);
+      const top = wall?._heightAuthored ? wall.height! : storeyHeight;
+      if (top < storeyHeight && head > top) {
+        l.diagnostics.push({
+          ...aboveWall(d.id, stair, sill, head, top),
+          ...(d.span ? { span: d.span } : {}),
+          level: l.level,
+        });
+        continue;
+      }
+      const cut = wall?.openings.find((o) => o.ownerId === d.id && o.kind === "door");
+      if (cut) [cut.sill, cut.head] = [sill, head];
+      [d.sill, d.head] = [sill, head];
+    }
+  });
+}

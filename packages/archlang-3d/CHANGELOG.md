@@ -30,6 +30,12 @@
 
 ### Fixed
 
+- A stair that climbs past a storey that does not draw it is built once, over the whole height, to the nearest storey
+  above that draws a stair of its id (card RM9.576). It was built twice, a storey each: once from its own storey and
+  once more from the storey under its upper stop. The core reads the same climb for its checks and for a door on a
+  landing, so the landing, its door and the risers agree. `assumptions` has a `stair-rise-past-storey` row with the
+  storey reached and the height. The drafting-order replay's walk still takes such a stair a storey at a time.
+  Buildings whose stairs stop on every storey they pass are byte for byte as before.
 - A passage named after its two rooms (`open between a and b` with no `id`) has its lining and casing, as one with an
   `id` always had (card RM8.6c). A `:`, `/` or space in an id is written as `%3A`, `%2F` or `%20` in the name of its
   node in the GLB (`opening:a|b%3Aopen:lining`); `extras.archlang.id` keeps the id as it is. No other name changes.

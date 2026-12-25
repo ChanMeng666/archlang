@@ -826,7 +826,7 @@ Totals: 782 exports (257 values, 525 types), 486 flagged (75 values).
 | `RRoom` | type | `packages/archlang-3d`, `test` |
 | `RRoute` | type | none |
 | `RSection` | type | none |
-| `RStair` | type | `packages/archlang-3d` |
+| `RStair` | type | `packages/archlang-3d`, `test` |
 | `RStairPiece` | type | `packages/archlang-3d`, `test` |
 | `RVoid` | type | `packages/archlang-3d` |
 | `RWall` | type | `packages/archlang-3d` |
