@@ -595,6 +595,12 @@ export const WAKE_RULES = [
     tests: ["test/error-value-law.test.ts"],
   },
   {
+    why: "how large an impact reply can get",
+    // Its budget is a number of characters over the whole reply: a new field of a finding or a row can pass it.
+    touches: (f) => f === "src/impact.ts" || f === "src/diagnostic-element.ts",
+    tests: ["test/impact-reply-size.test.ts"],
+  },
+  {
     why: "what the MCP servers say",
     touches: (f) => /^packages\/mcp(?:-worker)?\/src\//.test(f) || f === "packages/mcp/capabilities.md",
     tests: ["packages/mcp/test/tool-bytes.test.ts", "packages/mcp/test/capabilities.test.ts"],

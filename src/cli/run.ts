@@ -23,7 +23,7 @@ import { findCommand, renderCommandHelp, renderTopHelp } from "./help.js";
 import { buildManifest, CLI_NAME, MANIFEST_COMMAND_NAMES } from "../manifest.js";
 import { closest } from "../expr.js";
 import { cmdBatch, cmdCompile, cmdMd, cmdPreview, cmdWatch } from "./commands-render.js";
-import { cmdDescribe, cmdImpact, cmdLint, cmdScore, cmdTakeoff, cmdValidate } from "./commands-analyze.js";
+import { cmdDescribe, cmdDiff, cmdImpact, cmdLint, cmdScore, cmdTakeoff, cmdValidate } from "./commands-analyze.js";
 import { cmdAst, cmdComplete, cmdFinish, cmdFix, cmdFmt, cmdRepair, cmdReroll, cmdSuggest } from "./commands-author.js";
 import { cmdContext, cmdExplain, cmdManifest, cmdNew, cmdSpec } from "./commands-meta.js";
 import { cmdDoctor } from "./commands-doctor.js";
@@ -162,6 +162,8 @@ async function dispatch(argv: readonly string[], io: CliIo): Promise<CommandResu
       return cmdEdit(args, io);
     case "impact":
       return cmdImpact(args, io);
+    case "diff":
+      return cmdDiff(args, io);
     case "takeoff":
       return cmdTakeoff(args, io);
     case "doctor":

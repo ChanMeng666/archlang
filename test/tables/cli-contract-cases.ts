@@ -150,6 +150,14 @@ export const CASES: Record<string, Case> = {
       note: "a side that does not parse is a user error: its diagnostics in the envelope",
     },
   },
+  diff: {
+    ok: () => ["diff", STUDIO, STUDIO, "--json"],
+    user: {
+      argv: (d) => ["diff", STUDIO, join(d, "bad.arch"), "--json"],
+      exit: EXIT.USER,
+      note: "a side that does not parse is a user error, as for `impact`: its diagnostics in the envelope",
+    },
+  },
   suggest: {
     ok: () => ["suggest", STUDIO, "--json"],
     user: {

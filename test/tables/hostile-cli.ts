@@ -95,7 +95,8 @@ const INTENT = JSON.stringify({ roomsInclude: [{ concept: "bedroom" }] });
 
 /**
  * What a command refuses to run without, given the flag under test: the rest of an `edit`
- * request, an offset for `complete`, something to measure against for `score` and `impact`.
+ * request, an offset for `complete`, something to measure against for `score` and `impact`, the
+ * other plan for `diff`.
  */
 export const COMMAND_NEEDS: Readonly<Record<string, (c: Ctx, flag: string) => string[]>> = {
   edit: (c, flag) =>
@@ -105,6 +106,8 @@ export const COMMAND_NEEDS: Readonly<Record<string, (c: Ctx, flag: string) => st
   complete: (c, flag) => (flag === "--at" ? [] : ["--at", String(Math.floor(c.source.length / 2))]),
   score: (_c, flag) => (flag === "--brief" || flag === "--taste" ? [] : ["--taste", "generic"]),
   impact: (c, flag) => (flag === "--set" || flag === "--against" ? [] : ["--against", file(c, "old.arch", c.source)]),
+  // The second plan, after the first: `diff plan.arch old.arch`.
+  diff: (c) => [file(c, "old.arch", c.source)],
 };
 
 /** The flags a pair needs beside it to do its work, by `command flag`. */
@@ -462,7 +465,7 @@ export function cliPart(
 
 /** Readers that answer no row of the table with a result (`SuiteOptions.barren`), each with the reason. */
 export const BARREN: Readonly<Record<string, string>> = Object.fromEntries(
-  ["validate", "score", "lint", "complete", "reroll", "impact"].map((command) => [
+  ["validate", "score", "lint", "complete", "reroll", "impact", "diff"].map((command) => [
     `cli ${command} --quiet`,
     "prints nothing by design: with `--quiet` the exit status is the whole answer, so there is no result to call non-empty",
   ]),

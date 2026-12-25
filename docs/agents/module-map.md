@@ -398,9 +398,11 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `describe-path.ts` | A build entry, not a package export (card RM9.285), the fifth of the playground's five (after `src/compile-path.ts`, `src/first-use-path.ts`, `src/actions-path.ts` and `src/lint-path.ts`): `describe()` and `describeLevel`, which every… | none |
 | `describe.ts` | `describe(source)` — a pure, semantic summary of a floor plan. | none |
 | `diag.ts` | The checked maker of a new diagnostic. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
+| `diagnostic-element.ts` | Which element a diagnostic is about (card RM2.3, the locating part of PS4.6). A diagnostic carries a span, not an element id, so it is read back: the elements of the narrowest statement, in its own file, that holds the span, and among… | none |
 | `diagnostic-json.ts` | Agent-facing JSON projection of a {@link Diagnostic}. | none |
 | `diagnostics-format.ts` | A diagnostic as text with its source line, and `--strict`'s reading of a list. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `diagnostics.ts` | Diagnostics for the ArchLang compiler. | none |
+| `diff-report.ts` | `arch diff <a.arch> <b.arch>` (card RM2.2): what differs between two plans, grouped by what a reader looks for (rooms; doors, windows and openings; furniture; walls; everything else), with how many of each group did not change. | none |
 | `diff-roofs.ts` | The roof half of `diffPlans` (card RM9.308): which roofs and roof windows came, went, moved, were reshaped, re-pitched or re-hosted between two plans. | charges the step meter |
 | `diff-shape.ts` | The shape tests and phrases `diffPlans` reads rooms, walls and roofs with (`src/diff.ts`, `src/diff-roofs.ts`), moved verbatim from `src/diff.ts`: whether one translation carries a ring or a line onto another, and how a move is worded.… | none |
 | `diff.ts` | `diffPlans(sourceA, sourceB)` — a pure, structural semantic diff of two plans. | none |
@@ -500,6 +502,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `reroll.ts` | `reroll(source)` — detect a run of ≥3 CONSECUTIVE statements in arithmetic progression and offer a proven-equivalent `for` loop (Szalinski, PLDI 2020, `uwplse/szalinski` `src/solve.rs`, minus the e-graph — fit an AP over sorted… | none |
 | `room-clear.ts` | A room written by its clear size (`clear <W>x<D>`, ADR 0039): what the room resolver assumed about each edge's wall when it turned the tape reading into the centreline rectangle, kept beside the resolved room so `walls from rooms` can… | none |
 | `room-datums.ts` | The datum table (ADR 0028 §1): what one resolution group's rooms and grid axes expose as lines, frozen after every room is placed and before any wall resolves. | charges the step meter |
+| `room-rewriting.ts` | A room as every way of writing its ring reads (PS0.22): a `room polygon` written from another vertex, the other way round, with a vertex twice or with a point on a straight edge is the same room, so what fingerprints a resolved room… | none |
 | `room-stamp.ts` | Printed room areas and the basis-note decision, shared by sheet fit and drawing. | none |
 | `room-tiling.ts` | The derivation behind `walls from rooms` (ADR 0028 §3, plan decision D5): one group's rectangular and rectilinear rooms in, its exterior ring(s) and its partitions out, or a refusal naming the rooms at fault. Pure: no diagnostics, no ids… | charges the step meter |
 | `sanitize-config.ts` | The guard on a theme configuration from outside. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |

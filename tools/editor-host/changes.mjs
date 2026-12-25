@@ -238,8 +238,9 @@ function statementsOf(source) {
 
 /**
  * Diagnostics whose innermost statement makes more than one element (a `for` loop's body, the
- * walls of `walls from rooms`): `impact()` names the element by that statement, so it cannot tell
- * which copy is meant, and a warning that moves from one copy to another reads as unchanged.
+ * walls of `walls from rooms`): `impact()` names the copy only where the diagnostic tells which (its
+ * instance, an id it quotes); otherwise it lists the copies under `among` and pairs by the statement,
+ * so a warning that moves from one copy to another can read as unchanged.
  */
 function sharedStatement(draft, statements, diagnostics) {
   const notes = [];
@@ -423,7 +424,9 @@ function changedFindings(report, raw, statements) {
       .map((d) => ({ d, object: objectOf(draft, d) }));
     for (const g of gone) {
       const same = ({ d }) => d.code === g.code && d.message === g.message && (d.level ?? null) === (g.level ?? null);
-      const named = rows.findIndex((r) => same(r) && r.object === g.element);
+      // One that says no element (`among`) stands at its statement, which is named by its first copy.
+      const object = g.element ?? g.among?.[0];
+      const named = rows.findIndex((r) => same(r) && r.object === object);
       const at = named >= 0 ? named : rows.findIndex(same);
       if (at >= 0) rows.splice(at, 1);
     }
@@ -477,6 +480,8 @@ function itemOf(draft, d) {
   return {
     draft,
     object: d.element ?? null,
+    // One statement made several objects and the diagnostic says none of them: all it could be about.
+    ...(d.among ? { among: d.among, among_count: d.among_count } : {}),
     code: d.code,
     severity: d.severity,
     level: d.level ?? null,
@@ -588,7 +593,19 @@ export function diagnosticList(original, candidate, opts = {}) {
     };
     for (const i of [...items.new, ...items.fixed])
       if (i.object === null)
-        notes.push({ kind: "unpairable", cause: "no-element", draft: i.draft, code: i.code, level: i.level });
+        notes.push(
+          i.among
+            ? // Its statement made several objects and it says none: not a plan-level diagnostic.
+              {
+                kind: "unpairable",
+                cause: "shared-statement",
+                draft: i.draft,
+                code: i.code,
+                level: i.level,
+                ids: i.among,
+              }
+            : { kind: "unpairable", cause: "no-element", draft: i.draft, code: i.code, level: i.level },
+        );
   }
   // One note per distinct finding: a diagnostic listed twice gives the same note twice.
   const distinct = [...new Map(notes.map((n) => [JSON.stringify(n), n])).values()];
@@ -597,7 +614,14 @@ export function diagnosticList(original, candidate, opts = {}) {
 
 /** How the list names one entry: its code, the object, and the storey on a multi-storey plan. */
 function where(i) {
-  return `${i.code}${i.object === null ? " (no object)" : ` at ${i.object}`}${i.level === null ? "" : ` on level ${i.level}`}`;
+  const more = i.among && i.among_count > i.among.length ? ` and ${i.among_count - i.among.length} more` : "";
+  const at =
+    i.object !== null
+      ? ` at ${i.object}`
+      : i.among
+        ? ` at one of ${i.among.length ? `${i.among.join(", ")}${more}` : `${i.among_count} objects`}`
+        : " (no object)";
+  return `${i.code}${at}${i.level === null ? "" : ` on level ${i.level}`}`;
 }
 
 /** The list as lines for the editor, in English: the entries, the count, what is unchecked, and the notes. */

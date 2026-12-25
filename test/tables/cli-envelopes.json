@@ -149,6 +149,8 @@
     "edit user": ["diagnostics", "error_kind", "locks", "ok", "reason", "side", "source_hash", "written"],
     "impact ok": ["changed", "coverage", "diagnostics", "held", "lets", "ok", "summary", "totals"],
     "impact user": ["diagnostics", "error_kind", "ok"],
+    "diff ok": ["coverage", "furniture", "ok", "openings", "other", "rooms", "summary", "totals", "walls"],
+    "diff user": ["diagnostics", "error_kind", "ok", "side"],
     "suggest ok": ["ok", "suggestions"],
     "suggest user": ["diagnostics", "error_kind", "ok", "suggestions"],
     "manifest ok": [
