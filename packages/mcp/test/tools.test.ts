@@ -284,7 +284,7 @@ describe("complete tool", () => {
   it("counts its offset in UTF-16 units, as its schema says, not UTF-8 bytes (RM9.186)", async () => {
     const client = await connect();
     const tool = (await client.listTools()).tools.find((t) => t.name === "complete");
-    const at = (tool?.inputSchema.properties as Record<string, { description?: string }>).at?.description;
+    const at = (tool!.inputSchema.properties as Record<string, { description?: string }>).at?.description;
     expect(at).toMatch(/UTF-16 units, not bytes/);
     expect(tool?.description).not.toMatch(/byte/i);
     const before = 'plan "住宅🏠" {\n  furniture ';
