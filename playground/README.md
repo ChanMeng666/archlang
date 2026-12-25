@@ -97,6 +97,9 @@ consumes the built core (`../dist/index.js`). Deployed at
     by `scripts/gen-static.mjs`. The compiler loads on first use, or is imported, with nothing
     compiled, when the browser is idle. It is never loaded early under Save-Data or 2g. A failed
     load is forgotten, so the next use tries again.
+  - No first drawing waits for `describe()`. Its chunk loads once a plan is drawn, the compile job
+    sends the facts after that drawing (`html[data-facts="pending"]` until then, `failed` when the
+    chunk did not load), and from then on a render brings both at once.
   - Every render's compile, describe and lint run in a module Web Worker (`compile-worker.ts`), and
     so does a dragged knob's.
     - Sequence numbers drop stale replies, so the last edit wins.
@@ -129,7 +132,7 @@ The playground is TypeScript; every module below is `.ts` except the generated g
 | `shell.ts` | the header's Source toggle, the Share and More (⋯) menus (one open at a time; neither opens a tab) and the Make-your-own dialog (it forwards the sheet's chat links and Copy for LLM to actions.ts) |
 | `checks-panel.ts` / `checks-overlay.ts` | the Checks layer (lazy): the review rings over the drawing and their findings list, over the drawing in view mode, docked in the Checks tab in edit mode |
 | `level-switcher.ts` / `levels.ts` | the one storey switcher, on the stage under Plan \| 3D |
-| `compiler.ts` / `describe-core.ts` | separate chunks for drawing and describing a plan. The main page loads both on first use or when idle. The embed loads only the drawing code. |
+| `compiler.ts` / `describe-core.ts` | separate chunks for drawing and describing a plan. The main page loads the drawing code on first use or when idle, and the describing code once a plan is drawn (the facts follow the drawing). The embed loads only the drawing code. |
 | `compile-worker.ts` | the compile job (`runCompileJob`: compile, describe, lint for one render request) and its client (`createCompileClient`): a module Web Worker, one request in flight and one waiting, an 8 s watchdog, and the page as fallback (card MP6) |
 | `facts-line.js` | the facts line's words, plain JavaScript so `scripts/gen-static.mjs` writes the same line into the served page from Node |
 | `edit-mode.ts` | edit mode, loaded on first entry: the editor, diagnostics, Describe (the Facts tab), Lint (Repair, Suggest) and Intent (the Checks tab) |

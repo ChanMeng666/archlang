@@ -15,11 +15,13 @@ interface RoomIndexOpts {
   viewport: HTMLElement;
   /** describe() rooms of the storey on screen (read when the list opens). */
   getRooms: () => readonly FactsRoom[];
+  /** No rooms are known yet, or they did not load: said in the list, never "no rooms". */
+  factsState: () => "pending" | "failed" | undefined;
   /** Open `room`'s card and give it the focus. */
   openCard: (room: FactsRoom) => void;
 }
 
-export function mountRoomIndex({ viewport, getRooms, openCard }: RoomIndexOpts): void {
+export function mountRoomIndex({ viewport, getRooms, factsState, openCard }: RoomIndexOpts): { refresh(): void } {
   const box = document.createElement("div");
   box.className = "room-index";
   const toggle = document.createElement("button");
@@ -66,7 +68,13 @@ export function mountRoomIndex({ viewport, getRooms, openCard }: RoomIndexOpts):
     if (items.length === 0) {
       const li = document.createElement("li");
       li.className = "ri-none";
-      li.textContent = "No rooms on this storey";
+      const state = factsState();
+      li.textContent =
+        state === "pending"
+          ? "Reading the rooms…"
+          : state === "failed"
+            ? "The rooms did not load"
+            : "No rooms on this storey";
       items.push(li);
     }
     list.replaceChildren(...items);
@@ -86,4 +94,10 @@ export function mountRoomIndex({ viewport, getRooms, openCard }: RoomIndexOpts):
   box.addEventListener("focusout", (e) => {
     if (!list.hidden && !box.contains(e.relatedTarget as Node | null)) collapse();
   });
+  return {
+    /** The list was opened before the rooms were known (it held no button, so no focus is lost). */
+    refresh() {
+      if (!list.hidden && list.querySelector(".ri-none")) expand();
+    },
+  };
 }

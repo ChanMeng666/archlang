@@ -8,8 +8,8 @@
  *
  * As an entry of its own it gives `describe()`'s code chunks apart from what `compile()` reaches
  * (`src/compile-path.ts`), so the embed page, which only draws, loads none of it (`embedPathBudget`,
- * `playground/e2e/startup-chunks.baseline.json`). The page loads both on its first use, so
- * `compilerPathBudget` and `firstUsePathBudget` count both.
+ * `playground/e2e/startup-chunks.baseline.json`). The page loads it once a plan is
+ * drawn, so `compilerPathBudget` and `firstUsePathBudget`, what loads before that, do not count it.
  *
  * `compileWithWalks` is the compile the page's Paths layer runs (`src/compile-walks.ts`): it draws the walks
  * `describe()` measures, so its drawer sits beside them and off the embed page's path.

@@ -1,9 +1,14 @@
 /**
- * `describe()` and `describeLevel`, behind a door of their own (card RM9.285): the compile job
- * (compile-worker.ts), the page (main.ts), the header actions and the 3D preview read them, and the
+ * `describe()` and `describeLevel`, behind a door of their own (card RM9.285): the page (main.ts), the
+ * header actions, the compile job (compile-worker.ts) and the 3D preview read them, and the
  * embed page, which draws and never describes, loads none of their code. Named re-exports, as
  * `compiler.ts`'s are and for its reason. Add a name here and to `src/describe-path.ts` together
  * (playground/test/core-files.test.ts).
+ *
+ * No first drawing waits for this chunk. The page imports it dynamically once a plan is drawn, and the
+ * compile job imports it by its own URL, `DESCRIBE_URL`, as it does lint-core.ts and for the reasons
+ * given there: it reads the functions from `globalThis[DESCRIBE_KEY]`, which this module sets when it runs, since the
+ * bundler renames a shared chunk's exports. compile-worker.ts spells the same key.
  *
  * `compileWithWalks` is `compiler.ts`'s `compile` with the `circulation` overlay, for the Paths layer: its
  * drawer reads the walks `describe()` measures, so it is in this chunk and not on the embed page's path.
@@ -13,4 +18,13 @@
  * type refuses them). Read from the build entry itself (`archlang/describe-path`, vite.config.js),
  * since `dist/index.js` does not export it.
  */
+import { compileWithWalks, describeWithoutClearHeights } from "archlang/describe-path";
+
 export { compileWithWalks, describeLevel, describeWithoutClearHeights as describe } from "archlang/describe-path";
+
+/** Where this module publishes what the compile job runs, for a module that loads it by URL. */
+export const DESCRIBE_KEY = "__archlangDescribe";
+(globalThis as Record<string, unknown>)[DESCRIBE_KEY] = { compileWithWalks, describe: describeWithoutClearHeights };
+
+/** This module's own URL: the compile job imports `describe` from it. */
+export const DESCRIBE_URL = import.meta.url;

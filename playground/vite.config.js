@@ -21,8 +21,9 @@ const CORE_FILES = coreFiles(
 );
 const isCompiler = (id) => id === CORE_DOOR || (id.startsWith(CORE_DIST) && CORE_FILES.has(id.slice(CORE_DIST.length)));
 // `describe()`'s built files beyond the compiler's (card RM9.285: src/describe-path.ts) and the
-// playground's door to them (src/describe-core.ts), in one `describe` chunk: the page's first use
-// loads it with the compiler, the embed page never (embedPathBudget).
+// playground's door to them (src/describe-core.ts), in one `describe` chunk: the page
+// loads it once a plan is drawn, so no first drawing waits for it (compilerPathBudget,
+// firstUsePathBudget), and the embed page never (embedPathBudget).
 const DESCRIBE_FILES = describeFiles(
   (rel) => readFileSync(CORE_DIST + rel, "utf8"),
   (rel) => existsSync(CORE_DIST + rel),

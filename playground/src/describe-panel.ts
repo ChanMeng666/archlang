@@ -71,7 +71,10 @@ export function renderDescribe(el: HTMLElement, facts: Facts, ok: boolean, whole
       `<div class="ag-wrap">${renderAccessGraph(facts)}</div>` +
       `<details class="describe-json"><summary>Raw describe JSON</summary>` +
       `<pre>${escapeHtml(JSON.stringify(facts, null, 2))}</pre></details>`;
-  } else {
-    el.innerHTML = `<p class="empty">Fix the errors to see the plan's semantic summary.</p>`;
-  }
+  } else renderNoFacts(el, false);
+}
+
+/** The section with nothing to show: a plan with errors, or one whose facts did not load. */
+export function renderNoFacts(el: HTMLElement, ok: boolean): void {
+  el.innerHTML = `<p class="empty">${ok ? "The plan facts did not load." : "Fix the errors to see the plan's semantic summary."}</p>`;
 }

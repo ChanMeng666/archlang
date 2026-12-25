@@ -29,6 +29,11 @@ import { extractKnobs, type Knob, knobReadout, rewriteKnob } from "./knobs.js";
 export interface KnobsPanel {
   /** The plan just compiled cleanly: show its knobs. */
   sync(source: string, plan: PlanNode | undefined, whole?: SceneSummary): void;
+  /**
+   * `describe()` of `source`, when it came after `sync` (or undefined: it will not come): the area
+   * readout only. Nothing is rebuilt and no slider moves.
+   */
+  facts(source: string, whole: SceneSummary | undefined): void;
   /** After any compile: enable the sliders only while the document is the one they were read from. */
   refresh(): void;
   /**
@@ -105,6 +110,9 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
   /** `describe()` of `base`, and of the version a gesture started from. */
   let whole: SceneSummary | undefined;
   let ref: SceneSummary | undefined;
+  /** `describe()` of `base` is still owed; and a gesture ended meanwhile, whose readout waits for it. */
+  let owed = false;
+  let unsettled = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** Counts moves: only the newest one's verdict is acted on. */
   let ticket = 0;
@@ -184,6 +192,10 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
 
   /** A gesture ended on `source`: the readout says what it changed since the version it began on. */
   function settle(source: string) {
+    if (owed && base === source) {
+      unsettled = true;
+      return;
+    }
     const now = base === source ? whole : undefined;
     ext?.settle(ref, now);
     ref = now;
@@ -305,6 +317,8 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
     sync(source, plan, summary) {
       const next = extractKnobs(source, plan);
       whole = summary;
+      owed = summary === undefined;
+      unsettled = false;
       // A source the panel wrote comes back more than once (its own compile, then the editor's
       // or a theme switch's), and is the panel's every time; any other source is not.
       const mine = source === own;
@@ -326,6 +340,14 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
       knobs = next;
       panel.hidden = knobs.length === 0;
       build();
+    },
+    facts(source, summary) {
+      if (!owed || source !== base) return;
+      owed = false;
+      whole = summary;
+      if (unsettled) settle(source);
+      else ref ??= summary;
+      unsettled = false;
     },
     refresh,
   };

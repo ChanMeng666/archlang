@@ -329,6 +329,36 @@
   text-overflow: ellipsis;
 }
 
+/* While the facts are owed (facts-strip.ts `renderFactsOwed`): the line's own room is kept by a hidden
+   line of its shape, so nothing moves when it comes; the words over it wait 0.4 s, so a quick load
+   shows none. */
+.facts-line[data-shape] {
+  position: relative;
+  text-overflow: clip; /* no "…" for the hidden shape */
+}
+.facts-line[data-shape]::before {
+  content: attr(data-shape);
+  visibility: hidden;
+}
+.facts-line[data-shape] > span {
+  position: absolute;
+  inset: 8px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-muted);
+}
+.facts-pending > span {
+  animation: facts-owed 0s linear 0.4s both;
+}
+@keyframes facts-owed {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 /* A room's facts card (room-card.ts): a sheet-world card in the drawing's top-left corner,
    clear of the toolbar on the right. Squared, a schedule of caps labels and mono figures. */
 .room-card {

@@ -83,4 +83,25 @@ suite("knobs panel extras", () => {
     expect(readout.textContent).not.toContain("Areas not compared");
     expect(readout.textContent).toContain("Total: axis +3.75 m²");
   });
+
+  it("facts that follow the drawing: the readout waits for them, and no slider is rebuilt", async () => {
+    const panel = mount();
+    panel.sync(flat, planOf(flat));
+    await settleChunk();
+    const slider = viewport.querySelector<HTMLInputElement>('input[data-knob="LIVING"]')!;
+    panel.facts(flat, describe(flat));
+    expect(viewport.querySelector('input[data-knob="LIVING"]')).toBe(slider);
+    slider.value = "5000";
+    slider.dispatchEvent(new dom.window.Event("change"));
+    const c = calls.at(-1)!;
+    panel.sync(c.source, planOf(c.source));
+    c.resolve(true);
+    await flush();
+    const readout = viewport.querySelector<HTMLElement>(".knobs-delta")!;
+    expect(readout.hidden).toBe(true);
+    panel.facts(flat, describe(flat)); // an older source's: dropped
+    expect(readout.hidden).toBe(true);
+    panel.facts(c.source, describe(c.source));
+    expect(readout.textContent).toContain("Total: axis +3.75 m²");
+  });
 });
