@@ -1033,11 +1033,6 @@ jobs:
         if: env.FULL_CI == 'true'
         run: npm run playground:build:only
 
-      # The hosted MCP viewer's browser tests (below) drive the page the built Worker serves.
-      - name: Build hosted MCP Worker
-        if: env.FULL_CI == 'true' && matrix.shard == 3
-        run: npm run mcp-worker:build:only
-
       # Keyed on the RESOLVED @playwright/test version: a browser build is pinned
       # to its driver, so a version bump must miss the cache rather than reuse an
       # incompatible download.
@@ -1115,9 +1110,15 @@ jobs:
 
       # The hosted MCP viewer in a real browser (packages/mcp-worker/e2e, card RM9.165). It runs here
       # because this job has Chromium and the built core, so it needs no job or required check of its
-      # own. It runs after a red step above too, so one push shows both results.
-      - name: Run the MCP viewer specs
+      # own. The Worker is built only now, and both steps run after a red step above too, so neither a
+      # broken Worker nor a red playground spec hides the other's result.
+      - name: Build hosted MCP Worker
+        id: mcp-worker
         if: ${{ !cancelled() && env.FULL_CI == 'true' && steps.specs.outcome != 'skipped' && matrix.shard == 3 }}
+        run: npm run mcp-worker:build:only
+
+      - name: Run the MCP viewer specs
+        if: ${{ !cancelled() && env.FULL_CI == 'true' && steps.specs.outcome != 'skipped' && steps.mcp-worker.outcome == 'success' && matrix.shard == 3 }}
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ github.workspace }}/packages/mcp-worker/test-results/results.json
         run: >-

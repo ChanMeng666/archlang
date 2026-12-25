@@ -162,10 +162,12 @@ describe("the MCP viewer specs", () => {
     expect(shardSpecs(block).has(shard)).toBe(true);
     expect(build).toContain("run: npm run mcp-worker:build:only");
     const run = step("Run the MCP viewer specs");
-    expect(run).toContain(
-      ["if: $", "{{ !cancelled() && env.FULL_CI == 'true' && steps.specs.outcome != 'skipped' && ", ""].join("") +
-        `matrix.shard == ${shard} }}\n`,
-    );
+    // Both run after a red playground spec; the Worker is built after them, so a broken build hides none.
+    const guard = "!cancelled() && env.FULL_CI == 'true' && steps.specs.outcome != 'skipped' && ";
+    expect(build).toContain(`{{ ${guard}matrix.shard == ${shard} }}\n`);
+    expect(build).toContain("id: mcp-worker\n");
+    expect(run).toContain(`{{ ${guard}steps.mcp-worker.outcome == 'success' && matrix.shard == ${shard} }}\n`);
+    expect(block.indexOf("- name: Run E2E specs\n")).toBeLessThan(block.indexOf(build));
     // The whole command: a spec list or a `--grep` here would leave a case out.
     expect(run.split("run: >-\n")[1]?.trim()).toBe("npx playwright test -c packages/mcp-worker --project=chromium");
     expect(block.indexOf(build)).toBeLessThan(block.indexOf(run));

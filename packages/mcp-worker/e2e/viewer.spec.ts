@@ -109,12 +109,39 @@ test("Fit frames the plan on a paper sheet, not the sheet", async ({ page }) => 
   const stage = await box(h.viewer.locator("#stage"));
   const sheet = await box(h.viewer.locator("#canvas svg"));
   expect(sheet.width).toBeGreaterThan(stage.width);
-  const walls = await box(h.viewer.locator("#canvas #A-WALL"));
-  expect(walls.x).toBeGreaterThanOrEqual(stage.x);
-  expect(walls.x + walls.width).toBeLessThanOrEqual(stage.x + stage.width);
-  expect(walls.y).toBeGreaterThanOrEqual(stage.y);
-  expect(walls.y + walls.height).toBeLessThanOrEqual(stage.y + stage.height);
-  expect(Math.max(walls.width / stage.width, walls.height / stage.height)).toBeGreaterThan(0.5);
+  // What the walls paint, in the frame's pixels: their geometry (`getBBox`) and half the pen on each side,
+  // since their corners are square and mitred. Not `boundingBox()`: for a stroked shape Chromium pads its
+  // client rect by half the pen times the mitre limit (4), so it reaches past ink that is well inside.
+  const { walls, view } = await h.viewer.locator("#canvas #A-WALL").evaluate((e) => {
+    const g = e as unknown as SVGGElement;
+    const m = g.getScreenCTM()!;
+    const b = g.getBBox();
+    const pens = [...g.querySelectorAll("*")].map((x) => getComputedStyle(x));
+    const pen = Math.max(...pens.map((c) => (c.stroke === "none" ? 0 : Number.parseFloat(c.strokeWidth)))) / 2;
+    const s = document.getElementById("stage")!.getBoundingClientRect();
+    return {
+      walls: {
+        left: m.e + (b.x - pen) * m.a,
+        right: m.e + (b.x + b.width + pen) * m.a,
+        top: m.f + (b.y - pen) * m.d,
+        bottom: m.f + (b.y + b.height + pen) * m.d,
+        pen: pen * m.a,
+      },
+      view: { left: s.left, right: s.right, top: s.top, bottom: s.bottom },
+    };
+  });
+  expect(walls.pen).toBeGreaterThan(0);
+  expect(walls.left).toBeGreaterThanOrEqual(view.left);
+  expect(walls.right).toBeLessThanOrEqual(view.right);
+  expect(walls.top).toBeGreaterThanOrEqual(view.top);
+  expect(walls.bottom).toBeLessThanOrEqual(view.bottom);
+  // The walls, not the sheet, fill the card: at least 85% of it one way.
+  expect(
+    Math.max(
+      (walls.right - walls.left) / (view.right - view.left),
+      (walls.bottom - walls.top) / (view.bottom - view.top),
+    ),
+  ).toBeGreaterThan(0.85);
 });
 
 test("in text mode the same drag selects a label and leaves the view alone", async ({ page }) => {
