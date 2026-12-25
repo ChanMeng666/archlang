@@ -182,6 +182,7 @@ export function renderSignature(topic: string, s: TopicSignature): string {
       const limits = [
         ...(p.kinds ? [`only ${p.kinds.join(", ")}`] : []),
         ...Object.entries(p.value_kinds ?? {}).map(([v, ks]) => `${v} only ${ks.join(", ")}`),
+        ...Object.entries(p.value_placements ?? {}).map(([v, ps]) => `${v} only with ${ps.join(", ")}`),
         ...(p.placements ? [`only with ${p.placements.join(", ")}`] : []),
         ...(p.name === "kind" ? [`left out: ${p.default ?? "no kind, and no clause only some kinds take"}`] : []),
         ...(p.needed_code ? [`${p.needed_code}: ${ERROR_CATALOG[p.needed_code]!.message}`] : []),

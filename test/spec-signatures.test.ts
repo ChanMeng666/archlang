@@ -234,7 +234,14 @@ describe("a statement built from its signature", () => {
           });
           const got = errors(s, topic);
           const head = branches[i] === undefined ? undefined : placementHead(branches[i]!);
-          if (p.placements && !p.placements.includes(head!)) expect(got, s).not.toEqual([]);
+          // Two rows can share a word (a void's `rail`): refused only where no row takes this value.
+          const taken = form.params.some(
+            (q) =>
+              q.name === p.name &&
+              values(topic, q).includes(v) &&
+              (q.value_placements?.[v] ?? q.placements ?? [head]).includes(head!),
+          );
+          if (!taken) expect(got, s).not.toEqual([]);
           // Two rooms' shared wall is nowhere near the landing here: read, and refused for where it is.
           else if (landing && head!.startsWith("between"))
             expect(got.map((e) => e.split(":")[0])).toEqual(["E_DOOR_LANDING"]);

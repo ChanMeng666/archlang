@@ -26,6 +26,7 @@ import {
   DOOR_KIND_CLAUSES,
   DOOR_KINDS,
   DOOR_SLIDE_BOTH_KINDS,
+  DOOR_SWING_BUILDING,
   WINDOW_KIND_HINGED,
   WINDOW_KINDS,
 } from "../src/grammar/tokens.js";
@@ -130,7 +131,12 @@ function limitsOf(topic: string, clause: string, placements: readonly string[]):
   const placed = only ? { placements: placements.filter((p) => only.includes(p.split(" ")[0]!)) } : {};
   if (topic === "door" && Object.hasOwn(DOOR_KIND_CLAUSES.hinged, clause)) {
     const kinds = DOOR_KINDS.filter((k) => DOOR_KIND_CLAUSES[k][clause as DoorClauseName]);
-    return clause === "slide" ? { kinds, value_kinds: { both: DOOR_SLIDE_BOTH_KINDS } } : { kinds };
+    if (clause === "slide") return { kinds, value_kinds: { both: DOOR_SLIDE_BOTH_KINDS } };
+    // A wall between two rooms has floor on both faces, so no inward or outward (`E_SWING_SIDE`).
+    const outer = placements.filter((p) => !p.startsWith("between "));
+    if (clause === "swing")
+      return { kinds, value_placements: Object.fromEntries(DOOR_SWING_BUILDING.map((v) => [v, outer])) };
+    return { kinds };
   }
   // `hinged` is what no kind word means (`DOOR_KINDS`); a window's kind is not assumed.
   if (topic === "door" && clause === "kind") return { default: DOOR_KINDS[0] };

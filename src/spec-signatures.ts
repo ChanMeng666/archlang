@@ -59,7 +59,17 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
               "barn",
               "bifold",
               "double"
-            ]
+            ],
+            "value_placements": {
+              "inward": [
+                "at (x,y)",
+                "on <wall|room.edge> at <pos>"
+              ],
+              "outward": [
+                "at (x,y)",
+                "on <wall|room.edge> at <pos>"
+              ]
+            }
           },
           {
             "name": "slide",

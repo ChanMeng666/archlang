@@ -53,6 +53,8 @@ export interface SignatureParam {
   /** The placements that take it, where only some do, each as {@link SignatureParam.syntax} of `placement`
    *  begins it; with any other it is refused. */
   placements?: readonly string[];
+  /** A value of `syntax` that fewer placements take than the clause does, with those placements. */
+  value_placements?: Readonly<Record<string, readonly string[]>>;
   /** The kind a statement with no kind word has. */
   default?: string;
   /** The code raised where it is left out and that statement needs it after all. */
