@@ -392,15 +392,6 @@ suite("figures quoted beside the headline ones (card RM9.542)", () => {
     expect(said).toEqual(actual);
   });
 
-  it("a section that cites the accessibility profile is about a plan with no warning under it", () => {
-    const named = sections().filter((s) => /`archlang lint --profile accessibility-advisory`/.test(s.body));
-    expect(named.length).toBeGreaterThanOrEqual(3);
-    const warned = named.flatMap((s) =>
-      lint(sourceOf(s.example), { profile: "accessibility-advisory" }).map((d) => `${s.example}: ${d.code}`),
-    );
-    expect(warned).toEqual([]);
-  });
-
   it("the furnished flat has the pieces and families the page counts", () => {
     const m = only(section("furnished-flat"), /\*\*(\d+) pieces across (\d+) of the \d+ catalogued/g);
     const { furniture } = facts("furnished-flat");

@@ -716,8 +716,9 @@ desk, twelve tables in three columns and a bookshelf run, with each door at the 
 the corridor wall so the leaf swings away from the tables. A second exit closes the east
 end of the 22.5 m corridor, so no classroom is a dead end. The zones split the floor into
 180 m² of `teaching` and 135 m² of `service`, `schedule openings` tags every door and window,
-and the plan is written to pass `archlang lint --profile accessibility-advisory` as well as
-the default ruleset.
+and the plan has no warning under the default `archlang lint` ruleset. Under
+`--profile accessibility-advisory` it has one, `W_WC_SIDE_CLEARANCE`: the centreline of the west
+pupil WC is 425 mm from the partition beside it, and the profile asks for 450 mm.
 
 <ArchLive :src="EXAMPLES['classroom-block']" page="classroom-block" :rows="30" />
 
