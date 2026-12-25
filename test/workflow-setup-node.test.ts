@@ -4,7 +4,8 @@
  * `Attempting to download`). The scan reads each step's own block, so a new step without the flag fails.
  *
  * And none of them saves an npm cache off `main` (card TR14): a cache saved on another ref is read by that
- * ref alone, and 26 such Windows caches held 3.7 GB of the repository's 10 GB. `npm ci` takes as long without it.
+ * ref alone, and 26 such Windows caches held 3.7 GB of the repository's 10 GB. Off `main`, `.github/actions/npm-cache`
+ * restores `main`'s instead.
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
@@ -102,6 +103,32 @@ describe("no setup-node step saves an npm cache off main (card TR14)", () => {
       .filter((f) => !BARE.has(basename(f)))
       .flatMap((f) => cachesOffMain(readFileSync(f, "utf8")).map((line) => `${basename(f)}:${line}`));
     expect(off, `write \`${MAIN_ONLY}\``).toEqual([]);
+  });
+
+  it("where a workflow runs off main, the step after it restores main's cache, under the same condition", () => {
+    const offMain = files.filter((f) => /^ {2}pull_request:|^ {4}tags:/m.test(readFileSync(f, "utf8")));
+    let seen = 0;
+    for (const f of offMain) {
+      const steps = readFileSync(f, "utf8").split(/^ {6}- /m);
+      steps.forEach((step, i) => {
+        if (!step.includes(MAIN_ONLY)) return;
+        const guard = (s: string) => /^ {8}if: (.*)$/m.exec(s)?.[1];
+        const next = steps[i + 1] ?? "";
+        expect(next, `${basename(f)}: the step after setup-node`).toMatch(
+          /^ {8}uses: \.\/\.github\/actions\/npm-cache$/m,
+        );
+        expect(guard(next), basename(f)).toBe(guard(step));
+        seen++;
+      });
+    }
+    expect(seen).toBeGreaterThan(10);
+  });
+
+  it("the restore action never saves, and never runs on main", () => {
+    const yml = readFileSync(join(ROOT, ".github/actions/npm-cache/action.yml"), "utf8");
+    expect([...yml.matchAll(/^ +uses: ([^@\s]+)@/gm)].map((m) => m[1])).toEqual(["actions/cache/restore"]);
+    expect(yml.match(/^ {4}- name:/gm)).toHaveLength(2);
+    expect(yml.match(/^ {6}if: github\.ref != 'refs\/heads\/main'$/gm)).toHaveLength(2);
   });
 
   it("package.json names no package manager, which would turn setup-node's automatic npm cache on", () => {

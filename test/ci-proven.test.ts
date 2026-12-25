@@ -593,6 +593,7 @@ const STEP_IFS: Record<string, string> = (() => {
     "node-22: Is before's push run still green?": recordsPush,
     "node-22: actions/checkout": docsLeg,
     "node-22: Set up Node.js 22": docsLeg,
+    "node-22: Restore main's npm cache": docsLeg,
     "node-22: Install dependencies": docsLeg,
     "node-22: Docs leg: generated artifacts are in sync": docsLeg,
     "node-22: Docs leg: every test file is wired into the suite": docsLeg,
