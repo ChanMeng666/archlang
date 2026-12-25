@@ -479,9 +479,10 @@ export interface ElementDef {
    * {@link ElementDef.yieldsWalls} kind has added its walls. Called only for a kind that
    * resolved EARLY (a {@link ElementDef.dependsOn} kind) in a group that derives walls, so
    * it sees the final wall set as it would have resolving in registry order (a balcony's
-   * derived rail). It may update `resolved` in place: it was made in this resolution.
+   * derived rail). It may update `resolved` in place: it was made in this resolution. `grid` is
+   * the plan's, as {@link ResolveCtx.grid} gave it to `resolve`.
    */
-  rewall?(resolved: ResolvedElement, walls: readonly RWall[]): void;
+  rewall?(resolved: ResolvedElement, walls: readonly RWall[], grid: number): void;
   /**
    * The ELEMENTS this element derives (the openings of `walls from rooms`' `open between`
    * clauses, ADR 0028 §3), or none. They enter `ResolvedPlan.elements` right after it, as

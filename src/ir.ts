@@ -1906,7 +1906,7 @@ function resolveBody(
       for (const j of early) {
         const def = order[j]!;
         if (!def.rewall) continue;
-        for (const e of grp.entries) if (e.node.kind === def.kind && e.resolved) def.rewall(e.resolved, grpWalls);
+        for (const e of grp.entries) if (e.node.kind === def.kind && e.resolved) def.rewall(e.resolved, grpWalls, g);
       }
     };
     let table: DatumTable;

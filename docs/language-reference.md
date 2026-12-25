@@ -3585,21 +3585,19 @@ on every patch of it would bury a site plan in numbers nobody asked for.
 
 A `balcony` is rectangle-only, and it rails **every edge with no wall along it** — derived,
 so the common case needs no clause at all. The question is asked at each edge's own
-midpoint: an edge is against a wall when it lies within half that wall's thickness of the
-wall's centreline, which accepts both authoring conventions (drawing the balcony to the
+midpoint: an edge is against a wall when it lies on that wall, or no farther off its face than the
+`grid` can round it, which accepts both authoring conventions (drawing the balcony to the
 centreline, or to the outer face).
 
-The outer-face convention is safe only where that face stands on the `grid`. Before the question is
-asked, the balcony's position and its size are each rounded to the nearest multiple of the `grid` (a
-half goes up), so either can move the edge off the wall. A 250 mm wall centred on `y = 4000` has its
-outer face at 4125: under `grid 50`, a balcony written there is drawn at 4150, 25 mm clear of the
-wall, and the edge against the wall is railed too. On the opposite wall, centred on `y = 0`,
-`at (1000,-1640) size 4000x1515` is written to end on the face at -125, but is drawn from -1650 with
-a depth of 1500 and ends at -150, clear of the wall as well. Where the rounding goes into the wall
-instead, that edge gets no railing, but the balcony is still drawn moved or resized. If half the
-wall's thickness is not a multiple of the `grid`, write the railed edges yourself (here
-`rail bottom left right` for the first balcony), or draw the balcony to the wall's centreline, with
-the centreline, the position and the size all on the `grid`.
+That allowance is half a `grid` step (at least 1 mm), and never more than half the wall's thickness.
+The balcony's position and its size are each rounded to the nearest multiple of the `grid` (a half
+goes up), so either can move the edge off the wall. A 250 mm wall centred on `y = 4000` has its outer
+face at 4125: under `grid 50`, a balcony written there is drawn at 4150, 25 mm clear of the wall, and
+its edge along the wall is still read as against it. An edge farther off than that is railed, as where
+the position and the size both round away from a wall thinner than half a `grid` step. Write the railed
+edges yourself there (`rail bottom left right`), or draw the balcony to the wall's centreline, with the
+centreline, the position and the size all on the `grid`. The balcony itself is drawn where the rounding
+put it.
 
 `rail <edges>` overrides the derivation outright. The words are `top`, `bottom`, `left`,
 `right` — repeatable, or comma-separated — plus `all` and `none`, the two whole-rectangle

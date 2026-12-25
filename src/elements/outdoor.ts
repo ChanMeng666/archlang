@@ -292,15 +292,23 @@ function edgeMidpoint(at: Point, size: { w: number; h: number }, side: RailSide)
  * distance 0, one drawn to the outer face is at exactly `t/2` — and it says the thing the
  * rule actually means: *is there a wall along this edge?*
  *
- * The `+ 1` is a millimetre of slack so the outer-face convention, which lands exactly on
- * the boundary, is not decided by a floating-point comparison.
+ * The slack past `t / 2` is what the plan's `grid` can round an edge by, half its step (a
+ * millimetre at least, so the outer face, which lands exactly on the boundary, is not decided by
+ * a floating-point comparison). It never exceeds the wall's own half thickness, so an edge drawn
+ * clear of a thin wall on a coarse grid is not read as against it (RM9.138, RM-D438).
  */
-function deriveRail(at: Point, size: { w: number; h: number }, walls: readonly RWall[]): RailSide[] {
+function deriveRail(
+  at: Point,
+  size: { w: number; h: number },
+  walls: readonly RWall[],
+  grid: number | undefined,
+): RailSide[] {
+  const slack = Math.max(1, (grid ?? 0) / 2);
   const segs = walls.flatMap((w) => segmentsOfWall(w).map((s) => ({ s, t: w.thickness })));
   const out: RailSide[] = [];
   for (const side of RAIL_SIDES) {
     const m = edgeMidpoint(at, size, side);
-    const against = segs.some(({ s, t }) => distPointToWallSegment(m, s) <= t / 2 + 1);
+    const against = segs.some(({ s, t }) => distPointToWallSegment(m, s) <= t / 2 + Math.min(slack, t / 2));
     if (!against) out.push(side);
   }
   return out;
@@ -530,7 +538,7 @@ export const outdoor: ElementDef = {
       }
       return base({ at, size, rail: railSides(words) });
     }
-    return base({ at, size, rail: deriveRail(at, size, standingWalls(ctx.walls)), railDerived: true });
+    return base({ at, size, rail: deriveRail(at, size, standingWalls(ctx.walls), ctx.grid), railDerived: true });
   },
 
   /**
@@ -539,9 +547,9 @@ export const outdoor: ElementDef = {
    * again here, against the final wall set: exactly the rail it would have read resolving
    * after every wall. An authored rail is the author's and is left alone.
    */
-  rewall(resolved, walls): void {
+  rewall(resolved, walls, grid): void {
     const o = resolved as ROutdoor;
-    if (o.railDerived && o.rail) o.rail = deriveRail(o.at, o.size, standingWalls(walls));
+    if (o.railDerived && o.rail) o.rail = deriveRail(o.at, o.size, standingWalls(walls), grid);
   },
 
   bounds(resolved): Point[] {
