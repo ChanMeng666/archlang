@@ -18,6 +18,7 @@ import {
 } from "../src/index.js";
 import { DEFAULT_TOL, resolvePlan } from "../src/analyze.js";
 import { openRunsRead } from "../src/analyze/demolished-runs.js";
+import { MAX_LINT_PLAN_STEPS } from "../src/lint/plan-steps.js";
 
 type P = [number, number];
 
@@ -519,7 +520,7 @@ describe("the work is bounded", () => {
     const { levels } = resolvePlan(src);
     const reads = [...levels].reverse().map((l) => openRunsRead(l.ir, DEFAULT_TOL));
     expect(reads.map((r) => r.stop)).toEqual(Array(20).fill("plan-budget"));
-    expect(reads.reduce((n, r) => n + r.spent, 0)).toBeLessThanOrEqual(15_547_000);
+    expect(reads.reduce((n, r) => n + r.spent, 0)).toBeLessThanOrEqual(MAX_LINT_PLAN_STEPS);
     const d = describePlan(src);
     expect(d.levels?.map((l) => l.access.open_runs_omitted)).toEqual(Array(20).fill("plan-budget"));
     expect(d.vertical?.reachable_levels).toHaveLength(20);
