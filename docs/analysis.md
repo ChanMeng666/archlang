@@ -360,7 +360,7 @@ tie rules too: `r_bath` and the route were already 4600 mm / 740 mm / 2.27 and 5
 | `entranceId` | the first entrance in source order. With one entrance every walk starts there; with several, each room names its own |
 | `cellSizeMm` / `bodyRadiusMm` | the nav-grid quantum (distances are rounded to it, so they're coarse) and the radius obstacles were inflated by |
 | `rooms[].walkDistanceMm` | walking distance to the room from its **nearest** entrance, over the eroded grid |
-| `rooms[].bottleneckClearWidthMm` | the narrowest unavoidable clear width on the widest way in from **any** entrance (a door width, or a pinch at furniture or a column). Where furniture leaves a pair's wider leaf less open than its narrower one is wide, it is the narrower leaf's, while `access.edges[].estimatedClearWidth` stays the wider's |
+| `rooms[].bottleneckClearWidthMm` | the narrowest unavoidable clear width on the widest way in from **any** entrance (a door width, or a pinch at furniture or a column). Where furniture leaves a pair's wider leaf less open than its narrower one clears, it is the narrower leaf's, on a plan up to 5,625 m² (past it the grid is too coarse to tell, and it is the wider's), while `access.edges[].estimatedClearWidth` stays the wider's |
 | `rooms[].detourRatio` | `walkDistance ÷ straight-line` from the room's own entrance (the walk-nearest one, not the straightest) — how far the route wanders from a beeline (`≥ ~1`) |
 | `rooms[].entranceId` | the entrance this room's walk starts at: its nearest, ties to the one written first. **Present only when the walk has more than one entrance** |
 | `routes[]` | key functional routes (kitchen → nearest living/dining, bedroom → nearest bath), same three metrics |

@@ -710,6 +710,13 @@ function thresholdPoints(
 }
 
 /**
+ * Can the grid tell how much of a leaf furniture leaves? A cell over half the body's radius (a plan past
+ * 5,625 m²) is too coarse to: standing places are then a cell apart with nothing between them, and an
+ * unequal pair of leaves is read as its wider leaf, furniture or none (RM9.519).
+ */
+const readsLeaves = (g: NavGrid): boolean => g.cell <= DEFAULT_BODY_RADIUS_MM / 2;
+
+/**
  * Is a cell's centre inside a doorway `width` wide about `pts[0]`, along the way `pts`
  * ({@link thresholdPoints}) run? A polygon room is seeded by the nearest free cells in any direction
  * ({@link seedCells}), so a point near a jamb finds the floor past it, which is no way through the door
@@ -1423,7 +1430,8 @@ function buildGrid(
     // An unequal pair is its wider leaf's width while that leaf is a way through, on both sides of the
     // wall; where only the narrower one is, the doorway is that one's.
     const spots = (end: 0 | -1): Point[] => ways.flat().map((p) => centreOf(g, end === 0 ? p.from : p.cells.at(-1)!));
-    const own = c.narrower && ([0, -1] as const).some((end) => c.narrower!.isLeft(spots(end), bodyRadius));
+    const own =
+      c.narrower && readsLeaves(g) && ([0, -1] as const).some((end) => c.narrower!.isLeft(spots(end), bodyRadius));
     const clear = own ? c.narrower!.clear : c.clear;
     for (const paths of ways) {
       for (const p of paths) apply(p.cells, clear);
@@ -1809,7 +1817,7 @@ export function buildNav(
       }
       // An unequal pair of which furniture leaves only the narrower leaf: the walk starts there, at that
       // leaf's width.
-      const narrower = edge && narrowerLeaf(edge, connectorById);
+      const narrower = edge && (readsLeaves(g) ? narrowerLeaf(edge, connectorById) : undefined);
       if (narrower) {
         const open = across(pairSpan(edge, connectorById)!, g.floorEroded ?? null);
         if (
