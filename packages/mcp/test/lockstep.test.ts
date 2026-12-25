@@ -132,6 +132,9 @@ describe("core dep range ↔ the core's version", () => {
     expect(missingExports(["./link"], v1421)).toEqual(["./link"]);
     expect(missingExports(["./link"], { ...v1421, "./link": {} })).toEqual([]);
     expect(missingExports(["./link"], "./dist/index.js")).toEqual(["./link"]);
+    // npm 12 prints the same field inside an array of one.
+    expect(missingExports(["./link"], [v1421])).toEqual(["./link"]);
+    expect(missingExports(["./link"], [{ ...v1421, "./link": {} }])).toEqual([]);
     expect(rangeMinimum("^1.43.0")).toBe("1.43.0");
     expect(() => rangeMinimum(">=1 <2")).toThrow();
   });

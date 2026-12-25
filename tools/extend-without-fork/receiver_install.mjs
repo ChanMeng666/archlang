@@ -66,7 +66,8 @@ function npm(...args) {
 function check() {
   if (!typescript) throw new Error("Usage: node receiver_install.mjs host.tgz preview.json version typescript.tgz");
   copyFileSync(archive, path("host.tgz"));
-  const plans = JSON.parse(readFileSync(preview, "utf8"));
+  // npm 10 and 11 print an array of packages, npm 12 an object keyed by package name.
+  const plans = Object.values(JSON.parse(readFileSync(preview, "utf8")));
   assert.equal(plans.length, 1, "expected a single npm pack preview");
   const [plan] = plans;
   const actual = run("tar", ["-tzf", "host.tgz"]).stdout.trimEnd().split(/\r?\n/).sort();

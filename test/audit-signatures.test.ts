@@ -126,6 +126,15 @@ describe("the nightly signature audit", () => {
     expect(night([own], { status: 0, stdout: "[]" }).exit).toBe(1);
   });
 
+  it("reads the publish dates npm 12 prints inside an array of one", () => {
+    const wrapped = (r: Reply): Reply => ({ ...r, stdout: `[${r.stdout}]` });
+    const own = etarget(`${NAME}@1.62.0`);
+    expect(night([own, CLEAN], VERSIONS, wrapped(TIME))).toMatchObject({ exit: 0, roots: ["1.62.0", "1.61.0"] });
+    const down = night([own], VERSIONS, wrapped(dates("1.60.0", "1.61.0", "1.62.0")));
+    expect(down).toMatchObject({ exit: 1, roots: ["1.62.0"] });
+    expect(down.log).toContain("was published and then taken down");
+  });
+
   it("stays red when the version was published and then taken down, or the dates cannot be read", () => {
     const own = etarget(`${NAME}@1.62.0`);
     const r = night([own], VERSIONS, dates("1.60.0", "1.61.0", "1.62.0"));

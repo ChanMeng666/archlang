@@ -51,6 +51,7 @@ Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_
 
 ### Fixed
 
+- `tools/extend-without-fork/receiver_install.mjs` accepts the preview npm 12 writes (card RM9.384). `npm pack --json` prints an object keyed by package name there, where npm 10 and 11 print an array, so a correct preview was refused with "expected a single npm pack preview". A preview of two packages is still refused.
 - The playground's editor and the source panes on the docs site no longer colour the name after `id=` as a keyword (`room id=section`, `id=slab`, `id=look`), as the VS Code grammar already did not (card RM6.1d).
 - Resolving one parsed plan under two registries no longer reuses the first registry's storey plans (card RM6.1d). No `compile()` call reached it, since each registry parses its own.
 - `describe --facts headroom` and `woflv` leave the inside of a chimney with a cap (`roof overhang 60 wall ch`) out of the area, as they do without one (card RM9.321). The cap's wall was taken for one that carries the room's roof, so a 600 × 500 mm chimney gave 0.18 m² too much. Two low rings drawn on each other no longer hide each other: the room's WoFlV area is withheld and names both.

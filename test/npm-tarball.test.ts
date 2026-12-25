@@ -23,6 +23,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { posix, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { packedList } from "./helpers/npm-pack.js";
 
 interface PackEntry {
   path: string;
@@ -39,13 +40,27 @@ function packedFiles(): PackEntry[] {
     shell: process.platform === "win32",
   });
   if (r.status !== 0) throw new Error(`npm pack --dry-run failed (${r.status}):\n${r.stderr}`);
-  const out = JSON.parse(r.stdout) as Array<{ name: string; files: PackEntry[] }>;
+  const out = packedList<{ name: string; files: PackEntry[] }>(r.stdout);
   expect(out).toHaveLength(1); // the root package only, never a workspace
   const [pkg] = out;
   if (pkg === undefined) throw new Error("npm pack --dry-run --json listed no package");
   expect(pkg.name).toBe("@chanmeng666/archlang");
   return pkg.files;
 }
+
+describe("npm pack --json, in either shape npm prints", () => {
+  const [a, b] = [{ name: "@scope/a" }, { name: "b" }];
+
+  it("reads npm 10's and 11's array and npm 12's object, keyed by name, as the same list", () => {
+    expect(packedList(JSON.stringify([a, b]))).toEqual([a, b]);
+    expect(packedList(JSON.stringify({ [a.name]: a, [b.name]: b }))).toEqual([a, b]);
+  });
+
+  it("keeps a second package and an empty answer visible to the count", () => {
+    expect(packedList(JSON.stringify({ [a.name]: a, [b.name]: b }))).toHaveLength(2);
+    for (const none of ["[]", "{}"]) expect(packedList(none)).toHaveLength(0);
+  });
+});
 
 describe("npm tarball (npm pack --dry-run)", () => {
   const files = packedFiles();
