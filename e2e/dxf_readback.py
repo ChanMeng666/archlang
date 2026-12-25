@@ -337,6 +337,12 @@ def ring_area(points):
     return abs(math.fsum(terms)) / 1_000_000
 
 
+# A half turn is decided with the ends and the radius rounded to 0.001 mm (`arcRadiusCompare`,
+# src/geometry/arc.ts), and the source radius is kept: off that grid it may stand below half the chord
+# by the radius's rounding (0.0005 mm) and half the chord's (each end moves up to 0.0005 mm on both axes).
+HALF_TURN_SLACK_MM = 0.0005 + 0.0005 * math.sqrt(2) + 1e-9
+
+
 def check_boundary(name, room, points, fails):
     """Compare in CAD coordinates. A-AREA writes lossless vertices in source order."""
     key = room["id"]
@@ -384,8 +390,11 @@ def check_boundary(name, room, points, fails):
             break
         if curve:
             radius = ezdxf.math.bulge_radius((x, y), points[(i + 1) % len(points)][:2], bulge)
-            # Only allow for floating point roundoff in recovering the radius and angle.
-            if not math.isclose(radius, curve[0], rel_tol=1e-9, abs_tol=1e-7):
+            # Only allow for floating point roundoff in recovering the radius and angle, and on a half
+            # turn, whose bulge says half the chord whatever the source radius, for that decision's grid.
+            half_turn = math.isclose(abs(curve[1]), math.pi, rel_tol=1e-12)
+            slack = HALF_TURN_SLACK_MM if half_turn else 1e-7
+            if not math.isclose(radius, curve[0], rel_tol=1e-9, abs_tol=slack):
                 fails.append(f"{name}: wrong A-AREA radius for {key} at {i}: {radius} vs {curve[0]} mm")
             if not math.isclose(4 * math.atan(bulge), curve[1], rel_tol=1e-12, abs_tol=1e-14):
                 fails.append(f"{name}: wrong A-AREA sweep for {key} at {i}")

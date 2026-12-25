@@ -132,6 +132,14 @@ interface Page {
   name_only?: string[];
 }
 
+/** The page, its `describe` listing the first arc of `room` twice: the second is on no edge left to match. */
+function withExtraArc(page: Page, room: string): Page {
+  const rooms = page.expected.rooms.map((r) =>
+    r.id === room && r.floor_arcs ? { ...r, floor_arcs: [...r.floor_arcs, r.floor_arcs[0]!] } : r,
+  );
+  return { ...page, expected: { ...page.expected, rooms } };
+}
+
 /**
  * The scale a page is drawn at: the plan's, as `describe()` reports it (the sheet's, or the one the
  * plan writes); with none, the one its pens are sized for (`refDim` is `SHEET_MM.ref` paper mm).
@@ -545,6 +553,16 @@ function main(): number {
 }`,
       },
       {
+        // Radii 0.0001 to 0.0004 mm under half the chord, which the compiler rounds up to a half turn.
+        name: "near-semicircles",
+        src: `plan "Near semicircles" {
+  units mm
+  grid 0
+  room id=a polygon (0,0) (4000,0) arc (4000,4000) radius 1999.9996 (0,4000)
+  room id=b polygon (0,9000) (4000.1234567,9000) arc (4000.1234567,12999.7654321) radius 1999.88261605 cw (0,13000)
+}`,
+      },
+      {
         name: "stamp-fallback",
         src: `plan "Over stamp allowance" {
   units mm
@@ -852,6 +870,8 @@ function main(): number {
       // The 100 mm chord at R62.5 has bulge -0.5. Both changes still round to 0.01 m².
       ["wrong-radius", smallCurves, setGroup(curves, bow!, "42", "-0.49999"), "wrong A-AREA radius for bow"],
       ["small-segment", smallCurves, setGroup(curves, bow!, "42", "-0.49"), "A-AREA relative error >= 0.1% for bow"],
+      // The file is whole: describe lists one arc more than the ring has.
+      ["extra-describe-arc", withExtraArc(smallCurves, "bow"), curves, "unmatched describe arc for bow"],
       ["reversed-circle", smallCurves, reverseDisk, "wrong A-AREA sweep for disk"],
       ["small-circle", smallCurves, setGroup(curves, disk!, "42", "-0.99"), "A-AREA relative error >= 0.1% for disk"],
       [
