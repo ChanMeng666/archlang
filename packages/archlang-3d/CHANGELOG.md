@@ -8,20 +8,21 @@
   from the ground to the floor it climbs from (card RM9.502). It is as wide as the stair and as deep as its first tread,
   or its first few where the risers are low. On a slope it goes down to the lowest ground round it; what of the foot
   lies over the building, a deck or a balcony gets none. The plan does not say what stands there, so the ledger has a
-  `stair-plinth-assumed` row, and a section or an elevation that shows the stair has a note. The stair itself does not
-  change.
+  `stair-plinth-assumed` row (`stair-plinth-unresolved` where the preview could not tell what stands there), and a
+  section or an elevation that shows the plinth has a note (`section-stair-plinth-assumed`). Those show it only where
+  the plan writes `ground`, for they draw no `terrain`. The stair itself does not change.
 - A chimney built on an exterior wall, such as a gable, opens the roof (card RM9.321). The house wall owns the side the
   two share, so the chimney was not taken for one and the roof went on through it. The hole follows the chimney's whole
   outside, over the house wall too. It can stand in an inner corner or half on either side of the wall, and is at most
   1,200 mm wide: a wider ring, such as a porch or an annexe, stays a wall like any other. A chimney on the house has a
   `wall-through-roof` row only where a roof stays closed, and a flue beside it now says why it opens none
   (`roof-chimney-closed`).
-- A room drawn further from its walls than the thickest wall of the storey is thick got its assumed flat roof with a
-  gap all round, and nothing said so (card RM9.523). The gap stays, for an open shaft looks the same. A
+- A room drawn further from its walls than the thickest wall of the storey is thick, or short of a curved wall, got its
+  assumed flat roof with a gap beside it, and nothing said so (card RM9.523). The gap stays, for an open shaft looks the same. A
   `roof-beside-gap-open` row now gives its area, and `roof-beside-gap-unresolved` says where that could not be told.
 - `archlang3d roof-plan` lists a roof as hidden where a steeper one covers it and the two share an oblique eave, also
-  when rounding left a strip of one or two micrometres of its verge open at the eave (card RM9.523). About one such
-  roof in 500 was missing from the list.
+  when rounding left a strip of one or two micrometres of its verge open at the eave (card RM9.523). In a random
+  run of 36,000 covered roofs 83 were missing from the list, and 10 still are.
 - No list of the plan is passed as call arguments any more, which an engine refuses past its own limit with a
   `RangeError` (card RM9.523).
 - The flat roof assumed over a storey whose walls are all written lower than the storey lies on the tallest of them. A

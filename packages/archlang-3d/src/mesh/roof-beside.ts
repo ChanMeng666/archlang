@@ -12,7 +12,7 @@
  * keeps the already cut piece untrimmed. The ledger distinguishes the two.
  */
 import type { Assumption, Level, Polygon, Pt, Wall } from "../scene3d/types.js";
-import { type Contact, contact, type Edged, edged, undrawnOf } from "../scene3d/undrawn.js";
+import { ALONG_UM, type Contact, contact, type Edged, edged, undrawnOf } from "../scene3d/undrawn.js";
 import { passes, tidyRings } from "./extrude.js";
 import { wideParts } from "./flat-roof.js";
 import { planeBands } from "./proud.js";
@@ -26,7 +26,7 @@ import {
   type WallPart,
 } from "./roof.js";
 import { BoxIndex } from "./plan-index.js";
-import { boxOf, planArea } from "./slab.js";
+import { boxOf, isSliver, planArea } from "./slab.js";
 import { SlabCuts } from "./slab-cuts.js";
 import { pushAll } from "../many.js";
 
@@ -491,8 +491,17 @@ export function defaultRoofPieces(lv: Level, cuts: SlabCuts, ledger: Assumption[
  * roof nor the slab comes over it: a room drawn further from its walls than the thickest of them leaves one all round.
  * No slab is laid there, for a shaft looks the same; the ledger says how much is open. It has an allowance of its own,
  * so that asking takes nothing from the slab.
+ *
+ * A room drawn to a curved wall has other chords than the wall has, up to `curveTolMm` apart: a piece no wider on the
+ * average is that and no floor.
  */
-function openFloor(lv: Level, rooms: readonly Polygon[], over: readonly Polygon[], ledger: Assumption[]): void {
+function openFloor(
+  lv: Level,
+  rooms: readonly Polygon[],
+  over: readonly Polygon[],
+  ledger: Assumption[],
+  curveTolMm: number,
+): void {
   const cuts = new SlabCuts();
   const told = (value: Record<string, unknown>, rule: string): void => {
     ledger.push({ kind: "roof", id: `L${lv.level}`, field: "beside_open", value, provenance: "derived", rule });
@@ -502,13 +511,14 @@ function openFloor(lv: Level, rooms: readonly Polygon[], over: readonly Polygon[
   let count = 0;
   for (const p of undrawnOf(lv, cuts) ?? [undefined]) {
     const along = p && contact(edged(p), areas, cuts);
-    if (along === 0) continue;
+    // Along a room by more than `undrawnOf` takes for an edge: one that only meets it at a corner is not beside it.
+    if (along !== undefined && along <= ALONG_UM) continue;
     const left = p && along !== undefined && cuts.cut(p, over, "roof");
     if (!left) {
       open = undefined;
       break;
     }
-    const bare = left.clear.filter((q) => !thinStrip(q) && planArea([q]) > OVERLAP_MIN_UM2);
+    const bare = left.clear.filter((q) => !thinStrip(q) && !isSliver(q, curveTolMm) && planArea([q]) > OVERLAP_MIN_UM2);
     count += bare.length;
     open += planArea(bare);
   }
@@ -525,6 +535,7 @@ export function layBeside(
   ledger: Assumption[],
   slabDepth: number,
   z: number,
+  curveTolMm: number,
 ): Polygon[] {
   const { omit, uncut, keep } = defaultRoofPieces(lv, cuts, ledger);
   // The sloping top must be above the slab's underside and its underside below
@@ -599,7 +610,7 @@ export function layBeside(
       lay(plan, [...pieces, ...over.map((r) => outlines.get(r) as Polygon), ...covered]);
     }
   }
-  if (partial) openFloor(lv, gaps, [...outlines.values(), ...pieces], ledger);
+  if (partial) openFloor(lv, gaps, [...outlines.values(), ...pieces], ledger, curveTolMm);
   if (pieces.length)
     ledger.push({
       kind: "roof",

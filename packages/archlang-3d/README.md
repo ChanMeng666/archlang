@@ -119,7 +119,10 @@ and a landing as thick; handrails and balusters are not drawn, and the sheet say
 part that breaks that part's conditions, or two stairs that overlap in plan where they slope, are not drawn,
 and the sheet names each and why. Where the plan gives a ground lower than the floor an outside stair climbs from,
 the preview and these drawings put a plain plinth under the stair's foot, down to that ground. The plan does not
-write it: `assumptions` has a `stair-plinth-assumed` row, and the sheet says so.
+write it: `assumptions` has a `stair-plinth-assumed` row, or `stair-plinth-unresolved` where the preview could not tell
+what stands there and draws none. A sheet that shows a plinth says so (`section-stair-plinth-assumed`). The drawings
+show it where the plan writes `ground <mm>`: they do not draw a `terrain`, and with a `terrain` alone they show
+level ground at the ground floor.
 
 Pitched roofs are drawn at an assumed thickness of 150 mm, taken upright, and the walls and posts under one go up
 to it; the sheet says so. Drawn with them are the boards that close a dormer's sides, the sloping edge of a floor
@@ -156,8 +159,10 @@ flat roof covers the footprint outside those planes and stays over walls that ke
 When they cover half or more, each top-storey room that they cover less than half of still gets the flat roof, with the
 walls along it. That includes a terrace drawn as a `room`: draw it as `outdoor` to leave it open.
 `roof-beside-rooms-unresolved` says where the preview could not tell.
-A room drawn further from its walls than the thickest of them leaves floor between with no roof over it: draw the room
-to its walls. `roof-beside-gap-open` gives the area (`mm2`).
+A room drawn further from its walls than the thickest of them, or any way short of a curved one, can leave floor between
+with no roof over it. `roof-beside-gap-open` gives the area (`mm2`), and `roof-beside-gap-unresolved` says where the
+preview could not tell. Draw the room to its walls. Where the open floor is a terrace or a yard within the same walls,
+with no wall between, draw it as `outdoor` instead: it stays open, and the row goes.
 A roof whose eaves are on one storey also shapes the storeys above that it rises past: their walls without a
 `height` end at its underside, and no flat roof is assumed under it. A pitched `roof polygon` can cover a
 whole room that no nearer roof covers. If no single polygon qualifies, several on the same storey can cover

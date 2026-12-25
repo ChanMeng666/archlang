@@ -566,7 +566,7 @@ export interface LeftOut {
 
 /**
  * The footed solids a view leaves out, and the stairs they are of, each with why (card DS15). A stair is never half
- * drawn (the plinth under it, which has no foot but the stair's key, goes with it): where one of its footed solids breaks a condition of its foot (`footFault`), or moves at heights where
+ * drawn, and the plinth under it, which has no foot but the stair's key, goes with it: where one of its footed solids breaks a condition of its foot (`footFault`), or moves at heights where
  * another footed solid moves and shares more than a side with it in plan, all of its solids are left out; of two
  * that overlap, both stairs. A footed solid that names no stair is a stair of its own. A view whose bands would
  * have two moving faces cross is so never drawn (`sloped.ts` does not look for that crossing). The order of

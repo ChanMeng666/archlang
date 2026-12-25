@@ -144,7 +144,6 @@ suite("no call in src/ or in the 3D package spreads a list into its arguments", 
     "roofplan/plan.ts paramOf",
     "roofplan/plan.ts subtract",
     "scene3d/roof.ts onSeam",
-    "section/sloped.ts spread",
   ]);
 
   /** File and callee, where the count is fixed: by the callee's own parameters, or by what the file passes. */

@@ -514,7 +514,7 @@ function defaultRoof(
   widths: SlabCuts,
   z: number,
 ): Polygon[] {
-  if (beside) return layBeside(lv, roofs, beside, following, ledger, ROOF_MM * MM, z);
+  if (beside) return layBeside(lv, roofs, beside, following, ledger, ROOF_MM * MM, z, widths.curveTolMm);
   const planes = roofs.flatMap((r) => (r.planes ?? []).map(({ ring }) => ({ outer: ring })));
   const standing = planes.length
     ? lv.walls.flatMap((w) => (!w.heightAuthored && !following.has(w.id) ? w.footprint : []))
@@ -2021,6 +2021,7 @@ function levelNodes(
         provenance: "default",
         rule: "stair-stringer-default",
       },
+      // Level landings share one depth. Winders carry their own depth per landing above.
       ...(s.landings?.some((l) => !l.winders?.length)
         ? [
             {
@@ -2045,6 +2046,8 @@ function levelNodes(
               rule: "stair-balustrade-default",
             },
           ]),
+      // The sides the plan names (card RM9.421), as written; then what each edge met. A side left bare
+      // by the clause is the author's word; every other answer is read from the shape.
       ...(s.rail
         ? [
             {
@@ -2065,6 +2068,7 @@ function levelNodes(
         provenance: x.against === "omitted" ? ("authored" as const) : ("derived" as const),
         rule: x.against === "omitted" ? "stair-rail-omitted-by-plan" : "stair-balustrade-side",
       })),
+      // Where the wall of a side ends below the treads, or before them: from the flight's foot, along its run.
       ...solid.sides.flatMap((x) =>
         x.past
           ? [
@@ -2080,6 +2084,8 @@ function levelNodes(
           : [],
       ),
       ...beside.values(),
+      // The stair builds no guard of its own round the void of the storey above; a railing the plan
+      // draws round that void is the void's (`void-rail-*`, card RM9.134), built with the storey above.
       ...(above
         ? [
             {

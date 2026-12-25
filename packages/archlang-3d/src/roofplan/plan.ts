@@ -79,6 +79,8 @@ export const HIDE_UM = 1;
  * the edge of one runs up to that far inside the other, all along the seam. No deeper than this is no overlap, µm.
  */
 const SEAM_UM = 2;
+/** Of two planes a rounded corner sets apart at a common eave, the higher is over the other within this of it, µm. */
+const TIE_RUN_UM = 5;
 
 /** One last digit of a printed level, in µm. */
 const LEVEL_STEP_UM = 1000;
@@ -1025,14 +1027,16 @@ function look(
     const da = heightAt(h.height, ...a) - za;
     const db = heightAt(h.height, ...b) - zb;
     // On an oblique line rounding alone can part a corner from the common eave it stands on by more than the margin:
-    // tied there too, up to twice what one corner makes, for the edge it stands on is rounded as well. One end is
-    // asked at most, and only of a piece inside, which needed no edge found.
+    // tied there too. The edge it stands on is rounded as well, which makes up to twice as much; that is a tie only
+    // where the other plane is through this one just past the corner, not where two like slopes run on together: there
+    // this one is seen beside the eave. One end is asked at most, and only of a piece inside, which needed no edge found.
+    const soon = (Math.min(Math.abs(da), Math.abs(db)) / Math.abs(db - da)) * lengthOf(a, b) <= TIE_RUN_UM;
     const tie = (gap: number, [x, y]: Pt): boolean =>
       Math.abs(gap) <= HIDE_UM ||
       (inside.length > 0 &&
         a[0] !== b[0] &&
         a[1] !== b[1] &&
-        Math.abs(gap) <= 2 * roundedGap(self, h) &&
+        Math.abs(gap) <= (soon ? 2 : 1) * roundedGap(self, h) &&
         h.rings.some((ring) => nearRing(ring, x, y)));
     const fromTie =
       side !== 0 &&
@@ -1042,7 +1046,7 @@ function look(
     const higher: Span | undefined = fromTie ? [0, 1] : positiveSpan(da - HIDE_UM, db - HIDE_UM);
     meet(inside, higher, covered);
     // The tied corner and the edge it stands on are rounded apart, so the piece inside may begin a hair up the verge.
-    if (fromTie && covered.length > 0 && lengthOf(a, b) > 0) {
+    if (fromTie && soon && covered.length > 0 && lengthOf(a, b) > 0) {
       const [end, hair] = [Math.abs(da) < Math.abs(db) ? 0 : 1, SEAM_UM / lengthOf(a, b)];
       const first = covered.find((s) => s[end] !== end && Math.abs((s[end] as number) - end) <= hair);
       const [x, y] = end === 0 ? a : b;

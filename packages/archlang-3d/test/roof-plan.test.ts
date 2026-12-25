@@ -1303,6 +1303,21 @@ describe("roofs rising from the same eave", () => {
     },
     30000,
   );
+  it("two roofs of all but one pitch over each other: neither is hidden where the lower one runs level with the upper (RM9.523)", () => {
+    // 0.02 degrees apart, the upper one passes over by a micrometre only some way up the verge.
+    const eave = (corners: string, pitch: number): string =>
+      `roof polygon ${corners} edges eave verge verge verge pitch ${pitch} eaves 3000`;
+    const src = pair(
+      eave("(20000,20000) (31951.28,13000.145) (34921.689,18071.706) (22970.409,25071.561)", 49.85),
+      eave("(20476.137,19721.126) (30922.082,13602.944) (33337.223,17726.461) (22891.277,23844.643)", 49.83),
+    );
+    for (const both of [src, swapRoofs(src)]) {
+      const scene = sceneOf(both);
+      const rp = planOf(scene);
+      expect(rp.hidden).toEqual([]);
+      expect(check(rp, surfacesOf(both, WORLD, scene)).wrong.hidden).toEqual([]);
+    }
+  });
   it("a verge that leaves a rounded oblique eave a hair late shows nothing there (RM9.523)", () => {
     // Of a random run of covered roofs: what the plane read a hair out, or the crossing with the eave a hair up the
     // verge, left a strip of 1 to 2 micrometres at its foot, and the roof counted as seen.
@@ -1351,9 +1366,10 @@ describe("roofs rising from the same eave", () => {
   it.each(transforms)(
     "%s: a roof wholly under a steeper one on an oblique eave shows nothing at the eave",
     (_, move) => {
-      // Not a micrometre in: a strip that wide at the eave is written, and is seen.
       for (const [flat, steep, off] of [
         [20, 40, 0],
+        // A micrometre in: a strip that wide at the eave is written, and is seen.
+        [20, 40, 0.001],
         [60, 70, -0.001],
         [60, 70, 0],
         [10, 80, -0.001],
@@ -1369,9 +1385,9 @@ describe("roofs rising from the same eave", () => {
           expect(
             rp.hidden.map((h) => h.roof.roof),
             label,
-          ).toEqual([low]);
+          ).toEqual(off > 0 ? [] : [low]);
           expect(
-            rp.faces.map((f) => f.pitch),
+            rp.faces.map((f) => f.pitch).filter((p) => off <= 0 || p === steep),
             label,
           ).toEqual([steep]);
         }

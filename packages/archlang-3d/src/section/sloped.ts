@@ -271,7 +271,7 @@ function indexOfStart(fs: readonly Face[], v: number): number {
 
 const at = (t: Track, s: number): Pt => [t.p0[0] + (t.p1[0] - t.p0[0]) * s, t.p0[1] + (t.p1[1] - t.p0[1]) * s];
 const moves = (t: Track): boolean => t.p0[0] !== t.p1[0] || t.p0[1] !== t.p1[1];
-const spread = (...ts: Track[]): [number, number] => {
+const spread = (ts: readonly Track[]): [number, number] => {
   const us = ts.flatMap((t) => [t.p0[0], t.p1[0]]);
   return [minOf(us), maxOf(us)];
 };
@@ -376,12 +376,12 @@ function pairsOf(ctx: Context, polys: readonly Poly[], section: boolean, crossin
   const movingEdges = edges.filter(([a, b]) => moves(a) || moves(b));
   for (const t of all) {
     if (!moves(t)) continue;
-    const [lo, hi] = spread(t);
+    const [lo, hi] = spread([t]);
     // Its marks, and the faces whose stretch meets its own: begun by `hi` less those over before `lo`.
     n += countIn(ctx.marks, lo, hi) + upTo(ctx.starts, hi) - below(ctx.ends, lo);
   }
   for (const [a, b] of movingEdges) {
-    const [lo, hi] = spread(a, b);
+    const [lo, hi] = spread([a, b]);
     n += countIn(ctx.marks, lo, hi) * (section ? 2 : 1);
   }
   // Every edge is walked against every corner, moving or not.
@@ -417,7 +417,7 @@ function events(
   for (const { t: p, k, i } of tracks) {
     // Along the view: against every mark that stands still and every other corner.
     if (moves(p)) {
-      const [lo, hi] = spread(p);
+      const [lo, hi] = spread([p]);
       const du = p.p1[0] - p.p0[0];
       if (du !== 0)
         for (let n = below(ctx.marks, lo); n < ctx.marks.length; n++) {
@@ -462,7 +462,7 @@ function events(
   }
   for (const e of edges) {
     const moving = moves(e.a) || moves(e.b);
-    const [lo, hi] = spread(e.a, e.b);
+    const [lo, hi] = spread([e.a, e.b]);
     if (moving) {
       // A corner that stands still on a moving edge; in a section, the edge's crossing of the plane passing a mark.
       for (let n = below(ctx.marks, lo); n < ctx.corners.length; n++) {
@@ -834,7 +834,7 @@ function stillContext(band: BandAt, seen: readonly Pt[]): Context {
  * band, which (going straight) they reach at its foot or top; sweeps that meet are one.
  */
 function sweepsOf(polys: readonly Poly[]): Array<[number, number]> {
-  const all = polys.filter((p) => p.at.length > 0).map((p) => spread(...p.at));
+  const all = polys.filter((p) => p.at.length > 0).map((p) => spread(p.at));
   all.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
   const out: Array<[number, number]> = [];
   for (const [lo, hi] of all) {
