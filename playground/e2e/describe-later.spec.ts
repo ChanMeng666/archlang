@@ -5,7 +5,7 @@
  * chunk, in preview3d.spec.ts ("startup chunks"); a refused chunk, in embed.spec.ts.
  */
 import { expect, type Page, test } from "@playwright/test";
-import { JOINT_ON_BOTH, RESIZED_PLAN, SIMPLE_PLAN, shareHash, waitForPlan } from "./fixtures.js";
+import { JOINT_ON_BOTH, pickPlan, SIMPLE_PLAN, shareHash, waitForPlan } from "./fixtures.js";
 
 const CHUNK = /\/assets\/describe-[\w-]+\.js(?:\?.*)?$/;
 
@@ -68,13 +68,32 @@ test.describe("the first drawing does not wait for describe()", () => {
     const release = await hold(page);
     await page.goto(`/${await shareHash(SIMPLE_PLAN)}`);
     await expect(pending(page)).toHaveCount(1, { timeout: 15_000 });
-    const next = await shareHash(RESIZED_PLAN);
-    await page.evaluate((hash) => {
-      location.hash = hash;
-    }, next);
+    const stage = page.locator(".pz-stage svg");
+    await expect(stage).toContainText("Main");
+    // Every text the facts line holds from here on, so facts that came and went are seen too.
+    await page.locator("#facts").evaluate((el) => {
+      const said: string[] = [el.textContent ?? ""];
+      (window as unknown as { __said: string[] }).__said = said;
+      new MutationObserver(() => said.push(el.textContent ?? "")).observe(el, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
+    });
+    await pickPlan(page, "Studio (1BR)");
+    // The other plan is drawn and its facts are owed in their turn, before any facts can come.
+    await expect(stage).toContainText("Bath");
+    await expect(stage).not.toContainText("Main");
+    await expect(pending(page)).toHaveCount(1);
     release();
-    await expect(page.locator("#facts")).toContainText(/3[45]\.\d+ m²/, { timeout: 15_000 });
-    await expect(pending(page)).toHaveCount(0);
+    await waitForPlan(page);
+    await expect(page.locator("#facts")).toContainText("4 rooms ·");
+    const said = await page.evaluate(() => (window as unknown as { __said: string[] }).__said);
+    expect(said.at(-1), "the log saw the facts come").toContain("4 rooms ·");
+    expect(
+      said.filter((t) => /\b1 room\b/.test(t)),
+      "the first plan's facts were never said",
+    ).toEqual([]);
   });
 
   test("the Paths layer pressed first draws its walks when they come, with no refit", async ({ page }) => {
