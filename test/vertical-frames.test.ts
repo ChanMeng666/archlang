@@ -17,8 +17,7 @@
 import { describe, expect, it } from "vitest";
 import { composeFrame, inverse, makeFrame, transformElement } from "../src/frame.js";
 import type { RStair } from "../src/ir.js";
-import { type RVertical, runAxis, tailEdge, verticalsOf } from "../src/vertical.js";
-import { entryEdges } from "../src/vertical-reach.js";
+import { entryEdges, type RVertical, runAxis, tailEdge, verticalsOf } from "../src/vertical.js";
 import {
   canonPrim,
   D4_ELEMENTS,

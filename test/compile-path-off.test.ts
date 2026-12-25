@@ -23,6 +23,42 @@ const SPLIT: ReadonlyArray<readonly [off: string, on: string | null]> = [
   ["src/site.ts", "src/site-boundary.ts"],
   ["src/steps-height.ts", "src/lower-landings.ts"],
   ["src/wall-ref.ts", "src/wall-phrase.ts"],
+  ["src/analyze/column-inside.ts", null],
+  ["src/analyze/connector-facts.ts", "src/analyze/connectors.ts"],
+  ["src/analyze/fixture-clearance.ts", "src/analyze.ts"],
+  ["src/analyze/nav-reach.ts", null],
+  ["src/cursor-walk.ts", "src/cursor.ts"],
+  ["src/diagnostics-format.ts", "src/diagnostics.ts"],
+  ["src/elements/furniture-frame.ts", "src/elements/furniture.ts"],
+  ["src/fixture-backing.ts", "src/fixture-orientation.ts"],
+  ["src/fixtures-catalog-facts.ts", "src/fixtures-catalog.ts"],
+  ["src/geometry/dim-side.ts", "src/geometry.ts"],
+  ["src/geometry/door-rects.ts", "src/geometry/rect.ts"],
+  ["src/geometry/polygon-extra.ts", "src/geometry/polygon.ts"],
+  ["src/keep-summary.ts", "src/keep.ts"],
+  ["src/lint-fix-producers.ts", "src/fix-producers.ts"],
+  ["src/registry-register.ts", "src/registry.ts"],
+  ["src/sanitize-config.ts", "src/sanitize.ts"],
+  ["src/vertical-reach.ts", "src/vertical.ts"],
+];
+
+/** What the full `compile()` reads for a view or an overlay that `compileWithoutErrorCard` drops (`src/compile-memo.ts`):
+ *  off the playground's path alone. */
+const CIRCULATION_ONLY = [
+  "src/analyze/arrival-ways.ts",
+  "src/analyze/building-arrivals.ts",
+  "src/analyze/circulation-overlay.ts",
+  "src/analyze/nav-grid.ts",
+  "src/analyze/shaft-walk.ts",
+  "src/overlays/circulation.ts",
+];
+const FULL_COMPILE_ONLY = [
+  ...CIRCULATION_ONLY,
+  "src/analyze/room-kinds.ts",
+  "src/elements/fixture-families.ts",
+  "src/elements/roof-dormer-exterior.ts",
+  "src/vocabulary-match.ts",
+  "src/wall-join.ts",
 ];
 
 describe("RM9.500: files no drawing reads are off the compile path", () => {
@@ -37,30 +73,43 @@ describe("RM9.500: files no drawing reads are off the compile path", () => {
       if (on !== null) expect(files, `${entry} draws with ${on}`).toContain(on);
     }
   });
+
+  it.each(FULL_COMPILE_ONLY)("%s, off the playground's compile path", (off) => {
+    const [[, playground], [, full]] = [paths[0]!, paths[1]!];
+    expect(full, off).toContain(off);
+    expect(playground.includes(off), off).toBe(false);
+  });
 });
 
-describe("the circulation overlay is handed in, so its walks are off the compile path", () => {
-  /** What draws the overlay and what only its walks, `describe()` and lint read. */
-  const WALKS = [
-    "src/overlays/circulation.ts",
-    "src/analyze/arrival-ways.ts",
-    "src/analyze/building-arrivals.ts",
-    "src/analyze/building-ground.ts",
-    "src/analyze/circulation-overlay.ts",
-    "src/analyze/nav-grid.ts",
-    "src/analyze/shaft-walk.ts",
-    "src/lift-sides.ts",
-    "src/vertical-reach.ts",
-  ];
+/** What only lint or an export reads, and the file `describe()` reads that it was in: `describe()`'s chunk is on
+ *  the first use's path (`firstUsePathBudget`), which is held for the same reason. */
+const LINT_ONLY: ReadonlyArray<readonly [off: string, on: string]> = [
+  ["src/analyze/building-outlines.ts", "src/analyze/gross-area.ts"],
+  ["src/analyze/connector-checks.ts", "src/analyze/connector-facts.ts"],
+  ["src/analyze/room-kind-checks.ts", "src/analyze/room-kinds.ts"],
+  ["src/analyze/face-cover.ts", "src/analyze/wall-faces.ts"],
+  ["src/analyze/room-bottlenecks.ts", "src/analyze/circulation.ts"],
+  ["src/furniture-strips.ts", "src/furniture-relation.ts"],
+  ["src/geometry/arc-band.ts", "src/host-spot.ts"],
+  ["src/lint/door-nib.ts", "src/corner-nib.ts"],
+  ["src/wall-classify.ts", "src/wall-join.ts"],
+  ["src/lint/ruleset.ts", "src/analyze/open-shell.ts"],
+];
 
-  it("compile() and the describe path, which serves the Paths layer, reach them; the compile path reaches none", () => {
-    const drawn = reach("src/compile.ts");
-    const describes = reach("src/describe-path.ts");
-    const chunk = reach("src/compile-path.ts");
-    for (const f of WALKS) {
-      expect(drawn, f).toContain(f);
-      expect(describes, f).toContain(f);
-      expect(chunk, f).not.toContain(f);
-    }
+describe("files no first use reads are off the describe path", () => {
+  const paths = ["src/compile-path.ts", "src/describe-path.ts"].map((entry) => [entry, reach(entry)] as const);
+  const whole = reach("src/index.ts");
+
+  it.each(LINT_ONLY)("%s", (off, on) => {
+    expect(whole, off).toContain(off);
+    for (const [entry, files] of paths) expect(files.includes(off), `${entry} statically reaches ${off}`).toBe(false);
+    expect(paths[1]![1], `describe() reads ${on}`).toContain(on);
+  });
+});
+
+describe("the circulation overlay's walks are in the describe chunk", () => {
+  it("the describe path reaches what draws the overlay, for the playground's Paths layer", () => {
+    const files = reach("src/describe-path.ts");
+    for (const f of CIRCULATION_ONLY) expect(files, f).toContain(f);
   });
 });

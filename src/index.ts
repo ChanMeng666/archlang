@@ -54,7 +54,8 @@ export type {
   Span,
   Severity,
 } from "./types.js";
-export { formatDiagnostic, offsetToLineCol, strictDiagnostics } from "./diagnostics.js";
+export { offsetToLineCol } from "./diagnostics.js";
+export { formatDiagnostic, strictDiagnostics } from "./diagnostics-format.js";
 // The remedy a diagnostic shows: its code's fix in the caller's table, or the root-first one when it
 // names a `cause` (RM9.4) — what the JSON, the CLI, the error cards and the playground panel show.
 export { diagnosticFix } from "./catalog-fix.js";
@@ -160,18 +161,26 @@ export function parse(source: string, registry?: Registry): ParseResult {
 // which end a run is entered from, what it does to the nav grid, and (the part that only
 // exists across storeys) which shafts join which `level` blocks, and the lines a winder landing
 // is drawn with (`winderTreads`, which the 3D preview cuts its tapered treads on). Pure, zero-dep.
-export { flightAxis, isVertical, verticalsOf, VERTICAL_KINDS, winderTreads } from "./vertical.js";
-export { entryEdges, verticalConnections, verticalReach } from "./vertical-reach.js";
+export {
+  entryEdges,
+  flightAxis,
+  isVertical,
+  verticalConnections,
+  verticalReach,
+  verticalsOf,
+  VERTICAL_KINDS,
+  winderTreads,
+} from "./vertical.js";
 export type { RectEdge } from "./fixture-orientation.js";
-export type { RVertical } from "./vertical.js";
 export type {
+  RVertical,
   StairTurn,
   StoreyRoomReach,
   StoreySeeds,
   VerticalLevelInput,
   VerticalObstacle,
   VerticalReach,
-} from "./vertical-reach.js";
+} from "./vertical.js";
 // Semantic summary: pure source→facts. `describe(source)` returns rooms
 // (areas, bboxes, adjacency), doors (what they connect), windows, and totals —
 // the channel a text-only agent uses to verify a plan without rendering it.
@@ -669,7 +678,7 @@ export type {
 // (`test/public-surface.test.ts`) plus the element names `ResolvedElement` carries.
 export { resolvePlan } from "./analyze.js";
 export type { AnalyzeOptions } from "./analyze.js";
-export { joinWallSet } from "./wall-lowering.js";
+export { joinWallSet } from "./wall-join.js";
 export type { JoinableWall, JoinedCut, JoinedWallSet } from "./wall-lowering.js";
 // The key `joinWallSet` groups fills by: `hatchKey(hatchOf(wall))` names a wall's group.
 export { hatchKey, hatchOf } from "./hatches.js";
@@ -819,12 +828,7 @@ export { loadClipperBackend } from "./geometry/clipper.js";
 // adds third-party elements/backends/hatches/themes per call — cache-safe, with no
 // global mutation. The `register*` helpers validate + tag an extension for an opts field.
 export { createRegistry, BUILTIN_REGISTRY } from "./element-docs.js";
-export {
-  registerElement,
-  registerTheme,
-  registerHatch,
-  registerBackend,
-} from "./registry.js";
+export { registerElement, registerTheme, registerHatch, registerBackend } from "./registry-register.js";
 export type {
   Registry,
   Runtime,
@@ -851,11 +855,13 @@ export type { Theme, StyleMap } from "./theme.js";
 // `materialTints` fill by, exported so `@chanmeng666/archlang-3d` can read it rather than retype
 // it. Additive: new names only; the byte-identity law in `test/rendered-theme.test.ts` shows no
 // existing output moved.
-export { FIXTURE_FAMILY_MATERIALS, FIXTURE_MATERIALS, familyMaterials } from "./elements/fixtures-glyphs.js";
+export { FIXTURE_FAMILY_MATERIALS, FIXTURE_MATERIALS } from "./elements/fixtures-glyphs.js";
+export { familyMaterials } from "./elements/fixture-families.js";
 export type { FamilyMaterials, FixtureMaterial } from "./elements/fixtures-glyphs.js";
 // Config sanitization: denylist for untrusted .arch config; trusted
 // CompileOptions skip it. `fnv1a` keys the per-stage memo caches.
-export { sanitizeConfig, isDisallowedConfigValue } from "./sanitize.js";
+export { isDisallowedConfigValue } from "./sanitize.js";
+export { sanitizeConfig } from "./sanitize-config.js";
 export { fnv1a } from "./hash.js";
 
 // `compile()` and its result memo live in `compile.ts` (card RM0.7f: `compile-path.ts` reaches it

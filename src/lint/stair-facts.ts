@@ -28,10 +28,9 @@ import {
   type RBlockStair,
   runAxis,
   tailEdge,
-  writesRisers,
   verticalRect as rectOf,
 } from "../vertical.js";
-import { flightRun } from "../vertical-reach.js";
+import { flightRun, writesRisers } from "../vertical-reach.js";
 import { rectToArc } from "./clearance-measure.js";
 import { type BuildingContext, judgesAsDwelling, type LintContext } from "./context.js";
 import { MODEL_RANGE_MM } from "../num-format.js";

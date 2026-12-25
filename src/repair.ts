@@ -80,7 +80,6 @@ import { fmt3 as numStr } from "./num-format.js";
 import {
   ANCHOR_BACK_EDGES,
   backCandidateEdges,
-  backedEdgeList,
   backEdgeForRotate,
   buildDoorAccessGraph,
   storeyGroundOf,
@@ -88,51 +87,39 @@ import {
   DEFAULT_TOL,
   FIXTURE_WALL_TOL_MM,
   innerFaceOfRoomEdge,
-  isAgainstWall,
   pointInRoomBox,
-  rectInRoomBox,
   RECT_EDGES,
   type RectEdge,
   type RoomBox,
   resolvePlan,
+  buildingGround,
   rotateForBackEdge,
   roomBox,
-  wallBackedEdges,
   type BBox,
 } from "./analyze.js";
-import { buildingGround } from "./analyze/building-ground.js";
+import { backedEdgeList, wallBackedEdges } from "./fixture-backing.js";
+import { rectInRoomBox } from "./analyze/room-kind-checks.js";
+import { isAgainstWall } from "./analyze/fixture-clearance.js";
 import { computeCirculation, type CirculationModel, walkedFromShafts } from "./analyze/circulation.js";
-import {
-  type ColumnPart,
-  columnParts,
-  intoColumn,
-  ownAllowance,
-  walkSolids,
-  wholeColumns,
-} from "./analyze/column-parts.js";
+import { type ColumnPart, columnParts, ownAllowance, walkSolids } from "./analyze/column-parts.js";
+import { intoColumn, wholeColumns } from "./analyze/column-inside.js";
 import { arrivalAccess, entranceInputs } from "./analyze/entrance.js";
-import { verticalsOf } from "./vertical.js";
-import { type ArrivingRun, arrivalRuns } from "./vertical-reach.js";
-import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, rectOverlapAmounts, rectsOverlap } from "./geometry/rect.js";
+import { type ArrivingRun, arrivalRuns, verticalsOf } from "./vertical.js";
+import { rectOverlapAmounts, rectsOverlap } from "./geometry/rect.js";
+import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "./geometry/door-rects.js";
 import { wallIntrusion, wallIntrusionDepth } from "./geometry/wall-intrusion.js";
 import { segmentsOfWall, doorLeaves, type DoorSwing } from "./geometry.js";
 import { sectorIntersectsRect } from "./geometry/swing-overlap.js";
 import { pointInPolygon } from "./geometry/polygon.js";
 import { DEFAULT_RULESET, LINT_RULES, lint } from "./lint.js";
 import { type BuildingContext, buildLintContext } from "./lint/context.js";
-import { canonicalFixture } from "./elements/fixtures-glyphs.js";
+import { canonicalFixture } from "./elements/fixture-families.js";
 import { isLoungeSeat, seatFrontWall, wallCutsOf } from "./lint/rules/furniture-relations.js";
 import { onStairZones, type StairZone, zoneReads } from "./lint/rules/stairs.js";
 import { PAIR_WARNING_STEPS, pairReads } from "./lint/plan-steps.js";
 import { lintStoreys } from "./lint/storeys.js";
-import {
-  backsOntoWall,
-  collidesInPlan,
-  defaultFootprint,
-  orientationMatters,
-  requiresWall,
-  isUnderlay,
-} from "./fixtures-catalog.js";
+import { defaultFootprint, orientationMatters, isUnderlay } from "./fixtures-catalog.js";
+import { backsOntoWall, collidesInPlan, requiresWall } from "./fixtures-catalog-facts.js";
 import { type Frame, inverse, makeFrame, transformDeg, transformRect, tryTransformElement } from "./frame.js";
 import type { ResolvedLevel, ResolvedPlan, RWall, RColumn, RDoor, RRoom, ROpening, RFurniture, RVoid } from "./ir.js";
 import { keepResultsOf } from "./ir.js";

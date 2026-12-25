@@ -19,11 +19,11 @@
  * messages by label; ids go only in `evidence[].ids`.
  */
 
-import { type AccessEdge, accessDigraph } from "../analyze.js";
-import { doorFacesBalcony } from "../analyze/building-ground.js";
+import { type AccessEdge, accessDigraph, doorFacesBalcony } from "../analyze.js";
 import { dwellingReading } from "../analyze/dwelling.js";
 import { entranceCandidates, entranceInputs } from "../analyze/entrance.js";
-import { isCirculation, roomBox, type RoomBox } from "../analyze/rooms.js";
+import { roomBox, type RoomBox } from "../analyze/rooms.js";
+import { isCirculation } from "../analyze/room-kind-checks.js";
 import { WINDOW_HEAD, WINDOW_SILL } from "../datum.js";
 import type { UseKind } from "../ast.js";
 import type { LevelSummary, SceneSummary } from "../describe.js";
@@ -35,7 +35,8 @@ import { keepStateOfIr } from "../ir/side-tables.js";
 import type { KeepResult } from "../keep.js";
 import { definingItems } from "../lint/defining.js";
 import { capFirst, makeNaming, type NameableRoom, sizeWords } from "../naming.js";
-import { polygonLabelPoint, rectRing, ringWithArcs } from "../geometry/polygon.js";
+import { polygonLabelPoint, rectRing } from "../geometry/polygon.js";
+import { ringWithArcs } from "../geometry/polygon-extra.js";
 import { type CompassLetter, FACINGS, oppositeLetter, siteOrientation } from "../site.js";
 import { siteBlock } from "../site-block.js";
 import { fmtRatio, lattice, meanPermyriad, ONE, type Ratio, ramp } from "./arith.js";

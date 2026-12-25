@@ -66,9 +66,9 @@ import {
   connectorFaces,
   EXTERIOR_NODE,
   type FaceReading,
-  faceLengthInRoom,
   JAMB_PROBE_INSET_MM,
 } from "../../analyze.js";
+import { faceLengthInRoom } from "../../analyze/connector-checks.js";
 import { edgeIds } from "../../analyze/door-pairs.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
@@ -82,12 +82,13 @@ import {
   type WallSegment,
   onWallReach,
 } from "../../geometry.js";
-import { arcOpeningVoid } from "../../geometry/arc-band.js";
+import { arcOpeningVoid } from "../../geometry/arc-opening.js";
 import { isDoubleDoorPair } from "../../geometry/swing-overlap.js";
 import type { LintContext, LintRule } from "../context.js";
 import { mm } from "../measure.js";
 import { type Hosted, KIND_WORD, openBoundaryPhrase, openingName, wallPhrase } from "../element-phrases.js";
-import { isCorner, tightestCorner } from "../../corner-nib.js";
+import { isCorner } from "../../corner-nib.js";
+import { tightestCorner } from "../door-nib.js";
 import {
   atFreeEnd,
   FLUSH_MM,

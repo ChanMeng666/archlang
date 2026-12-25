@@ -24,12 +24,12 @@ import {
   isBedroom,
   reachFrom,
   roomUses,
+  storeyWalkDigraph,
   storeyGroundOf,
   groundName,
-  wetRoomsOnlyViaBedroom,
 } from "../../analyze.js";
-import { storeyWalkDigraph } from "../../analyze/building-ground.js";
-import { opensOntoNoFloor } from "../../analyze/connectors.js";
+import { wetRoomsOnlyViaBedroom } from "../../analyze/fixture-clearance.js";
+import { opensOntoNoFloor } from "../../analyze/connector-checks.js";
 import { edgeNames } from "../../analyze/door-pairs.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import type { LintContext, LintRule } from "../context.js";

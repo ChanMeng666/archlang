@@ -3,7 +3,8 @@
 import { describe, expect, it } from "vitest";
 import { planToJson } from "../src/index.js";
 import { droppedNotes } from "../src/cli/serialize.js";
-import { BUILTIN_REGISTRY, type ElementDef, type ParseCtx, registerElement, type ResolveCtx } from "../src/registry.js";
+import { BUILTIN_REGISTRY, type ElementDef, type ParseCtx, type ResolveCtx } from "../src/registry.js";
+import { registerElement } from "../src/registry-register.js";
 
 /**
  * Plan JSON has a row for every built-in kind or reports it (`test/plan-json-dropped.test.ts`), but

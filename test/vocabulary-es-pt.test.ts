@@ -25,11 +25,9 @@ import {
   USE_VOCABULARY,
   classifyLabelUses,
   matchesLivingDining,
-  namesOpenAir,
-  nonResidentialWord,
   normalizeLabel,
-  synonymMatchesLabel,
 } from "../src/vocabulary.js";
+import { namesOpenAir, nonResidentialWord, synonymMatchesLabel } from "../src/vocabulary-match.js";
 
 /** Combining marks, built from code points so this file holds none as a raw character. */
 const TILDE = String.fromCharCode(0x303);

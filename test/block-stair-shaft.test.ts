@@ -8,14 +8,13 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_TOL, resolvePlan } from "../src/analyze.js";
-import { buildingRoomReach, storeyGrounded } from "../src/analyze/building-ground.js";
+import { buildingRoomReach, DEFAULT_TOL, resolvePlan, storeyGrounded } from "../src/analyze.js";
 import { checkGraph, compile, describe as describePlan, type Diagnostic, lint, lintCoverage } from "../src/index.js";
 import { LINT_RULES } from "../src/lint.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { resolveRuleset } from "../src/lint/ruleset.js";
 import { lintStoreys } from "../src/lint/storeys.js";
-import { arrivalRuns, verticalReach } from "../src/vertical-reach.js";
+import { arrivalRuns, verticalReach } from "../src/vertical.js";
 import {
   BLOCK_STAIRS,
   type BlockStair,

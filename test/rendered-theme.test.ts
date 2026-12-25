@@ -42,10 +42,9 @@ import {
   FIXTURE_FAMILY_MATERIALS,
   FIXTURE_MATERIALS,
   type FixtureMaterial,
-  canonicalFixture,
   fixtureGlyph,
-  familyMaterials,
 } from "../src/elements/fixtures-glyphs.js";
+import { canonicalFixture, familyMaterials } from "../src/elements/fixture-families.js";
 import { glyphCtx, parseHexColor, symbolInk } from "../src/elements/glyph-lib.js";
 import type { SceneNode } from "../src/scene.js";
 import { DEFAULT_THEME, mergeTheme, sanitizeTheme, THEMES, type Theme } from "../src/theme.js";

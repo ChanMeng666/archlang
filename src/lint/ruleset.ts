@@ -8,6 +8,7 @@
 import type { AnalyzeOptions } from "../analyze.js";
 import type { UseKind } from "../ast.js";
 import { DEFAULT_TOL } from "../analyze.js";
+import { MIN_OUTSIDE_SHELL_M2 } from "../analyze/open-shell.js";
 import { FIXTURE_WALL_TOL_MM } from "../fixture-orientation.js";
 import { HOB_LANDING_MM } from "../fixtures-catalog.js";
 import { MODEL_RANGE_MM } from "../num-format.js";
@@ -546,7 +547,7 @@ export const DEFAULT_RULESET: LintRuleset = {
   minFaceCoverRatio: 0.95,
   minUnassignedM2: 0.5,
   minStandableMm: 600,
-  minOutsideShellM2: 0.1,
+  minOutsideShellM2: MIN_OUTSIDE_SHELL_M2,
   minRoomAreaByUseM2: Object.freeze({
     wc: 1.1,
     bath: 2.0,
