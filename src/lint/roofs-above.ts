@@ -18,7 +18,7 @@ import { standingRoof } from "../elements/standing-roof.js";
 import { currentSteps, MAX_EVAL_STEPS } from "../expr.js";
 import { RING_READS_PER_STEP } from "../geometry/polygon.js";
 import type { FloorUnderRoofs, RoofReader, RoofsAbove, StairRoofs } from "./context.js";
-import { type StepStop } from "./plan-steps.js";
+import type { StepStop } from "./plan-steps.js";
 import { meterStorey } from "./storey-steps.js";
 
 export const roofsAbove: RoofReader = (levels, plan) => {

@@ -39,13 +39,14 @@
  *   own points changed) is in `changed`, so it is never held, contact or not. When the before
  *   side's contact search was cut (`depends.contacts_truncated`), the report says so
  *   (`contacts_truncated: true`, and a line under Held): `held` may then be incomplete.
- * - **diagnostics**: `broke` (on the after side only) and `healed` (on the before side only),
- *   matched as a multiset keyed by code, element and storey, and `unchanged_count`. The
- *   element is the one whose statement contains the diagnostic's span (its byte offsets move
- *   when `--set` changes the length of a value, so spans themselves never key); for furniture
- *   with no written id it is the statement, followed through {@link alignFurniture}; when nothing on
- *   the storey changed but how it is written, then any statement that took one of its pieces, for the
- *   same message ({@link furnitureSentTo}). A side that
+ * - **diagnostics**: `broke` (on the after side only) and `healed` (on the before side only), and
+ *   `unchanged_count`. A diagnostic's element is read among the elements of the statement that contains
+ *   its span, in its own file and storey (`src/diagnostic-element.ts`; byte offsets move when `--set`
+ *   changes the length of a value, so spans themselves never key); when the statement made several and
+ *   nothing tells which, `among` lists them. The two sides are paired in passes ({@link diagnosticDelta}):
+ *   by code, storey and element; then, for one that says no element, on its statement; then, when
+ *   nothing on the storey changed but how it is written, on any statement that took one of its
+ *   statement's pieces, for the same message ({@link furnitureSentTo}). A side that
  *   does not resolve has no elements, so its diagnostics carry no element.
  *
  * **Naming.** An element is named by its id as `describe()` prints it. A wall `walls from
@@ -144,7 +145,12 @@
  * `detail`, a keep's `changed` and the summary's copy of a row's name repeat, unless shorter than the words
  * that stand for them; its contacts one map lookup and one edge each (at most
  * `MAX_CONTACTS_LISTED` per row); keying diagnostics indexes the elements' spans once and climbs
- * their nesting per diagnostic, O(E log E + D log E) (O(D·E) only when a plugin's spans cross).
+ * their nesting per diagnostic, O(E log E + D log E) (O(D·E) only when a plugin's spans cross), per
+ * storey and file a diagnostic names; a diagnostic of a repeated statement reads its own text once
+ * against that statement's copies, indexed once (`src/diagnostic-element.ts`); pairing the two sides
+ * ({@link diagnosticDelta}) is O(D) map lookups, plus, for a finding that says its element, one set
+ * lookup per before-side statement that shares its statement key (few; at most E/2), and O(E) once
+ * for the statement keys.
  * Each source is compiled once and drawn once: its lint reads the drawing the compile made.
  *
  * Pure, synchronous, deterministic (code-unit order, never `localeCompare`), never throws on
@@ -177,12 +183,14 @@ export interface ImpactUnknown extends Omit<DependsUnknown, "reason"> {
 }
 import { dependsFacts, indexStatements } from "./analyze/depends.js";
 import { resolvePlan } from "./analyze.js";
+import { diagnosticLocator, quotedWords } from "./diagnostic-element.js";
 import type { Diagnostic, Severity } from "./diagnostics.js";
 import {
   type AreaFact,
   areaDelta,
   type DiffAreas,
   diffSides,
+  removedWallKey,
   emptyAreas,
   type OpeningChange,
   type RoomChange,
@@ -218,6 +226,7 @@ import { keepRefsOf } from "./keep-refs.js";
 import { lint } from "./lint.js";
 import { checkLocks, type ImpactLock, type ResolvedLockElement, type ResolvedLockSide, lockSpanOf } from "./lock.js";
 import { coverageLines, coverageOf, type ImpactCoverage } from "./impact-coverage.js";
+import { roomAsRewritten } from "./room-rewriting.js";
 import { asideDetail, mm, offsetPhrase, wallDetail } from "./impact-geometry.js";
 import { liesOnLine, type RoomEdge, roomEdgeLine } from "./analyze/contacts.js";
 import { fmtHalfLattice } from "./num-format.js";
@@ -236,11 +245,14 @@ import { compileUncached } from "./compile-uncached.js";
 import { SCENE_MEMO_MAX } from "./scene-memo.js";
 import { expectScene } from "./scene-memo-read.js";
 import type { CompileOptions, CompileResult } from "./types.js";
-import { wallPhraseOf } from "./wall-ref.js";
+import { courtyardsOf, diffWallNameOf } from "./wall-phrase.js";
 import { pushAll } from "./many.js";
 
 /** The longest `why` chain reported; a longer one ends with `truncated: true`. A count. */
 export const MAX_WHY_DEPTH = 32;
+/** How many of a repeated statement's elements a diagnostic that names none of them lists
+ *  ({@link ImpactDiagnostic.among}). */
+export const AMONG_MAX = 4;
 
 /**
  * The most `why` steps the rows of one report may list between them before every chain is held to
@@ -313,7 +325,8 @@ export interface ImpactChange {
   id?: string;
   kind: string;
   derived?: true;
-  change: "added" | "removed" | "moved" | "resized" | "rehosted" | "relabeled" | "rethickened" | "changed";
+  /** `reshaped` (appended, PS0.22): a room with the same area and extent and another outline; it read `changed`. */
+  change: "added" | "removed" | "moved" | "resized" | "rehosted" | "relabeled" | "rethickened" | "changed" | "reshaped";
   /** The change as a phrase (`moved 500 mm right`, `resized (20 m² → 22.5 m²; right edge +500 mm)`). */
   detail: string;
   /** The ids or the label `detail` would quote did not fit in the step budget, as on
@@ -392,8 +405,18 @@ export interface ImpactDiagnostic {
   code: string;
   severity: Severity;
   /** The element whose statement raised it, named as the report names elements; absent for a
-   *  plan-level diagnostic. */
+   *  plan-level diagnostic, and when the statement made several elements and nothing says which
+   *  one is meant ({@link among}). */
   element?: string;
+  /** Appended (PS4.6): the statement made several elements on the diagnostic's storey (a `for` body,
+   *  a component placed more than once) and neither the diagnostic's instance nor an id it quotes
+   *  picks one, so it is about one of these and names none: the first {@link AMONG_MAX} of them, in
+   *  element order. */
+  among?: string[];
+  /** With `among`: how many elements the statement made, the listed ones included. */
+  among_count?: number;
+  /** With `among: []`: the names did not fit the report's character budget ({@link pays}). */
+  among_omitted?: "budget";
   message: string;
   level?: number;
   /** Which pass raised it: `compile` (parse, resolve, render; a broken hard keep's `W_KEEP_VIOLATED` is raised here and reported under `keeps` instead) or `lint`. */
@@ -707,12 +730,6 @@ const parentPath = (path: string): string => {
   return k < 0 ? "" : path.slice(0, k);
 };
 
-/** A wall as `diffPlans` names it (its `DiffWallFact.name`). */
-function wallName(w: RWall): string {
-  const run = w._derived ? /~(\d+)$/.exec(w.id) : null;
-  return `${wallPhraseOf(w)}${run ? ` (run ${run[1]})` : ""}`;
-}
-
 /**
  * @internal One compile whose Scene the `lint()` of the same source then reads (`src/scene-memo.ts`),
  * so a plan is drawn once, not twice (card RM9.458). The memo keeps few storeys, and no plugin's
@@ -869,9 +886,12 @@ function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
     else if (e.kind === "stair") side.stairs.set(e.id, e);
     const { host: _host, ...rest } = e as unknown as Record<string, unknown>;
     const opening = !plugin && (e.kind === "door" || e.kind === "window" || e.kind === "opening");
+    // A ring written from another vertex, the other way round or with a point on an edge is the same
+    // room (PS0.22): its fingerprint reads the ring as every rewriting gives it.
+    const plain = e.kind === "room" && !plugin && !isPluginElement(e) ? roomAsRewritten(e as RRoom) : e;
     side.fp.set(
       e.id,
-      plugin || isPluginElement(e) ? keyOf(e, plugin) : elementKey((opening ? rest : e) as ResolvedElement),
+      plugin || isPluginElement(e) ? keyOf(e, plugin) : elementKey((opening ? rest : plain) as ResolvedElement),
     );
     if (!plugin && !isPluginElement(e) && ASIDE_KINDS.has(e.kind)) side.aside.set(e.id, e);
     const s = index?.statement(e.span, e._file);
@@ -893,12 +913,14 @@ function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
   }
   // Walls (authored and derived) from `ir.walls`, the list `diffPlans` pairs; the first of a
   // repeated id stands for it.
+  const courtyards = courtyardsOf(ir.walls);
   for (const w of ir.walls) {
     if (side.kind.has(w.id)) continue;
     side.kind.set(w.id, "wall");
     if (!w._derived) side.bodies.set(w.id, w);
     side.fp.set(w.id, keepReads(w));
-    side.name.set(w.id, w._derived ? wallName(w) : w.id);
+    // A derived wall as `diffPlans` names it (its `DiffWallFact.name`).
+    side.name.set(w.id, w._derived ? diffWallNameOf(w, courtyards) : w.id);
     if (w._instance !== undefined) side.instance.set(w.id, w._instance);
     if (w._derived) side.derived.add(w.id);
     const s = w._derived ? undefined : index?.statement(w.span, w._file);
@@ -969,8 +991,11 @@ function roomDetail(r: RoomChange, alsoChanged = false, label = ""): string {
 }
 
 /** A room's fingerprint without its label. */
-const unlabeled = (side: Side, id: string): string =>
-  keyOf({ ...side.rooms.get(id), label: undefined }, side.pluginKinds.has("room"));
+const unlabeled = (side: Side, id: string): string => {
+  const room = side.rooms.get(id);
+  const plugin = side.pluginKinds.has("room");
+  return keyOf({ ...(room && !plugin ? roomAsRewritten(room) : room), label: undefined }, plugin);
+};
 
 /** `fits` false leaves out the walls and rooms it would name. */
 function openingDetail(o: OpeningChange, fits: boolean): string {
@@ -1004,6 +1029,13 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
   return impactOf(before, after, opts);
 }
 
+/** @internal What {@link impactOf} resolved of the after side, for a caller that counts its elements
+ *  (`arch diff`, card RM2.2): the storey `changed[]` reads, and every storey. Set when both sides resolve. */
+export interface ImpactSeen {
+  lowest?: ResolvedPlan | null;
+  after?: readonly ResolvedLevel[];
+}
+
 /**
  * @internal {@link impact}, for a caller that has just compiled both sources as {@link compileForLint}
  * does and hands their diagnostics in (`edit()`, card RM9.458). The report is the same.
@@ -1013,11 +1045,16 @@ export function impactOf(
   after: string,
   opts: ImpactOptions,
   compiled?: { before: readonly Diagnostic[]; after: readonly Diagnostic[] },
+  seen?: ImpactSeen,
 ): ImpactReport {
   const beforeOpts: ImpactOptions = { ...opts, world: opts.beforeWorld ?? opts.world };
   const A = readSide(before, beforeOpts, compiled?.before);
   const B = readSide(after, opts, compiled?.after);
   const ok = A.ok && B.ok;
+  if (seen && ok) {
+    seen.lowest = B.ir;
+    seen.after = B.levels;
+  }
   const elements = withStepMeter(0, () => {
     indexElements(A, beforeOpts);
     indexElements(B, opts);
@@ -1049,7 +1086,7 @@ export function impactOf(
   const displayIds = new Map(match?.displayIds);
   const others = ok && Math.max(A.levels.length, B.levels.length) > 1 ? otherLevels(A, B) : undefined;
   let above: ReturnType<typeof otherStoreys> | undefined;
-  const upper: UpperFindings = { key: new Map(), sentTo: new Map(), same: new Set() };
+  const upper: UpperFindings = { key: new Map(), piece: new Map(), sentTo: new Map(), same: new Set() };
   let deltas: IdDeltas | undefined;
   let openings: AlignedOpenings | undefined;
   if (ok) {
@@ -1083,9 +1120,14 @@ export function impactOf(
     A,
     B,
     ok && !keepsOmitted,
-    match && new Map([...match.key, ...(openings?.moves.size ? openings.key() : [])]),
+    mergedKeys(
+      match,
+      openings?.moves.size ? openings.key() : undefined,
+      compared && areas.renames ? wallKeys(A, B, areas.renames.walls) : undefined,
+    ),
     sentTo,
     above ? upper : undefined,
+    why,
   );
   // After `keeps`, before `summary`, as the JSON prints it; then `totals` (RM9.46, appended)
   // and `unknown` (AF27, appended): the after side's entry for an id on both.
@@ -1148,10 +1190,9 @@ function otherLevels(A: Side, B: Side): number[] {
   return A.levels.map((l) => l.level).filter((n) => inB.has(n) && !(a === b && n === a));
 }
 
-/** What the storeys above the lowest say of the findings on their pieces (RM9.575): {@link FurnitureMatch.key} and
+/** What the storeys above the lowest say of the findings on their pieces (RM9.575): {@link FindingKeys},
  *  {@link furnitureSentTo} of each, and the storeys whose elements are the same. */
-interface UpperFindings {
-  key: Map<ResolvedElement, string>;
+interface UpperFindings extends FindingKeys {
   sentTo: Map<ResolvedElement, readonly string[]>;
   same: Set<number>;
 }
@@ -1202,8 +1243,10 @@ function otherStoreys(
       chargeSteps(both + out.changed.length);
       markNumbered(a, b, out.changed, openings);
       // These, `sameElements` and `furnitureSentTo` are a few passes over what `storeySide` charged for.
-      for (const keys of [match?.key, openings?.moves.size ? openings.key() : undefined])
-        for (const [e, k] of keys ?? []) findings.key.set(e, k);
+      const walls = read.areas.renames ? wallKeys(a, b, read.areas.renames.walls) : undefined;
+      const keys = mergedKeys(match, openings?.moves.size ? openings.key() : undefined, walls);
+      for (const [e, k] of keys?.key ?? []) findings.key.set(e, k);
+      for (const [e, k] of keys?.piece ?? []) findings.piece.set(e, k);
       const unknown = unknownOf(a, b, displayIds);
       if (out.changed.length + out.held.length + unknown.length === 0 && !a.contactsTruncated && !a.contactsOmitted)
         return [];
@@ -1279,22 +1322,41 @@ function totalsOf(areas: DiffAreas): ImpactTotals {
 /** How {@link alignFurniture} paired the furniture with no written id. */
 interface FurnitureMatch {
   pairs: NonNullable<ReturnType<typeof pairFurniture>>;
-  /** What a finding laid at a piece is compared by, on either side. A finding is laid at the first
-   *  piece its statement makes, whichever raised it, so the key is the statement: the after side's,
-   *  and for a before-side statement the one most of its pieces went to, or a private key when none
-   *  found a partner. */
+  /** The statement of each piece, on either side, for a finding that does not say which piece it is
+   *  about (most lint findings in a `for` body): the after side's statement, and for a before-side
+   *  statement the one most of its pieces went to, or a private key when none found a partner. */
   key: Map<ResolvedElement, string>;
+  /** As {@link FindingKeys.piece}. */
+  piece: Map<ResolvedElement, string>;
   /** Original spelling of a removed id or a new auto id colliding with an old non-furniture id. */
   displayIds: Map<string, string>;
 }
 
-/** The {@link FurnitureMatch.key} of each of `before` and `after`, paired as `partner` says. */
+/** What a finding is compared by, for the elements a pairing re-keyed. */
+interface FindingKeys {
+  /** By statement ({@link FurnitureMatch.key}): what a finding that does not say its piece is compared by. */
+  key: Map<ResolvedElement, string>;
+  /** By piece, for every piece a pairing looked at: an after-side one has its own, a before-side one its
+   *  partner's, and one with no partner a private one. */
+  piece: Map<ResolvedElement, string>;
+}
+
+/**
+ * The key of an element as a finding laid at it is compared. `is`: an element no pairing looked at, by
+ * its name. `piece`: one a pairing looked at, by the after side's name. `gone`: a before-side one with no
+ * partner. Three namespaces, as the statement keys have their own (`at`): a new automatic id can be
+ * spelled like an id the before side wrote, on a piece or on a room, and the two are not one element.
+ */
+const pieceKey = (e: ResolvedElement, as: "is" | "piece" | "gone" = "is"): string => `${as}\u0000${nameOf(e).name}`;
+
+/** The {@link FindingKeys} of each of `before` and `after`, paired as `partner` says. */
 function siteKeys<E extends RFurniture | PlainOpening>(
   partner: ReadonlyMap<E, E>,
   before: Iterable<E>,
   after: Iterable<E>,
-): Map<ResolvedElement, string> {
+): FindingKeys {
   const key = new Map<ResolvedElement, string>();
+  const piece = new Map<ResolvedElement, string>();
   const site = (f: E): string => `${f._file ?? ""}\u0000${f.span?.start ?? f.id}`;
   const sources = [...before];
   const goes = new Map<string, Map<string, number>>();
@@ -1302,11 +1364,16 @@ function siteKeys<E extends RFurniture | PlainOpening>(
     const to = goes.get(site(a)) ?? new Map<string, number>();
     goes.set(site(a), to);
     const b = partner.get(a);
+    piece.set(a, b ? pieceKey(b, "piece") : pieceKey(a, "gone"));
     if (!b) continue;
     to.set(site(b), (to.get(site(b)) ?? 0) + 1);
     key.set(b, `at\u0000${site(b)}`);
+    piece.set(b, pieceKey(b, "piece"));
   }
-  for (const b of after) key.set(b, `at\u0000${site(b)}`);
+  for (const b of after) {
+    key.set(b, `at\u0000${site(b)}`);
+    piece.set(b, pieceKey(b, "piece"));
+  }
   // A loop can split into many statements. Count each destination once per source
   // statement, even if thousands of its pieces share the result.
   const destination = new Map<string, string>();
@@ -1316,7 +1383,7 @@ function siteKeys<E extends RFurniture | PlainOpening>(
     destination.set(from, best === undefined ? `gone\u0000${from}` : `at\u0000${best}`);
   }
   for (const a of sources) key.set(a, destination.get(site(a))!);
-  return key;
+  return { key, piece };
 }
 
 /** Re-key only impact's private indexes. Preserve the IR pairs for the id report. */
@@ -1326,7 +1393,7 @@ function alignFurniture(A: Side, B: Side, loops?: FurnitureMatch["pairs"]["loops
   const { partner, groups, written } = pairs;
   const both = [...groups.values()];
   const sources = new Set([...both.flatMap((g) => g.a), ...partner.keys()]);
-  const key = siteKeys(
+  const { key, piece } = siteKeys(
     partner,
     sources,
     both.flatMap((g) => g.b),
@@ -1363,7 +1430,7 @@ function alignFurniture(A: Side, B: Side, loops?: FurnitureMatch["pairs"]["loops
   }
   rekeySide(A, moves);
   rekeySide(B, aliases);
-  return { key, displayIds, pairs };
+  return { key, piece, displayIds, pairs };
 }
 
 /** Whether the two storeys hold the same elements, every fingerprint equal, under the paired keys: the edit
@@ -1403,12 +1470,15 @@ function rekeySide(s: Side, renames: ReadonlyMap<string, string>): void {
   };
   for (const m of [s.kind, s.name, s.fp, s.stmt, s.rows, s.bodies, s.instance, s.at, s.size, s.stairs, s.aside])
     rekey(m as Map<string, unknown>);
+  const derived = [...renames].filter(([id, k]) => id !== k && s.derived.has(id));
+  for (const [id] of derived) s.derived.delete(id);
+  for (const [, k] of derived) s.derived.add(k);
   // `unknown` follows the pairing too (AF27): a paired piece is one entry, a removed one its own.
   s.unknown = s.unknown.map((u) => ({ ...u, id: renames.get(u.id) ?? u.id }));
 }
 
 /** An {@link OpeningMatch}, and what a finding laid at an opening is compared by, as {@link FurnitureMatch.key}. */
-type AlignedOpenings = OpeningMatch & { key: () => Map<ResolvedElement, string> };
+type AlignedOpenings = OpeningMatch & { key: () => FindingKeys };
 
 /** {@link pairOpenings}, and the before side re-keyed by it, a removed one by a private key. */
 function alignOpenings(
@@ -1662,7 +1732,8 @@ function buildChanges(
       if (also) alsoChanged.add(id);
       // Nor does a move or a new size say that the label changed with it (RM9.458).
       // Read from the diff's own two rooms: under a shifted number this id was another room's.
-      const renamed = (r.change === "moved" || r.change === "resized") && pairOf(id)?.relabeled;
+      const renamed =
+        (r.change === "moved" || r.change === "resized" || r.change === "reshaped") && pairOf(id)?.relabeled;
       const fits = !(renamed || r.change === "relabeled") || quotes(id, r.label?.length ?? 0);
       const label = fits ? `"${r.label ?? ""}"` : NOT_LISTED;
       const d = renamed ? `${roomDetail(r)}; relabeled ${label}` : roomDetail(r, also, label);
@@ -1673,7 +1744,12 @@ function buildChanges(
       // A wall changes only as `diffPlans` sees it: its points, arcs, closure or thickness
       // (and appearing or vanishing). The openings cut into it are theirs, never the wall's.
       const derived = (inB ? B : A).derived.has(id);
-      const w = (derived ? areas.wallRows : wallByKey).get(id);
+      // A removed wall's row has its own key in the diff, as a derived ring that is gone has here when
+      // its number is another ring's now (PS0.23): that ring's row is then the after one's alone.
+      const gone = derived ? displayIds.get(id) : undefined;
+      const lost = gone !== undefined && id === removedKey(gone) ? gone : !inB ? id : undefined;
+      const row = !derived ? undefined : areas.wallRows.get(lost !== undefined ? removedWallKey(lost) : id);
+      const w = derived ? row : wallByKey.get(id);
       if (w) set(w.change, wallDetail(w), w.change === "moved" ? wallDetail(w) : w.change);
       continue;
     }
@@ -2017,59 +2093,6 @@ function buildChanges(
 // ---------------------------------------------------------------------------------------
 // Diagnostics delta
 
-/**
- * Reads the element whose statement contains a diagnostic's span (the narrowest; the first in
- * element order on a tie, e.g. the instances of one loop body). Statements nest and never cross, so
- * the elements' spans are a forest: each is indexed once under the narrowest that holds it, and a
- * diagnostic climbs from the last span that starts at or before it. A plugin can give its elements
- * any span; when two cross or touch end to start, every span is read for each diagnostic instead.
- */
-function elementReader(elements: readonly ResolvedElement[]): (d: Diagnostic) => ResolvedElement | undefined {
-  interface Held {
-    e: ResolvedElement;
-    start: number;
-    end: number;
-    up?: Held;
-  }
-  const first = new Map<string, Held>();
-  for (const e of elements) {
-    if (!e.span || e._file !== undefined) continue;
-    const { start, end } = e.span;
-    const key = `${start}:${end}`;
-    if (!first.has(key)) first.set(key, { e, start, end });
-  }
-  const spans = [...first.values()].sort((p, q) => p.start - q.start || q.end - p.end);
-  let crossed = false;
-  let open: Held | undefined;
-  for (const h of spans) {
-    while (open && open.end < h.start) open = open.up;
-    if (open && open.end < h.end) crossed = true;
-    h.up = open;
-    open = h;
-  }
-  return ({ span: s, file }) => {
-    if (!s || file !== undefined) return undefined;
-    if (crossed) {
-      let best: Held | undefined;
-      for (const h of first.values()) {
-        if (h.start > s.start || h.end < s.end) continue;
-        if (!best || h.end - h.start < best.end - best.start) best = h;
-      }
-      return best?.e;
-    }
-    let lo = 0;
-    let hi = spans.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (spans[mid]!.start <= s.start) lo = mid + 1;
-      else hi = mid;
-    }
-    let at: Held | undefined = spans[lo - 1];
-    while (at && at.end < s.end) at = at.up;
-    return at?.e;
-  };
-}
-
 /** What `m` holds at `k`, made on first use. */
 function getOrPut<K, V>(m: Map<K, V>, k: K, make: () => V): V {
   let v = m.get(k);
@@ -2086,117 +2109,333 @@ const lowestOf = (side: Side): number | undefined => side.levels.find((l) => l.i
 /** A broken hard keep's compile code, which `keeps` reports instead. */
 const KEEP_CODE = "W_KEEP_VIOLATED";
 
-/** `keys` is how unnamed furniture ({@link alignFurniture}) and openings ({@link alignOpenings}) are keyed, so
- *  that a finding follows its piece through a renumbering. With `sentTo` ({@link furnitureSentTo}; only when the
- *  storey's elements are the same, or a new finding could pass for an old one), a finding left over on each
- *  side is one when both say the same and the after one is on a statement that took a piece of the before one's.
- *  `upper` is the same of the storeys above, each compared with the one of its own number (RM9.575). */
+/** The keys of the furniture, opening and wall pairings together; undefined when there is none. */
+function mergedKeys(...all: (FindingKeys | undefined)[]): FindingKeys | undefined {
+  const some = all.filter((k): k is FindingKeys => k !== undefined);
+  if (some.length < 2) return some[0];
+  const out: FindingKeys = { key: new Map(), piece: new Map() };
+  for (const k of some) {
+    for (const [e, v] of k.key) out.key.set(e, v);
+    for (const [e, v] of k.piece) out.piece.set(e, v);
+  }
+  return out;
+}
+
+/**
+ * The {@link FindingKeys} of the walls with no written id that the diff paired by where they stand and not
+ * by their number ({@link DiffAreas.renames}; PS0.23): a finding on one follows it to its new number, and
+ * one on a wall that is gone is not the finding of the wall that took its number. The first wall of a
+ * repeated id stands for it, as everywhere here. Linear in the storey's elements.
+ */
+function wallKeys(A: Side, B: Side, walls: ReadonlyMap<string, string | null>): FindingKeys | undefined {
+  if (walls.size === 0) return undefined;
+  const byId = (side: Side): Map<string, ResolvedElement> => {
+    const m = new Map<string, ResolvedElement>();
+    for (const e of side.ir?.elements ?? []) if (e.kind === "wall" && !m.has(e.id)) m.set(e.id, e);
+    return m;
+  };
+  const [before, after] = [byId(A), byId(B)];
+  const site = (e: ResolvedElement): string => `${e._file ?? ""}\u0000${e.span?.start ?? e.id}`;
+  const out: FindingKeys = { key: new Map(), piece: new Map() };
+  for (const [from, to] of walls) {
+    const a = before.get(from);
+    const b = to === null ? undefined : after.get(to);
+    if (b) {
+      out.key.set(b, `at\u0000${site(b)}`);
+      out.piece.set(b, pieceKey(b, "piece"));
+    }
+    if (!a) continue;
+    out.key.set(a, b ? `at\u0000${site(b)}` : `gone\u0000${site(a)}`);
+    out.piece.set(a, b ? pieceKey(b, "piece") : pieceKey(a, "gone"));
+  }
+  return out;
+}
+
+/** One diagnostic of one side, as {@link diagnosticDelta} compares it. */
+interface Finding {
+  out: ImpactDiagnostic;
+  /** Channel, code and storey. */
+  head: string;
+  /** The element it is about, by {@link FindingKeys.piece}; `""` on no element; absent when not told. */
+  piece?: string;
+  /** Its statement, by {@link FindingKeys.key}: the after side's, on either side. */
+  stmt: string;
+  /** When not told which: the pieces it could be about, one set for all the findings of a statement. */
+  could?: ReadonlySet<string>;
+  /** The statements that took a piece of this one's ({@link furnitureSentTo}); none for any other element. */
+  to: readonly string[];
+  /** On a storey whose elements are the same: the one that says the same is the same finding (RM9.575). */
+  spoken: boolean;
+  /** The labels its text quotes that both sides have on its storey, in order: two findings that do not
+   *  say their element and quote other such labels are not one finding. */
+  labels: string;
+}
+
+/**
+ * Pair the findings of `as` and `bs` that have the same key, the earlier ones first; one with no key is
+ * left. Those that also say the same are paired before the others: every one with `said`, else the
+ * {@link Finding.spoken} ones. Linear.
+ */
+function pairFindings(
+  as: Finding[],
+  bs: Finding[],
+  keyOf: (x: Finding) => string | undefined,
+  said: boolean,
+): { a: Finding[]; b: Finding[]; n: number } {
+  let n = 0;
+  const round = (key: (x: Finding) => string | undefined): void => {
+    const spare = new Map<string, Finding[]>();
+    for (const y of bs) {
+      const k = key(y);
+      if (k === undefined) continue;
+      const q = spare.get(k);
+      if (q) q.push(y);
+      else spare.set(k, [y]);
+    }
+    const next = new Map<string, number>();
+    const taken = new Set<Finding>();
+    as = as.filter((x) => {
+      const k = key(x);
+      const q = k === undefined ? undefined : spare.get(k);
+      const i = q ? (next.get(k!) ?? 0) : 0;
+      if (!q || i >= q.length) return true;
+      next.set(k!, i + 1);
+      taken.add(q[i]!);
+      n++;
+      return false;
+    });
+    if (taken.size > 0) bs = bs.filter((y) => !taken.has(y));
+  };
+  round((x) => {
+    const k = said || x.spoken ? keyOf(x) : undefined;
+    return k === undefined ? undefined : `${k}\u0000${x.out.message}`;
+  });
+  round(keyOf);
+  return { a: as, b: bs, n };
+}
+
+/**
+ * Pair each finding of `told` (it says its piece) with one of `untold` on the same statement that could be
+ * about that piece, one that says the same first. A statement key holds few statements of one side, so
+ * each told finding reads few sets.
+ */
+function pairUntold(untold: Finding[], told: Finding[]): { untold: Finding[]; told: Finding[]; n: number } {
+  interface Pool {
+    could: ReadonlySet<string>;
+    byMessage: Map<string, Finding[]>;
+    all: Finding[];
+  }
+  const pools = new Map<string, Map<ReadonlySet<string>, Pool>>();
+  for (const x of untold) {
+    if (!x.could) continue;
+    const k = `${x.head}\u0000${x.stmt}\u0000${x.labels}`;
+    const group = pools.get(k) ?? new Map<ReadonlySet<string>, Pool>();
+    pools.set(k, group);
+    const pool: Pool = group.get(x.could) ?? { could: x.could, byMessage: new Map(), all: [] };
+    group.set(x.could, pool);
+    pool.all.push(x);
+    const same = pool.byMessage.get(x.out.message);
+    if (same) same.push(x);
+    else pool.byMessage.set(x.out.message, [x]);
+  }
+  const taken = new Set<Finding>();
+  const take = (xs: Finding[] | undefined): Finding | undefined => {
+    while (xs?.length) {
+      const x = xs.pop()!;
+      if (!taken.has(x)) return x;
+    }
+    return undefined;
+  };
+  for (const pool of [...pools.values()].flatMap((g) => [...g.values()])) {
+    pool.all.reverse();
+    for (const xs of pool.byMessage.values()) xs.reverse();
+  }
+  const left = told.filter((y) => {
+    if (y.piece === undefined || y.piece === "") return true;
+    for (const pool of pools.get(`${y.head}\u0000${y.stmt}\u0000${y.labels}`)?.values() ?? []) {
+      if (!pool.could.has(y.piece)) continue;
+      const x = take(pool.byMessage.get(y.out.message)) ?? take(pool.all);
+      if (!x) continue;
+      taken.add(x);
+      return false;
+    }
+    return true;
+  });
+  return { untold: untold.filter((x) => !taken.has(x)), told: left, n: taken.size };
+}
+
+/**
+ * What the edit broke and healed (RM2.3, the locating part of PS4.6; RM9.271). Three passes, each over what
+ * the one before left:
+ *  1. findings that say their element pair by channel, code, storey and that element (through the pairings
+ *     of `keys`, so one follows its piece through a renumbering);
+ *  2. on one statement, a finding that does not say which of the statement's elements it is about pairs
+ *     with one about an element it could be about, and what is left with another that does not say,
+ *     in both cases only one that quotes the same labels;
+ *  3. with `sentTo` ({@link furnitureSentTo}; only when the storey's elements are the same, or a new finding
+ *     could pass for an old one), a finding left on each side is one when both say the same and the after
+ *     one is on a statement that took a piece of the before one's.
+ * What is left is `broke` and `healed`. Two findings that both say their element and name different ones
+ * are never one finding. `upper` is the same of the storeys above, each compared with the one of its own
+ * number (RM9.575): a finding there follows its own storey's pairing.
+ */
 function diagnosticDelta(
   A: Side,
   B: Side,
   dropKeeps: boolean,
-  keys?: ReadonlyMap<ResolvedElement, string>,
+  keys?: FindingKeys,
   sentTo?: ReadonlyMap<ResolvedElement, readonly string[]>,
   upper?: UpperFindings,
+  budget?: WhyBudget,
 ): ImpactReport["diagnostics"] {
   // A storey with no partner of its own number keeps the names, and so does the lowest when its number is not
   // the same on both sides.
   const paired = lowestOf(A) === lowestOf(B) ? keys : undefined;
-  interface Finding {
-    key: string;
-    /** The element's part of {@link key}. */
-    at: string;
-    out: ImpactDiagnostic;
-    /** The statements that took a piece of this one's; none for any other element. */
-    to: readonly string[];
-    /** On a storey whose elements are the same: the one that says the same is the same finding. */
-    spoken: boolean;
-  }
-  const keyAt = (x: ImpactDiagnostic, at: string): string =>
-    `${x.channel}\u0000${x.code}\u0000${at}\u0000${x.level ?? ""}`;
+  const elementsOf = (side: Side, level: number | undefined): readonly ResolvedElement[] =>
+    (level === undefined ? undefined : side.levels.find((l) => l.level === level)?.ir.elements) ?? side.allElements;
+  const siteOf = (e: ResolvedElement): string => `${e._file ?? ""}\u0000${e.span?.start ?? e.id}`;
+  // Where each after-side piece of a storey is written, for the statements no pairing keyed.
+  const afterSites = new Map<number | undefined, Map<string, string>>();
+  const afterSite = (level: number | undefined): Map<string, string> => {
+    let sites = afterSites.get(level);
+    if (!sites) {
+      sites = new Map();
+      for (const e of elementsOf(B, level)) if (!sites.has(pieceKey(e))) sites.set(pieceKey(e), siteOf(e));
+      afterSites.set(level, sites);
+    }
+    return sites;
+  };
+  // The labels of a storey that both sides have: a label tells two findings apart only where it names
+  // something on both sides. One the edit wrote or took away is the same finding in other words.
+  const keptOf = new Map<number | undefined, ReadonlySet<string>>();
+  const keptLabels = (level: number | undefined): ReadonlySet<string> => {
+    let kept = keptOf.get(level);
+    if (!kept) {
+      const labelsOf = (side: Side): Set<string> => {
+        const out = new Set<string>();
+        for (const e of elementsOf(side, level)) {
+          const label = (e as { label?: unknown }).label;
+          if (typeof label === "string" && label !== "") out.add(label);
+        }
+        return out;
+      };
+      const [a, b] = [labelsOf(A), labelsOf(B)];
+      kept = new Set([...a].filter((l) => b.has(l)));
+      keptOf.set(level, kept);
+    }
+    return kept;
+  };
   const project = (side: Side): Finding[] => {
-    const elementOf = elementReader(side.allElements);
-    // One statement of a component can stand on several storeys: the element is the one on the finding's own.
-    const readers = new Map<number, ReturnType<typeof elementReader>>();
-    const pieceOf = (d: Diagnostic): ResolvedElement | undefined => {
-      if (d.level === undefined) return elementOf(d);
-      let read = readers.get(d.level);
-      if (!read) {
-        read = elementReader(side.levels.find((l) => l.level === d.level)?.ir.elements ?? []);
-        readers.set(d.level, read);
-      }
-      return read(d) ?? elementOf(d);
-    };
+    const locators = new Map<number | undefined, ReturnType<typeof diagnosticLocator>>();
+    const could = new Map<readonly ResolvedElement[], ReadonlySet<string>>();
+    const stmts = new Map<readonly ResolvedElement[], string>();
     return side.diagnostics
       .filter(({ d, channel }) => !(dropKeeps && channel === "compile" && d.code === KEEP_CODE))
       .map(({ d, channel }) => {
-        const e = pieceOf(d);
-        const element = e && nameOf(e).name;
-        const above = e && upper?.key.get(e);
-        const onLowest = d.level === undefined || d.level === lowestOf(side);
-        const followed = above ?? (e && onLowest ? paired?.get(e) : undefined);
-        const same = followed || element;
+        let locate = locators.get(d.level);
+        if (!locate) {
+          locate = diagnosticLocator(elementsOf(side, d.level));
+          locators.set(d.level, locate);
+        }
+        let at = locate(d, channel === "compile");
+        // One statement of a component can stand on several storeys: the element is the one on the finding's
+        // own, and any storey's when that has none.
+        if (!at.first && d.level !== undefined) {
+          let any = locators.get(undefined);
+          if (!any) {
+            any = diagnosticLocator(side.allElements);
+            locators.set(undefined, any);
+          }
+          at = any(d, channel === "compile");
+        }
+        const follows = d.level === undefined || d.level === lowestOf(side) ? paired : undefined;
+        const pieceOf = (e: ResolvedElement): string => upper?.piece.get(e) ?? follows?.piece.get(e) ?? pieceKey(e);
+        const above = at.first && upper?.key.get(at.first);
+        const followed = above ?? (at.first && follows?.key.get(at.first));
+        let stmt = followed ?? "";
+        if (at.first && at.copies && followed === undefined) {
+          const known = stmts.get(at.copies);
+          if (known !== undefined) stmt = known;
+          else {
+            // The after side's statement; a before-side statement is the one most of its elements went to.
+            const sites = afterSite(d.level);
+            const goes = new Map<string, number>();
+            if (side === A)
+              for (const e of at.copies) {
+                const to = sites.get(pieceOf(e));
+                if (to !== undefined) goes.set(to, (goes.get(to) ?? 0) + 1);
+              }
+            let best: string | undefined;
+            for (const [s, n] of goes) if (best === undefined || n > goes.get(best)!) best = s;
+            stmt =
+              side === B
+                ? `at\u0000${siteOf(at.first)}`
+                : best === undefined
+                  ? `gone\u0000${siteOf(at.first)}`
+                  : `at\u0000${best}`;
+            stmts.set(at.copies, stmt);
+          }
+        }
+        const kept = keptLabels(d.level);
+        const labels: string[] = [];
+        if (kept.size > 0)
+          for (const word of quotedWords([d.message, ...(d.hints ?? [])].join("\n")))
+            if (kept.has(word)) labels.push(word);
+        const untold = at.first && !at.element ? (at.among ?? at.copies!) : undefined;
+        let pieces = untold && could.get(at.copies!);
+        if (untold && !pieces) {
+          // Every element of the statement: one set for all its findings, whatever instance each says.
+          pieces = new Set(at.copies!.map(pieceOf));
+          could.set(at.copies!, pieces);
+        }
         const out: ImpactDiagnostic = {
           code: d.code ?? "",
           severity: d.severity,
-          ...(element !== undefined ? { element } : {}),
+          ...(at.element ? { element: nameOf(at.element).name } : {}),
+          ...(at.among
+            ? { among: at.among.slice(0, AMONG_MAX).map((x) => nameOf(x).name), among_count: at.among.length }
+            : {}),
           message: d.message,
           ...(d.level !== undefined ? { level: d.level } : {}),
           channel,
         };
-        const to = (followed && e && (above ? upper?.sentTo : sentTo)?.get(e)) || [];
-        const spoken = !!sentTo || (!!above && d.level !== undefined && upper!.same.has(d.level));
-        const at = same ?? "";
-        return { key: keyAt(out, at), at, out, to, spoken };
+        return {
+          out,
+          head: `${channel}\u0000${out.code}\u0000${d.level ?? ""}`,
+          ...(untold ? { could: pieces! } : { piece: at.element ? pieceOf(at.element) : "" }),
+          stmt,
+          to: (followed !== undefined && at.first && (above ? upper?.sentTo : sentTo)?.get(at.first)) || [],
+          spoken: !!sentTo || (!!above && d.level !== undefined && upper!.same.has(d.level)),
+          labels: labels.join("\u0000"),
+        };
       });
   };
   // The findings with the fewest statements to go to are matched first. The sort is stable.
-  let a = project(A).sort((p, q) => p.to.length - q.to.length);
-  let b = project(B);
-  const says = (x: Finding): string => `${keyAt(x.out, "")}\u0000${x.out.message}`;
+  const all = { a: project(A).sort((p, q) => p.to.length - q.to.length), b: project(B) };
+  const one = pairFindings(
+    all.a,
+    all.b,
+    (x) => (x.piece === undefined ? undefined : `${x.head}\u0000${x.piece}`),
+    false,
+  );
+  // A finding that says its element is the better witness: it is paired before two that say none.
+  const two = pairUntold(one.a, one.b);
+  const three = pairUntold(two.told, two.untold);
+  const four = pairFindings(
+    three.told,
+    three.untold,
+    (x) => (x.could ? `${x.head}\u0000${x.stmt}\u0000${x.labels}` : undefined),
+    true,
+  );
+  let unchanged = one.n + two.n + three.n + four.n;
+  const broke = four.b;
+  const says = (x: Finding): string => `${x.head}\u0000${x.out.message}`;
   const speaks = !!sentTo || !!upper?.same.size;
-  if (speaks) {
-    // Of the findings one key holds, those that say what one on the other side says are matched first.
-    const spoken = (xs: Finding[], others: Finding[]): Finding[] => {
-      const spare = new Map<string, number>();
-      const spell = (x: Finding): string => `${x.key}\u0000${x.out.message}`;
-      for (const y of others) spare.set(spell(y), (spare.get(spell(y)) ?? 0) + 1);
-      const [first, rest]: [Finding[], Finding[]] = [[], []];
-      for (const x of xs) {
-        const n = x.spoken ? (spare.get(spell(x)) ?? 0) : 0;
-        spare.set(spell(x), n - 1);
-        (n > 0 ? first : rest).push(x);
-      }
-      return [...first, ...rest];
-    };
-    [a, b] = [spoken(a, b), spoken(b, a)];
-  }
-  const count = (xs: typeof a): Map<string, number> => {
-    const m = new Map<string, number>();
-    for (const x of xs) m.set(x.key, (m.get(x.key) ?? 0) + 1);
-    return m;
-  };
-  const ca = count(a);
-  const cb = count(b);
-  let unchanged = 0;
-  for (const [k, n] of ca) unchanged += Math.min(n, cb.get(k) ?? 0);
-  /** The entries of `xs` past the other side's count of their key (the later ones). */
-  const extra = (xs: typeof a, other: Map<string, number>): Finding[] => {
-    const seen = new Map<string, number>();
-    const out: Finding[] = [];
-    for (const x of xs) {
-      const n = (seen.get(x.key) ?? 0) + 1;
-      seen.set(x.key, n);
-      if (n > (other.get(x.key) ?? 0)) out.push(x);
-    }
-    return out;
-  };
-  const broke = extra(b, ca);
   // The new findings by what they say, then by the statement they are on.
   const open = new Map<string, Map<string, Finding[]>>();
   for (const x of speaks ? broke : []) {
     const on = getOrPut(open, says(x), () => new Map<string, Finding[]>());
-    getOrPut(on, x.at, () => []).push(x);
+    getOrPut(on, x.stmt, () => []).push(x);
   }
   const matched = new Set<Finding>();
   // The new findings a statement's list leads to, by what they say, the last in the list first. Only those
@@ -2219,7 +2458,7 @@ function diagnosticDelta(
       },
     );
   };
-  const healed = extra(a, cb).filter((x) => {
+  const healed = four.a.filter((x) => {
     if (x.to.length < 2) return true; // its one statement is its key
     const left = leadsOf(x);
     while (left.at(-1)?.length === 0) left.pop();
@@ -2234,11 +2473,18 @@ function diagnosticDelta(
       .map((x) => x.out)
       .sort(
         (p, q) =>
-          cmp(p.element ?? "", q.element ?? "") ||
+          cmp(p.element ?? p.among?.[0] ?? "", q.element ?? q.among?.[0] ?? "") ||
           cmp(p.code, q.code) ||
           (p.level ?? 0) - (q.level ?? 0) ||
           cmp(p.message, q.message),
-      );
+      )
+      // The names `among` lists are the author's, up to four where `element` is one: they stand in the JSON
+      // and in the summary, and are paid for as a row's texts are ({@link pays}).
+      .map((d) => {
+        if (!d.among || !budget) return d;
+        const chars = d.among.reduce((n, name) => n + name.length, 0);
+        return pays(budget, chars, 2) ? d : { ...d, among: [], among_omitted: "budget" as const };
+      });
   return { broke: sorted(broke.filter((x) => !matched.has(x))), healed: sorted(healed), unchanged_count: unchanged };
 }
 
@@ -2449,6 +2695,14 @@ function heldPhrase(h: ImpactHeld): string {
   return `stayed${clauses.length > 0 ? ` ${clauses.join(" and ")}` : ""}${tail}`;
 }
 
+/** ` on one of a_1, a_2 (2 elements of one repeated statement; which one is not recorded)`, or nothing. */
+function amongPhrase(d: ImpactDiagnostic): string {
+  if (!d.among || d.among_count === undefined) return "";
+  if (d.among_omitted) return ` on one of ${d.among_count} elements of one repeated statement ${NOT_LISTED}`;
+  const more = d.among_count - d.among.length;
+  return ` on one of ${d.among.join(", ")}${more > 0 ? ` and ${more} more` : ""} (${d.among_count} elements of one repeated statement; which one is not recorded)`;
+}
+
 /** `room a`, or a derived element's phrase alone (it already says what it is). */
 const who = (x: { kind: string; derived?: true }, name: string): string => (x.derived ? name : `${x.kind} ${name}`);
 
@@ -2573,7 +2827,7 @@ function summaryOf(r: ImpactReport, budget: WhyBudget, roofs?: RoofDiff): string
     head(title, ds.length);
     for (const d of ds)
       out.push(
-        `  ${d.code}${d.element !== undefined ? ` on ${d.element}` : ""}${d.level !== undefined ? ` (level ${d.level})` : ""}: ${d.message}`,
+        `  ${d.code}${d.element !== undefined ? ` on ${d.element}` : amongPhrase(d)}${d.level !== undefined ? ` (level ${d.level})` : ""}: ${d.message}`,
       );
   };
   diag("Broke", r.diagnostics.broke);
