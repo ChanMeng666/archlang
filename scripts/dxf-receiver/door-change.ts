@@ -22,17 +22,23 @@ const OPTIONS = { roomAreas: true, drawingOnly: false };
 export const TOLERANCE_MM = 0.0001;
 
 /** Rewrite one statement of one storey. Any other number of matches is an error, never a guess. */
-export function revise(text: string, change: { level: number; id: string; from: number; to: number } = CHANGE) {
+export function revise(
+  text: string,
+  change: { level: number; id: string; from: number; to: number; kind?: "door" | "window" } = CHANGE,
+) {
+  const kind = change.kind ?? "door";
   const head = new RegExp(`^\\s*level ${change.level}\\b`, "m").exec(text);
   if (!head) throw new Error(`no level ${change.level}`);
   const end = text.indexOf("\n  }", head.index);
   const body = text.slice(head.index, end);
-  const statement = new RegExp(`(door id=${change.id} [^\\n]*width )${change.from}\\b`, "g");
-  if (body.match(statement)?.length !== 1) throw new Error(`level ${change.level}: door ${change.id} is not unique`);
+  const statement = new RegExp(`(${kind} id=${change.id} [^\\n]*width )${change.from}\\b`, "g");
+  if (body.match(statement)?.length !== 1) {
+    throw new Error(`level ${change.level}: ${kind} ${change.id} is not unique`);
+  }
   return text.slice(0, head.index) + body.replace(statement, `$1${change.to}`) + text.slice(end);
 }
 
-type Point = [x: number, y: number];
+export type Point = [x: number, y: number];
 /** Where an object comes from. A DXF holds none of these, so the record beside it must. */
 export interface SourceKey {
   sourceSha256: string;
@@ -94,7 +100,7 @@ export function issue(text: string): { sheets: Sheet[]; files: string[] } {
       name: page.name ?? "",
       doors: plan.openings
         .filter((o) => o.kind === "door")
-        .map((o) => ({ key: key("door", o.id!), at: [o.x, -o.y], width: o.width })),
+        .map((o) => ({ key: key("door", o.id!), at: [o.x!, -o.y!], width: o.width })),
       rooms: plan.rooms.map((room) => ({
         key: key("room", room.id!),
         label: room.label ?? "",
@@ -210,7 +216,7 @@ function shoelace(ring: readonly Point[]): number {
  * The clear gap in the wall at a door: the distance between the two wall lines that cross the wall's
  * axis either side of the insertion point. Measured from the wall, never from the block's name.
  */
-function wallGap(lines: readonly [Point, Point][], at: Point, rotation: number): number | null {
+export function wallGap(lines: readonly [Point, Point][], at: Point, rotation: number): number | null {
   const along = QUARTER[rotation];
   if (!along) throw new Error("Door rotation outside the quarter-turn example");
   let before: number | null = null;
@@ -253,7 +259,7 @@ const close = (a: number | null, b: number) => a !== null && Math.abs(a - b) <= 
 /** Whether two closed rings visit the same vertices in the same cyclic order, either way round. */
 function sameRing(a: readonly Point[], b: readonly Point[]): boolean {
   if (a.length !== b.length) return false;
-  for (const turn of [b, b.toReversed()]) {
+  for (const turn of [b, [...b].reverse()]) {
     for (let shift = 0; shift < turn.length; shift++) {
       if (a.every((p, i) => same(p, turn[(i + shift) % turn.length]!))) return true;
     }
@@ -446,7 +452,7 @@ export function explainChange(before: string, after: string, door: DoorFact, wid
       pairs: r.pairs.map(([code, value]) => [code, onAxis(code) ? (moved.get(value) ?? value) : value]),
     }),
   );
-  const wallEndsMoved = isDeepStrictEqual(shifted.toSorted(), wall(added).map(signature).toSorted());
+  const wallEndsMoved = isDeepStrictEqual([...shifted].sort(), wall(added).map(signature).sort());
   return {
     removed: removed.length,
     added: added.length,
@@ -459,7 +465,7 @@ export function explainChange(before: string, after: string, door: DoorFact, wid
 }
 
 /** Rewrite model space one entity at a time, every other line of the file kept as it is. */
-function editEntities(dxf: string, edit: (record: DxfRecord) => DxfRecord | null): string {
+export function editEntities(dxf: string, edit: (record: DxfRecord) => DxfRecord | null): string {
   const lines = dxf.split("\n");
   const start = lines.findIndex((line, i) => line === "ENTITIES" && lines[i - 1] === "2") + 1;
   let end = start;
