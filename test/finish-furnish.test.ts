@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import { CATALOG_CATEGORIES, fixtureSpec } from "../src/fixtures-catalog.js";
 import { finish } from "../src/index.js";
-import { canonicalFixture } from "../src/elements/fixtures-glyphs.js";
+import { canonicalFixture } from "../src/elements/fixture-families.js";
 import { finishDigest, PARTLY } from "./helpers/finish-digest.js";
 import {
   world,

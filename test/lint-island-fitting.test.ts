@@ -8,8 +8,9 @@
  */
 import { describe as suite, expect, it } from "vitest";
 import { type Diagnostic, finish, lint, resolvePlan } from "../src/index.js";
-import { drawnFittings, symbolFrame } from "../src/elements/fixtures-glyphs.js";
-import { drawnHobPlate, furniture } from "../src/elements/furniture.js";
+import { drawnFittings, symbolFrame } from "../src/elements/fixture-families.js";
+import { furniture } from "../src/elements/furniture.js";
+import { drawnHobPlate } from "../src/elements/furniture-frame.js";
 import { glyphCtx } from "../src/elements/glyph-lib.js";
 import { drawIsland, islandFitting, islandHobPlate } from "../src/elements/glyphs-kitchen.js";
 import { servedByPiece } from "../src/furnish-table.js";

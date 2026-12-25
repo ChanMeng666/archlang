@@ -60,7 +60,7 @@ import { headroomCaps, measureHeadroom, type HeadroomMeasure, type HeadroomOmitt
 import type { ResolvedPlan, RRoof, RRoom } from "../ir.js";
 import { type CarriedRoof, joinedOf } from "../analyze/carried-roof.js";
 import { roofValleys } from "../analyze/roof-valleys.js";
-import { isOpenAirForHeadroom } from "../analyze/rooms.js";
+import { isOpenAirForHeadroom } from "../analyze/room-kind-checks.js";
 import { ceilingOf } from "../ir/side-tables.js";
 import { pushAll } from "../many.js";
 import { fmtMessage } from "../num-format.js";

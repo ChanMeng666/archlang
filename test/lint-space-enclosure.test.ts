@@ -8,7 +8,6 @@ import { buildDoorAccessGraph, DEFAULT_TOL, resolvePlan } from "../src/analyze.j
 import { computeCirculation } from "../src/analyze/circulation.js";
 import {
   FACE_BUDGET_CAPS,
-  faceCover,
   MAX_ENCLOSURE_FACES,
   MAX_LOOPS_PER_CELL,
   MAX_FACE_WALL_SEGMENTS,
@@ -17,6 +16,7 @@ import {
   wallContacts,
   wallFaces,
 } from "../src/analyze/wall-faces.js";
+import { faceCover } from "../src/analyze/face-cover.js";
 import { lint } from "../src/index.js";
 import { lintCoverage } from "../src/lint.js";
 import type { RDoor, RFurniture, ROpening, RRoom, RVoid } from "../src/ir.js";

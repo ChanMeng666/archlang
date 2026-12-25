@@ -69,7 +69,8 @@
 
 import { noteAnalysisSteps } from "../analysis-steps.js";
 import type { PlanNode, Statement, StripNode, StripRoomChild, WallsFromRoomsNode, WallsPairClause } from "../ast.js";
-import { hasStatementRow, statementBodies } from "../cursor.js";
+import { hasStatementRow } from "../cursor.js";
+import { statementBodies } from "../cursor-walk.js";
 import type { Span } from "../diagnostics.js";
 
 import { type Expr, tryChargeSteps, withStepMeter } from "../expr.js";

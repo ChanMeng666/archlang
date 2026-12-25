@@ -32,22 +32,14 @@
 import { openingClauseOf } from "../../wall-ref.js";
 import type { Diagnostic, Span } from "../../diagnostics.js";
 import type { Bounds } from "../../geometry.js";
-import {
-  dimLineMid,
-  dimReadsInside,
-  dimSwapped,
-  emptyBounds,
-  extendBounds,
-  length,
-  normal,
-  sub,
-  unit,
-} from "../../geometry.js";
+import { emptyBounds, extendBounds, length, normal, sub, unit } from "../../geometry.js";
+import { dimLineMid, dimReadsInside, dimSwapped } from "../../geometry/dim-side.js";
 import { det } from "../../algebra/d4.js";
 import type { Point } from "../../ast.js";
 import type { RDim, RDoor, ROpening, RWindow } from "../../ir.js";
 import { unchainedOpenings } from "../unchained-openings.js";
-import { dimBumpFix, dimSwapFix, dimTextFix, fixesFrom } from "../../fix-producers.js";
+import { fixesFrom } from "../../fix-producers.js";
+import { dimBumpFix, dimSwapFix, dimTextFix } from "../../lint-fix-producers.js";
 import { CHAIN_STEP, SHEET_MM } from "../../sheet.js";
 import { fmt2, fmt3, fmtMessage } from "../../num-format.js";
 import { textWidth } from "../../text-metrics.js";

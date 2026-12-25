@@ -69,7 +69,7 @@ import type { CompileOptions, CompileResult } from "./types.js";
 import type { SceneSummary } from "./describe.js";
 import { describe } from "./describe-full.js";
 import { lint } from "./lint.js";
-import { statementBodies } from "./cursor.js";
+import { statementBodies } from "./cursor-walk.js";
 import { concat, type Doc, hardline, indent, printDoc } from "./doc.js";
 import { statementText, type LeafStatement } from "./statement-print.js";
 import { lex } from "./lexer.js";

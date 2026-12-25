@@ -6,7 +6,9 @@ import { applyFixes, compile, lint, repair } from "../src/index.js";
 import { parse } from "../src/parser.js";
 import { resolve } from "../src/ir.js";
 import type { RFurniture } from "../src/ir.js";
-import { backCandidateEdges, backingWallForRoomEdge, isAgainstWall, wallBackedEdges } from "../src/analyze.js";
+import { backCandidateEdges, backingWallForRoomEdge } from "../src/analyze.js";
+import { wallBackedEdges } from "../src/fixture-backing.js";
+import { isAgainstWall } from "../src/analyze/fixture-clearance.js";
 import { backEdgeForRotate, rotateForBackEdge } from "../src/fixture-orientation.js";
 import { defaultFootprint } from "../src/fixtures-catalog.js";
 
