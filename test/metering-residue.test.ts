@@ -102,10 +102,10 @@ suite("`W_OPENING_OVERLAP` over openings stacked on one run (card RM9.135 (3))",
   const cases: Array<
     [n: number, step: number, grid: number | undefined, warnings: number, digest: string, runTests: number]
   > = [
-    [150, 0, undefined, 11_175, "c695be5a14ab66993d82ea0f0bb3abc9a4d46cabbc3ad034c2fc5ceb7ac10f4c", 24_017],
-    [130, 13, 100, 6_782, "24eaf67985a347e02b98cfbce22e2c57a0697e42294d7d1be9ed2fc963beef84", 17_002],
-    [100, 7, undefined, 4_950, "60bf9848257d08f921638c154f852b6f0184e431d41a3895cc9c27a167e04432", 10_917],
-    [40, 450, undefined, 79, "d0b69741d45d4f5505fc9c29f824f82110228968a65a675f23c820130a7e155e", 1_234],
+    [150, 0, undefined, 11_175, "681b1e4f37c2f54aac81f78f1afe7167d815b92be1e1ba7c4f503a4d362426d2", 24_017], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list, RM9.552 words a skipped search (was c695be5a).
+    [130, 13, 100, 6_782, "ee4097b2bbce7d1ddd74c0c3d79dcd0007e6f8123cf94e574dd3bcb3e22552ad", 17_002], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list (was 24eaf679).
+    [100, 7, undefined, 4_950, "be8baa2a8e2017e4a209e54adbb2d474446ac15fe92eaecb7ba9179b69ec7c30", 10_917], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list (was 60bf9848).
+    [40, 450, undefined, 79, "a7ad6292973431bea612be50bd68cc14071ce26d2d55afcd0dedbac49a412b9e", 1_234], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list (was d0b69741).
   ];
   for (const [n, step, grid, warnings, digest, runTests] of cases)
     it(`${n} windows ${step} mm apart${grid ? ` on a ${grid} mm grid` : ""} lint to the same bytes`, () => {
@@ -119,9 +119,9 @@ suite("`W_OPENING_OVERLAP` over openings stacked on one run (card RM9.135 (3))",
   // On a wall drawn as several runs in line, reading an opening's junctions is counted as well, once
   // for every pair it is in: the count taken on the tree before the change, as the digests are.
   const onRuns: Array<[n: number, step: number, parts: number, warnings: number, digest: string, runTests: number]> = [
-    [60, 0, 4, 1_770, "d108adc7dc68d66922437e0ea6627803ee032f254db65c2538f6acc20880c2f8", 13_113],
-    [60, 7, 6, 1_770, "f77fe21f6666e91c3b5a785b59425a68f9dd33d8d38d877fb8136e6692fb7c58", 13_133],
-    [150, 0, 4, 11_175, "0c14cdd626e0eed2ce1d858f7c70b169dbeb3c2594e69df5f51ec748a45ca757", 58_245],
+    [60, 0, 4, 1_770, "34dfef6a850a1fcb09a800a15ad5563ab5c45c0c52510bfb99882e228249d8db", 13_113], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list (was d108adc7).
+    [60, 7, 6, 1_770, "b8e30eb90641b60f0e55707e94e84cf7f73f3d320e3387e29150358351dfb512", 13_133], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list (was f77fe21f).
+    [150, 0, 4, 11_175, "06edf60c63b1223ea5015c047a0846e98a954b6b2d839f40bf7991601a890af2", 58_245], // W_STAIR_DIR_MISMATCH and W_DOOR_ONTO_VOID join the rules list, RM9.552 words a skipped search (was 0c14cdd6).
   ];
   for (const [n, step, parts, warnings, digest, runTests] of onRuns)
     it(`${n} windows ${step} mm apart on a wall of ${parts} runs in line lint to the same bytes and count`, () => {
