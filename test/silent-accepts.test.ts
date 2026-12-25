@@ -780,8 +780,8 @@ suite("the dimension check (AF10 step 2): only what is proven", () => {
     expect(raised(src)).toEqual(["W_DIMENSION_MISMATCH", "W_DIMENSION_MISMATCH", "W_DIMENSION_MISMATCH"]);
     const ds = out.diagnostics.filter((d) => d.code === "W_DIMENSION_MISMATCH");
     expect(ds.map((d) => d.message)).toEqual([
-      "`W + ratio` is a sum or difference of a length and a ratio, but a wall's point reads it as a length of 4001.333 mm",
-      "This value is a sum or difference of a length and an area, but a wall's point reads it as a length of 12004000 mm",
+      "`W + ratio` is a sum or difference of two dimensions, but a wall's point reads it as a length of 4001.333 mm",
+      "This value is a sum or difference of two dimensions, but a wall's point reads it as a length of 12004000 mm",
       "`ratio` is a ratio (a plain number), but a room's size reads it as a length of 1.333 mm",
     ]);
     expect(ds.map((d) => src.slice(d.span!.start, d.span!.end))).toEqual(["W + ratio", "W + W*D", "ratio"]);
@@ -799,7 +799,7 @@ suite("the dimension check (AF10 step 2): only what is proven", () => {
       "`A` is an area (a length times a length), but a room's size reads it as a length of 12000000 mm",
     ]);
     expect(said("  room at (0,0) size 4m * 3m * 1mm x 3000")).toEqual([
-      "This value is a volume (three lengths multiplied), but a room's size reads it as a length of 12000000 mm",
+      "This value is a volume, but a room's size reads it as a length of 12000000 mm",
     ]);
     // An area stays one through a sum with a bare number, a negation, `min`/`max`, `abs`, a rounding.
     for (const e of ["A + 0", "A - 500", "0 - A", "max(A, 100)", "abs(A)", "round(A)", "A % 7000000"]) {
@@ -893,7 +893,7 @@ suite("the dimension check (AF10 step 2): only what is proven", () => {
       "`p` is a number per length, but a wall's point reads it as a length of 0 mm",
     ]);
     expect(said("  room at (0,0) size W + A x 3000")).toEqual([
-      "`W + A` is a sum or difference of a length and an area, but a room's size reads it as a length of 12004000 mm",
+      "`W + A` is a sum or difference of two dimensions, but a room's size reads it as a length of 12004000 mm",
     ]);
   });
 
@@ -926,20 +926,12 @@ suite("the dimension check (AF10 step 2): only what is proven", () => {
     expect(said("  let r = W / D\n  room at (0,0) size r*r x 3000")).toEqual([
       "`r * r` is a ratio (a plain number), but a room's size reads it as a length of 1.778 mm",
     ]);
-    // A square times its binding is named the same inline and through a `let`.
-    expect(
-      messages(plan("  let k = 30\n  let s = k*k\n  let v = s*k\n  room at (0,0) size s*k x v"), "W_AREA_AS_LENGTH"),
-    ).toEqual([
-      "`s * k` is `k*k*k`, a volume if `k` is a length, but a room's size reads it as a length of 27000 mm",
-      "`v` is `k*k*k`, a volume if `k` is a length, but a room's size reads it as a length of 27000 mm",
+    // A name multiplied three times is named only by proof: of a bare `k` nothing is said (a size
+    // reads the square signal as `main` does, and `main` names `k*k` alone); of a length, a volume.
+    expect(raised(plan("  let k = 30\n  let c = k*k*k\n  room at (0,0) size k*k*k x c"))).toEqual([]);
+    expect(said("  let e = 30mm\n  let c = e*e*e\n  room at (0,0) size c x D")).toEqual([
+      "`c` is a volume, but a room's size reads it as a length of 27000 mm",
     ]);
-    // A cube names its binding (SR.27), directly and through a `let`.
-    expect(messages(plan("  let k = 30\n  let c = k*k*k\n  room at (0,0) size k*k*k x c"), "W_AREA_AS_LENGTH")).toEqual(
-      [
-        "`k*k*k` is `k` multiplied 3 times, a volume if `k` is a length, but a room's size reads it as a length of 27000 mm",
-        "`c` is `k*k*k`, a volume if `k` is a length, but a room's size reads it as a length of 27000 mm",
-      ],
-    );
   });
 
   it("a counter squared at a coordinate is a sound plan: nothing is reported (first review)", () => {
@@ -966,7 +958,7 @@ suite("the dimension check (AF10 step 2): only what is proven", () => {
         .diagnostics.filter((d) => d.code === "W_AREA_AS_LENGTH" || d.code === "W_DIMENSION_MISMATCH")
         .map((d) => d.message.length + (d.hints ?? []).join("").length);
     const cases = [
-      `  let ${k} = 40\n  let c = ${k}*${k}*${k}\n  for i in 0..3 { room at (0, i * 99000) size c x ${k}*${k} }`,
+      `  let ${k} = 40\n  let c = ${k}*${k}\n  for i in 0..3 { room at (0, i * 99000) size c x ${k}*${k} }`,
       `  let ${k} = 4m\n  room at (0,0) size ${k} * ${k} x ${k} / ${k}`,
       `  let ${k} = 4m\n  let ${k}2 = ${k} * ${k}\n  room at (0,0) size ${k}2 x 3000`,
     ];
@@ -978,7 +970,7 @@ suite("the dimension check (AF10 step 2): only what is proven", () => {
     const [first] = messages(plan(cases[0]!), "W_AREA_AS_LENGTH");
     const cut = `${"k".repeat(40)}…`;
     expect(first).toBe(
-      `\`c\` is \`${cut}*${cut}*${cut}\`, a volume if \`${cut}\` is a length, but a room's size reads it as a length of 64000 mm (a name over 40 characters is cut at \`…\`)`,
+      `\`c\` is \`${cut}\` times itself, an area if \`${cut}\` is a length, but a room's size reads it as a length of 1600 mm (a name over 40 characters is cut at \`…\`)`,
     );
     // A name of 40 characters is quoted whole, with no note.
     const k40 = "k".repeat(40);
@@ -989,7 +981,7 @@ suite("the dimension check (AF10 step 2): only what is proven", () => {
 
   it("min and max join their proven arguments first, so the order written changes nothing", () => {
     const mixed =
-      "This value is a sum or difference of a ratio and a length, but a room's size reads it as a length of 4000 mm";
+      "This value is a sum or difference of two dimensions, but a room's size reads it as a length of 4000 mm";
     expect(said("  room at (0,0) size max(W / D, W, 100) x D")).toEqual([mixed]);
     expect(said("  room at (0,0) size max(W / D, 100, W) x D")).toEqual([mixed]);
     expect(said("  room at (0,0) size max(100, W / D, W) x D")).toEqual([mixed]);
@@ -1044,17 +1036,12 @@ suite("the dimension check (AF10 step 2): only what is proven", () => {
     expect(at("  room at (0,0) size W / D * D x 3000")).toEqual([]);
   });
 
-  it("a product of one name is named up to four factors, so a loop never grows a message", () => {
-    // `P = P*W` 2,000 times: past four factors the value carries no name, and nothing is written out.
+  it("a loop that keeps multiplying one name grows no message", () => {
+    // `P = P*W` 2,000 times: the product carries no name, and nothing is written out.
     const src = plan("  let W = 1\n  let P = W*W\n  for i in 0..2000 { P = P*W }\n  room at (0,0) size P x 3000");
     const out = compile(src, { noCache: true });
     expect(out.diagnostics.filter((d) => d.code === "W_AREA_AS_LENGTH")).toEqual([]);
     expect(Math.max(0, ...out.diagnostics.map((d) => d.message.length))).toBeLessThan(400);
-    const four = plan("  let k = 10\n  let q = k*k*k*k\n  room at (0,0) size q x 3000");
-    expect(messages(four, "W_AREA_AS_LENGTH")).toEqual([
-      "`q` is `k*k*k*k`, no length if `k` is a length, but a room's size reads it as a length of 10000 mm",
-    ]);
-    expect(raised(plan("  let k = 10\n  let q = k*k*k*k*k\n  room at (0,0) size q x 3000"))).toEqual([]);
   });
 
   it("an opening that goes with an out-of-range wall takes its warning with it", () => {

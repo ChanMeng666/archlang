@@ -72,9 +72,8 @@ export function dimSum(a: Dim | undefined, b: Dim | undefined): Dim | undefined 
   if (isMixed(b)) return b;
   const lo = Math.max(loOf(a), loOf(b));
   const hi = Math.min(hiOf(a), hiOf(b));
-  // Nothing in common: named by the two exponents nearest each other.
-  if (lo > hi) return MIXED + (lo === loOf(a) ? range(loOf(a), hiOf(b))! : range(hiOf(a), loOf(b))!);
-  return range(lo, hi);
+  // Nothing in common: no quantity at all.
+  return lo > hi ? MIXED : range(lo, hi);
 }
 
 /** `sqrt(a)`: half of each exponent when both are even (the side of an area is a length). */
@@ -83,33 +82,17 @@ export function dimSqrt(a: Dim | undefined): Dim | undefined {
   return range(loOf(a) / 2, hiOf(a) / 2);
 }
 
-const POWER = (e: number): string =>
-  e === 0
-    ? "a ratio (a plain number)"
-    : e === 1
-      ? "a length"
-      : e === 2
-        ? "an area (a length times a length)"
-        : e === 3
-          ? "a volume (three lengths multiplied)"
-          : e > 0
-            ? `${e} lengths multiplied`
-            : e === -1
-              ? "a number per length"
-              : `a number divided by ${-e} lengths`;
-const short = (e: number): string => POWER(e).replace(/ \(.*$/, "");
+/** An exponent in words; past a volume, and below a ratio, as a count of lengths. */
+const power = (e: number): string =>
+  ["a ratio", "a length", "an area", "a volume"][e] ??
+  (e > 0 ? `${e} lengths multiplied` : e === -1 ? "a number per length" : `a number per ${-e} lengths`);
 
-/** A proven dimension in words, for a message: `an area (a length times a length)`. */
+/** A proven dimension in words, for a message: `an area`, `an area or a volume`. */
 export function dimName(d: Dim): string {
-  if (isMixed(d)) {
-    // The two exponents are stored as one range code, in the order written.
-    const parts = d - MIXED;
-    return `a sum or difference of ${short(loOf(parts))} and ${short(hiOf(parts))}`;
-  }
+  if (isMixed(d)) return "a sum or difference of two dimensions";
   const lo = loOf(d);
   const hi = hiOf(d);
-  if (lo === hi) return POWER(lo);
-  if (lo === 0 && hi === 1) return "a count";
-  // A range comes only from a count (a plain number, or that many millimetres).
-  return hi === lo + 1 ? `${short(lo)} or ${short(hi)}` : `anything from ${short(lo)} to ${short(hi)}`;
+  // A range comes only from what counts (a plain number, or that many millimetres).
+  if (lo !== hi) return `${power(lo)} or ${power(hi)}`;
+  return power(lo) + (lo === 0 ? " (a plain number)" : lo === 2 ? " (a length times a length)" : "");
 }

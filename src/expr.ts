@@ -54,13 +54,11 @@ export type Value =
   /** `sq`/`sqOf`: set only on the value a binding times itself makes (`W*W`, AF10 step 2), on
    *  the one object that product allocates anyway: the binding's name and the value it read. A
    *  `let`, a parameter, a reference and a function's return carry the object unchanged; any
-   *  other arithmetic makes a new one without them. `sqN`: how many times the binding was
-   *  multiplied when more than twice (`W*W*W` is 3). Read by {@link squaredName} and
-   *  {@link squaredTimes} only.
+   *  other arithmetic makes a new one without them. Read by {@link squaredName} only.
    *
    *  `d`: the dimension the number is proven to have ({@link Dim}, `src/dimension.ts`), set on
    *  the same object and carried the same way; absent when nothing is proven. */
-  | { t: "num"; v: number; sq?: string; sqOf?: Value; sqN?: number; d?: Dim }
+  | { t: "num"; v: number; sq?: string; sqOf?: Value; d?: Dim }
   | { t: "bool"; v: boolean }
   | { t: "str"; v: string }
   | { t: "arr"; v: Value[] }
@@ -97,92 +95,42 @@ function lookup(env: Env, name: string): Value | undefined {
   return env.get(name) ?? fallbacks.get(env)?.(name);
 }
 
-/** The most factors a product of one name is named with (`W*W*W*W`): {@link selfProduct} counts
- *  no more, and a value's `sqN` grows no further; a longer product is not named. */
-const MAX_SELF_FACTORS = 4;
-
-/**
- * `e` as a product of ONE name and nothing else (`W*W`, `W*W*W`, `W*(W*W)`): the name and how
- * many times it is written. Visits at most `2 * MAX_SELF_FACTORS - 1` nodes, whatever `e` is.
- */
-function selfProduct(e: Expr): { name: string; n: number } | undefined {
-  if (e.t !== "bin" || e.op !== "*") return undefined;
-  let name: string | undefined;
-  let n = 0;
-  const todo: Expr[] = [e];
-  for (let visited = 0; todo.length > 0; visited++) {
-    if (visited >= 2 * MAX_SELF_FACTORS - 1) return undefined;
-    const x = todo.pop()!;
-    if (x.t === "ref") {
-      if (name !== undefined && x.name !== name) return undefined;
-      name = x.name;
-      n++;
-    } else if (x.t === "bin" && x.op === "*") todo.push(x.l, x.r);
-    else return undefined;
-  }
-  return name !== undefined && n >= 2 ? { name, n } : undefined;
-}
-
 /**
  * The binding `e` multiplies by itself, when the length `e` is one (`W_AREA_AS_LENGTH`, AF10 step
- * 2), and how many times: `e` is `X*X` (or `X*X*X`) with `X` bound to a number, or a name bound to
- * a value such a product made (its `sq`) whose `X` is, here, still the binding it read (its
- * `sqOf`). So a name the square was made under but that means something else here, a function's
- * parameter at its call site (`let S = sq(W)`) or an outer `W` a component's parameter `W`
- * shadows, is never named: the square is not reported.
+ * 2): `e` is `X*X` with `X` bound to a number, or a name bound to a value such a product made
+ * (its `sq`) whose `X` is, here, still the binding it read (its `sqOf`). So a name the square was
+ * made under but that means something else here, a function's parameter at its call site
+ * (`let S = sq(W)`) or an outer `W` a component's parameter `W` shadows, is never named: the
+ * square is not reported. Nor is a binding PROVEN to be no length (a ratio, an area): that is the
+ * dimension check's to judge, by what the product is proven to be. A bare number, a length and
+ * what counts (a loop's `i`, which may be millimetres) are named, as before.
  * Reads `env` only, never evaluates, charges nothing: a map read, a read of a module fallback
  * the element's own evaluation of `e` already ran (it found `e`'s name there), or a peek at a
  * module's bindings that runs nothing (`EnvFallback.peek`).
  */
-function squareOf(e: Expr, env: Env): { name: string; n: number } | undefined {
-  if (e.t === "bin") {
-    const p = selfProduct(e);
-    if (p !== undefined) {
-      const x = lookup(env, p.name);
-      return x !== undefined && x.t === "num" && x !== POISON && x !== BUDGET_SUBSTITUTE && maybeLength(x)
-        ? p
-        : undefined;
-    }
-    // A square times its binding, written inline (`A*W`, `W*A`): the product a `let` of it names.
-    if (e.op !== "*" || e.l.t !== "ref" || e.r.t !== "ref") return undefined;
-    const l = lookup(env, e.l.name);
-    const r = lookup(env, e.r.name);
-    for (const [made, base, name] of [[l, r, e.r.name] as const, [r, l, e.l.name] as const]) {
-      if (made?.t !== "num" || made.sq !== name || made.sqOf !== base || base === BUDGET_SUBSTITUTE) continue;
-      const n = (made.sqN ?? 2) + 1;
-      return n <= MAX_SELF_FACTORS && maybeLength(base!) ? { name, n } : undefined;
-    }
-    return undefined;
-  }
-  if (e.t !== "ref") return undefined;
-  const v = lookup(env, e.name);
-  if (v === undefined || v.t !== "num" || v.sq === undefined) return undefined;
-  // The squared name is read as the length reads it: the env first, so an own binding (a
-  // parameter, a root `let`) that shadows a module's name is the one compared; else the module's,
-  // by a peek that never runs a module nobody read (a square made in a body from a module name,
-  // `let A = W*W` in an imported component, has already read it).
-  const x = env.get(v.sq) ?? fallbacks.get(env)?.peek?.(v.sq);
-  return x !== undefined && x === v.sqOf && x !== BUDGET_SUBSTITUTE && maybeLength(x)
-    ? { name: v.sq, n: v.sqN ?? 2 }
-    : undefined;
-}
-
-/**
- * "An area if `X` is a length" is said only of a binding that may be one: nothing proven of it
- * (a bare number), a length, or what counts (a loop's `i`, which may be millimetres). A binding
- * proven to be no length (a ratio, an area) is the dimension check's to judge, by what its
- * product is proven to be.
- */
-const maybeLength = (x: Value): boolean => x.t === "num" && (x.d === undefined || mayBe(x.d, 1));
-
-/** The binding the length `e` multiplies by itself, if it is one ({@link squareOf}). */
 export function squaredName(e: Expr, env: Env): string | undefined {
-  return squareOf(e, env)?.name;
-}
-
-/** How many times that binding is multiplied: 2 for a square, 3 for a cube ({@link squareOf}). */
-export function squaredTimes(e: Expr, env: Env): number | undefined {
-  return squareOf(e, env)?.n;
+  let name: string;
+  let x: Value | undefined;
+  if (e.t === "bin") {
+    if (e.op !== "*" || e.l.t !== "ref" || e.r.t !== "ref" || e.l.name !== e.r.name) return undefined;
+    name = e.l.name;
+    x = lookup(env, name);
+    if (x === POISON) return undefined;
+  } else {
+    if (e.t !== "ref") return undefined;
+    const v = lookup(env, e.name);
+    if (v === undefined || v.t !== "num" || v.sq === undefined) return undefined;
+    name = v.sq;
+    // The squared name is read as the length reads it: the env first, so an own binding (a
+    // parameter, a root `let`) that shadows a module's name is the one compared; else the module's,
+    // by a peek that never runs a module nobody read (a square made in a body from a module name,
+    // `let A = W*W` in an imported component, has already read it).
+    x = env.get(name) ?? fallbacks.get(env)?.peek?.(name);
+    if (x !== v.sqOf) return undefined;
+  }
+  return x !== undefined && x.t === "num" && x !== BUDGET_SUBSTITUTE && (x.d === undefined || mayBe(x.d, 1))
+    ? name
+    : undefined;
 }
 
 /** The source span of an expression, when it carries one (for diagnostics). */
@@ -1301,8 +1249,8 @@ function valueEq(a0: Value, b0: Value): boolean {
 }
 
 /** An arithmetic result as a number Value; a non-finite one is diagnosed at the operation's
- *  span and becomes 0. `d`: its proven dimension. `sq`/`sqOf`/`sqN`: the result is the binding
- *  `sq`, read as `sqOf`, multiplied `sqN` times. One object either way, as before. */
+ *  span and becomes 0. `d`: its proven dimension. `sq`/`sqOf`: the result is the binding `sq`,
+ *  read as `sqOf`, times itself. One object either way, as before. */
 function finiteNum(
   v: number,
   e: Extract<Expr, { t: "bin" }>,
@@ -1310,12 +1258,9 @@ function finiteNum(
   d?: Dim,
   sq?: string,
   sqOf?: Value,
-  sqN?: number,
 ): Value {
   if (Number.isFinite(v)) {
-    if (sq === undefined) return d === undefined ? { t: "num", v } : { t: "num", v, d };
-    const out: Value = { t: "num", v, sq, sqOf: sqOf! };
-    if (sqN !== undefined && sqN > 2) out.sqN = sqN;
+    const out: Value = sq === undefined ? { t: "num", v } : { t: "num", v, sq, sqOf: sqOf! };
     if (d !== undefined) out.d = d;
     return out;
   }
@@ -1369,14 +1314,8 @@ function evalBin(e: Extract<Expr, { t: "bin" }>, env: Env, onError: (d: Diagnost
       // A binding times itself (`W*W`) says so on the value it makes, so a length that reads it
       // can report the square (`W_AREA_AS_LENGTH`, AF10 step 2): two more fields on the one object the
       // product allocates in any case, so it costs no step and every step count stays as it was.
-      // A square times its binding once more (`W*W*W`, `A*W`) is that binding one more time, up
-      // to MAX_SELF_FACTORS: past it the product carries no name (a loop `P = P*W` never grows one).
       if (e.l.t === "ref" && e.r.t === "ref" && e.l.name === e.r.name)
-        return finiteNum(l * r, e, onError, dimProduct(lv.d, rv.d, 1), e.l.name, lv, 2);
-      if (e.r.t === "ref" && lv.sq === e.r.name && lv.sqOf === rv && (lv.sqN ?? 2) < MAX_SELF_FACTORS)
-        return finiteNum(l * r, e, onError, dimProduct(lv.d, rv.d, 1), lv.sq, rv, (lv.sqN ?? 2) + 1);
-      if (e.l.t === "ref" && rv.sq === e.l.name && rv.sqOf === lv && (rv.sqN ?? 2) < MAX_SELF_FACTORS)
-        return finiteNum(l * r, e, onError, dimProduct(lv.d, rv.d, 1), rv.sq, lv, (rv.sqN ?? 2) + 1);
+        return finiteNum(l * r, e, onError, dimProduct(lv.d, rv.d, 1), e.l.name, lv);
       return finiteNum(l * r, e, onError, dimProduct(lv.d, rv.d, 1));
     case "/":
     case "%":

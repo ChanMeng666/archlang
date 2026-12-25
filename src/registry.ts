@@ -213,11 +213,6 @@ export interface ResolveCtx {
    */
   squaredName?(e: Expr): string | undefined;
   /**
-   * How many times that binding is multiplied: 2 for `W*W`, 3 for `W*W*W` (`squaredTimes`,
-   * `src/expr.ts`). Optional (append-only); absent means 2.
-   */
-  squaredTimes?(e: Expr): number | undefined;
-  /**
    * The dimension the value `e` last evaluated to is PROVEN to have (`src/dimension.ts`: a length,
    * an area, a ratio, a mixed sum; what counts is a plain number or that many millimetres), recorded by the compiler's own evaluator as it
    * evaluated `e`; undefined when nothing is proven (a bare number). Read right after evaluating

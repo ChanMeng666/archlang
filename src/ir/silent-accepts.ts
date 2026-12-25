@@ -13,7 +13,7 @@
  */
 
 import type { Span } from "../diagnostics.js";
-import { atLeastArea, type Dim, DIM_AREA, dimName, isMixed, mayBe } from "../dimension.js";
+import { atLeastArea, type Dim, dimName, mayBe } from "../dimension.js";
 import { type Expr, exprSpan } from "../expr.js";
 import type { ResolveCtx } from "../registry.js";
 import { fmt3, fmtWritten, MODEL_RANGE_MM } from "../num-format.js";
@@ -91,7 +91,7 @@ export function noteMetres(
  * another dimension (`W*D` of two lengths written with units, a ratio) is reported there.
  */
 export function noteSquare(
-  ctx: Pick<ResolveCtx, "diag" | "squaredName" | "squaredTimes" | "dimOf">,
+  ctx: Pick<ResolveCtx, "diag" | "squaredName" | "dimOf">,
   subject: string,
   what: string,
   e: Expr,
@@ -105,35 +105,16 @@ export function noteSquare(
     noteDimension(ctx, subject, what, e, value, span);
     return;
   }
-  const times = ctx.squaredTimes?.(e) ?? 2;
   // The name as written, cut before anything is built from it: a message never grows with a name.
-  const long = cutNote(name, e.t === "ref" ? e.name : "");
   const n = cutName(name);
   const drawn = quotable(value) ? ` of ${fmt3(value)} mm` : "";
   const at = exprSpan(e) ?? span;
-  if (times > 2) {
-    // `times` is at most MAX_SELF_FACTORS (`src/expr.ts`), so the product written out is short.
-    const product = Array.from({ length: times }, () => n).join("*");
-    const written = shownExpr(e);
-    const shown =
-      written === "this value"
-        ? `\`${product}\` is \`${n}\` multiplied ${times} times`
-        : `${written} is \`${product}\``;
-    ctx.diag({
-      severity: "warning",
-      code: "W_AREA_AS_LENGTH",
-      message: `${shown}, ${times === 3 ? "a volume" : "no length"} if \`${n}\` is a length, but ${what} reads it as a length${drawn}${long}`,
-      hints: [`${subject}: write the length itself (\`${n}\`). Lengths are millimetres and are never converted.`],
-      ...(at ? { span: at } : {}),
-    });
-    return;
-  }
   const shown = e.t === "ref" ? cutName(e.name) : `${n}*${n}`;
   const square = room ? `, or, for a room of that area, \`size ${n} x ${n}\`` : "";
   ctx.diag({
     severity: "warning",
     code: "W_AREA_AS_LENGTH",
-    message: `\`${shown}\` is \`${n}\` times itself, an area if \`${n}\` is a length, but ${what} reads it as a length${drawn}${long}`,
+    message: `\`${shown}\` is \`${n}\` times itself, an area if \`${n}\` is a length, but ${what} reads it as a length${drawn}${cutNote(shown + n)}`,
     hints: [
       `${subject}: write the length itself (\`${n}\`)${square}. Lengths are millimetres and are never converted.`,
     ],
@@ -144,10 +125,9 @@ export function noteSquare(
 /** The most characters of a name a dimension message or hint quotes. */
 const NAME_QUOTE_MAX = 40;
 /** A name as these messages quote it: whole, or its first {@link NAME_QUOTE_MAX} characters and `…`. */
-const cutName = (name: string): string => (name.length <= NAME_QUOTE_MAX ? name : `${name.slice(0, NAME_QUOTE_MAX)}…`);
-/** Says so, once, when a quoted name was cut: the message is otherwise misread as naming it whole. */
-const cutNote = (...names: string[]): string =>
-  names.some((n) => n.length > NAME_QUOTE_MAX) ? ` (a name over ${NAME_QUOTE_MAX} characters is cut at \`…\`)` : "";
+const cutName = (name: string): string => (name.length > NAME_QUOTE_MAX ? `${name.slice(0, NAME_QUOTE_MAX)}…` : name);
+/** Says so when the text quoted holds a cut name: it is otherwise misread as naming it whole. */
+const cutNote = (quoted: string): string => (quoted.includes("…") ? " (a name over 40 characters is cut at `…`)" : "");
 
 /** `e` as a message quotes it: a name, a two-name operation, else `this value` (never long:
  *  each name is cut to {@link NAME_QUOTE_MAX} characters before it is quoted). */
@@ -155,15 +135,8 @@ function shownExpr(e: Expr): string {
   if (e.t === "ref") return `\`${cutName(e.name)}\``;
   if (e.t === "bin" && e.l.t === "ref" && e.r.t === "ref")
     return `\`${cutName(e.l.name)} ${e.op} ${cutName(e.r.name)}\``;
-  return "this value";
+  return "This value";
 }
-/** The {@link cutNote} of what {@link shownExpr} quoted. */
-const shownNote = (e: Expr): string =>
-  e.t === "ref"
-    ? cutNote(e.name)
-    : e.t === "bin" && e.l.t === "ref" && e.r.t === "ref"
-      ? cutNote(e.l.name, e.r.name)
-      : "";
 
 /**
  * The dimension check (AF10 step 2): `e`, just evaluated to `value` for a slot that reads a
@@ -172,6 +145,8 @@ const shownNote = (e: Expr): string =>
  * `W_AREA_AS_LENGTH`; everything else (a ratio read as a length, a sum of a length
  * and an area, a length read as an angle) is `W_DIMENSION_MISMATCH`. A value nothing is proven
  * of, a bare number above all, is never reported, and nothing is ever converted. Reports only.
+ * The hint is short on purpose: what to write instead is the catalogue's `fix`, which is not
+ * on the compile path (`archlang explain <code>`).
  */
 export function noteDimension(
   ctx: Pick<ResolveCtx, "diag" | "dimOf">,
@@ -184,33 +159,23 @@ export function noteDimension(
 ): void {
   if (value === 0) return;
   const d: Dim | undefined = ctx.dimOf?.(e);
-  if (d === undefined) return;
   // Reported only when what the slot reads lies outside everything the value may be: a count may
   // be millimetres (`for i in 0..500 { column at (i, 0) }`), so it is no proof against a length.
-  if (mayBe(d, angle ? 0 : 1)) return;
-  const quoted = shownExpr(e);
-  const shown = `${quoted.charAt(0).toUpperCase()}${quoted.slice(1)}`;
+  if (d === undefined || mayBe(d, angle ? 0 : 1)) return;
+  const shown = shownExpr(e);
   const at = exprSpan(e) ?? span;
-  const as = angle ? "an angle" : "a length";
   const drawn = quotable(value) ? ` of ${fmt3(value)} ${angle ? "degrees" : "mm"}` : "";
-  const never = "Lengths are millimetres and are never converted.";
-  const area = !angle && atLeastArea(d);
-  const hint = angle
-    ? `${subject}: write the angle as a plain number of degrees.`
-    : isMixed(d)
-      ? `${subject}: add or subtract only values of one dimension. ${never}`
-      : d === DIM_AREA
-        ? `${subject}: write a length: divide the area by a length, or take \`sqrt(…)\` of it for the side of a square of that area. ${never}`
-        : !isMixed(d) && !area
-          ? `${subject}: write a length: multiply the number by the length it scales. ${never}`
-          : `${subject}: write a length. ${never}`;
   const report = {
     severity: "warning" as const,
-    message: `${shown} is ${dimName(d)}, but ${what} reads it as ${as}${drawn}${shownNote(e)}`,
-    hints: [hint],
+    message: `${shown} is ${dimName(d)}, but ${what} reads it as ${angle ? "an angle" : "a length"}${drawn}${cutNote(shown)}`,
+    hints: [
+      angle
+        ? `${subject}: write the angle as a plain number of degrees.`
+        : `${subject}: write a length. Lengths are millimetres and are never converted.`,
+    ],
     ...(at ? { span: at } : {}),
   };
-  if (area) ctx.diag({ ...report, code: "W_AREA_AS_LENGTH" });
+  if (!angle && atLeastArea(d)) ctx.diag({ ...report, code: "W_AREA_AS_LENGTH" });
   else ctx.diag({ ...report, code: "W_DIMENSION_MISMATCH" });
 }
 
