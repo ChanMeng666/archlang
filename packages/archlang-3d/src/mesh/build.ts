@@ -505,7 +505,7 @@ function outlineUnderRoof(
   if (!open) row("open_to_sky", untold, "roof-open-to-sky-unresolved");
   // The storeys below have an allowance of their own: what they cost takes nothing from the top storey's.
   const under = open && lv.voids.length && below.length ? new SlabCuts(cuts.curveTolMm) : undefined;
-  const through = under && voidsToSky([...below, lv], (of) => chimneyOf(of, under), under, open?.roofed);
+  const through = under && voidsToSky([...below, lv], (of) => chimneyOf(of, under), under, open);
   if (under && !through) row("open_to_sky", untold, "roof-open-to-sky-unresolved");
   const left = through?.roofed;
   if (open?.roofed || left)
@@ -518,6 +518,13 @@ function outlineUnderRoof(
         ...(left && through ? { voids: through.voids, under_voids_mm2: mm2(through.area) } : {}),
       },
       "roof-open-to-sky",
+    );
+  // A void that ends on nothing the plan draws as open: the roof stays over it.
+  if (through?.untold)
+    row(
+      "over_void",
+      { voids: through.untold.voids, area_mm2: mm2(through.untold.area) },
+      "roof-over-void-not-told-open",
     );
   // An area with no room that the roof is now open over is not one it covers.
   const unmarked = (open?.unmarked ?? []).filter(

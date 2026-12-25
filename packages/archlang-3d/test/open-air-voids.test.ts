@@ -21,7 +21,8 @@ function roofOf(source: string) {
   const said = mesh.assumptions.filter((a) => a.rule.startsWith("roof-open-to-sky"));
   const ring = mesh.assumptions.find((a) => a.rule === "roof-default-footprint")?.value;
   const noRoom = mesh.assumptions.filter((a) => a.rule === "roof-over-no-room").map((a) => a.value);
-  return { hit, area: Math.round(area), said, ring, noRoom };
+  const untold = mesh.assumptions.filter((a) => a.rule === "roof-over-void-not-told-open").map((a) => a.value);
+  return { hit, area: Math.round(area), said, ring, noRoom, untold };
 }
 
 /** A house 9 m square round a court 3 m square (2.8 m between its walls), `yard` what lies in the court. */
@@ -152,22 +153,136 @@ describe("the assumed roof over a void that ends on a courtyard (RM9.578)", () =
     expect(roofOf(plan(ground, full, top)).area).toBe(HOUSE);
   });
 
-  it("opens nothing for the step between two storeys' walls", () => {
-    // The storey below is 100 mm narrower: the void over its edge ends on the ground along a strip 100 mm wide.
+  /** A ground storey `w` mm wide under an upper one 9 m wide with a void over the upper one's east edge. */
+  const stepped = (w: number, ...site: string[]) => {
     const low = storey(
       1,
-      "wall id=a exterior thickness 300 { (0,0) (8900,0) (8900,9000) (0,9000) close }",
-      `room id=low at (0,0) size 8900x9000 label "Living" uses living`,
+      `wall id=a exterior thickness 300 { (0,0) (${w},0) (${w},9000) (0,9000) close }`,
+      `room id=low at (0,0) size ${w}x9000 label "Living" uses living`,
+      ...site,
     );
     const up = storey(
       2,
       out(2),
       `room id=up at (0,0) size 9000x9000 label "Bedroom" uses bedroom`,
-      well("edge", "(7000,3000)", "2150x3000"),
+      well("edge", "(6000,3000)", "2850x3000"),
     );
-    const { area, said } = roofOf(plan(low, up));
+    return roofOf(plan(low, up));
+  };
+  const lawn = "outdoor lawn id=lawn at (-3000,-3000) size 15000x15000";
+
+  it("opens nothing for the step between two storeys' walls, and says nothing of it", () => {
+    // The storey below is 100 mm narrower: past its wall the void is over a strip 250 mm wide.
+    for (const site of [[], [lawn]]) {
+      const { area, said, untold } = stepped(8600, ...site);
+      expect(area).toBe(HOUSE);
+      expect(said).toEqual([]);
+      expect(untold).toEqual([]);
+    }
+  });
+
+  it("keeps the roof over the ground beside a narrower storey where no surface is drawn there, and tells", () => {
+    // The storey below ends at x = 7150: 1700 mm of the void are past it.
+    const bare = stepped(7000);
+    expect(bare.area).toBe(HOUSE);
+    expect(bare.said).toEqual([]);
+    expect(bare.untold).toEqual([{ voids: ["edge"], area_mm2: 1700 * 3000 }]);
+    const drawn = stepped(7000, lawn);
+    expect(drawn.area).toBe(HOUSE - 1700 * 3000);
+    expect(drawn.hit(8000, 4500)).toBeUndefined();
+    expect(drawn.hit(6500, 4500)).toBeGreaterThan(5000);
+    expect(drawn.untold).toEqual([]);
+    expect(drawn.said).toMatchObject([{ value: { voids: ["edge"], under_voids_mm2: 1700 * 3000 } }]);
+  });
+
+  it("keeps the roof over a room two storeys high whose walls do not close", () => {
+    const low = storey(
+      1,
+      "wall id=a exterior thickness 300 { (0,0) (0,9000) (9000,9000) (9000,0) }",
+      `room id=liv at (0,0) size 9000x9000 label "Living" uses living`,
+    );
+    const up = storey(2, out(2), `room id=up at (0,0) size 9000x9000 label "Hall" uses living`, well("v"));
+    const { area, said, untold } = roofOf(plan(low, up));
     expect(area).toBe(HOUSE);
     expect(said).toEqual([]);
+    expect(untold).toEqual([]);
+  });
+
+  it("keeps the roof over a stair well that stands on an open ground storey", () => {
+    const core = (n: number, ...body: string[]) =>
+      storey(
+        n,
+        `wall id=w${n} exterior thickness 200 { (6000,6000) (9000,6000) (9000,9000) (6000,9000) close }`,
+        `room id=st${n} at (6000,6000) size 3000x3000 label "Store" uses storage`,
+        ...body,
+      );
+    const stair = "stair id=s at (2000,2000) size 1000x3000 dir up";
+    const hole = "void id=v at (2000,2000) size 1000x3000";
+    const upper = (n: number, ...body: string[]) =>
+      storey(n, out(n), `room id=up${n} at (0,0) size 9000x9000 label "Hall" uses living`, ...body);
+    for (const source of [
+      plan(core(1, stair), upper(2, hole)),
+      // Three storeys: the well of the upper flight is over the stair that climbs from the storey between.
+      plan(
+        core(1, stair),
+        upper(2, hole, "stair id=t at (4000,2000) size 1000x3000 dir up"),
+        upper(3, "void id=u at (4000,2000) size 1000x3000"),
+      ),
+      // And one well over the other, through the storey between.
+      plan(core(1, stair), upper(2, hole), upper(3, "void id=u at (2000,2000) size 1000x3000")),
+    ]) {
+      const { area, said, untold } = roofOf(source);
+      expect(area).toBe(HOUSE);
+      expect(said).toEqual([]);
+      expect(untold).toEqual([]);
+    }
+    // Without the stair the same void ends on nothing drawn: the roof stays, and that is told.
+    const bare = roofOf(plan(core(1), upper(2, hole)));
+    expect(bare.area).toBe(HOUSE);
+    expect(bare.untold).toEqual([{ voids: ["v"], area_mm2: 1000 * 3000 }]);
+  });
+
+  it("joins the cells of a polygon's void before it measures them", () => {
+    const notched = "void id=well polygon (3000,3000) (6000,3000) (6000,5500) (5500,5500) (5500,6000) (3000,6000)";
+    const { area, said } = roofOf(plan(round(1, paving), round(2, notched)));
+    // The court less the notch's 400 x 400 mm within the walls.
+    expect(area).toBe(HOUSE - (COURT - 400 * 400));
+    expect(said).toMatchObject([{ value: { voids: ["well"], under_voids_mm2: COURT - 400 * 400 } }]);
+  });
+
+  it("opens over a court 700 mm square, as on one storey", () => {
+    const small = (n: number, ...court: string[]) =>
+      storey(
+        n,
+        out(n),
+        `wall id=in${n} exterior thickness 200 { (4000,4000) (4900,4000) (4900,4900) (4000,4900) close }`,
+        `room id=r${n} polygon (0,0) (9000,0) (9000,4000) (4000,4000) (4000,4900) (9000,4900) (9000,9000) (0,9000) label "Living" uses living`,
+        `room id=e${n} at (4900,4000) size 4100x900 label "Study" uses office`,
+        ...court,
+      );
+    const pave = "outdoor paving id=yard at (4100,4100) size 700x700";
+    expect(roofOf(plan(small(1, pave))).hit(4450, 4450)).toBeUndefined();
+    const { hit, said } = roofOf(plan(small(1, pave), small(2, well("w", "(4000,4000)", "900x900"))));
+    expect(hit(4450, 4450)).toBeUndefined();
+    expect(said).toMatchObject([{ value: { voids: ["w"], under_voids_mm2: 700 * 700 } }]);
+  });
+
+  it("leaves the roof on the top storey's own walls where they stand inside the court below", () => {
+    // The upper ring of walls is 2 m square on centre lines, inside the 3 m court; the void goes to those lines.
+    const up = storey(
+      2,
+      out(2),
+      "wall id=in2 exterior thickness 200 { (3500,3500) (5500,3500) (5500,5500) (3500,5500) close }",
+      `room id=r2 polygon (0,0) (9000,0) (9000,3500) (3500,3500) (3500,5500) (9000,5500) (9000,9000) (0,9000) label "Hall" uses living`,
+      `room id=e2 at (5500,3500) size 3500x2000 label "Study" uses office`,
+      well("well", "(3500,3500)", "2000x2000"),
+    );
+    const { hit } = roofOf(plan(round(1, paving), up));
+    expect(hit(4500, 4500)).toBeUndefined();
+    // Over the wall's whole thickness, the half inside its centre line too.
+    expect(hit(3550, 4500)).toBeGreaterThan(5000);
+    expect(hit(3450, 4500)).toBeGreaterThan(5000);
+    expect(hit(3650, 4500)).toBeUndefined();
   });
 
   it("leaves the roof as it was where the plan writes one", () => {
@@ -201,6 +316,7 @@ describe("the drawings of a plan with a void over a court (RM9.578)", () => {
     expect(Math.round(area / 1e6)).toBe(HOUSE - COURT);
   });
   it("show no roof across the court in a section through it", () => {
+    /** The stretches (mm along x) of the roof that the line y = 4500 cuts, and the section drawn there. */
     const cut = (...court: string[]) => {
       const source = plan(round(1, paving), round(2, ...court)).replace(
         /\n}$/,
@@ -208,10 +324,31 @@ describe("the drawings of a plan with a void over a court (RM9.578)", () => {
       );
       const r = drawView(source, { kind: "section", at: "A" });
       if (!r.ok) throw new Error(r.refusal.message);
-      return r.svg;
+      const roofs = collectMesh(sceneOf(source)).solids.filter((s) => s.kind === "roof");
+      // A slab with the court cut out of it has the court's ring as a hole: the cut goes in and out of it in turn.
+      const spans = roofs.flatMap((s) => {
+        const xs = s.rings
+          .flatMap((ring) =>
+            ring.flatMap((a, i) => {
+              const b = ring[(i + 1) % ring.length] as (typeof ring)[number];
+              return a[1] < 4.5e6 !== b[1] < 4.5e6
+                ? [(a[0] + ((b[0] - a[0]) * (4.5e6 - a[1])) / (b[1] - a[1])) / 1000]
+                : [];
+            }),
+          )
+          .sort((p, q) => p - q);
+        return xs.flatMap((x, i) => (i % 2 ? [] : [[x, xs[i + 1] as number]]));
+      });
+      // The roof's cut faces are the hatched rectangles at its height on the sheet: one per stretch.
+      return { spans: spans.sort((p, q) => (p[0] as number) - (q[0] as number)), svg: r.svg };
     };
-    // With the hall's floor in place of the void, the roof is cut from wall to wall.
-    expect(cut(well())).not.toBe(cut(hall));
+    const open = cut(well());
+    const closed = cut(hall);
+    // Between the faces of the court's walls (3100 to 5900) no roof is cut; the inner ring's own roof ends there.
+    expect(open.spans.some(([a, b]) => (a as number) < 5900 && (b as number) > 3100)).toBe(false);
+    expect(open.spans.length).toBeGreaterThan(0);
+    expect(closed.spans.some(([a, b]) => (a as number) <= 3100 && (b as number) >= 5900)).toBe(true);
+    expect(open.svg).not.toBe(closed.svg);
   });
 });
 

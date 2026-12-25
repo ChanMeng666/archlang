@@ -150,10 +150,15 @@ An `outdoor balcony` opens nothing, nor does a surface that lies under at least 
 draws no room, under at least half of its outline: that is the plot's ground. The `outdoor` surfaces read are those
 drawn on the top storey, and a `void` of the top storey is followed down: a courtyard that goes up through two storeys
 and is drawn on the lower one is open where the upper storey writes a `void` over it, and keeps its roof without one.
-Storey by storey, the void ends indoors over a room or whatever else that storey's roof would cover by the rules above,
-and the roof stays whole there (a hall two storeys high); it goes on down through a `void` of that storey; over anything
-else (a courtyard, a terrace, the ground beside a narrower storey) the roof is open, over that part of the void alone.
-A part under 400 mm wide on average opens nothing. A yard behind walls as high as the house with no `outdoor` surface in it keeps the roof: draw one. An area
+Storey by storey, a part of the void over a stair that climbs from that storey ends indoors (a stair well); over a
+`void` of that storey it goes on down; over a room, or whatever else that storey's roof would cover by the rules above,
+it ends indoors and the roof stays whole there (a hall two storeys high). The roof is open over what is open for
+certain, and nothing else: a courtyard those rules open on that storey, or, outside that storey's walls, an `outdoor` surface drawn on it
+(a terrace, the ground). Over nothing drawn the void goes on down beside the storey; what ends on a room that way, or
+on nothing at all, keeps its roof, and `assumptions` says so (`roof-over-void-not-told-open`): draw the `outdoor`
+surface it is over. The parts are joined first, and what is then under 400 mm across opens nothing. The
+top storey's walls that carry the roof keep it over their whole thickness.
+A yard behind walls as high as the house with no `outdoor` surface in it keeps the roof: draw one. An area
 under 400 mm wide on average that no surface marks keeps it too. A garage or a carport with no `room` whose walls are
 lower than the house is taken for a yard and has no roof: write a `room` in it. `assumptions` lists what is open
 (`roof-open-to-sky`, with the `voids` it is open over and `under_voids_mm2`), what is roofed though the plan names no room there (`roof-over-no-room`, from 1 m², on a storey
