@@ -21,7 +21,7 @@ const API: CompilerApi = { compile, describe, lint };
 const DIGESTS: [string, string][] = [
   // PS4.4: every row whose plan resolves re-measured once for the new totals key (gross internal area); see test/byte-identity-baseline.ts.
   ["ring", "f9511d53104e4783997f4e03db2e2f9c6800d329444a4cfe4db4697f7d407109"], // net room stamps and basis note (was b0e71529); PS2.29: message text only, same code, same span
-  ["open", "95bc7ec52d5f6995e860a4b31542a9cd5df5d76a60b89338378d818306d6e4f5"], // net room stamps and basis note (was 1f3887ca); H1: lint() gains W_EXTERIOR_RING_OPEN, true of this plan (an L on two of the room's four sides closes nothing); take that one diagnostic out and the digest is the old b084b3a9…; SVG, describe() and compile().diagnostics did not move. PS2.29: message text only, same code, same span
+  ["open", "a7c4f03e63ea4bbac0fe1eae8063f817673a34f95b74978597d010bed05bba09"], // RM9.510: a free wall end stops on its last point (was 95bc7ec5). net room stamps and basis note (was 1f3887ca); H1: lint() gains W_EXTERIOR_RING_OPEN, true of this plan (an L on two of the room's four sides closes nothing); take that one diagnostic out and the digest is the old b084b3a9…; SVG, describe() and compile().diagnostics did not move. PS2.29: message text only, same code, same span
   ["derived", "a71971af60f942c362a99e5e4f9d1b72215023aa8a94774a804a5f7b0d30ecf3"], // net room stamps and basis note (was 0e9ba98a); PS2.29: message text only, same code, same span
   ["frames", "9f94f33a0c92def567773ba6f9457662b40fe8e9b2815c709fe9057a3f8f7ad7"], // net room stamps and basis note (was fa90e924); PS2.29: message text only, same code, same span
   // A slanted polygon's datum refusal now reads "rectangular or rectilinear": message text only. With the old

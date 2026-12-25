@@ -76,9 +76,9 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/classroom-block.arch",
     // RM9.536: no line across a doorway; extents and view (was 3f4240d6) — DXF
-    "711a467c59f292f84a23ff9fdb625c9ce7c030516d151d8896afb2800566d6f8",
+    "67734dfa9068820a05efa13f81f5965be59f91c324cc6489aade69350de54193", // RM9.510: a free wall end stops on its last point (was 711a467c).
     // RM9.535: no box round a doorway, page at most 14,400 pt (was d14627e5) — PDF
-    "d0171c4a92f55fa314a82fc4088187b4fd3e6d69fd6cd46b237851d211e7015f",
+    "e402d45757e8e6f3f4a80c335e4b48c571924ffbb693c230e88f5a949aac4ea4", // RM9.510: a free wall end stops on its last point (was d0171c4a).
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was de258ee2)
   [
@@ -163,9 +163,9 @@ const BASELINE: [string, string, string][] = [
     "examples/hexagon-pavilion.arch",
     // RM9.536: no line across a doorway; extents and view (was 62e33d1d) — DXF
     // RM9.520 moves the block of a cased opening on an arc 1.7 mm onto it (was 2c06b5cf) — DXF
-    "9f4aa5a8ceb9fd7b5d073adc6fbbec9a2daf1fd5fd467fb52c567150d4851a17", // RM9.367: remove duplicate φ6000 (was 114a888c)
+    "5329f64103e020a2845acdc0fa15283e13e14753643061158da1a560d50daa9c", // RM9.510: a free wall end stops on its last point (was 9f4aa5a8). RM9.367: remove duplicate φ6000 (was 114a888c)
     // RM9.535: no box round a doorway, page at most 14,400 pt (was eb81ceac) — PDF
-    "c93804d64fffbd6b17883a447555f26cff9d6675b6a53a7def2edb00caebe441", // RM9.367: remove duplicate φ6000 (was f04f6e01)
+    "e2b80d27c6e7c3679390ef2650c4c9252c3134e52fa5a0ca22c001f9ac010870", // RM9.510: a free wall end stops on its last point (was c93804d6). RM9.367: remove duplicate φ6000 (was f04f6e01)
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was d46dd867)
   [
@@ -283,10 +283,10 @@ const BASELINE: [string, string, string][] = [
     "examples/remodel.arch",
     // RM9.299: fridge redrawn (was cf7d1b1c) — DXF
     // RM9.536: no line across a doorway; extents and view (was 9bc9c03d) — DXF
-    "a30439574bcdf6c4a2b52deef058e921ad5addd5fbc03246fa62fa2aeadaac79",
+    "ef9fcc9742d5dfba6a6324d2aeafd6e780f602cbb8a9e239f251eeaa46fe1d02", // RM9.510: a free wall end stops on its last point (was a3043957).
     // RM9.299: fridge redrawn (was aedd1418) — PDF
     // RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was e8cf7d1f) — PDF
-    "3e0798cca5758b657a753f6e1de0d22a40551b754ca9d02846d24a4bea522ba4",
+    "2e67f13a196a0c29a44586086c10d61d446849c85c68e7814a6e5d3d4a482a5e", // RM9.510: a free wall end stops on its last point (was 3e0798cc).
   ],
   [
     "examples/sheet-notes.arch",
@@ -498,8 +498,8 @@ const BASELINE: [string, string, string][] = [
   [
     "inline:attic-partition-void",
     // RM9.536: extents and view (was 99393791) — DXF
-    "b6b4b62e94ed605b565ab93266f0722d93ec60a0226321ce412ca95a7095bcc9",
-    "be0d8beb505667811373c23538667e25b07b658a53e405b354badf25838c9c34",
+    "96ecbf60298b45b8bfb0ffcb40598ec043cffc793c918a309a1326d768978bb0", // RM9.510: a free wall end stops on its last point (was b6b4b62e).
+    "7dec04d89373ff8fb16bfd4c723181fda98c8d560d6e9d692205e9a47f04bc95", // RM9.510: a free wall end stops on its last point (was be0d8beb).
   ],
   [
     "inline:attic-partly-covered",
@@ -675,7 +675,7 @@ const worldOf = (name: string) => {
  * Every row's PDF pages without their compression (`pdfContent`), in table order: one digest for all, so a row
  * above that moves for its content moves this one too. Measured on the tree whose rows are above (RM9.384).
  */
-const PDF_CONTENT = "c09a6b3c5b32658aaf959fdee53ed25aed88a16c014273be3fae56b0e31339d0";
+const PDF_CONTENT = "60f9ef1c73aff099d882e29b2d689cea9d75be0e2af3b92d60e79a73b12ac58a"; // RM9.510: a free wall end stops on its last point (was c09a6b3c).
 
 /** The optional `pdfkit` probe, once at collection time (see `test/roof.test.ts`). */
 async function hasPdfkit(): Promise<boolean> {

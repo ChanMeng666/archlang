@@ -38,7 +38,7 @@ const BASELINE: [string, string][] = [
   ["4c7d5b3bfb82349922fba1699634325cffdb7ceddc2ad7ea1e7f25dc051a1dd8", "examples/attached.arch"],
   // RM9.299: fridge redrawn (was d55a9804)
   ["3bc4d089f640c9af0030c064a941ec43b4e02bdf0056729f2abbbcfae2db1ee5", "examples/bungalow.arch"],
-  ["af666d9a6282dbb7f196b23b962aa6e45387462c6fb12e7e8518d275028ea7a1", "examples/classroom-block.arch"],
+  ["756dbdda42bb1a2b353aa2637bc823aa4a04ee40fce8aeb91cf8d4034a953897", "examples/classroom-block.arch"], // RM9.510: a free wall end stops on its last point (was af666d9a).
   ["d53c7a97b58433df7c0a848a8c35ec285e47797e34fa2d1c54556c8410a7318a", "examples/clinic.arch"],
   // RM9.299: fridge redrawn (was 743258ab)
   ["ad9ff1e82362cd6ef3106dab1e01ca26081aaaa5e8e344ccd4cdc54f1ece9d38", "examples/corner-cafe.arch"],
@@ -50,7 +50,7 @@ const BASELINE: [string, string][] = [
   ["c11b3475bfd2b0d34daf271002cad478b3c23fad42082046e8104a3f28170cdd", "examples/garden-house.arch"], // RM9.299: dryer, fridge redrawn (was 55ed73fe). RM9.299: the bicycle redrawn (was 8b57eed1)
   // RM9.299: fridge redrawn (was 8ba6c517)
   ["2da983eaf3a44d8603463930c0f706e259c034c22ef98adfab8d7f82c4f4e569", "examples/garden-loft.arch"], // RM9.438: example source edited (was d7d7c74e)
-  ["fa96dd177744591653fcdc80b59cc136f54e3ac0853dbdd89ad37448902f7498", "examples/hexagon-pavilion.arch"], // RM9.367: remove duplicate φ6000 (was 9eddcbdd)
+  ["9f21d313627f17cc051e71da7db1590f339e71d94d2094a9293dc4f81eb84e40", "examples/hexagon-pavilion.arch"], // RM9.510: a free wall end stops on its last point (was fa96dd17). RM9.367: remove duplicate φ6000 (was 9eddcbdd)
   // RM9.299: dishwasher, dryer, fridge redrawn (was aa47d59c)
   ["f9122914de842ff1fb19b568c2a0c004b0382623f84290a83b0abd3cf5c38e2d", "examples/hillside-villa.arch"],
   ["a904a0c59a28698c81228b3da7a617202f0130b14b47840781ccea9f1e59c42d", "examples/imports.arch"],
@@ -71,7 +71,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was e1686eb4)
   ["07433e1de36460db4121fbed9d0014016ad34e4e2b6fa360207e7877d0b0345c", "examples/relational.arch"],
   // RM9.299: fridge redrawn (was 696f35c5)
-  ["ded23787ec5a858dd306e72ff16e2505d4186f47cb41e51902f35ca6e4f3b117", "examples/remodel.arch"],
+  ["515d6fc63dd7c9e1f0a593b7189f7618ac7c4910aa098446bcb00e50cee47dbf", "examples/remodel.arch"], // RM9.510: a free wall end stops on its last point (was ded23787).
   ["ac6247943c12eea8b6518f7026192208fd44fe5ba029dec6bfca17aec0daa949", "examples/sheet-notes.arch"],
   // RM9.299: fridge redrawn (was d068b5c2)
   ["897b25c22b571cde08e5f8cac320d50b3ee43b853e76956a6bc85f99bd672091", "examples/studio.arch"],
@@ -112,7 +112,7 @@ const BASELINE: [string, string][] = [
   ["fa868998760fd058ce4a6c8219f0b945218b440a497563aeec0b59412a45919a", "inline:collar-edge-snap"],
   ["1bdb9ebccc1074f7e43d39888c21ca81c886a3801731621cd920b58d35e64f2c", "inline:attic-before"],
   ["3307df75cb949c4904814c7655b6451e230746418081e0250f24a4cd87f87a1e", "inline:attic-flat-2000"],
-  ["0198e778c5233e38f017b84942a0489501d48165aefb49bec560f41c4c4265fe", "inline:attic-partition-void"],
+  ["73e24a47bc417f9428c438179e2034e29903b65a83eff779374ba81c983777fa", "inline:attic-partition-void"], // RM9.510: a free wall end stops on its last point (was 0198e778).
   ["0eacb329728b9001ed1d3726bf3087fc4edbd1e83805d81bf27eccd0518c4c9b", "inline:attic-partly-covered"],
   ["567e576aa245e8d46edff5edce0abbf72c45ed2a825379a8b7fcd071f69cb744", "inline:woflv-no-use"],
   ["61ac5774d8008bfca6e3dfbc4c30ae1f505f17a1c54f1bfd38f72603379badf3", "inline:woflv-storage"],

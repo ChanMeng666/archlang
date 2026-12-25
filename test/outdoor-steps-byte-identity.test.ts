@@ -69,7 +69,7 @@ const BASELINE: [digest: string, row: string][] = [
   ["4c4b7093f6ec6d185dec080d2f8f57cde2ef054697814f4cd9f635f09fc87736", "examples/showcase/kit-of-parts.arch"],
   ["4c4b7093f6ec6d185dec080d2f8f57cde2ef054697814f4cd9f635f09fc87736", "examples/showcase/kit-of-parts.inline.arch"],
   ["fea2963c3ded2b7ab068626ecc150591d444a7eec93fd1f2e1b651baf04fcad7", "examples/showcase/library-pavilion.arch"],
-  ["848a7c7dd640740fda8d7ae029e2ccb2a199f2650e6c4f439c3288100c05a102", "examples/showcase/renovation.arch"],
+  ["5f3ab43734cfbcd1019c5ce7f77741f983211e21434dfb8948952f28f30653f9", "examples/showcase/renovation.arch"], // RM9.510: a free wall end stops on its last point (was 848a7c7d).
   ["662f32808d4200ddbb586ef41000f848ac6f3cb9bd060b765cd10ba4d70757cd", "examples/showcase/riverside-house.arch"],
   ["6d6e8c88416ff75f146421f2038a756892bc39b0ce6e06ebb8a511a144b6d94e", "examples/showcase/row-houses.arch"], // RM1.3e: the garden doors of h2, h3 and h4 open onto fenced-in patios, so are no entrances (was 16d6229c).
   ["31fdd59ab04ca85d828cca8c71577ac843d08fd4696ee55486890d7b75eb9134", "test/fixtures/sheet-text/sheet-text.arch"],

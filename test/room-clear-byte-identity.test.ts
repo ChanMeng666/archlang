@@ -58,7 +58,7 @@ const BASELINE: [string, string][] = [
   ["c0bdfd44f38d7d7f4ddc73217c274baf9add50d709163d007293a0c8d1c450ef", "examples/aquarium.arch"],
   ["61453cfb22c926e96be4b7810757fc84c87906c5e27f31d3384bfac9d065d738", "examples/attached.arch"],
   ["a48ad8ecf5e345a35e613c2d8797be75e41b6394082798971e430c652a340d55", "examples/bungalow.arch"],
-  ["54be1951a3d445ca3c05273ed7a06d183eabdf6df0d21c60c6f9a9d0a12e6c2a", "examples/classroom-block.arch"],
+  ["24ac0c07026790d90d6aca76ee50281fec996aff927aeb78f396d1a134a614f1", "examples/classroom-block.arch"], // RM9.510: a free wall end stops on its last point (was 54be1951).
   ["3db2dea65bda86bc6ad51751fa9ad1fc5b0f973e9e4dc1587b546521daa12a25", "examples/clinic.arch"],
   ["69a30ac40c9fc39216e08dca272ef8cc7397fb23511d42f2ed44608ff929cb29", "examples/corner-cafe.arch"],
   ["4491d9019a06e9ffcf42022543a7edfaf44350da122c4661932a0bd42ec151a7", "examples/courtyard-family.arch"],
@@ -67,7 +67,7 @@ const BASELINE: [string, string][] = [
   ["8007135ce66ef6a74ec34a2481f3c7c36f90a3c9bc4715b2aa468babfd1f990f", "examples/gallery-l.arch"],
   ["46784456d4d4e3a769fbba7c3a4d7376c28fe8ac1676a6d7109301f8380a43ac", "examples/garden-house.arch"],
   ["3357d9101f989a1c0b7fb1a4c1cf3662d8ed0fe5fdbfc9942111a59b6f0ec7e4", "examples/garden-loft.arch"],
-  ["c2b47af3afd6ec5b7bd63b797d1267341ff6a5a6835e36590b2420589d37775f", "examples/hexagon-pavilion.arch"],
+  ["47bb9293ae0116016333eeeb225cfb2edb389492615d55d12a54133159d2ece6", "examples/hexagon-pavilion.arch"], // RM9.510: a free wall end stops on its last point (was c2b47af3).
   ["76523b52067042da5ac9820781ee2491076a41168333b22e023d24a9a8191d83", "examples/hillside-villa.arch"],
   ["ed45afe8bd1db7f96b216b3cb7fd17808b5b8b6b9d8b10ba4f09c7a813a67eb0", "examples/imports.arch"],
   ["798087cc23747a969fc35588153ade38256c1ada74559ba7ccc88bc0f35ec4c6", "examples/knob-flat.arch"],
@@ -81,7 +81,7 @@ const BASELINE: [string, string][] = [
   ["3d44b91a1566f29b54a76cea3e2661add995236ca1f9258b46ee641e2de5ef4a", "examples/parametric.arch"],
   ["1da934fb8a7d1ac7a28732ce99131be6344f84f9661822d622320d55d324d538", "examples/practice-office.arch"],
   ["396ec7f7f10ba901d0067f7f384c4c0fd2bc24d2fdf64a16540efe6f4d3d2a56", "examples/relational.arch"],
-  ["1fc2287ec1bfb1d1e14c0bba5dce7eb1d5ed5f03c190b55c29faf2779a9567f4", "examples/remodel.arch"],
+  ["58167e7acc67216b3ec5ffabffe16c5ffa18e540bf089dd62830ca897e156347", "examples/remodel.arch"], // RM9.510: a free wall end stops on its last point (was 1fc2287e).
   ["8af64c4400fc586513cb8babde8b91c16685a86fa770f533c80f35d818427081", "examples/sheet-notes.arch"],
   ["75fcfa2d40aa4d0bd71cb0f3c26c82dbbae243e00a8b35d406251cddbf45a96d", "examples/studio.arch"],
   ["d884d4d100f2ac17d12c1330caef213da76cb598c008f536eb3da5d7ae518638", "examples/terrace-row.arch"],

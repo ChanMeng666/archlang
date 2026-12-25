@@ -50,7 +50,7 @@ const BASELINE: [string, string][] = [
   ["examples/attached.arch", "d337c30863b6fa49153709bd8040af20ae9c909454d99f27a3466440d57c505d"],
   // RM9.299: fridge redrawn (was 53c2ffed)
   ["examples/bungalow.arch", "c83dd3aea8038ce0123b32b3c8636ca5d793b426e7d944375b810524881d0643"],
-  ["examples/classroom-block.arch", "99d88f74540cba67bbc81b2a83c1583ea776eddfc8fdf94ef695ffbe836d536c"],
+  ["examples/classroom-block.arch", "723a017f52b36dc7133e5cb7ae1ef619d39e219467a038197a67db0d76f12d1b"], // RM9.510: a free wall end stops on its last point (was 99d88f74).
   ["examples/clinic.arch", "f1544fcb815d57b85c8f9d3152404b636cf60bc0787e703d5b4eb1b2f724496e"],
   // RM9.299: fridge redrawn (was d740f0f9)
   ["examples/corner-cafe.arch", "c13be8a595eb01189d90b109d6886256e77087972108b02c8de367f5fe0139ae"],
@@ -66,7 +66,7 @@ const BASELINE: [string, string][] = [
   ["examples/garden-house.arch", "d2e64d738d6b768b9ffe27dd4ae6546ee1753bc4d97cac71137541683c00f68c"],
   // RM9.299: fridge redrawn (was 0e156cc7)
   ["examples/garden-loft.arch", "c3ad3303c3e595f613cc868cfb076628a6511b636c2255375db7ce16deb85965"], // RM9.438: example source edited (was 30e7c6fd)
-  ["examples/hexagon-pavilion.arch", "4e8e51f9b0f7436a320f7ae8701829c73c886625ab37c942235eda2cdeb9c3c2"], // RM9.367: remove duplicate φ6000 (was 5e14cae9)
+  ["examples/hexagon-pavilion.arch", "1fdf74a2451d95d008df27cd6900fe6ca529c98452929c5c6e3670bb4f775f14"], // RM9.510: a free wall end stops on its last point (was 4e8e51f9). RM9.367: remove duplicate φ6000 (was 5e14cae9)
   // RM9.299: dishwasher, dryer, fridge redrawn (was bc081e81)
   ["examples/hillside-villa.arch", "96602d892eb43b05ede4aae195ed151e02c53d60a301d1f572d64884157ac6c4"],
   ["examples/imports.arch", "bd045b4503d79af0349bec0876a4daba760c16995ae7cb24008f4381079c3fa9"],
@@ -89,7 +89,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was 10e13b28)
   ["examples/relational.arch", "f6dc90078ef71c8d069b5730bd012e18ea23f5f7ba09e368c7fe5557e28dbf19"],
   // RM9.299: fridge redrawn (was 793b3090)
-  ["examples/remodel.arch", "c040566daf93de50857536ae225c364cf39db157fca1bb2e719474967349f2d7"],
+  ["examples/remodel.arch", "2556cbb3f02f0f3a522457e8c6d3fac603c2320d4d28f883ed805758d0049aa2"], // RM9.510: a free wall end stops on its last point (was c040566d).
   ["examples/sheet-notes.arch", "4b57206ddc28314545753b20e4a1b560f48de9d4d613d29a90de924b66b34f7f"],
   // RM9.299: dishwasher, fridge redrawn (was fa34161f)
   ["examples/showcase/cafe-bakery.arch", "86c46b0f9a0f6a659dac7e18c7c0e874cedb527107fcfe364f1431d8f7a48c60"], // RM9.438: example source edited (was 15eb6948)
@@ -152,7 +152,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was ab9bf8a5)
   ["examples/showcase/library-pavilion.arch", "fea2963c3ded2b7ab068626ecc150591d444a7eec93fd1f2e1b651baf04fcad7"],
   // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was df63aca9)
-  ["examples/showcase/renovation.arch", "848a7c7dd640740fda8d7ae029e2ccb2a199f2650e6c4f439c3288100c05a102"], // RM9.438: example source edited (was bb22ad57)
+  ["examples/showcase/renovation.arch", "5f3ab43734cfbcd1019c5ce7f77741f983211e21434dfb8948952f28f30653f9"], // RM9.510: a free wall end stops on its last point (was 848a7c7d). RM9.438: example source edited (was bb22ad57)
   // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 27899b44)
   ["examples/showcase/riverside-house.arch", "662f32808d4200ddbb586ef41000f848ac6f3cb9bd060b765cd10ba4d70757cd"],
   // RM9.299: fridge redrawn (was 6294fee6)
@@ -210,35 +210,35 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/star30.arch", "e7e9ea55219ba15cfdf493c37e53ad1020ca1cfb24e390be276d7b4b18c39447"],
   // RM9.299: fridge redrawn (was 770d2088)
   ["test/fixtures/storeys-eaves-overflow.arch", "3302ed7123b0bd6d87fbc8b4bafe2c75f84bc0a0483dbd7bb9514141fa6d5cac"], // RM9.438: lint gains W_FURN_CLEARANCE (was 9cf9db2b)
-  ["test/fixtures/wall-closure/annex-garage.arch", "5654674bdec5df43b945cb89c0bfdd99b6dc6e64ee235ad976927d53c0ee9a5e"],
-  ["test/fixtures/wall-closure/annex-porch.arch", "667548115b384b2a44b4e1358f175cadb0d34068c90e63de22f5e5bea9add30d"],
+  ["test/fixtures/wall-closure/annex-garage.arch", "ad76e15cc248b47777351bb675d1637b8bd611f5e0802c33935334601ecf4ce0"], // RM9.510: a free wall end stops on its last point (was 5654674b).
+  ["test/fixtures/wall-closure/annex-porch.arch", "cd0f0231c0746124426e53e1bdd50590b0934ac093b2c1a14a9031f6cf937c7b"], // RM9.510: a free wall end stops on its last point (was 66754811).
   [
     "test/fixtures/wall-closure/not-boundary-wall.arch",
-    "af70c2f171a8e8f7b8b1f3f3b2cf3ccaafc18c7461a6b839891cdef397a95d53",
+    "d611b26efc2c30ddb1b29f34d566a1228714ec3067e2f2bf9e4c06ff79c6dfe8", // RM9.510: a free wall end stops on its last point (was af70c2f1).
   ],
   ["test/fixtures/wall-closure/not-fence.arch", "692d41643167f965d0a9a9c755a23e49c12f2565e07a5992c4e0bb6ae686cc90"],
   [
     "test/fixtures/wall-closure/not-free-standing.arch",
-    "b70325de47ac21807e11a59169cc72d5763337e47aa628ee136e2d21f1d85a58",
+    "0cc55f12436c1ff413c90f0923b43217741d890eabae5e735a95569b1994d38b", // RM9.510: a free wall end stops on its last point (was b70325de).
   ],
   [
     "test/fixtures/wall-closure/not-garden-wall.arch",
-    "ca3f8787dce1efca5f6ace3fdaec1b5f39e3194bf7b7d2bbc75b9c9a423436f3",
+    "a6ca3f65350da554c676db1168eb7ccaaea7512c06491b34bdec52161c04fb4f", // RM9.510: a free wall end stops on its last point (was ca3f8787).
   ],
-  ["test/fixtures/wall-closure/not-parapet.arch", "09a267a128412824d927d6bb7ed4da4077a5bdfc83e4780314754f08dede1b6e"],
+  ["test/fixtures/wall-closure/not-parapet.arch", "8a7c38a48110553e9674df9c7f71a7f12cb5ff87aea008887e82d40f85616cf1"], // RM9.510: a free wall end stops on its last point (was 09a267a1).
   [
     "test/fixtures/wall-closure/not-roof-terrace.arch",
-    "1e494d56415368ae52a4ee6a5620d6d29671a79484803feafe692f35450047de",
+    "a9c4902a5d81adc659ed8baebfd5aa9a291fcfa6eb777546c6979a1ff57ecb4b", // RM9.510: a free wall end stops on its last point (was 1e494d56).
   ],
-  ["test/fixtures/wall-closure/open-ring.arch", "374e2a82ba103c693877d8a07105888032a228901993004b01709efa65764785"],
+  ["test/fixtures/wall-closure/open-ring.arch", "ffa91fb75cd56f030b160cee54a9921b01a06b6bfbde49a30d0517dd85255ac3"], // RM9.510: a free wall end stops on its last point (was 374e2a82).
   ["test/fixtures/window-kinds/window-kinds.arch", "3aed9e3916d60de103a6f4f9ff67640683ae4538d674b5ee05e84545ab6c8547"],
   ["test/fixtures/zones-levels.arch", "21c4b504af358718519aea5578a13c3a441ea218c01732f688c8cafff5059d1c"],
   ["test/fixtures/zones-wings.arch", "765e742eb1654f83f553e480944b676eca5a4ca9e758d683bdeb68deb125a2ed"],
   ["test/stair-facts-fixtures/haus_winders.arch", "472f0effb30f589c2efaabf951ceecdedaec3ed734cd3abf67e9ab3216eea816"], // RM9.568: a stair drawn `up` on its last stop is reported, so lint gains W_STAIR_DIR_MISMATCH (was c3d281ef)
   ["inline:retaining-words-as-names", "6932234f59c0307335266330d1ea907517ed4e576637793c16393b0bf283f77c"],
-  ["inline:retaining-other-head-clauses", "f75455e2e91674a16b11f41051f3e8d98c3bcb8e00c2296c8c10ae99f52491c6"],
+  ["inline:retaining-other-head-clauses", "3c38f9dde692423f3403b7d6b34937e0e384972151ea943410751755c85132bf"], // RM9.510: a free wall end stops on its last point (was f75455e2).
   ["inline:retaining-pairwise-walls", "743490bde0ac12c2683b5e691e8628f3d6ec4d3df5b019ab8ba6214edbf3fe1c"],
-  ["inline:retaining-mirrored-component", "d51ca0acf3bdda76d06bf1f9d638ba1a3ad75bb89b227cabb3197e2d304788fe"],
+  ["inline:retaining-mirrored-component", "e84573a29ff50c829cf73e0d38fcd6387a96d97dad2fa49b884732dbb0ab70db"], // RM9.510: a free wall end stops on its last point (was d51ca0ac).
   [
     "table:helpers/rectilinear-rooms-law#INLINE_ROWS[inline:issue-hybrid]",
     "003aa83ad23fc80edd1db9fe108ec57de155a9c5a11d1175db0ee804ea805d06",
@@ -488,7 +488,7 @@ const BASELINE: [string, string][] = [
   ["table:open-crossing-plans#UNMOVED[0][1]", "b4146a0753f030f52e974f8c924bbfe97d0a240cfae30e35ed54bde4fa4740f0"],
   ["table:open-crossing-plans#UNMOVED[1][1]", "a1572b7c7860fbe4c2d9dfca3bbd95f2b84f63a4df2f0a222a09cd8ad2d95f55"],
   ["table:open-crossing-plans#UNMOVED[2][1]", "04f029b76c8cfbe4731351ec2d986f4525a11a2965fe7b9ea7e079563a29b02c"],
-  ["table:open-crossing-plans#UNMOVED[3][1]", "deed2d8862b30ff80f75b74cf66901f659377251058317b46f064d3ec9093e1f"],
+  ["table:open-crossing-plans#UNMOVED[3][1]", "8ea80b1fa83ee88266148aca60b5f57b3264caa2215015dcbe76d7778784e4bd"], // RM9.510: a free wall end stops on its last point (was deed2d88).
   ["table:open-crossing-plans#UNMOVED[4][1]", "1522a3c674d6436bedcca41577b3c66c188792fe10b5e662d842365f5d0f61ec"],
   ["table:open-crossing-plans#UNMOVED[5][1]", "c968edb7aac1cb22e85396cd67730c370229e751974206279c65b49573aa06e1"],
   ["table:open-crossing-plans#UNMOVED[6][1]", "ed94d0de80c982e7bba8e308609ba01c6731031f68f1559a1a304c07d73322f2"],
@@ -588,7 +588,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:segment-select-plans#SEGMENT_SELECT_PLANS[1][1]",
-    "95bc7ec52d5f6995e860a4b31542a9cd5df5d76a60b89338378d818306d6e4f5",
+    "a7c4f03e63ea4bbac0fe1eae8063f817673a34f95b74978597d010bed05bba09", // RM9.510: a free wall end stops on its last point (was 95bc7ec5).
   ],
   [
     "table:segment-select-plans#SEGMENT_SELECT_PLANS[2][1]",
@@ -616,19 +616,19 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-the-word-as-a-name]",
-    "e281fe670e21173f4800e7c2f8305faaa5f22f78fa57d57bc2c0e6634c84ad1d",
+    "1a042c8891a097eb609b4f0a31b8a8ea04adee12eb5229939e95e11ea2de8368", // RM9.510: a free wall end stops on its last point (was e281fe67).
   ],
   [
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-a-room-named-axis]",
-    "6683b15ddf327a6b87f756c3cfd78aa956238b5ccd1334fbb6bd2a09ee15aa5d",
+    "6e9db05e6e0430cdc3f7c5fbe45f09a38af95abfe0a8b46a050045f2cb387c44", // RM9.510: a free wall end stops on its last point (was 6683b15d).
   ],
   [
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-at-axis-the-binding]",
-    "37a680123c7ea03942d990e10ea8c0ebb339b7a403d8e12193633b58bf725566",
+    "872010a2bbe018e919240a9dc23bac74fdd18cdfc1e69f62b521c7e57cd2e06c", // RM9.510: a free wall end stops on its last point (was 37a68012).
   ],
   [
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-at-axis-the-datum]",
-    "75cbbbc1436ac3118237fddee426f4e8b6033a79e3c138362860c3d9ac0c4008",
+    "ae5cebc5fac910542e2a314e48aac95bc6756996685d3ecf69f15bb2133a53b7", // RM9.510: a free wall end stops on its last point (was 75cbbbc1).
   ],
   [
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-at-axis-unknown]",
@@ -636,7 +636,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-keep-on-a-wall]",
-    "49e43a79241a523443875421b5c9dd88c2c8b41868a4ae0cb7ec68f75157c0d3",
+    "18c2a606c264d811fb6bbee321a789f5ca8843f798092128441ca8b1c4c0a8d0", // RM9.510: a free wall end stops on its last point (was 49e43a79).
   ],
   [
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-keep-a-column-aligned]",
@@ -656,15 +656,15 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-two-storeys]",
-    "113f7ed9d6ab254f925252060ab5586ceca468c032e158149061a8120af5c0c0",
+    "7710d212c9c09de71dc36b18597e20417901736515ba7a4865f4fa71d50af8db", // RM9.510: a free wall end stops on its last point (was 113f7ed9).
   ],
   [
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-two-storeys-one-value]",
-    "f4fa99537518ae6fce12d8a70d1a39002bc34facef432a91207f2628accb48da",
+    "87ff5bb02f624c11108d570998cb97ca3844cb46b666bbfdbda007e472cf2559", // RM9.510: a free wall end stops on its last point (was f4fa9953).
   ],
   [
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-a-placed-wall]",
-    "c4f48e50c9b0273b4ae6eba8dd01359108e022d6e51190456dbfafd293e8b02e",
+    "c7f3aed54d88253f84a2bc04b5f0f4034e9d5e3a014d47c1bfc4fec015c2283b", // RM9.510: a free wall end stops on its last point (was c4f48e50).
   ],
   [
     "table:shared-grid-plans#GRID_INLINE_ROWS[inline:grid-a-datum-too-early]",
@@ -684,7 +684,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:every-table]",
-    "99c9d3fcb4967c609bc4a700a477842c6b3a38b84291080595ee92c656aeebe8", // RM9.528: what lights a room, stair arrivals and slides that fit (was 9921c9d0).
+    "4755b3b4464a3ca1f89247d9f6a4bb930c0c6b0b109b30d9dfc40424df32ab57", // RM9.510: a free wall end stops on its last point (was 99c9d3fc). RM9.528: what lights a room, stair arrivals and slides that fit (was 9921c9d0).
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:fractional-sites]",
@@ -800,7 +800,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:void-rail-plans#VOID_INLINE_ROWS[inline:void-in-tiling]",
-    "b9c8c691cb5e798f03b7f8c387b38e87d33310f1aafcd412384498197a0f3d05",
+    "103d64696366f23e238d8c56d9116c07c1e1473dc9e57f62cd6e28ff9ec3e915", // RM9.510: a free wall end stops on its last point (was b9c8c691).
   ],
   [
     "table:void-rail-plans#VOID_INLINE_ROWS[inline:balcony-rails]",
@@ -848,7 +848,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:walls-from-rooms-plans#WALLS_FROM_ROOMS_PLANS[5][1]",
-    "74854dc09c79815ad8c59b918100a6ac7d4729203015ada46cc5617a2c61e74e",
+    "6bb866ad746b85851b0cfed23ddbd45641de3d75a1e6eb331873b9120d9c7a6d", // RM9.510: a free wall end stops on its last point (was 74854dc0).
   ],
   [
     "table:walls-from-rooms-plans#WALLS_FROM_ROOMS_PLANS[6][1]",
@@ -888,7 +888,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:window-placed-and-curved]",
-    "acfa7f432f8cce5fa53dd7dfec7af3fc0ac02da9342cd47fd47b197da3fabce9",
+    "604fac0bc6553ea832ce768aa04ae9b42bdedc7e32b5122e7a82ada48c927041", // RM9.510: a free wall end stops on its last point (was acfa7f43).
   ],
   [
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:door-every-older-kind]",
@@ -915,7 +915,7 @@ const BASELINE: [string, string][] = [
     "a6a1cc4a65be485a7f2a29bf4b6884faf90d37e0c8689ba5c5c0a85d8685e949",
   ],
   ["inline:terrain-words-as-names", "490b885875854e785782306ee67b018557186a2707326120e608a24bd898012d"],
-  ["inline:terrain-site-without-street", "abcbb2b56509bc6b15420dc394352638fe16ea187393e1b2d91709e0738096f6"],
+  ["inline:terrain-site-without-street", "648648555485fe8ffa273d9752527435a5e8ec1466d531da4263f2df46eab723"], // RM9.510: a free wall end stops on its last point (was abcbb2b5).
 ];
 
 suite("`site { … terrain { … } }` — the byte-identity law", () => {

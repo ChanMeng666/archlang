@@ -423,7 +423,7 @@ const DIGESTS: [string, string][] = [
   ["plain", "bf4ec026e434a89c2be176ae8804621ab852770bb61212799711fd0424efd38a"],
   ["frames", "6d4253e3406b68e8c6156ecbdd324da4849ac0034dac5edd892d5556eac5fdb5"],
   ["compass", "191ab353c23a79afc4140e86b389c3e30e86c66e525525f10a3d79e908eabdac"],
-  ["half-grid", "4909a420c01abe135e079c76b785d0f7ba290b635de6e19b34577ce8e688ee7b"],
+  ["half-grid", "191b4af3a3227e1097dff08278b6f36421bf6ff54ee0cdd8562333534fa6bc20"], // RM9.510: a free wall end stops on its last point (was 4909a420).
 ];
 
 suite("datum plans: digest table", () => {

@@ -286,12 +286,12 @@ describe("wall joints after the roof cut", () => {
     it(`the original wall decides which side of half coverage it stands on, ${name}`, () => {
       // x = -200 to 19300, covered up to 9600: 9800 of 19500 mm.
       // Giving up 2 × 120 × 260 to the flue takes the share below half.
-      const run = south.replace("9000", "19100");
+      const run = south.replace("9000", "19300");
       const cut = built(attic(turn, run + chimney));
       expect(areas(node(cut.mesh, "L3/wall:s"))).toEqual([(19300 - 9600) * 400]);
       // Conversely a thicker crossing owns 600 × 400, so the original
       // share is 9200 of 18900. Regaining it must not shorten the wall.
-      const cross = "wall id=c exterior thickness 600 { (4500,6600) (4500,7300) }";
+      const cross = "wall id=c exterior thickness 600 { (4500,6300) (4500,7600) }";
       const full = built(attic(turn, run + cross));
       expect(areas(node(full.mesh, "L3/wall:s"))).toEqual([19500 * 400]);
       expect(full.mesh.nodes.some((n) => n.key === "L3/wall:c")).toBe(false);
@@ -342,7 +342,7 @@ describe("wall joints after the roof cut", () => {
     });
 
     it(`carries the extended partition into the roof plan, ${name}`, () => {
-      const wall = "wall id=gone partition thickness 120 height 2100 { (0,6400) (1000,6400) }";
+      const wall = "wall id=gone partition thickness 120 height 2100 { (0,6400) (1060,6400) }";
       const { scene } = built(attic(turn, gables + wall));
       const plan = roofPlan(scene);
       if (!("wallTops" in plan)) throw new Error(JSON.stringify(plan));
@@ -438,13 +438,13 @@ describe("wall joints after the roof cut", () => {
         plain,
         gables +
           `
-      wall id=live partition thickness 120 height 2100 { (0,4500) (1000,4500) }
-      wall id=gone partition thickness 120 height 2100 { (0,6400) (1000,6400) }
+      wall id=live partition thickness 120 height 2100 { (0,4500) (1060,4500) }
+      wall id=gone partition thickness 120 height 2100 { (0,6400) (1060,6400) }
     `,
       ),
     );
     // Zero at 7200 - (2570 + 150 - 1250) = 5730. The gable's inner
-    // face is x 200. A free end reaches x -60, the other end x 1060.
+    // face is x 200. The end in the gable reaches x -60, the free one stops at x 1060.
     expect(areas(node(mesh, "L3/wall:live"))).toEqual([(1060 - 200) * 120]);
     expect(areas(node(mesh, "L3/wall:gone"))).toEqual([(1060 + 60) * 120]);
     expect(warnings).toMatchObject([{ owner: { id: "gw" }, notched: { id: "live" }, lostMm2: 260 * 120 }]);

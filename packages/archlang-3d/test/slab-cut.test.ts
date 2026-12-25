@@ -134,7 +134,7 @@ describe("a wall under the slab above", () => {
   it("is cut as it was before the index and the limit: a room with 100 teeth, a wall folded 10 times", () => {
     const mesh = combs(100, 10);
     expect(refused(mesh)).toEqual([]);
-    expect(sha256(JSON.stringify(mesh))).toBe("d7bbf7f4999a2a1dd6d555b14afcce0723f94513a34367516ae2490348aeafc3");
+    expect(sha256(JSON.stringify(mesh))).toBe("bff256d760c5876d7df530d7fa0baeae1a143d6b11c0bab944a62d13fe8099ad"); // RM9.510: a free wall end stops on its last point (was d7bbf7f4).
   }, 60_000);
 
   /** `run`, and what it was charged. */

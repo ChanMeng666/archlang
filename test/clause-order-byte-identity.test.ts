@@ -134,7 +134,7 @@ const BASELINE: [string, string, string][] = [
     "examples/bungalow.arch",
   ],
   [
-    "99d88f74540cba67bbc81b2a83c1583ea776eddfc8fdf94ef695ffbe836d536c", // net room stamps and basis note (was aea6fc4e); SR7.37 (was 4d558795; tag fill)
+    "723a017f52b36dc7133e5cb7ae1ef619d39e219467a038197a67db0d76f12d1b", // RM9.510: a free wall end stops on its last point (was 99d88f74). net room stamps and basis note (was aea6fc4e); SR7.37 (was 4d558795; tag fill)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 3418a51e)
     "bb6dfd67e62f7145186102f4051cd70c98fa1b59d231371aedde152a32ce4967",
     "examples/classroom-block.arch",
@@ -190,7 +190,7 @@ const BASELINE: [string, string, string][] = [
     "examples/garden-loft.arch",
   ],
   [
-    "4e8e51f9b0f7436a320f7ae8701829c73c886625ab37c942235eda2cdeb9c3c2", // RM9.367: remove duplicate φ6000 (was 5e14cae9). net room stamps and basis note (was 710beb6b); CV13 (was 3078765c): example source edited (chairs added)
+    "1fdf74a2451d95d008df27cd6900fe6ca529c98452929c5c6e3670bb4f775f14", // RM9.510: a free wall end stops on its last point (was 4e8e51f9). RM9.367: remove duplicate φ6000 (was 5e14cae9). net room stamps and basis note (was 710beb6b); CV13 (was 3078765c): example source edited (chairs added)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 5358bb59)
     "2e6ebd8c99039f36094d5c28a112766037358ee865e4dcb70cb6bacae10707fd", // CV13 (was 49686f4f): example source edited (chairs added)
     "examples/hexagon-pavilion.arch",
@@ -287,7 +287,7 @@ const BASELINE: [string, string, string][] = [
     "examples/relational.arch",
   ],
   [
-    "c040566daf93de50857536ae225c364cf39db157fca1bb2e719474967349f2d7", // RM9.299: fridge redrawn (was 793b3090). net room stamps and basis note (was 42e944e1); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 1f173b82); SR7.32 (was b73fe28b); SR.15 (was 5fd914bb); CV13 (was f0f4a5aa): example source edited (chairs added); CV11-examples (was b7fc3b7f): example source edited (hob landings added)
+    "2556cbb3f02f0f3a522457e8c6d3fac603c2320d4d28f883ed805758d0049aa2", // RM9.510: a free wall end stops on its last point (was c040566d). RM9.299: fridge redrawn (was 793b3090). net room stamps and basis note (was 42e944e1); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 1f173b82); SR7.32 (was b73fe28b); SR.15 (was 5fd914bb); CV13 (was f0f4a5aa): example source edited (chairs added); CV11-examples (was b7fc3b7f): example source edited (hob landings added)
     // CO.1: the parse holds the `size` clause the example now writes; without them, offsets mapped back, it is the parse pinned here (was 32255022)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was efcd3520)
     "bf8c7fdee62029cb6ff7d6d04f89ce56b2baea64bd74359ae2f83f8a0b34f235", // SR7.32 (was da465ad0): example header comment reworded at the same byte length, the AST digest only; CV13 (was a6ed253f): example source edited (chairs added); CV11-examples (was 4a222c2f): example source edited (hob landings added)
@@ -419,7 +419,7 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/library-pavilion.arch",
   ],
   [
-    "848a7c7dd640740fda8d7ae029e2ccb2a199f2650e6c4f439c3288100c05a102", // RM9.438: example source edited (was bb22ad57). RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was df63aca9). net room stamps and basis note (was a907341f); SR7.1a: `dims auto all` replaces the hand dims (was 77bcc192); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 2021a6aa); SR7.32 (was ef2b5e8a; re-taken in review: the in-line infill drawn its own length); SR7.37 (was 536fdcf6; label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): a 600 mm fridge and sink (were 700), a 400 mm counter either side of the stove (was 1c774ce9)
+    "5f3ab43734cfbcd1019c5ce7f77741f983211e21434dfb8948952f28f30653f9", // RM9.510: a free wall end stops on its last point (was 848a7c7d). RM9.438: example source edited (was bb22ad57). RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was df63aca9). net room stamps and basis note (was a907341f); SR7.1a: `dims auto all` replaces the hand dims (was 77bcc192); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 2021a6aa); SR7.32 (was ef2b5e8a; re-taken in review: the in-line infill drawn its own length); SR7.37 (was 536fdcf6; label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): a 600 mm fridge and sink (were 700), a 400 mm counter either side of the stove (was 1c774ce9)
     "4e959f8864dbd2d8d1daefb69dd4455edff83d26edad1e79363764533825a97d", // RM9.438: example source edited (was 4d5ff4ea). SR7.1a: `dims auto all` replaces the hand dims (was 222ed784); SR7.32 (was c974441e); CV11 examples step 2 (hob landings): a 600 mm fridge and sink (were 700), a 400 mm counter either side of the stove (was 27366e9b); review of #1279 (MINOR-1): a blank line and a comment before the landing counter(s) written last, so the AST spans after them shift (the parse digest only; SVG, describe and lint byte-identical) (was 54fb91d9)
     "examples/showcase/renovation.arch",
   ],

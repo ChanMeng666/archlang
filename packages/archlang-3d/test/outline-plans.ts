@@ -99,13 +99,13 @@ export function* boundaryPlans(
   } else src = src.replace(/wall id=slit .*/, "");
 
   for (const reverse of [false, true]) {
-    const path = wide ? ["(0,500)", "(20000,500)", "(20000,5500)", "(0,5500)"] : [`(${x},1000)`, `(${x},5000)`];
+    const path = wide ? ["(0,500)", "(20000,500)", "(20000,5500)", "(0,5500)"] : [`(${x},900)`, `(${x},5100)`];
     if (reverse) path.reverse();
     const wall = coords(
       wide
         ? `wall id=tw exterior thickness 200 { ${path.join(" ")} close }\n      window id=west on tw at 2500 width 600 sill 400 head 1400`
         : `wall id=slit partition thickness 200 { ${path.join(" ")} }` +
-            (kind === "door" ? `\n      door id=d on slit at ${reverse ? 3500 : 500} width 800 head 1900` : ""),
+            (kind === "door" ? `\n      door id=d on slit at ${reverse ? 3600 : 600} width 800 head 1900` : ""),
     );
     for (const order of [rooms, [...rooms].reverse()]) {
       for (const lines of [

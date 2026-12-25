@@ -334,7 +334,7 @@ describe("a roof over part of a storey", () => {
   });
 
   it("a wall mostly under it has both heights: the slope where covered, its storey's past the edge", () => {
-    const { mesh } = built(rooms("wall id=west exterior thickness 300 { (0,2500) (7000,2500) }"));
+    const { mesh } = built(rooms("wall id=west exterior thickness 300 { (0,2500) (7150,2500) }"));
     const points = pointsOf(mesh, "L2/wall:west");
     const capAt = (x: number, y: number): number =>
       Math.max(...points.filter((p) => p[0] === x && p[1] === y).map((p) => p[2]));
@@ -556,7 +556,7 @@ describe("a room the roof only laps", () => {
 
   const ROOMS = `room id=a at (0,1500) size 4500x4000 label "A" uses storage
     room id=b at (4500,1500) size 4500x4000 label "B" uses storage
-    wall id=mid partition thickness 100 { (4500,1650) (4500,5350) }
+    wall id=mid partition thickness 100 { (4500,1600) (4500,5400) }
     ${GABLES}`;
 
   it.each([

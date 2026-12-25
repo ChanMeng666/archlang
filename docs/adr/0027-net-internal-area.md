@@ -236,7 +236,7 @@ becomes 5.85 m² beside a 300 mm and a 100 mm wall.
 
 ## Free ends (owner ruling, 2026-12-25)
 
-A wall's written length means one thing (#2332, RM-D430), so this holds for every plan, with no setting.
+A wall's written length means one thing, so this holds for every plan, with no setting.
 
 A square cap lets a wall close on another one: on its centreline, on its face, or on an end a small gap
 away. Where nothing stands within the cap it closes nothing, and it is wall nobody wrote: a 200 mm wall

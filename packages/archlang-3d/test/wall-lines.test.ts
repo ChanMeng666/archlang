@@ -674,7 +674,7 @@ function riseStates(nodes: readonly LineSource[]): Array<[string, (i: number) =>
 const FIXTURES: Record<string, string> = {
   "T, stem first": `plan "T" {\n  units mm\n  wall id=w_stem partition thickness 150 { (3000,0) (3000,3000) }\n  wall id=w_through partition thickness 150 { (0,3000) (6000,3000) }\n}\n`,
   "L of two walls": `plan "L" {\n  units mm\n  wall id=w_l1 exterior thickness 200 { (0,0) (0,4000) }\n  wall id=w_l2 exterior thickness 200 { (0,4000) (4000,4000) }\n}\n`,
-  "columns against a wall face and a wall end": `plan "C" {\n  units mm\n  height 3000\n  wall id=w exterior thickness 200 { (0,0) (4000,0) }\n  column id=c1 at (1000,100) size 400x400\n  column id=c2 at (4100,-200) size 400x400\n}\n`,
+  "columns against a wall face and a wall end": `plan "C" {\n  units mm\n  height 3000\n  wall id=w exterior thickness 200 { (0,0) (4100,0) }\n  column id=c1 at (1000,100) size 400x400\n  column id=c2 at (4100,-200) size 400x400\n}\n`,
   "walls of two thicknesses in line, flush on one face": `plan "S" {\n  units mm\n  height 3000\n  wall id=a exterior thickness 200 { (0,0) (3000,0) }\n  wall id=b exterior thickness 100 { (3000,50) (6000,50) }\n}\n`,
   "walls of two heights in line": `plan "H" {\n  units mm\n  height 3000\n  wall id=a exterior thickness 200 { (0,0) (3000,0) }\n  wall id=b exterior thickness 200 height 2000 { (3000,0) (6000,0) }\n}\n`,
   "a T of two heights": `plan "TH" {\n  units mm\n  height 3000\n  wall id=s partition thickness 150 height 2000 { (3000,0) (3000,3000) }\n  wall id=t partition thickness 150 { (0,3000) (6000,3000) }\n}\n`,

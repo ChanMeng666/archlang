@@ -60,7 +60,7 @@
  * Each count is also summed over every storey a compile draws and held to a whole-compile cap
  * ({@link MAX_JOINERY_WORK_TOTAL}, {@link MAX_TAG_TESTS_TOTAL}; card RM9.129), since a storey's own cap
  * bounds a compile only by storeys × cap. Each is at least ten times the corpus's largest whole plan,
- * rounded up to thousands, and at least its storey's cap. The largest whole plan counts 3,491,280 units
+ * rounded up to thousands, and at least its storey's cap. The largest whole plan counts 3,494,160 units
  * of joinery (the 24-storey tower of 200 flats a floor, `test/drawing-budget.test.ts`). For the tags and
  * the split, no plan's storeys sum past the corpus's largest single storey (295,996 and 337,396), so each
  * whole cap is the storey's own. A refusal names the storey being drawn when the plan ran out, whichever
@@ -98,7 +98,7 @@ export const MAX_TAG_TESTS = 2_960_000;
  * The joinery classification work one compile may take over every storey it draws (card RM9.129): the
  * storeys' counts summed. A storey's own cap alone bounds a compile only by storeys × cap.
  */
-export const MAX_JOINERY_WORK_TOTAL = 34_913_000;
+export const MAX_JOINERY_WORK_TOTAL = 34_942_000;
 
 /** The obstacle cells and tests one compile's opening tags may make over every storey it draws. */
 export const MAX_TAG_TESTS_TOTAL = 2_960_000;

@@ -37,6 +37,7 @@ import { type Arc, distPointToArc } from "../src/geometry/arc.js";
 import { type Edge, openingCut, PointInterner, wallBand } from "../src/geometry/band.js";
 import { distPointToSegment } from "../src/geometry/polygon.js";
 import type { RDim, ResolvedElement, ResolvedPlan, RWall } from "../src/ir.js";
+import { wallEndsOf } from "../src/ir/side-tables.js";
 import { lint } from "../src/lint.js";
 import { fmt3 } from "../src/num-format.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
@@ -164,9 +165,12 @@ interface Cap {
   out: Point;
   a: Point;
   b: Point;
+  /** The middle of the cap: at a free end, the wall's own last point. */
+  mid: Point;
 }
 
-/** The two end caps of an open, straight-edged wall, each found on the band the drawing fills. */
+/** The two end caps of an open, straight-edged wall, each found on the band the drawing fills. A free end's
+ *  is the face it stops on, through its last point (ADR 0027 §1). */
 function capsOf(wall: RWall): Cap[] {
   const pts = wall.points;
   if (wall.closed || pts.length < 2 || wall.arcs?.some(Boolean)) return [];
@@ -178,14 +182,14 @@ function capsOf(wall: RWall): Cap[] {
     const next = which === "start" ? pts[1]! : pts[pts.length - 2]!;
     const out = unit(sub(tip, next));
     const half = wall.thickness / 2;
-    const mid = add(tip, mul(out, half));
+    const mid = wallEndsOf(wall)?.[which]?.free ? tip : add(tip, mul(out, half));
     const a = add(mid, mul(normal(out), half));
     const b = add(mid, mul(normal(out), -half));
     // A wall drawn back to its own first point is a ring: its band has no such edge.
     const drawn = edges.some(
       (e) => e.t === "line" && ((same(e.a, a) && same(e.b, b)) || (same(e.a, b) && same(e.b, a))),
     );
-    if (drawn) caps.push({ wall, which, out, a, b });
+    if (drawn) caps.push({ wall, which, out, a, b, mid });
   }
   return caps;
 }
@@ -264,11 +268,12 @@ function rivalsOf(ir: ResolvedPlan): Rival[] {
  *  copy of the drawn one (`afterDemolition`, `src/ir/groups.ts`); both hold the same vertex list. */
 const isWall = (el: ResolvedElement | undefined, w: RWall): boolean => el?.kind === "wall" && el.points === w.points;
 
-/** The cap itself, or a face of the leg it closes: a line along that leg from one of its corners. */
+/** The cap itself, or a face or the centreline of the leg it closes: a line along that leg from one of its corners or its middle. */
 const isOwnLeg = (l: Line, cap: Cap): boolean =>
   (same(l.a, cap.a) && same(l.b, cap.b)) ||
   (same(l.a, cap.b) && same(l.b, cap.a)) ||
-  ([l.a, l.b].some((q) => same(q, cap.a) || same(q, cap.b)) && parallel(unit(sub(l.b, l.a)), cap.out));
+  ([l.a, l.b].some((q) => same(q, cap.a) || same(q, cap.b) || same(q, cap.mid)) &&
+    parallel(unit(sub(l.b, l.a)), cap.out));
 
 /**
  * What passes through `p` and could be what a dimension running along `dir` measures there. A line

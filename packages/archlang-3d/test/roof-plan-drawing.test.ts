@@ -1182,7 +1182,7 @@ function cellar(count: number, skew = 0, { below = "", above = "", pitch = 37 } 
 }
 /** A cellar wall 200 thick from x 2000 to 4000 on the line `y`. */
 const lowWall = (height: number, y: number): string =>
-  `wall id=x exterior thickness 200 height ${height} { (2000,${y}) (4000,${y}) }`;
+  `wall id=x exterior thickness 200 height ${height} { (1900,${y}) (4100,${y}) }`;
 /** The seen lines of a wall's top, as the data gives them, once the sheet is found to draw exactly as many. */
 function topsSeen(x: Drawn): Array<[Pt, Pt, number]> {
   expect(readSheet(x.d.svg).lines.filter((l) => l.name === "wall-top")).toHaveLength(x.rp.wallTops.length);
@@ -1268,7 +1268,7 @@ describe("the low cellar walls of #1734", () => {
   });
 
   it("draws a top with an opening as the same top without one, and never proves it hidden", () => {
-    const door = "\n    door id=xd on x at 1000 width 800";
+    const door = "\n    door id=xd on x at 1100 width 800";
     const [plain, open] = ["", door].map((d) => drawSource(cellar(0, 0, { below: lowWall(4800, -400) + d })));
     if (!plain || !open) throw new Error("missing sheet");
     expect(topsSeen(open)).toEqual(POKING);
@@ -1394,10 +1394,11 @@ describe("whole houses within the limit (RM9.462)", () => {
   const house = ({ dormer = "", extra = "" } = {}): string => {
     const outline = `(0,4400) (3000,4400) (3000,4000) (5900,4000) (5900,0) (11500,0) (11500,11940) (7000,11940)
       (7000,12300) (4000,12300) (4000,11940) (0,11940) close`;
-    const low = (level: number, n: number, height: number): string =>
+    // A wall in the cellar has free ends, so it is written 100 mm longer at each; the ones above stand on it.
+    const low = (level: number, n: number, height: number, out = level === 0 ? 100 : 0): string =>
       Array.from({ length: n }, (_, i) => {
         const [x, y] = [700 + (i % 4) * 2700, 5400 + Math.floor(i / 4) * 2000];
-        return `wall id=t${level}_${i} exterior thickness 200 height ${height} { (${x},${y}) (${x + 1000},${y}) }`;
+        return `wall id=t${level}_${i} exterior thickness 200 height ${height} { (${x - out},${y}) (${x + 1000 + out},${y}) }`;
       }).join("\n    ");
     return `plan "Three storeys" {
   units mm
@@ -1822,7 +1823,7 @@ const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
   ["window-mono", "d716c12b4dc9ce00ecf8427dab293d1941a6477dffb2b9873c1e14849fcff57f"],
   ["window-rotated", "355e1dff1f8ad8fb1166b608af1f8fe3af201065b07e33f1f3379c4bf90e459c"],
   ["window-hip", "5ee82150c393ebda2108d6b08b36634d82c9467f51fa5501ba03298fd2a76088"],
-  ["window-wall", "df6e3d8d9adec2175dbfe9149289b1e3f58a6268bcf99494d314f56c51091143"],
+  ["window-wall", "6c2f01692d95de1fb025643a5e689a10cb38ba7d2158e50dc957eeecbd3d954a"], // RM9.510: a free wall end stops on its last point (was df6e3d8d).
   ["window-covered", "d4444b4166891f8914f28187fb00d0e1c2f3a02344903ce0bf311751685c351b"],
   ["main-and-wing", "b713f389b3791c72b77f4073e3b0fe986c3319c20991b5de8aab6405e37530c1"],
   ["gable-cottage", "7ccdc7c26d7daf4028d566695c743a146dd489b228703373702e227cdf57768b"],
@@ -1832,7 +1833,7 @@ const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
   ["hip-point", "ad9253e4b2e0512e8d34039db6ddd59eb72d9822cd5d5eb3b9c180a6802d0092"],
   ["hip-rotated", "80d67c10045a8d46f9ee34fc7b025c81445be8b7a7fdd1e7a2f69ee3de5de21b"],
   ["hip-covered", "f91a6b11e088e51f3323ca1158e8603eb2336c3de3b349b60398c365529a92be"],
-  ["hip-wall", "f940a1ce4287a9a38eb416f78b3f638bde6f407292ad1e7265f000e13f822b62"],
+  ["hip-wall", "9a0c1e4b0d3eb08d632f4e2182b59c6817685be4f2835139e5a192d35eda30fe"], // RM9.510: a free wall end stops on its last point (was f940a1ce).
   ["hip-shared", "1cc067452b8a45cf00597aa3faa5724f93fa87b44b02b783908c5d35236789c5"],
   ["hip-25", "361ae62c7b53538d898d8c4809b80164454e594ecefd500055dec5557fc3903f"],
   ["hip-10", "78b99fd4e96c8d5694d8805365b9b9d2a61b1cc61cbc5015601306aa530a3406"],

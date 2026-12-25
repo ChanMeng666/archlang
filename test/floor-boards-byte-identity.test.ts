@@ -43,7 +43,7 @@ const BASELINE: [string, string][] = [
   ["d337c30863b6fa49153709bd8040af20ae9c909454d99f27a3466440d57c505d", "examples/attached.arch"],
   // RM9.299: fridge redrawn (was 53c2ffed)
   ["c83dd3aea8038ce0123b32b3c8636ca5d793b426e7d944375b810524881d0643", "examples/bungalow.arch"],
-  ["99d88f74540cba67bbc81b2a83c1583ea776eddfc8fdf94ef695ffbe836d536c", "examples/classroom-block.arch"],
+  ["723a017f52b36dc7133e5cb7ae1ef619d39e219467a038197a67db0d76f12d1b", "examples/classroom-block.arch"], // RM9.510: a free wall end stops on its last point (was 99d88f74).
   ["f1544fcb815d57b85c8f9d3152404b636cf60bc0787e703d5b4eb1b2f724496e", "examples/clinic.arch"],
   // RM9.299: fridge redrawn (was d740f0f9)
   ["c13be8a595eb01189d90b109d6886256e77087972108b02c8de367f5fe0139ae", "examples/corner-cafe.arch"],
@@ -63,7 +63,7 @@ const BASELINE: [string, string][] = [
   ["d2e64d738d6b768b9ffe27dd4ae6546ee1753bc4d97cac71137541683c00f68c", "examples/garden-house.arch"],
   // RM9.299: fridge redrawn (was 0e156cc7)
   ["c3ad3303c3e595f613cc868cfb076628a6511b636c2255375db7ce16deb85965", "examples/garden-loft.arch"], // RM9.438: example source edited (was 30e7c6fd)
-  ["4e8e51f9b0f7436a320f7ae8701829c73c886625ab37c942235eda2cdeb9c3c2", "examples/hexagon-pavilion.arch"], // RM9.367: remove duplicate φ6000 (was 5e14cae9)
+  ["1fdf74a2451d95d008df27cd6900fe6ca529c98452929c5c6e3670bb4f775f14", "examples/hexagon-pavilion.arch"], // RM9.510: a free wall end stops on its last point (was 4e8e51f9). RM9.367: remove duplicate φ6000 (was 5e14cae9)
   // RM9.299: dishwasher, dryer, fridge redrawn (was bc081e81)
   ["96602d892eb43b05ede4aae195ed151e02c53d60a301d1f572d64884157ac6c4", "examples/hillside-villa.arch"],
   ["949341c0b02b21c01e40ff3974bc5209daeb71fb31802ffd63dec43f74ed9dfa", "examples/imports.arch"],
@@ -83,7 +83,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was 10e13b28)
   ["f6dc90078ef71c8d069b5730bd012e18ea23f5f7ba09e368c7fe5557e28dbf19", "examples/relational.arch"],
   // RM9.299: fridge redrawn (was 793b3090)
-  ["c040566daf93de50857536ae225c364cf39db157fca1bb2e719474967349f2d7", "examples/remodel.arch"],
+  ["2556cbb3f02f0f3a522457e8c6d3fac603c2320d4d28f883ed805758d0049aa2", "examples/remodel.arch"], // RM9.510: a free wall end stops on its last point (was c040566d).
   ["4b57206ddc28314545753b20e4a1b560f48de9d4d613d29a90de924b66b34f7f", "examples/sheet-notes.arch"],
   // RM9.299: fridge redrawn (was 596c87df)
   ["a9b58bb664be21438d87ceebcd84aef9ff13ff1cee874ce0353ee6184ee8dfef", "examples/studio.arch"],

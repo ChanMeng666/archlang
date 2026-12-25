@@ -231,7 +231,7 @@ ${extra}`);
     const corpus = (n: string): string =>
       readFileSync(join("test/defect-corpus/space-not-enclosed", `${n}.arch`), "utf8");
     expect(only(corpus("bow-strip-unassigned"), "W_FLOOR_UNASSIGNED").map((d) => d.message.split(":")[0])).toEqual([
-      '9.25 m² of walled floor next to "Shop" and "Cafe" is in no room',
+      '9.26 m² of walled floor next to "Shop" and "Cafe" is in no room',
     ]);
     expect(only(corpus("round-snug-unassigned"), "W_FLOOR_UNASSIGNED").map((d) => d.message.split(":")[0])).toEqual([
       '3.53 m² of walled floor next to "Snug" is in no room',
@@ -753,7 +753,7 @@ describe("review round 3 — a room's inside test is charged per probe, before t
     const H = 40000;
     const o = [`wall exterior thickness 200 { (0,0) (${W},0) (${W},${H}) (0,${H}) close }`];
     for (let i = 0; i < s; i++)
-      o.push(`wall partition thickness 20 { (1000,${1000 + i * 300}) (${W - 1000},${1000 + i * 300}) }`);
+      o.push(`wall partition thickness 20 { (990,${1000 + i * 300}) (${W - 990},${1000 + i * 300}) }`);
     const p = (W - 4000) / t;
     const pts: Array<[number, number]> = [[1500, 400]];
     for (let j = 0; j < t; j++) {
@@ -766,7 +766,7 @@ describe("review round 3 — a room's inside test is charged per probe, before t
     for (let j = 0; j < k; j++) {
       const x = -20000 - (j % 40) * 500;
       const y = Math.floor(j / 40) * 500;
-      o.push(`wall partition thickness 20 { (${x},${y}) (${x + 300},${y}) }`);
+      o.push(`wall partition thickness 20 { (${x - 10},${y}) (${x + 310},${y}) }`);
     }
     return P(o.join("\n"));
   };

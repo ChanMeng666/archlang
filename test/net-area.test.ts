@@ -96,8 +96,8 @@ suite("net area — examples/hexagon-pavilion.arch: the drum stands on the galle
     // so its band r 3000..3600 lies on the gallery floor. Before this rule the galleries read
     // 15.09 and 11.97 m², the floor under the drum included.
     const net = Object.fromEntries(s.rooms.map((r) => [r.id, r.net_area_m2]));
-    expect(net).toEqual({ rotunda: 18.1, g_ne: 13.55, g_n: 10.52, g_nw: 13.55, g_sw: 13.55, g_s: 10.52, g_se: 13.55 });
-    expect(s.totals.net_floor_area_m2).toBe(93.34);
+    expect(net).toEqual({ rotunda: 18.1, g_ne: 13.56, g_n: 10.52, g_nw: 13.56, g_sw: 13.56, g_s: 10.52, g_se: 13.56 });
+    expect(s.totals.net_floor_area_m2).toBe(93.38);
   });
 
   it("the grid oracle agrees with every room, and REJECTS the old inset-only figure", () => {
@@ -186,14 +186,14 @@ suite("net area — hand-checked rooms", () => {
     expect(measure(src, "r").mm2).toBe(4000 * 2900);
   });
 
-  it("a wall's free end stands on the floor with its square cap", () => {
+  it("a wall's free end stops on its last point", () => {
     const src = plan(
       `  wall exterior thickness 200 { (2000,0) (0,0) (0,3000) (6000,3000) (6000,0) }\n  room id=r at (0,0) size 6000x3000`,
     );
-    // The north wall runs from x 0 to 2000 and is drawn square-capped to 2100: without it the
-    // floor would be 5800 × 2900 from y 0; its band takes 2000 × 100 (x 100..2100, y 0..100).
+    // The north wall runs from x 0 to 2000 and is drawn to 2000: without it the
+    // floor would be 5800 × 2900 from y 0; its band takes 1900 × 100 (x 100..2000, y 0..100).
     const m = measure(src, "r");
-    expect(m.mm2).toBe(5800 * 2900 - 2000 * 100);
+    expect(m.mm2).toBe(5800 * 2900 - 1900 * 100);
     expect(agrees(m)).toBe(true);
   });
 
@@ -237,19 +237,15 @@ suite("net area — hand-checked rooms", () => {
     expect(m.m2).toBe(26.42);
   });
 
-  it("a circle walled half round: the walled half inset, the open half not, less the two end caps", () => {
+  it("a circle walled half round: the walled half inset, the open half not, each end stopped on the radius", () => {
     const m = measure(
       plan(
         "  wall exterior thickness 200 { (8000,5000) arc (2000,5000) radius 3000 }\n  room id=r circle at (5000,5000) radius 3000",
       ),
       "r",
     );
-    // Each free end is drawn with a 100 mm straight tail along its tangent, 200 wide; the part
-    // of it inside the circle is ∫₀¹⁰⁰ (√(3000² − u²) − 2900) du.
-    const R2 = 3000 * 3000;
-    const tail = 0.5 * (100 * Math.sqrt(R2 - 100 * 100) + R2 * Math.asin(100 / 3000)) - 2900 * 100;
-    expect(m.mm2).toBeCloseTo((Math.PI * 2900 * 2900) / 2 + (Math.PI * R2) / 2 - 2 * tail, 3);
-    expect(m.m2).toBe(27.33);
+    expect(m.mm2).toBeCloseTo((Math.PI * 2900 * 2900) / 2 + (Math.PI * 3000 * 3000) / 2, 3);
+    expect(m.m2).toBe(27.35);
     expect(agrees(m)).toBe(true);
   });
 

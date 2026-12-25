@@ -60,7 +60,7 @@ const BASELINE: [string, string][] = [
   ["examples/aquarium.arch", "2ad1bf705cfe43a7042591e27bc676cb8c3612c6d378e6e5a4f22f4c6393d590"],
   ["examples/attached.arch", "80e743735f2cfcb2ef2e2e00b237f0843afb987c82459d830cddad1f67296fac"],
   ["examples/bungalow.arch", "decdffcbd431009c52ea92795f0aba4acdf9668fdd0479ff83f58ad1b2a34d81"],
-  ["examples/classroom-block.arch", "cd51955981721e250eb0b00287e6c97ad9d11b324d9bfc75fb7c74549d34d279"],
+  ["examples/classroom-block.arch", "b229619fb3f3041c2c0ece03887a16205dd94968be85c2ec7d689dcd6cb8fc5f"], // RM9.510: a free wall end stops on its last point (was cd519559).
   ["examples/clinic.arch", "24aa1e5657fffd3a646f734bf91a919cc7a520d5c45db608f715965268079f6b"],
   ["examples/corner-cafe.arch", "b4a0a0bb538f7b4935e22becb42018e66f98c0e6e5bdde531960ae952ace802f"],
   ["examples/courtyard-family.arch", "9e5c2e8070ce471d1aee76a90093dafae63214d750d9b9356d4722fa6d76dde3"],
@@ -69,7 +69,7 @@ const BASELINE: [string, string][] = [
   ["examples/gallery-l.arch", "aa8445999bd0cbfba387f9f9bf675efcf50669d709244d4c01da992547355cdf"],
   ["examples/garden-house.arch", "4f274d932e7c8055088fcfb071df39e39b8c8e4c395e94c56a12a4a75ee52639"],
   ["examples/garden-loft.arch", "19dbd5f08e074c6c27707e9b0640abad88c00a666258226c03728d6b7a008bd0"],
-  ["examples/hexagon-pavilion.arch", "5567895998b29b518965dcc01ea48bdbd39b90febb9db2d07f5e2aa27faea57c"],
+  ["examples/hexagon-pavilion.arch", "2906b26dc0d222bd96227c66c0b7e4e1de40119ddabd534da9ee43684b174f5a"], // RM9.510: a free wall end stops on its last point (was 55678959).
   ["examples/hillside-villa.arch", "96124579674c8c1f17ba7692ea902cdbb2e5c24a2aabc877e4201ff5c2f9d09d"],
   ["examples/imports.arch", "606a46ebbf5997dbedf7745a2961556348755e6c6154d2f192d83e8b0cdf9fdb"],
   ["examples/knob-flat.arch", "6067e76cd3eef0a030030a72a8a0a1cb58dc05a8247c0d40c8110d67880ecbb0"],
@@ -86,7 +86,7 @@ const BASELINE: [string, string][] = [
   ["examples/parametric.arch", "15f78ae8ce8568f84d71628dc20b8c40a12f037453363fe899d5564d71902530"],
   ["examples/practice-office.arch", "4f8344679c94335dff78910e6ee07ea224c801c888a049f1934189ce9f897937"],
   ["examples/relational.arch", "941f05ce48a2be7594f537c93cbe23b562d516cbeeaaeb02c3f9d1a83a7da80d"],
-  ["examples/remodel.arch", "f8d5d277bfcba66193b14f34f0c1886db2739685ae2321c8be29e98ee0b48822"],
+  ["examples/remodel.arch", "e35ca08a0a6786fb552ae583e5cfb7b61456c272917ba90db747840561f007e4"], // RM9.510: a free wall end stops on its last point (was f8d5d277).
   ["examples/sheet-notes.arch", "5486a9691ab821961f08b269073d8e5f3bf131ca2fb7793a70558e8d5cd1e10e"],
   ["examples/showcase/cafe-bakery.arch", "15b7e1b56776b5757d186001d288b52e5a5afacaae19ea80c71d41750a8e8f08"],
   ["examples/showcase/city-apartment.arch", "291d151f50dbd30e70d508a0fedeb4d199899df3454214c51796d3d25aaeb28f"],
@@ -129,7 +129,7 @@ const BASELINE: [string, string][] = [
   ["examples/showcase/lib/furniture-sets.arch", "1256f68fe55ae6907786ffa379fe8081c719d17bea5322e0d2880d02fcc550e9"],
   ["examples/showcase/lib/kitchens.arch", "e151ccbbe1b53fad18d20cf67f787c7ea1d8e5d5581555cce800617a30b1a10b"],
   ["examples/showcase/library-pavilion.arch", "062772232cd3b5b0c3ffa2dca5e47a5174685ff9e2df5f3253b9877c9af3f42e"],
-  ["examples/showcase/renovation.arch", "9d1ababe0557e001110c9ad11c3582446b198f2c1414949f3d813c3efc3c3c41"],
+  ["examples/showcase/renovation.arch", "3ea02e95ba8e87380a4695b302d1a7fd78e74a473be4639d59809ed54d1fbe73"], // RM9.510: a free wall end stops on its last point (was 9d1ababe).
   ["examples/showcase/riverside-house.arch", "f1fc41f4325833532c996162b88362fa235b99ef3330cc4c217a76934003def0"],
   ["examples/showcase/row-houses.arch", "50db4aeb803635ee4ee8dff4d72600e1052389e1d2dddb62d57375e530172700"], // RM1.3e: the garden doors of h2, h3 and h4 open onto fenced-in patios, so are no entrances (was 9206a924).
   ["examples/showcase/studio-office.arch", "213a135889afa1a10eccbae71c89936722bc6a76577991351dda454799bcc865"],
@@ -173,36 +173,36 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/slab-clear/single.arch", "f70d244f69c11db789e70fc06547430f173f8a5dbe64f04fc74d9fb17789dfd8"],
   ["test/fixtures/star30.arch", "88fecbd9b21a3a62713bcf91a15cb736be1f28f259d2cd69efb81aa9167ab33d"],
   ["test/fixtures/storeys-eaves-overflow.arch", "fc0be8bacdbfae2fcd3d54e11bb5b99cee03f3278583540b086e1f1f914cf637"],
-  ["test/fixtures/wall-closure/annex-garage.arch", "34d69cad8502c710f54ed1c1c20c7a74c80e48d14f3fff8b0f950e813d961c10"],
-  ["test/fixtures/wall-closure/annex-porch.arch", "a82f472687fc3197fdbb9fb9b67ce6b48fca5c4001597ab0aad19f472126ddaf"],
+  ["test/fixtures/wall-closure/annex-garage.arch", "2e34ce37f94ca974654ffd8e0b144d7738687f6bb4247e8ce80b2fde4e433b6b"], // RM9.510: a free wall end stops on its last point (was 34d69cad).
+  ["test/fixtures/wall-closure/annex-porch.arch", "56df68a56907bbacd02f126387465035be30391e366db28135131a1f44010ebb"], // RM9.510: a free wall end stops on its last point (was a82f4726).
   [
     "test/fixtures/wall-closure/not-boundary-wall.arch",
-    "8a38c9b3352bb1e659fe74bdde169b63087be996de981cc49b8015ca7853a7d5",
+    "412bee4daa3665a242198954ab9c211a10e81b27e16a007ef61280af34d1035d", // RM9.510: a free wall end stops on its last point (was 8a38c9b3).
   ],
   ["test/fixtures/wall-closure/not-fence.arch", "0cada21c7788c7975ba294b38c701538d507b8e742b47ec1b5e8e4d382c1c3a8"],
   [
     "test/fixtures/wall-closure/not-free-standing.arch",
-    "1dece8faaf5956352c88f6f5cc976bee00b588e6748bdc12929e79ebdc3d5e6a",
+    "02cffd975f48a739af2ddb98977cf9cae4c923644d2d073ebc0327cbf313b94a", // RM9.510: a free wall end stops on its last point (was 1dece8fa).
   ],
   [
     "test/fixtures/wall-closure/not-garden-wall.arch",
-    "e70c53cc9cbb7730c77774eb750efe2c015cf2ec4e0c4d9fceb71509b64f8b68",
+    "8719b87d7af9e4c75343ff6bb6ca24eb2f2e1a448647e86bb30efb0c785bbdd4", // RM9.510: a free wall end stops on its last point (was e70c53cc).
   ],
-  ["test/fixtures/wall-closure/not-parapet.arch", "ff7b4a37846e599c8aa54a038ab1516e7f262887d8dd5cd6a4cb028a3281e463"],
+  ["test/fixtures/wall-closure/not-parapet.arch", "7e3e4bc634f0aa244c781511ba3f5dbdd9b99a335f771867e2520b223f7d26dc"], // RM9.510: a free wall end stops on its last point (was ff7b4a37).
   [
     "test/fixtures/wall-closure/not-roof-terrace.arch",
-    "2e0d7264a3a6eb51a1cf7ffd8cc8406c8925262065623311d28a9522fa798f2e",
+    "a2e5f9578e5e3805e528ad77dc7cb34209366eb830f3093fa86dce705061492d", // RM9.510: a free wall end stops on its last point (was 2e0d7264).
   ],
-  ["test/fixtures/wall-closure/open-ring.arch", "fc40b1fcfc01c21128cffe7a5644046b0e93765b2e1fde91564f5efed0600594"],
+  ["test/fixtures/wall-closure/open-ring.arch", "175c37a94f6572e0ec595f804f0342c56c8761eaa14074e9ddef2fa32e930e58"], // RM9.510: a free wall end stops on its last point (was fc40b1fc).
   ["test/fixtures/window-kinds/window-kinds.arch", "1fe863580cd9b388192e42c3721809775e86e1a14a1113e4d5209a08c36021f2"],
   ["test/fixtures/zones-levels.arch", "5965da4d4b0477608a3ef88a7d445f67d336038f520c240da90181046a7a5c97"],
   ["test/fixtures/zones-wings.arch", "e4c1fdaf43adac40909cc5c42dc654542d4f48ac591ff4f035165457c2549330"],
   ["test/stair-facts-fixtures/haus_winders.arch", "71eaf509041df634d8beef7b126e5d7014e3c422750025ebc9476cc86d85d625"],
   ["inline:load-bearing-words-as-names", "6ce68c5d54d952af9c63bc0a338ebcdc652fc6fa72734594ab86eb6816ef7bbb"],
-  ["inline:load-bearing-other-head-clauses", "c067d0b853afece69519e479e6c26dd15bdca3fa1a0e00d87fd0144c516c0983"],
-  ["inline:load-bearing-remodel-legend-all", "b613c9662b70b1727f4c0ee9f7a72b47e20563a9bd4d9c247814b611dcaf031f"],
+  ["inline:load-bearing-other-head-clauses", "7f7650cf2040ea5686a979dd89d17d8792154bf917b15544ddcfca686b59d87f"], // RM9.510: a free wall end stops on its last point (was c067d0b8).
+  ["inline:load-bearing-remodel-legend-all", "e502de2d1feec3b0e60c8b140353a0ea9cee9d5054ecd2185abbc0dbd33144ce"], // RM9.510: a free wall end stops on its last point (was b613c966).
   ["inline:load-bearing-pairwise-and-derived", "b9457f489cf975ab8472c28fe337c1e2587e8012afe92985597f8c55910b51fa"],
-  ["inline:load-bearing-mirrored-component-levels", "5233b1270934c1cc631079bd17c3a2c39bb8deec66bfb3acaf94109a1ac543ae"],
+  ["inline:load-bearing-mirrored-component-levels", "36ba0835de86712e43f20e25ec459c0a2dd64ed47007004078a0cdfce0a47d43"], // RM9.510: a free wall end stops on its last point (was 5233b127).
 ];
 
 suite("`wall … load_bearing`: the byte-identity law", () => {

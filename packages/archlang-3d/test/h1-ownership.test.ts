@@ -94,7 +94,7 @@ describe("H1 on the synthetic stress plans s1…s11", () => {
   it("gives a wall that a heavier duplicate covers nothing, and loses no area", () => {
     // s8: `b` duplicates `a` and `c` lies inside it; the first listed owns the overlap.
     expect(pieces("s8-duplicate-overlap")).toEqual({ a: 1, b: 0, c: 0 });
-    expect(own["s8-duplicate-overlap"]?.fillArea).toBe(840000);
+    expect(own["s8-duplicate-overlap"]?.fillArea).toBe(800000);
   });
 
   it("keeps a closed ring's inside as a hole of its one piece", () => {

@@ -352,7 +352,7 @@ describe("an outline settles whole rooms", () => {
           const pts = pointsOf(wall, 2400);
           const x = kind === "offset" ? 4005 : 4000;
           const change = kind.startsWith("change");
-          // End caps add 100 at each end. At 45°, the ridge rises 3100
+          // The wall runs from y 900 to 5100. At 45°, the ridge rises 3100
           // above the eaves, and the far end is 2100 from the ridge.
           const ridge = 3100 - 150;
           const end = ridge - 2100;
@@ -420,7 +420,7 @@ describe("an outline settles whole rooms", () => {
 
     it(`${orientation}, the partition on the common edge has one flat top in either order`, () => {
       for (const reverse of [false, true]) {
-        const run = reverse ? "(4000,5000) (4000,1000)" : "(4000,1000) (4000,5000)";
+        const run = reverse ? "(4000,5100) (4000,900)" : "(4000,900) (4000,5100)";
         const src = one.replace(/wall id=slit .*/, coords("wall id=slit partition thickness 200 { " + run + " }"));
         const { mesh } = built(reverse ? src.replace(/(room id=a .*)\s+(room id=b .*)/, "$2\n      $1") : src);
         const wall = nodeOf(mesh, "L2/wall:slit");

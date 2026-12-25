@@ -184,7 +184,7 @@ describe("a dog-leg's upper flight", () => {
   });
 
   it("a wall between the flights closes its stretch", () => {
-    const wall = "wall id=sp interior thickness 100 { (6000,2500) (6000,4000) }";
+    const wall = "wall id=sp interior thickness 100 { (6000,2450) (6000,4050) }";
     const x = built(plan(`${wall}\n${dogleg()}`));
     expect(row(x, OVER).map(([, v]) => v)).toEqual([[[1666.667, 2500]]]);
   });

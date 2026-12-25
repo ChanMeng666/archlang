@@ -1487,9 +1487,9 @@ describe("dxf: what the drawing does not show, and where the file opens (card RM
   it("an arc counts as far as it bulges, not its ends or its whole circle", () => {
     const { scene } = compile(`plan "P" { wall partition thickness 100 { (0,0) arc (4000,0) radius 2500 } }`);
     const [minX, minY, maxX, maxY] = extents(toDxf(scene!))!;
-    // Centre 1500 from the chord, so the axis bulges 1000 and the outer face 50 more; each end's cap
-    // stands 50 mm off the axis across it.
-    expect([minX, minY, maxX, maxY]).toEqual([-70, -1050, 4070, 70]);
+    // Centre 1500 from the chord, so the axis bulges 1000 and the outer face 50 more; each end
+    // stops on the radius, 50 mm along it either side of the axis: 40 mm in x and 30 in y.
+    expect([minX, minY, maxX, maxY]).toEqual([-40, -1050, 4040, 30]);
   });
 
   it("an empty plan states no extents and opens as a new drawing does", () => {

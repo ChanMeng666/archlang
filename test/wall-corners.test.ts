@@ -458,7 +458,7 @@ describe("bbox_outer at straight wall ends (RM9.460)", () => {
   it("treats a two-point wall with close as a single run with two ends", () => {
     const closed = `wall exterior thickness 300 { (0,0) (4000,0) close }
   wall exterior thickness 100 { (4000,0) (4000,3000) }`;
-    expect(size(source(closed))).toEqual({ w: 4200, h: 3200 });
+    expect(size(source(closed))).toEqual({ w: 4050, h: 3150 });
   });
 
   it("uses the exact axis-aligned face at a shared tip in either wall order", () => {
@@ -468,10 +468,10 @@ describe("bbox_outer at straight wall ends (RM9.460)", () => {
       "wall exterior thickness 200 { (3000,1000) (3000,4000) }",
     ];
     const body = walls.join("\n  ");
-    expect(size(source(body))).toEqual({ w: 3200, h: 4200 });
-    expect(size(source([...walls].reverse().join("\n  ")))).toEqual({ w: 3200, h: 4200 });
+    expect(size(source(body))).toEqual({ w: 3100, h: 4100 });
+    expect(size(source([...walls].reverse().join("\n  ")))).toEqual({ w: 3100, h: 4100 });
     const turned = `component unit() {\n  ${body}\n  }\n  place unit() as u at (0,0) rotate 90`;
-    expect(size(source(turned))).toEqual({ w: 4200, h: 3200 });
+    expect(size(source(turned))).toEqual({ w: 4100, h: 3100 });
   });
 
   it.each([
@@ -513,30 +513,30 @@ describe("bbox_outer at straight wall ends (RM9.460)", () => {
         source(`wall exterior thickness 200 { (0,0) (${x},0) }
   wall exterior thickness 200 { (${x},0) (${x - 2400},3200) }`),
       );
-    expect(at(400)).toEqual({ w: 2740, h: 3440 });
-    expect(at(399)).toEqual({ w: 2680, h: 3480 });
+    expect(at(400)).toEqual({ w: 2680, h: 3360 });
+    expect(at(399)).toEqual({ w: 2620, h: 3400 });
   });
 
-  it("keeps square caps at a free end and a T, and leaves a curved end alone", () => {
+  it("keeps square caps at a T, stops a free end on its last point, and leaves a curved end alone", () => {
     const horizontal = "wall exterior thickness 300 { (0,0) (4000,0) }";
-    expect(size(source(horizontal))).toEqual({ w: 4300, h: 300 });
+    expect(size(source(horizontal))).toEqual({ w: 4000, h: 300 });
     const loose = "wall exterior thickness 100 { (4000,300) (4000,3000) }";
-    expect(size(source(`${horizontal}\n  ${loose}`))).toEqual({ w: 4300, h: 3200 });
+    expect(size(source(`${horizontal}\n  ${loose}`))).toEqual({ w: 4050, h: 3150 });
     const tee = "wall exterior thickness 100 { (4000,-1000) (4000,3000) }";
-    expect(size(source(`${horizontal}\n  ${tee}`))).toEqual({ w: 4300, h: 4100 });
+    expect(size(source(`${horizontal}\n  ${tee}`))).toEqual({ w: 4150, h: 4000 });
     const arc = "wall exterior thickness 100 { (4000,0) arc (4000,4000) radius 2000 cw }";
-    expect(size(source(`${horizontal}\n  ${arc}`))).toEqual({ w: 6200, h: 4200 });
+    expect(size(source(`${horizontal}\n  ${arc}`))).toEqual({ w: 6050, h: 4200 });
   });
 
   it("reads the same corner across openings and repeated end points", () => {
     const cut = `${corner}\n  window on w0 at 900 width 600\n  window on w0 at 3000 width 600`;
-    expect(size(source(cut))).toEqual({ w: 4200, h: 3200 });
-    expect(size(source(corner.replaceAll("(4000,0)", "(4000,0) (4000,0)")))).toEqual({ w: 4200, h: 3200 });
+    expect(size(source(cut))).toEqual({ w: 4050, h: 3150 });
+    expect(size(source(corner.replaceAll("(4000,0)", "(4000,0) (4000,0)")))).toEqual({ w: 4050, h: 3150 });
   });
 
   it.each([
-    ["rotate 90", 3200, 4200],
-    ["mirror x", 4200, 3200],
+    ["rotate 90", 3150, 4050],
+    ["mirror x", 4050, 3150],
   ] as const)("measures a placed corner after %s", (how, w, h) => {
     const body = `component unit() {\n  ${corner}\n  }\n  place unit() as u at (7000,9000) ${how}`;
     expect(size(source(body))).toEqual({ w, h });
@@ -604,9 +604,11 @@ describe("every reader has the same corner", () => {
     const standing = compile(at("", "")).scene!.walls!;
     const box = (ws: typeof standing) => loopBBox(wallBand(ws[0]!, new PointInterner())[0]!).maxX;
     expect(box(standing)).toBe(4050);
-    expect(box(compile(at("", " status demolish")).scene!.walls!)).toBe(4150);
-    expect(describePlan(at("", "")).bbox_outer.w).toBe(4200);
-    expect(describePlan(at("", " status demolish")).bbox_outer.w).toBe(4300);
+    expect(box(compile(at("", " status demolish")).scene!.walls!)).toBe(4000);
+    // `c` leans a little past x 0, square across its own first point.
+    const lean = 50 / Math.sqrt(5);
+    expect(describePlan(at("", "")).bbox_outer.w).toBeCloseTo(4050 + lean, 6);
+    expect(describePlan(at("", " status demolish")).bbox_outer.w).toBeCloseTo(4000 + lean, 6);
     // Drawn alone in the demolition outline, the pair still meets face to face.
     const gone = compile(at(" status demolish", " status demolish")).svg!;
     expect(gone).toContain("4050");
@@ -748,11 +750,11 @@ describe("the work is bounded", () => {
     // Loops of nothing use the budget up to just under what the corner search needs.
     const src = (walls: readonly W[], rounds: number): string =>
       plan(walls, `  for i in 1..${rounds} { for j in 1..1000 { } }`);
-    const spent = (rounds: number) => evaluationSteps(resolveAll(parse(src(apart, rounds)).plan!));
-    const walls = zigzag(1500);
-    const apart = walls.map((w, i): W => ({ t: w.t, pts: w.pts.map(([x, y]): Pt => [x, y + i * 5000]) }));
-    const round = spent(3) - spent(2);
-    const text = src(walls, Math.floor((MAX_EVAL_STEPS - spent(2)) / round));
+    const spent = (n: number, rounds: number) => evaluationSteps(resolveAll(parse(src(zigzag(n), rounds)).plan!));
+    const round = spent(5, 3) - spent(5, 2);
+    // What 1500 walls cost to read alone: a few walls are searched for corners and free ends without a charge.
+    const read = spent(5, 2) + 299 * (spent(10, 2) - spent(5, 2));
+    const text = src(zigzag(1500), 2 + Math.floor((MAX_EVAL_STEPS - read) / round));
     const stop = resolveAll(parse(text).plan!).diagnostics.find((d) => d.code === "E_STEP_LIMIT")!;
     expect(text.slice(stop.span!.start, stop.span!.end)).toMatch(/^wall id=w0 /);
   }, 30_000);

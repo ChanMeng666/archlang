@@ -879,7 +879,7 @@ while i < COUNT {
   of the separate list and the checks a listed arc makes. An arc walking its own cells pays that
   rate for every bucket entry it reads, including repeats. A straight edge pays no extra for those
   visits. The splitter charges before each operation. Each count is also summed over every storey, at most
-  34,913,000 units, 2,960,000 tests and 3,374,000 units a plan. Each cap is at least ten times the largest storey, or
+  34,942,000 units, 2,960,000 tests and 3,374,000 units a plan. Each cap is at least ten times the largest storey, or
   the largest whole plan, of the shipped examples and the tests' plans; past one, the plan is
   `E_DRAWING_LIMIT` at the plan header, naming the storey being drawn when it ran out (and, past the
   plan's total, what the storeys before it counted), and nothing is drawn. Only constructed inputs reach them: walls stacked

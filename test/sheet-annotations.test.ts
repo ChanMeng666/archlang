@@ -338,8 +338,8 @@ describe("schedule openings sizes", () => {
   it("reserves the protruding frame in both the paper verdict and the left page margin", () => {
     const plain = `plan "Edge" { paper A4 landscape scale 1:50
       north hidden title hidden scale hidden
-      wall id=w exterior thickness 200 { (0,0) (12850,0) }
-      door on w at 505 width 1001.25 hinge left
+      wall id=w exterior thickness 200 { (-100,0) (12950,0) }
+      door on w at 605 width 1001.25 hinge left
       schedule openings
     }`;
     const sized = compile(plain.replace("schedule openings", "schedule openings sizes"));

@@ -1148,7 +1148,7 @@ describe("the most a view may take", () => {
       const x = i * 300;
       const h = i === 121 ? 1431 : 1000 + 5 * i;
       const end = i === 121 ? 3112 : 3000 + 7 * i;
-      return `wall id=p${i} partition thickness 100 height ${h} { (${x},${7 * i}) (${x},${end}) }`;
+      return `wall id=p${i} partition thickness 100 height ${h} { (${x},${7 * i - 50}) (${x},${end + 50}) }`;
     });
     const plan = (k: number) => {
       const span = 4000 * (k + 1);

@@ -111,7 +111,7 @@ describe("a wall round no room", () => {
   it.each(["", "ground 0"])("changes nothing with the ground at the floor (`%s`)", (site) => {
     const m = meshOf(plan(FREE, site));
     expect(heights(m, "L1/wall:gw")).toEqual([0, 1500]);
-    expect(boxOf(m, "L1/slab:slab")[1]).toBe(12_100);
+    expect(boxOf(m, "L1/slab:slab")[1]).toBe(12_000);
     expect(rows(m, "wall-on-ground")).toEqual([]);
     expect(sceneOf(plan(FREE, site)).levels[0]).not.toHaveProperty("house");
   });
@@ -206,8 +206,8 @@ describe("a wall round no room", () => {
     const slope =
       "terrain { tri (-5000,-5000,0) (15000,-5000,0) (15000,15000,-3000)\n tri (-5000,-5000,0) (15000,15000,-3000) (-5000,15000,-3000) }";
     const m = meshOf(plan("wall garden id=gw thickness 200 height 1500 { (11000,-4000) (11000,14000) }", slope));
-    // The slope falls 150 mm a metre from y -5 m; the wall's low end is at y 14.1 m.
-    expect(heights(m, "L1/wall:gw")).toEqual([-2865, -1365]);
+    // The slope falls 150 mm a metre from y -5 m; the wall's low end is at y 14 m.
+    expect(heights(m, "L1/wall:gw")).toEqual([-2850, -1350]);
     expect(boxOf(m, "L1/slab:slab")[1]).toBe(7150);
   });
 });

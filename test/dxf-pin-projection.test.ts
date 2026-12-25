@@ -87,9 +87,9 @@ function undone(dxf: string): string {
  *  and `test/arc-openings.test.ts`. */
 const BEFORE = {
   // RM9.299: fridge redrawn (was 6270602d)
-  remodelDxf: "54b2ca5ec82077cc61bda97beffbf49f1be3d7a95cd249977b46f9e28da7ab1f",
+  remodelDxf: "82e6456e7f7a1288292a9f3e6ba8b29cc736df7aeff6befbbc698e99b2700e00", // RM9.510: a free wall end stops on its last point (was 54b2ca5e).
   // RM9.299: fridge redrawn (was 4cc31ae7)
-  remodelDxfFlat: "2782a3f3f4c7e102b219d4533af99c1c64249ce06d881eb278c223ef81f9dede",
+  remodelDxfFlat: "bc307897d1e1c32e6eb17851a1f98436f023c048999264219f731b63f9e37e56", // RM9.510: a free wall end stops on its last point (was 2782a3f3).
   // RM9.299: fridge redrawn (was 90e952c9)
   bayDxf: "7ddf9fd0cce8674230a17b67333374e28fee6c840e5260156edc4de3646e1e9c", // RM9.520: the opening on the bay moves 22 mm onto its arc (was 4038ac3c)
   arc: [
@@ -128,9 +128,9 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
       .scene!;
     expect([scene, { ...scene }, bay].map((s) => sha256(toDxf(s)))).toEqual([
       // RM9.299: fridge redrawn (was 9916cc73)
-      "8fb61ada6a26067e0b267492393075840294700008ed1a4b6c1d3f1367d85350",
+      "25787875055536bee0f62ba4caa4809d2b909ba15db9642169511b929b3e0e06", // RM9.510: a free wall end stops on its last point (was 8fb61ada).
       // RM9.299: fridge redrawn (was 694adcf0)
-      "d1255672b912a3ec40d5386dc4a1cc11093c7e706e2b17beafad80b62d0b8242",
+      "add5b1466fd1b7e2cd15bda05955b3659d9a95b96d74bfc929936ddfd248c94e", // RM9.510: a free wall end stops on its last point (was d1255672).
       // RM9.299: fridge redrawn (was 34709126)
       "6159e0dec8332638f30f7e95bede908f19ae5c03601c1cdc9338d65c94123047", // RM9.520: the opening on the bay moves 22 mm onto its arc (was 9e3a9e84)
     ]);
@@ -153,9 +153,9 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
     const bay = beforeNetLabels(readFileSync(join(ROOT, "test/floor-unassigned/bay-bungalow-arc-living.arch"), "utf8"))
       .scene!;
     // RM9.299: fridge redrawn (was 9080d0f6)
-    expect(sha256(original(scene))).toBe("5497c8949ddc946f501c2dc8ac96aadee90f26a14c8139e1d953dee40d097851");
+    expect(sha256(original(scene))).toBe("e63d7cee1a82123f881c0fa4b40cd061bad80fe0f5ddb4b8e4e4c4e5d2853136"); // RM9.510: a free wall end stops on its last point (was 5497c894).
     // RM9.299: fridge redrawn (was eef4badc)
-    expect(sha256(original({ ...scene }))).toBe("3c2a8cb2c0d5224b15bf3ff7aac23c5149a0db32139c2c96235be34d354453c5");
+    expect(sha256(original({ ...scene }))).toBe("95fa95dbcb34ecb46624ec7b7365ecce9f21ac0add6e68e5357a481e73d2adba"); // RM9.510: a free wall end stops on its last point (was 3c2a8cb2).
     // RM9.299: fridge redrawn (was dc5e751f)
     expect(sha256(original(bay))).toBe("3f88149a8f7740cf839bc0e9b26ec943bb77a7522ccefb016cc32cddefcd1e80"); // RM9.520: the opening on the bay moves 22 mm onto its arc (was 1a6936e0)
     const api = arcApi(original);
@@ -174,11 +174,11 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
       .scene!;
     expect(sha256(withoutAreaBasis(toDxf(scene), OLD_NOTE))).toBe(
       // RM9.299: fridge redrawn (was 9f2cbeae)
-      "e2076720181c32cfef774e266419a4a10ad0052a9e008e3133482b487bdbd8d6",
+      "5f1e1a97f76bb4c7be78d5249ba328e775f4190f486e35d1d079c5e55b989e81", // RM9.510: a free wall end stops on its last point (was e2076720).
     );
     expect(sha256(withoutAreaBasis(toDxf({ ...scene }), OLD_NOTE))).toBe(
       // RM9.299: fridge redrawn (was 71eb6ba3)
-      "99f3c58791b82bb24d199e3d73cfe101cff202fd56b94ef165c383d8608d687e",
+      "debb054350ead69f7c17a4f7f4ee44789a854d0921737a6b7611b69b59cf45db", // RM9.510: a free wall end stops on its last point (was 99f3c587).
     );
     expect(sha256(withoutAreaBasis(toDxf(bay), OLD_NOTE))).toBe(
       // RM9.299: fridge redrawn (was 6d9f136e)
@@ -212,8 +212,8 @@ describe("RM4.3f: the moved DXF pins moved by the reserved blocks' layer alone",
     const scene = plain("examples/remodel.arch");
     const bay = plain("test/floor-unassigned/bay-bungalow-arc-living.arch");
     expect([scene, { ...scene }, bay].map((s) => sha256(toDxf(s)))).toEqual([
-      "9bc9c03d142820cb74d51aab7df91333005facfe3520b3277acc535f8a8704a5",
-      "c7871e4eb0c89fe87d554d5caa48f72be0ca129bf128101a5c66e53add821525",
+      "b2fe44fdf33976e484bb09f11a7dc0b84a21d27f03ba34cba0b7d0dfa98425f9", // RM9.510: a free wall end stops on its last point (was 9bc9c03d).
+      "ac7f18856d8dba4635133d0348e9d6049f4aa3edba848fb465b2dab72bbd7036", // RM9.510: a free wall end stops on its last point (was c7871e4e).
       "b9ec70922a587d0f5af8231987cf035c7033f1da6c2b5405f0bfc74120ac6f23", // RM9.520: the opening on the bay moves 22 mm onto its arc (was 59907e7a)
     ]);
     expect(writeDxf(scene)).not.toBe(toDxf(scene));

@@ -52,7 +52,7 @@ const BASELINE: [string, string][] = [
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 5808 to 6693, for the index's columns (was a6b41bef)
   ["examples/bungalow.arch", "91589cd3fbfd148237d8f07d9cdf662a851bdb66c9dbef66d496c4df8e5ea047"],
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 5557 to 7225, for the index's columns (was b91177db)
-  ["examples/classroom-block.arch", "f36402713982f2a54ed9f0f9b480a00870987bc922381d320cd44a356ab469ba"],
+  ["examples/classroom-block.arch", "0977da406d558fca73cb7299f6a2e0d778153ff3b247a2e08dda5325745b0a3c"], // RM9.510: a free wall end stops on its last point (was f3640271).
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 7391 to 9042, for the index's columns (was 4b01d884)
   ["examples/clinic.arch", "0528cdd5cf977733a27171959ef613bcab1382e35ca61eb2ca43f5b21f0cd201"],
   // RM9.299: fridge redrawn (was 83441bd6) — lint work on the new marks 3374 → 3381
@@ -73,7 +73,7 @@ const BASELINE: [string, string][] = [
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 3138 to 3735, for the index's columns (was 94614203)
   ["examples/garden-loft.arch", "88211fa604a4d8c4faa0bd498481cd602a24972f0559441d4d3f39999027e203"], // RM9.438: example source edited (was 75cb61ec)
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 577 to 662, for the index's columns (was cacc16da)
-  ["examples/hexagon-pavilion.arch", "d77b9df2b11bf43a3b631b43a02ff237bdd16490b01718a03c19861f48257c93"], // RM9.367: remove duplicate φ6000 (was 848edfc6)
+  ["examples/hexagon-pavilion.arch", "2efefa7a3aa2525633d59cdd21424ef6794e8ae4855b242ad1af73ffa9293747"], // RM9.510: a free wall end stops on its last point (was d77b9df2). RM9.367: remove duplicate φ6000 (was 848edfc6)
   // RM9.299: dishwasher, dryer, fridge redrawn (was a1c3842c) — lint work on the new marks 14239 → 14231
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 14231 to 17480, for the index's columns (was 742778c4)
   ["examples/hillside-villa.arch", "0eec775aaf5c4314518c4ae9d50a8d0122b70a513184ad9632e76beedb21c2b3"],
@@ -106,7 +106,7 @@ const BASELINE: [string, string][] = [
   ["examples/relational.arch", "b0707ce94dd5557dc966d8c04e4903212707ce63bb5ac2033a3e4a4588b3c168"],
   // RM9.299: fridge redrawn (was d65e0c51) — lint work on the new marks 1816 → 1832
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 1832 to 2431, for the index's columns (was 1825f64a)
-  ["examples/remodel.arch", "a93eafbf2d6ee543b159738ba10f229c84f2de563d6595d200065e842f5a63cc"],
+  ["examples/remodel.arch", "d2f580a86146f4dca164de87879dadcdd46f5bb45da7425cc549cda86cbbb90d"], // RM9.510: a free wall end stops on its last point (was a93eafbf).
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 611 to 938, for the index's columns (was 9396334c)
   ["examples/sheet-notes.arch", "9f47d5e738ab7fe921bf06b1518f9402b5e184be88b915229d337110aab93d3a"],
   // RM9.299: fridge redrawn (was e76cbdc8)

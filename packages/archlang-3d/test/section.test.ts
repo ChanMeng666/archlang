@@ -172,7 +172,7 @@ describe("the solids kept beside the mesh", () => {
   const RUN = `plan "Wall running out" { units mm
   height 2600
   wall id=shell exterior thickness 200 { (0,0) (5700,0) (5700,6000) (0,6000) close }
-  wall id=run partition thickness 100 { (1000,3000) (10000,3000) }
+  wall id=run partition thickness 100 { (950,3000) (10050,3000) }
   room id=a at (0,0) size 5700x6000 label "A"
   opening id=in at (3000,3000) wall run width 900 head 2500
   opening id=out at (8000,3000) wall run width 900 head 2500
