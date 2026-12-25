@@ -4,7 +4,7 @@
  * until the page has loaded it, and must then never say such a keep holds.
  */
 import { readdirSync, readFileSync } from "node:fs";
-import { clearCache as coreClear, describe as coreDescribe } from "archlang";
+import * as core from "archlang";
 import { siteKeepReader } from "archlang/site-keeps-path";
 import { describe as suite, expect, it } from "vitest";
 import {
@@ -61,7 +61,7 @@ suite("a compile job without the reader of the site keeps", () => {
     // Two rooms whose labels meet: `annotation-overlap` reads the Scene, the compile's own.
     const src = `plan "P" {\n  site { street south }\n  room id=a at (0,0) size 4000x3000 label "Hall"\n  room id=b at (4000,0) size 3000x3000 label "Bath"\n  keep fixed a.left at 0\n}\n`;
     expect(writesSiteKeep(src)).toBe(true); // the words are there; no site keep is
-    coreClear();
+    core.clearCache();
     // The first render's lint asks for the annotated Scene; from then on each compile offers its own.
     runCompileJob(req(src, { lintProfile: "residential-basic" }));
     const before = sceneMemoStats();
@@ -82,7 +82,7 @@ suite("a compile job without the reader of the site keeps", () => {
     for (const keep of ["keep site coverage max 40% hard", "keep site coverage max 5% hard", "keep site far max 1.2"]) {
       const src = PLAN(keep);
       const r = runCompileJob(req(src));
-      expect(JSON.stringify(r.whole!.keeps)).toBe(JSON.stringify(coreDescribe(src).keeps));
+      expect(JSON.stringify(r.whole!.keeps)).toBe(JSON.stringify(core.describe(src).keeps));
       expect(r.diagnostics.some((d) => /was not checked/.test(d.message))).toBe(false);
       // The facts that follow a drawing, and the Paths drawing beside them, read it too.
       const later = runFactsJob(req(src, { paths: true }), true);
@@ -100,7 +100,7 @@ suite("the reader loads only for a source that writes `keep site`", () => {
     // A comment and a line break may stand between the two words.
     const split = PLAN("keep # the brief's figure\n    site coverage max 40% hard");
     expect(writesSiteKeep(split)).toBe(true);
-    expect(coreDescribe(split).keeps!.map((k) => k.holds)).toEqual([true]);
+    expect(core.describe(split).keeps!.map((k) => k.holds)).toEqual([true]);
     expect(writesSiteKeep(PLAN("for i in 0..1 {\n    keep\n\n    #x\n    site far max 1\n  }"))).toBe(true);
     expect(writesSiteKeep('plan "S" { room at (0,0) size 3000x3000 label "R" }')).toBe(false);
     expect(writesSiteKeep('plan "S" { site { street south } }')).toBe(false);
@@ -112,13 +112,13 @@ suite("the reader loads only for a source that writes `keep site`", () => {
     const world = { read: (p: string) => (p.endsWith("lib.arch") ? lib : null) };
     const user = `plan "S" {\n  import "lib.arch" as w\n  place w() as k at (0,0)\n}\n`;
     expect(writesSiteKeep(user)).toBe(false);
-    const whole = coreDescribe(user, { world });
+    const whole = core.describe(user, { world });
     expect(whole.keeps ?? []).toEqual([]);
     expect(whole.ok).toBe(false);
     const inside =
       'plan "S" {\n  component c() {\n    room at (0,0) size 1000x1000 label "x"\n    keep site far max 1\n  }\n  place c() as k at (0,0)\n}\n';
-    expect(coreDescribe(inside).keeps ?? []).toEqual([]);
-    expect(coreDescribe(inside).ok).toBe(false);
+    expect(core.describe(inside).keeps ?? []).toEqual([]);
+    expect(core.describe(inside).ok).toBe(false);
   });
 
   it("a load that never settles is waited for no longer than the limit", async () => {
@@ -137,6 +137,41 @@ suite("the reader loads only for a source that writes `keep site`", () => {
     } finally {
       (globalThis as { Worker?: unknown }).Worker = original;
     }
+  });
+
+  it("the page's wait for the URL and the job's for the reader are one wait", async () => {
+    const original = (globalThis as { Worker?: unknown }).Worker;
+    const sent: CompileRequest[] = [];
+    (globalThis as { Worker?: unknown }).Worker = class {
+      addEventListener() {}
+      terminate() {}
+      postMessage(r: CompileRequest) {
+        sent.push(r);
+      }
+    };
+    try {
+      const client = createCompileClient(undefined, {
+        siteKeepsFor: () => new Promise((r) => setTimeout(() => r("https://example.invalid/site-keeps.js"), 60)),
+        siteKeepsWaitMs: 4000,
+        timeoutMs: 60_000,
+      });
+      void client.run(req(PLAN("keep site far max 1"), { seq: 1 }));
+      await expect.poll(() => sent.length).toBe(1);
+      expect(sent[0]!.siteKeepsWaitMs).toBeLessThanOrEqual(3945);
+      expect(sent[0]!.siteKeepsWaitMs).toBeGreaterThanOrEqual(0);
+    } finally {
+      (globalThis as { Worker?: unknown }).Worker = original;
+    }
+  });
+
+  it("facts that follow a drawing made without the reader are read without it", async () => {
+    await loadDescribe(DESCRIBE_URL);
+    await loadSiteKeeps(SITE_KEEPS_URL);
+    const src = req(PLAN("keep site coverage max 40% hard"));
+    const keep = (facts: { whole: { keeps?: readonly { holds: boolean; unknown?: readonly string[] }[] } | null }) =>
+      facts.whole!.keeps!.map((k) => [k.holds, k.unknown ?? null]);
+    expect(keep(runFactsJob(src, true))).toEqual([[true, null]]);
+    expect(keep(runFactsJob(src, true, true))).toEqual([[false, ["not-loaded"]]]);
   });
 
   it("the client attaches the reader's URL to such a request, and to no other", async () => {
@@ -242,5 +277,30 @@ suite("the reader loads only for a source that writes `keep site`", () => {
       }
     }
     for (const f of ["actions.ts", "preview3d.ts", "embed.ts", "compile-worker.ts"]) expect(seen, f).toContain(f);
+  });
+
+  it("every compile and describe called straight from the package has the reader in it", () => {
+    // `archlang` is the whole package: its functions take no reader and read the site keeps themselves. A module that
+    // imports one of them (edit-mode.ts's brief) must therefore hand none on, and get the keep's true answer.
+    const src = PLAN("keep site coverage max 40% hard");
+    const wholeOnes: Record<string, () => unknown> = {
+      describe: () => core.describe(src, { noCache: true } as Parameters<typeof core.describe>[1]).keeps![0]!.holds,
+      compile: () => core.compile(src, { noCache: true }).diagnostics.length === 0,
+    };
+    const seen: string[] = [];
+    for (const f of readdirSync(new URL("../src/", import.meta.url)).filter((n) => n.endsWith(".ts"))) {
+      const all = text(f);
+      const names = [...all.matchAll(/^import \{([^}]*)\} from "archlang";/gm)]
+        .flatMap((m) => m[1]!.split(","))
+        .map((n) => n.trim())
+        .filter((n) => ["compile", "describe", "describeLevel", "compileWithWalks"].includes(n));
+      for (const name of names.filter((n) => n !== "describeLevel")) {
+        seen.push(`${f} ${name}`);
+        expect(wholeOnes[name]?.(), `${f}: ${name}`).toBe(true);
+        for (const [call] of all.matchAll(new RegExp(`(?<![.\\w\`])${name}\\((?:[^()]|\\([^()]*\\))*\\)`, "g")))
+          expect(call, f).not.toMatch(/siteKeepsNow|,\s*site\b/);
+      }
+    }
+    expect(seen).toEqual(["edit-mode.ts describe"]);
   });
 });

@@ -34,7 +34,7 @@
  */
 import type { CompileOptions, Diagnostic, LintOptions, PlanNode, Scene, SceneSummary } from "archlang";
 import { compile, makeVirtualWorld, THEMES } from "./compiler.js";
-import { SITE_KEEPS_KEY, type SiteKeepReader, siteKeepsNow, soon } from "./site-keeps.js";
+import { SITE_KEEPS_WAIT_MS, SITE_KEEPS_KEY, type SiteKeepReader, siteKeepsNow, soon } from "./site-keeps.js";
 
 // `lint` is no compile's, embed's or view-mode render's (only edit mode's requests ask for it), so
 // it is neither in the compiler chunk (card EB.2, src/compile-path.ts) nor on the first use's path
@@ -144,7 +144,7 @@ const prepare = (req: CompileRequest): Promise<unknown> => {
   return Promise.all([
     waits.lint ? loadLint(req.lintUrl) : undefined,
     waits.describe ? loadDescribe(req.describeUrl).catch(() => undefined) : undefined,
-    waits.siteKeeps ? soon(loadSiteKeeps(req.siteKeepsUrl)) : undefined,
+    waits.siteKeeps ? soon(loadSiteKeeps(req.siteKeepsUrl), req.siteKeepsWaitMs) : undefined,
   ]);
 };
 
@@ -177,11 +177,13 @@ export interface CompileRequest {
   /**
    * Where the reader of `keep site …` loads from (site-keeps-core.ts `SITE_KEEPS_URL`): the client
    * attaches it for a source that writes one (`createCompileClient`'s `siteKeepsFor`), and the job
-   * waits for the reader, no longer than `SITE_KEEPS_WAIT_MS`. Absent for any other source, and when the
+   * waits for the reader, no longer than `siteKeepsWaitMs`. Absent for any other source, and when the
    * page's own load failed: the job then runs without it, and the core reports a site keep read by
    * nothing as not checked, never as holding.
    */
   siteKeepsUrl?: string;
+  /** What is left of `SITE_KEEPS_WAIT_MS` for that load once the page has waited for the URL (milliseconds). */
+  siteKeepsWaitMs?: number;
   /**
    * The library modules an `import` in `source` may read (`lib/<file>.arch` → source; libs.ts says
    * the rule): the client attaches them before sending, for a source that may import
@@ -246,6 +248,12 @@ export interface CompileResult extends Omit<PlanFacts, "whole"> {
   gutter?: Diagnostic[];
   /** The plan is drawn on `paper` (its Scene has a sheet): a re-fit frames its drawing (card SR4c). */
   onPaper?: true;
+  /**
+   * With `whole: null`: this was drawn without the reader of `keep site …`. The facts that follow are then
+   * read without it too, though it may be in by then: the drawing's list says such a keep was not checked,
+   * and they must not say it holds.
+   */
+  siteKeepsUnread?: true;
 }
 
 /**
@@ -291,32 +299,33 @@ export function compileOptionsFor(req: Pick<CompileRequest, "theme" | "accessibl
 const drawnPages = (pages: { level: number; name?: string; svg: string }[] | undefined): DrawnPage[] | undefined =>
   pages?.map(({ level, name, svg }) => (name === undefined ? { level, svg } : { level, name, svg }));
 
-const describeWhole = (req: CompileRequest, { describe }: Describes): SceneSummary =>
-  describe(req.source, { noCache: true, ...worldOptionsFor(req) } as Parameters<typeof describe>[1], siteKeepsNow());
+const describeWhole = (req: CompileRequest, { describe }: Describes, site: SiteKeepReader | undefined): SceneSummary =>
+  describe(req.source, { noCache: true, ...worldOptionsFor(req) } as Parameters<typeof describe>[1], site);
 
 /**
  * The Paths layer's drawing. The export SVG is always overlay-free: this is a second compile for the
  * drawing on screen only, so downloads and copies never carry it.
  */
-function drawPaths(req: CompileRequest, { compileWithWalks }: Describes): NonNullable<PlanFacts["paths"]> {
-  const { svg, pages } = compileWithWalks(
-    req.source,
-    { ...compileOptionsFor(req), overlays: ["circulation"] },
-    siteKeepsNow(),
-  );
+function drawPaths(
+  req: CompileRequest,
+  { compileWithWalks }: Describes,
+  site: SiteKeepReader | undefined,
+): NonNullable<PlanFacts["paths"]> {
+  const { svg, pages } = compileWithWalks(req.source, { ...compileOptionsFor(req), overlays: ["circulation"] }, site);
   const drawn = drawnPages(pages);
   return drawn ? { svg, pages: drawn } : { svg };
 }
 
 /**
  * What `runCompileJob` left out of a result whose `whole` is null, once `describe()` has loaded: the
- * plan is not drawn again. `ok` is whether that result had no errors.
+ * plan is not drawn again. `ok` is whether that result had no errors, `unread` its `siteKeepsUnread`.
  */
-export function runFactsJob(req: CompileRequest, ok: boolean): PlanFacts {
+export function runFactsJob(req: CompileRequest, ok: boolean, unread = false): PlanFacts {
   const describes = describeDoor.value;
   if (!describes) throw new Error("runFactsJob: describe has not loaded; await loadDescribe() first");
-  const whole = describeWhole(req, describes);
-  return ok && req.paths ? { whole, paths: drawPaths(req, describes) } : { whole };
+  const site = unread ? undefined : siteKeepsNow();
+  const whole = describeWhole(req, describes, site);
+  return ok && req.paths ? { whole, paths: drawPaths(req, describes, site) } : { whole };
 }
 
 /**
@@ -336,7 +345,7 @@ export function runCompileJob(req: CompileRequest): CompileResult {
   const ok = errors.length === 0;
   const world = worldOptionsFor(req);
   const describes = describeDoor.value;
-  const whole = describes ? describeWhole(req, describes) : null;
+  const whole = describes ? describeWhole(req, describes, site) : null;
   // Lint runs over the WHOLE plan, always (edit-mode.ts narrows the rows to the storey on screen).
   // After the compile above, so its `annotation-overlap` reads the Scene the compile drew
   // (`src/scene-memo.ts`) when the render has no theme and no a11y; otherwise it draws its own.
@@ -350,8 +359,9 @@ export function runCompileJob(req: CompileRequest): CompileResult {
   const drawn = drawnPages(pages);
   if (drawn) result.pages = drawn;
   if (scene?.sheet) result.onPaper = true;
+  if (!whole && !site) result.siteKeepsUnread = true;
   // After lint, which reads the Scene the first compile drew.
-  if (ok && req.paths && describes) result.paths = drawPaths(req, describes);
+  if (ok && req.paths && describes) result.paths = drawPaths(req, describes, site);
   // The render's options change no diagnostic but a theme's (a theme's line weight is named in
   // one), so without a theme the render's own list is the gutter's, compiled once
   // (playground/test/compile-worker.test.ts proves it over the examples).
@@ -418,7 +428,14 @@ type Message = CompileRequest | { describeFrom: string };
 interface Owed {
   req: CompileRequest;
   ok: boolean;
+  /** Its `siteKeepsUnread`. */
+  unread: boolean;
 }
+const owedOf = (req: CompileRequest, { errors, siteKeepsUnread }: CompileResult): Owed => ({
+  req,
+  ok: errors.length === 0,
+  unread: siteKeepsUnread === true,
+});
 
 // ---- inside the worker ----
 interface WorkerScope {
@@ -445,7 +462,7 @@ if (typeof scope.WorkerGlobalScope === "function" && globalThis instanceof scope
       }
     };
     loadDescribe(url).then(
-      () => send(({ req, ok }) => ({ seq: req.seq, facts: runFactsJob(req, ok) })),
+      () => send(({ req, ok, unread }) => ({ seq: req.seq, facts: runFactsJob(req, ok, unread) })),
       (err: unknown) => send(({ req }) => ({ seq: req.seq, factsFailed: text(err) })),
     );
   };
@@ -485,7 +502,7 @@ if (typeof scope.WorkerGlobalScope === "function" && globalThis instanceof scope
       }
       // Drawn before `describe()` was in: its facts follow, once the page has said where it is.
       if (result.whole === null && seq === newest) {
-        owed = { req, ok: result.errors.length === 0 };
+        owed = owedOf(req, result);
         if (req.describeUrl !== undefined) settle(req.describeUrl);
       }
     };
@@ -549,7 +566,7 @@ export function createCompileClient(
     timeoutMs = WORKER_TIMEOUT_MS,
     filesFor,
     siteKeepsFor,
-    siteKeepsWaitMs,
+    siteKeepsWaitMs = SITE_KEEPS_WAIT_MS,
     onFrames,
     onFacts,
   }: {
@@ -561,7 +578,7 @@ export function createCompileClient(
      * (`CompileRequest.siteKeepsUrl`). A load that fails runs the request without it.
      */
     siteKeepsFor?: (source: string) => Promise<string> | string | undefined;
-    /** How long a request waits for that load (site-keeps.ts `SITE_KEEPS_WAIT_MS`); a test shortens it. */
+    /** How long a request waits for the reader, here and in its job together; a test shortens it. */
     siteKeepsWaitMs?: number;
     /** A plan on `paper` opened with `CompileRequest.frame`: its drawing's box, by request (card SR4c). */
     onFrames?: (seq: number, frames: DrawingFrame[]) => void;
@@ -587,7 +604,7 @@ export function createCompileClient(
   /** Hand a result over, or null when a newer request has been made. */
   const land = (p: Pending, result: CompileResult) => {
     const stale = p.req.seq < latest;
-    if (!stale && result.whole === null) owed = { req: p.req, ok: result.errors.length === 0 };
+    if (!stale && result.whole === null) owed = owedOf(p.req, result);
     p.resolve(stale ? null : result);
   };
   /** The facts `owed` waits for have come, or will not. */
@@ -601,10 +618,10 @@ export function createCompileClient(
   const oweOnPage = () => {
     const { describeUrl } = owed?.req ?? {};
     if (!owed || describeUrl === undefined) return;
-    const { req, ok } = owed;
+    const { req, ok, unread } = owed;
     loadDescribe(describeUrl)
       .then(() => {
-        if (owed?.req === req && req.seq === latest) factsIn(req.seq, runFactsJob(req, ok));
+        if (owed?.req === req && req.seq === latest) factsIn(req.seq, runFactsJob(req, ok, unread));
       })
       .catch((err: unknown) => factsIn(req.seq, null, err));
   };
@@ -734,16 +751,19 @@ export function createCompileClient(
       const files = req.files === undefined ? filesFor?.(req.source) : undefined;
       const keeps = req.siteKeepsUrl === undefined ? siteKeepsFor?.(req.source) : undefined;
       if (typeof keeps === "string") req.siteKeepsUrl = keeps;
+      const until = performance.now() + siteKeepsWaitMs;
       const reader = typeof keeps === "string" ? undefined : keeps;
       if (!files && !reader) return dispatch(req);
       const attached = (loaded: Readonly<Record<string, string>> | undefined, url: string | undefined) => {
         if (req.seq < latest) return null; // a newer request was made while the modules loaded
         if (loaded) req.files = loaded;
         if (url !== undefined) req.siteKeepsUrl = url;
+        // One wait for the two loads: the job has what this one left.
+        if (req.siteKeepsUrl !== undefined) req.siteKeepsWaitMs = Math.max(0, until - performance.now());
         return dispatch(req);
       };
       // Each load settles on its own: one that fails leaves its part of the request unset.
-      // The reader's is waited for no longer than `SITE_KEEPS_WAIT_MS`: the drawing is not held back.
+      // The reader's is waited for no longer than `siteKeepsWaitMs`: the drawing is not held back.
       return Promise.all([files?.catch(() => undefined), reader && soon(reader, siteKeepsWaitMs)]).then(
         ([loaded, url]) => attached(loaded, url),
       );
