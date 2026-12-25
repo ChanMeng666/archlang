@@ -109,7 +109,7 @@ export interface TileWallSeg {
   a: Point;
   b: Point;
   wallId: string;
-  /** The wall's thickness: read only to find the face of a wall that meets an `open` run. */
+  /** The wall's thickness: read only to find the face of a wall that meets an `open` run (`0`: none). */
   thickness?: number;
 }
 

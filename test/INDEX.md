@@ -168,6 +168,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/datum-ground.test.ts` — `datum level <n>` and `site { … ground <mm> }` (borrow plan BW11, issue #1106): what each storey's `describe().heights` reports, that nothing else moves (the drawing, the 3D-feeding `--view`, `lint()`), the refusals,... Imports `src/index.ts`, `src/parser.ts`, `src/plan-json.ts`, `src/registry.ts`, `test/helpers/rectilinear-rooms-law.ts`.
 - `test/datum.test.ts` — The **vertical datum layer** — heights, sills and heads. Imports `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `test/helpers/diag.ts`.
 - `test/defect-corpus.test.ts` — defect corpus: shape. Imports `src/index.ts`.
+- `test/demolished-sheet-open.test.ts` — A wall that comes out sets neither the sheet's building nor where an `open between` ends, and its dashes stay on the paper (RM9.571). Imports `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene.ts`.
 - `test/depends-budget.test.ts` — The size of `describe --facts depends` (card RM9.506). Imports `src/expr.ts`, `src/index.ts`.
 - `test/deploy-bridge.test.ts` — `scripts/deploy-bridge.mjs` and `scripts/probe-deploy.mjs` (RM9.442): the playground's two-version deploy.
 - `test/deploy-workflow-trust.test.ts` — Cloudflare deploys accept only an exact green main commit selected by trusted event metadata.

@@ -17,9 +17,10 @@ import type { Registry } from "../registry.js";
 import { extendBounds, outerFaceBounds } from "../geometry.js";
 import { LABEL_AREA_DROP } from "../text-layout.js";
 import { reachPoints, textInkPoints, titleRows } from "../chrome-layout.js";
-import type { DrawnAt, DrawnExtent, ResolvedSheet, SheetFitInput } from "../sheet.js";
+import type { DrawnAt, DrawnBeyond, DrawnExtent, ResolvedSheet, SheetFitInput } from "../sheet.js";
 import {
   drawingOverrun,
+  NOTHING_BEYOND,
   paperMm,
   resolveSheetDrawn,
   resolveSheetScale,
@@ -63,6 +64,8 @@ import type {
  *
  * `building` measures the outer wall faces with square caps on straight segments,
  * including where two wall ends form a mitre or bevel in `describe().bbox_outer`.
+ * It is the plan after the demolition, as `bbox_outer` is: a `status demolish` wall (RM9.571) is
+ * drawn, so it is in `drawn`, and `leaving` is the walls alone with those in, which auto-fit holds too.
  * `drawn` adds every non-wall element's own registry `bounds()` (ground,
  * fences, roof eaves, a fixture pushed outside the shell, a stair landing) and the
  * `site … boundary` ring, which is a plan-level datum with no `ElementDef` of its own, then a
@@ -87,10 +90,30 @@ export function sheetExtents(
 ) {
   const rooms = elements.filter((e): e is RRoom => e.kind === "room");
   const rects = rooms.map((r) => ({ x: r.at.x, y: r.at.y, w: r.size.w, h: r.size.h }));
-  const ob = outerFaceBounds(walls, rects);
-  const building = Number.isFinite(ob.minX) ? { w: ob.maxX - ob.minX, h: ob.maxY - ob.minY } : { w: 0, h: 0 };
+  const standing = walls.filter((w) => w.status !== "demolish");
+  const ob = outerFaceBounds(standing, rects);
+  const faces = standing.length < walls.length ? outerFaceBounds(walls, rects) : ob;
+  const size = (b: typeof ob): { w: number; h: number } =>
+    Number.isFinite(b.minX) ? { w: b.maxX - b.minX, h: b.maxY - b.minY } : { w: 0, h: 0 };
 
-  const db = { ...ob };
+  const beyond = (b: typeof ob): DrawnBeyond => ({
+    top: ob.minY - b.minY,
+    right: b.maxX - ob.maxX,
+    bottom: b.maxY - ob.maxY,
+    left: ob.minX - b.minX,
+  });
+  const leaving: DrawnExtent[] =
+    faces === ob
+      ? []
+      : [
+          {
+            ...size(faces),
+            beyond: beyond(faces),
+            ink: NOTHING_BEYOND,
+            across: NOTHING_BEYOND,
+          },
+        ];
+  const db = { ...faces };
   for (const el of elements) {
     // Walls are already in `ob` on their outer faces; taking their band here would
     // measure the building with a second ruler.
@@ -115,7 +138,7 @@ export function sheetExtents(
   // run past the route's points: measured at the denominator being tested, by the box `dimReach`
   // grows the page margin with (`textInkPoints`), as ink.
   const routes = elements.filter((e): e is RRoute => e.kind === "route" && e._shown === true && e.label !== undefined);
-  if (autoDims && autoDims !== "walls") synthCurveDims({ walls, elements, sheetText: text }, dims);
+  if (autoDims && autoDims !== "walls") synthCurveDims({ walls: standing, elements, sheetText: text }, dims);
   const fmt = wording.mm;
   // Fit, its overflow diagnostic and the issued page all read this storey's placement
   // at the chosen denominator. A finish pass may also measure other denominators.
@@ -126,7 +149,7 @@ export function sheetExtents(
       chargeOpeningTagSetup(elements, walls);
       cachedTags = {
         denom,
-        bounds: Number.isFinite(ob.minX) ? ob : db,
+        bounds: Number.isFinite(faces.minX) ? faces : db,
         frames: openingTagFrames(
           elements,
           sizesAtScale(denom, 1),
@@ -154,7 +177,6 @@ export function sheetExtents(
         const areas = stampAreas();
         areaNote = rooms.some((room) => stampNeedsBasis(room, areas.get(room.id)));
       } else {
-        const standing = walls.filter((wall) => wall.status !== "demolish");
         const areas = withNetAreaBudget(() => measureRoomAreas(rooms, standing));
         areaNote = rooms.some((room) => stampNeedsBasis(room, areas.get(room)));
       }
@@ -197,9 +219,9 @@ export function sheetExtents(
     // without a building, so the whole band is given back. With nothing drawn either it is
     // NaN, and the drawn extent is 0 × 0, which no area overruns.
     return {
-      ...(Number.isFinite(b.minX) ? { w: b.maxX - b.minX, h: b.maxY - b.minY } : { w: 0, h: 0 }),
+      ...size(b),
       ...(areaNote && labelBottom > db.maxY ? { footerReach: labelBottom - db.maxY } : {}),
-      beyond: { top: ob.minY - db.minY, right: db.maxX - ob.maxX, bottom: db.maxY - ob.maxY, left: ob.minX - db.minX },
+      beyond: beyond(db),
       ink: {
         top: db.minY - inked.minY,
         right: inked.maxX - db.maxX,
@@ -209,7 +231,7 @@ export function sheetExtents(
       across: { top: db.minY - a.minY, right: a.maxX - db.maxX, bottom: a.maxY - db.maxY, left: db.minX - a.minX },
     };
   };
-  return { building, drawn, tagsAt };
+  return { building: size(ob), leaving, drawn, tagsAt };
 }
 
 /**
@@ -276,9 +298,9 @@ export function resolveSheet(
 ) {
   if (!ast.paper) return undefined;
   const stampAreas = ast.schedule ? undefined : new StampAreaPlan().register(elements, walls);
-  const rooms = elements.filter((e): e is RRoom => e.kind === "room");
   const {
     building: extent,
+    leaving,
     drawn,
     tagsAt,
   } = sheetExtents(
@@ -292,28 +314,11 @@ export function resolveSheet(
     ast.openingScheduleSizes,
     stampAreas,
   );
-  const tables = {
-    schedule: ast.schedule,
-    legend: ast.legend,
-    legendAll: ast.legendAll,
-    rooms,
-    zones,
-    walls,
-    furniture: elements.filter((e): e is RFurniture => e.kind === "furniture"),
-    outdoor: elements.filter((e): e is ROutdoor => e.kind === "outdoor"),
-    openingSchedule: ast.openingSchedule,
-    outdoorSchedule: ast.outdoorSchedule,
-    elements,
-    notes: ast.notes,
-    text: sheetText(ast.sheetText?.entries),
-  };
   // The page's margin-table row is as wide as its tables side by side, which the paper's width has
   // to hold too (`tableRowOverrun`); measured once, in sheet mm, as `toScene()` lays it out.
   // The exterior doors' ROOM(S) cells under the allowance of a building of one storey.
-  const at = withTableRows(
-    [drawn],
-    [planTableWidth({ ...tables, exteriorCells: exteriorDoorCells(tables, 1) }, SHEET_MM.ref)],
-  );
+  const row = tableRowOf(ast, elements, walls, zones, 1);
+  const at = withTableRows([drawn], [row.width]);
   // A sheet always carries a SCALE row (the effective scale is stamped in below), so the
   // row count is scale-independent — pass a placeholder so the band reserved for the
   // title block does not depend on which denominator we are testing.
@@ -326,9 +331,9 @@ export function resolveSheet(
     // here or the page can be issued taller than the paper it declares. Counted from the
     // same derivation `toScene()` draws them with (`planTableRows`), never re-derived.
     ...axesDrawn(axes),
-    tableRows: planTableRows(tables),
+    tableRows: row.rows,
   };
-  const sheet = resolveSheetDrawn(resolveSheetScale(ast.paper, scaleInRange(ast, diagnostics), fit), fit, at);
+  const sheet = resolveSheetDrawn(resolveSheetScale(ast.paper, scaleInRange(ast, diagnostics), fit, leaving), fit, at);
   // Exactly one of the two, never both. The drawn extent CONTAINS the building, so
   // `fits === false` implies `drawingFits === false`, and the second warning would repeat
   // the first on every plan it already covers — noise, and `W_SCALE_OVERFLOW` already names
@@ -337,6 +342,41 @@ export function resolveSheet(
   if (!sheet.fits) diagnostics.push(scaleOverflowDiagnostic(ast, sheet, fit, at));
   else if (!sheet.drawingFits) diagnostics.push(drawingOverflowDiagnostic(ast, sheet, fit, at));
   return { sheet, openingTags: tagsAt(sheet.denom), stampAreas };
+}
+
+/** The margin-table row one storey will draw, from its statements `p` (the plan's or its IR's), its
+ *  elements and walls as drawn: how many rows deep, which a shared sheet reserves the maximum of (the
+ *  second thing after the extent), and how wide (sheet mm), which is measured on the storey's own
+ *  page, its exterior doors' cells under its share of the building's allowance (`exteriorDoorCells`). */
+export function tableRowOf(
+  p: Pick<
+    ResolvedPlan,
+    "schedule" | "legend" | "legendAll" | "openingSchedule" | "outdoorSchedule" | "notes" | "sheetText"
+  >,
+  elements: readonly ResolvedElement[],
+  walls: readonly RWall[],
+  zones: readonly RZone[] | undefined,
+  storeys: number,
+): { rows: number; width: number } {
+  const tables = {
+    schedule: p.schedule,
+    legend: p.legend,
+    legendAll: p.legendAll,
+    rooms: elements.filter((e): e is RRoom => e.kind === "room"),
+    zones,
+    walls,
+    furniture: elements.filter((e): e is RFurniture => e.kind === "furniture"),
+    outdoor: elements.filter((e): e is ROutdoor => e.kind === "outdoor"),
+    openingSchedule: p.openingSchedule,
+    outdoorSchedule: p.outdoorSchedule,
+    elements,
+    notes: p.notes,
+    text: sheetText(p.sheetText?.entries),
+  };
+  return {
+    rows: planTableRows(tables),
+    width: planTableWidth({ ...tables, exteriorCells: exteriorDoorCells(tables, storeys) }, SHEET_MM.ref),
+  };
 }
 
 /**

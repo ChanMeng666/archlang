@@ -185,7 +185,7 @@ export interface ResolvedSheet extends PaperSpec {
   /** True when the denominator came from auto-fit rather than a `scale` statement. */
   auto: boolean;
   /**
-   * Does the building's outer-face extent fit the sheet at this denominator, and every page's
+   * Does the building's outer-face extent (the walls that stay) fit the sheet at this denominator, and every page's
    * margin-table row fit across it beside the margin the building asks for ({@link tableRowOverrun})?
    */
   fits: boolean;
@@ -560,18 +560,26 @@ export function resolveSheetSpec(
   ]);
 }
 
-/** Decide the building's paper scale before measuring scale-dependent ink on its pages. */
+/**
+ * Decide the building's paper scale before measuring scale-dependent ink on its pages. `leaving`:
+ * the walls of each storey with its `status demolish` ones, which are not the building but have to
+ * stay on the paper (RM9.571), so an auto-fitted scale is coarsened until they do.
+ */
 export function resolveSheetScale(
   paper: PaperSpec,
   scale: string | undefined,
   input: SheetFitInput,
+  leaving: readonly DrawnExtent[] = [],
 ): Omit<ResolvedSheet, "drawingFits"> {
   const { w: widthMm, h: heightMm } = paperMm(paper.size, paper.orientation);
   const declared = scaleDenominator(scale);
-  const { denom, fits } =
+  let { denom, fits } =
     declared !== null
       ? { denom: declared, fits: fitsOnSheet(widthMm, heightMm, declared, input) }
       : chooseScaleDenominator(widthMm, heightMm, input);
+  if (declared === null)
+    for (const d of AUTO_SCALE_DENOMINATORS)
+      if (d > denom && drawingOverrun(widthMm, heightMm, denom, input, leaving)) denom = d;
   return { ...paper, widthMm, heightMm, denom, auto: declared === null, fits };
 }
 

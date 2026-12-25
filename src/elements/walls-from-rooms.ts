@@ -234,11 +234,13 @@ export const wallsFromRooms: ElementDef = {
       if (e.kind === "outdoor") return [coverOfOutdoor(e)];
       return [];
     });
-    const authored: TileWallSeg[] = own.flatMap((e) =>
-      e.kind === "wall"
-        ? segmentsOfWall(e).flatMap((s) => (s.arc ? [] : [{ a: s.a, b: s.b, wallId: e.id, thickness: e.thickness }]))
-        : [],
-    );
+    // An `open` run ends at the faces of the walls that stay: a `status demolish` wall meeting it has
+    // none (RM9.571), unless this statement's own walls come out too, and the gap is the one of today.
+    const authored: TileWallSeg[] = own.flatMap((e) => {
+      if (e.kind !== "wall") return [];
+      const thickness = e.status === "demolish" && n.status !== "demolish" ? 0 : e.thickness;
+      return segmentsOfWall(e).flatMap((s) => (s.arc ? [] : [{ a: s.a, b: s.b, wallId: e.id, thickness }]));
+    });
     const res = deriveWallsFromRooms(set, covers, authored, tInt, ctx.elementBudget, { tExt, pairs });
     if (!res.ok) {
       let derives: Set<string> | undefined;

@@ -275,6 +275,6 @@ function fromGraph(g: GraphCheck): NextItem | null {
             ? `graph: unexpected connection ${extra[0]} — ${extra[1]}`
             : unread !== undefined
               ? `graph: connection ${unread[0]} — ${unread[1]} not checked: too many demolished walls to read`
-            : null;
+              : null;
   return message === null ? null : { tier: "intent", code: null, message };
 }

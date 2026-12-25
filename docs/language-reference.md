@@ -1080,7 +1080,9 @@ wall: the dashed outline keeps the gap it cut (the wall as it stands before the 
 opening is drawn there. The sheet measures the plan after the demolition: the `schedule rooms` NET AREA and
 TOTAL count no demolished wall, `dims auto` dimensions none (no chain tick, radius or thickness
 figure), so a chain sits against the facade that stays and may cross the dashes of a porch to be
-demolished in front of it, and `--overlay circulation` walks across where one stood. The
+demolished in front of it, and `--overlay circulation` walks across where one stood. On a `paper`
+sheet the building to fit is the walls that stay; an auto-fitted scale also keeps the dashes on the
+paper, and at a written scale dashes that run past it are `W_DRAWING_OVERFLOW`. The
 `legend` adds a `demolished` row (a dashed swatch) when a wall is demolished, and a `new` row (a
 solid swatch) when a wall is new, each in the walls' pen; a new wall's material gets no row of its
 own, since it is not drawn. In the DXF a `demolish` wall is on `A-WALL-DEMO` and a `new`
@@ -1256,7 +1258,8 @@ takes one clause, and every refusal of a clause points at it.
 - `open between <A> and <B>` makes the two rooms one open-plan space along their shared edge.
   The partition is still derived and listed in `derived_walls[]`; a leaf-less **opening**
   voids it across its **clear span**: the edge less, at each end, half the thickness of the
-  thickest wall meeting it there, so each jamb lies on a meeting wall's face (no nib, no
+  thickest wall that stays meeting it there (a `status demolish` one leaves no pier, unless the
+  statement is `status demolish` too), so each jamb lies on a meeting wall's face (no nib, no
   `W_OPENING_AT_JUNCTION`). Where walls of different thickness meet one end, the jamb sits on the
   face of the thickest wall meeting that end; the thinner wall's pier beside it is not a nib. With
   `width <mm>`, the opening is that wide and centred on the clear span, and the partition stays
