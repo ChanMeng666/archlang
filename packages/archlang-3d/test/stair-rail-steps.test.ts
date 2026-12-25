@@ -5,7 +5,15 @@
  */
 import { describe, expect, it } from "vitest";
 import { sha256 } from "../../../test/helpers/digest.js";
-import { adaptPlan, buildMesh, type Mesh3D, type Scene3D, STAIR_DETAIL, stairRisers } from "../src/index.js";
+import {
+  adaptPlan,
+  buildMesh,
+  type Mesh3D,
+  type Scene3D,
+  STAIR_DETAIL,
+  stairDetail,
+  stairRisers,
+} from "../src/index.js";
 import type { Shell } from "../src/mesh/types.js";
 import { checkShells } from "../src/node.js";
 import { WORLD } from "./corpus.js";
@@ -151,6 +159,7 @@ describe("a dog-leg's upper flight", () => {
   it("nothing of one flight stands in the other", () => {
     const [low, high] = [partOf(m, "stringer").slice(0, 2), partOf(m, "stringer").slice(2)].map((s) => s.map(boxOf));
     // The flights meet at x 6000 in plan; the head newel stands 5 mm over that line, high over the lower flight.
+    expect(inner(m)).toHaveLength(1 + 8 + 1);
     for (const b of inner(m)) {
       if (b[0] < 6_000 * MM) expect(b[1]).toBeGreaterThan(Math.max(...(low as Box[]).map((s) => s[4])));
       for (const s of low as Box[]) expect(overlap(b, s)).toBeLessThanOrEqual(0);
@@ -180,6 +189,58 @@ describe("a dog-leg's upper flight", () => {
     expect(row(x, OVER).map(([, v]) => v)).toEqual([[[1666.667, 2500]]]);
   });
 
+  it("a doorway in that wall is open: the side is railed along it, and the ledger names the opening", () => {
+    // The wall closes every tread but the ones beside the 900 mm opening.
+    const wall = "wall id=sp interior thickness 100 { (6000,2500) (6000,5000) }";
+    const x = built(plan(`${wall}\nopening id=gap at (6000,4000) width 900 wall sp\n${dogleg()}`));
+    expect(row(x, OVER).map(([, v]) => v)).toEqual([[[1111.111, 1944.444]]]);
+    const closed = built(
+      plan(`${wall}\nwindow id=gap at (6000,3200) width 900 wall sp sill 2200 head 2600\n${dogleg()}`),
+    );
+    expect(row(closed, OVER)).toEqual([]);
+    expect(row(closed, "stair-side-beside-opening")).toContainEqual([
+      "beside(gap, flight 2, left)",
+      expect.objectContaining({ read_as: "wall" }),
+    ]);
+  });
+
+  it("a side left bare by the clause is the author's word, also where a wall closes the rest of it", () => {
+    // Flight 2 is 800 mm longer than flight 1, and a wall stands beside those 800 mm alone.
+    const wall = "wall id=sp interior thickness 100 { (5950,4200) (5950,5000) }";
+    const side = (clause: string) => {
+      const x = built(plan(`${wall}\n${dogleg(1700, 2500, clause)}`));
+      return [...row(x, "stair-balustrade-side"), ...row(x, "stair-rail-omitted-by-plan")].filter(
+        ([f]) => f === "side(flight 2, left)",
+      );
+    };
+    expect(side("")).toEqual([["side(flight 2, left)", "wall"]]);
+    expect(side("rail right")).toEqual([["side(flight 2, left)", "omitted"]]);
+  });
+
+  it("is paid for before it is read: refused, the side is as closed, and the rest of the stair stands", () => {
+    const stair = sceneOf(plan(dogleg())).levels[0]?.stairs[0];
+    if (!stair) throw new Error("no stair");
+    const asked: number[] = [];
+    const make = (yes: boolean) =>
+      stairDetail(
+        stair,
+        FINISH,
+        2800 * MM,
+        () => false,
+        [],
+        (n) => {
+          asked.push(n);
+          return yes;
+        },
+      );
+    const [paid, refused] = [make(true), make(false)];
+    // Each flight's nine treads, against the one flight beside it.
+    expect(asked).toEqual([9, 9, 9, 9]);
+    expect(paid?.sides.filter((s) => s.overFlight).map((s) => `${s.of}, ${s.side}`)).toEqual(["flight 2, left"]);
+    expect(refused?.sides.some((s) => s.overFlight)).toBe(false);
+    expect((paid?.rails.length ?? 0) - (refused?.rails.length ?? 0)).toBe(1 + 8 + 1);
+  });
+
   it("follows the plan's `rail` clause", () => {
     const none = built(plan(dogleg(2500, 2500, "rail none")));
     expect(rails(none)).toEqual([]);
@@ -206,6 +267,52 @@ describe("a dog-leg's upper flight", () => {
       "balustrade_over_flight_mm(flight 2, left)",
       "balustrade_over_flight_mm(flight 3, left)",
     ]);
+    // Flight 3's head newel stands over the corner of the first landing, some 2 m higher: that landing's rail still
+    // reaches the corner (y 2500), where nothing of its own height stands.
+    const right = level(x).filter((b) => b[0] === 6_950 * MM && b[2] < 2_500 * MM);
+    expect(right.map((b) => [b[2], b[5]])).toEqual([[1_550 * MM, 2_500 * MM]]);
+  });
+});
+
+describe("a dog-leg whose flights run across the page", () => {
+  it("is the same stair turned: its upper flight's inner side is `top`", () => {
+    const along = `stair id=s dir up width 1000 {
+      flight at (2500,3000) size 2500x1000
+      landing at (1500,3000) size 1000x2000
+      flight at (2500,4000) size 2500x1000
+    }`;
+    const x = built(plan(along).replace(/void .*\n/g, ""));
+    expect(row(x, "stair-balustrade-over-flight")).toEqual([
+      ["balustrade_over_flight_mm(flight 2, top)", [[277.778, 2500]]],
+    ]);
+    // The handrail of 8 treads, its balusters and its newel, on the line between the flights (y 4000).
+    const inside = rails(x)
+      .map(boxOf)
+      .filter((b) => b[2] >= 3_990 * MM && b[5] <= 4_060 * MM && b[0] > 2_500 * MM);
+    expect(inside).toHaveLength(1 + 8 + 1);
+  });
+
+  it("`rotate 90` turns the railing with the stair, solid for solid", () => {
+    const kit = (place: string): string => `plan "m" { units mm height 2800
+      wall id=shell exterior thickness 200 { (0,0) (9000,0) (9000,9000) (0,9000) close }
+      component k() { ${dogleg()} }
+      place k() as a ${place} }`;
+    const [a, b] = ["at (0,0)", "at (9000,0) rotate 90"].map((p) => built(kit(p)));
+    expect(row(b as Mesh3D, "stair-balustrade-over-flight").map(([f]) => f)).toEqual([
+      "balustrade_over_flight_mm(flight 2, top)",
+    ]);
+    // The flights' handrails and newels by their sizes and heights. A landing's level rails are cut at its corners by
+    // the order of the page's sides, so those are left out.
+    const flights = (m: Mesh3D): string[] =>
+      rails(m)
+        .filter((q) => !flat(q) || boxOf(q)[3] - boxOf(q)[0] === 60 * MM)
+        .map(boxOf)
+        .map((q) => [...[q[3] - q[0], q[5] - q[2]].sort((u, v) => u - v), q[1], q[4]].join())
+        .sort();
+    // Two outer handrails and the inner one; a newel at each end of the outer two, one at the inner one's head.
+    expect(flights(a as Mesh3D).filter((q) => q.startsWith("50000,"))).toHaveLength(3);
+    expect(flights(a as Mesh3D).filter((q) => q.startsWith("60000,60000,"))).toHaveLength(5);
+    expect(flights(b as Mesh3D)).toEqual(flights(a as Mesh3D));
   });
 });
 

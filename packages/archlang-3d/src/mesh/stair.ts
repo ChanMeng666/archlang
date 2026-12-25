@@ -595,8 +595,9 @@ export function stairDetail(
   rise: number,
   solidAt: SolidAt,
   over: readonly SlabOver[] = [],
+  pay: (n: number) => boolean = () => true,
 ): StairDetail | null {
-  if (over.length === 0) return detailOf(stair, z0, rise, solidAt, over);
+  if (over.length === 0) return detailOf(stair, z0, rise, solidAt, over, pay);
   // A second making asks the probe what the first did, in the same order: it is not asked, or paid for, twice.
   const answers: boolean[] = [];
   const made = detailOf(
@@ -609,10 +610,16 @@ export function stairDetail(
       return a;
     },
     over,
+    (n) => {
+      const a = pay(n);
+      answers.push(a);
+      return a;
+    },
   );
   if (!made?.slabUnread) return made;
   let k = 0;
-  const plain = detailOf(stair, z0, rise, () => answers[k++] as boolean, []);
+  const again = (): boolean => answers[k++] as boolean;
+  const plain = detailOf(stair, z0, rise, again, [], again);
   return plain && { ...plain, slabUnread: true };
 }
 
@@ -623,6 +630,7 @@ function detailOf(
   rise: number,
   solidAt: SolidAt,
   over: readonly SlabOver[],
+  pay: (n: number) => boolean,
 ): StairDetail | null {
   const flights = stair.flights;
   if (!flights?.length || !(rise > 0)) return null;
@@ -691,7 +699,8 @@ function detailOf(
     const t = Math.floor((d * f.treads) / (yRun ? f.size.h : f.size.w));
     return (before[j] as number) + Math.min(f.treads - 1, t) + 1;
   };
-  const newels: Box2[] = [];
+  /** Every newel's plan box and the height its foot stands at. */
+  const newels: Array<{ box: Box2; foot: number }> = [];
   const landings: Array<{
     box: Box2;
     top: number;
@@ -800,7 +809,8 @@ function detailOf(
         return kept;
       });
       // Beside the stair's other flights, each tread is asked for the one lying past its middle: a flight within
-      // `drop` risers closes the edge, a lower one leaves it open, unless a wall stands on the line between the two.
+      // `drop` risers closes the edge, a lower one leaves it open, unless a wall stands on the line between the two
+      // (an opening in it answers as one beside any other edge).
       const overFlight: Array<[number, number]> = [];
       if (byFlight) {
         const outward = off < cc ? -1 : 1;
@@ -813,7 +823,9 @@ function detailOf(
           const near = outward < 0 ? Math.min(edge, a1) : Math.max(edge, a0);
           return [{ j, da, db, inside: near + outward, line: Math.round((edge + near) / 2) }];
         });
-        for (let t = 0; t < n; t++) {
+        // Refused (the caller's allowance is spent): the edge is taken as closed, and the caller says so.
+        const treads = beside.length > 0 && pay(n * beside.length) ? n : 0;
+        for (let t = 0; t < treads; t++) {
           const [da, db] = [line(t), line(t + 1)];
           const d = Math.round((da + db) / 2);
           const own = climbed + t + 1;
@@ -825,24 +837,24 @@ function detailOf(
             if (Math.abs(under) < D.drop) level = true;
             else if (under > 0) below = b.line;
           }
-          if (level || below === undefined || solidAt(planAt(f, d, below), riserTop(own), name, "wall")) continue;
+          if (level || below === undefined || solidAt(planAt(f, d, below), riserTop(own), name)) continue;
           const last = overFlight[overFlight.length - 1];
           if (last && last[1] === da) last[1] = db;
           else overFlight.push([da, db]);
         }
       }
       const against =
-        free.length === 0
-          ? !railed(side) && overFlight.length > 0
-            ? "omitted"
-            : byFlight
+        !railed(side) && overFlight.length > 0
+          ? "omitted"
+          : free.length === 0
+            ? byFlight
               ? "flight"
               : "landing"
-          : open.length === bare.length
-            ? "wall"
-            : railed(side)
-              ? "open"
-              : "omitted";
+            : open.length === bare.length
+              ? "wall"
+              : railed(side)
+                ? "open"
+                : "omitted";
       const past = railed(side) && bare.length > 0 ? { past: bare } : {};
       const lower = railed(side) && overFlight.length > 0 ? { overFlight } : {};
       out.sides.push({ of: `flight ${i + 1}`, side, against, ...past, ...lower });
@@ -932,7 +944,7 @@ function detailOf(
         }
         for (const { box, za, zb } of ends) {
           keep(out.rails, solid(box, za, zb));
-          newels.push(box);
+          newels.push({ box, foot: za });
         }
       }
     }
@@ -961,8 +973,11 @@ function detailOf(
   // side) are taken out first (review M1 on PR #729: a single probe at the edge's middle missed
   // them); each stretch left is probed at its own middle, and an open one takes a level rail inside
   // the edge, stopping where a newel or an earlier rail already stands.
-  const taken: Box2[] = [...newels];
+  const rails: Box2[] = [];
   for (const { box, top, going, k, steps, exit } of landings) {
+    // A newel of a flight higher up, its foot over this landing's highest rail, holds nothing here (card RM9.559).
+    const highest = (steps?.[steps.length - 1]?.top ?? top) + D.landingRailHeight * MM;
+    const posted = newels.filter((n) => n.foot < highest).map((n) => n.box);
     const [x0, y0, x1, y1] = box;
     const p = D.probe * MM;
     /** The level rails along this landing's edges, built once all four are known: a step between two takes a post. */
@@ -1039,7 +1054,7 @@ function detailOf(
               : [x1 - railW, x1];
       for (const [r0, r1] of open) {
         // What a newel or an earlier rail already holds along this edge's rail band.
-        const held = taken
+        const held = [...posted, ...rails]
           .filter((b) => (horizontal ? b[1] < across[1] && b[3] > across[0] : b[0] < across[1] && b[2] > across[0]))
           .map((b): [number, number] => (horizontal ? [b[0], b[2]] : [b[1], b[3]]));
         for (const [f0, f1] of freeRuns(r0, r1, held, np))
@@ -1053,7 +1068,7 @@ function detailOf(
             // behind it to its middle, and out to its face.
             const end = [q0, q1] as [number, number];
             const band = [...across] as [number, number];
-            for (const n of newels) {
+            for (const n of posted) {
               const [u, v, w0, w1] = horizontal ? [n[0], n[2], n[1], n[3]] : [n[1], n[3], n[0], n[2]];
               const past = w0 > across[1] && w0 - across[1] <= inset;
               if (!past && !(w1 < across[0] && across[0] - w1 <= inset)) continue;
@@ -1065,7 +1080,7 @@ function detailOf(
             }
             const b: Box2 = horizontal ? [end[0], band[0], end[1], band[1]] : [band[0], end[0], band[1], end[1]];
             laid.push({ box: [...b], horizontal, across, q0, q1, under });
-            taken.push(b);
+            rails.push(b);
             built = true;
           }
       }

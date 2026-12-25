@@ -9,8 +9,9 @@
   RM9.559).
 - The upper flight of a dog-leg stair carries a balustrade on its inner side too, along the treads where the flight
   beside it is three risers or more lower, up to its head (card RM9.559). It had none, with a drop of more than 2 m near
-  the top. A wall on the line between the two flights still takes its place, and so does a `rail` clause that does not
-  name the side. The ledger gives the stretch (`stair-balustrade-over-flight`). Other stairs do not change.
+  the top. A wall on the line between the two flights still takes its place, except along a doorway in it, and a `rail`
+  clause that does not name the side leaves it out. The ledger gives the stretch (`stair-balustrade-over-flight`).
+  The railing of a void above stands clear of the new newel, as of any other. Other stairs do not change.
 
 ## [0.15.0] - 2026-12-25
 

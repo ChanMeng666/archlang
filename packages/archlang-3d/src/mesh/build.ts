@@ -1855,7 +1855,7 @@ function levelNodes(
         });
       return closes;
     };
-    const solid = stairDetail(s, stairFloor, rise, solidAt, overRails);
+    const solid = stairDetail(s, stairFloor, rise, solidAt, overRails, (n) => atSlab.charge(n) || !unreadProbe());
     if (solid?.slabUnread)
       ledger.push({
         kind: "stair",
