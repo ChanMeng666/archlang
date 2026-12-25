@@ -29,8 +29,8 @@
  * (`hidden`). Every line is broken at a text it would run through, as a ridge is. A label reads along its line,
  * beside it as a shown route's label does (`labelPrim`, `src/elements/route.ts`), or stands off it on a leader, clear of
  * every wall band, text, furniture and fixture symbol, door leaf and swing, headroom line, ridge and other label:
- * `src/overlays/headroom-labels.ts` finds the places (RM9.201). A line without a label is never silent: one more
- * `W_HEADROOM_NOT_DRAWN` names its room and why, or the storey where the reads ran out.
+ * `src/overlays/headroom-labels.ts` finds the places (RM9.201), beside the pieces that are drawn
+ * (RM9.588). A line without a label is never silent: one more `W_HEADROOM_NOT_DRAWN` names its room and why, or the storey where the reads ran out.
  *
  * One `W_HEADROOM_NOT_DRAWN` names each room left out and each room under a carried roof's outer
  * surface, where only the 0.00 m line can be drawn (RM-D242). A room with no lining is named beside
@@ -156,8 +156,10 @@ const WHY_BARE: Record<Exclude<LabelMiss, "budget">, string> = {
   strokes: "a label off its line needs a leader, and the plan is at the most primitives a drawing may hold",
   recheck: "the place found did not stay clear once the other labels stood",
 };
-const BARE_HINT =
-  "The line itself is drawn, and its dashes give the height: long and short for 1.00 m, short for 2.00 m, solid for 0.00 m. Move a piece of furniture off the line, or draw the plan at a larger scale, to make room for the label.";
+/** What to do about it. The name is moved for a label that found no place, not where the reads ran out. */
+const bareHint = (name: string): string =>
+  `The line itself is drawn, and its dashes give the height: long and short for 1.00 m, short for 2.00 m, solid for 0.00 m. Move a piece of furniture off the line, ${name}or draw the plan at a larger scale, to make room for the label.`;
+const BARE_HINT = bareHint('move the room\'s name off it with `label "…" at (x,y)`, ');
 
 /** Why a `roof-outline` room has no lines: the outlines over it, by their spelling and storey, and the roofs they hide. */
 function whyOutlined(m: HeadroomMeasure, i: number, levelAt: (storey: number) => number | undefined): string {
@@ -335,7 +337,12 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
         const boxes = spend(wallPieces(ir) + scene.nodes.length) ? obstaclesOf(ir, scene.nodes) : undefined;
         const { answers } = boxes
           ? placeHeadroomLabels(
-              lines,
+              lines.map((l, n) => {
+                const drawn = strokesOf[n]!;
+                // A line cut short at one end alone is one piece, and broken too.
+                const whole = drawn.length === 1 && drawn[0]![0] === l.a && drawn[0]![1] === l.b;
+                return whole ? l : { ...l, drawn };
+              }),
               { sizes, rings: rooms.map((r) => roomRing(r)), boxes, lines: ridges[i]! },
               Math.max(0, left),
               extra,
@@ -466,7 +473,7 @@ function bareWarnings(
         `${Math.floor(share)} reads, the most one storey of this plan may take; ${spent} of ${lines.length} lines are drawn without a label. ` +
         "Draw fewer rooms on the storey, or split it",
       code: "W_HEADROOM_NOT_DRAWN",
-      hints: [BARE_HINT],
+      hints: [bareHint("")],
       ...(span ? { span } : {}),
       ...at,
     });

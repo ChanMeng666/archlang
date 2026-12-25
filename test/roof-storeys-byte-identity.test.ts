@@ -298,7 +298,7 @@ const CLEAR_HEIGHT: [string, string][] = [
   ["inline:refused-collar", "8cd4bd7797884cafb00118d5aec5c89dfea5cf9e6cd715f3c14156ea56289910"], // RM9.464 (was 3d9daee1): only the refusal's sentence moved, "must lie above `ceiling`" to "must lie no lower than `ceiling`"; swapping it back gives 3d9daee1
   ["inline:slope-as-names", "f824c09982295fd759916a1b6b1b21b85c68b0b0570c8734102faa1240bb2293"],
   ["inline:slope-reassigned-after-roof", "3166506a2578a45ae9ed1dc24f526e6a08d1c635169311464d593b3c6b1e63b6"], // RM9.201: the label moves along its line (was d4dee2b3)
-  ["inline:slope-called-after-roof", "1abaf425ec3f0dccb5f67139ecbe0129997685cc11a494fca7fc07078005ddd7"], // RM9.201: the label moves, lines broken at a name (was bf4fffe5)
+  ["inline:slope-called-after-roof", "d123f52f6a5f2015b1aac56bbe90ae5cc330568156ecb2ea8c797e4f887c8eae"], // RM9.588: "1.00 m" leaves the gap over "Nook" for a leader (was 1abaf425; putting the old SVG back gives it). RM9.201: the label moves, lines broken at a name (was bf4fffe5)
   ["inline:slope-after-flat", "f3d6b6bf1dd392cdfc4bab5d217882406378591a9b98747adc09cbf165152053"], // roof status (was e66b2017): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives e66b2017
   ["inline:malformed-after-ceiling", "4b3d2561ab741be44ee4791303cbb484f03d47b823df5608e77cfe07202352cd"], // roof status (was f397ed28): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives f397ed28
   ["inline:placed-gable-turned", "ccee6c2519012f1dc9d6721a9717f9781770b6a31fa95be511ada337e1202c2b"],

@@ -5919,7 +5919,8 @@ column, so an offset on line 1 reads the same `col` as without it, while its spa
   clear-height line is labelled with its height beside it ("1.00 m", with the plan's
   decimal mark), a 0.00 m line on the side with headroom, clear of the walls, the
   text on the page, furniture and fixture symbols, door leaves and their swings, the ridge and the other
-  headroom lines, and is broken where it would run through a text. Where nothing beside the line is free, the label
+  headroom lines, and is broken where it would run through a text. Beside a broken line, a label stands where the line is
+  drawn along its whole length if it can, else along at least half of it. Where nothing beside the line is free, the label
   stands off it on a short leader with a dot on the line, straight or with one bend, in the next room if its own has no
   floor left. A rug is no obstacle. A line too short for a
   label needs none where another of its height that has one goes on from its end. Any other

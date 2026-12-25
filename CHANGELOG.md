@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_TOO_LOW`, `W_IMPORT_SECTION`, `W_STAIR_DIR_MISMATCH`, `W_DOOR_ONTO_VOID` and, for a Plan JSON document, `W_JSON_UNKNOWN_KEY`.
+Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_TOO_LOW`, `W_IMPORT_SECTION`, `W_STAIR_DIR_MISMATCH`, `W_DOOR_ONTO_VOID` and, for a Plan JSON document, `W_JSON_UNKNOWN_KEY`. With `--overlay headroom` only, `W_HEADROOM_NOT_DRAWN` can name a line that had its label over a gap.
 
 ### Added
 
@@ -142,6 +142,7 @@ Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_
 - `diffPlans` pairs doors, windows and cased openings with no written `id` by where they stand, as `impact` does (card RM9.575). A door put in ahead of others is the one row, where the rest were read as resized or re-hosted. A row that only the order written pairs has `by_number: true`, and the summary says so. In `impact` too, there is no mark where just one opening of a kind is left on each side. Plans whose openings all have a written `id` give the same output as before.
 - In `impact`, a lint finding above the lowest storey follows its door, window or piece of furniture through a new number, as one on the lowest storey did (card RM9.575). It used to be reported as both broken and healed. It names the element of its own storey, where a part placed on two storeys gave the name on the lowest. A window with a written `sill`, `head` or corner that only got another number is no longer `changed`.
 - In the [Streamdown example](https://github.com/ChanMeng666/archlang/blob/main/packages/web-component/examples/streamdown/README.md), a receipt no longer takes a door or a piece with no `id` for another one that has its old number (card RM9.575).
+- `--overlay headroom`: where a line stops at a room's name or another text, its label goes by preference beside line that is drawn (card RM9.588, #1370, reported by SunboX with a suggested change). It used to stand over the gap, where "2.00 m" read as part of the name. A place with drawn line beside the label's whole length comes first, then one with at least half; failing both, a leader starts on a drawn piece, and its text may then stand across from the gap, as a last resort. If nothing is free, `W_HEADROOM_NOT_DRAWN` names the line as before, so a line that had its label over a gap can now be named; the hint also says to move the room's name. A page with no broken line is drawn as before.
 
 ## [1.77.0] - 2026-12-25
 
