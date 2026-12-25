@@ -115,6 +115,44 @@ suite("a sealed wall ring inside a room", () => {
     }
   });
 
+  it("counts that footprint once however many times the wall writes one of its points", () => {
+    // The stepped flue above, 99700 mm², with (200,0) three times, or its first point again at the end.
+    const rest = "(4400,4400) (4440,4400) (4440,4505) (4200,4505)";
+    for (const pts of [
+      `(4200,4300) (4400,4300) (4400,4300) (4400,4300) ${rest} close`,
+      `(4200,4300) (4200,4300) (4200,4300) (4400,4300) ${rest} (4200,4300)`,
+    ]) {
+      const { w } = read(plan(`wall id=step partition thickness 100 height 3900 { ${pts} }`));
+      expect(w, pts).toMatchObject({ withheld: "deduction", withheld_by: ["step"] });
+    }
+  });
+
+  it("holds a small stepped ring's footprint to the floor threshold once, lap or no lap", () => {
+    // Outside faces 60 × 20 and, past the step, 70 × 56: 1200 + 3920 = 5120 mm². The outline laps by 225 mm².
+    const ring = (deep: number, rooms?: string) => {
+      const pts = [
+        [0, 0],
+        [30, 0],
+        [30, 20],
+        [40, 20],
+        [40, deep],
+        [0, deep],
+      ].map(([x, y]) => `(${4200 + x!},${4300 + y!})`);
+      return plan(`wall id=step partition thickness 30 height 3900 { ${pts.join(" ")} close }`, rooms);
+    };
+    expect(floor(ring(46))).toBeCloseTo(56_760_000 - 5_120, 5);
+    // The room as a rectangle, and as a polygon written either way round.
+    for (const rooms of [
+      living,
+      "room id=living polygon (0,0) (9000,0) (9000,7000) (0,7000) uses living",
+      "room id=living polygon (0,0) (0,7000) (9000,7000) (9000,0) uses living",
+    ])
+      expect(read(ring(46, rooms)).w, rooms).toMatchObject({ withheld: "deduction", withheld_by: ["step"] });
+    // 2 mm shallower: 4,980 mm², under the 5,000 that is floor.
+    expect(floor(ring(44))).toBeCloseTo(56_760_000 - 4_980, 5);
+    expect(read(ring(44)).w.withheld).toBeUndefined();
+  });
+
   it.each(["opening", "window", "door"])("keeps the inside of a ring with a hosted %s", (kind) => {
     const { h, w } = read(plan(`${flue}\n  ${kind} id=access on ch at 300 width 200`));
     expect(h.floor_m2).toBe(56.5);

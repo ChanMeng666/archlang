@@ -310,10 +310,9 @@ function contains(container: readonly Point[], subject: readonly Point[]): boole
 
 /** The area (mm²) a wall's outer face encloses. Where the face passes through a corner's vertex the loop laps
  * over itself (`overrun` in `src/geometry/band.ts`) and the shoelace counts the lap twice, so it is read by winding.
- * Only a loop with more points than the wall has can do that; any other keeps the shoelace's own figure. */
-function enclosedMm2(outer: readonly Point[], wall: RWall, [x0, , x1]: PlanBox): number {
+ * The count of points cannot rule a lap out: a wall may write one point several times. */
+function enclosedMm2(outer: readonly Point[], [x0, , x1]: PlanBox): number {
   const whole = Math.abs(ringArea2(outer)) / 2;
-  if (outer.length <= wall.points.length) return whole;
   const solid = [0];
   area(edges(outer, [], false), 1, x0, x1, [], () => 0, solid);
   // Without a lap the two agree but for rounding.
@@ -344,7 +343,7 @@ function enclosureOf(
     if (contains(outer, bearing)) return;
   }
   charge(ir.elements.length);
-  const areaMm2 = enclosedMm2(outer, wall, [x0, y0, x1, y1]);
+  const areaMm2 = enclosedMm2(outer, [x0, y0, x1, y1]);
   let owner: RRoom | undefined;
   let split = false;
   for (const room of ir.elements) {
