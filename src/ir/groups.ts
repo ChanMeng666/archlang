@@ -17,6 +17,7 @@ import type { Diagnostic, Span } from "../diagnostics.js";
 import { fmt3 } from "../num-format.js";
 import type { Registry } from "../registry.js";
 import type { WallSegment } from "../geometry.js";
+import type { Standing } from "../host-spot.js";
 import { distPointToWallSegment, onWallReach, segmentsOfWall } from "../geometry.js";
 import { ON_LINE_MM } from "../geometry/band.js";
 import type { RWall, RRoom, RDoor, RWindow, ROpening, ResolvedElement, ResolvedPlan } from "./types.js";
@@ -171,6 +172,43 @@ export function descendantView(
     for (const w of derived) walls.push(w);
   }
   return { walls, rooms, refusedWalls };
+}
+
+/** The doors, windows and cased openings an element is or derives, that stand in a wall. */
+export function openingsOf(el: ResolvedElement, registry: Registry): Standing[] {
+  if (el.kind === "door" || el.kind === "window" || el.kind === "opening") return el.host ? [el] : [];
+  const def = registry.byKind.get(el.kind);
+  return def?.yieldsWalls && def.yieldsElements ? def.yieldsElements(el).flatMap((x) => openingsOf(x, registry)) : [];
+}
+
+/**
+ * The openings of the instances `grp` can reach, in its own frame (plan coordinates for the root), as
+ * {@link descendantView} carries their walls: read for a hint or a fix alone (RM9.564).
+ */
+export function descendantOpenings(
+  grp: ResolveGroup,
+  groups: readonly ResolveGroup[],
+  placed: ReadonlyMap<ResolveGroup, PlacedGroup>,
+  registry: Registry,
+  carry: (f: Frame, el: ResolvedElement, e: Entry) => ResolvedElement | TransformRefusal,
+): Standing[] {
+  const out: Standing[] = [];
+  for (const d of groups) {
+    const done = placed.get(d);
+    if (!d.frame || !done) continue;
+    if (!grp.frame) {
+      for (const el of done.carried) pushAll(out, openingsOf(el, registry));
+      continue;
+    }
+    const rel = relativeFrame(grp.frame, d.frame);
+    if (!rel) continue;
+    for (const [i, local] of done.local.entries()) {
+      if (local === undefined || openingsOf(local, registry).length === 0) continue;
+      const v = carry(rel, local, d.entries[i]!);
+      if (typeof v !== "string") pushAll(out, openingsOf(v, registry));
+    }
+  }
+  return out;
 }
 
 /**

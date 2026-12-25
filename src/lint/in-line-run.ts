@@ -43,7 +43,7 @@ import {
   standingJunctionSpans,
 } from "../opening-junctions.js";
 import type { LintContext } from "./context.js";
-import { isCorner } from "./corner-nib.js";
+import { isCorner } from "../corner-nib.js";
 
 /** Float dust on whole-millimetre geometry. */
 const EPS = 1e-6;

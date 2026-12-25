@@ -121,7 +121,7 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
     codes: { W_UNKNOWN_FURNITURE: null },
   },
   {
-    producer: "src/attach.ts#attachClampFix",
+    producer: "src/attach.ts#attachPosFix",
     stage: "compile",
     applicability: [MA],
     codes: { E_ATTACH_POS_RANGE: "attach-pos-range" },

@@ -13,7 +13,7 @@
  *
  * Step meter (`MAX_EVAL_STEPS`, `src/expr.ts`): only when a named wall is `status demolish`, the
  * copy of the named walls is charged one step per wall before it is made (`wallsNamed`), and the
- * fix for a position off the run its reads of the group's walls and openings (`attachClampFix`).
+ * fix for a position off the run its reads of the group's walls and openings (`attachPosFix`).
  */
 
 import type { AttachFrom, AttachPos, ExprPoint, OpeningAttach, OpeningBetween, Point, WallsPairRoom } from "./ast.js";
@@ -26,7 +26,7 @@ import type { TailClause } from "./clause-order.js";
 import { failExpected } from "./clause-order.js";
 import type { WallLike, WallSegment } from "./geometry.js";
 import { segmentLength, segmentPointAlong, segmentsOfWall } from "./geometry.js";
-import { alongHost, clearAt, halfOn, keepOuts, nearestClear, type Standing } from "./host-spot.js";
+import { alongHost, clearAt, halfOn, keepOuts, nearestClear, panelOf, type Standing } from "./host-spot.js";
 import type { OpeningRelation, WindowCorner } from "./ir.js";
 import { openBoundaryIds } from "./opening-junctions.js";
 import { ownStatement } from "./fix-producers.js";
@@ -46,10 +46,13 @@ import {
   type RelationCtx,
 } from "./opening-relation.js";
 
+/** What an attachment reads of a wall. */
+type AttachWall = WallLike & { status?: string; _instance?: string; _derived?: { open?: object } };
+
 /** What the fix for `E_ATTACH_POS_RANGE` needs to know of the opening and its wall. */
 interface OutOfRange {
   attach: OpeningAttach;
-  wall: WallLike & { status?: string; _instance?: string };
+  wall: AttachWall;
   segs: readonly WallSegment[];
   total: number;
   /** Past the wall's end, or before its start. */
@@ -66,11 +69,13 @@ const SPOT_TRIES = 3;
 /**
  * The fix for `E_ATTACH_POS_RANGE`: the position nearest the end the author ran past at which the
  * opening fits (RM9.564), written over the clause's own span. It keeps the nib to every wall that
- * meets the run, a door's nib to a corner, and a mullion to the `others` that stand on it, on the
- * wall's end segment alone: turning the corner would put the opening on another side. None when
- * nothing there fits. Machine-applicable: the printed text is read back and checked where it lands.
+ * meets the run, a door's nib to a corner, a mullion to the `others` that stand on it, and a pocket
+ * door's run, on the wall's end segment alone: turning the corner would put the opening on another side. None when
+ * nothing there fits, and none on a wall that hosts nothing (coming down, or voided by an `open
+ * between`). Where a leaf swings is not judged. Machine-applicable: the printed text is read back and
+ * checked where it lands.
  */
-function attachClampFix(
+function attachPosFix(
   f: OutOfRange,
   others: readonly Standing[],
 ): { fixes: FixSuggestion[]; stands: Standing } | undefined {
@@ -78,16 +83,18 @@ function attachClampFix(
   // A wall that comes down or is not built hosts nothing, and what stands on a placed component's
   // wall is not all known here.
   if (!attach.span || !(f.width > 0) || wall.status === "demolish" || wall._instance !== undefined) return undefined;
+  if (wall._derived?.open) return undefined;
   const voided = openBoundaryIds(rel.walls);
-  if (voided.has(wall.id)) return undefined;
   const host = past ? segs[segs.length - 1] : segs[0];
   const half = host && halfOn(host, f.width);
   if (!host || half === undefined) return undefined;
+  // A curve takes a hinged leaf or a pair of them, no straight panel (`E_DOOR_KIND_CURVED`).
+  if (host.arc && rel.leaf && rel.leaf.doorKind !== "double") return undefined;
   let points = 1;
   for (const w of rel.walls) points += w.points.length;
-  if (!tryChargeAdvice(rel.walls.length + 5 * points + others.length)) return undefined;
+  if (!tryChargeAdvice(rel.walls.length + 7 * points + others.length)) return undefined;
   const all = rel.walls.flatMap((w) => segmentsOfWall(w));
-  const outs = keepOuts(host, all, voided, f.door, others);
+  const outs = keepOuts(host, all, voided, f.door, others, panelOf({ ...rel.leaf, width: f.width }));
   const len = segmentLength(host);
   const before = past ? total - len : 0;
   const step = rel.grid > 0 ? rel.grid : 1;
@@ -112,7 +119,7 @@ function attachClampFix(
         fixId: "attach-pos-range",
         edits: [{ span: attach.span, newText: `on ${attach.wall} at ${at}` }],
       };
-      return { fixes: [fix], stands: { at: p, width: f.width, host } };
+      return { fixes: [fix], stands: { ...rel.leaf, at: p, width: f.width, host } };
     }
     c = nearestClear(c + dir * step, half, outs, dir, step, -before);
   }
@@ -478,7 +485,7 @@ function wallsNamed<W extends WallLike & { status?: string }>(walls: readonly W[
  */
 export function resolveAttachment(
   attach: OpeningAttach,
-  walls: readonly (WallLike & { status?: string })[],
+  walls: readonly AttachWall[],
   snapPt: (p: Point) => Point,
   diag: (d: Diagnostic) => void,
   what: string,
@@ -529,7 +536,8 @@ export function resolveAttachment(
     if (!opening || !rel || !ownStatement(rel)) diag(d);
     else {
       const f = { attach, wall, segs, total, past, unit, door: onLanding, width: opening.width, rel };
-      opening.report(d, (others) => attachClampFix(f, others));
+      // What a placed component is written into, a wall of the plan round it, is not known inside it.
+      opening.report(d, (others, inInstance) => (inInstance ? undefined : attachPosFix(f, others)));
     }
     return null;
   };
@@ -649,7 +657,7 @@ export function leadOf(
  * both a wall and a room edge of the group is refused (`E_DATUM_NAME`), never read either way.
  */
 export function resolveOpeningLead(
-  n: { attach?: OpeningAttach; between?: OpeningBetween },
+  n: { attach?: OpeningAttach; between?: OpeningBetween; doorKind?: string; slide?: string },
   kind: "door" | "window" | "opening",
   width: number,
   ctx: ResolveCtx,
@@ -667,6 +675,8 @@ export function resolveOpeningLead(
     evaluate: (e) => evaluateIn(ctx, e),
     ...(ctx.datums ? { datums: ctx.datums } : {}),
     ...(ctx.imperial ? { imperial: ctx.imperial } : {}),
+    ...(ctx.diagWithOpenings ? { diagWithOpenings: ctx.diagWithOpenings } : {}),
+    ...(n.doorKind ? { leaf: { doorKind: n.doorKind, ...(n.slide ? { slide: n.slide } : {}) } } : {}),
   };
   const none = { at: { x: 0, y: 0 }, host: null };
   if (n.between) return placeBetween(n.between, kind, width, rel, what) ?? none;

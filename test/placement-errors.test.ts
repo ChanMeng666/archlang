@@ -2,19 +2,19 @@
  * RM9.564: three placement errors say the real cause, and what they tell the author to write works.
  *
  * Each case follows the message: it applies the fix or pastes the quoted clause back, then asks that
- * the error is gone and that the opening or the piece raises nothing the plan did not raise without it.
+ * nothing is raised but {@link PLAN}'s codes. The one thing the search does not judge is where a leaf
+ * swings, so a case where that is reported says so by name (`W_SWING_OBSTRUCTED` below).
  */
 import { describe, expect, it } from "vitest";
 import { applyFixes, compile, type Diagnostic, lint } from "../src/index.js";
 
 const raised = (src: string, code: string): Diagnostic[] =>
   compile(src, { noCache: true }).diagnostics.filter((d) => d.code === code);
-/** Every error, and every warning about an opening or a piece: what following the text may not add. */
+/** What these bare plans raise whatever the opening or the piece does: no entrance, no window. */
+const PLAN = new Set(["W_NO_ENTRANCE", "W_HABITABLE_NO_WINDOW"]);
+/** Everything else, errors and warnings, compile and lint. */
 const codes = (src: string): string[] =>
-  [...compile(src, { noCache: true }).diagnostics, ...lint(src)]
-    .filter((d) => d.severity === "error" || /OPENING|DOOR|WINDOW_|CONNECTOR|FURN|FIXTURE/.test(d.code ?? ""))
-    .map((d) => d.code ?? "")
-    .filter((c) => c !== "W_BEDROOM_NO_WINDOW");
+  [...compile(src, { noCache: true }).diagnostics, ...lint(src)].map((d) => d.code ?? "").filter((c) => !PLAN.has(c));
 
 describe("E_ATTACH_POS_RANGE: the fix moves the opening to where it fits", () => {
   const plan = (...body: string[]): string => `plan "P" {\n  ${body.join("\n  ")}\n}\n`;
@@ -28,7 +28,11 @@ describe("E_ATTACH_POS_RANGE: the fix moves the opening to where it fits", () =>
     ["past the end", [BOX, P, "door on p at 3400 width 800"], ["on p at 2400"]],
     ["before the start", [BOX, P, "door on p at -50 width 800"], ["on p at 600"]],
     ["a percentage", [BOX, P, "door on p at 150% width 900"], ["on p at 78.333%"]],
-    ["on the grid", ["grid 200", BOX, P, "door on p at 3400 width 800"], ["on p at 2400"]],
+    [
+      "on the grid",
+      ["grid 200", BOX, P.replace("thickness 100", "thickness 200"), "door on p at 3400 width 800"],
+      ["on p at 2400"],
+    ],
     [
       "a wall drawn the other way",
       [BOX, "wall id=p partition thickness 100 { (4000,3000) (4000,0) }", "door on p at 9000 width 800"],
@@ -63,6 +67,40 @@ describe("E_ATTACH_POS_RANGE: the fix moves the opening to where it fits", () =>
         "door on p at 3500 width 800",
       ],
       ["on p at 2600", "on p at 1700"],
+    ],
+    [
+      "a pocket door, its panel towards the end",
+      ["wall id=p partition thickness 100 { (0,0) (5000,0) }", "door pocket on p at 5400 width 800 slide right"],
+      // The panel needs 800 + 50 past the jamb: 5000 - 850 - 400.
+      ["on p at 3750"],
+    ],
+    [
+      "two pocket doors that run off one end, each clear of the other's panel",
+      [
+        "wall id=p partition thickness 100 { (0,0) (5000,0) }",
+        "door pocket on p at 5400 width 800 slide right",
+        "door pocket on p at 5500 width 800 slide right",
+      ],
+      ["on p at 3750", "on p at 2100"],
+    ],
+    [
+      "beside a pocket door's panel",
+      [
+        "wall id=p partition thickness 100 { (0,0) (5000,0) }",
+        "door pocket on p at 1500 width 800 slide right",
+        "opening on p at 5400 width 1900",
+      ],
+      ["on p at 4050"],
+    ],
+    [
+      "a component's own opening in a wall on the same line",
+      [
+        "component u() { wall id=w partition thickness 100 { (0,0) (3000,0) }  opening on w at 2500 width 800 }",
+        "place u() as a at (0,0)",
+        "wall id=p partition thickness 100 { (0,0) (3000,0) }",
+        "opening on p at 3400 width 800",
+      ],
+      ["on p at 1600"],
     ],
   ])("%s", (_, body, want) => {
     const src = plan(...body);
@@ -102,6 +140,37 @@ describe("E_ATTACH_POS_RANGE: the fix moves the opening to where it fits", () =>
       ],
     ],
     ["a loop, its position literal", [BOX, "for i in 0..2 { window on s at 150% width 800 }"]],
+    [
+      "a wall an `open between` leaves partly open",
+      [
+        "room id=a at (0,0) size 4000x3000",
+        "room id=b at (4000,0) size 3000x3000",
+        "walls from rooms exterior 200 partition 100 { open between a and b width 1600 }",
+        "door on partition at 150% width 800",
+      ],
+    ],
+    [
+      "an opening written in a placed component",
+      [
+        "wall id=s exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }",
+        "component u() { wall id=p partition thickness 100 { (0,0) (0,4000) }  door on p at 4500 width 800 }",
+        "place u() as a at (3000,0)",
+      ],
+    ],
+    [
+      // The meeting wall ends at 2940 and its nib at 3040, on the segment before: 960 are left.
+      "a wall meeting the run just before an in-line vertex",
+      [
+        "wall id=p partition thickness 100 { (0,0) (3000,0) (4000,0) }",
+        "wall partition thickness 100 { (2890,0) (2890,3000) }",
+        "opening on p at 4400 width 980",
+      ],
+    ],
+    [
+      "a pocket door on a curve",
+      ["wall id=p partition thickness 100 { (0,0) arc (4000,0) radius 2500 }", "door pocket on p at 9000 width 800"],
+    ],
+    ["a pocket door with no wall to slide into", [BOX, P, "door pocket on p at 3400 width 1400"]],
   ])("offers none for %s", (_, body) => {
     expect(raised(plan(...body), "E_ATTACH_POS_RANGE").length).toBeGreaterThan(0);
     expect(fixed(plan(...body))).toEqual([]);
@@ -123,7 +192,9 @@ describe("E_FURN_AGAINST: a piece whose place is not beside its room", () => {
 
   it.each(["", "mirror x", "mirror y", "rotate 90"])("quotes an offset that works: placed %s", (frame) => {
     const [d] = raised(plan(`${at} in c`, frame), "E_FURN_AGAINST");
-    expect(d!.message).toContain('the middle of the segment (3000 mm along it), where room "c" is on neither side');
+    expect(d!.message).toContain(
+      'the middle of the segment (3000 mm along it), where its centre would lie outside room "c" on either side',
+    );
     expect(d!.message).not.toContain("side left");
     const quoted = /`(against wall [^`]+)`/.exec(d!.hints![0]!)![1]!;
     expect(quoted).toBe("against wall exterior segment containing c.right offset 4975");
@@ -145,7 +216,7 @@ describe("E_FURN_AGAINST: a piece whose place is not beside its room", () => {
       "wardrobe against wall exterior segment containing c.right in c size 2000x600",
     ]) {
       const [d] = raised(plan(piece), "E_FURN_AGAINST");
-      expect(d!.hints![0]).toMatch(/^No stretch of this segment/);
+      expect(d!.hints![0]).toMatch(/^No clear stretch of this segment/);
     }
   });
 
@@ -159,6 +230,44 @@ describe("E_FURN_AGAINST: a piece whose place is not beside its room", () => {
       "E_FURN_AGAINST",
     );
     expect(d!.hints![0]).toContain("offset 1000`");
+  });
+
+  it("writes the side too where the only stretch has the room on both sides", () => {
+    const src = `plan "B" {
+  room id=r at (0,0) size 6000x4000
+  wall id=w partition thickness 100 { (3000,3000) (3000,9000) }
+  furniture wc against wall w in r
+}`;
+    const [d] = raised(src, "E_FURN_AGAINST");
+    expect(d!.hints![0]).toContain("`against wall w offset 500 side left`");
+    const out = src.replace("against wall w", "against wall w offset 500 side left");
+    expect(raised(out, "E_FURN_AGAINST")).toEqual([]);
+    // Without the side it is the other refusal.
+    expect(raised(src.replace("wall w in", "wall w offset 500 in"), "E_FURN_AGAINST")).toHaveLength(1);
+  });
+
+  it("leaves out the doors and windows in the segment, wherever they are written", () => {
+    const src = (...rest: string[]): string => `plan "D" {
+  room id=r at (0,0) size 6000x4000
+  wall id=w partition thickness 100 { (6000,0) (6000,12000) }
+  furniture wc against wall w in r
+  ${rest.join("\n  ")}
+}`;
+    const hint = (s: string): string => raised(s, "E_FURN_AGAINST")[0]!.hints![0]!;
+    expect(hint(src())).toContain("offset 2000`");
+    // 1500 to 2500 is the door: the longer rest is 2500 to 4000.
+    expect(hint(src("door on w at 1900 width 1000"))).toContain("offset 3200`");
+  });
+
+  it("speaks of the piece's centre where the room is too shallow for it", () => {
+    const src = `plan "T" {
+  room id=r at (0,0) size 6000x200
+  wall id=w partition thickness 100 { (0,0) (6000,0) }
+  furniture wc against wall w in r
+}`;
+    const [d] = raised(src, "E_FURN_AGAINST");
+    expect(d!.message).toContain('its centre would lie outside room "r"');
+    expect(d!.hints![0]).toMatch(/^No clear stretch/);
   });
 
   it("asks for a side only where both faces are in the room", () => {
@@ -242,6 +351,66 @@ describe("E_OPENING_HOST_AMBIGUOUS: rooms of two placed components", () => {
     }
   });
 
+  it("keeps clear of an opening already in either wall", () => {
+    // A component's own opening, and one the plan writes later.
+    const own = plan("opening between p.l and q.l at 1000 from start width 800").replace(
+      "partition 100\n  }\n  component v",
+      "partition 100\n    opening on exterior at 6000 width 800\n  }\n  component v",
+    );
+    expect(quotes(raised(own, "E_OPENING_HOST_AMBIGUOUS")[0]!)).toEqual(["on p.exterior at 6900", "at (5000,1900)"]);
+    const later = plan(
+      "opening between p.l and q.l at 1000 from start width 800\n  opening on p.exterior at 6000 width 800",
+    );
+    expect(quotes(raised(later, "E_OPENING_HOST_AMBIGUOUS")[0]!)).toEqual(["on p.exterior at 6900", "at (5000,1900)"]);
+  });
+
+  it("quotes only the point where the wall's name does not read back", () => {
+    // Authored walls above and below leave the ring in two pieces: `exterior` and, at the left, `exterior~2`.
+    const src = `plan "N" {
+  component u() {
+    room id=l at (0,0) size 5000x4000
+    wall id=top exterior thickness 200 { (0,0) (5000,0) }
+    wall id=low exterior thickness 200 { (0,4000) (5000,4000) }
+    walls from rooms exterior 200 partition 100
+  }
+  place u() as q at (5000,0)
+  place u() as p at (0,0)
+  opening between p.l and q.l at 1000 from start width 800
+}`;
+    const [d] = raised(src, "E_OPENING_HOST_AMBIGUOUS");
+    expect(d!.message).toContain("exterior~2");
+    expect(quotes(d!)).toEqual(["at (5000,1000)"]);
+    expect(codes(src.replace("between p.l and q.l at 1000 from start", "at (5000,1000)"))).toEqual([]);
+  });
+
+  it("leaves out nothing it knows it did not check: a leaf may still meet another", () => {
+    const src = `plan "W" {
+  wall id=s exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  door on s at 99999 width 900
+  door on s at 750 width 900
+}`;
+    const out = applyFixes(
+      src,
+      raised(src, "E_ATTACH_POS_RANGE").flatMap((d) => d.fixes ?? []),
+    ).output;
+    expect(new Set(codes(out))).toEqual(new Set(["W_SWING_OBSTRUCTED"]));
+  });
+
+  it("does not say walls that only follow each other are cut together", () => {
+    const src = `plan "E" {
+  component u() { wall id=w exterior thickness 200 { (0,0) (0,2000) } }
+  room id=a at (0,0) size 5000x4000
+  room id=b at (5000,0) size 5000x4000
+  place u() as p at (5000,0)
+  place u() as q at (5000,2000)
+  opening between a and b at 2000 from start width 800
+}`;
+    const [d] = raised(src, "E_OPENING_HOST_AMBIGUOUS");
+    expect(d!.hints![0]).toContain('drawn by "p" and "q", so none has to go');
+    expect(d!.hints![0]).not.toContain("cut through");
+    for (const t of quotes(d!)) expect(codes(src.replace("between a and b at 2000 from start", t))).toEqual([]);
+  });
+
   it("says when nothing fits", () => {
     const [d] = raised(plan("door between p.l and q.l at center width 3800"), "E_OPENING_HOST_AMBIGUOUS");
     expect(d!.hints![0]).toContain("No position on this edge fits a 3800 mm opening");
@@ -276,5 +445,49 @@ describe("the work is bounded", () => {
       expect(ds[0]!.hints![0]).toContain("offset 1500`");
       expect(ds[449]!.hints![0]).toContain("Write an `offset` beside");
     }
+  });
+
+  const clash = (n: number): string =>
+    "component c() {\n  room id=l at (0,0) size 5000x4000\n  walls from rooms exterior 200 partition 100\n}\n" +
+    `place c() as p at (0,0)\nplace c() as q at (5000,0)\n${walls}\n${"opening between p.l and q.l at 1000 from start width 800\n".repeat(n)}` +
+    `room id=a at (20000,0) size 4000x3000\nroom id=b at (24000,0) size 3000x3000\nwall id=h1 partition thickness 100 { (24000,0) (24000,1500) }\nwall id=h2 partition thickness 100 { (24000,1500) (24000,3000) }\nopening between a and b at 1500 from start width 800\n`;
+
+  it("keeps the advice for one plan's walls when the allowance is gone", { timeout: 30_000 }, () => {
+    const ds = compile(`plan "A" {\n${clash(60)}}`, { noCache: true }).diagnostics.filter(
+      (d) => d.code === "E_OPENING_HOST_AMBIGUOUS",
+    );
+    expect(ds[0]!.hints![0]).toContain("write `on p.exterior");
+    expect(ds[59]!.hints![0]).toContain("Place the opening `on <wall> at …`");
+    expect(ds[59]!.hints![0]).toContain('drawn by "p" and "q"');
+    expect(ds[60]!.hints![0]).toMatch(/^Make it one wall on that line/);
+  });
+
+  it("gives a building's storeys one allowance", { timeout: 30_000 }, () => {
+    const floor = (n: number): string =>
+      `level ${n} {\n  ${P}\n  ${walls}\n  ${"door on p at 9400 width 800\n  ".repeat(20)}}\n`;
+    const fixes = (k: number): number =>
+      raised(`plan "S" {\n${Array.from({ length: k }, (_, i) => floor(i + 1)).join("")}}`, "E_ATTACH_POS_RANGE").filter(
+        (d) => d.fixes,
+      ).length;
+    // One storey has none left for the next.
+    expect(fixes(1)).toBeGreaterThan(0);
+    expect(fixes(3)).toBe(fixes(1));
+  });
+
+  it("still says no wall has to go where the step budget stops the plan", { timeout: 30_000 }, () => {
+    const src = `plan "L" {
+  component c() {
+    room id=l at (0,0) size 5000x4000
+    walls from rooms exterior 200 partition 100
+  }
+  place c() as p at (0,0)
+  place c() as q at (5000,0)
+  ${walls}
+  ${"door between p.l and q.l at 1000 from start width 800\n  ".repeat(1500)}}`;
+    const ds = compile(src, { noCache: true }).diagnostics;
+    expect(ds.some((d) => d.code === "E_STEP_LIMIT")).toBe(true);
+    const party = ds.filter((d) => d.code === "E_OPENING_HOST_AMBIGUOUS");
+    expect(party.length).toBeGreaterThan(300);
+    expect(party.filter((d) => !d.hints?.[0]?.includes("so none has to go"))).toEqual([]);
   });
 });

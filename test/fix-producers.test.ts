@@ -1,7 +1,7 @@
-/** off-wall opening fix (W_*_OFF_WALL → attachment form); opening width fix (E_*_WIDTH → has-placeholders); attach-position clamp fix (E_ATTACH_POS_RANGE → machine… */
+/** off-wall opening fix (W_*_OFF_WALL → attachment form); opening width fix (E_*_WIDTH → has-placeholders); attach-position fix (E_ATTACH_POS_RANGE → machine-app… */
 
 import { describe, expect, it } from "vitest";
-import { applyFixes, compile, describe as describePlan } from "../src/index.js";
+import { applyFixes, compile, describe as describePlan, lint } from "../src/index.js";
 
 /**
  * Fix producers (T2c): the syntactic suggestions a compile attaches to specific
@@ -70,13 +70,17 @@ describe("opening width fix (E_*_WIDTH → has-placeholders)", () => {
   });
 });
 
-describe("attach-position clamp fix (E_ATTACH_POS_RANGE → machine-applicable)", () => {
-  it("clamps an out-of-range percent to the wall endpoint and the applied plan compiles", () => {
+describe("attach-position fix (E_ATTACH_POS_RANGE → machine-applicable)", () => {
+  it("moves an out-of-range percent to the nearest place the door fits, and the applied plan raises nothing about it", () => {
     const src = shell("door id=d on w1 at 150% width 900");
     const diag = compile(src).diagnostics.find((d) => d.code === "E_ATTACH_POS_RANGE")!;
     expect(diag.fixes![0]!.applicability).toBe("machine-applicable");
     const applied = applyFixes(src, diag.fixes!).output;
-    expect(applied).toContain("on w1 at 100%");
+    // The ring is 18000 long, its last side from 14000. The jamb keeps 100 to the corner's face, itself 100
+    // from the axis: 4000 - 100 - 100 - 450 = 3350, and 17350 / 18000 rounds down to 96.388 %.
+    expect(applied).toContain("on w1 at 96.388%");
     expect(compile(applied).diagnostics.filter((d) => d.severity === "error")).toHaveLength(0);
+    const plain = new Set(lint(shell("")).map((d) => d.code));
+    expect(lint(applied).filter((d) => !plain.has(d.code))).toEqual([]);
   });
 });

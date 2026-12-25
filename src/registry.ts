@@ -156,14 +156,18 @@ export interface ResolveCtx {
    *  error value (AF3), where a {@link diag} report goes with the element. Absent: `diag`. */
   rootDiag?(d: Diagnostic): void;
   /**
-   * Report `d` now, as {@link diag} does, and give it the fixes `answer` works out once every opening
-   * of the group has resolved: a place on a wall is free only of the openings that stand there, and
-   * some are written later (RM9.564). `openings` are the group's own, never a descendant's, and each
-   * one an earlier `answer` of the group placed (`stands`). Optional (append-only).
+   * Report `d` now, as {@link diag} does, and give it the `fixes` or `hints` `answer` works out once
+   * every opening of the group has resolved: a place on a wall is free only of the openings that stand
+   * there, and some are written later (RM9.564). `openings` are the group's own, those of the instances
+   * it places, and each one an earlier `answer` of the group placed (`stands`); `inInstance`: the group
+   * is a placed component, which sees nothing of the plan round it. Optional (append-only).
    */
   diagWithOpenings?(
     d: Diagnostic,
-    answer: (openings: readonly Standing[]) => { fixes: FixSuggestion[]; stands: Standing } | undefined,
+    answer: (
+      openings: readonly Standing[],
+      inInstance: boolean,
+    ) => { fixes?: FixSuggestion[]; hints?: string[]; stands?: Standing } | undefined,
   ): void;
   /**
    * Record `d`, an error already reported with which a wall-deriving statement (`walls from rooms`)

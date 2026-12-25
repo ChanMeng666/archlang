@@ -843,7 +843,8 @@ export function tryChargeSteps(n: number): boolean {
 }
 
 /**
- * The part of the step budget the advice on a refused element may use in one resolution: finding a
+ * The part of the step budget the advice on a refused element may use in one plan, its storeys together
+ * (a `paper` plan's geometry probes, whose reports are not the plan's, count apart): finding a
  * place that works reads every wall, and a plan with hundreds of refusals would otherwise spend the
  * whole budget on hints and lose the refusals themselves to `E_STEP_LIMIT` (RM9.564).
  */
@@ -903,20 +904,21 @@ export function elementSite(el: { span?: Span; _file?: string }): void {
 
 /**
  * Run `fn` with a fresh meter starting at `used` steps (what earlier storeys of the same
- * resolution spent), restoring whatever meter was active before. Returns the steps used in
+ * resolution spent, and `advice` of them on hints and fixes), restoring whatever meter was active before. Returns the steps used in
  * total, and the signal when the budget was crossed.
  */
 export function withStepMeter<T>(
   used: number,
   fn: () => T,
-): { value: T; used: number } | { signal: StepLimitSignal; used: number } {
+  advice = 0,
+): ({ value: T } | { signal: StepLimitSignal }) & { used: number; advice: number } {
   const outer = meter;
-  const m: StepMeter = { used, limit: MAX_EVAL_STEPS, advice: 0, span: undefined, file: undefined, frame: undefined };
+  const m: StepMeter = { used, limit: MAX_EVAL_STEPS, advice, span: undefined, file: undefined, frame: undefined };
   meter = m;
   try {
-    return { value: fn(), used: m.used };
+    return { value: fn(), used: m.used, advice: m.advice };
   } catch (e) {
-    if (e instanceof StepLimitSignal) return { signal: e, used: m.used };
+    if (e instanceof StepLimitSignal) return { signal: e, used: m.used, advice: m.advice };
     throw e;
   } finally {
     meter = outer;

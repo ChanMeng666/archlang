@@ -30,6 +30,14 @@ export const JUNCTION_NIB_DEFAULTS = Object.freeze({ minJunctionNibMm: 100, junc
 export const requiredOpeningNib = (thickness: number): number =>
   Math.max(JUNCTION_NIB_DEFAULTS.minJunctionNibMm, thickness * JUNCTION_NIB_DEFAULTS.junctionNibThicknessRatio);
 
+/** The end clearance a pocket panel needs beyond its own width: `clearanceMm`, or `ratio` of the leaf where
+ *  that is more (`W_POCKET_RUN`; the ruleset reads the length from here). */
+export const POCKET_RUN_DEFAULTS = Object.freeze({ clearanceMm: 50, ratio: 0.05 });
+
+/** The clear wall a pocket leaf `leaf` wide needs past its jamb. */
+export const pocketRunNeed = (leaf: number, clearanceMm: number = POCKET_RUN_DEFAULTS.clearanceMm): number =>
+  leaf + Math.max(clearanceMm, leaf * POCKET_RUN_DEFAULTS.ratio);
+
 /** A meeting wall's footprint on a host run, in the host's along-run coordinates. */
 export interface JunctionSpan {
   lo: number;
