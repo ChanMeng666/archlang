@@ -365,7 +365,7 @@ function rules(): [string, string][] {
     ],
     [
       "element",
-      `wall-stmt | room-stmt | door-stmt | window-stmt | opening-stmt | furniture-stmt | dim-stmt | column-stmt | stair-stmt | elevator-stmt | escalator-stmt | roof-stmt | void-stmt | outdoor-stmt | fence-stmt | walls-stmt`,
+      `wall-stmt | room-stmt | door-stmt | window-stmt | opening-stmt | furniture-stmt | dim-stmt | column-stmt | stair-stmt | elevator-stmt | escalator-stmt | roof-stmt | roof-window-stmt | void-stmt | outdoor-stmt | fence-stmt | walls-stmt`,
     ],
 
     // ---- plan settings ---------------------------------------------------
@@ -760,6 +760,12 @@ function rules(): [string, string][] {
     [
       "roof-pitch",
       `"pitch" ws expr ( rws "eaves" ws expr )? ( rws "ceiling" ws expr ( rws "slope" ws expr )? ( rws "flat" ws expr )? )?`,
+    ],
+    // `id=` or `at` must follow the word (`ElementDef.contextual`), then every clause in this one order. `roof` takes
+    // a roof's id, never the `overhang` or `polygon` a `roof` statement starts with: that one needs a line of its own.
+    [
+      "roof-window-stmt",
+      `"roof_window" rws id-opt "at" ws point ws "width" ws expr rws "length" ws expr ( rws "roof" rws ident )? ( rws wall-status )?`,
     ],
     /*
      * `void` (plan decision CR-D8): the rectangle or a ring of four points or more, each with

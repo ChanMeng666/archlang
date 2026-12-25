@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A `roof_window` whose lower edge meets the floor is no longer refused for a `sill` of a few millionths of a millionth of a millimetre below 0 (card RM9.276). Such a sill is now 0.
+- `E_ROOF_WINDOW_HOST` says that the roof must be written in the same file on the same storey, which is why a window over a `place`d file's roof is refused (card RM9.276). Where `roof` after the window's sizes took a statement's word as its id (`roof overhang …` on the same line, or a `roof` left at the end of the line), a hint says so. The language reference states the same-line rule.
+- `grammars/archlang.gbnf` has a rule for `roof_window`, so a decoder constrained by it can write one (card RM9.276).
+- `schedule openings sizes` measures the sheet with its door tags clear of the last 5 % of an open `barn` door's panel, for one leaf and for `slide both`, as the drawing already placed them (card RM9.276).
+
 ### Changed
 
 - Tooling: failures that used to show first on a merge train now show earlier (card RM9.518). A PR's changed test files that start a process or delete files, themselves, through a test helper or in a script they import directly, also run on Windows in its own CI. The train runs the read-only guards on its tip before it pushes, and names what each failure lists (up to 100 lines) with the member that wrote it. A read-only guard new to `main` runs on every open PR. A test that holds the event loop for 30 s or more prints a hint with its name and seconds.

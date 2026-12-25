@@ -202,6 +202,68 @@ suite("2. the host, and the one face", () => {
     expect(codes(face(y + 0.001, "width 1000 length 1000"))).toEqual([]);
   });
 
+  it("a lower edge on the floor is a sill of 0, whichever side of 0 the arithmetic lands", () => {
+    // A mono-pitch whose plane goes below the floor at its low eave, and the window slid down it until its lower
+    // edge meets the floor.
+    const at = (pitch: number, length: number, y: number) =>
+      plan(
+        `${BOX}  roof overhang 1500 rise up pitch ${pitch} eaves 100\n  roof_window at (4000,${y}) width 500 length ${length}`,
+      );
+    const raw: number[] = [];
+    for (const pitch of [15, 26, 30, 45])
+      for (const length of [600, 780, 1180]) {
+        const why = `pitch ${pitch} length ${length}`;
+        const probe = windowsOf(at(pitch, length, 2500))[0]!;
+        const y = 2500 + probe.sill / Math.tan(rad(pitch));
+        const src = at(pitch, length, y);
+        expect(codes(src), why).toEqual([]);
+        expect(Object.is(windowsOf(src)[0]!.sill, 0), why).toBe(true);
+        raw.push(y);
+        // A real thousandth of a millimetre below the floor is still refused, and above it still said.
+        expect(codes(at(pitch, length, y + 0.001 / Math.tan(rad(pitch)))), why).toEqual(["E_HEIGHT_RANGE"]);
+        expect(windowsOf(at(pitch, length, y - 0.001 / Math.tan(rad(pitch))))[0]!.sill, why).toBeCloseTo(0.001, 6);
+      }
+    expect(raw.length).toBe(12);
+  });
+
+  it("a roof in another file on the same storey is no host, and the message says where the roof must be", () => {
+    const ROOFED = plan(GABLE26);
+    const W = "roof_window at (2000, 1200) width 780 length 1180";
+    const placing = (body: string) => `plan "W" {\n  units mm\n  import "m.arch" as m\n${body}\n}\n`;
+    const host = (src: string, m: string) =>
+      compile(src, { world: makeVirtualWorld({ "m.arch": m }) }).diagnostics.filter(
+        (d) => d.code === "E_ROOF_WINDOW_HOST",
+      );
+    // The plan's window over the placed file's roof, found and named, and the file's under the plan's.
+    const found = host(placing(`  place m() as g at (0, 0)\n  ${W}`), ROOFED);
+    const named = host(placing(`  place m() as g at (0, 0)\n  ${W} roof roof_1`), ROOFED);
+    const inside = host(placing(`${GABLE26}  place m() as g at (0, 0)`), plan(`${BOX}  ${W}`));
+    for (const d of [found, named, inside]) {
+      expect(d.length).toBe(1);
+      expect(d[0]!.message).toMatch(/written in the same file on this storey$/);
+      expect(d[0]!.hints).toBeUndefined();
+    }
+  });
+
+  it("a `roof` clause that took a statement's word as its id says so", () => {
+    const w = "  roof_window at (2000, 1200) width 780 length 1180 roof";
+    const hints = (src: string) =>
+      errors(src).flatMap((d) => (d.code === "E_ROOF_WINDOW_HOST" ? (d.hints ?? []) : []));
+    for (const [name, src] of [
+      ["overhang", plan(`${BOX}${w} overhang 600 ridge x pitch 26`)],
+      ["polygon", plan(`${BOX}${w} polygon (0,0) (8000,0) (8000,5000) (0,5000) ridge x pitch 26`)],
+      ["next line", plan(`${GABLE26}${w}\n  room id=z at (9000,0) size 2000x2000`)],
+    ] as const) {
+      expect(hints(src), name).toHaveLength(1);
+      expect(hints(src)[0], name).toMatch(/takes the id of the roof/);
+    }
+    // A mistyped id is no statement's word.
+    expect(hints(plan(`${GABLE26}${w} roof_9`))).toEqual([]);
+    // Taking the hint: the statement on its own line, and the id on the next line as before.
+    expect(codes(plan(`${BOX}${w.replace(/ roof$/, "")}\n  roof overhang 600 ridge x pitch 26`))).toEqual([]);
+    expect(codes(plan(`${GABLE26}${w}\n  roof_1`))).toEqual([]);
+  });
+
   it("a `roof` on the next line is a statement, not the window's clause, in both spellings", () => {
     for (const roof of [
       "overhang 600 ridge x pitch 26",

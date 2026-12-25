@@ -611,6 +611,16 @@ const AGREEMENT: [string, string][] = [
   ["roof polygon, two points", P(`  roof polygon (0,0) (9000,0)`)],
   ["roof overhang then polygon", P(`  roof overhang 600 polygon (0,0) (1,0) (0,1)`)],
   ["roof bare", P(`  roof`)],
+  // —— roof_window: one clause order, `roof` then `status` last ————————————
+  ["roof_window", P(`  roof_window at (2000,1200) width 780 length 1180`)],
+  ["roof_window, every clause", P(`  roof_window id=rw at (2000,1200) width 780 length 1180 roof roof_1 status new`)],
+  ["roof_window, expressions", P(`  let w = 780\n  roof_window at (w * 2,1200) width w length w + 400`)],
+  ["roof_window, no length", P(`  roof_window at (2000,1200) width 780`)],
+  ["roof_window, length first", P(`  roof_window at (2000,1200) length 1180 width 780`)],
+  ["roof_window, status before roof", P(`  roof_window at (2000,1200) width 780 length 1180 status new roof roof_1`)],
+  ["roof_window, no at", P(`  roof_window id=rw width 780 length 1180`)],
+  ["roof_window, unknown status", P(`  roof_window at (2000,1200) width 780 length 1180 status old`)],
+  ["roof_window, then a roof statement", P(`  roof_window at (0,0) width 780 length 1180\n  roof overhang 600`)],
   // —— void ————————————————————————————————————————————————
   ["void", P(`  void at (1000,1000) size 2000x2000`)],
   ["void with id=", P(`  void id=well at (1000,1000) size 2000x2000`)],

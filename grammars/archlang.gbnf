@@ -16,7 +16,7 @@
 root ::= ws "plan" rws string ws "{" ws ( plan-stmt ws )* "}" ws
 plan-stmt ::= setting | title-stmt | axes-stmt | acc-stmt | theme-stmt | style-stmt | component-stmt | import-stmt | strip-stmt | level-stmt | section-stmt | block-stmt
 block-stmt ::= element | let-stmt | for-stmt | if-stmt | while-stmt | set-stmt | keep-stmt | zone-stmt | place-stmt | instance-stmt | assign-stmt
-element ::= wall-stmt | room-stmt | door-stmt | window-stmt | opening-stmt | furniture-stmt | dim-stmt | column-stmt | stair-stmt | elevator-stmt | escalator-stmt | roof-stmt | void-stmt | outdoor-stmt | fence-stmt | walls-stmt
+element ::= wall-stmt | room-stmt | door-stmt | window-stmt | opening-stmt | furniture-stmt | dim-stmt | column-stmt | stair-stmt | elevator-stmt | escalator-stmt | roof-stmt | roof-window-stmt | void-stmt | outdoor-stmt | fence-stmt | walls-stmt
 setting ::= units-stmt | grid-stmt | paper-stmt | scale-stmt | height-stmt | datum-stmt | north-stmt | site-stmt | dims-stmt | schedule-stmt | legend-stmt | notes-stmt | sheet-text-stmt
 units-stmt ::= "units" rws "mm"
 grid-stmt ::= "grid" rws number
@@ -169,6 +169,7 @@ roof-slope ::= "ridge" rws ( "x" rws roof-pitch ( rws ( "up" | "down" ) rws roof
 roof-side ::= "pitch" ws expr ( rws "eaves" ws expr )? ( rws "ceiling" ws expr )? | "eaves" ws expr ( rws "ceiling" ws expr )? | "ceiling" ws expr
 roof-dormer ::= "dormer" rws ( "up" | "down" | "left" | "right" ) rws expr rws expr rws "eaves" ws expr rws "pitch" ws expr ( rws "ceiling" ws expr )?
 roof-pitch ::= "pitch" ws expr ( rws "eaves" ws expr )? ( rws "ceiling" ws expr ( rws "slope" ws expr )? ( rws "flat" ws expr )? )?
+roof-window-stmt ::= "roof_window" rws id-opt "at" ws point ws "width" ws expr rws "length" ws expr ( rws "roof" rws ident )? ( rws wall-status )?
 void-stmt ::= "void" rws id-opt ( void-rect | void-poly )
 void-rect ::= "at" ws point ws "size" ws dims ( ws "rail" rws rail-edge ( ( ws "," ws | rws ) rail-edge )* )?
 void-poly ::= "polygon" ws point ws point ws point ws point ( ws point )* ( ws "rail" rws void-edge ( ( ws "," ws | rws ) void-edge )* )?
