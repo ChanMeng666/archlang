@@ -1170,6 +1170,50 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
   },
   {
+    name: "transform",
+    summary:
+      "scale a whole plan by one factor: coordinates and outline lengths are rewritten, sizes that are made or regulated stay, and `impact` reports what moved",
+    flags: [
+      {
+        flag: "--scale",
+        arg: "<k>",
+        description:
+          "the factor, a plain decimal from 0.01 to 100 (`0.9` shrinks by a tenth). Rewritten: points, a room's, void's, outdoor surface's or strip's `size`, `radius`, `gap`, an opening's or a piece's position along its wall, `axes`, the `site` boundary, and each `let` read as one of those. Left as written: wall `thickness`, an opening's `width`/`head`/`sill`, furniture, column and stair sizes, risers, every `height`, `grid`, `scale`, `paper`, a position in `%`, and every number of a `keep`",
+      },
+      {
+        flag: "--keep",
+        arg: "<id[,id…]>",
+        description:
+          "top-level `let`s and written `id=`s to leave as they are: their numbers are not rewritten, and the transform is refused when a kept `let` reads a name that scales or a kept element changes in the compiled plan",
+      },
+      {
+        ...OUT_FLAG,
+        description: "output file for the scaled source, or '-' for stdout (default: rewrite the input file in place)",
+      },
+      { flag: "--dry-run", description: "compute the result but do not write it (the diff preview still prints)" },
+      {
+        flag: "--backup",
+        description: "before rewriting a file in place, save the original bytes to <file>.bak",
+      },
+      EXPECTED_HASH_FLAG,
+      JSON_FLAG,
+      QUIET_FLAG,
+    ],
+    input: "<file.arch|->",
+    output:
+      "the scaled source (to the input file or -o), with a unified diff, the count of numbers rewritten and the `impact` summary on stderr. Comments, `let` names and layout are kept: only numbers change. A scaled number is rounded to the plan's `grid` (else 1 mm) and the report counts those. Refused with nothing written (exit 2): a plan or a result that does not compile (a door that no longer clears a corner), a hard `keep` that would break, a --keep that would change, an `import`, an imperial literal, a name or expression read both as a length that scales and as a size that stays, and a product of two bare numbers. --json: { ok, changed, wrote, target, scale, keep, numbers, lets, changes[], impact, diff, source, source_hash, written_hash?, output_hash }, or { ok: false, wrote: false, reason, error, line?, impact? }",
+    examples: [
+      {
+        cmd: "archlang transform plan.arch --scale 0.9 --dry-run",
+        note: "preview a plan shrunk by a tenth: the diff, what stayed, and what `impact` says moved",
+      },
+      {
+        cmd: "archlang transform plan.arch --scale 0.9 --keep CORRIDOR,bath --expected-hash <sha256> --json",
+        note: "scale in place, leaving one `let` and one element as written; refused if either would change",
+      },
+    ],
+  },
+  {
     name: "impact",
     summary: "change one number: what moved and why, what held, what broke",
     flags: [

@@ -229,30 +229,52 @@ function decText({ n, e }: Dec): string {
   return frac === "" ? whole : `${whole}.${frac}`;
 }
 
-/** `value` rounded half up to a multiple of `unit` (an integer of mm), and whether that moved it. */
-function snap(value: Dec, unit: bigint): { n: bigint; moved: Dec } {
-  const scale = 10n ** BigInt(value.e);
-  const step = unit * scale;
-  const snapped = ((value.n * 2n + step) / (step * 2n)) * unit;
-  const diff = snapped * scale - value.n;
-  return { n: snapped, moved: { n: diff < 0n ? -diff : diff, e: value.e } };
+/** `value` at `e` decimals (never fewer than it has). */
+const widen = (value: Dec, e: number): bigint => value.n * 10n ** BigInt(e - value.e);
+
+/**
+ * What a scaled number is rounded to: the fineness it was written with. A number on the plan's `grid`
+ * stays on it, a whole millimetre off the grid stays whole, a decimal keeps its decimals.
+ */
+function fineness(written: Dec, grid: bigint): Dec {
+  if (written.e > 0) return { n: 1n, e: written.e };
+  return { n: written.n % grid === 0n ? grid : 1n, e: 0 };
+}
+
+/** `value` (never negative) rounded half up to a multiple of `unit`, at the unit's decimals. */
+function snap(value: Dec, unit: Dec): bigint {
+  const e = Math.max(value.e, unit.e);
+  const step = widen(unit, e);
+  return ((widen(value, e) * 2n + step) / (step * 2n)) * unit.n;
+}
+
+/** A literal with its unit, in millimetres. */
+function writtenMm(text: string): Dec {
+  const [, digits, unit] = NUMBER.exec(text)!;
+  const value = dec(digits!);
+  const e = value.e - UNIT_SHIFT[unit ?? "mm"]!;
+  const mm = e < 0 ? { n: value.n * 10n ** BigInt(-e), e: 0 } : { n: value.n, e };
+  // `2.50` is 2.5.
+  while (mm.e > 0 && mm.n % 10n === 0n) {
+    mm.n /= 10n;
+    mm.e--;
+  }
+  return mm;
 }
 
 /** `text` (a literal with its unit) times `k`, in millimetres, exactly. */
 function scaledMm(text: string, k: Dec): Dec {
-  const [, digits, unit] = NUMBER.exec(text)!;
-  const value = dec(digits!);
-  const e = value.e + k.e - UNIT_SHIFT[unit ?? "mm"]!;
-  return e < 0 ? { n: value.n * k.n * 10n ** BigInt(-e), e: 0 } : { n: value.n * k.n, e };
+  const mm = writtenMm(text);
+  return { n: mm.n * k.n, e: mm.e + k.e };
 }
 
-/** The snapped near and far edge, in mm, of a size `text` measured from the corner coordinate `base`. */
-function edges(base: { text: string; negative: boolean }, text: string, k: Dec, unit: bigint): [bigint, bigint] {
+/** The snapped near and far edge of a size `text` measured from the corner coordinate `base`, at the unit's decimals. */
+function edges(base: { text: string; negative: boolean }, text: string, k: Dec, unit: Dec): [bigint, bigint] {
   const [a, w] = [scaledMm(base.text, k), scaledMm(text, k)];
   const e = Math.max(a.e, w.e);
-  const near = (base.negative ? -1n : 1n) * a.n * 10n ** BigInt(e - a.e);
-  const far = near + w.n * 10n ** BigInt(e - w.e);
-  const signed = (n: bigint): bigint => (n < 0n ? -snap({ n: -n, e }, unit).n : snap({ n, e }, unit).n);
+  const near = (base.negative ? -1n : 1n) * widen(a, e);
+  const far = near + widen(w, e);
+  const signed = (n: bigint): bigint => (n < 0n ? -snap({ n: -n, e }, unit) : snap({ n, e }, unit));
   return [signed(near), signed(far)];
 }
 
@@ -1113,24 +1135,27 @@ export function scaleSource(source: string, scale: string, keep: readonly string
       }
       const [, , unit] = NUMBER.exec(lit.text)!;
       const shift = UNIT_SHIFT[unit ?? "mm"]!;
-      let snapped = snap(scaledMm(lit.text, k), grid);
+      const exact = scaledMm(lit.text, k);
+      let fine = fineness(writtenMm(lit.text), grid);
+      let snapped = snap(exact, fine);
       if (lit.base) {
         // A size after a literal corner: both of its edges are snapped, so two rooms that met still meet.
-        const [near, far] = edges(lit.base, lit.text, k, grid);
-        const span = far - near;
-        if (span <= 0n)
-          throw new Refuse("out-of-range", `line ${lit.token.line}: \`${lit.text}\` scales to nothing on a ${grid} mm grid`, lit.token.line);
-        const exact = scaledMm(lit.text, k);
-        const diff = span * 10n ** BigInt(exact.e) - exact.n;
-        snapped = { n: span, moved: { n: diff < 0n ? -diff : diff, e: exact.e } };
+        const corner = fineness(writtenMm(lit.base.text), grid);
+        if (corner.e > fine.e || (corner.e === fine.e && corner.n < fine.n)) fine = corner;
+        const [near, far] = edges(lit.base, lit.text, k, fine);
+        snapped = far - near;
+        if (snapped <= 0n)
+          throw new Refuse("out-of-range", `line ${lit.token.line}: \`${lit.text}\` scales to nothing`, lit.token.line);
       }
-      if (snapped.moved.n !== 0n) {
+      const top = Math.max(exact.e, fine.e);
+      const off = widen({ n: snapped, e: fine.e }, top) - widen(exact, top);
+      if (off !== 0n) {
         rounded++;
-        const [a, b] = [snapped.moved, worst];
-        const top = Math.max(a.e, b.e);
-        if (a.n * 10n ** BigInt(top - a.e) > b.n * 10n ** BigInt(top - b.e)) worst = a;
+        const moved: Dec = { n: off < 0n ? -off : off, e: top };
+        const both = Math.max(moved.e, worst.e);
+        if (widen(moved, both) > widen(worst, both)) worst = moved;
       }
-      const to = decText({ n: snapped.n, e: shift }) + (unit ?? "");
+      const to = decText({ n: snapped, e: fine.e + shift }) + (unit ?? "");
       if (to === lit.text) {
         fixed++;
         continue;
