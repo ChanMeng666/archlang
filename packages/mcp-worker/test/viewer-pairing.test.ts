@@ -409,6 +409,28 @@ describe("pairing a result with its call", () => {
     expect(r3.el("note").textContent).toMatch(/both source and plan_json/);
   });
 
+  it("a late result of a call with both inputs never offers the source the next call sent, though its hash matches", async () => {
+    // One source in both calls; the first also passed a Plan JSON, which is what it drew.
+    const mended = payloadOf(await compileCall({ source: FIXED, format: "json" })).output as Record<string, unknown>;
+    const both = await compileCall({ source: OTHER, plan_json: mended });
+    const own = await compileCall({ source: OTHER });
+    expect(payloadOf(both).source_hash).toBe(payloadOf(own).source_hash);
+    const r = rig();
+    r.page.input({ source: OTHER });
+    await r.page.result(both);
+    expect(r.canvasText()).toContain("Mended"); // drawn, and not from OTHER
+    expect(offered(r)).toBeUndefined();
+    expect(r.linted).toEqual([]);
+    expect(r.el("use").hidden).toBe(true);
+    expect(r.el("note").textContent).toMatch(/drawn from a Plan JSON, not from the call's source/);
+    // The call is still waiting: its own result pairs, and the other, later still, changes nothing.
+    await r.page.result(own);
+    expect(offered(r)?.text).toBe(OTHER);
+    await r.page.result(both);
+    expect(r.canvasText()).toContain("Workshop");
+    expect(offered(r)?.text).toBe(OTHER);
+  });
+
   it("one call, one result: a later result that also pairs (an earlier call with another overlay) never replaces it", async () => {
     const r = rig();
     const a = { source: FLAT, overlay: "circulation" };

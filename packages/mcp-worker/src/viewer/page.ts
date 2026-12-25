@@ -126,6 +126,7 @@ const NOT_OFFERED: Record<Unpaired, string> = {
   "two-inputs": "The call passed both source and plan_json, so which one was drawn cannot be confirmed here.",
   "no-hash": "This result does not carry its source's hash, so its source cannot be confirmed or copied here.",
   "wrong-hash": "This result's source_hash does not match the call's source, so the source is not offered.",
+  "other-input": "This result was drawn from a Plan JSON, not from the call's source, so the source is not offered.",
   "no-digest": "This page cannot compute SHA-256 here, so the call's source cannot be confirmed or copied.",
   "wrong-level": "This result is for another storey than the call asked for, so the call's input is not offered.",
   "wrong-format": "This result is in another format than the call asked for, so the call's input is not offered.",

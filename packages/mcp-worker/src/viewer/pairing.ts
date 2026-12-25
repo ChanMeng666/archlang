@@ -54,6 +54,7 @@ export type Unpaired =
   | "two-inputs" // the call passed both `source` and `plan_json`: the tool draws the JSON and hashes the source
   | "no-hash" // a result without the hash of this kind of input
   | "wrong-hash" // a hash that is not this input's
+  | "other-input" // a `source` call's result never carries `plan_json_hash`: this one drew a Plan JSON
   | "no-digest" // this page cannot compute SHA-256
   | "wrong-level"
   | "wrong-format"
@@ -121,6 +122,9 @@ export async function sha256Hex(text: string, digest: Digest | undefined): Promi
 /** Whether `result` is the result of `input`; `hash` is the input's SHA-256 (undefined when it could not be computed). */
 export function pairWith(input: CallInput | undefined, hash: string | undefined, result: ResultFields): Pairing {
   if (!input) return { ok: false, why: "no-input" };
+  // A call that passed both inputs draws the JSON and hashes both, so its `source_hash` can match a
+  // source that is not the one drawn.
+  if (!input.planJson && result.plan_json_hash !== undefined) return { ok: false, why: "other-input" };
   const claimed = input.planJson ? result.plan_json_hash : result.source_hash;
   if (typeof claimed !== "string") return { ok: false, why: "no-hash" };
   if (hash === undefined) return { ok: false, why: "no-digest" };
