@@ -81,12 +81,12 @@ export function cmdAst(args: Args, io: CliIo): number {
 }
 
 /**
- * `complete --at <byteOffset>` — the core LSP `completion()` projected as data: the
- * items in scope at that source offset. Missing/invalid `--at` is a usage error.
+ * `complete --at <offset>` — the core LSP `completion()` projected as data: the
+ * items in scope at that source offset (UTF-16 code units, not bytes). Missing/invalid `--at` is a usage error.
  */
 export function cmdComplete(args: Args, io: CliIo): number {
   if (args.at === undefined || !Number.isFinite(args.at) || args.at < 0) {
-    return usageError(io, "complete needs --at <byteOffset> (a non-negative integer)");
+    return usageError(io, "complete needs --at <offset> (a non-negative integer, in UTF-16 units)");
   }
   const offset = Math.trunc(args.at);
   return withSource(io, args, (source) => {
