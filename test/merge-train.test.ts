@@ -24,7 +24,10 @@ const {
   conflictedWith,
   dropRemedy,
   forbidden,
+  hasLandedComment,
   headIsFresh,
+  isGhRead,
+  isTransientGh,
   isTrainBranch,
   judgeRun,
   keepWaiting,
@@ -41,6 +44,10 @@ const {
   reviewOf,
   trainBranch,
   trainTitle,
+  unlinkedCiRun,
+  WAIT_REPORT_POLLS,
+  waitSummary,
+  withdrawalRefusal,
 } = train;
 
 /**
@@ -180,6 +187,94 @@ describe("pure cores", () => {
     expect(reviewOf([owner(`reviewed ${A}`), owner("needs fixes: see above")])).toBe(A);
   });
 
+  it("`withdrawn <sha>` takes a pin back, the newest comment naming the SHA counting", () => {
+    const at = (body: string, hour: number, who = "OWNER") => owner(body, who, `2026-11-15T0${hour}:00:00Z`);
+    const pin = at(`reviewed ${A}`, 1);
+    const gone = at(`withdrawn ${A}`, 2);
+    for (const cs of [
+      [pin, gone],
+      [gone, pin],
+    ]) {
+      expect(reviewOf(cs)).toBeNull();
+      expect(approvedAt(cs, A)).toBe(false);
+      expect(withdrawalRefusal(cs, A, "it")).toContain("it was withdrawn");
+    }
+    // Approved again; the same second falls back to the order of the list.
+    expect(reviewOf([pin, gone, at(`reviewed ${A}`, 3)])).toBe(A);
+    expect(withdrawalRefusal([pin, gone, at(`reviewed ${A}`, 3)], A, "it")).toBeNull();
+    expect(reviewOf([pin, at(`withdrawn ${A}`, 1)])).toBeNull();
+    // Withdrawing the newest pin never brings an older SHA's back; withdrawing the older leaves the newest.
+    const two = [pin, at(`reviewed ${B}`, 3)];
+    expect(reviewOf([...two, at(`withdrawn ${B}`, 4)])).toBeNull();
+    expect(reviewOf([...two, at(`withdrawn ${A}`, 4)])).toBe(B);
+    // Read generously: a reason after it, any case, blanks, backticks, the start of the SHA.
+    for (const body of [
+      `withdrawn ${A}: B1 found`,
+      `withdrawn ${A}\r\nB1 found`,
+      `Withdrawn ${A}`,
+      `\n  withdrawn: ${A}`,
+      `\`withdrawn ${A}\``,
+      `withdrawn \`${A.slice(0, 7)}\``,
+      `WITHDRAWN ${A.toUpperCase()}`,
+    ])
+      expect(withdrawalRefusal([pin, at(body, 2)], A, "it"), body).toContain("it was withdrawn");
+    // Unreadable or mistyped: held, saying so, until a newer approval of the head.
+    for (const body of [
+      "withdrawn",
+      "Withdrawn, see B1",
+      `withdrawn ${A.slice(0, 6)}`,
+      `withdrawn ${A}0`,
+      `withdrawn ${M}`,
+    ]) {
+      const cs = [pin, at(body, 2)];
+      expect(withdrawalRefusal(cs, A, "it"), body).toContain("names no commit approved here");
+      expect(reviewOf(cs), body).toBeNull();
+      expect(reviewOf([...cs, at(`reviewed ${A}`, 3)]), body).toBe(A);
+      expect(reviewOf([...cs, at(`reviewed ${B}`, 3)]), body).toBe(B);
+    }
+    for (const body of [`not withdrawn ${A}`, `notes\nwithdrawn ${A}`])
+      expect(reviewOf([pin, at(body, 2)]), body).toBe(A);
+    expect(reviewOf([pin, at(`withdrawn ${A}`, 2, "CONTRIBUTOR")])).toBe(A);
+  });
+
+  it("only listed gh reads are retried, on transient errors only", () => {
+    for (const c of ["api repos/o/r/pulls", "repo view --json x", "pr view 1", "pr list --base x"])
+      expect(isGhRead(c.split(" ")), c).toBe(true);
+    for (const c of ["pr create", "pr comment 1", "pr merge 1 --merge", "pr close 1", "repo edit", "run rerun 1"])
+      expect(isGhRead(c.split(" ")), c).toBe(false);
+    for (const e of [
+      "gh: Bad Gateway (HTTP 502)",
+      "HTTP 504: 504 Gateway Timeout (https://api.github.com/graphql)",
+      "non-200 OK status code: 503 Service Unavailable",
+      "net/http: TLS handshake timeout",
+      "read: connection reset by peer",
+    ])
+      expect(isTransientGh(e), e).toBe(true);
+    for (const e of ["gh: Not Found (HTTP 404)", "HTTP 401: Bad credentials", "no such PR", "", undefined])
+      expect(isTransientGh(e), String(e)).toBe(false);
+  });
+
+  it("a wait line counts the unfinished checks; its key ignores which ones they are", () => {
+    const checks = (...names: string[]) => names.map((n) => `check "${n}" is queued`);
+    const run = "the train head: CI run 10 is in_progress";
+    const many = waitSummary([run, ...checks("a", "b", "c", "d")]);
+    expect(many.text).toBe(`${run}; 4 checks not finished (a, b, c, …)`);
+    const one = waitSummary([run, ...checks("d")]);
+    expect(one.text).toBe(`${run}; 1 check not finished (d)`);
+    expect(one.key).toBe(many.key);
+    expect(waitSummary([run]).key).not.toBe(many.key);
+    expect(waitSummary([run.replace("in_progress", "queued"), ...checks("d")]).key).not.toBe(many.key);
+  });
+
+  it("only the landing's own comment, for this merge, counts as left already", () => {
+    const has = (body: string) => hasLandedComment([owner("hi"), owner(body)], 9, M);
+    expect(has(`landed by train #9 (${M})`)).toBe(true);
+    expect(has(`landed by train #9 (${M})\n`)).toBe(true);
+    for (const body of ["landed by train #9 (not really)", `landed by train #9 (${A})`, `landed by train #9 (${M}) ?`])
+      expect(has(body), body).toBe(false);
+    expect(hasLandedComment(undefined, 9, M)).toBe(false);
+  });
+
   it("takes the newest pull_request run of the PR's own branch on that SHA, that names the PR", () => {
     const got = latestCiRun(
       runs(
@@ -196,6 +291,22 @@ describe("pure cores", () => {
     );
     expect(got.id).toBe(5);
     expect(latestCiRun(null, { sha: A, branch: "feat/x", repo: REPO, pr: 7 })).toBeNull();
+  });
+
+  it("a run that names no PR is reported as that, and still refuses", () => {
+    const mine = { sha: A, branch: "feat/x", repo: REPO, pr: 7 };
+    const empty = runs(ciRun({ id: 14, pull_requests: [] }), ciRun({ id: 15, event: "push", pull_requests: [] }));
+    expect(latestCiRun(empty, mine)).toBeNull();
+    const unlinked = unlinkedCiRun(empty, mine);
+    expect(unlinked.id).toBe(14);
+    expect(unlinkedCiRun(runs(ciRun({ pull_requests: null })), mine).id).toBe(10);
+    // A run that names another PR is another PR's, not an unlinked one.
+    expect(unlinkedCiRun(runs(ciRun({ pull_requests: [{ number: 8 }] })), mine)).toBeNull();
+    const v = memberVerdict({ pr: openPr(), repo: REPO, tier: "medium", run: null, jobs: null, unlinked });
+    expect(v.ok).toBe(false);
+    expect(v.reasons.join()).toContain("CI run 14 (success) names no pull request");
+    expect(v.reasons.join()).not.toContain("no CI run yet");
+    expect(judgeRun(ciRun(), null, "x", unlinked)).toEqual({ ok: true, note: null });
   });
 
   it("a run that failed only on Benchmark passes, said plainly; any other failure does not", () => {
@@ -262,6 +373,19 @@ describe("pure cores", () => {
     expect(why({}, "medium", ciRun({ status: "in_progress", conclusion: null }))).toContain("is in_progress");
     expect(why({}, "medium", ciRun({ conclusion: "failure" }))).toContain("concluded failure");
     expect(why({}, "medium", null)).toContain("no CI run yet");
+    // A withdrawn head boards at no tier, reviewed before or not.
+    const gone = owner(`withdrawn ${A}`);
+    for (const tier of ["low", "medium", "high"])
+      for (const comments of [[owner(`reviewed ${A}`), gone], [gone]])
+        expect(why({ comments }, tier), tier).toMatch(/its head was withdrawn|its head is held/);
+    // A withdrawn commit synced to a new head: that head needs its own approval, at low tier too.
+    const synced = { headRefOid: B, comments: [owner(`reviewed ${A}`), gone] };
+    const onB = ciRun({ head_sha: B });
+    expect(why(synced, "low", onB)).toContain("its head needs its own approval, at any tier");
+    expect(why({ headRefOid: B, comments: [gone] }, "low", onB)).toContain("its head is held by a withdrawal");
+    expect(why({ ...synced, comments: [...synced.comments, owner(`reviewed ${B}`)] }, "low", onB)).toBe("");
+    // Approved again, then synced: nothing stands.
+    expect(why({ ...synced, comments: [...synced.comments, owner(`reviewed ${A}`)] }, "low", onB)).toBe("");
     expect(why({}, null as unknown as string)).toContain("risk tier could not be read");
     expect(
       memberVerdict({ pr: openPr({ isDraft: true }), repo: REPO, tier: "low", run: ciRun(), jobs: null }).pinned,
@@ -583,6 +707,28 @@ describe("pure cores", () => {
     });
     expect(lowOnly.ok).toBe(true);
     expect(lowOnly.law.why).toBe("every member is low tier");
+  });
+
+  it("a withdrawn member pin or train head refuses, whatever the tier or law 3's waiver; an unlinked run is pending", () => {
+    const gone = (s: string) => owner(`withdrawn ${s}`);
+    const medium = refusedBy((f) => (f.members[1] as { comments: unknown[] }).comments.push(gone(A)));
+    expect(msgs(medium)).toContain("member #1's pin was withdrawn");
+    const low = refusedBy((f) => (f.members[2] as { comments: unknown[] }).comments.push(gone(C)));
+    expect(msgs(low)).toContain("member #2's pin was withdrawn");
+    const synced = refusedBy((f) =>
+      (f.members[2] as { comments: unknown[] }).comments.push(owner(`reviewed ${A}`), gone(A)),
+    );
+    expect(msgs(synced)).toContain("member #2's pin needs its own approval, at any tier");
+    expect(msgs(refusedBy((f) => f.train.comments.push(gone(H))))).toContain("the train head was withdrawn");
+    const waived = refusedBy((f) => {
+      f.rec = { ...rec, members: [rec.members[1]] as unknown as typeof rec.members };
+      f.train.comments = [gone(H)];
+    });
+    expect(waived.law.required).toBe(false);
+    expect(msgs(waived)).toContain("the train head was withdrawn");
+    const unlinked = landVerdict({ ...facts(), ciRun: null, unlinked: ciRun({ id: 14, pull_requests: [] }) });
+    expect(unlinked.ok).toBe(false);
+    expect(unlinked.pending.join()).toContain("CI run 14 (success) names no pull request");
   });
 
   it("a Benchmark-only failure lands, with the note; CI still running is pending, never green", () => {
@@ -1416,6 +1562,162 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
       "could not tell whether main is red (no decisive push run among the newest 0); going on",
     );
     for (const f of [fix, unknown]) expect(f.fake.shapesOk()).toEqual([]);
+  });
+
+  /**
+   * PR #1 imports `src/gone.ts`, which `main` has deleted since. `go` runs `main` against it and empties
+   * `out`, `err` and `sleeps` first. Each `go` runs synchronously, up to hundreds of git processes, so the
+   * tests below are separate and yield between calls (`test/helpers/event-loop.ts`).
+   */
+  const flakyTrain = () => {
+    const r = setup();
+    r.commit(r.origin, { "src/gone.ts": "export const g = 1;\n" }, "a file to delete");
+    r.git(r.work, "fetch", "-q", "origin", "main");
+    r.pr(1, "feat/a", { "src/a.ts": 'import { g } from "./gone.js";\nexport const a = g;\n' });
+    r.git(r.work, "checkout", "-q", "--detach");
+    r.git(r.origin, "rm", "-q", "src/gone.ts");
+    r.git(r.origin, "commit", "-q", "-m", "main deletes it");
+
+    const err: string[] = [];
+    const sleeps: number[] = [];
+    const out: string[] = [];
+    /** `main` over a fake `gh` whose calls matching `flaky` fail their first `times` tries with a 502. */
+    const go = (argv: string[], fake: ReturnType<typeof fakeGh>, flaky = /$^/, times = 0, extra = {}) => {
+      err.length = 0;
+      sleeps.length = 0;
+      out.length = 0;
+      let left = times;
+      const gh = (a: string[]) => {
+        if (flaky.test(a.join(" ")) && left-- > 0) {
+          fake.calls.push(a);
+          return { status: 1, stdout: "", stderr: "gh: Bad Gateway (HTTP 502)" };
+        }
+        return fake.gh(a);
+      };
+      return main(argv, {
+        cwd: r.work,
+        out: (l: string) => out.push(l),
+        err: (l: string) => err.push(l),
+        sleep: (ms: number) => sleeps.push(ms),
+        gh,
+        now: NOW,
+        runGen: () => true,
+        ...extra,
+      });
+    };
+    return { r, go, err, sleeps, out };
+  };
+  /** {@link flakyTrain} with the train #99 built and its head approved. */
+  const builtTrain = async () => {
+    const f = flakyTrain();
+    expect(f.go(["1"], fakeGh(f.r)), f.err.join("\n")).toBe(0);
+    (f.r.prs[99] as Pr).comments = [owner(`reviewed ${f.r.prs[99]?.headRefOid}`)];
+    await yieldToEventLoop();
+    return f;
+  };
+
+  it("retries a read's 5xx at a build; lists an import of a file main deleted", async () => {
+    await settleWorkerRpc();
+    const { r, go, err, sleeps, out } = flakyTrain();
+    expect(go(["1"], fakeGh(r), /^pr view 1 /, 2), err.join("\n")).toBe(0);
+    expect(sleeps).toEqual([2_000, 4_000]);
+    expect(err.filter((l) => l.includes("read again in"))).toHaveLength(2);
+    expect(out.join("\n")).toContain("src/gone.ts [deleted] (imported by src/a.ts)");
+  });
+
+  it("bounds the retries of a read, and does not retry a 404", async () => {
+    await settleWorkerRpc();
+    const { r, go, err } = await builtTrain();
+    // Bounded: a read that never recovers stops the landing after four tries. A 404 is not tried again.
+    const down = fakeGh(r);
+    expect(go(["--land", "99"], down, /^pr view 99 /, 99)).toBe(1);
+    expect(down.calls.filter((c) => c[0] === "pr")).toHaveLength(4);
+    expect(err.join("\n")).toContain("HTTP 502");
+    await yieldToEventLoop();
+    const missing = fakeGh(r);
+    expect(go(["--land", "98"], missing)).toBe(1);
+    expect(missing.calls.filter((c) => c[0] === "pr")).toHaveLength(1);
+  });
+
+  it("sends the merge, a write, once", async () => {
+    await settleWorkerRpc();
+    const { r, go, err } = await builtTrain();
+    // The merge is a write: a 502 on it is not sent again, and nothing is cleaned up.
+    const write = fakeGh(r);
+    expect(go(["--land", "99"], write, /^pr merge /, 1)).toBe(1);
+    expect(write.calls.filter((c) => c[1] === "merge")).toHaveLength(1);
+    expect(err.join("\n")).toContain("nothing was cleaned up");
+  });
+
+  it("a pin withdrawn just before the merge stops it", async () => {
+    await settleWorkerRpc();
+    const { r, go, err } = await builtTrain();
+    // A pin withdrawn after the last full read (here by the time the proof is read) still stops the merge.
+    for (const n of [1, 99]) {
+      const pr = r.prs[n] as Pr;
+      const before = pr.comments as unknown[];
+      const late = fakeGh(r);
+      const proof = () => {
+        pr.comments = [...before, owner(`withdrawn ${pr.headRefOid}`)];
+        return { status: 0, stdout: "proves: yes\n", stderr: "" };
+      };
+      expect(go(["--land", "99"], late, /$^/, 0, { proof })).toBe(2);
+      expect(err.join("\n")).toContain("was withdrawn");
+      expect(late.calls.filter((c) => c[1] === "merge")).toEqual([]);
+      pr.comments = before;
+      await yieldToEventLoop();
+    }
+  });
+
+  it("waits quietly", async ({ annotate }) => {
+    await settleWorkerRpc();
+    const { r, go, err } = await builtTrain();
+    // 25 polls on the same pending item: a line at the first, then every tenth; the last word lists it whole.
+    let t = 0;
+    const clock = {
+      now: () => new Date(t),
+      sleep: () => {
+        t += 30_000;
+      },
+      wait: { intervalMs: 30_000, timeoutMs: 750_000 },
+    };
+    // One synchronous call that reads git at every poll and cannot yield: flush the task updates right before it.
+    await annotate("25 polls in one synchronous call");
+    expect(go(["--land", "99", "--wait"], fakeGh(r, { noChecks: true }), /$^/, 0, clock)).toBe(2);
+    expect(t).toBe(750_000);
+    expect(WAIT_REPORT_POLLS).toBe(10);
+    expect(err.filter((l) => l.includes("waiting (read every 30 s)"))).toHaveLength(3);
+    expect(err.join("\n")).toContain("pending: no check-runs on the train head yet");
+  });
+
+  it("posts the landing comment once the merge SHA is read, and only once", async () => {
+    await settleWorkerRpc();
+    const { r, go, err, out } = await builtTrain();
+    // Merged, but the merge SHA reads empty: no landing comment. The resume, which reads it, posts the one.
+    const head = r.prs[99]?.headRefOid as string;
+    const merged = fakeGh(r, {
+      merge: () => {
+        r.git(r.origin, "merge", "-q", "--no-ff", "-m", "land", head);
+        Object.assign(r.prs[99] as Pr, { state: "MERGED", mergeCommit: null });
+        (r.prs[1] as Pr).state = "MERGED";
+        return { status: 0 };
+      },
+    });
+    expect(go(["--land", "99"], merged)).toBe(1);
+    expect(merged.calls.filter((c) => c[1] === "comment")).toEqual([]);
+    expect(out.join("\n")).toContain("no comment: the merge SHA is unread");
+    await yieldToEventLoop();
+    const mergeSha = r.git(r.origin, "rev-parse", "main");
+    (r.prs[99] as Pr).mergeCommit = { oid: mergeSha };
+    const resumed = [fakeGh(r), fakeGh(r)];
+    for (const f of resumed) {
+      expect(go(["--land", "99"], f), err.join("\n")).toBe(0);
+      await yieldToEventLoop();
+    }
+    expect(resumed.map((f) => f.calls.filter((c) => c[1] === "comment").map((c) => c[4]))).toEqual([
+      [`landed by train #99 (${mergeSha})`],
+      [],
+    ]);
   });
 
   it("refuses to build when a member is not ready, and creates nothing", () => {
