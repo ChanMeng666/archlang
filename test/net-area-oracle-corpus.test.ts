@@ -19,7 +19,7 @@ import { describe as suite, expect, it } from "vitest";
 import { roomAreaMm2 } from "../src/analyze.js";
 import { MAX_NET_PROBE_WORK, netAreaBands, netAreaDetail, roomNetAreaMm2 } from "../src/analyze/net-area.js";
 import type { RRoom, RWall } from "../src/ir.js";
-import { oracleNetArea } from "./helpers/net-area-oracle.js";
+import { oracleNetAreaYielding } from "./helpers/net-area-oracle.js";
 import { yieldToEventLoop } from "./helpers/event-loop.js";
 
 // EH3.4: not CORPUS_DIRS (test/helpers/corpus.ts): the corpus plus test/callout-fixtures and test/finish-fixtures, which hold the net-area cases.
@@ -83,7 +83,7 @@ suite("net area — every room of the corpus against the grid oracle", () => {
           if (!(d.covered >= 0 && d.covered <= d.gross))
             bad.push(`${s.where} ${r.id}: covered ${d.covered} of ${d.gross}`);
           if (d.gross > 0 && !(d.gross - d.covered > 0)) bad.push(`${s.where} ${r.id}: no floor left`);
-          const o = oracleNetArea(r, s.walls);
+          const o = await oracleNetAreaYielding(r, s.walls);
           const diff = Math.abs(d.covered - o.covered);
           // An arc-edged room (ARC2; first in the corpus with the showcase set, card SR2) is
           // measured on its exact arcs and the oracle walks its 7.5-degree chordal ring, so their

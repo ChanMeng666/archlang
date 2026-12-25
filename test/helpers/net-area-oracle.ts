@@ -22,6 +22,7 @@ import type { Point } from "../../src/ast.js";
 import { type EdgeLoop, PointInterner, loopBBox, loopsContain, wallBand } from "../../src/geometry/band.js";
 import { pointInPolygon, polygonArea } from "../../src/geometry/polygon.js";
 import type { RRoom, RWall } from "../../src/ir.js";
+import { yieldToEventLoop } from "./event-loop.js";
 
 /** Coarse cell (mm). */
 export const CELL_MM = 40;
@@ -44,6 +45,28 @@ export interface OracleResult {
 }
 
 export function oracleNetArea(room: RRoom, walls: readonly RWall[]): OracleResult {
+  const run = measure(room, walls);
+  for (;;) {
+    const step = run.next();
+    if (step.done) return step.value;
+  }
+}
+
+/** {@link oracleNetArea}, returning to the event loop about once a second: a large room is a minute under coverage. */
+export async function oracleNetAreaYielding(room: RRoom, walls: readonly RWall[]): Promise<OracleResult> {
+  const run = measure(room, walls);
+  let last = performance.now();
+  for (;;) {
+    const step = run.next();
+    if (step.done) return step.value;
+    if (performance.now() - last < 1000) continue;
+    await yieldToEventLoop();
+    last = performance.now();
+  }
+}
+
+/** The measure, pausing after each column of cells. */
+function* measure(room: RRoom, walls: readonly RWall[]): Generator<void, OracleResult, void> {
   const intern = new PointInterner();
   const bands = walls
     .map((w) => ({ loops: wallBand(w, intern), t: w.thickness }))
@@ -114,6 +137,7 @@ export function oracleNetArea(room: RRoom, walls: readonly RWall[]): OracleResul
     const j0 = Math.floor((b.minY - OFF.y) / CELL_MM);
     const j1 = Math.ceil((b.maxY - OFF.y) / CELL_MM);
     for (let i = i0; i < i1; i++) {
+      yield;
       for (let j = j0; j < j1; j++) {
         // Each cell once, whichever boxes overlap it.
         const key = `${i},${j}`;

@@ -42,6 +42,7 @@ import {
   TWO_ROOFS,
 } from "./tables/ring-by-roof-plans.js";
 import { edited } from "./tables/room-past-roof-plans.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 
 const CODE = "W_EXTERIOR_RING_OPEN";
 const ROOM = 'room id=a at (0,1552) size 9000x3896 label "A" uses storage';
@@ -478,7 +479,9 @@ suite("past a budget: a coverage skip, and every warning stays", () => {
     expect(ringByRoof(crowded, open)).toEqual({ refused: "too-much-work" });
   });
 
-  it("the plan that reaches it in full: the skip names the cap, and the warnings stay", () => {
+  it("the plan that reaches it in full: the skip names the cap, and the warnings stay", async () => {
+    // Four runs of `lint`, 57 s together under coverage on the nightly runner (2026-12-25).
+    await settleWorkerRpc();
     // A closed wall of `n` corners beside the house spends the joinery's contacts, one per corner; the walls alone
     // fit, and with the pieces of the roof they do not.
     const beside = (n: number): string => {
@@ -497,8 +500,11 @@ suite("past a budget: a coverage skip, and every warning stays", () => {
         .skipped?.filter((k) => k.reason === "enclosure-budget")
         .map((k) => k.cap) ?? [];
     expect(of(beside(1590))).toEqual([]);
+    await yieldToEventLoop();
     expect(skipped(beside(1590))).toEqual([]);
+    await yieldToEventLoop();
     expect(of(beside(1598))).toHaveLength(2);
+    await yieldToEventLoop();
     expect(skipped(beside(1598))).toEqual(["regions"]);
   }, 120_000);
 });

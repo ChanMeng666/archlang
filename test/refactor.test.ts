@@ -2,7 +2,7 @@
 
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildManifest,
@@ -21,7 +21,7 @@ import type { World } from "../src/world.js";
 import { allStoreysDiagnosticsParts } from "./helpers/byte-identity-payload.js";
 import { corpusFiles } from "./helpers/corpus.js";
 import { runArch } from "./helpers/cli.js";
-import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
+import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { worldFor } from "./helpers/world.js";
 
 /**
@@ -313,16 +313,18 @@ describe("refactor — the proof", () => {
 describe("refactor — the examples", () => {
   const files = corpusFiles({ dirs: ["examples"] });
 
-  it("every accepted refactoring of an example leaves SVG, describe(), lint() and diagnostics identical", async () => {
-    await settleWorkerRpc();
-    const accepted = { "inline-let": 0, "extract-let": 0 };
-    const reasons = new Set<string>();
-    for (const file of files) {
+  const accepted = { "inline-let": 0, "extract-let": 0 };
+  const reasons = new Set<string>();
+
+  // One test per example: the whole set passed 120 s under coverage on the nightly runner (2026-12-25).
+  it.each(files.map((f) => [relative(process.cwd(), f).replaceAll("\\", "/"), f]))(
+    "every accepted refactoring of %s leaves SVG, describe(), lint() and diagnostics identical",
+    async (_name, file) => {
       await yieldToEventLoop();
       const source = readFileSync(file, "utf8");
       const world = worldFor(dirname(file));
       const compiled = compile(source, { world, noCache: true });
-      if (!compiled.ast || compiled.diagnostics.some((d) => d.severity === "error")) continue;
+      if (!compiled.ast || compiled.diagnostics.some((d) => d.severity === "error")) return;
       const requests: RefactorRequest[] = [];
       const lets = new Set(compiled.ast.body.flatMap((s) => (s.kind === "let" ? [s.name] : [])));
       for (const name of [...lets].slice(0, 2)) requests.push({ kind: "inline-let", name });
@@ -336,9 +338,10 @@ describe("refactor — the examples", () => {
           literal: source.slice(first.start, first.end),
           at: [{ line: first.line, col: first.col }],
         });
-      if (requests.length === 0) continue;
+      if (requests.length === 0) return;
       const was = surface(source, { world });
       for (const request of requests) {
+        await yieldToEventLoop();
         const r = refactor(source, request, { world });
         if (!r.ok) {
           reasons.add(r.reason);
@@ -348,7 +351,11 @@ describe("refactor — the examples", () => {
         expect(r.source, file).not.toBe(source);
         expect(surface(r.source, { world }), `${file} ${request.kind}:${request.name}`).toEqual(was);
       }
-    }
+    },
+    120_000,
+  );
+
+  it("accepts both refactorings on many examples, and refuses only for the reasons above", () => {
     // Not vacuous: both refactorings are accepted on real plans, and a refusal is one of the kinds
     // this suite explains above, never a crash or a size limit.
     expect(accepted["inline-let"]).toBeGreaterThan(20);
@@ -364,7 +371,7 @@ describe("refactor — the examples", () => {
         "tree-differs",
         "imported-name",
       ]).toContain(reason);
-  }, 120_000);
+  });
 });
 
 describe("refactor — what the proof alone cannot see", () => {

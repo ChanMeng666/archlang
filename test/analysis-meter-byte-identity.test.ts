@@ -58,7 +58,7 @@ import {
 } from "./helpers/analysis-meter-law.js";
 import { worldFor } from "./helpers/world.js";
 import type { CompilerApi } from "./helpers/byte-identity-payload.js";
-import { settleWorkerRpc } from "./helpers/event-loop.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 
 const PINNED: [string, string][] = [
   ["examples/accessible.arch", "90db6dadceeb4c8ebda69435201a449aedb02e64e060f3a18b7c80b3b4cd9789"],
@@ -363,11 +363,23 @@ describe("analysis-meter byte-identity law (room adjacency metered)", () => {
         return value;
       }) as typeof describePlan,
     };
-    const rows: [string, string][] = analysisMeterLawFiles().map((f) => [f, analysisMeterDigest(api, f)]);
+    const files = analysisMeterLawFiles();
+    const rows: [string, string][] = [];
+    // The whole corpus is 53 s under coverage: a turn of the event loop between plans.
+    for (const f of files) {
+      await yieldToEventLoop();
+      rows.push([f, analysisMeterDigest(api, f)]);
+    }
     const corpusCostliest = costliest;
     const corpusLintCostliest = lintCostliest;
-    for (const n of [2, 20, 60]) rows.push([`circles-${n}`, analysisMeterSourceDigest(api, overlappingCircles(n))]);
-    for (const n of [10, 60, 150]) rows.push([`rows-${n}`, analysisMeterSourceDigest(api, overlappingRows(n))]);
+    for (const n of [2, 20, 60]) {
+      await yieldToEventLoop();
+      rows.push([`circles-${n}`, analysisMeterSourceDigest(api, overlappingCircles(n))]);
+    }
+    for (const n of [10, 60, 150]) {
+      await yieldToEventLoop();
+      rows.push([`rows-${n}`, analysisMeterSourceDigest(api, overlappingRows(n))]);
+    }
     expect(rows).toEqual(PINNED);
     expect(omitted).toEqual([]);
     // The margin: the costliest corpus plan (`showcase/library-pavilion.arch`) spent 5,310 steps
@@ -379,9 +391,11 @@ describe("analysis-meter byte-identity law (room adjacency metered)", () => {
     // relocation (card RM9.152). `test/fixtures/star30.arch` notes the most, 42,134 when measured.
     expect(corpusLintCostliest).toBeLessThan(MAX_EVAL_STEPS / 100);
     // `W_BOUNDARY_NO_WALL` alone: the costliest, `showcase/library-pavilion.arch`, spent 8,667.
-    const enclosureCostliest = Math.max(
-      ...analysisMeterLawFiles().map((f) => enclosureSteps(readFileSync(f, "utf8"), worldFor(dirname(f)))),
-    );
+    let enclosureCostliest = 0;
+    for (const f of files) {
+      await yieldToEventLoop();
+      enclosureCostliest = Math.max(enclosureCostliest, enclosureSteps(readFileSync(f, "utf8"), worldFor(dirname(f))));
+    }
     expect(enclosureCostliest).toBeGreaterThan(0);
     expect(enclosureCostliest).toBeLessThan(MAX_EVAL_STEPS / 100);
     // `rows-150` (300 rooms, 22,500 warnings) spends 2,517,523: under the budget, every pair judged

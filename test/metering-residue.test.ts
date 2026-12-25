@@ -17,6 +17,7 @@ import { drawScene } from "../src/scene-build.js";
 import { NULL_WORLD } from "../src/world.js";
 import { longPile, stackedOnRuns, stackedWindows, wideCuts } from "./helpers/metering-plans.js";
 import { sha256 } from "./helpers/digest.js";
+import { settleWorkerRpc } from "./helpers/event-loop.js";
 
 const sha = (v: unknown): string => sha256(JSON.stringify(v));
 
@@ -77,11 +78,13 @@ suite("the cut index of the joinery's classification (card RM9.135 (1))", () => 
     expect(drawn(dense).used.slice(0, 3)).toEqual([15_347, 0, 1_032]);
   }, 60_000);
 
-  it("refuses a storey whose cuts alone would fill 14 million cells", () => {
+  it("refuses a storey whose cuts alone would fill 14 million cells", async () => {
+    // One compile, 33 s under coverage on the nightly runner (2026-12-25): it cannot yield inside.
+    await settleWorkerRpc();
     // 900 wide cuts drew before, filling 14,277,258 cells (0.7 s and 700 MB) that nothing counted.
     const refused = compile(wideCuts(900), { noCache: true }).diagnostics.filter((d) => d.code === "E_DRAWING_LIMIT");
     expect(refused).toHaveLength(1);
-  }, 30_000);
+  }, 120_000);
 });
 
 suite("the split's straight-edge queries (card RM9.135 (2))", () => {
