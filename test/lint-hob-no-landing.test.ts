@@ -115,6 +115,20 @@ suite("W_HOB_NO_LANDING", () => {
     );
     expect(lint(src).map((d) => d.code)).toContain("W_HOB_FRIDGE_GAP");
     expect(of(src)).toHaveLength(1);
+    // One move answers both: the fridge stands 100 mm off, so 281 mm more leaves the 381 mm asked for on one side.
+    const gap = (s: string) => lint(s).filter((d) => d.code === "W_HOB_FRIDGE_GAP");
+    expect(gap(src)[0]!.hints![0]).toContain(
+      "205 mm further along the run (281 mm leaves the 381 mm of worktop `W_HOB_NO_LANDING` asks for on one side)",
+    );
+    const beside = (at: number, w: number) => `  furniture counter against r_kitchen.top offset ${at} size ${w}x600\n`;
+    const grid = (s: string) => s.replace(/grid \d+/, "grid 1");
+    const moved = grid(src)
+      .replace("offset 3100 size 600x650", "offset 3381 size 600x650")
+      .replace(STOVE, `${STOVE}${beside(2890.5, 381)}`);
+    expect([gap(moved), of(moved).length]).toEqual([[], 0]);
+    // A side that has its 381 mm already leaves the fridge's side the lesser figure alone.
+    const has = src.replace(STOVE, `${STOVE}${beside(1900, 400)}`);
+    expect(gap(has)[0]!.hints![0]).toContain("205 mm further along the run and put a worktop in the gap");
     // Moving the fridge away answers its own warning and leaves the worktop's as it was.
     expect(of(CASE)).toHaveLength(1);
     expect(lint(CASE).map((d) => d.code)).not.toContain("W_HOB_FRIDGE_GAP");

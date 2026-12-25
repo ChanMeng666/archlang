@@ -71,7 +71,7 @@ import {
   withOwnRoofs,
 } from "./carried-roof.js";
 import { charge } from "./charged-slabs.js";
-import { type PlainRoofOmitted, readPlainRoof, type StairUnderPlainRoof } from "./stair-plain-roof.js";
+import { type PlainRoofOmitted, plainRoofs, type StairUnderPlainRoof } from "./stair-plain-roof.js";
 import { maxOf, minOf } from "../many.js";
 
 /** A stair that arrives on a storey. */
@@ -596,14 +596,14 @@ export function stairsUnderRoof(
   if (arrivals.length === 0) return out;
   charge(ir.elements.length);
   const voids = ir.elements.filter((e): e is RVoid => e.kind === "void");
-  let down: RoofLayers | undefined;
+  let plain: ReturnType<typeof plainRoofs> | undefined;
   for (const a of arrivals) {
     let r: StairRoofRead | undefined = layers && readStairUnderRoof(layers, a, voids, capOf(ir));
     if (!r && storeys) {
-      down ??= layersDown(storeys, layers);
+      plain ??= plainRoofs(layersDown(storeys, layers), storeys);
       const { pieces, holes } = regionOf(a, voids);
       const { head } = headOf(a.run);
-      r = readPlainRoof(down, storeys.length - 1, pieces.map(boxOf), holes.map(boxOf), head, capOf(ir));
+      r = plain(pieces.map(boxOf), holes.map(boxOf), head, capOf(ir));
     }
     if (r) out.set(a.v, r);
   }

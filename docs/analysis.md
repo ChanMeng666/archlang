@@ -1401,7 +1401,7 @@ the headroom fact gives a room there. A stair two roofs stand over, or one some 
 A roof with hips (`edges`) or a `roof polygon` with planes is read by its faces, on the stair's own storey or a lower
 one, though [a room under a lower one](#an-attic-under-a-lower-storeys-roof) is not. The faces must cover the whole stair
 and the void over it (`partly-uncovered` where they do not: a hipped lining ends at the inner wall faces). `past_line: true` then says some of the stair or its
-void is where the roof is below this floor, with no `past_mm`. Where the roof is on a lower storey and one between writes no `height`, the reason is
+void is where the roof is below this floor, with no `past_mm`. A [wing's roof](#a-wings-roof-against-the-main-roof) that runs into this one is run in, the higher of the two read. Where a roof beside it may run in over the stair and is not worked out (its valleys cross a hip, a third roof is in the way, one of the two is a `polygon`), the reason is `partly-uncovered`. Where the roof is on a lower storey and one between writes no `height`, the reason is
 `"under_roof_omitted": "roof-not-carried"`, whatever the roof's form.
 
 When the step budget runs out, each unread arrival has `under_roof: { "omitted": "budget" }`.
@@ -2090,7 +2090,7 @@ planes. One that does not reach above the floor is not read until it does. The w
 head, which `under_roof` (`describe --facts stairs`) gives too, capped at the storey's clear height. The warning writes it in hundredths of a millimetre, always as a
 figure under the limit, or only as less than the limit where no hundredth says it truly; the fact is to the
 nearest 0.001 mm, so an `at_most` figure can be up to 0.0005 mm under the height read. The rule judges the roof before the cap, so a
-low ceiling alone is the clear-height rules' to report. A roof written on the stair's own storey is judged as one written below. Under a roof with hips or a `roof polygon` both rules judge the faces, and the hint does not work out where the stair would fit. Under a roof 2553.20 mm over a stair's head, an attic
+low ceiling alone is the clear-height rules' to report. A roof written on the stair's own storey is judged as one written below. Under a roof with hips or a `roof polygon` both rules judge the faces, and the hint does not work out where the stair would fit. It says whether the roof is high enough anywhere inside the walls. Under a roof 2553.20 mm over a stair's head, an attic
 2100 mm high under a 220 mm slab reads 1880 mm in `under_roof`, and no warning is given. Under a roof with no declared lining
 the height is an upper limit, so a figure under the limit is under it for certain; a figure over it says
 nothing, and nothing is said. The headroom over the flight on the storey it climbs from is not read here.

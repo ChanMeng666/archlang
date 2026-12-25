@@ -209,18 +209,22 @@ function underPlainRoof(
   const limit = atDblDig(ruleLimit);
   const nowhere = r.highest < ruleLimit;
   const it = unlined ? "roof" : "lining";
+  const top = heightWords(r.highest, unlined, limit);
+  const everywhere = nowhere
+    ? ` That ${it} is less than ${plainDigits(limit)} mm above this floor everywhere${r.inside ? " inside the walls" : ""}${unlined && Number(top) < settled(r.highest) ? "" : `, ${unlined ? "at most " : ""}${top} mm at its highest there`}.`
+    : "";
   return [
     cite(ctx.rules, "stairHeadroomMm", {
       severity: "warning",
       code: "W_STAIR_HEADROOM_LOW",
       ...ctx.at(v),
-      message: `${stair} arrives under the ${surface}${level} with ${readingWords(r.head, unlined, limit)}${nowhere ? ` That ${it} is less than ${plainDigits(limit)} mm above this floor everywhere.` : ""}`,
+      message: `${stair} arrives under the ${surface}${level} with ${readingWords(r.head, unlined, limit)}${everywhere}`,
       hints: [
         nowhere
-          ? `Moving \`${v.id}\` under this ${it} does not help, as no part of it is high enough: ${raiseWords(r.roof)}${orOwn}; ${LIMIT_IS}.`
+          ? `Moving \`${v.id}\` under this ${it} does not help, as no part of it${r.inside ? " inside the walls" : ""} is high enough: ${raiseWords(r.roof)}${orOwn}; ${LIMIT_IS}.`
           : `Move \`${v.id}\` on every storey it is drawn on so its head arrives where the ${it} is higher, if its flights and landings fit there, or ${raiseWords(r.roof)}${orOwn}; ${LIMIT_IS}.`,
         LOFT,
-        ...(unlined ? [UNLINED] : []),
+        ...(unlined ? [r.wingLined ? UNLINED_BUT_WING : UNLINED] : []),
       ],
     }),
   ];
