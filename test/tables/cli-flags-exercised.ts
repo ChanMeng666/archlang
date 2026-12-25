@@ -228,6 +228,9 @@ export const EXERCISED: Record<string, string> = {
     "TODO: parsed for every compiling command (import-rooted.test.ts drives compile and lint only); no test passes it here",
   "impact --json": "test/impact.test.ts",
   "impact --quiet": "TODO: no test passes --quiet to this command and asserts the stderr summary is gone",
+  "diff --import-root": "test/arch-diff.test.ts",
+  "diff --json": "test/arch-diff.test.ts",
+  "diff --quiet": "test/arch-diff.test.ts",
   "suggest --import-root":
     "TODO: parsed for every compiling command (import-rooted.test.ts drives compile and lint only); no test passes it here",
   "suggest --json": "test/cli-fix-suggest.test.ts",

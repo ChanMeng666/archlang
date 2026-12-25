@@ -36,7 +36,15 @@ import {
   type RoofWindowChange,
   roofWindowDetail,
 } from "./diff-roofs.js";
-import { EDGE_EPS_MM, isMove, offsetPhrase, ringTranslationOf, translationOf } from "./diff-shape.js";
+import {
+  EDGE_EPS_MM,
+  isMove,
+  offsetPhrase,
+  plainRing,
+  ringTranslationOf,
+  sameRingInPlace,
+  translationOf,
+} from "./diff-shape.js";
 import { keepHalfOf } from "./keep-summary.js";
 import { pushAll } from "./many.js";
 import { numberedNote, placedOpenings } from "./pair-openings.js";
@@ -51,8 +59,10 @@ const PINCH_EPS_MM = 50;
 export interface RoomChange {
   id: string;
   label?: string;
-  /** `moved`: the same shape at another position (appended; it used to read "resized"). */
-  change: "added" | "removed" | "resized" | "relabeled" | "moved";
+  /** `moved`: the same shape at another position (appended; it used to read "resized").
+   *  `reshaped` (appended, PS0.22): the same area inside the same bounding box, another outline (an L
+   *  turned inside its box); it used to be no change at all. */
+  change: "added" | "removed" | "resized" | "relabeled" | "moved" | "reshaped";
   areaBeforeM2?: number;
   areaAfterM2?: number;
   /** Signed mm delta of each bbox edge in plan coordinates (after − before); "resized" only. */
@@ -289,7 +299,18 @@ function roomOffset(a: RoomSummary, b: RoomSummary): { dx: number; dy: number } 
     if (!ca || !cb || Math.abs(cb.r - ca.r) > EDGE_EPS_MM) return null;
     return { dx: cb.cx - ca.cx, dy: cb.cy - ca.cy };
   }
-  return ringTranslationOf(a.floor_polygon, b.floor_polygon);
+  // Without a vertex written twice or a point on a straight edge: a room moved and written another way moved.
+  return ringTranslationOf(
+    plainRing(a.floor_polygon, a.floor_arcs ?? []),
+    plainRing(b.floor_polygon, b.floor_arcs ?? []),
+  );
+}
+
+/** Whether a room whose area and bounding box held has another outline (PS0.22). A circle is its
+ *  centre and radius, which the box already reads. */
+function roomReshaped(a: RoomSummary, b: RoomSummary): boolean {
+  if (a.floor_circle || b.floor_circle) return !a.floor_circle !== !b.floor_circle;
+  return !sameRingInPlace(a.floor_polygon, b.floor_polygon, a.floor_arcs, b.floor_arcs);
 }
 
 /** A wall's move: same closure, same arcs, same points translated. */
@@ -405,7 +426,10 @@ function renumberedWalls(before: readonly DiffWallFact[], after: readonly DiffWa
   for (const [a, b] of groups.values()) {
     if (a.length === 0 || b.length === 0) continue;
     const numbers = new Set(b.map((w) => w.key));
-    if (a.length === b.length && a.every((w) => numbers.has(w.key))) continue;
+    if (a.length === b.length && a.every((w) => numbers.has(w.key))) {
+      reordered(a, b, at, out);
+      continue;
+    }
     const fewer = new Map((a.length < b.length ? a : b).map((w) => [at(w), w]));
     const more = new Map((a.length < b.length ? b : a).map((w) => [at(w), w]));
     if (fewer.size < Math.min(a.length, b.length) || more.size < Math.max(a.length, b.length)) continue;
@@ -413,10 +437,90 @@ function renumberedWalls(before: readonly DiffWallFact[], after: readonly DiffWa
     const now = a.length < b.length ? more : fewer;
     for (const w of a) out.set(w.key, now.get(at(w))?.key ?? null);
   }
+  renumberedRings(before, after, out);
   const taken = new Set(out.values());
   for (const w of before) if (!out.has(w.key) && taken.has(w.key)) out.set(w.key, null);
   return out;
 }
+
+/**
+ * The rings `walls from rooms` derived are numbered in the order derived, so a courtyard that appears or
+ * goes gives the others another number (PS0.23). A ring, or a run of one, that does not stand where the
+ * wall of its own number stands on the other side is the one wall of its category standing exactly there,
+ * when there is one alone on each side; then by its number, as before. Read only within one instance and
+ * only where its rings have other numbers on the two sides: an instance placed where another stood has
+ * the same numbers, and its rings moved. Linear in the points.
+ */
+function renumberedRings(
+  before: readonly DiffWallFact[],
+  after: readonly DiffWallFact[],
+  out: Map<string, string | null>,
+): void {
+  const ring = (w: DiffWallFact): boolean => w.id === undefined && w.follows === "rooms";
+  // Instance by instance: a ring is never another instance's, wherever that one stood.
+  const groups = new Map<string, [DiffWallFact[], DiffWallFact[]]>();
+  for (const [k, ws] of [before, after].entries())
+    for (const w of ws) {
+      if (!ring(w)) continue;
+      const g = groups.get(w.instance ?? "") ?? [[], []];
+      groups.set(w.instance ?? "", g);
+      g[k]!.push(w);
+    }
+  for (const [a, b] of groups.values()) {
+    // Only where the numbers differ: the same rings that all moved (an instance placed elsewhere) moved.
+    const numbers = new Set(b.map((w) => w.key));
+    if (a.length === b.length && a.every((w) => numbers.has(w.key))) continue;
+    const where = (ws: readonly DiffWallFact[]) => new Map(ws.map((w) => [w.key, centrelineKey(w)]));
+    const [wa, wb] = [where(a), where(b)];
+    /** The rings of one side that their number does not pair, by where they stand; `null` for two in one place. */
+    const loose = (mine: Map<string, string>, theirs: Map<string, string>): Map<string, string | null> => {
+      const m = new Map<string, string | null>();
+      for (const [key, at] of mine) if (theirs.get(key) !== at) m.set(at, m.has(at) ? null : key);
+      return m;
+    };
+    const now = loose(wb, wa);
+    for (const [at, from] of loose(wa, wb)) {
+      const to = now.get(at);
+      if (from !== null && to) out.set(from, to);
+    }
+  }
+}
+
+/**
+ * The same numbers on both sides, written in another order (PS0.23): two declarations exchanged give
+ * each wall the other's number. A wall standing exactly where one alone stood is that wall, when the
+ * walls so paired hold the same numbers on both sides, so the others keep theirs and a wall that
+ * really moved still reads as moved. A row moved by its own pitch pairs numbers the after side lacks
+ * among those pairs, and keeps pairing by number. Linear in the points.
+ */
+function reordered(
+  a: readonly DiffWallFact[],
+  b: readonly DiffWallFact[],
+  at: (w: DiffWallFact) => string,
+  out: Map<string, string | null>,
+): void {
+  const alone = (ws: readonly DiffWallFact[]): Map<string, DiffWallFact | null> => {
+    const m = new Map<string, DiffWallFact | null>();
+    for (const w of ws) {
+      const k = at(w);
+      m.set(k, m.has(k) ? null : w);
+    }
+    return m;
+  };
+  const now = alone(b);
+  const pairs: Array<[string, string]> = [];
+  for (const [k, w] of alone(a)) {
+    const to = now.get(k);
+    if (w && to) pairs.push([w.key, to.key]);
+  }
+  if (pairs.every(([from, to]) => from === to)) return;
+  const from = new Set(pairs.map((p) => p[0]));
+  if (!pairs.every((p) => from.has(p[1]))) return;
+  for (const [f, t] of pairs) if (f !== t) out.set(f, t);
+}
+
+/** The key of a removed wall's row in {@link DiffAreas.wallRows}. */
+export const removedWallKey = (id: string): string => `removed\u0000${id}`;
 
 /** The wall key no wall has: what became of a numbered wall that is gone, whose number another took. */
 const goneWall = (key: string): string => `${key} (removed)`;
@@ -487,9 +591,11 @@ function diffWalls(
 ): WallChange[] {
   const out: WallChange[] = [];
   // The key without the `@n` of a repeated id: the id a caller holding the resolved walls has.
+  // A removed wall's row has a key of its own: its number can be another wall's on the after side.
   const push = (w: DiffWallFact, row: WallChange): void => {
     out.push(row);
-    rowOf?.set(w.key.replace(/@\d+$/, ""), row);
+    const id = w.key.replace(/@\d+$/, "");
+    rowOf?.set(row.change === "removed" ? removedWallKey(id) : id, row);
   };
   const afterByKey = new Map(after.map((w) => [w.key, w]));
   const head = (w: DiffWallFact): Pick<WallChange, "name" | "id" | "derived" | "category"> => ({
@@ -656,7 +762,8 @@ export interface AreaFact {
  * - `rooms`: each side's rooms by id (the first of a repeated id, as `impact` reads elements), for
  *   a room row `impact` classifies itself (added or removed by id, or changed in another field).
  * - `totals`: each side's floor area and net floor area.
- * - `wallRows`: each wall row by the resolved id it stands for, the before side's when it was removed.
+ * - `wallRows`: each wall row by the resolved id it stands for; a removed wall's by {@link removedWallKey}
+ *   of its before-side id, which can be another wall's id on the after side.
  *   A derived wall's name does not tell two instances of a component apart; its id does.
  * - `renames`: the numbered walls ({@link renumberedWalls}) and the openings ({@link renamedOpenings}) paired
  *   by something else than their id.
@@ -762,6 +869,8 @@ function diffStorey(
           areaAfterM2: b.area_m2,
           edges,
         });
+      // Same area, same box, another outline (PS0.22): read off the floor ring's own vertices.
+      else if (roomReshaped(a, b)) base.rooms.push({ id: b.id, label: b.label, change: "reshaped" });
       else if ((a.label ?? "") !== (b.label ?? "")) base.rooms.push({ id: b.id, label: b.label, change: "relabeled" });
     }
   }
@@ -805,7 +914,7 @@ function diffStorey(
   for (const r of base.rooms) {
     if (r.change === "relabeled") continue;
     changedRooms.set(r.id, r.label ?? r.id);
-    if (r.change === "moved" || r.change === "resized") geometricRooms.add(r.id);
+    if (r.change === "moved" || r.change === "resized" || r.change === "reshaped") geometricRooms.add(r.id);
   }
   base.walls = diffWalls(fabricBefore.walls, fabricAfter.walls, changedRooms, geometricRooms, renames, areas?.wallRows);
   return { pairs, changedRooms };
@@ -951,6 +1060,7 @@ export function diffSides(
     else if (r.change === "removed") base.summary.push(`Removed ${name(r.id, r.label)} (${m2(r.areaBeforeM2!)})`);
     else if (r.change === "relabeled") base.summary.push(`Relabeled ${r.id} to "${r.label ?? ""}"`);
     else if (r.change === "moved") base.summary.push(`Moved ${name(r.id, r.label)} ${offsetPhrase(r.offset!)}`);
+    else if (r.change === "reshaped") base.summary.push(`Reshaped ${name(r.id, r.label)} (same area, same extent)`);
     else {
       const delta = r.areaAfterM2! - r.areaBeforeM2!;
       const edge = Object.entries(r.edges!).reduce((m, e) => (Math.abs(e[1]) > Math.abs(m[1]) ? e : m));

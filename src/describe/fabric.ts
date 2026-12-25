@@ -8,7 +8,7 @@
 
 import type { resolvePlan } from "../resolve-full.js";
 import { keepHalfOf } from "../keep-summary.js";
-import { wallPhraseOf } from "../wall-phrase.js";
+import { courtyardsOf, diffWallNameOf } from "../wall-phrase.js";
 import type { RDoor, RWindow, ROpening, RWall as RWallFact } from "../ir.js";
 import type { Point } from "../ast.js";
 
@@ -26,6 +26,8 @@ export interface DiffWallFact {
   id?: string;
   /** An authored wall with no `id=`: its id is a number that shifts when one is written ahead of it. */
   auto?: true;
+  /** The `place`d instance it was made in. */
+  instance?: string;
   category: string;
   thickness: number;
   closed: boolean;
@@ -77,13 +79,12 @@ export function diffFabricOf(ir: ReturnType<typeof resolvePlan>["ir"]): DiffFabr
   const hosts = new Map<string, DiffHostFact>();
   if (!ir) return { walls, hosts };
   const byId = new Map<string, Array<{ w: RWallFact; key: string }>>();
+  const courtyards = courtyardsOf(ir.walls);
   for (const w of ir.walls) {
     const group = byId.get(w.id) ?? [];
     if (group.length === 0) byId.set(w.id, group);
     const key = group.length === 0 ? w.id : `${w.id}@${group.length + 1}`;
     group.push({ w, key });
-    // A run an authored wall split off a derived wall is `<name>~<k>`: same relation, run k.
-    const run = w._derived ? /~(\d+)$/.exec(w.id) : null;
     const rel = w._relation;
     const follows: DiffWallFact["follows"] = w._derived
       ? w._derived.between
@@ -96,8 +97,10 @@ export function diffFabricOf(ir: ReturnType<typeof resolvePlan>["ir"]): DiffFabr
           : undefined;
     walls.push({
       key,
-      name: `${wallPhraseOf(w)}${run ? ` (run ${run[1]})` : ""}`,
+      // A run an authored wall split off a derived wall is `<name>~<k>`: same relation, run k.
+      name: diffWallNameOf(w, courtyards),
       ...(w._derived ? {} : { id: w.id, ...(w._idAuthored ? {} : { auto: true as const }) }),
+      ...(w._instance !== undefined ? { instance: w._instance } : {}),
       category: w.category,
       thickness: w.thickness,
       closed: w.closed,

@@ -89,7 +89,7 @@ const STAGES: readonly { stage: string; commands: readonly string[] }[] = [
   { stage: "Start and write a plan", commands: ["new", "import", "complete", "fmt"] },
   { stage: "Check it", commands: ["validate", "lint", "score"] },
   { stage: "Read what it says", commands: ["describe", "takeoff", "ast"] },
-  { stage: "Change it", commands: ["fix", "repair", "suggest", "edit", "transform", "impact", "reroll"] },
+  { stage: "Change it", commands: ["fix", "repair", "suggest", "edit", "transform", "impact", "diff", "reroll"] },
   { stage: "Draw it and hand it over", commands: ["finish", "compile", "preview", "watch", "batch", "md", "link"] },
 ];
 

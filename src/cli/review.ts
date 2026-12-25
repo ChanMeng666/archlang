@@ -12,10 +12,10 @@
  * randomness), so the same source always yields the same SVG bytes.
  *
  * One mark per diagnostic, never merged: two warnings from one statement (a `for` body, a
- * component placed twice) are two marks. A diagnostic keys to an element only by its span, so
- * when several elements share the span and nothing in the diagnostic says which one it means,
- * the sheet rings none of them and says so in the legend (exact attribution waits on
- * diagnostics carrying an element id, card PS4.6).
+ * component placed twice) are two marks. A diagnostic carries a span, not an element id, so when
+ * several elements share the span it is laid at the one its instance or a quoted id tells
+ * (`src/diagnostic-element.ts`, shared with `impact`); when nothing tells, the sheet rings none of
+ * them and says so in the legend.
  */
 
 import { resolvePlan } from "../resolve-full.js";
@@ -25,8 +25,8 @@ import { EXTERIOR_NODE } from "../analyze.js";
 import { edgeConnector } from "../analyze/door-pair-spans.js";
 import { roomLabelAnchor } from "../elements/room.js";
 import type { Point } from "../ast.js";
-import type { RDoor, ROpening, RRoom, RWall, RWindow, ResolvedElement } from "../ir.js";
-import { distToPolygonEdge, pointInPolygon } from "../geometry/polygon.js";
+import type { RDoor, ROpening, RRoom, RWall, ResolvedElement } from "../ir.js";
+import { diagnosticLocator } from "../diagnostic-element.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { fmt2 } from "../num-format.js";
 import { textWidth } from "../text-metrics.js";
@@ -190,55 +190,17 @@ const overlaps = (a: ReviewBox, b: ReviewBox): boolean =>
 type Attribution = { element: ResolvedElement } | { unringed: ReviewUnringed };
 
 /**
- * The element a diagnostic names: the one whose statement contains its span, the narrowest
- * (the rule `impact` keys diagnostics by), in the file the span is measured in. Several
- * elements share one span when a statement is repeated (a `for` body, a component placed more
- * than once); then the one whose id a hint quotes wins, else the tied room nearest a door or
- * opening a hint quotes. Otherwise the diagnostic does not say which copy it means, and it is
+ * The element a diagnostic is about, as `impact` reads it ({@link diagnosticLocator}, one rule for
+ * both): the narrowest statement of the diagnostic's own file that holds its span, and of several
+ * elements of that statement the one the diagnostic can be shown to mean. Otherwise it is
  * attributed to none of them.
  */
-function attribute(d: Diagnostic, elements: readonly ResolvedElement[]): Attribution {
-  const s = d.span;
-  if (!s) return { unringed: { reason: "whole-plan" } };
-  let best: ResolvedElement[] = [];
-  let bestLen = Infinity;
-  for (const e of elements) {
-    const es = e.span;
-    if (!es || e._file !== d.file || es.start > s.start || es.end < s.end) continue;
-    const len = es.end - es.start;
-    if (len < bestLen) {
-      best = [e];
-      bestLen = len;
-    } else if (len === bestLen) best.push(e);
-  }
-  if (best.length === 0) return { unringed: { reason: d.file !== undefined ? "imported" : "no-element" } };
-  if (best.length === 1) return { element: best[0]! };
-  const hints = (d.hints ?? []).join("\n");
-  const named = best.filter((e) => hints.includes(`"${e.id}"`));
-  if (named.length === 1) return { element: named[0]! };
-  // A hint that quotes a door or opening (the bottleneck of a walk, say) places the
-  // diagnostic: the one tied room whose floor that connector stands on (nearest its outline).
-  const quoted = elements.filter(
-    (e): e is RDoor | ROpening | RWindow =>
-      (e.kind === "door" || e.kind === "opening" || e.kind === "window") && hints.includes(`"${e.id}"`),
-  );
-  if (quoted.length === 1 && best.every((e) => e.kind === "room")) {
-    const at = quoted[0]!.at;
-    let near: RRoom | undefined;
-    let nearD = Infinity;
-    let tie = false;
-    for (const e of best) {
-      const ring = roomRing(e as RRoom);
-      const dist = pointInPolygon(at.x, at.y, ring) ? 0 : distToPolygonEdge(at, ring);
-      if (dist < nearD) {
-        near = e as RRoom;
-        nearD = dist;
-        tie = false;
-      } else if (dist === nearD) tie = true;
-    }
-    if (near && !tie) return { element: near };
-  }
-  return { unringed: { reason: "repeated", copies: best.length } };
+function attribute(d: Diagnostic, quotesIds: boolean, locate: ReturnType<typeof diagnosticLocator>): Attribution {
+  if (!d.span) return { unringed: { reason: "whole-plan" } };
+  const at = locate(d, quotesIds);
+  if (at.element) return { element: at.element };
+  if (at.among) return { unringed: { reason: "repeated", copies: at.among.length } };
+  return { unringed: { reason: d.file !== undefined && !at.first ? "imported" : "no-element" } };
 }
 
 /** Ring geometry for an element, from its shape (rooms, walls, openings) or its drawn nodes. */
@@ -478,6 +440,7 @@ export function reviewSheetAndWarnings(
     mark.ringed.push({ id: e.id, kind: e.kind, box: box(ring.ext) });
     return true;
   };
+  const locate = diagnosticLocator(elements);
   order.forEach(({ d, channel }, i) => {
     const j = diagnosticToJson(source, d);
     const mark: ReviewMark = {
@@ -491,7 +454,7 @@ export function reviewSheetAndWarnings(
       ringed: [],
     };
     marks.push(mark);
-    const a = attribute(d, elements);
+    const a = attribute(d, channel === "compile", locate);
     if ("element" in a) {
       if (!ringFor(a.element, mark)) mark.unringed = { reason: "not-drawn" };
     } else mark.unringed = a.unringed;
