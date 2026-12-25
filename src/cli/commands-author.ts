@@ -513,6 +513,7 @@ function fixRefactor(
       replaced: r.replaced,
       pages: r.pages,
       ...(r.mentions ? { mentions: r.mentions } : {}),
+      ...(r.wrapped ? { wrapped: true } : {}),
       wrote,
       target,
     };

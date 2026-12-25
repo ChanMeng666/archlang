@@ -990,7 +990,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
     input: "<file.arch|->",
     output:
-      "fixed source (to the input file or -o) + a unified diff and change log on stderr; when no fix applies, each warning has a reason (unfixedWarnings in --json). With --refactor, --json is { ok, refactor, kind, name, replaced, pages, mentions?, wrote, target, backup?, diff, source_hash, written_hash?, output_hash }, and a refusal has ok false with reason, message, refactor, wrote (false) and source_hash, plus line, word, occurrences, side, diagnostics or difference where they apply",
+      "fixed source (to the input file or -o) + a unified diff and change log on stderr; when no fix applies, each warning has a reason (unfixedWarnings in --json). With --refactor, --json is { ok, refactor, kind, name, replaced, pages, mentions?, wrapped?, wrote, target, backup?, diff, source_hash, written_hash?, output_hash }, and a refusal has ok false with reason, message, refactor, wrote (false), source_hash and error_kind, plus line, word, occurrences, side, diagnostics or difference where they apply",
     examples: [
       {
         cmd: "archlang fix plan.arch --dry-run",

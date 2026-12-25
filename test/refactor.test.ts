@@ -82,6 +82,38 @@ describe("refactor — inline-let", () => {
     expect(r.source).toContain("(4000,(1000 + 2000)) (0,(1000 + 2000)) close");
     expect(r.source).not.toContain("let H");
     expect(r.replaced).toBe(3);
+    // The result says so, and does not where the value is one word.
+    expect(r.wrapped).toBe(true);
+    expect(done(refactor(PLAN, { kind: "inline-let", name: "T" })).wrapped).toBeUndefined();
+  });
+
+  // The plan counts its imperial literals; a rewrite changes how many are written, and nothing else.
+  it.each([
+    ["inline-let, read twice", { kind: "inline-let", name: "W" }, "size 12ft x 3000"],
+    ["inline-let, never read", { kind: "inline-let", name: "U" }, "size W x 3000"],
+  ] as const)("rewrites an imperial length: %s", (_what, request, written) => {
+    const source = `plan "T" {
+  let W = 12ft
+  let U = 12ft
+  room id=a at (0,0) size W x 3000
+  wall exterior thickness 200 { (0,0) (W,0) (W,3000) (0,3000) close }
+}
+`;
+    const r = done(refactor(source, request));
+    expect(r.source).toContain(written);
+    expect(surface(r.source)).toEqual(surface(source));
+  });
+
+  it("names an imperial length wherever it is written", () => {
+    const source = `plan "T" {
+  room id=a at (0,0) size 12ft x 3000
+  wall exterior thickness 200 { (0,0) (12ft,0) (12ft,3000) (0,3000) close }
+}
+`;
+    const r = done(refactor(source, { kind: "extract-let", name: "W", literal: "12ft", at: "all" }));
+    expect(r.replaced).toBe(3);
+    expect(r.source).toContain("  let W = 12ft\n  room id=a at (0,0) size W x 3000\n");
+    expect(surface(r.source)).toEqual(surface(source));
   });
 
   it("moves a diagnostic's spans with the text they point at", () => {
@@ -378,7 +410,80 @@ describe("refactor — what the proof alone cannot see", () => {
 }
 `,
     );
+    writeFileSync(
+      join(dir, "lib2.arch"),
+      `plan "lib2" {
+  let BASE = 100
+  component bump() {
+    BASE = BASE + 100
+  }
+  component odd(w) {
+    room id=r at (0,0) size w x 2500
+    wall exterior thickness 200 { (0,0) (w,0) (w,2500) (0,2500) close }
+    door at (1500, 900) width 800 wall exterior
+  }
+}
+`,
+    );
+    writeFileSync(
+      join(dir, "big.arch"),
+      `plan "big" {\n${Array.from({ length: 60 }, (_, i) => `  component c${i}(w) {\n    room id=r${i} at (0,0) size w x 2500\n  }\n`).join("")}  room id=z at (0,0) size 1000x1000\n}\n`,
+    );
     const world = worldFor(dir);
+
+    it("refuses to inline a value that reads a name the component assigns", () => {
+      // With ON = 1, `bump()` makes BASE 300 before the wall: `thickness T` stays 200, `thickness BASE` does not.
+      const source = `plan "T" {
+  import "lib2.arch": bump
+  let ON = 0
+  let BASE = 200
+  let T = BASE
+  room id=a at (0,0) size 4000x3000
+  wall exterior thickness T { (0,0) (4000,0) (4000,3000) (0,3000) close }
+  if ON == 1 {
+    bump()
+  }
+}
+`;
+      expect(compile(source, { world }).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+      const r = refused(refactor(source, { kind: "inline-let", name: "T" }, { world }));
+      expect(r).toMatchObject({ reason: "captured", word: "BASE" });
+      expect(r.message).toContain("an imported component assigns");
+      // A value that reads nothing the component assigns is inlined.
+      expect(
+        done(refactor(source.replace("let T = BASE", "let T = 200"), { kind: "inline-let", name: "T" }, { world }))
+          .replaced,
+      ).toBe(1);
+    });
+
+    it("accepts a rewrite above the place of a component that raises a warning", () => {
+      // The warning is measured in lib2.arch, but its "placed here" span is in this text and moves.
+      const source = `plan "T" {
+  import "lib2.arch": odd
+  let T = 200
+  room id=a at (0,0) size 4000x3000
+  wall exterior thickness T { (0,0) (4000,0) (4000,3000) (0,3000) close }
+  place odd(3000) as c at (6000,0)
+}
+`;
+      const raised = compile(source, { world }).diagnostics.filter((d) => d.file !== undefined);
+      expect(raised.length).toBeGreaterThan(0);
+      expect(raised.some((d) => d.relatedSpans?.some((r) => r.file === undefined))).toBe(true);
+      const r = done(refactor(source, { kind: "inline-let", name: "T" }, { world }));
+      expect(surface(r.source, { world })).toEqual(surface(source, { world }));
+    });
+
+    it("reads a module once however many names import it", () => {
+      const plan = (aliases: number) =>
+        `plan "T" {\n${Array.from({ length: aliases }, (_, i) => `  import "big.arch" as m${i}\n`).join("")}  let T = 200\n  room id=a at (0,0) size 4000x3000\n  wall exterior thickness T { (0,0) (4000,0) (4000,3000) (0,3000) close }\n}\n`;
+      const nodes = (aliases: number): number => {
+        const before = refactorWork.nodes;
+        done(refactor(plan(aliases), { kind: "inline-let", name: "T" }, { world }));
+        return refactorWork.nodes - before;
+      };
+      // Forty names for one module of sixty components: not forty walks of it.
+      expect(nodes(40)).toBeLessThan(2 * nodes(1));
+    });
 
     it("refuses to name a number with a word the component reads", () => {
       const source = `plan "T" {
@@ -462,6 +567,32 @@ describe("refactor — what the proof alone cannot see", () => {
     });
   });
 
+  it("refuses to inline where the value would become a call's arguments, in a branch that does not run", () => {
+    // Nothing here is drawn or checked while ON is 0, and both texts compile: only the trees differ.
+    const source = `plan "T" {
+  let ON = 0
+  let L1 = 1
+  let L2 = 1 + 1
+  room id=a at (0,0) size 6000x4000
+  wall id=w1 exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  if ON == 1 {
+    keep stacked a on levels 0 3 L1 L2
+  }
+}
+`;
+    expect(compile(source).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const written = source.replace("  let L2 = 1 + 1\n", "").replace("L1 L2", "L1 (1 + 1)");
+    expect(compile(written).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const gone = source.indexOf("  let L2 = 1 + 1\n");
+    const read = source.indexOf("L1 L2") + 3;
+    const edits = [
+      { start: gone, end: gone + "  let L2 = 1 + 1\n".length, text: "" },
+      { start: read, end: read + 2, text: "(1 + 1)" },
+    ];
+    expect(outputDifference(source, written, edits)).toBeUndefined();
+    expect(refused(refactor(source, { kind: "inline-let", name: "L2" })).reason).toBe("tree-differs");
+  });
+
   it("refuses a value that reads a built-in which a parameter also names", () => {
     const source = `plan "T" {
   let W = min(4000, 5000)
@@ -532,10 +663,24 @@ describe("refactor — bounded work", () => {
       const before = refactorWork.steps;
       const r = refactor(source, { kind: "extract-let", name: "ONE", literal: "1", at });
       expect(r.ok ? "ok" : r.reason, what).not.toBe("no-occurrence");
-      // n occurrences indexed, n places looked up, and the line walked once.
-      expect(refactorWork.steps - before, what).toBeLessThanOrEqual(3 * n);
+      // Every list the choosing walks is charged by its length: the occurrences to index them, the
+      // places, the hits of each place (a line once, however often it is asked for), and the
+      // occurrences again to keep the chosen in order. A line walked once per place would be n * n.
+      expect(refactorWork.steps - before, what).toBeGreaterThanOrEqual(3 * n);
+      expect(refactorWork.steps - before, what).toBeLessThanOrEqual(4 * n);
     }
   }, 60_000);
+
+  it("reads the plan's statements once, not once for each name the value reads", () => {
+    const n = 100;
+    const lets = Array.from({ length: n }, (_, i) => `  let A${i} = ${i + 1}\n`).join("");
+    const sum = Array.from({ length: n }, (_, i) => `A${i}`).join(" + ");
+    const source = `plan "T" {\n${lets}  let SUM = ${sum}\n  room id=a at (0,0) size 4000 x SUM\n}\n`;
+    const before = refactorWork.steps;
+    expect(done(refactor(source, { kind: "inline-let", name: "SUM" })).replaced).toBe(1);
+    // n + 2 statements, walked once: n names times n statements would be 10,000.
+    expect(refactorWork.steps - before).toBe(n + 2);
+  });
 
   it("refuses an empty list of places", () => {
     expect(refused(refactor(PLAN, { kind: "extract-let", name: "D", literal: "900", at: [] })).reason).toBe("no-place");
@@ -718,7 +863,7 @@ describe("arch fix --refactor", () => {
 
   it("the manifest's output names the JSON fields of a refactoring", () => {
     const fix = buildManifest("9.9.9").commands.find((c) => c.name === "fix")!;
-    for (const field of ["refactor", "replaced", "pages", "mentions", "reason", "difference"])
+    for (const field of ["refactor", "replaced", "pages", "mentions", "wrapped", "reason", "difference", "error_kind"])
       expect(fix.output).toContain(field);
   });
 

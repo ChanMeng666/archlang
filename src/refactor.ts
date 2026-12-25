@@ -13,8 +13,10 @@
  * is proved only as itself: its importers are not read.
  *
  * Nothing here is reached from `compile()`. The work before the proof is linear in the source, which
- * {@link MODULE_CAP_BYTES} bounds; the proof is two compiles, two `describe()`s and two `lint()`s, each
- * under its own step and drawing budgets.
+ * {@link MODULE_CAP_BYTES} bounds, and in the modules it imports, each read once however many names
+ * import it; the value of an inlined `let` is compared once per read, which the cap on the rewritten
+ * text bounds. The proof is two compiles, two `describe()`s and two `lint()`s, each under its own step
+ * and drawing budgets.
  */
 import type { AnalyzeOptions } from "./analyze.js";
 import type { LetNode, PlanNode, Statement } from "./ast.js";
@@ -169,10 +171,14 @@ export function parseRefactor(spec: string): RefactorRequest | { error: string }
 
 /** Every object under `root`, depth first, without recursion: a tree as deep as the source is long
  *  must not overflow the stack. Comments are trivia and are skipped. */
-function eachNode(root: unknown, visit: (node: Record<string, unknown>) => void): void {
+function eachNode(
+  root: unknown,
+  visit: (node: Record<string, unknown>) => void,
+  // An imported component's `scope` can hold the component itself. Handed in, it also keeps several
+  // roots that share nodes to one visit of each.
+  seen: Set<object> = new Set(),
+): void {
   const stack: unknown[] = [root];
-  // An imported component's `scope` can hold the component itself.
-  const seen = new Set<object>();
   while (stack.length > 0) {
     const node = stack.pop();
     if (node === null || typeof node !== "object" || seen.has(node)) continue;
@@ -186,6 +192,7 @@ function eachNode(root: unknown, visit: (node: Record<string, unknown>) => void)
       continue;
     }
     const obj = node as Record<string, unknown>;
+    refactorWork.nodes++;
     visit(obj);
     for (const k in obj) if (Object.hasOwn(obj, k) && k !== "comments") stack.push(obj[k]);
   }
@@ -277,7 +284,13 @@ interface Proposal {
   wrapped?: boolean;
 }
 
-function inlineLet(source: string, plan: PlanNode, tokens: Token[], name: string): Proposal | RefactorRefusal {
+function inlineLet(
+  source: string,
+  plan: PlanNode,
+  tokens: Token[],
+  name: string,
+  imported: ImportedNames,
+): Proposal | RefactorRefusal {
   const names = namesOf(plan);
   const top = plan.body.filter((s): s is LetNode => s.kind === "let" && s.name === name);
   const count = names.bound.get(name) ?? 0;
@@ -324,15 +337,25 @@ function inlineLet(source: string, plan: PlanNode, tokens: Token[], name: string
 
   // A name the value reads must mean the same thing wherever the value is written again.
   let captured: string | undefined;
+  let byImport: string | undefined;
+  // Read once, not once for each name the value reads.
+  const planLets = new Set(walked(plan.body).flatMap((s) => (s.kind === "let" ? [s.name] : [])));
   eachNode(binding.value, (n) => {
     const read = n.t === "ref" ? n.name : n.t === "call" ? n.callee : undefined;
     if (typeof read !== "string" || captured !== undefined) return;
     // Nothing binds it (a built-in), or one `let` directly in the plan does, and nothing else: not a
     // parameter, a loop variable or a second `let`, any of which gives the word another meaning there.
     const bindings = names.bound.get(read) ?? 0;
-    const planLet = plan.body.some((s) => s.kind === "let" && s.name === read);
-    if (names.assigned.has(read) || bindings > 1 || (bindings === 1 && !planLet)) captured = read;
+    if (names.assigned.has(read) || bindings > 1 || (bindings === 1 && !planLets.has(read))) captured = read;
+    // An imported component's body runs against this plan's names: assigning one changes it here.
+    else if (imported.assigned.has(read)) byImport = read;
   });
+  if (captured === undefined && byImport !== undefined)
+    return refuse(
+      "captured",
+      `the value of \`${name}\` reads \`${byImport}\`, which an imported component assigns: after a call of it the value is another, so it may not mean the same at every read`,
+      { line, word: byImport },
+    );
   if (captured !== undefined)
     return refuse(
       "captured",
@@ -403,9 +426,16 @@ interface Occurrence {
   dimension?: Token;
 }
 
-/** How many occurrences and places `extract-let` has visited while choosing, since the module loaded.
- *  A test reads it to hold that work to the size of the request, by count and not by the clock. */
-export const refactorWork = { steps: 0 };
+/** Work done since the module loaded, for tests that hold it to the size of the request by count and not
+ *  by the clock. `steps`: list items walked while choosing occurrences and reading the plan's own
+ *  statements. `nodes`: tree nodes visited by {@link eachNode}. */
+export const refactorWork = { steps: 0, nodes: 0 };
+/** `list`, its length charged to {@link refactorWork}: every loop of the choosing goes through here, so
+ *  a list walked again is counted again. */
+const walked = <T>(list: readonly T[]): readonly T[] => {
+  refactorWork.steps += list.length;
+  return list;
+};
 
 const RESERVED: ReadonlySet<string> = new Set(Object.values(KEYWORDS).flat() as string[]);
 
@@ -470,8 +500,7 @@ function extractLet(
     // however many times it is asked for.
     const onLine = new Map<number, Occurrence[]>();
     const atColumn = new Map<string, Occurrence>();
-    for (const o of occurrences) {
-      refactorWork.steps++;
+    for (const o of walked(occurrences)) {
       const line = onLine.get(o.line);
       if (line) line.push(o);
       else onLine.set(o.line, [o]);
@@ -479,8 +508,7 @@ function extractLet(
     }
     const picked = new Set<Occurrence>();
     const wholeLines = new Set<number>();
-    for (const place of request.at) {
-      refactorWork.steps++;
+    for (const place of walked(request.at)) {
       let hits: readonly Occurrence[];
       if (place.col !== undefined) {
         const hit = atColumn.get(`${place.line}:${place.col}`);
@@ -489,7 +517,6 @@ function extractLet(
         hits = onLine.get(place.line) ?? [];
         if (hits.length > 0 && wholeLines.has(place.line)) continue;
         wholeLines.add(place.line);
-        refactorWork.steps += hits.length;
       }
       if (hits.length === 0)
         return refuse(
@@ -497,9 +524,9 @@ function extractLet(
           `\`${literal}\` is not written at ${place.line}${place.col === undefined ? "" : `:${place.col}`}`,
           { line: place.line, occurrences: places },
         );
-      for (const h of hits) picked.add(h);
+      for (const h of walked(hits)) picked.add(h);
     }
-    chosen = occurrences.filter((o) => picked.has(o));
+    chosen = walked(occurrences).filter((o) => picked.has(o));
   }
 
   // The new `let` goes before the first plan-level statement that reads it. A component may be called
@@ -635,7 +662,9 @@ function firstDifference(
           return { path: `${path}.span`, before: shown(s), after: shown(t) };
         continue;
       }
-      stack.push([x[k], y[k], `${path}.${k}`, here]);
+      // Each related span says which file it is in: one without a `file` is in this text even on a
+      // diagnostic raised in an imported file (the `place` that called it).
+      stack.push([x[k], y[k], `${path}.${k}`, k === "relatedSpans" ? own : here]);
     }
   }
   return undefined;
@@ -657,29 +686,45 @@ const errorsOf = (ds: readonly Diagnostic[]): Diagnostic[] => ds.filter((d) => d
 
 // ── What the proof cannot see ────────────────────────────────────────────────
 
+/** What the components brought in by `import` write, read off their bodies once. */
+interface ImportedNames {
+  /** Every name one reads, calls, assigns or binds. */
+  spelled: Set<string>;
+  /** Every name one assigns. */
+  assigned: Set<string>;
+}
+
 /**
- * Does a component brought in by an `import` spell `name`: read, call, assign or bind it? Its body is
- * text of another file, expanded against this plan's names, so a `let` added here would be read there and
- * a `let` removed here would be missed there, in a branch that may not run in this compile.
+ * The names the imported components spell. Their bodies are text of other files, expanded against this
+ * plan's names: a `let` added here would be read there, a `let` removed here would be missed there, and an
+ * assignment there changes a name here, each in a branch that may not run in this compile.
  */
-function importedSpelling(plan: PlanNode, name: string, opts: AnalyzeOptions): boolean {
-  if (plan.imports.length === 0) return false;
+function importedNames(plan: PlanNode, opts: AnalyzeOptions): ImportedNames {
+  const spelled = new Set<string>();
+  const assigned = new Set<string>();
+  if (plan.imports.length === 0) return { spelled, assigned };
   const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
   const linked = link(plan, opts.world ?? NULL_WORLD, registry).plan;
-  let spelled = false;
+  const spell = (v: unknown): void => {
+    if (typeof v === "string") spelled.add(v);
+  };
+  // One `seen` for all of them: two imported names can be one component, or share a `scope`.
+  const seen = new Set<object>();
   for (const [key, def] of linked.components) {
     if (plan.components.get(key) === def) continue;
-    eachNode(def, (n) => {
-      if (spelled) return;
-      for (const k of ["name", "callee", "varName"] as const) {
-        const tagged = k === "name" ? n.t === "ref" || n.kind === "let" || n.kind === "assign" : true;
-        if (tagged && n[k] === name) spelled = true;
-      }
-      if (Array.isArray(n.params) && n.params.includes(name)) spelled = true;
-    });
-    if (spelled) return true;
+    eachNode(
+      def,
+      (n) => {
+        if (n.t === "ref" || n.kind === "let" || n.kind === "assign") spell(n.name);
+        if (n.kind === "assign" && typeof n.name === "string") assigned.add(n.name);
+        spell(n.callee);
+        spell(n.varName);
+        if (Array.isArray(n.params)) n.params.forEach(spell);
+      },
+      seen,
+    );
   }
-  return false;
+  return { spelled, assigned };
 }
 
 /** Keys that say where a node is written, not what it is. */
@@ -722,7 +767,13 @@ function treeDifference(withLet: PlanNode, without: PlanNode, name: string): str
     const y = b as Record<string, unknown>;
     const keysOf = (o: Record<string, unknown>): string[] =>
       Object.keys(o)
-        .filter((k) => o[k] !== undefined && !isPositionKey(k))
+        // `imperial` on the plan counts the imperial literals written: a tally of the text, like a position.
+        .filter(
+          (k) =>
+            o[k] !== undefined &&
+            !isPositionKey(k) &&
+            !(k === "imperial" && ((o as unknown) === withLet || (o as unknown) === without)),
+        )
         .sort();
     const keys = keysOf(x);
     const other = keysOf(y);
@@ -787,7 +838,8 @@ export function refactor(source: string, request: RefactorRequest, opts: Analyze
       diagnostics: errorsOf(original.diagnostics),
     });
   const { name } = request;
-  if (importedSpelling(original.ast, name, opts))
+  const imported = importedNames(original.ast, opts);
+  if (imported.spelled.has(name))
     return refuse(
       "imported-name",
       `an imported component also writes \`${name}\`: it would read this plan's \`let\`, whether or not it runs here`,
@@ -797,7 +849,7 @@ export function refactor(source: string, request: RefactorRequest, opts: Analyze
   const lexed = lex(source);
   const proposed =
     request.kind === "inline-let"
-      ? inlineLet(source, original.ast, lexed.tokens, name)
+      ? inlineLet(source, original.ast, lexed.tokens, name, imported)
       : extractLet(source, original.ast, lexed.tokens, request);
   if ("ok" in proposed) return proposed;
   const edits = [...proposed.edits].sort((a, b) => a.start - b.start || a.end - b.end);
@@ -854,5 +906,6 @@ export function refactor(source: string, request: RefactorRequest, opts: Analyze
     replaced: proposed.replaced,
     pages: pagesOf(original).length,
     ...(proposed.mentions?.length ? { mentions: proposed.mentions } : {}),
+    ...(proposed.wrapped ? { wrapped: true } : {}),
   };
 }
