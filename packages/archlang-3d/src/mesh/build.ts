@@ -187,6 +187,7 @@ import {
 import { BYPASS_LEAF_MM, glazedPanel, slidLeaves } from "./door-slide.js";
 import { storeyTrim, type TrimInput } from "./openings.js";
 import { plinthValue, STAIR_PLINTH_RULE, stairPlinth } from "./stair-plinth.js";
+import { climbsFromLower, stopAbove } from "./stair-climb.js";
 import { slabOver } from "./stair-rail-slab.js";
 import { railObstacles, STAIR_DETAIL, stairDetail, stairParts, winderSlabDepth } from "./stair.js";
 import { assumedHeight, type ChimneyKind, flatHeight, type FlatHeight, gapUnder, ROOF_MM } from "./flat-roof.js";
@@ -1889,7 +1890,19 @@ function levelNodes(
   const climbs: Array<{ s: Stair; order: number; rise: number; from: "own" | "above" }> = [];
   lv.stairs.forEach((s, i) => {
     if (s.dir === "up") {
-      climbs.push({ s, order: i, rise: above ? above.elevation - e : lv.storeyHeight, from: "own" });
+      // The nearest storey above that draws it: one between that does not is passed (card RM9.576).
+      const top = stopAbove(levels, at, s.id);
+      const to = top === undefined ? above : (levels[top] as Level);
+      climbs.push({ s, order: i, rise: to ? to.elevation - e : lv.storeyHeight, from: "own" });
+      if (to && to !== above)
+        ledger.push({
+          kind: "stair",
+          id: s.id,
+          field: `rise(L${lv.level})`,
+          value: { to_level: to.level, rise_mm: (to.elevation - e) / MM },
+          provenance: "derived",
+          rule: "stair-rise-past-storey",
+        });
       if (!above) {
         ledger.push({
           kind: "stair",
@@ -1925,7 +1938,7 @@ function levelNodes(
       });
   (above?.stairs ?? []).forEach((s, i) => {
     const partnered = lv.stairs.some((t) => t.id === s.id && t.dir === "up");
-    if (s.dir === "down" && !partnered && above)
+    if (s.dir === "down" && !partnered && above && !climbsFromLower(levels, at, s.id))
       climbs.push({ s, order: lv.stairs.length + i, rise: above.elevation - e, from: "above" });
   });
   const openings = new Map(lv.openings.map((o) => [o.id, o] as const));

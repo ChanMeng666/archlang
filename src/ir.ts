@@ -182,6 +182,7 @@ import {
   type WallGround,
   wallGrounds,
 } from "./terrain.js";
+import { landingsOnClimb } from "./elements/door-landing.js";
 import { stepsFoot } from "./elements/outdoor-steps.js";
 import { lowerLandings } from "./lower-landings.js";
 import { pushAll, spliceAll } from "./many.js";
@@ -760,6 +761,22 @@ function resolveLevelsImpl(
       diagnostics: diagnostics.map((d) => (inRootKeep(d) ? { ...d } : { ...d, level: b.level })),
     };
   });
+
+  // A door on a landing of a stair that climbs past a storey (card RM9.576): how far a stair climbs reads
+  // the storeys above it, so it is settled here, on the building's step counter.
+  if (!stopped) {
+    const run = withStepMeter(steps, () => landingsOnClimb(levels));
+    steps = run.used;
+    if ("signal" in run) {
+      shared.push(stepLimitDiagnostic(run.signal));
+      stopped = true;
+      levels.forEach((l, i) => {
+        const ir = unresolvedPlan(storeyPlan(ast, blocks[i]!, false, registry), { level: stampOf(blocks[i]!) });
+        stepsSpent.set(ir, { used: run.used, exhausted: true });
+        levels[i] = { ...l, ir };
+      });
+    }
+  }
 
   // The lot line (card SR7.2): which storeys' pages draw it reads every storey (`lotLinePages`,
   // `src/lot-line.ts`), so it is decided here, once the building has resolved, and recorded beside each
