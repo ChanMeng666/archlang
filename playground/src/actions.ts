@@ -21,8 +21,8 @@ import { mountSnapshots } from "./snapshots.js";
 import { KEYS, readStr, writeStr } from "./storage.js";
 import { lazyOnce } from "./lazy-once.js";
 import { sparesData } from "./save-data.js";
-import { levelFileName, withLinkLevel } from "./levels.js";
-import { paperSizeMm, saveBlob, svgToCanvas } from "./raster-export.js";
+import { withLinkLevel } from "./levels.js";
+import { saveBlob, svgToCanvas } from "./raster-export.js";
 // The page's events (ruling RM-D86): a download, a copy and a link made are counted by kind only.
 import { countEvent } from "./telemetry.js";
 import { EXPORT_FORMATS, type ExportFormat } from "../worker/event-core.js";
@@ -37,6 +37,8 @@ const isExportFormat = (f: string): f is ExportFormat => (EXPORT_FORMATS as read
  */
 type ActionsCore = typeof import("./press-core.js");
 const loadActionsCore = lazyOnce((): Promise<ActionsCore> => import("./press-core.js"));
+/** Download PDF's door (pdf-export.ts): pdfkit and the core's exporter, on the first PDF only. */
+const loadPdfExport = lazyOnce(() => import("./pdf-export.js"));
 /**
  * Start loading it ahead of a press (a menu opened, the pointer on the button), unless the browser
  * asks to spare data (Save-Data or 2g: then only a press loads it, ruling MP-D4). A failure is
@@ -747,7 +749,7 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
     }
   }
 
-  // ---- multi-format download (SVG vector · DXF vector · TXT ascii · PNG/PDF raster · GLB) ----
+  // ---- multi-format download (SVG vector · DXF vector · PDF vector · TXT ascii · PNG raster · GLB) ----
   async function downloadCurrent(format: string) {
     if (format === "glb") {
       await downloadGlb();
@@ -775,26 +777,20 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
         const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/png"));
         saveBlob(blob!, "png", level);
       } else if (format === "pdf") {
-        // Vector PDF needs Node-only pdfkit; in-browser we embed a high-res raster
-        // via jsPDF (lazy-loaded so it never bloats the initial bundle).
-        const canvas = await svgToCanvas(clean);
-        const { jsPDF } = await import("jspdf");
-        // A plan with a sheet prints at its paper size, so its scale holds; a plan with none
-        // has no physical size and keeps the raster's.
-        const paper = paperSizeMm(clean);
-        const [pageW, pageH] = paper ? [paper.width, paper.height] : [canvas.width, canvas.height];
-        const pdf = new jsPDF({
-          orientation: pageW >= pageH ? "landscape" : "portrait",
-          unit: paper ? "mm" : "pt",
-          format: [pageW, pageH],
-          compress: true, // Flate-compress streams — line-art on white shrinks hugely.
-        });
-        // "FAST" compression on the embedded raster keeps the PDF a sane size
-        // (an uncompressed full-res PNG embed runs to tens of MB).
-        pdf.addImage(canvas.toDataURL("image/png"), "PNG", 0, 0, pageW, pageH, undefined, "FAST");
-        // jsPDF names its own download, so the level suffix is applied here rather than
-        // through `saveBlob` — same rule, one spelling (`levelFileName`).
-        pdf.save(levelFileName("floorplan.pdf", level));
+        // The CLI's own vector PDF (`toPdf`), drawn in this browser from the Scene on screen:
+        // pdfkit's browser build, the exporter and the bundled face are fetched on the first PDF
+        // and at no other time, and the plan is sent nowhere.
+        const scene = getScene();
+        if (!scene) return;
+        working("Preparing PDF…");
+        let bytes: Uint8Array;
+        try {
+          const { vectorPdf } = await loadPdfExport();
+          bytes = await vectorPdf(scene);
+        } finally {
+          working(null);
+        }
+        saveBlob(new Blob([bytes as BlobPart], { type: "application/pdf" }), "pdf", level);
       }
       if (isExportFormat(format)) countEvent({ e: "export", fmt: format });
     } catch (err) {

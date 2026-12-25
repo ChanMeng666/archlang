@@ -782,6 +782,7 @@ export { legendEntries } from "./sheet-tables.js";
 export type { RoomSchedule, ScheduleGroup, LegendEntry } from "./sheet-tables.js";
 export { toDxf } from "./export/dxf.js";
 export { toPdf } from "./export/pdf.js";
+export type { PdfHost, PdfOptions } from "./export/pdf.js";
 // PNG raster backend. Rasterizes the Scene's SVG with the OPTIONAL,
 // lazy-loaded `@resvg/resvg-js`; deterministic via a bundled font. Node-only.
 export { renderPng, renderPngFromSvg, PNG_PREVIEW_WIDTH, isOptionalDepError } from "./backends/png.js";

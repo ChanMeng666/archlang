@@ -22,6 +22,8 @@ export default defineConfig({
       "archlang/compile-path": resolve(__dirname, "src/compile-path.ts"),
       // Its describe door's, likewise (card RM9.285).
       "archlang/describe-path": resolve(__dirname, "src/describe-path.ts"),
+      // Its PDF door's, likewise (backlog U.18).
+      "archlang/pdf-path": resolve(__dirname, "src/pdf-path.ts"),
       // The Checks panel's review sheet (dist/cli/review.js in the playground's build), likewise.
       "archlang/review": resolve(__dirname, "src/cli/review.ts"),
       archlang: resolve(__dirname, "src/index.ts"),

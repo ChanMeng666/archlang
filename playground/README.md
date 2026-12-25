@@ -17,7 +17,7 @@ consumes the built core (`../dist/index.js`). Deployed at
   foot, beside the facts line, in the served bytes. `&edit` in the hash
   (`#z=…&edit`, or `#edit`) opens edit mode; `arch link` and the docs' "Open in playground" add it,
   and a link copied here does not. The compiler, the editor, the panels, three.js, the GLB writer
-  and jsPDF are their own chunks, loaded on first use (the compiler also when the browser is idle,
+  and the PDF exporter (pdfkit) are their own chunks, loaded on first use (the compiler also when the browser is idle,
   never under Save-Data or 2g).
 - **Plan gallery (ruling PG-D2):** the header's one way to choose a plan. Its trigger names the
   plan on screen (`▦ Furnished Flat ▾`); it opens a grid of thumbnail cards under the example
@@ -45,7 +45,7 @@ consumes the built core (`../dist/index.js`). Deployed at
   link (with ADR 0034's note beside them), **Embed**, and **Export**: Copy SVG, Copy PNG, Image to
   share (card EMB.4) and Download SVG · PNG · PDF · DXF · TXT · GLB (GLB is the whole plan, written in the page with its
   note that the browser does not validate it; it works whether or not the 3D view was opened, and
-  loads the 3D chunk and the writer on the first click, as PDF loads jsPDF). **⋯** (More) holds the
+  loads the 3D chunk and the writer on the first click, as PDF loads pdfkit and the core's vector exporter: the same drawing `archlang compile -f pdf` writes, made in the page). **⋯** (More) holds the
   render theme and a11y, **Format / Finish / Saved** (they open the editor first), and the links
   (agents, docs, guide, reference, spec, example plans, npm, GitHub, ArchCanvas). **Make your own**
   holds every way to get a plan of your own and "Continue this plan with your AI": **Open in
@@ -150,7 +150,8 @@ The playground is TypeScript; every module below is `.ts` except the generated g
 | `share.ts` | `#z=` deflate-raw permalink encode/decode (reads legacy `#src=`), the `&edit` mode flag and the `&3d` view flag; asks the Worker for a short link and reads `#s=<id>` |
 | `preview3d.ts` / `plan3d.ts` / `glb-export.ts` | the 3D preview (lazy: three.js and archlang-3d), the plan → Mesh3D path it shares with Share → Download GLB, and the GLB writer (its own lazy chunk) |
 | `social-png.ts` | Share → Export → Image to share: the PNG with an optional credit band, previewed in a dialog (its own chunk) |
-| `raster-export.ts` | the PNG/PDF rasterising and the download helper behind Share → Export |
+| `raster-export.ts` | the PNG rasterising and the download helper behind Share → Export |
+| `pdf-export.ts` | Download PDF's lazy door: the core's vector `toPdf` on pdfkit's browser build, with the bundled face |
 | `snapshots.ts` / `storage.ts` | named snapshot history UI + defensive `localStorage` helpers |
 | `gallery.ts` / `plan-label.js` | the header's plan gallery (opens a plan in place, marks the current one, filters, keyboard), and the label → name + tag split it shares with `scripts/gen-static.mjs` |
 | `examples.ts`, `escape.ts` | example plans, HTML-escape helper |

@@ -268,6 +268,27 @@ export function fontCoverage(path: string): Promise<Coverage> {
   return hit;
 }
 
+/**
+ * The code points a font covers, from the font's own bytes: the same `cmap` table
+ * {@link fontCoverage} reads from a file, for a host with no file system (a browser).
+ */
+export function fontCoverageOf(font: Uint8Array): Coverage {
+  const dv = new DataView(font.buffer, font.byteOffset, font.byteLength);
+  if (font.byteLength < 12) throw new Error("font is truncated");
+  const numTables = dv.getUint16(4);
+  if (font.byteLength < 12 + numTables * 16) throw new Error("font is truncated");
+  for (let i = 0; i < numTables; i++) {
+    const rec = 12 + i * 16;
+    const tag = String.fromCharCode(font[rec]!, font[rec + 1]!, font[rec + 2]!, font[rec + 3]!);
+    if (tag !== "cmap") continue;
+    const at = dv.getUint32(rec + 8);
+    const len = dv.getUint32(rec + 12);
+    if (at + len > font.byteLength) throw new Error("font is truncated");
+    return parseCmap(font.subarray(at, at + len));
+  }
+  throw new Error("font has no cmap table");
+}
+
 // ---------------------------------------------------------------------------
 // Choosing a face for a string, and reporting what no face can draw.
 
@@ -303,9 +324,11 @@ export interface FontPlan {
  * rest is reported in {@link FontPlan.missing}. The CJK package is only resolved when
  * some string has a code point Roboto lacks.
  */
-export async function planFonts(texts: Iterable<string>): Promise<FontPlan> {
-  const roboto = await bundledFont();
-  const robotoCov = await fontCoverage(roboto.path);
+export async function planFonts(texts: Iterable<string>, hostFont?: Uint8Array): Promise<FontPlan> {
+  // A host that supplies the face's bytes has no file system: its path is never read, and the
+  // optional CJK package, a file on disk, is not looked for.
+  const roboto = hostFont ? { path: "", family: BUNDLED_FONT_FAMILY } : await bundledFont();
+  const robotoCov = hostFont ? fontCoverageOf(hostFont) : await fontCoverage(roboto.path);
   const uncovered = new Set<string>();
   for (const t of texts) {
     for (const ch of t) {
@@ -317,7 +340,7 @@ export async function planFonts(texts: Iterable<string>): Promise<FontPlan> {
   }
   if (uncovered.size === 0) return { cjk: null, faceFor: () => roboto, missing: null };
 
-  const cjk = await cjkFont();
+  const cjk = hostFont ? null : await cjkFont();
   const cjkCov = cjk ? await fontCoverage(cjk.path) : null;
   const choice = new Map<string, FontFace>();
   const missing: number[] = [];

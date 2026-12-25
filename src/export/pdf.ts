@@ -528,6 +528,21 @@ export interface PdfOptions {
    * succeeds either way; those characters come out as empty boxes.
    */
   onDiagnostic?: (d: Diagnostic) => void;
+  /**
+   * What a host with no Node supplies in place of what {@link toPdf} loads for itself: pdfkit's
+   * document class (its browser build) and the bytes of the bundled face
+   * (`assets/fonts/Roboto-Regular.ttf`). The drawing is the same one. The optional CJK face is a
+   * file on disk, so here a character Roboto lacks is reported and drawn as an empty box.
+   */
+  host?: PdfHost;
+}
+
+/** See {@link PdfOptions.host}. */
+export interface PdfHost {
+  /** `pdfkit`'s default export. */
+  PDFDocument: unknown;
+  /** The bundled face, whole. */
+  font: Uint8Array;
 }
 
 /** Draw text honouring the primitive's anchor/baseline/rotation (selectable). */
@@ -661,11 +676,14 @@ function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: P
 
 /** Convert a {@link Scene} to a vector PDF (Uint8Array). Requires optional `pdfkit`. */
 export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8Array> {
-  let PDFDocument: any;
-  try {
-    PDFDocument = (await import(/* webpackIgnore: true */ /* @vite-ignore */ "pdfkit" as string)).default;
-  } catch {
-    throw new Error("PDF export needs the optional dependency 'pdfkit'. Install it: npm install pdfkit");
+  const host = opts.host;
+  let PDFDocument: any = host?.PDFDocument;
+  if (!host) {
+    try {
+      PDFDocument = (await import(/* webpackIgnore: true */ /* @vite-ignore */ "pdfkit" as string)).default;
+    } catch {
+      throw new Error("PDF export needs the optional dependency 'pdfkit'. Install it: npm install pdfkit");
+    }
   }
 
   const { theme, sizes, bounds: b } = scene;
@@ -708,6 +726,8 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
     size: [W * k, H * k],
     margin: 0,
     info: { CreationDate: new Date(PDF_EPOCH_MS) },
+    // pdfkit's browser build carries no standard face to start on; the bundled one is selected below.
+    ...(host ? { font: null } : {}),
   });
 
   // Embed the bundled Unicode font and select it for the whole page, exactly as the
@@ -717,14 +737,14 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   // dropped or remapped. The face ships with the package (repo `assets/fonts`, copied
   // to `dist/assets`), so a missing file is a broken install: throw rather than fall
   // back to the lossy face that caused the bug.
-  doc.registerFont(BUNDLED_FONT_FAMILY, await bundledFontPath());
+  doc.registerFont(BUNDLED_FONT_FAMILY, host ? host.font : await bundledFontPath());
   doc.font(BUNDLED_FONT_FAMILY);
 
   // Roboto has no CJK glyphs. Plan the faces from the exact strings this
   // render will draw: the optional CJK face is resolved, registered and embedded ONLY when
   // some string needs it, so every other PDF is byte-identical to the single-font one.
   // Whatever no face can draw is reported, never silently lost.
-  const fonts = await planFonts(collectTexts(scene));
+  const fonts = await planFonts(collectTexts(scene), host?.font);
   for (const d of glyphDiagnostics(fonts.missing, "PDF")) opts.onDiagnostic?.(d);
   let ctx = ROBOTO_ONLY;
   if (fonts.cjk) {
