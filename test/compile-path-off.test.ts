@@ -27,7 +27,6 @@ const SPLIT: ReadonlyArray<readonly [off: string, on: string | null]> = [
   ["src/analyze/connector-facts.ts", "src/analyze/connectors.ts"],
   ["src/analyze/fixture-clearance.ts", "src/analyze.ts"],
   ["src/analyze/nav-reach.ts", "src/analyze/nav-grid.ts"],
-  ["src/analyze/room-kinds.ts", "src/analyze/rooms.ts"],
   ["src/cursor-walk.ts", "src/cursor.ts"],
   ["src/diagnostics-format.ts", "src/diagnostics.ts"],
   ["src/elements/furniture-frame.ts", "src/elements/furniture.ts"],
@@ -41,14 +40,15 @@ const SPLIT: ReadonlyArray<readonly [off: string, on: string | null]> = [
   ["src/registry-register.ts", "src/registry.ts"],
   ["src/sanitize-config.ts", "src/sanitize.ts"],
   ["src/vertical-reach.ts", "src/vertical.ts"],
-  ["src/vocabulary-match.ts", "src/vocabulary.ts"],
 ];
 
 /** What the full `compile()` reads for a view or an overlay that `compileWithoutErrorCard` drops (`src/compile-memo.ts`):
  *  off the playground's path alone. */
 const FULL_COMPILE_ONLY = [
+  "src/analyze/room-kinds.ts",
   "src/elements/fixture-families.ts",
   "src/elements/roof-dormer-exterior.ts",
+  "src/vocabulary-match.ts",
   "src/wall-join.ts",
 ];
 
