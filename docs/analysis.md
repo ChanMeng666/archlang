@@ -2400,7 +2400,8 @@ when anything was skipped, and nothing when nothing was:
 
 A **profile** is a named bundle of thresholds, applied with `--profile` (CLI) or
 `lint(src, { profile })`. The names come from `LINT_PROFILES` (`src/lint.ts`). Any other name runs no
-rule: the CLI exits `3`, and `lint()` returns the one error `E_UNKNOWN_PROFILE`:
+rule: the CLI exits `3`, and `lint()` returns the error `E_UNKNOWN_PROFILE`, with any bad `ruleset` number
+reported beside it:
 
 | Profile | Thresholds |
 |---------|-----------|

@@ -1,6 +1,6 @@
 /**
  * A `profile` that is no built-in lint profile is refused with `E_UNKNOWN_PROFILE` before any rule
- * runs (card CR10b), by `lint()`, `lintWithCoverage()` and `lintReport()`.
+ * runs (card CR10b), by `lint()`, `lintWithCoverage()`, `lintCoverage()` and `lintReport()`.
  *
  * It used to fall back to the default ruleset in silence, so a caller who misspelt a profile read
  * the plan as clean under it. The CLI and the hosted servers check the name first and never reach
@@ -64,13 +64,17 @@ describe("E_UNKNOWN_PROFILE: a lint profile that does not exist", () => {
     const said = (v: unknown) => lint(SRC, { profile: loose(v) }).map((d) => d.message.split(",")[0]);
     expect(said(3)).toEqual(["Unknown lint profile (a number"]);
     expect(said(["residential-basic"])).toEqual(["Unknown lint profile (an object"]);
+    // Falsy, and once the default ruleset for that: only `undefined`, `null` and `""` are no profile.
+    for (const v of [0, Number.NaN]) expect(said(v), String(v)).toEqual(["Unknown lint profile (a number"]);
+    expect(said(false)).toEqual(["Unknown lint profile (a boolean"]);
   });
 
-  it("an object is told where numbers go; a number gets no hint", () => {
+  it("an object is told where numbers go; an array or a number gets no hint", () => {
     const hints = (v: unknown) => lint(SRC, { profile: loose(v) })[0]!.hints;
     expect(hints({ minDoorWidthMm: 800 })).toEqual([
       "Pass numbers of your own as `ruleset`; `profile` takes a built-in name.",
     ]);
+    expect(hints(["residential-basic"])).toBeUndefined();
     expect(hints(3)).toBeUndefined();
   });
 
