@@ -45,7 +45,8 @@ number its finding cites (the `rule` field of `lint --json`), or by none.
   decides the case and that the finding cites nothing.
 
 A case's column is only as good as the citations: a finding that cites no number is in the default
-column, even if its rule reads a `convention` number it does not cite.
+column, even if its rule reads a `convention` number it does not cite. `test/cite-coverage.test.ts`
+lists every code that has such a finding.
 
 The profiles are advisory. A plan that passes them has not been shown to comply with any code or
 standard.
