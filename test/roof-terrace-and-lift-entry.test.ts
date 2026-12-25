@@ -3,9 +3,12 @@
  * the roof of a storey below is no way in, and a lift car is stepped out of on a side with floor in front.
  */
 import { describe as suite, expect, it } from "vitest";
-import { MAX_ROOF_DECK_STEPS } from "../src/analyze.js";
+import { buildDoorAccessGraph, MAX_ROOF_DECK_STEPS } from "../src/analyze.js";
+import { computeCirculationOverlay } from "../src/analyze/circulation-overlay.js";
 import { compile, describe, lint, lintWithCoverage } from "../src/index.js";
+import type { RRoom } from "../src/ir.js";
 import { liftSides } from "../src/lift-sides.js";
+import type { RVertical } from "../src/vertical.js";
 
 const codes = (src: string): string[] => lint(src).map((d) => d.code!);
 const walks = (src: string, level = 2): Array<[string, number]> =>
@@ -306,6 +309,18 @@ suite("a lift is stepped out of where there is floor (RM9.532)", () => {
     expect(near.find(([id]) => id === "bed")).toEqual(far.find(([id]) => id === "bed"));
     expect(near.find(([id]) => id === "land")![1]).toBeLessThan(far.find(([id]) => id === "land")![1]);
     expect(skips(lift("(2500,6350)", both))).not.toContain("circulation:arrival-no-floor");
+  });
+
+  it("anchors the drawn walk in the middle of a car open on both flanks, so a mirrored plan mirrors it", () => {
+    const at = (x: number): unknown => {
+      const room = { kind: "room", id: "r", at: { x: 0, y: 0 }, size: { w: 8000, h: 6000 } } as unknown as RRoom;
+      const run = { kind: "elevator", id: "e", at: { x, y: 2000 }, size: { w: 1500, h: 1500 } } as unknown as RVertical;
+      const arrivals = [{ run, flight: run, edges: ["right" as const, "left" as const] }];
+      const access = buildDoorAccessGraph([room], [], 1);
+      return computeCirculationOverlay([room], [], [], [], [], access, 1, undefined, [run], [], arrivals)!.entranceAt;
+    };
+    expect(at(1000)).toEqual({ x: 1750, y: 2750 });
+    expect(at(5500)).toEqual({ x: 6250, y: 2750 }); // 8000 - 1750
   });
 
   it("measures a doorway in the shaft by its own two ends", () => {
