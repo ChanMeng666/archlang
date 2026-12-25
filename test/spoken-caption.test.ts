@@ -8,14 +8,14 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan } from "../src/index.js";
 
-const unescape = (s: string): string =>
+const unescapeXml = (s: string): string =>
   s.replaceAll("&quot;", '"').replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
 /** The `<desc>` text of an accessible SVG, decoded. */
 function descOf(svg: string): string {
   const open = '<desc id="arch-desc">';
   const from = svg.indexOf(open);
   expect(from).toBeGreaterThan(-1);
-  return unescape(svg.slice(from + open.length, svg.indexOf("</desc>", from)));
+  return unescapeXml(svg.slice(from + open.length, svg.indexOf("</desc>", from)));
 }
 /** The entrance clause of a caption: from `entrance` to the `.` or `)` that closes it; "" when none. */
 function entranceClause(caption: string): string {
@@ -111,7 +111,7 @@ ${WALLS}
       const src = readFileSync(join(dir, f), "utf8");
       const c = compile(src, { noCache: true, accessible: true });
       if (c.svg === "") continue;
-      const s = describePlan(src, { noCache: true, captionAreaBasis: true });
+      const s = describePlan(src, { captionAreaBasis: true });
       const pages = c.pages ? c.pages.map((p) => p.svg) : [c.svg];
       const storeys = s.levels ? s.levels : [s];
       expect(pages.length, f).toBe(storeys.length);
@@ -127,7 +127,8 @@ ${WALLS}
         if (ids !== "") {
           withEntrance++;
           const parts = said.replace(/^entrances? via /, "").split(", ");
-          for (const part of parts) expect(part, f).toMatch(/^(the (door|opening) to .+|an? (door|opening)|and \d+ more)$/);
+          for (const part of parts)
+            expect(part, f).toMatch(/^(the (door|opening) to .+|an? (door|opening)|and \d+ more)$/);
           for (const id of storey.access.entrances) expect(parts, f).not.toContain(id);
           expect(parts.length, f).toBe(ids.replace(/^entrances? via /, "").split(", ").length);
           if (said !== ids) moved++;

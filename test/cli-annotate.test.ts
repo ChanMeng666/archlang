@@ -111,7 +111,16 @@ describe("md --annotate", () => {
       return readFileSync(join(dir, f[0]!), "utf8");
     };
     const want = (opts: Parameters<typeof compile>[1]): string => compile(block, { noCache: true, ...opts }).svg;
-    const r = await runArch(["md", md, "--accessible", "--acc-id-prefix", "m", "--annotate", "--out", join(dir, "out.md")]);
+    const r = await runArch([
+      "md",
+      md,
+      "--accessible",
+      "--acc-id-prefix",
+      "m",
+      "--annotate",
+      "--out",
+      join(dir, "out.md"),
+    ]);
     expect(r.status).toBe(EXIT.OK);
     const svg = svgOf();
     expect(svg).toBe(want({ annotate: true, accessible: { idPrefix: "m" } }));

@@ -918,28 +918,25 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       .describe(
         "svg: stamp each element's source span and identity (`data-span`, `data-arch-*`); with `accessible`, each is a named control.",
       ),
-    acc_id_prefix: z.string().optional().describe("With `accessible`: prefix of the <title>/<desc> ids (default `arch`)."),
+    acc_id_prefix: z
+      .string()
+      .optional()
+      .describe("With `accessible`: prefix of the <title>/<desc> ids (default `arch`)."),
     diagnostics_only: z
       .boolean()
       .optional()
-      .describe(
-        "Return the same result without the drawing: no `output`, and `pages[]` without `output`.",
-      ),
+      .describe("Return the same result without the drawing: no `output`, and `pages[]` without `output`."),
     overlay: z
       .enum(["circulation", "headroom", "woflv"])
       .optional()
       .describe(
-        "Draw an opt-in overlay: `circulation` (walking routes and bottlenecks), `headroom` (where the clear height under a declared roof lining crosses 1.00 m and 2.00 m; a room it cannot measure gets `W_HEADROOM_NOT_DRAWN`) or `woflv` (a WoFlV AREAS table per storey: per room the floor from 2 m, 1–2 m and under 1 m under a declared roof lining and the area WoFlV §4 counts, with totals; a figure it cannot know is withheld with its reason). The drawing shows it; `txt` and `json` do not.",
+        "Draw an opt-in overlay: `circulation` (walking routes and bottlenecks), `headroom` (where the clear height under a declared roof lining crosses 1 m and 2 m; a room it cannot measure gets `W_HEADROOM_NOT_DRAWN`) or `woflv` (a WoFlV AREAS table per storey: per room the floor from 2 m, 1–2 m and under 1 m under a declared roof lining and the area WoFlV §4 counts, with totals; a figure it cannot know is withheld with its reason). The drawing shows it; `txt` and `json` do not.",
       ),
     overlays: z
       .array(z.enum(["circulation", "headroom", "woflv"]))
       .optional()
       .describe("Several overlays at once (values as `overlay`); not with `overlay`."),
-    level: z
-      .number()
-      .int()
-      .optional()
-      .describe("Render only this storey of a multi-storey plan. An undeclared level is an error."),
+    level: z.number().int().optional().describe("Render only this storey. An undeclared level is an error."),
     width: z
       .number()
       .int()
@@ -975,9 +972,9 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         `Compile ArchLang \`.arch\` source (or a Plan-JSON object) to an SVG floor plan, or with \`format\` to ${compileFormats}. ` +
         "Use it for the drawing; to check a plan's facts without one, use `describe`, and to gate a plan before it ships, `validate`, the check that returns no drawing. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
-        'Format "json" returns the plan as an object, with `schema` naming its JSON Schema; passed back as `plan_json` it compiles to the same drawing, unless the plan uses what Plan JSON does not carry (sheet tables, styles, circular rooms, roofs, storeys, `place`, accessibility metadata). Returns the output plus diagnostics; a diagnostic usually carries a byte span with line/col and an E_/W_ code, and often a fix the `fix` tool may apply. Errors come back as data, never as exceptions: read `diagnostics` and correct the source. A multi-storey plan (`level <n> { … }`) returns the lowest storey in `output` and every storey in `pages[]` ({ level, name, output }); pass `level` to render just one. A plan with nothing in it still compiles: `ok:true` with a `W_EMPTY_PLAN` warning, which `strict:true` fails like any warning.' +
+        'Format "json" returns the plan as an object, with `schema` naming its JSON Schema; passed back as `plan_json` it compiles to the same drawing, unless the plan uses what Plan JSON does not carry (sheet tables, styles, circular rooms, roofs, storeys, `place`, accessibility metadata). Returns the output plus diagnostics; a diagnostic usually carries a byte span with line/col and an E_/W_ code, and often a fix the `fix` tool may apply. Errors come back as data, never exceptions: read `diagnostics` and fix the source. A multi-storey plan (`level <n> { … }`) returns the lowest storey in `output` and every storey in `pages[]` ({ level, name, output }); pass `level` to render just one. A plan with nothing in it still compiles: `ok:true` with a `W_EMPTY_PLAN` warning. With `strict:true` that warning returns `ok:false`, `error_kind:"source"` and no output.' +
         (noPng ? "" : ` ${compilePngSentence()}`) +
-        ' A failure this tool returns is `ok:false` with `error_kind`: "source" (the plan has error diagnostics, warnings with `strict:true`, or a placed component whose derived walls Plan JSON refuses, `E_JSON_DERIVED_IN_INSTANCE`), "arguments" (a call argument is wrong, such as a `level` the plan lacks), "environment" (this server cannot produce that format) or "internal" (a bug in the tool). The same call fails the same way: change the plan or the call first.',
+        ' A failure this tool returns is `ok:false` with `error_kind`: "source" (the plan has error diagnostics, warnings with `strict:true`, or a placed component whose derived walls Plan JSON refuses, `E_JSON_DERIVED_IN_INSTANCE`), "arguments" (a call argument is wrong, such as a `level` the plan lacks), "environment" (this server cannot produce that format) or "internal" (a tool bug). The same call fails the same way: change the plan or the call first.',
       inputSchema: (noPng ? noPngInput : compileInput) as typeof compileInput,
       ...(opts.compileMeta ? { _meta: opts.compileMeta } : {}),
     },

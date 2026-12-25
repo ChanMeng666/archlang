@@ -129,7 +129,10 @@ describe("the figures of dims auto, read aloud", () => {
       }
       // Without `annotate` no Scene node carries the words.
       for (const scene of off.pages ? off.pages.map((p) => p.scene) : off.scene ? [off.scene] : [])
-        expect(scene.nodes.some((n) => n.spoken !== undefined), f).toBe(false);
+        expect(
+          scene.nodes.some((n) => n.spoken !== undefined),
+          f,
+        ).toBe(false);
     }
     expect(named).toBeGreaterThan(500);
   });
