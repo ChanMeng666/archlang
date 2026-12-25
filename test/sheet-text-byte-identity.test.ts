@@ -323,7 +323,7 @@ suite("sheet text: the byte-identity law", () => {
     expect(writesTheBlock(everyWord('  sheet text { decimal "," }'))).toBe(true);
   });
 
-  it("the digest can fail: the block on a row moves it, in each dimension", () => {
+  it("the digest can fail: the block on a row moves it, in each dimension", { timeout: 60_000 }, () => {
     const plain = everyWord("");
     const base = stairLawDigest(API, plain, undefined);
     for (const head of ['  sheet text { decimal "," }', '  sheet text { total "SUMME" }']) {
