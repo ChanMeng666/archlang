@@ -712,8 +712,9 @@ async function handleDxf(
   const { payload, pinned, level } = path;
   const rv = assets.renderVersion;
 
-  // A level is an integer in its one decimal spelling, at most six digits: `L02` and `L+2` name no storey.
-  if (level !== undefined && !/^(0|-?[1-9][0-9]{0,5})$/.test(level))
+  // A level is an integer in its one decimal spelling: `L02` and `L+2` name no storey. At most 15
+  // digits, the integers a number prints in full.
+  if (level !== undefined && !/^(0|-?[1-9][0-9]{0,14})$/.test(level))
     return jsonResponse({ ok: false, error: "not a level number: /dxf/L<level>/<payload>" }, 404);
   const tail = level === undefined ? payload : `L${level}/${payload}`;
 

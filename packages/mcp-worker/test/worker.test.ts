@@ -1223,6 +1223,9 @@ describe.skipIf(!HAS_DEFLATE_RAW)("GET /dxf/<payload>, its storeys and the pinne
       mem.default.store.set(`${ORIGIN}/v/1.0.0-aaaaaaaa/dxf/${P}`, new Response("OLD FILE"));
       const cached = await old.fetch(new Request(`${ORIGIN}/dxf/${P}`), env, waitCtx);
       expect(await cached.text()).toBe("OLD FILE");
+      // ...and a cached file is not metered: an address out of its rate still gets it.
+      const spent = await old.fetch(new Request(`${ORIGIN}/dxf/${P}`), { ...env, RATE_SVG: exhausted }, waitCtx);
+      expect(await spent.text()).toBe("OLD FILE");
       // ...as a download still: a hit carries this route's headers, not the stored ones.
       expect(cached.headers.get("content-disposition")).toBe('attachment; filename="floorplan.dxf"');
       // ...and the new one, sharing the same cache, never sees it.
@@ -1381,11 +1384,16 @@ describe.skipIf(!HAS_DEFLATE_RAW)("GET /dxf/<payload>, its storeys and the pinne
     expect(await (await get(`/dxf/L4/${F}`)).text()).toBe(await (await get(`/dxf/${F}`)).text());
     expect((await get(`/dxf/L1/${F}`)).status).toBe(404);
     // One spelling a level: these would be other cache keys for the same file, so they name nothing.
-    for (const level of ["02", "+2", "2.0", "-0", "1e1", "two", "", "1234567", "%32"]) {
+    for (const level of ["02", "+2", "2.0", "-0", "1e1", "two", "", "1234567890123456", "%32"]) {
       const res = await get(`/dxf/L${level}/${V}`);
       expect(res.status, `L${level}`).toBe(level === "" ? 400 : 404);
     }
     // Basements and a ground floor numbered 0 are levels.
+    // A level past six digits is one too (the language caps none).
+    const tower = 'plan "Tower" {\n  level 1000000 { room at (0,0) size 4000x3000 label "Sky" }\n}\n';
+    const high = await get(`/dxf/L1000000/${encodePlanHash(tower)}`);
+    expect(high.status).toBe(200);
+    expect(high.headers.get("content-disposition")).toBe('attachment; filename="floorplan.L1000000.dxf"');
     const cellar =
       'plan "Cellar" {\n  level -1 { room at (0,0) size 4000x3000 label "Store" }\n  level 0 { room at (0,0) size 4000x3000 label "Hall" }\n}\n';
     const C = encodePlanHash(cellar);

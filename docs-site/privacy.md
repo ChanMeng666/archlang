@@ -102,7 +102,7 @@ ask as for any short link (below, with the link); a plan that does not parse can
 `https://mcp.archlang.uk` compiles the plan text an AI client sends it, in memory, and returns the
 result. It keeps no request logs: Workers Logs are off and the Worker logs nothing. It stores no
 plan, sign-in or cookie. The one thing it keeps is a rendered drawing in Cloudflare's edge cache for
-an `/svg/` link, or the DXF file for a `/dxf/` link, either of which carries the plan's labels.
+an `/svg/` link, or the DXF file for a `/dxf/` link, either of which carries the plan's labels; the DXF file also carries each room's id.
 
 Some chat products show a `compile` result in our plan card. Pressing **Use this version** there hands
 that chat product, if it accepts it, the plan's text for your next edit, with the time you pressed

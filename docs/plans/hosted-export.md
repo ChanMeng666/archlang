@@ -141,7 +141,7 @@ change any of them. Points E and F stay open.
   file whichever type it is, and an `image/*` type invites a host to draw it inline. The filename is the
   third copy in `test/level-filename-lockstep.test.ts`. Not checked: a save in each browser and host.
 - **D. The `/svg/` binding, shared.** A `/dxf/` miss charges `RATE_SVG`, so new images and new files
-  count together against 3,000 a minute per address, and the refusal names both paths. Evidence: a miss
+  count together against 3,000 a minute per address, and the `/dxf/` refusal names both paths (the `/svg/` refusal's text is unchanged and names its own). Evidence: a miss
   is the same compile plus the serializer (the measurement below), and a second binding is a deploy-config
   change with a `namespace_id` only the account can show to be free. A separate cap stays the owner's call.
 
