@@ -2276,6 +2276,10 @@ The landing's height is never written. It is the stair's own, the `level_mm` tha
 1084.615 above the basement floor. A change to the stair moves the door. `head` stays the height of the
 doorway itself, counted from the landing.
 
+A stair that climbs past a storey that does not draw it is one climb to the next storey that does, and
+the landing stands on that whole height: with two storeys of 2800 and a landing half way up, the door's
+`sill` is 2800, the height `lint` measures the landing at and the 3D preview builds it at.
+
 - The plan draws the door as any other, on the storey it is written on, and prints no level.
 - `describe --json` gives the door `on: { "stair": "st6", "landing": 1 }` and, where the plan writes a
   height, `sill` (1084.615) and `head` (3184.615) above that storey's floor, and `level`, the level of
@@ -2318,6 +2322,11 @@ window occupies the same spot or the preview cannot cut the run, the door stops 
 wall and the ledger gives the reason
 (`landing-door-stops-at-storey-top`). A section or elevation also reports doors drawn too low.
 If the slab of a third storey reaches the doorway, the leaf and frame stop at its underside.
+On a stair that climbs past storeys the landing can stand over the door's own storey. A wall of the
+door's own storey that stands past the landing is cut as above. Otherwise the doorway is cut in the
+wall of the storey its sill stands in and of the one over that, by the same rules. That wall must
+stand on the door's own, with its thickness, and reach the head or the storey above, with no other
+wall across the threshold. If not, the door is not built, and the same ledger row says why (`not_built`).
 
 Leave a `void` over the whole landing. At an internal door, extend it at least 150 mm past the far
 face of the doorway so the visitor can step through. Where the slab still covers part of the landing

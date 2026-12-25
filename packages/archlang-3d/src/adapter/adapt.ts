@@ -336,6 +336,9 @@ export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult 
   const valleys = typeof roofValleys === "function" ? storeys.map((s) => roofValleys(s.ir)) : undefined;
   // And a roof as its wall dormers leave it (card RM9.430): without it the main roof is built unbroken there.
   const dormeredSurfaces = (core as Partial<typeof core>).dormeredSurfaces;
+  // How far each stair climbs (card RM9.576): a core that cannot say leaves every stair its own storey.
+  const stairClimbs = (core as Partial<typeof core>).stairClimbs;
+  const climbs = storeys.length > 1 && typeof stairClimbs === "function" ? stairClimbs(storeys) : undefined;
   const joints: Array<MixedHeightJoint & { level: number }> = [];
   const scene = assembleScene(
     storeys,
@@ -343,6 +346,7 @@ export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult 
       coreVersion: opts.coreVersion ?? "unknown",
       ...(carried.length > 0 ? { carried } : {}),
       ...(valleys ? { valleys } : {}),
+      ...(climbs ? { climbs } : {}),
       ...(typeof dormeredSurfaces === "function" ? { dormered: dormeredSurfaces } : {}),
       readHeadroom: () =>
         core.describe(source, { world: opts.world, facts: ["headroom"] }).levels?.map((l) => l.headroom),

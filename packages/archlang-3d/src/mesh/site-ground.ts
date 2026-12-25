@@ -14,6 +14,7 @@
  * What stands outdoors asks the same place: on a deck, a balcony or the building it stands at the floor,
  * else on the ground.
  */
+import { climbFrom, climbsFromLower, stopAbove } from "./stair-climb.js";
 import { GROUND_PLANE } from "../materials.js";
 import { buried } from "../scene3d/ground.js";
 import { overlapArea } from "../scene3d/overlap.js";
@@ -340,19 +341,23 @@ function pastEnd(s: Stair, end: "foot" | "head"): Pt | undefined {
 /** Where a stair's climb begins or ends on a surface of `lv` that is on the ground, so a step off its floor. */
 export function stairsOnGround(
   ground: StoreyGround,
-  lv: Level,
-  below: Level | undefined,
-  above: Level | undefined,
+  levels: readonly Level[],
+  at: number,
 ): Array<{ surface: string; stair: string; end: "foot" | "head"; z: Um }> {
+  const [lv, below] = [levels[at] as Level, levels[at - 1]];
   const once = (stairs: readonly Stair[]): Stair[] => [...new Map(stairs.map((s) => [s.id, s])).values()];
+  // A climb from the storey below that passes this one (card RM9.576) has no head here, and one that arrives
+  // on the storey above from further down has no foot here.
   const arriving = once([
-    ...(below?.stairs ?? []).filter((s) => s.dir === "up"),
+    ...(below?.stairs ?? []).filter((s) => s.dir === "up" && (stopAbove(levels, at - 1, s.id) ?? at) === at),
+    // The climb that arrives here from further down, whichever way this storey draws its own stop of it.
+    ...lv.stairs.flatMap((s) => {
+      const from = climbFrom(levels, at, s.id);
+      return from === undefined ? [] : (levels[from] as Level).stairs.filter((t) => t.id === s.id && t.dir === "up");
+    }),
     ...lv.stairs.filter((s) => s.dir === "down"),
   ]);
-  const leaving = once([
-    ...(above?.stairs ?? []).filter((s) => s.dir === "down"),
-    ...lv.stairs.filter((s) => s.dir === "up"),
-  ]);
+  const leaving = once([...startingAbove(levels, at), ...lv.stairs.filter((s) => s.dir === "up")]);
   const met = (stairs: readonly Stair[], end: "foot" | "head") =>
     stairs.flatMap((s) => {
       const p = pastEnd(s, end);
@@ -364,9 +369,13 @@ export function stairsOnGround(
   return [...met(arriving, "head"), ...met(leaving, "foot")];
 }
 
-/** The plans of the flights and landings that start on `lv`. */
-export const stairPlans = (lv: Level, above: Level | undefined): Polygon[] =>
-  [...lv.stairs.filter((s) => s.dir === "up"), ...(above?.stairs ?? []).filter((s) => s.dir === "down")]
+/** The `dir down` stairs of the storey over `levels[at]` whose climb starts on `levels[at]`. */
+const startingAbove = (levels: readonly Level[], at: number): Stair[] =>
+  (levels[at + 1]?.stairs ?? []).filter((s) => s.dir === "down" && !climbsFromLower(levels, at, s.id));
+
+/** The plans of the flights and landings that start on `levels[at]`. */
+export const stairPlans = (levels: readonly Level[], at: number): Polygon[] =>
+  [...(levels[at] as Level).stairs.filter((s) => s.dir === "up"), ...startingAbove(levels, at)]
     .flatMap((s) => [...(s.flights ?? []), ...(s.landings ?? [])])
     .map(({ at: [x, y], size }) => rect(x, y, x + size.w, y + size.h));
 
@@ -386,7 +395,7 @@ export function dugUnder(
       ...plateOf(lv),
       // The part of a moved surface over the building is in the plate already.
       ...lv.outdoor.filter((o) => !moved?.has(o.id)).map((o) => o.polygon),
-      ...stairPlans(lv, levels[i + 1]),
+      ...stairPlans(levels, i),
     ];
   });
 }

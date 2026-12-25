@@ -186,6 +186,7 @@ import {
   type WallGround,
   wallGrounds,
 } from "./terrain.js";
+import { landingsOnClimb } from "./elements/door-landing.js";
 import { stepsFoot } from "./elements/outdoor-steps.js";
 import { lowerLandings } from "./lower-landings.js";
 import { pushAll, spliceAll } from "./many.js";
@@ -765,6 +766,25 @@ function resolveLevelsImpl(
     };
   });
 
+  // A crossing after the last storey leaves the plan unresolved, as any crossing does (R13).
+  const halt = (run: { signal: StepLimitSignal; used: number }, into: Diagnostic[]): void => {
+    into.push(stepLimitDiagnostic(run.signal));
+    stopped = true;
+    for (let i = 0; i < levels.length; i++) {
+      const ir = unresolvedPlan(storeyPlan(ast, blocks[i]!, false, registry), { level: stampOf(blocks[i]!) });
+      stepsSpent.set(ir, { used: run.used, exhausted: true });
+      levels[i] = { ...levels[i]!, ir };
+    }
+  };
+
+  // A door on a landing of a stair that climbs past a storey (card RM9.576): how far a stair climbs reads
+  // the storeys above it, so it is settled here, on the building's step counter.
+  if (!stopped) {
+    const run = withStepMeter(steps, () => landingsOnClimb(levels));
+    steps = run.used;
+    if ("signal" in run) halt(run, shared);
+  }
+
   // The lot line (card SR7.2): which storeys' pages draw it reads every storey (`lotLinePages`,
   // `src/lot-line.ts`), so it is decided here, once the building has resolved, and recorded beside each
   // storey's IR for every drawing of it to read (`drawnLotLine`). A plan the step budget stopped
@@ -834,15 +854,7 @@ function resolveLevelsImpl(
       for (const r of run.value) if (r.grade === "hard" && !r.holds) planKeeps.push(violationOf(r));
       stackedResultsOfIr.set(levels[0]!.ir, run.value);
       stackedStepsOfIr.set(levels[0]!.ir, run.used);
-    } else {
-      planKeeps.push(stepLimitDiagnostic(run.signal));
-      stopped = true;
-      for (let i = 0; i < levels.length; i++) {
-        const ir = unresolvedPlan(storeyPlan(ast, blocks[i]!, false, registry), { level: stampOf(blocks[i]!) });
-        stepsSpent.set(ir, { used: run.used, exhausted: true });
-        levels[i] = { ...levels[i]!, ir };
-      }
-    }
+    } else halt(run, planKeeps);
   }
 
   // Once per PLAN, not per page: the theme's pen (the drawing budget is the pipeline's).

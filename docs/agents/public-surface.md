@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 794 exports (263 values, 531 types), 484 flagged (68 values).
+Totals: 796 exports (264 values, 532 types), 485 flagged (68 values).
 
 ## `src/algebra/d4.ts`
 
@@ -856,7 +856,7 @@ Totals: 794 exports (263 values, 531 types), 484 flagged (68 values).
 | `RRoom` | type | `packages/archlang-3d`, `test` |
 | `RRoute` | type | none |
 | `RSection` | type | none |
-| `RStair` | type | `packages/archlang-3d` |
+| `RStair` | type | `packages/archlang-3d`, `test` |
 | `RStairPiece` | type | `packages/archlang-3d`, `test` |
 | `RVoid` | type | `packages/archlang-3d` |
 | `RWall` | type | `packages/archlang-3d` |
@@ -956,6 +956,13 @@ Totals: 794 exports (263 values, 531 types), 484 flagged (68 values).
 | `LINT_PROFILE_NAMES` | value | `packages/mcp`, `packages/mcp-worker`, `playground`, `src/cli`, `test` |
 | `LintOptions` | type | `playground` |
 | `LintRuleset` | type | `test` |
+
+## `src/lint/shaft-neighbours.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `StairClimb` | type | none |
+| `stairClimbs` | value | `packages/archlang-3d` |
 
 ## `src/lint/stair-step-facts.ts`
 
