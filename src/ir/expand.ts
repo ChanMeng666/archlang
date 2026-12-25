@@ -261,10 +261,10 @@ function enterComponent(
 ): { scope: Scope; ctx: ExpandCtx } {
   const { file } = comp;
   const scope = new Scope(global);
-  // The arguments are evaluated in the caller's scope; a missing one is the error value (E_ARGCOUNT).
+  // The arguments are evaluated in the caller's scope.
   comp.params.forEach((p, i) => {
     const arg = call.args[i];
-    scope.vars.set(p, arg !== undefined ? evalIn(arg) : POISON);
+    scope.vars.set(p, arg !== undefined ? evalIn(arg) : POISON); // error value: E_ARGCOUNT
   });
   let plan = ectx.plan;
   while (plan && plan.comps.get(call.name) !== comp) plan = plan.up;
