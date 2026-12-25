@@ -31,23 +31,17 @@ const ALIAS = {
 };
 export const SPEC = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["']([^"']+)["']/g;
 
-export function resolveSpec(ROOT, fromFile, spec) {
+/**
+ * The repository path `spec` names in `fromFile`, or null. `gone` holds paths deleted from the tree that
+ * still count: an import is read as naming one only when no file that exists answers it.
+ */
+export function resolveSpec(ROOT, fromFile, spec, gone = null) {
   if (ALIAS[spec]) return ALIAS[spec];
   if (!spec.startsWith(".")) return null;
   const base = posix.normalize(posix.join(posix.dirname(fromFile), spec));
   const stem = base.replace(/\.(js|mjs|cjs|ts)$/, "");
-  for (const cand of [
-    base,
-    `${stem}.ts`,
-    `${stem}.tsx`,
-    `${stem}.mts`,
-    `${stem}.mjs`,
-    `${stem}.js`,
-    `${base}/index.ts`,
-  ]) {
-    if (existsSync(join(ROOT, cand))) return cand;
-  }
-  return null;
+  const cands = [base, `${stem}.ts`, `${stem}.tsx`, `${stem}.mts`, `${stem}.mjs`, `${stem}.js`, `${base}/index.ts`];
+  return cands.find((c) => existsSync(join(ROOT, c))) ?? cands.find((c) => gone?.has(c)) ?? null;
 }
 
 /** The folder of the nearest `package.json` above `file` ("" for the repository root). */
