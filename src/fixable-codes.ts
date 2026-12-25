@@ -58,8 +58,8 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
       W_OPENING_OFF_WALL: "opening-off-wall",
     },
     when: {
-      [MA]: "the statement draws one opening at a literal point, and one wall is nearest",
-      [MI]: "the statement draws one opening at a literal point, and two or more walls tie for nearest",
+      [MA]: "the statement draws one opening at a literal point and one wall is nearest",
+      [MI]: "the statement draws one opening at a literal point and two or more walls tie for nearest",
     },
   },
   {

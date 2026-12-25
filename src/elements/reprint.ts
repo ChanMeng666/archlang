@@ -7,7 +7,7 @@
  * scope. The scope is the storey's {@link ResolveCtx}, or for the off-wall fix the wall set it reads
  * (`ctx.walls`, reassigned per group on the same ctx), so two groups never share a fix built against
  * the other's walls. A statement that can draw several gets no off-wall fix at all (RM9.524,
- * {@link offWallHelp}). Every scope is per compile, so a charge never depends on an earlier compile;
+ * {@link canAttach}). Every scope is per compile, so a charge never depends on an earlier compile;
  * the key carries every other input the text varies by.
  *
  * The charge to the step meter is `1 +` the statement's source length, taken at the build, before
@@ -33,10 +33,10 @@
  * `src/elements/furniture.ts`), which charges every build, the first included.
  */
 import type { DoorNode, OpeningNode, Point, WindowNode } from "../ast.js";
-import type { FixSuggestion, Span } from "../diagnostics.js";
+import type { Span } from "../diagnostics.js";
 import type { ResolveCtx } from "../registry.js";
 import { chargeSteps } from "../expr.js";
-import { attachableWall, fixesFrom, isLiteralPoint, offWallFix, ownStatement } from "../fix-producers.js";
+import { attachableWall, isLiteralPoint, ownStatement } from "../fix-producers.js";
 
 /** A parse node whose fix re-prints it: keyed by identity, charged by its source span. */
 export interface ReprintNode {
@@ -53,22 +53,23 @@ export interface ReprintNode {
  */
 export const REPRINT_FREE_BYTES = 256;
 
+/** May an off-wall fix write this opening's position into its statement (RM9.524)? */
+export const canAttach = (ctx: ResolveCtx, n: DoorNode | WindowNode | OpeningNode): boolean =>
+  ownStatement(ctx) && isLiteralPoint(n.at!);
+
 /**
- * What an off-wall warning carries: the fix, re-printed under {@link reprint}'s charge, or, where a
- * wall is there to attach to but the statement cannot hold one element's position (RM9.524), a hint
- * that says why none is offered. A withheld fix prints nothing, so it is charged nothing.
+ * The hint of an off-wall warning that says why no fix is offered, where a wall is there to attach
+ * to but {@link canAttach} says no; else nothing. A withheld fix prints nothing, so it is charged
+ * nothing.
  */
-export function offWallHelp(
+export function offWallHint(
   kind: "door" | "window" | "opening",
   ctx: ResolveCtx,
   n: DoorNode | WindowNode | OpeningNode,
   at: Point,
-): { fixes?: FixSuggestion[]; hints?: string[] } {
-  const own = ownStatement(ctx);
-  if (own && isLiteralPoint(n.at!))
-    return fixesFrom(reprint(ctx, n, "off", `${at.x},${at.y}`, () => offWallFix(kind, n, at, ctx.walls), ctx.walls));
-  if (!attachableWall(ctx.walls, at)) return {};
-  const why = own
+): { hints?: string[] } {
+  if (canAttach(ctx, n) || !attachableWall(ctx.walls, at)) return {};
+  const why = ownStatement(ctx)
     ? `The position of this ${kind} is computed, so no fix is offered: one would write a constant over it.`
     : `This statement can draw more than one ${kind}, so no fix is offered: one position cannot be right for all of them.`;
   return { hints: [`${why} Correct the \`at\`, or host it on the wall (\`on <wall> at …\`).`] };

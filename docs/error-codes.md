@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**191 errors** · **129 warnings**
+**191 errors** · **131 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -258,6 +258,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_HOB_UNDER_WINDOW`](#w_hob_under_window) | warning | A hob stands under a window. |
 | [`W_IMPORT_DROPPED`](#w_import_dropped) | warning | Part of an imported plan has no ArchLang form and was left out. |
 | [`W_IMPORT_EMPTY_FILE`](#w_import_empty_file) | warning | Whole-file import binds an empty component. |
+| [`W_IMPORT_SECTION`](#w_import_section) | warning | A module imported whole has a section mark that is left out. |
 | [`W_KEEP_VIOLATED`](#w_keep_violated) | warning | A hard keep does not hold. |
 | [`W_LABEL_LIMIT`](#w_label_limit) | warning | Moving the room labels clear of what is drawn took more work than a storey or plan may; the rest stay where they are drawn. |
 | [`W_LABEL_PIECE_MISSING`](#w_label_piece_missing) | warning | A room's label names a piece the room does not hold. |
@@ -312,6 +313,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_STAIR_SIDE_ENTRY`](#w_stair_side_entry) | warning | A doorway opens onto the side of a flight. |
 | [`W_STAIR_TOO_STEEP`](#w_stair_too_steep) | warning | A stair is too short to climb its storey. |
 | [`W_STAIR_UNMATCHED`](#w_stair_unmatched) | warning | A run of vertical circulation appears on only one storey. |
+| [`W_STOREY_TOO_LOW`](#w_storey_too_low) | warning | A storey's written height is too low for its clear height or for the slab above. |
 | [`W_SWING_OBSTRUCTED`](#w_swing_obstructed) | warning | A door swing is obstructed or lacks clearance. |
 | [`W_SWING_OVER_STAIR`](#w_swing_over_stair) | warning | A door's swing sweeps a stair or the landing at its end. |
 | [`W_SWING_ROOM_NOT_ADJACENT`](#w_swing_room_not_adjacent) | warning | `swing into <room>` names a room the door does not border. |
@@ -4953,6 +4955,25 @@ archlang import --from openplan3d plan.json   # warning: 3 textAnnotations not i
 import "lib.arch" as lib   # warning when lib.arch only declares components
 ```
 
+## W_IMPORT_SECTION
+
+*warning* — A module imported whole has a section mark that is left out.
+
+**Cause.** `import "<file>" as <name>` makes a component of the module's drawable statements, and a `section` mark is not one of them: it cuts the whole building, so it belongs to the plan that is compiled and would otherwise be drawn once per copy. The message names the first mark the module writes and this plan does not. Only this plan's own imports are read.
+
+**Fix.** Write a `section` of the same name in this plan, at this plan's coordinates (the module can keep its own), or import a named component with `import "<file>": <name>`.
+
+```arch static
+import "wing.arch" as wing   # warning when wing.arch writes section A
+```
+
+**Fixed.**
+
+```arch static
+import "wing.arch" as wing
+section A (3000,-1200)->(3000,7200) look east   # fixed: this plan writes its own section A
+```
+
 ## W_KEEP_VIOLATED
 
 *warning* — A hard keep does not hold.
@@ -6093,6 +6114,26 @@ level 2 "1" { }   # warning: "s" is on level 1 only
 ```arch static
 level 1 "G" { stair id=s at (0,0) size 900x2600 dir up }
 level 2 "1" { stair id=s at (0,0) size 900x2600 dir down }   # fixed: "s" on both levels
+```
+
+## W_STOREY_TOO_LOW
+
+*warning* — A storey's written height is too low for its clear height or for the slab above.
+
+**Cause.** A storey's `height` runs from its floor to the floor above, so it holds both the clear height and the `slab` the storey above writes. It is reported when that `slab` is as deep as the `height` or deeper, or when the storey's own `clear` is more than its `height` and no slab above gives a value to compare (`W_CLEAR_HEIGHT_MISMATCH` does that). A storey that writes no `height` is not judged. Nothing is changed: `describe()` reports what was written.
+
+**Fix.** Raise the `height`, or lower the `slab` of the storey above or the `clear`, whichever number is wrong.
+
+```arch static
+level 1 height 300 { }
+  level 2 slab 320 { }   # warning: the slab above is deeper than the storey
+```
+
+**Fixed.**
+
+```arch static
+level 1 height 3000 { }
+  level 2 slab 320 { }   # fixed: 2680 clear
 ```
 
 ## W_SWING_OBSTRUCTED

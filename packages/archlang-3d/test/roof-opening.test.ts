@@ -6,7 +6,7 @@ import { adaptPlan, buildMesh, type Mesh3D } from "../src/index.js";
 import { checkShells } from "../src/node.js";
 import { collectMesh } from "../src/mesh/build.js";
 import { cutUnder, rectPolygon } from "../src/mesh/slab.js";
-import { sharedStack } from "../src/mesh/stack.js";
+import { houseStack, sharedStack } from "../src/mesh/stack.js";
 import { RoofCuts, roofParts } from "../src/mesh/roof.js";
 import { measureRoof } from "./roof-opening-probe.js";
 
@@ -23,6 +23,8 @@ const whole = 8000 * 6000;
 const outside = (600 + 120) * (500 + 120);
 const height = (y: number) => 2400 + Math.min(y, 6000 - y) * Math.tan(Math.PI / 6);
 const openings = (m: Mesh3D) => m.assumptions.filter((a) => a.rule === "roof-opened-for-chimney");
+/** The walls the ledger has going through a roof, the shell under a slope apart. */
+const goesThrough = (m: Mesh3D) => m.assumptions.filter((a) => a.rule === "wall-through-roof").map((a) => a.id);
 const closed = (m: Mesh3D) => m.assumptions.filter((a) => a.rule === "roof-chimney-closed");
 
 function built(source: string) {
@@ -417,10 +419,301 @@ describe("chimney openings in the built roof", () => {
   it("does not count the building shell as an exterior flue", () => {
     const source = plan(ring(7700, 1500)).replace("thickness 200 {", "thickness 200 height 5000 {");
     const { mesh, area } = built(source);
-    expect(area).toBeCloseTo(whole, 3);
-    expect(openings(mesh)).toEqual([]);
+    // The flue on it opens the roof (ruling RM-D438). The shell, which goes as high, opens none.
+    // Its outside goes on past the roof's edge at 8000.
+    expect(whole - area).toBeCloseTo((8000 - 7340) * 620, 3);
+    expect(openings(mesh)).toMatchObject([{ value: { wall: "ch" } }]);
     expect(closed(mesh)).toEqual([]);
-    expect(mesh.assumptions.some((a) => a.rule === "wall-through-roof" && a.id === "ch")).toBe(true);
+    expect(goesThrough(mesh)).toEqual(["house"]);
+  });
+
+  describe("a chimney on a house wall (RM9.321)", () => {
+    const box = (x0: number, y0: number, x1: number, y1: number, id = "ch", height = 5000) =>
+      `wall id=${id} partition thickness 120 height ${height} { (${x0},${y0}) (${x1},${y0}) (${x1},${y1}) (${x0},${y1}) close }`;
+    const card = box(7400, 1200, 7900, 1800);
+    const flat = roof.split(" ridge")[0]!;
+
+    it("opens the roof along its whole outside, over the gable too", () => {
+      const { area, hit, mesh } = built(plan(card));
+      // Outside faces x 7340 to 7960, y 1140 to 1860. The gable goes from 7300 to 7500.
+      expect(whole - area).toBeCloseTo(620 * 720, 3);
+      for (const x of [7341, 7450, 7650, 7959]) expect(hit(x, 1500), String(x)).toBeUndefined();
+      for (const [x, y] of [
+        [7339, 1500],
+        [7961, 1500],
+        [7650, 1139],
+        [7650, 1861],
+      ] as const)
+        expect(hit(x, y)).toBeCloseTo(height(y), 2);
+      expect(openings(mesh)).toMatchObject([{ id: "roof_1", field: "opening(L1)", value: { level: 1, wall: "ch" } }]);
+      expect(closed(mesh)).toEqual([]);
+      expect(goesThrough(mesh)).toEqual([]);
+    });
+
+    it.each([
+      // The house wall owns the side of each. Its centreline is 7400, whatever the chimney's own line is.
+      ["1 mm out", box(7401, 1200, 7900, 1800), 620 * 720],
+      ["inside the house", box(6900, 1200, 7400, 1800), 620 * 720],
+      // Its brick shows on both sides of the gable, so the outline is the one drawn.
+      ["50 mm in", box(7350, 1200, 7900, 1800), 670 * 720],
+      ["half on either side", box(7100, 1200, 7700, 1800), 720 * 720],
+      ["on the west gable", box(100, 1200, 600, 1800), 620 * 720],
+      // The eaves wall's centreline is y 600.
+      ["on the eaves wall", box(3000, 200, 3600, 600), 720 * 520],
+      // Free of the wall by 1 mm, it is a chimney of its own.
+      ["1 mm off", box(7561, 1200, 7900, 1800), 459 * 720],
+    ])("opens it for one %s", (_, wall, hole) => {
+      for (const cover of [roof, roof.replace("ridge x", "rise down"), flat]) {
+        const { area, mesh } = built(plan(wall, cover));
+        expect(whole - area, cover).toBeCloseTo(hole, 3);
+        expect(openings(mesh)).toHaveLength(1);
+      }
+    });
+
+    it("opens it on a house turned by a 3-4-5 angle, whose corners round to the micrometre", () => {
+      const turned = (mirror: boolean) =>
+        plan(card).replace(/\((\d+),(\d+)\)/g, (_, a, b) => {
+          const [x, y] = [Number(a), Number(b)];
+          const [u, v] = [0.8 * x - 0.6 * y, 0.6 * x + 0.8 * y];
+          return `(${(mirror ? -u : u).toFixed(3)},${v.toFixed(3)})`;
+        });
+      for (const mirror of [false, true]) {
+        const src = turned(mirror).replace(/ ridge x.*/, "");
+        const { area, mesh } = built(src);
+        expect(whole - area).toBeCloseTo(620 * 720, 0);
+        expect(openings(mesh)).toHaveLength(1);
+      }
+    });
+
+    it("keeps the roof whole, and says it goes through, where it ends inside the roof", () => {
+      // The roof's top over it is 3473.89 at y 1860.
+      for (const [z, open] of [
+        [3000, false],
+        [3473, false],
+        [3474, true],
+      ] as const) {
+        const { area, mesh } = built(plan(card.replace("5000", String(z))));
+        expect(whole - area, String(z)).toBeCloseTo(open ? 620 * 720 : 0, 3);
+        expect(goesThrough(mesh)).toEqual(open ? [] : ["ch"]);
+        expect(closed(mesh)).toMatchObject(
+          open ? [] : [{ value: { wall: "ch", reason: "top does not clear the entire roof thickness" } }],
+        );
+      }
+      const low = built(plan(card.replace("5000", "2500")));
+      expect([goesThrough(low.mesh), closed(low.mesh)]).toEqual([[], []]);
+    });
+
+    it("opens it for the first of several flues in a row, and names the side the others lack", () => {
+      const along = [card, box(7400, 1800, 7900, 2400, "twin"), box(7400, 2400, 7900, 3000, "last")];
+      const behind = [box(7400, 1200, 7640, 1800), box(7640, 1200, 7880, 1800, "twin")];
+      const apart = [card, box(7400, 3300, 7900, 3900, "twin")];
+      for (const cover of [roof, flat])
+        for (const [walls, hole, shut] of [
+          [along.slice(0, 2), 620 * 720, ["twin"]],
+          [along, 620 * 720, ["twin", "last"]],
+          [behind, 360 * 720, ["twin"]],
+          [apart, 2 * 620 * 720, []],
+        ] as const) {
+          const { area, mesh } = built(plan(walls.join("\n"), cover));
+          // A flat slab also stops at the faces of a wall that goes through it.
+          if (cover === roof) expect(whole - area).toBeCloseTo(hole, 3);
+          expect(openings(mesh)).toHaveLength(walls.length - shut.length);
+          expect(closed(mesh).map((a) => a.value)).toEqual(
+            shut.map((wall) => ({ level: 1, wall, reason: "shared wall leaves no independent loop" })),
+          );
+          expect(goesThrough(mesh)).toEqual(shut);
+        }
+    });
+
+    it.each([
+      ["a room in it", `${card}\nroom id=r at (7400,1200) size 500x600 label "Store" uses storage`],
+      ["a door in it", `${card}\ndoor id=d on ch at 250 width 200`],
+      ["an opening into it from the house", `${card}\nopening id=d on house at 7700 width 300`],
+      ["no height of its own", card.replace("height 5000", "")],
+      ["an exterior wall", card.replace("partition", "exterior")],
+      ["a side left open", card.replace(" close", "").replace("(7400,1800)", "(7600,1800)")],
+      ["a straight wall", "wall id=ch partition thickness 120 height 5000 { (7400,1200) (7900,1200) }"],
+    ])("leaves the roof whole over a ring with %s", (_, walls) => {
+      const { area, mesh } = built(plan(walls));
+      expect(area).toBeCloseTo(whole, 3);
+      expect(openings(mesh)).toEqual([]);
+      expect(closed(mesh)).toEqual([]);
+    });
+
+    it("keeps the row of one that goes through where the roof cannot be cut", () => {
+      const fault = vi.spyOn(RoofCuts.prototype, "split").mockReturnValue(null);
+      try {
+        for (const cover of [roof, flat]) {
+          const { mesh, area } = built(plan(card, cover));
+          expect(area).toBeCloseTo(whole, 3);
+          expect(openings(mesh)).toEqual([]);
+          expect(goesThrough(mesh)).toEqual(["ch"]);
+          expect(mesh.assumptions.some((a) => a.rule === "roof-chimney-cut-unresolved")).toBe(true);
+        }
+      } finally {
+        fault.mockRestore();
+      }
+    });
+
+    it("takes one up to 1200 mm wide for a chimney, and a wider ring for the annexe it is", () => {
+      // The outside is 120 more than the lines, 1800 mm along the other way.
+      for (const [width, open] of [
+        [1080, true],
+        [1081, false],
+      ] as const)
+        for (const cover of [roof, flat]) {
+          const { area, mesh } = built(plan(box(7400, 1200, 8900, 1200 + width), cover));
+          if (cover === roof) expect(whole - area).toBeCloseTo(open ? (8000 - 7340) * 1200 : 0, 3);
+          expect(openings(mesh)).toHaveLength(open ? 1 : 0);
+          expect(closed(mesh)).toEqual([]);
+          const rows = mesh.assumptions.filter((a) => a.rule === "wall-through-roof");
+          expect(rows).toMatchObject(
+            open ? [] : [{ id: "ch", value: { no_chimney: "built on a house wall and more than 1200 mm wide" } }],
+          );
+        }
+      // A narrow flue beside an annexe says why it opens none, whether the house or its own brick closes the annexe.
+      for (const x0 of [7400, 7500]) {
+        const { mesh } = built(plan(`${box(x0, 1200, 9400, 3800, "porch")}\n${box(x0, 3800, x0 + 500, 4400)}`));
+        expect(openings(mesh)).toEqual([]);
+        expect(closed(mesh)).toMatchObject([
+          { value: { wall: "ch", reason: "shared wall leaves no independent loop" } },
+        ]);
+      }
+      // Free of the house it is a chimney at any size.
+      expect(openings(built(plan(box(2000, 1200, 4000, 3000))).mesh)).toHaveLength(1);
+    });
+
+    it("opens it in a corner of the house, and where two house walls meet behind it", () => {
+      const halves = (y: number) =>
+        `wall id=h1 exterior thickness 200 { (7400,${y}) (7400,600) (600,600) (600,5400) }
+         wall id=h2 exterior thickness 200 { (600,5400) (7400,5400) (7400,${y}) }`;
+      for (const cover of [roof, flat]) {
+        const corner = built(plan(box(600, 600, 1200, 1100), cover));
+        expect(whole - corner.area).toBeCloseTo(720 * 620, 3);
+        // The joint is behind the flue, then behind the brick of one side.
+        for (const y of [1500, 1800]) {
+          const met = built(plan(card, cover).replace(shell, halves(y)));
+          expect(whole - met.area, String(y)).toBeCloseTo(620 * 720, 3);
+          expect([openings(met.mesh).length, goesThrough(met.mesh)]).toEqual([1, []]);
+        }
+        expect([openings(corner.mesh).length, goesThrough(corner.mesh)]).toEqual([1, []]);
+      }
+    });
+
+    /** The plan under a flat roof, turned. */
+    const turnedFlat = (walls: string, deg: number) => {
+      const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+      return plan(walls, flat).replace(/\((\d+),(\d+)\)/g, (_, a, b) => {
+        const [x, y] = [Number(a), Number(b)];
+        return `(${(c * x - s * y).toFixed(4)},${(s * x + c * y).toFixed(4)})`;
+      });
+    };
+
+    it.each([
+      ["50 mm in", box(7350, 1200, 7900, 1800), 670 * 720],
+      ["half on either side", box(7100, 1200, 7700, 1800), 720 * 720],
+      ["in a corner", box(600, 600, 1200, 1100), 720 * 620],
+    ])("opens it for one %s of a house turned by 30°", (_, wall, hole) => {
+      const { area, mesh } = built(turnedFlat(wall, 30));
+      // Every corner is rounded to the micrometre, on an outline of 28 m.
+      expect(Math.abs(whole - area - hole)).toBeLessThan(28);
+      expect(openings(mesh)).toHaveLength(1);
+    });
+
+    it("takes no window beside it for one into it", () => {
+      // The brick is from 1140 to 1860 and the flue from 1260 to 1740. The window is 800 wide.
+      const window = (from: number) => `${card}\nwindow id=w at (7400,${from + 400}) width 800`;
+      for (const [from, open] of [
+        [1739, false],
+        [1740, true],
+        [1860, true],
+        [1861, true],
+        [2060, true],
+      ] as const) {
+        const { area, mesh } = built(plan(window(from)));
+        expect(whole - area, String(from)).toBeCloseTo(open ? 620 * 720 : 0, 3);
+        expect(goesThrough(mesh)).toEqual(open ? [] : ["ch"]);
+      }
+      // Turned, the boxes round the two overlap. A window straight across the house is not behind it either.
+      for (const deg of [36.8698976, 30]) expect(openings(built(turnedFlat(window(2060), deg)).mesh)).toHaveLength(1);
+      expect(openings(built(plan(`${card}\nwindow id=w at (600,1500) width 800`)).mesh)).toHaveLength(1);
+    });
+
+    it("gives the reason where a room with very many corners uses up the allowance", () => {
+      const corner = (_: unknown, i: number) => {
+        const a = (2 * Math.PI * i) / 3000;
+        return `(${(3000 + 1500 * Math.cos(a)).toFixed(3)},${(3000 + 1500 * Math.sin(a)).toFixed(3)})`;
+      };
+      const room = `room id=r polygon ${Array.from({ length: 3000 }, corner).join(" ")} label "R"`;
+      const { mesh, area } = built(plan(`${card}\n${room}`));
+      expect(area).toBeCloseTo(whole, 3);
+      expect(closed(mesh)).toMatchObject([{ value: { wall: "ch", reason: "room check exceeds geometry budget" } }]);
+      const low = plan(`${card}\n${room}`, "").replace("thickness 200 {", "thickness 200 height 2200 {");
+      expect(built(low).mesh.assumptions.filter((a) => a.rule === "roof-flat-height")).toMatchObject([
+        { value: { bottom: 2700, unresolved: "whether ch is a chimney: past the geometry budget" } },
+      ]);
+    });
+
+    it("pays for each of a long row once, and leaves the other chimneys theirs", () => {
+      const flues = Array.from({ length: 120 }, (_, i) => box(600 + 400 * i, 0, 1000 + 400 * i, 500, `c${i}`));
+      const source = `plan "Row" { units mm height 2700
+        wall id=house exterior thickness 200 { (0,500) (50000,500) (50000,6000) (0,6000) close }
+        ${flues.join("\n")}
+        ${ring(2500, 2500, "free")}
+        roof polygon (0,0) (50000,0) (50000,6300) (0,6300) ridge x pitch 30 eaves 2400
+      }`;
+      const { mesh, scene } = built(source);
+      expect(openings(mesh).map((a) => (a.value as { wall: string }).wall)).toEqual(["c0", "free"]);
+      expect(closed(mesh)).toHaveLength(119);
+      const lv = scene.levels[0]!;
+      const paid = (last: number): number => {
+        let n = 0;
+        const meter = {
+          charge: (c: number) => {
+            n += c;
+            return true;
+          },
+        };
+        for (const w of lv.walls.filter((w) => Number(w.id.slice(1)) < last)) houseStack(w, lv, meter);
+        return n;
+      };
+      // Every flue scans the walls, and none walks back over the row.
+      expect(paid(120) / paid(60)).toBeLessThan(2.2);
+    }, 30_000);
+
+    it("asks nothing more of a straight wall, and a face at a time of the house", () => {
+      const { scene } = built(
+        plan(
+          `${card}\nwall id=s partition thickness 100 height 1100 { (3000,700) (3000,2000) }\nroom id=r at (600,600) size 6800x4800 label "R"`,
+        ),
+      );
+      const lv = scene.levels[0]!;
+      const paid = (id: string) => {
+        let n = 0;
+        const charge = (c: number) => {
+          n += c;
+          return true;
+        };
+        const found = houseStack(lv.walls.find((w) => w.id === id)!, lv, { charge });
+        return { n, found };
+      };
+      expect(paid("s")).toEqual({ n: 1, found: undefined });
+      const all = paid("ch");
+      expect(all.found).toMatchObject({ house: "house" });
+      // Refused before its outline is known it is no chimney rather than half of one, and after that the reason is given.
+      const refused: unknown[] = [];
+      for (let k = 0; k < all.n; k++) {
+        let left = k;
+        const charge = (c: number) => {
+          left -= c;
+          return left >= 0;
+        };
+        const found = houseStack(lv.walls.find((w) => w.id === "ch")!, lv, { charge });
+        if (found) refused.push(found.reason);
+        else expect(refused, String(k)).toEqual([]);
+      }
+      expect(new Set(refused)).toEqual(new Set(["room check exceeds geometry budget"]));
+    });
   });
 
   it("explains the second flue closed by a shared side", () => {
