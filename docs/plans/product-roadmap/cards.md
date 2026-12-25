@@ -465,8 +465,8 @@ RM1.1a 只跑了第 1 臂（冻结提示，六份 brief）。内容：第二臂�
 2. `lintReport({profile: 拼错})` 静默回落到默认（`src/lint.ts:136` 的 `?? {}`）：库的调用者需要一个 `Diagnostic`。
 3. `../checker-reach/README.md:135` 的种子只写了一部分（3 个种子里 2 个，5 条 AECBench 检查）。
 4. `joint` 标记只证明必要性与无引文：还要求另一把键使其沉默，或一份联合持有的代码清单。
-5. README 的"落下"清单（3 个代码）没有测试钉住。
-6. 引文覆盖审计：凡读规则集数字却没调 `cite()` 的规则（默认列只和 `cite()` 覆盖一样干净；`W_STAIR_TOO_STEEP` 由 m5 发现）。
+5. ~~README 的"落下"清单（3 个代码）没有测试钉住。~~ 已做：`test/check-set.test.ts` 把清单与推导出的代码逐个比对。
+6. ~~引文覆盖审计：凡读规则集数字却没调 `cite()` 的规则（默认列只和 `cite()` 覆盖一样干净；`W_STAIR_TOO_STEEP` 由 m5 发现）。~~ 已做：`test/cite-coverage.test.ts`、`test/cite-coverage-rooms.test.ts` 与它们的缺口清单（10 个代码；只列缺口，没有补引文）。
 7. `W_BED_UNDERSIZED`、`W_EXIT_APPROACH_BLOCKED`、`W_LEAF_TOO_WIDE` 可加入检查集的 opt-in 列。
 证明：每条一条测试。
 
@@ -488,7 +488,7 @@ RM1.1a 只跑了第 1 臂（冻结提示，六份 brief）。内容：第二臂�
 1. `OpenPlan3D` 的 id 映射。
 2. ~~`scripts/backlog-archive.mjs` 改写了 10 个标题（缺陷；与 RM0.6 同源，先读那张卡）。~~ 已由 #1055 随 RM0.6 修好（已规范的 `note`/`decision` 标题原样保留）。
 3. lint-rules schema 的 `v1` 声明。
-4. `Scene3D` 占位 `$id` 与镜像副本。
+4. ~~`Scene3D` 占位 `$id` 与镜像副本。~~ 已做：`$id` 为 `https://archlang.uk/schemas/scene3d/v0.schema.json`（`v0` 是草案），`test/schema-ids.test.ts` 钉住。
 证明：每条一条测试或生成器的漂移检查。不许：手改生成物。
 
 <a id="rm0-11"></a>
