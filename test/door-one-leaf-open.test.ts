@@ -138,4 +138,22 @@ suite("off the axes", () => {
     expect(widthOf(src(pair), "back")).toBe(940);
     expect(widthOf(src(pair, cover), "back")).toBe(640);
   });
+
+  it("a curved wall's double door is walked through the leaf that is clear", () => {
+    // The arc's crown is (4000,2000), the door's middle. A pair stands on straight runs only.
+    const src = (extra = ""): string => `plan "Bow" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,9000) (0,9000) close }
+  wall id=bow partition thickness 100 { (0,4000) arc (8000,4000) radius 5000 cw }
+  room id=hall polygon (0,0) (8000,0) (8000,4000) arc (0,4000) radius 5000 ccw label "Hall" uses hall
+  room id=back polygon (0,4000) arc (8000,4000) radius 5000 cw (8000,9000) (0,9000) label "Shop"
+  opening id=f at (1500,0) width 1000 wall shell
+  door double id=n at (4000,2000) width 2000 wall bow
+  ${extra}
+}`;
+    expect(widthOf(src(), "back")).toBe(940);
+    for (const x of [2700, 3700])
+      expect(widthOf(src(`furniture bookshelf at (${x},1300) size 1600x600`), "back")).toBe(940);
+    expect(widthOf(src("furniture bookshelf at (2500,1300) size 3000x800"), "back")).toBeUndefined();
+  });
 });
