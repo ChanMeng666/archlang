@@ -1623,16 +1623,17 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     r.pr(1, "feat/a", { "src/a.ts": "export const a = 2;\n" });
     r.pr(2, "feat/b", { "src/b.ts": "export const b = 2;\n" });
     r.git(r.work, "checkout", "-q", "--detach");
-    const run = (failures: unknown[]) => {
+    const run = (failures: unknown[], flags: string[] = [], broken = false) => {
       const err: string[] = [];
       const seen: string[] = [];
       const guards = (root: string) => {
+        if (broken) throw new Error("EBUSY: resource busy");
         // The merged tip: both members' files are there.
         seen.push(readFileSync(join(root, "src/a.ts"), "utf8") + readFileSync(join(root, "src/b.ts"), "utf8"));
         return { ran: 1, failures, unloaded: [] };
       };
       const fake = fakeGh(r);
-      const code = main(["1", "2"], {
+      const code = main(["1", "2", ...flags], {
         cwd: r.work,
         out: () => {},
         err: (l: string) => err.push(l),
@@ -1649,6 +1650,17 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(red.err).toMatch(/#1 {2}src\/a\.ts:1 {2}f[\s\S]*#2 {2}src\/b\.ts:1 {2}f/);
     expect(r.git(r.origin, "branch", "--list", "train/*")).toBe("");
     expect(existsSync(join(r.work, ".claude", "worktrees", "train-20261115-010203"))).toBe(false);
+    // A failure that is all main's: stops the build, unless it is declared the fix. A member's line still stops it.
+    const mains = { file: "test/g.test.ts", test: "scan", message: "", diff: '+ "test/g.test.ts:1 f"' };
+    expect(run([mains], ["--dry-run"]).code).toBe(2);
+    const fix = run([mains], ["--dry-run", "--fixes-red-main"]);
+    expect(fix.code, fix.err).toBe(0);
+    expect(fix.err).toContain("red on main already, going on");
+    expect(run([{ ...mains, diff }], ["--dry-run", "--fixes-red-main"]).code).toBe(2);
+    // Guards that throw are guards that could not run.
+    const broken = run([], ["--dry-run"], true);
+    expect(broken.code, broken.err).toBe(0);
+    expect(broken.err).toContain("no read-only guard ran (EBUSY: resource busy)");
     expect(run([])).toMatchObject({ code: 0, created: 1 });
   });
 

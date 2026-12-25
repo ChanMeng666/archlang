@@ -72,6 +72,13 @@ describe("scripts/size-estimate.mjs", () => {
     expect(readFileSync(join(ROOT, DEFAULT_ENTRY), "utf8").length).toBeGreaterThan(0);
   });
 
+  it("bundles its real default entry", async () => {
+    const now: number = await estimate(ROOT, DEFAULT_ENTRY);
+    // The compiler alone is far past the floor; the site's budget for the whole first use is about 443 kB.
+    expect(now).toBeGreaterThan(200_000);
+    expect(now).toBeLessThan(1_000_000);
+  }, 30_000);
+
   it("says it is an estimate and who judges", () => {
     const text: string = report({ entry: "e.ts", now: 1234, base: 1200, ref: "main" }).join("\n");
     expect(text).toContain("+34 B against main");

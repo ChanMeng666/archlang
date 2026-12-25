@@ -5,15 +5,18 @@
  * container whose `dist/` can be days older than its checkout.
  *
  *   node scripts/dist-fresh.mjs            say so on stderr when it is missing or behind; always exit 0
- *   node scripts/dist-fresh.mjs --stamp    record what `dist/` was just built from (the end of `npm run build`)
+ *   node scripts/dist-fresh.mjs --reading  note what a build is about to read (the start of `npm run build`)
+ *   node scripts/dist-fresh.mjs --stamp    record that note as what `dist/` was built from (its end)
  *
  * The record is a digest of `src/` and `tsup.config.ts`, kept in this worktree's git directory: no commit, no
- * package holds it. Without one that is as new as the build (a `dist/` copied in, a bare `tsup`), a source file newer than the build says
- * "behind": right after a checkout, and wrong only when a file was rewritten with the same text. Zero dependencies.
+ * package holds it. It is taken before the build, so a source edited while tsup runs reads "behind". Without a
+ * record as new as the build (a `dist/` copied in, a bare `tsup`), file times decide: a source newer than the build is
+ * "behind". That is wrong for a file rewritten with the same text, and it cannot tell for a `dist/` copied without
+ * its times, which looks new whatever it was built from. Zero dependencies.
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -54,10 +57,18 @@ function stampPath(root) {
   }
 }
 
-/** Record what the `dist/` just built holds. */
+/** Note what the build that starts now reads. */
+export function noteReading(root) {
+  const at = stampPath(root);
+  if (at !== null) writeFileSync(`${at}.reading`, `${sourceDigest(root)}\n`);
+}
+
+/** The build has ended: the note becomes the record of `dist/`. Without a note, nothing is recorded. */
 export function stamp(root) {
   const at = stampPath(root);
-  if (at !== null) writeFileSync(at, `${sourceDigest(root)}\n`);
+  if (at === null || !existsSync(`${at}.reading`)) return;
+  writeFileSync(at, readFileSync(`${at}.reading`));
+  rmSync(`${at}.reading`);
 }
 
 /** `"missing"`, `"behind"` or `"fresh"`. */
@@ -87,7 +98,8 @@ const isEntry = (() => {
 })();
 if (isEntry) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-  if (process.argv.includes("--stamp")) stamp(root);
+  if (process.argv.includes("--reading")) noteReading(root);
+  else if (process.argv.includes("--stamp")) stamp(root);
   else {
     const note = distNote(distState(root));
     if (note !== undefined) console.error(`dist-fresh: ${note}`);

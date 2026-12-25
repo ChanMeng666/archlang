@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
-import { distNote, distState, stamp } from "../scripts/dist-fresh.mjs";
+import { distNote, distState, noteReading, stamp } from "../scripts/dist-fresh.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const root = mkdtempSync(join(tmpdir(), "dist-fresh-"));
@@ -36,6 +36,7 @@ describe("scripts/dist-fresh.mjs", () => {
   });
 
   it("with a record, the text decides: a rewrite with the same text is fresh, another text is behind", () => {
+    noteReading(root);
     stamp(root);
     put("src/deep/a.ts", "a", 300);
     expect(distState(root)).toBe("fresh");
@@ -47,7 +48,17 @@ describe("scripts/dist-fresh.mjs", () => {
     expect(distState(root)).toBe("behind");
   });
 
+  it("a source edited while the build runs is behind, and a build that noted nothing records nothing", () => {
+    noteReading(root);
+    put("src/deep/a.ts", "edited meanwhile", 150);
+    stamp(root);
+    expect(distState(root)).toBe("behind");
+    stamp(root);
+    expect(distState(root), "the note is used once").toBe("behind");
+  });
+
   it("a record older than the build says nothing about it", () => {
+    noteReading(root);
     stamp(root);
     const later = Date.now() / 1000 + 1000;
     put("dist/index.d.ts", "another build", later);
@@ -64,7 +75,9 @@ describe("scripts/dist-fresh.mjs", () => {
 
   it("the build records itself; the 3D typecheck and cloud-setup.sh ask", () => {
     const scripts = (f: string) => JSON.parse(readFileSync(join(ROOT, f), "utf8")).scripts;
-    expect(scripts("package.json").build).toBe("tsup && node scripts/dist-fresh.mjs --stamp");
+    expect(scripts("package.json").build).toBe(
+      "node scripts/dist-fresh.mjs --reading && tsup && node scripts/dist-fresh.mjs --stamp",
+    );
     expect(scripts("packages/archlang-3d/package.json").typecheck).toBe(
       "node ../../scripts/dist-fresh.mjs && tsc --noEmit",
     );

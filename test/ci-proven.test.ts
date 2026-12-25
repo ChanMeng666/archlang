@@ -583,7 +583,7 @@ const STEP_IFS: Record<string, string> = (() => {
       "github.event_name == 'pull_request' || (steps.range.outcome == 'success' && steps.range.outputs.range == 'true')",
     // An ordinary PR's changed tests, for `windows-early`; a full run's Windows shards run every file.
     "changes: Check out the changed tests": earlyPick,
-    "changes: Which changed tests behave differently on Windows?": earlyPick,
+    "changes: Which changed tests behave differently on Windows?": `${earlyPick} && steps.early-tree.outcome == 'success'`,
     ...oldNode("node-18-tests"),
     ...oldNode("node-20-tests"),
     [`build: Every Node ${gh("matrix.node")} shard gave the expected result`]: "always()",
@@ -657,6 +657,7 @@ describe("ci.yml and the proof agree", () => {
     // The files are named only when no shard runs, so a run that skips this job and has shards ran them all.
     const pick = jobs.get("changes")?.steps.find((s) => s.name?.startsWith("Which changed tests"));
     expect(pick?.if).toContain("steps.verdict.outputs.full_leg != 'true'");
+    expect(pick?.if).toContain("steps.early-tree.outcome == 'success'");
     expect(jobs.get("windows")?.keys.get("needs")).toBe("[changes, windows-tests, windows-early]");
   });
 
@@ -733,13 +734,14 @@ describe("ci.yml and the proof agree", () => {
     expect(checkNames(jobs.get("bench") as Job)).toEqual(INFORMATIONAL_JOBS);
   });
 
-  it("no gating step is lenient: the only `continue-on-error` steps are the fail-open proof and push range, the bench comment and the durations upload", () => {
+  it("no gating step is lenient: the only `continue-on-error` steps are the fail-open proof, push range and early Windows pick, the bench comment and the durations upload", () => {
     const lenientSteps = [...jobs.values()].flatMap((j) =>
       j.steps.filter((s) => s["continue-on-error"] !== undefined).map((s) => `${j.id}: ${s.name ?? s.uses}`),
     );
     expect(lenientSteps.sort()).toEqual([
       "bench: Post benchmark comment",
       "changes: Can the push's changed paths be classified?",
+      "changes: Check out the changed tests",
       "changes: Check out the push scripts",
       "changes: Classify the changed paths",
       "changes: Did a train PR's full run already prove this commit?",

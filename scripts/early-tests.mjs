@@ -3,11 +3,11 @@
  * The tests that used to go red only on a train, picked so they report earlier (card RM9.518). Two picks:
  *
  * - **Windows, on the PR's own CI** ({@link windowsTests}): the test files a PR changes that start a process,
- *   call git or delete a temporary folder, themselves or through a test-folder helper. Those behave differently
+ *   call git or delete a temporary folder, themselves, through a test-folder helper or in a script they import. Those behave differently
  *   there (a killed process, a folder still in use, 16 times slower git), and an ordinary PR runs no Windows shard.
  *   `ci.yml`'s `changes` job runs `windows` here, and `windows-early` runs only when it names a file.
- * - **The read-only guards, before a train is pushed** ({@link readOnlyGuards}): the tests that only read files and
- *   judge the whole tree (a scan of `src/`, a reading of `ci.yml`). They are where two green members collide, and
+ * - **The read-only guards, before a train is pushed** ({@link readOnlyGuards}): the quick tests that judge the
+ *   tree by reading it (a scan of `src/`, a reading of `ci.yml`); a few list it with git or write a temporary file. They are where two green members collide, and
  *   all of them take well under a minute. `scripts/merge-train.mjs` runs them on the train tip;
  *   `scripts/new-guards.mjs` runs a guard new to `main` on every open PR.
  *
@@ -23,7 +23,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ALWAYS_GUARDS, readDurations, scannedTrees, scansViaHelpers, UNKNOWN_SECS } from "./gate-select.mjs";
-import { isTest } from "./nearest-tests.mjs";
+import { isTest, resolveSpec, SPEC } from "./nearest-tests.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -53,7 +53,8 @@ export function windowsReason(text) {
 
 /**
  * The changed test files to run on Windows now: `{ picked: [{ file, why }], cut: [file] }`, both cheapest first.
- * `files` is the tracked file list (for the helpers a test imports).
+ * `files` is the tracked file list (for the helpers a test imports). A `scripts/` module counts when the test or a
+ * helper imports it directly; what that module imports in turn is not followed.
  */
 export function windowsTests(ROOT, changed, files, durations = readDurations(ROOT), maxSecs = WINDOWS_MAX_SECS) {
   const tests = new Set(changed.filter(isTest));
@@ -61,11 +62,26 @@ export function windowsTests(ROOT, changed, files, durations = readDurations(ROO
   const cut = [];
   if (tests.size === 0) return { picked, cut };
   const found = [];
-  const reasons = (text) => windowsReason(text);
+  const scripts = new Map();
+  const scriptReason = (f) => {
+    if (!scripts.has(f)) scripts.set(f, windowsReason(readFileSync(join(ROOT, f), "utf8")));
+    return scripts.get(f);
+  };
+  /** `{ why, by }` of a test-folder module: its own text first, then the scripts it imports. */
+  const reasons = (text, f) => {
+    const own = windowsReason(text);
+    if (own !== undefined) return { why: own, by: f };
+    for (const m of text.matchAll(SPEC)) {
+      const dep = m[1].startsWith(".") ? resolveSpec(ROOT, f, m[1]) : null;
+      const why = dep?.startsWith("scripts/") ? scriptReason(dep) : undefined;
+      if (why !== undefined) return { why, by: dep };
+    }
+    return undefined;
+  };
   for (const { t, reached, direct } of scansViaHelpers(ROOT, files, reasons, (f) => tests.has(f))) {
-    const by = reached.find((f) => direct.get(f) !== undefined);
-    if (by === undefined) continue;
-    const why = `${direct.get(by)}${by === t ? "" : ` via ${by}`}`;
+    const hit = reached.map((f) => direct.get(f)).find((d) => d !== undefined);
+    if (hit === undefined) continue;
+    const why = `${hit.why}${hit.by === t ? "" : ` via ${hit.by}`}`;
     found.push({ file: t, why, secs: durations[t] ?? UNKNOWN_SECS });
   }
   let spent = 0;
@@ -94,16 +110,23 @@ function readsTheTree(text, trees) {
   return LISTS.test(text) && !IMPORTS_CORE.test(text);
 }
 
-/** The read-only guards of the tree at `ROOT`, sorted by path: `[{ file, secs }]` (`secs` null when not recorded yet). */
-export function readOnlyGuards(ROOT, files, durations = readDurations(ROOT)) {
-  const tests = files.filter((f) => f.startsWith("test/"));
+/**
+ * The read-only guards of the tree at `ROOT`, sorted by path: `[{ file, secs }]` (`secs` null when not recorded yet):
+ * every `ALWAYS_GUARDS` file and the root tests that read the tree. A test with no recorded time that starts
+ * processes or deletes files may be slow, and could use up the run's limit, so it waits for its time
+ * (`untimed` keeps it: `new-guards.mjs` runs only the few a push brings).
+ */
+export function readOnlyGuards(ROOT, files, durations = readDurations(ROOT), { untimed = false } = {}) {
+  const tests = files.filter((f) => f.startsWith("test/") || ALWAYS_GUARDS.includes(f));
   const out = [];
   for (const { t, source, reached, direct } of scansViaHelpers(ROOT, tests, (text, f) =>
     scannedTrees(text, f, files),
   )) {
     const trees = new Set(reached.flatMap((f) => [...direct.get(f)]));
-    if (!ALWAYS_GUARDS.includes(t) && !readsTheTree(source, trees)) continue;
-    if ((durations[t] ?? 0) < GUARD_FILE_SECS) out.push({ file: t, secs: durations[t] ?? null });
+    const always = ALWAYS_GUARDS.includes(t);
+    if (!always && !readsTheTree(source, trees)) continue;
+    if (!always && !untimed && durations[t] === undefined && windowsReason(source) !== undefined) continue;
+    if (always || (durations[t] ?? 0) < GUARD_FILE_SECS) out.push({ file: t, secs: durations[t] ?? null });
   }
   return out.sort((a, b) => (a.file < b.file ? -1 : 1));
 }
@@ -117,7 +140,26 @@ export const trackedFiles = (root) =>
 /** How long one run of the guards may take: past it they are "could not run", never a verdict. */
 const RUN_MS = 5 * 60_000;
 
-/** One vitest run of `list` at `root`: the reporter's `{ failures, unloaded }`, or null when it gave none. */
+/**
+ * What one vitest run says: `{ failures, unloaded }`, or `{ why }` when it is no verdict. `raw` is the reporter's
+ * JSON (null: none was written), `status` the exit code. A recorded failure is one whatever else went wrong; without
+ * one, a file that never reported, an error outside every test or an unexplained exit code means "could not run".
+ * Beside a failure, that reason is `doubt`: it still holds if a second run takes the failure back.
+ */
+export function verdictOf(raw, list, status) {
+  if (raw === null) return { why: "vitest gave no result" };
+  const { failures, unloaded, errors, seen } = raw;
+  const lost = list.filter((f) => !seen.includes(f));
+  let doubt;
+  if (lost.length > 0) doubt = `no result for ${lost.join(", ")}`;
+  else if (errors.length > 0) doubt = `an error outside every test: ${errors[0]}`;
+  if (failures.length > 0) return { failures, unloaded, doubt };
+  if (doubt !== undefined) return { why: doubt };
+  if (status !== 0 && unloaded.length === 0) return { why: `vitest exited ${status} and named no failure` };
+  return { failures, unloaded };
+}
+
+/** One vitest run of `list` at `root`, as {@link verdictOf} reads it. */
 function vitestRun(root, list, forks) {
   // Vite loads a module only from the tree itself or the OS temp folder (`vitest.config.ts`, `server.fs.allow`),
   // and `root` may be another checkout than this script's: the reporter goes along in the temp folder.
@@ -126,7 +168,7 @@ function vitestRun(root, list, forks) {
   const reporter = join(dir, "reporter.mjs");
   try {
     copyFileSync(join(HERE, "early-tests", "reporter.mjs"), reporter);
-    spawnSync(
+    const r = spawnSync(
       process.execPath,
       [
         join(root, "node_modules", "vitest", "vitest.mjs"),
@@ -137,48 +179,72 @@ function vitestRun(root, list, forks) {
         ...list,
       ],
       {
-        cwd: root,
+        // Its long name: the reporter gives each file relative to it (Windows' temp folder has a short one too).
+        cwd: realpathSync.native(root),
         stdio: ["ignore", 2, 2],
         timeout: RUN_MS,
         env: { ...process.env, EARLY_TESTS_OUT: out, FC_SCALE: "0.25" },
       },
     );
-    return existsSync(out) ? JSON.parse(readFileSync(out, "utf8")) : null;
+    return verdictOf(existsSync(out) ? JSON.parse(readFileSync(out, "utf8")) : null, list, r.status);
+  } catch (e) {
+    return { why: `the run's result cannot be read: ${e.message}` };
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    } catch {} // a folder still in use is the system's to clear, and says nothing about the guards
   }
 }
 
 /**
- * Run `list` (default: every read-only guard) at `root`: `{ ran, failures, unloaded }`, or `{ ran: 0, why }` when
- * there is nothing to run or no result. A failure is `{ file, test, message, diff }`. A file that failed is run
- * once more alone, so a timeout on a busy machine is no verdict; one that could not load (a package the installed
- * `node_modules` lack) is listed apart, for CI to judge.
+ * Run `list` (default: every read-only guard) at `root`: `{ ran, failures, unloaded }`, and `why` when `ran` is 0.
+ * `ran` counts the files that gave a verdict. A failure is `{ file, test, message, diff }`. A file that failed is
+ * run once more alone, so a timeout on a busy machine is no verdict; one that could not load (a package the
+ * installed `node_modules` lack) is listed apart, for CI to judge.
  */
 export function runGuards(root, list, run = vitestRun) {
+  const none = (why) => ({ ran: 0, failures: [], unloaded: [], why });
   const guards = list ?? readOnlyGuards(root, trackedFiles(root)).map((g) => g.file);
-  if (guards.length === 0) return { ran: 0, failures: [], unloaded: [], why: "this tree has none" };
+  if (guards.length === 0) return none("this tree has none");
   if (!existsSync(join(root, "node_modules", "vitest", "vitest.mjs")) && run === vitestRun)
-    return { ran: 0, failures: [], unloaded: [], why: "vitest is not installed" };
+    return none("vitest is not installed");
   const first = run(root, guards, 3);
-  if (first === null) return { ran: 0, failures: [], unloaded: [], why: "vitest gave no result" };
-  if (first.failures.length === 0) return { ran: guards.length, ...first };
-  const again = run(root, [...new Set(first.failures.map((f) => f.file))], 1);
-  if (again === null) return { ran: guards.length, ...first };
-  return { ran: guards.length, failures: again.failures, unloaded: [...first.unloaded, ...again.unloaded] };
+  if (first.why !== undefined) return none(first.why);
+  let { failures, unloaded } = first;
+  if (failures.length > 0) {
+    const again = run(root, [...new Set(failures.map((f) => f.file))], 1);
+    // A second run that gives no verdict takes nothing back.
+    if (again.why === undefined) {
+      failures = again.failures;
+      unloaded = [...unloaded, ...again.unloaded];
+      if (failures.length === 0 && first.doubt !== undefined) return none(first.doubt);
+    }
+  }
+  const ran = guards.length - new Set(unloaded.map((u) => u.file)).size;
+  return { ran, failures, unloaded, ...(ran === 0 ? { why: "none could load" } : {}) };
 }
 
 // ---- what a failure points at, and whose it is --------------------------------------------------
 
 const PATH_LINE = /((?:[\w@.-]+\/)*[\w@-][\w@.-]*\.[a-z]{2,5}):(\d+)\b/g;
 
+/**
+ * What one report holds at most. The text comes from PRs nobody has reviewed: a line is cut before a pattern reads
+ * it (`PATH_LINE` is quadratic on a long word), and every hit costs a `git blame`.
+ */
+export const MAX_LINE_CHARS = 2_000;
+export const MAX_HITS = 100;
+export const MAX_FAILURES = 20;
+
 /** The received side of a failure: the diff's `+` lines, or its message when it has no diff. */
 export const receivedLines = ({ diff, message }) => {
   const plus = String(diff ?? "")
     .split("\n")
     .filter((l) => l.startsWith("+") && l !== "+ Received")
-    .map((l) => l.slice(1).trim());
-  return plus.length > 0 ? plus : String(message ?? "").split("\n");
+    .map((l) => l.slice(1));
+  const lines = plus.length > 0 ? plus : String(message ?? "").split("\n");
+  // A line of brackets alone is the list's own, not an entry of it.
+  return lines.map((l) => l.slice(0, MAX_LINE_CHARS).trim()).filter((l) => !/^[[\]{},]*$/.test(l));
 };
 
 /** A path as a guard prints it (`analyze/x.ts`, scanned from `src/`) as a tracked one, or undefined. */
@@ -199,65 +265,84 @@ export function filesNamed(source, files) {
 }
 
 /**
- * Every place a failure points at, `[{ path, line, text }]`: each `file:line` it prints; when it prints none, the
- * lines of the files the guard names that hold a string of its received side (a step's or a job's name).
- * `read(path)` gives a tracked file's text.
+ * What a failure says, `{ hits, more }`: every line of its received side as `{ text, path?, line? }`, one per
+ * `file:line` it holds, else the tracked file it names, else the text alone. When none has a line number, the lines
+ * of the files the guard names that hold a string of it (a step's or a job's name) follow. `more` counts what
+ * `MAX_HITS` left out. `read(path)` gives a tracked file's text.
  */
 export function hitsOf(failure, files, read) {
   const received = receivedLines(failure);
-  const out = [];
-  const add = (path, line, text) => {
-    if (!out.some((h) => h.path === path && h.line === line && h.text === text)) out.push({ path, line, text });
+  const hits = [];
+  let more = 0;
+  const add = (h) => {
+    if (hits.some((o) => o.path === h.path && o.line === h.line && o.text === h.text)) return;
+    if (hits.length < MAX_HITS) hits.push(h);
+    else more++;
   };
-  for (const text of received) {
-    for (const m of text.matchAll(PATH_LINE)) {
-      const path = trackedPath(m[1], files);
-      if (path !== undefined)
-        add(
-          path,
-          Number(m[2]),
-          text
-            .replace(/^"|",?$/g, "")
-            .slice(m.index + m[0].length)
-            .trim(),
-        );
+  const known = new Map();
+  const tracked = (said) => {
+    if (!known.has(said)) known.set(said, trackedPath(said, files));
+    return known.get(said);
+  };
+  for (const raw of received) {
+    if (hits.length >= MAX_HITS) {
+      more++;
+      continue;
     }
+    const text = raw.replace(/^"/, "").replace(/",?$/, "");
+    const before = hits.length;
+    for (const m of text.matchAll(PATH_LINE)) {
+      const path = tracked(m[1]);
+      if (path !== undefined) add({ path, line: Number(m[2]), text: text.slice(m.index + m[0].length).trim() });
+    }
+    if (hits.length > before) continue;
+    const said = text.split(/[\s"'`,()[\]]+/).map((w) => w.replace(/[:;.]+$/, ""));
+    const path = said
+      .filter((w) => /\.[a-z]{2,5}$/.test(w))
+      .map(tracked)
+      .find((p) => p !== undefined);
+    add(path === undefined ? { text } : { path, text });
   }
-  if (out.length > 0) return out;
-  // `"job: Step name": …` names a step: its parts, longest first, are looked up in what the guard reads.
+  if (hits.some((h) => h.line !== undefined)) return { hits, more };
+  // `"job: Step name": …` names a step: its parts are looked up in what the guard reads.
   const needles = new Set();
-  for (const text of received)
+  for (const text of received.slice(0, MAX_HITS))
     for (const m of text.matchAll(/"([^"]+)"/g))
-      for (const part of m[1].split(": ")) if (part.length >= 8) needles.add(part);
+      for (const part of m[1].split(": ")) if (part.length >= 8 && needles.size < MAX_HITS) needles.add(part);
   const lines = filesNamed(read(failure.file), files).map((path) => [path, read(path).split("\n")]);
   for (const needle of needles)
     for (const [path, texts] of lines)
       texts.forEach((l, i) => {
-        if (l.includes(`name: ${needle}`)) add(path, i + 1, needle);
+        if (l.includes(`name: ${needle}`)) add({ path, line: i + 1, text: needle });
       });
-  return out;
+  return { hits, more };
 }
 
 /**
- * Who brought a line or a file, for `git(...args)` at a merged tip: the first of `members` (`{ number, pinned }`)
- * that holds its commit, `main` for one the base holds, or `the merge itself`.
+ * Who brought a commit, for `git(...args)` at a merged tip: `main` for one the base holds, the member (`{ number,
+ * pinned }`) whose head holds it, or `the merge itself`. A PR stacked on another holds the other's commits too:
+ * of several, it is the one whose head the others contain.
  */
 export function ownerOf(git, commit, { base, members }) {
-  const holds = (tip) => {
+  const holds = (tip, c = commit) => {
     try {
-      git("merge-base", "--is-ancestor", commit, tip);
+      git("merge-base", "--is-ancestor", c, tip);
       return true;
     } catch {
       return false;
     }
   };
   if (holds(base)) return "main";
-  const m = members.find((k) => holds(k.pinned));
-  return m ? `#${m.number}` : "the merge itself";
+  const held = members.filter((k) => holds(k.pinned));
+  const first = held.find((k) => held.every((o) => o === k || holds(o.pinned, k.pinned))) ?? held[0];
+  return first ? `#${first.number}` : "the merge itself";
 }
 
-/** The report of failed guards at the merged tip checked out at `root`, every hit with its owner. */
-export function guardReport(root, failures, { base, members }) {
+/**
+ * Failed guards at the merged tip checked out at `root`, each as `{ lines, mains }`: its report, every hit with its
+ * owner, and whether it is `main`'s alone (the guard and every line it names).
+ */
+export function guardFindings(root, failures, { base, members }) {
   const git = (...args) =>
     execFileSync("git", args, {
       cwd: root,
@@ -265,9 +350,16 @@ export function guardReport(root, failures, { base, members }) {
       maxBuffer: 1 << 28,
       stdio: ["ignore", "pipe", "ignore"],
     }).trim();
+  const memo = (f) => {
+    const seen = new Map();
+    return (key) => {
+      if (!seen.has(key)) seen.set(key, f(key));
+      return seen.get(key);
+    };
+  };
   const files = trackedFiles(root);
-  const read = (f) => readFileSync(join(root, f), "utf8");
-  const owner = (commit) => ownerOf(git, commit, { base, members });
+  const read = memo((f) => readFileSync(join(root, f), "utf8"));
+  const owner = memo((commit) => ownerOf(git, commit, { base, members }));
   const lineOwner = ({ path, line }) => {
     try {
       return owner(
@@ -277,24 +369,47 @@ export function guardReport(root, failures, { base, members }) {
       return "unknown";
     }
   };
-  const fileOwners = (path) => {
+  /** Who changed a file since the base; nobody for one that is `main`'s. */
+  const changers = memo((path) => {
     const commits = git("log", "--no-merges", "--format=%H", `${base}..HEAD`, "--", path).split("\n").filter(Boolean);
     return [...new Set(commits.map(owner))];
-  };
-  const out = [];
-  for (const f of failures) {
-    const guard = fileOwners(f.file);
-    out.push(`${f.file} > ${f.test} (this guard: ${guard.length > 0 ? `changed by ${guard.join(", ")}` : "main's"})`);
-    const hits = hitsOf(f, files, read);
-    for (const h of hits) out.push(`  ${lineOwner(h)}  ${h.path}:${h.line}  ${h.text}`.trimEnd());
-    if (hits.length > 0) continue;
-    for (const l of String(f.message).split("\n").slice(0, 3)) out.push(`  ${l}`);
-    for (const path of filesNamed(read(f.file), files)) {
-      const by = fileOwners(path);
-      if (by.length > 0) out.push(`  it reads ${path}, changed by ${by.join(", ")}`);
+  });
+  return failures.map((f) => {
+    const guard = changers(f.file);
+    const lines = [
+      `${f.file} > ${f.test} (this guard: ${guard.length > 0 ? `changed by ${guard.join(", ")}` : "main's"})`,
+    ];
+    const { hits, more } = hitsOf(f, files, read);
+    const owners = [];
+    for (const { path, line, text } of hits) {
+      if (path === undefined) {
+        lines.push(`  ${text}`);
+        owners.push("unknown");
+        continue;
+      }
+      const by = line === undefined ? changers(path) : [lineOwner({ path, line })];
+      const who = by.length > 0 ? by.join(", ") : "main";
+      owners.push(who);
+      lines.push(`  ${who}  ${path}${line === undefined ? "" : `:${line}`}  ${text}`.trimEnd());
     }
-  }
-  return out;
+    if (more > 0) lines.push(`  … and ${more} more`);
+    if (!hits.some((h) => h.path !== undefined))
+      for (const path of filesNamed(read(f.file), files)) {
+        const by = changers(path);
+        if (by.length > 0) lines.push(`  it reads ${path}, changed by ${by.join(", ")}`);
+      }
+    const mains = guard.length === 0 && more === 0 && owners.length > 0 && owners.every((o) => o === "main");
+    return { lines, mains };
+  });
+}
+
+/** The report of failed guards, as lines; `MAX_FAILURES` of them at most. */
+export function guardReport(root, failures, tip) {
+  const more = failures.length - MAX_FAILURES;
+  return [
+    ...guardFindings(root, failures.slice(0, MAX_FAILURES), tip).flatMap((f) => f.lines),
+    ...(more > 0 ? [`… and ${more} more failed guard tests`] : []),
+  ];
 }
 
 // ---- the command --------------------------------------------------------------------------------

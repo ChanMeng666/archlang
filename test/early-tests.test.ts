@@ -1,23 +1,35 @@
 /** The train-only failures, reported earlier: the Windows pick, the read-only guards, whose line each hit is, a new guard on the open PRs, the long-test hint. */
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import * as early from "../scripts/early-tests.mjs";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import Reporter from "../scripts/early-tests/reporter.mjs";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import * as fresh from "../scripts/new-guards.mjs";
+// @ts-expect-error — a zero-dep .mjs script with no type declarations.
+import { ALWAYS_GUARDS } from "../scripts/gate-select.mjs";
 import { LONG_STRETCH_MS, longestStretch, noteTurn, startStretch, stretchHint } from "./helpers/event-loop.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FILES: string[] = early.trackedFiles(ROOT);
 type Failure = { file: string; test: string; message: string; diff: string };
-type Hit = { path: string; line: number; text: string };
+type Hit = { path?: string; line?: number; text: string };
 
 const temps: string[] = [];
 afterAll(() => {
@@ -82,6 +94,12 @@ describe("the tests an ordinary PR runs on Windows", () => {
     ]);
   });
 
+  it("follows a script the test imports directly, as a generator that calls git", () => {
+    expect(pick(["test/module-map.test.ts"]).picked).toEqual([
+      { file: "test/module-map.test.ts", why: "starts a process via scripts/gen-module-map.ts" },
+    ]);
+  });
+
   it("stays within its seconds, cheapest first, and always runs one", () => {
     const [a, b, c] = ["test/dist-lock.test.ts", "test/merge-train.test.ts", "test/sync-main.test.ts"] as const;
     const secs = { [a]: 400, [b]: 500, [c]: 20 };
@@ -99,6 +117,18 @@ describe("the read-only guards", () => {
     expect(guards).toContain("test/no-argument-spread.test.ts");
     for (const slow of ["test/gate-select.test.ts", "test/merge-train.test.ts", "test/golden.test.ts"])
       expect(guards).not.toContain(slow);
+  });
+
+  it("holds every always-run guard, a package's too, and no untimed test that starts processes", () => {
+    for (const g of ALWAYS_GUARDS as string[]) expect(guards).toContain(g);
+    const r = repo();
+    const text = 'import { execFileSync } from "node:child_process";\nreadFileSync(readdirSync("src")[0]);\n';
+    r.commit({ "test/a.test.ts": text });
+    const pick = (...a: unknown[]) => early.readOnlyGuards(r.dir, early.trackedFiles(r.dir), ...a);
+    expect(pick({})).toEqual([]);
+    expect(pick({ "test/a.test.ts": 2 })).toHaveLength(1);
+    // A push that brings it runs it alone, timed or not.
+    expect(pick({}, { untimed: true })).toHaveLength(1);
   });
 
   it("stays an early check: under a minute and a half of recorded seconds on one worker", () => {
@@ -128,11 +158,66 @@ describe("the read-only guards", () => {
 
   it("says why nothing ran: no guards, or no result", () => {
     expect(early.runGuards(ROOT, [])).toMatchObject({ ran: 0, why: "this tree has none" });
-    expect(early.runGuards(ROOT, ["test/a.test.ts"], () => null)).toMatchObject({
-      ran: 0,
-      why: "vitest gave no result",
-    });
+    const why = "vitest gave no result";
+    expect(early.runGuards(ROOT, ["test/a.test.ts"], () => ({ why }))).toMatchObject({ ran: 0, why });
   });
+
+  it("a file that did not load is not counted as run", () => {
+    const run = () => ({ failures: [], unloaded: [{ file: "test/a.test.ts", message: "m" }] });
+    expect(early.runGuards(ROOT, ["test/a.test.ts", "test/b.test.ts"], run)).toMatchObject({ ran: 1 });
+    expect(early.runGuards(ROOT, ["test/a.test.ts"], run)).toMatchObject({ ran: 0, why: "none could load" });
+  });
+
+  it("a run is a pass only when every file reported and nothing else went wrong", () => {
+    const list = ["test/a.test.ts", "test/b.test.ts"];
+    const clean = { failures: [], unloaded: [], errors: [], seen: list };
+    expect(early.verdictOf(clean, list, 0)).toEqual({ failures: [], unloaded: [] });
+    expect(early.verdictOf(null, list, 1).why).toBe("vitest gave no result");
+    expect(early.verdictOf({ ...clean, seen: [list[0]] }, list, 0).why).toBe("no result for test/b.test.ts");
+    expect(early.verdictOf({ ...clean, errors: ["Worker exited"] }, list, 1).why).toContain("Worker exited");
+    expect(early.verdictOf(clean, list, 1).why).toContain("exited 1");
+    // A failure stands; if the second run takes it back, what else went wrong still counts.
+    const failures = [failure("test/a.test.ts")];
+    const first = early.verdictOf({ ...clean, failures, errors: ["Worker exited"] }, list, 1);
+    expect(first.failures).toEqual(failures);
+    let calls = 0;
+    const run = () => (calls++ === 0 ? first : { failures: [], unloaded: [] });
+    expect(early.runGuards(ROOT, list, run)).toMatchObject({ ran: 0, why: expect.stringContaining("Worker exited") });
+  });
+
+  it("in a real run, a failed beforeAll is a failure and an unhandled error is no pass", () => {
+    const r = repo();
+    symlinkSync(join(ROOT, "node_modules"), join(r.dir, "node_modules"), "junction");
+    const head = 'import { beforeAll, describe, expect, it } from "vitest";\n';
+    // The reporter is loaded from the temp folder, as this repository's own configuration allows.
+    const allow = JSON.stringify([realpathSync.native(tmpdir()), realpathSync.native(ROOT)]);
+    writeFileSync(join(r.dir, "vitest.config.mjs"), `export default { server: { fs: { allow: ${allow} } } };\n`);
+    mkdirSync(join(r.dir, "test"));
+    const put = (f: string, text: string) => writeFileSync(join(r.dir, "test", f), head + text);
+    put("ok.test.ts", 'it("ok", () => expect(1).toBe(1));\n');
+    put(
+      "hook.test.ts",
+      'describe("s", () => {\n  beforeAll(() => { throw new Error("scan broke"); });\n  it("t", () => {});\n});\n',
+    );
+    put("file.test.ts", 'beforeAll(() => { throw new Error("top broke"); });\nit("t", () => {});\n');
+    put("stray.test.ts", 'it("t", () => { void Promise.reject(new Error("stray")); });\n');
+    const run = (...files: string[]) =>
+      early.runGuards(
+        r.dir,
+        files.map((f) => `test/${f}`),
+      );
+    try {
+      expect(run("ok.test.ts")).toMatchObject({ ran: 1, failures: [] });
+      const red = run("ok.test.ts", "hook.test.ts", "file.test.ts").failures as Failure[];
+      expect(red.map((f) => `${f.file} ${f.test}: ${f.message}`).sort()).toEqual([
+        "test/file.test.ts (a hook of the file): top broke",
+        "test/hook.test.ts s > (a hook): scan broke",
+      ]);
+      expect(run("stray.test.ts")).toMatchObject({ ran: 0, why: expect.stringContaining("stray") });
+    } finally {
+      unlinkSync(join(r.dir, "node_modules"));
+    }
+  }, 90_000);
 
   it("the reporter keeps every line of a failure's list, and tells a file that did not load apart", () => {
     const dir = mkdtempSync(join(tmpdir(), "early-tests-test-"));
@@ -184,7 +269,7 @@ describe("what a failure points at, and whose it is", () => {
       '+   "a/x.ts:2 Math.max",',
       '+   "scripts/y.mjs:7 z",',
     ].join("\n");
-    const hits: Hit[] = early.hitsOf(
+    const { hits }: { hits: Hit[] } = early.hitsOf(
       { file: "test/g.test.ts", test: "t", message: "m", diff },
       ["src/a/x.ts", "scripts/y.mjs"],
       () => "",
@@ -204,7 +289,51 @@ describe("what a failure points at, and whose it is", () => {
     const diff = '+ Received\n+   "e2e: Build hosted MCP Worker": "env.X",';
     expect(
       early.hitsOf({ file: "test/g.test.ts", test: "t", message: "", diff }, Object.keys(text), (f: string) => text[f]),
-    ).toEqual([{ path: ".github/workflows/ci.yml", line: 4, text: "Build hosted MCP Worker" }]);
+    ).toEqual({
+      hits: [
+        { text: 'e2e: Build hosted MCP Worker": "env.X' },
+        { path: ".github/workflows/ci.yml", line: 4, text: "Build hosted MCP Worker" },
+      ],
+      more: 0,
+    });
+  });
+
+  it("keeps an entry without a line number, with the file it names", () => {
+    const diff = '+ [\n+   "test/x.test.ts: sha256 — use the helper",\n+   "a.ts:2 f",\n+   "no path here",\n+ ]';
+    const failure = { file: "test/g.test.ts", test: "t", message: "m", diff };
+    expect(early.hitsOf(failure, ["test/x.test.ts", "src/a.ts"], () => "")).toEqual({
+      hits: [
+        { path: "test/x.test.ts", text: "test/x.test.ts: sha256 — use the helper" },
+        { path: "src/a.ts", line: 2, text: "f" },
+        { text: "no path here" },
+      ],
+      more: 0,
+    });
+  });
+
+  it("is bounded: a line is cut before it is matched, and the hits are capped and counted", () => {
+    const at = (diff: string) => ({ file: "test/g.test.ts", test: "t", message: "", diff });
+    const long = early.hitsOf(at(`+ ${"w".repeat(200_000)}`), ["src/a.ts"], () => "");
+    expect(long.hits).toHaveLength(1);
+    expect(long.hits[0].text.length).toBeLessThanOrEqual(early.MAX_LINE_CHARS);
+    const many = Array.from({ length: 5_000 }, (_, i) => `+ "a.ts:${i + 1} f",`).join("\n");
+    const capped = early.hitsOf(at(many), ["src/a.ts"], () => "");
+    expect(capped.hits).toHaveLength(early.MAX_HITS);
+    expect(capped.more).toBe(5_000 - early.MAX_HITS);
+  });
+
+  it("of two stacked PRs, names the one that brought the commit, whatever their order", () => {
+    const t = train();
+    // Stacked: #4 was built on #1 and holds its commits; #1's commit is #1's in either order.
+    t.git("checkout", "-q", "-b", "pr4", t.members[0]?.pinned as string);
+    const four = { number: 4, pinned: t.commit({ "src/p4.ts": "x\n" }) };
+    for (const members of [
+      [four, t.members[0]],
+      [t.members[0], four],
+    ]) {
+      expect(early.ownerOf(t.git, t.members[0]?.pinned, { base: t.base, members })).toBe("#1");
+      expect(early.ownerOf(t.git, four.pinned, { base: t.base, members })).toBe("#4");
+    }
   });
 
   /** `main` with one line, then two members that each add a file and one that changes the guard, merged in turn. */
@@ -235,6 +364,18 @@ describe("what a failure points at, and whose it is", () => {
       "  #2  src/p2.ts:2  b",
       "  main  src/m.ts:1  c",
     ]);
+  });
+
+  it("names the member of an entry that has a path and no line, and tells a failure that is main's alone", () => {
+    const t = train();
+    const at = (diff: string, file = "test/g.test.ts") => ({ file, test: "scan", message: "m", diff });
+    const entry = at('+ "src/p1.ts: sha256 — use the helper"');
+    expect(early.guardReport(t.dir, [entry], t)[1]).toBe("  #1  src/p1.ts  src/p1.ts: sha256 — use the helper");
+    const mains = (f: unknown) => early.guardFindings(t.dir, [f], t)[0].mains;
+    expect(mains(at('+ "m.ts:1 c"', "src/m.ts"))).toBe(true);
+    // Changed guard, a member's line, or nothing to go by: not main's alone.
+    for (const f of [at('+ "m.ts:1 c"'), at('+ "p1.ts:2 a"', "src/m.ts"), at("", "src/m.ts")])
+      expect(mains(f)).toBe(false);
   });
 
   it("without a line to name, gives the message and who changed what the guard reads", () => {
@@ -320,28 +461,83 @@ describe("a guard new to main, on the open PRs", () => {
     expect(fresh.scannable(all, "o/r").map((p: { number: number }) => p.number)).toEqual([1]);
   });
 
-  const results = (rows: unknown[]) => ({ sha: "s", guards: ["test/g.test.ts"], rows });
+  it("a guard that did not load gave no verdict on a PR", () => {
+    const r = repo();
+    const sha = r.commit({ "src/a.ts": "a\n" });
+    const run = () => ({ ran: 1, failures: [], unloaded: [{ file: "test/g.test.ts", message: "m" }] });
+    const [row] = fresh.scan(r.dir, { sha, guards: ["test/g.test.ts"], prs: [{ number: 7, sha }], run });
+    expect(row).toEqual({ number: 7, head: sha, error: "could not judge: test/g.test.ts did not load" });
+  });
+
+  const S = "a".repeat(40);
+  const H = "b".repeat(40);
+  const results = (rows: unknown[]) => ({ sha: S, guards: ["test/g.test.ts"], rows });
+
+  const mine = (id: number, guards: string[]) => ({
+    id,
+    user: { type: "Bot" },
+    body: fresh.commentBody({ number: 1, head: H, conflicts: [], report: ["x"] }, { sha: S, guards }),
+  });
+  const quoted = { id: 4, user: { type: "User" }, body: `${fresh.MARKER}\nquoted` };
+  const writes = (calls: string[]) => calls.filter((c) => !c.startsWith("GET"));
+  /** The REST calls over each PR's comments; `prs` overrides what a PR reads as (null: refused). */
+  const github = (comments: Record<number, unknown[]>, prs: Record<number, object | null> = {}) => {
+    const calls: string[] = [];
+    const bodies: string[] = [];
+    const api = async (method: string, path: string, body?: { body: string }) => {
+      calls.push(`${method} ${path}`);
+      if (body) bodies.push(body.body);
+      const pr = /\/pulls\/(\d+)$/.exec(path)?.[1];
+      if (pr === undefined) return comments[Number(/\/issues\/(\d+)\//.exec(path)?.[1])] ?? [];
+      if (prs[Number(pr)] === null) throw new Error("HTTP 403");
+      return { state: "open", head: { sha: H }, ...prs[Number(pr)] };
+    };
+    return { calls, bodies, api };
+  };
 
   it("comments only on a PR with a hit, edits its own comment, and leaves a person's alone", async () => {
-    const calls: string[] = [];
-    const mine = { id: 5, user: { type: "Bot" }, body: `${fresh.MARKER}\nold` };
-    const quoted = { id: 4, user: { type: "User" }, body: `${fresh.MARKER}\nquoted` };
-    const api = async (method: string, path: string) => {
-      calls.push(`${method} ${path}`);
-      return path.includes("/issues/7/") ? [quoted, mine] : [quoted];
-    };
+    const { calls, api } = github({ 7: [quoted, mine(5, ["test/other.test.ts"])], 8: [quoted] });
     const rows = [
-      { number: 7, head: "h", report: ["x"] },
-      { number: 8, head: "h", report: ["x"] },
-      { number: 9, head: "h", report: [] },
-      { number: 10, head: "h", error: "e" },
-      { number: "11/../1", head: "h", report: ["x"] },
+      { number: 7, head: H, report: ["x"] },
+      { number: 8, head: H, report: ["x"] },
+      { number: 9, head: H, report: [] },
+      { number: 10, head: H, error: "e" },
+      { number: "11/../1", head: H, report: ["x"] },
     ];
-    expect(await fresh.post(api, "o/r", results(rows))).toEqual([7, 8]);
-    expect(calls.filter((c) => !c.startsWith("GET"))).toEqual([
-      "PATCH /repos/o/r/issues/comments/5",
-      "POST /repos/o/r/issues/8/comments",
-    ]);
+    expect(await fresh.post(api, "o/r", results(rows))).toEqual({ done: [7, 8], failed: [] });
+    expect(writes(calls)).toEqual(["PATCH /repos/o/r/issues/comments/5", "POST /repos/o/r/issues/8/comments"]);
+  });
+
+  it("a PR whose named guards pass again gets its comment edited; one named guard not run again leaves it", async () => {
+    const { calls, api, bodies } = github({
+      7: [mine(5, ["test/g.test.ts"])],
+      8: [mine(6, ["test/g.test.ts", "test/other.test.ts"])],
+    });
+    const rows = [7, 8].map((number) => ({ number, head: H, report: [] }));
+    expect((await fresh.post(api, "o/r", results(rows))).done).toEqual([7]);
+    expect(writes(calls)).toEqual(["PATCH /repos/o/r/issues/comments/5"]);
+    expect(bodies[0]).toContain("pass on this PR");
+  });
+
+  it("checks what the scan hands over: names, commits, and that the PR is open at the judged head", async () => {
+    const { calls, api } = github({ 8: [] }, { 7: { state: "closed" }, 9: { head: { sha: S } } });
+    const row = (number: number, more = {}) => ({ number, head: H, report: ["x"], ...more });
+    const bad = [row(7), row(9), row(8, { head: "h` @x" }), row(8, { conflicts: Array(5000).fill("`x\n@a") })];
+    expect(await fresh.post(api, "o/r", results(bad))).toEqual({ done: [8], failed: [] });
+    expect(writes(calls)).toHaveLength(1);
+    for (const wrong of [{ sha: "s" }, { guards: ["test/x` @a"] }, { guards: "test/g.test.ts" }])
+      await expect(fresh.post(api, "o/r", { ...results([row(8)]), ...wrong })).rejects.toThrow(/name no commit/);
+  });
+
+  it("one refused comment drops no later one", async () => {
+    const { api } = github({ 8: [] }, { 7: null });
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    const rows = [7, 8].map((number) => ({ number, head: H, report: ["x"] }));
+    try {
+      expect(await fresh.post(api, "o/r", results(rows))).toEqual({ done: [8], failed: [7] });
+    } finally {
+      said.mockRestore();
+    }
   });
 
   it("a report cannot leave its code block, and is capped", () => {
@@ -363,7 +559,34 @@ describe("a guard new to main, on the open PRs", () => {
     expect(scan).toContain("persist-credentials: false");
     expect(comment).toContain("pull-requests: write");
     expect(comment).toContain("new-guards.mjs post");
+    // Unpacked over the checkout, the first job's files could replace the script that holds the token.
+    expect(comment).toMatch(/name: new-guards\n +path: \$\{\{ runner\.temp \}\}\/new-guards\n/);
+    expect(comment).toContain('post "$RUNNER_TEMP/new-guards/new-guards.json"');
     expect(comment).not.toMatch(/npm ci|vitest|new-guards\.mjs scan|contents: write/);
+  });
+});
+
+describe("the hint, where it runs: the hooks of test/setup/yield-between-tests.ts", () => {
+  const said: string[] = [];
+  const spies = (["warn", "log"] as const).map((k) =>
+    vi.spyOn(console, k).mockImplementation((...a: unknown[]) => void said.push(`${k} ${a.join(" ")}`)),
+  );
+  const github = process.env.GITHUB_ACTIONS;
+  afterAll(() => {
+    for (const s of spies) s.mockRestore();
+    if (github === undefined) delete process.env.GITHUB_ACTIONS;
+    else process.env.GITHUB_ACTIONS = github;
+  });
+
+  it("holds the loop", () => {
+    process.env.GITHUB_ACTIONS = "true";
+    startStretch(-1e9); // long before this process began
+  });
+
+  it("warned after that test, on the run's page too, and not after this quick one", () => {
+    expect(said).toHaveLength(2);
+    expect(said[0]).toMatch(/^warn test\/early-tests\.test\.ts > .*holds the loop.*\d\.\d s/);
+    expect(said[1]).toMatch(/^log ::warning file=test\/early-tests\.test\.ts,title=Long synchronous test::/);
   });
 });
 

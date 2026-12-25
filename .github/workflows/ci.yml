@@ -261,8 +261,10 @@ jobs:
           fi
 
       # The changed tests to run on Windows now (header): only for a PR that changes a test and runs no
-      # Windows shard. A failed pick is a warning, as the train's shards still run every file.
+      # Windows shard. Neither step can fail `changes`: without a pick, the train's shards still run every file.
       - name: Check out the changed tests
+        id: early-tree
+        continue-on-error: true
         if: github.event_name == 'pull_request' && steps.filter.outputs.tests == 'true' && steps.verdict.outputs.full_leg != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -271,7 +273,7 @@ jobs:
 
       - name: Which changed tests behave differently on Windows?
         id: early
-        if: github.event_name == 'pull_request' && steps.filter.outputs.tests == 'true' && steps.verdict.outputs.full_leg != 'true'
+        if: github.event_name == 'pull_request' && steps.filter.outputs.tests == 'true' && steps.verdict.outputs.full_leg != 'true' && steps.early-tree.outcome == 'success'
         run: node scripts/early-tests.mjs windows --base HEAD^1 || echo "::warning::Could not pick the tests to run on Windows early; the train runs them."
 
   # The Node 18 leg, in seven shards. Its `if` is FULL_LEG (see the header): true on every

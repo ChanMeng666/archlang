@@ -60,10 +60,11 @@
  * merge (to name the member at fault) and again on the tip against the base, on the root changelog, as CI's
  * `changelog` job will, and on each package's own.
  *
- * Then the read-only guards run on the tip ({@link runGuards}, `scripts/early-tests.mjs`: the tests that only read
- * files, under a minute), before anything is pushed. Two members, each green alone, collide there first: a guard one
+ * Then the read-only guards run on the tip ({@link runGuards}, `scripts/early-tests.mjs`: the quick tests that
+ * judge the tree by reading it, about a minute), before anything is pushed. Two members, each green alone, collide there first: a guard one
  * brings refuses what another wrote. A red one stops the build (exit 2), listing every line hit with the member that
- * wrote it, so the next train goes without that member. Guards that cannot run are logged and never stop a train:
+ * wrote it, so the next train goes without that member (with `--fixes-red-main`, a failure that is all
+ * `main`'s is only logged). Guards that cannot run are logged and never stop a train:
  * the train PR's full CI runs every one of them again.
  *
  * The train head is always a fresh commit, never the base or a member's head ({@link headIsFresh}, checked
@@ -108,7 +109,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { guardReport, runGuards } from "./early-tests.mjs";
+import { guardFindings, MAX_FAILURES, runGuards } from "./early-tests.mjs";
 import { FIXES_FLAG, judgeMain, mainRunsPath, redMessage } from "./main-red.mjs";
 import { classify } from "./risk-tier.mjs";
 import {
@@ -1251,15 +1252,37 @@ export function main(argv, opts = {}) {
       if (stale) throw new Stop(2, [`${stale}; nothing was pushed`]);
       // The read-only guards, before the push: the members' code, so without the credentials, as `gen:all`.
       log("the read-only guards, on the train tip");
-      const g = withoutSecrets(() => guards(wt));
-      if (g.failures.length > 0)
-        throw new Stop(2, [
-          `${g.failures.length} read-only guard test(s) fail on the train tip; nothing was pushed:`,
-          ...guardReport(wt, g.failures, { base, members }).map((l) => `  ${l}`),
-          "build again without the member that has the lines, or once it is fixed (main's lines need a fix of their own)",
-        ]);
+      let g;
+      try {
+        g = withoutSecrets(() => guards(wt));
+      } catch (e) {
+        g = { ran: 0, failures: [], unloaded: [], why: e.message };
+      }
+      if (g.failures.length > 0) {
+        let found;
+        try {
+          found = guardFindings(wt, g.failures.slice(0, MAX_FAILURES), { base, members });
+        } catch (e) {
+          log(`could not tell whose lines these are: ${e.message}`);
+          found = g.failures
+            .slice(0, MAX_FAILURES)
+            .map((f) => ({ lines: [`${f.file} > ${f.test}`, `  ${String(f.message).slice(0, 2_000)}`], mains: false }));
+        }
+        const mains = args.fixesRedMain ? found.filter((f) => f.mains) : [];
+        for (const f of mains) log(`red on main already, going on, as ${FIXES_FLAG} declares: ${f.lines.join("\n")}`);
+        const rest = found.filter((f) => !mains.includes(f));
+        const more = Math.max(0, g.failures.length - MAX_FAILURES);
+        if (rest.length + more > 0)
+          throw new Stop(2, [
+            `${rest.length + more} read-only guard test(s) fail on the train tip; nothing was pushed:`,
+            ...rest.flatMap((f) => f.lines).map((l) => `  ${l}`),
+            ...(more > 0 ? [`  … and ${more} more, not read`] : []),
+            "build again without the member that has the lines, or once it is fixed (main's lines need a fix of their own)",
+          ]);
+      }
       for (const u of g.unloaded) log(`guard ${u.file} could not load here (${u.message}); CI judges it`);
-      log(g.ran > 0 ? `${g.ran} read-only guards passed` : `no read-only guard ran (${g.why}); CI runs them`);
+      const ok = g.failures.length > 0 ? `ran, red only on ${MAIN}'s own lines` : "passed";
+      log(g.ran > 0 ? `${g.ran} read-only guards ${ok}` : `no read-only guard ran (${g.why}); CI runs them`);
       const law = law3({
         members,
         headTree: t.git("rev-parse", `${head}^{tree}`),

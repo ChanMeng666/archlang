@@ -13,10 +13,12 @@
  *     Those guards run on `sha`, then on each open PR into `main`
  *     from this repository. One already red on `main` is left out: that is `main`'s to fix. Each PR is merged with
  *     `sha` in a temporary worktree; a file that conflicts is taken from `main` and named, not judged. It runs the
- *     PRs' code, so its token only reads and the tests never see it. The results go to `--out` as JSON,
- *     and `hits=true` to $GITHUB_OUTPUT when a PR fails one.
+ *     PRs' code, so its token can only read; it is not in the
+ *     tests' environment, but code there could still find it. The results go to `--out` as JSON,
+ *     and `judged=true` to $GITHUB_OUTPUT when a PR got a verdict.
  *   node scripts/new-guards.mjs post <file>
- *     One comment on each PR with a hit, edited in place by a later run. Runs none of the PRs' code.
+ *     One comment on each PR with a hit, edited in place by a later run, also when the guards it names pass again.
+ *     Runs none of the PRs' code, and trusts nothing the file says that it can check.
  * It reports and decides nothing: no PR is closed and no check is set. Zero dependencies. Exit codes: 0, or 2.
  */
 import { execFileSync } from "node:child_process";
@@ -93,14 +95,15 @@ export function newGuards(root, before, sha) {
     ["diff", "--name-only", "--no-renames", "--diff-filter=AM", "-z", before, sha, "--", "test"],
     { cwd: root, encoding: "utf8" },
   ).split("\0");
-  return readOnlyGuards(root, trackedFiles(root))
+  return readOnlyGuards(root, trackedFiles(root), undefined, { untimed: true })
     .map((g) => g.file)
     .filter((f) => changed.includes(f));
 }
 
 /**
  * Run `guards` on each PR (`[{ number, sha }]`, its commits fetched) merged with `sha`: one row per PR,
- * `{ number, head, conflicts, report }`, `report` empty when every guard passed, or `{ number, head, error }`.
+ * `{ number, head, conflicts, report }`, `report` empty when every guard passed, or `{ number, head, error }` when
+ * they gave no verdict (a guard that could not load is none).
  */
 export function scan(root, { sha, guards, prs, run = runGuards, log = () => {} }) {
   const rows = [];
@@ -119,6 +122,8 @@ export function scan(root, { sha, guards, prs, run = runGuards, log = () => {} }
         const r = run(wt, guards);
         if (r.ran === 0) throw new Error(`the guards did not run: ${r.why}`);
         const report = guardReport(wt, r.failures, { base: sha, members: [{ number: pr.number, pinned: pr.sha }] });
+        if (report.length === 0 && r.unloaded.length > 0)
+          throw new Error(`could not judge: ${r.unloaded.map((u) => `${u.file} did not load`).join(", ")}`);
         rows.push({ ...row, conflicts, report });
       } catch (e) {
         rows.push({ ...row, error: e instanceof Error ? e.message.split("\n")[0] : String(e) });
@@ -135,14 +140,25 @@ export function scan(root, { sha, guards, prs, run = runGuards, log = () => {} }
   return rows;
 }
 
+/** One line of text a PR's code could have written, with nothing that ends a code span or block. */
+const plain = (l, max) =>
+  String(l)
+    .slice(0, max)
+    .replaceAll("`", "'")
+    .replace(/[\r\n]/g, " ");
+
+/** The comment once the guards it named pass. */
+export const passBody = ({ head }, { sha, guards }) =>
+  [
+    MARKER,
+    "**These guards pass on this PR merged with `main` now.** An earlier version of this comment listed what failed.",
+    "",
+    `Guards: ${guards.map((g) => `\`${g}\``).join(", ")}. Head \`${head}\`, \`main\` at \`${sha}\`.`,
+  ].join("\n");
+
 /** The comment for one PR. The report is text a PR's own code could have written: fenced, and capped. */
 export function commentBody({ number, head, conflicts, report }, { sha, guards }) {
-  const lines = report.map((l) =>
-    String(l)
-      .replaceAll("`", "'")
-      .replace(/[\r\n]/g, " ")
-      .slice(0, 300),
-  );
+  const lines = report.map((l) => plain(l, 300));
   const more = lines.length - MAX_LINES;
   return [
     MARKER,
@@ -155,31 +171,59 @@ export function commentBody({ number, head, conflicts, report }, { sha, guards }
     ...(more > 0 ? [`… and ${more} more lines`] : []),
     "```",
     ...(conflicts.length > 0
-      ? [
-          "",
-          `Not judged, as they conflict with \`main\`: ${conflicts.map((c) => `\`${c.replaceAll("`", "'")}\``).join(", ")}.`,
-        ]
+      ? ["", `Not judged, as they conflict with \`main\`: ${conflicts.map((c) => `\`${plain(c, 200)}\``).join(", ")}.`]
       : []),
   ].join("\n");
 }
 
-/** Post the comments of a scan's results: `api(method, path, body?)` is one REST call. Returns the PRs commented. */
+const SHA = /^[0-9a-f]{40}$/;
+const GUARD = /^(?:packages\/[\w-]+\/)?test\/[\w./-]+$/;
+/** The `Guards:` line of a comment, as the names it holds. */
+const guardsIn = (body) =>
+  [...(/^Guards: (.*?)\. Head /m.exec(body)?.[1] ?? "").matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+
+/**
+ * Post a scan's results: `api(method, path, body?)` is one REST call. A PR with a hit gets the comment; one that
+ * passes gets its old comment edited, if every guard that comment names was run again. The file comes from a job
+ * that ran the PRs' code, so each field is checked, and the PR must be open at the head that was judged. One PR
+ * that cannot be told stops no other. Returns `{ done, failed }`, PR numbers.
+ */
 export async function post(api, repo, results) {
+  const { sha, guards } = results;
+  if (!SHA.test(sha) || !Array.isArray(guards) || !guards.every((g) => typeof g === "string" && GUARD.test(g)))
+    throw new Error("the results name no commit or no guard");
   const done = [];
-  for (const row of results.rows ?? []) {
-    if (!Number.isInteger(row.number) || !Array.isArray(row.report) || row.report.length === 0) continue;
-    const body = commentBody({ conflicts: [], ...row }, results);
-    let mine;
-    for (let page = 1; mine === undefined; page++) {
-      const some = await api("GET", `/repos/${repo}/issues/${row.number}/comments?per_page=100&page=${page}`);
-      mine = some.find((c) => c.user?.type === "Bot" && String(c.body).startsWith(MARKER));
-      if (some.length < 100) break;
+  const failed = [];
+  for (const row of (results.rows ?? []).slice(0, 100)) {
+    const { number, head, report } = row ?? {};
+    if (!Number.isInteger(number) || !SHA.test(head) || !Array.isArray(report)) continue;
+    const conflicts = (Array.isArray(row.conflicts) ? row.conflicts : []).slice(0, 20).map((c) => plain(c, 200));
+    try {
+      const pr = await api("GET", `/repos/${repo}/pulls/${number}`);
+      if (pr.state !== "open" || pr.head?.sha !== head) continue;
+      let mine;
+      for (let page = 1; mine === undefined; page++) {
+        const some = await api("GET", `/repos/${repo}/issues/${number}/comments?per_page=100&page=${page}`);
+        mine = some.find((c) => c.user?.type === "Bot" && String(c.body).startsWith(MARKER));
+        if (some.length < 100) break;
+      }
+      let body;
+      if (report.length > 0) body = commentBody({ number, head, conflicts, report }, { sha, guards });
+      else {
+        const named = mine ? guardsIn(String(mine.body)) : [];
+        if (named.length === 0 || !named.every((g) => guards.includes(g))) continue;
+        body = passBody({ head }, { sha, guards: named });
+      }
+      if (mine?.body === body) continue;
+      if (mine) await api("PATCH", `/repos/${repo}/issues/comments/${mine.id}`, { body });
+      else await api("POST", `/repos/${repo}/issues/${number}/comments`, { body });
+      done.push(number);
+    } catch (e) {
+      console.error(`#${number}: ${e instanceof Error ? e.message : e}`);
+      failed.push(number);
     }
-    if (mine) await api("PATCH", `/repos/${repo}/issues/comments/${mine.id}`, { body });
-    else await api("POST", `/repos/${repo}/issues/${row.number}/comments`, { body });
-    done.push(row.number);
   }
-  return done;
+  return { done, failed };
 }
 
 async function cli(argv, env) {
@@ -216,7 +260,7 @@ async function cli(argv, env) {
       if (prs.length > 0) git("fetch", "-q", "origin", ...prs.map((p) => `refs/pull/${p.number}/head`));
       results.rows = withoutSecrets(() => scan(root, { sha, guards: results.guards, prs, log: console.log }));
     }
-    output(`hits=${results.rows.some((r) => r.report?.length > 0)}`);
+    output(`judged=${results.rows.some((r) => Array.isArray(r.report))}`);
     if (opt("--out")) writeFileSync(opt("--out"), JSON.stringify(results));
     return 0;
   }
@@ -236,9 +280,10 @@ async function cli(argv, env) {
       if (!res.ok) throw new Error(`${method} ${path}: HTTP ${res.status}`);
       return res.json();
     };
-    const done = await post(api, repo, JSON.parse(readFileSync(rest[0], "utf8")));
-    console.log(done.length > 0 ? `Commented on ${done.map((n) => `#${n}`).join(", ")}.` : "No hit: nothing to post.");
-    return 0;
+    const { done, failed } = await post(api, repo, JSON.parse(readFileSync(rest[0], "utf8")));
+    console.log(done.length > 0 ? `Commented on ${done.map((n) => `#${n}`).join(", ")}.` : "Nothing to post.");
+    if (failed.length > 0) console.error(`Could not comment on ${failed.map((n) => `#${n}`).join(", ")}.`);
+    return failed.length > 0 ? 2 : 0;
   }
   console.error(
     "usage: node scripts/new-guards.mjs list|scan --before <sha> [--sha <sha>] [--out <file>] | post <file>",
