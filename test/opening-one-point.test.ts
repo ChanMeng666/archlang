@@ -190,9 +190,10 @@ describe("past a bend of its wall (RM9.520 review)", () => {
 });
 
 describe("the side a door swings to (RM9.520 review)", () => {
+  // The wall runs so that the room is on its `out` side: a side that could not be read falls back to `in`.
   const house = (y: number, rest: string): string => `plan "H" {
   units mm
-  wall id=w exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }
+  wall id=w exterior thickness 200 { (0,0) (0,4000) (5000,4000) (5000,0) close }
   room id=r at (0,0) size 5000x4000 label "Hall" uses hall
   door ${rest.startsWith("garage") ? "garage " : ""}id=n at (2500,${y}) width 900 ${rest.replace("garage", "")}
 }`;
@@ -202,7 +203,8 @@ describe("the side a door swings to (RM9.520 review)", () => {
         const [off, on] = [house(y, rest), house(0, rest)];
         expect(codes(off), `${rest} ${y}`).toEqual(codes(on));
         expect(codes(on)).not.toContain("E_SWING_SIDE");
-        expect((n(off) as RDoor).swing, `${rest} ${y}`).toBe((n(on) as RDoor).swing);
+        const side = rest === "swing outward" ? "in" : "out";
+        expect([(n(off) as RDoor).swing, (n(on) as RDoor).swing], `${rest} ${y}`).toEqual([side, side]);
       }
     // Past the wall's reach it stands where it was written, and that is where its side is read.
     expect(codes(house(301, "swing inward"))).toEqual(expect.arrayContaining(["W_DOOR_OFF_WALL", "E_SWING_SIDE"]));
@@ -226,6 +228,28 @@ describe("off a curved wall (RM9.520 review)", () => {
     const src = curved("door id=n at (3000,6600) width 1000");
     // The leaf hangs on a jamb of that symbol, not on one of the wall's.
     expect(doorLeaves(n(src) as RDoor)[0]!.hinge.y).toBeCloseTo(6600, 6);
+  });
+});
+
+describe("past the end of a curved wall (RM9.520 review)", () => {
+  // Within 300 mm of the arc's circle, 500 mm from the arc itself.
+  const plan = (kind: string, x = (v: number): number => v, turn = "cw"): string => `plan "E" {
+  units mm
+  wall id=w partition thickness 200 { (${x(6000)},4000) arc (${x(0)},4000) radius 3000 ${turn} }
+  ${kind} id=n at (${x(5700)},3600) width 1000
+}`;
+  it("the symbol is drawn at the written point, and the wall stays whole", () => {
+    const layers = { door: "doors", window: "windows", opening: "openings" };
+    for (const kind of KINDS) {
+      for (const [src, x] of [
+        [plan(kind), 5700],
+        [plan(kind, (v) => 6000 - v, "ccw"), 300],
+      ] as const) {
+        expect(codes(src), kind).toContain(`W_${kind.toUpperCase()}_OFF_WALL`);
+        near(symbolAt(src, layers[kind]), { x, y: 3600 });
+        expect(loops(src), kind).toBe(1);
+      }
+    }
   });
 });
 

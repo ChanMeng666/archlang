@@ -101,7 +101,7 @@ export const ROOMS_ENTRIES = defineEntries({
   ),
   W_ROOM_DISCONNECTED: w(
     "Room has no door — it can't be entered.",
-    "No door or opening leads into the room, so there is no way into it: none stands on its walls, or the only one there is a door on a stair landing above it, which leads to the stair, or one whose point lies farther than the tolerance (200 mm) from the room, as at the far face of a thick wall: a hint names it and says where it would join the two rooms.",
+    "No door or opening leads into the room, so there is no way into it: none stands on its walls, or the only one there is a door on a stair landing above it, which leads to the stair, or one in a thick wall while the room is drawn farther than the tolerance (200 mm) from that wall's centreline: a hint names it and says to draw both rooms nearer.",
     "Add a `door` on one of the room's walls.",
     "room id=r at (0,0) size 3000x3000   # lint: no door on its perimeter",
     "wall id=w exterior thickness 200 { (0,0) (3000,0) (3000,3000) (0,3000) close }\nroom id=r at (0,0) size 3000x3000\ndoor on w at 1500 width 900   # fixed: a door on its perimeter",

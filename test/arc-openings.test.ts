@@ -507,10 +507,11 @@ suite("ARC1b moves a symmetry fact's numbers, never its group, axis or elements 
 
 suite("Ruling B: the thickness figures read the tangent leaves too (review round 1 of #1027)", () => {
   // A room overrunning a shell with a bay, `dims auto all`, a door on the bay. The thickness figure
-  // "250" is re-stationed off every door's swing; read off the cut's leaves it moved from x 1283.85
-  // to 1291.25 (13 of 4,032 such variants moved, by up to 40 mm). The north window gives the north
-  // facade an openings chain, so the figure stays on the floor side of the north wall, where the
-  // swing can move it (card SR7.38 writes a figure outside a wall whose facade carries no chain; the
+  // "250" is re-stationed off every door's swing. With the door's point beside the arc (before RM9.520)
+  // reading the cut's leaves moved it from x 1283.85 to 1291.25 (13 of 4,032 such variants moved, by up
+  // to 40 mm). On the arc the door at 9200 reaches it by neither reading; the one at 9350, below,
+  // does by both. The north window gives the north facade an openings chain, so the figure stays on
+  // the floor side of the north wall, where the swing can move it (card SR7.38 writes a figure outside a wall whose facade carries no chain; the
   // plan without the window would pin that instead). The digest is this plan's SVG on `main`
   // (`d8931dec`), re-taken by RM9.520.
   const CE1 = `plan "ce" {
@@ -539,7 +540,8 @@ suite("Ruling B: the thickness figures read the tangent leaves too (review round
       return n?.prim.t === "text" ? n.prim.at : undefined;
     };
     // RM9.520: with the door on its arc the swing at 9200 no longer reaches the figure (it was 1283.85
-    // against 1291.25 without a door), so this one stands where it does.
+    // against 1291.25 without a door), so this one stands where it does. Read off the cut's leaves in
+    // place of the tangent ones, the figure would be at 1272.14, so this value tells those two apart too.
     const withDoor = figure(CE1.replace("door id=d1 on c at 9200", "door id=d1 on c at 9350"))!;
     const without = figure(CE1.replace("  door id=d1 on c at 9200 width 1200 swing in\n", ""))!;
     expect(withDoor.x).toBeCloseTo(1242.08, 2);

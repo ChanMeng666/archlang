@@ -1459,7 +1459,7 @@ door or cased opening also reports `centreline_at`, where it landed: the centre 
 host wall's centreline, in plan millimetres, the point `door at (x,y)` would name. A lint hint
 that moves it quotes the same form, measured from the anchor the author wrote (`from end`, or
 an edge through an end of the run; otherwise from the start). Plan JSON exports it as written
-(`relation: { between | edge, at }`) beside its resolved `x`/`y`, except one placed
+(`relation: { between | edge, at }`) beside the `x`/`y` its statement gives, except one placed
 `at axis <label>`: Plan JSON carries no axes, so that one is exported by its `x`/`y` alone. (The opening an
 `open between` clause derives keeps `placement: "absolute"`, so its hand-placed twin stays
 byte-identical.)

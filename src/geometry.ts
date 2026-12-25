@@ -202,12 +202,16 @@ export function doorSwing(d: DoorLike): DoorSwing | null {
 }
 
 /**
- * Is `at` too far off a curved wall for the wall to be cut there ({@link onWallReach}, `openingCut`'s own
- * limit)? Such an opening is reported off its wall, and is drawn along the tangent at its own point.
+ * Is `at` too far off a curved wall, past an end of it too, for the wall to be cut there ({@link onWallReach},
+ * `openingCut`'s own limit)? Such an opening is reported off its wall, and is drawn along the tangent at its own
+ * point. Not one on the arc's circle: that is where an opening put on the wall's line stands, and drawn along
+ * the circle it stays at its point.
  */
-export const offCurve = (seg: { thickness: number; arc?: Arc }, at: Point): boolean =>
-  !!seg.arc &&
-  Math.abs(Math.hypot(at.x - seg.arc.center.x, at.y - seg.arc.center.y) - seg.arc.r) > onWallReach(seg.thickness);
+export function offCurve(seg: { thickness: number; arc?: Arc }, at: Point): boolean {
+  const { arc } = seg;
+  if (!arc || distPointToArc(at, arc) <= onWallReach(seg.thickness)) return false;
+  return Math.abs(Math.hypot(at.x - arc.center.x, at.y - arc.center.y) - arc.r) > 0.01;
+}
 
 /**
  * The two jambs of an opening `width` wide centred at `at` on a CURVED host, on the wall's
