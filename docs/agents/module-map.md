@@ -599,6 +599,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `shared.ts` | The leaf helpers the per-kind summary builders share: {@link r2} and {@link r3} (round to 2 and 3 decimals) and {@link instanceOf} (the spreadable instance stamp). Moved verbatim from `src/describe.ts`. | none |
 | `types.ts` | The shapes `describe()` returns: {@link SceneSummary}, the one storey's {@link LevelSummary}, and every row and fact block they are built from (moved verbatim from `src/describe.ts`, which re-exports each one, so the public types are… | none |
 | `verticals.ts` | The vertical facts of `describe()`: what only a block stair reports (its flights, landings and turn) and the building-level vertical report of a multi-storey plan (moved verbatim from `src/describe.ts`). | none |
+| `walls.ts` | `describe --facts walls` ({@link WallFact}): every wall as drawn, one row a wall, with its centreline, thickness and category, and on a wall `walls from rooms` derived, the derivation it came from. | none |
 
 ## `src/elements/`
 
@@ -812,6 +813,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `arc-json.ts` | A solved arc as the `.arch` clause that re-solves it ({@link WallArcJson}): the one mapping Plan JSON's wall points and `describe --facts walls` share. Moved verbatim from `src/plan-json/to-json.ts`. | none |
 | `ast-json.ts` | `astToJson` — a faithful, span-bearing projection of a parsed AST for `arch ast --json`, with no expansion (moved verbatim from `src/plan-json.ts`, which re-exports every name it exported). | none |
 | `check-graph.ts` | `checkGraph` (T3b) — compare an intended adjacency dict to a compiled plan's interior-door connectivity (moved verbatim from `src/plan-json.ts`, which re-exports every name it exported). | none |
 | `emit.ts` | Canonical `.arch` emission from validated Plan JSON, and the two entry points built on it, `planJsonToArch` and `planFromJson` (validate, emit, run the real parser) (moved verbatim from `src/plan-json.ts`, which re-exports every name it… | none |

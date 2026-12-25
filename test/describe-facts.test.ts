@@ -1,7 +1,7 @@
 /**
  * The `facts` gate of `describe()` — the byte-identity law for the opt-in derived facts.
  *
- * `symmetry`, `syntax`, `depends`, `clearances`, `quantities`, `stairs`, `headroom` and `woflv` are computed ONLY when named in `DescribeOptions.facts`. So, over
+ * `symmetry`, `syntax`, `depends`, `clearances`, `quantities`, `stairs`, `headroom`, `woflv` and `walls` are computed ONLY when named in `DescribeOptions.facts`. So, over
  * every example (multi-storey ones included, where each storey carries its own copy):
  *
  *  - the default summary never contains any of their keys, anywhere;
@@ -28,10 +28,20 @@ function strip(s: SceneSummary): unknown {
   return top;
 }
 
-const hasFactKey = (json: string): boolean => FACT_KEYS.some((k) => json.includes(`"${k}":`));
+/**
+ * Does the summary carry an opt-in fact? A fact's key stands at the top level and on each storey, so
+ * those are read as keys. Every fact but `walls` is also searched for at any depth, as before `walls`
+ * existed; `walls` cannot be, because the default summary has blocks with a `walls` key of their own
+ * (`heights.walls`, `freedom.walls`, `wall_status.walls`).
+ */
+const hasFactKey = (s: SceneSummary): boolean => {
+  const own = (o: object): boolean => FACT_KEYS.some((k) => k in o);
+  const json = JSON.stringify(s);
+  return own(s) || (s.levels ?? []).some(own) || FACT_KEYS.some((k) => k !== "walls" && json.includes(`"${k}":`));
+};
 
 suite("describe facts gate — the default is byte-identical", () => {
-  it("DESCRIBE_FACTS names exactly the eight opt-in facts", () => {
+  it("DESCRIBE_FACTS names exactly the nine opt-in facts", () => {
     expect([...DESCRIBE_FACTS]).toEqual([
       "symmetry",
       "syntax",
@@ -41,6 +51,7 @@ suite("describe facts gate — the default is byte-identical", () => {
       "stairs",
       "headroom",
       "woflv",
+      "walls",
     ]);
   });
 
@@ -48,8 +59,9 @@ suite("describe facts gate — the default is byte-identical", () => {
     "%s",
     (rel) => {
       const src = EXAMPLE_FILES[rel]!;
-      const plain = JSON.stringify(describe(src, { world: EXAMPLES_WORLD }));
-      expect(hasFactKey(plain), "the default summary carries no opt-in fact").toBe(false);
+      const plainSummary = describe(src, { world: EXAMPLES_WORLD });
+      const plain = JSON.stringify(plainSummary);
+      expect(hasFactKey(plainSummary), "the default summary carries no opt-in fact").toBe(false);
       expect(JSON.stringify(describe(src, { world: EXAMPLES_WORLD, facts: [] }))).toBe(plain);
 
       const withFacts = describe(src, { world: EXAMPLES_WORLD, facts: DESCRIBE_FACTS });
@@ -63,6 +75,7 @@ suite("describe facts gate — the default is byte-identical", () => {
         expect(withFacts.stairs, "requested → present").toBeDefined();
         expect(withFacts.headroom, "requested → present").toBeDefined();
         expect(withFacts.woflv, "requested → present").toBeDefined();
+        expect(withFacts.walls, "requested → present").toBeDefined();
         for (const l of withFacts.levels ?? []) {
           expect(l.symmetry, `level ${l.level} carries its own symmetry`).toBeDefined();
           expect(l.syntax, `level ${l.level} carries its own syntax`).toBeDefined();
@@ -72,6 +85,7 @@ suite("describe facts gate — the default is byte-identical", () => {
           expect(l.stairs, `level ${l.level} carries its own stairs`).toBeDefined();
           expect(l.headroom, `level ${l.level} carries its own headroom`).toBeDefined();
           expect(l.woflv, `level ${l.level} carries its own woflv`).toBeDefined();
+          expect(l.walls, `level ${l.level} carries its own walls`).toBeDefined();
         }
       }
       // Deterministic: a second request reports the same bytes.

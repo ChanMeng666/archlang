@@ -118,6 +118,7 @@ import { type D4, fromSpelling, northQuarterTurns } from "./algebra/d4.js";
 import type { clearanceFacts } from "./lint/clearance-facts.js";
 import { openRunsOf } from "./analyze.js";
 import { quantityFacts } from "./analyze/quantities.js";
+import { wallFacts } from "./describe/walls.js";
 import type { StairRoofReading, stairStepFacts } from "./lint/stair-step-facts.js";
 import type { HeadroomFacts, HeadroomMeasure } from "./analyze/headroom.js";
 import type { WoflvFacts } from "./analyze/woflv.js";
@@ -251,6 +252,7 @@ export type {
   StairFlightSummary,
   StairLandingSummary,
   VoidSummary,
+  WallFact,
   OutdoorStepsSummary,
   OutdoorSummary,
   FenceSummary,
@@ -287,7 +289,8 @@ export interface DescribeOptions extends AnalyzeOptions {
    * {@link SceneSummary.symmetry}, `"syntax"` adds {@link SceneSummary.syntax}, `"depends"`
    * adds {@link SceneSummary.depends}, `"clearances"` adds {@link SceneSummary.clearances},
    * `"quantities"` adds {@link SceneSummary.quantities}, `"stairs"` adds {@link SceneSummary.stairs},
-   * `"headroom"` adds {@link SceneSummary.headroom}, `"woflv"` adds {@link SceneSummary.woflv}.
+   * `"headroom"` adds {@link SceneSummary.headroom}, `"woflv"` adds {@link SceneSummary.woflv},
+   * `"walls"` adds {@link SceneSummary.walls}.
    * Absent or empty (the default), the summary is
    * byte-identical to one written before any of them existed.
    */
@@ -316,6 +319,7 @@ export const DESCRIBE_FACTS = [
   "stairs",
   "headroom",
   "woflv",
+  "walls",
 ] as const;
 
 /** One opt-in fact of {@link DESCRIBE_FACTS}. */
@@ -1380,6 +1384,14 @@ export function summarizeResolved(
         l.woflv = w[i]!;
       });
     }
+  }
+  // RM7.2: every wall as drawn, last among the opt-in facts, on each storey and the top (the lowest
+  // storey's, as every top-level fact is). Read off the resolved walls; nothing is measured.
+  if (opts.facts?.includes("walls")) {
+    perLevel?.forEach((l, i) => {
+      l.walls = wallFacts(levels[i]!.ir, levels[i]!.ir._heightsAuthored === true);
+    });
+    top.walls = perLevel ? structuredClone(perLevel[0]!.walls) : wallFacts(ir, ir._heightsAuthored === true);
   }
   return {
     ok: true,

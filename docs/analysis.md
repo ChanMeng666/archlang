@@ -1743,6 +1743,55 @@ entities and layer row numbered after every other, and in PDF it is drawn last (
 as for the headroom lines). `describe()` and `lint()` never learn the option, and without it every
 output is byte-identical.
 
+## Walls — every wall as drawn, one row a wall
+
+`describe(src, { facts: ["walls"] })` — `archlang describe plan.arch --facts walls --json` — adds
+`walls`: per storey (the top-level list is the lowest storey's, and each `levels[]` entry carries
+its own), every wall the storey draws, with its centreline. It is the one place the walls that
+`walls from rooms` derives are listed with their geometry: an authored wall is also in Plan JSON's
+`walls[]`, a derived one is not. Opt-in; without `--facts` the key is absent and every other byte
+of the summary is unchanged. Asked for, the list is always there, and it is empty on a storey that
+draws no wall.
+
+The rows are the walls of `heights.walls[]`, in the same order: authored walls and derived pieces,
+a `status demolish` wall among them. So a row's `id` joins it to that block's row of the same `id`.
+
+| Key | Present | Holds |
+|-----|---------|-------|
+| `id` | always | an authored wall's id; a derived piece's name (`exterior`, `A\|B`, `A\|B~2`) |
+| `source` | always | `authored`, `rooms` (derived by `walls from rooms`), or `between` / `around` (an authored wall written between or around rooms) |
+| `category` | always | the wall's category |
+| `thickness` | always | mm |
+| `points[]` | always | the centreline's vertices `{ x, y }` in mm, as resolved and not rounded; a curved edge puts `arc: { radius, dir, major? }` on the point it arrives at, as in Plan JSON |
+| `closed` | always | whether the last point joins the first |
+| `status` | when written | `existing`, `demolish` or `new`, as `wall_status` reports it |
+| `height` | when the plan authors heights | mm, the figure of `heights.walls[].height` |
+| `material` | on an authored wall with a hatch material of its own | the material's name |
+| `spec` | on a derived piece | the `derived_walls[].name` it is a piece of |
+| `ring` | on a derived ring | `outer`, or `inner` for a courtyard's |
+| `between` | on a derived partition, and on an authored `between` wall | the two rooms |
+| `around` | on an authored `around` wall | its rooms, as written |
+| `open` | on a derived partition an `open between` clause voids | `{ whole: true }` when it is voided over its whole clear span, else `{}`; the opening itself is listed with the storey's openings |
+
+How it stands beside the facts that were already there:
+
+- **`derived_walls[]`** (in the default summary) has one row per derived wall *before* an authored
+  wall is laid over it, and the spans an authored wall took are in its `dropped`. What is left of
+  that wall is drawn as one or more pieces, and `walls` lists the pieces: the first keeps the name,
+  the rest are `<name>~2`, `<name>~3`. Each piece's `spec` is the `derived_walls[].name` it came
+  from, so there is no need to take a name apart.
+- A `walls from rooms … status demolish` statement has no row in `derived_walls[]`. Its pieces are
+  drawn, so `walls` lists them, with `status: "demolish"`.
+- **`quantities.walls[]`** is a total per category, not a row per wall. The standing rows of
+  `walls` (those without `status: "demolish"`) of one category are the walls that category's
+  `count` counts and its `length_centreline_mm` measures.
+
+Join by `id` within one summary. A derived piece's name is not a key to keep across edits or
+versions: an authored wall laid on a derived run splits it and the pieces are renamed.
+
+The rows give the centreline and the thickness. How two walls meet at a corner or a tee is the
+drawing's work and is not in them.
+
 ## Impact — change one number, see what follows
 
 `impact(before, after)` — `archlang impact plan.arch --set W=4500` or

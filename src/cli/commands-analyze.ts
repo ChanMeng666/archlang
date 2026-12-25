@@ -368,6 +368,14 @@ function factLines(s: SceneSummary): string[] {
       `stairs: ${s.stairs.length} stair(s), ${s.stairs.reduce((n, st) => n + st.risers, 0)} riser(s) drawn${winders > 0 ? `, ${winders} winder landing(s)` : ""} (--json for the figures)`,
     );
   }
+  if (s.walls) {
+    const derived = s.walls.filter((w) => w.source === "rooms").length;
+    out.push(
+      s.walls.length === 0
+        ? "walls: none drawn on this storey"
+        : `walls: ${s.walls.length} wall(s) as drawn, ${derived === 0 ? "none derived by `walls from rooms`" : `${derived} derived by \`walls from rooms\``} (--json for the rows)`,
+    );
+  }
   // Human output normally only gives the lowest storey's figures. Report an
   // omission even when it occurred higher up and the lowest floor is complete.
   if (s.stairs || s.symmetry || s.syntax) {

@@ -28,6 +28,7 @@ import type { QuantityFacts } from "../analyze/quantities.js";
 import type { StairStepFact } from "../lint/stair-step-facts.js";
 import type { HeadroomFacts } from "../analyze/headroom.js";
 import type { WoflvFacts } from "../analyze/woflv.js";
+import type { WallPointJson } from "../plan-json/types.js";
 
 export interface RoomSummary {
   id: string;
@@ -783,6 +784,43 @@ export interface ZoneSummary {
 }
 
 /**
+ * One row of {@link SceneSummary.walls} (`describe --facts walls`): a wall as drawn. Its `id` is the
+ * `id` of the same row of `heights.walls[]`. Join rows by `id` within one summary; a derived piece's
+ * name moves when the source does (an authored wall laid on a derived run splits it), so it is no
+ * key to keep across edits or versions.
+ */
+export interface WallFact {
+  /** An authored wall's id; a derived piece's name (`exterior`, `A|B`, `A|B~2`, namespaced inside a `place`). */
+  id: string;
+  /** `authored`: a `wall` statement. `rooms`: derived by `walls from rooms`. `between`/`around`:
+   *  an authored wall written `wall between A and B` or `wall around A, B` (ADR 0028 §4). */
+  source: "authored" | "rooms" | "between" | "around";
+  category: string;
+  /** mm. */
+  thickness: number;
+  /** The centreline's vertices in mm. `arc` says the edge ARRIVING at the point is curved, as in Plan JSON. */
+  points: WallPointJson[];
+  closed: boolean;
+  /** As `wall_status` reports it. Absent unless written; a `demolish` wall is listed with it. */
+  status?: WallStatus;
+  /** The wall's height, mm, as `heights.walls[].height`. Only on a plan that authors heights. */
+  height?: number;
+  /** An authored wall's hatch material, when it is not the default. */
+  material?: string;
+  /** Derived pieces only: the `derived_walls[].name` this is a piece of. */
+  spec?: string;
+  /** Derived rings only: the outer ring, or a courtyard's. */
+  ring?: "outer" | "inner";
+  /** A derived partition's two rooms, in source order, or an authored `between` wall's as written. */
+  between?: [string, string];
+  /** An authored `around` wall's rooms, as written. */
+  around?: string[];
+  /** A derived partition an `open between` clause voids: `whole` when over its whole clear span.
+   *  The opening itself is listed with the storey's openings. */
+  open?: { whole?: true };
+}
+
+/**
  * One **storey** of a multi-storey plan as facts: the level number and name plus the exact
  * same fact shape a single-storey plan reports at the top level (rooms, areas, adjacency,
  * access, circulation, totals, freedom, …). So an agent reads `levels[i]` with the code it
@@ -1153,6 +1191,13 @@ export interface SceneSummary {
    * {@link QuantityFacts}.
    */
   quantities?: QuantityFacts;
+  /**
+   * This storey's walls as drawn, one row a wall: its centreline, thickness and category, and on a
+   * wall `walls from rooms` derived, the derivation it is a piece of. The rows and their order are
+   * those of `heights.walls[]`. Present **only when requested** (`facts: ["walls"]`), and then
+   * always, empty on a storey that draws no wall. See {@link WallFact}.
+   */
+  walls?: WallFact[];
   /**
    * This storey's stairs, each with the treads and risers its drawing climbs on: per flight, per
    * landing (a winder's going on the walking line), and the riser on the storey height where the
