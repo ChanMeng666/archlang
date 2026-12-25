@@ -11,7 +11,7 @@ ASCII or Plan JSON. The local server can also return PNG with its optional rende
 <SimDemo which="chat" />
 
 The MCP `compile` tool does not return DXF or PDF. Open the plan with `link` and choose DXF or PDF
-from the [playground](https://playground.archlang.uk) download menu. The PDF embeds a raster image.
+from the [playground](https://playground.archlang.uk) download menu. The PDF is vector, made in your browser.
 The [CLI](/cli) and [JavaScript library](/javascript) export DXF (`toDxf()`) and, with the optional
 `pdfkit` package in Node.js, vector PDF (`toPdf()`).
 
