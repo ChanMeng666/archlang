@@ -1,7 +1,8 @@
 /**
  * Read a delivered sheet as shapes with their true extents: stroked edges with their pen, filled
- * areas, and each text's inked box. Only the default plan view the compiler writes. Anything this
- * reader cannot place exactly is returned in `unreadable`, never guessed and never skipped.
+ * areas, and each text's inked box. Only the default plan view the compiler writes: each element is
+ * read by the attributes listed in `KNOWN` and nothing else. An element, attribute or number outside
+ * that list is returned in `unreadable`, never guessed and never skipped.
  */
 import { Resvg } from "@resvg/resvg-js";
 import { inkWidth } from "../../src/text-metrics.js";
@@ -11,7 +12,7 @@ export type Point = [number, number];
 /** Why a shape is on the page, in the order a placement is checked against them. */
 export type Role = "frame" | "title block" | "existing legend" | "text" | "pen" | "fill";
 export type Shape = { role: Role; line: number; element: number } & (
-  | { kind: "edge"; a: Point; b: Point; half: number }
+  | { kind: "edge"; a: Point; b: Point; half: number; run: number } // `run`: the outline this edge is one side of
   | { kind: "area"; ring: Point[] }
   | { kind: "ring"; c: Point; r: number; half: number; filled: boolean }
   | { kind: "box"; x: number; y: number; width: number; height: number }
@@ -31,13 +32,53 @@ export interface Page extends Paper {
   unreadable: { line: number; why: string }[];
   /** Characters on the page, for choosing the font files the screening render needs. */
   characters: string;
+  /** What one check of a rectangle against every shape costs: a filled outline counts each of its points. */
+  work: number;
 }
 export type Fonts = Awaited<ReturnType<typeof face>>;
 
 const attr = (attrs: string, key: string) => attrs.match(new RegExp(`\\s${key}="([^"]*)"`))?.[1];
+/** The attributes each element is read by. Anything else on it is something this reader does not know. */
+const KNOWN: Record<string, readonly string[]> = {
+  g: ["id", "inkscape:groupmode", "inkscape:label"],
+  text: ["x", "y", "font-size", "fill", "text-anchor", "dominant-baseline", "font-weight", "transform"],
+  tspan: ["x", "y", "font-size", "xml:space"],
+  line: ["x1", "y1", "x2", "y2", "stroke", "stroke-width", "stroke-dasharray"],
+  rect: ["x", "y", "width", "height", "fill", "stroke", "stroke-width"],
+  polygon: ["points", "fill", "stroke", "stroke-width", "stroke-dasharray", "transform"],
+  path: [
+    "d",
+    "fill",
+    "fill-rule",
+    "stroke",
+    "stroke-width",
+    "stroke-linejoin",
+    "stroke-miterlimit",
+    "stroke-dasharray",
+    "mask",
+    "transform",
+  ],
+  circle: ["cx", "cy", "r", "fill", "stroke", "stroke-width", "stroke-dasharray"],
+};
+/** The name of the first attribute outside the element's list, or of anything that is not `name="value"`. */
+function unknownAttribute(name: string, attrs: string): string | null {
+  const body = attrs.endsWith("/") ? attrs.slice(0, -1) : attrs;
+  let covered = 0;
+  for (const m of body.matchAll(/\s+([\w:-]+)="[^"]*"/g)) {
+    covered += m[0].length;
+    if (!KNOWN[name]!.includes(m[1]!)) return m[1]!;
+  }
+  return covered === body.trimEnd().length ? null : "something that is not an attribute";
+}
 const plainText = (s: string) =>
   s.replaceAll("&quot;", '"').replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
-const numbers = (s: string) => s.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g)?.map(Number) ?? [];
+const NUMBER = /^-?\d+(?:\.\d+)?(?:e-?\d+)?$/;
+/** Numbers separated by blanks or commas. null when a piece is anything else: `.99` is not read as 99. */
+function numbers(s: string): number[] | null {
+  const pieces = s.trim().split(/[\s,]+/);
+  if (s.trim() === "") return [];
+  return pieces.every((piece) => NUMBER.test(piece)) ? pieces.map(Number) : null;
+}
 
 type Matrix = [number, number, number, number, number, number];
 const apply = (m: Matrix | null, [x, y]: Point): Point =>
@@ -63,6 +104,7 @@ function transform(raw: string | undefined): { matrix: Matrix | null; zoom: numb
   let zoom = 1;
   for (const [, name, args] of parts) {
     const v = numbers(args!);
+    if (!v) return undefined;
     let step: Matrix;
     if (name === "translate" && (v.length === 1 || v.length === 2)) step = [1, 0, 0, 1, v[0]!, v[1] ?? 0];
     else if (name === "scale" && v.length === 1 && v[0]! > 0) {
@@ -88,7 +130,8 @@ interface Run {
 
 /** Trace a path into closed or open runs of straight pieces, with the most a curve strays from them. */
 function trace(d: string): { runs: Run[]; stray: number } | null {
-  const tokens = d.match(/[A-Za-z]|-?\d+(?:\.\d+)?(?:e-?\d+)?/g) ?? [];
+  const tokens = d.trim().split(/[\s,]+/);
+  if (!tokens.every((token) => /^[A-Za-z]$/.test(token) || NUMBER.test(token))) return null;
   const runs: Run[] = [];
   let stray = 0;
   let i = 0;
@@ -187,7 +230,7 @@ export function readPaper(svg: string): Paper | { reason: string } {
   const root = svg.match(/^<svg((?:\s[^<>]*)?)>/)?.[1];
   if (root === undefined) return { reason: "file damaged: not a drawing" };
   const size = (key: string) => Number(attr(root, key)?.match(/^(\d+(?:\.\d+)?)mm$/)?.[1]);
-  const box = numbers(attr(root, "viewBox") ?? "");
+  const box = numbers(attr(root, "viewBox") ?? "") ?? [];
   const paper = { width: size("width"), height: size("height") };
   if (!(paper.width > 0 && paper.height > 0) || box.length !== 4) return { reason: "no paper" };
   const denom = box[2]! / paper.width;
@@ -212,7 +255,7 @@ const FREE: Limits = {
 export function readPage(svg: string, fonts: Fonts, limits: Limits = FREE): Page | { reason: string } {
   const sheet = readPaper(svg);
   if ("reason" in sheet) return sheet;
-  const { box, family } = sheet;
+  const { box, family, denom } = sheet;
   const tokens = [...svg.matchAll(/<(\/?)([A-Za-z]+)((?:\s[^<>]*)?)>|([^<>]+)/g)];
   if (tokens.reduce((n, t) => n + t[0].length, 0) !== svg.length) return { reason: "file damaged: a tag is cut off" };
 
@@ -221,8 +264,10 @@ export function readPage(svg: string, fonts: Fonts, limits: Limits = FREE): Page
   const characters = new Set<string>();
   const open: string[] = [];
   const headings: { x: number; y: number; line: number; element: number }[] = [];
+  const printed: number[] = [];
   let ground: Page["ground"] = [255, 255, 255];
   let texts = 0;
+  let runs = 0;
   let line = 1;
   let defs = 0;
   let depth = 0;
@@ -231,6 +276,11 @@ export function readPage(svg: string, fonts: Fonts, limits: Limits = FREE): Page
   let groupStart = 0;
   let layer: string | null = null;
   let text: { start: number; line: number; value: string; attrs: string } | null = null;
+  const measure = (source: string, options: NonNullable<ReturnType<Fonts>>) =>
+    new Resvg(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><g font-family="${family}">${source}</g></svg>`,
+      options,
+    ).getBBox();
 
   for (const [element, token] of tokens.entries()) {
     const here = line;
@@ -243,12 +293,34 @@ export function readPage(svg: string, fonts: Fonts, limits: Limits = FREE): Page
       continue;
     }
     if (closed) return { reason: `file damaged: line ${here} comes after the end of the drawing` };
+    const selfClosed = !closing && attrs.endsWith("/");
     if (closing) {
       if (open.pop() !== name) return { reason: `file damaged: line ${here} closes a <${name}> that is not open` };
       if (name === "svg") closed = true;
-    } else if (!attrs.endsWith("/")) open.push(name!);
-    if (name === "defs") defs += closing ? -1 : 1;
+    } else if (!selfClosed) open.push(name!);
+    // An empty <defs/> opens nothing, so it must not start a stretch that is skipped.
+    if (name === "defs" && !selfClosed) defs += closing ? -1 : 1;
     if (defs || name === "defs" || name === "svg") continue;
+    if (!closing) {
+      const containers = ["g", "text", "tspan"];
+      const strange = !KNOWN[name!]
+        ? `<${name}> is not an element this reader knows`
+        : selfClosed === containers.includes(name!)
+          ? `<${name}> is written in a form this reader does not know`
+          : unknownAttribute(name!, attrs);
+      if (strange !== null) {
+        const why = strange.startsWith("<") ? strange : `<${name}> carries ${strange}, which this reader does not know`;
+        const href = attr(attrs, "href") ?? attr(attrs, "xlink:href");
+        unreadable.push({
+          line: here,
+          why:
+            href !== undefined && !href.startsWith("#")
+              ? `<${name}> refers to "${href}", which is not in the file`
+              : why,
+        });
+        if (selfClosed) continue;
+      }
+    }
     if (name === "g") {
       depth += closing ? -1 : 1;
       if (closing) {
@@ -261,8 +333,6 @@ export function readPage(svg: string, fonts: Fonts, limits: Limits = FREE): Page
         layer = attr(attrs, "id") ?? null;
         groupStart = shapes.length;
       }
-      if (!closing && attr(attrs, "transform") !== undefined)
-        unreadable.push({ line: here, why: "a transformed group" });
       continue;
     }
     if (name === "tspan") continue;
@@ -280,65 +350,77 @@ export function readPage(svg: string, fonts: Fonts, limits: Limits = FREE): Page
       if (++texts > limits.texts) return { reason: `budget exhausted: more than ${limits.texts} texts to measure` };
       for (const ch of value) characters.add(ch);
       const options = fonts(value);
-      if (!options) {
-        unreadable.push({ line: at, why: "a text whose glyphs no bundled font has, so its extent is unknown" });
+      const size = attr(own, "font-size");
+      const turn = attr(own, "transform");
+      if (!options || size === undefined || !NUMBER.test(size) || (turn !== undefined && !transform(turn))) {
+        unreadable.push({
+          line: at,
+          why: options
+            ? "a text with no height or a placement this reader does not know"
+            : "a text whose glyphs no bundled font has, so its extent is unknown",
+        });
         continue;
       }
-      let inked: { x: number; y: number; width: number; height: number } | undefined;
+      let inked: ReturnType<typeof measure>;
+      let flat: ReturnType<typeof measure>;
       try {
-        inked = new Resvg(
-          `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100"><g font-family="${family}">${source}</g></svg>`,
-          options,
-        ).getBBox();
+        inked = measure(source, options);
+        // Turned text is measured once more lying flat, for the true length of its line.
+        flat = turn === undefined ? inked : measure(source.replace(` transform="${turn}"`, ""), options);
       } catch {
         unreadable.push({ line: at, why: "a text the renderer could not read" });
         continue;
       }
-      if (!inked) {
+      if (!inked || !flat) {
         unreadable.push({ line: at, why: "a text that leaves no ink to measure" });
         continue;
       }
       // The box is measured in Roboto Regular. A viewer may set the same words in a wider face, and a
       // heading is drawn bold: the core's own width for the wider of the two is added on every side
-      // the text could grow towards.
-      const size = Number(attr(own, "font-size"));
-      const turned = attr(own, "transform") !== undefined;
-      const wide = Number.isFinite(size) ? inkWidth(value, size) : 0;
-      const more = Math.max(0, wide - (turned ? Math.max(inked.width, inked.height) : inked.width));
+      // the text could grow towards. Turned text can grow along both axes.
+      const more = Math.max(0, inkWidth(value, Number(size)) - flat.width);
+      const up = turn === undefined ? 0 : more;
       shapes.push({
         role: "text",
         line: at,
         element,
         kind: "box",
         x: inked.x - more,
-        y: inked.y - (turned ? more : 0),
+        y: inked.y - up,
         width: inked.width + 2 * more,
-        height: inked.height + (turned ? 2 * more : 0),
+        height: inked.height + 2 * up,
       });
       if (value === "LEGEND")
         headings.push({ x: Number(attr(own, "x")), y: Number(attr(own, "y")), line: at, element });
+      const scale = titleGroup ? value.match(/^1:(\d+(?:\.\d+)?)$/) : null;
+      if (scale) printed.push(Number(scale[1]));
       continue;
     }
-    if (closing) continue;
-    const href = attr(attrs, "href") ?? attr(attrs, "xlink:href");
-    if (href !== undefined && !href.startsWith("#")) {
-      unreadable.push({ line: here, why: `<${name}> refers to "${href}", which is not in the file` });
-      continue;
-    }
+    if (closing || !KNOWN[name!]) continue;
     const placed = transform(attr(attrs, "transform"));
-    const num = (key: string) => Number(attr(attrs, key) ?? 0);
+    // A number that is absent is the default 0. One that is written must be a whole plain number.
+    const num = (key: string) => {
+      const raw = attr(attrs, key);
+      return raw === undefined ? 0 : NUMBER.test(raw) ? Number(raw) : Number.NaN;
+    };
     const fill = attr(attrs, "fill");
     const filled = fill !== "none" && name !== "line"; // An absent fill paints black. A line has no inside.
     const stroke = attr(attrs, "stroke");
     const zoom = placed?.zoom ?? 1;
-    const half =
-      stroke !== undefined && stroke !== "none" ? (Number(attr(attrs, "stroke-width") ?? 1) / 2) * zoom : null;
-    let runs: Run[] | null = null;
+    // A stroke must say its width: the default is the viewer's, and is not in the file to be measured.
+    const pen =
+      stroke !== undefined && stroke !== "none"
+        ? attr(attrs, "stroke-width") === undefined
+          ? Number.NaN
+          : num("stroke-width")
+        : null;
+    const half = pen === null ? null : pen > 0 ? (pen / 2) * zoom : Number.NaN;
+    let outlines: Run[] | null = null;
     let stray = 0;
     const straight = (points: Point[], closed: boolean): Run[] => [{ points, closed, smooth: new Set() }];
-    if (!placed) runs = null;
+    if (!placed) outlines = null;
     else if (name === "line")
-      runs = straight(
+      outlines = straight(
         [
           [num("x1"), num("y1")],
           [num("x2"), num("y2")],
@@ -356,11 +438,11 @@ export function readPage(svg: string, fonts: Fonts, limits: Limits = FREE): Page
       }
       // Sheet furniture is one group each. The title block is the one that opens with its outline,
       // and the whole of that outline is taken, blank rows included.
-      if (layer === null && depth === 1 && shapes.length === groupStart && !filled && half !== null && !placed.matrix) {
+      if (layer === null && depth === 1 && shapes.length === groupStart && !filled && half !== null && half > 0) {
         titleGroup = true;
         shapes.push({ role: "title block", line: here, element, kind: "box", x, y, width: w, height: h });
       }
-      runs = straight(
+      outlines = straight(
         [
           [x, y],
           [x + w, y],
@@ -371,49 +453,52 @@ export function readPage(svg: string, fonts: Fonts, limits: Limits = FREE): Page
       );
     } else if (name === "polygon") {
       const v = numbers(attr(attrs, "points") ?? "");
-      if (v.length >= 4 && v.length % 2 === 0) {
-        runs = straight(
+      if (v && v.length >= 4 && v.length % 2 === 0) {
+        outlines = straight(
           Array.from({ length: v.length / 2 }, (_, k): Point => [v[2 * k]!, v[2 * k + 1]!]),
           true,
         );
       }
     } else if (name === "path") {
       const traced = trace(attr(attrs, "d") ?? "");
-      if (traced) ({ runs, stray } = traced);
+      if (traced) ({ runs: outlines, stray } = traced);
     } else if (name === "circle" && !placed.matrix) {
-      const r = num("r");
-      if (Number.isFinite(r) && r > 0 && (half !== null || filled)) {
-        shapes.push({
-          role: filled ? "fill" : "pen",
-          line: here,
-          element,
-          kind: "ring",
-          c: [num("cx"), num("cy")],
-          r,
-          half: half ?? 0,
-          filled,
-        });
+      const [cx, cy, r] = [num("cx"), num("cy"), num("r")];
+      if (r > 0 && Number.isFinite(cx + cy) && (half === null || half > 0)) {
+        if (half !== null || filled) {
+          shapes.push({
+            role: filled ? "fill" : "pen",
+            line: here,
+            element,
+            kind: "ring",
+            c: [cx, cy],
+            r,
+            half: half ?? 0,
+            filled,
+          });
+        }
+        continue;
       }
-      continue;
     }
-    if (
-      !runs ||
-      (half !== null && !Number.isFinite(half)) ||
-      runs.some((r) => r.points.some((p) => !p.every(Number.isFinite)))
-    ) {
-      unreadable.push({ line: here, why: `<${name}> has a shape this reader cannot trace` });
+    if (!outlines || Number.isNaN(half) || outlines.some((r) => r.points.some((p) => !p.every(Number.isFinite)))) {
+      unreadable.push({ line: here, why: `<${name}> has a shape or a pen this reader cannot trace` });
       continue;
     }
     const join = attr(attrs, "stroke-linejoin") ?? "miter";
-    const miterLimit = Number(attr(attrs, "stroke-miterlimit") ?? 4);
-    for (const run of runs) {
-      const points = run.points.map((p) => apply(placed!.matrix, p));
+    const miterLimit = attr(attrs, "stroke-miterlimit") === undefined ? 4 : num("stroke-miterlimit");
+    if (!["miter", "round", "bevel"].includes(join) || !(miterLimit >= 1)) {
+      unreadable.push({ line: here, why: `<${name}> has a corner style this reader does not know` });
+      continue;
+    }
+    for (const outline of outlines) {
+      const points = outline.points.map((p) => apply(placed!.matrix, p));
       if (filled && points.length >= 3) shapes.push({ role: "fill", line: here, element, kind: "area", ring: points });
       if (half === null && !(filled && stray > 0)) continue;
       // A curve's straight pieces are widened by how far the curve strays from them.
       const reach = (half ?? 0) + stray * zoom;
       const n = points.length;
-      const ends = run.closed || filled ? n : n - 1;
+      const ends = outline.closed || filled ? n : n - 1;
+      const run = runs++;
       for (let k = 0; k < ends; k++) {
         shapes.push({
           role: half === null ? "fill" : "pen",
@@ -423,13 +508,14 @@ export function readPage(svg: string, fonts: Fonts, limits: Limits = FREE): Page
           a: points[k]!,
           b: points[(k + 1) % n]!,
           half: reach,
+          run,
         });
       }
       if (half === null || join !== "miter" || n < 3) continue;
       // A mitred corner reaches past both of its edges: half the pen over the sine of half the angle,
       // unless that passes the miter limit, where the corner is cut flat instead.
-      for (let k = run.closed ? 0 : 1; k < (run.closed ? n : n - 1); k++) {
-        if (run.smooth.has(k)) continue;
+      for (let k = outline.closed ? 0 : 1; k < (outline.closed ? n : n - 1); k++) {
+        if (outline.smooth.has(k)) continue;
         const [p, q, r] = [points[(k + n - 1) % n]!, points[k]!, points[(k + 1) % n]!];
         const [ux, uy, vx, vy] = [p[0] - q[0], p[1] - q[1], r[0] - q[0], r[1] - q[1]];
         const lengths = Math.hypot(ux, uy) * Math.hypot(vx, vy);
@@ -441,22 +527,30 @@ export function readPage(svg: string, fonts: Fonts, limits: Limits = FREE): Page
     }
   }
   if (!closed || open.length) return { reason: "file damaged: the drawing never closes" };
+  // The sheet size gives one scale. A title block that prints another means one of them is wrong,
+  // and a paper position worked out from either could be off by that factor.
+  const other = printed.find((n) => Math.abs(n - denom) >= 0.01);
+  if (other !== undefined) {
+    return { reason: `scale unconfirmed: the sheet size gives 1:${denom}, the title block prints 1:${other}` };
+  }
 
   // An existing legend is the smallest stroked four-sided outline around a LEGEND heading.
   // Its whole interior is taken, not only the ink inside it.
-  const rings = new Map<number, Point[]>();
+  const rings = new Map<number, { element: number; ring: Point[] }>();
   for (const s of shapes) {
     if (s.kind !== "edge" || s.role !== "pen") continue;
-    const ring = rings.get(s.element) ?? [];
-    ring.push(s.a);
-    rings.set(s.element, ring);
+    const outline = rings.get(s.run) ?? { element: s.element, ring: [] };
+    outline.ring.push(s.a);
+    rings.set(s.run, outline);
   }
   const extent = (ring: Point[]) => {
     let [x1, y1, x2, y2] = [ring[0]![0], ring[0]![1], ring[0]![0], ring[0]![1]];
     for (const [x, y] of ring) [x1, y1, x2, y2] = [Math.min(x1, x), Math.min(y1, y), Math.max(x2, x), Math.max(y2, y)];
     return { x: x1, y: y1, width: x2 - x1, height: y2 - y1 };
   };
-  const outlines = [...rings].flatMap(([element, ring]) => (ring.length === 4 ? [{ element, ...extent(ring) }] : []));
+  const outlines = [...rings].flatMap(([run, { element, ring }]) =>
+    ring.length === 4 ? [{ run, element, ...extent(ring) }] : [],
+  );
   if (headings.length * outlines.length > limits.checks) {
     return { reason: `budget exhausted: more than ${limits.checks} steps to find the legends` };
   }
@@ -481,12 +575,14 @@ export function readPage(svg: string, fonts: Fonts, limits: Limits = FREE): Page
     }
   }
   // A frame is a stroked, unfilled four-sided outline spanning most of the sheet in both directions.
+  // Each outline is its own frame, also when one path draws two of them.
   const filledElements = new Set(shapes.flatMap((s) => (s.kind === "area" ? [s.element] : [])));
   const frames = new Set(
     outlines.flatMap((e) =>
-      e.width >= 0.8 * box[2]! && e.height >= 0.8 * box[3]! && !filledElements.has(e.element) ? [e.element] : [],
+      e.width >= 0.8 * box[2]! && e.height >= 0.8 * box[3]! && !filledElements.has(e.element) ? [e.run] : [],
     ),
   );
-  if (frames.size) for (const s of shapes) if (frames.has(s.element)) s.role = "frame";
-  return { ...sheet, ground, shapes, unreadable, characters: [...characters].join("") };
+  if (frames.size) for (const s of shapes) if (s.kind === "edge" && frames.has(s.run)) s.role = "frame";
+  const work = shapes.reduce((n, s) => n + (s.kind === "area" ? s.ring.length : 1), 0);
+  return { ...sheet, ground, shapes, unreadable, characters: [...characters].join(""), work };
 }

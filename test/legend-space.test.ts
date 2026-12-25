@@ -469,16 +469,164 @@ suite("legend space on a delivered sheet (RM9.375)", () => {
     }
   });
 
+  it("searches on past a refusal: what was in the way is marked and the rest is proposed again", () => {
+    // A 5 mm hairline in the corner of the only band the keep-out leaves. The grid misses it.
+    const svg = add(
+      sparseSvg,
+      `<line x1="${mx(20)}" y1="${my(30)}" x2="${mx(25)}" y2="${my(30)}" stroke="#333333" stroke-width="1"/>`,
+    );
+    const keepOut = [{ x: 0, y: 80, width: 420, height: 217 }];
+    const answer = checked(place(svg, { ...base, keepOut }, fonts));
+    expect(answer.refused).toHaveLength(1);
+    expect(answer.refused[0]!.because.map((b) => b.why)).toEqual(["pen"]);
+    // The band is refused as a whole, and then offered again from just right of the hairline.
+    expect(answer.candidates).toHaveLength(1);
+    const [found] = answer.candidates as [Rect];
+    expect(found.x).toBeGreaterThan(25);
+    expect(overlaps(found, { x: 100, y: 8, width: 60, height: 40 })).toBe(true);
+    expect(found.width).toBeGreaterThan(350);
+    expect(inkIn(svg, found)).toBe(0);
+    expect(inTheWay(page(svg), { ...base, keepOut }, found)).toEqual([]);
+  });
+
+  it("refuses to read ink it does not know, element by element and attribute by attribute", () => {
+    const stroke = `x1="${mx(20)}" y1="${my(30)}" x2="${mx(400)}" y2="${my(30)}"`;
+    const cases: [string, string, RegExp][] = [
+      ["style", add(sparseSvg, `<line ${stroke} style="stroke:#333;stroke-width:1"/>`), /<line> carries style/],
+      ["inherited", add(sparseSvg, `<g stroke="#333333" stroke-width="1"><line ${stroke}/></g>`), /<g> carries stroke/],
+      ["no width", add(sparseSvg, `<line ${stroke} stroke="#333333"/>`), /pen this reader cannot trace/],
+      [
+        "square cap",
+        add(sparseSvg, `<line ${stroke} stroke="#333333" stroke-width="9" stroke-linecap="square"/>`),
+        /carries stroke-linecap/,
+      ],
+      [
+        "class",
+        add(sparseSvg, `<rect x="${mx(20)}" y="${my(20)}" width="900" height="900" class="ink"/>`),
+        /carries class/,
+      ],
+      ["empty group", sparseSvg.replace('<g id="A-WALL"', '<g />\n<g id="A-WALL"'), /<g> is written in a form/],
+      [
+        "open line",
+        add(sparseSvg, `<line ${stroke} stroke="#333333" stroke-width="9"></line>`),
+        /<line> is written in a form/,
+      ],
+      [
+        "ellipse",
+        add(sparseSvg, `<ellipse cx="${mx(40)}" cy="${my(40)}" rx="900" ry="400" fill="#333333"/>`),
+        /<ellipse> is not an element/,
+      ],
+      [
+        "polyline",
+        add(
+          sparseSvg,
+          `<polyline points="${mx(20)},${my(30)} ${mx(400)},${my(30)}" stroke="#333333" stroke-width="9"/>`,
+        ),
+        /<polyline> is not an element/,
+      ],
+      [
+        "bare decimal",
+        add(sparseSvg, `<line ${stroke} stroke="#333333" stroke-width=".99"/>`),
+        /pen this reader cannot trace/,
+      ],
+      [
+        "bare decimal point",
+        add(sparseSvg, `<polygon points="${mx(20)},${my(30)} ${mx(400)},.99 0,0" fill="#333333"/>`),
+        /cannot trace/,
+      ],
+      [
+        "path number",
+        add(sparseSvg, `<path d="M ${mx(20)},${my(30)} L .5,.5" fill="none" stroke="#333333" stroke-width="9"/>`),
+        /cannot trace/,
+      ],
+      ["single quotes", add(sparseSvg, `<line ${stroke} stroke='#333333' stroke-width='9'/>`), /not an attribute/],
+      [
+        "join",
+        add(
+          sparseSvg,
+          `<path d="M 0,0 L 9,9 L 0,9" fill="none" stroke="#333333" stroke-width="9" stroke-linejoin="arcs"/>`,
+        ),
+        /corner style/,
+      ],
+    ];
+    for (const [name, svg, why] of cases) {
+      expect(svg, name).not.toBe(sparseSvg);
+      const answer = place(svg, base, fonts);
+      expect(answer.result, name).toBe("not verified");
+      expect((answer as { reason: string }).reason, name).toMatch(why);
+      expect(answer, name).not.toHaveProperty("candidates");
+    }
+    // An empty <defs/> opens nothing. The shapes after it are still read, not skipped as definitions.
+    const emptyDefs = sparseSvg.replace("</defs>", "</defs>\n<defs />");
+    expect(emptyDefs).not.toBe(sparseSvg);
+    const drawn = (svg: string) => page(svg).shapes.map(({ line: _line, element: _element, ...shape }) => shape);
+    expect(drawn(emptyDefs)).toEqual(drawn(sparseSvg));
+    // Every element and attribute the compiler writes for the examples is on the list.
+    for (const name of ["transit-hall", "library", "classroom-block", "materials", "hillside-villa"]) {
+      const svg = compile(readFileSync(`examples/${name}.arch`, "utf8"), { world }).svg!;
+      const read = readPage(svg, fonts);
+      expect("reason" in read ? read.reason : read.unreadable, name).toEqual([]);
+    }
+  });
+
+  it("holds the sheet size against the scale the title block prints", () => {
+    // Half the paper for the same drawing: the size says 1:100, the title block still prints 1:50.
+    const halved = denseSvg.replace('width="420mm"', 'width="210mm"').replace('height="297mm"', 'height="148.5mm"');
+    expect(place(halved, base, fonts)).toEqual({
+      result: "not verified",
+      reason: "scale unconfirmed: the sheet size gives 1:100, the title block prints 1:50",
+    });
+  });
+
+  it("knows each outline of a double frame drawn as one path, and widens short turned text", () => {
+    const ring = (inset: number) =>
+      `M ${mx(inset)},${my(inset)} L ${mx(420 - inset)},${my(inset)} L ${mx(420 - inset)},${my(297 - inset)} L ${mx(inset)},${my(297 - inset)} Z`;
+    const doubled = add(sparseSvg, `<path d="${ring(5)} ${ring(28)}" fill="none" stroke="#333333" stroke-width="18"/>`);
+    const p = page(doubled);
+    expect(new Set(p.shapes.flatMap((s) => (s.role === "frame" && s.kind === "edge" ? [s.run] : []))).size).toBe(2);
+    expect(whys(p, { x: 40, y: 9, width: 120, height: 15 })).toEqual(["frame"]);
+    expect(whys(p, { x: 40, y: 32, width: 120, height: 15 })).toEqual([]);
+    const answer = checked(place(doubled, { legend: { width: 120, height: 15 }, cellsPerMm: 1, clearMm: 1 }, fonts));
+    expect(answer.candidates.length).toBeGreaterThan(0);
+    for (const c of answer.candidates) {
+      expect(c.x >= 28 && c.y >= 28 && c.x + c.width <= 392 && c.y + c.height <= 269).toBe(true);
+    }
+
+    // "WC" at 45 degrees: its box is as tall as it is wide, so the widening is taken from the text
+    // measured lying flat, and is the same as for the same words unturned.
+    const words = (turn: string) =>
+      `<text x="${mx(40)}" y="${my(30)}" font-size="250" fill="#333333" text-anchor="middle" dominant-baseline="central" font-weight="600"${turn}>WC</text>`;
+    const flat = page(add(sparseSvg, words(""))).shapes.at(-1)!;
+    const turned = page(add(sparseSvg, words(` transform="rotate(45 ${mx(40)} ${my(30)})"`))).shapes.at(-1)!;
+    if (flat.kind !== "box" || turned.kind !== "box") throw new Error("no text box");
+    const raw = new Resvg(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">${words("")}</svg>`,
+      fonts("0")!,
+    ).getBBox()!;
+    const more = inkWidth("WC", 250) - raw.width;
+    expect(more).toBeGreaterThan(1);
+    expect(flat.width).toBeCloseTo(raw.width + 2 * more, 6);
+    const turnedRaw = new Resvg(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="0 0 100 100">${words(` transform="rotate(45 ${mx(40)} ${my(30)})"`)}</svg>`,
+      fonts("0")!,
+    ).getBBox()!;
+    expect(turned.width).toBeCloseTo(turnedRaw.width + 2 * more, 6);
+    expect(turned.height).toBeCloseTo(turnedRaw.height + 2 * more, 6);
+  });
+
   it("offers nothing on a full sheet and leaves the sheet as it was", () => {
     const full = add(
       sparseSvg,
       `<rect x="${mx(0)}" y="${my(0)}" width="${420 * D}" height="${297 * D}" fill="#fdfdfd"/>`,
     );
-    // Too faint for the grid, so every proposal is made and every one is refused.
+    // The wash hides the whole drawing from the grid, so the sheet inside the trim is proposed as one
+    // blank area. It is refused for everything under it, the wash is marked on every cell, and the
+    // search ends with the whole grid taken: no place, and that is a finding.
     const answer = checked(place(full, base, fonts));
     expect(answer.candidates).toEqual([]);
-    expect(answer.refused.length).toBeGreaterThan(0);
-    for (const r of answer.refused) expect(r.because.map((b) => b.why)).toEqual(["fill"]);
+    expect(answer.refused).toHaveLength(1);
+    expect(answer.refused[0]!.proposed).toEqual({ x: 8, y: 8, width: 404, height: 281 });
+    expect(answer.refused[0]!.because.map((b) => b.why)).toEqual(["title block", "text", "pen", "fill"]);
     // A legend larger than any blank area: nothing proposed, nothing offered.
     expect(checked(place(denseSvg, { ...base, legend: { width: 200, height: 150 } }, fonts))).toMatchObject({
       candidates: [],
@@ -504,12 +652,19 @@ suite("legend space on a delivered sheet (RM9.375)", () => {
       result: "not verified",
       reason: expect.stringContaining("shapes"),
     });
-    // Seven proposals pass on their first check: one check short of that is a refusal, not six places.
-    expect(out({ checks: 7 * shapes }).result).toBe("checked");
-    expect(out({ checks: 7 * shapes - 1 })).toEqual({
+    // One check of a rectangle costs a step per shape, and a filled outline a step per point of it.
+    const { work } = page(sparseSvg);
+    expect(work).toBeGreaterThan(shapes);
+    // Seven proposals pass on their first check: one step short of that is a refusal, not six places.
+    expect(out({ checks: 7 * work }).result).toBe("checked");
+    expect(out({ checks: 7 * work - 1 })).toEqual({
       result: "not verified",
-      reason: `budget exhausted: more than ${7 * shapes - 1} shape checks`,
+      reason: `budget exhausted: more than ${7 * work - 1} shape checks`,
     });
+    // A keep-out area is counted too: a row of the grid each to mark it, and a step in every check.
+    const keepOut = [{ x: 200, y: 120, width: 1, height: 1 }];
+    expect(out({ checks: 297 + 7 * (work + 1) }, { keepOut }).result).toBe("checked");
+    expect(out({ checks: 297 + 7 * (work + 1) - 1 }, { keepOut }).result).toBe("not verified");
     // Seven blank areas and a budget of six: the sheet was not searched to its end, so nothing is offered.
     expect(checked(out({ proposals: 7 })).candidates).toHaveLength(7);
     expect(out({ proposals: 6 })).toEqual({

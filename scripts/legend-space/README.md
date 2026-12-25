@@ -65,11 +65,17 @@ every check.
 A legend whose heading is not the English word `LEGEND` is not recognised as a legend. Its lines,
 fills and texts still refuse a rectangle like any other ink, but blank paper inside its outline is
 not reserved. The same holds for a title block drawn some other way. The answer cannot tell you
-that a sheet has no legend, only that none was recognised.
+that a sheet has no legend, only that none was recognised. A double frame is known line by line,
+also when one path draws both.
 
-When the whole blank area is refused, the legend's own size in that area's first corner is
-checked once more. If that fails too, the proposal is listed under `refused` with every reason
-and the first line of the file that shows each.
+The sheet size gives one scale. When the title block prints a value of the shape `1:n` that
+differs from it, the answer is `scale unconfirmed`, because a paper position worked out from
+either could be off by that factor.
+
+When a blank-looking area is refused, it is listed under `refused` with every reason and the
+first line of the file that shows each. The shapes that were in the way are then marked on the
+grid, cell by cell, and the paper left around them is proposed again. The search ends only when
+the grid has no blank area of the legend's size left to propose.
 
 ## Reading the answer
 
@@ -89,22 +95,28 @@ Coordinates are paper millimetres from the sheet's top-left corner. A candidate'
 - **A referenced file is missing**: an `<image>` or `<use>` points outside the file. What it
   would draw, and where, is unknown.
 - **A text has no measurable extent**: no bundled font has its glyphs.
-- **A shape cannot be traced**: a transform or path command the compiler does not write. Lists of
-  `translate`, `rotate` and uniform `scale` are read, which covers the swatches of a legend.
+- **Something on the sheet is not known to the reader**. Each element is read by a fixed list of
+  attributes: `g`, `text`, `tspan`, `line`, `rect`, `polygon`, `path` and `circle`, with the
+  attributes the compiler writes on them. Any other element, any other attribute (`style`,
+  `class`, `stroke-linecap`, a stroke inherited from a group), a stroke with no width, a number
+  written like `.99`, or a transform other than a list of `translate`, `rotate` and uniform
+  `scale` is refused by name and line. Nothing unknown is skipped. The list will not grow in
+  this example: a host with other input extends its own copy.
 - **The file is damaged**: a tag is cut off, a group never closes, or the drawing ends early.
 - **The question is not whole**: a keep-out area without a positive width and height, a legend
   size that is not positive, or a grid other than 1 or 2 cells per millimetre.
 - **The ground colour is not a plain colour**, so blank paper cannot be told from ink.
 - **Budget exhausted**: the work is counted, never timed. The defaults allow 1,000,000 grid
-  cells, 50,000 shapes, 2,000 texts, 32 blank areas and 4,000,000 shape checks. Each text is
-  measured by a small render of its own, which is why texts have their own count. An A3 sheet at
-  2 cells per millimetre is 498,960 cells. An A0 sheet at that grid is refused on its paper size
-  alone, before the rest of the file is read. Reading stops at the shape or text limit. When the
-  sheet has more blank areas than the budget, nothing is offered, because the sheet was not
-  searched to its end.
+  cells, 50,000 shapes, 2,000 texts, 32 blank areas and 4,000,000 steps. A step is one shape
+  tried against one rectangle or one cell; a filled outline costs a step per point, a keep-out
+  area a step per check and a grid row to mark. Each text is measured by a small render of its
+  own, which is why texts have their own count. An A3 sheet at 2 cells per millimetre is 498,960
+  cells. An A0 sheet at that grid is refused on its paper size alone, before the rest of the file
+  is read. Reading stops at the shape or text limit. When the search would need more blank areas
+  or steps than the budget, nothing is offered, because the sheet was not searched to its end.
 
-An empty `candidates` list under `checked` therefore means the whole sheet was searched and no
-place survived.
+`checked` therefore always means the search ran to its end. An empty `candidates` list under it
+means no blank area of the legend's size survives anywhere on the sheet.
 
 ## Limits
 

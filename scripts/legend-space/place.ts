@@ -45,6 +45,10 @@ export type Answer =
       cells: [number, number];
       /** Verified free rectangles. Each is at least the legend's size; its own size is what fits there. */
       candidates: Rect[];
+      /**
+       * Blank-looking areas that something reaches into. What was in the way is then marked on the
+       * grid and the rest of the area is proposed again, so a refusal here hides no place.
+       */
       refused: Refusal[];
     };
 
@@ -173,19 +177,45 @@ export function propose({ width, height, taken }: Screen, w: number, h: number, 
   return found;
 }
 
-/**
- * Everything that reaches into a rectangle given in paper millimetres, by kind, with the first
- * line of the file that shows each. Empty means the rectangle is clear of every shape on the page.
- */
-export function inTheWay(page: Page, ask: Pick<Ask, "trimMm" | "clearMm" | "keepOut">, r: Rect): Refusal["because"] {
+/** The box a shape's ink cannot leave, in model units. Used only to choose which cells to try it against. */
+function extentOf(s: Shape): Rect {
+  if (s.kind === "box") return s;
+  if (s.kind === "ring") {
+    const reach = s.r + s.half;
+    return { x: s.c[0] - reach, y: s.c[1] - reach, width: 2 * reach, height: 2 * reach };
+  }
+  const points = s.kind === "edge" ? [s.a, s.b] : s.ring;
+  const pad = s.kind === "edge" ? s.half : 0;
+  let [x1, y1, x2, y2] = [points[0]![0], points[0]![1], points[0]![0], points[0]![1]];
+  for (const [x, y] of points) [x1, y1, x2, y2] = [Math.min(x1, x), Math.min(y1, y), Math.max(x2, x), Math.max(y2, y)];
+  return { x: x1 - pad, y: y1 - pad, width: x2 - x1 + 2 * pad, height: y2 - y1 + 2 * pad };
+}
+
+/** The frames on a page: each outline's corners, and the line of the file that draws it. */
+function frames(page: Page) {
+  const found = new Map<number, { ring: Point[]; line: number }>();
+  for (const s of page.shapes) {
+    if (s.role !== "frame" || s.kind !== "edge") continue;
+    const frame = found.get(s.run) ?? { ring: [], line: s.line };
+    frame.ring.push(s.a);
+    found.set(s.run, frame);
+  }
+  return [...found.values()];
+}
+const grow = (r: Rect, by: number): Rect => ({
+  x: r.x - by,
+  y: r.y - by,
+  width: r.width + 2 * by,
+  height: r.height + 2 * by,
+});
+const touch = (a: Rect, b: Rect) =>
+  a.x <= b.x + b.width && b.x <= a.x + a.width && a.y <= b.y + b.height && b.y <= a.y + a.height;
+
+/** Everything in the way of a rectangle given in paper millimetres: the reasons, and the shapes themselves. */
+function blocking(page: Page, ask: Pick<Ask, "trimMm" | "clearMm" | "keepOut">, r: Rect) {
   const { paper, denom, origin, shapes } = page;
   const { trimMm = 0, clearMm = 0, keepOut = [] } = ask;
-  const grown: Rect = {
-    x: r.x - clearMm,
-    y: r.y - clearMm,
-    width: r.width + 2 * clearMm,
-    height: r.height + 2 * clearMm,
-  };
+  const grown = grow(r, clearMm);
   const model: Rect = {
     x: origin[0] + grown.x * denom,
     y: origin[1] + grown.y * denom,
@@ -195,35 +225,23 @@ export function inTheWay(page: Page, ask: Pick<Ask, "trimMm" | "clearMm" | "keep
   const hit = new Map<Why, number | null>();
   if (r.x < trimMm || r.y < trimMm || r.x + r.width > paper.width - trimMm || r.y + r.height > paper.height - trimMm)
     hit.set("trim", null);
-  if (
-    keepOut.some(
-      (k) =>
-        k.x <= grown.x + grown.width &&
-        grown.x <= k.x + k.width &&
-        k.y <= grown.y + grown.height &&
-        grown.y <= k.y + k.height,
-    )
-  ) {
-    hit.set("keep-out", null);
-  }
-  for (const s of shapes) if (!hit.has(s.role) && reaches(s, model)) hit.set(s.role, s.line);
+  if (keepOut.some((k) => touch(k, grown))) hit.set("keep-out", null);
+  const reaching = shapes.filter((s) => reaches(s, model));
+  for (const s of reaching) if (!hit.has(s.role)) hit.set(s.role, s.line);
   // Past a frame line is off the drawing, even where the paper is blank. With a double frame the
   // drawing is inside every line, so each outline is asked on its own.
-  if (!hit.has("frame")) {
-    const frames = new Map<number, { ring: Point[]; line: number }>();
-    for (const s of shapes) {
-      if (s.role !== "frame" || s.kind !== "edge") continue;
-      const frame = frames.get(s.element) ?? { ring: [], line: s.line };
-      frame.ring.push(s.a);
-      frames.set(s.element, frame);
-    }
-    for (const { ring, line } of frames.values()) {
-      if (corners(model).every((p) => inside(p, ring))) continue;
-      hit.set("frame", line);
-      break;
-    }
-  }
-  return ORDER.filter((why) => hit.has(why)).map((why) => ({ why, line: hit.get(why) ?? null }));
+  const outside = frames(page).find(({ ring }) => !corners(model).every((p) => inside(p, ring)));
+  if (outside && !hit.has("frame")) hit.set("frame", outside.line);
+  const because = ORDER.filter((why) => hit.has(why)).map((why) => ({ why, line: hit.get(why) ?? null }));
+  return { because, reaching };
+}
+
+/**
+ * Everything that reaches into a rectangle given in paper millimetres, by kind, with the first
+ * line of the file that shows each. Empty means the rectangle is clear of every shape on the page.
+ */
+export function inTheWay(page: Page, ask: Pick<Ask, "trimMm" | "clearMm" | "keepOut">, r: Rect): Refusal["because"] {
+  return blocking(page, ask, r).because;
 }
 
 export function place(svg: string, ask: Ask, fonts: Fonts): Answer {
@@ -258,8 +276,13 @@ export function place(svg: string, ask: Ask, fonts: Fonts): Answer {
     const [first] = page.unreadable;
     return no(`line ${first!.line}: ${first!.why}`);
   }
-  const { shapes } = page;
 
+  let checks = 0;
+  const spent = (count: number) => {
+    checks += count;
+    return checks > budget.checks;
+  };
+  const over = () => no(`budget exhausted: more than ${budget.checks} shape checks`);
   // One blank cell is given up on every side, so a rectangle never leans on a half-covered cell.
   const need = (mm: number) => Math.ceil((mm + 2 * clearMm) * cellsPerMm) + 2;
   let grid: Screen;
@@ -268,53 +291,92 @@ export function place(svg: string, ask: Ask, fonts: Fonts): Answer {
   } catch (error) {
     return no(`the renderer could not draw the file: ${error instanceof Error ? error.message : String(error)}`);
   }
-  // What the host already knows is off limits needs no proposal. The check below still tests both.
+  const cellsOf = (r: Rect) => ({
+    x1: Math.max(0, Math.floor(r.x * cellsPerMm)),
+    x2: Math.min(grid.width, Math.ceil((r.x + r.width) * cellsPerMm)),
+    y1: Math.max(0, Math.floor(r.y * cellsPerMm)),
+    y2: Math.min(grid.height, Math.ceil((r.y + r.height) * cellsPerMm)),
+  });
   const block = (r: Rect) => {
-    const x1 = Math.max(0, Math.floor(r.x * cellsPerMm));
-    const x2 = Math.min(grid.width, Math.ceil((r.x + r.width) * cellsPerMm));
-    for (
-      let y = Math.max(0, Math.floor(r.y * cellsPerMm));
-      y < Math.min(grid.height, Math.ceil((r.y + r.height) * cellsPerMm));
-      y++
-    ) {
-      if (x1 < x2) grid.taken.fill(1, y * grid.width + x1, y * grid.width + x2);
-    }
+    const { x1, x2, y1, y2 } = cellsOf(r);
+    for (let y = y1; y < y2; y++) if (x1 < x2) grid.taken.fill(1, y * grid.width + x1, y * grid.width + x2);
   };
+  // What the host already knows is off limits needs no proposal. The check below still tests both.
+  // Marking an area is a row of the grid at a time, and is counted.
+  if (spent(keepOut.length * grid.height)) return over();
   for (const r of keepOut) block(r);
   block({ x: 0, y: 0, width: paper.width, height: trimMm });
   block({ x: 0, y: paper.height - trimMm, width: paper.width, height: trimMm });
   block({ x: 0, y: 0, width: trimMm, height: paper.height });
   block({ x: paper.width - trimMm, y: 0, width: trimMm, height: paper.height });
-  // One more than the budget is asked for, to know whether the sheet was searched to its end.
-  const proposals = propose(grid, need(legend.width), need(legend.height), budget.proposals + 1);
-  if (proposals.length > budget.proposals) {
-    return no(`budget exhausted: more than ${budget.proposals} blank areas to check`);
-  }
 
-  let checks = 0;
-  function refusals(r: Rect) {
-    checks += shapes.length;
-    return checks > budget.checks ? null : inTheWay(page as Page, ask, r);
-  }
-
+  const outlines = frames(page);
   const candidates: Rect[] = [];
   const refused: Refusal[] = [];
-  for (const [cx, cy, cw, ch] of proposals) {
-    const whole: Rect = {
-      x: round((cx + 1) / cellsPerMm + clearMm),
-      y: round((cy + 1) / cellsPerMm + clearMm),
-      width: round((cw - 2) / cellsPerMm - 2 * clearMm),
-      height: round((ch - 2) / cellsPerMm - 2 * clearMm),
-    };
-    // First the whole blank area; failing that, the legend's own size in its first corner.
-    for (const rect of [whole, { ...whole, width: legend.width, height: legend.height }]) {
-      const because = refusals(rect);
-      if (!because) return no(`budget exhausted: more than ${budget.checks} shape checks`);
+  let proposed = 0;
+  // Propose, check, and where a proposal is refused mark what was in the way on the grid, so the
+  // paper around it is proposed again. The search ends when the grid has no blank area left to
+  // propose: only then is "no place" a finding. Every round takes at least one cell off the grid.
+  for (;;) {
+    const proposals = propose(grid, need(legend.width), need(legend.height), budget.proposals - proposed + 1);
+    proposed += proposals.length;
+    if (proposed > budget.proposals) return no(`budget exhausted: more than ${budget.proposals} blank areas to check`);
+    if (!proposals.length) break;
+    for (const [cx, cy, cw, ch] of proposals) {
+      const area: Rect = { x: cx / cellsPerMm, y: cy / cellsPerMm, width: cw / cellsPerMm, height: ch / cellsPerMm };
+      const rect: Rect = {
+        x: round((cx + 1) / cellsPerMm + clearMm),
+        y: round((cy + 1) / cellsPerMm + clearMm),
+        width: round((cw - 2) / cellsPerMm - 2 * clearMm),
+        height: round((ch - 2) / cellsPerMm - 2 * clearMm),
+      };
+      if (spent(page.work + keepOut.length + outlines.length)) return over();
+      const { because, reaching } = blocking(page, ask, rect);
       if (!because.length) {
         candidates.push(rect);
-        break;
+        block(area);
+        continue;
       }
-      if (rect !== whole) refused.push({ proposed: rect, because });
+      refused.push({ proposed: rect, because });
+      // Mark each cell of the area that a shape in the way reaches, or that lies past a frame line.
+      // A shape is tried only against the cells its own extent covers, and every try is counted.
+      const { x1, x2, y1, y2 } = cellsOf(area);
+      const side = page.denom / cellsPerMm;
+      const cellAt = (x: number, y: number): Rect => ({
+        x: page.origin[0] + x * side,
+        y: page.origin[1] + y * side,
+        width: side,
+        height: side,
+      });
+      let marked = 0;
+      const mark = (x: number, y: number) => {
+        if (grid.taken[y * grid.width + x]) return;
+        grid.taken[y * grid.width + x] = 1;
+        marked++;
+      };
+      for (const s of reaching) {
+        const e = extentOf(s);
+        const [u1, u2] = [
+          Math.max(x1, Math.floor((e.x - page.origin[0]) / side)),
+          Math.min(x2, Math.ceil((e.x + e.width - page.origin[0]) / side)),
+        ];
+        const [v1, v2] = [
+          Math.max(y1, Math.floor((e.y - page.origin[1]) / side)),
+          Math.min(y2, Math.ceil((e.y + e.height - page.origin[1]) / side)),
+        ];
+        if (spent(Math.max(0, u2 - u1) * Math.max(0, v2 - v1) * (s.kind === "area" ? s.ring.length : 1))) return over();
+        for (let y = v1; y < v2; y++) for (let x = u1; x < u2; x++) if (reaches(s, cellAt(x, y))) mark(x, y);
+      }
+      if (outlines.length) {
+        if (spent((x2 - x1) * (y2 - y1) * outlines.length)) return over();
+        for (let y = y1; y < y2; y++) {
+          for (let x = x1; x < x2; x++) {
+            if (outlines.some(({ ring }) => !corners(cellAt(x, y)).every((p) => inside(p, ring)))) mark(x, y);
+          }
+        }
+      }
+      // Whatever refused it left no mark (a keep-out or trim edge): give the area up as a whole.
+      if (!marked) block(area);
     }
   }
   return { result: "checked", unit: "mm", paper, cells, candidates, refused };
