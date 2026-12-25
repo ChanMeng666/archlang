@@ -94,6 +94,7 @@ export const stairDirMismatch: LintRule = {
   name: "stair-dir-mismatch",
   family: "vertical",
   layer: "validity",
+  category: "suspicious",
   stage: "rooms",
   codes: ["W_STAIR_DIR_MISMATCH"],
   check(ctx: LintContext): Diagnostic[] {

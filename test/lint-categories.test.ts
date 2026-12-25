@@ -121,6 +121,8 @@ const CATEGORY: Readonly<Record<string, LintCategory>> = {
   W_STAIR_HEADROOM_LOW: "suspicious",
   W_ROOF_CONFLICT: "correctness",
   W_STAIR_NO_TRANSFER: "suspicious",
+  W_DOOR_ONTO_VOID: "suspicious",
+  W_STAIR_DIR_MISMATCH: "suspicious",
 };
 
 /** Every `.arch` under a folder, sorted, as [relative name, source]. */

@@ -925,6 +925,6 @@ look up an error code (cause / fix / example / fixed)
 **Examples**
 
 ```bash
-# the catalog entry for a diagnostic code: cause, fix, example and the example fixed
+# the catalog entry for a diagnostic code: cause, fix, example and the example fixed; a lint warning also gets `category` (correctness, suspicious, style or pedantic)
 $ archlang explain E_ROOM_SIZE --json
 ```

@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 782 exports (257 values, 525 types), 485 flagged (75 values).
+Totals: 786 exports (260 values, 526 types), 486 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -859,6 +859,7 @@ Totals: 782 exports (257 values, 525 types), 485 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
+| `LINT_CODE_CATEGORIES` | value | `packages/mcp`, `src/cli` |
 | `LINT_CODE_LAYERS` | value | `test` |
 | `LINT_CODE_STAGES` | value | `test` |
 | `lint` | value | `dataset`, `docs-site`, `editors`, `eval`, `packages/archlang-3d`, `packages/mcp`, `packages/web-component`, `playground`, `scripts`, `src/cli`, `test`, `tools` |
@@ -888,6 +889,9 @@ Totals: 782 exports (257 values, 525 types), 485 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
+| `LINT_CATEGORIES` | value | `packages/mcp`, `test` |
+| `LINT_CATEGORY_MEANINGS` | value | `packages/mcp`, `src/cli`, `test` |
+| `LintCategory` | type | none |
 | `LintLayer` | type | none |
 | `LintStage` | type | none |
 
