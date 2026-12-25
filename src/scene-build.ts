@@ -80,7 +80,7 @@ import { roomAreaMm2, roomCorners, roomRing } from "./geometry/room-ring.js";
 import { CHAIN_BASE, CHAIN_STEP, DIM_TEXT_GAP, drawingBounds, renderSizes } from "./sheet.js";
 import { textWidth } from "./text-metrics.js";
 import { type Box, boxesMeet, type TextBox, textBox } from "./text-layout.js";
-import { curveOnSheet, dimTextPrim, mkDim, synthCurveDims } from "./elements/dim.js";
+import { curveOnSheet, dimSpoken, dimTextPrim, mkDim, synthCurveDims } from "./elements/dim.js";
 import type { LabelGroup } from "./label-placement.js";
 import type { ElementNodes } from "./label-fit.js";
 import {
@@ -1880,6 +1880,19 @@ export function drawScene(
   if (opts.overlays?.includes("circulation")) {
     // The walks describe() measures: the plan after the demolition (B3b).
     for (const pushed of circulationOverlayNodes(plan, theme, sizes, arrivals)) nodes.push(pushed);
+  }
+
+  // Annotate only: the figure of each `dims auto` dimension carries what it says in words (backlog
+  // A.1). It belongs to no element, so nothing above named it. Read after every pass that moves
+  // or redraws those nodes, on the ranges `attachSceneParts` reads; a node is replaced, never
+  // written to, and each is visited once, so this adds no more work than the nodes it reads.
+  if (opts.annotate) {
+    for (const { from, to } of autoDims) {
+      for (let i = from; i < to; i++) {
+        const node = nodes[i]!;
+        if (node.prim.t === "text") nodes[i] = { ...node, spoken: dimSpoken(node.prim.value) };
+      }
+    }
   }
 
   const scene: Scene = {

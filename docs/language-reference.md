@@ -5844,6 +5844,7 @@ alone stops at the `<title>`/`<desc>` pair and emits no control.
 | `tabindex="-1"` | each `[data-arch-primary]` | always `-1` |
 | `aria-label` | each `[data-arch-primary]` | `<Kind> <label>`, and `, <room>` for a fixture; an unnamed room gets `<Kind> <n>` |
 | `aria-hidden="true"` | every non-primary `<text>` with a `data-arch-id` | — |
+| `role="img"` + `aria-label` | each figure of a `dims auto` dimension | `Dimension <figure> millimetres`; `Radius …` and `Diameter …` for a curve's call-out |
 
 **The name leads with the KIND**: `Room Kitchen`, `Furniture Bed, Kitchen`, `Door`. It is read
 by someone who cannot see the drawing, where a bare "Bed" among thirty controls says nothing
@@ -5876,6 +5877,15 @@ in a single page.
 name; left visible they would be read a second and third time (a room draws its name *and* its
 area). The primary node itself is never `aria-hidden` — that on a focusable element is a
 keyboard trap.
+
+**A figure `dims auto` draws says what it measures.** Such a figure belongs to no element, so it
+has no `data-arch-id` and no control to be named by; left alone a reader announces a bare `3400`.
+It carries `role="img"` and `aria-label="Dimension 3400 millimetres"`, so it is announced once, as
+a measurement, with its unit (the model's unit is the millimetre). The figure itself is repeated as
+drawn, decimal mark included; a curved wall's call-out says `Radius 6000 millimetres` and a round
+room's `Diameter 12000 millimetres`. An **authored** `dim` is an element and keeps its own
+treatment: its number is hidden under its control. The sheet's other text (title block, schedules,
+legend, axis bubbles) is left as printed matter.
 
 **The `<svg>` root keeps `role="img"`.** A drawing is one image until a consumer makes it
 something else; a consumer that wires up selection should override the root to `role="group"`
@@ -5926,13 +5936,6 @@ today; the backlog entries that would close them upstream are in
 `docs/backlog.md`
 § "A11y of the compiled drawing".
 
-- **`dims auto` text is announced as a bare number.** An automatic dimension chain
-  draws its readings as `<text>` carrying **no `data-arch-id`**, so it is neither named
-  by the compiler nor hidden by it: a reader announces `3400`, `600`, `5600` with
-  nothing saying what they measure. `bungalow.arch` emits 87 such unowned texts.
-  Consumers hide them (`aria-hidden`) today. The upstream fix is for the compiler to
-  emit either `aria-label="3.4 metres"` or `aria-hidden="true"` on its own annotation
-  text.
 - **An authored `dim` becomes a control called `Dim`.** A `dim` statement *is* an
   element, so its first non-`text` primitive — a witness line — gets
   `role="button"` and the kind-only name `Dim`. Its drawn number is correctly hidden,

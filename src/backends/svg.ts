@@ -555,6 +555,11 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}): string {
             }
           }
         }
+        // The figure of a `dims auto` dimension belongs to no element, so nothing above named it:
+        // a reader met a bare `3400`. It says what it measures instead (`SceneNode.spoken`), as
+        // one image whose text alternative that is, so the digits are not read a second time.
+        if (opts.accessible && node.spoken !== undefined && node.elementId === undefined)
+          attrs.push(`role="img" aria-label="${xml(node.spoken)}"`);
         // A FUNCTION replacement, never a replacement STRING. `String.replace` reads `$&`,
         // `$'`, `` $` `` and `$1` inside a replacement string as substitution patterns, and
         // these attribute values carry author text: a room labelled `$&` spliced the literal
