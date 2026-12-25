@@ -7,8 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_TOO_LOW` and `W_IMPORT_SECTION`.
-
 Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_TOO_LOW`, `W_IMPORT_SECTION` and, for a Plan JSON document, `W_JSON_UNKNOWN_KEY`.
 
 ### Added
