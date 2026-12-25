@@ -101,7 +101,7 @@ describe("archlang3d manifest", () => {
     for (const cmd of ["build", "view"]) {
       const flag = COMMANDS.find((c) => c.name === cmd)?.flags.find((f) => f.flag === "--storey");
       expect(flag?.arg).toBe("<n|all>");
-      for (const value of [[], ["0"], ["-1"], ["1.5"], ["01"], ["alll"]]) {
+      for (const value of [[], ["0"], ["-1"], ["1.5"], ["01"], ["alll"], ["9007199254740993"], ["9".repeat(400)]]) {
         const rest = cmd === "view" ? ["--replay", "-o", "never.html"] : [];
         const r = await cli([cmd, "missing.arch", ...rest, "--storey", ...value]);
         expect(r.code, value[0]).toBe(3);
@@ -111,6 +111,13 @@ describe("archlang3d manifest", () => {
     const scene = await cli(["build", "missing.arch", "-f", "scene3d", "--storey", "1"]);
     expect(scene.code).toBe(3);
     expect(scene.err).toContain("use -f glb");
+  });
+
+  it("build's --out states every default name, one storey's included", async () => {
+    const out = COMMANDS.find((c) => c.name === "build")?.flags.find((f) => f.flag === "--out");
+    expect(out?.description).toContain(
+      "default: the input path with .glb, .storey-<n>.glb under --storey <n>, or .scene3d.json",
+    );
   });
 
   it("bad usage exits 3: no command, an unknown one, a missing value, a second input", async () => {

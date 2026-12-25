@@ -416,7 +416,8 @@ The two distances come from the measured wall, so `wall_x` may be written 3950, 
 When several positions are left, the answer is `unknown` with all of them: `no-preference` if the
 task names none, `tie` if two are equally near. If the task allows a person to take over (`takeover: true`) it is
 `person-decides`. Either way both sources come back in `recover`, and no draft is picked.
-`handTo()` starts the second process. If that gives no answer, the answer is `unknown` (`no-answer`).
+`handTo()` starts the second process. If that gives no answer, the answer is `unknown` (`no-answer`),
+also when it ends well and prints nothing, or nothing `handTo()` can read.
 
 This is the shared-wall example and nothing wider: one storey, no imported files in the
 measuring (an unchanged import gives `unknown`), one number to change. The draft handed over
