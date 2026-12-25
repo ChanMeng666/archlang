@@ -261,6 +261,14 @@ describe("complete tool", () => {
     expect(items.map((i) => i.label)).toContain("room");
   });
 
+  it("offers nothing in a comment, and only variables and functions in a label's `{…}` (RM9.561)", async () => {
+    const source = 'plan "P" {\n  # note \n  let w = 3000\n  room at (0,0) size w x w label "{w}"\n}';
+    const client = await connect();
+    expect((await call(client, "complete", { source, at: source.indexOf("note") + 5 })).items).toEqual([]);
+    const { items } = await call(client, "complete", { source, at: source.indexOf('"{') + 2 });
+    expect(new Set((items as Array<{ kind: string }>).map((i) => i.kind))).toEqual(new Set(["function", "variable"]));
+  });
+
   it("a degenerate offset past the end of the source still answers structurally", async () => {
     const client = await connect();
     for (const at of [0, CLEAN.length, CLEAN.length + 100_000]) {

@@ -1644,7 +1644,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       annotations: { ...TOOL_ANNOTATIONS, title: "Completions at a source offset" },
       description:
         "List the completion items in scope at a source offset: keywords, element names, ids and enum values, the same items an editor's language server offers. For structured or assisted authoring. " +
-        "Use it for the vocabulary in scope (most offsets give the same keyword list; a `furniture` kind or a `stair` block narrows it); the whole language is the `archlang://spec` resource, and `compile` checks the result. " +
+        "Use it for the vocabulary in scope (mostly one keyword list; a `furniture` kind, `stair` or string narrows it, a comment empties it); the whole language is the `archlang://spec` resource, and `compile` checks the result. " +
         'Example: { "source": "plan \\"Room\\" {\\n  \\n}", "at": 16 }. ' +
         "Returns { ok:true, items } even for source that does not parse. An offset past the end answers for the end. The same call returns the same result.",
       inputSchema: {
