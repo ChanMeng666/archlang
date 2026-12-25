@@ -35,7 +35,7 @@ import type { Frame } from "./frame.js";
 import { tryTransformElement } from "./frame.js";
 import { causeToDomain, type Diagnostic, rootsFirst, type Span } from "./diagnostics.js";
 import type { Env, Expr, Value } from "./expr.js";
-import { fmt0, fmt3, denoise, MODEL_RANGE_MM, snapToGrid } from "./num-format.js";
+import { fmt0, fmt3, MODEL_RANGE_MM, snapToGrid } from "./num-format.js";
 import {
   asNum,
   asStr,
@@ -1199,10 +1199,8 @@ function resolveBody(
   diagnostics: Diagnostic[],
 ): { ir: ResolvedPlan; diagnostics: Diagnostic[] } {
   const g = ast.grid;
-  // On the plan's grid, a half step going away from zero (M.9). With no grid nothing snaps: a
-  // position derived from another element's edge must stay the sum it is, or two rooms that
-  // meet there stop meeting. The float noise of a written value comes off where it is read
-  // (`evalNum`, E.11).
+  // On the plan's grid, a half step going away from zero (M.9). With no grid nothing snaps:
+  // a stored coordinate or length is the double the source evaluates to, as it always was.
   const snap = (v: number) => snapToGrid(v, g);
   const snapPt = (p: Point): Point => ({ x: snap(p.x), y: snap(p.y) });
 
@@ -1357,10 +1355,7 @@ function resolveBody(
     const v = evalExpr(e, activeEnv, evalDiag);
     // error value: E_TYPE, E_NON_FINITE, passed on
     if (isBad(v) || v.t !== "num" || !Number.isFinite(v.v)) countPoison(before, rootCauses.size > causes);
-    const n = asNum(v, evalDiag, exprSpan(e));
-    // With no grid, a number as written loses its float noise (backlog E.11): `12000 * 0.55` is
-    // 6600. Only what the source says is touched; nothing derived from it is rounded again.
-    return g > 0 ? n : denoise(n);
+    return asNum(v, evalDiag, exprSpan(e));
   });
   const evalStr = (e: Expr): string => {
     const before = refusalHits;

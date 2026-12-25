@@ -68,6 +68,8 @@ export const furnitureOnVoid: LintRule = {
     const gaps = floorGapsOf(ctx.ir.elements);
     if (gaps.length === 0) return [];
     const out: Diagnostic[] = [];
+    // The room of each gap element, voted once however many pieces stand on it.
+    const roomOf = new Map<FloorGap["of"], (typeof ctx.rooms)[number] | undefined>();
     for (const piece of ctx.furniture) {
       const foot = rectOf(piece);
       const seen = new Set<FloorGap["of"]>();
@@ -79,11 +81,16 @@ export const furnitureOnVoid: LintRule = {
         // The room is the one `describe()` gives the gap to: the room that holds most of the
         // whole shape, by the same vote (`roomHoldingMost`), never the room around one of its
         // pieces.
-        const room = roomHoldingMost(
-          gaps.filter((x) => x.of === g.of).map((x) => x.rect),
-          ctx.rooms,
-          (x) => ctx.roomRects.get(x.id),
-        );
+        if (!roomOf.has(g.of))
+          roomOf.set(
+            g.of,
+            roomHoldingMost(
+              gaps.filter((x) => x.of === g.of).map((x) => x.rect),
+              ctx.rooms,
+              (x) => ctx.roomRects.get(x.id),
+            ),
+          );
+        const room = roomOf.get(g.of);
         // The span is quoted from the room's own left and top (CRF3), so the same plan drawn
         // somewhere else on the sheet reads the same hint: the part of this piece that lies
         // within the room's extent, so no figure is negative. With no room around the gap, or
