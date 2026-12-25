@@ -176,14 +176,22 @@ function circulationOf(ctx: LintContext, from: "walk" | "nearest" = "walk"): Cir
   return model;
 }
 
+/** What a walk is measured over: the furniture it goes round, and the rooms it enters and never crosses. */
+interface Ground {
+  solids: RFurniture[];
+  deadEnds?: ReadonlySet<string>;
+}
+
 /**
- * The walk's model with nothing in the reach-in closets (RM9.35), read for the closets' own rooms alone: to any other
- * room an emptied closet could be a way through. `null` when none holds anything.
+ * The walk's model with nothing in the reach-in closets (RM9.35), read for the closets' own rooms alone. Emptied, a
+ * closet could be a way through to another room, so none is crossed: a closet's reading here never leads through
+ * another one. `null` when none holds anything.
  */
-function emptiedCirculation(ctx: LintContext): { model: CirculationModel | null; solids: RFurniture[] } | null {
+function emptiedCirculation(ctx: LintContext): { model: CirculationModel | null; ground: Ground } | null {
   const all = walkOf(ctx).solids;
   const solids = walkedRound(ctx, all);
   if (solids === all) return null;
+  const deadEnds = reachInRooms(ctx);
   const model = computeCirculation(
     ctx.rooms,
     ctx.ir.walls,
@@ -196,9 +204,9 @@ function emptiedCirculation(ctx: LintContext): { model: CirculationModel | null;
     ctx.verticals,
     ctx.voids,
     ctx.building.arrivalShafts,
-    { routes: false, stats: ctx.work },
+    { routes: false, stats: ctx.work, deadEnds },
   );
-  return { model, solids };
+  return { model, ground: { solids, deadEnds } };
 }
 
 /** The doors from outside that open onto an `outdoor balcony`: no way in from the ground. */
@@ -492,8 +500,8 @@ function readingsWithRunsWidened(
   min: number,
   view: View,
   measures: { left: number; storeys: number },
-  /** What the walk goes round: what the reading this re-measures went round. */
-  solids: RFurniture[] = walkOf(ctx).solids,
+  /** What the reading this re-measures went round, and the rooms it did not cross. */
+  { solids, deadEnds }: Ground = walkOf(ctx),
 ): ReadonlyMap<string, number> | null {
   if (measures.left <= 0) return null;
   measures.left--;
@@ -531,6 +539,7 @@ function readingsWithRunsWidened(
     arrivals,
     undefined,
     ctx.work,
+    deadEnds,
   );
 }
 
@@ -708,8 +717,8 @@ function attributeBottlenecks(
   view: View,
   /** The run's measures, when the caller shares one count across two views (PS0.10). */
   measures?: { left: number; storeys: number },
-  /** What the walk goes round: what the reading this re-measures went round. */
-  solids: RFurniture[] = walkOf(ctx).solids,
+  /** What the reading this re-measures went round, and the rooms it did not cross. */
+  { solids, deadEnds }: Ground = walkOf(ctx),
 ): Map<string, AccessEdge[]> {
   const min = ctx.rules.minPathClearWidthMm;
   const edges = view.access.edges.filter((e) => !e.ambiguous && e.between[0] !== "" && e.between[1] !== "");
@@ -802,6 +811,7 @@ function attributeBottlenecks(
       ctx.building.arrivalShafts,
       { request, result },
       ctx.work,
+      deadEnds,
     );
     return { readings, own: result };
   };
@@ -1102,7 +1112,7 @@ export const pathTooNarrow: LintRule = {
     const clearsWithRunWidened = (roomId: string): boolean => {
       if (emptied && reachIn.has(roomId)) {
         if (widenedEmpty === undefined)
-          widenedEmpty = readingsWithRunsWidened(ctx, min, walk, measures, emptied.solids);
+          widenedEmpty = readingsWithRunsWidened(ctx, min, walk, measures, emptied.ground);
         return (widenedEmpty?.get(roomId) ?? 0) >= min;
       }
       if (widened === undefined) widened = readingsWithRunsWidened(ctx, min, walk, measures);
@@ -1122,7 +1132,7 @@ export const pathTooNarrow: LintRule = {
           warnedIn(facts.walk, seals.walk).filter((id) => reachIn.has(id)),
           walk,
           measures,
-          emptied.solids,
+          emptied.ground,
         )
       : null;
     const namedFull =

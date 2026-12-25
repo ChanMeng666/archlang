@@ -2416,7 +2416,7 @@ function repairStorey(
         size: { w: p.w, h: p.h },
       };
     });
-    const measure = (furniture: RFurniture[]): CirculationModel | null =>
+    const measure = (furniture: RFurniture[], deadEnds?: ReadonlySet<string>): CirculationModel | null =>
       computeCirculation(
         roomEls,
         walls,
@@ -2430,14 +2430,16 @@ function repairStorey(
         verticalsOf(ir),
         ir.elements.filter((e): e is RVoid => e.kind === "void").flatMap(voidPieces),
         arrivals,
+        { deadEnds },
       );
     const all = [...staticFurniture, ...dyn];
     const whole = measure([...staticFurniture, ...columnPieces, ...dyn]);
     if (closets.size === 0 || !whole) return whole;
-    // As lint reads them (RM9.35): a reach-in closet's own walk with the closets emptied, every other room's not.
+    // As lint reads them (RM9.35): a reach-in closet's own walk with the closets emptied and none of
+    // them crossed, every other room's with their contents.
     // By footprint: a piece may have moved since the closets were read.
     const inWay = all.filter((f) => !inReachIn(lintCtx, { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h }));
-    const emptied = inWay.length < all.length ? measure([...inWay, ...columnPieces]) : whole;
+    const emptied = inWay.length < all.length ? measure([...inWay, ...columnPieces], closets) : whole;
     return {
       rooms: [
         ...whole.rooms.filter((r) => !closets.has(r.roomId)),

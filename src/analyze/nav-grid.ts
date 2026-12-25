@@ -176,6 +176,20 @@ export interface NavGrid {
   openedBy?: Map<number, string[]>;
   /** 1 on a floor cell furniture closes ({@link seedCells}). Absent on a hand-built grid. */
   floorEroded?: Uint8Array;
+  /** 1 for a room, by its index, that is walked into and never through: no search from the entrance steps from
+   *  its floor onto a cell outside it ({@link leavesDeadEnd}). Absent where every room may be crossed. */
+  deadEnd?: Uint8Array;
+}
+
+/** `g` with the rooms of `ids` walked into and never through; `g` itself with none. */
+function withDeadEnds(g: NavGrid, rooms: readonly RRoom[], ids: ReadonlySet<string> | undefined): NavGrid {
+  return ids?.size ? { ...g, deadEnd: Uint8Array.from(rooms, (r) => (ids.has(r.id) ? 1 : 0)) } : g;
+}
+
+/** Does the step from `u` to `v` leave a room that is no way through? */
+function leavesDeadEnd(g: NavGrid, u: number, v: number): boolean {
+  const from = g.roomIdx[u]!;
+  return from >= 0 && g.deadEnd![from] === 1 && g.roomIdx[v] !== from;
 }
 
 /**
@@ -789,7 +803,7 @@ export function bfsNearest(
     const k = queue[h]!;
     for (let i = 0, m = neighbours4(k, g.nx, g.ny, nb4); i < m; i++) {
       const nb = nb4[i]!;
-      if (g.free[nb] && dist[nb]! < 0) {
+      if (g.free[nb] && dist[nb]! < 0 && !(g.deadEnd && leavesDeadEnd(g, k, nb))) {
         dist[nb] = dist[k]! + 1;
         parent[nb] = k;
         from[nb] = from[k]!;
@@ -819,9 +833,10 @@ export function reachableFromAny(g: NavGrid, sources: number[]): Uint8Array {
   }
   const nb4 = new Int32Array(4);
   for (let h = 0; h < queue.length; h++) {
-    for (let i = 0, m = neighbours4(queue[h]!, g.nx, g.ny, nb4); i < m; i++) {
+    const u = queue[h]!;
+    for (let i = 0, m = neighbours4(u, g.nx, g.ny, nb4); i < m; i++) {
       const nb = nb4[i]!;
-      if (g.free[nb] && !seen[nb]) {
+      if (g.free[nb] && !seen[nb] && !(g.deadEnd && leavesDeadEnd(g, u, nb))) {
         seen[nb] = 1;
         queue.push(nb);
       }
@@ -932,7 +947,7 @@ export function widestBottleneck(
     done[u] = 1;
     for (let i = 0, m = neighbours4(u, g.nx, g.ny, nb4); i < m; i++) {
       const nb = nb4[i]!;
-      if (!g.free[nb] || done[nb]) continue;
+      if (!g.free[nb] || done[nb] || (g.deadEnd && leavesDeadEnd(g, u, nb))) continue;
       const cand = Math.min(best[u]!, g.clearMm[nb]!);
       if (cand > best[nb]!) {
         best[nb] = cand;
@@ -1633,6 +1648,8 @@ export function buildNav(
   cache?: NavCache,
   /** Counts the cells of the grid when one is built here (not on a cache hit). Out only. */
   stats?: NavStats,
+  /** The rooms that are walked into and never through, by id ({@link NavGrid.deadEnd}). */
+  deadEnds?: ReadonlySet<string>,
 ): Nav {
   // A storey with an exterior entrance walks from it, whatever shafts land here; one
   // without walks from where its shafts land, or not at all.
@@ -1708,7 +1725,7 @@ export function buildNav(
   if (!built) return { kind: "none" };
   // Seeding stamps entrance widths into `clearMm`, the one array touched after the build, so a
   // shared grid is seeded on its own copy of it.
-  const g: NavGrid = cache ? { ...built, clearMm: built.clearMm.slice() } : built;
+  const g = withDeadEnds(cache ? { ...built, clearMm: built.clearMm.slice() } : built, rooms, deadEnds);
 
   // Each room's full free-cell list, row-major (route bottlenecks seed the whole source
   // room so its internal crowding can't cap the route), and the point it is measured to.

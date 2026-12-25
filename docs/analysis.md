@@ -2278,7 +2278,7 @@ the landing. What stands in a **reach-in closet** does not count, since it is re
 walked in to: a rectangular room whose only use is `storage`, walled on all four sides, at most
 `minPathClearWidthMm` deep between its walls (700 mm; 900 under `accessibility-advisory`), whose doors and openings
 are all in one long side and lead to one room. `W_PATH_TOO_NARROW` measures the walk to the closet itself as if it
-were empty, and the walk to every other room with its contents in place, so no route runs through it.
+were empty, and the walk to every other room with its contents in place, so no route runs through it, to another closet either.
 `W_ROOM_NO_CLEAR_PATH` reads it empty too. `repair` does not move its contents away from the doorway. A bed in front of its door, or a `column` in it, is read as anywhere
 else. `describe().circulation` still measures the closet with its contents. `W_LEAF_ACROSS_DOORWAY` reads the same
 zone from the same face for another door's parked leaf. `W_LEAF_TOO_WIDE` fires on a swinging leaf

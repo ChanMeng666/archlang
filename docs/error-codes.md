@@ -5435,7 +5435,7 @@ window on north_wall at 50% width 1200   # warning: the only window faces N
 
 *warning* — A room cannot be entered or crossed.
 
-**Cause.** Furniture, fixtures, door swings and their clearances fill the room so densely that a person stepping through a door/opening has no clear floor path into the usable space — the room is technically reachable but physically blocked.
+**Cause.** Furniture, fixtures, door swings and their clearances fill the room so densely that a person stepping through a door/opening has no clear floor path into the usable space — the room is technically reachable but physically blocked. Furniture in a reach-in closet (see `W_DOORWAY_BLOCKED`) is not counted: nobody walks into one.
 
 **Fix.** Open up the layout: move or shrink the furniture nearest the door so there is a continuous walkable strip from each entrance into the room.
 

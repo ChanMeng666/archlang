@@ -258,6 +258,8 @@ export function roomBottlenecks(
   avoiding?: { request: ReadonlyMap<string, ReadonlySet<string>>; result: Map<string, number> },
   /** Counts the cells of the grid this builds ({@link NavStats}). Out only; append-only. */
   stats?: NavStats,
+  /** The rooms, by id, that the walk enters and never crosses ({@link NavGrid.deadEnd}). */
+  deadEnds?: ReadonlySet<string>,
 ): Map<string, number> {
   const out = new Map<string, number>();
   const landed = access.hasEntrance ? [] : landedOn(arrivals, rooms);
@@ -287,6 +289,7 @@ export function roomBottlenecks(
     shafts,
     undefined,
     stats,
+    deadEnds,
   );
   if (nav.kind !== "ok") return out;
   const doorReachable = access.hasEntrance
@@ -402,8 +405,9 @@ export function computeCirculation(
    * the two reads its rooms only), so the routes are not walked and `routes` is empty.
    * Append-only: omitting it builds the grid and walks the routes as before. `stats` counts the
    * cells of every grid the model builds ({@link NavStats}); an out-parameter only.
+   * `deadEnds`: rooms, by id, that the walk from the entrance enters and never crosses ({@link NavGrid.deadEnd}).
    */
-  share: { navCache?: NavCache; routes?: boolean; stats?: NavStats } = {},
+  share: { navCache?: NavCache; routes?: boolean; stats?: NavStats; deadEnds?: ReadonlySet<string> } = {},
 ): CirculationModel | null {
   const navCache = share.navCache;
   const stats = share.stats;
@@ -440,6 +444,7 @@ export function computeCirculation(
     shafts,
     navCache,
     stats,
+    share.deadEnds,
   );
   if (nav.kind === "none") return null;
   // Rooms the modeled doors reach: the only ones a walkability verdict is meaningful
@@ -514,6 +519,7 @@ export function computeCirculation(
       shafts,
       undefined,
       stats,
+      share.deadEnds,
     );
     if (control.kind === "none") return [];
     const reach = reachableFromAny(control.g, control.sources);
@@ -547,6 +553,7 @@ export function computeCirculation(
         shafts,
         undefined,
         stats,
+        share.deadEnds,
       );
       if (nv.kind === "none") break;
       const reach = reachableFromAny(nv.g, nv.sources);

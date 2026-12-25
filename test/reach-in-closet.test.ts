@@ -113,15 +113,28 @@ const through = (doors: string) => `plan "Through" {
   }
 }
 `;
-const SHORT_SIDE = closet(
-  ["{ (0,3500) (4000,3500) }", "{ (0,3500) (3300,3500) (3300,4250) }"],
-  ["at (0,3500) size 4000x750", "at (0,3500) size 3300x750"],
-  ["3800x600", "3150x600"],
-  [
-    DOOR,
-    'room id=lob at (3300,3500) size 700x750 label "Lobby" uses hall\n    door id=dc at (3300,3875) width 550 wall part swing into lob',
-  ],
-);
+/** The same with a second closet where the study was, its door off the far end of the bedroom. */
+const offBed = (at: number) => `door id=c${at} at (${at},3500) width 900 wall part swing into bed`;
+const TWO = through(`${offBed(1000)}\n    ${offBed(5000)}`)
+  .replace("(8000,0) (8000,4250)", "(6750,0) (6750,4250)")
+  .replace('size 2000x4250 label "Study" uses office', 'size 750x4250 label "Far closet" uses storage')
+  .replace("swing into st", "swing into bed")
+  .replace("size 5800x600 in clo", "size 5800x600 in clo\n    furniture wardrobe at (6050,100) size 600x4050 in st");
+/** 650 mm deep from its door to the back, and only 475 mm wide: its door is in the narrow end. */
+const SHORT_SIDE = `plan "End" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (4000,0) (4000,4300) (0,4300) close }
+  wall id=part partition thickness 100 { (0,3500) (4000,3500) }
+  wall id=side partition thickness 100 { (600,3500) (600,4300) }
+  room id=bed at (0,0) size 4000x3500 label "Bedroom" uses bedroom
+  room id=clo at (0,3500) size 600x800 label "Closet" uses storage
+  room id=st at (600,3500) size 3400x800 label "Study" uses office
+  door id=front at (1000,0) width 900 wall shell
+  door id=ds at (2500,3500) width 900 wall part swing into st
+  door id=dc at (325,3500) width 440 wall part swing into bed
+  furniture shelf at (100,3550) size 450x650 in clo
+}
+`;
 const SHARED = closet(
   [
     "room id=bed at (0,0) size 4000x3500",
@@ -209,6 +222,35 @@ describe("a reach-in closet (RM9.35)", () => {
     },
     30_000,
   );
+
+  it("a filled closet is no way to another closet past what shuts the bedroom", () => {
+    for (const [r, m] of FRAMES) {
+      const { src, modules } = placed(TWO, r, m);
+      const found = lint(src, { world: makeVirtualWorld(modules) }).filter((d) => d.code === NARROW);
+      expect(
+        found.map((d) => d.message.includes('"Far closet" is blocked')),
+        `${r} ${m}`,
+      ).toEqual([true]);
+    }
+    // With the bedroom open both closets are reached, each from the bedroom.
+    expect(codes(TWO.replace(/\n.*bookcase.*/, ""))).toEqual([]);
+  }, 30_000);
+
+  it("`repair` shuts no closet off that only another closet would then lead to", () => {
+    // Moved off the first table, the second would shut the way past the third.
+    const src = TWO.replace("id=front at (1000,0)", "id=front at (0,2500)").replace(
+      "furniture bookcase at (2800,100) size 400x3300 in bed",
+      [
+        "furniture table at (3050,900) size 400x2500 in bed",
+        "furniture table at (400,100) size 1000x1000 in bed",
+        "furniture table at (700,100) size 1400x900 in bed",
+      ].join("\n    "),
+    );
+    expect(codes(src)).toEqual([]);
+    const r = repair(src);
+    expect(r.unresolved.map((u) => u.reason).join()).toContain('would pinch the walk to "Far closet"');
+    expect(codes(r.source)).toEqual([]);
+  });
 
   it("a door in the short side, or doors to two rooms, make no closet", () => {
     expect(codes(SHORT_SIDE)).toContain(BLOCKED);

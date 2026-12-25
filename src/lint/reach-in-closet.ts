@@ -4,7 +4,8 @@
  * is what the closet is for, and blocks nothing. `W_DOORWAY_BLOCKED` ({@link storedBehind}), the closet's own
  * reading in `W_PATH_TOO_NARROW` ({@link walkedRound}), `W_ROOM_NO_CLEAR_PATH`, `describe --facts clearances` and
  * `repair` read the one test. The walk to any OTHER room goes round what a closet holds: emptied, a closet with two
- * doors would be a way past whatever closes the room outside it.
+ * doors would be a way past whatever closes the room outside it. For the same reason the emptied walk enters a closet
+ * and never crosses one, so it does not lead to another closet through it.
  *
  * A room is one when all of these hold:
  *

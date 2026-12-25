@@ -68,7 +68,7 @@ export const CIRCULATION_ENTRIES = defineEntries({
   ),
   W_ROOM_NO_CLEAR_PATH: w(
     "A room cannot be entered or crossed.",
-    "Furniture, fixtures, door swings and their clearances fill the room so densely that a person stepping through a door/opening has no clear floor path into the usable space — the room is technically reachable but physically blocked.",
+    "Furniture, fixtures, door swings and their clearances fill the room so densely that a person stepping through a door/opening has no clear floor path into the usable space — the room is technically reachable but physically blocked. Furniture in a reach-in closet (see `W_DOORWAY_BLOCKED`) is not counted: nobody walks into one.",
     "Open up the layout: move or shrink the furniture nearest the door so there is a continuous walkable strip from each entrance into the room.",
     "furniture shower at (5000,3000) size 2000x2000   # lint: fills the bathroom against its only door",
   ),
