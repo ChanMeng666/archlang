@@ -741,7 +741,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `doorway-move.ts` | The move `W_DOORWAY_BLOCKED` offers as a fix (card AF9): the door or cased opening moved along its own wall until its landing misses every piece. Lint-only, so it stays off the compiler path (the rules import it; no compile module does). | none |
 | `element-phrases.ts` | How a lint MESSAGE names a wall or a door, window or opening (PS2.29: a message never quotes an id). A wall is named by its kind and the line it runs on ("the exterior wall at y 0"), a connector by the rooms it joins ("the door between… | none |
 | `fixture-paste.ts` | A pasteable fixture statement for an empty wet room or kitchen (`W_ROOM_NO_FIXTURE`'s hint), placed from the room's own shape and CHECKED before it is quoted. | charges the step meter |
-| `gate-hint.ts` | The hint for a gate drawn beside a fence and not on it (RM1.3e), shared by the rules that name closed ground. | none |
+| `ground-hint.ts` | What to do about ground closed off from the street (RM1.3e), shared by the rules whose hints name it. | none |
 | `hob-landing.ts` | The landing measure of `W_HOB_NO_LANDING` (product roadmap RM9.6, coverage class CV11): how much worktop each side of a cooking surface lands on. Kept apart from `clearance-measure.ts`, whose measures the compiler path's modules share, so… | none |
 | `in-line-run.ts` | The straight run a wall segment belongs to: the opening rules (`src/lint/rules/openings.ts`) and `W_DOOR_NEAR_CORNER` (`src/lint/rules/doors.ts`) read an opening against the whole of it, so a wall meeting the line past an in-line vertex… | none |
 | `measure.ts` | The measured half of an advisory placement warning: **required, available, shortfall**. | none |

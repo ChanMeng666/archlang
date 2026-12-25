@@ -3572,7 +3572,7 @@ it. What closes nothing:
   unless something stands between them.
 - **A gap of 600 mm or more** at the loose end of a fence or a wall, to the next one's line or face. A
   narrower gap there is closed. Only loose ends are measured: a narrow passage between two lines that
-  run past each other stays open.
+  run past each other stays open, and so does one beside an end that stands on another wall or fence.
 - **A `garden_gate`** standing in the fence: it opens the fence that runs along its back edge, within
   1 mm of it. Farther off it opens nothing, and the hint of `W_NO_ENTRANCE` names it.
 - **A door or `opening` in a garden wall**, one with no room on either side, whatever its width.
@@ -3580,8 +3580,9 @@ it. What closes nothing:
   stair of a basement's sunken yard does.
 
 A storey that draws no street or path is read as if every lawn led to one.
-`describe().access.edges[]` names the ground such a door opens onto, as
-[`closedGround`](analysis.md#the-access-graph).
+Each closed ground is its own: two gardens a dividing fence parts do not join the rooms behind them, even
+where one `outdoor` is drawn under both. `describe().access.edges[]` names the ground such a door opens
+onto, as [`closedGround`](analysis.md#the-access-graph).
 
 What it *is* part of is the drawing: it joins the page bounds. On a plan with **no**
 `paper`, every stroke and font is sized from the drawing's own extent, so putting a garden

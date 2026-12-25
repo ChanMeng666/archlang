@@ -41,7 +41,7 @@ import {
 } from "./geometry/polygon.js";
 import { arcAngleOffset } from "./geometry/arc.js";
 import type { BandWall, EdgeLoop } from "./geometry/band.js";
-import { storeyGroundOf, NO_GROUND, type StoreyGround } from "./analyze/ground-walk.js";
+import { groundName, storeyGroundOf, NO_GROUND, type StoreyGround } from "./analyze/ground-walk.js";
 import { bestPaths, type Digraph } from "./algebra/paths.js";
 import { BOOLEAN, MAX_MIN, MIN_PLUS } from "./algebra/semiring.js";
 // Type-only (erased): a value import of `vertical.ts` from here is harmless, but the
@@ -307,9 +307,10 @@ export interface AccessEdge {
    *  backlog 4.5): the edge then joins nothing, its outside end `""`. Absent otherwise. */
   onto?: OutdoorKind;
   /** The ground a connector to the outside opens onto when barriers close it off from the street or path
-   *  the storey draws (RM1.3e, `src/analyze/ground-walk.ts`), named by the id of its first surface: the
-   *  edge is no way in, its outside end `""`. The connectors that name one ground join over it, so a
-   *  room is still walked to across it. Absent otherwise. */
+   *  the storey draws (RM1.3e, `src/analyze/ground-walk.ts`): the edge is no way in, its outside end `""`.
+   *  The id of the ground's first surface, and where a fence cuts one surface into several closed grounds,
+   *  `#1`, `#2` … after it. The connectors that give one value join over that ground, so a room is still
+   *  walked to across it. Absent otherwise. */
   closedGround?: string;
   /** The stair landing the door stands on ({@link RDoor.on}): part of the stair lies between it and the
    *  room, the one the stair climbs from, so it is no step-free way in. `estimatedClearWidth` is then no
@@ -469,18 +470,42 @@ export function unwalkableGroundAt(
 }
 
 /** The closed ground connector `c` opens onto ({@link StoreyGround.closedAt}), at the probe
- *  {@link unwalkableGroundAt} reads. For a door nobody drew, a site a hint names, ask by
- *  {@link StoreyGround.closedBeside}. */
-export function closedGroundAt(
+ *  {@link unwalkableGroundAt} reads. */
+function closedGroundAt(
   c: Pick<AccessConnector, "host" | "at" | "_foot">,
   roomRects: ReadonlyMap<string, RoomBox>,
   ground: StoreyGround,
-  ask: "closedAt" | "closedBeside" = "closedAt",
 ): string | undefined {
   if (!c.host || ground.outdoors.length === 0) return undefined;
   const boxes = [...roomRects.values()];
   const p = outwardProbe(c, (q) => boxes.some((b) => pointInRoomBox(q, b)))?.p;
-  return p && ground[ask](p);
+  return p && ground.closedAt(p);
+}
+
+/**
+ * The stretches of the edge `a`–`b` of a room `box` a door could only open onto closed ground from
+ * ({@link StoreyGround.closedAlong}), as distances from `a` with the ground's key: read one wall
+ * `thickness` off the edge, on the side the room is not.
+ */
+export function closedAlongEdge(
+  ground: StoreyGround,
+  box: RoomBox,
+  a: Point,
+  b: Point,
+  thickness: number,
+): Array<{ from: number; to: number; key: string }> {
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  if (!(len > 0) || ground.outdoors.length === 0) return [];
+  const [ux, uy] = [(b.x - a.x) / len, (b.y - a.y) / len];
+  const [nx, ny] = [-uy * thickness, ux * thickness];
+  const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  const s = pointInRoomBox({ x: m.x + nx, y: m.y + ny }, box) ? -1 : 1;
+  // A millimetre in from each end: a fence that runs off the building's corner stands on the end itself.
+  const run = len - 2;
+  if (!(run > 0)) return [];
+  return ground
+    .closedAlong({ x: a.x + ux + s * nx, y: a.y + uy + s * ny }, { x: b.x - ux + s * nx, y: b.y - uy + s * ny })
+    .map(({ from, to, key }) => ({ from: from > 0 ? 1 + from * run : 0, to: to < 1 ? 1 + to * run : len, key }));
 }
 
 /** The node a closed ground stands for in a graph ({@link accessDigraph}); no room's id holds a `#`. */
@@ -490,7 +515,7 @@ const CLOSED_NODE = `${EXTERIOR_NODE}#ground#`;
  *  ({@link AccessEdge.closedGround})? A balcony's own node ({@link balconyNode}) is not. */
 export const isOutsideNode = (n: string): boolean => n === EXTERIOR_NODE || n.startsWith(CLOSED_NODE);
 
-export { storeyGroundOf, type StoreyGround };
+export { groundName, storeyGroundOf, type StoreyGround };
 
 /** The `outdoor` surfaces of one resolved storey. */
 export const outdoorsOf = (ir: ResolvedPlan): ROutdoor[] =>

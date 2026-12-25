@@ -3,6 +3,8 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { describe as describePlan, lint, resolvePlan, suggestTopology } from "../src/index.js";
+import { storeyGroundOf } from "../src/analyze.js";
+import { openGround } from "../src/lint/ground-hint.js";
 import { closedGroundWork } from "./helpers/ground-work.js";
 import { DEFAULT_BODY_RADIUS_MM } from "../src/analyze/nav-grid.js";
 import { MAX_GROUND_WORK, MIN_GAP_MM } from "../src/analyze/ground-walk.js";
@@ -232,6 +234,29 @@ describe("a door in a garden wall is a way, however narrow (review of 10d798e5)"
           );
         }
       });
+  // The garden wall leaves the house's side walls, so its own ends stand there with the door beside them.
+  const fromTheSide = (thickness: number, width: number, off: number, u = t) =>
+    house(
+      {
+        more: () =>
+          `wall id=garden exterior thickness ${thickness} { ${pts(u, [
+            [0, 2500],
+            [-2000, 2500],
+            [-2000, 12000],
+            [10000, 12000],
+            [10000, 2500],
+            [8000, 2500],
+          ])} }
+  door id=yard on garden at ${100 + off + width / 2} width ${width}`,
+      },
+      u,
+    );
+  for (const thickness of [200, 300])
+    for (const width of [600, 700, 750])
+      it(`${width} wide in a ${thickness} wall, beside the T where the wall leaves the house`, () => {
+        for (const u of TURNS)
+          for (const off of [0, 50]) expect(closedOf(fromTheSide(thickness, width, off, u)), u.name).toEqual({});
+      });
   it("a gap the wall itself leaves is still measured between its faces", () => {
     const gap = (g: number) =>
       house({
@@ -241,6 +266,99 @@ describe("a door in a garden wall is a way, however narrow (review of 10d798e5)"
       });
     expect(closedOf(gap(799))).toEqual({ back: "lawn" });
     expect(closedOf(gap(800))).toEqual({});
+  });
+});
+
+describe("an end that stands on a wall is not loose past it", () => {
+  // The fence runs past the house's right side, whose partition ends in that side's wall.
+  const passage = (x: number, more: string, t: Turn) =>
+    house(
+      {
+        fence: [
+          [
+            [0, 5000],
+            [-2000, 5000],
+            [-2000, 12000],
+            [x, 12000],
+            [x, -6000],
+          ],
+        ],
+        more: () => more,
+      },
+      t,
+    );
+  const cross = (t: Turn) =>
+    `wall id=cross partition thickness 300 { ${pts(t, [
+      [4000, 2500],
+      [8000, 2500],
+    ])} }`;
+  for (const t of TURNS)
+    it(`a partition inside closes no passage outside, ${t.name}`, () => {
+      expect(closedOf(passage(8720, "", t))).toEqual({});
+      expect(closedOf(passage(8720, cross(t), t))).toEqual({});
+    });
+  it("an end that does stand in the passage still closes a gap no body fits through", () => {
+    // From the house's face at 8100: the stub's end is 599, then 600, short of the fence.
+    const stub = (gap: number) =>
+      passage(9400, `fence { (8000,2500) (${9400 - gap},2500) }\n  fence { (0,-6000) (9400,-6000) }`, TURNS[0]!);
+    expect(closedOf(stub(599))).toEqual({ back: "lawn" });
+    expect(closedOf(stub(600))).toEqual({});
+  });
+});
+
+describe("each closed ground is its own", () => {
+  const divide: P[] = [
+    [4000, 5000],
+    [4000, 12000],
+  ];
+  /** Two back gardens on one lawn, a door from each room onto its own, and no way between the rooms. */
+  const gardens = (t: Turn, dividing: P[][], front = true) =>
+    house({ fence: [...SEALED, ...dividing], front, more: () => "door id=hb on shell at 19000 width 900" }, t).replace(
+      /\n[^\n]*id=through[^\n]*/,
+      "",
+    );
+  const living = (src: string) => describePlan(src).access.rooms.find((r) => r.id === "living")?.reachable;
+  for (const t of TURNS)
+    it(`a fence with no gap between two gardens joins no rooms, ${t.name}`, () => {
+      const src = gardens(t, [divide]);
+      expect(src).not.toContain("id=through");
+      expect(closedOf(src)).toEqual({ hb: "lawn#1", back: "lawn#2" });
+      expect(living(src)).toBe(false);
+      expect(lint(src).map((d) => d.code)).toContain("W_ROOM_UNREACHABLE");
+      // With no dividing fence, or a gap in it, they are one garden and one name.
+      for (const one of [[], [[divide[0]!, [4000, 11400] as P]]]) {
+        expect(closedOf(gardens(t, one))).toEqual({ hb: "lawn", back: "lawn" });
+        expect(living(gardens(t, one))).toBe(true);
+      }
+    });
+  it("two leaves of one doorway onto two gardens are two doors, onto one a pair", () => {
+    const leaves = (dividing: P[][]) =>
+      describePlan(
+        house({
+          fence: [...SEALED, ...dividing],
+          more: () =>
+            "door id=l1 on shell at 17750 width 700 hinge left\n  door id=l2 on shell at 18450 width 700 hinge right",
+        }),
+      ).access.edges.filter((e) => /^l[12]$/.test(e.doorId));
+    const down: P[] = [
+      [2900, 5000],
+      [2900, 12000],
+    ];
+    const one = leaves([]);
+    const two = leaves([down]);
+    expect([one.length, two.length]).toEqual([1, 2]);
+    expect(two[0]!.closedGround).not.toBe(two[1]!.closedGround);
+  });
+  it("the hint clears the warning only on the side the street is on", () => {
+    const src = gardens(TURNS[0]!, [divide], false);
+    const d = lint(src).find((x) => x.code === "W_NO_ENTRANCE")!;
+    expect(d.hints![0]).toContain("onto the closed ground of `lawn`");
+    expect(d.hints![0]).toContain("on the side the street or path is on");
+    const codes = (gate: string) =>
+      lint(src.replace("outdoor id=lawn", `furniture garden_gate ${gate}\n  outdoor id=lawn`)).map((x) => x.code);
+    expect(codes("at (1000,12000) size 1200x1200")).not.toContain("W_NO_ENTRANCE");
+    // In the fence between the two: both stay shut.
+    expect(codes("at (4000,8000) size 1200x1200 rotate 90")).toContain("W_NO_ENTRANCE");
   });
 });
 
@@ -329,7 +447,8 @@ describe("what reads the graph beside the entrances", () => {
       lint(around(`door id=back on shell at 15000 width 900\n  ${gate}`))
         .filter((x) => x.code === "W_NO_ENTRANCE")
         .flatMap((x) => x.hints ?? [])[0];
-    const off = "move the `garden_gate` at (3000,12040) (its back edge stands 40 mm off the line) onto the fence, or ";
+    const off =
+      "move the `garden_gate` at (3000,12040) (its back edge stands 40 mm off the line) onto the fence; or leave a gap";
     expect(hint("furniture garden_gate at (3000,12040) size 1200x1200")).toContain(off);
     // Following it, or standing a millimetre off, opens the fence.
     expect(hint("furniture garden_gate at (3000,12000) size 1200x1200")).toBeUndefined();
@@ -357,6 +476,45 @@ describe("the warning and its remedies", () => {
     expect(codes(house({ fence: SEALED, front: false, more: () => path }))).not.toContain("W_NO_ENTRANCE");
     expect(codes(house({ fence: SEALED }))).not.toContain("W_NO_ENTRANCE");
   });
+  const hint = (src: string) =>
+    lint(src)
+      .find((x) => x.code === "W_NO_ENTRANCE")!
+      .hints!.join(" ");
+  it("a garden wall is opened by a gap or a door in it, and the hint offers no gate", () => {
+    const walled = (more = "", ring: P[] = [...ROUND, [8000, 5000]]) =>
+      house({
+        front: false,
+        more: (t) => `wall id=garden exterior thickness 200 { ${pts(t, [[0, 5000], ...ring])} }\n  ${more}`,
+      });
+    expect(hint(walled())).toContain("in the garden wall, or put a `door` or an `opening` in it");
+    expect(hint(walled())).not.toMatch(/garden_gate|fence|deck/);
+    // The door in an exterior wall it offers beside that is one the street reaches.
+    expect(hint(walled())).toContain("an `exterior` wall the street or path reaches");
+    for (const way of ["door", "opening"])
+      expect(codes(walled(`${way} id=yard on garden at 15000 width 900`))).not.toContain("W_NO_ENTRANCE");
+    expect(codes(walled("furniture garden_gate at (3000,12000) size 1200x1200"))).toContain("W_NO_ENTRANCE");
+    // A gap of 600 mm between faces.
+    expect(codes(walled("", [...ROUND.slice(0, 3), [10000, 5900]]))).not.toContain("W_NO_ENTRANCE");
+  });
+  it("water is bridged by a deck", () => {
+    const moat = (more = "") =>
+      house({
+        front: false,
+        more: () =>
+          `${["(-3000,5000) size 1000x8000", "(10000,5000) size 1000x8000", "(-3000,12000) size 14000x1000", "(-3000,4000) size 3100x1000", "(7900,4000) size 3100x1000"].map((r, i) => `outdoor id=m${i} water at ${r}`).join("\n  ")}\n  ${more}`,
+      });
+    expect(hint(moat())).toContain("on the side the street or path is on, lay a `deck` across the water.");
+    expect(hint(moat())).not.toMatch(/garden_gate|fence|garden wall/);
+    expect(codes(moat("outdoor deck at (3000,11900) size 1200x1200"))).not.toContain("W_NO_ENTRANCE");
+  });
+  it("a courtyard is shut in by the building, so the hint names no gap", () => {
+    const src = readFileSync("examples/showcase/courtyard-home.arch", "utf8");
+    const { ir } = resolvePlan(src);
+    const ground = storeyGroundOf(ir!);
+    const keys = new Set(describePlan(src).access.edges.flatMap((e) => (e.closedGround ? [e.closedGround] : [])));
+    expect(keys.size).toBeGreaterThan(0);
+    expect(openGround(ground, keys)).toBeNull();
+  });
   const studio = (door: string) =>
     house({
       fence: SEALED,
@@ -382,6 +540,79 @@ describe("the warning and its remedies", () => {
     expect(d.hints!.join(" ")).toContain('Its door "ds" opens onto the closed ground of "lawn"');
     const open = src.replace("fence {", "furniture garden_gate at (5000,12000) size 1200x1200\n  fence {");
     expect(codes(open)).not.toContain("W_ROOM_UNREACHABLE");
+  });
+});
+
+describe("W_ROOM_VIA_PRIVATE tells no exterior wall from wall onto closed ground", () => {
+  const FULL = "(0,0) (0,-3000) (15000,-3000) (15000,8000) (0,8000) (0,5000)";
+  const three = (fence: string, more = "") => `plan "T" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (12000,0) (12000,5000) (0,5000) close }
+  wall id=a partition thickness 100 { (4000,0) (4000,5000) }
+  wall id=b partition thickness 100 { (8000,0) (8000,5000) }
+  room id=hall at (0,0) size 4000x5000 label "Hall" uses hall
+  room id=bed at (4000,0) size 4000x5000 label "Bed" uses bedroom
+  room id=living at (8000,0) size 4000x5000 label "Living" uses living
+  outdoor id=drive driveway at (-6000,-3000) size 5900x11000
+  outdoor id=lawn lawn at (0,-3000) size 15000x2900
+  outdoor id=side lawn at (12100,-100) size 2900x5200
+  outdoor id=back lawn at (0,5100) size 15000x2900
+  fence { ${fence} }
+  door id=front on shell at 31500 width 1000
+  door id=d1 on a at 2500 width 900
+  door id=d2 on b at 2500 width 900
+  ${more}
+}`;
+  const via = (src: string) =>
+    lint(src)
+      .find((d) => d.code === "W_ROOM_VIA_PRIVATE")
+      ?.hints?.join(" ");
+  it("names the closed ground and what opens it; done, a door there clears the warning", () => {
+    const h = via(three(FULL))!;
+    expect(h).toContain("has exterior wall, but it faces the closed ground of lawn");
+    expect(h).toContain("leave a gap of at least 600 mm in the fence, or stand a `garden_gate` on it");
+    expect(h).not.toMatch(/no exterior wall|move partitions/);
+    const gate = "furniture garden_gate at (6000,8000) size 1200x1200";
+    expect(via(three(FULL, `${gate}\n  door id=out on shell at 18500 width 1000`))).toBeUndefined();
+  });
+  it("quotes only the part of a wall that faces open ground", () => {
+    // The fence leaves the top wall at x = 11000: 3 m of the living room's 4 m stay on open ground.
+    const h = via(three("(11000,0) (11000,-3000) (15000,-3000) (15000,8000) (0,8000) (0,5000)"))!;
+    expect(h).toContain("has a straight run of 3000 mm of exterior wall");
+    // At 9000 the middle of the wall is closed, and 1 m is too little for a front door and its jambs.
+    const less = via(three("(9000,0) (9000,-3000) (15000,-3000) (15000,8000) (0,8000) (0,5000)"))!;
+    expect(less).not.toContain("straight run of");
+    // At 9500 it is closed too, and 1.5 m is enough.
+    expect(via(three("(9500,0) (9500,-3000) (15000,-3000) (15000,8000) (0,8000) (0,5000)"))).toContain(
+      "straight run of 1500 mm",
+    );
+  });
+  it("suggest sites a door on the open part of an edge that is closed at its middle", () => {
+    // The street reaches x < 2500 of the front wall; the rest, and the other sides, are fenced in.
+    const src = house({
+      front: false,
+      drive: "gravel",
+      fence: [
+        [
+          [1500, 0],
+          [1500, -7000],
+          [10500, -7000],
+          [10500, 12000],
+          [-2000, 12000],
+          [-2000, 5000],
+          [0, 5000],
+        ],
+      ],
+      more: () => "outdoor id=side lawn at (1500,-6500) size 9000x6400",
+    }).replace("at (-2000,-6000) size 12000x5900", "at (-2000,-6000) size 3400x5900");
+    const got = suggestTopology(src)
+      .filter((s) => s.code === "W_NO_ENTRANCE")
+      .flatMap((s) => s.candidates.map((c) => c.insertText));
+    expect(got.length).toBeGreaterThan(0);
+    for (const at of got)
+      expect(describePlan(src.replace(/\n}$/, `\n  ${at}\n}`)).access.entrances.length, at).toBeGreaterThan(0);
+    // One of them on the front wall itself, whose hall edge is closed at its middle.
+    expect(got.some((at) => Number(/at ([\d.]+)%/.exec(at)?.[1]) < 6)).toBe(true);
   });
 });
 
@@ -475,6 +706,8 @@ describe("the work is counted and bounded", () => {
       expect(work).toBeLessThanOrEqual(MAX_GROUND_WORK);
       expect(closed).toBe(undefined);
     }
+    // To the unit: a chord or a door left out of the count shows here (review of 49a7ecd7).
+    expect([0, 1, 2].map((doors) => closedGroundWork(arcs(1, doors)).work)).toEqual([3350, 3534, 3718]);
     expect(chords(2)).toBeGreaterThan(chords(1));
   }, 30_000);
   it("a storey with no street asks for nothing", () => {

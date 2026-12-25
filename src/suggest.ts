@@ -30,7 +30,7 @@ import { wallPhraseOf } from "./wall-ref.js";
 import {
   accessDigraph,
   buildDoorAccessGraph,
-  closedGroundAt,
+  closedAlongEdge,
   storeyGroundOf,
   DEFAULT_TOL,
   EXTERIOR_NODE,
@@ -471,21 +471,24 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
   const noWetRoom = avoiding(isWetRoom);
   const throughTier = (n: RRoom): number =>
     !noBedroom.has(n.id) ? 4 : !noWetRoom.has(n.id) ? Math.max(3, wayInTier(n)) : wayInTier(n);
-  // Would a door on `wall` at `point` of room edge `e` open onto the roof of a storey below, or onto
-  // ground closed off from the street (RM1.3e)? Read on the segment of the wall that stands there, as
-  // a placed door's host would be.
-  const roomRects = new Map(rooms.map((r) => [r.id, roomBox(r)]));
-  const leadsNowhere = (wall: RWall, e: Edge, point: Point): boolean => {
-    if (!view.ontoRoof && ground.outdoors.length === 0) return false;
+  // Would a door on `wall` at `point` of room edge `e` open onto the roof of a storey below? Read
+  // on the segment of the wall that stands there, as a placed door's host would be.
+  const onRoof = (wall: RWall, e: Edge, point: Point): boolean => {
+    if (!view.ontoRoof) return false;
     const t = e.axis === "h" ? point.x : point.y;
     const seg = segmentsOfWall(wall).find((x) => {
       const on = segOnEdge(x, e, tol);
       return on !== null && t >= on.lo && t <= on.hi;
     });
-    if (seg === undefined) return false;
-    const site = { host: seg, at: point };
-    return view.ontoRoof?.(site) === true || closedGroundAt(site, roomRects, ground, "closedBeside") !== undefined;
+    return seg !== undefined && view.ontoRoof({ host: seg, at: point });
   };
+  // The runs of a room's outside edge where a door would open onto ground closed off from the street
+  // (RM1.3e), as blocked as a run furniture stands on. A door reaches half its width either way.
+  const closedRuns = (room: RRoom, e: Edge, wall: RWall): Array<[number, number]> =>
+    closedAlongEdge(ground, roomBox(room), edgePoint(e, e.lo), edgePoint(e, e.hi), wall.thickness).map((r) => [
+      e.lo + r.from,
+      e.lo + r.to,
+    ]);
   // Every connector (door/opening) that can block a new opening's site.
   const connectors = [...doors, ...openings, ...windows].map((c) => ({ at: c.at, width: c.width }));
 
@@ -512,11 +515,15 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
         const host = hostWallForEdge(e, walls, tol);
         if (host?.wall.category !== "exterior") continue;
         if (neighboursOnEdge(e, rooms, room.id, tol).length > 0) continue; // interior wall
-        const blocked = [...blockedRuns(e, connectors, tol), ...furnitureBlockedRuns(e, rect, furniture)];
+        const blocked = [
+          ...blockedRuns(e, connectors, tol),
+          ...furnitureBlockedRuns(e, rect, furniture),
+          ...closedRuns(room, e, host.wall),
+        ];
         const free = longestFreeRun(e.lo, e.hi, blocked);
         if (!free || free.len < DOOR_WIDTH) continue;
         const point = edgePoint(e, free.mid);
-        if (leadsNowhere(host.wall, e, point)) continue;
+        if (onRoof(host.wall, e, point)) continue;
         const { pct } = projectPointOntoWall(host.wall as AttachableWall, point);
         bucket.push({
           insertText: composeOpening("door", host.wall, pct, point, DOOR_WIDTH, categoryCount),
@@ -534,7 +541,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
       suggestions.push({
         // Doors that open onto water or closed ground exist and lead nowhere (backlog 4.5, RM1.3e): say so rather than deny them.
         problem: access.edges.some((e) => e.closedGround !== undefined)
-          ? "The building has no entrance — its doors to the outside open onto ground shut off from the street."
+          ? `The building has no entrance — its doors to the outside open onto ${access.edges.some((e) => e.onto !== undefined) ? "water or " : ""}ground shut off from the street.`
           : access.edges.some((e) => e.onto !== undefined)
             ? "The building has no entrance — its only doors to the outside open onto water."
             : "The building has no entrance — no exterior door or opening lets anyone in.",
@@ -575,7 +582,11 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
         const outward = e.fixed === (e.axis === "h" ? rect.y : rect.x) ? -1 : 1;
         const across = neighbourRunsOnEdge(e, rooms, room.id, tol, outward);
         const isExteriorEdge = across.length === 0 && host.wall.category === "exterior" && view.exteriorOk;
-        const blocked = [...blockedRuns(e, connectors, tol), ...furnitureBlockedRuns(e, rect, furniture)];
+        const blocked = [
+          ...blockedRuns(e, connectors, tol),
+          ...furnitureBlockedRuns(e, rect, furniture),
+          ...(isExteriorEdge ? closedRuns(room, e, host.wall) : []),
+        ];
         const runs: Array<{ to: string | null; lo: number; hi: number }> = isExteriorEdge
           ? [{ to: null, lo: e.lo, hi: e.hi }]
           : across.filter((n) => reachable.has(n.id)).map((n) => ({ to: n.id, lo: n.lo, hi: n.hi }));
@@ -592,7 +603,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
         }
         for (const [to, { host, ...free }] of best) {
           const point = edgePoint(e, free.mid);
-          if (to === null && leadsNowhere(host.wall, e, point)) continue;
+          if (to === null && onRoof(host.wall, e, point)) continue;
           const { pct } = projectPointOntoWall(host.wall as AttachableWall, point);
           const via = to
             ? `connects "${label}" to "${to}" (which reaches the entrance)`
@@ -700,11 +711,15 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
         const goodNeighbour = neighbours.find((id) => reachNoBed.has(id) && !isBedroomId(id));
         const isExteriorEdge = neighbours.length === 0 && host.wall.category === "exterior" && view.exteriorOk;
         if (!goodNeighbour && !isExteriorEdge) continue;
-        const blocked = [...blockedRuns(e, connectors, tol), ...furnitureBlockedRuns(e, rect, furniture)];
+        const blocked = [
+          ...blockedRuns(e, connectors, tol),
+          ...furnitureBlockedRuns(e, rect, furniture),
+          ...(goodNeighbour ? [] : closedRuns(room, e, host.wall)),
+        ];
         const free = longestFreeRun(e.lo, e.hi, blocked);
         if (!free || free.len < DOOR_WIDTH) continue;
         const point = edgePoint(e, free.mid);
-        if (!goodNeighbour && leadsNowhere(host.wall, e, point)) continue;
+        if (!goodNeighbour && onRoof(host.wall, e, point)) continue;
         const { pct } = projectPointOntoWall(host.wall as AttachableWall, point);
         const rationale = goodNeighbour
           ? `A door on ${named(host.wall, false)} links "${label}" to "${goodNeighbour}", giving it a route that avoids the bedroom.`

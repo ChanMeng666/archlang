@@ -23,9 +23,8 @@
  * about the plan, which is true of them.
  */
 
-import { type AccessEdge, EXTERIOR_NODE, storeyGroundOf, type StoreyGround } from "../../analyze.js";
+import { type AccessEdge, EXTERIOR_NODE, groundName, storeyGroundOf, type StoreyGround } from "../../analyze.js";
 import { edgeNames } from "../../analyze/door-pairs.js";
-import { MIN_GAP_MM } from "../../analyze/ground-walk.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { capFirst } from "../../naming.js";
 import {
@@ -36,7 +35,7 @@ import {
   type VerticalStop,
 } from "../../vertical.js";
 import type { LintContext, LintRule } from "../context.js";
-import { moveGates } from "../gate-hint.js";
+import { openGround } from "../ground-hint.js";
 
 /** What the warning says: the storey's fact, and in the hint the ids to act on. */
 interface Gap {
@@ -45,6 +44,9 @@ interface Gap {
 }
 
 const ADD_DOOR = "Add a `door` (or a cased `opening`) on an `exterior` wall.";
+
+/** The same, where some of the exterior walls face closed ground. */
+const ADD_DOOR_OUT = "Add a `door` (or a cased `opening`) on an `exterior` wall the street or path reaches.";
 
 /** A plan of one storey, or a building no storey of which is reached from outside. */
 const NO_WAY_IN: Gap = {
@@ -182,11 +184,12 @@ function closedGap(
       : `${closed.length + others} doors to the outside ${others > 0 ? "" : "all "}open`;
   const list = closed.map(
     (e) =>
-      `${edgeNames(e, (id) => `\`${id}\``)} ${e.leaves ? "open" : "opens"} onto the closed ground of \`${e.closedGround}\``,
+      `${edgeNames(e, (id) => `\`${id}\``)} ${e.leaves ? "open" : "opens"} onto the closed ground of \`${groundName(e.closedGround!)}\``,
   );
+  const open = openGround(ground, new Set(closed.map((e) => e.closedGround!)));
   return {
     message: `${where}'s ${doors} onto ground ${others > 0 ? "that is water or " : ""}shut off from the street or path the plan draws, so there is no way into the building${level === undefined ? "" : " on this storey"}.`,
-    hint: `${list.join("; ")}, which walls, fences or water shut in on every side: ${moveGates(ground, new Set(closed.map((e) => e.closedGround!)))}leave a gap of at least ${MIN_GAP_MM} mm in the fence, or stand a \`garden_gate\` in it, or draw the path up to the door. Or: ${ADD_DOOR}`,
+    hint: `${list.join("; ")}, shut in on every side${open === null ? " by the building itself. " : `: ${open}. Or: `}${ADD_DOOR_OUT}`,
   };
 }
 

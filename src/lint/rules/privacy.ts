@@ -46,7 +46,8 @@ import {
   roomUses,
   storeyWalkDigraph,
   storeyGroundOf,
-  closedGroundAt,
+  closedAlongEdge,
+  groundName,
   wetRoomsOnlyViaBedroom,
 } from "../../analyze.js";
 import { edgeConnector, edgeNames } from "../../analyze/door-pairs.js";
@@ -64,6 +65,7 @@ import { roomOfVertical } from "../../vertical.js";
 import { FALLBACK_USE_VOCABULARY, matchVocabulary, type VocabEntry } from "../../vocabulary.js";
 import { capFirst } from "../../naming.js";
 import { cite } from "../rule-ref.js";
+import { openGround } from "../ground-hint.js";
 
 /** Uses that make a room one people pass through by design. */
 const PUBLIC_USES: ReadonlySet<UseKind> = new Set<UseKind>([
@@ -134,8 +136,8 @@ function longestRunMm(
   ring: readonly Point[],
   segs: ReadonlyArray<readonly [Point, Point]>,
   tol: number,
-  /** Asked once per line of the ring, of the middle of its longest run: a run it refuses is not counted. */
-  refuse?: (middle: Point) => boolean,
+  /** Asked once per run's whole line: the stretches of it, as distances from \`a\`, a door is no use on. */
+  useless?: (a: Point, b: Point) => ReadonlyArray<{ from: number; to: number }>,
 ): number {
   const lines = new Map<string, Array<[number, number]>>();
   const at = new Map<string, (t: number) => Point>();
@@ -165,20 +167,24 @@ function longestRunMm(
   let best = 0;
   for (const [key, list] of lines) {
     list.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
-    let [lo, hi] = list[0]!;
-    let run: [number, number] = [0, 0];
-    const keep = (): void => {
-      if (hi - lo > run[1] - run[0]) run = [lo, hi];
-    };
-    for (const [a, b] of list.slice(1)) {
-      if (a <= hi + 1e-6) hi = Math.max(hi, b);
-      else {
-        keep();
-        [lo, hi] = [a, b];
-      }
+    const runs: Array<[number, number]> = [];
+    for (const [a, b] of list) {
+      const last = runs.at(-1);
+      if (last && a <= last[1] + 1e-6) last[1] = Math.max(last[1], b);
+      else runs.push([a, b]);
     }
-    keep();
-    if (run[1] - run[0] > best && !refuse?.(at.get(key)!((run[0] + run[1]) / 2))) best = run[1] - run[0];
+    const point = at.get(key)!;
+    const [lo, hi] = [runs[0]![0], runs.at(-1)![1]];
+    const out = useless?.(point(lo), point(hi)) ?? [];
+    for (const [a, b] of runs) {
+      let from = a;
+      for (const u of out) {
+        if (lo + u.to <= from || lo + u.from >= b) continue;
+        best = Math.max(best, lo + u.from - from);
+        from = lo + u.to;
+      }
+      best = Math.max(best, b - from);
+    }
   }
   return best;
 }
@@ -189,27 +195,36 @@ function sharedEdgeMm(a: RoomBox, b: RoomBox, tol: number): number {
   return longestRunMm(roomRing(a), polygonEdges(roomRing(b)), tol);
 }
 
-/** The longest single run (mm) of a room's boundary that lies on straight exterior wall a door could
- *  let the street in by: not one onto ground closed off from it (RM1.3e). */
-function exteriorRunMm(ctx: LintContext, id: string, tol: number): number {
+/**
+ * The longest single run (mm) of a room's boundary that lies on straight exterior wall a door could let
+ * the street in by, and the closed grounds (RM1.3e) the rest of that wall faces, by key: a stretch that
+ * faces one is not counted.
+ */
+function exteriorRun(ctx: LintContext, id: string, tol: number): { mm: number; closed: ReadonlySet<string> } {
+  const closed = new Set<string>();
   const ext = ctx.wallSegs.filter((s) => s.category === "exterior" && !s.arc);
-  if (ext.length === 0) return 0;
+  if (ext.length === 0) return { mm: 0, closed };
   const ground = storeyGroundOf(ctx.ir);
-  const closed = (at: Point): boolean => {
+  const box = ctx.roomRects.get(id)!;
+  const useless = (a: Point, b: Point): Array<{ from: number; to: number }> => {
+    const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     let host = ext[0]!;
     let near = Number.POSITIVE_INFINITY;
     for (const s of ext) {
-      const d = distPointToSegment(at, s.a, s.b);
+      const d = distPointToSegment(m, s.a, s.b);
       if (d < near) [host, near] = [s, d];
     }
-    return closedGroundAt({ host, at }, ctx.roomRects, ground, "closedBeside") !== undefined;
+    const out = closedAlongEdge(ground, box, a, b, host.thickness);
+    for (const r of out) closed.add(r.key);
+    return out;
   };
-  return longestRunMm(
-    roomRing(ctx.roomRects.get(id)!),
+  const mm = longestRunMm(
+    roomRing(box),
     ext.map((s) => [s.a, s.b] as const),
     tol,
-    ground.outdoors.length > 0 ? closed : undefined,
+    ground.outdoors.length > 0 ? useless : undefined,
   );
+  return { mm, closed };
 }
 
 /** The connector joining rooms `a` and `b`, if one already does, as a hint names it. */
@@ -623,11 +638,13 @@ function viaPrivateHints(
     );
   }
   let outside = false;
+  let shut: ReadonlySet<string> = new Set();
   // Where a shaft arrives the storey has no door from the ground: a door through its exterior wall
   // opens onto the air or a balcony, not a way in at depth 1 (RM1.3e).
   const upstairs = f.arrivals.length > 0;
   if (!f.priv.has(d.id) && !upstairs) {
-    const run = exteriorRunMm(ctx, d.id, tol);
+    const { mm: run, closed } = exteriorRun(ctx, d.id, tol);
+    shut = closed;
     outside = run >= FRONT_DOOR_MM + NIBS_MM;
     if (outside)
       hints.push(
@@ -635,10 +652,18 @@ function viaPrivateHints(
           `outside at least ${FRONT_DOOR_MM} mm wide there, with 100 mm of wall left at each jamb, reaches it at depth 1.`,
       );
   }
-  if (cands.length === 0 && !outside)
+  const open = shut.size > 0 ? openGround(storeyGroundOf(ctx.ir), shut) : null;
+  if (!outside && open !== null)
+    hints.push(
+      `${hq(ctx, d)} (${d.id}) has exterior wall, but it faces the closed ground of ` +
+        `${[...new Set([...shut].map(groundName))].join(" and ")}, shut off from the street or path the plan draws: ` +
+        `${open}. A door from outside at least ${FRONT_DOOR_MM} mm wide in that wall, with 100 mm of wall left at each ` +
+        "jamb, then reaches it at depth 1.",
+    );
+  else if (cands.length === 0 && !outside)
     hints.push(
       `No room reached without a bedroom, bathroom or WC shares a door-wide edge with ${hq(ctx, d)} (${d.id}), ` +
-        `${f.priv.has(d.id) || upstairs ? "so no new door between rooms" : "and it has no exterior wall for a door, so no single new door"} can fix this: move partitions so a hall or corridor at least ${CORRIDOR_MM} mm clear runs ` +
+        `${f.priv.has(d.id) || upstairs ? "so no new door between rooms" : `and it has no exterior wall ${shut.size > 0 ? "the street or path reaches " : ""}for a door, so no single new door`} can fix this: move partitions so a hall or corridor at least ${CORRIDOR_MM} mm clear runs ` +
         "to it, keeping every room at least the size its use needs (do not shrink or delete a room to silence this).",
     );
   hints.push(
@@ -1006,7 +1031,7 @@ export const entranceIntoPrivate: LintRule = {
       const cands: Array<{ r: RRoom; run: number; depth: number }> = [];
       for (const h of ctx.rooms) {
         if (h.id === room.id || !hasAny(f.uses.get(h.id)!, PUBLIC_USES) || f.priv.has(h.id)) continue;
-        const run = exteriorRunMm(ctx, h.id, tol);
+        const run = exteriorRun(ctx, h.id, tol).mm;
         if (run < FRONT_DOOR_MM + NIBS_MM) continue;
         const k = hops(f.g, [[h.id, 0]]).get(room.id);
         if (k === undefined) continue;

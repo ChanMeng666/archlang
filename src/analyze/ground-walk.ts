@@ -6,7 +6,8 @@
  * and the edge of visible `water`. A fixture whose catalogue entry says `passage` (a `garden_gate`)
  * opens the barriers that are not walls and run along its leaf inside its footprint. A door or cased
  * opening with no room on either side (one in a garden wall) opens its wall. A gap narrower than a
- * body ({@link MIN_GAP_MM}) is no way through. Ground nobody drew is not closed: a person may cross it.
+ * body ({@link MIN_GAP_MM}) at a barrier's loose end is no way through; an end that stands on another
+ * barrier is not loose. Ground nobody drew is not closed: a person may cross it.
  *
  * **When a door loses its way in.** The storey draws a street or a path (a surface whose kind is a
  * `route`: `paving`, `driveway`, `gravel`), the door opens onto drawn ground, and the barriers shut
@@ -32,6 +33,7 @@ import type { BBox } from "../geometry/rect.js";
 import { pointInPolygon, polygonBounds } from "../geometry/polygon.js";
 import type { RDoor, RFurniture, ROpening, ROutdoor, RRoom, ResolvedElement, ResolvedPlan } from "../ir.js";
 import { boardedFlight, verticalsOf } from "../vertical.js";
+import { outwardProbe } from "./connectors.js";
 import { pointInRoomBox, roomBox } from "./rooms.js";
 
 /** What the access graph reads off a storey's ground. */
@@ -39,20 +41,38 @@ export interface StoreyGround {
   /** The `outdoor` surfaces, in element (draw) order. */
   readonly outdoors: readonly ROutdoor[];
   /**
-   * The closed ground `p` lies on, named by the first of its surfaces in element order, or
-   * `undefined` where the ground is open, undrawn, a balcony, water, or not read (past the cap).
+   * The key of the closed ground `p` lies on, or `undefined` where the ground is open, undrawn, a
+   * balcony, water, or not read (past the cap). Each closed region has a key of its own: the id of the
+   * first of its surfaces in element order, and where one surface gives its name to several regions
+   * (a fence cuts a lawn in two), `#1`, `#2` … after it. {@link groundName} is the id for a sentence.
    */
   closedAt(p: Point): string | undefined;
   /**
-   * {@link closedAt} for a door nobody drew: a place on a room's edge a hint would put one. Read only
-   * where the cap also pays for one such place on every room edge for each of its two readers
-   * (`suggestTopology`, `W_ROOM_VIA_PRIVATE` and `W_ENTRANCE_INTO_PRIVATE`), so the answer never
-   * depends on what was asked before; else `undefined`.
+   * Which stretches of the straight line `a`–`b` lie in a closed region: `[from, to]` as parameters on
+   * it, and the region's key. For a hint that sites a door nobody drew. Read only where the cap also
+   * pays for {@link SITE_LINES} such lines a room edge, so the answer never depends on what was asked
+   * before; else empty.
    */
-  closedBeside(p: Point): string | undefined;
-  /** The gates beside the closed ground `id` that open nothing, for they stand off its fence. */
-  gatesOff(id: string): readonly GateOff[];
+  closedAlong(a: Point, b: Point): ReadonlyArray<{ from: number; to: number; key: string }>;
+  /** The gates beside the closed ground `key` that open nothing, for they stand off its fence. */
+  gatesOff(key: string): readonly GateOff[];
+  /** What stands between the closed ground `key` and the ground a street or path reaches; `undefined`
+   *  where the cap does not pay for reading it. */
+  shutBy(key: string): ShutBy | undefined;
 }
+
+/** What a hint can open a closed ground through, on the side of the street or path. */
+export interface ShutBy {
+  fence: boolean;
+  /** A garden wall: one with no room behind the stretch that stands there. */
+  wall: boolean;
+  water: boolean;
+  /** Other closed ground lies past a fence or garden wall of it. */
+  behind: boolean;
+}
+
+/** The surface's id a region's key ({@link StoreyGround.closedAt}) names it by; no id holds a `#`. */
+export const groundName = (key: string): string => key.split("#")[0]!;
 
 /** A gate (`passage`) drawn near a fence and not on it. */
 export interface GateOff {
@@ -61,19 +81,31 @@ export interface GateOff {
   mm: number;
 }
 
+const NOT_SHUT: ShutBy = { fence: false, wall: false, water: false, behind: false };
+
 export const NO_GROUND: StoreyGround = {
   outdoors: [],
   closedAt: () => undefined,
-  closedBeside: () => undefined,
+  closedAlong: () => [],
   gatesOff: () => [],
+  shutBy: () => undefined,
 };
 
 /** A gap a body does not fit through (mm): twice `DEFAULT_BODY_RADIUS_MM`, the body the circulation
  *  walk uses (`src/analyze/nav-grid.ts`, not imported: it reads the access graph's own module). */
 export const MIN_GAP_MM = 600;
 
-/** The most work (pair tests, side probes and ray reads, counted) one storey's ground may cost. */
+/**
+ * The most work (pair tests, side probes, room and surface corners and ray reads, counted) spent on
+ * reading one storey's regions, and on two questions for each of its connectors. A question about a
+ * place no connector stands at (`W_OPENING_STRADDLES` tries a door further along its wall) costs one
+ * ray and one look over the surfaces more, on top of this; how many are asked is that rule's own bound.
+ */
 export const MAX_GROUND_WORK = 1_000_000;
+
+/** The lines a hint may ask {@link StoreyGround.closedAlong} of for one room edge: `suggestTopology`'s
+ *  and the front-door hints' of `src/lint/rules/privacy.ts`. */
+const SITE_LINES = 2;
 
 /** Two points this near (mm) are one corner. */
 const SNAP_MM = 0.01;
@@ -89,7 +121,11 @@ interface Seg {
   half: number;
   /** The wall it is part of, which a door in it opens. */
   wallId?: string;
+  /** What it is to a person who would open it ({@link ShutBy}). */
+  is: number;
 }
+
+const [FENCE, WALL, WATER] = [1, 2, 4];
 
 const memo = new WeakMap<ResolvedPlan, StoreyGround>();
 const uses = { work: 0 };
@@ -127,8 +163,9 @@ export function storeyGroundOf(ir: ResolvedPlan): StoreyGround {
     g = {
       outdoors,
       closedAt,
-      closedBeside: (p) => (read().beside ? closedAt(p) : undefined),
-      gatesOff: (id) => read().gatesOff(id),
+      closedAlong: (a, b) => read().along(a, b),
+      gatesOff: (key) => read().gatesOff(key),
+      shutBy: (key) => read().shutBy(key),
     };
   }
   memo.set(ir, g);
@@ -139,12 +176,17 @@ export function storeyGroundOf(ir: ResolvedPlan): StoreyGround {
 interface Regions {
   /** The closed ground `p` lies in, on plain ground. */
   at(p: Point): string | undefined;
-  /** The cap covers the places hints ask about too ({@link StoreyGround.closedBeside}). */
-  beside: boolean;
-  gatesOff(id: string): readonly GateOff[];
+  along: StoreyGround["closedAlong"];
+  gatesOff: StoreyGround["gatesOff"];
+  shutBy: StoreyGround["shutBy"];
 }
 
-const NO_REGIONS: Regions = { at: () => undefined, beside: false, gatesOff: () => [] };
+const NO_REGIONS: Regions = {
+  at: () => undefined,
+  along: NO_GROUND.closedAlong,
+  gatesOff: NO_GROUND.gatesOff,
+  shutBy: NO_GROUND.shutBy,
+};
 
 interface Surface {
   o: ROutdoor;
@@ -170,11 +212,14 @@ const BARRIERS: ReadonlySet<string> = /* @__PURE__ */ new Set(kindsWith("barrier
 const lineOf = (e: ResolvedElement): WallLike => e as unknown as WallLike;
 
 /**
- * The storey's barriers, after its garden-wall doors opened them, and the corners those doors left
- * (`jambs`); `null` when `spend` refuses. Every chord of an arc is one line to pay for, and every
- * door in a garden wall reads them all.
+ * The storey's barriers, after its garden-wall doors opened them, the doors as discs (`ways`) and the
+ * corners they left (`jambs`); `null` when `spend` refuses. Every chord of an arc is one line to pay
+ * for, and every door in a garden wall reads them all.
  */
-function barriers(ir: ResolvedPlan, spend: (n: number) => boolean): { segs: Seg[]; jambs: Set<string> } | null {
+function barriers(
+  ir: ResolvedPlan,
+  spend: (n: number) => boolean,
+): { segs: Seg[]; jambs: Set<string>; ways: Array<{ at: Point; r: number }> } | null {
   const lines: Array<{ el: WallLike; thickness: number; wall: boolean }> = ir.walls.map((w) => ({
     el: w,
     thickness: w.thickness,
@@ -191,6 +236,7 @@ function barriers(ir: ResolvedPlan, spend: (n: number) => boolean): { segs: Seg[
         bar: true,
         half: thickness / 2,
         ...(wall ? { wallId: el.id } : {}),
+        is: wall ? WALL : FENCE,
       });
       if (!s.arc) {
         if (!spend(1)) return null;
@@ -210,6 +256,7 @@ function barriers(ir: ResolvedPlan, spend: (n: number) => boolean): { segs: Seg[
       }
     }
   const jambs = new Set<string>();
+  const ways: Array<{ at: Point; r: number }> = [];
   const onFloor = floorOf(ir);
   for (const e of ir.elements) {
     if (e.kind !== "door" && e.kind !== "opening") continue;
@@ -218,6 +265,7 @@ function barriers(ir: ResolvedPlan, spend: (n: number) => boolean): { segs: Seg[
     const { plus, minus } = wallFaceProbes(c.host, c.at, Math.max(c.host.thickness, 1));
     if (onFloor(plus) || onFloor(minus)) continue;
     if (!spend(segs.length)) return null;
+    ways.push({ at: c.at, r: c.width / 2 });
     const host = c.host.wallId;
     segs = segs.flatMap((s) => {
       if (s.wallId !== host) return [s];
@@ -230,7 +278,7 @@ function barriers(ir: ResolvedPlan, spend: (n: number) => boolean): { segs: Seg[
       return rest;
     });
   }
-  return { segs, jambs };
+  return { segs, jambs, ways };
 }
 
 /** Is a point on the floor of any of the storey's rooms? */
@@ -347,10 +395,12 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
     (e): e is RFurniture => e.kind === "furniture" && fixtureSpec(e.category)?.passage === true,
   );
   const ways = ir.elements.filter((e) => e.kind === "door" || e.kind === "opening").length;
-  const rooms = ir.elements.filter((e) => e.kind === "room").length;
+  /** The corners of every room: what one look over the floors reads. */
+  const corners = ir.elements.reduce((n, e) => n + (e.kind === "room" ? (e.poly?.length ?? 4) : 0), 0);
   const verticals = verticalsOf(ir);
-  // Before anything is built: the lines as written, and the rooms every door, stair and lift reads.
-  if (!spend(edges + lines + (2 * ways + verticals.length) * rooms)) return none;
+  // Before anything is built: the lines as written, the floors every door (twice: is it a garden
+  // wall's, which way is out), stair and lift reads, and the surfaces every door does.
+  if (!spend(edges + lines + (4 * ways + verticals.length) * corners + 2 * ways * edges)) return none;
 
   const built = barriers(ir, spend);
   if (!built) return none;
@@ -372,6 +422,7 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
         b: ring[(i + 1) % ring.length]!,
         bar: false,
         half: 0,
+        is: groundWalkable(o.surface) ? 0 : WATER,
       });
   // The gaps no body fits through: from each loose end of a barrier to every line within reach.
   const degree = new Map<string, number>();
@@ -383,13 +434,26 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
       // A door's jamb is no loose end: the way between two jambs is the door, however narrow.
       if (degree.get(cornerKey(p)) !== 1 || built.jambs.has(cornerKey(p))) continue;
       if (!spend(stops.length)) return none;
+      // An end that stands on another barrier (on its line, or inside a wall's thickness) is joined to
+      // that one and is loose to nothing else: past a wall it stands on, a fence outside is no gap of it.
+      let stands = false;
+      let near: Array<{ q: Point; on: boolean; apart: boolean }> = [];
       for (const t of stops) {
         if (t === s) continue;
         const q = nearestOn(t, p);
         const d = Math.hypot(q.x - p.x, q.y - p.y);
-        if (d > SNAP_MM && d - s.half - t.half < MIN_GAP_MM) bridges.push({ a: p, b: q, bar: true, half: 0 });
+        const on = d <= t.half + SNAP_MM;
+        stands ||= on;
+        if (on || d - s.half - t.half < MIN_GAP_MM) near.push({ q, on, apart: d > SNAP_MM });
       }
+      if (stands) near = near.filter((n) => n.on);
+      for (const { q, apart } of near) if (apart) bridges.push({ a: p, b: q, bar: true, half: 0, is: s.is });
     }
+  // No gap is closed across a door in a garden wall, whatever ends beside it, nor across a gate.
+  for (const w of built.ways) {
+    if (!spend(bridges.length)) return none;
+    bridges = bridges.flatMap((s) => outsideDisc(s, w.at, w.r));
+  }
   for (const g of gates) {
     if (!spend(bridges.length)) return none;
     bridges = bridges.flatMap((s) => outsideGate(s, g));
@@ -428,7 +492,7 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
     }
     return n;
   };
-  const pieces = new Map<string, { u: number; v: number; bar: boolean }>();
+  const pieces = new Map<string, { u: number; v: number; bar: boolean; is: number; half: number }>();
   segs.forEach((s, i) => {
     const ts = cuts[i]!.sort((a, b) => a - b);
     let u = nodeOf(s.a);
@@ -437,8 +501,11 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
       if (v === u) continue;
       const key = u < v ? `${u},${v}` : `${v},${u}`;
       const old = pieces.get(key);
-      if (old) old.bar ||= s.bar;
-      else pieces.set(key, { u: Math.min(u, v), v: Math.max(u, v), bar: s.bar });
+      if (old) {
+        old.bar ||= s.bar;
+        old.is |= s.is;
+        old.half = Math.max(old.half, s.half);
+      } else pieces.set(key, { u: Math.min(u, v), v: Math.max(u, v), bar: s.bar, is: s.is, half: s.half });
       u = v;
     }
   });
@@ -498,10 +565,11 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
     const q = m === undefined ? undefined : nodes[m]!;
     if (!q || p.x < q.x || (p.x === q.x && p.y < q.y)) leftmost.set(c, i);
   });
-  if (!spend((leftmost.size + 2 * ways + verticals.length + 2 * idle.length) * list.length)) return none;
-  // One place on every room edge for each of the two readers of `closedBeside`.
-  const roomEdges = ir.elements.reduce((n, e) => n + (e.kind === "room" ? (e.poly?.length ?? 4) : 0), 0);
-  const beside = spend(2 * roomEdges * list.length);
+  if (!spend((leftmost.size + 3 * ways + verticals.length + 2 * idle.length) * list.length)) return none;
+  // What a hint reads beyond the doors: the lines it sites one on (every piece, twice), and the floors
+  // on either side of each stretch of wall. Its own yes or no, so no answer hangs on another question.
+  const walls = list.reduce((n, e) => n + (e.is & WALL ? 1 : 0), 0);
+  const hints = spend((2 * SITE_LINES * list.length + 2 * walls) * corners);
   /** The cycle a ray running left from `p` meets first, past the drawing `own`; else the outside. */
   const leftOf = (p: Point, own?: number): number => {
     let best = -1;
@@ -556,18 +624,128 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
     const c = { x: f.at.x + f.size.w / 2, y: f.at.y + f.size.h / 2 };
     if (!onFloor(c)) open.add(find(leftOf(c)));
   }
-  const at = (p: Point): string | undefined => {
-    const r = find(leftOf(p));
-    const first = open.has(r) ? undefined : name.get(r);
-    return first === undefined ? undefined : surfaces[first]!.o.id;
-  };
+  // The closed regions, each under a key of its own. Where one surface names several, they are counted
+  // in the order the connectors open onto them (which no turn of the plan changes). One that no connector
+  // opens onto (the lawn under a shed's floor) takes a later number and leaves a lone other its plain id.
+  const closed = new Map<number, string>();
+  const named = new Map<number, number[]>();
+  for (const [r, first] of name) if (!open.has(r)) named.set(first, [...(named.get(first) ?? []), r]);
+  let met: number[] | undefined;
+  for (const [first, rs] of named) {
+    const id = surfaces[first]!.o.id;
+    if (rs.length === 1) {
+      closed.set(rs[0]!, id);
+      continue;
+    }
+    met ??= ir.elements.flatMap((e) => {
+      if (e.kind !== "door" && e.kind !== "opening") return [];
+      const p = outwardProbe(e as RDoor | ROpening, onFloor)?.p;
+      return p ? [find(leftOf(p))] : [];
+    });
+    const onto = new Set(met.filter((r) => rs.includes(r)));
+    [...new Set([...onto, ...rs])].forEach((r, k) => {
+      closed.set(r, k === 0 && onto.size < 2 ? id : `${id}#${k + 1}`);
+    });
+  }
+  const at = (p: Point): string | undefined => closed.get(find(leftOf(p)));
+
   // Beside which closed ground each idle gate stands: just past its fence, either way.
   const off = idle.map((g) => {
     const { p, into } = leafOf(g.gate);
     const by = (d: number): string | undefined => at({ x: p.x + into.x * d, y: p.y + into.y * d });
     return { ...g, by: [by(g.mm + 1), by(-g.mm - 1)] };
   });
-  return { at, beside, gatesOff: (id) => off.filter((g) => g.by.includes(id)) };
+
+  const known = new Map<string, ReturnType<Regions["along"]>>();
+  /** Every piece the line crosses says which face lies past it, so one ray places the line's start. */
+  const along: Regions["along"] = (a, b) => {
+    if (!hints || closed.size === 0) return [];
+    const key = `${a.x},${a.y},${b.x},${b.y}`;
+    const had = known.get(key);
+    if (had) return had;
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const side = (p: Point): number => dx * (p.y - a.y) - dy * (p.x - a.x);
+    const turns: Array<{ t: number; to: number }> = [];
+    list.forEach((e, k) => {
+      const [u, v] = [nodes[e.u]!, nodes[e.v]!];
+      const [su, sv] = [side(u), side(v)];
+      if (su > 0 === sv > 0) return;
+      const w = su / (su - sv);
+      const [x, y] = [u.x + (v.x - u.x) * w, u.y + (v.y - u.y) * w];
+      const t = Math.abs(dx) >= Math.abs(dy) ? (x - a.x) / dx : (y - a.y) / dy;
+      // The face of half-edge 2k is on its left as drawn (+90°): entered where the line runs that way.
+      if (t > 0 && t < 1) turns.push({ t, to: cycle[su > 0 ? 2 * k : 2 * k + 1]! });
+    });
+    turns.sort((p, q) => p.t - q.t);
+    const out: Array<{ from: number; to: number; key: string }> = [];
+    let from = 0;
+    let now = at(a);
+    for (const { t, to } of [...turns, { t: 1, to: OUTER }]) {
+      const next = closed.get(find(to));
+      if (t < 1 && next === now) continue;
+      if (now !== undefined && t > from) out.push({ from, to: t, key: now });
+      [from, now] = [t, next];
+    }
+    known.set(key, out);
+    return out;
+  };
+
+  /** Has the stretch of wall `list[k]` no floor behind either of its faces? */
+  const gardenWall = (k: number): boolean => {
+    const { u, v, half } = list[k]!;
+    const [a, b] = [nodes[u]!, nodes[v]!];
+    const d = (half + 1) / Math.hypot(b.x - a.x, b.y - a.y);
+    const [mx, my] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+    const [nx, ny] = [-(b.y - a.y) * d, (b.x - a.x) * d];
+    return !onFloor({ x: mx + nx, y: my + ny }) && !onFloor({ x: mx - nx, y: my - ny });
+  };
+  let shut: Map<string, ShutBy> | undefined;
+  /** What stands on the stretches between each closed region and open ground, water counting as what it
+   *  is where it lies between them. A wall with a floor behind it is the building, not a garden wall. */
+  const readShut = (): Map<string, ShutBy> => {
+    const by = new Map<string, ShutBy>();
+    for (const key of closed.values()) by.set(key, { ...NOT_SHUT });
+    const wet = new Set<number>();
+    for (const { cycle: c, top } of seen)
+      if (top !== undefined && !groundWalkable(surfaces[top]!.o.surface)) wet.add(find(c));
+    const sides = list.map((_, k) => [find(cycle[2 * k]!), find(cycle[2 * k + 1]!)] as const);
+    // The water a person on open ground stands at.
+    const reached = new Set<number>();
+    list.forEach((e, k) => {
+      const [p, q] = sides[k]!;
+      if (e.bar) return;
+      if (wet.has(p) && open.has(q)) reached.add(p);
+      if (wet.has(q) && open.has(p)) reached.add(q);
+    });
+    list.forEach((e, k) => {
+      for (const [p, q] of [sides[k]!, [sides[k]![1], sides[k]![0]] as const]) {
+        const mine = by.get(closed.get(p) ?? "");
+        if (!mine) continue;
+        if (!e.bar) {
+          if (reached.has(q)) mine.water = true;
+          continue;
+        }
+        const out = open.has(q) || reached.has(q);
+        if (!out && (q === p || !closed.has(q))) continue;
+        if (!(e.is & FENCE) && (out ? mine.wall : mine.behind)) continue;
+        if (!(e.is & FENCE) && !gardenWall(k)) continue;
+        if (!out) mine.behind = true;
+        else if (e.is & FENCE) mine.fence = true;
+        else mine.wall = true;
+      }
+    });
+    return by;
+  };
+  return {
+    at,
+    along,
+    gatesOff: (key) => off.filter((g) => g.by.includes(key)),
+    shutBy: (key) => {
+      if (!hints) return undefined;
+      shut ??= readShut();
+      return shut.get(key);
+    },
+  };
 }
 
 /** Where `s` and `t` meet, as parameters on each: their crossing, or the ends of one on the other. */
