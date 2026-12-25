@@ -199,6 +199,55 @@ the compiler, fetched after the first answer.
 
 No person and no model has tried this receipt; what it says is checked by the repository's tests.
 
+## A second reader for the chosen plan
+
+[`src/recheck.ts`](src/recheck.ts) (no React or DOM, not wired into the page) is for a program that
+was not in the conversation and has to decide whether the next edit may start from a plan. It is
+given three things by three routes, and takes none of them from the plan:
+
+- **The original list** (`Commission`): each entry as it was said, with where it came from and what
+  it is for; the trade-offs since; the open questions; the plan the edit started from, with its
+  imports; and the tool and rules the choice was checked with. `seal()` makes a SHA-256 of each
+  part. Whoever gives the list out keeps the seal and sends it apart.
+- **The choice** (`Selection`, from `select()`): the hash of the chosen plan and of each file it
+  imports, the request it answers, and every plan that was left with the reason.
+- **The plan handed in**, and optionally a receipt somebody made earlier.
+
+`recheck()` runs `explain()` of `agreement.ts` once, with its own tool, and answers four things apart:
+
+| Answer | Values |
+|---|---|
+| `original` | `intact`, or each part that is not the sealed one (`entry <id>`, `trade-offs`, `open questions`, `parent`, `parent import <path>`, `rules`, `tool`). Then nothing is measured |
+| `selection` | `matches`, `missing` (nobody recorded a choice: it asks, and never takes the last plan), or each part that differs (`source`, `import <path>`, `request`) |
+| `goal` | each entry against the plan handed in: its basis, and `met`, `unmet`, `missing` (the entry gives nothing to measure, or the plan lacks the room), `not-run` (no tool measured it) or `withdrawn` |
+| `receipt` | `confirmed` only when the earlier receipt is the one made now; else what is stale (`parent`, `request`, `candidate`, `tool`, `rules`, `agreement`, `content`, `unreadable`) |
+
+`next` is `continue`, `stop` or `ask`, and `recheckText()` says it for a person. A plan that meets
+the list as well as the chosen one reads `goal` met and `selection` not this one, and `next` is
+`stop`. A plan file whose bytes are the chosen one's over a changed library differs in
+`import <path>`.
+
+- **A trade-off counts** when a person made it and `confirmedIn` says where. The entry keeps its
+  words. Its report gives the figure before (`accepted.wasMm`), the room left against the minimum
+  now (`spareMm`) and against the minimum first given (`againstOriginalMm`). An agent's word, or a
+  person's with no record of where, is listed under `notAccepted` and changes nothing.
+- **Only one basis is read**: `shorter-clear-span`. An entry on another basis (a floor area, a width
+  on centrelines) is `not-run`, and no other measure stands in for it. A figure that comes from the
+  plan's own `keep`, for want of a tool, is `not-run` as well.
+- **Two entries may share a name** and be for different things. Each has its own id and its own
+  seal, so taking one out shows as `entry <id>` even where the verdict on the plan would be the same.
+- `compareRows()` puts several plans against one list in the same columns.
+
+What it does not do: it signs nothing (the seal shows a mix-up or a rewrite on one route, not a
+forger who holds both). Its tools take a plan by its text, so a plan whose own file is the parent's
+and whose imports alone differ is stopped by the choice and not measured. Whether a `rules` label
+means the same rules is taken at its word, as in `tools/editor-host`.
+
+[`test/recheck.test.ts`](../../test/recheck.test.ts) holds the cases: the same drawing without its
+minimum, a lowered threshold, the receipt of the other branch, a late answer, another tool or
+rules, a changed import under the Kit of Parts of `tools/editor-host/shared-set.mjs`, and the
+shared wall of `shared-wall.mjs` set against its own check and the sum by hand.
+
 ## What `npm run verify` checks
 
 Each line is one check in [`verify.mjs`](verify.mjs); the run writes `verify-output/report.json`
