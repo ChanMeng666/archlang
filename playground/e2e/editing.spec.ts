@@ -227,7 +227,13 @@ test.describe("editing", () => {
     const apply = page.locator("#errors .diag-apply");
     await expect(apply).toBeVisible();
     await hold(page);
-    await setEditorSource(page, `# a note\n${NO_EQUALS}`);
+    // Not `setEditorSource`: it waits for the autosave, which waits for the reply held here.
+    await page.locator(".cm-content").click();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.insertText(`# a note\n${NO_EQUALS}`);
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __held: unknown[] }).__held.length))
+      .not.toBe(0);
     await apply.press("Enter");
     await expect(page.locator("#statusText")).toContainText("The plan changed");
     await release(page);
