@@ -4,7 +4,8 @@ This note answers open problems 1, 2 and 5 of [`feet-and-inches.md`](feet-and-in
 ruling RM-D196 asks for before any conversion is threaded through the compiler. It was measured on
 `main` `52e2fce2` (2026-12-25). It ships three things and converts no call site:
 
-- `src/plan-units.ts`: the way in (`planLen` for a length, `planTol` and `planTol2` for a tolerance)
+- `src/plan-units.ts`: the way in (`planLen` for a length, `planTol` and `planTol2` for a rounding
+  allowance)
   and the way out (`mmOf`, `mm2Of`). Nothing in the compiler calls them yet, and for the millimetre
   each returns its argument itself.
 - `test/plan-units.test.ts`: the exactness laws of § 2, each against `BigInt`.
@@ -33,7 +34,7 @@ The 5,154, by class:
 | Named a length (`*_MM`, `…Mm`) | 204 | 49 | Through `planLen` where the plan's unit is known. Mechanical. |
 | Named an area | 31 | 11 | A threshold in m² stays m²; the measured area goes out through `mm2Of`. |
 | A unit factor beside `*` or `/` (1000, 1e6, 25.4 …) | 198 | 60 | Each is a place a millimetre becomes a metre or a square metre: an exit. Read each. |
-| A tolerance under 0.01 beside `+`, `-` or a comparison | 121 | 48 | Through `planTol` or `planTol2`, never `planLen` (§ 2.4). |
+| A value under 0.01 beside `+`, `-` or a comparison | 121 | 48 | Sorted per use, not per constant (§ 2.4): a rounding allowance through `planTol`, a bound on a cross product through `planTol2`, a bound on a sine or a ratio not at all. |
 | Candidates | 4,600 | 243 | Read each, or convert its table as a whole. |
 
 **Known leaks in the unit-free classes.** They hold real lengths, so the conversion step samples them
@@ -67,10 +68,14 @@ The design note counted 74 named constants and "hundreds" of inline literals. Th
 it has converted:
 
 1. A literal added to, subtracted from or compared with a length is a length, and goes through
-   `planLen`. So does one stored under a name or passed to a parameter that is a length.
-2. A length under half a lattice step, or one that is only ever compared (a vertex tolerance, a probe
-   distance, a slack), goes through `planTol`; a bound on a cross product or an area through
-   `planTol2`. § 2.4 says why.
+   `planLen`. So does one stored under a name or passed to a parameter that is a length. A lint floor
+   or ceiling is such a length, exactly like the default it bounds: both must take the same path, or a
+   plan built from the defaults fails its own minimum (§ 2.4).
+2. A rounding allowance or a probe distance (a vertex tolerance, a slack, the distance a point is
+   nudged to test a side) goes through `planTol`; a bound on a cross product or an area through
+   `planTol2`; a bound on a sine, a cosine or a ratio does not convert. The read decides, not the
+   constant: `VERTEX_EPS` is a length at one read, an area at another, and
+   `src/analyze.ts:1182` compares a sine with `1e-9`.
 3. A literal that multiplies or divides a length is a ratio and stays, unless it is a unit factor,
    which is an exit and goes through `mmOf` or `mm2Of`.
 4. 0 never converts. An angle, an index, a count and a step charge never convert.
@@ -99,9 +104,11 @@ test in `test/plan-units.test.ts`, checked against integers in `BigInt`.
   quotient: exhaustively to 200 mm, and sampled to the end of the range. The proof is short: the
   true quotient's fraction is a multiple of 1/3175 of a step, so it is never nearer than 1/6350 to a
   half, and the float error is under 2⁻¹⁷ of a step.
-- **Out and back is the identity** for every lattice value, whole sixteenths included: sampled
-  across the range, and exhaustively for whole sixteenths to 2,000,000. This settles the Plan JSON
-  round trip for compiler-derived values too (open problem 4), since they sit on the lattice.
+- **Out and back is the identity on the lattice**, whole sixteenths included: sampled across the
+  range, and exhaustively for whole sixteenths to 2,000,000. That covers the Plan JSON round trip
+  (open problem 4) for authored lengths and for a converted constant used as it is. It does not cover
+  a value the compiler halves or divides: 900 mm is 580,535 steps, an odd count, so half of it is on
+  1/2048 and comes back one half-step off (pinned). Halves and quotients stay open under problem 4.
 - **`planLen` is odd**, so a mirrored plan gets mirrored constants.
 - **`orient2d` on whole sixteenths is exact across the range**, as ADR 0020 measured for whole
   millimetres: the range is 2²⁴·³ sixteenths, inside 2²⁵.
@@ -143,11 +150,12 @@ cross-product expressions in 40 files. Many are compared against a tolerance (`V
 `MEET_TOL_MM × len`); those tolerances must arrive through `planTol` or `planTol2` (§ 2.4). The ones
 that read a bare sign or `!== 0` (`cross3` in `src/geometry/polygon.ts:44`,
 `src/analyze/connectors.ts:520-523`, `src/analyze/circulation-overlay.ts:79`,
-`src/lint/rules/privacy.ts:277` and the like) take the limit above. `src/terrain.ts` and
-`src/geometry/min-rect.ts` already decide in `BigInt`, which is exact on any dyadic value.
+`src/lint/rules/privacy.ts:277` and the like) take the limit above. `src/terrain.ts` already decides
+in `BigInt` on the doubles as they are, which is exact on any dyadic value and needs no change.
+(`src/geometry/min-rect.ts` is in `BigInt` too, but on inputs first rounded to 0.001: § 2.3.)
 
-**Decided (owner-delegated, 2026-12-25): the lattice stays 1/1024**, and the limit is written into
-the ADR. The alternatives measured, for the record:
+**Decided (owner-delegated, 2026-12-25): the lattice stays 1/1024.** The limit is stated in the
+draft ADR's consequences and goes into the ADR with it. The alternatives measured, for the record:
 
 | Lattice | Bare-sign `orient2d` exact to | A constant moves by | Cost |
 |---|---|---|---|
@@ -158,12 +166,13 @@ the ADR. The alternatives measured, for the record:
 
 ### 2.3 Decimal quanta do not nest in a dyadic lattice
 
-At least five places quantise to 0.001 of the unit, which is not a multiple of 1/1024:
+At least six places quantise to 0.001 of the unit, which is not a multiple of 1/1024:
 
 - `ARC_QUANTUM` (`src/geometry/arc.ts:87`): the exact arc-radius test rounds to 0.001 before `BigInt`.
 - `SCALE` (`src/geometry/clipper.ts:39`): the optional integer clipper.
 - `lattice` (`src/taste/arith.ts:20`): the taste score's exact arithmetic.
 - `lattice` (`src/keep.ts:67`): the `keep` residuals, in half-lattice units.
+- `src/geometry/min-rect.ts`: its exact rectangle is of points already rounded to 0.001.
 - `fmt3` and `fmtSource` (`src/num-format.ts`): printed coordinates and compiler-written source.
 
 The list comes from a search for a rounding by 1000 and is not proven complete; the conversion step
@@ -174,7 +183,7 @@ conversion step must either give an imperial plan a dyadic quantum at these site
 keeps the decimal one. Two quanta are already dyadic: `FRAME_QUANTUM_MM` (1/1024,
 `src/analyze/nav-grid.ts:1421`) and `RING_ARC_CENTRE_QUANTUM` (2⁻²⁰, `src/geometry/room-ring.ts:132`).
 
-### 2.4 A tolerance must not go through the lattice
+### 2.4 Three ways in, sorted per use
 
 `planLen` turns anything under half a step, 0.000775 mm, into 0. That is pinned as a known limit:
 `planLen(1e-6, SIXTEENTH_INCH) === 0`. Sent through it, these would break without any error:
@@ -185,27 +194,50 @@ keeps the decimal one. Two quanta are already dyadic: `FRAME_QUANTUM_MM` (1/1024
 - `VERTEX_EPS = 1e-6` (`src/geometry/polygon.ts:41`), read at `:140` against a cross product and at
   `:624` per edge pair, and by the door-swing test.
 
-So the seam has a second way in: `planTol` (a length) and `planTol2` (an area) convert without
-rounding and never return 0 for a non-zero value. A tolerance is compared and never added into a
-coordinate that is kept, so it needs no lattice. Rule 2 of § 1 sorts a constant between the two.
+So the seam has a second way in for these: `planTol` (a length) and `planTol2` (an area) convert
+without rounding, so the allowances in use (10⁻⁹ and up) never become 0.
 
-A test unit without a lattice cannot see this mistake, because it converts a mis-routed tolerance
-exactly. The harness of § 4 therefore needs a second test unit that has a lattice.
+The opposite mistake is as silent. A lint floor or ceiling is a length the plan is compared with, and
+it goes through `planLen`, like the default it bounds. A 305 mm landing placed from its constant is
+`planLen(305)`, 192.1259765625 sixteenths; a 305 mm minimum sent through `planTol` is 192.1259842…,
+and the plan built from the compiler's own default is reported (`W_HOB_NO_LANDING`). Pinned:
+`planLen(900) < planTol(900)`.
 
-### 2.5 The door-swing test (the other half of open problem 2)
+| The value is | Goes through | Examples |
+|---|---|---|
+| A length the plan is built from or compared with | `planLen` | A default, a footprint, a clearance, a lint floor or ceiling |
+| A rounding allowance or a probe distance | `planTol` | A vertex tolerance, a slack, the nudge that tests a side |
+| A bound on a cross product or an area | `planTol2` | `VERTEX_EPS` at `src/geometry/polygon.ts:140` |
+| A bound on a sine, a cosine or a ratio | nothing | `1e-9` at `src/analyze.ts:1182` |
 
-`swingsCollide` (`src/geometry/swing-overlap.ts`) is exact on axis-aligned whole-millimetre geometry
-(ADR 0022 § 1). On axis-aligned geometry it only adds, subtracts and compares coordinates and radii,
-and `unit` of an axis-aligned vector is that vector over its own length, so it is exact on any
-coordinates whose sums are exact: the lattice, and halved lattice points, across the range. Pinned: two leaves
-facing each other on one wall line read one lattice step of gap as clear, a single point of contact
-as clear and one step of overlap as a collision, in both orders, at 2,004 positions across the range
-and for a radius with a 1/2048 fraction.
+The sort is per use, not per constant: one constant can stand in more than one row.
 
-Two things are not answered here. On an oblique wall the test reads within `VERTEX_EPS`, as today;
-that tolerance must arrive through `planTol`, and the test with a converted tolerance has not been
-run, because nothing passes one in yet. And the swing's own constants (the clearance a rule passes)
-are lengths for `planLen`.
+A test unit without a lattice cannot see a tolerance sent through `planLen`, because it converts it
+exactly. The harness of § 4 therefore needs a second test unit that has a lattice. Neither unit sees a
+floor sent through `planTol` unless the plan under test sits exactly on that floor, so the harness
+corpus needs plans built from the defaults.
+
+### 2.5 The door-swing test (the other half of open problem 2): answered for one case only
+
+`swingsCollide` (`src/geometry/swing-overlap.ts`) is **not** exact on lattice coordinates in general,
+even with every wall axis-aligned. `sectorsObstruct` also tests the oblique axes from a hinge to the
+other sector's vertices, normalised with `Math.hypot`, and reads contact within `VERTEX_EPS`. The
+pinned counterexample, in steps: one leaf hinged at (0, 0) with radius 580,644 opening toward +x and
++y, the other hinged at (1,161,288, 1,524) with radius 580,645 opening toward −x and −y. The hinges
+are closer than the sum of the radii (by one square step in the squares), so the arcs overlap, and
+the test reads them as clear.
+
+What is pinned as exact is one configuration: two leaves facing each other on one wall line read one
+lattice step of gap as clear, a single point of contact as clear and one step of overlap as a
+collision, in both orders, at 2,004 positions across the range and for a radius with a 1/2048
+fraction.
+
+So, for open problem 2: arcs that meet off the axes are decided within `VERTEX_EPS`, on the lattice
+as on whole millimetres today, where ADR 0022 § 1 claims exactness only for axis-aligned whole-mm
+geometry. Whether that claim carries to the lattice is not shown here and the counterexample says it
+does not in general. The tolerance must arrive through `planTol`; the test with a converted tolerance
+has not been run, because nothing passes one in yet. The clearance a rule passes is a length for
+`planLen`.
 
 ## 3. Budgets (open problem 5)
 
@@ -217,15 +249,15 @@ is only how many calls a compile can make, and each stage already bounds that:
 |---|---|---|---|
 | Evaluator | A synthesized default read as a number | `MAX_EVAL_STEPS` (5,000,000): one read is inside one charged step | 58 ms, if every step were such a read |
 | Resolve | Constants read per element | `MAX_ELEMENTS` (5,000) × the constants one element reads (tens) | Under 2 ms |
-| Resolve, pair loops | `VERTEX_EPS` per edge pair (`src/geometry/polygon.ts:624`); the 1 mm of `rectsOverlap` per rectangle pair (`src/geometry/rect.ts:57`, called per pair by furniture and `furnish`) | The step meter, at up to `RING_READS_PER_STEP` (14) pairs a step | About 0.8 s: 5,000,000 × 14 × 11.5 ns |
+| Resolve, pair loops | `VERTEX_EPS` per edge pair (`src/geometry/polygon.ts:624`) | The step meter, at up to `RING_READS_PER_STEP` (14) pairs a step | About 0.8 s: 5,000,000 × 14 × 11.5 ns |
 | Render | Constants read per drawn primitive | `MAX_DRAW_UNITS` (300,000) | 3.5 ms a constant read per unit |
-| Lint | Thresholds read per check, some per pair | `MAX_LINT_PLAN_STEPS` (15,547,000) | 0.18 s a threshold read per step; more where a step covers several pairs |
+| Lint | Thresholds read per check, some per pair: the 1 mm of `rectsOverlap` per rectangle pair (`src/geometry/rect.ts:57`, called per pair by the furniture rules) | `MAX_LINT_PLAN_STEPS` (15,547,000), at up to 14 pairs a step | 0.18 s a threshold read per step; about 2.5 s at 14 pairs a step |
 | `describe()`, Plan JSON | One `mmOf` per reported number | Linear in elements; the largest example (`library.arch`) reports 445 numbers | Microseconds |
 | DXF, PDF | One `mmOf` per written coordinate | `MAX_DRAW_UNITS`; `library.arch` draws 24,511 numbers | 0.3 ms; a few ms at the cap |
 | SVG | The unit declaration and the scale | Constant | Nothing per coordinate: SVG user units are plan units |
 
-So converting at the read is not free in the pair loops: at the budget's edge it adds up to the order
-of a second. **The requirement for the conversion step: a constant is converted once per compile,
+So converting at the read is not free in the pair loops: at the budget's edge it adds up to
+seconds. **The requirement for the conversion step: a constant is converted once per compile,
 where the plan's unit is known, and the value is passed in** (a parameter, or a per-plan table of
 converted constants). Then the calls are bounded by the number of constants, about 5,000 at most, or
 60 µs, and no pair loop contains a conversion. The static gate should refuse a `planLen` or `planTol`
@@ -258,7 +290,11 @@ measured; the days are an estimate from it.
 
 1. A power-of-two unit with no lattice, such as 4 units to the millimetre. In it `planLen` and `mmOf`
    are exact inverses on every double, so a fully converted compiler must give, for a plan whose
-   authored lengths are multiplied by 4, outputs that are byte for byte the metric ones after `mmOf`.
+   authored lengths are multiplied by 4, the metric plan's numbers exactly after `mmOf`. The
+   exception is anything rounded to 0.001 of the unit (§ 2.3): a third of a millimetre prints 0.333,
+   but through the test unit it is 1.333 over 4, which is 0.33325. So the comparison is exact on
+   unrounded numbers and on plans whose values have at most three decimals, and the harness lists
+   every rounded output it compares within half a printed step instead.
    A constant that is not converted, or is converted twice, is off by a factor of 4 or 16 and not by
    a rounding, so one planted omission fails the comparison wherever that constant reaches an output.
    The 80/127 unit cannot give that proof, because its conversions round.
