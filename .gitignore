@@ -18,6 +18,8 @@ playground/blob-report/
 docs-site/test-results/
 docs-site/playwright-report/
 docs-site/blob-report/
+packages/mcp-worker/test-results/
+packages/mcp-worker/playwright-report/
 engine-digests-report.md
 *.tsbuildinfo
 *.vsix
