@@ -56,6 +56,39 @@ export function outOfRangeDiagnostic(message: string, span: Span | undefined, fi
 }
 
 /**
+ * Round to an integer, a half going AWAY from zero: `roundAway(-x) === -roundAway(x)` for every x,
+ * which `Math.round` (a half toward +∞: 0.5 → 1, −0.5 → −0) does not give. Away from a half it
+ * is `Math.round` bit for bit, `-0` included.
+ */
+export const roundAway = (v: number): number => (v < 0 ? -Math.round(-v) : Math.round(v));
+
+/**
+ * The model lattice: 2⁻¹⁰ mm, the quantum the nav grid's own frame snaps to (`FRAME_QUANTUM_MM`,
+ * `src/analyze/nav-grid.ts`). A coordinate on it, within the modelling range, plus a
+ * whole-millimetre offset is exact in a double, so a `place` moves it without re-rounding.
+ */
+export const MODEL_QUANTUM_MM = 1 / 1024;
+
+/** How far off a lattice point still reads as float noise: 2⁻⁴⁸ of the point, about 16 ulps.
+ *  Relative alone, so nothing but 0 itself reads as 0: a subnormal coordinate stays what it is. */
+const NOISE = 2 ** -48;
+
+/**
+ * `v` with float noise taken off (backlog E.11): a value within {@link NOISE} of a
+ * {@link MODEL_QUANTUM_MM} lattice point is that point, and any other value is returned as it is.
+ * `12000 * 0.55` evaluates one ulp past 6600 because 0.55 is no double; with no `grid` to snap it
+ * that ulp reached lint, and a comparison flipped when a translation rounded it away. A value that
+ * is really off the lattice (a third of a millimetre) is not moved: thirds must still sum to their
+ * whole.
+ */
+export function denoise(v: number): number {
+  const scaled = v / MODEL_QUANTUM_MM;
+  if (!Number.isFinite(scaled)) return v;
+  const on = roundAway(scaled) * MODEL_QUANTUM_MM;
+  return Math.abs(v - on) <= Math.abs(on) * NOISE ? on : v;
+}
+
+/**
  * Build a formatter that rounds via `scale` (100 → 2 dp, 1000 → 3 dp, …) and never
  * emits `-0`. `zeroNonFinite` maps NaN/±Infinity to `"0"` — the expression-evaluator
  * and source-formatter behaviour (geometry backends never see non-finite input).

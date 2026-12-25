@@ -296,16 +296,16 @@ const WITNESSES: Record<ClassName, [string, () => void][]> = {
   ],
   "float-translation": [
     [
-      "STILL flips a pocket door's fix when 20 m of offset rounds its ulp away",
+      "STILL flips a pocket door's fix when 20 m of offset re-rounds a shell drawn 0.1 mm off the origin",
       () => {
-        // `at 12000 * 0.55` (0.55 is no double) resolves an ulp short of x = 1400 at the
-        // origin (grid 0 snaps nothing), so the reversed run measures 949.999…, a hair under
-        // the 950 it needs; translated, the ulp rounds away and the reverse-slide fix appears.
-        // (It was `at 55%` until PS0.19 made a percentage exact; a computed mm position
-        // still carries the ulp.)
-        const body = `    wall id=shell exterior thickness 300 { (0,0) (2000,0) (2000,4000) (0,4000) close }
-    room id=r at (0,0) size 2000x4000 uses utility
-    door id=p pocket on shell at 12000 * 0.55 width 900 slide left`;
+        // The shell's corners stand at x = 0.1 and 2000.1, which are no doubles: the reversed run
+        // measures a hair under the 950 it needs at the origin, and 20 m out the corners round the
+        // other way and the reverse-slide fix appears. (The witness was `at 12000 * 0.55` on a
+        // shell at the origin until E.11 took the float noise off a computed value; a coordinate
+        // really off the 2⁻¹⁰ mm lattice still carries its rounding.)
+        const body = `    wall id=shell exterior thickness 300 { (0.1,0) (2000 + 0.1,0) (2000 + 0.1,4000) (0.1,4000) close }
+    room id=r at (0.1,0) size 2000x4000 uses utility
+    door id=p pocket on shell at 6600 width 900 slide left`;
         const v = reproduce("float-translation", body, "t", "lint.pocket-run.fixes", { grid: 0 });
         expect(v.expected).toBe("[[]]");
         expect(v.actual).toContain("slide right");
@@ -911,6 +911,39 @@ describe("closed classes — each former witness is now the law", () => {
       expect(ends(aG.path), g.name).toEqual(ends(a0.path.map((p) => tp(f, p))));
       expect(observe(a.gP).summary.circulation!.rooms[0], g.name).toEqual(observe(a.p0).summary.circulation!.rooms[0]);
     }
+  });
+
+  it("float-translation, computed-noise half (E.11): a pocket door's fixes are the same at every whole-millimetre offset", () => {
+    // The former witness: `at 12000 * 0.55` (0.55 is no double) resolved an ulp short of 6600 with
+    // no grid, so the reversed run measured 949.999… against the 950 it needs; 20 m out the ulp
+    // rounded away and a reverse-slide fix appeared. With no grid a value within float noise of
+    // the 2⁻¹⁰ mm lattice now resolves onto it, so it is 6600 on both sides and nothing is left
+    // to re-round.
+    const body = `    wall id=shell exterior thickness 300 { (0,0) (2000,0) (2000,4000) (0,4000) close }
+    room id=r at (0,0) size 2000x4000 uses utility
+    door id=p pocket on shell at 12000 * 0.55 width 900 slide left`;
+    for (const g of D4_TEST_ELEMENTS.filter((x) => x.name !== "e")) {
+      const { vs, ctx } = witnessCase(body, g, { grid: 0 });
+      expect(
+        vs.filter((v) => v.path.startsWith("lint.")).map((v) => `${v.key}: ${v.expected} -> ${v.actual}`),
+        g.name,
+      ).toEqual([]);
+      expect(ctx.floatSensitive, `${g.name}: nothing is left for a translation to re-round`).toBe(false);
+    }
+    // The translation orbit: the same plan placed at offsets a double rounds differently.
+    const at = (dx: number, dy: number): string =>
+      `plan "w" {\n  units mm\n  component c() {\n${body}\n  }\n  place c() as g at (${dx},${dy})\n}`;
+    const facts = (src: string) => lint(src).map((d) => [d.code, d.fixes?.map((f) => f.edits.length) ?? []]);
+    const origin = facts(at(0, 0));
+    expect(origin.map(([code]) => code)).toContain("W_POCKET_RUN");
+    for (const [dx, dy] of [
+      [20000, 20000],
+      [-20000, 7],
+      [1, -33554],
+      [8388607, 123457],
+      [-16777215, -16777215],
+    ] as const)
+      expect(facts(at(dx, dy)), `at (${dx}, ${dy})`).toEqual(origin);
   });
 
   it("float-translation, circulation half (W3b): a curved room's walk is exactly invariant under translation", () => {
