@@ -1405,12 +1405,17 @@ class Parser {
     // Spanned on the unit word, the token the error's `expected` describes (AF4).
     const ut = this.eatIdent();
     const u = ut.value;
+    // Feet or inches (RM9.33): each length says so itself, here and in `W_LENGTH_IN_METRES`. The last
+    // `units` line wins, as every setting's does.
+    const imperial = /^(?:(ft|feet|foot|imperial)|in|inch|inches)$/i.exec(u);
+    if (imperial) plan.unitMeant = { unit: imperial[1] ? "ft" : "in", src: this.src };
+    else delete plan.unitMeant;
     if (u !== "mm") {
-      // The plan means feet or inches (RM9.33): a length says so itself, here and in `W_LENGTH_IN_METRES`.
-      if (/^(f(ee|oo)?t|in)/.test(u)) plan.unitMeant = u < "g" ? "ft" : "in";
       this.fail(`Unsupported units "${u}" (only "mm" is supported)`, ut, {
         expected: ["mm"],
-        hint: plan.unitMeant && IMPERIAL_FORMS,
+        hint: imperial
+          ? `write \`units mm\` (or leave the line out) and give each length its unit: ${IMPERIAL_FORMS}`
+          : undefined,
       });
     }
     plan.units = "mm";

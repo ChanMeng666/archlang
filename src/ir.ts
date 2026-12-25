@@ -1461,7 +1461,7 @@ function resolveBody(
     ...(ast.showRoutes ? { shownRoutes: ast.showRoutes } : {}),
     squaredName: (e) => squaredName(e, activeEnv),
     ...(ast.imperial ? { imperial: ast.imperial } : {}),
-    unitMeant: ast.unitMeant,
+    ...(ast.unitMeant ? { unitMeant: ast.unitMeant } : {}),
   };
   /** A wall went for the error value (AF3: an authored wall that read it, or a `walls from
    *  rooms` that read it or derived nothing for a room that did), or for a refused plugin result

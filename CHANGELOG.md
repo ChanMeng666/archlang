@@ -9,8 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `walls from rooms` over a floor in separate parts now also hints the way to keep them apart: leave a part's rooms out with `{ except <room> }` and draw its walls with `wall … around [<room> …]` and `wall … between <A> and <B>` (card RM9.33). A floor refused for a hole or a pinch, which that does not mend, keeps its one hint.
-- After `units ft` or `units in`, the error's hint names the length literals (`12ft`, `6in`, `12ft6in`), and `W_LENGTH_IN_METRES` suggests the number with that suffix (`size 12ftx10ft`) where it suggested metres (card RM9.33).
+- `walls from rooms` over a floor in separate parts now also hints the way to keep them apart: leave a part's rooms out with `{ except <room> }` and draw its walls with `wall … around [<room> …]` and `wall … between <A> and <B>`, or as typed points where a room is a polygon (card RM9.33). A floor refused for a hole or a pinch, which that does not mend, keeps its one hint.
+- After `units ft` or `units in`, the error's hint says to write `units mm` and give each length its unit (`12ft`, `6in`, `12ft6in`), and `W_LENGTH_IN_METRES` suggests the clause in feet or inches (`size 12ftx10ft`, `thickness 6in`) where it suggested metres (card RM9.33). A length that already carries a unit, or is not a plain number, gets no suggestion there.
 - A misspelt clause word of a `roof` gets its did-you-mean hint and fix wherever the roof is written: inside a one-line block (`level 1 "G" { roof … ceilng 800 }`), after another statement on its line, or with its outline wrapped onto a second line (card RM9.136). Another statement after a roof on the same line is no longer offered roof words.
 
 ## [1.76.0] - 2026-12-25

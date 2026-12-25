@@ -4,11 +4,11 @@ import { fnv1a } from "./hash.js";
 import { imperialToMm } from "./num-format.js";
 import { MAX_DIAGNOSTICS } from "./diagnostics.js";
 
-/** Every accepted imperial form (B5, D8): `E_IMPERIAL_FORM`'s message ends with it, and it is the hint
- *  of a refused `units ft` or `units in` (RM9.33). */
+/** Every accepted imperial form (B5, D8): `E_IMPERIAL_FORM`'s message ends with it, and so does the
+ *  hint of a refused `units ft` or `units in` (RM9.33). */
 export const IMPERIAL_FORMS =
-  "write `12ft`, `6in` or `12ft6in` (feet before inches, decimals such as `0.5in` allowed; no `'` or `\"` marks and no fractions such as `1/2in`)";
-export const IMPERIAL_MESSAGE = `Imperial length in an unsupported form: ${IMPERIAL_FORMS}`;
+  "`12ft`, `6in` or `12ft6in` (feet before inches, decimals such as `0.5in` allowed; no `'` or `\"` marks and no fractions such as `1/2in`)";
+export const IMPERIAL_MESSAGE = `Imperial length in an unsupported form: write ${IMPERIAL_FORMS}`;
 
 export type TokenType =
   | "ident"

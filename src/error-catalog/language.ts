@@ -201,8 +201,8 @@ export const LANGUAGE_ENTRIES = defineEntries({
   ),
   W_LENGTH_IN_METRES: w(
     "A length reads as metres where millimetres are the unit.",
-    "Lengths are millimetres. A rectangle room whose `size` has both sides under 100 mm (`size 4x3`), or a wall thickness under 10 mm (`thickness 0.2`), was almost certainly written in metres. The plan draws the value as written. In a plan that wrote `units ft` or `units in` (an error of its own), the hint gives each number with that suffix (`size 12ftx10ft`) instead.",
-    "Write the length in millimetres; the hint gives the clause times 1000.",
+    "Lengths are millimetres. A rectangle room whose `size` has both sides under 100 mm (`size 4x3`), or a wall thickness under 10 mm (`thickness 0.2`), was almost certainly written in metres. The plan draws the value as written. In a plan that wrote `units ft` or `units in` (an error of its own), the hint gives the clause in feet or inches (`size 12ftx10ft`, `thickness 6in`) instead, or is left out where the length already carries a unit or is not a plain number.",
+    "Write the length in millimetres, or with its unit (`4m`, `12ft6in`); where the hint can tell what was meant, it gives the clause.",
     "room at (0,0) size 4x3   # warning: read as 4 mm x 3 mm; write `size 4000x3000`",
     "room at (0,0) size 4000x3000   # fixed: in millimetres",
   ),

@@ -663,7 +663,7 @@ function refusalText(
           // Only where a whole part can be left out (RM9.33): `except` mends no hole and no pinch.
           ...(r.why.includes("separate parts")
             ? [
-                "If a part stands apart on purpose, leave its rooms out with `{ except <room> }` and draw its walls with `wall … around [<room> …]` and `wall … between <A> and <B>`.",
+                "If a part stands apart on purpose, leave its rooms out with `{ except <room> }` and draw its walls: `wall … around [<room> …]` and `wall … between <A> and <B>` where every room is a rectangle, else points typed by hand (`{ (x,y) … close }`).",
               ]
             : []),
         ],

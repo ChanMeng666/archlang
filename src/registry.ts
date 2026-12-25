@@ -212,9 +212,9 @@ export interface ResolveCtx {
    * (UF.13). Optional (append-only); absent means none.
    */
   imperial?: number;
-  /** The length suffix a refused `units ft` or `units in` meant ({@link import("./ast.js").PlanNode.unitMeant}, RM9.33).
+  /** What a refused `units ft` or `units in` meant ({@link import("./ast.js").PlanNode.unitMeant}, RM9.33).
    *  Optional (append-only); absent means the plan wrote none. */
-  unitMeant?: "ft" | "in" | undefined;
+  unitMeant?: { unit: "ft" | "in"; src: string };
 }
 
 /**
