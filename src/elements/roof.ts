@@ -102,7 +102,7 @@ import { atDblDig, fmtMessage } from "../num-format.js";
 import { dashedPattern } from "./glyph-lib.js";
 import { ROOF_CLAUSE_WORDS, ROOF_EDGE_WORDS, type RoofEdgeWord } from "../grammar/tokens.js";
 import { resolveDormers, transformDormer } from "./roof-dormers.js";
-import { canonicalHips, deriveEdgeFaces, wallCorners, type EdgeFace, type WallRuns } from "./roof-edges.js";
+import { canonicalHips, deriveEdgeFaces, ringTurns, wallCorners, type EdgeFace, type WallRuns } from "./roof-edges.js";
 import { parseWallStatus } from "./wall.js";
 import { maxOf, minOf, pushAll } from "../many.js";
 
@@ -379,13 +379,23 @@ function planesOf(
       const corners = wallCorners(wall.points, words);
       if ("refused" in corners) return refuse(corners.refused);
       runs = corners;
-      if (corners.points.length !== wall.points.length) {
+      const joined = corners.points.length !== wall.points.length;
+      if (joined) {
         wall = { ...wall, points: corners.points };
         words = corners.words;
-        v = offsetRingOutward(wall.points, wall.thickness / 2 + overhang, true);
       }
+      // One step a corner for each ring offset here, before it is made: the support ring's, and the outline's
+      // again when points in the middle of a straight wall went (card RM9.322).
+      chargeSteps((joined ? 2 : 1) * wall.points.length);
+      if (joined) v = offsetRingOutward(wall.points, wall.thickness / 2 + overhang, true);
     }
-    const result = deriveEdgeFaces(v, words, wall && offsetRingOutward(wall.points, wall.thickness / 2, true), runs);
+    const result = deriveEdgeFaces(
+      v,
+      words,
+      wall && offsetRingOutward(wall.points, wall.thickness / 2, true),
+      runs,
+      wall ? undefined : ringTurns(v),
+    );
     if ("refused" in result) return refuse(result.refused);
     hips = result.hips;
     const ridge = result.faces.length === 2 && result.faces[0]!.ridge;

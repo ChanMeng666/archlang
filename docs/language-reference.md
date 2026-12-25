@@ -3277,7 +3277,11 @@ roof polygon (x,y) … edges eave|verge|wall … pitch <deg> [eaves <mm>]
 - Every eave carries a plane rising inward at `pitch` from `eaves` (the storey height when left
   out). With one pitch and one eaves height the faces meet on the bisectors of the outline, so a
   convex corner between two eaves gives a **hip** and two parallel eaves a **ridge**. Where two
-  eaves are on one line they rise as one face.
+  eaves are on one line they rise as one face. Whole-millimetre points are compared exactly. A point
+  with a fractional coordinate, such as a computed `(10000/3, 5000/3)`, is on the line through its
+  neighbours when it lies within 2⁻⁴⁹ of their largest coordinate (8 to 16 units in its last place)
+  and both edges at it are 1 mm or longer. Eaves joined at such a point stand on the line through
+  the two corners they run between.
 - The faces are `RRoof.surfaces` of kind `roof`, each any simple polygon in plan, clockwise on the
   page from its least-y (then least-x) corner, with its height at every vertex and its datum on
   its eave. `RRoof.edges` keeps the words, `RRoof.hips` every segment two faces share.

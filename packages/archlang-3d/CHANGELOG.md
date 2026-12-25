@@ -52,6 +52,15 @@
   alone keeps its roof. `assumptions` lists what is open (`roof-open-to-sky`), and what is roofed though the plan
   names no room there (`roof-over-no-room`). A plan that writes a roof keeps its mesh, byte for byte; a roof with
   `status demolish` does not count as one.
+- A `roof overhang … edges` whose wall runs straight on from a `wall` part into a `verge` part is cut where the
+  word changes (card RM9.322). The core joins the two parts into one edge of the face, and the preview gave the
+  whole edge the word over its middle: a verge board also along the part against the house, or none along the free
+  part. A point in the middle of a wall where the word stays the same still adds no corner.
+
+### Documentation
+
+- The README says that a four-slope `roof overhang … edges` is not carried onto the storey above, and which ledger
+  row says so (card RM9.322).
 
 ## [0.15.0] - 2026-12-25
 
