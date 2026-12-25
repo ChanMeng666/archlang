@@ -31,7 +31,7 @@ import { fileURLToPath } from "node:url";
  * `-C <dir>`, `-w <ws>` and `--workspace <ws>` with a value (or `=value`), any other as one word (`-ws`,
  * `--silent`, `--if-present`). The two forms never both match one place, so a long command is read once.
  */
-const VALUED = String.raw`(?:--prefix|-C|-w|--workspace)`;
+const VALUED = `(?:--prefix|-C|-w|--workspace)`;
 const OPTS = String.raw`(?:${VALUED}(?:=|\s+)\S+\s+|(?!${VALUED}[=\s])--?\w[\w-]*(?:=\S*)?\s+)*`;
 /**
  * `npm [options] run [options] ` and its aliases, up to the script's name. Before `run` any option may take
@@ -39,7 +39,8 @@ const OPTS = String.raw`(?:${VALUED}(?:=|\s+)\S+\s+|(?!${VALUED}[=\s])--?\w[\w-]
  */
 const NPM_RUN = String.raw`\bnpm(?:\.cmd)?\s+(?:-\S+\s+(?:[^-\s;&|]\S*\s+)?)*(?:run(?:-script)?|rum|urn)\s+${OPTS}`;
 
-const HEAVY = [
+/** Exported for `test/agent-docs-gate.test.ts`, which holds the agent docs to the same rows. */
+export const HEAVY = [
   [/(?:^|[;&|(]|\bnpx|\bpnpm|\byarn|\bbunx|\.bin[\\/])\s*vitest\b/, "vitest"],
   [new RegExp(String.raw`(?:\bnpm(?:\.cmd)?\s+${OPTS}|${NPM_RUN})test\b`), "npm test"],
   [new RegExp(String.raw`${NPM_RUN}check(?![\w:-])`), "npm run check"],

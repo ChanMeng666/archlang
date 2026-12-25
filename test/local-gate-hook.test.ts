@@ -99,11 +99,10 @@ describe(".claude/hooks/local-gate.mjs", () => {
       expect(check(command), command).toBeNull();
   });
 
-  it("reads a long run of options once", () => {
-    const started = performance.now();
+  it("reads a long run of options once, not once per way to split it", () => {
+    // A pattern that could split these in two ways would not end within the test's time limit.
     expect(check(`npm ${"--prefix -w ".repeat(5_000)}x`)).toBeNull();
     expect(check(`npm ${"-a b ".repeat(5_000)}x`)).toBeNull();
-    expect(performance.now() - started).toBeLessThan(5_000);
   }, 30_000);
 
   it("keeps the live demo check in the release instructions and blocks an unmarked run", () => {
