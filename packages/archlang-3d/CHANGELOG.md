@@ -12,13 +12,13 @@
 ### Fixed
 
 - Very large plans build in time that grows with their size, not its square (card RM9.570), and what is built is the
-  same. A wall of 14 arcs at the finest chord (10,080 corners a ring) is meshed in about 1 s where it took 12, and one
-  of 180 arcs (129,600 corners) in about 8 s where it did not finish in 100. 4,996 doors on one wall are meshed in about
-  1.3 s where they took 3.4, and 2,400 separate one-room buildings are adapted in about 1.5 s where they took 9.6. The
-  vertex on a cap triangle's edge, a hole's place among the others, the obstacles beside a piece of trim and the
-  floors that overlap are each found through an index (`mesh/box-tree.ts`, `mesh/edge-points.ts`). Splitting one cap
-  has a limit on its reads (`MAX_CAP_SPLIT_WORK`): past it the solid is left out and ledgered `shell-caps-too-large`.
-  No plan the core admits has come near it.
+  same. A wall of 14 arcs at a chord tolerance of 0.001 mm (10,080 corners a ring) is meshed in about 0.5 s where it
+  took 12, and one of 180 arcs (129,600 corners) in about 6 s where it did not finish in 100. 4,996 doors on one wall
+  are meshed in about 1 s where they took 4, and 2,400 separate one-room buildings are adapted in about 2 s where they
+  took 10. The vertex on a cap triangle's edge, a hole's place among the others, the obstacles beside a piece of trim
+  and the floors that overlap are each found through an index (`mesh/box-tree.ts`, `mesh/edge-points.ts`). Splitting
+  one cap has a limit on its reads (`MAX_CAP_SPLIT_WORK`): past it the solid is left out and ledgered
+  `shell-caps-too-large`. The wall of 180 arcs takes a fifth of it.
 - A chimney built on an exterior wall, such as a gable, opens the roof (card RM9.321). The house wall owns the side the
   two share, so the chimney was not taken for one and the roof went on through it. The hole follows the chimney's whole
   outside, over the house wall too. It can stand in an inner corner or half on either side of the wall, and is at most
