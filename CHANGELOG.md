@@ -30,10 +30,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A door, window or opening written a little beside its wall's line now opens the wall right through (card RM8.8d). The hole was centred on the opening's own point, so a door 1 mm off the line left 1 mm of wall and the plan drew that face straight across the doorway, with no warning; one further off left more. The hole of an opening on a straight wall now lies on the wall's line, up to the distance at which `W_DOOR_OFF_WALL`, `W_WINDOW_OFF_WALL` or `W_OPENING_OFF_WALL` reports it. One that names its wall (`on <wall> at …`) or its rooms opens that wall at any distance: on a slanted wall its point snaps to the plan's grid and can land well beside the line. The symbol stays where it was, and `describe()` does not change. `--view` puts the hole and the glass on the line too.
 - Those three warnings ask about the nearest wall, the one the opening would cut (card RM8.8d). An opening just too far from a thin wall, with a thicker wall further off, was drawn on neither and not reported; it is now reported.
 - `W_STAIR_NO_TRANSFER` no longer reports two stairs with a door between them that stands a little beside its partition's line, such as 120 mm off a 100 mm one (card RM8.8d). The door now opens that partition.
+- The playground's "Apply fix" button no longer appears for a fix it could not apply, in the editor's diagnostics or under Lint, and a press on a list that is older than the text in the editor changes nothing (card RM9.212).
 
 ### Added
 
 - The hosted MCP viewer has "Copy Plan JSON" under a drawing compiled from `plan_json` (card RM9.163). In both MCP servers, a `compile` result for a call that passed `plan_json` now ends with `plan_json_hash`, the SHA-256 of that object's canonical text (RFC 8785: keys sorted, no whitespace). The viewer offers the copy only when that hash matches the call's own input, and the text it copies has that hash.
+- In the playground's editor, a plan that does not compile now says which text the drawing is of, and an error with no automatic fix shows its next step beside the message (card RM9.212). "Copy for a report" copies the diagnostic codes, the version and the words "playground editor", and nothing of your plan; a link opens the issue page. Where the compiler gives no code, the panel lists what to try instead.
 
 ## [1.76.0] - 2026-12-25
 

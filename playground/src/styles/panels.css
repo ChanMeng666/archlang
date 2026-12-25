@@ -1230,6 +1230,56 @@
 .diag-undo:hover {
   background: color-mix(in srgb, var(--redline) 8%, transparent);
 }
+/* Card RM9.212: which text the drawing is of, an error's next step in words, and the drawer's foot
+   (the line to copy into a report, or the steps back, then the issue page). */
+.diag-drawn,
+.diag-next {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.diagrow > .diag-next {
+  padding: 0 10px 8px;
+}
+.diag-recover {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.diag-line {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.diag-steps {
+  flex-basis: 100%;
+  margin: 0;
+  padding-left: 20px;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.diag-copy {
+  font: inherit;
+  padding: 3px 9px;
+  border: 1px solid var(--src-rule);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.diag-copy:hover {
+  background: color-mix(in srgb, var(--plum) 10%, transparent);
+}
+.diag-report {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink);
+}
 .diag-more > summary {
   padding: 0 10px 7px;
   cursor: pointer;
@@ -2701,6 +2751,8 @@ html:not([data-mode="edit"]) .p3d-stage > .knobs {
   }
   .diag-apply,
   .diag-undo,
+  .diag-copy,
+  .diag-report,
   .contrib-open,
   .contrib-dialog button {
     min-height: 44px;

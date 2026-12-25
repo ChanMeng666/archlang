@@ -1082,6 +1082,7 @@ function renderFailed(req: CompileRequest, err: unknown) {
   if (req.seq === renderSeq) {
     setStatus("err", "The compiler failed on this plan — try again or reload");
     checks?.unchecked("compiler");
+    edit?.compileFailed();
   }
   console.warn("A render did not compile:", err);
 }
