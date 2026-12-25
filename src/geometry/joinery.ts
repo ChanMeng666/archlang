@@ -940,8 +940,9 @@ export function joinWalls(
   const budget = { left: SETTLE_WORK };
   // The face of each kept edge's solid side, keyed by the edge OBJECT the chainer is handed and hands back. A
   // split is its one reader, and it reads the outline's edges alone: a later pass keeps the same object only
-  // the way the outline did, with the same face, and reverses into an object of its own.
-  const faceOfEdge = new Map<Edge, string>();
+  // the way the outline did, with the same face, and reverses into an object of its own. Without faces it
+  // holds `undefined` for each, which nothing reads.
+  const faceOfEdge = new Map<Edge, string | undefined>();
   /**
    * The chains of the edges with material on exactly one side, each run with that side on +perp. `counts`
    * says of a side's owner and face whether it counts in this pass. Where a chain is left open, `settle` sets
@@ -961,9 +962,8 @@ export function joinWalls(
         const way = ways[i]!;
         if (way === 0) return;
         const e = way === 1 ? c.edge : reverseEdge(c.edge);
-        const face = way === 1 ? c.plusFace : c.minusFace;
         kept.push(e);
-        if (face !== undefined) faceOfEdge.set(e, face);
+        faceOfEdge.set(e, way === 1 ? c.plusFace : c.minusFace);
       });
       return chainLoops(kept, key);
     };
@@ -976,7 +976,7 @@ export function joinWalls(
   // OUTLINE: exactly one side owned. Directed so the solid is on the +perp side, which is
   // the clockwise-positive orientation this codebase uses for "material inside". No
   // dedupe pass is needed — the groups ARE the deduplication.
-  const outlineChains = chain((owner) => !!owner);
+  const outlineChains = chain((owner) => owner !== null);
 
   const outline = finishLoops(outlineChains, key);
 
@@ -991,7 +991,7 @@ export function joinWalls(
     // single-material plan, which no longer chains the same edges twice. The arrays are
     // copied so the two results share none; the edges were always shared.
     const asOutline = classified.every(
-      (c) => !(c.plus && c.plus.group !== group) && !(c.minus && c.minus.group !== group),
+      (c) => (c.plus?.group === group) === (c.plus !== null) && (c.minus?.group === group) === (c.minus !== null),
     );
     if (asOutline) return { group, loops: outline.map((l) => l.slice()) };
     const chains = chain((owner) => owner?.group === group);
