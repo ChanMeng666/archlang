@@ -156,7 +156,7 @@ it ends indoors and the roof stays whole there (a hall two storeys high). The ro
 certain, and nothing else: a courtyard those rules open on that storey, or, outside that storey's walls, an `outdoor` surface drawn on it
 (a terrace, the ground). Over nothing drawn the void goes on down beside the storey; what ends on a room that way, or
 on nothing at all, keeps its roof, and `assumptions` says so (`roof-over-void-not-told-open`): draw the `outdoor`
-surface it is over. The parts are joined first, and what is then under 400 mm across opens nothing. The
+surface it is over. The parts are joined, and what is under 400 mm across after that opens nothing. The
 top storey's walls that carry the roof keep it over their whole thickness.
 A yard behind walls as high as the house with no `outdoor` surface in it keeps the roof: draw one. An area
 under 400 mm wide on average that no surface marks keeps it too. A garage or a carport with no `room` whose walls are
