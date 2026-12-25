@@ -2128,6 +2128,9 @@ export interface PlanNode {
    *  ({@link import("./lexer.js").LexResult.imperial}); absent when none. Read only by a near-miss
    *  hint (UF.13). Not carried by `arch fmt`, which writes millimetres, nor by `astToJson`. */
   imperial?: number;
+  /** The suffix a refused `units ft` or `units in` (`feet`, `inches`, …) meant, for the hint of
+   *  `W_LENGTH_IN_METRES` (RM9.33). Absent on every plan that parses; `astToJson` never carries it. */
+  unitMeant?: "ft" | "in" | undefined;
   /** Byte offset just past the body's opening `{` — lets the formatter tell
    *  file-header comments (before it) from in-body comments. */
   bodyStart?: number;

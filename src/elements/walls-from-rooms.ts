@@ -660,6 +660,12 @@ function refusalText(
         message: `\`walls from rooms\` needs the rooms to tile one connected floor: ${r.why}`,
         hints: [
           "Write the leftover floor (a corridor, a lobby) as a room of its own, so every part of the floor belongs to a room and the rooms meet edge to edge.",
+          // Only where a whole part can be left out (RM9.33): `except` mends no hole and no pinch.
+          ...(r.why.includes("separate parts")
+            ? [
+                "If a part stands apart on purpose, leave its rooms out with `{ except <room> }` and draw its walls with `wall … around [<room> …]` and `wall … between <A> and <B>`.",
+              ]
+            : []),
         ],
       };
     case "E_ELEMENT_LIMIT":

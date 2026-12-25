@@ -31,10 +31,11 @@ export const METRE_WALL_THICKNESS_MM = 10;
 /**
  * `W_LENGTH_IN_METRES`: `values`, as written, read as millimetres although they look like metres.
  * `what` is the clause (`size`, `thickness`), `subject` the element; the hint quotes the clause
- * written in millimetres. Returns whether it reported.
+ * written in millimetres, or, in a plan that wrote `units ft` or `units in`, with that suffix on each
+ * length (RM9.33). Returns whether it reported.
  */
 export function noteMetres(
-  ctx: Pick<ResolveCtx, "diag">,
+  ctx: Pick<ResolveCtx, "diag" | "unitMeant">,
   subject: string,
   what: string,
   values: readonly number[],
@@ -43,12 +44,13 @@ export function noteMetres(
   if (!values.every((v) => quotable(v) && quotable(v * 1000) && v > 0)) return false;
   const written = values.map(fmt3).join(" x ");
   const asMm = values.map((v) => `${fmt3(v)} mm`).join(" x ");
-  const meant = values.map((v) => fmt3(v * 1000)).join("x");
+  const unit = ctx.unitMeant;
+  const meant = values.map((v) => (unit ? fmt3(v) + unit : fmt3(v * 1000))).join("x");
   ctx.diag({
     severity: "warning",
     code: "W_LENGTH_IN_METRES",
     message: `${subject} ${what} ${written} is read as ${asMm}: lengths are millimetres`,
-    hints: [`If you meant metres, write \`${what} ${meant}\`.`],
+    hints: [`If you meant ${unit ?? "metres"}, write \`${what} ${meant}\`.`],
     ...(span ? { span } : {}),
   });
   return true;
@@ -104,7 +106,7 @@ export const thicknessLooksMetric = (t: number): boolean => t > 0 && t < METRE_W
  * `walls from rooms`).
  */
 export function noteThickness(
-  ctx: Pick<ResolveCtx, "diag" | "grid">,
+  ctx: Pick<ResolveCtx, "diag" | "grid" | "unitMeant">,
   subject: string,
   written: number,
   drawn: number,

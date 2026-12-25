@@ -5063,7 +5063,7 @@ door double at (4000,0) width 2400 wall w   # fixed: two leaves of 1200
 
 *warning* — A length reads as metres where millimetres are the unit.
 
-**Cause.** Lengths are millimetres. A rectangle room whose `size` has both sides under 100 mm (`size 4x3`), or a wall thickness under 10 mm (`thickness 0.2`), was almost certainly written in metres. The plan draws the value as written.
+**Cause.** Lengths are millimetres. A rectangle room whose `size` has both sides under 100 mm (`size 4x3`), or a wall thickness under 10 mm (`thickness 0.2`), was almost certainly written in metres. The plan draws the value as written. In a plan that wrote `units ft` or `units in` (an error of its own), the hint gives each number with that suffix (`size 12ftx10ft`) instead.
 
 **Fix.** Write the length in millimetres; the hint gives the clause times 1000.
 

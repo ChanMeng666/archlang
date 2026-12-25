@@ -161,6 +161,45 @@ suite("W_LENGTH_IN_METRES (U.2)", () => {
     ]);
   });
 
+  it("after `units ft` or `units in` both hints give the suffixed literal, never metres (RM9.33)", () => {
+    const body = (u: string) =>
+      `plan "T" {\n  units ${u}\n  room id=a at (0,0) size 12x10.5\n  wall id=w exterior thickness 0.5 { (0,0) (12,0) }\n}\n`;
+    const hints = (src: string, code: string) =>
+      compile(src, { noCache: true })
+        .diagnostics.filter((d) => d.code === code)
+        .map((d) => d.hints);
+    const toLiterals =
+      "write `12ft`, `6in` or `12ft6in` (feet before inches, decimals such as `0.5in` allowed; no `'` or `\"` marks and no fractions such as `1/2in`)";
+    for (const [u, s] of [
+      ["ft", "ft"],
+      ["feet", "ft"],
+      ["foot", "ft"],
+      ["in", "in"],
+      ["inch", "in"],
+      ["inches", "in"],
+    ] as const) {
+      expect(hints(body(u), "E_PARSE"), u).toEqual([[toLiterals]]);
+      expect(hints(body(u), "W_LENGTH_IN_METRES"), u).toEqual([
+        [`If you meant ${s}, write \`thickness 0.5${s}\`.`],
+        [`If you meant ${s}, write \`size 12${s}x10.5${s}\`.`],
+      ]);
+    }
+    // Any other unit, and a plan in millimetres, keep the metres hint; the unit's error has none.
+    expect(hints(body("m"), "E_PARSE")).toEqual([undefined]);
+    for (const u of ["m", "mm"])
+      expect(hints(body(u), "W_LENGTH_IN_METRES")[1], u).toEqual(["If you meant metres, write `size 12000x10500`."]);
+    // On a storey, in a placed component and on `walls from rooms` too: the unit is the plan's.
+    const storey = `plan "T" {\n  units ft\n  component c() { room id=a at (0,0) size 12x10 }\n  level 1 "G" {\n    place c() as k at (0,0)\n    walls from rooms exterior 0.5 partition 100\n  }\n}\n`;
+    expect(hints(storey, "W_LENGTH_IN_METRES").flat().sort()).toEqual([
+      "If you meant ft, write `exterior 0.5ft`.",
+      "If you meant ft, write `size 12ftx10ft`.",
+    ]);
+    // Doing what the hints say leaves nothing to report.
+    const fixed = body("mm").replace("12x10.5", "12ftx10.5ft").replace("thickness 0.5", "thickness 0.5ft");
+    expect(raised(fixed)).toEqual([]);
+    expect(compile(fixed, { noCache: true }).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  });
+
   it("under a grid it is reported instead of the snap, and an error the size already raises stays", () => {
     const src = plan("  grid 100\n  room at (0,0) size 4x3");
     expect(raised(src)).toEqual(["W_LENGTH_IN_METRES"]);

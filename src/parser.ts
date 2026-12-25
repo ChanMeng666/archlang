@@ -1,7 +1,7 @@
 /** Recursive-descent parser: tokens -> PlanNode. Registry-driven element dispatch. */
 
 import type { LexResult, Token } from "./lexer.js";
-import { lex, lexUnmemoised } from "./lexer.js";
+import { IMPERIAL_FORMS, lex, lexUnmemoised } from "./lexer.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import { recordIdSpan } from "./id-spans.js";
 import { LEVEL_MIX_FIX } from "./level-mix-fix.js";
@@ -160,6 +160,8 @@ interface FailAt {
   span?: Span;
   near?: readonly string[];
   expected?: readonly string[];
+  /** The hint to give in place of {@link Parser.parseHints}'s. */
+  hint?: string | undefined;
 }
 
 /** What a parse error says was expected (AF4): the list, how many entries were cut from it, and the
@@ -424,7 +426,7 @@ class Parser {
   private fail(msg: string, t = this.peek(), at: FailAt = {}): never {
     const span = at.span ?? { start: t.start, end: t.end };
     const near = at.near;
-    const hints = this.parseHints(t);
+    const hints = at.hint ? [at.hint] : this.parseHints(t);
     const live = this.reportable();
     const s = near && t.type === "ident" && live ? suggestion(t.value, near) : null;
     const site = at.expected ?? near;
@@ -1403,7 +1405,14 @@ class Parser {
     // Spanned on the unit word, the token the error's `expected` describes (AF4).
     const ut = this.eatIdent();
     const u = ut.value;
-    if (u !== "mm") this.fail(`Unsupported units "${u}" (only "mm" is supported)`, ut, { expected: ["mm"] });
+    if (u !== "mm") {
+      // The plan means feet or inches (RM9.33): a length says so itself, here and in `W_LENGTH_IN_METRES`.
+      if (/^(f(ee|oo)?t|in)/.test(u)) plan.unitMeant = u < "g" ? "ft" : "in";
+      this.fail(`Unsupported units "${u}" (only "mm" is supported)`, ut, {
+        expected: ["mm"],
+        hint: plan.unitMeant && IMPERIAL_FORMS,
+      });
+    }
     plan.units = "mm";
     this.settingWritten("units", { start: kw.start, end: ut.end });
   }
