@@ -6,6 +6,7 @@ import {
   gotoEdit,
   JOINT_ON_BOTH,
   JOINT_ON_THREE,
+  JOINT_PLAN,
   setEditorSource,
   shareHash,
   waitFor3d,
@@ -492,14 +493,18 @@ test.describe("phone layout", () => {
   // no pixel with the foot, the top-right group or the page's storey chip, in view mode and in edit
   // mode. 740x360 is a phone on its side (card RM8.10b): one row holds the chip, the warnings and the
   // group, whose own foot the group must clear too. At 667x375 three storeys leave the warnings their
-  // least width, and the chip scrolls sideways.
+  // least width, and the chip scrolls sideways. 320x568 and 360x640 are short upright phones (card
+  // RM9.522): the lede and the caption's sentence make the room, and the warnings scroll in it.
   for (const [width, height, plan, storeys] of [
+    [320, 568, JOINT_PLAN, 1],
+    [320, 568, JOINT_ON_THREE, 3],
+    [360, 640, JOINT_ON_THREE, 3],
     [360, 780, JOINT_ON_BOTH, 2],
     [390, 844, JOINT_ON_BOTH, 2],
     [740, 360, JOINT_ON_BOTH, 2],
     [667, 375, JOINT_ON_THREE, 3],
   ] as const) {
-    test(`the 3D warnings overlap neither the foot, the top group nor the storeys at ${width}x${height}, in either mode`, async ({
+    test(`the 3D warnings overlap neither the foot, the top group nor the storeys at ${width}x${height} with ${storeys} storey${storeys > 1 ? "s" : ""}, in either mode`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height });
@@ -516,7 +521,7 @@ test.describe("phone layout", () => {
         await expect(async () => {
           const [n, chip, foot, top, stage] = await Promise.all([
             notice.boundingBox(),
-            page.locator("#storeys").boundingBox(),
+            storeys > 1 ? page.locator("#storeys").boundingBox() : null,
             page.locator("#preview3d .p3d-foot").boundingBox(),
             page.locator("#preview3d .p3d-top").boundingBox(),
             page.locator("#preview3d .p3d-stage").boundingBox(),
@@ -526,8 +531,9 @@ test.describe("phone layout", () => {
           expect(top, `the top group (${where})`).toBeTruthy();
           expect(overlaps(n!, foot!), `the warnings overlap the foot (${where})`).toBe(false);
           expect(overlaps(n!, top!), `the warnings overlap the top group (${where})`).toBe(false);
-          expect(chip, `the storeys (${where})`).toBeTruthy();
-          expect(overlaps(n!, chip!), `the warnings overlap the storeys (${where})`).toBe(false);
+          if (storeys > 1) expect(chip, `the storeys (${where})`).toBeTruthy();
+          if (chip) expect(overlaps(n!, chip), `the warnings overlap the storeys (${where})`).toBe(false);
+          expect(n!.height, `two lines to read (${where})`).toBeGreaterThanOrEqual(41);
           expect(overlaps(top!, foot!), `the top group overlaps the foot (${where})`).toBe(false);
           expect(n!.y, `inside the stage, top (${where})`).toBeGreaterThanOrEqual(stage!.y);
           expect(n!.x, `inside the stage, left (${where})`).toBeGreaterThanOrEqual(stage!.x);

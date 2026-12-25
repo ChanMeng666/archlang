@@ -102,6 +102,96 @@ test.describe("editing", () => {
     await expect(page.locator(".cm-content")).toBeFocused();
   });
 
+  test("the keyboard goes from a diagnostic to its place in the source, on a desktop and on a phone", async ({
+    page,
+  }) => {
+    // Card RM9.522: the message and the line:col are buttons, not a click on a `div`.
+    await gotoEdit(page);
+    await setEditorSource(page, ARC_RADIUS_ERROR_PLAN);
+    const row = page.locator("#errors .diagrow").first();
+    const offset = Number(await row.getAttribute("data-offset"));
+    const editor = page.locator(".cm-content");
+    const message = row.getByRole("button", { name: (await row.locator(".diag-msg").textContent())! });
+    // Typed over the selection, an X says where the caret is.
+    const typed = async () => {
+      await page.keyboard.type("X");
+      await expect
+        .poll(() => page.evaluate((k) => localStorage.getItem(k)?.indexOf("X"), AUTOSAVE_KEY), "the caret's place")
+        .toBe(offset);
+    };
+    // It is a tab stop: Shift+Tab from the row's next control comes back to it.
+    await message.focus();
+    await page.keyboard.press("Tab");
+    await expect(row.locator(".diag-undo")).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(message).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(row.locator(".diag-more")).toHaveAttribute("open", "");
+    await expect(editor).toBeFocused();
+    await typed();
+
+    // A phone's Checks view hides the editor: the line:col, in Details, switches to Code and goes there.
+    await setEditorSource(page, ARC_RADIUS_ERROR_PLAN);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.locator('.mview[data-mview="checks"]').click();
+    if ((await row.locator(".diag-more").getAttribute("open")) === null) {
+      await message.press("Enter");
+      await expect(message, "a hidden editor takes no focus").toBeFocused();
+    }
+    await row.locator(".diag-more > summary").focus();
+    await page.keyboard.press("Tab");
+    await expect(row.locator(".diag-loc")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator('.mview[data-mview="code"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(editor).toBeFocused();
+    await typed();
+  });
+
+  test("a compile that throws replaces the old rows with the ways back, and the next one clears them", async ({
+    page,
+  }) => {
+    // Card RM9.522, main.ts `renderFailed` to the drawer. With no worker the page compiles, and what
+    // stops the compiler stops the render.
+    await page.addInitScript(() => {
+      Reflect.deleteProperty(window, "Worker");
+    });
+    await gotoEdit(page);
+    await setEditorSource(page, SIMPLE_PLAN);
+    await waitForPlan(page);
+    await setEditorSource(page, ARC_RADIUS_ERROR_PLAN);
+    const errors = page.locator("#errors");
+    await expect(errors.locator(".diag-error")).toHaveCount(1);
+    await page.evaluate(() => {
+      const w = window as unknown as { __hypot: typeof Math.hypot };
+      w.__hypot = Math.hypot;
+      Math.hypot = () => {
+        throw new Error("stopped by the test");
+      };
+    });
+    // Not `setEditorSource`: it waits for the autosave, which a render that failed does not make.
+    await page.locator(".cm-content").click();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.insertText(RESIZED_PLAN);
+    await expect(page.locator("#statusText")).toContainText("The compiler failed on this plan");
+    // The rows of the text before are gone: no fix, no code, and the way back in their place.
+    await expect(errors.locator(".diagrow")).toHaveCount(0);
+    await expect(errors.locator(".diag-next")).toHaveText("The compiler stopped on this text and gave no reason.");
+    await expect(errors.locator(".diag-steps li")).toHaveCount(2);
+    await expect(errors.locator(".diag-drawn")).toContainText("still your last version without errors");
+    await expect(page.locator("html")).toHaveAttribute("data-stale", "");
+    await expect(page.locator("#mviewCount")).toHaveText("1");
+
+    // The compiler works again: Undo my last change draws the plan and clears the drawer's failure.
+    await page.evaluate(() => {
+      Math.hypot = (window as unknown as { __hypot: typeof Math.hypot }).__hypot;
+    });
+    await errors.getByRole("button", { name: "Undo my last change" }).click();
+    await waitForPlan(page);
+    await expect(errors.locator(".diag-steps")).toHaveCount(0);
+    await expect(page.locator("html")).not.toHaveAttribute("data-stale");
+    await expect(page.locator(".cm-content")).toContainText("6000x4000");
+  });
+
   test("Undo my last change puts back the last plan without errors, as one undo step", async ({ page }) => {
     await gotoEdit(page);
     await setEditorSource(page, SIMPLE_PLAN);

@@ -6,7 +6,8 @@
  * parts written for a tool, the code, the line:col, the catalogued remedy (`fix`) and the fuller
  * error-catalog context (cause / example, what `arch explain <CODE>` gives an agent), wait behind
  * the row's closed "Details". Clicking a row jumps the editor caret to the diagnostic's source span
- * and opens its Details. Errors first, then warnings; the panel hides when the plan is clean. The
+ * and opens its Details; its message is a button that does the same from the keyboard, and so is the
+ * line:col in Details (card RM9.522). Errors first, then warnings; the panel hides when the plan is clean. The
  * click wiring lives in edit-mode.ts (it needs the editor's jump-to-source).
  *
  * An error with no fix this page can apply says its next step in words, in the open row. Around the
@@ -17,6 +18,7 @@
  * LLM prompt (llm-prompt.ts) are what they were.
  */
 import { escapeHtml } from "./escape.js";
+import { proseHtml, prosePlain } from "./prose.js";
 import { diagnosticFix, offsetToLineCol, rankFixes, type Diagnostic, type FixSuggestion } from "archlang";
 import { type Drawn, drawnNoteHtml, recoveryHtml } from "./recovery.js";
 // The catalogue from its own built file, not from `archlang`: so it loads with this panel (edit
@@ -97,31 +99,33 @@ export function diagnosticsHtml(rows: Diagnostic[], source: string, opts: Diagno
       // and the CLI agree. Multiple fixes on one diagnostic are ALTERNATIVES — offer one.
       const best = applicableFix(d);
       const applyBtn = best
-        ? `<button class="diag-apply" type="button" data-i="${i}" title="${escapeHtml(best.title)}">Apply fix</button>`
+        ? `<button class="diag-apply" type="button" data-i="${i}" title="${escapeHtml(prosePlain(best.title))}">Apply fix</button>`
         : "";
       // The first row is the first error when there is one (errors sort first).
       const undoBtn = opts.undo && i === 0 && d.severity === "error" ? undoButton : "";
       const next =
         !best && d.severity === "error"
-          ? `<p class="diag-next"><b>No automatic fix.</b> ${escapeHtml(nextStep(d))}</p>`
+          ? `<p class="diag-next"><b>No automatic fix.</b> ${proseHtml(nextStep(d))}</p>`
           : "";
       const actions = undoBtn || applyBtn ? `<div class="diag-actions">${undoBtn}${applyBtn}</div>` : "";
       const details =
         `<details class="diag-more"${open ? " open" : ""}><summary>Details</summary>` +
         `<div class="diag-meta"><code>${escapeHtml(d.code ?? d.severity)}</code>` +
-        (locText ? `<span class="diag-loc">${locText}</span>` : "") +
+        (locText
+          ? `<button class="diag-loc" type="button" aria-label="Go to ${locText} in the source">${locText}</button>`
+          : "") +
         `</div>` +
-        (fix ? `<div class="diag-fix"><b>Fix</b> ${escapeHtml(fix)}</div>` : "") +
+        (fix ? `<div class="diag-fix"><b>Fix</b> ${proseHtml(fix)}</div>` : "") +
         (cat?.cause || cat?.example
           ? `<div class="diag-detail">` +
-            (cat.cause ? `<p><b>Cause</b> ${escapeHtml(cat.cause)}</p>` : "") +
+            (cat.cause ? `<p><b>Cause</b> ${proseHtml(cat.cause)}</p>` : "") +
             (cat.example ? `<pre>${escapeHtml(cat.example)}</pre>` : "") +
             `</div>`
           : "") +
         `</details>`;
       return (
         `<div class="diagrow diag-${d.severity}${open ? " open" : ""}" data-i="${i}"${offset != null ? ` data-offset="${offset}"` : ""}>` +
-        `<div class="diag-head"><span class="diag-msg">${escapeHtml(d.message)}</span></div>` +
+        `<div class="diag-head"><button class="diag-msg" type="button">${proseHtml(d.message)}</button></div>` +
         `${next}${actions}${details}</div>`
       );
     })
@@ -176,6 +180,9 @@ export function renderDiagnostics(
 /** The drawer's controls that are about the plan, not a row: at most one of each. */
 const PLAN_CONTROLS = [".diag-undo", ".diag-copy", ".diag-report", ".contrib-open"];
 
+/** A row's own controls: at most one of each in a row. */
+const ROW_CONTROLS = [".diag-msg", "summary", ".diag-loc", ".diag-apply"];
+
 /**
  * Redraw a list of rows (`el`'s, which show `before`) and keep the keyboard's place in it: the focus
  * goes to the control that took the place of the one that had it, and a row's own control only to the
@@ -191,7 +198,7 @@ export function keepFocus(
   if (!had || !el.contains(had)) return { rows: paint(), lost: false };
   const plan = PLAN_CONTROLS.find((c) => had.matches(c));
   const key = rowKeys(before)[Number(had.closest<HTMLElement>("[data-i]")?.dataset.i)];
-  const own = had.matches("summary") ? "summary" : ".diag-apply";
+  const own = ROW_CONTROLS.find((c) => had.matches(c)) ?? ".diag-apply";
   const rows = paint();
   const at = key === undefined ? -1 : rowKeys(rows).indexOf(key);
   const now = plan

@@ -39,6 +39,7 @@ import { firstEdits, setFromOutside } from "./first-edits.js";
 import { isNarrow, type MobileViewsHandle } from "./mobile-views.js";
 import { briefFromPlan, renderIntent, STARTER_INTENT } from "./intent-panel.js";
 import { renderSuggest } from "./suggest-panel.js";
+import { prosePlain } from "./prose.js";
 import { COPY_FAILED, undoable } from "./notice-core.js";
 import { restorePoint } from "./restore-point.js";
 import { KEYS, readStr, writeStr } from "./storage.js";
@@ -296,7 +297,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       return;
     }
     loadSource(report.output, false);
-    flash(undoable(best.title));
+    flash(undoable(prosePlain(best.title)));
     countEvent({ e: "fix_applied", codes: eventCodes([rows[index]?.code]) });
   }
 
@@ -382,7 +383,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     if (!intentOutput.innerHTML) runIntent();
   });
 
-  // Diagnostics drill-down — click a row to jump to its source span and reveal the
+  // Diagnostics drill-down — click a row (or press Enter on its message) to jump to its source span and reveal the
   // catalogued cause/fix/example. "Apply fix" runs the diagnostic's machine-applicable
   // fix through the same `applyFixes` the `arch fix` CLI uses, so the playground and the
   // command line make the identical edit.

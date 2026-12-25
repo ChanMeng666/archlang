@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tooling: failures that used to show first on a merge train now show earlier (card RM9.518). A PR's changed test files that start a process or delete files, themselves, through a test helper or in a script they import directly, also run on Windows in its own CI. The train runs the read-only guards on its tip before it pushes, and names what each failure lists (up to 100 lines) with the member that wrote it. A read-only guard new to `main` runs on every open PR. A test that holds the event loop for 30 s or more prints a hint with its name and seconds.
 - Tooling: superseded and slow checks cost less (card RM9.515). A new push to a PR cancels its old CodeQL, plugin and self-test runs. `check:quick` first prints how much room the changed size-capped pages have left, and refuses one that is over. `digest:preview` prints each file as it finishes. A `dist/` built from another `src/` is named before a typecheck reads it. `npm run size:estimate` estimates one playground entry's size without a build. A new generated file with no line in `.ignore` stops `gen:all` with the line to add.
 
+### Fixed
+
+- Playground: a diagnostic in the editor can be followed to its place in the source from the keyboard (card RM9.522). Its message, and the line:col in its Details, are now buttons. Messages, hints and fixes in the diagnostics drawer and in Checks show the language's words in the source's type instead of Markdown backticks. On a small upright phone (320×568, 360×640) the 3D view's warnings no longer cover the storeys and the view buttons, except in the editor at 320 px while a shared plan's notice and its knobs are both on screen, where they still reach under one button.
+- The hosted MCP viewer keeps the next call's id in "Use this version" after a call was refused before the tool ran, for example by a rate limit (card RM9.522).
+
 ## [1.77.0] - 2026-12-25
 
 **Highlights**

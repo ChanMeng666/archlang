@@ -400,14 +400,18 @@ export function mountPreview3d(
   // so it takes pointer events and a tab stop (`data-scroll`). On a stage too short to hold it under
   // the top row (a phone on its side) it stands in that row, between the page's own controls on the
   // left (Plan | 3D, the storeys) and the top group: their real edges, which the CSS reads there.
+  // On an upright phone it stays below them all: `--p3d-top-b` is the lowest of their bottom edges.
   const pageControls = [...document.querySelectorAll<HTMLElement>(".stage-switch, #storeys")];
   const fitNotice = (): void => {
     stage.style.setProperty("--p3d-foot-h", `${foot.offsetHeight}px`);
     // On the pane: the storey chip, outside the stage, is kept clear of the top group by it too.
     stage.closest<HTMLElement>(".pane")?.style.setProperty("--p3d-top-w", `${top.offsetWidth}px`);
-    const from = stage.getBoundingClientRect().left;
-    const left = Math.max(0, ...pageControls.map((el) => el.getBoundingClientRect().right - from));
+    const from = stage.getBoundingClientRect();
+    const boxes = pageControls.map((el) => el.getBoundingClientRect());
+    const left = Math.max(0, ...boxes.map((b) => b.right - from.left));
+    const low = Math.max(0, ...[...boxes, top.getBoundingClientRect()].map((b) => b.bottom - from.top));
     stage.style.setProperty("--p3d-left-w", `${Math.ceil(left)}px`);
+    stage.style.setProperty("--p3d-top-b", `${Math.ceil(low)}px`);
     const over = !notices.hidden && notices.scrollHeight > notices.clientHeight + 1;
     notices.toggleAttribute("data-scroll", over);
     if (over) notices.tabIndex = 0;

@@ -198,7 +198,10 @@ test("a download the person confirms after five minutes is not reported as unans
 
   await h.viewer.getByRole("button", { name: "Download .arch original" }).click();
   await h.asked("ui/download-file");
-  await page.clock.fastForward("11:00");
+  // The limit is ten minutes (`DOWNLOAD_ANSWER_MS`): still asking a second before it, given up a second after.
+  await page.clock.fastForward("09:59");
+  await expect(log).toContainText("Asking the host to download archlang-plan-");
+  await page.clock.fastForward("00:02");
   await expect(log).toContainText("No answer from the host for archlang-plan-");
   await expect(h.viewer.locator("#manual-text")).toHaveText(PLAN);
 });

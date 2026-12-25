@@ -11,6 +11,7 @@
  * gate. We render the same distinction rather than inventing a second policy.
  */
 import { escapeHtml } from "./escape.js";
+import { proseHtml } from "./prose.js";
 import {
   feedbackForResult,
   intentFromJson,
@@ -122,7 +123,7 @@ export function renderIntent(el: HTMLElement, source: string, intentText: string
           .map(
             (v) =>
               `<li class="intent-${v.gate ? "gate" : "adv"}">` +
-              `<code>${escapeHtml(v.code)}</code> ${escapeHtml(v.message)}` +
+              `<code>${escapeHtml(v.code)}</code> ${proseHtml(v.message)}` +
               `<span class="intent-tag">${v.gate ? "gating" : "advisory"}</span></li>`,
           )
           .join("") +

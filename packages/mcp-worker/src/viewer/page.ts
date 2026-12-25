@@ -336,9 +336,12 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     }
     const pairing = await session.pair(payload ?? {});
     if (at !== epoch || !pairing.current) return; // a call started or ended while the hash was computed
-    // Two inputs get an answer but never a paired one. A foreign result
-    // (wrong hash, level or format) must still leave the real input waiting.
-    if (anonymousInput && (pairing.ok || pairing.why === "two-inputs")) anonymousInput = "answered";
+    // Two inputs get an answer but never a paired one, and so does a call refused before the tool ran (a
+    // rate limit): every result of the tool carries a hash of its input, a refusal none. Left waiting, that
+    // input would take the next call's id for its own late one, and the next call would lose its id.
+    // A foreign result (another input's hash, a wrong level or format) must still leave the real input waiting.
+    const unsigned = typeof payload?.source_hash !== "string" && typeof payload?.plan_json_hash !== "string";
+    if (anonymousInput && (pairing.ok || pairing.why === "two-inputs" || unsigned)) anonymousInput = "answered";
     const input = pairing.ok ? pairing.input : undefined;
     const notOffered = (w: Unpaired) => (pairing.planJson ? PLAN_JSON_NOT_OFFERED[w] : undefined) ?? NOT_OFFERED[w];
     // A result that is not this call's never replaces one that is: a late or foreign result is ignored.
