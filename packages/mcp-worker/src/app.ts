@@ -4,7 +4,7 @@
  *
  *   POST /mcp                   stateless Streamable-HTTP MCP: no sign-in, no sessions, JSON replies
  *   GET  /svg/<payload>         a `#z=` payload compiled to `image/svg+xml`, fresh for five minutes
- *   GET  /v/<render>/svg/<p>    the same drawing pinned to one compiler: the only immutable path
+ *   GET  /v/<render>/svg/<p>    the same drawing pinned to one compiler, immutable
  *   GET  /dxf/<payload>         a `#z=` payload compiled to a DXF file download, the lowest storey, fresh for five minutes
  *   GET  /dxf/L<level>/<p>      one storey of a plan with several, by its level number
  *   GET  /v/<render>/dxf/<p>    the same file pinned to one compiler, immutable

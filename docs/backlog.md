@@ -2224,6 +2224,12 @@ needs no dependency and no storage, and costs the model a short URL instead of 7
   additive, every document updated in the same PR, the shim version through `release:pin` at release).
   **Depends on** HX.4 step (a) only for the documents. **Size:** M.
 
+**Built 2026-12-25 (RM9.39), not merged yet.** `GET /dxf/<payload>` and `/dxf/L<level>/<payload>` on the
+hosted server, and `dxf.url` in the hosted `link` result. The choices for open points A to D and the
+measurements are in `docs/plans/hosted-export.md` § 2.1 and § 3.1. Open after the build: the platform's
+CPU reading, the hosts check (points E and F), `skills/archlang-export/SKILL.md` with its generated copies,
+and whether `toDxf`'s second wall-joining pass is charged to the drawing meter (§ 3.1).
+
 ### HX.2 · A vector PDF for a hosted-only user waits on `pdfkit` in a Worker — `deferred`
 
 **Observed.** `toPdf(scene)` (`src/export/pdf.ts`) needs the optional `pdfkit` (`import("pdfkit")`) and

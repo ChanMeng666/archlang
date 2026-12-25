@@ -876,7 +876,10 @@ async function mcpChecks() {
     {
       name: "/dxf/<studio.arch payload>",
       run: (base) =>
-        checkStudio(base, dxfPath, toDxf(compile(studio, { noCache: true }).scene, { roomAreas: true }),
+        checkStudio(
+          base,
+          dxfPath,
+          toDxf(compile(studio, { noCache: true }).scene, { roomAreas: true }),
           builtRenderVersion(),
           DXF_KIND,
         ),

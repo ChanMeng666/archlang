@@ -111,7 +111,7 @@ version with that build. The sites' job did not change when this one was added.
 |-------|---------|
 | `POST /mcp` | Streamable-HTTP MCP, stateless (no sign-in, no session), the npm server's tools plus `read_me` |
 | `GET /svg/<payload>` | the `#z=` payload compiled to `image/svg+xml`, `max-age=300` + `ETag`; `Content-Location` names the pinned copy |
-| `GET /v/<render version>/svg/<payload>` | the same drawing pinned to one compiler, the only `immutable` path; an older version 302s to `/svg/` |
+| `GET /v/<render version>/svg/<payload>` | the same drawing pinned to one compiler; with the pinned `/dxf/` paths below, the only `immutable` ones; an older version 302s to `/svg/` |
 | `GET /dxf/<payload>` | the same payload as a DXF file download (`application/dxf`, `Content-Disposition: attachment`), the bytes `archlang compile -f dxf` writes; cached, pinned and refused as `/svg/` is. The lowest storey of a plan with several |
 | `GET /dxf/L<level>/<payload>` | one storey's file by its level number (`floorplan.L<level>.dxf`); a level the plan lacks is a 404 naming the ones it has |
 | `GET /v/<render version>/dxf/<payload>`, `GET /v/<render version>/dxf/L<level>/<payload>` | those files pinned to one compiler, `immutable`; an older version 302s to the unpinned path |

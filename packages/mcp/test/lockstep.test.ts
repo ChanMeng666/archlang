@@ -69,7 +69,9 @@ describe("server.json ↔ package.json", () => {
     const capabilities = readText(resolve(MCP, "capabilities.md"));
     const guide = readText(resolve(REPO, "docs-site/mcp.md")).replaceAll(/\s+/g, " ");
     expect(capabilities).toContain("The MCP `compile` tool does not return `dxf` or `pdf`.");
-    expect(capabilities).toContain("- `dxf`: CLI, library (`toDxf()`) or playground download, no dependency");
+    expect(capabilities).toContain(
+      "- `dxf`: CLI, library (`toDxf()`), playground download, or a hosted download URL (the hosted server's `link` returns it as `dxf.url`; the npm server's does not), no dependency",
+    );
     expect(capabilities).toContain(
       "- `pdf`: vector PDF from the CLI or Node.js library (`toPdf()`) needs the optional `pdfkit`. The playground download embeds a raster image.",
     );

@@ -9,11 +9,11 @@
  * its own expression.
  */
 import { webcrypto } from "node:crypto";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { levelTarget } from "../../../src/cli/io.js";
 import { encodePlanHash } from "../../../src/cli/share-codec.mjs";
 import { compile } from "../../../src/index.js";
@@ -53,6 +53,7 @@ describe.skipIf(!HAS_DEFLATE_RAW)("/dxf/ serves the CLI's DXF bytes for every ex
   it("every example and every storey: the route's bytes are `archlang compile -f dxf`'s", async () => {
     expect(files.length).toBeGreaterThan(40);
     const out = mkdtempSync(join(tmpdir(), "arch-dxf-route-"));
+    onTestFinished(() => rmSync(out, { recursive: true, force: true }));
     let single = 0;
     let storeys = 0;
     let refused = 0;
