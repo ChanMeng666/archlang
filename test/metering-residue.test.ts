@@ -4,7 +4,6 @@
  * straight-edge queries and `W_OPENING_OVERLAP`'s move hints do less for the same counts and the same
  * bytes.
  */
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it, vi } from "vitest";
 import { MAX_JOINERY_WORK, meterDraw } from "../src/draw-meter.js";
@@ -17,8 +16,9 @@ import { BUILTIN_REGISTRY, BUILTIN_RUNTIME } from "../src/registry.js";
 import { drawScene } from "../src/scene-build.js";
 import { NULL_WORLD } from "../src/world.js";
 import { longPile, stackedWindows, wideCuts } from "./helpers/metering-plans.js";
+import { sha256 } from "./helpers/digest.js";
 
-const sha = (v: unknown): string => createHash("sha256").update(JSON.stringify(v)).digest("hex");
+const sha = (v: unknown): string => sha256(JSON.stringify(v));
 
 /** One storey of `src` drawn as `compile()` draws it, under a meter whose joinery count starts at `start`. */
 const drawn = (src: string, start = 0) => {
@@ -99,7 +99,9 @@ suite("`W_OPENING_OVERLAP` over openings stacked on one run (card RM9.135 (3))",
   // Each digest is `lintWithCoverage()`'s whole answer, taken with this digest on the tree before the
   // change, where every pair searched both openings' moves afresh. The first two run out of their hint
   // allowance part-way (150 windows at one place: 4,071 of the 11,175 warnings carry no move).
-  const cases: Array<[n: number, step: number, grid: number | undefined, warnings: number, digest: string, runTests: number]> = [
+  const cases: Array<
+    [n: number, step: number, grid: number | undefined, warnings: number, digest: string, runTests: number]
+  > = [
     [150, 0, undefined, 11_175, "c695be5a14ab66993d82ea0f0bb3abc9a4d46cabbc3ad034c2fc5ceb7ac10f4c", 24_017],
     [130, 13, 100, 6_782, "24eaf67985a347e02b98cfbce22e2c57a0697e42294d7d1be9ed2fc963beef84", 17_002],
     [100, 7, undefined, 4_950, "60bf9848257d08f921638c154f852b6f0184e431d41a3895cc9c27a167e04432", 10_917],

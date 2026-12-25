@@ -112,7 +112,7 @@ for (const f of FRAMES)
 
     it("the warning names the pair whose narrower leaf is the one left, once (RM9.541)", () => {
       const behind = `wall id=far partition thickness 100 { ${pts(f, [0, 6000], [W, 6000])} }
-  room id=den ${box(f, 0, 6000, W, 2000)} label "Den" uses study
+  room id=den ${box(f, 0, 6000, W, 2000)} label "Den" uses office
   door id=b at ${pts(f, [7000, 6000])} width 900 wall far`;
       const rooms = (src: string): string => src.replace(box(f, 0, 4000, W, 4000), box(f, 0, 4000, W, 2000));
       for (const widths of [

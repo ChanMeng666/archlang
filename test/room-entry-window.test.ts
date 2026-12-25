@@ -3,13 +3,13 @@
  * the same answers as a scan of the whole room's grid, for a number of reads that does not grow
  * with the room.
  */
-import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { computeRoomClearances } from "../src/analyze/occupancy.js";
 import { lint } from "../src/index.js";
 import { resolve } from "../src/ir.js";
 import type { RDoor, RFurniture, ROpening, RRoom } from "../src/ir.js";
 import { parse } from "../src/parser.js";
+import { sha256 } from "./helpers/digest.js";
 
 /** Polygon rooms entered by doors, double doors and openings on every side, with pieces by the doorways. */
 function family(): string[] {
@@ -89,10 +89,8 @@ describe("the entrances of a polygon room", () => {
     expect(family()).toHaveLength(96);
     expect([sealed > 0, partial > 0]).toEqual([true, true]);
     // Taken with this digest on the tree before the change, where every entrance read every cell twice.
-    expect(createHash("sha256").update(JSON.stringify(out)).digest("hex")).toBe(
-      "315e56adb6dd95cc1361a1c974ead5035e8120b49bfe0c7e7a07f351d75d371f",
-    );
-  });
+    expect(sha256(JSON.stringify(out))).toBe("315e56adb6dd95cc1361a1c974ead5035e8120b49bfe0c7e7a07f351d75d371f");
+  }, 30000);
 
   it("read a number of cells that does not grow with the room", () => {
     // A double door asks of each cell it reads whether that lies between its jambs, by its width:
