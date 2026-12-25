@@ -15,7 +15,8 @@
  *   standing furniture (not a rug: `FLAT_MM`), in another doorway or in another doorway's casing
  *   (two doorways round a corner: both legs) is left out, its head piece then stopping at that jamb. Two doorways of
  *   one wall with a pier between them at least one casing wide and narrower than two share the leg on it (card
- *   RM8.6c): each has the half of the pier's width on its own side, its head piece as far. A slab or sloping
+ *   RM8.6c): each has the half of the pier's width on its own side, its head piece as far. A cased opening as high as
+ *   its wall has neither lining nor legs at an end where none of its wall is left (`bareEnds`). A slab or sloping
  *   roof can shorten a leg. Each face has its own level head piece and two leg heights;
  * - a window: on the interior half of the cut, a reveal lining 0.075 t in [10, 20] on the jambs and
  *   the head, in the frame's colour; on its sill, an exterior sill 0.15 t in [20, 40] thick, proud
@@ -350,7 +351,74 @@ function cutOverlap(o: Opening, cuts: BoxIndex<Cut>): string | null {
   return first;
 }
 
-/** A lining of thickness `l` on a curved host: the two jambs and the head, across `[v0, v1]`. */
+/** A wall body of the storey, as {@link bareEnds} looks for it. */
+interface Body {
+  id: string;
+  poly: Polygon;
+  height: number;
+  thickness: number;
+  box: ReturnType<typeof boxOf>;
+}
+
+/** The storey's wall bodies, indexed when first asked for. */
+function wallBodies(level: Level): () => BoxIndex<Body> {
+  let index: BoxIndex<Body> | undefined;
+  return () => {
+    if (index) return index;
+    index = new BoxIndex<Body>(() => true);
+    for (const { id, body, height, thickness } of level.walls)
+      for (const poly of body) index.add({ id, poly, height, thickness, box: boxOf(poly) });
+    return index;
+  };
+}
+
+/** How far past a wall's face (µm) another wall must reach for the face there to be that wall's. */
+const FACE_UM = 10 * MM;
+
+/**
+ * The ends of an opening as high as its wall where none of that wall is left (card RM8.6c), each as the ledger says it,
+ * `null` where a piece is left: the opening then ends on the side of another wall, or on nothing, and a lining would
+ * stand alone on a plain face. Read from the shape of the walls that reach the head, not from whose they are: a millimetre
+ * past the jamb,
+ * - nothing is wall: `no wall`;
+ * - another wall runs on past both faces of this one: its side is the end;
+ * - it does past one face alone: it is a wall across the end of this one (a corner), unless this one goes on behind it.
+ *
+ * `t` is the wall's thickness, `head` the opening's (µm over the floor). Six points an end at most.
+ */
+function bareEnds(o: Opening, t: number, head: number, walls: BoxIndex<Body>): [string | null, string | null] {
+  const f = jambFrame(o);
+  if (!f) return [null, null];
+  const sector = cutSector(o.cut, o.jambs, o.centre);
+  /** The walls at the point `d` past jamb `k` and `v` off the centreline. */
+  const at = (k: 0 | 1, d: number, v: number): Body[] => {
+    let p = f.at(k === 0 ? -d : f.w + d, v);
+    if (sector) {
+      // Square to the arc at its jamb, not to the chord between the two.
+      const j = o.jambs[k];
+      const [nx, ny] = [(j[0] - sector.c[0]) / sector.r, (j[1] - sector.c[1]) / sector.r];
+      const m = o.jambs[1 - k] as Pt;
+      const out = (j[0] - m[0]) * -ny + (j[1] - m[1]) * nx > 0 ? 1 : -1;
+      p = [Math.round(j[0] - out * ny * d + nx * v), Math.round(j[1] + out * nx * d + ny * v)];
+    }
+    return (walls.near([p[0], p[1], p[0], p[1]]) ?? []).filter(
+      (b) =>
+        b.height >= head && where(p, b.poly.outer) !== false && !(b.poly.holes ?? []).some((h) => where(p, h) === true),
+    );
+  };
+  const end = (k: 0 | 1): string | null => {
+    if (at(k, MM, 0).length === 0) return "no wall";
+    const sides = [1, -1].map((s) => at(k, MM, s * (t / 2 + FACE_UM)));
+    const met = sides.flat();
+    if (met.length === 0) return null;
+    const across = Math.max(...met.map((b) => b.thickness));
+    if (sides.some((x) => x.length === 0) && at(k, across + FACE_UM, 0).length > 0) return null;
+    return `wall ${met.map((b) => b.id).sort()[0]}`;
+  };
+  return [end(0), end(1)];
+}
+
+/** A lining of thickness `l` on a curved host: the jambs of `at` and the head, across `[v0, v1]`. */
 function curvedLining(
   sector: CutSector,
   l: number,
@@ -359,11 +427,12 @@ function curvedLining(
   head: number,
   withHead: boolean,
   prism: Prism,
+  at: readonly [boolean, boolean] = [true, true],
 ): Array<Shell | null> {
   const f = Math.min(0.5, l / (sector.r * Math.abs(sector.sweep)));
   return bands.flatMap(([v0, v1]) => [
-    prism(sectorBand(sector, v0, v1, 0, f), z0, head),
-    prism(sectorBand(sector, v0, v1, 1 - f, 1), z0, head),
+    ...(at[0] ? [prism(sectorBand(sector, v0, v1, 0, f), z0, head)] : []),
+    ...(at[1] ? [prism(sectorBand(sector, v0, v1, 1 - f, 1), z0, head)] : []),
     ...(withHead && f < 0.5 ? [prism(sectorBand(sector, v0, v1, f, 1 - f), head - l, head)] : []),
   ]);
 }
@@ -398,7 +467,7 @@ interface Face {
   name: "+face" | "-face";
   v0: number;
   v1: number;
-  /** Each leg's candidate piece, then whether it stands (`null` = left out) and why not. */
+  /** Each leg's candidate piece, and whether it stands: `false` from the start at a bare end (`bareEnds`). */
   legs: [Piece, Piece];
   keep: [boolean, boolean];
   /** The head piece's two ends past the jambs and its span between them, when it has one. */
@@ -465,6 +534,7 @@ interface WindowPlan {
  * The trim of every opening of a storey (product-roadmap RM8.6, RM8.6b), decided all at once so it
  * never depends on the order the plan writes its openings in (review of PR #729, S1):
  *
+ * 0. A cased opening as high as its wall plans nothing at an end where none of its wall is left (`bareEnds`).
  * 1. Each doorway's casing legs are tested against the storey's fixed obstacles (`fixedObstacles`)
  *    and every OTHER doorway's casing legs as planned. A leg that meets one is left out, never
  *    shortened; two legs that meet each other are both left out, so neither doorway wins by coming
@@ -498,8 +568,10 @@ export function storeyTrim(
   const windows: WindowPlan[] = [];
   const cuts = new BoxIndex<Cut>(() => true);
   for (const { id, cut } of level.openings) cuts.add({ id, poly: { outer: cut }, box: boxOf({ outer: cut }) });
+  const walls = wallBodies(level);
   for (const input of inputs) {
-    const plan = input.o.kind === "window" ? planWindow(input, level, cuts, e, prism) : planDoor(input, cuts, e, prism);
+    const plan =
+      input.o.kind === "window" ? planWindow(input, level, cuts, e, prism) : planDoor(input, cuts, walls, e, prism);
     out.set(input.o.id, plan.result);
     if (plan.kind === "door") doors.push(plan);
     else if (plan.kind === "window") windows.push(plan);
@@ -508,12 +580,14 @@ export function storeyTrim(
   const plannedLegs = new Obstacles();
   for (const d of doors)
     for (const face of d.faces)
-      for (const leg of face.legs) plannedLegs.add("trim", `casing ${d.input.o.id}`, leg, d.input.o.id);
+      face.legs.forEach((leg, k) => {
+        if (face.keep[k]) plannedLegs.add("trim", `casing ${d.input.o.id}`, leg, d.input.o.id);
+      });
   /** Each leg by the piece it is planned as, with its doorway, its face and its end. */
   const legs = new Map<Piece, PlannedLeg>();
   for (const d of doors)
     for (const face of d.faces)
-      for (const k of [0, 1] as const) legs.set(face.legs[k], { d, face, k, leg: face.legs[k] });
+      for (const k of [0, 1] as const) if (face.keep[k]) legs.set(face.legs[k], { d, face, k, leg: face.legs[k] });
   // Settled for all of them first: halving one must not change what the next one meets.
   const piers = new Map<Piece, number>();
   for (const own of legs.values()) {
@@ -529,6 +603,7 @@ export function storeyTrim(
     const id = d.input.o.id;
     for (const face of d.faces)
       face.legs.forEach((leg, k) => {
+        if (!face.keep[k]) return;
         const pier = piers.get(leg);
         if (pier !== undefined) {
           const of = legs.get(plannedLegs.only(id, leg, "trim") as Piece) as PlannedLeg;
@@ -651,6 +726,7 @@ function narrow(d: DoorPlan, face: Face, k: 0 | 1, past: number): void {
 function planDoor(
   input: TrimInput,
   cuts: BoxIndex<Cut>,
+  walls: () => BoxIndex<Body>,
   e: number,
   prism: Prism,
 ): DoorPlan | { kind: "none"; result: TrimResult } {
@@ -683,6 +759,18 @@ function planDoor(
   const z0 = e + o.sill;
   const zh = e + head;
   const withHead = head < top;
+  const bare = door || withHead ? ([null, null] as const) : bareEnds(o, t, head, walls());
+  if (bare.some((x) => x !== null))
+    ledger.push({
+      kind,
+      id: o.id,
+      field: "trim",
+      value: bare.flatMap((x, k) => (x === null ? [] : [`${END[k]}:${x}`])),
+      provenance: "default",
+      rule: "opening-end-bare",
+    });
+  if (bare.every((x) => x !== null)) return { kind: "none", result };
+  const stands: [boolean, boolean] = [bare[0] === null, bare[1] === null];
   // A door's lining is in two halves either side of its leaf's slot; a cased opening's is whole.
   const bands: Array<[number, number]> = door
     ? half - slot >= MM
@@ -693,10 +781,10 @@ function planDoor(
       : []
     : [[-half, half]];
   const lining: Array<Shell | null> = sector
-    ? curvedLining(sector, l, bands, z0, zh, withHead, prism)
+    ? curvedLining(sector, l, bands, z0, zh, withHead, prism, stands)
     : bands.flatMap(([v0, v1]) => [
-        prism(f.quad(0, l, v0, v1), z0, zh),
-        prism(f.quad(f.w - l, f.w, v0, v1), z0, zh),
+        ...(stands[0] ? [prism(f.quad(0, l, v0, v1), z0, zh)] : []),
+        ...(stands[1] ? [prism(f.quad(f.w - l, f.w, v0, v1), z0, zh)] : []),
         ...(withHead && f.w > 2 * l ? [prism(f.quad(l, f.w - l, v0, v1), zh - l, zh)] : []),
       ]);
   if (lining.length) parts.push({ part: "lining", shells: lining });
@@ -746,7 +834,7 @@ function planDoor(
         { poly: f.quad(-c, 0, v0, v1), z0: o.sill, z1: Math.min(head, start) },
         { poly: f.quad(f.w, f.w + c, v0, v1), z0: o.sill, z1: Math.min(head, end) },
       ],
-      keep: [true, true],
+      keep: [...stands],
       ends: bar
         ? [
             { poly: f.quad(-c, 0, v0, v1), z0: head, z1: barTop },

@@ -23,6 +23,10 @@
 - A passage named after its two rooms (`open between a and b` with no `id`) has its lining and casing, as one with an
   `id` always had (card RM8.6c). A `:`, `/` or space in an id is written as `%3A`, `%2F` or `%20` in the name of its
   node in the GLB (`opening:a|b%3Aopen:lining`); `extras.archlang.id` keeps the id as it is. No other name changes.
+  The exception: an `opening` as high as its wall, where none of that wall is left at one end and the opening runs to
+  the side of another wall or to nothing, has no lining or casing at that end. Opening a shared wall over its whole
+  length therefore leaves the walls beside it plain. An opening with an `id` of its own follows the same rule, and
+  loses the lining it had there. The list of assumptions names each such end and what it stops at (`opening-end-bare`).
 - Two doorways of one wall whose casings would meet on the pier between them share one leg as wide as the pier, where
   it is at least one casing wide (card RM8.6c). Both legs were left out there. Each doorway builds the half on its own
   side, and the list of assumptions says so, with the half's width (`door-casing-shared`).

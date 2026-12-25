@@ -534,13 +534,17 @@ describe("what the sheet says", () => {
       english(draw(plan(over, beside, clause), elevation("west")))
         .map((n) => /^Doors, windows and openings .*: (\d+)\.$/.exec(n)?.[1])
         .find((n) => n !== undefined);
-    // Named or not, a passage counts the same: gone with the wall at 150, whole at the wall's own end at 151.
-    for (const id of ["", "id=p "]) {
-      const clause = `open ${id}between a and b width 900`;
-      expect(count(150, 150, clause), id).toBe("1");
-      expect(count(150, 1500, clause), id).toBe("1");
-      expect(count(1500, 1500, clause), id).toBe(count(1500, 150, clause));
-    }
+    // Named or not, 900 mm wide or the whole wall, which has no trim, a passage counts the same: gone with the wall at
+    // 150, whole at the wall's own end at 151.
+    for (const id of ["", "id=p "])
+      for (const width of [" width 900", ""]) {
+        const clause = `open ${id}between a and b${width}`;
+        expect(count(150, 150, clause), clause).toBe("1");
+        expect(count(150, 1500, clause), clause).toBe("1");
+        // The other roof is over the whole wall's end, not over the narrow passage.
+        expect(count(1500, 1500, clause), clause).toBeUndefined();
+        expect(count(1500, 150, clause), clause).toBe(width ? undefined : "1");
+      }
   });
 
   it("with a pitched roof missing the highest line is never called the top, whatever the walls follow", () => {
@@ -1117,7 +1121,7 @@ describe("the most a view may take", () => {
     expect(viewLooks(solids, { kind: "elevation", look: "up" })).toBe(2 * 4 + 2 * 1 + 2 * 2);
   });
 
-  it("counts the passages lost with their walls right up to the limit, at no look of their own", () => {
+  it("charges the missing passages, roofs and ring sides before reading them", () => {
     // The comb gives this west view 1,999,910 looks. Changing the width of the
     // upper storey along the line of sight leaves all its breakpoints in place.
     const partitions = Array.from({ length: 122 }, (_, i) => {
@@ -1145,15 +1149,12 @@ describe("the most a view may take", () => {
         }
       }`;
     };
-    // Each full-width passage has a lining since card RM8.6c, and its loss a row like any opening's. Before that it
-    // was looked for by its wall and the roof, six looks each: 16 of them went past the limit and were refused.
+    // Each full-width passage costs one opening, one roof and four sides.
     const west = elevation("west");
     expect(english(draw(plan(15), west))).toContain(
       "Doors, windows and openings cut short or left out under a pitched roof or the slab above: 15.",
     );
-    expect(english(draw(plan(16), west))).toContain(
-      "Doors, windows and openings cut short or left out under a pitched roof or the slab above: 16.",
-    );
+    expect(refusal(plan(16), west)?.code).toBe("E3D_VIEW_TOO_LARGE");
   }, 30_000);
 
   it("a plan past it is refused by name, before the view is worked out; one half way is drawn", () => {
