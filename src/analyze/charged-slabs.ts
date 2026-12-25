@@ -1,16 +1,12 @@
 /**
  * The exact slab reads of `src/geometry/slab-area.ts`, each charged to the step meter right before it
- * runs ({@link RING_READS_PER_STEP} reads to a step): what the clear-height measurement
+ * runs (`RING_READS_PER_STEP` reads to a step): what the clear-height measurement
  * (`src/analyze/headroom.ts`) and the carried roof (`src/analyze/carried-roof.ts`) measure floor with.
  */
 
 import type { Point } from "../ast.js";
-import { chargeSteps } from "../expr.js";
-import { RING_READS_PER_STEP } from "../geometry/polygon.js";
 import { edgesOf, pairReads, type SlabEdge, slabAreas, slabBreaks, slabReads } from "../geometry/slab-area.js";
-
-/** Charge `reads` ring reads. */
-export const charge = (reads: number): void => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP));
+import { charge } from "./ring-charge.js";
 
 /** The covered floor's edges of one subject with the cutters, charged before they are built. */
 export function edges(

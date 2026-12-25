@@ -38,7 +38,7 @@
 import { outdoorsOf } from "../analyze.js";
 import { isOpenAir } from "../analyze/room-kinds.js";
 import { carriedOver, type CarriedRoof, type FloorLine, type PlanBox, roofedOver } from "../analyze/carried-roof.js";
-import { charge } from "../analyze/charged-slabs.js";
+import { charge } from "../analyze/ring-charge.js";
 import { type OpenShells, type OpenShellsRefused, roomsOutside, type ShellEnd } from "../analyze/open-shell.js";
 import type { FaceRoom } from "../analyze/wall-faces.js";
 import type { Point } from "../ast.js";
@@ -48,7 +48,7 @@ import { roomRing } from "../geometry/room-ring.js";
 import { clipToBox, edgesOf, ringArea2, sideCover } from "../geometry/slab-area.js";
 import type { RRoom, RWall } from "../ir.js";
 import type { LintContext, RoofsAbove } from "./context.js";
-import { type StepStop } from "./plan-steps.js";
+import type { StepStop } from "./plan-steps.js";
 import { meterStorey } from "./storey-steps.js";
 
 /**

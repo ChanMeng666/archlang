@@ -61,7 +61,8 @@ import { clipHalfPlane, RING_READS_PER_STEP } from "../geometry/polygon.js";
 import { clipToBox, ringArea2, sideCover } from "../geometry/slab-area.js";
 import type { ResolvedPlan, RRoof, RRoofDormer, RRoofSurface, RWall } from "../ir.js";
 import { atDblDig } from "../num-format.js";
-import { area, charge, edges } from "./charged-slabs.js";
+import { area, edges } from "./charged-slabs.js";
+import { charge } from "./ring-charge.js";
 import { type Found, joinCarried, type RoofSeam, wingEnds, withDormers } from "./roof-valleys.js";
 import { maxOf, minOf, pushAll } from "../many.js";
 

@@ -32,7 +32,7 @@
  */
 
 import { rectOf, roomUses } from "../analyze.js";
-import { charge } from "../analyze/charged-slabs.js";
+import { charge } from "../analyze/ring-charge.js";
 import { edgeIds } from "../analyze/door-pairs.js";
 import { costedOverlapIndex, type GridBox } from "../geometry/grid-index.js";
 import type { BBox } from "../geometry/rect.js";

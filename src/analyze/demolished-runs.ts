@@ -37,7 +37,7 @@ import { roomCorners } from "../geometry/room-ring.js";
 import type { ResolvedPlan, RRoom } from "../ir.js";
 import { maxOf, minOf } from "../many.js";
 import { drawStorey, MAX_LINT_PLAN_STEPS, type StepStop } from "../lint/plan-steps.js";
-import { charge } from "./charged-slabs.js";
+import { charge } from "./ring-charge.js";
 import {
   type AccessConnector,
   connectorFaces,
