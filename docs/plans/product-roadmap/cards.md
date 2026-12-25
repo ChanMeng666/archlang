@@ -5611,6 +5611,49 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 **验收。** 每个作者能写的子句改一次，`impact` 都有一行，或在 `coverage.not_read` 里写明。
 
+<a id="rm9-547"></a>
+
+### RM9.547 · 3D 给敞开的庭院和围墙花园盖上了屋顶 — `todo` · P1 · 1 日 · opus · 依赖 RM9.326
+
+用发布版 `archlang-3d` 0.15.0 重现（2026-12-25），方案没有写 `roof` 时：
+
+- `examples/courtyard-family.arch` 的 `outdoor id=court patio` 上方有一整片屋面（3000 至 3150 mm），`section` 也画成封闭的房间。
+- 房子后面 1800 mm 高的花园围墙，被算进屋面范围：整块草坪在 2800 mm 处被盖住；一道直的花园墙上方悬着 200 mm 宽的屋面。没有任何警告，账本只写 `roof-default-footprint`。
+
+`packages/archlang-3d/src/walls/ownership.ts:129-130` 只留外圈、丢掉洞；`mesh/build.ts:533` 在每圈上铺假定的屋面。
+
+**要做。** 假定的屋面避开 `outdoor`；写明的高度低于层高、又不围着任何房间的墙不算屋面范围；墙圈里没有房间也没有 `outdoor` 的洞照旧盖住，但在账本里写明。阳台、门廊这类有顶的 `outdoor` 按现有规则，先查清哪几种该露天。
+
+**验收。** 写明 `roof` 的方案网格逐字节不变；会变的 GLB 锁定值先列出；剖面与 3D 一致。
+
+<a id="rm9-548"></a>
+
+### RM9.548 · Plan JSON 与 MCP 的参数：不认识的键、两种输入同时给、说不清的拒绝 — `todo` · P1 · 1 日 · opus · 依赖 RM9.137、RM3.1c
+
+- **不认识的键被无声丢掉。** `plan_json` 里写 `doors`、`windows` 或房间的 `name`，回复 `ok:true`、没有诊断、图上没有门窗。schema 写着 `additionalProperties:false`，`src/plan-json/from-json.ts:186-243` 却不查。**已定（协调者）：** 给警告，不改成错误，免得存着多余键的旧文件打不开；每个键一行，写明被忽略和最像的正确键（`doors` → `openings`）；只在输出里有的键不报。
+- **`source` 与 `plan_json` 同时给时，`source` 被无声丢掉**（`packages/mcp/src/tools.ts:643-653`、`:978`），回复还带着它的 `source_hash`。按说明“二选一”，两个都有就以 `arguments` 拒绝。
+- **`edit` 对相对定位的房间只回一个 `unsupported-shape`。** 命令行有完整的一句话（`src/cli/commands-edit.ts:41`），MCP 也给出，并写进工具说明。
+
+**验收。** 每条先有改前失败的测试；不涉及的输入回复逐字节不变；警告有总数上限。
+
+<a id="rm9-549"></a>
+
+### RM9.549 · `validate` 的房间关系图在两层有同名房间时判错 — `todo` · P1 · 0.5 日 · opus · 依赖无
+
+房间编号只要求在一层里唯一。两层都有 `hall` 和 `bath`、楼上的卫生间没有门时，`{"hall":["bath"]}` 仍通过；按标签写时又说楼上的房间不存在。`src/plan-json/check-graph.ts:64-70` 跳过了见过的编号，边也只按编号记。改成按楼层加编号；标签在全部房间里找；编号有歧义时说明并给出写法。楼梯也算一条连接，`docs-site/cli.md` 与工具说明却写“室内门的相邻关系”：写清楚。
+
+**验收。** 编号不重复的方案结果逐字节不变。
+
+<a id="rm9-550"></a>
+
+### RM9.550 · Markdown 插件只画最底一层，不说还有别的层 — `todo` · P2 · 0.5 日 · opus · 依赖无
+
+`arch` 代码块里写两层的方案，只出一张图，没有提示（`packages/markdown/src/render.ts` 的 `renderArchFence` 用 `result.svg`，不看 `pages`；`remark.ts` 同样）。
+
+**要做。** 代码块的信息行可以写 `level=2`，做法与 `<arch-plan>` 的 `level` 一致；没写时照旧画最底层（已有页面不变），并在 README 与插件说明里写明；写了不存在的层，给出已有的错误样式。
+
+**验收。** 单层与没写 `level` 的输出逐字节不变；三个入口都有测试。
+
 <a id="rm9-414"></a>
 ### RM9.414 · 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） — `done` · P3 · 设计 1 日 · opus · 依赖无
 

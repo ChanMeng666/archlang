@@ -492,6 +492,10 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.544 | `dims auto` 量到了拆掉的墙 | `todo` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-544) |
 | RM9.545 | 弧墙旁的两处误报：门的墙垛、靠墙的洁具 | `todo` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-545) |
 | RM9.546 | `impact` 对镜像和 `clear` 的改动说“没有变化” | `todo` | 依赖 RM9.509 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-546) |
+| RM9.547 | 3D 给敞开的庭院和围墙花园盖上了屋顶 | `todo` | 依赖 RM9.326 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-547) |
+| RM9.548 | Plan JSON 与 MCP 的参数：不认识的键、两种输入同时给、说不清的拒绝 | `todo` | 依赖 RM9.137、RM3.1c |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-548) |
+| RM9.549 | `validate` 的房间关系图在两层有同名房间时判错 | `todo` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-549) |
+| RM9.550 | Markdown 插件只画最底一层，不说还有别的层 | `todo` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-550) |
 | RM9.414 | 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） | `done` | 依赖无 | RM-D245 RM-D300 RM-D437 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-414) |
 | RM9.386 | 核对五个官方扩展与主仓库互用的文件并防止新增越界 | `parked` | 依赖无 | RM-D389 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-386) |
 | RM9.387 | Playground 经公开入口导出 GLB | `parked` | 依赖 RM9.386 | RM-D389 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-387) |
