@@ -762,6 +762,8 @@ export interface StoreyOver {
  * outer face of the wall its front stands on, and it has no side wall of its own for a lower wall to run on to. One
  * that ends on the line of a wing's eaves stands over the wing's plane there, or under it where the wing is higher.
  * `drawn` is what a section draws those at a dormer's side as (card RM9.453); no view draws the others.
+ *
+ * Over a wall `behind` says stands behind a board, that board goes on ({@link behindBoards}).
  */
 export function cheekBoards(
   roof: Roof,
@@ -770,6 +772,7 @@ export function cheekBoards(
   e: number,
   above: StoreyOver | undefined,
   cuts: SlabCuts,
+  behind?: ReadonlyMap<string, readonly BehindBoard[]>,
 ): { shells: Shell[]; left: number; drawn: DrawnAs } {
   const out = { shells: [] as Shell[], left: 0, drawn: new Map() as DrawnAs };
   const dormers = dormersOf(roof);
@@ -791,15 +794,7 @@ export function cheekBoards(
   };
   /** One cheek: the lower plane `p`, its line, and the turn of the ring that `a`-`b` goes round, to whose right or left it stands. */
   const cheek = ({ p, a, b, turn }: Cheek): void => {
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const w = (ROOF_BOARD_MM * MM * (turn > 0 ? 1 : -1)) / len;
-    // Off the line, away from the plane.
-    const move = (q: Pt): Pt => [Math.round(q[0] + (b[1] - a[1]) * w), Math.round(q[1] - (b[0] - a[0]) * w)];
-    const quad: Polygon = { outer: [a, b, move(b), move(a)] };
-    const mid: Pt = [0, 1].map((n) => quad.outer.reduce((t, q) => t + (q[n] as number), 0) / 4) as Pt;
-    const dormer = dormers.find((q) => where(mid, q.ring) !== false);
-    const host = dormer ? roof : others.find((r) => r.planes?.some((q) => where(mid, q.ring) !== false));
-    const wing = dormer ?? host?.planes?.find((q) => where(mid, q.ring) !== false);
+    const { len, w, move, quad, dormer, host, wing } = cheekAt(roof, dormers, others, { p, a, b, turn });
     if (!host || !wing) {
       out.left++;
       return;
@@ -858,9 +853,11 @@ export function cheekBoards(
           if (w.top !== undefined) for (const u of cutAt(q, w.plan)?.under ?? []) solid(u, Math.max(foot, w.top));
       }
     };
+    // A wall that stands behind this board is under it, not in its way.
+    const key = cheekKey(a, b);
     const split = cutAt(
       quad,
-      walls.flatMap((x) => x.plan),
+      walls.flatMap((x) => (behind?.get(x.id)?.some((s) => s.cheek === key) ? [] : x.plan)),
     );
     for (const poly of split?.clear ?? [quad]) board(poly);
     // The main roof's own wall can have its corner past the board, between it and the wing's wall.
@@ -976,6 +973,113 @@ interface Cheek {
   turn: number;
 }
 
+/** Where a cheek's board stands: its plan `quad`, off the line `a`-`b` by `move`, and the plane of `host` over it, if any. */
+function cheekAt(roof: Roof, dormers: readonly RoofPlane[], others: readonly Roof[], { a, b, turn }: Cheek) {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const w = (ROOF_BOARD_MM * MM * (turn > 0 ? 1 : -1)) / len;
+  // Off the line, away from the plane.
+  const move = (q: Pt): Pt => [Math.round(q[0] + (b[1] - a[1]) * w), Math.round(q[1] - (b[0] - a[0]) * w)];
+  const quad: Polygon = { outer: [a, b, move(b), move(a)] };
+  const mid: Pt = [0, 1].map((n) => quad.outer.reduce((t, q) => t + (q[n] as number), 0) / 4) as Pt;
+  const dormer = dormers.find((q) => where(mid, q.ring) !== false);
+  const host = dormer ? roof : others.find((r) => r.planes?.some((q) => where(mid, q.ring) !== false));
+  const wing = dormer ?? host?.planes?.find((q) => where(mid, q.ring) !== false);
+  return { len, w, move, quad, dormer, host, wing };
+}
+
+const cheekKey = (a: Pt, b: Pt): string => `${a} ${b}`;
+
+/** The strip of a wall behind a wing's board: there the lower plane goes on over it, and the board stands on it. */
+export interface BehindBoard {
+  /** The cheek whose board it is. */
+  cheek: string;
+  /** The roof of the lower plane. */
+  roof: Roof;
+  ring: readonly Pt[];
+  under: Height;
+}
+
+/**
+ * The walls that end behind a board under a wing's eaves (card RM9.558), by id. A wall that only crosses the line of
+ * the board, as the main roof's own wall does on its way out from under the wing, went up to the wing's plane as far
+ * as that line: its end stood in the face of the board, a patch of wall in it. It stops the board's thickness short.
+ *
+ * A board is left broken by its walls, as before, where one of them runs along it (a wing without eaves: its own side
+ * wall is what closes it), and so is one over an opening, whose head the lower plane would bring down. `walls`: those
+ * that follow the roof. `pay` is asked before the walls are read; what it refuses stays as it was.
+ */
+export function behindBoards(
+  roofs: readonly Roof[],
+  walls: ReadonlyArray<{ id: string; plan: readonly Polygon[]; thickness: number; cuts: ReadonlyArray<readonly Pt[]> }>,
+  cuts: SlabCuts,
+): Map<string, BehindBoard[]> {
+  const out = new Map<string, BehindBoard[]>();
+  for (const roof of roofs)
+    for (const c of cheeksOf(roof)) {
+      const { a, b, p } = c;
+      if (p.dormer) continue;
+      const { len, quad, host, wing } = cheekAt(
+        roof,
+        dormersOf(roof),
+        roofs.filter((r) => r !== roof),
+        c,
+      );
+      if (!host || !wing || wing.dormer) continue;
+      if (!cuts.charge(walls.reduce((n, o) => n + o.plan.reduce((m, q) => m + cornersOf(q), o.cuts.length), 0))) break;
+      const [ux, uy] = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+      const inner = quad.outer[3] as Pt;
+      const depth = (inner[0] - a[0]) * -uy + (inner[1] - a[1]) * ux;
+      /** How far along the line, and how far into the board from it. */
+      const at = (q: Pt): Pt => [
+        (q[0] - a[0]) * ux + (q[1] - a[1]) * uy,
+        ((q[0] - a[0]) * -uy + (q[1] - a[1]) * ux) * Math.sign(depth),
+      ];
+      const deep = Math.abs(depth);
+      const near = box(quad.outer);
+      const meets = (ring: readonly Pt[]): boolean => {
+        const r = box([...ring]);
+        return r.x0 <= near.x1 && near.x0 <= r.x1 && r.y0 <= near.y1 && near.y0 <= r.y1;
+      };
+      /** Whether an edge runs along the board, in it or on a face of it. */
+      const along = (q: Polygon): boolean =>
+        [q.outer, ...(q.holes ?? [])].flatMap(edgesOf).some(([u, v]) => {
+          const [[s0, d0], [s1, d1]] = [at(u), at(v)];
+          if (Math.abs(d1 - d0) >= Math.abs(s1 - s0)) return false;
+          return (
+            Math.max(s0, s1) >= -SAME_Z_UM &&
+            Math.min(s0, s1) <= len + SAME_Z_UM &&
+            Math.max(d0, d1) >= -SAME_Z_UM &&
+            Math.min(d0, d1) <= deep + SAME_Z_UM
+          );
+        });
+      const here = walls.filter((o) => o.plan.some((q) => meets(q.outer)));
+      const crossing: string[] = [];
+      const broken = here.some((o) => {
+        const plan = o.plan.filter((q) => meets(q.outer));
+        const split = cuts.cut(quad, plan, "roof");
+        if (!split) return true;
+        if (plan.some(along)) return true;
+        if (!split.under.length) return false;
+        // Across the board, and not one whose length it stands in.
+        const wide = split.under.some((q) => {
+          const run = q.outer.map((t) => at(t)[0]);
+          return Math.max(...run) - Math.min(...run) > 2 * o.thickness;
+        });
+        if (wide || o.cuts.some(meets)) return true;
+        crossing.push(o.id);
+        return false;
+      });
+      if (broken) continue;
+      const top = heightOf(p.ring, p.z);
+      for (const id of crossing)
+        out.set(id, [
+          ...(out.get(id) ?? []),
+          { cheek: cheekKey(a, b), roof, ring: quad.outer, under: (q) => top(q) - ROOF_BUILDUP_MM * MM },
+        ]);
+    }
+  return out;
+}
+
 /** The edges of a roof's planes that another plane stands above. */
 const cheeksOf = (roof: Roof): Cheek[] =>
   (roof.planes ?? []).flatMap((p) =>
@@ -1079,6 +1183,8 @@ export interface Follow {
   wallBand?: () => Polygon;
   /** Distance between the faces of a wall, including over an opening. */
   thickness?: number;
+  /** Where a board of a wing's eaves stands before it: there the lower plane is what it follows. */
+  behind?: readonly BehindBoard[];
   /** Collect the cells with no height for joint ownership, without triangulating shells. */
   empty?: Polygon[];
   /** No higher than this anywhere (a slab above, or a storey above the wall). */
@@ -1690,13 +1796,22 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
       const lone = whole && roofsOver.length === 1;
       let cells = cut(
         poly,
-        roofsOver.flatMap((c) => (lone ? c.bends : [...c.bends, ...c.rims])),
+        [
+          ...roofsOver.flatMap((c) => (lone ? c.bends : [...c.bends, ...c.rims])),
+          ...(to.behind ?? []).flatMap((s) => edgesOf(s.ring)),
+        ],
         pts,
       );
       cells = levelled(cells, roofsOver, pts);
       if (cells.length === 0) return { shells: [null], low: bottom, high: bottom };
+      const planes = Math.max(0, ...roofs.map((r) => r.planes?.length ?? 0));
+      const strips = (to.behind ?? []).map(
+        (s, k): Face => ({ roof: roofs.indexOf(s.roof), part: 1 + planes + k, ring: s.ring, under: s.under }),
+      );
       const owner = (c: Cell): Face | undefined => {
         const at = centreOf(c, pts);
+        const strip = strips.find((s) => where(at, s.ring) !== false);
+        if (strip) return strip;
         const available =
           to.outside !== undefined && roofsOver.some((r) => r.rooms || r.keep !== undefined)
             ? shaping(roofsOver, at)
@@ -1720,7 +1835,7 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
         return at < bottom + SAME_Z_UM ? bottom : at;
       };
       // One solid per roof (its planes meet, so its tops do), one per dormer on it, and one past the roof's edge.
-      const parts = 1 + Math.max(0, ...roofs.map((r) => r.planes?.length ?? 0));
+      const parts = 1 + planes + strips.length;
       const groups = new Map<number, { roof: number; cells: Cell[]; top: Map<number, number> }>();
       /** The tops already taken at each point: two roofs that meet there meet at one height. */
       const taken = new Map<number, number[]>();

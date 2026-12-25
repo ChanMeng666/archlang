@@ -1,7 +1,9 @@
 /** A door belongs to the storey it is written on. Only its cut continues upstairs (RM9.481). */
 import type { RWall } from "@chanmeng666/archlang";
 import { RoofCuts, roofField, roofsOver, wallFollows } from "../mesh/roof.js";
-import { boxOf, planArea, type Rect, rectPolygon, slabPlan } from "../mesh/slab.js";
+import { boxOf, planArea, type Rect, rectPolygon } from "../mesh/slab.js";
+import { SlabCuts } from "../mesh/slab-cuts.js";
+import { storeySlab } from "../mesh/slab-outdoor.js";
 import { slabBottom } from "./slab-height.js";
 import { roundUm, um } from "../units.js";
 import type { Storey } from "./build.js";
@@ -139,13 +141,14 @@ function covered(area: Polygon, pieces: Polygon[], cuts: DoorCuts): boolean | un
 }
 
 /** Pay for one slab read per level even if two storeys' doors reach it. */
-function laidSlabs(cuts: DoorCuts) {
+function laidSlabs(levels: readonly Level[], cuts: DoorCuts) {
+  const outdoors = new SlabCuts();
   const slabs = new Map<Level, Polygon[] | null>();
   return (lv: Level) => {
     const cached = slabs.get(lv);
     if (cached !== undefined) return cached;
     if (!cuts.charge(lv.voids.length + lv.footprint.length + lv.floors.length)) return null;
-    const pieces = slabPlan(lv, [], (n) => cuts.charge(n))?.pieces ?? null;
+    const pieces = storeySlab(levels, levels.indexOf(lv), [], outdoors, (n) => cuts.charge(n))?.pieces ?? null;
     slabs.set(lv, pieces);
     return pieces;
   };
@@ -202,7 +205,7 @@ function continuation(
  * intersections and local splits. Only the freshly assembled levels change here. */
 export function openLandingDoors(levels: Level[], storeys: readonly Storey[], ledger: Assumption[]): void {
   const cuts = new DoorCuts();
-  const laid = laidSlabs(cuts);
+  const laid = laidSlabs(levels, cuts);
   for (const [i, lv] of levels.entries()) {
     if (!lv.openings.some((o) => o.on)) continue;
     const upper = levels[i + 1];

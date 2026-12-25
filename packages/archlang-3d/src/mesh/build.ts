@@ -5,7 +5,8 @@
  * not state is a labelled default in the ledger (ADR 0005).
  *
  * Per storey, at its elevation `e` (µm):
- * - slab: the rooms ∪ the storey's wall outline, less its voids, [e − t, e] (Q6, `slab.ts`), `t` the
+ * - slab: the rooms ∪ the storey's wall outline ∪ what of its outdoor surfaces lies over a room of the storey
+ *   below (`slab-outdoor.ts`, card RM9.558), less its voids, [e − t, e] (Q6, `slab.ts`), `t` the
  *   storey's own `level … slab` when the plan writes one (`Level.slab`, card RM6.1b), else 200 mm
  *   (ledgered `slab-default-200`); an authored slab that reaches the floor of the storey below is laid
  *   down to that floor (ledgered `slab-above-too-thick`); where a roof carried onto the storey has its
@@ -138,6 +139,7 @@ import { capsOf } from "./caps.js";
 import { besidePlanes, type BesideRoof, besideRoof, defaultRoofPieces, layBeside } from "./roof-beside.js";
 import { BoxIndex } from "./plan-index.js";
 import { SlabCuts } from "./slab-cuts.js";
+import { storeySlab } from "./slab-outdoor.js";
 import { nestedExterior, outsideChain, sharedStack, stackCovers, toCentre } from "./stack.js";
 import { heightsMm, layOn, layTerrain, leaning, outsideTerrain, type TerrainField } from "./terrain.js";
 import { StepsPlace } from "./steps-place.js";
@@ -170,7 +172,6 @@ import {
   rectPolygon,
   type SlabSplit,
   slabRegion,
-  slabPlan,
 } from "./slab.js";
 import { BYPASS_LEAF_MM, glazedPanel, slidLeaves } from "./door-slide.js";
 import { storeyTrim, type TrimInput } from "./openings.js";
@@ -221,6 +222,8 @@ import {
   wallFollows,
   RoofCuts,
   roofField,
+  type BehindBoard,
+  behindBoards,
   cheekBoards,
   isRoofWindow,
   type RoofLight,
@@ -1049,10 +1052,18 @@ export function landingSlots(lv: Level, below: Level | undefined, cuts: Threshol
   };
 }
 
-function laidSlab(lv: Level, below: Level | undefined, covering: readonly Overhead[], cuts: ThresholdCuts): LaidSlab {
+function laidSlab(
+  levels: readonly Level[],
+  at: number,
+  covering: readonly Overhead[],
+  cuts: ThresholdCuts,
+  outdoors: SlabCuts,
+): LaidSlab {
+  const lv = levels[at] as Level;
+  const below = levels[at - 1];
   const ledger: Assumption[] = [];
   const bottom = slabBottom(lv, below);
-  const { region, pieces: initial } = slabPlan(lv, ledger)!;
+  const { region, pieces: initial } = storeySlab(levels, at, ledger, outdoors)!;
   let pieces = initial;
   const clearDoors = landingSlots(lv, below, cuts);
   const retained: { bottom: Um; parts: Polygon[] }[] = [];
@@ -2172,7 +2183,7 @@ function levelNodes(
   const underSlab: Follow = { cap: ceiling, outside: ceiling };
   /** What each piece of a wall follows: a piece free of the storey above has no `cap`. */
   const pieceFollow = (x: Piece, to: Follow, thickness: number): Follow => {
-    if (x.stop) return { ...underSlab, thickness };
+    if (x.stop) return { ...underSlab, thickness, ...(to.behind ? { behind: to.behind } : {}) };
     if (!x.free) return to;
     const { cap: _, ...free } = to;
     return free;
@@ -2261,6 +2272,24 @@ function levelNodes(
     stands.set(w.id, made);
     return made;
   };
+  let behindOf: ReadonlyMap<string, BehindBoard[]> | undefined;
+  /** The walls that end behind a board under a wing's eaves (card RM9.558), asked for once a wall follows the roof. */
+  const behind = (): ReadonlyMap<string, BehindBoard[]> => {
+    if (behindOf || !field) return behindOf ?? new Map();
+    const cheeks = lv.roofs.some((r) => r.planes?.some((p) => !p.dormer && p.edges.includes("cheek")));
+    const plans = (cheeks ? lv.walls : []).map((w) => {
+      const cuts = cutsIn(w).map((o) => o.cut);
+      return { w, cuts, plan: [...w.body, ...cuts.map((outer) => ({ outer }))] };
+    });
+    behindOf = behindBoards(
+      lv.roofs,
+      plans
+        .filter(({ w, plan }) => w.followsRoof ?? wallFollows(field, w, plan))
+        .map(({ w, cuts, plan }) => ({ id: w.id, plan, thickness: w.thickness, cuts })),
+      atSlab,
+    );
+    return behindOf;
+  };
   const wallHeight = new Map(
     lv.walls.map((w) => {
       const cut = cutsIn(w);
@@ -2289,7 +2318,12 @@ function levelNodes(
       // level with the slab, its top would stand out of the slope.
       const sunk = whole && !under && (field?.underside(plan)?.low ?? ceiling) < ceiling;
       if (field && (sunk || followsRoof(w, plan, stop ? ceiling : w.height, flue(w, lv, chimneys.cuts)))) {
-        const to = { ...followOf(plan, w.height, stop), thickness: w.thickness };
+        const strips = behind().get(w.id);
+        const to = {
+          ...followOf(plan, w.height, stop),
+          thickness: w.thickness,
+          ...(strips ? { behind: strips } : {}),
+        };
         following.set(w.id, to);
         if (!stop && to.cap !== undefined) {
           const pieces = wallClearOf(w, w.footprint, [bodyOf(w), ...cut.map(cutOf)]);
@@ -3361,6 +3395,7 @@ function levelNodes(
         e,
         storeyAbove(),
         atSlab,
+        behindOf,
       );
       sink?.drawn(drawn);
       node("roof", r.id, i, shells, { form: r.form }, "cheek");
@@ -4066,9 +4101,10 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   const chimneys = new Chimneys(curveTol);
   // Each storey's slab is asked for by the storey below too, which stops its walls at it.
   const slabCuts = new ThresholdCuts();
+  const outdoorCuts = new SlabCuts(curveTol);
   const slabs = scene.levels.map((lv, i) => {
     let laid: LaidSlab | undefined;
-    return () => (laid ??= laidSlab(lv, scene.levels[i - 1], roofsOver(lv, scene.levels), slabCuts));
+    return () => (laid ??= laidSlab(scene.levels, i, roofsOver(lv, scene.levels), slabCuts, outdoorCuts));
   });
   const nodes = scene.levels.flatMap((lv, i) => {
     const over = roofsOver(lv, scene.levels);

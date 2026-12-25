@@ -210,7 +210,8 @@ With a 2.450 m cellar, a ridge at +8.115 m then reads +5.665 m and eaves at +4.9
 `roof-plan-datum` entry in `--json` identifies that floor. `site { ground -280 }` sets the
 outdoor ground 280 mm below the chosen zero and leaves the zero in place. The 3D preview then lays the
 lawns, paving and fences of that floor on the ground; a `deck`, a `balcony` and a surface whose `steps` have a
-height stay at the floor.
+height stay at the floor. Where such a surface lies over a room of the storey below, it stands on its own storey's
+floor slab.
 `site { terrain { tri … } }` lays them on the slope and builds the triangles themselves, open at the
 building. The section, elevation and roof plan do not draw a terrain.
 
