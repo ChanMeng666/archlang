@@ -537,7 +537,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `room-union.ts` | Measure the floor covered by room outlines once, with an optional deduction for standing walls. A horizontal sweep integrates straight and circular edges. The step meter charges boundaries, intersections and strip sorts before the work. | none |
 | `rooms.ts` | Room geometry leaves of the analysis layer: a room's box and ring, its area, the point-in-room and edge-touch tests, and the room-use predicates. | none |
 | `shaft-walk.ts` | Where a storey a shaft reaches is walked from: the access graph with the arriving runs, and not its balcony doors, as the way in. Apart from `circulation.ts` (card RM9.500), whose facts no drawing reads: the circulation overlay, which… | none |
-| `stair-headroom.ts` | A stair that arrives under the roof of a storey below (card RM9.298): the clear height over it on the storey where it arrives, read off the carried roof `describe --facts headroom` reads (`./carried-roof.ts`), so its lines are that… | charges the step meter |
+| `stair-headroom.ts` | A stair that arrives under the roof of a storey below (card RM9.298) or of its own storey (card RM9.533, read as one carried up by nothing: `withOwnRoofs`): the clear height over it on the storey where it arrives, read off the carried… | charges the step meter |
 | `stamp-areas.ts` | A drawing without a room schedule measures its stamps under one building-wide count. Storey readers share the remaining count and save their answers for sheet fit and drawing. | none |
 | `statement-reads.ts` | What one statement's resolution reads: names, ids and axis labels. The resolver's AF3 sweep ({@link statementReadIds}) and `describe --facts depends` (`depends.ts`, whose header says what each id is) read it here. Apart from the fact… | none |
 | `symmetry.ts` | The plan's SYMMETRY GROUP and its REPETITION, as facts — `describe(src, { facts: ["symmetry"] })`. Opt-in: nothing here runs unless a caller asks for it. | charges the step meter |
@@ -794,7 +794,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `room-past-roof.ts` | `W_ROOM_PAST_ROOF`: a room's floor runs past the line where the roof of a storey below meets this storey's finished floor (the design `docs/plans/product-roadmap/design/roof-across-storeys.md`, § "The warning and its fix"). Past that line… | charges the step meter |
 | `site.ts` | `W_ROOM_NOT_EQUATOR_FACING` — the site layer's one advisory rule. | none |
 | `stair-transfer.ts` | A room may straddle a solid partition. The building graph can then relay an arrival to the next flight even though the two landings are on separate pieces of floor. Only judge an unambiguous change of stairs. Neither a missing circulation… | charges the step meter |
-| `stair-under-roof.ts` | A stair that arrives under the roof of a storey below (product roadmap RM9.298): one finding per stair, read on the storey where it arrives. | none |
+| `stair-under-roof.ts` | A stair that arrives under the roof of a storey below (product roadmap RM9.298) or under its own storey's (RM9.533): one finding per stair, read on the storey where it arrives. | none |
 | `stairs.ts` | Stair safety (plan-soundness PS2.11e, the stair bullets, and PS2.34): a door swinging over a flight or its landing, a flight with no landing at its foot or head, a doorway onto a flight's side, a void where a flight arrives, a flight too… | none |
 | `vertical.ts` | `W_STAIR_UNMATCHED` — a run of vertical circulation that connects nothing. | none |
 

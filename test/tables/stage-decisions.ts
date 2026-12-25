@@ -12,6 +12,7 @@ export const DECIDED: Record<AuthoringStage, string[]> = {
     "W_OUTDOOR_OVERLAPS_ROOM",
     "W_ROOM_TOO_SMALL",
     "W_SHAFT_FOOTPRINT_MISMATCH",
+    "W_STAIR_DIR_MISMATCH",
     "W_STAIR_HEADROOM_LOW",
     "W_STAIR_HEAD_VOID",
     "W_STAIR_NO_VOID",

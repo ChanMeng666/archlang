@@ -158,6 +158,7 @@ export const CODE_TOPICS: Readonly<Record<string, readonly string[]>> = {
   W_ROOM_UNREACHABLE: ["room"],
   W_ROOM_VIA_PRIVATE: ["room"],
   W_ROUTE_ZERO_LENGTH: ["route"],
+  W_STAIR_DIR_MISMATCH: ["stair"],
   W_STAIR_HEADROOM_LOW: ["stair"],
   W_STAIR_HEAD_VOID: ["stair"],
   W_STAIR_NO_LANDING: ["stair"],

@@ -295,7 +295,7 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "overlapping-roofs": "two roofs of a storey below stand over the same floor of a room, so its ceiling is not known",
   "roof-line-budget": "too much roof, room and wall geometry to read the roof of the storeys below against this floor",
   "stair-roof-unclear":
-    "a stair arrives where two roofs of the storeys below, or the edge of one, stand over it, so the headroom over it is not measured",
+    "a stair arrives where two roofs, of its storey or of one below, or the edge of one, stand over it, so the headroom over it is not measured",
   "roof-outline":
     "a stair arrives under a roof outline with no planes, which keeps the roof of the storeys below from it, so the headroom over it is not measured",
   "roof-conflict-budget": "too many roof faces or pairs to compare on this storey",

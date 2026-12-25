@@ -5,12 +5,19 @@
  * import it.
  */
 
-import { carrier, floorPastRoofs, lowJunctions, type RoofLayers, withWings } from "../analyze/carried-roof.js";
+import {
+  carrier,
+  floorPastRoofs,
+  lowJunctions,
+  type RoofLayers,
+  withOwnRoofs,
+  withWings,
+} from "../analyze/carried-roof.js";
 import { type StairArrival, stairsUnderRoof } from "../analyze/stair-headroom.js";
 import { standingRoof } from "../elements/roof.js";
 import { currentSteps, MAX_EVAL_STEPS } from "../expr.js";
 import { RING_READS_PER_STEP } from "../geometry/polygon.js";
-import type { FloorUnderRoofs, RoofReader, RoofsAbove } from "./context.js";
+import type { FloorUnderRoofs, RoofReader, RoofsAbove, StairRoofs } from "./context.js";
 import { meterStorey, type StepStop } from "./plan-steps.js";
 
 export const roofsAbove: RoofReader = (levels, plan) => {
@@ -73,7 +80,7 @@ export const roofsAbove: RoofReader = (levels, plan) => {
       return floor;
     };
   };
-  return (i) => {
+  const above = (i: number): RoofsAbove | StepStop | undefined => {
     if (!read.has(i)) {
       const roofs = metered((): RoofsAbove | undefined => {
         const layers = onto(i);
@@ -90,4 +97,31 @@ export const roofsAbove: RoofReader = (levels, plan) => {
     }
     return read.get(i);
   };
+  const overStairs = new Map<number, StairRoofs | StepStop | undefined>();
+  return Object.assign(above, {
+    stairs: (i: number) => {
+      if (!overStairs.has(i)) {
+        const roofs = above(i);
+        const { ir } = levels[i]!;
+        // Read only where the storey has a roof with planes of its own; the reading below is then left as it is.
+        if (
+          typeof roofs === "string" ||
+          !ir.elements.some((e) => standingRoof(e) && e._follows !== undefined && e.surfaces)
+        )
+          overStairs.set(i, roofs);
+        else {
+          const layers = metered(() => withOwnRoofs(roofs?.layers, ir, i));
+          overStairs.set(
+            i,
+            typeof layers === "string" || !layers
+              ? layers
+              : layers === roofs?.layers
+                ? roofs
+                : { levelOf: (c) => levels[c.from]!.level, stairs: stairsOn(i, layers) },
+          );
+        }
+      }
+      return overStairs.get(i);
+    },
+  });
 };

@@ -139,6 +139,8 @@ export interface BuildingContext {
    * {@link RoofReader} (`describe()`'s, `repair`'s) it throws: no rule that reads it runs there.
    */
   roofs?: () => RoofsAbove | StepStop | undefined;
+  /** {@link roofs} with this storey's own read too, for the stairs that arrive on it (`withOwnRoofs`); absent where it is. */
+  stairRoofs?: () => StairRoofs | StepStop | undefined;
   /** The resolved storeys up to and with THIS one, lowest first, where one below it has a standing roof with planes:
    *  what {@link roofs} cannot carry up is found here (`opening-head-slope`). Absent otherwise. */
   underRoofs?: readonly ResolvedPlan[];
@@ -154,7 +156,14 @@ export interface BuildingContext {
 export type RoofReader = (
   levels: readonly ResolvedLevel[],
   plan?: PlanSteps,
-) => (i: number) => RoofsAbove | StepStop | undefined;
+) => {
+  (i: number): RoofsAbove | StepStop | undefined;
+  /** {@link BuildingContext.stairRoofs}; without it a storey's stairs are read under the roofs below alone. */
+  stairs?: (i: number) => StairRoofs | StepStop | undefined;
+};
+
+/** What the stair rule reads of the roofs over a storey. */
+export type StairRoofs = Pick<RoofsAbove, "levelOf" | "stairs">;
 
 /** What `W_ROOM_PAST_ROOF` and `W_FLOOR_UNASSIGNED` read of the roofs carried onto a storey. */
 export interface FloorUnderRoofs {

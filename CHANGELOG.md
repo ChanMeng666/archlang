@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `W_STAIR_DIR_MISMATCH` warns about a stair drawn `dir down` on a storey whose next stop is above it (card RM9.533). Such a plan read as sound, while `W_STAIR_TOO_STEEP`, `W_STAIR_RISER_TOO_HIGH` and `W_STAIR_NO_VOID` had nothing to judge; once the `dir` is corrected they may report the stair. Escalators are not reported.
+
 ### Changed
 
 - Tooling: failures that used to show first on a merge train now show earlier (card RM9.518). A PR's changed test files that start a process or delete files, themselves, through a test helper or in a script they import directly, also run on Windows in its own CI. The train runs the read-only guards on its tip before it pushes, and names what each failure lists (up to 100 lines) with the member that wrote it. A read-only guard new to `main` runs on every open PR. A test that holds the event loop for 30 s or more prints a hint with its name and seconds.
@@ -16,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A door onto an `outdoor deck` on the roof of a storey below is no way in when the storey is also reached by a stair, a lift or a door from the ground (card RM9.532). Drawing the deck, as `W_EXTERIOR_DOOR_ONTO_ROOF` asks, made that door an entrance: `W_ENTRANCE_INTO_PRIVATE` fired, and walks started from it. A deck with `steps`, or touching paving or other ground, is still the ground.
 - A lift against a wall is stepped out of on a side with floor in front (card RM9.532). Every walk began at its bottom side, so with a wall there the storey was not walked, `W_PATH_TOO_NARROW` was silent and the coverage report still said the check had run. Where no side has floor, the report gives the new reason `arrival-no-floor`.
+- The headroom at a stair's head is read under a `roof overhang` written on the storey where the stair arrives, as under one written on the storey below (card RM9.533). `W_STAIR_HEADROOM_LOW` and `W_STAIR_PAST_ROOF` can fire there, and `describe --facts stairs` gives `under_roof`. The hints no longer tell you to give a storey a roof it already has.
 - A `door double` with furniture before its middle and one leaf is still a way through by the other leaf (card RM9.519). The walk looked only at one leaf's width about the middle, so a shelf there read as sealing the doorway: `W_PATH_TOO_NARROW` said no route reached the room behind, and `describe()` left it out of `circulation.rooms`. A front `door double` into a polygon room had the same fault, there with `W_ROOM_NO_CLEAR_PATH` too. A `glazed_sliding` door still reads its middle, since one panel is open at a time.
 - Two unequal leaves written as a pair read the narrower leaf's clear width where furniture leaves less than that of the wider one (card RM9.519). `circulation.rooms[].bottleneckClearWidthMm` and `W_PATH_TOO_NARROW` gave the wider leaf's, 940 mm for a 700 mm leaf that clears 640. `access.edges[]` does not change.
 

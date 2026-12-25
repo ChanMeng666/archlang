@@ -530,6 +530,7 @@ export const RULE_CLASS: Readonly<Record<string, RuleClass>> = {
   "stair-under-roof": "invariant",
   "roof-conflict": "invariant",
   "stair-no-transfer": "invariant",
+  "stair-dir-mismatch": "invariant",
 };
 
 /**

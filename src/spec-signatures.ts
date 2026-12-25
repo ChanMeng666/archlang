@@ -509,6 +509,7 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "E_STAIR_WIDTH",
       "E_VERT_SIZE",
       "W_SHAFT_FOOTPRINT_MISMATCH",
+      "W_STAIR_DIR_MISMATCH",
       "W_STAIR_HEADROOM_LOW",
       "W_STAIR_HEAD_VOID",
       "W_STAIR_NO_LANDING",
