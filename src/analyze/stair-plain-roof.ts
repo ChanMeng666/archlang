@@ -48,9 +48,10 @@ const LEVEL = 1e-6;
 const PAST_REACH = 1;
 
 const areaOf = ([x0, y0, x1, y1]: PlanBox): number => (x1 - x0) * (y1 - y0);
+const cut = (ring: readonly Point[], [x0, y0, x1, y1]: PlanBox): Point[] => clipToBox(ring, x0, y0, x1, y1);
 const areaIn = (ring: readonly Point[], box: PlanBox): number => {
   charge(4 * (ring.length + 4));
-  return Math.abs(ringArea2(clipToBox(ring, ...box))) / 2;
+  return Math.abs(ringArea2(cut(ring, box))) / 2;
 };
 
 /**
@@ -122,7 +123,7 @@ function readFaces(
   const least = (b: PlanBox): number =>
     faces.reduce((m, f) => {
       charge(4 * (f.ring.length + 4));
-      return clipToBox(f.ring, ...b).reduce((n, p) => Math.min(n, zAt(f.plane!, p) - drop), m);
+      return cut(f.ring, b).reduce((n, p) => Math.min(n, zAt(f.plane!, p) - drop), m);
     }, Number.POSITIVE_INFINITY);
   const isBelow = ([x0, y0, x1, y1]: PlanBox): boolean =>
     x1 - x0 > 2 * PAST_REACH &&
