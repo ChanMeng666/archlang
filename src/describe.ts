@@ -82,7 +82,7 @@ import {
 import { outerFaceBounds, segmentsOfWall, type WallSegment } from "./geometry.js";
 import { computeCirculation, walkedFromShafts } from "./analyze/circulation.js";
 import { type WalkSolids, walkSolids } from "./analyze/column-parts.js";
-import { arrivalAccess, entranceInputs, walkAccessGraph, withMainEntrance } from "./analyze/entrance.js";
+import { arrivalAccess, entranceInputs, withMainEntrance } from "./analyze/entrance.js";
 import type { symmetryFacts } from "./analyze/symmetry.js";
 import { syntaxFacts } from "./analyze/syntax.js";
 import type {
@@ -860,7 +860,7 @@ function summarizeStorey(
   // and on a storey a shaft reaches and no door from the ground does, the rooms the shafts land
   // in are where a person arrives (PS0.3: `reachable` is then the answer `W_ROOM_UNREACHABLE`
   // reads). A plan with neither has the graph it always had, byte for byte.
-  const inputs = entranceInputs(ir, roomRects, upperStorey);
+  const inputs = entranceInputs(ir, roomRects, upperStorey, notWayIn);
   const doorGraph = buildDoorAccessGraph(
     roomEls,
     doorEls,
@@ -871,17 +871,27 @@ function summarizeStorey(
     outdoorsOf(ir),
   );
   const arrivalGraph = arrivalAccess(doorGraph, inputs);
+  // `access` walks across a roof deck it does not start from, so there the deck's doors stay (RM9.532): it
+  // drops the balcony doors the walk drops, and no other.
+  const dropped = new Set(doorGraph.entrances.filter((id) => !notWayIn.has(id)));
+  for (const id of arrivalGraph.entrances) dropped.delete(id);
+  const throughEdges =
+    arrivalGraph === doorGraph ? doorGraph.edges : doorGraph.edges.filter((e) => !dropped.has(e.doorId));
   const seeds = shaftArrivalSeeds(arrivalRooms, arrivals, roomEls);
   const counted =
     seeds.length > 0
       ? accessGraphOf(
           roomEls.map((r) => r.id),
           // Walked through, not from: one node per balcony (RM1.3b, `storeyWalkEdges`).
-          [...storeyWalkEdges(arrivalGraph.edges, ir, false)],
+          [...storeyWalkEdges(throughEdges, ir, false)],
           seeds,
         ).rooms
       : notWayIn.size > 0
-        ? walkAccessGraph(arrivalGraph, new Set(arrivalGraph.entrances.filter((id) => !notWayIn.has(id)))).rooms
+        ? accessGraphOf(
+            roomEls.map((r) => r.id),
+            // A door over a storey below is no start, and a roof deck is walked across (RM9.532).
+            [...storeyWalkEdges(throughEdges, ir, true, notWayIn)],
+          ).rooms
         : arrivalGraph.rooms;
   const access = withMainEntrance(counted === doorGraph.rooms ? doorGraph : { ...doorGraph, rooms: counted }, inputs);
   // The columns stand in the way of a walk as furniture does (RM9.469), read once per storey.

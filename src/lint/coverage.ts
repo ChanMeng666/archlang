@@ -63,6 +63,9 @@ export type LintSkipReason =
   | "non-rectangular-room"
   /** The storey has no way in (no exterior door, no shaft arrival), so no walk is measured. */
   | "no-entrance"
+  /** A person arrives on the storey by stairs, lifts or escalators alone, and none of them has floor in
+   *  front of the side it is stepped off on (a lift: on any side, `src/lift-sides.ts`), so no walk starts (RM9.532). */
+  | "arrival-no-floor"
   /** Reserved: an intent brief is needed (PS4.4). No caller yet. */
   | "no-brief"
   /** Rooms must be grouped into declared dwellings (PS2.14) for the rule to judge: filed by the
@@ -185,6 +188,8 @@ export type LintSkipReason =
    *  roof over it (outside the roof's ring, by another roof's eaves or under another roof), so the clear
    *  height over it is not measured (`stair-under-roof`). */
   | "stair-roof-unclear"
+  /** More work on the storey's doors, voids and stairs than `door-onto-void` allows. */
+  | "door-void-budget"
   /** A stair arrives under a roof with no planes (an eaves outline), of its storey or one between, that keeps the
    *  roof of a storey below from it, so the clear height over it is not measured (`stair-under-roof`); the
    *  reason `describe --facts headroom` gives a room there. */
@@ -251,6 +256,7 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "arc-window-unattributed": "a window on a curved wall is attributed to no room",
   "non-rectangular-room": "the rule measures rectangles only",
   "no-entrance": "the storey has no way in",
+  "arrival-no-floor": "no stair, lift or escalator that reaches the storey has clear floor where a person steps off it",
   "block-stair": "a stair drawn as flights and landings is read in part",
   "no-brief": "no brief is given",
   "no-dwelling": "no dwelling is declared",
@@ -291,7 +297,8 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "overlapping-roofs": "two roofs of a storey below stand over the same floor of a room, so its ceiling is not known",
   "roof-line-budget": "too much roof, room and wall geometry to read the roof of the storeys below against this floor",
   "stair-roof-unclear":
-    "a stair arrives where two roofs of the storeys below, or the edge of one, stand over it, so the headroom over it is not measured",
+    "a stair arrives where two roofs, of its storey or of one below, or the edge of one, stand over it, so the headroom over it is not measured",
+  "door-void-budget": "too many doors, voids and stairs to compare on this storey",
   "roof-outline":
     "a stair arrives under a roof outline with no planes, which keeps the roof of the storeys below from it, so the headroom over it is not measured",
   "roof-conflict-budget": "too many roof faces or pairs to compare on this storey",

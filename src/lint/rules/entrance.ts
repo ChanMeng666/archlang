@@ -196,7 +196,8 @@ export const noEntrance: LintRule = {
  * a LOWER storey's drawn footprint (one of its rooms, or inside its closed exterior rings read
  * even-odd), its own storey draws no `outdoor` surface there, and the storey also has a door from
  * the ground that opens over no footprint or a shaft from a storey grounded by one. Such a door is
- * no way in (`buildingGround().notWayIn`): every walk leaves it out as a start. Where it is the
+ * no way in (`buildingGround().notWayIn`): every walk leaves it out as a start. So is one onto a deck
+ * on that roof, which is not reported: the deck is the hint's own answer (RM9.532). Where it is the
  * storey's only arrival it keeps the role it always had and is not reported.
  *
  * The plan states no ground level, so the footprint below may be a roof or the part of a storey
@@ -211,7 +212,7 @@ export const exteriorDoorOntoRoof: LintRule = {
   stage: "openings",
   codes: ["W_EXTERIOR_DOOR_ONTO_ROOF"],
   check(ctx: LintContext): Diagnostic[] {
-    const roof = ctx.building.roofDoors;
+    const roof = ctx.building.bareRoofDoors;
     if (!roof || roof.size === 0) return [];
     const { rooms, connectors, access, at, nameOf } = ctx;
     const out: Diagnostic[] = [];
@@ -228,7 +229,7 @@ export const exteriorDoorOntoRoof: LintRule = {
         ...at(c),
         message: `The exterior ${what}${room ? ` from ${nameOf(room)}` : ""} opens over the footprint of level ${below}; if that is a roof, nobody arrives through it: draw a deck or balcony there, or make it a window.`,
         hints: [
-          `${edgeNames(e ?? { doorId: c.id }, (id) => `\`${id}\``)} ${e?.leaves ? "open" : "opens"} over level ${below}: draw an \`outdoor deck\` or \`balcony\` outside it if that is a roof, or the ground (an \`outdoor paving\` or \`lawn\`) if the site meets this storey there; or make it a window. Until then nobody arrives through it: the storey is walked from its other ways in.`,
+          `${edgeNames(e ?? { doorId: c.id }, (id) => `\`${id}\``)} ${e?.leaves ? "open" : "opens"} over level ${below}: draw an \`outdoor deck\` or \`balcony\` outside it if that is a roof, or the ground (an \`outdoor paving\` or \`lawn\`) if the site meets this storey there (a deck that stands on the ground writes \`steps\`, or touches such a surface); or make it a window. Until then nobody arrives through it: the storey is walked from its other ways in.`,
         ],
       });
     }

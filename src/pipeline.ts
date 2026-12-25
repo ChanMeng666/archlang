@@ -271,7 +271,7 @@ export function compileUncachedWithoutErrorCard(
           : undefined;
       pages = resolved.levels.map((l, i) => {
         drawStorey(l.level);
-        const s = drawScene(l.ir, opts, runtime, work, arrivals?.get(l.level) ?? [], captions?.[i]);
+        const s = drawScene(l.ir, opts, runtime, work, arrivals?.get(l.level), captions?.[i]);
         if (!captions) offerScene(l.ir, opts, runtime, s);
         return { level: l.level, ...(l.name !== undefined ? { name: l.name } : {}), svg: renderPage(i, s), scene: s };
       });

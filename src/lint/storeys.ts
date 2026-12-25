@@ -104,7 +104,7 @@ export function buildingContexts(
   const runs = arrivalRuns(inputs, grounded, roomReach);
   const fromBelow = levelsEnteredFromBelow(inputs, connections, (n) => {
     const l = levels.find((x) => x.level === n);
-    return l ? storeyHasEntranceCandidate(l.ir, tolMm ?? DEFAULT_TOL) : false;
+    return l ? storeyHasEntranceCandidate(l.ir, tolMm ?? DEFAULT_TOL, ground.notWayIn(n)) : false;
   });
   // Each run's neighbouring stops (PS2.11e, PS2.15): the first run of an id per storey, as
   // `verticalConnections` reads it; levels are ascending, so the neighbours are adjacent entries.
@@ -144,7 +144,7 @@ export function buildingContexts(
       ir.elements.reduce((n, e) => n + 1 + (e.kind === "room" ? ((e as RRoom).poly?.length ?? 0) : 0), 1),
     ),
   );
-  const above = roofs?.(levels, planSteps) ?? noReader;
+  const above: ReturnType<RoofReader> = roofs?.(levels, planSteps) ?? noReader;
   // The lowest storey with a standing roof that declares planes: one pass over the elements.
   const roofed = levels.findIndex((l) => l.ir.elements.some((e) => standingRoof(e) && e.surfaces !== undefined));
   const datumLevelMissing =
@@ -165,7 +165,7 @@ export function buildingContexts(
       // Levels arrive ascending, so the first is the lowest.
       ...(i === 0 ? { lowestStorey: true as const } : {}),
       ...(datumLevelMissing !== undefined ? { datumLevelMissing } : {}),
-      ...(i > 0 ? { roofs: () => above(i) } : {}),
+      ...(i > 0 ? { roofs: () => above(i), stairRoofs: () => (above.stairs ?? above)(i) } : {}),
       ...(roofed >= 0 && i > roofed ? { underRoofs: levels.slice(0, i + 1).map((b) => b.ir) } : {}),
       ...(i > 0 && l.level > 0
         ? {
@@ -179,6 +179,7 @@ export function buildingContexts(
       connections,
       grounded: grounded(l.level),
       roofDoors: ground.notWayIn(l.level),
+      bareRoofDoors: ground.ontoBareRoof(l.level),
     });
   });
   return out;
