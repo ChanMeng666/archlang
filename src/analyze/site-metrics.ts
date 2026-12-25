@@ -133,7 +133,8 @@ export function edgeToLoops(a: Point, b: Point, loops: readonly EdgeLoop[]): num
 export function outsideLot(ring: readonly Point[], loops: readonly EdgeLoop[]): boolean {
   const lot: EdgeLoop = ring.map((p, i) => ({ t: "line", a: p, b: ring[(i + 1) % ring.length]! }));
   const out = (p: Point): boolean =>
-    !loopsContain([lot], p) && ring.every((q, i) => distPointToSegment(p, q, ring[(i + 1) % ring.length]!) > ON_LINE_MM);
+    !loopsContain([lot], p) &&
+    ring.every((q, i) => distPointToSegment(p, q, ring[(i + 1) % ring.length]!) > ON_LINE_MM);
   for (const l of loops)
     for (const e of l) {
       if (out(edgeStart(e))) return true;
@@ -169,7 +170,10 @@ const tangentAt = (e: Edge, p: Point): Point =>
 function cuts(e: Edge, o: Edge, out: number[]): void {
   for (const p of [edgeStart(o), edgeEnd(o)]) if (distToEdge(p, e) <= ON_LINE_MM) out.push(paramOn(e, p));
   if (e.t === "line" && o.t === "line") {
-    const hit = lineLineParams(e.a, { x: e.b.x - e.a.x, y: e.b.y - e.a.y }, o.a, { x: o.b.x - o.a.x, y: o.b.y - o.a.y });
+    const hit = lineLineParams(e.a, { x: e.b.x - e.a.x, y: e.b.y - e.a.y }, o.a, {
+      x: o.b.x - o.a.x,
+      y: o.b.y - o.a.y,
+    });
     if (hit && within01(hit.s) && within01(hit.u)) out.push(hit.s);
     return;
   }
@@ -202,10 +206,14 @@ function pieceArea(e: Edge, t0: number, t1: number): number {
 /**
  * The area in mm² of the union of some regions, each a set of outlines under the nonzero rule
  * (see the module header). `charge` is called with each pass's count before the pass runs; the
- * result is `"too-much-work"` when a pass would cross {@link MAX_SITE_METRIC_TESTS}. One region is
+ * result is `"too-much-work"` when a pass would cross `cap` ({@link MAX_SITE_METRIC_TESTS} unless given). One region is
  * its own area, with no pass at all.
  */
-export function unionArea(regions: readonly (readonly EdgeLoop[])[], charge: (n: number) => void): number | "too-much-work" {
+export function unionArea(
+  regions: readonly (readonly EdgeLoop[])[],
+  charge: (n: number) => void,
+  cap = MAX_SITE_METRIC_TESTS,
+): number | "too-much-work" {
   if (regions.length === 0) return 0;
   if (regions.length === 1) return outlineArea(regions[0]!);
   const flat: { e: Edge; region: number }[] = [];
@@ -213,7 +221,7 @@ export function unionArea(regions: readonly (readonly EdgeLoop[])[], charge: (n:
     for (const l of loops) for (const e of l) flat.push({ e, region });
   });
   const pairs = flat.length * flat.length;
-  if (pairs > MAX_SITE_METRIC_TESTS) return "too-much-work";
+  if (pairs > cap) return "too-much-work";
   charge(pairs);
   const pieces: { e: Edge; region: number; t0: number; t1: number }[] = [];
   for (const x of flat) {
@@ -228,13 +236,17 @@ export function unionArea(regions: readonly (readonly EdgeLoop[])[], charge: (n:
     }
   }
   const tests = pieces.length * flat.length;
-  if (tests > MAX_SITE_METRIC_TESTS) return "too-much-work";
+  if (tests > cap) return "too-much-work";
   charge(tests);
   let area = 0;
   for (const p of pieces) {
     const mid = pointAt(p.e, (p.t0 + p.t1) / 2);
     // A piece shorter than the snap is no boundary of anything.
-    if (Math.hypot(pointAt(p.e, p.t1).x - pointAt(p.e, p.t0).x, pointAt(p.e, p.t1).y - pointAt(p.e, p.t0).y) <= ON_LINE_MM && p.e.t === "line")
+    if (
+      Math.hypot(pointAt(p.e, p.t1).x - pointAt(p.e, p.t0).x, pointAt(p.e, p.t1).y - pointAt(p.e, p.t0).y) <=
+        ON_LINE_MM &&
+      p.e.t === "line"
+    )
       continue;
     const tan = tangentAt(p.e, mid);
     let keep = true;

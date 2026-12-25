@@ -200,7 +200,7 @@ import { idDeltas, idWritten, keyOf, pairFurniture, reservePluginValue, type IdD
 import { isPluginElement } from "./ir/side-tables.js";
 import { lex } from "./lexer.js";
 import { keepResultsOf, type ResolvedLevel } from "./ir.js";
-import { type KeepAt, type KeepResult, keepHalfOf, keepRefsOf, mmNumber } from "./keep.js";
+import { type KeepAt, type KeepResult, keepHalfOf, keepRefsOf, keepResidualNumber, mmNumber } from "./keep.js";
 import { lint } from "./lint.js";
 import { checkLocks, type ImpactLock, type ResolvedLockElement, type ResolvedLockSide, lockSpanOf } from "./lock.js";
 import { coverageLines, coverageOf, type ImpactCoverage } from "./impact-coverage.js";
@@ -389,6 +389,9 @@ export interface KeepImpact {
   /** The reported residual in mm on each side it exists on (`before` absent when added,
    *  `after` absent when removed). */
   residual_mm: { before?: number; after?: number };
+  /** Present on a `site coverage` or `site far` keep (ADR 0037): `residual_mm` is then a ratio,
+   *  `limit − measured`, and no length. */
+  unit?: "ratio";
   /** Where the reported residual stands (the after side's; the before side's when removed). */
   at?: KeepAt;
   /** The targets it names whose element changed on its storey (a `stacked` keep: on any level
@@ -2114,6 +2117,7 @@ function keepDelta(A: Side, B: Side, budget: WhyBudget): ImpactKeeps {
       ...(r.level !== undefined ? { level: r.level } : {}),
       occurrence: x.n + 1,
       residual_mm: residual,
+      ...(r.ratio ? { unit: "ratio" as const } : {}),
       ...(r.at ? { at: r.at } : {}),
       changed: fits ? changed : [],
       ...(fits ? {} : { changed_omitted: "budget" as const }),
@@ -2126,10 +2130,10 @@ function keepDelta(A: Side, B: Side, budget: WhyBudget): ImpactKeeps {
     const { key, r } = x;
     const p = before.get(key);
     if (!p) {
-      out.added.push(row(x, r.grade, { after: mmNumber(r.h) }));
+      out.added.push(row(x, r.grade, { after: keepResidualNumber(r) }));
       continue;
     }
-    const residual = { before: mmNumber(p.h), after: mmNumber(r.h) };
+    const residual = { before: keepResidualNumber(p), after: keepResidualNumber(r) };
     const moved = p.h !== r.h;
     const flipped = p.grade !== r.grade;
     const grade: KeepImpact["grade"] = flipped ? { before: p.grade, after: r.grade } : r.grade;
@@ -2143,23 +2147,26 @@ function keepDelta(A: Side, B: Side, budget: WhyBudget): ImpactKeeps {
       else out.unchanged_count++;
     } else out.unchanged_count++;
   }
-  for (const x of a) if (!afterKeys.has(x.key)) out.removed.push(row(x, x.r.grade, { before: mmNumber(x.r.h) }));
+  for (const x of a)
+    if (!afterKeys.has(x.key)) out.removed.push(row(x, x.r.grade, { before: keepResidualNumber(x.r) }));
   return out;
 }
 
 /** `keep <text> (<grade>[, level n][, occurrence n > 1]): residual <before> → <after> mm[ at
  *  <target>[, level n, <edge> edge]]`. */
 function keepLine(k: KeepImpact, named: string): string {
-  const mm = (v: number | undefined): string => fmtHalfLattice(Math.round((v ?? 0) * 2000));
+  const ratio = k.unit === "ratio";
+  const mm = (v: number | undefined): string => (ratio ? String(v ?? 0) : fmtHalfLattice(Math.round((v ?? 0) * 2000)));
+  const unit = ratio ? "" : " mm";
   const where = k.at
     ? ` at ${k.at.target}${k.at.level !== undefined ? `, level ${k.at.level}` : ""}${k.at.edge !== undefined ? `, ${k.at.edge} edge` : ""}`
     : "";
   const residual =
     k.residual_mm.before === undefined
-      ? `added, residual ${mm(k.residual_mm.after)} mm`
+      ? `added, residual ${mm(k.residual_mm.after)}${unit}`
       : k.residual_mm.after === undefined
-        ? `removed, residual was ${mm(k.residual_mm.before)} mm`
-        : `residual ${mm(k.residual_mm.before)} → ${mm(k.residual_mm.after)} mm`;
+        ? `removed, residual was ${mm(k.residual_mm.before)}${unit}`
+        : `residual ${mm(k.residual_mm.before)} → ${mm(k.residual_mm.after)}${unit}`;
   const grade = typeof k.grade === "string" ? k.grade : `${k.grade.before} → ${k.grade.after}`;
   const level = k.level !== undefined ? `, level ${k.level}` : "";
   const occurrence = k.occurrence > 1 ? `, occurrence ${k.occurrence}` : "";

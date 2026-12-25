@@ -91,7 +91,7 @@ import {
   type TitleField,
   UNRESERVED_KEYWORDS,
 } from "./grammar/tokens.js";
-import type { KeepGrade, KeepNode, KeepRef } from "./ast.js";
+import type { KeepForm, KeepGrade, KeepNode, KeepRef } from "./ast.js";
 import { splitDatum } from "./room-datums.js";
 import type { PaperOrientation, PaperSize } from "./grammar/tokens.js";
 import { PAPER_ORIENTATIONS, PAPER_SIZES } from "./grammar/tokens.js";
@@ -2372,15 +2372,86 @@ class Parser {
       const datum = this.parseKeepRef();
       this.eatKeyword("at");
       node = { ...base, form: "fixed", datum, mm: parseExprPratt(this.ctx) };
+    } else if (this.isKeyword(forms["site-setback"][0])) {
+      this.next();
+      node = { ...base, ...this.parseKeepSite() };
     } else {
       this.fail(
-        `Expected a keep form (align, equal, offset, min clear, on axis, stacked or fixed) after "keep" but found ${describe(w)}`,
+        `Expected a keep form (align, equal, offset, min clear, on axis, stacked, fixed or site) after "keep" but found ${describe(w)}`,
         w,
         { near: Object.values(forms).map((f) => f[0]) },
       );
     }
     if (this.isType("ident") && isKeepGrade(this.peek().value)) node.grade = this.next().value as KeepGrade;
     return node;
+  }
+
+  /**
+   * `keep site setback [front <mm>] [side <mm>] [rear <mm>]`, `keep site coverage max <n>%` and
+   * `keep site far max <n>` (ADR 0037), after `site`. A setback names each side at most once and at
+   * least one. The coverage is a number, a name or a parenthesised expression, then `%`: `%` is
+   * the remainder operator inside an expression, so the percentage is never read by the expression
+   * parser bare.
+   */
+  private parseKeepSite(): KeepForm {
+    const m = this.peek();
+    const forms = KEEP_WORDS.forms;
+    const measures = [forms["site-setback"][1], forms["site-coverage"][1], forms["site-far"][1]];
+    if (this.isKeyword(forms["site-setback"][1])) {
+      this.next();
+      const sides: { side: (typeof KEEP_WORDS.sides)[number]; mm: Expr }[] = [];
+      for (;;) {
+        const t = this.peek();
+        const side = KEEP_WORDS.sides.find((s) => t.type === "ident" && t.value === s);
+        if (!side) break;
+        if (sides.some((x) => x.side === side)) this.fail(`\`keep site setback\` names \`${side}\` twice`, t);
+        this.next();
+        sides.push({ side, mm: parseExprPratt(this.ctx) });
+      }
+      if (sides.length === 0) {
+        this.fail(
+          `\`keep site setback\` takes ${KEEP_WORDS.sides.join(", ")} (at least one), each with a distance in mm (found ${describe(this.peek())})`,
+          this.peek(),
+          { near: KEEP_WORDS.sides },
+        );
+      }
+      return { form: "site-setback", sides };
+    }
+    if (this.isKeyword(forms["site-coverage"][1])) {
+      this.next();
+      this.eatKeyword(KEEP_WORDS.limit);
+      let max: Expr;
+      if (this.isType("lparen")) {
+        this.next();
+        max = parseExprPratt(this.ctx);
+        this.eat("rparen");
+      } else {
+        const t = this.peek();
+        if (t.type !== "number" && t.type !== "ident") {
+          this.fail(`\`keep site coverage max\` takes a percentage such as \`40%\` (found ${describe(t)})`, t);
+        }
+        this.next();
+        max =
+          t.type === "number"
+            ? { t: "num", value: t.num! }
+            : { t: "ref", name: t.value, span: { start: t.start, end: t.end } };
+      }
+      const p = this.peek();
+      if (p.type !== "percent") {
+        this.fail(
+          `\`keep site coverage max\` takes a percentage: write \`%\` after the number (found ${describe(p)})`,
+          p,
+        );
+      }
+      this.next();
+      return { form: "site-coverage", max };
+    }
+    if (this.isKeyword(forms["site-far"][1])) {
+      this.next();
+      this.eatKeyword(KEEP_WORDS.limit);
+      return { form: "site-far", max: parseExprPratt(this.ctx) };
+    }
+    this.fail(`\`keep site\` takes ${measures.join(", ")} (found ${describe(m)})`, m, { near: measures });
   }
 
   /** Whether the next token can be one more target of a keep's list (see {@link parseKeep}). */

@@ -532,5 +532,15 @@ export function keepFormText(s: KeepNode): string {
         .join(" ")}`;
     case "fixed":
       return `fixed ${keepRefText(s.datum)} at ${exprStr(s.mm)}`;
+    case "site-setback":
+      return `site setback ${s.sides.map((x) => `${x.side} ${exprStr(x.mm)}`).join(" ")}`;
+    case "site-coverage": {
+      // The percentage is one number, one name or a parenthesised expression, so `%` is never read
+      // as the remainder operator.
+      const t = exprStr(s.max);
+      return `site coverage max ${/^[\w.]+$/.test(t) ? t : `(${t})`}%`;
+    }
+    case "site-far":
+      return `site far max ${exprStr(s.max)}`;
   }
 }

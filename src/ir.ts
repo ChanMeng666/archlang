@@ -86,7 +86,17 @@ import { sheetText } from "./sheet-text.js";
 import { effectiveVertices, polygonSelfIntersects } from "./geometry/polygon.js";
 import { BUILTIN_NAMES, registerBuiltins } from "./builtins.js";
 import { idSpanOf } from "./id-spans.js";
-import { evaluateKeeps, evaluateStacked, expandKeep, type KeepSink, type StackedStorey, violationOf } from "./keep.js";
+import {
+  evaluateKeeps,
+  evaluateStacked,
+  expandKeep,
+  isSiteKeep,
+  type KeepResult,
+  type KeepSink,
+  type StackedStorey,
+  violationOf,
+} from "./keep.js";
+import { evaluateSiteKeeps } from "./keep-site.js";
 import type { KeepNode } from "./ast.js";
 import { keepFormText } from "./statement-print.js";
 import type {
@@ -807,12 +817,22 @@ function resolveLevelsImpl(
       ir: l.ir,
       authored: keepStateOfIr.get(l.ir)?.authored ?? (() => false),
     }));
-    const run = withStepMeter(steps, () =>
-      evaluateStacked(records, storeys, (d) => {
+    const run = withStepMeter(steps, () => {
+      const report = (d: Diagnostic): void => {
         chargeSteps(DIAGNOSTIC_STEPS);
         planKeeps.push(d);
-      }),
-    );
+      };
+      const stacked = evaluateStacked(records, storeys, report);
+      // The keeps that read the lot (ADR 0037), on the same counter; the results in source order.
+      if (!records.some((r) => isSiteKeep(r.node))) return stacked;
+      const site = evaluateSiteKeeps(
+        records,
+        levels,
+        { ...(ast.site ? { street: ast.site.street } : {}), north: ast.north },
+        report,
+      );
+      return inSourceOrder(records, [...stacked, ...site]);
+    });
     if ("value" in run) {
       for (const r of run.value) if (r.grade === "hard" && !r.holds) planKeeps.push(violationOf(r));
       stackedResultsOfIr.set(levels[0]!.ir, run.value);
@@ -955,6 +975,12 @@ function keepsBeforeOf(k: KeepState | undefined): Pick<ResolveExtras, "keepsBefo
   return { keepsBefore: k.count, ...(k.limited ? { keepsLimited: true } : {}) };
 }
 
+/** Keep results in the order their records were written. */
+function inSourceOrder(records: readonly { node: unknown }[], results: KeepResult[]): KeepResult[] {
+  const at = new Map<unknown, number>(records.map((r, i) => [r.node, i]));
+  return results.sort((a, b) => at.get(a.node)! - at.get(b.node)!);
+}
+
 /**
  * The root keeps of a multi-storey plan (R12): a `stacked` keep is the plan's, measured after the
  * last storey; any other form there is refused once, with no level (`E_KEEP_PLACEMENT`), and so is
@@ -976,7 +1002,8 @@ function rootKeepsOf(ast: PlanNode, storeys: number, out: Diagnostic[]): { stack
         hints: [hint],
       });
     };
-    if (s.form !== "stacked") {
+    if (isSiteKeep(s)) stacked.push(s);
+    else if (s.form !== "stacked") {
       refuse(
         "A keep at the root of a multi-storey plan measures no storey: it sits inside the level it measures",
         `move \`keep ${keepFormText(s)}\` into the \`level\` block whose plan it reads`,
@@ -2788,13 +2815,29 @@ function resolveBody(
         diagnostics.push(d);
       },
     });
-    for (const r of results) {
+    // A single-storey plan's keeps that read the lot (ADR 0037): the plan's, measured here, after
+    // its one storey. In a `level` block they were refused at expansion, so none reaches this.
+    const all = keepSink.list.some((r) => isSiteKeep(r.node))
+      ? inSourceOrder(keepSink.list, [
+          ...results,
+          ...evaluateSiteKeeps(
+            keepSink.list,
+            [{ ir }],
+            { ...(ast.site ? { street: ast.site.street } : {}), north },
+            (d) => {
+              chargeSteps(DIAGNOSTIC_STEPS);
+              diagnostics.push(d);
+            },
+          ),
+        ])
+      : results;
+    for (const r of all) {
       if (r.grade === "hard" && !r.holds) {
         chargeSteps(DIAGNOSTIC_STEPS);
         diagnostics.push(violationOf(r));
       }
     }
-    keepState.results = results;
+    keepState.results = all;
   }
   if (keepSink.count > 0 || keepState.authored || keepState.stacked) keepStateOfIr.set(ir, keepState);
   return { ir, diagnostics };

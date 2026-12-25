@@ -303,6 +303,11 @@ function keepRules(): [string, string][] {
     "on-axis": `( number | ident ) rws keep-ref`,
     stacked: `keep-ref rws ${KEEP_WORDS.levels.map(lit).join(" rws ")} ws expr ( ws expr )+`,
     fixed: `keep-ref rws "at" ws expr`,
+    // ADR 0037: one to three sides, each once (the parser refuses a repeat); a percentage is a
+    // number, a name or a parenthesised expression, then `%`.
+    "site-setback": `keep-side ws expr ( rws keep-side ws expr ){0,2}`,
+    "site-coverage": `${lit(KEEP_WORDS.limit)} rws ( number | ident | "(" ws expr ws ")" ) ws "%"`,
+    "site-far": `${lit(KEEP_WORDS.limit)} ws expr`,
   };
   const forms = Object.entries(KEEP_WORDS.forms);
   const missing = forms.filter(([k]) => tails[k] === undefined).map(([k]) => k);
@@ -313,6 +318,7 @@ function keepRules(): [string, string][] {
     ["keep-form", forms.map(([k]) => name(k)).join(" | ")],
     ...forms.map(([k, words]): [string, string] => [name(k), `${words.map(lit).join(" rws ")} rws ${tails[k]}`]),
     ["keep-ref", `"axis" rws ( number | ident ) | ref ( rws "segment" rws number )?`],
+    ["keep-side", litAlt(KEEP_WORDS.sides)],
     ["keep-grade", litAlt(KEEP_GRADES)],
   ];
 }

@@ -57,6 +57,9 @@ import { maxOf, minOf } from "./many.js";
 
 /** Most keeps one plan may declare: 12 × the 80 that would pin every edge of the largest example. */
 export const MAX_KEEPS = 1_000;
+/** The largest floor area ratio a `keep site far` may declare: above any building's, and small
+ *  enough that the ratio's 0.000001 lattice stays exact. */
+export const MAX_SITE_FAR = 1_000;
 /** Most targets, or levels, one keep may name. */
 export const MAX_KEEP_TARGETS = 64;
 
@@ -95,6 +98,9 @@ export const mmNumber = (h: number): number => Number(fmtHalfLattice(h));
 /** A keep as expansion left it: its node and its evaluated values. */
 export interface KeepRecord {
   node: KeepNode;
+  /** The evaluated numbers of a keep that reads the lot: each setback in mm, in the order written,
+   *  or the one limit (`coverage` as a fraction of 1, `far` as written). */
+  site?: { sides?: { side: "front" | "side" | "rear"; mm: number }[]; max?: number };
   /** The evaluated `<mm>` (`offset`, `min clear`, `fixed`). */
   mm?: number;
   /** The evaluated levels (`stacked`). */
@@ -138,8 +144,20 @@ function refsOf(n: KeepNode): KeepRef[] {
       return [n.target];
     case "fixed":
       return [n.datum];
+    case "site-setback":
+    case "site-coverage":
+    case "site-far":
+      // The lot is the plan's one `site`, not a target the keep names.
+      return [];
   }
 }
+
+/** Whether a keep reads the lot (ADR 0037): measured once for the plan, after its last storey. */
+export const isSiteKeep = (n: KeepNode): boolean =>
+  n.form === "site-setback" || n.form === "site-coverage" || n.form === "site-far";
+
+/** A keep's grade: as written, else `hard`, or `advisory` for one that reads the lot (ADR 0037). */
+export const keepGradeOf = (n: KeepNode): KeepGrade => n.grade ?? (isSiteKeep(n) ? "advisory" : "hard");
 
 /** The refs a keep names, in the order it names them (read by `impact` and the static facts). */
 export const keepRefsOf = (n: KeepNode): KeepRef[] => refsOf(n);
@@ -196,6 +214,14 @@ export function expandKeep(
       "A keep inside a component would be checked once per instance in its own frame; write it in the plan",
       () =>
         `\`${text()}\` sits in a component body (a \`place\`d or called component, or an imported file); move it to the plan or storey that places the component`,
+    );
+    return;
+  }
+  if (isSiteKeep(node) && place === "storey") {
+    refuse(
+      { code: "E_KEEP_PLACEMENT" },
+      "A site keep reads the whole lot and every storey on it, so it sits outside every level",
+      () => `move \`${text()}\` out of the \`level\` block, to the plan's root`,
     );
     return;
   }
@@ -265,6 +291,39 @@ export function expandKeep(
       return;
     }
     rec.mm = mm;
+  }
+  if (node.form === "site-setback") {
+    const sides: { side: "front" | "side" | "rear"; mm: number }[] = [];
+    for (const x of node.sides) {
+      const mm = evalNum(x.mm);
+      if (mm === undefined) return;
+      if (!(mm >= 0 && mm <= MODEL_RANGE_MM)) {
+        refuse(
+          { code: "E_KEEP_VALUE" },
+          `A setback is a distance in mm from 0 to ${fmt3(MODEL_RANGE_MM)} (2^25 mm)`,
+          () => `\`${text()}\` evaluates its \`${x.side}\` setback to ${fmt3(mm)}`,
+        );
+        return;
+      }
+      sides.push({ side: x.side, mm });
+    }
+    rec.site = { sides };
+  }
+  if (node.form === "site-coverage" || node.form === "site-far") {
+    const v = evalNum(node.max);
+    if (v === undefined) return;
+    const coverage = node.form === "site-coverage";
+    if (!(v > 0 && v <= (coverage ? 100 : MAX_SITE_FAR))) {
+      refuse(
+        { code: "E_KEEP_VALUE" },
+        coverage
+          ? "A site coverage is a percentage above 0 and at most 100"
+          : `A floor area ratio is a number above 0 and at most ${fmt3(MAX_SITE_FAR)}`,
+        () => `\`${text()}\` evaluates its limit to ${fmt3(v)}`,
+      );
+      return;
+    }
+    rec.site = { max: coverage ? v / 100 : v };
   }
   if (node.form === "stacked") {
     const levels: number[] = [];
@@ -337,7 +396,8 @@ export interface KeepResult {
   /** The targets as written. */
   targets: string[];
   holds: boolean;
-  /** The reported residual, half-lattice units. */
+  /** The reported residual, half-lattice units; for a ratio (`site coverage`, `site far`) a count
+   *  of 0.000001, `limit − measured`. */
   h: number;
   at?: KeepAt;
   /** `min clear`: the measured clear span, half-lattice units. */
@@ -348,6 +408,17 @@ export interface KeepResult {
   skippedWalls?: number;
   /** `min clear`: why they were not read, when any were. */
   skipped?: KeepSkipped;
+  /** A keep that reads the lot (ADR 0037), when it could not be checked in full: why, in fixed
+   *  words. Such a keep never `holds`; it is broken only when what was measured already says so. */
+  unknown?: string[];
+  /** `site`: the storeys left out of the measure, and why (`GrossAreaReason`). */
+  omitted?: { level?: number; reason: string }[];
+  /** `site setback`: each side written, its declared and least measured distance and its residual
+   *  (`+` is margin), half-lattice units; `measuredH` absent when no lot edge is on that side. */
+  sides?: { side: "front" | "side" | "rear"; requiredH: number; measuredH?: number; h?: number; edges: number }[];
+  /** `site coverage` and `site far`: the measured ratio, the declared one and `limit − measured`
+   *  (`+` is margin), each a count of 0.000001. `measured` absent when nothing could be measured. */
+  ratio?: { measured?: number; limit: number; residual?: number };
   /** When broken: the id-free message and its hints (the `W_KEEP_VIOLATED` text for any grade). */
   message?: string;
   hints?: string[];
@@ -375,7 +446,13 @@ const FORM_WORDS: Record<KeepNode["form"], string> = {
   "on-axis": "on axis",
   stacked: "stacked",
   fixed: "fixed",
+  "site-setback": "site setback",
+  "site-coverage": "site coverage",
+  "site-far": "site far",
 };
+
+/** The form word of a keep as `describe()` prints it. */
+export const keepFormWord = (n: KeepNode): string => FORM_WORDS[n.form];
 
 /** The `W_KEEP_VIOLATED` diagnostic of a broken hard keep. */
 export function violationOf(r: KeepResult): Diagnostic {
@@ -1028,7 +1105,7 @@ export function evaluateKeeps(records: readonly KeepRecord[], ctx: KeepStoreyCtx
       node,
       keep: text,
       form: FORM_WORDS[node.form],
-      grade: node.grade ?? "hard",
+      grade: keepGradeOf(node),
       ...(ctx.level !== undefined ? { level: ctx.level } : {}),
       targets: refsOf(node).map(keepRefText),
     };
@@ -1053,6 +1130,11 @@ export function evaluateKeeps(records: readonly KeepRecord[], ctx: KeepStoreyCtx
         break;
       case "stacked":
         // Never reaches a storey: refused at expansion everywhere but the root.
+        continue;
+      case "site-setback":
+      case "site-coverage":
+      case "site-far":
+        // The plan's, measured after its last storey (`evaluateSiteKeeps`, `src/keep-site.ts`).
         continue;
     }
     if (isRefusal(r)) {
@@ -1922,7 +2004,7 @@ export function evaluateStacked(
       node,
       keep: text,
       form: FORM_WORDS.stacked,
-      grade: node.grade ?? "hard",
+      grade: keepGradeOf(node),
       targets: [keepRefText(target)],
       holds,
       h: worst.h,
@@ -1955,12 +2037,62 @@ export interface KeepSummary {
   level?: number;
   targets: string[];
   holds: boolean;
+  /** 0 on a `site coverage` or `site far` row, whose residual is a ratio and no length: such a row
+   *  says `unit: "ratio"` and carries it as `residual`. */
   residual_mm: number;
   at?: KeepAt;
   measured_mm?: number;
   residuals?: { target: string; level?: number; edge?: KeepAt["edge"]; residual_mm: number }[];
   skipped_walls?: number;
   skipped?: KeepSkipped;
+  /** `site` rows (ADR 0037): see {@link siteRowOf}. */
+  unit?: "ratio";
+  unknown?: string[];
+  omitted?: { level?: number; reason: string }[];
+  sides?: { side: string; required_mm: number; measured_mm?: number; residual_mm?: number; edges: number }[];
+  measured?: number;
+  limit?: number;
+  residual?: number;
+}
+
+/** A result's residual as a JSON number: mm, or for a ratio (`site coverage`, `site far`) the
+ *  ratio's own `limit − measured`. */
+export const keepResidualNumber = (r: KeepResult): number => (r.ratio ? ratioNumber(r.h) : mmNumber(r.h));
+
+/** A count of 0.000001 as the JSON number of its exact decimal. */
+export const ratioNumber = (q: number): number => Number((q / 1e6).toFixed(6));
+
+/**
+ * What a row of a keep that reads the lot adds (ADR 0037): `unknown` (why it could not be checked in
+ * full), `omitted` (the storeys left out), a setback's `sides`, and for a ratio `measured`, `limit`
+ * and `residual` (`limit − measured`; coverage as a fraction of 1) with `unit: "ratio"`, its `residual_mm` being 0.
+ */
+function siteRowOf(
+  r: KeepResult,
+): Pick<KeepSummary, "unit" | "unknown" | "omitted" | "sides" | "measured" | "limit" | "residual"> {
+  return {
+    ...(r.ratio ? { unit: "ratio" as const } : {}),
+    ...(r.unknown ? { unknown: r.unknown } : {}),
+    ...(r.omitted ? { omitted: r.omitted } : {}),
+    ...(r.sides
+      ? {
+          sides: r.sides.map((s) => ({
+            side: s.side,
+            required_mm: mmNumber(s.requiredH),
+            ...(s.measuredH !== undefined ? { measured_mm: mmNumber(s.measuredH) } : {}),
+            ...(s.h !== undefined ? { residual_mm: mmNumber(s.h) } : {}),
+            edges: s.edges,
+          })),
+        }
+      : {}),
+    ...(r.ratio
+      ? {
+          ...(r.ratio.measured !== undefined ? { measured: ratioNumber(r.ratio.measured) } : {}),
+          limit: ratioNumber(r.ratio.limit),
+          ...(r.ratio.residual !== undefined ? { residual: ratioNumber(r.ratio.residual) } : {}),
+        }
+      : {}),
+  };
 }
 
 /** A result as `describe()` lists it. */
@@ -1972,9 +2104,10 @@ export function keepSummary(r: KeepResult): KeepSummary {
     ...(r.level !== undefined ? { level: r.level } : {}),
     targets: r.targets,
     holds: r.holds,
-    residual_mm: mmNumber(r.h),
+    residual_mm: r.ratio ? 0 : mmNumber(r.h),
     ...(r.at ? { at: r.at } : {}),
     ...(r.measuredH !== undefined ? { measured_mm: mmNumber(r.measuredH) } : {}),
+    ...siteRowOf(r),
     ...(r.residuals
       ? {
           residuals: r.residuals.map((x) => ({
@@ -1991,7 +2124,8 @@ export function keepSummary(r: KeepResult): KeepSummary {
 }
 
 /** One `validate --json` `keeps` row (PS4.3 design §3.3). */
-export interface KeepValidateRow {
+export interface KeepValidateRow
+  extends Pick<KeepSummary, "unit" | "unknown" | "omitted" | "sides" | "measured" | "limit" | "residual"> {
   keep: string;
   grade: KeepGrade;
   level?: number;
@@ -2010,9 +2144,10 @@ export function keepValidateRow(r: KeepResult): KeepValidateRow {
     grade: r.grade,
     ...(r.level !== undefined ? { level: r.level } : {}),
     holds: r.holds,
-    residual_mm: mmNumber(r.h),
+    residual_mm: r.ratio ? 0 : mmNumber(r.h),
     ...(r.at ? { at: r.at } : {}),
     ...(r.measuredH !== undefined ? { measured_mm: mmNumber(r.measuredH) } : {}),
+    ...siteRowOf(r),
     ...(span ? { span: [span.start, span.end] as [number, number] } : {}),
   };
 }

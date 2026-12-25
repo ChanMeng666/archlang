@@ -571,7 +571,9 @@ function keepTexts(k: KeepNode): string[] {
             ? [k.wall]
             : k.form === "stacked"
               ? [k.target]
-              : [k.datum];
+              : k.form === "fixed"
+                ? [k.datum]
+                : [];
   return refs
     .flatMap((r) => (r.t === "room" ? [`${r.room}.${r.word}`, r.room] : r.t === "el" ? [r.id] : []))
     .filter((t) => t.length > 1);

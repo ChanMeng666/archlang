@@ -424,6 +424,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `intent-feasibility.ts` | Infeasibility of a brief's stated numbers: the arithmetic that makes "this brief is impossible" checkable, before any plan exists. | none |
 | `intent.ts` | The intent channel — author-time checking of a brief's INTENT against a plan. | charges the step meter |
 | `ir.ts` | Intermediate representation + `resolve(ast)`. | charges the step meter |
+| `keep-site.ts` | The keeps that read the lot (ADR 0037; RM-D5, RM9.9): `keep site setback`, `keep site coverage` and `keep site far`. Each compares a number its author wrote with a fact of the lot and the buildings on it (`src/analyze/site-metrics.ts`)… | charges the step meter |
 | `keep.ts` | `keep`: declared invariants, checked by `compile()` and never solved (ADR 0033; plan-soundness PS4.3). | charges the step meter |
 | `label-fit.ts` | A room's label that does not fit shrinks: a **post-pass over the lowered Scene**, after `wrapLabels` and `relocateLabels` (`src/label-placement.ts`) have done what they can at the drawing's label size (#367). | none |
 | `label-placement.ts` | Obstacle-aware relocation of room labels — a **post-pass over the lowered Scene**. | none |
@@ -536,6 +537,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `room-union.ts` | Measure the floor covered by room outlines once, with an optional deduction for standing walls. A horizontal sweep integrates straight and circular edges. The step meter charges boundaries, intersections and strip sorts before the work. | none |
 | `rooms.ts` | Room geometry leaves of the analysis layer: a room's box and ring, its area, the point-in-room and edge-touch tests, and the room-use predicates. | none |
 | `shaft-walk.ts` | Where a storey a shaft reaches is walked from: the access graph with the arriving runs, and not its balcony doors, as the way in. Apart from `circulation.ts` (card RM9.500), whose facts no drawing reads: the circulation overlay, which… | none |
+| `site-metrics.ts` | **Site metrics**: the facts a lot and the buildings on it give, read from their real shapes (RM-D5, RM1.2b item 3, RM9.9; the fact module the drawing-set indicators are to share). | none |
 | `stair-headroom.ts` | A stair that arrives under the roof of a storey below (card RM9.298): the clear height over it on the storey where it arrives, read off the carried roof `describe --facts headroom` reads (`./carried-roof.ts`), so its lines are that… | charges the step meter |
 | `stamp-areas.ts` | A drawing without a room schedule measures its stamps under one building-wide count. Storey readers share the remaining count and save their answers for sheet fit and drawing. | none |
 | `statement-reads.ts` | What one statement's resolution reads: names, ids and axis labels. The resolver's AF3 sweep ({@link statementReadIds}) and `describe --facts depends` (`depends.ts`, whose header says what each id is) read it here. Apart from the fact… | none |

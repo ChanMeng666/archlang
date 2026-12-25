@@ -1542,10 +1542,13 @@ export type KeepRef =
   | { t: "axis"; label: string; span: Span }
   | { t: "el"; id: string; segment?: number; span: Span };
 
-/** The grade of a `keep` (the IFC `IfcConstraintEnum` ladder); `hard` is the default. */
+/** The grade of a `keep` (the IFC `IfcConstraintEnum` ladder); `hard` is the default, and
+ *  `advisory` for the forms that read the lot (ADR 0037; `keepGradeOf`, `src/keep.ts`). */
 export type KeepGrade = "hard" | "soft" | "advisory";
 
-/** The seven forms of a `keep`, by their measure. */
+/** The forms of a `keep`, by their measure: the seven of ADR 0033, and the three that read the lot
+ *  (ADR 0037): the author's own setbacks, site coverage (`max`, the percentage as written) and
+ *  floor area ratio. */
 export type KeepForm =
   | { form: "align"; refs: KeepRef[] }
   | { form: "equal"; measure: "width" | "depth"; refs: KeepRef[] }
@@ -1553,7 +1556,10 @@ export type KeepForm =
   | { form: "min-clear"; room: KeepRef; mm: Expr }
   | { form: "on-axis"; axis: KeepRef; wall: KeepRef }
   | { form: "stacked"; target: KeepRef; levels: Expr[] }
-  | { form: "fixed"; datum: KeepRef; mm: Expr };
+  | { form: "fixed"; datum: KeepRef; mm: Expr }
+  | { form: "site-setback"; sides: { side: "front" | "side" | "rear"; mm: Expr }[] }
+  | { form: "site-coverage"; max: Expr }
+  | { form: "site-far"; max: Expr };
 
 /**
  * `keep <form> [hard|soft|advisory]` — a declared invariant `compile()` checks and never solves

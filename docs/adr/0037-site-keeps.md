@@ -1,0 +1,112 @@
+# 37. Site keeps: the author's own setbacks, coverage and floor area ratio
+
+- **Status:** Accepted 2026-12-25 with the change that builds them (owner ruling, 2026-11: the
+  author's own site numbers go through `keep`).
+- **Date:** 2026-12
+- **Relates to:** [ADR 0033](0033-keep-invariants.md) (`keep`: checked, never solved; grades;
+  refusals; the byte-identity laws), [ADR 0022](0022-exact-decisions-and-bounded-input.md) (exact
+  decisions, counted budgets), [ADR 0005](0005-no-invisible-architect.md) (refuse, never choose),
+  [ADR 0027](0027-net-internal-area.md) (an area that cannot be read is left out and named).
+- **Scope:** three more forms of `keep` and the fact module they read
+  (`src/analyze/site-metrics.ts`, `src/keep-site.ts`). No new diagnostic code, no new field of
+  `site`, no new top-level form. ADR 0033 is not amended: where this record differs from it (the
+  default grade, where the forms sit, a ratio residual), it says so and applies to these three
+  forms only.
+
+## Context
+
+A lot has numbers its owner must hold a design to: how far the building stands from each boundary,
+how much of the ground it covers, how much floor it carries for the ground it has. They come from
+outside the drawing, and they differ from one street to the next. ArchLang had nowhere to write
+them, and the drawing-set plan's derived indicators report figures without judging them.
+
+A `keep` is already the statement for a number the author declares and the compiler checks without
+solving. The owner ruled that these numbers go there, under the existing `W_KEEP_VIOLATED`.
+
+## Decision
+
+1. **Three forms, each a number the author writes.**
+
+   ```arch static
+   keep site setback front|side|rear <mm> …   # each side at most once, at least one
+   keep site coverage max <n>%
+   keep site far max <n>
+   ```
+
+   They read the plan's one `site`: no target is named. Nothing here names a jurisdiction, a zone
+   or a limit, no number is proposed, and no message says a plan meets anything.
+
+2. **The default grade is `advisory`.** The author's number is a note about rules the compiler
+   cannot see, so by default it is reported and gates nothing. Written `soft` or `hard` it has that
+   grade's consequences as ADR 0033 decision 3 gives them; a broken `hard` one is
+   `W_KEEP_VIOLATED`. Every other form keeps `hard` as its default.
+
+3. **They are the plan's, measured once after the last storey.** A site keep stands at the plan's
+   root, on a single-storey plan and on a plan of `level` blocks alike; inside a `level` or a
+   component it is `E_KEEP_PLACEMENT`. With no `site { boundary … }` there is no lot:
+   `E_KEEP_TARGET`. A number outside its domain is `E_KEEP_VALUE` (a setback below 0, a coverage
+   outside (0, 100], a ratio outside (0, 1000]).
+
+4. **Measured on the real shapes.** The buildings are, per storey, the standing exterior walls that
+   close, joined as the drawing joins them and read at their outer faces
+   (`buildingOutlines`, `src/analyze/gross-area.ts`), arcs kept as arcs, courts taken out.
+   - *Lot sides.* An edge of the lot ring is `front` when its outward normal is within 45° of the
+     street's page direction (`site { street … }` turned by `north`, a bearing snapped to a quarter
+     as every facing is), `rear` within 45° of the opposite, `side` otherwise, and on no side at
+     exactly 45°. The test is two exact products and a comparison.
+   - *Setback.* For each side written, the least distance between any storey's outline and any lot
+     edge on that side, in closed form for a line and for an arc, less the declared distance; the
+     difference goes on the 0.001 mm lattice once.
+   - *Coverage.* The area of the union of the storeys' footprints, by Green's theorem over the
+     union's boundary, over the lot's shoelace area. Storeys with one outline are one region.
+   - *Floor area ratio.* The sum of each storey's area inside its outline over the lot's area.
+     Every `level` written counts.
+
+   A ratio goes on a lattice of 0.000001 once and is compared in whole counts. Its residual is
+   `limit − measured`, a ratio and no length: the row carries `measured`, `limit` and `residual`
+   under `unit: "ratio"`, its `residual_mm` is 0, and `impact` marks its residuals the same way. In every form `+` is margin.
+
+5. **Unknown is said, never guessed.** With no `street`, a lot edge on no side, no lot edge on a
+   side written, a storey whose exterior walls do not close, no building at all, or work past a
+   cap, the keep does not hold and lists why (`unknown`, and `omitted` for the storeys left out).
+   It is reported broken only when what was measured already breaks it: a storey left out can only
+   add cover and floor and can only stand nearer. A `hard` keep that could not be checked is
+   reported under `W_KEEP_VIOLATED` with a message that says so, because the source does not show
+   what it declares.
+
+6. **Bounded and charged.** Expansion charges one step. The measure charges before it runs: each
+   storey's outline once (the pairs of its exterior segments, and the outline's nesting pass), a
+   setback's lot edges × outline edges, a coverage's two union passes. A storey of more than 500
+   exterior segments, or a pass of more than 400,000 tests, is not read and the keep is unknown
+   (`too-much-work`), so an advisory statement cannot spend the plan's step budget.
+
+7. **The byte-identity laws.** Weak: every plan of `examples/` and `test/keep-corpus/`, none of
+   which writes a site keep, has the SVG, `describe()`, `lint()` and `compile().diagnostics` of
+   every storey it had before, pinned by SHA-256 against the tree this change starts from
+   (`test/keep-site-byte-identity.test.ts`). Strong: a plan with site keeps draws, lints and
+   describes as the same source with the keeps blanked, once `keeps` and the `W_KEEP_VIOLATED` rows
+   are removed (`test/keep-site.test.ts`).
+
+## Consequences
+
+- A brief's site numbers can be written beside the plan and re-checked on every edit, in the same
+  place and with the same grades as every other declared invariant.
+- The fact module is shared: the drawing-set indicators are to read the same lot area, outer
+  footprint and gross outer floor area, and report them without judging.
+- The static facts (`describe --facts depends`) list a site keep with `constrains_unknown`: it
+  reads every exterior wall and the lot line, and that dependency is not traced.
+- A corner lot has one `street`, so its second frontage reads as a side; a floor below ground
+  counts in the ratio like any other storey. An author who needs otherwise writes the numbers that
+  hold for the reading given here.
+- Plan JSON drops these keeps as it drops every keep.
+
+## Alternatives considered
+
+- **Fields on `site`** (`site { setback … far … }`): refused by the owner's ruling. A field would be data with no
+  check, or a check with no grade and its own diagnostic family.
+- **A rule profile per jurisdiction:** the numbers are per lot, not per country, and a profile
+  would claim a reading of regulations nobody here has read.
+- **`hard` by default, as other keeps:** a plan that copies a planning note would start to fail
+  `--strict` on a number the compiler has no authority over. The author opts in with one word.
+- **Bounding boxes for speed:** refused by the hard rule that a derived position comes from the
+  shape. The closed forms are cheap, and the caps bound the rest.
