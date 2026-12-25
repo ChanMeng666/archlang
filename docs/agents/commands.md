@@ -38,6 +38,7 @@ index of what the names and headers don't say.
   `.github/workflows/train.yml`; `npm run train` where GraphQL works): § Merging a PR. The focus `sync:main` prints says where to look first, never that the review can be skipped.
 - `e2e:playground` / `e2e:docs` run Playwright against the BUILT site. `E2E_BASE_URL=<origin>` drops
   the preview server and drives that origin instead (nightly uses it with `--grep @prod`).
+  `e2e:mcp-viewer` runs the hosted MCP viewer from the built Worker (`mcp-worker:build` first), with no server.
 - `eval:ci` is the offline authorability gate: it compares each golden with `eval/judge-fixture.json`
   and exits 1 only on a regression against it, never requiring every golden to pass (`fixtureVerdict`,
   `eval/run.ts`). `eval:fidelity` is a separate, judge-free corpus never compared with it. The paid,
