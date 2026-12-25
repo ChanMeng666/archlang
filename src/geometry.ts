@@ -116,19 +116,22 @@ export interface DimBuilding {
 }
 
 /** Does this dimension's drawn LINE (not its witness lines) read inside the building it annotates: its
- *  middle or a quarter point past the box's edges, and on a floor or in a wall? A line from one wing of a
- *  U-shaped house to the other has its middle in the court and its quarters on the two floors. */
+ *  middle, a quarter or an eighth point past the box's edges, and on a floor or in a wall? A line from one
+ *  wing of a U-shaped house to the other has its middle in the court and its ends on the two floors; the
+ *  eighths read wings narrower than a quarter of it. */
 export function dimReadsInside(dm: DimLike, { box, holds }: DimBuilding): boolean {
   const mid = dimLineMid(dm);
-  const quarter = mul(sub(dm.to, dm.from), 0.25);
-  return [mid, sub(mid, quarter), add(mid, quarter)].some(
-    (p) =>
-      p.x > box.minX + DIM_INSIDE_EPS &&
-      p.x < box.maxX - DIM_INSIDE_EPS &&
-      p.y > box.minY + DIM_INSIDE_EPS &&
-      p.y < box.maxY - DIM_INSIDE_EPS &&
-      holds(p),
-  );
+  const along = (t: number): Point => add(mid, mul(sub(dm.to, dm.from), t));
+  return [0, -0.25, 0.25, -0.375, 0.375]
+    .map(along)
+    .some(
+      (p) =>
+        p.x > box.minX + DIM_INSIDE_EPS &&
+        p.x < box.maxX - DIM_INSIDE_EPS &&
+        p.y > box.minY + DIM_INSIDE_EPS &&
+        p.y < box.maxY - DIM_INSIDE_EPS &&
+        holds(p),
+    );
 }
 
 /**

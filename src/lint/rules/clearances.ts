@@ -421,9 +421,10 @@ export const furnitureOverWindow: LintRule = {
  * when neither way works: a sofa longer than the wall beside the window has nowhere to go, and a
  * hint must not send it through the corner. The shorter way first; each is rounded up to where the
  * plan's `grid` keeps it ({@link slideMm}), stays on the piece's room's floor, passes the placement
- * check, keeps the piece's back on a wall when it is on one, and takes no hob's landing away
- * ({@link shortLanding}), so it trades this warning for none of theirs. The walk round the moved piece
- * is not measured.
+ * check, keeps the piece's back on a wall when it is on one, and leaves no hob short of
+ * the landing it has now ({@link shortLanding}). A hob that is short already is not measured again, so
+ * one whose `W_HOB_NO_LANDING` was held back by `W_HOB_FRIDGE_GAP` can slide clear of the tall unit and
+ * then get that warning. The walk round the moved piece is not measured.
  *
  * One search serves a rule's run on a storey: the pieces, the worktops and the hobs are indexed once,
  * and whether a hob is short as the plan stands is read once a hob. A slide then re-measures only the
@@ -516,15 +517,16 @@ const placedAt = (f: RFurniture): boolean => f._placement === undefined || f._pl
  * The least slide of `f`, at least `by` mm in direction `d`, that the plan's `grid` keeps, so that a
  * figure a hint gives is the one that is drawn: whole steps from where a piece written `at (x,y)` stands,
  * and up to the next grid line for one a wall or an anchor places, which may stand off the grid. Whole
- * millimetres with no grid.
+ * millimetres, rounded up: a piece at 2410.6 bound for 2700 is sent 290, never 289.
  */
 function slideMm(f: RFurniture, d: Point, by: number, grid: number): number {
   if (!(grid > 0)) return Math.ceil(by);
   const steps = (v: number): number => Math.ceil(v / grid - 1e-9) * grid;
-  if (placedAt(f)) return steps(by);
+  const whole = (v: number): number => Math.ceil(v - 1e-9);
+  if (placedAt(f)) return whole(steps(by));
   if (d.x !== 0 && d.y !== 0) return Math.ceil(by);
   const from = d.x !== 0 ? f.at.x * d.x : f.at.y * d.y;
-  return steps(from + by) - from;
+  return whole(steps(from + by) - from);
 }
 
 /** Where `f` is drawn once slid `by` mm in direction `d`: on an oblique wall `at (x,y)` snaps off the line. */

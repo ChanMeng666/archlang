@@ -509,9 +509,11 @@ export interface VerticalReach {
    */
   landed?: Map<number, ReadonlySet<string>>;
   /**
-   * With a room reach, per GROUNDED level: the rooms live shafts land in, which {@link arrivalRooms}
-   * leaves out. Its doors stay a way in; these are further ones (a cellar store reached by the stair
-   * down from the hall alone, beside a garage with its own door). Source order of first arrival.
+   * With a room reach, per GROUNDED level: the rooms live shafts land in that its own doors do not
+   * reach, which {@link arrivalRooms} leaves out (a cellar store reached by the stair down from the
+   * hall alone, beside a garage with its own door). A shaft lands on the storey it leaves from too, so
+   * a stair hall reached through a bedroom is no way in here. No entry for none. Source order of first
+   * arrival.
    */
   landedRooms?: Map<number, string[]>;
 }
@@ -754,7 +756,13 @@ function roomAwareReach(
     }
     if (!grew) break;
   }
-  const landedRooms = new Map([...seedRooms].filter(([level]) => grounded(level)));
+  const landedRooms = new Map<number, string[]>();
+  for (const [level, rooms] of seedRooms) {
+    if (!grounded(level)) continue;
+    const own = roomReach(level, { exterior: true, rooms: [] });
+    const beyond = rooms.filter((r) => !own.has(r));
+    if (beyond.length > 0) landedRooms.set(level, beyond);
+  }
   return { reachable, arrivalRooms, landed, landedRooms, active };
 }
 
