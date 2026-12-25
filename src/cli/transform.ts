@@ -45,7 +45,8 @@
  */
 
 import type { ComponentDef, PlanNode, Statement } from "../ast.js";
-import { statementBodies } from "../cursor-walk.js";
+import { exprChildren } from "../cursor.js";
+import { statementBodies, statementExprs } from "../cursor-walk.js";
 import { lex, type Token } from "../lexer.js";
 import { parse, resolvePlan } from "../index.js";
 import type { ResolvedElement } from "../ir/types.js";
@@ -622,6 +623,8 @@ interface Owner {
   box?: Box;
   /** For a void that lies exactly over a stair: the stair's first corner, which every point of it moves with. */
   follows?: [Signed, Signed];
+  /** For a `keep`: the names its values read. Its other words (`side`, a room's id) are no names, whatever a `let` is called. */
+  reads?: ReadonlySet<string>;
 }
 
 /** The names a block binds: a component's, a storey's, a loop's or a branch's own, over those of the block round it. */
@@ -648,6 +651,17 @@ interface Geometry {
   over: ReadonlyMap<number, { start: number; end: number }>;
   /** Where every statement that made an element starts, in order. */
   live: readonly number[];
+}
+
+/** The names a statement's expressions read. */
+function namesRead(s: Statement): Set<string> {
+  const names = new Set<string>();
+  const left = statementExprs(s);
+  for (let e = left.pop(); e; e = left.pop()) {
+    if (e.t === "ref") names.add(e.name);
+    left.push(...exprChildren(e));
+  }
+  return names;
 }
 
 const SETTING_OWNER: Owner = { kind: "plan" };
@@ -719,6 +733,7 @@ class Reader {
       const bodies = statementBodies(s);
       const owner: Owner = { kind: s.kind };
       if (scope) owner.scope = scope;
+      if (s.kind === "keep") owner.reads = namesRead(s);
       const start = s.span?.start ?? -1;
       const box = this.geometry.boxes.get(start);
       if (box) owner.box = box;
@@ -1048,7 +1063,7 @@ class Reader {
         const tok = this.tokens[t]!;
         if (!own(t)) continue;
         // A `keep` holds the plan to a number: a name it reads is that number, and stays.
-        if (owner.kind === "keep" && tok.type === "ident" && this.bound.has(tok.value))
+        if (tok.type === "ident" && owner.reads?.has(tok.value) && this.bound.has(tok.value))
           this.degrees.set(this.nameVar(tok.value), 0, `the \`keep\` on line ${tok.line}`, tok.line);
         if (tok.type === "number")
           this.keptNumbers.push({ token: tok, start: tok.start, end: tok.end, text: tok.value, v: -1 });

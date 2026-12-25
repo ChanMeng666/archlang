@@ -202,6 +202,11 @@ describe("arch transform --scale: which numbers scale", () => {
       "  room id=a at (0,0) size 4000x3000\n  keep fixed a.left at 0",
       "  room id=a at (0,0) size 2000x1500\n  keep fixed a.left at 0",
     ],
+    [
+      "keep: a clause word or a room's id is no read of a `let` of that name",
+      "  let side = 3000\n  let a = 4000\n  site { street south boundary (-9000,-9000) (9000,-9000) (9000,9000) (-9000,9000) }\n  room id=a at (0,0) size a x side\n  keep site setback side 10 advisory\n  keep fixed a.left at 0",
+      "  let side = 1500\n  let a = 2000\n  site { street south boundary (-4500,-4500) (4500,-4500) (4500,4500) (-4500,4500) }\n  room id=a at (0,0) size a x side\n  keep site setback side 10 advisory\n  keep fixed a.left at 0",
+    ],
     ["units: a literal keeps its unit", "  room at (0, 0) size 4m x 3.5m", "  room at (0, 0) size 2m x 1.75m"],
     ["negative coordinates", "  room at (-1000, -500) size 4000x3000", "  room at (-500, -250) size 2000x1500"],
     [
