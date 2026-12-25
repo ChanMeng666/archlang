@@ -560,7 +560,6 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | --- | --- | --- |
 | `d4-ops.ts` | The operations of the square's symmetry group that only lint and the symmetry fact use. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `d4.ts` | The dihedral group D4 — the eight symmetries of a square: four quarter-turns and four axis reflections — with ONE encoding and ONE normal form. | none |
-| `lexicographic.ts` | The lexicographic product of two ordered semirings, which `bestPaths` is proved over in the tests. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile solves over a product. | none |
 | `paths.ts` | One best-path engine over any selective semiring. | none |
 | `semiring.ts` | Semirings for path problems. | none |
 
@@ -705,7 +704,6 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `furniture.ts` | `furniture [id=] <category> [id=] at (x,y) size WxH [label "…"]` — outlined fill + label; the clauses after the placement come in any order (`src/clause-order.ts`). | charges the step meter |
 | `glyph-chirality.ts` | The handedness of a drawn fixture symbol, and what a mirrored `place` does to it. | none |
 | `glyph-lib.ts` | The drawing vocabulary every fixture glyph is built from. | none |
-| `glyph-poly.ts` | The faceted shape helpers of the fixture glyphs: closed polygons that approximate an ellipse and eased corners. The symbols draw true arcs now (`glyph-lib.ts`), and no glyph calls these; `test/glyph-lib.test.ts` holds the first. Apart… | none |
 | `glyphs-bath.ts` | Bathroom plan symbols: the WC, the basin, the shower tray, the tub, the bidet, the urinal and the mirror. | none |
 | `glyphs-bedroom.ts` | Bedroom plan symbols — the bed and what stands beside it. | none |
 | `glyphs-kitchen.ts` | Kitchen and utility plan symbols: the sink run, the worktop, the hob, the fridge, the built-in appliances and the overhead cabinet. | none |
@@ -801,7 +799,6 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
-| `lexical-rules.ts` | The lexical fragments the generated grammars are written from (`scripts/gen-grammars.ts`, `scripts/gen-gbnf.ts`). Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and the lexer reads none of them. | none |
 | `tokens.ts` | The single source of truth for ArchLang's lexical grammar. | none |
 
 ## `src/import/`
