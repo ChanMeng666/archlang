@@ -285,6 +285,25 @@ describe("what stands in the way of an opening (review of #2387)", () => {
     expect(ofLining(d).map((a) => a.rule)).toEqual(["section-roof-lining-line", "section-roof-window-reveal-default"]);
   });
 
+  it.each([
+    [200, 2460, 2660],
+    [3340, 5460, 3340],
+  ])("a floor from x %i, %i long, that ends flush with a window's side leaves that side", (from, long, at) => {
+    const window = "roof_window id=rw at (3000,1800) width 680 length 900";
+    const src = two("section A (-1000,1800)->(10000,1800) look north", "", window);
+    const d = draw(src.replace("at (200,1700) size 8600x3600", `at (${from},1700) size ${long}x3600`));
+    const top = 1250 + 2000 * T37 - 150;
+    const other = 6000 - at;
+    same(lining(d, -600, -200), [
+      [200, 2240, 2660, 2240],
+      [3340, 2240, 8800, 2240],
+      [other, 2240, other, top],
+      // The floor's edge, from 2350 to 2570, is the cut's own line there.
+      [at, 2240, at, 2350],
+      [at, 2570, at, top],
+    ]);
+  });
+
   it("a wall across the way bounds the opening and closes nothing", () => {
     const half = (1180 * COS) / 2;
     const wall = "wall id=p partition thickness 100 { (150,2100) (7850,2100) }";
@@ -332,6 +351,21 @@ describe("other roofs", () => {
       [2000, low, 2000, 2400],
       [6000, low, 6000, 2400],
     ]);
+  });
+
+  it("a dormer's side boards are not the roof's thickness; one with no lining is told of", () => {
+    const cut = roof("dormer-attic", "(-1000,600)->(10000,600)");
+    const low = cut.replace("pitch 5 ceiling 2400", "pitch 5 ceiling 2350");
+    const bare = cut.replace("pitch 5 ceiling 2400", "pitch 5");
+    expect(new Set([cut, low, bare]).size).toBe(3);
+    for (const src of [cut, low]) expect(ofLining(draw(src)).map((a) => a.rule)).toEqual(["section-roof-lining-line"]);
+    expect(ofLining(draw(bare)).map((a) => a.rule)).toEqual([
+      "section-roof-lining-line",
+      "section-roof-lining-dormer-open",
+    ]);
+    // Cut beside the dormer, the lining is whole.
+    const past = bare.replace("(-1000,600)->(10000,600) look north", "(1000,-1000)->(1000,8000) look east");
+    expect(ofLining(draw(past)).map((a) => a.rule)).toEqual(["section-roof-lining-line"]);
   });
 
   it("so is a wing's, where it stands above the main one", () => {
@@ -384,6 +418,13 @@ describe("the ledger", () => {
       draw(house(cut, WINDOW)).assumptions.find((a) => a.rule === "roof-window-frame-default")?.value;
     expect(frame("section A (3000,-2000)->(3000,8000) look east")).not.toHaveProperty("reveal");
     expect(frame("section A (6000,-2000)->(6000,8000) look east")).toHaveProperty("reveal", "not modelled");
+    // With a second window beyond the cut, the row says which reveals are drawn.
+    const second = `${WINDOW}\nroof_window id=far at (6000,4500) width 680 length 1180`;
+    const both = draw(house("section A (-1000,1500)->(9000,1500) look north", second)).assumptions;
+    expect(both.find((a) => a.rule === "roof-window-frame-default")?.value).toHaveProperty("reveal", {
+      drawn: ["L0/rw"],
+      others: "not modelled",
+    });
   });
 
   it("the lining of one storey leaves the row of another's, whose roof has the same id", () => {

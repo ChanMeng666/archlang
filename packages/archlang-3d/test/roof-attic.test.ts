@@ -9,6 +9,7 @@ import { roofJoints } from "../src/walls/roof-joints.js";
 import { MAX_SLAB_CUT_WORK, SlabCuts } from "../src/mesh/slab-cuts.js";
 import { checkShells, openEdges } from "../src/node.js";
 import { attic, house as storeyHouse, inset, orientations, strip, wing } from "./attic-plans.js";
+import { outlined, outlines } from "./outline-plans.js";
 import { area, facing, inside } from "./probe.js";
 
 function built(src: string) {
@@ -678,6 +679,49 @@ describe("rooms beside a roof over part of a storey (card RM9.471)", () => {
     },
     30_000,
   );
+
+  it.each([
+    ["the wall leans away from the room", 12_000],
+    ["the room's edge crosses the wall's face", 11_900],
+  ])("leaves no slot beside an oblique wall: %s (RM9.502)", (_, x) => {
+    const wall = `wall id=annex exterior thickness 200 { (8000,1000) (${x},1000) (${x + 180},5000) (8000,5000) }`;
+    const { mesh } = built(beside(`${wall}\nroom id=store at (8100,1100) size 3800x3800`));
+    if (x === 12_000) expect(over(mesh, 11_940, 4850)).toBe(true);
+    const parts = flatOf(mesh)?.shells ?? [];
+    for (let y = 913; y < 5090; y += 47)
+      for (let at = 11_513; at < x + 90 + (180 * (y - 1000)) / 4000; at += 23) {
+        const found = parts.filter((s) => inside(s, [at * 1000, 2_700_000, y * 1000])).length;
+        expect(found, `${at},${y}`).toBe(1);
+      }
+    expect(mesh.assumptions.filter((a) => /^roof-default-(cut|sliver)/.test(a.rule))).toEqual([]);
+  });
+
+  it("lays nothing in an open shaft between two rooms (RM9.502)", () => {
+    const rooms = "room id=a at (8250,1250) size 1650x3500 room id=b at (10002,1250) size 1748x3500";
+    const { mesh } = built(beside(`${OUTER}\n${rooms}`));
+    for (const y of [1175, 3000, 4825]) {
+      expect([9880, 9950, 10_020].map((x) => over(mesh, x, y))).toEqual([true, false, true]);
+    }
+  });
+
+  it("a roof over another room does not cut the slab beside this one (RM9.502)", () => {
+    const line = `roof polygon ${outlines.one}`;
+    const src = outlined((x, y) => [x, y], outlines.one, true)
+      .replace(line, "")
+      .replace("wall id=fw", `${line}\n      wall id=fw`)
+      .replace("room id=a polygon (0,500) (4000,500) (4000,5500) (0,5500)", "room id=a at (200,500) size 3800x5000")
+      // A third room, past the pitched roof: it is what has the slab laid room by room.
+      .replace(
+        "wall id=te ",
+        `room id=c at (8200,700) size 1000x800 label "C" uses storage
+        wall id=tc exterior thickness 200 { (8000,500) (9300,500) (9300,1600) (8000,1600) }
+        wall id=te `,
+      );
+    const slab = built(src).mesh.nodes.find((n) => n.key === "L3/roof:roof");
+    const at = (x: number): boolean => slab?.shells.some((s) => inside(s, [x * 1000, 6_875_000, 3_000_000])) ?? false;
+    // Room a, the gap between it and the outer wall, and room b under the pitched roof.
+    expect([1000, 150, 5000].map(at)).toEqual([true, true, false]);
+  });
 
   it("keeps the annexe roof when the room ends 5 mm into a full-length garden wall (RM9.499)", () => {
     const store = ANNEXE.replace("size 4000x4000", "size 4105x4000");

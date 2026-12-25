@@ -24,6 +24,8 @@ export interface Lined {
   slabFoot?: Um;
   /** The voids in that slab. */
   voids: Level["voids"];
+  /** The surfaces of the dormers that declare no lining, in a roof that does. */
+  bare: ReadonlyArray<{ roof: string; surface: Surface }>;
 }
 
 export interface CutLining {
@@ -35,6 +37,8 @@ export interface CutLining {
   barred: Set<string>;
   /** The roofs whose lining lies, in part, inside the thickness the roof is drawn at. */
   buried: Set<string>;
+  /** The roofs whose lining is cut together with a dormer that declares none: it ends free at the dormer's sides. */
+  loose: Set<string>;
 }
 
 const MM = 1000;
@@ -96,6 +100,12 @@ function crossed(ring: readonly { x: number; y: number }[], z: readonly number[]
   for (let i = 0; i + 1 < hits.length; i += 2) out.push([hits[i] as P, hits[i + 1] as P]);
   return out;
 }
+
+/** How far `p` is to the left of `s`, times its length: over it, where `s` runs to the right. No slope is divided by. */
+const leftOf =
+  ([a, b]: Piece): Half =>
+  (p) =>
+    (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
 
 const height = ([a, b]: Piece, u: number): number => a[1] + ((b[1] - a[1]) * (u - a[0])) / (b[0] - a[0]);
 
@@ -218,8 +228,9 @@ function cutsOf(bands: readonly Band[], pay: (n: number) => boolean) {
         ([u, z]) => u - side(z, c.u0, a0) + by,
         ([u, z]) => side(z, c.u1, a1) - u + by,
       ];
-      if (roof) push(filled, Number(roof[1]), grown(-LEAST_UM));
-      else
+      // A dormer's side boards are no part of the roof's thickness: its lining runs through them.
+      if (roof && !c.key.endsWith(":cheek")) push(filled, Number(roof[1]), grown(-LEAST_UM));
+      else if (!roof)
         solid.push({
           // What lies on a face is the cut's own line.
           halves: grown(NEAR_UM),
@@ -273,7 +284,14 @@ export function cutLining(
   drawn: ReadonlySet<string>,
   pay: (n: number) => boolean,
 ): CutLining | undefined {
-  const out: CutLining = { lines: [], roofs: new Set(), windows: new Set(), barred: new Set(), buried: new Set() };
+  const out: CutLining = {
+    lines: [],
+    roofs: new Set(),
+    windows: new Set(),
+    barred: new Set(),
+    buried: new Set(),
+    loose: new Set(),
+  };
   const cuts = cutsOf(bands, pay);
   if (!cuts) return undefined;
   const floors = cuts.solid.filter((o) => o.slab);
@@ -287,7 +305,7 @@ export function cutLining(
   const [ux, uy, dx, dy] = [x1[0], y1[0], x1[1] - depth, y1[1] - depth];
   const planAt = (u: number): Pt => [ux * u - dx * depth, uy * u - dy * depth];
 
-  for (const { level, linings, slabFoot, voids } of storeys) {
+  for (const { level, linings, slabFoot, voids, bare } of storeys) {
     const e = level.elevation;
     const floor: Array<{ roof: string; piece: Piece }> = [];
     for (const [roof, patches] of linings) {
@@ -297,6 +315,10 @@ export function cutLining(
     }
     if (floor.length === 0) continue;
     const lining = floor.map((f) => f.piece);
+    if (!spend(bare.reduce((n, d) => n + d.surface.ring.length, 0))) return undefined;
+    for (const { roof, surface } of bare)
+      if (linings.has(roof) && crossed(surface.ring, surface.z, toView, e).some(longEnough))
+        out.loose.add(`L${level.level}/${roof}`);
     /** What the lining is open in, each a convex shape, and the sides of those openings. */
     const open: Half[][] = [];
     const sides: Array<{ window?: string; piece: Piece }> = [];
@@ -364,10 +386,10 @@ export function cutLining(
         return t && f[1][0] > f[0][0] ? [{ f, t }] : [];
       });
       if (!spend(4 * (met.length + 4) * (inWay.length + 1))) return undefined;
-      /** The shades on the line of `f`, joined where they touch, left to right across the way. */
-      const shades = (f: Piece): Shade[] => {
+      /** The shades of what stands on the `over` side of a line, joined where they touch, left to right across the way. */
+      const shades = (over: Half): Shade[] => {
         const found = inWay.flatMap(({ ring }): Shade[] => {
-          const part = clipped(ring, [([u, h]) => h - height(f, u)]);
+          const part = clipped(ring, [over]);
           if (part.length < 3) return [];
           let [a, b] = [part[0] as P, part[0] as P];
           for (const p of part) {
@@ -392,16 +414,19 @@ export function cutLining(
         }
         return out;
       };
-      const lit = (f: Piece): Piece[] =>
+      /** The roof's side of a line across the way is that of the way, however steep the line is on the sheet. */
+      const lit = ([a, b]: Piece): Piece[] =>
         without(
-          f,
-          shades(f).map(({ v0, v1 }): Half[] => [(p) => across(p) - v0, (p) => v1 - across(p)]),
+          [a, b],
+          shades(leftOf(across(a) < across(b) ? [a, b] : [b, a])).map(({ v0, v1 }): Half[] => [
+            (p) => across(p) - v0,
+            (p) => v1 - across(p),
+          ]),
         );
       let opened = false;
       for (const { f, t } of met) {
         const part: Piece = [along(f, t[0]), along(f, t[1])];
-        // On the lining's whole line, not the part alone: `height` reads a line, and a short one badly.
-        const dark = shades(f);
+        const dark = shades(leftOf(f));
         const free = without(
           part,
           dark.map(({ v0, v1 }): Half[] => [(p) => across(p) - v0, (p) => v1 - across(p)]),
@@ -449,8 +474,10 @@ export function cutLining(
             continue;
           }
           // Down the way: one a floor stands across is no side of the room below. A wall just hides its part of it.
+          // Asked just inside the opening: a floor that ends flush with the side from without is no bar.
+          const inner = (p: P): P => [p[0] + (a / long) * LEAST_UM, p[1] + (b / long) * LEAST_UM];
           const free = without(
-            s,
+            [inner(s[0]), inner(s[1])],
             floors.map((o) => o.halves),
           );
           const length = ([a, b]: Piece): number => Math.hypot(b[0] - a[0], b[1] - a[1]);

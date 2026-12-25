@@ -884,7 +884,9 @@ function curvedSeam(
 
 /** The linings of the roofs drawn, storey by storey, as the core leaves them at a wing's roof and round a dormer. */
 function linedStoreys(scene: Scene3D, storeys: readonly Storey[], of: CollectedMesh, rows: readonly Assumption[]) {
-  const { roofValleys, dormeredSurfaces } = core as Partial<typeof core>;
+  // One at a time: taking the whole namespace apart puts all of the core, its PDF writer too, in a browser bundle.
+  const roofValleys = (core as Partial<typeof core>).roofValleys;
+  const dormeredSurfaces = (core as Partial<typeof core>).dormeredSurfaces;
   const left = new Set(rows.flatMap((a) => (a.rule === SLOPED_ROOF_RULE ? [`${a.id}\n${a.field}`] : [])));
   return scene.levels.flatMap((level, i): Lined[] => {
     const ir = storeys.find((s) => s.level === level.level)?.ir;
@@ -903,12 +905,18 @@ function linedStoreys(scene: Scene3D, storeys: readonly Storey[], of: CollectedM
         return [r.id, ((r.dormers && dormeredSurfaces?.(r, own)) || own).filter((s) => s.kind === "ceiling")] as const;
       }),
     );
+    const bare = roofs.flatMap((r) =>
+      (r.dormers ?? []).flatMap((d) =>
+        d.surfaces.some((s) => s.kind === "ceiling") ? [] : d.surfaces.map((surface) => ({ roof: r.id, surface })),
+      ),
+    );
     const over = scene.levels[i + 1];
     const feet = over ? of.solids.flatMap((s) => (s.kind === "slab" && s.level === over.level ? [s.z0] : [])) : [];
     return [
       {
         level,
         linings,
+        bare,
         voids: over?.voids ?? [],
         ...(feet.length > 0 ? { slabFoot: feet.reduce((a, b) => Math.min(a, b)) } : {}),
       },
@@ -1067,6 +1075,14 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
       provenance: "derived",
       rule: "section-roof-lining-in-roof",
     });
+  if (lining && lining.loose.size > 0)
+    rows.push({
+      kind: "view",
+      field: "roof_lining",
+      value: { omitted: "the plan declares no lining for a dormer that is cut", roofs: [...lining.loose] },
+      provenance: "derived",
+      rule: "section-roof-lining-dormer-open",
+    });
   if (lining && lining.barred.size > 0)
     rows.push({
       kind: "view",
@@ -1076,11 +1092,14 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
       rule: "section-roof-window-reveal-barred",
     });
   if (lining && lining.windows.size > 0) {
-    // The preview's row on the frame says that no reveal is built: this sheet draws one.
+    // The preview's one row on the frames says that no reveal is built: this sheet draws those of the windows it cuts.
+    const all = [...windowsIn(shownOf.solids)].every((w) =>
+      lining.windows.has(w.replace(/^(.*)\(L(-?\d+)\)$/, "L$2/$1")),
+    );
     rows = rows.map((r) => {
       if (r.rule !== FRAME_RULE || r.kind !== "roof_window") return r;
-      const { reveal: _none, ...value } = r.value as Record<string, unknown>;
-      return { ...r, value };
+      const { reveal, ...value } = r.value as Record<string, unknown>;
+      return { ...r, value: all ? value : { ...value, reveal: { drawn: [...lining.windows], others: reveal } } };
     });
     rows.push({
       kind: "view",

@@ -9,7 +9,8 @@
   sheet states, from the frame to the lining. A void in the floor above opens it with plumb sides, and a chimney goes
   up through it. Behind a floor that stands between a window and the lining the lining goes on, and a window wholly cut
   off like that opens nothing (`section-roof-window-reveal-barred`). A lining written higher than the underside of the
-  roof as drawn gets a ledger row (`section-roof-lining-in-roof`),
+  roof as drawn gets a ledger row (`section-roof-lining-in-roof`), as does a dormer that is cut and declares no lining
+  (`section-roof-lining-dormer-open`),
   and a view with too many parts is drawn without the lining and says so (`section-roof-lining-over-limit`). The
   preview and the elevations still show no lining. A section of a plan without a declared lining does not change.
 
@@ -19,7 +20,7 @@ These came from the review of earlier work (card RM9.502).
 
 - A full-height lining wall along the inside of an outer wall no longer moves the assumed flat roof off that outer
   wall. An outer wall whose room stops more than half its thickness short of it is covered too. The slab also goes over
-  the gap between a room and the outer wall it stops short of.
+  the gap between a room and the outer wall it stops short of, an oblique one too.
 - An elevation no longer draws a full-height line on a curved wall that is not there, where the wall curves inwards as
   well as outwards, and where one storey of a curved wall meets the next. Past the view's limit those lines stay and
   the ledger says so (`section-curved-seams-over-limit`); before, a view just under the limit was refused for them.
