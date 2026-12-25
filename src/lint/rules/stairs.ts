@@ -87,10 +87,10 @@ import {
 import { openingClauseOf, wallRef } from "../../wall-ref.js";
 import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js";
 import { openingName, wallPhrase, withStorey } from "../element-phrases.js";
-import { deficitMm, mm } from "../measure.js";
+import { deficitMm, mm, pasted } from "../measure.js";
 import { surfaceNames } from "./outdoor.js";
 import { cite } from "../rule-ref.js";
-import { fmt0, fmt2, fmt3, fmtWritten, MODEL_RANGE_MM } from "../../num-format.js";
+import { fmt0, fmt2, MODEL_RANGE_MM } from "../../num-format.js";
 import {
   beyond,
   climbLength,
@@ -118,7 +118,7 @@ import {
   winderRisers,
 } from "../stair-facts.js";
 import { maxOf, minOf } from "../../many.js";
-import { type PieceAt, redrawReader, type VoidMove } from "../stair-redraw.js";
+import { answersOf, type PieceAt, type PieceMove, redrawReader, stairsOf, type VoidMove } from "../stair-redraw.js";
 
 /** The clear depth a door's swing must leave at the foot of a flight in a dwelling: Approved
  *  Document K (2013) 1.24 and Diagram 1.8, "at least 400mm" across the flight's width [V]. */
@@ -774,7 +774,7 @@ export const stairTooSteep: LintRule = {
         const risers = short.held.reduce((n, x) => n + x, landingGoings(v, ctx.rules.stairMinGoingMm) + 1);
         const owed = short.lengthen.length;
         const each = short.lengthen.map((l) => {
-          const d = deficitMm(l.to, l.from);
+          const d = deficitMm(onGrid(l.to, ctx.ir.grid), l.from);
           return `from ${d.available} mm to at least ${d.required} mm`;
         });
         out.push({
@@ -791,6 +791,8 @@ export const stairTooSteep: LintRule = {
         continue;
       }
       const m = deficitMm(need.run, run);
+      // The hint's length is one the plan's grid keeps, and so the one whose room was read.
+      const long = deficitMm(onGrid(need.run, ctx.ir.grid), run).required;
       out.push({
         severity: "warning",
         code: "W_STAIR_TOO_STEEP",
@@ -800,8 +802,8 @@ export const stairTooSteep: LintRule = {
           : `${capitalise(stairName(v, ctx))} is too steep: its ${mm(run)} mm run must climb the ${mm(rise)} mm storey, and ${atMost} ${need.risers} risers and ${need.goings} goings of at least ${going} mm, a ${m.required} mm run (${m.short} mm short).`,
         hints: [
           isBlockStair(v)
-            ? `${joint?.text ?? `Lengthen the flights of \`${v.id}\` to at least ${m.required} mm between them on every storey it is drawn on (each flight's \`size\`)`}, or correct the storey \`height\` if it is wrong; the ${limits} from the lint profile (\`--profile\`).`
-            : `${joint?.text ?? `Lengthen \`${v.id}\` along its flight to at least ${m.required} mm on every storey it is drawn on (its \`size\`)`}, or correct the storey \`height\` if it is wrong, or draw it as one block stair, \`stair dir up width … { flight … landing … flight … }\`, where a landing replaces one going; flights drawn as separate stairs are still each judged against the whole storey; the ${limits} from the lint profile (\`--profile\`).`,
+            ? `${joint?.text ?? `Lengthen the flights of \`${v.id}\` to at least ${long} mm between them on every storey it is drawn on (each flight's \`size\`)`}, or correct the storey \`height\` if it is wrong; the ${limits} from the lint profile (\`--profile\`).`
+            : `${joint?.text ?? `Lengthen \`${v.id}\` along its flight to at least ${long} mm on every storey it is drawn on (its \`size\`)`}, or correct the storey \`height\` if it is wrong, or draw it as one block stair, \`stair dir up width … { flight … landing … flight … }\`, where a landing replaces one going; flights drawn as separate stairs are still each judged against the whole storey; the ${limits} from the lint profile (\`--profile\`).`,
         ],
       });
     }
@@ -819,7 +821,7 @@ function tooTight(v: RStair, tight: readonly TightFlight[], ctx: LintContext, ri
     return `flight ${t.flight} ${t.unwritten ? "draws" : "climbs"} ${t.risers} risers on its ${mm(t.run)} mm run, ${n === 1 ? "one tread" : `${n} treads`} of ${fmt2(t.run / n)} mm`;
   });
   const grid = ctx.ir.grid;
-  const owed = tight.map((t) => ({ ...t, to: grid > 0 ? Math.ceil((t.need - VERTEX_EPS) / grid) * grid : t.need }));
+  const owed = tight.map((t) => ({ ...t, to: onGrid(t.need, grid) }));
   const longer = owed.map((t) => {
     const d = deficitMm(t.to, t.run);
     return `flight ${t.flight} of \`${v.id}\` from ${d.available} mm to at least ${d.required} mm`;
@@ -929,6 +931,9 @@ function runForTreads(t: number, grid: number): number {
   const run = (t - 0.5) * TREAD_GOING_MM;
   return grid > 0 ? Math.ceil(run / grid) * grid : run;
 }
+
+/** A length the resolver's snap to the plan's `grid` keeps: `run`, or the next grid line past it. */
+const onGrid = (run: number, grid: number): number => (grid > 0 ? Math.ceil((run - VERTEX_EPS) / grid) * grid : run);
 
 /** One flight to redraw: `flight` counts from 1 in climbing order (always 1 on a straight stair). */
 export interface Redrawn {
@@ -1102,6 +1107,12 @@ interface Fitted extends Redrawing {
   voids: VoidMove[];
   /** It is the redrawing {@link redrawFor} gives first, and no void moves with it. */
   asIs: boolean;
+  /** How many stairs the statement draws, all of which an edit to it lengthens. */
+  many: number;
+  /** It grows at the end its `at` stands for, not at the one its `size` alone moves. */
+  back: boolean;
+  /** A way beside its new length is left narrower than the walking minimum. */
+  tight?: true;
   /** No room, and a void over the stair is one the reader never lengthens. */
   leavesVoid?: true;
 }
@@ -1128,45 +1139,97 @@ function fittedRedraw(
   risers: number,
   steep?: { rise: number; rules: StairLimits },
 ): Fitted | null {
-  return fitted(v, ctx, (end) => redrawFor(v, risers, ctx.ir.grid, landingDepth(v.width, ctx), steep, end));
+  return fitted(v, ctx, (s, end) => redrawFor(s, risers, ctx.ir.grid, landingDepth(s.width, ctx), steep, end));
 }
 
-/** {@link fittedRedraw} for any redrawing `planAt` one end of `v`. */
-function fitted(v: RStair, ctx: LintContext, planAt: (end?: GrowEnd) => Redrawing | null): Fitted | null {
+/** {@link fittedRedraw} for any redrawing `planAt` one end of a stair. An edit to a statement that draws several
+ *  stairs lengthens them all, so there each must have room, at the end that grows in its own frame. */
+function fitted(v: RStair, ctx: LintContext, planAt: (s: RStair, end?: GrowEnd) => Redrawing | null): Fitted | null {
   const at = sizeEnd(v, ctx);
-  const first = planAt(at);
+  const first = planAt(v, at);
   if (first === null || first.redrawn.length === 0) return null;
-  const plans = [first];
+  const all = stairsOf(ctx, v);
+  const base = { voids: [], asIs: true, many: all.length, back: false };
+  // The run each flight is drawn at names the answer: the stairs of one statement share it.
+  const key = first.redrawn.map((r) => `${r.flight} ${r.run.from} ${r.run.to} ${r.risers?.to}`).join();
+  const kept = answersOf(ctx, all) as Map<string, Fitted> | undefined;
+  const known = kept?.get(key);
+  if (known) return known;
+  const keep = (plan: Fitted): Fitted => {
+    kept?.set(key, plan);
+    return plan;
+  };
+  const unread = (): Fitted => keep({ ...first, ...base, room: "unread" });
+  const runs = (s: RStair): string =>
+    flightsOf(s)
+      .map((f) => `${flightRun(f)} ${f._risers}`)
+      .join();
+  // Stairs one statement draws at several lengths have no one length to be quoted.
+  if (all.some((m) => runs(m.v) !== runs(v))) return unread();
+  const plans = [{ plan: first, end: at }];
   for (const end of ["tail", "far"] as const) {
     if (end === at) continue;
-    const p = planAt(end);
-    if (p !== null && p.redrawn.length > 0 && !plans.some((q) => samePlan(q, p))) plans.push(p);
+    const plan = planAt(v, end);
+    if (plan !== null && plan.redrawn.length > 0 && !plans.some((q) => samePlan(q.plan, plan)))
+      plans.push({ plan, end });
   }
-  const reader = redrawReader(ctx, v);
+  const moves = plans.map(({ plan, end }) =>
+    all.map((m, i) => {
+      if (i === 0) return plan.redrawn;
+      const own = sizeEnd(m.v, m.ctx);
+      const other = own === "tail" ? "far" : "tail";
+      return planAt(m.v, at === undefined ? end : end === at ? own : other)?.redrawn;
+    }),
+  );
+  const reader = redrawReader(ctx, all);
+  let tight: { plan: Fitted; moves: PieceMove[][] } | undefined;
   for (const withVoid of [false, true])
-    for (const p of plans) {
-      const voids = reader.read(p.redrawn, withVoid);
-      if (voids === "unread") {
+    for (const [i, { plan: p, end }] of plans.entries()) {
+      const each = moves[i]!;
+      if (!each.every((m) => m !== undefined)) continue;
+      const room = reader.read(each, withVoid);
+      if (room === "unread") {
+        if (tight) break;
         ctx.skip("hint-budget");
-        return { ...first, room: "unread", voids: [], asIs: true };
+        return unread();
       }
-      if (voids !== null) return { ...p, room: true, voids, asIs: p === first && voids.length === 0 };
+      if (room === null) continue;
+      const plan: Fitted = {
+        ...p,
+        room: true,
+        voids: room.voids,
+        asIs: i === 0 && room.voids.length === 0,
+        many: all.length,
+        back: at !== undefined && end !== at,
+      };
+      if (room.tight) plan.tight = true;
+      // A straight stair may still grow at its other end, where no way is narrowed.
+      if (room.tight && !isBlockStair(v)) {
+        tight ??= { plan, moves: each };
+        continue;
+      }
+      reader.quote(each);
+      return keep(plan);
     }
-  const leavesVoid = plans.some((p) => reader.leavesVoid(p.redrawn));
-  return { ...first, room: false, voids: [], asIs: true, ...(leavesVoid ? { leavesVoid } : {}) };
+  if (tight) {
+    reader.quote(tight.moves);
+    return keep(tight.plan);
+  }
+  const leavesVoid = plans.some((p) => reader.leavesVoid(p.plan.redrawn));
+  return keep({ ...first, ...base, room: false, ...(leavesVoid ? { leavesVoid } : {}) });
 }
 
 /** A straight stair drawn `run` mm long, or on the next grid line past it: the least length that answers
  *  `W_STAIR_TOO_STEEP` where the riser the drawing implies asks for no more. */
 function fittedRun(v: RStair, ctx: LintContext, run: number): Fitted | null {
   const { grid } = ctx.ir;
-  const from: PieceAt = { at: v.at, size: v.size };
   const now = flightRun(v);
-  const to = grid > 0 ? Math.ceil((run - VERTEX_EPS) / grid) * grid : run;
+  const to = onGrid(run, grid);
   if (!(to > now) || !(to <= MODEL_RANGE_MM)) return null;
-  return fitted(v, ctx, (end) => {
-    const piece = grown(from, runAxis(v), freeEdge(v, [v], 0, end)!, to - now);
-    const then: RStair = { ...v, ...piece };
+  return fitted(v, ctx, (s, end) => {
+    const from: PieceAt = { at: s.at, size: s.size };
+    const piece = grown(from, runAxis(s), freeEdge(s, [s], 0, end)!, to - now);
+    const then: RStair = { ...s, ...piece };
     return {
       redrawn: [{ flight: 1, from, to: piece, run: { from: now, to } }],
       treads: treadCount(to),
@@ -1183,10 +1246,18 @@ const samePlan = (a: Redrawing, b: Redrawing): boolean =>
     return r.flight === q.flight && pieceText(r.to) === pieceText(q.to) && r.risers?.to === q.risers?.to;
   });
 
-/** The end a stair in a component grows at, where it is not the end its `size` alone moves; and the voids to
- *  lengthen with it. */
-function withVoids(v: RStair, { redrawn, voids, asIs }: Fitted): string {
+/** The end a stair in a component, or one of several of a statement, grows at, where it is not the end its `size`
+ *  alone moves; and the voids to lengthen with it. */
+function withVoids(v: RStair, { redrawn, voids, asIs, many, back: atEnd }: Fitted): string {
   const parts: string[] = [];
+  if (many > 1) {
+    const { from, to } = redrawn[0]!.run;
+    if (atEnd) parts.push(`, with its \`at\` ${pasted(to - from)} mm less along the flight`);
+    const levels = [...new Set(voids.map((o) => o.level))];
+    if (levels.length > 0)
+      parts.push(`, and every \`void\` over them on level ${levels.map(fmt0).join(" and ")} to cover its new length`);
+    return parts.join("");
+  }
   if (!asIs && v._instance !== undefined && !isBlockStair(v)) {
     const { from, to } = redrawn[0]!;
     const back = to.at.x !== from.at.x || to.at.y !== from.at.y;
@@ -1203,24 +1274,25 @@ function withVoids(v: RStair, { redrawn, voids, asIs }: Fitted): string {
 }
 
 /** What a hint opens on where no end of `v` has room for the run it needs. */
-function noRoom(v: RStair, { redrawn, leavesVoid }: Fitted): string {
+function noRoom(v: RStair, { redrawn, leavesVoid, many }: Fitted): string {
   const need = isBlockStair(v)
     ? redrawn.map((r) => `${mm(r.run.to)} mm on flight ${r.flight}`).join(" and ")
     : `a ${mm(redrawn[0]!.run.to)} mm run`;
+  if (many > 1)
+    return `Make room for all ${many} stairs the statement of \`${v.id}\` draws first: each needs ${need}, and longer at either end one of them would take a landing or the way past it, or meet a wall, a door's swing, the floor above or a roof`;
   return `Make room for \`${v.id}\` first: it needs ${need}, and longer at either end it would take a landing or the way past it, or meet a wall, a door's swing, the floor above or a roof. Move it, or what stands past one of its ends${leavesVoid ? ", or extend the `void` above over its new length" : ""}`;
 }
 
 /** Said after a redrawing whose room was not worked out. */
 const UNREAD = " (whether a landing stays clear past the end that grows was not checked)";
 
-/** A number of a statement the hint quotes to be pasted: the resolved value itself, never rounded as
- *  {@link mm} rounds a measure, so `size 2900.5x900` is quoted as it is written and a redrawn flight
- *  still ends where its landing begins. Only what float arithmetic leaves is dropped: `10.2 - 20.4` is
- *  quoted -10.2, and a 0 come to by a sum, 0. */
-const pasted = (n: number): string => {
-  const s = fmt3(n);
-  return Math.abs(Number(s) - n) < VERTEX_EPS / 100 ? s : fmtWritten(n);
-};
+/** What a hint adds on a redrawing whose room was not worked out, or that narrows a way beside the stair. */
+const caveat = (ctx: LintContext, { room, tight }: Fitted): string =>
+  room === "unread"
+    ? UNREAD
+    : tight
+      ? ` (the way beside its new length is left narrower than ${mm(ctx.rules.minPathClearWidthMm)} mm: check that nobody has to pass there)`
+      : "";
 
 const sizeText = (p: PieceAt): string => `size ${pasted(p.size.w)}x${pasted(p.size.h)}`;
 
@@ -1229,21 +1301,27 @@ const pieceText = (p: PieceAt): string => `at (${pasted(p.at.x)},${pasted(p.at.y
 /** The redrawing as the hint quotes it: every statement to change, as it is and as it becomes, so
  *  pasting it is the whole fix (a flight lengthened toward the floor it stands on moves its `at`).
  *  A stair inside a `place` is written in its component's frame, not the plan's, so its statements
- *  cannot be quoted from the resolved plan: the hint names each flight's run instead. */
-function redrawText(v: RStair, redrawn: readonly Redrawn[]): string {
-  if (v._instance !== undefined && redrawn.some((r) => r.risers)) {
+ *  cannot be quoted from the resolved plan: the hint names each flight's run instead. So it does for a
+ *  statement that draws several, which one quoted `at` would pile up. */
+function redrawText(v: RStair, { redrawn, many }: Pick<Fitted, "redrawn" | "many">): string {
+  const statement = many > 1 ? `in the one statement that draws ${many} such stairs` : "";
+  const inside = v._instance !== undefined;
+  const where = [...(inside ? [`in the component placed as \`${v._instance}\``] : []), statement]
+    .filter(Boolean)
+    .join(", ");
+  if (where && redrawn.some((r) => r.risers)) {
     const each = redrawn.map((r) => {
       const grow = r.run.to === r.run.from ? "" : `lengthen it from ${pasted(r.run.from)} mm to ${pasted(r.run.to)} mm`;
       if (!r.risers || r.risers.from === r.risers.to) return `on flight ${r.flight} of \`${v.id}\` ${grow}`;
       return `on flight ${r.flight} of \`${v.id}\` write \`risers ${r.risers.to}\` for \`risers ${r.risers.from}\`${grow && ` and ${grow}`}`;
     });
-    return `${capitalise(each.join(", and "))} (each flight away from its landing, in the component placed as \`${v._instance}\`)`;
+    return `${capitalise(each.join(", and "))} (each flight away from its landing, ${where})`;
   }
-  if (v._instance !== undefined) {
+  if (where) {
     const runs = redrawn.map((r) => `from ${pasted(r.run.from)} mm to ${pasted(r.run.to)} mm`);
     return isBlockStair(v)
-      ? `Lengthen ${redrawn.map((r, i) => `flight ${r.flight} of \`${v.id}\` ${runs[i]}`).join(" and ")} (each away from its landing, in the component placed as \`${v._instance}\`)`
-      : `Lengthen \`${v.id}\` along its flight ${runs[0]} (its \`size\`, in the component placed as \`${v._instance}\`)`;
+      ? `Lengthen ${redrawn.map((r, i) => `flight ${r.flight} of \`${v.id}\` ${runs[i]}`).join(" and ")} (each away from its landing, ${where})`
+      : `Lengthen \`${v.id}\` along its flight ${runs[0]} (its \`size\`, ${where})`;
   }
   if (!isBlockStair(v)) {
     const r = redrawn[0]!;
@@ -1287,13 +1365,12 @@ const countSource = (v: RStair): string => {
 export function steepRedraw(v: RStair, ctx: LintContext, rise: number): { text: string; room: boolean } | null {
   const max = ctx.rules.stairDrawnMaxRiseMm;
   const limits = { rise, rules: ctx.rules };
-  const unread = (plan: Fitted): string => (plan.room === "unread" ? UNREAD : "");
   if (writesRisers(v)) {
     const plan = fittedRedraw(v, ctx, risersOwed(rise, ctx.rules), limits);
     if (plan === null) return null;
     if (plan.room === false) return { text: noRoom(v, plan), room: false };
     return {
-      text: `${redrawText(v, plan.redrawn)}${withVoids(v, plan)} ${redrawnOn(v, ctx)}, so it climbs on ${plan.risers} risers of ${limitMm(rise / plan.risers)}${unread(plan)}`,
+      text: `${redrawText(v, plan)}${withVoids(v, plan)} ${redrawnOn(v, ctx)}, so it climbs on ${plan.risers} risers of ${limitMm(rise / plan.risers)}${caveat(ctx, plan)}`,
       room: true,
     };
   }
@@ -1303,22 +1380,30 @@ export function steepRedraw(v: RStair, ctx: LintContext, rise: number): { text: 
     if (isBlockStair(v)) return null;
     const need = minimumRun(rise, ctx.rules, 0);
     if (need === null) return null;
-    const { required } = deficitMm(need.run, flightRun(v));
-    const plan = fittedRun(v, ctx, Number(required));
-    if (plan === null || (plan.room === true && plan.asIs)) return null;
-    if (plan.room === "unread")
-      return {
-        text: `Lengthen \`${v.id}\` along its flight to at least ${required} mm on every storey it is drawn on (its \`size\`)${UNREAD}`,
-        room: true,
-      };
+    // The least whole millimetre, and then the grid's next line: the length that is read is the one quoted.
+    const plan = fittedRun(v, ctx, Number(deficitMm(need.run, flightRun(v)).required));
+    if (plan === null) return null;
+    if (plan.asIs && plan.room !== false) {
+      const said = caveat(ctx, plan);
+      const to = pasted(plan.redrawn[0]!.run.to);
+      return said
+        ? {
+            text: `Lengthen \`${v.id}\` along its flight to at least ${to} mm on every storey it is drawn on (its \`size\`)${said}`,
+            room: true,
+          }
+        : null;
+    }
     if (!plan.room) return { text: noRoom(v, plan), room: false };
-    return { text: `${redrawText(v, plan.redrawn)}${withVoids(v, plan)} on every storey it is drawn on`, room: true };
+    return {
+      text: `${redrawText(v, plan)}${withVoids(v, plan)} on every storey it is drawn on${caveat(ctx, plan)}`,
+      room: true,
+    };
   }
   const plan = fittedRedraw(v, ctx, fewestRisers(rise, max), limits);
   if (plan === null) return null;
   if (plan.room === false) return { text: noRoom(v, plan), room: false };
   return {
-    text: `${redrawText(v, plan.redrawn)}${withVoids(v, plan)} on every storey it is drawn on, so it draws ${plan.treads} treads and climbs on ${plan.risers} risers of ${limitMm(rise / plan.risers)}: long enough for the going limit and for the riser the drawing implies (${NOMINAL_GOING}; the ruleset's \`stairDrawnMaxRiseMm\` is ${limitMm(max)})${unread(plan)}`,
+    text: `${redrawText(v, plan)}${withVoids(v, plan)} on every storey it is drawn on, so it draws ${plan.treads} treads and climbs on ${plan.risers} risers of ${limitMm(rise / plan.risers)}: long enough for the going limit and for the riser the drawing implies (${NOMINAL_GOING}; the ruleset's \`stairDrawnMaxRiseMm\` is ${limitMm(max)})${caveat(ctx, plan)}`,
     room: true,
   };
 }
@@ -1432,7 +1517,7 @@ export const stairRiserTooHigh: LintRule = {
             : `Lengthen ${block ? `the flights of \`${v.id}\`` : `\`${v.id}\` along its flight`} on every storey it is drawn on (every ${TREAD_GOING_MM} mm of a flight's run draws one more tread), or correct the storey \`height\` if it is wrong`
           : plan.room === false
             ? `${noRoom(v, plan)}${block ? "" : ", or draw it as one block stair turned at a landing"}, or correct the storey \`height\` if it is wrong`
-            : `${redrawText(v, plan.redrawn)}${withVoids(v, plan)} ${redrawnOn(v, ctx)}, so it draws ${plan.treads} treads and climbs on ${plan.risers} risers of ${limitMm(rise / plan.risers)}${plan.room === "unread" ? UNREAD : ""}, or correct the storey \`height\` if it is wrong`;
+            : `${redrawText(v, plan)}${withVoids(v, plan)} ${redrawnOn(v, ctx)}, so it draws ${plan.treads} treads and climbs on ${plan.risers} risers of ${limitMm(rise / plan.risers)}${caveat(ctx, plan)}, or correct the storey \`height\` if it is wrong`;
       out.push(
         cite(ctx.rules, "stairDrawnMaxRiseMm", {
           severity: "warning",
@@ -1515,10 +1600,10 @@ export function stairZones(f: StoreyStairs): StairZone[] {
  * `repair`, which moves a piece off exactly the floor the rule reports it on (RM9.11).
  */
 export function onStairZones(ctx: LintContext): StairFloor | null {
-  let kept = STAIR_FLOOR.get(ctx.wallSegs);
+  let kept = STAIR_FLOOR.get(ctx.verticals);
   if (kept === undefined) {
     kept = readStairFloor(ctx);
-    STAIR_FLOOR.set(ctx.wallSegs, kept);
+    STAIR_FLOOR.set(ctx.verticals, kept);
   } else if (kept === null && ctx.verticals.some((v) => v.kind === "stair")) ctx.skip("stair-budget");
   return kept;
 }
@@ -1528,8 +1613,8 @@ interface StairFloor {
   zones: StairZone[];
 }
 
-/** {@link onStairZones} per storey, by its segments: a hint asks on a context of its own, and pays for no second read. */
-const STAIR_FLOOR = new WeakMap<LintContext["wallSegs"], StairFloor | null>();
+/** {@link onStairZones} per storey, by its runs: a hint asks on a context of its own, and pays for no second read. */
+const STAIR_FLOOR = new WeakMap<LintContext["verticals"], StairFloor | null>();
 
 function readStairFloor(ctx: LintContext): StairFloor | null {
   const f = factsFor(ctx);

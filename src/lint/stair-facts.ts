@@ -275,15 +275,15 @@ function spend(m: GroundMeter, n: number): boolean {
   return true;
 }
 
-const FACTS = new WeakMap<LintContext["wallSegs"], StoreyStairs | null>();
+const FACTS = new WeakMap<LintContext["verticals"], StoreyStairs | null>();
 
 /**
  * The stair facts of `ctx`'s storey, measured once and shared by the five rules (memoised on the
- * context's segments, which a context spread for a hint keeps). `null` when there is no stair, or when measuring the landings would pass
+ * context's runs, which a context spread for a hint keeps, unless it redraws one). `null` when there is no stair, or when measuring the landings would pass
  * {@link MAX_STAIR_WORK} (the caller files `stair-budget`).
  */
 export function storeyStairs(ctx: LintContext): StoreyStairs | null {
-  if (FACTS.has(ctx.wallSegs)) return FACTS.get(ctx.wallSegs)!;
+  if (FACTS.has(ctx.verticals)) return FACTS.get(ctx.verticals)!;
   const stairs = ctx.verticals.filter((v): v is RStair => v.kind === "stair");
   let result: StoreyStairs | null = null;
   if (stairs.length > 0) {
@@ -346,7 +346,7 @@ export function storeyStairs(ctx: LintContext): StoreyStairs | null {
       if (!meter.over) result = measured;
     }
   }
-  FACTS.set(ctx.wallSegs, result);
+  FACTS.set(ctx.verticals, result);
   return result;
 }
 
@@ -394,11 +394,17 @@ function hasArea(ps: readonly Point[]): boolean {
   return maxOf(xs) - minOf(xs) > VERTEX_EPS && maxOf(ys) - minOf(ys) > VERTEX_EPS;
 }
 
+/** {@link wallBodies} by the storey's segments: a stair read again as redrawn finds them made. */
+const BODIES = new WeakMap<LintContext["wallSegs"], WallBody[]>();
+
 /** A wall's straight body as quads, with each leaf-less cased opening's span cut out (a doorway
  *  with no leaf is passable; a door's closed leaf stands in the wall, so it stays). A curved wall
  *  is not here: a landing it stands near is not judged (`curved-landing-wall`). */
 function wallBodies(ctx: LintContext): WallBody[] {
+  const made = BODIES.get(ctx.wallSegs);
+  if (made) return made;
   const out: WallBody[] = [];
+  BODIES.set(ctx.wallSegs, out);
   for (const seg of ctx.wallSegs) {
     if (seg.arc) continue;
     const len = Math.hypot(seg.b.x - seg.a.x, seg.b.y - seg.a.y);

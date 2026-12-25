@@ -5,11 +5,17 @@
  * storey the stair is drawn on, the stair rules themselves say nothing of it that they do not say today.
  *
  * Each storey is read with that stair alone on it: the other stairs are passed over, except as something a grown
- * end may come too near, and under the roof of a storey below as redrawn. {@link MAX_REDRAW_READS} bounds the readings of a whole `lint()` run, and each reading
- * is one of the stair rules' own, held to their `MAX_STAIR_WORK`.
+ * end may come too near, and under the roof of a storey below as redrawn. A stair that an earlier hint of the run
+ * lengthens is read as that hint leaves it, so two stairs are never grown toward each other over the same floor; and
+ * where one statement draws several, all of them are read, each beside the others as redrawn.
+ *
+ * {@link MAX_REDRAW_READS} bounds the readings of a whole `lint()` run. Each is one of the stair rules' own, held to
+ * their `MAX_STAIR_WORK`, and what stands on the storey is paid for from the run's own steps before it is read. The
+ * walls' bodies are not made again: they are kept by the storey's segments (`stair-facts.ts`).
  */
 
 import type { Point } from "../ast.js";
+import { maxOf, pushAll } from "../many.js";
 import { hasColumnBox } from "../plugin-shape.js";
 import { isUnderlay } from "../fixtures-catalog.js";
 import type { Side } from "../algebra/d4.js";
@@ -17,10 +23,10 @@ import { type BBox, rectsOverlap } from "../geometry/rect.js";
 import { VERTEX_EPS } from "../geometry/polygon.js";
 import { wallIntrusionDepth } from "../geometry/wall-intrusion.js";
 import type { ResolvedPlan, RStair, RVoid } from "../ir.js";
-import { isBlockStair, piecesOf } from "../vertical.js";
-import { type BuildingContext, buildLintContext, type LintContext, type ShaftStop } from "./context.js";
-import { beyond, rectOf } from "./stair-facts.js";
-import { MAX_LINT_PLAN_STEPS, type PlanSteps } from "./plan-steps.js";
+import { isBlockStair, piecesOf, type RVertical, verticalsOf } from "../vertical.js";
+import { type BuildingContext, buildLintContext, doorStatement, type LintContext, type ShaftStop } from "./context.js";
+import { beyond, landingDepth, rectOf } from "./stair-facts.js";
+import { MAX_LINT_PLAN_STEPS, pairReads, type PlanSteps } from "./plan-steps.js";
 import { newLintWork } from "./work.js";
 
 /** One piece of a stair as written: where it stands and its size. */
@@ -52,6 +58,12 @@ interface RedrawRun {
   steps: PlanSteps;
   /** The neighbouring storeys' contexts, built once each. */
   others: Map<ResolvedPlan, LintContext>;
+  /** What the run's hints have lengthened so far, by stair id. */
+  quoted: Map<string, readonly PieceMove[]>;
+  /** By statement: the stairs it draws, one per id, on the first storey each is on. Made once. */
+  drawn?: Map<string, Array<{ v: RStair; ir: ResolvedPlan }>>;
+  /** What was answered for a statement that draws several, by its first stair. */
+  answers: Map<string, Map<string, unknown>>;
 }
 /** Keyed by the run's own work counters, which every storey's context and every copy of one share. Never by the
  *  resolved plan, which outlives the run: the same source would then read differently the second time. */
@@ -61,6 +73,8 @@ function runOf(ctx: LintContext): RedrawRun {
     reads: MAX_REDRAW_READS,
     steps: { left: MAX_LINT_PLAN_STEPS },
     others: new Map<ResolvedPlan, LintContext>(),
+    quoted: new Map(),
+    answers: new Map(),
   };
   RUNS.set(ctx.work, run);
   return run;
@@ -85,19 +99,73 @@ interface Stop {
   level?: number;
 }
 
-/** Every storey `v` is drawn on, this one first. */
-function stopsOf(ctx: LintContext, v: RStair): Stop[] {
+/** The context of storey `level` in this run, or `null` for none. */
+function storeyOf(ctx: LintContext, level: number): LintContext | null {
   const { others } = runOf(ctx);
+  const at = ctx.building.storeyAt?.(level);
+  if (!at) return null;
+  if (at.ir === ctx.ir) return ctx;
+  const c = others.get(at.ir) ?? buildLintContext(at.ir, ctx.rules, ctx.lintRules, at.building);
+  others.set(at.ir, c);
+  return c;
+}
+
+/** A stair and the storey it is read on. */
+export interface DrawnStair {
+  v: RStair;
+  ctx: LintContext;
+}
+
+/** The stairs `v`'s statement draws, `v` first: a loop's, or a component's placed more than once. The stops of one
+ *  shaft are one stair. */
+export function stairsOf(ctx: LintContext, v: RStair): DrawnStair[] {
+  const run = runOf(ctx);
+  if (!run.drawn) {
+    run.drawn = new Map();
+    const { connections, reachableLevels, storeyAt } = ctx.building;
+    const levels = new Set([...(connections ?? []).flatMap((c) => c.levels), ...(reachableLevels ?? [])]);
+    const irs = [...levels].sort((a, b) => a - b).map((level) => storeyAt?.(level)?.ir);
+    const seen = new Set<string>();
+    for (const ir of [ctx.ir, ...irs])
+      for (const x of ir ? verticalsOf(ir) : []) {
+        const key = x.kind === "stair" ? doorStatement(x) : undefined;
+        if (x.kind !== "stair" || key === undefined || seen.has(x.id)) continue;
+        seen.add(x.id);
+        const l = run.drawn.get(key) ?? [];
+        run.drawn.set(key, l);
+        l.push({ v: x, ir: ir! });
+      }
+  }
+  const drawn = run.drawn.get(doorStatement(v) ?? "") ?? [];
+  const out: DrawnStair[] = [{ v, ctx }];
+  for (const o of drawn) {
+    if (o.v.id === v.id) continue;
+    const on = o.ir === ctx.ir || o.ir.level === undefined ? ctx : storeyOf(ctx, o.ir.level);
+    if (on) out.push({ v: o.v, ctx: on });
+  }
+  return out;
+}
+
+/** What this run has answered for the statement of `all`, where it draws several: the answer is one for them all. */
+export function answersOf(ctx: LintContext, all: readonly DrawnStair[]): Map<string, unknown> | undefined {
+  const key = all.length > 1 ? doorStatement(all[0]!.v) : undefined;
+  if (key === undefined) return undefined;
+  const { answers } = runOf(ctx);
+  const kept = answers.get(key) ?? new Map<string, unknown>();
+  answers.set(key, kept);
+  return kept;
+}
+
+/** Every storey `v` is drawn on, this one first. */
+function stopsOf({ ctx, v }: DrawnStair): Stop[] {
   const out: Stop[] = [{ ctx, v, ...(ctx.ir.level === undefined ? {} : { level: ctx.ir.level }) }];
   for (const way of ["below", "above"] as const) {
     let next: ShaftStop | undefined = ctx.building.shaftNeighbours?.get(v.id)?.[way];
     while (next?.run.kind === "stair") {
-      const at = ctx.building.storeyAt?.(next.level);
-      if (!at) break;
-      const c = others.get(at.ir) ?? buildLintContext(at.ir, ctx.rules, ctx.lintRules, at.building);
-      others.set(at.ir, c);
+      const c = storeyOf(ctx, next.level);
+      if (!c) break;
       out.push({ ctx: c, v: next.run, level: next.level });
-      next = at.building.shaftNeighbours?.get(v.id)?.[way];
+      next = c.building.shaftNeighbours?.get(v.id)?.[way];
     }
   }
   return out;
@@ -130,31 +198,74 @@ function added({ from, to }: PieceMove): { strip: BBox; edge: Side } | null {
 const middle = (r: BBox, edge: Side): BBox =>
   edge === "top" || edge === "bottom" ? { ...r, x: r.x + r.w / 4, w: r.w / 2 } : { ...r, y: r.y + r.h / 4, h: r.h / 2 };
 
+/** What is lengthened beside the stair that is read, by stair id. */
+type Beside = ReadonlyMap<string, readonly PieceMove[]>;
+
+const besideNow = (x: RVertical, beside: Beside): BBox[] => {
+  if (x.kind !== "stair") return [rectOf(x)];
+  return piecesOf(moved(x, beside.get(x.id) ?? []));
+};
+
+/** The floor `pass` deep past the edge `p` grows at, over the middle half of the flight. */
+const past = (p: PieceAt, edge: Side, pass: number): BBox => {
+  const r = rectOf(p);
+  return beyond(r, edge, pass, (edge === "top" || edge === "bottom" ? r.w : r.h) / 2);
+};
+
 /** Does a wall, a piece of furniture, a column or another stair stand in `r` on this storey? */
-function stands(r: BBox, { ctx, v }: Stop): boolean {
+function stands(r: BBox, { ctx, v }: Stop, beside: Beside): boolean {
   const meets = (b: BBox): boolean => rectsOverlap(r, b);
   return (
     ctx.wallSegs.some((s) => wallIntrusionDepth(r, s, []) > VERTEX_EPS) ||
     ctx.furniture.some((f) => !isUnderlay(f.category) && meets(rectOf(f))) ||
     ctx.columns.some((c) => hasColumnBox(c) && meets(rectOf(c as PieceAt))) ||
-    ctx.verticals.some((x) => x.id !== v.id && (x.kind === "stair" ? piecesOf(x) : [rectOf(x)]).some(meets))
+    ctx.verticals.some((x) => x.id !== v.id && besideNow(x, beside).some(meets))
   );
 }
 
-/** Is the added floor free on this storey, and does the way past the grown end stay as open as it was? */
-function clears(moves: readonly PieceMove[], stop: Stop): boolean {
+/** The reads {@link clears} makes of a storey for each move: the added floor, the way past the end before and after,
+ *  and up to four strips beside the flight, each against all that stands there. */
+const READS_PER_MOVE = 7;
+const readsOf = ({ ctx }: Stop, moves: number): number =>
+  READS_PER_MOVE * moves * (ctx.wallSegs.length + ctx.furniture.length + ctx.columns.length + ctx.verticals.length);
+
+/** Is the way beside the floor a move adds left narrower than `pass`, on a side where the flight as it is leaves
+ *  that much? */
+function besideTight({ strip, edge }: { strip: BBox; edge: Side }, from: PieceAt, stop: Stop, beside: Beside): boolean {
   const pass = stop.ctx.rules.minPathClearWidthMm;
-  return moves.every((m) => {
-    const add = added(m);
-    if (!add) return true;
-    const { strip, edge } = add;
-    if (stands(middle(strip, edge), stop)) return false;
-    const past = (p: PieceAt): BBox => {
-      const r = rectOf(p);
-      return beyond(r, edge, pass, (edge === "top" || edge === "bottom" ? r.w : r.h) / 2);
-    };
-    return !stands(past(m.to), stop) || stands(past(m.from), stop);
+  const old = rectOf(from);
+  const sides: readonly Side[] = edge === "top" || edge === "bottom" ? ["left", "right"] : ["top", "bottom"];
+  return sides.some((side) => {
+    const along = (r: BBox): BBox => beyond(r, side, pass, side === "left" || side === "right" ? r.h : r.w);
+    return stands(along(strip), stop, beside) && !stands(along(old), stop, beside);
   });
+}
+
+/** Is the added floor free on this storey, and does the way past the grown end stay as open as it was? `"tight"` when
+ *  it does and a way beside the stair is left narrower than the walking minimum ({@link besideTight}). */
+function clears(moves: readonly PieceMove[], stop: Stop, beside: Beside): boolean | "tight" {
+  const pass = stop.ctx.rules.minPathClearWidthMm;
+  let tight = false;
+  for (const m of moves) {
+    const add = added(m);
+    if (!add) continue;
+    const { strip, edge } = add;
+    const floor = middle(strip, edge);
+    if (stands(floor, stop, beside)) return false;
+    // Nor may it take the way past the grown end of a stair lengthened beside it.
+    const taken = stop.ctx.verticals.some(
+      (x) =>
+        x.id !== stop.v.id &&
+        (beside.get(x.id) ?? []).some((o) => {
+          const theirs = added(o);
+          return theirs !== null && rectsOverlap(floor, past(o.to, theirs.edge, pass));
+        }),
+    );
+    if (taken) return false;
+    if (stands(past(m.to, edge, pass), stop, beside) && !stands(past(m.from, edge, pass), stop, beside)) return false;
+    tight ||= besideTight(add, m.from, stop, beside);
+  }
+  return tight ? "tight" : true;
 }
 
 /** The storey with `v` alone on it, `v` and its neighbouring stops redrawn, and its voids as given. The roofs
@@ -185,13 +296,19 @@ function storeyWith(
         ]),
       }
     : own;
-  // A copy of the segments, since the stair facts are kept by that array.
+  const drawn = moved(v, moves);
+  // The furniture that can stand on the stair, or on a landing of it or of the flight that arrives beside it.
+  const runs = [drawn, near?.below && stop(near.below).run].filter((x): x is RStair => x?.kind === "stair");
+  const reach = maxOf(runs.map((x) => landingDepth(x.width, ctx))) + 1;
+  const floor = runs.flatMap(piecesOf);
+  const zones = floor.map((p) => ({ x: p.x - reach, y: p.y - reach, w: p.w + 2 * reach, h: p.h + 2 * reach }));
+  // The stair facts are kept by the list of runs, a new one here, and the walls' bodies by the segments, which stay.
   return {
     ...ctx,
     building,
-    verticals: [moved(v, moves)],
+    verticals: [drawn],
+    furniture: ctx.furniture.filter((f) => zones.some((z) => rectsOverlap(z, rectOf(f)))),
     voids,
-    wallSegs: [...ctx.wallSegs],
     skip,
     work: newLintWork(),
   };
@@ -262,45 +379,75 @@ function voidOver(stop: Stop, moves: readonly PieceMove[]): { move: VoidMove; ho
   return null;
 }
 
-/** What reads the redrawings of one stair. */
-export interface RedrawReader {
-  /** The voids to lengthen with a redrawing (none, when it fits as it is) that raises nothing new, `null` where
-   *  it does, and `"unread"` past {@link MAX_REDRAW_READS}. `withVoid` lets the voids above grow with the stair. */
-  read(moves: readonly PieceMove[], withVoid: boolean): VoidMove[] | null | "unread";
-  /** Is a void over it one the reader never lengthens ({@link otherVoid})? */
-  leavesVoid(moves: readonly PieceMove[]): boolean;
+/** Room for a redrawing: the voids to lengthen with it (none, when it fits as it is), and whether it leaves a way
+ *  beside a stair {@link besideTight}. */
+export interface Room {
+  voids: VoidMove[];
+  tight: boolean;
 }
 
-export function redrawReader(ctx: LintContext, v: RStair): RedrawReader {
+/** What reads the redrawings of the stairs one statement draws. */
+export interface RedrawReader {
+  /** The {@link Room} for a redrawing that raises nothing new, `null` where it does, and `"unread"` past
+   *  {@link MAX_REDRAW_READS}. `each` holds the moves of every stair, in {@link stairsOf}'s order; `withVoid` lets
+   *  the voids above grow with them. */
+  read(each: ReadonlyArray<readonly PieceMove[]>, withVoid: boolean): Room | null | "unread";
+  /** Is a void over the first stair one the reader never lengthens ({@link otherVoid})? */
+  leavesVoid(moves: readonly PieceMove[]): boolean;
+  /** The hint gives this redrawing: every later one is read beside it. */
+  quote(each: ReadonlyArray<readonly PieceMove[]>): void;
+}
+
+export function redrawReader(ctx: LintContext, all: readonly DrawnStair[]): RedrawReader {
   const run = runOf(ctx);
-  let stops: Stop[] | undefined;
+  const stops: Array<Stop[] | undefined> = [];
   const today = new Map<Stop, Map<string, number> | null>();
-  return {
-    leavesVoid: (moves) => (stops ?? []).some((s) => otherVoid(s, moves)),
-    read(moves, withVoid) {
-      if (run.reads <= 0) return "unread";
-      stops ??= stopsOf(ctx, v);
-      const grown: VoidMove[] = [];
-      for (const stop of stops) {
+  /** One stair, on every storey it is drawn on. */
+  const readOne = (i: number, moves: readonly PieceMove[], withVoid: boolean, beside: Beside) => {
+    const room: Room = { voids: [], tight: false };
+    stops[i] ??= stopsOf(all[i]!);
+    for (const stop of stops[i]!) {
+      const steps = pairReads(readsOf(stop, moves.length + 1));
+      if (run.reads-- <= 0 || steps > run.steps.left) return "unread";
+      run.steps.left -= steps;
+      const hole = withVoid ? voidOver(stop, moves) : null;
+      if (hole) room.voids.push(hole.move);
+      const clear = clears(hole ? [...moves, hole.move] : moves, stop, beside);
+      if (!clear) return null;
+      room.tight ||= clear === "tight";
+      const voids = hole
+        ? stop.ctx.voids.map((h) => (h === hole.hole ? { ...h, ...hole.move.to } : h))
+        : stop.ctx.voids;
+      const then = findings(stop, moves, voids, run.steps);
+      if (then === null) return "unread";
+      if (then.size === 0) continue;
+      if (!today.has(stop)) {
         if (run.reads-- <= 0) return "unread";
-        const hole = withVoid ? voidOver(stop, moves) : null;
-        if (hole) grown.push(hole.move);
-        if (!clears(hole ? [...moves, hole.move] : moves, stop)) return null;
-        const voids = hole
-          ? stop.ctx.voids.map((h) => (h === hole.hole ? { ...h, ...hole.move.to } : h))
-          : stop.ctx.voids;
-        const then = findings(stop, moves, voids, run.steps);
-        if (then === null) return "unread";
-        if (then.size === 0) continue;
-        if (!today.has(stop)) {
-          if (run.reads-- <= 0) return "unread";
-          today.set(stop, findings(stop, [], stop.ctx.voids, run.steps));
-        }
-        const now = today.get(stop);
-        if (!now) return "unread";
-        for (const [k, n] of then) if (n > (now.get(k) ?? 0)) return null;
+        today.set(stop, findings(stop, [], stop.ctx.voids, run.steps));
       }
-      return grown;
+      const now = today.get(stop);
+      if (!now) return "unread";
+      for (const [k, n] of then) if (n > (now.get(k) ?? 0)) return null;
+    }
+    return room;
+  };
+  return {
+    leavesVoid: (moves) => (stops[0] ?? []).some((s) => otherVoid(s, moves)),
+    read(each, withVoid) {
+      if (run.reads <= 0) return "unread";
+      const beside = new Map(run.quoted);
+      for (const [i, { v }] of all.entries()) beside.set(v.id, each[i]!);
+      const out: Room = { voids: [], tight: false };
+      for (const [i, moves] of each.entries()) {
+        const room = readOne(i, moves, withVoid, beside);
+        if (room === null || room === "unread") return room;
+        pushAll(out.voids, room.voids);
+        out.tight ||= room.tight;
+      }
+      return out;
+    },
+    quote: (each) => {
+      for (const [i, { v }] of all.entries()) run.quoted.set(v.id, each[i]!);
     },
   };
 }

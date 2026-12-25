@@ -325,7 +325,8 @@ function pinchRemedy(min: number, ctx: LintContext, { doorsClear, pieces }: Pinc
   const left = `so ${mm(min)} mm of clear width survives.`;
   if (pieces) {
     const [a, b] = pieces.names;
-    const which = b === undefined ? a : `${a}, ${b} or both`;
+    // Two pieces with no id can read alike.
+    const which = b === undefined ? a : a === b ? `either ${a}, or both` : `${a}, ${b} or both`;
     if (pieces.at === undefined)
       return `Move ${which} clear of the doorway${b === undefined ? " it closes" : "s they close"}, ${left}`;
     const where = `near (${fmt2(pieces.at.x)},${fmt2(pieces.at.y)})`;
@@ -349,8 +350,14 @@ function clearParts(edges: readonly AccessEdge[], min: number, outside: boolean)
     const [a, b] = e.between;
     if (e.ambiguous || a === "" || b === "" || e.estimatedClearWidth < min) continue;
     if (!outside && (a === EXTERIOR_NODE || b === EXTERIOR_NODE)) continue;
-    next.set(a, [...(next.get(a) ?? []), b]);
-    next.set(b, [...(next.get(b) ?? []), a]);
+    for (const [from, to] of [
+      [a, b],
+      [b, a],
+    ] as const) {
+      const l = next.get(from);
+      if (l) l.push(to);
+      else next.set(from, [to]);
+    }
   }
   const label = new Map<string, string>();
   for (const start of next.keys()) {
@@ -1334,8 +1341,11 @@ export const pathTooNarrow: LintRule = {
         ],
       };
     };
+    // A walk no wider than the narrow runs the storey is reached by: its hint names the run, never the furniture.
+    const byRun = (doors: readonly AccessEdge[] | null, w: number): typeof flights =>
+      doors === null && flights !== null && Math.round(w) <= Math.round(flights.widest) ? flights : null;
     // The rooms whose pinch no door is named for, on a way whose doors all clear the minimum: furniture (or a
-    // column) sets it, and the pieces are looked for once per view.
+    // column) sets it, and the pieces are looked for once per view, only for a room whose hint can name them.
     const solid = walkOf(ctx).solids.length > 0;
     const arrives =
       ctx.access().hasEntrance && !balconiesOnlyWalkedFromShafts(ctx) ? [EXTERIOR_NODE] : ctx.building.arrivalRooms;
@@ -1350,9 +1360,17 @@ export const pathTooNarrow: LintRule = {
         rooms
           .filter((r) => {
             if (view === "full" && !own.has(r.id)) return false;
-            const w = seals[view].get(r.id) ?? facts[view].get(r.id)?.bottleneckClearWidthMm ?? min;
-            if (view === "walk" && own.has(r.id) && !seals.walk.has(r.id)) return false;
-            return w < min && !named.get(r.id) && doorsClear[view](r.id);
+            const [seal, w] = [seals[view].get(r.id), facts[view].get(r.id)?.bottleneckClearWidthMm ?? min];
+            // From the main entrance, a room with its own door is read only where that door serves it and the walk is sealed.
+            if (view === "walk" && own.has(r.id))
+              return (
+                seal !== undefined &&
+                !seals.full.has(r.id) &&
+                (facts.full.get(r.id)?.bottleneckClearWidthMm ?? min) >= min &&
+                doorsClear.walk(r.id)
+              );
+            if (seal === undefined && (w >= min || byRun(named.get(r.id) ?? null, w) !== null)) return false;
+            return !named.get(r.id) && doorsClear[view](r.id);
           })
           .map((r) => r.id),
       );
@@ -1419,7 +1437,7 @@ export const pathTooNarrow: LintRule = {
       // names the run as THE bottleneck only as it names a door: where widening it alone clears
       // the walk, i.e. the room reads the run's width and every door on its widest way in already
       // clears the minimum. Otherwise the door hint stays and the run's is added to it.
-      const viaRun = doors === null && flights !== null && Math.round(w) <= Math.round(flights.widest) ? flights : null;
+      const viaRun = byRun(doors, w);
       // Every door on the way already clears: the run, or furniture tying with it, is the pinch.
       const runOrFurniture =
         viaRun !== null &&

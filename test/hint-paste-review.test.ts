@@ -246,6 +246,30 @@ describe("a piece is shrunk only by what its size alone does, or with its new `a
     const to = /\(`(at \([^)]*\) size \w+)`\)/.exec(hint)![1]!;
     settles(src, src.replace("at (900,1100) size 600x900", to), "W_FURN_CLEARANCE");
   });
+
+  it("W_FURN_CLEARANCE: a cut rounded up, and nothing else rounded", () => {
+    const wc = (toilet: string, piece: string): string => `plan "W" {
+  units mm
+  room id=r at (0,0) size 3000x3000 uses bath
+  walls from rooms exterior 200 partition 100
+  door id=d on r.right at 1700 from start width 800 swing out
+  furniture wc id=t ${toilet}
+  furniture aquarium_wall id=q ${piece}
+}`;
+    const line = (src: string): string => only(src, "W_FURN_CLEARANCE").hints!.find((h) => h.includes("shrink"))!;
+    // 1900.4 leaves 299.6 of 450: 150.4 short, which 150 would not mend.
+    const up = "at (1000,2200) size 400x700 rotate 180";
+    const src = wc(up, "at (900,1000.4) size 600x900");
+    const by = Number(/by (\d+) mm/.exec(line(src))![1]);
+    expect(by).toBe(151);
+    settles(src, wc(up, `at (900,1000.4) size 600x${900 - by}`), "W_FURN_CLEARANCE");
+    // The other way round, the new `at` and size carry their own fraction.
+    const down = "at (1000,100) size 400x700";
+    const low = wc(down, "at (900,1100.7) size 600x900.5");
+    const to = /`(at \([^)]*\) size [\d.x]+)`/.exec(line(low))![1]!;
+    expect(to).toBe("at (900,1250.7) size 600x750.5");
+    settles(low, wc(down, to), "W_FURN_CLEARANCE");
+  });
 });
 
 describe("W_PATH_TOO_NARROW names furniture only where all of it was proved", () => {
@@ -273,6 +297,12 @@ describe("W_PATH_TOO_NARROW names furniture only where all of it was proved", ()
     for (const d of of(src, PATH)) expect(d.hints![0]).toMatch(/^Move `a`, `b` or both, so 700 mm/);
     expect(codes(corridor(DEEP, ""))).toContain(PATH);
     settles(src, corridor("", ""), PATH);
+  });
+
+  it("says either of two pieces it can only call the same", () => {
+    const plain = (x: string): string => x.replace(/ id=[ab] /, " ");
+    const src = corridor(plain(DEEP), plain("furniture sideboard id=b at (3000,1300) size 450x100"));
+    for (const d of of(src, PATH)) expect(d.hints![0]).toMatch(/^Move either "sideboard", or both, so 700 mm/);
   });
 
   it("names none where each room's piece is another", () => {
@@ -361,19 +391,149 @@ describe("a stair lengthened in a turned or mirrored component", () => {
     expect(TURNS.map(side)).toEqual(["top", "right", "bottom", "left", "top", "bottom"]);
   });
 
-  it("two drawn by one loop: the one report stands for both, and its lengths settle both", () => {
-    const plan = (y: number, len: number): string => `plan "L" {
+  /** Two stairs of one loop, the second 2500 mm along, and what else stands there. */
+  const looped = (y: number, len: number, extra = ""): string => `plan "L" {
   units mm
   level 0 height 2700 {
     room id=r at (0,0) size 6000x5500 uses hall
     walls from rooms exterior 200 partition 100
-    for i in 0..1 { stair at (1000 + i * 2500,${y}) size 900x${len} dir up }
+    for i in 0..2 { stair at (1000 + i * 2500,${y}) size 900x${len} dir up }
+    ${extra}
   }
 }`;
-    const src = plan(1500, 2900);
-    const hits = of(src, RISER);
-    expect(hits.map((d) => /to `(at [^`]+)`/.exec(d.hints![0]!)?.[1])).toEqual(["at (1000,1180) size 900x3220"]);
-    settles(src, plan(1180, 3220), RISER);
+  /** The new length, and how far back the \`at\` goes, as the hint gives them. */
+  const told = (d: Diagnostic): [len: number, back: number] => {
+    const hint = d.hints![0]!;
+    expect(hint).toContain("in the one statement that draws 2 such stairs");
+    expect(hint).not.toMatch(/at \(/);
+    const back = /with its `at` (\d+) mm less along the flight/.exec(hint);
+    return [Number(/from 2900 mm to (\d+) mm/.exec(hint)![1]), Number(back?.[1] ?? 0)];
+  };
+
+  it("two drawn by one loop: no `at`, which would put them in one place, and both have room", () => {
+    for (const [y, back] of [
+      [1500, 320],
+      [1200, 0],
+    ] as const) {
+      const src = looped(y, 2900);
+      const hits = of(src, RISER);
+      expect(hits).toHaveLength(2);
+      for (const d of hits) expect(told(d)).toEqual([3220, back]);
+      settles(src, looped(y - back, 3220), RISER);
+    }
+  });
+
+  it("two drawn by one loop: an end the second has no room at is not the end named", () => {
+    const wall = "wall partition thickness 100 { (3400,5100) (4500,5100) }";
+    const src = looped(1200, 2900, wall);
+    expect(codes(looped(1200, 3220, wall))).toContain("W_STAIR_NO_LANDING");
+    for (const d of of(src, RISER)) expect(told(d)).toEqual([3220, 320]);
+    settles(src, looped(880, 3220, wall), RISER);
+    // With none at the other end either, for the second alone.
+    const shut = `${wall}\n    furniture sideboard at (3500,850) size 900x300`;
+    for (const d of of(looped(1200, 2900, shut), RISER))
+      expect(d.hints![0]).toMatch(/^Make room for all 2 stairs the statement of `stair_\d` draws first/);
+  });
+
+  it("two drawn by one loop at two lengths: says the room was not checked, and spends no budget", () => {
+    const src = looped(1200, 2900).replace("900x2900", "900x(2700 + i * 200)");
+    for (const d of of(src, RISER)) {
+      expect(d.hints![0]).toContain("was not checked)");
+      expect(d.hints![0]).not.toMatch(/at \(/);
+    }
+    expect(of(src, RISER)).toHaveLength(2);
+    expect(JSON.stringify(lintWithCoverage(src).coverage)).not.toContain("hint-budget");
+  });
+
+  it("two of one component placed twice, one of them turned", () => {
+    const plan = (at: string): string => `plan "U" {
+  units mm
+  component U() {
+    room id=r at (0,0) size 3000x5500 uses hall
+    walls from rooms exterior 200 partition 100
+    stair id=s ${at} dir up
+  }
+  level 0 height 2700 {
+    place U() as u at (0,0)
+    place U() as w at (10000,0) rotate 90
+  }
+}`;
+    const src = plan("at (1000,1500) size 900x2900");
+    expect(of(src, RISER).map(told)).toEqual([
+      [3220, 320],
+      [3220, 320],
+    ]);
+    settles(src, plan("at (1000,1180) size 900x3220"), RISER);
+  });
+
+  it("two of one component on two storeys, under two names", () => {
+    const plan = (at: string, extra = ""): string => `plan "U" {
+  units mm
+  component U() {
+    room id=r at (0,0) size 3000x5500 uses hall
+    walls from rooms exterior 200 partition 100
+    stair id=s ${at} dir up
+  }
+  level 0 height 2700 {
+    place U() as u at (0,0)
+    door id=d on u.r.right at 700 from start width 900 swing out
+    elevator id=lift at (200,4500) size 600x600
+  }
+  level 1 height 2700 {
+    place U() as w at (0,0)
+    elevator id=lift at (200,4500) size 600x600
+    ${extra}
+  }
+}`;
+    const wall = "wall partition thickness 100 { (900,5100) (2000,5100) }";
+    const src = plan("at (1000,1200) size 900x2900", wall);
+    expect(codes(plan("at (1000,1200) size 900x3220", wall))).toContain("W_STAIR_NO_LANDING");
+    for (const d of of(src, RISER)) expect(told(d)).toEqual([3220, 320]);
+    settles(src, plan("at (1000,880) size 900x3220", wall), RISER);
+  });
+});
+
+describe("a stair lengthened beside another, or beside a way through", () => {
+  const facing = (gap: number, a = "at (1000,900) size 900x2900", b?: string): string => `plan "T" {
+  units mm
+  level 0 height 2700 {
+    room id=r at (0,0) size 3000x${7800 + gap} uses hall
+    walls from rooms exterior 200 partition 100
+    stair id=a ${a} dir up
+    stair id=b ${b ?? `at (1000,${3800 + gap}) size 900x2900`} dir up
+  }
+}`;
+  it("never grows two toward each other over the one floor between them", () => {
+    // Either may take 320 mm of the 1200 between them, and not both.
+    const src = facing(1200);
+    const [a, b] = of(src, RISER).map((d) => d.hints![0]!);
+    const both = /from `([^`]+)` to `([^`]+)`/.exec(a!)!;
+    expect(both[2]).toBe("size 900x3220");
+    expect(b).toMatch(/^Make room for `b` first/);
+    // Alone, or with more between them, the second may.
+    const wide = facing(1400);
+    const hits = of(wide, RISER).map((d) => /to `([^`]+)`/.exec(d.hints![0]!)?.[1]);
+    expect(hits).toEqual(["size 900x3220", "at (1000,4880) size 900x3220"]);
+    settles(wide, facing(1400, "at (1000,900) size 900x3220", hits[1]), RISER);
+  });
+
+  const beside = (extra: string): string => `plan "B" {
+  units mm
+  level 0 height 2700 {
+    room id=r at (0,0) size 3000x5500 uses hall
+    walls from rooms exterior 200 partition 100
+    stair id=st at (1000,1100) size 900x2900 dir up
+    ${extra}
+  }
+}`;
+  it("says so where a way beside the new length is left narrower than the minimum", () => {
+    const NOTE = "(the way beside its new length is left narrower than 700 mm";
+    const said = (extra: string): boolean => only(beside(extra), RISER).hints![0]!.includes(NOTE);
+    expect(said("")).toBe(false);
+    expect(said("furniture sideboard id=sb at (2300,4050) size 450x150")).toBe(true);
+    expect(said("furniture sideboard id=sb at (2650,4050) size 250x150")).toBe(false);
+    // A side that is as narrow beside the flight today loses no way.
+    expect(said("furniture sideboard id=sb at (2300,1100) size 450x3100")).toBe(false);
   });
 });
 
@@ -412,13 +572,17 @@ describe("a stair through more than two storeys, or by the least length", () => 
     stair id=st at (1000,900) size 1000x${len} dir up
   }
 }`;
-    const hint = only(plan(3220), STEEP, o).hints![0]!;
-    expect(hint).toContain("Lengthen `st` along its flight to at least 3302 mm");
-    settles(plan(3220), plan(3302), STEEP, o);
-    // On a grid the length that fits is the next line's.
-    const grid = "grid 20";
-    expect(only(plan(3220, grid), STEEP, o).hints![0]).toContain("to at least 3302 mm");
-    settles(plan(3220, grid), plan(3320, grid), STEEP, o);
+    const asked = (src: string): number =>
+      Number(/^Lengthen `st` along its flight to at least (\d+) mm/.exec(only(src, STEEP, o).hints![0]!)![1]);
+    // On a grid it is the length the plan keeps, not the 3302 it would round back to 3300.
+    for (const [grid, to] of [
+      ["", 3302],
+      ["grid 20", 3320],
+    ] as const) {
+      const src = plan(3220, grid);
+      expect(asked(src)).toBe(to);
+      settles(src, plan(asked(src), grid), STEEP, o);
+    }
   });
 });
 

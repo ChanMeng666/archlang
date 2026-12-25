@@ -410,7 +410,9 @@ describe("W_DOORWAY_BLOCKED / W_FURN_CLEARANCE state the measured deficit", () =
       "W_DOORWAY_BLOCKED",
     );
     expect(d.message).toMatch(/approach needs 300 mm clear on each side but "wc" leaves \d+ mm \(\d+ mm short\)/);
-    expect(d.hints?.length).toBe(3);
+    // RM9.553: a WC's size is its maker's, so no line offers to shrink it.
+    expect(d.hints?.length).toBe(2);
+    expect(d.hints?.join(" ")).not.toContain("shrink");
   });
 
   it("quotes the catalogued clearance, the depth left and the shortfall", () => {
@@ -428,7 +430,9 @@ describe("W_DOORWAY_BLOCKED / W_FURN_CLEARANCE state the measured deficit", () =
     expect(d.message).toBe(
       'Fixture "stove" needs 550 mm of clear space in front but "sofa" leaves 100 mm (450 mm short).',
     );
-    expect(d.hints?.length).toBe(4);
+    // RM9.553: nor a sofa 900 mm deep by the 450 mm that are short.
+    expect(d.hints?.length).toBe(3);
+    expect(d.hints?.join(" ")).not.toContain("shrink");
   });
 });
 

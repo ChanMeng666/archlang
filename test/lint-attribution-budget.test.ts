@@ -59,7 +59,12 @@ describe("W_PATH_TOO_NARROW's door attribution spends a bounded COUNT of re-meas
   it("the per-run cap is a small count, and no run exceeds it, storeys together", () => {
     expect(MAX_ATTRIBUTION_MEASURES).toBeGreaterThanOrEqual(0);
     expect(MAX_ATTRIBUTION_MEASURES).toBeLessThanOrEqual(2);
-    for (const name of ["examples/hillside-villa.arch", "examples/library.arch", "examples/garden-house.arch"]) {
+    for (const name of [
+      "examples/hillside-villa.arch",
+      "examples/library.arch",
+      "examples/garden-house.arch",
+      "examples/garden-loft.arch",
+    ]) {
       for (const profile of [undefined, "accessibility-advisory"] as const) {
         calls.roomBottlenecks = 0;
         lint(readFileSync(join(__dirname, "..", name), "utf8"), profile ? { profile } : {});

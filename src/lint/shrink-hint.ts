@@ -10,7 +10,8 @@ import type { BBox } from "../geometry/rect.js";
 import { VERTEX_EPS } from "../geometry/polygon.js";
 import type { RFurniture } from "../ir.js";
 import type { LintContext } from "./context.js";
-import { mm } from "./measure.js";
+import { fmt3 } from "../num-format.js";
+import { pasted } from "./measure.js";
 
 /** The least share of its catalogue size a piece may be cut to, and of its drawn size where the catalogue has none
  *  or the piece is drawn under that share already. */
@@ -38,7 +39,7 @@ export function canShrink(f: Pick<RFurniture, "category" | "size" | "rotate">, a
 
 /**
  * How to write `f` smaller by `by` mm at the edge that faces `toward`, measured on `axis`: the length, rounded up to
- * the plan's `grid`, which would else round the new size back (`more` where it did), then nothing where the `size`
+ * a whole millimetre or to the plan's `grid`, which would else round the new size back (`more` where it did), then nothing where the `size`
  * alone does it, or the new `at` too where the piece is placed by the corner that must move; and `null` where it is not to be shrunk ({@link canShrink}) or its placement would not move that edge: a piece a
  * room centres, one along its wall, one of several a loop draws, or one that would leave the wall it backs onto.
  */
@@ -50,9 +51,10 @@ export function shrinkWords(
   toward: BBox,
 ): { words: string; more: boolean } | null {
   const { grid } = ctx.ir;
-  const cut = grid > 0 ? Math.ceil((by - VERTEX_EPS) / grid) * grid : by;
+  const step = grid > 0 ? grid : 1;
+  const cut = Math.ceil((by - VERTEX_EPS) / step) * step;
   const rest = placedSmaller(ctx, f, axis, cut, toward);
-  return rest === null ? null : { words: `by ${mm(cut)} mm${rest}`, more: cut > by + VERTEX_EPS };
+  return rest === null ? null : { words: `by ${fmt3(cut)} mm${rest}`, more: cut > by + VERTEX_EPS };
 }
 
 /** What follows the length in {@link shrinkWords}, or `null`. */
@@ -78,5 +80,5 @@ function placedSmaller(ctx: LintContext, f: RFurniture, axis: "x" | "y", cut: nu
   if (f.span && ctx.furniture.some((g) => g !== f && g.span?.start === f.span?.start)) return null;
   const to = axis === "x" ? { x: at.x + cut, y: at.y } : { x: at.x, y: at.y + cut };
   const less = axis === "x" ? { w: size.w - cut, h: size.h } : { w: size.w, h: size.h - cut };
-  return ` (\`at (${mm(to.x)},${mm(to.y)}) size ${mm(less.w)}x${mm(less.h)}\`)`;
+  return ` (\`at (${pasted(to.x)},${pasted(to.y)}) size ${pasted(less.w)}x${pasted(less.h)}\`)`;
 }
