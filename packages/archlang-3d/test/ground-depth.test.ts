@@ -35,12 +35,17 @@ const inOrder = (nodes: ReplayNode[]) => stackLevels(nodes, new Map(nodes.map((n
 describe("site surfaces drawn apart in depth", () => {
   it("counts the longest stack over each surface, whatever the order of the keys", () => {
     // `cross` sorts before `lawn`, `road` and `yard`, and is written last.
+    // The lawn stops at the house (RM9.557), so nothing lies over the slab.
     expect(levelsOf(LARGE_SITE)).toEqual({
-      "L1/slab:slab": 3,
       "L1/outdoor:lawn": 2,
       "L1/outdoor:road": 1,
       "L1/outdoor:yard": 1,
     });
+  });
+
+  it("counts paving drawn over the house, which is not cut there", () => {
+    const paved = LARGE_SITE.replace("outdoor lawn", "outdoor paving");
+    expect(levelsOf(paved)).toMatchObject({ "L1/slab:slab": 3, "L1/outdoor:lawn": 2 });
   });
 
   it("counts a patio over the slab, and nothing on a plan without site surfaces", () => {

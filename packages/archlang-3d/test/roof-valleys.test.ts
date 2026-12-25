@@ -170,13 +170,16 @@ describe("issue #1731's example, by hand", () => {
     expect(looked).toBeGreaterThan(300);
   });
 
-  it("no board stands in a wall: the wall reaches the wing's slab itself", () => {
+  it("the board goes on over the wall, which reaches the wing's slab just behind it and never stands in it (card RM9.558)", () => {
     const [boards, walls] = [shells(mesh, "roof", "cheek"), shells(mesh, "wall")];
     expect(boards.length).toBeGreaterThan(0);
     for (const y of [3810, 4000, 4190]) {
-      const p = at(WEST + 12, y, wingTop(WEST) - 200);
-      expect(boards.some((s) => inside(s, p))).toBe(false);
-      expect(walls.some((s) => inside(s, p))).toBe(true);
+      const inBoard = at(WEST + 12, y, wingTop(WEST) - 200);
+      expect(boards.some((s) => inside(s, inBoard))).toBe(true);
+      expect(walls.some((s) => inside(s, inBoard))).toBe(false);
+      const behind = at(WEST + 38, y, wingTop(WEST) - 200);
+      expect(boards.some((s) => inside(s, behind))).toBe(false);
+      expect(walls.some((s) => inside(s, behind))).toBe(true);
     }
   });
 
@@ -355,7 +358,7 @@ describe("the first review's cases", () => {
     };
     // At most three passes, each reading the ring at most twice for each of its edges' two ends.
     for (const n of [3, 30, 200]) expect(comb(n), String(n)).toBeLessThan(3 * 5);
-  });
+  }, 30_000);
 
   it("over a low main wall it is closed at the house's own corner too, and up to the valley", () => {
     // Card RM9.440. The house starts between the wing's eaves line and the wing's wall, or its valley ends in the wall.

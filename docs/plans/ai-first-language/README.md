@@ -279,7 +279,8 @@ bytes and is a place a model can guess wrong; P4 and Gleam's "one way to do it" 
   `at (x,y)` (`spec.llm.md:79`).
 - The kind word after `width` is still a parse error (backlog EV.8).
 
-AF26 audits them; any change to the grammar they lead to is a separate, ruled card.
+AF26 audits them; any change to the grammar they lead to is a separate, ruled card. The audit is
+[`af26-irregular-grammar.md`](af26-irregular-grammar.md).
 
 **Fixed since (read 2026-11-20 UTC):** finding 1 by AF1 (#944); finding 2 by AF6 (#946); the `dor`,
 `sofaa` and `right-of hal` items by AF2 (#978); `wdth`'s spurious error by AF3 (#951);
@@ -339,7 +340,7 @@ card depends on a ruling (RM-D60…D63). The status, size, model and gate of eac
 
 | Card | What | Cost |
 |---|---|---|
-| AF21 | Classify the foreign-syntax attempts by source language, the CangjieBench way. Inputs: the published model-authoring rows on Hugging Face and the `eval-results-live` workflow artifacts (RM-D53). **Never `eval/live-runs/t3/`**: a reading of the T3 arms would be a second statement of that result, which needs an owner decision (`docs/agents/iron-laws.md`) | Free, offline; no paid call |
+| AF21 | Classify the foreign-syntax attempts by source language, the CangjieBench way. Inputs: the published model-authoring rows on Hugging Face and the `eval-results-live` workflow artifacts (RM-D53). **Never `eval/live-runs/t3/`**: a reading of the T3 arms would be a second statement of that result, which needs an owner decision (`docs/agents/iron-laws.md`). Report: [`af21-foreign-syntax.md`](af21-foreign-syntax.md) (the Hugging Face rows are still to read) | Free, offline; no paid call |
 | AF22 | Tokens to a lint-clean plan per brief, from the same inputs and with the same exclusion; one arm at a time, never a loop-against-control comparison | Free, offline |
 | AF23 🔒 | Spec ablation: examples vs rule prose; starter vs spec vs full bundle | Paid (`eval:live`). RM-D63: parked; reopen conditions in that ruling |
 | AF26 | Audit the irregular grammar rules (§6): for each, the spec bytes it costs, whether AF21's classification finds models tripping on it, and the regular form that would replace it. The output is a document; a grammar change it proposes is its own card, and a source-breaking one joins the 2.0 bucket (RM-D61) | Free, offline; analysis only |

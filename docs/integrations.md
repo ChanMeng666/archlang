@@ -50,7 +50,8 @@ HTTP, no sign-in), and so does the Claude manifest (`"type": "http"`): both dire
 folder take a remote server and refuse a local one. Copilot CLI gives the portable `plugin.json`
 precedence over the Claude manifest, so Copilot users get the hosted server too. A plan an agent
 passes to a tool is sent to `mcp.archlang.uk`, compiled in memory and not stored
-([privacy](https://archlang.uk/privacy)); it has no PNG or PDF renderer. To use the
+([privacy](https://archlang.uk/privacy)); it has no PNG or PDF renderer, and gives a DXF as a
+download link (the `link` tool's `dxf.url`), which carries the plan to the server when it is opened. To use the
 local server instead, add it yourself (`claude mcp add archlang -- npx -y @chanmeng666/archlang-mcp`)
 and disable the plugin's. `plugins/archlang-cursor/mcp.json` declares that local server,
 unpinned: Cursor users keep PNG output and offline use, and nothing is sent.
@@ -185,7 +186,8 @@ it; `npm run prove:openai-plugin` repeats that check on an existing ZIP.
 The hosted tools are all ChatGPT can count on: its sandbox cannot reach npm, so no skill
 can run the CLI there, and the hosted server has no PDF or PNG renderer. Each starter prompt must
 finish on the hosted tools alone, and `archlang-export` hands PDF, PNG and DXF to the Playground
-through the `link` tool.
+through the `link` tool. The hosted `link` result also carries `dxf.url`, a DXF file download from
+`mcp.archlang.uk` (one file a storey); the skill's text does not name it yet.
 
 ### Awesome Copilot (GitHub Copilot CLI marketplace)
 

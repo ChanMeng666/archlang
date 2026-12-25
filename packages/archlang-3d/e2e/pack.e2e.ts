@@ -35,7 +35,9 @@ describe("npm pack (what the first publish would send)", () => {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
   });
-  const files = (JSON.parse(out) as Array<{ files: Array<{ path: string }> }>)[0]?.files.map((f) => f.path) ?? [];
+  // npm 10 and 11 print an array of packages, npm 12 an object keyed by package name.
+  const packs = Object.values(JSON.parse(out) as Record<string, { files: Array<{ path: string }> }>);
+  const files = packs[0]?.files.map((f) => f.path) ?? [];
 
   it("carries every exported file, the bin and the notices", () => {
     const published = Object.values(pkg.exports).flatMap((e) => [e.types, e.import]);

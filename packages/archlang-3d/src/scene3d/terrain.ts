@@ -123,7 +123,7 @@ export function heightIn(t: Terrain["triangles"][number], p: readonly number[]):
 function alongWalls(triangles: Terrain["triangles"], levels: readonly Level[]): { walls?: [Um, Um]; off: boolean } {
   const boxes = triangles.map(boxOf);
   let [lo, hi, off] = [Infinity, -Infinity, false];
-  for (const ring of levels.flatMap((l) => l.footprint))
+  for (const ring of levels.flatMap((l) => l.house ?? l.footprint))
     ring.forEach((a, i) => {
       const b = ring[(i + 1) % ring.length] as Pt;
       const box = boxOf([a, b]);

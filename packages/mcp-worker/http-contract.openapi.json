@@ -55,7 +55,7 @@
     "RATE_SVG": {
       "limit": 3000,
       "periodSeconds": 60,
-      "description": "`/svg/` cache MISSES per address per period (a hit compiles nothing and is not counted).",
+      "description": "`/svg/` and `/dxf/` cache MISSES per address per period, counted together (a hit compiles nothing and is not counted). A `/dxf/` miss is a `/svg/` miss plus the DXF serializer, so the two share one binding (`RATE_SVG`) and one bucket.",
       "key": "the caller's address (cf-connecting-ip)"
     }
   },
@@ -1837,6 +1837,1811 @@
           },
           "429": {
             "description": "E_RATE_LIMITED: too many /svg/ requests from this address: this host answers at most 3000 every 60 s",
+            "headers": {
+              "retry-after": {
+                "schema": {
+                  "type": "string",
+                  "const": "60"
+                }
+              }
+            },
+            "x-archlang-codes": [
+              "E_RATE_LIMITED"
+            ]
+          },
+          "500": {
+            "description": "internal error"
+          }
+        }
+      }
+    },
+    "/v/{pinned}/dxf/L{level}/{payload}": {
+      "summary": "one storey's file pinned to one compiler",
+      "x-archlang-other-methods": {
+        "status": 405,
+        "allow": "GET, HEAD",
+        "contentType": "application/json; charset=utf-8",
+        "description": "use GET",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "const": false
+            },
+            "error": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ok",
+            "error"
+          ]
+        }
+      },
+      "parameters": [
+        {
+          "name": "pinned",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "level",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^(0|-?[1-9][0-9]{0,14})$"
+          }
+        },
+        {
+          "name": "payload",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "maxLength": 88406
+              },
+              {
+                "pattern": "^[A-Za-z0-9_-]+\\.dxf$",
+                "maxLength": 88410
+              }
+            ]
+          },
+          "description": "May end in `.dxf`, which is dropped before the checks."
+        }
+      ],
+      "get": {
+        "operationId": "getVPinnedDxfLLevelPayload",
+        "description": "`GET /dxf/<payload>`: the plan as a DXF file, the bytes `archlang compile -f dxf` writes with the same compiler (`toDxf` with room areas). Everything else is `/svg/`'s: the payload and its caps, the refusals, the pinned path, the validator and the edge-cache key. A plan with several storeys answers its lowest here, as `/svg/` does, and each storey at `/dxf/L<level>/<payload>`; a level the plan does not have is a 404 that names the ones it has.",
+        "parameters": [
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-archlang-limits": [
+          "MCP_PAYLOAD_CAP_CHARS",
+          "SOURCE_CAP_BYTES"
+        ],
+        "x-archlang-rate-limit": "RATE_SVG",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "default-src 'none'; sandbox"
+                }
+              },
+              "content-disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "const": "public, max-age=31536000, immutable"
+                }
+              },
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/dxf": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "302": {
+            "description": "Found",
+            "headers": {
+              "location": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "const": "public, max-age=300"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified",
+            "headers": {
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "default-src 'none'; sandbox"
+                }
+              },
+              "content-disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "const": "public, max-age=31536000, immutable"
+                }
+              },
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not a #z= payload: expected base64url after /dxf/ Or: not a #z= payload: it does not inflate (deflate-raw)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not a level number: /dxf/L<level>/<payload> Or: not a render version: /v/<render version>/dxf/<payload>",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "E_INPUT_TOO_LARGE: payload is more than 88406 bytes; this host accepts at most 88406 Or: E_INPUT_TOO_LARGE: source is more than 65536 bytes; this host accepts at most 65536",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic",
+                        "properties": {
+                          "code": {
+                            "const": "E_INPUT_TOO_LARGE"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "diagnostics"
+                  ]
+                }
+              }
+            },
+            "x-archlang-codes": [
+              "E_INPUT_TOO_LARGE"
+            ]
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic"
+                      }
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "diagnostics"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "E_RATE_LIMITED: too many /dxf/ and /svg/ requests from this address: this host answers at most 3000 every 60 s",
+            "headers": {
+              "retry-after": {
+                "schema": {
+                  "type": "string",
+                  "const": "60"
+                }
+              }
+            },
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic",
+                        "properties": {
+                          "code": {
+                            "const": "E_RATE_LIMITED"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "diagnostics"
+                  ]
+                }
+              }
+            },
+            "x-archlang-codes": [
+              "E_RATE_LIMITED"
+            ]
+          },
+          "500": {
+            "description": "internal error",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "head": {
+        "operationId": "headVPinnedDxfLLevelPayload",
+        "description": "`GET /dxf/<payload>`: the plan as a DXF file, the bytes `archlang compile -f dxf` writes with the same compiler (`toDxf` with room areas). Everything else is `/svg/`'s: the payload and its caps, the refusals, the pinned path, the validator and the edge-cache key. A plan with several storeys answers its lowest here, as `/svg/` does, and each storey at `/dxf/L<level>/<payload>`; a level the plan does not have is a 404 that names the ones it has.",
+        "parameters": [
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-archlang-limits": [
+          "MCP_PAYLOAD_CAP_CHARS",
+          "SOURCE_CAP_BYTES"
+        ],
+        "x-archlang-rate-limit": "RATE_SVG",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "default-src 'none'; sandbox"
+                }
+              },
+              "content-disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "const": "public, max-age=31536000, immutable"
+                }
+              },
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "302": {
+            "description": "Found",
+            "headers": {
+              "location": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "const": "public, max-age=300"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified",
+            "headers": {
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "default-src 'none'; sandbox"
+                }
+              },
+              "content-disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "const": "public, max-age=31536000, immutable"
+                }
+              },
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not a #z= payload: expected base64url after /dxf/ Or: not a #z= payload: it does not inflate (deflate-raw)"
+          },
+          "404": {
+            "description": "not a level number: /dxf/L<level>/<payload> Or: not a render version: /v/<render version>/dxf/<payload>"
+          },
+          "413": {
+            "description": "E_INPUT_TOO_LARGE: payload is more than 88406 bytes; this host accepts at most 88406 Or: E_INPUT_TOO_LARGE: source is more than 65536 bytes; this host accepts at most 65536",
+            "x-archlang-codes": [
+              "E_INPUT_TOO_LARGE"
+            ]
+          },
+          "422": {
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "description": "E_RATE_LIMITED: too many /dxf/ and /svg/ requests from this address: this host answers at most 3000 every 60 s",
+            "headers": {
+              "retry-after": {
+                "schema": {
+                  "type": "string",
+                  "const": "60"
+                }
+              }
+            },
+            "x-archlang-codes": [
+              "E_RATE_LIMITED"
+            ]
+          },
+          "500": {
+            "description": "internal error"
+          }
+        }
+      }
+    },
+    "/v/{pinned}/dxf/{payload}": {
+      "summary": "the same file pinned to one compiler",
+      "x-archlang-other-methods": {
+        "status": 405,
+        "allow": "GET, HEAD",
+        "contentType": "application/json; charset=utf-8",
+        "description": "use GET",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "const": false
+            },
+            "error": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ok",
+            "error"
+          ]
+        }
+      },
+      "parameters": [
+        {
+          "name": "pinned",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "payload",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "maxLength": 88406
+              },
+              {
+                "pattern": "^[A-Za-z0-9_-]+\\.dxf$",
+                "maxLength": 88410
+              }
+            ]
+          },
+          "description": "May end in `.dxf`, which is dropped before the checks."
+        }
+      ],
+      "get": {
+        "operationId": "getVPinnedDxfPayload",
+        "description": "`GET /dxf/<payload>`: the plan as a DXF file, the bytes `archlang compile -f dxf` writes with the same compiler (`toDxf` with room areas). Everything else is `/svg/`'s: the payload and its caps, the refusals, the pinned path, the validator and the edge-cache key. A plan with several storeys answers its lowest here, as `/svg/` does, and each storey at `/dxf/L<level>/<payload>`; a level the plan does not have is a 404 that names the ones it has.",
+        "parameters": [
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-archlang-limits": [
+          "MCP_PAYLOAD_CAP_CHARS",
+          "SOURCE_CAP_BYTES"
+        ],
+        "x-archlang-rate-limit": "RATE_SVG",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "default-src 'none'; sandbox"
+                }
+              },
+              "content-disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "const": "public, max-age=31536000, immutable"
+                }
+              },
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/dxf": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "302": {
+            "description": "Found",
+            "headers": {
+              "location": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "const": "public, max-age=300"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified",
+            "headers": {
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "default-src 'none'; sandbox"
+                }
+              },
+              "content-disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "const": "public, max-age=31536000, immutable"
+                }
+              },
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not a #z= payload: expected base64url after /dxf/ Or: not a #z= payload: it does not inflate (deflate-raw)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not a render version: /v/<render version>/dxf/<payload>",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "E_INPUT_TOO_LARGE: payload is more than 88406 bytes; this host accepts at most 88406 Or: E_INPUT_TOO_LARGE: source is more than 65536 bytes; this host accepts at most 65536",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic",
+                        "properties": {
+                          "code": {
+                            "const": "E_INPUT_TOO_LARGE"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "diagnostics"
+                  ]
+                }
+              }
+            },
+            "x-archlang-codes": [
+              "E_INPUT_TOO_LARGE"
+            ]
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic"
+                      }
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "diagnostics"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "E_RATE_LIMITED: too many /dxf/ and /svg/ requests from this address: this host answers at most 3000 every 60 s",
+            "headers": {
+              "retry-after": {
+                "schema": {
+                  "type": "string",
+                  "const": "60"
+                }
+              }
+            },
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic",
+                        "properties": {
+                          "code": {
+                            "const": "E_RATE_LIMITED"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "diagnostics"
+                  ]
+                }
+              }
+            },
+            "x-archlang-codes": [
+              "E_RATE_LIMITED"
+            ]
+          },
+          "500": {
+            "description": "internal error",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "head": {
+        "operationId": "headVPinnedDxfPayload",
+        "description": "`GET /dxf/<payload>`: the plan as a DXF file, the bytes `archlang compile -f dxf` writes with the same compiler (`toDxf` with room areas). Everything else is `/svg/`'s: the payload and its caps, the refusals, the pinned path, the validator and the edge-cache key. A plan with several storeys answers its lowest here, as `/svg/` does, and each storey at `/dxf/L<level>/<payload>`; a level the plan does not have is a 404 that names the ones it has.",
+        "parameters": [
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-archlang-limits": [
+          "MCP_PAYLOAD_CAP_CHARS",
+          "SOURCE_CAP_BYTES"
+        ],
+        "x-archlang-rate-limit": "RATE_SVG",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "default-src 'none'; sandbox"
+                }
+              },
+              "content-disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "const": "public, max-age=31536000, immutable"
+                }
+              },
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "302": {
+            "description": "Found",
+            "headers": {
+              "location": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "const": "public, max-age=300"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified",
+            "headers": {
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "default-src 'none'; sandbox"
+                }
+              },
+              "content-disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "const": "public, max-age=31536000, immutable"
+                }
+              },
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not a #z= payload: expected base64url after /dxf/ Or: not a #z= payload: it does not inflate (deflate-raw)"
+          },
+          "404": {
+            "description": "not a render version: /v/<render version>/dxf/<payload>"
+          },
+          "413": {
+            "description": "E_INPUT_TOO_LARGE: payload is more than 88406 bytes; this host accepts at most 88406 Or: E_INPUT_TOO_LARGE: source is more than 65536 bytes; this host accepts at most 65536",
+            "x-archlang-codes": [
+              "E_INPUT_TOO_LARGE"
+            ]
+          },
+          "422": {
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "description": "E_RATE_LIMITED: too many /dxf/ and /svg/ requests from this address: this host answers at most 3000 every 60 s",
+            "headers": {
+              "retry-after": {
+                "schema": {
+                  "type": "string",
+                  "const": "60"
+                }
+              }
+            },
+            "x-archlang-codes": [
+              "E_RATE_LIMITED"
+            ]
+          },
+          "500": {
+            "description": "internal error"
+          }
+        }
+      }
+    },
+    "/dxf/L{level}/{payload}": {
+      "summary": "one storey of a plan with several",
+      "x-archlang-other-methods": {
+        "status": 405,
+        "allow": "GET, HEAD",
+        "contentType": "application/json; charset=utf-8",
+        "description": "use GET",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "const": false
+            },
+            "error": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ok",
+            "error"
+          ]
+        }
+      },
+      "parameters": [
+        {
+          "name": "level",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^(0|-?[1-9][0-9]{0,14})$"
+          }
+        },
+        {
+          "name": "payload",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "maxLength": 88406
+              },
+              {
+                "pattern": "^[A-Za-z0-9_-]+\\.dxf$",
+                "maxLength": 88410
+              }
+            ]
+          },
+          "description": "May end in `.dxf`, which is dropped before the checks."
+        }
+      ],
+      "get": {
+        "operationId": "getDxfLLevelPayload",
+        "description": "`GET /dxf/<payload>`: the plan as a DXF file, the bytes `archlang compile -f dxf` writes with the same compiler (`toDxf` with room areas). Everything else is `/svg/`'s: the payload and its caps, the refusals, the pinned path, the validator and the edge-cache key. A plan with several storeys answers its lowest here, as `/svg/` does, and each storey at `/dxf/L<level>/<payload>`; a level the plan does not have is a 404 that names the ones it has.",
+        "parameters": [
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-archlang-limits": [
+          "MCP_PAYLOAD_CAP_CHARS",
+          "SOURCE_CAP_BYTES"
+        ],
+        "x-archlang-rate-limit": "RATE_SVG",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "default-src 'none'; sandbox"
+                }
+              },
+              "content-disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "const": "public, max-age=300, stale-while-revalidate=86400"
+                }
+              },
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/dxf": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified",
+            "headers": {
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "default-src 'none'; sandbox"
+                }
+              },
+              "content-disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "const": "public, max-age=300, stale-while-revalidate=86400"
+                }
+              },
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not a #z= payload: expected base64url after /dxf/ Or: not a #z= payload: it does not inflate (deflate-raw)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not a level number: /dxf/L<level>/<payload>",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "E_INPUT_TOO_LARGE: payload is more than 88406 bytes; this host accepts at most 88406 Or: E_INPUT_TOO_LARGE: source is more than 65536 bytes; this host accepts at most 65536",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic",
+                        "properties": {
+                          "code": {
+                            "const": "E_INPUT_TOO_LARGE"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "diagnostics"
+                  ]
+                }
+              }
+            },
+            "x-archlang-codes": [
+              "E_INPUT_TOO_LARGE"
+            ]
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic"
+                      }
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "diagnostics"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "E_RATE_LIMITED: too many /dxf/ and /svg/ requests from this address: this host answers at most 3000 every 60 s",
+            "headers": {
+              "retry-after": {
+                "schema": {
+                  "type": "string",
+                  "const": "60"
+                }
+              }
+            },
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic",
+                        "properties": {
+                          "code": {
+                            "const": "E_RATE_LIMITED"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "diagnostics"
+                  ]
+                }
+              }
+            },
+            "x-archlang-codes": [
+              "E_RATE_LIMITED"
+            ]
+          },
+          "500": {
+            "description": "internal error",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "head": {
+        "operationId": "headDxfLLevelPayload",
+        "description": "`GET /dxf/<payload>`: the plan as a DXF file, the bytes `archlang compile -f dxf` writes with the same compiler (`toDxf` with room areas). Everything else is `/svg/`'s: the payload and its caps, the refusals, the pinned path, the validator and the edge-cache key. A plan with several storeys answers its lowest here, as `/svg/` does, and each storey at `/dxf/L<level>/<payload>`; a level the plan does not have is a 404 that names the ones it has.",
+        "parameters": [
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-archlang-limits": [
+          "MCP_PAYLOAD_CAP_CHARS",
+          "SOURCE_CAP_BYTES"
+        ],
+        "x-archlang-rate-limit": "RATE_SVG",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "default-src 'none'; sandbox"
+                }
+              },
+              "content-disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "const": "public, max-age=300, stale-while-revalidate=86400"
+                }
+              },
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified",
+            "headers": {
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "default-src 'none'; sandbox"
+                }
+              },
+              "content-disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "const": "public, max-age=300, stale-while-revalidate=86400"
+                }
+              },
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not a #z= payload: expected base64url after /dxf/ Or: not a #z= payload: it does not inflate (deflate-raw)"
+          },
+          "404": {
+            "description": "not a level number: /dxf/L<level>/<payload>"
+          },
+          "413": {
+            "description": "E_INPUT_TOO_LARGE: payload is more than 88406 bytes; this host accepts at most 88406 Or: E_INPUT_TOO_LARGE: source is more than 65536 bytes; this host accepts at most 65536",
+            "x-archlang-codes": [
+              "E_INPUT_TOO_LARGE"
+            ]
+          },
+          "422": {
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "description": "E_RATE_LIMITED: too many /dxf/ and /svg/ requests from this address: this host answers at most 3000 every 60 s",
+            "headers": {
+              "retry-after": {
+                "schema": {
+                  "type": "string",
+                  "const": "60"
+                }
+              }
+            },
+            "x-archlang-codes": [
+              "E_RATE_LIMITED"
+            ]
+          },
+          "500": {
+            "description": "internal error"
+          }
+        }
+      }
+    },
+    "/dxf/{payload}": {
+      "summary": "a `#z=` payload compiled to a DXF file download",
+      "x-archlang-other-methods": {
+        "status": 405,
+        "allow": "GET, HEAD",
+        "contentType": "application/json; charset=utf-8",
+        "description": "use GET",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ok": {
+              "const": false
+            },
+            "error": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "ok",
+            "error"
+          ]
+        }
+      },
+      "parameters": [
+        {
+          "name": "payload",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "maxLength": 88406
+              },
+              {
+                "pattern": "^[A-Za-z0-9_-]+\\.dxf$",
+                "maxLength": 88410
+              }
+            ]
+          },
+          "description": "May end in `.dxf`, which is dropped before the checks."
+        }
+      ],
+      "get": {
+        "operationId": "getDxfPayload",
+        "description": "`GET /dxf/<payload>`: the plan as a DXF file, the bytes `archlang compile -f dxf` writes with the same compiler (`toDxf` with room areas). Everything else is `/svg/`'s: the payload and its caps, the refusals, the pinned path, the validator and the edge-cache key. A plan with several storeys answers its lowest here, as `/svg/` does, and each storey at `/dxf/L<level>/<payload>`; a level the plan does not have is a 404 that names the ones it has.",
+        "parameters": [
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-archlang-limits": [
+          "MCP_PAYLOAD_CAP_CHARS",
+          "SOURCE_CAP_BYTES"
+        ],
+        "x-archlang-rate-limit": "RATE_SVG",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "default-src 'none'; sandbox"
+                }
+              },
+              "content-disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "const": "public, max-age=300, stale-while-revalidate=86400"
+                }
+              },
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/dxf": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified",
+            "headers": {
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "default-src 'none'; sandbox"
+                }
+              },
+              "content-disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "const": "public, max-age=300, stale-while-revalidate=86400"
+                }
+              },
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not a #z= payload: expected base64url after /dxf/ Or: not a #z= payload: it does not inflate (deflate-raw)",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "E_INPUT_TOO_LARGE: payload is more than 88406 bytes; this host accepts at most 88406 Or: E_INPUT_TOO_LARGE: source is more than 65536 bytes; this host accepts at most 65536",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic",
+                        "properties": {
+                          "code": {
+                            "const": "E_INPUT_TOO_LARGE"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "diagnostics"
+                  ]
+                }
+              }
+            },
+            "x-archlang-codes": [
+              "E_INPUT_TOO_LARGE"
+            ]
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic"
+                      }
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "diagnostics"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "E_RATE_LIMITED: too many /dxf/ and /svg/ requests from this address: this host answers at most 3000 every 60 s",
+            "headers": {
+              "retry-after": {
+                "schema": {
+                  "type": "string",
+                  "const": "60"
+                }
+              }
+            },
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic",
+                        "properties": {
+                          "code": {
+                            "const": "E_RATE_LIMITED"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "diagnostics"
+                  ]
+                }
+              }
+            },
+            "x-archlang-codes": [
+              "E_RATE_LIMITED"
+            ]
+          },
+          "500": {
+            "description": "internal error",
+            "content": {
+              "application/json; charset=utf-8": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "error"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "head": {
+        "operationId": "headDxfPayload",
+        "description": "`GET /dxf/<payload>`: the plan as a DXF file, the bytes `archlang compile -f dxf` writes with the same compiler (`toDxf` with room areas). Everything else is `/svg/`'s: the payload and its caps, the refusals, the pinned path, the validator and the edge-cache key. A plan with several storeys answers its lowest here, as `/svg/` does, and each storey at `/dxf/L<level>/<payload>`; a level the plan does not have is a 404 that names the ones it has.",
+        "parameters": [
+          {
+            "name": "if-none-match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-archlang-limits": [
+          "MCP_PAYLOAD_CAP_CHARS",
+          "SOURCE_CAP_BYTES"
+        ],
+        "x-archlang-rate-limit": "RATE_SVG",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "headers": {
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "default-src 'none'; sandbox"
+                }
+              },
+              "content-disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "const": "public, max-age=300, stale-while-revalidate=86400"
+                }
+              },
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not Modified",
+            "headers": {
+              "x-content-type-options": {
+                "schema": {
+                  "type": "string",
+                  "const": "nosniff"
+                }
+              },
+              "content-security-policy": {
+                "schema": {
+                  "type": "string",
+                  "const": "default-src 'none'; sandbox"
+                }
+              },
+              "content-disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "cache-control": {
+                "schema": {
+                  "type": "string",
+                  "const": "public, max-age=300, stale-while-revalidate=86400"
+                }
+              },
+              "etag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "content-location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "not a #z= payload: expected base64url after /dxf/ Or: not a #z= payload: it does not inflate (deflate-raw)"
+          },
+          "413": {
+            "description": "E_INPUT_TOO_LARGE: payload is more than 88406 bytes; this host accepts at most 88406 Or: E_INPUT_TOO_LARGE: source is more than 65536 bytes; this host accepts at most 65536",
+            "x-archlang-codes": [
+              "E_INPUT_TOO_LARGE"
+            ]
+          },
+          "422": {
+            "description": "Unprocessable Content"
+          },
+          "429": {
+            "description": "E_RATE_LIMITED: too many /dxf/ and /svg/ requests from this address: this host answers at most 3000 every 60 s",
             "headers": {
               "retry-after": {
                 "schema": {

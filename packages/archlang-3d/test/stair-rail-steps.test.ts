@@ -133,11 +133,11 @@ const dogleg = (len1 = 2500, len2 = 2500, clause = ""): string => `stair id=s di
 describe("a dog-leg's upper flight", () => {
   const m = built(plan(dogleg()));
   const OVER = "stair-balustrade-over-flight";
-  /** The rail solids on the upper flight's inner stringer. */
+  /** The rail solids on the upper flight's inner stringer: the newel its rail begins on stands 1 mm inside the band. */
   const inner = (x: Mesh3D): Box[] =>
     rails(x)
       .map(boxOf)
-      .filter((b) => b[0] >= 5_990 * MM && b[3] <= 6_060 * MM && b[5] > 2_500 * MM + W);
+      .filter((b) => b[0] >= 5_990 * MM && b[3] <= 6_061 * MM && b[5] > 2_500 * MM + W);
 
   it("carries a balustrade from the first tread three risers over the flight beside it, to its head", () => {
     // Nine treads each. At the second tread up the lower flight is four risers down; at the first, two.
@@ -147,8 +147,8 @@ describe("a dog-leg's upper flight", () => {
     expect(field).toBe("balustrade_over_flight_mm(flight 2, left)");
     expect(value).toEqual([[277.778, 2500]]);
     expect(row(m, "stair-balustrade-side")).toContainEqual(["side(flight 2, left)", "flight"]);
-    // A handrail, a baluster a tread (8) and the newel at the head.
-    expect(inner(m)).toHaveLength(1 + 8 + 1);
+    // A handrail, a baluster a tread (8), and a newel where it begins and at the head.
+    expect(inner(m)).toHaveLength(1 + 8 + 2);
     const rail = inner(m).find((b) => b[5] - b[2] > 1_000 * MM) as Box;
     // 900 mm over the nosing line, which reaches the floor above at the head; the newel stands 1 mm inside the void.
     const top = FINISH + (2800 + 900) * MM;
@@ -159,7 +159,7 @@ describe("a dog-leg's upper flight", () => {
   it("nothing of one flight stands in the other", () => {
     const [low, high] = [partOf(m, "stringer").slice(0, 2), partOf(m, "stringer").slice(2)].map((s) => s.map(boxOf));
     // The flights meet at x 6000 in plan; the head newel stands 5 mm over that line, high over the lower flight.
-    expect(inner(m)).toHaveLength(1 + 8 + 1);
+    expect(inner(m)).toHaveLength(1 + 8 + 2);
     for (const b of inner(m)) {
       if (b[0] < 6_000 * MM) expect(b[1]).toBeGreaterThan(Math.max(...(low as Box[]).map((s) => s[4])));
       for (const s of low as Box[]) expect(overlap(b, s)).toBeLessThanOrEqual(0);
@@ -187,6 +187,20 @@ describe("a dog-leg's upper flight", () => {
     const wall = "wall id=sp interior thickness 100 { (6000,2500) (6000,4000) }";
     const x = built(plan(`${wall}\n${dogleg()}`));
     expect(row(x, OVER).map(([, v]) => v)).toEqual([[[1666.667, 2500]]]);
+  });
+
+  it("the newel its rail ends on part of the way up stands clear of the wall that ends it (cards RM8.6c, RM9.559)", () => {
+    // Flight 1 ends beside the middle of flight 2, and from y 4350 on a wall whose face is on the line between them.
+    const wall = "wall id=p interior thickness 200 { (5900,4350) (5900,5200) }";
+    const x = built(plan(`${wall}\n${dogleg(1700, 2500)}`));
+    const newels = rails(x)
+      .filter(flat)
+      .map(boxOf)
+      .filter((b) => b[3] - b[0] === 60 * MM && b[5] - b[2] === 60 * MM && b[0] >= 5_900 * MM && b[3] <= 6_200 * MM);
+    expect(newels.map((b) => b[0])).toEqual([6_001 * MM, 6_001 * MM]);
+    // Each stands on a tread of flight 2, nine risers over the landing's ten.
+    const treads = partOf(x, undefined).map(boxOf);
+    for (const b of newels) expect(treads.some((t) => t[4] === b[1])).toBe(true);
   });
 
   it("a doorway in that wall is open: the side is railed along it, and the ledger names the opening", () => {
@@ -238,7 +252,7 @@ describe("a dog-leg's upper flight", () => {
     expect(asked).toEqual([9, 9, 9, 9]);
     expect(paid?.sides.filter((s) => s.overFlight).map((s) => `${s.of}, ${s.side}`)).toEqual(["flight 2, left"]);
     expect(refused?.sides.some((s) => s.overFlight)).toBe(false);
-    expect((paid?.rails.length ?? 0) - (refused?.rails.length ?? 0)).toBe(1 + 8 + 1);
+    expect((paid?.rails.length ?? 0) - (refused?.rails.length ?? 0)).toBe(1 + 8 + 2);
   });
 
   it("follows the plan's `rail` clause", () => {
@@ -285,10 +299,11 @@ describe("a dog-leg whose flights run across the page", () => {
     expect(row(x, "stair-balustrade-over-flight")).toEqual([
       ["balustrade_over_flight_mm(flight 2, top)", [[277.778, 2500]]],
     ]);
-    // The handrail of 8 treads, its balusters and its newel, on the line between the flights (y 4000).
+    // The handrail of 8 treads, its balusters and the head's newel, on the line between the flights (y 4000). The storey
+    // above has no opening here, and the newel the rail begins on would stand in its slab.
     const inside = rails(x)
       .map(boxOf)
-      .filter((b) => b[2] >= 3_990 * MM && b[5] <= 4_060 * MM && b[0] > 2_500 * MM);
+      .filter((b) => b[2] >= 3_990 * MM && b[5] <= 4_061 * MM && b[0] > 2_500 * MM);
     expect(inside).toHaveLength(1 + 8 + 1);
   });
 
@@ -309,9 +324,9 @@ describe("a dog-leg whose flights run across the page", () => {
         .map(boxOf)
         .map((q) => [...[q[3] - q[0], q[5] - q[2]].sort((u, v) => u - v), q[1], q[4]].join())
         .sort();
-    // Two outer handrails and the inner one; a newel at each end of the outer two, one at the inner one's head.
+    // Two outer handrails and the inner one; a newel at each end of each.
     expect(flights(a as Mesh3D).filter((q) => q.startsWith("50000,"))).toHaveLength(3);
-    expect(flights(a as Mesh3D).filter((q) => q.startsWith("60000,60000,"))).toHaveLength(5);
+    expect(flights(a as Mesh3D).filter((q) => q.startsWith("60000,60000,"))).toHaveLength(6);
     expect(flights(b as Mesh3D)).toEqual(flights(a as Mesh3D));
   });
 });

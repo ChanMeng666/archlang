@@ -46,7 +46,10 @@ jobs:
         with:
           node-version: 20
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
 
       - name: Install dependencies (for the local tsx CLI)
         run: npm ci

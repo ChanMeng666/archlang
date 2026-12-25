@@ -173,13 +173,20 @@ describe("which storeys are at the ground (`meta.groundLevels`)", () => {
   });
 
   it("a ground over the floor lifts the surfaces, and none of it is in the house", () => {
-    const m = meshOf({ site: "ground 300", ground: `outdoor lawn id=lot at (-4000,-4000) size 22000x16000` });
+    const m = meshOf({ site: "ground 300", ground: `outdoor paving id=lot at (-4000,-4000) size 22000x16000` });
     expect(tops(m, "L1/outdoor:drive")).toEqual([2600]);
     const [inside, outside, ...more] = tops(m, "L1/outdoor:lot") as [number, number];
     expect(more).toEqual([]);
     expect(inside).toBeLessThan(2303);
     expect(outside).toBeGreaterThanOrEqual(2600);
     expect(areaAt(m, "L1/outdoor:lot", inside)).toBeCloseTo(9.3 * 9.3, 3);
+    // Of a lawn nothing is left there (RM9.557).
+    const lawn = meshOf({ site: "ground 300", ground: `outdoor lawn id=lot at (-4000,-4000) size 22000x16000` });
+    expect(tops(lawn, "L1/outdoor:lot")).toHaveLength(1);
+    expect(top(lawn, "L1/outdoor:lot")).toBeGreaterThanOrEqual(2600);
+    // It is open over the deck and the balcony, which are lower.
+    const open = 9.3 * 9.3 + 2 * 3 + 3 * 1.2;
+    expect(areaAt(lawn, "L1/outdoor:lot", top(lawn, "L1/outdoor:lot"))).toBeCloseTo(22 * 16 - open, 3);
   });
 
   it("a sunken yard on the cellar storey and a terrace on the upper one stay", () => {
@@ -190,14 +197,15 @@ describe("which storeys are at the ground (`meta.groundLevels`)", () => {
         outdoor paving id=terrace at (0,6150) size 9000x5000`,
     });
     expect(tops(m, "L0/outdoor:yard")).toEqual([0]);
-    expect(tops(m, "L2/outdoor:terrace")).toEqual([4900]);
+    // 0.5 mm over the slab under it (card RM9.558).
+    expect(tops(m, "L2/outdoor:terrace")).toEqual([4900.5]);
     expect(tops(m, "L1/outdoor:drive")).toEqual([1700]);
   });
 });
 
 describe("the part of a surface over the building stays at the floor", () => {
-  it("one lawn over the whole lot is cut at the walls' outer face", () => {
-    const m = meshOf({ ground: "outdoor lawn id=lot at (-4000,-4000) size 22000x16000" });
+  it("one paving over the whole lot is cut at the walls' outer face", () => {
+    const m = meshOf({ ground: "outdoor paving id=lot at (-4000,-4000) size 22000x16000" });
     const node = nodeAt(m, "L1/outdoor:lot");
     const [low, high] = tops(m, "L1/outdoor:lot") as [number, number];
     expect(low).toBeCloseTo(1701, 0);
@@ -226,9 +234,10 @@ describe("the part of a surface over the building stays at the floor", () => {
   site { ground -600 }
 }`),
     );
-    expect(tops(m, "L1/outdoor:over")).toEqual([2300]);
+    // On the slab under it (card RM9.558) `over` lies 0.5 mm up, and `both`, which lies over it, as much again.
+    expect(tops(m, "L1/outdoor:over")).toEqual([2300.5]);
     expect(tops(m, "L1/outdoor:across")).toEqual([1700]);
-    expect(tops(m, "L1/outdoor:both")).toEqual([1700, 2300.5]);
+    expect(tops(m, "L1/outdoor:both")).toEqual([1700, 2301]);
     // The fence crosses the edge of the cellar's roof at x = 12150: its rail is cut there, in two.
     const rails = nodeAt(m, "L1/fence:f").shells.filter((s) => Math.max(...ysOf(s)) - Math.min(...ysOf(s)) === 60_000);
     const xs = rails.map((s) => s.positions.filter((_, i) => i % 3 === 0));
@@ -466,14 +475,23 @@ describe("where a climb starts and ends beside a surface on the ground (card RM9
 
 describe("a mirrored and a turned file", () => {
   const extra = (map: NonNullable<House["map"]>) =>
-    `outdoor lawn id=lot polygon ${poly(map, box(-4000, -4000, 22000, 16000))}
+    `outdoor paving id=lot polygon ${poly(map, box(-4000, -4000, 22000, 16000))}
+    outdoor lawn id=grass polygon ${poly(map, box(-4000, -4000, 22000, 16000))}
     fence id=through picket { ${poly(map, [
       [-3000, 2000],
       [12000, 2000],
     ])} }`;
   const facts = (map: NonNullable<House["map"]>) => {
     const m = meshOf({ map, ground: extra(map) });
-    return ["outdoor:lot", "outdoor:drive", "outdoor:garden", "outdoor:dk", "outdoor:bal", "fence:through"].map((k) => {
+    return [
+      "outdoor:lot",
+      "outdoor:grass",
+      "outdoor:drive",
+      "outdoor:garden",
+      "outdoor:dk",
+      "outdoor:bal",
+      "fence:through",
+    ].map((k) => {
       const heights = tops(m, `L1/${k}`);
       return [k, heights, k.startsWith("fence") ? 0 : heights.map((z) => Math.round(areaAt(m, `L1/${k}`, z) * 1e3))];
     });
@@ -481,6 +499,7 @@ describe("a mirrored and a turned file", () => {
   it("give the same heights over the same areas", () => {
     const plain = facts(same);
     expect(plain[0]?.[1]).toHaveLength(2);
+    expect(plain[1]?.[1]).toHaveLength(1);
     expect(facts((x, y) => [-x, y])).toEqual(plain);
     expect(facts((x, y) => [-y, x])).toEqual(plain);
   });

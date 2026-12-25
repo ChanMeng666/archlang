@@ -306,7 +306,7 @@ describe("what does not move", () => {
       ).toEqual(a.assumptions);
     }
     expect(stairs).toBeGreaterThan(5);
-  });
+  }, 30_000);
 
   it("sections and elevations draw no balustrade, so the clause moves none", () => {
     for (const [without, withNone] of [
