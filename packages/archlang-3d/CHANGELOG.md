@@ -2,6 +2,22 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A garden wall, a retaining wall and any other wall that runs round no room stand on the ground where the plan writes
+  `site { ground }` or a `terrain` (card RM9.557). They stood at the floor of the house, on a strip of its slab, over a
+  strip of lawn. The written `height` of such a wall counts from the ground, as a post's does, and its gate and what
+  hangs on it go with it. One that carries a roof or the storey above keeps its top and reaches down. On a slope a wall
+  has one level foot, on the lowest ground under it. In a courtyard or on a deck it stays at the floor. With the ground
+  at the floor nothing changes. A Scene3D level names the outline without these walls (`house`), and the ledger row is
+  `wall-on-ground`.
+- A `lawn`, `planting`, `soil`, `gravel`, `sand` or `water` drawn over the house stops at the walls (card RM9.557). It
+  showed as grass on every outside doorstep, and with a lower ground as a green line round the house. One wholly inside
+  the rooms, such as an indoor pool, is still drawn, and paving, patios, driveways, decks and balconies are as before.
+  The ledger row is `outdoor-not-over-rooms`.
+- `archlang3d section` and `elevation` say that a terrain is not drawn whenever the plan writes one, also beside a
+  `ground`, and give the level the ground is drawn at (card RM9.557).
+
 ## [0.15.0] - 2026-12-25
 
 ### Added

@@ -2889,6 +2889,7 @@ function levelNodes(
     }
     // A cased opening (`kind: "opening"`) is the hole itself and its trim: nothing more to build.
   });
+  moveBy = 0;
 
   const floorTop = e + FLOOR_FINISH_MM * MM;
   // The tallest wall as built (a wall stopped under the slab above stands at the underside): the line

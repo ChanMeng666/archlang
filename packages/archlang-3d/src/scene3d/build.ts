@@ -1040,9 +1040,9 @@ export function assembleScene(
     if (!written && !(groundLevels?.includes(lv.level) && groundZ !== lv.elevation)) return;
     const free = freeWalls(lv, apart);
     // A storey's walls are in the plan's order, one for one.
+    if (free.size === 0) return;
     const kept = (storeys[i] as Storey).ir.walls.filter((_, k) => !free.has(lv.walls[k] as Wall));
-    if (kept.length < lv.walls.length)
-      lv.house = wallOwnership(kept, (loops) => tessellateLoops(loops, tol)).outline.map(ring);
+    lv.house = wallOwnership(kept, (loops) => tessellateLoops(loops, tol)).outline.map(ring);
   });
   const heights = { zero: zeroOf(levels, opts.datumLevel), ground: groundZ, written: groundLevels !== undefined };
   const terrain = terrainOf(first.ir.site ?? first.ir.siteWithoutStreet, levels, opts.datumLevel, heights, ledger);
