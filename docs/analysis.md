@@ -1889,7 +1889,8 @@ row has `by_number: true`, because it may compare two different doors, and the t
 after `Changed`. The same holds when `id_deltas` ran out of steps, when the lowest storeys
 have different numbers, for a kind whose definition a plugin replaced, and when a door's new
 number is the old id of another kind of element. In the first three cases only the kinds whose numbers differ between the versions are marked.
-Locks still require written ids.
+Locks still require written ids. `diffPlans` pairs and marks its `openings` the same way. A finding in
+`diagnostics` follows its door, window or piece of furniture too, on every storey both plans have.
 
 Check for `{"status":"undecided","reason":"budget"}` first. It refuses **every**
 id. Otherwise **no row** for an old address means the comparison kept the same
@@ -1940,7 +1941,7 @@ partial list replacement or several coordinates edited together can stay undecid
   contact, so the report names only what that broke (`W_ROOM_OUTSIDE_SHELL`,
   `W_BOUNDARY_NO_WALL`). Derive walls from rooms (`walls from rooms`) and they follow instead.
 - **Elements pair by id.** Under `--against`, a statement inserted ahead of elements with
-  positional ids (`door_2`) shifts them, as in `diffPlans`. Doors, windows and cased openings that
+  positional ids (`partition_2`) can shift them, as in `diffPlans`. Doors, windows and cased openings that
   `id_deltas` matches are one exception. Furniture with no written id is the other. Its
   pairing works like this. An unchanged statement gives expansion order only when it
   identifies one source location in each draft. To tell loops apart, the comparison tries their

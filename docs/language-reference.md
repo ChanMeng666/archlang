@@ -5451,7 +5451,9 @@ The returned `PlanDiff` reports:
   person would (`wall "p"`, `the partition between "a" and "b"`,
   `the exterior wall derived from the rooms`, `no wall`), `relationBefore`/`relationAfter`
   quote a relational placement as written, and `betweenBefore` gives the spaces before. They pair by
-  id. An `open between` with no `id=` has its rooms' ids in its own, so when one is renamed it pairs with
+  a written `id=`, and with none by the place they stand, as in
+  [`impact`](analysis.md#following-an-automatic-id-across-drafts): put a door in ahead of two others and it is the one row. A row with
+  `by_number: true` compares two that only the order written pairs. An `open between` with no `id=` has its rooms' ids in its own, so when one is renamed it pairs with
   the one joining the same two rooms, else with the one in the same place and of the same width.
 - **`walls`** — every wall, authored or derived by `walls from rooms`, `added` / `removed` /
   `moved` (with its `offset`) / `resized` (centreline length before and after) /
@@ -5502,8 +5504,8 @@ The returned `PlanDiff` reports:
 ahead of it. Rooms pair in this order: an `id=` you wrote on **both** sides pairs first,
 whatever the labels say; then a room whose non-empty `label` names exactly one room on
 **each** side is paired **by that label** — whether its id is auto or written on one side
-only, since neither says which room it was before; then every other room/opening/fixture is
-paired by its resolved id; and a room still unmatched is rescued only when its label is
+only, since neither says which room it was before; then every other room or fixture is
+paired by its resolved id (openings as said above); and a room still unmatched is rescued only when its label is
 unique among the unmatched rooms on both sides. A room paired across two different ids is
 reported under its **after** id (an id change alone is not a change). Circulation deltas follow the same room
 pairing, and so does the test of which spaces an opening joins. Walls pair by resolved id too:

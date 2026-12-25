@@ -228,6 +228,14 @@ export function markNumbered(
   }
 }
 
+/** No row of an opening reads how the furniture paired, so {@link placedOpenings} neither pairs it nor pays for it. */
+const NO_FURNITURE: NonNullable<Parameters<typeof idDeltas>[2]> = {
+  partner: new Map(),
+  groups: new Map(),
+  written: () => undefined,
+  loops: { value: { a: new Map(), b: new Map() } },
+};
+
 /** One side of a {@link placedOpenings}: its resolve, and the index of its statements. */
 interface Resolve {
   ir: ResolvedPlan | null;
@@ -276,7 +284,9 @@ export function placedOpenings(
   const lowest = (s: Resolve) => s.levels.filter((l) => l.ir === s.ir);
   const [low, high] = [lowest(a), lowest(b)];
   const same = low[0]?.level === high[0]?.level;
-  const rows = same ? idRows(idDeltas({ ...a, levels: low, index: ia }, { ...b, levels: high, index: ib })) : undefined;
+  const rows = same
+    ? idRows(idDeltas({ ...a, levels: low, index: ia }, { ...b, levels: high, index: ib }, NO_FURNITURE))
+    : undefined;
   const match = pairOpenings(A, B, rows?.(low[0]?.level ?? null));
   const moves = match?.moves ?? new Map<string, string | null>();
   const mark = (made: ({ id: string; change: string } & NumberedRow)[]): void => {
