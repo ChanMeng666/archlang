@@ -5,7 +5,7 @@ disable-model-invocation: true
 
 # Release check
 
-Walk it before pushing a `v*` tag and report each item pass/fail with the evidence observed. It
+Walk it before pushing a `v*` tag and report each item pass/fail with the evidence. It
 only verifies: push nothing. Only the session that holds the owner's yes for this release walks it and
 then runs the release steps (`docs/agents/cloud.md` § Releases).
 
@@ -35,14 +35,13 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
    - It runs what `npm run release:pin` runs (`scripts/bump-lockstep.ts`;
      `-- <core version>` to name one, `--dry-run` to preview, `--shim-version x.y.z` to override). It
      sets the shim's core range and version and both `server.json` versions (the lockstep rules:
-     `.claude/rules/mcp.md`), the VS Code core range, and the matching `package-lock.json` entries,
-     printing each edit. It leaves alone the font pin (`packages/font-cjk`'s own version), the
+     `.claude/rules/mcp.md`), the VS Code core range, and the matching `package-lock.json` entries. It leaves alone the font pin (`packages/font-cjk`'s own version), the
      extension's own version and the generated pins below (`release:prepare` moves the extension's version
      and lock entry); when the 3D peer floor moves, edit its `packages/archlang-3d` lock entry by hand. Then run the lockstep tests and
-     `test/version-identity.test.ts`, which stay the verifiers. The script replaces the hand edits,
-     not the judgement about whether the extension needs a rebundle.
+     `test/version-identity.test.ts`, which stay the verifiers. Whether the extension
+     needs a rebundle stays your judgement.
    - Root `package.json` `version` matches the newest `CHANGELOG.md` heading.
-   - Ask whether the shim changed: `git diff <lasttag>..main -- packages/mcp`. Any mcp-visible
+   - Did the shim change? `git diff <lasttag>..main -- packages/mcp`. Any mcp-visible
      change (a tool description, its README, a `server.json` field) needs the shim bump; its baked
      resources refresh only with one.
    - Publish order is core → shim: the shim must not publish while npm's core lacks a subpath it
@@ -52,7 +51,7 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
      stale one). The plugin's MCP server is the hosted one (no shim pin: Anthropic's directory
      refuses a local server from an unverified publisher).
    - Same range pin for `editors/vscode` (`editors/vscode/test/lockstep.test.ts`).
-   - Ask whether `packages/web-component` changed (`git diff <lasttag>..main -- packages/web-component`):
+   - Did `packages/web-component` change (`git diff <lasttag>..main -- packages/web-component`)?
      `@chanmeng666/arch-plan` (`publish-arch-plan`) publishes only a new version: bump it.
    - `publish-archlang-markdown` publishes only a new version of `@chanmeng666/archlang-markdown`.
      Its first bump needs the trusted publisher registered **before the tag** ("A new npm package",
@@ -110,12 +109,11 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
    the publish: `release.yml`'s guard (`scripts/release-guard.sh`) refuses a tag whose commit lacks
    green required checks, and one whose own push run was not full (every job, Node 18, Node 20 and
    Windows shards included, concluded `success` with no "nothing to run" step) or proven by a train or
-   release PR's full run (`scripts/release-ci-run.mjs`). A records-only push run is neither, so tag a commit
-   whose push run was full or proven; the bump commit changes `package.json`, so its run is never records-only.
+   release PR's full run (`scripts/release-ci-run.mjs`). A records-only push run is
+   neither; the bump commit's never is one (it changes `package.json`).
 
-   The version-bump PR lands directly (one up-to-date green PR), merged by the session that holds the
-   owner's yes, never through the train; tag the resulting `main` commit when its push run is full or
-   proven, and green.
+   The version-bump PR lands directly (up to date, green), never through the train, merged by the session that holds the
+   owner's yes; tag the resulting `main` commit when its push run is full or proven, and green.
 
 6. **Built artifacts** (CI's `builds` job; run them if it has not run), in a fresh checkout of the
    release branch with its own `npm ci` (`bash scripts/cloud-setup.sh`;
@@ -128,6 +126,14 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
    node packages/mcp/scripts/check-dist-resources.mjs
    npm run vscode:build:only && npx vitest run editors/vscode  #allow-local-heavy release gate
    npx vitest run packages/mcp/test/lockstep.test.ts test/version-identity.test.ts  #allow-local-heavy release gate
+   ```
+
+   Then compare the commit's own tarballs (the old side) with its source. A finding would redden
+   every PR after the publish: fix it, never waive it.
+
+   ```bash
+   d=$(mktemp -d); npm pack . ./packages/mcp --ignore-scripts --pack-destination "$d"
+   node scripts/compat-check.mjs --against "$d"/*archlang-[0-9]*.tgz --against-mcp "$d"/*mcp-*.tgz
    ```
 
    When `packages/archlang-3d`'s version is new, also (the job runs the same; `--dir` is a new,
@@ -154,7 +160,7 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
    `archlang` / `release.yml`, no environment, "Allow npm publish"), then rerun.
 
 8. **Check community package compatibility.** Read the “Community package canary (advisory)” section
-   of the newest completed nightly on `main`. If you need to reproduce a failure, run
+   of the newest completed nightly on `main`. To reproduce a failure, run
    `npm run canary:community` on the release checkout. It runs third-party code with your local credentials.
    Check the job log for a compatibility failure. Before counting any streak, run
    `npm view archlang-mep version` and compare it with the tested pin. If npm has a newer release,
@@ -172,12 +178,12 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
 - **`npm run release:ship -- <pr> --sha <reviewed head> --yes "<the owner's words>"` does the merge, the
   tag, the waiting, ClawHub and the read-back of every channel** (`scripts/release-ship.mjs`). The PR's
   body needs the line `Owner's yes for <version>: "<the owner's words>"` first. After a
-  failure, fix or rerun what it names and run the same command again. The items below are what it relies
-  on, what to do when it stops, and the three steps it leaves: reading inside the published `.vsix`, the
-  live embed page and the OpenAI portal.
-- **Tag the moment the bump commit's CI is green, then prove the embed URL.** Do not wait for CodeQL or
-  the deploy: the guard reads `ci.yml` only. A tag pushed earlier
-  fails "Guard the release" and publishes nothing: wait for the CI run, then
+  failure, fix or rerun what it names, then run it again. The items below are what it relies
+  on, what to do when it stops, and the three steps it leaves: the published `.vsix`'s contents, the live
+  embed page and the OpenAI portal.
+- **Tag the moment the bump commit's CI is green, then prove the embed URL.** The guard reads `ci.yml`
+  only, not CodeQL or the deploy. A tag pushed before that fails "Guard the release" and publishes nothing:
+  wait for the CI run, then
   `gh run rerun <id> --failed` for `release.yml`'s run and `publish-openvsx.yml`'s. `deploy.yml` pins `https://archlang.uk/arch-plan.js` and the `/embed`
   recipe to package.json's version on jsDelivr, so it holds the docs deploy while npm lacks that core
   (a warning, an error after 6 hours); the tag's `redeploy` job requests a trusted-main deploy once
@@ -200,8 +206,7 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
   pins the new version), so fix it at once. `gh run rerun <id> --failed` refuses while any job of the
   run is still going. `verify` has a 12-minute timeout and checks all packages together.
   To rerun sooner, cancel the run (`gh run cancel <id>`), then rerun its failed jobs.
-- **Transient publish failures: rerun, never edit.** `gh run rerun <id> --failed` (idempotent) is
-  the remedy for: the MCP registry step's 404 on a version npm has published but not yet made
+- **Transient publish failures: rerun, never edit.** `gh run rerun <id> --failed` fixes: the MCP registry step's 404 on a version npm has published but not yet made
   visible (never delete its retry loop, `docs/backlog.md` 4.7); a Sigstore 409 (`npm error code
   TLOG_CREATE_ENTRY_ERROR … an equivalent entry already exists in the transparency log`); and the
   npm visibility race (npm shows a new version about 3 minutes after `npm publish` returns; the
@@ -225,8 +230,8 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
 - **VS Code Marketplace and Open VSX: one workflow, tokenless.** `publish-openvsx.yml` publishes
   `ChanMeng.archlang` to both stores through trusted publishing (OIDC). Each store skips a version
   it already has, so the run is safe to repeat. The tag's push starts it beside `release.yml`:
-  1. Watch the run. It does not wait for `release.yml`, so if the core's publish failed, get that rerun
-     green at once: the stores already show an extension that carries this core. To retry, dispatch it on the tag, never `main` (it builds the ref it runs on):
+  1. Watch the run. It does not wait for `release.yml`: if the core's publish failed, get that rerun
+     green at once: the stores already show an extension that carries this core. Retry on the tag, never `main` (it builds the ref it runs on):
      `gh workflow run publish-openvsx.yml --ref v<core version>`.
   2. Verify inside the published package
      (`https://marketplace.visualstudio.com/_apis/public/gallery/publishers/ChanMeng/vsextensions/archlang/<version>/vspackage`):
@@ -235,7 +240,7 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
      codes in `dist/core.mjs`, searched with a literal matcher. Check
      `https://open-vsx.org/api/ChanMeng/archlang`; it can lag minutes behind "Published", so poll `/latest`.
   3. An auth failure means redo that store's trusted-publisher registration (the workflow header
-     names both), never add a PAT; a re-run skips what each store already holds.
+     names both), never add a PAT.
   4. Fallback when the Marketplace step cannot publish, only with the owner's go-ahead for this
      release (a published version cannot be withdrawn): build a `.vsix` from the tag (a checkout at
      `v<core version>`, root `npm run build`, `npm run package` in `editors/vscode`), check inside it
@@ -245,8 +250,8 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
      the absolute `.vsix` path; a sign-in prompt stops you: ask the owner). Then re-dispatch the
      workflow for Open VSX if it skipped.
 - **MCPB bundle (automatic).** `release.yml` builds `archlang-mcp-<mcp version>.mcpb` (`npm run
-  build:mcpb`, proven with `npm run prove:mcpb`) and attaches it to the GitHub Release, best-effort:
-  the Claude Desktop extension. The manifest is generated, never committed.
+  build:mcpb`, proven with `npm run prove:mcpb`), the Claude Desktop extension, and attaches it to the
+  GitHub Release, best-effort. The manifest is generated, never committed.
 - **OpenAI plugin directory** (`docs/integrations.md`; an agent does all of it, Submit with its
   attestations and Publish included, RM-D391). After a
   deploy that changes the hosted tools or instructions, press Rescan on the portal's MCPs tab; "Last checked" may not move, so confirm by comparing the portal's

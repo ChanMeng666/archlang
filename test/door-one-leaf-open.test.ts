@@ -153,8 +153,38 @@ for (const f of FRAMES)
       expect(sealed(src(3700, 1700))).toEqual([]);
       expect(widthOf(src(3500, 3000), "hall")).toBeUndefined();
       expect(sealed(src(3500, 3000))).toHaveLength(1);
+      // A narrow double, covered jamb to jamb: a leaf's middle is near the floor past the jamb.
+      for (const w of [1000, 1200]) {
+        const one = src(5000 - w / 2, w).replace(FRONT(f), door(f, "f", "shell", 0, 5000 - w / 2, [w]));
+        expect(widthOf(one, "hall"), `${w}`).toBeUndefined();
+        expect(sealed(one), `${w}`).toHaveLength(1);
+      }
     });
   });
+
+suite("a plan too large for the grid to tell", () => {
+  it("reads an unequal pair as its wider leaf", () => {
+    // 25,600 m²: a cell is wider than a body's radius, so no two standing places are near each other.
+    const src = `plan "Big" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (160000,0) (160000,160000) (0,160000) close }
+  wall id=mid partition thickness 100 { (0,80000) (160000,80000) }
+  room id=hall at (0,0) size 160000x80000 label "Hall" uses hall
+  room id=back at (0,80000) size 160000x80000 label "Living" uses living
+  FRONT
+  door id=n at (80500,80000) width 1000 wall mid hinge left
+  door id=n2 at (81350,80000) width 700 wall mid hinge right
+}`;
+    const inner = src.replace("FRONT", "door double id=f at (80000,0) width 2000 wall shell");
+    const front = src.replace(
+      "FRONT",
+      "door id=f at (80500,0) width 1000 wall shell hinge left\n  door id=f2 at (81350,0) width 700 wall shell hinge right",
+    );
+    expect(widthOf(inner, "back")).toBe(940);
+    expect(narrow(inner)).toEqual([]);
+    expect(widthOf(front, "hall")).toBe(940);
+  });
+});
 
 suite("off the axes", () => {
   it("a slanted wall's double door and unequal pair read as a straight wall's do", () => {

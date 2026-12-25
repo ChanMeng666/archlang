@@ -32,9 +32,9 @@ export const LIMITS_ENTRIES = defineEntries({
   ),
   E_INPUT_TOO_LARGE: e(
     "The source is larger than this host accepts.",
-    "A host with a per-request CPU ceiling (the hosted MCP server) refuses a source above its byte cap before compiling it. `compile()` itself has no size cap: its budgets are counts, and every input it is given returns a diagnostic.",
-    "Compile it locally, where there is no cap: `npx -y @chanmeng666/archlang compile plan.arch`, or the stdio MCP server `npx -y @chanmeng666/archlang-mcp`. Or send a smaller plan.",
-    "tools/call compile { source: <more bytes than the host's cap> }   # error on the hosted MCP server, before any compile work",
+    "An MCP server refuses a source above its byte cap before parsing it: the hosted one because each request has a CPU ceiling, the stdio one (4 MiB) because the syntax tree of a much larger text takes over a gigabyte of memory. `compile()` itself has no size cap: its budgets are counts, and every input it is given returns a diagnostic.",
+    "Compile it with the command line, which has no cap: `npx -y @chanmeng666/archlang compile plan.arch`. The stdio MCP server `npx -y @chanmeng666/archlang-mcp` takes up to 4 MiB. Or send a smaller plan.",
+    "tools/call compile { source: <more bytes than the host's cap> }   # error on an MCP server, before any compile work",
   ),
   E_OUT_OF_RANGE: e(
     "A coordinate, length or drawing setting is outside the modelling range.",

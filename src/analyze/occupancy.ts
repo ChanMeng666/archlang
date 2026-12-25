@@ -158,18 +158,26 @@ export interface WalkedStairs {
   short: () => void;
 }
 
-/** The middles of a `door … double`'s two leaves, along its wall; none for any other door. */
-function leafCentres(d: RDoor): Point[] {
+/** The middle of one leaf of a `door … double`, and whether a point is between the doorway's jambs. */
+interface LeafSeed {
+  at: Point;
+  within: (p: Point) => boolean;
+}
+
+/** A `door … double`'s two leaves, along its wall; none for any other door. */
+function leafSeeds(d: RDoor): LeafSeed[] {
   if (d.doorKind !== "double" || !d.host) return [];
   const { a, b, arc } = d.host;
-  const off = d.width / 4;
-  if (arc) {
-    const t = Math.atan2(d.at.y - arc.center.y, d.at.x - arc.center.x);
-    return [-off, off].map((o) => polarPoint(arc.center, t + o / arc.r, arc.r));
-  }
+  const t = arc ? Math.atan2(d.at.y - arc.center.y, d.at.x - arc.center.x) : 0;
   const len = Math.hypot(b.x - a.x, b.y - a.y);
-  if (!(len > 0)) return [];
-  return [-off, off].map((o) => ({ x: d.at.x + ((b.x - a.x) / len) * o, y: d.at.y + ((b.y - a.y) / len) * o }));
+  if (!arc && !(len > 0)) return [];
+  // Along the wall at the door: its own way, or an arc's tangent.
+  const u = arc ? { x: -Math.sin(t), y: Math.cos(t) } : { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+  const within = (p: Point): boolean => Math.abs((p.x - d.at.x) * u.x + (p.y - d.at.y) * u.y) <= d.width / 2 + TIE_MM;
+  return [-d.width / 4, d.width / 4].map((o) => ({
+    at: arc ? polarPoint(arc.center, t + o / arc.r, arc.r) : { x: d.at.x + u.x * o, y: d.at.y + u.y * o },
+    within,
+  }));
 }
 
 /**
@@ -192,8 +200,8 @@ export function computeRoomClearances(
   // predicate is `fixtures-catalog.ts`'s, shared with the whole-plan nav grid so the two
   // cannot disagree about what a rug is.
   const furnRects = solidFurniture(furniture).map((f) => rectOf(f));
-  const connectors: Array<{ at: Point; leaves?: readonly Point[] }> = [
-    ...doors.filter((d) => !d._foot).map((d) => ({ at: d.at, leaves: leafCentres(d) })),
+  const connectors: Array<{ at: Point; leaves?: readonly LeafSeed[] }> = [
+    ...doors.filter((d) => !d._foot).map((d) => ({ at: d.at, leaves: leafSeeds(d) })),
     ...openings.map((o) => ({ at: o.at })),
   ];
   const rects = new Map(rooms.map((r) => [r.id, roomBox(r)]));
@@ -305,7 +313,11 @@ export function computeRoomClearances(
       };
       for (const k of feet) if (free[k]) seed(k);
       // A `double` door is entered by its middle or by either leaf, as the walk reads it (RM9.519).
-      for (const c of onPerim.flatMap((o) => [o, ...(o.leaves ?? []).map((at) => ({ at }))])) {
+      const entries: Array<{ at: Point; within?: LeafSeed["within"] }> = onPerim.flatMap((o) => [
+        { at: o.at },
+        ...(o.leaves ?? []),
+      ]);
+      for (const c of entries) {
         // Every cell whose CLOSED span holds the connector, per axis: one, or the two either
         // side of a cell line the connector sits on. Flooring alone put a doorway on a line on
         // its +x/+y side, so a mirrored plan seeded the other side — a different column, which
@@ -322,11 +334,16 @@ export function computeRoomClearances(
           let bestD = Infinity;
           const dist = (k: number): number =>
             Math.hypot(rb.x + ((k % nx) + 0.5) * cellW - c.at.x, rb.y + (Math.floor(k / nx) + 0.5) * cellH - c.at.y);
-          for (let k = 0; k < free.length; k++) if (free[k]) bestD = Math.min(bestD, dist(k));
+          // The nearest cell to a leaf can be the floor past the jamb, which is no way through the door.
+          const open = (k: number): boolean =>
+            !!free[k] &&
+            (!c.within ||
+              c.within({ x: rb.x + ((k % nx) + 0.5) * cellW, y: rb.y + (Math.floor(k / nx) + 0.5) * cellH }));
+          for (let k = 0; k < free.length; k++) if (open(k)) bestD = Math.min(bestD, dist(k));
           // Out of reach of the doorway (further than a cell diagonal + the tolerance) is
           // a sealed entrance, not a seed.
           const reach = Math.hypot(cellW, cellH) + tolMm;
-          if (bestD <= reach) for (let k = 0; k < free.length; k++) if (free[k] && dist(k) <= bestD + TIE_MM) seed(k);
+          if (bestD <= reach) for (let k = 0; k < free.length; k++) if (open(k) && dist(k) <= bestD + TIE_MM) seed(k);
           continue;
         }
         // Inward step from whichever edge the connector lies on, from each of its cells.

@@ -24,9 +24,9 @@
 import type { Applicability } from "./diagnostics.js";
 
 /**
- * Which diagnostics a fix rides on: `compile` is `compile().diagnostics` (what the MCP `fix` tool and
- * `arch fix` both read), `lint` is `lint()` (read by `arch fix`, not by the MCP tool), and `fix` is a
- * fix `arch fix` proves itself before it attaches it (`proveWhileFixes`, `src/while-fix.ts`).
+ * Which diagnostics a fix rides on: `compile` is `compile().diagnostics`, `lint` is `lint()`, and
+ * `fix` is a fix that `arch fix` and the MCP `fix` tool prove before they attach it
+ * (`proveWhileFixes`, `src/while-fix.ts`). Both read all three.
  */
 export type FixStage = "compile" | "lint" | "fix";
 
@@ -57,7 +57,10 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
       W_WINDOW_OFF_WALL: "window-off-wall",
       W_OPENING_OFF_WALL: "opening-off-wall",
     },
-    when: { [MA]: "one wall is nearest", [MI]: "two or more walls tie for nearest" },
+    when: {
+      [MA]: "the statement draws one opening at a literal point and one wall is nearest",
+      [MI]: "the statement draws one opening at a literal point and two or more walls tie for nearest",
+    },
   },
   {
     producer: "src/fix-producers.ts#openingWidthFix",

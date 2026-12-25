@@ -6,7 +6,7 @@
  * pure text rewrite of the offending `.arch` source (per the ADR-0005/0006
  * boundary — geometric solver faults stay with `arch repair`). They run inside an
  * element's `resolve`, where the real span + resolved geometry are known, and the
- * spans they emit are ORIGINAL-source byte offsets so {@link
+ * spans they emit are ORIGINAL-source offsets (UTF-16 code units) so {@link
  * import("./fix-apply.js").applyFixes} can apply them deterministically.
  *
  * Dependency-light on purpose (geometry + expression re-emission only, plus
@@ -15,8 +15,9 @@
  * parser/registry in.
  */
 
-import type { DoorNode, OpeningNode, Point, WindowNode } from "./ast.js";
+import type { DoorNode, ExprPoint, OpeningNode, Point, WindowNode } from "./ast.js";
 import type { FixSuggestion, Span } from "./diagnostics.js";
+import type { Expr } from "./expr.js";
 import type { DoorHinge } from "./grammar/tokens.js";
 import type { DimBuilding, DimLike, WallLike } from "./geometry.js";
 import { dimReadsInside, dimSwapped, distPointToSegment, length, segmentsOfWall, sub } from "./geometry.js";
@@ -33,6 +34,28 @@ export type AttachableWall = WallLike & { span?: Span; _derived?: unknown };
  *  else `{}` (so a `null`/empty producer adds nothing). */
 export function fixesFrom(fixes: FixSuggestion[] | null): { fixes?: FixSuggestion[] } {
   return fixes && fixes.length > 0 ? { fixes } : {};
+}
+
+/** Is `e` a number as written, a sign included? Anything else is computed where it stands. */
+const isLiteral = (e: Expr): boolean =>
+  e.t === "num" || (e.t === "unary" && (e.op === "-" || e.op === "+") && e.e.t === "num");
+
+/** Is a written point two literal numbers? */
+export const isLiteralPoint = (p: ExprPoint): boolean => isLiteral(p.x) && isLiteral(p.y);
+
+/**
+ * May a fix write numbers worked out for the element being resolved into its statement (RM9.524)?
+ * Yes when the statement draws that element alone. When it draws several (a loop, a component used
+ * twice), one constant would overwrite every other element's, so only when all of `written`, the
+ * expressions the fix's numbers were worked out from, are literals: each element then asks for the
+ * same edit. Give no `written` when the numbers also depend on what stands around the element (the
+ * wall it is in): the answer is then no whatever the statement says.
+ */
+export function ownStatement(
+  ctx: { sharedStatement?(): boolean },
+  written: readonly (Expr | undefined)[] = [],
+): boolean {
+  return !ctx.sharedStatement?.() || (written.length > 0 && written.every((e) => e === undefined || isLiteral(e)));
 }
 
 /** One of the three opening kinds that support the `on <wall> at <pos>` form. */
@@ -214,6 +237,11 @@ function nearestWall(walls: readonly AttachableWall[], at: Point): { wall: Attac
  * test proves the applied edit compiles to a hosted opening); `maybe-incorrect`
  * when several walls tie for nearest (the guess may pick the wrong one). Returns
  * `null` when there is no wall to attach to or the node has no span.
+ *
+ * Also `null` when `at` is not two literal numbers: the percentage is one element's answer, and
+ * written over `at (1500 + i*3000, 400)` it would stand every element of the loop on one point
+ * (RM9.524). A literal `at` in a statement that draws several elements is the caller's to refuse
+ * ({@link ownStatement}).
  */
 export function offWallFix(
   kind: OpeningKind,
@@ -221,9 +249,9 @@ export function offWallFix(
   at: Point,
   walls: readonly AttachableWall[],
 ): FixSuggestion[] | null {
-  if (!node.span || walls.length === 0 || node.attach) return null;
-  const near = nearestWall(walls, at);
-  if (!near?.wall.id || near.wall._derived !== undefined) return null;
+  if (!node.span || walls.length === 0 || !node.at || !isLiteralPoint(node.at)) return null;
+  const near = attachableWall(walls, at);
+  if (!near) return null;
   const { pct } = projectPointOntoWall(near.wall, at);
   const replacement = emitOpening(kind, node, { lead: { wall: near.wall.id, pct } });
   return [
@@ -236,6 +264,15 @@ export function offWallFix(
   ];
 }
 
+/** The wall nearest `at` when a statement can name it: `walls from rooms` gives its walls no id. */
+export function attachableWall(
+  walls: readonly AttachableWall[],
+  at: Point,
+): { wall: AttachableWall; unique: boolean } | null {
+  const near = nearestWall(walls, at);
+  return near?.wall.id && near.wall._derived === undefined ? near : null;
+}
+
 /**
  * The fix for `W_FIXTURE_BACK_TO_ROOM`: turn a wall-requiring fixture so its back
  * faces the wall it is standing against — `rotate <n>`, replacing an authored
@@ -245,7 +282,7 @@ export function offWallFix(
  * resolved fixture): a non-empty span is the authored `rotate <expr>` run and is
  * REPLACED; a zero-width span is the insertion point — a clause boundary after the
  * placement, `size` and `label` (`FurnitureNode.rotateSpan`) — and gets a leading space. Either way
- * the offsets are original-source bytes, so {@link import("./fix-apply.js").applyFixes}
+ * the offsets are into the original source, so {@link import("./fix-apply.js").applyFixes}
  * can apply it deterministically. `machine-applicable`: the caller only asks for a
  * rotation when exactly one edge of the fixture is walled, so `n` is the unique
  * answer, not a guess (ADR 0005). Returns `null` without a span to write into.
@@ -453,7 +490,7 @@ export function dimSwapFix(
  * dimension — ADR 0005, "no invisible architect"), so the fix edits exactly that clause and
  * nothing else: `_offsetSpan` is the authored `offset <expr>` run, REPLACED, or a zero-width
  * insertion point — always before the optional trailing `text "…"`, which the grammar puts
- * last — which gets a leading space. Offsets are original-source bytes, so
+ * last — which gets a leading space. Offsets are into the original source, so
  * {@link import("./fix-apply.js").applyFixes} can apply it deterministically.
  *
  * `newOffset` is computed by the rule (the smallest whole number of `CHAIN_STEP` tiers that

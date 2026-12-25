@@ -13,6 +13,14 @@
  *   npm run train -- --land <train pr> [--wait] [--json]   verify, merge, clean up (the coordinator only)
  *   npm run train -- --abandon <train pr> [--json]         close it; the members are untouched
  *
+ * `train.yml` builds in two jobs, so that no member's code runs where the token is; the same build in three steps:
+ *   merge-train.mjs <pr> [<pr>…] --hand-over <dir>         no token: build, then write the bundle and manifest
+ *   merge-train.mjs <pr> [<pr>…] --from <dir> --ready <f>  other machine, runs no member's code: build again from
+ *                                                          GitHub's facts, taking only the generated artifacts from
+ *                                                          `<dir>`; the head must be the one handed over
+ *   merge-train.mjs --open <f>                             the only step with the token: push it, open the train PR
+ * `scripts/train-handover.mjs` holds what passes between them and why it is safe to read.
+ *
  * A build, and a landing (before a `--wait` and again just before it merges), stop (exit 2) while `main` is
  * red (`scripts/main-red.mjs`), unless `--fixes-red-main` declares the train the fix. When that cannot be
  * read within `MAIN_RED_TIMEOUT_MS` they go on, and say so.
@@ -42,9 +50,10 @@
  * Build: each PR must be open, target `main`, come from this repository, not be a draft or a `train/` PR,
  * have a pinned SHA and a green CI run on it; any refusal stops the build before anything is created
  * (exit 2). Then a worktree at `<primary>/.claude/worktrees/train-<stamp>` (next to the agents' worktrees,
- * with a `node_modules` junction to the primary's; with `TRAIN_NODE_MODULES=install`, which `train.yml`
- * sets, a fresh `npm ci` of the base instead, so no link is made, and the install and `gen:all` run
- * without the credentials in {@link SECRET_ENV}; not on Windows), and per member `git merge --no-ff --no-commit <pinned>`
+ * with a `node_modules` junction to the primary's; with `TRAIN_NODE_MODULES=install`
+ * a fresh `npm ci` of the base instead, so no link is made, and the install and `gen:all` run
+ * without the credentials in {@link SECRET_ENV}; with `container`, which `train.yml` sets, `gen:all` and the guards run in a
+ * container over a clone of its own, and the worktree gets no `node_modules`; neither on Windows), and per member `git merge --no-ff --no-commit <pinned>`
  * (a fresh merge commit even for one up-to-date member), conflicts resolved by `sync:main`'s rules with the
  * sides reversed ({@link resolveUnmerged} with `keep` 2: ours is the train, main plus the earlier members).
  * A hand conflict, or CHANGELOG lines the merge leaves outside `[Unreleased]`, aborts that merge and DROPS
@@ -135,6 +144,16 @@ import {
   stageRegenerated,
   treeDiff,
 } from "./sync-main.mjs";
+import { applyPayload } from "./sync-pr.mjs";
+import {
+  Refused,
+  dockerBox,
+  parseBoxReport,
+  readHandover,
+  stampOf,
+  takeRegenerated,
+  writeHandover,
+} from "./train-handover.mjs";
 
 export const TRAIN_PREFIX = "train/";
 const MAIN = "main";
@@ -160,11 +179,14 @@ export const READ_RETRY = { intervalMs: 2_000, attempts: 4 };
 export const MEMBER_POLL = { intervalMs: 10_000, attempts: 18 };
 /** GitHub computes `mergeStateStatus` lazily: an UNKNOWN is re-read this often, this many times. */
 export const UNKNOWN_POLL = { intervalMs: 5_000, attempts: 3 };
-/** `TRAIN_NODE_MODULES` values: `link` (default: a junction to the primary's) or `install` (`npm ci`). */
-export const NODE_MODULES_MODES = ["link", "install"];
+/**
+ * `TRAIN_NODE_MODULES` values: `link` (default: a junction to the primary's), `install` (`npm ci`) or `container`
+ * (`npm ci` of the base in a clone, then the members' code in a container over it: `train-handover.mjs`).
+ */
+export const NODE_MODULES_MODES = ["link", "install", "container"];
 
 /**
- * Credentials the train's own `git` and `gh` calls use (`train.yml` passes them in the environment) and
+ * Credentials the train's own `git` and `gh` calls use (the environment holds them) and
  * that the code it runs for the train tree (`npm ci`'s install scripts, `gen:all`) must never see.
  */
 export const SECRET_ENV =
@@ -182,8 +204,8 @@ export function withoutSecrets(fn) {
 }
 
 /**
- * `npm ci` in the train's worktree (`TRAIN_NODE_MODULES=install`); true on success. It runs at the base,
- * before any member merges, so it installs main's dependencies (as the link mode shares the primary's).
+ * `npm ci` in the train's worktree (`TRAIN_NODE_MODULES=install`) or in the container's clone (`container`);
+ * true on success. It runs at the base, before any member merges, so it installs main's dependencies (as the link mode shares the primary's).
  */
 export function defaultInstall(cwd) {
   const r = spawnSync("npm", ["ci", "--no-audit", "--no-fund"], {
@@ -620,10 +642,20 @@ export function parseRecord(body) {
 export const trainTitle = (members) => `train: ${members.map((m) => `#${m.number}`).join(" ")}`;
 
 /**
+ * What a reviewer must read of the regenerated artifacts themselves: those a generator writes only in part
+ * (`partial` in the artifact list). It keeps the text outside its markers, so `check:drift` stays green on a
+ * change there, and no other check judges it.
+ */
+export const partialLines = (partial) =>
+  partial.map(
+    (p) => `not covered by drift: read its whole diff: ${p} (its generator keeps what is outside its markers)`,
+  );
+
+/**
  * The train PR's body: three lines, the record, the human list, law 3, then the focus (escaped, cut at
  * {@link FOCUS_CAP}). Returns `{ body, cut }`; `cut` says the full focus belongs in a comment.
  */
-export function renderBody({ rec, law, focusText, cap = FOCUS_CAP }) {
+export function renderBody({ rec, law, focusText, partial = [], cap = FOCUS_CAP }) {
   const lines = [
     "Merge train built by `scripts/merge-train.mjs`: one full CI run lands every member below, each merged at its",
     "pinned (reviewed) head. The coordinator lands it by dispatching `train.yml` with",
@@ -653,6 +685,7 @@ export function renderBody({ rec, law, focusText, cap = FOCUS_CAP }) {
       ? `Law 3: ${law.why}; the red team reads this head, then posts \`reviewed ${rec.head}\` here.`
       : `Law 3: ${law.why}; no new review is needed to land.`,
   );
+  if (partial.length > 0) lines.push("", ...partialLines(partial).map((l) => htmlText(bodyLine(l))));
   const cut = Boolean(focusText) && focusText.length > cap;
   if (focusText) {
     const shown = cut ? `${focusText.slice(0, cap)}\n… (cut here; the full focus is in a comment below)` : focusText;
@@ -817,6 +850,7 @@ export const hasLandedComment = (comments, trainPr, mergeSha) =>
 /** The flags; an unknown one throws. */
 export function parseArgs(argv) {
   const args = { mode: "build", prs: [], pr: null, wait: false, dryRun: false, json: false, fixesRedMain: false };
+  const paths = { "--hand-over": "handOver", "--from": "from", "--ready": "ready", "--open": "open" };
   const num = (s) => {
     const m = /^#?(\d+)$/.exec(s ?? "");
     if (!m || Number(m[1]) <= 0) throw new Error(`not a PR number: ${s}`);
@@ -828,6 +862,11 @@ export function parseArgs(argv) {
       if (args.mode !== "build") throw new Error("--land and --abandon take one train PR, once");
       args.mode = a.slice(2);
       args.pr = num(argv[++i]);
+    } else if (Object.hasOwn(paths, a)) {
+      const value = argv[++i];
+      if (!value || value.startsWith("-")) throw new Error(`${a} takes a path`);
+      if (args[paths[a]] !== undefined) throw new Error(`${a} is given twice`);
+      args[paths[a]] = value;
     } else if (a === "--wait") args.wait = true;
     else if (a === FIXES_FLAG) args.fixesRedMain = true;
     else if (a === "--dry-run") args.dryRun = true;
@@ -835,6 +874,18 @@ export function parseArgs(argv) {
     else if (a.startsWith("-")) throw new Error(`unknown argument ${a}`);
     else args.prs.push(num(a));
   }
+  if (args.open !== undefined) {
+    if (argv.some((a) => a !== "--open" && a !== args.open && a !== "--json"))
+      throw new Error("--open takes the checked train alone");
+    args.mode = "open";
+    return args;
+  }
+  if ((args.from === undefined) !== (args.ready === undefined)) throw new Error("--from and --ready go together");
+  if (args.handOver !== undefined && args.from !== undefined) throw new Error("--hand-over and --from are two jobs");
+  if (args.dryRun && (args.handOver ?? args.from) !== undefined)
+    throw new Error("--dry-run hands nothing over and checks nothing handed over");
+  if (args.mode !== "build" && (args.handOver ?? args.from) !== undefined)
+    throw new Error("--hand-over and --from go with a build");
   if (args.mode === "build") {
     if (args.prs.length === 0) throw new Error("name the PRs to board: npm run train -- <pr> [<pr>…]");
     if (new Set(args.prs).size !== args.prs.length) throw new Error("a PR is named twice");
@@ -871,9 +922,11 @@ const samePath = (a, b) => {
 /**
  * The script. `opts`: `cwd` (any checkout of the repository), `out`/`err` (print a line), `gh(args, cwd)`
  * (returns `{ status, stdout, stderr }`; default the `gh` CLI), `runGen(root)` (default `npm run gen:all`),
- * `guards(root)` (default {@link runGuards}), `install(root)` (default `npm ci`, only with `TRAIN_NODE_MODULES=install`), `env` (default `process.env`),
+ * `guards(root)` (default {@link runGuards}), `install(root)` (default `npm ci`, only with `TRAIN_NODE_MODULES=install` or `container`), `env` (default `process.env`),
+ * `box` (default {@link dockerBox}, only with `TRAIN_NODE_MODULES=container`),
  * `proof(runId, repo)` (default FT1's `ci-proven.mjs --run`), `now()`, `sleep(ms)`, `wait`, `memberPoll`,
- * `unknownPoll`, `blockedPoll` and `readRetry` (the poll and retry bounds). Returns the exit code.
+ * `unknownPoll`, `blockedPoll` and `readRetry` (the poll and retry bounds). `reread(facts, again)` answers
+ * a poll of a landing (default `again()`: every fact from GitHub and git), so a test of the waiting need not read git each time. Returns the exit code.
  */
 export function main(argv, opts = {}) {
   const write = opts.out ?? ((l) => process.stdout.write(`${l}\n`));
@@ -904,15 +957,15 @@ export function main(argv, opts = {}) {
     err(`train: TRAIN_NODE_MODULES must be one of ${NODE_MODULES_MODES.join(", ")} (got ${nodeModules})`);
     return 1;
   }
-  if (nodeModules === "install" && process.platform === "win32") {
-    err("train: TRAIN_NODE_MODULES=install is for Linux and macOS (train.yml); on Windows leave it unset");
+  if (nodeModules !== "link" && process.platform === "win32") {
+    err(`train: TRAIN_NODE_MODULES=${nodeModules} is for Linux and macOS (train.yml); on Windows leave it unset`);
     return 1;
   }
 
-  const run = (cmd, cmdArgs, { cwd, ok = [0] } = {}) => {
+  const run = (cmd, cmdArgs, { cwd, ok = [0], env: extra } = {}) => {
     const no = forbidden(cmd, cmdArgs);
     if (no) throw new Error(`refusing to run ${cmd} ${cmdArgs.join(" ")}: ${no}`);
-    const r = spawnSync(cmd, cmdArgs, { cwd, maxBuffer: 1 << 28 });
+    const r = spawnSync(cmd, cmdArgs, { cwd, maxBuffer: 1 << 28, ...(extra && { env: { ...process.env, ...extra } }) });
     if (r.error) throw new Error(`${cmd} ${cmdArgs.join(" ")}: ${r.error.message}`);
     if (ok !== "any" && !ok.includes(r.status)) {
       throw new Error(`${cmd} ${cmdArgs.join(" ")} exited ${r.status}: ${r.stderr.toString().trim()}`);
@@ -965,8 +1018,10 @@ export function main(argv, opts = {}) {
       throw new Error(`gh ${ghArgs.join(" ")}: not JSON: ${text.slice(0, 200)}`);
     }
   };
-  const PR_FIELDS =
-    "number,state,isDraft,baseRefName,headRefName,headRefOid,headRepository,headRepositoryOwner,isCrossRepository,title,url,labels,comments,mergeStateStatus";
+  // What a build reads: nothing a read-only token may not see.
+  const BUILD_FIELDS =
+    "number,state,isDraft,baseRefName,headRefName,headRefOid,headRepository,headRepositoryOwner,isCrossRepository,title,url,labels,comments";
+  const PR_FIELDS = `${BUILD_FIELDS},mergeStateStatus`;
   const viewPr = (n, fields = PR_FIELDS) => ghJson(["pr", "view", String(n), "--json", fields]);
   const ciRuns = (repo, sha) =>
     ghJson(["api", `repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${sha}&event=pull_request&per_page=100`]);
@@ -1073,12 +1128,17 @@ export function main(argv, opts = {}) {
     const repo = ghJson(["repo", "view", "--json", "nameWithOwner"]).nameWithOwner;
     if (typeof repo !== "string" || !repo.includes("/")) throw new Error("gh repo view gave no nameWithOwner");
     if (args.mode === "build") return build(repo);
+    if (args.mode === "open") return open();
     if (args.mode === "land") return land(repo);
     return abandon(repo);
   } catch (e) {
     if (e instanceof Stop) {
       for (const l of e.lines) err(`train: ${l}`);
       return e.code;
+    }
+    if (e instanceof Refused) {
+      err(`train: ${e.message}; nothing was pushed`);
+      return 2;
     }
     err(`train: error: ${e.message}`);
     return 1;
@@ -1089,15 +1149,32 @@ export function main(argv, opts = {}) {
     log(`fetching ${REMOTE} ${MAIN}`);
     here.git("fetch", "-q", REMOTE, MAIN);
     const base = here.git("rev-parse", `refs/remotes/${REMOTE}/${MAIN}`);
+    // Checking a hand-over: read as untrusted, and never what this build decides from. It is compared with it.
+    const handed = args.from === undefined ? null : readHandover(args.from, repo);
+    if (handed && handed.base !== base)
+      throw new Stop(2, [`${MAIN} moved from ${handed.base} to ${base} since the build; dispatch again`]);
     const mainRun = redMainGate(repo);
+    // Made here, so its image is pulled while the members are read.
+    const box = nodeModules === "container" && !handed ? (opts.box ?? dockerBox()) : null;
+    try {
+      return buildOn(repo, { base, handed, mainRun, box });
+    } finally {
+      try {
+        box?.remove();
+      } catch (e) {
+        log(`could not remove the container's clone: ${e.message}`);
+      }
+    }
+  }
 
+  function buildOn(repo, { base, handed, mainRun, box }) {
     // 1. Preconditions, every PR, before anything is created.
     const candidates = [];
     const refusals = [];
     for (const n of args.prs) {
       let pr;
       try {
-        pr = viewPr(n);
+        pr = viewPr(n, BUILD_FIELDS);
       } catch (e) {
         refusals.push(`#${n}: cannot read it: ${e.message}`);
         continue;
@@ -1133,7 +1210,10 @@ export function main(argv, opts = {}) {
       throw new Stop(2, ["refusing to build; nothing was created:", ...refusals.map((r) => `  ${r}`)]);
 
     // 2. The worktree.
-    const branch = trainBranch(now());
+    const branch = handed?.branch ?? trainBranch(now());
+    // Every train commit carries the time in the train's name, so the same merges are the same commits.
+    const stamp = stampOf(branch);
+    const dated = { env: { GIT_AUTHOR_DATE: stamp, GIT_COMMITTER_DATE: stamp } };
     const primary = primaryRoot();
     const wt = trainWorktree(primary, branch);
     if (existsSync(wt)) throw new Error(`${wt} exists already`);
@@ -1146,7 +1226,11 @@ export function main(argv, opts = {}) {
       if (nodeModules === "install") {
         log(`npm ci in ${wt}`);
         if (!withoutSecrets(() => install(wt))) throw new Error("npm ci failed in the train worktree");
-      } else {
+      } else if (box) {
+        log("npm ci of the base, in the container's clone");
+        if (!withoutSecrets(() => box.prepare({ primary, base, install })))
+          throw new Error("npm ci failed in the container's clone");
+      } else if (!handed) {
         const nmTarget = join(primary, "node_modules");
         if (existsSync(nmTarget)) symlinkSync(nmTarget, join(wt, "node_modules"), "junction");
       }
@@ -1203,7 +1287,10 @@ export function main(argv, opts = {}) {
           log(
             `#${c.number}: resolved ${f} (${isChangelog(f) ? "union of both sides" : "the train's side, regenerated below"})`,
           );
-        t.git("commit", "-q", "-m", `Merge pull request #${c.number} from ${c.owner}/${c.branch}`, "-m", c.title);
+        t.gitRaw(
+          ["commit", "-q", "-m", `Merge pull request #${c.number} from ${c.owner}/${c.branch}`, "-m", c.title],
+          dated,
+        );
         own.set(c.number, { mb, files });
         members.push({ ...c, scripted, contained: false });
       }
@@ -1215,27 +1302,52 @@ export function main(argv, opts = {}) {
           ),
         ]);
 
-      // 4. Regenerate once, on the tip.
-      const untrackedBefore = new Set(t.names("ls-files", "-o", "--exclude-standard"));
-      log("npm run gen:all (on the train tip)");
-      const generated = nodeModules === "install" ? withoutSecrets(() => runGen(wt)) : runGen(wt);
-      if (!generated) throw new Error("npm run gen:all failed on the train tip");
-      const sets = artifactSets([
-        t.showText(`HEAD:${ARTIFACTS_JSON}`),
-        existsSync(join(wt, ARTIFACTS_JSON)) ? readFileSync(join(wt, ARTIFACTS_JSON), "utf8") : null,
-      ]);
-      const { regenerated, stray } = stageRegenerated(t, sets, untrackedBefore);
-      if (stray.length > 0)
-        log(`gen:all also changed files that are not generated artifacts (left out of the train): ${stray.join(", ")}`);
+      // 4. Regenerate once, on the tip. What counts as an artifact is what a committed list says (the base's, a
+      // member's or the tip's), never the list `gen:all` just wrote: its output does not name its own bounds.
+      const sets = artifactSets(
+        [base, ...members.map((m) => m.pinned), "HEAD"].map((c) => t.showText(`${c}:${ARTIFACTS_JSON}`)),
+      );
+      let regenerated;
+      let stray = [];
+      let boxGuards = null;
+      if (handed) {
+        log("the generated artifacts, from the hand-over");
+        regenerated = takeRegenerated(t, { manifest: handed, allowed: sets.artifacts });
+      } else {
+        const untrackedBefore = new Set(t.names("ls-files", "-o", "--exclude-standard"));
+        log(`npm run gen:all (on the train tip${box ? ", in a container, then the read-only guards" : ""})`);
+        if (box) {
+          const report = parseBoxReport(
+            withoutSecrets(() => box.run({ branch, wt })),
+            sets.artifacts,
+          );
+          boxGuards = report.guards;
+          applyPayload(wt, JSON.stringify({ files: report.files }), sets.artifacts);
+          ({ regenerated } = stageRegenerated(t, sets, untrackedBefore));
+          if (report.stray.length > 0)
+            log(`gen:all also changed files no committed list names (left out): ${report.stray.join(", ")}`);
+        } else {
+          const generated = nodeModules === "install" ? withoutSecrets(() => runGen(wt)) : runGen(wt);
+          if (!generated) throw new Error("npm run gen:all failed on the train tip");
+          ({ regenerated, stray } = stageRegenerated(t, sets, untrackedBefore));
+          if (stray.length > 0)
+            log(
+              `gen:all also changed files that are not generated artifacts (left out of the train): ${stray.join(", ")}`,
+            );
+        }
+      }
       if (regenerated.length > 0) {
         log(`regenerated: ${regenerated.join(", ")}`);
-        t.git(
-          "commit",
-          "-q",
-          "-m",
-          "chore(train): regenerate the generated artifacts",
-          "-m",
-          "`npm run gen:all` on the train tip; the member merges above hold git's textual merge of these files.",
+        t.gitRaw(
+          [
+            "commit",
+            "-q",
+            "-m",
+            "chore(train): regenerate the generated artifacts",
+            "-m",
+            "`npm run gen:all` on the train tip; the member merges above hold git's textual merge of these files.",
+          ],
+          dated,
         );
       }
 
@@ -1250,11 +1362,24 @@ export function main(argv, opts = {}) {
       // already contained; checked anyway, before anything is pushed.
       const stale = headIsFresh({ head, base, members });
       if (stale) throw new Stop(2, [`${stale}; nothing was pushed`]);
+      if (handed) {
+        // The SHA covers every parent, tree, message, author and date: nothing else can be in the train.
+        const pins = (ms) => ms.map((m) => `#${m.number} at ${m.pinned}`).join(", ");
+        if (pins(members) !== pins(handed.members))
+          throw new Stop(2, [
+            `the hand-over holds ${pins(handed.members)}, this build ${pins(members)}; dispatch again`,
+          ]);
+        if (head !== handed.head)
+          throw new Stop(2, [`the hand-over's head is ${handed.head}, this build's is ${head}; nothing was pushed`]);
+        log(`the hand-over is this build: ${head}`);
+      }
       // The read-only guards, before the push: the members' code, so without the credentials, as `gen:all`.
-      log("the read-only guards, on the train tip");
+      // A hand-over's ran in the job that built it, and CI runs them again.
+      log(`the read-only guards, on the train tip${boxGuards ? " (in the container)" : ""}`);
       let g;
       try {
-        g = withoutSecrets(() => guards(wt));
+        if (handed) g = { ran: 0, failures: [], unloaded: [], why: "no member's code runs in this job" };
+        else g = boxGuards ?? withoutSecrets(() => guards(wt));
       } catch (e) {
         g = { ran: 0, failures: [], unloaded: [], why: e.message };
       }
@@ -1325,10 +1450,17 @@ export function main(argv, opts = {}) {
           changedExportBodies: ex.bodies,
         };
       }
-      const focusLines = members.flatMap((m) => [
-        `#${m.number} ${m.title}`,
-        ...reportLines({ head, scripted: m.scripted, focus: focus[m.number], other: OTHER_SIDE }).map((l) => `  ${l}`),
-      ]);
+      // By every list, the tip's too: none of them can take a file off this one.
+      const partialNow = artifactSets([t.showText(`HEAD:${ARTIFACTS_JSON}`)]).partial;
+      const partial = regenerated.filter((p) => sets.partial.has(p) || partialNow.has(p));
+      const focusLines = partialLines(partial);
+      for (const m of members)
+        focusLines.push(
+          `#${m.number} ${m.title}`,
+          ...reportLines({ head, scripted: m.scripted, focus: focus[m.number], other: OTHER_SIDE }).map(
+            (l) => `  ${l}`,
+          ),
+        );
       const focusText = focusLines.map(bodyLine).join("\n");
 
       const rec = {
@@ -1348,48 +1480,45 @@ export function main(argv, opts = {}) {
         })),
         dropped,
       };
-      const { body, cut } = renderBody({ rec, law, focusText });
-      const report = { trainPr: null, url: null, dryRun: args.dryRun, rec, regenerated, law, mainRun, focus };
+      const { body, cut } = renderBody({ rec, law, focusText, partial });
+      const report = { trainPr: null, url: null, dryRun: args.dryRun, rec, regenerated, partial, law, mainRun, focus };
 
-      // 7. Push and open the train PR (not with --dry-run).
+      // 7. Push and open the train PR (not with --dry-run, nor in the jobs without the token).
       if (args.dryRun) {
         log("--dry-run: nothing pushed, no PR opened; removing the worktree");
         removeTrainWorktree(branch, { ours: true });
         print(report, body, focusLines);
         return 0;
       }
-      log(`pushing ${branch}`);
-      t.git("push", "-q", REMOTE, `refs/heads/${branch}:refs/heads/${branch}`);
-      pushed = true;
-      const bodyDir = mkdtempSync(join(tmpdir(), "merge-train-"));
-      let created;
-      try {
-        const bodyFile = join(bodyDir, "body.md");
-        writeFileSync(bodyFile, body);
-        const ghArgs = ["pr", "create", "--base", MAIN, "--head", branch, "--title", trainTitle(members)];
-        ghArgs.push("--body-file", bodyFile);
-        if (exempt) ghArgs.push("--label", EXEMPT_LABEL);
-        created = gh(ghArgs, { ok: "any" });
-        const num = /\/pull\/(\d+)/.exec(created.stdout)?.[1];
-        if (created.status === 0 && num && cut) {
-          const full = focusText.length > COMMENT_CAP ? `${focusText.slice(0, COMMENT_CAP)}\n… (cut)` : focusText;
-          writeFileSync(bodyFile, `Re-review focus (whole):\n\n<pre>\n${htmlText(full)}\n</pre>\n`);
-          const c = gh(["pr", "comment", num, "--body-file", bodyFile], { ok: "any" });
-          if (c.status !== 0) log(`could not post the full focus as a comment: ${c.stderr.trim()}`);
-        }
-      } finally {
-        rmSync(bodyDir, { recursive: true, force: true, maxRetries: 3 });
+      if (args.handOver !== undefined) {
+        writeHandover({ git: t.git, dir: args.handOver, repo, branch, base, head, members });
+        log(`handed over in ${args.handOver}: nothing pushed, no PR opened; removing the worktree`);
+        removeTrainWorktree(branch, { ours: true });
+        report.state = `built: ${branch} (not pushed; the next job checks it and pushes)`;
+        print(report, body, focusLines);
+        return 0;
       }
-      const num = /\/pull\/(\d+)/.exec(created.stdout)?.[1];
-      if (created.status !== 0 || !num) {
-        throw new Stop(1, [
-          `pushed ${branch} (${head}) but the train PR was not created: ${created.stderr.trim()}`,
-          `open it by hand with the body above, or delete the branch: git push ${REMOTE} --delete refs/heads/${branch}`,
-          `the worktree stays at ${wt}`,
-        ]);
+      const title = trainTitle(members);
+      let comment = null;
+      if (cut) {
+        const full = focusText.length > COMMENT_CAP ? `${focusText.slice(0, COMMENT_CAP)}\n… (cut)` : focusText;
+        comment = `Re-review focus (whole):\n\n<pre>\n${htmlText(full)}\n</pre>\n`;
       }
-      report.trainPr = Number(num);
-      report.url = created.stdout.trim();
+      const checked = { branch, base, head, title, exempt, body, comment };
+      if (handed) {
+        writeFileSync(args.ready, JSON.stringify(checked), { flag: "wx" });
+        report.state = `checked: ${branch} (not pushed; the next step pushes)`;
+        print(report, body, focusLines);
+        return 0;
+      }
+      const opened = pushAndOpen(checked, {
+        onPushed: () => {
+          pushed = true;
+        },
+        where: `the worktree stays at ${wt}`,
+      });
+      report.trainPr = opened.number;
+      report.url = opened.url;
       print(report, body, focusLines);
       return 0;
     } catch (e) {
@@ -1403,6 +1532,54 @@ export function main(argv, opts = {}) {
       }
       throw e;
     }
+  }
+
+  /** Push the train's branch and open its PR; returns `{ number, url }`. */
+  function pushAndOpen({ branch, head, title, exempt, body, comment }, { onPushed = () => {}, where = null } = {}) {
+    log(`pushing ${branch}`);
+    here.git("push", "-q", REMOTE, `refs/heads/${branch}:refs/heads/${branch}`);
+    onPushed();
+    const bodyDir = mkdtempSync(join(tmpdir(), "merge-train-"));
+    try {
+      const bodyFile = join(bodyDir, "body.md");
+      writeFileSync(bodyFile, body);
+      const ghArgs = ["pr", "create", "--base", MAIN, "--head", branch, "--title", title, "--body-file", bodyFile];
+      if (exempt) ghArgs.push("--label", EXEMPT_LABEL);
+      const created = gh(ghArgs, { ok: "any" });
+      const num = /\/pull\/(\d+)/.exec(created.stdout)?.[1];
+      if (created.status !== 0 || !num)
+        throw new Stop(1, [
+          "the train PR's body:",
+          ...body.split("\n").map((l) => `  ${l}`),
+          `pushed ${branch} (${head}) but the train PR was not created: ${created.stderr.trim()}`,
+          `open it by hand with the body above, or, before any new run, delete the branch: git push ${REMOTE} --delete refs/heads/${branch}`,
+          ...(where ? [where] : []),
+        ]);
+      if (comment !== null) {
+        writeFileSync(bodyFile, comment);
+        const c = gh(["pr", "comment", num, "--body-file", bodyFile], { ok: "any" });
+        if (c.status !== 0) log(`could not post the full focus as a comment: ${c.stderr.trim()}`);
+      }
+      return { number: Number(num), url: created.stdout.trim() };
+    } finally {
+      rmSync(bodyDir, { recursive: true, force: true, maxRetries: 3 });
+    }
+  }
+
+  /** `--open <file>`: push the train `--from … --ready <file>` checked in this checkout, and open its PR. */
+  function open() {
+    const checked = JSON.parse(readFileSync(args.open, "utf8"));
+    const { branch, base, head } = checked;
+    if (!isTrainBranch(branch) || !SHA.test(head ?? "") || here.git("rev-parse", `refs/heads/${branch}`) !== head)
+      throw new Error(`${args.open} does not name a train checked in this checkout`);
+    const kept = `the local branch and its worktree stay at ${trainWorktree(primaryRoot(), branch)}`;
+    const tip = remoteTip(MAIN);
+    if (tip !== base)
+      throw new Stop(2, [`${MAIN} moved from ${base} to ${tip}; nothing was pushed; dispatch again`, kept]);
+    if (remoteTip(branch) !== null) throw new Stop(2, [`${branch} is on ${REMOTE} already; nothing was pushed`, kept]);
+    const { number, url } = pushAndOpen(checked);
+    out(args.json ? JSON.stringify({ trainPr: number, url, branch, base, head }) : `train PR #${number}: ${url}`);
+    return 0;
   }
 
   /**
@@ -1456,6 +1633,7 @@ export function main(argv, opts = {}) {
           members: rec.members,
           dropped: rec.dropped.map((d) => ({ ...d, needs: dropRemedy(d.with, d.number) })),
           regenerated: report.regenerated,
+          notCoveredByDrift: report.partial,
           law3: report.law,
           mainRun: report.mainRun,
           focus: Object.fromEntries(Object.entries(report.focus).map(([n, f]) => [n, focusJson(f)])),
@@ -1463,7 +1641,10 @@ export function main(argv, opts = {}) {
       );
       return;
     }
-    out(report.dryRun ? `dry run: ${rec.branch} (not pushed)` : `train PR #${report.trainPr}: ${report.url}`);
+    out(
+      report.state ??
+        (report.dryRun ? `dry run: ${rec.branch} (not pushed)` : `train PR #${report.trainPr}: ${report.url}`),
+    );
     out(`base: ${rec.base}`);
     out(`head: ${rec.head}`);
     out(`members: ${rec.members.map((m) => `#${m.number} (${m.pinned})`).join(", ")}`);
@@ -1578,7 +1759,8 @@ export function main(argv, opts = {}) {
         log(`CI is green but the merge state is BLOCKED: re-reading in ${Math.round(blockedPoll.intervalMs / 1000)} s`);
         sleep(blockedPoll.intervalMs);
       } else break;
-      facts = read(viewPr(n, TRAIN_FIELDS));
+      const again = () => read(viewPr(n, TRAIN_FIELDS));
+      facts = opts.reread ? opts.reread(facts, again) : again();
       v = landVerdict(facts);
     }
     const { rec } = facts;

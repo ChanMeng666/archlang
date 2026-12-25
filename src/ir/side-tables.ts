@@ -51,6 +51,13 @@ export function thawed<T extends ResolvedElement>(el: T): T {
   return Object.create(Object.getPrototypeOf(el) as object | null, fields) as T;
 }
 
+/**
+ * The plan's `grid`, by the wall list a group hands to `ElementDef.rewall`, set just before that call
+ * (RM9.138). Beside the list and not a parameter: a third parameter narrows what a published plugin's
+ * `rewall` may be. A list the resolver did not hand out has none, and a caller then reads no grid.
+ */
+export const gridOfWalls = new WeakMap<readonly RWall[], number>();
+
 /** What derives walls: an element's def (`ElementDef.yieldsWalls`). */
 type Deriver = { yieldsWalls?(el: ResolvedElement): readonly RWall[] } | undefined;
 
@@ -289,7 +296,7 @@ export function stepsOf(ir: ResolvedPlan): StepsSpent {
 
 /** The evaluation steps a whole resolution spent (every storey). Internal: for the tests
  *  that pin the budget against the corpus; not part of the public surface. */
-export function evaluationSteps(res: PlanResolution): number {
+export function evaluationSteps(res: Pick<PlanResolution, "ir" | "levels">): number {
   const top = res.levels.length > 0 ? res.levels[res.levels.length - 1]!.ir : res.ir;
   let used = stepsOf(top).used;
   // A storey left unevaluated above a crossing carries no count; the crossing storey's does.
