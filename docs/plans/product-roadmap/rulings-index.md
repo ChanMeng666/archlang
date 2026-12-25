@@ -445,3 +445,5 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D434 | `flight … risers <n>` 何时做 | 受托： | §6.166 |  |  | [↗](rulings.md#rm-d434) |
 | RM-D435 | 是否发新版本 | 所有者同意（2026-12-25）： | §6.166 |  |  | [↗](rulings.md#rm-d435) |
 | RM-D436 | 下一阶段用哪个平台 | 所有者决定（2026-12-25）： | §6.166 |  |  | [↗](rulings.md#rm-d436) |
+| RM-D437 | 所有者不在时怎样推进 | 所有者决定（2026-12-25）： | §6.166 |  |  | [↗](rulings.md#rm-d437) |
+| RM-D438 | 台账里归所有者的几件小事怎么定 | 所有者交给协调者定（2026-12-25）： | §6.166 |  |  | [↗](rulings.md#rm-d438) |

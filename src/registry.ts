@@ -212,6 +212,9 @@ export interface ResolveCtx {
    * (UF.13). Optional (append-only); absent means none.
    */
   imperial?: number;
+  /** What a refused `units ft` or `units in` meant ({@link import("./ast.js").PlanNode.unitMeant}, RM9.33).
+   *  Optional (append-only); absent means the plan wrote none. */
+  unitMeant?: { unit: "ft" | "in"; src: string };
 }
 
 /**

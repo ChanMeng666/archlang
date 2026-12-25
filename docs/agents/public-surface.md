@@ -464,7 +464,7 @@ Totals: 766 exports (253 values, 513 types), 478 flagged (75 values).
 | `Applicability` | type | `packages/mcp`, `test` |
 | `Diagnostic` | type | `eval`, `packages/archlang-3d`, `packages/mcp`, `packages/mcp-worker`, `playground`, `scripts`, `src/cli`, `test` |
 | `FixEdit` | type | `test` |
-| `FixSuggestion` | type | `eval`, `packages/mcp`, `src/cli`, `test` |
+| `FixSuggestion` | type | `eval`, `packages/mcp`, `playground`, `src/cli`, `test` |
 | `RelatedSpan` | type | none |
 | `Severity` | type | none |
 | `Span` | type | `editors`, `test`, `tools` |

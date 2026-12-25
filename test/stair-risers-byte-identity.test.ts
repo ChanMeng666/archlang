@@ -28,7 +28,8 @@ const BASELINE: [digest: string, row: string][] = [
   ["ef95fd69728e61d669fcecd4a5dc55c5fd7727897e5bd8af9b74d187163e3e80", "a shaft, too steep: the hint"],
   ["15f644660dcefa76a2bedf099b89037cd642ef8777aa8a4333b1c490c76073a5", "winders between the flights"],
   ["1bb46139363f95a38feb9910b7ce474127a374f927e20712e1bd1a48f17b0447", "winders at the end"],
-  ["f3d3f933c5e9034929b9ebe85cc470b0b9c1bd48614cf648208dbe364aac3f80", "a door on the landing"],
+  // RM8.8d: the door stands 50 mm off its wall's line and now cuts the wall right through (was f3d3f933; with the cut back at the opening's own point it returns).
+  ["62e35c753d449d9baf9ccded25ee38d879fe2400865c05212f2b69df2ef4eee3", "a door on the landing"],
   ["078fde7a406cb7e48405749708fccc94a6a578e3c0552ec882d40c4a146e9b4e", "furniture and a door under the flights"],
   ["ec418e55367846e3b5181830e2eb157dc72a722d32106d302d577848dc0c3ac5", "`risers` as a name"],
 ];

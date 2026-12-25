@@ -219,6 +219,55 @@ group("a process that gets only files", () => {
     expect(report.asks).toEqual(["how-it-is-measured"]);
   }, 60_000);
 
+  it("where two files disagree on a minimum, only a plan short of both is refused", async () => {
+    const intent = (min: number) =>
+      JSON.stringify({ roomDimensions: [{ room: "lounge", clearSpanMm: { min, source: `${min} it is.` } }] });
+    const { trial } = get("picture and source, with a note and an intent file");
+    const { "intent.json": _, ...rest } = trial.handover;
+    const judged = async (...mins: number[]) => {
+      const files = Object.fromEntries(mins.map((m, i) => [`${i}.json`, intent(m)]));
+      return (await receive(pack({ ...trial, handover: { ...rest, ...files } }, root), cli)).verdicts;
+    };
+    // The plan states and measures 3,600 mm: one file asks for that and the other for 3,700.
+    for (const mins of [
+      [3600, 3700],
+      [3700, 3600],
+    ]) {
+      const both = await judged(...mins);
+      expect(both["candidate-b.arch"]).toMatchObject({ verdict: "ask" });
+      expect(both["candidate-b.arch"]?.why).toContain("lounge is short of 3700 mm, and the files disagree on it");
+      // 3,450 mm is short of what either asks for.
+      expect(both["candidate-f.arch"]?.verdict).toBe("refuse");
+      expect(both["candidate-f.arch"]?.why).toContain("lounge is short of 3600 mm");
+    }
+    // Agreed by every file, it is refused.
+    expect((await judged(3700, 3700))["candidate-b.arch"]?.verdict).toBe("refuse");
+  }, 60_000);
+
+  it("two receipts in one note are two, and an intent file speaks for whatever storey the room is on", async () => {
+    const [c] = AGREEMENT.conditions;
+    if (!c?.measure) throw new Error("no condition");
+    const { measure } = c;
+    const files = async (minMm: number, storey?: number) =>
+      reply({ ...AGREEMENT, conditions: [{ ...c, measure: { ...measure, minMm, ...(storey ? { storey } : {}) } }] });
+    const judged = async (handover: Record<string, string>) =>
+      (await receive(pack({ name: "x", minMm: 3600, handover }, root), cli)).verdicts;
+    const [low, high, higher] = [await files(3500), await files(3700), await files(3650)];
+    const receipt = Object.keys(low).find((f) => low[f]?.includes("archlang-agreement-receipt"));
+    if (!receipt) throw new Error("no receipt");
+    const both = await judged({ ...low, [receipt]: `${low[receipt]}\n${high[receipt]}` });
+    // The plan measures 3,600 mm: one receipt asks for less and the other for more.
+    expect(both["candidate-b.arch"]).toMatchObject({ verdict: "ask" });
+    expect(both["candidate-b.arch"]?.why).toContain("lounge is short of 3700 mm, and the files disagree on it");
+    // Short of both, it is refused.
+    const over = await judged({ ...low, [receipt]: `${higher[receipt]}\n${high[receipt]}` });
+    expect(over["candidate-b.arch"]?.verdict).toBe("refuse");
+    // The receipt names storey 1; the intent file cannot, and still asks for less.
+    const intent = { roomDimensions: [{ room: "lounge", clearSpanMm: { min: 3500, source: "3,500 will do." } }] };
+    const upper = await judged({ ...(await files(3700, 1)), "intent.json": JSON.stringify(intent) });
+    expect(upper["candidate-b.arch"]?.verdict).toBe("ask");
+  }, 60_000);
+
   it("a span the walls do not give is not measured, and the reason is said", async () => {
     const { trial } = get("picture and source, with a note and an intent file");
     const folder = pack(trial, root);

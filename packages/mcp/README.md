@@ -68,9 +68,12 @@ Every tool takes ArchLang `source` (a `plan "…" { … }` string) and returns
 structured JSON. `compile` also accepts `plan_json` (the Plan-JSON / RPLAN shape).
 Every result of a call that passed `source` ends with `source_hash`, the SHA-256 (hex) of that
 input's UTF-8 bytes; `repair`, `fix` and `finish`, which return a rewritten `source`, add
-`output_hash`, the SHA-256 of exactly that returned text. The tools write no files. The hashes are
-for the CLI's `--expected-hash`, which refuses to rewrite a file whose bytes no longer hash to the
-value given (`E_STALE_SOURCE`): write the returned `source` to the file, then pass its
+`output_hash`, the SHA-256 of exactly that returned text. The result of a `compile`
+call that passed `plan_json` ends with `plan_json_hash`: the SHA-256 of that object's canonical text
+([RFC 8785](https://www.rfc-editor.org/rfc/rfc8785): keys sorted, no whitespace), so it is the same
+whatever order the keys were sent in. It is not the hash of a file. The tools write no files.
+`source_hash` and `output_hash` are for the CLI's `--expected-hash`, which refuses to rewrite a file
+whose bytes no longer hash to the value given (`E_STALE_SOURCE`): write the returned `source` to the file, then pass its
 `output_hash`. For a file that is valid UTF-8 and holds the text unchanged (a BOM and CRLF line
 ends included) the MCP hash and the CLI's agree.
 

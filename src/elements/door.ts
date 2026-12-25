@@ -28,6 +28,7 @@ import {
   tangentDoorLeaves,
   unit,
   wallFaceProbes,
+  onWallReach,
 } from "../geometry.js";
 import { pointInPolygon, pointOnPolygonEdge } from "../geometry/polygon.js";
 import type { DoorClauseName, DoorKind, DoorSwingDir } from "../grammar/tokens.js";
@@ -133,7 +134,7 @@ function swingInto(
   const room = rooms.find((r) => r.id === roomId);
   if (!room || !host || room._unplaced) return notAdjacent();
   // The room borders the wall if the door position sits on the room's perimeter.
-  const tol = host.thickness / 2 + Math.max(host.thickness, 1);
+  const tol = onWallReach(host.thickness);
   // —— Ring path: a `polygon` or `circle` room (a circle carries the 48-gon in `poly`). ——
   if (room.poly) {
     const ring = room.poly;
