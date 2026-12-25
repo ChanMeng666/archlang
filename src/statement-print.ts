@@ -191,7 +191,7 @@ export function wallHeadStr(s: WallNode): string {
 function arcStr(p: ExprPoint, arc: WallArcNode, pointNext: boolean): string {
   const r = exprStr(arc.radius);
   const words = `${arc.dir ? ` ${arc.dir}` : ""}${arc.major ? " major" : ""}`;
-  const call = pointNext && words === "" && arc.radius.t !== "num" && /[A-Za-z_]\w*$/.test(r);
+  const call = pointNext && words === "" && arc.radius.t !== "num" && /\b[A-Za-z_]\w*$/.test(r);
   return `arc ${ptStr(p)} radius ${call ? `(${r})` : r}${words}`;
 }
 
@@ -283,7 +283,7 @@ function dormersStr(ds: readonly RoofDormer[] | undefined): string {
     .map((d) => {
       const [from, to] = [exprStr(d.from), exprStr(d.to)];
       const apart = /^[-+([]/.test(to);
-      const [a, b] = [apart && /[A-Za-z_]\w*$/.test(from) ? `(${from})` : from, /^[-+[]/.test(to) ? `(${to})` : to];
+      const [a, b] = [apart && /\b[A-Za-z_]\w*$/.test(from) ? `(${from})` : from, /^[-+[]/.test(to) ? `(${to})` : to];
       return ` dormer ${d.side} ${a} ${b} eaves ${exprStr(d.eaves)} pitch ${exprStr(d.pitch)}${d.ceiling ? ` ceiling ${exprStr(d.ceiling)}` : ""}`;
     })
     .join("");

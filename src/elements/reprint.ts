@@ -6,15 +6,16 @@
  * whole statement, as long as its source, so each is built once per parse node and key per memo
  * scope. The scope is the storey's {@link ResolveCtx}, or for the off-wall fix the wall set it reads
  * (`ctx.walls`, reassigned per group on the same ctx), so two groups never share a fix built against
- * the other's walls. A component placed twice gets no off-wall fix at all (RM9.524, {@link offWallHelp}). Every scope is per compile, so a charge never depends
- * on an earlier compile; the key carries every other input the text varies by.
+ * the other's walls. A statement that can draw several gets no off-wall fix at all (RM9.524,
+ * {@link offWallHelp}). Every scope is per compile, so a charge never depends on an earlier compile;
+ * the key carries every other input the text varies by.
  *
  * The charge to the step meter is `1 +` the statement's source length, taken at the build, before
  * it. A build is free only when the statement is at most {@link REPRINT_FREE_BYTES} long AND it is
  * the node's first build of that fix `kind` in this ctx (a `kind` undefined, the door's flip text
- * built for every hinged door, has only the length test). Every other build is charged: a looped
- * statement, whose shared node yields a new key per iteration; a component's second place on one
- * storey; and every build of a statement past the allowance, on every storey.
+ * built for every hinged door, has only the length test). Every other build is charged: one
+ * whose key differs from the node's first, as a door's `open` clamped to 0 in one place and to 1 in
+ * another; and every build of a statement past the allowance, on every storey.
  *
  * The free first build is per ctx, so it recurs per storey (two ctxs under `paper`): a component's
  * node is shared by every storey that places it. The byte allowance is what bounds that (backlog
@@ -69,7 +70,7 @@ export function offWallHelp(
   if (!attachableWall(ctx.walls, at)) return {};
   const why = own
     ? `The position of this ${kind} is computed, so no fix is offered: one would write a constant over it.`
-    : `This statement draws more than one ${kind}, so no fix is offered: one position cannot be right for all of them.`;
+    : `This statement can draw more than one ${kind}, so no fix is offered: one position cannot be right for all of them.`;
   return { hints: [`${why} Correct the \`at\`, or host it on the wall (\`on <wall> at …\`).`] };
 }
 

@@ -1851,7 +1851,8 @@ allows: R ≤ 46,705 mm (100 / (1 − cos 3.75°)) for an arc of 7.5° or more. 
 [`E_ROOM_ARC_SAG`](error-codes.md): write the curve as straight edges, or with a smaller radius.
 
 **Refusals.** A radius under half the chord is [`E_ROOM_ARC_RADIUS`](error-codes.md), with the
-wall's machine-applicable fix to the minimum; the edge stays straight. An arc that bulges across
+wall's machine-applicable fix to the minimum (none when the statement draws several arcs from
+computed values); the edge stays straight. An arc that bulges across
 another edge is [`E_ROOM_POLY_SELF_INTERSECT`](error-codes.md). An arc-edged room is a polygon
 with a curved edge, so it refuses what a slanted polygon refuses (the table above): datums,
 relational placement against it, anchors, `walls from rooms` and `between`.
@@ -1899,7 +1900,8 @@ building, so the facade bows outward.
 
 **A radius has a minimum.** No circle of radius `R` passes through two points more than
 `2R` apart, so a radius under half the chord is [`E_ARC_RADIUS`](error-codes.md) — with a
-machine-applicable fix that substitutes the minimum. The offending edge stays straight so
+machine-applicable fix that substitutes the minimum, unless the statement draws several arcs
+from computed values. The offending edge stays straight so
 the rest of the plan still draws.
 
 **A closed curve is written as its halves.** There is no "arc back to the start" form: a

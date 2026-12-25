@@ -59,7 +59,7 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
     },
     when: {
       [MA]: "the statement draws one opening at a literal point, and one wall is nearest",
-      [MI]: "the same, and two or more walls tie for nearest",
+      [MI]: "the statement draws one opening at a literal point, and two or more walls tie for nearest",
     },
   },
   {

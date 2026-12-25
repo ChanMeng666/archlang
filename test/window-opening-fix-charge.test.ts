@@ -37,9 +37,11 @@ describe.each(["window", "opening"] as const)("%s fixes (RR.10)", (kind) => {
     expect(codes(900)).not.toContain("E_STEP_LIMIT");
   }, 30_000);
 
-  // The same loop at a short statement stays well inside the budget: the charge is the source length.
-  it("a short looped off-wall statement stays within the step budget", () => {
-    const src = plan(`  for i in 0..300 { ${kind} at (3000 + i, 3000) width 900 }`);
+  // A looped off-wall statement gets no fix (RM9.524), so nothing is printed or charged, however long
+  // it is: charged for its length on each turn, this one would run out of steps.
+  it("a long looped off-wall statement is charged nothing for the fix it does not get", () => {
+    const dead = `max(${Array(12000).fill("1").join(",")})`;
+    const src = plan(`  for i in 0..300 { ${kind} at (if i < 0 { ${dead} } else { 3000 + i }, 3000) width 900 }`);
     const codes = compile(src, { noCache: true }).diagnostics.map((d) => d.code);
     expect(codes).not.toContain("E_STEP_LIMIT");
     expect(codes).toContain(kind === "window" ? "W_WINDOW_OFF_WALL" : "W_OPENING_OFF_WALL");
@@ -68,7 +70,7 @@ describe.each(["window", "opening"] as const)("%s off-wall fix in a component pl
   const fixes = (src: string): [unknown, unknown][] =>
     compile(src, { noCache: true })
       .diagnostics.filter((d) => d.code === code)
-      .map((d) => [d.fixes, d.hints?.[0]?.includes(`draws more than one ${kind}`)]);
+      .map((d) => [d.fixes, d.hints?.[0]?.includes(`can draw more than one ${kind}`)]);
 
   it("neither place gets a fix", () => {
     const one = `    wall id=a partition thickness 100 { (0,0) (w,0) }\n    ${kind} id=d at (500,400) width 900`;

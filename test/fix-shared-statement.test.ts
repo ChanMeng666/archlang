@@ -239,7 +239,9 @@ describe("the relational fixes that name an edge or a datum", () => {
 describe("the hint of a withheld off-wall fix", () => {
   it("says the statement is shared, or the position computed, and nothing when a fix is offered", () => {
     const hint = (src: string): string => (raised(src, "W_WINDOW_OFF_WALL")[0]!.hints ?? []).join();
-    expect(hint(plan(RING, "for i in 0..2 { window at (1500, 400) width 900 }"))).toContain("more than one window");
+    expect(hint(plan(RING, "for i in 0..2 { window at (1500, 400) width 900 }"))).toContain(
+      "can draw more than one window",
+    );
     expect(hint(plan(RING, "let X = 1500", "window at (X, 400) width 900"))).toContain("is computed");
     expect(hint(plan(RING, "window at (1500, 400) width 900"))).toBe("");
     // No wall a statement can name: there never was a fix to withhold.

@@ -295,7 +295,7 @@ suite("doors — E_DOOR_KIND_CLAUSE refuses in both directions", () => {
     const fixes = (src: string): [unknown, unknown][] =>
       compile(src, { noCache: true })
         .diagnostics.filter((d) => d.code === "W_DOOR_OFF_WALL")
-        .map((d) => [d.fixes, d.hints?.[0]?.includes("draws more than one door")]);
+        .map((d) => [d.fixes, d.hints?.[0]?.includes("can draw more than one door")]);
     const one = "    wall id=a partition thickness 100 { (0,0) (w,0) }\n    door id=d at (500,400) width 900";
     expect(fixes(mk(one, "  place c(1000) as p at (0,0)\n  place c(4000) as q at (0,5000)"))).toEqual([
       [undefined, true],

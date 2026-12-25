@@ -279,6 +279,21 @@ describe("a radius before a point keeps the parentheses it needs", () => {
   });
 });
 
+describe("a long name before the end of a radius costs one read of it", () => {
+  // The search for a name at the end began again at each letter: 200,000 letters took about 20 s,
+  // past the test timeout.
+  const value = `if 1 > 0 { 1600 } else { ${"a".repeat(200_000)} }`;
+  it.each([
+    ["a wall's arc", `wall exterior thickness 200 { (0,0) (4000,0) arc (4000,3000) radius ${value} (0,3000) close }`],
+    ["a ring's arc", `room polygon (0,0) (4000,0) arc (4000,3000) radius ${value} (0,3000)`],
+    ["a dormer", `roof overhang 400 ridge x pitch 40 dormer down (${value}) (-1) eaves 100 pitch 40`],
+  ])("%s", (_, stmt) => {
+    const { formatted, parsed } = formatChecked(plan(stmt));
+    expect(parsed).toBe(true);
+    expect(format(formatted) === formatted).toBe(true);
+  });
+});
+
 describe("fmt prints `north` only where the source wrote it (RM1.2d)", () => {
   const src = (north: string): string =>
     `plan "P" {\n  units mm\n${north}  grid 50\n  room at (0,0) size 4000x3000\n}\n`;
