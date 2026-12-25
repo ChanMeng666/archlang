@@ -275,6 +275,9 @@ export interface RunCandidates {
  *  for the superset test, which shows a pad 2 mm smaller drops a wall or connector that counts. */
 export const RUN_BOX_PAD_MM = 1;
 
+/** This file's indexes pay for the columns they build as well as the cells (card RM9.183, RM-D438). */
+const COLUMNS_TOO = { columns: true };
+
 /** {@link RunCandidates} for one storey; `pad` is {@link RUN_BOX_PAD_MM} in the rule. */
 export function runCandidates(ctx: LintContext, pad: number = RUN_BOX_PAD_MM): RunCandidates {
   // The storey's wall segments, connectors, open runs and furniture, each read once below; each
@@ -306,8 +309,8 @@ export function runCandidates(ctx: LintContext, pad: number = RUN_BOX_PAD_MM): R
       Math.abs(c.width) / 2 + (c.host?.thickness ?? 0) / 2 + WALL_BODY_SLACK_MM + pad,
     ),
   );
-  const segsNear = costedOverlapIndex(segBoxes, chargeBoundaryReads);
-  const linksNear = costedOverlapIndex(linkBoxes, chargeBoundaryReads);
+  const segsNear = costedOverlapIndex(segBoxes, chargeBoundaryReads, COLUMNS_TOO);
+  const linksNear = costedOverlapIndex(linkBoxes, chargeBoundaryReads, COLUMNS_TOO);
   return {
     straight,
     links,
@@ -843,6 +846,7 @@ export function around(ctx: LintContext, pay: (reads: number) => void): Around {
       segsAt ??= costedOverlapIndex(
         ctx.wallSegs.map((s) => segmentBox(s, s.thickness / 2 + 2)),
         pay,
+        COLUMNS_TOO,
       );
       const near = segsAt(at(m));
       pay(near.length * NEAR_TEST_READS);
@@ -852,6 +856,7 @@ export function around(ctx: LintContext, pay: (reads: number) => void): Around {
       roomsAt ??= costedOverlapIndex(
         ctx.rooms.map((r) => grown(pointsBox(roomRing(ctx.roomRects.get(r.id)!)), 1)),
         pay,
+        COLUMNS_TOO,
       );
       const near = roomsAt(at(p)).map((i) => ctx.rooms[i]!);
       pay(near.reduce((n, r) => n + NEAR_TEST_READS + (r.poly?.length ?? 0), 0));
@@ -1588,6 +1593,7 @@ function scanShortEnds(
       return outline ? grown(pointsBox(outline), 1) : segmentBox(s, s.thickness + 1);
     }),
     pay,
+    COLUMNS_TOO,
   );
   /** The slit in front of one end of `w`, if there is one. */
   const slitAt = (w: RWall, { e, from, seg, which }: ReturnType<typeof endsOfWall>[number]): ShortEnd | undefined => {

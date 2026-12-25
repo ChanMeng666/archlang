@@ -10,10 +10,20 @@
  * a {@link Scope} copies when it flattens, each charged before the work it pays for.
  */
 
-import type { AstElement, ComponentDef, ElementKind, PlaceNode, RoomNode, Statement, StripNode } from "../ast.js";
+import type {
+  AstElement,
+  ComponentDef,
+  ElementKind,
+  InstanceNode,
+  PlaceNode,
+  RoomNode,
+  Statement,
+  StripNode,
+} from "../ast.js";
 import { moduleBindings } from "../import.js";
 import { beforeRoomsReader } from "../room-datums.js";
 import { clauseWordCallHint } from "../clause-order.js";
+import { roofClauseOf } from "../id-spans.js";
 import type { Frame } from "../frame.js";
 import { composeFrame, makeFrame } from "../frame.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
@@ -125,6 +135,8 @@ interface ExpandCtx {
    * {@link ResolvedPlan._executedWhileSpans}).
    */
   executedWhiles: Set<string>;
+  /** The calls `W_ROOF_WORD_PLACED` has reported, shared BY REFERENCE. */
+  roofCalls: Set<InstanceNode>;
   /** The element budget, shared BY REFERENCE across every recursive call (components,
    *  `place`d instances, loop bodies) of one resolution. See {@link MAX_ELEMENTS}. */
   budget: ElementBudget;
@@ -197,6 +209,7 @@ function moduleFallback(comp: ComponentDef, diagnostics: Diagnostic[], ectx: Exp
             snap: ectx.snap,
             seenInstances: new Set<string>(),
             executedWhiles: new Set<string>(),
+            roofCalls: new Set(),
             budget: { count: 0, capped: false },
             modules,
             keeps: { list: [], count: 0, limited: false },
@@ -481,6 +494,25 @@ function expandScopeFrame(
           });
           break;
         }
+        // Once per call written, however often a loop or a component runs it.
+        const clause = roofClauseOf(stmt);
+        if (clause && !ectx.roofCalls.has(stmt)) {
+          ectx.roofCalls.add(stmt);
+          diag({
+            severity: "warning",
+            message: `\`${stmt.name} (…)\` after a roof places the component "${stmt.name}"; the roof has no \`${stmt.name}\` from it`,
+            code: "W_ROOF_WORD_PLACED",
+            span: stmt.span,
+            hints: [
+              `for the roof's clause, write \`${clause}\` without parentheses, ${
+                stmt.name === "verge"
+                  ? "right after `roof overhang <mm>`, on a `ridge x|y` roof only"
+                  : "right after the pitch (`eaves` right after the outline on a roof with no pitch), in the order `eaves`, `ceiling`, `slope`, `flat` (the last two need a `ceiling`)"
+              }`,
+              "to place the component, call it on a line of its own",
+            ],
+          });
+        }
         if (depth >= MAX_DEPTH) {
           diag({
             severity: "error",
@@ -575,6 +607,7 @@ function expandScopeFrame(
               snap: ectx.snap,
               seenInstances: ectx.seenInstances,
               executedWhiles: ectx.executedWhiles,
+              roofCalls: ectx.roofCalls,
               budget: ectx.budget,
               modules: ectx.modules,
               keeps: ectx.keeps,

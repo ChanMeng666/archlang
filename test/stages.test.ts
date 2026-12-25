@@ -131,6 +131,8 @@ describe("the stage ladder and the per-rule table", () => {
       // AF10 step 2: a value proven to have another dimension than the slot reads.
       W_DIMENSION_MISMATCH: "brief",
       W_SET_VALUE_WORD: "brief",
+      // RM9.136 (2): a roof's clause word that placed a component of its name.
+      W_ROOF_WORD_PLACED: "walls",
       // RM6.1: the storey heights, slabs and clear heights are the brief's.
       W_CLEAR_HEIGHT_MISMATCH: "brief",
       W_STOREY_TOO_LOW: "brief",

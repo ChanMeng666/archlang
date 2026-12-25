@@ -1,0 +1,136 @@
+{
+  "sameWetWall": { "guest-pair.arch": [["bath_a", "bath_b"]] },
+  "cases": [
+    {
+      "name": "guest-pair",
+      "plan": "guest-pair.arch",
+      "shows": "Both parts as drawn and reflected. The two bathrooms share one wet wall.",
+      "pieces": {
+        "bath_a.wc": { "x": 4750, "y": 3950, "width": 400, "height": 700, "rotate": 180 },
+        "bath_b.wc": { "x": 4750, "y": 4750, "width": 400, "height": 700, "mirror": true },
+        "sleep_a.bed": { "x": 100, "y": 2300, "width": 2000, "height": 1600, "rotate": 270 }
+      }
+    },
+    {
+      "name": "cabin",
+      "plan": "cabin.arch",
+      "shows": "Another project with other walls. The wet room is turned and the bedroom reflected.",
+      "pieces": {
+        "bath.wc": { "x": 150, "y": 1200, "width": 700, "height": 400, "rotate": 270 },
+        "main.bed": { "x": 4850, "y": 2512.5, "width": 2000, "height": 1600, "rotate": 90, "mirror": true }
+      }
+    },
+    {
+      "name": "other-bed-width",
+      "plan": "guest-pair.arch",
+      "shows": "Another configuration: a 1400 mm bed in unit A.",
+      "edits": [{ "file": "guest-pair.arch", "old": "let bed_a = 1600", "new": "let bed_a = 1400" }],
+      "pieces": { "sleep_a.bed": { "x": 100, "y": 2400, "width": 2000, "height": 1400, "rotate": 270 } }
+    },
+    {
+      "name": "optional-content-removed",
+      "plan": "cabin.arch",
+      "shows": "No towel rail and no nightstands. Every other piece stays where it was.",
+      "edits": [
+        { "file": "cabin.arch", "old": "wet_room(B - E, X - e - p, true)", "new": "wet_room(B - E, X - e - p, false)" },
+        { "file": "cabin.arch", "old": "D - H - e - p, 1600, true)", "new": "D - H - e - p, 1600, false)" }
+      ],
+      "pieces": {
+        "bath.wc": { "x": 150, "y": 1200, "width": 700, "height": 400, "rotate": 270 },
+        "main.bed": { "x": 4850, "y": 2512.5, "width": 2000, "height": 1600, "rotate": 90, "mirror": true },
+        "bath.rail": null,
+        "main.near": null,
+        "main.far": null
+      }
+    },
+    {
+      "name": "credit-withdrawn",
+      "plan": "cabin.arch",
+      "shows": "The author's name taken out of a copy. The licence line stays and the plan is the same.",
+      "edits": [
+        {
+          "file": "parts/wet-room.arch",
+          "old": "Author: ArchLang maintainers.",
+          "new": "Author: name withdrawn at the author's request."
+        }
+      ],
+      "pieces": { "bath.wc": { "x": 150, "y": 1200, "width": 700, "height": 400, "rotate": 270 } }
+    },
+    {
+      "name": "not-reflected",
+      "expect": "wet-wall",
+      "plan": "guest-pair.arch",
+      "shows": "Unit B's wet room placed as drawn. Its plumbing lands on the hall wall, behind the door.",
+      "edits": [{ "file": "guest-pair.arch", "old": "at (X + p, 2 * Y - B - p) mirror y", "new": "at (X + p, Y + p)" }]
+    },
+    {
+      "name": "reflected-at-the-wrong-corner",
+      "expect": "origin",
+      "plan": "guest-pair.arch",
+      "shows": "`mirror y` with the corner the part would have without it. The part lands in unit A.",
+      "edits": [
+        { "file": "guest-pair.arch", "old": "(X + p, 2 * Y - B - p) mirror y", "new": "(X + p, Y + p) mirror y" }
+      ]
+    },
+    {
+      "name": "centreline-size",
+      "expect": "size",
+      "plan": "guest-pair.arch",
+      "shows": "The size between wall centres where the clear size belongs.",
+      "edits": [
+        {
+          "file": "guest-pair.arch",
+          "old": "wet_room(W - X - p - e, Y - B - P, true) as bath_a",
+          "new": "wet_room(W - X, Y - B, true) as bath_a"
+        }
+      ]
+    },
+    {
+      "name": "size-of-a-smaller-room",
+      "expect": "size",
+      "plan": "guest-pair.arch",
+      "shows": "100 mm too shallow. The fixtures stand off the wet wall and `archlang validate` passes.",
+      "edits": [
+        {
+          "file": "guest-pair.arch",
+          "old": "wet_room(W - X - p - e, Y - B - P, true) as bath_a",
+          "new": "wet_room(W - X - p - e, 1800, true) as bath_a"
+        }
+      ]
+    },
+    {
+      "name": "width-and-depth-swapped",
+      "expect": "no-room",
+      "plan": "guest-pair.arch",
+      "shows": "The two sizes in the wrong order.",
+      "edits": [
+        {
+          "file": "guest-pair.arch",
+          "old": "wet_room(W - X - p - e, Y - B - P, true) as bath_a",
+          "new": "wet_room(Y - B - P, W - X - p - e, true) as bath_a"
+        }
+      ]
+    },
+    {
+      "name": "room-too-shallow",
+      "expect": "out-of-range",
+      "plan": "guest-pair.arch",
+      "shows": "A room 1400 mm deep, less than the part is for.",
+      "edits": [{ "file": "guest-pair.arch", "old": "let B = 2700", "new": "let B = 3200" }]
+    },
+    {
+      "name": "bed-too-wide",
+      "expect": "W_FURNITURE_WALL_COLLISION",
+      "plan": "guest-pair.arch",
+      "shows": "A 2400 mm bed pushes both nightstands into the walls.",
+      "edits": [{ "file": "guest-pair.arch", "old": "let bed_a = 1600", "new": "let bed_a = 2400" }]
+    },
+    {
+      "name": "id-left-out",
+      "expect": "missing-id",
+      "plan": "guest-pair.arch",
+      "shows": "The WC without its id. The drawing is the same, but no lock can hold the WC.",
+      "edits": [{ "file": "parts/wet-room.arch", "old": "furniture id=wc wc at", "new": "furniture wc at" }]
+    }
+  ]
+}

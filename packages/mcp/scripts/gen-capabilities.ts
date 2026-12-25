@@ -10,7 +10,8 @@
  * (`packages/mcp-worker/src/server.ts`) adds to them, with their own titles and descriptions; the
  * CLI half is `buildManifest()` (`src/manifest.ts`) and `EXPORT_FORMATS`; the budgets are the
  * error catalogue's `*_LIMIT` codes with their messages, and the hosted caps are the Worker's own
- * constants (`packages/mcp-worker/src/limits.ts`), its png sentence, its own `compile` format enum
+ * constants (`packages/mcp-worker/src/limits.ts`), its CPU limit (`limits.cpu_ms` in its
+ * `wrangler.jsonc`) and the npm server's `STDIO_SOURCE_CAP_BYTES`, its png sentence, its own `compile` format enum
  * and `server.json`'s remote; the
  * loop is the numbered lines of `INSTRUCTIONS`; the two guide links are the docs pages' own H1s, at
  * the route `docs-site/sync-docs.mjs`'s `PAGES` table gives them under the root package's
@@ -47,7 +48,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { MCP_PER_PERIOD, RATE_PERIOD_SECONDS, SOURCE_CAP_BYTES } from "../../mcp-worker/src/limits.js";
 import { createHostedServer, PNG_HOSTED } from "../../mcp-worker/src/server.js";
 import { type FixStage, fixableCodes } from "../../../src/fixable-codes.js";
-import { INSTRUCTIONS, RESOURCE_DEFS, type ResourceName, registerTools } from "../src/tools.js";
+import { INSTRUCTIONS, RESOURCE_DEFS, type ResourceName, registerTools, STDIO_SOURCE_CAP_BYTES } from "../src/tools.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "..", "..", "..");
@@ -90,6 +91,17 @@ export function hostedUrl(): string {
   const url = remotes?.[0]?.url;
   if (!url) throw new Error("packages/mcp/server.json declares no remote");
   return url;
+}
+
+/** The CPU time the platform allows one request to the hosted server, in seconds (`limits.cpu_ms`). */
+export function hostedCpuSeconds(): number {
+  // `//` line comments removed; none sits inside a string.
+  const config = JSON.parse(read("packages/mcp-worker/wrangler.jsonc").replace(/^\s*\/\/.*$/gm, "")) as {
+    limits?: { cpu_ms?: unknown };
+  };
+  const ms = config.limits?.cpu_ms;
+  if (typeof ms !== "number") throw new Error("packages/mcp-worker/wrangler.jsonc sets no limits.cpu_ms");
+  return ms / 1000;
 }
 
 /** The hosted Worker's server, with placeholder assets: only its tool list is read. */
@@ -143,9 +155,9 @@ const APPLIES: Record<Applicability, (unsafe: string) => string> = {
   unspecified: () => "never applied",
 };
 
-/** The stages whose fixes the `fix` tool reads: it compiles and lints, as `archlang fix` does, but
- *  proves no `while` rewrite (the `fix` stage, `proveWhileFixes`, which only the CLI runs). */
-const TOOL_STAGES: readonly FixStage[] = ["compile", "lint"];
+/** The stages whose fixes the `fix` tool reads: all of them, as `archlang fix` does. A code whose
+ *  stage is not here is marked CLI. */
+const TOOL_STAGES: readonly FixStage[] = ["compile", "lint", "fix"];
 
 /** The "What `fix` resolves" lines: every code a fix producer declares, by applicability. */
 function fixLines(fixTool: ListedTool | undefined, invoke: string, fixFlags: readonly string[]): string[] {
@@ -160,7 +172,7 @@ function fixLines(fixTool: ListedTool | undefined, invoke: string, fixFlags: rea
     return parts.length > 0 ? ` (${parts.join("; ")})` : "";
   };
   return [
-    `\`fix\` resolves the codes below; any other code is edited by hand (the \`explain\` tool says how). The \`fix\` tool reads \`compile\`'s and \`lint\`'s diagnostics, as \`${invoke} fix\` does; only \`${invoke} fix\` proves a \`while\` rewrite, so it alone resolves the codes marked CLI. A code in two groups says when its edit takes each.`,
+    `\`fix\` resolves the codes below; any other code is edited by hand (the \`explain\` tool says how). The \`fix\` tool reads \`compile\`'s and \`lint\`'s diagnostics, as \`${invoke} fix\` does, and proves the same \`while\` rewrites. A code in two groups says when its edit takes each.`,
     "",
     ...groups.map(
       (g) =>
@@ -302,7 +314,8 @@ export async function renderCapabilities(): Promise<string> {
     "",
     "- The compiler's work is counted, never timed: past a budget it stops with a catalogued code, and the `explain` tool gives its numbers:",
     ...budgets.map((c) => `  - \`${c}\`: ${ERROR_CATALOG[c]!.message}`),
-    `- The hosted server refuses any one tool argument over ${SOURCE_CAP_BYTES / 1024} KB with \`${catalogued("E_INPUT_TOO_LARGE")}\` before compiling anything, and an address that sends more than ${MCP_PER_PERIOD} requests in ${RATE_PERIOD_SECONDS} s gets \`${catalogued("E_RATE_LIMITED")}\`. The npm server and the CLI have neither cap.`,
+    `- The hosted server refuses any one tool argument over ${SOURCE_CAP_BYTES / 1024} KB with \`${catalogued("E_INPUT_TOO_LARGE")}\` before compiling anything, and an address that sends more than ${MCP_PER_PERIOD} requests in ${RATE_PERIOD_SECONDS} s gets \`${catalogued("E_RATE_LIMITED")}\`. The npm server refuses a plan argument over ${STDIO_SOURCE_CAP_BYTES / 1024 / 1024} MiB the same way, before parsing it, and has no request cap. The CLI has neither.`,
+    `- The platform the hosted server runs on limits a request to about ${hostedCpuSeconds()} s of CPU time and can end one that goes over with an error of its own, not a catalogued code. The npm server and the CLI have no such limit.`,
     "",
     "## CLI commands no tool serves",
     "",
