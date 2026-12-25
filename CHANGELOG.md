@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The playground keeps the plan you picked when the page is reloaded while a knob is still held (card RM2.1b). A knob moved within a quarter of a second of picking a plan cancelled that plan's save, so the reload opened the plan before it. The picked plan is now saved when the knob first moves; the knob's own value is still saved when it is let go.
+
 ## [1.76.0] - 2026-12-25
 
 **Highlights**
