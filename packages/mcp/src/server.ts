@@ -16,6 +16,7 @@
  */
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -133,9 +134,23 @@ export function createServer(): McpServer {
   return server;
 }
 
+/**
+ * The longest JSON-RPC message the stdio transport reads. Past its limit (10 MiB unless set) the SDK
+ * closes the connection and answers nothing, so the limit must stand well above
+ * {@link STDIO_SOURCE_CAP_BYTES} for an over-cap source to be refused by name. JSON writes a quote, a
+ * backslash or a line end as two bytes and `impact` takes two plans, so a call within the cap can be
+ * four times it; this is twice that.
+ */
+export const STDIO_MESSAGE_CAP_BYTES = 8 * STDIO_SOURCE_CAP_BYTES;
+
+/** The stdio transport the bin serves on, over this process's streams unless a test passes its own. */
+export function stdioTransport(stdin?: Readable, stdout?: Writable): StdioServerTransport {
+  return new StdioServerTransport(stdin, stdout, { maxBufferSize: STDIO_MESSAGE_CAP_BYTES });
+}
+
 /** Start the server over stdio (the bin entry). */
 async function main(): Promise<void> {
-  await createServer().connect(new StdioServerTransport());
+  await createServer().connect(stdioTransport());
 }
 
 // Run only when executed directly as the bin — not when imported by a test.
