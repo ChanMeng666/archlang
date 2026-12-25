@@ -4418,7 +4418,7 @@ earlier element is named, and a keep is the statement that must survive edits.
 
 ### Site keeps — your own setbacks, coverage and floor area ratio
 
-Three forms compare a number **you** write with the lot and the buildings on it (ADR 0037). They
+Three forms compare a number **you** write with the lot and the buildings on it (ADR 0038). They
 read no jurisdiction, zone or code, and suggest no number: what the limits are, and whether a
 plan may be built, is for whoever knows the site's rules.
 
@@ -4439,6 +4439,19 @@ every `level` (`E_KEEP_PLACEMENT`): each is measured once, over every storey.
   at their **outer faces** as the drawing joins them, arcs as arcs; a court inside a ring is left
   out, and a `status demolish` wall is not there. Rooms alone are no building. A storey whose
   exterior walls do not close is left out and listed in `omitted`.
+- **What is not counted.** Only walls are read: an eave or any roof overhang, a balcony, a porch
+  or veranda without exterior walls round it, a canopy and a free-standing `column` add nothing to
+  the cover, the floor area or the setback. Where your rules count them, write a number that
+  already allows for them. An exterior wall that divides an enclosure leaves both parts counted,
+  so an open court that shares a wall with the outside is read as covered ground and as floor;
+  only a court standing free inside the ring is taken out.
+- **An exterior wall that ends free** (an open shell, or a garden wall written `exterior`) makes
+  the keep unknown: `unknown` lists `open-exterior-wall` and `open_walls[]` names each such wall
+  (`wall`, its `level`, the free end `at`). What the closed rings give is still measured, and can
+  already break the keep, but a shell left open would add its ground once closed. Write a garden
+  wall as a `fence`, or with another category, to keep it out of the reading.
+- **A building partly outside the lot** sets `outside_lot: true` and the keep does not hold,
+  whatever its numbers: a setback's residual then measures a building that is not on its lot.
 - **`setback`** takes `front`, `side` and `rear`, each at most once and at least one, each a
   distance in mm from 0. A lot edge is `front` when it faces the street (its outward direction is
   within 45° of `site { street … }`, read with `north`, a bearing snapped to the nearest quarter
@@ -4462,9 +4475,15 @@ margin.
 **Unknown is said.** A site keep that cannot be checked in full does not `hold` and lists why in
 `unknown`: `no-street` (a setback with no `street`: the lot has no front or rear),
 `lot-edge-between-sides` (an edge exactly 45° off), `no-lot-edge-on-side`, `storey-omitted`,
-`no-building`, `too-much-work` (a storey of more than 500 exterior wall segments, or outlines past
+`open-exterior-wall`, `no-building`, `too-much-work` (a storey of more than 500 exterior wall segments, or outlines past
 the count this check reads). It is reported broken only when what was measured already breaks it:
-a storey left out can only add cover and floor, and can only stand nearer.
+a storey left out can only add cover and floor, and can only stand nearer. A row with `unknown`
+and no figure (`measured`, or a side's `measured_mm`) measured nothing: its `residual_mm` of 0 is
+no residual.
+
+A setback on a later line stops before a statement that begins with one of its words: after
+`keep site setback front 5m`, a next line `side = 2` or `rear(…)` is that assignment or that
+component call. On the keep's own line `side (a + b)` is still the side's distance.
 
 **Their grade.** The default is `advisory`: the result is in `describe`, `validate --json` and `impact`
 and nowhere else. Written `soft` or `hard` it behaves as any keep of that grade; a `hard` one that
@@ -4479,7 +4498,7 @@ breaks one. A broken `soft` keep is named by `next` in its `intent` tier and nev
 **Where results appear.** `describe --json` appends `keeps[]` (one row per keep, every storey's
 by level then the plan's: the statement, form, grade, targets, `holds`, `residual_mm`, and `at`,
 `measured_mm`, `residuals`, `skipped_walls` and `skipped` where they apply; a site keep's `sides`,
-`unit`, `measured`, `limit`, `residual`, `unknown` and `omitted`), and `validate --json` appends
+`unit`, `measured`, `limit`, `residual`, `unknown`, `omitted`, `open_walls` and `outside_lot`), and `validate --json` appends
 `keeps` before `next`. Both keys are present only when the plan declares a keep.
 
 `archlang impact` (`--set NAME=value` or `--against old.arch`) adds a `keeps` section after
@@ -4488,7 +4507,9 @@ its storey, its text and its place among keeps of the same text (so a keep a `fo
 is told apart by order), and listed under `broke` (broken after, and held before or its residual
 moved), `healed`, `held` (held on both sides while a target it names changed, or its residual
 moved), `added` or `removed`, with its residual before and after (for a `site coverage` or `site far` keep the ratio's, marked
-`unit: "ratio"`), the targets whose position or
+`unit: "ratio"`; a site keep also carries `unknown`, `omitted` and `outside_lot` for each side they
+apply to, a setback every side's residual under `sides`, and a side that measured nothing has no
+residual and prints `not measured` with the reason), the targets whose position or
 size changed on its own storey, its `occurrence` among keeps of its text and its span; the rest
 count in `unchanged_count`. A keep whose grade an edit changed carries `grade: { before, after }`,
 and counts as `broke` when it is a broken hard keep after, or `healed` when it was one before. A broken hard keep is reported there once:
@@ -4645,7 +4666,8 @@ stays outside (and applies to **every** level):
   `theme`/`style`, `show route` and `sheet text`;
 - **declarations** — `component` and `import`;
 - the **plan-global scope** — `let` bindings and `set` defaults;
-- a `keep stacked`, and a plan-level `section` mark (drawn on the lowest storey).
+- a `keep stacked` or a `keep site …` (both are the plan's, measured after the last storey), and a
+  plan-level `section` mark (drawn on the lowest storey).
 
 So `let W = 8000` written once is the same `W` on every floor, and one `component` can be
 called from each level.

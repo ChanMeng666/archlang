@@ -124,7 +124,7 @@ export type KeepPlace =
   | "plan"
   /** a `level` block of a multi-storey plan */
   | "storey"
-  /** the root of a multi-storey plan (only `stacked` reaches here) */
+  /** the root of a multi-storey plan (only `stacked` and the `site` forms reach here) */
   | "root";
 
 const MESSAGE_TAIL = " A keep moves nothing.";
@@ -152,11 +152,11 @@ function refsOf(n: KeepNode): KeepRef[] {
   }
 }
 
-/** Whether a keep reads the lot (ADR 0037): measured once for the plan, after its last storey. */
+/** Whether a keep reads the lot (ADR 0038): measured once for the plan, after its last storey. */
 export const isSiteKeep = (n: KeepNode): boolean =>
   n.form === "site-setback" || n.form === "site-coverage" || n.form === "site-far";
 
-/** A keep's grade: as written, else `hard`, or `advisory` for one that reads the lot (ADR 0037). */
+/** A keep's grade: as written, else `hard`, or `advisory` for one that reads the lot (ADR 0038). */
 export const keepGradeOf = (n: KeepNode): KeepGrade => n.grade ?? (isSiteKeep(n) ? "advisory" : "hard");
 
 /** The refs a keep names, in the order it names them (read by `impact` and the static facts). */
@@ -323,6 +323,17 @@ export function expandKeep(
       );
       return;
     }
+    // The limit is compared on a lattice of 0.000001: one that rounds to nothing there is no limit.
+    if (Math.round((coverage ? v / 100 : v) * 1e6) < 1) {
+      refuse(
+        { code: "E_KEEP_VALUE" },
+        coverage
+          ? "A site coverage is read to 0.0001%, and this one is smaller"
+          : "A floor area ratio is read to 0.000001, and this one is smaller",
+        () => `\`${text()}\` evaluates its limit to ${v}`,
+      );
+      return;
+    }
     rec.site = { max: coverage ? v / 100 : v };
   }
   if (node.form === "stacked") {
@@ -408,11 +419,18 @@ export interface KeepResult {
   skippedWalls?: number;
   /** `min clear`: why they were not read, when any were. */
   skipped?: KeepSkipped;
-  /** A keep that reads the lot (ADR 0037), when it could not be checked in full: why, in fixed
+  /** A keep that reads the lot (ADR 0038), when it could not be checked in full: why, in fixed
    *  words. Such a keep never `holds`; it is broken only when what was measured already says so. */
   unknown?: string[];
   /** `site`: the storeys left out of the measure, and why (`GrossAreaReason`). */
   omitted?: { level?: number; reason: string }[];
+  /** `site`: the exterior walls with an end that meets no wall (`unknown` then lists
+   *  `open-exterior-wall`): the wall's id, its storey, and the free end in model mm. */
+  open?: { level?: number; wall: string; at: [number, number] }[];
+  /** `site`: part of a building stands outside the lot ring. Such a keep never `holds`. */
+  outsideLot?: true;
+  /** `site`: no figure was measured at all, so `h` is 0 and no residual. */
+  unmeasured?: true;
   /** `site setback`: each side written, its declared and least measured distance and its residual
    *  (`+` is margin), half-lattice units; `measuredH` absent when no lot edge is on that side. */
   sides?: { side: "front" | "side" | "rear"; requiredH: number; measuredH?: number; h?: number; edges: number }[];
@@ -2045,10 +2063,12 @@ export interface KeepSummary {
   residuals?: { target: string; level?: number; edge?: KeepAt["edge"]; residual_mm: number }[];
   skipped_walls?: number;
   skipped?: KeepSkipped;
-  /** `site` rows (ADR 0037): see {@link siteRowOf}. */
+  /** `site` rows (ADR 0038): see {@link siteRowOf}. */
   unit?: "ratio";
   unknown?: string[];
   omitted?: { level?: number; reason: string }[];
+  open_walls?: { level?: number; wall: string; at: [number, number] }[];
+  outside_lot?: true;
   sides?: { side: string; required_mm: number; measured_mm?: number; residual_mm?: number; edges: number }[];
   measured?: number;
   limit?: number;
@@ -2063,17 +2083,22 @@ export const keepResidualNumber = (r: KeepResult): number => (r.ratio ? ratioNum
 export const ratioNumber = (q: number): number => Number((q / 1e6).toFixed(6));
 
 /**
- * What a row of a keep that reads the lot adds (ADR 0037): `unknown` (why it could not be checked in
+ * What a row of a keep that reads the lot adds (ADR 0038): `unknown` (why it could not be checked in
  * full), `omitted` (the storeys left out), a setback's `sides`, and for a ratio `measured`, `limit`
  * and `residual` (`limit − measured`; coverage as a fraction of 1) with `unit: "ratio"`, its `residual_mm` being 0.
  */
 function siteRowOf(
   r: KeepResult,
-): Pick<KeepSummary, "unit" | "unknown" | "omitted" | "sides" | "measured" | "limit" | "residual"> {
+): Pick<
+  KeepSummary,
+  "unit" | "unknown" | "omitted" | "open_walls" | "outside_lot" | "sides" | "measured" | "limit" | "residual"
+> {
   return {
     ...(r.ratio ? { unit: "ratio" as const } : {}),
     ...(r.unknown ? { unknown: r.unknown } : {}),
     ...(r.omitted ? { omitted: r.omitted } : {}),
+    ...(r.open ? { open_walls: r.open } : {}),
+    ...(r.outsideLot ? { outside_lot: true as const } : {}),
     ...(r.sides
       ? {
           sides: r.sides.map((s) => ({
@@ -2125,7 +2150,10 @@ export function keepSummary(r: KeepResult): KeepSummary {
 
 /** One `validate --json` `keeps` row (PS4.3 design §3.3). */
 export interface KeepValidateRow
-  extends Pick<KeepSummary, "unit" | "unknown" | "omitted" | "sides" | "measured" | "limit" | "residual"> {
+  extends Pick<
+    KeepSummary,
+    "unit" | "unknown" | "omitted" | "open_walls" | "outside_lot" | "sides" | "measured" | "limit" | "residual"
+  > {
   keep: string;
   grade: KeepGrade;
   level?: number;

@@ -35,6 +35,7 @@ import type {
   WallNode,
 } from "./ast.js";
 import type { Expr } from "./expr.js";
+import { makeNumFmt } from "./num-format.js";
 import { concat, type Doc, group, hardline, indent, join, line } from "./doc.js";
 import { segmentExprText, segmentSelectText } from "./segment-select.js";
 // Expression re-emission lives in one place (shared with the fix producers) so
@@ -504,6 +505,13 @@ export function keepRefText(r: KeepRef): string {
   }
 }
 
+/** A site keep's ratio or percentage: a literal the source printer would round (it prints lengths,
+ *  to 0.001) is printed to the 0.000001 a ratio is read at, so a row never shows another limit. */
+function ratioStr(e: Expr): string {
+  const t = exprStr(e);
+  return e.t === "num" && Number(t) !== e.value ? makeNumFmt(1e6)(e.value) : t;
+}
+
 /**
  * A `keep` statement as `arch fmt` prints it, without the leading `keep` and the grade
  * (`align a.right b.left p`): the text `describe().keeps[].keep` quotes (PS4.3 design §3.3). A
@@ -537,10 +545,10 @@ export function keepFormText(s: KeepNode): string {
     case "site-coverage": {
       // The percentage is one number, one name or a parenthesised expression, so `%` is never read
       // as the remainder operator.
-      const t = exprStr(s.max);
+      const t = ratioStr(s.max);
       return `site coverage max ${/^[\w.]+$/.test(t) ? t : `(${t})`}%`;
     }
     case "site-far":
-      return `site far max ${exprStr(s.max)}`;
+      return `site far max ${ratioStr(s.max)}`;
   }
 }

@@ -1,4 +1,4 @@
-# 37. Site keeps: the author's own setbacks, coverage and floor area ratio
+# 38. Site keeps: the author's own setbacks, coverage and floor area ratio
 
 - **Status:** Accepted 2026-12-25 with the change that builds them (owner ruling, 2026-11: the
   author's own site numbers go through `keep`).
@@ -62,23 +62,44 @@ solving. The owner ruled that these numbers go there, under the existing `W_KEEP
    - *Floor area ratio.* The sum of each storey's area inside its outline over the lot's area.
      Every `level` written counts.
 
-   A ratio goes on a lattice of 0.000001 once and is compared in whole counts. Its residual is
+   Only walls are read. An eave or other roof overhang, a balcony, a porch without exterior walls,
+   a canopy and a free-standing column add nothing; an exterior wall that divides an enclosure
+   leaves both parts counted, so an open court against the outer wall reads as covered. The author
+   writes a number that allows for what their rules count and this reading does not.
+
+   A ratio goes on a lattice of 0.000001 once and is compared in whole counts; a limit that rounds
+   to nothing there is refused (`E_KEEP_VALUE`). Its residual is
    `limit − measured`, a ratio and no length: the row carries `measured`, `limit` and `residual`
    under `unit: "ratio"`, its `residual_mm` is 0, and `impact` marks its residuals the same way. In every form `+` is margin.
 
 5. **Unknown is said, never guessed.** With no `street`, a lot edge on no side, no lot edge on a
-   side written, a storey whose exterior walls do not close, no building at all, or work past a
-   cap, the keep does not hold and lists why (`unknown`, and `omitted` for the storeys left out).
-   It is reported broken only when what was measured already breaks it: a storey left out can only
-   add cover and floor and can only stand nearer. A `hard` keep that could not be checked is
-   reported under `W_KEEP_VIOLATED` with a message that says so, because the source does not show
-   what it declares.
+   side written, a storey whose exterior walls do not close, an exterior wall that ends free, no
+   building at all, or work past a cap, the keep does not hold and lists why (`unknown`, `omitted`
+   for the storeys left out, `open_walls` for the walls ending free). It is reported broken only
+   when what was measured already breaks it: a storey left out, or a shell closed later, can only
+   add cover and floor and can only stand nearer. A row that measured nothing carries no figure,
+   and `impact` prints `not measured` for it, never a residual of 0. A `hard` keep that could not
+   be checked is reported under `W_KEEP_VIOLATED` with a message that says so, because the source
+   does not show what it declares.
 
-6. **Bounded and charged.** Expansion charges one step. The measure charges before it runs: each
-   storey's outline once (the pairs of its exterior segments, and the outline's nesting pass), a
-   setback's lot edges × outline edges, a coverage's two union passes. A storey of more than 500
-   exterior segments, or a pass of more than 400,000 tests, is not read and the keep is unknown
-   (`too-much-work`), so an advisory statement cannot spend the plan's step budget.
+   An exterior wall with a free end makes the keep unknown whatever it is: an open shell would
+   enclose ground once closed, and the compiler cannot tell it from a garden wall written
+   `exterior`. An author keeps a garden wall out of the reading by writing it as a `fence` or
+   under another category. A building partly outside the lot is no unknown: the row says
+   `outside_lot` and does not hold, since a distance to a boundary the building crosses, or a
+   cover counted off the lot, is not the figure the keep declares. The lot's own edges cut every
+   outline edge and each piece is read at its middle, so a notch narrower than a wall face is seen.
+
+6. **Bounded and charged.** A site keep is paid for on the plan's step meter like every other
+   statement, each pass charged with its own count before it runs: the walls of each storey, each
+   free end's stations against every segment, the pairs of exterior segments and the contacts the
+   joinery cuts at, the outline's nesting tests (loops × edges), the outside-lot pieces, a
+   setback's lot edges × outline edges, and the union's two passes. The storeys' outlines, the
+   outside-lot reading and the union are made once for the plan, however many site keeps read
+   them. A storey of more than 500 exterior segments, or any one pass of more than 400,000 tests,
+   is not read and the keep is unknown (`too-much-work`). So the cost of the form is bounded per
+   storey and per pass, and a plan already near `MAX_EVAL_STEPS` can reach `E_STEP_LIMIT` because
+   it writes one, as it can for any other statement.
 
 7. **The byte-identity laws.** Weak: every plan of `examples/` and `test/keep-corpus/`, none of
    which writes a site keep, has the SVG, `describe()`, `lint()` and `compile().diagnostics` of

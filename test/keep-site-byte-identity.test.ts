@@ -1,5 +1,5 @@
 /**
- * `keep site setback | coverage | far` (ADR 0037; RM9.9): the weak byte-identity law.
+ * `keep site setback | coverage | far` (ADR 0038; RM9.9): the weak byte-identity law.
  *
  * A plan that writes none of the three forms renders, describes and lints exactly as before, with
  * the same `compile().diagnostics`. The digests below are the whole agent-facing payload

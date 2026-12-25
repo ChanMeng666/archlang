@@ -3,7 +3,7 @@
  * (RM-D5, RM1.2b item 3, RM9.9; the fact module the drawing-set indicators are to share).
  *
  * Three readings, each a closed form on the lot ring and the joined exterior outline
- * (`buildingOutlines`, `./gross-area.ts`: the outer wall faces, courts taken out), never a bounding
+ * (`buildingOutlines`, `./exterior-tree.ts`: the outer wall faces, courts taken out), never a bounding
  * box, a centroid or a tessellation:
  *
  * - **Lot edges by side** ({@link classifyLot}): each edge of the lot ring by the way its outward
@@ -128,21 +128,6 @@ export function edgeToLoops(a: Point, b: Point, loops: readonly EdgeLoop[]): num
   return best;
 }
 
-/** Whether any part of the outlines' boundary lies outside the lot ring (a vertex or an arc's
- *  middle outside it; a crossing is a distance of zero, which {@link edgeToLoops} reports). */
-export function outsideLot(ring: readonly Point[], loops: readonly EdgeLoop[]): boolean {
-  const lot: EdgeLoop = ring.map((p, i) => ({ t: "line", a: p, b: ring[(i + 1) % ring.length]! }));
-  const out = (p: Point): boolean =>
-    !loopsContain([lot], p) &&
-    ring.every((q, i) => distPointToSegment(p, q, ring[(i + 1) % ring.length]!) > ON_LINE_MM);
-  for (const l of loops)
-    for (const e of l) {
-      if (out(edgeStart(e))) return true;
-      if (e.t === "arc" && out(arcPointAt(e.arc, 0.5))) return true;
-    }
-  return false;
-}
-
 // ---- the union of the storeys' footprints ----------------------------------------------------
 
 /** The most tests (edge pairs, then pieces × edges) one union may cost. */
@@ -201,6 +186,43 @@ function pieceArea(e: Edge, t0: number, t1: number): number {
   }
   const a = subArc(e.arc, t0, t1);
   return (a.a.x * a.b.y - a.b.x * a.a.y) / 2 + (a.r * a.r * (a.sweep - Math.sin(a.sweep))) / 2;
+}
+
+/**
+ * Whether any part of the outlines' boundary lies outside the lot ring. Every outline edge is cut
+ * where a lot edge meets it, and each piece is read at its middle, so a notch of the lot narrower
+ * than a wall face is seen though both of the face's ends stand inside. A point on the lot line is
+ * inside. `charge` is called with each pass's count before it runs (edges × lot edges, then pieces
+ * × lot edges); `"too-much-work"` past `cap`.
+ */
+export function outsideLot(
+  ring: readonly Point[],
+  loops: readonly EdgeLoop[],
+  charge: (n: number) => void,
+  cap = MAX_SITE_METRIC_TESTS,
+): boolean | "too-much-work" {
+  const lot: EdgeLoop = ring.map((p, i) => ({ t: "line", a: p, b: ring[(i + 1) % ring.length]! }));
+  const out = (p: Point): boolean => !loopsContain([lot], p) && lot.every((e) => distToEdge(p, e) > ON_LINE_MM);
+  const edges = edgeCount(loops);
+  if (edges * lot.length > cap) return "too-much-work";
+  charge(edges * lot.length);
+  const mids: Point[] = [];
+  for (const l of loops)
+    for (const e of l) {
+      const ts = [0, 1];
+      for (const o of lot) cuts(e, o, ts);
+      ts.sort((x, y) => x - y);
+      let t0 = 0;
+      for (const t of ts) {
+        const t1 = Math.min(1, Math.max(0, t));
+        if (t1 > t0) mids.push(pointAt(e, (t0 + t1) / 2));
+        t0 = Math.max(t0, t1);
+      }
+    }
+  // Each middle against the ring twice: the winding, then the distance to the lot line.
+  if (2 * mids.length * lot.length > cap) return "too-much-work";
+  charge(2 * mids.length * lot.length);
+  return mids.some(out);
 }
 
 /**

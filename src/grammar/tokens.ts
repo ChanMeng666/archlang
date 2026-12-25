@@ -176,6 +176,12 @@ export const ATTRIBUTE_KEYWORDS = [
   "stacked",
   "levels",
   "fixed",
+  // `keep site setback front|side|rear … | coverage max … | far max …` (ADR 0038): contextual as
+  // the words above; `site`, `front`, `side` and `max` are already words of the language.
+  "setback",
+  "coverage",
+  "far",
+  "rear",
   // `wall … status existing|demolish|new` and `walls from rooms … status <s>` (preview-and-remodel
   // B3a), and the last clause of `roof` and `roof_window` (RM9.306): leads the clause; its values (`WALL_STATUSES`) are in `enum`.
   "status",

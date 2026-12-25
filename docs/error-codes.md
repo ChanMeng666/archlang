@@ -1677,7 +1677,7 @@ plan "K" {
 
 **Cause.** A `keep` sits inside a `component` (a `place`d instance, a bare call or an imported file), where it would be checked once per instance in the instance's own frame; or a `keep stacked` sits inside a `level` block or in a plan with fewer than two storeys (it compares storeys, so it belongs at the plan's root); or another form sits at the root of a multi-storey plan, where it measures no storey (refused once, with no level); or a `keep site …` sits inside a `level` block (it reads the whole lot and every storey, so it belongs at the plan's root).
 
-**Fix.** Move the keep into the plan (or the `level` block) whose geometry it reads; put a `keep stacked` at the root of a multi-storey plan.
+**Fix.** Move the keep into the plan (or the `level` block) whose geometry it reads; put a `keep stacked` or a `keep site …` at the root of a multi-storey plan, outside every `level`.
 
 ```arch static
 plan "K" {
@@ -1732,7 +1732,7 @@ plan "K" {
 
 **Cause.** A `keep` target is not an authored id on its storey (or, for `stacked`, on every listed level): an unknown name, an auto id (`room_3`, which renumbers when an earlier element is named), an element that could not be placed, an undeclared `axis <label>`, a wall `segment <n>` past the wall's last segment, or a level the plan does not have; or a `keep site …` in a plan whose `site` declares no `boundary`, so there is no lot to read. A keep is the statement that must survive edits, so it names only what the author named.
 
-**Fix.** Give the element its own `id=` and name that, declare the axis in `axes`, or list only the levels the plan has.
+**Fix.** Give the element its own `id=` and name that, declare the axis in `axes`, or list only the levels the plan has. For a `keep site …`, write the lot line: `site { boundary (x,y) (x,y) (x,y) … }`.
 
 ```arch static
 plan "K" {
@@ -1757,9 +1757,9 @@ plan "K" {
 
 *error* — A keep's value is out of its domain.
 
-**Cause.** A `keep`'s length (`offset … <mm>`, `min clear … <mm>`, `fixed … at <mm>`) is outside the modelling range of ±33,554,432 mm, a `min clear` length is zero or negative, or a level in `keep stacked … on levels` is not a whole number; or a `keep site` number is no setback (below 0), no percentage (`coverage max` takes above 0 to 100) or no ratio (`far max` takes above 0 to 1,000).
+**Cause.** A `keep`'s length (`offset … <mm>`, `min clear … <mm>`, `fixed … at <mm>`) is outside the modelling range of ±33,554,432 mm, a `min clear` length is zero or negative, or a level in `keep stacked … on levels` is not a whole number; or a `keep site` number is no setback (below 0), no percentage (`coverage max` takes above 0 to 100) or no ratio (`far max` takes above 0 to 1,000), or a limit below what it is read to (0.0001%, 0.000001).
 
-**Fix.** Give the keep a length within the range (a positive one for `min clear`) and whole storey numbers.
+**Fix.** Give the keep a length within the range (a positive one for `min clear`) and whole storey numbers. For a `keep site …`: a setback of 0 or more mm, a `coverage max` above 0 and at most `100%`, a `far max` above 0 and at most 1000.
 
 ```arch static
 plan "K" {
@@ -1864,7 +1864,7 @@ level 2 { room at (0,0) size 3000x3000 }   # fixed: each level once
 
 **Cause.** A plan is either single-storey (no `level` block) or entirely made of them: anything that draws belongs to exactly one storey, so a room/wall/door/`for`/`strip`/component call at plan level next to a `level` block has no storey to belong to.
 
-**Fix.** Move the statement inside the `level` block it belongs to. Only settings (`units`/`grid`/`paper`/`scale`/`height`/`north`/`site`/`dims`/`title`/`axes`/`schedule`/`legend`/`notes`/`accTitle`/`accDescr`/`theme`/`style`/`sheet text`), `component`/`import` declarations, the plan-global `let`/`set`, a `keep stacked` and a plan-level `section` mark stay outside — they apply to every level.
+**Fix.** Move the statement inside the `level` block it belongs to. Only settings (`units`/`grid`/`paper`/`scale`/`height`/`north`/`site`/`dims`/`title`/`axes`/`schedule`/`legend`/`notes`/`accTitle`/`accDescr`/`theme`/`style`/`sheet text`), `component`/`import` declarations, the plan-global `let`/`set`, a `keep stacked` or `keep site`, and a plan-level `section` mark stay outside — they apply to every level.
 
 ```arch static
 plan "H" {
@@ -4979,7 +4979,7 @@ section A (3000,-1200)->(3000,7200) look east   # fixed: this plan writes its ow
 
 *warning* — A hard keep does not hold.
 
-**Cause.** A `keep` (grade `hard`, the default) states an invariant the resolved plan breaks: datums that should lie on one line do not, two extents differ, an offset or a fixed position is off, a room's clear span is short, a wall is off its axis, or an element's footprint moves between storeys. A `keep site …` (its default grade is `advisory`, so it reaches here only written `hard`) reports the author's own setback, site coverage or floor area ratio exceeded, or that it could not be checked and why. The message names what the keep holds and the signed residual in mm (`+` is right of, below, wider or a margin), and the first hint the ids and the measured values. Compile channel: it fails `validate --strict` and every source-rewriting transform's never-worse law counts it, but it never fails plain `validate`, never caps taste and never reaches `lint()`. A `soft` keep that breaks is named by `validate --json`'s `next` (tier `intent`) instead, and an `advisory` one is only reported (`describe`, `validate --json`). **Why:** a keep is checked, never solved: nothing moves to satisfy it (ADR 0033).
+**Cause.** A `keep` (grade `hard`, the default) states an invariant the resolved plan breaks: datums that should lie on one line do not, two extents differ, an offset or a fixed position is off, a room's clear span is short, a wall is off its axis, or an element's footprint moves between storeys. A `keep site …` (its default grade is `advisory`, so it reaches here only written `hard`) reports the author's own setback, site coverage or floor area ratio exceeded, that part of a building stands outside the lot, or that it could not be checked and why (no `street`, an exterior wall ending free, a storey whose exterior walls do not close). The message names what the keep holds and the signed residual in mm (`+` is right of, below, wider or a margin), and the first hint the ids and the measured values. Compile channel: it fails `validate --strict` and every source-rewriting transform's never-worse law counts it, but it never fails plain `validate`, never caps taste and never reaches `lint()`. A `soft` keep that breaks is named by `validate --json`'s `next` (tier `intent`) instead, and an `advisory` one is only reported (`describe`, `validate --json`). **Why:** a keep is checked, never solved: nothing moves to satisfy it (ADR 0033).
 
 **Fix.** Edit the source so the keep holds (move what it names, or derive it from the rooms so it follows them), or remove the keep if the relation no longer applies. There is no machine fix: which side follows is a design decision.
 

@@ -507,6 +507,11 @@ const PAGE_META = [
     "ADR 36 — no local bridge for agents",
     "A proposed draft the owner has not ruled on: no local bridge to a browser tab, agents keep text, stateless calls and links, and a hosted DXF download is weighed.",
   ],
+  [
+    "/adr/0038-site-keeps",
+    "ADR 38 — site keeps",
+    "Three keep forms check the author's own setbacks, site coverage and floor area ratio against the lot and the real wall shapes; advisory by default, unknown is said.",
+  ],
 ] as const;
 
 type PageMeta = { readonly title: string; readonly description: string };

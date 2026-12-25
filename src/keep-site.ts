@@ -1,5 +1,5 @@
 /**
- * The keeps that read the lot (ADR 0037; RM-D5, RM9.9): `keep site setback`, `keep site coverage`
+ * The keeps that read the lot (ADR 0038; RM-D5, RM9.9): `keep site setback`, `keep site coverage`
  * and `keep site far`. Each compares a number its author wrote with a fact of the lot and the
  * buildings on it (`src/analyze/site-metrics.ts`), measured once for the plan, after its last
  * storey. As every keep, it is checked and never solved: nothing is moved, and no number is
@@ -23,21 +23,29 @@
  * `limit − measured`, so `+` is margin, as it is for `min clear`.
  *
  * **Unknown is said, never guessed.** With no `street`, a lot edge exactly between two sides, no lot
- * edge on a side written, a storey left out, or work past a cap, the keep does not `hold` and lists
- * why in `unknown`. It is reported broken only when what could be measured already breaks it (a
- * storey left out can only add cover and floor, and can only stand nearer). A plan with no
- * `boundary` has no lot to read: `E_KEEP_TARGET`.
+ * edge on a side written, a storey left out, an exterior wall that ends free (an open shell would
+ * add its ground once closed; a garden wall written `exterior` reads the same, and is named in
+ * `open`), or work past a cap, the keep does not `hold` and lists why in `unknown`. It is reported
+ * broken only when what could be measured already breaks it. A building partly outside the lot is
+ * said (`outsideLot`) and the keep does not hold. A plan with no `boundary` has no lot to read:
+ * `E_KEEP_TARGET`; one whose `boundary` was refused has that error and no second one.
+ *
+ * Only walls are read: eaves, balconies, porches without exterior walls and columns add nothing.
  *
  * **Budget (step meter, `MAX_EVAL_STEPS`).** One step per keep at expansion (`expandKeep`). Here,
- * `chargeSteps` before the work: each
- * storey's outline once (the pairs of its exterior segments, refused past
- * {@link MAX_SITE_SHELL_SEGMENTS}), then per keep its own pass: lot edges × outline edges for a
- * setback, the union's two passes for a coverage (refused past {@link MAX_KEEP_SITE_TESTS}).
+ * `chargeSteps` before each pass, with the pass's own count: a storey's walls, its free ends'
+ * stations × segments, the pairs of its exterior segments and the joinery's contacts, the
+ * outline's nesting tests (`TreeMeter`, `src/analyze/exterior-tree.ts`); then once for the plan
+ * the outside-lot pieces and the union's two passes, and per setback its lot edges × outline
+ * edges. A storey past {@link MAX_SITE_SHELL_SEGMENTS}, or a pass past
+ * {@link MAX_KEEP_SITE_TESTS}, is not read (`too-much-work`). The storeys' outlines, the
+ * outside-lot reading and the union are made once, however many site keeps the plan writes.
  */
 
 import { COMPASS_DIRECTIONS, type CompassWord, type NorthDir, type Point } from "./ast.js";
 import { northQuarterTurns } from "./algebra/d4.js";
 import { buildingOutlines } from "./analyze/exterior-tree.js";
+import { drawnEnds, END_STATIONS, endsOfWall, isFreeWallEnd } from "./analyze/wall-ends.js";
 import {
   classifyLot,
   edgeCount,
@@ -50,7 +58,7 @@ import {
 } from "./analyze/site-metrics.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { chargeSteps, standingWalls, stepSite } from "./expr.js";
-import { hasClosingSegment } from "./geometry.js";
+import { hasClosingSegment, segmentsOfWall } from "./geometry.js";
 import type { EdgeLoop } from "./geometry/band.js";
 import type { ResolvedPlan } from "./ir.js";
 import { isSiteKeep, keepFormWord, keepGradeOf, keepHalfOf, type KeepRecord, type KeepResult } from "./keep.js";
@@ -61,6 +69,8 @@ import { keepFormText } from "./statement-print.js";
 export const MAX_SITE_SHELL_SEGMENTS = 500;
 /** Most tests one site keep's own pass may cost (lot edges × outline edges, or a union pass). */
 export const MAX_KEEP_SITE_TESTS = 400_000;
+/** Most free wall ends a message names. */
+const MAX_OPEN_NAMED = 6;
 
 /** One storey a site keep reads. `level` is absent on a single-storey plan. */
 export interface SiteStorey {
@@ -73,6 +83,8 @@ export interface SiteFrame {
   /** `site { street … }`, absent when the block writes none. */
   street?: CompassWord;
   north: NorthDir;
+  /** `site { boundary … }` was written (it may still have been refused, with its own error). */
+  boundaryWritten: boolean;
 }
 
 const MESSAGE_TAIL = " A keep moves nothing.";
@@ -100,8 +112,11 @@ export function streetDirection(street: CompassWord, north: NorthDir): Point {
 
 const PAGE_WORD = (d: Point): string => (d.y < 0 ? "top" : d.y > 0 ? "bottom" : d.x > 0 ? "right" : "left");
 
-/** One storey's outline, or why it has none. */
-type Footprint = { loops: EdgeLoop[]; edges: number } | { reason: string };
+/** One storey's outline and the exterior walls on it that end free, or why it has no outline. */
+type Footprint = { loops: EdgeLoop[]; edges: number; open: OpenWall[] } | { reason: string; open: OpenWall[] };
+
+/** An exterior wall with an end that meets no wall. */
+type OpenWall = NonNullable<KeepResult["open"]>[number];
 
 /** Why a keep could not be checked, as a clause of its message. */
 const UNKNOWN_TEXT: Record<string, string> = {
@@ -109,6 +124,8 @@ const UNKNOWN_TEXT: Record<string, string> = {
   "lot-edge-between-sides": "a lot edge faces exactly halfway between the street and a side, so it is on neither",
   "no-lot-edge-on-side": "no lot edge is on a side this keep names",
   "storey-omitted": "a storey's exterior walls do not close into a building, so it was left out",
+  "open-exterior-wall":
+    "an exterior wall ends free, so what it would enclose once closed is not read (a garden wall written `exterior` reads the same)",
   "no-building": "no storey has exterior walls that close into a building",
   "too-much-work": "the outlines are past the size this check reads",
 };
@@ -126,27 +143,72 @@ export function evaluateSiteKeeps(
   const out: KeepResult[] = [];
   const ring = storeys[0]?.ir.siteBoundary;
   const many = storeys.length > 1;
+  const meter = { charge: chargeSteps, cap: MAX_KEEP_SITE_TESTS };
+
   let footprints: Footprint[] | undefined;
   const footprintsOf = (): Footprint[] =>
     (footprints ??= storeys.map((s): Footprint => {
       const walls = standingWalls(s.ir.walls);
       const shell = walls.filter((w) => w.category === "exterior" && w.thickness > 0);
+      const level = s.level !== undefined ? { level: s.level } : {};
+      chargeSteps(1 + walls.length);
       const segments = shell.reduce(
         (n, w) => n + (hasClosingSegment(w) ? w.points.length : Math.max(0, w.points.length - 1)),
         0,
       );
-      if (segments > MAX_SITE_SHELL_SEGMENTS) return { reason: "too-much-work" };
-      // Before the joinery: the pairs of segments it tests for contact, and each segment.
-      chargeSteps(1 + segments + (segments * (segments - 1)) / 2);
-      const loops = buildingOutlines(walls);
-      if (loops === "too-much-work") return { reason: "too-much-work" };
-      if (loops.length === 0) return { reason: "no-closed-exterior-ring" };
-      const edges = edgeCount(loops);
-      // The outline's nesting pass (each loop against the outline's edges), bounded by the
-      // segment cap above.
-      chargeSteps(loops.length * edges);
-      return { loops, edges };
+      if (segments > MAX_SITE_SHELL_SEGMENTS) return { reason: "too-much-work", open: [] };
+      // The exterior walls' free ends: each end's stations against every standing segment.
+      const ends = shell.flatMap((w) => endsOfWall(w).map((end) => ({ w, end })));
+      const open: OpenWall[] = [];
+      if (ends.length > 0) {
+        const all = walls.reduce((n, w) => n + Math.max(0, w.points.length), 0);
+        if (ends.length * END_STATIONS * all > MAX_KEEP_SITE_TESTS) return { reason: "too-much-work", open: [] };
+        chargeSteps(all + ends.length * END_STATIONS * all);
+        const segs = walls.flatMap((w) => segmentsOfWall(w));
+        const drawn = drawnEnds(walls);
+        for (const { w, end } of ends)
+          if (isFreeWallEnd(segs, w, end, drawn)) open.push({ ...level, wall: w.id, at: [end.e.x, end.e.y] });
+      }
+      // The joinery and the nesting pass charge their own counts before each runs (`TreeMeter`).
+      const loops = buildingOutlines(walls, meter);
+      if (loops === "too-much-work") return { reason: "too-much-work", open };
+      if (loops.length === 0) return { reason: "no-closed-exterior-ring", open };
+      return { loops, edges: edgeCount(loops), open };
     }));
+
+  /** Whether any building stands partly outside the lot: one reading for every keep. */
+  let outside: boolean | "too-much-work" | undefined;
+  const outsideOf = (known: readonly { loops: EdgeLoop[] }[]): boolean | "too-much-work" => {
+    if (outside !== undefined) return outside;
+    outside = false;
+    for (const f of known) {
+      const o = outsideLot(ring!, f.loops, chargeSteps, MAX_KEEP_SITE_TESTS);
+      if (o === "too-much-work") outside = o;
+      else if (o) {
+        outside = true;
+        break;
+      }
+    }
+    return outside;
+  };
+
+  /** The ground the storeys cover together: one union for every `site coverage` of the plan. */
+  let covered: number | "too-much-work" | undefined;
+  const coveredOf = (known: readonly { loops: EdgeLoop[]; edges: number }[]): number | "too-much-work" => {
+    if (covered !== undefined) return covered;
+    // Storeys with one outline are one region: the usual case costs no pass at all.
+    const distinct: EdgeLoop[][] = [];
+    const seen = new Set<string>();
+    for (const f of known) {
+      chargeSteps(f.edges);
+      const key = JSON.stringify(f.loops);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      distinct.push(f.loops);
+    }
+    covered = unionArea(distinct, chargeSteps, MAX_KEEP_SITE_TESTS);
+    return covered;
+  };
 
   for (const rec of records) {
     const node = rec.node;
@@ -155,6 +217,8 @@ export function evaluateSiteKeeps(
     chargeSteps(1);
     const text = keepFormText(node);
     if (!ring) {
+      // A boundary that was written and refused has its own error: the lot is not "missing".
+      if (frame.boundaryWritten) continue;
       diag({
         severity: "error",
         code: "E_KEEP_TARGET",
@@ -171,6 +235,7 @@ export function evaluateSiteKeeps(
         ? [{ ...(storeys[i]!.level !== undefined ? { level: storeys[i]!.level! } : {}), reason: f.reason }]
         : [],
     );
+    const open = fps.flatMap((f) => f.open);
     const unknown: string[] = [];
     const note = (why: string): void => {
       if (!unknown.includes(why)) unknown.push(why);
@@ -179,6 +244,7 @@ export function evaluateSiteKeeps(
       note(fps.some((f) => "reason" in f && f.reason === "too-much-work") ? "too-much-work" : "no-building");
     else if (omitted.length > 0)
       note(omitted.some((o) => o.reason === "too-much-work") ? "too-much-work" : "storey-omitted");
+    if (open.length > 0) note("open-exterior-wall");
 
     const res: KeepResult = {
       node,
@@ -191,6 +257,9 @@ export function evaluateSiteKeeps(
     };
     const hints: string[] = [];
     let broken: string | undefined;
+    const off = known.length > 0 ? outsideOf(known) : false;
+    if (off === "too-much-work") note("too-much-work");
+    else if (off) res.outsideLot = true;
 
     if (node.form === "site-setback") {
       const written = rec.site!.sides!;
@@ -203,12 +272,11 @@ export function evaluateSiteKeeps(
         if (lot.some((e) => e.side === null)) note("lot-edge-between-sides");
       }
       const edgesAll = known.reduce((n, f) => n + f.edges, 0);
-      const tests = lot.length * edgesAll + ring.length * edgesAll;
+      const tests = lot.length * edgesAll;
       const measure = street !== undefined && known.length > 0;
       const fits = tests <= MAX_KEEP_SITE_TESTS;
       if (measure && !fits) note("too-much-work");
       if (measure && fits) chargeSteps(tests);
-      const outside = measure && fits && known.some((f) => outsideLot(ring, f.loops));
       res.sides = written.map((w) => {
         const requiredH = keepHalfOf(w.mm);
         const on = lot.filter((e) => e.side === w.side);
@@ -231,9 +299,8 @@ export function evaluateSiteKeeps(
         res.h = worst.h!;
         res.measuredH = worst.measuredH!;
         res.at = { target: worst.side };
-      }
-      if (outside) broken = "Part of a building stands outside the lot boundary this keep measures setbacks from.";
-      else if (worst && worst.h! < 0)
+      } else res.unmeasured = true;
+      if (worst && worst.h! < 0)
         broken = `This keep holds the buildings at least ${mmText(worst.requiredH)} mm from the lot's ${worst.side} boundary; they stand ${mmText(worst.measuredH!)} mm from it, ${mmText(-worst.h!)} mm short.`;
       if (street) {
         hints.push(
@@ -255,22 +322,15 @@ export function evaluateSiteKeeps(
       res.ratio = { limit };
       let area: number | "too-much-work" | undefined;
       if (known.length > 0) {
-        if (coverage) {
-          // Storeys with one outline are one region: the usual case costs no pass at all.
-          const distinct: EdgeLoop[][] = [];
-          const seen = new Set<string>();
-          for (const f of known) {
-            chargeSteps(f.edges);
-            const key = JSON.stringify(f.loops);
-            if (seen.has(key)) continue;
-            seen.add(key);
-            distinct.push(f.loops);
-          }
-          area = unionArea(distinct, chargeSteps, MAX_KEEP_SITE_TESTS);
-        } else area = known.reduce((s, f) => s + outlineArea(f.loops), 0);
+        if (coverage) area = coveredOf(known);
+        else {
+          chargeSteps(known.reduce((n, f) => n + f.edges, 0));
+          area = known.reduce((s, f) => s + outlineArea(f.loops), 0);
+        }
       }
       if (area === "too-much-work") note("too-much-work");
-      else if (area !== undefined) {
+      if (typeof area !== "number") res.unmeasured = true;
+      else {
         const measured = ratioQ(area / lotMm2);
         res.ratio = { measured, limit, residual: limit - measured };
         res.h = limit - measured;
@@ -289,13 +349,32 @@ export function evaluateSiteKeeps(
     }
 
     if (omitted.length > 0) res.omitted = omitted;
+    if (open.length > 0) res.open = open;
     if (unknown.length > 0) res.unknown = unknown;
-    res.holds = broken === undefined && unknown.length === 0;
+    res.holds = broken === undefined && unknown.length === 0 && !res.outsideLot;
     if (!res.holds) {
       const why = unknown.map((u) => UNKNOWN_TEXT[u]!).join("; ");
-      res.message =
-        broken !== undefined ? `${broken}${MESSAGE_TAIL}` : `This keep could not be checked: ${why}.${MESSAGE_TAIL}`;
-      if (broken !== undefined && unknown.length > 0) hints.push(`Not everything could be measured: ${why}.`);
+      const outsideText =
+        "Part of a building stands outside the lot boundary, so the figures of this keep are not those of a building on its lot.";
+      res.message = `${
+        broken !== undefined
+          ? `${broken}${res.outsideLot ? ` ${outsideText}` : ""}`
+          : res.outsideLot
+            ? outsideText
+            : `This keep could not be checked: ${why}.`
+      }${MESSAGE_TAIL}`;
+      if ((broken !== undefined || res.outsideLot) && unknown.length > 0)
+        hints.push(`Not everything could be measured: ${why}.`);
+      if (open.length > 0)
+        hints.push(
+          `Exterior walls ending free: ${open
+            .slice(0, MAX_OPEN_NAMED)
+            .map(
+              (o) =>
+                `\`${o.wall}\`${o.level !== undefined ? ` on level ${o.level}` : ""} at (${fmt3(o.at[0])}, ${fmt3(o.at[1])})`,
+            )
+            .join(", ")}${open.length > MAX_OPEN_NAMED ? `, and ${open.length - MAX_OPEN_NAMED} more` : ""}.`,
+        );
       if (hints.length === 0) hints.push(`\`keep ${text}\` was not measured.`);
       hints.push("Nothing was moved. The number is the one this plan declares; no code or zone is read.");
       res.hints = hints;
