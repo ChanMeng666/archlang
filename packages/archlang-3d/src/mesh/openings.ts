@@ -41,6 +41,7 @@ import { overlapArea } from "../scene3d/overlap.js";
 import { type CutSector, cutSector, sectorBand, where } from "./extrude.js";
 import { BoxIndex } from "./plan-index.js";
 import type { Shell } from "./types.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 
 const MM = 1000;
 const clamp = (x: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, x));
@@ -174,7 +175,7 @@ const boxPoly = (x0: number, y0: number, x1: number, y1: number): Polygon => ({
 function boxOf(poly: Polygon): [number, number, number, number] {
   const xs = poly.outer.map((p) => p[0]);
   const ys = poly.outer.map((p) => p[1]);
-  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  return [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)];
 }
 
 /**
@@ -496,7 +497,7 @@ export function storeyTrim(
         // Its span left out: the whole head piece goes, so its ends' rows would say nothing more.
         face.midKeep = false;
         d.omitted.push(`${face.name}:head:${what}`);
-      } else d.omitted.push(...heads);
+      } else pushAll(d.omitted, heads);
     }
   }
   const casings = new Obstacles();
@@ -781,8 +782,9 @@ function planWindow(
           // would otherwise overlap the frame by a sliver in the plane of its head.
           const k = sectorSign(o, sector);
           const [a, b] = s > 0 ? [ff + MM, half] : [-half, -ff - MM];
-          shells.push(
-            ...curvedLining(
+          pushAll(
+            shells,
+            curvedLining(
               sector,
               rl,
               [[a * k, b * k].sort((x, y) => x - y) as [number, number]],

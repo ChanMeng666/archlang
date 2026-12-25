@@ -205,6 +205,13 @@ describe("rename", () => {
 
   it("returns null (no edit) when the cursor is not on a renameable symbol", () => {
     expect(h.rename(SRC, uri, pos(SRC, 0), "X")).toBeNull(); // the `plan` keyword
+    expect(h.rename(SRC, uri, pos(SRC, 0), "if")).toBeNull();
+  });
+
+  it.each(["if", "my width"])("a new name that cannot be one (%j) is refused with the reason (RM9.560)", (name) => {
+    expect(() => h.rename(SRC, uri, pos(SRC, SRC.indexOf("let W = ") + 5), name)).toThrow(
+      `"${name}" cannot be a name here`,
+    );
   });
 });
 
@@ -243,6 +250,50 @@ describe("completion", () => {
     const comp = items.find((i) => i.label === "bed");
     expect(comp?.kind).toBe(CompletionItemKind.Module);
     expect(items.find((i) => i.label === "room")?.kind).toBe(CompletionItemKind.Class);
+  });
+
+  it("an accepted item replaces the whole dotted name typed (RM9.561)", () => {
+    const stair = "stair id=s1 at (0,0) size 1000x3000 dir up\n  landing at (0,0) size 1000x1000";
+    const src = `plan "X" {\n  ${stair}\n  door id=d at (0,0) width 900 on s1.l\n}`;
+    const caret = pos(src, src.indexOf("on s1.l") + "on s1.l".length);
+    const items = h.completion(src, caret);
+    // The editor's own word ends at the dot: with no range it wrote `on s1.s1.landing`.
+    expect(items.map((i) => i.textEdit)).toEqual([
+      { range: { start: { line: caret.line, character: caret.character - 4 }, end: caret }, newText: "s1.landing" },
+    ]);
+  });
+
+  it("only a dotted name gets a range, and it covers both sides of the caret (RM9.561)", () => {
+    const stair = "stair id=s1 at (0,0) size 1000x3000 dir up\n  landing at (0,0) size 1000x1000";
+    const doc = (tail: string): string =>
+      `plan "X" {\n  let width = 3000\n  let W = 9000\n  ${stair}\n  room at (0,0) size ${tail}\n}`;
+    /** The item offered at the `|`, and the line with it accepted (null: the editor's own word). */
+    const accept = (tail: string, label: string): string | null => {
+      const text = doc(tail.replaceAll("|", ""));
+      const items = h.completion(text, pos(text, doc(tail).indexOf("|")));
+      const item = items.find((i) => i.label === label);
+      expect(item, `${label} at ${tail}`).toBeDefined();
+      if (!item!.textEdit) return null;
+      const { range } = item!.textEdit as {
+        range: { start: { line: number; character: number }; end: { character: number } };
+      };
+      const line = text.split("\n")[range.start.line]!;
+      return `${line.slice(0, range.start.character)}${label}${line.slice(range.end.character)}`.trim();
+    };
+    for (const tail of ["W-wi| x 3000", "wi|dth x 3000", "| x 3000", "W-|width x 3000", "0..wi|"])
+      expect(accept(tail, "width"), tail).toBeNull();
+    const door = (at: string): string => `3000x3000\n  door id=d at (0,0) width 900 on ${at}`;
+    for (const at of ["s1.l|", "s1.|", "s1.l|anding", "s1|.landing", "s|1.landing", "s1.landing|"])
+      expect(accept(door(at), "s1.landing"), at).toBe("door id=d at (0,0) width 900 on s1.landing");
+    // Only so much of a line is read: a word that goes on past it is left to the editor.
+    const long = "s".repeat(400);
+    expect(accept(`${long}.wi| x 3000`, "width")).toBeNull();
+  });
+
+  it("nothing in a comment or a label's own words, though a space asks for it (RM9.561)", () => {
+    const src = 'plan "X" {\n  # a room \n  room at (0,0) size 3000x3000 label "the \n}';
+    expect(h.completion(src, atText(src, "# a room ", "# a room ".length))).toEqual([]);
+    expect(h.completion(src, atText(src, '"the ', '"the '.length))).toEqual([]);
   });
 
   // G.7 — the core's category-slot completion, seen through the adapter. Both directions are

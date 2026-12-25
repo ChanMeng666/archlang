@@ -95,8 +95,8 @@ function strokeNode(kind: RouteKind, a: Point, b: Point, theme: Theme, sizes: Re
     layer: "annotations",
     prim: { t: "line", a, b },
     lineWeight: st.weight,
-    // A dashed stroke names its line type AND carries the pattern it resolves to, so the SVG
-    // (which follows the name) and the PDF (which follows the number) draw one dash.
+    // A dashed stroke names its line type, which the backends follow, AND carries the pattern it
+    // resolves to (`glyph-lib.ts`, the dash convention).
     ...(dashed ? { lineType: "dashed" as const } : {}),
     paint: {
       fill: "none",

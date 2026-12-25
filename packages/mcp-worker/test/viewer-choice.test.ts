@@ -343,6 +343,84 @@ describe("a viewer reused across calls and chats (RM9.487)", () => {
     expect(planIn(c.notes[0]!)).toBe(B);
   });
 
+  it.each([
+    ["JSON", JSON.stringify({ ok: false, diagnostics: [] })],
+    ["plain text", "Too many requests"],
+  ])("keeps the next call's id after an anonymous call was refused before the tool ran, in %s", async (_, text) => {
+    const c = card();
+    c.page.context({ toolInfo: { id: "a" } });
+    await c.show({ source: A });
+    c.page.input({ source: B });
+    await c.page.result({ isError: true, content: [{ type: "text", text }] });
+    c.page.context({ toolInfo: { id: "c" } });
+    // The id starts the next call, so the refusal does not stay under its name.
+    expect(c.el("fallback").hidden).toBe(true);
+    await c.show({ source: A });
+    await c.click("use");
+    await c.click("copy-request");
+    expect(c.notes[0]).toContain("Tool call: c");
+    expect(c.copied[0]).toContain("Tool call: c");
+  });
+
+  it.each([
+    [
+      "JSON",
+      JSON.stringify({ ok: false, diagnostics: [{ severity: "error", code: "E_RATE_LIMITED", message: "wait" }] }),
+    ],
+    ["plain text", "Too many requests"],
+  ])(
+    "an earlier call's late refusal costs the anonymous input neither its result nor lends its id on, in %s",
+    async (_, text) => {
+      const c = card();
+      c.page.context({ toolInfo: { id: "a" } });
+      await c.show({ source: A });
+      c.page.input({ source: B });
+      await c.page.result({ isError: true, content: [{ type: "text", text }] });
+      c.page.context({ toolInfo: { id: "late-b" } });
+      await c.page.result(await call("compile", { source: B }));
+      // B's own result: shown, with Copy and Use this version, under no id.
+      expect(c.page.shown?.text).toBe(B);
+      expect(c.el("source").hidden).toBe(false);
+      expect(c.el("use").hidden).toBe(false);
+      await c.click("use");
+      expect(c.notes[0]).not.toContain("Tool call:");
+      // `late-b` was B's id, so the next call, which brings none, does not get it.
+      await c.show({ source: A });
+      await c.click("use");
+      expect(planIn(c.notes.at(-1)!)).toBe(A);
+      expect(c.notes.at(-1)).not.toContain("Tool call:");
+    },
+  );
+
+  it("after a refusal and its id, a second id starts a call of its own", async () => {
+    const c = card();
+    c.page.context({ toolInfo: { id: "a" } });
+    await c.show({ source: A });
+    c.page.input({ source: B });
+    await c.page.result({ isError: true, content: [{ type: "text", text: "Too many requests" }] });
+    c.page.context({ toolInfo: { id: "late-b" } });
+    c.page.context({ toolInfo: { id: "c" } });
+    await c.show({ source: A });
+    await c.click("use");
+    expect(c.notes[0]).toContain("Tool call: c");
+  });
+
+  it("another call's late result is no answer: the anonymous input still waits, and its late id clears nothing", async () => {
+    const json = payloadOf(await call("compile", { source: A, format: "json" })).output;
+    for (const late of [{ source: A }, { plan_json: json }]) {
+      const c = card();
+      c.page.context({ toolInfo: { id: "a" } });
+      await c.show({ source: A });
+      c.page.input({ source: B });
+      await c.page.result(await call("compile", late));
+      c.page.context({ toolInfo: { id: "late-b" } });
+      await c.page.result(await call("compile", { source: B }));
+      expect(c.page.shown?.text).toBe(B);
+      await c.click("use");
+      expect(c.notes[0]).not.toContain("Tool call:");
+    }
+  });
+
   it("hides a future reminder but orders a cancellation after its time", async () => {
     const tab = openTab();
     const a = card(tab);

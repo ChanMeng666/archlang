@@ -29,6 +29,7 @@ import { meshWarnings } from "../scene3d/terrain.js";
 import type { Scene3D } from "../scene3d/types.js";
 import { drawView, type Side, SIDES, type ViewAsk } from "../section/draw.js";
 import { buildManifest, COMMANDS } from "./manifest.js";
+import { pushAll } from "../many.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -236,7 +237,7 @@ async function cmdBuild(p: Parsed): Promise<number> {
   if (format === "glb") {
     checks.push(checkShells(mesh));
     bytes = await writeGlb(mesh);
-    checks.push(...(await checkGlb(bytes, mesh)));
+    pushAll(checks, await checkGlb(bytes, mesh));
   } else {
     bytes = new TextEncoder().encode(`${JSON.stringify(b.scene, null, 2)}\n`);
   }

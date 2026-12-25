@@ -5,12 +5,14 @@
  */
 import type { ComponentDef, PlanNode, Statement } from "./ast.js";
 import type { StatementIndex } from "./analyze/depends.js";
-import { statementBodies } from "./cursor.js";
+import { statementBodies } from "./cursor-walk.js";
 import type { RoofDiff } from "./diff-roofs.js";
 import { BUILTIN_NAMES } from "./builtins.js";
 import { moduleBindings } from "./import.js";
 import { chargeSteps, type Expr, MAX_NEST_DEPTH, StepLimitSignal, withStepMeter } from "./expr.js";
 import { isPluginElement } from "./ir/side-tables.js";
+import { fmt3 } from "./num-format.js";
+import { tailEdge } from "./vertical.js";
 import type { ResolvedElement, ResolvedLevel, ResolvedPlan, RFurniture, ROpening, RWall } from "./ir.js";
 
 /** The `_` fields the core stamps on a resolved element of any kind (zone, file, instance,
@@ -21,6 +23,7 @@ const CORE_STAMPS: ReadonlySet<string> = new Set([
   "_instance",
   "_component",
   "_placement",
+  "_written",
   "_idAuthored",
   "_unplaced",
   "_errorValue",
@@ -57,6 +60,50 @@ function stripped(v: unknown, plugin = false): unknown {
   return v;
 }
 export const keyOf = (v: unknown, plugin = false): string => JSON.stringify(stripped(v, plugin)) ?? "";
+
+/**
+ * What the source says of an element that the resolver keeps under `_`, where {@link keyOf} drops it with
+ * the bookkeeping (RM9.546), and that the drawing or a check reads: each in the form it takes effect in. A
+ * number is as it prints (`0.3` and `0.1 + 0.2` are one clearance), and the end a run is boarded at is the
+ * same whether a frame carried it or not. A `sill`, `head` or `facing` counts though it says what the plan
+ * already had: `W_BALCONY_NO_DOOR`, `W_OPENING_ABOVE_ROOF`, `W_OPENING_ABOVE_LINING` and the seat rules ask whether it is written.
+ *
+ * What a `dim radius` or a `roof overhang` measures is compared as yes or no, never by the wall's id: an
+ * automatic one renumbers when a wall is added, and another wall's line shows in the points and the ring.
+ * Left out, because no finding depends on it: how a position or turn that came out the same was written
+ * (`against`, `on … at`, `rotate 0`). A sliding door's reflected track is left out too: its `swing` turns with it.
+ */
+export function writtenAside(e: ResolvedElement): Record<string, unknown> {
+  const printed = (v: number | undefined): string | null => (v === undefined ? null : fmt3(v));
+  switch (e.kind) {
+    case "furniture":
+      return { mirror: e._mirror, clear: [e._clear?.front, e._clear?.sides].map(printed), facing: e._facing };
+    case "stair":
+      return { mirror: e._mirror, tail: tailEdge(e) };
+    case "elevator":
+    case "escalator":
+      return { tail: tailEdge(e) };
+    case "dim":
+      // A call-out on its own line reads the reflection (`src/elements/dim.ts`).
+      return { curve: e._curve !== undefined, ...(e.offset === 0 ? { mirror: e._mirror } : {}) };
+    case "door":
+    case "opening":
+      return { headWritten: printed(e._head) };
+    case "window":
+      return { corner: e._corner?.at, sillWritten: e._sillAuthored, headWritten: printed(e._head) };
+    case "roof":
+      return { follows: e._follows !== undefined };
+    case "route":
+      return { shown: e._shown };
+    default:
+      return {};
+  }
+}
+
+/** {@link keyOf} with {@link writtenAside}: whether an element says the same on both sides. A plugin's
+ *  element is its author's shape, and has every field in its key already. */
+export const elementKey = (e: ResolvedElement, plugin = false): string =>
+  keyOf(plugin || isPluginElement(e) ? e : { ...e, ...writtenAside(e) }, plugin);
 
 /** Whether the author wrote `e`'s id: the resolver's flag where it records one (rooms and
  *  walls always; doors, windows and furniture only when written), a derived opening's clause,
@@ -148,6 +195,9 @@ function furnitureLoops(plan: PlanNode | undefined, keys: Map<string, number>) {
  * 4. **Looks and position**, each where it is unique on both sides. Looks (footprint, turn, label)
  *    win when they account for every piece left on both sides: two that swapped places. Else
  *    position, when it accounts for the smaller side. Else only a pair the two do not dispute.
+ *    Before that, where position does not account for every piece on both sides: when it would pair two
+ *    that carry different labels and looks give either one another partner, the looks pair. A labelled
+ *    piece was put where another was taken away, or the other way round. The rest is then read afresh.
  * 5. **The only piece left** on both sides, unless the two carry different labels.
  *
  * What is left is reported as removed and added: automatic numbers alone never choose a partner.
@@ -188,11 +238,12 @@ export function pairFurniture(A: FurnitureSide, B: FurnitureSide, cached?: LoopS
   };
   const place = (f: RFurniture): string => JSON.stringify([f._instance, f.category]);
   const groups = new Map<string, { a: RFurniture[]; b: RFurniture[] }>();
-  // The usual fingerprint without the positional id, and with the handedness; a plugin's
-  // furniture keeps every own field, as `readSide` fingerprinted it (AF27).
+  // The usual fingerprint without the positional id; a plugin's furniture keeps every own
+  // field, as `readSide` fingerprinted it (AF27).
   const unnamed = (side: FurnitureSide, f: RFurniture): void => {
     if (side.metered) reserveValue(f);
-    side.fp.set(f.id, keyOf({ ...f, id: undefined, mirror: f._mirror }, side.pluginKinds.has(f.kind)));
+    const plugin = side.pluginKinds.has(f.kind);
+    side.fp.set(f.id, keyOf({ ...f, id: undefined, ...(plugin ? { mirror: f._mirror } : writtenAside(f)) }, plugin));
   };
   for (const side of [A, B]) {
     for (const f of side.bodies.values()) {
@@ -301,9 +352,27 @@ export function pairFurniture(A: FurnitureSide, B: FurnitureSide, cached?: LoopS
     // Both readings are made before either is believed. Pieces exchanged are told by their looks, but
     // only when that accounts for every piece; else a piece that stands where one stood is that one.
     left = free(g);
-    const all = Math.min(left.a.length, left.b.length);
-    const byLook = uniquePairs(left, (f) => JSON.stringify([f.size, f.rotate, f._mirror, f.label]));
-    const byPlace = uniquePairs(left, (f) => JSON.stringify(f.at));
+    const read = () => ({
+      all: Math.min(left.a.length, left.b.length),
+      byLook: uniquePairs(left, (f) => JSON.stringify([f.size, f.rotate, f._mirror, f.label])),
+      byPlace: uniquePairs(left, (f) => JSON.stringify(f.at)),
+    });
+    let { all, byLook, byPlace } = read();
+    if (left.a.length !== all || left.b.length !== all || byPlace.size !== all) {
+      const lookOf = new Map([...byLook].map(([a, b]) => [b, a]));
+      const put = new Map<RFurniture, RFurniture>();
+      for (const [a, b] of byPlace) {
+        if (!a.label || !b.label || a.label === b.label) continue;
+        const [to, from] = [byLook.get(a), lookOf.get(b)];
+        if (to && to !== b) put.set(a, to);
+        if (from && from !== a) put.set(from, b);
+      }
+      if (put.size > 0) {
+        for (const [a, b] of put) pair(a, b);
+        left = free(g);
+        ({ all, byLook, byPlace } = read());
+      }
+    }
     const whole = left.a.length === left.b.length && byLook.size === all ? byLook : byPlace;
     if (whole.size === all) for (const [a, b] of whole) pair(a, b);
     else {

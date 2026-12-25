@@ -11,6 +11,7 @@ import { linter } from "@codemirror/lint";
 import { tags as t } from "@lezer/highlight";
 // The compiler door's compile (card 3.19: compile() without the error card, which the gutter never draws).
 import { compile } from "./compiler.js";
+import { proseHtml } from "./prose.js";
 
 const CONTROL = new Set(["plan", "component", "let", "theme", "title", "style", "import", "for", "if", "while", "else", "set", "strip", "level", "zone", "place", "axes", "schedule", "legend", "site", "notes", "keep"]);
 const ELEMENT = new Set(["wall", "room", "door", "window", "opening", "furniture", "dim", "column", "stair", "elevator", "escalator", "roof", "void", "outdoor", "fence", "walls", "section", "route", "roof_window"]);
@@ -133,7 +134,14 @@ export function archLinter(diagnosticsOf = compileDiagnostics) {
   return linter(
     async (view) => {
       const text = view.state.doc.toString();
-      return archLintEntries(text, await diagnosticsOf(text));
+      return archLintEntries(text, await diagnosticsOf(text)).map((e) => ({
+        ...e,
+        renderMessage: () => {
+          const el = document.createElement("span");
+          el.innerHTML = proseHtml(e.message);
+          return el;
+        },
+      }));
     },
     { delay: 250 },
   );

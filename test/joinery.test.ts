@@ -503,6 +503,30 @@ describe("a curve with a corner at both its ends", () => {
     }
   });
 
+  it("keeps a corner that was given up only for a neighbour given up as well (RM9.523)", () => {
+    // Of two near-full curves in a row, the middle corner goes for one and takes a further one's reason with it.
+    for (const [s1, s2, t0, t1, t2, outer] of [
+      [340, 340, 60, 80, 80, [348.7, 350.7]], // the last corner keeps its point: 340 before
+      [340, 345, 70, 70, 60, [350.4, 352.5]], // the first one does
+    ] as const) {
+      const w = walked(200, 0.4, [
+        { len: 900 },
+        { turn: t0 * RAD, r: 300, sweep: s1 * RAD },
+        { turn: t1 * RAD, r: 360, sweep: s2 * RAD },
+        { turn: t2 * RAD, len: 900 },
+      ]);
+      const sweepOf = (spec: WallSpec, r: number): number => {
+        const [loop] = wallBand({ ...spec, closed: false }, new PointInterner());
+        return Math.max(...loop!.map((e) => (e.t === "arc" && e.arc.r === r ? Math.abs(e.arc.sweep) / RAD : 0)));
+      };
+      for (const spec of [w, fromOtherEnd(w)]) {
+        expect(sweepOf(spec, 400), `${t0} ${t1} ${t2}`).toBeCloseTo(outer[0], 1);
+        expect(sweepOf(spec, 460), `${t0} ${t1} ${t2}`).toBeCloseTo(outer[1], 1);
+      }
+      expect(corners(fromOtherEnd(w))).toEqual(corners(w));
+    }
+  });
+
   it("draws two near-full curves in a row the same written from either end", () => {
     for (const [r, s1, s2, t0, t1, t2] of [
       [300, 320, 345, -80, -60, -30],

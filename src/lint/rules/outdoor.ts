@@ -14,9 +14,9 @@ import {
   pointInPolygon,
   polygonLabelPoint,
   polygonsOverlap,
-  polygonsOverlapCost,
   rectRing,
 } from "../../geometry/polygon.js";
+import { polygonsOverlapCost } from "../../geometry/polygon-extra.js";
 import { stepsRing } from "../../elements/outdoor-steps.js";
 import type { LintContext, LintRule } from "../context.js";
 import { storeyAllowance } from "../plan-steps.js";

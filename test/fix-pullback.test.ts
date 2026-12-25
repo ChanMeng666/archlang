@@ -160,7 +160,9 @@ ${places}
     for (const d of ds) {
       expect(d.fixes).toBeUndefined();
       expect("fixes" in d).toBe(false);
-      expect(d.hints!.at(-1)).toContain("shared by 2 placed instances (a.wc_1, b.wc_1), and they need different edits");
+      expect(d.hints!.at(-1)).toContain(
+        "shared by 2 placed instances (a.wc_1, b.wc_1), and they are not offered the same fix",
+      );
     }
     // Each hint still names its own instance's local answer.
     expect(ds.map((d) => d.hints![0])).toEqual([
@@ -273,10 +275,9 @@ ${places}
     expect(ds.map((d) => d.fixes?.map((f) => f.edits.map((e) => e.newText)))).toEqual([[["rotate 270"]], undefined]);
   });
 
-  it("a statement drawn by ONE placement (or by the root) is left exactly as its rule emitted it", () => {
-    // A `for` inside a single instance, and the same `for` at root: several elements, one
-    // placement — the post-pass does not touch them, so a plan with no shared placed
-    // statement lints as before.
+  it("a loop in ONE placement (or at the root) keeps one copy of the fix its elements agree on", () => {
+    // A `for` inside a single instance, and the same `for` at root: several elements of one
+    // statement. A second copy of an insertion would be written twice (RM9.538).
     const body = `    wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,5000) (0,5000) close }
     room id=lounge at (0,0) size 6000x5000 label "Powder room" uses wc
     for i in 0..2 {
@@ -287,11 +288,10 @@ ${places}
     for (const src of [rooted, placed]) {
       const ds = byCode(lint(src), "W_FIXTURE_BACK_TO_ROOM");
       expect(ds.length, src).toBeGreaterThan(1);
-      for (const d of ds)
-        expect(
-          d.fixes?.map((f) => f.edits.map((e) => e.newText)),
-          src,
-        ).toEqual([["rotate 270"]]);
+      expect(
+        ds.map((d) => d.fixes?.map((f) => f.edits.map((e) => e.newText))),
+        src,
+      ).toEqual([[["rotate 270"]], ...ds.slice(1).map(() => undefined)]);
     }
   });
 });

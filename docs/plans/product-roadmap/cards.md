@@ -5400,6 +5400,8 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 **验收。** 每条先有改前失败的例子；没有这些情形的模型逐字节不变。
 
+**完成记录（2026-12-25，读数）。** `storeyTrim` 暂不设上限：元素数已封顶。4 核云端机器上，4,900 扇门、每墙 50 扇时 `buildMesh` 1.3 秒，其中 `storeyTrim` 0.9 秒；2,498 扇同在一面墙上 1.1 秒和 0.7 秒，4,996 扇 5.3 秒和 4.6 秒；4,995 道花园墙 1.0 秒和 8 毫秒。`splitTJunctions` 随单个房间的角点数平方增长：5,000 角点 0.78 秒里占 0.68 秒，10,000 角点 2.4 秒里占 2.1 秒。后续由 RM9.570 做。
+
 <a id="rm9-524"></a>
 
 ### RM9.524 · `fix` 把循环或组件里的每扇门窗叠到同一处 — `done`（#2405） · **P1** · 0.5 日 · opus · 依赖无
@@ -5570,7 +5572,7 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 6. `docs-site/examples.md:593-594` 图书馆：公共区 10 间 973.06 m²，员工区 2 间 197.5 m²。
 7. 花园住宅的地面：15 块，11 种里的 9 种（`docs/language-reference.md:3709`、`docs-site/examples.md:208-209`）。
 8. `docs/analysis.md:1208` 应为 25 of 27；`docs-site/examples.md:357` 应为 41 件家具。
-9. `docs-site/agents.md:139-140` 缺退出码 4（源码已变，重读再改）。
+9. `docs-site/agents.md:139-140` 与 `llms.txt:123-124` 缺退出码 4（源码已变，重读再改）。`skills/`、`plugins/`、`llms-full.txt` 与 `scripts/gen-llms-full.ts:128` 也漏了它，等 Claude 目录申诉结束后一起改，记在这里。
 
 **验收。** 每处用当前 `main` 的命令行重跑一次再写。能从真源取的数字加一条守卫测试，免得再过时；不为每个数字造新机制。
 

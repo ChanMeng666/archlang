@@ -75,6 +75,33 @@ function everyKind(): string {
   return `plan "every kind" {\n  units mm\n  ${body.join("\n  ")}\n}\n`;
 }
 
+/**
+ * Room names and dimension texts holding what a CAD program reads as a code (card RM9.527): `%%d`, `^J`, a
+ * `\\U+` escape, and in a DIMENSION also `<>`, `[]`, a backslash and braces.
+ */
+function controlCodes(): string {
+  const texts = [
+    "20%%d",
+    "%%%u",
+    "5%% off",
+    "%%065",
+    "a^Jb",
+    "c^ d",
+    "x\\Py",
+    "{a}",
+    "\\U+0041",
+    "<>",
+    "[]<<>>",
+    "é%%c\\S1/2;",
+  ];
+  const escaped = (s: string) => Array.from(s, (c) => ("\\{}".includes(c) ? `\\${c}` : c)).join("");
+  const body = texts.flatMap((t, i) => [
+    `room id=r${i} at (${9000 * i},0) size 9000x9000 label "${escaped(t)}"`,
+    `dim (${9000 * i},0)->(${9000 * (i + 1)},0) offset 500 text "${escaped(t)}"`,
+  ]);
+  return `plan "control codes" {\n  units mm\n  ${body.join("\n  ")}\n}\n`;
+}
+
 interface Row {
   name: string;
   dxf: string;
@@ -103,6 +130,24 @@ interface Page {
   max_hatch_segments: number;
   /** The patterns this page is expected to write by name alone (the kilometre-scale plan's only). */
   name_only?: string[];
+}
+
+/** The page, its `describe` giving the first arc of `room` a radius `by` mm longer. */
+function withRadiusOff(page: Page, room: string, by: number): Page {
+  const rooms = page.expected.rooms.map((r) =>
+    r.id === room && r.floor_arcs
+      ? { ...r, floor_arcs: r.floor_arcs.map((arc, i) => (i === 0 ? { ...arc, r: arc.r + by } : arc)) }
+      : r,
+  );
+  return { ...page, expected: { ...page.expected, rooms } };
+}
+
+/** The page, its `describe` listing the first arc of `room` twice: the second is on no edge left to match. */
+function withExtraArc(page: Page, room: string): Page {
+  const rooms = page.expected.rooms.map((r) =>
+    r.id === room && r.floor_arcs ? { ...r, floor_arcs: [...r.floor_arcs, r.floor_arcs[0]!] } : r,
+  );
+  return { ...page, expected: { ...page.expected, rooms } };
 }
 
 /**
@@ -518,6 +563,16 @@ function main(): number {
 }`,
       },
       {
+        // Radii 0.0001 to 0.0004 mm under half the chord, which the compiler rounds up to a half turn.
+        name: "near-semicircles",
+        src: `plan "Near semicircles" {
+  units mm
+  grid 0
+  room id=a polygon (0,0) (4000,0) arc (4000,4000) radius 1999.9996 (0,4000)
+  room id=b polygon (0,9000) (4000.1234567,9000) arc (4000.1234567,12999.7654321) radius 1999.88261605 cw (0,13000)
+}`,
+      },
+      {
         name: "stamp-fallback",
         src: `plan "Over stamp allowance" {
   units mm
@@ -555,6 +610,19 @@ function main(): number {
     dim (0,2000)->(3000,2000) offset 100
     dim (0,2000)->(3000,2000) offset 100
   }
+}`,
+      },
+      { name: "control-codes", src: controlCodes() },
+      {
+        name: "doorways",
+        src: `plan "Doorways" {
+  units mm
+  wall exterior thickness 200 { (0,0) (9000,0) (9000,4000) (0,4000) close }
+  wall partition thickness 100 { (4500,0) (4500,4000) }
+  room id=a at (0,0) size 4500x4000 label "A"
+  room id=b at (4500,0) size 4500x4000 label "B"
+  opening id=way at (4500,2000) width 1000 wall partition
+  door id=d at (2000,4000) width 900 wall exterior
 }`,
       },
       { name: "every-kind", src: everyKind() },
@@ -748,6 +816,7 @@ function main(): number {
     const firstVertex = groupIn(small, smallRing, "10")!.line;
     const inPlane = (...tags: string[]) => [...small.slice(0, firstVertex), ...tags, ...small.slice(firstVertex)];
     const smallCurves = pageOf("small-curves");
+    const halfTurns = pageOf("near-semicircles");
     const curves = linesOf(smallCurves);
     const [bow, disk] = recordsOf(curves, "ENTITIES", "LWPOLYLINE");
     const firstHalf = groupIn(curves, disk!, "42")!.line;
@@ -824,6 +893,10 @@ function main(): number {
       // The 100 mm chord at R62.5 has bulge -0.5. Both changes still round to 0.01 m².
       ["wrong-radius", smallCurves, setGroup(curves, bow!, "42", "-0.49999"), "wrong A-AREA radius for bow"],
       ["small-segment", smallCurves, setGroup(curves, bow!, "42", "-0.49"), "A-AREA relative error >= 0.1% for bow"],
+      // Room a's radius is 0.0004 mm under half the chord. 0.0009 less is past the grid's 0.0012.
+      ["half-turn-radius", withRadiusOff(halfTurns, "a", -0.0009), linesOf(halfTurns), "wrong A-AREA radius for a"],
+      // The file is whole: describe lists one arc more than the ring has.
+      ["extra-describe-arc", withExtraArc(smallCurves, "bow"), curves, "unmatched describe arc for bow"],
       ["reversed-circle", smallCurves, reverseDisk, "wrong A-AREA sweep for disk"],
       ["small-circle", smallCurves, setGroup(curves, disk!, "42", "-0.99"), "A-AREA relative error >= 0.1% for disk"],
       [
@@ -842,6 +915,51 @@ function main(): number {
       ["stamp-outline", base, setGroup(data, stamp, "1", "36.0 m\\U+00B2"), "wrong area stamp for left"],
       ["missing-star", fallback, setGroup(fallbackData, starred, "1", "150.0 m\\U+00B2"), "wrong area stamp for"],
     ];
+    // Each code the writer escapes, put back as the plan wrote it.
+    const codes = pageOf("control-codes");
+    const codeData = linesOf(codes);
+    const unescaped = (kind: string, written: string, raw: string): string[] => {
+      const at = recordsOf(codeData, "ENTITIES", kind).find((i) => groupIn(codeData, i, "1")?.value === written);
+      if (at === undefined) throw new Error(`no ${kind} reads ${written}`);
+      return setGroup(codeData, at, "1", raw);
+    };
+    faults.push(
+      ["raw-degree", codes, unescaped("TEXT", "20%%%%%%d", "20%%d"), "wrong room name for r0"],
+      ["raw-caret", codes, unescaped("TEXT", "a^ Jb", "a^Jb"), "wrong room name for r4"],
+      ["raw-escape", codes, unescaped("TEXT", "\\U+005CU+0041", "\\U+0041"), "wrong room name for r8"],
+      ["raw-dim-degree", codes, unescaped("DIMENSION", "20%%%%%%d", "20%%d"), mismatch],
+      ["raw-measure", codes, unescaped("DIMENSION", "<{}>", "<>"), mismatch],
+      ["raw-braces", codes, unescaped("DIMENSION", "\\{a\\}", "{a}"), mismatch],
+    );
+    // The extents, the opening view and a doorway closed by the cover's outline, as the writer left them before.
+    const doorways = pageOf("doorways");
+    const doorData = linesOf(doorways);
+    const wallLine = firstRecord(doorData, "ENTITIES", "LINE");
+    const [gapA, gapB] = doorways.expected.gaps[0]!;
+    const closing = Object.entries({
+      "5": "FFFF",
+      "8": "A-DOOR",
+      "10": gapA![0],
+      "20": gapA![1],
+      "11": gapB![0],
+      "21": gapB![1],
+    })
+      .reduce((text, [code, value]) => setGroup(text, wallLine, code, String(value)), doorData)
+      .slice(wallLine, nextEntity(doorData, wallLine));
+    const view = firstRecord(doorData, "TABLES", "VPORT");
+    const layoutRow = firstRecord(doorData, "OBJECTS", "LAYOUT");
+    faults.push(
+      ["stale-extents", doorways, setHeader(doorData, "$EXTMAX", "8000"), "wrong extents, right"],
+      ["loose-extents", doorways, setHeader(doorData, "$EXTMAX", "10000"), "wrong extents, right 10000"],
+      ["empty-layout", doorways, setGroup(doorData, layoutRow, "15", "-1e+20"), "the Model layout's extents"],
+      ["stale-view", doorways, setGroup(doorData, view, "40", "1000"), "the opening view does not hold the drawing"],
+      [
+        "closed-doorway",
+        doorways,
+        [...doorData.slice(0, wallLine), ...closing, ...doorData.slice(wallLine)],
+        "a line closes the doorway",
+      ],
+    );
     const damaged = faults.map(([name, page, text]) => ({ ...page, name, dxf: plantFile(name, text) }));
     const damagedList = join(dir, "damaged.json");
     writeFileSync(damagedList, JSON.stringify(damaged));

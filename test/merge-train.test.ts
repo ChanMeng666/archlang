@@ -882,16 +882,21 @@ function setup() {
   const git = (cwd: string, ...args: string[]) =>
     execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const configure = (cwd: string) => {
-    for (const [k, v] of [
-      ["core.autocrlf", "false"],
-      ["user.email", "merge-train@example.invalid"],
-      ["user.name", "merge-train"],
-      ["commit.gpgsign", "false"],
-      ["core.hooksPath", join(root, "no-hooks")],
-      ["gc.auto", "0"],
-      ["maintenance.auto", "false"],
-    ])
-      git(cwd, "config", k as string, v as string);
+    // Written, not seven `git config` processes: every test here sets up two repositories.
+    const settings = `[core]
+\tautocrlf = false
+\thooksPath = "${join(root, "no-hooks").replaceAll("\\", "/")}"
+[user]
+\temail = merge-train@example.invalid
+\tname = merge-train
+[commit]
+\tgpgsign = false
+[gc]
+\tauto = 0
+[maintenance]
+\tauto = false
+`;
+    writeFileSync(join(cwd, ".git", "config"), settings, { flag: "a" });
   };
   const commit = (cwd: string, files: Files, msg: string) => {
     for (const [p, text] of Object.entries(files)) {
@@ -1135,6 +1140,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     const wt = join(r.work, ".claude", "worktrees", "train-20261115-010203");
     expect(existsSync(wt)).toBe(true);
 
+    await yieldToEventLoop();
     // Land while main is red: refused before the merge, naming the run and the override.
     (r.prs[99] as Pr).comments = [owner(`reviewed ${j.head}`)];
     const redRun = { id: 7, run_number: 2, head_sha: base, status: "completed", conclusion: "failure" };
@@ -1151,6 +1157,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(lines.err.join("\n")).toContain("main is red");
     expect(slept).toBe(0);
 
+    await yieldToEventLoop();
     // Land, declared the fix, with the merge failing: refused cleanup, everything still in place.
     const failing = fakeGh(r, { merge: () => ({ status: 1, stderr: "Head branch was modified" }), mainRuns: redRuns });
     expect(runMain(["--land", "99", "--fixes-red-main"], failing.gh)).toBe(1);
@@ -1170,6 +1177,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
       j.head,
     ]);
 
+    await yieldToEventLoop();
     // A BLOCKED merge state with CI green: `--wait` re-reads it (bounded, BLOCKED_POLL) before refusing;
     // without `--wait` it refuses at once. The merge itself still fails here, so nothing lands for real.
     const blockedThen = (states: string[]) => {
@@ -1203,6 +1211,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(noWait.calls.filter((c) => c[1] === "merge")).toEqual([]);
     (r.prs[99] as Pr).mergeStateStatus = "CLEAN";
 
+    await yieldToEventLoop();
     // Land for real: GitHub's merge (simulated on origin), #1 and #2 marked merged, #4 not; a file nobody
     // expected in the train's worktree keeps it in place.
     writeFileSync(join(wt, "unexpected.txt"), "an agent's edit\n");
@@ -1248,6 +1257,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     ]);
     expect(existsSync(wt)).toBe(true);
 
+    await yieldToEventLoop();
     // Resume: the train reads MERGED at the recorded head; the cleanup runs again, idempotently.
     unlinkSync(join(wt, "unexpected.txt"));
     (r.prs[4] as Pr).state = "MERGED";
@@ -1935,6 +1945,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
       required: true,
       why: "one member, but the merged tree differs from the pinned one in gen/out.txt",
     });
+    await yieldToEventLoop();
     // Built for real with no review on the train PR: landing re-reads the paths from git, finds no
     // law-3 refusal and goes as far as the (scripted, failing) merge.
     build(r, ["1", "--json"]);
