@@ -41,10 +41,6 @@ import { voidPieces } from "../elements/void.js";
 import type { AuthoringStage } from "../stages.js";
 import { type LintWork, newLintWork } from "./work.js";
 
-/** The source statement that drew `d`, as a key: its file and its span. `undefined` for a door with no span. */
-export const doorStatement = (d: Pick<RDoor, "span" | "_file">): string | undefined =>
-  d.span && `${d._file ?? ""}|${d.span.start}|${d.span.end}`;
-
 /**
  * What one storey's rules need to know about the BUILDING around it. A
  * single-storey plan has none of this, and the defaults below are exactly "no vertical
@@ -151,9 +147,9 @@ export interface BuildingContext {
   /** The resolved storeys up to and with THIS one, lowest first, where one below it has a standing roof with planes:
    *  what {@link roofs} cannot carry up is found here (`opening-head-slope`). Absent otherwise. */
   underRoofs?: readonly ResolvedPlan[];
-  /** The door statements ({@link doorStatement}) that draw a door on two storeys or more: a rule reads one storey,
-   *  so it cannot say what an edit to one does on the others. Absent when there is none. */
-  sharedDoors?: ReadonlySet<string>;
+  /** The door statements (`doorStatement`, `./door-statements.ts`) that draw a door on two storeys or more, each with
+   *  those storeys: an edit to one changes them all. Set by `lint()` alone; absent when there is none. */
+  sharedDoors?: ReadonlyMap<string, readonly number[]>;
   /** What the author wrote for THIS storey: its `level` block's statements and the plan's shared ones.
    *  Absent on a single-storey plan and in a context built without the source's tree; a fix that has to
    *  know what else a statement feeds is then not offered. */

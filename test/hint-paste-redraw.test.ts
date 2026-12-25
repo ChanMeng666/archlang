@@ -212,6 +212,29 @@ describe("W_LEAF_TOO_WIDE: a pair of leaves a person can pass", () => {
     const cupboard = "furniture bookshelf id=bs at (3120,660) size 250x250";
     expect(only(wide(1300, cupboard), L).hints![0]).not.toContain("double");
   });
+
+  it("on two storeys: a pair where both have room for it, none where the upper one has not", () => {
+    const two = (upper: string, door = "door on w at 3000 width 1300 hinge left"): string => `plan "T" {
+  units mm
+  component flat() {
+    wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+    room id=r at (0,0) size 6000x4000
+    ${door} swing in
+  }
+  level 0 { flat() }
+  level 1 { flat()
+    ${upper} }
+}`;
+    const wides = (src: string) => all(src).filter((d) => d.code === L);
+    const src = two("");
+    expect(wides(src)).toHaveLength(2);
+    for (const d of wides(src)) expect(d.hints![0]).toMatch(/`door double … width 1520` \(.*\) with no `hinge`/);
+    settles(src, two("", "door double on w at 3000 width 1520"), L);
+    for (const upper of ["window on w at 4150 width 800", "furniture box at (3500,700) size 100x100"]) {
+      expect(wides(two(upper))).toHaveLength(2);
+      for (const d of wides(two(upper))) expect(d.hints![0]).not.toContain("double");
+    }
+  });
 });
 
 describe("W_PATH_TOO_NARROW: furniture first, and no wider door where the doors are wide enough", () => {

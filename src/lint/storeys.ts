@@ -10,7 +10,7 @@ import { buildingGround, DEFAULT_TOL, onFootprint } from "../analyze.js";
 import { dwellingReading } from "../analyze/dwelling.js";
 import { storeyHasEntranceCandidate } from "../analyze/entrance.js";
 import { standingRoof } from "../elements/roof.js";
-import type { RDoor, ResolvedLevel, ResolvedPlan, RRoom } from "../ir.js";
+import type { ResolvedLevel, ResolvedPlan, RRoom } from "../ir.js";
 import { datumElevationOf } from "../ir/side-tables.js";
 import { storeyOverBasement } from "../terrain.js";
 import {
@@ -21,7 +21,7 @@ import {
   verticalReach,
   verticalsOf,
 } from "../vertical.js";
-import { type BuildingContext, doorStatement, NO_BUILDING, type RoofReader, type ShaftNeighbours } from "./context.js";
+import { type BuildingContext, NO_BUILDING, type RoofReader, type ShaftNeighbours } from "./context.js";
 import { MAX_LINT_PLAN_STEPS, type PlanSteps } from "./plan-steps.js";
 import { MAX_ATTRIBUTION_MEASURES } from "./work.js";
 
@@ -69,8 +69,6 @@ export function lintStoreys(
   if (levels.length > 0) {
     const byLevel = buildingContexts(levels, tolMm, roofs);
     if (nonResidential) for (const b of byLevel.values()) b.dwelling = "non-residential";
-    const shared = sharedDoorStatements(storeyIrs);
-    if (shared.size > 0) for (const b of byLevel.values()) b.sharedDoors = shared;
     if (plan)
       for (const [level, b] of byLevel) {
         b.statements = plan.body.flatMap((s) => (s.kind !== "level" ? [s] : s.level === level ? s.body : []));
@@ -79,21 +77,6 @@ export function lintStoreys(
     return levels.map((l) => ({ ir: l.ir, level: l.level, building: byLevel.get(l.level) }));
   }
   return [{ ir, building: nonResidential ? { ...NO_BUILDING, dwelling: "non-residential" } : undefined }];
-}
-
-/** {@link BuildingContext.sharedDoors}: one pass over the elements. */
-function sharedDoorStatements(storeys: readonly ResolvedPlan[]): Set<string> {
-  const firstOn = new Map<string, number>();
-  const shared = new Set<string>();
-  storeys.forEach(({ elements }, i) => {
-    for (const e of elements) {
-      const key = e.kind === "door" ? doorStatement(e as RDoor) : undefined;
-      if (key === undefined) continue;
-      if (!firstOn.has(key)) firstOn.set(key, i);
-      else if (firstOn.get(key) !== i) shared.add(key);
-    }
-  });
-  return shared;
 }
 
 /**

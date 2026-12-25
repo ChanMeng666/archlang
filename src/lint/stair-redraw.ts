@@ -24,7 +24,8 @@ import { VERTEX_EPS } from "../geometry/polygon.js";
 import { wallIntrusionDepth } from "../geometry/wall-intrusion.js";
 import type { ResolvedPlan, RStair, RVoid } from "../ir.js";
 import { isBlockStair, piecesOf, type RVertical, verticalsOf } from "../vertical.js";
-import { type BuildingContext, buildLintContext, doorStatement, type LintContext, type ShaftStop } from "./context.js";
+import { type BuildingContext, buildLintContext, type LintContext, type ShaftStop } from "./context.js";
+import { doorStatement } from "./door-statements.js";
 import { beyond, landingDepth, rectOf } from "./stair-facts.js";
 import { MAX_LINT_PLAN_STEPS, pairReads, type PlanSteps } from "./plan-steps.js";
 import { newLintWork } from "./work.js";
@@ -99,8 +100,9 @@ interface Stop {
   level?: number;
 }
 
-/** The context of storey `level` in this run, or `null` for none. */
-function storeyOf(ctx: LintContext, level: number): LintContext | null {
+/** The context of storey `level` in this run, or `null` for none. Another storey's is made once a run; what it
+ *  skips is not filed, since that storey's own rules say it. */
+export function storeyOf(ctx: LintContext, level: number): LintContext | null {
   const { others } = runOf(ctx);
   const at = ctx.building.storeyAt?.(level);
   if (!at) return null;

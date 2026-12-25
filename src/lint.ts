@@ -32,6 +32,7 @@ import { carryRule, stampRuleProfile } from "./lint/rule-ref.js";
 import { LINT_PROFILES, type LintOptions, type LintRuleset, resolveRuleset } from "./lint/ruleset.js";
 import { validateRuleset } from "./lint/ruleset-values.js";
 import { roofsAbove } from "./lint/roofs-above.js";
+import { shareDoorStatements } from "./lint/door-statements.js";
 import { buildingContexts as contextsOf, lintStoreys } from "./lint/storeys.js";
 import { type LintWork, newLintWork } from "./lint/work.js";
 import { pure } from "./pure.js";
@@ -200,6 +201,7 @@ function lintResolved(
   const unclassified: LintUnclassifiedRoom[] = [];
   const storeys = lintStoreys(ir, levels, rules.tolMm, { plan, roofs: roofsAbove });
   if (levels.length > 0) {
+    shareDoorStatements(storeys);
     const out = storeys.flatMap((st) => {
       pushAll(unclassified, unclassifiedRooms(st.ir, st.level));
       return lintStorey(st.ir, rules, st.building, notes, work, st.level, runtime).map((d) =>
