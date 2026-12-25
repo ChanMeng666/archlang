@@ -44,7 +44,8 @@
  * **Bounded by the step meter**, the output included: building the graph, each arc a search looks
  * along and each step of the dominator intersection is charged, and every item of `must_pass`,
  * `routes`, `exits` and `not_walked` is charged one step per character JSON prints of it BEFORE it
- * is made (a chain of n rooms lists n²/2 items). Past the budget the fact is `omitted: "budget"`.
+ * is made (a chain of n rooms lists n²/2 items). Past the budget the fact is `omitted: "budget"`,
+ * as it is where a storey's demolished walls were too many to read (`access.open_runs_omitted`).
  * Pure and deterministic: places in storey then source order, links in edge order then shaft
  * order, every search visiting them in that order. No coordinate is compared with the page here,
  * so the fact does not change when the plan is turned or mirrored.

@@ -216,7 +216,9 @@ export const optInFacts =
             notWayIn: notWayInOn(l.level),
           }))
         : [{ ir, edges: top.access.edges, tol }];
-      const run = analysisMeter()(() => readers.egress(storeys));
+      // Where a storey's demolished walls were too many to read, a room may have a way out nobody read.
+      const unread = perLevel ? perLevel.some((l) => l.access.open_runs_omitted) : top.access.open_runs_omitted;
+      const run = unread ? { omitted: "budget" as const } : analysisMeter()(() => readers.egress(storeys));
       return { egress: "value" in run ? run.value : { ...run, exits: [], rooms: [] } };
     };
     return { ...(onlyLevel === undefined ? {} : { onlyLevel }), storey, finish };

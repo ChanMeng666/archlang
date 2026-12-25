@@ -418,6 +418,42 @@ suite("egress: what is no way out", () => {
     expect(must(row(e, "b"))).toEqual(["opening:w1", "room:a"]);
   });
 
+  it("reads one opening drawn as a curved wall and a straight one taken down as one opening", () => {
+    // The curve ends at (3000,4000), where the straight wall goes on: one gap, though no one line holds it.
+    const e = egress(`plan "K3" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+  wall id=w1 partition thickness 100 status demolish { (3000,0) arc (3000,4000) radius 2500 cw }
+  wall id=w2 partition thickness 100 status demolish { (3000,4000) (3000,6000) }
+  room id=a polygon (0,0) (3000,0) arc (3000,4000) radius 2500 cw (3000,6000) (0,6000) uses living
+  room id=b polygon (3000,0) (8000,0) (8000,6000) (3000,6000) (3000,4000) arc (3000,0) radius 2500 ccw uses bedroom
+  door id=d1 on shell at 1500 width 900
+}
+`);
+    expect(row(e, "b").second_route).toBe(false);
+    expect(must(row(e, "b"))).toEqual(["opening:w1", "room:a", "door:d1"]);
+  });
+
+  it("says nothing of a building with demolished walls too many to read", () => {
+    // 300 demolished lengths, no two on one line, over 300 that stay: past the count that reads them.
+    const pts = (at: (i: number) => string): string => Array.from({ length: 301 }, (_, i) => at(i)).join(" ");
+    const s = describe(
+      `plan "K4" {
+  units mm
+  room id=a at (0,0) size 4000x4000 uses living
+  room id=b at (4000,0) size 4000x4000 uses bedroom
+  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,4000) (0,4000) close }
+  wall partition thickness 300 status demolish { ${pts((i) => `(${3820 + i * 1.2},${(i % 2) * 4000})`)} }
+  wall partition thickness 50 { ${pts((i) => `(${3950 + (i % 2) * 100},${100 + i * 10})`)} }
+  door id=d1 on shell at 2000 width 900
+}
+`,
+      { facts: ["egress"] },
+    );
+    expect(s.access.open_runs_omitted).toBe("budget");
+    expect(s.egress).toEqual({ omitted: "budget", exits: [], rooms: [] });
+  }, 30_000);
+
   it("does not leave by an upstairs door with nothing drawn outside it", () => {
     const air = "door id=dj on bed.right at center width 900 swing into bed";
     const e = egress(house(STAIR_UP, `${STAIR_DOWN}\n    ${air}`));

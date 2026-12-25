@@ -2048,7 +2048,8 @@ fit and 400 do not. Past the budget `egress` is `{ "omitted": "budget", "exits":
 and the rest of the summary is unchanged. A storey with more walls than its walled regions are
 read for (more than 2,000 wall segments, 1,600 places where walls meet or 400 closed regions)
 gives `"omitted": "enclosure"` the same way: what is outside cannot be told there, so no row is
-given.
+given. A storey whose demolished walls were too many to read (`access.open_runs_omitted`) gives
+`"omitted": "budget"`: a room there may have a way out that was not read.
 
 ## Impact — change one number, see what follows
 

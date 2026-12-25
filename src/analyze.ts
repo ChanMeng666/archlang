@@ -97,6 +97,7 @@ import {
   EXTERIOR_NODE,
   DEFAULT_CLEAR_ALLOWANCE_MM,
   JAMB_PROBE_INSET_MM,
+  alongHost,
   connectorFaces,
   connectorConnection,
   outwardProbe,
@@ -966,14 +967,8 @@ export function egressWalk(
   const runs = openRunsOf(ir, o.tol);
   const firstRun = edges.length - runs.length;
   const runEnds = (k: number): [Point, Point] => {
-    const c = runs[k]!;
-    const h = c.host!;
-    const len = Math.hypot(h.b.x - h.a.x, h.b.y - h.a.y) || 1;
-    const [ux, uy] = [((h.b.x - h.a.x) / len) * (c.width / 2), ((h.b.y - h.a.y) / len) * (c.width / 2)];
-    return [
-      { x: c.at.x - ux, y: c.at.y - uy },
-      { x: c.at.x + ux, y: c.at.y + uy },
-    ];
+    const { host, at, width } = runs[k]!;
+    return [alongHost(host!, at, -width / 2), alongHost(host!, at, width / 2)];
   };
   const touch = (p: Point, q: Point): boolean => Math.hypot(p.x - q.x, p.y - q.y) <= RUN_TOUCH_MM;
   // Runs between the same two rooms that meet end to end are one opening, whichever wall each was.
