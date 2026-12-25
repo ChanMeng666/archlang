@@ -1918,8 +1918,8 @@ export function drawScene(
     // Opt-in accessibility metadata (ADR 0007 pattern): carry the accessible
     // <title>/<desc> text onto the Scene only when asked, so the SVG backend can emit
     // them. An explicit `accTitle`/`accDescr` (plan-level keywords) overrides the
-    // derived pair — the plan name for the title, the deterministic describe() caption
-    // for the desc. Off by default → the Scene is byte-identical. Never read by geometry.
+    // derived pair — the plan name for the title, and for the desc describe()'s caption with
+    // its ids said in words (`captionForPlan`). Off by default → the Scene is byte-identical. Never read by geometry.
     ...(opts.accessible
       ? { name: ir.accTitle ?? ir.name, caption: ir.accDescr ?? caption ?? captionForPlan(plan) }
       : {}),

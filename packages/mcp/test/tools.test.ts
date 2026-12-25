@@ -34,7 +34,13 @@ import pkg from "../package.json" with { type: "json" };
 // @ts-expect-error plain repository example outside the TypeScript program
 import { startingPlan } from "../../../tools/editor-host/shared-wall.mjs";
 import { loadPlanLinks } from "../src/server.js";
-import { AST_RESPONSE_CAP_BYTES, EDIT_RESPONSE_CAP_BYTES, registerTools, sha256Hex } from "../src/tools.js";
+import {
+  ACC_ID_PREFIX_MAX,
+  AST_RESPONSE_CAP_BYTES,
+  EDIT_RESPONSE_CAP_BYTES,
+  registerTools,
+  sha256Hex,
+} from "../src/tools.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -891,15 +897,60 @@ describe("compile tool", () => {
     expect(anchors).not.toContain("role=");
   });
 
-  it("acc_id_prefix names the title and description ids, and does nothing without accessible", async () => {
+  it("acc_id_prefix names the title and description ids", async () => {
     const client = await connect();
     const args = { source: TWO_ROOMS, accessible: true, annotate: true, acc_id_prefix: "plan 7" };
     const out = (await call(client, "compile", args)).output as string;
     expect(out).toBe(coreCompile(TWO_ROOMS, { noCache: true, annotate: true, accessible: { idPrefix: "plan 7" } }).svg);
     // The core reduces the prefix to id-safe characters, so a space cannot split the token list.
     expect(out).toContain('aria-labelledby="plan7-title plan7-desc"');
-    const plain = (await call(client, "compile", { source: TWO_ROOMS })).output;
-    expect((await call(client, "compile", { source: TWO_ROOMS, acc_id_prefix: "plan-7" })).output).toBe(plain);
+  });
+
+  it("refuses, as it refuses width, an annotate or acc_id_prefix that would do nothing", async () => {
+    const client = await connect();
+    const refused = async (args: Record<string, unknown>, error: string) => {
+      const out = await call(client, "compile", { source: TWO_ROOMS, ...args });
+      expect(out, JSON.stringify(args)).toMatchObject({ ok: false, error_kind: "arguments", error, diagnostics: [] });
+      expect(out.output).toBeUndefined();
+    };
+    await refused(
+      { format: "json", annotate: true },
+      'annotate applies only to format "svg"; drop it for format "json"',
+    );
+    await refused({ format: "png", annotate: true }, 'annotate applies only to format "svg"; drop it for format "png"');
+    await refused({ acc_id_prefix: "plan-7" }, "acc_id_prefix applies only with accessible:true; pass that or drop it");
+    await refused(
+      { accessible: true, format: "txt", acc_id_prefix: "plan-7" },
+      'acc_id_prefix applies only to format "svg"; drop it for format "txt"',
+    );
+    // No id-safe character: the core would fall back to `arch`, and two drawings told apart by
+    // such prefixes would share every id.
+    await refused(
+      { accessible: true, acc_id_prefix: "平面图" },
+      "acc_id_prefix keeps only ASCII letters, digits, `_` and `-`, and this one has none",
+    );
+  });
+
+  it("acc_id_prefix is at most the 64 characters the core keeps", async () => {
+    const client = await connect();
+    const { tools } = await client.listTools();
+    const schema = tools.find((t) => t.name === "compile")?.inputSchema as {
+      properties: Record<string, { maxLength?: number }>;
+    };
+    expect(schema.properties.acc_id_prefix?.maxLength).toBe(ACC_ID_PREFIX_MAX);
+    const at = "p".repeat(ACC_ID_PREFIX_MAX);
+    const out = (await call(client, "compile", { source: TWO_ROOMS, accessible: true, acc_id_prefix: at }))
+      .output as string;
+    expect(out).toContain(`aria-labelledby="${at}-title ${at}-desc"`);
+    // One more is refused by the schema, before anything compiles.
+    const over = await client.callTool({
+      name: "compile",
+      arguments: { source: TWO_ROOMS, accessible: true, acc_id_prefix: `${at}p` },
+    });
+    expect(over.isError).toBe(true);
+    // The core's own limit is the same number: a longer prefix draws exactly what its first 64 do.
+    const long = coreCompile(TWO_ROOMS, { noCache: true, accessible: { idPrefix: "p".repeat(65_000) } }).svg;
+    expect(long).toBe(coreCompile(TWO_ROOMS, { noCache: true, accessible: { idPrefix: at } }).svg);
   });
 
   it("annotate changes nothing for txt, which always compiled with it", async () => {

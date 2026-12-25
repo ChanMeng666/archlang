@@ -30,7 +30,8 @@ export interface AccessibleOptions {
    * Defaults to `"arch"`.
    *
    * An id may not contain whitespace (it would split the `aria-labelledby` token list
-   * and point at nothing), so the prefix is reduced to `[A-Za-z0-9_-]` and an empty
+   * and point at nothing), so the prefix is reduced to `[A-Za-z0-9_-]`, then to its
+   * first 64 characters (it is written into every id of the drawing), and an empty
    * result falls back to `"arch"` — a deterministic sanitisation, never a rejection:
    * `accessible` is a rendering option and must not be able to fail a compile.
    */

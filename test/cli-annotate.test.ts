@@ -5,7 +5,7 @@
  * not a second model of it.
  */
 
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -84,6 +84,20 @@ describe("compile --annotate", () => {
     expect(r.status).toBe(EXIT.USAGE);
     expect(r.stderr).toContain("--annotate cannot be combined with -f json");
     expect(r.stdout).toBe("");
+  });
+
+  it("is refused where nothing would carry the attributes: pdf, png, dxf", async () => {
+    for (const format of ["pdf", "png", "dxf"]) {
+      const r = await runArch(["compile", STUDIO, "-f", format, "--annotate", "-o", "-"]);
+      expect(r.status, format).toBe(EXIT.USAGE);
+      expect(r.stderr, format).toContain(`--annotate cannot be combined with -f ${format}`);
+      expect(r.stdout, format).toBe("");
+    }
+    // The format read from the output's extension is refused the same way, and no file is written.
+    const out = join(tmp(), "studio.pdf");
+    const byName = await runArch(["compile", STUDIO, "--annotate", "-o", out]);
+    expect(byName.status).toBe(EXIT.USAGE);
+    expect(existsSync(out)).toBe(false);
   });
 });
 

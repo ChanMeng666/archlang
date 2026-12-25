@@ -5855,8 +5855,10 @@ column, so an offset on line 1 reads the same `col` as without it, while its spa
   instead of the fixed `arch-title`/`arch-desc` — which is what several plans inlined in one
   HTML page need, or every `aria-labelledby` on the page resolves to the FIRST drawing's
   title. `true` is exactly `{ idPrefix: "arch" }`. The prefix is reduced to
-  `[A-Za-z0-9_-]` (an id with a space would split the `aria-labelledby` token list) and an
-  empty result falls back to `arch`; it never fails a compile. Also via
+  `[A-Za-z0-9_-]` (an id with a space would split the `aria-labelledby` token list), then to
+  its first 64 characters, and an empty result falls back to `arch` (so a prefix written only
+  in another script, such as `平面图`, is `arch`); it never fails a compile. Every storey of
+  a multi-storey plan carries the same ids, so two of its pages on one HTML page share them. Also via
   `archlang compile --accessible --acc-id-prefix plan-7`. **Together with `annotate` it also
   makes each element a control** — see [Keyboard and screen-reader operability](#keyboard-and-screen-reader-operability-annotate--accessible).
 - `drawingOnly` — draw the plan without its sheet furniture: no `paper` sheet, title block,
@@ -5962,12 +5964,13 @@ name; left visible they would be read a second and third time (a room draws its 
 area). The primary node itself is never `aria-hidden` — that on a focusable element is a
 keyboard trap.
 
-**A figure `dims auto` draws says what it measures.** Such a figure belongs to no element, so it
+**A figure `dims auto` draws is read as a length.** Such a figure belongs to no element, so it
 has no `data-arch-id` and no control to be named by; left alone a reader announces a bare `3400`.
 It carries `role="img"` and `aria-label="Dimension 3400 millimetres"`, so it is announced once, as
 a measurement, with its unit (the model's unit is the millimetre). The figure itself is repeated as
 drawn, decimal mark included; a curved wall's call-out says `Radius 6000 millimetres` and a round
-room's `Diameter 12000 millimetres`. An **authored** `dim` is an element and keeps its own
+room's `Diameter 12000 millimetres`. It does not say which span, wall or room the figure
+measures: the automatic chains carry no such name. An **authored** `dim` is an element and keeps its own
 treatment: its number is hidden under its control. The sheet's other text (title block, schedules,
 legend, axis bubbles) is left as printed matter.
 

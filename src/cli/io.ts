@@ -835,6 +835,14 @@ export function resolveTheme(
  * Returns the exit code to stop with, or `undefined` to go on.
  */
 export function refuseJsonDrawingFlags(io: CliIo, args: Args, format: Format, command: string): number | undefined {
+  // `--annotate` stamps attributes onto SVG elements. Text already compiles with it (the flag
+  // moves nothing there); a pdf, png or dxf has nowhere to carry them, so the flag would do nothing.
+  if (args.annotate && format !== "json" && format !== "svg" && format !== "txt")
+    return usageErrorFor(
+      io,
+      command,
+      `--annotate cannot be combined with -f ${format} — it stamps attributes onto the SVG's elements, and a ${format} carries none (drop it)`,
+    );
   if (format !== "json") return undefined;
   const given = [
     args.accessible ? "--accessible" : undefined,

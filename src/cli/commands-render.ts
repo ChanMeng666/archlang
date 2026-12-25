@@ -908,6 +908,8 @@ export async function cmdMd(args: Args, io: CliIo): Promise<number> {
   const format = parseFormat(args);
   if (!format) return usageError(io, `unknown format "${args.format}" (use ${FORMAT_LIST})`);
   if (format !== "svg" && format !== "png") return usageError(io, `md supports -f svg or png (got "${format}")`);
+  const drawingRefusal = refuseJsonDrawingFlags(io, args, format, "md");
+  if (drawingRefusal !== undefined) return drawingRefusal;
   const th = resolveTheme(io, args, format, "md");
   if ("code" in th) return th.code;
   if (args.json && args.o === "-") return stdoutJsonConflict(io, "md");

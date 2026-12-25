@@ -101,6 +101,24 @@ vitestDescribe("accessible (opt-in <title>/<desc>/aria)", () => {
     expect(svg).not.toContain("<B>");
   });
 
+  it("keeps at most 64 characters of an id prefix, so a long one cannot multiply the drawing", () => {
+    // A hatched floor under a label is drawn through a knock-out mask, and each mask writes the
+    // prefix twice: its own id, and the `mask="url(#…)"` that reads it.
+    const src = `plan "M" {
+  units mm
+  for i in 0..20 { room at (i*4000,0) size 4000x3000 label "Room" floor timber }
+}`;
+    const at = "a".repeat(64);
+    const kept = compile(src, { noCache: true, accessible: { idPrefix: at } }).svg;
+    expect(kept.split(`mask="url(#${at}-`).length).toBeGreaterThan(20);
+    expect(kept).toContain(`aria-labelledby="${at}-title ${at}-desc"`);
+    const long = compile(src, { noCache: true, accessible: { idPrefix: "a".repeat(65_000) } }).svg;
+    expect(long).toBe(kept);
+    // Characters an id cannot hold are dropped before the count, not counted.
+    expect(compile(src, { noCache: true, accessible: { idPrefix: ` ${"é a".repeat(100)}` } }).svg).toBe(kept);
+    expect(compile(src, { noCache: true, accessible: { idPrefix: "a".repeat(63) } }).svg).not.toBe(kept);
+  });
+
   it("renders studio.arch accessibly and deterministically (golden)", () => {
     const { svg, errors } = compile(example("studio.arch"), { accessible: true, noCache: true });
     expect(errors).toEqual([]);

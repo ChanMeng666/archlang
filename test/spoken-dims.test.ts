@@ -7,6 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { dimSpoken } from "../src/elements/dim.js";
+import { renderSvg } from "../src/backends/svg.js";
 import { compile } from "../src/index.js";
 
 const STAMP = / role="img" aria-label="[^"]*"/g;
@@ -69,10 +70,13 @@ describe("the figures of dims auto, read aloud", () => {
     const stripped = both.replace(/<text role="img" aria-label="[^"]*"/g, "<text");
     expect(stripped).not.toBe(both);
     expect(stripped.match(STAMP)).toBeNull();
-    // …and that drawing's figures are the annotated drawing's, in place and in order.
-    const texts = (svg: string): string[] => [...svg.matchAll(/<text[^>]*>[^<]*<\/text>/g)].map((m) => m[0]);
-    const plain = texts(annotated).filter((t) => !t.includes("data-arch-id"));
-    expect(texts(stripped).filter((t) => !t.includes("data-arch-id"))).toEqual(plain);
+    // …and with them off, the whole drawing is the one the two options made before: the same
+    // bytes as the same compile with no `dims auto` figure named (`spoken` dropped from the Scene).
+    const scene = compile(src, { noCache: true, annotate: true, accessible: true }).scene!;
+    expect(renderSvg(scene, { annotate: true, accessible: true })).toBe(both);
+    const unnamed = { ...scene, nodes: scene.nodes.map(({ spoken: _spoken, ...n }) => n) };
+    expect(scene.nodes.some((n) => n.spoken !== undefined)).toBe(true);
+    expect(stripped).toBe(renderSvg(unnamed, { annotate: true, accessible: true }));
   });
 
   it("a plan without dims auto gains nothing", () => {

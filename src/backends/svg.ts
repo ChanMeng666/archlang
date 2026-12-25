@@ -41,14 +41,22 @@ import { inkWidth } from "../text-metrics.js";
 import { northBearingDeg } from "../algebra/d4.js";
 
 /**
+ * The most characters of a caller's `idPrefix` an id carries. The prefix is written into every
+ * id of the drawing, twice per knock-out mask (its `id` and the `mask="url(#…)"` that reads it),
+ * so an unbounded one multiplies the output by its own length. 64 is far past any page's need.
+ */
+const ACC_ID_PREFIX_MAX = 64;
+
+/**
  * The `<title>`/`<desc>` id prefix for this compile: the caller's `idPrefix` reduced to
- * id-safe characters, else `"arch"`. Whitespace is the reason this sanitises rather than
+ * id-safe characters and to its first {@link ACC_ID_PREFIX_MAX} of them, else `"arch"`.
+ * Whitespace is the reason this sanitises rather than
  * rejects — a prefix containing a space would split the `aria-labelledby` token list and
  * silently name the drawing nothing, and a rendering option must never fail a compile.
  */
 function accIdPrefix(accessible: CompileOptions["accessible"]): string {
   if (typeof accessible !== "object" || accessible === null) return "arch";
-  const cleaned = (accessible.idPrefix ?? "").replace(/[^A-Za-z0-9_-]/g, "");
+  const cleaned = (accessible.idPrefix ?? "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, ACC_ID_PREFIX_MAX);
   return cleaned === "" ? "arch" : cleaned;
 }
 

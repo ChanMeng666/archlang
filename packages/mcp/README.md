@@ -135,11 +135,21 @@ The CLI's extra facts (`--facts`) are not offered here.
 `accessible: true` gives the SVG its `<title>`/`<desc>` pair and `role="img"` on the root.
 `annotate: true` stamps each element with its source span and identity (`data-span`, `data-arch-id`,
 `data-arch-kind`, `data-arch-label`, and `data-arch-primary` on the one shape that stands for it).
-Together they give the keyboard- and screen-reader-operable drawing: each primary shape carries
-`role="button"`, `tabindex="-1"` and an `aria-label`. `acc_id_prefix` names the `<title>`/`<desc>` ids
-(`<prefix>-title`, `<prefix>-desc`) so several plans on one HTML page do not share `arch-title` and
-`arch-desc`; it does nothing without `accessible`. All three are SVG arguments: `format:"txt"` always
-compiled with `annotate`, so the argument changes nothing there.
+Together each primary shape carries `role="button"`, `tabindex="-1"` and an `aria-label`. That is
+markup a host can build on, not a drawing that works by itself: `tabindex="-1"` takes no Tab stop,
+the root is still `role="img"`, which a screen reader reads as one picture, and no script comes with
+the SVG. The host inlines it, moves focus between the controls, handles the keys and, if the controls
+are to be reached, changes the root's role.
+
+`acc_id_prefix` names the `<title>`/`<desc>` ids (`<prefix>-title`, `<prefix>-desc`) so several plans
+on one HTML page do not share `arch-title` and `arch-desc`. Only ASCII letters, digits, `_` and `-`
+are kept, at most 64 characters. Every page of a multi-storey plan carries the same ids, so two of
+its `pages[]` on one HTML page share them: compile each with `level` and its own prefix.
+
+An argument that would do nothing is refused with `error_kind:"arguments"`, as `width` is off png:
+`annotate` on `json` or `png`; `acc_id_prefix` without `accessible:true`, off `svg`, or with no
+character an id keeps (`平面图` would otherwise come back as `arch`). `format:"txt"` always compiled
+with `annotate`, so the argument is accepted there and changes nothing.
 
 These are the core's `compile(src, { annotate: true, accessible: { idPrefix: "plan-7" } })` and the
 CLI's `archlang compile --accessible --annotate --acc-id-prefix plan-7`.

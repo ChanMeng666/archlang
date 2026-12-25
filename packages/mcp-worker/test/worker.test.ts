@@ -250,6 +250,30 @@ describe("hosted MCP over Streamable HTTP", () => {
     });
   });
 
+  it("an acc_id_prefix past 64 characters is refused before it can multiply the drawing", async () => {
+    // Every knock-out mask writes the prefix twice, so 4,000 hatched rooms under a 65,000-character
+    // prefix would be about half a gigabyte. The schema stops it; nothing is compiled.
+    const source = 'plan "x" { units mm for i in 0..4000 { room at (i*1000,0) size 1000x1000 floor timber } }';
+    const res = await post({
+      jsonrpc: "2.0",
+      id: ++id,
+      method: "tools/call",
+      params: { name: "compile", arguments: { source, accessible: true, acc_id_prefix: "a".repeat(65_000) } },
+    });
+    const body = await res.text();
+    expect(body.length).toBeLessThan(8_000);
+    expect(body).not.toContain("<svg");
+    expect(body).toMatch(/isError|"error"/);
+    // At the limit the same tool answers, and the prefix stands in the ids once each.
+    const at = "a".repeat(64);
+    const ok = toolText(
+      await rpc("tools/call", { name: "compile", arguments: { source: TINY, accessible: true, acc_id_prefix: at } }),
+    );
+    expect(ok.ok).toBe(true);
+    expect(ok.output).toContain(`aria-labelledby="${at}-title ${at}-desc"`);
+    expect(ok.output.length).toBeLessThan(20_000);
+  });
+
   it("link mints the same URLs the CLI does (one encoder)", async () => {
     const out = toolText(await rpc("tools/call", { name: "link", arguments: { source: TINY } }));
     expect(out.embed).toBe(`https://playground.archlang.uk/embed.html#z=${encodePlanHash(TINY)}`);

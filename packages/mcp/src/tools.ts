@@ -926,6 +926,13 @@ export const TOOL_ANNOTATIONS = {
   openWorldHint: false,
 } as const;
 
+/**
+ * The most characters `acc_id_prefix` may hold: the core keeps this many (`accIdPrefix`,
+ * `src/backends/svg.ts`) and writes the prefix into every id of the drawing, so a longer one
+ * would only make the answer larger. A test holds the two numbers equal.
+ */
+export const ACC_ID_PREFIX_MAX = 64;
+
 /** Register every ArchLang tool on `server`. */
 export function registerTools(server: McpServer, opts: ToolOptions): void {
   // One for the server's life, so that the calls of a batch share it.
@@ -991,8 +998,9 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       ),
     acc_id_prefix: z
       .string()
+      .max(ACC_ID_PREFIX_MAX)
       .optional()
-      .describe("With `accessible`: prefix of the <title>/<desc> ids (default `arch`)."),
+      .describe("With `accessible`: prefix of the svg's ids, the same on every page (default `arch`)."),
     diagnostics_only: z
       .boolean()
       .optional()
@@ -1043,7 +1051,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         `Compile ArchLang \`.arch\` source (or a Plan-JSON object) to an SVG floor plan, or with \`format\` to ${compileFormats}. ` +
         "Use it for the drawing; to check a plan's facts without one, use `describe`, and to gate a plan before it ships, `validate`, the check that returns no drawing. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
-        'Format "json" returns the plan as an object, with `schema` naming its JSON Schema; passed back as `plan_json` it compiles to the same drawing, unless the plan uses what Plan JSON does not carry (sheet tables, styles, circular rooms, roofs, storeys, `place`, accessibility metadata). Returns the output plus diagnostics; a diagnostic usually carries a span with line/col and an E_/W_ code, and often a fix the `fix` tool may apply. Errors come back as data, never exceptions: read `diagnostics` and fix the source. A multi-storey plan (`level <n> { … }`) returns the lowest storey in `output` and every storey in `pages[]` ({ level, name, output }); pass `level` to render just one. A plan with nothing in it still compiles: `ok:true` with a `W_EMPTY_PLAN` warning. With `strict:true` that warning returns `ok:false`, `error_kind:"source"` and no output.' +
+        'Format "json" returns the plan as an object, with `schema` naming its JSON Schema; passed back as `plan_json` it compiles to the same drawing, unless the plan uses what Plan JSON does not carry (sheet tables, styles, circular rooms, roofs, storeys, `place`, accessibility metadata). Returns the output plus diagnostics; a diagnostic usually carries a span with line/col and an E_/W_ code, and often a fix, sometimes one the `fix` tool can apply. Errors come back as data, never exceptions: read `diagnostics` and fix the source. A multi-storey plan (`level <n> { … }`) returns the lowest storey in `output` and every storey in `pages[]` ({ level, name, output }); pass `level` to render just one. A plan with nothing in it still compiles: `ok:true` with a `W_EMPTY_PLAN` warning. With `strict:true` that warning returns `ok:false`, `error_kind:"source"` and no output.' +
         (noPng ? "" : ` ${compilePngSentence()}`) +
         ' A failure this tool returns is `ok:false` with `error_kind`: "source" (the plan has error diagnostics, warnings with `strict:true`, or a placed component whose derived walls Plan JSON refuses, `E_JSON_DERIVED_IN_INSTANCE`), "arguments" (a call argument is wrong, such as a `level` the plan lacks), "environment" (this server cannot produce that format) or "internal" (a tool bug). The same call fails the same way: change the plan or the call first.',
       inputSchema: (noPng ? noPngInput : compileInput) as typeof compileInput,
@@ -1063,6 +1071,25 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           error: `width applies only to format "png"; drop it for format "${format}"`,
           diagnostics: [],
         });
+      // The same for the two arguments that only mark up an SVG. Text already compiles annotated, so
+      // `annotate` is accepted there; the id prefix needs the metadata it prefixes, and at least one
+      // character an id may hold, or two drawings asked to differ would both come back as `arch`.
+      if (a.annotate && format !== "svg" && format !== "txt")
+        return failed("arguments", {
+          format,
+          error: `annotate applies only to format "svg"; drop it for format "${format}"`,
+          diagnostics: [],
+        });
+      if (a.acc_id_prefix !== undefined) {
+        const error = !a.accessible
+          ? "acc_id_prefix applies only with accessible:true; pass that or drop it"
+          : format !== "svg"
+            ? `acc_id_prefix applies only to format "svg"; drop it for format "${format}"`
+            : !/[A-Za-z0-9_-]/.test(a.acc_id_prefix)
+              ? "acc_id_prefix keeps only ASCII letters, digits, `_` and `-`, and this one has none"
+              : undefined;
+        if (error !== undefined) return failed("arguments", { format, error, diagnostics: [] });
+      }
       // `diagnostics_only` leaves the drawing out; a png is nothing but the drawing, and its render-time
       // checks (the renderer, missing glyphs) would go unrun, so the pair is refused, not answered.
       if (a.diagnostics_only && format === "png")
