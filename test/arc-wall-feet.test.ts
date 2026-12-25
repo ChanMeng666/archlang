@@ -5,7 +5,7 @@
  * at a curved wall's face is not floating.
  */
 import { describe as suite, expect, it } from "vitest";
-import { isAgainstWall } from "../src/analyze.js";
+import { isAgainstWall } from "../src/analyze/fixture-clearance.js";
 import { arcFromChord } from "../src/geometry/arc.js";
 import type { WallSegment } from "../src/geometry.js";
 import { compile, lint } from "../src/index.js";

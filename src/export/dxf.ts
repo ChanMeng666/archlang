@@ -73,7 +73,7 @@ import { ROUTE_STYLES } from "../elements/route.js";
 import { HEADROOM_LAYER } from "../overlays/headroom.js";
 import { WOFLV_TABLE_LAYER } from "../overlays/woflv-table.js";
 import { ROUTE_KINDS, type RouteKind } from "../ast.js";
-import { minorArcDegrees } from "../geometry.js";
+import { minorArcDegrees } from "../geometry/dim-side.js";
 import {
   type BoardsField,
   boardsSeamPoint,
@@ -103,7 +103,8 @@ import { MODEL_RANGE_MM, fmtLiteral, fmt4 as num } from "../num-format.js";
 import { plainText } from "../text-safe.js";
 import { inkWidth } from "../text-metrics.js";
 import { type Box, emptyBox, grow, inkExtent, textBox, textLines } from "../text-layout.js";
-import { type ClassedWallSet, classifyWallSet } from "../wall-lowering.js";
+import type { ClassedWallSet } from "../wall-lowering.js";
+import { classifyWallSet } from "../wall-classify.js";
 
 /** Cap height of the drawing sans (Arial 0.716 em, Roboto 0.711 em), as a fraction of its font size. */
 const CAP_HEIGHT = 0.716;

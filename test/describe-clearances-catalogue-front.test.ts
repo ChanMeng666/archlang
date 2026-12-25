@@ -7,7 +7,8 @@
  * blocked, or be clear and carry none.
  */
 import { describe as suite, expect, it } from "vitest";
-import { CATALOG_CATEGORIES, frontClearanceMm } from "../src/fixtures-catalog.js";
+import { CATALOG_CATEGORIES } from "../src/fixtures-catalog.js";
+import { frontClearanceMm } from "../src/fixtures-catalog-facts.js";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

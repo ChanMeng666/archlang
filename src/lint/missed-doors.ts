@@ -4,7 +4,7 @@
  * cut off too): asking for one more door alone would hide it.
  */
 
-import { missedRooms } from "../analyze/connectors.js";
+import { missedRooms } from "../analyze/connector-checks.js";
 import type { WallSegment } from "../geometry.js";
 import { wallRef } from "../wall-ref.js";
 import type { LintContext } from "./context.js";

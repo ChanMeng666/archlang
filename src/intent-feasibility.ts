@@ -14,7 +14,7 @@
 
 import type { Intent } from "./intent.js";
 import { CONCEPTS } from "./intent-concepts.js";
-import { synonymMatchesLabel } from "./vocabulary.js";
+import { synonymMatchesLabel } from "./vocabulary-match.js";
 import { pushAll } from "./many.js";
 
 /**

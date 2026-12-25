@@ -122,7 +122,7 @@ export interface FixtureSpec {
    *     collide, so a hood over a hob and a mirror over a basin are the arrangement rather than
    *     a defect. Two overhead pieces overlapping EACH OTHER still warn — that pair is not the
    *     exempt case, and one wall cabinet half through another is a drawing mistake, which is
-   *     the rule two rugs already obey. Read through {@link cutPlaneLayer}, never by testing
+   *     the rule two rugs already obey. Read through `cutPlaneLayer`, never by testing
    *     this flag beside `underlay` at the call site.
    *   - Both walkability grids (`analyze/nav-grid.ts`'s nav grid and
    *     `analyze/occupancy.ts`'s per-room flood fill) **keep it as an obstacle**, which is the
@@ -149,7 +149,7 @@ export interface FixtureSpec {
    * of drawers would. The flag is about the whole fixture, not about a line in its symbol.
    *
    * A category is never both this and {@link underlay} — they name opposite sides of the same
-   * plane, and {@link cutPlaneLayer} would have to pick one.
+   * plane, and `cutPlaneLayer` would have to pick one.
    */
   overhead?: boolean;
   /**
@@ -199,9 +199,9 @@ export interface FixtureSpec {
    * wall-hung screen is the arrangement, not a collision.
    *
    * Not {@link overhead}: the cut plane passes THROUGH a wall-hung screen, so it is drawn solid,
-   * stays on the `body` layer of {@link cutPlaneLayer}, and every rule that reads that layer (the
+   * stays on the `body` layer of `cutPlaneLayer`, and every rule that reads that layer (the
    * clearance measures, the WC front zone, the stair floor, the walkability grids) keeps it as the
-   * obstacle it is at a body's height. Read by exactly one predicate, {@link collidesInPlan}, so by
+   * obstacle it is at a body's height. Read by exactly one predicate, `collidesInPlan`, so by
    * `W_FURNITURE_OVERLAP` and by `repair` (its conflict census and its mover): a piece with this
    * flag and a `body` piece collide unless the other is {@link low}. Two such pieces overlapping each
    * other still collide. Set on `tv` alone.
@@ -225,7 +225,7 @@ export interface FixtureSpec {
    * The symbol already **draws a piece of another family standing on it**: a `tv_unit` draws the
    * television on its back edge. `family` names that piece's word and `without` the word for the
    * same piece of furniture drawn without it (a `sideboard` is a console with no television). Read
-   * by `W_FURNITURE_OVERLAP`'s hint ({@link drawsAlready}): a `tv` over a `tv_unit` collides (the
+   * by `W_FURNITURE_OVERLAP`'s hint (`drawsAlready`): a `tv` over a `tv_unit` collides (the
    * unit is not {@link low}) and the plan draws two televisions, so the hint says that and names
    * `without`.
    */
@@ -259,7 +259,7 @@ export type FixtureZone = "wet" | "kitchen";
 export const HOB_LANDING_MM = 305;
 
 /** Catalog entries, keyed by category (and its aliases). */
-const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
+export const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
   // Wet-room plumbing fixtures — need a wall behind them.
   // fixedAspect: a pan projects from its cistern: always deeper than wide, whatever the model.
   wc: {
@@ -1058,27 +1058,9 @@ const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
 /** All catalogued categories (aliases included), in declaration order. */
 export const CATALOG_CATEGORIES: readonly string[] = Object.freeze(Object.keys(CATALOG));
 
-/** The categories that satisfy `zone` for W_ROOM_NO_FIXTURE — derived from the
- *  catalog so the lint rule and this data can never drift apart. */
-export function zoneFixtureCategories(zone: FixtureZone): ReadonlySet<string> {
-  return new Set(CATALOG_CATEGORIES.filter((c) => CATALOG[c]!.zones?.includes(zone)));
-}
-
 /** The catalog spec for a fixture category, or `null` for free-standing furniture. */
 export function fixtureSpec(category: string): FixtureSpec | null {
   return CATALOG[category] ?? null;
-}
-
-/** Does this fixture category conventionally need a wall behind it? */
-export function requiresWall(category: string): boolean {
-  return CATALOG[category]?.requiresWall ?? false;
-}
-
-/** Must this piece's back be on a wall whenever it touches one: a services fixture
- *  ({@link FixtureSpec.requiresWall}) or a wall-mounted one ({@link FixtureSpec.wallMounted})? */
-export function backsOntoWall(category: string): boolean {
-  const spec = CATALOG[category];
-  return spec?.requiresWall === true || spec?.wallMounted === true;
 }
 
 /**
@@ -1099,11 +1081,6 @@ export function orientationMatters(category: string): boolean {
   return spec.requiresWall === true || spec.directional === true;
 }
 
-/** The frontal activity clearance (mm) for a fixture category, or 0 if none. */
-export function frontClearanceMm(category: string): number {
-  return CATALOG[category]?.clearanceMm ?? 0;
-}
-
 /**
  * Is this category an **underlay** — a piece lying flat on the floor that other furniture
  * stands on and people walk over (see {@link FixtureSpec.underlay})?
@@ -1121,7 +1098,7 @@ export function isUnderlay(category: string): boolean {
  * {@link FixtureSpec.overhead})?
  *
  * Exported for the same reason {@link isUnderlay} is — a test asserts the catalogue directly —
- * but no lint rule calls it: the one rule this flag changes reads {@link cutPlaneLayer}, so
+ * but no lint rule calls it: the one rule this flag changes reads `cutPlaneLayer`, so
  * "which side of the cut plane is this on?" is asked in exactly one place.
  */
 export function isOverhead(category: string): boolean {
@@ -1130,26 +1107,6 @@ export function isOverhead(category: string): boolean {
 
 /** Where a fixture sits relative to the horizontal plane a floor plan is cut at. */
 export type CutPlaneLayer = "underlay" | "body" | "overhead";
-
-/**
- * Which side of the drawing's cut plane a category occupies: `underlay` below it (a rug, lying
- * on the floor and stood on), `overhead` above it (a wall cabinet, a hood, a mirror), and
- * `body` — everything else — at it, where a person and the furniture they move round both are.
- *
- * **Two pieces can only collide when they share a layer.** That is the first half of
- * `W_FURNITURE_OVERLAP`'s exemption ({@link collidesInPlan}; the second is a piece hung clear of
- * the floor over a low unit, within the `body` layer), and stating it as one three-valued function rather than as
- * two flag comparisons is deliberate: the pairwise test then reads as the physical claim it is,
- * and adding a fourth layer later cannot leave one rule comparing two flags and another three.
- * It also keeps the two exemptions honest in the case neither flag's own doc covers — a rug and
- * a wall cabinet over it do not collide either, and nothing had to be written for that.
- */
-export function cutPlaneLayer(category: string): CutPlaneLayer {
-  const spec = CATALOG[category];
-  if (spec?.underlay === true) return "underlay";
-  if (spec?.overhead === true) return "overhead";
-  return "body";
-}
 
 /**
  * The pieces a walkability grid must treat as obstacles — everything that is not an
@@ -1169,49 +1126,6 @@ export function cutPlaneLayer(category: string): CutPlaneLayer {
  */
 export function solidFurniture<T extends { category: string }>(furniture: readonly T[]): T[] {
   return furniture.filter((f) => !isUnderlay(f.category));
-}
-
-/** Is this category a tall unit ({@link FixtureSpec.tall}): full-height storage or a fridge? */
-export function isTallUnit(category: string): boolean {
-  return CATALOG[category]?.tall === true;
-}
-
-/** Does this category hang clear of the floor at the cut plane ({@link FixtureSpec.clearOfFloor})? */
-export function isClearOfFloor(category: string): boolean {
-  return CATALOG[category]?.clearOfFloor === true;
-}
-
-/** Is this category low enough to stand under a wall-hung TV ({@link FixtureSpec.low})? */
-export function isLowUnit(category: string): boolean {
-  return CATALOG[category]?.low === true;
-}
-
-/**
- * Does a piece of category `under` already draw a piece of category `hung` standing on it
- * ({@link FixtureSpec.carries}), so a `hung` piece over it draws a second? Returns the word for the
- * same `under` piece drawn without it (a `tv_unit` draws a `tv`; a `sideboard` does not), else null.
- */
-export function drawsAlready(under: string, hung: string): string | null {
-  const c = CATALOG[under]?.carries;
-  return c !== undefined && c.family === hung ? c.without : null;
-}
-
-/**
- * Can two pieces whose footprints overlap in plan collide? The one predicate behind
- * `W_FURNITURE_OVERLAP` and every overlap `repair` reads (its conflict census, its mover and its
- * tie-break), so the two never disagree.
- *
- * Not when they are on different sides of the cut plane ({@link cutPlaneLayer}: a sofa on a rug,
- * a hood over a hob). Not when exactly one of them hangs clear of the floor
- * ({@link FixtureSpec.clearOfFloor}: a wall-hung TV) and the other is a {@link FixtureSpec.low}
- * unit under it (a sideboard). Every other overlapping pair collides: two rugs, two wall cabinets
- * and two TVs, and a TV over anything not `low` (a fireplace, a wardrobe, a `tv_unit`).
- */
-export function collidesInPlan(a: string, b: string): boolean {
-  if (cutPlaneLayer(a) !== cutPlaneLayer(b)) return false;
-  const hungA = isClearOfFloor(a);
-  if (hungA === isClearOfFloor(b)) return true;
-  return !isLowUnit(hungA ? b : a);
 }
 
 /** A fixture category's conventional wall-relative footprint (along × depth), or null. */
