@@ -45,6 +45,7 @@ import { MODEL_RANGE_MM } from "../src/num-format.js";
 import { CATALOG_CATEGORIES } from "../src/fixtures-catalog.js";
 import { DOOR_KINDS, WINDOW_KINDS } from "../src/grammar/tokens.js";
 import { expectedPage } from "./dxf-expectations.js";
+import { check as checkDoorChange, send as sendDoorChange } from "./dxf-receiver/door-change.js";
 import { crossCheck, partition } from "./dxf-receiver/example.js";
 import { checkPartition, jsonSheets, partitionCases } from "../test/helpers/partition-areas.js";
 import { everyWord } from "../test/tables/sheet-text-plans.js";
@@ -420,6 +421,15 @@ function main(): number {
     stdio: ["pipe", "inherit", "inherit"],
   });
   if (receiver.status !== 0) return 1;
+  // One door made wider on one storey of two, sent as files and read back by both readers (RM9.218).
+  const handoff = mkdtempSync(join(tmpdir(), "archlang-door-change-"));
+  sendDoorChange(handoff);
+  const doorChange = checkDoorChange(handoff, python);
+  if (!doorChange.ok) {
+    console.error("FAIL check:dxf: door change handoff", JSON.stringify(doorChange));
+    return 1;
+  }
+  console.log("Door change handoff agrees across readers:", doorChange.readers.join(", "));
   const dir = mkdtempSync(join(tmpdir(), "archlang-dxf-"));
   try {
     const rows: Row[] = [];
