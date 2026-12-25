@@ -30,6 +30,7 @@ import { cutUnder, planArea } from "./slab.js";
 import { type DrawnAs, type PlanePiece, planePieces, type Slope, type TopPiece } from "./sloped-pieces.js";
 import type { StairPart } from "./stair.js";
 import type { MeshNode, NodeKind, Shell } from "./types.js";
+import { pushAll } from "../many.js";
 
 /**
  * A foot that slopes: below it a {@link Solid} is not, so its underside is a soffit (card DS15;
@@ -564,7 +565,10 @@ export function split(poly: Polygon, regions: ReadonlyArray<readonly Polygon[]>,
         out.push({ poly: p, roofs: over });
         return [];
       }
-      out.push(...parts.under.map((q) => ({ poly: q, roofs: [roof] })));
+      pushAll(
+        out,
+        parts.under.map((q) => ({ poly: q, roofs: [roof] })),
+      );
       return parts.clear;
     });
   });

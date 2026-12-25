@@ -28,6 +28,7 @@ import { boxOf, cornersOf, inRing, type Rect } from "./slab.js";
 import type { Foot } from "./solids.js";
 import type { SlabOver } from "./stair-rail-slab.js";
 import type { Shell } from "./types.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 
 type Obstacle = { box: Rect } & (
   | { wall: Wall; body: Polygon }
@@ -712,7 +713,7 @@ function detailOf(
           else runs.push([da, db]);
         }
         const kept = runs.filter(([da, db]) => db - da >= np);
-        bare.push(...kept);
+        pushAll(bare, kept);
         return kept;
       });
       const against =
@@ -868,7 +869,7 @@ function detailOf(
             .filter((p) => Math.abs((horizontal ? p[1] : p[0]) - at) <= 1)
             .map((p) => (horizontal ? p[0] : p[1]));
           if (on.length < 2) continue;
-          const [p0, p1] = [Math.max(q0, Math.min(...on)), Math.min(q1, Math.max(...on))];
+          const [p0, p1] = [Math.max(q0, minOf(on)), Math.min(q1, maxOf(on))];
           if (p1 > p0) pieces.push([p0, p1, st.top]);
         }
         return pieces.sort((a, b) => a[0] - b[0]);

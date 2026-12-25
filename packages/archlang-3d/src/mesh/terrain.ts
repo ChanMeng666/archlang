@@ -22,6 +22,7 @@ import { SlabCuts } from "./slab-cuts.js";
 import { edgesOn, type GroundPart, plateOf, type StoreyGround, stairPlans, storeyGround } from "./site-ground.js";
 import { flightsBelow, solidSteps } from "./steps.js";
 import type { MeshNode, Shell } from "./types.js";
+import { pushAll } from "../many.js";
 
 /** How thick the bare ground is built, µm: as an outdoor surface, so the two show one edge. */
 export const TERRAIN_UM = 50_000;
@@ -531,7 +532,10 @@ export function layTerrain(
     for (const [tri, plan] of field.plans.entries()) {
       const cut = along({ outer: plan }, polys);
       if (!cut) return undefined;
-      out.push(...cut.under.filter((p) => !isNothing(p)).map((poly) => ({ poly, tri })));
+      pushAll(
+        out,
+        cut.under.filter((p) => !isNothing(p)).map((poly) => ({ poly, tri })),
+      );
     }
     return out;
   };
@@ -635,7 +639,11 @@ export function layTerrain(
   for (const [tri, plan] of field.plans.entries()) {
     const region = open[tri];
     const cut = region && along({ outer: plan }, [...covered, ...region.flatMap((d) => d.polys)]);
-    if (cut) bare.push(...cut.clear.filter((p) => !isNothing(p)).map((poly) => ({ poly, tri })));
+    if (cut)
+      pushAll(
+        bare,
+        cut.clear.filter((p) => !isNothing(p)).map((poly) => ({ poly, tri })),
+      );
     else missing++;
   }
   // A surface is open there too: for a stair, and for a deck written after it. On one written before it, it lies.

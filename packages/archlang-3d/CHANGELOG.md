@@ -16,6 +16,14 @@
   1,200 mm wide: a wider ring, such as a porch or an annexe, stays a wall like any other. A chimney on the house has a
   `wall-through-roof` row only where a roof stays closed, and a flue beside it now says why it opens none
   (`roof-chimney-closed`).
+- A room drawn further from its walls than the thickest wall of the storey is thick got its assumed flat roof with a
+  gap all round, and nothing said so (card RM9.523). The gap stays, for an open shaft looks the same. A
+  `roof-beside-gap-open` row now gives its area, and `roof-beside-gap-unresolved` says where that could not be told.
+- `archlang3d roof-plan` lists a roof as hidden where a steeper one covers it and the two share an oblique eave, also
+  when rounding left a strip of one or two micrometres of its verge open at the eave (card RM9.523). About one such
+  roof in 500 was missing from the list.
+- No list of the plan is passed as call arguments any more, which an engine refuses past its own limit with a
+  `RangeError` (card RM9.523).
 - The flat roof assumed over a storey whose walls are all written lower than the storey lies on the tallest of them. A
   chimney no longer lifts it to the storey height (card RM9.326).
 

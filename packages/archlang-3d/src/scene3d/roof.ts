@@ -16,6 +16,7 @@ import type { RRoof, RRoofDormer } from "@chanmeng666/archlang";
 import { um, umPoint } from "../units.js";
 import type { Dormered, RoofValleys, Surface } from "./roof-valleys.js";
 import type { Assumption, Pt, Roof, RoofDatum, RoofEdge, RoofPlane, Source } from "./types.js";
+import { minOf, pushAll } from "../many.js";
 
 /** How near (mm) a plane's edge lies to an outline edge to be it: the core computes both from the same numbers. */
 const NEAR_MM = 0.01;
@@ -107,7 +108,7 @@ function edgeOf(s: Surface, i: number, r: RRoof, met: Seams | undefined): RoofEd
   if (word) return word;
   const [za, zb] = [s.z[i] as number, s.z[j] as number];
   if (Math.abs(za - zb) > NEAR_MM) return "verge";
-  return za - Math.min(...s.z) > NEAR_MM ? "high" : "eave";
+  return za - minOf(s.z) > NEAR_MM ? "high" : "eave";
 }
 
 /**
@@ -235,7 +236,7 @@ export function withoutDormers(
   for (let one = ask.pop(); one; one = ask.pop()) {
     if (apart.has(one)) continue;
     apart.add(one);
-    ask.push(...(beside.get(one) ?? []));
+    pushAll(ask, beside.get(one) ?? []);
   }
   return {
     valleys: {
@@ -330,7 +331,11 @@ export function roofOf(
       });
     });
   const made = planesOf(built, r, met);
-  retained?.push(...made.map(([, s]) => s));
+  if (retained)
+    pushAll(
+      retained,
+      made.map(([, s]) => s),
+    );
   const planes = made.map(([p]) => p);
   const asked = built.filter((s) => s.kind === "roof").length;
   if (planes.length < asked)

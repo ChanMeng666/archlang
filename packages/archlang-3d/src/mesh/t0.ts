@@ -56,6 +56,7 @@ import { T0_OFFICE } from "./t0-office.js";
 import { T0_OUTDOOR } from "./t0-outdoor.js";
 import { T0_UTILITY } from "./t0-utility.js";
 import type { Shell } from "./types.js";
+import { minOf } from "../many.js";
 
 export type { Part, SectionShape } from "./t0-kit.js";
 
@@ -643,7 +644,7 @@ export function t0LocalParts(family: string, W: number, D: number): Part[] | nul
   }
   // A piece always stands on the floor: when the parts that reach it were left out (a plinth with
   // no room), the lowest parts kept are carried down to it. A wall-hung piece hangs instead.
-  const lowest = Math.min(...out.map((p) => p.y0));
+  const lowest = minOf(out.map((p) => p.y0));
   if (!isHung(family) && lowest > 0) for (const p of out) if (p.y0 === lowest) p.y0 = 0;
   return out;
 }

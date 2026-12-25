@@ -21,6 +21,7 @@ import { coveredBy, cutUnder, planArea, slabRegion } from "./slab.js";
 import { staysAtFloor } from "./steps.js";
 import type { Sloped, TerrainField } from "./terrain.js";
 import type { Mesh3D, MeshNode } from "./types.js";
+import { minOf, pushAll } from "../many.js";
 
 /** Within this of an outline a point is on it (µm): a post's point on a slanted edge is rounded off it. */
 const ON_UM = 2;
@@ -194,7 +195,7 @@ export interface StoreyGround {
  */
 export function footUnder(ground: Pick<StoreyGround, "at" | "zAt">, c: Pt, box: Polygon): Um | undefined {
   if (!ground.at(c)) return undefined;
-  return Math.min(...[c, ...box.outer].filter((p) => ground.at(p)).map((p) => ground.zAt(p)));
+  return minOf([c, ...box.outer].filter((p) => ground.at(p)).map((p) => ground.zAt(p)));
 }
 
 /**
@@ -244,7 +245,7 @@ export function storeyGround(
     uncut.set(id, why);
     raised.push(o.polygon);
     floors.push(o.polygon);
-    edges.push(...sidesOf(o.polygon));
+    pushAll(edges, sidesOf(o.polygon));
   };
   const stretches = (a: Pt, b: Pt): Stretch[] => {
     const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
@@ -402,11 +403,15 @@ export function declaredPlane(
       }
       continue;
     }
-    area.positions.push(...s.positions);
+    pushAll(area.positions, s.positions);
     // Its top cap alone.
     for (let i = 0; i < s.indices.length; i += 3) {
       const t = s.indices.slice(i, i + 3);
-      if (t.every((k) => s.positions[3 * k + 1] === z)) area.indices.push(...t.map((k) => base + k));
+      if (t.every((k) => s.positions[3 * k + 1] === z))
+        pushAll(
+          area.indices,
+          t.map((k) => base + k),
+        );
     }
   }
   return { z, area };

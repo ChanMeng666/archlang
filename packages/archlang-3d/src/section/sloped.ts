@@ -53,6 +53,7 @@ import {
   type View,
 } from "./envelope.js";
 import { cornersAt, footFault, leans, type LeftOut, leftOutOf, type Phase, phasesOf, phaseWork } from "./foot.js";
+import { maxOf, minOf } from "../many.js";
 
 /** Where the plane cuts a solid between two of its crossings: grid indices, and the crossings' own places. */
 interface Span {
@@ -272,7 +273,7 @@ const at = (t: Track, s: number): Pt => [t.p0[0] + (t.p1[0] - t.p0[0]) * s, t.p0
 const moves = (t: Track): boolean => t.p0[0] !== t.p1[0] || t.p0[1] !== t.p1[1];
 const spread = (...ts: Track[]): [number, number] => {
   const us = ts.flatMap((t) => [t.p0[0], t.p1[0]]);
-  return [Math.min(...us), Math.max(...us)];
+  return [minOf(us), maxOf(us)];
 };
 
 /** The roots in (0, 1) of `a t² + b t + c`. */
@@ -478,7 +479,7 @@ function events(
       }
       if (section) {
         const ds = [e.a.p0[1], e.a.p1[1], e.b.p0[1], e.b.p1[1]];
-        if (Math.min(...ds) <= 0 && Math.max(...ds) >= 0)
+        if (minOf(ds) <= 0 && maxOf(ds) >= 0)
           for (let n = below(ctx.marks, lo); n < ctx.marks.length; n++) {
             const m = ctx.marks[n] as number;
             if (m > hi) break;

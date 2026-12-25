@@ -45,6 +45,7 @@ import { FAULT_ZH } from "./foot.js";
 import type { LineKind, SameArc, ViewLine } from "./lines.js";
 import { cutLining, type Lined } from "./lining.js";
 import { sectionView, standsOn, windowsIn, withDetails, withRoofs } from "./view.js";
+import { maxOf, pushAll } from "../many.js";
 
 export type SheetSide = "top" | "right" | "bottom" | "left";
 export type CompassSide = "north" | "east" | "south" | "west";
@@ -367,11 +368,15 @@ function unroofed(
       );
       const cuts = new RoofCuts();
       for (const w of level.walls)
-        if (through.has(w.id)) cover.push(...w.footprint.map((p) => (opened.has(w.id) ? { outer: p.outer } : p)));
+        if (through.has(w.id))
+          pushAll(
+            cover,
+            w.footprint.map((p) => (opened.has(w.id) ? { outer: p.outer } : p)),
+          );
         // One on a house wall has no such row, and its own brick does not go round what is inside it.
         else if (opened.has(w.id)) {
           const stack = houseStack(w, level, cuts);
-          cover.push(...(stack ? [stack.plan] : w.footprint));
+          pushAll(cover, stack ? [stack.plan] : w.footprint);
         }
       const rooms = level.floors
         .filter((f) => {
@@ -773,7 +778,7 @@ function notesOf(
       en: `Not drawn: treads of outside steps at or below the ground line (flights: ${flights}).`,
     });
   const gaps = of("roof-flat-gap").map((a) => (a.value as { gap: number }).gap);
-  const most = Math.max(0, ...gaps);
+  const most = Math.max(0, maxOf(gaps));
   if (most > 0)
     out.push({
       zh: `写了高度的平屋面高出其下的墙或柱，最多空 ${Math.round(most)} mm（${gaps.length} 处）。`,

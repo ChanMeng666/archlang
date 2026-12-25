@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `describe --facts headroom` and `woflv` leave the inside of a chimney with a cap (`roof overhang 60 wall ch`) out of the area, as they do without one (card RM9.321). The cap's wall was taken for one that carries the room's roof, so a 600 × 500 mm chimney gave 0.18 m² too much. Two low rings drawn on each other no longer hide each other: the room's WoFlV area is withheld and names both.
+- A wall with two or more near-full curves in a row keeps the point of a corner it has room for (card RM9.523). A corner was cut off for good when it would carry a curve past a full turn, also when the corner next to it was cut off too and left the room. Which corner stays does not depend on the end the wall is written from. No other wall is drawn differently.
 
 ## [1.77.0] - 2026-12-25
 

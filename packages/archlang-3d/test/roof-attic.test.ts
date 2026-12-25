@@ -696,6 +696,28 @@ describe("rooms beside a roof over part of a storey (card RM9.471)", () => {
     expect(mesh.assumptions.filter((a) => /^roof-default-(cut|sliver)/.test(a.rule))).toEqual([]);
   });
 
+  it("says where the floor beside the room has no slab, once the room is further off than a wall is thick (RM9.523)", () => {
+    const open = (rest: string) =>
+      built(beside(rest))
+        .mesh.assumptions.filter((a) => a.rule.startsWith("roof-beside-gap"))
+        .map((a) => [a.id, a.rule, a.value]);
+    // The room's edge is `d` from the wall's centre line; the wall is 200 thick, so its face is 100 nearer.
+    for (const d of [100, 200, 250, 301]) expect(open(`${OUTER}\n${store(d)}`), String(d)).toEqual([]);
+    // From wall to room all round, less the 400 mm at the west that the main roof's overhang covers.
+    for (const [d, mm2] of [
+      [302, 2_059_592],
+      [500, 3_920_000],
+    ] as const) {
+      const gap = 3800 ** 2 - (4000 - 2 * d) ** 2;
+      expect(mm2).toBe(gap - (400 * 3800 - (500 - d) * (4000 - 2 * d)));
+      expect(open(`${OUTER}\n${store(d)}`)).toEqual([["L1", "roof-beside-gap-open", { areas: 1, mm2 }]]);
+      expect(over(built(beside(`${OUTER}\n${store(d)}`)).mesh, 11_800, 3000)).toBe(false);
+    }
+    // A shaft between two rooms is open too.
+    const rooms = "room id=a at (8250,1250) size 1650x3500 room id=b at (10002,1250) size 1748x3500";
+    expect(open(`${OUTER}\n${rooms}`)).toEqual([["L1", "roof-beside-gap-open", { areas: 1, mm2: 387_600 }]]);
+  });
+
   it("lays nothing in an open shaft between two rooms (RM9.502)", () => {
     const rooms = "room id=a at (8250,1250) size 1650x3500 room id=b at (10002,1250) size 1748x3500";
     const { mesh } = built(beside(`${OUTER}\n${rooms}`));

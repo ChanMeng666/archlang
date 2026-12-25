@@ -554,7 +554,7 @@ function joinAt(faces: Face[], i: number, j: number, V: Point, h: number, any = 
  * carried round to a full turn or more, over itself. Each corner is weighed on the faces as they are before
  * any corner is cut, and a face's two ends together, so a wall draws the same from either
  * end: of two corners that carry a face round too far, the one that reaches further goes, or both where they
- * reach as far.
+ * reach as far. One given up for nothing, since the other of the two went for another curve, stays ({@link putBack}).
  */
 function cutOff(offset: readonly Face[], segs: readonly WallSegment[], joins: number, h: number): Set<number> {
   const out = new Set<number>();
@@ -570,6 +570,7 @@ function cutOff(offset: readonly Face[], segs: readonly WallSegment[], joins: nu
   }
   // In rounds: every curve still carried too far names its corners on what the round began with, and they all go
   // together, so which curve is read first changes nothing. A round after the first reads only curves that lost one.
+  const was = new Map(reach);
   let look = new Set(offset.flatMap((f, i) => (f.t === "arc" ? [i] : [])));
   while (look.size > 0) {
     const gone = new Set<number>();
@@ -590,6 +591,52 @@ function cutOff(offset: readonly Face[], segs: readonly WallSegment[], joins: nu
       // Both faces of a corner given up may now reach further than they did: they are looked at again.
       look.add(k).add((k + 1) % n);
     }
+  }
+  return putBack(out, offset, reach, was);
+}
+
+/**
+ * `out` less the corners given up only for a neighbour that was given up as well: cut now, they carry no curve round
+ * too far. The one that reaches least goes first, and of two alike that cannot both be back, neither is. So it is
+ * settled by the shape alone, and in one pass: a corner put back only takes room from the others.
+ */
+function putBack(
+  out: Set<number>,
+  offset: readonly Face[],
+  kept: Map<number, [number, number]>,
+  reach: ReadonlyMap<number, [number, number]>,
+): Set<number> {
+  const n = offset.length;
+  const fits = (i: number): boolean => {
+    const f = offset[i]!;
+    const turn = (kept.get((i + n - 1) % n)?.[1] ?? 0) + (kept.get(i)?.[0] ?? 0);
+    return f.t !== "arc" || Math.abs(f.arc.sweep) + turn < FULL_TURN;
+  };
+  const fitsBeside = (k: number): boolean => fits(k) && fits((k + 1) % n);
+  const least = [...out]
+    .flatMap((k) => {
+      const r = reach.get(k);
+      return r ? [{ k, r, most: Math.max(r[0], r[1]) }] : [];
+    })
+    .sort((a, b) => a.most - b.most);
+  for (let i = 0; i < least.length; ) {
+    // Those that reach as far as the one before are tried together.
+    let j = i + 1;
+    while (j < least.length && least[j]!.most - least[j - 1]!.most <= 1e-9) j++;
+    const alone = least.slice(i, j).filter(({ k, r }) => {
+      kept.set(k, r);
+      const fit = fitsBeside(k);
+      kept.delete(k);
+      return fit;
+    });
+    for (const { k, r } of alone) kept.set(k, r);
+    const both = alone.filter(({ k }) => fitsBeside(k));
+    for (const { k } of alone) kept.delete(k);
+    for (const { k, r } of both) {
+      kept.set(k, r);
+      out.delete(k);
+    }
+    i = j;
   }
   return out;
 }

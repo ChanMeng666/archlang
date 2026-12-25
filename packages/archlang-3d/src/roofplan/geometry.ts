@@ -5,6 +5,7 @@
  */
 import type { Pt, Um } from "../scene3d/types.js";
 import { roundUm } from "../units.js";
+import { pushAll } from "../many.js";
 
 /** A point nearer a ring's edge than this (µm) is on it: the edges come from integer micrometres. */
 export const ON_EDGE_UM = 0.5;
@@ -141,7 +142,7 @@ export function cutsOf(a: Pt, b: Pt, ring: readonly Pt[], rounded?: Rounded[]): 
     }
     const span = rounded && roundedSpan(a, b, p, q);
     if (span) {
-      ts.push(...span);
+      pushAll(ts, span);
       rounded.push({ span, edge: i });
       continue;
     }

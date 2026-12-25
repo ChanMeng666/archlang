@@ -156,6 +156,8 @@ flat roof covers the footprint outside those planes and stays over walls that ke
 When they cover half or more, each top-storey room that they cover less than half of still gets the flat roof, with the
 walls along it. That includes a terrace drawn as a `room`: draw it as `outdoor` to leave it open.
 `roof-beside-rooms-unresolved` says where the preview could not tell.
+A room drawn further from its walls than the thickest of them leaves floor between with no roof over it: draw the room
+to its walls. `roof-beside-gap-open` gives the area (`mm2`).
 A roof whose eaves are on one storey also shapes the storeys above that it rises past: their walls without a
 `height` end at its underside, and no flat roof is assumed under it. A pitched `roof polygon` can cover a
 whole room that no nearer roof covers. If no single polygon qualifies, several on the same storey can cover

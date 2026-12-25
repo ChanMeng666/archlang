@@ -5,13 +5,15 @@
  * plan may never make the compiler throw. `src/many.ts` has the forms that read a list item by item.
  * The first part holds them to the built-ins' results; the second drives a plan that threw; the last
  * reads every call in `src/` and refuses a spread argument, but for the callees named below, whose
- * parameters fix how many items there are.
+ * parameters fix how many items there are. The 3D package cannot import `src/many.ts`, which the core does not export:
+ * it has a copy, held to the same results and read by the same guard (card RM9.523).
  */
 
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
 import { describe as suite, expect, it } from "vitest";
+import * as many3d from "../packages/archlang-3d/src/many.js";
 import { compile, describe, lint, toDxf } from "../src/index.js";
 import { maxOf, minOf, pushAll, spliceAll } from "../src/many.js";
 
@@ -22,6 +24,8 @@ suite("src/many.ts", () => {
     for (const xs of [[], [3], [2, -1, 7], [0, -0], [-0, 0], [1, NaN, 2], [Infinity, -Infinity]]) {
       expect(Object.is(minOf(xs), Math.min(...xs)), `min ${xs}`).toBe(true);
       expect(Object.is(maxOf(xs), Math.max(...xs)), `max ${xs}`).toBe(true);
+      expect(Object.is(many3d.minOf(xs), Math.min(...xs)), `3D min ${xs}`).toBe(true);
+      expect(Object.is(many3d.maxOf(xs), Math.max(...xs)), `3D max ${xs}`).toBe(true);
     }
   });
 
@@ -29,6 +33,9 @@ suite("src/many.ts", () => {
     const own = [1, 2, 3];
     pushAll(own, own);
     expect(own).toEqual([1, 2, 3, 1, 2, 3]);
+    const own3d = [1, 2, 3];
+    many3d.pushAll(own3d, own3d);
+    expect(own3d).toEqual(own);
     for (const at of [0, 2, 5, 9, -2]) {
       for (const remove of [0, 1, 9]) {
         const [a, b] = [
@@ -48,6 +55,10 @@ suite("src/many.ts", () => {
     const out = [-1, -2];
     spliceAll(out, 1, 0, xs);
     expect([out.length, out[1], out[LONG + 1]]).toEqual([LONG + 2, 0, -2]);
+    expect([many3d.minOf(xs), many3d.maxOf(xs)]).toEqual([0, LONG - 1]);
+    const out3d = [-1];
+    many3d.pushAll(out3d, xs);
+    expect([out3d.length, out3d[LONG]]).toEqual([LONG + 1, LONG - 1]);
   });
 });
 
@@ -100,7 +111,42 @@ suite("the drawing put back over a curved wall's openings", () => {
   });
 });
 
-suite("no call in src/ spreads a list into its arguments", () => {
+suite("no call in src/ or in the 3D package spreads a list into its arguments", () => {
+  const PACKAGE = "packages/archlang-3d/src";
+  /**
+   * The same for the 3D package: a point, a pair of points, a span, or a direction, each a tuple type; and the
+   * buttons and nodes of the replay's own toolbar.
+   */
+  const FIXED_3D = new Set([
+    "mesh/extrude.ts Math.hypot",
+    "mesh/flat-roof.ts strip",
+    "mesh/proud.ts Math.hypot",
+    "mesh/roof.ts cross",
+    "mesh/roof.ts off",
+    "mesh/slab.ts crossing",
+    "mesh/slab.ts dot",
+    "mesh/slab.ts Math.hypot",
+    "mesh/stair.ts solidAt",
+    "replay/inspection.ts Vector3",
+    "replay/mount.ts key.position.set",
+    "replay/mount.ts fill.position.set",
+    "replay/mount.ts Vector3",
+    "replay/mount.ts persp.position.set",
+    "replay/mount.ts c.cursor.set",
+    "replay/mount.ts c.target.set",
+    "replay/strip-dom.ts el.replaceChildren",
+    "replay/view-dom.ts pop.append",
+    "replay/view-dom.ts bar.append",
+    "replay/wall-lines.ts Math.hypot",
+    "roofplan/draw.ts sideOf",
+    "roofplan/draw.ts heightAt",
+    "roofplan/plan.ts heightAt",
+    "roofplan/plan.ts paramOf",
+    "roofplan/plan.ts subtract",
+    "scene3d/roof.ts onSeam",
+    "section/sloped.ts spread",
+  ]);
+
   /** File and callee, where the count is fixed: by the callee's own parameters, or by what the file passes. */
   const FIXED = new Set([
     // A box's four sides.
@@ -119,7 +165,7 @@ suite("no call in src/ spreads a list into its arguments", () => {
     "error-catalog.ts Object.assign",
   ]);
 
-  const spreads = (name: string, text: string): string[] => {
+  const spreads = (name: string, text: string, fixed: ReadonlySet<string> = FIXED): string[] => {
     const file = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true);
     const out: string[] = [];
     /** `f.apply(self, list)` and `Reflect.apply(f, self, list)` pass the list as arguments too. */
@@ -133,7 +179,7 @@ suite("no call in src/ spreads a list into its arguments", () => {
       ) {
         const callee = node.expression.getText();
         const line = file.getLineAndCharacterOfPosition(node.getStart()).line + 1;
-        if (!FIXED.has(`${name} ${callee}`)) out.push(`${name}:${line} ${callee}`);
+        if (!fixed.has(`${name} ${callee}`)) out.push(`${name}:${line} ${callee}`);
       }
       ts.forEachChild(node, visit);
     };
@@ -145,6 +191,14 @@ suite("no call in src/ spreads a list into its arguments", () => {
     const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts"));
     expect(files.length).toBeGreaterThan(300);
     expect(files.flatMap((f) => spreads(f.replaceAll("\\", "/"), readFileSync(join("src", f), "utf8")))).toEqual([]);
+  });
+
+  it("finds none in the 3D package (use its own src/many.ts)", { timeout: 30_000 }, () => {
+    const files = readdirSync(PACKAGE, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts"));
+    expect(files.length).toBeGreaterThan(100);
+    expect(
+      files.flatMap((f) => spreads(f.replaceAll("\\", "/"), readFileSync(join(PACKAGE, f), "utf8"), FIXED_3D)),
+    ).toEqual([]);
   });
 
   it("sees the forms it refuses", () => {
@@ -173,9 +227,17 @@ suite("no call in src/ spreads a list into its arguments", () => {
   });
 
   it("names no exception that is gone", () => {
-    for (const row of FIXED) {
-      const [file, callee] = row.split(" ") as [string, string];
-      expect(readFileSync(join("src", file), "utf8"), row).toContain(`${callee}(`);
-    }
+    for (const [root, rows] of [
+      ["src", FIXED],
+      [PACKAGE, FIXED_3D],
+    ] as const)
+      for (const row of rows) {
+        const [file, callee] = row.split(" ") as [string, string];
+        const calls = spreads(file, readFileSync(join(root, file), "utf8"), new Set());
+        expect(
+          calls.some((c) => c.endsWith(` ${callee}`)),
+          row,
+        ).toBe(true);
+      }
   });
 });

@@ -1303,6 +1303,51 @@ describe("roofs rising from the same eave", () => {
     },
     30000,
   );
+  it("a verge that leaves a rounded oblique eave a hair late shows nothing there (RM9.523)", () => {
+    // Of a random run of covered roofs: what the plane read a hair out, or the crossing with the eave a hair up the
+    // verge, left a strip of 1 to 2 micrometres at its foot, and the roof counted as seen.
+    const eave = (corners: string, pitch: number): string =>
+      `roof polygon ${corners} edges eave verge verge verge pitch ${pitch} eaves 3000`;
+    const pairs = [
+      [
+        "(20699.621,18350.256) (23924.193,10746.537) (28999.945,12899.054) (25775.373,20502.773)",
+        18.43,
+        "(20000,20000) (24336.668,9773.901) (30756.942,12496.6) (26420.275,22722.7)",
+        80.44,
+      ],
+      [
+        "(20444.551,20132.223) (32293.52,23656.452) (30574.566,29435.822) (18725.598,25911.592)",
+        31.71,
+        "(20000,20000) (33154.326,23912.482) (31189.895,30517.184) (18035.568,26604.702)",
+        40.73,
+      ],
+      [
+        "(18675.573,20115.295) (7320.835,21103.759) (6838.08,15558.231) (18192.819,14569.768)",
+        14.28,
+        "(20000,20000) (6897.529,21140.608) (6293.895,14206.499) (19396.365,13065.891)",
+        29.01,
+      ],
+    ] as const;
+    for (const [low, flat, high, steep] of pairs) {
+      const src = pair(eave(low, flat), eave(high, steep));
+      expect(
+        planOf(sceneOf(src)).hidden.map((h) => h.roof.roof),
+        low,
+      ).toEqual([0]);
+      expect(
+        planOf(sceneOf(swapRoofs(src))).hidden.map((h) => h.roof.roof),
+        low,
+      ).toEqual([1]);
+    }
+    // 5 mm past the end of the steep roof's eave the low one is seen.
+    const [low, flat, high, steep] = pairs[1];
+    const shorter = high.replace(
+      "(33154.326,23912.482) (31189.895,30517.184)",
+      "(32288.727,23655.027) (30324.296,30259.729)",
+    );
+    expect(planOf(sceneOf(pair(eave(low, flat), eave(shorter, steep)))).hidden).toEqual([]);
+  });
+
   it.each(transforms)(
     "%s: a roof wholly under a steeper one on an oblique eave shows nothing at the eave",
     (_, move) => {
