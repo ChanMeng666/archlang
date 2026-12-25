@@ -255,6 +255,27 @@ describe("a wall below that goes on up past the terrace", () => {
     }
   });
 
+  it("the same in a plan without a roof, where the terrace within its walls is open to the sky (card RM9.547)", () => {
+    const pp = "wall id=pp exterior thickness 300 height 900 { (6000,0) (10000,0) (10000,6000) (6000,6000) }";
+    const flat = (m: Mesh3D, x: number): boolean =>
+      m.nodes.some(
+        (n) => n.kind === "roof" && n.shells.some((s) => [5450, 5500].some((z) => inside(s, at(x, 3000, z)))),
+      );
+    const { mesh } = built(house(DECK, { below: stack(8000), roof: " " }));
+    whole(
+      mesh,
+      "stack",
+      [
+        [8000, 2300],
+        [8600, 2300],
+      ],
+      6000,
+    );
+    expect([slabAt(mesh, 7000, 3000, 2700), flat(mesh, 3000), flat(mesh, 7000)]).toEqual([true, true, false]);
+    const walled = built(house(`${DECK}\n    ${pp}`, { roof: " " })).mesh;
+    expect([slabAt(walled, 7000, 3000, 2700), flat(walled, 3000), flat(walled, 7000)]).toEqual([true, true, false]);
+  });
+
   it("where a roof is said to be carried onto the storey below, nothing is laid under it", () => {
     const { scene } = built(house());
     const roof = [
