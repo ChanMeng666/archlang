@@ -5250,8 +5250,9 @@ When the gate is open, `describe --json` gains:
 
 - a top-level `heights` block — `storey_height`, `elevation`, and `walls[]` with each wall's
   resolved height (walls have no summary array of their own, so the datum lives here);
-- `head` on each entry of `doors[]` and `openings[]`, and `sill`/`head` on each of `windows[]`. A
-  door [on a stair landing](#a-door-on-a-stair-landing) has `sill` and `level` too.
+- `head` on each entry of `doors[]` and `openings[]`, and `sill`/`head` on each of `windows[]`, with
+  `sill_default: true` on a window that writes no `sill`. A door
+  [on a stair landing](#a-door-on-a-stair-landing) has `sill` and `level` too.
 
 Plan JSON gains `storey_height` at the top, `height` on each wall (a **vertical** height, not
 a plan extent like a room's `height`), and `sill`/`head` on the openings. All of it round-trips
