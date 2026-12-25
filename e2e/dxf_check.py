@@ -14,10 +14,16 @@ import sys
 from collections import Counter, defaultdict
 
 import ezdxf
+from ezdxf.tools.text import plain_mtext, plain_text
 
 # The file prints four decimals, so an exploded entity can differ from the flat one by two units in
 # the last place. A thousandth of a millimetre is comfortably above that.
 TOLERANCE = 1e-3
+
+
+def shown(raw, plain):
+    """The characters a CAD program shows for a text: \\U+XXXX decoded on load, then the codes of its kind."""
+    return plain(ezdxf.decode_dxf_unicode(raw))
 
 
 def vec(*points):
@@ -154,7 +160,7 @@ def check(row, fails):
             measure = float(e.get_measurement())
             if abs(measure - float(drawn[0])) > 0.51:
                 fails.append(f"{name}: {e.dxf.geometry} measures {measure}, the drawing prints {drawn[0]}")
-        elif written.strip() != "" and len(drawn) == 1 and written != drawn[0]:
+        elif written.strip() != "" and len(drawn) == 1 and shown(written, plain_mtext) != shown(drawn[0], plain_text):
             # A written figure is the figure the drawing prints, in whatever hand the sheet uses.
             fails.append(f"{name}: {e.dxf.geometry} says {written}, the drawing prints {drawn[0]}")
     got = flat_entities(row["dxf"])

@@ -554,7 +554,7 @@ function joinAt(faces: Face[], i: number, j: number, V: Point, h: number, any = 
  * carried round to a full turn or more, over itself. Each corner is weighed on the faces as they are before
  * any corner is cut, and a face's two ends together, so a wall draws the same from either
  * end: of two corners that carry a face round too far, the one that reaches further goes, or both where they
- * reach as far.
+ * reach as far. One given up for nothing, since the other of the two went for another curve, stays ({@link putBack}).
  */
 function cutOff(offset: readonly Face[], segs: readonly WallSegment[], joins: number, h: number): Set<number> {
   const out = new Set<number>();
@@ -570,6 +570,7 @@ function cutOff(offset: readonly Face[], segs: readonly WallSegment[], joins: nu
   }
   // In rounds: every curve still carried too far names its corners on what the round began with, and they all go
   // together, so which curve is read first changes nothing. A round after the first reads only curves that lost one.
+  const was = new Map(reach);
   let look = new Set(offset.flatMap((f, i) => (f.t === "arc" ? [i] : [])));
   while (look.size > 0) {
     const gone = new Set<number>();
@@ -590,6 +591,52 @@ function cutOff(offset: readonly Face[], segs: readonly WallSegment[], joins: nu
       // Both faces of a corner given up may now reach further than they did: they are looked at again.
       look.add(k).add((k + 1) % n);
     }
+  }
+  return putBack(out, offset, reach, was);
+}
+
+/**
+ * `out` less the corners given up only for a neighbour that was given up as well: cut now, they carry no curve round
+ * too far. The one that reaches least goes first, and of two alike that cannot both be back, neither is. So it is
+ * settled by the shape alone, and in one pass: a corner put back only takes room from the others.
+ */
+function putBack(
+  out: Set<number>,
+  offset: readonly Face[],
+  kept: Map<number, [number, number]>,
+  reach: ReadonlyMap<number, [number, number]>,
+): Set<number> {
+  const n = offset.length;
+  const fits = (i: number): boolean => {
+    const f = offset[i]!;
+    const turn = (kept.get((i + n - 1) % n)?.[1] ?? 0) + (kept.get(i)?.[0] ?? 0);
+    return f.t !== "arc" || Math.abs(f.arc.sweep) + turn < FULL_TURN;
+  };
+  const fitsBeside = (k: number): boolean => fits(k) && fits((k + 1) % n);
+  const least = [...out]
+    .flatMap((k) => {
+      const r = reach.get(k);
+      return r ? [{ k, r, most: Math.max(r[0], r[1]) }] : [];
+    })
+    .sort((a, b) => a.most - b.most);
+  for (let i = 0; i < least.length; ) {
+    // Those that reach as far as the one before are tried together.
+    let j = i + 1;
+    while (j < least.length && least[j]!.most - least[j - 1]!.most <= 1e-9) j++;
+    const alone = least.slice(i, j).filter(({ k, r }) => {
+      kept.set(k, r);
+      const fit = fitsBeside(k);
+      kept.delete(k);
+      return fit;
+    });
+    for (const { k, r } of alone) kept.set(k, r);
+    const both = alone.filter(({ k }) => fitsBeside(k));
+    for (const { k } of alone) kept.delete(k);
+    for (const { k, r } of both) {
+      kept.set(k, r);
+      out.delete(k);
+    }
+    i = j;
   }
   return out;
 }
@@ -919,6 +966,38 @@ function internLoop(edges: Edge[], intern: PointInterner): EdgeLoop {
  */
 export const ON_LINE_MM = SNAP_MM / 2;
 
+/**
+ * Where on the line of its host an opening stands whose own point is beside it: across the wall and
+ * not along it, so on a curve at the same angle. `null` where the point is on the line already (within
+ * {@link ON_LINE_MM}) or the host has no direction to measure across. The point {@link openingCut}
+ * centres its hole on, and the one every other reader of the opening is given (`settleOnLine`, `src/ir/groups.ts`).
+ */
+export function openingOnLine(at: Point, host: { a: Point; b: Point; arc?: Arc }): Point | null {
+  const { arc } = host;
+  if (arc) {
+    const dx = at.x - arc.center.x;
+    const dy = at.y - arc.center.y;
+    const d = Math.hypot(dx, dy);
+    if (!(d > 0) || Math.abs(d - arc.r) <= ON_LINE_MM) return null;
+    return { x: arc.center.x + (dx * arc.r) / d, y: arc.center.y + (dy * arc.r) / d };
+  }
+  const dir = unit2(sub2(host.b, host.a));
+  if (dir.x === 0 && dir.y === 0) return null;
+  const n = perp(dir);
+  const off = (at.x - host.a.x) * n.x + (at.y - host.a.y) * n.y;
+  return Math.abs(off) > ON_LINE_MM ? { x: at.x - n.x * off, y: at.y - n.y * off } : null;
+}
+
+/**
+ * {@link openingOnLine} for an opening as its statement places it; `null` where it stays at `from`. `named`
+ * is one its statement hosts (`on <wall> at …`, `between A and B`): it goes to the line from any distance,
+ * as its cut does, and one written `at (x,y)` only from within {@link onWallReach}.
+ */
+export function settledPoint(from: Point, host: WallSegment, named: boolean): Point | null {
+  if (!named && distPointToWallSegment(from, host) > onWallReach(host.thickness)) return null;
+  return openingOnLine(from, host);
+}
+
 /** What {@link openingCut} needs of a resolved opening. */
 export interface CutOpening {
   at: Point;
@@ -949,7 +1028,7 @@ export interface CutOpening {
  * author hosted by name goes to its segment's line from any distance ({@link CutOpening.seg}). On a CURVED host it is the annular
  * sector between `r ± h`, bounded by RADIAL jamb lines: the half-angle is `hw / r`, so
  * the opening spans its width by ARC LENGTH, exactly as `on <wall> at <pos>` walks a
- * curve by run length rather than by chord.
+ * curve by run length rather than by chord. An opening past the same reach of it has no cut.
  *
  * `breadth` is how far across the wall the volume reaches, the wall's thickness unless a caller
  * wants a thinner one in the same place (the glass in a window's hole).
@@ -1014,6 +1093,9 @@ function cutAt(w: BandWall, op: CutOpening, intern: PointInterner, breadth: numb
     );
   }
 
+  // Off the wall by the straight wall's own measure: `W_DOOR_OFF_WALL` and its kin report it, and it
+  // cuts nothing. The sector would else be cut from any distance (card RM9.520). A block has no reach.
+  if (reach > 0 && best > reach) return null;
   const arc = host.arc;
   if (!(arc.r > h)) return null; // a hole through the centre is not a doorway
   // The span every drawing of the opening reads too (`arcOpeningSpan`), so its jambs stand here.

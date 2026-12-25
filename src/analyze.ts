@@ -20,7 +20,7 @@ import { link } from "./import.js";
 import { checkRoomOverlaps, resolveAll } from "./ir.js";
 import { withStepMeter } from "./expr.js";
 import type { PlanResolution, ResolvedLevel, ResolvedPlan, RDoor, ROutdoor, RRoom, ROpening } from "./ir.js";
-import type { OutdoorKind, PlanNode, UseKind } from "./ast.js";
+import type { OutdoorKind, PlanNode } from "./ast.js";
 import { BUILTIN_REGISTRY, createRegistry, type Registry } from "./registry.js";
 import { groundWalkable, outdoorRing } from "./elements/outdoor.js";
 import { NULL_WORLD, type World } from "./world.js";
@@ -29,7 +29,7 @@ import { capDiagnostics } from "./diagnostics.js";
 import { withoutTerrainMissOnError } from "./terrain.js";
 import type { Point } from "./ast.js";
 import type { CompileOptions } from "./types.js";
-import { hasClosingSegment, segmentsOfWall, type WallLike, type WallSegment } from "./geometry.js";
+import { hasClosingSegment, segmentsOfWall, type WallSegment } from "./geometry.js";
 import { mergedLength, overlap1d, type BBox } from "./geometry/rect.js";
 import {
   collinearOverlapLength,
@@ -52,13 +52,11 @@ import {
   BACK_EDGE_ROTATE,
   backCandidateEdges,
   backEdgeForRotate,
-  backedEdgeList,
   backingWallForRoomEdge,
   FIXTURE_WALL_TOL_MM,
   innerFaceOfRoomEdge,
   RECT_EDGES,
   rotateForBackEdge,
-  wallBackedEdges,
 } from "./fixture-orientation.js";
 
 // Room geometry and connector helpers live in `analyze/rooms.ts` and `analyze/connectors.ts` —
@@ -72,15 +70,10 @@ import {
   roomAreaMm2,
   pointInRoomBox,
   ROOM_CONTAINMENT_SLACK_MM,
-  rectInRoomBox,
   roomUses,
-  isOpenAir,
   isBedroom,
   isWetRoom,
   isKitchen,
-  isGarage,
-  isCirculation,
-  roomsAdjacent,
   pointOnRoomEdge,
   roomsAtPoint,
   doorConnections,
@@ -89,15 +82,10 @@ import type { RoomBox } from "./analyze/rooms.js";
 import {
   EXTERIOR_NODE,
   DEFAULT_CLEAR_ALLOWANCE_MM,
-  activeLeafWidth,
   JAMB_PROBE_INSET_MM,
-  faceLengthInRoom,
   connectorFaces,
-  connectorFacePath,
   connectorConnection,
   outwardProbe,
-  windowServesRoom,
-  arcWindowRoom,
 } from "./analyze/connectors.js";
 import type { AccessConnector, AmbiguityPolicy, FaceReading } from "./analyze/connectors.js";
 import { edgeConnector, edgeIds, pairLeaves } from "./analyze/door-pairs.js";
@@ -109,32 +97,16 @@ export {
   roomAreaMm2,
   pointInRoomBox,
   ROOM_CONTAINMENT_SLACK_MM,
-  rectInRoomBox,
   roomUses,
-  isOpenAir,
   isBedroom,
   isWetRoom,
   isKitchen,
-  isGarage,
-  isCirculation,
-  roomsAdjacent,
   pointOnRoomEdge,
   roomsAtPoint,
   doorConnections,
 };
 export type { RoomBox };
-export {
-  EXTERIOR_NODE,
-  DEFAULT_CLEAR_ALLOWANCE_MM,
-  activeLeafWidth,
-  JAMB_PROBE_INSET_MM,
-  faceLengthInRoom,
-  connectorFaces,
-  connectorFacePath,
-  connectorConnection,
-  windowServesRoom,
-  arcWindowRoom,
-};
+export { EXTERIOR_NODE, DEFAULT_CLEAR_ALLOWANCE_MM, JAMB_PROBE_INSET_MM, connectorFaces, connectorConnection };
 export type { AccessConnector, AmbiguityPolicy, FaceReading };
 
 /** Options shared by the analysis tools: a subset of {@link CompileOptions}. */
@@ -152,7 +124,6 @@ export type { BBox };
 export {
   ANCHOR_BACK_EDGES,
   backCandidateEdges,
-  backedEdgeList,
   backEdgeForRotate,
   backingWallForRoomEdge,
   BACK_EDGE_ROTATE,
@@ -160,7 +131,6 @@ export {
   innerFaceOfRoomEdge,
   RECT_EDGES,
   rotateForBackEdge,
-  wallBackedEdges,
 };
 export type { EdgeBacking, RectEdge } from "./fixture-orientation.js";
 
@@ -513,26 +483,6 @@ export function reachFrom(
     rank: () => 0,
   });
   return new Set(value.keys());
-}
-
-/**
- * The wet rooms `W_BATH_VIA_BEDROOM` names on one storey: reachable (`reachAll`), but not
- * without passing through a bedroom (`reachNoBed`) — and only when NO wet room on the
- * storey is reachable without one. The fault is a storey whose whole bathroom provision
- * sits behind a bedroom; an en-suite beside a bathroom or WC off circulation is the
- * conventional case and is not named. A WC counts as that other room because
- * {@link isWetRoom} is the one wet-room classification there is (`bath` or `wc`).
- *
- * The one definition `lint` and `suggestTopology` share, so they cannot disagree.
- */
-export function wetRoomsOnlyViaBedroom(
-  rooms: ReadonlyArray<{ label?: string; id: string; uses?: UseKind[] }>,
-  reachAll: ReadonlySet<string>,
-  reachNoBed: ReadonlySet<string>,
-): ReadonlySet<string> {
-  const wet = rooms.filter(isWetRoom);
-  if (wet.some((r) => reachNoBed.has(r.id))) return new Set();
-  return new Set(wet.filter((r) => reachAll.has(r.id)).map((r) => r.id));
 }
 
 /**
@@ -1235,52 +1185,4 @@ export function largestPerimeterGapEdges(edges: EdgeLoop, segs: readonly WallSeg
     if (gap > worst) worst = gap;
   }
   return worst;
-}
-
-/**
- * The activity-clearance rectangle directly in front of a fixture — the space a
- * person needs to use it. "Front" is the face opposite the symbol's back, derived
- * from its quarter-turn `rotate` (0 = back north → front south, 90 → front west, …).
- * Used by the clearance lint; returns a zero-area rect when `clearance` is 0.
- */
-export function frontClearanceRect(
-  f: { at: Point; size: { w: number; h: number }; rotate?: number },
-  clearance: number,
-): BBox {
-  const { x, y } = f.at;
-  const { w, h } = f.size;
-  const rot = (((f.rotate ?? 0) % 360) + 360) % 360;
-  switch (rot) {
-    case 90:
-      return { x: x - clearance, y, w: clearance, h }; // front west
-    case 180:
-      return { x, y: y - clearance, w, h: clearance }; // front north
-    case 270:
-      return { x: x + w, y, w: clearance, h }; // front east
-    default:
-      return { x, y: y + h, w, h: clearance }; // rot 0 → front south
-  }
-}
-
-/**
- * Is any edge of `rect` backed by a wall over at least half its length (within
- * `tol` of a collinear wall centerline)? Distinguishes a fixture placed against a
- * wall from one floating in the middle of a room. `tol` should comfortably exceed a
- * wall's half-thickness (a fixture's back sits at the wall *face*, half a thickness
- * off the centerline) plus a small installation setback.
- *
- * The boolean summary of {@link wallBackedEdges} (same per-edge test, same order) —
- * kept as the entry point every existing caller already uses. Ask
- * {@link wallBackedEdges} / {@link backingWallForRoomEdge} instead when you need to
- * know *which* edge is backed (which way a fixture should face).
- */
-export function isAgainstWall(
-  rect: BBox,
-  walls: WallLike[],
-  tol: number,
-  // Callers looping over many fixtures hoist the segment list once and pass it in.
-  segs: readonly WallSegment[] = walls.flatMap((w) => segmentsOfWall(w)),
-): boolean {
-  const backing = wallBackedEdges(rect, walls, tol, segs);
-  return RECT_EDGES.some((e) => backing[e] !== null);
 }

@@ -11,6 +11,7 @@ import type { SlabSplit } from "./slab.js";
 import { SlabCuts } from "./slab-cuts.js";
 import { flightsBelow, lowestTop, MAX_OPENED_FLIGHTS, solidSteps, staysAtFloor } from "./steps.js";
 import { isNothing } from "./terrain.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 
 /** Plans that share no more than this (µm) along an axis only touch. */
 const TOUCH_UM = 5;
@@ -23,7 +24,7 @@ export const MAX_OPENING_WORK = MAX_OPENED_FLIGHTS ** 2;
 
 const boxOf = ({ outer }: Polygon): [number, number, number, number] => {
   const [xs, ys] = [outer.map((p) => p[0]), outer.map((p) => p[1])];
-  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  return [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)];
 };
 
 /** Cuts plans along others, reading only those whose boxes overlap; the boxes are worked out once. */
@@ -122,7 +123,7 @@ export class StepsPlace {
         // A piece whose outlines touch in a point is no prism.
         if (!cut || (near.length > 0 && cut.clear.some((q) => !prism(q, 0, 1)))) return undefined;
         changed ||= cut.under.length > 0;
-        out.push(...(cut.under.length > 0 ? cut.clear : [p]));
+        pushAll(out, cut.under.length > 0 ? cut.clear : [p]);
       }
       return changed ? out : polys;
     };

@@ -157,7 +157,7 @@ suite("doors — the four kind-independent invariants", () => {
     expect(JSON.stringify(describePlan(pocket).access)).toBe(JSON.stringify(describePlan(hinged).access));
   });
 
-  it("the opening cover polygon is still emitted — the ASCII/DXF backends locate the doorway by it", () => {
+  it("the opening cover polygon is still emitted — the ASCII backend locates the doorway by it", () => {
     // Every kind emits the cover FIRST, and it is the door's ONE unstroked polygon: a
     // leaf slab, a panel and a projection are all polygons too, but drawn ink, stroked.
     // (Pinned per door, by its annotate id, so the plan's front door cannot stand in.)
@@ -705,7 +705,7 @@ suite("doors — the drawing language", () => {
       const dashed = nodes.filter((n) => n.paint.dash !== undefined || n.lineType !== undefined);
       expect(dashed.length, k).toBe(expected[k]);
       for (const n of dashed) {
-        // SVG follows the name, PDF the number, DXF the line type: all three must agree.
+        // Every backend follows the name; the number says the same to a reader of `paint` alone.
         expect(n.lineType, k).toBe("dashed");
         expect(n.paint.dash, k).toEqual(dashedPattern(sizes));
       }

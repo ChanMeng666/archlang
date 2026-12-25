@@ -41,7 +41,7 @@
  */
 
 import { describe as suite, expect, it } from "vitest";
-import { compile, ERROR_CATALOG, ERROR_CODES, lint, makeVirtualWorld } from "../src/index.js";
+import { compile, ERROR_CATALOG, ERROR_CODES, lint, makeVirtualWorld, planFromJson } from "../src/index.js";
 
 /**
  * The reasons an example legitimately cannot reproduce its own code.
@@ -56,7 +56,6 @@ import { compile, ERROR_CATALOG, ERROR_CODES, lint, makeVirtualWorld } from "../
 const INTENT =
   "raised by `validateIntent()` on the intent channel, which `compile()`/`lint()` never run: there is no `.arch` source that produces it";
 const IMPORT = "needs a `World` serving the named module; a bare snippet cannot have one";
-const JSON_CHANNEL = "raised by `planFromJson()` on a JSON payload, not by compiling `.arch` source";
 const FOREIGN =
   "raised by `openPlan3dToArch()` (`arch import --from openplan3d`) on a foreign JSON plan, never by compile()/lint(); pinned in test/import-openplan3d.test.ts";
 const JSON_EXPORT =
@@ -122,10 +121,7 @@ const NOT_REPRODUCED: ReadonlyMap<string, string> = new Map([
   ["E_IMPORT_LIMIT", FOREIGN],
   ["W_IMPORT_DROPPED", FOREIGN],
 
-  ["E_JSON_KIND", JSON_CHANNEL],
-  ["E_JSON_MIRROR", JSON_CHANNEL],
   ["E_JSON_DERIVED_IN_INSTANCE", JSON_EXPORT],
-  ["E_JSON_SCHEMA", JSON_CHANNEL],
 
   ["E_INSTANCE_NO_TRANSFORM", PLUGIN],
   ["E_PLUGIN_SHAPE", PLUGIN_SHAPE],
@@ -187,11 +183,16 @@ const WORLD = makeVirtualWorld({
     'plan "Wing" {\n  units mm\n  section A (500,-900)->(500,1900) look east\n  room id=r at (0,0) size 1000x1000\n}\n',
 });
 
+/** The JSON document of a snippet that is one: all of it before its trailing comment. */
+const jsonOf = (snippet: string): unknown => JSON.parse(snippet.split("   # ")[0]!);
+
 /** Every code an example raises through both channels a `.arch` source has, through `lint()`
  *  under the profile its comment names (`# lint --profile <name>: …`), when it names one, and through
  *  `compile()` with the opt-in headroom overlay when its comment asks for it
- *  (`# compile --overlay headroom: …`, RM-D242: a warning only that option raises). */
+ *  (`# compile --overlay headroom: …`, RM-D242: a warning only that option raises). An example that is
+ *  a JSON document, up to its trailing comment, is what `planFromJson()` reads (RM9.548). */
 function codesRaisedBy(example: string): string[] {
+  if (example.startsWith("{")) return planFromJson(jsonOf(example)).diagnostics.map((d) => d.code ?? "<uncoded>");
   const src = /^\s*plan\b/.test(example) ? example : wrap(example);
   const profile = /# lint --profile ([a-z-]+)/.exec(example)?.[1];
   const headroom = /# compile --overlay headroom\b/.test(example);
@@ -257,9 +258,8 @@ suite("error catalog — every example that can raise its code does", () => {
     // The cap includes W_CJK_FONT_MISSING and W_GLYPH_UNSUPPORTED, which are raised by the
     // PDF/PNG backends at render time, which compile() never reaches. They are not excused
     // untested: test/export-font-cjk.test.ts raises both through toPdf/renderPng. Likewise
-    // E_INSTANCE_NO_TRANSFORM (a plugin) and E_JSON_MIRROR (a JSON payload), the two codes
-    // that took the cap from 46 to 48: no `.arch` snippet can reach either, and they are
-    // raised in test/transform-seam.test.ts and test/plan-json.test.ts. E_INPUT_TOO_LARGE and
+    // E_INSTANCE_NO_TRANSFORM (a plugin), which no `.arch` snippet can reach, is raised in
+    // test/transform-seam.test.ts; it and E_JSON_MIRROR took the cap from 46 to 48. E_INPUT_TOO_LARGE and
     // E_RATE_LIMITED took it to 50: a host raises them BEFORE compile() runs, so no source compiled
     // here can; they are raised in test/input-limit.test.ts and by the hosted MCP Worker's tests.
     // E_JSON_DERIVED_IN_INSTANCE took it to 51: `planToJson` raises it on a plan that compiles
@@ -293,7 +293,9 @@ suite("error catalog — every example that can raise its code does", () => {
     // `ElementDef` handed to `compile(src, { plugins })`, here one whose `resolve` returns a
     // built-in kind without that kind's fields, and no `.arch` snippet can carry a plugin; it is
     // raised for each of the fifteen checked kinds in test/plugin-shape.test.ts.
-    expect(NOT_REPRODUCED.size).toBeLessThanOrEqual(70);
+    // Running the JSON examples through `planFromJson` took it down to 67 (card RM9.548): E_JSON_KIND,
+    // E_JSON_MIRROR and E_JSON_SCHEMA are executed here now.
+    expect(NOT_REPRODUCED.size).toBeLessThanOrEqual(67);
   });
 });
 
@@ -370,6 +372,12 @@ const maxChangedLines = (exampleStatements: number): number => Math.max(4, examp
 
 /** The error-severity diagnostics `compile()` returns for a snippet wrapped as {@link codesRaisedBy} wraps it. */
 function errorsRaisedBy(snippet: string): string[] {
+  if (snippet.startsWith("{")) {
+    const { source, diagnostics } = planFromJson(jsonOf(snippet));
+    return [...diagnostics, ...(source === undefined ? [] : compile(source, { noCache: true }).diagnostics)]
+      .filter((d) => d.severity === "error")
+      .map((d) => `${d.code ?? "<uncoded>"}: ${d.message}`);
+  }
   const src = /^\s*plan\b/.test(snippet) ? snippet : wrap(snippet);
   return compile(src, { noCache: true, world: WORLD })
     .diagnostics.filter((d) => d.severity === "error")

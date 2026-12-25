@@ -98,6 +98,8 @@ export const LANEWAY_GLB_SHA256 = "12ef84dd515e8b0db179943b6f7431f16c28d8aea444d
  * RM9.288 (approved on PR #2349): garden-house, hillside-villa, townhouse, turning-stair and two-storey move. A stair's newels and handrail stand inside the
  * opening of the slab above instead of in the slab. Putting back the old railings, those of the voids beside them
  * and their `void-rail-trimmed-at-stair` rows gives the old values.
+ *
+ * RM9.547: courtyard-family moves. The assumed flat roof is open over its patio; no other node changes.
  */
 export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "accessible.arch": "dd40ce66d84b073ea86a0c488c074917fae024829975633d49eafd84a5ed51a3",
@@ -107,7 +109,7 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "classroom-block.arch": "2dc8654e520081f8ae480c544fd1bfadfe70b3e7f7af306cbb603069bbacbd57",
   "clinic.arch": "a1a61eda7454e74c416b859e334c5ff1e78e52d05a5012357edd48ee9d0ca108",
   "corner-cafe.arch": "91e81f0e8f0a5b890e64a53988e9f007e776b8146d899d1e0e877174e1fa5a42",
-  "courtyard-family.arch": "0be04e29fd8f1c4da96fd9fdbb62193630c65ea2cc81f37f68fabf7ff6dcdc5f",
+  "courtyard-family.arch": "61ea6b60a1b821268e45a6a4ea98c8e5f5b42781dff835eccd97f6cc1bd3f915",
   "courtyard-house.arch": "8b326609c7b787bdb0c5639bb1ee503a4b1e11d922f0d0494821936a39cbfffb",
   "furnished-flat.arch": "1ceff6b5164f3798e4309ffb3c767a2401da7ce26f243677bbb1ea64f3b714b2",
   "gallery-l.arch": "1e2dd5fb5c4decdf00cb876d91ca8baabc3ead09f0af5622f465e5634bd5c388",
@@ -159,6 +161,9 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
  * RM9.288 (approved on PR #2349): garden-house, hillside-villa, townhouse, turning-stair and two-storey move. A stair's newels and handrail stand inside the
  * opening of the slab above instead of in the slab. Putting back the old railings, those of the voids beside them
  * and their `void-rail-trimmed-at-stair` rows gives the old values.
+ *
+ * RM9.547: courtyard-family moves, its assumed flat roof open over the patio, and the ledger says so. library and
+ * s1-t-junction gain one ledger row each, `roof-over-no-room`; without it both give the old values.
  */
 export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "accessible.arch": "53ba297a17834f9c11d05417d4b91bcaf059adbe89903f29b12915db534814b6",
@@ -168,7 +173,7 @@ export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "classroom-block.arch": "3b0f7446bfcf58f34763126ea09bf22c0277bcbbfe72229be26108466b375350",
   "clinic.arch": "a7e56a353857e4d4d6ec1a19140f6b08d4464396d5eeae92d1b3587614191571",
   "corner-cafe.arch": "ca4533310c2282e53f31606663943dceb3779fbf7e9c979b74da5388b07738a1",
-  "courtyard-family.arch": "215c440d8f794b725ba56fbe8742f91d30e69fa390df37fa8c8af260dca7a82e",
+  "courtyard-family.arch": "fbe0063545d017ddf19bf71958b3e632ba223be4175de1c26d7470654065c83f",
   "courtyard-house.arch": "28453e95836c5cccde64b56ed60d17ca624db1dac0862424a35795d950bbab9d",
   "furnished-flat.arch": "ad2ae3c22d7da5b8b5e1f29895a9fb14a9b3c6ee649e3ae1a30dd6cb54076208",
   "gallery-l.arch": "cbbee7b11b6c962918aa35d0d76cfe0a0d386c895930ffc1da4f9ac3b5ad71fa",
@@ -179,7 +184,7 @@ export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "imports.arch": "4f2190f700290bda98d5227f95ee358eb96fb6d3b26ac4126daaabf8ba13dbca",
   "knob-flat.arch": "b7392222eb2fc5c9cdbc567c2f746d3345c7647fad96537fc601fe7ab2e026e1",
   "laneway-house.arch": "e78858b1b5866495f7a0a54ef132c44e3a416768abb0a150f05851c13001e89d",
-  "library.arch": "956c323748e0c6464aa16a0e9ffcab2bbaa3b57070de6b4220d8aea036a9ef09",
+  "library.arch": "4691e8d50b197668753b48017864dcf51d4508921c62e81e2cd4fe848ffeb8ae",
   "materials.arch": "f6726d3cf0479e35d4b7c78cec08b1188f8699944126d9dc0f9c14a731a94128", // RM9.424: the corner of two walls is mitred (was 7921cee7)
   "museum-wing.arch": "8f34648eacd50c21e9e2152bfb1ca55a3532bdcea15324285c1324f9a603c4ac",
   "museum-wings.arch": "9ccc2f318828ac41ad7cc0db763da44390ae5b893bcb30532ecd9a92c24d4165",
@@ -199,7 +204,7 @@ export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "turning-stair.arch": "135321e3a9ab6e0a00090f5b20cb13a16d080dfbff2825f6fccc6faf50d0ac58",
   "two-bed.arch": "00738913bf6fa841508899ac448e9c179bbb3c1c55db015905616c86432f8cad",
   "two-storey.arch": "0f9a1048108ef3b6ddb70adb3b81371026d123bb97f8c51126f687a4499cb1d7",
-  "s1-t-junction": "937189b207daeb06d784c85a60544df9489a204378eb3a5af8c472adc678fb63",
+  "s1-t-junction": "50d06dc0ba8c41c7c612f268b3bd85dc617a7fcd0d696b3384c18c39a5f6a436",
   "s10-angled-door": "0d938f76e9040acb86d9b0014cf7a1cc72e18fd7cd95f12ee606cac33a95e4f4",
   "s11-mixed-thick-low": "18b13fc47cdf3c8505708e4bad826866feee97a78fbeb403b33630b1c2055a0e",
   "s2-cross": "485d6460663d328566733a41de62cbf19f2faa0b1628ccf1f4162f1c3f86e14a",

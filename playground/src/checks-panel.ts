@@ -28,6 +28,7 @@ import {
   withOverlay,
 } from "./checks-overlay.js";
 import { escapeHtml } from "./escape.js";
+import { proseHtml } from "./prose.js";
 import { worldOf } from "./lib-world.js";
 import type { LibFiles } from "./libs.js";
 import { spanInText } from "./mark-span.js";
@@ -269,8 +270,8 @@ export function mountChecks({
               (f) =>
                 `<li><button type="button" data-n="${f.n}">` +
                 `<span class="checks-n">${f.n}</span> ` +
-                `<span class="checks-body"><code>${escapeHtml(f.code)}</code> ${escapeHtml(f.message)}` +
-                (f.fix ? `<span class="checks-fix">Fix: ${escapeHtml(f.fix)}</span>` : "") +
+                `<span class="checks-body"><code>${escapeHtml(f.code)}</code> ${proseHtml(f.message)}` +
+                (f.fix ? `<span class="checks-fix">Fix: ${proseHtml(f.fix)}</span>` : "") +
                 (f.unringed ? `<span class="checks-fix">${escapeHtml(f.unringed)}</span>` : "") +
                 `</span></button></li>`,
             )

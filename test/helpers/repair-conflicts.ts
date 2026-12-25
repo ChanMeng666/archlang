@@ -30,10 +30,12 @@
  */
 import { isServiceCounter } from "../../src/lint/clearance-measure.js";
 import { resolvePlan } from "../../src/analyze.js";
-import { collidesInPlan, isUnderlay } from "../../src/fixtures-catalog.js";
+import { isUnderlay } from "../../src/fixtures-catalog.js";
+import { collidesInPlan } from "../../src/fixtures-catalog-facts.js";
 import { doorLeaves, segmentsOfWall } from "../../src/geometry.js";
 import { sectorIntersectsRect } from "../../src/geometry/swing-overlap.js";
-import { doorLandingRect, openingBlock, rectsOverlap } from "../../src/geometry/rect.js";
+import { rectsOverlap } from "../../src/geometry/rect.js";
+import { doorLandingRect, openingBlock } from "../../src/geometry/door-rects.js";
 import { wallIntrusionDepth } from "../../src/geometry/wall-intrusion.js";
 import type { RDoor, RFurniture, ROpening, ResolvedPlan } from "../../src/ir.js";
 import { DEFAULT_RULESET, LINT_RULES } from "../../src/lint.js";
