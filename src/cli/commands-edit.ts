@@ -27,7 +27,8 @@ type Report = NonNullable<Refusal["impact"]>;
 /** The refusals that are the plan's fault, when raised on the file's own text; every other is the call's. */
 const PLAN_REASONS: ReadonlySet<Refusal["reason"]> = new Set(["compile-error", "imports", "levels"] as const);
 
-/** What each refusal says on stderr. `--json` gives the bare `reason`, as the MCP tool does. */
+/** What each refusal says on stderr. `--json` gives the bare `reason`, as the MCP tool does, and the
+ *  library's own `error` sentence beside `unsupported-shape`. */
 const SAID: Record<Refusal["reason"], string | ((r: Refusal) => string)> = {
   "changed-draft": "the text is not the one this change was chosen from: read the plan again",
   "invalid-text": "the text is not valid UTF-8, so its positions could not be reported",

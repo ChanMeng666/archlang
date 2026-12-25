@@ -258,9 +258,8 @@ suite("error catalog — every example that can raise its code does", () => {
     // The cap includes W_CJK_FONT_MISSING and W_GLYPH_UNSUPPORTED, which are raised by the
     // PDF/PNG backends at render time, which compile() never reaches. They are not excused
     // untested: test/export-font-cjk.test.ts raises both through toPdf/renderPng. Likewise
-    // E_INSTANCE_NO_TRANSFORM (a plugin) and E_JSON_MIRROR (a JSON payload), the two codes
-    // that took the cap from 46 to 48: no `.arch` snippet can reach either, and they are
-    // raised in test/transform-seam.test.ts and test/plan-json.test.ts. E_INPUT_TOO_LARGE and
+    // E_INSTANCE_NO_TRANSFORM (a plugin), which no `.arch` snippet can reach, is raised in
+    // test/transform-seam.test.ts; it and E_JSON_MIRROR took the cap from 46 to 48. E_INPUT_TOO_LARGE and
     // E_RATE_LIMITED took it to 50: a host raises them BEFORE compile() runs, so no source compiled
     // here can; they are raised in test/input-limit.test.ts and by the hosted MCP Worker's tests.
     // E_JSON_DERIVED_IN_INSTANCE took it to 51: `planToJson` raises it on a plan that compiles
@@ -294,7 +293,9 @@ suite("error catalog — every example that can raise its code does", () => {
     // `ElementDef` handed to `compile(src, { plugins })`, here one whose `resolve` returns a
     // built-in kind without that kind's fields, and no `.arch` snippet can carry a plugin; it is
     // raised for each of the fifteen checked kinds in test/plugin-shape.test.ts.
-    expect(NOT_REPRODUCED.size).toBeLessThanOrEqual(70);
+    // Running the JSON examples through `planFromJson` took it down to 67 (card RM9.548): E_JSON_KIND,
+    // E_JSON_MIRROR and E_JSON_SCHEMA are executed here now.
+    expect(NOT_REPRODUCED.size).toBeLessThanOrEqual(67);
   });
 });
 

@@ -410,6 +410,13 @@ describe("pairing a result with its call", () => {
     // Both inputs at once: `compile` refuses the call (RM9.548), and neither is offered.
     const refused = await compileCall({ source: OTHER, plan_json: workshop });
     expect(payloadOf(refused)).toMatchObject({ ok: false, error_kind: "arguments" });
+    const r2 = rig();
+    r2.page.input({ source: OTHER, plan_json: workshop });
+    await r2.page.result(refused);
+    await nothingOffered(r2, "both inputs, refused");
+    expect(r2.canvasText()).not.toContain("Workshop");
+    expect(r2.el("status").textContent).toBe("pass `source` or `plan_json`, not both");
+    expect(r2.el("note").textContent).toMatch(/both source and plan_json and nothing was drawn/);
     // A server from before that drew the JSON, so the source is not the drawing's either.
     const r3 = rig();
     r3.page.input({ source: OTHER, plan_json: workshop });

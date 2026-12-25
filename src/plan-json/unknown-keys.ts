@@ -10,6 +10,7 @@
 
 import type { Diagnostic } from "../diagnostics.js";
 import { spelling } from "../expr.js";
+import { DOOR_KIND_CLAUSES, type DoorKind, WINDOW_KIND_HINGED, type WindowKind } from "../grammar/tokens.js";
 import type { Validator } from "./from-json.js";
 import { PLAN_JSON_SCHEMA } from "./schema.js";
 
@@ -33,9 +34,10 @@ interface Shape {
 
 /**
  * Words that are not misspellings of the key they stand for, by the array (or `plan`, the root) they
- * are written in: `[the key it stands for, how to write it when the key alone does not say]`.
+ * are written in: `[the key it stands for, how to write it when the key alone does not say]`. Following a
+ * hint must leave a plan that compiles and says what was written, so {@link aliasOf} reads the row too.
  */
-const MEANT: Readonly<Record<string, Readonly<Record<string, readonly [key: string, text?: string]>>>> = {
+export const MEANT: Readonly<Record<string, Readonly<Record<string, readonly [key: string, text?: string]>>>> = {
   plan: {
     door: ["openings", '`openings`, each door a row with `"kind": "door"`'],
     doors: ["openings", '`openings`, each door a row with `"kind": "door"`'],
@@ -69,7 +71,8 @@ const MEANT: Readonly<Record<string, Readonly<Record<string, readonly [key: stri
     thick: ["thickness"],
   },
   openings: {
-    type: ["kind"],
+    type: ["kind"], // of a door or a window, once `kind` is there: `aliasOf`
+    side: ["hinge"], // or `slide`, by the kind: `sideOf`
     at: ["on", "`on` with `wall` and `at`, or `x` and `y`"],
     position: ["on", "`on` with `wall` and `at`, or `x` and `y`"],
     between: ["relation", "`relation` with `between` and `at`"],
@@ -104,22 +107,54 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 /** Produced by `planToJson` and ignored on input, by the schema's own words: read past, never offered. */
 const outputOnly = (s: Shape): boolean => s.description?.startsWith("Output-only") ?? false;
 
-/** What `key` was most likely meant to be, as the message says it; "" when nothing is near. */
-function meant(key: string, family: string, props: Record<string, Shape>): string {
-  if (key.length > KEY_MAX) return "";
-  const words = MEANT[family];
-  const row = words && Object.hasOwn(words, key) ? words[key] : undefined;
-  if (row && Object.hasOwn(props, row[0])) return `; did you mean ${row[1] ?? `\`${row[0]}\``}?`;
-  const near = spelling(
-    key,
-    Object.keys(props).filter((k) => !outputOnly(props[k]!)),
-  );
-  return near ? `; did you mean \`${near.word}\`?` : "";
+/** The words whose hint stands though the key they lead to is written: the two sides of a rectangle go together. */
+const STANDS: ReadonlySet<string> = new Set(["size", "depth"]);
+
+/** A list or an object, which can take more than it has. A component's row arrays are a `$ref` to the root's. */
+const holdsMore = (s: Shape): boolean => s.$ref !== undefined || s.type === "array" || s.type === "object";
+
+/** Whether `row` already has a value at `to` that a rename would replace. */
+const taken = (row: Record<string, unknown>, to: string, props: Record<string, Shape>): boolean =>
+  Object.hasOwn(row, to) && !holdsMore(props[to]!);
+
+/** The clause a `side` is of, by what the opening is: a leaf hangs on one, a panel slides to one; "" where neither does. */
+function sideOf(row: Record<string, unknown>): string {
+  const word = (table: object, v: unknown): boolean => typeof v === "string" && Object.hasOwn(table, v);
+  // The kind word itself may still be written as `type`.
+  const written = row.kind === "window" ? row.window_kind : row.door_kind;
+  const sort = written ?? row.type;
+  if (row.kind === "window")
+    return word(WINDOW_KIND_HINGED, sort) && WINDOW_KIND_HINGED[sort as WindowKind] ? "hinge" : "";
+  if (row.kind === "opening") return "";
+  const takes = DOOR_KIND_CLAUSES[word(DOOR_KIND_CLAUSES, sort) ? (sort as DoorKind) : "hinged"];
+  return takes.hinge ? "hinge" : takes.slide ? "slide" : "";
 }
 
-/** `key` as one step of a printed path: escaped so it stays on one line, and cut when long. */
+/** What a word of {@link MEANT} leads to in this `row`; undefined when `key` is no such word, "" when nothing fits. */
+function aliasOf(
+  key: string,
+  family: string,
+  row: Record<string, unknown>,
+): readonly [to: string, text?: string] | undefined {
+  const words = MEANT[family];
+  if (!words || !Object.hasOwn(words, key)) return undefined;
+  if (family === "openings" && key === "side") return [sideOf(row)];
+  // `kind` says door, window or cased opening. Once it is there, `type` is which kind of door or window.
+  if (family === "openings" && key === "type" && Object.hasOwn(row, "kind")) {
+    if (row.type === row.kind) return [""];
+    return [row.kind === "door" ? "door_kind" : row.kind === "window" ? "window_kind" : ""];
+  }
+  return words[key];
+}
+
+/** What JSON leaves as it is and a terminal or an editor does not: C1 controls, line separators, text direction. */
+const UNSEEN = /[\p{Cc}\p{Zl}\p{Zp}\p{Bidi_Control}]/gu;
+
+/** `key` as one step of a printed path: escaped so it stays on one line and reads as written, and cut when long. */
 const printed = (key: string): string =>
-  JSON.stringify(key.length > KEY_MAX ? `${key.slice(0, KEY_MAX)}…` : key).slice(1, -1);
+  JSON.stringify(key.length > KEY_MAX ? `${key.slice(0, KEY_MAX)}…` : key)
+    .slice(1, -1)
+    .replace(UNSEEN, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 
 /**
  * Push one `W_JSON_UNKNOWN_KEY` per unknown key of each kind of row to `val`, in document order. A key
@@ -129,20 +164,45 @@ const printed = (key: string): string =>
 export function noteUnknownKeys(json: unknown, val: Validator): void {
   const root = PLAN_JSON_SCHEMA as unknown as Shape;
   const found: Array<{ path: string; note: string; more: number }> = [];
-  /** The lines so far by the row shape they were found in, then by key. */
+  /** The lines so far by the row shape they were found in, then by hint and key: a hint is for rows alike. */
   const seen = new Map<Shape, Map<string, { more: number }>>();
-  let uncounted = 0;
+  /** The near spelling of each key searched for: one search a key, and only while there is a line to print. */
+  const near = new Map<Shape, Map<string, string>>();
+  /** The keys that got no line, by shape: each counts once, however many rows repeat it. */
+  const unlisted = new Map<Shape, Set<string>>();
+  const at = <V>(m: Map<Shape, V>, shape: Shape, make: () => V): V => {
+    const has = m.get(shape) ?? make();
+    m.set(shape, has);
+    return has;
+  };
 
-  const note = (shape: Shape, family: string, key: string, path: string): void => {
-    const keys = seen.get(shape) ?? new Map<string, { more: number }>();
-    seen.set(shape, keys);
-    const line = keys.get(key);
+  const note = (shape: Shape, family: string, key: string, path: string, row: Record<string, unknown>): void => {
+    const props = shape.properties!;
+    const full = found.length >= UNKNOWN_KEY_LINES;
+    let aim = key.length > KEY_MAX ? ([""] as const) : aliasOf(key, family, row);
+    if (!aim) {
+      const words = at(near, shape, () => new Map<string, string>());
+      let word = words.get(key);
+      if (word === undefined && !full) {
+        const candidates = Object.keys(props).filter((k) => !outputOnly(props[k]!));
+        word = spelling(key, candidates)?.word ?? "";
+        words.set(key, word);
+      }
+      aim = [word ?? ""];
+    }
+    const [to, text] = aim;
+    const hint =
+      !Object.hasOwn(props, to) || (taken(row, to, props) && !STANDS.has(key))
+        ? ""
+        : `; did you mean ${text ?? `\`${to}\``}?`;
+    const lines = at(seen, shape, () => new Map<string, { more: number }>());
+    const line = lines.get(`${hint}\0${key}`);
     if (line) line.more++;
-    else if (found.length >= UNKNOWN_KEY_LINES) uncounted++;
+    else if (full) at(unlisted, shape, () => new Set<string>()).add(key);
     else {
-      const row = { path: `${path}/${printed(key)}`, note: meant(key, family, shape.properties!), more: 0 };
-      keys.set(key, row);
-      found.push(row);
+      const first = { path: `${path}/${printed(key)}`, note: hint, more: 0 };
+      lines.set(`${hint}\0${key}`, first);
+      found.push(first);
     }
   };
 
@@ -163,7 +223,7 @@ export function noteUnknownKeys(json: unknown, val: Validator): void {
       if (Object.hasOwn(props, key)) visit(value[key], props[key]!, key === "body" ? "plan" : key, `${path}/${key}`);
       // `$schema` is how an editor finds the schema of a JSON file: it says nothing about the plan.
       else if (!val.refused.has(`${path}/${key}`) && !(path === "" && key === "$schema"))
-        note(shape, family, key, path);
+        note(shape, family, key, path, value);
     }
   };
   visit(json, root, "plan", "");
@@ -175,6 +235,8 @@ export function noteUnknownKeys(json: unknown, val: Validator): void {
         `plan JSON ${path}: unknown key, ignored${more > 0 ? ` (and on ${more} more row${more === 1 ? "" : "s"})` : ""}${hint}`,
       ),
     );
+  let uncounted = 0;
+  for (const keys of unlisted.values()) uncounted += keys.size;
   if (uncounted > 0)
     val.push(warn(`plan JSON : ${uncounted} more unknown key${uncounted === 1 ? "" : "s"}, ignored and not listed`));
 }
