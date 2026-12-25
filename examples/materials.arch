@@ -38,7 +38,7 @@
 # same way: its NO./NAME/AREA rows and its total are the rooms below, and they are the
 # same numbers `arch describe --json` reports under `schedule[]`.
 #
-# The sheet is A2, not A3: at 1:50 the building (16300 x 8300 mm on its outer faces) plus
+# The sheet is A2, not A3: at 1:50 the building (16215 x 8300 mm on its outer faces) plus
 # its dimension bands, title block and the two margin tables overran A3's drawing area
 # (`W_SCALE_OVERFLOW`). A sampler keeps its scale and takes the larger sheet; the
 # diagnostic's other remedy, a coarser scale, would erase the hatches this file shows.

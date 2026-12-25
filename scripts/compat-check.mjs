@@ -32,6 +32,12 @@
  *
  *   node scripts/compat-check.mjs                     # against @latest of both packages
  *   node scripts/compat-check.mjs --against 1.56.0 --against-mcp 0.2.39
+ *   node scripts/compat-check.mjs --against <core>.tgz --against-mcp <shim>.tgz
+ *
+ * The last form takes tarballs from disk (`npm pack`; a relative path starts at the repository root).
+ * On a version-bump PR it compares the commit's own tarballs with its source, which must give no
+ * finding: one means a type reads differently from the packed declarations than from the source, and
+ * every PR would be red once that version is published (#778). The rules and the waivers are the same.
  *
  * Run by hand it re-executes itself under `tsx` (the current MCP shim and error catalogue are
  * TypeScript) and the current shim resolves its core through node_modules, so `npm run build`
@@ -44,8 +50,9 @@
  */
 
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gunzipSync } from "node:zlib";
 import ts from "typescript";
@@ -147,24 +154,51 @@ function fetchPackage(pkg, version, dest) {
 }
 
 /**
- * The published pair, unpacked once and cached. `against` / `againstMcp` default to `latest`.
- * Returns the two versions and their package directories.
+ * One side's package: a version, a dist-tag, or a `.tgz` on disk. `key` names it in the cache: a
+ * tarball's is a hash of its bytes, since a rebuilt one keeps its version. `unpack(dest)` writes it.
+ */
+function sideOf(pkg, ref) {
+  if (/\.tgz$/i.test(ref)) {
+    const file = resolve(ROOT, ref);
+    const buf = readFileSync(file);
+    const unpack = (dest) => {
+      rmSync(dest, { recursive: true, force: true });
+      mkdirSync(dest, { recursive: true });
+      extractTgz(buf, dest);
+      const { name } = JSON.parse(readFileSync(join(dest, "package.json"), "utf8"));
+      if (name !== pkg) throw new Error(`${file} holds ${name}, not ${pkg}`);
+    };
+    return { key: `tgz-${createHash("sha256").update(buf).digest("hex").slice(0, 16)}`, file, unpack };
+  }
+  const version = /^\d+\.\d+\.\d+/.test(ref) ? ref : publishedVersion(pkg, ref);
+  return { key: version, unpack: (dest) => fetchPackage(pkg, version, dest) };
+}
+
+/** The version a side reports; one read from disk also names its file. */
+const sideVersion = (side, dir) =>
+  side.file
+    ? `${JSON.parse(readFileSync(join(dir, "package.json"), "utf8")).version} (${basename(side.file)})`
+    : side.key;
+
+/**
+ * The published pair, unpacked once and cached. `against` / `againstMcp` default to `latest`; each
+ * may also be the path of a `.tgz`. Returns the two versions and their package directories.
  */
 export function loadRelease({ against = "latest", againstMcp = "latest", cacheRoot } = {}) {
-  const coreVersion = /^\d+\.\d+\.\d+/.test(against) ? against : publishedVersion(CORE_PKG, against);
-  const mcpVersion = /^\d+\.\d+\.\d+/.test(againstMcp) ? againstMcp : publishedVersion(MCP_PKG, againstMcp);
+  const core = sideOf(CORE_PKG, against);
+  const mcp = sideOf(MCP_PKG, againstMcp);
   const base = cacheRoot ?? join(ROOT, "node_modules", ".cache", "archlang-compat");
   mkdirSync(base, { recursive: true });
-  const dir = join(base, `${coreVersion}+mcp-${mcpVersion}`);
+  const dir = join(base, `${core.key}+mcp-${mcp.key}`);
   const coreDir = join(dir, "node_modules", "@chanmeng666", "archlang");
   const mcpDir = join(dir, "node_modules", "@chanmeng666", "archlang-mcp");
   const marker = join(dir, ".complete");
   if (!existsSync(marker)) {
-    fetchPackage(CORE_PKG, coreVersion, coreDir);
-    fetchPackage(MCP_PKG, mcpVersion, mcpDir);
-    writeFileSync(marker, `${coreVersion} ${mcpVersion}\n`);
+    core.unpack(coreDir);
+    mcp.unpack(mcpDir);
+    writeFileSync(marker, `${core.key} ${mcp.key}\n`);
   }
-  return { coreVersion, mcpVersion, dir, coreDir, mcpDir };
+  return { coreVersion: sideVersion(core, coreDir), mcpVersion: sideVersion(mcp, mcpDir), dir, coreDir, mcpDir };
 }
 
 /** The published core's runtime module (zero runtime deps, so it imports standalone). */
@@ -1268,7 +1302,7 @@ async function main() {
   try {
     release = loadRelease({ against: arg("--against"), againstMcp: arg("--against-mcp") });
   } catch (e) {
-    console.error(`compat-check: cannot fetch the published release (${e.message})`);
+    console.error(`compat-check: cannot load the release to compare with (${e.message})`);
     process.exit(2);
   }
   console.log(`compat-check: ${CORE_PKG}@${release.coreVersion} + ${MCP_PKG}@${release.mcpVersion} -> this checkout`);

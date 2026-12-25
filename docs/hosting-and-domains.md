@@ -103,8 +103,9 @@ docs site's `examples.html` is the file to watch if the example gallery keeps gr
 `packages/mcp-worker` deploys a third Worker, **`archlang-mcp`**, which runs a script on every
 request ([ADR 0026](adr/0026-hosted-mcp-worker.md)). It does not share anything with the
 two sites: its own `wrangler.jsonc`, its own job in `deploy.yml` (`deploy-mcp`), its own smoke
-site (`node scripts/smoke.mjs --site mcp --base <url>`). The sites' job did not change when this one
-was added.
+site (`node scripts/smoke.mjs --site mcp --base <url>`). By hand, first run
+`npm run mcp-worker:build` at the deployed commit: the check compares the live drawing and its
+version with that build. The sites' job did not change when this one was added.
 
 | Route | Answers |
 |-------|---------|

@@ -281,6 +281,20 @@ describe("complete tool", () => {
     expect((out.items as Array<{ label: string }>).map((i) => i.label)).toContain("room");
   });
 
+  it("counts its offset in UTF-16 units, as its schema says, not UTF-8 bytes (RM9.186)", async () => {
+    const client = await connect();
+    const tool = (await client.listTools()).tools.find((t) => t.name === "complete");
+    const at = (tool!.inputSchema.properties as Record<string, { description?: string }>).at?.description;
+    expect(at).toMatch(/UTF-16 units, not bytes/);
+    expect(tool?.description).not.toMatch(/byte/i);
+    const before = 'plan "住宅🏠" {\n  furniture ';
+    const source = `${before}sofa at (0,0) size 1800x800\n  room at (0,0) size 5000x4000 label "Room"\n}\n`;
+    const labels = async (offset: number): Promise<string[]> =>
+      ((await call(client, "complete", { source, at: offset })).items as Array<{ label: string }>).map((i) => i.label);
+    expect(await labels(before.length)).toContain("sofa");
+    expect(await labels(Buffer.byteLength(before, "utf8"))).not.toContain("sofa");
+  });
+
   it("completes against an unparseable source without throwing", async () => {
     const out = await call(await connect(), "complete", { source: 'plan "X" { room at (', at: 20 });
     expect(out.ok).toBe(true);

@@ -56,7 +56,7 @@ import {
   segmentsOfWall,
   type WallSegment,
 } from "./geometry.js";
-import { alongHost, clearAt, keepOuts, nearestClear, panelOf, type Standing } from "./host-spot.js";
+import { alongHost, clearAt, keepOuts, nearestClear, OUTSIDE_UNREAD, panelOf, type Standing } from "./host-spot.js";
 import type { ResolveCtx } from "./registry.js";
 import type { OpeningRelation, RWall, WindowCorner } from "./ir.js";
 import { fmt3 as numStr } from "./num-format.js";
@@ -1825,9 +1825,12 @@ function reportParty(
     ctx.diag({ ...d, hints: [advice([]).hint, ...rest] });
     return;
   }
-  ctx.diagWithOpenings({ ...d, hints: [plain, ...rest] }, (others) => {
+  ctx.diagWithOpenings({ ...d, hints: [plain, ...rest] }, (others, inInstance) => {
     const { hint, stands } = advice(others);
-    return { hints: [hint, ...rest], ...(stands ? { stands } : {}) };
+    return {
+      hints: [stands && inInstance ? hint + OUTSIDE_UNREAD : hint, ...rest],
+      ...(stands ? { stands } : {}),
+    };
   });
 }
 

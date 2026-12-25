@@ -111,6 +111,7 @@ import {
   datumTablesOfIr,
   droppedForErrorValueOfIr,
   frozenPluginElements,
+  gridOfWalls,
   groundOfIr,
   stepsGroundOfIr,
   lowerLandingsOfIr,
@@ -1240,6 +1241,7 @@ function resolveBody(
       snap,
       seenInstances: new Set<string>(),
       executedWhiles,
+      roofCalls: new Set(),
       budget,
       modules: { builtins: builtinScope, envs: new Map() },
       keeps: keepSink,
@@ -1948,7 +1950,7 @@ function resolveBody(
      *  list is charged once, and only for a group that waits; each answer charges its own reads. */
     const answerOpeningFixes = (): void => {
       if (openingFixes.length === 0 || !tryChargeAdvice(entries.length)) return;
-      const standing = descendantOpenings(grp, groups, placed, registry, carry);
+      const standing = descendantOpenings(grp, groups, placed, registry);
       for (const { resolved: r } of grp.entries) if (r) pushAll(standing, openingsOf(r, registry));
       for (const { d, answer } of openingFixes) {
         const got = answer(standing, grp.frame !== undefined);
@@ -1961,6 +1963,7 @@ function resolveBody(
     };
     /** After the derivers: let each early kind refresh what it read off the walls. */
     const rewall = (): void => {
+      gridOfWalls.set(grpWalls, g);
       for (const j of early) {
         const def = order[j]!;
         if (!def.rewall) continue;

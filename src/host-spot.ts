@@ -4,8 +4,8 @@
  * for a wall two placed components each draw. Judged here, by the lint's own defaults
  * (`src/opening-junctions.ts`, `isCorner`): the nib to a meeting wall, a door's nib to a corner, the
  * mullion to another opening, and the wall a pocket panel slides into. Not judged: where a leaf swings
- * (`W_SWING_OBSTRUCTED`, `W_SWING_ROOM_NOT_ADJACENT`, `W_LEAF_ACROSS_DOORWAY`), so `lint` may still report
- * that at a place found here.
+ * (`W_SWING_OBSTRUCTED`, `W_SWING_ROOM_NOT_ADJACENT`, `W_LEAF_ACROSS_DOORWAY`), and what stands before the
+ * opening, a piece of furniture or a column. `lint` may still report either at a place found here.
  */
 import type { Point } from "./ast.js";
 import { segmentLength, segmentPointAlong, type WallSegment } from "./geometry.js";
@@ -21,6 +21,9 @@ import {
   sameSeg,
   standingJunctionSpans,
 } from "./opening-junctions.js";
+
+/** Said with a position worked out inside a placed component, which sees nothing of the plan round it. */
+export const OUTSIDE_UNREAD = " The walls outside this component were not checked.";
 
 /** An along-run stretch no part of the opening may enter. */
 export interface Stretch {

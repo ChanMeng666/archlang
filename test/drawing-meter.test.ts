@@ -378,9 +378,9 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
     expect(MAX_TAG_TESTS).toBeGreaterThanOrEqual(10 * tags);
     expect(MAX_JOINERY_WORK_TOTAL).toBeGreaterThanOrEqual(Math.max(10 * joineryTotal, MAX_JOINERY_WORK));
     expect(MAX_TAG_TESTS_TOTAL).toBeGreaterThanOrEqual(Math.max(10 * tagsTotal, MAX_TAG_TESTS));
-    // The room-label relocation (card RM9.152): the largest storey is `comb(200)`'s, 14,700,184 reads
-    // when measured (`tower24`'s 3,093,353, `test/fixtures/chain30.arch` the corpus file's 541,284), and
-    // `tower24`'s 24 storeys sum to 74,211,188, the largest whole plan.
+    // The room-label relocation (card RM9.152): the largest storey is `comb(200)`'s, 14,561,282 reads
+    // when measured (`tower24`'s 3,046,512, `test/fixtures/chain30.arch` the corpus file's 541,284), and
+    // `tower24`'s 24 storeys sum to 73,088,840, the largest whole plan.
     expect(labels, "no corpus plan relocates a label").toBeGreaterThan(100_000);
     expect(MAX_LABEL_WORK).toBeGreaterThanOrEqual(10 * labels);
     expect(MAX_LABEL_WORK_TOTAL).toBeGreaterThanOrEqual(Math.max(10 * labelsTotal, MAX_LABEL_WORK));
@@ -851,8 +851,9 @@ suite("the room-label relocation on the drawing's meter (card RM9.152)", () => {
   it("compile() is never refused by it; a held drawing passes at the cap and stops one read past it", () => {
     const src = crowd(10, 10);
     const x = draw(src, 0, true).used[3]!;
-    // 525,971 reads when measured: every one of the hundred labels searched.
-    expect(x).toBeGreaterThan(100_000);
+    // Every one of the hundred labels searched, its own place read once: with the trigger's read apart
+    // from the incumbent's it is 541,091 (card RM9.183).
+    expect(x).toBe(532_178);
     expect(draw(src, MAX_LABEL_WORK - x, true).signal).toBeUndefined();
     expect(draw(src, MAX_LABEL_WORK - x + 1, true).signal).toMatchObject({ count: 3, whole: false });
     // Not held (`compile()`'s drawing): never refused; at the cap it stops before its first read, and

@@ -319,6 +319,68 @@ suite("W_LABEL_PIECE_MISSING", () => {
     expect(of(labelled("Tub Bath", ...wet, "  furniture bathtub at (2000,2100) size 1700x700 in r"))).toEqual([]);
   });
 
+  it("reads a word with a second sense as the room's purpose before its own head nouns only (RM1.2i)", () => {
+    // Each quiet label beside one that names the same piece and is reported, and is cleared by holding it.
+    for (const [quiet, told, word, piece] of [
+      ["Painting Studio", "Study with Painting", "painting", "painting in r anchor top flush size 900x50"],
+      ["Spa Suite", "Room with Spa", "spa", "spa at (500,500) size 2000x2000"],
+      ["Table Tennis Room", "Table Tennis Table Room", "table", "table at (500,500) size 2000x1200"],
+      ["Buffet Area", "Lounge (Buffet)", "buffet", "buffet in r anchor top flush size 1600x450"],
+    ] as const) {
+      expect(labelPieces(quiet), quiet).toEqual([]);
+      expect(of(labelled(quiet)), quiet).toEqual([]);
+      expect(labelPieces(told), told).toEqual([word]);
+      expect(
+        of(labelled(told)).map((d) => d.message),
+        told,
+      ).toEqual([`Room "${told}" holds no ${word}, though its label names one.`]);
+      expect(of(labelled(told, `  furniture ${piece}`)), told).toEqual([]);
+    }
+    // In any case, numbered, as the bare name, and in each name of an `a / b` label.
+    for (const label of [
+      "PAINTING STUDIO",
+      "Spa Suite 2",
+      "Table Tennis",
+      "Games Room (Table Tennis)",
+      "Painting Room",
+    ])
+      expect(labelPieces(label), label).toEqual([]);
+    // Nothing else is let off: the plural names the pieces, and so does every other word beside one.
+    expect(labelPieces("Paintings Store")).toEqual(["painting"]);
+    expect(labelPieces("Painting and Desk Room")).toEqual(["painting", "desk"]);
+    expect(labelPieces("Buffet Table Corner")).toEqual(["buffet", "table"]);
+    expect(labelPieces("Spa / Buffet Area")).toEqual(["spa"]);
+    // Each word is let off before its own heads and no other's: RM-D35a's reading stands everywhere else.
+    for (const [label, word] of [
+      ["Spa Deck", "spa"],
+      ["Buffet Nook", "buffet"],
+      ["Painting Store", "painting"],
+      ["Spa Studio", "spa"],
+      ["Spa Area", "spa"],
+      ["Buffet Room", "buffet"],
+      ["Painting Suite", "painting"],
+      ["Spa Suite Lounge", "spa"],
+    ] as const) {
+      expect(labelPieces(label), label).toEqual([word]);
+      expect(of(labelled(label)), label).toHaveLength(1);
+    }
+    expect(labelPieces("Tennis Table Room")).toEqual(["table"]);
+    expect(labelPieces("Table Room")).toEqual(["table"]);
+    expect(labelPieces("Desk Studio")).toEqual(["desk"]);
+    expect(labelPieces("Picture Room")).toEqual(["picture"]);
+    // The catalogue's explanation names the same words.
+    const { cause } = ERROR_CATALOG[CODE]!;
+    for (const said of ["Painting Studio", "Painting Room", "Spa Suite", "Buffet Area"]) {
+      expect(cause).toContain(`"${said}"`);
+      expect(labelPieces(said), said).toEqual([]);
+    }
+    for (const said of ["Painting Corner", "Spa Deck", "Buffet Nook"]) {
+      expect(cause).toContain(`"${said}"`);
+      expect(labelPieces(said), said).toHaveLength(1);
+    }
+    expect(cause).toContain("`table tennis` is a game");
+  });
+
   it("never reads a piece the label negates (RM-D35a)", () => {
     for (const label of [
       "Bedroom (no TV)",
