@@ -282,15 +282,20 @@ suite("RM1.2f: what the hint quotes is pasteable", () => {
     compile(src)
       .diagnostics.filter((d) => d.severity === "error")
       .map((d) => d.message);
+  /** The codes a pasted hint raises that the plan did not. */
+  const fresh = (src: string, fixed: string): (string | undefined)[] => {
+    const codes = (t: string) => [...compile(t).diagnostics, ...lint(t)].map((d) => d.code);
+    return codes(fixed).filter((c) => !codes(src).includes(c));
+  };
   type Rect = readonly [x: number, y: number, w: number, h: number];
-  const block = (pieces: readonly Rect[], height: number): string => `plan "B" {
+  const block = (pieces: readonly Rect[], height: number, risers: readonly number[] = []): string => `plan "B" {
   units mm
   height ${height}
   wall id=shell exterior thickness 200 { (0,0) (9000,0) (9000,9000) (0,9000) close }
   room id=hall at (0,0) size 9000x9000 label "Hall" uses hall
   door at (8000,9000) width 900 wall shell
   stair id=s dir up width 1000 {
-${pieces.map(([x, y, w, h], i) => `    ${i % 2 === 0 ? "flight" : "landing"} at (${x},${y}) size ${w}x${h}`).join("\n")}
+${pieces.map(([x, y, w, h], i) => `    ${i % 2 === 0 ? "flight" : "landing"} at (${x},${y}) size ${w}x${h}${i % 2 === 0 && risers[i / 2] ? ` risers ${risers[i / 2]}` : ""}`).join("\n")}
   }
 }`;
   /** Four flights turning three times round a well: north, east, south, then west toward the first. */
@@ -312,9 +317,9 @@ ${pieces.map(([x, y, w, h], i) => `    ${i % 2 === 0 ? "flight" : "landing"} at 
   it("a flight is not lengthened onto another piece: another one takes the tread, however the stair stands", () => {
     // Pieces 1 and 7: before, each of these hints pasted was `E_STAIR_PIECES`.
     for (const [a, b, c, d, height, code] of [
-      [820, 490, 920, 490, 3440, "W_STAIR_TOO_STEEP"],
-      [900, 510, 690, 510, 3570, "W_STAIR_TOO_STEEP"],
-      [1030, 470, 680, 470, 3170, CODE],
+      [1000, 520, 530, 520, 3240, "W_STAIR_TOO_STEEP"],
+      [1170, 650, 850, 650, 3750, "W_STAIR_TOO_STEEP"],
+      [1420, 660, 790, 600, 3690, CODE],
     ] as const)
       for (const stand of [round(a, b, c, d), mirrored(round(a, b, c, d)), turned(round(a, b, c, d))]) {
         const src = block(stand, height);
@@ -328,15 +333,48 @@ ${pieces.map(([x, y, w, h], i) => `    ${i % 2 === 0 ? "flight" : "landing"} at 
         const fixed = pasteHint(src, ds[0]!.hints![0]!);
         expect(refused(fixed), at).toEqual([]);
         expect(stairWarnings(fixed), at).toEqual([]);
+        expect(fresh(src, fixed), at).toEqual([]);
       }
   });
 
-  it("where no flight has the room, the hint quotes no statement", () => {
-    const src = block(round(510, 520, 470, 430), 3100);
-    expect(refused(src)).toEqual([]);
-    const [d] = stairWarnings(src);
-    expect(d!.hints![0]).toMatch(/^Lengthen the flights of `s` to at least \d+ mm between them/);
-    expect(d!.hints!.join(" ")).not.toContain("Redraw");
+  it("nor one that writes its `risers`: the fourth flight keeps its length, and the paste is clean", () => {
+    // Before, the first of these quoted a fourth flight grown onto the first (`E_STAIR_PIECES`).
+    for (const [[a, b, c, d], height, risers] of [
+      [[610, 590, 350, 590], 3580, [3, 4, 4, 3]],
+      [[1360, 330, 910, 330], 3640, [3, 2, 4, 2]],
+    ] as const) {
+      const src = block(round(a, b, c, d), height, risers);
+      expect(refused(src)).toEqual([]);
+      const [w] = stairWarnings(src);
+      expect(w!.hints![0]).toMatch(/^Redraw flight 1 of `s`/);
+      expect(w!.hints![0]).not.toContain("flight 4 of `s` from");
+      const fixed = pasteHint(src, w!.hints![0]!);
+      expect(refused(fixed)).toEqual([]);
+      expect(stairWarnings(fixed)).toEqual([]);
+      expect(fresh(src, fixed)).toEqual([]);
+    }
+  });
+
+  it("a flight is not lengthened into the landing its own stair is stepped off onto: no statement is quoted", () => {
+    // The fourth flight is the only one free to grow far enough, and it would end 200 mm past the first one's
+    // foot, across it: `W_STAIR_NO_LANDING`.
+    for (const stand of [
+      round(700, 490, 900, 490),
+      mirrored(round(700, 490, 900, 490)),
+      turned(round(700, 490, 900, 490)),
+    ]) {
+      const src = block(stand, 3740);
+      expect(refused(src)).toEqual([]);
+      expect(lint(src).map((d) => d.code)).not.toContain("W_STAIR_NO_LANDING");
+      const [d] = stairWarnings(src);
+      expect(d!.hints![0]).toMatch(/^Lengthen the flights of `s` to at least \d+ mm between them/);
+      expect(d!.hints!.join(" ")).not.toContain("Redraw");
+    }
+    // The premise: the fourth flight as the hint quoted it before, at 1260 mm, takes the foot's landing.
+    const taken = round(700, 490, 900, 1260);
+    expect(taken[6]).toEqual([3230, 4900, 1260, 1000]);
+    expect(refused(block(taken, 3740))).toEqual([]);
+    expect(lint(block(taken, 3740)).map((d) => d.code)).toContain("W_STAIR_NO_LANDING");
   });
 
   it("a flight that only comes to touch another piece still grows", () => {
@@ -372,6 +410,20 @@ ${pieces.map(([x, y, w, h], i) => `    ${i % 2 === 0 ? "flight" : "landing"} at 
     expect(refused(fixed)).toEqual([]);
     expect(stairWarnings(fixed)).toEqual([]);
 
+    // What a subtraction leaves in the last digits is not quoted: 10.2 less 20.4 is -10.2, and 0.4 less 0.4 is 0.
+    const noisy = plan(`stair id=s dir up width 1000 {
+    flight at (1249.8,1000.4) size 1000x1400.3
+    landing at (1249.8,0.4) size 1000x1000
+    flight at (10.2,0.4) size 1239.6x1000
+  }`);
+    expect(of(noisy)[0]!.hints![0]).toContain("to `flight at (-10.2,0.4) size 1260x1000`");
+    const zero = plan(`stair id=s dir up width 1000 {
+    flight at (1260.3,1000) size 1000x1400
+    landing at (1260.3,0) size 1000x1000
+    flight at (20.1+0.2,0) size 1240x1000
+  }`);
+    expect(of(zero)[0]!.hints![0]).toContain("to `flight at (0.3,0) size 1260x1000`");
+
     // The statement is an expression, so it is replaced whole; the landing it meets stays one.
     const [first, last] = ["flight at (1500+r,1100+r) size 1000x1400", "flight at (250+r,100+r) size 1250x1000"];
     const computed = plan(`stair id=s dir up width 1000 {
@@ -389,9 +441,12 @@ ${pieces.map(([x, y, w, h], i) => `    ${i % 2 === 0 ? "flight" : "landing"} at 
   it("the catalogue says what a placed stair's hint gives, and counts a winder landing's risers one way", () => {
     const { cause, fix } = ERROR_CATALOG[CODE]!;
     expect(fix).toContain(
-      "A stair inside a `place` is written in its component's own frame, so the hint gives each flight's run before and after instead",
+      "A stair inside a `place` is written in its component's own frame, so the hint gives each flight's run (and its `risers`, where written) before and after: change them in the component, away from the landing, moving the flight's `at` where it grows up or left",
     );
-    expect(fix).toContain("No flight is lengthened onto another piece of its stair");
+    expect(fix).toContain(
+      "No flight is lengthened onto another piece of its stair, or into the landing at its foot or head",
+    );
+    expect(fix).toContain("where none has the room the hint quotes no statement");
     // `winders n` between two flights adds n − 1 (M1 above counts them), never "n steps, one riser each".
     expect(cause).toContain(
       "so the landing adds n − 1 risers, and one more, onto the floor above, where the stair ends on it",

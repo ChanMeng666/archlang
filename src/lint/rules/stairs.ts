@@ -90,7 +90,7 @@ import { openingName, wallPhrase, withStorey } from "../element-phrases.js";
 import { deficitMm, mm } from "../measure.js";
 import { surfaceNames } from "./outdoor.js";
 import { cite } from "../rule-ref.js";
-import { fmt0, fmt2, fmtWritten, MODEL_RANGE_MM } from "../../num-format.js";
+import { fmt0, fmt2, fmt3, fmtWritten, MODEL_RANGE_MM } from "../../num-format.js";
 import {
   beyond,
   climbLength,
@@ -98,10 +98,12 @@ import {
   drawnTreads,
   flightsShort,
   type Landing,
+  landingDepth,
   landingGoings,
   landingRisers,
   MAX_RISER_TRIES,
   minimumRun,
+  ownLandingClear,
   pastEdge,
   rectOf,
   runLength,
@@ -961,7 +963,8 @@ function withFlights(v: RStair, pieces: readonly PieceAt[], written: ReadonlyArr
  * `W_STAIR_TOO_STEEP` passes it too: one tread at a time, each to the free flight
  * ({@link freeEdge}) whose next tread costs the least run, the first on a tie, every flight
  * lengthened away from its landing, and none onto another piece of its own stair, which would refuse the
- * redrawn stair (`E_STAIR_PIECES`): the next tread then goes to another flight. `null` when no flight can grow, when more passes are asked than
+ * redrawn stair (`E_STAIR_PIECES`), nor into the `landing` mm of floor its own stair is stepped off onto at its
+ * foot and head (`W_STAIR_NO_LANDING`): the next tread then goes to another flight. `null` when no flight can grow, when more passes are asked than
  * {@link MAX_RISER_TRIES} allows (a caller's ruleset with next to no riser), or when a length would
  * leave the modelling range: the hint then names no length.
  *
@@ -973,6 +976,7 @@ export function redrawFor(
   v: RStair,
   risers: number,
   grid: number,
+  landing: number,
   steep?: { rise: number; rules: StairLimits },
 ): { redrawn: Redrawn[]; treads: number; risers: number } | null {
   const flights = flightsOf(v);
@@ -991,18 +995,27 @@ export function redrawFor(
       ? runForTreads(t, grid)
       : Math.max(runs[i]!, grid > 0 ? Math.ceil((t * least - VERTEX_EPS) / grid) * grid : t * least);
   const landings: readonly PieceAt[] = isBlockStair(v) ? v.landings : [];
-  /** Flight `i` drawn `to` mm long. */
-  const at = (i: number, to: number): PieceAt =>
-    grown(from[i]!, runAxis(flights[i]!), edges[i]!, to - flightRun(flights[i]!));
-  /** Would flight `i`, `to` mm long, stand on another piece of its stair? */
-  const collides = (i: number, to: number): boolean => {
+  /** Flight `i` drawn `to` mm long, grown at its `end`. */
+  const at = (i: number, to: number, end: Side): PieceAt =>
+    grown(from[i]!, runAxis(flights[i]!), end, to - flightRun(flights[i]!));
+  const clear = ownLandingClear(v, landing);
+  /** Would flight `i`, grown at its `end` to `to` mm, stand on another piece of its stair, or cut short the floor
+   *  the stair is stepped off onto at its foot or head? One already cut short may stay so, no shorter. */
+  const collides = (i: number, to: number, end: Side): boolean => {
     if (to === runs[i]) return false;
-    const r = verticalRect(at(i, to));
+    const next = at(i, to, end);
+    const r = verticalRect(next);
     const on = (p: PieceAt): boolean => overlapsArea(r, verticalRect(p));
-    return landings.some(on) || pieces.some((p, j) => j !== i && on(p));
+    if (landings.some(on) || pieces.some((p, j) => j !== i && on(p))) return true;
+    const drawn = withFlights(
+      v,
+      pieces.map((p, j) => (j === i ? next : p)),
+      written,
+    );
+    return ownLandingClear(drawn, landing).some((d, k) => d + VERTEX_EPS < clear[k]!);
   };
   const set = (i: number, to: number, t: number): void => {
-    if (to !== runs[i]) pieces[i] = at(i, to);
+    if (to !== runs[i]) pieces[i] = at(i, to, edges[i]!);
     runs[i] = to;
     if (written[i] === undefined) treads[i] = treadCount(to);
     else [treads[i], written[i]] = [t, t + 1];
@@ -1011,7 +1024,8 @@ export function redrawFor(
     if (written[i] === undefined || run + VERTEX_EPS >= treads[i]! * least) continue;
     const t = Math.max(1, Math.floor((run + VERTEX_EPS) / least));
     const to = runFor(i, t);
-    if (to !== run && (edges[i] === null || collides(i, to))) return null;
+    const end = edges[i] ?? null;
+    if (to !== run && (end === null || collides(i, to, end))) return null;
     set(i, to, t);
   }
   const done = (): boolean =>
@@ -1020,9 +1034,12 @@ export function redrawFor(
     if (k >= MAX_RISER_TRIES) return null;
     let best = -1;
     const cost = (i: number): number => runFor(i, treads[i]! + 1) - runs[i]!;
-    const takes = (i: number): boolean => (edges[i] !== null || cost(i) === 0) && (written[i] ?? 0) < MAX_FLIGHT_RISERS;
+    const fits = (i: number): boolean => {
+      const end = edges[i] ?? null;
+      return end === null ? cost(i) === 0 : !collides(i, runFor(i, treads[i]! + 1), end);
+    };
     for (let i = 0; i < runs.length; i++)
-      if (takes(i) && (best < 0 || cost(i) < cost(best)) && !collides(i, runFor(i, treads[i]! + 1))) best = i;
+      if ((written[i] ?? 0) < MAX_FLIGHT_RISERS && (best < 0 || cost(i) < cost(best)) && fits(i)) best = i;
     if (best < 0) return null;
     const to = runFor(best, treads[best]! + 1);
     if (!(to <= MODEL_RANGE_MM)) return null;
@@ -1046,8 +1063,12 @@ export function redrawFor(
 
 /** A number of a statement the hint quotes to be pasted: the resolved value itself, never rounded as
  *  {@link mm} rounds a measure, so `size 2900.5x900` is quoted as it is written and a redrawn flight
- *  still ends where its landing begins. */
-const pasted = (n: number): string => fmtWritten(n);
+ *  still ends where its landing begins. Only what float arithmetic leaves is dropped: `10.2 - 20.4` is
+ *  quoted -10.2, and a 0 come to by a sum, 0. */
+const pasted = (n: number): string => {
+  const s = fmt3(n);
+  return Math.abs(Number(s) - n) < VERTEX_EPS / 100 ? s : fmtWritten(n);
+};
 
 const sizeText = (p: PieceAt): string => `size ${pasted(p.size.w)}x${pasted(p.size.h)}`;
 
@@ -1112,12 +1133,18 @@ const countSource = (v: RStair): string => {
 export function steepRedraw(v: RStair, ctx: LintContext, rise: number): string | null {
   const max = ctx.rules.stairDrawnMaxRiseMm;
   if (writesRisers(v)) {
-    const plan = redrawFor(v, risersOwed(rise, ctx.rules), ctx.ir.grid, { rise, rules: ctx.rules });
+    const plan = redrawFor(v, risersOwed(rise, ctx.rules), ctx.ir.grid, landingDepth(v.width, ctx), {
+      rise,
+      rules: ctx.rules,
+    });
     if (plan === null || plan.redrawn.length === 0) return null;
     return `${redrawText(v, plan.redrawn)} ${redrawnOn(v, ctx)}, so it climbs on ${plan.risers} risers of ${limitMm(rise / plan.risers)}`;
   }
   if (max === null || !(max > 0) || !drawsTooFewRisers(v, rise, max)) return null;
-  const plan = redrawFor(v, fewestRisers(rise, max), ctx.ir.grid, { rise, rules: ctx.rules });
+  const plan = redrawFor(v, fewestRisers(rise, max), ctx.ir.grid, landingDepth(v.width, ctx), {
+    rise,
+    rules: ctx.rules,
+  });
   if (plan === null || plan.redrawn.length === 0) return null;
   return `${redrawText(v, plan.redrawn)} on every storey it is drawn on, so it draws ${plan.treads} treads and climbs on ${plan.risers} risers of ${limitMm(rise / plan.risers)}: long enough for the going limit and for the riser the drawing implies (${NOMINAL_GOING}; the ruleset's \`stairDrawnMaxRiseMm\` is ${limitMm(max)})`;
 }
@@ -1223,7 +1250,13 @@ export const stairRiserTooHigh: LintRule = {
         ? `draws ${treads.join(" + ")} treads on its flights' ${mm(run)} mm run, so it climbs the ${mm(rise)} mm storey on ${risers} risers (${counted})`
         : `draws ${drawn} treads on its ${mm(run)} mm run, so it climbs the ${mm(rise)} mm storey on ${risers} risers (${counted})`;
       const why = `${countSource(v)}, and at ${limitMm(max)} a riser the storey takes ${need} risers`;
-      const plan = redrawFor(v, need, ctx.ir.grid, writesRisers(v) ? { rise, rules: ctx.rules } : undefined);
+      const plan = redrawFor(
+        v,
+        need,
+        ctx.ir.grid,
+        landingDepth(v.width, ctx),
+        writesRisers(v) ? { rise, rules: ctx.rules } : undefined,
+      );
       const fix =
         plan === null || plan.redrawn.length === 0
           ? writesRisers(v)

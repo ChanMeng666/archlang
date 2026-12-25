@@ -21,8 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `W_STAIR_RISER_TOO_HIGH` and `W_STAIR_TOO_STEEP` no longer quote a redrawing that puts one flight of a turning stair on another piece of it, which was refused with `E_STAIR_PIECES` when pasted (card RM1.2f). Another flight takes the treads, or the hint quotes no statement. The statements are quoted unrounded, so a stair written `size 900.5x2900.25` is named as written. The explanation of `W_STAIR_RISER_TOO_HIGH` says what the hint gives for a stair inside a `place`, and counts the risers of a winder landing one way.
-- `W_LABEL_PIECE_MISSING` no longer asks a "Painting Studio" for a painting, a "Spa Suite" for a spa, a "Buffet Area" for a buffet or a "Table Tennis Room" for a table (card RM1.2i). "Study with Painting", "Room with Spa", "Lounge (Buffet)" and "Table Tennis Table Room" still name the piece.
+- `W_STAIR_RISER_TOO_HIGH` and `W_STAIR_TOO_STEEP` no longer quote a redrawing that puts one flight of a turning stair on another piece of it, which was refused with `E_STAIR_PIECES` when pasted, or in the way of its own foot or head, which raised `W_STAIR_NO_LANDING` (card RM1.2f). Another flight takes the treads, or the hint quotes no statement. The statements are quoted unrounded, so a stair written `size 900.5x2900.25` is named as written. The explanation of `W_STAIR_RISER_TOO_HIGH` says what the hint gives for a stair inside a `place`, and counts the risers of a winder landing one way.
+- `W_LABEL_PIECE_MISSING` no longer asks a "Painting Studio" for a painting, a "Spa Suite" for a spa, a "Buffet Area" for a buffet or a "Table Tennis Room" for a table (card RM1.2i). Each word is let off only before those heads (and "Painting Room"): "Spa Deck", "Buffet Nook" and "Table Tennis Table Room" still name the piece.
 - `docs/analysis.md` lists the tiers of `next` in the order they rank: the north hint, then `taste`, then `W_GRID_SNAPPED` (card RM1.2e).
 
 ## [1.77.0] - 2026-12-25
