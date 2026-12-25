@@ -39,6 +39,7 @@ export const reachability: LintRule = {
   name: "reachability",
   family: "reachability",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_BATH_VIA_BEDROOM", "W_ROOM_UNREACHABLE"],
   check(ctx: LintContext): Diagnostic[] {

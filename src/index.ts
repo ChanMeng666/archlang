@@ -513,8 +513,8 @@ export { LINT_CODE_LAYERS } from "./lint.js";
 export type { LintLayer } from "./lint.js";
 // The authoring stages (PS7.1): brief → rooms → walls → openings → fixtures → drafting; each
 // finding's stage, and `validate --stage`'s view (`atStage`). Pure; `lint()` never reads them.
-export { LINT_CODE_STAGES } from "./lint.js";
-export type { LintStage } from "./lint.js";
+export { LINT_CATEGORIES, LINT_CATEGORY_MEANINGS, LINT_CODE_CATEGORIES, LINT_CODE_STAGES } from "./lint.js";
+export type { LintCategory, LintStage } from "./lint.js";
 export {
   AUTHORING_STAGES,
   atStage,

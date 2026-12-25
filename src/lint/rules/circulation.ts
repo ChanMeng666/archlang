@@ -17,6 +17,7 @@ export const roomNoClearPath: LintRule = {
   name: "room-no-clear-path",
   family: "circulation",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_ROOM_NO_CLEAR_PATH"],
   check(ctx: LintContext): Diagnostic[] {

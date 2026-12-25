@@ -1392,6 +1392,10 @@ export const openingHeadSlope: LintRule = {
   name: "opening-head-slope",
   family: "openings",
   layer: "validity",
+  category: {
+    W_OPENING_ABOVE_LINING: "suspicious",
+    W_OPENING_ABOVE_ROOF: "correctness",
+  },
   stage: "openings",
   codes: ["W_OPENING_ABOVE_LINING", "W_OPENING_ABOVE_ROOF"],
   check: (ctx: LintContext): Diagnostic[] => openingHeadMetered(ctx, 0),

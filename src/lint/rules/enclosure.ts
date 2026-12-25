@@ -588,6 +588,7 @@ export const boundaryNoWall: LintRule = {
   name: "boundary-no-wall",
   family: "enclosure",
   layer: "validity",
+  category: "suspicious",
   stage: "walls",
   codes: ["W_BOUNDARY_NO_WALL"],
   check(ctx: LintContext): Diagnostic[] {
@@ -1054,6 +1055,7 @@ export const floorUnassigned: LintRule = {
   name: "floor-unassigned",
   family: "enclosure",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_FLOOR_UNASSIGNED"],
   check(ctx: LintContext): Diagnostic[] {
@@ -1242,6 +1244,7 @@ export const roomOutsideShell: LintRule = {
   name: "room-outside-shell",
   family: "enclosure",
   layer: "validity",
+  category: "suspicious",
   stage: "walls",
   codes: ["W_ROOM_OUTSIDE_SHELL"],
   check(ctx: LintContext): Diagnostic[] {
@@ -1321,6 +1324,7 @@ export const wallOutsideShell: LintRule = {
   name: "wall-outside-shell",
   family: "enclosure",
   layer: "validity",
+  category: "suspicious",
   stage: "walls",
   codes: ["W_WALL_OUTSIDE_SHELL"],
   check(ctx) {
@@ -1658,6 +1662,7 @@ export const wallEndShort: LintRule = {
   name: "wall-end-short",
   family: "enclosure",
   layer: "validity",
+  category: "suspicious",
   stage: "walls",
   codes: ["W_WALL_END_SHORT"],
   check(ctx: LintContext): Diagnostic[] {
@@ -1842,6 +1847,7 @@ export const exteriorRingOpen: LintRule = {
   name: "exterior-ring-open",
   family: "enclosure",
   layer: "validity",
+  category: "suspicious",
   stage: "walls",
   codes: ["W_EXTERIOR_RING_OPEN"],
   check(ctx: LintContext): Diagnostic[] {

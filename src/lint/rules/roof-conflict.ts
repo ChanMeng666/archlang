@@ -234,6 +234,7 @@ export const roofConflict: LintRule = {
   name: "roof-conflict",
   family: "enclosure",
   layer: "validity",
+  category: "correctness",
   stage: "walls",
   codes: ["W_ROOF_CONFLICT"],
   check(ctx) {

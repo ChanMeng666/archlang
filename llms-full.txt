@@ -835,7 +835,7 @@ whose input shows `-` also reads stdin. This CLI is the primary agent interface;
 **`archlang explain`** — look up an error code (cause / fix / example / fixed)
   - input: <CODE> → output: catalog entry
   - flags: `--json` structured result on stdout, messages on stderr
-  - example: `archlang explain E_ROOM_SIZE --json` — the catalog entry for a diagnostic code: cause, fix, example and the example fixed
+  - example: `archlang explain E_ROOM_SIZE --json` — the catalog entry for a diagnostic code: cause, fix, example and the example fixed; a lint warning also gets `category` (correctness, suspicious, style or pedantic)
 
 ---
 

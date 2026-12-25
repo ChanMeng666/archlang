@@ -46,6 +46,15 @@ The hosted server (https://mcp.archlang.uk/mcp) adds:
 - `maybe-incorrect`, applied only with `unsafe:true` (`archlang fix --unsafe`): `E_LAYOUT_REF`, `E_OPENING_DATUM` (a parallel datum edge is swapped for an edge that meets the run at an end), `E_OPENING_HOST_AMBIGUOUS`, `E_OPENING_NIB`, `E_OPENING_NO_SHARED_WALL` (a door moves between the two rooms or a window to the room's one exterior edge), `E_PARSE` (the position expected one word or the word is one the language or the plan knows or another candidate is within the limit or the word is a closed-list word glued to the number after it), `W_DIM_TEXT_MISMATCH`, `W_DOORWAY_BLOCKED`, `W_DOOR_OFF_WALL` (the statement draws one opening at a literal point and two or more walls tie for nearest), `W_FOOTPRINT_TRANSPOSED`, `W_OPENING_OFF_WALL` (the statement draws one opening at a literal point and two or more walls tie for nearest), `W_SEAT_DRAWN_TWICE`, `W_UNKNOWN_FURNITURE`, `W_WHILE_DEPRECATED` (CLI; inside a component), `W_WINDOW_OFF_WALL` (the statement draws one opening at a literal point and two or more walls tie for nearest)
 - `has-placeholders`, never applied (the edit holds a `<…>` to fill in): `E_DOOR_WIDTH`, `E_OPENING_DATUM` (the position names no datum or there is no position), `E_OPENING_NO_SHARED_WALL` (a window on a room with two or more exterior edges), `E_OPENING_WIDTH`, `E_WINDOW_WIDTH`
 
+## Lint confidence categories
+
+Each `lint` warning code has one, declared by its rule; `explain` returns it as `category`. A diagnostic does not carry it.
+
+- `correctness` (10 codes): the plan contradicts itself or cannot be built as drawn; no judgement threshold is read
+- `suspicious` (62 codes): very likely a mistake, though a deliberate design can look like this
+- `style` (11 codes): a drafting or layout convention that sound plans also break
+- `pedantic` (8 codes): a strict or heuristic reading that is often not a defect
+
 ## Export formats
 
 - `svg`: no dependency

@@ -274,6 +274,7 @@ export const stairUnderRoof: LintRule = {
   name: "stair-under-roof",
   family: "stairs",
   layer: "validity",
+  category: "suspicious",
   stage: "rooms",
   codes: ["W_STAIR_PAST_ROOF", "W_STAIR_HEADROOM_LOW"],
   check: (ctx: LintContext): Diagnostic[] => {

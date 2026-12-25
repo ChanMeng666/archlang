@@ -112,6 +112,7 @@ export const wcSideClearance: LintRule = {
   name: "wc-side-clearance",
   family: "furniture",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_WC_SIDE_CLEARANCE"],
   check: meteredFixtureCheck("WC side clearances", (ctx, offer) => {
@@ -233,6 +234,7 @@ export const accessibleWcSideWall: LintRule = {
   name: "accessible-wc-side-wall",
   family: "furniture",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_ACCESSIBLE_WC_SIDE_WALL"],
   check(ctx: LintContext): Diagnostic[] {
@@ -354,6 +356,7 @@ export const furnitureOverWindow: LintRule = {
   name: "furniture-over-window",
   family: "furniture",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_FURNITURE_OVER_WINDOW"],
   check(ctx: LintContext): Diagnostic[] {
@@ -459,6 +462,7 @@ export const hobUnderWindow: LintRule = {
   name: "hob-under-window",
   family: "furniture",
   layer: "validity",
+  category: "style",
   stage: "fixtures",
   codes: ["W_HOB_UNDER_WINDOW"],
   check(ctx: LintContext): Diagnostic[] {
@@ -511,6 +515,7 @@ export const hobFridgeGap: LintRule = {
   name: "hob-fridge-gap",
   family: "furniture",
   layer: "validity",
+  category: "style",
   stage: "fixtures",
   codes: ["W_HOB_FRIDGE_GAP"],
   check(ctx: LintContext): Diagnostic[] {
@@ -575,6 +580,7 @@ export const hobNoLanding: LintRule = {
   name: "hob-no-landing",
   family: "furniture",
   layer: "validity",
+  category: "style",
   stage: "fixtures",
   codes: ["W_HOB_NO_LANDING"],
   // A quoted defining set that stands a hob with no worktop beside it raises this code: the set
