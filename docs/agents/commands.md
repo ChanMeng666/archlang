@@ -169,7 +169,7 @@ One train at a time across sessions. Never name an ordinary same-repo branch `tr
 1. Review the diff as soon as the PR opens, never after CI; post `reviewed <full sha>` on the PR.
    That comment means "approved to merge at this SHA", and the train reads it as a gate: its
    FIRST line is exactly `reviewed <full sha>` (further lines may follow; a second line names the reviewing model), posted by the owner or a
-   collaborator, and the newest such comment is the one in force. A review that asks for fixes is
+   collaborator, and the newest wins (`withdrawn <sha>`: `cloud.md`). A review that asks for fixes is
    worded otherwise, never `reviewed <sha>: …`.
    Just before merging (for a train, before `--land`, on every member and the train's PR), read every
    comment again, whoever reviews: a must-fix finding that is neither fixed nor answered by its
@@ -193,17 +193,17 @@ One train at a time across sessions. Never name an ordinary same-repo branch `tr
      the new train head needs its own unless `law 3:` says not.
 3. **A PR dropped from a train** (if it conflicted with an earlier member, first let that member land),
    or one landing alone while BEHIND: dispatch `.github/workflows/sync.yml` with the PR number (its header
-   has the call). It pushes only a fully resolved merge and lists hand conflicts in the log and on the PR.
+   has the call). It pushes only a fully resolved merge and lists hand conflicts in the log and the PR.
    For conflicts or a local sync, run `npm run sync:main -- --push` in the PR's worktree. Never use
    `gh pr update-branch` as it stales generated artifacts. Root and package changelogs require additions
    under `[Unreleased]`. Only for deliberate history edits labelled `changelog-exempt`, start with
    `npm run sync:main -- --push --changelog-exempt`. On exit 2, resolve and stage the files, then run
    `npm run sync:main -- --continue`. Wait for CI on the new head,
    red-team the merged head with the focus block it printed (step 4); post `reviewed <new full sha>`
-   (if `law 3:` says no review, the coordinator instead confirms `reviewed <pre-sync head>` is the
-   newest approval and posts the printed re-pin); board the next train, or merge with
+   (if `law 3:` says no review, the coordinator checks `reviewed <pre-sync head>` is the newest
+   approval, no `withdrawn` is newer, then posts the printed re-pin); board the next train, or merge with
    `--match-head-commit <new full sha>` once the required checks pass.
-   A later push voids the pin. Several PRs BEHIND at once board a train, never one sync each.
+   A later push voids the pin. Several PRs BEHIND board a train, not one sync each.
    Before waiting on checks, check `mergeable` (`gotchas.md` § PRs & CI: a conflicting PR runs no CI).
 4. A PR that merged `main` after its review is red-teamed again on the merged head, and so is a train
    head, unless law 3 exempts it: a clean merge with no shared file can still break it. The brief

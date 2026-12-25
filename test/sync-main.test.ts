@@ -627,6 +627,37 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
     expect(res.json().focus.overlap).toEqual(["src/shared.txt"]);
   });
 
+  it("import-linked lists a module one side deleted or renamed that the other still imports", () => {
+    const text = (r: ReturnType<typeof setup>) => {
+      const res = r.run(["--no-gen"]);
+      expect(res.code, res.err.join("\n")).toBe(0);
+      const at = res.out.findIndex((l) => l.startsWith("  import-linked"));
+      return res.out.slice(
+        at + 1,
+        res.out.findIndex((l) => l.startsWith("  export declarations")),
+      );
+    };
+    const edit = { "src/pr.ts": 'import { old } from "./dep.js";\nexport const pr = old();\n' };
+    // main renamed the module a PR file imports.
+    const a = setup(BASE);
+    a.commit(a.work, edit, "pr");
+    a.git(a.origin, "mv", "src/dep.ts", "src/dep2.ts");
+    a.git(a.origin, "commit", "-q", "-m", "main: rename");
+    expect(text(a)).toEqual(["    src/dep.ts [deleted] (imported by src/pr.ts)"]);
+    // The PR deleted the module a file main changed imports.
+    const b = setup(BASE);
+    b.git(b.work, "rm", "-q", "src/dep.ts", "src/pr.ts");
+    b.git(b.work, "commit", "-q", "-m", "pr: delete");
+    b.commit(b.origin, { "src/user.ts": 'import { old } from "./dep.js";\nexport const u = old;\n' }, "main");
+    expect(text(b)).toEqual(["    src/user.ts (imports src/dep.ts [deleted])"]);
+    // A replacement that answers the import is the module it names, not the deleted one.
+    const c = setup(BASE);
+    c.commit(c.work, edit, "pr");
+    c.git(c.origin, "rm", "-q", "src/dep.ts");
+    c.commit(c.origin, { "src/dep.mjs": "export const old = () => 2;\n" }, "main: replace");
+    expect(text(c)).toEqual(["    src/dep.mjs (imported by src/pr.ts)"]);
+  });
+
   it("stops on real conflicts, then --continue keeps --push, stages only artifacts, records the hand files", () => {
     const r = setup(BASE);
     r.commit(
@@ -899,7 +930,7 @@ describe("law 3 on a throwaway repository", { timeout: 60_000 }, () => {
       "  docs/plans/notes.md",
       `head: ${head}`,
       notNeeded(oldHead),
-      `re-pin (one comment, if \`reviewed ${oldHead}\` is the PR's newest approval):`,
+      `re-pin (one comment, if \`reviewed ${oldHead}\` is the PR's newest approval and no \`withdrawn\` is newer):`,
       `reviewed ${head}`,
       `re-pinned from reviewed ${oldHead}: the merge with main changed only low-tier paths`,
     ]);
