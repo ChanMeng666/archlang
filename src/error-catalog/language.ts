@@ -222,7 +222,7 @@ export const LANGUAGE_ENTRIES = defineEntries({
   ),
   W_SET_VALUE_WORD: w(
     "A key or a bare word in `set <kind>(…)` is not read and does nothing.",
-    "`set` reads two keys, `hinge` (`left`, `right`) and `swing` (`in`, `out`), on `door` only; any other key does nothing, whatever its value (`set furniture(rotate: 90)`, `set door(head: 2400)`). A bare word is text, never the value of a name, so a word the key does not read (`set door(swing: inward)`) does nothing either; a bare word is an error at 2.0.",
+    "`set` reads two keys, `hinge` (`left`, `right`) and `swing` (`in`, `out`), on `door` only; any other key does nothing, whatever its value (`set furniture(rotate: 90)`, `set door(head: 2400)`). A bare word is text, never the value of a name, so a word the key does not read does nothing either, bare or quoted (`set door(swing: inward)`), nor does a number (`hinge: 1`). A bare word is an error at 2.0. A plugin's own kind is judged on bare words only.",
     "Write the value on the element, or a word the key reads.",
     "let W = 900\nset door(width: W)   # warning: `set door` does not read `width`",
     "let W = 900\nwall id=w1 interior thickness 100 { (0,0) (4000,0) }\nset door(swing: out)   # fixed: a word the key reads\ndoor on w1 at 50% width W   # fixed: the value written on the element",

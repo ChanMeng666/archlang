@@ -387,7 +387,7 @@ suite("W_SET_VALUE_WORD (PS0.16)", () => {
     expect(found).toHaveLength(1);
     expect(src.slice(found[0]!.span!.start, found[0]!.span!.end)).toBe(key);
     expect(found[0]!.hints).toEqual([
-      "`set` reads only `set door(hinge: left|right)` and `set door(swing: in|out)`; write any other value on each element.",
+      "Built-in elements read only `set door(hinge: left|right)` and `set door(swing: in|out)`; write any other value on each element.",
     ]);
   });
 
@@ -435,11 +435,26 @@ suite("W_SET_VALUE_WORD (PS0.16)", () => {
     expect(d.hints![0]).toBe("Write `set door(hinge: left)`: words match exactly.");
   });
 
-  it("a plugin kind declares a key that takes no bare word with an empty list", () => {
+  it.each([
+    ['set door(swing: "inward")', '"inward"', "swing: inward"],
+    ["set door(hinge: 1)", "1", "hinge: 1"],
+    ['set door(hinge: "Left")', '"Left"', "hinge: Left"],
+  ])("warns at a literal the key does not read, quoted or a number: %s", (stmt, at, named) => {
+    const src = plan(`  ${stmt}`);
+    const found = compile(src, { noCache: true }).diagnostics.filter((d) => d.code === "W_SET_VALUE_WORD");
+    expect(found.map((d) => d.message)).toEqual([`\`set door\` does not read \`${named}\`, so it does nothing`]);
+    expect(src.slice(found[0]!.span!.start, found[0]!.span!.end)).toBe(at);
+  });
+
+  it("is quiet on a value worked out at expansion", () => {
+    expect(raised(plan('  let S = "out"\n  set door(swing: "{S}")'))).toEqual([]);
+  });
+
+  it("of a plugin kind that declares its words, judges only a bare word: it may read any key as a value", () => {
     const marker: ElementDef = {
       kind: "marker",
       keyword: "marker",
-      setWords: { size: [] },
+      setWords: { species: ["oak"] },
       parse: () => ({ kind: "marker", id: "", line: 1 }) as never,
       idPrefix: () => "marker",
       resolve: (_node, ctx) => ({ kind: "marker", id: ctx.id }) as never,
@@ -447,9 +462,9 @@ suite("W_SET_VALUE_WORD (PS0.16)", () => {
       render: () => [],
     };
     const at = (stmt: string): string[] => raised(plan(`  ${stmt}`), { plugins: [marker] });
-    expect(at("set marker(size: 300)")).toEqual([]);
-    expect(at("set marker(size: big)")).toEqual(["W_SET_VALUE_WORD"]);
-    expect(at("set marker(depth: 300)")).toEqual(["W_SET_VALUE_WORD"]);
+    for (const quiet of ["species: oak", "girth: 900", 'species: "elm"', "girth: 900 + 1"])
+      expect(at(`set marker(${quiet})`)).toEqual([]);
+    for (const loud of ["species: elm", "girth: wide"]) expect(at(`set marker(${loud})`)).toEqual(["W_SET_VALUE_WORD"]);
   });
 
   it("is quiet on a plugin kind that declares no setWords, whatever word it reads (RM1.4 review M1)", () => {

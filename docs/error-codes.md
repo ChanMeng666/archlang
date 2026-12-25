@@ -5858,7 +5858,7 @@ grid 50   # fixed: one grid
 
 *warning* — A key or a bare word in `set <kind>(…)` is not read and does nothing.
 
-**Cause.** `set` reads two keys, `hinge` (`left`, `right`) and `swing` (`in`, `out`), on `door` only; any other key does nothing, whatever its value (`set furniture(rotate: 90)`, `set door(head: 2400)`). A bare word is text, never the value of a name, so a word the key does not read (`set door(swing: inward)`) does nothing either; a bare word is an error at 2.0.
+**Cause.** `set` reads two keys, `hinge` (`left`, `right`) and `swing` (`in`, `out`), on `door` only; any other key does nothing, whatever its value (`set furniture(rotate: 90)`, `set door(head: 2400)`). A bare word is text, never the value of a name, so a word the key does not read does nothing either, bare or quoted (`set door(swing: inward)`), nor does a number (`hinge: 1`). A bare word is an error at 2.0. A plugin's own kind is judged on bare words only.
 
 **Fix.** Write the value on the element, or a word the key reads.
 

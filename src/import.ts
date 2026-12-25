@@ -19,7 +19,9 @@ import type { Registry } from "./registry.js";
 import type { World } from "./world.js";
 import { offsetToLineCol } from "./diagnostics.js";
 import { plainDigits } from "./num-format.js";
+import { literalOf } from "./expr.js";
 import { parse } from "./parser.js";
+import { setReads } from "./registry.js";
 import { pushAll } from "./many.js";
 
 /** Directory portion of a forward-slash path ("" for a bare filename). */
@@ -69,9 +71,13 @@ const bindingsByDef = new WeakMap<ComponentDef, ModuleBindings>();
 
 /** See {@link moduleBindings}. One object per module, shared by the components it declares. */
 export interface ModuleBindings {
+  /** The statements that bind a name or a default, in source order; empty when none does. */
   body: Statement[];
-  /** The body holds a `set` outside every block, so a component of the module cannot expand before it has run. */
-  sets: boolean;
+  /** What must run before a component of the module expands: nothing without a plan-level `set`
+   *  that does something, its `set`s alone when they write literals, else the whole `body`. */
+  sets: Statement[];
+  /** The components a body written in the module calls, by the name it calls them. */
+  comps: CompMap;
 }
 
 /**
@@ -92,30 +98,35 @@ export function moduleBindings(def: ComponentDef): ModuleBindings | undefined {
  * {@link moduleBindings} of one module body — the body the whole-file component is built
  * from, less every statement that draws or places: what is left is what binds a plan-level
  * name or a plan-level default, in source order. A `set` inside a `for`, `while` or `if`
- * ends with its block, as in the module itself. A `level` block is dropped as it is for
+ * ends with its block, as in the module itself; a key no element reads is left out, so its value
+ * is never evaluated. A `level` block is dropped as it is for
  * the whole-file component (its `let`s are the storey's, not the plan's).
  */
-function bindingsOf(body: Statement[]): Statement[] {
+function bindingsOf(body: Statement[], registry: Registry): Statement[] {
   const out: Statement[] = [];
   for (const s of body) {
     switch (s.kind) {
       case "let":
       case "assign":
-      case "set":
         out.push(s);
         break;
+      case "set": {
+        const over = s.over.filter((o) => setReads(registry, s.target, o.key));
+        if (over.length > 0) out.push({ ...s, over });
+        break;
+      }
       case "zone":
-        pushAll(out, bindingsOf(s.body));
+        pushAll(out, bindingsOf(s.body, registry));
         break;
       case "for":
       case "while": {
-        const inner = bindingsOf(s.body);
+        const inner = bindingsOf(s.body, registry);
         if (inner.length > 0) out.push({ ...s, body: inner });
         break;
       }
       case "if": {
-        const then = bindingsOf(s.then);
-        const els = s.else ? bindingsOf(s.else) : [];
+        const then = bindingsOf(s.then, registry);
+        const els = s.else ? bindingsOf(s.else, registry) : [];
         if (then.length > 0 || els.length > 0) out.push({ ...s, then, ...(els.length > 0 ? { else: els } : {}) });
         break;
       }
@@ -304,12 +315,16 @@ function loadModule(
   // its machine-applicable fix) from being applied to the wrong file — see
   // `Diagnostic.file` and `applyFixes`.
   const comps: CompMap = new Map();
-  const body = plan ? bindingsOf(plan.body) : [];
-  const bindings: ModuleBindings = { body, sets: body.some((s) => s.kind === "set") };
-  const binds = bindings.sets || body.some((s) => s.kind === "let");
+  const body = plan ? bindingsOf(plan.body, registry) : [];
+  const sets = body.filter((s) => s.kind === "set");
+  const bindings: ModuleBindings = {
+    body: sets.length > 0 || body.some((s) => s.kind === "let") ? body : [],
+    sets: sets.some((s) => s.over.some((o) => literalOf(o.value) === undefined)) ? body : sets,
+    comps,
+  };
   for (const [k, def] of plan?.components ?? []) {
     const linked: ComponentDef = { ...def, file: path };
-    if (binds) bindingsByDef.set(linked, bindings);
+    bindingsByDef.set(linked, bindings);
     comps.set(k, linked);
   }
   if (plan) {

@@ -1230,7 +1230,7 @@ function resolveBody(
       executedWhiles,
       roofCalls: new Set(),
       budget,
-      modules: { builtins: builtinScope, envs: new Map() },
+      modules: { builtins: builtinScope, registry, envs: new Map() },
       keeps: keepSink,
       keepPlace: extras.level !== undefined ? "storey" : "plan",
       errorValue,

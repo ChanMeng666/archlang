@@ -20,7 +20,8 @@ import type {
   Statement,
   StripNode,
 } from "../ast.js";
-import { moduleBindings, type ModuleBindings } from "../import.js";
+import { moduleBindings } from "../import.js";
+import { type Registry, setReads } from "../registry.js";
 import { beforeRoomsReader } from "../room-datums.js";
 import { clauseWordCallHint } from "../clause-order.js";
 import { roofClauseOf } from "../id-spans.js";
@@ -142,9 +143,9 @@ interface ExpandCtx {
   budget: ElementBudget;
   /** Imported modules' plan-level `let`s and `set`s, shared BY REFERENCE across one resolution. */
   modules: ModuleEnvs;
-  /** The plan-level `set` defaults in force and the file they were read for (absent: the
-   *  compiled source and its global scope). See {@link enterComponent}. */
-  plan?: PlanSets;
+  /** The imported file the statements were written in and the plan-level `set` defaults they start
+   *  from (absent: the compiled source and its global scope). See {@link enterComponent}. */
+  plan?: PlanSets | undefined;
   /** The keeps one resolution expands (ADR 0033), shared BY REFERENCE across every call. */
   keeps: KeepSink;
   /** Where a `keep` met here stands: a component body refuses it (`E_KEEP_PLACEMENT`). */
@@ -162,13 +163,20 @@ interface ExpandCtx {
  */
 interface ModuleEnvs {
   builtins: Scope;
-  envs: Map<ModuleBindings, { env: Env; sets: Scope["sets"] }>;
+  /** Which `set` keys and words an element reads ({@link setReads}). */
+  registry: Registry;
+  envs: Map<Statement[], { env: Env; sets: Scope["sets"] }>;
 }
 
-/** The scope a component of `file` reads its plan-level `set` defaults from. */
+/** One imported file being expanded. */
 interface PlanSets {
-  file?: string;
+  file: string | undefined;
+  /** The components a body written in the file calls, by name. */
+  comps: ReadonlyMap<string, ComponentDef>;
+  /** Where its components read their plan-level `set` defaults from. */
   scope: Scope;
+  /** The file that imports it, on this path (absent: the compiled source). */
+  up: PlanSets | undefined;
 }
 
 /**
@@ -187,18 +195,13 @@ interface PlanSets {
  * through the same `expandScope` that runs them when the module is compiled or imported
  * whole: so each step is charged before its work, and a `let` that fails reports the same
  * catalogued diagnostic it does in the module, with the module's `file` and a span in it.
- * A module nobody looks into costs nothing and reports nothing, unless it writes a plan-level
- * `set`: then the first component entered runs it ({@link enterComponent}), since the `set`
- * defaults it leaves are returned beside the names.
+ * A module nobody looks into costs nothing and reports nothing. The `set` defaults the statements
+ * leave are returned beside the names: {@link enterComponent} runs a module's `set`s through here
+ * too, on their own when they write literals (`ModuleBindings.sets`).
  */
-function moduleFallback(
-  bindings: ModuleBindings,
-  file: string | undefined,
-  diagnostics: Diagnostic[],
-  ectx: ExpandCtx,
-) {
+function moduleFallback(body: Statement[], file: string | undefined, diagnostics: Diagnostic[], ectx: ExpandCtx) {
   const { modules } = ectx;
-  let env = modules.envs.get(bindings);
+  let env = modules.envs.get(body);
   if (env === undefined) {
     // The statement that needed the module stays the site a step-budget crossing is
     // reported at once the module has run (a crossing INSIDE it names the module's `let`).
@@ -210,7 +213,7 @@ function moduleFallback(
     // So a datum in a module `let` always refuses (ADR 0028 §2), never reads a table.
     withDatumReader(beforeRoomsReader("expand"), () =>
       expandScope(
-        bindings.body,
+        body,
         scope,
         scope,
         new Map(),
@@ -229,7 +232,7 @@ function moduleFallback(
       ),
     );
     env = { env: scope.flatten(), sets: scope.sets };
-    modules.envs.set(bindings, env);
+    modules.envs.set(body, env);
     if (site) stepSite(site.span, site.file, site.frame);
   }
   return env;
@@ -239,16 +242,17 @@ function moduleFallback(
  * The scope one instance of `comp` expands in, and the state its body expands under. Names: the
  * plan's globals and the parameters, then the module's own `let`s ({@link moduleFallback}).
  *
- * `set` defaults (RM9.555): a component starts from those of the file it is written in. Entering
- * a component of another file lays that module's top-level `set`s, as they stand at the end of
- * the module, over the ones in force where it is called; so the module's win key by key and a
- * key it does not write still comes from the importing plan. A whole-file component
- * (`import … as`) runs its own `set`s in order, and a component of that file it calls reads
- * them as they stand at the call, as when the file is compiled alone.
+ * `set` defaults (RM9.555): a component starts from those of the file it is WRITTEN in, over those
+ * of the file that imports it, up to the compiled source's. Which file that is on this path is the
+ * nearest open one whose own components hold it under the name called: a component of the compiled
+ * source, or of a second module the caller's file never imported, takes nothing from the caller.
+ * An imported module's `set`s are read as they stand at its end. A whole-file component
+ * (`import … as`) runs its own in order, and a component of that file it calls reads them as they
+ * stand at the call, as when the file is compiled alone.
  */
 function enterComponent(
   comp: ComponentDef,
-  args: readonly Expr[],
+  call: InstanceNode | PlaceNode,
   evalIn: (e: Expr) => Value,
   global: Scope,
   diagnostics: Diagnostic[],
@@ -258,23 +262,26 @@ function enterComponent(
   const scope = new Scope(global);
   // The arguments are evaluated in the caller's scope; a missing one is the error value (E_ARGCOUNT).
   comp.params.forEach((p, i) => {
-    scope.vars.set(p, args[i] !== undefined ? evalIn(args[i]) : POISON);
+    const arg = call.args[i];
+    scope.vars.set(p, arg !== undefined ? evalIn(arg) : POISON);
   });
-  const bindings = moduleBindings(comp);
-  let from = ectx.plan?.scope ?? global;
-  if (bindings) {
-    const module = () => moduleFallback(bindings, file, diagnostics, ectx);
-    scope.fallback = (name) => module().env.get(name);
-    if (bindings.sets && file !== ectx.plan?.file) {
-      from = new Scope(from);
-      from.sets = module().sets;
+  let plan = ectx.plan;
+  while (plan && plan.comps.get(call.name) !== comp) plan = plan.up;
+  let from = plan?.scope ?? global;
+  const module = moduleBindings(comp);
+  if (module) {
+    const run = (body: Statement[]) => moduleFallback(body, file, diagnostics, ectx);
+    if (module.body.length > 0) scope.fallback = (name) => run(module.body).env.get(name);
+    if (plan?.file !== file) {
+      if (module.sets.length > 0) {
+        from = new Scope(from);
+        from.sets = run(module.sets).sets;
+      }
+      plan = { file, comps: module.comps, scope: from, up: plan };
     }
-  }
+  } else if (comp.scope) plan = { file, comps: comp.scope, scope, up: plan };
   if (from !== global) scope.setParent = from;
-  return {
-    scope,
-    ctx: { ...ectx, file, plan: { file, scope: comp.wholeFile ? scope : from }, keepPlace: "component" },
-  };
+  return { scope, ctx: { ...ectx, file, plan, keepPlace: "component" } };
 }
 
 /** Elements counted so far in one resolution, and whether the cap was hit (sticky: once
@@ -382,8 +389,9 @@ export class Scope {
     return m;
   }
 
-  /** Merge `set` overrides for `kind` down the scope chain (child wins). */
-  effectiveSet(kind: ElementKind): ReadonlyMap<string, Value> | undefined {
+  /** Merge `set` overrides for `kind` down the scope chain (child wins). Past an imported component's
+   *  own scope a value no element reads is passed over, so it cannot hide one that is read. */
+  effectiveSet(kind: ElementKind, registry: Registry): ReadonlyMap<string, Value> | undefined {
     let merged: Map<string, Value> | undefined;
     let imported = false;
     for (let s: Scope | undefined = this; s; s = s.setParent ?? s.parent) {
@@ -392,7 +400,9 @@ export class Scope {
         // Every module on the way adds its keys: charged as `flatten` charges a binding.
         if (imported) chargeSteps(m.size);
         merged ??= new Map();
-        for (const [k, v] of m) if (!merged.has(k)) merged.set(k, v);
+        for (const [k, v] of m)
+          if (!merged.has(k) && (!imported || setReads(registry, kind, k, (v as { v?: unknown }).v ?? null)))
+            merged.set(k, v);
       }
       if (s.setParent) imported = true;
     }
@@ -586,7 +596,7 @@ function expandScopeFrame(
             span: stmt.span,
           });
         }
-        const { scope: childScope, ctx } = enterComponent(comp, stmt.args, evalIn, global, diagnostics, ectx);
+        const { scope: childScope, ctx } = enterComponent(comp, stmt, evalIn, global, diagnostics, ectx);
         // A LEGACY bare call is TRANSPARENT to zones as it is to coordinates and ids: it
         // splices its body into the caller verbatim, so it pushes no zone segment. Only
         // its statements' spans differ — they belong to the file the component was
@@ -609,7 +619,7 @@ function expandScopeFrame(
         if (!child) break;
         const first = out.length;
         const comp = components.get(stmt.name)!;
-        const { scope: childScope, ctx } = enterComponent(comp, stmt.args, evalIn, global, diagnostics, ectx);
+        const { scope: childScope, ctx } = enterComponent(comp, stmt, evalIn, global, diagnostics, ectx);
         // **A `place`d instance IS a zone.** `as west` already names an addressable group
         // of elements with its own id namespace, which is exactly what a `zone` block
         // declares — so the instance pushes its own segment onto the zone frame and every
@@ -724,7 +734,7 @@ function expandScopeFrame(
             node: child,
             env: scope.flatten(),
             id: "",
-            defaults: scope.effectiveSet("room"),
+            defaults: scope.effectiveSet("room", ectx.modules.registry),
             fromStrip: true,
             ...prov,
             ...(bad.has(child) ? { poisoned: true as const } : {}),
@@ -771,7 +781,13 @@ function expandScopeFrame(
       default:
         // An element: snapshot the scope's visible bindings + active set-defaults.
         if (!spend(stmt)) break;
-        out.push({ node: stmt, env: scope.flatten(), id: "", defaults: scope.effectiveSet(stmt.kind), ...prov });
+        out.push({
+          node: stmt,
+          env: scope.flatten(),
+          id: "",
+          defaults: scope.effectiveSet(stmt.kind, ectx.modules.registry),
+          ...prov,
+        });
     }
   }
   return out;

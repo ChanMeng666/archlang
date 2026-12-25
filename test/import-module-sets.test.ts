@@ -133,6 +133,58 @@ suite("a component starts from its own file's `set` (RM9.555)", () => {
     expect(doors(plan('import "m.arch": *', "place m1() as x at (0,0)"), files)).toEqual(["x.k.d: right out"]);
   });
 
+  // A component called by name reads the caller's component map, so a module's component can call one
+  // the module never imported: that one is written against its own file, not its caller's.
+  const UNIT =
+    "component unit() { wall id=w exterior thickness 200 { (0,0) (5000,0) }\n    door id=d on w at 1000 width 900\n  }";
+  const CALLS = plan("set door(swing: out)", "component c() { unit() }");
+
+  it("does not reach a component of the importing plan that the module's component calls", () => {
+    expect(doors(plan('import "l.arch": c', UNIT, "c()"), { "l.arch": CALLS })).toEqual(["d: left in"]);
+    expect(doors(plan("set door(hinge: right)", 'import "l.arch": c', UNIT, "c()"), { "l.arch": CALLS })).toEqual([
+      "d: right in",
+    ]);
+  });
+
+  it("nor one of a second module that only the plan imports, nor one of a whole file it is called in", () => {
+    const u = plan("set door(hinge: right)", UNIT);
+    const root = plan('import "l.arch": c', 'import "u.arch": unit', "c()");
+    expect(doors(root, { "l.arch": CALLS, "u.arch": u })).toEqual(["d: right in"]);
+    const h = plan("set door(hinge: right)", 'import "l.arch": c', UNIT, "c()");
+    const files = { "l.arch": CALLS, "h.arch": h };
+    expect(doors(h, files)).toEqual(["d: right in"]);
+    expect(doors(plan('import "h.arch" as w', "w()"), files)).toEqual(["d: right in"]);
+  });
+
+  it.each(["inward", '"inward"', "1", '"{A}"'])(
+    "a value no door reads (%s) does not hide the importing plan's, by name or whole",
+    (value) => {
+      const files = {
+        "l.arch": plan('let A = "x"', `set door(swing: ${value})`, shop("c"), "place c() as a at (0,0)"),
+      };
+      expect(doors(files["l.arch"])).toEqual(["a.d: left in"]);
+      expect(doors(plan("set door(swing: out)", 'import "l.arch": c', "place c() as x at (0,0)"), files)).toEqual([
+        "x.d: left out",
+      ]);
+      expect(doors(plan("set door(swing: out)", 'import "l.arch" as w', "place w() as x at (0,0)"), files)).toEqual([
+        "x.a.d: left out",
+      ]);
+    },
+  );
+
+  it("a key no element reads is never evaluated, nor any `let` for a literal", () => {
+    const col = "component c() { column at (0,0) size 300x300 }";
+    const ok = (...module: string[]): void => {
+      const src = plan("let BAY = 3600", 'import "l.arch": c', "place c() as x at (0,0)");
+      const r = compile(src, { world: makeVirtualWorld({ "l.arch": plan(...module, col) }), noCache: true });
+      expect(r.diagnostics).toEqual([]);
+      expect(r.svg).not.toBe("");
+    };
+    ok("set door(width: BAY / 4)");
+    ok("let W = BAY", "set door(swing: out)");
+    ok("let W = BAY", "set door(swing: out, width: W)", "set furniture(rotate: W)");
+  });
+
   it("applies on each storey", () => {
     const root = `plan "P" {\n  units mm\n  import "l.arch": c\n  level 0 { place c() as x at (0,0) }\n  level 1 { place c() as x at (0,0) }\n}\n`;
     expect(doors(root, { "l.arch": LIBS })).toEqual(["x.d: left out", "x.d: left out"]);
@@ -162,7 +214,8 @@ suite("the work it adds", () => {
       steps(plan('import "l.arch": c', `for i in 0..${n} { c() }`), {
         "l.arch": plan(
           ...Array.from({ length: lets }, (_, k) => `let v${k} = 1`),
-          "set door(swing: out)",
+          'let S = "out"',
+          'set door(swing: "{S}")',
           "component c() { column at (0,0) size 100x100 }",
         ),
       });
@@ -171,10 +224,9 @@ suite("the work it adds", () => {
   });
 
   it("a door is charged for each key every file above it sets", () => {
-    // `depth` files, each importing the next and setting `keys` keys; `n` doors in the last.
-    const at = (depth: number, keys: number, n: number): number => {
+    // `depth` files, each importing the next and setting `set`; `n` doors in the last.
+    const at = (depth: number, set: string, n: number): number => {
       const files: Files = {};
-      const set = `set door(${Array.from({ length: keys }, (_, k) => `k${k}: 1`).join(", ")})`;
       for (let i = 0; i < depth; i++)
         files[`m${i}.arch`] =
           i === depth - 1
@@ -185,8 +237,11 @@ suite("the work it adds", () => {
             : plan(set, `import "m${i + 1}.arch": *`, `component c${i}() { place c${i + 1}() as p at (0,0) }`);
       return steps(plan('import "m0.arch": *', "place c0() as x at (0,0)"), files);
     };
-    const perDoor = (depth: number, keys: number): number => (at(depth, keys, 30) - at(depth, keys, 20)) / 10;
-    expect(perDoor(4, 50) - perDoor(4, 1)).toBe(4 * 49);
-    expect(perDoor(2, 50) - perDoor(2, 1)).toBe(2 * 49);
+    const perDoor = (depth: number, set: string): number => (at(depth, set, 30) - at(depth, set, 20)) / 10;
+    const both = "set door(swing: out, hinge: right)";
+    // Keys no door reads are dropped with the module, so they cost a door nothing.
+    const none = "set door(width: 1, head: 2)";
+    expect(perDoor(4, both) - perDoor(4, none)).toBe(4 * 2);
+    expect(perDoor(2, both) - perDoor(2, none)).toBe(2 * 2);
   });
 });

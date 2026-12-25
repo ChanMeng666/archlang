@@ -435,14 +435,13 @@ export interface ElementDef {
    *  written in `src/element-docs.ts`, off the path every compile loads. */
   params?: readonly ParamDoc[];
   /** Keys `set <kind>(…)` refuses, each with why: a fact only the element's own statement may
-   *  state. Every other key parses, whether or not anything reads it ({@link setWords}). */
+   *  state. Every other key parses, whether or not anything reads it. */
   setRefuses?: Readonly<Record<string, string>>;
-  /** The keys `set <kind>(…)` reads, each with the bare words it takes: the defaults the element
-   *  applies. The parser reports any other key, whatever its value, and a bare word outside its
-   *  key's list (`W_SET_VALUE_WORD`): neither does anything. A key that takes an expression and no
-   *  bare word is declared with an empty list. Every built-in declares it (`{}` when its resolver
-   *  reads nothing from `ctx.defaults`). Absent: a plugin kind, which may read any key, so its
-   *  `set` rules are not checked. */
+  /** The bare words `set <kind>(key: word)` reads, by key: the defaults the element applies.
+   *  A bare word for any other key, or outside its list, is read as text and does nothing, and
+   *  the parser says so (`W_SET_VALUE_WORD`). Every built-in declares it (`{}` when its resolver
+   *  reads no bare word from `ctx.defaults`). Absent: a plugin kind, which may read any word, so
+   *  its bare words are not checked. */
   setWords?: Readonly<Record<string, readonly string[]>>;
   /** One-line summary of what the element draws (for hover). A built-in's is with its {@link params}. */
   doc?: string;
@@ -591,6 +590,17 @@ export const BUILTIN_REGISTRY: Registry = createRegistry();
 export const pluginDefOf = (registry: Pick<Registry, "byKind">, kind: string): ElementDef | undefined => {
   const d = registry.byKind.get(kind);
   return d?.resolve === BUILTIN_REGISTRY.byKind.get(kind)?.resolve ? undefined : d;
+};
+
+/**
+ * Whether `set <kind>(key: …)` does anything: a built-in reads the keys of its
+ * {@link ElementDef.setWords} and, of a key, only its words (`word` absent: the key alone is asked).
+ * What a plugin kind reads is its own to say, so it always answers yes.
+ */
+export const setReads = (registry: Pick<Registry, "byKind">, kind: string, key: string, word?: unknown): boolean => {
+  const words = registry.byKind.get(kind)?.setWords;
+  if (!words || pluginDefOf(registry, kind)) return true;
+  return Object.hasOwn(words, key) && (word === undefined || (words[key] as readonly unknown[]).includes(word));
 };
 
 /**
