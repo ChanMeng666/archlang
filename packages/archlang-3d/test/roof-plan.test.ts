@@ -1254,6 +1254,51 @@ describe("roofs rising from the same eave", () => {
     },
     30000,
   );
+  /**
+   * Two roofs on one oblique eave, 5 up in 12: `[x0, x1]` of it is the steep one's, `deep` mm from eave to ridge.
+   * Off the thirds of a millimetre a corner rounds, and the two eaves are no longer on one line.
+   */
+  const oblique = (x0: number, x1: number, deep: number, pitch: number): string => {
+    const at = (x: number, d: number): string => `(${x - (5 * d) / 13},${((x * 5) / 12 + (12 * d) / 13).toFixed(3)})`;
+    return `roof polygon ${at(x0, 0)} ${at(x1, 0)} ${at(x1, deep)} ${at(x0, deep)} edges eave verge verge verge pitch ${pitch} eaves 3000`;
+  };
+  it.each(transforms)(
+    "%s: an oblique eave whose corners round off the line is cut at the steeper roof's two ends",
+    (_, move) => {
+      const eave = (x: number): XY => [x * MM, Math.round((x * 5 * MM) / 12)];
+      // The first pair rounds to two parallel lines a third of a micrometre apart; the others cross or miss.
+      for (const [x0, x1] of [
+        [3100, 9100],
+        [3101, 9100],
+        [3100, 8000],
+        [3000, 9000],
+      ] as const) {
+        const src = pair(oblique(0, 12000, 6500, 20), oblique(x0, x1, 3250, 40));
+        for (const [order, both] of [
+          ["flat first", src],
+          ["steep first", swapRoofs(src)],
+        ] as const) {
+          const rp = planOf(moved(sceneOf(both), move));
+          const label = `${x0} to ${x1}, ${order}`;
+          const free = x0 >= 12000 - x1 ? [x0 / 2] : [(x1 + 12000) / 2];
+          if (x0 === 12000 - x1) free.push((x1 + 12000) / 2);
+          const { head, reach } = rp.faces.find((f) => f.pitch === 20)?.arrow ?? {};
+          const near = free
+            .map((x) => move(eave(x)))
+            .map((p) => Math.hypot(p[0] - (head?.[0] ?? 0), p[1] - (head?.[1] ?? 0)));
+          expect(Math.min(...near), label).toBeLessThanOrEqual(1.5);
+          expect(reach, label).toBe(6500000);
+          // The whole eave is inked once, whoever inks it.
+          const ink = rp.lines
+            .filter((l) => l.kind === "eave")
+            .map((l) => Math.hypot(l.a[0] - l.b[0], l.a[1] - l.b[1]));
+          expect(ink, label).toHaveLength(order === "flat first" ? 1 : 3);
+          expect(Math.abs(ink.reduce((s, l) => s + l, 0) - 13000 * MM), label).toBeLessThan(5);
+        }
+      }
+    },
+    30000,
+  );
   it("catches a short arrow planted back at the covered middle of a partly visible eave", () => {
     const scene = sceneOf(overlap);
     const rp = planOf(scene);
@@ -1322,6 +1367,53 @@ describe("coverage inside the parapet", () => {
     expect(rp.noRoofWritten).toBe(false);
     expect(rp.looks).toBe(8101);
   });
+});
+
+describe("separate walls with their own height that do not close", () => {
+  const wall = (id: string, a: string, b: string): string =>
+    `wall id=${id} exterior thickness 200 height 3600 { (${a}) (${b}) }`;
+  const [n, e, s, w] = [
+    wall("n", "0,0", "8000,0"),
+    wall("e", "8000,0", "8000,6000"),
+    wall("s", "8000,6000", "0,6000"),
+    wall("w", "0,6000", "0,0"),
+  ];
+  const shed = `wall id=shed exterior thickness 200 { (20000,0) (24000,0) (24000,4000) (20000,4000) close }
+    roof overhang 300 wall shed ridge x pitch 30 eaves 2600`;
+  const flat = (x: number, y: number): string =>
+    `roof polygon (100,100) (${x},100) (${x},${y}) (100,${y}) rise up pitch 5 eaves 3000`;
+  const plan = (...parts: string[]): string => `plan "Yard" { units mm
+    ${parts.join("\n    ")}
+  }`;
+  it.each(transforms)(
+    "%s: three round a yard with no roof are a part with none, joined or drawn as one",
+    (_, move) => {
+      for (const parts of [
+        [n, e, w, shed],
+        ["wall id=u exterior thickness 200 height 3600 { (0,6000) (0,0) (8000,0) (8000,6000) }", shed],
+        [wall("n", "0,0", "8000,3000"), wall("e", "8000,3000", "6000,8000"), wall("w", "-2000,5000", "0,0"), shed],
+        [n, e, s, w, shed],
+        [n, e, s, w, flat(7900, 5900), wall("yard", "9000,3000", "12000,3000")],
+      ])
+        expect(planOf(moved(sceneOf(plan(...parts)), move)).noRoofWritten, parts.join("\n")).toBe(true);
+    },
+    30000,
+  );
+  it.each(transforms)(
+    "%s: a roof between them, or on the wall they join, answers for all of them",
+    (_, move) => {
+      for (const parts of [
+        [n, e, w, flat(7900, 6000), shed],
+        [n, e, w, "roof polygon (100,100) (7900,100) (7900,6000) (100,6000)", shed],
+        // One and two more leaves outside the north wall, and a yard wall off the east one: no roof touches them.
+        [n, e, s, w, flat(7900, 5900), wall("leaf", "0,-200", "8000,-200")],
+        [n, e, s, w, flat(7900, 5900), wall("leaf", "0,-200", "8000,-200"), wall("leaf2", "0,-400", "8000,-400")],
+        [n, e, s, w, flat(7900, 5900), wall("yard", "8000,3000", "12000,3000")],
+      ])
+        expect(planOf(moved(sceneOf(plan(...parts)), move)).noRoofWritten, parts.join("\n")).toBe(false);
+    },
+    30000,
+  );
 });
 
 describe("an outside wall that touches nothing (#1734)", () => {

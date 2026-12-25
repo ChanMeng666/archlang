@@ -61,6 +61,7 @@ import {
   onSegment,
   pointAt,
   rest,
+  type Rounded,
   type Span,
   sideOf,
   signedArea2,
@@ -720,6 +721,8 @@ export function roofPlanLooks(scene: Scene3D, limit = MAX_VIEW_LOOKS): number {
 interface Along {
   span: Span;
   solid: 1 | -1;
+  /** The two lie on one line but for the rounding of their ends. */
+  rounded?: true;
 }
 
 /**
@@ -727,10 +730,17 @@ interface Along {
  * along one of its edges, each with the side of `a`→`b` that `h` lies on.
  */
 function against(a: Pt, b: Pt, h: Hider, seams?: boolean): { inside: Span[]; along: Along[]; deep: Span[] } {
+  const beside: Array<Rounded & { ring: number }> = [];
+  const cuts = (r: Pt[], ring: number): number[] => {
+    const rounded: Rounded[] = [];
+    const ts = cutsOf(a, b, r, rounded);
+    for (const x of rounded) beside.push({ ...x, ring });
+    return ts;
+  };
   const ts =
-    h.rings.length === 1
-      ? cutsOf(a, b, h.rings[0] as Pt[])
-      : [...new Set(h.rings.flatMap((r) => cutsOf(a, b, r)))].sort((x, y) => x - y);
+    h.rings.length === 1 ? cuts(h.rings[0] as Pt[], 0) : [...new Set(h.rings.flatMap(cuts))].sort((x, y) => x - y);
+  beside.sort((x, y) => x.span[0] - y.span[0]);
+  let next = 0;
   const inside: Span[] = [];
   const along: Along[] = [];
   const deep: Span[] = [];
@@ -739,22 +749,27 @@ function against(a: Pt, b: Pt, h: Hider, seams?: boolean): { inside: Span[]; alo
     const [t0, t1] = [ts[k] as number, ts[k + 1] as number];
     const m = (t0 + t1) / 2;
     const [x, y] = [a[0] + m * dx, a[1] + m * dy];
-    const sides = h.rings.map((r) => sideOf(r, x, y));
-    const on = sides.indexOf(0);
+    // Both ends of a rounded stretch are cuts, so a piece lies in one whole or not at all: one step on, no search.
+    while (next < beside.length && (beside[next] as Rounded).span[1] <= t0) next++;
+    const edge = (beside[next]?.span[0] ?? 1) <= t0 ? beside[next] : undefined;
+    const sides = edge ? [] : h.rings.map((r) => sideOf(r, x, y));
+    const on = edge ? edge.ring : sides.indexOf(0);
     if (on >= 0) {
       // The edge it lies along: its direction against this segment's, and its ring's side, give `h`'s side.
       const ring = h.rings[on] as Pt[];
-      const e = ring.findIndex((c, i) => {
-        const d = ring[(i + 1) % ring.length] as Pt;
-        return onSegment(x, y, c[0], c[1], d[0], d[1]);
-      });
+      const e = edge
+        ? edge.edge
+        : ring.findIndex((c, i) => {
+            const d = ring[(i + 1) % ring.length] as Pt;
+            return onSegment(x, y, c[0], c[1], d[0], d[1]);
+          });
       const c = ring[e] as Pt;
       const d = ring[(e + 1) % ring.length] as Pt;
       const same = (d[0] - c[0]) * dx + (d[1] - c[1]) * dy > 0;
       const solid = (same ? h.solid[on] : -(h.solid[on] as number)) as 1 | -1;
       const last = along[along.length - 1];
-      if (last && last.span[1] === t0 && last.solid === solid) last.span[1] = t1;
-      else along.push({ span: [t0, t1], solid });
+      if (last && last.span[1] === t0 && last.solid === solid && !last.rounded === !edge) last.span[1] = t1;
+      else along.push({ span: [t0, t1], solid, ...(edge ? { rounded: true } : {}) });
     } else if (sides[0] === 1 && sides.slice(1).every((s) => s === -1)) {
       const last = inside[inside.length - 1];
       if (last && last[1] === t0) last[1] = t1;
@@ -820,8 +835,10 @@ const paramOf = (a: Pt, b: Pt, p: Pt): number => {
  * surface written first minus the other (`d`); the first keeps the line where `d ≥ 0`, the other where `d < 0`, so
  * the two answers are complements. Where `d` changes sign the stretch is split at the point it is 0, rounded to a
  * whole micrometre.
+ * On a `rounded` stretch the two ask along lines a hair apart. A difference no greater than the slopes make over
+ * that hair is none: the first keeps the line, whoever asks.
  */
-function sharedEdge(self: Hider, other: Hider, a: Pt, b: Pt, [t0, t1]: Span) {
+function sharedEdge(self: Hider, other: Hider, a: Pt, b: Pt, [t0, t1]: Span, rounded?: boolean) {
   const [p, q] = [pointAt(a, b, t0), pointAt(a, b, t1)];
   const flip = p[0] > q[0] || (p[0] === q[0] && p[1] > q[1]);
   const [u, v] = flip ? [q, p] : [p, q];
@@ -830,7 +847,11 @@ function sharedEdge(self: Hider, other: Hider, a: Pt, b: Pt, [t0, t1]: Span) {
   const [du, dv] = [d(u), d(v)];
   const [dp, dq] = flip ? [dv, du] : [du, dv];
   let firstKeeps: Span | undefined;
-  if (dp >= 0 && dq >= 0) firstKeeps = [t0, t1];
+  const { gx: g0, gy: g1 } = first.height;
+  // Two lines are at most √2 µm apart after rounding (`roundedSpan`), an axis at most 1.
+  const slack = HIDE_UM + Math.abs(g0 - second.height.gx) + Math.abs(g1 - second.height.gy);
+  const tied = rounded === true && Math.abs(dp) <= slack && Math.abs(dq) <= slack;
+  if (tied || (dp >= 0 && dq >= 0)) firstKeeps = [t0, t1];
   else if (dp < 0 && dq < 0) firstKeeps = undefined;
   else {
     // Intersect the supporting line with the equality line before rounding the split.
@@ -851,7 +872,7 @@ function sharedEdge(self: Hider, other: Hider, a: Pt, b: Pt, [t0, t1]: Span) {
     const tx = Math.min(t1, Math.max(t0, paramOf(a, b, x)));
     firstKeeps = dp >= 0 ? [t0, tx] : [tx, t1];
   }
-  const level = Math.abs(dp) <= HIDE_UM && Math.abs(dq) <= HIDE_UM;
+  const level = tied || (Math.abs(dp) <= HIDE_UM && Math.abs(dq) <= HIDE_UM);
   const otherKeeps: Span | undefined = !firstKeeps
     ? [t0, t1]
     : firstKeeps[0] > t0
@@ -962,10 +983,10 @@ function look(
     // Whether `h` stands above this line, or under it, where both cover the plan: `h` is added once, here.
     let isUnder = meet(deep, higher, []);
     let isOver = meet(deep, lowerSpan(a, b, za, zb, h.height, HIDE_UM), []);
-    for (const { span, solid } of along) {
+    for (const { span, solid, rounded } of along) {
       // Both insides on one side: the two cover the plan together beside it, so which stands higher there counts.
       const both = side !== 0 && solid === side && !(seams && (span[1] - span[0]) * lengthOf(a, b) <= SEAM_UM);
-      const { level, won: w } = sharedEdge(self, h, a, b, span);
+      const { level, won: w } = sharedEdge(self, h, a, b, span, rounded);
       if (both) {
         if (level && !sameSurface(self, h)) {
           // At a common eave the height on the line alone cannot say which surface is exposed.
@@ -1169,6 +1190,8 @@ export function roofPlan(
   const seenAny = slots.map(() => false);
   const planed = slots.map(() => false);
   const enclosed = new Set<number>();
+  /** Separate exterior walls whose own edges ask for no roof, and the walls each meets. */
+  const unmet = new Map<number, Set<number>>();
   const outlinesWithoutPlanes = slots.flatMap((slot, k) =>
     slot.roof.planes?.length ? [] : [{ ring: slot.roof.ring, inside: counted.roofInside[k] as 1 | -1 }],
   );
@@ -1180,6 +1203,9 @@ export function roofPlan(
       // A wall's top: each of its rings' edges, level at its top.
       const z = h.height.c;
       let roofed = h.rings.length > 1 || !!h.exterior;
+      // Whether any of a separate wall's edges meets a roof, and the other wall tops they meet.
+      let meetsRoof = !h.exterior;
+      const walls = new Set<number>();
       let best: { at: Pt; len: number } | undefined;
       h.rings.forEach((ring, ri) => {
         ring.forEach((a, e) => {
@@ -1188,6 +1214,7 @@ export function roofPlan(
           const side = h.solid[ri] as 1 | -1;
           const seen = seenOf(a, b, look(a, b, z, z, h, side, by, { roofCover: cover }).drawn);
           if (cover) {
+            if (cover.length) meetsRoof = true;
             if (h.exterior) {
               // Ignore the outward face and the joints between individual wall solids.
               // What remains must meet a roof all the way along, just like a closed parapet's hole.
@@ -1198,14 +1225,16 @@ export function roofPlan(
               for (const other of counted.tops) {
                 if (other === h || other.wall?.level !== h.wall?.level) continue;
                 const { inside, along } = against(a, b, other);
-                cover.push(...inside);
-                for (const edge of along) if (edge.solid === -side) cover.push(edge.span);
+                const joint = [...inside, ...along.filter((edge) => edge.solid === -side).map((edge) => edge.span)];
+                if (joint.length) walls.add(other.order);
+                cover.push(...joint);
               }
             }
             for (const outline of outlinesWithoutPlanes) {
               const spans = against(a, b, { ...h, rings: [outline.ring], solid: [outline.inside] });
-              cover.push(...spans.inside);
-              for (const edge of spans.along) if (edge.solid === -side) cover.push(edge.span);
+              const under = [...spans.inside, ...spans.along.filter((x) => x.solid === -side).map((x) => x.span)];
+              if (under.length) meetsRoof = true;
+              cover.push(...under);
             }
             if (seenOf(a, b, unionOf(cover)).length) roofed = false;
           }
@@ -1218,7 +1247,10 @@ export function roofPlan(
           }
         });
       });
-      if (roofed) enclosed.add(i);
+      if (roofed) {
+        enclosed.add(i);
+        if (!meetsRoof) unmet.set(i, walls);
+      }
       if (best) marks.push({ kind: "wall-top", z, at: best.at, wall: h.wall });
       return;
     }
@@ -1357,6 +1389,8 @@ export function roofPlan(
     roofFaces.push(faceOf(h, slot.ref, eaves?.at ?? headOf(fronts, h), by));
   });
 
+  for (const i of withoutRoof(unmet)) enclosed.delete(i);
+
   const order = (x: Hider, y: Hider): number => x.order - y.order;
   const hidden = slots.flatMap((s, k) => {
     if (!planed[k] || seenAny[k]) return [];
@@ -1417,6 +1451,27 @@ export function roofPlan(
     noRoofWritten,
     looks: counted.looks,
   };
+}
+
+/**
+ * Of the walls that meet no roof, those joined, through one another, to no wall outside the list. Separate walls that
+ * do not close (three round a yard) have the building's outline on both faces, so nothing in their edges asks for a
+ * roof, and nothing says they have one. A wall behind another, or beside one a roof reaches, is that wall's to answer.
+ */
+function withoutRoof(unmet: ReadonlyMap<number, ReadonlySet<number>>): number[] {
+  // A joint may show from one side only.
+  const joined = new Map([...unmet.keys()].map((i) => [i, new Set<number>()] as const));
+  const answered: number[] = [];
+  for (const [i, walls] of unmet)
+    for (const j of walls) {
+      if (joined.has(j)) {
+        joined.get(i)?.add(j);
+        joined.get(j)?.add(i);
+      } else answered.push(i);
+    }
+  const met = new Set(answered);
+  for (const i of met) for (const j of joined.get(i) ?? []) met.add(j);
+  return [...unmet.keys()].filter((i) => !met.has(i));
 }
 
 /** The roofs each roof meets in a valley of its storey. A pair is found by one lookup per valley edge. */
