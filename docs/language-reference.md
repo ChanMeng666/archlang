@@ -5502,7 +5502,7 @@ to branch on a change.
   svg: string;
   errors: CompileError[];          // derived from diagnostics (severity "error")
   warnings: CompileWarning[];      // derived from diagnostics (severity "warning")
-  diagnostics: Diagnostic[];       // every problem, with byte-offset spans
+  diagnostics: Diagnostic[];       // every problem, with spans in UTF-16 units
   ast?: PlanNode;
   scene?: Scene;                   // backend-neutral drawing (for DXF/PDF/PNG)
 }
@@ -5665,7 +5665,7 @@ The compiler never throws on bad source: it recovers from syntax errors and
 reports **all** problems in a single pass. Each is a `Diagnostic`:
 
 ```ts
-interface Span { start: number; end: number; }          // byte offsets into source
+interface Span { start: number; end: number; }          // UTF-16 code units into source
 type Severity = "error" | "warning";
 interface Diagnostic {
   severity: Severity;
@@ -5675,6 +5675,11 @@ interface Diagnostic {
   hints?: string[];  // optional "did you mean …?" suggestions
 }
 ```
+
+A `Span` counts UTF-16 code units, as JavaScript indexes a string, so
+`source.slice(span.start, span.end)` is the text it covers. It is not a UTF-8 byte range: `客` is one
+unit and three bytes, `🏠` two units and four bytes. Outside JavaScript, count the same units: in
+Python, `source.encode("utf-16-le")[2 * start : 2 * end].decode("utf-16-le")`.
 
 `formatDiagnostic(source, d)` (also exported) renders a caret-framed snippet:
 
@@ -5687,8 +5692,9 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
    = help: did you mean 3000x4000?
 ```
 
-`offsetToLineCol(source, offset)` converts a byte offset to a 1-based
-`{ line, col }`. The `archlang` CLI prints these frames for every diagnostic.
+`offsetToLineCol(source, offset)` converts an offset in the same units to a 1-based
+`{ line, col }`; `col` counts UTF-16 code units too. A byte-order mark the source opens with is no
+column, so an offset on line 1 reads the same `col` as without it, while its span is one more. The `archlang` CLI prints these frames for every diagnostic.
 
 `compile(source, opts?)` options:
 
@@ -5696,7 +5702,7 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
 - `noCache` — bypass the memoization cache.
 - `theme` — theme overrides layered on top of the plan's `theme { … }` directive.
 - `annotate` — stamp each drawn primitive that has a source span with a
-  `data-span="start:end"` attribute so tooling can map a clicked element back to its
+  `data-span="start:end"` attribute (the same UTF-16 units) so tooling can map a clicked element back to its
   source. **Default output is byte-identical** without it (see
   [ADR 0007](adr/0007-opt-in-source-annotation.md)).
 - `overlays` — opt-in overlays drawn on top of the plan. `["circulation"]` draws the
