@@ -7,7 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-With `--overlay headroom` only, `W_HEADROOM_NOT_DRAWN` can name a line that had its label over a gap, so `--strict` can fail where it passed.
+No warning is new, but some plans get one they did not have, so `--strict` can fail where it passed; each has its entry below:
+
+- **Closed-off ground** (card RM1.3e): where a storey draws a street or a path, a door onto ground shut in on every side is no way in. `W_NO_ENTRANCE` can appear, and a room walked to from the front door instead can get `W_PATH_TOO_NARROW` or another warning about the way to it.
+- **`status demolish` walls** (cards RM9.543 and RM9.571): a room walled in again gets `W_ROOM_DISCONNECTED`, a passage measured between the faces of the walls that stay can get `W_PATH_TOO_NARROW`, and a finer sheet scale can bring `W_DRAWING_OVERFLOW`.
+- **Stairs** (card RM9.567): a floor above that was not walked now is, so `W_PATH_TOO_NARROW` can appear there, and a stair counts for the room at the edge it is stepped off.
+- **A room lit only by glazed doors that face away from the equator side** (card RM9.528) gets `W_ROOM_NOT_EQUATOR_FACING` where it got `W_HABITABLE_NO_WINDOW`.
+- **`--overlay headroom`** (card RM9.588): `W_HEADROOM_NOT_DRAWN` can name a line that had its label over a gap.
+
+A brief that asks for no window now fails on a roof window or a glazed door (card RM9.569), and a storey of hundreds of openings tens of metres wide is refused with `E_DRAWING_LIMIT` (card RM9.135).
 
 ### Added
 
