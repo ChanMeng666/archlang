@@ -11,7 +11,7 @@
  * All of it shares one `SlabCuts` allowance. A refused cut omits the piece. A refused width check
  * keeps the already cut piece untrimmed. The ledger distinguishes the two.
  */
-import type { Assumption, Level, Polygon, Pt, Wall } from "../scene3d/types.js";
+import type { Assumption, Level, Polygon, Pt, RoofPlane, Wall } from "../scene3d/types.js";
 import { ALONG_UM, type Contact, contact, type Edged, edged, undrawnOf } from "../scene3d/undrawn.js";
 import { passes, tidyRings } from "./extrude.js";
 import { wideParts } from "./flat-roof.js";
@@ -122,19 +122,38 @@ export function besidePlanes(
   }
   if (unresolved.length) told({ rooms: unresolved, reason: "a cut does not resolve" });
   if (!open.length) return undefined;
-  // Which rooms the slab is for, and which the written roofs keep (card RM9.574).
+  // Which rooms the slab is for, and which the written roofs keep (card RM9.574); nothing where it is for all.
   const gaps = [...screened, ...open];
   const laid = new Set(gaps);
   const ids = (keeps: boolean): string[] => lv.floors.flatMap((f) => (laid.has(f.polygon) === keeps ? [f.id] : []));
-  ledger.push({
-    kind: "roof",
-    id: `L${lv.level}`,
-    field: "rooms",
-    value: { laid: ids(true), under_roof: ids(false) },
-    provenance: "derived",
-    rule: BESIDE_ROOMS_RULE,
-  });
+  if (ids(false).length)
+    ledger.push({
+      kind: "roof",
+      id: `L${lv.level}`,
+      field: "rooms",
+      value: { laid: ids(true), under_roof: ids(false) },
+      provenance: "derived",
+      rule: BESIDE_ROOMS_RULE,
+    });
   return { gaps, cuts, partial: true };
+}
+
+/**
+ * What of a plane comes up past the underside `z` of the assumed slab (`past`), and what of it stays under the slab
+ * (`beneath`). A wall that keeps its height has no slab under the first: laid there it would go through the slope
+ * (card RM9.574). Under the second, a canopy or the eaves of a roof from below, it keeps the slab. `null` past the
+ * allowance.
+ */
+export function pastSlab(
+  plane: RoofPlane,
+  z: number,
+  slabDepth: number,
+  cuts: Pick<SlabCuts, "charge">,
+): { past: Polygon[]; beneath: Polygon[] } | null {
+  if (!cuts.charge(plane.z.length)) return null;
+  if (!plane.z.some((h) => h > z)) return { past: [], beneath: [ringOf(plane)] };
+  const bands = planeBands(plane, z, z + slabDepth, cuts);
+  return bands && { past: [...bands.body, ...bands.over], beneath: bands.beneath };
 }
 
 /** How far (µm) past a wall's faces its slab is cut off, so that no cut runs along a face. */
@@ -623,7 +642,9 @@ export function layBeside(
     // past the slab's underside: laid there it would go through the slope (card RM9.574). A canopy that stays under
     // the slab cuts nothing out of it.
     const through = partial
-      ? roofs.flatMap((r) => (r.planes ?? []).flatMap((x) => (x.z.some((h) => h > z) ? [ringOf(x)] : [])))
+      ? roofs.flatMap((r) =>
+          r.rooms ? [] : (r.planes ?? []).flatMap((x) => pastSlab(x, z, slabDepth, cuts)?.past ?? [ringOf(x)]),
+        )
       : [];
     const field = roofField(roofs);
     const corners = planes.reduce((n, p) => n + p.outer.length, 0);

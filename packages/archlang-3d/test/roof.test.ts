@@ -535,7 +535,8 @@ describe("a long outline beside a pitched roof (card RM9.280)", () => {
     // The strips end at 16 m, short of the one room.
     const room = "room id=bare at (16500,16500) size 3400x3400";
     const beside = built(`plan "Weave" { units mm ${SQUARE}\n${room}\n${weave(150, 70, 16000)} }`).mesh;
-    expect(untold(beside)).toEqual(spent);
+    // With a room drawn the rooms settle it, each for itself, and the outline's share is not asked (card RM9.574).
+    expect(untold(beside)).toEqual([]);
     expect(laid(beside)).toEqual([BESIDE_PARTIAL_ROOF]);
   }, 30_000);
 

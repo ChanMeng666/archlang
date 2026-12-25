@@ -70,8 +70,10 @@ describe("the assumed slab stays over walls keeping storey height", () => {
     ]);
   });
 
-  it("the same strip over a room keeps the two 200 mm wall bands", () => {
-    expect(areas(flat(storeyHouse(strip)))).toEqual([10200 * 6200 - 2000 * 5800]);
+  it("the same strip over a room leaves no wall band under its slopes", () => {
+    // The strip's planes come up past the slab from their eaves on: a band of slab on the wall under them would go
+    // through the slopes (card RM9.574; it kept the two 200 mm bands before). The slab is in two parts beside it.
+    expect(areas(flat(storeyHouse(strip)))).toEqual([3100 * 6200, 5100 * 6200]);
   });
 
   it("two holes touching at a corner leave a closed slab", () => {
