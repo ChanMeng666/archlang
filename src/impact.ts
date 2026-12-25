@@ -2069,6 +2069,16 @@ function elementReader(elements: readonly ResolvedElement[]): (d: Diagnostic) =>
   };
 }
 
+/** What `m` holds at `k`, made on first use. */
+function getOrPut<K, V>(m: Map<K, V>, k: K, make: () => V): V {
+  let v = m.get(k);
+  if (v === undefined) {
+    v = make();
+    m.set(k, v);
+  }
+  return v;
+}
+
 /** The number of the storey the report's own rows read; undefined without `level` blocks. */
 const lowestOf = (side: Side): number | undefined => side.levels.find((l) => l.ir === side.ir)?.level;
 
@@ -2093,6 +2103,8 @@ function diagnosticDelta(
   const paired = lowestOf(A) === lowestOf(B) ? keys : undefined;
   interface Finding {
     key: string;
+    /** The element's part of {@link key}. */
+    at: string;
     out: ImpactDiagnostic;
     /** The statements that took a piece of this one's; none for any other element. */
     to: readonly string[];
@@ -2133,13 +2145,14 @@ function diagnosticDelta(
         };
         const to = (followed && e && (above ? upper?.sentTo : sentTo)?.get(e)) || [];
         const spoken = !!sentTo || (!!above && d.level !== undefined && upper!.same.has(d.level));
-        return { key: keyAt(out, same ?? ""), out, to, spoken };
+        const at = same ?? "";
+        return { key: keyAt(out, at), at, out, to, spoken };
       });
   };
   // The findings with the fewest statements to go to are matched first. The sort is stable.
   let a = project(A).sort((p, q) => p.to.length - q.to.length);
   let b = project(B);
-  const says = (x: Finding, at: string): string => `${keyAt(x.out, at)}\u0000${x.out.message}`;
+  const says = (x: Finding): string => `${keyAt(x.out, "")}\u0000${x.out.message}`;
   const speaks = !!sentTo || !!upper?.same.size;
   if (speaks) {
     // Of the findings one key holds, those that say what one on the other side says are matched first.
@@ -2178,25 +2191,38 @@ function diagnosticDelta(
     return out;
   };
   const broke = extra(b, ca);
-  const open = new Map<string, Finding[]>();
+  // The new findings by what they say, then by the statement they are on.
+  const open = new Map<string, Map<string, Finding[]>>();
   for (const x of speaks ? broke : []) {
-    const k = `${x.key}\u0000${x.out.message}`;
-    const xs = open.get(k);
-    if (xs) xs.push(x);
-    else open.set(k, [x]);
+    const on = getOrPut(open, says(x), () => new Map<string, Finding[]>());
+    getOrPut(on, x.at, () => []).push(x);
   }
   const matched = new Set<Finding>();
-  // How far each statement's list has been read, by code and message: no finding reads it from the start again.
-  const reached = new Map<readonly string[], Map<string, number>>();
+  // The new findings a statement's list leads to, by what they say, the last in the list first. Only those
+  // are read, or the list where it is shorter: a list is not gone through for a finding nothing answers.
+  const places = new Map<readonly string[], Map<string, number>>();
+  const leads = new Map<readonly string[], Map<string, Finding[][]>>();
+  const leadsOf = (x: Finding): Finding[][] => {
+    const on = open.get(says(x));
+    if (!on) return [];
+    return getOrPut(
+      getOrPut(leads, x.to, () => new Map<string, Finding[][]>()),
+      says(x),
+      () => {
+        if (x.to.length <= on.size) return x.to.flatMap((at) => (on.has(at) ? [on.get(at)!] : [])).reverse();
+        const place = getOrPut(places, x.to, () => new Map(x.to.map((at, i) => [at, i])));
+        return [...on]
+          .filter(([at]) => place.has(at))
+          .sort(([p], [q]) => place.get(q)! - place.get(p)!)
+          .map(([, xs]) => xs);
+      },
+    );
+  };
   const healed = extra(a, cb).filter((x) => {
     if (x.to.length < 2) return true; // its one statement is its key
-    const marks = reached.get(x.to) ?? new Map<string, number>();
-    reached.set(x.to, marks);
-    const what = says(x, "");
-    let i = marks.get(what) ?? 0;
-    while (i < x.to.length && !open.get(says(x, x.to[i]!))?.length) i++;
-    marks.set(what, i);
-    const same = i < x.to.length ? open.get(says(x, x.to[i]!))!.pop() : undefined;
+    const left = leadsOf(x);
+    while (left.at(-1)?.length === 0) left.pop();
+    const same = left.at(-1)?.pop();
     if (!same) return true;
     matched.add(same);
     unchanged++;

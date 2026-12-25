@@ -134,6 +134,35 @@ suite("a finding on a loop that was split", () => {
   }, 30_000);
 });
 
+suite("a loop split into a statement for each of its pieces, no two findings saying the same", () => {
+  /** A row of beds, each short by a length of its own (with no `grid` to round them alike). */
+  const bare = (...body: string[]) => plan(...body).replace("  grid 50\n", "");
+  const loop = (n: number) => bare(`for i in 0..${n} { furniture bed at (i*2000,0) size (1000) x (1200+i) }`);
+  const split = (n: number) =>
+    bare(...Array.from({ length: n }, (_, i) => `furniture bed at (${i * 2000},0) size 1000x${1200 + i}`));
+  /** How many findings are looked up by what they say while `impact` compares the two. */
+  const lookups = (a: string, b: string): number => {
+    let n = 0;
+    const get = Map.prototype.get;
+    Map.prototype.get = function (this: Map<unknown, unknown>, k: unknown) {
+      if (typeof k === "string" && k.startsWith("lint\u0000")) n++;
+      return get.call(this, k);
+    };
+    try {
+      impact(a, b);
+    } finally {
+      Map.prototype.get = get;
+    }
+    return n;
+  };
+
+  it("follows each to its own piece, and looks each up as often however many there are", () => {
+    const [few, many] = [40, 160];
+    expect(findings(loop(many), split(many))).toEqual({ broke: [], healed: [], unchanged: many });
+    expect(lookups(loop(many), split(many)) / many).toBeLessThan((1.5 * lookups(loop(few), split(few))) / few);
+  });
+});
+
 suite("a labelled piece put where another was taken away", () => {
   const [A, B, C] = ['label "A"', 'label "B"', 'label "C"'];
 
