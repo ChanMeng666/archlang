@@ -67,6 +67,8 @@ const opaqueLiteralsIn = (path: string): string[] => [...read(path).matchAll(OPA
  *  compare against; the rules themselves are the individual `it`s. */
 const HAVE_RULES = [
   "packages/archlang-3d/test/pins.ts",
+  "test/analysis-meter-byte-identity.test.ts",
+  "test/roof-storeys-byte-identity.test.ts",
   "test/byte-identity-baseline.ts",
   "test/double-door-byte-identity.test.ts",
   "test/height-byte-identity.test.ts",
@@ -150,7 +152,7 @@ describe("every gitleaks-excluded file is guarded for what it may CONTAIN", () =
     expect(opaqueLiteralsIn(file).filter((s) => !Object.hasOwn(ERROR_CATALOG, s))).toEqual([]);
   });
 
-  it.each(["test/double-door-byte-identity.test.ts"])(
+  it.each(["test/double-door-byte-identity.test.ts", "test/roof-storeys-byte-identity.test.ts"])(
     "%s holds only digests and catalogued diagnostic codes",
     (file) => {
       // A byte-identity suite whose BASELINE pins every corpus plan by path (a `.` and a `/`, so
@@ -162,6 +164,12 @@ describe("every gitleaks-excluded file is guarded for what it may CONTAIN", () =
       expect(unexplained, "an opaque string that is neither a digest nor a catalogued code").toEqual([]);
     },
   );
+
+  it("test/analysis-meter-byte-identity.test.ts holds only digests and the reason a skipped check gives", () => {
+    const opaque = opaqueLiteralsIn("test/analysis-meter-byte-identity.test.ts");
+    expect(opaque.filter((s) => /^[0-9a-f]{64}$/.test(s)).length).toBeGreaterThan(0);
+    expect(opaque.filter((s) => !/^[0-9a-f]{64}$/.test(s) && s !== "enclosure-budget")).toEqual([]);
+  });
 
   it("packages/archlang-3d/test/pins.ts holds only digests and the names of its stress plans", () => {
     // Pinned SHA-256 values of GLBs, keyed by plan: a shipped example with its `.arch` (a `.`, so no

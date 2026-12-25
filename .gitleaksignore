@@ -288,3 +288,7 @@ be14306cad314032282f970f1595a51c16f75d79:test/while-byte-identity-baseline.ts:ge
 574a4f9a68cc124db3bdd58ffd64e67f832c4e69:packages/archlang-3d/test/pins.ts:generic-api-key:156
 # One row keyed by `examples/accessible.arch` in the table of DXF digests taken before RM9.536 (`DXF_BEFORE_RM9_536` in test/tables/dxf-before-extents.ts): the SHA-256 of a generated DXF file, not a key. The nightly of 2026-12-25 reported it.
 5e53dfb218a888f76a2234631416beef53d2197f:test/tables/dxf-before-extents.ts:generic-api-key:7
+# Three rows keyed by `eval/goldens/accessible-flat.arch` in tables of drawing digests, re-taken by 44da85ad (RM1.5b): the SHA-256 of what a public golden plan draws, recomputable, not a key. Read on 2026-12-25 before the nightly met them.
+44da85adff4f3321e4257c09abe7dffd56019a35:test/analysis-meter-byte-identity.test.ts:generic-api-key:254
+44da85adff4f3321e4257c09abe7dffd56019a35:test/import-module-lets.test.ts:generic-api-key:627
+44da85adff4f3321e4257c09abe7dffd56019a35:test/roof-storeys-byte-identity.test.ts:generic-api-key:210

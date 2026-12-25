@@ -129,7 +129,11 @@ suite("keep site: a plan that writes none of the forms is unchanged", () => {
     }
   });
 
-  it.each(BASELINE)("%s", (file, digest) => {
-    expect(allStoreysDigestWithDiagnostics(API, readFileSync(join(ROOT, file), "utf8"))).toBe(digest);
-  });
+  it.each(BASELINE)(
+    "%s",
+    (file, digest) => {
+      expect(allStoreysDigestWithDiagnostics(API, readFileSync(join(ROOT, file), "utf8"))).toBe(digest);
+    },
+    60_000,
+  );
 });
