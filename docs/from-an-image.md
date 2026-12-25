@@ -120,3 +120,5 @@ that no wall stands on; say which one you quote.
 - [Change one room without moving the others](edit-one-room.md)
 - [Common mistakes](common-mistakes.md)
 - [Import from a mask](import.md), for a plan that is already a label mask
+- [Write recognition output as Plan JSON](recognition-to-plan-json.md), when a program of yours does
+  the looking
