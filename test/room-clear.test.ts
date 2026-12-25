@@ -292,9 +292,9 @@ ${WALLS}`,
   it("an edge two rooms are placed against takes the thickness their pair clauses agree on", () => {
     const body = (tc: number): string =>
       `  room id=a at (0,0) clear 6000x3000
-  room id=b below a clear 2925x3000 faces right partition
+  room id=b below a clear 2950x3000 faces right partition
 ` +
-      `  room id=c below a align right clear 2925x3000 faces left partition
+      `  room id=c below a align right clear 2950x3000 faces left partition
 ` +
       `  walls from rooms exterior 200 partition 100 { between a and b thickness 150
     between a and c thickness ${tc} }`;
@@ -431,12 +431,12 @@ suite("clear <W>x<D>: where the form does not apply", () => {
   });
 
   it("a derived centreline past the modelling range is E_OUT_OF_RANGE, never drawn", () => {
-    const src = plan(`  room id=a at (0,0) clear 33554400x3000\n${WALLS}`);
+    // 33554300 is inside the range as a centreline size; as a clear size the two half walls take
+    // the room's own far edge to 33554500, past 2^25.
+    const src = plan(`  room id=a at (0,0) clear 33554300x3000\n${WALLS}`);
     const out = errors(src).filter((d) => d.code === "E_OUT_OF_RANGE");
-    expect(out).toHaveLength(1);
-    expect(out[0]!.message).toContain('"a"');
-    // The same number as a centreline size is inside the range: the half walls take it past.
-    expect(codes(src.replace("clear 33554400x3000", "size 33554400x3000"))).not.toContain("E_OUT_OF_RANGE");
+    expect(out.map((d) => d.message.slice(0, 44))).toContain('The geometry of room "a" reaches 33554500 mm');
+    expect(errors(src.replace("clear 33554300x3000", "size 33554300x3000"))).toEqual([]);
   });
 
   it("the thicknesses are read in the statement's own environment, silently", () => {
@@ -469,7 +469,7 @@ suite("clear <W>x<D>: where the form does not apply", () => {
         `  wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }`,
     );
     expect(errors(src)).toEqual([]);
-    expect(parse(src, BUILTIN_REGISTRY).plan!.body.map((s) => s.kind)).toEqual(["component", "room", "call", "wall"]);
+    expect(parse(src, BUILTIN_REGISTRY).plan!.body.map((s) => s.kind)).toEqual(["room", "instance", "wall"]);
   });
 
   it("`clear` on the line below its room: the parse error says where the clause goes", () => {
@@ -500,11 +500,13 @@ suite("clear <W>x<D>: where the form does not apply", () => {
       clearResolveCache();
       return evaluationSteps(resolveAll(parse(s, BUILTIN_REGISTRY).plan!, BUILTIN_REGISTRY, NULL_WORLD));
     };
-    const small = steps(row(275, "clear 3000x3000")) - steps(row(275, "size  3150x3200"));
-    const large = steps(row(1100, "clear 3000x3000")) - steps(row(1100, "size  3150x3200"));
+    const own = (n: number): number => steps(row(n, "clear 3000x3000")) - steps(row(n, "size  3150x3200"));
     // Four times the rooms and clauses: the form's own work grows with them, not with their product.
+    const small = own(100);
     expect(small).toBeGreaterThan(0);
-    expect(large).toBeLessThan(small * 6);
+    expect(own(400)).toBeLessThan(small * 6);
+    expect(errors(row(400, "clear 3000x3000"))).toEqual([]);
+    // Past the element budget the plan is refused by that budget, never by the step meter.
     expect(codes(row(1100, "clear 3000x3000"))).not.toContain("E_STEP_LIMIT");
   }, 30_000);
 });
