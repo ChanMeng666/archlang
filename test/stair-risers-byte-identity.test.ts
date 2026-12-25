@@ -29,7 +29,7 @@ const BASELINE: [digest: string, row: string][] = [
   ["15f644660dcefa76a2bedf099b89037cd642ef8777aa8a4333b1c490c76073a5", "winders between the flights"],
   ["1bb46139363f95a38feb9910b7ce474127a374f927e20712e1bd1a48f17b0447", "winders at the end"],
   // RM8.8d: the door stands 50 mm off its wall's line and now cuts the wall right through (was f3d3f933; with the cut back at the opening's own point it returns).
-  ["62e35c753d449d9baf9ccded25ee38d879fe2400865c05212f2b69df2ef4eee3", "a door on the landing"],
+  ["00bb364ebdda71ab0dad7e456095481cc21366352675b7c1d32a8f2663fb4d08", "a door on the landing"], // RM9.520: a door written 50 mm off its wall is drawn in it (was 62e35c75)
   ["078fde7a406cb7e48405749708fccc94a6a578e3c0552ec882d40c4a146e9b4e", "furniture and a door under the flights"],
   ["ec418e55367846e3b5181830e2eb157dc72a722d32106d302d577848dc0c3ac5", "`risers` as a name"],
 ];

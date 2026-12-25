@@ -121,7 +121,8 @@ reference are all rendered from it, so none of them can claim a flag a command d
 [SKILL.md](https://github.com/chanmeng666/archlang/blob/main/skills/archlang/SKILL.md).
 
 Exit codes: `0` ok · `2` user-source error (deterministic — fix it, don't retry) · `1` IO/internal ·
-`3` bad usage. Misuse is loud, never silent: an unknown flag or verb exits 3 with a did-you-mean —
+`3` bad usage · `4` stale source (`E_STALE_SOURCE`: the file is not the revision `--expected-hash` names;
+re-read it, redo the edit). Misuse is loud, never silent: an unknown flag or verb exits 3 with a did-you-mean —
 a typo'd `--jsn` on `lint` answers `error: unknown flag "--jsn" for \`archlang lint\` — did you mean
 \`--json\`?` plus a `usage:` echo — so a hallucinated flag fails fast instead of being read as a
 filename. Source can come from stdin (`-`) on every command that takes a file.

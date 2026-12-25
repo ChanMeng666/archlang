@@ -38,6 +38,7 @@ import {
   thinStrip,
 } from "./roof.js";
 import type { TopPiece } from "./sloped-pieces.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 
 const MM = 1000;
 
@@ -170,7 +171,7 @@ export function planeBands(p: RoofPlane, bottom: Um, clear: Um, cuts: Pick<RoofC
   };
   for (const c of cells) {
     const at = top(centreOf(c, pts));
-    const low = Math.min(...c.map((i) => top(pts.at[i] as Pt))) < clear - SAME_Z_UM && at < clear;
+    const low = minOf(c.map((i) => top(pts.at[i] as Pt))) < clear - SAME_Z_UM && at < clear;
     (low ? (at < bottom ? out.beneath : out.body) : out.over).push({ outer: c.map((i) => pts.at[i] as Pt) });
   }
   return out;
@@ -248,7 +249,7 @@ export function proudOf(
     for (const s of slab) {
       const off = cut(s, rings)?.clear;
       if (!off) return null;
-      past.push(...off.filter(solidPart));
+      pushAll(past, off.filter(solidPart));
     }
     const standing = stands([...low, ...past]);
     const owned = oversOf(own, clear);
@@ -276,7 +277,10 @@ export function proudOf(
             for (const u of under) {
               const free = kept.length ? cut(u, kept)?.clear : [u];
               if (!free) return null;
-              parts.push(...free.filter(solidPart).map((poly) => ({ poly, of: b, roof, body })));
+              pushAll(
+                parts,
+                free.filter(solidPart).map((poly) => ({ poly, of: b, roof, body })),
+              );
             }
           }
     const ends = eavesEnds(
@@ -297,7 +301,7 @@ export function proudOf(
       }
       // Cut along the slope wherever something begins or ends beside it, so that one line down speaks for a cell.
       const across = (q: Pt): number => q[0] * down[1] - q[1] * down[0];
-      const [from, to] = [Math.min(...poly.outer.map(across)), Math.max(...poly.outer.map(across))];
+      const [from, to] = [minOf(poly.outer.map(across)), maxOf(poly.outer.map(across))];
       const marks = [...slab, ...beside]
         .flatMap((p) => edgesIn(p).map(([q]) => q))
         .filter((q) => across(q) > from + MM && across(q) < to - MM)
@@ -323,7 +327,11 @@ export function proudOf(
         return runOf(at, down, rings) >= end - MM;
       });
       if (goes.length === cells.length) out.push({ roof, poly });
-      else out.push(...goes.map((c) => ({ roof, poly: { outer: c.map((i) => pts.at[i] as Pt) } })));
+      else
+        pushAll(
+          out,
+          goes.map((c) => ({ roof, poly: { outer: c.map((i) => pts.at[i] as Pt) } })),
+        );
     }
     return out;
   };

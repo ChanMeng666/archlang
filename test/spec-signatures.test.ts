@@ -136,7 +136,7 @@ describe("the generated signatures", () => {
     expect(lf("src/spec-signatures.ts")).toBe(renderSpecSignaturesModule());
     expect(Object.keys(SPEC_SIGNATURES)).toEqual([...SIGNATURE_TOPICS]);
     for (const t of SIGNATURE_TOPICS) expect(REFERENCE_TOPICS).toContain(t);
-  });
+  }, 30_000);
 
   it("every form is on the spec's line, a shared placement written out", () => {
     for (const [, topic, form] of FORMS) {

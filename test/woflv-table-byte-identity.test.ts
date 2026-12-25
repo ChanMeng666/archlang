@@ -16,6 +16,10 @@
  * drawn unasked.
  *
  * A digest here moving is a finding to explain before it is a diff to re-measure.
+ *
+ * Re-taken by cards RM9.535 (PDF) and RM9.536 (DXF). With `beforeCoversAndExtents`
+ * (`test/helpers/dxf-projection.ts`) every DXF row is the digest it held before, and with the PDF writer of
+ * before the card every PDF row is.
  */
 
 import { dirname, join } from "node:path";
@@ -33,275 +37,368 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const BASELINE: [string, string, string][] = [
   [
     "examples/accessible.arch",
-    "a4129468e4aef62a1a4661fcd6c35e2993a3aa5274ae51542538c2087a3ca10e",
-    "cf7fb6972b22487b9701f18d12f2ee48083ba4d1de4dd93e8724f7637e405f0b",
+    // RM9.536: no line across a doorway; extents and view (was a4129468) — DXF
+    "75f3a57da29fef19eba24ff841a05bb358c9252645170d7e5991d4917c65407b",
+    // RM9.535: no box round a doorway (was cf7fb697) — PDF
+    "68c231a1e2e5571fd87e47e0401560456d07c5577368b1e57dffa6c596d33dec",
   ],
   [
     "examples/aquarium.arch",
-    "d8653a513b8197602503725d8a607b8eacc1bdf6860d3b19402b1b9bb3b52965",
-    "407c70afa15120acc29751a41035945494205309ad41a764481fbcecfd1eb8de",
+    // RM9.520: two openings on arcs move 21 mm onto them (was d8653a51) — DXF
+    // RM9.536: no line across a doorway; extents and view (was d8653a51) — DXF
+    "136f783eee192b56992bbd36f7b665d879f675773c5752a3fc58bc5f025757e2",
+    // RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was 407c70af) — PDF
+    "8de962ad3847dd2ce8203532b9f0050ee253fa90636808b795d580b35feaca39",
   ],
   [
     "examples/attached.arch",
-    "856a7a69e036bed60e0297f2e48bdb53a8a2bf27a6a790a2fe80d05aafa35324",
-    "6c55b829cd7821f3432e5ab57c7f306de32459aab497f3196db34d19320f5781",
+    // RM9.536: no line across a doorway; extents and view (was 856a7a69) — DXF
+    "70514fb7724906400287566829ffacaead47a3fcd4bbcb9fddbaea2d2a9422fc",
+    // RM9.535: no box round a doorway (was 6c55b829) — PDF
+    "67dc5a021135bca90aa0b0068867c2285c9747256d3c5aeca8667150f0e2da0d",
   ],
   [
     "examples/bungalow.arch",
     // RM9.299: fridge redrawn (was 0bb34a44) — DXF
-    "f79a98bcd55d29c332ec9e1479d5d80f9aa872d8b14d38e3019886d3275bbbee",
+    // RM9.536: no line across a doorway; extents and view (was f79a98bc) — DXF
+    "42cc07950a4b0d3e034521921f4a38b393971e7ce642a2d918680b3dd6f45d0b",
     // RM9.299: fridge redrawn (was 3ace0f04) — PDF
-    "4c668b99eea23e73094d022c2ce03c96ba92d25146a81daea90fd1b2c617d7cb",
+    // RM9.535: no box round a doorway, page at most 14,400 pt (was 4c668b99) — PDF
+    "82e34066840ea95445dbd73062c3beeeb7dd629ef44d7ca4f9480eecf8224be6",
   ],
   [
     "examples/classroom-block.arch",
-    "3f4240d6aa027fd72d0f3b90037a0df214f1450d499f77b18cf6fdb7e58703cc",
-    "d14627e56554a99601fdc7e602b7fe0e26662f517a698b2aebf409a5a88aafe5",
+    // RM9.536: no line across a doorway; extents and view (was 3f4240d6) — DXF
+    "6db17038627505d03d0f19c29bcf5b20449bdbbd43df80a9606ea4cdf414cbe8",
+    // RM9.535: no box round a doorway, page at most 14,400 pt (was d14627e5) — PDF
+    "d0171c4a92f55fa314a82fc4088187b4fd3e6d69fd6cd46b237851d211e7015f",
   ],
   [
     "examples/clinic.arch",
-    "bb0307e881c6a16faa2a91394a1ee7cdac093cd9b53a31589c1a2fa52d30dcd0",
-    "3c5998d1c1153f3e3db0e249df482dcee9093b6f871c124db2d3b7a2e4c74747",
+    // RM9.536: no line across a doorway; extents and view (was bb0307e8) — DXF
+    "de258ee2b8dab9d9205520be48a9c813d4ea8870097ee46b92e1bb6932351687",
+    // RM9.535: no box round a doorway, page at most 14,400 pt (was 3c5998d1) — PDF
+    "cfd55eb8722117fece7f040a3e59eeaa3d3afb6346a3f44de743d6986c24e3ba",
   ],
   [
     "examples/corner-cafe.arch",
     // RM9.299: fridge redrawn (was 27dd0fd3) — DXF
-    "8714677badb662380035d883bff4660c28ba487487065494058e47ad7f862b14",
+    // RM9.536: no line across a doorway; extents and view (was 8714677b) — DXF
+    "391bd7f80866fe6a5c9c71d70b7282d3d3e8f3a97e5f339e0f17b27eaca7004c",
     // RM9.299: fridge redrawn (was 4d62c3ac) — PDF
-    "782d5e5699b16721bfca56b2f3369a792a9676df5588d391a04cad294193f08c",
+    // RM9.535: no box round a doorway, page at most 14,400 pt (was 782d5e56) — PDF
+    "5c74bf284479aa8d5df8c5ff2f682a784c4e25a8b7cc069e9a83fa65a4cb430f",
   ],
   [
     "examples/courtyard-family.arch",
     // RM9.299: fridge redrawn (was fd419127) — DXF
     // RM9.299: bunk_bed and crib redrawn (was e50ba601) — DXF
-    "23d176ceb64301d2362f8a0bf20827b1b7ea0aa0fc4f9eaffbf01578ee6721bd",
+    // RM9.536: no line across a doorway; extents and view (was 23d176ce) — DXF
+    "7cb88d18b849765bb9656007a5749d73f5f1e38764032dc7e50a1256c44b57bf",
     // RM9.299: fridge redrawn (was 6686358a) — PDF
     // RM9.299: bunk_bed and crib redrawn (was 1f6235e1) — PDF
-    "f64d14cc6ebf3ea88fd68efb2446a8fdc653a57de3af679c13bb6215314c37af",
+    // RM9.535: no box round a doorway, page at most 14,400 pt (was f64d14cc) — PDF
+    "fe0ee96d1315df9c0813a0d4a7272c3bb4e4cf47d3e514b06122db387b2bc64d",
   ],
   [
     "examples/courtyard-house.arch",
     // RM9.299: fridge redrawn (was 7b3ad1aa) — DXF
-    "d2b9ae691a15d65602196a99846a8448fa0ace6cbf55ab67d2958095f1b9967e",
+    // RM9.536: no line across a doorway; extents and view (was d2b9ae69) — DXF
+    "0f4e8d4feefac8a77e3cc3efd87d7beba847e448516d1bd9db63ce3c08b7521c",
     // RM9.299: fridge redrawn (was ca7a1f2e) — PDF
-    "5a476288f13e3441fb55c47c59c6c15c8ddb9615dcc8044dd0155e11f0632c0e",
+    // RM9.535: no box round a doorway, page at most 14,400 pt (was 5a476288) — PDF
+    "fd0bb52d1abd14128ac71e1fd301745d493f266a0e9db12011df8511603f61f6",
   ],
   [
     "examples/furnished-flat.arch", // RM9.299: the bidet redrawn (was 9fcf88d7, 8eaec7df)
     // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 96af6ee5) — DXF
     // RM9.299: vanity redrawn (was 6fb73aab) — DXF
-    "ccdebc3ed03f83d03b18bedd40cf10de7e2d2d5125d405d5011558eee70a5863",
+    // RM9.536: no line across a doorway; extents and view (was ccdebc3e) — DXF
+    "acff856f012f7297ba0528c87484b1fd407311a374347fd4f956735756aa738a",
     // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 46e94ca2) — PDF
     // RM9.299: vanity redrawn (was 87317e81) — PDF
-    "65068111a0ac7f1cef62f47acf67b4f92cb5c12014059e2e4673adca911a9066",
+    // RM9.535: no box round a doorway, page at most 14,400 pt (was 65068111) — PDF
+    "0a58c1ef3f1d4599b9a767f36054fba8662f2ee6322126e2584e04b6a6ddcb14",
   ],
   [
     "examples/gallery-l.arch",
-    "26e63719053aff6ba399a5ad88e208cbbf54fafb27ac033e149f001f5a4dbf54",
-    "c4e0ffabe68a9266a3a66bb81f3863fc2c8e1cce1d59f19a592df3f88293feef",
+    // RM9.536: no line across a doorway; extents and view (was 26e63719) — DXF
+    "5e0e27da5ef74b1f3465f9f7f518f735c5990bb746b744c3be814c42e766bed5",
+    // RM9.535: no box round a doorway, page at most 14,400 pt (was c4e0ffab) — PDF
+    "685f64dc55dbd40a307ac063de8f4346ea7147a931821924c32f3097e4788271",
   ],
   [
     "examples/garden-house.arch", // RM9.299: the bicycle redrawn (was 24632571, 3351890f)
     // RM9.299: dryer, fridge redrawn (was 1e41e8e2) — DXF
-    "ad9ad0a71d36afbb369adaf0cc00faeab484498070614e6badfec3b8c675a183",
+    // RM9.536: no line across a doorway; extents and view (was ad9ad0a7) — DXF
+    "2e40bb92d9d9e479fde0abb62bd33effe54c808866fdd240fce5d1b5697dc62f",
     // RM9.299: dryer, fridge redrawn (was 47aeea63) — PDF
-    "21a1705776b8007e9bd772968a591f75c09432f8fe2e81a9bb9ba1abb5b2de70",
+    // RM9.535: no box round a doorway, page at most 14,400 pt (was 21a17057) — PDF
+    "a15d0d378e6e59ebd6707da4ba7f4e026169c330646b54e91d0b595a67075f9b",
   ],
   [
     "examples/garden-loft.arch",
     // RM9.299: fridge redrawn (was 7a20fc59) — DXF
-    "3741f49d78dc032ec352fce41c717a437285d6810a25eb738361493c207f2b41", // RM9.438: example source edited (was 59f7f50c)
+    // RM9.536: no line across a doorway; extents and view (was 3741f49d) — DXF
+    "191f627b59f75d8e2a7649ec0662fc522ee4fa0c56277a0e6206124ae8eac66f", // RM9.438: example source edited (was 59f7f50c)
     // RM9.299: fridge redrawn (was db621a31) — PDF
-    "9cc264ef79af082ba00baf90484e09a402bb80535b257322d6d84939ff38a1dc", // RM9.438: example source edited (was b5455276)
+    // RM9.535: no box round a doorway (was 9cc264ef) — PDF
+    "300d7cdf33056c15216588031272d48637b4d2dfe30959c8ce145742b317a320", // RM9.438: example source edited (was b5455276)
   ],
   [
     "examples/hexagon-pavilion.arch",
-    "62e33d1d10f36f768462d1c9c842170a4453ab8914eb3479850668e68d2f136e", // RM9.367: remove duplicate φ6000 (was 114a888c)
-    "eb81ceacf567413e553bde4d13116aff1309a807be6c63120a5e3f275e6cbaad", // RM9.367: remove duplicate φ6000 (was f04f6e01)
+    // RM9.536: no line across a doorway; extents and view (was 62e33d1d) — DXF
+    "8cb4971d36317ed7ebcd5a8b92ff57fa618f793ba7fdb72144ba38f419bdc7d4", // RM9.367: remove duplicate φ6000 (was 114a888c)
+    // RM9.535: no box round a doorway, page at most 14,400 pt (was eb81ceac) — PDF
+    "c93804d64fffbd6b17883a447555f26cff9d6675b6a53a7def2edb00caebe441", // RM9.367: remove duplicate φ6000 (was f04f6e01)
   ],
   [
     "examples/hillside-villa.arch",
     // RM9.299: dishwasher, dryer, fridge redrawn (was 1e309ce0) — DXF
-    "e738f4c9b7030d95a835be1456dc29bfc1c6630fd77c67df6a5d76d022dcc737",
+    // RM9.520: window_10 moves 28.3 mm onto its arc (was e738f4c9) — DXF
+    // RM9.536: no line across a doorway; extents and view (was e738f4c9) — DXF
+    "3388ee7aaeaeea840f7b02eb6f0f7b90ad0ceff13501613b27d8bc401a5b22da",
     // RM9.299: dishwasher, dryer, fridge redrawn (was 78b27ced) — PDF
-    "de2f94661c32f5e39b01aae855defc58c425544f44ab391645ea6d8820edbd3b",
+    // RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was de2f9466) — PDF
+    "db05432cd073e794e2acde3fc418daba87f948febefc0cfef83a9f901010d172",
   ],
   [
     "examples/imports.arch",
-    "e37d05c493d28710f71d5ceda0f3ff0415555c310f495461398e787eb081de96",
-    "429f10b744dbd2dfa37f5d8b7bfb9b984dbe6111a609a5dfbcaf137bbe3da0cd",
+    // RM9.536: no line across a doorway; extents and view (was e37d05c4) — DXF
+    "185b3c4235ce40d4eb8812e0fa9702e59383f615f46f72e7f1db413b62c3f9ad",
+    // RM9.535: no box round a doorway (was 429f10b7) — PDF
+    "15372cf4b530b15369ad191797559963b49ef1c4c787de4286804ff680f187c8",
   ],
   [
     "examples/knob-flat.arch",
-    "6e320719267586822f1f25c414dd4a6bc0a129703c918a688554deba990571f2",
-    "f2e2329392aee4fa343d3276f8cc8ce2b136214f6c2a3c3763e178e878cfdfb7",
+    // RM9.536: no line across a doorway; extents and view (was 6e320719) — DXF
+    "130c8716a6cec205387aa8028419bc6f4033acd640f1c05a8ecc1791b644ba88",
+    // RM9.535: no box round a doorway (was f2e23293) — PDF
+    "5fdee4246ca2837655d44750ef70f9d9a81dcaca1f44562720a843a41a499622",
   ],
   [
     "examples/laneway-house.arch",
     // RM9.299: fridge redrawn (was 4f1ee650) — DXF
-    "2b51d13399f270e7ba92c963c907f9fb72c4acb767d16f5e9d894e78bb45a4d6",
+    // RM9.536: no line across a doorway; extents and view (was 2b51d133) — DXF
+    "e54d9b5312daf4f6ac98de5f3253eb6ff0cae70711df972c5522c9cea1acd81f",
     // RM9.299: fridge redrawn (was d0b1de8f) — PDF
-    "283753f63f11315ec79d5e6e68d55526d19a491316a6aa62d1cf22632f696dbc",
+    // RM9.535: no box round a doorway (was 283753f6) — PDF
+    "af9b42e6b098e79917cc6fc98af5df8ae770d4d0561970cddfb1c1b864dc54a0",
   ],
   [
     "examples/library.arch",
     // RM9.299: fridge redrawn (was e80db5cf) — DXF
-    "85ab7bee2c015bce3ad85fb61cc6740e1a8c386ffbe08dd8ccfd0cdbcabaca08", // RM9.367: remove duplicate R8000 and φ16000 (was 90a868c8)
+    // RM9.536: no line across a doorway; extents and view (was 85ab7bee) — DXF
+    "1b97494c567f63ad063dd5c017c241e3ee5fabcc0b7abea8ddecdadcb64ff370", // RM9.367: remove duplicate R8000 and φ16000 (was 90a868c8)
     // RM9.299: fridge redrawn (was 3e3cf9ab) — PDF
-    "b420e738633271f818d0b0c2a9b598cdeff327b3f64212927942c19b492eefd5", // RM9.367: remove duplicate R8000 and φ16000 (was 3448b3c5)
+    // RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was b420e738) — PDF
+    "d9b01361181b752ba1e0a31642e8345547b53995d275012084600bf12cbb827f", // RM9.367: remove duplicate R8000 and φ16000 (was 3448b3c5)
   ],
   [
     "examples/materials.arch",
-    "dc16349481e940fe8f5e32b8ebd330fff127b6220c9a889c9d6800b8fe411078", // RM9.424: the corner of two walls is mitred (was bbe38da7)
-    "86d35b757c4ce04df0a6739617ddf4bc0fc82e43e676826a5401397b3c1ae980", // RM9.424: the corner of two walls is mitred (was 52b38313)
+    // RM9.536: no line across a doorway; extents and view (was dc163494) — DXF
+    "f5b1092ec1420ca0f12da0d0e1549aca8f7315287d0f40268eec0e2e25d6829e", // RM9.424: the corner of two walls is mitred (was bbe38da7)
+    // RM9.535: no box round a doorway, page at most 14,400 pt (was 86d35b75) — PDF
+    "84f8f9e30fb9a7783ce587295951cb17d3bd8a07fb52c38962417c78abb58ad4", // RM9.424: the corner of two walls is mitred (was 52b38313)
   ],
   [
     "examples/museum-wing.arch",
-    "dc8550796e69dd64a2cd2b5e1e5f55cbeeca435c80d9a507e83b621cc233acde",
-    "c6f479fe2f33e3befb00db25069b3214eb17347a8957de02967c8cda0b6e7be6",
+    // RM9.536: no line across a doorway; extents and view (was dc855079) — DXF
+    "25c88a533f1d0ff3f8804576cdce357a775ff10622df948dcd62df9245092bdc",
+    // RM9.535: no box round a doorway, page at most 14,400 pt (was c6f479fe) — PDF
+    "eee55566be8f997eafbf98efd7b1357bab2062943f9b613778163595ef9e2b2d",
   ],
   [
     "examples/museum-wings.arch",
-    "1d234ef929a145a4bf2321ccbcc11f26b0ce59c28312184e32e8c910a55077da",
-    "1fabfde5d143191abb257bcb9785f9e66a0cfa87197445a3d8732aaa879ea140",
+    // RM9.536: no line across a doorway; extents and view (was 1d234ef9) — DXF
+    "1d60cb2ce0f741f7d506d0ba8c0c8de435df19644e9bb3f2b6cf7822ffceba41",
+    // RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was 1fabfde5) — PDF
+    "5c193b797f524afcc8aec6aad422d5f77dfbcbb3a32929ad75e4c69243c0cbc3",
   ],
   [
     "examples/museum.arch",
-    "cd1321f04fa57052ab3c505ae53c893b5b2e79d3aac9c36efb10e8eebc6e5f14",
-    "81bbf59dc32590872637f6af5727331513a44318b06a9b7bebb07092ed2e10a3",
+    // RM9.536: no line across a doorway; extents and view (was cd1321f0) — DXF
+    "0406c541ea901104e15c6fa64682815e9c2ec24d516c5c7ce75909e176120707",
+    // RM9.535: no box round a doorway, page at most 14,400 pt (was 81bbf59d) — PDF
+    "d3a71c6435f8f41b30cffa52bd09fe5682cbf90a6499be41c735586dd38b2cc7",
   ],
   [
     "examples/one-room.arch",
-    "a266f59d6733dd89f53beda1304ccf619da0c32db784d9af307d3eb2cc65b9b1",
-    "457ef21b3a0174885c87b5667a096c0086493f5095f28e7e445efc6d2f8b2efc",
+    // RM9.536: no line across a doorway; extents and view (was a266f59d) — DXF
+    "37f02ae8d7fa10c3f38b21167449b58f75e7bfb7c0b877718c4af335f5d87127",
+    // RM9.535: no box round a doorway (was 457ef21b) — PDF
+    "6a2197744e30bf09f810a45c910c2e6591a7ffeac70e6bb36cc1e441d2d2e917",
   ],
   [
     "examples/parametric.arch",
-    "b85b038419632e5c9b125542bdda486b1cda0eb18ecb3a146fe044dc788896bc",
-    "f4b17844c94d71787a54cb2b73b84d64e217cf8faf902970da7502ca027b0f7c",
+    // RM9.536: no line across a doorway; extents and view (was b85b0384) — DXF
+    "a34efd49f6b00ace77c91b49fe97cf7c66dcef092325f5bb5e8ff6c919a696ae",
+    // RM9.535: no box round a doorway, page at most 14,400 pt (was f4b17844) — PDF
+    "049e1f7b8185fe056804512c2747d1a0b8c1502a6879cda9f467b7d7e6ad793a",
   ],
   [
     "examples/practice-office.arch",
     // RM9.299: fridge redrawn (was 8ebd88a1) — DXF
-    "d3314251e60198accfec7b6bd446435c0dc197bf73e1cee805eb88ee22838f40",
+    // RM9.536: no line across a doorway; extents and view (was d3314251) — DXF
+    "e7585a423288cd71a211e09eb86a9d674498321593c5d31ee790c7ad048261dd",
     // RM9.299: fridge redrawn (was 5ef5c481) — PDF
-    "32de14c96f104ec87bf988fae06a7b2b1c682ede9bfcb415d879448d1f8737af",
+    // RM9.535: no box round a doorway, page at most 14,400 pt (was 32de14c9) — PDF
+    "600d939d138d176b079c85dad2d4e9ae4ee437c6bafa19a92c1e5e081506eac8",
   ],
   [
     "examples/relational.arch",
     // RM9.299: fridge redrawn (was 913b5883) — DXF
-    "bd380d0bfd98f5699861effed7caadd9bbcfb4f28f182af2c10fd9688be0f20b",
+    // RM9.536: no line across a doorway; extents and view (was bd380d0b) — DXF
+    "96c5fe07e5c223537a02db62b38502356a52506b3b01d2d50968d444e31acf3d",
     // RM9.299: fridge redrawn (was 88b62702) — PDF
-    "9644b507bc8a40d5d9a608bacbd79e203f9455b220ab349d2bc2e28d10796764",
+    // RM9.535: no box round a doorway (was 9644b507) — PDF
+    "8bc91ea8ba2ad8a9220ac9f7c8eb9551badbbaa233f602440c7f47b770589140",
   ],
   [
     "examples/remodel.arch",
     // RM9.299: fridge redrawn (was cf7d1b1c) — DXF
-    "9bc9c03d142820cb74d51aab7df91333005facfe3520b3277acc535f8a8704a5",
+    // RM9.536: no line across a doorway; extents and view (was 9bc9c03d) — DXF
+    "744f06eaeca48c92cba212180555812a3e284ace8dcdf496cbf9ebdfc407e68b",
     // RM9.299: fridge redrawn (was aedd1418) — PDF
-    "e8cf7d1f6c105f597347d2522f59d9dabb02636ae6dd10b6fe9ef553de07e8aa",
+    // RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was e8cf7d1f) — PDF
+    "3e0798cca5758b657a753f6e1de0d22a40551b754ca9d02846d24a4bea522ba4",
   ],
   [
     "examples/sheet-notes.arch",
-    "4369e301f8a230eb43c86f4580ffee4fe17feb157b85e9f391b829d150ec85bb",
-    "b783c5aeaebb107cd43e8190992a5fcfa76fc9b0d1e75e541aeacc0228ae5cea",
+    // RM9.536: no line across a doorway; extents and view (was 4369e301) — DXF
+    "0170e0ba5d95a0cf504ce39562df751a22664a857213eb65d9d0d57d2d28ecd7",
+    // RM9.535: no box round a doorway, page at most 14,400 pt (was b783c5ae) — PDF
+    "024cc64aa2024f82592a41a03676ef67818cd161d7a20b996e1e53b16bb6a7a2",
   ],
   [
     "examples/studio.arch",
     // RM9.299: fridge redrawn (was f86d0c3f) — DXF
-    "d65e6bc45cdef1ce8f6f17407a679bfa57ae1f09db33f934348e61a81c2157e9",
+    // RM9.536: no line across a doorway; extents and view (was d65e6bc4) — DXF
+    "7286de060eb49b33753ef7def16780fcd7f971240a93330903897d678a4645ef",
     // RM9.299: fridge redrawn (was 6e0b05ab) — PDF
-    "3e022c8ffaf2f5df36094cfd2c25bcb248c51aab2895ec02d08be3df6e1f5f94",
+    // RM9.535: no box round a doorway (was 3e022c8f) — PDF
+    "3f26df456c148f07eb5ba1727e258c4e738b8e00c27a5b239f729799cb7f9c19",
   ],
   [
     "examples/terrace-row.arch",
     // RM9.299: fridge redrawn (was ae74fd13) — DXF
-    "1beaa0371ac33df7edd07f40b8e3b739dab7bc8515c768405b5baaacf759930f",
+    // RM9.536: no line across a doorway; extents and view (was 1beaa037) — DXF
+    "ab129f586a529fccc075ddeb2060216786346a78b87cfd99c630b16012ce8c77",
     // RM9.299: fridge redrawn (was 379e78b4) — PDF
-    "6f830389007a2f61a2bc21dc805cc6b03743c69f71bc431b6868728e03b88b40",
+    // RM9.535: no box round a doorway, page at most 14,400 pt (was 6f830389) — PDF
+    "298889d8a97606bf289b195d8c22f33a4ee56faae59e684933f73cf05b2b5a77",
   ],
   [
     "examples/themed.arch",
-    "9e4d8403096d85c2409837c8390efadf5cdd5fffacc7014aba7a588acaba91cd",
-    "a6e100d8195a021de01bacffa7047ea3763c46880f9c539256e460594cc0a6ff",
+    // RM9.536: no line across a doorway; extents and view (was 9e4d8403) — DXF
+    "cdb97cdd6ccff176038d8e6477ec6ba529c0ae1f4168d85d87ffb315fb6880d9",
+    // RM9.535: no box round a doorway (was a6e100d8) — PDF
+    "f4a5d85a5cbc518bae5220b09ae7c8163c537f5e9ff8b2081ec7b42e830f90c8",
   ],
   [
     "examples/tiny-house.arch",
     // RM9.299: fridge redrawn (was b525afbb) — DXF
-    "5bcc005520f83275eab67ecd74cc8507f6fc1a50a1f6f3ec6b855aa77bc8b72e", // RM9.438: example source edited (was b64afb0e)
+    // RM9.536: no line across a doorway; extents and view (was 5bcc0055) — DXF
+    "1d050fb8ce1594dde5573e4ba60f432a480e434ff9f5a191d366dc1fbe0d25f2", // RM9.438: example source edited (was b64afb0e)
     // RM9.299: fridge redrawn (was ed34b5cf) — PDF
-    "2283bfb13d29e9861ab0762a89983e83efa396a1792fe187bedfe8a88e300b3c", // RM9.438: example source edited (was b963ba23)
+    // RM9.535: no box round a doorway (was 2283bfb1) — PDF
+    "d864f1a8c1a00ca2609bce6161adae05e2da390828352209c1aba8d468689e1c", // RM9.438: example source edited (was b963ba23)
   ],
   [
     "examples/townhouse.arch",
     // RM9.299: fridge redrawn (was 7461e840) — DXF
-    "d4179a7158339fd62a3725babeb4d644ef13392f3c347b9e5d99aee16ec919f4",
+    // RM9.536: no line across a doorway; extents and view (was d4179a71) — DXF
+    "b4a13fa5d400c2a7eb3000a203cf92302e10a372ab43876268ea788f7b7e0a88",
     // RM9.299: fridge redrawn (was 2c7d98cb) — PDF
-    "71383548edddc9245f97cb14ede1623482747b3ca54f5257788dd264f8ac4a47",
+    // RM9.535: no box round a doorway, page at most 14,400 pt (was 71383548) — PDF
+    "fb67d6960935bb60ab621aff2b936685bd0f4eface3bb1b024ae707b7047761d",
   ],
   [
     "examples/transit-hall.arch",
-    "f9348ac08b7e7c97975ffe804e2ee1bbedda72f8dbf379d362b2c4d61e1d0eb0",
-    "772616a7807978f86103ad341897ed52b8cc3e64db530ed2923780c3ac25ed9f",
+    // RM9.536: no line across a doorway; extents and view (was f9348ac0) — DXF
+    "0d50b0b1b8005dbb913382875b3fa772737619d4cbdeacac8e22a5ad8fc25c45",
+    // RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was 772616a7) — PDF
+    "8dc72a9a30c255bd52873869df68303a1aeef7a7b7ca2ef19723e2e59653aacc",
   ],
   [
     "examples/turning-stair.arch",
-    "680f5ac41ef40354276a0a285ce6fa2b42a97e5c2fc8be8043f67d3689ceb4b1",
-    "80ce93158fe84ff7f85a18d6da1a81f4903a97ac6c4c39cab694e3c897bdf79a",
+    // RM9.536: no line across a doorway; extents and view (was 680f5ac4) — DXF
+    "63546cc2dda536c11e7a1b784955dc5ee65f1d55342c93f4f045f77ecb9e30d3",
+    // RM9.535: no box round a doorway, page at most 14,400 pt (was 80ce9315) — PDF
+    "d72f4e7e3d35d6b5ba6b277406f5484ae01586771cbc0ea66ddf0c6414dac419",
   ],
   [
     "examples/two-bed.arch",
     // RM9.299: fridge redrawn (was e5aa6504) — DXF
-    "22963798c6c6ac22c27ac563dbfd0c258212687435c7a5115f7b7dff8da15f3c",
+    // RM9.536: no line across a doorway; extents and view (was 22963798) — DXF
+    "8f59ae9a03bfba4047f4873d9a8328d05361c91e0b9579474e22a649c5b530f7",
     // RM9.299: fridge redrawn (was 4f98c16b) — PDF
-    "ac48f795647e6b24d16d2b464045141a1d8229b6cee99bf9a04b2009ddabe3da",
+    // RM9.535: no box round a doorway, page at most 14,400 pt (was ac48f795) — PDF
+    "d7dbe460b4f2c7ef360f61c774adedb36f2c19ad42e1de31d3b9edb971281a72",
   ],
   [
     "examples/two-storey.arch",
     // RM9.299: fridge redrawn (was f63da5fe) — DXF
-    "fddd7b210d0509b0a381560af2dde15d4b801c9bd65a7cc32b9764fb1556d898", // RM9.438: example source edited (was 5eb468fd)
+    // RM9.536: no line across a doorway; extents and view (was fddd7b21) — DXF
+    "44071e0b5bf168b81fd21bb847d447a58bc6ffadcf52870ce42a2e7ddabc4b9e", // RM9.438: example source edited (was 5eb468fd)
     // RM9.299: fridge redrawn (was b3ec0d78) — PDF
-    "54e86b1f6fc6c205151b5376b2b210b7cd20ea1d9f80094d01b2bfc8bec59347", // RM9.438: example source edited (was 0eec74a0)
+    // RM9.535: no box round a doorway, page at most 14,400 pt (was 54e86b1f) — PDF
+    "fecf06921ca4cab2800951135a4e1c63f7363029cd1b450d507b96b3732e3f56", // RM9.438: example source edited (was 0eec74a0)
   ],
   [
     "test/fixtures/roof-planes/entry-canopy.arch",
-    "eaf6a4909aa8e586bccec1b00822824caa586f47827388c8f1d73438b8a5409f",
-    "9d1431fbb4d8f93a6d03b10afc0d15ddc6df3efaa479a9dfe9d23d679958690d",
+    // RM9.536: no line across a doorway; extents and view (was eaf6a490) — DXF
+    "8ac2d1e7557c2c358708d0d2fb46111ab96d35585165ab71c90675f5d830d3c9",
+    // RM9.535: no box round a doorway (was 9d1431fb) — PDF
+    "f76b8930a3b15fb19e9c753955fb1f15e4f773b8b61d3f61a47dae190fb2e6c9",
   ],
   [
     "test/fixtures/roof-planes/gable-room.arch",
-    "b8acfde6ae92e98418b13029501ec095a5266180a1a65144e3f45a6a8e5fa411",
-    "3688902cd83a2371349135609c7699395e2538fd9e8220b90373d75a06cf72eb",
+    // RM9.536: no line across a doorway; extents and view (was b8acfde6) — DXF
+    "d2fff9500b6e68bcb36fe1d0eeab26ad4a96eb9eb0eda80d7bcc1b7b563dcd44",
+    // RM9.535: no box round a doorway (was 3688902c) — PDF
+    "4a64364bea67050ad364dacf6b13b4688b3a537a17fc724ce593a1f103faf7c6",
   ],
   [
     "test/fixtures/roof-planes/measured-living-room.arch", // RM9.210
-    "dad4a40be2e3344f6d6ec3b43d2e5a33a9be9558f849ce49e0c9bb1628aba4d3",
-    "37aa7f22d5474a647aa15b04ed039bd4166bc23803cda1ec7a6d75283c642e37",
+    // RM9.536: no line across a doorway; extents and view (was dad4a40b) — DXF
+    "297f6b98127fd7d667163fd05e48ab9166c697ef6d2105b3f7fb985ee02f49d6",
+    // RM9.535: no box round a doorway (was 37aa7f22) — PDF
+    "8f34563da07809dbc7c7599f8db6c4eaff0bc06e094cc49dc2569509b0646601",
   ],
   [
     "inline:gable-ceiling",
-    "1b6f4727a16bb71dfc19229d6340e98475d698a271ed7d9528caab4929fd7d7c",
-    "6b5386657a88c0002d774df4df43218ae374b09b42332baf5a9b9b752af7d10f",
+    // RM9.536: no line across a doorway; extents and view (was 1b6f4727) — DXF
+    "05cb3ddb553e32421688e5de8d1dc0082c04a65cf81aec3ecc8712cc42c96bf3",
+    // RM9.535: no box round a doorway (was 6b538665) — PDF
+    "b0fe51993f505998e1b619ca73babefcb9cf22dc5f0986620968be38c2ad3a61",
   ],
   [
     "inline:gable-ceiling-flat",
-    "1b6f4727a16bb71dfc19229d6340e98475d698a271ed7d9528caab4929fd7d7c",
-    "6b5386657a88c0002d774df4df43218ae374b09b42332baf5a9b9b752af7d10f",
+    // RM9.536: no line across a doorway; extents and view (was 1b6f4727) — DXF
+    "05cb3ddb553e32421688e5de8d1dc0082c04a65cf81aec3ecc8712cc42c96bf3",
+    // RM9.535: no box round a doorway (was 6b538665) — PDF
+    "b0fe51993f505998e1b619ca73babefcb9cf22dc5f0986620968be38c2ad3a61",
   ],
   [
     "inline:mono-ceiling-flat",
-    "5b59f182bde7c6118b0bc83b6ff1961fb21209d425b3c23ea059f85c3d52c256",
-    "f0beabe7a343541b6d6a67bc36ffbb7ff56157a5527074e42e932065a6d2b8f2",
+    // RM9.536: no line across a doorway; extents and view (was 5b59f182) — DXF
+    "94f9eda3ec8f6a9285b7edadf594bc3f802a5c3004ccae8a30d9a38d76ea4890",
+    // RM9.535: no box round a doorway (was f0beabe7) — PDF
+    "fd94f142b36f5004d541f47d484e631e21bd9a6d01a046b960f4c3cc2525055d",
   ],
   [
     "inline:constructed-section-degrees",
-    "193af53032c5f63a97e12689fc8eeadfc0461f240ec899298bc0fb120033455c",
+    // RM9.536: extents and view (was 193af530) — DXF
+    "51985d16f671a6e00ae5ba482a371b512f8cd22e5f19881f8cdfb1d1753747b9",
     "81b66262737b939ecb113d0a22403270a6c60be43faeb486dd8ef8b3be093941",
   ],
   [
     "inline:polygon-rise",
-    "2d2b98dd692ad7fcb92b21c3e5ed298fdd9b773b7885858c5a965ad10988a868",
-    "40d2f71ef4134bfda76e2beb17dd2026704611bb2b6c7b5115af8499401f8b1b",
+    // RM9.536: no line across a doorway; extents and view (was 2d2b98dd) — DXF
+    "ad85767a73b11ce91d5aa3b1af05a70c476c517d7f5b5ee7f3db7e4abef22891",
+    // RM9.535: no box round a doorway (was 40d2f71e) — PDF
+    "241c92f9f32a5d5f19531ea1ea62c03f28ba1f609cf436eb3549da7b070505be",
   ],
   [
     "inline:refused-kneewall",
@@ -315,18 +412,23 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     "inline:slope-as-names",
-    "9af2a948242e0bd83af747d7653c187d51c26c193603a3f74517ecdac084de77",
+    // RM9.536: extents and view (was 9af2a948) — DXF
+    "165fe98bb6988ceb93313dd3e3dfa952665e5eed5d4e64cbf5daaece3fff3aef",
     "00144f72a8b6623f076a62d05183676975e1bf19afb550c86cb33457aa3f041c",
   ],
   [
     "inline:slope-reassigned-after-roof",
-    "61247eaba5e09ba964be0d866fdbd6cbe24ea563bb85681c2f4e552948c983ec",
-    "bec2003b149450f6aef2bb553e0b3bc264059d83762f0effe97c468241b6a2cb",
+    // RM9.536: no line across a doorway; extents and view (was 61247eab) — DXF
+    "018c1c56f2b444872d40a6cb9e5118209c197dbb15b582d9b90f52a1a9b421f6",
+    // RM9.535: no box round a doorway (was bec2003b) — PDF
+    "ce26eb0ca3ed823e8bd8e5519eeba89eaf34bdc7bed615cd200f7f379597593e",
   ],
   [
     "inline:slope-called-after-roof",
-    "abc4a0ba4b329a33024466082e5708bfeee2d63e76292e8ca33b077d5dce803b",
-    "39ef726af380cfc8262cac89e1bc7681df5e262ecdfa9eae49947e155fc47de4",
+    // RM9.536: no line across a doorway; extents and view (was abc4a0ba) — DXF
+    "861c2bbdca02fdd1549fb82136563825597219215c1cfec236ebf625928bd11e",
+    // RM9.535: no box round a doorway (was 39ef726a) — PDF
+    "4128cbdd051a9a1ea64dea45459bcceb4389d0c207c973ec54410d844c973168",
   ],
   [
     "inline:slope-after-flat",
@@ -340,153 +442,196 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     "inline:placed-gable-turned",
-    "0db77e98c6f4c0d986dae286476314ab584c880490e0e50393863099f00d611f",
-    "32dfa0c1b8246fd886fa870ef9b832211bd6333039900d0e6a0cfaac739a57fa",
+    // RM9.536: no line across a doorway; extents and view (was 0db77e98) — DXF
+    "02c9fde46258768d8509c998cdc981f69d541f8987406354427941edd6cae343",
+    // RM9.535: no box round a doorway (was 32dfa0c1) — PDF
+    "3bd554fcf96ad2d736e9456da55a0d6988e838bf9beeafd61197cfe38ea35c46",
   ],
   [
     "inline:collar-edge-snap",
-    "0d7493886e6db279ad7196bf890bc121c11d73b6edba9f312a41b6ec7f976430",
+    // RM9.536: extents and view (was 0d749388) — DXF
+    "fce0e2da07170cda97be48efe88e841d115c25e2611be943fa86de65573e28c5",
     "c106d0ca44b95fd600c0d5393222e9bab2d7ab7d6c821964631ebb81d4ea4efe",
   ],
   [
     "inline:attic-before",
-    "193af53032c5f63a97e12689fc8eeadfc0461f240ec899298bc0fb120033455c",
+    // RM9.536: extents and view (was 193af530) — DXF
+    "51985d16f671a6e00ae5ba482a371b512f8cd22e5f19881f8cdfb1d1753747b9",
     "81b66262737b939ecb113d0a22403270a6c60be43faeb486dd8ef8b3be093941",
   ],
   [
     "inline:attic-flat-2000",
-    "193af53032c5f63a97e12689fc8eeadfc0461f240ec899298bc0fb120033455c",
+    // RM9.536: extents and view (was 193af530) — DXF
+    "51985d16f671a6e00ae5ba482a371b512f8cd22e5f19881f8cdfb1d1753747b9",
     "81b66262737b939ecb113d0a22403270a6c60be43faeb486dd8ef8b3be093941",
   ],
   [
     "inline:attic-partition-void",
-    "993937916692da958945c5c5e4e8408be17187f599d564d91ba76a89ff4f6ea2",
+    // RM9.536: extents and view (was 99393791) — DXF
+    "b6b4b62e94ed605b565ab93266f0722d93ec60a0226321ce412ca95a7095bcc9",
     "be0d8beb505667811373c23538667e25b07b658a53e405b354badf25838c9c34",
   ],
   [
     "inline:attic-partly-covered",
-    "2cb9b7c577b7a60f60532a2430e3a2dbb307b6da33276c50a21b25f5e087c96b",
+    // RM9.536: extents and view (was 2cb9b7c5) — DXF
+    "86549bf673d52f429bc3b0b4078e6770e800233292af77b1c47dbc765dacc584",
     "518eea28dcba3592b4a99799afb0e6b84eb4ffaf05b67d9f9323bc9fbe464bfe",
   ],
   [
     "inline:woflv-no-use",
-    "a1aae37002393e6c59787599b3b73fb01d5c55d180ae239735488da938c6e530",
-    "e13c6be08f57a59f68193d557be465079ca9c406289d7df03fd2c19067ec7264",
+    // RM9.536: no line across a doorway; extents and view (was a1aae370) — DXF
+    "4e05997a38b09be60a594cd092670d79fc3e9042acb742b966788c194a48ea46",
+    // RM9.535: no box round a doorway (was e13c6be0) — PDF
+    "2c82cd625b6e1552618d2ba8dda5999c09088d0486dec845e28a316cae560c3e",
   ],
   [
     "inline:woflv-storage",
-    "b8acfde6ae92e98418b13029501ec095a5266180a1a65144e3f45a6a8e5fa411",
-    "3688902cd83a2371349135609c7699395e2538fd9e8220b90373d75a06cf72eb",
+    // RM9.536: no line across a doorway; extents and view (was b8acfde6) — DXF
+    "d2fff9500b6e68bcb36fe1d0eeab26ad4a96eb9eb0eda80d7bcc1b7b563dcd44",
+    // RM9.535: no box round a doorway (was 3688902c) — PDF
+    "4a64364bea67050ad364dacf6b13b4688b3a537a17fc724ce593a1f103faf7c6",
   ],
   [
     "inline:woflv-terrace",
-    "edf2016367e3f877f9ab67aefdb010e80b6ed3b3a5588036e8ba4306531d807f",
-    "44163b8285228e3d2190a3a1b8d4b592b3195bf51d1860031394234f9f91e508",
+    // RM9.536: no line across a doorway; extents and view (was edf20163) — DXF
+    "4a08c1fc9f087c5b8ecc8388d42e197cdbc8907bafc9a1cece0b5e6f5a754005",
+    // RM9.535: no box round a doorway (was 44163b82) — PDF
+    "bb5f945d8a61541a056e0d7b8ac915d673c2d8bfb95bff5b996a4b63d2dbc884",
   ],
   [
     "inline:woflv-stair",
-    "af67df8b1f16fab1f41d922eef50210cda5ebe566a4e64c4d2dc7ececb98e8f4",
-    "4260b041d28a9b9df5499bf964dc260eefc2a2f04a2ee9397f5d8f5de99601dd",
+    // RM9.536: no line across a doorway; extents and view (was af67df8b) — DXF
+    "fa2b3bcf872db78dfbbda44663ae38ae0709a0ae00c1403d069defafd3b23c0d",
+    // RM9.535: no box round a doorway (was 4260b041) — PDF
+    "ca18df384ebe3d6c7304e2fc79749066eeaa98e51c9ad15961252e18a0fff9be",
   ],
   [
     "inline:woflv-column",
-    "73c8af95dc8891d75f67d16090712f9fc43416fa320b1161a8f6b1f0805ada81",
-    "5b5fec4e93bca2c735cd7341d3641ab7afcbebaf24f1b8de25fd690e88b02f22",
+    // RM9.536: no line across a doorway; extents and view (was 73c8af95) — DXF
+    "a2b490c50979d80e581df0ba12d707e3bd90020396f54cb3f77f945c1fdafddd",
+    // RM9.535: no box round a doorway (was 5b5fec4e) — PDF
+    "7c8f358145b0519f243cf7eea40aa10702160ca246516a13e2bc3cb57b59596f",
   ],
   [
     "inline:woflv-fireplace",
-    "075467e8a5a3ad08a3e2b8a4e27ea230ff32567289d4353e1804a253da519c77",
-    "c398a38bc51db553a1102a299168324aad32aad0f8c4b9bab2fe2b59f257226e",
+    // RM9.536: no line across a doorway; extents and view (was 075467e8) — DXF
+    "0133dd7f011ea9195a0a7cff13fbf36e61ffc9eb4d503b9e568f10e86251c481",
+    // RM9.535: no box round a doorway (was c398a38b) — PDF
+    "493a68095e80b2b05022b1f35ef01fa65320b099dec82feb5d91a1baccdca96a",
   ],
   [
     "inline:woflv-raised",
-    "b8acfde6ae92e98418b13029501ec095a5266180a1a65144e3f45a6a8e5fa411",
-    "3688902cd83a2371349135609c7699395e2538fd9e8220b90373d75a06cf72eb",
+    // RM9.536: no line across a doorway; extents and view (was b8acfde6) — DXF
+    "d2fff9500b6e68bcb36fe1d0eeab26ad4a96eb9eb0eda80d7bcc1b7b563dcd44",
+    // RM9.535: no box round a doorway (was 3688902c) — PDF
+    "4a64364bea67050ad364dacf6b13b4688b3a537a17fc724ce593a1f103faf7c6",
   ],
   [
     "inline:woflv-attic-before",
-    "563998d948324da789a1058ac12e38c5de6bbbdc6e482ec0821813df9a1e17ca",
+    // RM9.536: extents and view (was 563998d9) — DXF
+    "191cb9a836a78fced79c628cef530fa7a9fc00f20bffcd851a969c052c6a8e65",
     "3ee4a6eb27fb221691400f0454b26254aec25baea08d401e487e5927806d3210",
   ],
   [
     "inline:woflv-attic-after",
-    "563998d948324da789a1058ac12e38c5de6bbbdc6e482ec0821813df9a1e17ca",
+    // RM9.536: extents and view (was 563998d9) — DXF
+    "191cb9a836a78fced79c628cef530fa7a9fc00f20bffcd851a969c052c6a8e65",
     "3ee4a6eb27fb221691400f0454b26254aec25baea08d401e487e5927806d3210",
   ],
   [
     "inline:woflv-partition",
-    "ee251def41f41a3c6cdd510bd708c997d235605d2abe3886b71020b3d4b311ef",
+    // RM9.536: extents and view (was ee251def) — DXF
+    "e2f05a3606c233a8247c3a1417280e7081c4c63fa50c0193bdee08ffc85ecd30",
     "a518f03b76c8fe09a8d0e5bdb9932523421a612dfc6003d8265f064371f88b6d",
   ],
   [
     "inline:woflv-partly-covered",
-    "e753dc6bc77c7ae8a50fff76739c161d84b0e1803f289daaa9caf338107e38b0",
+    // RM9.536: extents and view (was e753dc6b) — DXF
+    "edfb374366a6d54abf2d27e871153f3cd8108958b97034fa623267301f98cfea",
     "09eb2100b9d051a74d05f5ccb0d3ca65ed47b47fbed619317f27e5f6fd08a85c",
   ],
   [
     "inline:woflv-round-room",
-    "be5b59d99755a5094d1a91b8b7d74c8884aba907b5ba289124ba371364c182ae",
+    // RM9.536: extents and view (was be5b59d9) — DXF
+    "7d04d7597456882123f0f2ce4437ef85052e336b339092c77a8f5d6aab655565",
     "ac5627b0b93e9312d967c1a9e8ec72b046d850732b1880fea68b47b870e4d44d",
   ],
   [
     "inline:woflv-overlap",
-    "6e77116963385321178f4d5dea96f20d1bf2c36d47a7efc2297784b40ac17694",
-    "75a1b10826f11fcf6416c311bc4e88f131df3b0bfba98a8638300cb64cbb7a6d",
+    // RM9.536: no line across a doorway; extents and view (was 6e771169) — DXF
+    "95514bfebb07c1d6f5faecac5dfc4b13886c6bdd63595e719b958d1268419527",
+    // RM9.535: no box round a doorway (was 75a1b108) — PDF
+    "2a22ea3208fe9c90053d438cc802d4220a0e577363e394110c1a4e4d808e69e6",
   ],
   [
     "inline:woflv-lift",
-    "2dfbcaa1c1f42dc582d40261db9551a2b7b7ad1ced6a3fa098d8e4ef3dcf6864",
-    "4a73cfdf40a49b7576fb747fb1f6e1b7dba92893f18ac55860cc99f62636f083",
+    // RM9.536: no line across a doorway; extents and view (was 2dfbcaa1) — DXF
+    "be0082bc6374123e5cf2b42ebdc373d3061b168fe6e56c929f47d9c6fd1e6d47",
+    // RM9.535: no box round a doorway (was 4a73cfdf) — PDF
+    "64473395bc556e81bc26c1e894b557ad14403341e1364a7a6d0038df790ce1ec",
   ],
   [
     "inline:woflv-escalator",
-    "9f70f19cf4cd3600b891e988916240449a0fa38ebd0081837820b1c669b1fa0a",
-    "7a4503d609d4fb9b5331cb8f8ba8d2d14c9c779cfd47b29134b7a1325cd33697",
+    // RM9.536: no line across a doorway; extents and view (was 9f70f19c) — DXF
+    "6c1033133489b3f08d18de6212d2ccab6cc14a0083139339c4a69ce22a5cc8c1",
+    // RM9.535: no box round a doorway (was 7a4503d6) — PDF
+    "501305ec1535af9d535c16b8f0aa98cd4f0649c62b39dcf422c1870027cbbcb7",
   ],
   [
     "inline:woflv-sliver",
-    "06772c60208996c53e08fb57d5adce5aba00fcadb93e7707af6b5334f6fc5213",
-    "cca731ea1140c0b97ee77dabf2d408535a6ab6f78fb21dd31340321efe9ff19c",
+    // RM9.536: no line across a doorway; extents and view (was 06772c60) — DXF
+    "7772c30d766d2c2692bae9a05c974ad8f529b285ddc7bef9b0f3b2df2718ab85",
+    // RM9.535: no box round a doorway (was cca731ea) — PDF
+    "64779c88d2a0f8783f4d44d8fa48be09cb987ec8cf46cfc63ead6ef0f66d63c5",
   ],
   [
     "inline:woflv-l-stair",
-    "1af62f10d7529199dc3090905943b5b4e6c7a0debd3ead7862c2d622e7c0c4e2",
+    // RM9.536: extents and view (was 1af62f10) — DXF
+    "960e4a49aa6065595b831d49fb1b54687828e2e633ca74901bf9d6089e20edc2",
     "4e448a2066f4783942aa9dd47e5bb56ab80bbdd457e594a315c0804f4dcba65a",
   ],
   [
     "inline:woflv-column-in-wall",
-    "3a58978ff1b1e9b6a2f5ebff5ebc2fcce5530c1a26ff8970d963623f25fce6a5",
+    // RM9.536: extents and view (was 3a58978f) — DXF
+    "c2af4e9620ec9303a34239ca56ae0991aed8f873ac61ed4f8455ce18f1dffeb3",
     "789139ddb9b0e5c5b736a910b04f9401f539079169c168a6fe3e28cf533ed348",
   ],
   [
     "inline:woflv-column-in-partition",
-    "032eca920a5db7a746a56e94972a2336e997bc538a6e1f303115e267a934b31b",
+    // RM9.536: extents and view (was 032eca92) — DXF
+    "f253612ed2771228a909f04cf1a2202cd076fd3338a86c2b69c932349f5a8fd8",
     "0e817a520a740a26805b4fabf50bc2237169aeba6b9e9159c12e537333d1c7ca",
   ],
   [
     "inline:woflv-stair-in-partition",
-    "408050173a8a9cd4d4e3fe863d5f4afc43477abcdcf3ffe2ffd6f33c207ce552",
+    // RM9.536: extents and view (was 40805017) — DXF
+    "1b56ca0bd1c65e1a35ffc1164ef9c383006f1494a0544c256db00e575c508519",
     "774ed4643f076c6e6454d7767719f3b3f7fd8f0d24329e05db709c0bc6bd97cd",
   ],
   [
     "inline:woflv-column-on-floor",
-    "06cb9c665e5a37d70164695bcf5747ebcca136edee348235d01c014fccd4708f",
+    // RM9.536: extents and view (was 06cb9c66) — DXF
+    "5d83d693731343051174f895930f4880417ba4cf7d6adf9455b56e89a603bdde",
     "5c65d5b212cc6d4ff4e82665005ea8181cd15c64306981ec590b612f1a4952e4",
   ],
   [
     "inline:woflv-pile-400",
-    "306de29a3df16315aaffd501c6f27e0faa5702c7f9becf851cdd5e69f7a930ef",
+    // RM9.536: extents and view (was 306de29a) — DXF
+    "ffcdcdcc52654474b4b6a7534f5b15c6183efec03dd7b545dfcfba7e913fb8bd",
     "3684fef3558e5750161aa13f77bdd9866950f579783cee96c124fa7190d35993",
   ],
   [
     "inline:woflv-pile-720",
-    "090c967ddbda16b783e5fbac41f95da6eee3cde626a4e55eb30fd5c34ee6b195",
+    // RM9.536: extents and view (was 090c967d) — DXF
+    "a3db29b5c8badef369f366293064d6858ac452c958283eaacd88cfbad4bb65a3",
     "aaf096d4b404d2c1c994925111ab29c40fbfff0cb2630310ea2035a8cd0b4756",
   ],
   [
     "inline:woflv-turning-stair-roof",
-    "680f5ac41ef40354276a0a285ce6fa2b42a97e5c2fc8be8043f67d3689ceb4b1",
-    "80ce93158fe84ff7f85a18d6da1a81f4903a97ac6c4c39cab694e3c897bdf79a",
+    // RM9.536: no line across a doorway; extents and view (was 680f5ac4) — DXF
+    "63546cc2dda536c11e7a1b784955dc5ee65f1d55342c93f4f045f77ecb9e30d3",
+    // RM9.535: no box round a doorway, page at most 14,400 pt (was 80ce9315) — PDF
+    "d72f4e7e3d35d6b5ba6b277406f5484ae01586771cbc0ea66ddf0c6414dac419",
   ],
 ];
 

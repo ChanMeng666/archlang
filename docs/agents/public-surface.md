@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 767 exports (254 values, 513 types), 478 flagged (75 values).
+Totals: 770 exports (254 values, 516 types), 480 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -327,7 +327,7 @@ Totals: 767 exports (254 values, 513 types), 478 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `PNG_PREVIEW_WIDTH` | value | `packages/archlang-3d`, `packages/mcp`, `src/cli` |
+| `PNG_PREVIEW_WIDTH` | value | `packages/archlang-3d`, `packages/mcp`, `src/cli`, `test` |
 
 ## `src/backends/png.ts`
 
@@ -1011,6 +1011,7 @@ Totals: 767 exports (254 values, 513 types), 478 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
+| `AmbiguousRoom` | type | none |
 | `GraphCheck` | type | `src/cli` |
 | `checkGraph` | value | `packages/mcp`, `src/cli`, `test` |
 
@@ -1072,6 +1073,8 @@ Totals: 767 exports (254 values, 513 types), 478 flagged (75 values).
 | `PointJson` | type | none |
 | `RoomJson` | type | none |
 | `TitleJson` | type | none |
+| `VerticalJson` | type | none |
+| `VoidJson` | type | none |
 | `WallArcJson` | type | none |
 | `WallJson` | type | none |
 | `WallPointJson` | type | none |
@@ -1317,7 +1320,7 @@ Totals: 767 exports (254 values, 513 types), 478 flagged (75 values).
 | --- | --- | --- |
 | `CompileError` | type | none |
 | `CompileOptions` | type | `playground`, `test` |
-| `CompilePage` | type | none |
+| `CompilePage` | type | `src/cli` |
 | `CompileResult` | type | `scripts`, `test` |
 | `CompileWarning` | type | none |
 

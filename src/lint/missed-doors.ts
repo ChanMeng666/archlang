@@ -29,17 +29,14 @@ function readMissed(ctx: LintContext): Map<string, string[]> {
   const names = new Map(rooms.map((r) => [r.id, nameOf(r)]));
   const tol = `${mm(rules.tolMm)} mm`;
   for (const c of connectors) {
-    const of = missedRooms(c, roomRects, rules.tolMm, ir.grid > 0 ? ir.grid : 1);
+    const of = missedRooms(c, roomRects, rules.tolMm);
     if (!of) continue;
-    const [a, b] = of.rooms.map((r) => names.get(r));
+    const [a, b] = of.map((id) => names.get(id));
     const host = c.host!;
-    const what = `Its ${c.kind} "${c.id}" stands in ${wallRef(ir.walls, host)} between ${a} and ${b} but does not join them: a ${c.kind} joins the rooms within ${tol} of its point, and that wall is ${mm(host.thickness)} mm thick.`;
-    // A placed part is written in its own frame, so the plan's coordinates would be wrong in it.
-    const at = of.at && c._instance === undefined ? `: \`at (${mm(of.at.x)},${mm(of.at.y)})\`` : "";
-    const hint = of.centred
-      ? `${what} Move the ${c.kind} onto the wall's centreline${at}.`
-      : `${what} Draw both rooms to within ${tol} of the wall's centreline, and the ${c.kind} on it.`;
-    for (const id of of.rooms) {
+    const hint =
+      `Its ${c.kind} "${c.id}" stands in ${wallRef(ir.walls, host)} between ${a} and ${b} but does not join them: a ${c.kind} joins the rooms within ${tol} of its point, and that wall is ${mm(host.thickness)} mm thick.` +
+      ` Draw both rooms to within ${tol} of the wall's centreline, and the ${c.kind} on it.`;
+    for (const id of of) {
       const own = by.get(id) ?? [];
       own.push(hint);
       by.set(id, own);

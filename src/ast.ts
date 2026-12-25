@@ -204,7 +204,7 @@ export const AXIS_ALIGNS = Object.freeze({
 /** The cross axis each relational direction aligns ON. A horizontal relation
  *  (`right-of`/`left-of`) offsets its room vertically, so its alignment edge is a
  *  vertical one, and vice versa. Read by `elements/room.ts`'s `E_ROOM_ALIGN_AXIS`
- *  check; it mirrors the `"v"`/`"h"` argument `layout.ts`'s `place()` passes to
+ *  check; it mirrors the `"v"`/`"h"` argument `rel-place.ts`'s `relativeAt()` passes to
  *  `alignOffset`, and the two are pinned equal by test. */
 export const REL_DIR_AXIS = Object.freeze({
   "right-of": "v",
@@ -214,7 +214,7 @@ export const REL_DIR_AXIS = Object.freeze({
 } as const);
 
 /**
- * The centring edge of each axis. `layout.ts`'s `alignOffset` honours **both spellings
+ * The centring edge of each axis. `rel-place.ts`'s `alignOffset` honours **both spellings
  * on both axes** (`if (align === "middle" || align === "center")`), so a centring word
  * is never an axis mismatch — it is the one place the two rows of {@link AXIS_ALIGNS}
  * deliberately overlap, and the reason the per-direction accept-sets are 4/4 rather
@@ -322,7 +322,7 @@ export interface RoomRel {
    * (and `format.ts` can re-emit the source it was given rather than deleting it).
    *
    * Without it the parser would have to cast the word to `RelAlign` unchecked, and
-   * `align sideways` would match no branch of `layout.ts`'s `alignOffset` and fall
+   * `align sideways` would match no branch of `rel-place.ts`'s `alignOffset` and fall
    * through to the leading edge — the plan drawing itself as `align top` with **zero
    * diagnostics**, a silent wrong position.
    * Mutually exclusive with {@link align} — a legal word sets that and leaves this

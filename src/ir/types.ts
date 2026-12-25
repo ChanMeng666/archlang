@@ -305,6 +305,10 @@ export interface OpeningRelation {
   between?: [string, string];
   edge?: string;
   at?: string;
+  /** `at` with its offset as the number it evaluated to (`1800 from start`), present only when the
+   *  text of `at` means nothing away from its source: it reads a `let`, a loop variable or a
+   *  component's parameter. Read by Plan JSON alone (RM9.563). */
+  _atValue?: string;
 }
 export type FurniturePlacement = "anchored" | "against-wall" | "absolute" | "relational";
 
@@ -476,6 +480,10 @@ export interface RDoor extends RBase {
    *  (`between A and B …`, `on <room>.<edge> …`). Internal marker for `describe().freedom`;
    *  never rendered. */
   _placement?: OpeningPlacement;
+  /** The point its statement gives, on the plan's grid, where that is beside the wall's line and `at`
+   *  is on it (`settleOnLine`). Plan JSON writes this one: the one on the line need not be on the grid, and
+   *  would be snapped again when read back. */
+  _written?: Point;
   /** A relational opening's placement as written (`between a and b at 800 from end`, `on
    *  r.top at center`), in the frame it is written in: `describe()`, hints and Plan JSON quote
    *  it, never the internal name of its derived host. Internal. */
@@ -547,6 +555,10 @@ export interface RWindow extends RBase {
   _idAuthored?: true;
   /** `attached` vs `absolute` — see {@link RDoor._placement}. */
   _placement?: OpeningPlacement;
+  /** The point its statement gives, on the plan's grid, where that is beside the wall's line and `at`
+   *  is on it (`settleOnLine`). Plan JSON writes this one: the one on the line need not be on the grid, and
+   *  would be snapped again when read back. */
+  _written?: Point;
   /** See {@link RDoor._relation}. */
   _relation?: OpeningRelation;
   /** Present only on a window placed `at corner`. Internal: the drawing, `lint()` and `describe()`
@@ -579,6 +591,10 @@ export interface ROpening extends RBase {
   host: WallSegment | null;
   /** `attached` vs `absolute` — see {@link RDoor._placement}. */
   _placement?: OpeningPlacement;
+  /** The point its statement gives, on the plan's grid, where that is beside the wall's line and `at`
+   *  is on it (`settleOnLine`). Plan JSON writes this one: the one on the line need not be on the grid, and
+   *  would be snapped again when read back. */
+  _written?: Point;
   /** See {@link RDoor._relation}. */
   _relation?: OpeningRelation;
   /** See {@link RDoor._lead}. */
