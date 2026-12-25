@@ -189,7 +189,11 @@ suite("clear <W>x<D>: which wall each edge takes", () => {
     // Every inner edge is named by a placement (the room's own, or its neighbour's): no `faces`.
     expect(errors(src)).toEqual([]);
     const all = sizes(src);
-    expect([all.r0, all.r1, all[`r${n - 1}`]]).toEqual(["3150x3200@0,0", "3100x3200@3150,0", `3150x3200@${3150 + 3100 * (n - 2)},0`]);
+    expect([all.r0, all.r1, all[`r${n - 1}`]]).toEqual([
+      "3150x3200@0,0",
+      "3100x3200@3150,0",
+      `3150x3200@${3150 + 3100 * (n - 2)},0`,
+    ]);
     // The form's own work is the difference in steps from the same row written with `size`.
     const extra = steps(src) - steps(sized);
     expect(extra).toBeGreaterThan(0);
@@ -206,7 +210,9 @@ suite("clear <W>x<D>: an assumption the derived walls do not bear out", () => {
   const text = (src: string, span: { start: number; end: number }): string => src.slice(span.start, span.end);
 
   it("an edge taken as a partition that carries the exterior wall: named, with the clause to write", () => {
-    const src = plan(`  room id=a at (0,0) clear 3000x3000 faces top partition\n  walls from rooms exterior 200 partition 100`);
+    const src = plan(
+      `  room id=a at (0,0) clear 3000x3000 faces top partition\n  walls from rooms exterior 200 partition 100`,
+    );
     const d = one(src);
     expect(d.message).toContain(`Room "a" was sized from \`clear\` taking its top edge to carry a partition of 100 mm`);
     expect(d.message).toContain("derives the exterior wall of 200 mm there, so the clear size is 50 mm off");
@@ -300,10 +306,18 @@ suite("clear <W>x<D>: where the form does not apply", () => {
   };
 
   it.each([
-    ["a polygon room", `  room id=a polygon (0,0) (3000,0) (3000,2000) (0,2000) clear 3000x2000\n${WALLS}`, "3000x2000"],
+    [
+      "a polygon room",
+      `  room id=a polygon (0,0) (3000,0) (3000,2000) (0,2000) clear 3000x2000\n${WALLS}`,
+      "3000x2000",
+    ],
     ["a circle room", `  room id=a circle at (0,0) radius 2000 clear 3000x2000`, "3000x2000"],
     ["`size` and `clear` on one room", `  room id=a at (0,0) size 3200x2200 clear 3000x2000\n${WALLS}`, "3000x2000"],
-    ["`faces` without `clear`", `  room id=a at (0,0) size 3200x2200 faces left exterior\n${WALLS}`, "faces left exterior"],
+    [
+      "`faces` without `clear`",
+      `  room id=a at (0,0) size 3200x2200 faces left exterior\n${WALLS}`,
+      "faces left exterior",
+    ],
     [
       "an edge named twice",
       `  room id=a at (0,0) clear 3000x2000 faces left exterior faces left partition\n${WALLS}`,
@@ -315,7 +329,11 @@ suite("clear <W>x<D>: where the form does not apply", () => {
       `  room id=a at (0,0) clear 3000x2000\n  wall exterior thickness 200 { (0,0) (3000,0) (3000,2000) (0,2000) close }`,
       "3000x2000",
     ],
-    ["a room `except` leaves out", `  room id=a at (0,0) clear 3000x2000\n  room id=b right-of a size 3000x2000\n${WALLS} { except a }`, "3000x2000"],
+    [
+      "a room `except` leaves out",
+      `  room id=a at (0,0) clear 3000x2000\n  room id=b right-of a size 3000x2000\n${WALLS} { except a }`,
+      "3000x2000",
+    ],
   ])("%s is E_ROOM_CLEAR, spanned on the clause", (_n, body, at) => {
     const src = plan(body);
     const d = only(src, "E_ROOM_CLEAR");
@@ -324,7 +342,9 @@ suite("clear <W>x<D>: where the form does not apply", () => {
   });
 
   it("a refused `clear` still draws the room: from `size` where it has one, else as written", () => {
-    expect(sizes(plan(`  room id=a at (0,0) size 3200x2200 clear 3000x2000\n${WALLS}`))).toEqual({ a: "3200x2200@0,0" });
+    expect(sizes(plan(`  room id=a at (0,0) size 3200x2200 clear 3000x2000\n${WALLS}`))).toEqual({
+      a: "3200x2200@0,0",
+    });
     expect(sizes(plan(`  room id=a at (0,0) clear 3000x2000`))).toEqual({ a: "3000x2000@0,0" });
   });
 
@@ -339,7 +359,9 @@ suite("clear <W>x<D>: where the form does not apply", () => {
   it("a centreline size the grid moves is said out loud", () => {
     // 3000 + 150/2 + 100/2 = 3125, which `grid 50` moves to 3150.
     const d = compile(
-      plan(`  grid 50\n  room id=a at (0,0) clear 3000x3000\n  room id=b right-of a clear 3000x3000\n  walls from rooms exterior 150 partition 100`),
+      plan(
+        `  grid 50\n  room id=a at (0,0) clear 3000x3000\n  room id=b right-of a clear 3000x3000\n  walls from rooms exterior 150 partition 100`,
+      ),
       { noCache: true },
     ).diagnostics;
     expect(d.filter((x) => x.code === "W_GRID_SNAPPED").map((x) => x.message)).toEqual([
@@ -401,7 +423,8 @@ suite("clear <W>x<D>: frames, storeys and the printed form", () => {
     );
     const printed = format(src);
     expect(printed).toContain('room id=a at (0, 0) clear 3000x3000 faces bottom exterior label "A" uses living');
-    expect(printed).toContain("room id=b right-of a clear (1500 + 1500) x 3000");
+    // As `size` prints it: the brackets round a sum are not kept.
+    expect(printed).toContain("room id=b right-of a clear 1500 + 1500 x 3000");
     expect(format(printed)).toBe(printed);
     expect(sizes(printed)).toEqual(sizes(src));
     expect(errors(src)).toEqual([]);

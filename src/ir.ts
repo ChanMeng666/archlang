@@ -1720,7 +1720,10 @@ function resolveBody(
         const rel = e.node.kind === "room" ? e.node.rel : undefined;
         if (rel === undefined) continue;
         let edges = named.get(rel.ref);
-        if (edges === undefined) named.set(rel.ref, (edges = new Map()));
+        if (edges === undefined) {
+          edges = new Map();
+          named.set(rel.ref, edges);
+        }
         const edge = NAMED_EDGE[rel.dir];
         const by = edges.get(edge);
         if (by === undefined) edges.set(edge, [e.id]);

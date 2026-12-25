@@ -18,6 +18,9 @@
  *
  * An authored wall lying exactly on a derived line wins over the shared span (coexistence);
  * the drop is reported in `describe().derived_walls[]`.
+ *
+ * Where a room of the group was sized from `clear` (ADR 0037), each of its four edges is held to
+ * the walls standing on it, and the pieces it reads are charged to the step meter before the read.
  */
 
 import {
@@ -644,8 +647,8 @@ function checkClearRooms(
           : took.by === "neighbour"
             ? "an edge another room is placed against"
             : took.by === "faces"
-            ? `\`faces ${edge} ${took.as}\``
-            : "the default for an edge no placement names";
+              ? `\`faces ${edge} ${took.as}\``
+              : "the default for an edge no placement names";
       let found: string;
       let hint: string;
       const bySize = `write room "${r.id}" by its centreline \`size\``;

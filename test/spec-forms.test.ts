@@ -1047,7 +1047,9 @@ const NEGATIVE: Negative[] = [
     code: "E_ROOM_CLEAR_EDGE",
     channel: "compile",
     note: "an edge taken as a partition that carries the exterior wall",
-    src: plan(`  room id=a at (0,0) clear 3000x3000 faces top partition\n  walls from rooms exterior 200 partition 100`),
+    src: plan(
+      `  room id=a at (0,0) clear 3000x3000 faces top partition\n  walls from rooms exterior 200 partition 100`,
+    ),
   },
   {
     code: "E_ROOM_ALIGN",

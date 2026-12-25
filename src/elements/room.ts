@@ -337,6 +337,10 @@ function parseTail(ctx: ParseCtx, node: RoomNode, start: number, sized = false):
       },
     },
   ];
+  // A word at the cursor that this room cannot take (`clear` beside `size` or on a ring, `faces`
+  // without `clear`) is still read, so it is refused by name, but it is not looked for: a parse
+  // error on the line lists only what the room could still have read.
+  const wordAt = (w: string): boolean => ctx.peek().type === "ident" && ctx.peek().value === w;
   // `clear <W>x<D>` (ADR 0037) stands where `size` does, on the room's own line with its value, so
   // a `clear(…)` call or a `clear = …` on the next line stays that statement. A rectangle without
   // `size` never parsed, so the word is free there; on a ring or a circle it reads only before a
@@ -346,7 +350,7 @@ function parseTail(ctx: ParseCtx, node: RoomNode, start: number, sized = false):
       word: "clear",
       rank: 0,
       at: () =>
-        ctx.isKeyword("clear") &&
+        (sized && node.size === undefined ? ctx.isKeyword("clear") : wordAt("clear")) &&
         ctx.peek(-1).line === ctx.peek().line &&
         ctx.peek(1).line === ctx.peek().line &&
         (sized ? ctx.peek(1).type !== "equals" : ctx.peek(1).type === "dimension"),
@@ -368,7 +372,7 @@ function parseTail(ctx: ParseCtx, node: RoomNode, start: number, sized = false):
       rank: 0,
       repeats: true,
       at: () =>
-        ctx.isKeyword("faces") &&
+        (node.clear !== undefined ? ctx.isKeyword("faces") : wordAt("faces")) &&
         ctx.peek(-1).line === ctx.peek().line &&
         ctx.peek(1).line === ctx.peek().line &&
         ctx.peek(2).line === ctx.peek().line &&
@@ -379,7 +383,8 @@ function parseTail(ctx: ParseCtx, node: RoomNode, start: number, sized = false):
         const kw = ctx.next();
         const edge = ctx.next().value as RoomEdge;
         const as = ctx.next();
-        (node.faces ??= []).push({ edge, as: as.value as RoomFaceClass, span: { start: kw.start, end: as.end } });
+        node.faces ??= [];
+        node.faces.push({ edge, as: as.value as RoomFaceClass, span: { start: kw.start, end: as.end } });
       },
     },
   );
@@ -526,7 +531,9 @@ function refuseClearShape(n: RoomNode, id: string, ctx: ResolveCtx): void {
     ctx,
     `Room "${id}" is a ${n.circle ? "circle" : "polygon"}, which cannot be written by its clear size: \`clear\` and \`faces\` read the four edges of a rectangle`,
     span,
-    [`Remove ${n.clear ? "`clear <W>x<D>`" : "the `faces` clause"}: the ${n.circle ? "radius already gives" : "points already give"} the room's shape, on the wall centrelines.`],
+    [
+      `Remove ${n.clear ? "`clear <W>x<D>`" : "the `faces` clause"}: the ${n.circle ? "radius already gives" : "points already give"} the room's shape, on the wall centrelines.`,
+    ],
   );
 }
 
@@ -539,11 +546,7 @@ function refuseClearShape(n: RoomNode, id: string, ctx: ResolveCtx): void {
  * `walls from rooms` will use ({@link ResolveCtx.wallsToCome}); it holds each assumption to the
  * wall it derives. One pass over the pair clauses, charged before it runs.
  */
-function rectSize(
-  n: RoomNode,
-  id: string,
-  ctx: ResolveCtx,
-): { size: { w: number; h: number }; clear?: ClearInput } {
+function rectSize(n: RoomNode, id: string, ctx: ResolveCtx): { size: { w: number; h: number }; clear?: ClearInput } {
   if (n.size !== undefined) {
     const written = { w: evaluateIn(ctx, n.size.w), h: evaluateIn(ctx, n.size.h) };
     const size = { w: ctx.snap(written.w), h: ctx.snap(written.h) };
@@ -564,7 +567,11 @@ function rectSize(
           ? `Room "${id}" gives both \`size\` and \`clear\`: a room is written by its centreline size or by its clear size, never both`
           : `Room "${id}" has a \`faces\` clause but no \`clear\`: \`faces\` says which wall a clear size is measured to`,
         extra,
-        [n.clear ? "Delete one of the two. The room is drawn from `size`." : "Delete the `faces` clause, or write the room with `clear <W>x<D>`."],
+        [
+          n.clear
+            ? "Delete one of the two. The room is drawn from `size`."
+            : "Delete the `faces` clause, or write the room with `clear <W>x<D>`.",
+        ],
       );
     }
     return { size };
