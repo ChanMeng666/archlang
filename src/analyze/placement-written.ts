@@ -61,7 +61,7 @@ import {
 } from "../ast.js";
 import { exprChildren, statementBodies } from "../cursor.js";
 import type { Span } from "../diagnostics.js";
-import { type Expr, tryChargeSteps, withStepMeter } from "../expr.js";
+import { type Expr, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "../expr.js";
 import type { ResolvedElement, ResolvedPlan, RFurniture, RRoof, RRoom, RWallsFromRooms } from "../ir.js";
 import { instancePlacesOf, isPluginElement } from "../ir/side-tables.js";
 import { lex, type Token } from "../lexer.js";
@@ -180,6 +180,8 @@ interface Site {
   pair?: WallsPairClause;
   /** Directly in the plan's own source, under no loop and in no component. */
   plain: boolean;
+  /** The innermost `if` or `else` block around it, numbered from 1; 0 under none. */
+  branch: number;
 }
 
 /** The linked plan's statements as this fact reads them. */
@@ -192,6 +194,11 @@ export interface ProvenanceIndex {
   /** The source's tokens by start byte, lexed on first use; `undefined` with no source. */
   tokens(): { list: Token[]; at: ReadonlyMap<number, number> } | undefined;
   source: string | undefined;
+  /** What building the index cost: one step per statement visited (a file imported under N
+   *  names is visited N times). Charged to the fact's budget before its first row. */
+  cost: number;
+  /** The index stopped at the step budget: nothing is read from it. */
+  over: boolean;
 }
 
 /** A position as its statement writes it, before the element's instance namespaces the ids. */
@@ -210,6 +217,9 @@ interface Written {
   /** `to` is the wall the element is hosted on or backed onto, by the id the resolver found: the
    *  statement may name it by category. */
   toHost?: true;
+  /** With {@link toHost}: the room, if `on <a>.<word>` reads as a room's edge. Whether it was one
+   *  is the resolver's to say: the same text names the wall `<word>` of an instance `<a>`. */
+  edgeRoom?: string;
   /** `to` is a curve `dim`'s element, as the resolver found it. */
   toCurve?: true;
   /** The statement was not read: the fact's step budget was spent before it. */
@@ -237,11 +247,16 @@ interface Parts {
   along?: string;
   toHost?: true;
   toCurve?: true;
+  edgeRoom?: string;
 }
 
 const pts = (out: Expr[], ...ps: Array<ExprPoint | undefined>): void => ptList(out, ps);
 const ptList = (out: Expr[], ps: ReadonlyArray<ExprPoint | undefined>): void => {
   for (const p of ps) if (p) out.push(p.x, p.y);
+};
+/** The radius of each `arc` edge: it says where the edge runs between its two points. */
+const arcList = (out: Expr[], arcs: ReadonlyArray<{ radius: Expr } | undefined> | undefined): void => {
+  for (const a of arcs ?? []) if (a) out.push(a.radius);
 };
 
 /** The positioning parts of one statement; `undefined` for a kind that draws no element. */
@@ -260,12 +275,14 @@ function partsOf(s: Statement): Parts | undefined {
       }
       pts(exprs, s.at);
       ptList(exprs, s.polygon ?? []);
+      arcList(exprs, s.arcs);
       pts(exprs, s.circle?.c);
       return { exprs };
     case "wall":
       if (s.relation?.kind === "between") return { exprs, relation: "between", to: [s.relation.a.id, s.relation.b.id] };
       if (s.relation) return { exprs, relation: "around", to: s.relation.rooms.map((r) => r.id) };
       ptList(exprs, s.points);
+      arcList(exprs, s.arcs);
       return { exprs };
     case "door":
     case "window":
@@ -288,9 +305,11 @@ function partsOf(s: Statement): Parts | undefined {
       return {
         exprs,
         relation: between ? "between" : "on",
-        // `on <wall>` may name the wall by its category: the resolver's host is the wall.
-        to: between ? [between.a.id, between.b.id] : edge ? [edge.room] : [],
-        ...(!between && !edge ? { toHost: true as const } : {}),
+        // `on <wall>` may name the wall by its category, and `on west.north` is a room's edge or
+        // the wall `north` of the instance `west`: the resolver's host says which.
+        to: between ? [between.a.id, between.b.id] : [],
+        ...(!between ? { toHost: true as const } : {}),
+        ...(!between && edge ? { edgeRoom: edge.room } : {}),
         datums,
         axes,
         along: pos.kind,
@@ -418,6 +437,7 @@ function writtenOf(parts: Parts | undefined): Written {
     ...(parts.align !== undefined ? { align: parts.align } : {}),
     ...(parts.along !== undefined ? { along: parts.along } : {}),
     ...(parts.toHost ? { toHost: true as const } : {}),
+    ...(parts.edgeRoom !== undefined ? { edgeRoom: parts.edgeRoom } : {}),
     ...(parts.toCurve ? { toCurve: true as const } : {}),
     literal: parts.exprs.every(isNumber) && ids.size === 0 && axes.size === 0,
     names: sorted(names),
@@ -436,15 +456,20 @@ function writtenOf(parts: Parts | undefined): Written {
 export function indexProvenance(plan: PlanNode, statements: StatementIndex, source?: string): ProvenanceIndex {
   const sites = new Map<string, Site>();
   const NO_NAMES = new Set<string>();
+  let cost = 0;
+  let branches = 0;
   const go = (
     body: readonly Statement[],
     file: string | undefined,
     loops: readonly string[],
     names: Set<string>,
     plain: boolean,
+    branch: number,
   ): void => {
     for (const s of body) {
-      const site: Site = { stmt: s, loops, names, plain };
+      // Counted before the statement is indexed; past the budget nothing more is.
+      if (++cost > MAX_EVAL_STEPS) return;
+      const site: Site = { stmt: s, loops, names, plain, branch };
       // A file imported under two names is two components over the same statements: the site
       // already there takes this name too.
       const add = (span: Span | undefined, made: () => Site): void => {
@@ -459,7 +484,8 @@ export function indexProvenance(plan: PlanNode, statements: StatementIndex, sour
         for (const [i, r] of s.rooms.entries()) add(r.span, () => ({ ...site, strip: { node: s, i } }));
       const looped = s.kind === "for" || s.kind === "while";
       const inner = s.kind === "for" ? [...loops, s.varName] : s.kind === "while" ? [...loops, "while"] : loops;
-      for (const b of statementBodies(s)) go(b, file, inner, names, plain && !looped);
+      for (const b of statementBodies(s))
+        go(b, file, inner, names, plain && !looped, s.kind === "if" ? ++branches : branch);
     }
   };
   /** The names each component is bound by, the plan's own first. */
@@ -473,18 +499,22 @@ export function indexProvenance(plan: PlanNode, statements: StatementIndex, sour
       }
       const names = new Set([name]);
       namesOf.set(c, names);
-      go(c.body, c.file, NO_LOOPS, names, false);
+      if (cost > MAX_EVAL_STEPS) return;
+      go(c.body, c.file, NO_LOOPS, names, false, 0);
       comps(c.scope);
     }
   };
-  go(plan.body, undefined, NO_LOOPS, NO_NAMES, true);
+  go(plan.body, undefined, NO_LOOPS, NO_NAMES, true, 0);
   comps(plan.components);
+  const over = cost > MAX_EVAL_STEPS;
 
   const memo = new Map<Site, Written>();
   let tokens: { list: Token[]; at: ReadonlyMap<number, number> } | undefined;
   return {
     statements,
     source,
+    cost: Math.min(cost, MAX_EVAL_STEPS),
+    over,
     site: (span, file) => (span ? sites.get(key(span, file)) : undefined),
     written(site) {
       let w = memo.get(site);
@@ -511,6 +541,8 @@ export function indexProvenance(plan: PlanNode, statements: StatementIndex, sour
 /** What one plan's `provenance` rows have been charged so far, over the storeys read. */
 export interface ProvenanceSpent {
   steps: number;
+  /** The index has been charged (or refused: nothing is then read on any storey). */
+  indexed?: "paid" | "refused";
 }
 
 /** The `provenance` fact of one storey. `spent` is shared by the storeys of a plan, in level order. */
@@ -519,10 +551,14 @@ export function provenanceFacts(
   index: ProvenanceIndex,
   spent: ProvenanceSpent = { steps: 0 },
 ): ProvenanceFacts {
-  const run = withStepMeter(spent.steps, () => readProvenance(ir, index));
+  const run = withStepMeter(spent.steps, () => {
+    // The index is paid for once, before the first row of the first storey.
+    if (spent.indexed === undefined) spent.indexed = !index.over && tryChargeSteps(index.cost) ? "paid" : "refused";
+    return spent.indexed === "paid" ? readProvenance(ir, index) : undefined;
+  });
   noteAnalysisSteps(run.used - spent.steps);
   spent.steps = run.used;
-  return "value" in run ? run.value : { omitted: "budget", elements: [], derived_walls: [] };
+  return ("value" in run ? run.value : undefined) ?? { omitted: "budget", elements: [], derived_walls: [] };
 }
 
 /** What JSON prints of a hint beside its strings: the keys and the punctuation, a bound. */
@@ -558,14 +594,17 @@ function readProvenance(ir: ResolvedPlan, index: ProvenanceIndex): ProvenanceFac
     }
     const site = core ? index.site(e.span, e._file) : undefined;
     // The name its component is placed or called by: the instance's own when the statement is in
-    // that component's body (as `instances[]` names it), else the first the plan binds it by.
+    // that component's body (as `instances[]` names it), else the one name it is bound by. A
+    // component bound by several names and called directly does not say which was called.
     const names = site?.names;
     const component =
       !names || names.size === 0
         ? undefined
         : e._component !== undefined && names.has(e._component)
           ? e._component
-          : names.values().next().value;
+          : names.size === 1
+            ? names.values().next().value
+            : undefined;
     // What stands beside its form is paid for like its lists. Its `id`, `kind` and `how` are not:
     // one row per element, as the resolve already holds them.
     const beside = [hostWallId, component, e._instance, e._file].filter((x) => x !== undefined);
@@ -617,10 +656,21 @@ function readProvenance(ir: ResolvedPlan, index: ProvenanceIndex): ProvenanceFac
       to = site.strip.i > 0 && before !== undefined ? [before] : [];
     }
     // The wall it stands on, as resolved (the statement may say `exterior` for `exterior_1`), and
-    // a curve `dim`'s element. A derived wall is named only as `hostWallId`.
-    if (w.toHost) to = hostWallId !== undefined ? [hostWallId] : [];
+    // a curve `dim`'s element.
+    // A derived wall is named only as `hostWallId`; a room, a pair or a strip's ids are never
+    // walls, whatever they are called.
+    if (w.toHost) {
+      // `on a.north` was read as the edge of room `a` when the resolver recorded that relation
+      // (the wall it then stands in may be a written one); else it is the wall it resolved to.
+      const edge = (e as { _relation?: unknown })._relation;
+      const onEdge = w.edgeRoom !== undefined && typeof edge === "object" && edge !== null && "edge" in edge;
+      to = onEdge
+        ? [prefix(w.edgeRoom!)]
+        : hostWallId !== undefined && !derivedWall.has(hostWallId)
+          ? [hostWallId]
+          : [];
+    }
     if (w.toCurve && e.kind === "dim" && e._curve) to = [e._curve.target];
-    to = to.filter((id) => !derivedWall.has(id));
     const how: ProvenanceHow = w.relation !== undefined ? "relative" : w.literal ? "literal" : "computed";
     const instanceSteps = e._instance ? (w.ids.length + to.length) * (e._instance.length + 1) : 0;
     if (!located || !fits(w.steps + listSteps(to) + instanceSteps)) {
@@ -796,14 +846,19 @@ function hintsOf(ir: ResolvedPlan, index: ProvenanceIndex, fits: (steps: number)
     return most;
   };
   // Each key keeps the reference whose chain ends earliest: if that one is too late, all are.
+  // A reference is written in the plan's own source under no loop, so it is there whenever the
+  // hinted room is; its key carries the `if` block it stands in, and a room looks only in its own
+  // block and under none: a reference in another branch is gone when that branch is not taken.
   const refs = new Map<string, { room: RRoom; reach: number }>();
   if (!fits(rooms.length * REL_DIRS.length * 3)) return [];
   for (const r of rooms) {
-    if (!rectangle(r) || r._idAuthored !== true || !SPELLABLE.test(r.id)) continue;
+    if (!rectangle(r) || r._idAuthored !== true || !SPELLABLE.test(r.id) || r._file !== undefined) continue;
+    const at = index.site(r.span, undefined);
+    if (!at?.plain || at.stmt.kind !== "room") continue;
     const far = reachOf(r);
     for (const dir of REL_DIRS)
       for (let a = 0; a < 3; a++) {
-        const k = meetKey(dir, a, r, false);
+        const k = `${at.branch}|${meetKey(dir, a, r, false)}`;
         const held = refs.get(k);
         if (!held || far < held.reach) refs.set(k, { room: r, reach: far });
       }
@@ -819,9 +874,12 @@ function hintsOf(ir: ResolvedPlan, index: ProvenanceIndex, fits: (steps: number)
     let found: { dir: RelDir; align: string; ref: RRoom } | undefined;
     for (const dir of REL_DIRS) {
       for (let a = 0; a < 3 && !found; a++) {
-        const ref = refs.get(meetKey(dir, a, r, true));
-        if (ref && ref.reach < mine && landsOn(dir, a, r, ref.room))
-          found = { dir, align: AXIS_ALIGNS[REL_DIR_AXIS[dir]][a]!, ref: ref.room };
+        const k = meetKey(dir, a, r, true);
+        for (const block of site.branch === 0 ? [0] : [site.branch, 0]) {
+          const ref = refs.get(`${block}|${k}`);
+          if (!found && ref && ref.reach < mine && landsOn(dir, a, r, ref.room))
+            found = { dir, align: AXIS_ALIGNS[REL_DIR_AXIS[dir]][a]!, ref: ref.room };
+        }
       }
       if (found) break;
     }

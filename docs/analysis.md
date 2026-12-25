@@ -1217,7 +1217,7 @@ thickness, label or height) and says which of five forms it is:
 
 | `how` | Meaning |
 |---|---|
-| `literal` | every coordinate is one written number (`at (0,0)`, a wall's points) |
+| `literal` | every coordinate is one written number (`at (0,0)`, a wall's points and the radius of each `arc` edge) |
 | `computed` | a coordinate is an expression: `params` are the names it reads (a `let`, a component or function parameter, a `for` variable), `on` the rooms whose edge it reads (`r.right`), `axes` the positioning-axis labels |
 | `relative` | it stands from another element: `relation` is the clause's word and `to` the ids it names. What the clause's own values read (a `gap`, an `at <pos>`, an `offset`, an `inset`, a roof's `overhang` and `verge`) is listed as `params`, `on` and `axes`, and so is the room a piece `against wall … in <room>` takes its side from when no `side` is written; with none of them, they are written numbers or defaults |
 | `derived` | no statement of its own positions it: a wall `walls from rooms` derived (in `derived_walls[]`) or the opening of an `open between` clause |
@@ -1233,14 +1233,16 @@ opening stands (`center`, `percent`, `mm`, `from`, `axis`, `corner`, `default`),
 anchor in its room. `hostWallId` is the wall an element is hosted on or backed onto, as `depends`
 gives it; a derived wall is named there only, never in `to`. Every id in `to` is an id of the
 storey as it resolved: a wall the statement names by its category (`door on exterior`) is listed
-by the id it got (`exterior_1`).
+by the id it got (`exterior_1`). `on <a>.<word>` is `to` the room `<a>` when it was read as that
+room's edge, and `to` the wall when `<a>` is a placed instance with a wall of that id
+(`door on west.north`, where `north` is a wall of the instance `west`).
 
 Where the statement stands is said beside it, each key present only when it applies:
 
 | Field | Meaning |
 |---|---|
 | `loops` | the `for` variables around the statement, outermost first (`while` for a `while` loop): the row repeats once per iteration |
-| `component` | the component whose body holds the statement, by the name it was placed or called by (`import "wing.arch" as north` gives `north`, as `instances[].component` does) |
+| `component` | the component whose body holds the statement: for an element of a placed instance, the name it was placed by (`import "wing.arch" as north` gives `north`, as `instances[].component` does); else the one name the component is bound by. A component bound by several names and called directly (`south()`, not `place`) has no `component`: nothing kept says which name was called |
 | `instance` | the `place … as <name>` path it was born in. Its form is then in the component's own frame, and `provenance.instances[]` says how each `place` wrote the origin that carries it (`literal` or `computed`, with the same lists, its `rotate` and `mirror`). The `place` is found by where it stands in the source, so one alias written in both branches of an `if`, and a `place` inside a component called by name, are each read as written |
 | `file` | the imported file the statement is in |
 
@@ -1272,17 +1274,27 @@ a diagnostic's `span`). A hint is given only when the room's corner equals what 
 computes, to the bit: no tolerance, so a room one millimetre off gets none. Only a room in the
 plan's own source, outside any loop and any component, is hinted, and only against a rectangular
 room with a written id that was resolved before it, so a storey's hints can be applied one at a
-time or all together. Applied, the room lands on the same coordinates and the drawing does not
+time or all together. The room it is hinted against is written under no `if`, or in the same
+`if` or `else` block as the room itself, so the reference is there whenever the room is. Applied, the room lands on the same coordinates and the drawing does not
 move (every example's hints are applied in `test/describe-provenance.test.ts`). `describe()` then
 counts the room under `freedom.rooms.relational`, and the hint is gone. It is advice, not a
 warning: `lint` never reports it.
 
 The fact is charged to a step budget of its own, shared by the storeys of a plan: one step per
 expression node of a statement's position, paid before the node is read and once per statement
-however many elements or instances it makes, and one step per character of a list. A row that
-does not fit keeps its `id`, `kind` and `how`, lists nothing and says `omitted: "budget"`, as the
-storey's `provenance.omitted` then does. A statement the budget ran out before is not read at
-all: its rows say `how: "unknown"` with `omitted: "budget"`.
+however many elements or instances it makes, and one step per character of a list. Building the index of the plan's statements is charged first, one step per statement, once for
+each name a file is imported by. A row that does not fit says `omitted: "budget"`, as the
+storey's `provenance.omitted` then does, and keeps only what was already paid for:
+
+- an element row keeps `id`, `kind` and `how`. It keeps `relation` when its statement was read,
+  and `hostWallId`, `loops`, `component`, `instance` and `file` when those fitted. It never has
+  `to`, `align`, `along`, `params`, `on` or `axes`;
+- a derived wall keeps `name`, `how` and `relation`; an instance keeps `name`, `component`, `how`,
+  `rotate` and `mirror`;
+- a statement the budget ran out before is not read at all: its rows say `how: "unknown"`;
+- `hints` stops at the last one that fitted;
+- when the index itself does not fit, the storey is `{ "omitted": "budget", "elements": [],
+  "derived_walls": [] }`.
 
 Without `--json` the human summary gains one line, counting every storey it describes (`34
 element(s) on 2 storeys: …` when there are several). For `examples/two-bed.arch`:

@@ -33,6 +33,19 @@ import type { World } from "../src/world.js";
 
 const API = { compile, describe, lint };
 
+/** The world an example compiles in: an example in a subfolder imports relative to that folder. */
+function worldOf(rel: string): World {
+  const cut = rel.lastIndexOf("/");
+  if (cut < 0) return EXAMPLES_WORLD;
+  const dir = rel.slice(0, cut + 1);
+  const local = Object.fromEntries(
+    Object.entries(EXAMPLE_FILES)
+      .filter(([k]) => k.startsWith(dir))
+      .map(([k, v]) => [k.slice(dir.length), v]),
+  );
+  return makeVirtualWorld({ ...EXAMPLE_FILES, ...local });
+}
+
 const provenance = (src: string, world?: World): ProvenanceFacts => {
   const s = describe(src, { facts: ["provenance"], ...(world ? { world } : {}) });
   expect(s.ok, JSON.stringify(s.diagnostics)).toBe(true);
@@ -336,9 +349,8 @@ suite("describe --facts provenance: a hint is exact", () => {
 
   const sources: Array<[string, string, World | undefined]> = [
     ...Object.entries(OWN).map(([n, s]): [string, string, World | undefined] => [n, s, undefined]),
-    ...Object.entries(EXAMPLE_FILES)
-      .filter(([rel]) => !rel.includes("/"))
-      .map(([n, s]): [string, string, World | undefined] => [n, s, EXAMPLES_WORLD]),
+    // Every shipped example, the ones in subfolders too: none is left out.
+    ...Object.entries(EXAMPLE_FILES).map(([n, s]): [string, string, World | undefined] => [n, s, worldOf(n)]),
   ];
   let seen = 0;
 
@@ -353,9 +365,11 @@ suite("describe --facts provenance: a hint is exact", () => {
         const next = applied(src, [h]);
         expect(next, "the clause is written").toContain(h.write);
         expect(drawing(next, world), `${h.id}: ${h.write}`).toBe(before);
-        // Done as told, the hint is gone, and the room now reads as the relation.
+        // Done as told, the hint is gone, and the room now reads as the relation. Two storeys may
+        // each have a room of that id: one hint fewer, the other storey's stays.
+        const same = (a: ProvenanceHint): boolean => a.id === h.id && a.to === h.to;
         const after = hintsOf(next, world);
-        expect(after.filter((a) => a.id === h.id && a.to === h.to)).toEqual([]);
+        expect(after.filter(same)).toHaveLength(hints.filter(same).length - 1);
       }
       const all = applied(src, hints);
       expect(drawing(all, world), "all together").toBe(before);
@@ -364,8 +378,11 @@ suite("describe --facts provenance: a hint is exact", () => {
     60_000,
   );
 
-  it("the sweep saw hints (a positive control)", () => {
-    expect(seen).toBeGreaterThan(3);
+  it("the sweep saw every example and its hints (a positive control)", () => {
+    // 68 examples and 317 hints when this was written: a floor, so that a sweep that quietly
+    // reads fewer files, or a fact that stops hinting, fails here.
+    expect(Object.keys(EXAMPLE_FILES).length).toBeGreaterThanOrEqual(68);
+    expect(seen).toBeGreaterThanOrEqual(300);
   });
 
   const pair = (kitchen: string, extra = ""): string => `plan "P" {
@@ -490,8 +507,9 @@ suite("describe --facts provenance: review round 1 (778db8c3)", () => {
       const { id: _id, kind: _kind, how: _how, omitted: _o, ...rest } = e;
       expect(rest, e.id).toEqual({});
     }
-    // The fact never spends more than its budget.
-    expect(run.steps).toBeLessThanOrEqual(MAX_EVAL_STEPS + 1_000_000);
+    // The fact never spends more than its budget: only this fact was asked for, so every
+    // analysis step counted is its own.
+    expect(run.steps).toBeLessThanOrEqual(MAX_EVAL_STEPS);
   }, 30_000);
 
   it("2. a wall named by its category is `to` by the id it resolved to, in an instance too", () => {
@@ -518,15 +536,24 @@ suite("describe --facts provenance: review round 1 (778db8c3)", () => {
   });
 
   it("2. over every example, `to` names only ids the storey has", () => {
+    let files = 0;
+    let checked = 0;
     for (const [rel, src] of Object.entries(EXAMPLE_FILES)) {
-      const s = describe(src, { facts: ["provenance", "depends"], world: EXAMPLES_WORLD });
-      if (!s.ok) continue;
+      const s = describe(src, { facts: ["provenance", "depends"], world: worldOf(rel) });
+      // No example is skipped: one that does not describe fails here by name.
+      expect(s.ok, rel).toBe(true);
+      files++;
       for (const storey of s.levels ?? [s]) {
         const ids = new Set(storey.depends!.elements.map((e) => e.id));
         for (const e of storey.provenance!.elements)
-          for (const id of e.to ?? []) expect(ids.has(id), `${rel}: ${e.id} → ${id}`).toBe(true);
+          for (const id of e.to ?? []) {
+            checked++;
+            expect(ids.has(id), `${rel}: ${e.id} → ${id}`).toBe(true);
+          }
       }
     }
+    expect(files).toBeGreaterThanOrEqual(68);
+    expect(checked).toBeGreaterThan(1000);
   }, 60_000);
 
   it("3. one alias in both branches of an `if`: the `place` that ran is the one read", () => {
@@ -626,6 +653,140 @@ suite("describe --facts provenance: review round 1 (778db8c3)", () => {
       "provenance: 3 element(s): 3 at written numbers, 0 computed, 0 relative, 0 derived; 0 derived wall(s); 1 room(s) a relation would place exactly (--json for the rows)",
     );
   });
+});
+
+suite("describe --facts provenance: review round 2 (e29d50ff)", () => {
+  // A wall of a placed component whose id is a word a room's edge is read by.
+  const hosted = (word: string, kind: string): string => `plan "A" {
+  units mm
+  component pod() {
+    wall id=${word} exterior thickness 200 { (0,0) (4000,0) }
+  }
+  place pod() as west at (0,0)
+  ${kind} on west.${word} at 50% width 900
+}
+`;
+  it.each(
+    ["north", "south", "east", "west", "top", "bottom", "left", "right", "cx", "cy", "start", "end"].flatMap((w) =>
+      ["door", "window", "opening"].map((k) => [w, k] as const),
+    ),
+  )("1. `%s on west.%s` is `to` the wall it resolved to, not a room `west`", (word, kind) => {
+    const s = describe(hosted(word, kind), { facts: ["provenance"] });
+    expect(s.ok, JSON.stringify(s.diagnostics)).toBe(true);
+    const got = s.provenance!.elements.find((e) => e.kind === kind)!;
+    expect(got.hostWallId).toBe(`west.${word}`);
+    expect(got.to).toEqual([`west.${word}`]);
+  });
+
+  it("1. an edge of a room is still `to` the room, whichever wall it stands in", () => {
+    // A derived wall, a written wall on the edge, and inside an instance.
+    const derived = provenance(`plan "A" {
+  units mm
+  room id=west at (0,0) size 4000x3000
+  walls from rooms exterior 200 partition 100
+  door on west.north at center width 900
+  window on west.left at center width 900
+}
+`);
+    expect(derived.elements.find((e) => e.kind === "door")).toMatchObject({ to: ["west"], hostWallId: "exterior" });
+    expect(derived.elements.find((e) => e.kind === "window")).toMatchObject({ to: ["west"] });
+    const written = provenance(`plan "A" {
+  units mm
+  room id=west at (0,0) size 4000x3000
+  wall id=shell exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+  door on west.north at center width 900
+}
+`);
+    expect(written.elements.find((e) => e.kind === "door")).toMatchObject({ to: ["west"], hostWallId: "shell" });
+    const placed = provenance(`plan "A" {
+  units mm
+  component pod() {
+    room id=hall at (0,0) size 4000x3000
+    walls from rooms exterior 200 partition 100
+    door on hall.top at center width 900
+  }
+  place pod() as west at (0,0)
+}
+`);
+    expect(placed.elements.find((e) => e.kind === "door")).toMatchObject({ to: ["west.hall"] });
+  });
+
+  it("2. a component bound by two names and called directly names neither", () => {
+    const world = makeVirtualWorld({ "wing.arch": `plan "W" {\n  units mm\n  room id=g at (0,0) size 3000x3000\n}\n` });
+    const called = provenance(
+      `plan "T" {\n  units mm\n  import "wing.arch" as north\n  import "wing.arch" as south\n  south()\n}\n`,
+      world,
+    );
+    expect(called.elements).toEqual([{ id: "g", kind: "room", how: "literal", file: "wing.arch" }]);
+    // Bound by one name, it is that name.
+    const one = provenance(`plan "T" {\n  units mm\n  import "wing.arch" as south\n  south()\n}\n`, world);
+    expect(one.elements).toEqual([{ id: "g", kind: "room", how: "literal", component: "south", file: "wing.arch" }]);
+  });
+
+  it("3. a room that shares a derived wall's name is still what a relation is `to`", () => {
+    const p = provenance(`plan "T" {
+  units mm
+  room id=exterior at (0,0) size 3000x3000
+  room id=b right-of exterior size 3000x3000
+  walls from rooms exterior 200 partition 100
+}
+`);
+    expect(p.derived_walls.map((w) => w.name)).toContain("exterior");
+    expect(row(p, "b")).toMatchObject({ relation: "right-of", to: ["exterior"] });
+  });
+
+  it("4. a room is not hinted against a room of another `if` block", () => {
+    const src = (w: number): string => `plan "T" {
+  units mm
+  let w = ${w}
+  room id=z at (0,-3000) size 3000x3000
+  if w > 0 {
+    room id=a at (0,0) size 3000x3000
+    room id=c at (0,3000) size 3000x3000
+  }
+  room id=b at (3000,0) size 3000x3000
+}
+`;
+    // `b` stands right of `a`, which is gone when `w` is 0: no hint. `a` and `c`, in the block,
+    // are hinted against a room under no `if` and against each other.
+    const hints = provenance(src(1)).hints!.map((h) => [h.id, h.write]);
+    expect(hints).toEqual([
+      ["a", "below z align left"],
+      ["c", "below a align left"],
+    ]);
+    // Applied, the plan still compiles at the other value.
+    const all = applied(src(1), provenance(src(1)).hints!).replace("let w = 1", "let w = 0");
+    expect(describe(all).ok).toBe(true);
+  });
+
+  it("6. an `arc` edge's radius is read with its points", () => {
+    const p = provenance(`plan "T" {
+  units mm
+  let R = 600
+  wall id=a partition thickness 100 { (500,2000) arc (1500,2000) radius R }
+  room id=c polygon (0,0) (3000,0) arc (3000,3000) radius R * 5 (0,3000)
+}
+`);
+    expect(row(p, "a")).toEqual({ id: "a", kind: "wall", how: "computed", params: ["R"] });
+    expect(row(p, "c")).toEqual({ id: "c", kind: "room", how: "computed", params: ["R"] });
+  });
+
+  it("9. building the index is charged: one step per statement, per name a file is imported by", () => {
+    const body = Array.from({ length: 2000 }, (_, i) => `  let v${i} = ${i}`).join("\n");
+    const world = makeVirtualWorld({
+      "wing.arch": `plan "W" {\n  units mm\n${body}\n  room id=g at (0,0) size 3000x3000\n}\n`,
+    });
+    const plan = (names: number): string =>
+      `plan "T" {\n  units mm\n${Array.from({ length: names }, (_, i) => `  import "wing.arch" as m${i}`).join("\n")}\n  m0()\n}\n`;
+    const steps = (names: number): number => {
+      const run = countAnalysisSteps(() => describe(plan(names), { facts: ["provenance"], world }));
+      expect(run.value.ok).toBe(true);
+      expect(run.value.provenance!.elements).toHaveLength(1);
+      return run.steps;
+    };
+    // 2,001 statements a name: 100 more names are at least 200,000 more steps.
+    expect(steps(110) - steps(10)).toBeGreaterThanOrEqual(100 * 2000);
+  }, 30_000);
 });
 
 suite("describe --facts provenance: bounded", () => {
