@@ -5466,6 +5466,8 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 - 有文件与 `main` 冲突时，守卫读的是 `main` 的版本，评论却可能改成“现在通过”（`scripts/new-guards.mjs:212-216`）：有冲突就不改评论。
 - 只差大小写的两个文件，报告只查第一个路径的作者，可能把成员的问题算到 `main` 头上（`scripts/early-tests.mjs:299-304`）：两个路径都查。
 
+另两处（#2410 评审）：`test/ci-push-range.test.ts:334-420` 在 bash 里跑的用例仍用默认 5 秒；`test/dist-fresh.test.ts:23-30` 的 `beforeEach` 跑 `git init`，不受 `describe` 的时限管。
+
 **验收。** 每条先有改前失败的测试。
 
 <a id="rm9-532"></a>
