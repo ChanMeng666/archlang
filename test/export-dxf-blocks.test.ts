@@ -214,7 +214,7 @@ suite("over the corpus", () => {
   const world = makeNodeWorld("examples");
   const NAMES = exampleNames().sort();
 
-  type Counted = Pick<ReturnType<typeof describe>, "doors" | "windows" | "furniture">;
+  type Counted = Pick<ReturnType<typeof describe>, "doors" | "windows" | "openings" | "furniture">;
   const pagesOf = (src: string): Array<{ scene: Scene; facts: Counted }> => {
     const c = compile(src, { noCache: true, world });
     const facts = describe(src, { world });
@@ -327,7 +327,9 @@ suite("a block", () => {
   });
 
   it("a cased opening on a wall at another angle keeps turn 0", () => {
-    const dxf = dxfOf(plan(`wall w from (0,0) to (4000,3000) thickness 200\n  opening id=o at (2000,1500) width 900`));
+    const dxf = dxfOf(
+      plan("wall id=w exterior thickness 200 { (0,0) (3000,1700) }\n  opening id=o on w at center width 900"),
+    );
     const [only] = inserts(dxf);
     expect(str(only!, 2)).toBe("OPENING-900");
     expect(str(only!, 50)).toBeUndefined();

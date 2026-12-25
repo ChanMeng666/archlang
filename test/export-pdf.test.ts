@@ -1479,13 +1479,13 @@ describe.skipIf(!HAS_PDFKIT)("toPdf with a host: pdfkit's browser build and the 
     const host = await hostOf();
     const codes: string[] = [];
     const scene = planOf(`plan "CJK" {\n  units mm\n  room id=a at (0,0) size 6000x4000 label "厨房"\n}`);
-    const pdf = await toPdf(scene, { host, onDiagnostic: (d) => codes.push(d.code) });
+    const pdf = await toPdf(scene, { host, onDiagnostic: (d) => codes.push(d.code ?? "") });
     expect(Buffer.from(pdf).subarray(0, 5).toString("latin1")).toBe("%PDF-");
     expect(codes.length).toBeGreaterThan(0);
     expect(codes.every((c) => c === "W_CJK_FONT_MISSING" || c === "W_GLYPH_UNSUPPORTED")).toBe(true);
     // A plan Roboto covers reports nothing.
     const quiet: string[] = [];
-    await toPdf(planOf(THEMED), { host, onDiagnostic: (d) => quiet.push(d.code) });
+    await toPdf(planOf(THEMED), { host, onDiagnostic: (d) => quiet.push(d.code ?? "") });
     expect(quiet).toEqual([]);
   }, 30_000);
 
