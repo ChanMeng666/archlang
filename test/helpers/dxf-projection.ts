@@ -7,6 +7,7 @@
  */
 
 import { type DxfRecord, dxfPairs, dxfRecords, groupOf } from "./dxf.js";
+import type { Scene } from "../../src/scene.js";
 import { SHEET_WORDS } from "../../src/sheet-text.js";
 
 /** One edit to undo: the records it touched, and what they held before. */
@@ -71,5 +72,36 @@ export function withoutAreaBasis(dxf: string, note: string = SHEET_WORDS.area_ba
   if (next?.[0] !== 5 || next[1] !== seed) throw new Error("the note did not receive the last handle");
   next[1] = handle;
   records.splice(at, 1);
+  return records.flatMap((r) => ["0", r.type, ...r.pairs.flat()]).join("\n") + "\n";
+}
+
+/**
+ * `toDxf(scene)` as it was before card RM9.536: with the unpainted cover of each doorway drawn (four
+ * LINEs on `A-DOOR`), no `$EXTMIN`/`$EXTMAX`, and the opening view 1000 mm high at the origin. The covers
+ * come back by giving them a stroke in the Scene, which the DXF does not write; the header and the view
+ * are set back in the text. A file whose sheet note reserved a footer stated its extents already, so it
+ * is not one this can undo.
+ */
+export function beforeCoversAndExtents(scene: Scene, toDxf: (scene: Scene) => string): string {
+  const covered: Scene = Object.create(Object.getPrototypeOf(scene), Object.getOwnPropertyDescriptors(scene));
+  covered.nodes = scene.nodes.map((n) =>
+    (n.layer === "doors" || n.layer === "openings") && n.paint.stroke === undefined && n.paint.fill === "none"
+      ? { ...n, paint: { ...n.paint, stroke: "cover" } }
+      : n,
+  );
+  const records = dxfRecords(dxfPairs(toDxf(covered)));
+  const header = records[0]!.pairs;
+  for (const name of ["$EXTMIN", "$EXTMAX"]) {
+    const at = header.findIndex(([c, v]) => c === 9 && v === name);
+    if (at < 0) throw new Error(`no ${name} to undo`);
+    header.splice(at, 4);
+  }
+  const view = records.find((r) => r.type === "VPORT")!;
+  for (const [code, was] of [
+    [12, "0"],
+    [22, "0"],
+    [40, "1000"],
+  ] as const)
+    view.pairs[view.pairs.findIndex(([c]) => c === code)] = [code, was];
   return records.flatMap((r) => ["0", r.type, ...r.pairs.flat()]).join("\n") + "\n";
 }

@@ -4,13 +4,16 @@
  * With that undone (`test/helpers/dxf-projection.ts`) today's files hash to the digests pinned before
  * it. The undo itself is held: with no edit it gives the file back byte for byte, it touches exactly
  * the four reserved records, and a file with any further change does not reproduce the old digest.
+ *
+ * Card RM9.536 (no line across a doorway, the extents and the opening view) moved the same pins again;
+ * {@link beforeCoversAndExtents} undoes it first, so the DXF digests below still stand.
  */
 
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { compile, describe as describePlan, lint, renderAscii, toDxf } from "../src/index.js";
+import { compile, describe as describePlan, lint, renderAscii, toDxf as writeDxf } from "../src/index.js";
 import { clearResolveCache, evaluationSteps, resolveAll } from "../src/ir.js";
 import { link } from "../src/import.js";
 import { parse } from "../src/parser.js";
@@ -22,10 +25,17 @@ import { fmtTenthsOf2dp } from "../src/num-format.js";
 import { SHEET_WORDS } from "../src/sheet-text.js";
 import { type ArcOpeningsLawApi, arcOpeningsLawDigest } from "./helpers/arc-openings-law.js";
 import { sha256 } from "./helpers/digest.js";
-import { UNDO_RESERVED_BLOCKS_ON_LAYER_0, undoDxf, withoutAreaBasis } from "./helpers/dxf-projection.js";
+import {
+  beforeCoversAndExtents,
+  UNDO_RESERVED_BLOCKS_ON_LAYER_0,
+  undoDxf,
+  withoutAreaBasis,
+} from "./helpers/dxf-projection.js";
 import { STRAIGHT_ROWS } from "./tables/arc-openings-plans.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+/** Every pin here is older than card RM9.536, whose change is undone first. */
+const toDxf = (scene: Scene): string => beforeCoversAndExtents(scene, writeDxf);
 const OLD_NOTE = "Unmarked room areas follow room outlines";
 
 /** Undo just the default net stamps and the sheet note on these single-storey English fixtures.
@@ -178,6 +188,18 @@ describe("RM4.3f: the moved DXF pins moved by the reserved blocks' layer alone",
     const result = undoDxf(dxf, UNDO_RESERVED_BLOCKS_ON_LAYER_0);
     expect(result.touched).toBe(4);
     expect(result.text).not.toBe(dxf);
+  });
+
+  it("RM9.536: with its change undone the remodel and the Bay Bungalow hold the pins it moved", () => {
+    const plain = (path: string) => compile(readFileSync(join(ROOT, path), "utf8"), { noCache: true }).scene!;
+    const scene = plain("examples/remodel.arch");
+    const bay = plain("test/floor-unassigned/bay-bungalow-arc-living.arch");
+    expect([scene, { ...scene }, bay].map((s) => sha256(toDxf(s)))).toEqual([
+      "9bc9c03d142820cb74d51aab7df91333005facfe3520b3277acc535f8a8704a5",
+      "c7871e4eb0c89fe87d554d5caa48f72be0ca129bf128101a5c66e53add821525",
+      "59907e7afe388091cf09e2f01eb309f394c148d5617592441a5e424ecf8e0bf6",
+    ]);
+    expect(writeDxf(scene)).not.toBe(toDxf(scene));
   });
 
   it("examples/remodel.arch: its DXF, with blocks and without, is the pinned file with the layer undone", () => {
