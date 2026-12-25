@@ -912,7 +912,12 @@ export function assembleScene(
     ),
   );
   // The roof allowances must see the additional wall pieces and upper slots too.
-  openLandingDoors(levels, storeys, ledger);
+  const carriedOnto = (at: number): Polygon[] =>
+    (opts.carried ?? [])
+      .filter((c) => c.onto === at)
+      .flatMap((c) => levels[c.from]?.roofs[standing[c.from]?.indexOf(c.roof) ?? -1]?.planes ?? [])
+      .map((p) => ({ outer: p.ring }));
+  openLandingDoors(levels, storeys, ledger, carriedOnto);
   let headroom = opts.headroom;
   const carriedOf = new Map<CarriedRoof, CarriedRoofFact>();
   // The core settles rooms before it rounds heights for print. Use that verdict, never

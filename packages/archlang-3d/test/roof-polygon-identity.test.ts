@@ -28,6 +28,15 @@
  * Scene3D: a lawn or planting is no longer laid into the house, so the strip of it past the wall's centreline is cut
  * and it needs no 0.5 mm lift over the slab. Each row says which surfaces.
  *
+ * RM9.558 (coordinator's approval, 2026-12-25): two plans move; 192bbca6c, without the card, still gives the old values.
+ * In both the scene, every other node and every other ledger row are equal, and putting back what is named here gives
+ * the old value.
+ * - main-and-wing (was d8b7d101): the wing's cheek board goes on over the main wall, one solid for two, and the main
+ *   wall stops 25 mm short behind it, x 5340 to 5365, at the main roof's underside. `roof:roof_1:cheek` and `wall:main`.
+ * - door-onto-roof.clean (was ee3efef7): the roof terrace has a floor slab over the hall. `slab` of L2 gains one solid;
+ *   `wall:shell` of L1 stops at 2800 under it out to the middle of the wall, where it went to 3000. The ledger gains
+ *   `slab-under-outdoor`, and the wall's `part-stops-under-slab-above` row has the larger plan.
+ *
  * An edited plan: take its value again from the code before the change. An intended change of the mesh: first check
  * that the old code still gives these, name the plans that moved and why, then take them from the new code. A new plan
  * need not be added.
@@ -37,6 +46,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { sha256 } from "../../../test/helpers/digest.js";
 import { adaptPlan, buildMesh } from "../src/index.js";
+import type { Shell } from "../src/mesh/types.js";
 import { REPO, WORLD } from "./corpus.js";
 import { PIN_TOOL } from "./pins.js";
 
@@ -59,7 +69,7 @@ const BEFORE: Readonly<Record<string, string>> = {
   "test/defect-corpus/circulation-privacy/door-onto-roof.arch":
     "6e457c1272184e33373dd1d50021ce595c51744981271eb76ab6330b5b2e90f5",
   "test/defect-corpus/circulation-privacy/door-onto-roof.clean.arch":
-    "ee3efef717191b8524ed83cf5fd1820a73df1e395ac95bc9b0ff517e0b011931",
+    "05cc5424cb0456f7adde5eabba1d8329f849423aa3c6fa23fa3b39a490c1daca",
   "test/defect-corpus/stair-safety/head-against-wall.arch":
     "c5eb3785e5ee265c3fd112214554baf46dad7109778992626f228cb2eb6de1ac",
   "test/defect-corpus/stair-safety/head-against-wall.clean.arch":
@@ -113,7 +123,7 @@ const BEFORE: Readonly<Record<string, string>> = {
   "packages/archlang-3d/test/fixtures/roofs/gable-attic.arch":
     "a7ef0b32b51e7773d291990d79bac6353194ff4e8908fa5abab1c1a27d7e8f40",
   "packages/archlang-3d/test/fixtures/roofs/main-and-wing.arch":
-    "d8b7d1013c3da8779315087bb05bb659d3cf71461a782cbe67bd8a1d17fe0f37",
+    "7d9201fdabc18b4948788fbe47c934d44454371385829e894f6fac81599e2689",
   "packages/archlang-3d/test/fixtures/roofs/set-back.arch":
     "f97652959a0953d3e3b5dd9019e955bae62e445efb29f3eac73df72f4a89bc86",
   "packages/archlang-3d/test/fixtures/roofs/veranda.arch":
@@ -139,12 +149,17 @@ function build(file: string) {
   return { scene, mesh, digest: sha256(JSON.stringify([scene, mesh])) };
 }
 
+/** RM9.558: the solids of main-and-wing's cheek board and main wall before the board went on over the wall. */
+const BEFORE_BOARDS: Readonly<Record<string, { at: number; now: number; shells: Shell[] }>> = JSON.parse(
+  readFileSync(join(REPO, "packages/archlang-3d/test/fixtures/roofs/main-and-wing.before-rm9558.json"), "utf8"),
+);
+
 describe("the storeys of every plan without such a polygon", () => {
   it("are built as they were", () => {
     expect(Object.fromEntries(Object.keys(BEFORE).map((f) => [f, build(f).digest]))).toEqual(BEFORE);
   }, 60_000);
 
-  // RM9.291 (#2344). Restore only the four casing tops and their single ledger row.
+  // RM9.291 (#2344). Restore only the four casing tops and their single ledger row, and RM9.558's three solids.
   // The original full scene + mesh digests also check every other solid, index and material.
   it.each([
     {
@@ -173,6 +188,9 @@ describe("the storeys of every plan without such a polygon", () => {
     for (const s of casing.shells) {
       s.positions = s.positions.map((v, i) => (i % 3 === 1 && v > floor ? floor + Math.round(old * 1000) : v));
     }
+    if (plan === "main-and-wing")
+      for (const [key, { at, now, shells }] of Object.entries(BEFORE_BOARDS))
+        mesh.nodes.find((n) => n.key === key)!.shells.splice(at, now, ...shells);
     const row = mesh.assumptions.find((a) => a.id === id && a.field === "casing_mm")!;
     row.value = { width, proud, head: false, legs: [old, old] };
     expect(sha256(JSON.stringify([scene, mesh]))).toBe(before);

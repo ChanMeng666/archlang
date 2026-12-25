@@ -197,7 +197,8 @@ describe("which storeys are at the ground (`meta.groundLevels`)", () => {
         outdoor paving id=terrace at (0,6150) size 9000x5000`,
     });
     expect(tops(m, "L0/outdoor:yard")).toEqual([0]);
-    expect(tops(m, "L2/outdoor:terrace")).toEqual([4900]);
+    // 0.5 mm over the slab under it (card RM9.558).
+    expect(tops(m, "L2/outdoor:terrace")).toEqual([4900.5]);
     expect(tops(m, "L1/outdoor:drive")).toEqual([1700]);
   });
 });
@@ -233,9 +234,10 @@ describe("the part of a surface over the building stays at the floor", () => {
   site { ground -600 }
 }`),
     );
-    expect(tops(m, "L1/outdoor:over")).toEqual([2300]);
+    // On the slab under it (card RM9.558) `over` lies 0.5 mm up, and `both`, which lies over it, as much again.
+    expect(tops(m, "L1/outdoor:over")).toEqual([2300.5]);
     expect(tops(m, "L1/outdoor:across")).toEqual([1700]);
-    expect(tops(m, "L1/outdoor:both")).toEqual([1700, 2300.5]);
+    expect(tops(m, "L1/outdoor:both")).toEqual([1700, 2301]);
     // The fence crosses the edge of the cellar's roof at x = 12150: its rail is cut there, in two.
     const rails = nodeAt(m, "L1/fence:f").shells.filter((s) => Math.max(...ysOf(s)) - Math.min(...ysOf(s)) === 60_000);
     const xs = rails.map((s) => s.positions.filter((_, i) => i % 3 === 0));

@@ -593,9 +593,10 @@ describe("steps over a building", () => {
 }`;
   const DECK = "outdoor id=t deck at (4100,0) size 3900x4000 steps down right risers 17 going 250 drop 3000";
 
+  // On the slab under it (card RM9.558) a surface lies 0.5 mm up, as any finish that would share its top does.
   it("a roof terrace keeps its 50 mm over the room, and its treads are solid past the wall only", () => {
     const m = meshOf(terrace(DECK));
-    expect(boxes(m, "L1/outdoor:t")).toEqual([{ x: [4100, 8000], y: [0, 4000], z: [2750, 2800] }]);
+    expect(boxes(m, "L1/outdoor:t")).toEqual([{ x: [4100, 8000], y: [0, 4000], z: [2750.5, 2800.5] }]);
     expect(nodeAt(m, "L1/outdoor:t").extras.thickness_mm).toBe(50);
     const treads = boxes(m, "L1/outdoor:t:steps");
     // The lower wall's outer face is at x 8100: nothing left of it reaches lower than 50 mm under its own top.
@@ -610,8 +611,8 @@ describe("steps over a building", () => {
     // The lower walls end at x 6100.
     const m = meshOf(terrace(DECK, "(0,0) (6000,0) (6000,4000) (0,4000)", "6000x4000"));
     expect(boxes(m, "L1/outdoor:t").sort((a, b) => a.x[0] - b.x[0])).toEqual([
-      { x: [4100, 6100], y: [0, 4000], z: [2750, 2800] },
-      { x: [6100, 8000], y: [0, 4000], z: [-200, 2800] },
+      { x: [4100, 6100], y: [0, 4000], z: [2750.5, 2800.5] },
+      { x: [6100, 8000], y: [0, 4000], z: [-200, 2800.5] },
     ]);
     expect(rows(m, "outdoor-steps-over-building")[0]?.value).toEqual({ thickness_mm: 50, landing: true, treads: 0 });
   });
@@ -623,7 +624,7 @@ describe("steps over a building", () => {
         "datum level 1\n  site { ground -340 }",
       ),
     );
-    expect(boxes(m, "L1/outdoor:t")).toEqual([{ x: [4100, 7100], y: [0, 2000], z: [2750, 2800] }]);
+    expect(boxes(m, "L1/outdoor:t")).toEqual([{ x: [4100, 7100], y: [0, 2000], z: [2750.5, 2800.5] }]);
     expect(boxes(m, "L1/outdoor:t:steps")).toEqual([{ x: [7100, 7400], y: [0, 2000], z: [2580, 2630] }]);
   });
 
