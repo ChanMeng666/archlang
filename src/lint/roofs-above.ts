@@ -13,7 +13,7 @@ import {
   withOwnRoofs,
   withWings,
 } from "../analyze/carried-roof.js";
-import { type StairArrival, stairsUnderRoof } from "../analyze/stair-headroom.js";
+import { lowestPlaned, type StairArrival, stairsUnderRoof } from "../analyze/stair-headroom.js";
 import { standingRoof } from "../elements/roof.js";
 import { currentSteps, MAX_EVAL_STEPS } from "../expr.js";
 import { RING_READS_PER_STEP } from "../geometry/polygon.js";
@@ -26,7 +26,14 @@ export const roofsAbove: RoofReader = (levels, plan) => {
     const run = meterStorey(plan, 0, read);
     return run.stop ?? run.value;
   };
-  const onto = carrier(levels.map((l) => l.ir));
+  const irs = levels.map((l) => l.ir);
+  const onto = carrier(irs);
+  let planed: number | undefined;
+  /** Whether storey `i` or one below it has a roof with planes. */
+  const hasPlanes = (i: number): boolean => {
+    planed ??= lowestPlaned(irs);
+    return planed >= 0 && planed <= i;
+  };
   // Whether a storey has a roof `carrier` could carry up, and whether one could reach storey `i`. Asked only
   // once the total has stopped a reading: a storey no roof can reach is not left unread.
   const roofed = new Map<number, boolean>();
@@ -43,11 +50,13 @@ export const roofsAbove: RoofReader = (levels, plan) => {
   };
   const read = new Map<number, RoofsAbove | StepStop | undefined>();
   // Keep only the last arrivals table and its reading, local to this storey and this lint call.
-  const stairsOn = (i: number, layers: RoofLayers): RoofsAbove["stairs"] => {
+  const stairsOn = (i: number, layers: RoofLayers | undefined): RoofsAbove["stairs"] => {
     let last: { arrivals: readonly StairArrival[]; result: ReturnType<RoofsAbove["stairs"]> } | undefined;
     return (arrivals) => {
       if (last?.arrivals === arrivals) return last.result;
-      const result = metered(() => stairsUnderRoof(levels[i]!.ir, layers, arrivals));
+      const result = metered(() =>
+        stairsUnderRoof(irs[i]!, layers, arrivals, hasPlanes(i) ? irs.slice(0, i + 1) : undefined),
+      );
       last = { arrivals, result };
       return result;
     };
@@ -103,23 +112,22 @@ export const roofsAbove: RoofReader = (levels, plan) => {
       if (!overStairs.has(i)) {
         const roofs = above(i);
         const { ir } = levels[i]!;
-        // Read only where the storey has a roof with planes of its own; the reading below is then left as it is.
-        if (
+        // The storey's own are read only where it has one with planes on a wall ring; the reading below is then left as it is.
+        const layers =
           typeof roofs === "string" ||
           !ir.elements.some((e) => standingRoof(e) && e._follows !== undefined && e.surfaces)
-        )
-          overStairs.set(i, roofs);
-        else {
-          const layers = metered(() => withOwnRoofs(roofs?.layers, ir, i));
-          overStairs.set(
-            i,
-            typeof layers === "string" || !layers
-              ? layers
-              : layers === roofs?.layers
-                ? roofs
-                : { levelOf: (c) => levels[c.from]!.level, stairs: stairsOn(i, layers) },
-          );
-        }
+            ? roofs && (typeof roofs === "string" ? roofs : roofs.layers)
+            : metered(() => withOwnRoofs(roofs?.layers, ir, i));
+        overStairs.set(
+          i,
+          typeof layers === "string"
+            ? layers
+            : roofs && layers === (roofs as RoofsAbove).layers
+              ? roofs
+              : layers || hasPlanes(i)
+                ? { levelOf: (c) => levels[c.from]!.level, stairs: stairsOn(i, layers) }
+                : undefined,
+        );
       }
       return overStairs.get(i);
     },

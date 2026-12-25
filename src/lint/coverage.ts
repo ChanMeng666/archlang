@@ -225,7 +225,10 @@ export type LintSkipReason =
   /** An opening that writes a `head` stands under, or in a room under, a roof with planes of a storey below that is not read up to
    *  it: hips on a wall ring, a `roof polygon`, a storey with no written `height` between, or a roof outline with no
    *  planes that keeps it from the room. Its head is not compared with that roof (`opening-head-slope`; RM9.290). */
-  | "roof-not-carried";
+  | "roof-not-carried"
+  /** A stair arrives over the roof of a storey below with a storey between that writes no `height`, so how far
+   *  that roof stands above the floor is not known (`stair-under-roof`); `roof-not-carried` in the `stairs` fact. */
+  | "stair-roof-height";
 
 /** What each family checks, as the human coverage line names it. */
 export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
@@ -314,6 +317,8 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "column-budget": "too many columns, walls and doors on the storey to read which columns stand in the way",
   "roof-not-carried":
     "an opening's head is not compared with the roof of a storey below that has hips, is a `roof polygon`, stands under a storey with no written height or is kept from the room by a roof outline",
+  "stair-roof-height":
+    "a stair arrives over the roof of a storey below, and a storey between writes no height, so the headroom over the stair is not measured",
 };
 
 /**

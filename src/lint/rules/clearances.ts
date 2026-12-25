@@ -521,10 +521,16 @@ export const hobFridgeGap: LintRule = {
     const tall = ctx.furniture.filter((f) => isTallUnit(f.category));
     if (tall.length === 0) return [];
     const out: Diagnostic[] = [];
+    const counters = ctx.furniture.filter((f) => isLandingCounter(f.category));
     for (const f of hobs) {
       const near = hobSideGap(ctx, f, tall, need);
       if (near === null) continue;
       const by = near.piece;
+      const long = longLandingBeside(ctx, f, by, counters);
+      const once =
+        long === null
+          ? ""
+          : ` (${deficitMm(long, near.gap).short} mm leaves the ${deficitMm(long, 0).required} mm of worktop \`W_HOB_NO_LANDING\` asks for on one side)`;
       const d = deficitMm(need, near.gap);
       const byName = by.label ?? by.category;
       out.push(
@@ -534,7 +540,7 @@ export const hobFridgeGap: LintRule = {
           ...ctx.at(f),
           message: `${subject(f, hobName(f), ctx)} stands ${d.available} mm from the ${byName} beside it; a cooking surface needs ${d.required} mm of worktop on each side before a tall unit (${d.short} mm short).`,
           hints: [
-            `${capFirst(pieceRef(f, ctx))} is ${d.available} mm from ${pieceRef(by, ctx)} (the ruleset's \`hobLandingMm\` is ${d.required} mm): move one of them ${d.short} mm further along the run and put a worktop in the gap, or stand the ${byName} at the far end of the run.`,
+            `${capFirst(pieceRef(f, ctx))} is ${d.available} mm from ${pieceRef(by, ctx)} (the ruleset's \`hobLandingMm\` is ${d.required} mm): move one of them ${d.short} mm further along the run${once} and put a worktop in the gap, or stand the ${byName} at the far end of the run.`,
           ],
         }),
       );
@@ -542,6 +548,30 @@ export const hobFridgeGap: LintRule = {
     return out;
   },
 };
+
+/**
+ * The longer landing the gap to tall unit `by` has to make room for, when hob `f` has it on neither side and the walls leave
+ * room for it on this one: `W_HOB_NO_LANDING` then asks for it, and one move answers both. Else null. Charged as that
+ * rule charges a hob.
+ */
+function longLandingBeside(
+  ctx: LintContext,
+  f: RFurniture,
+  by: RFurniture,
+  counters: readonly RFurniture[],
+): number | null {
+  const [lesser, greater] = [ctx.rules.hobLandingMm ?? 0, ctx.rules.hobLandingLongMm];
+  if (greater === null || greater <= lesser || !isCookingSurface(f.category) || !judgesAsDwelling(ctx)) return null;
+  ctx.work.hobLandingTests = (ctx.work.hobLandingTests ?? 0) + 2 * counters.length;
+  const sides = hobLandings(ctx, f, counters, greater);
+  if (sides.some((s) => s.landing >= greater)) return null;
+  const mid = { x: by.at.x + by.size.w / 2, y: by.at.y + by.size.h / 2 };
+  const out = ({ strip: { u, face } }: HobLandingSide): number =>
+    u.x !== 0 ? (mid.x - face) * u.x : (mid.y - face) * u.y;
+  const [here, there] = out(sides[0]) >= out(sides[1]) ? sides : [sides[1], sides[0]];
+  const room = (s: HobLandingSide, mm: number): boolean => s.wall === null || s.wall >= mm;
+  return room(here, greater) && room(there, lesser) ? greater : null;
+}
 
 /**
  * A cooking surface without the worktop a cook lands a pan on, either side of it (product roadmap
@@ -554,10 +584,10 @@ export const hobFridgeGap: LintRule = {
  * bare floor lands nothing. The hob warns when the shorter of its two landings is under the first
  * figure or the longer under the second.
  *
- * Split with its neighbours, so one fact is reported once:
- *  - a hob `W_HOB_FRIDGE_GAP` reports (a tall unit inside the lesser landing on a side) is not
- *    judged here: that rule names the tall unit to move, and once it moves this rule judges the
- *    worktop;
+ * Beside its neighbours:
+ *  - a hob `W_HOB_FRIDGE_GAP` reports (a tall unit inside the lesser landing on a side) is judged here
+ *    too (RM9.572): that rule names the tall unit to move, this one the worktop, and moving the unit alone
+ *    leaves the hob with nowhere to land a pan;
  *  - a hob whose side walls alone leave no room for the pair (a straight wall body inside the
  *    lesser figure on a side, or inside the greater on both) is the hob's position at the end of
  *    a run, not a missing worktop, and is not judged here (card PS2.59 measures that case first).
@@ -595,13 +625,11 @@ export const hobNoLanding: LintRule = {
       ctx.skip("non-dwelling");
       return [];
     }
-    const tall = lesser === null ? [] : ctx.furniture.filter((f) => isTallUnit(f.category));
     const counters = ctx.furniture.filter((f) => isLandingCounter(f.category));
     const one = lesser ?? 0;
     const other = greater ?? 0;
     const out: Diagnostic[] = [];
     for (const f of hobs) {
-      if (lesser !== null && tall.length > 0 && hobSideGap(ctx, f, tall, lesser) !== null) continue;
       ctx.work.hobLandingTests = (ctx.work.hobLandingTests ?? 0) + 2 * counters.length;
       const [a, b] = hobLandings(ctx, f, counters, Math.max(one, other));
       const room = (s: HobLandingSide, need: number): boolean => s.wall === null || s.wall >= need;

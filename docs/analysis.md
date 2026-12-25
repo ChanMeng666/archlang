@@ -1383,11 +1383,12 @@ unchanged. A storey with no stair reports `[]`.
 | `riser_mm` | The storey height divided by `risers`, to 0.001 mm, equal on every flight. Present on a `dir up` stair when the plan states any height, including a wall height, door head or window sill anywhere in the plan. An unstated storey height defaults to 3000 mm. |
 | `flights[]` | per flight, in climbing order: `treads`, and `risers`, one per tread plus one at its head onto the landing or the floor above |
 | `landings[]` | Each landing in climbing order (none on a straight stair). `risers` counts the risers across it, 0 on a level landing or n − 1 for `winders n`. The preceding flight's head riser steps onto the landing. Winders at the end of a stair count n risers, including the last step onto the floor above. Winder landings also give `winders` and `walking_line_going_mm`. `after_riser` counts risers from the foot of the climb to the landing or its first winder. Where `riser_mm` is present, `level_mm` adds that many unrounded risers to the storey's `heights.elevation`, then rounds to 0.001 mm. Otherwise `level_omitted` is `"no-height"` for an upward stair in a plan with no stated heights, or `"dir-down"` for every downward stop, even on the lowest storey. |
-| `under_roof` | only on a stair that arrives on this storey under a `roof overhang` with planes, its own storey's or [that of a storey below](#an-attic-under-a-lower-storeys-roof): the least clear height, to 0.001 mm, at its head (along the edge where its top step meets this floor, across the flight's width) and over its footprint, and `roof_level`, the storey the roof is written on; see below |
-| `under_roof_omitted` | `roof-outline`, in place of `under_roof`: a roof with no planes (an eaves outline) keeps a lower storey's roof from the stair |
+| `under_roof` | only on a stair that arrives on this storey under a roof with planes, its own storey's or [that of a storey below](#an-attic-under-a-lower-storeys-roof): the least clear height, to 0.001 mm, at its head (along the edge where its top step meets this floor, across the flight's width) and over its footprint, and `roof_level`, the storey the roof is written on (0 on a plan with no `level`); see below |
+| `under_roof_omitted` | `roof-outline`, in place of `under_roof`: a roof with no planes (an eaves outline) keeps a lower storey's roof from the stair. `roof-not-carried`: a storey between the stair's and the roof's writes no `height`, so how far the roof is above this floor is not known |
 
 A stair arrives on a storey when the stop of its id on the nearest storey below is `dir up`, or, with none,
-when it is drawn `dir down` there; the lowest storey has none. The storey's own roof is read first, on the same
+when it is drawn `dir down` there. On the lowest storey, or on a plan with no `level`, that is a stair drawn
+`dir down` that no storey above draws: it climbs from a storey you did not draw. The storey's own roof is read first, on the same
 terms as one below, so a roof gives the same figure on whichever of the two storeys it is written. `under_roof` reads the record `describe --facts headroom` reads: floor past
 the line where the roof meets this floor counts 0, and each height is capped at the storey's clear height as
 the headroom fact caps it. Under a roof that declares no lining above this floor the height is read to the
@@ -1402,6 +1403,12 @@ finished lining. A stair under a roof with no planes (an eaves outline), of its 
 keeps a lower storey's roof from it has no `under_roof` but `"under_roof_omitted": "roof-outline"`, the reason
 the headroom fact gives a room there. A stair two roofs stand over, or one some of which no single roof covers, reads
 `{ "omitted": "overlapping-ceilings" }` or `{ "omitted": "partly-uncovered" }`.
+
+A roof with hips (`edges`) or a `roof polygon` with planes is read by its faces, on the stair's own storey or a lower
+one, though [a room under a lower one](#an-attic-under-a-lower-storeys-roof) is not. The faces must cover the whole stair
+and the void over it (`partly-uncovered` where they do not: a hipped lining ends at the inner wall faces). `past_line: true` then says some of the stair or its
+void is where the roof is below this floor, with no `past_mm`. A [wing's roof](#a-wings-roof-against-the-main-roof) that runs into this one is run in, the higher of the two read. Where a roof beside it may run in over the stair and is not worked out (its valleys cross a hip, a third roof is in the way, one of the two is a `polygon`), the reason is `partly-uncovered`. Where the roof is on a lower storey and one between writes no `height`, the reason is
+`"under_roof_omitted": "roof-not-carried"`, whatever the roof's form.
 
 When the step budget runs out, each unread arrival has `under_roof: { "omitted": "budget" }`.
 The tread and riser counts remain available. Storeys share the roof measurement budget in
@@ -2099,7 +2106,7 @@ planes. One that does not reach above the floor is not read until it does. The w
 head, which `under_roof` (`describe --facts stairs`) gives too, capped at the storey's clear height. The warning writes it in hundredths of a millimetre, always as a
 figure under the limit, or only as less than the limit where no hundredth says it truly; the fact is to the
 nearest 0.001 mm, so an `at_most` figure can be up to 0.0005 mm under the height read. The rule judges the roof before the cap, so a
-low ceiling alone is the clear-height rules' to report. A roof written on the stair's own storey is judged as one written below. Under a roof 2553.20 mm over a stair's head, an attic
+low ceiling alone is the clear-height rules' to report. A roof written on the stair's own storey is judged as one written below. Under a roof with hips or a `roof polygon` both rules judge the faces, and the hint does not work out where the stair would fit. It says whether the roof is high enough anywhere inside the walls. Under a roof 2553.20 mm over a stair's head, an attic
 2100 mm high under a 220 mm slab reads 1880 mm in `under_roof`, and no warning is given. Under a roof with no declared lining
 the height is an upper limit, so a figure under the limit is under it for certain; a figure over it says
 nothing, and nothing is said. The headroom over the flight on the storey it climbs from is not read here.
@@ -2292,8 +2299,8 @@ a fridge or other tall unit stands inside `hobLandingMm` (305 mm) of the hob's s
 cook lands a pan on. Both read every plan, a café's kitchen as a dwelling's. `W_HOB_NO_LANDING`
 fires when the worktop itself is missing: a side's landing is the run of `counter` or `worktop`
 pieces abutting the hob with no gap, and the NKBA guidelines (guideline 17) ask for 305 mm on one
-side and 381 mm (`hobLandingLongMm`) on the other. A hob `W_HOB_FRIDGE_GAP` reports, or one whose side
-walls leave no room for the pair, is not judged, and neither is a plan that reads as non-residential
+side and 381 mm (`hobLandingLongMm`) on the other. A hob `W_HOB_FRIDGE_GAP` reports is judged here too, so both
+warnings come at once. One whose side walls leave no room for the pair is not judged, and neither is a plan that reads as non-residential
 or an island's hob plate (the island draws it on its own worktop, at least 305 mm from its end).
 Its hint quotes the `counter` statements that land the hob where they fit; `finish` never leaves a
 kitchen empty for it, and names it in `unresolved` where no layout it tries lands both sides (owner
@@ -2415,6 +2422,7 @@ label, as in every lint message. The reasons:
 | `column-budget` | door checks, furniture checks, circulation walk | the storey has too many doors, walls and columns to read within the step budget. `W_FURNITURE_OVERLAP` then compares no piece with a column. Every walk is then measured as if no column stood on the storey. What `W_SWING_OBSTRUCTED` had found stands; the leaves not yet read are compared with no column, and no hinge flip, narrower leaf or slid door is offered as clear of them. A column and a collision with another leaf can both be reported for the same door. This skip also covers an unfinished search for that second obstruction or an unchecked move for `W_DOORWAY_BLOCKED` |
 | `stair-roof-unclear` | stair checks | a stair arrives where two roofs (of its own storey, or of one below) stand over it, or some of it has no single roof over it (outside the roof's ring, by another roof's eaves, or under another roof): `W_STAIR_PAST_ROOF` and `W_STAIR_HEADROOM_LOW` do not judge it |
 | `door-void-budget` | door checks | the doors, voids and stairs of the storey take more steps than the check allows: `W_DOOR_ONTO_VOID` does not judge it |
+| `stair-roof-height` | stair checks | a stair arrives over the roof of a storey below, and a storey between writes no `height`, so how far that roof is above this floor is not known: `W_STAIR_PAST_ROOF` and `W_STAIR_HEADROOM_LOW` do not judge it |
 | `roof-not-carried` | opening checks | an opening that writes a `head` stands under, or in a room under, a roof with planes of a storey below that the storey does not read: a roof with hips, a `roof polygon`, one with no written `height` on a storey between, or one that a roof outline with no planes keeps from the room. Its head is not compared with that roof |
 
 Two more reasons are reserved for families that do not exist yet: `no-brief` and

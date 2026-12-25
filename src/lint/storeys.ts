@@ -76,7 +76,21 @@ export function lintStoreys(
       }
     return levels.map((l) => ({ ir: l.ir, level: l.level, building: byLevel.get(l.level) }));
   }
-  return [{ ir, building: nonResidential ? { ...NO_BUILDING, dwelling: "non-residential" } : undefined }];
+  // A stair drawn `dir down` arrives here from a storey that is not drawn: its headroom is read under this one's roof.
+  const stairs = verticalsOf(ir).some((v) => v.kind === "stair" && v.dir === "down")
+    ? roofs?.([{ level: 0, ir, diagnostics: [] }]).stairs
+    : undefined;
+  if (!nonResidential && !stairs) return [{ ir, building: undefined }];
+  return [
+    {
+      ir,
+      building: {
+        ...NO_BUILDING,
+        ...(nonResidential ? { dwelling: "non-residential" as const } : {}),
+        ...(stairs ? { stairRoofs: () => stairs(0) } : {}),
+      },
+    },
+  ];
 }
 
 /**
@@ -165,7 +179,8 @@ export function buildingContexts(
       // Levels arrive ascending, so the first is the lowest.
       ...(i === 0 ? { lowestStorey: true as const } : {}),
       ...(datumLevelMissing !== undefined ? { datumLevelMissing } : {}),
-      ...(i > 0 ? { roofs: () => above(i), stairRoofs: () => (above.stairs ?? above)(i) } : {}),
+      ...(i > 0 ? { roofs: () => above(i) } : {}),
+      ...(i > 0 || above.stairs ? { stairRoofs: () => (above.stairs ?? above)(i) } : {}),
       ...(roofed >= 0 && i > roofed ? { underRoofs: levels.slice(0, i + 1).map((b) => b.ir) } : {}),
       ...(i > 0 && l.level > 0
         ? {

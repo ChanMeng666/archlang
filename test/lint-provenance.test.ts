@@ -694,6 +694,7 @@ const RULE_KEY_TABLE: Readonly<Record<string, Readonly<Record<string, KeyRow>>>>
   "test/recovery-corpus/terrace-row.arch": {
     W_DOOR_CLEARANCE: { "accessibility-advisory": "minDoorWidthMm" },
     W_HOB_FRIDGE_GAP: "hobLandingMm",
+    W_HOB_NO_LANDING: "hobLandingMm", // RM9.572: given beside W_HOB_FRIDGE_GAP
     W_OPENING_AT_JUNCTION: "junctionNibThicknessRatio",
     W_PATH_TOO_NARROW: { "accessibility-advisory": "minPathClearWidthMm" },
     W_WC_SIDE_CLEARANCE: "wcSideClearanceMm",
@@ -725,6 +726,7 @@ const RULE_KEY_TABLE: Readonly<Record<string, Readonly<Record<string, KeyRow>>>>
   "test/defect-corpus/clearances/hob-against-fridge.arch": {
     W_DOOR_CLEARANCE: { "accessibility-advisory": "minDoorWidthMm" },
     W_HOB_FRIDGE_GAP: "hobLandingMm",
+    W_HOB_NO_LANDING: "hobLandingMm", // RM9.572: given beside W_HOB_FRIDGE_GAP
     W_PATH_TOO_NARROW: { "accessibility-advisory": "minPathClearWidthMm" },
     W_ROOM_TOO_NARROW: { "us-residential-advisory": "minRoomShortSideByUseMm.living" },
     W_ROOM_TOO_SMALL: { "cn-residential-advisory": "minRoomAreaByUseM2.living" },

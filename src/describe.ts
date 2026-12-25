@@ -1366,7 +1366,7 @@ export function summarizeResolved(
         if (onlyIndex === undefined || i === onlyIndex) l.stairs = readers.stairSteps(levels[i]!.ir, under[i]);
       });
       top.stairs = structuredClone(perLevel[onlyIndex ?? 0]?.stairs);
-    } else top.stairs = readers.stairSteps(ir);
+    } else top.stairs = readers.stairSteps(ir, readers.stairs([ir], 0)[0]);
   }
   // RM9.73: the clear-height bands under a declared lining, after the stairs, on each storey and the
   // top (the lowest storey's, measured once). A storey with one above is capped at its clear height.

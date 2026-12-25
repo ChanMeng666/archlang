@@ -13,8 +13,8 @@ import { type D4, D4_IDENTITY, fromSpelling } from "../algebra/d4.js";
 import type { PlanNode, Point, Statement } from "../ast.js";
 import type { AccessConnector, AccessGraph, MainEntranceFact, RoomBox } from "../analyze.js";
 import { buildDoorAccessGraph, openRunsOf, outdoorsOf, roomBox, roomUses } from "../analyze.js";
-import type { CarriedRoof, PlanBox, RoofLayers, StripCover } from "../analyze/carried-roof.js";
-import type { StairArrival, StairUnderRoof, StairUnderRoofOmitted } from "../analyze/stair-headroom.js";
+import type { PlanBox, RoofLayers, StripCover } from "../analyze/carried-roof.js";
+import type { StairArrival, StairRoofRead } from "../analyze/stair-headroom.js";
 import { arrivalWays, entranceInputs, mainEntranceOf, walkAccessGraph, walkWays } from "../analyze/entrance.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { segmentsOfWall, type WallSegment } from "../geometry.js";
@@ -139,7 +139,8 @@ export interface BuildingContext {
    * {@link RoofReader} (`describe()`'s, `repair`'s) it throws: no rule that reads it runs there.
    */
   roofs?: () => RoofsAbove | StepStop | undefined;
-  /** {@link roofs} with this storey's own read too, for the stairs that arrive on it (`withOwnRoofs`); absent where it is. */
+  /** {@link roofs} with this storey's own read too, for the stairs that arrive on it (`withOwnRoofs`); absent where it is. On the lowest storey, and on a
+   *  single-storey plan with a stair drawn `dir down`, its own alone. */
   stairRoofs?: () => StairRoofs | StepStop | undefined;
   /** The resolved storeys up to and with THIS one, lowest first, where one below it has a standing roof with planes:
    *  what {@link roofs} cannot carry up is found here (`opening-head-slope`). Absent otherwise. */
@@ -184,7 +185,7 @@ export interface RoofsAbove {
   /** The floor they leave with no headroom: read once, at the first call, under a step meter of its own. */
   floor: () => FloorUnderRoofs;
   /** The number of the storey a carried roof is written on. */
-  levelOf: (c: CarriedRoof) => number;
+  levelOf: (c: { from: number }) => number;
   /**
    * Of the storey's stairs that arrive (`arrivals`, `arrivalsOn` read off {@link BuildingContext.shaftNeighbours}),
    * those under one of these roofs, by the stop drawn here, each with the clear height over it
@@ -192,9 +193,7 @@ export interface RoofsAbove {
    * budget reached included, and another table is read afresh. Each reading has a step meter of its own; `"budget"`
    * past it.
    */
-  stairs: (
-    arrivals: readonly StairArrival[],
-  ) => ReadonlyMap<RStair, StairUnderRoof | { omitted: StairUnderRoofOmitted }> | StepStop;
+  stairs: (arrivals: readonly StairArrival[]) => ReadonlyMap<RStair, StairRoofRead> | StepStop;
 }
 
 /** One neighbouring stop of a shaft: the storey and the run as drawn there. */
