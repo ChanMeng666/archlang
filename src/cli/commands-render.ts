@@ -116,6 +116,28 @@ const pageSelect = (args: Args, whenAbsent: PageSelect): PageSelect =>
  */
 const jsonNamesNoFile = (args: Args): boolean => args.json === true && args.o === undefined;
 
+type Summary = Omit<ReturnType<typeof describe>, "ok" | "diagnostics">;
+
+/**
+ * The `summary` key of a successful `compile --json`: the whole-plan `describe()`, with the
+ * captions the drawings carry (`patch`). `--json=brief` leaves the key out and skips the
+ * `describe()` run; every other key is the same, so a caller that wants the facts later asks
+ * `archlang describe` for just the ones it needs.
+ */
+function summaryKey(
+  io: CliIo,
+  args: Args,
+  source: string,
+  input: string,
+  patch: (summary: Summary) => void,
+): { summary?: Summary & { scale_true: boolean } } {
+  if (args.jsonBrief) return {};
+  const s = describe(source, { world: makeNodeWorld(baseDirOf(io, input)), captionAreaBasis: true });
+  const { ok: _ok, diagnostics: _d, ...summary } = s;
+  patch(summary);
+  return { summary: { ...summary, scale_true: !!summary.sheet } };
+}
+
 // ---------------------------------------------------------------------------
 // compile
 // ---------------------------------------------------------------------------
@@ -302,13 +324,12 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
 
   const warnings = diagnostics.filter((d) => d.severity === "warning");
   if (args.json) {
-    const s = describe(source, { world: makeNodeWorld(baseDirOf(io, input)), captionAreaBasis: true });
-    const { ok: _ok, diagnostics: _d, ...summary } = s;
-    if (r.caption !== undefined) {
+    const withCaption = (summary: Summary): void => {
+      if (r.caption === undefined) return;
       const selected = summary.levels?.find((l) => l.level === args.level);
       if (selected) selected.caption = r.caption;
       if (selected === summary.levels?.[0]) summary.caption = r.caption;
-    }
+    };
     emitJson(io, {
       ok: true,
       format,
@@ -317,7 +338,7 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
       bytes: byteLen(bytes),
       diagnostics: warnings.map((d) => diagnosticToJson(source, d)),
       ...(r.dropped ? { dropped: r.dropped } : {}),
-      summary: { ...summary, scale_true: !!summary.sheet },
+      ...summaryKey(io, args, source, input, withCaption),
     });
   } else {
     emitDiagnosticsHuman(io, source, warnings, args.quiet);
@@ -375,13 +396,13 @@ function writePages(
   // set exactly once — a page is not a separate compile.
   const warnings = diagnostics.filter((d) => d.severity === "warning");
   if (args.json) {
-    const s = describe(source, { world: makeNodeWorld(baseDirOf(io, input)), captionAreaBasis: true });
-    const { ok: _ok, diagnostics: _d, ...summary } = s;
-    for (const [i, page] of pages.entries()) {
-      if (page.caption === undefined) continue;
-      if (i === 0) summary.caption = page.caption;
-      if (summary.levels) summary.levels[i]!.caption = page.caption;
-    }
+    const withCaptions = (summary: Summary): void => {
+      for (const [i, page] of pages.entries()) {
+        if (page.caption === undefined) continue;
+        if (i === 0) summary.caption = page.caption;
+        if (summary.levels) summary.levels[i]!.caption = page.caption;
+      }
+    };
     emitJson(io, {
       ok: true,
       format,
@@ -390,7 +411,7 @@ function writePages(
       pages: written,
       diagnostics: warnings.map((d) => diagnosticToJson(source, d)),
       ...(dropped ? { dropped } : {}),
-      summary: { ...summary, scale_true: !!summary.sheet },
+      ...summaryKey(io, args, source, input, withCaptions),
     });
   } else {
     emitDiagnosticsHuman(io, source, warnings, args.quiet);

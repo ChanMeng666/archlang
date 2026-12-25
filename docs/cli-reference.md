@@ -83,7 +83,7 @@ render a plan to SVG/DXF/TXT/PDF/PNG, or to Plan JSON
 | `--from-json` | read the input as Plan JSON (RPLAN shape) instead of .arch, convert it, then compile |
 | `--install` | auto-install the optional dep for the chosen format if missing (PNG/PDF) |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
-| `--json` | structured result on stdout, messages on stderr |
+| `--json` | structured result on stdout, messages on stderr; --json=brief leaves out `summary`, the plan's facts |
 | `--quiet, -q` | suppress human messages on stderr |
 | `--view <iso\|axon>` | DEPRECATED (removed in 2.0; ArchLang draws plans) — render an illustrative axonometric of the building instead of the plan (iso = true isometric, axon = the 30/60 plan oblique) — a picture, never a measured drawing: no scale, no title block, no dimensions, and `describe`/`lint` are unaffected |
 | `--strict, --fail-on-warning` | check compile and lint warnings across the whole plan and export warnings on the storeys it renders; a warning exits 2 before writing; a plan with compile errors still writes its --error-svg card |
@@ -93,6 +93,9 @@ render a plan to SVG/DXF/TXT/PDF/PNG, or to Plan JSON
 ```bash
 # render to the named file; structured result on stdout
 $ archlang compile plan.arch -o plan.svg --json
+
+# the same without `summary`: did it compile, what was written, the diagnostics
+$ archlang compile plan.arch -o plan.svg --json=brief
 
 # check it compiles and WRITE NOTHING (no -o names a file) — reports written:false, bytes, diagnostics, summary
 $ archlang compile plan.arch --json

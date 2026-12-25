@@ -440,7 +440,11 @@ const STRICT_FLAG: ManifestFlag = {
   description: "advisory warnings fail too (exit 2)",
 };
 const COMPILE_ONLY_FLAGS: ManifestFlag[] = /* @__PURE__ */ pure(() => [
-  ...COMPILE_FLAGS,
+  ...COMPILE_FLAGS.map((f) =>
+    f === JSON_FLAG
+      ? { ...f, description: `${f.description}; --json=brief leaves out \`summary\`, the plan's facts` }
+      : f,
+  ),
   VIEW_FLAG,
   {
     ...STRICT_FLAG,
@@ -467,6 +471,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       {
         cmd: "archlang compile plan.arch -o plan.svg --json",
         note: "render to the named file; structured result on stdout",
+      },
+      {
+        cmd: "archlang compile plan.arch -o plan.svg --json=brief",
+        note: "the same without `summary`: did it compile, what was written, the diagnostics",
       },
       {
         cmd: "archlang compile plan.arch --json",

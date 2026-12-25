@@ -105,6 +105,8 @@ export interface Args {
   format?: string;
   write?: boolean;
   json?: boolean;
+  /** `--json=brief`: (compile) the `--json` result without its `summary`. */
+  jsonBrief?: boolean;
   quiet?: boolean;
   force?: boolean;
   profile?: string;
@@ -231,6 +233,9 @@ export interface FlagSpec {
   /** A string flag that may be given more than once: each value joins the earlier ones as a
    * comma list (`--overlay headroom --overlay woflv` is `--overlay headroom,woflv`). */
   repeatable?: true;
+  /** A boolean flag's written forms, `--flag=<word>`, by the command that takes them: the flag itself
+   * is set, and the named field with it. Any other `=<word>` stays an unknown flag. */
+  forms?: Record<string, Record<string, keyof Args>>;
 }
 
 /**
@@ -298,7 +303,7 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--dry-run": { key: "dryRun", kind: "boolean" },
   "--backup": { key: "backup", kind: "boolean" },
   "--write": { key: "write", kind: "boolean" },
-  "--json": { key: "json", kind: "boolean" },
+  "--json": { key: "json", kind: "boolean", forms: { compile: { brief: "jsonBrief" } } },
   "--quiet": { key: "quiet", kind: "boolean" },
   "-q": { key: "quiet", kind: "boolean" },
   "--force": { key: "force", kind: "boolean" },
@@ -324,9 +329,11 @@ const flagNames = (flags: readonly ManifestFlag[]): string[] =>
 /** The global flags every command tolerates (`--json`/`--quiet`), from the manifest. */
 const GLOBAL_FLAG_NAMES: readonly string[] = flagNames(buildManifest("0.0.0").globalFlags);
 
-/** Every flag token `command` accepts: its own flags + the global ones + help. */
+/** Every flag token `command` accepts: its own flags, the global ones, help, and the
+ * `--flag=<word>` forms it takes ({@link FlagSpec.forms}). */
 export function allowedFlags(command: ManifestCommand): string[] {
-  return [...new Set([...flagNames(command.flags), ...GLOBAL_FLAG_NAMES, ...HELP_FLAGS])];
+  const names = [...new Set([...flagNames(command.flags), ...GLOBAL_FLAG_NAMES, ...HELP_FLAGS])];
+  return names.flatMap((n) => [n, ...Object.keys(FLAG_KEYS[n]?.forms?.[command.name] ?? {}).map((w) => `${n}=${w}`)]);
 }
 
 /**
@@ -347,9 +354,18 @@ export function parseArgs(argv: string[], command?: ManifestCommand): Args {
     }
     // `--flag=value` is `--flag value`, for a flag that takes one: `--level=-1`. A word that was a
     // positional stays one, and a boolean flag has no value to give, so it stays an unknown flag.
+    // A form a boolean flag declares (`compile --json=brief`) is the one exception.
     const eq = a.startsWith("--") ? a.indexOf("=") : -1;
     const name = eq > 0 ? a.slice(0, eq) : a;
     const base = FLAG_KEYS[name];
+    if (eq > 0 && command && allowed?.has(a)) {
+      const field = base?.forms?.[command.name]?.[a.slice(eq + 1)];
+      if (base && field) {
+        bag[base.key] = true;
+        bag[field] = true;
+        continue;
+      }
+    }
     const spec = base && command ? (base.perCommand?.[command.name] ?? base) : base;
     if (spec && (!allowed || allowed.has(name)) && !(eq > 0 && spec.kind === "boolean")) {
       if (spec.kind === "boolean") bag[spec.key] = true;
