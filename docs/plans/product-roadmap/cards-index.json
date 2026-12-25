@@ -354,7 +354,7 @@
     {"id":"RM9.412","title":"真实住宅缺口清单的余项（discussion #1575）","status":"parked","depends":"依赖第二位用户的同类实例，或报告人指出最痛的一项","rulings":["RM-D38","RM-D39","RM-D380"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-412"},
     {"id":"RM9.413","title":"社区清单里 hausverwaltung 的配图（#1985）","status":"done","depends":"依赖无","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-413"},
     {"id":"RM9.415","title":"连续改图交接的最小实验（N2、N5）","status":"done","depends":"依赖无（AF14、AF52、AF53、RM9.217 已合）","rulings":["RM-D389"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-415"},
-    {"id":"RM9.416","title":"让外部用户装得上嵌入入口：发布 Markdown 插件（L2）","status":"doing","depends":"依赖无；首版发布归所有者","rulings":["RM-D389"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-416"},
+    {"id":"RM9.416","title":"让外部用户装得上嵌入入口：发布 Markdown 插件（L2）","status":"done","depends":"依赖无；首版发布归所有者","rulings":["RM-D389"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-416"},
     {"id":"RM9.417","title":"3D：平屋面落在承它的墙上，不落在本层最高的墙上（#2062）","status":"done","depends":"依赖无","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-417"},
     {"id":"RM9.418","title":"3D：上层只盖住一部分时，其余的墙仍要接到屋面（#2063）","status":"done","depends":"依赖 RM9.417 先合（同改 `mesh/build.ts`）","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-418"},
     {"id":"RM9.419","title":"3D 预览：重叠的 `outdoor` 面拉近后出现条纹，或整块被盖住（#2064）","status":"done","depends":"依赖无","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-419"},

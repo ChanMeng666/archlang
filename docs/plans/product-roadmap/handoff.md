@@ -7,17 +7,17 @@
 ## 1. 位置
 
 - **RM-D27（所有者）：** 阶段日期不挡任何卡的开工或合并，卡在真实依赖满足时开工。仍成立：铁律；每次发布要所有者对那一次的决定（`docs/agents/iron-laws.md` § Owner policies）；动铁律或 ADR 的设计裁定与主版本的依赖升级归所有者；CI 绿是合并证据。
-- 1.76.0 已发布（[RM-D435](rulings.md#rm-d435)，已用完）：**下次发布要所有者新的决定**，按 RM-D386 的流程走（`npm run release:ship`）。 eval 暂不复测（RM-D185）；ArchCanvas 的核心升级由所有者暂缓。
+- 1.77.0 已发布（[RM-D439](rulings.md#rm-d439)，已用完）：**下次发布要所有者新的决定**，按 RM-D386 的流程走（`npm run release:ship`）。 eval 暂不复测（RM-D185）；ArchCanvas 的核心升级由所有者暂缓。
 
 ## 2. 下一步
 
-**先读[复核前的取卡顺序](v3.md#before-review)（[RM-D389](rulings.md#rm-d389)），与下文冲突时以它为准。** Markdown 插件首版已在 npm，核心马上发布时再登记它的可信发布者（[RM9.416](cards.md#rm9-416)）。
+**先读[复核前的取卡顺序](v3.md#before-review)（[RM-D389](rulings.md#rm-d389)），与下文冲突时以它为准。** Markdown 插件从 0.1.1 起随核心自动发布（[RM9.416](cards.md#rm9-416)）；采用情况等下一次发布之后再看。
 
 [3D 可选展示](v3.md#presentation-3d)（RM-D376、377）暂缓。先保加载、低端电脑与手机流畅。
 
 核主线和 PR。[取卡与分工](v3.md#scope-work) · [AI 本位](design/ai-native.md) · [AF52–63](v3.md#agent-design) · [AF64–79](design/extension-scope.md) · [第三方模组开发 AF80–88](design/extension-author.md)。已完成只另开卡。
 
-**下一阶段已开工（2026-12-25，[RM-D436](rulings.md#rm-d436)：只用 Claude）。** 第一波 18 个会话的 PR 已合并，余项在各卡“余下”行；第二波由新窗口派出，谁在做哪张卡以协调者的台账为准；协调者当所有者不在来推进（[RM-D437](rulings.md#rm-d437)）；派工前先查开着的 PR 排重（草稿 PR 即认领）。同一行排队，各行同时做（RM-D194）。合并见 `cloud.md` § Merging。旧卡已按 1.76.0 核实过一遍，不成立的已关。
+**下一阶段已开工（2026-12-25，[RM-D436](rulings.md#rm-d436)：只用 Claude）。** 第一波 18 个会话的 PR 已合并，余项在各卡“余下”行；第二波由新窗口派出，谁在做哪张卡以协调者的台账为准；协调者当所有者不在来推进（[RM-D437](rulings.md#rm-d437)）；派工前先查开着的 PR 排重（草稿 PR 即认领）。同一行排队，各行同时做（RM-D194）。合并见 `cloud.md` § Merging。旧卡已按 1.76.0 核实过一遍，不成立的已关；1.77.0 又合了 20 个 PR，动手前先看卡上“余下”一行。
 
 | 车道 | 卡（按序） | 主要文件 |
 |---|---|---|
