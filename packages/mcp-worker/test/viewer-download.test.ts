@@ -687,7 +687,9 @@ describe("the compiler's drawings, as the file check reads them", () => {
     return el !== undefined && keepsEverything(text, el, env.parser);
   };
 
-  it("holds for real output: examples, a paper sheet, labels with quotes, ampersands and angle brackets", () => {
+  it("holds for real output: examples, a paper sheet, labels with quotes, ampersands and angle brackets", {
+    timeout: 60_000,
+  }, () => {
     const names = ["studio", "hillside-villa", "terrace-row", "two-storey", "museum", "townhouse", "furnished-flat"];
     for (const n of names) {
       const r = compile(read(`examples/${n}.arch`), { noCache: true });

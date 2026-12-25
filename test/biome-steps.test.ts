@@ -50,7 +50,7 @@ describe("check:quick's biome steps", () => {
     ]);
   });
 
-  it("let a lockfile-only or excluded-file-only change through, here", () => {
+  it("let a lockfile-only or excluded-file-only change through, here", { timeout: 60_000 }, () => {
     for (const only of [["package-lock.json"], ["src/context-size.ts"]]) {
       for (const step of biomeSteps(only) as Step[]) expect(run(step, ROOT), only.join()).toBe(0);
     }

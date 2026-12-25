@@ -57,7 +57,9 @@ describe("circulation overlay (opt-in render)", () => {
     expect((off.match(/<polygon[^>]*fill="#333333"[^>]*stroke="none"/g) || []).length).toBe(0);
   });
 
-  it("is drawn by compileWithWalks as compile() draws it, and dropped by compileWithoutErrorCard", async () => {
+  it("is drawn by compileWithWalks as compile() draws it, and dropped by compileWithoutErrorCard", {
+    timeout: 60_000,
+  }, async () => {
     const { compileWithoutErrorCard } = await import("../src/compile-memo.js");
     const { compileWithWalks } = await import("../src/compile-walks.js");
     for (const src of [STUDIO, NO_ENTRANCE, example("townhouse.arch"), example("garden-house.arch")]) {

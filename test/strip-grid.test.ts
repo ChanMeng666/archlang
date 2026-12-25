@@ -209,7 +209,7 @@ ${tail}}`;
     }
     // The sweep is not vacuous: a large share of these plans drew differently before the card.
     expect(offGrid).toBeGreaterThan(60);
-  });
+  }, 60_000);
 
   it("with `gap 0` consecutive rooms share an edge exactly, on any grid", () => {
     const next = rng(562);

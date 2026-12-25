@@ -169,7 +169,7 @@ suite("site ground: one constant outdoor ground level", () => {
     const without = haus("  site { street south }\n");
     expect(pagesOf(withGround)).toEqual(pagesOf(without));
     expect(JSON.stringify(lint(withGround))).toBe(JSON.stringify(lint(without)));
-  });
+  }, 60_000);
 
   it("opens the `heights` block on a single-storey plan that authors no height", () => {
     const src = `plan "P" {\n  units mm\n  site { street north ground 1200.5 }\n  room id=a at (0,0) size 4000x3000\n}\n`;

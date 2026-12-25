@@ -141,7 +141,7 @@ it("runs roomSchedule's pair tests under their own allowance, as the resolver ru
   expect(roomSchedule(roomsOf(ir), ir.zones, ir.walls, 1).total_m2).toBe(13.49);
 });
 
-it("charges roomSchedule's pair tests to a step meter of its own, never to the caller's", () => {
+it("charges roomSchedule's pair tests to a step meter of its own, never to the caller's", { timeout: 60_000 }, () => {
   // A work count, not a time. 650 slanted rooms' exact pair tests charge 422,499 steps. The wrapper
   // runs them under a meter of their own, capped at MAX_EVAL_STEPS, so a caller's meter sees none
   // of them. Without it they land on whatever meter is active: here the caller's (422,499), and

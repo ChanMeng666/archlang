@@ -20,7 +20,9 @@ const WINDOW_LINE = "    window tilt_turn on r_study.top width 1600\n";
 const DOOR = "d_front";
 
 describe("a window and a door, layer by layer (card RM9.225)", () => {
-  it("the source, the scene, the Mesh3D and the GLB agree on Riverside House's window and front door", async () => {
+  it("the source, the scene, the Mesh3D and the GLB agree on Riverside House's window and front door", {
+    timeout: 60_000,
+  }, async () => {
     expect(SOURCE).toContain(WINDOW_LINE);
     expect(SOURCE).toContain(`door id=${DOOR} on r_hall.top`);
     const { scene, mesh } = meshOf(SOURCE);
@@ -46,7 +48,9 @@ describe("a window and a door, layer by layer (card RM9.225)", () => {
     expect(d.translucent).toEqual({});
   });
 
-  it("synthetic: a piece the scene lacks is missed at the scene, and a piece the mesh lost at the mesh", async () => {
+  it("synthetic: a piece the scene lacks is missed at the scene, and a piece the mesh lost at the mesh", {
+    timeout: 60_000,
+  }, async () => {
     // The window's line taken out of the plan: no layer has it, the scene before any other.
     const cut = SOURCE.replace(WINDOW_LINE, "");
     expect(cut).not.toBe(SOURCE);

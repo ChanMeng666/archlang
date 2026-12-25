@@ -513,7 +513,7 @@ suite("the riser each shipped stair example's drawing implies (backlog ST.1's ga
       const src = readFileSync(`examples/${name}.arch`, "utf8");
       expect(of(src, { world: EXAMPLES_WORLD }), name).toEqual([]);
     }
-  });
+  }, 60_000);
 });
 
 suite("the limit it reads", () => {

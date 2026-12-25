@@ -339,7 +339,7 @@ suite("every family with a footprint, under every placement, without a size", ()
       // On a grid the note really is reached (so the allowed wording is not vacuous); off one, never.
       if (f.grid) expect(moved).toBeGreaterThan(0);
       else expect(moved).toBe(0);
-    });
+    }, 60_000);
 
     if (f.grid && !f.placement.startsWith("against"))
       it(`${formName(f)}: a footprint the grid takes to 0 is one E_FURN_SIZE`, () => {

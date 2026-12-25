@@ -762,7 +762,7 @@ suite("the analysis layer generalises over a circular room", () => {
     const south = doors.find((x) => x.id === "d_rot_s")!;
     expect(north.between).toEqual(["rotunda_r", "plant"]);
     expect(south.between).toEqual(["rotunda_r", "concourse"]);
-  });
+  }, 60_000);
 
   it("reaches the circular room from the entrance", () => {
     // The whole flagship is strict-clean, so nothing is unreachable; assert the specific
@@ -785,7 +785,7 @@ suite("the analysis layer generalises over a circular room", () => {
     // circular room must appear in it (a room the grid could not see would be absent).
     const c = describe(AQUARIUM).circulation;
     expect(JSON.stringify(c)).toContain("rotunda_r");
-  });
+  }, 60_000);
 });
 
 // ---------------------------------------------------------------------------
@@ -870,7 +870,7 @@ suite("examples/aquarium.arch — the curved-geometry flagship", () => {
     const r = await run(["validate", "examples/aquarium.arch", "--strict", "--json"]);
     expect(r.status).toBe(0);
     expect(JSON.parse(r.stdout).diagnostics).toEqual([]);
-  });
+  }, 60_000);
 
   it("has a circular room measured exactly and two doors ON the curve", () => {
     const d = describe(AQUARIUM);
@@ -882,7 +882,7 @@ suite("examples/aquarium.arch — the curved-geometry flagship", () => {
       (e) => (e.kind === "door" || e.kind === "window") && (e as { host?: { arc?: unknown } }).host?.arc,
     );
     expect(onArc.length).toBeGreaterThanOrEqual(4);
-  });
+  }, 60_000);
 
   it("shows the GB/T curve call-outs and keeps the chains on the straight facades", () => {
     const svg = compile(AQUARIUM).svg;

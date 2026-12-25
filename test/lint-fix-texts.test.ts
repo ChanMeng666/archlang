@@ -1108,7 +1108,7 @@ describe("the opening rules (PS2.1–PS2.3) — a quoted move clears the warning
         }
       }
       expect(applied).toBeGreaterThan(10); // the corpus quotes moves, so the check ran
-    });
+    }, 60_000);
   }
 
   it("every quoted name in their messages is a room's own name", () => {

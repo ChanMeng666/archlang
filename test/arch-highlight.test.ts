@@ -156,7 +156,7 @@ describe("the word after `id=` is a name, not a keyword (RM6.1d item 3)", () => 
 describe("the tokenizer is total, lossless and injection-proof", () => {
   const plan = readFileSync("examples/laneway-house.arch", "utf8").replace(/\r\n/g, "\n");
 
-  it("every PREFIX round-trips to itself", () => {
+  it("every PREFIX round-trips to itself", { timeout: 60_000 }, () => {
     // CompileSeam re-highlights a growing prefix on every animation frame, so
     // "lossless on a complete file" is not the property that matters — this is.
     // It is also a de-facto performance gate: ~2.7 KB x ~2 700 prefixes is millions

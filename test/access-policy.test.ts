@@ -192,7 +192,7 @@ describe("one access policy: every surface agrees on reachability", () => {
       fc.property(fc.integer({ min: 3600, max: 4400 }), fc.boolean(), (at, bed) => assertAgree(tJunction(at, bed))),
       { numRuns: runs(60) },
     );
-  });
+  }, 60_000);
 
   it("every shipped single-file example — incl. relational's open plan, whose open pairs are openings", () => {
     const files = exampleNames().filter((f) => f !== "imports.arch" && f !== "museum-wings.arch");

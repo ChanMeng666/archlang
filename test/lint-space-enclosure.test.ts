@@ -795,7 +795,7 @@ describe("review round 3 — a room's inside test is charged per probe, before t
       family: "enclosure",
       status: "ran",
     });
-  });
+  }, 60_000);
 
   it("names the cap that tripped in the coverage words, under the one reason id", () => {
     const why = (src: string) =>

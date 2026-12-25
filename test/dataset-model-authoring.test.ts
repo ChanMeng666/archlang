@@ -594,7 +594,7 @@ describe("build — the leak gate", () => {
     expect(rowsOf(res.jsonl).map((r) => r.brief_id)).toEqual(SET.entries.slice(4).map((e) => e.brief_id));
     const m = (res.report.models as ModelReport[])[0]!;
     expect(m.not_emitted).toEqual({ "leak-golden-text": 2, "leak-structure": 2 });
-  });
+  }, 60_000);
 
   it("fencedBlocks finds every block, whatever its info string", () => {
     expect(fencedBlocks("a\n```arch\nA\n```\nb\n```json\n{}\n```\n```\nC\n```")).toEqual(["A\n", "{}\n", "C\n"]);

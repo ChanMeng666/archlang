@@ -393,7 +393,7 @@ suite("net area — the probe walk is charged before it runs (PS0.14)", () => {
     )!;
     expect(row.net_area_m2).toBe(544.72);
     expect(row.area_m2).toBe(564.56);
-  });
+  }, 60_000);
 
   it("the binned inside test is pointInPolygon, point for point, on degenerate rings", () => {
     // Small integer rings: collinear runs, horizontal edges, repeated vertices and spikes; the

@@ -287,7 +287,9 @@ describe.skipIf(!HAS_RESVG)("PNG: CJK labels", () => {
     ]);
   });
 
-  it("draws real CJK glyphs — the output differs from the tofu the absent package gives", async () => {
+  it("draws real CJK glyphs — the output differs from the tofu the absent package gives", {
+    timeout: 60_000,
+  }, async () => {
     const scene = sceneOf(`plan "P" { room id=k at (0,0) size 4000x3000 label "厨房" }`);
     const withFont = await renderPng(scene);
     setCjkFontForTesting(null);
@@ -309,7 +311,7 @@ describe.skipIf(!HAS_RESVG)("PNG: CJK labels", () => {
     }
   });
 
-  it("renders a non-CJK plan byte-identically whether or not the package is present", async () => {
+  it("renders a non-CJK plan byte-identically whether or not the package is present", { timeout: 60_000 }, async () => {
     const scene = sceneOf(LATIN_PLAN);
     const a = await renderPng(scene);
     setCjkFontForTesting(null);

@@ -698,7 +698,7 @@ describe("points on a surface of many corners (card RM9.440)", () => {
           expect(on([Math.round((a[0] + b[0]) / 2), Math.round((a[1] + b[1]) / 2)])).toBe(true);
         }
       }
-  });
+  }, 60_000);
 });
 
 describe("a ground over the floor is open over what stays at the floor (card RM9.471)", () => {

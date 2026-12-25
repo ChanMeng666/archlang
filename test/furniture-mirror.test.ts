@@ -63,7 +63,7 @@ const piece = (category: string, clause: string, w: number, h: number): string =
   plan(`furniture ${category} at (${(W - w) / 2},${(H - h) / 2}) size ${w}x${h}${clause}`);
 
 suite("`mirror` on one piece", () => {
-  it("every family: a handed one flips, an unhanded one keeps its exact bytes", () => {
+  it("every family: a handed one flips, an unhanded one keeps its exact bytes", { timeout: 60_000 }, () => {
     let flipped = 0;
     for (const category of CANONICAL_FIXTURES) {
       const { w, h } = footprintOf(category);

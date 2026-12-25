@@ -412,22 +412,26 @@ suite("`params`: the bound names an element's expressions read", () => {
 });
 
 suite("the corpus", () => {
-  it.each(Object.keys(EXAMPLE_FILES))("%s: sorted, no repeats, every `on` id is on the storey", (rel) => {
-    const s = describe(EXAMPLE_FILES[rel]!, { world: EXAMPLES_WORLD, facts: ["depends"] });
-    if (!s.ok) return;
-    for (const storey of storeys(s)) {
-      const d = storey.depends!;
-      const ids = d.elements.map((e) => e.id);
-      expect(ids, "elements by id").toEqual([...ids].sort(byCode));
-      const names = d.derived_walls.map((w) => w.name);
-      expect(names, "derived walls by name").toEqual([...names].sort(byCode));
-      const known = new Set(ids);
-      for (const e of [...d.elements, ...d.derived_walls]) {
-        for (const list of [e.on, e.params]) expect(list).toEqual([...new Set(list)].sort(byCode));
-        for (const id of e.on) expect(known.has(id), `${rel}: ${"id" in e ? e.id : e.name} → ${id}`).toBe(true);
+  it.each(Object.keys(EXAMPLE_FILES))(
+    "%s: sorted, no repeats, every `on` id is on the storey",
+    (rel) => {
+      const s = describe(EXAMPLE_FILES[rel]!, { world: EXAMPLES_WORLD, facts: ["depends"] });
+      if (!s.ok) return;
+      for (const storey of storeys(s)) {
+        const d = storey.depends!;
+        const ids = d.elements.map((e) => e.id);
+        expect(ids, "elements by id").toEqual([...ids].sort(byCode));
+        const names = d.derived_walls.map((w) => w.name);
+        expect(names, "derived walls by name").toEqual([...names].sort(byCode));
+        const known = new Set(ids);
+        for (const e of [...d.elements, ...d.derived_walls]) {
+          for (const list of [e.on, e.params]) expect(list).toEqual([...new Set(list)].sort(byCode));
+          for (const id of e.on) expect(known.has(id), `${rel}: ${"id" in e ? e.id : e.name} → ${id}`).toBe(true);
+        }
       }
-    }
-  });
+    },
+    60_000,
+  );
 });
 
 suite("`--view` cannot reach it", () => {

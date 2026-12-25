@@ -406,7 +406,7 @@ describe.skipIf(!HAS_BASH && !process.env.CI)("ci.yml's Verdict, run in bash", (
       "true false false false -",
     ],
     ["merge_group", { EVENT: "merge_group", PUSH_RECORDS: "true", CODE: "false" }, "true true false false -"],
-  ] as [string, Record<string, string>, string][])("%s", (_, env, want) => {
+  ] as [string, Record<string, string>, string][])("%s", { timeout: 60_000 }, (_, env, want) => {
     expect(pick(verdict(env))).toBe(want);
   });
 

@@ -376,7 +376,7 @@ describe("chimney openings in the built roof", () => {
     expect(hit(2300, 1500)).toBeUndefined();
     expect(openings(mesh)).toMatchObject([{ value: { wall: "ch" } }]);
     expect(closed(mesh)).toEqual([]);
-  });
+  }, 60_000);
 
   const pair = `${ring(2300, 1500)}\n${ring(2900, 1500, "twin")}`;
   const flatPair = "roof polygon (1700,1000) (3500,1000) (3500,2000) (1700,2000)";

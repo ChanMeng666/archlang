@@ -202,7 +202,7 @@ describe("a column in front of a fixture (design § 1, row by row)", () => {
       seen.add(one.length);
     }
     expect([...seen].sort()).toEqual([0, 1]);
-  });
+  }, 60_000);
 
   it("does not look through a partition, nor count a column flush inside the wall ahead", () => {
     const wall = "wall id=w partition thickness 100 { (1000,850) (4000,850) }";

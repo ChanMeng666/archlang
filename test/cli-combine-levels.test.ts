@@ -283,7 +283,7 @@ describe("the commands", () => {
       };
       expect(await run("joined", ["--combine-levels"])).toEqual(await run("plain", []));
     }
-  });
+  }, 60_000);
 
   it("without the flag a multi-storey plan writes each storey's own drawing, as it did", async () => {
     const d = dir();

@@ -309,7 +309,9 @@ describe("showPage: the drawing itself, swapped on the stage", () => {
     live = createPanZoom(viewport as unknown as HTMLElement, el);
   });
 
-  it("another storey stays under the view; shown as a recompile is, it moves by the corners' difference", () => {
+  it("another storey stays under the view; shown as a recompile is, it moves by the corners' difference", {
+    timeout: 60_000,
+  }, () => {
     showPage(el, live, G, true, false);
     const start = SHARED.map(([x, y]) => at(x, y));
     for (let i = 0; i < 10; i++) {

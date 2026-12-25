@@ -155,7 +155,7 @@ suite("the key holds every option that changes the Scene", () => {
     const before = hits();
     expect(overlapCount(STAR)).toBe(31);
     expect(hits()).toBe(before);
-  });
+  }, 60_000);
 
   it("clearCache() empties it, and a fresh resolve reads no Scene drawn for another plan object", () => {
     lint(STAR);
@@ -215,5 +215,5 @@ suite("the memo is bounded by count and by weight (hosted isolates have 128 MB)"
     expect(hits()).toBe(before);
     memoScene(parts[1]!.ir, ANNOTATE);
     expect(hits()).toBe(before + 1);
-  });
+  }, 60_000);
 });

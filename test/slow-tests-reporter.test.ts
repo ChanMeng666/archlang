@@ -7,8 +7,13 @@ import { copyFileSync, mkdirSync, readFileSync, realpathSync, symlinkSync, unlin
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-// @ts-expect-error — a zero-dep .mjs script with no type declarations.
-import SlowTestsReporter, { nearLimitReport, SLOW_MS, slowTestsReport } from "../scripts/slow-tests-reporter.mjs";
+import SlowTestsReporter, {
+  defaultLimitReport,
+  nearLimitReport,
+  SLOW_MS,
+  slowTestsReport,
+  // @ts-expect-error — a zero-dep .mjs script with no type declarations.
+} from "../scripts/slow-tests-reporter.mjs";
 import { withTmpDir } from "./helpers/tmp.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -75,6 +80,7 @@ describe.concurrent("limited group", { timeout: 60_000 }, () => {
       // The nightly's section, after what the summary held: the one test near its limit, and the run stayed green.
       const said = readFileSync(summary, "utf8");
       expect(said).toMatch(/^before\n.* limit: 1\n\n- \d+ % of 2\.2 s: `test\/a\.test\.ts > group > near its own`\n/);
+      expect(said).toContain("On the default limit and over 2.5 s: 0\n");
       for (const r of rows) expect(r.ms).toBeGreaterThan(SLOW_MS);
     });
   }, 120_000);
@@ -90,12 +96,41 @@ describe.concurrent("limited group", { timeout: 60_000 }, () => {
         expect(said.mock.calls.map(([line]) => String(line))).toEqual([
           expect.stringMatching(/SLOW_TESTS_OUT was not written: E[A-Z]+/),
           expect.stringMatching(/NEAR_LIMIT_SUMMARY was not written: E[A-Z]+/),
+          expect.stringMatching(/NEAR_LIMIT_SUMMARY was not written: E[A-Z]+/),
         ]);
       } finally {
         said.mockRestore();
         vi.unstubAllEnvs();
       }
     });
+  });
+
+  it("the nightly's line names the tests on the default limit past half of it, and is left out under another", async () => {
+    await withTmpDir((dir) => {
+      const summary = join(dir, "summary.md");
+      vi.stubEnv("SLOW_TESTS_OUT", "");
+      vi.stubEnv("NEAR_LIMIT_SUMMARY", summary);
+      const task = (name: string, duration: number, timeout: number) => ({
+        name,
+        type: "test",
+        timeout,
+        result: { duration },
+      });
+      const tasks = [task("a", 2600, 5000), task("b", 3400, 5000), task("c", 2400, 5000), task("d", 9000, 60_000)];
+      try {
+        for (const testTimeout of [5000, 30_000]) {
+          writeFileSync(summary, "");
+          const reporter = new SlowTestsReporter();
+          reporter.onInit({ config: { root: dir, testTimeout } });
+          reporter.onFinished([{ filepath: join(dir, "x.test.ts"), tasks }] as never);
+          const line = "On the default limit and over 2.5 s: 2. `x.test.ts > b` (3.4 s); `x.test.ts > a` (2.6 s)\n";
+          expect(readFileSync(summary, "utf8").includes(line), String(testTimeout)).toBe(testTimeout === 5000);
+        }
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+    expect(defaultLimitReport([])).toBe("On the default limit and over 2.5 s: 0\n\n");
   });
 
   it("the nightly's list puts the nearest to its limit first", () => {
