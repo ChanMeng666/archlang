@@ -83,7 +83,7 @@ const BASELINE: [string, string][] = [
   ["examples/knob-flat.arch", "dc75c5f186017e7c7cffd29a206d4d217c3a925799344035baa7b86bbd973f74"],
   // RM9.299: fridge redrawn (was 1fd90218) — lint work on the new marks 2103 → 2139
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 2139 to 2731, for the index's columns (was a726597b)
-  ["examples/laneway-house.arch", "0cb4856ad596a3b488612ca9a851ffeccbf61d8dc4007c00004699b88f70ce7c"],
+  ["examples/laneway-house.arch", "f6ac1cbe431e7eb3cd9a48eede411a547d9d4f47dd5ce8eda201ca26a70f66b7"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 0cb4856a)
   // RM9.299: fridge redrawn (was 88d30042) — lint work on the new marks 7431 → 7541
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 7534 to 10772, for the index's columns (was e038f310)
   ["examples/library.arch", "1bb4d6c7dc60619b9e99faab360d39ab049605a990ff4a0caf794d87cae2314f"], // RM9.367: remove duplicate R8000 and φ16000 (was 2023cea3)
@@ -114,7 +114,7 @@ const BASELINE: [string, string][] = [
   ["examples/studio.arch", "d1bfa0e907be945eff94fe0e874f0c63694b15e5a3263a5121cbad0133aa6680"],
   // RM9.299: fridge redrawn (was 856a3970) — lint work on the new marks 6394 → 6385
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 6385 to 8190, for the index's columns (was 756ab4e1)
-  ["examples/terrace-row.arch", "737cc7d89584d8598306567ac46025b6b696bf9dcd1c28c1c34f930bf2650503"],
+  ["examples/terrace-row.arch", "99b969edc9de0afdb3b23e1c4f12e678b5ef2694d8f795ba5bbbe4272803c3f8"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 737cc7d8)
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 884 to 1108, for the index's columns (was de96a131)
   ["examples/themed.arch", "d600121358622a6947785213717942a8d2dc22cc0bf1fb584458041e00828605"],
   // RM9.299: fridge redrawn (was 9e7f91ae) — lint work on the new marks 570 → 585

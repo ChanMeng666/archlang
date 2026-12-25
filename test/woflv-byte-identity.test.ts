@@ -57,7 +57,7 @@ const BASELINE: [string, string][] = [
   ["1190dab0da097b3d3d184c9ffd5423c072a0ff1547d5c167b1be1885003d8b92", "examples/knob-flat.arch"],
   // RM9.299: fridge redrawn (was 20e7a99a)
   // RM9.458: `depends` lists what a room in a `strip` reads (`on`, `params`); owner agreed 2026-12-24 (was 3376dc4b)
-  ["e9d442943f8de96020fe850f0a18273c313fe413d04fe47e39e0adad7ba1f055", "examples/laneway-house.arch"],
+  ["779834467b9923426bbf3959af186243d836c5a7283f37e3323543b5c0bfac2a", "examples/laneway-house.arch"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was e9d44294)
   // RM9.299: fridge redrawn (was 32ab5139)
   ["696f1722432bcbc174862cb04eefa0e3cb99e2bf4edbe67a2c83912777bb55cb", "examples/library.arch"], // RM9.367: remove duplicate R8000 and φ16000 (was 8e87a154)
   ["dc9ab6b35dfcf3cbb45ce5c8afdf868c9d7fefde338ca34ff606706af7455774", "examples/materials.arch"], // RM9.424: the corner of two walls is mitred (was 6683dfe6); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 8b0d689b)
@@ -76,7 +76,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was d068b5c2)
   ["897b25c22b571cde08e5f8cac320d50b3ee43b853e76956a6bc85f99bd672091", "examples/studio.arch"],
   // RM9.299: fridge redrawn (was 4091a3ad)
-  ["7cbe7e67f4579191c870f3bb4fa420cf498c629ad685ef87c557f14d980fe668", "examples/terrace-row.arch"],
+  ["b602f686cbd8048cc5f6fe0533cb9f77d1a4fc250bac748d86d52361ffdde392", "examples/terrace-row.arch"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 7cbe7e67)
   ["c34cba443d334c67e2aa0591f188cae20fe14639f9b740a27a1504f33c9db5cf", "examples/themed.arch"],
   // RM9.299: fridge redrawn (was a5010d75)
   ["9856c64401363de8e641f3ed091b149b5f3f371281aa2224d5104bf67b937a1d", "examples/tiny-house.arch"], // RM9.438: example source edited (was 5eb8986d)
