@@ -283,6 +283,65 @@ describe("a passage held by a run", () => {
     expect(codes(wide)).not.toContain("W_PATH_TOO_NARROW");
   });
 
+  it("past a stair that is too narrow as well, both are named, and widening both clears the walk", () => {
+    const plan = (stair: number, to: number) => `plan "R" {
+units mm
+level 0 "G" height 2800 {
+  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
+  room id=g at (0,0) size 8000x5000 uses hall
+  door on shell at 2000 width 1000
+  stair id=s at (300,600) size ${stair}x3000 dir up
+}
+level 1 "U" height 2800 {
+  wall id=shell1 exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
+  wall id=old partition thickness 100 status demolish { (4000,0) (4000,5000) }
+  wall id=nw partition thickness 150 status new { (4000,0) (4000,${to}) }
+  room id=hall at (0,0) size 4000x5000 uses hall
+  room id=bed at (4000,0) size 4000x5000 uses bedroom
+  void at (300,600) size ${stair}x3000
+  stair id=s at (300,600) size ${stair}x3000 dir down
+}
+}`;
+    const narrow = (src: string) => lint(src).filter((d) => d.code === "W_PATH_TOO_NARROW");
+    const src = plan(650, 4300);
+    // The passage is the narrower of the two, and the walk reads it.
+    const up = describePlan(src).levels![1]!;
+    expect(up.circulation?.rooms.find((r) => r.roomId === "bed")?.bottleneckClearWidthMm).toBe(600);
+    const bed = narrow(src).find((d) => d.message.includes("to the bedroom"))!;
+    expect(bed.message).toContain(
+      "the passage where a demolished wall stood between the hall on level 1 and the bedroom on level 1, 600 mm between the walls that stay",
+    );
+    expect(bed.message).toContain("the stair it is reached by, 650 mm wide");
+    expect(bed.hints!.join(" ")).toContain("Leave at least 700 mm between the walls that stay where `old` came out.");
+    expect(bed.hints!.join(" ")).toContain("widen stair `s`");
+    expect(bed.hints!.join(" ")).not.toContain("tightest door");
+    expect(narrow(plan(700, 4200))).toEqual([]);
+  });
+
+  it("a pair of doors read at its narrower leaf past the passage is named with it", () => {
+    const plan = (to: number) => `plan "D" {
+units mm
+wall id=shell exterior thickness 200 { (0,0) (14000,0) (14000,4000) (0,4000) close }
+wall id=old partition thickness 100 status demolish { (4000,0) (4000,4000) }
+wall id=nw partition thickness 150 status new { (4000,0) (4000,${to}) }
+wall id=q partition thickness 100 { (9000,0) (9000,4000) }
+room id=hall at (0,0) size 4000x4000 uses hall
+room id=a at (4000,0) size 5000x4000 uses living
+room id=b at (9000,0) size 5000x4000 uses office
+door id=front on shell at 1500 width 900
+door id=n at (9000,1350) width 700 wall q hinge left
+door id=n2 at (9000,2100) width 800 wall q hinge right
+furniture bookshelf at (8350,1750) size 600x1000
+}`;
+    const office = (src: string) =>
+      lint(src).find((d) => d.code === "W_PATH_TOO_NARROW" && d.message.includes("to the office"));
+    // With the passage wide enough the pair alone holds the walk; it held it before as well.
+    expect(office(plan(3000))?.message).toContain("640 mm clear");
+    const both = office(plan(3300));
+    expect(both?.message).toContain("600 mm between the walls that stay");
+    expect(both?.message).toContain("640 mm clear");
+  });
+
   it("a gap where nothing is drawn beside a short run does not narrow the room", () => {
     const src = moved(4000, "wall id=old partition thickness 100 status demolish { (4000,0) (4000,500) }");
     expect(edges(src)).toEqual([["old", ["hall", "bed"], 400]]);

@@ -507,7 +507,7 @@ export function computeCirculation(
   const widest = widestBottleneck(g, sources, sourceClear);
   const roomWidest = perRoomMax(roomCells, widest); // widest route *into* each room's floor
   // Where a demolished wall stood the grid sees no doorway: the access graph's width holds (RM9.543).
-  const caps = openRunCaps(access, [...doors, ...openings]);
+  const caps = openRunCaps(access, [...doors, ...openings], shafts);
   const held = runHold(caps, g, roomCells, openRuns, origin, { cells: sources, seed: sourceClear });
   /** Did a width stand at the access graph's with no way around looked for? */
   let unsearched = false;

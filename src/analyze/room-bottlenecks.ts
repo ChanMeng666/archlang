@@ -104,7 +104,7 @@ export function roomBottlenecks(
   const pred = avoiding ? new Int32Array(nav.g.nx * nav.g.ny).fill(-1) : undefined;
   const widest = widestBottleneck(nav.g, nav.sources, nav.sourceClear, undefined, pred);
   const roomWidest = perRoomMax(nav.roomCells, widest);
-  const caps = openRunCaps(access, [...doors, ...openings]);
+  const caps = openRunCaps(access, [...doors, ...openings], shafts);
   const start = { cells: nav.sources, seed: nav.sourceClear };
   const held = runHold(caps, nav.g, nav.roomCells, openRuns, origin, start, !!avoiding);
   const indexOf = new Map<string, number>();

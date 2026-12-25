@@ -213,7 +213,7 @@ export function computeCirculationOverlay(
     repSeed.push(r.seed);
   }
 
-  const held = runHold(openRunCaps(access, [...doors, ...openings]), g, nav.roomCells, openRuns, o, {
+  const held = runHold(openRunCaps(access, [...doors, ...openings], shafts), g, nav.roomCells, openRuns, o, {
     cells: sources,
     seed: sourceClear,
   });

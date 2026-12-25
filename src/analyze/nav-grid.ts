@@ -581,7 +581,7 @@ function withArrivalEdges(obstacles: VerticalObstacle[], arrivals: readonly Shaf
 /** A shaft a storey with no exterior entrance is reached by, and the room it lands in
  *  ({@link ArrivingRun.room} — the room `verticalReach` names as an arrival room), read beyond the
  *  edge of the flight stepped off. */
-interface ShaftArrival {
+export interface ShaftArrival {
   run: RVertical;
   /** The edge(s) a person steps off across ({@link ArrivingRun.edges}); never empty. */
   edges: readonly RectEdge[];

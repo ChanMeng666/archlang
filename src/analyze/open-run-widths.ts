@@ -38,7 +38,14 @@ import type { Arc } from "../geometry/arc.js";
 import { arcExtremes, polarPoint } from "../geometry/arc.js";
 import type { RWall } from "../ir.js";
 import { maxOf, minOf } from "../many.js";
-import { type NavExtent, type NavGrid, rasteriseWallSegments, widestBottleneck } from "./nav-grid.js";
+import {
+  type NavExtent,
+  type NavGrid,
+  rasteriseWallSegments,
+  runWidth,
+  type ShaftArrival,
+  widestBottleneck,
+} from "./nav-grid.js";
 
 /** The widest way to a room by the access graph, and the open run that limits it, when one does. */
 export interface RunCap {
@@ -50,28 +57,36 @@ export interface RunCap {
 /** A reader of the access graph's widest ways: from the walk's sources, or from room `from` when given. */
 export interface RunCaps {
   of(roomId: string, from?: string): RunCap | undefined;
-  /** Every edge narrower than `min` on that way to `roomId`, the nearest first, and which are runs. */
-  narrow(roomId: string, min: number, from?: string): { edge: AccessEdge; index?: number }[];
+  /** Every edge narrower than `min` on that way to `roomId`, the nearest first, and which are runs. `asRead`
+   *  gives an edge at the width the walk read it at, when that is not its own. */
+  narrow(
+    roomId: string,
+    min: number,
+    from?: string,
+    asRead?: (e: AccessEdge) => AccessEdge,
+  ): { edge: AccessEdge; index?: number }[];
   /** Does the way to `roomId` from the walk's sources pass one of these connectors? */
   passes(roomId: string, connectors: ReadonlySet<string>): boolean;
 }
 
 /**
  * {@link RunCaps} over `access`, or `null` when it has no open run. `connectors` are the storey's
- * doors and openings: every other edge is a run, in `openRunsOf`'s order.
+ * doors and openings: every other edge is a run, in `openRunsOf`'s order. `landed` are the runs a storey with
+ * no entrance is walked from (`landedOn`), each a source at its width, as the walk seeds its landing.
  */
-export function openRunCaps(access: AccessGraph, connectors: readonly { id: string }[]): RunCaps | null {
+export function openRunCaps(
+  access: AccessGraph,
+  connectors: readonly { id: string }[],
+  landed: readonly ShaftArrival[],
+): RunCaps | null {
   const known = new Set(connectors.map((c) => c.id));
   const runs = new Map(access.edges.filter((e) => !known.has(e.doorId)).map((e, i) => [e, i]));
   if (runs.size === 0) return null;
   const ids = access.rooms.map((r) => r.id);
   const g = accessDigraph(ids, access.edges);
-  // A storey a shaft reaches has no source in the graph but its arrival rooms, at the run's width.
   const sources: [string, number][] = access.hasEntrance
     ? [[EXTERIOR_NODE, Infinity]]
-    : access.rooms.flatMap((r) =>
-        r.depthFromEntrance === 1 ? [[r.id, r.bottleneckClearWidth ?? Infinity] as [string, number]] : [],
-      );
+    : landed.map((a) => [a.roomId, runWidth(a.flight, a.edges[0]!)]);
   const search = (from: string | undefined) => ({
     ...bestPaths(g, {
       s: MAX_MIN,
@@ -141,15 +156,16 @@ export function openRunCaps(access: AccessGraph, connectors: readonly { id: stri
       const run = limitOf(paths, roomId);
       return run ? { clearMm, run } : { clearMm };
     },
-    narrow(roomId, min, from) {
+    narrow(roomId, min, from, asRead = (e) => e) {
       const { parent } = pathsFrom(from);
       const out: { edge: AccessEdge; index?: number }[] = [];
       for (let at = roomId; ; ) {
         const up = parent.get(at);
         if (up === undefined) return out;
-        const edge = step(up, at);
+        const taken = step(up, at);
+        const edge = taken && asRead(taken);
         if (edge && Math.round(edge.estimatedClearWidth) < min) {
-          const index = runs.get(edge);
+          const index = runs.get(taken);
           out.push(index === undefined ? { edge } : { edge, index });
         }
         at = up;

@@ -1098,7 +1098,8 @@ function runCapsOf(ctx: LintContext, view: View): RunCaps | null {
   let caps = byView.get(view.access);
   if (caps === undefined) {
     const walked = walkedFromShafts(view.access, ctx.building.arrivalShafts, ctx.rooms, ctx.ir);
-    caps = openRunCaps(walked, ctx.connectors);
+    const landed = walked.hasEntrance ? [] : landedOn(ctx.building.arrivalShafts, ctx.rooms);
+    caps = openRunCaps(walked, ctx.connectors, landed);
     byView.set(view.access, caps);
   }
   return caps;
@@ -1110,7 +1111,8 @@ function runCapsOf(ctx: LintContext, view: View): RunCaps | null {
  * `null` when no such passage is under `min` on the way that holds it. With no reading, a passage under
  * `min` is what holds a room the grid finds no way into. There is no door to widen there: the walls that
  * stay set the width. A door as narrow on the same way is named with it, for the passage alone would
- * leave the walk as it is. `keys` names what it meets, once each.
+ * leave the walk as it is. So is the stair or lift the storey is reached by, given as `flight`, when it is under
+ * `min` itself. `keys` names what it meets, once each.
  */
 function openRunPinch(
   ctx: LintContext,
@@ -1119,6 +1121,7 @@ function openRunPinch(
   reading: number | undefined,
   min: number,
   from?: string,
+  flight?: { name: string; hint: string },
 ): { width: number; clause: string; hints: string[]; keys: string[] } | null {
   if (ctx.openRuns.length === 0) return null;
   const caps = runCapsOf(ctx, view);
@@ -1126,7 +1129,7 @@ function openRunPinch(
   if (!caps || !cap) return null;
   const width = Math.round(cap.clearMm);
   if (reading === undefined ? width >= min : width !== reading) return null;
-  const narrow = caps.narrow(roomId, min, from);
+  const narrow = caps.narrow(roomId, min, from, (e) => asRead(ctx, e));
   const runs = narrow.filter((x) => x.index !== undefined);
   if (runs.length === 0) return null;
   const doors = narrow.filter((x) => x.index === undefined).map((x) => x.edge);
@@ -1137,6 +1140,7 @@ function openRunPinch(
       ? `${phrase}, ${mm(at)} mm clear`
       : `${phrase.replace(/^the opening/, "the passage where a demolished wall stood")}, ${mm(at)} mm between the walls that stay`;
   });
+  if (flight) names.push(flight.name);
   return {
     width,
     clause:
@@ -1151,6 +1155,7 @@ function openRunPinch(
       ),
       ...new Set(doors.flatMap((e) => flightHint(e, min, ctx))),
       ...doors.filter((e) => clearingWidth(e, ctx) !== e.nominalWidth).map((e) => widerHint(e, ctx, "")),
+      ...(flight ? [flight.hint] : []),
       "Or add a second way in (another door or a leafless `opening`) so the pinch is avoidable.",
     ],
     keys: narrow.map((x) => (x.index === undefined ? x.edge.doorId : `run ${x.index}`)),
@@ -1389,10 +1394,18 @@ export const pathTooNarrow: LintRule = {
         Math.round(w) === Math.round(viaRun.widest) &&
         (viaRun.doorCap.get(r.id) ?? Number.POSITIVE_INFINITY) >= min;
       const atRun = runOrFurniture && clearsWithRunWidened(r.id);
-      const gap = doors === null && viaRun === null ? openRunPinch(ctx, viewOf(r.id), r.id, w, min) : null;
-      if (gap && !firstOf(gap)) continue;
       const kinds = new Set(viaRun?.runs.map((x) => x.kind) ?? []);
       const runWord = viaRun?.runs.length === 1 ? `${[...kinds][0]} it is reached by` : "widest run it is reached by";
+      // A passage narrower than the minimum past a run that is too: both are named, there is no door to widen.
+      const flight = viaRun && {
+        name: `the ${runWord}, ${mm(viaRun.widest)} mm wide`,
+        hint: narrowRunHint("And widen", min, viaRun.runs),
+      };
+      const gap =
+        doors === null && !runOrFurniture
+          ? openRunPinch(ctx, viewOf(r.id), r.id, w, min, undefined, flight ?? undefined)
+          : null;
+      if (gap && !firstOf(gap)) continue;
       out.push({
         severity: "warning",
         code: "W_PATH_TOO_NARROW",
