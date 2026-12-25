@@ -1,9 +1,12 @@
 /** one window 100 mm wider, measured in the plan, the elevation and the schedule: clean; each wrong handoff; extra openings; walls in front by height and direction; decimals; unreadable drawings; the dist gate; the page. */
 
-import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
+// @ts-expect-error — a zero-dep .mjs script with no type declarations.
+import { noteReading, stamp } from "../scripts/dist-fresh.mjs";
 import { editEntities, revise } from "../scripts/dxf-receiver/door-change.js";
 import { buildFirst } from "../scripts/dxf-receiver/window-check.js";
 import {
@@ -343,10 +346,21 @@ suite("a window made 100 mm wider, measured in three drawings (RM9.372)", () => 
     expect(stale.rows.filter((r) => r.status === "ambiguous").map((r) => r.widthsAgree)).toEqual([false, false]);
   });
 
-  it("stops with a plain message when dist/ is missing, before the elevation's package is loaded", () => {
+  it("stops with a plain message when dist/ is missing or behind, before the elevation's package is loaded", () => {
     const root = mkdtempSync(join(tmpdir(), "window-check-"));
     mkdirSync(join(root, "src"));
     expect(buildFirst(root)).toContain("dist/ is missing. Run `npm run build` first.");
+    // A build recorded by `npm run build` is fresh, however the root is spelled; an edit after it is not.
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    writeFileSync(join(root, "src", "a.ts"), "a");
+    mkdirSync(join(root, "dist"));
+    noteReading(root);
+    writeFileSync(join(root, "dist", "index.d.ts"), "d");
+    stamp(root);
+    expect(buildFirst(root)).toBeUndefined();
+    expect(buildFirst(`${root}/`)).toBeUndefined();
+    writeFileSync(join(root, "src", "a.ts"), "b");
+    expect(buildFirst(`${root}/`)).toContain("dist/ is built from another src/. Run `npm run build` first.");
   });
 
   it("says on its page what each drawing lacks, and what was not read", () => {

@@ -4,6 +4,7 @@
  * the schedule here come from `src/`. With `dist/` missing or built from another `src/`, the three
  * drawings would not be of one compiler, so this stops and says so before loading anything.
  */
+import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDirectRun } from "../direct-run.js";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
@@ -11,7 +12,8 @@ import { distNote, distState } from "../dist-fresh.mjs";
 
 /** Why the check cannot run from `root` as it stands, or undefined when `dist/` is this `src/` built. */
 export function buildFirst(root: string): string | undefined {
-  const state: "missing" | "behind" | "fresh" = distState(root);
+  // `resolve` drops a trailing separator: the record is a digest over paths relative to the root.
+  const state: "missing" | "behind" | "fresh" = distState(resolve(root));
   if (state === "fresh") return undefined;
   return `window-check: dist/ is ${state === "missing" ? "missing" : "built from another src/"}. Run \`npm run build\` first.\n(${distNote(state)})`;
 }
