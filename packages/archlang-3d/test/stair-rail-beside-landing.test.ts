@@ -258,6 +258,24 @@ describe("a flight beside a lower landing of its own stair (card RM9.577)", () =
     expect(row(m, OVER)).toEqual([]);
   });
 
+  it("a tread whose middle is where the landing ends and the flight below it begins is guarded (review m3)", () => {
+    // Flight 4 climbs down the page beside landing 1 (its first 1500) and then beside flight 1, which leaves
+    // that landing. Its second tread, 1000 to 2000, has its middle on the line between the two.
+    const pieces = [
+      F(1000, 1500),
+      L(1000, 0),
+      F(2000, 1500),
+      L(2000, 3500),
+      F(3000, 0, 3500),
+      L(0, -1500, 4000),
+      `${F(0, 0, 4000)} risers 5`,
+    ];
+    const m = buildMesh(sceneOf(plan(stair(pieces))));
+    expect(row(m, OVER).filter(([f]) => String(f).includes("flight 4"))).toEqual([
+      ["balustrade_over_flight_mm(flight 4, right)", [[0, 3000]]],
+    ]);
+  });
+
   it.each(Object.keys(UNCHANGED))("%s: flights beside flights alone build what they built", (name) => {
     expect(digest(buildMesh(sceneOf(plan(stair(CASES[name] as readonly string[])))))).toBe(UNCHANGED[name]);
   });

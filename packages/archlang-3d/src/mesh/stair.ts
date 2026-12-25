@@ -869,8 +869,9 @@ function detailOf(
           let below: number | undefined;
           let level = false;
           for (const b of beside) {
-            // A tread whose middle is on the line where a flight ends and a landing begins is the landing's.
-            if ((b.landing === undefined ? b.da >= d : b.da > d) || b.db <= d) continue;
+            // A tread whose middle is on the line where a flight meets a landing, at either end of it, is the
+            // landing's.
+            if (b.landing === undefined ? b.da >= d || b.db <= d : b.da > d || b.db < d) continue;
             const under = own - (b.landing ?? riserAt(b.j, planAt(f, d, b.inside)));
             if (Math.abs(under) < D.drop) level = true;
             else if (under > 0) below = b.line;
