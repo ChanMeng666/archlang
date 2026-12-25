@@ -38,7 +38,7 @@ const SAID: Record<Refusal["reason"], string | ((r: Refusal) => string)> = {
     "the room is written inside a component, a loop, a branch or a zone; only one directly in the plan can be edited",
   imports: "a plan with an `import` cannot be edited: the hash of this file does not cover the imported one",
   levels: "a plan with `level` blocks cannot be edited: locks are checked on the lowest storey only",
-  "unsupported-shape": "only a rectangle with its own `at` and `size` can be edited",
+  "unsupported-shape": (r) => r.error ?? "",
   "duplicate-clause": "a clause is written twice on the room: remove one first",
   parameter: (r) =>
     `the width reads the name \`${r.parameter ?? ""}\`: pass \`--via ${r.parameter ?? ""}\` if everything that reads it may move`,

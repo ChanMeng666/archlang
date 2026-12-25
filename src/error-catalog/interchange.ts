@@ -5,7 +5,7 @@
  * Merged into `ERROR_CATALOG` by `mergeFamilies` in `src/error-catalog.ts`; each code is written once, as its key.
  */
 
-import { defineEntries, e } from "./entry.js";
+import { defineEntries, e, w } from "./entry.js";
 
 export const INTERCHANGE_ENTRIES = defineEntries({
   E_SET_OVERRIDE: e(
@@ -25,6 +25,12 @@ export const INTERCHANGE_ENTRIES = defineEntries({
     "An element in the JSON names a `kind` (or lives in an array) the builder does not recognize — e.g. an opening whose `kind` is not `door`, `window`, or `opening`.",
     "Use one of the supported kinds: opening `kind` must be `door` | `window` | `opening`.",
     '{ "openings": [ { "kind": "portal", "width": 900 } ] }   # error at /openings/0/kind: unknown kind "portal"',
+  ),
+  W_JSON_UNKNOWN_KEY: w(
+    "Plan JSON has a key the format does not have; it was ignored.",
+    "A document passed to `planFromJson` (`compile --from-json`, the MCP `compile` tool's `plan_json`) has a key its schema does not list at that place, such as `doors` beside `rooms` or a room's `name`. Nothing reads it, so what it says is not in the drawing. Each key is named once for each kind of row, at the first row that has it; after 20 lines one more counts the rest. An output-only key (`area`, `edges`, …) is known and never named. It is a warning, so that a stored document with a key of its own still opens. Raised by `planFromJson()`, never by `compile()`.",
+    "Rename the key to the one the message suggests (doors, windows and cased openings are all rows of `openings`, told apart by `kind`), or delete it. The keys are in `archlang://plan-schema`, also `schemas/plan.schema.json`.",
+    '{ "rooms": [ { "x": 0, "y": 0, "width": 4000, "height": 3000, "name": "Kitchen" } ] }   # warning at /rooms/0/name: did you mean `label`?',
   ),
   E_JSON_DERIVED_IN_INSTANCE: e(
     "Plan JSON cannot carry a `place`d component that derives its walls in this plan.",

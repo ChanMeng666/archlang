@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**191 errors** · **131 warnings**
+**191 errors** · **132 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -259,6 +259,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_IMPORT_DROPPED`](#w_import_dropped) | warning | Part of an imported plan has no ArchLang form and was left out. |
 | [`W_IMPORT_EMPTY_FILE`](#w_import_empty_file) | warning | Whole-file import binds an empty component. |
 | [`W_IMPORT_SECTION`](#w_import_section) | warning | A module imported whole has a section mark that is left out. |
+| [`W_JSON_UNKNOWN_KEY`](#w_json_unknown_key) | warning | Plan JSON has a key the format does not have; it was ignored. |
 | [`W_KEEP_VIOLATED`](#w_keep_violated) | warning | A hard keep does not hold. |
 | [`W_LABEL_LIMIT`](#w_label_limit) | warning | Moving the room labels clear of what is drawn took more work than a storey or plan may; the rest stay where they are drawn. |
 | [`W_LABEL_PIECE_MISSING`](#w_label_piece_missing) | warning | A room's label names a piece the room does not hold. |
@@ -4972,6 +4973,18 @@ import "wing.arch" as wing   # warning when wing.arch writes section A
 ```arch static
 import "wing.arch" as wing
 section A (3000,-1200)->(3000,7200) look east   # fixed: this plan writes its own section A
+```
+
+## W_JSON_UNKNOWN_KEY
+
+*warning* — Plan JSON has a key the format does not have; it was ignored.
+
+**Cause.** A document passed to `planFromJson` (`compile --from-json`, the MCP `compile` tool's `plan_json`) has a key its schema does not list at that place, such as `doors` beside `rooms` or a room's `name`. Nothing reads it, so what it says is not in the drawing. Each key is named once for each kind of row, at the first row that has it; after 20 lines one more counts the rest. An output-only key (`area`, `edges`, …) is known and never named. It is a warning, so that a stored document with a key of its own still opens. Raised by `planFromJson()`, never by `compile()`.
+
+**Fix.** Rename the key to the one the message suggests (doors, windows and cased openings are all rows of `openings`, told apart by `kind`), or delete it. The keys are in `archlang://plan-schema`, also `schemas/plan.schema.json`.
+
+```arch static
+{ "rooms": [ { "x": 0, "y": 0, "width": 4000, "height": 3000, "name": "Kitchen" } ] }   # warning at /rooms/0/name: did you mean `label`?
 ```
 
 ## W_KEEP_VIOLATED

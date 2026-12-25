@@ -51,7 +51,7 @@ export interface CallInput {
 /** Why a result did not pair with the current operation. */
 export type Unpaired =
   | "no-input" // no complete input is current (none arrived, or it was cleared)
-  | "two-inputs" // the call passed both `source` and `plan_json`: the tool draws the JSON and hashes the source
+  | "two-inputs" // the call passed both `source` and `plan_json`: the tool refuses it; an older one drew the JSON and hashed the source
   | "no-hash" // a result without the hash of this kind of input
   | "wrong-hash" // a hash that is not this input's
   | "other-input" // a `source` call's result never carries `plan_json_hash`: this one drew a Plan JSON
@@ -81,8 +81,8 @@ export type Digest = (bytes: Uint8Array<ArrayBuffer>) => Promise<ArrayBuffer>;
 export const OVERLAY_ORDER: readonly string[] = ["circulation", "headroom", "woflv"];
 
 /**
- * The `source` or `plan_json` call input in `args`; "two-inputs" when it passed both (the tool then draws `plan_json`, `resolveSource` reading it first, while `source_hash`
- * hashes `source`, so neither text is provably the drawing's), undefined when it passed neither.
+ * The `source` or `plan_json` call input in `args`; "two-inputs" when it passed both (the tool refuses the call; one from before
+ * RM9.548 drew `plan_json` while `source_hash` hashed `source`, so neither text is provably the drawing's), undefined when it passed neither.
  */
 export function readInput(args: Record<string, unknown> | undefined): CallInput | Unconfirmable | undefined {
   if (!args) return undefined;
@@ -122,7 +122,7 @@ export async function sha256Hex(text: string, digest: Digest | undefined): Promi
 /** Whether `result` is the result of `input`; `hash` is the input's SHA-256 (undefined when it could not be computed). */
 export function pairWith(input: CallInput | undefined, hash: string | undefined, result: ResultFields): Pairing {
   if (!input) return { ok: false, why: "no-input" };
-  // A call that passed both inputs draws the JSON and hashes both, so its `source_hash` can match a
+  // A server from before RM9.548 drew the JSON of a call with both inputs and hashed both, so its `source_hash` can match a
   // source that is not the one drawn.
   if (!input.planJson && result.plan_json_hash !== undefined) return { ok: false, why: "other-input" };
   const claimed = input.planJson ? result.plan_json_hash : result.source_hash;

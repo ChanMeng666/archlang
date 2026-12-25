@@ -92,6 +92,8 @@ type Rejection = {
     | "lock-unchecked"
     | "unreported-wall"
     | "step-limit";
+  /** `unsupported-shape`: what can be edited, in a sentence. */
+  error?: string;
   parameter?: string;
   /** `unread-word`: the word that spells the parameter's name. The read of kind `unknown` at `line` has its span. */
   word?: string;
@@ -123,8 +125,11 @@ export type EditResult =
   | (Rejection & { impact?: ImpactReport; locks: LockColumns })
   | (Draft & { impact: ImpactReport; locks: LockColumns });
 
+/** Which rooms have a width of their own to edit: the bare reason did not say it to an MCP caller (RM9.548). */
+const EDITABLE = "only a rectangle with its own `at` and `size` can be edited";
+
 function refuse(reason: Rejection["reason"]): Rejection {
-  return { ok: false, written: false, reason };
+  return { ok: false, written: false, reason, ...(reason === "unsupported-shape" ? { error: EDITABLE } : {}) };
 }
 
 // As the caller's own `compile()`: drawing charges a few steps too, and they are not the edit's.

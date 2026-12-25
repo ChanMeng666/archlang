@@ -311,7 +311,7 @@ parse + resolve + lint, no render (is it valid & sound?)
 | Flag | Does |
 | --- | --- |
 | `--strict, --fail-on-warning` | advisory warnings fail too (exit 2) |
-| `--graph <graph.json>` | also check the plan's interior-door adjacency against an intended graph (bare dict or {input_graph:{…}}); mismatch → exit 2 |
+| `--graph <graph.json>` | also check which rooms the plan joins, by a door or a cased opening or, between storeys, a stair or lift, against an intended graph (bare dict or {input_graph:{…}}); a room id used on two storeys is written L1/hall; mismatch → exit 2 |
 | `--intent <intent.json>` | gate the plan against a brief's intent JSON; a failing gating assertion (room count/existence/area/windows) → exit 2. Adjacency/reachability score but never gate. Composes with --graph. |
 | `--feedback` | with --intent, append a deterministic per-violation correction prompt (advisory data, never applied) |
 | `--profile <residential-basic\|accessibility-advisory\|cn-residential-advisory\|uk-residential-advisory\|us-residential-advisory>` | lint under this advisory ruleset too (as `lint --profile`); its own warnings rank as `next` tier profile |
@@ -332,7 +332,7 @@ $ archlang validate plan.arch --strict --json
 # gate on a brief's intent contract and get per-violation correction prompts
 $ archlang validate plan.arch --intent brief.json --feedback --json
 
-# check interior-door adjacency against an intended room graph
+# check which rooms the plan joins against an intended room graph
 $ archlang validate plan.arch --graph rooms.json --json
 
 # read `next` first: the one diagnostic to fix before anything else, by fixed precedence
@@ -776,8 +776,8 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 
 | Flag | Does |
 | --- | --- |
-| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 205 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 205 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 46 KB; errors = the diagnostic catalog, 95 KB) |
+| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 206 KB bundle (default, unchanged) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 206 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 46 KB; errors = the diagnostic catalog, 95 KB) |
 | `--for <topic,…>` | print only these parts of the spec (at most 8, comma-separated): a section (rules, start, structure, clauses, scripting, keywords, cli, examples) or one Elements line by its keyword (door, furniture, …), with its typed signature for openings, furniture, stairs and storeys; an unknown name lists every topic and the nearest spelling |
 | `--json` | structured result on stdout, messages on stderr |
 
@@ -790,7 +790,7 @@ $ archlang context
 # one screen for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes
 $ archlang context --level starter
 
-# just the diagnostic catalog (95 KB) — read one section instead of paying for the whole 205 KB bundle
+# just the diagnostic catalog (95 KB) — read one section instead of paying for the whole 206 KB bundle
 $ archlang context --section errors
 
 # just the door and furniture lines of the spec, each with its clauses, codes and an error corrected

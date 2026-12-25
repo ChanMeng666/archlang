@@ -7,10 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_TOO_LOW` and `W_IMPORT_SECTION`.
+Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_TOO_LOW`, `W_IMPORT_SECTION` and, for a Plan JSON document, `W_JSON_UNKNOWN_KEY`.
 
 ### Added
 
+- `W_JSON_UNKNOWN_KEY` (card RM9.548): `compile --from-json`, the MCP `compile` tool's `plan_json` and `planFromJson` name each key of a Plan JSON document that the format does not have, with the key most likely meant (`doors` → `openings`, a room's `name` → `label`). Such a key was dropped without a word, and still is ignored: the document compiles as before. One line per key and kind of row, 20 at most and one that counts the rest.
 - `W_STOREY_TOO_LOW` (card RM6.1d): a storey's written `height` is no more than the `slab` the storey above writes, or its `clear` is more than its `height`. Until now both passed without a word, except where a slab above let `W_CLEAR_HEIGHT_MISMATCH` compare the `clear`. A storey that writes no `height` is not judged, and what `describe()` reports is unchanged.
 - `W_IMPORT_SECTION` (card RM6.1d): `import "<file>" as <name>` leaves out the module's `section` marks, and now says so. Writing a `section` of the same name in the importing plan clears it; the module can keep its own.
 - `planToJson().dropped`, and the notes and `--json` of `compile -f json`, report two losses that were silent (card RM3.1c). `opening host`: a door, window or opening whose point another wall of the same category passes too, which the way back stands in that other wall (three openings of `examples/library.arch`); an instance carried as `components`/`instances` is checked in its own body, one exported flattened is not. `dim radius`: a call-out that shares its leader with `dims auto`, which the way back draws twice.
@@ -18,6 +19,7 @@ Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_
 
 ### Changed
 
+- The MCP `compile` tool refuses a call that passes both `source` and `plan_json` (`error_kind` "arguments", card RM9.548). It drew the `plan_json` and dropped the `source`, while the reply carried that source's `source_hash`.
 - The stdio MCP server refuses a plan argument over 4 MiB of UTF-8 (`source`, `impact`'s `against`, or `compile`'s `plan_json` as compact JSON) with `E_INPUT_TOO_LARGE`, before it parses anything (card RM9.159). A source of several megabytes took seconds and hundreds of megabytes of memory, and a message over 10 MiB closed the connection with no answer; the server now reads messages up to 16 MiB, so a source past the cap is refused by name (a longer message still closes the connection). The CLI and the library have no such limit, and the hosted server's 64 KB is unchanged.
 - Tooling: failures that used to show first on a merge train now show earlier (card RM9.518). A PR's changed test files that start a process or delete files, themselves, through a test helper or in a script they import directly, also run on Windows in its own CI. The train runs the read-only guards on its tip before it pushes, and names what each failure lists (up to 100 lines) with the member that wrote it. A read-only guard new to `main` runs on every open PR. A test that holds the event loop for 30 s or more prints a hint with its name and seconds.
 - Tooling: superseded and slow checks cost less (card RM9.515). A new push to a PR cancels its old CodeQL, plugin and self-test runs. `check:quick` first prints how much room the changed size-capped pages have left, and refuses one that is over. `digest:preview` prints each file as it finishes. A `dist/` built from another `src/` is named before a typecheck reads it. `npm run size:estimate` estimates one playground entry's size without a build. A new generated file with no line in `.ignore` stops `gen:all` with the line to add.

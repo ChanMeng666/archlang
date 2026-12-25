@@ -581,9 +581,12 @@ export const isRecord = (v: unknown): v is Record<string, unknown> =>
  * Convert Plan-JSON text (`--from-json`) to canonical `.arch` source. On a JSON
  * syntax error or a shape/kind problem, returns the error diagnostics (with the
  * partially-generated source, when any, so line/col projection still works);
- * on success returns the `.arch` string the compile pipeline then consumes.
+ * on success returns the `.arch` string the compile pipeline then consumes, and in `notes` the
+ * warnings about the JSON itself, which compiling that string cannot raise.
  */
-export function sourceFromJson(jsonText: string): { source: string } | { error: Diagnostic[]; generated?: string } {
+export function sourceFromJson(
+  jsonText: string,
+): { source: string; notes: Diagnostic[] } | { error: Diagnostic[]; generated?: string } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(jsonText);
@@ -592,7 +595,7 @@ export function sourceFromJson(jsonText: string): { source: string } | { error: 
   }
   const { source, diagnostics } = planFromJson(parsed);
   if (source === undefined || hasErrors(diagnostics)) return { error: diagnostics, generated: source };
-  return { source };
+  return { source, notes: diagnostics.filter((d) => d.code === "W_JSON_UNKNOWN_KEY") };
 }
 
 export function defaultOut(input: string, format: Format): string {

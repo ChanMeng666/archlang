@@ -41,7 +41,7 @@
  */
 
 import { describe as suite, expect, it } from "vitest";
-import { compile, ERROR_CATALOG, ERROR_CODES, lint, makeVirtualWorld } from "../src/index.js";
+import { compile, ERROR_CATALOG, ERROR_CODES, lint, makeVirtualWorld, planFromJson } from "../src/index.js";
 
 /**
  * The reasons an example legitimately cannot reproduce its own code.
@@ -56,7 +56,6 @@ import { compile, ERROR_CATALOG, ERROR_CODES, lint, makeVirtualWorld } from "../
 const INTENT =
   "raised by `validateIntent()` on the intent channel, which `compile()`/`lint()` never run: there is no `.arch` source that produces it";
 const IMPORT = "needs a `World` serving the named module; a bare snippet cannot have one";
-const JSON_CHANNEL = "raised by `planFromJson()` on a JSON payload, not by compiling `.arch` source";
 const FOREIGN =
   "raised by `openPlan3dToArch()` (`arch import --from openplan3d`) on a foreign JSON plan, never by compile()/lint(); pinned in test/import-openplan3d.test.ts";
 const JSON_EXPORT =
@@ -122,10 +121,7 @@ const NOT_REPRODUCED: ReadonlyMap<string, string> = new Map([
   ["E_IMPORT_LIMIT", FOREIGN],
   ["W_IMPORT_DROPPED", FOREIGN],
 
-  ["E_JSON_KIND", JSON_CHANNEL],
-  ["E_JSON_MIRROR", JSON_CHANNEL],
   ["E_JSON_DERIVED_IN_INSTANCE", JSON_EXPORT],
-  ["E_JSON_SCHEMA", JSON_CHANNEL],
 
   ["E_INSTANCE_NO_TRANSFORM", PLUGIN],
   ["E_PLUGIN_SHAPE", PLUGIN_SHAPE],
@@ -190,8 +186,13 @@ const WORLD = makeVirtualWorld({
 /** Every code an example raises through both channels a `.arch` source has, through `lint()`
  *  under the profile its comment names (`# lint --profile <name>: …`), when it names one, and through
  *  `compile()` with the opt-in headroom overlay when its comment asks for it
- *  (`# compile --overlay headroom: …`, RM-D242: a warning only that option raises). */
+ *  (`# compile --overlay headroom: …`, RM-D242: a warning only that option raises). An example that is
+ *  a JSON document, up to its trailing comment, is what `planFromJson()` reads (RM9.548). */
 function codesRaisedBy(example: string): string[] {
+  if (example.startsWith("{")) {
+    const json: unknown = JSON.parse(example.slice(0, example.indexOf("   # ")));
+    return planFromJson(json).diagnostics.map((d) => d.code ?? "<uncoded>");
+  }
   const src = /^\s*plan\b/.test(example) ? example : wrap(example);
   const profile = /# lint --profile ([a-z-]+)/.exec(example)?.[1];
   const headroom = /# compile --overlay headroom\b/.test(example);

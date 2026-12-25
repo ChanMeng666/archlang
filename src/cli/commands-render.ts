@@ -149,6 +149,7 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
   // `--from-json`: the input is Plan JSON (RPLAN shape), not `.arch`. Convert it to
   // canonical `.arch` here, then fall through to the normal pipeline so every flag
   // (-f/-o/--overlay/--accessible/--error-svg/--cols/--charset) composes unchanged.
+  let jsonNotes: Diagnostic[] = [];
   if (args.fromJson) {
     const conv = sourceFromJson(source);
     if ("error" in conv) {
@@ -162,6 +163,7 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
       return EXIT.USER;
     }
     source = conv.source;
+    jsonNotes = conv.notes;
   }
 
   // `--view iso|axon`: the illustrative axonometric. It is a WHOLE-BUILDING
@@ -200,6 +202,8 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
     return ioError(io, r.error, false, { format });
   }
 
+  // Reported with the plan's own warnings, and as much a failure under `--strict`.
+  if (jsonNotes.length > 0) r.diagnostics = [...jsonNotes, ...r.diagnostics];
   const errored = hasErrors(r.diagnostics);
   // What the artifact left out (`-f json`, PS4.11 and #366): one stderr line each, printed only
   // once the export has succeeded, and `dropped` in the `--json` envelope. Never a diagnostic: it
@@ -291,6 +295,8 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
   if (!noWrite) {
     if (target === "-") {
       io.stdout.write(bytes);
+      // What the document says and the drawing does not, as `noted` reports for `-f json`.
+      emitDiagnosticsHuman(io, source, jsonNotes, args.quiet);
       return noted(EXIT.OK);
     }
     try {
