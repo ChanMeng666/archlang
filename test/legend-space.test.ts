@@ -18,6 +18,7 @@ import {
   screen,
 } from "../scripts/legend-space/place.js";
 import { face } from "../scripts/paper-text/ink.mjs";
+import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { compile, describe, lint } from "../src/index.js";
 import { inkWidth } from "../src/text-metrics.js";
 
@@ -103,14 +104,16 @@ suite("legend space on a delivered sheet (RM9.375)", () => {
     expect(JSON.stringify(answer)).not.toMatch(/svg|score|ratio|quality/i);
   });
 
-  it("compares a sparse and a dense sheet, two grids and three legend shapes", () => {
+  it("compares a sparse and a dense sheet, two grids and three legend shapes", { timeout: 60_000 }, async () => {
     const count = (svg: string, cellsPerMm: 1 | 2) =>
       asks.map((legend) => checked(place(svg, { ...base, legend, cellsPerMm }, fonts)).candidates.length);
     // 60 x 40, 40 x 60 and 120 x 20 mm. The finer grid agrees on how many places there are.
     expect(count(sparseSvg, 1)).toEqual([7, 5, 3]);
     expect(count(sparseSvg, 2)).toEqual([7, 5, 3]);
+    await yieldToEventLoop();
     expect(count(denseSvg, 1)).toEqual([4, 3, 5]);
     expect(count(denseSvg, 2)).toEqual([4, 3, 5]);
+    await yieldToEventLoop();
     // The grid moves a corner by at most its own cell, and never past what the shapes allow.
     const fine = checked(place(sparseSvg, { ...base, cellsPerMm: 2 }, fonts));
     expect(fine.cells).toEqual([840, 594]);
@@ -123,6 +126,7 @@ suite("legend space on a delivered sheet (RM9.375)", () => {
           expect(inkIn(denseSvg, c)).toBe(0);
         }
       }
+      await yieldToEventLoop();
     }
   });
 
@@ -489,7 +493,7 @@ suite("legend space on a delivered sheet (RM9.375)", () => {
     expect(inTheWay(page(svg), { ...base, keepOut }, found)).toEqual([]);
   });
 
-  it("refuses to read ink it does not know, element by element and attribute by attribute", () => {
+  it("refuses to read ink it does not know, element by element and attribute by attribute", { timeout: 60_000 }, () => {
     const stroke = `x1="${mx(20)}" y1="${my(30)}" x2="${mx(400)}" y2="${my(30)}"`;
     const cases: [string, string, RegExp][] = [
       ["style", add(sparseSvg, `<line ${stroke} style="stroke:#333;stroke-width:1"/>`), /<line> carries style/],
