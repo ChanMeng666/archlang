@@ -1076,7 +1076,8 @@ An `open between` of a `walls from rooms … status demolish` statement goes wit
 wall: the dashed outline keeps the gap it cut (the wall as it stands before the works), and no
 opening is drawn there. The sheet measures the plan after the demolition: the `schedule rooms` NET AREA and
 TOTAL count no demolished wall, `dims auto` dimensions none (no chain tick, radius or thickness
-figure), and `--overlay circulation` walks across where one stood. The
+figure), so a chain sits against the facade that stays and may cross the dashes of a porch to be
+demolished in front of it, and `--overlay circulation` walks across where one stood. The
 `legend` adds a `demolished` row (a dashed swatch) when a wall is demolished, and a `new` row (a
 solid swatch) when a wall is new, each in the walls' pen; a new wall's material gets no row of its
 own, since it is not drawn. In the DXF a `demolish` wall is on `A-WALL-DEMO` and a `new`
