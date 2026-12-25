@@ -70,7 +70,7 @@ import {
   SLIVER,
   withOwnRoofs,
 } from "./carried-roof.js";
-import { charge } from "./charged-slabs.js";
+import { charge } from "./ring-charge.js";
 import { type PlainRoofOmitted, plainRoofs, type StairUnderPlainRoof } from "./stair-plain-roof.js";
 import { maxOf, minOf } from "../many.js";
 

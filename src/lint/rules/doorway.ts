@@ -15,6 +15,7 @@ import type { LintContext, LintRule } from "../context.js";
 import { doorwayMoveFix, doorwayMoves } from "../doorway-move.js";
 import { openingName } from "../element-phrases.js";
 import { mm, shortfall } from "../measure.js";
+import { fileClosets, storedBehind } from "../reach-in-closet.js";
 import { cite } from "../rule-ref.js";
 import { approachColumns } from "../standing-columns.js";
 
@@ -43,6 +44,8 @@ import { approachColumns } from "../standing-columns.js";
  * doorway, and the car parked in its approach is the one it exists for (the 2026-10-18
  * first-contact house's 2400 mm door and its "Car"), as `W_LEAF_TOO_WIDE` leaves out the kinds
  * with no swinging leaf.
+ *
+ * What stands in a reach-in closet ({@link storedBehind}) does not block the doorway it is reached through (RM9.35).
  *
  * A column is read as a piece is (RM9.491), by the part of it clear of the walls, and at a door on a stair
  * landing too, since it goes on up past the landing; the furniture on the floor is below that door.
@@ -130,6 +133,7 @@ export const doorwayBlocked: LintRule = {
       );
     }
     approachColumns(ctx).file();
+    if (ctx.connectors.length > 0) fileClosets(ctx);
     return out;
   },
 };
@@ -176,7 +180,7 @@ function columnBlocks(
  */
 function wideOpeningBlocked(o: ROpening, ctx: LintContext): Diagnostic | null {
   const depth = ctx.rules.doorwayLandingMm;
-  const pieces = ctx.furniture.filter((f) => !isServiceCounter(f.category));
+  const pieces = ctx.furniture.filter((f) => !isServiceCounter(f.category) && !storedBehind(ctx, o, rectOf(f)));
   const landing = doorLandingRect(o, depth);
   if (landing === null) {
     if (o.host) ctx.skip("unsupported-host-geometry");

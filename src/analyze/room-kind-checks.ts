@@ -29,7 +29,8 @@ export function rectInRoomBox(fr: BBox, b: RoomBox, slack: number = ROOM_CONTAIN
   return rectInsidePolygon({ x: fr.x + m, y: fr.y + m, w: fr.w - 2 * m, h: fr.h - 2 * m }, roomRing(b));
 }
 
-/** Only the overlay checks a winter garden for a missing lining. */
+/** As {@link isOpenAir}, but a winter garden, which can have a roof, is not: the overlay checks it for a
+ *  missing lining, and a glazed door onto it opens onto a room (`daylight.ts`). */
 export const isOpenAirForHeadroom = (room: RoomName): boolean => openAir(room, "headroom");
 
 /** Does the room read as a garage (or a carport / parking space)? */

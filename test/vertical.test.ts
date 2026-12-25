@@ -38,7 +38,8 @@ import {
   verticalReach,
   verticalsOf,
 } from "../src/index.js";
-import { buildingRoomReach, DEFAULT_TOL, resolvePlan, storeyGrounded } from "../src/analyze.js";
+import { DEFAULT_TOL, resolvePlan } from "../src/analyze.js";
+import { buildingRoomReach, storeyGrounded } from "../src/analyze/storey-walk.js";
 import { parse } from "../src/parser.js";
 import type { ResolvedPlan, RStair } from "../src/ir.js";
 import type { World } from "../src/world.js";
@@ -776,7 +777,7 @@ function synth(specs: Spec[], base: number) {
         ...(r.kind === "elevator" ? {} : { dir: r.kind === "escalator" ? r.dir : "up" }),
       })),
     ];
-    return { level: base + i, ir: { elements } as unknown as ResolvedPlan };
+    return { level: base + i, ir: { walls: [], elements } as unknown as ResolvedPlan };
   });
   const specOf = (level: number): Spec | undefined => specs[level - base];
   const grounded = (level: number): boolean => specOf(level)?.grounded ?? false;

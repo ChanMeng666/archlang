@@ -19,18 +19,20 @@
  * messages by label; ids go only in `evidence[].ids`.
  */
 
-import { type AccessEdge, accessDigraph, doorFacesBalcony } from "../analyze.js";
+import { type AccessEdge, accessDigraph } from "../analyze.js";
+import { doorFacesBalcony } from "../analyze/storey-walk.js";
 import { dwellingReading } from "../analyze/dwelling.js";
 import { entranceCandidates, entranceInputs } from "../analyze/entrance.js";
+import type { StoreyLight } from "../analyze/storey-light.js";
 import { roomBox, type RoomBox } from "../analyze/rooms.js";
 import { isCirculation } from "../analyze/room-kind-checks.js";
-import { WINDOW_HEAD, WINDOW_SILL } from "../datum.js";
+import { DOOR_HEAD, WINDOW_HEAD, WINDOW_SILL } from "../datum.js";
 import type { UseKind } from "../ast.js";
 import type { LevelSummary, SceneSummary } from "../describe.js";
 import { fixtureSpec } from "../fixtures-catalog.js";
 import { segmentsOfWall } from "../geometry.js";
 import { type LatticePoint, latticeArea2, minAreaRect, minRectCost } from "../geometry/min-rect.js";
-import type { RDoor, ResolvedPlan, RFurniture, ROpening, ROutdoor, RRoom, RWindow } from "../ir.js";
+import type { RDoor, ResolvedPlan, RFurniture, ROpening, ROutdoor, RRoofWindow, RRoom } from "../ir.js";
 import { keepStateOfIr } from "../ir/side-tables.js";
 import type { KeepResult } from "../keep.js";
 import { definingItems } from "../lint/defining.js";
@@ -54,6 +56,8 @@ export interface TasteStorey {
   ir: ResolvedPlan;
   /** Not the lowest storey of a multi-storey plan (its depths wait for PS0.3). */
   upper: boolean;
+  /** What lights each room: windows, glazed doors to the outside and roof windows (RM9.569). */
+  light: StoreyLight;
   /** The storey's doors to the outside that are no way in (`buildingGround().notWayIn`, RM9.10: a
    *  door onto the roof of a storey below, where the storey has another arrival). Absent on a plan
    *  of one storey, which has none. R38 never reads them. */
@@ -185,6 +189,7 @@ export const TASTE_SKIP_WHY: Readonly<Record<TasteSkipReason, string>> = {
     "a bedroom's home is not known, as its rooms include no living, dining or kitchen room, or two kitchens",
   "mixed-bedroom":
     "a room that is a bedroom and a living, dining or kitchen room at once is as large as the largest bedroom, so the main bedroom is not known",
+  "open-runs-unread": "too many walls come out to read which rooms they leave joined",
 };
 
 /** The message of a criterion that cannot judge. */
@@ -205,17 +210,39 @@ function groundStoreys(id: string, storeys: readonly TasteStorey[]): { judged: T
   return { judged, skips };
 }
 
+/** {@link groundStoreys} for a criterion that reads which rooms are joined: a storey whose demolished
+ *  walls were too many to read (`access.open_runs_omitted`) is filed as skipped, never read as parted. */
+function joinedStoreys(id: string, storeys: readonly TasteStorey[]): ReturnType<typeof groundStoreys> {
+  const { judged, skips } = groundStoreys(id, storeys);
+  const unread = judged.filter((s) => s.summary.access.open_runs_omitted);
+  for (const s of unread) skips.push({ criterion: id, reason: "open-runs-unread", ...levelOf(s) });
+  return { judged: judged.filter((s) => !unread.includes(s)), skips };
+}
+
+/** Why a criterion over {@link joinedStoreys} found nothing to judge: a storey not read, else `reason`. */
+const orUnread = (skips: readonly TasteSkip[], reason: TasteSkipReason): TasteSkipReason =>
+  skips.some((s) => s.reason === "open-runs-unread") ? "open-runs-unread" : reason;
+
+/**
+ * Is a room of a storey with a way in reached down a stair or a lift alone? Its depth is then counted from
+ * where the shaft lands, not from the entrance, and `describe().access` gives it no clear width (card
+ * RM9.528), so it is no nearer or farther from the entrance than any other room.
+ */
+const byShaftOnly = (r: TasteStorey["summary"]["access"]["rooms"][number]): boolean =>
+  r.reachable && r.bottleneckClearWidth === null;
+
 /**
  * Each room's door depth as `describe().access` reports it, built once per storey (one unit per
  * access node): from the MAIN entrance when the storey names one (PS0.10; `null` for a room
  * reached only through another way in), otherwise from the nearest entrance. `null` means not
- * reached.
+ * reached from one, a room only a shaft reaches ({@link byShaftOnly}) included.
  */
 function depthsOf(s: TasteStorey, work: Work): Map<string, number | null> {
   const out = new Map<string, number | null>();
   for (const node of s.summary.access.rooms) {
     work.n++;
-    out.set(node.id, "depthFromMainEntrance" in node ? (node.depthFromMainEntrance ?? null) : node.depthFromEntrance);
+    const d = "depthFromMainEntrance" in node ? (node.depthFromMainEntrance ?? null) : node.depthFromEntrance;
+    out.set(node.id, byShaftOnly(node) ? null : d);
   }
   return out;
 }
@@ -238,7 +265,7 @@ const R3: TasteCriterionDef = {
         return n + 2 * rooms.length + s.summary.access.rooms.length + pub * bed;
       }, 1),
   judge(storeys, _profile, work) {
-    const { judged, skips } = groundStoreys("R3", storeys);
+    const { judged, skips } = joinedStoreys("R3", storeys);
     let pairs = 0;
     let inversions = 0;
     let anyEntrance = false;
@@ -271,8 +298,9 @@ const R3: TasteCriterionDef = {
         }
       }
     }
-    if (!anyEntrance) return skipped("R3", judged.length === 0 ? "upper-storey" : "no-entrance", skips);
-    if (pairs === 0) return skipped("R3", "too-few-items", skips);
+    if (!anyEntrance)
+      return skipped("R3", orUnread(skips, judged.length === 0 ? "upper-storey" : "no-entrance"), skips);
+    if (pairs === 0) return skipped("R3", orUnread(skips, "too-few-items"), skips);
     const good = pairs - inversions;
     const p = ramp({ num: BigInt(good), den: BigInt(pairs) }, { num: 0n, den: 1n }, { num: 1n, den: 1n });
     const message = first
@@ -294,43 +322,71 @@ const R3: TasteCriterionDef = {
 // R7 · daylight ratio (light)
 // ---------------------------------------------------------------------------
 
-/** One window as R7 reads it: its id and its resolved width, sill and head. */
+/**
+ * One piece of glazing as R7 reads it in one room: its id, its area in lattice units, and whether it stands
+ * at its kind's default heights (`null` for a roof window, whose length is always written).
+ */
 interface Glazing {
   id: string;
-  el: RWindow;
+  area: bigint;
+  defaults: boolean | null;
 }
 
+/** The glazed doors and roof windows a storey's rooms list: what R7 and R12 walk of them at most. */
+const lightEntries = (s: TasteStorey): number =>
+  [...s.light.other.values()].reduce((n, l) => n + l.doors.length + l.roof.length, 0);
+
+/** The window walk's size: the windows, or each one's rooms where some light two. */
+const windowEntries = (s: TasteStorey): number => s.light.windows.reduce((n, w) => n + Math.max(1, w.rooms.length), 0);
+
 /**
- * The windows serving each room, built once per storey: one unit per IR element (to find the
- * windows) and one per `describe()` window (to attribute it). `describe().windows` is the IR's
- * windows in order, one for one (`summarizeResolved`); a window whose id does not pair is left
- * out rather than guessed.
+ * The glazing of each room (`src/analyze/storey-light.ts`), built once per storey, one unit per piece
+ * and room: the windows in source order, each in every room it serves, then the glazed doors to the
+ * outside and the roof windows over the room. A roof window over the edge rooms share lights each of
+ * them, by an even share of its pane.
  */
-function windowsByRoom(s: TasteStorey, work: Work): Map<string, Glazing[]> {
-  const irWindows: RWindow[] = [];
-  for (const e of s.ir.elements) {
-    work.n++;
-    if (e.kind === "window") irWindows.push(e as RWindow);
-  }
+function glazingByRoom(s: TasteStorey, work: Work): Map<string, Glazing[]> {
   const out = new Map<string, Glazing[]>();
-  s.summary.windows.forEach((w, i) => {
-    work.n++;
-    const el = irWindows[i];
-    if (w.room === null || el === undefined || el.id !== w.id) return;
-    const list = out.get(w.room) ?? [];
-    list.push({ id: w.id, el });
-    out.set(w.room, list);
-  });
+  const add = (room: string, g: Glazing): void => {
+    const list = out.get(room);
+    if (list) list.push(g);
+    else out.set(room, [g]);
+  };
+  for (const { el, rooms } of s.light.windows) {
+    work.n += Math.max(1, rooms.length);
+    const area = lattice(el.width) * (lattice(el.head) - lattice(el.sill));
+    const defaults = el.sill === WINDOW_SILL && el.head === WINDOW_HEAD;
+    for (const { room } of rooms) add(room, { id: el.id, area, defaults });
+  }
+  const shares = new Map<RRoofWindow, bigint>();
+  for (const { roof } of s.light.other.values())
+    for (const w of roof) {
+      work.n++;
+      shares.set(w, (shares.get(w) ?? 0n) + 1n);
+    }
+  for (const [room, { doors, roof }] of s.light.other) {
+    work.n += doors.length + roof.length;
+    for (const { el } of doors) {
+      const area = lattice(el.width) * (lattice(el.head) - lattice(el.sill ?? 0));
+      add(room, { id: el.id, area, defaults: el.head === DOOR_HEAD && !el.sill });
+    }
+    for (const w of roof)
+      add(room, { id: w.id, area: (lattice(w.width) * lattice(w.length)) / shares.get(w)!, defaults: null });
+  }
   return out;
 }
 
 const R7: TasteCriterionDef = {
   id: "R7",
   weight: 1,
-  // names (V) + the IR elements (E) + the window index (W) + the rooms (V) + each room's own
-  // windows (at most W in all), per storey.
+  // names (V) + the IR elements (E, whose windows `buildingLight` finds) + the window index (W) + the
+  // rooms (V) + each room's own windows (at most W in all; W counts a window once for each room it
+  // serves), per storey; the glazed doors and roof windows three times, once to share the roof windows.
   cost: (storeys) =>
-    storeys.reduce((n, s) => n + 2 * s.summary.rooms.length + s.ir.elements.length + 2 * s.summary.windows.length, 1),
+    storeys.reduce(
+      (n, s) => n + 2 * s.summary.rooms.length + s.ir.elements.length + 2 * windowEntries(s) + 3 * lightEntries(s),
+      1,
+    ),
   judge(storeys, profile, work) {
     const target = profile.daylightTarget;
     const pct = `${fmtRatio(target.num * 100n, target.den, 2)} %`;
@@ -341,7 +397,7 @@ const R7: TasteCriterionDef = {
     const evidence = new EvidenceList();
     for (const s of storeys) {
       const names = namesOf(s, work, storeys.length > 1);
-      const byRoom = windowsByRoom(s, work);
+      const byRoom = glazingByRoom(s, work);
       for (const r of s.summary.rooms) {
         work.n++;
         if (!isHabitable(r.uses)) continue;
@@ -359,12 +415,13 @@ const R7: TasteCriterionDef = {
         }
         const own = byRoom.get(r.id) ?? [];
         let g = 0n;
-        // "heights default" when every window of THIS room stands at the default 900/2100 datum.
-        let defaults = own.length > 0;
-        for (const { el } of own) {
+        // "heights default" when every window of THIS room stands at the default 900/2100 datum (a
+        // glazed door at the default door head); a roof window has no default to stand at.
+        let defaults = own.some((w) => w.defaults !== null);
+        for (const w of own) {
           work.n++;
-          g += lattice(el.width) * (lattice(el.head) - lattice(el.sill));
-          if (el.sill !== WINDOW_SILL || el.head !== WINDOW_HEAD) defaults = false;
+          g += w.area;
+          if (w.defaults === false) defaults = false;
         }
         // v = G / A with G in mm²·10⁶ and A in m²/100 = mm²·10⁴: v = g / (aC · 10¹⁰).
         const v: Ratio = { num: g, den: aC * 10n ** 10n };
@@ -406,7 +463,8 @@ const R7: TasteCriterionDef = {
 /**
  * Each system room's integer TOTAL DEPTH T: the sum of step distances to every other node of
  * the system (the component of `exterior`, the carrier included), on the simple access graph
- * `describe --facts syntax` reads (`accessDigraph`, an ambiguous connector joining nothing).
+ * `describe --facts syntax` reads (`accessDigraph`, an ambiguous connector joining nothing, nor a door
+ * onto ground closed off from the street).
  * Within one storey, ranking by T is ranking by RRA (RRA = 2(T/(k−1) − 1)/((k−2)·D_k), one
  * D_k per storey), with no `log2`. Work: E for the graph, V + 2E for the neighbour lists, V for
  * the system, then V + 2E per system room's breadth-first walk.
@@ -416,7 +474,7 @@ function totalDepths(s: TasteStorey, work: Work): Map<string, number> {
   work.n += access.edges.length;
   const g = accessDigraph(
     access.rooms.map((r) => r.id),
-    access.edges,
+    access.edges.filter((e) => e.closedGround === undefined),
   );
   const nbrs = new Map<string, string[]>();
   for (const n of g.nodes) {
@@ -424,10 +482,12 @@ function totalDepths(s: TasteStorey, work: Work): Map<string, number> {
     work.n += 1 + out.length;
     nbrs.set(n, [...new Set(out.map((e) => e.to))]);
   }
+  // A room walked to only across closed ground has a depth and is not of the component; nor is one a shaft alone reaches.
+  const closed = access.edges.some((e) => e.closedGround !== undefined);
   const system: string[] = [];
   for (const r of access.rooms) {
     work.n++;
-    if (r.depthFromEntrance !== null) system.push(r.id);
+    if (r.depthFromEntrance !== null && !byShaftOnly(r)) system.push(r.id);
   }
   const out = new Map<string, number>();
   for (const id of system) {
@@ -443,6 +503,7 @@ function totalDepths(s: TasteStorey, work: Work): Map<string, number> {
         queue.push(m);
       }
     }
+    if (closed && !dist.has("exterior")) continue;
     let t = 0;
     for (const d of dist.values()) t += d;
     out.set(id, t);
@@ -463,14 +524,14 @@ const R14: TasteCriterionDef = {
     return 1 + 2 * s.summary.rooms.length + (v + 2) * (v + 1 + 2 * e) + v * v;
   },
   judge(storeys, _profile, work) {
-    const { judged, skips } = groundStoreys("R14", storeys);
-    if (judged.length === 0) return skipped("R14", "upper-storey", skips);
+    const { judged, skips } = joinedStoreys("R14", storeys);
+    if (judged.length === 0) return skipped("R14", orUnread(skips, "upper-storey"), skips);
     // PS5.1a judges one storey (the lowest); a single-storey plan is that storey.
     const s = judged[0]!;
-    if (!s.summary.access.hasEntrance) return skipped("R14", "no-entrance", skips);
+    if (!s.summary.access.hasEntrance) return skipped("R14", orUnread(skips, "no-entrance"), skips);
     const t = totalDepths(s, work);
     const n = t.size;
-    if (n < 3) return skipped("R14", "too-few-items", skips);
+    if (n < 3) return skipped("R14", orUnread(skips, "too-few-items"), skips);
     // Rank 1 = the smallest T; ties share the better rank. One pass over the others per room.
     const rank = new Map<string, number>();
     for (const [id, ti] of t) {
@@ -489,7 +550,7 @@ const R14: TasteCriterionDef = {
       if (!isCommon(room.uses) || r === undefined) continue;
       if (best === null || r < best.r) best = { id: room.id, r };
     }
-    if (best === null) return skipped("R14", "too-few-items", skips);
+    if (best === null) return skipped("R14", orUnread(skips, "too-few-items"), skips);
     const c = Math.ceil(n / 3);
     // 1 at rank ⌈n/3⌉ or better, linear to 0 at rank n.
     const p =
@@ -966,6 +1027,7 @@ const R11: TasteCriterionDef = {
     let linked = 0;
     const evidence = new EvidenceList();
     let first: { names: Map<string, string>; id: string } | null = null;
+    const skips: TasteSkip[] = [];
     for (const s of storeys) {
       const names = namesOf(s, work, storeys.length > 1);
       const uses = usesOf(s, work);
@@ -989,13 +1051,17 @@ const R11: TasteCriterionDef = {
         if (via) {
           linked++;
           evidence.add(s, [r.id, via.edge, via.room], "a door or opening joins the kitchen to a living or dining room");
+        } else if (s.summary.access.open_runs_omitted) {
+          // No door joins them, but a wall that comes out may: neither linked nor cut off.
+          kitchens--;
+          skips.push({ criterion: "R11", reason: "open-runs-unread", room: r.id, ...levelOf(s) });
         } else {
           evidence.add(s, [r.id], "no door or opening to a living or dining room");
           first ??= { names, id: r.id };
         }
       }
     }
-    if (kitchens === 0) return skipped("R11", "too-few-items");
+    if (kitchens === 0) return skipped("R11", orUnread(skips, "too-few-items"), skips);
     const p = ramp({ num: BigInt(linked), den: BigInt(kitchens) }, { num: 0n, den: 1n }, { num: 1n, den: 1n });
     const message = first
       ? `${capFirst(first.names.get(first.id)!)} has no door or opening to a living or dining room: ` +
@@ -1009,7 +1075,7 @@ const R11: TasteCriterionDef = {
       message,
       evidence: evidence.items,
       evidenceMore: evidence.more,
-      skips: [],
+      skips,
     };
   },
 };
@@ -1021,7 +1087,8 @@ const R11: TasteCriterionDef = {
 /**
  * R12 · dwelling aspect. Over the windows of habitable rooms (living, dining, kitchen, bedroom,
  * office), pooled over storeys: the number of distinct compass `facing`s
- * (`describe().windows[].facing`). 0 → 0; 1 → 0.5, or 0 when the plan declares `site` and that
+ * (as `describe().windows[].facing` reads one, from the first habitable room a window serves), a glazed door to the outside counting as one; a roof window looks
+ * out on no side. 0 → 0; 1 → 0.5, or 0 when the plan declares `site` and that
  * one facing is the POLE side (the opposite of the site's `equator_side`); 2 or more → 1. A plan
  * that reads as non-residential (`dwellingReading`, PS2.18) is skipped (`non-dwelling`); a
  * multi-dwelling plan is read as one dwelling until PS2.14 (known-coarse, ADR 0032). The only
@@ -1035,13 +1102,14 @@ const R11: TasteCriterionDef = {
 const R12: TasteCriterionDef = {
   id: "R12",
   weight: 1,
-  // the dwelling reading (V) + uses (V) + the room scan (V) + the windows (W), per storey.
-  cost: (storeys) => storeys.reduce((n, s) => n + 3 * s.summary.rooms.length + s.summary.windows.length, 1),
+  // the dwelling reading (V) + uses (V) + the room scan (V) + the windows (W) + the other light, per storey.
+  cost: (storeys) => storeys.reduce((n, s) => n + 3 * s.summary.rooms.length + windowEntries(s) + lightEntries(s), 1),
   judge(storeys, _profile, work) {
     if (nonDwelling(storeys, work)) return skipped("R12", "non-dwelling");
     const facings: CompassLetter[] = [];
     const ids: string[] = [];
     let habitable = 0;
+    let roofLit = false;
     // Read off the IR, not `describe().site`: a `hemisphere` written without a `street` (RM-D144)
     // orients the plan for this criterion too, though `describe()` names no direction for it.
     let site: { equator_side: CompassLetter } | undefined;
@@ -1052,11 +1120,22 @@ const R12: TasteCriterionDef = {
         work.n++;
         if (isHabitable(r.uses)) habitable++;
       }
-      for (const w of s.summary.windows) {
-        work.n++;
-        if (w.room === null || !isHabitable(uses.get(w.room) ?? [])) continue;
-        if (ids.length < MAX_EVIDENCE) ids.push(w.id);
-        if (!facings.includes(w.facing)) facings.push(w.facing);
+      for (const { el, rooms } of s.light.windows) {
+        work.n += Math.max(1, rooms.length);
+        // Once a window, from the first habitable room it serves: one between two of them is one outlook.
+        const from = rooms.find((o) => isHabitable(uses.get(o.room) ?? []));
+        if (!from) continue;
+        if (ids.length < MAX_EVIDENCE) ids.push(el.id);
+        if (!facings.includes(from.facing)) facings.push(from.facing);
+      }
+      for (const [room, { doors, roof }] of s.light.other) {
+        work.n += doors.length + roof.length;
+        if (!isHabitable(uses.get(room) ?? [])) continue;
+        if (roof.length > 0) roofLit = true;
+        for (const { el, facing } of doors) {
+          if (ids.length < MAX_EVIDENCE) ids.push(el.id);
+          if (!facings.includes(facing)) facings.push(facing);
+        }
       }
     }
     if (habitable === 0) return skipped("R12", "too-few-items");
@@ -1075,7 +1154,9 @@ const R12: TasteCriterionDef = {
     );
     const message =
       sorted.length === 0
-        ? "No habitable room has a window: the dwelling has no aspect."
+        ? roofLit
+          ? "The habitable rooms have windows in the roof only: the dwelling has no aspect."
+          : "No habitable room has a window: the dwelling has no aspect."
         : sorted.length >= 2
           ? `The habitable rooms look out on ${sorted.length} sides (${sorted.join(", ")}): a dual-aspect dwelling.`
           : sorted[0] === pole
@@ -1155,8 +1236,8 @@ const R15: TasteCriterionDef = {
         return n + 5 * v + 9 * e + b * b + 2 * b * e;
       }, 1),
   judge(storeys, _profile, work) {
-    const { judged, skips } = groundStoreys("R15", storeys);
-    if (judged.length === 0) return skipped("R15", "upper-storey", skips);
+    const { judged, skips } = joinedStoreys("R15", storeys);
+    if (judged.length === 0) return skipped("R15", orUnread(skips, "upper-storey"), skips);
     let bedroomsSeen = 0;
     let pairs = 0;
     let zoned = 0;
@@ -1167,10 +1248,11 @@ const R15: TasteCriterionDef = {
       const uses = usesOf(s, work);
       const isCirc = (id: string): boolean => isCirculationRoom(uses.get(id) ?? []);
       work.n += s.summary.access.edges.length;
-      // The access graph without the exterior node (and without an ambiguous connector).
+      // The access graph without the exterior node (and without an ambiguous connector, or one whose
+      // far end is no node at all: ground closed off from the street, water, no floor).
       const nbrs = new Map<string, string[]>();
       for (const e of s.summary.access.edges) {
-        if (e.ambiguous || e.between.includes("exterior")) continue;
+        if (e.ambiguous || e.between.includes("exterior") || e.between.includes("")) continue;
         const [a, b] = e.between;
         work.n += 2;
         for (const [x, y] of [
@@ -1223,7 +1305,7 @@ const R15: TasteCriterionDef = {
         }
       }
     }
-    if (bedroomsSeen < 2 || pairs === 0) return skipped("R15", "too-few-items", skips);
+    if (bedroomsSeen < 2 || pairs === 0) return skipped("R15", orUnread(skips, "too-few-items"), skips);
     const p = ramp({ num: BigInt(zoned), den: BigInt(pairs) }, { num: 0n, den: 1n }, { num: 1n, den: 1n });
     const message = first
       ? `${capFirst(first.names.get(first.a)!)} and ${first.names.get(first.b)} are not joined through a hall or corridor alone: ` +
@@ -2482,6 +2564,8 @@ const R39: TasteCriterionDef = {
     const one = withBeds[0];
     if (one === undefined || one.beds.length < 2) return skipped("R39", "too-few-items");
     const { s, beds } = one;
+    // Its homes are the rooms joined to one another.
+    if (s.summary.access.open_runs_omitted) return skipped("R39", "open-runs-unread");
     const all = r39Homes(s, beds, one.uses, one.mixed, work);
     // A storey of bedrooms alone, one home that a stair or lift arrives in: the sleeping floor of a
     // house whose day rooms are on another storey.

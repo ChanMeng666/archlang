@@ -34,7 +34,7 @@ suite("W_SWING_OBSTRUCTED: hints a plan can use", () => {
       "Move the door along its wall (the position in `between a and b at 1500 from start`), or the obstruction — `archlang repair` computes the smallest clearing shift.",
     );
     const pocket = pocketOf(d!.hints!);
-    expect(pocket).toBe("door pocket between a and b at 1500 from start width 900");
+    expect(pocket).toBe("door pocket id=d between a and b at 1500 from start width 900");
     const fixed = src.replace(between, `${pocket}`);
     expect(errors(fixed)).toEqual([]);
     expect(obstructed(fixed)).toEqual([]);
@@ -45,7 +45,7 @@ suite("W_SWING_OBSTRUCTED: hints a plan can use", () => {
     const src = plan(`${ROOMS}${W}  ${written}\n  furniture id=s sofa at (1000,600) size 800x800\n${ENTRY}`);
     const [d] = obstructed(src);
     const pocket = pocketOf(d!.hints!);
-    expect(pocket).toBe("door pocket on a.top at 1000 from start width 900");
+    expect(pocket).toBe("door pocket id=d on a.top at 1000 from start width 900 slide right");
     expect(errors(src.replace(written, pocket))).toEqual([]);
   });
 
@@ -56,7 +56,7 @@ suite("W_SWING_OBSTRUCTED: hints a plan can use", () => {
     const hints = d!.hints!.join(" ");
     expect(hints).not.toContain("<wall>");
     const pocket = pocketOf(d!.hints!);
-    expect(pocket).toBe("door pocket at (x,y) width <mm>");
+    expect(pocket).toBe("door pocket id=d at (x,y) width <mm>");
     const fixed = src.replace(written, pocket.replace("(x,y)", "(4000,1500)").replace("<mm>", "900"));
     expect(errors(fixed)).toEqual([]);
     expect(obstructed(fixed)).toEqual([]);
@@ -70,14 +70,14 @@ suite("W_SWING_OBSTRUCTED: hints a plan can use", () => {
     expect(d!.hints).toContain(
       "Move the door along its wall (`on <wall> at <pos>`), or the obstruction — `archlang repair` computes the smallest clearing shift.",
     );
-    expect(pocketOf(d!.hints!)).toBe("door pocket on <wall> at <pos> width <mm>");
+    expect(pocketOf(d!.hints!)).toBe("door pocket id=d on <wall> at <pos> width <mm>");
   });
 
   it("inside a `place` it quotes the component's own words, which are what the body holds", () => {
     const body = `${ROOMS}${W}  ${between}\n${SOFA}${ENTRY}`;
     const src = plan(`  component wing() {\n${body}  }\n  place wing() as w at (0,0) mirror x\n`);
     const [d] = obstructed(src);
-    expect(pocketOf(d!.hints!)).toBe("door pocket between a and b at 1500 from start width 900");
+    expect(pocketOf(d!.hints!)).toBe("door pocket id=d between a and b at 1500 from start width 900");
     const fixed = src.replace(between, pocketOf(d!.hints!));
     expect(errors(fixed)).toEqual([]);
   });

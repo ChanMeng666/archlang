@@ -208,9 +208,19 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
       visit(entry);
       return seen;
     };
-    // The page's compile job reaches the door (the walk is live); the embed page does not, nor does it
+    // The 3D preview reaches the door (the walk is live). No first drawing waits for it: the compile job, which
+    // loads it by URL, and the header actions do not, and the page names it only as `import()`.
+    expect(reached("preview3d.ts")).toContain("describe-core.ts");
+    for (const f of ["compile-worker.ts", "actions.ts", "main.ts"])
+      expect(reached(f), `${f} imports describe-core.ts statically`).not.toContain("describe-core.ts");
+    expect(text("main.ts")).toContain('import("./describe-core.js")');
+    expect(text("compile-worker.ts")).not.toMatch(/(?<!typeof )\bimport\s*\(\s*"\.\/describe-core\.js"/);
+    // The key it publishes under is the one the job reads.
+    const key = (rel: string) => /\bDESCRIBE_KEY = "(\w+)"/.exec(text(rel))?.[1];
+    expect(key("describe-core.ts")).toBeDefined();
+    expect(key("compile-worker.ts")).toBe(key("describe-core.ts"));
+    // The embed page does not reach it, nor does it
     // take `describe` or `describeLevel` from the package, whose import would load the same chunk.
-    expect(reached("compile-worker.ts")).toContain("describe-core.ts");
     const embed = reached("embed.ts");
     expect(embed).toContain("compiler.ts");
     expect(embed).not.toContain("describe-core.ts");
@@ -287,9 +297,16 @@ describe("coreFiles (vite.config.js's compiler chunk)", () => {
     const SRC = join(REPO, "playground/src");
     const DESCRIBES = /^(?:import|export)\s*\{[^}]*\bdescribe\b[^}]*\}\s*from\s*"([^"]+)";?$/gm;
     const from = (text: string) => [...text.matchAll(DESCRIBES)].map((m) => m[1]);
+    // The actions and the compile job import none: they are handed the door's (main.ts `loadCore`, the
+    // job's `loadDescribe`).
     for (const f of ["actions.ts", "compile-worker.ts"])
-      expect(from(readFileSync(join(SRC, f), "utf8")), f).toEqual(["./describe-core.js"]);
+      expect(from(readFileSync(join(SRC, f), "utf8")), f).toEqual([]);
+    expect(readFileSync(join(SRC, "preview3d.ts"), "utf8")).toMatch(
+      /^import\s*\{[^}]*\bdescribe\b[^}]*\}\s*from\s*"\.\/describe-core\.js";?$/m,
+    );
     expect(from(readFileSync(join(SRC, "describe-core.ts"), "utf8"))).toEqual(["archlang/describe-path"]);
+    // …and the one it publishes for the job is the one it re-exports.
+    expect(readFileSync(join(SRC, "describe-core.ts"), "utf8")).toContain("describe: describeWithoutClearHeights }");
     // The probe is live.
     expect(from('import { describe, diagnosticToJson } from "archlang";')).toEqual(["archlang"]);
   });

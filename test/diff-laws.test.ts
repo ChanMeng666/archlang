@@ -94,11 +94,13 @@ function invertHost(o: OpeningChange): Partial<OpeningChange> {
 
 function invertOpening(o: OpeningChange): OpeningChange {
   const { kind, id } = o;
+  // What only an order pairs is so from either side.
+  const mark = o.by_number ? { by_number: true as const } : {};
   switch (o.change) {
     case "added":
-      return { id, kind, change: "removed", widthBeforeMm: o.widthAfterMm };
+      return { id, kind, change: "removed", widthBeforeMm: o.widthAfterMm, ...mark };
     case "removed":
-      return { id, kind, change: "added", widthAfterMm: o.widthBeforeMm };
+      return { id, kind, change: "added", widthAfterMm: o.widthBeforeMm, ...mark };
     case "resized":
     case "rehosted":
       return {
@@ -108,6 +110,7 @@ function invertOpening(o: OpeningChange): OpeningChange {
         widthBeforeMm: o.widthAfterMm,
         widthAfterMm: o.widthBeforeMm,
         ...invertHost(o),
+        ...mark,
       };
   }
 }
@@ -416,6 +419,52 @@ describe("diffPlans — antisymmetry over fast-check-mutated pairs", () => {
 // rooms, and rescuing them anyway would special-case the one label spelled "" into
 // meaning something different from having none.
 // ---------------------------------------------------------------------------
+
+describe("diffPlans — openings with no `id=`, put in, taken out, reordered or edited (RM9.575)", () => {
+  // Read by place, a row on both sides goes by each side's own number, so the two directions are compared as
+  // lists without it. An `id=` written on one side only is no part of this law: it is `diff-places.test.ts`'s.
+  const pairArb = planSpec.chain((spec) =>
+    fc.record({
+      spec: fc.constant(spec),
+      after: fc.shuffledSubarray(spec.openings, { minLength: 0 }),
+      wider: fc.option(fc.nat(5), { nil: undefined }),
+    }),
+  );
+  const listed = (rows: readonly OpeningChange[]) =>
+    rows
+      .map((o) =>
+        JSON.stringify(
+          sortKeys(normalizeOpening(o.change === "added" || o.change === "removed" ? o : { ...o, id: "" }) as object),
+        ),
+      )
+      .sort();
+  it("antisymmetry and identity", () => {
+    let marked = 0;
+    fc.assert(
+      fc.property(pairArb, ({ spec, after, wider }) => {
+        const src = (openings: PlanSpec["openings"]) => renderPlan({ ...spec, openings }, { unnamedOpenings: true });
+        const edited = after.map((o, i) => (i === wider ? { ...o, widthMm: o.widthMm + 50 } : o));
+        const [a, b] = [src(spec.openings), src(edited)];
+        const [ab, ba] = [diffPlans(a, b), diffPlans(b, a)];
+        expect(ab.ok && ba.ok, "a generated plan failed to resolve").toBe(true);
+        expect(listed(ba.openings)).toEqual(listed(ab.openings.map(invertOpening)));
+        if (ab.openings.some((o) => o.by_number)) marked++;
+        expect(diffPlans(b, b).summary).toEqual([]);
+      }),
+      { numRuns: runs(150), seed: 20261225 },
+    );
+    expect(marked).toBeGreaterThan(0);
+  }, 30_000);
+  it("a number that is another kind's written id on one side", () => {
+    const plan = (...lines: string[]) =>
+      `plan "P" {\n  room id=r at (0,0) size 12000x5000\n  wall id=n exterior thickness 200 { (0,0) (12000,0) }\n  ${lines.join("\n  ")}\n}\n`;
+    const window = "window on n at 4000 width 700";
+    const [a, b] = [plan(window), plan("door id=window_1 on n at 8000 width 900", window)];
+    const [ab, ba] = [diffPlans(a, b), diffPlans(b, a)];
+    expect(listed(ba.openings)).toEqual(listed(ab.openings.map(invertOpening)));
+    expect(ab.openings.map((o) => [o.kind, o.change])).toContainEqual(["door", "added"]);
+  });
+});
 
 describe("diffPlans — an empty-string label is never a rescue key", () => {
   it('two rooms both labelled "", different ids, are removed+added — never rescued', () => {

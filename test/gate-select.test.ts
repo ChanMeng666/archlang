@@ -1515,11 +1515,13 @@ describe("planTests: what the gate runs for a change set", () => {
       ]);
     });
 
-    it("a catalogue text wakes the goldens and the law over every shipped plan; a lint rule the goldens", () => {
+    it("a catalogue text wakes the goldens and the law over every shipped plan; a lint rule the goldens and the fix-site scans", () => {
+      const sites = ["test/fix-coverage.test.ts", "test/fixable-codes.test.ts"];
       for (const f of ["src/error-catalog/rooms.ts", "src/error-catalog-fixes.ts"])
         expect(woken([f])).toEqual([visual, keep]);
-      expect(woken(["src/lint/rules/doors.ts"])).toEqual([visual]);
-      expect(woken(["src/lint/rules/doors.ts", "src/error-catalog.ts"])).toEqual([visual, keep]);
+      for (const f of ["src/lint/rules/doors.ts", "src/lint.ts"]) expect(woken([f]), f).toEqual([visual, ...sites]);
+      expect(woken(["src/lint/clearance-measure.ts"])).toEqual([visual]);
+      expect(woken(["src/lint/rules/doors.ts", "src/error-catalog.ts"])).toEqual([visual, keep, ...sites]);
     });
 
     it("what an accessible drawing says wakes its three hand-written tests, one of them the playground's", () => {
@@ -1528,7 +1530,16 @@ describe("planTests: what the gate runs for a change set", () => {
           "test/accessible-svg.test.ts",
           "test/acc-metadata.test.ts",
           "playground/test/embed-caption.test.ts",
+          ...(/^src\/(?:describe|analyze)\//.test(f) ? ["test/hostile-inputs-facts.test.ts"] : []),
         ]);
+    });
+
+    it("a fact's module wakes the hostile inputs, and a browser test file the shard lists (RM9.591)", () => {
+      for (const f of ["src/analyze/egress.ts", "src/describe/new.ts"])
+        expect(woken([f]), f).toContain("test/hostile-inputs-facts.test.ts");
+      for (const f of ["playground/e2e/not-written-yet.spec.ts", "docs-site/e2e/new.spec.ts"])
+        expect(woken([f]), f).toEqual(["test/e2e-shards.test.ts"]);
+      expect(woken(["playground/e2e/fixtures.ts"])).toEqual([]);
     });
 
     it("a decision record wakes the page table's test, a new one too", () => {

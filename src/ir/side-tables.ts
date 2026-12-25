@@ -11,6 +11,7 @@
  */
 
 import type { Point } from "../ast.js";
+import type { Span } from "../diagnostics.js";
 import type { CeilingFacts } from "../datum.js";
 import type { WallEnds } from "../geometry/band.js";
 import type { DatumTable } from "../room-datums.js";
@@ -156,6 +157,25 @@ export const instanceBodiesOfIr = new WeakMap<ResolvedPlan, ReadonlyMap<string, 
  */
 export function instanceBodiesOf(ir: ResolvedPlan): ReadonlyMap<string, InstanceBody> {
   return instanceBodiesOfIr.get(ir) ?? new Map();
+}
+
+/** Each resolved storey's `place` statements, by instance prefix. */
+export const instancePlacesOfIr = new WeakMap<ResolvedPlan, ReadonlyMap<string, InstancePlace>>();
+
+/** Where one instance's `place` statement is: its span, in `file` when it was imported. */
+export interface InstancePlace {
+  span?: Span;
+  file?: string;
+}
+
+/**
+ * Where the `place` statement of each of one storey's instances is, keyed as
+ * {@link instanceBodiesOf} keys them (card AF17). Two `place`s may share an alias (one in each
+ * branch of an `if`), so the alias does not find the statement; its span does. Internal:
+ * `describe --facts provenance` reads it, and nothing else.
+ */
+export function instancePlacesOf(ir: ResolvedPlan): ReadonlyMap<string, InstancePlace> {
+  return instancePlacesOfIr.get(ir) ?? new Map();
 }
 
 /**

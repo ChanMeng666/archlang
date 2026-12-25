@@ -9,11 +9,12 @@ import {
   type AccessEdge,
   type AccessGraph,
   accessGraphOf,
-  doorFacesBalcony,
   EXTERIOR_NODE,
+  isOutsideNode,
   reachFrom,
   type RoomBox,
 } from "../analyze.js";
+import { doorFacesBalcony } from "./storey-walk.js";
 import { edgeConnector } from "./door-pairs.js";
 import type { RDoor, ROpening, ROutdoor, RRoom, ResolvedPlan } from "../ir.js";
 
@@ -116,7 +117,7 @@ export function arrivalWays(graph: AccessGraph, inp: EntranceInputs): ReadonlySe
       graph.rooms.map((r) => r.id),
       graph.edges,
     ),
-    { exterior: false, extraSources: ground.map((w) => w.room), avoid: (id) => id === EXTERIOR_NODE },
+    { exterior: false, extraSources: ground.map((w) => w.room), avoid: isOutsideNode },
   );
   const keep = new Set<string>();
   for (const w of ways) if (!roof(w) && (!w.balcony || !inside.has(w.room))) keep.add(w.doorId);

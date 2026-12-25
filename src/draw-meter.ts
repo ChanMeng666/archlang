@@ -8,6 +8,8 @@
  *  - {@link MAX_JOINERY_WORK}: the wall joinery's classification (`src/geometry/joinery-classify.ts`),
  *    in units of one read: each edge a winding test walks an eighth of one, each edge group read forty,
  *    and each edge indexed forty, or one per index cell its box fills where that is more (card RM9.128).
+ *    An opening's cut is charged the cells its box fills in the cuts' own index past forty for each
+ *    edge of its loop, which is what those edges are charged as groups (card RM9.135).
  *    Weighted so a unit takes about the same time (70 to 100 ns measured) on a long wall wound edge by
  *    edge, on walls piled over one another and on an ordinary building alike. Where a loop is left open,
  *    `settle` (`src/geometry/joinery-settle.ts`) pays for edges, ordering the keys, walking each cluster

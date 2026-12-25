@@ -62,7 +62,7 @@ describe("chunkWalk (the startup-chunks gate's walk and `npm run size:embed`)", 
       "assets/index-i1.js": `import"./panels-p1.js";const c=()=>import("./compiler-c1.js"),s=()=>import("./describe-s1.js"),a=()=>import("./actions-a1.js"),e=()=>import("./edit-mode-e1.js");`,
       "assets/panels-p1.js": "",
       "assets/compiler-c1.js": `import"./rolldown-runtime-r1.js";`,
-      // Card RM9.285: describe() loads with the compiler, so both index.html paths count it.
+      // describe() loads after the first drawing, so neither index.html path counts it.
       "assets/describe-s1.js": `import"./compiler-c1.js";`,
       "assets/rolldown-runtime-r1.js": "",
       "assets/actions-a1.js": `import"./chunk-L-l1.js";`,
@@ -77,7 +77,6 @@ describe("chunkWalk (the startup-chunks gate's walk and `npm run size:embed`)", 
     expect(p.startup).toEqual(["assets/index-i1.js", "assets/panels-p1.js"]);
     expect(p.compilerPath).toEqual([
       "assets/compiler-c1.js",
-      "assets/describe-s1.js",
       "assets/index-i1.js",
       "assets/panels-p1.js",
       "assets/rolldown-runtime-r1.js",
@@ -87,7 +86,6 @@ describe("chunkWalk (the startup-chunks gate's walk and `npm run size:embed`)", 
       "assets/actions-a1.js",
       "assets/chunk-L-l1.js",
       "assets/compiler-c1.js",
-      "assets/describe-s1.js",
       "assets/index-i1.js",
       "assets/panels-p1.js",
       "assets/rolldown-runtime-r1.js",
@@ -101,6 +99,11 @@ describe("chunkWalk (the startup-chunks gate's walk and `npm run size:embed`)", 
       "assets/index-i1.js": `const c=()=>import("./compiler-c1.js"),a=()=>import("./actions-a1.js");`,
     };
     expect(() => build(noDescribe).indexPaths()).toThrow(/imports 0 describe chunks dynamically, not one/);
+    // One the first drawing would wait for (a static import on the way to it) is refused.
+    for (const waits of ["assets/compiler-c1.js", "assets/actions-a1.js"])
+      expect(() => build({ ...files, [waits]: `import"./describe-s1.js";` }).indexPaths()).toThrow(
+        /describe-s1\.js is imported statically, so the first drawing waits/,
+      );
     const two = {
       ...files,
       "assets/compiler-c2.js": "",

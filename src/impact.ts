@@ -113,7 +113,7 @@
  *
  * **Limits** (recorded, not hidden): elements pair by id, so under `--against` a statement
  * inserted ahead of auto-id'd elements shifts their ids (PS0.23, as in `diffPlans`), except the
- * doors, windows and cased openings {@link alignOpenings} pairs as `id_deltas` says (RM9.509), a
+ * doors, windows and cased openings {@link alignOpenings} pairs as `id_deltas` says (RM9.509; `diffPlans` too, RM9.575), a
  * derived wall or `open between` whose rooms were renamed and a wall with no `id=` when one was
  * written ahead of it or taken away, which pair as `diffPlans` pairs them, and furniture with no written id, which {@link alignFurniture} pairs by its statement and then its
  * geometry, and leaves as removed and added when neither says which piece is which (two calls of
@@ -221,6 +221,16 @@ import { coverageLines, coverageOf, type ImpactCoverage } from "./impact-coverag
 import { asideDetail, mm, offsetPhrase, wallDetail } from "./impact-geometry.js";
 import { liesOnLine, type RoomEdge, roomEdgeLine } from "./analyze/contacts.js";
 import { fmtHalfLattice } from "./num-format.js";
+import {
+  idRows,
+  type IdRow,
+  markNumbered,
+  numberedNote,
+  type OpeningMatch,
+  pairOpenings,
+  type PlainOpening,
+  removedKey,
+} from "./pair-openings.js";
 import { parse } from "./parser.js";
 import { compileUncached } from "./compile-uncached.js";
 import { SCENE_MEMO_MAX } from "./scene-memo.js";
@@ -1039,8 +1049,9 @@ export function impactOf(
   const displayIds = new Map(match?.displayIds);
   const others = ok && Math.max(A.levels.length, B.levels.length) > 1 ? otherLevels(A, B) : undefined;
   let above: ReturnType<typeof otherStoreys> | undefined;
+  const upper: UpperFindings = { key: new Map(), sentTo: new Map(), same: new Set() };
   let deltas: IdDeltas | undefined;
-  let openings: OpeningMatch | undefined;
+  let openings: AlignedOpenings | undefined;
   if (ok) {
     // `diffPlans`, with each side read in its own environment.
     const diff = diffSides(
@@ -1063,7 +1074,8 @@ export function impactOf(
       const read = openings?.moves.size ? { ...diff, openings: areas.openings!(openings.moves) } : diff;
       buildChanges(A, B, read, report, areas, rows, displayIds, lets, why);
       markNumbered(A, B, report.changed, openings);
-      if (others) above = otherStoreys(A, B, others, beforeOpts, opts, areas, ids, lets, why, match?.pairs.loops);
+      if (others)
+        above = otherStoreys(A, B, others, beforeOpts, opts, areas, ids, lets, why, upper, match?.pairs.loops);
     }
     if (diff.ok) totals = { totals: totalsOf(areas) };
   }
@@ -1073,6 +1085,7 @@ export function impactOf(
     ok && !keepsOmitted,
     match && new Map([...match.key, ...(openings?.moves.size ? openings.key() : [])]),
     sentTo,
+    above ? upper : undefined,
   );
   // After `keeps`, before `summary`, as the JSON prints it; then `totals` (RM9.46, appended)
   // and `unknown` (AF27, appended): the after side's entry for an id on both.
@@ -1135,6 +1148,14 @@ function otherLevels(A: Side, B: Side): number[] {
   return A.levels.map((l) => l.level).filter((n) => inB.has(n) && !(a === b && n === a));
 }
 
+/** What the storeys above the lowest say of the findings on their pieces (RM9.575): {@link FurnitureMatch.key} and
+ *  {@link furnitureSentTo} of each, and the storeys whose elements are the same. */
+interface UpperFindings {
+  key: Map<ResolvedElement, string>;
+  sentTo: Map<ResolvedElement, readonly string[]>;
+  same: Set<number>;
+}
+
 /**
  * The storeys `changed` does not read (RM9.504), each compared by the code that compares the lowest. One
  * step meter pays for all of them before their indexes are built; undefined when it ran out, and then no
@@ -1150,6 +1171,7 @@ function otherStoreys(
   ids: ReturnType<typeof idRows>,
   lets: ReadonlyMap<string, ImpactLet>,
   why: WhyBudget,
+  findings: UpperFindings,
   loops: FurnitureMatch["pairs"]["loops"] | undefined,
 ): ImpactStoreyChanges[] | undefined {
   const run = withStepMeter(0, () =>
@@ -1159,6 +1181,14 @@ function otherStoreys(
       indexElements(b, { ...opts, lock: undefined }, false);
       for (const s of [a, b]) s.unknown = s.unknown.filter((u) => u.derived || !s.index?.planLevelOnly(u.kind));
       const match = alignFurniture(a, b, loops);
+      // Asked before the pairing below moves a private key. A roof of the storey is not in these indexes.
+      const roofed =
+        areas.roofs?.omitted ||
+        [areas.roofs?.roofs, areas.roofs?.windows].some((rows) => rows?.some((r) => r.level === level));
+      if (match && !roofed && sameElements(a, b)) {
+        findings.same.add(level);
+        for (const [e, to] of furnitureSentTo(match.pairs)) findings.sentTo.set(e, to);
+      }
       const read = areas.storey!(level)!; // both sides resolved, and both have this level
       const displayIds = new Map(match?.displayIds);
       if (read.areas.renames) alignRenames(a, read.areas.renames, displayIds);
@@ -1171,6 +1201,9 @@ function otherStoreys(
       buildChanges(a, b, diff, out, read.areas, undefined, displayIds, lets, why);
       chargeSteps(both + out.changed.length);
       markNumbered(a, b, out.changed, openings);
+      // These, `sameElements` and `furnitureSentTo` are a few passes over what `storeySide` charged for.
+      for (const keys of [match?.key, openings?.moves.size ? openings.key() : undefined])
+        for (const [e, k] of keys ?? []) findings.key.set(e, k);
       const unknown = unknownOf(a, b, displayIds);
       if (out.changed.length + out.held.length + unknown.length === 0 && !a.contactsTruncated && !a.contactsOmitted)
         return [];
@@ -1374,138 +1407,19 @@ function rekeySide(s: Side, renames: ReadonlyMap<string, string>): void {
   s.unknown = s.unknown.map((u) => ({ ...u, id: renames.get(u.id) ?? u.id }));
 }
 
-type PlainOpening = Extract<ResolvedElement, { kind: "door" | "window" | "opening" }>;
-type IdRow = Exclude<IdDeltas, { status: string }>[number];
+/** An {@link OpeningMatch}, and what a finding laid at an opening is compared by, as {@link FurnitureMatch.key}. */
+type AlignedOpenings = OpeningMatch & { key: () => Map<ResolvedElement, string> };
 
-/** `id_deltas` by storey and old id; undefined when it settles nothing. Linear in its rows. */
-function idRows(deltas: IdDeltas | undefined): ((level: number | null) => ReadonlyMap<string, IdRow>) | undefined {
-  if (deltas && !Array.isArray(deltas)) return undefined;
-  const byLevel = new Map<number | null, Map<string, IdRow>>();
-  for (const d of deltas ?? []) {
-    const on = byLevel.get(d.level) ?? new Map<string, IdRow>();
-    byLevel.set(d.level, on.set(d.before, d));
-  }
-  return (level) => byLevel.get(level) ?? new Map();
-}
-
-/** How {@link alignOpenings} paired the doors, windows and cased openings of one storey. */
-interface OpeningMatch {
-  /** Before id to after id, or to `null` for one that is gone: only those that do not pair by their id. */
-  moves: Map<string, string | null>;
-  /** The rows that only an order pairs, by {@link rowKey}, each with its kind and instance. */
-  guessed: Map<string, string>;
-  /** What a finding laid at an opening is compared by, as {@link FurnitureMatch.key}. */
-  key: () => Map<ResolvedElement, string>;
-}
-
-/** A row's own key: a removed opening's old number can also be the new number of another row. */
-const rowKey = (id: string, removed: boolean): string => (removed ? removedKey(id) : id);
-
-/** A plugin's own door, window or cased opening on either side: it pairs by number (RM9.509). */
-const pluginKind = (A: Side, B: Side, kind: string): boolean => A.pluginKinds.has(kind) || B.pluginKinds.has(kind);
-
-/** The openings a statement of their own makes: an `open between` pairs as the diff says. */
-function plainOpenings(s: Side, other: Side): PlainOpening[] {
-  return ((s.ir?.elements ?? []) as ResolvedElement[]).filter(
-    (e): e is PlainOpening =>
-      (e.kind === "door" || e.kind === "window" || (e.kind === "opening" && !(e as ROpening)._derived)) &&
-      !pluginKind(s, other, e.kind),
-  );
-}
-
-/**
- * Pair the doors, windows and cased openings with no written id as `id_deltas` does (RM9.509), and re-key
- * the before side by it, a removed one by a private key. An id with no row there kept its element, and a
- * `matched` one has a new number. What it leaves `undecided` pairs in the order written, among
- * the openings of its kind and instance that are left; where it matched none of these, by number as before.
- * So does a group where a new number is another element's old id. `rows` undefined: nothing was compared.
- * Linear in the elements.
- */
+/** {@link pairOpenings}, and the before side re-keyed by it, a removed one by a private key. */
 function alignOpenings(
   A: Side,
   B: Side,
   rows: ReadonlyMap<string, IdRow> | undefined,
   displayIds: Map<string, string>,
-): OpeningMatch | undefined {
-  if (!rows) return undefined;
-  const groups = new Map<string, { a: PlainOpening[]; b: PlainOpening[] }>();
-  const [before, after] = [plainOpenings(A, B), plainOpenings(B, A)];
-  for (const [side, es] of [
-    ["a", before],
-    ["b", after],
-  ] as const)
-    for (const e of es) {
-      const series = `${e.kind}\u0000${e._instance ?? ""}`;
-      const g = groups.get(series) ?? { a: [], b: [] };
-      groups.set(series, g);
-      g[side].push(e);
-    }
-  // A written id that names another kind of element now, or an `open between`, is still that id: it pairs by it,
-  // as a lock does.
-  const kindAfter = new Map(after.map((e) => [e.id, e.kind]));
-  const otherKind = (e: PlainOpening): boolean =>
-    idWritten(e, A.index) && B.kind.has(e.id) && kindAfter.get(e.id) !== e.kind;
-  // A finding on such an id is compared by it on both sides, and so is one on an id that named such an element
-  // before. Read here, while the before side has its own ids.
-  const ids = new Set(before.map((e) => e.id));
-  const byName = new Set([
-    ...before.filter(otherKind).map((e) => e.id),
-    ...after.filter((e) => A.kind.has(e.id) && !ids.has(e.id)).map((e) => e.id),
-  ]);
-  const partner = new Map<PlainOpening, PlainOpening>();
-  const guessed = new Map<string, string>();
-  const moves = new Map<string, string | null>();
-  for (const [series, { a, b }] of groups) {
-    const free = new Map(b.map((e) => [e.id, e]));
-    const pair = (x: PlainOpening, y: PlainOpening): void => {
-      partner.set(x, y);
-      free.delete(y.id);
-    };
-    const mine = new Set(a.map((e) => e.id));
-    /** Whether the id named another kind of element before. */
-    const was = (e: PlainOpening): boolean => !mine.has(e.id) && A.kind.has(e.id);
-    const matched = a.flatMap((e) => {
-      const row = rows.get(e.id);
-      return row?.status === "matched" ? [[e, row.after] as const] : [];
-    });
-    const targets = new Set(matched.map(([, id]) => id));
-    const follow =
-      matched.length > 0 &&
-      matched.every(([, id]) => free.has(id)) &&
-      b.every((e) => !was(e) || (idWritten(e, B.index) && !targets.has(e.id)));
-    if (follow) for (const [e, id] of matched) pair(e, free.get(id)!);
-    for (const e of a) if (!rows.has(e.id) && free.has(e.id)) pair(e, free.get(e.id)!);
-    // By its id where either side wrote it, and where nothing in the group has a new number.
-    let left = a.filter((e) => !partner.has(e) && (!follow || rows.get(e.id)?.status !== "removed"));
-    const open = left.length > 0;
-    const guess = (x: PlainOpening, y: PlainOpening): void => {
-      pair(x, y);
-      guessed.set(rowKey(y.id, false), series);
-    };
-    for (const e of left) {
-      const y = free.get(e.id);
-      if (y && (!follow || idWritten(e, A.index) || idWritten(y, B.index))) guess(e, y);
-    }
-    left = left.filter((e) => !partner.has(e));
-    if (follow) {
-      const next = [...free.values()].filter((e) => !idWritten(e, B.index));
-      const numbered = left.filter((e) => !idWritten(e, A.index));
-      for (let i = 0; i < Math.min(numbered.length, next.length); i++) guess(numbered[i]!, next[i]!);
-    }
-    // Where nothing is re-keyed, a number that is a written id of another kind now has one row for both.
-    for (const e of left)
-      if (!partner.has(e)) {
-        const shared = !follow && B.kind.has(e.id) && !idWritten(e, A.index);
-        guessed.set(rowKey(e.id, !shared), series);
-      }
-    if (open)
-      for (const e of free.values()) if (!was(e) || !idWritten(e, B.index)) guessed.set(rowKey(e.id, false), series);
-    if (follow)
-      for (const e of a) {
-        const to = partner.get(e)?.id ?? null;
-        if (to !== e.id && !(to === null && otherKind(e))) moves.set(e.id, to);
-      }
-  }
+): AlignedOpenings | undefined {
+  const match = pairOpenings(A, B, rows);
+  if (!match) return undefined;
+  const { moves, partner, placed } = match;
   if (moves.size > 0) {
     const keys = new Map<string, string>();
     for (const [from, to] of moves) {
@@ -1520,60 +1434,8 @@ function alignOpenings(
       A.fp.set(y.id, elementKey({ ...rest, id: y.id } as ResolvedElement));
     }
   }
-  const placed = (es: PlainOpening[]) => es.filter((e) => !byName.has(e.id));
-  const key = () => siteKeys(partner, placed(before), placed(after));
-  return { moves, guessed, key };
+  return { ...match, key: () => siteKeys(partner, placed.before, placed.after) };
 }
-
-/**
- * Mark the rows of the openings that only an order pairs (RM9.491): those `id_deltas` leaves undecided, when at
- * least one that is on both sides has a row. Without `match`, and for a plugin's own kind, nothing was compared
- * by place, and the mark goes to the openings with no written id where the sides use other numbers for that kind
- * within one instance, as when one was added or taken away. Linear in the elements.
- */
-function markNumbered(A: Side, B: Side, changed: ImpactChange[], match: OpeningMatch | undefined): void {
-  if (match) {
-    const seriesOf = (c: ImpactChange) =>
-      c.id === undefined || c.derived ? undefined : match.guessed.get(rowKey(c.id, c.change === "removed"));
-    const rows = new Set<string | undefined>();
-    for (const c of changed) if (c.change !== "added" && c.change !== "removed") rows.add(seriesOf(c));
-    for (const c of changed) {
-      const series = seriesOf(c);
-      if (series !== undefined && rows.has(series)) c.by_number = true;
-    }
-  }
-  const numbers = (s: Side): Map<string, string> => {
-    const out = new Map<string, string>();
-    for (const e of (s.ir?.elements ?? []) as ResolvedElement[])
-      if ((e.kind === "door" || e.kind === "window" || e.kind === "opening") && !idWritten(e, s.index))
-        if ((e.kind !== "opening" || !e._derived) && (!match || pluginKind(A, B, e.kind)))
-          out.set(e.id, `${e.kind}\u0000${e._instance ?? ""}`);
-    return out;
-  };
-  const [was, now] = [numbers(A), numbers(B)];
-  const shifted = new Set<string>();
-  for (const [x, y] of [
-    [was, now],
-    [now, was],
-  ] as const)
-    for (const [id, series] of x) if (y.get(id) !== series) shifted.add(series);
-  const seriesOf = (c: ImpactChange) =>
-    c.id === undefined || c.derived ? undefined : (now.get(c.id) ?? was.get(c.id) ?? undefined);
-  const guessed = new Set<string | undefined>();
-  for (const c of changed) {
-    const series = seriesOf(c);
-    if (series !== undefined && shifted.has(series) && c.change !== "added" && c.change !== "removed")
-      guessed.add(series);
-  }
-  if (guessed.size === 0) return;
-  for (const c of changed) {
-    const series = seriesOf(c);
-    if (series !== undefined && guessed.has(series)) c.by_number = true;
-  }
-}
-
-/** The private key of a before-side element whose id another took. */
-const removedKey = (id: string): string => `removed\u0000${id}`;
 
 const isRoofKind = (kind: string | undefined): boolean => kind === "roof" || kind === "roof_window";
 
@@ -2208,6 +2070,16 @@ function elementReader(elements: readonly ResolvedElement[]): (d: Diagnostic) =>
   };
 }
 
+/** What `m` holds at `k`, made on first use. */
+function getOrPut<K, V>(m: Map<K, V>, k: K, make: () => V): V {
+  let v = m.get(k);
+  if (v === undefined) {
+    v = make();
+    m.set(k, v);
+  }
+  return v;
+}
+
 /** The number of the storey the report's own rows read; undefined without `level` blocks. */
 const lowestOf = (side: Side): number | undefined => side.levels.find((l) => l.ir === side.ir)?.level;
 
@@ -2217,33 +2089,52 @@ const KEEP_CODE = "W_KEEP_VIOLATED";
 /** `keys` is how unnamed furniture ({@link alignFurniture}) and openings ({@link alignOpenings}) are keyed, so
  *  that a finding follows its piece through a renumbering. With `sentTo` ({@link furnitureSentTo}; only when the
  *  storey's elements are the same, or a new finding could pass for an old one), a finding left over on each
- *  side is one when both say the same and the after one is on a statement that took a piece of the before one's. */
+ *  side is one when both say the same and the after one is on a statement that took a piece of the before one's.
+ *  `upper` is the same of the storeys above, each compared with the one of its own number (RM9.575). */
 function diagnosticDelta(
   A: Side,
   B: Side,
   dropKeeps: boolean,
   keys?: ReadonlyMap<ResolvedElement, string>,
   sentTo?: ReadonlyMap<ResolvedElement, readonly string[]>,
+  upper?: UpperFindings,
 ): ImpactReport["diagnostics"] {
-  // Only the lowest storeys' pieces were paired. A storey above keeps the names, and so does every
-  // storey when the lowest one is not the same on both sides.
+  // A storey with no partner of its own number keeps the names, and so does the lowest when its number is not
+  // the same on both sides.
   const paired = lowestOf(A) === lowestOf(B) ? keys : undefined;
   interface Finding {
     key: string;
+    /** The element's part of {@link key}. */
+    at: string;
     out: ImpactDiagnostic;
     /** The statements that took a piece of this one's; none for any other element. */
     to: readonly string[];
+    /** On a storey whose elements are the same: the one that says the same is the same finding. */
+    spoken: boolean;
   }
   const keyAt = (x: ImpactDiagnostic, at: string): string =>
     `${x.channel}\u0000${x.code}\u0000${at}\u0000${x.level ?? ""}`;
   const project = (side: Side): Finding[] => {
     const elementOf = elementReader(side.allElements);
+    // One statement of a component can stand on several storeys: the element is the one on the finding's own.
+    const readers = new Map<number, ReturnType<typeof elementReader>>();
+    const pieceOf = (d: Diagnostic): ResolvedElement | undefined => {
+      if (d.level === undefined) return elementOf(d);
+      let read = readers.get(d.level);
+      if (!read) {
+        read = elementReader(side.levels.find((l) => l.level === d.level)?.ir.elements ?? []);
+        readers.set(d.level, read);
+      }
+      return read(d) ?? elementOf(d);
+    };
     return side.diagnostics
       .filter(({ d, channel }) => !(dropKeeps && channel === "compile" && d.code === KEEP_CODE))
       .map(({ d, channel }) => {
-        const e = elementOf(d);
+        const e = pieceOf(d);
         const element = e && nameOf(e).name;
-        const followed = e && (d.level === undefined || d.level === lowestOf(side)) ? paired?.get(e) : undefined;
+        const above = e && upper?.key.get(e);
+        const onLowest = d.level === undefined || d.level === lowestOf(side);
+        const followed = above ?? (e && onLowest ? paired?.get(e) : undefined);
         const same = followed || element;
         const out: ImpactDiagnostic = {
           code: d.code ?? "",
@@ -2253,14 +2144,18 @@ function diagnosticDelta(
           ...(d.level !== undefined ? { level: d.level } : {}),
           channel,
         };
-        return { key: keyAt(out, same ?? ""), out, to: (followed && e && sentTo?.get(e)) || [] };
+        const to = (followed && e && (above ? upper?.sentTo : sentTo)?.get(e)) || [];
+        const spoken = !!sentTo || (!!above && d.level !== undefined && upper!.same.has(d.level));
+        const at = same ?? "";
+        return { key: keyAt(out, at), at, out, to, spoken };
       });
   };
   // The findings with the fewest statements to go to are matched first. The sort is stable.
   let a = project(A).sort((p, q) => p.to.length - q.to.length);
   let b = project(B);
-  const says = (x: Finding, at: string): string => `${keyAt(x.out, at)}\u0000${x.out.message}`;
-  if (sentTo) {
+  const says = (x: Finding): string => `${keyAt(x.out, "")}\u0000${x.out.message}`;
+  const speaks = !!sentTo || !!upper?.same.size;
+  if (speaks) {
     // Of the findings one key holds, those that say what one on the other side says are matched first.
     const spoken = (xs: Finding[], others: Finding[]): Finding[] => {
       const spare = new Map<string, number>();
@@ -2268,7 +2163,7 @@ function diagnosticDelta(
       for (const y of others) spare.set(spell(y), (spare.get(spell(y)) ?? 0) + 1);
       const [first, rest]: [Finding[], Finding[]] = [[], []];
       for (const x of xs) {
-        const n = spare.get(spell(x)) ?? 0;
+        const n = x.spoken ? (spare.get(spell(x)) ?? 0) : 0;
         spare.set(spell(x), n - 1);
         (n > 0 ? first : rest).push(x);
       }
@@ -2297,25 +2192,38 @@ function diagnosticDelta(
     return out;
   };
   const broke = extra(b, ca);
-  const open = new Map<string, Finding[]>();
-  for (const x of sentTo ? broke : []) {
-    const k = `${x.key}\u0000${x.out.message}`;
-    const xs = open.get(k);
-    if (xs) xs.push(x);
-    else open.set(k, [x]);
+  // The new findings by what they say, then by the statement they are on.
+  const open = new Map<string, Map<string, Finding[]>>();
+  for (const x of speaks ? broke : []) {
+    const on = getOrPut(open, says(x), () => new Map<string, Finding[]>());
+    getOrPut(on, x.at, () => []).push(x);
   }
   const matched = new Set<Finding>();
-  // How far each statement's list has been read, by code and message: no finding reads it from the start again.
-  const reached = new Map<readonly string[], Map<string, number>>();
+  // The new findings a statement's list leads to, by what they say, the last in the list first. Only those
+  // are read, or the list where it is shorter: a list is not gone through for a finding nothing answers.
+  const places = new Map<readonly string[], Map<string, number>>();
+  const leads = new Map<readonly string[], Map<string, Finding[][]>>();
+  const leadsOf = (x: Finding): Finding[][] => {
+    const on = open.get(says(x));
+    if (!on) return [];
+    return getOrPut(
+      getOrPut(leads, x.to, () => new Map<string, Finding[][]>()),
+      says(x),
+      () => {
+        if (x.to.length <= on.size) return x.to.flatMap((at) => (on.has(at) ? [on.get(at)!] : [])).reverse();
+        const place = getOrPut(places, x.to, () => new Map(x.to.map((at, i) => [at, i])));
+        return [...on]
+          .filter(([at]) => place.has(at))
+          .sort(([p], [q]) => place.get(q)! - place.get(p)!)
+          .map(([, xs]) => xs);
+      },
+    );
+  };
   const healed = extra(a, cb).filter((x) => {
     if (x.to.length < 2) return true; // its one statement is its key
-    const marks = reached.get(x.to) ?? new Map<string, number>();
-    reached.set(x.to, marks);
-    const what = says(x, "");
-    let i = marks.get(what) ?? 0;
-    while (i < x.to.length && !open.get(says(x, x.to[i]!))?.length) i++;
-    marks.set(what, i);
-    const same = i < x.to.length ? open.get(says(x, x.to[i]!))!.pop() : undefined;
+    const left = leadsOf(x);
+    while (left.at(-1)?.length === 0) left.pop();
+    const same = left.at(-1)?.pop();
     if (!same) return true;
     matched.add(same);
     unchanged++;
@@ -2598,11 +2506,8 @@ function summaryOf(r: ImpactReport, budget: WhyBudget, roofs?: RoofDiff): string
     s.changed.forEach(changed);
   }
   const rows = [r, ...others].flatMap((s) => s.changed);
-  const numbered = ["door", "window", "opening"].filter((k) => rows.some((c) => c.by_number && c.kind === k));
-  if (numbered.length > 0)
-    out.push(
-      `  (each ${numbered.join(", ")} with no id= that nothing else tells apart is paired by the order written: a row above may compare two different ones; write id= on them, or see Automatic ids)`,
-    );
+  const numbered = numberedNote(rows);
+  if (numbered) out.push(`  ${numbered}`);
   if (rows.some((c) => c.why.length === WHY_SHORT_STEPS && c.omitted))
     out.push(
       `  (long why chains list ${WHY_SHORT_STEPS} steps and the last: together they pass ${MAX_WHY_STEPS} steps; the row of the last element listed before the gap goes on)`,

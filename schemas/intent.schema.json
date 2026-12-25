@@ -87,17 +87,17 @@
           "windows": {
             "type": "object",
             "additionalProperties": false,
-            "description": "Window presence/count the brief requires for this room (GATING). Assert only where the brief asks for a window (\"give the bedroom a window\").",
+            "description": "Window presence/count the brief requires for this room (GATING). A `window` counts for every room it touches; a `glazed_sliding` door to the outside or a terrace and a `roof_window` over the room (not `status demolish`) count towards `min` too. Assert only where the brief asks for a window (\"give the bedroom a window\").",
             "properties": {
               "min": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "Minimum windows (defaults to 1 when `windows` is present)."
+                "description": "Minimum windows (defaults to 1 when `windows` is present, so a room with none is `min: 0, max: 0`)."
               },
               "max": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "Maximum windows in the room."
+                "description": "Maximum `window`s in the room. A glazed door or a roof window is not held against a maximum of 1 or more; 0 allows no window of any kind."
               },
               "facing": {
                 "type": "string",
@@ -112,7 +112,7 @@
                   "sunrise_side",
                   "sunset_side"
                 ],
-                "description": "TRUE COMPASS direction the window's wall faces, read against the plan's `north` setting. Under the default `north up` the page's top is north, so a top-edge window faces N, bottom S, left W, right E; under e.g. `north right` a right-edge window faces N instead. Restricts the count to windows facing this way. Assert ONLY when the brief states an orientation. The five NAMES (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) are the same assertion written against the plan's `site` block, which resolves each to a letter — asserting one against a plan with no `site` is E_INTENT_NO_SITE, not a silent miss. NOTE: `equator_side`/`sunrise_side`/`sunset_side` are a DRAFTING HEURISTIC for an aspect, NOT a measured daylight outcome — ArchLang has no sun model, latitude or date, so `equator_side` asserts \"a window on the equator-facing facade\" and nothing more. Prefer them only where the brief itself speaks in those terms."
+                "description": "TRUE COMPASS direction the window's wall faces, read against the plan's `north` setting. Under the default `north up` the page's top is north, so a top-edge window faces N, bottom S, left W, right E; under e.g. `north right` a right-edge window faces N instead. Restricts the count to windows and glazed doors facing this way; a roof window faces none. Assert ONLY when the brief states an orientation. The five NAMES (`street`, `back`, `equator_side`, `sunrise_side`, `sunset_side`) are the same assertion written against the plan's `site` block, which resolves each to a letter — asserting one against a plan with no `site` is E_INTENT_NO_SITE, not a silent miss. NOTE: `equator_side`/`sunrise_side`/`sunset_side` are a DRAFTING HEURISTIC for an aspect, NOT a measured daylight outcome — ArchLang has no sun model, latitude or date, so `equator_side` asserts \"a window on the equator-facing facade\" and nothing more. Prefer them only where the brief itself speaks in those terms."
               }
             }
           },

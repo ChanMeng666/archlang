@@ -369,6 +369,89 @@ describe("one access policy across storeys: a shaft relays only from a reachable
     expect(noEntrance(control)).toEqual([3]);
   });
 
+  /**
+   * A cellar with a garage door of its own, beside a store only the stair from the hall above reaches
+   * (`test/lint-light-and-way-in.test.ts` has the same house), and a cupboard behind the store.
+   */
+  const cellar = (toHall: string): string => `plan "P" {
+  units mm
+  level -1 "C" height 2800 {
+    wall id=shell exterior thickness 200 { (0,0) (9000,0) (9000,5000) (0,5000) close }
+    wall id=mid partition thickness 100 { (6000,0) (6000,5000) }
+    wall id=low partition thickness 100 { (6000,4000) (9000,4000) }
+    room id=g at (0,0) size 6000x5000 uses garage
+    room id=st at (6000,0) size 3000x4000 uses storage
+    room id=cup at (6000,4000) size 3000x1000 uses storage
+    door id=garage on g.bottom at center width 2400
+    door id=d_cup on low at 1500 width 800
+    stair id=s at (7000,300) size 1000x3000 dir up
+  }
+  level 0 "G" height 2800 {
+    wall id=shell0 exterior thickness 200 { (0,0) (9000,0) (9000,5000) (0,5000) close }
+    wall id=mid0 partition thickness 100 { (6000,0) (6000,5000) }
+    room id=liv at (0,0) size 6000x5000 uses living
+    room id=h at (6000,0) size 3000x5000 uses hall
+    door id=front on liv.bottom at 1000 from start width 900 swing into liv
+    ${toHall}
+    void at (7000,300) size 1000x3000
+    stair id=s at (7000,300) size 1000x3000 dir down
+  }
+}`;
+  /** Each storey's cut-off rooms, by `describe()`, by its walks and by `lint()`. */
+  const cutOffBy = (src: string) => {
+    const s = describePlan(src);
+    expect(s.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const { levels } = resolvePlan(src);
+    const cut = lint(src).filter((d) => d.code === "W_ROOM_UNREACHABLE");
+    return {
+      access: s.levels!.flatMap((l) => l.access.rooms.filter((r) => !r.reachable).map((r) => `${l.level} ${r.id}`)),
+      walks: s.levels!.flatMap((l) =>
+        (l.circulation?.unmeasured ?? [])
+          .filter((u) => u.reason === "no_door_route")
+          .map((u) => `${l.level} ${u.roomId}`),
+      ),
+      lint: cut.map(
+        (d) =>
+          `${d.level} ${roomOf(
+            levels!.find((l) => l.level === d.level)!.ir.elements.filter((e): e is RRoom => e.kind === "room"),
+            d.span,
+          )}`,
+      ),
+    };
+  };
+
+  it("a store its storey's own door does not reach is reached down the stair, for every surface", () => {
+    const src = cellar("door id=d_h between liv and h at 4300 from start width 900 swing into liv");
+    expect(cutOffBy(src)).toEqual({ access: [], walks: [], lint: [] });
+    expect(validateIntent(src, { reachable: true }).violations).toEqual([]);
+    expect(reachableAssertion(src).pass).toBe(true);
+
+    const s = describePlan(src);
+    const low = s.levels![0]!;
+    // Counted from where the stair lands, with no width: the storey's walk starts at the garage door.
+    expect(low.access.rooms).toMatchObject([
+      { id: "g", reachable: true, depthFromEntrance: 1 },
+      { id: "st", reachable: true, depthFromEntrance: 1, bottleneckClearWidth: null },
+      { id: "cup", reachable: true, depthFromEntrance: 2, bottleneckClearWidth: null },
+    ]);
+    expect(low.access.rooms[0]!.bottleneckClearWidth).toBeGreaterThan(2000);
+    expect(low.circulation?.rooms.map((r) => r.roomId)).toEqual(["g"]);
+    expect(low.circulation?.unmeasured).toEqual([
+      { roomId: "st", reason: "by_shaft_only" },
+      { roomId: "cup", reason: "by_shaft_only" },
+    ]);
+    // The top level repeats the lowest storey.
+    expect(s.access).toEqual(low.access);
+    expect(s.circulation).toEqual(low.circulation);
+  });
+
+  it("the control: a stair from a hall nobody can enter reaches nothing, for every surface", () => {
+    const src = cellar("");
+    const cut = ["-1 st", "-1 cup", "0 h"];
+    expect(cutOffBy(src)).toEqual({ access: cut, walks: cut, lint: cut });
+    expect(validateIntent(src, { reachable: true }).violations.map((v) => v.code)).toEqual(["E_INTENT_UNREACHABLE"]);
+  });
+
   it("a building with no entrance at all keeps the one base cause — no storey is named twice", () => {
     // zones-levels: neither storey has a way in and nothing is reachable. The lowest storey
     // is what "no modeled entrance" already reports, so the storey clause stays out and the

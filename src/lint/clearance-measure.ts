@@ -38,6 +38,7 @@ import { type RVertical, verticalRect } from "../vertical.js";
 import type { LintContext } from "./context.js";
 import { approachGapMm, shortfall, WALL_COLLISION_SLACK_MM } from "./measure.js";
 import { pairReads } from "./pair-steps.js";
+import { storedBehind } from "./reach-in-closet.js";
 import { approachColumns } from "./standing-columns.js";
 import { RING_READS_PER_STEP, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
 import { maxOf, minOf } from "../many.js";
@@ -57,7 +58,7 @@ export interface ApproachBlock {
 /** What stands in a doorway's approach, or `null` when it is clear or not measured (the skip is filed then;
  *  {@link approachColumns}' own is the caller's to file). A column is named before a piece: it stays where
  *  the plan puts it, so moving the piece would leave the doorway blocked. Else the first piece whose
- *  footprint overlaps the landing. */
+ *  footprint overlaps the landing, but for the contents of a reach-in closet ({@link storedBehind}). */
 export function blockedApproach(
   d: RDoor | ROpening,
   ctx: LintContext,
@@ -76,7 +77,9 @@ export function blockedApproach(
     if (d.host && !raised) skip("unsupported-host-geometry");
     return null;
   }
-  const piece = raised ? undefined : furniture.find((f) => counts(f) && rectsOverlap(landing, rectOf(f)));
+  const piece = raised
+    ? undefined
+    : furniture.find((f) => counts(f) && rectsOverlap(landing, rectOf(f)) && !storedBehind(ctx, d, rectOf(f)));
   // The host is orthogonal (a landing exists at all only then — see `doorLandingRect`), so the
   // approach runs across the wall on one axis, measured from the face on the blocker's side.
   const horiz = d.host!.a.y === d.host!.b.y;

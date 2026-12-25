@@ -51,6 +51,7 @@ const cutIn = (air: string, ...walls: string[]): string =>
     'room id=a polygon (0,1552) (3000,1552) (3000,3000) (6000,3000) (6000,1552) (9000,1552) (9000,5448) (0,5448) label "A" uses storage',
   );
 const BALCONY = "outdoor balcony at (3000,1552) size 3000x1448";
+const DECK = "outdoor deck at (4500,1552) size 4500x1448";
 const TERRACE = 'room id=t at (3000,1552) size 3000x1448 label "Terrace"';
 const CHEEKS = run("(3000,1552) (3000,3000) (6000,3000) (6000,1552)", 200);
 
@@ -67,6 +68,26 @@ function wings(air: "room" | "outdoor", walled: boolean): string {
     air === "room" ? `room id=t ${outline} label "Terrace"` : `outdoor deck ${outline}`,
     room("a", "3500,1552", "2000x1648"),
     'room id=b polygon (0,1552) (2000,1552) (2000,4100) (7000,4100) (7000,1552) (9000,1552) (9000,5448) (0,5448) label "B" uses storage',
+  );
+}
+
+/** An L-shaped attic (card RM9.332): room B is set back behind a corner terrace, and the cross wall between the
+ *  rooms, on the terrace's own line, has a gap at y 3600–4500. */
+export function cornerTerrace(change: Partial<Record<"west" | "east" | "corner" | "far" | "b" | "air", string>> = {}) {
+  const parts = {
+    west: gable(0, 1552, 5448),
+    east: gable(9000, 3000, 5448),
+    corner: run("(4500,1552) (4500,3000) (9000,3000)", 200),
+    far: gable(4500, 4500, 5448, 200),
+    b: room("b", "4500,3000", "4500x2448"),
+    air: DECK,
+    ...change,
+  };
+  return atticOf(
+    ...[parts.west, parts.east, parts.corner, gable(4500, 3000, 3600, 200), parts.far].filter(Boolean),
+    room("a", "0,1552", "4500x3896"),
+    parts.b,
+    parts.air,
   );
 }
 
@@ -227,10 +248,99 @@ export const ALSO_CLOSED: readonly RingRow[] = [
   },
   { name: "a balcony cut into the roof, walls round it to the line", src: cutIn(BALCONY, CHEEKS), open: 0, bare: 1 },
   { name: "a terrace written as a room, walled the same way", src: cutIn(TERRACE, CHEEKS), open: 0, bare: 1 },
+  { name: "a corner terrace on the line of a gap between two rooms", src: cornerTerrace(), open: 0, bare: 1 },
+  {
+    name: "the same, the terrace written as a room",
+    src: cornerTerrace({ air: 'room id=t at (4500,1552) size 4500x1448 label "Terrace"' }),
+    open: 0,
+    bare: 1,
+  },
+  {
+    name: "the same, with a second gap in the cross wall",
+    src: cornerTerrace({ far: `${gable(4500, 4000, 4400, 200)}\n    ${gable(4500, 4800, 5448, 200)}` }),
+    open: 0,
+    bare: 1,
+  },
+  {
+    name: "the same, the wall past the gap thicker",
+    src: cornerTerrace({ far: gable(4500, 4500, 5448, 300) }),
+    open: 0,
+    bare: 1,
+  },
 ];
 
 /** Plans with a real opening, or one nobody can rule out: every warning stays. */
 export const STILL_OPEN: readonly RingRow[] = [
+  ...(
+    [
+      ["with a deck in the gap", { air: `${DECK}\n    outdoor deck at (4500,3800) size 1000x300` }],
+      [
+        "with a deck against the drawn end of the wall",
+        { air: `${DECK}\n    outdoor deck at (4500,3520) size 1000x60` },
+      ],
+      ["with the west gable missing", { west: "" }],
+      ["with the east gable missing", { east: "" }],
+      ["with the terrace's side wall missing", { corner: run("(4500,3000) (9000,3000)", 200) }],
+      ["with a gap that runs to the eaves", { far: "" }],
+      [
+        "with two rooms along one side of the gap",
+        { b: `${room("b", "4500,3000", "4500x1000")}\n    ${room("c", "4500,4000", "4500x1448")}` },
+      ],
+      [
+        "with a second terrace on a second gap",
+        {
+          far: `${gable(4500, 4000, 4400, 200)}\n    ${gable(4500, 4800, 5448, 200)}`,
+          air: `${DECK}\n    outdoor deck at (4500,4450) size 1000x300`,
+        },
+      ],
+      [
+        "with a wall along the eaves in front of the terrace, and none between the terrace and the room",
+        {
+          corner: `${run("(3000,1552) (9000,1552)", 200)}\n    ${run("(4500,3000) (9000,3000)", 200)}`,
+          east: gable(9000, 1552, 5448),
+        },
+      ],
+      ["with a second gap that runs to the eaves", { far: gable(4500, 4000, 4400, 200) }],
+      ["with the wall past the gap thicker, its drawn end over the room's edge", { far: gable(4500, 5300, 5448, 400) }],
+      [
+        "with the wall past the gap thicker, a deck beside the gap within reach of it",
+        { far: gable(4500, 4500, 5448, 400), air: `${DECK}\n    outdoor deck at (4750,3800) size 1000x300` },
+      ],
+      ["with the drawn end past the gap over the room's edge", { far: gable(4500, 5400, 5448, 200) }],
+    ] as const
+  ).map(([name, change]) => ({ name: `a corner terrace ${name}`, src: cornerTerrace(change), open: 1, bare: 1 })),
+  {
+    name: "a terrace set back from the eaves, one side wall missing, beside a gap further along that wall's line",
+    src: atticOf(
+      gable(0, 1552, 5448),
+      gable(9000, 1552, 5448),
+      gable(6500, 1552, 5448, 200),
+      run("(4500,3000) (6500,3000)", 200),
+      gable(4500, 3000, 3600, 200),
+      gable(4500, 4500, 5448, 200),
+      room("a", "0,1552", "4500x3896"),
+      room("b", "4500,3000", "2000x2448"),
+      room("c", "6500,1552", "2500x3896"),
+      "outdoor deck at (4500,1700) size 2000x1300",
+    ),
+    open: 1,
+    bare: 1,
+  },
+  {
+    name: "a terrace set back from the eaves with nothing on its east side but the gable",
+    src: atticOf(
+      gable(0, 1552, 5448),
+      gable(9000, 1552, 5448),
+      run("(9000,3000) (6500,3000)", 200),
+      gable(6500, 3000, 3600, 200),
+      gable(6500, 4500, 5448, 200),
+      room("a", "0,1552", "6500x3896"),
+      room("b", "6500,3000", "2500x2448"),
+      "outdoor deck at (6500,1700) size 2500x1300",
+    ),
+    open: 1,
+    bare: 1,
+  },
   {
     name: "a cross wall whose ends extend beyond the shared room edge",
     src: atticOf(

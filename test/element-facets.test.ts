@@ -32,6 +32,7 @@ const READER: Record<keyof KindFacets, string> = {
   opening: "src/plan-json/from-json.ts OPENING_KINDS",
   vertical: "src/vertical.ts VERTICAL_KINDS",
   styled: "src/theme.ts STYLE_KEYS",
+  barrier: "src/analyze/ground-walk.ts BARRIERS",
   label: "src/scene-build.ts elementLabelOf",
 };
 
@@ -66,6 +67,7 @@ describe("element facets (src/elements/facets.ts)", () => {
       "opening",
       "furniture",
     ]);
+    expect(kindsWith("barrier"), `src/analyze/ground-walk.ts BARRIERS: ${CHANGED}`).toEqual(["wall", "fence"]);
     expect(kindsWith("shell"), `src/furnish.ts SHELL_KINDS: ${CHANGED}`).toEqual([
       "wall",
       "room",

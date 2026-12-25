@@ -8,7 +8,7 @@
  * such rooms of the storey; the ways in are told by kind and room, those that sound the same (one kind, one room name)
  * said once with their number, the first two such groups said and the rest counted.
  */
-import { doorFacesBalcony } from "../../src/analyze.js";
+import { doorFacesBalcony } from "../../src/analyze/storey-walk.js";
 import { type RDoor, type ROutdoor, type RRoom, resolveAll } from "../../src/ir.js";
 import { parse } from "../../src/parser.js";
 import { BUILTIN_REGISTRY } from "../../src/registry.js";
