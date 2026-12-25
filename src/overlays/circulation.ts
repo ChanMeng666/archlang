@@ -11,7 +11,7 @@
  * so every backend serializes it with no changes.
  */
 
-import { buildDoorAccessGraph, DEFAULT_TOL, outdoorsOf, roomBox } from "../analyze.js";
+import { buildDoorAccessGraph, DEFAULT_TOL, storeyGroundOf, roomBox } from "../analyze.js";
 import { openRunsRead } from "../analyze/demolished-runs.js";
 import { maxOf, minOf } from "../many.js";
 import { arrivalAccess, entranceInputs } from "../analyze/arrival-ways.js";
@@ -72,14 +72,14 @@ export function circulationOverlayNodes(
   // does, it is walked from the runs that arrive, exactly as `describe().circulation` is: its
   // balcony doors are no entrance (`walkedFromShafts`, PS0.3), so `garden-house`'s upper floor
   // is drawn from its stair, and a storey with no exterior door at all is drawn rather than empty.
-  // A door onto water joins nothing (`outdoorsOf`, backlog 4.5), as in every other access graph.
+  // A door onto water joins nothing (`storeyGroundOf`, backlog 4.5), as in every other access graph.
   const { runs: openRuns, stop } = openRunsRead(ir, DEFAULT_TOL);
   // Too many demolished walls to read which rooms they leave joined: `describe().circulation` is null
   // there, so no walk is drawn, and the drawing says why.
   if (stop) return unreadNote(rooms, theme, sizes);
   const access = walkedFromShafts(
     arrivalAccess(
-      buildDoorAccessGraph(rooms, doors, DEFAULT_TOL, undefined, openings, openRuns, outdoorsOf(ir)),
+      buildDoorAccessGraph(rooms, doors, DEFAULT_TOL, undefined, openings, openRuns, storeyGroundOf(ir)),
       entranceInputs(ir, new Map(rooms.map((r) => [r.id, roomBox(r)])), false, notWayIn),
     ),
     arrivals,

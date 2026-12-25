@@ -24,7 +24,7 @@ function renderAccessGraph(facts: Facts): string {
     return `<p class="ag-note">Which rooms are reached is not shown: this storey has too many demolished walls to read.</p>`;
   }
   if (!access.hasEntrance) {
-    return `<p class="ag-note">No exterior entrance — add a <code>door</code> on an exterior wall to model reachability.</p>`;
+    return `<p class="ag-note">No way in from outside — add a <code>door</code> on an exterior wall the street reaches to model reachability.</p>`;
   }
   const labelOf = new Map((facts.rooms ?? []).map((r) => [r.id, r.label ?? r.id]));
   const card = (r: AccessRoomNode) => {

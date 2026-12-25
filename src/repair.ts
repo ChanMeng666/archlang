@@ -82,7 +82,7 @@ import {
   backCandidateEdges,
   backEdgeForRotate,
   buildDoorAccessGraph,
-  outdoorsOf,
+  storeyGroundOf,
   type AnalyzeOptions,
   DEFAULT_TOL,
   FIXTURE_WALL_TOL_MM,
@@ -2543,7 +2543,7 @@ function repairStorey(
   // Walked from the ways a person arrives by, as `describe().circulation` is (U.1).
   const openRuns = openRunsOf(ir, DEFAULT_TOL);
   const access = arrivalAccess(
-    buildDoorAccessGraph(roomEls, doors, DEFAULT_TOL, undefined, openingEls, openRuns, outdoorsOf(ir)),
+    buildDoorAccessGraph(roomEls, doors, DEFAULT_TOL, undefined, openingEls, openRuns, storeyGroundOf(ir)),
     entranceInputs(ir, new Map(roomEls.map((r) => [r.id, roomBox(r)])), false, notWayIn),
   );
   // Furniture NOT under repair's control (against-wall / scripted / expression-placed)

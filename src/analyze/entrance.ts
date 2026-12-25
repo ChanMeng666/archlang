@@ -58,6 +58,8 @@ import {
   type AccessRoomNode,
   buildDoorAccessGraph,
   EXTERIOR_NODE,
+  storeyGroundOf,
+  isOutsideNode,
   type MainEntranceFact,
   pointInRoomBox,
   type RoomBox,
@@ -186,7 +188,7 @@ export function storeyHasEntranceCandidate(
     undefined,
     [...inp.openings],
     openRunsOf(ir, tolMm),
-    inp.outdoors,
+    storeyGroundOf(ir),
   );
   return entranceCandidates(graph, inp).length > 0;
 }
@@ -242,7 +244,7 @@ export function depthFromDoor(graph: AccessGraph, door: string): ReadonlyMap<str
     s: MIN_PLUS,
     weight: () => 1,
     sources: [[room, 1]],
-    admit: (n: string) => n !== EXTERIOR_NODE,
+    admit: (n: string) => !isOutsideNode(n),
     rank: () => 0,
   }).value;
 }

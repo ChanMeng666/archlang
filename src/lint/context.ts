@@ -13,7 +13,7 @@ import { type D4, D4_IDENTITY, fromSpelling } from "../algebra/d4.js";
 import type { PlanNode, Point, Statement } from "../ast.js";
 import type { AccessConnector, AccessGraph, MainEntranceFact, RoomBox } from "../analyze.js";
 import { openRunsRead } from "../analyze/demolished-runs.js";
-import { buildDoorAccessGraph, outdoorsOf, roomBox, roomUses } from "../analyze.js";
+import { buildDoorAccessGraph, storeyGroundOf, roomBox, roomUses } from "../analyze.js";
 import type { PlanBox, RoofLayers, StripCover } from "../analyze/carried-roof.js";
 import type { StairArrival, StairRoofRead } from "../analyze/stair-headroom.js";
 import { arrivalWays, entranceInputs, mainEntranceOf, walkAccessGraph } from "../analyze/entrance.js";
@@ -449,7 +449,7 @@ export function buildLintContext(
   const roomRects = new Map<string, RoomBox>(rooms.map((r) => [r.id, roomBox(r)]));
   const { runs: openRuns, stop: openRunsStop } = openRunsRead(ir, rules.tolMm);
   const access = (): AccessGraph =>
-    (accessMemo ??= buildDoorAccessGraph(rooms, doors, rules.tolMm, undefined, openings, openRuns, outdoorsOf(ir)));
+    (accessMemo ??= buildDoorAccessGraph(rooms, doors, rules.tolMm, undefined, openings, openRuns, storeyGroundOf(ir)));
   const mainOf = (): MainEntranceFact | null => {
     if (waysMemo === null) {
       const inp = entranceInputs(ir, roomRects, building.enteredFromBelow === true, building.roofDoors);

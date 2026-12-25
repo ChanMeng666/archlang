@@ -73,7 +73,7 @@ import {
   buildDoorAccessGraph,
   buildingGround,
   storeyWalkEdges,
-  outdoorsOf,
+  storeyGroundOf,
   DEFAULT_TOL,
   type AnalyzeOptions,
   type RoomBox,
@@ -869,7 +869,15 @@ function summarizeStorey(
   const openRuns = openRunsRead(ir, tol);
   // Noted here alone: `reroll()` charges each proof this before its `lint()`, which reads the same runs.
   noteAnalysisSteps(openRuns.spent);
-  const doorGraph = buildDoorAccessGraph(roomEls, doorEls, tol, undefined, openingEls, openRuns.runs, outdoorsOf(ir));
+  const doorGraph = buildDoorAccessGraph(
+    roomEls,
+    doorEls,
+    tol,
+    undefined,
+    openingEls,
+    openRuns.runs,
+    storeyGroundOf(ir),
+  );
   const arrivalGraph = arrivalAccess(doorGraph, inputs);
   // `access` walks across a roof deck it does not start from, so there the deck's doors stay (RM9.532): it
   // drops the balcony doors the walk drops, and no other.
