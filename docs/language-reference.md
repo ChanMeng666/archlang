@@ -5656,7 +5656,9 @@ What a converter has to know, in the order it comes up:
   the `.arch` clause. `x`/`y` stay its end, so ignoring `arc` leaves the chord. The script shows how to
   find the centre and flatten it.
 - **Derived walls.** Under `walls from rooms` the document holds the statement, `walls_from_rooms`,
-  and not the walls. Read them from `describe --json`'s `derived_walls`.
+  and not the walls. `describe --json`'s `derived_walls` lists them by name, with the two rooms of
+  each partition, but gives no coordinates: work those out from the rooms, as
+  [below](#find-the-walls-openings-and-corners).
 
 The example writes **GeoJSON** ([RFC 7946](https://www.rfc-editor.org/rfc/rfc7946)) because it is a
 real format with a short specification and wide support in GIS and web-map tools, and it is itself
@@ -5668,6 +5670,75 @@ Its limits are stated rather than hidden. Coordinates are local metres, because 
 on Earth, and RFC 7946 §4 allows that only by agreement between the parties: a tool that assumes
 longitude and latitude will read them as degrees. A wall is its centreline, not its band, because
 the joined wall outline is not in the document. An opening is its centre.
+
+#### Find the walls, openings and corners
+
+A 3D or CAD script also needs each wall's line, the wall an opening is in, and how walls meet. In
+JavaScript, `resolvePlan()` and `doorLeaves()` give them ready made
+([ADR 0031](adr/0031-core-exports-for-downstream-consumers.md)). Otherwise work them out from two
+files. The rules below are for straight walls.
+
+```sh
+archlang compile plan.arch -f json -o plan.json
+archlang describe plan.arch --facts depends --json > facts.json
+```
+
+With `level` blocks there is one `plan.L<n>.json` per storey, and `facts.json` has each storey in
+`levels[]` (the keys at its top are the lowest storey's).
+
+| To find | Read |
+|---|---|
+| Metres, Z up | X = `x` / 1000, Y = -`y` / 1000, Z = (`heights.elevation` + height above that floor) / 1000 |
+| Heights | `heights` in `facts.json`, with every wall's height in `heights.walls[]`. It is there once the plan writes any height, even only a `slab`, so a number in it can be a default |
+| The wall an opening is in | `hostWallId` of the opening's `id` in [`depends.elements[]`](analysis.md#dependencies--what-each-element-derives-from): an `id` in `walls[]` or a derived wall's name. `openings[].wall` is only a category. On a very large plan a row can lack it and say `omitted: "budget"` |
+| The hole | half of `width` each way from `x`, `y`, along that wall |
+| A hinged door's leaf (no `door_kind`) | walk along the wall: `hinge: "left"` is the side of the hole you reach first, `right` the second. `swing: "in"` opens to your right as the page shows it, `out` to your left |
+| Other doors' leaves | `door_kind: "double"`: two leaves, each half of `width`, one hung on each side. Any other `door_kind` has no swinging leaf |
+| A wall coming down | `status: "demolish"`: leave it out of the finished building |
+
+Seen from above, a clockwise outline is still clockwise in metres: only the sign of the area formula
+changes. A `floor_polygon` can run either way, so check each one before you make a face from it.
+
+**Which way a wall runs.** One in `walls[]` runs through its `points`, and a `closed` one then goes
+back to the first. A derived `exterior` wall runs with its rooms on the right, as the page shows it.
+A partition runs from its end with the smaller `y`, then the smaller `x`.
+
+**Derived walls** (`walls_from_rooms`). Do this once for the plan, without the rooms whose id has a
+dot (`west.bed`: a placed component's) and without those in `except`. With `status: "demolish"` on
+the statement, all of its walls are coming down and `derived_walls` is absent.
+
+1. Cut each room's `floor_polygon` edges wherever another of these rooms has a corner on them. A
+   piece one room has is `exterior`; a piece two rooms share is their partition. The thickness is
+   the statement's, or the pair's own in `between[]`.
+2. Drop the pieces round a hole that a `void` fills (`voids` in `facts.json`): it has no wall.
+3. Drop the stretches in `derived_walls[].dropped`: the wall named in `by` stands there instead.
+4. Join the pieces that touch in one line and have the same name. Names are in `derived_walls[]`,
+   in the rows with `from: "rooms"`: match a partition by the two rooms in `between`, in either
+   order. When a name also comes with `#2` or `~2`, the wall of an opening is the one its `x`, `y`
+   lies on.
+
+**In a placed component**, the statement and its rooms are in `components[]`, one entry of
+`instances[]` per placing. Do step 1 there and turn each piece the way it runs. Then move it, in
+this order: `mirror` (`x`: x → -x, `y`: y → -y), `rotate` (90: (x, y) → (-y, x), and again for 180
+and 270), `at`. An absent key means none. Steps 2 to 4 come after the move: `walls[]`, `voids`,
+`dropped` and `openings` are in plan coordinates already, and an opening's `mirror: true` is already
+in its `hinge` and `swing`. Names there start with the instance, once: `west.living|bed`. A
+component that derives walls inside another placed component is refused
+([`E_JSON_DERIVED_IN_INSTANCE`](error-codes.md#e_json_derived_in_instance)).
+
+**`open between`** is in `walls_from_rooms.open[]`, not in `openings`. Take the edge the two rooms
+share and cut each end back by half the thickness of the thickest wall that meets it there at a right
+angle, one coming down included: that is the hole. With a `width`, the hole is that wide, in the
+middle of it. `openings[]` in `facts.json` has its width, under an id like `living|kitchen:open`.
+
+**How walls meet** has no field. At each wall end or corner, count the directions in which wall
+leaves the point: one is a free end, two a corner (in one line, an end-to-end joint), three with two
+in one line a T, four a crossing. A wall that stops on or inside another's face counts as reaching
+its centreline. An edge that is open all the way is not a wall here.
+
+**Ids to keep.** Store only ids the plan writes with `id=`. An automatic one is a count: add a door
+and `door_2` can become `door_3`. `compile -f json --json` lists them in `dropped`, as `auto id`. A
+derived wall's name is as steady as its rooms' ids, and its `#2` or `~2` can change.
 
 ### Diagnostics
 
