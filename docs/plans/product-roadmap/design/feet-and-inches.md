@@ -296,7 +296,10 @@ halves and quotients stay open.
 
 ## 10. The notation, built ahead of the setting (RM9.8b, first part)
 
-Measured on `main` `8fc0d42c` (2026-12-25). `units imperial` is still refused and no output of any
+Measured on `main` `8fc0d42c` (2026-12-25). This part was built ahead of the card by the
+coordinator's dispatch of 2026-12-25; RM9.8b itself stays `parked`, and its trigger and dependencies
+are unchanged. The owner has seen the conversion step's cost and lifted the cost stop line the same
+day, so that step may be dispatched. `units imperial` is still refused and no output of any
 plan moves. What is built is the part of §4 that needs no syntax:
 
 - `src/feet-inches.ts`, with no caller in the compiler: `fmtFeetInches` and `readFeetInches` (the

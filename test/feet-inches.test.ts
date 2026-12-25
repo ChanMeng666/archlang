@@ -154,6 +154,11 @@ suite("fmtFeetInches: the printed form", () => {
     expect(Object.is(roundSixteenths(-0), 0)).toBe(true);
     expect(roundSixteenths(2.5)).toBe(3);
     expect(roundSixteenths(-2.5)).toBe(-3);
+    const r = rng(19);
+    for (let i = 0; i < 20_000; i++) {
+      const v = (r() - 0.5) * 2 * RANGE * (r() < 0.5 ? 1 : 0.0001);
+      expect(countOf(fmtFeetInches(v))).toBe(BigInt(roundSixteenths(v)));
+    }
     expect(roundSixteenths(2 ** 60)).toBe(2 ** 60);
   });
 });
@@ -261,6 +266,10 @@ suite("readFeetInches: the notation read back", () => {
     expect(readFeetInches(`${"1".repeat(200_000)}'-6"`)).toBeNull();
     expect(readFeetInches(`12'${" ".repeat(200_000)}6"`)).toBeNull();
     expect(readFeetInches(`${"1/".repeat(100_000)}2"`)).toBeNull();
+    // A long run of digits with no closing mark, after feet and alone.
+    expect(readFeetInches(`12'-${"1".repeat(200_000)}`)).toBeNull();
+    expect(readFeetInches("1".repeat(200_000))).toBeNull();
+    expect(readFeetInches(`${"1".repeat(100_000)} ${"1".repeat(100_000)}/2`)).toBeNull();
     expect(readArchScale(`${"=".repeat(200_000)}`)).toBeNull();
     expect(readArchScale(`${"1 ".repeat(100_000)}= 1'`)).toBeNull();
   });
@@ -392,6 +401,9 @@ suite("the source literal", () => {
     expect(imperialToSixteenths("", "6")).toEqual({ sixteenths: 96, exact: true });
     expect(imperialToSixteenths("12", "6")).toEqual({ sixteenths: 2400, exact: true });
     expect(imperialToSixteenths("1.5", "")).toEqual({ sixteenths: 288, exact: true });
+    // The parts are padded to the same number of places: without it 1.5 ft and 6 in would be 298.
+    expect(imperialToSixteenths("1.5", "6")).toEqual({ sixteenths: 384, exact: true });
+    expect(imperialToSixteenths("6", "1.5")).toEqual({ sixteenths: 1176, exact: true });
     expect(imperialToSixteenths("", "0.5")).toEqual({ sixteenths: 8, exact: true });
     expect(imperialToSixteenths("", ".0625")).toEqual({ sixteenths: 1, exact: true });
     expect(imperialToSixteenths("", "6.50")).toEqual({ sixteenths: 104, exact: true });
@@ -462,13 +474,20 @@ suite("the source literal", () => {
     expect(fmtImperialLiteral(31)).toBe("1.9375in");
   });
 
+  it("says a count past 2^53 is not exact, with or without decimals", () => {
+    expect(imperialToSixteenths("46912496118442", "").exact).toBe(true); // the last whole foot under 2^53
+    expect(imperialToSixteenths("46912496118443", "").exact).toBe(false);
+    expect(imperialToSixteenths("46912496118443", "0.5").exact).toBe(false);
+    expect(imperialToSixteenths("9".repeat(400), "")).toEqual({ sixteenths: Number.POSITIVE_INFINITY, exact: false });
+  });
+
   it("writes nothing for a count a literal cannot state", () => {
     for (const n of [-1, 0.5, 2400.25, 2 ** 53, Number.NaN, Number.POSITIVE_INFINITY])
       expect(fmtImperialLiteral(n), String(n)).toBeNull();
     expect(fmtImperialLiteral(-0)).toBe("0");
   });
 
-  it("writes a literal the lexer reads as one number, the millimetres today's rule gives", () => {
+  it("writes a literal the lexer reads as one number with today's millimetres: eight named counts and 2,000 sampled to 200,000", () => {
     const r = rng(18);
     const counts = [
       1,

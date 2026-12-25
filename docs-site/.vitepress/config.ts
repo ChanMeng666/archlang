@@ -510,7 +510,7 @@ const PAGE_META = [
   [
     "/adr/0037-feet-and-inches-as-a-plan-unit",
     "ADR 37 — feet and inches as a plan unit",
-    "An imperial plan will count sixteenths of an inch, so sums are exact; millimetres cross only at named seams. The notation is built; the setting is not accepted yet.",
+    "An imperial plan will count sixteenths of an inch, so sums are exact; millimetres cross only at named seams. The notation is built; the setting is not built yet.",
   ],
 ] as const;
 

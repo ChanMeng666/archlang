@@ -15,8 +15,10 @@
  * rounded once to a whole square foot the same way ({@link squareFeet}), and a total is the sum of
  * the unrounded areas rounded once ({@link squareFeetTotal}), never a sum of rounded figures.
  *
- * Only `+ − × ÷ %` and `Math.round`, which ECMA-262 specifies exactly (ADR 0022 § 2), so every engine
- * agrees on every byte.
+ * The arithmetic is `+ − × ÷ %` and `Math.round` on doubles, which ECMA-262 specifies exactly
+ * (ADR 0022 § 2); the rest is string work (digit strings, two anchored regular expressions,
+ * `Number` and `parseFloat` on digit runs), which the standard also fixes. No transcendental
+ * function and nothing of the host's, so every engine agrees on every byte.
  */
 
 import { plainDigits } from "./num-format.js";
@@ -90,7 +92,8 @@ function inchesText(n: number, afterFeet = false): string {
     num /= 2;
     den /= 2;
   }
-  return whole === 0 && !afterFeet ? `${num}/${den}"` : `${plainDigits(whole)} ${num}/${den}"`;
+  const fraction = `${plainDigits(num)}/${plainDigits(den)}"`;
+  return whole === 0 && !afterFeet ? fraction : `${plainDigits(whole)} ${fraction}`;
 }
 
 /**
@@ -103,7 +106,9 @@ function inchesText(n: number, afterFeet = false): string {
  * - nothing: `0"`.
  *
  * A negative length carries one leading `-` for the whole figure (`-12'-6"` is minus twelve feet
- * six). {@link readFeetInches} reads every string this prints back to the same count.
+ * six). {@link readFeetInches} reads every string this prints back to the same count, for a count
+ * within 2⁵³; the modelling range is about 2.1 × 10⁷ sixteenths. Past 2⁵³ the figure is still
+ * printed, from a double that is already a whole number, and the reader returns `null` for it.
  */
 export function fmtFeetInches(sixteenths: number): string {
   const n = roundSixteenths(sixteenths);
@@ -149,8 +154,14 @@ function readInches(text: string): FeetInchesReading | null {
  * Read, as the whole text (surrounding spaces allowed): what {@link fmtFeetInches} prints, and the
  * same figure written a little differently: feet alone (`12'`); the feet and inches joined by a
  * hyphen, one space or nothing (`12'-6"`, `12' 6"`, `12'6"`); a zero-foot lead (`0'-6"`); a fraction
- * not reduced (`6 2/4"`) or with no zero before it after feet (`12'-1/2"`); and inches past a foot
- * when no feet are written (`18"`).
+ * not reduced (`6 2/4"`) or with no zero before it after feet (`12'-1/2"`); leading zeros
+ * (`007'-06"`); inches past a foot when no feet are written (`18"`); and one leading `-`, with no
+ * space after it, for a negative length.
+ *
+ * **A sign is the caller's to judge.** A text with a leading `-` comes back with a negative count,
+ * `-0"` as 0. A check of a dimension's text against its measured span, which is never negative,
+ * should treat a negative reading as "no claim to check", as it treats `null`, and not as a
+ * mismatch: this function reads the figure and does not know what it is compared with.
  *
  * Not read, because it is not a well-formed figure or not one this notation can state exactly:
  * inches of 12 or more after feet (`12'-15"`), a fraction that is not proper or not over 2, 4, 8 or
@@ -256,7 +267,8 @@ export interface SixteenthsOfLiteral {
  * a float multiply, so `exact` is decided on the written digits: `12ft` is 2304, `0.5in` is 8,
  * `1.5ft` is 288, and `0.03in` is 0 and not exact. An inexact literal comes back as the nearest
  * whole sixteenth, a half going up, for a caller that offers it as a correction. Linear in the
- * digits written. A count beyond the doubles comes back `Infinity`.
+ * digits written. `exact` is `false` for a count past 2⁵³, which a double may not hold (the
+ * modelling range is far below it); a count beyond the doubles comes back `Infinity`.
  */
 export function imperialToSixteenths(feet: string, inches: string): SixteenthsOfLiteral {
   const split = (s: string): [string, string] => {
@@ -270,14 +282,18 @@ export function imperialToSixteenths(feet: string, inches: string): SixteenthsOf
   const inScaled = `${ii}${iff.padEnd(places, "0")}` || "0";
   // sixteenths × 10^places = (12·ft + in) × 16.
   const scaled = mulDigits(addDigits(mulDigits(ftScaled, 12), inScaled), SIXTEENTHS_PER_INCH);
-  if (places === 0) return { sixteenths: parseFloat(scaled), exact: true };
+  if (places === 0) {
+    const n = parseFloat(scaled);
+    return { sixteenths: n, exact: Number.isSafeInteger(n) };
+  }
   const padded = scaled.padStart(places + 1, "0");
   const cut = padded.length - places;
   let exact = true;
   for (let i = cut; i < padded.length && exact; i++) exact = padded.charCodeAt(i) === 48;
   let whole = padded.slice(0, cut);
   if (padded.charCodeAt(cut) >= 53) whole = addDigits(whole, "1");
-  return { sixteenths: parseFloat(whole), exact };
+  const n = parseFloat(whole);
+  return { sixteenths: n, exact: exact && Number.isSafeInteger(n) };
 }
 
 /**
@@ -293,6 +309,6 @@ export function fmtImperialLiteral(sixteenths: number): string | null {
   const rem = sixteenths % SIXTEENTHS_PER_FOOT;
   const feet = (sixteenths - rem) / SIXTEENTHS_PER_FOOT;
   // rem / 16 is under 12 with at most four decimals: an exact double that prints in full.
-  const inches = rem === 0 ? "" : `${rem / SIXTEENTHS_PER_INCH}in`;
-  return feet === 0 ? inches : `${feet}ft${inches}`;
+  const inches = rem === 0 ? "" : `${plainDigits(rem / SIXTEENTHS_PER_INCH)}in`;
+  return feet === 0 ? inches : `${plainDigits(feet)}ft${inches}`;
 }
