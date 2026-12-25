@@ -401,12 +401,18 @@ describe("the assumed flat roof stays as it was (RM9.547)", () => {
   const toldOf = (source: string) =>
     buildMesh(sceneOf(source)).assumptions.flatMap((a) => (a.rule === "roof-over-no-room" ? [a.value] : []));
 
-  it("where the plan writes a roof, on any storey", () => {
+  it("no longer where the plan writes a roof over a part of it: a canopy leaves the garden as open (RM9.574)", () => {
+    // Until card RM9.574 a roof written on any storey kept the outline whole: this plan had the slab over its garden
+    // at 2950 and no row. The slab is for what has a room and no written roof, so it reads as with no canopy.
     const canopy = "roof polygon (1000,-1500) (3000,-1500) (3000,-150) (1000,-150) ridge x pitch 20";
     const { hit, said } = roofOf(plan(living, shell(), garden(), lawn, canopy));
-    expect(hit(4000, 8000)).toBeCloseTo(2950, 6);
-    expect(said).toEqual([]);
-    expect(toldOf(plan(living, shell(), garden("thickness 200"), canopy))).toEqual([]);
+    expect(hit(4000, 2500)).toBeCloseTo(2950, 6);
+    expect(hit(4000, 8000)).toBeUndefined();
+    expect(said).toMatchObject([{ rule: RULE, id: "L1", value: { area_mm2: 7800 * 5750, walls: ["garden"] } }]);
+    // A yard that nothing says is one keeps the slab and is told, as below.
+    expect(toldOf(plan(living, shell(), garden("thickness 200"), canopy))).toEqual([
+      { areas: 1, area_mm2: 7800 * 5750 },
+    ]);
   });
 
   it("over a yard that nothing says is one, and the ledger tells", () => {

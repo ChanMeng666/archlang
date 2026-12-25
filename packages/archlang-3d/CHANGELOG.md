@@ -13,6 +13,20 @@
 
 ### Changed
 
+- Beside a roof written over a part of the building, the flat roof the preview assumes is laid over what has a room
+  and no written roof over it (card RM9.574). A plan that writes no roof, or one over all of its top storey, builds
+  what it built, but for the third case below.
+  - Where pitched roofs cover less than half of the top storey, a band of flat roof no longer runs on along the walls
+    under them, through the slopes. A wall that keeps the storey's height keeps the band as far as the written roof
+    stays under the flat roof's top: under a canopy against it, and along the lowest part of the eaves.
+  - A walled garden, a courtyard or a roof terrace no longer gets the flat roof where the plan writes a roof
+    elsewhere: a canopy, a porch, a roof on a storey below, or the house's own roof where the garden is larger than
+    the house. `roof-open-to-sky` says what is open, as in a plan that writes no roof.
+  - A closed ring of walls inside the house no longer gets a second slab inside the first, with or without a roof
+    written.
+  - `assumptions` has a `roof-default-rooms` row where pitched roofs cover half of the storey or more and some rooms
+    still get the flat roof: `laid` and `under_roof` list the rooms.
+  The floor slab under a walled garden stays: an `outdoor` surface lies on it.
 - The Scene3D JSON Schema (`archlang3d schema scene3d`) names itself `https://archlang.uk/schemas/scene3d/v0.schema.json`
   in place of a placeholder on `example.invalid` (card RM0.10). `v0` marks a draft and is
   not the scene's own `version` field, which stays 1; a `$comment` in the schema says so. Nothing is served at that

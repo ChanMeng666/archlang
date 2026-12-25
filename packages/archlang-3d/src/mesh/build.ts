@@ -93,8 +93,8 @@
  *   flat slab on its ring, at the height of what carries it (`flat-roof.ts`, card RM9.417): the wall a
  *   `roof overhang` follows; for a `roof polygon` the storey height over a column or a wall without a
  *   `height` of its own, else the height the greatest length of wall under it has. Where the top
- *   storey needs a default slab, it covers the footprint clear of planes and walls keeping storey
- *   height, at the storey height, or on the tallest wall that is no chimney where all are lower. A
+ *   storey needs a default slab, it covers what has a room and no written roof over it (`flatRoofPlan`),
+ *   at the storey height, or on the tallest wall that is no chimney where all are lower. A
  *   taller wall goes through either (`wall-through-roof`), the slab stopping at its faces, and a closed
  *   chimney opens it as in a sloped roof;
  * - outdoor surface (card RM8.3): a thin slab [e - 50 mm, e], its top the floor level, lifted a step
@@ -125,7 +125,7 @@ import {
 } from "../materials.js";
 import { GROUND_Z_RULES } from "../scene3d/ground.js";
 import { FLOOR_LIFT_UM, FLOOR_OVERLAP_MIN_UM2, overlapArea, overlapTest } from "../scene3d/overlap.js";
-import type { Assumption, Level, Polygon, Pt, Roof, Scene3D, Stair, Um } from "../scene3d/types.js";
+import type { Assumption, Level, Polygon, Pt, Roof, RoofPlane, Scene3D, Stair, Um } from "../scene3d/types.js";
 import {
   cutSector,
   degenerateHoles,
@@ -137,8 +137,16 @@ import {
   where as ringWhere,
 } from "./extrude.js";
 import { capsOf } from "./caps.js";
-import { openAir } from "./open-air.js";
-import { besidePlanes, type BesideRoof, besideRoof, defaultRoofPieces, layBeside } from "./roof-beside.js";
+import { openAir, outerRings } from "./open-air.js";
+import {
+  besidePlanes,
+  carriedUp,
+  type BesideRoof,
+  besideRoof,
+  defaultRoofPieces,
+  layBeside,
+  pastSlab,
+} from "./roof-beside.js";
 import { BoxIndex } from "./plan-index.js";
 import { SlabCuts } from "./slab-cuts.js";
 import {
@@ -436,23 +444,25 @@ interface FlatRoofPlan {
   beside?: BesideRoof;
 }
 
-/** A room screened from a carry can need its own slab regardless of the
- * half-footprint test. Keep both decisions for the cut around that slab.
- * `written`: the plan writes a roof, on whatever storey. Its outline stays whole (card RM9.547). */
-function flatRoofPlan(
-  lv: Level,
-  roofs: readonly Overhead[],
-  ledger: Assumption[],
-  written: boolean,
-): FlatRoofPlan | undefined {
+/**
+ * What of the top storey gets the assumed flat slab: what has a room and no written roof over it (card RM9.574).
+ *
+ * - No roof over the storey: its outline, less what `open-air.ts` finds open to the sky, whether a lower storey
+ *   writes a roof or none does.
+ * - Planes of its own over less than half of that same outline, a walled garden not counted: the outline outside the
+ *   planes.
+ * - Planes over half of it or more: room by room (`besidePlanes`), with the walls along the rooms laid over.
+ *
+ * Under a roof carried up from below the outline stays whole, as it was. A room screened from a carry can need its
+ * own slab regardless of the half-footprint test. Keep both decisions for the cut around that slab.
+ */
+function flatRoofPlan(lv: Level, roofs: readonly Overhead[], ledger: Assumption[]): FlatRoofPlan | undefined {
   const { floors } = lv;
-  const footprint = lv.footprint.map((outer): Polygon => ({ outer }));
-  if (roofs.length === 0)
-    return { gaps: [], coverFootprint: true, ...(written ? { footprint } : outlineUnderRoof(lv, ledger)) };
+  if (roofs.length === 0) return { gaps: [], coverFootprint: true, ...outlineUnderRoof(lv, ledger) };
   if (!roofs.some((r) => r.planes)) return undefined;
   if (roofs.some((r) => r.polygon)) {
     const beside = besideRoof(lv, roofs);
-    return beside && { gaps: beside.gaps, coverFootprint: false, footprint, beside };
+    return beside && { gaps: beside.gaps, coverFootprint: false, footprint: outlineOf(lv), beside };
   }
   // A lower outline can screen an entire room even when the rest of the storey
   // clears the half-footprint test. Only roofs still over that room count.
@@ -465,6 +475,11 @@ function flatRoofPlan(
       if (!cover.length || !coveredBy(polygon.outer, cover)) gaps.push(polygon);
     }
   }
+  // What is open to the sky is no part of the house: a roof over all the rooms covers it all, however large the
+  // garden. Its rows are said only where the slab is then laid on that outline.
+  const open: Assumption[] = [];
+  const under = roofs.some(carriedUp) ? { footprint: outlineOf(lv) } : outlineUnderRoof(lv, open);
+  const { footprint } = under;
   const rings = roofs.map((r) => r.ring);
   const whole = planArea(footprint);
   const share = coversShare(footprint, rings, whole * ROOF_COVERS);
@@ -479,10 +494,11 @@ function flatRoofPlan(
       rule: "roof-cover-unresolved",
     });
   const coverFootprint = share.covers === false;
+  if (coverFootprint) pushAll(ledger, open);
   // Half the storey is no word on the rooms of the other half (card RM9.471).
   const beside = coverFootprint ? undefined : besidePlanes(lv, roofs, gaps, ROOF_COVERS, ledger);
   if (beside) return { gaps: beside.gaps, coverFootprint, footprint, beside };
-  return coverFootprint || gaps.length ? { gaps, coverFootprint, footprint } : undefined;
+  return coverFootprint || gaps.length ? { gaps, coverFootprint, ...under } : undefined;
 }
 
 /** The storey's outline without its courtyards, gardens and the walls out there (`open-air.ts`), said in the ledger. */
@@ -513,9 +529,17 @@ function outlineUnderRoof(lv: Level, ledger: Assumption[]): Pick<FlatRoofPlan, "
     );
   if (open?.unmarked.length)
     row("over_no_room", { areas: open.unmarked.length, area_mm2: mm2(planArea(open.unmarked)) }, "roof-over-no-room");
-  return open?.roofed
-    ? { footprint: open.roofed, out: open.out }
-    : { footprint: lv.footprint.map((outer) => ({ outer })) };
+  return open?.roofed ? { footprint: open.roofed, out: open.out } : { footprint: outlineOf(lv) };
+}
+
+/**
+ * The storey's outline for the assumed slab. A closed ring of walls inside the house has a ring of its own in
+ * `Level.footprint`, which lies in the house's: laid too, it would be a second slab in the first (card RM9.574).
+ * Past the allowance, which takes some thousands of rings, the rings stay as they are.
+ */
+function outlineOf(lv: Level): Polygon[] {
+  const rings = lv.footprint.length > 1 ? (outerRings(lv.footprint, new SlabCuts()) ?? lv.footprint) : lv.footprint;
+  return rings.map((outer) => ({ outer }));
 }
 
 /**
@@ -569,18 +593,35 @@ export const OUTLINED_ROOF = "uncovered rooms above a lower outline and exposed 
 export const PARTIAL_ROOF = "wall footprint outside declared planes plus walls keeping storey height";
 
 /** Cut the slab once around the union of the planes, leaving the full-height wall
- * bands in place. Subtract from the planes first: adding caps back afterwards
+ * bands in place under what of a plane stays below the slab's top (`z`: its underside), a canopy's or the eaves of a
+ * roof. Where a plane of the storey's own roof comes up through that top no band is left: it would stand in the
+ * slope (`pastSlab`, card RM9.574).
+ * Subtract from the planes first: adding caps back afterwards
  * would leave seams, and change even a whole slab under a porch roof. */
-function clearOfPlanes(p: Polygon, planes: Polygon[], standing: Polygon[]): Polygon[] | null {
+function clearOfPlanes(
+  p: Polygon,
+  planes: ReadonlyArray<{ plane: RoofPlane; own: boolean }>,
+  standing: Polygon[],
+  z: number,
+  cuts: SlabCuts,
+): Polygon[] | null {
   const remove: Polygon[] = [];
-  for (const plane of planes) {
+  for (const { plane: x, own } of planes) {
+    const plane = { outer: x.ring };
     if (!(overlapArea(p, plane) > 0)) continue;
     const walls = standing.filter((w) => overlapArea(plane, w) > 0);
-    if (!walls.length) remove.push(plane);
-    else {
-      const split = cutUnder(plane, walls, "roof");
-      if (!split) return null;
-      pushAll(remove, split.clear);
+    if (!walls.length) {
+      remove.push(plane);
+      continue;
+    }
+    // A roof carried up from below acts on the rooms it is over alone: under it the bands stay as they were.
+    const split = own ? pastSlab(x, z, ROOF_MM * MM, cuts) : { past: [], beneath: [plane] };
+    if (!split) return null;
+    pushAll(remove, split.past);
+    for (const low of split.beneath) {
+      const under = cutUnder(low, walls, "roof");
+      if (!under) return null;
+      pushAll(remove, under.clear);
     }
   }
   if (!remove.length) return [p];
@@ -601,7 +642,7 @@ function defaultRoof(
   z: number,
 ): Polygon[] {
   if (beside) return layBeside(lv, roofs, beside, following, ledger, ROOF_MM * MM, z, widths.curveTolMm);
-  const planes = roofs.flatMap((r) => (r.planes ?? []).map(({ ring }) => ({ outer: ring })));
+  const planes = roofs.flatMap((r) => (r.planes ?? []).map((plane) => ({ plane, own: !carriedUp(r) })));
   const standing = planes.length
     ? lv.walls.flatMap((w) => (!w.heightAuthored && !following.has(w.id) ? w.footprint : []))
     : [];
@@ -631,7 +672,7 @@ function defaultRoof(
       ]
     : [];
   for (const p of footprint) {
-    const clear = clearOfPlanes(p, planes, standing);
+    const clear = clearOfPlanes(p, planes, standing, z, widths);
     if (!laid.length && clear?.[0] === p) pushAll(pieces, out ? checked(p) : [p]);
     else {
       partial = true;
@@ -4162,14 +4203,7 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   const pitched = scene.levels.some((l) => l.roofs.some((r) => r.planes));
   const last = scene.levels[scene.levels.length - 1];
   const besideRows: Assumption[] = [];
-  const flatRoof =
-    last &&
-    flatRoofPlan(
-      last,
-      roofsOver(last, scene.levels),
-      besideRows,
-      scene.levels.some((l) => l.roofs.length > 0),
-    );
+  const flatRoof = last && flatRoofPlan(last, roofsOver(last, scene.levels), besideRows);
   const flat = scene.levels.some((l) => l.roofs.some((r) => !r.planes)) || flatRoof !== undefined;
   const ledger: Assumption[] = [
     ...(doors === "closed" ? rows : rows.map((a) => (a.rule === "door-pose-closed" ? asked : a))),

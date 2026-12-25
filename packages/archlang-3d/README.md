@@ -142,7 +142,7 @@ so a gable is drawn without its triangle, and an inner wall that goes up to the 
 height is the storey's own floor nothing that ends at the roof is drawn, and the sheet names the storey. A
 wall whose `height` the plan writes keeps that height, and so does one with half or less of its plan under
 the roof. The sheet assumes a flat roof over the top storey's wall footprint when there is no roof over it.
-In a plan that writes no roof at all, that roof is open over a courtyard or a walled garden: an area between the walls
+Wherever no roof is over the top storey, that roof is open over a courtyard or a walled garden: an area between the walls
 with no `room` that an `outdoor` surface marks, or that a wall lower than the house that goes round no room, or a
 `garden` wall, closes off. A surface marks an area when at least half of the surface lies in such areas, and it covers
 at least half of that one or has at least half of itself in it; where the storey draws no room, it has to cover at
@@ -171,10 +171,17 @@ chimney is at most 1,200 mm wide, across the shorter side of its outside: a wide
 (`no_chimney` in its row). In a row of flues that share sides one opens the roof. Each of the others has a
 `roof-chimney-closed` row where the plan writes the row in order from that one. A flue written after both its neighbours
 has its `wall-through-roof` row alone. One on a curved wall, or one that starts on a storey below, opens none.
-When at least one roof has planes and the roofs together cover less than half the footprint, the assumed
-flat roof covers the footprint outside those planes and stays over walls that keep the storey height.
+Beside a pitched roof that the top storey writes over a part of itself, the assumed flat roof is laid over what has a
+room and no written roof over it. A courtyard or a walled garden is no part of the house here either, however large:
+a roof over all the rooms leaves nothing for the flat one.
+When the roofs with planes cover less than half of what is left of the footprint, the flat roof covers it outside
+those planes. On a wall that keeps the storey height it stays where a written roof stays under its top, as a canopy
+against the wall or the lowest part of the eaves does, and ends where the slope comes up through it.
 When they cover half or more, each top-storey room that they cover less than half of still gets the flat roof, with the
-walls along it. That includes a terrace drawn as a `room`: draw it as `outdoor` to leave it open.
+walls along it. That includes a terrace drawn as a `room`: draw it as `outdoor` to leave it open. `roof-default-rooms`
+then lists the rooms it is laid over (`laid`) and those left to the written roofs (`under_roof`).
+The storey's floor slab is another matter: it lies under the whole outline of the walls, a walled garden included,
+and an `outdoor` surface there lies on it.
 `roof-beside-rooms-unresolved` says where the preview could not tell of a room, and `roof-cover-unresolved` where it
 could not tell of the footprint: it then counts as covered.
 A room drawn further from its walls than the thickest of them, or any way short of a curved one, can leave floor between

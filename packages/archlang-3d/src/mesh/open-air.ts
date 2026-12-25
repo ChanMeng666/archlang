@@ -1,6 +1,6 @@
 /**
- * What of the top storey's outline the assumed flat roof leaves open to the sky, in a plan that writes no roof (card
- * RM9.547). That outline (`Level.footprint`) is the outer ring of all the walls, filled, so a walled garden or a
+ * What of the top storey's outline the assumed flat roof leaves open to the sky, where no roof is over that storey or
+ * its own pitched roofs cover less than half of it (cards RM9.547 and RM9.574). That outline (`Level.footprint`) is the outer ring of all the walls, filled, so a walled garden or a
  * courtyard lies inside it, and a wing wall is a strip of it. Open are
  *
  * - each area between the walls with no `room`, where an `outdoor` surface says so: one that lies mostly in such
@@ -328,7 +328,7 @@ function bandsOf(
 }
 
 /** The rings that lie in no other: a courtyard's own ring of walls stands inside the house's. */
-function outerRings(rings: readonly Pt[][], cuts: SlabCuts): Pt[][] | undefined {
+export function outerRings(rings: readonly Pt[][], cuts: SlabCuts): Pt[][] | undefined {
   const read = rings.map((ring) => ({
     ring,
     plan: { outer: ring },
