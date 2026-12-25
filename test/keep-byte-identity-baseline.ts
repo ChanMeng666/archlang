@@ -10,6 +10,8 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
+ * Taken: RM9.567 with the third integration's rows, on their merge; both changes applied to the old payload give this value. The stair's foot is read in the living room.
+ * test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/5-townhouse.arch (was b1ce9591)
  * Taken: RM9.568 merged into wave 2 integration C, same 351 inputs; decided by the coordinator. Resolution steps are unchanged.
  * The catalogue's fix text of W_SPACE_NOT_ENCLOSED and W_SHAFT_FOOTPRINT_MISMATCH, which `validate --json` carries. Nothing else moves.
  * test/defect-corpus/space-not-enclosed/bow-strip-unassigned.arch (was a2e4d6fb)
@@ -1878,7 +1880,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/5-townhouse.arch",
-    "b1ce95916791a558d27c77422cd7f1f4ddcfeb22ec9e696b09e136e211746a8a",
+    "40631e73bbc58327f398b4ecfd3b5b392eed7214060623c017296469784659c6",
     1702,
   ],
   [
