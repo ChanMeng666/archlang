@@ -403,7 +403,8 @@ export function mountPreview3d(
   const pageControls = [...document.querySelectorAll<HTMLElement>(".stage-switch, #storeys")];
   const fitNotice = (): void => {
     stage.style.setProperty("--p3d-foot-h", `${foot.offsetHeight}px`);
-    stage.style.setProperty("--p3d-top-w", `${top.offsetWidth}px`);
+    // On the pane: the storey chip, outside the stage, is kept clear of the top group by it too.
+    stage.closest<HTMLElement>(".pane")?.style.setProperty("--p3d-top-w", `${top.offsetWidth}px`);
     const from = stage.getBoundingClientRect().left;
     const left = Math.max(0, ...pageControls.map((el) => el.getBoundingClientRect().right - from));
     stage.style.setProperty("--p3d-left-w", `${Math.ceil(left)}px`);
@@ -703,9 +704,18 @@ export function mountPreview3d(
 
   /**
    * Build the replay of `source` at `level`; false when it was refused (the message is showing).
-   * `keep`, the view of the replay it replaces (an edit), is carried over.
+   * `keep`, the view of the replay it replaces (an edit), is carried over. `opened`: `show` opens a
+   * plan, so its warnings are said even in the words already there.
    */
-  const build = (source: string, level: number | null, key: string, given?: Drawn, keep?: ViewState): boolean => {
+  const build = (
+    source: string,
+    level: number | null,
+    key: string,
+    given?: Drawn,
+    keep?: ViewState,
+    opened = false,
+  ): boolean => {
+    const sayAgain = opened || last?.level !== level;
     const switchLevel = last?.source === source && last.level !== level;
     tools.reset();
     built = key;
@@ -745,10 +755,11 @@ export function mountPreview3d(
         p.append(...(withLevel ? [`${noticeLevelLabel(w.level)} `] : []), code, ` ${w.message}`);
         return p;
       });
-      // A live region: the same warnings after a redraw are left alone, or a screen reader would
-      // read them out again on every edit (card RM8.10b).
+      // A live region: a redraw of the same storey with the same warnings leaves them alone, or a
+      // screen reader would read them out again on every edit (card RM8.10b). Another storey's, or
+      // a plan's just opened, are news in the same words too.
       const said = [...notices.children];
-      if (lines.length !== said.length || lines.some((p, i) => p.textContent !== said[i]?.textContent))
+      if (sayAgain || lines.length !== said.length || lines.some((p, i) => p.textContent !== said[i]?.textContent))
         notices.replaceChildren(...lines);
       notices.hidden = shown.length === 0;
       fitNotice();
@@ -985,7 +996,7 @@ export function mountPreview3d(
       if (key !== built) {
         resume = false;
         resetOnShow = false;
-        if (build(source, level, key, drawn)) {
+        if (build(source, level, key, drawn, undefined, true)) {
           if (present.restoreLink()) return;
           showCoach();
           if (first && !reducedMotion()) {
