@@ -444,27 +444,30 @@ export function renderAscii(scene: Scene, opts: AsciiOptions = {}): string {
   for (const { node, name, stamp } of roomFloors(scene.nodes, isGround)) {
     const label = name?.value ?? node.elementId; // fall back to the room id (annotate)
     if (!label) continue;
-    // The name's own point, or the area figure's where the room has no name. A label the drawing led
-    // off its floor has a leader there and none here, where it would name the neighbour it stands on:
-    // it goes back to its own floor.
-    let at = (name ?? stamp)?.at;
-    let chord = at && floorChord(node.prim, at);
-    if (!at || !chord) {
-      at = floorPoint(node.prim);
-      chord = floorChord(node.prim, at);
-      if (!chord) continue;
-    }
-
-    const c0 = colOf(chord[0]);
-    const c1 = colOf(chord[1]);
-    const usable = c1 - c0 - 1; // keep a cell clear of each wall
-    if (usable <= 0) continue;
     // One CELL per code point, and never a control character: a label reaches the
     // grid verbatim from source, where a newline would split a row (breaking the
     // fixed-width grid) and an ESC would drive the terminal this text is printed
     // to. `Array.from` also keeps an astral character whole, so truncating can't
     // leave half a surrogate pair behind.
     const chars = Array.from(plainText(label, "?"));
+    // The name's own point, or the area figure's where the room has no name. A label the drawing led
+    // off its floor has a leader there and none here, where it would name the neighbour it stands on:
+    // it goes back to its own floor. So does one too long for its row (the drawing wraps a name in a
+    // narrow part of the room, a row of text cannot), where the floor is wider there.
+    const spanAt = (at: Point) => {
+      const chord = floorChord(node.prim, at);
+      return chord && { at, c0: colOf(chord[0]), c1: colOf(chord[1]) };
+    };
+    const own = (name ?? stamp)?.at;
+    let span = own && spanAt(own);
+    if (!span || span.c1 - span.c0 - 1 < chars.length) {
+      const back = spanAt(floorPoint(node.prim));
+      if (back && (!span || back.c1 - back.c0 > span.c1 - span.c0)) span = back;
+    }
+    if (!span) continue;
+    const { at, c0, c1 } = span;
+    const usable = c1 - c0 - 1; // keep a cell clear of each wall
+    if (usable <= 0) continue;
     const text = chars.length > usable ? chars.slice(0, usable) : chars;
     // Centred on its point, moved along the row only as far as keeps it on the floor.
     const start = clamp(colOf(at.x) - Math.floor(text.length / 2), c0 + 1, c1 - text.length);

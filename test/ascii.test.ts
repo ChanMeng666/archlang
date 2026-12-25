@@ -193,6 +193,14 @@ describe("ascii backend — each room has its own name, at its own place (card R
     expect(txt).toMatch(/Living +Bro +Study/);
   });
 
+  it("a name too long for its own row goes where the floor is wide enough", () => {
+    // An L whose label is pinned in the narrow leg, 1000 mm wide.
+    const txt = render(
+      `  room id=l polygon (0,0) (1000,0) (1000,3000) (6000,3000) (6000,6000) (0,6000) label "Main bedroom" at (500,1500)`,
+    );
+    expect(count(txt, "Main bedroom")).toBe(1);
+  });
+
   it("a label pinned with `label … at` is written there", () => {
     const [row, col] = cell(render(`  room id=a at (0,0) size 6000x4000 label "Bay" at (900,600)`), "Bay");
     expect(row).toBeLessThan(5);
