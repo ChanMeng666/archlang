@@ -70,6 +70,7 @@ describe("scripts/risk-tier.mjs", () => {
     expect(tier("scripts/gitleaks-selftest.sh")).toBe("high");
     expect(tier("scripts/gitleaks-selftest.sh.bak")).toBe("medium");
     expect(tier("scripts/playwright-flaky.mjs")).toBe("high");
+    expect(tier("scripts/audit-signatures.mjs")).toBe("high");
     expect(tier("scripts/direct-run.mjs")).toBe("medium");
     expect(tier("scripts/release-guard.sh.bak")).toBe("medium");
     expect(tier("scripts/docs-leg-extra.mjs")).toBe("medium");

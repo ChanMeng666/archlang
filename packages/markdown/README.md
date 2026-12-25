@@ -47,6 +47,29 @@ plan "Studio" {
 A fence with `static` after the language (` ```arch static `) stays a highlighted code block, for
 showing source.
 
+## A plan with several storeys
+
+A fence draws one storey. Without `level`, that is the lowest one, and nothing on the page says the
+plan has others. In any release after 0.1.1, write `level=` and the storey's number after the language
+to draw another, with no space around the `=` and no curly braces:
+
+````markdown
+```arch level=2
+plan "Two floors" {
+  level 1 {
+    room id=living at (0,0) size 5000x4000 label "Living" uses living
+  }
+  level 2 {
+    room id=bedroom at (0,0) size 5000x4000 label "Bedroom" uses bedroom
+  }
+}
+```
+````
+
+To show every storey, repeat the block with each number. A number the plan does not declare puts a
+line that lists its levels where the drawing would be. When the plugin compiles the plan itself (any
+`output` but `"element"`), `onError: "throw"` fails the build instead.
+
 ## Install
 
 ```bash
@@ -144,12 +167,12 @@ broken one showed its error line.
 | Option | Default | What it does |
 |--------|---------|--------------|
 | `compile` | none | `compile` from `@chanmeng666/archlang`. Needed unless `output` is `"element"`. |
-| `output` | `"svg"` | `"svg"` inlines the drawing. `"element"` writes an `<arch-plan v-pre>` element with the source as the text of a `<pre>` in it (whitespace kept, also through Vue), for a page that loads `@chanmeng666/arch-plan`; nothing is compiled at build time. In VitePress, also tell Vue it is a custom element: `vue: { template: { compilerOptions: { isCustomElement: (tag) => tag === "arch-plan" } } }`. |
-| `onError` | `"show"` | A plan with errors: `"show"` puts its errors where the drawing would be, one `CODE line:col message` per line as `<arch-plan>` lists them; `"throw"` fails the build with them and names the page. |
+| `output` | `"svg"` | `"svg"` inlines the drawing. `"element"` writes an `<arch-plan v-pre>` element with the source as the text of a `<pre>` in it (whitespace kept, also through Vue) and the fence's `level`, if it has one, as its attribute, for a page that loads `@chanmeng666/arch-plan`; nothing is compiled at build time. In VitePress, also tell Vue it is a custom element: `vue: { template: { compilerOptions: { isCustomElement: (tag) => tag === "arch-plan" } } }`. |
+| `onError` | `"show"` | A plan with errors, or a `level` it does not declare: `"show"` puts its errors where the drawing would be, one `CODE line:col message` per line as `<arch-plan>` lists them; `"throw"` fails the build with them and names the page. |
 | `languages` | `["arch"]` | The fence languages to take. |
 | `className` | `"arch-plan"` | The class of the wrapping `<div>`; an error adds `<className>--error`. |
 | `idPrefix` | `"arch-"` | Every drawing uses the same ids, so each plan's ids (and the references to them) get `<idPrefix><n>-`, n its place on the page, and two plans on one page keep their own hatches. `false` leaves them as compiled. |
-| `as` (remark) | `"html"` | `"html"` inserts a raw HTML node; `"image"` an image node (MDX). |
+| `as` (remark) | `"html"` | `"html"` inserts a raw HTML node; `"image"` an image node (MDX), whose alt text is the plan's name, and the level when the fence gives one. |
 | `render` | none | Render a fence yourself. markdown-it gets `(fence, { highlighted, rendered })`, remark gets `(fence)` and returns an mdast node. Return `undefined` for the default. |
 
 ## Licence

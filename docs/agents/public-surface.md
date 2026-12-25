@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 777 exports (256 values, 521 types), 484 flagged (75 values).
+Totals: 778 exports (257 values, 521 types), 484 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -356,7 +356,7 @@ Totals: 777 exports (256 values, 521 types), 484 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `compile` | value | `bench`, `dataset`, `docs-site`, `editors`, `eval`, `packages/archlang-3d`, `packages/markdown`, `packages/mcp`, `packages/mcp-worker`, `packages/web-component`, `playground`, `scripts`, `src`, `src/cli`, `test`, `tools` |
+| `compile` | value | `bench`, `dataset`, `docs-site`, `editors`, `eval`, `packages/archlang-3d`, `packages/markdown`, `packages/mcp`, `packages/mcp-worker`, `packages/web-component`, `playground`, `scripts`, `src/cli`, `test`, `tools` |
 
 ## `src/datum.ts`
 
@@ -745,7 +745,7 @@ Totals: 777 exports (256 values, 521 types), 484 flagged (75 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `inputTooLarge` | value | `packages/mcp-worker`, `playground`, `test` |
+| `inputTooLarge` | value | `packages/mcp`, `packages/mcp-worker`, `playground`, `test` |
 | `rateLimited` | value | `packages/mcp-worker`, `playground`, `test` |
 | `utf8ByteLength` | value | `packages/archlang-3d`, `test` |
 
@@ -1400,6 +1400,12 @@ Totals: 777 exports (256 values, 521 types), 484 flagged (75 values).
 | `JoinedCut` | type | `packages/archlang-3d` |
 | `JoinedWallSet` | type | none |
 | `joinWallSet` | value | `packages/archlang-3d`, `test` |
+
+## `src/while-fix.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `proveWhileFixes` | value | `packages/mcp` |
 
 ## `src/world.ts`
 

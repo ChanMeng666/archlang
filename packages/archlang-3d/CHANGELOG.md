@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The Scene3D JSON Schema (`archlang3d schema scene3d`) names itself `https://archlang.uk/schemas/scene3d/v0.schema.json`
+  in place of a placeholder on `example.invalid` (card RM0.10). `v0` marks a draft and is
+  not the scene's own `version` field, which stays 1; a `$comment` in the schema says so. Nothing is served at that
+  address yet. The shape does not change.
+
 ### Fixed
 
 - A chimney built on an exterior wall, such as a gable, opens the roof (card RM9.321). The house wall owns the side the

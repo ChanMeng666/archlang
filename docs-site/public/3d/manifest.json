@@ -1683,7 +1683,7 @@
       "name": "kit-of-parts",
       "source": {
         "path": "examples/showcase/kit-of-parts.arch",
-        "sha256": "8ef7553d2f512f5da7131fd3a711b38cb81721398b7607f302d8d5e2f7fe05bd",
+        "sha256": "778eb6811f5fb19af810f01c936e5a8b5ff3dafd7667684b8bf3100dbcd46dab",
         "imports": [
           {
             "path": "lib/bathrooms.arch",

@@ -17,8 +17,11 @@ export interface ArchDiagnostic {
 
 /** The part of the core's `compile()` result this package reads. */
 export interface ArchCompileResult {
+  /** The drawing; of a plan with several storeys, its lowest one. */
   svg: string;
   diagnostics: readonly ArchDiagnostic[];
+  /** Each storey's drawing, when the plan declares `level` blocks. */
+  pages?: readonly { level: number; svg: string }[];
 }
 
 /** `compile` from `@chanmeng666/archlang`, or anything with its shape. */
@@ -28,7 +31,10 @@ export type ArchCompile = (source: string) => ArchCompileResult;
 export interface ArchFence {
   /** The plan source: the fence's content. */
   source: string;
-  /** The words after the language in the info string (```arch static → ["static"]). */
+  /**
+   * The words after the language in the info string (```arch static → ["static"]). `level=2` picks
+   * the storey to draw; without it a plan with several storeys draws its lowest.
+   */
   flags: string[];
   /** The page being built, when the host says (for error messages). */
   file?: string;
@@ -64,7 +70,7 @@ export interface ArchRenderOptions {
   idPrefix?: string | false;
 }
 
-/** Thrown with `onError: "throw"`: a plan in the page does not compile. */
+/** Thrown with `onError: "throw"`: a plan in the page does not compile, or lacks the storey asked for. */
 export class ArchFenceError extends Error {
   readonly diagnostics: readonly ArchDiagnostic[];
   constructor(message: string, diagnostics: readonly ArchDiagnostic[]) {
@@ -137,6 +143,57 @@ export function scoped(svg: string, fence: ArchFence, options: ArchRenderOptions
   return scopeSvgIds(svg, `${options.idPrefix ?? "arch-"}${fence.index ?? 1}-`);
 }
 
+/**
+ * The storey a fence asks for (```arch level=2 → "2"), as text like the `level` attribute of
+ * `<arch-plan>`; quotes around it are dropped. `undefined` when it names none. The first one counts,
+ * as with a repeated HTML attribute. A quoted value or a `[…]` title with a space in it is another
+ * tool's text, not options, so a `level=` inside one is not read.
+ */
+export function levelOf(flags: readonly string[]): string | undefined {
+  const flag = flags
+    .join(" ")
+    // No nested quantifier, and a `[` ends the search from the one before it, so this stays linear.
+    .replace(/(^|[\s=])("[^"]*"|'[^']*')|\[[^[\]]*\]/g, (text, before?: string, quoted?: string) =>
+      /\s/.test(quoted ?? text) ? (before ?? "") : text,
+    )
+    .split(/\s+/)
+    .find((f) => f.startsWith("level="));
+  return flag?.slice("level=".length).replace(/^(["'])(.*)\1$/, "$2");
+}
+
+/**
+ * Compile one fence and take the storey it asks for: the drawing, or the lines that say why there
+ * is none (thrown with `onError: "throw"`).
+ */
+export function drawFence(
+  fence: ArchFence,
+  compile: ArchCompile,
+  onError: ArchRenderOptions["onError"],
+): { svg: string } | { problems: string[] } {
+  const result = compile(fence.source);
+  const errors = result.diagnostics.filter((d) => d.severity === "error");
+  const where = fence.file ? ` in ${fence.file}` : "";
+  if (result.svg === "" || errors.length > 0) {
+    const problems = formatDiagnostics(fence.source, errors.length > 0 ? errors : result.diagnostics);
+    if (onError !== "throw") return { problems };
+    throw new ArchFenceError(`an arch block${where} does not compile:\n${problems.join("\n")}`, result.diagnostics);
+  }
+  const level = levelOf(fence.flags);
+  if (level === undefined) return { svg: result.svg };
+  const pages = result.pages ?? [];
+  const page = pages.find((p) => String(p.level) === level);
+  if (page) return { svg: page.svg };
+  // Without `pages`, a plan with no levels and a `compile` that does not pass them on look the same.
+  const message =
+    pages.length > 0
+      ? `level="${level}" is not a storey of this plan (its levels are ${pages.map((p) => p.level).join(", ")})`
+      : `level="${level}" cannot be drawn: the compiler returned no separate storeys for this plan`;
+  const missing = { severity: "error", message };
+  const problems = formatDiagnostics(fence.source, [missing]);
+  if (onError !== "throw") return { problems };
+  throw new ArchFenceError(`an arch block${where} cannot be drawn:\n${problems.join("\n")}`, [missing]);
+}
+
 /** The HTML for one fence. */
 export function renderArchFence(fence: ArchFence, options: ArchRenderOptions = {}): string {
   const cls = escapeHtml(options.className ?? "arch-plan");
@@ -145,22 +202,16 @@ export function renderArchFence(fence: ArchFence, options: ArchRenderOptions = {
     // template, condenses whitespace everywhere but in <pre> (a `#` comment runs to the end of its
     // line), and `v-pre` keeps it off `{{ }}`. The element reads the text back as `textContent`;
     // the newline after <pre> is dropped by both the HTML parser and Vue.
-    return `<arch-plan class="${cls}" v-pre><pre>\n${escapeText(fence.source)}</pre></arch-plan>\n`;
+    const level = levelOf(fence.flags);
+    const attr = level === undefined ? "" : ` level="${escapeHtml(level)}"`;
+    return `<arch-plan class="${cls}"${attr} v-pre><pre>\n${escapeText(fence.source)}</pre></arch-plan>\n`;
   }
   if (!options.compile) {
     throw new TypeError(
       'archlang-markdown: output "svg" needs the compile option (compile from "@chanmeng666/archlang")',
     );
   }
-  const result = options.compile(fence.source);
-  const errors = result.diagnostics.filter((d) => d.severity === "error");
-  if (result.svg !== "" && errors.length === 0) {
-    return `<div class="${cls}">${scoped(result.svg, fence, options)}</div>\n`;
-  }
-  const lines = formatDiagnostics(fence.source, errors.length > 0 ? errors : result.diagnostics);
-  if (options.onError === "throw") {
-    const where = fence.file ? ` in ${fence.file}` : "";
-    throw new ArchFenceError(`an arch block${where} does not compile:\n${lines.join("\n")}`, result.diagnostics);
-  }
-  return `<div class="${cls} ${cls}--error"><pre>${escapeHtml(lines.join("\n"))}</pre></div>\n`;
+  const drawn = drawFence(fence, options.compile, options.onError);
+  if ("svg" in drawn) return `<div class="${cls}">${scoped(drawn.svg, fence, options)}</div>\n`;
+  return `<div class="${cls} ${cls}--error"><pre>${escapeHtml(drawn.problems.join("\n"))}</pre></div>\n`;
 }
