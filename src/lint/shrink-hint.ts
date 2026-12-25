@@ -40,7 +40,7 @@ export function canShrink(f: Pick<RFurniture, "category" | "size" | "rotate">, a
  * How to write `f` smaller by `by` mm at the edge that faces `toward`, measured on `axis`: `""` where the `size`
  * alone does it, the words that give the new `at` too where the piece is placed by the corner that must move, and
  * `null` where it is not to be shrunk ({@link canShrink}) or its placement would not move that edge: a piece a
- * room centres, one along its wall, or one that would leave the wall it backs onto.
+ * room centres, one along its wall, one of several a loop draws, or one that would leave the wall it backs onto.
  */
 export function shrinkWords(ctx: LintContext, f: RFurniture, axis: "x" | "y", by: number, toward: BBox): string | null {
   const { grid } = ctx.ir;
@@ -62,6 +62,8 @@ export function shrinkWords(ctx: LintContext, f: RFurniture, axis: "x" | "y", by
     return g && (["bottom", "right"] as const).some((s) => actOnSide(g, s) === edge) ? "" : null;
   }
   if (!low) return "";
+  // A loop draws several pieces from one statement: one quoted `at` there would put them all in one place.
+  if (f.span && ctx.furniture.some((g) => g !== f && g.span?.start === f.span?.start)) return null;
   const to = axis === "x" ? { x: at.x + cut, y: at.y } : { x: at.x, y: at.y + cut };
   const less = axis === "x" ? { w: size.w - cut, h: size.h } : { w: size.w, h: size.h - cut };
   return ` (\`at (${mm(to.x)},${mm(to.y)}) size ${mm(less.w)}x${mm(less.h)}\`)`;

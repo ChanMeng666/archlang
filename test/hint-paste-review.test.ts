@@ -193,6 +193,17 @@ describe("a piece is shrunk only by what its size alone does, or with its new `a
     }
   });
 
+  it("quotes no `at` for a piece a loop draws with others, which one `at` would pile up", () => {
+    const one = "furniture aquarium_wall id=q at (2600,200) size 800x900";
+    const looped = (n: number): string =>
+      box("top", "at (2600,200)", "800x900").replace(
+        one,
+        `for i in 0..${n} { furniture aquarium_wall at (2600 - i * 2000, 200) size 800x900 }`,
+      );
+    expect(shrink(looped(1))).toContain("at (2600,350) size 800x750");
+    expect(shrink(looped(2))).toBeUndefined();
+  });
+
   it("offers none for a piece its placement would not move that edge of, nor at a door from outside", () => {
     expect(shrink(box("top", "in r centered", "800x3500"))).toBeUndefined();
     const front = `plan "F" {
