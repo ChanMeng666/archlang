@@ -197,8 +197,9 @@ listed in the stage report (`docs/plans/plan-soundness/README.md` D18).
   `eval:fidelity-live` and `dataset:model-authoring -- submit`, the npmjs account, anything that
   spends money. An executor never merges its own PR.
 - **Merging a PR**: the agent merges by risk tier without asking (`docs/agents/commands.md` § Merging a
-  PR), never a red gate or an unread diff. Dependabot patch/minor bumps merge the same way after
-  `@dependabot rebase` and green CI; a major bump waits for the owner.
+  PR), never a red gate or an unread diff. Dependabot patch/minor bumps merge the same way on
+  green CI, with no `@dependabot rebase`: Dependabot's rebasing is off, and the train or a sync brings in
+  the newest `main`. A major bump waits for the owner.
 - **The release chain** (version-bump PR, tag, `release.yml`, proofs, hand publishes, listings) runs
   end to end by the agent once the owner has decided that release: no decision, no tag, and neither a
   schedule nor an earlier release's decision is one. The owner pauses it only for OTP/2FA, logins,

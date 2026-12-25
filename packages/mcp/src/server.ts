@@ -16,6 +16,7 @@
  */
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -27,6 +28,7 @@ import {
   pngDependencyDiagnostic,
   registerResources,
   registerTools,
+  STDIO_SOURCE_CAP_BYTES,
 } from "./tools.js";
 
 export {
@@ -123,14 +125,33 @@ export function createServer(): McpServer {
     capabilities: readResource("capabilities.md", "packages/mcp/capabilities.md"),
   };
   // `reference` cuts the spec into topics: the text the `archlang://spec` resource serves.
-  registerTools(server, { loadLinks: () => loadPlanLinks(), spec: resources.spec });
+  registerTools(server, {
+    loadLinks: () => loadPlanLinks(),
+    spec: resources.spec,
+    argumentCapBytes: STDIO_SOURCE_CAP_BYTES,
+  });
   registerResources(server, resources);
   return server;
 }
 
+/**
+ * The longest JSON-RPC message the stdio transport reads: 16 MiB. Past its limit (10 MiB unless set)
+ * the SDK closes the connection and answers nothing, so the limit must stand above
+ * {@link STDIO_SOURCE_CAP_BYTES} for an over-cap source to be refused by name. One plan of
+ * ordinary text at the cap always fits: JSON writes a quote, a backslash or a line end as two bytes, and a host that escapes
+ * non-ASCII text writes it at up to three times its UTF-8. `impact`'s two plans can pass the limit when
+ * both are near the cap and heavily escaped (up to six times the cap together).
+ */
+export const STDIO_MESSAGE_CAP_BYTES = 4 * STDIO_SOURCE_CAP_BYTES;
+
+/** The stdio transport the bin serves on, over this process's streams unless a test passes its own. */
+export function stdioTransport(stdin?: Readable, stdout?: Writable): StdioServerTransport {
+  return new StdioServerTransport(stdin, stdout, { maxBufferSize: STDIO_MESSAGE_CAP_BYTES });
+}
+
 /** Start the server over stdio (the bin entry). */
 async function main(): Promise<void> {
-  await createServer().connect(new StdioServerTransport());
+  await createServer().connect(stdioTransport());
 }
 
 // Run only when executed directly as the bin — not when imported by a test.

@@ -180,12 +180,17 @@ export function wallFaceLengths(
   const byWall = walls.map(() => 0);
   if (curves.length === 0) return { ok: true, byWall };
   if (curves.length > MAX_FACE_CURVES) return { ok: false, reason: "too-many-edges" };
+  // The walk's cost at the fewest pieces the split can leave, one per curve: past the cap already, no
+  // split is made and nothing is asked of the caller, so the storey is refused for its own work and
+  // not for a total others spent (RM1.3f).
+  const probe = bands.length + curves.length;
+  if (netAreaProbeWork(curves.length, probe, 0) > MAX_NET_PROBE_WORK) return { ok: false, reason: "too-much-work" };
   // The caller's total (the storey's net-area meter, RM1.3d) is offered each count before the
   // work it pays for, as a room's net perimeter offers them: the split's pair tests, then the walk.
   if (admit && !admit(netAreaPairWork(curves.length))) return { ok: false, reason: "plan-budget" };
   const splits = splitCurves(curves);
   // Every probe may ask every band (its box, then its edges); charged before the walk.
-  const work = netAreaProbeWork(pieceCount(splits), bands.length + curves.length, 0);
+  const work = netAreaProbeWork(pieceCount(splits), probe, 0);
   if (work > MAX_NET_PROBE_WORK) return { ok: false, reason: "too-much-work" };
   if (admit && !admit(work)) return { ok: false, reason: "plan-budget" };
   regionBoundary(
