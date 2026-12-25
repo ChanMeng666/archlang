@@ -48,6 +48,7 @@ import type { ComponentDef, PlanNode, Statement } from "../ast.js";
 import { exprChildren } from "../cursor.js";
 import { statementBodies, statementExprs } from "../cursor-walk.js";
 import { lex, type Token } from "../lexer.js";
+import { pushAll } from "../many.js";
 import { parse, resolvePlan } from "../index.js";
 import type { ResolvedElement } from "../ir/types.js";
 
@@ -659,7 +660,7 @@ function namesRead(s: Statement): Set<string> {
   const left = statementExprs(s);
   for (let e = left.pop(); e; e = left.pop()) {
     if (e.t === "ref") names.add(e.name);
-    left.push(...exprChildren(e));
+    pushAll(left, exprChildren(e));
   }
   return names;
 }
