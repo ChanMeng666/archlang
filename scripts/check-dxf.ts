@@ -603,6 +603,18 @@ function main(): number {
 }`,
       },
       { name: "control-codes", src: controlCodes() },
+      {
+        name: "doorways",
+        src: `plan "Doorways" {
+  units mm
+  wall exterior thickness 200 { (0,0) (9000,0) (9000,4000) (0,4000) close }
+  wall partition thickness 100 { (4500,0) (4500,4000) }
+  room id=a at (0,0) size 4500x4000 label "A"
+  room id=b at (4500,0) size 4500x4000 label "B"
+  opening id=way at (4500,2000) width 1000 wall partition
+  door id=d at (2000,4000) width 900 wall exterior
+}`,
+      },
       { name: "every-kind", src: everyKind() },
       { name: "corner-window", src: readFileSync("test/fixtures/corner-window/corner-window.arch", "utf8") },
       { name: "window-kinds", src: readFileSync("test/fixtures/window-kinds/window-kinds.arch", "utf8") },
@@ -905,6 +917,32 @@ function main(): number {
       ["raw-dim-degree", codes, unescaped("DIMENSION", "20%%%%%%d", "20%%d"), mismatch],
       ["raw-measure", codes, unescaped("DIMENSION", "<{}>", "<>"), mismatch],
       ["raw-braces", codes, unescaped("DIMENSION", "\\{a\\}", "{a}"), mismatch],
+    );
+    // The extents, the opening view and a doorway closed by the cover's outline, as the writer left them before.
+    const doorways = pageOf("doorways");
+    const doorData = linesOf(doorways);
+    const wallLine = firstRecord(doorData, "ENTITIES", "LINE");
+    const [gapA, gapB] = doorways.expected.gaps[0]!;
+    const closing = Object.entries({
+      "5": "FFFF",
+      "8": "A-DOOR",
+      "10": gapA![0],
+      "20": gapA![1],
+      "11": gapB![0],
+      "21": gapB![1],
+    })
+      .reduce((text, [code, value]) => setGroup(text, wallLine, code, String(value)), doorData)
+      .slice(wallLine, nextEntity(doorData, wallLine));
+    const view = firstRecord(doorData, "TABLES", "VPORT");
+    faults.push(
+      ["stale-extents", doorways, setHeader(doorData, "$EXTMAX", "8000"), "wrong extents, right"],
+      ["stale-view", doorways, setGroup(doorData, view, "40", "1000"), "the opening view does not hold the drawing"],
+      [
+        "closed-doorway",
+        doorways,
+        [...doorData.slice(0, wallLine), ...closing, ...doorData.slice(wallLine)],
+        "a line closes the doorway",
+      ],
     );
     const damaged = faults.map(([name, page, text]) => ({ ...page, name, dxf: plantFile(name, text) }));
     const damagedList = join(dir, "damaged.json");

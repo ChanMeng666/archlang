@@ -102,7 +102,7 @@ import type { RRoom } from "../ir.js";
 import { MODEL_RANGE_MM, fmtLiteral, fmt4 as num } from "../num-format.js";
 import { plainText } from "../text-safe.js";
 import { inkWidth } from "../text-metrics.js";
-import { type Box, inkExtent, textBox, textLines } from "../text-layout.js";
+import { type Box, emptyBox, grow, inkExtent, textBox, textLines } from "../text-layout.js";
 import { type ClassedWallSet, classifyWallSet } from "../wall-lowering.js";
 
 /** Cap height of the drawing sans (Arial 0.716 em, Roboto 0.711 em), as a fraction of its font size. */
@@ -1079,7 +1079,7 @@ function objectsSection(ids: FixedHandles): string {
   return out.join("\n") + "\n";
 }
 
-function headerSection(seed: string, dimStyle: DimStyleSizes | undefined, sheet?: Box): string {
+function headerSection(seed: string, dimStyle: DimStyleSizes | undefined, extents?: Box): string {
   const h: string[] = [];
   const p = pairsInto(h);
   // The HEADER of an AutoCAD 2000 (AC1015) file — the HATCH entity needs > R12. `$HANDSEED` is
@@ -1090,11 +1090,11 @@ function headerSection(seed: string, dimStyle: DimStyleSizes | undefined, sheet?
   p(1, "AC1015");
   p(9, "$HANDSEED");
   p(5, seed);
-  if (sheet) {
-    // The CAD sheet's reserved footer when authored ink filled the original margins (CAD y is up).
+  if (extents) {
+    // What the drawing spans, as `REGEN` would find it (CAD y is up).
     for (const [name, x, y] of [
-      ["$EXTMIN", sheet.minX, -sheet.maxY],
-      ["$EXTMAX", sheet.maxX, -sheet.minY],
+      ["$EXTMIN", extents.minX, -extents.maxY],
+      ["$EXTMAX", extents.maxX, -extents.minY],
     ] as const) {
       p(9, name);
       p(10, num(x));
@@ -1144,12 +1144,26 @@ interface TableRows {
   dimStyle?: { sizes: DimStyleSizes; handle: string };
 }
 
-function tablesSection(ids: FixedHandles, rows: TableRows): string {
+/** The `*Active` viewport's width over its height, AutoCAD 2000's own for a new drawing. */
+const VIEW_ASPECT = 1.34;
+/** How much of the view the drawing fills, on its tighter side. */
+const VIEW_FILL = 0.95;
+
+/** The view the file opens on: the whole drawing, or a new drawing's own where nothing is drawn. */
+function openingView(extents: Box | undefined): { x: number; y: number; height: number } {
+  if (!extents) return { x: 0, y: 0, height: 1000 };
+  const { minX, minY, maxX, maxY } = extents;
+  const height = Math.max(maxY - minY, (maxX - minX) / VIEW_ASPECT) / VIEW_FILL;
+  return { x: (minX + maxX) / 2, y: -(minY + maxY) / 2, height: height > 0 ? height : 1000 };
+}
+
+function tablesSection(ids: FixedHandles, rows: TableRows, extents: Box | undefined): string {
   const h: string[] = [];
   const p = pairsInto(h);
   p(0, "SECTION");
   p(2, "TABLES");
-  // The one viewport, `*Active`, as AutoCAD 2000 writes a new drawing's.
+  // The one viewport, `*Active`, as AutoCAD 2000 writes a new drawing's, looking at the drawing.
+  const view = openingView(extents);
   tableHead(p, "VPORT", ids.vportTable, 1);
   rowHead(p, "VPORT", ids.vportActive, ids.vportTable, "AcDbViewportTableRecord");
   p(2, "*Active");
@@ -1159,8 +1173,8 @@ function tablesSection(ids: FixedHandles, rows: TableRows): string {
     [20, "0"],
     [11, "1"],
     [21, "1"],
-    [12, "0"],
-    [22, "0"],
+    [12, num(view.x)],
+    [22, num(view.y)],
     [13, "0"],
     [23, "0"],
     [14, "0.5"],
@@ -1173,8 +1187,8 @@ function tablesSection(ids: FixedHandles, rows: TableRows): string {
     [17, "0"],
     [27, "0"],
     [37, "0"],
-    [40, "1000"],
-    [41, "1.34"],
+    [40, num(view.height)],
+    [41, num(VIEW_ASPECT)],
     [42, "50"],
     [43, "0"],
     [44, "0"],
@@ -1550,8 +1564,82 @@ function refileSplit(
   }
 }
 
+/**
+ * A door's or an opening's cover over its gap, which every theme leaves unpainted: the gap is a real
+ * hole and the walls' capped jambs end at it. A file has no unpainted line, so it is not written (card
+ * RM9.536). Any other shape with no paint of its own is a CAD outline: a room's floor on `A-FLOR`.
+ */
+function isUnpaintedCover({ layer, prim, paint }: SceneNode): boolean {
+  if (layer !== "doors" && layer !== "openings") return false;
+  if (prim.t === "text" || prim.t === "hatch") return false;
+  return (paint.fill ?? "none") === "none" && (paint.stroke ?? "none") === "none";
+}
+
+/** Grow `box` (plan coordinates) to hold one minor arc: its ends, and each axis point it passes. */
+function growArc(box: Box, center: Point, r: number, from: Point, to: Point): void {
+  grow(box, from);
+  grow(box, to);
+  const [a0, a1] = minorArcDegrees(center, from, to);
+  const span = (((a1 - a0) % 360) + 360) % 360;
+  for (const [deg, dx, dy] of [
+    [0, r, 0],
+    [90, 0, -r],
+    [180, -r, 0],
+    [270, 0, r],
+  ] as const)
+    if ((((deg - a0) % 360) + 360) % 360 <= span) grow(box, { x: center.x + dx, y: center.y + dy });
+}
+
+/** Grow `box` (plan coordinates) to hold what one node draws. */
+function growNode(box: Box, { prim }: SceneNode): void {
+  const all = (pts: readonly Point[]) => {
+    for (const p of pts) grow(box, p);
+  };
+  switch (prim.t) {
+    case "polygon":
+      all(prim.pts);
+      break;
+    case "line":
+      all([prim.a, prim.b]);
+      break;
+    case "region":
+      prim.loops.forEach(all);
+      break;
+    case "hatch":
+      prim.region.forEach(all);
+      break;
+    case "path":
+      for (const lp of prim.loops) {
+        let from = lp.start;
+        grow(box, from);
+        for (const e of lp.edges) {
+          if (e.t === "line") grow(box, e.to);
+          else growArc(box, e.center, e.r, from, e.to);
+          from = e.to;
+        }
+      }
+      break;
+    case "arc":
+      growArc(box, prim.center, prim.r, prim.start, prim.end);
+      break;
+    case "circle":
+      grow(box, { x: prim.center.x - prim.r, y: prim.center.y - prim.r });
+      grow(box, { x: prim.center.x + prim.r, y: prim.center.y + prim.r });
+      break;
+    case "text":
+      growBox(box, textBox(prim, inkExtent(prim).w).box);
+      break;
+  }
+}
+
+const growBox = (box: Box, by: Box): void => {
+  grow(box, { x: by.minX, y: by.minY });
+  grow(box, { x: by.maxX, y: by.maxY });
+};
+
 /** Serialize one scene node to DXF entities on its CAD layer. */
 function emit(b: DxfBuilder, node: SceneNode): void {
+  if (isUnpaintedCover(node)) return;
   const layer = layerOf(node);
   // On the headroom layer, whose own linetype is dashed, a solid line names it.
   const solid = layer === HEADROOM_LAYER && node.lineType === "continuous";
@@ -1597,8 +1685,9 @@ function emit(b: DxfBuilder, node: SceneNode): void {
 
 /** The CAD file leaves the scale bar to the plotted sheet, so its band normally holds the note.
  * A pinned label or a rotated dimension may reach into that band. In that case fit the note
- * into the free horizontal space between the actual text boxes in either sheet margin. */
-function writeAreaNote(out: DxfBuilder, scene: Scene, note: string): Box | undefined {
+ * into the free horizontal space between the actual text boxes in either sheet margin.
+ * Returns the box the file's extents have to hold for it. */
+function writeAreaNote(out: DxfBuilder, scene: Scene, note: string): Box {
   const { bounds, sizes, chrome } = scene;
   const page = scene.sheet?.page ?? {
     x: bounds.minX - (chrome?.margin.left ?? sizes.margin),
@@ -1646,7 +1735,8 @@ function writeAreaNote(out: DxfBuilder, scene: Scene, note: string): Box | undef
     sheet.maxY += 2 * fs;
   }
   out.text("A-ANNO-TEXT", best, best.size, note, { anchor: "start" });
-  return sheet;
+  const { x, y, size } = best;
+  return sheet ?? { minX: x, minY: y - size / 2, maxX: x + width * size, maxY: y + size / 2 };
 }
 
 /**
@@ -1677,6 +1767,10 @@ export function toDxf(scene: Scene, options: { roomAreas?: boolean } = {}): stri
   };
   b.pair(0, "SECTION");
   b.pair(2, "ENTITIES");
+  // The drawing's own span, for the header and the opening view. An overlay is left out, so that
+  // turning one on moves neither (RM-D241).
+  const extents = emptyBox();
+  for (const node of scene.nodes) if (!lastOf(node) && !isUnpaintedCover(node)) growNode(extents, node);
   for (let i = 0; i < scene.nodes.length; i++) {
     const part = partAt.get(i);
     if (part) {
@@ -1715,7 +1809,8 @@ export function toDxf(scene: Scene, options: { roomAreas?: boolean } = {}): stri
   // Allocate the optional note last, so existing entity and table handles keep their identities.
   const footer = new DxfBuilder(b.used, undefined, scene.sizes.hatchGap);
   const note = scene[AREA_BASIS_NOTE] ?? ((scene.walls ?? scene.hatches) as { areaBasisNote?: string })?.areaBasisNote;
-  const sheet = note ? writeAreaNote(footer, scene, note) : undefined;
+  if (note) growBox(extents, writeAreaNote(footer, scene, note));
+  const drawn = extents.minX <= extents.maxX ? extents : undefined;
   footer.pair(0, "ENDSEC");
   const endEntities = placeEntities(footer.toString(), ids.modelRecord, h);
   // Reserve the measurement handles before any optional overlay (RM-D241).
@@ -1744,10 +1839,10 @@ export function toDxf(scene: Scene, options: { roomAreas?: boolean } = {}): stri
     if (!o.empty) drawnLast += placeEntities(o.toString(), ids.modelRecord, h);
     if (o.used.has(layer.name)) layers.push({ layer, handle: h.next() });
   });
-  const tables = tablesSection(ids, { areaApp, layers, ltypes, records, ...(dimStyle ? { dimStyle } : {}) });
+  const tables = tablesSection(ids, { areaApp, layers, ltypes, records, ...(dimStyle ? { dimStyle } : {}) }, drawn);
   const objects = objectsSection(ids);
   return (
-    headerSection(h.seed, dimSizes, sheet) +
+    headerSection(h.seed, dimSizes, drawn) +
     classesSection() +
     tables +
     blockSection +

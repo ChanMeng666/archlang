@@ -44,7 +44,7 @@ from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 
 import ezdxf
-from ezdxf import recover
+from ezdxf import bbox, recover
 from ezdxf.lldxf.const import VALID_DXF_LINEWEIGHTS
 from ezdxf.tools import pattern as pattern_tool
 from ezdxf.tools.text import plain_mtext, plain_text
@@ -474,6 +474,51 @@ def check_area_text(name, space, expected, fails):
             stamps[key] -= 1
 
 
+def check_extents(name, doc, expected, fails):
+    """$EXTMIN/$EXTMAX hold the drawing and no more, the opening view shows it, and no doorway is closed.
+
+    The box of everything but text is exact. A side that stands past it is a text's, whose width the
+    writer and ezdxf each estimate with their own font metrics, so it has to agree only to a share of the
+    text's length."""
+    drawn = []
+    for e in doc.modelspace():
+        drawn.extend(e.virtual_entities() if e.dxftype() in ("INSERT", "DIMENSION") else [e])
+    drawn = [e for e in drawn if e.dxftype() != "POINT"]
+    texts = [e for e in drawn if e.dxftype() == "TEXT"]
+    lines = bbox.extents((e for e in drawn if e.dxftype() != "TEXT"), fast=False)
+    whole = bbox.extents(drawn, fast=False)
+    low, high = doc.header.get("$EXTMIN"), doc.header.get("$EXTMAX")
+    if not whole.has_data:
+        if low is not None or high is not None:
+            fails.append(f"{name}: extents on an empty drawing")
+        return
+    if low is None or high is None:
+        fails.append(f"{name}: no $EXTMIN/$EXTMAX")
+        return
+    slack = max((e.dxf.height * (2 + 0.3 * len(e.dxf.text)) for e in texts), default=0) + 1e-3
+    for side, declared, exact, estimate in (
+        ("left", -low[0], -lines.extmin.x if lines.has_data else -math.inf, -whole.extmin.x),
+        ("bottom", -low[1], -lines.extmin.y if lines.has_data else -math.inf, -whole.extmin.y),
+        ("right", high[0], lines.extmax.x if lines.has_data else -math.inf, whole.extmax.x),
+        ("top", high[1], lines.extmax.y if lines.has_data else -math.inf, whole.extmax.y),
+    ):
+        if declared < exact - 1e-3 or (abs(declared - exact) > 1e-3 and abs(declared - estimate) > slack):
+            fails.append(f"{name}: wrong extents, {side} {declared}, the drawing's {exact} ({estimate} with text)")
+    view = doc.viewports.get("*Active")[0].dxf
+    half = (view.height * view.aspect_ratio / 2, view.height / 2)
+    for axis in (0, 1):
+        if view.center[axis] - half[axis] > low[axis] or view.center[axis] + half[axis] < high[axis]:
+            fails.append(f"{name}: the opening view does not hold the drawing")
+            break
+    # A block's lines come back turned into place, so compare at a hundredth of a millimetre.
+    ends = lambda *points: tuple(sorted(tuple(round(v, 2) + 0.0 for v in p) for p in points))
+    gaps = {ends(*gap) for gap in expected["gaps"]}
+    for e in drawn:
+        if e.dxftype() == "LINE" and e.dxf.layer == "A-DOOR":
+            if ends(point(e.dxf.start), point(e.dxf.end)) in gaps:
+                fails.append(f"{name}: a line closes the doorway at {point(e.dxf.start)}")
+
+
 def check_model(row, doc, fails):
     name = row["name"]
     if doc.dxfversion != "AC1015" or doc.units != 4:
@@ -483,6 +528,7 @@ def check_model(row, doc, fails):
     check_dimensions(name, space, expected["dimensions"], fails)
     check_loops(name, space, expected["rooms"] if row["roomAreas"] else [], fails)
     check_area_text(name, space, expected, fails)
+    check_extents(name, doc, expected, fails)
 
 
 def check_one(row, fails):

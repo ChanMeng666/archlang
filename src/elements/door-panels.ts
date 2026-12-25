@@ -113,9 +113,8 @@ export function doorSwatch(
  * Draw the panel(s), track(s) and cavity of one non-hinged door.
  *
  * Returns the nodes that go AFTER the opening cover polygon (which `door.render`
- * always emits first, for every kind — the ASCII and DXF backends locate the doorway
- * by it, so dropping it for any kind would break `-f txt` and the CAD export with no
- * diagnostic). Returns `[]` for a hinged door: that path stays exactly where it was.
+ * always emits first, for every kind — the ASCII backend locates the doorway by it, so
+ * dropping it for any kind would break `-f txt` with no diagnostic). Returns `[]` for a hinged door: that path stays exactly where it was.
  *
  * `lap`: how far a `barn` panel is shifted toward its parking side, set only for a `slide both` pair.
  */

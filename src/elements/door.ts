@@ -339,8 +339,9 @@ function drawDoor(dr: RDoor, ctx: RenderCtx, curved: boolean): SceneNode[] {
   // background, so painting it over a real hole laid a white band across the floor
   // either side of the door.
   //
-  // The polygon is still EMITTED, at the wall's own half-extent, because the ASCII and
-  // DXF backends locate the doorway by it on this pass.
+  // The polygon is still EMITTED, at the wall's own half-extent, because the ASCII
+  // backend locates the doorway by it on this pass. The SVG writes it unpainted; the PDF
+  // and the DXF, whose jambs already end the walls, write nothing for it.
   const h = seg.thickness / 2;
   const hw = dr.width / 2;
   const cover: Point[] = [

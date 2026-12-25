@@ -1384,3 +1384,90 @@ describe("dxf: text that looks like a CAD code (card RM9.527)", () => {
     },
   );
 });
+
+/** Card RM9.536: an unpainted cover drew four lines across every doorway, and the file opened on (0,0). */
+describe("dxf: what the drawing does not show, and where the file opens (card RM9.536)", () => {
+  const value = (r: ReturnType<typeof dxfRecords>[number], code: number) => Number(groupOf(r, code));
+  /** `$EXTMIN` and `$EXTMAX`, or undefined where the file states none. */
+  const extents = (dxf: string): number[] | undefined => {
+    const header = dxfSection(dxf, "HEADER");
+    const corner = (name: string) => {
+      const at = header.findIndex(([code, v]) => code === 9 && v === name);
+      return at < 0 ? [] : [Number(header[at + 1]![1]), Number(header[at + 2]![1])];
+    };
+    const box = [...corner("$EXTMIN"), ...corner("$EXTMAX")];
+    return box.length === 0 ? undefined : box;
+  };
+  const view = (dxf: string) => {
+    const row = dxfTableRows(dxf, "VPORT")[0]!;
+    return { x: value(row, 12), y: value(row, 22), h: value(row, 40), w: value(row, 40) * value(row, 41) };
+  };
+  const walls = "wall exterior thickness 200 { (0,0) (9000,0) (9000,4000) (0,4000) close }";
+
+  it("writes nothing for a cased opening's cover: the walls' jambs are the doorway", () => {
+    const { scene } = compile(`plan "P" { ${walls} opening id=o at (3000,0) width 1200 wall exterior }`);
+    expect(scene!.nodes.filter((n) => n.layer === "openings")).toHaveLength(1);
+    const lines = dxfEntities(toDxf(scene!));
+    expect(lines.filter((e) => e.layer === "A-DOOR")).toEqual([]);
+    const jamb = (x: number) =>
+      lines.filter((e) => e.type === "LINE" && [10, 11].every((c) => e.body.find(([k]) => k === c)?.[1] === String(x)));
+    expect([jamb(2400).length, jamb(3600).length]).toEqual([1, 1]);
+  });
+
+  it.each(["", "sliding", "pocket", "bifold", "double"])(
+    "a %s door's block holds what it paints and no cover",
+    (kind) => {
+      const { scene, errors } = compile(`plan "P" { ${walls} door ${kind} id=d at (3000,0) width 1200 wall exterior }`);
+      expect(errors).toEqual([]);
+      const count = (dxf: string) =>
+        dxfRecords(dxfSection(dxf, "BLOCKS")).filter((r) => ["LINE", "ARC"].includes(r.type)).length;
+      const cover = scene!.nodes.filter((n) => n.layer === "doors" && !n.paint.stroke?.startsWith("#"));
+      expect(cover).toHaveLength(1);
+      // The same drawing with its cover stroked is four lines more.
+      const nodes = scene!.nodes.map((n) => (n === cover[0] ? { ...n, paint: { ...n.paint, stroke: "#000" } } : n));
+      const stroked = { ...scene!, nodes };
+      Object.defineProperty(stroked, "parts", { value: scene!.parts });
+      expect(count(toDxf(stroked)) - count(toDxf(scene!))).toBe(4);
+    },
+  );
+
+  it("keeps the room outlines on A-FLOR", () => {
+    const dxf = toDxf(compile('plan "P" { room id=a at (0,0) size 3000x2000 label "A" }').scene!);
+    expect(dxfEntities(dxf).filter((e) => e.type === "LINE" && e.layer === "A-FLOR")).toHaveLength(4);
+  });
+
+  it("states the drawing's extents, y up, wherever the plan stands", () => {
+    // Only walls, so the box is the walls' outer faces.
+    const at = (x: number, y: number) =>
+      compile(
+        `plan "P" { wall exterior thickness 200 { (${x},${y}) (${x + 9000},${y}) (${x + 9000},${y + 4000}) (${x},${y + 4000}) close } }`,
+      ).scene!;
+    for (const [x, y] of [
+      [0, 0],
+      [50_000, 20_000],
+      [-30_000, -7000],
+    ] as const) {
+      const dxf = toDxf(at(x, y));
+      const [minX, minY, maxX, maxY] = extents(dxf)!;
+      expect([minX, minY, maxX, maxY]).toEqual([x - 100, -y - 4100, x + 9100, -y + 100]);
+      const v = view(dxf);
+      expect([v.x, v.y]).toEqual([x + 4500, -y - 2000]);
+      expect(v.w).toBeGreaterThan(9200);
+      expect(v.h).toBeGreaterThan(4200);
+    }
+  });
+
+  it("an arc counts as far as it bulges, not its ends or its whole circle", () => {
+    const { scene } = compile(`plan "P" { wall partition thickness 100 { (0,0) arc (4000,0) radius 2500 } }`);
+    const [minX, minY, maxX, maxY] = extents(toDxf(scene!))!;
+    // Centre 1500 from the chord, so the axis bulges 1000 and the outer face 50 more; each end's cap
+    // stands 50 mm off the axis across it.
+    expect([minX, minY, maxX, maxY]).toEqual([-70, -1050, 4070, 70]);
+  });
+
+  it("an empty plan states no extents and opens as a new drawing does", () => {
+    const dxf = toDxf(compile('plan "Empty" { }').scene!);
+    expect(extents(dxf)).toBeUndefined();
+    expect(view(dxf)).toMatchObject({ x: 0, y: 0, h: 1000 });
+  });
+});
