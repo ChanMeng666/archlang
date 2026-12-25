@@ -2066,9 +2066,8 @@ type Marked = Window & { __preview3d?: Handle & { __old?: boolean } };
  *   A hard ceiling, set the same way.
  * - `growthBudget` (20,000 B): that compiler path, against the baseline. The 3D
  *   chunk is ~150,500 B gzip (three.js and the package, measured at A8), so a leak of even an eighth
- *   of it trips the gate. Its ceiling (baseline + budget) stays under `compilerPathBudget`, or it could
- *   never trip first (card RM0.7b, `playground/test/chunk-walk.test.ts`); ordinary core growth reaches it
- *   too, and reaching it is a deliberate re-baseline with its reason in the commit.
+ *   of it trips the gate, while ordinary core growth (hundreds of bytes per feature) takes dozens of
+ *   PRs to reach it, and reaching it is a deliberate re-baseline with its reason in the commit.
  *
  * Code leaks smaller than the budgets are the markers' job: three.js's renderer and camera class
  * names and the package's label, CodeMirror's own class names, each first checked to be in its lazy
