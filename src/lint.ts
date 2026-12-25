@@ -35,6 +35,7 @@ import { roofsAbove } from "./lint/roofs-above.js";
 import { buildingContexts as contextsOf, lintStoreys } from "./lint/storeys.js";
 import { type LintWork, newLintWork } from "./lint/work.js";
 import { pure } from "./pure.js";
+import { pushAll } from "./many.js";
 
 export {
   ADVISORY_CODE_PROFILES,
@@ -200,7 +201,7 @@ function lintResolved(
   const storeys = lintStoreys(ir, levels, rules.tolMm, { plan, roofs: roofsAbove });
   if (levels.length > 0) {
     const out = storeys.flatMap((st) => {
-      unclassified.push(...unclassifiedRooms(st.ir, st.level));
+      pushAll(unclassified, unclassifiedRooms(st.ir, st.level));
       return lintStorey(st.ir, rules, st.building, notes, work, st.level, runtime).map((d) =>
         carry(d, { ...d, level: st.level }),
       );
@@ -211,7 +212,7 @@ function lintResolved(
       layers: LINT_CODE_LAYERS,
     };
   }
-  unclassified.push(...unclassifiedRooms(ir));
+  pushAll(unclassified, unclassifiedRooms(ir));
   return {
     diagnostics: reconcileSharedFixes(lintStorey(ir, rules, storeys[0]!.building, notes, work, undefined, runtime), [
       { ir },

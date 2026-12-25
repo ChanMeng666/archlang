@@ -58,6 +58,7 @@ import type { GridBox } from "../geometry/grid-index.js";
 import { circleCircle, lineCircleParams, lineLineParams, meetLines } from "../geometry/intersect.js";
 import { polygonInsideTest } from "../geometry/polygon.js";
 import { roomAreaMm2, roomCurveCount, roomEdges, roomExtent, roomRing } from "../geometry/room-ring.js";
+import { maxOf, minOf } from "../many.js";
 
 /**
  * The most room-and-band edges one room's measurement may read. Past it the pair loop
@@ -97,10 +98,10 @@ export function netAreaBands(walls: readonly BandWall[]): IndexedBand[] {
       wallIndex,
       loops,
       box: {
-        minX: Math.min(...boxes.map((b) => b.minX)),
-        minY: Math.min(...boxes.map((b) => b.minY)),
-        maxX: Math.max(...boxes.map((b) => b.maxX)),
-        maxY: Math.max(...boxes.map((b) => b.maxY)),
+        minX: minOf(boxes.map((b) => b.minX)),
+        minY: minOf(boxes.map((b) => b.minY)),
+        maxX: maxOf(boxes.map((b) => b.maxX)),
+        maxY: maxOf(boxes.map((b) => b.maxY)),
       },
     });
   }
@@ -438,8 +439,8 @@ export function roomRegion(r: NetAreaRoom): RoomRegion {
     inside: (p) => test.inside(p.x, p.y),
     insideCost: test.maxEdgesPerQuery,
     box: lineBox(
-      { x: Math.min(...ring.map((p) => p.x)), y: Math.min(...ring.map((p) => p.y)) },
-      { x: Math.max(...ring.map((p) => p.x)), y: Math.max(...ring.map((p) => p.y)) },
+      { x: minOf(ring.map((p) => p.x)), y: minOf(ring.map((p) => p.y)) },
+      { x: maxOf(ring.map((p) => p.x)), y: maxOf(ring.map((p) => p.y)) },
     ),
     gross,
   };

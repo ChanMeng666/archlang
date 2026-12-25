@@ -26,6 +26,7 @@
 
 import { ERROR_CATALOG } from "./error-catalog.js";
 import { closest } from "./expr.js";
+import { maxOf } from "./many.js";
 import {
   MAX_REFERENCE_TOPICS,
   type SpecTopic,
@@ -155,7 +156,7 @@ export function renderSignature(topic: string, s: TopicSignature): string {
   const lines: string[] = [];
   for (const [i, form] of s.forms.entries()) {
     lines.push(`${topic}, ${s.forms.length > 1 ? `form ${i + 1} of ${s.forms.length}` : "clause by clause"}:`);
-    const wide = Math.max(...form.params.map((p) => p.name.length));
+    const wide = maxOf(form.params.map((p) => p.name.length));
     for (const p of form.params) {
       const limits = [
         ...(p.kinds ? [`only ${p.kinds.join(", ")}`] : []),

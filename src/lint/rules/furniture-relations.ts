@@ -31,6 +31,7 @@ import { PAIR_WARNING_STEPS, pairAllowance, pairReads, type StoreyAllowance, sto
 import type { LintWork } from "../work.js";
 import { filePairSkips } from "./furniture.js";
 import { onRun } from "./openings.js";
+import { maxOf, minOf, pushAll } from "../../many.js";
 
 /** The room a piece is in, as a person names it: its declared room, else the room whose floor
  *  holds its centre; `""` when none does. */
@@ -419,7 +420,7 @@ export function wallCutsOf(elements: readonly { kind: string }[]): WallCuts {
     const p0 = horizontal ? a.x : a.y;
     const dir = (horizontal ? b.x - a.x : b.y - a.y) / len;
     const ends = [p0 + r.lo * dir, p0 + r.hi * dir];
-    const span: [number, number] = [Math.min(...ends), Math.max(...ends)];
+    const span: [number, number] = [minOf(ends), maxOf(ends)];
     const list = cuts.get(key);
     if (list) list.push(span);
     else cuts.set(key, [span]);
@@ -554,7 +555,7 @@ function frontAgainstWall(
       key === null ? undefined : cuts.get(key),
       work,
     );
-    covered.push(...parts);
+    pushAll(covered, parts);
     const along = mergedLength(parts);
     if (along > 0 && (best === null || along > best.along)) best = { s, along };
   }

@@ -17,6 +17,7 @@ import { type Arc, arcContainsRay, arcOffset } from "./geometry/arc.js";
 import { PointInterner, wallBand, type BandFaces } from "./geometry/band.js";
 import type { Point } from "./ast.js";
 import { SIDE_NORMAL } from "./algebra/d4.js";
+import { maxOf, minOf } from "./many.js";
 
 /** The four facades a dimension chain can run along. */
 export type Side = "bottom" | "left" | "top" | "right";
@@ -130,7 +131,7 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeP
         // Closed-form band extremes (endpoints + any axis extreme inside the sweep),
         // so the bulge is inside the declined span, not just the chord.
         const pts = [s.a, s.b, ...segmentFaceExtremes(s, s.thickness)].map(alongOf);
-        profile.curves.push({ lo: Math.min(...pts), hi: Math.max(...pts), arc: s.arc, half: s.thickness / 2, axis });
+        profile.curves.push({ lo: minOf(pts), hi: maxOf(pts), arc: s.arc, half: s.thickness / 2, axis });
         return;
       }
       const a0 = alongOf(s.a);

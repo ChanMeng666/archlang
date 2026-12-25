@@ -96,6 +96,7 @@ import { patternId } from "../hatches.js";
 import { SIDE_NORMAL } from "../algebra/d4.js";
 import { MAX_RAIL_POSTS, railRun } from "./glyph-lib.js";
 import { resolveSteps, stepsClause, stepsDrawCost, stepsMeasures, stepsNodes, stepsRing } from "./outdoor-steps.js";
+import { pushAll } from "../many.js";
 
 /**
  * CAD layers. Three, not one, because a CAD user freezes by trade: planting is the
@@ -614,10 +615,10 @@ export const outdoor: ElementDef = {
     );
 
     // 4. The railing, on the derived or authored edges.
-    for (const side of o.rail ?? []) nodes.push(...railNodes(o, side, ctx, spec.layer));
+    for (const side of o.rail ?? []) pushAll(nodes, railNodes(o, side, ctx, spec.layer));
 
     // 4b. The steps, past the surface's own edge.
-    nodes.push(...stepsNodes(o, ctx, spec.layer));
+    pushAll(nodes, stepsNodes(o, ctx, spec.layer));
 
     // 5. Label + area, at {@link outdoorLabelAnchor} — the SHAPE, never the bounding box.
     //    Both on the `labels` pass, and `scene-build.ts` registers a label

@@ -221,6 +221,23 @@ describe("outdoor balcony — the railing is derived from the walls", () => {
     expect(rail).toEqual(["bottom", "left", "right"]);
   });
 
+  it("a balcony drawn to the outer face loses the wall where the grid rounds it off, as the reference says (RM9.138)", () => {
+    const rail = (grid: number, balcony: string) =>
+      describePlan(
+        `plan "T" {\n  units mm\n  grid ${grid}\n  wall id=w1 exterior thickness 250 { (0,0) (6000,0) (6000,4000) (0,4000) close }\n  outdoor id=b balcony at ${balcony}\n}`,
+      ).outdoor![0]!.rail;
+    const free = ["bottom", "left", "right"];
+    expect(rail(50, "(1000,4125) size 4000x1500")).toEqual(["top", ...free]);
+    // The same balcony off the grid's way: a grid the face stands on, the edges written, the centreline.
+    expect(rail(25, "(1000,4125) size 4000x1500")).toEqual(free);
+    expect(rail(50, "(1000,4125) size 4000x1500 rail bottom left right")).toEqual(free);
+    expect(rail(50, "(1000,4000) size 4000x1500")).toEqual(free);
+    // On the far side of the building the size counts too. Written to end on the face at -125: -1650 + 1500 is
+    // drawn clear of the wall, -1600 + 1500 inside it.
+    expect(rail(50, "(1000,-1640) size 4000x1515")).toEqual(["top", ...free]);
+    expect(rail(50, "(1000,-1625) size 4000x1500")).toEqual(["top", "left", "right"]);
+  });
+
   it("a free-standing balcony rails all four", () => {
     const src = plan(`${BOX}\n${ROOM}\n  outdoor id=b balcony at (20000,20000) size 3000x1500`);
     expect(describePlan(src).outdoor![0]!.rail).toEqual(["top", "bottom", "left", "right"]);

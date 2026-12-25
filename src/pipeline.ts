@@ -53,6 +53,7 @@ import { THEMES } from "./theme.js";
 import { closest } from "./expr.js";
 import { noteAnalysisSteps } from "./analysis-steps.js";
 import { withoutTerrainMissOnError } from "./terrain.js";
+import { pushAll } from "./many.js";
 
 /** Project a span-carrying diagnostic onto the legacy `{message, line, col}` shape. */
 function toLegacy(source: string, d: Diagnostic): CompileError {
@@ -209,7 +210,7 @@ export function compileUncachedWithoutErrorCard(
     const over = drawBudgetDiagnostic(storeys, registry, plan.headerSpan, extra?.units, room);
     if (over) all.push(over);
     else if (extra) {
-      all.push(...extra.diagnostics);
+      pushAll(all, extra.diagnostics);
       draw = extra.draw;
     }
   }

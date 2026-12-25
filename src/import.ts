@@ -20,6 +20,7 @@ import type { World } from "./world.js";
 import { offsetToLineCol } from "./diagnostics.js";
 import { plainDigits } from "./num-format.js";
 import { parse } from "./parser.js";
+import { pushAll } from "./many.js";
 
 /** Directory portion of a forward-slash path ("" for a bare filename). */
 function dirOf(path: string): string {
@@ -94,7 +95,7 @@ function bindingsOf(body: Statement[]): Statement[] {
         out.push(s);
         break;
       case "zone":
-        out.push(...bindingsOf(s.body));
+        pushAll(out, bindingsOf(s.body));
         break;
       case "for":
       case "while": {
