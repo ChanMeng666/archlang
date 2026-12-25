@@ -1977,6 +1977,10 @@ on each storey (doors, pairs of leaves, cased openings, the openings a demolishe
 one link per pair of adjacent stops of every stair and escalator, from the room it is boarded in
 to the room a person steps off in. An escalator that carries one way is walked that way only.
 
+The outside here is out of doors, not the street. A door onto a garden shut in on every side is a way
+out in this fact, although `access.entrances` and the walks of `circulation` do not take it for a way
+in, since nobody comes in from the street that way.
+
 A door or cased opening to the outside is a way out, with these exceptions:
 
 - one onto a balcony leads to that balcony, which a person can cross to another door onto it, and
