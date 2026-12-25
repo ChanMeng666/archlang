@@ -392,8 +392,9 @@ function factLines(s: SceneSummary): string[] {
     const e = s.egress;
     const two = e.rooms.filter((r) => r.second_route).length;
     const none = e.rooms.filter((r) => r.hops === null).length;
+    const free = e.rooms.filter((r) => r.second_route && r.must_pass.length === 0).length;
     out.push(
-      `egress: ${e.rooms.length} room(s), ${e.exits.length} way(s) out: ${two} room(s) with a second route that shares no door, ${e.rooms.length - two - none} with one route, ${none} with none${e.not_walked ? `; ${e.not_walked.length} connector(s) or shaft(s) not walked` : ""} (--json for what each room must pass and its routes)`,
+      `egress: ${e.rooms.length} room(s), ${e.exits.length} way(s) out: ${two} room(s) with a second route that shares no door (${free} of them with no room on both), ${e.rooms.length - two - none} with one route, ${none} with none${e.not_walked ? `; ${e.not_walked.length} connector(s) or shaft(s) not walked` : ""} (--json for what each room must pass and its routes)`,
     );
   }
   return out;

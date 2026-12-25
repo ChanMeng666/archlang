@@ -6,6 +6,8 @@
  * room rectangles (areas, edge-touch adjacency, "is this opening on that room's
  * wall?"). That logic lives here once — pure, deterministic, zero-dep — so neither
  * tool re-implements geometry and both stay byte-stable.
+ *
+ * `egressWalk` charges each connector it reads and each open-air probe to the step meter.
  */
 
 import {
@@ -18,7 +20,7 @@ import {
 import { parse, type ParseResult } from "./parser.js";
 import { link } from "./import.js";
 import { checkRoomOverlaps, resolveAll } from "./ir.js";
-import { withStepMeter } from "./expr.js";
+import { chargeSteps, withStepMeter } from "./expr.js";
 import type { PlanResolution, ResolvedLevel, ResolvedPlan, RDoor, ROutdoor, RRoom, ROpening } from "./ir.js";
 import type { OutdoorKind, PlanNode, UseKind } from "./ast.js";
 import { BUILTIN_REGISTRY, createRegistry, type Registry } from "./registry.js";
@@ -29,11 +31,12 @@ import { capDiagnostics } from "./diagnostics.js";
 import { withoutTerrainMissOnError } from "./terrain.js";
 import type { Point } from "./ast.js";
 import type { CompileOptions } from "./types.js";
-import { hasClosingSegment, segmentsOfWall, type WallLike, type WallSegment } from "./geometry.js";
+import { hasClosingSegment, segmentsOfWall, wallFaceProbes, type WallLike, type WallSegment } from "./geometry.js";
 import { mergedLength, overlap1d, type BBox } from "./geometry/rect.js";
 import {
   collinearOverlapLength,
   pointInPolygon,
+  polygonArea,
   polygonBounds,
   polygonsOverlap,
   rectRing,
@@ -785,12 +788,13 @@ const surfacesTouch = (a: readonly Point[], b: readonly Point[]): boolean =>
  * balconies included: a deck is on the ground when it, or a deck or balcony it touches in turn, writes
  * `steps` or touches a surface that is ground (every other kind a person walks on but a planting bed, which
  * stands on a terrace as often as in a garden). Whether a roof is under one is {@link buildingGround}'s to say. Null when there is no such
- * deck, or past {@link MAX_ROOF_DECK_STEPS}.
+ * deck, or past {@link MAX_ROOF_DECK_STEPS}. `withoutDeck` reads a storey with balconies and no deck too
+ * ({@link egressWalk}).
  */
-function roofDecks(ir: ResolvedPlan): Map<ROutdoor, ROutdoor> | null {
+function roofDecks(ir: ResolvedPlan, withoutDeck = false): Map<ROutdoor, ROutdoor> | null {
   const all = outdoorsOf(ir).filter((o) => groundWalkable(o.surface) && o.surface !== "planting");
   const isSlab = (o: ROutdoor): boolean => o.surface === "deck" || o.surface === "balcony";
-  if (!all.some((o) => o.surface === "deck")) return null;
+  if (!withoutDeck && !all.some((o) => o.surface === "deck")) return null;
   const rings = all.map(outdoorRing);
   const boxes = rings.map(polygonBounds);
   const { find, join } = unions(all.length);
@@ -912,53 +916,198 @@ export function storeyWalkEdges(
   );
 }
 
+/** Where one end of a connector leads, walked toward the outside ({@link egressWalk}). */
+export type EgressEnd =
+  | { to: "outside" }
+  | { to: "room"; id: string }
+  /** An `outdoor balcony` or a roof deck: `id` is the first slab of the group that touch. */
+  | { to: "slab"; id: string; surface: "balcony" | "deck" }
+  /** Open air inside a closed `exterior` wall ring and on no room: `id` is the innermost such ring's. */
+  | { to: "courtyard"; id: string };
+
+/** Why {@link egressWalk} leaves a connector out. */
+export type EgressSkip = "ambiguous" | "onto-unwalkable-ground" | "onto-roof" | "no-ground-drawn" | "joins-nothing";
+
+/** A storey's connectors as {@link egressWalk} reads them. */
+export interface EgressWalk {
+  links: Array<{ id: string; kind: "door" | "opening"; doorKind?: string; a: EgressEnd; b: EgressEnd }>;
+  skipped: Array<{ id: string; kind: "door" | "opening"; why: EgressSkip }>;
+}
+
+/** How near two runs a demolished wall leaves open must end (mm) to be one opening. */
+const RUN_TOUCH_MM = 0.5;
+
 /**
- * The edges a storey is walked on toward the outside (the `egress` fact, card RM1.2b): the edges it is
- * walked on from the outside ({@link storeyWalkEdges}, with `notWayIn` left out as a way out too), and
- * a door or cased opening onto an `outdoor balcony` joined to that balcony's node
- * ({@link balconyNode}) on EVERY storey, one with a door from the ground included: a balcony is a
- * place to stand and to cross to another door, never the ground. A pair of leaves leads onto the
- * balcony only where both do. The same array when nothing is rewired.
+ * A storey's connectors as they are walked toward the outside (the `egress` fact, card RM1.2b), from
+ * the edges `describe().access` reports for it. It differs from the walk from the outside
+ * ({@link storeyWalkEdges}) where that walk asks only "can a person start here":
+ *
+ * - a door or cased opening onto an `outdoor balcony` leads to that balcony on EVERY storey, one
+ *   with a door from the ground included, unless the balcony is joined to the ground as a deck is
+ *   ({@link roofDecks}: it writes `steps`, or it or a slab it touches in turn touches ground) or, on
+ *   a storey not entered from below, touches a deck (a deck there is ground);
+ * - on a storey entered from below (`fromBelow`, `levelsEnteredFromBelow`), a door to the outside is a
+ *   way out only where its own storey draws ground outside it: a walkable `outdoor` surface that is
+ *   no planting bed, no balcony and no deck that nothing joins to the ground. Onto such a deck it
+ *   leads to the deck; with nothing drawn it leads nowhere (`no-ground-drawn`). A door over the
+ *   roof of a storey below (`notWayIn`) leads nowhere, or to its roof deck, as in every walk;
+ * - open air inside a closed straight `exterior` wall ring, on no room, is a courtyard: a place to
+ *   cross, never the outside. A connector with no room on either face (a gate) joins the two
+ *   places its faces stand in, so a courtyard with a gate in its ring leads out;
+ * - the runs a demolished wall leaves open between the same two rooms, end to end, are one opening
+ *   ({@link openRunsOf} cuts a run at every room vertex); a second opening of the same wall further
+ *   along is `<wall>#2`.
+ *
+ * A pair of leaves leads outside where either leaf does. Each probe and each ring test is charged
+ * to the step meter.
  */
-export function egressWalkEdges(
+export function egressWalk(
   edges: readonly AccessEdge[],
   ir: ResolvedPlan,
-  notWayIn: IdSet = NO_IDS,
-): readonly AccessEdge[] {
-  const walked = storeyWalkEdges(edges, ir, true, notWayIn);
-  const { slabs, groupOf } = outdoorSlabs(ir);
-  const balconies = slabs.filter((o) => o.surface === "balcony");
-  if (balconies.length === 0) return walked;
+  o: { tol: number; notWayIn?: IdSet; fromBelow?: boolean },
+): EgressWalk {
+  const walked = storeyWalkEdges(edges, ir, true, o.notWayIn ?? NO_IDS);
   const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
+  const roomIds = new Set(rooms.map((r) => r.id));
+  const boxes = rooms.map(roomBox);
+  const onRoom = (p: Point): boolean => boxes.some((b) => pointInRoomBox(p, b));
   const ways = new Map<string, RDoor | ROpening>(
     ir.elements.filter((e): e is RDoor | ROpening => e.kind === "door" || e.kind === "opening").map((c) => [c.id, c]),
   );
-  let out: AccessEdge[] | null = null;
-  walked.forEach((e, i) => {
-    if (!e.exterior || !e.between.includes(EXTERIOR_NODE)) return;
-    const onto = edgeIds(e).map((id) => {
-      const c = ways.get(id);
-      return c && balconyOfDoor(c, rooms, balconies);
-    });
-    const first = onto[0];
-    if (!first || !onto.every((b) => b !== undefined)) return;
-    const node = balconyNode(groupOf.get(first.id)!);
-    out ??= [...walked];
-    out[i] = {
-      ...e,
-      between: e.between.map((n) => (n === EXTERIOR_NODE ? node : n)) as [string, string],
-    };
-  });
-  return out ?? walked;
-}
+  const outdoors = outdoorsOf(ir);
+  const { groupOf } = outdoorSlabs(ir);
+  // The slabs nothing drawn joins to the ground, a balcony on a storey with no deck included.
+  const offGround = roofDecks(ir, true);
+  const offSlab = (s: ROutdoor): boolean =>
+    (s.surface === "balcony" || s.surface === "deck") && (offGround ? offGround.has(s) : s.surface === "balcony");
+  // On a storey not entered from below a deck is ground, and so is a balcony that touches one.
+  const deckGroups = new Set<ROutdoor | undefined>();
+  for (const [slab, group] of offGround ?? []) if (slab.surface === "deck") deckGroups.add(group);
+  const rings = ir.walls
+    .filter(
+      (w) =>
+        w.category === "exterior" &&
+        w.status !== "demolish" &&
+        hasClosingSegment(w) &&
+        !(w.arcs ?? []).some((x) => x !== undefined),
+    )
+    .map((w) => ({ id: w.id, points: w.points, area: Math.abs(polygonArea(w.points)) }));
+  const ringWork = rings.reduce((n, r) => n + r.points.length, 0) + rooms.length + outdoors.length + 1;
 
-/** The slab a walk's node stands for ({@link balconyNode}): its id, or `undefined` for a room, the
- *  outside, or a door that leads nowhere. */
-export function slabOfNode(node: string): string | undefined {
-  const prefix = `${EXTERIOR_NODE}#`;
-  if (!node.startsWith(prefix)) return undefined;
-  const id = node.slice(prefix.length);
-  return id.includes("#") ? undefined : id;
+  /** What open air at `p` is, on this storey: a slab, a courtyard, the outside, or nothing to stand on. */
+  const openAir = (p: Point): EgressEnd | EgressSkip => {
+    chargeSteps(ringWork);
+    const here = outdoors.filter((s) => pointInPolygon(p.x, p.y, outdoorRing(s)));
+    // A balcony is off the ground unless the drawing joins it to it; so is a deck on a storey entered from below.
+    const off = here.find((s) => offSlab(s) && (o.fromBelow || !deckGroups.has(offGround?.get(s))));
+    if (off)
+      return { to: "slab", id: groupOf.get(off.id) ?? off.id, surface: off.surface === "deck" ? "deck" : "balcony" };
+    if (o.fromBelow && !here.some((s) => groundWalkable(s.surface) && s.surface !== "planting"))
+      return "no-ground-drawn";
+    let inner: (typeof rings)[number] | undefined;
+    for (const r of rings)
+      if (pointInPolygon(p.x, p.y, r.points) && (inner === undefined || r.area < inner.area)) inner = r;
+    return inner ? { to: "courtyard", id: inner.id } : { to: "outside" };
+  };
+  /** Where the outside end of edge `e` leads: past either leaf of a pair is a way out. */
+  const outside = (e: AccessEdge): EgressEnd | EgressSkip => {
+    let first: EgressEnd | EgressSkip | undefined;
+    for (const id of edgeIds(e)) {
+      const c = ways.get(id);
+      const p = c && outwardProbe(c, onRoom)?.p;
+      // The outward side cannot be told: the door keeps the reading it always had, where one is allowed.
+      const end: EgressEnd | EgressSkip = p ? openAir(p) : o.fromBelow ? "no-ground-drawn" : { to: "outside" };
+      if (typeof end !== "string" && end.to === "outside") return end;
+      first ??= end;
+    }
+    return first ?? { to: "outside" };
+  };
+
+  // The trailing edges are the runs of the demolished walls, in `openRunsOf`'s order.
+  const runs = openRunsOf(ir, o.tol);
+  const firstRun = edges.length - runs.length;
+  const runEnds = (k: number): [Point, Point] => {
+    const c = runs[k]!;
+    const h = c.host!;
+    const len = Math.hypot(h.b.x - h.a.x, h.b.y - h.a.y) || 1;
+    const [ux, uy] = [((h.b.x - h.a.x) / len) * (c.width / 2), ((h.b.y - h.a.y) / len) * (c.width / 2)];
+    return [
+      { x: c.at.x - ux, y: c.at.y - uy },
+      { x: c.at.x + ux, y: c.at.y + uy },
+    ];
+  };
+  const touch = (p: Point, q: Point): boolean => Math.hypot(p.x - q.x, p.y - q.y) <= RUN_TOUCH_MM;
+  /** Per demolished wall, the openings read so far, and the last run with the rooms it joins. */
+  const opened = new Map<string, { count: number; ends: [Point, Point]; pair: string }>();
+
+  const out: EgressWalk = { links: [], skipped: [] };
+  const read = (e: AccessEdge, i: number): EgressSkip | null => {
+    const kind = e.kind;
+    chargeSteps(1);
+    if (e.ambiguous) return "ambiguous";
+    if (e.onto !== undefined) return "onto-unwalkable-ground";
+    let id = e.doorId;
+    const run = i - firstRun;
+    if (run >= 0 && runs[run]?.id === e.doorId) {
+      const ends = runEnds(run);
+      const pair = [...e.between].sort().join("\u0000");
+      const last = opened.get(e.doorId);
+      const joined = last !== undefined && last.pair === pair && ends.some((p) => last.ends.some((q) => touch(p, q)));
+      const count = (last?.count ?? 0) + (joined ? 0 : 1);
+      opened.set(e.doorId, { count, ends, pair });
+      if (joined) return null;
+      if (count > 1) id = `${e.doorId}#${count}`;
+    }
+    const ends: EgressEnd[] = [];
+    const [n0, n1] = e.between;
+    if ((n0 === EXTERIOR_NODE && n1 === "") || (n0 === "" && n1 === EXTERIOR_NODE)) {
+      // No room on either face: a gate joins what its two faces stand in.
+      const c = edgeConnector(e, ways);
+      if (!c?.host) return "joins-nothing";
+      const { plus, minus } = wallFaceProbes(c.host, c.at, Math.max(c.host.thickness, 1));
+      for (const p of [plus, minus]) {
+        const end = openAir(p);
+        if (typeof end === "string") return end;
+        ends.push(end);
+      }
+    } else {
+      for (const n of e.between) {
+        if (roomIds.has(n)) ends.push({ to: "room", id: n });
+        else if (n === EXTERIOR_NODE) {
+          const end = outside(e);
+          if (typeof end === "string") return end;
+          ends.push(end);
+        } else {
+          // Rewired by the walk from the outside: a roof deck's node, or a door that leads nowhere.
+          const slab = n.startsWith(`${EXTERIOR_NODE}#`) ? n.slice(EXTERIOR_NODE.length + 1) : "";
+          if (slab === "" || slab.includes("#"))
+            return n !== "" && edges[i]!.between.includes(EXTERIOR_NODE) ? "onto-roof" : "joins-nothing";
+          ends.push({
+            to: "slab",
+            id: slab,
+            surface: outdoors.some((s) => s.id === slab && s.surface === "deck") ? "deck" : "balcony",
+          });
+        }
+      }
+    }
+    const [a, b] = ends as [EgressEnd, EgressEnd];
+    if (a.to === b.to && (a.to === "outside" || (a as { id: string }).id === (b as { id: string }).id))
+      return "joins-nothing";
+    const c = kind === "door" ? ways.get(e.doorId) : undefined;
+    out.links.push({
+      id,
+      kind,
+      ...(c?.kind === "door" ? { doorKind: c.doorKind ?? "hinged" } : {}),
+      a,
+      b,
+    });
+    return null;
+  };
+  for (const [i, e] of walked.entries()) {
+    const why = read(e, i);
+    if (why !== null) out.skipped.push({ id: e.doorId, kind: e.kind, why });
+  }
+  return out;
 }
 
 /** {@link accessDigraph} over {@link storeyWalkEdges}: the digraph a storey is walked on. */

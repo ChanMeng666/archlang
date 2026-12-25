@@ -256,7 +256,7 @@ equivalence oracle holding the old implementation verbatim (`test/reroll-findrun
 
 - **Egress facts** (opt-in `describe --facts egress`): room dominators, a door-disjoint second
   route, integer max-flow door capacity (which would also settle backlog 6.11's double door),
-  the capacity left when any single exit fails (a minimum cut), exit separation. Fits ADR 0005 as facts, but has no consumer and is nearly constant on houses.
+  the capacity left when any single exit fails (a minimum cut), exit separation. Fits ADR 0005 as facts, but has no consumer and is nearly constant on houses. (Since built, opt-in, under card RM1.2b: the dominators and the door-disjoint second route. The capacities, the minimum cut and exit separation stay deferred.)
 - **A daylight-ratio fact** from the height datum (glazing over floor area); no consumer, and
   the default for an unauthored height is undecided.
 - **Roof ridges from the straight skeleton.** For an integer rectilinear outline the skeleton

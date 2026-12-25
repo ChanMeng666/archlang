@@ -23,9 +23,9 @@
  * The symmetry, syntax and stair roof readers each draw on one step meter across storeys.
  *
  * It imports no reader of the clear-height facts (`headroom`, `woflv`), of the `symmetry`, `depends`,
- * `clearances` and `stairs` facts or of the net floor rings: the public `describe()` (`describe-full.ts`) hands them in (the
+ * `clearances`, `stairs` and `egress` facts or of the net floor rings: the public `describe()` (`describe-full.ts`) hands them in (the
  * facts' as {@link FactReaders}), and the playground's `describe` chunk, which never asks for any, serves
- * {@link describeWithoutClearHeights} without them, refusing those six facts.
+ * {@link describeWithoutClearHeights} without them, refusing those seven facts.
  */
 
 import type {
@@ -221,8 +221,10 @@ export type { WoflvFacts, WoflvRoom, WoflvWithheld } from "./analyze/woflv.js";
 export type {
   EgressExit,
   EgressFacts,
+  EgressLinkKind,
   EgressNode,
   EgressNotWalked,
+  EgressPlaceKind,
   EgressRoom,
   EgressStep,
 } from "./analyze/egress.js";
@@ -1410,9 +1412,11 @@ export function summarizeResolved(
           level: l.level,
           ir: levels[i]!.ir,
           edges: l.access.edges,
+          tol,
           notWayIn: notWayInOn(l.level),
+          fromBelow: building?.fromBelow.has(l.level) ?? false,
         }))
-      : [{ ir, edges: top.access.edges }];
+      : [{ ir, edges: top.access.edges, tol }];
     const run = analysisMeter()(() => readers.egress(storeys));
     egress = "value" in run ? run.value : { ...run, exits: [], rooms: [] };
   }

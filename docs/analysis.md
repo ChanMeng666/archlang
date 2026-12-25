@@ -1750,44 +1750,70 @@ entities and layer row numbered after every other, and in PDF it is drawn last (
 as for the headroom lines). `describe()` and `lint()` never learn the option, and without it every
 output is byte-identical.
 
-## Egress — what every way out passes, and whether there is a second
+## Egress — the doors between each room and the outside
 
 `describe(src, { facts: ["egress"] })` — `archlang describe plan.arch --facts egress --json` — adds
-`egress`: for every room of the building, what a person must pass to get outside, and whether a
-second route exists that shares no door with the first. It is one fact for the whole building,
-since a route crosses storeys: it stands on the top-level summary only, never on a `levels[]`
-entry, and `--level` and `--room` leave it whole. These are facts about the drawn graph. Nothing
-is measured against a building code, and no row says whether a plan complies with one.
+`egress`: for every room of the building, what a person must pass to get outside by the drawn
+doors, and whether a second route exists that shares no door with the first. It is one fact for
+the whole building, since a route crosses storeys: it stands on the top-level summary only, never
+on a `levels[]` entry, and `--level` and `--room` leave it whole. These are facts about the drawn
+door graph. Nothing is measured against a building code, and no row says whether a plan complies
+with one.
 
-The graph has a place for each room of each storey, for each `outdoor balcony` and for each roof
-deck, and one for the outside. Its links are the connectors `access.edges` reports on each storey
-(doors, pairs of leaves, cased openings, the runs a demolished wall leaves open) and one link per
-pair of adjacent stops of every stair and escalator, from the room it is boarded in to the room a
-person steps off in. An escalator that carries one way is walked that way only.
+What it does not read:
 
-A door or cased opening to the outside is a way out, with three exceptions:
+- anything inside a room. A room is one place, crossed from any of its doors to any other:
+  furniture, partitions drawn inside a room, a `void` in its floor and the clear width of a door
+  are not looked at;
+- distance. `hops` counts the doors, openings and flights on a route, not its length;
+- windows. A window is never a way out;
+- how far apart two routes are. `second_route` can be two doors side by side into the same hall;
+  `must_pass` then still names that hall.
 
-- one onto a balcony or a roof deck leads to that slab, which a person can cross to another door
-  onto it, and no further. This holds on every storey, so a balcony door beside a front door is no
-  way out here, though `access.entrances` lists it;
-- one over the roof of a storey below, on a storey with another arrival, leads nowhere
-  (`W_EXTERIOR_DOOR_ONTO_ROOF`);
+The graph has a place for each room of each storey, for each `outdoor balcony`, roof deck and
+enclosed courtyard, and one for the outside. Its links are the connectors `access.edges` reports
+on each storey (doors, pairs of leaves, cased openings, the openings a demolished wall leaves) and
+one link per pair of adjacent stops of every stair and escalator, from the room it is boarded in
+to the room a person steps off in. An escalator that carries one way is walked that way only.
+
+A door or cased opening to the outside is a way out, with these exceptions:
+
+- one onto a balcony leads to that balcony, which a person can cross to another door onto it, and
+  no further. This holds on every storey, so a balcony door beside a front door is no way out
+  here, though `access.entrances` lists it. A balcony the drawing joins to the ground (it writes
+  `steps`, or it or a deck it touches meets paving or a lawn) is ground;
+- one into a courtyard leads to the courtyard: open air inside a closed straight `exterior` wall
+  ring and on no room, named by that wall's id. A courtyard leads out only by a connector of its
+  own, a gate or an opening in its ring;
+- on a storey a stair, lift or escalator arrives on from a storey below that has a door from the
+  ground, a door is a way out only where that storey draws ground outside it: an `outdoor` surface
+  a person walks on that is no planting bed and no balcony, and a deck only when the drawing
+  joins it to the ground. Onto a deck that nothing joins to the ground it leads to the deck; with
+  nothing drawn outside it, it leads nowhere (`no-ground-drawn`). A storey that meets a bank
+  draws the ground it meets (`outdoor path`, `paving`, `lawn`);
+- one over the roof of a storey below leads nowhere (`W_EXTERIOR_DOOR_ONTO_ROOF`), or to the roof
+  deck drawn there;
 - one onto ground no one walks on (`outdoor water`) leads nowhere.
 
-A deck that the drawing joins to the ground (it writes `steps`, or touches paving or a lawn) is the
-ground. An enclosed courtyard is not told from the street: a door onto one counts as a way out.
-Two rooms drawn side by side with no door or opening between them are not joined, as in `access`.
+On a storey with no arrival from below, a deck is ground. Two rooms drawn side by side with no
+door or opening between them are not joined, as in `access`. A wall taken down between two rooms
+is one opening however many vertices cut its line; a second opening of the same wall, into another
+room or past a standing piece, is `<wall>#2`.
 
 | Key | Meaning |
 |---|---|
-| `exits[]` | Each way out: `door`, `kind` (`door` or `opening`), `room`, and `level` on a plan with levels. |
+| `exits[]` | Each way out: `door`, `kind` (`door` or `opening`), `door_kind` on a door (`hinged` when it writes none; `garage`, `sliding`, ...), `room` (or the courtyard a gate lets out of), and `level` on a plan with levels. |
 | `rooms[].uses` | The room's `uses`, else what its label says: filter on it for the rooms you ask about. |
-| `rooms[].hops` | Doors, openings and flights on the shortest route outside; `null` with no route. |
-| `rooms[].must_pass[]` | Every room, slab, door, opening and flight that is on every route outside, nearest first. A flight carries `levels`, the two storeys it joins. |
+| `rooms[].hops` | Doors, openings and flights on the shortest route outside: a count, not a distance. `null` with no route. |
+| `rooms[].must_pass[]` | Every room, slab, courtyard, door, opening and flight that is on every route outside, nearest first. A flight carries `levels`, the two storeys it joins. |
 | `rooms[].second_route` | `true` when two routes share no door, opening or flight. That is the case exactly when `must_pass` names none; the two routes share no room either exactly when `must_pass` is empty. |
 | `rooms[].routes[]` | The two such routes when `second_route`, else the one shortest route, else none. Each step goes through `via` into `to`; the last has `to_kind: "outside"`. |
 | `rooms[].no_route` | With no route: `"lift-only"` when a lift would lead out, else `"no-way-out"`. |
-| `not_walked[]` | What the graph leaves out, with a `reason`: `lift`, `ambiguous` (a connector touching three or more rooms), `onto-roof`, `onto-unwalkable-ground`, `joins-nothing`, and `stop-in-no-room` (a stair's stop that stands in no room: the stair is walked between its stops, and where it lets out there is not drawn). Absent when empty. |
+| `not_walked[]` | What the graph leaves out, with a `reason`: `lift`; `on-one-storey` (a stair, lift or escalator drawn on one storey only); `ambiguous` (a connector touching three or more rooms); `onto-roof`; `no-ground-drawn`; `onto-unwalkable-ground`; `joins-nothing`; and `stop-in-no-room` (a stair's stop that stands in no room: the stair is walked between its stops, and where it lets out there is not drawn). Absent when empty. |
+
+Balconies and decks that touch are one place. It is named by the first of them in source order
+and carries that slab's kind (`balcony` or `deck`), so `to` can name another slab of the group
+than the one the door opens onto.
 
 ```sh
 archlang describe examples/two-storey.arch --facts egress --json --select egress
@@ -1795,7 +1821,7 @@ archlang describe examples/two-storey.arch --facts egress --json --select egress
 
 ```json
 "egress": {
-  "exits": [{ "door": "front", "kind": "door", "level": 1, "room": "hall" }],
+  "exits": [{ "door": "front", "kind": "door", "door_kind": "hinged", "level": 1, "room": "hall" }],
   "rooms": [
     {
       "id": "bed2",
@@ -1823,14 +1849,18 @@ archlang describe examples/two-storey.arch --facts egress --json --select egress
 ```
 
 (the other six rooms are left out here.) Without `--json` the fact is one line:
-`egress: 7 room(s), 1 way(s) out: 0 room(s) with a second route that shares no door, 7 with one route, 0 with none`.
+`egress: 7 room(s), 1 way(s) out: 0 room(s) with a second route that shares no door (0 of them with no room on both), 7 with one route, 0 with none`.
 
 `must_pass` is the room's dominators in the graph with its arcs reversed and the outside as the
 root, a door being a node as a room is. `second_route` follows from it by Menger's theorem, and
-`routes` shows the pair as two augmenting paths of a unit flow. The fact reads no coordinate of its
-own, so turning or mirroring the plan does not change it. It runs under the step meter: past the
-budget (reached by 1,600 rooms with a door on every shared edge, not by 676) `egress` is
-`{ "omitted": "budget", "exits": [], "rooms": [] }` and the rest of the summary is unchanged.
+`routes` shows the pair as two augmenting paths of a unit flow. The fact compares no coordinate
+with the page, so turning or mirroring the plan does not change it.
+
+It runs under the step meter, and what it prints is charged too: every item of `must_pass`,
+`routes`, `exits` and `not_walked` costs one step per character before it is made, so the fact
+is a few megabytes of JSON at most. A chain of n rooms lists about n² items: 100 rooms in a chain
+fit and 1,600 do not. Past the budget `egress` is `{ "omitted": "budget", "exits": [], "rooms": [] }`
+and the rest of the summary is unchanged.
 
 ## Impact — change one number, see what follows
 

@@ -1347,7 +1347,8 @@ Recorded with reasons in ADR 0022; none was built this round.
 
 - **Egress facts** (an opt-in `describe --facts egress`): room dominators, a door-disjoint second
   route, max-flow door capacity (6.11 settled the clear width only), the capacity left
-  when any single exit fails (a minimum cut), exit separation.
+  when any single exit fails (a minimum cut), exit separation. The dominators and the second
+  route were since built (card RM1.2b, `docs/analysis.md` § Egress); the rest stays deferred.
 - **A daylight-ratio fact**: glazing over floor area from the height datum already authored.
 - **Roof ridges from the straight skeleton**: exact on ½ℤ for an integer rectilinear outline,
   but a roof plan is another drawing and a new language form.

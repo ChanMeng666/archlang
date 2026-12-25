@@ -332,8 +332,10 @@ export type {
   WoflvWithheld,
   EgressExit,
   EgressFacts,
+  EgressLinkKind,
   EgressNode,
   EgressNotWalked,
+  EgressPlaceKind,
   EgressRoom,
   EgressStep,
 } from "./describe.js";

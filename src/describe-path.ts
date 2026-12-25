@@ -12,7 +12,7 @@
  * `compilerPathBudget` and `firstUsePathBudget` count both.
  *
  * `describeWithoutClearHeights` is `describe()` without the readers of its opt-in `symmetry`,
- * `depends`, `clearances`, `stairs`, `headroom` and `woflv` facts and net floor rings, which no page of the playground asks for; the door serves
+ * `depends`, `clearances`, `stairs`, `egress`, `headroom` and `woflv` facts and net floor rings, which no page of the playground asks for; the door serves
  * it as its `describe`. `dist/describe-path.js` itself holds no code and is left out of the npm
  * tarball (`files` in package.json). Nothing changes for a consumer of `dist/index.js`, which exports
  * the same values from the same code.

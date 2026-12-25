@@ -1,58 +1,74 @@
 /**
  * EGRESS FACTS: `describe(src, { facts: ["egress"] })`. Opt-in (card RM1.2b, backlog M.16).
  *
- * For every room of the building: what a person must pass to get outside, and whether a second
- * route exists that shares no door with the first. These are facts about the drawn graph. They are
- * measured against no code and say nothing of compliance.
+ * For every room of the building: what a person must pass to get outside by the drawn doors, and
+ * whether a second route exists that shares no door with the first. These are facts about the
+ * drawn door graph. They are measured against no code and say nothing of compliance.
  *
- * **The graph.** Its places are the rooms of every storey, each `outdoor balcony` and each roof
- * deck (a place to stand and to cross to another door, never the ground), and one node for the
- * outside. Its links are the connectors `describe().access.edges` already reports on each storey
- * (doors, pairs of leaves, cased openings, the runs a demolished wall leaves open), walked as
- * `egressWalkEdges` (`src/analyze.ts`) reads them, and one link per pair of adjacent stops of
- * every stair and escalator (`verticalConnections`), from the room a person boards it in to the
- * room they step off in. An escalator that carries one way is walked that way only.
+ * **The graph.** Its places are the rooms of every storey, each `outdoor balcony` or roof deck and
+ * each enclosed courtyard (places to stand and to cross to another door, never the outside), and
+ * one node for the outside. Its links are the connectors `describe().access.edges` reports on each
+ * storey (doors, pairs of leaves, cased openings, the openings a demolished wall leaves), read as
+ * `egressWalk` (`src/analyze.ts`) reads them, and one link per pair of adjacent stops of every
+ * stair and escalator (`verticalConnections`), from the room a person boards it in to the room
+ * they step off in. An escalator that carries one way is walked that way only.
  *
- * **What leads outside.** A door or cased opening to the outside is a way out unless it opens onto
- * a balcony or a roof deck (it then leads to that slab), opens over the roof of a storey below
- * while the storey has another arrival (`buildingGround().notWayIn`: it leads nowhere), or opens
- * onto ground no one walks on (water). This is the judgement every walk from the outside makes,
- * but for the balcony: a balcony door beside a front door is no way out here. An enclosed
- * courtyard is not told from the street: a door onto one is a way out.
+ * **What leads outside** is `egressWalk`'s to say: not a balcony, a roof deck or a courtyard
+ * closed by an `exterior` wall ring; on a storey entered from below, only a door with ground drawn
+ * outside it.
+ *
+ * **What is not read.** Furniture, clear widths, voids and anything inside a room: a room is one
+ * place, crossed from any of its doors to any other. A window is never a way out. `hops` counts
+ * connectors, not distance. Two rooms with no door or opening between them are not joined.
  *
  * **What is not walked** is listed in {@link EgressFacts.not_walked}: a lift (a room that only a
- * lift lets out of has {@link EgressRoom.no_route} `"lift-only"`), a connector that joins nothing,
- * and the end of a stair that stands in no room (where it lets out is not drawn).
+ * lift lets out of has {@link EgressRoom.no_route} `"lift-only"`), a shaft drawn on one storey
+ * only, a connector that joins nothing or leads nowhere, and the stop of a stair that stands in no
+ * room (the stair is walked between its stops; where it lets out there is not drawn).
  *
- * **Must pass** ({@link EgressRoom.must_pass}). The rooms, slabs, connectors and flights on EVERY
- * route from the room to the outside, nearest first: the room's dominators in the graph with the
- * arcs reversed and the outside as root (Cooper, Harvey and Kennedy, "A Simple, Fast Dominance
+ * **Must pass** ({@link EgressRoom.must_pass}). The places, connectors and flights on EVERY route
+ * from the room to the outside, nearest first: the room's dominators in the graph with the arcs
+ * reversed and the outside as root (Cooper, Harvey and Kennedy, "A Simple, Fast Dominance
  * Algorithm", 2001), with a connector a node like a room, so a door is named as a room is.
  *
  * **A second route** ({@link EgressRoom.second_route}). Two routes that share no connector exist
  * exactly when no connector is in `must_pass` (Menger's theorem with each connector of capacity
- * one and each room unbounded). They may share a room; they share none exactly when `must_pass`
- * is empty. `routes` shows the pair, found as two augmenting paths of a unit flow; otherwise the
- * one shortest route.
+ * one and each place unbounded). They may share a room, so two doors into one hall are two
+ * routes; they share no place exactly when `must_pass` is empty. `routes` shows the pair, found as
+ * two augmenting paths of a unit flow; otherwise the one shortest route.
  *
- * Bounded by the step meter: building the graph, each arc a search looks along and each step of
- * the dominator intersection is charged, and past the budget the fact is `omitted: "budget"`.
+ * **Bounded by the step meter**, the output included: building the graph, each arc a search looks
+ * along and each step of the dominator intersection is charged, and every item of `must_pass`,
+ * `routes`, `exits` and `not_walked` is charged one step per character JSON prints of it BEFORE it
+ * is made (a chain of n rooms lists n²/2 items). Past the budget the fact is `omitted: "budget"`.
  * Pure and deterministic: places in storey then source order, links in edge order then shaft
- * order, every search visiting them in that order. No coordinate is read here, so the fact does
- * not change when the plan is turned or mirrored.
+ * order, every search visiting them in that order. No coordinate is compared with the page here,
+ * so the fact does not change when the plan is turned or mirrored.
  */
 
-import { type AccessEdge, EXTERIOR_NODE, egressWalkEdges, roomUses, slabOfNode } from "../analyze.js";
+import { type AccessEdge, type EgressEnd, egressWalk, roomUses } from "../analyze.js";
 import type { UseKind } from "../ast.js";
 import { chargeSteps } from "../expr.js";
-import type { ResolvedPlan, ROutdoor, RRoom } from "../ir.js";
-import { escalatorTravel, isVertical, roomToward, type RVertical, verticalConnections } from "../vertical.js";
+import type { ResolvedPlan, RRoom } from "../ir.js";
+import {
+  escalatorTravel,
+  isVertical,
+  roomToward,
+  type RVertical,
+  verticalConnections,
+  verticalsOf,
+} from "../vertical.js";
 
 /** What a link of the egress graph is. */
 export type EgressLinkKind = "door" | "opening" | "stair" | "escalator";
-/** What a place of the egress graph is: a room, a slab, or (`no-room`, its id the shaft's) the stop of a
- *  stair or escalator that stands in no room, which a route passes only between two of its flights. */
-export type EgressPlaceKind = "room" | "balcony" | "deck" | "no-room";
+/**
+ * What a place of the egress graph is: a room; a `balcony` or `deck` (a group of slabs that touch
+ * is one place, named and typed by its first slab in source order, which need not be the slab a
+ * given door opens onto); a `courtyard` (open air inside a closed `exterior` wall ring, its id the
+ * innermost such ring's); or `no-room` (its id the shaft's), the stop of a stair or escalator that
+ * stands in no room, which a route passes only between two of its flights.
+ */
+export type EgressPlaceKind = "room" | "balcony" | "deck" | "courtyard" | "no-room";
 
 /** One thing on a route: a place or a link. `level` (a place, a door, an opening) and `levels` (a
  *  flight: the two storeys it joins) are present only on a plan that declares levels. */
@@ -79,7 +95,7 @@ export interface EgressRoom {
   level?: number;
   /** As `roomUses` reads the room: its authored `uses`, else what its label says. */
   uses: UseKind[];
-  /** Connectors and flights on the shortest route outside; `null` when there is none. */
+  /** Connectors and flights on the shortest route outside, a count and no distance; `null` when there is none. */
   hops: number | null;
   /** Everything on every route outside, nearest first. Empty with no route. */
   must_pass: EgressNode[];
@@ -91,11 +107,14 @@ export interface EgressRoom {
   no_route?: "no-way-out" | "lift-only";
 }
 
-/** A way out: a connector that joins a room to the outside. */
+/** A way out: a connector that joins a place to the outside. */
 export interface EgressExit {
   door: string;
   kind: "door" | "opening";
+  /** A door's kind (`hinged` when it writes none); absent on an opening. */
+  door_kind?: string;
   level?: number;
+  /** The room it opens from, or the courtyard a gate lets out of. */
   room: string;
 }
 
@@ -104,7 +123,15 @@ export interface EgressNotWalked {
   kind: "door" | "opening" | "stair" | "escalator" | "elevator";
   id: string;
   level?: number;
-  reason: "lift" | "ambiguous" | "onto-unwalkable-ground" | "onto-roof" | "joins-nothing" | "stop-in-no-room";
+  reason:
+    | "lift"
+    | "on-one-storey"
+    | "ambiguous"
+    | "onto-unwalkable-ground"
+    | "onto-roof"
+    | "no-ground-drawn"
+    | "joins-nothing"
+    | "stop-in-no-room";
 }
 
 /** `describe().egress`. */
@@ -124,8 +151,12 @@ export interface EgressStorey {
   ir: ResolvedPlan;
   /** The storey's `describe().access.edges`. */
   edges: readonly AccessEdge[];
+  /** The tolerance those edges were read with. */
+  tol: number;
   /** The storey's doors that are no way in (`buildingGround().notWayIn`). */
   notWayIn?: Pick<ReadonlySet<string>, "has" | "size">;
+  /** Does a shaft arrive on it from a storey below with a door from the ground (`levelsEnteredFromBelow`)? */
+  fromBelow?: boolean;
 }
 
 interface Place {
@@ -137,6 +168,7 @@ interface Place {
 interface Link {
   kind: EgressLinkKind | "elevator";
   id: string;
+  doorKind?: string;
   a: number;
   b: number;
   /** May a person go a → b, and b → a? */
@@ -149,12 +181,24 @@ interface Link {
 
 const OUT = 0;
 const LINK_KINDS: ReadonlySet<string> = new Set<EgressLinkKind>(["door", "opening", "stair", "escalator"]);
+/** The most characters JSON prints of a number-valued key and its punctuation, per item of a list. */
+const ITEM_CHARS = 96;
+/** Charge an item of a printed list before it is made: its names, and the keys around them. */
+const chargeItem = (...names: Array<string | undefined>): void => {
+  let n = ITEM_CHARS;
+  for (const s of names) n += s?.length ?? 0;
+  chargeSteps(n);
+};
 
 /** The egress facts of a building: `storeys` lowest first, one entry for a plan with no levels. */
 export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
   const places: Place[] = [{ kind: "outside", id: "", storey: -1 }];
   const links: Link[] = [];
   const notWalked: EgressNotWalked[] = [];
+  const skip = (row: EgressNotWalked): void => {
+    chargeItem(row.id, row.reason);
+    notWalked.push(row);
+  };
   const byKey = new Map<string, number>();
   const placeOf = (storey: number, key: string, make: () => Omit<Place, "storey">): number => {
     const k = `${storey}\u0000${key}`;
@@ -180,57 +224,48 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
       const room = e as RRoom;
       const key = `room\u0000${room.id}`;
       if (byKey.has(`${si}\u0000${key}`)) continue;
-      roomRows.push({
-        place: placeOf(si, key, () => ({ kind: "room", id: room.id })),
-        room,
-      });
+      roomRows.push({ place: placeOf(si, key, () => ({ kind: "room", id: room.id })), room });
     }
   });
 
   // Links: each storey's connectors, as they are walked toward the outside.
   storeys.forEach((s, si) => {
-    const surfaces = new Map(
-      s.ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor").map((o) => [o.id, o.surface]),
-    );
-    const end = (node: string): number | null => {
-      if (node === EXTERIOR_NODE) return OUT;
-      const room = byKey.get(`${si}\u0000room\u0000${node}`);
-      if (room !== undefined) return room;
-      const slab = slabOfNode(node);
-      if (slab === undefined) return null;
-      return placeOf(si, `slab\u0000${slab}`, () => ({
-        kind: surfaces.get(slab) === "deck" ? "deck" : "balcony",
-        id: slab,
-      }));
+    const end = (e: EgressEnd): number => {
+      if (e.to === "outside") return OUT;
+      if (e.to === "room") return byKey.get(`${si}\u0000room\u0000${e.id}`)!;
+      if (e.to === "courtyard") return placeOf(si, `court\u0000${e.id}`, () => ({ kind: "courtyard", id: e.id }));
+      return placeOf(si, `slab\u0000${e.id}`, () => ({ kind: e.surface, id: e.id }));
     };
-    const walked = egressWalkEdges(s.edges, s.ir, s.notWayIn);
-    for (const [i, e] of walked.entries()) {
-      const drawn = s.edges[i]!;
-      const [a, b] = [end(e.between[0]), end(e.between[1])];
-      // A door over the roof of a storey below was rewired to a node of its own: it leads nowhere.
-      const reason: EgressNotWalked["reason"] | null = e.ambiguous
-        ? "ambiguous"
-        : e.onto !== undefined
-          ? "onto-unwalkable-ground"
-          : a !== null && b !== null
-            ? null
-            : drawn.between.includes(EXTERIOR_NODE) && e.between[0] !== "" && e.between[1] !== ""
-              ? "onto-roof"
-              : "joins-nothing";
-      if (reason !== null) notWalked.push({ kind: e.kind, id: e.doorId, ...levelOf(si), reason });
-      else if (a !== b) links.push({ kind: e.kind, id: e.doorId, a: a!, b: b!, ab: true, ba: true, storey: si });
-    }
+    const walk = egressWalk(s.edges, s.ir, { tol: s.tol, notWayIn: s.notWayIn, fromBelow: s.fromBelow });
+    for (const x of walk.skipped) skip({ kind: x.kind, id: x.id, ...levelOf(si), reason: x.why });
+    for (const l of walk.links)
+      links.push({
+        kind: l.kind,
+        id: l.id,
+        ...(l.doorKind !== undefined ? { doorKind: l.doorKind } : {}),
+        a: end(l.a),
+        b: end(l.b),
+        ab: true,
+        ba: true,
+        storey: si,
+      });
   });
 
-  // Links: one per pair of adjacent stops of every shaft.
-  if (storeys.length > 1) {
+  // Links: one per pair of adjacent stops of every shaft. A shaft drawn on one storey joins nothing.
+  const connections =
+    storeys.length > 1 ? verticalConnections(storeys.map((s) => ({ level: s.level ?? 0, ir: s.ir }))) : [];
+  const joined = new Set(connections.map((c) => c.id));
+  storeys.forEach((s, si) => {
+    for (const v of verticalsOf(s.ir))
+      if (!joined.has(v.id)) skip({ kind: v.kind, id: v.id, ...levelOf(si), reason: "on-one-storey" });
+  });
+  if (connections.length > 0) {
     const indexOf = new Map(storeys.map((s, si) => [s.level, si]));
-    const levels = storeys.map((s) => ({ level: s.level ?? 0, ir: s.ir }));
     const runOn = (si: number, id: string): RVertical | undefined =>
       storeys[si]!.ir.elements.find((e): e is RVertical => isVertical(e) && e.id === id);
-    for (const c of verticalConnections(levels)) {
+    for (const c of connections) {
       chargeSteps(c.stops.length);
-      if (c.kind === "elevator") notWalked.push({ kind: "elevator", id: c.id, reason: "lift" });
+      if (c.kind === "elevator") skip({ kind: "elevator", id: c.id, reason: "lift" });
       const kind = c.kind;
       const standing = (stop: (typeof c.stops)[number], toward: "below" | "above"): number => {
         const si = indexOf.get(stop.level)!;
@@ -239,12 +274,7 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
         if (known !== undefined) return known;
         const key = `shaft\u0000${c.id}`;
         if (kind !== "elevator" && !byKey.has(`${si}\u0000${key}`))
-          notWalked.push({
-            kind,
-            id: c.id,
-            ...levelOf(si),
-            reason: "stop-in-no-room",
-          });
+          skip({ kind, id: c.id, ...levelOf(si), reason: "stop-in-no-room" });
         return placeOf(si, key, () => ({ kind: "no-room", id: c.id }));
       };
       c.stops.forEach((stop, i) => {
@@ -256,22 +286,13 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
         const a = standing(stop, "above");
         const b = standing(next, "below");
         if (a === b) return;
-        links.push({
-          kind,
-          id: c.id,
-          a,
-          b,
-          ab: travel !== "down",
-          ba: travel !== "up",
-          storey: lo,
-          upper: hi,
-        });
+        links.push({ kind, id: c.id, a, b, ab: travel !== "down", ba: travel !== "up", storey: lo, upper: hi });
       });
     }
   }
 
   const P = places.length;
-  chargeSteps(P + links.length);
+  chargeSteps(4 * P + 3 * links.length);
   const walk = links.map((l) => l.kind !== "elevator");
   // Per place, the links at it, in link order.
   const at: number[][] = places.map(() => []);
@@ -307,7 +328,9 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
   const withLifts = links.some((l) => l.kind === "elevator") ? towardOut(() => true) : shortest;
 
   const idom = dominators(P, links, walk, at, shortest.dist);
+  /** A row of `must_pass`, charged by what it prints before it is made. */
   const nodeOf = (n: number): EgressNode => {
+    chargeItem(n < P ? places[n]!.id : links[n - P]!.id);
     if (n < P) {
       const p = places[n]!;
       return {
@@ -325,9 +348,11 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
       ...(lo !== undefined && hi !== undefined ? { levels: [lo, hi] as [number, number] } : {}),
     };
   };
+  /** A step of a route, charged by what it prints before it is made. */
   const step = (i: number, to: number): EgressStep => {
     const l = links[i]!;
     const p = places[to]!;
+    chargeItem(l.id, p.id);
     return {
       via: l.id,
       kind: l.kind as EgressLinkKind,
@@ -344,12 +369,17 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
   // The unit flow two routes are read from, cleared after each room: 1 is a → b, -1 is b → a.
   const flow = new Int8Array(links.length);
   /** Push one more unit from `src` to the outside along a shortest residual path; false when none. */
+  // One search's marks, told from the last search's by its number, so none is cleared or made again.
+  const via = new Int32Array(P);
+  const mark = new Int32Array(P);
+  const queue = new Int32Array(P);
+  let search = 0;
   const augment = (src: number): boolean => {
-    const via = new Int32Array(P).fill(-1);
-    const seen = new Uint8Array(P);
-    seen[src] = 1;
-    const queue = [src];
-    for (let h = 0; h < queue.length && !seen[OUT]; h++) {
+    search++;
+    mark[src] = search;
+    queue[0] = src;
+    let filled = 1;
+    for (let h = 0; h < filled && mark[OUT] !== search; h++) {
       const p = queue[h]!;
       chargeSteps(at[p]!.length + 1);
       for (const i of at[p]!) {
@@ -360,13 +390,13 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
         // Along the link where it is free and carries that way, or back along a unit already pushed.
         const open = forward ? f === -1 || (f === 0 && l.ab) : f === 1 || (f === 0 && l.ba);
         const q = forward ? l.b : l.a;
-        if (!open || seen[q]) continue;
-        seen[q] = 1;
+        if (!open || mark[q] === search) continue;
+        mark[q] = search;
         via[q] = i;
-        queue.push(q);
+        queue[filled++] = q;
       }
     }
-    if (!seen[OUT]) return false;
+    if (mark[OUT] !== search) return false;
     for (let q = OUT; q !== src; ) {
       const i = via[q]!;
       const l = links[i]!;
@@ -378,31 +408,38 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
   };
   /** One route of the flow from `src`, its units taken out; a room passed twice is passed once. */
   const peel = (src: number): EgressStep[] => {
-    const steps: EgressStep[] = [];
+    // The links taken and the places stood in, in order; `stoodAt` is a place's index among them.
+    const taken: number[] = [];
     const stood: number[] = [src];
+    stoodAt[src] = 0;
     for (let p = src; p !== OUT; ) {
       chargeSteps(at[p]!.length + 1);
       const i = at[p]!.find((k) => (links[k]!.a === p ? flow[k] === 1 : flow[k] === -1))!;
       flow[i] = 0;
       p = other(i, p);
-      const again = stood.indexOf(p);
+      const again = stoodAt[p]!;
       if (again !== -1) {
-        steps.length = again;
+        // Back in a place already stood in: the loop is cut out.
+        chargeSteps(stood.length - again);
+        for (let k = again + 1; k < stood.length; k++) stoodAt[stood[k]!] = -1;
+        taken.length = again;
         stood.length = again + 1;
         continue;
       }
-      steps.push(step(i, p));
+      stoodAt[p] = stood.length;
+      taken.push(i);
       stood.push(p);
     }
-    return steps;
+    for (const q of stood) stoodAt[q] = -1;
+    return taken.map((i, k) => step(i, stood[k + 1]!));
   };
+  const stoodAt = new Int32Array(P).fill(-1);
 
   const rooms: EgressRoom[] = roomRows.map(({ place, room }) => {
-    const base = {
-      id: room.id,
-      ...levelOf(places[place]!.storey),
-      uses: [...roomUses(room)],
-    };
+    const uses = roomUses(room);
+    chargeItem(room.id);
+    chargeSteps(ITEM_CHARS + 16 * uses.size);
+    const base = { id: room.id, ...levelOf(places[place]!.storey), uses: [...uses] };
     if (shortest.dist[place] === -1) {
       return {
         ...base,
@@ -414,10 +451,7 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
       };
     }
     const mustPass: EgressNode[] = [];
-    for (let n = idom[place]!; n !== OUT && n !== -1; n = idom[n]!) {
-      chargeSteps(1);
-      mustPass.push(nodeOf(n));
-    }
+    for (let n = idom[place]!; n !== OUT && n !== -1; n = idom[n]!) mustPass.push(nodeOf(n));
     const second = !mustPass.some((n) => LINK_KINDS.has(n.kind));
     let routes: EgressStep[][];
     if (second && augment(place) && augment(place)) {
@@ -441,18 +475,19 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
     };
   });
 
-  const exits: EgressExit[] = links.flatMap((l) =>
-    (l.a === OUT || l.b === OUT) && (l.kind === "door" || l.kind === "opening")
-      ? [
-          {
-            door: l.id,
-            kind: l.kind,
-            ...levelOf(l.storey),
-            room: places[l.a === OUT ? l.b : l.a]!.id,
-          },
-        ]
-      : [],
-  );
+  const exits: EgressExit[] = [];
+  for (const l of links) {
+    if ((l.a !== OUT && l.b !== OUT) || (l.kind !== "door" && l.kind !== "opening")) continue;
+    const from = places[l.a === OUT ? l.b : l.a]!;
+    chargeItem(l.id, from.id, l.doorKind);
+    exits.push({
+      door: l.id,
+      kind: l.kind,
+      ...(l.doorKind !== undefined ? { door_kind: l.doorKind } : {}),
+      ...levelOf(l.storey),
+      room: from.id,
+    });
+  }
   return {
     exits,
     rooms,
@@ -476,6 +511,7 @@ function dominators(
   const N = P + links.length;
   /** The nodes a person can be in just before `n`, walking outward: `n`'s successors from the root. */
   const before = (n: number): number[] => {
+    chargeSteps(n < P ? at[n]!.length + 1 : 2);
     if (n < P)
       return at[n]!.filter((i) => walk[i] && (links[i]!.a === n ? links[i]!.ba : links[i]!.ab)).map((i) => P + i);
     const l = links[n - P]!;
@@ -483,6 +519,7 @@ function dominators(
   };
   /** The nodes a person can be in just after `n`: its predecessors from the root. */
   const after = (n: number): number[] => {
+    chargeSteps(n < P ? at[n]!.length + 1 : 2);
     if (n < P)
       return at[n]!.filter((i) => walk[i] && (links[i]!.a === n ? links[i]!.ab : links[i]!.ba)).map((i) => P + i);
     const l = links[n - P]!;
