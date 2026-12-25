@@ -30,6 +30,7 @@ import {
   runAxis,
   tailEdge,
   writesRisers,
+  verticalRect as rectOf,
 } from "../vertical.js";
 import { rectToArc } from "./clearance-measure.js";
 import { type BuildingContext, judgesAsDwelling, type LintContext } from "./context.js";
@@ -38,7 +39,7 @@ import { drawnRisers, drawnTreads, landingRise, landingRisers, risersBelow, wind
 import { sameBlock } from "./block-stair-match.js";
 import { maxOf, minOf } from "../many.js";
 
-export { drawnRisers, drawnTreads, landingRisers, winderRisers };
+export { drawnRisers, drawnTreads, landingRisers, rectOf, winderRisers };
 
 /** The least landing length in a building other than a dwelling: Approved Document K (2013)
  *  1.23a, "an unobstructed length a minimum of 1200mm on each landing" [V]. */
@@ -78,14 +79,6 @@ export interface Landing {
   /** On a `turn`, the leg read ({@link turnLegs}). */
   turn?: TurnLeg;
 }
-
-/** A stair's footprint rectangle. */
-export const rectOf = (v: { at: Point; size: { w: number; h: number } }): BBox => ({
-  x: v.at.x,
-  y: v.at.y,
-  w: v.size.w,
-  h: v.size.h,
-});
 
 /** The run's length along its flight axis; on a block stair, the sum of its flights. */
 export const runLength = (v: RStair): number => flightsOf(v).reduce((n, f) => n + flightRun(f), 0);

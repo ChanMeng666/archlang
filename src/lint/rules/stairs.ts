@@ -66,6 +66,7 @@ import { sectorIntersectsRect } from "../../geometry/swing-overlap.js";
 import { VERTEX_EPS } from "../../geometry/polygon.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "../../geometry/rect.js";
 import { MAX_STEP_RISERS } from "../../elements/outdoor-steps.js";
+import { overlapsArea } from "../../elements/stair.js";
 import type { RDoor, ROpening, ROutdoor, RStair } from "../../ir.js";
 import { risersBelow } from "../../stair-rise.js";
 import { stepsHeight } from "../../steps-height.js";
@@ -80,6 +81,7 @@ import {
   roomOfVertical,
   runAxis,
   tailEdge,
+  verticalRect,
   writesRisers,
 } from "../../vertical.js";
 import { openingClauseOf, wallRef } from "../../wall-ref.js";
@@ -88,7 +90,7 @@ import { openingName, wallPhrase, withStorey } from "../element-phrases.js";
 import { deficitMm, mm } from "../measure.js";
 import { surfaceNames } from "./outdoor.js";
 import { cite } from "../rule-ref.js";
-import { fmt0, fmt2, MODEL_RANGE_MM } from "../../num-format.js";
+import { fmt0, fmt2, fmtWritten, MODEL_RANGE_MM } from "../../num-format.js";
 import {
   beyond,
   climbLength,
@@ -958,7 +960,8 @@ function withFlights(v: RStair, pieces: readonly PieceAt[], written: ReadonlyArr
  * How to redraw `v` so it draws at least `risers` risers and, when `steep` is given, so
  * `W_STAIR_TOO_STEEP` passes it too: one tread at a time, each to the free flight
  * ({@link freeEdge}) whose next tread costs the least run, the first on a tie, every flight
- * lengthened away from its landing. `null` when no flight can grow, when more passes are asked than
+ * lengthened away from its landing, and none onto another piece of its own stair, which would refuse the
+ * redrawn stair (`E_STAIR_PIECES`): the next tread then goes to another flight. `null` when no flight can grow, when more passes are asked than
  * {@link MAX_RISER_TRIES} allows (a caller's ruleset with next to no riser), or when a length would
  * leave the modelling range: the hint then names no length.
  *
@@ -987,8 +990,19 @@ export function redrawFor(
     written[i] === undefined
       ? runForTreads(t, grid)
       : Math.max(runs[i]!, grid > 0 ? Math.ceil((t * least - VERTEX_EPS) / grid) * grid : t * least);
+  const landings: readonly PieceAt[] = isBlockStair(v) ? v.landings : [];
+  /** Flight `i` drawn `to` mm long. */
+  const at = (i: number, to: number): PieceAt =>
+    grown(from[i]!, runAxis(flights[i]!), edges[i]!, to - flightRun(flights[i]!));
+  /** Would flight `i`, `to` mm long, stand on another piece of its stair? */
+  const collides = (i: number, to: number): boolean => {
+    if (to === runs[i]) return false;
+    const r = verticalRect(at(i, to));
+    const on = (p: PieceAt): boolean => overlapsArea(r, verticalRect(p));
+    return landings.some(on) || pieces.some((p, j) => j !== i && on(p));
+  };
   const set = (i: number, to: number, t: number): void => {
-    if (to !== runs[i]) pieces[i] = grown(from[i]!, runAxis(flights[i]!), edges[i]!, to - flightRun(flights[i]!));
+    if (to !== runs[i]) pieces[i] = at(i, to);
     runs[i] = to;
     if (written[i] === undefined) treads[i] = treadCount(to);
     else [treads[i], written[i]] = [t, t + 1];
@@ -997,7 +1011,7 @@ export function redrawFor(
     if (written[i] === undefined || run + VERTEX_EPS >= treads[i]! * least) continue;
     const t = Math.max(1, Math.floor((run + VERTEX_EPS) / least));
     const to = runFor(i, t);
-    if (to !== run && edges[i] === null) return null;
+    if (to !== run && (edges[i] === null || collides(i, to))) return null;
     set(i, to, t);
   }
   const done = (): boolean =>
@@ -1007,7 +1021,8 @@ export function redrawFor(
     let best = -1;
     const cost = (i: number): number => runFor(i, treads[i]! + 1) - runs[i]!;
     const takes = (i: number): boolean => (edges[i] !== null || cost(i) === 0) && (written[i] ?? 0) < MAX_FLIGHT_RISERS;
-    for (let i = 0; i < runs.length; i++) if (takes(i) && (best < 0 || cost(i) < cost(best))) best = i;
+    for (let i = 0; i < runs.length; i++)
+      if (takes(i) && (best < 0 || cost(i) < cost(best)) && !collides(i, runFor(i, treads[i]! + 1))) best = i;
     if (best < 0) return null;
     const to = runFor(best, treads[best]! + 1);
     if (!(to <= MODEL_RANGE_MM)) return null;
@@ -1029,7 +1044,14 @@ export function redrawFor(
   return { redrawn, treads: treads.reduce((n, t) => n + t, 0), risers: drawnRisers(now()) };
 }
 
-const pieceText = (p: PieceAt): string => `at (${mm(p.at.x)},${mm(p.at.y)}) size ${mm(p.size.w)}x${mm(p.size.h)}`;
+/** A number of a statement the hint quotes to be pasted: the resolved value itself, never rounded as
+ *  {@link mm} rounds a measure, so `size 2900.5x900` is quoted as it is written and a redrawn flight
+ *  still ends where its landing begins. */
+const pasted = (n: number): string => fmtWritten(n);
+
+const sizeText = (p: PieceAt): string => `size ${pasted(p.size.w)}x${pasted(p.size.h)}`;
+
+const pieceText = (p: PieceAt): string => `at (${pasted(p.at.x)},${pasted(p.at.y)}) ${sizeText(p)}`;
 
 /** The redrawing as the hint quotes it: every statement to change, as it is and as it becomes, so
  *  pasting it is the whole fix (a flight lengthened toward the floor it stands on moves its `at`).
@@ -1038,14 +1060,14 @@ const pieceText = (p: PieceAt): string => `at (${mm(p.at.x)},${mm(p.at.y)}) size
 function redrawText(v: RStair, redrawn: readonly Redrawn[]): string {
   if (v._instance !== undefined && redrawn.some((r) => r.risers)) {
     const each = redrawn.map((r) => {
-      const grow = r.run.to === r.run.from ? "" : `lengthen it from ${mm(r.run.from)} mm to ${mm(r.run.to)} mm`;
+      const grow = r.run.to === r.run.from ? "" : `lengthen it from ${pasted(r.run.from)} mm to ${pasted(r.run.to)} mm`;
       if (!r.risers || r.risers.from === r.risers.to) return `on flight ${r.flight} of \`${v.id}\` ${grow}`;
       return `on flight ${r.flight} of \`${v.id}\` write \`risers ${r.risers.to}\` for \`risers ${r.risers.from}\`${grow && ` and ${grow}`}`;
     });
     return `${capitalise(each.join(", and "))} (each flight away from its landing, in the component placed as \`${v._instance}\`)`;
   }
   if (v._instance !== undefined) {
-    const runs = redrawn.map((r) => `from ${mm(r.run.from)} mm to ${mm(r.run.to)} mm`);
+    const runs = redrawn.map((r) => `from ${pasted(r.run.from)} mm to ${pasted(r.run.to)} mm`);
     return isBlockStair(v)
       ? `Lengthen ${redrawn.map((r, i) => `flight ${r.flight} of \`${v.id}\` ${runs[i]}`).join(" and ")} (each away from its landing, in the component placed as \`${v._instance}\`)`
       : `Lengthen \`${v.id}\` along its flight ${runs[0]} (its \`size\`, in the component placed as \`${v._instance}\`)`;
@@ -1053,7 +1075,7 @@ function redrawText(v: RStair, redrawn: readonly Redrawn[]): string {
   if (!isBlockStair(v)) {
     const r = redrawn[0]!;
     const moved = r.to.at.x !== r.from.at.x || r.to.at.y !== r.from.at.y;
-    return `Redraw \`${v.id}\` from \`${moved ? pieceText(r.from) : `size ${mm(r.from.size.w)}x${mm(r.from.size.h)}`}\` to \`${moved ? pieceText(r.to) : `size ${mm(r.to.size.w)}x${mm(r.to.size.h)}`}\``;
+    return `Redraw \`${v.id}\` from \`${moved ? pieceText(r.from) : sizeText(r.from)}\` to \`${moved ? pieceText(r.to) : sizeText(r.to)}\``;
   }
   return `Redraw ${redrawn.map((r) => `flight ${r.flight} of \`${v.id}\` from \`flight ${pieceText(r.from)}${r.risers ? ` risers ${r.risers.from}` : ""}\` to \`flight ${pieceText(r.to)}${r.risers ? ` risers ${r.risers.to}` : ""}\``).join(", and ")}`;
 }
