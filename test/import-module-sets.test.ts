@@ -140,7 +140,9 @@ suite("a component starts from its own file's `set` (RM9.555)", () => {
   it("a `set` value that fails is reported once, in the module, however many instances read it", () => {
     const files = { "l.arch": plan("set door(swing: Q + 1)", shop("c")) };
     const root = plan('import "l.arch": c', "place c() as x at (0,0)", "place c() as y at (9000,0)");
-    const errs = compile(root, { world: makeVirtualWorld(files), noCache: true }).errors;
+    const errs = compile(root, { world: makeVirtualWorld(files), noCache: true }).diagnostics.filter(
+      (d) => d.severity === "error",
+    );
     expect(errs.map((d) => [d.code, d.file])).toEqual([["E_UNKNOWN_REF", "l.arch"]]);
   });
 
