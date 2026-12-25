@@ -202,15 +202,27 @@ export function doorSwing(d: DoorLike): DoorSwing | null {
 }
 
 /**
+ * Is `at` too far off a curved wall, past an end of it too, for the wall to be cut there ({@link onWallReach},
+ * `openingCut`'s own limit)? Such an opening is reported off its wall, and is drawn along the tangent at its own
+ * point. Not one on the arc's circle: that is where an opening put on the wall's line stands, and drawn along
+ * the circle it stays at its point.
+ */
+export function offCurve(seg: { thickness: number; arc?: Arc }, at: Point): boolean {
+  const { arc } = seg;
+  if (!arc || distPointToArc(at, arc) <= onWallReach(seg.thickness)) return false;
+  return Math.abs(Math.hypot(at.x - arc.center.x, at.y - arc.center.y) - arc.r) > 0.01;
+}
+
+/**
  * The two jambs of an opening `width` wide centred at `at` on a CURVED host, on the wall's
  * centreline: the ends of the span the joinery's cut severs the wall along (`arcOpeningSpan`;
  * `openingCut`, `src/geometry/band.ts`), the jamb behind on the run first. `null` on a straight
- * host, where the joinery makes no annular cut (`r ≤ t/2`), and where the span closes on itself
- * (`half = π`), so the two jambs would not be apart.
+ * host, where the joinery makes no annular cut (`r ≤ t/2`, or {@link offCurve}), and where the span closes
+ * on itself (`half = π`), so the two jambs would not be apart.
  */
 export function arcCutJambs(seg: { thickness: number; arc?: Arc }, at: Point, width: number): [Point, Point] | null {
   const arc = seg.arc;
-  if (!arc || !(arc.r > seg.thickness / 2)) return null;
+  if (!arc || !(arc.r > seg.thickness / 2) || offCurve(seg, at)) return null;
   const s = arcOpeningSpan(arc, at, width);
   if (!(s.half < Math.PI)) return null;
   return [polarPoint(s.center, s.th0, s.r), polarPoint(s.center, s.th1, s.r)];

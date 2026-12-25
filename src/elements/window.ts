@@ -14,7 +14,7 @@ import type { ResolvedElement, RWindow } from "../ir.js";
 import type { Diagnostic } from "../diagnostics.js";
 import type { RenderSizes } from "../scene.js";
 import type { Theme } from "../theme.js";
-import { add, mul, nearestWallNote, normal, segmentDirAt, wallFaceProbes } from "../geometry.js";
+import { add, mul, nearestWallNote, normal, offCurve, segmentDirAt, wallFaceProbes } from "../geometry.js";
 import type { WallSegment } from "../geometry.js";
 import {
   eatEnumValue,
@@ -350,12 +350,12 @@ function settleCorner(w: RWindow, own: readonly ResolvedElement[], diag: (d: Dia
 /**
  * The arc a window is drawn along, or null to draw it straight. A window on a curved run is drawn
  * on the curve whenever the joinery cuts it there (`openingCut`, `src/geometry/band.ts`: the
- * centreline radius exceeds half the thickness). A window run to a corner keeps the straight
+ * centreline radius exceeds half the thickness, and the window is not off the wall). A window run to a corner keeps the straight
  * drawing: its mitre is a straight construction.
  */
 function arcHost(wn: RWindow): Arc | null {
   const arc = wn.host?.arc;
-  return arc && !wn._corner && arc.r > wn.host!.thickness / 2 ? arc : null;
+  return arc && !wn._corner && arc.r > wn.host!.thickness / 2 && !offCurve(wn.host!, wn.at) ? arc : null;
 }
 
 /**

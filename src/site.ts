@@ -223,8 +223,9 @@ export function windowFacingPage(
       const ox = s * n.x;
       const oy = s * n.y;
       // A stated tie (|oy| == |ox|, i.e. a 45° wall) reads as N/S, matching the
-      // horizontal-first convention the host-room and fallback rules already use.
-      return Math.abs(oy) >= Math.abs(ox) ? (oy < 0 ? "N" : "S") : ox < 0 ? "W" : "E";
+      // horizontal-first convention the host-room and fallback rules already use. To a millionth:
+      // the window's point on a curve is worked out, so its rounding differs from place to place.
+      return Math.abs(oy) >= Math.abs(ox) - 1e-6 ? (oy < 0 ? "N" : "S") : ox < 0 ? "W" : "E";
     }
   }
   const horizontal = host

@@ -1210,30 +1210,33 @@ group("a host with fewer tools, or a server", () => {
     await client.close();
   });
 
-  it("a minimum that is no number of at least 0 is never met, whatever the tool can measure", async () => {
-    const client = await connect();
-    // 1.74.1 refuses the measure and never looks at the number.
-    const old = mcpTools(
-      async (n, a) =>
-        a.intent
-          ? {
-              ok: false,
-              error_kind: "arguments",
-              intentErrors: [
-                "/roomDimensions/0/clearSpanMm: unknown key",
-                "/roomDimensions/0: expected at least one of widthMm/depthMm/sizeMm",
-              ],
-            }
-          : call(client, n, a),
-      ["validate", "describe", "impact"],
-      "1.74.1",
-    );
-    const { intentFromJson: _, ...blind } = core;
-    const [c] = AGREEMENT.conditions;
-    if (!c?.measure) throw new Error("no measure");
-    const { written: __, ...bare } = c.measure;
-    const lowered = PLAN_SHORT.replace("lounge 3600", "lounge 3300");
-    for (const tools of [old, coreTools(blind, "blind"), TOOLS])
+  // One test per kind of tool: each judges a dozen plans.
+  it.each(["old", "blind", "all"] as const)(
+    "a minimum that is no number of at least 0 is never met (tools: %s)",
+    async (kind) => {
+      const client = await connect();
+      // 1.74.1 refuses the measure and never looks at the number.
+      const old = mcpTools(
+        async (n, a) =>
+          a.intent
+            ? {
+                ok: false,
+                error_kind: "arguments",
+                intentErrors: [
+                  "/roomDimensions/0/clearSpanMm: unknown key",
+                  "/roomDimensions/0: expected at least one of widthMm/depthMm/sizeMm",
+                ],
+              }
+            : call(client, n, a),
+        ["validate", "describe", "impact"],
+        "1.74.1",
+      );
+      const { intentFromJson: _, ...blind } = core;
+      const [c] = AGREEMENT.conditions;
+      if (!c?.measure) throw new Error("no measure");
+      const { written: __, ...bare } = c.measure;
+      const lowered = PLAN_SHORT.replace("lounge 3600", "lounge 3300");
+      const tools = { old, blind: coreTools(blind, "blind"), all: TOOLS }[kind];
       for (const bad of [-3500, null, Number.NaN, "3500"]) {
         const minMm = bad as number;
         const revisions = [{ condition: c.id, by: "person" as const, words: "3,500 will do.", to: { minMm } }];
@@ -1256,11 +1259,12 @@ group("a host with fewer tools, or a server", () => {
         const loose = { conditions: [{ ...c, measure: bare }], open: [], revisions };
         expect((await compare(lowered, { tools, agreement: loose })).keepsLost).toHaveLength(1);
       }
-    // Zero is a number: anything meets it.
-    const zero = agreed({ revisions: [{ condition: c.id, by: "person", words: "Any width.", to: { minMm: 0 } }] });
-    expect(only(await compare(PLAN_B, { tools: old, agreement: zero })).result).toBe("met");
-    await client.close();
-  });
+      // Zero is a number: anything meets it.
+      const zero = agreed({ revisions: [{ condition: c.id, by: "person", words: "Any width.", to: { minMm: 0 } }] });
+      expect(only(await compare(PLAN_B, { tools: old, agreement: zero })).result).toBe("met");
+      await client.close();
+    },
+  );
 
   it("makes a fixed number of calls, however large the plan", async () => {
     let calls = 0;

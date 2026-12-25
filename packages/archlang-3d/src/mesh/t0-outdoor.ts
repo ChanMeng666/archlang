@@ -35,6 +35,7 @@ import {
   type T0Family,
   tableSeats,
 } from "./t0-kit.js";
+import { maxOf, minOf } from "../many.js";
 
 /**
  * Stacked round tiers from `y0` to `y1`, the k-th `fr[k]` of the half-extents `rx`, `rz` (centred
@@ -131,8 +132,8 @@ function tube(
     [a1 - na, y1 - ny],
     [a1 + na, y1 + ny],
   ];
-  const [amin, amax] = [Math.min(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[0]))];
-  const [ymin, ymax] = [Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[1]))];
+  const [amin, amax] = [minOf(pts.map((p) => p[0])), maxOf(pts.map((p) => p[0]))];
+  const [ymin, ymax] = [minOf(pts.map((p) => p[1])), maxOf(pts.map((p) => p[1]))];
   const profile = pts.map(([a, y]): readonly [number, number] => [
     amax > amin ? (a - amin) / (amax - amin) : 0,
     ymax > ymin ? (y - ymin) / (ymax - ymin) : 0,
@@ -1401,7 +1402,7 @@ const starOf = (turned: boolean): ReadonlyArray<readonly [number, number]> => {
     const r = (k % 2 === 0) !== turned ? 1 : 0.28;
     return [r * c, r * s];
   });
-  const m = Math.max(...pts.map(([u]) => u));
+  const m = maxOf(pts.map(([u]) => u));
   return pts.map(([u, v]): readonly [number, number] => [0.5 + (0.5 * u) / m, 0.5 + (0.5 * v) / m]);
 };
 const STAR = starOf(false);

@@ -15,6 +15,7 @@ import type { Assumption, Floor, Level, Polygon, Pt, Ring3 } from "../scene3d/ty
 import { rect, tidyRings, where } from "./extrude.js";
 import { BoxIndex, rectReader, ringReader, SnapPoints } from "./plan-index.js";
 import { DEFAULT_CURVE_TOL_MM } from "../curves.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 
 /** Micrometres in a millimetre. */
 const MM = 1000;
@@ -426,7 +427,7 @@ export function lengthInside(
   if (!charge(ring.length)) return undefined;
   const sides = edgesOf(ring);
   const [xs, ys] = [ring.map((p) => p[0]), ring.map((p) => p[1])];
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const [x0, x1, y0, y1] = [minOf(xs), maxOf(xs), minOf(ys), maxOf(ys)];
   const within = (p: Pt): boolean =>
     where(p, ring) !== false ||
     sides.some(([c, d]) => onEdge(p, c, d) !== undefined || Math.hypot(p[0] - c[0], p[1] - c[1]) <= SNAP_UM);
@@ -437,7 +438,7 @@ export function lengthInside(
     if (Math.max(p[1], q[1]) < y0 || Math.min(p[1], q[1]) > y1) return 0;
     if (!charge(ring.length)) return null;
     const at = [0, 1];
-    for (const [c, d] of sides) at.push(...meets(p, q, c, d), ...[onEdge(c, p, q)].flatMap((t) => t ?? []));
+    for (const [c, d] of sides) pushAll(at, [...meets(p, q, c, d), ...[onEdge(c, p, q)].flatMap((t) => t ?? [])]);
     if (!charge(at.length * ring.length)) return null;
     at.sort((x, y) => x - y);
     let run = 0;
@@ -607,7 +608,7 @@ export function cutUnder(
   const outer = rings[0] as Pt[];
   const xs = outer.map((p) => p[0]);
   const ys = outer.map((p) => p[1]);
-  const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] as const;
+  const box = [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)] as const;
   const near = ([a, b]: readonly [Pt, Pt]): boolean =>
     Math.max(a[0], b[0]) >= box[0] - SNAP_UM &&
     Math.min(a[0], b[0]) <= box[2] + SNAP_UM &&
@@ -1162,7 +1163,7 @@ function asRect(ring: readonly Pt[]): Rect | null {
     const q = ring[(i + 1) % 4] as Pt;
     return p[0] === q[0] || p[1] === q[1];
   });
-  return axis ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] : null;
+  return axis ? [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)] : null;
 }
 
 /** Whether the closed rectangle `r` overlaps `ring`'s interior at all (a corner inside, or crossing). */
@@ -1250,10 +1251,10 @@ function voidPieces(
     if (ring) {
       if (pay && !pay(ring.length * outer.length)) return null;
       const box: Rect = [
-        Math.min(...ring.map((p) => p[0])),
-        Math.min(...ring.map((p) => p[1])),
-        Math.max(...ring.map((p) => p[0])),
-        Math.max(...ring.map((p) => p[1])),
+        minOf(ring.map((p) => p[0])),
+        minOf(ring.map((p) => p[1])),
+        maxOf(ring.map((p) => p[0])),
+        maxOf(ring.map((p) => p[1])),
       ];
       if (holeInside(ring, outer) && apart(box)) {
         holes.push(ring);

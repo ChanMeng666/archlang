@@ -1,9 +1,10 @@
 /**
  * `W_ROOM_UNREACHABLE` on a door whose point misses a room across a thick wall (card RM9.141): the hint says why.
+ * A door written beside the wall's line stands on it (card RM9.520), so what is left to miss is a room drawn too far.
  */
 import { describe as suite, expect, it } from "vitest";
 
-import { compile, lint } from "../src/index.js";
+import { compile, describe as describePlan, lint } from "../src/index.js";
 
 const one = (...body: string[]): string => `plan "F" {\n  units mm\n  height 2745\n    ${body.join("\n    ")}\n}\n`;
 const found = (src: string, code: string) => {
@@ -33,12 +34,13 @@ suite("a door at the face of a thick wall (RM9.141)", () => {
   const WHY =
     /door "d2" stands in wall "p" between "Study" and "Hall" but does not join them|door "d2" stands in wall "p" between "Hall" and "Study" but does not join them/;
 
-  it("says so, and moving it onto the centreline as written clears it", () => {
+  it("written at a face, it joins the rooms as on the centreline (RM9.520)", () => {
     for (const x of [3850, 4150]) {
       const src = row(300, x);
-      expect(hints(src, UNREACHABLE)).toMatch(WHY);
-      expect(hints(src, UNREACHABLE)).toContain("onto the wall's centreline: `at (4000,2000)`");
-      expect(found(src.replace(`(${x},2000)`, "(4000,2000)"), UNREACHABLE)).toEqual([]);
+      expect(found(src, UNREACHABLE)).toEqual([]);
+      const between = (s: string) => describePlan(s).access.edges.find((e) => e.doorId === "d2")!.between;
+      expect(between(src)).toEqual(["a", "b"]);
+      expect(between(src)).toEqual(between(src.replace(`(${x},2000)`, "(4000,2000)")));
     }
   });
 
@@ -72,12 +74,9 @@ suite("a door at the face of a thick wall (RM9.141)", () => {
     );
 
   it("a room whose one door misses it is told the same", () => {
-    const [d, ...more] = found(two(300, 3850), DISCONNECTED);
-    expect(more).toEqual([]);
-    expect(d!.message).toBe('Room "Study" has no door or opening that reaches it — it can\'t be entered.');
-    expect(d!.hints![0]).toMatch(WHY);
-    expect(d!.hints![0]).toContain("`at (4000,2000)`");
-    expect(found(two(300, 4000), DISCONNECTED)).toEqual([]);
+    for (const x of [3850, 4000, 4150]) expect(found(two(300, x), DISCONNECTED), `${x}`).toEqual([]);
+    const said = found(two(500, 4000), DISCONNECTED).map((d) => d.message);
+    expect(said).toContain('Room "Study" has no door or opening that reaches it — it can\'t be entered.');
     for (const x of [3750, 4000]) {
       expect(hints(two(500, x), DISCONNECTED)).toMatch(WHY);
       expect(hints(two(500, x), DISCONNECTED)).toContain("Draw both rooms to within 200 mm");
@@ -108,7 +107,7 @@ suite("a door at the face of a thick wall (RM9.141)", () => {
     }
   });
 
-  it("in a slanted wall the point it prints is one that joins the rooms", () => {
+  it("in a slanted wall a door the whole numbers leave beside the line joins the rooms (RM9.520)", () => {
     const slant = (dx: number, dy: number, at = "1661,1882"): string =>
       one(
         "wall id=p partition thickness 400 { (0,0) (3000,4000) }",
@@ -118,15 +117,19 @@ suite("a door at the face of a thick wall (RM9.141)", () => {
         "door id=d1 at (6160,2000) width 900 wall e",
         `door id=d2 at (${at}) width 900 wall p`,
       );
+    // The last pair is 199.88 mm from each room at the centreline, and no whole number near it is within 200 of both.
     for (const [dx, dy] of [
-      [159.8, 119.5],
       [159, 119],
+      [159.8, 119.5],
+      [160, 119.8],
     ] as const) {
-      const at = hints(slant(dx, dy), DISCONNECTED).match(/`at \((\d+,\d+)\)`/)![1]!;
-      expect(found(slant(dx, dy, at), DISCONNECTED), at).toEqual([]);
+      const src = slant(dx, dy);
+      expect(found(src, DISCONNECTED), `${dx}`).toEqual([]);
+      const edge = describePlan(src).access.edges.find((e) => e.doorId === "d2")!;
+      expect([...edge.between].sort(), `${dx}`).toEqual(["a", "b"]);
     }
-    // 199.88 mm from each room at the centreline: no whole-number point near it is within 200 mm of both.
-    expect(hints(slant(160, 119.8), DISCONNECTED)).toContain("Move the door onto the wall's centreline.");
+    // Past 200 mm from the line it is the rooms that are too far, and the hint says so.
+    expect(hints(slant(168, 126), DISCONNECTED)).toContain("Draw both rooms to within 200 mm");
   });
 
   it("a door on no wall is reported when the plan compiles", () => {

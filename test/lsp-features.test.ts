@@ -375,3 +375,96 @@ describe("T5.3 — signature help", () => {
     expect(sig!.params).toEqual(["w", "h"]);
   });
 });
+
+describe("completion offers nothing where nothing can be written (RM9.561)", () => {
+  const TEXT = [
+    'plan "T" { # furniture ',
+    "  units mm",
+    "  let W = 4000",
+    "  let f(a) = a",
+    '  room id=r at (0, 0) size W x 3000 label "door on \\{ {W + f(1)} m" # room W',
+    "  # window on ",
+    "}",
+  ].join("\n");
+  const labels = (needle: string, plus: number): string[] =>
+    completion(TEXT, TEXT.indexOf(needle) + plus).map((i) => i.label);
+
+  it("not in a comment, to the end of its line, nor in a string's own words", () => {
+    expect(labels("# furniture ", "# furniture ".length)).toEqual([]);
+    expect(labels("# window on ", 1)).toEqual([]);
+    expect(labels("# window on ", "# window on ".length)).toEqual([]);
+    expect(labels('"door on', 1)).toEqual([]);
+    expect(labels('"door on', "door on ".length + 1)).toEqual([]);
+    expect(labels("\\{ {W", 3)).toEqual([]); // past an escaped brace
+    expect(labels('} m"', 4 - 1)).toEqual([]); // before the closing quote
+  });
+
+  it("in a string's `{…}` the words of an expression, and no statement", () => {
+    const inside = completion(TEXT, TEXT.indexOf("{W + f") + 1);
+    expect(inside.map((i) => i.label)).toEqual(expect.arrayContaining(["W", "f", "round"]));
+    expect(new Set(inside.map((i) => i.kind))).toEqual(new Set(["function", "variable"]));
+  });
+
+  it("just before a comment and just after a string, what it always offered", () => {
+    expect(labels("  # window on ", 2)).toContain("room");
+    expect(labels('m" # room', 2)).toContain("room");
+  });
+});
+
+describe("completion lists what the block binds (RM9.560)", () => {
+  it("an `if` block's names are not its `else`'s", () => {
+    const src =
+      'plan "T" {\n  if true { let p = 1 column at (0,0) size p x p } else { let q = 2 column at (0,0) size q x q }\n}';
+    const at = (needle: string) => completion(src, src.indexOf(needle)).map((i) => i.label);
+    expect(at("p x p")).toContain("p");
+    expect(at("p x p")).not.toContain("q");
+    expect(at("q x q")).toContain("q");
+    expect(at("q x q")).not.toContain("p");
+  });
+});
+
+describe("signature help counts arguments, not an array's items (RM9.561)", () => {
+  const CALL = 'plan "T" {\n  let f(a, b, c) = b\n  let x = f([1, [2, 3], 4], 5, len([6, 7]))\n}';
+  it.each([
+    ["[1, ", 4, "f(a, b, c)", 0],
+    [" 3]", 1, "f(a, b, c)", 0],
+    [" 5,", 1, "f(a, b, c)", 1],
+    ["len(", 0, "f(a, b, c)", 2],
+    [" 7]", 1, "len(array)", 0],
+  ] as const)("at %j", (needle, plus, label, active) => {
+    const sig = signatureHelp(CALL, CALL.indexOf(needle) + plus)!;
+    expect(sig.label).toContain(label);
+    expect(sig.activeParameter).toBe(active);
+  });
+});
+
+describe("review round 1 of RM9.561", () => {
+  const at = (src: string, needle: string): string[] =>
+    completion(src, src.indexOf(needle) + needle.length).map((i) => i.label);
+  const kinds = (src: string, needle: string, label: string): string[] =>
+    completion(src, src.indexOf(needle) + needle.length)
+      .filter((i) => i.label === label)
+      .map((i) => i.kind);
+
+  it("a name spelt like a keyword is offered where only an expression goes", () => {
+    const unit = 'plan "T" {\n  component unit(title) { room at (0,0) size 3000x3000 label "{ti" }\n}';
+    expect(kinds(unit, '"{ti', "title")).toEqual(["variable"]);
+    const lets = 'plan "T" {\n  let scale = 2\n  let grid = 3\n  room at (0,0) size 3000x3000 label "{s"\n}';
+    expect(kinds(lets, '"{s', "scale")).toEqual(["variable"]);
+    expect(kinds(lets, '"{s', "grid")).toEqual(["variable"]);
+    const stair =
+      'plan "T" {\n  let scale = 900\n  stair id=q dir up { flight at (0,0) size s x 2000 landing at (0,2000) size 900 x s } \n}';
+    expect(kinds(stair, "(0,0) size s", "scale")).toEqual(["variable"]);
+    expect(kinds(stair, "size 900 x s", "scale")).toEqual(["variable"]);
+    // Where a statement goes, the keyword stands for both, as before.
+    expect(kinds(lets, "size 3000x3000 ", "scale")).toEqual(["keyword"]);
+  });
+
+  it("a stray closing bracket or brace is not counted below none", () => {
+    const call = 'plan "T" {\n  let f(a, b, c) = b\n  let x = f(1], 2, 3)\n}';
+    expect(signatureHelp(call, call.indexOf("2, 3") + 3)?.activeParameter).toBe(2);
+    const label = 'plan "T" {\n  let W = 1\n  room at (0,0) size 3000x3000 label "a} {W"\n}';
+    expect(at(label, "a} {")).toContain("W");
+    expect(at(label, '"a} ')).toEqual([]);
+  });
+});

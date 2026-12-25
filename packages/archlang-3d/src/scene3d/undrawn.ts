@@ -7,10 +7,10 @@ import { outdoorReach } from "./steps.js";
 import { OVERLAP_MIN_UM2, thinStrip } from "../mesh/roof.js";
 import { planArea } from "../mesh/slab.js";
 import type { SlabCuts } from "../mesh/slab-cuts.js";
-import type { Level, Polygon, Pt } from "./types.js";
+import type { Level, Polygon, Pt, Wall } from "./types.js";
 
 /** Two edges this near (µm) run along one another. */
-const ALONG_UM = 1000;
+export const ALONG_UM = 1000;
 
 /**
  * A parapet turns where its next length leaves the direction of the first by more than this: the sine of 15°. Two knee
@@ -111,13 +111,22 @@ export function contact(
  * divide it. `undefined` when it cannot be told.
  */
 export function undrawnOf(lv: Level, cuts: SlabCuts): Polygon[] | undefined {
+  const all = areasBeside(lv, cuts, (w) => w.heightAuthored === true && w.height < lv.storeyHeight);
+  return all?.areas.filter((p) => all.held.has(p));
+}
+
+/** Those areas (`held`) among all that lie beside the rooms and what stands outdoors. `low`: which walls are lower. */
+export function areasBeside(
+  lv: Level,
+  cuts: SlabCuts,
+  low: (w: Wall) => boolean,
+): { areas: Polygon[]; held: Set<Polygon> } | undefined {
   const outdoor = lv.outdoor.map(outdoorReach);
   const around = outdoor.map(edged);
-  const walls = lv.walls.flatMap((w) =>
-    w.footprint.map((plan) => ({ plan, read: edged(plan), low: w.heightAuthored && w.height < lv.storeyHeight })),
-  );
+  const walls = lv.walls.flatMap((w) => w.footprint.map((plan) => ({ plan, read: edged(plan), low: low(w) })));
   const drawn = [...lv.floors.map((f) => f.polygon), ...outdoor];
-  const out: Polygon[] = [];
+  const areas: Polygon[] = [];
+  const held = new Set<Polygon>();
   for (const outer of lv.footprint) {
     const whole: Polygon = { outer };
     const outline = edged(whole);
@@ -135,6 +144,7 @@ export function undrawnOf(lv: Level, cuts: SlabCuts): Polygon[] | undefined {
     if (!rest) return undefined;
     for (const p of rest.clear) {
       if (planArea([p]) <= OVERLAP_MIN_UM2 || thinStrip(p)) continue;
+      areas.push(p);
       const read = edged(p);
       // Follow the area's winding, independent of each wall's written direction. A parapet turns
       // around the end, whereas the two knee walls at the eaves run parallel in opposite directions.
@@ -145,7 +155,7 @@ export function undrawnOf(lv: Level, cuts: SlabCuts): Polygon[] | undefined {
       // Opposing knee walls have a gable between them. The charged edge walk pays for the two lookups.
       const starts = new Map<Pt, Pt>();
       const ends = new Map<Pt, Pt>();
-      const low = contact(read, rim.low, cuts, ALONG_UM, ({ dx, dy, span, start, end }) => {
+      const lower = contact(read, rim.low, cuts, ALONG_UM, ({ dx, dy, span, start, end }) => {
         const meets = (v?: Pt) => v && dx * v[0] + dy * v[1] < 0;
         if (start) {
           if (meets(ends.get(start))) turns = true;
@@ -161,9 +171,9 @@ export function undrawnOf(lv: Level, cuts: SlabCuts): Polygon[] | undefined {
         else if (first[0] * dx + first[1] * dy < 0) opposite = true;
       });
       const high = contact(read, rim.high, cuts);
-      if (low === undefined || high === undefined) return undefined;
-      if (low <= high || (opposite && !turns)) out.push(p);
+      if (lower === undefined || high === undefined) return undefined;
+      if (lower <= high || (opposite && !turns)) held.add(p);
     }
   }
-  return out;
+  return { areas, held };
 }

@@ -14,6 +14,7 @@ import type { Mesh3D, Shell } from "../mesh/types.js";
 import { validateScene3D } from "../scene3d/validate.js";
 import type { Scene3D } from "../scene3d/types.js";
 import { type GlbNode, readGlbNodes } from "../glb/write.js";
+import { pushAll } from "../many.js";
 
 export type CheckId = "V-SCH-01" | "V-GEO-02" | "V-GLTF-01" | "V-GLTF-02";
 
@@ -189,7 +190,7 @@ export async function checkGlb(glb: Uint8Array, mesh?: Mesh3D): Promise<CheckRes
   const leaks = glbLeaks(glbJson(glb));
   if (leaks.length > 0) {
     naming.ok = false;
-    naming.failures.push(...leaks);
+    pushAll(naming.failures, leaks);
   }
   out.push(naming);
   return out;

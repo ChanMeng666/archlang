@@ -57,7 +57,7 @@ coreutils command, so the docs never use it.
 # Compile to any format:
 archlang compile plan.arch -o plan.svg              # SVG (default, zero-dep)
 archlang compile plan.arch -f dxf -o plan.dxf       # DXF (zero-dep)
-archlang compile plan.arch -f txt                   # ASCII plan on stdout (zero-dep)
+archlang compile plan.arch -f txt -o -              # ASCII plan on stdout (zero-dep; multi-storey: add --level <n>)
 archlang compile plan.arch -f pdf -o plan.pdf       # PDF (needs optional pdfkit)
 archlang compile plan.arch -f png -o plan.png       # PNG (needs optional @resvg/resvg-js)
 

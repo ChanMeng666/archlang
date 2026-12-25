@@ -39,6 +39,7 @@ import { firstEdits, setFromOutside } from "./first-edits.js";
 import { isNarrow, type MobileViewsHandle } from "./mobile-views.js";
 import { briefFromPlan, renderIntent, STARTER_INTENT } from "./intent-panel.js";
 import { renderSuggest } from "./suggest-panel.js";
+import { prosePlain } from "./prose.js";
 import { COPY_FAILED, undoable } from "./notice-core.js";
 import { restorePoint } from "./restore-point.js";
 import { KEYS, readStr, writeStr } from "./storage.js";
@@ -296,7 +297,7 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       return;
     }
     loadSource(report.output, false);
-    flash(undoable(best.title));
+    flash(undoable(prosePlain(best.title)));
     countEvent({ e: "fix_applied", codes: eventCodes([rows[index]?.code]) });
   }
 
@@ -382,10 +383,15 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     if (!intentOutput.innerHTML) runIntent();
   });
 
-  // Diagnostics drill-down — click a row to jump to its source span and reveal the
-  // catalogued cause/fix/example. "Apply fix" runs the diagnostic's machine-applicable
+  // Diagnostics drill-down — click a row (or press Enter on its message) to jump to its source span and
+  // reveal the catalogued cause/fix/example. "Apply fix" runs the diagnostic's machine-applicable
   // fix through the same `applyFixes` the `arch fix` CLI uses, so the playground and the
   // command line make the identical edit.
+  // Where the mouse went down in the list: a click that ends elsewhere was a drag over the words.
+  let pressed: { x: number; y: number } | undefined;
+  errorsEl.addEventListener("pointerdown", (e) => {
+    pressed = e.pointerType === "mouse" ? { x: e.clientX, y: e.clientY } : undefined;
+  });
   errorsEl.addEventListener("click", (e) => {
     const target = e.target as Element | null;
 
@@ -431,6 +437,11 @@ export function mountEditMode(ctx: EditCtx): EditMode {
 
     const row = target?.closest<HTMLElement>(".diagrow");
     if (!row) return;
+    // The end of a drag that selected words is no press, nor is a double click's second: a jump would
+    // drop the selection. Asked of this press, not of the selection, which an earlier drag may have left.
+    // A key's click has no `detail` and no place.
+    const dragged = pressed && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) > 4;
+    if (e.detail > 1 || (e.detail === 1 && dragged)) return;
     // The row's Details: its summary opens and closes it by itself; a click elsewhere on the row
     // outside it (the message) opens or closes it too (`.open` follows, the `toggle` listener below).
     if (target?.closest(".diag-more > summary")) return;
@@ -447,8 +458,10 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     "toggle",
     (e) => {
       const more = e.target as Element;
-      if (more instanceof HTMLDetailsElement && more.classList.contains("diag-more"))
-        more.closest(".diagrow")?.classList.toggle("open", more.open);
+      if (!(more instanceof HTMLDetailsElement && more.classList.contains("diag-more"))) return;
+      const row = more.closest(".diagrow");
+      row?.classList.toggle("open", more.open);
+      row?.querySelector(".diag-msg")?.setAttribute("aria-expanded", String(more.open));
     },
     true,
   );
