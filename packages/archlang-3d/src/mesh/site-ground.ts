@@ -180,14 +180,17 @@ export function storeyGround(
   lower: readonly Level[],
   z: Um | undefined,
   land?: TerrainField,
+  curveTolMm?: number,
 ): StoreyGround | undefined {
   if (!land && (z === undefined || z === lv.elevation)) return undefined;
   const building = [lv, ...lower].flatMap(plateOf);
+  // A surface drawn to a curved wall's true arc shows past its chords by up to the curve tolerance: that is no ground.
+  const arcs = new Set([lv, ...lower].flatMap((l) => l.wallArcPoints ?? []).map((p) => `${p[0]},${p[1]}`));
   const parts = new Map<string, GroundPart>();
   const uncut: StoreyGround["uncut"] = new Map();
   for (const o of lv.outdoor) {
     if (staysAtFloor(o)) continue;
-    const cut = cutUnder(o.polygon, building);
+    const cut = cutUnder(o.polygon, building, "slab", curveTolMm, arcs.size ? arcs : undefined, "region");
     if (!cut) uncut.set(o.id, "not cut at the building");
     else if (cut.clear.length > 0) parts.set(o.id, cut);
   }

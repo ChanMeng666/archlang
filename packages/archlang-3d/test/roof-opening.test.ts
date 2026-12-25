@@ -303,6 +303,56 @@ describe("chimney openings in the built roof", () => {
       }
     });
 
+  for (const [name, cover, id] of [
+    ["gable", roof, "roof_1"],
+    ["flat", roof.split(" ridge")[0]!, "roof_1"],
+    ["assumed flat", "", "roof"],
+  ] as const)
+    it(`says why each other stack from below leaves the ${name} roof above it closed (RM9.502)`, () => {
+      const NO_VOID = "it does not come up through a void of the storey above";
+      const why = (source: string) => {
+        const { mesh } = built(source);
+        expect(mesh.assumptions.filter((a) => a.rule === "roof-chimney-cut-unresolved")).toEqual([]);
+        return closed(mesh).map((a) => [a.id, a.field, a.value]);
+      };
+      const row = (wall: string, reason: string, level = 1) => [[id, `opening(L${level})`, { level: 0, wall, reason }]];
+      // The second of two flues in one void. The first opens the roof as it does alone.
+      const twin = ring(3100, 1450, "twin").replace("5000", "7000");
+      const wide = "void id=v at (2000,1000) size 1700x1000";
+      const two = through(wide, cover).replace(/(wall id=ch .*)/, `$1\n${twin}`);
+      expect(why(two)).toEqual(row("twin", "shared wall leaves no independent loop"));
+      expect(openings(built(two).mesh)).toMatchObject([{ value: { level: 0, wall: "ch" } }]);
+      expect(why(through(gap, cover).replace("ch partition", "ch exterior"))).toEqual(row("ch", "exterior wall"));
+      // 1 mm and 100 mm of the ring stand under the slab, and the rest goes up. With no void none of it does.
+      for (const x of [2141, 2240])
+        expect(why(through(`void id=v at (${x},1140) size 720x620`, cover)), String(x)).toEqual(row("ch", NO_VOID));
+      expect(why(through("", cover))).toEqual([]);
+      expect(why(through(gap, cover))).toEqual([]);
+
+      const up = (height: number) =>
+        through(gap, "", height).replace(
+          /\}\s*\}$/,
+          `}
+          level 2 "Top" height 2600 {
+            ${shell.replace("house", "top")}
+            void id=u at (2000,1000) size 1000x1000
+            ${cover}
+          }
+        }`,
+        );
+      expect(why(up(10_000))).toEqual(row("ch", "it starts more than one storey below this roof", 2));
+      // It ends in the room under that roof.
+      expect(why(up(6000))).toEqual([]);
+    });
+
+  it("a stack beside the upper storey is told where it stands through the eaves, and only there (RM9.502)", () => {
+    // Its east outer face is on the upper wall's west face, then 1 mm outside the roof.
+    const beside = (x: number) =>
+      through("", roof).replace(ring(2500, 1450).replace("5000", "7000"), ring(x, 3000).replace("5000", "7000"));
+    expect(closed(built(beside(140)).mesh)).toMatchObject([{ value: { wall: "ch" } }]);
+    expect(closed(built(beside(-361)).mesh)).toEqual([]);
+  });
+
   it("measures the full upper roof thickness from the upper floor", () => {
     const limit = 2600 + height(1760);
     const short = built(through(gap, roof, Math.floor(limit)));
