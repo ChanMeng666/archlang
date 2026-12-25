@@ -20,7 +20,6 @@ import type { World } from "../world.js";
 import type { LintCoverage } from "./coverage.js";
 import { diagnosticOverprint } from "./overprint-ref.js";
 import { diagnosticRule } from "./provenance.js";
-import { validateProfile } from "./ruleset-values.js";
 
 /**
  * `before`, then `W_UNKNOWN_THEME` when the plan's `theme <name>` is no built-in theme, then
@@ -39,8 +38,7 @@ export function withThemeWord(source: string, before: Diagnostic[], after: Diagn
 
 /** The options of {@link lintFindings} and {@link lintReport}. */
 export interface LintReportOptions {
-  /** A built-in lint profile name (`LINT_PROFILE_NAMES`). Any other is the report's one error,
-   *  `E_UNKNOWN_PROFILE`; the CLI and `POST /check` refuse it before they ask for a report. */
+  /** A built-in lint profile name (`LINT_PROFILE_NAMES`); the caller has checked it. */
   profile?: string;
   /** The environment imports are read through; default: none (an `import` is refused). */
   world?: World;
@@ -57,9 +55,6 @@ export function lintFindings(
   opts: LintReportOptions = {},
 ): { diagnostics: Diagnostic[]; coverage?: LintCoverage } {
   const { world, profile } = opts;
-  // The option's own fault before the plan's: no edit to the source answers it.
-  const unknown = validateProfile(profile);
-  if (unknown.length) return { diagnostics: unknown };
   // Surface fatal errors too (lint() is silent on an unresolvable plan).
   // Render-free: resolvePlan carries every diagnostic compile() would.
   const { diagnostics } = resolvePlan(source, { world });
@@ -88,16 +83,15 @@ export interface LintReport {
   diagnostics: DiagnosticJson[];
   /** Which rule families ran or skipped, and why; absent when the plan did not resolve. */
   coverage?: LintCoverage;
-  /** The same refusal as the CLI, also served by POST /check; `"arguments"` when the fault is the
-   *  `profile` option (`E_UNKNOWN_PROFILE`), which neither of them passes on. */
-  error_kind?: "source" | "arguments";
+  /** The same refusal as the CLI, also served by POST /check. */
+  error_kind?: "source";
 }
 
 /**
  * The document `arch lint <file> --json [--profile P] [--strict]` prints for `source`, as data:
  * the same keys in the same order, so `JSON.stringify(lintReport(src), null, 2) + "\n"` is the
  * CLI's stdout byte for byte when both read imports through the same World. Pure; never throws
- * for a source (its errors are the report's diagnostics) nor for an unknown profile.
+ * for a source (its errors are the report's diagnostics).
  */
 export function lintReport(source: string, opts: LintReportOptions & { strict?: boolean } = {}): LintReport {
   const { diagnostics: diags, coverage } = lintFindings(source, opts);
@@ -113,6 +107,6 @@ export function lintReport(source: string, opts: LintReportOptions & { strict?: 
       diagnosticToJson(source, d, { rule: diagnosticRule, overprint: diagnosticOverprint }),
     ),
     ...(coverage ? { coverage } : {}),
-    ...(!ok ? { error_kind: diags.some((d) => d.code === "E_UNKNOWN_PROFILE") ? "arguments" : "source" } : {}),
+    ...(!ok ? { error_kind: "source" as const } : {}),
   };
 }

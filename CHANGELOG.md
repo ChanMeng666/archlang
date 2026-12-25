@@ -7,10 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-
-- `E_UNKNOWN_PROFILE`: `lint()`, `lintWithCoverage()` and `lintReport()` refuse a `profile` that is no built-in one (card CR10b). They used to run the default ruleset without a word, so a misspelt `uk-residental-advisory` looked clean under a profile the plan was never held to. Now that one error comes back, with the names and a did-you-mean, and no rule runs; `lintReport()` says `error_kind: "arguments"`. No profile, or `""`, still means the default ruleset. The CLI, the MCP servers and `POST /check` already refused an unknown profile and answer as before.
-
 ### Changed
 
 - Tooling: failures that used to show first on a merge train now show earlier (card RM9.518). A PR's changed test files that start a process or delete files, themselves, through a test helper or in a script they import directly, also run on Windows in its own CI. The train runs the read-only guards on its tip before it pushes, and names what each failure lists (up to 100 lines) with the member that wrote it. A read-only guard new to `main` runs on every open PR. A test that holds the event loop for 30 s or more prints a hint with its name and seconds.

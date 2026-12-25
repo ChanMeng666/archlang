@@ -807,9 +807,7 @@ export type TableKey = {
 }[keyof LintRuleset];
 
 export interface LintOptions extends AnalyzeOptions {
-  /** A named profile from {@link LINT_PROFILES} (applied before `ruleset`); `""` is none. Any other
-   *  name runs no rule: `lint()` returns `E_UNKNOWN_PROFILE` (`validateProfile`,
-   *  `./ruleset-values.ts`). */
+  /** A named profile from {@link LINT_PROFILES} (applied before `ruleset`). */
   profile?: string;
   /** Override any subset of {@link DEFAULT_RULESET} (wins over `profile`). Every number of the
    *  resolved ruleset must be a finite number within ±{@link MODEL_RANGE_MM} (the modelling

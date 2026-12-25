@@ -30,7 +30,7 @@ import { LINT_RULES } from "./lint/rules/index.js";
 import { carryOverprint } from "./lint/overprint-ref.js";
 import { carryRule, stampRuleProfile } from "./lint/rule-ref.js";
 import { LINT_PROFILES, type LintOptions, type LintRuleset, resolveRuleset } from "./lint/ruleset.js";
-import { validateProfile, validateRuleset } from "./lint/ruleset-values.js";
+import { validateRuleset } from "./lint/ruleset-values.js";
 import { roofsAbove } from "./lint/roofs-above.js";
 import { buildingContexts as contextsOf, lintStoreys } from "./lint/storeys.js";
 import { type LintWork, newLintWork } from "./lint/work.js";
@@ -90,9 +90,7 @@ export { LINT_RULES } from "./lint/rules/index.js";
 /**
  * Lint ArchLang `source` and return architectural-soundness warnings. Returns `[]`
  * when the plan has fatal errors (resolution failed — there is nothing sound to
- * check; compile/validate surfaces those). A `profile` that is no built-in one, or a `ruleset`
- * number no rule can use, is refused as its own error with no rule run (`E_UNKNOWN_PROFILE`,
- * `E_RULESET_VALUE`). Never throws.
+ * check; compile/validate surfaces those). Never throws.
  *
  * **Multi-storey** (`level <n> { … }`): every storey is a building in its own right —
  * each needs its own reachable rooms and its own windows — so the rules run per level and
@@ -145,13 +143,11 @@ function lintRun(
   work: LintWork,
 ): { diagnostics: Diagnostic[]; coverage: LintCoverage | null; layers: Readonly<Record<string, LintLayer>> } {
   // Ruleset cascade: defaults → named profile → explicit per-call overrides.
-  // A misspelt profile is refused, never run as the defaults (`E_UNKNOWN_PROFILE`).
-  const unknown = validateProfile(opts.profile);
-  const profileRules = opts.profile && unknown.length === 0 ? LINT_PROFILES[opts.profile] : {};
+  const profileRules = opts.profile ? (LINT_PROFILES[opts.profile] ?? {}) : {};
   const rules: LintRuleset = resolveRuleset(profileRules, opts.ruleset);
   // A non-finite or out-of-range number would reach the rules and their grids: refuse the
   // ruleset before the plan is resolved, so no rule ever reads one (`E_RULESET_VALUE`).
-  const bad = [...unknown, ...validateRuleset(rules)];
+  const bad = validateRuleset(rules);
   if (bad.length > 0) return { diagnostics: bad, coverage: null, layers: LINT_CODE_LAYERS };
   const { ir, levels, plan } = resolvePlan(source, opts);
   if (!ir) return { diagnostics: [], coverage: null, layers: LINT_CODE_LAYERS };
