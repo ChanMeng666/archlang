@@ -117,12 +117,15 @@ export const pairReads = (reads: number): number => Math.ceil(reads / RING_READS
 
 /**
  * {@link storeyAllowance} for the pair-by-pair loops of the furniture rules (card RM9.470), past the first
- * {@link FREE_PAIR_STEPS}. A rule stops at the first refusal, keeps what it found and files
- * `furniture-budget`, or `plan-budget` when the plan's total was short.
+ * `free` steps ({@link FREE_PAIR_STEPS}). A rule stops at the first refusal, keeps what it found and files
+ * `furniture-budget`, or `plan-budget` when the plan's total was short. `past` is the allowance the rest is
+ * taken from: a rule that already holds one of the storey passes it, so the two share one storey's steps.
  */
-export function pairAllowance(plan: PlanSteps | undefined): StoreyAllowance {
-  const past = storeyAllowance(plan);
-  let free = FREE_PAIR_STEPS;
+export function pairAllowance(
+  plan: PlanSteps | undefined,
+  free = FREE_PAIR_STEPS,
+  past: StoreyAllowance = storeyAllowance(plan),
+): StoreyAllowance {
   return {
     refused: past.refused,
     get stop() {
@@ -135,4 +138,27 @@ export function pairAllowance(plan: PlanSteps | undefined): StoreyAllowance {
       return true;
     },
   };
+}
+
+/**
+ * Run `fn`, whose `pay` takes reads off `allowance` before the work they count (`RING_READS_PER_STEP` to a step;
+ * a part of a step is carried to the next payment). The first payment refused ends `fn` there: the answer is then
+ * which count refused it, else `undefined`. What `fn` had put where its caller sees it stands.
+ */
+export function payReads(allowance: StoreyAllowance, fn: (pay: (reads: number) => void) => void): StepStop | undefined {
+  const refused = {};
+  let owed = 0;
+  try {
+    fn((reads) => {
+      owed += reads;
+      const steps = Math.floor(owed / RING_READS_PER_STEP);
+      if (steps === 0) return;
+      if (!allowance.take(steps)) throw refused;
+      owed -= steps * RING_READS_PER_STEP;
+    });
+    return undefined;
+  } catch (e) {
+    if (e !== refused) throw e;
+    return allowance.stop;
+  }
 }

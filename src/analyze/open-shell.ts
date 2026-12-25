@@ -105,7 +105,14 @@ export function drawnEnds(walls: readonly RWall[]): DrawnEnds {
  * over-covers it, so the rule can miss a slit there, never invent one.
  */
 export function inDrawnWall(p: Point, s: WallSegment, drawn: DrawnEnds): boolean {
-  const outline = drawn.get(endKey(s));
+  return inDrawnOutline(p, s, outlineOf(s, drawn));
+}
+
+/** The outline `drawn` holds for a segment, if any: read once by a caller that tests many points against it. */
+export const outlineOf = (s: WallSegment, drawn: DrawnEnds): readonly Point[] | undefined => drawn.get(endKey(s));
+
+/** {@link inDrawnWall}, given the segment's own `outline` ({@link outlineOf}). */
+export function inDrawnOutline(p: Point, s: WallSegment, outline: readonly Point[] | undefined): boolean {
   if (outline) return pointInPolygon(p.x, p.y, outline, EPS);
   const h = s.thickness / 2;
   const dx = s.b.x - s.a.x;
