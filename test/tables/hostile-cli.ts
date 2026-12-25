@@ -290,7 +290,8 @@ export function cliPart(
   part: number,
   of: number,
 ): { readers: Record<string, Reader>; withText: Record<string, (source: string, text: string) => Promise<unknown>> } {
-  const mine = cliReaders().readers.filter((_, i) => i % of === part);
+  // Shifted by one each round, so a command whose flags repeat every `of` readers is still spread over the parts.
+  const mine = cliReaders().readers.filter((_, i) => (i + Math.floor(i / of)) % of === part);
   return {
     readers: Object.fromEntries(mine.map((r) => [r.name, r.read])),
     withText: Object.fromEntries(mine.flatMap((r) => (r.readWith ? [[r.name, r.readWith] as const] : []))),

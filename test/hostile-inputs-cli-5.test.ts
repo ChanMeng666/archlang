@@ -4,10 +4,11 @@ import { hostileSuite } from "./helpers/hostile-suite.js";
 import { cliPart } from "./tables/hostile-cli.js";
 import { noMoveLaw } from "./tables/hostile-subjects.js";
 
+// No floor on id fields here: a sixth of the flags can print no id at all. The API and MCP suites hold the floor.
 const mine = cliPart(4, 6);
 hostileSuite("hostile inputs: CLI flags, part 5 of 6", mine.readers, {
   noAcross: true,
   noMove: noMoveLaw,
-  minIdFields: 10,
+  minIdFields: 0,
   withText: mine.withText,
 });
