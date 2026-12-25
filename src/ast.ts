@@ -713,7 +713,7 @@ export interface FurnitureNode extends NodeBase {
    * (`start === end`, the end of the placement, `size` or `label`, whichever is later: a
    * clause boundary, so the inserted clause parses in any order). Recorded by the parser purely so a diagnostic
    * fix can rewrite the fixture's orientation with correct offsets
-   * ({@link import("../fix-producers.js").fixtureRotateFix}); it carries no
+   * ({@link import("../lint-fix-producers.js").fixtureRotateFix}); it carries no
    * semantics and never affects output.
    */
   rotateSpan?: Span;
@@ -802,7 +802,7 @@ export interface DimNode extends NodeBase {
    * (`start === end`, always *before* the optional trailing `text "…"`, which the
    * grammar requires to come last). Recorded by the parser purely so a diagnostic
    * fix can re-tier the dimension with correct offsets
-   * ({@link import("../fix-producers.js").dimBumpFix}); it carries no semantics and
+   * ({@link import("../lint-fix-producers.js").dimBumpFix}); it carries no semantics and
    * never affects output.
    */
   offsetSpan?: Span;

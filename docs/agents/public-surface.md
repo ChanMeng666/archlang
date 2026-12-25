@@ -461,6 +461,13 @@ Totals: 774 exports (256 values, 518 types), 484 flagged (77 values).
 | `RuleSourceJson` | type | none |
 | `diagnosticToJson` | value | `dataset`, `eval`, `packages/mcp`, `packages/mcp-worker`, `playground`, `src/cli`, `test` |
 
+## `src/diagnostics-format.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `formatDiagnostic` | value | `src/cli`, `test`, `tools` |
+| `strictDiagnostics` | value | `packages/mcp`, `src/cli` |
+
 ## `src/diagnostics.ts`
 
 | Export | Kind | In-repo consumers |
@@ -472,9 +479,7 @@ Totals: 774 exports (256 values, 518 types), 484 flagged (77 values).
 | `RelatedSpan` | type | none |
 | `Severity` | type | none |
 | `Span` | type | `editors`, `test`, `tools` |
-| `formatDiagnostic` | value | `src/cli`, `test`, `tools` |
 | `offsetToLineCol` | value | `packages/markdown`, `playground`, `src/cli`, `test` |
-| `strictDiagnostics` | value | `packages/mcp`, `src/cli` |
 
 ## `src/diff-roofs.ts`
 
@@ -512,6 +517,12 @@ Totals: 774 exports (256 values, 518 types), 484 flagged (77 values).
 | `BUILTIN_REGISTRY` | value | `test` |
 | `createRegistry` | value | `test` |
 
+## `src/elements/fixture-families.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `familyMaterials` | value | `test` |
+
 ## `src/elements/fixtures-glyphs.ts`
 
 | Export | Kind | In-repo consumers |
@@ -520,7 +531,6 @@ Totals: 774 exports (256 values, 518 types), 484 flagged (77 values).
 | `FIXTURE_MATERIALS` | value | `test` |
 | `FamilyMaterials` | type | none |
 | `FixtureMaterial` | type | none |
-| `familyMaterials` | value | `test` |
 
 ## `src/elements/vertical-glyphs.ts`
 
@@ -1084,6 +1094,15 @@ Totals: 774 exports (256 values, 518 types), 484 flagged (77 values).
 | `WallPointJson` | type | none |
 | `WallsFromRoomsJson` | type | none |
 
+## `src/registry-register.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `registerBackend` | value | none |
+| `registerElement` | value | `test`, `tools` |
+| `registerHatch` | value | none |
+| `registerTheme` | value | `test` |
+
 ## `src/registry.ts`
 
 | Export | Kind | In-repo consumers |
@@ -1099,10 +1118,6 @@ Totals: 774 exports (256 values, 518 types), 484 flagged (77 values).
 | `Runtime` | type | none |
 | `ThemePlugin` | type | none |
 | `TransformCtx` | type | `test`, `tools` |
-| `registerBackend` | value | none |
-| `registerElement` | value | `test`, `tools` |
-| `registerHatch` | value | none |
-| `registerTheme` | value | `test` |
 
 ## `src/repair.ts`
 
@@ -1123,12 +1138,17 @@ Totals: 774 exports (256 values, 518 types), 484 flagged (77 values).
 | `reroll` | value | `editors`, `test` |
 | `rerollChecked` | value | `packages/mcp`, `src/cli`, `test` |
 
+## `src/sanitize-config.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `sanitizeConfig` | value | `test` |
+
 ## `src/sanitize.ts`
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `isDisallowedConfigValue` | value | `test` |
-| `sanitizeConfig` | value | `test` |
 
 ## `src/scene-build.ts`
 
@@ -1383,6 +1403,12 @@ Totals: 774 exports (256 values, 518 types), 484 flagged (77 values).
 | `VIEW_LAYERS` | value | none |
 | `VIEW_LAYER_NAMES` | value | none |
 
+## `src/wall-join.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `joinWallSet` | value | `packages/archlang-3d`, `test` |
+
 ## `src/wall-lowering.ts`
 
 | Export | Kind | In-repo consumers |
@@ -1390,7 +1416,6 @@ Totals: 774 exports (256 values, 518 types), 484 flagged (77 values).
 | `JoinableWall` | type | none |
 | `JoinedCut` | type | `packages/archlang-3d` |
 | `JoinedWallSet` | type | none |
-| `joinWallSet` | value | `packages/archlang-3d`, `test` |
 
 ## `src/while-fix.ts`
 
