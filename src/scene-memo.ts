@@ -4,7 +4,7 @@
  * `annotation-overlap` (`lint/rules/annotations.ts`) reads the annotated Scene of each storey,
  * and the playground's render has just drawn that very Scene in `compile()` (same source, so
  * the parse and resolve memos hand both the same `ResolvedPlan`). Rebuilding it inside lint was
- * the largest single cost of the rule. So `lint()` asks here ({@link memoScene}) and the
+ * the largest single cost of the rule. So `lint()` asks (`memoScene`, `src/scene-memo-read.ts`) and the
  * pipeline offers what it drew ({@link offerScene}); output is byte-identical, because a hit
  * returns a Scene equal, field for field, to the one a miss draws (less the `walls` projection).
  *
@@ -105,7 +105,7 @@ export function keep(ir: ResolvedPlan, key: DrawKey, scene: SharedScene, used?: 
 
 /**
  * Offer a Scene the pipeline has just drawn with `toScene(ir, opts, runtime)` and is about to
- * hand out. Kept as a deep copy, and only when a {@link memoScene} call has asked for this key.
+ * hand out. Kept as a deep copy, and only when a `memoScene` call has asked for this key.
  * Call it before anything reads or writes the Scene. Never kept when the storey's room-label
  * relocation stopped at its cap (`labelsStopped`, card RM9.178): no other caller draws it that way.
  */

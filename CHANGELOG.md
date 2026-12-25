@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_TOO_LOW`, `W_IMPORT_SECTION`, `W_STAIR_DIR_MISMATCH`, `W_DOOR_ONTO_VOID`, for a Plan JSON document `W_JSON_UNKNOWN_KEY`, and `W_AREA_AS_LENGTH` and `W_DIMENSION_MISMATCH`: in a plan that writes a length with a unit or reads a room-edge datum, and in any plan that gives a circle room a radius of a name times itself.
+Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_TOO_LOW`, `W_IMPORT_SECTION`, `W_STAIR_DIR_MISMATCH`, `W_DOOR_ONTO_VOID`, `W_SET_VALUE_WORD` for more `set` rules, for a Plan JSON document `W_JSON_UNKNOWN_KEY`, and `W_AREA_AS_LENGTH` and `W_DIMENSION_MISMATCH`: in a plan that writes a length with a unit or reads a room-edge datum, and in any plan that gives a circle room a radius of a name times itself.
 
 ### Added
 
@@ -56,6 +56,8 @@ Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_
 - Tooling: the guard of the secret scan's one exception tries names, indents and line ends that a looser pattern would hide, and proves that each known loosening fails (card TR39). `scripts/gitleaks-selftest.sh` is now high tier.
 - Tooling: the local hook that leaves heavy suites to CI reads npm's options wherever npm takes them (`-C <dir>` as `--prefix <dir>`) and the 3D suite started through `tsx`, and works in a session started from a subfolder, where it used to check nothing (card TR4).
 - The MCP `compile` tool refuses a call that passes both `source` and `plan_json` (`error_kind` "arguments", card RM9.548). It drew the `plan_json` and dropped the `source`, while the reply carried that source's `source_hash`. An empty `source` beside `plan_json` counts as passed: such a call was drawn and is refused now.
+- `W_SET_VALUE_WORD` names every key a `set` rule does not read, whatever its value (card RM9.555). `set furniture(rotate: 90)`, `set dim(offset: 900)` and `set door(head: 2400)` did nothing and said nothing; only a bare word was reported. It also names a quoted word or a number that `hinge` or `swing` does not read (`set door(swing: "inward")`). The hint gives the two keys the built-in elements read, `hinge` and `swing` on `door`. What is drawn does not change. The message is shorter for a bare word too (`` `set door` does not read `swing: inward`, so it does nothing ``), and for a key that is not read it points at the key. A plugin's own kind is judged as before, on bare words only and only where it declares `setWords`.
+- Docs: the reference, the furniture page and `archlang spec` say which side `against wall … side left|right` is (card RM9.555): on a wall drawn left to right, `side left` is below it, where `swing in` opens and `retaining right` marks. The behaviour is unchanged.
 
 ### Fixed
 
@@ -119,6 +121,7 @@ Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_
 - A stair that passes a storey which does not draw it is measured over its whole climb (card RM9.568). `riser_mm`, `W_STAIR_TOO_STEEP`, `W_STAIR_RISER_TOO_HIGH` and `min_run_mm` read one storey height, so the riser came out at half or less, and such a stair may now get a warning.
 - `describe()` gives `turn: "left"` for a stair that turns left three times round a well, and `"right"` for its mirror image (card RM9.568). It compared the first flight with the last alone and gave the other side.
 - The gap round a lift car in its walled shaft is no longer `W_FLOOR_UNASSIGNED` (card RM9.568), unless a person could stand in it; the hint then says to draw the lift as wide as its shaft on every storey that draws it, not to draw a lift.
+- An imported component keeps the `set` rules of its own file (card RM9.555). A file with `set door(swing: out)` drew its component's doors opening out, and inward once another plan imported it, without a word. A module's top-level `set` now applies to its components, by name or through `import … as`, and wins over the importing plan's `set`, key by key; a key the module does not set, or sets to a value no door reads, still comes from the importing plan, as before. An import whose module writes no `set` is unchanged. Two results can change beside the doors: the module's `set` and its keys count toward the evaluation budget (`E_STEP_LIMIT`), and a `hinge` or `swing` there that is worked out from a name runs the module's plan-level `let`s, so an error in one of them, or in the value, is now reported where a component that did not use it compiled. A key no element reads is never evaluated.
 
 ## [1.77.0] - 2026-12-25
 

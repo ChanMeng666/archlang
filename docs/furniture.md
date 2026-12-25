@@ -57,9 +57,14 @@ furniture wc in r_bath anchor bottom flush size 400x700
   - `segment <n>` selects which leg of a multi-point wall (0-based) to sit against.
   - `offset <mm>` puts the piece's centre that far along the segment from its start (the
     segment's midpoint when omitted).
-  - `side left|right` picks which face of the wall to sit on (relative to the
-    segment's direction); when you also give `in <room>`, the interior side is
-    inferred for you.
+  - `side left|right` picks which face of the wall to sit on, and is the reverse of what
+    the words suggest. On a wall drawn left to right on the page, `side left` puts the
+    piece **below** the wall and `side right` **above** it; on one drawn top to bottom,
+    `side left` is the page's left and `side right` its right. Facing along the wall
+    from its first point to its next, `side left` is on your right: the side a door's
+    `swing in` opens to and `retaining right` marks. On a closed wall whose points run
+    clockwise on the page, `side left` is inside. When you give `in <room>` and no
+    `side`, the room picks the face for you.
   - `size` may be **omitted** for any kind with a catalogued footprint (the "Footprint"
     column below) — it is read as `along × depth`, along the wall and into the room.
     A kind with no footprint and no `size` is [`E_FURN_SIZE`](error-codes.md), under

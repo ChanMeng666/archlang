@@ -65,7 +65,14 @@ import { furnitureKinds } from "./elements/furniture.js";
 import { FLOOR_MATERIALS, KNOWN_MATERIALS } from "./hatches.js";
 import type { Expr } from "./expr.js";
 import type { ExprTokens } from "./expr.js";
-import { closest, exprContinuations, MAX_NEST_DEPTH, parseExpr as parseExprPratt, spelling } from "./expr.js";
+import {
+  closest,
+  exprContinuations,
+  literalOf,
+  MAX_NEST_DEPTH,
+  parseExpr as parseExprPratt,
+  spelling,
+} from "./expr.js";
 import { fixesFrom, spellingFix } from "./fix-producers.js";
 import type { Theme } from "./theme.js";
 import { isNumericThemeKey, resolveThemeKey, resolveStyleKey, THEMES } from "./theme.js";
@@ -74,7 +81,7 @@ import { isDisallowedConfigValue } from "./sanitize.js";
 import { fnv1a } from "./hash.js";
 import { idToken } from "./identity.js";
 import type { ElementDef, ParseCtx, Registry } from "./registry.js";
-import { BUILTIN_REGISTRY } from "./registry.js";
+import { BUILTIN_REGISTRY, pluginDefOf } from "./registry.js";
 import { floorClause, roomUsesExpected, roomUsesOutdoorHint } from "./elements/room.js";
 import { missingClause, readClauses, ROOF_CLAUSE_EXAMPLES, type TailClause } from "./clause-order.js";
 import {
@@ -2946,8 +2953,7 @@ class Parser {
       const valueTok = this.peek();
       const value = this.parseSetValue();
       over.push({ key, value });
-      if (this.peek(-1) === valueTok && valueTok.type === "ident")
-        this.warnSetWord(targetTok.value, key, valueTok, def);
+      this.warnSetWord(targetTok.value, keyTok, valueTok, value, def);
       if (this.isType("comma")) this.next();
       else break;
     }
@@ -2977,36 +2983,34 @@ class Parser {
   }
 
   /**
-   * `W_SET_VALUE_WORD` (plan-soundness PS0.16, ruled RM-D6: a warning in 1.x, an error at 2.0): a
-   * bare word that {@link parseSetValue} took as text where the kind reads no such word, so the
-   * rule does nothing (`set door(width: W)` is the text "W", never the value of `W`). The words a
-   * kind reads come from its own `ElementDef.setWords`, never a list kept here. Every built-in
-   * declares one (`{}` when it reads none); a kind that declares none (a plugin, which may read
-   * any word from `ctx.defaults`) is never reported: only a declared table says which words a
-   * kind does not read.
+   * `W_SET_VALUE_WORD` (plan-soundness PS0.16, RM9.555): a key no element of the kind reads, or a
+   * value written out (a bare word, a string, a number) that its key does not read
+   * (`set door(swing: inward)`; a bare word is ruled a warning in 1.x, an error at 2.0: RM-D6).
+   * Either does nothing. What a kind reads comes from its own `ElementDef.setWords`, never a list
+   * kept here. A plugin kind may read any key as a value from `ctx.defaults`, so only a bare word is
+   * judged there, and only where it declares its words. A value worked out at expansion is not judged.
    */
-  private warnSetWord(kind: string, key: string, tok: Token, def: ElementDef): void {
-    const words = def.setWords;
-    if (words === undefined) return;
-    if (Object.hasOwn(words, key) && words[key]!.includes(tok.value)) return;
-    const read = Object.entries(words).map(([k, ws]) => `${k} (${ws.join(", ")})`);
+  private warnSetWord(kind: string, keyTok: Token, tok: Token, value: Expr, def: ElementDef): void {
+    const key = keyTok.value;
+    const plugin = pluginDefOf(this.registry, def.kind);
+    if (!def.setWords || (plugin && (tok.type !== "ident" || this.peek(-1) !== tok))) return;
+    const words = Object.hasOwn(def.setWords, key) ? def.setWords[key] : undefined;
+    const word = literalOf(value);
+    if (words && (word === undefined || words.includes(`${word}`))) return;
     // The word in another case (`hinge: Left`): name the one the key reads.
-    const folded = Object.hasOwn(words, key)
-      ? words[key]!.find((w) => w.toLowerCase() === tok.value.toLowerCase())
-      : undefined;
+    const folded = words?.find((w) => w === `${word}`.toLowerCase());
+    const at = words || plugin ? tok : keyTok;
+    const read = BUILTIN_REGISTRY.order.flatMap((d) =>
+      Object.entries(d.setWords ?? {}).map(([name, ws]) => `\`set ${d.keyword}(${name}: ${ws.join("|")})\``),
+    );
     this.report({
       severity: "warning",
       code: "W_SET_VALUE_WORD",
-      message: Object.hasOwn(words, key)
-        ? `\`set ${kind}(${key}: ${tok.value})\` takes \`${tok.value}\` as the text "${tok.value}", which \`${key}\` does not read, so the rule does nothing`
-        : `\`set ${kind}(${key}: ${tok.value})\` takes \`${tok.value}\` as the text "${tok.value}", not as a value, and \`set ${kind}\` reads no word for \`${key}\`, so the rule does nothing`,
-      span: { start: tok.start, end: tok.end },
+      message: `\`set ${kind}\` does not read \`${at === tok ? `${key}: ${word}` : key}\`, so it does nothing`,
+      span: { start: at.start, end: at.end },
       hints: [
-        ...(folded !== undefined ? [`Write \`set ${kind}(${key}: ${folded})\`: words match exactly.`] : []),
-        read.length > 0
-          ? `\`set ${kind}(…)\` reads a bare word only for ${read.join(" and ")}.`
-          : `\`set ${kind}(…)\` reads no bare word for any key.`,
-        "A bare word is never read as the value of a name; write the value on each element instead.",
+        ...(folded ? [`Write \`set ${kind}(${key}: ${folded})\`: words match exactly.`] : []),
+        `Built-in elements read only ${read.join(" and ")}; write any other value on each element.`,
       ],
     });
   }

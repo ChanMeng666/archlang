@@ -1002,8 +1002,30 @@ door at (1000, 0) width 800      # → out
 door at (3000, 0) width 800 swing in   # explicit → in
 ```
 
-Currently `door` supports `swing` (`in`/`out`) and `hinge` (`left`/`right`); `set` does not
-take `inward`/`outward`.
+`set` reads two keys, both a door's: `swing` (`in`/`out`) and `hinge` (`left`/`right`). It does not
+take `inward`/`outward`. Any other key does nothing (`set furniture(rotate: 90)`,
+`set dim(offset: 900)`, `set door(head: 2400)`), and so does any other value written out for these
+two (`swing: inward`, `swing: "inward"`, `hinge: 1`). Each warns with
+[`W_SET_VALUE_WORD`](error-codes.md#w_set_value_word); write the value on each element. A value worked
+out from a name (`swing: "{S}"`) is not checked.
+
+**Across an `import`**, a component starts from the `set` rules at the top level of the file it is
+written in, so a door in it opens as it does when that file is compiled alone:
+
+- A component imported by name reads them as they stand at the end of its file, wherever the plan
+  places it. One that a whole-file component (`import … as`) places reads them as they stand at
+  that `place`, as in the file itself.
+- They win over the importing plan's `set`, key by key. A key the module's file does not set still
+  comes from the importing plan's `set`: with `set door(hinge: right)` in the plan, an imported
+  door that states no `hinge`, in a file that sets none, is hinged right. A value no element reads
+  (`set door(swing: inward)`) counts as not set.
+- A `set` in the component's own body, and an attribute on the element, win over both.
+- A module's `set` never reaches the importing plan's own elements or components, also where a
+  component of the module calls one of them, nor those of another module it does not import.
+- A module's `set` runs before the first of its components expands, and counts toward the evaluation
+  budget (`E_STEP_LIMIT`). A key no element reads is not evaluated. A value written out runs nothing
+  else; one that reads a name (`set door(swing: "{S}")`) runs the module's plan-level `let`s, so one of them that
+  fails is reported even if the component does not use it.
 
 ## Elements
 
@@ -2450,6 +2472,12 @@ furniture <kind> [id=<id>] in <room> anchor <a> [flush] [inset <mm>] [size <w>x<
 furniture <kind> [id=<id>] against <room>.<edge> [offset <mm>] [size <along>x<depth>] [label …]
 … [rotate 0|90|180|270 | facing <id>] [mirror] [clear front <mm>] [clear sides <mm>] [in <room>]
 ```
+
+**`side left|right` after `against wall` is not your left or right.** On a wall drawn left to right
+on the page, `side left` puts the piece below the wall and `side right` above it. Facing along the
+wall from its first point to its next, `side left` is on your right as the plan is drawn: the side a
+door's `swing in` opens to and `retaining right` marks. On a closed wall whose points run clockwise on
+the page, `side left` is inside. With `in <room>` instead of `side`, the room picks the face.
 
 A piece of furniture or a built-in fixture. Every **catalogued** kind draws a real
 plan symbol — a WC with a cistern, a bed with a headboard, a wardrobe with its hanging

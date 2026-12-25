@@ -6,7 +6,7 @@
  * |---|---|---|
  * | `W_LENGTH_IN_METRES` | a room `size` with both sides under 100 mm, a wall thickness under 10 mm (U.2) | `test/silent-accepts/length-in-metres.arch` |
  * | `W_GRID_SNAPPED` | `grid` moved a written size, wall thickness or door `at (x,y)` (PS0.25, 6.10) | `test/silent-accepts/grid-snapped.arch` |
- * | `W_SET_VALUE_WORD` | a bare `set` word the kind does not read (PS0.16; an error at 2.0, RM-D6) | `test/silent-accepts/set-value-word.arch` |
+ * | `W_SET_VALUE_WORD` | a `set` key the kind does not read (RM9.555), or a bare word its key does not (PS0.16; an error at 2.0, RM-D6) | `test/silent-accepts/set-value-word.arch` |
  * | `W_UNKNOWN_FURNITURE` | an unlabelled furniture word near a catalogued kind (U.3) | `test/silent-accepts/unknown-furniture.arch` |
  * | `W_UNKNOWN_THEME` | `theme <name>` that names no known theme (RM1.4b) | `test/silent-accepts/unknown-theme.arch` |
  * | `W_AREA_AS_LENGTH` | a length that is a name times itself, or a value proven to be an area (AF10 step 2) | `test/silent-accepts/area-as-length.arch` (clean twin `area-as-length.clean.arch`) |
@@ -395,17 +395,40 @@ suite("W_GRID_SNAPPED (PS0.25, 6.10)", () => {
 });
 
 suite("W_SET_VALUE_WORD (PS0.16)", () => {
-  it("gives the value taken as text", () => {
+  it("names the key, or the word its key does not read", () => {
     expect(messages(read("test/silent-accepts/set-value-word.arch"), "W_SET_VALUE_WORD")).toEqual([
-      '`set door(width: W)` takes `W` as the text "W", not as a value, and `set door` reads no word for `width`, so the rule does nothing',
-      '`set door(swing: inward)` takes `inward` as the text "inward", which `swing` does not read, so the rule does nothing',
+      "`set door` does not read `width`, so it does nothing",
+      "`set door` does not read `swing: inward`, so it does nothing",
     ]);
   });
 
-  it("is quiet on the words a door reads, on a quoted string and on an expression", () => {
+  it("is quiet on the words a door reads, bare or quoted", () => {
     expect(raised(plan("  set door(hinge: right, swing: out)"))).toEqual([]);
-    expect(raised(plan('  set room(label: "X")'))).toEqual([]);
-    expect(raised(plan("  let W = 900\n  set door(width: W + 0)"))).toEqual([]);
+    expect(raised(plan('  set door(hinge: "right", swing: "out")'))).toEqual([]);
+  });
+
+  // RM9.555: an unread key warned only for a bare word; with any other value it did nothing silently.
+  it.each([
+    ["set furniture(rotate: 90)", "rotate"],
+    ["set dim(offset: 900)", "offset"],
+    ["set door(head: 2400)", "head"],
+    ['set room(label: "X")', "label"],
+    ["set door(width: 900 + 0)", "width"],
+    ["set door(constructor: 1)", "constructor"],
+    ["set door(swing: out, head: 2400)", "head"],
+  ])("warns at a key the kind does not read, whatever its value: %s", (stmt, key) => {
+    const src = plan(`  ${stmt}`);
+    const found = compile(src, { noCache: true }).diagnostics.filter((d) => d.code === "W_SET_VALUE_WORD");
+    expect(found).toHaveLength(1);
+    expect(src.slice(found[0]!.span!.start, found[0]!.span!.end)).toBe(key);
+    expect(found[0]!.hints).toEqual([
+      "Built-in elements read only `set door(hinge: left|right)` and `set door(swing: in|out)`; write any other value on each element.",
+    ]);
+  });
+
+  it("one warning per unread key, and dropping the keys ends them", () => {
+    expect(raised(plan("  set door(head: 2400, swing: out, width: 900)"))).toHaveLength(2);
+    expect(raised(plan("  set door(swing: out)"))).toEqual([]);
   });
 
   // RM1.4 review round 2 (S1): every built-in declares `setWords`, `{}` when its resolver reads no
@@ -445,6 +468,38 @@ suite("W_SET_VALUE_WORD (PS0.16)", () => {
       (x) => x.code === "W_SET_VALUE_WORD",
     )!;
     expect(d.hints![0]).toBe("Write `set door(hinge: left)`: words match exactly.");
+  });
+
+  it.each([
+    ['set door(swing: "inward")', '"inward"', "swing: inward"],
+    ["set door(hinge: 1)", "1", "hinge: 1"],
+    ['set door(hinge: "Left")', '"Left"', "hinge: Left"],
+  ])("warns at a literal the key does not read, quoted or a number: %s", (stmt, at, named) => {
+    const src = plan(`  ${stmt}`);
+    const found = compile(src, { noCache: true }).diagnostics.filter((d) => d.code === "W_SET_VALUE_WORD");
+    expect(found.map((d) => d.message)).toEqual([`\`set door\` does not read \`${named}\`, so it does nothing`]);
+    expect(src.slice(found[0]!.span!.start, found[0]!.span!.end)).toBe(at);
+  });
+
+  it("is quiet on a value worked out at expansion", () => {
+    expect(raised(plan('  let S = "out"\n  set door(swing: "{S}")'))).toEqual([]);
+  });
+
+  it("of a plugin kind that declares its words, judges only a bare word: it may read any key as a value", () => {
+    const marker: ElementDef = {
+      kind: "marker",
+      keyword: "marker",
+      setWords: { species: ["oak"] },
+      parse: () => ({ kind: "marker", id: "", line: 1 }) as never,
+      idPrefix: () => "marker",
+      resolve: (_node, ctx) => ({ kind: "marker", id: ctx.id }) as never,
+      bounds: () => [],
+      render: () => [],
+    };
+    const at = (stmt: string): string[] => raised(plan(`  ${stmt}`), { plugins: [marker] });
+    for (const quiet of ["species: oak", "girth: 900", 'species: "elm"', "girth: 900 + 1"])
+      expect(at(`set marker(${quiet})`)).toEqual([]);
+    for (const loud of ["species: elm", "girth: wide"]) expect(at(`set marker(${loud})`)).toEqual(["W_SET_VALUE_WORD"]);
   });
 
   it("is quiet on a plugin kind that declares no setWords, whatever word it reads (RM1.4 review M1)", () => {

@@ -33,7 +33,7 @@
  * storey decides alike) and per storey's quantities (areas first, then the net perimeters), `lint()`
  * per storey (`lintStorey`), and `compile()` per drawn room schedule. Unscheduled stamps share a separate building-wide count (`stamp-areas.ts`). The quantities read
  * charges the storey's wall face lengths to the same meter, after every room's figures, so the walls
- * can never take a room's share ({@link storeyFigureAdmit}, RM1.3d). So a storey's
+ * can never take a room's share (`storeyFigureAdmit`, `net-area-figures.ts`, RM1.3d). So a storey's
  * `describe()` figures, its drawn ROOM SCHEDULE and lint's net reading omit the same rooms, on a
  * storey of any building, and a figure never depends on what another storey holds.
  *

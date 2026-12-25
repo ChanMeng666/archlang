@@ -167,6 +167,10 @@ export function nonFinite(onError: (d: Diagnostic) => void, span?: Span, what = 
   });
 }
 
+/** The string or number an expression spells out; `undefined` for one that must be evaluated. */
+export const literalOf = (e: Expr): string | number | undefined =>
+  e.t === "num" ? e.value : e.t === "str" && e.parts.every((p) => typeof p === "string") ? e.parts.join("") : undefined;
+
 /** What an evaluation refused by the stack budget yields: the number 0, but a distinct object so
  *  a consumer that wanted another type (an `if` condition, an indexed array, a `for` iterable)
  *  stays silent instead of adding a spurious type error beside the budget's own diagnostic. */

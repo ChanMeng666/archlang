@@ -615,6 +615,17 @@ export const pluginDefOf = (registry: Pick<Registry, "byKind">, kind: string): E
 };
 
 /**
+ * Whether `set <kind>(key: …)` does anything: a built-in reads the keys of its
+ * {@link ElementDef.setWords} and, of a key, only its words (`word` absent: the key alone is asked).
+ * What a plugin kind reads is its own to say, so it always answers yes.
+ */
+export const setReads = (registry: Pick<Registry, "byKind">, kind: string, key: string, word?: unknown): boolean => {
+  const words = registry.byKind.get(kind)?.setWords;
+  if (!words || pluginDefOf(registry, kind)) return true;
+  return Object.hasOwn(words, key) && (word === undefined || (words[key] as readonly unknown[]).includes(word));
+};
+
+/**
  * Per-call extension context threaded into scene-building. Bundles the element
  * {@link Registry} with optional per-call overrides (geometry backend; named
  * hatches/themes are consumed by later stages). All optional fields default to
