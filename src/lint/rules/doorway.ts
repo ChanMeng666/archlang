@@ -9,7 +9,7 @@ import { edgeIds } from "../../analyze/door-pairs.js";
 import { CLI_NAME } from "../../command-name.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { fixesFrom } from "../../fix-producers.js";
-import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../../geometry/rect.js";
+import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, rectsOverlap } from "../../geometry/rect.js";
 import type { RColumn, RDoor, RFurniture, ROpening } from "../../ir.js";
 import { type ApproachBlock, blockedApproach, isServiceCounter } from "../clearance-measure.js";
 import type { LintContext, LintRule } from "../context.js";
@@ -127,6 +127,7 @@ export const doorwayBlocked: LintRule = {
               blocker,
               short,
               `on the axis facing the opening, so it stops ${mm(depth)} mm short of the wall's face`,
+              counts,
             ),
             o._derived
               ? "The opening is derived by `open between` and spans the rooms' shared edge, so the piece is what moves."
@@ -149,8 +150,18 @@ export const doorwayBlocked: LintRule = {
 
 /** The line that offers to shrink `f`, which stands `short` mm too near `c`'s wall, where one may
  *  ({@link shrinkWords}). Not at a door from outside: the clear floor inside an exit is deeper than a doorway's
- *  landing, so a piece cut back by `short` would be `W_EXIT_APPROACH_BLOCKED`'s next. */
-function shrinks(ctx: LintContext, c: RDoor | ROpening, f: RFurniture, short: number, so: string): string[] {
+ *  landing, so a piece cut back by `short` would be `W_EXIT_APPROACH_BLOCKED`'s next. Nor where another piece
+ *  stands in the approach too: the doorway would stay blocked. */
+function shrinks(
+  ctx: LintContext,
+  c: RDoor | ROpening,
+  f: RFurniture,
+  short: number,
+  so: string,
+  counts: (f: RFurniture) => boolean = () => true,
+): string[] {
+  const landing = doorLandingRect(c, ctx.rules.doorwayLandingMm);
+  if (landing && ctx.furniture.some((g) => g !== f && counts(g) && rectsOverlap(landing, rectOf(g)))) return [];
   const { exitApproachMm, doorwayLandingMm } = ctx.rules;
   const outside = (e: AccessEdge): boolean => e.between.includes(EXTERIOR_NODE) && edgeIds(e).includes(c.id);
   if (exitApproachMm !== null && exitApproachMm > doorwayLandingMm && ctx.access().edges.some(outside)) return [];

@@ -232,6 +232,32 @@ describe("a piece is shrunk only by what its size alone does, or with its new `a
     expect(codes(less)).toContain("W_EXIT_APPROACH_BLOCKED");
   });
 
+  it("offers none where a second piece stands in the way too, which would still be there", () => {
+    const door = box("bottom", "at (2300,2900)", "600x900");
+    expect(shrink(door)).toContain("Or shrink it by 150 mm on the axis");
+    const two = door.replace("size 600x900", "size 600x900\n    furniture aquarium_wall at (3100,2900) size 600x900");
+    expect(shrink(two)).toBeUndefined();
+
+    const wc = (extra: string): string => `plan "W" {
+  units mm
+  room id=r at (0,0) size 3000x3000 uses bath
+  walls from rooms exterior 200 partition 100
+  door id=d on r.right at 1700 from start width 800 swing out
+  furniture wc id=t at (1000,100) size 400x700
+  furniture aquarium_wall id=q at (600,1100) size 590x900
+  ${extra}
+}`;
+    const said = (src: string): string => only(src, "W_FURN_CLEARANCE").hints!.join(" ");
+    expect(said(wc(""))).toContain("Or shrink");
+    expect(said(wc("furniture aquarium_wall at (1200,1100) size 600x900"))).not.toContain("Or shrink");
+    // A column that far off does not close the front by itself, so the cut is enough.
+    for (const x of [1150, 1250]) {
+      const post = wc(`column at (${x},1200) size 100x100`);
+      expect(said(post)).toContain("(`at (600,1250) size 590x750`)");
+      settles(post, post.replace("at (600,1100) size 590x900", "at (600,1250) size 590x750"), "W_FURN_CLEARANCE");
+    }
+  });
+
   it("W_FURN_CLEARANCE: the same", () => {
     const wc = (at: string, size: string): string => `plan "W" {
   units mm

@@ -337,7 +337,12 @@ export const furnClearance: LintRule = {
       if (gn === undefined) continue;
       const fn = f.label ?? f.category;
       const { required, available, short } = deficitMm(clear, gap);
-      const less = named && shrinkWords(ctx, named, (f.rotate ?? 0) % 180 === 0 ? "y" : "x", clear - gap, rectOf(f));
+      // Another piece or column in front would leave the finding standing, however short this one is cut.
+      const alone = blockers.every(
+        (g) => g === named || (g.kind === "column" ? drawnInto(f, g) : appliances && furnitureCollides(f, g)),
+      );
+      const less =
+        named && alone && shrinkWords(ctx, named, (f.rotate ?? 0) % 180 === 0 ? "y" : "x", clear - gap, rectOf(f));
       const body = ctx.rules.frontBodyDepthMm;
       const pieces = column && beside ? blockers.filter((g) => g.kind !== "column") : [];
       const away =
