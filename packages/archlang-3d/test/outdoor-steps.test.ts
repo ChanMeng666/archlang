@@ -685,7 +685,8 @@ describe("a lawn over the whole lot", () => {
     ] as Array<[string, Pt]>) {
       const top = lot(`steps down ${side} risers 2 going 300 drop 340`, "");
       expect(top(on), side).toBeUndefined();
-      expect(top([-3003, 503]), side).toBe(0.5);
+      // The lawn stops at the walls (RM9.557), so it covers nothing it has to be lifted off.
+      expect(top([-3003, 503]), side).toBe(0);
     }
   });
 

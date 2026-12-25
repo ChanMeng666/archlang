@@ -246,8 +246,10 @@ With a 2.450 m cellar, a ridge at +8.115 m then reads +5.665 m and eaves at +4.9
 `level 0`, write `datum level 0`. The section and elevation use the same zero. The
 `roof-plan-datum` entry in `--json` identifies that floor. `site { ground -280 }` sets the
 outdoor ground 280 mm below the chosen zero and leaves the zero in place. The 3D preview then lays the
-lawns, paving and fences of that floor on the ground; a `deck`, a `balcony` and a surface whose `steps` have a
-height stay at the floor.
+lawns, paving, fences and garden walls (walls that run round no room) of that floor on the ground; a
+`deck`, a `balcony` and a surface whose `steps` have a height stay at the floor. A garage or shed drawn with
+walls and no `room`, beside a house that has rooms, counts as such walls: it loses its floor slab and
+stands on the ground. Give it a `room` to keep its floor.
 `site { terrain { tri … } }` lays them on the slope and builds the triangles themselves, open at the
 building. The section, elevation and roof plan do not draw a terrain.
 

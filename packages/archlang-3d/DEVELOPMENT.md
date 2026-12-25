@@ -162,6 +162,13 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   On a declared ground (`site-ground.ts`): which surfaces, fence stretches, posts and furniture of a storey
   at the ground stand on it, by kind, storey and place; what is dug below it (`Mesh3D.ground`, the hole in
   the viewer's plane); and the gap under a slab, which the elevations read too (`hanging`).
+  A wall that runs round no room (`scene3d/free-walls.ts`, the one test for it) goes to that ground whole, with its
+  openings and what hangs on it, or keeps its top on what it carries (`loadsOver`), and is left out of the slab's
+  outline (`wall-on-ground.ts`; `Level.house`, read through `slabOutline`, since a terrain the mesh cannot build leaves
+  the slab whole: `Mesh3D.wholeSlabs`).
+  `laidOut` (`mesh/build.ts`) lays every wall before anything is built, with its `height` over the storey's floor as
+  every other height there; what fills a joint in the house's wall is moved into that wall. A lawn
+  and the other surfaces that are ground themselves stop at the walls of their storey's rooms (`over-rooms.ts`).
   On a terrain (`terrain.ts`): the surfaces cut along the triangles, the bare ground less the building and the
   surfaces, each node's pieces joined into one shell (`drape`) so no line shows along a fold; every cut is
   charged to a `SlabCuts` of its own first, and so is what each fence asks of the triangles (`fenceReads`).

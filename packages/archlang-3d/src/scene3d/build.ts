@@ -38,6 +38,7 @@ import { um, umPoint } from "../units.js";
 import { inRing, measureJoints, type MixedHeightJoint, type Point, wallOwnership } from "../walls/ownership.js";
 import { roofJoints } from "../walls/roof-joints.js";
 import { DormerAllowance, dormersOmitted, NO_PLANES } from "./dormers.js";
+import { freeWalls } from "./free-walls.js";
 import { groundLevelsOf, groundZOf, zeroOf } from "./ground.js";
 import { carryPolygons, type WrittenRoofs } from "./polygon-carry.js";
 import { terrainOf } from "./terrain.js";
@@ -1036,8 +1037,21 @@ export function assembleScene(
   });
   const groundZ = groundZOf(first.ir, levels, opts.datumLevel, ledger);
   const groundLevels = groundLevelsOf(first.ir, levels, opts.datumLevel, groundZ);
+  const written = (first.ir.site ?? first.ir.siteWithoutStreet)?.terrain !== undefined;
+  const apart = new SlabCuts(tol);
+  const offFloor = (lv: Level): boolean => !!groundLevels?.includes(lv.level) && groundZ !== lv.elevation;
+  levels.forEach((lv, i) => {
+    if (!written && !offFloor(lv)) return;
+    const free = freeWalls(lv, apart);
+    // A storey's walls are in the plan's order, one for one.
+    if (free.size === 0) return;
+    const kept = (storeys[i] as Storey).ir.walls.filter((_, k) => !free.has(lv.walls[k] as Wall));
+    lv.house = wallOwnership(kept, (loops) => tessellateLoops(loops, tol)).outline.map(ring);
+  });
   const heights = { zero: zeroOf(levels, opts.datumLevel), ground: groundZ, written: groundLevels !== undefined };
   const terrain = terrainOf(first.ir.site ?? first.ir.siteWithoutStreet, levels, opts.datumLevel, heights, ledger);
+  // The terrain decides which storeys it is at, or is too large. The slab of any other goes by its whole footprint.
+  for (const lv of levels) if (!offFloor(lv) && !terrain?.levels.includes(lv.level)) delete lv.house;
   return {
     version: 1,
     kind: "scene3d",

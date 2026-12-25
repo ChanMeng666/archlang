@@ -165,6 +165,8 @@ const lowest = (at: readonly number[], roofs: readonly number[]): number | undef
 export class SolidSink {
   readonly solids: Solid[] = [];
   readonly leftOut: LeftOut[] = [];
+  /** How far an opening went to the ground with its wall, µm, by its id and storey as a ledger row names them. */
+  readonly down = new Map<string, Um>();
   readonly roofStops: RoofStop[] = [];
   /** Everything as the mesh has it (card RM9.452); the roofs join it last (`withRoofs`). */
   readonly standing: Standing = { solids: [], leftOut: [] };
@@ -202,6 +204,12 @@ export class SolidSink {
   /** `shell` is the prism over `poly` from `z0` to `z1`. */
   prism(shell: Shell, poly: Polygon, z0: Um, z1: Um): void {
     this.made.set(shell, { poly, z0, z1 });
+  }
+
+  /** `to` is `shell` moved up by `dz` (card RM9.557). */
+  moved(shell: Shell, to: Shell, dz: Um): void {
+    const m = this.made.get(shell);
+    if (m) this.made.set(to, m === "with-the-first" ? m : { ...m, z0: m.z0 + dz, z1: m.z1 + dz });
   }
 
   /**
