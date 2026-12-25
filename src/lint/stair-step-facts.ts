@@ -8,7 +8,8 @@
  * glyph's own count and the one the 3D preview builds on), a winder landing's risers are
  * {@link landingRisers} (the lines {@link import("../vertical.js").winderTreads} draws across it, the
  * ones the 3D preview cuts its tapered steps on), and the stair's risers are {@link drawnRisers}, the
- * count `W_STAIR_RISER_TOO_HIGH` judges. The riser is that rule's figure too: the storey height over
+ * count `W_STAIR_RISER_TOO_HIGH` judges. The riser is that rule's figure too: the height climbed to the next stop
+ * ({@link climbRise}: the storey height, or more where the shaft passes a storey) over
  * those risers, on a `dir up` stair of a storey whose plan authors heights, the only stairs the rule
  * reads. A winder's going on the walking line is the arc {@link walkingLineArc} that
  * `W_STAIR_TOO_STEEP` credits a winder landing with, over its winders.
@@ -27,6 +28,7 @@ import type { ResolvedPlan, RStair } from "../ir.js";
 import { datumElevationOf } from "../ir/side-tables.js";
 import { isBlockStair, verticalsOf } from "../vertical.js";
 import { drawnRisers, drawnTreads, landingRise, landingRisers, risersBelow } from "../stair-rise.js";
+import { climbRise, climbsTo, endsHere, type ShaftNeighbours } from "./shaft-neighbours.js";
 import { walkingLineArc } from "./stair-facts.js";
 
 /** One flight of a stair, in climbing order. */
@@ -57,11 +59,13 @@ export interface StairStepLanding {
   /** Its level: the storey's `heights.elevation` (or the `datum level` storey's, as that is measured)
    *  plus {@link after_riser} risers of the storey height over {@link StairStepFact.risers}, the riser
    *  unrounded (mm, at 0.001 mm). On a winder landing, its first winder's. Present exactly where
-   *  `riser_mm` is; otherwise {@link level_omitted} says why. */
+   *  `riser_mm` is, but on a stair that skips a storey; otherwise {@link level_omitted} says why. */
   level_mm?: number;
   /** An upward stair omits the level as `"no-height"` only if the whole plan writes no heights.
-   *  A downward stop always uses `"dir-down"`, even on the lowest storey. */
-  level_omitted?: "no-height" | "dir-down";
+   *  A downward stop always uses `"dir-down"`, even on the lowest storey. `"no-stop-above"`: as
+   *  {@link StairStepFact.riser_omitted}. `"skips-storey"`: the stair climbs past a storey that does not draw it,
+   *  so `riser_mm` is of the whole climb, and which storey the landing stands on is not said. */
+  level_omitted?: "no-height" | "dir-down" | "no-stop-above" | "skips-storey";
 }
 
 /** One stair on a storey: the treads and risers its drawing climbs on. */
@@ -72,10 +76,13 @@ export interface StairStepFact {
   treads: number;
   /** Every riser the stair draws: each flight's, and those drawn across its winder landings. */
   risers: number;
-  /** The storey height over {@link risers} (mm, at 0.001 mm): the riser `W_STAIR_RISER_TOO_HIGH`
-   *  judges, equal on every flight. Only on a `dir up` stair of a plan that authors its heights:
+  /** The height climbed to the next stop, the storey height unless the stair skips a storey, over
+   *  {@link risers} (mm, at 0.001 mm): the riser `W_STAIR_RISER_TOO_HIGH` judges, equal on every flight. Only on a `dir up` stair of a plan that authors its heights:
    *  a wall height, door head or window sill counts. An unstated storey height defaults to 3000 mm. */
   riser_mm?: number;
+  /** Why a `dir up` stair of a plan that authors heights has no {@link riser_mm}: it comes up from a storey below and
+   *  no storey above draws it, so nothing drawn is climbed from here (`W_STAIR_DIR_MISMATCH`). */
+  riser_omitted?: "no-stop-above";
   /** Each flight in climbing order; one on a straight stair. */
   flights: StairStepFlight[];
   /** Each landing in climbing order, including final winders. None on a straight stair. */
@@ -147,13 +154,22 @@ export type StairUnderRoofFact =
     };
 
 /** One stair's steps, on a storey `ir`. */
-function stairSteps(v: RStair, ir: ResolvedPlan): StairStepFact {
+function stairSteps(v: RStair, ir: ResolvedPlan, near: ShaftNeighbours | undefined): StairStepFact {
   const treads = drawnTreads(v);
   const risers = drawnRisers(v);
   const across = landingRisers(v);
-  const rise = ir.storeyHeight;
-  const measured = v.dir === "up" && ir._heightsAuthored && rise > 0;
-  const omitted = v.dir === "up" ? ("no-height" as const) : ("dir-down" as const);
+  const rise = climbRise(v, ir, near);
+  const authored = v.dir === "up" && ir._heightsAuthored && rise > 0;
+  const nowhere = authored && endsHere(v, near);
+  const measured = authored && !nowhere;
+  const skips = climbsTo(v, near)?.skips !== undefined;
+  const omitted: StairStepLanding["level_omitted"] = nowhere
+    ? "no-stop-above"
+    : measured
+      ? "skips-storey"
+      : v.dir === "up"
+        ? "no-height"
+        : "dir-down";
   const floor = datumElevationOf(ir) ?? ir.elevation;
   const below = risersBelow(v);
   const landings = isBlockStair(v)
@@ -162,7 +178,7 @@ function stairSteps(v: RStair, ir: ResolvedPlan): StairStepFact {
         const after_riser = below[i]!;
         const at = {
           after_riser,
-          ...(measured
+          ...(measured && !skips
             ? { level_mm: atMicron(floor + landingRise(after_riser, rise, risers)) }
             : { level_omitted: omitted }),
         };
@@ -181,15 +197,20 @@ function stairSteps(v: RStair, ir: ResolvedPlan): StairStepFact {
     treads: treads.reduce((n, t) => n + t, 0),
     risers,
     ...(measured ? { riser_mm: atMicron(rise / risers) } : {}),
+    ...(nowhere ? { riser_omitted: "no-stop-above" as const } : {}),
     flights: treads.map((t) => ({ treads: t, risers: t + 1 })),
     landings,
   };
 }
 
 /** Every stair on the storey `ir`, in source order: `[]` when it has none. `underRoof` gives, by stair, what
- *  {@link StairStepFact.under_roof} reads. */
-export function stairStepFacts(ir: ResolvedPlan, underRoof?: ReadonlyMap<RStair, StairRoofReading>): StairStepFact[] {
+ *  {@link StairStepFact.under_roof} reads; `near` the storey's neighbouring stops, on a plan of several. */
+export function stairStepFacts(
+  ir: ResolvedPlan,
+  underRoof?: ReadonlyMap<RStair, StairRoofReading>,
+  near?: ReadonlyMap<string, ShaftNeighbours>,
+): StairStepFact[] {
   return verticalsOf(ir)
     .filter((v): v is RStair => v.kind === "stair")
-    .map((v) => ({ ...stairSteps(v, ir), ...underRoof?.get(v) }));
+    .map((v) => ({ ...stairSteps(v, ir, near?.get(v.id)), ...underRoof?.get(v) }));
 }
