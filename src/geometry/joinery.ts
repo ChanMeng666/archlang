@@ -961,8 +961,8 @@ export function joinWalls(
         const way = ways[i]!;
         if (way === 0) return;
         const e = way === 1 ? c.edge : reverseEdge(c.edge);
-        kept.push(e);
         const face = way === 1 ? c.plusFace : c.minusFace;
+        kept.push(e);
         if (face !== undefined) faceOfEdge.set(e, face);
       });
       return chainLoops(kept, key);
@@ -991,7 +991,7 @@ export function joinWalls(
     // single-material plan, which no longer chains the same edges twice. The arrays are
     // copied so the two results share none; the edges were always shared.
     const asOutline = classified.every(
-      (c) => (!c.plus || c.plus.group === group) && (!c.minus || c.minus.group === group),
+      (c) => !(c.plus && c.plus.group !== group) && !(c.minus && c.minus.group !== group),
     );
     if (asOutline) return { group, loops: outline.map((l) => l.slice()) };
     const chains = chain((owner) => owner?.group === group);
