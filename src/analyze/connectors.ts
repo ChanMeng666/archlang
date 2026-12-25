@@ -462,6 +462,41 @@ export function opensOntoNoFloor(
   return (a.holders.length === 0 && b.holders.includes(id)) || (b.holders.length === 0 && a.holders.includes(id));
 }
 
+/** A connector that stands between two rooms without joining them ({@link missedRooms}). */
+export interface MissedRooms {
+  /** The room on each face of its wall. */
+  rooms: [string, string];
+  /** The point on the wall's centreline across from it, where it would join the two; absent where no point of the
+   *  wall is near enough to both, as in a wall more than twice the tolerance thick drawn between its faces. */
+  centred?: Point;
+}
+
+/**
+ * The two rooms connector `c` stands between, on its straight host, while its own point comes within `tol` of one
+ * of them at most: a door written at the face of a thick wall, say. `null` for any other connector, one whose wall
+ * has no floor behind it ({@link opensOntoNoFloor}) included. `W_ROOM_UNREACHABLE` reads it (RM9.141).
+ */
+export function missedRooms(
+  c: Pick<AccessConnector, "at" | "host" | "_foot"> & { width?: number },
+  roomRects: Map<string, RoomBox>,
+  tol: number,
+): MissedRooms | null {
+  const { host } = c;
+  if (!host || host.arc || c._foot || !isOnHost(c)) return null;
+  const { n } = wallFaceProbes(host, c.at, 1);
+  const off = (c.at.x - host.a.x) * n.x + (c.at.y - host.a.y) * n.y;
+  const centred = { ...c, at: { x: c.at.x - n.x * off, y: c.at.y - n.y * off } };
+  const faces = connectorFaces(centred, roomRects)!;
+  const [a, b] = [roomOfFace(faces[0]), roomOfFace(faces[1])];
+  if (a === undefined || b === undefined || a === b) return null;
+  const joins = (x: typeof c): boolean => {
+    const { between } = connectorConnection(x, roomRects, tol);
+    return between.includes(a) && between.includes(b);
+  };
+  if (joins(c)) return null;
+  return { rooms: [a, b], ...(joins(centred) ? { centred: centred.at } : {}) };
+}
+
 /** Do the open segments p1–p2 and q1–q2 cross (a proper crossing, not a touch)? */
 function segmentsCross(p1: Point, p2: Point, q1: Point, q2: Point): boolean {
   const d1 = (q2.x - q1.x) * (p1.y - q1.y) - (q2.y - q1.y) * (p1.x - q1.x);

@@ -27,10 +27,12 @@ import {
   storeyWalkDigraph,
   wetRoomsOnlyViaBedroom,
 } from "../../analyze.js";
-import { opensOntoNoFloor } from "../../analyze/connectors.js";
+import { missedRooms, opensOntoNoFloor } from "../../analyze/connectors.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import type { LintContext, LintRule } from "../context.js";
 import { capFirst } from "../../naming.js";
+import { mm } from "../measure.js";
+import { wallRef } from "../../wall-ref.js";
 import { hasWayIn } from "./per-room.js";
 
 export const reachability: LintRule = {
@@ -79,6 +81,32 @@ export const reachability: LintRule = {
             `(onto a balcony, a deck or the ground), make that wall \`exterior\`; otherwise draw the room it opens into.`
           );
         });
+    // A door the room has already, whose point joins it to nothing across a thick wall (RM9.141): asking for one more
+    // door hides that. Read once, and only when a room is reported.
+    let missed: Map<string, string[]> | undefined;
+    const readMissed = (): Map<string, string[]> => {
+      const by = new Map<string, string[]>();
+      const names = new Map(rooms.map((r) => [r.id, nameOf(r)]));
+      const tol = `${mm(ctx.rules.tolMm)} mm`;
+      for (const c of connectors) {
+        const of = missedRooms(c, roomRects, ctx.rules.tolMm);
+        if (!of) continue;
+        const [a, b] = of.rooms.map((id) => names.get(id));
+        const host = c.host!;
+        const what = `Its ${c.kind} "${c.id}" stands in ${wallRef(ir.walls, host)} between ${a} and ${b} but does not join them: a ${c.kind} joins the rooms within ${tol} of its point, and that wall is ${mm(host.thickness)} mm thick.`;
+        // A placed part is written in its own frame, so the plan's coordinates would be wrong in it.
+        const at = of.centred && c._instance === undefined ? `: \`at (${mm(of.centred.x)},${mm(of.centred.y)})\`` : "";
+        const hint = of.centred
+          ? `${what} Move the ${c.kind} onto the wall's centreline${at}.`
+          : `${what} Draw both rooms to within ${tol} of the wall's centreline, and the ${c.kind} on it.`;
+        for (const id of of.rooms) by.set(id, [...(by.get(id) ?? []), hint]);
+      }
+      return by;
+    };
+    const missedHints = (id: string): readonly string[] => {
+      missed ??= readMissed();
+      return missed.get(id) ?? [];
+    };
     const isBedroomId = (id: string): boolean => {
       const r = rooms.find((x) => x.id === id);
       return r ? isBedroom(r) : false;
@@ -131,6 +159,7 @@ export const reachability: LintRule = {
             ...at(r),
             message: `${capFirst(nameOf(r, "room"))} can't be reached from the entrance.`,
             hints: [
+              ...missedHints(r.id),
               ...deadEndHints(r.id),
               "Add a door or cased `opening` linking it (directly or through a hall) to a space that reaches the entrance.",
             ],
