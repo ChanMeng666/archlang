@@ -24,8 +24,9 @@
  * the result, a broken hard `keep`, a changed `--keep` element or (without `--keep`) a room whose outline
  * is not the old one times `k` refuses the transform and writes nothing.
  *
- * Cost: one pass over the tokens, a union-find over one variable per number and name, and at most
- * {@link MAX_PRODUCT_PASSES} passes over the products. Counts only, never time.
+ * Cost: each token is read once per block it is nested in, with a union-find over one variable per
+ * number and name, and the sums and products are swept at most {@link MAX_PRODUCT_PASSES} times.
+ * Counts only, never time.
  */
 
 import type { ComponentDef, PlanNode, Statement } from "../ast.js";
@@ -33,7 +34,7 @@ import { statementBodies } from "../cursor.js";
 import { lex, type Token } from "../lexer.js";
 import { parse } from "../index.js";
 
-/** How often the products are swept for a degree that has become known. A chain deeper than this is refused. */
+/** How often the sums and products are swept for a degree that has become known. A plan that needs more is refused. */
 export const MAX_PRODUCT_PASSES = 64;
 /** The factors `--scale` accepts: plain decimals in this closed range, 1 excluded. */
 export const SCALE_RANGE = [0.01, 100] as const;
@@ -386,10 +387,11 @@ class Degrees {
   private readonly parent: number[] = [];
   private readonly value: Array<number | undefined> = [];
   private readonly why: Array<string | undefined> = [];
-  /** `n = a + b`, for products (and quotients, turned round). */
-  readonly sums: Array<{ n: number; a: number; b: number; line: number }> = [];
-  /** `n = a ± b`: the terms have the sum's degree, except that a term known to stay may sit in any sum. */
-  readonly adds: Array<{ n: number; a: number; b: number; line: number }> = [];
+  /**
+   * What ties three degrees, in the order written: `add` (`r = a ± b`: the terms have the sum's degree,
+   * except that a term known to stay may sit in any sum), `mul` (`r = a + b`) and `div` (`r = a - b`).
+   */
+  readonly ties: Tie[] = [];
   /** The variables that are one bare number. */
   readonly bare = new Set<number>();
 
@@ -450,83 +452,99 @@ class Degrees {
     );
   }
 
-  private sweepSum(s: { n: number; a: number; b: number; line: number }): boolean {
-    const [n, a, b] = [this.get(s.n), this.get(s.a), this.get(s.b)];
-    if (a !== undefined && b !== undefined) return this.set(s.n, a + b, "a product", s.line);
-    if (n !== undefined && a !== undefined) return this.set(s.b, n - a, "a factor", s.line);
-    if (n !== undefined && b !== undefined) return this.set(s.a, n - b, "a factor", s.line);
+  /** What one tie's known degrees give its unknown ones. */
+  private carry(t: Tie): boolean {
+    const [r, a, b] = [this.get(t.r), this.get(t.a), this.get(t.b)];
+    if (t.k === "add") {
+      let moved = false;
+      // A term that scales gives the sum its degree; one that stays says nothing of it.
+      if (a !== undefined && a !== 0) moved = this.set(t.r, a, "a sum", t.line) || moved;
+      if (b !== undefined && b !== 0) moved = this.set(t.r, b, "a sum", t.line) || moved;
+      if (a === 0 && b === 0) moved = this.set(t.r, 0, "a sum", t.line) || moved;
+      // Beside a term that stays, the other term carries the sum's degree alone; in a sum that stays, both do.
+      if (r !== undefined && (r === 0 || b === 0) && a === undefined)
+        moved = this.set(t.a, r, "a term of a sum", t.line) || moved;
+      if (r !== undefined && (r === 0 || a === 0) && b === undefined)
+        moved = this.set(t.b, r, "a term of a sum", t.line) || moved;
+      return moved;
+    }
+    const sign = t.k === "mul" ? 1 : -1;
+    if (a !== undefined && b !== undefined) return this.set(t.r, a + sign * b, "a product", t.line);
+    if (r !== undefined && a !== undefined) return this.set(t.b, sign * (r - a), "a factor", t.line);
+    if (r !== undefined && b !== undefined) return this.set(t.a, r - sign * b, "a factor", t.line);
+    // Times or over a pure number, a quantity keeps its degree.
+    if (b === 0 && this.find(t.r) !== this.find(t.a)) return this.union(t.r, t.a, t.line) >= 0;
+    if (a === 0 && t.k === "mul" && this.find(t.r) !== this.find(t.b)) return this.union(t.r, t.b, t.line) >= 0;
     return false;
   }
 
-  private sweepAdd(s: { n: number; a: number; b: number; line: number }): boolean {
-    const [n, a, b] = [this.get(s.n), this.get(s.a), this.get(s.b)];
-    let moved = false;
-    for (const [term, other, otherVar] of [
-      [a, b, s.b],
-      [b, a, s.a],
-    ] as const) {
-      if (term === undefined) continue;
-      // A term that scales gives the sum its degree; one that stays says nothing of it.
-      if (term !== 0) moved = this.set(s.n, term, "a sum", s.line) || moved;
-      else if (other === 0) moved = this.set(s.n, 0, "a sum", s.line) || moved;
-      // Beside a term that stays, the other term carries the sum's degree alone.
-      else if (n !== undefined && n !== 0 && other === undefined)
-        moved = this.set(otherVar, n, "a term of a sum", s.line) || moved;
+  /**
+   * What is assumed of a tie that {@link carry} leaves open with one degree known: a term of a sum has
+   * the sum's degree, a bare number beside a name in a product is a factor, and so is a bare divisor.
+   */
+  private assume(t: Tie): boolean {
+    const [r, a, b] = [this.get(t.r), this.get(t.a), this.get(t.b)];
+    if (t.k === "add") {
+      if (r === undefined) return false;
+      let moved = false;
+      if (a === undefined) moved = this.set(t.a, r, "a term of a sum", t.line);
+      if (b === undefined) moved = this.set(t.b, r, "a term of a sum", t.line) || moved;
+      return moved;
     }
-    if (n === 0) {
-      if (a === undefined) moved = this.set(s.a, 0, "a term of a sum", s.line) || moved;
-      if (b === undefined) moved = this.set(s.b, 0, "a term of a sum", s.line) || moved;
-    }
-    return moved;
+    const known = [r, a, b].filter((d) => d !== undefined).length;
+    // Times or over a pure number is carried, not assumed.
+    if (known !== 1 || b === 0 || (a === 0 && t.k === "mul")) return false;
+    const [bareA, bareB] = [this.bare.has(t.a), this.bare.has(t.b)];
+    if (r === undefined) return bareB && a !== undefined ? this.set(t.b, 0, "a bare factor", t.line) : false;
+    if (bareB && (t.k === "div" || !bareA)) return this.set(t.b, 0, "a bare factor", t.line);
+    if (bareA && !bareB && t.k === "mul") return this.set(t.a, 0, "a bare factor", t.line);
+    throw new Refuse(
+      "ambiguous-product",
+      bareA
+        ? `line ${t.line} multiplies or divides bare numbers where the result is a length: nothing says which one scales; write the result as one number`
+        : `line ${t.line} multiplies or divides two names where the result is a length and nothing else says which of them is the length`,
+      t.line,
+    );
   }
 
-  private sweep(): boolean {
+  /** One pass over the ties, in the order written and back. */
+  private pass(step: (t: Tie) => boolean): boolean {
     let moved = false;
-    const all = [...this.adds.map((s) => ({ s, add: true })), ...this.sums.map((s) => ({ s, add: false }))];
-    all.sort((x, y) => x.s.n - y.s.n);
-    for (const order of [all, [...all].reverse()])
-      for (const { s, add } of order) moved = (add ? this.sweepAdd(s) : this.sweepSum(s)) || moved;
+    for (let i = 0; i < this.ties.length; i++) moved = step(this.ties[i]!) || moved;
+    for (let i = this.ties.length - 1; i >= 0; i--) moved = step(this.ties[i]!) || moved;
     return moved;
   }
 
   /**
-   * Carry known degrees across the sums and products until nothing moves; then settle what is left open,
-   * one rule at a time: a term of a sum has the sum's degree, and a bare number times a name is a factor.
+   * Carry known degrees across the sums and products until nothing moves, then assume what is left open
+   * and carry again. Each pass reads every tie twice; more than {@link MAX_PRODUCT_PASSES} passes is refused.
    */
   solve(): void {
     for (let passes = 0; ; passes++) {
       if (passes > MAX_PRODUCT_PASSES)
         throw new Refuse(
           "unsupported",
-          `the expressions in this plan chain deeper than ${MAX_PRODUCT_PASSES} names: scale it in parts`,
+          `the expressions in this plan chain deeper than ${MAX_PRODUCT_PASSES} passes can follow: scale it in parts`,
         );
-      if (this.sweep()) continue;
-      let moved = false;
-      for (const s of this.sums) {
-        if (this.get(s.n) === undefined || this.get(s.a) !== undefined || this.get(s.b) !== undefined) continue;
-        const [bareA, bareB] = [this.bare.has(s.a), this.bare.has(s.b)];
-        if (bareA === bareB)
-          throw new Refuse(
-            "ambiguous-product",
-            bareA
-              ? `line ${s.line} multiplies or divides two bare numbers where the result is a length: nothing says which one scales; write the result as one number`
-              : `line ${s.line} multiplies or divides two names where the result is a length and nothing else says which of them is the length`,
-            s.line,
-          );
-        this.set(bareA ? s.a : s.b, 0, "a bare factor", s.line);
-        moved = true;
-        break;
-      }
-      if (moved) continue;
-      for (const s of this.adds) {
-        const n = this.get(s.n);
-        if (n === undefined) continue;
-        for (const term of [s.a, s.b])
-          if (this.get(term) === undefined) moved = this.set(term, n, "a term of a sum", s.line) || moved;
-      }
-      if (!moved) return;
+      if (this.pass((t) => this.carry(t))) continue;
+      // A tie that an assumption just settled is carried at once, so a chain settles in one pass.
+      const settle = (t: Tie): boolean => {
+        if (this.carry(t)) return true;
+        if (!this.assume(t)) return false;
+        this.carry(t);
+        return true;
+      };
+      if (!this.pass(settle)) return;
     }
   }
+}
+
+interface Tie {
+  k: "add" | "mul" | "div";
+  r: number;
+  a: number;
+  b: number;
+  line: number;
 }
 
 // ── the reader ────────────────────────────────────────────────────────────────────────────────
@@ -724,7 +742,7 @@ class Reader {
       const line = this.line();
       this.i++;
       const n = this.degrees.fresh();
-      this.degrees.adds.push({ n, a: left, b: this.product(noModulo), line });
+      this.degrees.ties.push({ k: "add", r: n, a: left, b: this.product(noModulo), line });
       left = n;
     }
   }
@@ -740,8 +758,7 @@ class Reader {
       if (t === "percent") left = this.degrees.union(left, right, line);
       else {
         const n = this.degrees.fresh();
-        // a * b: n = a + b. a / b: a = n + b.
-        this.degrees.sums.push(t === "star" ? { n, a: left, b: right, line } : { n: left, a: n, b: right, line });
+        this.degrees.ties.push({ k: t === "star" ? "mul" : "div", r: n, a: left, b: right, line });
         left = n;
       }
     }
@@ -850,11 +867,8 @@ class Reader {
       return v;
     }
     if (name === "len" || name === "str") return this.fixed(0, `\`${name}()\``);
-    if (name === "sqrt") {
-      const n = this.degrees.fresh();
-      if (args[0] !== undefined) this.degrees.sums.push({ n: args[0], a: n, b: n, line });
-      return n;
-    }
+    // A root halves a degree: nothing is asked of it or through it.
+    if (name === "sqrt") return this.degrees.fresh();
     this.bind(this.functions.get(name) ?? [], args, line);
     return this.nameVar(`${name}()`);
   }
@@ -1121,14 +1135,14 @@ class Reader {
         setting = { kind: tok.value === "scale" || tok.value === "height" ? "grid" : tok.value };
       this.owners[t] = setting;
     }
+    const last = new Map<Owner, number>();
+    for (let t = 0; t < n; t++) last.set(this.owners[t]!, t);
     const done = new Set<Owner>();
     for (let t = 0; t < n; t++) {
       const owner = this.owners[t]!;
       if (done.has(owner) || this.tokens[t]!.type === "eof") continue;
       done.add(owner);
-      let last = t;
-      for (let u = t; u < n; u++) if (this.owners[u] === owner) last = u;
-      this.readOwned(owner, t, last + 1);
+      this.readOwned(owner, t, last.get(owner)! + 1);
     }
   }
 }

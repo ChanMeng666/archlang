@@ -279,6 +279,17 @@ describe("arch transform --scale: names and expressions", () => {
     );
   });
 
+  it("follows a long chain of names from the one place that says it is a length", { timeout: 30_000 }, () => {
+    // Only the last name is read as a length; every one before it is a length through it.
+    const lets = Array.from({ length: 2000 }, (_, i) => `  let A${i + 1} = A${i} * 2 / 2 + 10`).join("\n");
+    const r = scaleSource(plan(`  let A0 = 1000\n${lets}\n  room at (0, 0) size A2000 x 3000`), "0.5");
+    if (!r.ok) throw new Error(r.error);
+    expect(r.lets.scaled).toHaveLength(2001);
+    // A0, each `+ 10`, and the room's depth: the factors `* 2 / 2` stay.
+    expect(r.numbers).toMatchObject({ scaled: 2002, fixed: 4002 });
+    expect(r.source).toContain("let A0 = 500\n  let A1 = A0 * 2 / 2 + 5\n");
+  });
+
   it("refuses what it cannot decide, with the line", () => {
     // One name as a room's width and as a door's width.
     const mixed = scaleSource(
