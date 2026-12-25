@@ -23,6 +23,8 @@
 import {
   type Agreement,
   type ConditionReport,
+  type Core,
+  coreTools,
   explain,
   type Measure,
   readReceipt,
@@ -91,6 +93,7 @@ export interface Selection {
   request: string;
   sourceHash: string;
   imports: Record<string, string>;
+  /** Who chose this plan. Not who chose the plan before it, which the request carries. */
   by: ChosenBy;
   /** Every plan that was left, and why. */
   abandoned: { sourceHash: string; why: string }[];
@@ -98,20 +101,27 @@ export interface Selection {
 
 const own = (o: object, key: string): boolean => Object.hasOwn(o, key);
 const digestOf = (value: unknown): Promise<string> => sha256Hex(JSON.stringify(value));
+/** A record made of pairs, so that a key such as `__proto__` is a key like any other. */
+const record = (pairs: [string, string][]): Record<string, string> => Object.fromEntries(pairs);
 async function digests(files: Readonly<Record<string, string>> = {}): Promise<Record<string, string>> {
-  const out: Record<string, string> = {};
-  for (const path of Object.keys(files).sort()) out[path] = await sha256Hex(files[path] ?? "");
-  return out;
+  const pairs: [string, string][] = [];
+  for (const path of Object.keys(files).sort()) pairs.push([path, await sha256Hex(files[path] ?? "")]);
+  return record(pairs);
 }
+/** Words out of a list, a plan or a tool, on one line and of a bounded length: they cannot pass for a line of ours. */
+const line = (x: unknown): string => {
+  const s = String(x ?? "").replace(/\s+/g, " ");
+  return s.length > 300 ? `${s.slice(0, 299)}…` : s;
+};
 /** The keys under which two records differ, in order. */
 const unlike = (a: Record<string, string>, b: Record<string, string>): string[] =>
   [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !own(a, k) || !own(b, k) || a[k] !== b[k]).sort();
 
 export async function seal(c: Commission): Promise<Seal> {
-  const entries: Record<string, string> = {};
-  for (const e of c.entries) entries[e.id] = await digestOf(e);
+  const entries: [string, string][] = [];
+  for (const e of c.entries) entries.push([e.id, await digestOf(e)]);
   return {
-    entries,
+    entries: record(entries),
     tradeoffs: await digestOf(c.tradeoffs),
     open: await digestOf(c.open),
     parent: await sha256Hex(c.parent.source),
@@ -121,9 +131,13 @@ export async function seal(c: Commission): Promise<Seal> {
   };
 }
 
-/** Record a choice: the plan chosen for `request`, and each plan left with the reason it was left. */
+/**
+ * Record a choice: who chose, the plan chosen for `request`, and each plan left with the reason it was
+ * left. `by` is said here and nowhere else: the request's own `by` is who chose the plan it started from.
+ */
 export async function select(
-  request: Pick<EditRequest, "id" | "by">,
+  request: Pick<EditRequest, "id">,
+  by: ChosenBy,
   chosen: PlanFiles,
   abandoned: readonly { plan: PlanFiles; why: string }[] = [],
 ): Promise<Selection> {
@@ -131,7 +145,7 @@ export async function select(
     request: request.id,
     sourceHash: await sha256Hex(chosen.source),
     imports: await digests(chosen.imports),
-    by: request.by,
+    by,
     abandoned: await Promise.all(
       abandoned.map(async ({ plan, why }) => ({ sourceHash: await sha256Hex(plan.source), why })),
     ),
@@ -157,8 +171,8 @@ export interface EntryReport {
   spareMm?: number;
   /** Against the minimum of the entry as it was first given. */
   againstOriginalMm?: number;
-  /** The accepted trade-off: the figure before it, the figure since, and who confirmed it where. */
-  accepted?: { wasMm: number; to: Tradeoff["to"]; words: string; confirmedIn: string };
+  /** The accepted trade-off: the figure before it where the entry gave one, what holds since, and who confirmed it where. */
+  accepted?: { wasMm?: number; to: Tradeoff["to"]; words: string; confirmedIn: string };
   /** Later words that do not count: an agent's, or a person's with no record of where. */
   notAccepted: { by: Tradeoff["by"]; words: string; why: string }[];
   why?: string;
@@ -179,6 +193,16 @@ export interface Rechecked {
   receipt: "none" | "confirmed" | { stale: string[] };
   /** Where the reader's tool or rules are not those the choice was checked with. */
   pins: string[];
+  /**
+   * Whether the files the reader's tool read are the ones declared, file by file: `as-declared`,
+   * `not-reported` (the tool does not say what it read), or each path that is not. A plan without imports
+   * has nothing to report.
+   */
+  inputs: "as-declared" | "not-reported" | { differ: string[] };
+  /** Who chose the plan, as the choice recorded it. */
+  chosenBy?: ChosenBy;
+  /** The questions of the list nobody has answered. Nothing here closes one. */
+  open: string[];
   abandoned: Selection["abandoned"];
   /** The receipt this reader made. */
   fresh?: Receipt;
@@ -197,10 +221,75 @@ export interface Asked {
   presented: PlanFiles & { message?: string; revision?: number };
   /** A receipt somebody made earlier, as `writeReceipt` wrote it. */
   receipt?: string;
-  tools: Tools;
+  /** The reader's own tools, opened on the two plans as they were declared. */
+  open: Reader;
   /** The label of the rules this reader's tool checks with. */
   rules: string;
 }
+
+/** What a reader's tool read of each plan, by path, once it has been used. */
+export interface Reads {
+  parent: Readonly<Record<string, string>>;
+  presented: Readonly<Record<string, string>>;
+}
+/**
+ * The reader's tools for two plans. `read` says which files they really took and with what text, so that
+ * each can be set against what was declared; a tool that cannot say leaves it out, and a plan with
+ * imports is then not measured.
+ */
+export type Reader = (plans: { parent: PlanFiles; presented: PlanFiles }) => { tools: Tools; read?: () => Reads };
+
+/** A place the compiler reads imports from: a path in, the file's text or `null` out. */
+interface Files {
+  read(path: string): string | null;
+}
+/** The compiler's functions a reader needs, each taking the place to read imports from. */
+export interface WorldCore {
+  compile(source: string, opts: { world: Files }): ReturnType<Core["compile"]>;
+  lint(source: string, opts: { world: Files }): ReturnType<Core["lint"]>;
+  describe(source: string, opts: { world: Files }): unknown;
+  impact(before: string, after: string, opts: { beforeWorld: Files; world: Files }): unknown;
+  validateIntent(source: string, intent: never, opts: { world: Files }): unknown;
+  intentFromJson?(value: unknown): { errors: readonly string[] };
+}
+
+/**
+ * A reader that runs the compiler itself, over the files each plan declares and no others, and keeps
+ * what it read. The compiler takes a plan by its text, so the two plans must differ in their own file.
+ */
+export function coreReader(core: WorldCore, version: string): Reader {
+  return ({ parent, presented }) => {
+    const side = (plan: PlanFiles) => {
+      const read: [string, string][] = [];
+      const files = plan.imports ?? {};
+      const world = {
+        read(path: string): string | null {
+          const key = own(files, path) ? path : path.replace(/^\.\//, "");
+          const text = own(files, key) ? (files[key] ?? null) : null;
+          if (text !== null) read.push([key, text]);
+          return text;
+        },
+      };
+      return { source: plan.source, world, read };
+    };
+    const [a, b] = [side(parent), side(presented)];
+    const of = (source: string) => (source === b.source ? b : a).world;
+    const { intentFromJson } = core;
+    const bound: Core = {
+      compile: (s) => core.compile(s, { world: of(s) }),
+      lint: (s) => core.lint(s, { world: of(s) }),
+      describe: (s) => core.describe(s, { world: of(s) }),
+      impact: (before, after) => core.impact(before, after, { beforeWorld: of(before), world: of(after) }),
+      validateIntent: (s, intent) => core.validateIntent(s, intent, { world: of(s) }),
+      ...(intentFromJson ? { intentFromJson: (value: unknown) => intentFromJson(value) } : {}),
+    };
+    return { tools: coreTools(bound, version), read: () => ({ parent: record(a.read), presented: record(b.read) }) };
+  };
+}
+
+const IMPORTS = /(^|\n)[ \t]*import[ \t]+"/;
+const hasImports = (plan: PlanFiles): boolean =>
+  Object.keys(plan.imports ?? {}).length > 0 || IMPORTS.test(plan.source);
 
 /** The tools, with a note of whether the check ran at all. */
 function watched(tools: Tools): { tools: Tools; ran: () => boolean } {
@@ -256,8 +345,15 @@ function entryReport(
     source: e.source,
     reason: e.reason,
     ...(e.measure ? { basis: e.measure.basis } : {}),
-    ...(last && isMin(first)
-      ? { accepted: { wasMm: first, to: last.to, words: last.words, confirmedIn: last.confirmedIn ?? "" } }
+    ...(last
+      ? {
+          accepted: {
+            ...(isMin(first) ? { wasMm: first } : {}),
+            to: last.to,
+            words: last.words,
+            confirmedIn: last.confirmedIn ?? "",
+          },
+        }
       : {}),
     notAccepted: mine
       .filter((t) => t !== last && !(t.by === "person" && t.confirmedIn))
@@ -305,10 +401,10 @@ function staleParts(old: Receipt | undefined, fresh: Receipt, request: EditReque
 
 /**
  * Go over the plan handed in. One `explain` (a fixed number of tool calls) and one SHA-256 per entry and
- * per file; nothing here loops over the plan.
+ * per file declared or read; nothing here loops over the plan.
  */
 export async function recheck(asked: Asked): Promise<Rechecked> {
-  const { commission: c, seal: sealed, request, selection, presented, tools, rules } = asked;
+  const { commission: c, seal: sealed, request, selection, presented, rules } = asked;
   const now = await seal(c);
   const rewritten = [
     ...unlike(sealed.entries, now.entries).map((id) => `entry ${id}`),
@@ -328,69 +424,97 @@ export async function recheck(asked: Asked): Promise<Rechecked> {
         ...unlike(selection.imports, here.imports).map((path) => `import ${path}`),
       ]
     : [];
-  const pins = [...(sealed.tool === tools.name ? [] : ["tool"]), ...(sealed.rules === rules ? [] : ["rules"])];
-  const found: Omit<Rechecked, "next" | "reasons" | "goal" | "goalMet" | "receipt" | "fresh"> = {
-    kind: "archlang-recheck",
-    v: 1,
-    original: rewritten.length ? { rewritten } : "intact",
-    selection: !selection ? "missing" : differs.length ? { differs } : "matches",
+  const opened = asked.open({ parent: c.parent, presented });
+  const pins = [...(sealed.tool === opened.tools.name ? [] : ["tool"]), ...(sealed.rules === rules ? [] : ["rules"])];
+  const imported = hasImports(c.parent) || hasImports(presented);
+  const found = {
+    kind: "archlang-recheck" as const,
+    v: 1 as const,
+    original: rewritten.length ? { rewritten } : ("intact" as const),
+    selection: !selection ? ("missing" as const) : differs.length ? { differs } : ("matches" as const),
     pins,
     abandoned: selection?.abandoned.map((a) => ({ ...a })) ?? [],
+    ...(selection ? { chosenBy: selection.by } : {}),
+    open: [...c.open],
     presented: here,
   };
   const reasons: string[] = [];
-  const stop = (goal: EntryReport[] | null, more: Partial<Rechecked> = {}): Rechecked => ({
-    ...found,
-    goal,
-    goalMet: goal?.every((g) => g.status === "met" || g.status === "withdrawn") ?? null,
-    receipt: asked.receipt === undefined ? "none" : { stale: ["not compared"] },
-    ...more,
-    next: "stop",
-    reasons,
-  });
+  const met = (goal: EntryReport[]) => goal.every((g) => g.status === "met" || g.status === "withdrawn");
+  /** Every entry without a figure, for a plan this reader did not measure. */
+  const unread = (why: string): EntryReport[] =>
+    c.entries.map((e) => ({ ...entryReport(e, undefined, c.tradeoffs, false), why }));
+  const unsettled = asked.receipt === undefined ? ("none" as const) : { stale: ["not compared"] };
   // A list that is not the sealed one is nobody's original: nothing is measured against it.
   if (rewritten.length) {
     reasons.push(`the original list is not the one that was sealed: ${rewritten.join(", ")}`);
-    return stop(null);
+    return { ...found, inputs: "not-reported", goal: null, goalMet: null, receipt: unsettled, next: "stop", reasons };
   }
+  if (differs.length) reasons.push(`this is not the plan that was chosen: ${differs.join(", ")}`);
   // The tools take a plan by its text. Two plans of one text and different imports cannot be told apart by them.
-  const sameText = presented.source === c.parent.source && unlike(now.imports, here.imports).length > 0;
-  let goal: EntryReport[] | null = null;
-  let fresh: Receipt | undefined;
-  if (sameText) {
-    goal = c.entries.map((e) => ({
-      ...entryReport(e, undefined, c.tradeoffs, false),
-      why: "the plan's own file is the parent's and only its imports differ, which this reader's tools cannot tell apart",
-    }));
-  } else {
-    const watch = watched(tools);
-    fresh = await explain({
-      request,
-      candidate: {
-        source: presented.source,
-        ...(presented.message === undefined ? {} : { message: presented.message }),
-        ...(presented.revision === undefined ? {} : { revision: presented.revision }),
-      },
-      agreement: agreementOf(c),
-      tools: watch.tools,
-    });
-    const reports = new Map(fresh.conditions.map((r) => [r.id, r]));
-    goal = c.entries.map((e) => entryReport(e, reports.get(e.id), c.tradeoffs, watch.ran()));
+  if (presented.source === c.parent.source && unlike(now.imports, here.imports).length > 0) {
+    const why =
+      "the plan's own file is the parent's and only its imports differ, which this reader's tools cannot tell apart";
+    reasons.push(`not measured: ${why}`);
+    const inputs = "not-reported" as const;
+    return { ...found, inputs, goal: unread(why), goalMet: false, receipt: unsettled, next: "stop", reasons };
   }
-  const goalMet = goal.every((g) => g.status === "met" || g.status === "withdrawn");
+  // A plan with imports is measured only by a tool that says which files it read.
+  if (imported && !opened.read) {
+    const why = "the plan imports files, and this reader's tool does not say which files it read";
+    reasons.push(`not measured: ${why}`);
+    const next = differs.length ? "stop" : "ask";
+    return { ...found, inputs: "not-reported", goal: unread(why), goalMet: false, receipt: unsettled, next, reasons };
+  }
+  const watch = watched(opened.tools);
+  const fresh = await explain({
+    request,
+    candidate: {
+      source: presented.source,
+      ...(presented.message === undefined ? {} : { message: presented.message }),
+      ...(presented.revision === undefined ? {} : { revision: presented.revision }),
+    },
+    agreement: agreementOf(c),
+    tools: watch.tools,
+  });
+  // What the tool read, file by file, against what each plan declared.
+  const read = opened.read?.();
+  const strange = read
+    ? [
+        ...unlike(await digests(read.parent), now.imports)
+          .filter((path) => own(read.parent, path))
+          .map((path) => `parent import ${path}`),
+        ...unlike(await digests(read.presented), here.imports)
+          .filter((path) => own(read.presented, path))
+          .map((path) => `import ${path}`),
+      ]
+    : [];
+  if (strange.length) {
+    const why = `the reader's tool read files that are not the declared ones: ${strange.join(", ")}`;
+    reasons.push(`not measured: ${why}`);
+    const [inputs, next] = [{ differ: strange }, differs.length ? ("stop" as const) : ("ask" as const)];
+    return { ...found, inputs, goal: unread(why), goalMet: false, receipt: unsettled, next, reasons };
+  }
+  const inputs = read ? ("as-declared" as const) : ("not-reported" as const);
+  const reports = new Map(fresh.conditions.map((r) => [r.id, r]));
+  const goal = c.entries.map((e) => entryReport(e, reports.get(e.id), c.tradeoffs, watch.ran()));
+  const goalMet = met(goal);
   const stale =
     asked.receipt === undefined
       ? undefined
-      : fresh
-        ? [...new Set([...staleParts(await readReceipt(asked.receipt), fresh, request), ...pins])]
-        : ["not compared"];
+      : [
+          ...new Set([
+            ...staleParts(await readReceipt(asked.receipt), fresh, request),
+            ...pins,
+            // A receipt names the plan's own file and none it imports: it cannot say what was compiled.
+            ...(imported ? ["imports"] : []),
+          ]),
+        ];
   const receipt: Rechecked["receipt"] = stale === undefined ? "none" : stale.length ? { stale } : "confirmed";
-  const out = { ...found, goal, goalMet, receipt, ...(fresh ? { fresh } : {}) };
+  const out = { ...found, inputs, goal, goalMet, receipt, fresh };
 
-  if (differs.length) reasons.push(`this is not the plan that was chosen: ${differs.join(", ")}`);
   if (stale?.length) reasons.push(`the receipt handed in does not hold for this plan: ${stale.join(", ")}`);
-  if (differs.length || sameText || fresh?.next === "reject") {
-    if (fresh?.next === "reject") reasons.push(...fresh.reasons);
+  if (differs.length || fresh.next === "reject") {
+    if (fresh.next === "reject") reasons.push(...fresh.reasons);
     return { ...out, next: "stop", reasons };
   }
   const unexplained = found.abandoned.filter((a) => !a.why.trim()).map((a) => a.sourceHash);
@@ -399,8 +523,8 @@ export async function recheck(asked: Asked): Promise<Rechecked> {
   if (pins.length) reasons.push(`checked again with what the choice was not checked with: ${pins.join(", ")}`);
   if (!goalMet)
     reasons.push(...goal.filter((g) => !["met", "withdrawn"].includes(g.status)).map((g) => `${g.id} is ${g.status}`));
-  if (fresh && fresh.next !== "continue") reasons.push(...fresh.reasons);
-  const ask = !selection || unexplained.length > 0 || !goalMet || fresh?.next !== "continue";
+  if (fresh.next !== "continue") reasons.push(...fresh.reasons);
+  const ask = !selection || unexplained.length > 0 || pins.length > 0 || !goalMet || fresh.next !== "continue";
   return { ...out, next: ask ? "ask" : "continue", reasons };
 }
 
@@ -412,35 +536,43 @@ const HEAD: Record<Rechecked["next"], string> = {
 };
 
 function entryLine(g: EntryReport): string {
-  const parts = [`${g.id} “${g.name}” (${g.source}; for ${g.reason}): ${g.status}`];
-  if (g.basis) parts.push(`measured as ${g.basis}`);
+  const parts = [`${line(g.id)} “${line(g.name)}” (${line(g.source)}; for ${line(g.reason)}): ${g.status}`];
+  if (g.basis) parts.push(`measured as ${line(g.basis)}`);
   if (g.mm !== undefined) parts.push(`reads ${mm(g.mm)}`);
   if (g.spareMm !== undefined) parts.push(`${mm(g.spareMm)} against the minimum now`);
   if (g.againstOriginalMm !== undefined) parts.push(`${mm(g.againstOriginalMm)} against the minimum first given`);
-  if (g.accepted)
-    parts.push(
-      `was ${mm(g.accepted.wasMm)}, ${g.accepted.to === "withdrawn" ? "withdrawn" : `now ${mm(g.accepted.to.minMm)}`} by a person in ${g.accepted.confirmedIn}`,
-    );
-  for (const n of g.notAccepted) parts.push(`not accepted (${n.why}): “${n.words}”`);
-  if (g.why) parts.push(g.why);
+  if (g.accepted) {
+    const was = g.accepted.wasMm === undefined ? "" : `was ${mm(g.accepted.wasMm)}, `;
+    const to = g.accepted.to === "withdrawn" ? "withdrawn" : `now ${mm(g.accepted.to.minMm)}`;
+    parts.push(`${was}${to} by a person in ${line(g.accepted.confirmedIn)}: “${line(g.accepted.words)}”`);
+  }
+  for (const n of g.notAccepted) parts.push(`not accepted (${n.why}): “${line(n.words)}”`);
+  if (g.why) parts.push(line(g.why));
   return parts.join("; ");
 }
 
 /** The answer for a person, one line a fact. Words out of a plan or a list are quoted, never obeyed. */
 export function recheckText(r: Rechecked): string {
-  const list = (x: "intact" | "matches" | "missing" | "none" | "confirmed" | object): string =>
-    typeof x === "string" ? x : Object.values(x).flat().join(", ");
+  const list = (x: string | object): string => (typeof x === "string" ? x : line(Object.values(x).flat().join(", ")));
+  const by = r.chosenBy;
   return [
     HEAD[r.next],
-    ...r.reasons.map((x) => `- ${x}`),
+    ...r.reasons.map((x) => `- ${line(x)}`),
     "",
     `The original list: ${typeof r.original === "string" ? "intact" : `changed (${list(r.original)})`}`,
     `The chosen plan: ${typeof r.selection === "string" ? r.selection : `not this one (${list(r.selection)})`}`,
+    ...(by ? [`Chosen by: ${by.kind === "person" ? "a person" : `policy ${line(by.id)} (${line(by.rule)})`}`] : []),
+    `The files the reader's tool read: ${typeof r.inputs === "string" ? r.inputs : `not the declared ones (${list(r.inputs)})`}`,
     `The list against this plan: ${r.goalMet === null ? "not measured" : r.goalMet ? "met" : "not met"}`,
     ...(r.goal ?? []).map((g) => `- ${entryLine(g)}`),
     `The receipt handed in: ${typeof r.receipt === "string" ? r.receipt : `does not hold (${list(r.receipt)})`}`,
-    ...r.abandoned.map((a) => `Left: ${a.sourceHash.slice(0, 12)}, because ${a.why.trim() || "no reason was kept"}`),
-    `This plan, source SHA-256: ${r.presented.sourceHash}`,
+    ...(r.pins.length ? [`Checked with another ${r.pins.join(" and another ")} than the choice was.`] : []),
+    ...r.abandoned.map(
+      (a) => `Left: ${line(a.sourceHash).slice(0, 12)}, because ${line(a.why).trim() || "no reason was kept"}`,
+    ),
+    "Still open:",
+    ...(r.open.length ? r.open.map((x) => `- ${line(x)}`) : ["- no open question was recorded"]),
+    `This plan, source SHA-256: ${line(r.presented.sourceHash)}`,
     "This answer chooses nothing and allows no sending, sharing or overwriting.",
   ].join("\n");
 }
@@ -449,9 +581,9 @@ export function recheckText(r: Rechecked): string {
 export function compareRows(all: readonly { name: string; result: Rechecked }[]): string[] {
   return all.map(({ name, result: r }) => {
     const goal = (r.goal ?? [])
-      .map((g) => `${g.id} ${g.status}${g.spareMm === undefined ? "" : ` ${g.spareMm}`}`)
+      .map((g) => `${line(g.id)} ${g.status}${g.spareMm === undefined ? "" : ` ${g.spareMm}`}`)
       .join(", ");
     const added = r.fresh && !("why" in r.fresh.comparison) ? r.fresh.comparison.added.map((f) => f.code) : [];
-    return `${name} | ${goal || "not measured"} | new: ${added.join(", ") || "none"} | chosen: ${typeof r.selection === "string" ? r.selection : "no"} | ${r.next}`;
+    return `${line(name)} | ${goal || "not measured"} | new: ${added.join(", ") || "none"} | chosen: ${typeof r.selection === "string" ? r.selection : "no"} | ${r.next}`;
   });
 }

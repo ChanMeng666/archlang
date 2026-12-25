@@ -209,26 +209,39 @@ given three things by three routes, and takes none of them from the plan:
   it is for; the trade-offs since; the open questions; the plan the edit started from, with its
   imports; and the tool and rules the choice was checked with. `seal()` makes a SHA-256 of each
   part. Whoever gives the list out keeps the seal and sends it apart.
-- **The choice** (`Selection`, from `select()`): the hash of the chosen plan and of each file it
-  imports, the request it answers, and every plan that was left with the reason.
+- **The choice** (`Selection`, from `select(request, by, chosen, abandoned)`): the hash of the chosen
+  plan and of each file it imports, the request it answers, who chose it (`by`, said by the caller:
+  the request's own `by` is who chose the plan before), and every plan that was left with the reason.
 - **The plan handed in**, and optionally a receipt somebody made earlier.
+- **The reader's own tools** (`open`): a function that is given the two plans with their imports and
+  returns the tools, and `read()`, which says which files they took and with what text.
+  `coreReader(core, version)` makes one from the compiler.
 
-`recheck()` runs `explain()` of `agreement.ts` once, with its own tool, and answers four things apart:
+`recheck()` runs `explain()` of `agreement.ts` once, with its own tool, and answers these apart:
 
 | Answer | Values |
 |---|---|
 | `original` | `intact`, or each part that is not the sealed one (`entry <id>`, `trade-offs`, `open questions`, `parent`, `parent import <path>`, `rules`, `tool`). Then nothing is measured |
 | `selection` | `matches`, `missing` (nobody recorded a choice: it asks, and never takes the last plan), or each part that differs (`source`, `import <path>`, `request`) |
 | `goal` | each entry against the plan handed in: its basis, and `met`, `unmet`, `missing` (the entry gives nothing to measure, or the plan lacks the room), `not-run` (no tool measured it) or `withdrawn` |
-| `receipt` | `confirmed` only when the earlier receipt is the one made now; else what is stale (`parent`, `request`, `candidate`, `tool`, `rules`, `agreement`, `content`, `unreadable`) |
+| `inputs` | `as-declared` when each file the tool read is the declared one, by SHA-256; each path that is not; or `not-reported` when the tool does not say |
+| `receipt` | `confirmed` only when the earlier receipt is the one made now; else what is stale (`parent`, `request`, `candidate`, `tool`, `rules`, `agreement`, `content`, `unreadable`, `imports`) |
+| `pins` | `tool`, `rules`: where the reader checked with something other than the choice was checked with |
+| `open` | the questions of the list nobody has answered, as they stand |
 
-`next` is `continue`, `stop` or `ask`, and `recheckText()` says it for a person. A plan that meets
+`next` is `continue`, `stop` or `ask`, and `recheckText()` says it for a person, with who chose and
+the open questions. `continue` needs all of: the sealed list, the recorded choice of this very plan,
+every entry met by the reader's own tool over the declared files, and the same tool and rules. A
+plan that imports anything is measured only when the tool reports what it read; if it does not, or
+read another file, every entry is `not-run` and `next` is `ask`. A receipt names the plan's own
+file and none it imports, so for a plan with imports it is never `confirmed`. Any name, reason or
+question is printed on one line and cut at 300 characters. A plan that meets
 the list as well as the chosen one reads `goal` met and `selection` not this one, and `next` is
 `stop`. A plan file whose bytes are the chosen one's over a changed library differs in
 `import <path>`.
 
 - **A trade-off counts** when a person made it and `confirmedIn` says where. The entry keeps its
-  words. Its report gives the figure before (`accepted.wasMm`), the room left against the minimum
+  words, and a withdrawn entry keeps what it asked for, the words of the withdrawal and where. Its report gives the figure before (`accepted.wasMm`), the room left against the minimum
   now (`spareMm`) and against the minimum first given (`againstOriginalMm`). An agent's word, or a
   person's with no record of where, is listed under `notAccepted` and changes nothing.
 - **Only one basis is read**: `shorter-clear-span`. An entry on another basis (a floor area, a width
@@ -240,7 +253,11 @@ the list as well as the chosen one reads `goal` met and `selection` not this one
 
 What it does not do: it signs nothing (the seal shows a mix-up or a rewrite on one route, not a
 forger who holds both). Its tools take a plan by its text, so a plan whose own file is the parent's
-and whose imports alone differ is stopped by the choice and not measured. Whether a `rules` label
+and whose imports alone differ is stopped and not measured, and the answer says so. The compiler
+this example pins, 1.74.1, cannot measure a clear span a plan does not state, so with it no
+entry reads `met`: a figure that is only the plan's own `keep` is `not-run`, and without one the
+entry is not measured. The tests run against the compiler of this repository, which can measure it;
+this reader was not run against 1.74.1. Whether a `rules` label
 means the same rules is taken at its word, as in `tools/editor-host`.
 
 [`test/recheck.test.ts`](../../test/recheck.test.ts) holds the cases: the same drawing without its
