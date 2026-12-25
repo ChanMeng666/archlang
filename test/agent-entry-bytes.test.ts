@@ -2,7 +2,8 @@
  * The agent entry files (every `SKILL.md`, the Cursor rule, the Copilot and Gemini instructions) only shrink.
  *
  * A host loads these files into an agent's context, some on every turn, so their size is a cost
- * that nothing else measures. Card AF45 set the baseline below from the tree it merged; the test
+ * that nothing else measures. Card AF45 set the baseline (`ENTRY_BASELINE` in
+ * `scripts/byte-caps.mjs`) from the tree it merged; the test
  * fails when a file grows past its number, and when a file shrinks by more than the slack without the
  * number following it down, so the baseline stays a ratchet rather than a loose ceiling. Raising a
  * number is the owner's, like any budget or baseline (`docs/agents/iron-laws.md`: "A raise of any
@@ -18,22 +19,15 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+// @ts-expect-error — a zero-dep .mjs script with no type declarations.
+import * as caps from "../scripts/byte-caps.mjs";
 import { walkFiles } from "./helpers/corpus.js";
 
 /** UTF-8 bytes with LF line ends, so a Windows checkout measures the same. */
 const bytesOf = (path: string): number => Buffer.byteLength(readFileSync(path, "utf8").replace(/\r\n/g, "\n"), "utf8");
 
 /** Measured on the AF45 tree. Lower a number when a PR shrinks its file; raising one is the owner's. */
-const BASELINE: Readonly<Record<string, number>> = {
-  "skills/archlang/SKILL.md": 37268,
-  "skills/archlang-brief-to-plan/SKILL.md": 8193,
-  "skills/archlang-edit-plan/SKILL.md": 10919,
-  "skills/archlang-export/SKILL.md": 5503,
-  "skills/archlang-review-plan/SKILL.md": 4400,
-  "plugins/archlang-cursor/rules/archlang.mdc": 4160,
-  "integrations/copilot/copilot-instructions.md": 4029,
-  "integrations/copilot/archlang.instructions.md": 4058,
-};
+const BASELINE: Readonly<Record<string, number>> = caps.ENTRY_BASELINE;
 
 /** How far a file may sit under its number before the number must follow it down. */
 const SLACK = 256;

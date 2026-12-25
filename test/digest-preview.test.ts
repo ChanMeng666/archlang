@@ -15,9 +15,10 @@
 import { spawnSync } from "node:child_process";
 import { sha256 } from "./helpers/digest.js";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import {
   aliases,
@@ -407,11 +408,13 @@ describe("digest:preview end to end on a synthetic tree", () => {
     `${head}const OK = "${okHex}";\ndescribe("c", () => { it("ok", () => { expect(sha("ok")).toBe(OK); }); });\n`,
   );
 
+  // By its path: a `--jobs` worker starts in the synthetic tree, which has no `node_modules`.
+  const tsx = pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href;
   /** The runner on the synthetic tree, as a process: its exit code and the JSON report, when there is one. */
   const preview = (...args: string[]) => {
     const r = spawnSync(
       process.execPath,
-      ["--import", "tsx", join(ROOT, "scripts", "digest-preview.ts"), "--root", dir, "--json", ...args],
+      ["--import", tsx, join(ROOT, "scripts", "digest-preview.ts"), "--root", dir, "--json", ...args],
       { cwd: ROOT, encoding: "utf8" },
     );
     const last = r.stdout.trim().split("\n").at(-1) ?? "";
@@ -465,6 +468,32 @@ describe("digest:preview end to end on a synthetic tree", () => {
     expect(status).toBe(0);
     expect(report.moved).toEqual([]);
     expect(report.tests).toBe(1);
+  }, 60_000);
+
+  it("prints each file's line as it finishes, beside the JSON; a worker that dies names the files it lost", () => {
+    const two = preview("--only", "law", "--only", "clean", "--jobs", "2");
+    expect(two.status).toBe(1);
+    expect(two.report.files).toBe(2);
+    const lines = two.stderr.split("\n").filter((l) => l.startsWith("["));
+    expect(lines.map((l) => l.slice(0, 5))).toEqual(["[1/2]", "[2/2]"]);
+    expect(lines.map((l) => l.slice(6, 11)).sort()).toEqual(["MOVED", "ok   "]);
+    // One worker, `clean` first: its line is out before the second file kills the worker.
+    const table = join(dir, "test", ".durations.json");
+    const quits = join(dir, "test", "quits.test.ts");
+    writeFileSync(table, JSON.stringify({ "test/law.test.ts": 9, "test/clean.test.ts": 2, "test/quits.test.ts": 1 }));
+    writeFileSync(
+      quits,
+      `${head}void sha;\nvoid it;\nvoid expect;\nvoid describe;\nvoid "${zero}";\nprocess.exit(3);\n`,
+    );
+    try {
+      const died = preview("--only", "law", "--only", "clean", "--only", "quits", "--jobs", "2");
+      expect(died.status).not.toBe(0);
+      expect(died.stderr).toMatch(/^\[\d\/3\] ok {4}test\/clean\.test\.ts/m);
+      expect(died.stderr).toContain("exited 3 without a result for test/quits.test.ts");
+    } finally {
+      rmSync(table);
+      rmSync(quits);
+    }
   }, 60_000);
 
   it("zero work is exit 2: no file matches, a file registers no test, an async describe body", () => {
