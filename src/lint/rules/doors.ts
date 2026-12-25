@@ -38,6 +38,7 @@ import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../../geometry/
 import type { RDoor, ResolvedPlan, RFurniture } from "../../ir.js";
 import type { LintContext, LintRule } from "../context.js";
 import { doorStatement } from "../door-statements.js";
+import { provenForAll } from "../fix-for-all.js";
 import { storeyOf } from "../stair-redraw.js";
 import { entranceInputs, entranceWays } from "../../analyze/entrance.js";
 import { solidFurniture } from "../../fixture-layers.js";
@@ -213,9 +214,11 @@ export const swingObstructed: LintRule = {
       const changes = doorChanges(ctx);
       const hang = changes.hanging(d);
       const bare = changes.leafless(d);
+      const hereOnly = hang.hereOnly ? HERE_ONLY : "";
       const leafless = bare.change;
       // A `double` door's narrowing is not the single leaf's bisection.
       const narrowTo = double ? null : widestClearingWidth(d, ir.grid, clears);
+      const narrowed = narrowTo !== null && narrowTo >= min && changes.narrowed(d, narrowTo);
       // A derived host has no id to write (ADR 0028 §3): a relational door keeps its own words.
       const derived = d.host !== null && isDerivedWall(ir.walls, d.host);
       const place = d._relation ? relationText(d._relation) : derived ? "at (x,y)" : "on <wall> at <pos>";
@@ -241,11 +244,15 @@ export const swingObstructed: LintRule = {
         ...at(d),
         message: `${clearanceOnly ? "Door swing clearance" : "Door swing is obstructed"} — ${cause}.`,
         hints: [
-          ...(hang.hinge ? [`Hang the leaf on the other jamb — \`hinge ${hang.toHinge}\` (this clears it).`] : []),
-          ...(hang.swing ? [`Open it to the other side of the wall — \`swing ${hang.toSwing}\`.`] : []),
+          ...(hang.hinge
+            ? [
+                `Hang the leaf on the other jamb — \`hinge ${hang.toHinge}\` (this clears it${hang.hereOnly ? " on this storey only" : ""}).`,
+              ]
+            : []),
+          ...(hang.swing ? [`Open it to the other side of the wall — \`swing ${hang.toSwing}\`${hereOnly}.`] : []),
           ...(hang.both
             ? [
-                `Hang the leaf on the other jamb and open it to the other side of the wall — \`hinge ${hang.toHinge} swing ${hang.toSwing}\`.`,
+                `Hang the leaf on the other jamb and open it to the other side of the wall — \`hinge ${hang.toHinge} swing ${hang.toSwing}\`${hereOnly}.`,
               ]
             : []),
           ...(hung ? [] : [...noLeaf, ...(leafless ? unhung : [])]),
@@ -253,11 +260,11 @@ export const swingObstructed: LintRule = {
           ...(leafless ? [] : unhung),
           // Only a width strictly under the door's own, recomputed and proved clear, is
           // quoted; with no such width (not even 1 mm) the hint is left out.
-          ...(narrowTo === null || (narrowTo >= min && !changes.narrowed(d, narrowTo))
+          ...(narrowTo === null || (narrowTo >= min && !narrowed)
             ? []
             : [
                 narrowTo >= min
-                  ? `Narrow the door to ${mm(narrowTo)} mm or less, which still clears the ${mm(min)} mm minimum.`
+                  ? `Narrow the door to ${mm(narrowTo)} mm or less${narrowed === "here" ? HERE_ONLY : ""}, which still clears the ${mm(min)} mm minimum.`
                   : `Narrowing the door is not a fix here — the leaf would have to drop to ${mm(narrowTo)} mm, under the ${mm(min)} mm minimum passable width.`,
               ]),
           ...(hung ? noLeaf : []),
@@ -271,8 +278,9 @@ export const swingObstructed: LintRule = {
                 `${missedColumn ? "Check the clearance around" : "The leaf meets"} ${posts.length === 1 ? "column" : "columns"} ${posts.map((p) => `\`${p.column.id}\``).join(", ")}: whether a column can move is not in the plan.`,
               ]),
         ],
-        ...(hang.hinge ? fixesFrom(doorHingeFlipFix(d, hang.toHinge)) : {}),
+        ...(hang.hinge && !hang.hereOnly ? fixesFrom(doorHingeFlipFix(d, hang.toHinge)) : {}),
       };
+      if (hang.storeys && hang.all) provenForAll.add(diag);
       // RM1.6b: a clearance of 0 asks nothing of the ruleset: the leaf meets the piece itself.
       out.push(clr > 0 ? cite(rules, "swingClearanceMm", diag) : diag);
       // The pair was found first: the door's other leaf can meet a column that is no part of it.
@@ -315,6 +323,9 @@ export const swingObstructed: LintRule = {
     return out;
   },
 };
+
+/** What is said of a change that ends the finding on this storey and leaves another storey its own. */
+const HERE_ONLY = " (this clears it on this storey only)";
 
 /** What a hint says when no other hinge or swing side came out clean: that none was found, only where each was
  *  tried, or why they were not. */
@@ -419,6 +430,10 @@ interface HangingRemedies {
   unchecked?: true;
   /** Set when the statement draws doors on other storeys too: each was read with the change. */
   storeys?: true;
+  /** Set when each change named ends the finding on this storey and leaves another storey its own. */
+  hereOnly?: true;
+  /** Set when the other hinge leaves no door the statement draws obstructed, on any storey. */
+  all?: true;
 }
 
 /** A door with no swinging leaf, when one is clean; `unchecked` when a kind was not checked, `curved` when the
@@ -436,11 +451,12 @@ interface DoorChanges {
   hanging(d: RDoor, doorway?: RDoor): HangingRemedies;
   /** `pocket` where the wall has room for the panel, else `sliding`, else none. */
   leafless(d: RDoor, doorway?: RDoor): LeaflessRemedy;
-  /** Is the door clean at this width? */
-  narrowed(d: RDoor, width: number): boolean;
-  /** Every door `d`'s statement draws, by storey, when a pair of leaves `width` wide brings none of them a new
-   *  finding. */
-  paired(d: RDoor, width: number): readonly DoorGroup[] | null;
+  /** Is the door clean at this width, on every storey its statement draws a door on or only `here`? */
+  narrowed(d: RDoor, width: number): "every" | "here" | false;
+  /** Does a pair of leaves `width` wide bring none of the doors `d`'s statement draws a new finding? */
+  paired(d: RDoor, width: number): boolean;
+  /** Every door `d`'s statement draws, by storey. */
+  groups(d: RDoor): readonly DoorGroup[] | Short;
 }
 
 /** What a change that brings no new finding leaves of the old ones: the doors whose swing is still obstructed,
@@ -467,22 +483,71 @@ interface StoreyDoors {
   tryOn(group: readonly RDoor[], change: DoorChange, allowance: StoreyAllowance): Remaining | false | "budget";
 }
 
+/** The steps the checks of one storey's doors take, and the statements a count cut short there: not tried again. */
+interface DoorPurse {
+  allowance: StoreyAllowance;
+  cut: Set<string | RDoor>;
+}
+
+/** One storey in a `lint()` run: what was answered of its doors, and its own steps. Whichever storey asks, the
+ *  storey that is READ pays, so none runs short for the others (card RM9.551). */
+interface StoreyRun {
+  /** By statement and change. */
+  answers: Map<string | RDoor, Map<string, Remaining | false>>;
+  /** The two rules that ask for another hanging share one; the pair of leaves has its own. */
+  hang: DoorPurse;
+  pair: DoorPurse;
+  /** Its doors, read for another storey's hint ({@link storeyOf}). */
+  doors?: StoreyDoors;
+}
+
+/** The storey a count ran short on, and which, when a rule must say so for itself. */
+interface Short {
+  on: ResolvedPlan;
+  reasons: Array<"hint-budget" | "plan-budget">;
+}
+
+/** What a change leaves, over every storey the statement draws a door on: the storeys where a door of it is still
+ *  obstructed or still parks across a doorway. */
+interface Everywhere {
+  obstructed: Set<ResolvedPlan>;
+  across: Set<ResolvedPlan>;
+}
+
 /** What one `lint()` run has found out about its door statements: a statement drawn on ten storeys is read once on
- *  each, not once for every storey that asks. An answer cut short by a count is not kept: the next to ask may have
- *  the steps. Keyed by the run's own work counters, as the redrawn stairs are. */
+ *  each, not once for every storey that asks. Keyed by the run's own work counters, as the redrawn stairs are. */
 interface DoorRun {
-  /** By storey, statement and change. */
-  answers: Map<ResolvedPlan, Map<string | RDoor, Map<string, Remaining | false>>>;
-  /** The storeys read for another's hint ({@link storeyOf}). */
-  others: Map<LintContext, StoreyDoors>;
-  /** Do a statement's doors on one storey, by the first of them, fit their walls at a width ({@link pairWidths})? */
-  fits: Map<RDoor, Map<number, boolean>>;
+  storeys: Map<ResolvedPlan, StoreyRun>;
+  /** By statement and change: the one answer for all its storeys, whichever asked first. */
+  everywhere: Map<string | RDoor, Map<string, Everywhere | false | Short>>;
+  /** Do a statement's doors, on every storey, fit their walls at a width ({@link pairWidths})? */
+  fits: Map<string | RDoor, Map<number, boolean | Short>>;
 }
 const RUNS = new WeakMap<object, DoorRun>();
 function runOf(ctx: LintContext): DoorRun {
-  const run = RUNS.get(ctx.work) ?? { answers: new Map(), others: new Map(), fits: new Map() };
+  const run = RUNS.get(ctx.work) ?? { storeys: new Map(), everywhere: new Map(), fits: new Map() };
   RUNS.set(ctx.work, run);
   return run;
+}
+function storeyRun(run: DoorRun, { ir, building }: LintContext): StoreyRun {
+  const purse = (): DoorPurse => ({ allowance: pairAllowance(building.planSteps), cut: new Set() });
+  const s = run.storeys.get(ir) ?? { answers: new Map(), hang: purse(), pair: purse() };
+  run.storeys.set(ir, s);
+  return s;
+}
+
+/** Why a check of `at`'s doors was cut short. A storey's columns have a count of their own, which only that
+ *  storey's rules report. */
+function shortOn(at: LintContext, { allowance }: DoorPurse): Short {
+  return {
+    on: at.ir,
+    reasons: [...allowance.refused].map((stop) => (stop === "budget" ? "hint-budget" : stop)),
+  };
+}
+/** File, for the storey that asked, that a change was not checked. */
+function fileShort(ctx: LintContext, { on, reasons }: Short): void {
+  for (const reason of reasons) ctx.skip(reason);
+  if (reasons.length === 0 && on !== ctx.ir) ctx.skip("hint-budget");
 }
 
 /** The entry of `m` under `k`, made when there is none. */
@@ -506,6 +571,8 @@ function throughFrame(ctx: LintContext, d: RDoor, swing: RDoor["swing"]): RDoor[
   return g !== null && det(g) < 0 ? (swing === "in" ? "out" : "in") : swing;
 }
 
+const nameOf = (c: DoorChange): string => [c.hinge, c.swing, c.width, c.kind, c.slide].join("|");
+
 const keyOf = (d: RDoor): string | RDoor => doorStatement(d) ?? d;
 
 /**
@@ -528,19 +595,16 @@ const keyOf = (d: RDoor): string | RDoor => doorStatement(d) ?? d;
  * tried on each of them against what stands there: the first storey the change is not clean on ends it. A change
  * past a count has no answer.
  *
- * Every read is taken off an allowance before it is made ({@link pairAllowance}). Past it nothing more is
- * offered, and the rule files `hint-budget` (`plan-budget` when the plan's total was short). The two rules share
- * one allowance; a rule that hands in its `own` takes nothing from theirs. The storey that asks pays for the others
- * it reads, and the answers are the run's ({@link DoorRun}).
+ * Every read is taken off an allowance before it is made ({@link pairAllowance}), and it is the allowance of the
+ * storey that is read ({@link StoreyRun}), whichever storey asks. Past it nothing more is offered for the
+ * statement on any storey, and the rule files `hint-budget` (`plan-budget` when the plan's total was short). The
+ * two rules share one allowance; the pair of leaves (`purse`) takes nothing from theirs.
  */
-function doorChanges(ctx: LintContext, own?: StoreyAllowance): DoorChanges {
-  const made = own ? undefined : CHANGES.get(ctx);
+function doorChanges(ctx: LintContext, purse: "hang" | "pair" = "hang"): DoorChanges {
+  const made = purse === "hang" ? CHANGES.get(ctx) : undefined;
   if (made) return made;
-  const allowance = own ?? pairAllowance(ctx.building.planSteps);
   const run = runOf(ctx);
   const here = storeyDoors(ctx);
-  /** What a count cut short here, by storey and change: not tried again. */
-  const cut = new Set<Map<string, Remaining | false>>();
 
   /** The other storeys `d`'s statement draws a door on. */
   const elsewhere = (d: RDoor): LintContext[] => {
@@ -549,96 +613,124 @@ function doorChanges(ctx: LintContext, own?: StoreyAllowance): DoorChanges {
   };
 
   /** What `change` leaves on the doors `d`'s statement draws on one storey, from the run's answers or tried now. */
-  const leftOn = (at: LintContext, d: RDoor, change: DoorChange): Remaining | false | "budget" => {
+  const leftOn = (at: LintContext, d: RDoor, change: DoorChange): Remaining | false | Short => {
     const k = keyOf(d);
-    const byDoor = run.answers.get(at.ir) ?? new Map<string | RDoor, Map<string, Remaining | false>>();
-    run.answers.set(at.ir, byDoor);
-    const known = entryOf(byDoor, k);
-    const name = [change.hinge, change.swing, change.width, change.kind, change.slide].join("|");
+    const storey = storeyRun(run, at);
+    const known = entryOf(storey.answers, k);
+    const name = nameOf(change);
     const answer = known.get(name);
     if (answer !== undefined) return answer;
+    const { allowance, cut } = storey[purse];
     // Past the count nothing is made ready for a check that cannot be paid for.
-    if (allowance.refused.size > 0 || cut.has(known)) return "budget";
-    let read = at === ctx ? here : run.others.get(at);
-    if (!read && allowance.take(pairReads(storeyReads(at)))) {
-      read = storeyDoors(at);
-      run.others.set(at, read);
-    }
+    if (allowance.refused.size > 0 || cut.has(k)) return shortOn(at, storey[purse]);
+    let read = at === ctx ? here : storey.doors;
+    if (!read && allowance.take(pairReads(storeyReads(at)))) read = storey.doors = storeyDoors(at);
     const left = read ? read.tryOn(read.group(k) ?? [d], change, allowance) : "budget";
-    for (const stop of allowance.refused) ctx.skip(stop === "budget" ? "hint-budget" : stop);
-    if (left !== "budget") known.set(name, left);
-    else {
-      cut.add(known);
-      // Another storey's columns have a count of their own, which nothing else says ran short here.
-      if (at !== ctx && allowance.refused.size === 0) ctx.skip("hint-budget");
+    if (left === "budget") {
+      cut.add(k);
+      return shortOn(at, storey[purse]);
     }
+    known.set(name, left);
     return left;
   };
-  /** What `change` leaves on the doors of `d`'s statement on this storey; `false` when it brings a new finding on
-   *  any storey the statement draws a door on. */
-  const leftBy = (d: RDoor, change: DoorChange): Remaining | false | "budget" => {
-    const left = leftOn(ctx, d, change);
-    if (typeof left !== "object") return left;
-    for (const at of elsewhere(d)) {
-      const there = leftOn(at, d, change);
-      if (typeof there !== "object") return there;
-    }
-    return left;
-  };
-  const answerOf = (d: RDoor, change: DoorChange, doorway?: RDoor): boolean | "budget" => {
-    const left = leftBy(d, change);
-    if (typeof left !== "object") return left;
-    return doorway ? !left.across.get(d)?.has(doorway) : !left.obstructed.has(d);
+  /** What `change` leaves over every storey `d`'s statement draws a door on; `false` when it brings a new finding on
+   *  any of them. This storey is read first. */
+  const leftEverywhere = (d: RDoor, change: DoorChange): Everywhere | false | Short => {
+    const known = entryOf(run.everywhere, keyOf(d));
+    const name = nameOf(change);
+    const read = (): Everywhere | false | Short => {
+      const all: Everywhere = { obstructed: new Set(), across: new Set() };
+      for (const at of [ctx, ...elsewhere(d)]) {
+        const left = leftOn(at, d, change);
+        if (left === false || "reasons" in left) return left;
+        if (left.obstructed.size > 0) all.obstructed.add(at.ir);
+        if (left.across.size > 0) all.across.add(at.ir);
+      }
+      return all;
+    };
+    const all = known.get(name) ?? read();
+    known.set(name, all);
+    if (all !== false && "reasons" in all) fileShort(ctx, all);
+    return all;
   };
   /** Reads answers, keeping why one was not given. */
   const asking = (d: RDoor, doorway?: RDoor) => {
     const seen: { unchecked?: true } = {};
-    const isClean = (change: DoorChange): boolean => {
-      const answer = answerOf(d, change, doorway);
-      if (answer === "budget") seen.unchecked = true;
-      return answer === true;
+    /** Does the change end the finding for `d`: with the other storeys clean of it too (`every`), or on this one
+     *  only (`here`)? `all` when no door the statement draws is left with it. */
+    const ends = (change: DoorChange): { on: "every" | "here" | false; all: boolean } => {
+      const none = { on: false, all: false } as const;
+      const all = leftEverywhere(d, change);
+      if (all === false) return none;
+      if ("reasons" in all) {
+        seen.unchecked = true;
+        return none;
+      }
+      const mine = leftOn(ctx, d, change) as Remaining;
+      if (doorway ? mine.across.get(d)?.has(doorway) : mine.obstructed.has(d)) return none;
+      const still = doorway ? all.across : all.obstructed;
+      return { on: still.size > (still.has(ctx.ir) ? 1 : 0) ? "here" : "every", all: still.size === 0 };
     };
-    return { seen, isClean };
+    return { seen, ends };
   };
 
   const changes: DoorChanges = {
     hanging(d, doorway) {
-      const { seen, isClean } = asking(d, doorway);
+      const { seen, ends } = asking(d, doorway);
       const toHinge = d.hinge === "left" ? "right" : "left";
       const toSwing = throughFrame(ctx, d, d.swing) === "in" ? "out" : "in";
       // A `double` door has a leaf on each jamb, so it has no other jamb to hang one on.
       const single = d.doorKind !== "double";
-      const hinge = single && isClean({ hinge: toHinge });
-      const swing = isClean({ swing: toSwing });
-      const both = single && !hinge && !swing && isClean({ hinge: toHinge, swing: toSwing });
-      return { hinge, swing, both, toHinge, toSwing, ...seen, ...(elsewhere(d).length > 0 ? { storeys: true } : {}) };
+      const hinge = single ? ends({ hinge: toHinge }) : null;
+      const swing = ends({ swing: toSwing }).on;
+      const flip = hinge?.on ?? false;
+      const both = single && flip !== "every" && swing !== "every" && ends({ hinge: toHinge, swing: toSwing }).on;
+      // One that leaves another storey its warning is named only where no other clears them all.
+      const every = [flip, swing, both].includes("every");
+      const named = (on: "every" | "here" | false): boolean => (every ? on === "every" : on !== false);
+      return {
+        hinge: named(flip),
+        swing: named(swing),
+        both: named(both) && !named(flip) && !named(swing),
+        toHinge,
+        toSwing,
+        ...seen,
+        ...(ctx.building.sharedDoors?.has(doorStatement(d) ?? "") ? { storeys: true } : {}),
+        ...(every || !(flip || swing || both) ? {} : { hereOnly: true }),
+        ...(hinge?.all ? { all: true } : {}),
+      };
     },
     leafless(d, doorway) {
       // A panel that slides needs a straight wall (`E_DOOR_KIND_CURVED`).
       if (!d.host || d.host.arc) return { curved: true };
-      const { seen, isClean } = asking(d, doorway);
+      const { seen, ends } = asking(d, doorway);
       const tries: DoorChange[] = [
         { kind: "pocket", slide: "left" },
         { kind: "pocket", slide: "right" },
         { kind: "sliding" },
       ];
-      const change = tries.find(isClean);
+      const change = tries.find((c) => ends(c).on !== false);
       return change ? { change } : seen;
     },
-    narrowed: (d, width) => answerOf(d, { width }) === true,
+    narrowed: (d, width) => asking(d).ends({ width }).on,
     paired(d, width) {
-      if (typeof leftBy(d, { kind: "double", width }) !== "object") return null;
+      const left = leftEverywhere(d, { kind: "double", width });
+      return left !== false && !("reasons" in left);
+    },
+    groups(d) {
       const k = keyOf(d);
       const groups: DoorGroup[] = [{ ctx, doors: here.group(k) ?? [d] }];
       for (const at of elsewhere(d)) {
-        // The answers may be another storey's to ask, so the doors are looked for, not taken from what was read.
-        if (!allowance.take(pairReads(at.doors.length))) return null;
-        groups.push({ ctx: at, doors: run.others.get(at)?.group(k) ?? at.doors.filter((e) => keyOf(e) === k) });
+        const storey = storeyRun(run, at);
+        // The answers may have been the storey's own to ask, so the doors are looked for, not taken from what was read.
+        if (!storey.doors && !storey[purse].allowance.take(pairReads(at.doors.length)))
+          return shortOn(at, storey[purse]);
+        groups.push({ ctx: at, doors: storey.doors?.group(k) ?? at.doors.filter((e) => keyOf(e) === k) });
       }
       return groups;
     },
   };
-  if (!own) CHANGES.set(ctx, changes);
+  if (purse === "hang") CHANGES.set(ctx, changes);
   return changes;
 }
 
@@ -1287,12 +1379,13 @@ export const leafAcrossDoorway: LintRule = {
         const refA = a._idAuthored === true ? `door "${a.id}"` : toAh;
         const refB = b._idAuthored === true ? `door "${b.id}"` : toBh;
         warned.add(`${a.id}|${b.id}`);
+        const hereOnly = hang.hereOnly ? HERE_ONLY : "";
         const turned = hang.both
-          ? `Hang ${refA} on its other jamb and open it to the other side of its wall (flip its \`hinge\` and its \`swing\`).`
+          ? `Hang ${refA} on its other jamb and open it to the other side of its wall (flip its \`hinge\` and its \`swing\`)${hereOnly}.`
           : hang.hinge
-            ? `Hang ${refA} on its other jamb (flip its \`hinge\`), which parks the leaf clear of this doorway${hang.swing ? ", or open it to the other side of its wall (flip its `swing`)" : ""}.`
+            ? `Hang ${refA} on its other jamb (flip its \`hinge\`), which parks the leaf clear of this doorway${hang.swing ? ", or open it to the other side of its wall (flip its `swing`)" : ""}${hereOnly}.`
             : hang.swing
-              ? `Open ${refA} to the other side of its wall (flip its \`swing\`).`
+              ? `Open ${refA} to the other side of its wall (flip its \`swing\`)${hereOnly}.`
               : null;
         const unhung = noHangingFound(refA, a.doorKind === "double", hang, bare);
         const noLeaf = leafless
@@ -1456,21 +1549,18 @@ function clipToBox(
 function pairWidths(ctx: LintContext): (d: RDoor) => number | null {
   const grid = ctx.ir.grid > 0 ? ctx.ir.grid : 1;
   const least = Math.ceil((2 * passableDoorWidthMm(ctx.rules)) / grid) * grid;
-  const allowance = pairAllowance(ctx.building.planSteps);
   let changes: DoorChanges | undefined;
-  const { fits: known } = runOf(ctx);
+  const run = runOf(ctx);
   const runs = new Map<LintContext, { all: OnRun[]; junctions: ReturnType<typeof junctionLookup> }>();
   /** Does every door of `group`, one storey's, still fit its wall, and its approach stay clear, all of them `width`
-   *  wide? `null` when a count is short. */
-  const fits = ({ ctx: at, doors: group }: DoorGroup, width: number): boolean | null => {
+   *  wide? The storey they are on pays. */
+  const fits = ({ ctx: at, doors: group }: DoorGroup, width: number): boolean | Short => {
     if (group.every((e) => e.width >= width)) return true;
     // Each door reads every opening for the other leaf of its pair and for its keep-outs, before and after, the
     // walls for their corners, and every piece for its approach, before and after.
     const reads = 6 * at.wallOpenings.length + 2 * at.wallSegs.length + 2 * at.furniture.length;
-    if (!allowance.take(pairReads(group.length * reads + at.ir.elements.length))) {
-      for (const stop of allowance.refused) ctx.skip(stop === "budget" ? "hint-budget" : stop);
-      return null;
-    }
+    const { pair } = storeyRun(run, at);
+    if (!pair.allowance.take(pairReads(group.length * reads + at.ir.elements.length))) return shortOn(at, pair);
     const { all, junctions } = runs.get(at) ?? { all: openingsOnRuns(at), junctions: junctionLookup(at) };
     runs.set(at, { all, junctions });
     const wider = new Map(group.map((e) => [e as OnRun["el"], { ...e, width }] as const));
@@ -1490,23 +1580,27 @@ function pairWidths(ctx: LintContext): (d: RDoor) => number | null {
       return blockedApproach({ ...e, width, doorKind: "double" }, at) === null || blockedApproach(e, at) !== null;
     });
     // Columns not read there leave an approach unknown, not clear: this storey's are filed by their own rule.
-    if (at === ctx || !approachColumns(at).unread()) return fit;
-    ctx.skip("hint-budget");
-    return null;
+    return at === ctx || !approachColumns(at).unread() ? fit : { on: at.ir, reasons: ["hint-budget"] };
+  };
+  /** The same of every storey's group. */
+  const fitsEverywhere = (d: RDoor, width: number, { groups }: DoorChanges): boolean | Short => {
+    const all = groups(d);
+    if ("reasons" in all) return all;
+    for (const group of all) {
+      const fit = group.doors.length > 0 && fits(group, width);
+      if (fit !== true) return fit;
+    }
+    return true;
   };
   return (d) => {
-    changes ??= doorChanges(ctx, allowance);
+    changes ??= doorChanges(ctx, "pair");
     const width = Math.max(d.width, least);
-    const groups = changes.paired(d, width);
-    const fit = groups?.every((group) => {
-      const first = group.doors[0];
-      if (!first) return false;
-      const answers = entryOf(known, first);
-      const answer = answers.get(width) ?? fits(group, width);
-      if (answer !== null) answers.set(width, answer);
-      return answer === true;
-    });
-    return fit ? width : null;
+    if (!changes.paired(d, width)) return null;
+    const known = entryOf(run.fits, keyOf(d));
+    const fit = known.get(width) ?? fitsEverywhere(d, width, changes);
+    known.set(width, fit);
+    if (typeof fit === "object") fileShort(ctx, fit);
+    return fit === true ? width : null;
   };
 }
 

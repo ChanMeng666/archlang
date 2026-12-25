@@ -9,6 +9,7 @@
  *  - the shipped single-storey examples, rooms reversed and twice shuffled: zero differences;
  *  - seeded random strips of rooms with a `polygon` void laid across a party line, where the void's
  *    owner is a vote between the rooms (CRF2): the vote and its tie read no order;
+ *  - a stair whose ends stand on the line two rooms share: its room and the way out read no order;
  *  - the first-contact clinic whose labels once moved with its rooms reversed (preview-and-remodel
  *    J16): `relocateLabels` visits labels in plot order, so the labels stand where they stood.
  *
@@ -181,5 +182,37 @@ describe("a void's room is a vote that reads no order (CRF2)", () => {
       `plan "t" {\n  units mm\n  grid 50\n  room id=${a} at (0,0) size 4000x5000 label "L"\n  room id=${b} at (4000,0) size 4000x5000 label "R"\n  void id=well polygon (3000,1000) (5000,1000) (5000,2000) (4200,2000) (4200,3000) (3800,3000) (3800,2000) (3000,2000)\n}\n`;
     expect(describePlan(src("a", "b")).voids?.[0]?.room).toBe("a");
     expect(describePlan(src("b", "a")).voids?.[0]?.room).toBe("a");
+  });
+});
+
+describe("a stair stepped onto or off on the line two rooms share", () => {
+  // The line runs up the middle of the flight, so both ends of it are on both rooms' floors.
+  const src = (a: string, b: string): string =>
+    `plan "t" {\n  units mm\n  level 1 {\n    room id=${a} at (0,0) size 4000x9000 label "L"\n    room id=${b} at (4000,0) size 4000x9000 label "R"\n    stair id=st at (3500,2000) size 1000x4000 dir up\n  }\n  level 2 {\n    room id=${a} at (0,0) size 4000x9000 label "L"\n    room id=${b} at (4000,0) size 4000x9000 label "R"\n    stair id=st at (3500,2000) size 1000x4000 dir down\n  }\n}\n`;
+  const swapped = (text: string): string => text.replace(/^( *room id=\w+ at \(0.*)\n( *room .*)$/gm, "$2\n$1");
+  const answers = (text: string) => {
+    const d = describePlan(text, { facts: ["egress"] });
+    const { rooms, ...egress } = d.egress!;
+    // A listing follows the source; what is said of each room does not.
+    const key = (r: { level?: number; id: string }): string => `${r.level} ${r.id}`;
+    return {
+      stops: d.levels?.map((l) => l.verticals?.map((v) => [v.id, v.room])),
+      vertical: d.vertical,
+      egress,
+      rooms: [...rooms].sort((x, y) => (key(x) < key(y) ? -1 : 1)),
+    };
+  };
+
+  it("gives it to the room whose id sorts first, in either order, with the same way out", () => {
+    for (const [a, b] of [
+      ["a", "b"],
+      ["b", "a"],
+    ] as const) {
+      const plan = src(a, b);
+      expect(swapped(plan)).not.toBe(plan);
+      expect(answers(swapped(plan))).toEqual(answers(plan));
+      expect(JSON.stringify(answers(plan).stops)).toContain('"a"');
+      expect(JSON.stringify(answers(plan).stops)).not.toContain('"b"');
+    }
   });
 });

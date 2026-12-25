@@ -9,3 +9,10 @@ import type { Diagnostic } from "../diagnostics.js";
 
 /** The reason, as a clause after "This statement draws 2 elements, and ". */
 export const unfitForAll = new WeakMap<Diagnostic, string>();
+
+/**
+ * The findings, on a statement drawn on several storeys, whose fix the rule tried on EVERY element of it, on every storey, and found clean on
+ * each (RM9.551): the fix is right for them all however many of them raise the finding, so `reconcileSharedFixes`
+ * keeps one copy of it.
+ */
+export const provenForAll = new WeakSet<Diagnostic>();

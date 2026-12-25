@@ -108,17 +108,20 @@ export function outsideOpenEdge(px: number, py: number, rect: BBox, open: readon
   return false;
 }
 
-/** The id of the first room whose FLOOR holds the point, or null: its ring for a `polygon`/`circle`
+/** The id of the room whose FLOOR holds the point, or null: its ring for a `polygon`/`circle`
  *  room, its rectangle otherwise, closed bounds. `pointInRoomBox(p, roomBox(r))` from `analyze.ts`,
- *  spelled with its two leaf predicates ({@link roomOfVertical} says why). */
+ *  spelled with its two leaf predicates ({@link roomOfVertical} says why). Where two hold it, as on the line they
+ *  share, it is the one whose id sorts first, wherever they are written, as for a void (`roomHoldingMost`). */
 function roomAtPoint(p: Point, rooms: readonly RRoom[]): string | null {
+  let first: string | null = null;
   for (const r of rooms) {
+    if (first !== null && r.id >= first) continue;
     const inside = r.poly
       ? pointInPolygon(p.x, p.y, r.poly)
       : pointInRect(p.x, p.y, { x: r.at.x, y: r.at.y, w: r.size.w, h: r.size.h });
-    if (inside) return r.id;
+    if (inside) first = r.id;
   }
-  return null;
+  return first;
 }
 
 /**

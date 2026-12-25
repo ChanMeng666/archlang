@@ -32,7 +32,7 @@ import {
 } from "./lint/context.js";
 import { foldCoverage, type LintCoverage, type LintUnclassifiedRoom, type SkipNote } from "./lint/coverage.js";
 import { ONCE_PER_PLACEMENT_CODES } from "./lint/rules/dims.js";
-import { unfitForAll } from "./lint/fix-for-all.js";
+import { provenForAll, unfitForAll } from "./lint/fix-for-all.js";
 import { additionalSwingFindings } from "./lint/rules/doors.js";
 import { LINT_RULES } from "./lint/rules/index.js";
 import { carryOverprint } from "./lint/overprint-ref.js";
@@ -312,6 +312,9 @@ const statementKey = (file: string | undefined, span: Span): string => `${file ?
  * OTHER elements where they stand files {@link unfitForAll} when the edit does not suit them all,
  * and the fix is dropped with that reason.
  *
+ * A rule that tried the edit on every element itself files {@link provenForAll}: one copy is kept, however few of
+ * the elements raise the finding.
+ *
  * A statement that draws one element comes out of here unchanged, and so does its order.
  */
 export function reconcileSharedFixes(diags: Diagnostic[], storeys: readonly LintedStorey[]): Diagnostic[] {
@@ -365,6 +368,14 @@ export function reconcileSharedFixes(diags: Diagnostic[], storeys: readonly Lint
     const edits = editsOf(first);
     const agree = withFix === idx.length && idx.every((i) => editsOf(diags[i]!) === edits);
     const unfit = idx.map((i) => unfitForAll.get(diags[i]!)).find((w) => w !== undefined);
+    const tried = idx.find((i) => provenForAll.has(diags[i]!) && diags[i]!.fixes?.length);
+    if (
+      tried !== undefined &&
+      idx.every((i) => !diags[i]!.fixes?.length || editsOf(diags[i]!) === editsOf(diags[tried]!))
+    ) {
+      for (const i of idx) if (i !== tried) out[i] = carry(diags[i]!, withoutFixes(diags[i]!));
+      continue;
+    }
     if (allRaise && agree && unfit === undefined) {
       for (const i of idx.slice(1)) out[i] = carry(diags[i]!, withoutFixes(diags[i]!));
       continue;
@@ -470,10 +481,11 @@ function withFixProvenance(d: Diagnostic): Diagnostic {
 }
 
 /** `to`, a copy of `from`, carrying what is kept beside `from`: its ruleset reference (RM1.6b),
- *  its overprint detail (AL6), whether it is a second swing report and why its fix suits one element only. Returns `to`. */
+ *  its overprint detail (AL6), whether it is a second swing report and what its rule filed of its fix (`fix-for-all.ts`). Returns `to`. */
 function carry<D extends Diagnostic>(from: Diagnostic, to: D): D {
   if (additionalSwingFindings.has(from)) additionalSwingFindings.add(to);
   const unfit = unfitForAll.get(from);
   if (unfit !== undefined) unfitForAll.set(to, unfit);
+  if (provenForAll.has(from)) provenForAll.add(to);
   return carryOverprint(from, carryRule(from, to));
 }

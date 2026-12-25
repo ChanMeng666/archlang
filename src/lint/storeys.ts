@@ -103,6 +103,7 @@ export function buildingContexts(
   roofs?: RoofReader,
 ): Map<number, BuildingContext> {
   const inputs = levels.map((l) => ({ level: l.level, ir: l.ir }));
+  const irOf = new Map(levels.map((l) => [l.level, l.ir] as const));
   const connections = verticalConnections(inputs);
   const peerIds = new Set(connections.map((c) => c.id));
   // Which storeys have a way in from the ground, and which doors over a lower storey's footprint
@@ -116,8 +117,8 @@ export function buildingContexts(
   const runs = arrivalRuns(inputs, grounded, roomReach);
   const arrivedIn = roomsArrivedIn(connections, reach.arrivalRooms, runs);
   const fromBelow = levelsEnteredFromBelow(inputs, connections, (n) => {
-    const l = levels.find((x) => x.level === n);
-    return l ? storeyHasEntranceCandidate(l.ir, tolMm ?? DEFAULT_TOL, ground.notWayIn(n)) : false;
+    const ir = irOf.get(n);
+    return ir ? storeyHasEntranceCandidate(ir, tolMm ?? DEFAULT_TOL, ground.notWayIn(n)) : false;
   });
   // Each run's neighbouring stops (PS2.11e, PS2.15).
   const neighbours = shaftNeighbours(inputs);
@@ -144,8 +145,8 @@ export function buildingContexts(
       ? storeyOverBasement(levels.map((l) => l.level))
       : undefined;
   const storeyAt = (level: number) => {
-    const [l, building] = [levels.find((x) => x.level === level), out.get(level)];
-    return l && building && { ir: l.ir, building };
+    const [ir, building] = [irOf.get(level), out.get(level)];
+    return ir && building && { ir, building };
   };
   levels.forEach((l, i) => {
     out.set(l.level, {
