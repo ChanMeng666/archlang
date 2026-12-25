@@ -5,6 +5,7 @@
  * code no default summary runs (card RM9.285).
  */
 import { dependsFacts, type DependsSpent, indexStatements, onDependsBudget } from "../analyze/depends.js";
+import { egressFacts } from "../analyze/egress.js";
 import {
   headroomCaps,
   type HeadroomFacts,
@@ -13,6 +14,7 @@ import {
   measureHeadroom,
 } from "../analyze/headroom.js";
 import { keepFacts } from "../analyze/keep-facts.js";
+import { indexProvenance, provenanceFacts } from "../analyze/placement-written.js";
 import { quantityFacts } from "../analyze/quantities.js";
 import { stairUnderRoofFacts } from "../analyze/stair-headroom.js";
 import { symmetryFacts } from "../analyze/symmetry.js";
@@ -38,6 +40,8 @@ export interface FactReaders {
     onBudget: typeof onDependsBudget;
     keeps: typeof keepFacts;
   };
+  /** The `provenance` fact: the plan's statements as it reads them, and each storey's rows. */
+  provenance: { index: typeof indexProvenance; storey: typeof provenanceFacts };
   clearances: typeof clearanceFacts;
   quantities: typeof quantityFacts;
   /** Each stair's treads and risers (the `stairs` fact). */
@@ -51,6 +55,8 @@ export interface FactReaders {
   /** The clear height over each stair that arrives under the roof of a storey below, by storey, lowest
    *  first ({@link StairRoofReading}). */
   stairs(storeys: readonly ResolvedPlan[], used?: number, onlyIndex?: number): ReadonlyMap<RStair, StairRoofReading>[];
+  /** The building's egress graph (the `egress` fact). */
+  egress: typeof egressFacts;
   /** Each wall as drawn (the `walls` fact). */
   walls: typeof wallFacts;
 }
@@ -59,6 +65,7 @@ const READERS: FactReaders = {
   symmetry: symmetryFacts,
   syntax: syntaxFacts,
   depends: { index: indexStatements, storey: dependsFacts, onBudget: onDependsBudget, keeps: keepFacts },
+  provenance: { index: indexProvenance, storey: provenanceFacts },
   clearances: clearanceFacts,
   quantities: quantityFacts,
   stairSteps: stairStepFacts,
@@ -67,19 +74,29 @@ const READERS: FactReaders = {
   headroom: headroomFacts,
   woflv: woflvFacts,
   stairs: stairUnderRoofFacts,
+  egress: egressFacts,
   walls: wallFacts,
 };
 
 /** The {@link OptInFacts} whose facts `read` reads, {@link READERS} for each it leaves out. */
 export const optInFacts =
   (read: Partial<FactReaders> = {}, onlyLevel?: number): OptInFacts =>
-  (opts, plan) => {
+  (opts, plan, source) => {
     const readers: FactReaders = { ...READERS, ...read };
     const { quantities } = readers;
-    const statements = plan && opts.facts?.includes("depends") ? readers.depends.index(plan, opts.plugins) : undefined;
+    const wantDepends = opts.facts?.includes("depends");
+    const statements =
+      plan && (wantDepends || opts.facts?.includes("provenance"))
+        ? readers.depends.index(plan, opts.plugins)
+        : undefined;
     const symmetry = opts.facts?.includes("symmetry") ? analysisMeter() : undefined;
     const syntax = opts.facts?.includes("syntax") ? analysisMeter() : undefined;
     const dependsSpent: DependsSpent = { steps: 0 };
+    // AF17: the `provenance` fact, on a budget of its own, last among the storey's analyses.
+    const placed =
+      statements && plan && opts.facts?.includes("provenance")
+        ? { index: readers.provenance.index(plan, statements, source), spent: { steps: 0 } }
+        : undefined;
     const storey = (ir: ResolvedPlan, access: SceneSummary["access"]): StoreyOptInFacts => {
       const result: StoreyOptInFacts = {};
       if (symmetry) {
@@ -88,14 +105,24 @@ export const optInFacts =
           "value" in run ? run.value : { ...run, layers: { shell: null, rooms: null, full: null }, repeats: [] };
       }
       if (syntax) {
-        const run = syntax(() => readers.syntax(access));
+        const run = access.open_runs_omitted ? { omitted: "budget" as const } : syntax(() => readers.syntax(access));
         result.syntax = "value" in run ? run.value : { ...run, k: 0, cycleRank: 0, rooms: [] };
       }
-      if (statements) result.depends = readers.depends.storey(ir, statements, dependsSpent);
+      if (statements && wantDepends) result.depends = readers.depends.storey(ir, statements, dependsSpent);
+      if (placed) result.provenance = readers.provenance.storey(ir, placed.index, placed.spent);
       return result;
     };
 
-    const finish = ({ top, perLevel, ir, levels, keeps, onlyIndex }: OptInTarget): void => {
+    const finish = ({
+      top,
+      perLevel,
+      ir,
+      levels,
+      keeps,
+      onlyIndex,
+      tol,
+      notWayInOn,
+    }: OptInTarget): Pick<SceneSummary, "egress"> => {
       // ADR 0033 / PS4.3b: the keeps as static facts, under `depends` (the plan's every keep on the
       // top-level object, a storey's own on its `levels[]` entry), only when the plan declares one.
       if (keeps && plan && top.depends) {
@@ -177,6 +204,22 @@ export const optInFacts =
         });
         top.walls = perLevel ? structuredClone(perLevel[0]!.walls) : readers.walls(ir);
       }
+      // RM1.2b: the building's egress graph, one fact for every storey together (a route crosses them),
+      // read off the edges each storey's `access` reports and under one step budget.
+      if (!opts.facts?.includes("egress")) return {};
+      const storeys = perLevel
+        ? perLevel.map((l, i) => ({
+            level: l.level,
+            ir: levels[i]!.ir,
+            edges: l.access.edges,
+            tol,
+            notWayIn: notWayInOn(l.level),
+          }))
+        : [{ ir, edges: top.access.edges, tol }];
+      // Where a storey's demolished walls were too many to read, a room may have a way out nobody read.
+      const unread = perLevel ? perLevel.some((l) => l.access.open_runs_omitted) : top.access.open_runs_omitted;
+      const run = unread ? { omitted: "budget" as const } : analysisMeter()(() => readers.egress(storeys));
+      return { egress: "value" in run ? run.value : { ...run, exits: [], rooms: [] } };
     };
     return { ...(onlyLevel === undefined ? {} : { onlyLevel }), storey, finish };
   };

@@ -3,7 +3,7 @@
  * page first, then the compiled one), pans and zooms it, reports its facts, switches storeys and
  * plans (the plan gallery in the header) and runs the header. Everything heavier is its own chunk, loaded when it is needed:
  *
- * - the `compiler` and `describe` chunks and the example sources: on a visit that opens
+ * - the `compiler` chunk and the example sources: on a visit that opens
  *   on the plan built into the page, on first use (a plan picked, the gallery, Share or ⋯ opened,
  *   3D, Source, Checks, Paths, Make your own), which compiles; or, imported only (nothing compiled
  *   or drawn), when the browser is idle, never under Save-Data or 2g (card MP5, ruling MP-D4): that
@@ -13,6 +13,8 @@
  * - the compile job (compile-worker.ts, card MP6): with the compiler; every render's compile,
  *   describe and lint then run in a Web Worker started from it, so typing never freezes the page
  *   (on the page instead where a worker cannot run); a dragged knob's too (card MP8);
+ * - the `describe` chunk (the facts line, the rooms' facts, Paths): once a plan is drawn, or idle.
+ *   No first drawing waits for it; its facts follow (`factsLanded`);
  * - the header actions (actions.ts): once the compiler is in;
  * - the editor and its panels (edit-mode.ts: CodeMirror, completion, diagnostics, Describe,
  *   Lint, Intent): on the first entry into edit mode;
@@ -32,7 +34,7 @@
  */
 import type { Diagnostic, PlanNode, RoomSummary, SceneSummary } from "archlang";
 import type { ActionsHandle } from "./actions.js";
-import type { CompileClient, CompileRequest, CompileResult, DrawingFrame } from "./compile-worker.js";
+import type { CompileClient, CompileRequest, CompileResult, DrawingFrame, PlanFacts } from "./compile-worker.js";
 import type { ChecksPanel } from "./checks-panel.js";
 import type { EditMode } from "./edit-mode.js";
 import { createPreview } from "./preview.js";
@@ -46,7 +48,7 @@ import {
   withLinkLevel,
 } from "./levels.js";
 import { mountLevelSwitcher } from "./level-switcher.js";
-import { renderFacts } from "./facts-strip.js";
+import { renderFacts, renderFactsOwed } from "./facts-strip.js";
 import { mountKnobsPanel } from "./knobs-panel.js";
 import { isNarrow, mountMobileViews, VIEW_TAB } from "./mobile-views.js";
 import {
@@ -88,11 +90,18 @@ type Examples = typeof import("./examples.js") & { samples: typeof import("./sam
 
 // Requested on first need (`up`) or by the idle import, never by this module's top level: the
 // drawing is already on screen. A failed load is forgotten, so the next use asks again.
+let compilerP: Promise<unknown> | undefined;
 let coreP: Promise<Core> | undefined;
 let examplesP: Promise<Examples> | undefined;
+const loadCompiler = (): Promise<unknown> =>
+  (compilerP ??= import("./compiler.js").catch((err: unknown) => {
+    compilerP = undefined;
+    throw err;
+  }));
+/** `describe()`'s chunk: once a plan is drawn (`loadFacts`), with the editor, or when idle; never before a drawing. */
 const loadCore = (): Promise<Core> =>
-  (coreP ??= Promise.all([import("./describe-core.js"), import("./compiler.js")]).then(
-    ([describes]) => describes,
+  (coreP ??= import("./describe-core.js").then(
+    (m) => (core = m),
     (err: unknown) => {
       coreP = undefined;
       throw err;
@@ -106,7 +115,7 @@ const loadExamples = (): Promise<Examples> =>
       throw err;
     },
   ));
-/** `describe()`'s door, once it and the compiler have loaded (card RM9.285). Nothing compiles before. */
+/** `describe()`'s door, once it has loaded (card RM9.285). A plan compiles and is drawn without it. */
 let core: Core | undefined;
 /**
  * The compile job and the worker that runs it (compile-worker.ts, card MP6): loaded with the
@@ -347,6 +356,8 @@ let lastSvg = "";
  */
 let lastGood: { req: CompileRequest; level: number | null } | null = null;
 let lastRooms: RoomSummary[] = [];
+/** The plan and storey `lastRooms`, `lastSummary` and the facts line are of. */
+let factsOf: { source: string; level: number | null; all: boolean } | undefined;
 /** describe() of the storey on screen, at the last good compile (the room facts card reads it). */
 let lastSummary: SceneSummary | null = null;
 /**
@@ -619,8 +630,10 @@ function ensureEditor(rerender = true): Promise<EditMode | undefined> {
   // The editor opens on the plan boot chose, never on the empty document before it. Opening it
   // is a use: the app comes up (`up`) if it is not already.
   void up();
-  editP ??= Promise.all([import("./edit-mode.js"), loadCore(), chosen, docReady]).then(
-    ([m, , c]) => {
+  // It waits for `describe()`'s chunk, which a drawing does not: `lint` (lint-core.ts) is built on that
+  // chunk's code, so without it the editor does not open, and the page says so. The drawing stays.
+  editP ??= Promise.all([import("./edit-mode.js"), chosen, docReady, loadCompiler(), loadCore()]).then(
+    ([m, c]) => {
       edit = m.mountEditMode({
         doc: currentSource(),
         inspectAt(offset) {
@@ -645,7 +658,7 @@ function ensureEditor(rerender = true): Promise<EditMode | undefined> {
     },
     (err: unknown) => {
       editP = undefined; // a failed chunk load is retried on the next entry
-      flash(`The editor did not load: ${(err as { message?: string })?.message ?? err}`);
+      flash(`The editor did not load (${(err as { message?: string })?.message ?? err}). Reload the page to try again`);
       return undefined;
     },
   );
@@ -727,6 +740,7 @@ const previewCtl = createPreview({
   toolbar: pzToolbar,
   getRooms: () => lastRooms,
   getSummary: () => lastSummary,
+  factsState: () => (factsOf ? undefined : factsOwed),
   isEditing: () => editing && edit !== undefined,
   jumpToOffset,
   pick: pickSpan,
@@ -863,13 +877,39 @@ const showingAll = () => in3d() && selectedLevel === null && (lastPages?.length 
  * What the last render's compile said about its source: `describe()` of the whole plan and, in edit
  * mode, `lint()` (both run with the compile, in the worker). A view change that only re-narrows the
  * facts (into or out of the 3D preview's combined view) reads it again instead of describing anew.
+ * `whole` is null while that drawing's facts are owed: `describe()` had not loaded when it was made.
  */
-let analysis: { source: string; ok: boolean; whole: SceneSummary; lint: Diagnostic[] | null } | undefined;
+let analysis:
+  | { seq: number; source: string; ok: boolean; whole: SceneSummary | null; lint: Diagnostic[] | null }
+  | undefined;
+/** The facts of the drawing on screen are still to come, or did not; undefined once they are in. */
+let factsOwed: "pending" | "failed" | undefined;
+/** `html[data-facts]` says so too: the e2e specs' `waitForPlan` waits for "pending" to go. */
+function setFactsOwed(state: typeof factsOwed) {
+  factsOwed = state;
+  if (state) root.dataset.facts = state;
+  else delete root.dataset.facts;
+}
 
 /** Update the facts strip (and, in edit mode, the Facts and Checks tabs) for the last render. */
 function updateAnalysis() {
-  if (!core || !analysis) return;
+  if (!analysis) return;
   const { source, ok, whole, lint } = analysis;
+  if (!whole || !core) {
+    const all = showingAll();
+    // Facts on screen of this very plan and storey (the built-in plan's, at its first use) stand.
+    const same = ok && factsOf?.source === source && factsOf.level === activeLevel && factsOf.all === all;
+    if (!same) {
+      factsOf = undefined;
+      lastRooms = [];
+      lastSummary = null;
+      renderFactsOwed(factsEl, ok, source, activeLevel, all ? lastPages!.length : 0, factsOwed === "failed");
+    }
+    // The editor's own renders wait for `describe()`; without it, its other panels still follow.
+    if (factsOwed === "failed" || lint) edit?.updatePanels(source, ok, null, activeLevel, lint);
+    previewCtl.factsChanged();
+    return;
+  }
   // The panels report the storey on screen. `describeLevel` is the CORE's narrowing —
   // the same function behind `arch describe --level N` — so the playground and the CLI
   // cannot disagree about what one floor's facts are. A single-storey plan never gets
@@ -877,12 +917,76 @@ function updateAnalysis() {
   const summary = activeLevel === null ? whole : core.describeLevel(whole, activeLevel);
   lastRooms = ok ? (summary.rooms ?? []) : [];
   lastSummary = ok ? summary : null;
+  factsOf = { source, level: activeLevel, all: showingAll() };
   // Under the 3D preview's combined view the facts line is every storey's, added up: describe()'s
   // own totals are the lowest storey's, so the line would otherwise say "level 1" under a building.
   renderFacts(factsEl, summary, ok, source, activeLevel, showingAll() ? whole.levels : undefined);
   // Describe (the Facts tab) and Lint (the Checks tab) are edit mode's (edit-mode.ts): a visit that
   // never opens the editor never runs `lint()`.
   edit?.updatePanels(source, ok, summary, activeLevel, lint, whole);
+  previewCtl.factsChanged();
+}
+
+/** A drawing landed without its facts: fetch `describe()`'s chunk, and have the compile job send them. */
+function loadFacts(seq: number) {
+  void loadCore().then(
+    (m) => compiler?.describeFrom(m.DESCRIBE_URL),
+    (err: unknown) => {
+      console.warn("describe() did not load:", err);
+      factsLanded(seq, null);
+    },
+  );
+}
+
+/**
+ * The facts the drawing on screen owed (`CompileResult.whole` null) are in: the facts line, the rooms'
+ * facts, the knobs' figures and the Paths layer follow, for the storey on screen now. Null: they could not be
+ * had, so the facts line says so, the drawing stays, and the next render asks again. Of any other
+ * drawing they are dropped.
+ */
+function factsLanded(seq: number, facts: PlanFacts | null) {
+  if (!analysis || analysis.whole || analysis.seq !== seq || seq !== renderSeq) return;
+  setFactsOwed(facts ? undefined : "failed");
+  if (facts) analysis.whole = facts.whole;
+  else onScreen = undefined; // asked for again, it compiles again
+  updateAnalysis();
+  if (!lastGood || lastGood.req.seq !== seq) return;
+  knobsPanel.facts(analysis.source, facts?.whole);
+  if (!facts && lastGood.req.paths)
+    flash("Paths did not load. The drawing is shown without it. Reload the page to try again");
+  if (facts?.paths) {
+    lastPaths = facts.paths;
+    // The same drawing with its walks: the view, and what is open over it, stay as they are.
+    previewCtl.show(displayed(lastSvg, lastGood.req, false), false, false);
+    if (checksOn) checks?.shown();
+    const { source } = analysis;
+    if (!in3d()) void preview3d?.then((p) => p?.locate(source, activeLevel));
+  }
+}
+/** The Paths layer's drawing of the last good render (undefined: none asked for, or still owed). */
+let lastPaths: CompileResult["paths"];
+
+/**
+ * What the stage shows of the storey drawing `pageSvg`: under Paths, that storey of the overlay's
+ * drawing (reading its `.svg` would draw page 1's circulation over whatever storey is selected).
+ *
+ * Checks: the review rings over the drawing on screen, and their list (over the drawing in view
+ * mode; in edit mode the Checks tab, which lists them whether or not they are drawn). Like the
+ * Paths overlay the rings are never in `lastSvg`, which every export reads, so a download is the
+ * same with Checks on or off. A knob mid-drag draws without them: the review runs once, when the
+ * knob is let go.
+ */
+function displayed(pageSvg: string, req: CompileRequest, knobMoving: boolean): string {
+  const { source, files } = req;
+  const drawn = lastPaths ? (selectPage(lastPaths.pages, activeLevel)?.svg ?? lastPaths.svg) : pageSvg;
+  if (checks && reviewWanted()) {
+    if (knobMoving) checks.pending();
+    else {
+      const ringed = checks.overlay(drawn, source, activeLevel, files);
+      if (checksOn) return ringed;
+    }
+  } else checks?.unreviewed({ source, level: activeLevel, files });
+  return drawn;
 }
 
 /**
@@ -1011,6 +1115,7 @@ function renderRequest(source: string): CompileRequest {
     lintProfile: profile,
   };
   if (edit) req.lintUrl = edit.lintUrl;
+  if (core) req.describeUrl = core.DESCRIBE_URL;
   return req;
 }
 
@@ -1036,7 +1141,7 @@ function renderKnob(source: string): Promise<boolean | null> {
 
 /** `render` and `renderKnob`: ask for a drawing, unless it is the one on screen or in the worker. */
 function request(source: string, refit: boolean, knobMoving: boolean): Promise<Landed & { own: number }> {
-  if (!core || !jobs || !compiler) return Promise.resolve({ ok: false, seq: -1, own: 0 }); // boot renders once it is in
+  if (!jobs || !compiler) return Promise.resolve({ ok: false, seq: -1, own: 0 }); // boot renders once it is in
   const key = renderKey(source, knobMoving);
   // The drawing on screen is this request's, complete, and nothing newer has been asked for: its
   // verdict stands, and nothing is compiled (card MP9). A re-fit is never answered from the
@@ -1090,6 +1195,11 @@ function renderFailed(req: CompileRequest, err: unknown) {
     setStatus("err", "The compiler failed on this plan — try again or reload");
     checks?.unchecked("compiler");
     edit?.compileFailed();
+  }
+  // The drawing that stays may still have been owed its facts, which a newer request ends.
+  if (analysis && !analysis.whole && req.seq === renderSeq) {
+    setFactsOwed("failed");
+    updateAnalysis();
   }
   console.warn("A render did not compile:", err);
 }
@@ -1169,8 +1279,10 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
     void preview3d.then((p) =>
       refit ? p?.show(source, previewLevel(), drawnFor(source)) : p?.update(source, previewLevel(), drawnFor(source)),
     );
-  analysis = { source, ok, whole: result.whole, lint: result.lint };
+  analysis = { seq: req.seq, source, ok, whole: result.whole, lint: result.lint };
+  setFactsOwed(result.whole ? undefined : "pending");
   updateAnalysis();
+  if (!result.whole) loadFacts(req.seq);
   // Like the 3D preview, the takeoff follows the editor and the storey only while its tab is open.
   if (takeoff && factsView.classList.contains("active")) void takeoff.then((p) => p?.update(source, activeLevel));
   // The diagnostics drawer, its phone count and a live Intent verdict are edit mode's.
@@ -1216,27 +1328,11 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   }
   syncAddress();
   // The export SVG (lastSvg) is always overlay-free; the "Paths" toggle's drawing is a second
-  // compile with the circulation overlay (made with this one) for the on-screen preview only, so
-  // downloads/copies never carry it (matching how annotate is stripped for export).
+  // compile with the circulation overlay (made with this one, or following it: `factsLanded`) for the
+  // on-screen preview only, so downloads/copies never carry it (matching how annotate is stripped for export).
   const pageSvg = page ? page.svg : svg;
-  let displaySvg = pageSvg;
-  if (result.paths) {
-    // Pick the SAME storey out of the overlay compile — reading `.svg` would silently
-    // draw page 1's circulation over whatever storey is selected.
-    displaySvg = selectPage(result.paths.pages, activeLevel)?.svg ?? result.paths.svg;
-  }
-  // Checks: the review rings over the drawing on screen, and their list (over the drawing in view
-  // mode; in edit mode the Checks tab, which lists them whether or not they are drawn). Like the
-  // Paths overlay the rings are never in `lastSvg`, which every export reads, so a download is the
-  // same with Checks on or off. A knob mid-drag draws without them: the review runs once, when the
-  // knob is let go.
-  if (checks && reviewWanted()) {
-    if (knobMoving) checks.pending();
-    else {
-      const ringed = checks.overlay(displaySvg, source, activeLevel, req.files);
-      if (checksOn) displaySvg = ringed;
-    }
-  } else checks?.unreviewed({ source, level: activeLevel, files: req.files });
+  lastPaths = result.paths;
+  const displaySvg = displayed(pageSvg, req, knobMoving);
   // Another plan, or another storey, fades in (M14/M15); the first drawing of the visit (it takes over
   // the one built into the page) and every recompile of the plan on screen never do.
   const fade =
@@ -1259,7 +1355,9 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   lastSvg = pageSvg;
   lastGood = { req, level: activeLevel };
   // The knobs read the parse's top-level statements and grid, which is all `knobPlan` carries.
-  knobsPanel.sync(source, result.knobPlan as PlanNode | undefined, result.whole);
+  // The facts of the one-storey plan built into the page are there already.
+  const builtIn = planData?.source === source && !planData.pages ? planData.summary : undefined;
+  knobsPanel.sync(source, result.knobPlan as PlanNode | undefined, result.whole ?? builtIn);
   // A plan that already has knobs needs no tip pointing at them (RM9.238).
   if (result.knobPlan) knobsTip?.dismiss();
   return true;
@@ -1606,6 +1704,7 @@ async function choose(): Promise<Choice> {
     doc = built.source;
     lastSummary = built.summary;
     lastRooms = built.summary.rooms ?? [];
+    factsOf = { source: built.source, level: built.pages?.[0]?.level ?? null, all: false };
     // A plan with storeys shows its switcher with the drawing (card SR4c): the lowest storey is on
     // screen, as the live render's first drawing would be; picking another is a use, which brings
     // the app up, and its first render draws the storey picked (`redraw`).
@@ -1665,10 +1764,10 @@ try {
 /**
  * Bring the app up, once: load the compiler and the example sources, mount the header actions and
  * render the plan. Every use that needs the compiler calls it, and nothing else does (the idle
- * import compiles nothing). A boot that fails (for example, the describe chunk did not load)
+ * import compiles nothing). A boot that fails (for example, the compiler's chunk did not load)
  * says so instead of "Compiling…" for ever: the busy timer is stopped and the status is an error.
  * The promise still settles, so nothing waiting on it is left with an unhandled rejection; without
- * `core`, `render` does nothing. The failure is not kept: the next use tries again, and a second
+ * `compiler`, `render` does nothing. The failure is not kept: the next use tries again, and a second
  * failure reloads the page once (below).
  */
 function up(): Promise<void> {
@@ -1739,11 +1838,11 @@ async function builtInLabelFor(src: string, examples: Examples): Promise<string 
 }
 
 async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<void> {
-  const corePending = loadCore();
+  const compilerPending = loadCompiler();
   const jobsPending = loadJobs();
-  // Both imports can reject if describe fails. Observe them now without making the
+  // Both imports can reject. Observe them now without making the
   // gallery wait for the compiler. The awaits below still report a failure to up().
-  void Promise.allSettled([corePending, jobsPending]);
+  void Promise.allSettled([compilerPending, jobsPending]);
   const examples = await loadExamples();
   const { DEFAULT_EXAMPLE, EXAMPLES } = examples;
   fillGallery(examples);
@@ -1791,7 +1890,7 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
     docChosen();
   }
 
-  core = await corePending;
+  await compilerPending;
   jobs = await jobsPending;
   // Renders compile in the worker from here on; on a browser where it cannot run, on the page. A
   // source that may `import` waits for the bundled library modules first (libs.ts, card SR8.2).
@@ -1800,6 +1899,7 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
     // A source that writes `keep site` waits for the reader of it too (site-keeps-page.ts).
     siteKeepsFor: siteKeepsUrlFor,
     onFrames: framePlan,
+    onFacts: factsLanded,
   });
   // A task of its own for what follows: the compiler's module has just run in this one, so the
   // first render does not add to that long task (a tap in between is handled between the two).
@@ -1827,6 +1927,8 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
     is3d: in3d,
     showChecksTab: () => openTab("checks"),
     getThemeOverride: () => themeSelect.value,
+    getCore: () => core,
+    loadCore,
     els: {
       formatBtn: document.getElementById("formatSrc") as HTMLButtonElement | null,
       finishBtn: document.getElementById("finishSrc") as HTMLButtonElement | null,
@@ -1888,11 +1990,12 @@ const IDLE_FALLBACK_MS = 3000;
 function importWhenIdle() {
   if (sparesData(navigator)) return;
   const warm = () =>
-    void Promise.all([loadCore(), loadExamples(), loadJobs(), loadActions(), tipReady]).then(
+    void Promise.all([loadCompiler(), loadExamples(), loadJobs(), loadActions(), tipReady]).then(
       ([, examples, , { warmFixTextWhenIdle }]) => {
         // The gallery's samples group is data, not a compile: it joins the gallery now, as at boot.
         fillGallery(examples);
         delete root.dataset.booting;
+        void loadCore().catch(() => undefined); // the drawing a use asks for loads it if this did not
         // After the rest, which a first use waits on: what only a copied prompt reads (card RM9.447).
         warmFixTextWhenIdle();
       },

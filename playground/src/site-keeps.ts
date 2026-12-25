@@ -7,22 +7,20 @@
  *
  * No runtime import and no literal `import()`: the compile worker imports this module, and Vite's
  * wrapper round a literal dynamic import needs a document (lint-core.ts says more). The page loads
- * the reader's chunk with site-keeps-page.ts, the worker the same file by the URL a request carries
- * ({@link loadSiteKeeps}); on both sides the chunk publishes the reader when it runs.
+ * the reader's chunk with site-keeps-page.ts, the compile job the same file by the URL a request
+ * carries (compile-worker.ts `loadSiteKeeps`, as it loads lint and describe); on both sides the chunk publishes the reader when it runs.
  *
  * Nothing on the page's view path may import this module: the bundler would put it in a view-path
  * chunk, which needs a document, and the worker would import that chunk and fail
  * (e2e/preview3d.spec.ts, "startup chunks"). What the view path needs is in site-keeps-page.ts.
  */
-type Reader = typeof import("./site-keeps-core.js").siteKeepReader;
+export type SiteKeepReader = typeof import("./site-keeps-core.js").siteKeepReader;
 
 /**
  * Where site-keeps-core.ts publishes the reader when it runs (its `SITE_KEEPS_KEY`): a module
  * loaded by URL is read there, not by its export names, which the bundler renames.
  */
-const SITE_KEEPS_KEY = "__archlangSiteKeeps";
-
-let loading: Promise<Reader> | undefined;
+export const SITE_KEEPS_KEY = "__archlangSiteKeeps";
 
 /** How long a compile waits for the reader's chunk before it runs without it (milliseconds). */
 export const SITE_KEEPS_WAIT_MS = 4000;
@@ -43,35 +41,7 @@ export const soon = <T>(load: Promise<T>, ms = SITE_KEEPS_WAIT_MS): Promise<T | 
   });
 
 /** The reader, if its chunk has run here; undefined until then. */
-export const siteKeepsNow = (): Reader | undefined => {
+export const siteKeepsNow = (): SiteKeepReader | undefined => {
   const published = (globalThis as Record<string, unknown>)[SITE_KEEPS_KEY];
-  return typeof published === "function" ? (published as Reader) : undefined;
+  return typeof published === "function" ? (published as SiteKeepReader) : undefined;
 };
-
-/**
- * Load the reader (once) from its door's URL (site-keeps-core.ts `SITE_KEEPS_URL`), as
- * compile-worker.ts loads lint. Rejects on an unparseable or foreign URL, a failed import, or a
- * module that published no reader; a failed load is forgotten, so the next request asks again.
- */
-export function loadSiteKeeps(url: string, base: string): Promise<Reader> {
-  const loaded = siteKeepsNow();
-  if (loaded) return Promise.resolve(loaded);
-  loading ??= new Promise<string>((resolve) => {
-    const target = new URL(url, base);
-    // A comparison of URL origins, not a security boundary, as for lint: the URL has one producer,
-    // site-keeps-core.ts's own `import.meta.url`, sent by the page that made the worker.
-    if (target.origin !== new URL(base).origin) throw new Error("foreign origin");
-    resolve(target.href);
-  })
-    .then((href) => import(/* @vite-ignore */ href))
-    .then(() => {
-      const reader = siteKeepsNow();
-      if (!reader) throw new Error("no reader");
-      return reader;
-    })
-    .catch((err: unknown) => {
-      loading = undefined;
-      throw err;
-    });
-  return loading;
-}

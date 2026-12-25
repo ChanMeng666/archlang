@@ -31,22 +31,24 @@ import { wallPhraseOf } from "./wall-ref.js";
 import {
   accessDigraph,
   buildDoorAccessGraph,
-  outdoorsOf,
+  storeyGroundOf,
   DEFAULT_TOL,
   EXTERIOR_NODE,
   isBedroom,
+  isPrivateBedroom,
   isKitchen,
   isWetRoom,
   reachFrom,
   pointInRoomBox,
   rectOf,
   roomBox,
-  storeyWalkDigraph,
-  buildingGround,
   type AnalyzeOptions,
 } from "./analyze.js";
+import { storeyWalkDigraph, buildingGround } from "./analyze/storey-walk.js";
+import { closedAlongEdge } from "./analyze/egress-walk.js";
 import { isCirculation } from "./analyze/room-kind-checks.js";
 import { wetRoomsOnlyViaBedroom } from "./analyze/fixture-clearance.js";
+import { litOtherwise, otherLight, type RoofLit } from "./analyze/daylight.js";
 import { buildingContexts } from "./lint/storeys.js";
 import type { LevelNode } from "./ast.js";
 import type { BBox } from "./geometry/rect.js";
@@ -57,6 +59,8 @@ import { fmt3 as numStr } from "./num-format.js";
 import type { Point } from "./ast.js";
 import type { RDoor, RFurniture, ROpening, RRoom, RWall, RWindow, ResolvedPlan } from "./ir.js";
 import { openRunsOf } from "./analyze.js";
+import { openRunsStop } from "./analyze/storey-walk.js";
+import { windowServesRoom } from "./analyze/connector-checks.js";
 import { isLivingOrDining } from "./analyze/nav-grid.js";
 
 /** One concrete statement that would resolve a suggested fault, with a reason. */
@@ -220,11 +224,11 @@ function neighbourRunsOnEdge(
 /**
  * How well a room serves as the way into another (PS0.6, `skills/archlang/SKILL.md`: never route
  * a room through a bedroom): circulation first, then a living, dining or kitchen space, then any
- * other room that is neither private, then a wet room, then a bedroom last. Lower is better.
+ * other room that is neither private, then a wet room, then a bedroom last (a studio is a living space). Lower is better.
  */
 function wayInTier(r: RRoom): number {
   if (isCirculation(r)) return 0;
-  if (isBedroom(r)) return 4;
+  if (isPrivateBedroom(r)) return 4;
   if (isWetRoom(r)) return 3;
   if (isLivingOrDining(r) || isKitchen(r)) return 1;
   return 2;
@@ -381,12 +385,19 @@ export function suggestResolved(source: string, { ir, levels, plan }: ReturnType
       b === undefined
         ? OUTSIDE
         : b.grounded
-          ? { ...OUTSIDE, ontoRoof, notWayIn: ground?.notWayIn(l.level) }
+          ? {
+              ...OUTSIDE,
+              arrivals: b.landedRooms ?? [],
+              ontoRoof,
+              notWayIn: ground?.notWayIn(l.level),
+              roofLit: b.roofLit,
+            }
           : {
               from: arrivals.length > 0 ? "arrivals" : "nowhere",
               arrivals,
               exteriorOk: !anyGrounded && l === levels[0],
               ontoRoof,
+              roofLit: b.roofLit,
             };
     const insertAt = closes.get(l.level);
     return suggestStorey(l.ir, view).map((x) => ({
@@ -402,12 +413,16 @@ export function suggestResolved(source: string, { ir, levels, plan }: ReturnType
  *  whether a door to the outside may be offered there. */
 interface StoreyView {
   from: "outside" | "arrivals" | "nowhere";
+  /** The rooms shafts land in: the only starts of a storey walked from `"arrivals"`, more starts beside
+   *  its doors on one walked from the `"outside"`. */
   arrivals: readonly string[];
   exteriorOk: boolean;
   /** Would a door at this place open over a lower storey's footprint? Never offered there. */
   ontoRoof?: (c: Pick<RDoor, "host" | "at">) => boolean;
   /** The storey's doors over a lower storey's footprint that are no way in (RM9.10). */
   notWayIn?: ReadonlyMap<string, number>;
+  /** The storey's rooms a roof window lights, as `lint` reads them ({@link otherLight}). */
+  roofLit?: RoofLit;
 }
 const OUTSIDE: StoreyView = { from: "outside", arrivals: [], exteriorOk: true };
 
@@ -432,14 +447,18 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
   if (rooms.length === 0 || walls.length === 0) return [];
 
   const tol = DEFAULT_TOL;
+  const roomRects = new Map(rooms.map((r) => [r.id, roomBox(r)]));
+  const wallSegs = walls.flatMap((w) => segmentsOfWall(w));
+  const light = otherLight(ir, rooms, roomRects, tol, view.roofLit);
   // Wall count per category — a bare `on <category>` stable ref is valid iff unique.
   const categoryCount = new Map<string, number>();
   for (const w of walls) categoryCount.set(w.category, (categoryCount.get(w.category) ?? 0) + 1);
-  const access = buildDoorAccessGraph(rooms, doors, tol, undefined, openings, openRunsOf(ir, tol), outdoorsOf(ir));
+  const ground = storeyGroundOf(ir);
+  const access = buildDoorAccessGraph(rooms, doors, tol, undefined, openings, openRunsOf(ir, tol), ground);
   // Walked from the rooms shafts land in, a storey's doors to the outside are ways through, never
   // starts, one node per balcony (`storeyWalkDigraph`, as `lint`'s reachability walks it).
   const fromArrivals = view.from === "arrivals";
-  const seeds = fromArrivals ? { extraSources: view.arrivals, exterior: false } : {};
+  const seeds = { extraSources: view.arrivals, exterior: !fromArrivals };
   // Walked from the outside, a door over a lower storey's footprint that is no way in (RM9.10) is
   // no start, as `lint` walks it.
   const notWayIn = view.notWayIn ?? new Set<string>();
@@ -457,15 +476,17 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
           access.edges,
         );
   const reachable =
-    fromArrivals || notWayIn.size > 0
+    view.arrivals.length > 0 || notWayIn.size > 0
       ? reachFrom(graph, seeds)
       : new Set(access.rooms.filter((r) => r.reachable).map((r) => r.id));
+  // Which rooms demolished walls join could not be read: no door is offered for a room called cut off.
+  const unread = openRunsStop(ir, tol) !== undefined;
   // What a new door gives access THROUGH (PS0.6): a neighbour reached only by passing a bedroom
   // (or a wet room) is as private as one, whatever it is itself.
   const byId = new Map(rooms.map((r) => [r.id, r]));
   const avoiding = (test: (r: RRoom) => boolean) =>
     reachFrom(graph, { ...seeds, avoid: (id) => (byId.has(id) ? test(byId.get(id)!) : false) });
-  const noBedroom = avoiding(isBedroom);
+  const noBedroom = avoiding(isPrivateBedroom);
   const noWetRoom = avoiding(isWetRoom);
   const throughTier = (n: RRoom): number =>
     !noBedroom.has(n.id) ? 4 : !noWetRoom.has(n.id) ? Math.max(3, wayInTier(n)) : wayInTier(n);
@@ -480,6 +501,13 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
     });
     return seg !== undefined && view.ontoRoof({ host: seg, at: point });
   };
+  // The runs of a room's outside edge where a door would open onto ground closed off from the street
+  // (RM1.3e), as blocked as a run furniture stands on. A door reaches half its width either way.
+  const closedRuns = (room: RRoom, e: Edge, wall: RWall): Array<[number, number]> =>
+    closedAlongEdge(ground, roomBox(room), edgePoint(e, e.lo), edgePoint(e, e.hi), wall.thickness).map((r) => [
+      e.lo + r.from,
+      e.lo + r.to,
+    ]);
   // Every connector (door/opening) that can block a new opening's site.
   const connectors = [...doors, ...openings, ...windows].map((c) => ({ at: c.at, width: c.width }));
 
@@ -506,7 +534,11 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
         const host = hostWallForEdge(e, walls, tol);
         if (host?.wall.category !== "exterior") continue;
         if (neighboursOnEdge(e, rooms, room.id, tol).length > 0) continue; // interior wall
-        const blocked = [...blockedRuns(e, connectors, tol), ...furnitureBlockedRuns(e, rect, furniture)];
+        const blocked = [
+          ...blockedRuns(e, connectors, tol),
+          ...furnitureBlockedRuns(e, rect, furniture),
+          ...closedRuns(room, e, host.wall),
+        ];
         const free = longestFreeRun(e.lo, e.hi, blocked);
         if (!free || free.len < DOOR_WIDTH) continue;
         const point = edgePoint(e, free.mid);
@@ -526,10 +558,12 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
     if (raw.length > 0) {
       const sorted = sortRaw(raw);
       suggestions.push({
-        // Doors that open onto water exist and lead nowhere (backlog 4.5): say so rather than deny them.
-        problem: access.edges.some((e) => e.onto !== undefined)
-          ? "The building has no entrance — its only doors to the outside open onto water."
-          : "The building has no entrance — no exterior door or opening lets anyone in.",
+        // Doors that open onto water or closed ground exist and lead nowhere (backlog 4.5, RM1.3e): say so rather than deny them.
+        problem: access.edges.some((e) => e.closedGround !== undefined)
+          ? `The building has no entrance — its doors to the outside open onto ${access.edges.some((e) => e.onto !== undefined) ? "water or " : ""}ground shut off from the street.`
+          : access.edges.some((e) => e.onto !== undefined)
+            ? "The building has no entrance — its only doors to the outside open onto water."
+            : "The building has no entrance — no exterior door or opening lets anyone in.",
         code: "W_NO_ENTRANCE",
         roomId: sorted[0]!.roomId,
         candidates: toCandidates(sorted),
@@ -549,7 +583,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
     const sealed = fromArrivals
       ? !reachable.has(room.id)
       : view.from === "outside" && access.hasEntrance && node && !reachable.has(room.id);
-    if (sealed) {
+    if (sealed && !unread) {
       // Interior candidates connect to a room that already reaches the entrance;
       // exterior candidates cut a brand-new outside door. For a PRIVATE room
       // (bedroom/wet room) the interior reconnection is architecturally preferred,
@@ -567,7 +601,11 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
         const outward = e.fixed === (e.axis === "h" ? rect.y : rect.x) ? -1 : 1;
         const across = neighbourRunsOnEdge(e, rooms, room.id, tol, outward);
         const isExteriorEdge = across.length === 0 && host.wall.category === "exterior" && view.exteriorOk;
-        const blocked = [...blockedRuns(e, connectors, tol), ...furnitureBlockedRuns(e, rect, furniture)];
+        const blocked = [
+          ...blockedRuns(e, connectors, tol),
+          ...furnitureBlockedRuns(e, rect, furniture),
+          ...(isExteriorEdge ? closedRuns(room, e, host.wall) : []),
+        ];
         const runs: Array<{ to: string | null; lo: number; hi: number }> = isExteriorEdge
           ? [{ to: null, lo: e.lo, hi: e.hi }]
           : across.filter((n) => reachable.has(n.id)).map((n) => ({ to: n.id, lo: n.lo, hi: n.hi }));
@@ -625,15 +663,11 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
     }
 
     // ---- W_BEDROOM_NO_WINDOW: a bedroom with no window on its perimeter ----
-    const hasWindow = windows.some((w) => {
-      for (const e of edgesOf(rect)) {
-        const onLine = e.axis === "h" ? Math.abs(w.at.y - e.fixed) <= tol : Math.abs(w.at.x - e.fixed) <= tol;
-        const pos = e.axis === "h" ? w.at.x : w.at.y;
-        if (onLine && pos >= e.lo - tol && pos <= e.hi + tol) return true;
-      }
-      return false;
-    });
-    if (isBedroom(room) && !hasWindow) {
+    if (
+      isBedroom(room) &&
+      !windows.some((w) => windowServesRoom(w, room.id, roomRects, tol, wallSegs)) &&
+      !litOtherwise(light, room.id)
+    ) {
       const raw: RawCandidate[] = [];
       for (const e of edgesOf(rect)) {
         const host = hostWallForEdge(e, walls, tol);
@@ -673,9 +707,9 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
   const g = graph;
   const isBedroomId = (id: string): boolean => {
     const r = rooms.find((x) => x.id === id);
-    return r ? isBedroom(r) : false;
+    return r ? isPrivateBedroom(r) : false;
   };
-  if (fromArrivals || (view.from === "outside" && g.out(EXTERIOR_NODE).length > 0)) {
+  if (!unread && (fromArrivals || (view.from === "outside" && g.out(EXTERIOR_NODE).length > 0))) {
     const reachAll = reachFrom(g, seeds);
     const reachNoBed = reachFrom(g, { ...seeds, avoid: isBedroomId });
     const viaBedroom = wetRoomsOnlyViaBedroom(rooms, reachAll, reachNoBed);
@@ -692,7 +726,11 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
         const goodNeighbour = neighbours.find((id) => reachNoBed.has(id) && !isBedroomId(id));
         const isExteriorEdge = neighbours.length === 0 && host.wall.category === "exterior" && view.exteriorOk;
         if (!goodNeighbour && !isExteriorEdge) continue;
-        const blocked = [...blockedRuns(e, connectors, tol), ...furnitureBlockedRuns(e, rect, furniture)];
+        const blocked = [
+          ...blockedRuns(e, connectors, tol),
+          ...furnitureBlockedRuns(e, rect, furniture),
+          ...(goodNeighbour ? [] : closedRuns(room, e, host.wall)),
+        ];
         const free = longestFreeRun(e.lo, e.hi, blocked);
         if (!free || free.len < DOOR_WIDTH) continue;
         const point = edgePoint(e, free.mid);

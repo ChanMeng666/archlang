@@ -71,13 +71,12 @@ import {
   roomBox,
   accessGraphOf,
   buildDoorAccessGraph,
-  buildingGround,
-  storeyWalkEdges,
-  outdoorsOf,
+  storeyGroundOf,
   DEFAULT_TOL,
   type AnalyzeOptions,
   type RoomBox,
 } from "./analyze.js";
+import { buildingGround, storeyWalkEdges } from "./analyze/storey-walk.js";
 import { outerFaceBounds, segmentsOfWall, type WallSegment } from "./geometry.js";
 import { computeCirculation, walkedFromShafts } from "./analyze/circulation.js";
 import { type WalkSolids, walkSolids } from "./analyze/column-parts.js";
@@ -92,20 +91,14 @@ import { stepsHeight } from "./steps-height.js";
 // layer's lint rule asks the same question of the same windows, and a second place to
 // apply the north rotation is a second place to get it wrong.
 import { deriveSite, planCenterOfRooms, type SiteFacts, type SiteLotFacts } from "./site.js";
-import {
-  type ArrivingRun,
-  isBlockStair,
-  type RVertical,
-  roomOfVertical,
-  type VerticalKind,
-  verticalsOf,
-} from "./vertical.js";
+import { isBlockStair, type RVertical, type VerticalKind, verticalsOf } from "./vertical.js";
+import { type ArrivingRun, roomOfVertical } from "./vertical-links.js";
 import type { SiteKeepReader } from "./keep.js";
 import { keepSummary } from "./keep-summary.js";
 import { ceilingOf, datumElevationOf, drawnView, groundOf, keepResultsOf, stepsGroundOf } from "./ir.js";
 import { embedmentOf, groundAbove } from "./terrain.js";
 import { northQuarterTurns } from "./algebra/d4.js";
-import { openRunsOf } from "./analyze.js";
+import { openRunsRead } from "./analyze/demolished-runs.js";
 import type {
   RoomSummary,
   DoorSummary,
@@ -136,14 +129,14 @@ import { doorSummaries, openingSummaries, windowSummaries } from "./describe/ope
 import { copyFurnitureRows, furnitureSummaries } from "./describe/furniture.js";
 import { MAX_LINT_PLAN_STEPS, type PlanSteps, type StepStop, storeyAllowance } from "./lint/plan-steps.js";
 import { r2, r3 } from "./describe/shared.js";
+import { barriersOf } from "./wall-band.js";
 import { blockStairFacts, buildVerticalReport, shaftArrivalSeeds } from "./describe/verticals.js";
-import type { DiffFabric } from "./describe/fabric.js";
-import { diffFabricOf } from "./describe/fabric.js";
 import { siteBlock } from "./site-block.js";
 
 export type { OutdoorScheduleRow, ScheduleRow } from "./sheet-tables.js";
 
-export type { VerticalConnection, VerticalKind, VerticalStop } from "./vertical.js";
+export type { VerticalKind } from "./vertical.js";
+export type { VerticalConnection, VerticalStop } from "./vertical-links.js";
 
 export type {
   CirculationModel,
@@ -168,6 +161,14 @@ export type {
 } from "./analyze/symmetry.js";
 export type { SyntaxFacts, SyntaxRoom } from "./analyze/syntax.js";
 export type { DependsEntry, DependsFacts, DependsUnknown, DerivedWallDepends } from "./analyze/depends.js";
+export type {
+  DerivedWallProvenance,
+  InstanceProvenance,
+  ProvenanceEntry,
+  ProvenanceFacts,
+  ProvenanceHint,
+  ProvenanceHow,
+} from "./analyze/placement-written.js";
 export type {
   ApproachFact,
   ClearanceFacts,
@@ -200,6 +201,16 @@ export type {
   HeadroomUncovered,
 } from "./analyze/headroom.js";
 export type { WoflvFacts, WoflvRoom, WoflvWithheld } from "./analyze/woflv.js";
+export type {
+  EgressExit,
+  EgressFacts,
+  EgressLinkKind,
+  EgressNode,
+  EgressNotWalked,
+  EgressPlaceKind,
+  EgressRoom,
+  EgressStep,
+} from "./analyze/egress.js";
 export type { ContactFact, RoomEdge } from "./analyze/contacts.js";
 export type { KeepFact, KeepRedundancy } from "./analyze/keep-facts.js";
 
@@ -272,7 +283,7 @@ export interface DescribeOptions extends AnalyzeOptions {
    * adds {@link SceneSummary.depends}, `"clearances"` adds {@link SceneSummary.clearances},
    * `"quantities"` adds {@link SceneSummary.quantities}, `"stairs"` adds {@link SceneSummary.stairs},
    * `"headroom"` adds {@link SceneSummary.headroom}, `"woflv"` adds {@link SceneSummary.woflv},
-   * `"walls"` adds {@link SceneSummary.walls}.
+   * `"walls"` adds {@link SceneSummary.walls}, `"provenance"` adds {@link SceneSummary.provenance},
    * Absent or empty (the default), the summary is
    * byte-identical to one written before any of them existed.
    */
@@ -302,6 +313,8 @@ export const DESCRIBE_FACTS = [
   "headroom",
   "woflv",
   "walls",
+  "provenance",
+  "egress",
 ] as const;
 
 /** One opt-in fact of {@link DESCRIBE_FACTS}. */
@@ -315,7 +328,7 @@ const HANDED_IN_FACTS = DESCRIBE_FACTS;
 type HandedInFact = (typeof HANDED_IN_FACTS)[number];
 
 /** The opt-in facts of one storey's own rows, which follow its other facts on it. */
-export type StoreyOptInFacts = Pick<SceneSummary, "symmetry" | "syntax" | "depends">;
+export type StoreyOptInFacts = Pick<SceneSummary, "symmetry" | "syntax" | "depends" | "provenance">;
 
 /** The summary {@link OptInRun.finish} adds the other opt-in facts to: the top level, the storeys, and what they were read from. */
 export interface OptInTarget {
@@ -326,6 +339,10 @@ export interface OptInTarget {
   keeps: ReturnType<typeof keepResultsOf>;
   /** The storey of {@link OptInRun.onlyLevel} in `levels`, `-1` when none is, absent when every storey is read. */
   onlyIndex: number | undefined;
+  /** The adjacency tolerance the storeys' `access` was read with. */
+  tol: number;
+  /** A storey's doors that are no way in (`buildingGround`). */
+  notWayInOn(level: number): ReadonlyMap<string, number>;
 }
 
 /** One summary's opt-in facts, as its options name them. */
@@ -333,8 +350,8 @@ export interface OptInRun {
   /** The CLI will keep only this storey's opt-in analyses. */
   onlyLevel?: number;
   storey(ir: ResolvedPlan, access: SceneSummary["access"]): StoreyOptInFacts;
-  /** Add the rest in place, in their order. */
-  finish(target: OptInTarget): void;
+  /** Add the rest in place, in their order; returns the building's own (`egress`), which stands on the summary alone. */
+  finish(target: OptInTarget): Pick<SceneSummary, "egress">;
 }
 
 /**
@@ -342,7 +359,7 @@ export interface OptInRun {
  * imported by it, so that a build which never asks for one carries neither it nor their readers
  * (`src/describe-full.ts` hands it to `describe()`; the clear-height overlays import what they draw themselves).
  */
-export type OptInFacts = (opts: DescribeOptions, plan: PlanNode | undefined) => OptInRun;
+export type OptInFacts = (opts: DescribeOptions, plan: PlanNode | undefined, source?: string) => OptInRun;
 
 /** {@link DescribeOptions} without what {@link describeWithoutClearHeights} cannot read: the
  * {@link HANDED_IN_FACTS} and the net floor rings. */
@@ -593,6 +610,8 @@ function summarizeStorey(
   pieces?: { byStorey: Map<ResolvedPlan, FurnitureSummary[]>; plan?: PlanSteps },
   /** Each storey's walk obstacles once read, for the same reason: the columns draw on a total of their own. */
   walks?: { byStorey: Map<ResolvedPlan, WalkSolids & { omitted?: StepStop }>; plan?: PlanSteps },
+  /** On a storey with a door from the ground, the rooms only a shaft reaches (`VerticalReach.landedRooms`). */
+  landedRooms: readonly string[] = [],
 ): Omit<SceneSummary, "ok" | "diagnostics"> {
   const roomEls = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const doorEls = ir.elements.filter((e): e is RDoor => e.kind === "door");
@@ -701,11 +720,12 @@ function summarizeStorey(
     : furnitureSummaries(furnEls, ir.walls, doorEls, columnEls, pieces?.plan);
   pieces?.byStorey.set(ir, furniture);
 
+  const around = barriersOf(ir);
   const verticals: VerticalSummary[] = verticalEls.map((v) => ({
     id: v.id,
     kind: v.kind as VerticalKind,
     ...(v.kind === "elevator" ? {} : { dir: v.dir }),
-    room: roomOfVertical(v, roomEls),
+    room: roomOfVertical(v, roomEls, around),
     bbox: rectOf(v),
     ...(v.kind === "stair" ? { flight_width: v.width, ...(v.rail ? { rail: [...v.rail] } : {}) } : {}),
     ...(isBlockStair(v) ? blockStairFacts(v) : {}),
@@ -832,14 +852,17 @@ function summarizeStorey(
   // in are where a person arrives (PS0.3: `reachable` is then the answer `W_ROOM_UNREACHABLE`
   // reads). A plan with neither has the graph it always had, byte for byte.
   const inputs = entranceInputs(ir, roomRects, upperStorey, notWayIn);
+  const openRuns = openRunsRead(ir, tol);
+  // Noted here alone: `reroll()` charges each proof this before its `lint()`, which reads the same runs.
+  noteAnalysisSteps(openRuns.spent);
   const doorGraph = buildDoorAccessGraph(
     roomEls,
     doorEls,
     tol,
     undefined,
     openingEls,
-    openRunsOf(ir, tol),
-    outdoorsOf(ir),
+    openRuns.runs,
+    storeyGroundOf(ir),
   );
   const arrivalGraph = arrivalAccess(doorGraph, inputs);
   // `access` walks across a roof deck it does not start from, so there the deck's doors stay (RM9.532): it
@@ -849,7 +872,7 @@ function summarizeStorey(
   const throughEdges =
     arrivalGraph === doorGraph ? doorGraph.edges : doorGraph.edges.filter((e) => !dropped.has(e.doorId));
   const seeds = shaftArrivalSeeds(arrivalRooms, arrivals, roomEls);
-  const counted =
+  const fromWaysIn =
     seeds.length > 0
       ? accessGraphOf(
           roomEls.map((r) => r.id),
@@ -864,7 +887,23 @@ function summarizeStorey(
             [...storeyWalkEdges(throughEdges, ir, true, notWayIn)],
           ).rooms
         : arrivalGraph.rooms;
-  const access = withMainEntrance(counted === doorGraph.rooms ? doorGraph : { ...doorGraph, rooms: counted }, inputs);
+  // A room the storey's own doors do not reach and a shaft does is counted from where the shaft lands, as
+  // `W_ROOM_UNREACHABLE` counts it; every other room keeps its count. No width: the walk starts at the doors.
+  const beyond = new Map(
+    landedRooms.length === 0
+      ? []
+      : accessGraphOf(
+          roomEls.map((r) => r.id),
+          [...storeyWalkEdges(throughEdges, ir, false)],
+          landedRooms.map((id) => [id, null] as const),
+        )
+          .rooms.filter((r) => r.reachable)
+          .map((r) => [r.id, r]),
+  );
+  const counted = beyond.size === 0 ? fromWaysIn : fromWaysIn.map((r) => (r.reachable ? r : (beyond.get(r.id) ?? r)));
+  const named = withMainEntrance(counted === doorGraph.rooms ? doorGraph : { ...doorGraph, rooms: counted }, inputs);
+  // Unread demolished walls could join any two rooms: nothing is then said of what is reached.
+  const access = openRuns.stop ? { ...named, rooms: [], open_runs_omitted: openRuns.stop } : named;
   // The columns stand in the way of a walk as furniture does (RM9.469), read once per storey.
   const known = walks?.byStorey.get(ir);
   const allowance = known ? undefined : storeyAllowance(walks?.plan);
@@ -875,21 +914,28 @@ function summarizeStorey(
     );
   const unread = known ? known.omitted : walk.short ? allowance!.stop : undefined;
   walks?.byStorey.set(ir, { ...walk, omitted: unread });
-  const walked = computeCirculation(
-    roomEls,
-    ir.walls,
-    doorEls,
-    openingEls,
-    walk.solids,
-    // `arrivals` are this storey's own: given only where no door from the ground is (PS0.3).
-    walkedFromShafts(arrivalGraph, arrivals, roomEls, ir),
-    tol,
-    undefined,
-    verticalEls,
-    voidEls.flatMap(voidPieces),
-    arrivals,
-  );
+  const walked = openRuns.stop
+    ? null
+    : computeCirculation(
+        roomEls,
+        ir.walls,
+        doorEls,
+        openingEls,
+        walk.solids,
+        // `arrivals` are this storey's own: given only where no door from the ground is (PS0.3).
+        walkedFromShafts(arrivalGraph, arrivals, roomEls, ir),
+        tol,
+        undefined,
+        verticalEls,
+        voidEls.flatMap(voidPieces),
+        arrivals,
+        undefined,
+        openRuns.runs,
+      );
   const circulation = walked && unread ? { ...walked, columns_omitted: unread } : walked;
+  // Reached down the shaft alone: no door route from outside, but a way in all the same.
+  for (const u of circulation?.unmeasured ?? [])
+    if (u.reason === "no_door_route" && beyond.has(u.roomId)) u.reason = "by_shaft_only";
 
   // Drawing extent: union of wall points and sized-element rectangles.
   let minX = Infinity,
@@ -1086,7 +1132,9 @@ export function describeSource(
   const w = opts.wastePct;
   if (w !== undefined && !(Number.isFinite(w) && w >= 0 && w <= MAX_WASTE_PCT))
     throw new RangeError(`describe: wastePct must be a number from 0 to ${MAX_WASTE_PCT}, got ${String(w)}`);
-  return describeWithAutoIds(source, opts, optInFacts, site).summary;
+  const { ir, diagnostics, levels, plan } = resolvePlanWith(site, source, opts);
+  // Each storey summarised under its own net-area total (U.22, `summarize`).
+  return summarizeResolved(ir, diagnostics, levels, opts, plan, optInFacts, source);
 }
 
 /**
@@ -1114,47 +1162,6 @@ export function describeWithoutClearHeights(
   return describeSource(source, opts, undefined, site);
 }
 
-/** @internal The rooms of one storey whose id was assigned, not written. */
-export function autoRoomIdsOf(ir: ReturnType<typeof resolvePlanWith>["ir"]): Set<string> {
-  const ids = new Set<string>();
-  for (const e of ir?.elements ?? []) if (e.kind === "room" && (e as RRoom)._idAuthored !== true) ids.add(e.id);
-  return ids;
-}
-
-/**
- * @internal `describe()`, plus the ids of the summary's top-level `rooms[]` whose id was
- * an assigned positional auto-id (`room_<n>`) rather than author-declared — read from the
- * SAME resolve, so `diffPlans` needs no second resolve and no guess from the id's spelling.
- * Not public API: `describe()`'s own output is exactly what it was (the flag never reaches
- * a `RoomSummary`), and the set is a side channel for the diff alone.
- *
- * Without `optInFacts` the summary has none of the {@link HANDED_IN_FACTS}, asked for or not:
- * `diffPlans` reads none of them, and hands the site keeps' reader in as `site`.
- */
-export function describeWithAutoIds(
-  source: string,
-  opts: DescribeOptions = {},
-  optInFacts?: OptInFacts,
-  site?: SiteKeepReader,
-): {
-  summary: SceneSummary;
-  autoRoomIds: ReadonlySet<string>;
-  fabric: DiffFabric;
-  /** The resolve itself, for the roofs `diffPlans` compares on every storey (`src/diff-roofs.ts`). */
-  resolved: ReturnType<typeof resolvePlanWith>;
-} {
-  const resolved = resolvePlanWith(site, source, opts);
-  const { ir, diagnostics, levels, plan } = resolved;
-  const autoRoomIds = autoRoomIdsOf(ir);
-  return {
-    // Each storey summarised under its own net-area total (U.22, `summarize`).
-    summary: summarizeResolved(ir, diagnostics, levels, opts, plan, optInFacts),
-    autoRoomIds,
-    fabric: diffFabricOf(ir),
-    resolved,
-  };
-}
-
 /** @internal Takeoff reads the same summary, choosing its wall grouping on the same resolve. The
  * {@link HANDED_IN_FACTS} are read only with `optInFacts`; takeoff hands in its own `quantities` reader. */
 export function summarizeResolved(
@@ -1164,6 +1171,8 @@ export function summarizeResolved(
   opts: DescribeOptions,
   plan?: PlanNode,
   optInFacts?: OptInFacts,
+  /** The compiled source, read only by the `provenance` fact (a hint's span). */
+  source?: string,
 ): SceneSummary {
   const tol = opts.adjacencyTolMm ?? DEFAULT_TOL;
   const keeps = ir ? keepResultsOf(ir, levels) : undefined;
@@ -1222,7 +1231,7 @@ export function summarizeResolved(
   // Spend once per storey, in level order, independently for each requested fact.
   // Keep the top copy in its original property position even when the CLI will
   // spread a higher storey over it. The CLI still uses every storey's base facts.
-  const optIn = optInFacts?.(opts, plan);
+  const optIn = optInFacts?.(opts, plan, source);
   const onlyLevel = optIn?.onlyLevel;
   let onlyIndex = onlyLevel === undefined ? undefined : -1;
   let topFacts: StoreyOptInFacts | undefined;
@@ -1242,6 +1251,7 @@ export function summarizeResolved(
             adjacencies,
             pieces,
             walks,
+            building?.landedRooms.get(l.level),
           );
           if (l.level === onlyLevel) onlyIndex = i;
           const extra =
@@ -1263,6 +1273,7 @@ export function summarizeResolved(
     adjacencies,
     pieces,
     walks,
+    levels.length > 0 ? building?.landedRooms.get(levels[0]!.level) : undefined,
   );
   // The summary and levels[0] expose independent values even though the readers ran just once.
   Object.assign(top, perLevel ? structuredClone(topFacts) : optIn?.storey(ir, top.access));
@@ -1276,13 +1287,14 @@ export function summarizeResolved(
     });
     top.caption = caps[0]!;
   }
-  optIn?.finish({ top, perLevel, ir, levels, keeps, onlyIndex });
+  const whole = optIn?.finish({ top, perLevel, ir, levels, keeps, onlyIndex, tol, notWayInOn });
   return {
     ok: true,
     ...top,
     totals: withAllLevelsGrossArea(top.totals, perLevel),
     ...(perLevel ? { levels: perLevel } : {}),
     ...(vertical ? { vertical } : {}),
+    ...whole,
     diagnostics,
     // ADR 0033: the plan's keeps, measured, LAST and only when it declares one, so every byte
     // before it is what it was (PS4.3 design §3.3).

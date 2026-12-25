@@ -462,6 +462,10 @@ describe("hosted MCP over Streamable HTTP", () => {
     expect(proofCalls.at(-1)!.after).toBe(0);
     expect(replies[0].applied).toHaveLength(16);
     expect(replies.at(-1)).toMatchObject({ applied: [], skipped: [{ code: "W_WHILE_DEPRECATED", reason: NOT_TRIED }] });
+    // The reason says the limit is the request's, and what to do about it (RM9.537).
+    expect(replies.at(-1).skipped[0].reason).toContain(
+      "which the `fix` calls of one request share: call `fix` again in a request of its own",
+    );
 
     const many = await fix(pairs(100));
     expect(many.proofs).toBeLessThan(20);

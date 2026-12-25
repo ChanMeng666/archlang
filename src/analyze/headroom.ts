@@ -86,7 +86,8 @@ import {
   settledOver,
   underOf,
 } from "./carried-roof.js";
-import { area, charge, edges } from "./charged-slabs.js";
+import { area, edges } from "./charged-slabs.js";
+import { charge } from "./ring-charge.js";
 import { dormerSeams, joinRoofs, type RoofMeeting } from "./roof-valleys.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
 import { rectOf } from "./rooms.js";

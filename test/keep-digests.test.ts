@@ -68,7 +68,7 @@ const K3_DIGESTS: [string, string][] = [
   ["min-clear", "367f2a9efad686f70a06504e9dbc2b5665195590d8553a4df762f8dc50118c78"], // round 2: the `skipped` reasons beside skipped_walls (round 1: the nib no longer counts in the hall)
   ["offset-fixed", "f8afef106464365ae24ae204ed60ac392b2bb90d25913872d7acc47cd85ce29c"], // AF7 (RM-D69): only added related notes (was 08450960, AF7_MAIN)
   ["on-axis", "fa54ca816608e2c83b235ecf8327db9fad097880213b18db4f85be001d0b7934"], // AF7 (RM-D69): only added related notes (was 1a2d6ca6, AF7_MAIN)
-  ["paper", "e9c7b5c4de85c44659d2c7ded88fddb3fc97f84220ca44524e8f69182ee38a32"], // RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was eb8f3fea)
+  ["paper", "b676836d817dddab2ef6428fab763ff11b9323aff2da0ce379e949aa55a953ab"], // RM9.528: what lights a room, stair arrivals and slides that fit (was e9c7b5c4). RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was eb8f3fea)
   ["refused-limit", "8744e79cb97e882640c5f1feda1291407d108e8e1348b5b7075df6a2df182a9f"],
   ["refused-placement", "7b35c19d6e7a9dac16ea52eb13ee4058a26f2dd392fd86ecb72bafd12f7fb133"], // round 1: a keep in a component is refused where it is written // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was 8f764cae)
   ["refused", "6cef484f7bdc41f15c34025e8e3b10b393a92d47c3581f1a0f51332d87b33cda"], // round 1: numbers through num-format // AF7 (RM-D69): only added related notes (was 99ea1ef2, AF7_MAIN) // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was b09fe496)

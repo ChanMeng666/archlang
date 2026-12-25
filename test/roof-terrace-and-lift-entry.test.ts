@@ -3,7 +3,8 @@
  * the roof of a storey below is no way in, and a lift car is stepped out of on a side with floor in front.
  */
 import { describe as suite, expect, it } from "vitest";
-import { buildDoorAccessGraph, MAX_ROOF_DECK_STEPS } from "../src/analyze.js";
+import { buildDoorAccessGraph } from "../src/analyze.js";
+import { MAX_ROOF_DECK_STEPS } from "../src/analyze/storey-walk.js";
 import { computeCirculationOverlay } from "../src/analyze/circulation-overlay.js";
 import { compile, describe, lint, lintWithCoverage } from "../src/index.js";
 import type { RRoom } from "../src/ir.js";
@@ -315,7 +316,15 @@ suite("a lift is stepped out of where there is floor (RM9.532)", () => {
     const at = (x: number): unknown => {
       const room = { kind: "room", id: "r", at: { x: 0, y: 0 }, size: { w: 8000, h: 6000 } } as unknown as RRoom;
       const run = { kind: "elevator", id: "e", at: { x, y: 2000 }, size: { w: 1500, h: 1500 } } as unknown as RVertical;
-      const arrivals = [{ run, flight: run, edges: ["right" as const, "left" as const] }];
+      const arrivals = [
+        {
+          run,
+          flight: run,
+          edges: ["right" as const, "left" as const],
+          room: "r",
+          from: { below: true, above: false },
+        },
+      ];
       const access = buildDoorAccessGraph([room], [], 1);
       return computeCirculationOverlay([room], [], [], [], [], access, 1, undefined, [run], [], arrivals)!.entranceAt;
     };

@@ -543,7 +543,9 @@ export interface PlanJson {
    *  storey declares one (RM9.12). */
   voids?: VoidJson[];
   /** Output-only: connector edges from the access graph. A door that opens onto `water` with nothing
-   *  walkable drawn over it joins nothing there, so it has no edge. */
+   *  walkable drawn over it joins nothing there, so it has no edge. This key and `input_graph` are
+   *  absent on a storey whose demolished walls were too many to read (`describe().access`'s
+   *  `open_runs_omitted`): a graph without them would say that rooms are parted. */
   edges?: EdgeJson[];
   /** Output-only: interior-door adjacency dict, keyed by room id. */
   input_graph?: Record<string, string[]>;

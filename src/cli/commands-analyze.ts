@@ -320,6 +320,20 @@ export function cmdDescribe(args: Args, io: CliIo): number {
             `  ${r.id}${r.label ? ` "${r.label}"` : ""}: ${r.area_m2} m²${r.adjacent.length ? ` — adj: ${r.adjacent.join(", ")}` : ""}`,
         ),
         ...(omitted ? [omitted] : []),
+        ...(summary.levels ?? [summary]).flatMap((s) =>
+          s.access.open_runs_omitted
+            ? [
+                `access${"level" in s ? ` on level ${s.level}` : ""}: which rooms are reached omitted, too many demolished walls to read (step budget)`,
+              ]
+            : [],
+        ),
+        ...(summary.levels ?? [summary]).flatMap((s) =>
+          s.circulation?.ways_around_omitted
+            ? [
+                `circulation${"level" in s ? ` on level ${s.level}` : ""}: no wider way around the passages demolished walls leave was looked for, too many cells to read (budget)`,
+              ]
+            : [],
+        ),
         ...factLines(summary),
       ];
       io.stdout.write(lines.join("\n") + "\n");
@@ -349,6 +363,18 @@ function factLines(s: SceneSummary): string[] {
     const unlisted = storeys.flatMap((d) => [...d.elements, ...d.derived_walls]).filter((r) => r.omitted).length;
     out.push(
       `depends: ${linked} of ${s.depends.elements.length} element(s) depend on another id, a name, an axis or a host wall; ${s.depends.derived_walls.length} derived wall(s)${s.depends.unknown ? `; ${s.depends.unknown.length} element(s) whose dependencies are unknown (depends.unknown gives why)` : ""}${unlisted > 0 ? `; ${unlisted} row(s) without their lists (step budget; each says omitted)` : ""} (--json for the lists)`,
+    );
+  }
+  if (s.provenance) {
+    // Every figure is the whole plan's: the top level repeats the lowest storey (or is the one
+    // `--level` kept), so each storey is counted once.
+    const storeys = s.levels ? s.levels.flatMap((l) => l.provenance ?? []) : [s.provenance];
+    const rows = storeys.flatMap((p) => p.elements);
+    const count = (how: string): number => rows.filter((e) => e.how === how).length;
+    const walls = storeys.reduce((n, p) => n + p.derived_walls.length, 0);
+    const hints = storeys.reduce((n, p) => n + (p.hints?.length ?? 0), 0);
+    out.push(
+      `provenance: ${rows.length} element(s)${storeys.length > 1 ? ` on ${storeys.length} storeys` : ""}: ${count("literal")} at written numbers, ${count("computed")} computed, ${count("relative")} relative, ${count("derived")} derived${count("unknown") > 0 ? `, ${count("unknown")} unknown` : ""}; ${walls} derived wall(s); ${hints} room(s) a relation would place exactly${storeys.some((p) => p.omitted) ? "; lists omitted on some rows (step budget)" : ""} (--json for the rows)`,
     );
   }
   if (s.clearances) {
@@ -399,6 +425,22 @@ function factLines(s: SceneSummary): string[] {
     );
   }
   if (s.woflv) pushAll(out, woflvLines(s.woflv));
+  if (s.egress?.omitted)
+    out.push(
+      s.egress.omitted === "budget"
+        ? "egress: omitted (step budget)"
+        : "egress: omitted (a storey has too many walls to tell what they close in)",
+    );
+  else if (s.egress) {
+    const e = s.egress;
+    const two = e.rooms.filter((r) => r.second_route).length;
+    const none = e.rooms.filter((r) => r.hops === null).length;
+    const bare = (e.not_walked ?? []).filter((n) => n.reason === "no-ground-drawn").length;
+    const free = e.rooms.filter((r) => r.second_route && r.must_pass.length === 0).length;
+    out.push(
+      `egress: ${e.rooms.length} room(s), ${e.exits.length} way(s) out: ${two} room(s) with a second route that shares no door (${free} of them with no room on both), ${e.rooms.length - two - none} with one route, ${none} with none${e.not_walked ? `; ${e.not_walked.length} connector(s) or shaft(s) not walked` : ""}${bare > 0 ? `, ${bare} of them outside door(s) on an upper storey with no ground drawn outside` : ""} (--json for what each room must pass and its routes)`,
+    );
+  }
   return out;
 }
 
@@ -1063,6 +1105,7 @@ function reportWithChecks(
         ...(graph.ambiguous_rooms ? { ambiguous_rooms: graph.ambiguous_rooms } : {}),
         missing_connections: graph.missing_connections,
         extra_connections: graph.extra_connections,
+        ...(graph.unread_connections ? { unread_connections: graph.unread_connections } : {}),
       };
     }
     if (intentResult) {
@@ -1098,6 +1141,8 @@ function reportWithChecks(
         for (const r of graph.ambiguous_rooms ?? []) io.stderr.write(`  ${ambiguousRoomLine(r)}\n`);
         for (const [a, b] of graph.missing_connections) io.stderr.write(`  graph: missing connection ${a} — ${b}\n`);
         for (const [a, b] of graph.extra_connections) io.stderr.write(`  graph: unexpected connection ${a} — ${b}\n`);
+        for (const [a, b] of graph.unread_connections ?? [])
+          io.stderr.write(`  graph: connection ${a} — ${b} not checked: too many demolished walls to read\n`);
       }
       if (intentResult) {
         for (const m of intentResult.measures ?? []) io.stderr.write(measureLine(m));

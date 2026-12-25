@@ -17,6 +17,7 @@ import {
   largestPerimeterGapEdges,
   openRunsOf,
   outdoorsOf,
+  storeyGroundOf,
   roomAreaMm2,
 } from "../analyze.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands, withNetAreaBudget } from "../analyze/net-area-memo.js";
@@ -194,7 +195,15 @@ function captionSource(ir: ResolvedPlan, tol: number, spoken?: Spoken): CaptionS
     const openingEls = ir.elements.filter((e): e is ROpening => e.kind === "opening");
     const bands = storeyNetAreaBands(ir.walls);
     const outdoors = outdoorsOf(ir);
-    const graph = buildDoorAccessGraph(roomEls, doorEls, tol, undefined, openingEls, openRunsOf(ir, tol), outdoors);
+    const graph = buildDoorAccessGraph(
+      roomEls,
+      doorEls,
+      tol,
+      undefined,
+      openingEls,
+      openRunsOf(ir, tol),
+      storeyGroundOf(ir),
+    );
     // Spoken, a room the plan never named answers to a number and a way in to its room, never to
     // an id ({@link Spoken}).
     const said = spoken?.caption(graph, { rooms: roomEls, doors: doorEls, openings: openingEls, outdoors });

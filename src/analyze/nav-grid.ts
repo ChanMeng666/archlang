@@ -21,17 +21,14 @@ import type { Point } from "../ast.js";
 import type { Edge } from "../geometry/band.js";
 import { hasClosingSegment } from "../geometry.js";
 import type { RectEdge } from "../fixture-orientation.js";
+import { isBlockStair, type RVertical, verticalRect } from "../vertical.js";
 import {
   type ArrivingRun,
-  isBlockStair,
   liftSidesAmong,
   outsideOpenEdge,
-  roomOfVertical,
-  type RVertical,
   type VerticalObstacle,
   verticalObstacles,
-  verticalRect,
-} from "../vertical.js";
+} from "../vertical-links.js";
 import {
   rectOf,
   roomBox,
@@ -131,6 +128,12 @@ function distPointToRect(px: number, py: number, r: BBox): number {
 }
 
 /** @internal The whole-plan nav grid; exported only so the grid searches' signatures can be. */
+/** Record that `g` read the unequal pair `id` at its narrower leaf ({@link NavGrid.narrowLeaf}). */
+function noteNarrowLeaf(g: NavGrid, id: string): void {
+  if (!g.narrowLeaf) g.narrowLeaf = new Set();
+  g.narrowLeaf.add(id);
+}
+
 /** A nav grid built once and shared ({@link computeCirculation}'s `navCache`). */
 export interface NavCache {
   grid?: NavGrid | null;
@@ -179,6 +182,25 @@ export interface NavGrid {
   openedBy?: Map<number, string[]>;
   /** 1 on a floor cell furniture closes ({@link seedCells}). Absent on a hand-built grid. */
   floorEroded?: Uint8Array;
+  /** The ids of the unequal pairs read at their narrower leaf, furniture leaving only that one
+   *  ({@link narrowerLeaf}): a doorway between rooms when it is carved, an entrance when a walk is
+   *  seeded at it. Bookkeeping only: nothing measured reads it; `W_PATH_TOO_NARROW` names such a
+   *  pair by it (card RM9.541). */
+  narrowLeaf?: Set<string>;
+  /** 1 for a room, by its index, that is walked into and never through: no search from the entrance steps from
+   *  its floor onto a cell outside it ({@link leavesDeadEnd}). Absent where every room may be crossed. */
+  deadEnd?: Uint8Array;
+}
+
+/** `g` with the rooms of `ids` walked into and never through; `g` itself with none. */
+function withDeadEnds(g: NavGrid, rooms: readonly RRoom[], ids: ReadonlySet<string> | undefined): NavGrid {
+  return ids?.size ? { ...g, deadEnd: Uint8Array.from(rooms, (r) => (ids.has(r.id) ? 1 : 0)) } : g;
+}
+
+/** Does the step from `u` to `v` leave a room that is no way through? */
+export function leavesDeadEnd(g: NavGrid, u: number, v: number): boolean {
+  const from = g.roomIdx[u]!;
+  return from >= 0 && g.deadEnd![from] === 1 && g.roomIdx[v] !== from;
 }
 
 /**
@@ -537,21 +559,29 @@ const shaftPoint = (a: ShaftArrival): Point =>
  * An obstacle names its own run: a block stair gives one obstacle per piece, so the obstacles do
  * not line up with the runs. The edges belong to the flight stepped off ({@link steppedOff}), which
  * on a block climbing on from here is not the piece that is open.
+ *
+ * A second run drawn on the stepped-off flight's own rectangle ({@link standsOn}: the flight up and
+ * the flight down of one stairwell under two ids) takes the edges too. It is the same piece of
+ * floor, and its halo across the head would otherwise seal the landing of the flight that arrives.
  */
 function withArrivalEdges(obstacles: VerticalObstacle[], arrivals: readonly ShaftArrival[]): VerticalObstacle[] {
   if (arrivals.length === 0) return obstacles;
   return obstacles.map((ob) => {
-    const a = arrivals.find((x) => steppedOff(ob, x));
-    if (!a) return ob;
-    const extra = a.edges.filter((e) => !ob.open.includes(e));
+    // Every arrival it is, or stands on: with two stairs on one rectangle each may arrive, by its own
+    // edge, and taking the first alone made the grid depend on which was written first.
+    const extra: RectEdge[] = [];
+    for (const a of arrivals) {
+      if (!steppedOff(ob, a) && !standsOn(ob, a)) continue;
+      for (const e of a.edges) if (!ob.open.includes(e) && !extra.includes(e)) extra.push(e);
+    }
     return extra.length > 0 ? { ...ob, open: [...ob.open, ...extra] } : ob;
   });
 }
 
 /** A shaft a storey with no exterior entrance is reached by, and the room it lands in
- *  ({@link roomOfVertical} — the room `verticalReach` names as an arrival room), read at the
- *  flight stepped off. */
-interface ShaftArrival {
+ *  ({@link ArrivingRun.room} — the room `verticalReach` names as an arrival room), read beyond the
+ *  edge of the flight stepped off. */
+export interface ShaftArrival {
   run: RVertical;
   /** The edge(s) a person steps off across ({@link ArrivingRun.edges}); never empty. */
   edges: readonly RectEdge[];
@@ -571,6 +601,11 @@ function steppedOff(ob: VerticalObstacle, a: ShaftArrival): boolean {
   return sameRect(ob.rect, a.flight);
 }
 
+/** Is `ob` another run's obstacle on the very rectangle of the flight arrival `a` steps off? */
+function standsOn(ob: VerticalObstacle, a: ShaftArrival): boolean {
+  return ob.run !== undefined && ob.run !== a.run.id && sameRect(ob.rect, a.flight);
+}
+
 /** Is `r` flight `f`'s own rectangle? */
 function sameRect(r: BBox, f: Pick<RVertical, "at" | "size">): boolean {
   return r.x === f.at.x && r.y === f.at.y && r.w === f.size.w && r.h === f.size.h;
@@ -579,9 +614,11 @@ function sameRect(r: BBox, f: Pick<RVertical, "at" | "size">): boolean {
 /** The arriving runs that land in a room of `rooms`, each at the flight stepped off. */
 export function landedOn(arrivals: readonly ArrivingRun[], rooms: readonly RRoom[]): ShaftArrival[] {
   const out: ShaftArrival[] = [];
-  for (const { run, edges, flight } of arrivals) {
-    const roomId = roomOfVertical(flight, rooms);
-    if (roomId !== null && edges.length > 0) out.push({ run, edges, flight, roomId });
+  if (arrivals.length === 0) return out;
+  // The room is read where the arrivals are, with the storey's walls ({@link ArrivingRun.room}).
+  const known = new Set(rooms.map((r) => r.id));
+  for (const { run, edges, flight, room } of arrivals) {
+    if (room !== null && known.has(room) && edges.length > 0) out.push({ run, edges, flight, roomId: room });
   }
   return out;
 }
@@ -799,7 +836,7 @@ export function bfsNearest(
     const k = queue[h]!;
     for (let i = 0, m = neighbours4(k, g.nx, g.ny, nb4); i < m; i++) {
       const nb = nb4[i]!;
-      if (g.free[nb] && dist[nb]! < 0) {
+      if (g.free[nb] && dist[nb]! < 0 && !(g.deadEnd && leavesDeadEnd(g, k, nb))) {
         dist[nb] = dist[k]! + 1;
         parent[nb] = k;
         from[nb] = from[k]!;
@@ -902,7 +939,7 @@ export function widestBottleneck(
     done[u] = 1;
     for (let i = 0, m = neighbours4(u, g.nx, g.ny, nb4); i < m; i++) {
       const nb = nb4[i]!;
-      if (!g.free[nb] || done[nb]) continue;
+      if (!g.free[nb] || done[nb] || (g.deadEnd && leavesDeadEnd(g, u, nb))) continue;
       const cand = Math.min(best[u]!, g.clearMm[nb]!);
       if (cand > best[nb]!) {
         best[nb] = cand;
@@ -1401,6 +1438,7 @@ function buildGrid(
     const own =
       c.narrower && readsLeaves(g) && ([0, -1] as const).some((end) => c.narrower!.isLeft(spots(end), bodyRadius));
     const clear = own ? c.narrower!.clear : c.clear;
+    if (own && c.id !== undefined) noteNarrowLeaf(g, c.id);
     for (const paths of ways) {
       for (const p of paths) apply(p.cells, clear);
       if (paths.length > 0) {
@@ -1605,6 +1643,8 @@ export function buildNav(
   cache?: NavCache,
   /** Counts the cells of the grid when one is built here (not on a cache hit). Out only. */
   stats?: NavStats,
+  /** The rooms that are walked into and never through, by id ({@link NavGrid.deadEnd}). */
+  deadEnds?: ReadonlySet<string>,
 ): Nav {
   // A storey with an exterior entrance walks from it, whatever shafts land here; one
   // without walks from where its shafts land, or not at all.
@@ -1683,7 +1723,7 @@ export function buildNav(
   if (!built) return { kind: "none" };
   // Seeding stamps entrance widths into `clearMm`, the one array touched after the build, so a
   // shared grid is seeded on its own copy of it.
-  const g: NavGrid = cache ? { ...built, clearMm: built.clearMm.slice() } : built;
+  const g = withDeadEnds(cache ? { ...built, clearMm: built.clearMm.slice() } : built, rooms, deadEnds);
 
   // Each room's full free-cell list, row-major (route bottlenecks seed the whole source
   // room so its internal crowding can't cap the route), and the point it is measured to.
@@ -1742,7 +1782,7 @@ export function buildNav(
   for (const a of viaShaft ? arrivals : []) {
     const ri = roomIndexById.get(a.roomId);
     if (ri === undefined) continue;
-    const ks = seedsOff(a.flight, a.edges, ri, (o) => steppedOff(o, a));
+    const ks = seedsOff(a.flight, a.edges, ri, (o) => steppedOff(o, a) || standsOn(o, a));
     if (ks.length === 0) continue; // that landing is covered; another run's may not be
     const ordinal = entranceSeeds.length;
     entranceSeeds.push(ks);
@@ -1798,6 +1838,8 @@ export function buildNav(
           const before = open.map((o) => o.filter((k) => narrower.isLeft([centreOf(g, k)], bodyRadius)));
           ks = before.find((o) => o.length > 0)!;
           clear = narrower.clear;
+          // On the grid as built, which a caller that shares it keeps (`g` is this walk's copy).
+          noteNarrowLeaf(built, id);
         }
       }
       if (foot) feet.set(foot.run, ks);

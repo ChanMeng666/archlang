@@ -194,7 +194,7 @@ suite("every entry of the package hands the reader in", () => {
   it("only the named files reach the resolver without going through src/resolve-full.ts", () => {
     const REQUIRED = /\b(?:resolveWith|resolveAllWith|resolveAllUnmemoisedWith|resolvePlanWith)\b/;
     const OPTIONAL =
-      /\b(?:compileUncachedWithoutErrorCard|compileWork|compileWithoutErrorCard|compileWithWalks|describeSource|describeWithAutoIds|describeWithoutClearHeights)\s*\(/;
+      /\b(?:compileUncachedWithoutErrorCard|compileWork|compileWithoutErrorCard|compileWithWalks|describeSource|describeWithoutClearHeights)\s*\(/;
     const code = (f: string): string =>
       readFileSync(f, "utf8")
         .split("\n")
@@ -218,12 +218,10 @@ suite("every entry of the package hands the reader in", () => {
       "src/compile-walks.ts", // the playground's Paths layer: its caller's reader, or none
       "src/describe-full.ts", // describe(): siteKeepReader
       "src/describe.ts", // declares them
-      "src/diff.ts", // siteKeepReader, both sides
       "src/pipeline.ts", // declares them
     ]);
     for (const [f, n] of [
       ["src/compile-uncached.ts", 1],
-      ["src/diff.ts", 2],
       ["src/describe-full.ts", 1],
       ["src/compile.ts", 1],
     ] as const) {

@@ -29,6 +29,7 @@ import {
   largestPerimeterGapCircle,
   largestPerimeterGapRing,
 } from "../../analyze/perimeter-gap.js";
+import { litOtherwise, type OtherLight, otherLight } from "../../analyze/daylight.js";
 import type { WallSegment } from "../../geometry.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { zoneFixtureCategories } from "../../fixtures-catalog-facts.js";
@@ -41,11 +42,32 @@ import type { LintContext, LintRule } from "../context.js";
 import { capFirst } from "../../naming.js";
 import { DEFAULT_RULESET, DOUBLE_BED_MIN_WIDTH_MM, type LintRuleset } from "../ruleset.js";
 import { cite, type RuleKey } from "../rule-ref.js";
+import { arcLength, arcParamAt } from "../../geometry/arc.js";
+import { subArc } from "../../geometry/intersect.js";
 import { innerFaceOfRoomEdge } from "../../fixture-orientation.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands } from "../../analyze/net-area-memo.js";
 import { netAreaOmission } from "../../analyze/net-area-omission.js";
 import { itemWords, pasteSet, roomDefiningItems, withClearances } from "../defining.js";
 import type { PasteFailure } from "../fixture-paste.js";
+
+/** The rooms a stair, lift or escalator that also stops on another storey can be boarded or left in, per
+ *  storey: a block stair's two ends can stand in two. A run drawn on one storey alone leads nowhere the
+ *  plan shows, so it is no way in. */
+const SHAFT_ROOMS = new WeakMap<LintContext["roomRects"], ReadonlySet<string | null | undefined>>();
+function shaftRooms(ctx: LintContext): ReadonlySet<string | null | undefined> {
+  let rooms = SHAFT_ROOMS.get(ctx.roomRects);
+  if (rooms === undefined) {
+    rooms = new Set(
+      (ctx.building.connections ?? []).flatMap((c) =>
+        c.stops
+          .filter((s) => s.level === ctx.ir.level)
+          .flatMap((s) => [s.room, s.steps_off?.below, s.steps_off?.above]),
+      ),
+    );
+    SHAFT_ROOMS.set(ctx.roomRects, rooms);
+  }
+  return rooms;
+}
 
 /** A door on a stair landing. */
 const onLanding = (c: LintContext["connectors"][number]): boolean => c.kind === "door" && c._foot !== undefined;
@@ -53,12 +75,15 @@ const onLanding = (c: LintContext["connectors"][number]): boolean => c.kind === 
 /**
  * Is there a way into the room: a door, a cased opening or a run a demolished wall leaves open, on
  * its edge? A door on a stair landing is one into the room its stair climbs from and the one behind
- * its wall, as the access graph joins them, and not into a room drawn under the landing.
+ * its wall, as the access graph joins them, and not into a room drawn under the landing. A stair or
+ * lift that stops in the room is one too ({@link shaftRooms}): a loft has no other.
  */
 export function hasWayIn(ctx: LintContext, r: RRoom): boolean {
   const rect = ctx.roomRects.get(r.id)!;
   const onEdge = (c: { at: { x: number; y: number } }): boolean => pointOnRoomEdge(c.at, rect, ctx.rules.tolMm);
-  if (ctx.connectors.some((c) => !onLanding(c) && onEdge(c)) || ctx.openRuns.some(onEdge)) return true;
+  if (ctx.connectors.some((c) => !onLanding(c) && onEdge(c))) return true;
+  if (ctx.openRuns.some((c) => c.openRun?.between.includes(r.id))) return true;
+  if (shaftRooms(ctx).has(r.id)) return true;
   return ctx.connectors.some(onLanding) && ctx.access().edges.some((e) => e.on && e.between.includes(r.id));
 }
 
@@ -97,14 +122,29 @@ const GROSS_AREA_HINT =
 const GROSS_AREA_BUDGET_HINT =
   "gross-area: this room's net area was not measured because the net-area work this storey may cost (a count, `MAX_NET_PLAN_WORK`) was spent on the rooms before it, so its drawn area, to the wall centrelines, was read instead; the clause measures net floor.";
 
+const OTHER_LIGHT = new WeakMap<LintContext["roomRects"], OtherLight>();
+/** The storey's {@link otherLight}, read once per lint context. */
+export function otherLightOf(ctx: LintContext): OtherLight {
+  let light = OTHER_LIGHT.get(ctx.roomRects);
+  if (light === undefined) {
+    light = otherLight(ctx.ir, ctx.rooms, ctx.roomRects, ctx.rules.tolMm, ctx.building.roofLit);
+    OTHER_LIGHT.set(ctx.roomRects, light);
+  }
+  return light;
+}
+
 /**
  * Does any window serve the room? The one window-attribution fact the daylight rules read
  * (`W_BEDROOM_NO_WINDOW`, `W_HABITABLE_NO_WINDOW`): {@link windowServesRoom}, a window centred
  * on the room's own perimeter, or one on an arc edge that the shape attributes to it (PS0.12) —
- * the tests `describe().windows[].room` is built from.
+ * the tests `describe().windows[].room` is built from. A glazed door to the outside and a roof
+ * window over the room's floor count as one ({@link otherLight}).
  */
 export function roomHasWindow(ctx: LintContext, r: RRoom): boolean {
-  return ctx.windows.some((win) => windowServesRoom(win, r.id, ctx.roomRects, ctx.rules.tolMm, ctx.wallSegs));
+  return (
+    ctx.windows.some((win) => windowServesRoom(win, r.id, ctx.roomRects, ctx.rules.tolMm, ctx.wallSegs)) ||
+    litOtherwise(otherLightOf(ctx), r.id)
+  );
 }
 
 /**
@@ -229,7 +269,7 @@ export function pasteFailureWhy(ctx: LintContext, failure: PasteFailure): string
                   ? "this lint run has checked as many quoted placements as it may (`hint-budget` in the coverage report), so none is quoted; place it by hand"
                   : failure === "no-wall"
                     ? "it has no straight wall running square to the page for one to back onto, so give it one or place the fixture with `at (x,y)` and `rotate`"
-                    : "no wall of it has a run clear of its doors and furniture for one, so make room first";
+                    : "no position tried on its walls was clear of its doors and furniture for one, so place it by hand, or make room first";
 }
 
 /** What a room held to a per-use floor is called in the `W_ROOM_TOO_SMALL` message. */
@@ -812,12 +852,18 @@ const ENTRY_HINT =
 /** Why a bedroom reads as a double (PS5.2): its bed, never its label. */
 const DOUBLE_HINT = `It reads as a double bedroom from its bed: a \`double_bed\`, a \`bed\` wider than ${DOUBLE_BED_MIN_WIDTH_MM} mm, or two beds.`;
 
-/** The open runs of the storey ({@link LintContext.openRuns}, B3a) as straight wall segments of
+/** The open runs of the storey ({@link LintContext.openRuns}, B3a) as wall segments of
  *  their own span: what a perimeter-cover measure counts as closing the edge. */
 function openRunSegs(ctx: LintContext): WallSegment[] {
   return ctx.openRuns.flatMap((c, index) => {
     const h = c.host;
     if (!h) return [];
+    if (h.arc) {
+      const mid = arcParamAt(h.arc, c.at);
+      const half = c.width / arcLength(h.arc) / 2;
+      const arc = subArc(h.arc, Math.max(0, mid - half), Math.min(1, mid + half));
+      return [{ a: arc.a, b: arc.b, arc, thickness: h.thickness, category: h.category, wallId: h.wallId, index }];
+    }
     const dx = h.b.x - h.a.x;
     const dy = h.b.y - h.a.y;
     const len = Math.hypot(dx, dy);

@@ -70,5 +70,11 @@ export const CHECK_PER_PERIOD = 600;
  * and `fix` says how many it did not try. The npm server and the CLI try every loop. Set from the
  * costliest shapes measured (loops of thin walls): 1.1 to 1.6 s of a whole call, against 2.7 s at twice this.
  * `lint()`'s wall-collision and WC side-clearance checks note no steps, so the budget does not count them.
+ * Measured (card RM9.537): it does not need to. The drawing's length, at 32 steps a code unit, stops the
+ * proofs first: a long wall with 300 partitions, 40 pans against it and seven counted loops gets two proofs
+ * and a whole `fix` call of about 0.4 s, and the heaviest plan those two checks admit (1,500 pans, both
+ * checks at their step limit) gets no proof and takes about 1.1 s. Those times are of this Worker's
+ * handler run in Node on one development machine, not of the deployed Worker: its CPU time on these
+ * plans is still to be measured there.
  */
 export const WHILE_PROOF_WORK = 10_000_000;

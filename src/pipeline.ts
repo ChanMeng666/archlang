@@ -311,14 +311,14 @@ export function compileUncachedWithoutErrorCard(
     const cap = [MAX_JOINERY_WORK, MAX_TAG_TESTS, MAX_JOINERY_SPLIT_WORK][count];
     const total = [MAX_JOINERY_WORK_TOTAL, MAX_TAG_TESTS_TOTAL, MAX_JOINERY_SPLIT_WORK_TOTAL][count];
     const fix = [
-      "draw fewer walls over one another, or draw a long curved wall as an `arc` or with fewer points",
+      "draw fewer walls over one another or fewer openings tens of metres wide, or draw a long curved wall as an `arc` or with fewer points",
       "or draw fewer tagged openings over one another",
       "or draw fewer walls over or across one another",
     ][count];
     all.push({
       severity: "error",
       message: whole
-        ? `${what} takes the plan past ${total} ${unit}, the most one plan may take (the storeys before it took ${prior}); draw fewer storeys, or split this one or draw fewer ${tags ? "tagged openings" : "walls"} over one another in it`
+        ? `${what} takes the plan past ${total} ${unit}, the most one plan may take (the storeys before it took ${prior}); draw fewer storeys, or split this one or draw fewer ${tags ? "tagged openings" : "walls"} over one another${count === 0 ? " or fewer openings tens of metres wide" : ""} in it`
         : `${what} takes more than ${cap} ${unit}, the most one storey may take; split the storey, ${fix}`,
       code: "E_DRAWING_LIMIT",
       ...(plan?.headerSpan ? { span: plan.headerSpan } : {}),

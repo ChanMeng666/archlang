@@ -30,7 +30,7 @@ import { clipToBox, ringArea2 } from "../geometry/slab-area.js";
 import type { ResolvedPlan, RRoof, RRoofSurface, RRoom } from "../ir.js";
 import { maxOf, minOf } from "../many.js";
 import { type PlanBox, type RoofLayers, SLIVER } from "./carried-roof.js";
-import { charge } from "./charged-slabs.js";
+import { charge } from "./ring-charge.js";
 import { type Found, joinCarried, wingEnds } from "./roof-valleys.js";
 
 /** What {@link readPlainRoof} finds over a stair. */

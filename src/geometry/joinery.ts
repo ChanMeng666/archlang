@@ -487,9 +487,22 @@ function splitAll(universe: Tagged[], intern: PointInterner, work: CompileWork |
             collect(j);
           }
         });
-      } else {
+      } else if (fallback) {
         pay(index.overflowSize);
-        index.forEach(grown, collect, fallback ? pay : undefined);
+        index.forEach(grown, collect, pay);
+      } else {
+        // A straight edge's own range: the same buckets, each read backwards and only down to `i`,
+        // since the earlier indices' pairs were handled when those edges asked. The candidates are the
+        // same set, sorted below, and the charges the same counts: what a pair that shares many cells
+        // costs in visits is halved, and nothing is paid here that was not before (card RM9.135).
+        pay(index.overflowSize);
+        index.forEachBucket(grown, (bucket) => {
+          for (let k = bucket.length - 1; k >= 0; k--) {
+            const j = bucket[k]!;
+            if (j <= i) break;
+            collect(j);
+          }
+        });
       }
     }
     candidates.sort((x, y) => x - y);

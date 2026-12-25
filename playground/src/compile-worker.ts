@@ -8,13 +8,15 @@
  * - `runCompileJob`: what one render needs from the compiler, as plain, structured-clonable data
  *   (strings, numbers, arrays and plain objects): the drawing (and each storey's), the
  *   diagnostics, `describe()` of the whole plan, `lint()` when the editor shows Lint, the Paths
- *   overlay's drawing when that layer is on, and the top-level statements the knobs read. Nothing
+ *   overlay's drawing when that layer is on, and the top-level statements the knobs read. The first
+ *   drawing waits for no `describe()`: until its code is in, a result has the drawing and `whole: null`,
+ *   and the rest (`PlanFacts`) follows in a message of its own (`runFactsJob`). Nothing
  *   the page cannot clone crosses: no Scene (an export that needs one compiles it on the page,
  *   `sceneFor`) and no whole AST (the knobs read only the plan's `grid` and its top-level `let`
  *   and `assign` statements, `extractKnobs` in knobs.ts).
  * - the worker: this same module, started as a module Worker from its own URL (`WORKER_URL`).
- *   It is part of the page's build, so the worker imports the same compiler and describe chunks
- *   as the page and can reuse the cached files. Inside a worker it answers each request with the
+ *   It is part of the page's build, so the worker imports the same compiler chunk (and, by URL, the
+ *   same describe and lint chunks) as the page and can reuse the cached files. Inside a worker it answers each request with the
  *   job's result. On the page it registers nothing.
  * - `createCompileClient`: the page's side. At most one request is in the worker and one waits;
  *   a newer request replaces the waiting one, and a reply to a request older than the latest sent
@@ -26,14 +28,13 @@
  * The page and the worker run the same function on the same compiler build, so a request gives
  * byte-identical results in both (playground/test/compile-worker.test.ts, e2e/editing.spec.ts).
  *
- * Its static imports are the compiler, `describe()` and nothing of the page's: a worker that imported the
+ * Its static imports are the compiler and nothing of the page's: a worker that imported the
  * page's entry chunk would run the page's code, which needs a document, and fail
  * (e2e/preview3d.spec.ts, "startup chunks", walks this chunk's imports).
  */
 import type { CompileOptions, Diagnostic, LintOptions, PlanNode, Scene, SceneSummary } from "archlang";
 import { compile, makeVirtualWorld, THEMES } from "./compiler.js";
-import { compileWithWalks, describe } from "./describe-core.js";
-import { loadSiteKeeps, siteKeepsNow, soon } from "./site-keeps.js";
+import { SITE_KEEPS_KEY, type SiteKeepReader, siteKeepsNow, soon } from "./site-keeps.js";
 
 // `lint` is no compile's, embed's or view-mode render's (only edit mode's requests ask for it), so
 // it is neither in the compiler chunk (card EB.2, src/compile-path.ts) nor on the first use's path
@@ -50,44 +51,102 @@ type Lint = typeof import("./lint-core.js").lint;
  * holds the two spellings together).
  */
 const LINT_KEY = "__archlangLint";
-let loadedLint: Lint | undefined;
-let lintP: Promise<Lint> | undefined;
-/**
- * Load `lint` (once) from its door's URL (lint-core.ts `LINT_URL`) for the requests that ask for it.
- * Settles either way: it resolves only with a function, and rejects on a missing, unparseable or
- * foreign URL, a failed import, or a module that published no `lint`. A failed load is forgotten,
- * so the next request asks again.
- */
-export function loadLint(url: string | undefined): Promise<Lint> {
-  if (url === undefined) return Promise.reject(new Error("a request that asks for lint carries no lintUrl"));
-  let target: URL;
-  try {
-    target = new URL(url, import.meta.url);
-  } catch (err) {
-    return Promise.reject(err);
-  }
-  // A comparison of URL origins, not a security boundary: `lintUrl` has one producer, lint-core.ts's
-  // own `import.meta.url` sent by the page that made this worker. It keeps a URL on another host
-  // out; under an opaque origin (a `file:` module in the tests, `blob:` or `data:`) both sides
-  // read "null" and pass.
-  if (target.origin !== new URL(import.meta.url).origin)
-    return Promise.reject(new Error(`lint loads only from this build's origin, not ${url}`));
-  lintP ??= import(/* @vite-ignore */ target.href)
-    .then(() => {
-      const published = (globalThis as Record<string, unknown>)[LINT_KEY];
-      if (typeof published !== "function") throw new Error(`${url} published no lint function`);
-      loadedLint = published as Lint;
-      return loadedLint;
-    })
-    .catch((err: unknown) => {
-      lintP = undefined;
-      throw err;
-    });
-  return lintP;
+/** A module of this build loaded by its URL, once: what its door publishes under `key`. */
+function byUrl<T>(what: string, field: string, key: string, published: (value: unknown) => value is T) {
+  let loading: Promise<T> | undefined;
+  const door = {
+    /** What the door published, once it has loaded. */
+    value: undefined as T | undefined,
+    /**
+     * Settles either way: it resolves only with what the door publishes, and rejects on a missing,
+     * unparseable or foreign URL, a failed import, or a module that published nothing. A failed load
+     * is forgotten, so the next request asks again.
+     */
+    load(url: string | undefined): Promise<T> {
+      if (url === undefined) return Promise.reject(new Error(`a request that asks for ${what} carries no ${field}`));
+      let target: URL;
+      try {
+        target = new URL(url, import.meta.url);
+      } catch (err) {
+        return Promise.reject(err);
+      }
+      // A comparison of URL origins, not a security boundary: each URL has one producer, its door's
+      // own `import.meta.url` sent by the page that made this worker. It keeps a URL on another host
+      // out; under an opaque origin (a `file:` module in the tests, `blob:` or `data:`) both sides
+      // read "null" and pass.
+      if (target.origin !== new URL(import.meta.url).origin)
+        return Promise.reject(new Error(`${what} loads only from this build's origin, not ${url}`));
+      loading ??= import(/* @vite-ignore */ target.href)
+        .then(() => {
+          const value = (globalThis as Record<string, unknown>)[key];
+          if (!published(value)) throw new Error(`${url} published no ${what} function`);
+          door.value = value;
+          return value;
+        })
+        .catch((err: unknown) => {
+          loading = undefined;
+          throw err;
+        });
+      return loading;
+    },
+  };
+  return door;
 }
-/** Whether `runCompileJob` can run `req` now: it asks for no lint, or `lint` has loaded. */
-export const jobReady = (req: Pick<CompileRequest, "lintProfile">): boolean =>
-  req.lintProfile === null || loadedLint !== undefined;
+const lintDoor = byUrl("lint", "lintUrl", LINT_KEY, (v): v is Lint => typeof v === "function");
+/** Load `lint` (once) from its door's URL (lint-core.ts `LINT_URL`) for the requests that ask for it. */
+export const loadLint = (url: string | undefined): Promise<Lint> => lintDoor.load(url);
+
+// `describe()` and the Paths layer's compile, by URL as `lint` is: no drawing needs them, so neither the
+// first compile nor the first use loads them before it draws (`compilerPathBudget`,
+// `firstUsePathBudget`). The page gives the URL once a drawing is on screen (`describeFrom`).
+type Describes = Pick<typeof import("./describe-core.js"), "compileWithWalks" | "describe">;
+/** Where describe-core.ts publishes them when it runs (its `DESCRIBE_KEY`). */
+const DESCRIBE_KEY = "__archlangDescribe";
+const describeDoor = byUrl(
+  "describe",
+  "describeUrl",
+  DESCRIBE_KEY,
+  (v): v is Describes => typeof (v as Partial<Describes> | undefined)?.describe === "function",
+);
+/** Load `describe()` (once) from its door's URL (describe-core.ts `DESCRIBE_URL`). */
+export const loadDescribe = (url: string | undefined): Promise<Describes> => describeDoor.load(url);
+
+// The reader of `keep site …` (ADR 0038), by URL in the same way: the client says where it is for a source
+// that writes one. The jobs read what the door published with `siteKeepsNow()`, as the page's own calls do.
+const siteKeepsDoor = byUrl(
+  "site keeps",
+  "siteKeepsUrl",
+  SITE_KEEPS_KEY,
+  (v): v is SiteKeepReader => typeof v === "function",
+);
+/** Load the reader of `keep site …` (once) from its door's URL (site-keeps-core.ts `SITE_KEEPS_URL`). */
+export const loadSiteKeeps = (url: string | undefined): Promise<SiteKeepReader> => siteKeepsDoor.load(url);
+
+type Needs = Pick<CompileRequest, "lintProfile" | "describeUrl" | "siteKeepsUrl">;
+/** Each thing `req` waits for that is not in yet. */
+const waitsFor = (req: Needs) => ({
+  lint: req.lintProfile !== null && lintDoor.value === undefined,
+  describe: req.lintProfile !== null && req.describeUrl !== undefined && describeDoor.value === undefined,
+  siteKeeps: req.siteKeepsUrl !== undefined && siteKeepsNow() === undefined,
+});
+/**
+ * Whether `runCompileJob` can run `req` now, whole: a render in view mode (its facts may follow) once a
+ * source that writes `keep site` has its reader, one from the editor once `lint` and, where the request
+ * says where it is, `describe()` are in too.
+ */
+export const jobReady = (req: Needs): boolean => !Object.values(waitsFor(req)).includes(true);
+/**
+ * Load what a request waits for. Rejects only when `lint` does not load: without `describe()` it still
+ * draws, and so it does without the site keeps' reader, which is waited for no longer than `soon` says.
+ */
+const prepare = (req: CompileRequest): Promise<unknown> => {
+  const waits = waitsFor(req);
+  return Promise.all([
+    waits.lint ? loadLint(req.lintUrl) : undefined,
+    waits.describe ? loadDescribe(req.describeUrl).catch(() => undefined) : undefined,
+    waits.siteKeeps ? soon(loadSiteKeeps(req.siteKeepsUrl)) : undefined,
+  ]);
+};
 
 /** One render's request: the source and every setting that changes what the compiler returns. */
 export interface CompileRequest {
@@ -111,10 +170,15 @@ export interface CompileRequest {
    */
   lintUrl?: string;
   /**
+   * Where `describe()` loads from (describe-core.ts `DESCRIBE_URL`), once the page has that chunk.
+   * A render in view mode never waits for it.
+   */
+  describeUrl?: string;
+  /**
    * Where the reader of `keep site …` loads from (site-keeps-core.ts `SITE_KEEPS_URL`): the client
    * attaches it for a source that writes one (`createCompileClient`'s `siteKeepsFor`), and the job
-   * loads the reader before it runs. Absent for any other source, and when the page's own load
-   * failed: the job then runs with what has loaded, and the core reports a site keep read by
+   * waits for the reader, no longer than `SITE_KEEPS_WAIT_MS`. Absent for any other source, and when the
+   * page's own load failed: the job then runs without it, and the core reports a site keep read by
    * nothing as not checked, never as holding.
    */
   siteKeepsUrl?: string;
@@ -148,8 +212,19 @@ export interface DrawnPage {
   svg: string;
 }
 
-/** What one render needs from the compiler, all of it structured-clonable. */
-export interface CompileResult {
+/** What a render reads from `describe()`'s chunk. */
+export interface PlanFacts {
+  /** `describe()` of the whole plan (the page narrows it to the storey on screen). */
+  whole: SceneSummary;
+  /** The Paths layer's drawing (the circulation overlay), when asked for and the plan compiles. */
+  paths?: { svg: string; pages?: DrawnPage[] };
+}
+
+/**
+ * What one render needs from the compiler, all of it structured-clonable. `whole` is null, and
+ * `paths` absent, while `describe()` has not loaded: they follow in a reply of their own.
+ */
+export interface CompileResult extends Omit<PlanFacts, "whole"> {
   /** `compile().svg`: the drawing (a multi-storey plan's lowest storey), "" when it has errors. */
   svg: string;
   /** `compile().errors`. */
@@ -158,12 +233,9 @@ export interface CompileResult {
   diagnostics: Diagnostic[];
   /** `compile().pages` without the Scenes: present only for a plan with `level` blocks. */
   pages?: DrawnPage[];
-  /** `describe()` of the whole plan (the page narrows it to the storey on screen). */
-  whole: SceneSummary;
+  whole: SceneSummary | null;
   /** `lint()` under `lintProfile` for a plan that compiles; null when not asked or not compiled. */
   lint: Diagnostic[] | null;
-  /** The Paths layer's drawing (the circulation overlay), when asked for and the plan compiles. */
-  paths?: { svg: string; pages?: DrawnPage[] };
   /** The parse's `grid` and its top-level `let`/`assign` statements: all the knobs read. */
   knobPlan?: PlanNode;
   /**
@@ -219,14 +291,43 @@ export function compileOptionsFor(req: Pick<CompileRequest, "theme" | "accessibl
 const drawnPages = (pages: { level: number; name?: string; svg: string }[] | undefined): DrawnPage[] | undefined =>
   pages?.map(({ level, name, svg }) => (name === undefined ? { level, svg } : { level, name, svg }));
 
+const describeWhole = (req: CompileRequest, { describe }: Describes): SceneSummary =>
+  describe(req.source, { noCache: true, ...worldOptionsFor(req) } as Parameters<typeof describe>[1], siteKeepsNow());
+
 /**
- * Run one render's compile, describe, lint and Paths compile. Pure: the same request, the same
- * result. A request that asks for lint (`lintProfile` not null) needs `loadLint` settled first
- * (`jobReady`); the worker and the page's fallback wait for it, so this throws only for a caller
- * that did not.
+ * The Paths layer's drawing. The export SVG is always overlay-free: this is a second compile for the
+ * drawing on screen only, so downloads and copies never carry it.
+ */
+function drawPaths(req: CompileRequest, { compileWithWalks }: Describes): NonNullable<PlanFacts["paths"]> {
+  const { svg, pages } = compileWithWalks(
+    req.source,
+    { ...compileOptionsFor(req), overlays: ["circulation"] },
+    siteKeepsNow(),
+  );
+  const drawn = drawnPages(pages);
+  return drawn ? { svg, pages: drawn } : { svg };
+}
+
+/**
+ * What `runCompileJob` left out of a result whose `whole` is null, once `describe()` has loaded: the
+ * plan is not drawn again. `ok` is whether that result had no errors.
+ */
+export function runFactsJob(req: CompileRequest, ok: boolean): PlanFacts {
+  const describes = describeDoor.value;
+  if (!describes) throw new Error("runFactsJob: describe has not loaded; await loadDescribe() first");
+  const whole = describeWhole(req, describes);
+  return ok && req.paths ? { whole, paths: drawPaths(req, describes) } : { whole };
+}
+
+/**
+ * Run one render's compile, describe, lint and Paths compile; without `describe()` loaded, the compile
+ * alone, whose facts are owed (`runFactsJob`). A request that asks for lint (`lintProfile` not null)
+ * needs `loadLint` settled first (`jobReady`); the worker and the page's fallback wait for it, so this
+ * throws only for a caller that did not.
  */
 export function runCompileJob(req: CompileRequest): CompileResult {
-  if (!jobReady(req)) throw new Error("runCompileJob: lint has not loaded; await loadLint() first");
+  if (req.lintProfile !== null && !lintDoor.value)
+    throw new Error("runCompileJob: lint has not loaded; await loadLint() first");
   const opts = compileOptionsFor(req);
   // The reader of `keep site …`, once loaded (site-keeps.ts); a source with none compiles the same
   // with or without it.
@@ -234,13 +335,14 @@ export function runCompileJob(req: CompileRequest): CompileResult {
   const { svg, errors, diagnostics, pages, ast, scene } = compile(req.source, opts, site);
   const ok = errors.length === 0;
   const world = worldOptionsFor(req);
-  const whole = describe(req.source, { noCache: true, ...world } as Parameters<typeof describe>[1], site);
+  const describes = describeDoor.value;
+  const whole = describes ? describeWhole(req, describes) : null;
   // Lint runs over the WHOLE plan, always (edit-mode.ts narrows the rows to the storey on screen).
   // After the compile above, so its `annotation-overlap` reads the Scene the compile drew
   // (`src/scene-memo.ts`) when the render has no theme and no a11y; otherwise it draws its own.
   const lintDiags =
     ok && req.lintProfile !== null
-      ? loadedLint!(req.source, { profile: req.lintProfile, noCache: true, ...world } as LintOptions & {
+      ? lintDoor.value!(req.source, { profile: req.lintProfile, noCache: true, ...world } as LintOptions & {
           noCache?: boolean;
         })
       : null;
@@ -248,13 +350,8 @@ export function runCompileJob(req: CompileRequest): CompileResult {
   const drawn = drawnPages(pages);
   if (drawn) result.pages = drawn;
   if (scene?.sheet) result.onPaper = true;
-  // The export SVG is always overlay-free; the Paths layer is a second compile for the drawing on
-  // screen only, so downloads and copies never carry it.
-  if (ok && req.paths) {
-    const overlaid = compileWithWalks(req.source, { ...opts, overlays: ["circulation"] }, site);
-    const overlaidPages = drawnPages(overlaid.pages);
-    result.paths = overlaidPages ? { svg: overlaid.svg, pages: overlaidPages } : { svg: overlaid.svg };
-  }
+  // After lint, which reads the Scene the first compile drew.
+  if (ok && req.paths && describes) result.paths = drawPaths(req, describes);
   // The render's options change no diagnostic but a theme's (a theme's line weight is named in
   // one), so without a theme the render's own list is the gutter's, compiled once
   // (playground/test/compile-worker.test.ts proves it over the examples).
@@ -310,21 +407,58 @@ export const WORKER_URL = import.meta.url;
 type Reply =
   | { seq: number; ok: true; result: CompileResult }
   | { seq: number; ok: false; error: string }
-  | { seq: number; frames: DrawingFrame[] };
+  | { seq: number; frames: DrawingFrame[] }
+  /** What an earlier result of that request owed (`whole: null`), or why it does not come. */
+  | { seq: number; facts: PlanFacts }
+  | { seq: number; factsFailed: string };
+/** What the worker is told: a render, or where `describe()` loads from, once the page has it. */
+type Message = CompileRequest | { describeFrom: string };
+
+/** An answered request whose result had no facts yet, and whether its plan compiled. */
+interface Owed {
+  req: CompileRequest;
+  ok: boolean;
+}
 
 // ---- inside the worker ----
 interface WorkerScope {
-  addEventListener(type: "message", fn: (e: MessageEvent<CompileRequest>) => void): void;
+  addEventListener(type: "message", fn: (e: MessageEvent<Message>) => void): void;
   postMessage(message: Reply): void;
 }
 const scope = globalThis as unknown as { WorkerGlobalScope?: abstract new () => unknown };
 if (typeof scope.WorkerGlobalScope === "function" && globalThis instanceof scope.WorkerGlobalScope) {
   const self = globalThis as unknown as WorkerScope;
+  /** The newest request, and whether its answer left facts owed: an older one's are never sent. */
+  let newest = 0;
+  let owed: Owed | undefined;
+  const text = (err: unknown) => String((err as { message?: string })?.message ?? err);
+  /** Load `describe()`, then send what the newest answer still owes. */
+  const settle = (url: string) => {
+    const send = (reply: (mine: Owed) => Reply) => {
+      const mine = owed;
+      if (!mine || mine.req.seq !== newest) return;
+      owed = undefined;
+      try {
+        self.postMessage(reply(mine));
+      } catch (err) {
+        self.postMessage({ seq: mine.req.seq, factsFailed: text(err) });
+      }
+    };
+    loadDescribe(url).then(
+      () => send(({ req, ok }) => ({ seq: req.seq, facts: runFactsJob(req, ok) })),
+      (err: unknown) => send(({ req }) => ({ seq: req.seq, factsFailed: text(err) })),
+    );
+  };
   self.addEventListener("message", (e) => {
+    if ("describeFrom" in e.data) {
+      settle(e.data.describeFrom);
+      return;
+    }
     const req = e.data;
     const { seq } = req;
-    const fail = (err: unknown) =>
-      self.postMessage({ seq, ok: false, error: String((err as { message?: string })?.message ?? err) });
+    newest = seq;
+    owed = undefined;
+    const fail = (err: unknown) => self.postMessage({ seq, ok: false, error: text(err) });
     const answer = () => {
       let result: CompileResult;
       try {
@@ -349,18 +483,17 @@ if (typeof scope.WorkerGlobalScope === "function" && globalThis instanceof scope
           /* no frame: the whole sheet stays fitted */
         }
       }
+      // Drawn before `describe()` was in: its facts follow, once the page has said where it is.
+      if (result.whole === null && seq === newest) {
+        owed = { req, ok: result.errors.length === 0 };
+        if (req.describeUrl !== undefined) settle(req.describeUrl);
+      }
     };
-    // The editor's first request loads `lint` first (card 3.19b). A load that fails is a worker
-    // that cannot answer, so the page compiles this request itself, as for any failure here.
-    // A source that writes `keep site` loads its reader first (site-keeps.ts). A load that fails,
-    // or is not in within `SITE_KEEPS_WAIT_MS`, still answers: the job runs without the reader, and the core says of each such keep that it
-    // was not checked.
-    const run = () => {
-      if (jobReady(req)) answer();
-      else loadLint(req.lintUrl).then(answer, fail);
-    };
-    if (req.siteKeepsUrl === undefined || siteKeepsNow()) run();
-    else soon(loadSiteKeeps(req.siteKeepsUrl, import.meta.url)).then(run);
+    // The editor's first request loads `lint` first (card 3.19b), and `describe()` with it; a source that
+    // writes `keep site` loads its reader. A `lint` that does not load is a worker that cannot answer, so
+    // the page compiles this request itself, as for any failure here.
+    if (jobReady(req)) answer();
+    else prepare(req).then(answer, fail);
   });
 }
 
@@ -372,6 +505,11 @@ export interface CompileClient {
    * Rejects only when the job threw on the page (never in the worker: that falls back).
    */
   run(req: CompileRequest): Promise<CompileResult | null>;
+  /**
+   * The page has `describe()`'s chunk (describe-core.ts `DESCRIBE_URL`): whoever compiles loads it too, and
+   * what the newest result owed (`whole: null`) comes to `onFacts`.
+   */
+  describeFrom(url: string): void;
   /** Where requests run: in the worker, or on the page (no worker, or it failed). */
   where(): "worker" | "page";
 }
@@ -413,6 +551,7 @@ export function createCompileClient(
     siteKeepsFor,
     siteKeepsWaitMs,
     onFrames,
+    onFacts,
   }: {
     timeoutMs?: number;
     filesFor?: FilesFor;
@@ -426,6 +565,11 @@ export function createCompileClient(
     siteKeepsWaitMs?: number;
     /** A plan on `paper` opened with `CompileRequest.frame`: its drawing's box, by request (card SR4c). */
     onFrames?: (seq: number, frames: DrawingFrame[]) => void;
+    /**
+     * What a result with `whole: null` owed, by request: once, unless a newer request is made first;
+     * null when it cannot come (`describe()` did not load, or failed).
+     */
+    onFacts?: (seq: number, facts: PlanFacts | null) => void;
   } = {},
 ): CompileClient {
   let worker: Worker | undefined;
@@ -435,20 +579,44 @@ export function createCompileClient(
   /** The request in the worker, and the one waiting for it to be free. */
   let inFlight: Pending | undefined;
   let queued: Pending | undefined;
+  /** The result last handed over, while its facts are owed. */
+  let owed: Owed | undefined;
   /** The watchdog on the request in the worker. */
   let timer: ReturnType<typeof setTimeout> | undefined;
 
+  /** Hand a result over, or null when a newer request has been made. */
+  const land = (p: Pending, result: CompileResult) => {
+    const stale = p.req.seq < latest;
+    if (!stale && result.whole === null) owed = { req: p.req, ok: result.errors.length === 0 };
+    p.resolve(stale ? null : result);
+  };
+  /** The facts `owed` waits for have come, or will not. */
+  const factsIn = (seq: number, facts: PlanFacts | null, why?: unknown) => {
+    if (owed?.req.seq !== seq || seq < latest) return;
+    owed = undefined;
+    if (!facts) console.warn("describe() did not run:", why);
+    onFacts?.(seq, facts);
+  };
+  /** Compile the owed facts on the page (no worker, or it failed). */
+  const oweOnPage = () => {
+    const { describeUrl } = owed?.req ?? {};
+    if (!owed || describeUrl === undefined) return;
+    const { req, ok } = owed;
+    loadDescribe(describeUrl)
+      .then(() => {
+        if (owed?.req === req && req.seq === latest) factsIn(req.seq, runFactsJob(req, ok));
+      })
+      .catch((err: unknown) => factsIn(req.seq, null, err));
+  };
+
   // A job that throws on the page settles its promise anyway (rejected), so nothing waits for ever,
   // and so does a request from the editor whose `lint` would not load (card 3.19b).
-  const onPage = (p: Pending) => {
+  const onPage = (p: Pending, prepared = false) => {
     if (p.req.seq < latest) return p.resolve(null);
-    if (!jobReady(p.req)) {
-      // Once: `loadLint` resolves only when lint has loaded, so the job then runs; anything else
+    if (!prepared && !jobReady(p.req)) {
+      // Once: `prepare` resolves only when lint has loaded, so the job then runs; anything else
       // rejects the request (the page shows the render failed), never a second load from here.
-      loadLint(p.req.lintUrl).then(() => {
-        if (jobReady(p.req)) onPage(p);
-        else p.reject(new Error("lint did not load"));
-      }, p.reject);
+      prepare(p.req).then(() => onPage(p, true), p.reject);
       return;
     }
     let result: CompileResult;
@@ -458,7 +626,8 @@ export function createCompileClient(
       p.reject(err);
       return;
     }
-    p.resolve(result);
+    land(p, result);
+    if (owed?.req === p.req) oweOnPage();
     // As the worker does: the drawing's box after the drawing, in a task of its own (card SR4c).
     const { req } = p;
     if (onFrames && req.frame && result.onPaper && result.errors.length === 0)
@@ -486,6 +655,8 @@ export function createCompileClient(
     const waiting = [inFlight, queued];
     inFlight = queued = undefined;
     for (const p of waiting) if (p) onPage(p);
+    // The worker went with a drawing's facts still owed: the page works them out.
+    if (owed && owed.req.seq === latest) oweOnPage();
   }
 
   function send(p: Pending) {
@@ -517,6 +688,8 @@ export function createCompileClient(
         onFrames?.(reply.seq, reply.frames);
         return;
       }
+      if ("facts" in reply) return factsIn(reply.seq, reply.facts);
+      if ("factsFailed" in reply) return factsIn(reply.seq, null, reply.factsFailed);
       const done = inFlight;
       if (!done || done.req.seq !== reply.seq) return;
       clearTimeout(timer);
@@ -526,7 +699,7 @@ export function createCompileClient(
         return;
       }
       inFlight = undefined;
-      done.resolve(reply.seq < latest ? null : reply.result);
+      land(done, reply.result);
       const next = queued;
       queued = undefined;
       if (next) send(next);
@@ -557,6 +730,7 @@ export function createCompileClient(
   return {
     run(req) {
       latest = Math.max(latest, req.seq);
+      owed = undefined; // an older drawing's facts are nobody's now
       const files = req.files === undefined ? filesFor?.(req.source) : undefined;
       const keeps = req.siteKeepsUrl === undefined ? siteKeepsFor?.(req.source) : undefined;
       if (typeof keeps === "string") req.siteKeepsUrl = keeps;
@@ -573,6 +747,11 @@ export function createCompileClient(
       return Promise.all([files?.catch(() => undefined), reader && soon(reader, siteKeepsWaitMs)]).then(
         ([loaded, url]) => attached(loaded, url),
       );
+    },
+    describeFrom(url) {
+      if (owed) owed.req.describeUrl = url;
+      if (broken) oweOnPage();
+      else worker?.postMessage({ describeFrom: url } satisfies Message);
     },
     where: () => (broken ? "page" : "worker"),
   };

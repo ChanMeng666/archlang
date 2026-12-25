@@ -2140,10 +2140,12 @@ test.describe("startup chunks", () => {
     expect(paths.compiler, "the shared walk's compiler is the compiler chunk").toBe(compiler);
     expect(paths.startup, "the shared walk's startup set is this one").toEqual(startup);
     const { compilerPath } = paths;
-    // Card RM9.285: `describe()`'s chunk loads with the compiler on every render, so the walk counts it.
+    // Card RM9.285: `describe()`'s chunk loads after the first drawing, so the walk names it and
+    // counts it on neither path.
     const describes = one(/^describe-[\w-]{8}\.js$/, "one describe chunk");
     expect(paths.describe, "the shared walk's describe() is the describe chunk").toBe(describes);
-    expect(compilerPath, "the compiler path counts describe()'s chunk").toContain(describes);
+    expect(compilerPath, "describe() is not on the compiler path").not.toContain(describes);
+    expect(paths.firstUsePath, "describe() is not on the first use's path").not.toContain(describes);
     expect(reach([compiler]), "the compiler does not import describe()").not.toContain(describes);
 
     // The `import()`s a visit makes on its first use, or when idle (main.ts `up`): the compiler
@@ -2164,12 +2166,19 @@ test.describe("startup chunks", () => {
       return found[0] as string;
     });
     expect(boot, "the boot import of ./compiler.js is the compiler chunk").toContain(compiler);
-    // The worker imports the compiler and describe statically. It cannot run the view path,
-    // which needs a document. It imports lint by URL for the editor (card 3.19b, below).
+    // The worker imports the compiler statically. It cannot run the view path, which needs a
+    // document. It imports describe by URL once the page has it, and lint for the editor (card
+    // 3.19b), both below.
     const workerChunk = boot[boot.length - 1] as string;
     const inWorker = reach([workerChunk]);
     expect(inWorker, "the compile worker imports the compiler").toContain(compiler);
-    expect(inWorker, "the compile worker imports describe").toContain(describes);
+    expect(inWorker, "the compile worker does not import describe statically").not.toContain(describes);
+    expect(imports(workerChunk, DYNAMIC), "nor by name").not.toContain(describes);
+    const describeReach = reach([describes]);
+    for (const file of viewPath)
+      expect(describeReach, `the describe chunk (the worker runs it) imports the view path's ${file}`).not.toContain(
+        file,
+      );
     for (const file of viewPath)
       expect(inWorker, `the compile worker does not import the view path's ${file}`).not.toContain(file);
     const booted = reach([...compilerPath, ...boot]);
@@ -2268,7 +2277,11 @@ test.describe("startup chunks", () => {
     const KEY = "__archlangLint";
     expect(readFileSync(join(DIST, workerChunk), "utf8"), "the worker reads lint under the door's key").toContain(KEY);
     const published = globalThis as Record<string, unknown>;
+    // The lint chunk imports the describe chunk statically, so this one import runs both, and a
+    // module runs once: both keys are cleared here, before it, and neither again below.
+    const FACTS_KEY = "__archlangDescribe";
     delete published[KEY];
+    delete published[FACTS_KEY];
     await import(pathToFileURL(join(DIST, lintChunk)).href);
     const builtLint = published[KEY] as ((src: string, opts: object) => unknown[]) | undefined;
     expect(typeof builtLint, "the built lint chunk publishes a lint function").toBe("function");
@@ -2287,6 +2300,17 @@ test.describe("startup chunks", () => {
     // A query, so the module runs again: the lint chunk above has already imported it.
     await import(`${pathToFileURL(join(DIST, siteKeeps)).href}?again`);
     expect(typeof published[READER], "the built site-keeps chunk publishes the reader").toBe("function");
+    // The built describe chunk, run the same way (describe-core.ts `DESCRIBE_KEY`): the core's facts.
+    expect(readFileSync(join(DIST, workerChunk), "utf8"), "the worker reads describe under its key").toContain(
+      FACTS_KEY,
+    );
+    await import(pathToFileURL(join(DIST, describes)).href);
+    type Facts = (src: string, opts: object) => unknown;
+    const built = published[FACTS_KEY] as { describe?: Facts; compileWithWalks?: unknown } | undefined;
+    expect(typeof built?.compileWithWalks, "the built describe chunk publishes the Paths compile").toBe("function");
+    expect(JSON.stringify(built!.describe!(BEDROOM, { noCache: true })), "the built describe is the core's").toBe(
+      JSON.stringify((core as unknown as { describe: Facts }).describe(BEDROOM, { noCache: true })),
+    );
     // Card NR.10: the compile path neither raises nor carries an intent violation's code; their
     // fixes are a table off it (src/error-catalog-fixes-intent.ts, test/compile-path-intent.test.ts).
     expect(readFileSync(join(DIST, compiler), "utf8"), "the compiler chunk carries no E_INTENT_ code").not.toContain(
@@ -2312,8 +2336,13 @@ test.describe("startup chunks", () => {
     const firstUseAndEmbed = [...firstUseOrBooted, ...embedPath];
     // Check each string on the path that uses it too, so removing or renaming a marker fails.
     const sentinels: [string, string, readonly string[], readonly string[]][] = [
-      ["src/describe.ts", "this build has no reader of", reach([workerChunk]), embedPath],
-      ["src/analyze/gross-area.ts", "exterior-ring-subdivided", reach([workerChunk]), embedPath],
+      ["src/describe.ts", "this build has no reader of", describeReach, [...embedPath, ...firstUsePath, ...inWorker]],
+      [
+        "src/analyze/gross-area.ts",
+        "exterior-ring-subdivided",
+        describeReach,
+        [...embedPath, ...firstUsePath, ...inWorker],
+      ],
       ["src/backends/error-svg.ts", "could not render", cardReach, firstUseAndEmbed],
       ["src/error-catalog-fixes.ts", "alongside `units`/`north`", cardReach, firstUseAndEmbed],
       ["src/error-catalog-fixes.ts", "alongside `units`/`north`", reach([fixText]), firstUseAndEmbed],
@@ -2321,7 +2350,7 @@ test.describe("startup chunks", () => {
       ["src/view/iso.ts", "plan-oblique axonometric", pressReach, firstUseAndEmbed],
       ["src/lint/rules/circulation-facts.ts", "the bottleneck is the", lintReach, firstUseAndEmbed],
       ["src/lint/rules/doors.ts", "Pocket door has nowhere to slide", lintReach, firstUseAndEmbed],
-      ["src/plan-json/to-json.ts", "Plan JSON carries one body per component", reach([lazy3d]), firstUseAndEmbed],
+      ["src/plan-json/to-json.ts", "Plan JSON cannot carry the walls", reach([lazy3d]), firstUseAndEmbed],
       // The opt-in clear-height and net floor ring readers that the door's `describe` leaves out.
       ["src/analyze/headroom.ts", "uncovered_reason", reach([editor]), firstUseAndEmbed],
       ["src/analyze/woflv.ts", "open-air", reach([editor]), firstUseAndEmbed],

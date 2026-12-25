@@ -88,10 +88,9 @@ plan "Sketch Studio" {
 }
 ```
 
-A draft of this plan with the bath door opening off the living room, and no fixture in the bath,
-got `W_BATH_VIA_BEDROOM` (the only way into the bath was through a room that is also a bedroom)
-and `W_ROOM_NO_FIXTURE` (a bath with nothing in it) from `lint`. Both are things a sketch leaves
-unsaid, and both are fixed in the source, not in the image.
+A draft of this plan with no fixture in the bath got `W_ROOM_NO_FIXTURE` (a bath with nothing in it)
+from `lint`. A sketch leaves that unsaid, and it is fixed in the source, not in the image. A bath door
+that opens off "Living / Bed" gets no warning: a studio is a living space as well as a bedroom.
 
 `archlang describe` on the final plan reports:
 
@@ -112,6 +111,9 @@ that no wall stands on; say which one you quote.
   nearest straight wall first and refined once the rooms are right.
 - Ask for what it could not read, not for a guess. A door that is not visible in the image should be
   a question to you, not an invented opening.
+- A window in a pitched roof is a `roof_window` under a `roof` with a written `pitch`; `lint` then
+  counts the room under it as lit. A roof light in a flat roof cannot be written yet, so accept
+  `W_HABITABLE_NO_WINDOW` there.
 - When the source and the image disagree, change one number at a time and run `archlang impact` to see
   what moved; see the next page.
 

@@ -47,8 +47,17 @@
  */
 
 import type { RRoom, RDoor, ROpening, RFurniture, RVoid, RWall } from "../ir.js";
-import type { ArrivingRun, RVertical } from "../vertical.js";
-import { accessDigraph, reachFrom, isBedroom, isKitchen, isWetRoom, type AccessGraph } from "../analyze.js";
+import type { RVertical } from "../vertical.js";
+import type { ArrivingRun } from "../vertical-links.js";
+import {
+  accessDigraph,
+  reachFrom,
+  isBedroom,
+  isKitchen,
+  isWetRoom,
+  type AccessConnector,
+  type AccessGraph,
+} from "../analyze.js";
 import type { NavCache, Nav, NavStats } from "./nav-grid.js";
 import {
   DEFAULT_BODY_RADIUS_MM,
@@ -66,6 +75,7 @@ import {
   roomRep,
   routeBetween,
 } from "./nav-grid.js";
+import { type HeldWidth, openRunCaps, type RouteReading, runHold } from "./open-run-widths.js";
 import { reachableFromAny, perRoomMax } from "./nav-reach.js";
 export { walkedFromShafts } from "./shaft-walk.js";
 
@@ -141,6 +151,10 @@ export interface CirculationModel {
    * with no door path at all is NOT listed here; that is `W_ROOM_UNREACHABLE`'s fact.
    */
   blocked?: BlockedRoom[];
+  /** Present only where the storey's demolished walls, or its key routes past them, were too many to
+   *  search for a way around: a width may then be the access graph's although a gap with no wall
+   *  drawn beside a passage is wider (`runHold`, `./open-run-widths.ts`). */
+  ways_around_omitted?: "budget";
   /**
    * Rooms with no `rooms[]` entry that {@link CirculationModel.blocked} does NOT claim —
    * each with the reason the model could not measure a walk to it. Source order;
@@ -173,6 +187,10 @@ export interface CirculationModel {
  *  - `no_door_route` — the modeled doors do not connect it to the exterior at all, so
  *    there is no walk to measure. `W_ROOM_UNREACHABLE`'s subject; `access.rooms[]`
  *    carries `reachable: false` for the same room.
+ *  - `by_shaft_only` — on a storey with a door from the ground, the room is reached down (or up) a
+ *    stair, lift or escalator and by none of the storey's own doors. `access.rooms[]` carries
+ *    `reachable: true` for it; the walk of such a storey starts at its doors, so none is measured.
+ *    Written by `describe()`, which knows the building.
  *  - `below_grid_resolution` — the room is smaller than one nav-grid cell, so it holds
  *    no cell centre and the grid cannot see it. A resolution limit, not a plan defect;
  *    `W_ROOM_TOO_SMALL`'s subject.
@@ -193,6 +211,7 @@ export interface CirculationModel {
  */
 export type UnmeasuredReason =
   | "no_door_route"
+  | "by_shaft_only"
   | "below_grid_resolution"
   | "other_entrance"
   | "no_threshold"
@@ -256,7 +275,7 @@ export function computeCirculation(
    *  Append-only: omitting it means a storey with no voids. */
   voids: RVoid[] = [],
   /** The vertical runs this storey is REACHED by, each with the edge a person steps off
-   *  across (`arrivalRuns` in `vertical.ts`: the head of the flight they came by). Read only
+   *  across (`arrivalRuns` in `vertical-links.ts`: the head of the flight they came by). Read only
    *  when `access` has no entrance: each run is then an entrance, walked from the landing in
    *  front of that edge, and the model is measured from there instead of being null (a storey
    *  whose only exterior doors open onto balconies is handed {@link walkedFromShafts}' graph).
@@ -271,14 +290,17 @@ export function computeCirculation(
    * the two reads its rooms only), so the routes are not walked and `routes` is empty.
    * Append-only: omitting it builds the grid and walks the routes as before. `stats` counts the
    * cells of every grid the model builds ({@link NavStats}); an out-parameter only.
+   * `deadEnds`: rooms, by id, that the walk from the entrance enters and never crosses ({@link NavGrid.deadEnd}).
    */
-  share: { navCache?: NavCache; routes?: boolean; stats?: NavStats } = {},
+  share: { navCache?: NavCache; routes?: boolean; stats?: NavStats; deadEnds?: ReadonlySet<string> } = {},
+  /** The storey's open runs (`openRunsOf`), in the order `access` was built from. Append-only. */
+  openRuns: readonly AccessConnector[] = [],
 ): CirculationModel | null {
   const navCache = share.navCache;
   const stats = share.stats;
   const walkRoutes = share.routes !== false;
   // The room each arriving run lands in, read off the plan as given — the same
-  // `roomOfVertical` that names `verticalReach`'s arrival rooms. A run standing in no room
+  // room `arrivalRuns` read beyond the edge stepped off (`ArrivingRun.room`). A run standing in no room
   // lands nowhere a walk could start.
   const landed = access.hasEntrance ? [] : landedOn(arrivals, rooms);
   if (rooms.length === 0 || (!access.hasEntrance && landed.length === 0)) return null; // buildNav's "none", before any copy
@@ -309,6 +331,7 @@ export function computeCirculation(
     shafts,
     navCache,
     stats,
+    share.deadEnds,
   );
   if (nav.kind === "none") return null;
   // Rooms the modeled doors reach: the only ones a walkability verdict is meaningful
@@ -383,6 +406,7 @@ export function computeCirculation(
       shafts,
       undefined,
       stats,
+      share.deadEnds,
     );
     if (control.kind === "none") return [];
     const reach = reachableFromAny(control.g, control.sources);
@@ -416,6 +440,7 @@ export function computeCirculation(
         shafts,
         undefined,
         stats,
+        share.deadEnds,
       );
       if (nv.kind === "none") break;
       const reach = reachableFromAny(nv.g, nv.sources);
@@ -486,6 +511,15 @@ export function computeCirculation(
   // Widest route from ANY entrance, each seeded at its own clear width.
   const widest = widestBottleneck(g, sources, sourceClear);
   const roomWidest = perRoomMax(roomCells, widest); // widest route *into* each room's floor
+  // Where a demolished wall stood the grid sees no doorway: the access graph's width holds (RM9.543).
+  const caps = openRunCaps(access, [...doors, ...openings], shafts);
+  const held = runHold(caps, g, roomCells, openRuns, origin, { cells: sources, seed: sourceClear });
+  /** Did a width stand at the access graph's with no way around looked for? */
+  let unsearched = false;
+  const clearOf = (h: HeldWidth): number => {
+    if (h.unsearched) unsearched = true;
+    return Math.round(h.clearMm);
+  };
   // Name each room's entrance only when there is a choice, so a single-entrance plan's
   // facts keep their bytes.
   const perRoomEntrance = (access.hasEntrance ? access.entrances.length : shafts.length) > 1;
@@ -527,21 +561,22 @@ export function computeCirculation(
     roomFacts.push({
       roomId: rooms[ri]!.id,
       walkDistanceMm: Math.round(walkExact),
-      bottleneckClearWidthMm: Math.round(roomWidest[ri]!),
+      bottleneckClearWidthMm: clearOf(held.room(ri, rooms[ri]!.id, roomWidest[ri]!)),
       detourRatio: straight > 0 ? r2(walkExact / straight) : 1,
       ...(perRoomEntrance ? { entranceId: sourceIds[from[a]!]! } : {}),
     });
   }
 
   // Key functional routes: kitchen → nearest living/dining, bedroom → nearest bath.
-  const routes: CirculationRoute[] = [];
+  const found: Omit<CirculationRoute, "bottleneckClearWidthMm">[] = [];
+  const readings: RouteReading[] = [];
   const addNearestRoute = (fromIdx: number, targetIdxs: number[]): void => {
     if (rep[fromIdx]! < 0) return;
     const targets = targetIdxs.filter((tj) => tj !== fromIdx).map((tj) => ({ idx: tj, ties: repTies[tj]! }));
-    const found = routeBetween(g, repTies[fromIdx]!, targets);
-    if (!found) return;
-    const best = found.idx;
-    const walkExact = found.hops * g.cell;
+    const route = routeBetween(g, repTies[fromIdx]!, targets);
+    if (!route) return;
+    const best = route.idx;
+    const walkExact = route.hops * g.cell;
     // Seed from every FLOOR cell of room A (`roomCells`) with no cap: you start inside room
     // A, so its own furniture-crowding must not limit the route — only the doors/corridors
     // between A and B should — and arrive on B's floor. A doorway's opened wall cells can lie
@@ -550,12 +585,18 @@ export function computeCirculation(
     // 740 mm door, or 740, by which room was written first). Not seeded, they are the way out,
     // and the door caps the route.
     const wide = perRoomMax(roomCells, widestBottleneck(g, roomCells[fromIdx]!, Number.POSITIVE_INFINITY));
-    const straight = found.straight;
-    routes.push({
+    const straight = route.straight;
+    readings.push({
+      index: best,
+      id: rooms[best]!.id,
+      from: rooms[fromIdx]!.id,
+      readMm: wide[best]!,
+      start: { cells: roomCells[fromIdx]!, seed: Number.POSITIVE_INFINITY },
+    });
+    found.push({
       fromRoomId: rooms[fromIdx]!.id,
       toRoomId: rooms[best]!.id,
       walkDistanceMm: Math.round(walkExact),
-      bottleneckClearWidthMm: Math.round(wide[best]!),
       detourRatio: straight > 0 ? r2(walkExact / straight) : 1,
     });
   };
@@ -569,6 +610,11 @@ export function computeCirculation(
     if (isBedroom(rooms[i]!)) addNearestRoute(i, wetRooms);
   }
 
+  const routes = held.routes(readings).map((h, i): CirculationRoute => {
+    const { detourRatio, ...route } = found[i]!;
+    return { ...route, bottleneckClearWidthMm: clearOf(h), detourRatio };
+  });
+
   const unmeasured = classifyUnmeasured(nav, new Set(roomFacts.map((r) => r.roomId)), new Set(blocked));
 
   return {
@@ -581,5 +627,6 @@ export function computeCirculation(
     ...(blocked.length > 0 ? { blocked: measureWaysIn(blocked, cellSizeMm) } : {}),
     // Same rule, same reason: a plan whose every room measures emits no key at all.
     ...(unmeasured.length > 0 ? { unmeasured } : {}),
+    ...(unsearched ? { ways_around_omitted: "budget" as const } : {}),
   };
 }

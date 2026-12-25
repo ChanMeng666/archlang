@@ -25,12 +25,14 @@ import { worldFor } from "./helpers/world.js";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildDoorAccessGraph, buildingRoomReach, DEFAULT_TOL, storeyGrounded } from "../src/analyze.js";
+import { buildDoorAccessGraph, DEFAULT_TOL } from "../src/analyze.js";
+import { buildingRoomReach, storeyGrounded } from "../src/analyze/storey-walk.js";
 import { type CirculationModel, computeCirculation, walkedFromShafts } from "../src/analyze/circulation.js";
 import { voidPieces } from "../src/elements/void.js";
 import { compile, describe as describePlan, lint, repair } from "../src/index.js";
 import type { RDoor, RFurniture, ROpening, RRoom, RVoid, ResolvedPlan } from "../src/ir.js";
-import { type ArrivingRun, arrivalRuns, entryEdges, verticalsOf } from "../src/vertical.js";
+import { entryEdges, verticalsOf } from "../src/vertical.js";
+import { type ArrivingRun, arrivalRuns } from "../src/vertical-links.js";
 import type { World } from "../src/world.js";
 
 /** A two-storey shell: a hall with the front door and a stair (`dir groundDir`), a living
@@ -514,7 +516,13 @@ describe("law: a storey no shaft arrives on measures exactly as before", () => {
             JSON.stringify(
               circulationOf(
                 st.ir,
-                verticalsOf(st.ir).map((run) => ({ run, edges: entryEdges(run), flight: run })),
+                verticalsOf(st.ir).map((run) => ({
+                  run,
+                  edges: entryEdges(run),
+                  flight: run,
+                  room: null,
+                  from: { below: true, above: false },
+                })),
               ),
             ),
             `${name} L${st.level}`,

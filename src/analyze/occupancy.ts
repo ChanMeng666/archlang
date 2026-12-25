@@ -339,11 +339,28 @@ export function computeRoomClearances(
             !!free[k] &&
             (!c.within ||
               c.within({ x: rb.x + ((k % nx) + 0.5) * cellW, y: rb.y + (Math.floor(k / nx) + 0.5) * cellH }));
-          for (let k = 0; k < free.length; k++) if (open(k)) bestD = Math.min(bestD, dist(k));
           // Out of reach of the doorway (further than a cell diagonal + the tolerance) is
           // a sealed entrance, not a seed.
           const reach = Math.hypot(cellW, cellH) + tolMm;
-          if (bestD <= reach) for (let k = 0; k < free.length; k++) if (open(k) && dist(k) <= bestD + TIE_MM) seed(k);
+          // Only a cell that near can be the nearest or tie with it, so only the window of cells
+          // round the connector is read, in the grid's own order: the same seeds in the same
+          // order as a scan of the whole room, for each entrance (RM9.541).
+          const [ix0, ix1, iy0, iy1] = windowOf({
+            x: c.at.x - reach - TIE_MM,
+            y: c.at.y - reach - TIE_MM,
+            w: 2 * (reach + TIE_MM),
+            h: 2 * (reach + TIE_MM),
+          });
+          const near: number[] = [];
+          for (let iy = iy0; iy <= iy1; iy++)
+            for (let ix = ix0; ix <= ix1; ix++) {
+              const k = iy * nx + ix;
+              if (open(k)) {
+                near.push(k);
+                bestD = Math.min(bestD, dist(k));
+              }
+            }
+          if (bestD <= reach) for (const k of near) if (dist(k) <= bestD + TIE_MM) seed(k);
           continue;
         }
         // Inward step from whichever edge the connector lies on, from each of its cells.

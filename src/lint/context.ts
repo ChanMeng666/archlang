@@ -12,7 +12,9 @@
 import { type D4, D4_IDENTITY, fromSpelling } from "../algebra/d4.js";
 import type { PlanNode, Point, Statement } from "../ast.js";
 import type { AccessConnector, AccessGraph, MainEntranceFact, RoomBox } from "../analyze.js";
-import { buildDoorAccessGraph, openRunsOf, outdoorsOf, roomBox, roomUses } from "../analyze.js";
+import { openRunsRead } from "../analyze/demolished-runs.js";
+import { buildDoorAccessGraph, storeyGroundOf, roomBox, roomUses } from "../analyze.js";
+import type { RoofLit } from "../analyze/daylight.js";
 import type { PlanBox, RoofLayers, StripCover } from "../analyze/carried-roof.js";
 import type { StairArrival, StairRoofRead } from "../analyze/stair-headroom.js";
 import { arrivalWays, entranceInputs, mainEntranceOf, walkAccessGraph } from "../analyze/entrance.js";
@@ -32,7 +34,8 @@ import type {
   ResolvedPlan,
 } from "../ir.js";
 import type { Runtime } from "../registry.js";
-import { type ArrivingRun, type RVertical, type VerticalConnection, verticalsOf } from "../vertical.js";
+import { type RVertical, verticalsOf } from "../vertical.js";
+import type { ArrivingRun, VerticalConnection } from "../vertical-links.js";
 import type { DwellingReading } from "../analyze/dwelling.js";
 import type { EnclosureBudgetCap, LintFamily, LintSkipReason } from "./coverage.js";
 import type { PlanSteps, StepStop } from "./plan-steps.js";
@@ -42,6 +45,10 @@ import type { ShaftNeighbours } from "./shaft-neighbours.js";
 import { voidPieces } from "../elements/void.js";
 import type { AuthoringStage } from "../stages.js";
 import { type LintWork, newLintWork } from "./work.js";
+
+/** The source statement that drew `d`, as a key: its file and its span. `undefined` for a door with no span. */
+export const doorStatement = (d: Pick<RDoor, "span" | "_file">): string | undefined =>
+  d.span && `${d._file ?? ""}|${d.span.start}|${d.span.end}`;
 
 /**
  * What one storey's rules need to know about the BUILDING around it. A
@@ -59,6 +66,22 @@ export interface BuildingContext {
    * Empty when the storey is grounded (it has its own entrance) or is not reached at all.
    */
   arrivalRooms: readonly string[];
+  /**
+   * Every room on THIS storey a shaft lands a person in, the trip back from a storey reached only
+   * through this one included (`VerticalReach.arrivalRooms`, unfiltered): {@link arrivalRooms} and the
+   * rooms a person only comes back to. For a rule that asks where shafts stand, not where the walk of
+   * the storey starts (`W_STAIR_NO_TRANSFER`). Absent means {@link arrivalRooms}.
+   */
+  shaftRooms?: readonly string[];
+  /**
+   * On a storey with a way in of its own, the rooms its doors do not reach and a shaft from a reachable
+   * storey does: starts of the walk beside its doors, where {@link BuildingContext.arrivalRooms} is
+   * empty. A stair hall its own doors reach, through a bedroom or not, is none. Absent for none.
+   */
+  landedRooms?: readonly string[];
+  /** The rooms of THIS storey a roof window lights (`roofLitRooms`), whichever storey writes the roof.
+   *  Absent on a single-storey plan, which reads its own. */
+  roofLit?: RoofLit;
   /**
    * The vertical runs on THIS storey that a person arrives by — the shafts behind
    * {@link BuildingContext.arrivalRooms}, under the same rule (empty on a grounded or
@@ -149,6 +172,9 @@ export interface BuildingContext {
   /** The resolved storeys up to and with THIS one, lowest first, where one below it has a standing roof with planes:
    *  what {@link roofs} cannot carry up is found here (`opening-head-slope`). Absent otherwise. */
   underRoofs?: readonly ResolvedPlan[];
+  /** The door statements ({@link doorStatement}) that draw a door on two storeys or more: a rule reads one storey,
+   *  so it cannot say what an edit to one does on the others. Absent when there is none. */
+  sharedDoors?: ReadonlySet<string>;
   /** What the author wrote for THIS storey: its `level` block's statements and the plan's shared ones.
    *  Absent on a single-storey plan and in a context built without the source's tree; a fix that has to
    *  know what else a statement feeds is then not offered. */
@@ -237,7 +263,10 @@ export interface LintContext {
    *  joined in the access graph and read as a way in by the reachability rules. Empty on a plan
    *  with no demolished wall. Not in {@link LintContext.connectors}: no door or opening rule
    *  judges them. */
-  openRuns: AccessConnector[];
+  openRuns: readonly AccessConnector[];
+  /** Which count stopped the reading of {@link LintContext.openRuns}, which is then empty: what they
+   *  join is unknown, and `lintOne` reports none of `OPEN_RUN_CODES` (`src/lint/open-run-codes.ts`). */
+  openRunsStop?: StepStop;
   /** Per-room extent: bbox, plus the floor ring for a `room polygon`. */
   roomRects: Map<string, RoomBox>;
   /** Every wall segment, hoisted once (several rules scan them per room/fixture). */
@@ -477,9 +506,9 @@ export function buildLintContext(
     return namingMemo;
   };
   const roomRects = new Map<string, RoomBox>(rooms.map((r) => [r.id, roomBox(r)]));
-  const openRuns = openRunsOf(ir, rules.tolMm);
+  const { runs: openRuns, stop: openRunsStop } = openRunsRead(ir, rules.tolMm);
   const access = (): AccessGraph =>
-    (accessMemo ??= buildDoorAccessGraph(rooms, doors, rules.tolMm, undefined, openings, openRuns, outdoorsOf(ir)));
+    (accessMemo ??= buildDoorAccessGraph(rooms, doors, rules.tolMm, undefined, openings, openRuns, storeyGroundOf(ir)));
   const mainOf = (): MainEntranceFact | null => {
     if (waysMemo === null) {
       const inp = entranceInputs(ir, roomRects, building.enteredFromBelow === true, building.roofDoors);
@@ -522,6 +551,7 @@ export function buildLintContext(
     building,
     connectors: [...doors, ...openings],
     openRuns,
+    ...(openRunsStop ? { openRunsStop } : {}),
     roomRects,
     wallSegs: ir.walls.flatMap((w) => segmentsOfWall(w).map((s) => ({ ...s }))),
     wallOpenings: ir.walls.flatMap((w) => w.openings),

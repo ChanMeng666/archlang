@@ -62,6 +62,32 @@ describe("W_PATH_TOO_NARROW's door attribution spends a bounded COUNT of re-meas
     }
   }
 
+  it("an unequal pair no furniture stands before costs no re-measure (RM9.541)", () => {
+    // A shelf leaves the narrower leaf of the front pair; the pair into the dead-end room behind is
+    // clear. One re-measure names the front pair. The other pair, which reads its full width, is no
+    // candidate: it is not measured, alone or with the front pair.
+    const pair = (id: string, x: number, y: number, wall: string): string =>
+      `door id=${id} at (${x},${y}) width 1000 wall ${wall} hinge left\n  door id=${id}2 at (${x + 850},${y}) width 700 wall ${wall} hinge right`;
+    const plan = (inner: string): string => `plan "P" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (10000,0) (10000,8000) (0,8000) close }
+  wall id=mid partition thickness 100 { (0,4000) (10000,4000) }
+  room id=hall at (0,0) size 10000x4000 label "Hall" uses hall
+  room id=back at (0,4000) size 10000x4000 label "Living" uses living
+  ${pair("f", 7500, 0, "shell")}
+  ${inner}
+  furniture bookshelf at (6700,150) size 1300x600
+}`;
+    const ds = lint(plan(pair("n", 2500, 4000, "mid"))).filter((d) => d.code === "W_PATH_TOO_NARROW");
+    expect(ds.map((d) => d.message).join("\n")).not.toContain("between");
+    expect(ds).toHaveLength(1);
+    expect(calls.roomBottlenecks).toBe(1);
+    // As with one plain door in its place.
+    calls.roomBottlenecks = 0;
+    lint(plan("door id=n at (2500,4000) width 1000 wall mid"));
+    expect(calls.roomBottlenecks).toBe(1);
+  });
+
   it("the per-run cap is a small count, and no run exceeds it, storeys together", () => {
     expect(MAX_ATTRIBUTION_MEASURES).toBeGreaterThanOrEqual(0);
     expect(MAX_ATTRIBUTION_MEASURES).toBeLessThanOrEqual(2);

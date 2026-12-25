@@ -243,6 +243,13 @@ export interface FixtureSpec {
    * `bbq`, a `bike_rack`), which a label names as a piece.
    */
   place?: boolean;
+  /**
+   * The piece is a **way through a boundary**: a person on the ground passes where it stands. Read
+   * only by `src/analyze/ground-walk.ts` (product roadmap RM1.3e, ruling RM-D438), which opens the
+   * `fence` that runs along the piece's back edge inside its footprint, so a lawn behind the fence is
+   * reached. It opens no wall, and nothing draws, measures or furnishes it. `garden_gate` alone.
+   */
+  passage?: boolean;
 }
 
 /** A room zone a fixture can satisfy (see {@link FixtureSpec.zones}). */
@@ -1026,8 +1033,8 @@ export const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
   pool: { requiresWall: false, symmetric: true, place: true },
   swimming_pool: { requiresWall: false, symmetric: true, place: true },
   plunge_pool: { requiresWall: false, symmetric: true, place: true },
-  garden_gate: { requiresWall: false },
-  yard_gate: { requiresWall: false },
+  garden_gate: { requiresWall: false, passage: true },
+  yard_gate: { requiresWall: false, passage: true },
   gazebo: { requiresWall: false, symmetric: true, place: true },
   pavilion: { requiresWall: false, symmetric: true, place: true },
   garden_pavilion: { requiresWall: false, symmetric: true, place: true },

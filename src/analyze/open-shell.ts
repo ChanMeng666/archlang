@@ -53,7 +53,7 @@ import { distPointToWallSegment, hasClosingSegment, segmentLength, type WallSegm
 import type { RRoom, RWall } from "../ir.js";
 import { junctionSpans } from "../opening-junctions.js";
 import { exteriorRuns, MAX_GROSS_AREA_TESTS } from "./gross-area.js";
-import { roomOutside, wallFaces, type WallFacesRefused } from "./wall-faces.js";
+import { type FaceRoom, roomOutside, wallFaces, type WallFacesRefused } from "./wall-faces.js";
 import { pushAll } from "../many.js";
 import { drawnEnds, END_STATIONS, endsOfWall, isFreeWallEnd } from "./wall-ends.js";
 
@@ -177,6 +177,14 @@ export interface StoreyShellInput {
 /** Refused before the work: by the exterior joinery's caps, by this count, or by the walled faces'. */
 export type OpenShellsRefused = { refused: "too-much-work" | "point-tests" | WallFacesRefused["refused"] };
 
+/** What {@link roomsOutside} reads. */
+export interface LeftOut {
+  /** The rooms not open to the sky that no ring encloses, in source order. */
+  rooms: readonly RRoom[];
+  /** Whether a ring encloses any of the ground asked about. */
+  groundInside: boolean;
+}
+
 const NONE: OpenShells = { runs: [], ends: [], rooms: [] };
 
 /**
@@ -189,15 +197,16 @@ export function roomsLeftOut(
   walls: readonly RWall[],
   rooms: readonly RRoom[],
   rings: boolean,
-): readonly RRoom[] | OpenShellsRefused {
+  ground: readonly FaceRoom[] = [],
+): LeftOut | OpenShellsRefused {
   const indoor = rooms.filter((r) => !isOpenAir(r));
-  if (!rings) return indoor;
+  if (!rings) return { rooms: indoor, groundInside: false };
   const faces = wallFaces(
     walls.filter((w) => w.category === "exterior" && w.thickness > 0),
     [],
-    indoor,
+    [...indoor, ...ground],
   );
-  if (faces === null) return indoor;
+  if (faces === null) return { rooms: indoor, groundInside: false };
   if ("refused" in faces) return { refused: faces.refused };
   const out: RRoom[] = [];
   for (const r of indoor) {
@@ -205,7 +214,13 @@ export function roomsLeftOut(
     if (o === null) return { refused: "too-many-room-curves" };
     if (o.area / 1_000_000 >= MIN_OUTSIDE_SHELL_M2 - EPS) out.push(r);
   }
-  return out;
+  let groundInside = false;
+  for (const g of ground) {
+    const o = roomOutside(faces, g);
+    if (o === null) return { refused: "too-many-room-curves" };
+    if (o.inFaces > 1) groundInside = true;
+  }
+  return { rooms: out, groundInside };
 }
 
 /** The storey's open shells (see the module header), or the count that refused them. */
@@ -230,7 +245,7 @@ export function openShells(input: StoreyShellInput): OpenShells | OpenShellsRefu
 
   const left = roomsLeftOut(walls, rooms, read.rings);
   if ("refused" in left) return left;
-  const leftRings = left.map((r) => roomRing(rects.get(r.id)!));
+  const leftRings = left.rooms.map((r) => roomRing(rects.get(r.id)!));
 
   const drawn = drawnEnds(walls);
   const runs: RWall[][] = [];
@@ -253,5 +268,5 @@ export function openShells(input: StoreyShellInput): OpenShells | OpenShellsRefu
     pushAll(ends, found);
   }
   if (runs.length === 0 || isStraightRun(runs.flat())) return NONE;
-  return { runs, ends, rooms: [...left] };
+  return { runs, ends, rooms: [...left.rooms] };
 }

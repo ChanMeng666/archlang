@@ -109,8 +109,10 @@ export function chunkWalk(read, exists) {
   };
   /**
    * index.html's measured paths (card EB.2): the startup set (its module script and preloads,
-   * walked), the compiler path (`compilerPathBudget`: the startup set and the walks of the compiler
-   * chunk and of the `describe` chunk, which every render runs with it, card RM9.285) and the first use's path (`firstUsePathBudget`: that and the header actions' walk). The
+   * walked), the compiler path (`compilerPathBudget`: the startup set and the compiler chunk's walk)
+   * and the first use's path (`firstUsePathBudget`: that and the header actions' walk): the JS loaded
+   * before the first drawing. `describe()` (card RM9.285) loads after that drawing, so its chunk is
+   * found and named but on neither path, and a path that reaches it is refused. The
    * compiler, `describe()` and the actions are the chunks the entry imports dynamically as
    * `compiler-*.js`, `describe-*.js` and `actions-*.js` (main.ts `import("./compiler.js")`,
    * `import("./describe-core.js")`, `import("./actions.js")`), one each.
@@ -130,8 +132,10 @@ export function chunkWalk(read, exists) {
     const describe = only("describe");
     const actions = only("actions");
     const startup = reach([...scripts, ...preloads]);
-    const compilerPath = reach([...startup, compiler, describe]);
+    const compilerPath = reach([...startup, compiler]);
     const firstUsePath = reach([...compilerPath, actions]);
+    if (firstUsePath.includes(describe))
+      throw new Error(`chunk walk: ${describe} is imported statically, so the first drawing waits for describe()`);
     return { compiler, describe, actions, startup, compilerPath, firstUsePath };
   };
   return { pageRoots, resolveFrom, imports, staticImports, reach, gz, size, embedPath, indexPaths };

@@ -20,8 +20,11 @@ type Facts = Omit<SceneSummary, "diagnostics">;
 function renderAccessGraph(facts: Facts): string {
   const access = facts.access;
   if (!access) return `<p class="ag-note">No access graph available for this plan.</p>`;
+  if (access.open_runs_omitted) {
+    return `<p class="ag-note">Which rooms are reached is not shown: this storey has too many demolished walls to read.</p>`;
+  }
   if (!access.hasEntrance) {
-    return `<p class="ag-note">No exterior entrance — add a <code>door</code> on an exterior wall to model reachability.</p>`;
+    return `<p class="ag-note">No way in from outside — add a <code>door</code> on an exterior wall the street reaches to model reachability.</p>`;
   }
   const labelOf = new Map((facts.rooms ?? []).map((r) => [r.id, r.label ?? r.id]));
   const card = (r: AccessRoomNode) => {
@@ -68,7 +71,10 @@ export function renderDescribe(el: HTMLElement, facts: Facts, ok: boolean, whole
       `<div class="ag-wrap">${renderAccessGraph(facts)}</div>` +
       `<details class="describe-json"><summary>Raw describe JSON</summary>` +
       `<pre>${escapeHtml(JSON.stringify(facts, null, 2))}</pre></details>`;
-  } else {
-    el.innerHTML = `<p class="empty">Fix the errors to see the plan's semantic summary.</p>`;
-  }
+  } else renderNoFacts(el, false);
+}
+
+/** The section with nothing to show: a plan with errors, or one whose facts did not load. */
+export function renderNoFacts(el: HTMLElement, ok: boolean): void {
+  el.innerHTML = `<p class="empty">${ok ? "The plan facts did not load. Reload the page." : "Fix the errors to see the plan's semantic summary."}</p>`;
 }

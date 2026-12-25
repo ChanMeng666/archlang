@@ -52,6 +52,9 @@ const CIRCULATION_ONLY = [
   "src/analyze/circulation-overlay.ts",
   "src/analyze/nav-grid.ts",
   "src/analyze/shaft-walk.ts",
+  "src/analyze/storey-walk.ts",
+  "src/lift-sides.ts",
+  "src/vertical-links.ts",
   "src/overlays/circulation.ts",
 ];
 const FULL_COMPILE_ONLY = [
@@ -87,7 +90,9 @@ describe("RM9.500: files no drawing reads are off the compile path", () => {
  *  the first use's path (`firstUsePathBudget`), which is held for the same reason. */
 const LINT_ONLY: ReadonlyArray<readonly [off: string, on: string]> = [
   ["src/analyze/building-outlines.ts", "src/analyze/gross-area.ts"],
+  ["src/analyze/charged-slabs.ts", "src/analyze/ring-charge.ts"],
   ["src/analyze/connector-checks.ts", "src/analyze/connector-facts.ts"],
+  ["src/analyze/egress-walk.ts", "src/analyze.ts"],
   ["src/analyze/room-kind-checks.ts", "src/analyze/room-kinds.ts"],
   ["src/analyze/face-cover.ts", "src/analyze/wall-faces.ts"],
   ["src/analyze/room-bottlenecks.ts", "src/analyze/circulation.ts"],
@@ -104,6 +109,8 @@ const LINT_ONLY: ReadonlyArray<readonly [off: string, on: string]> = [
   ["src/chrome-rows.ts", "src/chrome-layout.ts"],
   ["src/title-fit.ts", "src/chrome-layout.ts"],
   ["src/clear-spans.ts", "src/keep-summary.ts"],
+  ["src/describe/diff-summary.ts", "src/describe.ts"],
+  ["src/describe/fabric.ts", "src/describe.ts"],
   ["src/describe/opt-in-facts.ts", "src/describe.ts"],
   ["src/diag.ts", "src/diagnostics.ts"],
   ["src/elements/chair-seat.ts", "src/elements/glyph-lib.ts"],
@@ -112,7 +119,9 @@ const LINT_ONLY: ReadonlyArray<readonly [off: string, on: string]> = [
   ["src/frame-inverse.ts", "src/frame.ts"],
   ["src/geometry/arc-primitive.ts", "src/geometry/arc.ts"],
   ["src/lint/storey-steps.ts", "src/lint/plan-steps.ts"],
+  ["src/plan-json/room-type-uses.ts", "src/plan-json/room-types.ts"],
   ["src/scene-drawn.ts", "src/scene-build.ts"],
+  ["src/wall-ref.ts", "src/wall-phrase.ts"],
   ["src/scene-memo-read.ts", "src/scene-memo.ts"],
   ["src/site-orientation.ts", "src/site.ts"],
   ["src/theme-style-key.ts", "src/theme.ts"],

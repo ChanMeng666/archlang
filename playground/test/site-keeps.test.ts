@@ -7,13 +7,24 @@ import { readdirSync, readFileSync } from "node:fs";
 import { clearCache as coreClear, describe as coreDescribe } from "archlang";
 import { siteKeepReader } from "archlang/site-keeps-path";
 import { describe as suite, expect, it } from "vitest";
-import { type CompileRequest, createCompileClient, loadLint, runCompileJob } from "../src/compile-worker.js";
+import {
+  type CompileRequest,
+  createCompileClient,
+  jobReady,
+  loadDescribe,
+  loadLint,
+  loadSiteKeeps,
+  runCompileJob,
+  runFactsJob,
+} from "../src/compile-worker.js";
 import { sceneMemoStats } from "../../src/scene-memo.js";
-import { loadSiteKeeps, siteKeepsNow, soon } from "../src/site-keeps.js";
+import { SITE_KEEPS_KEY, siteKeepsNow, soon } from "../src/site-keeps.js";
 import { siteKeepsUrlFor, writesSiteKeep } from "../src/site-keeps-page.js";
 
 /** lint-core.ts's own URL, spelled here as compile-worker.test.ts spells it. */
 const LINT_URL = new URL("../src/lint-core.ts", import.meta.url).href;
+const DESCRIBE_URL = new URL("../src/describe-core.ts", import.meta.url).href;
+const SITE_KEEPS_URL = new URL("../src/site-keeps-core.ts", import.meta.url).href;
 
 const text = (f: string): string => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8");
 const PLAN = (keep: string): string =>
@@ -30,14 +41,15 @@ const req = (source: string, over: Partial<CompileRequest> = {}): CompileRequest
 
 // First in the file: nothing has loaded the reader yet.
 suite("a compile job without the reader of the site keeps", () => {
-  it("says of each site keep that it was not checked, never that it holds", () => {
+  it("says of each site keep that it was not checked, never that it holds", async () => {
+    await loadDescribe(DESCRIBE_URL);
     expect(siteKeepsNow()).toBeUndefined();
     // 20.74 % of the lot is covered: this keep holds once read, and one at 5 % is broken.
     for (const keep of ["keep site coverage max 40% hard", "keep site coverage max 5% hard", "keep site far max 1.2"]) {
       const r = runCompileJob(req(PLAN(keep)));
       expect(r.errors).toEqual([]);
       expect(r.svg).not.toBe("");
-      expect(r.whole.keeps!.map((k) => [k.holds, k.unknown])).toEqual([[false, ["not-loaded"]]]);
+      expect(r.whole!.keeps!.map((k) => [k.holds, k.unknown])).toEqual([[false, ["not-loaded"]]]);
       const said = r.diagnostics.filter((d) => d.code === "W_KEEP_VIOLATED");
       expect(said.map((d) => /was not checked/.test(d.message))).toEqual(keep.endsWith("hard") ? [true] : []);
     }
@@ -70,10 +82,14 @@ suite("a compile job without the reader of the site keeps", () => {
     for (const keep of ["keep site coverage max 40% hard", "keep site coverage max 5% hard", "keep site far max 1.2"]) {
       const src = PLAN(keep);
       const r = runCompileJob(req(src));
-      expect(JSON.stringify(r.whole.keeps)).toBe(JSON.stringify(coreDescribe(src).keeps));
+      expect(JSON.stringify(r.whole!.keeps)).toBe(JSON.stringify(coreDescribe(src).keeps));
       expect(r.diagnostics.some((d) => /was not checked/.test(d.message))).toBe(false);
+      // The facts that follow a drawing, and the Paths drawing beside them, read it too.
+      const later = runFactsJob(req(src, { paths: true }), true);
+      expect(later.whole).toEqual(r.whole);
+      expect(later.paths?.svg).toBe(runCompileJob(req(src, { paths: true })).paths!.svg);
     }
-    expect(runCompileJob(req(PLAN("keep site coverage max 40% hard"))).whole.keeps![0]!.holds).toBe(true);
+    expect(runCompileJob(req(PLAN("keep site coverage max 40% hard"))).whole!.keeps![0]!.holds).toBe(true);
   });
 });
 
@@ -172,9 +188,23 @@ suite("the reader loads only for a source that writes `keep site`", () => {
     expect(code("site-keeps-page.ts")).toMatch(LITERAL);
   });
 
-  it("once loaded, the loader answers with the reader it has and fetches nothing", async () => {
-    // Already loaded above: the loader answers with what it has, whatever the URL.
-    await expect(loadSiteKeeps("https://elsewhere.invalid/x.js", import.meta.url)).resolves.toBe(siteKeepReader);
+  it("a job waits for the reader its request names, by the door lint and describe load through", async () => {
+    const published = globalThis as Record<string, unknown>;
+    const loaded = published[SITE_KEEPS_KEY];
+    const view = { lintProfile: null };
+    try {
+      delete published[SITE_KEEPS_KEY];
+      // A render in view mode waits for the reader, and never for lint or describe().
+      expect(jobReady(view)).toBe(true);
+      expect(jobReady({ ...view, describeUrl: "https://elsewhere.invalid/x.js" })).toBe(true);
+      expect(jobReady({ ...view, siteKeepsUrl: SITE_KEEPS_URL })).toBe(false);
+      await expect(loadSiteKeeps("https://elsewhere.invalid/x.js")).rejects.toThrow(/this build's origin/);
+      await expect(loadSiteKeeps(undefined)).rejects.toThrow(/carries no siteKeepsUrl/);
+    } finally {
+      published[SITE_KEEPS_KEY] = loaded;
+    }
+    expect(await loadSiteKeeps(SITE_KEEPS_URL)).toBe(siteKeepReader);
+    expect(jobReady({ ...view, siteKeepsUrl: SITE_KEEPS_URL })).toBe(true);
   });
 
   it("every compile and describe the playground runs through the two doors hands the reader on", () => {
@@ -188,9 +218,11 @@ suite("the reader loads only for a source that writes `keep site`", () => {
       const names = [
         ...(/import \{([^}]*)\} from "\.\/compiler\.js"/.exec(src)?.[1] ?? "").split(","),
         ...(/import \{([^}]*)\} from "\.\/describe-core\.js"/.exec(src)?.[1] ?? "").split(","),
+        // The describe door's functions, handed in once it has loaded.
+        ...[...src.matchAll(/\{([\w ,]+)\}: Describes/g)].flatMap((m) => m[1]!.split(",")),
       ]
         .map((n) => n.trim())
-        .filter((n) => n === "compile" || n === "describe");
+        .filter((n, i, all) => ["compile", "describe", "compileWithWalks"].includes(n) && all.indexOf(n) === i);
       for (const name of names) {
         for (const m of src.matchAll(new RegExp(`(?<![.\\w])${name}\\(`, "g"))) {
           // The call's own text: to its closing bracket.
@@ -205,7 +237,7 @@ suite("the reader loads only for a source that writes `keep site`", () => {
           const line = src.slice(src.lastIndexOf("\n", m.index) + 1, m.index);
           if (/^\s*(?:\*|\/\*)|\/\/|[`"']/.test(line)) continue;
           seen.push(f);
-          expect(call, `${f}: ${call}`).toMatch(/,\s*(?:siteKeepsNow\(\)|site)\s*\)$/);
+          expect(call, `${f}: ${call}`).toMatch(/,\s*(?:siteKeepsNow\(\)|site),?\s*\)$/);
         }
       }
     }

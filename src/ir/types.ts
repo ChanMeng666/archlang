@@ -269,8 +269,9 @@ export interface RWall extends RBase {
     /** Partitions only: the run is voided by an `open between` clause (its span), so a
      *  relational `door|opening between` the pair is refused (`E_WALL_BETWEEN_OPEN`). `whole`
      *  when it is voided over its whole clear span, which leaves nothing for a jamb to meet
-     *  (`openBoundaryIds`, `src/opening-junctions.ts`). */
-    open?: { span?: Span; whole?: true };
+     *  (`openBoundaryIds`, `src/opening-junctions.ts`). `freed` when a wall beside the statement comes
+     *  out and the statement's own do not: an end of the run may meet nothing (`freeCrossingCuts`). */
+    open?: { span?: Span; whole?: true; freed?: true };
   };
   /**
    * Present only on an AUTHORED wall written in a pairwise form (ADR 0028 §4): the rooms as
@@ -521,7 +522,17 @@ export interface RDoor extends RBase {
    *  stair's first flight, the edge of it stepped off across, and the width passed there. `landing` is
    *  the landing's centre, which says which side of the wall it is on. Present with `on`. Internal: the
    *  access graph and the walks read it. */
-  _foot?: { at: Point; size: { w: number; h: number }; edge: Side; width: number; landing: Point };
+  _foot?: {
+    at: Point;
+    size: { w: number; h: number };
+    edge: Side;
+    width: number;
+    landing: Point;
+    /** How a wall with no door or opening cut there stops a person at the foot edge (`wallAtEdge`,
+     *  `src/wall-band.ts`): the room climbed from is on the flight's own side of it. Set once the
+     *  storey's walls are known; absent otherwise. */
+    walled?: number;
+  };
   /** The `on <stair>.landing [<n>]` clause until the group's stairs have resolved (`settleLanding`,
    *  `src/elements/door-landing.ts`), which reads it and takes it off: the clause, the storey's
    *  height, how far the wall's face may stand off the landing, and the height its host wall itself

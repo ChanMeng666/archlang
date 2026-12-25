@@ -298,8 +298,8 @@ const LAW: [string, string, string][] = [
     "quarter-turn winders 4 placed rotate 90",
   ],
   [
-    "12473f94cdf3160bc5627616f3f2d364aba9cb072ad7034d664d61eb2f324298", // RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was bd9dd9bc)
-    "a8df104898c068cfb13958995b01404c2f71da7c50efd159f129901fe19cf699", // net room stamps and basis note (was 9eeca3bb); RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was abf61c08)
+    "316a328d9cd100c8535d27362f957dd3e4a82b90a9d800af1a32c4b7d506f7a1", // RM9.528: what lights a room, stair arrivals and slides that fit (was 12473f94). RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was bd9dd9bc)
+    "eca14b40d32c83595d6fcefc20857fd67e6530cff7133321709af236813c2918", // RM9.528: what lights a room, stair arrivals and slides that fit (was a8df1048). net room stamps and basis note (was 9eeca3bb); RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was abf61c08)
     "shaft winders 4, up below and down above",
   ],
 ];
