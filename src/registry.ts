@@ -435,13 +435,14 @@ export interface ElementDef {
    *  written in `src/element-docs.ts`, off the path every compile loads. */
   params?: readonly ParamDoc[];
   /** Keys `set <kind>(…)` refuses, each with why: a fact only the element's own statement may
-   *  state. Every other key parses, whether or not anything reads it. */
+   *  state. Every other key parses, whether or not anything reads it ({@link setWords}). */
   setRefuses?: Readonly<Record<string, string>>;
-  /** The bare words `set <kind>(key: word)` reads, by key: the defaults the element applies.
-   *  A bare word for any other key, or outside its list, is read as text and does nothing, and
-   *  the parser says so (`W_SET_VALUE_WORD`). Every built-in declares it (`{}` when its resolver
-   *  reads no bare word from `ctx.defaults`). Absent: a plugin kind, which may read any word, so
-   *  its bare words are not checked. */
+  /** The keys `set <kind>(…)` reads, each with the bare words it takes: the defaults the element
+   *  applies. The parser reports any other key, whatever its value, and a bare word outside its
+   *  key's list (`W_SET_VALUE_WORD`): neither does anything. A key that takes an expression and no
+   *  bare word is declared with an empty list. Every built-in declares it (`{}` when its resolver
+   *  reads nothing from `ctx.defaults`). Absent: a plugin kind, which may read any key, so its
+   *  `set` rules are not checked. */
   setWords?: Readonly<Record<string, readonly string[]>>;
   /** One-line summary of what the element draws (for hover). A built-in's is with its {@link params}. */
   doc?: string;

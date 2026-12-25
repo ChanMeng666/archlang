@@ -435,6 +435,23 @@ suite("W_SET_VALUE_WORD (PS0.16)", () => {
     expect(d.hints![0]).toBe("Write `set door(hinge: left)`: words match exactly.");
   });
 
+  it("a plugin kind declares a key that takes no bare word with an empty list", () => {
+    const marker: ElementDef = {
+      kind: "marker",
+      keyword: "marker",
+      setWords: { size: [] },
+      parse: () => ({ kind: "marker", id: "", line: 1 }) as never,
+      idPrefix: () => "marker",
+      resolve: () => null,
+      bounds: () => [],
+      render: () => [],
+    };
+    const at = (stmt: string): string[] => raised(plan(`  ${stmt}`), { plugins: [marker] });
+    expect(at("set marker(size: 300)")).toEqual([]);
+    expect(at("set marker(size: big)")).toEqual(["W_SET_VALUE_WORD"]);
+    expect(at("set marker(depth: 300)")).toEqual(["W_SET_VALUE_WORD"]);
+  });
+
   it("is quiet on a plugin kind that declares no setWords, whatever word it reads (RM1.4 review M1)", () => {
     let seen: unknown;
     type At = Parameters<ResolveCtx["evalPt"]>[0];
