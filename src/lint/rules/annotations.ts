@@ -188,14 +188,8 @@ import { BUILTIN_RUNTIME } from "../../registry.js";
 import { autoDimensions, type DrawnAutoDims, drawnAutoDims, drawnLeaders } from "../../scene-build.js";
 import { meteredScene, type SharedScene } from "../../scene-memo.js";
 import { chainStrokes, type DimStroke, dimStrokes, dimTextPrim } from "../../elements/dim.js";
-import {
-  titleBlockMetrics,
-  titleRowFits,
-  titleRows,
-  titleRowStacks,
-  titleValueFits,
-  titleValueWidth,
-} from "../../chrome-layout.js";
+import { titleBlockMetrics, titleRows, titleRowStacks } from "../../chrome-layout.js";
+import { titleRowFits, titleValueFits, titleValueWidth } from "../../title-fit.js";
 import { drawBudgetDiagnostic } from "../../draw-budget.js";
 import {
   chainReadBox,

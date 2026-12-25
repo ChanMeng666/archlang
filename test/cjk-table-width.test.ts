@@ -4,7 +4,8 @@
  * as it always was.
  */
 import { describe, expect, it } from "vitest";
-import { titleBlockMetrics, titleRowLines, titleValueFits, titleValueWidth } from "../src/chrome-layout.js";
+import { titleBlockMetrics, titleRowLines } from "../src/chrome-layout.js";
+import { titleValueFits, titleValueWidth } from "../src/title-fit.js";
 import { compile, lint } from "../src/index.js";
 import type { TableColumn } from "../src/sheet-tables.js";
 import {

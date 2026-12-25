@@ -22,7 +22,7 @@ import type { OpeningRow } from "./opening-schedule.js";
 import type { OutdoorSchedule } from "./sheet-tables.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { inkExtent, textBox } from "./text-layout.js";
-import { cellCount, EM_PER_CHAR, inkWidth, textWidth } from "./text-metrics.js";
+import { inkWidth, textWidth } from "./text-metrics.js";
 
 /**
  * Chrome geometry as fractions of the drawing's reference dimension. Named (rather
@@ -51,34 +51,6 @@ const TITLE_FS_F = 0.019;
 export function titleBlockMetrics(refDim: number): { w: number; rowH: number; fs: number; pad: number } {
   const w = refDim * TITLE_W_F;
   return { w, rowH: refDim * TITLE_ROW_F, fs: refDim * TITLE_FS_F, pad: w * 0.05 };
-}
-
-/**
- * The width a title-block VALUE is judged at, at font size `fs`: the shared estimate, with a CJK
- * character at the whole em it draws ({@link cellCount}).
- */
-export const titleValueWidth = (value: string, fs: number): number => cellCount(value) * fs * EM_PER_CHAR;
-
-/**
- * Does a title-block VALUE fit its row, as `W_TITLE_OVERFLOW` judges it: its estimated width
- * ({@link titleValueWidth}) at the value's size, against the row between the two side pads.
- * Both scale with the drawing, so it is read at a reference dimension of 1 and holds on every
- * sheet. The rule asks this, and so does `finish` before it writes a title (`src/finish.ts`), so
- * the two can never disagree about how long a value may be.
- */
-export function titleValueFits(value: string): boolean {
-  const { w, fs, pad } = titleBlockMetrics(1);
-  return !(titleValueWidth(value, fs) > w - 2 * pad);
-}
-
-/**
- * Do a row's CAPTION and value fit the row together, as `W_TITLE_OVERFLOW` judges a row whose
- * caption `sheet text` writes: both on the faces' advances ({@link inkWidth}), the caption at
- * `0.8 * fs`, against the row between the two side pads.
- */
-export function titleRowFits(caption: string, value: string): boolean {
-  const { w, fs, pad } = titleBlockMetrics(1);
-  return !(inkWidth(caption, fs * 0.8) + inkWidth(value, fs) > w - 2 * pad);
 }
 
 /** Standard scale-bar lengths (mm); the bar shows the largest that fits the target. */
@@ -117,7 +89,7 @@ const UNMEASURED_EM = 1;
  * Does a title row set its caption above its value (card SR7.74d)? Side by side, the caption stands
  * at the left pad and the value ends at the right pad; when the two, at the widths they can draw,
  * are wider than the row between the pads, the value starts left of the caption's end and prints
- * over it. The widths are {@link titleRowFits}' (the faces' advances, the caption at `0.8 * fs`),
+ * over it. The widths are `titleRowFits`' (`src/title-fit.ts`: the faces' advances, the caption at `0.8 * fs`),
  * except that a character neither table holds is priced at {@link UNMEASURED_EM}, so the test
  * over-measures such a row rather than under-measure it. The row is then stacked, and the two never
  * meet whatever their widths: the caption's centre line and the value's are apart by more than half
@@ -128,7 +100,7 @@ const UNMEASURED_EM = 1;
  * Not an authored value past the row by its count of characters ({@link textWidth}, about 25 of any
  * script), nor a value beside a caption `sheet text` writes that the two do not fit together. Such a row
  * keeps its place and `W_TITLE_OVERFLOW` says that it prints over its caption. A CJK value of 17 to 25
- * characters is wider than its row too ({@link titleValueFits}) and reported, but stacked: it runs past
+ * characters is wider than its row too (`titleValueFits`) and reported, but stacked: it runs past
  * the row's edge and leaves its caption readable. `english` is the row's English caption and `authored` whether
  * the author wrote the value (every row but the stamped scale and storey). Both widths scale with the
  * drawing, so the test holds on every sheet and at every scale.

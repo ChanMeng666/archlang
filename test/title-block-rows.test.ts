@@ -20,15 +20,8 @@
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import type { TitleNode } from "../src/ast.js";
-import {
-  layoutChrome,
-  type TitleBlockBox,
-  titleBlockMetrics,
-  titleRowFits,
-  titleRowLines,
-  titleRows,
-  titleValueFits,
-} from "../src/chrome-layout.js";
+import { layoutChrome, type TitleBlockBox, titleBlockMetrics, titleRowLines, titleRows } from "../src/chrome-layout.js";
+import { titleRowFits, titleValueFits } from "../src/title-fit.js";
 import { compile, lint } from "../src/index.js";
 import { sheetText } from "../src/sheet-text.js";
 import { inkWidth } from "../src/text-metrics.js";
