@@ -762,10 +762,10 @@ whose input shows `-` also reads stdin. This CLI is the primary agent interface;
   - flags: `--json` structured result on stdout, messages on stderr · `--quiet|-q` suppress human messages on stderr
   - example: `archlang ast plan.arch --json` — span-bearing parse tree with no resolve or render — locate a statement by byte offset
 
-**`archlang complete`** — completion items in scope at a source byte offset (the LSP completion() core)
+**`archlang complete`** — completion items in scope at a source offset (the LSP completion() core)
   - input: <file.arch|-> → output: { items: [...] } completion items; exits 0 on a plan that does not parse (items are still offered; run `archlang validate --json` for the diagnostics)
-  - flags: `--at <byteOffset>` source byte offset to list completions at (required) · `--json` structured result on stdout, messages on stderr · `--quiet|-q` suppress human messages on stderr
-  - example: `archlang complete plan.arch --at 120 --json` — what may legally be written at byte offset 120
+  - flags: `--at <offset>` source offset to list completions at, in UTF-16 units, not bytes (required) · `--json` structured result on stdout, messages on stderr · `--quiet|-q` suppress human messages on stderr
+  - example: `archlang complete plan.arch --at 120 --json` — what may legally be written at offset 120
 
 **`archlang fmt`** — canonical formatting
   - input: <file.arch|-> → output: formatted source (or in place with --write), number literals kept exact; refuses a plan that does not parse: exit 2, source returned verbatim, file untouched, --json ok false, parsed false and the diagnostics

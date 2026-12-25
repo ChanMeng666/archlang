@@ -501,20 +501,20 @@ $ archlang ast plan.arch --json
 
 ### `archlang complete`
 
-completion items in scope at a source byte offset (the LSP completion() core)
+completion items in scope at a source offset (the LSP completion() core)
 
 **Input:** `<file.arch|->` · **Output:** { items: [...] } completion items; exits 0 on a plan that does not parse (items are still offered; run `archlang validate --json` for the diagnostics)
 
 | Flag | Does |
 | --- | --- |
-| `--at <byteOffset>` | source byte offset to list completions at (required) |
+| `--at <offset>` | source offset to list completions at, in UTF-16 units, not bytes (required) |
 | `--json` | structured result on stdout, messages on stderr |
 | `--quiet, -q` | suppress human messages on stderr |
 
 **Examples**
 
 ```bash
-# what may legally be written at byte offset 120
+# what may legally be written at offset 120
 $ archlang complete plan.arch --at 120 --json
 
 # completions for source on stdin
