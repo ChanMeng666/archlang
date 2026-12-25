@@ -1162,8 +1162,10 @@ check, and it does not say the wall really carries load: the compiler infers not
 `describe` does not list it, and no lint rule or `keep` reads it. A marked wall draws a core band
 along its centreline: a clear casing 0.6 of the thickness wide with a core 0.28 wide in the wall
 pen, over the wall's own hatch or a `status new` wall's solid fill. The band is the wall's own
-shape, narrower: it turns the wall's corners, follows an arc as an arc, ends as the wall ends and
+shape, narrower: it turns the wall's corners, follows an arc as an arc, ends as the wall ends (at a
+corner with any wall, annotated or not, on the wall's own end face drawn in by the band's share) and
 is cut by every opening that cuts the wall, one carried by another wall on the same line included.
+It never leaves its own wall's fill.
 A `status demolish` wall draws the core alone, inside its dashed outline and under every wall that
 stands, so a wall built on the same line does not look annotated. With a `legend`, the table gains
 one row, `load-bearing (annotation only)`, when a band is drawn; `sheet text { load_bearing "…" }`

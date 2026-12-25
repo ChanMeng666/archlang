@@ -1780,11 +1780,6 @@ function writeAreaNote(out: DxfBuilder, scene: Scene, note: string): Box {
 /**
  * Render a {@link Scene} as an ASCII DXF document string.
  * Set `roomAreas` to add one closed centreline polyline per room on A-AREA.
- *
- * Set `loadBearingLayer` to file each wall annotated `load_bearing` (RM9.63) on a layer of its own:
- * `A-WALL-LOAD`, or `A-WALL-LOAD-NEWW` / `A-WALL-LOAD-DEMO` beside a `status`. Off (the default),
- * such a wall stays on the layer it always had and the file is the unannotated plan's but for a
- * legend row. The layer carries the author's annotation, not a structural check of the wall.
  * ARCHLANG XDATA holds the JSON pair [id, label]. Export the original Scene
  * from compile or toScene, or recompile the source to recover the room shapes.
  * They are keyed by Scene identity. A spread, structured clone or JSON copy
@@ -1794,6 +1789,11 @@ function writeAreaNote(out: DxfBuilder, scene: Scene, note: string): Box {
  * The file omits A-AREA entirely when the option is off, the Scene has no
  * original rooms, or the rooms and their edges exceed the export step budget.
  * On budget exhaustion even the loops already computed are discarded.
+ *
+ * Set `loadBearingLayer` to file each wall annotated `load_bearing` (RM9.63) on a layer of its own:
+ * `A-WALL-LOAD`, or `A-WALL-LOAD-NEWW` / `A-WALL-LOAD-DEMO` beside a `status`. Off (the default),
+ * such a wall stays on the layer it always had and the file is the unannotated plan's but for a
+ * legend row. The layer carries the author's annotation, not a structural check of the wall.
  */
 export function toDxf(scene: Scene, options: { roomAreas?: boolean; loadBearingLayer?: boolean } = {}): string {
   const b = new DxfBuilder(new Set<string>(), undefined, scene.sizes.hatchGap);

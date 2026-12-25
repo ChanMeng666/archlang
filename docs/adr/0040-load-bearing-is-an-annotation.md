@@ -36,11 +36,14 @@ optionally the wall's DXF layer.
      when reduced;
    - the cased core reads on a hatched wall (a dark core in a clear channel) and on a new wall (a
      light channel with a dark core).
-   The band is the walls' own geometry, narrower: the same walls the faces are drawn from, laid by
-   the same band, corner and arc code and cut by the same cuts, every wall's openings included. So
-   it turns corners, follows arcs as arcs and stops at jambs exactly where the wall does, and it
-   lies inside the wall's solid. It is an overlay: the walls' own fill, joints and faces are what
-   they were, so the annotation cannot move a junction or a measured face.
+   The band is the walls' own geometry, narrower: the same walls the faces are drawn from (new and
+   existing ones jointed as the faces are), laid by the same band and arc code and cut by the same
+   cuts, every wall's openings included. Where a wall's end has a face of its own, at a corner with
+   any wall, annotated or not, the band's end is that face drawn in toward the end's point by the
+   band's share of the thickness; an end the wall caps square, the band caps square. So it turns
+   corners, follows arcs as arcs and stops at jambs exactly where the wall does, and every point of
+   it lies inside that wall's fill. It is an overlay: the walls' own fill, joints and faces are
+   what they were, so the annotation cannot move a junction or a measured face.
    A `status demolish` wall draws the core alone (a casing would cut a white strip through a floor
    finish), and it is painted before every wall: a wall that stands on the same line covers it, so
    the drawing never shows a mark on a wall the author did not annotate.
@@ -70,4 +73,7 @@ optionally the wall's DXF layer.
   drawing meter with the walls' own join. A plan close to that limit can pass it by adding the
   word, and is then refused with `E_DRAWING_LIMIT`.
 - A marked wall that ends on another wall's centreline carries its band to that point, half the
-  other wall's thickness into it, and its end is capped square as a wall's is.
+  other wall's thickness into it, and its end is capped square as a wall's is. Where a new and an
+  existing wall are jointed (a square T, or in line), each band stops short of the joint by the
+  part of the wall's cap it does not have, so two annotated walls of different status show a gap
+  in the band there.

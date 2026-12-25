@@ -9,10 +9,13 @@
  * A demolished wall draws the core alone, on a layer of its own under every wall.
  *
  * The geometry is the walls' own (`joinCounted`, `src/wall-lowering.ts`): the same walls the face is
- * drawn from, laid narrower by the same band, corner and arc code, and cut by the same cuts, every
- * wall's openings included. So the band is a scaled copy of the wall about its centreline and lies
- * inside the wall's solid; `bounds()` of the wall covers it. Its work is the joinery's, counted by
- * the drawing meter as the walls' own join is.
+ * drawn from, new and existing ones jointed as the faces are, laid narrower by the same band and
+ * arc code and cut by the same cuts, every wall's openings included. An end keeps the wall's own
+ * end face, whatever wall it meets there, drawn in toward the end's point by the band's share of
+ * the thickness; an end the wall caps square, the band caps square. So the band is the wall's own
+ * shape narrowed about its centreline: every point of it lies in that wall's fill, and `bounds()`
+ * of the wall covers it. Its work is the joinery's, counted by the drawing meter as the walls' own
+ * join is.
  */
 
 import type { CompileWork } from "../compile-work.js";
@@ -20,7 +23,7 @@ import type { RWall } from "../ir.js";
 import type { RenderCtx } from "../registry.js";
 import type { SceneNode } from "../scene.js";
 import { emitLoops } from "../geometry/joinery.js";
-import { joinCounted } from "../wall-lowering.js";
+import { joinCounted, remodelJoints } from "../wall-lowering.js";
 
 /** The core's width, as a share of the wall's thickness. */
 export const CORE_RATIO = 0.28;
@@ -52,9 +55,12 @@ export function coreBandNodes(
   demolished = false,
 ): SceneNode[] {
   if (!walls.some((w) => w.loadBearing)) return [];
+  // As the faces are joined (`lowerWallSet`): where a new wall meets an existing one, the wall that
+  // owns the junction keeps it, so a band stops with its own wall's fill.
+  const jointed = remodelJoints(walls);
   const band = (ratio: number, fill: string): SceneNode[] => {
     const loops = joinCounted(
-      walls,
+      jointed,
       [""],
       undefined,
       work,
