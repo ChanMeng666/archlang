@@ -139,6 +139,103 @@ test.describe("editing", () => {
     await expect(page.locator("#errors .diag-undo")).toHaveCount(0);
   });
 
+  // Card RM9.212: from a failed edit back to a drawing.
+  const R_LIVING = `plan "E2E" {
+  units mm
+  wall exterior thickness 150 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  room id=r_living at (0,0) size 6000x4000 label "Private Study"
+}`;
+  const NO_EQUALS = R_LIVING.replace("id=r_living", "id r_living");
+  const NOT_ADJACENT = `plan "E2E" {
+  units mm
+  room id=r_a at (0,0) size 3000x3000 label "Private Study"
+  room id=r_b at (5000,0) size 3000x3000
+  opening between r_a and r_b width 900
+}`;
+
+  test("a failed edit says which text is drawn, and the fix brings text and drawing back together", async ({
+    page,
+  }) => {
+    // Hold the worker's replies while `__hold` is set: a late reply, at a moment the test chooses.
+    await page.addInitScript(() => {
+      const w = window as unknown as { __hold: boolean; __held: (() => void)[] };
+      w.__hold = false;
+      w.__held = [];
+      const add = Worker.prototype.addEventListener;
+      Worker.prototype.addEventListener = function (this: Worker, type: string, fn: (e: Event) => void) {
+        const late = (e: Event) => (w.__hold ? void w.__held.push(() => fn(e)) : fn(e));
+        return add.call(this, type, type === "message" ? late : fn);
+      } as Worker["addEventListener"];
+    });
+    await gotoEdit(page);
+    await setEditorSource(page, R_LIVING);
+    await waitForPlan(page);
+    await setEditorSource(page, NO_EQUALS);
+    const errors = page.locator("#errors");
+    const note = errors.locator(".diag-drawn");
+    await expect(note).toContainText("still your last version without errors");
+    await expect(page.locator("html")).toHaveAttribute("data-stale", "");
+
+    // The fix is in the text, its compile still on the way: nothing on screen claims to be its result.
+    await page.evaluate(() => {
+      (window as unknown as { __hold: boolean }).__hold = true;
+    });
+    await errors.locator(".diag-apply").click();
+    await expect(page.locator(".cm-content")).toContainText("id=r_living");
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __held: unknown[] }).__held.length))
+      .not.toBe(0);
+    await expect(page.locator("html")).toHaveAttribute("data-stale", "");
+    await expect(errors.locator(".diag-error")).toHaveCount(1);
+    // Its button is of the text before the fix: pressed again, it changes nothing.
+    await errors.locator(".diag-apply").click();
+    await expect(page.locator("#statusText")).toContainText("The plan changed");
+    await expect(page.locator(".cm-content")).toContainText("room id=r_living at");
+
+    // The reply lands: the error, the note and the dimming go in the one step that draws the plan.
+    await page.evaluate(() => {
+      const w = window as unknown as { __hold: boolean; __held: (() => void)[] };
+      w.__hold = false;
+      for (const run of w.__held.splice(0)) run();
+    });
+    await waitForPlan(page);
+    await expect(errors.locator(".diag-error")).toHaveCount(0);
+    await expect(note).toHaveCount(0);
+    await expect(page.locator("html")).not.toHaveAttribute("data-stale");
+    await expect(page.locator(".pz-stage svg")).toContainText("Private Study");
+  });
+
+  test("Copy for a report, from the keyboard: codes, version and page only; a refusal selects the line", async ({
+    page,
+  }) => {
+    await gotoEdit(page);
+    await setEditorSource(page, NOT_ADJACENT);
+    const errors = page.locator("#errors");
+    const row = errors.locator(".diag-error");
+    await expect(row.locator(".diag-next")).toContainText("No automatic fix. Name two rooms that meet along an edge");
+    await expect(row.locator(".diag-apply")).toHaveCount(0);
+    const LINE = /^E_WALL_BETWEEN_NOT_ADJACENT · ArchLang \d+\.\d+\.\d+\S* · playground editor$/;
+    // Tab reaches it from the row before it, and Enter presses it.
+    const copy = errors.locator(".diag-copy");
+    await row.locator(".diag-more > summary").focus();
+    await page.keyboard.press("Tab");
+    await expect(copy).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#statusText")).toContainText("Copied");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(LINE);
+    await expect(errors.locator(".diag-report")).toHaveAttribute(
+      "href",
+      "https://github.com/ChanMeng666/archlang/issues/new/choose",
+    );
+
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = () => Promise.reject(new DOMException("refused", "NotAllowedError"));
+    });
+    await copy.press("Enter");
+    await expect(page.locator("#statusText")).toContainText("Couldn't copy");
+    expect(await page.evaluate(() => String(getSelection()))).toMatch(LINE);
+  });
+
   test("the Checks tab's Lint section reports soundness separately from compile errors", async ({ page }) => {
     await gotoEdit(page);
     // A room with no door: reachable-room lint fires, but the plan still COMPILES.

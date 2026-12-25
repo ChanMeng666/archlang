@@ -227,7 +227,7 @@ test.describe("phone layout", () => {
       "#preview3d button, .knobs-head, #statusDismiss, #statusAction, .checks button",
       ".tools-panel button, .tools-panel select, .tools-panel .tb-check, .tools-panel a, .tools-panel summary",
       ":is(#factsView, #checksView) :is(button, select, summary, input:not([type=checkbox]))",
-      "#errors button",
+      "#errors button, #errors .diag-report",
     ].join(", ");
     const tooSmall = () =>
       page.locator(CONTROLS).evaluateAll((els) =>
@@ -847,7 +847,7 @@ test.describe("a touch tablet at 1024x768 (card MP1)", () => {
       "#preview3d button, .knobs-head, #statusDismiss, .checks button",
       ".tools-panel button, .tools-panel select, .tools-panel .tb-check, .tools-panel a, .tools-panel summary",
       ":is(#factsView, #checksView) :is(button, select, summary, input:not([type=checkbox]))",
-      "#errors button",
+      "#errors button, #errors .diag-report",
     ].join(", ");
     const tooSmall = () =>
       page.locator(CONTROLS).evaluateAll((els) =>
