@@ -28,6 +28,7 @@ Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_
 
 ### Fixed
 
+- `impact` follows furniture with no written id through two more edits (card RM9.271). When a loop is split and nothing on the lowest storey changes but how it is written, a finding on a piece that got a statement of its own stays unchanged; it was listed as one healed and one broke. When a labelled piece is moved, otherwise unchanged, to the place of one with another label that was removed, the report says that it moved and the other was removed; it said that the removed one changed. If every place still has a piece and none is new, it still reads as labels edited in place.
 - The playground's editor and the source panes on the docs site no longer colour the name after `id=` as a keyword (`room id=section`, `id=slab`, `id=look`), as the VS Code grammar already did not (card RM6.1d).
 - Resolving one parsed plan under two registries no longer reuses the first registry's storey plans (card RM6.1d). No `compile()` call reached it, since each registry parses its own.
 - `describe --facts headroom` and `woflv` leave the inside of a chimney with a cap (`roof overhang 60 wall ch`) out of the area, as they do without one (card RM9.321). The cap's wall was taken for one that carries the room's roof, so a 600 × 500 mm chimney gave 0.18 m² too much. Two low rings drawn on each other no longer hide each other: the room's WoFlV area is withheld and names both.

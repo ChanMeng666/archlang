@@ -1,0 +1,182 @@
+/**
+ * Which element a diagnostic is about (card RM2.3, the locating part of PS4.6). A diagnostic carries
+ * a span, not an element id, so it is read back: the elements of the narrowest statement, in its own
+ * file, that holds the span, and among several (a component placed more than once, a `for` body)
+ * the one the diagnostic can be shown to mean. `impact` and `preview --review` both read it here.
+ * Pure; linear in the elements once, then in each diagnostic's own text.
+ */
+
+import type { Diagnostic } from "./diagnostics.js";
+import { distToPolygonEdge, pointInPolygon } from "./geometry/polygon.js";
+import { roomRing } from "./geometry/room-ring.js";
+import type { RDoor, ROpening, RRoom, RWindow, ResolvedElement } from "./ir.js";
+
+/** What {@link diagnosticLocator} read for one diagnostic. */
+export interface DiagnosticPlace {
+  /** The first element, in element order, of the statement that holds the span; absent when none does. */
+  first?: ResolvedElement;
+  /** The one element the diagnostic is about. */
+  element?: ResolvedElement;
+  /** When the statement made several and nothing tells which: all that it could be. */
+  among?: readonly ResolvedElement[];
+  /** Every element the statement made, shared by all its diagnostics: its identity on one side. */
+  copies?: readonly ResolvedElement[];
+}
+
+interface Held {
+  e: ResolvedElement;
+  copies: ResolvedElement[];
+  start: number;
+  end: number;
+  up?: Held;
+  /** Built the first time a diagnostic of a repeated statement asks, once per statement. */
+  byInstance?: Map<string, ResolvedElement[]>;
+  byId?: Map<string, ResolvedElement[]>;
+}
+
+const pushTo = <K>(m: Map<K, ResolvedElement[]>, k: K, e: ResolvedElement): void => {
+  const list = m.get(k);
+  if (list) list.push(e);
+  else m.set(k, [e]);
+};
+
+/**
+ * Reads the statement of one file that contains a span (the narrowest). Statements nest and never
+ * cross, so the elements' spans are a forest: each is indexed once under the narrowest that holds it,
+ * and a diagnostic climbs from the last span that starts at or before it. A plugin can give its
+ * elements any span; when two cross or touch end to start, every span is read for each diagnostic.
+ */
+function statementReader(elements: readonly ResolvedElement[]): (start: number, end: number) => Held | undefined {
+  const first = new Map<string, Held>();
+  for (const e of elements) {
+    if (!e.span) continue;
+    const { start, end } = e.span;
+    const key = `${start}:${end}`;
+    const held = first.get(key);
+    if (held) held.copies.push(e);
+    else first.set(key, { e, copies: [e], start, end });
+  }
+  const spans = [...first.values()].sort((p, q) => p.start - q.start || q.end - p.end);
+  let crossed = false;
+  let open: Held | undefined;
+  for (const h of spans) {
+    while (open && open.end < h.start) open = open.up;
+    if (open && open.end < h.end) crossed = true;
+    h.up = open;
+    open = h;
+  }
+  return (start, end) => {
+    if (crossed) {
+      let best: Held | undefined;
+      for (const h of first.values()) {
+        if (h.start > start || h.end < end) continue;
+        if (!best || h.end - h.start < best.end - best.start) best = h;
+      }
+      return best;
+    }
+    let lo = 0;
+    let hi = spans.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (spans[mid]!.start <= start) lo = mid + 1;
+      else hi = mid;
+    }
+    let at: Held | undefined = spans[lo - 1];
+    while (at && at.end < end) at = at.up;
+    return at;
+  };
+}
+
+/** The words a text puts between two quotation marks. */
+function* quotedWords(text: string): Generator<string> {
+  const words = text.split('"');
+  for (let k = 1; k + 1 < words.length; k += 2) yield words[k]!;
+}
+
+/**
+ * A reader over the elements of one storey. For a diagnostic of a statement that made several
+ * elements it names, in this order: the one in the diagnostic's own instance; the one whose id a
+ * hint quotes, or, for a diagnostic of `compile()` (`quotesIds`), the message (a `lint` message quotes
+ * labels, and a label can be spelled like another copy's id); the one tied room nearest the one door,
+ * window or opening a hint quotes. Otherwise none: `among` lists what is left. A diagnostic that
+ * says an instance is never laid at an element of another.
+ */
+export function diagnosticLocator(
+  elements: readonly ResolvedElement[],
+): (d: Diagnostic, quotesIds: boolean) => DiagnosticPlace {
+  const byFile = new Map<string | undefined, ResolvedElement[]>();
+  for (const e of elements) pushTo(byFile, e._file, e);
+  const readers = new Map<string | undefined, ReturnType<typeof statementReader>>();
+  let connectors: Map<string, ResolvedElement[]> | undefined;
+  const connectorsNamed = (id: string): readonly ResolvedElement[] => {
+    if (!connectors) {
+      connectors = new Map();
+      for (const e of elements)
+        if (e.kind === "door" || e.kind === "opening" || e.kind === "window") pushTo(connectors, e.id, e);
+    }
+    return connectors.get(id) ?? [];
+  };
+  return (d, quotesIds) => {
+    if (!d.span) return {};
+    let read = readers.get(d.file);
+    if (!read) {
+      read = statementReader(byFile.get(d.file) ?? []);
+      readers.set(d.file, read);
+    }
+    const held = read(d.span.start, d.span.end);
+    if (!held) return {};
+    const whole = { first: held.e, copies: held.copies };
+    if (held.copies.length === 1) {
+      const own = d.instance === undefined || held.e._instance === d.instance;
+      return own ? { ...whole, element: held.e } : whole;
+    }
+    if (!held.byInstance || !held.byId) {
+      held.byInstance = new Map();
+      held.byId = new Map();
+      for (const e of held.copies) {
+        if (e._instance !== undefined) pushTo(held.byInstance, e._instance, e);
+        pushTo(held.byId, e.id, e);
+      }
+    }
+    const inside = d.instance === undefined ? undefined : held.byInstance.get(d.instance);
+    if (d.instance !== undefined && !inside) return whole;
+    const pool = inside ?? held.copies;
+    if (pool.length === 1) return { ...whole, element: pool[0] };
+    const within = (e: ResolvedElement): boolean => !inside || e._instance === d.instance;
+    const hints = (d.hints ?? []).join("\n");
+    for (const text of quotesIds ? [hints, d.message] : [hints]) {
+      const named = new Set<ResolvedElement>();
+      for (const word of quotedWords(text)) {
+        for (const e of held.byId.get(word) ?? []) if (within(e)) named.add(e);
+        if (named.size > 1) break;
+      }
+      if (named.size === 1) return { ...whole, element: [...named][0] };
+    }
+    // A hint that quotes a door or opening (the bottleneck of a walk, say) places the diagnostic:
+    // the one tied room whose floor that connector stands on (nearest its outline).
+    if (pool.every((e) => e.kind === "room")) {
+      const quoted = new Set<ResolvedElement>();
+      for (const word of quotedWords(hints)) {
+        for (const e of connectorsNamed(word)) quoted.add(e);
+        if (quoted.size > 1) break;
+      }
+      if (quoted.size === 1) {
+        const at = ([...quoted][0] as RDoor | ROpening | RWindow).at;
+        let near: ResolvedElement | undefined;
+        let nearD = Infinity;
+        let tie = false;
+        for (const e of pool) {
+          const ring = roomRing(e as RRoom);
+          const dist = pointInPolygon(at.x, at.y, ring) ? 0 : distToPolygonEdge(at, ring);
+          if (dist < nearD) {
+            near = e;
+            nearD = dist;
+            tie = false;
+          } else if (dist === nearD) tie = true;
+        }
+        if (near && !tie) return { ...whole, element: near };
+      }
+    }
+    return { ...whole, among: pool };
+  };
+}
