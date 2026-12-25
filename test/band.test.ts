@@ -32,6 +32,7 @@ import {
   type BandWall,
   type Edge,
   type EdgeLoop,
+  ON_LINE_MM,
   PointInterner,
   SNAP_MM,
   edgeEnd,
@@ -633,8 +634,8 @@ describe("openingCut", () => {
     expect(midY(300)).toBe(0);
     expect(midY(-300)).toBe(0);
     expect(midY(300.001)).toBeCloseTo(300.001, 9);
-    expect(midY(SNAP_MM)).toBeCloseTo(SNAP_MM, 9);
-    expect(midY(2 * SNAP_MM)).toBe(0);
+    expect(midY(ON_LINE_MM)).toBeCloseTo(ON_LINE_MM, 9);
+    expect(midY(SNAP_MM)).toBe(0);
   });
 
   it("cuts a thinner volume in the same place for a given breadth: the glass in a window's hole", () => {

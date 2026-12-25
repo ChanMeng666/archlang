@@ -895,10 +895,19 @@ function internLoop(edges: Edge[], intern: PointInterner): EdgeLoop {
  * Opening cuts
  * ------------------------------------------------------------------------- */
 
+/**
+ * An opening this near its wall's line is on it. Half the fuse radius, not the radius itself: at
+ * exactly `SNAP_MM` the cut's corner and the face's are apart by that plus rounding, so the interner
+ * keeps both and the skin stays.
+ */
+export const ON_LINE_MM = SNAP_MM / 2;
+
 /** What {@link openingCut} needs of a resolved opening. */
 export interface CutOpening {
   at: Point;
   width: number;
+  /** The wall segment it is hosted on, where that is not left to the nearest one within reach. */
+  seg?: number;
 }
 
 /**
@@ -918,9 +927,9 @@ export interface CutOpening {
  * On a STRAIGHT host it is the rotated rectangle spanning `width` along the segment and
  * the full wall thickness across it, centred on the WALL's line and not on the opening's own
  * point: an opening 1 mm off the line is still on the wall for every other reader, and a cut
- * 1 mm out would leave a 1 mm skin of wall across the doorway (card RM8.8d). An opening the
- * compiler calls off the wall (past {@link onWallReach}) keeps its own point, so it cuts
- * nothing. On a CURVED host it is the annular
+ * 1 mm out would leave a 1 mm skin of wall across the doorway (card RM8.8d). An opening written
+ * at a point past {@link onWallReach} (`W_DOOR_OFF_WALL` and its kin) keeps its own point. One the
+ * author hosted by name goes to its segment's line from any distance ({@link CutOpening.seg}). On a CURVED host it is the annular
  * sector between `r ± h`, bounded by RADIAL jamb lines: the half-angle is `hw / r`, so
  * the opening spans its width by ARC LENGTH, exactly as `on <wall> at <pos>` walks a
  * curve by run length rather than by chord.
@@ -949,11 +958,16 @@ function cutAt(w: BandWall, op: CutOpening, intern: PointInterner, breadth: numb
   const segs = segmentsOfWall(asWallLike(w));
   let host: (typeof segs)[number] | null = null;
   let best = Infinity;
-  for (const s of segs) {
-    const d = distPointToWallSegment(op.at, s);
-    if (d < best) {
-      best = d;
-      host = s;
+  if (op.seg !== undefined && segs[op.seg]) {
+    host = segs[op.seg]!;
+    best = 0;
+  } else {
+    for (const s of segs) {
+      const d = distPointToWallSegment(op.at, s);
+      if (d < best) {
+        best = d;
+        host = s;
+      }
     }
   }
   if (!host) return null;
@@ -966,10 +980,10 @@ function cutAt(w: BandWall, op: CutOpening, intern: PointInterner, breadth: numb
     // would carry a 0-edge cut. A segment with no length has no hole in it.
     if (dir.x === 0 && dir.y === 0) return null;
     const n = perp(dir);
-    // Only what the joinery would see as off the line moves (`SNAP_MM`): a point put on an oblique
-    // wall is off it by its own rounding, and moving that would change bytes and nothing drawn.
+    // A point put on an oblique wall is off it by its own rounding, and moving that would change
+    // bytes and nothing drawn. The rest moves: see `ON_LINE_MM`.
     const off = (op.at.x - host.a.x) * n.x + (op.at.y - host.a.y) * n.y;
-    const v0 = best <= reach && Math.abs(off) > SNAP_MM ? -off : 0;
+    const v0 = best <= reach && Math.abs(off) > ON_LINE_MM ? -off : 0;
     const corner = (u: number, v: number): Point => ({
       x: op.at.x + dir.x * u + n.x * (v0 + v),
       y: op.at.y + dir.y * u + n.y * (v0 + v),

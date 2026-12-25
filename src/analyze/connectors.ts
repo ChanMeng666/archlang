@@ -10,7 +10,7 @@
 
 import type { Point } from "../ast.js";
 import type { RDoor } from "../ir.js";
-import { distPointToWallSegment, wallFaceProbes, type WallSegment } from "../geometry.js";
+import { distPointToWallSegment, onWallReach, wallFaceProbes, type WallSegment } from "../geometry.js";
 import { polygonEdges } from "../geometry/polygon.js";
 import { arcLength, arcParamAt, arcPointAt } from "../geometry/arc.js";
 import type { RoomBox } from "./rooms.js";
@@ -439,9 +439,7 @@ export function connectorConnection(
 /** Is the connector ON its host wall? A free `door at` far from every wall is still given the
  *  nearest segment. The tolerance is `hostInfoForWalls`' own on-wall test. */
 function isOnHost(c: Pick<AccessConnector, "at" | "host">): boolean {
-  return (
-    c.host !== null && distPointToWallSegment(c.at, c.host) <= c.host.thickness / 2 + Math.max(c.host.thickness, 1)
-  );
+  return c.host !== null && distPointToWallSegment(c.at, c.host) <= onWallReach(c.host.thickness);
 }
 
 /**

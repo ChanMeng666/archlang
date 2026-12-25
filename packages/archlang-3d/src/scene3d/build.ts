@@ -641,8 +641,8 @@ function inCut(at: Point, host: RDoor["host"], loop: EdgeLoop): Point {
     return (p.x - at.x) * nx + (p.y - at.y) * ny;
   });
   const v = (Math.min(...across) + Math.max(...across)) / 2;
-  // Below the core's own fusing distance the point is on the line.
-  return Math.abs(v) <= 0.015 ? at : { x: at.x + nx * v, y: at.y + ny * v };
+  // Half the core's fusing distance, as the core itself reads "on the line" (`ON_LINE_MM`).
+  return Math.abs(v) <= 0.0075 ? at : { x: at.x + nx * v, y: at.y + ny * v };
 }
 
 /**

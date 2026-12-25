@@ -35,4 +35,21 @@ describe("an opening written beside its wall's line", () => {
       expect(built(scene(kind, 1500 - 40, 2000 + 30, OBLIQUE).levels[0]?.openings)).toEqual(built(slanted));
     });
   }
+
+  it("stands in the hole of the wall it names, however far the grid carried it", () => {
+    const r = adaptPlan(`plan "P" {
+  units mm
+  grid 500
+  wall id=w partition thickness 100 { (0,0) (3000,4000) }
+  window id=o on w at 1500 width 1000
+}`);
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    expect(r.scene.levels[0]?.openings[0]).toMatchObject({
+      centre: [840000, 1120000],
+      jambs: [
+        [540000, 720000],
+        [1140000, 1520000],
+      ],
+    });
+  });
 });
