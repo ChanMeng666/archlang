@@ -1,9 +1,10 @@
 /**
- * The two places a length changes unit: {@link planLen} takes a millimetre constant into a plan's
- * unit, and {@link mmOf} takes a plan's number back out to millimetres. Between them a plan's
+ * Where a length changes unit. In: {@link planLen} takes a millimetre length into a plan's unit, on
+ * the unit's lattice; {@link planTol} and {@link planTol2} take a rounding allowance, unrounded. Out:
+ * {@link mmOf} and {@link mm2Of} take a plan's number back to millimetres. Between them a plan's
  * geometry is in one unit and never converts.
  *
- * Every plan is in millimetres today ({@link MILLIMETRE}), for which both functions return their
+ * Every plan is in millimetres today ({@link MILLIMETRE}), for which each function returns its
  * argument itself, so routing a constant or a reported number through them moves no byte. No syntax
  * selects another unit and nothing in the compiler calls these yet.
  *
@@ -16,8 +17,9 @@
  *   the lattice, `a + b + c` of converted constants depends on the order of addition.
  * - **A constant moves by at most half a lattice step**, under 0.0008 mm. For a constant written with
  *   up to three decimals of a millimetre, the result is the lattice value nearest the true quotient.
- * - **Out and back is the identity:** `planLen(mmOf(v, u), u) === v` for every lattice value `v`
- *   within the range, whole sixteenths included.
+ * - **Out and back is the identity on the lattice:** `planLen(mmOf(v, u), u) === v` for every lattice
+ *   value `v` within the range, whole sixteenths included. It is not for a value the compiler halves
+ *   or divides: half of an odd step count is on 1/2048 and comes back one half-step off.
  * - **A cross product keeps its sign only while it fits.** `orient2d` multiplies two differences. On
  *   whole units it is exact across the whole modelling range (ADR 0020). On this lattice each
  *   difference carries 10 more bits, so the two products are exact only while `|dx · dy|` stays under
@@ -28,15 +30,23 @@
  *   zero for a true zero, but can get zero for a non-zero value; that needs the point within about
  *   2⁻⁵² of the span from the line, some 10⁻⁸ mm at the full range, far under half a lattice step. A
  *   caller that compares the value with a tolerance can be moved either way by the same rounding. A
- *   predicate that needs more takes the `BigInt` path, as `src/terrain.ts` and
- *   `src/geometry/min-rect.ts` do.
+ *   predicate that needs more takes the `BigInt` path, as `src/terrain.ts` does on the doubles as
+ *   they are.
  *
- * **A tolerance never goes through `planLen`.** Anything under half a lattice step, 0.000775 mm,
- * rounds to 0 there: `planLen(1e-6, SIXTEENTH_INCH)` is 0, and a probe distance or a vertex tolerance
- * of 0 silently changes a verdict or an area. A tolerance is compared, never added into a coordinate
- * that is kept, so it needs no lattice: it goes through {@link planTol} (a length) or
- * {@link planTol2} (an area, such as a bound on a cross product), which convert without rounding and
- * never return 0 for a non-zero value.
+ * **Which way in, decided per use and not per constant:**
+ * - A length the plan is compared with or built from goes through `planLen`: a default, a footprint,
+ *   a clearance, and a lint floor or ceiling too. A countertop the compiler places at `planLen(305)`
+ *   must meet a 305 mm floor that is also `planLen(305)`; through `planTol` the floor would sit above
+ *   it (`planLen(900) < planTol(900)`) and a plan built from the defaults would be reported.
+ * - A rounding allowance or a probe distance goes through `planTol`: a vertex tolerance, a slack, the
+ *   distance a point is nudged to test a side. `planLen` turns anything under half a lattice step,
+ *   0.000775 mm, into 0 (`planLen(1e-6, SIXTEENTH_INCH)` is 0), and an allowance of 0 silently changes
+ *   a verdict or an area. An allowance is never added into a coordinate that is kept, so it needs no
+ *   lattice.
+ * - A bound on a cross product or an area goes through `planTol2`.
+ * - A bound on a sine, a cosine or a ratio does not convert at all. One constant can be all of these
+ *   at different reads (`VERTEX_EPS` is), so the read decides.
+ * `planTol` and `planTol2` do not round, so the allowances in use (10⁻⁹ and up) never become 0.
  *
  * **Convert once per compile.** A converted constant is a value of the plan: compute it once, where
  * the plan's unit is known, and pass it in. A conversion written inside a pair loop runs once per
@@ -70,7 +80,7 @@ export const SIXTEENTH_INCH: PlanUnit = { num: 80, den: 127, lattice: SIXTEENTH_
  * A millimetre constant in the plan's unit. The identity for {@link MILLIMETRE} (the same double,
  * `-0` and non-finite values included). Otherwise `mm × num / den`, rounded half away from zero to
  * the unit's lattice, so `planLen(-x) === -planLen(x)` and a mirrored plan gets mirrored constants.
- * Not for a tolerance: a value under half a lattice step comes back 0 (use {@link planTol}).
+ * Not for a rounding allowance: a value under half a lattice step comes back 0 (use {@link planTol}).
  */
 export function planLen(mm: number, unit: PlanUnit): number {
   if (unit === MILLIMETRE || (unit.num === unit.den && unit.lattice === 0)) return mm;
@@ -95,8 +105,9 @@ export function mm2Of(area: number, unit: PlanUnit): number {
 }
 
 /**
- * A millimetre tolerance in the plan's unit, unrounded: `mm × num / den`. For a value that is only
- * compared (a vertex tolerance, a probe distance, a slack), where {@link planLen} would return 0.
+ * A millimetre rounding allowance in the plan's unit, unrounded: `mm × num / den`. For a vertex
+ * tolerance, a slack or a probe distance, where {@link planLen} would return 0. Not for a floor or a
+ * ceiling a length is compared with: that is a length, for `planLen`.
  */
 export function planTol(mm: number, unit: PlanUnit): number {
   if (unit === MILLIMETRE || unit.num === unit.den) return mm;

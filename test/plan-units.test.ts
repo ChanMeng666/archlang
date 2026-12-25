@@ -168,6 +168,15 @@ suite("plan units: out to millimetres and back", () => {
     expect(wrong).toBe(0);
   });
 
+  it("the known limit: a halved constant is on 1/2048 and does not come back", () => {
+    // 900 mm is 580,535 steps, an odd count, so half of it is not a lattice value.
+    expect(planLen(900, U) * SIXTEENTH_LATTICE).toBe(580_535);
+    const half = planLen(900, U) / 2;
+    const back = planLen(mmOf(half, U), U);
+    expect(back).not.toBe(half);
+    expect(Math.abs(back - half)).toBe(1 / (2 * SIXTEENTH_LATTICE));
+  });
+
   it("mmOf of a whole sixteenth is n × 127, an exact integer, divided once: the double nearest the true millimetres", () => {
     const r = rng(5);
     for (let i = 0; i < 20_000; i++) {
@@ -349,7 +358,17 @@ suite("plan units: a tolerance does not go through the lattice", () => {
     expect(planLen(0.00078, U)).toBe(1 / SIXTEENTH_LATTICE);
   });
 
-  it("planTol and planTol2 convert without rounding and never return 0 for a non-zero value", () => {
+  it("a floor a length is compared with goes through planLen: through planTol it sits above the default it bounds", () => {
+    // A 305 mm landing placed from the constant, against a 305 mm minimum: equal only on the same path.
+    expect(planLen(305, U)).toBe(192.1259765625);
+    const placed = planLen(305, U);
+    const floor = planLen(305, U);
+    expect(placed >= floor).toBe(true);
+    expect(placed >= planTol(305, U)).toBe(false);
+    expect(planLen(900, U)).toBeLessThan(planTol(900, U));
+  });
+
+  it("planTol and planTol2 convert without rounding, and the allowances in use never become 0", () => {
     for (const mm of [1e-9, 1e-6, 1e-4, 1e-3, 0.5, -1e-6]) {
       expect(planTol(mm, U)).toBe((mm * 80) / 127);
       expect(planTol(mm, U)).not.toBe(0);
@@ -358,6 +377,8 @@ suite("plan units: a tolerance does not go through the lattice", () => {
       expect(Object.is(planTol(mm, MILLIMETRE), mm)).toBe(true);
       expect(Object.is(planTol2(mm, MILLIMETRE), mm)).toBe(true);
     }
+    // Not "never 0 for a non-zero value": the smallest double does underflow.
+    expect(planTol2(5e-324, U)).toBe(0);
     expect(mmOf(planTol(1e-6, U), U)).toBeCloseTo(1e-6, 20);
     expect(mm2Of(planTol2(1e-6, U), U)).toBeCloseTo(1e-6, 20);
   });
@@ -367,8 +388,8 @@ suite("plan units: the door-swing test on lattice coordinates", () => {
   /**
    * Two quarter-discs of radius R on one wall line, hinged at x = 0 and x = 2R + gap, opening the
    * same way, so they face each other across x = R: a gap of one lattice step is clear, a single
-   * point of contact is clear, and an overlap of one step collides (ADR 0022 § 1). On axis-aligned
-   * geometry the test only adds and subtracts coordinates, which is exact on the lattice.
+   * point of contact is clear, and an overlap of one step collides (ADR 0022 § 1). This one
+   * configuration is all that is pinned as exact; the test below shows the general claim is false.
    */
   const pair = (ox: number, oy: number, R: number, gap: number): [DoorSwing, DoorSwing] => [
     { hinge: { x: ox, y: oy }, farJamb: { x: ox + R, y: oy }, leafEnd: { x: ox, y: oy + R }, radius: R, sweep: 0 },
@@ -382,7 +403,7 @@ suite("plan units: the door-swing test on lattice coordinates", () => {
   ];
   const step = 1 / SIXTEENTH_LATTICE;
 
-  it("reads one lattice step of gap, contact and overlap the same at every position in the range", () => {
+  it("two leaves on one wall line: one step of gap, contact and overlap read the same at every position in the range", () => {
     const r = rng(11);
     // A 900 mm leaf, and one with a lattice fraction in its radius.
     for (const R of [planLen(900, U), planLen(826, U) + step / 2]) {
@@ -405,6 +426,34 @@ suite("plan units: the door-swing test on lattice coordinates", () => {
         expect(verdict(-step), `overlap at ${ox},${oy}`).toEqual([true, true]);
       }
     }
+  });
+
+  it("the known limit: arcs that meet off the axes are read within VERTEX_EPS, so a real overlap can read as clear", () => {
+    // In steps. a: hinge (0,0), radius 580,644, opening toward +x, +y. b: hinge (1,161,288, 1,524),
+    // radius 580,645, opening toward −x, −y. The hinges are closer than the radii's sum by about
+    // 4 × 10⁻⁷ of a step, so the discs overlap, on the line between the hinges, inside both wedges.
+    const [ra, rb, bx, by] = [580_644, 580_645, 1_161_288, 1_524];
+    const between = BigInt(bx) * BigInt(bx) + BigInt(by) * BigInt(by);
+    const reach = BigInt(ra + rb) * BigInt(ra + rb);
+    expect(between < reach).toBe(true);
+    expect(reach - between).toBe(1n);
+    const u = (n: number): number => n * step;
+    const a: DoorSwing = {
+      hinge: { x: 0, y: 0 },
+      farJamb: { x: u(ra), y: 0 },
+      leafEnd: { x: 0, y: u(ra) },
+      radius: u(ra),
+      sweep: 0,
+    };
+    const b: DoorSwing = {
+      hinge: { x: u(bx), y: u(by) },
+      farJamb: { x: u(bx - rb), y: u(by) },
+      leafEnd: { x: u(bx), y: u(by - rb) },
+      radius: u(rb),
+      sweep: 0,
+    };
+    expect(swingsCollide(a, b, 0)).toBe(false);
+    expect(swingsCollide(b, a, 0)).toBe(false);
   });
 });
 
