@@ -669,6 +669,28 @@ describe("the balustrade (card RM8.6)", () => {
     const thick = "thickness 200 { (1950,0) (1950,2500) }";
     expect(spots(card("", thick), false)).toEqual(spots(m, false));
     expect(spots(card(" mirror x", thick), true)).toEqual(spots(m, false));
+    // The other end of a flight: a wall that starts at y 1400 leaves the last three treads bare. Their first line,
+    // 2181.8182 mm up the flight, is rounded down: the newel stands on the ninth tread all the same.
+    const high = newels(card("", "thickness 100 { (2000,1400) (2000,3500) }"), "L1/stair:a.s:rail").filter(
+      ([x0, , y0]) => x0 < 2_500_000 && y0 > 1_000_000,
+    );
+    expect(high.map(([, z0, , , z1]) => [z0, (z1 as number) > 3_255_000])).toEqual([[9 * 250_000 + 5000, true]]);
+  });
+
+  it("where a short stretch has room for one newel alone, no rail runs past it (card RM8.6c)", () => {
+    // Flight 1's right-hand edge is bare past the shorter second flight, over 85 mm: the newel at the flight's
+    // foot stands there, and 100 mm have a rail and a newel at either end.
+    const between = (len2: number) =>
+      (buildMesh(adapted(dogleg(len2)).scene).nodes.find((n) => n.key === "L1/stair:s:rail") as MeshNode).shells
+        .map((sh) => extent([sh]))
+        .filter(([x0, , y0, x1]) => x0 >= 1_400_000 && x1 <= 1_600_000 && y0 > 3_000_000)
+        .map(([, , y0, , , y1]) => [y0, y1]);
+    expect(between(1915)).toEqual([[3_470_000, 3_530_000]]);
+    expect(between(1900)).toEqual([
+      [3_430_000, 3_500_000],
+      [3_470_000, 3_530_000],
+      [3_400_000, 3_460_000],
+    ]);
   });
 
   // Review m5: a `dir down` stair with no `dir up` partner below is built on the storey below, from

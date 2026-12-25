@@ -132,8 +132,11 @@ function cutEnds(o: Opening, w: number): { mitred: [boolean, boolean]; u: (end: 
   };
 }
 
-/** How near its edge a point is ON a room's outline (µm): the scene's own rounding, which the core has not. */
-const EDGE_UM = 1;
+/**
+ * How far (µm) two places the core has as one can lie apart here, each of them rounded to whole micrometres: a point
+ * and a room's edge it is on, or a pier exactly a casing wide in a wall on a slant.
+ */
+const EDGE_UM = 2;
 
 /** Whether `p` lies in a ring or on its edge, which counts as inside, as it does for the core. */
 function inRing(p: Pt, ring: readonly Pt[]): boolean {
@@ -415,7 +418,7 @@ interface DoorPlan {
   faces: Face[];
   omitted: string[];
   /** The legs it shares with the doorway across a pier (`pierLeg`), as the ledger says them. */
-  shared: string[];
+  shared: Array<{ leg: string; width: number }>;
   c: number;
   p: number;
 }
@@ -529,7 +532,8 @@ export function storeyTrim(
         const pier = piers.get(leg);
         if (pier !== undefined) {
           const of = legs.get(plannedLegs.only(id, leg, "trim") as Piece) as PlannedLeg;
-          d.shared.push(`${face.name}:${END[k]}:casing ${of.d.input.o.id}`);
+          const width = Math.floor(pier / 2) / MM;
+          d.shared.push({ leg: `${face.name}:${END[k]}:casing ${of.d.input.o.id}`, width });
           narrow(d, face, k as 0 | 1, Math.floor(pier / 2));
           return;
         }
@@ -631,7 +635,7 @@ function pierLeg(a: PlannedLeg, b: PlannedLeg): number | undefined {
   const pier = a.k === 0 ? -u : u - a.d.f.w;
   // Measured the same from either doorway, whatever their frames round to.
   const wide = Math.round(pier);
-  return wide >= Math.min(a.d.c, b.d.c) ? wide : undefined;
+  return wide + EDGE_UM >= Math.min(a.d.c, b.d.c) ? wide : undefined;
 }
 
 /** Ends `face`'s leg at jamb `k`, and its head piece there, `past` µm from the jamb. */

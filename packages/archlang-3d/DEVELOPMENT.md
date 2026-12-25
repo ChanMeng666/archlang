@@ -106,7 +106,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   slab intact. When they cover half or more, `besidePlanes` (`mesh/roof-beside.ts`, card RM9.471) still gives each
   room covered less than half (`ROOF_COVERS`) that slab outside the roofs, a terrace drawn as a `room` included, and
   `besideOpen` lays it on the stretches of wall along those rooms, never on a wall that just ends there. Past its
-  `SlabCuts`, or where a cut does not resolve, `roof-beside-rooms-unresolved` says so. Elsewhere rooms, walls following the slope and walls with a written height get no assumed slab
+  `SlabCuts`, or where a cut does not resolve, `roof-beside-rooms-unresolved` says so (for the footprint as a whole, `roof-cover-unresolved`). Elsewhere rooms, walls following the slope and walls with a written height get no assumed slab
   under a plane. The slab lies at the storey height, or at the tallest wall where every wall but a chimney is lower
   (`assumedHeight`, `flat-roof.ts`). For a flat roof the plan writes, `flatHeight` decides. One with a written
   height (`Roof.top`, `roof … eaves <mm>` with no pitch, card RM9.464) has its top there; `gapUnder` ledgers the walls and posts that end below it
@@ -310,8 +310,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   by default, anti-aliases the generated posters and videos: each frame is the mean of k × k
   sub-pixel renders).
 - `src/glb/write.ts`: the GLB (M1b), written with glTF-Transform from the same Mesh3D: a
-  `level:L<n>` node per storey, under it one node per Mesh3D node named `<kind>:<id>[:<part>]`, its
-  facts in `extras.archlang`; deterministic bytes.
+  `level:L<n>` node per storey, under it one node per Mesh3D node named `<kind>:<id>[:<part>]`
+  (`nameOf` writes the id's `:`, `/`, `%` and spaces percent-encoded; `extras.archlang.id` has it as it is), its facts in `extras.archlang`; deterministic bytes.
 - `src/check/verify.ts`: V-SCH-01, V-GEO-02, V-GLTF-01 (Khronos glTF-Validator, 0 errors and 0
   warnings) and V-GLTF-02 (the GLB's nodes are the Mesh3D's, named per plan §3.6).
 - `src/browser.ts` (`./browser`): `replayPayload` + `mountReplay` + `PREVIEW_LABEL` and

@@ -283,8 +283,20 @@ describe("trim beside its neighbours", () => {
   it("two doors 100 mm apart share one leg as wide as the pier, each building its half (card RM8.6c)", () => {
     // Door a spans x 1600–2400, b 2500–3300; a casing is 70 mm wide, so two whole legs between would meet.
     const m = mesh(TWO_DOORS(DOOR_A, DOOR_B));
-    expect(rows(m, "a").at(-1)).toEqual(["door-casing-shared", ["+face:start:casing b", "-face:start:casing b"]]);
-    expect(rows(m, "b").at(-1)).toEqual(["door-casing-shared", ["+face:end:casing a", "-face:end:casing a"]]);
+    expect(rows(m, "a").at(-1)).toEqual([
+      "door-casing-shared",
+      [
+        { leg: "+face:start:casing b", width: 50 },
+        { leg: "-face:start:casing b", width: 50 },
+      ],
+    ]);
+    expect(rows(m, "b").at(-1)).toEqual([
+      "door-casing-shared",
+      [
+        { leg: "+face:end:casing a", width: 50 },
+        { leg: "-face:end:casing a", width: 50 },
+      ],
+    ]);
     const [a, b] = [boxes(node(m, "L1/door:a:casing")), boxes(node(m, "L1/door:b:casing"))];
     expect(clear(a, b)).toBe(true);
     // Two legs and a head piece on each face, legs and head pieces meeting at the pier's middle.
@@ -315,9 +327,21 @@ describe("trim beside its neighbours", () => {
     // Something else at the pier: a wardrobe on the room's side takes that face's leg, the other face still shares.
     const by = at(100, "furniture wardrobe at (2405,3300) size 400x590");
     expect(rows(by, "a").slice(-2)).toEqual([
-      ["door-casing-shared", ["-face:start:casing b"]],
+      ["door-casing-shared", [{ leg: "-face:start:casing b", width: 50 }]],
       ["door-casing-omitted", ["+face:start:furniture wardrobe_1"]],
     ]);
+  });
+
+  it("shares it on a pier exactly a casing wide in a wall on a slant, which rounds to 2 µm less", () => {
+    for (const s of [1500, 2000, 2500]) {
+      const at = (d: number) => (d / Math.SQRT2).toFixed(6);
+      const m = mesh(
+        plan(`wall id=w exterior thickness 200 { (0,0) (6000,6000) }
+          door id=a at (${at(s)},${at(s)}) width 800 wall w
+          door id=b at (${at(s + 870)},${at(s + 870)}) width 800 wall w`),
+      );
+      for (const id of ["a", "b"]) expect(rows(m, id).at(-1)?.[0], `${s} ${id}`).toBe("door-casing-shared");
+    }
   });
 
   it("a shared leg goes up to each door's own head, and holds in a wall drawn the other way or on a slant", () => {
@@ -513,7 +537,7 @@ describe("the trim over the corpus and the stress plans", () => {
     for (const [n, src] of plans) {
       for (const nd of mesh(src).nodes.filter((x) => x.part !== undefined && TRIM.has(x.part))) {
         expect(nd.extras.host, `${n} ${nd.key}`).toBeDefined();
-        // V-GLTF-02 names a node `<kind>:<id>:<part>`: an id that cannot be named gets no trim.
+        // V-GLTF-02 names a node `<kind>:<id>:<part>`: its id written so that the name holds it (`nameOf`).
         expect(nd.key, n).toMatch(/^L\d+\/[a-z]+:[^:/\s]+:[a-z]+$/);
         for (const s of nd.shells) {
           shells++;
@@ -722,6 +746,18 @@ describe("a window whose inner side is asked on a room's very edge (card RM8.6c)
         window id=x on w at 25% width 1000`,
       0,
     ],
+    ...[49, 79].map((deg): [string, string, number] => {
+      const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+      const at = (x: number, y: number) => `(${(x * c - y * s).toFixed(9)},${(x * s + y * c).toFixed(9)})`;
+      return [
+        `the same turned ${deg}°, where the point and the edge round apart`,
+        `wall id=w exterior thickness 200 { ${at(0, 0)} ${at(6000, 0)} ${at(6000, 4000)} ${at(0, 4000)} close }
+        room id=a polygon ${at(0, 200)} ${at(6000, 200)} ${at(6000, 3800)} ${at(0, 3800)}
+        window id=x at ${at(3000, 0)} width 1200 wall w
+        window id=y at ${at(2900, 4000)} width 1100 wall w`,
+        2,
+      ];
+    }),
   ])("%s: a sill where the drawing has one", (_name, body, count) => {
     const got = sills(body);
     expect(got.drawn).toBe(count);

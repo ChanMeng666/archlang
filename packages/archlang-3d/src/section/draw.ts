@@ -32,7 +32,7 @@ import { coversRoom, ROOF_BUILDUP_MM, RoofCuts } from "../mesh/roof.js";
 import { houseStack } from "../mesh/stack.js";
 import { flightsInEarth } from "../mesh/steps-place.js";
 import { hanging, openUnder, ringsOf } from "../mesh/site-ground.js";
-import { cutUnder, inRing as insideRoof, planArea } from "../mesh/slab.js";
+import { cutUnder, planArea } from "../mesh/slab.js";
 import { CHEEK, type Solid } from "../mesh/solids.js";
 import { GROUND_Z_DEFAULT_RULE, GROUND_Z_RULES, GROUND_Z_TERRAIN_RULE } from "../scene3d/ground.js";
 import type { Assumption, Level, Polygon, Pt, Roof, Scene3D, Um } from "../scene3d/types.js";
@@ -545,8 +545,7 @@ function notesOf(
   ground: Um,
   storeys: Scene3D["levels"],
   rows: readonly Assumption[],
-  looks: number,
-): Words[] | number {
+): Words[] {
   const of = (rule: string): Assumption[] => rows.filter((a) => a.rule === rule);
   const out: Words[] = [];
   const drawn = of("section-roof-buildup-default").length > 0;
@@ -630,15 +629,9 @@ function notesOf(
   const whole = new Set(bare.filter((r) => r.inside).map((r) => r.level));
   // Read the ledger once for all the cut rules. A mesh cut and a view cut name the same opening.
   const lostOpenings = new Set<string>();
-  const untrimmed = new Set<string>();
-  const missingWalls = new Map<string, boolean>();
   for (const a of rows) {
     if (OPENING_RULES.has(a.rule) && loses(a, storeys))
       lostOpenings.add(`${/\(L-?\d+\)$/.exec(a.field)?.[0] ?? ""} ${a.id ?? ""}`);
-    if (!gone.size || !a.id) continue;
-    if (a.rule === "opening-trim-omitted") untrimmed.add(a.id);
-    if (a.rule === "section-omits-top-under-slope" && a.kind === "wall")
-      missingWalls.set(`${a.field} ${a.id}`, (a.value as { omitted: string }).omitted === "all of it");
   }
   for (const lv of storeys) {
     const { level } = lv;
@@ -647,33 +640,6 @@ function notesOf(
     const ids = new Set(bare.filter((r) => r.level === level).map((r) => r.roof));
     const here = cut.get(level);
     const atFloor = here ? roofsOver(lv, storeys).filter((r) => ids.has(r.id)) : [];
-    // A passage named after two rooms has no trim node to lose. It ends at the wall top
-    // unless the view omits its host all the way down to the floor, there or everywhere.
-    if (untrimmed.size && missingWalls.size) {
-      looks += lv.openings.length;
-      if (looks > MAX_VIEW_LOOKS) return looks;
-      for (const o of lv.openings) {
-        const all = untrimmed.has(o.id) ? missingWalls.get(`above_mm(L${level}) ${o.host}`) : undefined;
-        if (all === undefined) continue;
-        // A full-width opening leaves only a lintel, so the wall loss begins above the floor.
-        // On a mixed storey check the opening's own position, not the roof over another wing.
-        // A host that stands on under another roof is asked there too, once a piece of it is gone from the floor up.
-        let lost = all && (!some || here?.walls.has(o.host));
-        if (!lost && (all || here?.walls.has(o.host))) {
-          looks += atFloor.length;
-          if (looks > MAX_VIEW_LOOKS) return looks;
-          for (const roof of atFloor) {
-            looks += roof.ring.length;
-            if (looks > MAX_VIEW_LOOKS) return looks;
-            if (insideRoof(o.centre, roof.ring)) {
-              lost = true;
-              break;
-            }
-          }
-        }
-        if (lost) lostOpenings.add(`(L${level}) ${o.id}`);
-      }
-    }
     const gable = here !== undefined && hasGable(lv, here.walls, atFloor);
     const name = lv.name ?? level;
     const [zhGable, enGable] = gable ? ["（含山墙）", ", gables included,"] : ["", ""];
@@ -969,8 +935,8 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   const zero = zeroOf(scene, storeys);
   const ground = scene.meta.groundZ ?? 0;
   const groundRows = scene.meta.assumptions.filter((a) => GROUND_Z_RULES.has(a.rule));
-  // Telling a curved wall's seams from its edges takes from what the view has left. It refuses no view: past the limit,
-  // for the seams or for the notes after them, the view is drawn with every line the envelope has.
+  // Telling a curved wall's seams from its edges takes from what the view has left. It refuses no view: past the limit
+  // the view is drawn with every line the envelope has.
   let seams = 0;
   const curved = storeys.some((s) => s.ir.walls.some((w) => w.arcs && w.category === "exterior"));
   const sameArc = curved
@@ -980,15 +946,12 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
       })
     : undefined;
   let drawing = sectionView(shownOf, view, sameArc);
-  let rows: Assumption[] = [...groundRows, ...drawing.assumptions];
-  let notes: Words[] | number =
-    looks + seams > MAX_VIEW_LOOKS ? looks + seams : notesOf(shownOf, zero, ground, scene.levels, rows, looks + seams);
   // Drawn again without the seams, the view has spent nothing on them.
-  const resorted = typeof notes === "number" && seams > 0;
-  if (resorted) {
-    drawing = sectionView(shownOf, view);
-    rows = [...groundRows, ...drawing.assumptions];
-    notes = notesOf(shownOf, zero, ground, scene.levels, rows, looks);
+  const resorted = looks + seams > MAX_VIEW_LOOKS;
+  if (resorted) drawing = sectionView(shownOf, view);
+  let rows: Assumption[] = [...groundRows, ...drawing.assumptions];
+  const notes = notesOf(shownOf, zero, ground, scene.levels, rows);
+  if (resorted)
     rows.push({
       kind: "view",
       field: "curved_wall_seams",
@@ -996,8 +959,6 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
       provenance: "derived",
       rule: "section-curved-seams-over-limit",
     });
-  }
-  if (typeof notes === "number") return tooLarge(notes);
   const { bands, lines } = drawing;
   const section = view.kind === "section";
   const dug = section ? dugOut(bands, ground) : [];

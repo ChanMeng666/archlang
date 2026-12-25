@@ -755,15 +755,18 @@ function detailOf(
           ] as const) {
             if (d === 0 || d === run) continue;
             const box = planBox(f, at - np / 2, at + np / 2, nb, nb + np);
-            const za = Math.min(treadAt(at - np / 2), treadAt(at + np / 2 - 1));
+            // `line` rounds, so a foot on the line between two treads is asked a micrometre up the flight from it.
+            const za = Math.min(treadAt(at - np / 2 + 1), treadAt(at + np / 2 - 1));
             const zb = Math.round(h(at) + railH + D.newelAbove * MM);
             // On a stretch hardly longer than a newel the one already there ends the rail.
             if (ends.some((e) => Math.abs(e.at - at) < np)) continue;
             if (over.some((s) => za < s.z1 && zb > s.z0 && inPlan(s, box))) continue;
             ends.push({ d, at, box, za, zb });
           }
-          // The handrail ends in the middle of its newel, wherever that stands.
-          const to = (d: number): number => ends.find((e) => e.d === d)?.at ?? d;
+          // The handrail ends in the middle of its newel, wherever that stands, and where one newel is all a short
+          // stretch has room for, at that one from either end.
+          const to = (d: number): number =>
+            (ends.find((e) => e.d === d) ?? ends.find((e) => Math.abs(e.at - d) < 1.5 * np))?.at ?? d;
           const [ea, eb] = [to(da), to(db)];
           // Only the run over which the sloping rail is as high as the slab counts.
           if (
@@ -782,26 +785,28 @@ function detailOf(
       const within = centred.left > 0 ? lineUp(true) : centred;
       const { ra, stretches } = within.left < centred.left ? within : centred;
       for (const { da, db, ea, eb, ends } of stretches) {
-        keep(
-          out.rails,
-          section(
-            f,
-            [
-              [ea, Math.round(h(ea) + railH - railW)],
-              [eb, Math.round(h(eb) + railH - railW)],
-              [eb, Math.round(h(eb) + railH)],
-              [ea, Math.round(h(ea) + railH)],
-            ],
-            ra,
-            ra + railW,
-          ),
-        );
+        // From a newel to the same one there is no rail to build.
+        if (eb > ea)
+          keep(
+            out.rails,
+            section(
+              f,
+              [
+                [ea, Math.round(h(ea) + railH - railW)],
+                [eb, Math.round(h(eb) + railH - railW)],
+                [eb, Math.round(h(eb) + railH)],
+                [ea, Math.round(h(ea) + railH)],
+              ],
+              ra,
+              ra + railW,
+            ),
+          );
         // A baluster under the middle of each tread along the stretch: its foot inside the
         // stringer's sloping top, its head inside the rail's sloping underside (`lean` covers the
         // slope across its width).
         for (let t = 0; t < n; t++) {
           const dm = Math.round((line(t) + line(t + 1)) / 2);
-          if (dm - bb / 2 < da || dm + bb / 2 > db) continue;
+          if (eb <= ea || dm - bb / 2 < da || dm + bb / 2 > db) continue;
           // Nor in a newel that ends the stretch at that tread.
           if (ends.some((e) => e.d !== 0 && e.d !== run && Math.abs(e.at - dm) < (np + bb) / 2)) continue;
           keep(
