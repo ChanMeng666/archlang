@@ -293,13 +293,21 @@ export function stairReads(ctx: LintContext): number {
   return f === null ? 0 : f.stairs.reduce((n, sf) => n + piecesOf(sf.v).length + sf.landings.length, 0);
 }
 
-/** Would {@link swingOverStair} report door `d` hung with these leaves? For a hint of another rule, which
- *  charges {@link stairReads} first. False where the storey's stairs were not read. */
-export function leavesSweepStair(ctx: LintContext, d: RDoor, leaves: readonly DoorSwing[]): boolean {
+/** Would {@link swingOverStair} report door `d` hung with `leaves` over a stair that `old`, its leaves today, stay
+ *  off? For a hint of another rule, which charges {@link stairReads} first. False where the storey's stairs were
+ *  not read. */
+export function leavesSweepStair(
+  ctx: LintContext,
+  d: RDoor,
+  leaves: readonly DoorSwing[],
+  old: readonly DoorSwing[],
+): boolean {
   const { on } = d;
   return (storeyStairs(ctx)?.stairs ?? []).some((sf) => {
     if (on && sf.v.id !== on.stair) return false;
-    return leaves.some((s) => (on ? landingHit(s, sf.v, on.landing) : swingHit(s, d.head, sf, ctx)) !== null);
+    const over = (s: DoorSwing): boolean =>
+      (on ? landingHit(s, sf.v, on.landing) : swingHit(s, d.head, sf, ctx)) !== null;
+    return leaves.some(over) && !old.some(over);
   });
 }
 
