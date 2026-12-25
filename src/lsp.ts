@@ -12,16 +12,25 @@
  * go-to-definition, rename, and signature help are all derived from the same symbol model.
  */
 
-import type { ComponentDef, PlanNode, Statement } from "./ast.js";
-import type { FixEdit, Span } from "./diagnostics.js";
+import type { PlanNode, Statement } from "./ast.js";
+import type { Diagnostic, FixEdit, Span } from "./diagnostics.js";
 import { type Expr, exprSpan } from "./expr.js";
 import type { ParamDoc, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY } from "./element-docs.js";
 import { pluginDefOf } from "./registry.js";
 import { lex, type Token } from "./lexer.js";
 import { parse } from "./parser.js";
-import { eachStatement, exprChildren, statementBodies, statementExprs, statementReads } from "./cursor.js";
-import { type Binding, fnSig, type Names, type Occurrence, resolveNames, rootOf } from "./lsp-scope.js";
+import { eachStatement, exprChildren, statementExprs, statementReads } from "./cursor.js";
+import {
+  type Binding,
+  fnSig,
+  type Names,
+  type Occurrence,
+  resolveNames,
+  rootOf,
+  tokenFrom,
+  unread,
+} from "./lsp-scope.js";
 import { resolvePlan } from "./analyze.js";
 import { diagnosticToJson, type DiagnosticJson } from "./diagnostic-json.js";
 import { rankFixes } from "./fix-apply.js";
@@ -123,10 +132,11 @@ const isBuiltin = (name: string): boolean => Object.hasOwn(BUILTIN_SIGS, name);
 interface Analysis extends Names {
   plan: PlanNode;
   tokens: Token[];
-  /** The spans of the statements the parser could not read, and of the plugin statements whose expressions are unknown (no `reads`, a malformed
-   *  one, one naming an id no statement of the plan writes, or one with a span outside its
-   *  statement, which an edit must never reach): a rename whose name is written in one is
-   *  refused (AF27). */
+  /** The text whose names are not all known: what the parser refused or read past ({@link dropped}),
+   *  and the plugin statements whose expressions are unknown (no `reads`, a malformed one, one
+   *  naming an id no statement of the plan writes, or one with a span outside its statement, which
+   *  an edit must never reach). A rename whose name is written in it, beyond the uses found there,
+   *  is refused (AF27). */
   opaque: Span[];
 }
 
@@ -148,10 +158,41 @@ const within = (e: Expr, sp: Span, source: string): boolean => {
   );
 };
 
+/** The errors that leave their statement in the tree, so every name of it is read. */
+const KEPT_WITH_ERROR = new Set(["E_LEVEL_MIX", "E_LEVEL_DUP", "E_CLEAR_SCOPE"]);
+
+/** The text of `source` that is in no statement of the plan, or may not be: what the parser's
+ *  errors stand on, and each setting a later one overrides. */
+function dropped(source: string, tokens: Token[], diagnostics: readonly Diagnostic[]): Span[] {
+  const out: Span[] = [];
+  for (const d of diagnostics) {
+    // Past the cap the rest is not named: nothing is known of the whole text.
+    if (d.code === "E_DIAGNOSTIC_LIMIT") return [{ start: 0, end: source.length }];
+    const [near] = d.relatedSpans ?? [];
+    if (d.code === "W_SETTING_REPEATED" && near) out.push(near.span);
+    if (d.severity !== "error" || !d.span || KEPT_WITH_ERROR.has(d.code ?? "")) continue;
+    let { end } = d.span;
+    // Nothing after the plan's own `}` is read (`expected` names the end of the file alone), and
+    // none of a block nested too deep, whose error stands on its `{`.
+    if (near && source[near.span.start] === "}") end = source.length;
+    else if (source.slice(d.span.start, end) === "{") {
+      let depth = 0;
+      let i = tokenFrom(tokens, d.span.start);
+      do {
+        if (tokens[i]!.type === "lcurly") depth++;
+        else if (tokens[i]!.type === "rcurly") depth--;
+        end = tokens[i++]!.end;
+      } while (depth > 0 && i < tokens.length);
+    }
+    out.push({ start: d.span.start, end });
+  }
+  return out;
+}
+
 function analyze(source: string, registry: Registry): Analysis | undefined {
   // The parse memo is keyed by registry, and `compile()` uses the core's own built-in one: passing the
   // documented copy would parse every version of the text twice.
-  const { plan } = registry === BUILTIN_REGISTRY ? parse(source) : parse(source, registry);
+  const { plan, diagnostics } = registry === BUILTIN_REGISTRY ? parse(source) : parse(source, registry);
   if (!plan) return undefined;
   const tokens = lex(source).tokens;
   const ids = new Set<unknown>();
@@ -159,7 +200,7 @@ function analyze(source: string, registry: Registry): Analysis | undefined {
   // A plugin statement's expressions are read through its `reads` (`pluginDefOf`), and none of
   // an opaque one's are: its span is refused instead (`rename`).
   const plugged = new Map<Statement, readonly Expr[]>();
-  const opaque: Span[] = [];
+  const opaque = dropped(source, tokens, diagnostics);
   eachStatement(plan, (s) => {
     if (s.kind === "error" && s.span) opaque.push(s.span);
     const p = pluginDefOf(registry, s.kind);
@@ -181,12 +222,23 @@ const occurrenceAt = (a: Analysis, offset: number): Occurrence | undefined => {
   return near.find((o) => offset < o.span.end) ?? near[0];
 };
 
-/** What the word at `offset` means, to show it. In a statement that could not be read (one being
- *  typed), the binding of its name in the innermost block around it. */
-function bindingAt(a: Analysis, offset: number): Occurrence | undefined {
+/** The word around `offset` in a string, whose names are no tokens. */
+function wordAt(source: string, offset: number): { value: string; start: number; end: number } | undefined {
+  let [start, end] = [offset, offset];
+  while (/\w/.test(source[start - 1] ?? "")) start--;
+  while (/\w/.test(source[end] ?? "")) end++;
+  return start < end ? { value: source.slice(start, end), start, end } : undefined;
+}
+
+/** What the word at `offset` means, to show it. In text that was not read (a statement being typed),
+ *  the binding of its name in the innermost block around it; an id is still none. */
+function bindingAt(a: Analysis, source: string, offset: number): Occurrence | undefined {
   const found = occurrenceAt(a, offset);
-  const tok = identAt(a.tokens, offset);
-  if (found || !tok || !a.opaque.some((sp) => inSpan(sp, offset))) return found;
+  if (found || !a.opaque.some((sp) => inSpan(sp, offset))) return found;
+  const tok = identAt(a.tokens, offset) ?? (textAt(a.tokens, offset) === "expr" && wordAt(source, offset));
+  if (!tok) return undefined;
+  const i = tokenFrom(a.tokens, tok.start);
+  if (a.tokens[i - 1]?.type === "equals" && isIdentTok(a.tokens[i - 2], "id")) return undefined;
   const size = (b: Binding): number => (b.scope ? b.scope.end - b.scope.start : Infinity);
   let to: Binding | undefined;
   for (const b of a.bindings)
@@ -211,7 +263,7 @@ function elementSignature(keyword: string, params: readonly ParamDoc[] | undefin
 export function hover(source: string, offset: number, registry: Registry = BUILTIN_REGISTRY): HoverResult | null {
   const a = analyze(source, registry);
   if (!a) return null;
-  const named = bindingAt(a, offset);
+  const named = bindingAt(a, source, offset);
   if (named) return { contents: `\`\`\`arch\n${named.to.detail}\n\`\`\``, span: named.span };
   const tok = identAt(a.tokens, offset);
   if (!tok) return null;
@@ -690,7 +742,7 @@ export function completion(source: string, offset: number, registry: Registry = 
 export function definition(source: string, offset: number, registry: Registry = BUILTIN_REGISTRY): Span | null {
   const a = analyze(source, registry);
   if (!a) return null;
-  return bindingAt(a, offset)?.to.nameSpan ?? null;
+  return bindingAt(a, source, offset)?.to.nameSpan ?? null;
 }
 
 /**
@@ -711,12 +763,15 @@ export function rename(
   if (!target || !/^[A-Za-z_]\w*$/.test(newName) || /^(if|true|false)$/.test(newName)) return null;
   const root = rootOf(target);
   if (root.mixed) return null;
-  // The name written anywhere in a plugin statement whose expressions are unknown (a string's
-  // `{…}` included), or in a statement that does not parse, may be a use that cannot be edited:
-  // refuse the whole rename rather than leave one bound to nothing (AF27). An identifier is word
-  // characters, so `\b` bounds it.
-  const word = new RegExp(`\\b${target.name}\\b`);
-  if (a.opaque.some((sp) => word.test(source.slice(sp.start, sp.end)))) return null;
+  // The name written in text that was not read, or in a plugin statement whose expressions are
+  // unknown (a string's `{…}` included), and no use found there, may be a use that cannot be
+  // edited: refuse the whole rename rather than leave one bound to nothing (AF27). An identifier is
+  // word characters, so `\b` bounds it.
+  if (a.opaque.length > 0) {
+    const read = new Set(a.occurrences.map((o) => o.span.start));
+    for (const m of source.matchAll(new RegExp(`\\b${target.name}\\b`, "g")))
+      if (!read.has(m.index) && a.opaque.some((sp) => sp.start <= m.index && m.index < sp.end)) return null;
+  }
 
   const starts = new Set<number>();
   for (const o of a.occurrences) if (rootOf(o.to) === root) starts.add(o.span.start);
@@ -731,56 +786,27 @@ export function rename(
   let from = 0;
   const wanted: number[] = [];
   let k = 0;
-  for (const cut of [...unread(a.plan, source, sites), { start: source.length, end: source.length }]) {
+  // An `if` in place of each run left out: it begins a statement everywhere, so the one before
+  // never reads on into the one after.
+  let apart = false;
+  for (const cut of [...unread(a.plan, source, a.tokens, sites), { start: source.length, end: source.length }]) {
     for (; k < sites.length && sites[k]! < cut.start; k++) {
       out += source.slice(from, sites[k]);
       wanted.push(out.length);
       out += newName;
+      apart = false;
       from = sites[k]! + target.name.length;
     }
     while (k < sites.length && sites[k]! < cut.end) k++;
-    out += source.slice(from, cut.start);
+    const between = source.slice(from, cut.start);
+    out += between;
+    if (between.trim() !== "") apart = false;
+    if (cut.end > cut.start && !apart) out += "if 0 {}";
+    apart = true;
     from = cut.end;
   }
   const named = new Set(analyze(out, registry)?.occurrences.map((o) => o.span.start));
   return wanted.every((at) => named.has(at)) ? edits : null;
-}
-
-/**
- * The statements of `plan`, at any depth and in source order, that a check of `sites` (sorted) need
- * not read: one that holds no site, and one written like another that is read, ids, numbers and
- * plain strings aside, since the two parse alike (a `let` is always read: the names it binds are
- * looked up). A statement just before one that starts with a
- * site is read too: how it ends may turn on that word.
- */
-function unread(plan: PlanNode, source: string, sites: number[]): Span[] {
-  const out: Span[] = [];
-  const seen = new Set<string>();
-  // Backwards, so the sites still in `left` start before the end of the statement at hand.
-  let k = sites.length;
-  const walk = (body: readonly (Statement | ComponentDef)[]): void => {
-    let kept = false;
-    for (let i = body.length - 1; i >= 0; i--) {
-      const s = body[i]!;
-      const sp = s.span;
-      if (!sp) continue;
-      while (k > 0 && sites[k - 1]! >= sp.end) k--;
-      const holds = k > 0 && sites[k - 1]! >= sp.start;
-      const bodies = "kind" in s ? statementBodies(s) : [s.body];
-      let read = holds || kept;
-      if (holds) for (const b of [...bodies].reverse()) walk(b);
-      while (k > 0 && sites[k - 1]! > sp.start) k--;
-      kept = sites[k - 1] === sp.start;
-      if (holds && !kept && bodies.length === 0 && (s as Statement).kind !== "let") {
-        const shape = source.slice(sp.start, sp.end).replace(/\bid\s*=\s*\w+|\b\d[\dx.]*|"[^"{\\]*"/g, "0");
-        read = !seen.has(shape);
-        seen.add(shape);
-      }
-      if (!read) out.push(sp);
-    }
-  };
-  walk([...plan.body, ...plan.components.values()].sort((x, y) => (x.span?.start ?? 0) - (y.span?.start ?? 0)));
-  return out.reverse();
 }
 
 // ---- code actions (quickfix) ----

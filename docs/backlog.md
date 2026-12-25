@@ -662,14 +662,14 @@ Compare review effort against a small `describe` diff before considering another
 
 ## Found in cloud lane A (2026-12-11)
 
-### LS.1 · Renaming a component in VS Code leaves its `place` uses on the old name — `todo`
+### LS.1 · Renaming a component in VS Code leaves its `place` uses on the old name (fixed by RM9.560) — `note`
 
 **Observed.** On `examples/clinic.arch`, `rename` on `component consult` returns one edit, the
 declaration; the six `place consult(…)` statements keep the old name and become
 `E_UNKNOWN_COMPONENT` (with knock-on `E_PLACE_REF` and `W_DIM_NO_WALL`). Direct `consult(…)`
 calls are renamed. **Cause.** `collectRefs` in `src/lsp.ts` counts `instance` calls and `call` expressions as uses, not `place` statements. **Fix.** Count a
-`place` statement's component name as a use; pin it with a rename test over clinic. The README says
-so today (#1403); change that line with the fix.
+`place` statement's component name as a use; pin it with a rename test over clinic. **Done** with card
+RM9.560: `src/lsp-scope.ts` counts it, `test/lsp-rename.test.ts` renames every name of clinic, and the README line is changed.
 
 ### LS.2 · The editor does not resolve `import` — `todo`
 

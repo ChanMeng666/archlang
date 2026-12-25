@@ -3,11 +3,20 @@
  * whatever block, storey, function, string or component reads the name.
  */
 
-import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it, vi } from "vitest";
+import { makeNodeWorld } from "../src/cli/io.js";
 import { compile, definition, describe as describePlan, hover, rename, signatureHelp } from "../src/index.js";
 import { lex } from "../src/lexer.js";
-import { exampleNames } from "./helpers/corpus.js";
+
+/** `on`: the check of a new name reads every statement back, none left out. */
+const readAll = vi.hoisted(() => ({ on: false }));
+vi.mock("../src/lsp-scope.js", async (original) => {
+  const real = await original<typeof import("../src/lsp-scope.js")>();
+  return { ...real, unread: (...args: Parameters<typeof real.unread>) => (readAll.on ? [] : real.unread(...args)) };
+});
 
 const NEW = "zz_renamed";
 
@@ -248,9 +257,138 @@ describe("a new name that cannot be a name", () => {
   });
 });
 
+describe("review round 1 of RM9.560", () => {
+  const at = (src: string, needle: string): number => src.indexOf(needle) + needle.search(/\w+$/);
+  const BOARDS = `let a = 90
+  strip right at (0,0) gap 0 height 3000 { room id=r1 size 3000 label "R {a}" floor boards 145x1200 along a  room id=r2 size 3000 label "S" }
+  strip right at (0,4000) gap 0 height 3000 { room id=r3 size 3000 label "R {a}" floor boards 145x1200 along 0  room id=r4 size 3000 label "S" }`;
+
+  it("two statements that differ after a string's `{…}`, a comment's quote or an inch mark are both read back", () => {
+    // `along x` is an axis: the edit would turn the boards without an error.
+    expect(rename(plan(BOARDS), at(plan(BOARDS), "let a"), "x")).toBeNull();
+    expect(rename(plan(BOARDS), at(plan(BOARDS), "let a"), "y1")).toHaveLength(4);
+    const row = (along: string, note: string): string => `strip right at (0,0) gap 0 height 3000 { # ${note}
+    room id=r1 size a*30 floor boards 145x1200 along ${along} label "S" }`;
+    const quoted = plan(`let a = 90\n  ${row("a", 'a 6" step')}\n  ${row("0", 'a 6" step')}`);
+    expect(rename(quoted, at(quoted, "let a"), "x")).toBeNull();
+  });
+
+  it.each(["rotate", "mirror"])("a statement before one that starts with the name is read back (%s)", (name) => {
+    const src = plan(`component hut() { column at (0,0) size 200x200 }
+  level 1 { place hut() as a at (5000,0)  hut() }
+  level 2 { place hut() as a at (5000,0) }`);
+    expect(compile(src).errors).toEqual([]);
+    expect(rename(src, at(src, "component hut"), name)).toBeNull();
+    expect(rename(src, at(src, "component hut"), "shed")).toHaveLength(4);
+  });
+
+  const B = "room id=b at (9000,0) size w x 3000";
+  it.each<[string, string, string]>([
+    ["a refused strip in a block", `if true { strip right at (0,0) gap 0 height w { room id=a size w } }`, "height w"],
+    ["a clause written twice", `room id=a at (0,0) size 3000x3000 label "a" label "{w}"`, '"{w'],
+    ["a level inside a level", `level 1 { level 2 { room at (0,0) size w x 1 } }`, "size w"],
+    ["a roof in a component", `component c() { roof gable overhang w }`, "overhang w"],
+    ["text after a stray `}`", `}\n  room id=c at (0,0) size w x 1`, "size w"],
+    ["a block nested too deep", `${"if true { ".repeat(260)}column at (w,0) size 1x1 ${"}".repeat(260)}`, "at (w"],
+    ["a setting written again", `height w\n  height 2700`, "height w"],
+    ["a second `site`", `site { street north }\n  site { street south slope w }`, "slope w"],
+    [
+      "a component written twice",
+      `component d() { column at (w,0) size 1x1 }\n  component d() { column at (0,0) size 1x1 }`,
+      "at (w",
+    ],
+  ])("text the parser drops may use the name: %s", (_name, body, use) => {
+    const src = plan(`let w = 3000\n  ${B}\n  ${body}`);
+    const off = src.lastIndexOf(use) + use.length - 1;
+    // Either every use goes with it, or nothing is changed.
+    const words = [...src.matchAll(/\bw\b/g)].length;
+    const edits = rename(src, at(src, "let w"), NEW);
+    if (edits) expect(edits).toHaveLength(words);
+    expect(definition(src, off)?.start).toBe(at(src, "let w"));
+    expect(hover(src, off)?.contents).toContain("let w");
+  });
+
+  it("an error that drops nothing, or drops another name, refuses nothing", () => {
+    const mixed = plan(`let w = 3000\n  ${B}\n  level 1 { room id=w at (0,0) size w x 3000 }\n  level 1 { ${ROOM} }`);
+    expect(compile(mixed).diagnostics.map((d) => d.code)).toEqual(
+      expect.arrayContaining(["E_LEVEL_MIX", "E_LEVEL_DUP"]),
+    );
+    expect(rename(mixed, at(mixed, "let w"), NEW)).toHaveLength(3);
+    const other = plan(
+      `let w = 3000\n  let v = 1\n  ${B}\n  if true { strip right at (0,0) gap 0 height v { room size v } }`,
+    );
+    expect(rename(other, at(other, "let w"), NEW)).toHaveLength(2);
+    expect(rename(other, at(other, "let v"), NEW)).toBeNull();
+  });
+
+  it("a plan setting reads the plan's own `let`, whatever built-in shares its name", () => {
+    const src = plan(`let max = 2800\n  height max\n  ${ROOM}`);
+    expect(rename(src, at(src, "let max"), NEW)).toHaveLength(2);
+  });
+
+  it("LAW: the renamed copy without the statements written alike answers as the whole text does", () => {
+    const all = [
+      plan(BOARDS),
+      ...["terrace-row", "clinic", "parametric", "two-storey"].map((f) =>
+        readFileSync(new URL(`../examples/${f}.arch`, import.meta.url), "utf8"),
+      ),
+      plan(`component hut() { column at (0,0) size 200x200 }
+  wall id=q exterior thickness 200 { (0,0) (9000,0) }
+  let p = 900
+  door on q at p width 900
+  level 1 { place hut() as a at (5000,0)  hut() column at (p,0) size 200x200 place hut() as b at (p,0) }
+  level 2 { place hut() as a at (5000,0) column at (p,0) size 200x200 column at (p,9) size 200x200 }`),
+    ];
+    let refused = 0;
+    let done = 0;
+    for (const src of all) {
+      const seen = new Set<number>();
+      for (const t of lex(src).tokens) {
+        const def = t.type === "ident" ? definition(src, t.start)?.start : undefined;
+        if (def === undefined || seen.has(def)) continue;
+        seen.add(def);
+        for (const name of ["center", "x", "y", "rotate", "mirror", "grid", "zz9"]) {
+          const short = rename(src, t.start, name);
+          readAll.on = true;
+          const whole = rename(src, t.start, name);
+          readAll.on = false;
+          expect(short, `${t.value} → ${name}`).toEqual(whole);
+          if (short) done++;
+          else refused++;
+        }
+      }
+    }
+    expect(refused).toBeGreaterThan(3);
+    expect(done).toBeGreaterThan(100);
+  });
+});
+
+const PLANS = ["", "showcase/", "lib/", "showcase/lib/"].flatMap((dir) =>
+  readdirSync(`examples/${dir}`)
+    .filter((f) => f.endsWith(".arch"))
+    .sort()
+    .map((f) => dir + f),
+);
+
+/** Where a source declares a name: what `let`, `for` and `component` are followed by, and their parameters. */
+function declared(src: string): string[] {
+  const { tokens } = lex(src);
+  const out: string[] = [];
+  tokens.forEach((t, i) => {
+    if (t.type !== "ident" || !["let", "for", "component"].includes(t.value)) return;
+    const [name, open] = [tokens[i + 1]!, tokens[i + 2]!];
+    if (name.type !== "ident" || !(t.value === "for" ? open.value === "in" : /^(equals|lparen)$/.test(open.type)))
+      return;
+    out.push(name.value);
+    if (open.type !== "lparen") return;
+    for (let k = i + 3; tokens[k]!.type !== "rparen"; k++) if (tokens[k]!.type === "ident") out.push(tokens[k]!.value);
+  });
+  return out;
+}
+
 describe("LAW: every name of every example can be renamed and the drawing does not change", () => {
   // Every name in turn, on the text the rename before it left: one compile then proves them all.
-  it.each(exampleNames())(
+  it.each(PLANS)(
     "%s",
     (file) => {
       const src = readFileSync(new URL(`../examples/${file}`, import.meta.url), "utf8");
@@ -265,13 +403,17 @@ describe("LAW: every name of every example can be renamed and the drawing does n
         text = apply(text, edits!);
         names.set(fresh, t.value);
       }
+      // Not one was passed over.
+      expect(declared(text).filter((n) => !/^zz\d+z$/.test(n))).toEqual([]);
+      expect(declared(text)).toHaveLength(declared(src).length);
+      const world = makeNodeWorld(dirname(fileURLToPath(new URL(`../examples/${file}`, import.meta.url))));
       const back = (s: string): string => s.replace(/\bzz\d+z\b/g, (n) => names.get(n)!);
       const compiled = (s: string) => {
-        const { svg, diagnostics } = compile(s);
+        const { svg, diagnostics } = compile(s, { world });
         return { svg, diagnostics: diagnostics.map((d) => [d.code, back(d.message)]) };
       };
       expect(compiled(text)).toEqual(compiled(src));
-      expect(back(JSON.stringify(describePlan(text)))).toBe(JSON.stringify(describePlan(src)));
+      expect(back(JSON.stringify(describePlan(text, { world })))).toBe(JSON.stringify(describePlan(src, { world })));
     },
     30_000,
   );

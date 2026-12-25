@@ -11,10 +11,13 @@
  *   a plan setting and a storey header read that scope as it stands at the end, so a name may mean
  *   one binding per storey there: those are joined, and renamed together;
  * - components are a namespace of their own.
+ *
+ * The one file is all it knows: an `import`ed component's body reads the importing plan's names
+ * first, so a `let` renamed here may be one it reads, which nothing says.
  */
 
-import type { PlanNode, Statement } from "./ast.js";
-import { eachExpr, exprChildren } from "./cursor.js";
+import type { ComponentDef, PlanNode, Statement } from "./ast.js";
+import { eachExpr, exprChildren, statementBodies } from "./cursor.js";
 import type { Span } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
 import type { Token } from "./lexer.js";
@@ -62,7 +65,7 @@ export function rootOf(b: Binding): Binding {
 const NAMING = new Set(["let", "for", "assign", "instance", "place"]);
 
 /** Index of the first token starting at or after `offset`. */
-function tokenFrom(tokens: Token[], offset: number): number {
+export function tokenFrom(tokens: Token[], offset: number): number {
   let lo = 0;
   let hi = tokens.length - 1;
   while (lo < hi) {
@@ -91,6 +94,8 @@ export function resolveNames(
   const early: [string, number, Block][] = [];
   /** Whether the plan's scope is read as it stands at the end (a component, a setting). */
   let late = false;
+  /** Whether a component's body is, which may run before a `let` that hides a built-in has. */
+  let inComponent = false;
 
   /** A binding whose name is the token `i`; a dotted one (`E_DOTTED_DECL`) binds its last part. */
   const bind = (name: string, i: number, kind: Binding["kind"], detail: string, scope?: Span): Binding => {
@@ -121,7 +126,7 @@ export function resolveNames(
       for (const b of each?.splice(1) ?? []) b.twin = to;
     }
     if (to) {
-      if (late && block === root && isBuiltin(name)) to.mixed = true;
+      if (inComponent && block === root && isBuiltin(name)) to.mixed = true;
       use(to, name, start);
     } else if (!again && !isBuiltin(name)) early.push([name, start, from]);
   };
@@ -193,16 +198,72 @@ export function resolveNames(
     for (const e of exprsOf(l)) expr(e, storey);
   }
   for (const [name, start, from] of early.splice(0)) read(name, start, from, true);
-  late = true;
+  late = inComponent = true;
   for (const c of plan.components.values()) {
     const b = add(components.get(c.name)!);
     const open = tokenFrom(tokens, b.nameSpan.end);
     walk(c.body, block(root, params(c.params, open, c.name, c.span)), c.span);
   }
+  inComponent = false;
   // The plan's settings are expressions of no statement.
   eachExpr({ ...plan, body: [], components: new Map() }, (e) => readNode(e, root));
   const keeps = levels.length > 0 ? plan.body.filter((s) => s.kind === "keep") : [];
   walk(keeps, root);
   for (const [name, start, from] of early) read(name, start, from, true);
   return { bindings, occurrences };
+}
+
+/**
+ * The statements of `plan`, at any depth and in source order, that a check of `sites` (sorted) need
+ * not read: one that holds no site, and one written like another that is read ({@link shape}), since
+ * the two parse alike (a `let` is always read: the names it binds are looked up). A statement just
+ * before one that starts with a site is read too: how it ends may turn on that word.
+ */
+export function unread(plan: PlanNode, source: string, tokens: Token[], sites: number[]): Span[] {
+  const out: Span[] = [];
+  const seen = new Set<string>();
+  // Backwards, so the sites still in `left` start before the end of the statement at hand.
+  let k = sites.length;
+  const walk = (body: readonly (Statement | ComponentDef)[]): void => {
+    let kept = false;
+    for (let i = body.length - 1; i >= 0; i--) {
+      const s = body[i]!;
+      const sp = s.span;
+      if (!sp) continue;
+      const next = kept;
+      while (k > 0 && sites[k - 1]! >= sp.end) k--;
+      const holds = k > 0 && sites[k - 1]! >= sp.start;
+      const bodies = "kind" in s ? statementBodies(s) : [s.body];
+      let read = holds || next;
+      if (holds) for (const b of [...bodies].reverse()) walk(b);
+      while (k > 0 && sites[k - 1]! > sp.start) k--;
+      kept = sites[k - 1] === sp.start;
+      if (holds && !next && !kept && bodies.length === 0 && (s as Statement).kind !== "let") {
+        const like = shape(source, tokens, sp);
+        read = !seen.has(like);
+        seen.add(like);
+      }
+      if (!read) out.push(sp);
+    }
+  };
+  walk([...plan.body, ...plan.components.values()].sort((x, y) => (x.span?.start ?? 0) - (y.span?.start ?? 0)));
+  return out.reverse();
+}
+
+/** A statement as the parser tells it from another: its tokens and its line breaks, without the
+ *  value of a number, of an id or of a string that holds no expression. */
+function shape(source: string, tokens: Token[], sp: Span): string {
+  let out = "";
+  let i = tokenFrom(tokens, sp.start);
+  for (let end = sp.start; i < tokens.length && tokens[i]!.start < sp.end; end = tokens[i++]!.end) {
+    const t = tokens[i]!;
+    const plain =
+      t.type === "number" ||
+      t.type === "dimension" ||
+      (t.type === "string" && !t.raw?.includes("{")) ||
+      (tokens[i - 1]?.type === "equals" && tokens[i - 2]?.value === "id");
+    out += t.start === end ? "" : tokens[i - 1]?.line === t.line ? " " : "\n";
+    out += plain ? `'${t.type}` : source.slice(t.start, t.end);
+  }
+  return out;
 }
