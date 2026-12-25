@@ -36,6 +36,32 @@ const pair = (...lines: string[]): [string, string] => [
 const out = (src: string) => compile(src, { noCache: true });
 const errors = (src: string) => out(src).diagnostics.filter((d) => d.severity === "error");
 const bandNodes = (scene: Scene): SceneNode[] => scene.nodes.filter(isCoreBand);
+/**
+ * The band's vertices that are not in the walls' fill (the hatch nodes `of` picks, all of them by
+ * default), each read a hair toward the middle of its own loop so one on the fill's edge counts in.
+ */
+const outsideFill = (
+  scene: Scene,
+  of: (n: SceneNode) => boolean = (n) => n.layer === "wallFill" && n.prim.t === "hatch",
+): string[] => {
+  const fills = scene.nodes
+    .filter(of)
+    .map((n) => ({ t: "region" as const, loops: n.prim.t === "hatch" ? n.prim.region : [] }));
+  const out: string[] = [];
+  for (const node of bandNodes(scene)) {
+    for (const loop of loopsOfPrim(node.prim)) {
+      const cx = loop.reduce((n, p) => n + p.x, 0) / loop.length;
+      const cy = loop.reduce((n, p) => n + p.y, 0) / loop.length;
+      for (const p of loop) {
+        const d = Math.hypot(cx - p.x, cy - p.y) || 1;
+        const q = { x: p.x + ((cx - p.x) / d) * 0.5, y: p.y + ((cy - p.y) / d) * 0.5 };
+        if (!fills.some((f) => paints(f, q))) out.push(`${node.paint.fill} (${p.x.toFixed(1)},${p.y.toFixed(1)})`);
+      }
+    }
+  }
+  return out;
+};
+
 /** Is the point painted by the casing, and by the core? Each over all the band's nodes of that ink. */
 const inBand = (scene: Scene, p: { x: number; y: number }): [boolean, boolean] => {
   const by = (fill: string) => bandNodes(scene).some((n) => n.paint.fill === fill && paints(n.prim, p));
@@ -452,6 +478,111 @@ suite("load_bearing: the core band (acceptance 2)", () => {
         expect(paints(solid, { x: p.x - Math.sign(p.x - 3000) * 0.5, y: p.y })).toBe(true);
       }
     }
+  });
+
+  // Review 2 (must fix 1): the band took its corners from the annotated walls alone, so where an
+  // annotated wall met one that is not, the band left the wall and covered its outline.
+  it.each([
+    [
+      "A: a thick annotated wall ending on a thin one's corner",
+      [
+        "wall id=a exterior thickness 300 load_bearing { (0,0) (6000,0) }",
+        "wall id=b partition thickness 100 { (6000,0) (6000,4000) }",
+      ],
+    ],
+    [
+      "B: three ends on one point, two of them annotated",
+      [
+        "wall id=a partition thickness 300 load_bearing { (6000,0) (0,0) }",
+        "wall id=b partition thickness 300 load_bearing { (0,0) (5196,3000) }",
+        "wall id=c partition thickness 300 { (0,0) (3000,5196) }",
+      ],
+    ],
+    [
+      "C: an annotated wall and a plain one of its thickness at 20 degrees",
+      [
+        "wall id=a partition thickness 300 load_bearing { (0,0) (6000,0) }",
+        "wall id=b partition thickness 300 { (6000,0) (362,2052) }",
+      ],
+    ],
+    [
+      "C mirrored: the plain wall first",
+      [
+        "wall id=b partition thickness 300 { (362,-2052) (6000,0) }",
+        "wall id=a partition thickness 300 load_bearing { (6000,0) (0,0) }",
+      ],
+    ],
+  ])("every vertex of the band lies in the walls' fill, %s", (_name, lines) => {
+    const { scene, diagnostics } = out(plan(...lines));
+    expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(bandNodes(scene!)).toHaveLength(2);
+    expect(outsideFill(scene!)).toEqual([]);
+  });
+
+  it("at a corner with a plain wall the band ends on the wall's own end face, drawn in by its share", () => {
+    // Case A: the thick wall's end stops at the thin wall's outer face, x = 6050, and so its band's
+    // casing stops at 6000 + 50 × 0.6 and its core at 6000 + 50 × 0.28, across their whole width.
+    const { scene } = out(
+      plan(
+        "wall id=a exterior thickness 300 load_bearing { (0,0) (6000,0) }",
+        "wall id=b partition thickness 100 { (6000,0) (6000,4000) }",
+      ),
+    );
+    const [casing, core] = bandNodes(scene!);
+    expect(box(loopsOfPrim(casing!.prim)[0]!).maxX).toBeCloseTo(6000 + 50 * CASING_RATIO, 6);
+    expect(box(loopsOfPrim(core!.prim)[0]!).maxX).toBeCloseTo(6000 + 50 * CORE_RATIO, 6);
+  });
+
+  // Review 2 (m1): in a remodel the band is joined as the faces are, so it stops with its own fill.
+  it.each([
+    [
+      "a new annotated wall ending square on an existing wall that runs through",
+      "wall id=a partition thickness 200 { (0,0) (8000,0) }",
+      "wall id=b partition thickness 200 status new load_bearing { (4000,0) (4000,3000) }",
+    ],
+    [
+      "an existing annotated wall ending square on a new wall that runs through",
+      "wall id=a partition thickness 200 status new { (0,0) (8000,0) }",
+      "wall id=b partition thickness 200 load_bearing { (4000,0) (4000,3000) }",
+    ],
+    [
+      "a new annotated wall in line with an existing one",
+      "wall id=a partition thickness 200 { (4000,-4000) (4000,0) }",
+      "wall id=b partition thickness 200 status new load_bearing { (4000,0) (4000,3000) }",
+    ],
+    [
+      "an existing annotated wall in line with a new one",
+      "wall id=a partition thickness 200 status new { (4000,-4000) (4000,0) }",
+      "wall id=b partition thickness 200 load_bearing { (4000,0) (4000,3000) }",
+    ],
+  ])("the band keeps to its own wall's fill at a remodel joint: %s", (_name, a, b) => {
+    const { scene, diagnostics } = out(plan(a, b));
+    expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(bandNodes(scene!)).toHaveLength(2);
+    // The annotated wall's own fill is the one the other wall's is not: the solid one, or the hatch.
+    const own = (n: SceneNode): boolean =>
+      n.layer === "wallFill" &&
+      n.prim.t === "hatch" &&
+      (n.paint.fill === scene!.theme.wallStroke) === b.includes("status new");
+    expect(scene!.nodes.filter(own)).toHaveLength(1);
+    expect(outsideFill(scene!, own)).toEqual([]);
+    for (const p of bandNodes(scene!).flatMap((n) => loopsOfPrim(n.prim).flat())) expect(p.y).toBeGreaterThanOrEqual(0);
+  });
+
+  // Review 1 (item 8), again: a band that is cut away whole leaves no node, and so no legend row.
+  it("an annotated wall wholly inside another wall's opening draws no band, and the legend gains no row", () => {
+    const [marked, bare] = pair(
+      "wall id=a partition thickness 200 { (0,0) (8000,0) }",
+      "wall id=b partition thickness 200 @ { (3800,0) (4200,0) }",
+      "opening at (4000,0) width 1200 wall a",
+      "legend",
+    );
+    const { scene, diagnostics } = out(marked);
+    expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(bandNodes(scene!)).toEqual([]);
+    const words = (sc: Scene) => sc.nodes.flatMap((n) => (n.prim.t === "text" ? [n.prim.value] : []));
+    expect(words(scene!)).not.toContain("load-bearing (annotation only)");
+    expect(JSON.stringify(scene!.nodes)).toBe(JSON.stringify(out(bare).scene!.nodes));
   });
 
   it("a tight arc draws casing and core together, as soon as the wall itself is drawn", () => {

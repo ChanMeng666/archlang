@@ -353,7 +353,7 @@ export const wall: ElementDef = {
    */
   /** At most 2 primitives (the drawing budget, `MAX_DRAW_UNITS`): a wall shares the plan's one poche pass, so at most its material's fill and the face line;
    *  a `retaining` wall adds each soil band it draws, two and a unit per point of its fill ring (BW15.5),
-   *  a demolished one none; a `load_bearing` wall adds its core band's bound (RM9.63, `coreBandCost`). */
+   *  a demolished one none; a `load_bearing` wall adds its core band's two nodes (RM9.63, `coreBandNodes`). */
   drawCost: (resolved) =>
     2 +
     soilBands(resolved as RWall).reduce((n, b) => n + 2 + b.ring.length, 0) +

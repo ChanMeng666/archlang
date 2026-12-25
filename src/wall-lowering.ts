@@ -38,7 +38,7 @@ import type { HatchSpec } from "./hatches.js";
 import { hatchKey, hatchOf, isNewWork, NEW_WORK_FILL, patternId } from "./hatches.js";
 import { PointInterner, SNAP_MM, blockCut, loopBBox, loopWinding, openingCut, wallBand } from "./geometry/band.js";
 import { costedOverlapIndex, overlapIndex } from "./geometry/grid-index.js";
-import type { EdgeLoop } from "./geometry/band.js";
+import type { EdgeLoop, WallEndFace, WallEnds } from "./geometry/band.js";
 import { wallCorners } from "./geometry/corners.js";
 import { carryWallEnds, wallEndsOf } from "./ir/side-tables.js";
 import type { GridBox } from "./geometry/grid-index.js";
@@ -530,12 +530,16 @@ export function joinCounted<W extends JoinableWall>(
   const jwalls: JoineryWall[] = [];
   const cuts: JoineryCut[] = [];
   const joined: JoinedCut[] = [];
+  /** Each wall's end faces as its band was laid with, for `band`. */
+  const ends: Array<WallEnds | null | undefined> = [];
   const straight: W[] = [];
   let heading: Point | undefined;
   let turns = false;
   for (let i = 0; i < walls.length; i++) {
     const w = walls[i]!;
-    const loops = wallBand(w, intern, undefined, corners ? corners[i] : wallEndsOf(w));
+    const face = corners ? corners[i] : wallEndsOf(w);
+    ends[i] = face;
+    const loops = wallBand(w, intern, undefined, face);
     if (loops.length > 0) {
       // Parallel runs cannot enclose anything. Check the first two
       // directions here and leave longer polylines to the metered scan.
@@ -581,18 +585,26 @@ export function joinCounted<W extends JoinableWall>(
   }
   let retraced = turns && straight.length > 1 && retracedRing(straight);
   if (band) {
-    // The cuts stay the walls' own. The bands are laid again at their narrower width, with corners
-    // of their own: the side table's are the full walls' faces.
-    const thin = walls.flatMap((w) => {
-      const thickness = band(w);
-      return thickness > 0 ? [{ ...w, thickness }] : [];
-    });
-    const ends = wallCorners(thin);
+    // The cuts stay the walls' own. Each band is laid again at its narrower width, and where the
+    // wall's end has a face (a corner with any wall of the set, annotated or not) the band's end is
+    // that face drawn in toward the end's point by the same share: the wall's own end, narrower, so
+    // it stays inside the wall whatever the wall meets. An end the wall caps square, the band does.
     jwalls.length = 0;
-    thin.forEach((w, index) => {
-      const loops = wallBand(w, intern, undefined, ends?.[index] ?? null);
-      if (loops.length > 0)
-        jwalls.push({ index, id: "", thickness: w.thickness, group: "", loops, bbox: bandBBox(loops) });
+    const thin: W[] = [];
+    walls.forEach((w, i) => {
+      const thickness = band(w);
+      if (!(thickness > 0)) return;
+      const k = thickness / w.thickness;
+      const toward = (p: Point, f: WallEndFace | undefined): WallEndFace | undefined => {
+        const at = (q: Point): Point => ({ x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k });
+        return f && { plus: at(f.plus), minus: at(f.minus), ...(f.via ? { via: f.via.map(at) } : {}) };
+      };
+      const start = toward(w.points[0]!, ends[i]?.start);
+      const end = toward(w.points[w.points.length - 1]!, ends[i]?.end);
+      const t = { ...w, thickness };
+      thin.push(t);
+      const loops = wallBand(t, intern, undefined, { ...(start ? { start } : {}), ...(end ? { end } : {}) });
+      if (loops.length > 0) jwalls.push({ index: i, id: "", thickness, group: "", loops, bbox: bandBBox(loops) });
     });
     if (jwalls.length === 0) return null;
     retraced = thin.length > 1 && retracedRing(thin.filter((w) => !w.arcs && w.points.length >= 2));
