@@ -42,7 +42,7 @@
 #
 #   W_SCALE_OVERFLOW x1 — and it is about the MARGIN, not the page. The sheet this file
 #   emits is exactly A3 landscape (420 x 297 mm, viewBox 21000 x 14850 at 1:50) and
-#   nothing is clipped; what the fit rule reports is its budget, 16300 x 8300 mm of
+#   nothing is clipped; what the fit rule reports is its budget, 16215 x 8300 mm of
 #   building against 17675 x 7305 mm of drawing area once the margins, the dimension
 #   bands, the title block and the two margin tables are taken out. It appeared in
 #   v1.27.0, when `usablePlanMm` started reserving the band its own `schedule` and
