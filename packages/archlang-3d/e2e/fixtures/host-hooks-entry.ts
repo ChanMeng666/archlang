@@ -3,8 +3,10 @@
  * `e2e/opening-visible.e2e.ts` (card RM9.225): `mountReplay` on a canvas through the options a host
  * has, its handle on `window`. The page also keeps hold of the WebGL context the mount makes, which
  * no host is given, only so the test can take it away (`WEBGL_lose_context`) as a browser does, or
- * refuse to make one (`__noWebgl`). Bundled with three.js by `bundleViewer`.
+ * refuse to make one (`__noWebgl`), and can seed one material fault (`__clearMaterial`). Bundled with
+ * three.js by `bundleViewer`.
  */
+import { type Material, Mesh, Scene } from "three";
 import { mountReplay, type ReplayHandle, type ReplayPayload } from "../../src/replay/mount.js";
 import type { PresentationOptions } from "../../src/replay/presentation.js";
 
@@ -26,6 +28,13 @@ declare global {
     __giveBack: () => void;
     /** Set: the page has no WebGL, as a browser with it turned off or a blocked GPU has none. */
     __noWebgl?: boolean;
+    /**
+     * A seeded material fault: the node of this key is built as ever (its triangles, its place in
+     * every list) and its translucent material is fully clear, so it is drawn and adds nothing.
+     */
+    __clearMaterial?: string;
+    /** How many materials the fault above cleared in the last mount. */
+    __cleared: number;
     /** Keep the canvas's pixels under `name`. */
     __keep: (name: string) => void;
     /** The canvas against the pixels kept under `name`: how many differ, and the widest channel gap. */
@@ -43,6 +52,24 @@ HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...a
     ext = (made as WebGLRenderingContext).getExtension("WEBGL_lose_context") as LoseContext | null;
   return made;
 } as typeof getContext;
+
+// The mount adds each node to its scene as a group named by the node's key, its meshes inside.
+const add = Scene.prototype.add;
+Scene.prototype.add = function (this: Scene, ...objects) {
+  for (const group of objects) {
+    if (!window.__clearMaterial || group.name !== window.__clearMaterial) continue;
+    group.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      for (const m of [o.material].flat() as Material[]) {
+        if (!m.transparent) continue;
+        m.opacity = 0;
+        window.__cleared += 1;
+      }
+    });
+  }
+  return add.apply(this, objects);
+} as typeof add;
+window.__cleared = 0;
 
 const pixels = (): Uint8ClampedArray => {
   const canvas = document.getElementById("c") as HTMLCanvasElement;
@@ -73,6 +100,7 @@ window.__giveBack = () => ext?.restoreContext();
 window.__host = async (p, interactive, studio) => {
   window.__hosted?.dispose();
   window.__heard = [];
+  window.__cleared = 0;
   window.__restoredHash = undefined;
   const canvas = document.getElementById("c") as HTMLCanvasElement;
   const handle = mountReplay(canvas, p, undefined, {

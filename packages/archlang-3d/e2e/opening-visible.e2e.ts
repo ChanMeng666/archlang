@@ -5,13 +5,17 @@
  * SwiftShader at fixed cameras, by what each part adds to the frame (`fixtures/opening-seen.ts`),
  * never by looking at a screenshot.
  *
- * The report was not reproduced: from the side the wall faces, the leaf, the frame and the glass
- * each add to the frame; from every camera that shows none of them, something stands in the way
- * (the wall itself, the storey above), and hiding that storey shows them again. Three synthetic
- * faults are told apart, each at its own step:
+ * The report was not reproduced: from the side the wall faces, the door's leaf and the window's
+ * frame and glass each add to the frame (the door's casing and lining and the window's sill, reveal
+ * and board are listed by the layer test and not looked for here); from every camera that shows
+ * none of the three, something stands in the way (the house, the storey above), and hiding that
+ * storey shows the leaf and the glass again. Three synthetic faults are told apart, each at its own
+ * step:
  * - a piece the mesh lacks: the node list says so before any frame is drawn;
- * - glass that is listed and not drawn: the lists agree, the frame is the frame without it, while
- *   the frame round it still adds its pixels, so the camera does see the place;
+ * - glass whose material is wrong (seeded: fully clear, `__clearMaterial`): every list is the
+ *   normal mount's, and the frame differs from the normal mount's exactly where the glass reads; on
+ *   the faulty mount the glass's own triangles add nothing while the window's frame still does, so
+ *   the camera sees the place and the pane is what fails;
  * - no picture at all: `mountReplay` throws without WebGL, whatever the plan.
  */
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -24,7 +28,7 @@ import { replayPayload } from "../src/node.js";
 import { SWIFTSHADER_ARGS } from "../src/replay/swiftshader.js";
 import { REPO, WORLD } from "../test/corpus.js";
 import { meshOf } from "../test/opening-layers.js";
-import { type FixedView, hostPage, seenFrom, show, without } from "./fixtures/opening-seen.js";
+import { type FixedView, hostPage, seenFrom, show } from "./fixtures/opening-seen.js";
 
 const SOURCE = readFileSync(join(REPO, "examples/showcase/riverside-house.arch"), "utf8");
 const LEAF = "L1/door:d_front";
@@ -92,7 +96,7 @@ describe("a window and a door in the frame (card RM9.225)", () => {
     expect(at(GLASS, "iso, storey 1").pixels).toBeGreaterThanOrEqual(20);
   });
 
-  it("synthetic: a piece the mesh lacks, glass that is listed but not drawn, and no WebGL are three different findings", async () => {
+  it("synthetic: a piece the mesh lacks, glass with a clear material, and no WebGL are three different findings", async () => {
     const whole = await frameOf(full, NORTH);
 
     // 1. The mesh lost the glass: the replay's node list says so, and the frame agrees with the list.
@@ -102,15 +106,29 @@ describe("a window and a door in the frame (card RM9.225)", () => {
     const gone = await frameOf(lost, NORTH);
     expect(gone).not.toBe(whole);
 
-    // 2. The glass is listed and draws nothing: no list can tell, the frame can. It is the frame of
-    //    the mesh without the glass, and the camera does see the place: the frame round it still
-    //    adds its pixels there.
-    const undrawn = without(full, [GLASS]);
-    expect(undrawn.nodes.some((n) => n.key === GLASS)).toBe(true);
-    expect(await frameOf(undrawn, NORTH)).toBe(gone);
-    const round = await seenFrom(page, undrawn, [GLASS, FRAME], [NORTH]);
-    expect(round[GLASS]?.north).toEqual({ pixels: 0, maxDelta: 0 });
-    expect(round[FRAME]?.north?.pixels).toBeGreaterThanOrEqual(10);
+    // 2. The glass's material is wrong: the same payload, so the same lists, and its triangles are
+    //    built and drawn, fully clear. Against the normal mount the frame differs where the glass
+    //    reads, and by as much: the pane's whole contribution is what went missing.
+    const normal = await seenFrom(page, full, [GLASS, FRAME], [NORTH]);
+    await page.evaluate(() => window.__keep("whole"));
+    expect(normal[GLASS]?.north?.pixels).toBeGreaterThanOrEqual(200);
+    await page.evaluate((key) => {
+      window.__clearMaterial = key;
+    }, GLASS);
+    const faulty = await frameOf(full, NORTH);
+    expect(await page.evaluate(() => window.__cleared), "one material was cleared").toBe(1);
+    expect(faulty).not.toBe(whole);
+    expect(faulty, "a clear pane is the picture without the pane").toBe(gone);
+    expect(await page.evaluate(() => window.__differ("whole"))).toEqual(normal[GLASS]?.north);
+    //    The step that names it, on the faulty mount: the frame round the pane still adds its
+    //    pixels, so the camera sees the place and nothing covers it; the pane's triangles add none.
+    const faultyParts = await seenFrom(page, full, [GLASS, FRAME], [NORTH]);
+    expect(faultyParts[GLASS]?.north).toEqual({ pixels: 0, maxDelta: 0 });
+    expect(faultyParts[FRAME]?.north?.pixels).toBeGreaterThanOrEqual(10);
+    await page.evaluate(() => {
+      window.__clearMaterial = undefined;
+    });
+    expect(await frameOf(full, NORTH), "without the fault the frame is the normal one").toBe(whole);
 
     // 3. No WebGL: the mount throws before any frame, for this plan as for any other.
     await page.evaluate(() => {
