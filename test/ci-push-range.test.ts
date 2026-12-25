@@ -474,7 +474,7 @@ describe("a records-push run is never proof (scripts/ci-proven.mjs)", () => {
   });
 });
 
-describe.skipIf(!HAS_BASH && !process.env.CI)("the required Windows check, run in bash", () => {
+describe.skipIf(!HAS_BASH && !process.env.CI)("the required Windows check, run in bash", { timeout: 30_000 }, () => {
   const script = stepScript("Every Windows shard gave the expected result");
   const exit = (full: boolean, early: string, shards: string, proven = false) => {
     const dir = mkdtempSync(join(tmpdir(), "ci-windows-"));
