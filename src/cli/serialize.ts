@@ -462,7 +462,8 @@ export async function renderArtifact(
     // (instead of ""), so the branch below can serialize it. Off → svg stays "".
     ...(args.errorSvg ? { onError: "svg" as const } : {}),
     // `--accessible`: stamp <title>/<desc>/role/aria into the SVG (SVG-only; a raster
-    // format simply drops the metadata). Default output is byte-identical.
+    // format simply drops the metadata). Default output is byte-identical. The <desc> is
+    // describe()'s caption with its ids said in words (`captionForPlan`).
     // `--acc-id-prefix` only refines the metadata `--accessible` emits; on its own there
     // is no <title> for it to name, so it is deliberately inert rather than implying the
     // other flag.
@@ -471,7 +472,10 @@ export async function renderArtifact(
     // metadata (elementId/elementKind) to place furniture markers — the only way to
     // recover a fixture's identity from the geometry-only Scene. Other formats never
     // set it, so their output stays byte-identical.
-    ...(format === "txt" || args.ascii ? { annotate: true } : {}),
+    // `--annotate` asks for the same option on an SVG; for text it is already on, so the flag
+    // cannot move that output (backlog A.7). The dispatcher has refused it on every other
+    // format (`refuseJsonDrawingFlags`), where nothing would carry the attributes.
+    ...(format === "txt" || args.ascii || args.annotate ? { annotate: true } : {}),
     // `--view iso|axon`: the illustrative axonometric. Validated by the command
     // before it gets here, and absent on every ordinary render — so the compile options,
     // and therefore the bytes, are what they were.

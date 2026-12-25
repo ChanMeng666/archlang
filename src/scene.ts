@@ -383,6 +383,14 @@ export interface SceneNode {
    * the thing that carries a control's role. Annotate mode only.
    */
   elementPrimary?: true;
+  /**
+   * On the figure of a dimension `dims auto` drew: what that figure says, in words
+   * (`Dimension 3400 millimetres`; {@link dimSpoken}, `src/elements/dim.ts`). Such a figure belongs
+   * to no element, so it has no {@link SceneNode.elementId} and nothing else names it; the SVG
+   * backend writes this as its `aria-label` under `accessible`. Annotate mode only; metadata, never
+   * read by geometry.
+   */
+  spoken?: string;
 }
 
 /** Effective CAD layer for a node: explicit `layerName`, else the pass default. */

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan, format } from "../src/index.js";
+import { descOf, spokenCaption } from "./helpers/spoken-caption.js";
 
 /**
  * T4.1b — the plan-level `accTitle` / `accDescr` keywords.
@@ -97,10 +98,12 @@ describe("T4.1b — accessible override", () => {
 
   it("with NO keywords, accessible output is exactly T4.1a's derived pair", () => {
     const { svg } = compile(BASE, { accessible: true, noCache: true });
-    const caption = describePlan(BASE, { captionAreaBasis: true }).caption;
+    const summary = describePlan(BASE, { captionAreaBasis: true });
     expect(svg).toContain('<title id="arch-title">T</title>');
-    const escaped = caption.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-    expect(svg).toContain(`<desc id="arch-desc">${escaped}</desc>`);
+    // describe()'s caption, its door's id said in words (backlog A.3): every figure is the same.
+    expect(summary.caption).toContain("entrance via door_1.");
+    expect(descOf(svg)).toBe(summary.caption.replace("entrance via door_1.", "entrance via the door to Room."));
+    expect(descOf(svg)).toBe(spokenCaption(summary, summary.plan));
   });
 
   it("accTitle overrides only the title; a missing accDescr still derives the caption", () => {
@@ -112,10 +115,10 @@ describe("T4.1b — accessible override", () => {
   door at (2000,0) width 900
 }`;
     const { svg } = compile(src, { accessible: true, noCache: true });
-    const caption = describePlan(src, { captionAreaBasis: true }).caption;
+    const summary = describePlan(src, { captionAreaBasis: true });
     expect(svg).toContain('<title id="arch-title">Custom title</title>');
-    const escaped = caption.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-    expect(svg).toContain(`<desc id="arch-desc">${escaped}</desc>`);
+    expect(descOf(svg)).toBe(summary.caption.replace("entrance via door_1.", "entrance via the door to Room."));
+    expect(descOf(svg)).toBe(spokenCaption(summary, summary.plan));
   });
 });
 

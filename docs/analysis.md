@@ -128,7 +128,8 @@ archlang describe plan.arch --select rooms,totals --json
 archlang describe plan.arch --room r_bath,r_hall --json
 ```
 
-The accessible SVG uses the area-qualified caption for its `<desc>`. An authored
+The accessible SVG uses the area-qualified caption for its `<desc>`, with each id said in words
+(`entrance via the door to Hall`; an unnamed room is `Room 1`), because that sentence is read aloud. An authored
 `accDescr` overrides it on the sheet. The library reports the derived caption and
 exposes authored text separately in `accTitle` and `accDescr`.
 
@@ -667,7 +668,8 @@ storey. So `describe()` keeps its contract and appends one:
   caption leads with it, then names its storey and puts every one of the storey's figures in
   that storey's clause: `"Two-storey house" — a 2-level floor plan, 7 rooms, 112 m² total;
   level 1 "Ground floor" (3 rooms, 56 m², 3 doors, 2 windows; entrance via front): Hall
-  (15.4 m²), …`. Each page's accessible `<desc>` is its storey's caption, and the
+  (15.4 m²), …`. Each page's accessible `<desc>` is its storey's caption with its ids said in words
+  (`entrance via the door to Hall`), and the
   `archlang describe` text header reads `Two-storey house — 2 levels, 7 room(s), 112 m²;
   level 1 "Ground floor": 3 room(s), 56 m²`, with `--level 2` naming level 2. A plan with one
   `level` block is one storey: nothing is added.

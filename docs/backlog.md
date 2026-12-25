@@ -1616,6 +1616,8 @@ entry closed here must be struck there in the same PR.
 
 ### A.1 · `dims auto` text is announced as a bare number — `todo`
 
+**Landed on card RM7.1; archive this entry when its PR merges.** The second answer was taken in part, with the unit the model has: each figure `dims auto` draws carries `role="img"` and `aria-label="Dimension 3400 millimetres"` (`Radius …`, `Diameter …` for a curve) under `annotate` + `accessible`. That says the number is a length and gives its unit. **Still open:** it does not say which span, wall or room the figure measures, or that the figures of one chain belong together; the chains carry no such name today. The sheet's own text (A.4) is untouched. Pinned by `test/spoken-dims.test.ts`.
+
 An automatic dimension chain draws its readings as `<text>` carrying **no `data-arch-id`**, so
 `accessible` neither names them nor hides them: a reader announces `3400`, `600`, `5600` with
 nothing saying what they measure or that they belong together. Measured with
@@ -1646,6 +1648,8 @@ is probably the measured value in the name, which makes this the same unit-to-pr
 settle that one first.
 
 ### A.3 · `describe().caption` names elements by raw id, and it is SPOKEN — `todo`
+
+**Landed on card RM7.1; archive this entry when its PR merges.** Only the spoken sentence changed: the `<desc>` says `the door to Hall` (`two doors to Hall` for a pair; `a door to each of two rooms called Studio` for two rooms of one name) and `Room 1` (a room with no `label`, or an empty one), a door onto an `outdoor balcony` is not said as a way in, and `describe().caption` keeps its ids and every golden of its own. Pinned by `test/spoken-caption.test.ts`.
 
 The `<desc>` under `accessible` is the caption, and the caption ends *"…entrance via `d_front`,
 `d_garden`"* — an author's identifiers, read aloud to someone who cannot see the drawing.
@@ -1683,6 +1687,8 @@ reads exactly like one of ours.
 
 ### A.6 · The MCP shim cannot ask for an operable drawing — `todo`
 
+**Landed on card RM7.1; archive this entry when its PR merges.** As two new optional arguments, `annotate` and `acc_id_prefix`, and not as a retyped `accessible`, so the schema change is additive. `acc_id_prefix` holds at most 64 characters, and an argument that would do nothing is refused (`annotate` on `json`/`png`, a prefix without `accessible:true`). It reaches npm and the registry with the next release's version bump.
+
 `packages/mcp`'s `compile` tool takes `accessible` as a **boolean** and passes `annotate` only for
 `format:"txt"`, so an MCP host can get the `<title>`/`<desc>` pair and nothing else: no
 `data-arch-primary`, no `role="button"`, no `aria-label`, and no `{ idPrefix }` for a page holding
@@ -1696,6 +1702,8 @@ never reaches npm or the registry. Documented as a limitation in `packages/mcp/R
 ---
 
 ### A.7 · `--accessible` cannot produce an operable drawing, because `annotate` has no flag — `todo`
+
+**Landed on card RM7.1; archive this entry when its PR merges.** `--annotate` on `compile`, `batch`, `md` and `watch`; a no-op for `-f txt`, refused with `-f json`, `pdf`, `png` and `dxf`. Not on `preview`, which this entry named: `preview` draws a PNG, or text with `--ascii`, and the flag stamps SVG attributes, so there it could only be accepted and do nothing. Pinned by `test/cli-annotate.test.ts`.
 
 **The whole v1.36 feature is library-only, and nothing said so.** The element controls need
 `annotate` and `accessible` together; `accessible` has a flag and `annotate` does not exist as one.
@@ -3561,6 +3569,27 @@ not regenerated and must be on an idle machine.
 17 %), the chainer's `startKeys` string sort, interner lookups (renormalising the universe plus
 the split's 8,800), and the classify probes' winding walks. None is a single hot spot; each
 needs an argument as careful as the ones above.
+
+**Looked at again on card RM7.1 (2026-12-25); nothing landed, and the profile is still flat.**
+Same cloud-VM method (an unminified bundle of `src/`, `toScene` on the `bench` OPENING_HEAVY and
+BALANCED plans, interleaved runs, ratios only; the machine was also running other work).
+`toScene` was about 37–39 ms median on OPENING_HEAVY on this machine; the 116.3 ms this entry
+opened with was measured on another, so the two are not compared here. Self time: garbage collection about 24 %, `PointInterner.get` about 12 % (22,600 calls per
+`toScene`, of which 12,800 ask for coordinates already asked for), then `splitAll`, the grid
+index and `chainLoops` at 3–6 % each.
+
+- *An exact-coordinate memo in front of `PointInterner.get`.* It is exact: for one pair of
+  coordinates the answer never changes later, because any point registered afterwards has a later
+  ordinal than the one first returned. It measured 0.92–0.99x on OPENING_HEAVY and 0.96x on
+  BALANCED `toScene` (medians, three interleaved rounds), with a second map entry per coordinate.
+  Inside the run-to-run spread, like the skipped re-intern above. Not landed.
+- *Skipping `Math.hypot` when the candidate's coordinates equal the query's.* Exact, and no
+  measurable change: the lookups cost, not the distance.
+- *Fewer young-generation collections* (a larger semi-space, as a probe only): the minimum moved
+  by under 5 %, so allocation is not a lever of the size the 24 % suggests.
+
+What is left is the same list as below, each a few per cent. A step of the size this entry was
+opened for is not inside the one algorithm any more.
 
 **The constraint, and it is the whole point of the item.** Any fix must stay **INSIDE the one
 algorithm**. Legitimate directions: an exact axis-aligned shortcut within the split phase,

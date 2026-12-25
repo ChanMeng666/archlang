@@ -306,8 +306,8 @@ plan "Flat 2B" {
 They exist for the accessible SVG (`compile(src, { accessible: true })` /
 `archlang compile --accessible` — see [Compilation result](#compilation-result)): in that
 mode `accTitle` overrides the plan name in the SVG `<title>`, and `accDescr` overrides the
-auto-derived one-sentence caption (`describe(src, { captionAreaBasis: true }).caption`, see [Analysis](analysis.md)) in the
-SVG `<desc>`. **They have no effect on the default (non-accessible) output** — it stays
+auto-derived one-sentence caption (`describe(src, { captionAreaBasis: true }).caption` with each way in said in
+words, see [Analysis](analysis.md)) in the SVG `<desc>`. **They have no effect on the default (non-accessible) output** — it stays
 byte-identical whether or not they are present; this is metadata only, never geometry.
 
 - Both are **plan-level only**. Writing either inside a `component` body or a control-flow
@@ -5968,7 +5968,8 @@ column, so an offset on line 1 reads the same `col` as without it, while its spa
 - `annotate` — stamp each drawn primitive that has a source span with a
   `data-span="start:end"` attribute (the same UTF-16 units) so tooling can map a clicked element back to its
   source. **Default output is byte-identical** without it (see
-  [ADR 0007](adr/0007-opt-in-source-annotation.md)).
+  [ADR 0007](adr/0007-opt-in-source-annotation.md)). Also via `archlang compile --annotate`
+  (and `batch`, `md`, `watch`); `-f txt` already compiles with it, so the flag changes nothing there.
 - `overlays` — opt-in overlays drawn on top of the plan. `["circulation"]` draws the
   entrance→room walks, bottleneck markers, and key routes from
   the [circulation](#circulation) model ([ADR 0008](adr/0008-circulation-as-facts.md));
@@ -6020,8 +6021,13 @@ column, so an offset on line 1 reads the same `col` as without it, while its spa
 - `accessible` — emit a self-describing SVG for assistive tech and machine consumers: the
   `<svg>` gains `role="img"` + `aria-labelledby` and a `<title>`/`<desc>` pair. The title is
   the plan name (or [`accTitle`](#accessible-metadata-acctitle-accdescr) when declared) and
-  the description uses the CLI and MCP caption, also available as
-  `describe(source, { captionAreaBasis: true }).caption`. An authored
+  the description is the caption `describe(source, { captionAreaBasis: true }).caption` gives,
+  figure for figure, in a form to be read aloud: where that caption names an element by its id,
+  the description says `the door to Hall` (or `the opening to …`) for a way in and `Room 1` for a
+  room the plan never named, the number its control's `aria-label` carries. Rooms are told apart
+  by id: two doors into one room are `two doors to Hall`, and one door into each of two rooms of
+  one name is `a door to each of two rooms called Studio`. A door onto an `outdoor balcony` is not
+  said as a way in. `describe()`'s own caption keeps the ids. An authored
   [`accDescr`](#accessible-metadata-acctitle-accdescr) overrides it. Also via
   `archlang compile --accessible`. **Default output is byte-identical** without it (see
   [ADR 0009](adr/0009-ai-first-context-and-distribution.md)). Pass an object,
@@ -6029,8 +6035,12 @@ column, so an offset on line 1 reads the same `col` as without it, while its spa
   instead of the fixed `arch-title`/`arch-desc` — which is what several plans inlined in one
   HTML page need, or every `aria-labelledby` on the page resolves to the FIRST drawing's
   title. `true` is exactly `{ idPrefix: "arch" }`. The prefix is reduced to
-  `[A-Za-z0-9_-]` (an id with a space would split the `aria-labelledby` token list) and an
-  empty result falls back to `arch`; it never fails a compile. Also via
+  `[A-Za-z0-9_-]` (an id with a space would split the `aria-labelledby` token list), then to
+  its first 64 characters, and an empty result falls back to `arch`; it never fails a compile.
+  Two prefixes that differ only in dropped characters are therefore one prefix (`平面图-1` and
+  `立面图-1` are both `-1`): write prefixes in that set. The prefix also names the hatch
+  knock-out mask ids; layer and hatch pattern ids take none, so drawings on one page share those. Every storey of
+  a multi-storey plan carries the same ids, so two of its pages on one HTML page share them. Also via
   `archlang compile --accessible --acc-id-prefix plan-7`. **Together with `annotate` it also
   makes each element a control** — see [Keyboard and screen-reader operability](#keyboard-and-screen-reader-operability-annotate--accessible).
 - `drawingOnly` — draw the plan without its sheet furniture: no `paper` sheet, title block,
@@ -6092,10 +6102,9 @@ With **both** options on, the compiler also stamps the attributes that turn each
 primary node into a control, so an embedder does not have to derive a name or choose a
 focusable node for itself:
 
-⚠ **This is a library-only combination.** `accessible` has a flag (`archlang compile --accessible`)
-and `annotate` has none, so the CLI stops at the `<title>`/`<desc>` pair and never emits a
-control. Call `compile(source, { annotate: true, accessible: true })` — see
-`docs/backlog.md` (§A.7).
+From the CLI that is `archlang compile --accessible --annotate` (also on `batch`, `md` and
+`watch`); from the library, `compile(source, { annotate: true, accessible: true })`. `--accessible`
+alone stops at the `<title>`/`<desc>` pair and emits no control.
 
 | Attribute | Where | Value |
 |---|---|---|
@@ -6103,6 +6112,7 @@ control. Call `compile(source, { annotate: true, accessible: true })` — see
 | `tabindex="-1"` | each `[data-arch-primary]` | always `-1` |
 | `aria-label` | each `[data-arch-primary]` | `<Kind> <label>`, and `, <room>` for a fixture; an unnamed room gets `<Kind> <n>` |
 | `aria-hidden="true"` | every non-primary `<text>` with a `data-arch-id` | — |
+| `role="img"` + `aria-label` | each figure of a `dims auto` dimension | `Dimension <figure> millimetres`; `Radius …` and `Diameter …` for a curve's call-out |
 
 **The name leads with the KIND**: `Room Kitchen`, `Furniture Bed, Kitchen`, `Door`. It is read
 by someone who cannot see the drawing, where a bare "Bed" among thirty controls says nothing
@@ -6135,6 +6145,17 @@ in a single page.
 name; left visible they would be read a second and third time (a room draws its name *and* its
 area). The primary node itself is never `aria-hidden` — that on a focusable element is a
 keyboard trap.
+
+**A figure `dims auto` draws is read as a length.** Such a figure belongs to no element, so it
+has no `data-arch-id` and no control to be named by; left alone a reader announces a bare `3400`.
+It carries `role="img"` and `aria-label="Dimension 3400 millimetres"`, so it is announced once, as
+a measurement, with its unit (the model's unit is the millimetre). The figure itself is repeated as
+drawn, but with a decimal point whatever mark the sheet prints (`4199,75` is said `4199.75`: a
+comma between digits is read as a thousands mark in English); a curved wall's call-out says `Radius 6000 millimetres` and a round
+room's `Diameter 12000 millimetres`. It does not say which span, wall or room the figure
+measures: the automatic chains carry no such name. An **authored** `dim` is an element and keeps its own
+treatment: its number is hidden under its control. The sheet's other text (title block, schedules,
+legend, axis bubbles) is left as printed matter.
 
 **The `<svg>` root keeps `role="img"`.** A drawing is one image until a consumer makes it
 something else; a consumer that wires up selection should override the root to `role="group"`
@@ -6185,21 +6206,10 @@ today; the backlog entries that would close them upstream are in
 `docs/backlog.md`
 § "A11y of the compiled drawing".
 
-- **`dims auto` text is announced as a bare number.** An automatic dimension chain
-  draws its readings as `<text>` carrying **no `data-arch-id`**, so it is neither named
-  by the compiler nor hidden by it: a reader announces `3400`, `600`, `5600` with
-  nothing saying what they measure. `bungalow.arch` emits 87 such unowned texts.
-  Consumers hide them (`aria-hidden`) today. The upstream fix is for the compiler to
-  emit either `aria-label="3.4 metres"` or `aria-hidden="true"` on its own annotation
-  text.
 - **An authored `dim` becomes a control called `Dim`.** A `dim` statement *is* an
   element, so its first non-`text` primitive — a witness line — gets
   `role="button"` and the kind-only name `Dim`. Its drawn number is correctly hidden,
   which leaves a focusable control with no useful name. `studio.arch` has four.
-- **The `<desc>` sentence contains raw element ids.** `describe().caption` reads
-  *"…entrance via `d_front`, `d_garden`"* — an author's identifier, spoken. Consumers
-  rewrite the sentence client-side. The caption should name the element the way
-  `aria-label` does.
 - **The sheet's own text is unowned.** The title block, the room schedule, the legend,
   the north arrow and the scale bar are `<text>` with no `data-arch-id`, so they are
   neither named nor hidden. In ordinary browse mode that is fine — they read as the

@@ -22,7 +22,9 @@ const CACHE_MAX = 64;
  * `"circulation"` overlay is dropped too, which the playground's Paths layer draws with `compileWithWalks`
  * (`src/compile-walks.ts`); and without the
  * deprecated axonometric (RM9.447): `opts.view` is dropped for the same reason, so the floor plan is
- * drawn. Every other field, and every result of a plan without an error, that overlay or `view`, is `compile()`'s. Not part of the package surface (`src/index.ts` does not export it): the
+ * drawn; and without the words an accessible drawing is read aloud in (card RM7.1,
+ * `src/describe/spoken.ts`): with `accessible` the `<desc>` keeps `describe()`'s ids, and with
+ * `annotate` too no `dims auto` figure is named, as before that card. Every other field, and every result of a plan without an error, that overlay or `view`, is `compile()`'s. Not part of the package surface (`src/index.ts` does not export it): the
  * playground's compiler chunk serves it (`src/compile-path.ts`) so that chunk does not carry the
  * card's renderer and the catalogue's fix column, and the playground's embed, the one caller that
  * shows the card, draws it with `renderErrorSvg`, which a broken plan loads (`playground/src/embed.ts`).
@@ -32,7 +34,14 @@ const CACHE_MAX = 64;
  * @internal
  */
 export function compileWithoutErrorCard(source: string, opts: CompileOptions = {}): CompileResult {
-  return memoised(source, chunkOptions(opts, ["circulation", "headroom", "woflv"]), compileUncachedWithoutErrorCard);
+  // No spoken words are handed in here (card RM7.1, `src/describe/spoken.ts`), so an accessible or
+  // annotated result is not `compile()`'s and takes a key of its own.
+  return memoised(
+    source,
+    chunkOptions(opts, ["circulation", "headroom", "woflv"]),
+    compileUncachedWithoutErrorCard,
+    opts.accessible || opts.annotate ? "unspoken" : "",
+  );
 }
 
 /** `opts` without what a playground chunk cannot draw: the error card, the axonometric and the overlays in `without`. */
@@ -55,6 +64,8 @@ export function memoised(
   source: string,
   opts: CompileOptions,
   uncached: (source: string, opts: CompileOptions) => CompileResult,
+  /** Set when `uncached` answers these options differently from `compile()`: a key of its own. */
+  tag = "",
 ): CompileResult {
   // The key includes plugin/theme/backend/hatch identity so distinct extension
   // sets never share a cache entry. Trusted, JSON-serializable `theme`/`width`
@@ -77,6 +88,7 @@ export function memoised(
     opts.view ?? null,
     // Appended only when set, so every other key keeps its shape.
     ...(opts.drawingOnly ? ["drawingOnly"] : []),
+    ...(tag ? [tag] : []),
   ]);
   if (!opts.noCache) {
     const hit = cache.get(key);

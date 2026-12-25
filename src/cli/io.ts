@@ -131,6 +131,8 @@ export interface Args {
   accessible?: boolean;
   /** `--acc-id-prefix <p>`: with `--accessible`, the `<title>`/`<desc>` id prefix. */
   accIdPrefix?: string;
+  /** `--annotate`: stamp each drawn element with its source span and identity (`data-span`, `data-arch-*`) in the SVG. */
+  annotate?: boolean;
   /** `--ascii`: (preview) print the plan as ASCII text instead of a PNG. */
   ascii?: boolean;
   /** `--review`: (preview) render the review sheet: access graph, ringed warnings, legend, close-ups. */
@@ -318,6 +320,7 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--in-place": { key: "inPlace", kind: "boolean" },
   "--accessible": { key: "accessible", kind: "boolean" },
   "--acc-id-prefix": { key: "accIdPrefix", kind: "string" },
+  "--annotate": { key: "annotate", kind: "boolean" },
   "--strict": { key: "strict", kind: "boolean" },
   "--fail-on-warning": { key: "strict", kind: "boolean" },
   "--rules": { key: "rules", kind: "boolean" },
@@ -809,6 +812,15 @@ export function resolveView(
       ),
     };
   }
+  if (args.annotate) {
+    return {
+      code: usageErrorFor(
+        io,
+        command,
+        "--view cannot be combined with --annotate — it stamps each element of the floor plan with its source span and identity, and a projection draws no such element (drop one of the two)",
+      ),
+    };
+  }
   if (!args.quiet)
     io.stderr.write("note: --view is deprecated — illustrative only; removed in 2.0 (ArchLang draws plans)\n");
   return { view: name };
@@ -866,9 +878,18 @@ export function resolveTheme(
  * Returns the exit code to stop with, or `undefined` to go on.
  */
 export function refuseJsonDrawingFlags(io: CliIo, args: Args, format: Format, command: string): number | undefined {
+  // `--annotate` stamps attributes onto SVG elements. Text already compiles with it (the flag
+  // moves nothing there); a pdf, png or dxf has nowhere to carry them, so the flag would do nothing.
+  if (args.annotate && format !== "json" && format !== "svg" && format !== "txt")
+    return usageErrorFor(
+      io,
+      command,
+      `--annotate cannot be combined with -f ${format} — it stamps attributes onto the SVG's elements, and a ${format} carries none (drop it)`,
+    );
   if (format !== "json") return undefined;
   const given = [
     args.accessible ? "--accessible" : undefined,
+    args.annotate ? "--annotate" : undefined,
     args.overlay !== undefined ? "--overlay" : undefined,
     args.width !== undefined ? "--width" : undefined,
     args.scale !== undefined ? "--scale" : undefined,

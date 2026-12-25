@@ -519,7 +519,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `text-safe.ts` | Output-text safety — the single place a string that came from user source is made safe to embed in a **container format**. | none |
 | `theme-style-key.ts` | The `style` attribute a theme key is written as, for `arch fmt`. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `theme.ts` | Theme: colours, line-weight, and font for the rendered drawing. | none |
-| `to-scene.ts` | The package's `toScene`: `scene-build.ts`'s, with the `circulation` overlay's drawer handed in. A module of its own, so that the compile path (`src/compile-path.ts`), which imports `scene-build.ts`, holds no drawer. | none |
+| `to-scene.ts` | The package's `toScene` (`src/index.ts`): `scene-build.ts`'s, with the `circulation` overlay's drawer and the words an accessible drawing is read aloud in (card RM7.1, `src/describe/spoken.ts`) handed in, as `compile()` hands them. A… | none |
 | `types.ts` | Public types for the ArchLang compiler. | none |
 | `unified-diff.ts` | A tiny, zero-dependency line-based unified diff (LCS backtrack + hunk grouping). | none |
 | `vertical-reach.ts` | Where a stair's flights turn and which storeys are entered from below, for `lint()` and `describe()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
@@ -659,6 +659,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `select-keys.ts` | The field filter over a `describe()` summary: which top-level keys a reader may ask for, and the summary cut to them. It computes no fact. | none |
 | `select-rooms.ts` | The room filter over a `describe()` summary: which rows of a finished {@link SceneSummary} belong to the named rooms. It computes no fact; every row it keeps is the summary's own. | none |
 | `shared.ts` | The leaf helpers the per-kind summary builders share: {@link r2} and {@link r3} (round to 2 and 3 decimals) and {@link instanceOf} (the spreadable instance stamp). Moved verbatim from `src/describe.ts`. | none |
+| `spoken.ts` | The words an accessible drawing is read aloud in (card RM7.1): how the `<desc>` names a room and a way in where `describe()`'s caption prints an id (backlog A.3), and what a `dims auto` figure says (A.1). | none |
 | `types.ts` | The shapes `describe()` returns: {@link SceneSummary}, the one storey's {@link LevelSummary}, and every row and fact block they are built from (moved verbatim from `src/describe.ts`, which re-exports each one, so the public types are… | none |
 | `verticals.ts` | The vertical facts of `describe()`: what only a block stair reports (its flights, landings and turn) and the building-level vertical report of a multi-storey plan (moved verbatim from `src/describe.ts`). | none |
 | `walls.ts` | `describe --facts walls` ({@link WallFact}): every wall as drawn, one row a wall, with its centreline, thickness and category, and on a wall `walls from rooms` derived, the derivation it came from. | none |
