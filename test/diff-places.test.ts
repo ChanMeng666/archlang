@@ -75,12 +75,13 @@ suite("`diffPlans` and `impact` say the same of openings with no `id=`", () => {
     expect(both(part(...two("door")), part(first("door"), ...two("door")))).toEqual(["door u.door_1 added false"]);
   });
   it("a row names the wall and the figures of its own door", () => {
-    // Two at 1000 were edited and one was put in ahead, so only an order says which became which.
+    // Two slid 100 mm and one was put in ahead, so only an order says which became which.
     const x = cut(4000, { width: 800 });
     const [a, b] = [flat(x, cut(6000), cut(8000)), flat(first("door"), x, cut(6100), cut(8100))];
     const d = diffPlans(a, b);
     expect(d.openings.map((o) => [o.id, o.change, o.widthBeforeMm, o.widthAfterMm, o.by_number])).toEqual([
-      ["door_1", "resized", 900, 600, true],
+      ["door_1", "resized", 800, 600, true],
+      ["door_2", "resized", 900, 800, true],
       ["door_4", "added", undefined, 900, true],
     ]);
     // The mark is explained once, in the words `impact` uses.
@@ -95,12 +96,18 @@ suite("`diffPlans` and `impact` say the same of openings with no `id=`", () => {
   });
   it("where one is left on each side there is nothing to mistake it for, and no mark", () => {
     const [x, y] = two("door") as [string, string];
-    // By a new number too: `door_2` is `door_1` now, and wider.
-    const wide = cut(8000, { width: 1100 });
-    const d = diffPlans(flat(x, y), flat(wide, x));
-    expect(d.openings.map((o) => [o.id, o.change, o.widthBeforeMm])).toEqual([["door_1", "resized", 1000]]);
-    expect(both(flat(x, y), flat(wide, x))).toEqual(["door door_1 resized false"]);
-    expect(d.summary).toEqual(["door door_1 width 1000 mm → 1100 mm"]);
+    // Moved to the other wall and wider: nothing but the count says that it is the same door.
+    const other = cut(3000, { width: 1100, wall: "s" });
+    for (const [a, b, id] of [
+      [flat(y), flat(other), "door_1"],
+      [flat(x, y), flat(x, other), "door_2"],
+    ] as const) {
+      expect(both(a, b)).toEqual([`door ${id} resized false`]);
+      expect(diffPlans(a, b).summary.filter((s) => !s.startsWith("Walk to"))).toEqual([
+        `door ${id} width 1000 mm → 1100 mm`,
+        `door ${id} re-hosted: wall "n" → wall "s"`,
+      ]);
+    }
   });
   it("an `id=` written on a numbered door is no change; one taken off again is another door, as for a lock", () => {
     const [x, y] = two("door") as [string, string];

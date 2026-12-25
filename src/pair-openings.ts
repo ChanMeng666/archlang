@@ -1,6 +1,8 @@
 /**
  * Doors, windows and cased openings with no written id, paired by the place they stand (RM9.509), for
  * `impact` and `diffPlans` alike (RM9.575). What only an order pairs is marked `by_number`.
+ * The step meter pays for comparing the openings of `diffPlans`' two sides, a plugin's values included,
+ * before their keys are built; when it runs out, whatever is on both sides counts as different.
  */
 import type { StatementIndex } from "./analyze/depends.js";
 import { chargeSteps, withStepMeter } from "./expr.js";

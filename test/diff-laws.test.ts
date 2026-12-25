@@ -94,11 +94,13 @@ function invertHost(o: OpeningChange): Partial<OpeningChange> {
 
 function invertOpening(o: OpeningChange): OpeningChange {
   const { kind, id } = o;
+  // What only an order pairs is so from either side.
+  const mark = o.by_number ? { by_number: true as const } : {};
   switch (o.change) {
     case "added":
-      return { id, kind, change: "removed", widthBeforeMm: o.widthAfterMm };
+      return { id, kind, change: "removed", widthBeforeMm: o.widthAfterMm, ...mark };
     case "removed":
-      return { id, kind, change: "added", widthAfterMm: o.widthBeforeMm };
+      return { id, kind, change: "added", widthAfterMm: o.widthBeforeMm, ...mark };
     case "resized":
     case "rehosted":
       return {
@@ -108,6 +110,7 @@ function invertOpening(o: OpeningChange): OpeningChange {
         widthBeforeMm: o.widthAfterMm,
         widthAfterMm: o.widthBeforeMm,
         ...invertHost(o),
+        ...mark,
       };
   }
 }
@@ -431,7 +434,7 @@ describe("diffPlans — openings with no `id=`, put in, taken out, reordered or 
     rows
       .map((o) =>
         JSON.stringify(
-          sortKeys(normalizeOpening(o.change === "added" || o.change === "removed" ? o : { ...o, id: "" })),
+          sortKeys(normalizeOpening(o.change === "added" || o.change === "removed" ? o : { ...o, id: "" }) as object),
         ),
       )
       .sort();

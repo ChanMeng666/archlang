@@ -450,7 +450,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `opening-junctions.ts` | Where other walls meet a host wall's run: the measure `W_OPENING_AT_JUNCTION` reports with (`src/lint/rules/openings.ts`) and a relational opening is refused by (`E_OPENING_NIB`, ADR 0028 §5), so the warning and the refusal can never… | none |
 | `opening-relation.ts` | Openings by relation (ADR 0028 §5): where a `door\|window\|opening` stands when its position is written against the rooms rather than against a wall. | charges the step meter |
 | `opening-schedule.ts` | **`schedule openings`** — the door and window TAGS drawn beside each opening, and the rows of the DOOR & WINDOW SCHEDULE table the sheet carries (`sheet-tables.ts` lays the table out and lowers it; this module derives what it says and… | charges the step meter |
-| `pair-openings.ts` | Doors, windows and cased openings with no written id, paired by the place they stand (RM9.509), for `impact` and `diffPlans` alike (RM9.575). What only an order pairs is marked `by_number`. | charges the step meter |
+| `pair-openings.ts` | Doors, windows and cased openings with no written id, paired by the place they stand (RM9.509), for `impact` and `diffPlans` alike (RM9.575). What only an order pairs is marked `by_number`. The step meter pays for comparing the openings… | charges the step meter |
 | `parser.ts` | Recursive-descent parser: tokens -> PlanNode. Registry-driven element dispatch. | none |
 | `pipeline.ts` | The one `compile()` pipeline: parse → link → resolve → render. | none |
 | `plan-json.ts` | Structured JSON I/O for ArchLang plans — the machine-native channel an LLM uses to author and read a floor plan without touching `.arch` syntax. | none |

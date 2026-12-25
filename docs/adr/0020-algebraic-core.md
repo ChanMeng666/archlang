@@ -121,7 +121,7 @@ one layer up.
 - **Diff antisymmetry.** `diffPlans` rescues a moved room by label only when the label is
   unique on *both* sides (`test/diff.test.ts`, `test/diff-laws.test.ts`,
   `test/unified-diff.test.ts`), and pairs openings with no `id=` the same way from either side
-  (RM9.575; an `id=` only one side writes is outside the law) — a **behaviour change** for a plan with duplicate labels,
+  (an `id=` only one side writes is outside the law) — a **behaviour change** for a plan with duplicate labels,
   see `CHANGELOG.md`.
 - **Fix commutation.** `test/fix-commute.test.ts`, over `applyFixes`: disjoint admissible
   fixes commute (output never depends on input array order), an identical duplicate
