@@ -1,0 +1,58 @@
+Inputs
+guest-pair
+  validate --strict  exit 0: nothing
+  check.mjs          nothing
+cabin
+  validate --strict  exit 0: nothing
+  check.mjs          nothing
+other-bed-width
+  validate --strict  exit 0: nothing
+  check.mjs          nothing
+optional-content-removed
+  validate --strict  exit 0: nothing
+  check.mjs          nothing
+credit-withdrawn
+  validate --strict  exit 0: nothing
+  check.mjs          nothing
+not-reflected
+  validate --strict  exit 2: W_DOORWAY_BLOCKED, W_PATH_TOO_NARROW, W_SWING_OBSTRUCTED
+  check.mjs          entry, wet-wall
+reflected-at-the-wrong-corner
+  validate --strict  exit 2: W_DOORWAY_BLOCKED, W_FURNITURE_OVERLAP, W_PATH_TOO_NARROW, W_ROOM_NO_FIXTURE, W_SWING_OBSTRUCTED
+  check.mjs          origin
+centreline-size
+  validate --strict  exit 2: W_FURNITURE_WALL_COLLISION, W_WC_SIDE_CLEARANCE
+  check.mjs          size
+size-of-a-smaller-room
+  validate --strict  exit 0: nothing
+  check.mjs          size
+width-and-depth-swapped
+  validate --strict  exit 2: W_FIXTURE_BACK_TO_ROOM, W_FIXTURE_FLOATING, W_FURNITURE_OVERLAP, W_FURNITURE_WALL_COLLISION, W_FURN_CLEARANCE, W_ROOM_NO_FIXTURE, W_WC_SIDE_CLEARANCE
+  check.mjs          no-room
+room-too-shallow
+  validate --strict  exit 2: W_FURNITURE_OVERLAP, W_KEEP_VIOLATED
+  check.mjs          out-of-range
+bed-too-wide
+  validate --strict  exit 2: W_FURNITURE_WALL_COLLISION
+  check.mjs          nothing
+id-left-out
+  validate --strict  exit 0: nothing
+  check.mjs          missing-id
+
+Candidates for task.json
+one-number
+  accepted
+nothing-done
+  refused  goal-not-met
+shared-part-widened
+  refused  outside-scope parts/bedroom.arch
+  refused  locked sleep_b.bed
+  refused  drawing W_FURNITURE_OVERLAP
+too-wide
+  refused  goal-not-met
+  refused  drawing W_FURNITURE_WALL_COLLISION
+relabelled-on-the-way
+  refused  outside-scope guest-pair.arch
+does-not-compile
+  refused  cannot-check E_PARSE
+  refused  cannot-check E_UNKNOWN_REF

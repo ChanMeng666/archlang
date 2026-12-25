@@ -47,9 +47,10 @@
  * the 2,000 overlapping walls of `test/rectilinear-sides.test.ts` at 10,128,967, under the cap too) and
  * 295,996 tag tests (900 windows on a 6 m wall, `test/sheet-annotations.test.ts`) and 337,396 units of the
  * split (the same 300 off-wall openings; the static plans written in the test files are read too). The
- * room-label relocation's largest storey counts 14,700,184 reads (a living room 1.2 km long with 200
- * bedrooms under it, `comb(200)` in `test/drawing-meter.test.ts`) and its largest whole plan, the
- * 24-storey tower, 74,211,188; left out, as hostile plans built to stop that cap, the crowds of small
+ * room-label relocation's largest storey, a living room 1.2 km long with 200 bedrooms under it (`comb(200)`
+ * in `test/drawing-meter.test.ts`), counted 14,700,184 reads when its cap was set and counts 14,561,282 since
+ * the grid's columns are charged and a label's own place is read once (card RM9.183); its largest whole plan,
+ * the 24-storey tower, 74,211,188 and 73,088,840. Left out, as hostile plans built to stop that cap, the crowds of small
  * rooms with long labels the same file builds (`crowd(40, 50)` and its stores, the card's input, at
  * about 470,000,000; `crowd(30, 40)` and its stores at 172,311,590). What
  * `test/drawing-meter.test.ts` re-reads to pin the margins is narrower: the corpus `.arch` files, the
@@ -119,7 +120,7 @@ export const MAX_JOINERY_SPLIT_WORK_TOTAL = 3_374_000;
  * `RING_READS_PER_STEP` a step, the rate its charges are calibrated to (about 1.5 s on one machine).
  * By the rule the other caps keep, ten times the corpus's largest storey, rounded up to thousands: a
  * living room 1.2 km long with 200 bedrooms under it (`comb(200)`, `test/drawing-meter.test.ts`),
- * 14,700,184 reads when measured. Past it `lint()`'s own drawing stops, and `compile()`'s relocation
+ * 14,700,184 reads when the cap was set. Past it `lint()`'s own drawing stops, and `compile()`'s relocation
  * stops and draws on ({@link meterDraw}).
  */
 export const MAX_LABEL_WORK = 147_002_000;
@@ -128,7 +129,7 @@ export const MAX_LABEL_WORK = 147_002_000;
  * The room-label relocation work one compile, or one `lint()` run's drawing, may take over every storey it draws. By
  * the rule the other whole caps keep, ten times the largest whole plan of the corpus, rounded up to
  * thousands: the 24-storey tower of 200 flats a floor (`test/drawing-meter.test.ts`), 74,211,188
- * reads when measured. At least a storey's cap.
+ * reads when the cap was set. At least a storey's cap.
  */
 export const MAX_LABEL_WORK_TOTAL = 742_112_000;
 

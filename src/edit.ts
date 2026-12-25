@@ -45,7 +45,8 @@ type LockColumns =
 
 type Side = "parent" | "candidate";
 interface ParameterRead {
-  /** Half-open UTF-8 bytes in the parent, including inside interpolated strings. */
+  /** Half-open UTF-8 bytes in the parent, including inside interpolated strings. Unlike a diagnostic's
+   *  {@link Span}, which counts UTF-16 code units, `edit` measures the bytes of the file. */
   span: Span;
   line: number;
   /** `unknown`: the name is written there, but no walk of the syntax tree reached it (see `unread-word`). */
