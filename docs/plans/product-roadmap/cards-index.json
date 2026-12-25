@@ -528,6 +528,7 @@
     {"id":"RM9.587","title":"流程：MCP 垫片冒烟、列车预演、锁定值与 `ci.yml` 的对照表","status":"todo","depends":"依赖 RM9.573、RM9.579","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-587"},
     {"id":"RM9.588","title":"净高线在房名处断开时，标签不站在断口上","status":"todo","depends":"依赖无","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-588"},
     {"id":"RM9.589","title":"导出 DXF 时墙体只连接一次","status":"todo","depends":"依赖 RM9.39","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-589"},
+    {"id":"RM9.590","title":"恶意输入表找出的四处产品毛病","status":"todo","depends":"依赖 RM9.580","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-590"},
     {"id":"RM9.414","title":"设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii）","status":"done","depends":"依赖无","rulings":["RM-D245","RM-D300","RM-D437"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-414"},
     {"id":"RM9.386","title":"核对五个官方扩展与主仓库互用的文件并防止新增越界","status":"parked","depends":"依赖无","rulings":["RM-D389"],"topic":"3D 包独立维护的工程准备","anchor":"rm9-386"},
     {"id":"RM9.387","title":"Playground 经公开入口导出 GLB","status":"parked","depends":"依赖 RM9.386","rulings":["RM-D389"],"topic":"3D 包独立维护的工程准备","anchor":"rm9-387"},

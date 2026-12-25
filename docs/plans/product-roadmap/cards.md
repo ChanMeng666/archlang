@@ -6096,6 +6096,17 @@ RM9.559 给折返楼梯上跑的内侧补了栏杆。三跑并排时，中间一
 
 **验收。** 语料每层的 DXF 逐字节不变；§3.1 的五个极端方案在同一台机器上重量，`/dxf/` 接近 `/svg/`；内嵌页体积不超上限；不抬任何上限。
 
+<a id="rm9-590"></a>
+
+### RM9.590 · 恶意输入表找出的四处产品毛病 — `todo` · P3 · 1–2 日 · opus · 依赖 RM9.580
+
+RM9.580 的测试把它们记成已知；修好一处，就删掉 `test/tables/hostile-known.ts` 里那一行。每处先复现。
+
+1. 墙面坐标的位数一变（99900 对 100100），墙体轮廓就换起点和走向：`chainLoops`（`src/geometry/joinery.ts`）按文字给顶点排序。形状不变，字节变。改了会动全部 SVG 锁定值，所以先写方案和要动的行，再定做不做。
+2. `accessibility-advisory` 的路线警告在正文、提示和修法里各引一遍房间全名：6 万字符的名字带来 77 kB 输出。MCP 会截短（`echoName`），`lint()` 不会。
+3. 开向围墙院子的门被 `describe().access` 算成入口，`lint()` 却说那块院子不属于任何房间。`exterior` 指什么是设计问题：先看 RM1.2b 怎样认围住的院子，再写建议。
+4. 空标签 `""` 有的地方当成没有标签，有的用 `??` 原样读：`labelOf`（`src/lint/context.ts`）、`sheet-tables.ts`、`diff.ts`、`suggest.ts`。统一成一种读法。
+
 <a id="rm9-414"></a>
 ### RM9.414 · 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） — `done` · P3 · 设计 1 日 · opus · 依赖无
 
