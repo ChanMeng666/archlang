@@ -186,7 +186,28 @@ describe("overhang edges", () => {
         lines: [line(1000, 200, 800, 8800), line(2000, 3200, 2800, 5800)],
       });
       const nodes = compile(s, { overlays: ["headroom"] }).scene!.nodes;
-      expect(nodes.filter((n) => n.layerName === "A-CLNG-HGHT" && n.prim.t === "line")).toHaveLength(2);
+      const drawn = nodes.flatMap(({ layerName, prim }) =>
+        layerName === "A-CLNG-HGHT" && prim.t === "line" ? [[prim.a.x, prim.a.y, prim.b.x, prim.b.y]] : [],
+      );
+      // The 1.00 m line is one stroke. The 2.00 m line runs through the room's area figure and is broken there and
+      // nowhere else (RM9.201): the two pieces and the figure's width are the whole line, end to end.
+      const across = nodes.flatMap(({ prim }) => {
+        if (prim.t !== "text") return [];
+        const { box: ink } = textBox(prim, symbolExtent(prim).w);
+        const crossed = [800, 2800].some((y) => ink.minY < y && y < ink.maxY);
+        return crossed ? [{ value: prim.value, from: ink.minX, to: ink.maxX }] : [];
+      });
+      expect(across.map((t) => t.value)).toEqual(["32.8 m²"]);
+      const { from, to } = across[0]!;
+      expect(from).toBeGreaterThan(3200);
+      expect(to).toBeLessThan(5800);
+      const whole = [
+        [200, 800, 8800, 800],
+        [3200, 2800, from, 2800],
+        [to, 2800, 5800, 2800],
+      ];
+      expect(drawn).toHaveLength(whole.length);
+      for (const [i, v] of whole.flat().entries()) expect(drawn.flat()[i]).toBeCloseTo(v, 6);
     }
     const gap = src.replace("  roof", "  void at (5000,600) size 400x400\n  roof");
     expect(facts(gap)[0].rooms[0]!.lines).toEqual([
