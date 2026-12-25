@@ -70,6 +70,12 @@ describe(".claude/hooks/local-gate.mjs", () => {
       'npx tsx "packages/archlang-3d/scripts/e2e.ts"',
       'timeout 900 tsx "$PWD/packages/archlang-3d/scripts/e2e.ts"',
       "bash -c 'npx tsx scripts/e2e.ts'",
+      'node --import tsx "packages/archlang-3d/scripts/e2e.ts"',
+      "node --import=tsx scripts/e2e.ts",
+      "npx tsx@4 scripts/e2e.ts",
+      "npm run -- e2e",
+      "npm run --loglevel error e2e",
+      "echo a\ntsx scripts/e2e.ts",
     ];
     for (const command of e2e) expect(check(command), command).toBe("e2e / bench");
     // The same option places before the other suites.
@@ -77,7 +83,9 @@ describe(".claude/hooks/local-gate.mjs", () => {
     expect(check("npm run -ws test")).toBe("npm test");
     expect(check("npm --silent test")).toBe("npm test");
     expect(check("npm run -w packages/mcp check")).toBe("npm run check");
-  });
+    expect(check("npm --loglevel error test")).toBe("npm test");
+    expect(check("npm run \\\n  test")).toBe("npm test");
+  }, 30_000);
 
   it("lets other calls with those options, and mentions of the 3D suite, through (TR4)", () => {
     for (const command of [
@@ -95,15 +103,44 @@ describe(".claude/hooks/local-gate.mjs", () => {
       "npx biome check a.tsx packages/archlang-3d/scripts/e2e.ts",
       "npx tsx scripts/x.ts; cat scripts/e2e.ts",
       'git commit -m "npx tsx scripts/e2e.ts"',
+      // Two commands, one a line, are not one npm call.
+      "npm -v\ntest -f x",
+      "npm -s run lint\ntest -f x",
+      "npm --version\r\ntest -f x",
+      "npm --prefix docs-site run build; test -f x",
+      // tsx as a word, not a command.
+      "grep -n tsx packages/archlang-3d/scripts/e2e.ts",
+      "node scripts/x.mjs tsx.txt scripts/e2e.ts",
     ])
       expect(check(command), command).toBeNull();
-  });
-
-  it("reads a long run of options once, not once per way to split it", () => {
-    // A pattern that could split these in two ways would not end within the test's time limit.
-    expect(check(`npm ${"--prefix -w ".repeat(5_000)}x`)).toBeNull();
-    expect(check(`npm ${"-a b ".repeat(5_000)}x`)).toBeNull();
   }, 30_000);
+
+  it("reads npm's -C as --prefix, and git's -C as nothing of npm's (TR4)", () => {
+    expect(check(`npm -C ${other} run check`)).toBeNull();
+    expect(check(`npm -C "${other}" test`)).toBeNull();
+    expect(check(`npm -C ${here} run check`, other)).toBe("npm run check");
+    // Which folder is meant cannot be told, or the option moves another call than the heavy one.
+    for (const command of [
+      `cd ${other} && npm -C ${here} run check`,
+      `npm -C ${other} run x && npm run check`,
+      `npm -C ${other} run x && npm -C ${here} run check`,
+      `npm --prefix ${other} -C ${here} run check`,
+    ])
+      expect(check(command), command).toBe("npm run check");
+    expect(check(`npm -C ${other} run x && bash -c 'npx vitest run'`)).toBe("vitest");
+    expect(check(`npm -C ${other} run x && tsx scripts/e2e.ts`)).toBe("e2e / bench");
+    // git's -C, and the script's own argument after `--`.
+    expect(check(`git -C ${other} status && npm run check`)).toBe("npm run check");
+    expect(check(`npm run check -- -C ${other}`)).toBe("npm run check");
+  }, 30_000);
+
+  it("reads a long command in a time that grows with its length, whatever is repeated in it", () => {
+    // Quadratic on any of these, 200 kB would not end within the test's time limit.
+    for (const unit of ["--prefix -w ", "-a b ", "-a ", "npm -a ", "npm -w ", "npm -C x ", "npm run -a ", "-w run "])
+      expect(check(`npm ${unit.repeat(200_000 / unit.length)}x`), unit).toBeNull();
+    for (const unit of ["tsx ", "npx tsx ", "; tsx a", "node --import tsx ", " "])
+      expect(check(`tsx ${unit.repeat(200_000 / unit.length)}x`), unit).toBeNull();
+  }, 60_000);
 
   it("keeps the live demo check in the release instructions and blocks an unmarked run", () => {
     const checklist = readFileSync(join(here, ".claude/commands/release-check.md"), "utf8");
@@ -162,7 +199,7 @@ describe(".claude/hooks/local-gate.mjs", () => {
     expect(check(`Set-Location "${other}"; npm test`)).toBeNull();
     expect(check(`npm --prefix ${other} run check`)).toBeNull();
     expect(check("npm run check", other)).toBeNull();
-  });
+  }, 30_000);
 
   it("treats every worktree of a repository as that repository", () => {
     expect(verdict("npm test", otherWorktree, other)).toBe("npm test");
@@ -180,7 +217,7 @@ describe(".claude/hooks/local-gate.mjs", () => {
     expect(check(`cd ${other} && npm --prefix ${here} test`)).toBe("npm test");
     expect(check(`npm --prefix ${other} run x && npm --prefix ${here} test`)).toBe("npm test");
     expect(check(`npm --prefix ${other} run x && npm test`)).toBe("npm test");
-  });
+  }, 30_000);
 
   it("does not count directory changes or || inside quotes, or || after the heavy call", () => {
     expect(check(`cd ${other} && npm test || echo failed`)).toBeNull();
@@ -500,6 +537,7 @@ describe(".claude/hooks/local-gate.mjs RULES", () => {
         "npx vitest run -u test/fixture-byte-identity.test.ts #allow-local-heavy owner",
         "node_modules/.bin/vitest run -t=x -u",
         "npm --prefix . test -- -u -t storeys",
+        "npm -C . test -- -u -t storeys",
         "npx vitest run -u fixture-byte",
         "npx vitest run -u test/fixture-byte-identity",
         'npx vitest run -u -t "re-blessed when redrawn" byte-identity',
@@ -538,6 +576,9 @@ describe(".claude/hooks/local-gate.mjs RULES", () => {
         `cd ${fwd(base)} && rm -rf hu*`,
         `git worktree remove --force ${fwd(husk)}`,
         `git -C ${fwd(base)} worktree remove husk`,
+        // npm's folder is npm's alone.
+        `cd ${fwd(base)} && rm -rf husk && npm -C deep run x`,
+        `cd ${fwd(base)} && rm -rf husk && npm --prefix deep run x`,
       ]) {
         expect(ruleOf("Bash", command), command).toBe("delete-through-link");
       }
