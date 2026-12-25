@@ -127,6 +127,31 @@ describe("the assumed roof over a void that ends on a courtyard (RM9.578)", () =
     expect(said).toMatchObject([{ id: "L3", value: { voids: ["well"], under_voids_mm2: COURT } }]);
   });
 
+  it("opens over a terrace beside a narrower storey between", () => {
+    const ground = storey(1, out(1), `room id=low at (0,0) size 9000x9000 label "Shop" uses living`);
+    const mid = storey(
+      2,
+      "wall id=u exterior thickness 300 { (0,0) (9000,0) (9000,5000) (0,5000) close }",
+      "wall id=p exterior thickness 200 height 1000 { (0,5000) (0,9000) (9000,9000) (9000,5000) }",
+      `room id=bed at (0,0) size 9000x5000 label "Bedroom" uses bedroom`,
+      "outdoor deck id=t at (100,5150) size 8800x3750",
+    );
+    const top = storey(
+      3,
+      out(3),
+      `room id=loft at (0,0) size 9000x9000 label "Loft" uses living`,
+      well("sky", "(1000,5500)", "7000x3000"),
+    );
+    const { hit, area, said } = roofOf(plan(ground, mid, top));
+    expect(area).toBe(HOUSE - 7000 * 3000);
+    expect(hit(4500, 7000)).toBeUndefined();
+    expect(hit(4500, 2500)).toBeGreaterThan(8000);
+    expect(said).toMatchObject([{ id: "L3", value: { voids: ["sky"], under_voids_mm2: 7000 * 3000 } }]);
+    // With the storey between as wide as the others, the same void is over its room.
+    const full = storey(2, out(2), `room id=bed at (0,0) size 9000x9000 label "Bedroom" uses bedroom`);
+    expect(roofOf(plan(ground, full, top)).area).toBe(HOUSE);
+  });
+
   it("opens nothing for the step between two storeys' walls", () => {
     // The storey below is 100 mm narrower: the void over its edge ends on the ground along a strip 100 mm wide.
     const low = storey(

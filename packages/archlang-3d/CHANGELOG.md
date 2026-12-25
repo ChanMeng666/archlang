@@ -11,6 +11,14 @@
 
 ### Fixed
 
+- The flat roof assumed for a plan that writes none is open over a `void` of the top storey that ends on a courtyard
+  of a storey below (card RM9.578). Only the top storey was read, so a court drawn on the ground floor with a `void`
+  over it on the upper one was roofed over. Each void is now followed down: over what a storey's roof would cover (a
+  room, a hall two storeys high) it ends and the roof stays; through a `void` of that storey it goes on; over a
+  courtyard, a terrace or the ground beside a narrower storey the roof is open, over that part of the void alone, from
+  400 mm wide on average. The `roof-open-to-sky` row names the `voids` and their area (`under_voids_mm2`), and
+  `roof-over-no-room` no longer counts an area opened this way. A plan that writes a roof on any storey, a void over a
+  room, and a court that no `outdoor` surface marks on its own storey are unchanged.
 - A room under a terrace of the storey above has a floor slab over it (card RM9.558). The slab ended at the upper
   rooms, so under an `outdoor` surface there was only its 50 mm and the section drew the room open to the sky. What of
   the surface lies over a room of the storey below now lies on its own storey's slab, as thick as that
